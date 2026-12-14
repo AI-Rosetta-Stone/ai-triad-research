@@ -219,6 +219,66 @@ export function SyncDiagnosticsDialog({ open, onClose }: SyncDiagnosticsDialogPr
 
 // ── Connection Status section ──
 
+function ApiModeStatus({ diag }: { diag: SyncDiagnostics }) {
+  return (
+    <>
+      {diag.mode === 'github-api' && (
+        <>
+          <KV label="Cache Hit Rate">{typeof diag.cache_hit_rate === 'number' ? `${(diag.cache_hit_rate * 100).toFixed(1)}%` : '--'}</KV>
+          <KV label="Cached Files">{diag.cache_file_count ?? '--'}</KV>
+          <KV label="Circuit Breaker">
+            <StatusDot ok={diag.circuit_state === 'closed'} />{' '}
+            {diag.circuit_state ?? '--'}
+          </KV>
+          <KV label="API Rate Limit">{diag.rate_limit_remaining != null ? `${diag.rate_limit_remaining} remaining` : '--'}</KV>
+        </>
+      )}
+    </>
+  );
+}
+
+function CredentialsStatus({ diag, credFormOpen, setCredFormOpen, refresh }: {
+  diag: SyncDiagnostics;
+  credFormOpen: boolean;
+  setCredFormOpen: (v: boolean) => void;
+  refresh: () => void;
+}) {
+  return (
+    <KV label="Credentials">
+      <StatusDot ok={diag.github_credentials_valid} />{' '}
+      {diag.github_credentials_valid ? (
+        <>
+          Valid
+          {diag.mode !== 'github-api' && (
+            <button
+              className="btn btn-ghost btn-xs"
+              style={{ marginLeft: 8, fontSize: 'var(--text-2xs)' }}
+              onClick={async () => {
+                await clearGithubCredentials();
+                void refresh();
+              }}
+              title="Clear stored credentials"
+            >
+              Clear
+            </button>
+          )}
+        </>
+      ) : (
+        <>
+          Not configured
+          <button
+            className="btn btn-ghost btn-xs"
+            style={{ marginLeft: 8, fontSize: 'var(--text-2xs)' }}
+            onClick={() => setCredFormOpen(!credFormOpen)}
+          >
+            {credFormOpen ? 'Cancel' : 'Configure'}
+          </button>
+        </>
+      )}
+    </KV>
+  );
+}
+
 function ConnectionStatusSection({
   diag, action, credFormOpen, setCredFormOpen, setAction, refresh,
 }: {
@@ -240,49 +300,13 @@ function ConnectionStatusSection({
           <KV label="GitHub Repo">{diag.github_repo ?? <span className="sync-diag-muted">Not configured</span>}</KV>
         </>
       )}
-      <KV label="Credentials">
-        <StatusDot ok={diag.github_credentials_valid} />{' '}
-        {diag.github_credentials_valid ? (
-          <>
-            Valid
-            {diag.mode !== 'github-api' && (
-              <button
-                className="btn btn-ghost btn-xs"
-                style={{ marginLeft: 8, fontSize: 'var(--text-2xs)' }}
-                onClick={async () => {
-                  await clearGithubCredentials();
-                  void refresh();
-                }}
-                title="Clear stored credentials"
-              >
-                Clear
-              </button>
-            )}
-          </>
-        ) : (
-          <>
-            Not configured
-            <button
-              className="btn btn-ghost btn-xs"
-              style={{ marginLeft: 8, fontSize: 'var(--text-2xs)' }}
-              onClick={() => setCredFormOpen(!credFormOpen)}
-            >
-              {credFormOpen ? 'Cancel' : 'Configure'}
-            </button>
-          </>
-        )}
-      </KV>
-      {diag.mode === 'github-api' && (
-        <>
-          <KV label="Cache Hit Rate">{typeof diag.cache_hit_rate === 'number' ? `${(diag.cache_hit_rate * 100).toFixed(1)}%` : '--'}</KV>
-          <KV label="Cached Files">{diag.cache_file_count ?? '--'}</KV>
-          <KV label="Circuit Breaker">
-            <StatusDot ok={diag.circuit_state === 'closed'} />{' '}
-            {diag.circuit_state ?? '--'}
-          </KV>
-          <KV label="API Rate Limit">{diag.rate_limit_remaining != null ? `${diag.rate_limit_remaining} remaining` : '--'}</KV>
-        </>
-      )}
+      <CredentialsStatus
+        diag={diag}
+        credFormOpen={credFormOpen}
+        setCredFormOpen={setCredFormOpen}
+        refresh={refresh}
+      />
+      <ApiModeStatus diag={diag} />
       {credFormOpen && !diag.github_credentials_valid && (
         <GitHubCredentialsForm
           defaultRepo={diag.github_repo ?? ''}
@@ -455,6 +479,69 @@ function RecentCommitsSection({ diag }: { diag: SyncDiagnostics }) {
 
 // ── Actions section ──
 
+function CreatePrButton({ diag, action, prFormOpen, setPrFormOpen }: {
+  diag: SyncDiagnostics;
+  action: ActionState;
+  prFormOpen: boolean;
+  setPrFormOpen: (v: boolean) => void;
+}) {
+  return (
+    <button
+      className="btn btn-primary btn-sm"
+      disabled={action.running || !diag.data_root_has_git || diag.ahead_of_main === 0 || !diag.github_credentials_valid}
+      onClick={() => setPrFormOpen(!prFormOpen)}
+      title={
+        !diag.github_credentials_valid ? 'GitHub credentials required'
+        : diag.ahead_of_main === 0 ? 'No local changes to submit'
+        : 'Create a pull request from your local changes'
+      }
+    >
+      Create Pull Request
+    </button>
+  );
+}
+
+function ResetAction({ diag, action, runAction, confirmReset, setConfirmReset }: {
+  diag: SyncDiagnostics;
+  action: ActionState;
+  runAction: (label: string, fn: () => Promise<unknown>) => Promise<void>;
+  confirmReset: boolean;
+  setConfirmReset: (v: boolean) => void;
+}) {
+  return (
+    <>
+      {!confirmReset ? (
+        <button
+          className="btn btn-sm sync-diag-btn-danger"
+          disabled={action.running || (!diag.data_root_has_git && diag.mode !== 'github-api')}
+          onClick={() => setConfirmReset(true)}
+          title={diag.mode === 'github-api'
+            ? 'Delete your session branch and reset to main'
+            : 'Reset local data to match origin/main — discards all local changes'}
+        >
+          {diag.mode === 'github-api' ? 'Reset session' : 'Reset to origin/main'}
+        </button>
+      ) : (
+        <div className="sync-diag-confirm">
+          <span className="sync-diag-confirm-text">
+            {diag.mode === 'github-api'
+              ? 'This will delete your session branch. Continue?'
+              : 'This will discard all local changes. Continue?'}
+          </span>
+          <button
+            className="btn btn-sm sync-diag-btn-danger"
+            disabled={action.running}
+            onClick={() => { setConfirmReset(false); void runAction('Reset to origin/main', () => resetMainTracked()); }}
+          >
+            {action.running && action.label === 'Reset to origin/main' ? 'Resetting...' : 'Confirm Reset'}
+          </button>
+          <button className="btn btn-ghost btn-sm" onClick={() => setConfirmReset(false)}>Cancel</button>
+        </div>
+      )}
+    </>
+  );
+}
+
 function ActionsSection({
   diag, action, runAction, setAction, refresh, confirmReset, setConfirmReset, prFormOpen, setPrFormOpen, taxonomyFiles,
 }: {
@@ -475,18 +562,12 @@ function ActionsSection({
       {action.success && <div className="sync-diag-action-success">{action.success}</div>}
 
       <div className="sync-diag-actions">
-        <button
-          className="btn btn-primary btn-sm"
-          disabled={action.running || !diag.data_root_has_git || diag.ahead_of_main === 0 || !diag.github_credentials_valid}
-          onClick={() => setPrFormOpen(!prFormOpen)}
-          title={
-            !diag.github_credentials_valid ? 'GitHub credentials required'
-            : diag.ahead_of_main === 0 ? 'No local changes to submit'
-            : 'Create a pull request from your local changes'
-          }
-        >
-          Create Pull Request
-        </button>
+        <CreatePrButton
+          diag={diag}
+          action={action}
+          prFormOpen={prFormOpen}
+          setPrFormOpen={setPrFormOpen}
+        />
 
         {diag.mode !== 'github-api' && (
           <button
@@ -499,34 +580,13 @@ function ActionsSection({
           </button>
         )}
 
-        {!confirmReset ? (
-          <button
-            className="btn btn-sm sync-diag-btn-danger"
-            disabled={action.running || (!diag.data_root_has_git && diag.mode !== 'github-api')}
-            onClick={() => setConfirmReset(true)}
-            title={diag.mode === 'github-api'
-              ? 'Delete your session branch and reset to main'
-              : 'Reset local data to match origin/main — discards all local changes'}
-          >
-            {diag.mode === 'github-api' ? 'Reset session' : 'Reset to origin/main'}
-          </button>
-        ) : (
-          <div className="sync-diag-confirm">
-            <span className="sync-diag-confirm-text">
-              {diag.mode === 'github-api'
-                ? 'This will delete your session branch. Continue?'
-                : 'This will discard all local changes. Continue?'}
-            </span>
-            <button
-              className="btn btn-sm sync-diag-btn-danger"
-              disabled={action.running}
-              onClick={() => { setConfirmReset(false); void runAction('Reset to origin/main', () => resetMainTracked()); }}
-            >
-              {action.running && action.label === 'Reset to origin/main' ? 'Resetting...' : 'Confirm Reset'}
-            </button>
-            <button className="btn btn-ghost btn-sm" onClick={() => setConfirmReset(false)}>Cancel</button>
-          </div>
-        )}
+        <ResetAction
+          diag={diag}
+          action={action}
+          runAction={runAction}
+          confirmReset={confirmReset}
+          setConfirmReset={setConfirmReset}
+        />
 
 
       </div>

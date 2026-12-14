@@ -243,6 +243,158 @@ export function RelationshipSection({ orgId, onSelectOrg }: { orgId: string; onS
   );
 }
 
+function TopicEngagementSection({ org, situationNameMap }: { org: Organization; situationNameMap: ReadonlyMap<string, string> }) {
+  return (
+    <>
+      {org.topic_engagement && org.topic_engagement.length > 0 && (
+        <div>
+          <h3 className="od-section-h3">Topic Engagement</h3>
+          <div className="od-flex-col-6">
+            {org.topic_engagement.map((te, i) => {
+              const label = situationNameMap.get(te.topic_ref);
+              return (
+                <div key={i} className="od-text-078">
+                  <div className="od-row-baseline-6">
+                    <span className="od-item-label">{label ?? te.topic_ref}</span>
+                    {te.stance && <span className="od-stance-badge">{te.stance}</span>}
+                    <span className="od-ref-mono">{te.topic_ref}</span>
+                  </div>
+                  {te.description && <div className="od-note-072">{te.description}</div>}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function PolicyEngagementSection({ org, policyNameMap }: { org: Organization; policyNameMap: ReadonlyMap<string, string> }) {
+  return (
+    <>
+      {org.policy_engagement && org.policy_engagement.length > 0 && (
+        <div>
+          <h3 className="od-section-h3">Policy Engagement</h3>
+          <div className="od-flex-col-6">
+            {org.policy_engagement.map((pe, i) => {
+              const label = policyNameMap.get(pe.policy_ref);
+              return (
+                <div key={i} className="od-text-078">
+                  <div className="od-row-baseline-6">
+                    <span className="od-item-label">{label ?? pe.policy_ref}</span>
+                    <span
+                      className="od-policy-stance-badge"
+                      style={{
+                        '--stance-bg': pe.stance === 'supports' ? 'rgba(34,197,94,0.15)' : 'rgba(239,68,68,0.15)',
+                        '--stance-fg': pe.stance === 'supports' ? '#22c55e' : '#ef4444',
+                      } as React.CSSProperties}
+                    >
+                      {pe.stance}
+                    </span>
+                    <span className="od-ref-mono">{pe.policy_ref}</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function KeyFiguresSection({ org }: { org: Organization }) {
+  return (
+    <>
+      {org.key_figures && org.key_figures.length > 0 && (
+        <div>
+          <h3 className="od-section-h3-md">Key Figures</h3>
+          <div className="od-figures-grid">
+            {org.key_figures.map((kf, i) => {
+              if (typeof kf === 'string') {
+                return (
+                  <div key={i} className="od-figure-row">
+                    <PersonAvatar name={kf} />
+                    <span className="od-figure-name">{kf}</span>
+                  </div>
+                );
+              }
+              const fig = kf as KeyFigure;
+              if (!fig.name) return null;
+              return (
+                <div key={i} className="od-figure-row-start">
+                  <PersonAvatar name={fig.name} />
+                  <div className="od-figure-body">
+                    <div className="od-figure-name">
+                      {fig.name}
+                      {fig.role && <span className="od-figure-role">{' · '}{fig.role}</span>}
+                    </div>
+                    {fig.relevance && (
+                      <div title={fig.relevance} className="od-figure-relevance">{fig.relevance}</div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function ExternalLinksSection({ org }: { org: Organization }) {
+  return (
+    <>
+      {org.external_links && org.external_links.length > 0 && (
+        <div>
+          <h3 className="od-section-h3">External Links</h3>
+          <div className="od-flex-col-2">
+            {org.external_links.map((link, i) => {
+              const url = typeof link === 'string' ? link : link.url;
+              const title = typeof link === 'string' ? undefined : link.title;
+              const type = typeof link === 'string' ? undefined : link.type;
+              if (!url) return null;
+              return <ExternalLinkRow key={i} url={url} title={title} type={type} orgUrl={org.url} />;
+            })}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function OrganizationMetadata({ org, linkTitleByUrl }: { org: Organization; linkTitleByUrl: ReadonlyMap<string, string> }) {
+  return (
+    <>
+      {org.source_refs && org.source_refs.length > 0 && (
+        <div>
+          <h3 className="od-section-h3">Sources</h3>
+          <div className="od-flex-col-2">
+            {org.source_refs.map((ref, i) => {
+              if (isUrl(ref)) return <ExternalLinkRow key={i} url={ref} title={linkTitleByUrl.get(ref)} orgUrl={org.url} />;
+              return <span key={i} title={ref} className="od-ref-chip">{ref}</span>;
+            })}
+          </div>
+        </div>
+      )}
+
+      {org.tags && org.tags.length > 0 && (
+        <div className="od-tags-row">
+          {org.tags.map((tag, i) => <span key={i} className="od-tag-chip">{tag}</span>)}
+        </div>
+      )}
+
+      <div className="od-footer">
+        <span className="od-footer-id">{org.id}</span>
+        {org.created_at && <span className="od-footer-spaced">Created: {new Date(org.created_at).toLocaleDateString()}</span>}
+        {org.last_modified && <span className="od-footer-spaced">Modified: {new Date(org.last_modified).toLocaleDateString()}</span>}
+      </div>
+    </>
+  );
+}
+
 export function OrganizationDetail({ org, onSelectOrg }: { org: Organization; onSelectOrg?: (id: string) => void }) {
   const policyRegistry = useTaxonomyStore((s) => s.policyRegistry);
   const situations = useTaxonomyStore((s) => s.situations);
@@ -323,61 +475,10 @@ export function OrganizationDetail({ org, onSelectOrg }: { org: Organization; on
       </div>
 
       {/* Topic Engagement */}
-      {org.topic_engagement && org.topic_engagement.length > 0 && (
-        <div>
-          <h3 className="od-section-h3">Topic Engagement</h3>
-          <div className="od-flex-col-6">
-            {org.topic_engagement.map((te, i) => {
-              const label = situationNameMap.get(te.topic_ref);
-              return (
-                <div key={i} className="od-text-078">
-                  <div className="od-row-baseline-6">
-                    <span className="od-item-label">{label ?? te.topic_ref}</span>
-                    {te.stance && (
-                      <span className="od-stance-badge">
-                        {te.stance}
-                      </span>
-                    )}
-                    <span className="od-ref-mono">{te.topic_ref}</span>
-                  </div>
-                  {te.description && (
-                    <div className="od-note-072">{te.description}</div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
+      <TopicEngagementSection org={org} situationNameMap={situationNameMap} />
 
       {/* Policy Engagement */}
-      {org.policy_engagement && org.policy_engagement.length > 0 && (
-        <div>
-          <h3 className="od-section-h3">Policy Engagement</h3>
-          <div className="od-flex-col-6">
-            {org.policy_engagement.map((pe, i) => {
-              const label = policyNameMap.get(pe.policy_ref);
-              return (
-                <div key={i} className="od-text-078">
-                  <div className="od-row-baseline-6">
-                    <span className="od-item-label">{label ?? pe.policy_ref}</span>
-                    <span
-                      className="od-policy-stance-badge"
-                      style={{
-                        '--stance-bg': pe.stance === 'supports' ? 'rgba(34,197,94,0.15)' : 'rgba(239,68,68,0.15)',
-                        '--stance-fg': pe.stance === 'supports' ? '#22c55e' : '#ef4444',
-                      } as React.CSSProperties}
-                    >
-                      {pe.stance}
-                    </span>
-                    <span className="od-ref-mono">{pe.policy_ref}</span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
+      <PolicyEngagementSection org={org} policyNameMap={policyNameMap} />
 
       {/* Relationships */}
       <div>
@@ -386,97 +487,13 @@ export function OrganizationDetail({ org, onSelectOrg }: { org: Organization; on
       </div>
 
       {/* Key Figures */}
-      {org.key_figures && org.key_figures.length > 0 && (
-        <div>
-          <h3 className="od-section-h3-md">Key Figures</h3>
-          <div className="od-figures-grid">
-            {org.key_figures.map((kf, i) => {
-              if (typeof kf === 'string') {
-                return (
-                  <div key={i} className="od-figure-row">
-                    <PersonAvatar name={kf} />
-                    <span className="od-figure-name">{kf}</span>
-                  </div>
-                );
-              }
-              const fig = kf as KeyFigure;
-              if (!fig.name) return null;
-              return (
-                <div key={i} className="od-figure-row-start">
-                  <PersonAvatar name={fig.name} />
-                  <div className="od-figure-body">
-                    <div className="od-figure-name">
-                      {fig.name}
-                      {fig.role && <span className="od-figure-role">{' · '}{fig.role}</span>}
-                    </div>
-                    {fig.relevance && (
-                      <div
-                        title={fig.relevance}
-                        className="od-figure-relevance"
-                      >
-                        {fig.relevance}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
+      <KeyFiguresSection org={org} />
 
       {/* External Links */}
-      {org.external_links && org.external_links.length > 0 && (
-        <div>
-          <h3 className="od-section-h3">External Links</h3>
-          <div className="od-flex-col-2">
-            {org.external_links.map((link, i) => {
-              const url = typeof link === 'string' ? link : link.url;
-              const title = typeof link === 'string' ? undefined : link.title;
-              const type = typeof link === 'string' ? undefined : link.type;
-              if (!url) return null;
-              return <ExternalLinkRow key={i} url={url} title={title} type={type} orgUrl={org.url} />;
-            })}
-          </div>
-        </div>
-      )}
+      <ExternalLinksSection org={org} />
 
-      {/* Sources */}
-      {org.source_refs && org.source_refs.length > 0 && (
-        <div>
-          <h3 className="od-section-h3">Sources</h3>
-          <div className="od-flex-col-2">
-            {org.source_refs.map((ref, i) => {
-              if (isUrl(ref)) {
-                return <ExternalLinkRow key={i} url={ref} title={linkTitleByUrl.get(ref)} orgUrl={org.url} />;
-              }
-              return (
-                <span key={i} title={ref} className="od-ref-chip">
-                  {ref}
-                </span>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Tags */}
-      {org.tags && org.tags.length > 0 && (
-        <div className="od-tags-row">
-          {org.tags.map((tag, i) => (
-            <span key={i} className="od-tag-chip">
-              {tag}
-            </span>
-          ))}
-        </div>
-      )}
-
-      {/* ID + timestamps */}
-      <div className="od-footer">
-        <span className="od-footer-id">{org.id}</span>
-        {org.created_at && <span className="od-footer-spaced">Created: {new Date(org.created_at).toLocaleDateString()}</span>}
-        {org.last_modified && <span className="od-footer-spaced">Modified: {new Date(org.last_modified).toLocaleDateString()}</span>}
-      </div>
+      {/* Sources, tags, ID + timestamps */}
+      <OrganizationMetadata org={org} linkTitleByUrl={linkTitleByUrl} />
     </div>
   );
 }

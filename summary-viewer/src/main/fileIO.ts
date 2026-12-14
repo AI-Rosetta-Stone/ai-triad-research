@@ -261,19 +261,23 @@ function checkHasSummary(dirName: string): boolean {
   return fs.existsSync(summaryPath);
 }
 
+function metadataValue<T>(meta: Record<string, unknown>, key: string, fallback: T): T {
+  return (meta[key] || fallback) as T;
+}
+
 function buildDiscoveredSource(dirName: string, meta: Record<string, unknown>): DiscoveredSource {
   return {
-    id: meta.id || dirName,
-    title: meta.title || dirName,
-    sourceType: meta.source_type || 'unknown',
-    url: meta.url || null,
-    authors: meta.authors || [],
-    dateIngested: meta.date_ingested || '',
-    importTime: meta.import_time || meta.date_ingested || '',
-    sourceTime: meta.source_time || meta.date_published || '',
-    povTags: meta.pov_tags || [],
-    topicTags: meta.topic_tags || [],
-    oneLiner: meta.one_liner || '',
+    id: metadataValue(meta, 'id', dirName),
+    title: metadataValue(meta, 'title', dirName),
+    sourceType: metadataValue(meta, 'source_type', 'unknown'),
+    url: metadataValue<string | null>(meta, 'url', null),
+    authors: metadataValue(meta, 'authors', []),
+    dateIngested: metadataValue(meta, 'date_ingested', ''),
+    importTime: metadataValue(meta, 'import_time', metadataValue(meta, 'date_ingested', '')),
+    sourceTime: metadataValue(meta, 'source_time', metadataValue(meta, 'date_published', '')),
+    povTags: metadataValue(meta, 'pov_tags', []),
+    topicTags: metadataValue(meta, 'topic_tags', []),
+    oneLiner: metadataValue(meta, 'one_liner', ''),
     hasSummary: true,
   };
 }
@@ -333,6 +337,31 @@ export function setActiveTaxonomyDir(dirName: string): void {
   activeTaxonomyDir = newDir;
 }
 
+function readTaxonomyNodes(filePath: string): Record<string, unknown>[] {
+  try {
+    const raw = JSON.parse(fs.readFileSync(filePath, 'utf-8').replace(/^\uFEFF/, ''));
+    if (!Array.isArray(raw.nodes)) return [];
+    return raw.nodes as Record<string, unknown>[];
+  } catch {
+    /* telemetry — silent by design */
+    return [];
+  }
+}
+
+function addTaxonomyNodes(result: Record<string, TaxonomyNode>, nodes: Record<string, unknown>[]): void {
+  for (const node of nodes) {
+    if (node.id) {
+      result[node.id as string] = {
+        id: node.id as string,
+        category: node.category || '',
+        label: node.label || '',
+        description: node.description || '',
+        graph_attributes: node.graph_attributes || undefined,
+      } as TaxonomyNode;
+    }
+  }
+}
+
 export function loadTaxonomy(): Record<string, TaxonomyNode> {
   const result: Record<string, TaxonomyNode> = {};
 
@@ -342,24 +371,7 @@ export function loadTaxonomy(): Record<string, TaxonomyNode> {
     .filter(f => f.endsWith('.json') && !['embeddings.json', 'edges.json', 'policy_actions.json', 'Temp.json'].includes(f));
 
   for (const file of files) {
-    try {
-      const raw = JSON.parse(fs.readFileSync(path.join(activeTaxonomyDir, file), 'utf-8').replace(/^\uFEFF/, ''));
-      if (!Array.isArray(raw.nodes)) continue;
-      for (const node of raw.nodes) {
-        if (node.id) {
-          result[node.id] = {
-            id: node.id,
-            category: node.category || '',
-            label: node.label || '',
-            description: node.description || '',
-            graph_attributes: node.graph_attributes || undefined,
-          };
-        }
-      }
-    } catch {
-      /* telemetry — silent by design */
-      // Skip invalid taxonomy files
-    }
+    addTaxonomyNodes(result, readTaxonomyNodes(path.join(activeTaxonomyDir, file)));
   }
 
   return result;
@@ -507,7 +519,7 @@ function processAddTaxonomyNode(topic: TopicContext, req: AddTaxonomyNodeRequest
 }
 
 function getInvalidNodeIdError(topic: TopicContext, newId: string, req: AddTaxonomyNodeRequest): string {
-  return `Generated node ID "${newId}" does not conform to the taxonomy schema (expected ${nodeIdShapeText(topic)}). Legacy cc- IDs were migrated to sit- (see taxonomy/Origin/cc-to-sit-mapping.json). Refusing to write. ${req.pov === SITUATIONS_POV ? `Check pov="${req.pov}" (category is ignored for situation nodes — check the topic context's camp prefixes).` : `Check pov="${req.pov}" and category="${req.category}"`}`;
+  return `Generated node ID "${newId}" does not conform to the taxonomy schema (expected ${nodeIdShapeText(topic)}). Legacy cc- IDs were migrated to sit- (see taxonomy/Origin/cc-to-sit-mapping.json). Refusing to write. ${req.pov === SITUATIONS_POV ? `Check pov="${req.pov}" (category is ignored for situation nodes — check the topic context's camp prefixes).` : `Check pov="${req.pov}" and category="${req.category}".`}`;
 }
 
 function updateSummaryIfResolved(req: AddTaxonomyNodeRequest, newId: string): void {
@@ -528,7 +540,7 @@ function updateSummaryIfResolved(req: AddTaxonomyNodeRequest, newId: string): vo
   }
 }
 
-function findDuplicateLabel(nodes: Array<{ label?: string }>, label: string): { id: string } | undefined {
+function findDuplicateLabel(nodes: Array<{ id: string; label?: string }>, label: string): { id: string; label?: string } | undefined {
   const normalizedLabel = label.trim().toLowerCase();
   return nodes.find((n: { label?: string }) =>
     typeof n.label === 'string' && n.label.trim().toLowerCase() === normalizedLabel
@@ -600,21 +612,14 @@ function createNewNode(req: AddTaxonomyNodeRequest, newId: string, topic: TopicC
  */
 const ALLOWED_NODE_FIELDS = new Set(['source_refs', 'parent_id', 'parent_relationship', 'parent_rationale', 'graph_attributes']);
 
-export function updateNodeFields(topic: TopicContext, nodeId: string, fields: Record<string, unknown>): { success: boolean; error?: string } {
-  // Validate fields
+function validateNodeUpdateFields(fields: Record<string, unknown>): string | null {
   for (const key of Object.keys(fields)) {
-    if (!ALLOWED_NODE_FIELDS.has(key)) {
-      return { success: false, error: `Field "${key}" is not in the allowed update set` };
-    }
+    if (!ALLOWED_NODE_FIELDS.has(key)) return `Field "${key}" is not in the allowed update set`;
   }
+  return null;
+}
 
-  // Find target file
-  const fileName = taxonomyFileForNodeId(topic, nodeId);
-  if (!fileName) return { success: false, error: `Cannot determine POV file for ${nodeId}` };
-
-  const filePath = path.join(activeTaxonomyDir, fileName);
-  if (!fs.existsSync(filePath)) return { success: false, error: `File not found: ${fileName}` };
-
+function updateNodeFieldsInFile(topic: TopicContext, nodeId: string, fields: Record<string, unknown>, fileName: string, filePath: string): { success: boolean; error?: string } {
   try {
     const raw = parseJsonFile(filePath) as { nodes: Record<string, unknown>[]; last_modified?: string };
     if (!Array.isArray(raw.nodes)) return { success: false, error: 'No nodes array in taxonomy file' };
@@ -622,12 +627,9 @@ export function updateNodeFields(topic: TopicContext, nodeId: string, fields: Re
     const node = raw.nodes.find((n) => n.id === nodeId);
     if (!node) return { success: false, error: `Node ${nodeId} not found in ${fileName}` };
 
-    // Merge fields onto the node
     mergeFields(node, fields);
-
-    // If parent_id was set, update the parent's children array
     if ('parent_id' in fields && fields.parent_id) {
-      updateParentChildren(topic, nodeId, fields.parent_id as string, fileName);
+      updateParentChildren(topic, nodeId, fields.parent_id as string, fileName, raw.nodes);
     }
 
     raw.last_modified = new Date().toISOString().split('T')[0];
@@ -645,6 +647,18 @@ export function updateNodeFields(topic: TopicContext, nodeId: string, fields: Re
   }
 }
 
+export function updateNodeFields(topic: TopicContext, nodeId: string, fields: Record<string, unknown>): { success: boolean; error?: string } {
+  const validationError = validateNodeUpdateFields(fields);
+  if (validationError) return { success: false, error: validationError };
+
+  const fileName = taxonomyFileForNodeId(topic, nodeId);
+  if (!fileName) return { success: false, error: `Cannot determine POV file for ${nodeId}` };
+
+  const filePath = path.join(activeTaxonomyDir, fileName);
+  if (!fs.existsSync(filePath)) return { success: false, error: `File not found: ${fileName}` };
+  return updateNodeFieldsInFile(topic, nodeId, fields, fileName, filePath);
+}
+
 function mergeFields(node: Record<string, unknown>, fields: Record<string, unknown>): void {
   for (const [key, value] of Object.entries(fields)) {
     // For source_refs, append rather than replace
@@ -658,21 +672,25 @@ function mergeFields(node: Record<string, unknown>, fields: Record<string, unkno
   }
 }
 
-function updateParentChildren(topic: TopicContext, nodeId: string, parentId: string, fileName: string): void {
+function updateParentChildren(topic: TopicContext, nodeId: string, parentId: string, fileName: string, nodes: Record<string, unknown>[]): void {
   const parentFileName = taxonomyFileForNodeId(topic, parentId);
 
   if (parentFileName === fileName) {
-    // Same file — update in place
-    updateParentInSameFile(nodeId, parentId);
+    updateParentInSameFile(nodes, nodeId, parentId);
   } else if (parentFileName) {
     // Different file (cross-POV parent) — update separately
     updateParentInDifferentFile(nodeId, parentId, parentFileName);
   }
 }
 
-function updateParentInSameFile(nodeId: string, parentId: string): void {
-  // This function needs access to raw.nodes array which isn't available here
-  // We'll handle it inline in updateNodeFields
+function updateParentInSameFile(nodes: Record<string, unknown>[], nodeId: string, parentId: string): void {
+  const parent = nodes.find((n) => n.id === parentId);
+  if (!parent) return;
+  const children = Array.isArray(parent.children) ? parent.children as string[] : [];
+  if (!children.includes(nodeId)) {
+    children.push(nodeId);
+    parent.children = children;
+  }
 }
 
 function updateParentInDifferentFile(nodeId: string, parentId: string, parentFileName: string): void {

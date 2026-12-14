@@ -73,135 +73,176 @@ function previewSeatSouls(session: Pick<DebateSession, 'seat_tags' | 'active_pov
   return seatSouls(session, seat);
 }
 
-/** Generate a fully assembled prompt preview for the given prompt ID. */
-export function generatePromptPreview(promptId: string): PromptPreviewResult | null {
-  const debate = getDebateState();
-  const session = debate.activeDebate;
+type PromptSection = ReturnType<typeof section>;
+interface PromptBuild { text: string; sections: PromptSection[] }
 
-  if (!session) return null;
+interface PromptBuilderContext {
+  session: DebateSession;
+  topic: string;
+  previewSouls: SeatSouls;
+  poverInfo: SeatSouls['soul'];
+  pov: string;
+  ctx: TaxonomyContext;
+  taxonomyBlock: string;
+  transcript: string;
+  lineageCtx: string | undefined;
+}
 
+type PromptBuilder = (context: PromptBuilderContext) => PromptBuild;
+
+function simplePrompt(text: string): PromptBuild {
+  return { text, sections: [section('Prompt', text)] };
+}
+
+function buildSituationClarification({ topic, ctx }: PromptBuilderContext): PromptBuild {
+  const sitNode = ctx.situationNodes[0];
+  const sitContext = sitNode
+    ? `[${sitNode.id}] ${sitNode.label}: ${sitNode.description}\nInterpretations:\n  Acc: ${interpretationText(sitNode.interpretations.accelerationist)}\n  Saf: ${interpretationText(sitNode.interpretations.safetyist)}\n  Skp: ${interpretationText(sitNode.interpretations.skeptic)}`
+    : '(no situation node available)';
+  return simplePrompt(situationClarificationPrompt(topic, sitContext));
+}
+
+function buildOpening(context: PromptBuilderContext): PromptBuild {
+  const { session, topic, previewSouls, poverInfo, pov, taxonomyBlock, lineageCtx } = context;
+  const text = openingStatementPrompt(
+    poverInfo.label,
+    pov,
+    poverInfo.personality,
+    topic,
+    taxonomyBlock,
+    session.source_content ?? '',
+    true,
+    undefined, undefined, undefined, undefined, undefined,
+    lineageCtx,
+    previewSouls.soul, previewSouls.opponentSouls,
+  );
+  return {
+    text,
+    sections: [
+      section('Instructions', text.slice(0, text.indexOf(taxonomyBlock))),
+      section('Taxonomy Context', taxonomyBlock),
+    ],
+  };
+}
+
+function buildResponse(context: PromptBuilderContext): PromptBuild {
+  const { topic, previewSouls, poverInfo, pov, taxonomyBlock, transcript, lineageCtx } = context;
+  const text = debateResponsePrompt(
+    poverInfo.label,
+    pov,
+    poverInfo.personality,
+    topic,
+    taxonomyBlock,
+    transcript,
+    '(question would appear here)',
+    'all',
+    undefined, undefined, undefined, undefined,
+    lineageCtx,
+    previewSouls.soul, previewSouls.opponentSouls,
+  );
+  return {
+    text,
+    sections: [
+      section('Instructions', text.length.toString()),
+      section('Taxonomy Context', taxonomyBlock),
+      section('Transcript', transcript),
+    ],
+  };
+}
+
+function buildCrossSelection({ session, transcript }: PromptBuilderContext): PromptBuild {
+  const povers = session.active_povers?.filter(p => p !== 'user') ?? [];
+  return simplePrompt(crossRespondSelectionPrompt(transcript, povers));
+}
+
+function buildCrossRespond(context: PromptBuilderContext): PromptBuild {
+  const { topic, previewSouls, poverInfo, pov, taxonomyBlock, transcript } = context;
+  const text = crossRespondPrompt(
+    poverInfo.label,
+    pov,
+    poverInfo.personality,
+    topic,
+    taxonomyBlock,
+    transcript,
+    '(focus point)',
+    'all',
+    undefined, undefined, undefined, undefined, undefined, undefined,
+    undefined, undefined, undefined, undefined, undefined,
+    // t/4007: lib requires the resolved soul (no POVER_INFO fallback).
+    previewSouls.soul, previewSouls.opponentSouls,
+  );
+  return {
+    text,
+    sections: [section('Taxonomy Context', taxonomyBlock), section('Transcript', transcript)],
+  };
+}
+
+function buildFullSynthesis({ topic, transcript }: PromptBuilderContext): PromptBuild {
+  const text = debateSynthesisPrompt(topic, transcript);
+  return {
+    text,
+    sections: [section('Instructions', text.slice(0, 500)), section('Transcript', transcript)],
+  };
+}
+
+function buildFactCheck({ taxonomyBlock }: PromptBuilderContext): PromptBuild {
+  const text = factCheckPrompt('(selected text)', '(context)', taxonomyBlock, '');
+  return { text, sections: [section('Taxonomy Context', taxonomyBlock)] };
+}
+
+function buildCompression({ transcript }: PromptBuilderContext): PromptBuild {
+  const text = contextCompressionPrompt(transcript);
+  return { text, sections: [section('Transcript', transcript)] };
+}
+
+const PROMPT_BUILDERS: Record<string, PromptBuilder> = {
+  'debate-clarification': ({ topic }) => simplePrompt(clarificationPrompt(topic)),
+  'debate-situation-clarification': buildSituationClarification,
+  'debate-synthesis-topic': ({ topic }) => simplePrompt(concludingPrompt(topic, '(clarification Q&A would appear here)')),
+  'debate-opening': buildOpening,
+  'debate-response': buildResponse,
+  'debate-cross-selection': buildCrossSelection,
+  'debate-cross-respond': buildCrossRespond,
+  'debate-full-synthesis': buildFullSynthesis,
+  'debate-probing': ({ topic, transcript }) => simplePrompt(probingQuestionsPrompt(topic, transcript, [])),
+  'debate-fact-check': buildFactCheck,
+  'debate-compression': buildCompression,
+};
+
+function makePromptBuilderContext(session: DebateSession): PromptBuilderContext {
   const topic = session.topic?.refined || session.topic?.original || '(no topic)';
   const previewSouls = previewSeatSouls(session);
   const poverInfo = previewSouls.soul;
   const pov = poverInfo.pov;
   const ctx = getTaxCtx(pov);
-  const taxonomyBlock = formatTaxonomyContext(ctx, pov);
-  const transcript = formatTranscript();
-  const sections: { name: string; charCount: number; tokenEstimate: number }[] = [];
-
   const lineageFrame = session.topic?.critique?.lineage_frame;
   const lineageCtx = lineageFrame && lineageFrame.length > 0 ? formatLineageContext(lineageFrame) : undefined;
+  return {
+    session,
+    topic,
+    previewSouls,
+    poverInfo,
+    pov,
+    ctx,
+    taxonomyBlock: formatTaxonomyContext(ctx, pov),
+    transcript: formatTranscript(),
+    lineageCtx,
+  };
+}
 
-  let text = '';
+/** Generate a fully assembled prompt preview for the given prompt ID. */
+export function generatePromptPreview(promptId: string): PromptPreviewResult | null {
+  const session = getDebateState().activeDebate;
+  if (!session) return null;
 
+  const builder = PROMPT_BUILDERS[promptId];
+  // For prompts we can't assemble (PS backend, chat, etc.), show template.
+  if (!builder) return null;
+
+  const context = makePromptBuilderContext(session);
   try {
-    switch (promptId) {
-      case 'debate-clarification': {
-        text = clarificationPrompt(topic);
-        sections.push(section('Prompt', text));
-        break;
-      }
-      case 'debate-situation-clarification': {
-        const sitNode = ctx.situationNodes[0];
-        const sitContext = sitNode
-          ? `[${sitNode.id}] ${sitNode.label}: ${sitNode.description}\nInterpretations:\n  Acc: ${interpretationText(sitNode.interpretations.accelerationist)}\n  Saf: ${interpretationText(sitNode.interpretations.safetyist)}\n  Skp: ${interpretationText(sitNode.interpretations.skeptic)}`
-          : '(no situation node available)';
-        text = situationClarificationPrompt(topic, sitContext);
-        sections.push(section('Prompt', text));
-        break;
-      }
-      case 'debate-synthesis-topic': {
-        text = concludingPrompt(topic, '(clarification Q&A would appear here)');
-        sections.push(section('Prompt', text));
-        break;
-      }
-      case 'debate-opening': {
-        text = openingStatementPrompt(
-          poverInfo.label,
-          pov,
-          poverInfo.personality,
-          topic,
-          taxonomyBlock,
-          session.source_content ?? '',
-          true,
-          undefined, undefined, undefined, undefined, undefined,
-          lineageCtx,
-          previewSouls.soul, previewSouls.opponentSouls,
-        );
-        sections.push(section('Instructions', text.slice(0, text.indexOf(taxonomyBlock))));
-        sections.push(section('Taxonomy Context', taxonomyBlock));
-        break;
-      }
-      case 'debate-response': {
-        text = debateResponsePrompt(
-          poverInfo.label,
-          pov,
-          poverInfo.personality,
-          topic,
-          taxonomyBlock,
-          transcript,
-          '(question would appear here)',
-          'all',
-          undefined, undefined, undefined, undefined,
-          lineageCtx,
-          previewSouls.soul, previewSouls.opponentSouls,
-        );
-        sections.push(section('Instructions', text.length.toString()));
-        sections.push(section('Taxonomy Context', taxonomyBlock));
-        sections.push(section('Transcript', transcript));
-        break;
-      }
-      case 'debate-cross-selection': {
-        const povers = session.active_povers?.filter(p => p !== 'user') ?? [];
-        text = crossRespondSelectionPrompt(transcript, povers);
-        sections.push(section('Prompt', text));
-        break;
-      }
-      case 'debate-cross-respond': {
-        text = crossRespondPrompt(
-          poverInfo.label,
-          pov,
-          poverInfo.personality,
-          topic,
-          taxonomyBlock,
-          transcript,
-          '(focus point)',
-          'all',
-          undefined, undefined, undefined, undefined, undefined, undefined,
-          undefined, undefined, undefined, undefined, undefined,
-          // t/4007: lib requires the resolved soul (no POVER_INFO fallback).
-          previewSouls.soul, previewSouls.opponentSouls,
-        );
-        sections.push(section('Taxonomy Context', taxonomyBlock));
-        sections.push(section('Transcript', transcript));
-        break;
-      }
-      case 'debate-full-synthesis': {
-        text = debateSynthesisPrompt(topic, transcript);
-        sections.push(section('Instructions', text.slice(0, 500)));
-        sections.push(section('Transcript', transcript));
-        break;
-      }
-      case 'debate-probing': {
-        text = probingQuestionsPrompt(topic, transcript, []);
-        sections.push(section('Prompt', text));
-        break;
-      }
-      case 'debate-fact-check': {
-        text = factCheckPrompt('(selected text)', '(context)', taxonomyBlock, '');
-        sections.push(section('Taxonomy Context', taxonomyBlock));
-        break;
-      }
-      case 'debate-compression': {
-        text = contextCompressionPrompt(transcript);
-        sections.push(section('Transcript', transcript));
-        break;
-      }
-      default: {
-        // For prompts we can't assemble (PS backend, chat, etc.), show template
-        return null;
-      }
-    }
+    const { text, sections } = builder(context);
+    return { text, tokenEstimate: estimateTokens(text), sections };
   } catch (err) {
     getGlobalRecorder()?.record({
       type: 'system.error',
@@ -212,10 +253,4 @@ export function generatePromptPreview(promptId: string): PromptPreviewResult | n
     });
     return null;
   }
-
-  return {
-    text,
-    tokenEstimate: estimateTokens(text),
-    sections,
-  };
 }

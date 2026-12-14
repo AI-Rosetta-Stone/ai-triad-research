@@ -425,6 +425,21 @@ function handleFetchError(
   return { shouldRetry: false, shouldThrow: true };
 }
 
+function isSuccessfulResponse(res: Response): boolean {
+  return res.ok || !isRetryableStatus(res.status);
+}
+
+async function waitForErrorRetry(
+  errorResult: ReturnType<typeof handleFetchError>,
+  category: EndpointCategory,
+  path: string,
+): Promise<boolean> {
+  if (!errorResult.shouldRetry || errorResult.backoff === undefined) return false;
+  await new Promise<void>(r => setTimeout(r, errorResult.backoff));
+  checkCircuit(category, path);
+  return true;
+}
+
 export async function resilientFetch(
   path: string,
   init: RequestInit,
@@ -445,7 +460,7 @@ export async function resilientFetch(
       clearTimeout(timer);
       recordLatency(category, performance.now() - start);
 
-      if (res.ok || !isRetryableStatus(res.status)) {
+      if (isSuccessfulResponse(res)) {
         onCircuitSuccess(category);
         return res;
       }
@@ -473,11 +488,7 @@ export async function resilientFetch(
         throw err;
       }
 
-      if (errorResult.shouldRetry && errorResult.backoff !== undefined) {
-        await new Promise<void>(r => setTimeout(r, errorResult.backoff));
-        checkCircuit(category, path);
-        continue;
-      }
+      if (await waitForErrorRetry(errorResult, category, path)) continue;
     }
   }
 

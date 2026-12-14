@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { useEffect, useRef, useMemo, useState, useCallback } from 'react';
+import { useEffect, useRef, useMemo, useState, useCallback, type RefObject } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -9,6 +9,222 @@ import { useStore } from '../store/useStore';
 import { buildSearchRegex, type SearchMode } from '../utils/searchRegex';
 import { cosineSimilarity } from '../utils/similarity';
 import PdfViewer from './PdfViewer';
+
+function getSnapshotText(selectedKeyPoint: { docId: string } | null, snapshots: Record<string, string>): string {
+  return selectedKeyPoint ? snapshots[selectedKeyPoint.docId] || '' : '';
+}
+
+function getDocumentTitle(source: { title?: string } | null | undefined, docId: string): string {
+  return source?.title || docId;
+}
+
+interface SnapshotParts { before: string; match: string; after: string }
+interface ExcerptData { excerpt_context?: string; verbatim?: string }
+interface SimilarSection { index: number; text: string; score: number; el: HTMLElement }
+interface ContextMenuState { x: number; y: number; text: string }
+
+function sliceSnapshot(snapshotText: string, start: number, end: number): SnapshotParts {
+  return {
+    before: snapshotText.slice(0, start),
+    match: snapshotText.slice(start, end),
+    after: snapshotText.slice(end),
+  };
+}
+
+function mapNormalizedPosition(snapshotText: string, origPos: number, normPos: number, targetNormPos: number): number {
+  while (normPos < targetNormPos && origPos < snapshotText.length) {
+    if (/\s/.test(snapshotText[origPos])) {
+      origPos++;
+      if (origPos < snapshotText.length && /\s/.test(snapshotText[origPos])) {
+        while (origPos < snapshotText.length && /\s/.test(snapshotText[origPos])) origPos++;
+        origPos--;
+      }
+    }
+    origPos++;
+    normPos++;
+  }
+  return origPos;
+}
+
+function findNormalizedSnapshotMatch(snapshotText: string, verbatim: string): SnapshotParts | null {
+  const normalizedSnapshot = snapshotText.replace(/\s+/g, ' ');
+  const normalizedVerbatim = verbatim.replace(/\s+/g, ' ');
+  const normalizedIdx = normalizedSnapshot.indexOf(normalizedVerbatim);
+  if (normalizedIdx === -1) return null;
+  const origPos = mapNormalizedPosition(snapshotText, 0, 0, normalizedIdx);
+  const endNormPos = normalizedIdx + normalizedVerbatim.length;
+  const normPos = normalizedIdx;
+  const endOrigPos = mapNormalizedPosition(snapshotText, origPos, normPos, endNormPos);
+  return sliceSnapshot(snapshotText, origPos, endOrigPos);
+}
+
+function splitSnapshotVerbatim(snapshotText: string, verbatim: string): SnapshotParts {
+  const matchIdx = snapshotText.indexOf(verbatim);
+  if (matchIdx !== -1) return sliceSnapshot(snapshotText, matchIdx, matchIdx + verbatim.length);
+
+  const normalized = findNormalizedSnapshotMatch(snapshotText, verbatim);
+  if (normalized) return normalized;
+
+  const snippet = verbatim.slice(0, 80);
+  const snippetIdx = snapshotText.indexOf(snippet);
+  if (snippetIdx !== -1) return sliceSnapshot(snapshotText, snippetIdx, snippetIdx + verbatim.length);
+  return { before: snapshotText, match: '', after: '' };
+}
+
+function findMatchIndices(regex: RegExp, text: string): Array<{ start: number; end: number }> {
+  const indices: Array<{ start: number; end: number }> = [];
+  let m: RegExpExecArray | null;
+  while ((m = regex.exec(text)) !== null) {
+    if (m[0].length === 0) { regex.lastIndex++; continue; }
+    indices.push({ start: m.index, end: m.index + m[0].length });
+    if (indices.length > 500) break;
+  }
+  return indices;
+}
+
+function replaceTextNodeWithHighlights(textNode: Text, indices: Array<{ start: number; end: number }>, total: number): number {
+  const text = textNode.textContent || '';
+  const frag = document.createDocumentFragment();
+  let lastEnd = 0;
+  for (const { start, end } of indices) {
+    if (start > lastEnd) frag.appendChild(document.createTextNode(text.slice(lastEnd, start)));
+    const mark = document.createElement('mark');
+    mark.className = 'search-highlight';
+    mark.dataset.matchIndex = String(total);
+    mark.textContent = text.slice(start, end);
+    frag.appendChild(mark);
+    total++;
+    lastEnd = end;
+  }
+  if (lastEnd < text.length) frag.appendChild(document.createTextNode(text.slice(lastEnd)));
+  textNode.parentNode?.replaceChild(frag, textNode);
+  return total;
+}
+
+function getMatchStatusText(searchMode: SearchMode, similarLoading: boolean, matchCount: number, currentMatch: number, searchQuery: string): string {
+  if (searchMode === 'similar') {
+    if (similarLoading) return 'Searching...';
+    if (matchCount > 0) return `${currentMatch + 1} / ${matchCount}`;
+    if (searchQuery.length >= 3) return 'No matches';
+    return '';
+  }
+  if (searchQuery.length < 2) return '';
+  return matchCount > 0 ? `${currentMatch + 1} / ${matchCount}` : 'No matches';
+}
+
+function ExcerptBanner({ keyPointData, hideQuote = false }: { keyPointData: ExcerptData | null; hideQuote?: boolean }) {
+  return (
+    <>
+      {keyPointData && (
+        <div className="excerpt-banner">
+          <div className="excerpt-banner-label">Excerpt Context</div>
+          <div className="excerpt-banner-context">{keyPointData.excerpt_context}</div>
+          {keyPointData.verbatim && !hideQuote && (
+            <div className="excerpt-banner-quote">&ldquo;{keyPointData.verbatim}&rdquo;</div>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+function PdfDocumentView({ title, keyPointData, pdfData }: { title: string; keyPointData: ExcerptData | null; pdfData: ArrayBuffer }) {
+  return (
+    <>
+      <div className="pane-header"><h2>{title}</h2></div>
+      <ExcerptBanner keyPointData={keyPointData} />
+      <PdfViewer data={pdfData} verbatim={keyPointData?.verbatim} />
+    </>
+  );
+}
+
+function resolveEffectiveQuery(searchQuery: string, documentSearchText: string | null, searchMode: SearchMode, container: HTMLElement, resolveSearchQuery: (text: string, container: HTMLElement) => string): { query: string; updated: boolean } {
+  if (!documentSearchText || searchQuery !== documentSearchText || searchMode !== 'raw') return { query: searchQuery, updated: false };
+  const query = resolveSearchQuery(searchQuery, container);
+  return { query, updated: query !== searchQuery };
+}
+
+function SearchControls({ searchOpen, searchInputRef, searchQuery, onQueryChange, searchMode, onModeChange, caseSensitive, onToggleCase, matchStatus, matchCount, onPrev, onNext, onClose, onOpen }: {
+  searchOpen: boolean; searchInputRef: RefObject<HTMLInputElement | null>; searchQuery: string;
+  onQueryChange: (value: string) => void; searchMode: SearchMode; onModeChange: (value: SearchMode) => void;
+  caseSensitive: boolean; onToggleCase: () => void; matchStatus: string; matchCount: number;
+  onPrev: () => void; onNext: () => void; onClose: () => void; onOpen: () => void;
+}) {
+  return (
+    <div className="doc-search-controls">
+      {searchOpen ? (
+        <div className="doc-search-bar">
+          <input
+            ref={searchInputRef} type="text" className="doc-search-input"
+            placeholder={searchMode === 'similar' ? 'Semantic search...' : 'Find in document...'}
+            value={searchQuery} onChange={e => onQueryChange(e.target.value)}
+            onKeyDown={e => {
+              if (e.key === 'Enter') e.shiftKey ? onPrev() : onNext();
+              if (e.key === 'Escape') onClose();
+            }}
+          />
+          <select className="doc-search-mode" value={searchMode} onChange={e => onModeChange(e.target.value as SearchMode)} title="Search mode">
+            <option value="raw">Raw</option><option value="wildcard">Wildcard</option>
+            <option value="regex">Regex</option><option value="similar">Similar</option>
+          </select>
+          {searchMode !== 'similar' && (
+            <button className={`doc-search-case${caseSensitive ? ' active' : ''}`} onClick={onToggleCase} title="Case sensitive">Aa</button>
+          )}
+          <span className="doc-search-count">{matchStatus}</span>
+          <button className="doc-search-nav" onClick={onPrev} disabled={matchCount === 0} title="Previous (Shift+Enter)">&#x25B2;</button>
+          <button className="doc-search-nav" onClick={onNext} disabled={matchCount === 0} title="Next (Enter)">&#x25BC;</button>
+          <button className="doc-search-close" onClick={onClose} title="Close (Esc)">&times;</button>
+        </div>
+      ) : (
+        <button className="doc-search-toggle" onClick={onOpen} title="Find in document (Ctrl+F)">&#x1F50D;</button>
+      )}
+    </div>
+  );
+}
+
+function SnapshotBody({ contentRef, snapshotText, renderedContent, onContextMenu, ctxMenu, ctxMenuRef, onCopy }: {
+  contentRef: RefObject<HTMLDivElement | null>; snapshotText: string; renderedContent: SnapshotParts | null;
+  onContextMenu: (e: React.MouseEvent) => void; ctxMenu: ContextMenuState | null;
+  ctxMenuRef: RefObject<HTMLDivElement | null>; onCopy: () => void;
+}) {
+  return (
+    <div className="pane-body document-body" ref={contentRef} onContextMenu={onContextMenu}>
+      {!snapshotText && <div className="empty-state">No snapshot available for this source</div>}
+      {renderedContent && (
+        <div className="snapshot-text">
+          <ReactMarkdown remarkPlugins={[remarkGfm]}>{renderedContent.before}</ReactMarkdown>
+          {renderedContent.match && (
+            <mark className="highlight-match"><ReactMarkdown remarkPlugins={[remarkGfm]}>{renderedContent.match}</ReactMarkdown></mark>
+          )}
+          <ReactMarkdown remarkPlugins={[remarkGfm]}>{renderedContent.after}</ReactMarkdown>
+        </div>
+      )}
+      {ctxMenu && (
+        <div ref={ctxMenuRef} className="doc-context-menu" style={{ top: ctxMenu.y, left: ctxMenu.x }}>
+          <button className="doc-context-menu-item" onClick={onCopy}>Copy</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SimilarResultsBar({ searchMode, sections, currentMatch, onSelect }: {
+  searchMode: SearchMode; sections: SimilarSection[]; currentMatch: number; onSelect: (index: number) => void;
+}) {
+  return (
+    <>
+      {searchMode === 'similar' && sections.length > 0 && (
+        <div className="similar-results-bar">
+          {sections.map((s, i) => (
+            <button key={i} className={`similar-result-chip${i === currentMatch ? ' active' : ''}`} onClick={() => onSelect(i)} title={s.text.slice(0, 80)}>
+              {(s.score * 100).toFixed(0)}%
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
 
 export default function DocumentPane() {
   const selectedKeyPoint = useStore(s => s.selectedKeyPoint);
@@ -44,7 +260,7 @@ export default function DocumentPane() {
     return kp || null;
   }, [selectedKeyPoint, summaries]);
 
-  const snapshotText = selectedKeyPoint ? snapshots[selectedKeyPoint.docId] || '' : '';
+  const snapshotText = getSnapshotText(selectedKeyPoint, snapshots);
   const source = selectedKeyPoint ? sources.find(s => s.id === selectedKeyPoint.docId) : null;
   const isPdfSource = source?.sourceType === 'pdf';
 
@@ -76,75 +292,7 @@ export default function DocumentPane() {
   const renderedContent = useMemo(() => {
     if (!snapshotText) return null;
     if (!keyPointData?.verbatim) return { before: snapshotText, match: '', after: '' };
-
-    const verbatim = keyPointData.verbatim;
-    // Try exact match first
-    let matchIdx = snapshotText.indexOf(verbatim);
-
-    // Try with normalized whitespace if exact match fails
-    if (matchIdx === -1) {
-      const normalizedSnapshot = snapshotText.replace(/\s+/g, ' ');
-      const normalizedVerbatim = verbatim.replace(/\s+/g, ' ');
-      const normalizedIdx = normalizedSnapshot.indexOf(normalizedVerbatim);
-
-      if (normalizedIdx !== -1) {
-        // Map back to original positions by counting characters
-        let origPos = 0;
-        let normPos = 0;
-        while (normPos < normalizedIdx && origPos < snapshotText.length) {
-          if (/\s/.test(snapshotText[origPos])) {
-            origPos++;
-            if (origPos < snapshotText.length && /\s/.test(snapshotText[origPos])) {
-              while (origPos < snapshotText.length && /\s/.test(snapshotText[origPos])) {
-                origPos++;
-              }
-              origPos--;
-            }
-          }
-          origPos++;
-          normPos++;
-        }
-        let endNormPos = normalizedIdx + normalizedVerbatim.length;
-        let endOrigPos = origPos;
-        while (normPos < endNormPos && endOrigPos < snapshotText.length) {
-          if (/\s/.test(snapshotText[endOrigPos])) {
-            endOrigPos++;
-            if (endOrigPos < snapshotText.length && /\s/.test(snapshotText[endOrigPos])) {
-              while (endOrigPos < snapshotText.length && /\s/.test(snapshotText[endOrigPos])) {
-                endOrigPos++;
-              }
-              endOrigPos--;
-            }
-          }
-          endOrigPos++;
-          normPos++;
-        }
-        return {
-          before: snapshotText.slice(0, origPos),
-          match: snapshotText.slice(origPos, endOrigPos),
-          after: snapshotText.slice(endOrigPos),
-        };
-      }
-
-      // Try substring match (first 80 chars of verbatim)
-      const snippet = verbatim.slice(0, 80);
-      matchIdx = snapshotText.indexOf(snippet);
-      if (matchIdx !== -1) {
-        return {
-          before: snapshotText.slice(0, matchIdx),
-          match: snapshotText.slice(matchIdx, matchIdx + verbatim.length),
-          after: snapshotText.slice(matchIdx + verbatim.length),
-        };
-      }
-
-      return { before: snapshotText, match: '', after: '' };
-    }
-
-    return {
-      before: snapshotText.slice(0, matchIdx),
-      match: snapshotText.slice(matchIdx, matchIdx + verbatim.length),
-      after: snapshotText.slice(matchIdx + verbatim.length),
-    };
+    return splitSnapshotVerbatim(snapshotText, keyPointData.verbatim);
   }, [snapshotText, keyPointData]);
 
   // Scroll to highlighted match
@@ -232,43 +380,15 @@ export default function DocumentPane() {
     const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
     const textNodes: Text[] = [];
     let node: Text | null;
-    while ((node = walker.nextNode() as Text | null)) {
-      textNodes.push(node);
-    }
+    while ((node = walker.nextNode() as Text | null)) textNodes.push(node);
 
     let total = 0;
     for (const textNode of textNodes) {
-      const text = textNode.textContent || '';
       regex.lastIndex = 0;
-      const indices: Array<{ start: number; end: number }> = [];
-      let m: RegExpExecArray | null;
-      while ((m = regex.exec(text)) !== null) {
-        if (m[0].length === 0) { regex.lastIndex++; continue; }
-        indices.push({ start: m.index, end: m.index + m[0].length });
-        if (indices.length > 500) break;
-      }
+      const indices = findMatchIndices(regex, textNode.textContent || '');
       if (indices.length === 0) continue;
-
-      const frag = document.createDocumentFragment();
-      let lastEnd = 0;
-      for (const { start, end } of indices) {
-        if (start > lastEnd) {
-          frag.appendChild(document.createTextNode(text.slice(lastEnd, start)));
-        }
-        const mark = document.createElement('mark');
-        mark.className = 'search-highlight';
-        mark.dataset.matchIndex = String(total);
-        mark.textContent = text.slice(start, end);
-        frag.appendChild(mark);
-        total++;
-        lastEnd = end;
-      }
-      if (lastEnd < text.length) {
-        frag.appendChild(document.createTextNode(text.slice(lastEnd)));
-      }
-      textNode.parentNode?.replaceChild(frag, textNode);
+      total = replaceTextNodeWithHighlights(textNode, indices, total);
     }
-
     return total;
   }, []);
 
@@ -384,16 +504,13 @@ export default function DocumentPane() {
     }
 
     // For auto-search from claims/concepts, find the best matching phrase
-    let effectiveQuery = searchQuery;
-    if (documentSearchText && searchQuery === documentSearchText && searchMode === 'raw') {
-      effectiveQuery = resolveSearchQuery(searchQuery, container);
-      if (effectiveQuery !== searchQuery) {
-        setSearchQuery(effectiveQuery);
-        return; // will re-run with updated query
-      }
+    const effective = resolveEffectiveQuery(searchQuery, documentSearchText, searchMode, container, resolveSearchQuery);
+    if (effective.updated) {
+      setSearchQuery(effective.query);
+      return; // will re-run with updated query
     }
 
-    const regex = buildSearchRegex(effectiveQuery, searchMode, caseSensitive);
+    const regex = buildSearchRegex(effective.query, searchMode, caseSensitive);
     if (!regex) {
       setMatchCount(0);
       setCurrentMatch(0);
@@ -545,160 +662,34 @@ export default function DocumentPane() {
   // search + verbatim highlight over the pdf.js text layer (t/2292); the
   // excerpt banner is kept for context alongside the in-document highlight.
   if (isPdfSource && pdfData) {
-    return (
-      <>
-        <div className="pane-header">
-          <h2>{source?.title || selectedKeyPoint.docId}</h2>
-        </div>
-        {keyPointData && (
-          <div className="excerpt-banner">
-            <div className="excerpt-banner-label">Excerpt Context</div>
-            <div className="excerpt-banner-context">{keyPointData.excerpt_context}</div>
-            {keyPointData.verbatim && (
-              <div className="excerpt-banner-quote">
-                &ldquo;{keyPointData.verbatim}&rdquo;
-              </div>
-            )}
-          </div>
-        )}
-        <PdfViewer data={pdfData} verbatim={keyPointData?.verbatim} />
-      </>
-    );
+    return <PdfDocumentView title={getDocumentTitle(source, selectedKeyPoint.docId)} keyPointData={keyPointData} pdfData={pdfData} />;
   }
 
-  const matchStatusText = () => {
-    if (searchMode === 'similar') {
-      if (similarLoading) return 'Searching...';
-      if (matchCount > 0) return `${currentMatch + 1} / ${matchCount}`;
-      if (searchQuery.length >= 3) return 'No matches';
-      return '';
-    }
-    if (searchQuery.length < 2) return '';
-    return matchCount > 0 ? `${currentMatch + 1} / ${matchCount}` : 'No matches';
-  };
+  const matchStatus = getMatchStatusText(searchMode, similarLoading, matchCount, currentMatch, searchQuery);
 
   return (
     <>
       <div className="pane-header">
-        <h2>{source?.title || selectedKeyPoint.docId}</h2>
-        <div className="doc-search-controls">
-          {searchOpen ? (
-            <div className="doc-search-bar">
-              <input
-                ref={searchInputRef}
-                type="text"
-                className="doc-search-input"
-                placeholder={searchMode === 'similar' ? 'Semantic search...' : 'Find in document...'}
-                value={searchQuery}
-                onChange={e => { setSearchQuery(e.target.value); setCurrentMatch(0); }}
-                onKeyDown={e => {
-                  if (e.key === 'Enter') {
-                    e.shiftKey ? goPrevMatch() : goNextMatch();
-                  }
-                  if (e.key === 'Escape') {
-                    closeSearch();
-                  }
-                }}
-              />
-              <select
-                className="doc-search-mode"
-                value={searchMode}
-                onChange={e => { setSearchMode(e.target.value as SearchMode); setCurrentMatch(0); }}
-                title="Search mode"
-              >
-                <option value="raw">Raw</option>
-                <option value="wildcard">Wildcard</option>
-                <option value="regex">Regex</option>
-                <option value="similar">Similar</option>
-              </select>
-              {searchMode !== 'similar' && (
-                <button
-                  className={`doc-search-case${caseSensitive ? ' active' : ''}`}
-                  onClick={() => setCaseSensitive(v => !v)}
-                  title="Case sensitive"
-                >
-                  Aa
-                </button>
-              )}
-              <span className="doc-search-count">
-                {matchStatusText()}
-              </span>
-              <button className="doc-search-nav" onClick={goPrevMatch} disabled={matchCount === 0} title="Previous (Shift+Enter)">&#x25B2;</button>
-              <button className="doc-search-nav" onClick={goNextMatch} disabled={matchCount === 0} title="Next (Enter)">&#x25BC;</button>
-              <button className="doc-search-close" onClick={closeSearch} title="Close (Esc)">&times;</button>
-            </div>
-          ) : (
-            <button
-              className="doc-search-toggle"
-              onClick={() => { setSearchOpen(true); setTimeout(() => searchInputRef.current?.focus(), 0); }}
-              title="Find in document (Ctrl+F)"
-            >
-              &#x1F50D;
-            </button>
-          )}
-        </div>
+        <h2>{getDocumentTitle(source, selectedKeyPoint.docId)}</h2>
+        <SearchControls
+          searchOpen={searchOpen} searchInputRef={searchInputRef} searchQuery={searchQuery}
+          onQueryChange={(value) => { setSearchQuery(value); setCurrentMatch(0); }}
+          searchMode={searchMode} onModeChange={(value) => { setSearchMode(value); setCurrentMatch(0); }}
+          caseSensitive={caseSensitive} onToggleCase={() => setCaseSensitive(v => !v)}
+          matchStatus={matchStatus} matchCount={matchCount}
+          onPrev={goPrevMatch} onNext={goNextMatch} onClose={closeSearch}
+          onOpen={() => { setSearchOpen(true); setTimeout(() => searchInputRef.current?.focus(), 0); }}
+        />
       </div>
 
-      {keyPointData && (
-        <div className="excerpt-banner">
-          <div className="excerpt-banner-label">Excerpt Context</div>
-          <div className="excerpt-banner-context">{keyPointData.excerpt_context}</div>
-          {keyPointData.verbatim && !renderedContent?.match && (
-            <div className="excerpt-banner-quote">
-              &ldquo;{keyPointData.verbatim}&rdquo;
-            </div>
-          )}
-        </div>
-      )}
+      <ExcerptBanner keyPointData={keyPointData} hideQuote={!!renderedContent?.match} />
 
-      <div
-        className="pane-body document-body"
-        ref={contentRef}
-        onContextMenu={handleContextMenu}
-      >
-        {!snapshotText && (
-          <div className="empty-state">No snapshot available for this source</div>
-        )}
+      <SnapshotBody
+        contentRef={contentRef} snapshotText={snapshotText} renderedContent={renderedContent}
+        onContextMenu={handleContextMenu} ctxMenu={ctxMenu} ctxMenuRef={ctxMenuRef} onCopy={handleCopyFromMenu}
+      />
 
-        {renderedContent && (
-          <div className="snapshot-text">
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>{renderedContent.before}</ReactMarkdown>
-            {renderedContent.match && (
-              <mark className="highlight-match">
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>{renderedContent.match}</ReactMarkdown>
-              </mark>
-            )}
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>{renderedContent.after}</ReactMarkdown>
-          </div>
-        )}
-
-        {ctxMenu && (
-          <div
-            ref={ctxMenuRef}
-            className="doc-context-menu"
-            style={{ top: ctxMenu.y, left: ctxMenu.x }}
-          >
-            <button className="doc-context-menu-item" onClick={handleCopyFromMenu}>
-              Copy
-            </button>
-          </div>
-        )}
-      </div>
-
-      {searchMode === 'similar' && similarSections.length > 0 && (
-        <div className="similar-results-bar">
-          {similarSections.map((s, i) => (
-            <button
-              key={i}
-              className={`similar-result-chip${i === currentMatch ? ' active' : ''}`}
-              onClick={() => setCurrentMatch(i)}
-              title={s.text.slice(0, 80)}
-            >
-              {(s.score * 100).toFixed(0)}%
-            </button>
-          ))}
-        </div>
-      )}
+      <SimilarResultsBar searchMode={searchMode} sections={similarSections} currentMatch={currentMatch} onSelect={setCurrentMatch} />
     </>
   );
 }

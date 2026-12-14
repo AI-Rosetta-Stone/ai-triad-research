@@ -69,13 +69,19 @@ function isSystemIdentity(evt: AnalyticsEvent): boolean {
  * `ANALYTICS_EXCLUSION_WINDOW` is NEVER consulted here (TL t/4960#3 condition 1) — exclusion
  * is by session id alone, since `pi-test` sessions fall outside the staging-leak window.
  */
+type ExclusionPredicate = (evt: AnalyticsEvent, opts?: AnalyticsExclusionOptions) => boolean;
+
+const EXCLUSION_PREDICATES: ExclusionPredicate[] = [
+  (evt, opts) => !opts?.includeListed && ANALYTICS_EXCLUDED_SESSIONS.has(evt.session_id),
+  (evt, opts) => opts?.excludeAmbiguous === true && ANALYTICS_AMBIGUOUS_SESSIONS.has(evt.session_id),
+  (evt, opts) => !opts?.includeInternal && evt.internal === true,
+  (evt, opts) => !opts?.includeSystem && isSystemIdentity(evt),
+];
+
 function applyExclusions(events: AnalyticsEvent[], opts?: AnalyticsExclusionOptions): { kept: AnalyticsEvent[]; excludedCount: number } {
   let excludedCount = 0;
   const kept = events.filter((evt) => {
-    if (!opts?.includeListed && ANALYTICS_EXCLUDED_SESSIONS.has(evt.session_id)) { excludedCount++; return false; }
-    if (opts?.excludeAmbiguous && ANALYTICS_AMBIGUOUS_SESSIONS.has(evt.session_id)) { excludedCount++; return false; }
-    if (!opts?.includeInternal && evt.internal === true) { excludedCount++; return false; }
-    if (!opts?.includeSystem && isSystemIdentity(evt)) { excludedCount++; return false; }
+    if (EXCLUSION_PREDICATES.some(exclude => exclude(evt, opts))) { excludedCount++; return false; }
     return true;
   });
   return { kept, excludedCount };
@@ -608,6 +614,64 @@ function getOrMake(m: Map<string, EngAccum>, key: string): EngAccum {
   return a;
 }
 
+function placeDailyEvent(state: EngState, evt: AnalyticsEvent, billableMs: number): void {
+  const date = evt.timestamp.slice(0, 10);
+  let day = state.daily.get(date);
+  if (!day) { day = { visits: 0, engagedVisits: 0, engagedMs: 0 }; state.daily.set(date, day); }
+  day.visits++;
+  if (evt.detail.engaged === true) day.engagedVisits++;
+  day.engagedMs += billableMs;
+}
+
+function placeUserEvent(state: EngState, evt: AnalyticsEvent, billableMs: number): UserEngAccum {
+  let u = state.userSummaries.get(evt.user);
+  if (!u) { u = { visits: 0, engagedVisits: 0, engagedMs: 0, lastActive: evt.timestamp, campCounts: new Map() }; state.userSummaries.set(evt.user, u); }
+  u.visits++;
+  if (evt.detail.engaged === true) u.engagedVisits++;
+  u.engagedMs += billableMs;
+  if (evt.timestamp > u.lastActive) u.lastActive = evt.timestamp;
+  return u;
+}
+
+function placeNodeEvent(state: EngState, evt: AnalyticsEvent, billableMs: number, u: UserEngAccum): void {
+  const d = evt.detail;
+  const pov = typeof d.pov === 'string' ? d.pov : '';
+  const cat = typeof d.cat === 'string' ? d.cat : '';
+  const subjectId = typeof d.subject_id === 'string' ? d.subject_id.slice(0, 100) : '';
+  if (!pov || !KNOWN_CAMPS.has(pov)) {
+    addToAccum(getOrMake(state.tabs, 'other'), evt, billableMs);
+    return;
+  }
+  addToAccum(getOrMake(state.camps, pov), evt, billableMs);
+  u.campCounts.set(pov, (u.campCounts.get(pov) ?? 0) + 1);
+  if (!cat) return;
+  addToAccum(getOrMake(state.categories, `${pov}-${cat}`), evt, billableMs);
+  if (subjectId) addToAccum(getOrMake(state.nodes, subjectId), evt, billableMs);
+}
+
+function placeTreeEvent(state: EngState, evt: AnalyticsEvent, billableMs: number, u: UserEngAccum, subjectType: string): void {
+  if (subjectType === 'node') {
+    placeNodeEvent(state, evt, billableMs, u);
+    return;
+  }
+  const subjectId = evt.detail.subject_id;
+  const tabKey = (typeof subjectId === 'string' && subjectId) ? subjectId.slice(0, 100) : 'unknown';
+  addToAccum(getOrMake(state.tabs, tabKey), evt, billableMs);
+}
+
+function placeSessionEvent(state: EngState, evt: AnalyticsEvent, billableMs: number): void {
+  if (state.sessionEntries === null) return;
+  const sessId = evt.session_id;
+  let se = state.sessionEntries.get(sessId);
+  if (!se) { se = { startTime: evt.timestamp, engagedMs: 0, nodes: new Set(), user: evt.user }; state.sessionEntries.set(sessId, se); }
+  if (evt.timestamp < se.startTime) se.startTime = evt.timestamp;
+  se.engagedMs += billableMs;
+  // nodeCount: cap subject_id at 100 chars to match the node accumulator bound above
+  const subjectId = evt.detail.subject_id;
+  const subId = typeof subjectId === 'string' && subjectId ? subjectId.slice(0, 100) : '';
+  if (subId) se.nodes.add(subId);
+}
+
 /** Place one view.dwell event into all accumulators (tree + daily + userSummaries). Malformed ids go to tabs['other']. billableMs is the pre-winsorized, pre-ceiling-clipped engaged_ms for this event (t/3421 + t/3423). */
 function placeEvent(state: EngState, evt: AnalyticsEvent, billableMs: number): void {
   const d = evt.detail;
@@ -615,54 +679,10 @@ function placeEvent(state: EngState, evt: AnalyticsEvent, billableMs: number): v
   if (subjectType !== 'node' && subjectType !== 'tab' && subjectType !== 'panel') return;
 
   addToAccum(state.tool, evt, billableMs);
-
-  // Daily roll-up
-  const date = evt.timestamp.slice(0, 10);
-  let day = state.daily.get(date);
-  if (!day) { day = { visits: 0, engagedVisits: 0, engagedMs: 0 }; state.daily.set(date, day); }
-  day.visits++;
-  if (d.engaged === true) day.engagedVisits++;
-  day.engagedMs += billableMs;
-
-  // Per-user summary roll-up
-  let u = state.userSummaries.get(evt.user);
-  if (!u) { u = { visits: 0, engagedVisits: 0, engagedMs: 0, lastActive: evt.timestamp, campCounts: new Map() }; state.userSummaries.set(evt.user, u); }
-  u.visits++;
-  if (d.engaged === true) u.engagedVisits++;
-  u.engagedMs += billableMs;
-  if (evt.timestamp > u.lastActive) u.lastActive = evt.timestamp;
-
-  // Tree placement
-  if (subjectType === 'node') {
-    const pov = typeof d.pov === 'string' ? d.pov : '';
-    const cat = typeof d.cat === 'string' ? d.cat : '';
-    const subjectId = typeof d.subject_id === 'string' ? d.subject_id.slice(0, 100) : '';
-    if (pov && KNOWN_CAMPS.has(pov)) {
-      addToAccum(getOrMake(state.camps, pov), evt, billableMs);
-      if (u) u.campCounts.set(pov, (u.campCounts.get(pov) ?? 0) + 1);
-      if (cat) {
-        addToAccum(getOrMake(state.categories, `${pov}-${cat}`), evt, billableMs);
-        if (subjectId) addToAccum(getOrMake(state.nodes, subjectId), evt, billableMs);
-      }
-    } else {
-      addToAccum(getOrMake(state.tabs, 'other'), evt, billableMs);
-    }
-  } else {
-    const tabKey = (typeof d.subject_id === 'string' && d.subject_id) ? d.subject_id.slice(0, 100) : 'unknown';
-    addToAccum(getOrMake(state.tabs, tabKey), evt, billableMs);
-  }
-
-  // Session entry tracking — gated on sessionEntries != null (only allocated when includeSessions)
-  if (state.sessionEntries !== null) {
-    const sessId = evt.session_id;
-    let se = state.sessionEntries.get(sessId);
-    if (!se) { se = { startTime: evt.timestamp, engagedMs: 0, nodes: new Set(), user: evt.user }; state.sessionEntries.set(sessId, se); }
-    if (evt.timestamp < se.startTime) se.startTime = evt.timestamp;
-    se.engagedMs += billableMs;
-    // nodeCount: cap subject_id at 100 chars to match the node accumulator bound above
-    const subId = typeof d.subject_id === 'string' && d.subject_id ? d.subject_id.slice(0, 100) : '';
-    if (subId) se.nodes.add(subId);
-  }
+  placeDailyEvent(state, evt, billableMs);
+  const u = placeUserEvent(state, evt, billableMs);
+  placeTreeEvent(state, evt, billableMs, u, subjectType);
+  placeSessionEvent(state, evt, billableMs);
 }
 
 function buildTree(state: EngState, withUsers: boolean): EngagementTree {
@@ -684,6 +704,52 @@ function buildTree(state: EngState, withUsers: boolean): EngagementTree {
   return { tool: sealAccum(state.tool, withUsers), camps, tabs };
 }
 
+interface EngagementQueryOptions extends AnalyticsExclusionOptions {
+  user?: string;
+  session?: string;
+  includeSessions?: boolean;
+}
+
+function accumulateEngagementEvents(
+  dwellEvents: AnalyticsEvent[],
+  billable: Map<AnalyticsEvent, number>,
+  aggState: EngState,
+  userState: EngState | null,
+  sessionState: EngState | null,
+  opts?: EngagementQueryOptions,
+): void {
+  for (const evt of dwellEvents) {
+    const billableMs = billable.get(evt) ?? 0;
+    placeEvent(aggState, evt, billableMs);
+    if (userState && evt.user === opts!.user) placeEvent(userState, evt, billableMs);
+    if (sessionState && evt.session_id === opts!.session) placeEvent(sessionState, evt, billableMs);
+  }
+}
+
+function buildEngagementDaily(sourceState: EngState): EngagementDailyEntry[] {
+  return Array.from(sourceState.daily.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, d]) => ({ date, visits: d.visits, engagedVisits: d.engagedVisits, engagedMs: d.engagedMs }));
+}
+
+function buildEngagementUsers(aggState: EngState): EngagementUserEntry[] {
+  return Array.from(aggState.userSummaries.entries())
+    .map(([userId, u]) => {
+      const topCamp = [...u.campCounts.entries()].sort(([, a], [, b]) => b - a)[0]?.[0] ?? '';
+      return { user: userId, visits: u.visits, engagedVisits: u.engagedVisits, engagedMs: u.engagedMs, topCamp, lastActive: u.lastActive };
+    })
+    .sort((a, b) => b.lastActive.localeCompare(a.lastActive));
+}
+
+function buildEngagementSessions(aggState: EngState, opts?: EngagementQueryOptions): EngagementSessionEntry[] | undefined {
+  if (!opts?.includeSessions || !aggState.sessionEntries) return undefined;
+  const filterUser = opts.user;
+  return Array.from(aggState.sessionEntries.entries())
+    .filter(([, se]) => !filterUser || se.user === filterUser)
+    .map(([session, se]) => ({ session, startTime: se.startTime, engagedMs: se.engagedMs, nodeCount: se.nodes.size }))
+    .sort((a, b) => a.startTime.localeCompare(b.startTime));
+}
+
 /**
  * Aggregate view.dwell events into a tool→camp→category→node engagement tree,
  * a daily series, and a per-user rollup — all in one pass.
@@ -696,7 +762,7 @@ function buildTree(state: EngState, withUsers: boolean): EngagementTree {
 export async function queryEngagement(
   from: string,
   to: string,
-  opts?: { user?: string; session?: string; includeSessions?: boolean } & AnalyticsExclusionOptions,
+  opts?: EngagementQueryOptions,
 ): Promise<EngagementQueryResult> {
   const events = await readEvents(from, to, opts);
   const dwellEvents = events.filter(e => e.event_type === 'view.dwell');
@@ -704,40 +770,14 @@ export async function queryEngagement(
   const aggState = mkState(!!opts?.includeSessions);
   const userState = opts?.user ? mkState(false) : null;
   const sessionState = opts?.session ? mkState(false) : null;
-
-  for (const evt of dwellEvents) {
-    const billableMs = billable.get(evt) ?? 0;
-    placeEvent(aggState, evt, billableMs);
-    if (userState && evt.user === opts!.user) placeEvent(userState, evt, billableMs);
-    if (sessionState && evt.session_id === opts!.session) placeEvent(sessionState, evt, billableMs);
-  }
+  accumulateEngagementEvents(dwellEvents, billable, aggState, userState, sessionState, opts);
 
   const sourceState = sessionState ?? aggState;
-
-  const daily: EngagementDailyEntry[] = Array.from(sourceState.daily.entries())
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([date, d]) => ({ date, visits: d.visits, engagedVisits: d.engagedVisits, engagedMs: d.engagedMs }));
-
-  const users: EngagementUserEntry[] = Array.from(aggState.userSummaries.entries())
-    .map(([userId, u]) => {
-      const topCamp = [...u.campCounts.entries()].sort(([, a], [, b]) => b - a)[0]?.[0] ?? '';
-      return { user: userId, visits: u.visits, engagedVisits: u.engagedVisits, engagedMs: u.engagedMs, topCamp, lastActive: u.lastActive };
-    })
-    .sort((a, b) => b.lastActive.localeCompare(a.lastActive));
-
-  let sessions: EngagementSessionEntry[] | undefined;
-  if (opts?.includeSessions && aggState.sessionEntries) {
-    const filterUser = opts.user;
-    sessions = Array.from(aggState.sessionEntries.entries())
-      .filter(([, se]) => !filterUser || se.user === filterUser)
-      .map(([session, se]) => ({ session, startTime: se.startTime, engagedMs: se.engagedMs, nodeCount: se.nodes.size }))
-      .sort((a, b) => a.startTime.localeCompare(b.startTime));
-  }
-
+  const sessions = buildEngagementSessions(aggState, opts);
   return {
     aggregate: buildTree(sourceState, true),
-    daily,
-    users,
+    daily: buildEngagementDaily(sourceState),
+    users: buildEngagementUsers(aggState),
     ...(userState ? { user: buildTree(userState, false) } : {}),
     ...(sessions !== undefined ? { sessions } : {}),
   };

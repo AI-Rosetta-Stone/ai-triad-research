@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { useState, useEffect, useRef, useSyncExternalStore, Fragment, useCallback, type ReactNode } from 'react';
+import { useState, useEffect, useRef, useSyncExternalStore, Fragment, useCallback, type ReactNode, type RefObject } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import {
   LayoutGrid, MessageSquare, MessageCircle,
@@ -38,6 +38,134 @@ function useToolRunningElsewhere(tool: 'chat' | 'debate'): number {
 
 type ToolbarPanel = 'search' | 'related' | 'attrFilter' | 'attrInfo' | 'lineage' | 'prompts' | 'console' | 'fallacy' | 'edges' | 'policyAlignment' | 'policyDashboard' | 'vocabulary' | 'calibration';
 
+type AuthStatus = NonNullable<ReturnType<typeof useAuthStatus>>;
+type Tier = ReturnType<typeof useTierInfo>['tier'];
+type Usage = ReturnType<typeof useTierInfo>['usage'];
+type UserProfile = ReturnType<typeof useUserProfile>;
+
+function AnonymousTierQuota({ tier, usage }: { tier: Tier; usage: Usage }) {
+  return (
+    <>
+      {tier?.level === 'free' && (
+        <div className="toolbar-auth-quota toolbar-auth-quota-col">
+          <span className="toolbar-auth-tier-label">Free Tier</span>
+          <span>{tier.pinnedModel} &middot; {tier.limits.requestsPerMinute} req/min &middot; {Math.round(tier.limits.tokensPerDay / 1000)}K tokens/day</span>
+          {usage && (
+            <span className="toolbar-auth-usage-note">
+              Used: {usage.usage.requestsInWindow} req &middot; {Math.round(usage.usage.tokensToday / 1000)}K tokens today
+            </span>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+function SignedInQuotas({ profile, tier, usage }: { profile: UserProfile; tier: Tier; usage: Usage }) {
+  return (
+    <>
+      {profile?.quotas && (
+        <div className="toolbar-auth-quota">
+          Chats: {profile.quotas.maxChats} max &middot; Debates: {profile.quotas.maxDebates} max
+        </div>
+      )}
+      {tier && (
+        <div className="toolbar-auth-quota">
+          <span className="toolbar-auth-tier-name">{tier.level} Tier</span>
+          {' '}&middot; {tier.limits.requestsPerMinute} req/min &middot; {Math.round(tier.limits.tokensPerDay / 1000)}K tokens/day
+          {usage && (
+            <div className="toolbar-auth-usage-note toolbar-auth-usage-note-mt">
+              Used: {usage.usage.requestsInWindow} req &middot; {Math.round(usage.usage.tokensToday / 1000)}K tokens today
+            </div>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+function AdminReviewLink({ adminFeatures, reviewCount, onClose }: { adminFeatures: boolean; reviewCount: number; onClose: () => void }) {
+  return (
+    <>
+      {adminFeatures && (
+        <a className="toolbar-more-item toolbar-more-link" href="#admin" onClick={onClose}>
+          <Shield size="1.25em" />
+          <span>Admin Review</span>
+          {reviewCount > 0 && (
+            <span className="toolbar-auth-admin-badge toolbar-auth-badge-ml">{reviewCount}</span>
+          )}
+        </a>
+      )}
+    </>
+  );
+}
+
+interface ToolbarAuthPopoverProps {
+  auth: AuthStatus;
+  initial: string;
+  profile: UserProfile;
+  tier: Tier;
+  usage: Usage;
+  adminFeatures: boolean;
+  reviewCount: number;
+  onClose: () => void;
+}
+
+function ToolbarAuthPopover({ auth, initial, profile, tier, usage, adminFeatures, reviewCount, onClose }: ToolbarAuthPopoverProps) {
+  return (
+    <div className="toolbar-auth-popover" role="menu">
+      {auth.anonymous ? (
+        <>
+          <div className="toolbar-auth-anon-banner">Anonymous mode — data is temporary. Sign in to save.</div>
+          <AnonymousTierQuota tier={tier} usage={usage} />
+          <a className="toolbar-more-item toolbar-more-link" href="/api/auth/fresh-login/github" onClick={onClose}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/></svg>
+            <span>Sign in with GitHub</span>
+          </a>
+          <a className="toolbar-more-item toolbar-more-link" href="/api/auth/fresh-login/google" onClick={onClose}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><path d="M12 8v8" /><path d="M8 12h8" /></svg>
+            <span>Sign in with Google</span>
+          </a>
+        </>
+      ) : (
+        <>
+          <div className="toolbar-auth-identity">
+            <span className="toolbar-auth-avatar-lg">{initial}</span>
+            <div className="toolbar-auth-details">
+              <span className="toolbar-auth-name">{auth.user}</span>
+              <span className="toolbar-auth-meta">
+                {auth.idp ? `via ${auth.idp}` : ''}
+                {adminFeatures && <span className="toolbar-auth-admin-badge">Admin</span>}
+              </span>
+            </div>
+          </div>
+          <SignedInQuotas profile={profile} tier={tier} usage={usage} />
+          <div className="toolbar-auth-divider" />
+          <a className="toolbar-more-item toolbar-more-link" href="#community" onClick={onClose}>
+            <Users size="1.25em" />
+            <span>Community Library</span>
+          </a>
+          <AdminReviewLink adminFeatures={adminFeatures} reviewCount={reviewCount} onClose={onClose} />
+          <div className="toolbar-auth-divider" />
+          <a className="toolbar-more-item toolbar-more-link" href="/api/auth/logout"
+            onClick={() => { clearToolMemory(); getGlobalRecorder()?.record({ type: 'auth.logout_initiated', component: 'auth', level: 'info', message: 'User initiated logout', data: { target: '/api/auth/logout', source: 'toolbar' } }); onClose(); }}>
+            <LogOut size="1.25em" />
+            <span>Sign out</span>
+          </a>
+        </>
+      )}
+    </div>
+  );
+}
+
+function getAuthInitial(auth: AuthStatus): string {
+  return auth.anonymous ? '?' : (auth.user?.[0] ?? '?').toUpperCase();
+}
+
+function getAuthAriaLabel(auth: AuthStatus): string {
+  return auth.anonymous ? 'Sign in' : auth.user ?? 'Account';
+}
+
 function ToolbarAuthButton() {
   const auth = useAuthStatus();
   const profile = useUserProfile();
@@ -60,14 +188,14 @@ function ToolbarAuthButton() {
 
   if (!auth) return null;
 
-  const initial = auth.anonymous ? '?' : (auth.user?.[0] ?? '?').toUpperCase();
+  const initial = getAuthInitial(auth);
 
   return (
     <div className="toolbar-auth-wrap" ref={wrapRef}>
       <button
         className={`toolbar-icon toolbar-auth-btn${showPopover ? ' toolbar-icon-active' : ''}`}
         onClick={() => setShowPopover(v => !v)}
-        aria-label={auth.anonymous ? 'Sign in' : auth.user ?? 'Account'}
+        aria-label={getAuthAriaLabel(auth)}
         data-tooltip={auth.anonymous ? 'Sign in' : auth.user}
       >
         {auth.anonymous ? (
@@ -77,87 +205,16 @@ function ToolbarAuthButton() {
         )}
       </button>
       {showPopover && (
-        <div className="toolbar-auth-popover" role="menu">
-          {auth.anonymous ? (
-            <>
-              <div className="toolbar-auth-anon-banner">Anonymous mode — data is temporary. Sign in to save.</div>
-              {tier?.level === 'free' && (
-                <div className="toolbar-auth-quota toolbar-auth-quota-col">
-                  <span className="toolbar-auth-tier-label">Free Tier</span>
-                  <span>{tier.pinnedModel} &middot; {tier.limits.requestsPerMinute} req/min &middot; {Math.round(tier.limits.tokensPerDay / 1000)}K tokens/day</span>
-                  {usage && (
-                    <span className="toolbar-auth-usage-note">
-                      Used: {usage.usage.requestsInWindow} req &middot; {Math.round(usage.usage.tokensToday / 1000)}K tokens today
-                    </span>
-                  )}
-                </div>
-              )}
-              <a className="toolbar-more-item toolbar-more-link" href="/api/auth/fresh-login/github"
-                onClick={() => setShowPopover(false)}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/></svg>
-                <span>Sign in with GitHub</span>
-              </a>
-              <a className="toolbar-more-item toolbar-more-link" href="/api/auth/fresh-login/google"
-                onClick={() => setShowPopover(false)}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><path d="M12 8v8" /><path d="M8 12h8" /></svg>
-                <span>Sign in with Google</span>
-              </a>
-            </>
-          ) : (
-            <>
-              <div className="toolbar-auth-identity">
-                <span className="toolbar-auth-avatar-lg">{initial}</span>
-                <div className="toolbar-auth-details">
-                  <span className="toolbar-auth-name">{auth.user}</span>
-                  <span className="toolbar-auth-meta">
-                    {auth.idp ? `via ${auth.idp}` : ''}
-                    {adminFeatures && <span className="toolbar-auth-admin-badge">Admin</span>}
-                  </span>
-                </div>
-              </div>
-              {profile?.quotas && (
-                <div className="toolbar-auth-quota">
-                  Chats: {profile.quotas.maxChats} max &middot; Debates: {profile.quotas.maxDebates} max
-                </div>
-              )}
-              {tier && (
-                <div className="toolbar-auth-quota">
-                  <span className="toolbar-auth-tier-name">{tier.level} Tier</span>
-                  {' '}&middot; {tier.limits.requestsPerMinute} req/min &middot; {Math.round(tier.limits.tokensPerDay / 1000)}K tokens/day
-                  {usage && (
-                    <div className="toolbar-auth-usage-note toolbar-auth-usage-note-mt">
-                      Used: {usage.usage.requestsInWindow} req &middot; {Math.round(usage.usage.tokensToday / 1000)}K tokens today
-                    </div>
-                  )}
-                </div>
-              )}
-              <div className="toolbar-auth-divider" />
-              <a className="toolbar-more-item toolbar-more-link" href="#community"
-                onClick={() => setShowPopover(false)}>
-                <Users size="1.25em" />
-                <span>Community Library</span>
-              </a>
-              {adminFeatures && (
-                <a className="toolbar-more-item toolbar-more-link" href="#admin"
-                  onClick={() => setShowPopover(false)}>
-                  <Shield size="1.25em" />
-                  <span>Admin Review</span>
-                  {reviewCount > 0 && (
-                    <span className="toolbar-auth-admin-badge toolbar-auth-badge-ml">
-                      {reviewCount}
-                    </span>
-                  )}
-                </a>
-              )}
-              <div className="toolbar-auth-divider" />
-              <a className="toolbar-more-item toolbar-more-link" href="/api/auth/logout"
-                onClick={() => { clearToolMemory(); getGlobalRecorder()?.record({ type: 'auth.logout_initiated', component: 'auth', level: 'info', message: 'User initiated logout', data: { target: '/api/auth/logout', source: 'toolbar' } }); setShowPopover(false); }}>
-                <LogOut size="1.25em" />
-                <span>Sign out</span>
-              </a>
-            </>
-          )}
-        </div>
+        <ToolbarAuthPopover
+          auth={auth}
+          initial={initial}
+          profile={profile}
+          tier={tier}
+          usage={usage}
+          adminFeatures={adminFeatures}
+          reviewCount={reviewCount}
+          onClose={() => setShowPopover(false)}
+        />
       )}
     </div>
   );
@@ -220,6 +277,92 @@ function PrimaryNavButton({ id, ariaLabel, label, icon: Icon, activeTab, toolbar
   );
 }
 
+function ToolbarFeedbackButton() {
+  const [showFeedback, setShowFeedback] = useState(false);
+  const feedbackRef = useRef<HTMLDivElement>(null);
+  return (
+    <div className="toolbar-feedback-wrap" ref={feedbackRef}>
+      <button
+        className={`toolbar-icon${showFeedback ? ' toolbar-icon-active' : ''}`}
+        onClick={() => setShowFeedback(v => !v)}
+        aria-label="Feedback"
+        data-tooltip="Feedback"
+      >
+        <MessageSquareText size="1.25em" />
+      </button>
+      {showFeedback && <FeedbackPopover onClose={() => setShowFeedback(false)} />}
+    </div>
+  );
+}
+
+function ViewModeButton() {
+  const viewMode = usePreferencesStore(state => state.viewMode);
+  const setViewMode = usePreferencesStore(state => state.setViewMode);
+  return (
+    <button
+      className={`toolbar-icon toolbar-icon-labelled${viewMode === 'advanced' ? ' toolbar-icon-active' : ''}`}
+      onClick={() => void setViewMode(viewMode === 'simple' ? 'advanced' : 'simple')}
+      aria-label={viewMode === 'simple' ? 'Switch to Advanced view' : 'Switch to Simple view'}
+      data-tooltip={viewMode === 'simple' ? 'Switch to Advanced view' : 'Switch to Simple view'}
+    >
+      <Layers size="1.25em" />
+      {/* t/1186: a visible word, not only the layers icon (Design t/1162 item 10) */}
+      <span className="toolbar-nav-label">{viewMode === 'simple' ? 'Advanced' : 'Simple'}</span>
+    </button>
+  );
+}
+
+interface ToolbarMoreMenuProps {
+  viewMode: string;
+  moreHasActive: boolean;
+  showMore: boolean;
+  onToggle: () => void;
+  onClose: () => void;
+  moreRef: RefObject<HTMLDivElement | null>;
+  secondaryGroups: ReturnType<typeof getSecondaryByGroup>;
+  isNavItemActive: (item: NavItem) => boolean;
+  dispatchNav: (action: NavAction) => void;
+}
+
+function ToolbarMoreMenu({
+  viewMode, moreHasActive, showMore, onToggle, onClose, moreRef, secondaryGroups, isNavItemActive, dispatchNav,
+}: ToolbarMoreMenuProps) {
+  return (
+    <>
+      {/* Other Tools — hidden in Simple view */}
+      {viewMode === 'advanced' && <div className="toolbar-more-wrap" ref={moreRef}>
+        <button
+          className={`toolbar-icon${moreHasActive || showMore ? ' toolbar-icon-active' : ''}`}
+          onClick={onToggle}
+          aria-label="Other Tools"
+          data-tooltip="Other Tools"
+        >
+          <Ellipsis size="1.25em" />
+        </button>
+        {showMore && (
+          <div className="toolbar-more-popover" role="menu">
+            {secondaryGroups.map((group, gi) => (
+              <Fragment key={group.group}>
+                {gi > 0 && <div className="toolbar-more-divider" />}
+                {group.items.map(item => (
+                  <button
+                    key={item.id}
+                    className={`toolbar-more-item${isNavItemActive(item) ? ' active' : ''}`}
+                    onClick={() => { dispatchNav(item.action); onClose(); }}
+                  >
+                    <item.icon size="1.25em" />
+                    <span>{item.label}</span>
+                  </button>
+                ))}
+              </Fragment>
+            ))}
+          </div>
+        )}
+      </div>}
+    </>
+  );
+}
+
 export function Toolbar() {
   const {
     toolbarPanel, setToolbarPanel,
@@ -241,9 +384,7 @@ export function Toolbar() {
   const settingsRequested = useSettingsDialog(s => s.isOpen);
   const closeSettingsSignal = useSettingsDialog(s => s.close);
   const [showMore, setShowMore] = useState(false);
-  const [showFeedback, setShowFeedback] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
-  const feedbackRef = useRef<HTMLDivElement>(null);
 
   // Close "More" popover on outside click
   useEffect(() => {
@@ -275,7 +416,6 @@ export function Toolbar() {
   };
   const moreHasActive = secondaryGroups.flatMap(g => g.items).some(i => isNavItemActive(i));
   const viewMode = usePreferencesStore(state => state.viewMode);
-  const setViewMode = usePreferencesStore(state => state.setViewMode);
   const chatRunning = useToolRunningElsewhere('chat');
   const debateRunning = useToolRunningElsewhere('debate');
 
@@ -370,46 +510,18 @@ export function Toolbar() {
         />
       </div>
       <div className="toolbar-bottom">
-        <button
-          className={`toolbar-icon toolbar-icon-labelled${viewMode === 'advanced' ? ' toolbar-icon-active' : ''}`}
-          onClick={() => void setViewMode(viewMode === 'simple' ? 'advanced' : 'simple')}
-          aria-label={viewMode === 'simple' ? 'Switch to Advanced view' : 'Switch to Simple view'}
-          data-tooltip={viewMode === 'simple' ? 'Switch to Advanced view' : 'Switch to Simple view'}
-        >
-          <Layers size="1.25em" />
-          {/* t/1186: a visible word, not only the layers icon (Design t/1162 item 10) */}
-          <span className="toolbar-nav-label">{viewMode === 'simple' ? 'Advanced' : 'Simple'}</span>
-        </button>
-        {/* Other Tools — hidden in Simple view */}
-        {viewMode === 'advanced' && <div className="toolbar-more-wrap" ref={moreRef}>
-          <button
-            className={`toolbar-icon${moreHasActive || showMore ? ' toolbar-icon-active' : ''}`}
-            onClick={() => setShowMore(v => !v)}
-            aria-label="Other Tools"
-            data-tooltip="Other Tools"
-          >
-            <Ellipsis size="1.25em" />
-          </button>
-          {showMore && (
-            <div className="toolbar-more-popover" role="menu">
-              {secondaryGroups.map((group, gi) => (
-                <Fragment key={group.group}>
-                  {gi > 0 && <div className="toolbar-more-divider" />}
-                  {group.items.map(item => (
-                    <button
-                      key={item.id}
-                      className={`toolbar-more-item${isNavItemActive(item) ? ' active' : ''}`}
-                      onClick={() => { dispatchNav(item.action); setShowMore(false); }}
-                    >
-                      <item.icon size="1.25em" />
-                      <span>{item.label}</span>
-                    </button>
-                  ))}
-                </Fragment>
-              ))}
-            </div>
-          )}
-        </div>}
+        <ViewModeButton />
+        <ToolbarMoreMenu
+          viewMode={viewMode}
+          moreHasActive={moreHasActive}
+          showMore={showMore}
+          onToggle={() => setShowMore(v => !v)}
+          onClose={() => setShowMore(false)}
+          moreRef={moreRef}
+          secondaryGroups={secondaryGroups}
+          isNavItemActive={isNavItemActive}
+          dispatchNav={dispatchNav}
+        />
         <div className="toolbar-separator" />
         <button
           className="toolbar-icon toolbar-icon-labelled"
@@ -421,17 +533,7 @@ export function Toolbar() {
           {/* t/1186: Help is always on the rail with a visible label, in both views (PI) */}
           <span className="toolbar-nav-label">Help</span>
         </button>
-        <div className="toolbar-feedback-wrap" ref={feedbackRef}>
-          <button
-            className={`toolbar-icon${showFeedback ? ' toolbar-icon-active' : ''}`}
-            onClick={() => setShowFeedback(v => !v)}
-            aria-label="Feedback"
-            data-tooltip="Feedback"
-          >
-            <MessageSquareText size="1.25em" />
-          </button>
-          {showFeedback && <FeedbackPopover onClose={() => setShowFeedback(false)} />}
-        </div>
+        <ToolbarFeedbackButton />
         <ToolbarAuthButton />
         {/* t/1305 (the human, Design spec): the reload icon is a tool, so it is not rendered in Simple view. */}
         {adminFlag && viewMode === 'advanced' && (

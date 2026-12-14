@@ -205,6 +205,40 @@ function AutoGrowTextarea({
 }
 
 
+function getPresetCardClass(preset: (typeof SCREEN_A_PRESETS)[number], isSelected: boolean, isCustom: boolean, isAnonymous: boolean): string {
+  return `ndd-preset-card${isSelected && !isCustom ? ' ndd-preset-card--selected' : ''}${isAnonLockedPreset(isAnonymous, preset.id) ? ' ndd-preset-card--locked' : ''}`;
+}
+
+function PresetTime({ preset, isAnonymous }: { preset: (typeof SCREEN_A_PRESETS)[number]; isAnonymous: boolean }) {
+  return isAnonLockedPreset(isAnonymous, preset.id)
+    ? <span className="ndd-preset-time">{ANON_PRESET_LOCKED_TIME}</span>
+    : preset.estimatedMinutes !== undefined && <span className="ndd-preset-time">~{preset.estimatedMinutes} min</span>;
+}
+
+function PresetCard({ preset, isSelected, isCustom, isAnonymous, onSelect, onKeyDown }: {
+  preset: (typeof SCREEN_A_PRESETS)[number]; isSelected: boolean; isCustom: boolean;
+  isAnonymous: boolean; onSelect: () => void; onKeyDown: (e: React.KeyboardEvent) => void;
+}) {
+  return (
+    <div
+      className={getPresetCardClass(preset, isSelected, isCustom, isAnonymous)}
+      role="radio"
+      aria-disabled={isAnonLockedPreset(isAnonymous, preset.id) || undefined}
+      aria-checked={isSelected && !isCustom}
+      tabIndex={isSelected && !isCustom ? 0 : -1}
+      onClick={onSelect}
+      onKeyDown={onKeyDown}
+    >
+      <div className="ndd-preset-card-header">
+        {isSelected && !isCustom && <span className="ndd-preset-check" aria-hidden="true">✓</span>}
+        <span className="ndd-preset-label">{preset.label}</span>
+      </div>
+      <span className="ndd-preset-summary">{preset.summary}</span>
+      <PresetTime preset={preset} isAnonymous={isAnonymous} />
+    </div>
+  );
+}
+
 function PresetCards({ basePreset, isCustom, isAnonymous, onSelect: selectPreset }: {
   basePreset: BuiltInPresetId; isCustom: boolean; isAnonymous: boolean; onSelect: (id: BuiltInPresetId) => void;
 }) {
@@ -222,30 +256,17 @@ function PresetCards({ basePreset, isCustom, isAnonymous, onSelect: selectPreset
   };
   return (
     <div className="ndd-preset-group" role="radiogroup" aria-label="Debate preset">
-      {SCREEN_A_PRESETS.map((p, idx) => {
-        const isSelected = activeId === p.id;
-        return (
-          <div
-            key={p.id}
-            className={`ndd-preset-card${isSelected && !isCustom ? ' ndd-preset-card--selected' : ''}${isAnonLockedPreset(isAnonymous, p.id) ? ' ndd-preset-card--locked' : ''}`}
-            role="radio"
-            aria-disabled={isAnonLockedPreset(isAnonymous, p.id) || undefined}
-            aria-checked={isSelected && !isCustom}
-            tabIndex={isSelected && !isCustom ? 0 : -1}
-            onClick={() => onSelect(p.id)}
-            onKeyDown={(e) => handleKeyDown(e, idx)}
-          >
-            <div className="ndd-preset-card-header">
-              {isSelected && !isCustom && <span className="ndd-preset-check" aria-hidden="true">✓</span>}
-              <span className="ndd-preset-label">{p.label}</span>
-            </div>
-            <span className="ndd-preset-summary">{p.summary}</span>
-            {isAnonLockedPreset(isAnonymous, p.id)
-              ? <span className="ndd-preset-time">{ANON_PRESET_LOCKED_TIME}</span>
-              : p.estimatedMinutes !== undefined && <span className="ndd-preset-time">~{p.estimatedMinutes} min</span>}
-          </div>
-        );
-      })}
+      {SCREEN_A_PRESETS.map((p, idx) => (
+        <PresetCard
+          key={p.id}
+          preset={p}
+          isSelected={activeId === p.id}
+          isCustom={isCustom}
+          isAnonymous={isAnonymous}
+          onSelect={() => onSelect(p.id)}
+          onKeyDown={(e) => handleKeyDown(e, idx)}
+        />
+      ))}
       {isCustom && (
         <div
           className="ndd-preset-card ndd-preset-card--selected ndd-preset-card--custom"
@@ -863,6 +884,65 @@ interface DebateBodyContentProps {
   openSettings: (section: SettingsSection) => void;
   handlePickFile: () => void; handleRevertToTopic: () => void; onUrlBlur: () => void;
 }
+function SourceEntry({ sourceType, setSourceType, sourceRef, setSourceRef, fileName, isAnonymous, handlePickFile, handleRevertToTopic, onUrlBlur }: Pick<DebateBodyContentProps,
+  'sourceType' | 'setSourceType' | 'sourceRef' | 'setSourceRef' | 'fileName' | 'isAnonymous' | 'handlePickFile' | 'handleRevertToTopic' | 'onUrlBlur'
+>) {
+  return (
+    <>
+      <label className="ndd-field-label">Source (replaces the topic)</label>
+      <div className="ndd-adder-content">
+        <div className="ndd-source-type-tabs">
+          <button type="button" className={`ndd-source-tab${sourceType === 'document' ? ' active' : ''}`} onClick={() => setSourceType('document')}>Document</button>
+          <button type="button" className={`ndd-source-tab${sourceType === 'url' ? ' active' : ''}`} onClick={() => !isAnonymous && setSourceType('url')} disabled={isAnonymous} title={isAnonymous ? 'Sign in to use URL sources' : undefined}>URL</button>
+        </div>
+        <p className="ndd-settings-field-hint">{sourceType === 'document' ? 'The debaters will argue over what this document claims.' : 'The debaters will argue over what this page claims.'}</p>
+        {isAnonymous && (
+          <p className="ndd-warning-text">
+            URL fetching requires sign-in.{' '}
+            <a href="/api/auth/fresh-login/github">Sign in with GitHub</a>{' or '}<a href="/api/auth/fresh-login/google">Google</a>.
+          </p>
+        )}
+        {sourceType === 'document' && (
+          <div className="ndd-file-pick-row">
+            <button type="button" className="btn btn-sm" onClick={handlePickFile}>Pick file…</button>
+            {fileName && <span className="ndd-file-name">{fileName}</span>}
+          </div>
+        )}
+        {sourceType === 'url' && (
+          <input type="url" className="ndd-input" value={sourceRef}
+            onChange={e => { setSourceRef(e.target.value); if (!e.target.value) handleRevertToTopic(); }}
+            onBlur={onUrlBlur}
+            placeholder="https://…" autoFocus />
+        )}
+        <button type="button" className="ndd-adder-collapse" onClick={handleRevertToTopic}>← Use topic instead</button>
+      </div>
+    </>
+  );
+}
+
+function BackgroundSection({ activeAdder, setActiveAdder, background, setBackground }: Pick<DebateBodyContentProps,
+  'activeAdder' | 'setActiveAdder' | 'background' | 'setBackground'
+>) {
+  return (
+    <div className="ndd-adders">
+      {activeAdder !== 'background' ? (
+        <button type="button" className="ndd-adder-btn" onClick={() => setActiveAdder('background')}>+ Add background context</button>
+      ) : (
+        <div className="ndd-adder-content">
+          <label className="ndd-field-label" htmlFor="ndd-background">Background context</label>
+          <AutoGrowTextarea id="ndd-background" className="ndd-adder-textarea" value={background}
+            onChange={e => setBackground(e.target.value)}
+            onBlur={() => { if (!background.trim()) setActiveAdder('none'); }}
+            rows={3} placeholder="Additional context for the debaters…" autoFocus />
+          {background && (
+            <button type="button" className="ndd-adder-collapse" onClick={() => { setBackground(''); setActiveAdder('none'); }}>Remove</button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function DebateBodyContent({ anonDebatesOff, topic, setTopic, activeAdder, setActiveAdder, sourceType, setSourceType, sourceRef, setSourceRef, fileName, isAnonymous, background, setBackground, selected, userIsPover, seatTags, povTagRegistry, audience, handleAudienceChange, basePreset, isCustom, handlePresetSelect, openSettings, handlePickFile, handleRevertToTopic, onUrlBlur }: DebateBodyContentProps) {
   return (
     <div className="ndd-dialog-body">
@@ -883,35 +963,12 @@ function DebateBodyContent({ anonDebatesOff, topic, setTopic, activeAdder, setAc
           </div>
         </>
       ) : (
-        <>
-          <label className="ndd-field-label">Source (replaces the topic)</label>
-          <div className="ndd-adder-content">
-            <div className="ndd-source-type-tabs">
-              <button type="button" className={`ndd-source-tab${sourceType === 'document' ? ' active' : ''}`} onClick={() => setSourceType('document')}>Document</button>
-              <button type="button" className={`ndd-source-tab${sourceType === 'url' ? ' active' : ''}`} onClick={() => !isAnonymous && setSourceType('url')} disabled={isAnonymous} title={isAnonymous ? 'Sign in to use URL sources' : undefined}>URL</button>
-            </div>
-            <p className="ndd-settings-field-hint">{sourceType === 'document' ? 'The debaters will argue over what this document claims.' : 'The debaters will argue over what this page claims.'}</p>
-            {isAnonymous && (
-              <p className="ndd-warning-text">
-                URL fetching requires sign-in.{' '}
-                <a href="/api/auth/fresh-login/github">Sign in with GitHub</a>{' or '}<a href="/api/auth/fresh-login/google">Google</a>.
-              </p>
-            )}
-            {sourceType === 'document' && (
-              <div className="ndd-file-pick-row">
-                <button type="button" className="btn btn-sm" onClick={handlePickFile}>Pick file…</button>
-                {fileName && <span className="ndd-file-name">{fileName}</span>}
-              </div>
-            )}
-            {sourceType === 'url' && (
-              <input type="url" className="ndd-input" value={sourceRef}
-                onChange={e => { setSourceRef(e.target.value); if (!e.target.value) handleRevertToTopic(); }}
-                onBlur={onUrlBlur}
-                placeholder="https://…" autoFocus />
-            )}
-            <button type="button" className="ndd-adder-collapse" onClick={handleRevertToTopic}>← Use topic instead</button>
-          </div>
-        </>
+        <SourceEntry
+          sourceType={sourceType} setSourceType={setSourceType}
+          sourceRef={sourceRef} setSourceRef={setSourceRef}
+          fileName={fileName} isAnonymous={isAnonymous}
+          handlePickFile={handlePickFile} handleRevertToTopic={handleRevertToTopic} onUrlBlur={onUrlBlur}
+        />
       )}
 
       <PresetCards basePreset={basePreset} isCustom={isCustom} isAnonymous={isAnonymous} onSelect={handlePresetSelect} />
@@ -942,22 +999,10 @@ function DebateBodyContent({ anonDebatesOff, topic, setTopic, activeAdder, setAc
         <button type="button" className="ndd-change-voices-btn" onClick={() => openSettings('voices')}>Change voices</button>
       </div>
 
-      <div className="ndd-adders">
-        {activeAdder !== 'background' ? (
-          <button type="button" className="ndd-adder-btn" onClick={() => setActiveAdder('background')}>+ Add background context</button>
-        ) : (
-          <div className="ndd-adder-content">
-            <label className="ndd-field-label" htmlFor="ndd-background">Background context</label>
-            <AutoGrowTextarea id="ndd-background" className="ndd-adder-textarea" value={background}
-              onChange={e => setBackground(e.target.value)}
-              onBlur={() => { if (!background.trim()) setActiveAdder('none'); }}
-              rows={3} placeholder="Additional context for the debaters…" autoFocus />
-            {background && (
-              <button type="button" className="ndd-adder-collapse" onClick={() => { setBackground(''); setActiveAdder('none'); }}>Remove</button>
-            )}
-          </div>
-        )}
-      </div>
+      <BackgroundSection
+        activeAdder={activeAdder} setActiveAdder={setActiveAdder}
+        background={background} setBackground={setBackground}
+      />
     </div>
   );
 }
@@ -965,6 +1010,146 @@ function DebateBodyContent({ anonDebatesOff, topic, setTopic, activeAdder, setAc
 function DebateStartHint({ modelMissingLine }: { modelMissingLine?: string }) {
   if (modelMissingLine) return <p className="ndd-start-hint" role="status">{modelMissingLine}</p>;
   return <p className="ndd-start-hint" role="status">No API key for this model — <button type="button" className="ndd-start-hint-link" onClick={() => useSettingsDialog.getState().open('apiKeys')}>add one in Settings</button></p>;
+}
+
+function DebateStartMessages({ startError, startRefusal, anonDebatesOff, seatTagIssue, onRetry }: {
+  startError: string | null; startRefusal: AnonRefusal | null; anonDebatesOff: boolean;
+  seatTagIssue: Parameters<typeof renderSeatTagIssueBanner>[1]; onRetry: () => void;
+}) {
+  return (
+    <>
+      {startError && (
+        <div className="ndd-start-error" role="alert">
+          {startError}
+          <button type="button" className="ndd-retry-link" onClick={onRetry}>Retry</button>
+        </div>
+      )}
+      {(startRefusal ?? (anonDebatesOff ? { kind: 'debates_disabled' as const } : null)) && (
+        <AnonStartRefusal refusal={startRefusal ?? { kind: 'debates_disabled' }} />
+      )}
+      {renderSeatTagIssueBanner(startError, seatTagIssue, 'ndd-start-error')}
+    </>
+  );
+}
+
+function getStartButtonTitle(hasSource: boolean, activeModelHasKey: boolean, ollamaGate: ReturnType<typeof useSelectedModelMissing>): string | undefined {
+  return !hasSource ? 'Enter a topic to start' : ollamaGate.missing ? ollamaGate.line : !activeModelHasKey ? 'No API key configured' : undefined;
+}
+
+function StartButtons({ diffCount, canStart, creating, anonDebatesOff, hasSource, activeModelHasKey, ollamaGate, showOverflow, setShowOverflow, onStart, onQueue, onOpenSettings, onClose }: {
+  diffCount: number; canStart: boolean; creating: boolean; anonDebatesOff: boolean;
+  hasSource: boolean; activeModelHasKey: boolean; ollamaGate: ReturnType<typeof useSelectedModelMissing>;
+  showOverflow: boolean; setShowOverflow: (fn: (value: boolean) => boolean) => void; onStart: () => void;
+  onQueue: () => void; onOpenSettings: () => void; onClose: () => void;
+}) {
+  return (
+    <div className="ndd-footer-actions">
+      <button type="button" className="ndd-advanced-link" onClick={onOpenSettings}>
+        Advanced settings
+        {diffCount > 0 && (
+          <span className="ndd-change-badge" aria-label={`${diffCount} setting${diffCount > 1 ? 's' : ''} changed`}>
+            {diffCount}
+          </span>
+        )}
+      </button>
+
+      <div className="ndd-footer-right">
+        <button type="button" className="btn ndd-cancel-btn" onClick={onClose}>Cancel</button>
+        <div className="ndd-start-group">
+          <button
+            type="button"
+            className="btn btn-primary ndd-start-btn"
+            onClick={onStart}
+            disabled={!canStart || creating || anonDebatesOff}
+            title={getStartButtonTitle(hasSource, activeModelHasKey, ollamaGate)}
+          >
+            {creating ? 'Starting…' : 'Start debate'}
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary ndd-start-overflow-btn"
+            aria-label="More options"
+            aria-expanded={showOverflow}
+            onClick={() => setShowOverflow(v => !v)}
+            disabled={creating || anonDebatesOff}
+          >
+            ▾
+          </button>
+          {showOverflow && (
+            <div className="ndd-overflow-menu" role="menu">
+              <button type="button" className="ndd-overflow-item" role="menuitem" onClick={onQueue} disabled={!hasSource}>
+                Queue topic
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function StartHintSection({ canStart, creating, hasSource, selectedSize, ollamaGate }: {
+  canStart: boolean; creating: boolean; hasSource: boolean;
+  selectedSize: number; ollamaGate: ReturnType<typeof useSelectedModelMissing>;
+}) {
+  return (
+    <>
+      {!canStart && !creating && hasSource && selectedSize >= 1 && (
+        <DebateStartHint modelMissingLine={ollamaGate.missing ? ollamaGate.line : undefined} />
+      )}
+    </>
+  );
+}
+
+function DebateFooter(props: {
+  startError: string | null; startRefusal: AnonRefusal | null; anonDebatesOff: boolean;
+  seatTagIssue: Parameters<typeof renderSeatTagIssueBanner>[1]; diffCount: number;
+  canStart: boolean; creating: boolean; hasSource: boolean; activeModelHasKey: boolean;
+  ollamaGate: ReturnType<typeof useSelectedModelMissing>; showOverflow: boolean;
+  setShowOverflow: (fn: (value: boolean) => boolean) => void; selectedSize: number;
+  onStart: () => void; onQueue: () => void; onOpenSettings: () => void; onClose: () => void;
+}) {
+  return (
+    <div className="ndd-dialog-footer">
+      <DebateStartMessages
+        startError={props.startError} startRefusal={props.startRefusal}
+        anonDebatesOff={props.anonDebatesOff} seatTagIssue={props.seatTagIssue} onRetry={props.onStart}
+      />
+      <StartButtons
+        diffCount={props.diffCount} canStart={props.canStart} creating={props.creating}
+        anonDebatesOff={props.anonDebatesOff} hasSource={props.hasSource}
+        activeModelHasKey={props.activeModelHasKey} ollamaGate={props.ollamaGate}
+        showOverflow={props.showOverflow} setShowOverflow={props.setShowOverflow}
+        onStart={props.onStart} onQueue={props.onQueue} onOpenSettings={props.onOpenSettings} onClose={props.onClose}
+      />
+      <StartHintSection
+        canStart={props.canStart} creating={props.creating} hasSource={props.hasSource}
+        selectedSize={props.selectedSize} ollamaGate={props.ollamaGate}
+      />
+    </div>
+  );
+}
+
+function resolveStartModels(useCustomModel: boolean, customModel: string, globalModel: string) {
+  return {
+    effectiveModel: useCustomModel ? customModel : globalModel,
+    debateModelOverride: useCustomModel ? customModel : undefined,
+  };
+}
+
+function resolveStartSourceType(activeAdder: 'none' | 'background' | 'source', sourceType: DebateSourceType): DebateSourceType {
+  return activeAdder === 'source' ? sourceType : 'topic';
+}
+
+function recordDebateCreated(data: ReturnType<typeof buildDebateCreatedData>): void {
+  getGlobalRecorder()?.record({ type: 'user.action', component: 'new-debate', level: 'info', message: 'debate.created', data });
+}
+
+async function announceGeneratedTitle(topic: string, setTitleAnnouncement: (value: string) => void): Promise<void> {
+  try {
+    const generatedTitle = await generateDebateTitle(topic);
+    setTitleAnnouncement(`Debate titled: ${generatedTitle}`);
+  } catch { /* telemetry — silent by design */ }
 }
 
 // ── Main dialog ───────────────────────────────────────────────────────────────
@@ -1200,9 +1385,9 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
     try {
       const { finalTopic, finalContent } = await resolveFinalTopic(activeAdder, sourceType, sourceRef, fileName, sourceContent, topic);
       const povers = resolvePovers(selected, userIsPover);
-      const effectiveModel = useCustomModel ? customModel : globalModel;
-      const debateModelOverride = useCustomModel ? customModel : undefined;
-      const { sourceTypeArg, sourceRefArg, contentArg } = buildDebateSourceArgs(activeAdder === 'source' ? sourceType : 'topic', sourceRef, finalContent);
+      const { effectiveModel, debateModelOverride } = resolveStartModels(useCustomModel, customModel, globalModel);
+      const startSourceType = resolveStartSourceType(activeAdder, sourceType);
+      const { sourceTypeArg, sourceRefArg, contentArg } = buildDebateSourceArgs(startSourceType, sourceRef, finalContent);
 
       const id = await createDebate(
         finalTopic, povers, userIsPover, sourceTypeArg, sourceRefArg, contentArg,
@@ -1211,7 +1396,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
       );
       await loadDebate(id);
       const creationWeights = buildCreationWeights(confrontationRounds, argumentationRounds, concludingRounds);
-      getGlobalRecorder()?.record({ type: 'user.action', component: 'new-debate', level: 'info', message: 'debate.created', data: buildDebateCreatedData({ id, sourceType: sourceTypeArg, povers, userIsPover, effectiveModel, protocolId, temperature, audience, stepMode, stageModels, creationWeights }) });
+      recordDebateCreated(buildDebateCreatedData({ id, sourceType: sourceTypeArg, povers, userIsPover, effectiveModel, protocolId, temperature, audience, stepMode, stageModels, creationWeights }));
       const store = useDebateStore.getState();
       store.updatePhase('clarification');
       await store.saveDebate('NewDebateDialog:create');
@@ -1219,10 +1404,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
       // the pop-out stays a choice, from the library row's pop-out button.
 
       // Generate title via model call (Q5 resolved); announce for screen readers
-      try {
-        const generatedTitle = await generateDebateTitle(finalTopic);
-        setTitleAnnouncement(`Debate titled: ${generatedTitle}`);
-      } catch { /* telemetry — silent by design */ }
+      await announceGeneratedTitle(finalTopic, setTitleAnnouncement);
 
       onClose();
     } catch (err) {
@@ -1270,70 +1452,15 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
         />
 
         {/* Footer */}
-        <div className="ndd-dialog-footer">
-          {startError && (
-            <div className="ndd-start-error" role="alert">
-              {startError}
-              <button type="button" className="ndd-retry-link" onClick={handleStart}>Retry</button>
-            </div>
-          )}{(startRefusal ?? (anonDebatesOff ? { kind: 'debates_disabled' as const } : null)) && <AnonStartRefusal refusal={startRefusal ?? { kind: 'debates_disabled' }} />}{renderSeatTagIssueBanner(startError, seatTagIssue, 'ndd-start-error')}
-          <div className="ndd-footer-actions">
-            <button
-              type="button"
-              className="ndd-advanced-link"
-              onClick={() => openSettings('format')}
-            >
-              Advanced settings
-              {diffCount > 0 && (
-                <span className="ndd-change-badge" aria-label={`${diffCount} setting${diffCount > 1 ? 's' : ''} changed`}>
-                  {diffCount}
-                </span>
-              )}
-            </button>
-
-            <div className="ndd-footer-right">
-              <button type="button" className="btn ndd-cancel-btn" onClick={onClose}>Cancel</button>
-
-              <div className="ndd-start-group">
-                <button
-                  type="button"
-                  className="btn btn-primary ndd-start-btn"
-                  onClick={handleStart}
-                  disabled={!canStart || creating || anonDebatesOff}
-                  title={!hasSource ? 'Enter a topic to start' : ollamaGate.missing ? ollamaGate.line : !activeModelHasKey ? 'No API key configured' : undefined}
-                >
-                  {creating ? 'Starting…' : 'Start debate'}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-primary ndd-start-overflow-btn"
-                  aria-label="More options"
-                  aria-expanded={showOverflow}
-                  onClick={() => setShowOverflow(v => !v)}
-                  disabled={creating || anonDebatesOff}
-                >
-                  ▾
-                </button>
-                {showOverflow && (
-                  <div className="ndd-overflow-menu" role="menu">
-                    <button
-                      type="button"
-                      className="ndd-overflow-item"
-                      role="menuitem"
-                      onClick={handleQueueTopic}
-                      disabled={!hasSource}
-                    >
-                      Queue topic
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-          {!canStart && !creating && hasSource && selected.size >= 1 && (
-            <DebateStartHint modelMissingLine={ollamaGate.missing ? ollamaGate.line : undefined} />
-          )}
-        </div>
+        <DebateFooter
+          startError={startError} startRefusal={startRefusal}
+          anonDebatesOff={anonDebatesOff} seatTagIssue={seatTagIssue}
+          diffCount={diffCount} canStart={canStart} creating={creating}
+          hasSource={hasSource} activeModelHasKey={activeModelHasKey} ollamaGate={ollamaGate}
+          showOverflow={showOverflow} setShowOverflow={setShowOverflow}
+          selectedSize={selected.size} onStart={handleStart} onQueue={handleQueueTopic}
+          onOpenSettings={() => openSettings('format')} onClose={onClose}
+        />
       </div>
 
       {/* Screen B — full settings dialog */}

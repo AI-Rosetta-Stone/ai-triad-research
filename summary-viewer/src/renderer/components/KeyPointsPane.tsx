@@ -151,74 +151,57 @@ function GaBadge({ value }: { value: string }) {
   return <span className="ga-sv-badge" style={{ borderColor: c, color: c }}>{fmtVal(value)}</span>;
 }
 
-function GraphAttrBlock({ attrs }: { attrs: GraphAttributes }) {
+function BadgeAttribute({ label, value }: { label: string; value?: string }) {
   return (
-    <div className="ga-sv-grid">
-      {attrs.epistemic_type && (
+    <>
+      {value && (
         <div className="ga-sv-row">
-          <span className="ga-sv-label">{GA_LABELS.epistemic_type}</span>
-          <span className="ga-sv-val"><GaBadge value={attrs.epistemic_type} /></span>
+          <span className="ga-sv-label">{label}</span>
+          <span className="ga-sv-val">{value.split(',').map(s => <GaBadge key={s.trim()} value={s.trim()} />)}</span>
         </div>
       )}
-      {attrs.rhetorical_strategy && (
-        <div className="ga-sv-row">
-          <span className="ga-sv-label">{GA_LABELS.rhetorical_strategy}</span>
-          <span className="ga-sv-val">
-            {attrs.rhetorical_strategy.split(',').map(s => <GaBadge key={s.trim()} value={s.trim()} />)}
-          </span>
-        </div>
-      )}
-      {attrs.falsifiability && (
-        <div className="ga-sv-row">
-          <span className="ga-sv-label">{GA_LABELS.falsifiability}</span>
-          <span className="ga-sv-val"><GaBadge value={attrs.falsifiability} /></span>
-        </div>
-      )}
-      {attrs.audience && (
-        <div className="ga-sv-row">
-          <span className="ga-sv-label">{GA_LABELS.audience}</span>
-          <span className="ga-sv-val">
-            {attrs.audience.split(',').map(s => <GaBadge key={s.trim()} value={s.trim()} />)}
-          </span>
-        </div>
-      )}
-      {attrs.emotional_register && (
-        <div className="ga-sv-row">
-          <span className="ga-sv-label">{GA_LABELS.emotional_register}</span>
-          <span className="ga-sv-val"><GaBadge value={attrs.emotional_register} /></span>
-        </div>
-      )}
-      {attrs.assumes && attrs.assumes.length > 0 && (
+    </>
+  );
+}
+
+function ListAttribute({ label, items }: { label: string; items?: string[] }) {
+  return (
+    <>
+      {items && items.length > 0 && (
         <div className="ga-sv-row ga-sv-row-full">
-          <span className="ga-sv-label">{GA_LABELS.assumes}</span>
-          <ul className="ga-sv-list">
-            {attrs.assumes.map((a, i) => <li key={i}>{a}</li>)}
-          </ul>
+          <span className="ga-sv-label">{label}</span>
+          <ul className="ga-sv-list">{items.map((item, i) => <li key={i}>{item}</li>)}</ul>
         </div>
       )}
-      {attrs.intellectual_lineage && attrs.intellectual_lineage.length > 0 && (
-        <div className="ga-sv-row ga-sv-row-full">
-          <span className="ga-sv-label">{GA_LABELS.intellectual_lineage}</span>
-          <ul className="ga-sv-list">
-            {attrs.intellectual_lineage.map((l, i) => <li key={i}>{l}</li>)}
-          </ul>
-        </div>
-      )}
-      {attrs.steelman_vulnerability && (
+    </>
+  );
+}
+
+function SteelmanAttribute({ value }: { value: GraphAttributes['steelman_vulnerability'] }) {
+  return (
+    <>
+      {value && (
         <div className="ga-sv-row ga-sv-row-full">
           <span className="ga-sv-label">{GA_LABELS.steelman_vulnerability}</span>
-          <div className="ga-sv-steelman">{typeof attrs.steelman_vulnerability === 'string' ? attrs.steelman_vulnerability : (
-            <>{Object.entries(attrs.steelman_vulnerability).filter(([,v]) => v).map(([k,v]) => (
+          <div className="ga-sv-steelman">{typeof value === 'string' ? value : (
+            <>{Object.entries(value).filter(([,v]) => v).map(([k,v]) => (
               <div key={k}><strong>{k.replace('from_', '')}:</strong> {v as string}</div>
             ))}</>
           )}</div>
         </div>
       )}
-      {attrs.policy_actions && attrs.policy_actions.length > 0 && (
+    </>
+  );
+}
+
+function PolicyActionsAttribute({ actions }: { actions: GraphAttributes['policy_actions'] }) {
+  return (
+    <>
+      {actions && actions.length > 0 && (
         <div className="ga-sv-row ga-sv-row-full">
-          <span className="ga-sv-label">Policy Actions ({attrs.policy_actions.length})</span>
+          <span className="ga-sv-label">Policy Actions ({actions.length})</span>
           <ul className="ga-sv-policy-list">
-            {attrs.policy_actions.map((pa, i) => (
+            {actions.map((pa, i) => (
               <li key={i} className="ga-sv-policy-item">
                 {pa.policy_id && <span className="ga-sv-policy-id">{pa.policy_id}</span>}
                 <span className="ga-sv-policy-action">{pa.action}</span>
@@ -228,6 +211,22 @@ function GraphAttrBlock({ attrs }: { attrs: GraphAttributes }) {
           </ul>
         </div>
       )}
+    </>
+  );
+}
+
+function GraphAttrBlock({ attrs }: { attrs: GraphAttributes }) {
+  return (
+    <div className="ga-sv-grid">
+      <BadgeAttribute label={GA_LABELS.epistemic_type} value={attrs.epistemic_type} />
+      <BadgeAttribute label={GA_LABELS.rhetorical_strategy} value={attrs.rhetorical_strategy} />
+      <BadgeAttribute label={GA_LABELS.falsifiability} value={attrs.falsifiability} />
+      <BadgeAttribute label={GA_LABELS.audience} value={attrs.audience} />
+      <BadgeAttribute label={GA_LABELS.emotional_register} value={attrs.emotional_register} />
+      <ListAttribute label={GA_LABELS.assumes} items={attrs.assumes} />
+      <ListAttribute label={GA_LABELS.intellectual_lineage} items={attrs.intellectual_lineage} />
+      <SteelmanAttribute value={attrs.steelman_vulnerability} />
+      <PolicyActionsAttribute actions={attrs.policy_actions} />
     </div>
   );
 }
@@ -277,17 +276,8 @@ function EnrichmentProgress({ nodeId }: { nodeId: string }) {
   );
 }
 
-function SimilarItemRow({ item, uc }: { item: SemanticResult & { node: TaxonomyNode }; uc: AggregatedUnmapped }) {
-  const aiModel = useStore(s => s.aiModel);
-  const [comparison, setComparison] = useState<string | null>(null);
-  const [comparing, setComparing] = useState(false);
-
-  const runCompare = useCallback(async () => {
-    if (comparison) { setComparison(null); return; }
-    setComparing(true);
-    try {
-      const systemPrompt = 'You are an AI taxonomy analyst helping decide whether an unmapped concept should be added to an existing taxonomy. Write a detailed comparison in plain prose — no JSON, no markdown formatting, no single-word answers. Always explain your reasoning.';
-      const userPrompt = `I have an unmapped concept from a document analysis and a similar existing taxonomy node. Compare them in detail and help me decide whether the unmapped concept should be added as a new node or if the existing node already covers it.
+function buildComparisonPrompt(uc: AggregatedUnmapped, item: SemanticResult & { node: TaxonomyNode }): string {
+  return `I have an unmapped concept from a document analysis and a similar existing taxonomy node. Compare them in detail and help me decide whether the unmapped concept should be added as a new node or if the existing node already covers it.
 
 UNMAPPED CONCEPT:
 - Label: "${uc.suggested_label || uc.concept}"
@@ -303,16 +293,29 @@ Write 3-5 sentences covering:
 1. What specific aspect does each concept focus on?
 2. What does the unmapped concept capture that the existing node does not (or vice versa)?
 3. Your recommendation: should the unmapped concept be added as a new node, merged into the existing one, or skipped?`;
-      let raw = await window.electronAPI.generateContent(systemPrompt, userPrompt, aiModel);
-      // Strip JSON wrapper if the model returned one anyway
-      const trimmed = raw.trim();
-      if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
-        try {
-          const parsed = JSON.parse(trimmed);
-          raw = parsed.comparison || parsed.response || parsed.text || parsed.answer || Object.values(parsed)[0] as string || raw;
-        } catch { /* telemetry — silent by design */ }
-      }
-      setComparison(raw);
+}
+
+function parseComparisonResponse(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith('{') || !trimmed.endsWith('}')) return raw;
+  try {
+    const parsed = JSON.parse(trimmed);
+    return parsed.comparison || parsed.response || parsed.text || parsed.answer || Object.values(parsed)[0] as string || raw;
+  } catch { /* telemetry — silent by design */ return raw; }
+}
+
+function SimilarItemRow({ item, uc }: { item: SemanticResult & { node: TaxonomyNode }; uc: AggregatedUnmapped }) {
+  const aiModel = useStore(s => s.aiModel);
+  const [comparison, setComparison] = useState<string | null>(null);
+  const [comparing, setComparing] = useState(false);
+
+  const runCompare = useCallback(async () => {
+    if (comparison) { setComparison(null); return; }
+    setComparing(true);
+    try {
+      const systemPrompt = 'You are an AI taxonomy analyst helping decide whether an unmapped concept should be added to an existing taxonomy. Write a detailed comparison in plain prose — no JSON, no markdown formatting, no single-word answers. Always explain your reasoning.';
+      const raw = await window.electronAPI.generateContent(systemPrompt, buildComparisonPrompt(uc, item), aiModel);
+      setComparison(parseComparisonResponse(raw));
     } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error',
@@ -348,6 +351,135 @@ Write 3-5 sentences covering:
   );
 }
 
+function buildDolceFixPrompt(uc: AggregatedUnmapped, desc: string): string {
+  const isSituation = uc.suggested_pov === 'situations';
+  const category = uc.suggested_category || 'Beliefs';
+  const pov = uc.suggested_pov || 'skeptic';
+  return `Rewrite this taxonomy node description into DOLCE genus-differentia format.
+
+CURRENT DESCRIPTION:
+"${desc}"
+
+LABEL: "${uc.suggested_label || ''}"
+CATEGORY: ${category}
+POV: ${pov}
+
+REQUIRED FORMAT — exactly 3 parts:
+${isSituation
+  ? 'Line 1: "A situation that [ONE distinguishing concept]."'
+  : `Line 1: "A ${category.replace(/s$/, '')} within ${pov} discourse that [ONE distinguishing concept]."`}
+Line 2: "Encompasses: [3-5 concrete sub-themes as comma-separated list]."
+Line 3: "Excludes: [2-3 neighboring concepts this node is NOT about]."
+
+RULES:
+- The differentia states WHAT the position IS, not WHY it is correct
+- No causal connectors: do NOT use "rendering", "thereby", "thus", "therefore"
+- Encompasses items should be at the same abstraction level
+- Excludes items should be named neutrally without editorial
+
+Return ONLY the rewritten description text (no JSON, no markdown, no explanation).`;
+}
+
+function applyDolceFix(raw: string, uc: AggregatedUnmapped, setFixedDescription: (value: string) => void): void {
+  const cleaned = raw.replace(/^["']|["']$/g, '').replace(/^```[\s\S]*?```$/gm, '').trim();
+  if (cleaned && /encompasses:/i.test(cleaned) && /excludes:/i.test(cleaned)) {
+    setFixedDescription(cleaned);
+    uc.suggested_description = cleaned;
+  } else {
+    setFixedDescription(cleaned || 'Fix failed — response did not include Encompasses/Excludes');
+  }
+}
+
+interface AddResult { success: boolean; nodeId?: string; error?: string }
+
+function UnmappedActionsMenu({ menuRef, result, adding, onAdd, onViewSimilar, onPotentialEdges }: {
+  menuRef: React.RefObject<HTMLDivElement | null>; result: AddResult | null; adding: boolean;
+  onAdd: () => void; onViewSimilar: () => void; onPotentialEdges: () => void;
+}) {
+  return (
+    <div ref={menuRef} className="unmapped-popup">
+      {!result?.success && (
+        <button className="unmapped-popup-item" onClick={onAdd} disabled={adding}>
+          {adding ? 'Adding...' : 'Add to Taxonomy'}
+        </button>
+      )}
+      <button className="unmapped-popup-item" onClick={onViewSimilar}>View Similar</button>
+      <button className="unmapped-popup-item" onClick={onPotentialEdges}>Show Potential Edges</button>
+      {result?.success && (
+        <div className="unmapped-popup-success">Added as {result.nodeId}<EnrichmentProgress nodeId={result.nodeId!} /></div>
+      )}
+      {result && !result.success && <div className="unmapped-popup-error">{result.error || 'Failed'}</div>}
+    </div>
+  );
+}
+
+function DolceStatus({ desc, pov, onFix, fixing }: { desc: string; pov: string; onFix: () => void; fixing: boolean }) {
+  const dolce = checkDolce(desc, pov);
+  return (
+    <div style={{ marginTop: 4, fontSize: '0.7rem', display: 'flex', alignItems: 'center', gap: 6 }}>
+      <span style={{
+        display: 'inline-block', padding: '1px 6px', borderRadius: 3, fontWeight: 600, fontSize: '0.6rem',
+        color: dolce.pass ? '#16a34a' : '#dc2626', background: dolce.pass ? 'rgba(22,163,74,0.1)' : 'rgba(220,38,38,0.1)',
+      }}>{dolce.pass ? '✓ DOLCE' : '✗ DOLCE'}</span>
+      {!dolce.pass && <span style={{ color: '#dc2626', fontSize: '0.65rem' }}>{dolce.issues.join(' · ')}</span>}
+      {!dolce.pass && (
+        <button onClick={onFix} disabled={fixing} style={{
+          padding: '1px 8px', borderRadius: 3, border: '1px solid #f59e0b', background: 'rgba(245,158,11,0.1)',
+          color: '#f59e0b', fontSize: '0.6rem', fontWeight: 600, cursor: fixing ? 'wait' : 'pointer',
+        }}>{fixing ? 'Fixing...' : 'Fix DOLCE'}</button>
+      )}
+    </div>
+  );
+}
+
+function SituationInterpretations({ uc }: { uc: AggregatedUnmapped }) {
+  return (
+    <>
+      {uc.suggested_pov === 'situations' && (
+        <div className="unmapped-interpretations">
+          {uc['Accelerationist Interpretation'] && (
+            <div className="unmapped-interp">
+              <span className="unmapped-interp-label" style={{ color: 'var(--color-acc)' }}>Accelerationist:</span>
+              <span className="unmapped-interp-text">{uc['Accelerationist Interpretation']}</span>
+            </div>
+          )}
+          {uc['Safetyist Interpretation'] && (
+            <div className="unmapped-interp">
+              <span className="unmapped-interp-label" style={{ color: 'var(--color-saf)' }}>Safetyist:</span>
+              <span className="unmapped-interp-text">{uc['Safetyist Interpretation']}</span>
+            </div>
+          )}
+          {uc['Skeptic Interpretation'] && (
+            <div className="unmapped-interp">
+              <span className="unmapped-interp-label" style={{ color: 'var(--color-skp)' }}>Skeptic:</span>
+              <span className="unmapped-interp-text">{uc['Skeptic Interpretation']}</span>
+            </div>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+function SimilarItemsSection({ uc, loading, expanded, items, onToggle }: {
+  uc: AggregatedUnmapped; loading: boolean; expanded: boolean;
+  items: (SemanticResult & { node: TaxonomyNode })[] | null; onToggle: () => void;
+}) {
+  return (
+    <>
+      <button className="unmapped-similar-toggle" onClick={(e) => { e.stopPropagation(); onToggle(); }}>
+        {loading ? 'Loading...' : expanded ? '▼ Similar POV Items' : '▶ Similar POV Items'}
+      </button>
+      {expanded && items && (
+        <div className="unmapped-similar-list" onClick={(e) => e.stopPropagation()}>
+          {items.length === 0 ? <div className="unmapped-similar-empty">No similar items found</div>
+            : items.map(item => <SimilarItemRow key={item.id} item={item} uc={uc} />)}
+        </div>
+      )}
+    </>
+  );
+}
+
 function UnmappedCard({ uc, index, onSelect }: { uc: AggregatedUnmapped; index: number; onSelect: () => void }) {
   const topic = useTopic();
   const addToTaxonomyIn = useStore(s => s.addToTaxonomyIn);
@@ -372,46 +504,12 @@ function UnmappedCard({ uc, index, onSelect }: { uc: AggregatedUnmapped; index: 
     if (!desc) return;
     setFixingDolce(true);
     try {
-      const isSituation = uc.suggested_pov === 'situations';
-      const category = uc.suggested_category || 'Beliefs';
-      const pov = uc.suggested_pov || 'skeptic';
-      const prompt = `Rewrite this taxonomy node description into DOLCE genus-differentia format.
-
-CURRENT DESCRIPTION:
-"${desc}"
-
-LABEL: "${uc.suggested_label || ''}"
-CATEGORY: ${category}
-POV: ${pov}
-
-REQUIRED FORMAT — exactly 3 parts:
-${isSituation
-  ? 'Line 1: "A situation that [ONE distinguishing concept]."'
-  : `Line 1: "A ${category.replace(/s$/, '')} within ${pov} discourse that [ONE distinguishing concept]."`}
-Line 2: "Encompasses: [3-5 concrete sub-themes as comma-separated list]."
-Line 3: "Excludes: [2-3 neighboring concepts this node is NOT about]."
-
-RULES:
-- The differentia states WHAT the position IS, not WHY it is correct
-- No causal connectors: do NOT use "rendering", "thereby", "thus", "therefore"
-- Encompasses items should be at the same abstraction level
-- Excludes items should be named neutrally without editorial
-
-Return ONLY the rewritten description text (no JSON, no markdown, no explanation).`;
-
       const raw = await window.electronAPI.generateContent(
         'You are a taxonomy editor specializing in DOLCE-compliant ontological descriptions.',
-        prompt,
+        buildDolceFixPrompt(uc, desc),
         aiModel,
       );
-      const cleaned = raw.replace(/^["']|["']$/g, '').replace(/^```[\s\S]*?```$/gm, '').trim();
-      if (cleaned && /encompasses:/i.test(cleaned) && /excludes:/i.test(cleaned)) {
-        setFixedDescription(cleaned);
-        // Update the actual data
-        uc.suggested_description = cleaned;
-      } else {
-        setFixedDescription(cleaned || 'Fix failed — response did not include Encompasses/Excludes');
-      }
+      applyDolceFix(raw, uc, setFixedDescription);
     } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error',
@@ -508,130 +606,45 @@ Return ONLY the rewritten description text (no JSON, no markdown, no explanation
             {'\u22EE'}
           </button>
           {menuOpen && (
-            <div ref={menuRef} className="unmapped-popup">
-              {!result?.success && (
-                <button
-                  className="unmapped-popup-item"
-                  onClick={handleAdd}
-                  disabled={adding}
-                >
-                  {adding ? 'Adding...' : 'Add to Taxonomy'}
-                </button>
-              )}
-              <button
-                className="unmapped-popup-item"
-                onClick={() => {
-                  runSimilarSearch(uc.suggested_label || uc.concept, uc.suggested_description || uc.concept);
-                  setMenuOpen(false);
-                }}
-              >
-                View Similar
-              </button>
-              <button
-                className="unmapped-popup-item"
-                onClick={() => {
-                  runPotentialEdges({
-                    label: uc.suggested_label || uc.concept.slice(0, 80),
-                    description: uc.suggested_description || uc.concept,
-                    pov: uc.suggested_pov,
-                    category: uc.suggested_category,
-                  });
-                  setMenuOpen(false);
-                }}
-              >
-                Show Potential Edges
-              </button>
-              {result?.success && (
-                <div className="unmapped-popup-success">
-                  Added as {result.nodeId}
-                  <EnrichmentProgress nodeId={result.nodeId!} />
-                </div>
-              )}
-              {result && !result.success && (
-                <div className="unmapped-popup-error">
-                  {result.error || 'Failed'}
-                </div>
-              )}
-            </div>
+            <UnmappedActionsMenu
+              menuRef={menuRef} result={result} adding={adding} onAdd={handleAdd}
+              onViewSimilar={() => {
+                runSimilarSearch(uc.suggested_label || uc.concept, uc.suggested_description || uc.concept);
+                setMenuOpen(false);
+              }}
+              onPotentialEdges={() => {
+                runPotentialEdges({
+                  label: uc.suggested_label || uc.concept.slice(0, 80),
+                  description: uc.suggested_description || uc.concept,
+                  pov: uc.suggested_pov,
+                  category: uc.suggested_category,
+                });
+                setMenuOpen(false);
+              }}
+            />
           )}
         </div>
       </div>
       <div className="unmapped-concept">{uc.concept}</div>
-      {(fixedDescription ?? uc.suggested_description) && (() => {
-        const desc = fixedDescription ?? uc.suggested_description ?? '';
-        const dolce = checkDolce(desc, uc.suggested_pov);
-        return (
-          <div className="unmapped-description">
-            {desc}
-            <div style={{ marginTop: 4, fontSize: '0.7rem', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span style={{
-                display: 'inline-block', padding: '1px 6px', borderRadius: 3, fontWeight: 600, fontSize: '0.6rem',
-                color: dolce.pass ? '#16a34a' : '#dc2626',
-                background: dolce.pass ? 'rgba(22,163,74,0.1)' : 'rgba(220,38,38,0.1)',
-              }}>{dolce.pass ? '✓ DOLCE' : '✗ DOLCE'}</span>
-              {!dolce.pass && (
-                <span style={{ color: '#dc2626', fontSize: '0.65rem' }}>
-                  {dolce.issues.join(' · ')}
-                </span>
-              )}
-              {!dolce.pass && (
-                <button
-                  onClick={handleFixDolce}
-                  disabled={fixingDolce}
-                  style={{
-                    padding: '1px 8px', borderRadius: 3, border: '1px solid #f59e0b',
-                    background: 'rgba(245,158,11,0.1)', color: '#f59e0b',
-                    fontSize: '0.6rem', fontWeight: 600, cursor: fixingDolce ? 'wait' : 'pointer',
-                  }}
-                >{fixingDolce ? 'Fixing...' : 'Fix DOLCE'}</button>
-              )}
-            </div>
-          </div>
-        );
-      })()}
-      {uc.suggested_pov === 'situations' && (
-        <div className="unmapped-interpretations">
-          {uc['Accelerationist Interpretation'] && (
-            <div className="unmapped-interp">
-              <span className="unmapped-interp-label" style={{ color: 'var(--color-acc)' }}>Accelerationist:</span>
-              <span className="unmapped-interp-text">{uc['Accelerationist Interpretation']}</span>
-            </div>
-          )}
-          {uc['Safetyist Interpretation'] && (
-            <div className="unmapped-interp">
-              <span className="unmapped-interp-label" style={{ color: 'var(--color-saf)' }}>Safetyist:</span>
-              <span className="unmapped-interp-text">{uc['Safetyist Interpretation']}</span>
-            </div>
-          )}
-          {uc['Skeptic Interpretation'] && (
-            <div className="unmapped-interp">
-              <span className="unmapped-interp-label" style={{ color: 'var(--color-skp)' }}>Skeptic:</span>
-              <span className="unmapped-interp-text">{uc['Skeptic Interpretation']}</span>
-            </div>
-          )}
+      {(fixedDescription ?? uc.suggested_description) && (
+        <div className="unmapped-description">
+          {fixedDescription ?? uc.suggested_description}
+          <DolceStatus
+            desc={fixedDescription ?? uc.suggested_description ?? ''}
+            pov={uc.suggested_pov} onFix={handleFixDolce} fixing={fixingDolce}
+          />
         </div>
       )}
+      <SituationInterpretations uc={uc} />
       <div className="unmapped-meta">
         <span className="unmapped-source">{uc.docTitle}</span>
         <span className="unmapped-pov">{uc.suggested_pov}</span>
         <span className="unmapped-category">{uc.suggested_category}</span>
       </div>
       <div className="unmapped-reason">{uc.reason}</div>
-      <button
-        className="unmapped-similar-toggle"
-        onClick={(e) => { e.stopPropagation(); loadSimilar(); }}
-      >
-        {similarLoading ? 'Loading...' : similarExpanded ? '▼ Similar POV Items' : '▶ Similar POV Items'}
-      </button>
-      {similarExpanded && similarItems && (
-        <div className="unmapped-similar-list" onClick={(e) => e.stopPropagation()}>
-          {similarItems.length === 0 ? (
-            <div className="unmapped-similar-empty">No similar items found</div>
-          ) : similarItems.map(item => (
-            <SimilarItemRow key={item.id} item={item} uc={uc} />
-          ))}
-        </div>
-      )}
+      <SimilarItemsSection
+        uc={uc} loading={similarLoading} expanded={similarExpanded} items={similarItems} onToggle={loadSimilar}
+      />
     </div>
   );
 }
@@ -651,6 +664,279 @@ interface FragmentGroup {
     stance: string;
     taxNode: { id: string; category: string; label: string; description: string; graph_attributes?: GraphAttributes } | null;
   }>;
+}
+
+interface SelectedPoint { docId: string; pov: string; index: number }
+type PointConfig = (typeof POV_CONFIG)[string];
+
+function isPointSelected(selected: SelectedPoint | null, docId: string, pov: string, index: number): boolean {
+  return selected?.docId === docId && selected?.pov === pov && selected?.index === index;
+}
+
+function getPovPointMeta(gp: GroupedPoint, pov: string, overrides: Map<string, string>, taxonomy: Record<string, TaxonomyNode>) {
+  const overrideKey = `${gp.docId}-${pov}-${gp.index}`;
+  const effectiveNodeId = overrides.get(overrideKey) ?? gp.keyPoint.taxonomy_node_id;
+  const hasCandidates = (gp.keyPoint.taxonomy_node_candidates?.length ?? 0) > 0;
+  return {
+    overrideKey,
+    effectiveNodeId,
+    hasCandidates,
+    taxNode: effectiveNodeId ? taxonomy[effectiveNodeId] : null,
+    isWarning: gp.keyPoint.retrieval_low_confidence === true || (!effectiveNodeId && hasCandidates),
+    warningTooltip: gp.keyPoint.veto_reason ?? 'Low retrieval confidence — verify this mapping',
+  };
+}
+
+function PovTaxonomyLabels({ effectiveNodeId, hasCandidates, taxNode, warningTooltip, showAttrs, onToggleAttrs }: {
+  effectiveNodeId: string | null | undefined; hasCandidates: boolean; taxNode: TaxonomyNode | null;
+  warningTooltip: string; showAttrs: boolean; onToggleAttrs: () => void;
+}) {
+  return (
+    <>
+      {!effectiveNodeId && hasCandidates && <span className="kp-unassigned-chip" title={warningTooltip}>Unassigned</span>}
+      {taxNode && (
+        <>
+          <span className="kp-taxonomy-id">{taxNode.id}</span>
+          <span className="kp-taxonomy-label">{taxNode.label}</span>
+          {taxNode.graph_attributes && (
+            <button className="kp-desc-toggle" onClick={(e) => { e.stopPropagation(); onToggleAttrs(); }} title={showAttrs ? 'Hide graph attributes' : 'Show graph attributes'}>
+              {showAttrs ? '▴' : '▾'} attrs
+            </button>
+          )}
+        </>
+      )}
+      {!taxNode && effectiveNodeId && (
+        <><span className="kp-taxonomy-id">{effectiveNodeId}</span><span className="kp-taxonomy-label kp-taxonomy-unknown">Unknown node</span></>
+      )}
+    </>
+  );
+}
+
+function PovTaxonomyDetails({ gp, meta, visibleAttrs, onToggleAttrs, onOverride, taxonomy }: {
+  gp: GroupedPoint; meta: ReturnType<typeof getPovPointMeta>; visibleAttrs: boolean;
+  onToggleAttrs: () => void; onOverride: (nodeId: string) => void; taxonomy: Record<string, TaxonomyNode>;
+}) {
+  const { effectiveNodeId, hasCandidates, taxNode, isWarning, warningTooltip } = meta;
+  return (
+    <>
+      {(effectiveNodeId || hasCandidates) && (
+        <div className={`kp-taxonomy${isWarning ? ' kp-chip-warning' : ''}`}>
+          <PovTaxonomyLabels
+            effectiveNodeId={effectiveNodeId} hasCandidates={hasCandidates} taxNode={taxNode}
+            warningTooltip={warningTooltip} showAttrs={visibleAttrs} onToggleAttrs={onToggleAttrs}
+          />
+          <NodeChipMeta kp={gp.keyPoint} isWarning={isWarning} warningTooltip={warningTooltip} onOverride={onOverride} taxonomy={taxonomy} />
+          {taxNode && <div className="kp-taxonomy-desc">{taxNode.description}</div>}
+          {visibleAttrs && taxNode?.graph_attributes && <GraphAttrBlock attrs={taxNode.graph_attributes} />}
+        </div>
+      )}
+    </>
+  );
+}
+
+function PovPointCard({ gp, pov, config, selectedKeyPoint, overrides, taxonomy, visibleAttrs, onToggleAttrs, onOverride, onSelect, onContextMenu }: {
+  gp: GroupedPoint; pov: string; config: PointConfig; selectedKeyPoint: SelectedPoint | null;
+  overrides: Map<string, string>; taxonomy: Record<string, TaxonomyNode>; visibleAttrs: boolean;
+  onToggleAttrs: () => void; onOverride: (key: string, nodeId: string) => void;
+  onSelect: () => void; onContextMenu: (e: React.MouseEvent) => void;
+}) {
+  const meta = getPovPointMeta(gp, pov, overrides, taxonomy);
+  return (
+    <div className={`key-point-card${isPointSelected(selectedKeyPoint, gp.docId, pov, gp.index) ? ' selected' : ''}`} onClick={onSelect} onContextMenu={onContextMenu}>
+      <PovTaxonomyDetails
+        gp={gp} meta={meta} visibleAttrs={visibleAttrs} onToggleAttrs={onToggleAttrs}
+        onOverride={(nodeId) => onOverride(meta.overrideKey, nodeId)} taxonomy={taxonomy}
+      />
+      <div className="kp-stance-row">
+        <span className="kp-stance-label">Stance:</span>
+        <span className={`kp-stance-value kp-stance--${gp.stance}`}>{STANCE_LABELS[gp.stance] || gp.stance}</span>
+      </div>
+      <div className="key-point-text">{gp.keyPoint.point}</div>
+      <div className="key-point-meta">
+        <span className="key-point-source">{gp.docTitle}</span>
+        <span className="key-point-category" style={{ background: config.bgVar, color: config.colorVar }}>{gp.keyPoint.category}</span>
+      </div>
+    </div>
+  );
+}
+
+function DocumentTaxonomyToggles({ taxNode, showDesc, showAttrs, onToggleDesc, onToggleAttrs }: {
+  taxNode: TaxonomyNode; showDesc: boolean; showAttrs: boolean; onToggleDesc: () => void; onToggleAttrs: () => void;
+}) {
+  return (
+    <>
+      {taxNode.description && (
+        <button className="kp-desc-toggle" onClick={(e) => { e.stopPropagation(); onToggleDesc(); }} title={showDesc ? 'Hide description' : 'Show description'}>
+          {showDesc ? '▴' : '▾'} desc
+        </button>
+      )}
+      {taxNode.graph_attributes && (
+        <button className="kp-desc-toggle" onClick={(e) => { e.stopPropagation(); onToggleAttrs(); }} title={showAttrs ? 'Hide graph attributes' : 'Show graph attributes'}>
+          {showAttrs ? '▴' : '▾'} attrs
+        </button>
+      )}
+    </>
+  );
+}
+
+function DocumentTaxonomyLabels({ taxNode, effectiveNodeId, hasCandidates, warningTooltip, showDesc, showAttrs, onToggleDesc, onToggleAttrs }: {
+  taxNode: TaxonomyNode | null; effectiveNodeId: string | null | undefined; hasCandidates: boolean;
+  warningTooltip: string; showDesc: boolean; showAttrs: boolean; onToggleDesc: () => void; onToggleAttrs: () => void;
+}) {
+  return (
+    <>
+      {!effectiveNodeId && hasCandidates && <span className="kp-unassigned-chip" title={warningTooltip}>Unassigned</span>}
+      {taxNode && (
+        <>
+          <span className="kp-taxonomy-id">{taxNode.id}</span><span className="kp-taxonomy-label">{taxNode.label}</span>
+          <DocumentTaxonomyToggles taxNode={taxNode} showDesc={showDesc} showAttrs={showAttrs} onToggleDesc={onToggleDesc} onToggleAttrs={onToggleAttrs} />
+        </>
+      )}
+      {!taxNode && effectiveNodeId && (
+        <><span className="kp-taxonomy-id">{effectiveNodeId}</span><span className="kp-taxonomy-label kp-taxonomy-unknown">Unknown node</span></>
+      )}
+    </>
+  );
+}
+
+function DocumentTaxonomyDetails({ pt, meta, showDesc, showAttrs, onToggleDesc, onToggleAttrs, onOverride, taxonomy }: {
+  pt: FragmentGroup['points'][number]; meta: ReturnType<typeof getPovPointMeta>; showDesc: boolean; showAttrs: boolean;
+  onToggleDesc: () => void; onToggleAttrs: () => void; onOverride: (nodeId: string) => void; taxonomy: Record<string, TaxonomyNode>;
+}) {
+  const { effectiveNodeId, hasCandidates, taxNode, isWarning, warningTooltip } = meta;
+  return (
+    <>
+      {(effectiveNodeId || hasCandidates) && (
+        <div className={`kp-taxonomy${isWarning ? ' kp-chip-warning' : ''}`}>
+          <DocumentTaxonomyLabels
+            taxNode={taxNode} effectiveNodeId={effectiveNodeId} hasCandidates={hasCandidates}
+            warningTooltip={warningTooltip} showDesc={showDesc} showAttrs={showAttrs}
+            onToggleDesc={onToggleDesc} onToggleAttrs={onToggleAttrs}
+          />
+          <NodeChipMeta kp={pt.keyPoint} isWarning={isWarning} warningTooltip={warningTooltip} onOverride={onOverride} taxonomy={taxonomy} />
+          {taxNode && showDesc && taxNode.description && <div className="kp-taxonomy-desc">{taxNode.description}</div>}
+          {showAttrs && taxNode?.graph_attributes && <GraphAttrBlock attrs={taxNode.graph_attributes} />}
+        </div>
+      )}
+    </>
+  );
+}
+
+function DocumentPointCard({ pt, dg, selectedKeyPoint, overrides, taxonomy, visibleDescs, visibleAttrs, onToggleDesc, onToggleAttrs, onOverride, onSelect, onContextMenu }: {
+  pt: FragmentGroup['points'][number]; dg: DocGroup; selectedKeyPoint: SelectedPoint | null;
+  overrides: Map<string, string>; taxonomy: Record<string, TaxonomyNode>; visibleDescs: boolean; visibleAttrs: boolean;
+  onToggleDesc: () => void; onToggleAttrs: () => void; onOverride: (key: string, nodeId: string) => void;
+  onSelect: () => void; onContextMenu: (e: React.MouseEvent) => void;
+}) {
+  const config = POV_CONFIG[pt.pov];
+  const meta = getPovPointMeta({
+    docId: dg.docId, docTitle: dg.docTitle, index: pt.index, keyPoint: pt.keyPoint, stance: pt.stance, sortLabel: '',
+  }, pt.pov, overrides, taxonomy);
+  return (
+    <div className={`key-point-card${isPointSelected(selectedKeyPoint, dg.docId, pt.pov, pt.index) ? ' selected' : ''}`} onClick={onSelect} onContextMenu={onContextMenu}>
+      <div className="kp-pov-badge-row">
+        <span className="kp-pov-badge" style={{ background: config?.bgVar, color: config?.colorVar }}>{config?.label || pt.pov}</span>
+        <span className={`kp-stance-value kp-stance--${pt.stance}`}>{STANCE_LABELS[pt.stance] || pt.stance}</span>
+        {meta.taxNode && <span className="kp-node-label" title={meta.taxNode.id}>{meta.taxNode.label}</span>}
+      </div>
+      <div className="key-point-text">{pt.keyPoint.point}</div>
+      <DocumentTaxonomyDetails
+        pt={pt} meta={meta} showDesc={visibleDescs} showAttrs={visibleAttrs}
+        onToggleDesc={onToggleDesc} onToggleAttrs={onToggleAttrs}
+        onOverride={(nodeId) => onOverride(meta.overrideKey, nodeId)} taxonomy={taxonomy}
+      />
+      <div className="key-point-meta">
+        <span className="key-point-category" style={{ background: config?.bgVar, color: config?.colorVar }}>{pt.keyPoint.category}</span>
+      </div>
+    </div>
+  );
+}
+
+function collectSummaryPoints(groups: Record<string, GroupedPoint[]>, sourceId: string, docTitle: string, summary: PipelineSummary, taxonomy: Record<string, TaxonomyNode>): void {
+  if (!summary.pov_summaries) return;
+  for (const [pov, povSummary] of Object.entries(summary.pov_summaries)) {
+    if (!groups[pov]) continue;
+    (povSummary.key_points ?? []).forEach((kp, idx) => {
+      const taxNode = kp.taxonomy_node_id ? taxonomy[kp.taxonomy_node_id] : null;
+      groups[pov].push({
+        docId: sourceId, docTitle, index: idx, keyPoint: kp,
+        stance: kp.stance || povSummary.stance || 'neutral',
+        sortLabel: taxNode?.label || '\uffff',
+      });
+    });
+  }
+}
+
+function collectSourceAggregate(groups: Record<string, GroupedPoint[]>, claims: AggregatedClaim[], unmapped: AggregatedUnmapped[], sourceId: string, summary: PipelineSummary | undefined, sources: Array<{ id: string; title?: string }>, taxonomy: Record<string, TaxonomyNode>): void {
+  if (!summary) return;
+  const source = sources.find(s => s.id === sourceId);
+  const docTitle = source?.title || sourceId;
+  collectSummaryPoints(groups, sourceId, docTitle, summary, taxonomy);
+  if (summary.factual_claims) {
+    for (const fc of summary.factual_claims) claims.push({ docId: sourceId, docTitle, ...fc });
+  }
+  if (summary.unmapped_concepts) {
+    summary.unmapped_concepts.forEach((uc, idx) => {
+      unmapped.push({ docId: sourceId, docTitle, sourceIndex: idx, ...uc });
+    });
+  }
+}
+
+function aggregateKeyPointData(selectedSourceIds: Set<string>, summaries: Record<string, PipelineSummary | undefined>, sources: Array<{ id: string; title?: string }>, taxonomy: Record<string, TaxonomyNode>, topic: ReturnType<typeof useTopic>) {
+  const groups = emptyPovGroups<GroupedPoint>(topic);
+  const claims: AggregatedClaim[] = [];
+  const unmapped: AggregatedUnmapped[] = [];
+  for (const sourceId of selectedSourceIds) {
+    collectSourceAggregate(groups, claims, unmapped, sourceId, summaries[sourceId], sources, taxonomy);
+  }
+  for (const pov of Object.keys(groups)) groups[pov].sort((a, b) => a.sortLabel.localeCompare(b.sortLabel));
+  return { groupedByPov: groups, factualClaims: claims, unmappedConcepts: unmapped };
+}
+
+function ViewModeToggle({ hasSelection, viewMode, onChange }: { hasSelection: boolean; viewMode: 'pov' | 'document'; onChange: (mode: 'pov' | 'document') => void }) {
+  return (
+    <>
+      {hasSelection && (
+        <div className="view-mode-toggle">
+          <button className={`view-mode-btn${viewMode === 'pov' ? ' active' : ''}`} onClick={() => onChange('pov')}>POV</button>
+          <button className={`view-mode-btn${viewMode === 'document' ? ' active' : ''}`} onClick={() => onChange('document')}>Document</button>
+        </div>
+      )}
+    </>
+  );
+}
+
+function ClaimsSection({ hasSelection, claims, expanded, onToggle, onSelect }: {
+  hasSelection: boolean; claims: AggregatedClaim[]; expanded: boolean;
+  onToggle: () => void; onSelect: (docId: string, claim: string) => void;
+}) {
+  return (
+    <>
+      {hasSelection && claims.length > 0 && (
+        <div className="pov-accordion section-claims">
+          <button className="pov-accordion-header section-header--claims" onClick={onToggle}>
+            <span className="pov-accordion-arrow">{expanded ? '▼' : '▶'}</span>
+            <span className="pov-accordion-label section-label--claims">Factual Claims</span>
+            <span className="pov-accordion-count">{claims.length}</span>
+          </button>
+          {expanded && (
+            <div className="pov-accordion-body">
+              {claims.map((fc, i) => (
+                <div key={`claim-${fc.docId}-${i}`} className="claim-card clickable" onClick={() => onSelect(fc.docId, fc.claim)}>
+                  <div className="claim-text">{fc.claim}</div>
+                  <div className="claim-meta">
+                    <span className="claim-source">{fc.docTitle}</span>
+                    <span className={`claim-position claim-position--${fc.doc_position}`}>{fc.doc_position}</span>
+                    {fc.potential_conflict_id && <span className="claim-conflict">{fc.potential_conflict_id}</span>}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </>
+  );
 }
 
 export default function KeyPointsPane() {
@@ -744,58 +1030,10 @@ export default function KeyPointsPane() {
     localStorage.setItem('summaryviewer-view-mode', mode);
   }, []);
 
-  const { groupedByPov, factualClaims, unmappedConcepts } = useMemo(() => {
-    const groups: Record<string, GroupedPoint[]> = emptyPovGroups<GroupedPoint>(topic);
-    const claims: AggregatedClaim[] = [];
-    const unmapped: AggregatedUnmapped[] = [];
-
-    for (const sourceId of selectedSourceIds) {
-      const summary: PipelineSummary | undefined = summaries[sourceId];
-      if (!summary) continue;
-
-      const source = sources.find(s => s.id === sourceId);
-      const docTitle = source?.title || sourceId;
-
-      // Key points
-      if (summary.pov_summaries) {
-        for (const [pov, povSummary] of Object.entries(summary.pov_summaries)) {
-          if (!groups[pov]) continue;
-          (povSummary.key_points ?? []).forEach((kp, idx) => {
-            const taxNode = kp.taxonomy_node_id ? taxonomy[kp.taxonomy_node_id] : null;
-            groups[pov].push({
-              docId: sourceId,
-              docTitle,
-              index: idx,
-              keyPoint: kp,
-              stance: kp.stance || povSummary.stance || 'neutral',
-              sortLabel: taxNode?.label || '\uffff',
-            });
-          });
-        }
-      }
-
-      // Factual claims
-      if (summary.factual_claims) {
-        for (const fc of summary.factual_claims) {
-          claims.push({ docId: sourceId, docTitle, ...fc });
-        }
-      }
-
-      // Unmapped concepts
-      if (summary.unmapped_concepts) {
-        summary.unmapped_concepts.forEach((uc, idx) => {
-          unmapped.push({ docId: sourceId, docTitle, sourceIndex: idx, ...uc });
-        });
-      }
-    }
-
-    // Sort each POV group by taxonomy label (alphabetical), unmapped last
-    for (const pov of Object.keys(groups)) {
-      groups[pov].sort((a, b) => a.sortLabel.localeCompare(b.sortLabel));
-    }
-
-    return { groupedByPov: groups, factualClaims: claims, unmappedConcepts: unmapped };
-  }, [selectedSourceIds, summaries, sources, taxonomy, topic]);
+  const { groupedByPov, factualClaims, unmappedConcepts } = useMemo(
+    () => aggregateKeyPointData(selectedSourceIds, summaries, sources, taxonomy, topic),
+    [selectedSourceIds, summaries, sources, taxonomy, topic],
+  );
 
   const docGroups = useMemo((): DocGroup[] => {
     const groups: DocGroup[] = [];
@@ -908,22 +1146,7 @@ export default function KeyPointsPane() {
       <div className="pane-header">
         <h2>Key Points</h2>
         <div className="pane-header-right">
-          {hasSelection && (
-            <div className="view-mode-toggle">
-              <button
-                className={`view-mode-btn${viewMode === 'pov' ? ' active' : ''}`}
-                onClick={() => handleViewModeChange('pov')}
-              >
-                POV
-              </button>
-              <button
-                className={`view-mode-btn${viewMode === 'document' ? ' active' : ''}`}
-                onClick={() => handleViewModeChange('document')}
-              >
-                Document
-              </button>
-            </div>
-          )}
+          <ViewModeToggle hasSelection={hasSelection} viewMode={viewMode} onChange={handleViewModeChange} />
           <span className="point-count">{totalPoints} points</span>
         </div>
       </div>
@@ -958,88 +1181,16 @@ export default function KeyPointsPane() {
               {isExpanded && (
                 <div className="pov-accordion-body">
                   {points.map((gp) => {
-                    const isSelected = selectedKeyPoint?.docId === gp.docId &&
-                      selectedKeyPoint?.pov === pov &&
-                      selectedKeyPoint?.index === gp.index;
-
-                    const overrideKey = `${gp.docId}-${pov}-${gp.index}`;
-                    const effectiveNodeId = overrides.get(overrideKey) ?? gp.keyPoint.taxonomy_node_id;
-                    const taxNode = effectiveNodeId ? taxonomy[effectiveNodeId] : null;
-                    const hasCandidates = (gp.keyPoint.taxonomy_node_candidates?.length ?? 0) > 0;
-                    const isWarning = gp.keyPoint.retrieval_low_confidence === true ||
-                      (!effectiveNodeId && hasCandidates);
-                    const warningTooltip = gp.keyPoint.veto_reason ?? 'Low retrieval confidence \u2014 verify this mapping';
-
+                    const attrKey = `pov-${gp.docId}-${pov}-${gp.index}`;
                     return (
-                      <div
+                      <PovPointCard
                         key={`${gp.docId}-${pov}-${gp.index}`}
-                        className={`key-point-card${isSelected ? ' selected' : ''}`}
-                        onClick={() => selectKeyPoint(gp.docId, pov, gp.index)}
+                        gp={gp} pov={pov} config={config} selectedKeyPoint={selectedKeyPoint}
+                        overrides={overrides} taxonomy={taxonomy} visibleAttrs={visibleAttrs.has(attrKey)}
+                        onToggleAttrs={() => toggleAttrs(attrKey)} onOverride={handleOverride}
+                        onSelect={() => selectKeyPoint(gp.docId, pov, gp.index)}
                         onContextMenu={(e) => handleCardContextMenu(e, gp.keyPoint.taxonomy_node_id)}
-                      >
-                        {(effectiveNodeId || hasCandidates) && (() => {
-                          const attrKey = `pov-${gp.docId}-${pov}-${gp.index}`;
-                          const showAttrs = visibleAttrs.has(attrKey);
-                          return (
-                            <div className={`kp-taxonomy${isWarning ? ' kp-chip-warning' : ''}`}>
-                              {!effectiveNodeId && hasCandidates && (
-                                <span className="kp-unassigned-chip" title={warningTooltip}>Unassigned</span>
-                              )}
-                              {taxNode && (
-                                <>
-                                  <span className="kp-taxonomy-id">{taxNode.id}</span>
-                                  <span className="kp-taxonomy-label">{taxNode.label}</span>
-                                  {taxNode.graph_attributes && (
-                                    <button
-                                      className="kp-desc-toggle"
-                                      onClick={(e) => { e.stopPropagation(); toggleAttrs(attrKey); }}
-                                      title={showAttrs ? 'Hide graph attributes' : 'Show graph attributes'}
-                                    >
-                                      {showAttrs ? '\u25B4' : '\u25BE'} attrs
-                                    </button>
-                                  )}
-                                </>
-                              )}
-                              {!taxNode && effectiveNodeId && (
-                                <>
-                                  <span className="kp-taxonomy-id">{effectiveNodeId}</span>
-                                  <span className="kp-taxonomy-label kp-taxonomy-unknown">Unknown node</span>
-                                </>
-                              )}
-                              <NodeChipMeta
-                                kp={gp.keyPoint}
-                                isWarning={isWarning}
-                                warningTooltip={warningTooltip}
-                                onOverride={(nodeId) => handleOverride(overrideKey, nodeId)}
-                                taxonomy={taxonomy}
-                              />
-                              {taxNode && <div className="kp-taxonomy-desc">{taxNode.description}</div>}
-                              {showAttrs && taxNode?.graph_attributes && (
-                                <GraphAttrBlock attrs={taxNode.graph_attributes} />
-                              )}
-                            </div>
-                          );
-                        })()}
-
-                        <div className="kp-stance-row">
-                          <span className="kp-stance-label">Stance:</span>
-                          <span className={`kp-stance-value kp-stance--${gp.stance}`}>
-                            {STANCE_LABELS[gp.stance] || gp.stance}
-                          </span>
-                        </div>
-
-                        <div className="key-point-text">{gp.keyPoint.point}</div>
-
-                        <div className="key-point-meta">
-                          <span className="key-point-source">{gp.docTitle}</span>
-                          <span
-                            className="key-point-category"
-                            style={{ background: config.bgVar, color: config.colorVar }}
-                          >
-                            {gp.keyPoint.category}
-                          </span>
-                        </div>
-                      </div>
+                      />
                     );
                   })}
                 </div>
@@ -1084,111 +1235,19 @@ export default function KeyPointsPane() {
                         {isFragExpanded && (
                           <div className="fragment-accordion-body">
                             {fg.points.map((pt) => {
-                              const config = POV_CONFIG[pt.pov];
-                              const isSelected = selectedKeyPoint?.docId === dg.docId &&
-                                selectedKeyPoint?.pov === pt.pov &&
-                                selectedKeyPoint?.index === pt.index;
-
-                              const docOverrideKey = `${dg.docId}-${pt.pov}-${pt.index}`;
-                              const docEffectiveNodeId = overrides.get(docOverrideKey) ?? pt.keyPoint.taxonomy_node_id;
-                              const docTaxNode = docEffectiveNodeId ? taxonomy[docEffectiveNodeId] : null;
-                              const docHasCandidates = (pt.keyPoint.taxonomy_node_candidates?.length ?? 0) > 0;
-                              const docIsWarning = pt.keyPoint.retrieval_low_confidence === true ||
-                                (!docEffectiveNodeId && docHasCandidates);
-                              const docWarningTooltip = pt.keyPoint.veto_reason ?? 'Low retrieval confidence \u2014 verify this mapping';
-
+                              const descKey = `${dg.docId}-${pt.pov}-${pt.index}`;
+                              const attrKey = `doc-${dg.docId}-${pt.pov}-${pt.index}`;
                               return (
-                                <div
+                                <DocumentPointCard
                                   key={`${dg.docId}-${pt.pov}-${pt.index}`}
-                                  className={`key-point-card${isSelected ? ' selected' : ''}`}
-                                  onClick={() => selectKeyPoint(dg.docId, pt.pov, pt.index)}
+                                  pt={pt} dg={dg} selectedKeyPoint={selectedKeyPoint}
+                                  overrides={overrides} taxonomy={taxonomy}
+                                  visibleDescs={visibleDescs.has(descKey)} visibleAttrs={visibleAttrs.has(attrKey)}
+                                  onToggleDesc={() => toggleDesc(descKey)} onToggleAttrs={() => toggleAttrs(attrKey)}
+                                  onOverride={handleOverride}
+                                  onSelect={() => selectKeyPoint(dg.docId, pt.pov, pt.index)}
                                   onContextMenu={(e) => handleCardContextMenu(e, pt.keyPoint.taxonomy_node_id)}
-                                >
-                                  <div className="kp-pov-badge-row">
-                                    <span
-                                      className="kp-pov-badge"
-                                      style={{ background: config?.bgVar, color: config?.colorVar }}
-                                    >
-                                      {config?.label || pt.pov}
-                                    </span>
-                                    <span className={`kp-stance-value kp-stance--${pt.stance}`}>
-                                      {STANCE_LABELS[pt.stance] || pt.stance}
-                                    </span>
-                                    {docTaxNode && (
-                                      <span className="kp-node-label" title={docTaxNode.id}>
-                                        {docTaxNode.label}
-                                      </span>
-                                    )}
-                                  </div>
-
-                                  <div className="key-point-text">{pt.keyPoint.point}</div>
-
-                                  {(docEffectiveNodeId || docHasCandidates) && (() => {
-                                    const descKey = `${dg.docId}-${pt.pov}-${pt.index}`;
-                                    const attrKey = `doc-${dg.docId}-${pt.pov}-${pt.index}`;
-                                    const showDesc = visibleDescs.has(descKey);
-                                    const showAttrs = visibleAttrs.has(attrKey);
-                                    return (
-                                      <div className={`kp-taxonomy${docIsWarning ? ' kp-chip-warning' : ''}`}>
-                                        {!docEffectiveNodeId && docHasCandidates && (
-                                          <span className="kp-unassigned-chip" title={docWarningTooltip}>Unassigned</span>
-                                        )}
-                                        {docTaxNode && (
-                                          <>
-                                            <span className="kp-taxonomy-id">{docTaxNode.id}</span>
-                                            <span className="kp-taxonomy-label">{docTaxNode.label}</span>
-                                            {docTaxNode.description && (
-                                              <button
-                                                className="kp-desc-toggle"
-                                                onClick={(e) => { e.stopPropagation(); toggleDesc(descKey); }}
-                                                title={showDesc ? 'Hide description' : 'Show description'}
-                                              >
-                                                {showDesc ? '\u25B4' : '\u25BE'} desc
-                                              </button>
-                                            )}
-                                            {docTaxNode.graph_attributes && (
-                                              <button
-                                                className="kp-desc-toggle"
-                                                onClick={(e) => { e.stopPropagation(); toggleAttrs(attrKey); }}
-                                                title={showAttrs ? 'Hide graph attributes' : 'Show graph attributes'}
-                                              >
-                                                {showAttrs ? '\u25B4' : '\u25BE'} attrs
-                                              </button>
-                                            )}
-                                          </>
-                                        )}
-                                        {!docTaxNode && docEffectiveNodeId && (
-                                          <>
-                                            <span className="kp-taxonomy-id">{docEffectiveNodeId}</span>
-                                            <span className="kp-taxonomy-label kp-taxonomy-unknown">Unknown node</span>
-                                          </>
-                                        )}
-                                        <NodeChipMeta
-                                          kp={pt.keyPoint}
-                                          isWarning={docIsWarning}
-                                          warningTooltip={docWarningTooltip}
-                                          onOverride={(nodeId) => handleOverride(docOverrideKey, nodeId)}
-                                          taxonomy={taxonomy}
-                                        />
-                                        {docTaxNode && showDesc && docTaxNode.description && (
-                                          <div className="kp-taxonomy-desc">{docTaxNode.description}</div>
-                                        )}
-                                        {showAttrs && docTaxNode?.graph_attributes && (
-                                          <GraphAttrBlock attrs={docTaxNode.graph_attributes} />
-                                        )}
-                                      </div>
-                                    );
-                                  })()}
-
-                                  <div className="key-point-meta">
-                                    <span
-                                      className="key-point-category"
-                                      style={{ background: config?.bgVar, color: config?.colorVar }}
-                                    >
-                                      {pt.keyPoint.category}
-                                    </span>
-                                  </div>
-                                </div>
+                                />
                               );
                             })}
                           </div>
@@ -1203,41 +1262,10 @@ export default function KeyPointsPane() {
         })}
 
         {/* === Factual Claims === */}
-        {hasSelection && factualClaims.length > 0 && (
-          <div className="pov-accordion section-claims">
-            <button
-              className="pov-accordion-header section-header--claims"
-              onClick={() => setClaimsExpanded(v => !v)}
-            >
-              <span className="pov-accordion-arrow">{claimsExpanded ? '\u25BC' : '\u25B6'}</span>
-              <span className="pov-accordion-label section-label--claims">Factual Claims</span>
-              <span className="pov-accordion-count">{factualClaims.length}</span>
-            </button>
-
-            {claimsExpanded && (
-              <div className="pov-accordion-body">
-                {factualClaims.map((fc, i) => (
-                  <div
-                    key={`claim-${fc.docId}-${i}`}
-                    className="claim-card clickable"
-                    onClick={() => selectDocumentSearch(fc.docId, fc.claim)}
-                  >
-                    <div className="claim-text">{fc.claim}</div>
-                    <div className="claim-meta">
-                      <span className="claim-source">{fc.docTitle}</span>
-                      <span className={`claim-position claim-position--${fc.doc_position}`}>
-                        {fc.doc_position}
-                      </span>
-                      {fc.potential_conflict_id && (
-                        <span className="claim-conflict">{fc.potential_conflict_id}</span>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
+        <ClaimsSection
+          hasSelection={hasSelection} claims={factualClaims} expanded={claimsExpanded}
+          onToggle={() => setClaimsExpanded(v => !v)} onSelect={selectDocumentSearch}
+        />
 
         {/* === Unmapped Concepts === */}
         {hasSelection && unmappedConcepts.length > 0 && (() => {
