@@ -294,6 +294,20 @@ describe('topic path (t/2189, PI D-159)', () => {
     await draftDebateTitle(i);
     expect((String(i.generate.mock.calls[0][0]).match(/<\/source>/g) ?? []).length).toBe(1);
   });
+  it('a short reply that was never cut is accepted on both paths (the floor applies only after a trim)', () => {
+    expect(validateTopicTitle({ title: 'Cats' })).toMatchObject({ ok: true, title: 'Cats' });
+    expect(validateDraft({ title: 'Cats', description: 'One here. Two here.' })).toMatchObject({ ok: true, title: 'Cats' });
+  });
+  it('one trailing full stop is stripped before the cap on both paths', () => {
+    expect(validateDraft({ title: 'A title.', description: 'One here. Two here.' })).toMatchObject({ ok: true, title: 'A title' });
+    expect(validateTopicTitle({ title: 'A title.' })).toMatchObject({ ok: true, title: 'A title' });
+    // 60 characters plus the stop is 60 after the strip: kept whole, not cut
+    const sixty = 'a'.repeat(30) + ' ' + 'b'.repeat(29);
+    expect(validateTopicTitle({ title: sixty + '.' })).toMatchObject({ ok: true, title: sixty });
+  });
+  it('a cut that ends in a semicolon strips it', () => {
+    expect(validateDraft({ title: 'a'.repeat(30) + '; ' + 'b'.repeat(40), description: 'One here. Two here.' })).toMatchObject({ ok: true, title: 'a'.repeat(30) });
+  });
   it('validateTopicTitle: the 12-char floor after a cut', () => {
     expect(validateTopicTitle({ title: 'a'.repeat(12) + ' ' + 'b'.repeat(60) })).toMatchObject({ ok: true, title: 'a'.repeat(12) });
     expect(validateTopicTitle({ title: 'a'.repeat(11) + ' ' + 'b'.repeat(60) }).ok).toBe(false);

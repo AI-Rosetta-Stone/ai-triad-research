@@ -46,6 +46,23 @@ describe('loadTaxonomyAt', () => {
     expect(loadTaxonomyAt(a, 'tax/Other').accelerationist.nodes).toHaveLength(1);
     expect(loadTaxonomyAt(a).accelerationist.nodes).toHaveLength(0);
   });
+  it('resolves a relative data root against the working directory', () => {
+    const a = makeRoot('rel-root', 'acc-beliefs-005');
+    expect(loadTaxonomyAt(path.relative(process.cwd(), a)).accelerationist.nodes.map(n => n.id)).toEqual(['acc-beliefs-005']);
+  });
+  it('the default subfolder is taxonomy/Origin', () => {
+    expect(DEFAULT_TAXONOMY_SUBDIR).toBe('taxonomy/Origin');
+    const a = makeRoot('default-sub', 'acc-beliefs-006', 'taxonomy/Origin');
+    expect(loadTaxonomyAt(a).accelerationist.nodes).toHaveLength(1);
+  });
+  it('loadTaxonomy still takes its folder from .aitriad.json taxonomy_dir', () => {
+    const dataRoot = makeRoot('cfg-folder', 'acc-beliefs-007', 'elsewhere/Tax');
+    const repo = path.join(tmp, 'repo-cfg');
+    fs.mkdirSync(repo);
+    fs.writeFileSync(path.join(repo, '.aitriad.json'), JSON.stringify({ data_root: dataRoot, taxonomy_dir: 'elsewhere/Tax' }));
+    delete process.env.AI_TRIAD_DATA_ROOT;
+    expect(loadTaxonomy(repo).accelerationist.nodes.map(n => n.id)).toEqual(['acc-beliefs-007']);
+  });
   it('gives the same result as loadTaxonomy for the same folder', () => {
     const dataRoot = makeRoot('same', 'acc-beliefs-004');
     const repo = path.join(tmp, 'repo');
