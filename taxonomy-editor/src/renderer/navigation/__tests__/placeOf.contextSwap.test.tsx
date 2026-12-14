@@ -6,11 +6,11 @@
 // the nav subscriber's boot entry (the topic taken once at install), LocationBarHost (useTopic()) and activateTool's deps.topic.
 // The characterization test beside this one pins the built-in outputs; this one pins that they FOLLOW the context.
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import { BUILTIN_AI_CONTEXT, BUILTIN_AI_MANIFEST, createTopicContext, type TopicContext, type TopicManifest } from '@lib/topic/browser';
 import { placeOf, type AppState } from '../placeOf';
-import { installNavSubscriber } from '../subscriber';
+import { installNavSubscriber, resyncToState, setRestoringFlag, expectReplace } from '../subscriber';
 import { MemoryHistory } from '../navHistory';
 import { createActivateDeps } from '../activateTool';
 import { LocationBarHost } from '../../components/navigation/LocationBarHost';
@@ -87,5 +87,70 @@ describe('the production callers read the topic they are given (t/1970 S1b)', ()
   it('activateTool deps: placeKeyIfActive uses deps.topic', () => {
     expect(createActivateDeps(swapped()).placeKeyIfActive('accelerationist')).toBe('rosetta-stone');
     expect(createActivateDeps(BUILTIN_AI_CONTEXT).placeKeyIfActive('accelerationist')).toBe('taxonomy:none');
+  });
+});
+
+describe('the nav subscriber reads the topic on every place it computes (t/1970 S1b)', () => {
+  const initialTaxonomy = useTaxonomyStore.getState();
+  const safFile = { nodes: [{ id: 'grd-beliefs-002', label: 'Second belief' }] };
+  beforeEach(() => { useTaxonomyStore.setState({ activeTab: 'safetyist', selectedNodeId: null, safetyist: safFile } as never); });
+  afterEach(() => {
+    expectReplace(null);
+    setRestoringFlag(false);
+    useTaxonomyStore.setState({ activeTab: initialTaxonomy.activeTab, selectedNodeId: initialTaxonomy.selectedNodeId, safetyist: initialTaxonomy.safetyist } as never);
+  });
+
+  it('a store change: selecting a node records the path, key and label of the swapped context (push)', () => {
+    const history = new MemoryHistory();
+    const stop = installNavSubscriber(swapped(), { taxonomy: useTaxonomyStore }, history);
+    try {
+      useTaxonomyStore.setState({ selectedNodeId: 'grd-beliefs-002' } as never);
+      expect(history.entries().map(e => e.placeKey)).toEqual(['taxonomy:none', 'taxonomy:grd-beliefs-002']);
+      expect(history.current()).toMatchObject({ path: '/taxonomy/grd?node=grd-beliefs-002', label: 'Taxonomy: Second belief' });
+    } finally { stop(); }
+  });
+
+  it('resyncToState: a state change made while restoring is picked up with the swapped context', () => {
+    const history = new MemoryHistory();
+    const stop = installNavSubscriber(swapped(), { taxonomy: useTaxonomyStore }, history);
+    try {
+      setRestoringFlag(true);
+      useTaxonomyStore.setState({ selectedNodeId: 'grd-beliefs-002' } as never);
+      setRestoringFlag(false);
+      expect(history.current()?.placeKey).toBe('taxonomy:none');
+      resyncToState();
+      expect(history.current()).toMatchObject({ path: '/taxonomy/grd?node=grd-beliefs-002', placeKey: 'taxonomy:grd-beliefs-002' });
+    } finally { stop(); }
+  });
+
+  it('boot: an expected place the swapped context has NOT reached is kept, so reaching it replaces the boot entry', () => {
+    useTaxonomyStore.setState({ activeTab: 'accelerationist' } as never); // a dropped camp: the home place under the swapped context, a camp page under the built-in one
+    expectReplace('taxonomy:none');
+    const history = new MemoryHistory();
+    const stop = installNavSubscriber(swapped(), { taxonomy: useTaxonomyStore }, history);
+    try {
+      expect(history.current()?.placeKey).toBe('rosetta-stone');
+      useTaxonomyStore.setState({ activeTab: 'safetyist' } as never);
+      expect(history.entries().map(e => e.placeKey)).toEqual(['taxonomy:none']);
+    } finally { stop(); }
+  });
+
+  it('a history move: "is this where the app already is" is judged with the swapped context, so a dropped camp is the home place', () => {
+    useTaxonomyStore.setState({ activeTab: 'accelerationist' } as never);
+    const homeEntry = { path: '/', placeKey: 'rosetta-stone', label: 'Rosetta Stone' };
+    const swappedRestore = vi.fn();
+    const history = new MemoryHistory();
+    const stop = installNavSubscriber(swapped(), { taxonomy: useTaxonomyStore }, history, swappedRestore);
+    try {
+      history.push(homeEntry);
+      expect(swappedRestore).not.toHaveBeenCalled();
+    } finally { stop(); }
+    const builtinRestore = vi.fn();
+    const builtinHistory = new MemoryHistory();
+    const stopBuiltin = installNavSubscriber(BUILTIN_AI_CONTEXT, { taxonomy: useTaxonomyStore }, builtinHistory, builtinRestore);
+    try {
+      builtinHistory.push(homeEntry);
+      expect(builtinRestore).toHaveBeenCalledWith('/');
+    } finally { stopBuiltin(); }
   });
 });
