@@ -22,6 +22,7 @@ const h = vi.hoisted(() => ({
   embedCalls: [] as string[][],
   corpusCalls: [] as string[],
   embeddingsCtx: [] as unknown[],
+  corpusCtx: [] as unknown[],
 }));
 
 vi.mock('electron', () => ({
@@ -40,7 +41,8 @@ vi.mock('../fileIO.js', () => {
     buildPolicySourceIndexFor: stub, readPolicyRegistry: (): unknown => ({ policies: [] }),
     readAggregatedCruxes: stub, readLineageCategories: (): unknown => ({ mapping: {} }),
     readLineageEnrichments: stub,
-    loadSyntheticCorpus: (_ctx: unknown, pov: string): unknown => {
+    loadSyntheticCorpus: (ctx: unknown, pov: string): unknown => {
+      h.corpusCtx.push(ctx);
       h.corpusCalls.push(pov);
       if (h.corpusThrows) throw new Error('corpus file unreadable');
       return h.corpus;
@@ -87,6 +89,7 @@ beforeEach(() => {
   h.recorded.length = 0;
   h.corpusCalls.length = 0;
   h.embeddingsCtx.length = 0;
+  h.corpusCtx.length = 0;
   h.embedCalls.length = 0;
   h.corpusThrows = false;
   // acc-alpha-001: two statements, row-aligned vectors; the [1, 0] row must win.
@@ -177,5 +180,14 @@ describe('chat-synthetic-statements follows the topic context it was registered 
     await expect(chatSynth({ pov: 'skeptic', queryText: 'q', nodeIds: [] })).rejects.toThrow(`Invalid or missing pov (expected ${swapped.campKeyList()})`);
     await expect(chatSynth({ pov: 'constructor', queryText: 'q', nodeIds: [] })).rejects.toThrow(/Invalid or missing pov/);
     expect(h.corpusCalls).toEqual([]);
+  });
+  it('the load-synthetic-corpus and load-synthetic-embeddings channels pass the registered context and the pov asked for', () => {
+    h.handlers.clear();
+    registerTaxonomyHandlers(swapped);
+    (h.handlers.get('load-synthetic-corpus') as (...a: unknown[]) => unknown)({}, 'xyz');
+    (h.handlers.get('load-synthetic-embeddings') as (...a: unknown[]) => unknown)({});
+    expect(h.corpusCalls).toEqual(['xyz']);
+    expect(h.corpusCtx[0]).toBe(swapped);
+    expect(h.embeddingsCtx[0]).toBe(swapped);
   });
 });
