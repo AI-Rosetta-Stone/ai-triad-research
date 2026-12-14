@@ -37,7 +37,7 @@ import {
 
 import { userContentContainer } from './userContentContainer.js';
 import { communityContainer } from './communityContainer.js';
-import { resolveCap, assertPrivateOutDir, assertGoHash, resolveClassFilter } from './debateTitleBackfillGuards.js';
+import { PRIVATE_DIR_MODE, resolveCap, assertPrivateOutDir, assertGoHash, resolveClassFilter } from './debateTitleBackfillGuards.js';
 
 const TICKET = 't/2150';
 const MODEL = 'gemini-2.5-flash-lite';
@@ -146,7 +146,7 @@ function price(): { inputPer1M: number; outputPer1M: number } {
 }
 
 function writePlanFiles(outDir: string, store: string, area: string, plan: Plan): void {
-  fs.mkdirSync(outDir, { recursive: true });
+  fs.mkdirSync(outDir, { recursive: true, mode: PRIVATE_DIR_MODE });
   const { titleIndex: _titles, ...planOnDisk } = plan; // titles by id stay in memory; the plan file already holds each entry's title
   const planText = JSON.stringify(planOnDisk, null, 2) + '\n';
   fs.writeFileSync(path.join(outDir, `plan-${store}-${area}.json`), planText, 'utf8');

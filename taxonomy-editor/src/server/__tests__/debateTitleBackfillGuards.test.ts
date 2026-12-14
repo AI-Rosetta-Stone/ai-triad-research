@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { resolveCap, assertPrivateOutDir, assertGoHash, resolveClassFilter, TOTAL_CAP_USD } from '../storage/debateTitleBackfillGuards.js';
+import { resolveCap, assertPrivateOutDir, assertGoHash, resolveClassFilter, realpathOfDeepestExisting, TOTAL_CAP_USD } from '../storage/debateTitleBackfillGuards.js';
 
 describe('resolveCap (TL p/50#380 (1))', () => {
   it('defaults to the $3 total for prod', () => { expect(resolveCap(undefined, 'prod')).toBe(TOTAL_CAP_USD); });
@@ -50,4 +50,21 @@ describe('resolveClassFilter (D-163)', () => {
   it('absent means both classes', () => { expect(resolveClassFilter(undefined)).toBeUndefined(); });
   it('accepts long_topic and url_or_document', () => { expect(resolveClassFilter('long_topic')).toBe('long_topic'); expect(resolveClassFilter('url_or_document')).toBe('url_or_document'); });
   it('refuses anything else', () => { expect(() => resolveClassFilter('all')).toThrow(/must be long_topic/); });
+});
+
+describe('realpath of the out-dir (Security p/93#427, t/2207)', () => {
+  it('a link into the OS temp dir is followed and refused', () => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 't2150-scratch-'));
+    const outside = fs.mkdtempSync(path.join(os.homedir(), '.t2150-link-'));
+    try {
+      const link = path.join(outside, 'link');
+      try { fs.symlinkSync(scratch, link, 'junction'); } catch { return; } // no permission to link on this machine: nothing to test
+      expect(() => assertPrivateOutDir(path.join(link, 'out'))).toThrow(/scratch/);
+    } finally { fs.rmSync(scratch, { recursive: true, force: true }); fs.rmSync(outside, { recursive: true, force: true }); }
+  });
+  it('re-appends a not-yet-created tail to the deepest existing real path', () => {
+    const base = fs.mkdtempSync(path.join(os.homedir(), '.t2150-tail-'));
+    try { expect(realpathOfDeepestExisting(path.join(base, 'a', 'b'))).toBe(path.join(fs.realpathSync(base), 'a', 'b')); }
+    finally { fs.rmSync(base, { recursive: true, force: true }); }
+  });
 });
