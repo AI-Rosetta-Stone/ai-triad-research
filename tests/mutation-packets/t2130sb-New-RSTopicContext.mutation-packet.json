@@ -1,0 +1,21 @@
+{
+  "id": "g2130sb-new-rstopiccontext",
+  "file": "scripts/RosettaStone/Public/New-RSTopicContext.ps1",
+  "function": "New-RSTopicContext",
+  "qname": "New-RSTopicContext",
+  "startLine": 4,
+  "endLine": 87,
+  "cc": 5,
+  "targetCc": 5,
+  "characterizationTest": null,
+  "ticket": "t/2130",
+  "issue": 1,
+  "fileBaseline": [
+    {
+      "function": "New-RSTopicContext",
+      "startLine": 4,
+      "cc": 5
+    }
+  ],
+  "testCommand": "pwsh -NoProfile -Command \"Import-Module Pester -RequiredVersion 5.7.1; Invoke-Pester -Path tests/RosettaStone.Skeleton.Tests.ps1,tests/RosettaStone.TopicManifest.Tests.ps1,tests/Test-RSTaxonomyDir.Tests.ps1 -Output Minimal -CI\""
+}

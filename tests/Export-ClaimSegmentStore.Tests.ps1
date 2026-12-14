@@ -55,3 +55,44 @@ Describe 'Export-ClaimSegmentStore output file' -Tag 'ingestion' {
         @($back.segments).Count | Should -Be @($script:Store.segments).Count
     }
 }
+
+Describe 'Export-ClaimSegmentStore refuses an -OutDir inside the data root (t/2040, TL ruling t/2040#3)' -Tag 'ingestion' {
+    BeforeAll {
+        $script:Src = Join-Path $TestDrive 'sources2'
+        $doc = Join-Path $script:Src 'doc-one'
+        New-Item -ItemType Directory -Force -Path $doc | Out-Null
+        [System.IO.File]::WriteAllText((Join-Path $doc ('snap' + 'shot.md')), "# Heading`r`n`r`nFirst sentence here. Second sentence follows.`r`n")
+        [System.IO.File]::WriteAllText((Join-Path $doc 'metadata.json'), '{"title":"A Title","source_type":"pdf"}')
+        $script:DataRoot = Join-Path $TestDrive 'data'
+        New-Item -ItemType Directory -Force -Path $script:DataRoot | Out-Null
+        $script:SavedRoot = $env:AI_TRIAD_DATA_ROOT
+        $env:AI_TRIAD_DATA_ROOT = $script:DataRoot
+    }
+    AfterAll { $env:AI_TRIAD_DATA_ROOT = $script:SavedRoot }
+
+    It 'refuses an -OutDir inside the data root, names the root, and writes nothing' {
+        $out = Join-Path $script:DataRoot 'segments'
+        $err = try { Export-ClaimSegmentStore -DocId 'doc-one' -OutDir $out -SourcesDir $script:Src; $null } catch { $_ }
+        $err | Should -Not -BeNullOrEmpty
+        $err.Exception.Message | Should -BeLike "*$($script:DataRoot)*"
+        $err.Exception.Message | Should -BeLike '*outside the data root*'
+        Test-Path -LiteralPath $out | Should -BeFalse
+    }
+    It 'refuses an -OutDir equal to the data root (also with a trailing slash and a different case)' {
+        foreach ($o in $script:DataRoot, ($script:DataRoot + [System.IO.Path]::DirectorySeparatorChar)) {
+            { Export-ClaimSegmentStore -DocId 'doc-one' -OutDir $o -SourcesDir $script:Src } | Should -Throw '*is inside the data root*'
+        }
+        if ($IsWindows) { { Export-ClaimSegmentStore -DocId 'doc-one' -OutDir $script:DataRoot.ToUpperInvariant() -SourcesDir $script:Src } | Should -Throw '*is inside the data root*' }
+    }
+    It 'refuses a path that reaches the data root through ..' {
+        $out = Join-Path (Join-Path $TestDrive 'elsewhere') '..' 'data' 'x'
+        { Export-ClaimSegmentStore -DocId 'doc-one' -OutDir $out -SourcesDir $script:Src } | Should -Throw '*is inside the data root*'
+    }
+    It 'allows an -OutDir outside the data root, including a sibling that only shares the name prefix' {
+        foreach ($name in 'out-elsewhere', 'data-other') {
+            $out = Join-Path $TestDrive $name
+            $s = Export-ClaimSegmentStore -DocId 'doc-one' -OutDir $out -SourcesDir $script:Src -PassThru
+            Test-Path -LiteralPath (Join-Path (Join-Path $out 'doc-one') 'canonical.txt') | Should -BeTrue -Because $name
+        }
+    }
+}

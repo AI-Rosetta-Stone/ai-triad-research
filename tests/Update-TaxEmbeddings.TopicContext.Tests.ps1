@@ -205,14 +205,14 @@ Describe 'Update-TaxEmbeddings on a topic context (t/2075 step 3)' -Tag 'unit' {
         $r.Six | Should -Be ([System.IO.Path]::Combine('C:/p', 'a/b/c/d/e/f'))
     }
 
-    It 'a taxonomyDir with a trailing line feed, or seven segments, is refused; six segments are accepted' {
+    It 'a taxonomyDir with a trailing line feed, or seven segments, never becomes a context (the manifest check refuses it); six segments are accepted' {
         $r = InModuleScope RosettaStone -Parameters @{ Pack = (Get-Content -Raw (Join-Path $PSScriptRoot '..' 'lib' 'topic' '__fixtures__' 'ai-pack-topic.json') | ConvertFrom-Json -AsHashtable -NoEnumerate -Depth 50) } {
             param($Pack)
             $try = { param($v) $Pack['topic']['taxonomyDir'] = $v; try { $null = New-RSTopicContext -Manifest $Pack -DataRoot 'd' -PackRoot 'C:/p'; '' } catch { $_.Exception.Message } }
             @{ Lf = (& $try "taxonomy`n"); Seven = (& $try 'a/b/c/d/e/f/g'); Six = (& $try 'a/b/c/d/e/f') }
         }
-        $r.Lf | Should -BeLike "*topic.taxonomyDir 'taxonomy*' is not a relative directory*"
-        $r.Seven | Should -BeLike "*topic.taxonomyDir 'a/b/c/d/e/f/g' is not a relative directory*"
+        $r.Lf | Should -BeLike '*not a valid topic manifest*topic/taxonomyDir*'
+        $r.Seven | Should -BeLike '*not a valid topic manifest*topic/taxonomyDir*'
         $r.Six | Should -Be ''
     }
 

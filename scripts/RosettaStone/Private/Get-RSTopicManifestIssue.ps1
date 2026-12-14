@@ -23,7 +23,8 @@ function Get-RSTopicManifestIssue {
     if ($Manifest -isnot [System.Collections.IDictionary]) {
         return @(ConvertTo-RSTopicIssue 'manifest_not_object' '' 'the manifest must be a JSON object')
     }
-    $Table = [hashtable]$Manifest
+    # An ordered dictionary or another IDictionary is normalised through JSON (the validator walks hashtables); a hashtable is used as it is.
+    $Table = if ($Manifest -is [hashtable]) { $Manifest } else { ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $Manifest -Depth 50 -Compress) -AsHashtable -NoEnumerate -Depth 50 }
     if (-not $Table.ContainsKey('packFormat')) {
         return @(ConvertTo-RSTopicIssue 'pack_format_missing' '' 'packFormat is missing')
     }
@@ -55,8 +56,13 @@ function Get-RSTopicManifestIssue {
             -Problem "The topic schema file could not be used ($($Unusable[0].FullyQualifiedErrorId): $($Unusable[0].Exception.Message)). This is not a problem with topic.json."
     }
     if (-not $Ok -or $Errors.Count -gt 0) {
-        $Msg = if ($Errors.Count -gt 0) { $Errors[0].Exception.Message } else { 'the manifest does not match the topic schema' }
-        return @(ConvertTo-RSTopicIssue 'schema_invalid' '' $Msg)
+        if ($Errors.Count -eq 0) { return @(ConvertTo-RSTopicIssue 'schema_invalid' '' 'the manifest does not match the topic schema') }
+        # EVERY schema record is its own issue (TL t/2130, PA p/474#73), capped at 10 with a count of the rest; the first keeps the code the vectors pin.
+        # Some records can come from alternatives of the schema (anyOf/oneOf), not from separate defects.
+        $Cap = 10
+        $Out = @($Errors | Select-Object -First $Cap | ForEach-Object { ConvertTo-RSTopicIssue 'schema_invalid' '' $_.Exception.Message })
+        if ($Errors.Count -gt $Cap) { $Out += ConvertTo-RSTopicIssue 'schema_invalid' '' "$($Errors.Count - $Cap) more schema problem(s) are not listed (the first $Cap are shown)" }
+        return $Out
     }
     return @(Test-RSTopicManifestCrossField -Manifest $Table)
 }

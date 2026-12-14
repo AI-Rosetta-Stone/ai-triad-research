@@ -170,15 +170,58 @@ Describe 'Test-RSTaxonomyDir pins from the Quality review (p/43#662)' -Tag 'unit
         $ra.Ok | Should -BeTrue -Because 'stray-bad.json sits in the PackRoot, not in the taxonomy directory'
     }
 
-    It 'a taxonomyDir outside the pack is REFUSED, naming the value, with or without a PackRoot (PA t/2075#12)' -ForEach @(
-        @{ V = '/etc/tax' }, @{ V = 'C:/tax' }, @{ V = 'C:\tax' }, @{ V = '../x' }, @{ V = 'a/../../x' }, @{ V = 'a\b' }, @{ V = '..' }, @{ V = './x' }, @{ V = 'a//b' }, @{ V = 'a/b/' }, @{ V = "a/b`n" }, @{ V = 'a/b/c/d/e/f/g' }
+    It 'a taxonomyDir outside the pack never becomes a context: the manifest check refuses it first (t/2130 slice b)' -ForEach @(
+        @{ V = '/etc/tax' }, @{ V = 'C:/tax' }, @{ V = 'C:	ax' }, @{ V = '../x' }, @{ V = 'a/../../x' }, @{ V = 'a\b' }, @{ V = '..' }, @{ V = './x' }, @{ V = 'a//b' }, @{ V = 'a/b/' }, @{ V = "a/b`n" }, @{ V = 'a/b/c/d/e/f/g' }, @{ V = '-x' }, @{ V = 'a/-b' }, @{ V = 'con' }, @{ V = 'a/NUL.d' }, @{ V = 'a/com1' }
     ) {
         $m = script:Get-Pack; $m['topic']['taxonomyDir'] = $V
         foreach ($pr in @('C:/p', $null)) {
             $e = try { if ($pr) { $null = New-RSTopicContext -Manifest $m -DataRoot 'd' -PackRoot $pr } else { $null = New-RSTopicContext -Manifest $m -DataRoot 'd' }; $null } catch { $_ }
             $e | Should -Not -BeNullOrEmpty -Because "'$V' escapes or breaks the pack"
-            $e.Exception.Message | Should -BeLike "*topic.taxonomyDir '$V'*"
+            $e.Exception.Message | Should -BeLike '*not a valid topic manifest*'
         }
+    }
+
+    It 'Resolve-RSPackRelativeDir itself still refuses what the schema would (defence in depth, for the ConflictsDir parameter): naming the value and the label' -ForEach @(
+        @{ V = '/etc/tax' }, @{ V = 'C:/tax' }, @{ V = 'C:	ax' }, @{ V = '../x' }, @{ V = 'a/../../x' }, @{ V = 'a\b' }, @{ V = '..' }, @{ V = './x' }, @{ V = 'a//b' }, @{ V = 'a/b/' }, @{ V = "a/b`n" }, @{ V = 'a/b/c/d/e/f/g' },
+        @{ V = '-x' }, @{ V = 'a/-b' }, @{ V = '-' }, @{ V = 'con' }, @{ V = 'a/NUL.d' }, @{ V = 'a/com1' }, @{ V = 'lpt9/x' }, @{ V = 'AUX' }
+    ) {
+        $e = InModuleScope RosettaStone -Parameters @{ V = $V } { param($V) try { $null = Resolve-RSPackRelativeDir -Value $V -PackRoot 'C:/p' -Label 'ConflictsDir' -Location 'T'; $null } catch { $_ } }
+        $e | Should -Not -BeNullOrEmpty -Because "'$V'"
+        $e.Exception.Message | Should -BeLike "*ConflictsDir '$V'*"
+    }
+
+    It 'Resolve-RSPackRelativeDir''s refusal states its goal and its two next steps' {
+        $e = InModuleScope RosettaStone { try { $null = Resolve-RSPackRelativeDir -Value '../x' -PackRoot 'C:/p' -Label 'ConflictsDir' -Location 'Loc'; $null } catch { $_ } }
+        $e.FullyQualifiedErrorId | Should -Be 'ActionableError'
+        $e.Exception.Message | Should -BeLike '*Goal:     Build a topic context*'
+        $e.Exception.Message | Should -BeLike '*Location: Loc*'
+        $e.Exception.Message | Should -BeLike '*Name the directory relative to the pack root, for example taxonomy/Origin*'
+        $e.Exception.Message | Should -BeLike '*Validate the manifest against taxonomy/schemas/topic.schema.json*'
+    }
+
+    It 'Resolve-RSPackRelativeDir applies the segment rules to EVERY segment, not only the last (Quality p/43#701)' -ForEach @(
+        @{ V = '-x/y'; Why = 'a leading dash on the first segment' }
+        @{ V = 'a/-x/y'; Why = 'a leading dash on a middle segment' }
+        @{ V = ('a' * 61) + '/y'; Why = 'a 61-character first segment' }
+        @{ V = 'y/' + ('a' * 61); Why = 'a 61-character last segment' }
+        @{ V = 'y/' + ('a' * 61) + '/z'; Why = 'a 61-character middle segment' }
+        @{ V = 'con/y'; Why = 'a device name as the first segment' }
+    ) {
+        $e = InModuleScope RosettaStone -Parameters @{ V = $V } { param($V) try { $null = Resolve-RSPackRelativeDir -Value $V -PackRoot 'C:/p' -Label 'L' -Location 'T'; $null } catch { $_ } }
+        $e | Should -Not -BeNullOrEmpty -Because $Why
+    }
+    It 'Resolve-RSPackRelativeDir accepts a 60-character segment anywhere and six segments in all' {
+        foreach ($v in (('a' * 60) + '/y'), ('y/' + ('a' * 60)), ('y/' + ('a' * 60) + '/z'), 'a/b/c/d/e/f') {
+            $r = InModuleScope RosettaStone -Parameters @{ V = $v } { param($V) Resolve-RSPackRelativeDir -Value $V -PackRoot 'C:/p' -Label 'L' -Location 'T' }
+            $r | Should -Be ([System.IO.Path]::Combine('C:/p', $v))
+        }
+    }
+
+    It 'Resolve-RSPackRelativeDir accepts names the schema accepts, including a device-name prefix and a leading underscore' -ForEach @(
+        @{ V = 'conflicts' }, @{ V = 'a_b/c-d/e' }, @{ V = '_x' }, @{ V = 'console/x' }, @{ V = 'com10' }, @{ V = 'a/b/c/d/e/f' }, @{ V = 'x-' }
+    ) {
+        $r = InModuleScope RosettaStone -Parameters @{ V = $V } { param($V) Resolve-RSPackRelativeDir -Value $V -PackRoot 'C:/p' -Label 'ConflictsDir' -Location 'T' }
+        $r | Should -Be ([System.IO.Path]::Combine('C:/p', $V))
     }
 
     It 'a taxonomyDir the schema accepts is kept (nested, hyphen, underscore)' {
@@ -209,6 +252,9 @@ Describe 'Test-RSTaxonomyDir pins from the Quality review (p/43#662)' -Tag 'unit
     It 'the loader script beside the RosettaStone folder decides the skip list (a SKIP_FILES entry that is not in the default list is skipped, and a default one is not)' {
         $base = script:New-Dir
         Copy-Item (Join-Path $PSScriptRoot '..' 'scripts' 'RosettaStone') (Join-Path $base 'RosettaStone') -Recurse
+        # A package carries the topic schema inside the RosettaStone folder (Build-Module); this copy stands in for the package.
+        New-Item -ItemType Directory -Path (Join-Path $base 'RosettaStone' 'schemas') -Force | Out-Null
+        Copy-Item (Join-Path $PSScriptRoot '..' 'taxonomy' 'schemas' 'topic.schema.json') (Join-Path $base 'RosettaStone' 'schemas' 'topic.schema.json')
         [System.IO.File]::WriteAllText((Join-Path $base 'embed_taxonomy.py'), "SKIP_FILES = {`"only-here.json`"}`n")
         $d = script:New-Dir
         [System.IO.File]::WriteAllText((Join-Path $d 'only-here.json'), '{"nodes":[{"node_id":"x"}]}')

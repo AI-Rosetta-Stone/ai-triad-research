@@ -33,6 +33,15 @@ function Export-ClaimSegmentStore {
         [switch]$PassThru
     )
     Set-StrictMode -Version Latest
+    # canonical.txt is full text and the data repository is public: refuse an -OutDir inside the data root (TL t/2040#3, fail closed).
+    $dataRoot = Get-DataRoot
+    if (Test-PathInsideDirectory -Path $OutDir -Root $dataRoot) {
+        throw (New-ActionableError -AsErrorRecord `
+            -Goal 'Export the claim segment store' `
+            -Problem "-OutDir '$OutDir' is inside the data root '$dataRoot'. The export writes canonical.txt (the full source text), and the data repository is public." `
+            -Location 'Export-ClaimSegmentStore' `
+            -NextSteps @('Pass an -OutDir outside the data root, for example a folder under your user profile such as ~/r5-segments (not C:/tmp: it is world-writable)', 'Or write to the sources layout (ai-triad-sources), which is private'))
+    }
     $store = Get-ClaimSegmentStoreForDoc -DocId $DocId -SourcesDir $SourcesDir
     $dir = Join-Path $OutDir $DocId
     $path = Join-Path $dir ($store.parse_version + '.json')

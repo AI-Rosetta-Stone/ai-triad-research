@@ -22,6 +22,8 @@ $script:ActiveTopicContext = $null
 
 # Platform code that ships beside this folder (embed_taxonomy.py): dev scripts/, package module root. Resolved from this module's own location, never from an environment variable.
 $script:ModuleParent = Split-Path -Parent $PSScriptRoot
+# Where the topic schema is looked up from (Get-RSTopicSchemaPath): this module's own folder, fixed at load (ModuleParent is a test seam and may be redirected).
+$script:SchemaSearchRoot = $script:ModuleParent
 
 foreach ($_dir in 'Private', 'Public') {
     foreach ($_file in @(Get-ChildItem -Path (Join-Path $PSScriptRoot $_dir) -Filter *.ps1 -File -ErrorAction SilentlyContinue | Sort-Object Name)) {

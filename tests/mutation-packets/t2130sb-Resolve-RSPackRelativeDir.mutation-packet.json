@@ -1,0 +1,21 @@
+{
+  "id": "g2130sb-resolve-rspackrelativedir",
+  "file": "scripts/RosettaStone/Private/Resolve-RSPackRelativeDir.ps1",
+  "function": "Resolve-RSPackRelativeDir",
+  "qname": "Resolve-RSPackRelativeDir",
+  "startLine": 4,
+  "endLine": 31,
+  "cc": 5,
+  "targetCc": 5,
+  "characterizationTest": null,
+  "ticket": "t/2130",
+  "issue": 1,
+  "fileBaseline": [
+    {
+      "function": "Resolve-RSPackRelativeDir",
+      "startLine": 4,
+      "cc": 5
+    }
+  ],
+  "testCommand": "pwsh -NoProfile -Command \"Import-Module Pester -RequiredVersion 5.7.1; Invoke-Pester -Path tests/RosettaStone.Skeleton.Tests.ps1,tests/RosettaStone.TopicManifest.Tests.ps1,tests/Test-RSTaxonomyDir.Tests.ps1 -Output Minimal -CI\""
+}

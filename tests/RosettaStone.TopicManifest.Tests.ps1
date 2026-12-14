@@ -111,6 +111,40 @@ Describe 'Test-RSTopicManifest: the pack-format and schema-mismatch issues, exac
         }
         finally { if ($made) { Remove-Item -LiteralPath (Split-Path -Parent $own) -Recurse -Force } }
     }
+    It 'two schema problems are two issues, each with its own location; the first keeps the code the vectors pin' {
+        $m = $script:Good2.Clone(); $m['camps'] = @($m['camps'][0]); $m['topic'] = $m['topic'].Clone(); $m['topic']['taxonomyDir'] = '../elsewhere'
+        $r = Test-RSTopicManifest -Manifest $m
+        $r.Ok | Should -BeFalse
+        @($r.Issues | Where-Object Code -eq 'schema_invalid').Count | Should -Be @($r.Issues).Count
+        @($r.Issues).Count | Should -BeGreaterOrEqual 2
+        ($r.Issues.Message -join "`n") | Should -BeLike "*at '/camps'*"
+        ($r.Issues.Message -join "`n") | Should -BeLike "*at '/topic/taxonomyDir'*"
+    }
+    It 'more than ten schema records are capped at ten issues plus one that counts the rest' {
+        $r = InModuleScope RosettaStone {
+            Mock Test-Json { 1..13 | ForEach-Object { Write-Error -Message "problem $_" -ErrorId 'InvalidJsonAgainstSchemaDetailed' }; $false }
+            Test-RSTopicManifest -Manifest @{ packFormat = 1 }
+        }
+        @($r.Issues).Count | Should -Be 11
+        $r.Issues[0].Message | Should -Be 'problem 1'
+        $r.Issues[9].Message | Should -Be 'problem 10'
+        $r.Issues[10].Code | Should -Be 'schema_invalid'
+        $r.Issues[10].Message | Should -Be '3 more schema problem(s) are not listed (the first 10 are shown)'
+    }
+    It 'exactly ten schema records are all listed, with no count line' {
+        $r = InModuleScope RosettaStone {
+            Mock Test-Json { 1..10 | ForEach-Object { Write-Error -Message "problem $_" -ErrorId 'InvalidJsonAgainstSchemaDetailed' }; $false }
+            Test-RSTopicManifest -Manifest @{ packFormat = 1 }
+        }
+        @($r.Issues).Count | Should -Be 10
+        $r.Issues[9].Message | Should -Be 'problem 10'
+    }
+    It 'the context refusal lists every schema problem, not only the first' {
+        $m = $script:Good2.Clone(); $m['camps'] = @($m['camps'][0]); $m['topic'] = $m['topic'].Clone(); $m['topic']['taxonomyDir'] = '../elsewhere'
+        $e = try { $null = New-RSTopicContext -Manifest $m -DataRoot 'd'; $null } catch { $_ }
+        $e.Exception.Message | Should -BeLike "*at '/camps'*at '/topic/taxonomyDir'*"
+        $e.Exception.Message | Should -BeLike '*alternatives of the schema*'
+    }
     It 'a negative Test-Json result that raised no error is still schema_invalid, with the generic message' {
         $r = InModuleScope RosettaStone { Mock Test-Json { $false }; Test-RSTopicManifest -Manifest @{ packFormat = 1 } }
         $r.Ok | Should -BeFalse
@@ -196,3 +230,91 @@ Describe 'RosettaStone declares the minimum PowerShell the 2020-12 schema needs'
         [version]$Data.PowerShellVersion | Should -BeGreaterOrEqual ([version]'7.4')
     }
 }
+
+Describe 'New-RSTopicContext is built only from a valid manifest (t/2130 slice b, PA t/2130#6)' -Tag 'unit' {
+    BeforeAll { function script:Get-M { Get-Content -Raw -LiteralPath $script:Builtin | ConvertFrom-Json -AsHashtable -NoEnumerate -Depth 50 } }
+
+    It 'a valid manifest gives a valid context' {
+        $c = New-RSTopicContext -Manifest (script:Get-M) -DataRoot 'd'
+        $c.IsValid | Should -BeTrue
+        $c.ValidityProblem | Should -Be ''
+    }
+    It 'an invalid manifest is refused with every problem code in the message, the first code in Data[TopicCode], and no context' {
+        $m = script:Get-M; $m['camps'][1]['key'] = $m['camps'][0]['key']; $m['camps'][1]['prefix'] = $m['camps'][0]['prefix']
+        $e = try { $null = New-RSTopicContext -Manifest $m -DataRoot 'd'; $null } catch { $_ }
+        $e | Should -Not -BeNullOrEmpty
+        $e.Exception.Message.Contains('not a valid topic manifest (2 problem(s) [camp_key_duplicate, camp_prefix_duplicate])') | Should -BeTrue
+        $e.Exception.Message.Contains('camps[1].key: two camps share a key; camps[1].prefix: two camps share a prefix') | Should -BeTrue
+        $e.Exception.Data['TopicCode'] | Should -Be 'camp_key_duplicate'
+        $e.FullyQualifiedErrorId | Should -Be 'ActionableError'
+    }
+    It 'the refusal states its goal, location, count, codes and both next steps' {
+        $m = script:Get-M; $m.Remove('license')
+        $e = try { $null = New-RSTopicContext -Manifest $m -DataRoot 'd'; $null } catch { $_ }
+        $t = $e.Exception.Message
+        $t | Should -BeLike '*Goal:     Build a topic context*'
+        $t | Should -BeLike '*Location: New-RSTopicContext*'
+        $t.Contains('The manifest is not a valid topic manifest (') | Should -BeTrue
+        $t.Contains('problem(s) [schema_invalid]): ') | Should -BeTrue
+        $t | Should -BeLike '*Fix the manifest (see the topic schema, topic.schema.json)*'
+        $t | Should -BeLike '*Or pass a valid fallback manifest together with -ValidityProblem, so the context is marked invalid for writes*'
+    }
+    It 'a manifest without a taxonomyDir gives a context with an empty TaxonomyDir; with one, PackRoot plus it' {
+        $m = script:Get-M; $m['topic'].Remove('taxonomyDir')
+        (New-RSTopicContext -Manifest $m -DataRoot 'd' -PackRoot 'C:/p').TaxonomyDir | Should -Be ''
+        $m['topic']['taxonomyDir'] = 'a/b'
+        (New-RSTopicContext -Manifest $m -DataRoot 'd' -PackRoot 'C:/p').TaxonomyDir | Should -Be ([System.IO.Path]::Combine('C:/p', 'a/b'))
+        (New-RSTopicContext -Manifest $m -DataRoot 'd').TaxonomyDir | Should -Be ''
+    }
+    It 'a ConflictsDir that escapes the pack is refused naming the parameter and the command' {
+        $e = try { $null = New-RSTopicContext -Manifest (script:Get-M) -DataRoot 'd' -PackRoot 'C:/p' -ConflictsDir '../x'; $null } catch { $_ }
+        $e.Exception.Message | Should -BeLike "*ConflictsDir '../x'*"
+        $e.Exception.Message | Should -BeLike '*Location: New-RSTopicContext (ConflictsDir)*'
+    }
+    It 'defence in depth: a taxonomyDir the containment check refuses is named even if the manifest check were bypassed' {
+        $e = InModuleScope RosettaStone -Parameters @{ M = (script:Get-M) } {
+            param($M)
+            Mock Test-RSTopicManifest { [pscustomobject]@{ Ok = $true; Issues = @(); Manifest = $null } }
+            $M['topic']['taxonomyDir'] = '-bad'
+            try { $null = New-RSTopicContext -Manifest $M -DataRoot 'd' -PackRoot 'C:/p'; $null } catch { $_ }
+        }
+        $e.Exception.Message | Should -BeLike "*topic.taxonomyDir '-bad'*"
+        $e.Exception.Message | Should -BeLike '*Location: New-RSTopicContext (topic.taxonomyDir)*'
+    }
+    It 'the refusal shows at most ten problems and counts all of them' {
+        $e = InModuleScope RosettaStone -Parameters @{ M = (script:Get-M) } {
+            param($M)
+            Mock Test-RSTopicManifest { [pscustomobject]@{ Ok = $false; Manifest = $null; Issues = @(1..12 | ForEach-Object { [pscustomobject]@{ Code = 'schema_invalid'; Path = "p$_"; Message = "m$_" } }) } }
+            try { $null = New-RSTopicContext -Manifest $M -DataRoot 'd'; $null } catch { $_ }
+        }
+        $e.Exception.Message.Contains('(12 problem(s)') | Should -BeTrue
+        $e.Exception.Message.Contains('p10: m10') | Should -BeTrue
+        $e.Exception.Message.Contains('p11') | Should -BeFalse
+    }
+    It 'a four-problem refusal shows all four' {
+        $e = InModuleScope RosettaStone -Parameters @{ M = (script:Get-M) } {
+            param($M)
+            Mock Test-RSTopicManifest { [pscustomobject]@{ Ok = $false; Manifest = $null; Issues = @(1..4 | ForEach-Object { [pscustomobject]@{ Code = 'schema_invalid'; Path = "p$_"; Message = "m$_" } }) } }
+            try { $null = New-RSTopicContext -Manifest $M -DataRoot 'd'; $null } catch { $_ }
+        }
+        $e.Exception.Message.Contains('p4: m4') | Should -BeTrue
+    }
+    It 'a schema-invalid manifest is refused too' {
+        $m = script:Get-M; $m.Remove('license')
+        { New-RSTopicContext -Manifest $m -DataRoot 'd' } | Should -Throw '*not a valid topic manifest*schema_invalid*'
+    }
+    It '-ValidityProblem with a VALID fallback manifest makes the context invalid (IsValid false, the text kept); that is the only way to an invalid context' {
+        $c = New-RSTopicContext -Manifest (script:Get-M) -DataRoot 'd' -ValidityProblem 'topic.json was unusable'
+        $c.IsValid | Should -BeFalse
+        $c.ValidityProblem | Should -Be 'topic.json was unusable'
+    }
+    It '-ValidityProblem does not excuse an invalid manifest: the fallback itself must be valid' {
+        $m = script:Get-M; $m.Remove('license')
+        { New-RSTopicContext -Manifest $m -DataRoot 'd' -ValidityProblem 'x' } | Should -Throw '*not a valid topic manifest*'
+    }
+    It 'an ordered manifest is validated (not refused for its type)' {
+        $o = [ordered]@{}; foreach ($k in (script:Get-M).Keys) { $o[$k] = (script:Get-M)[$k] }
+        (New-RSTopicContext -Manifest $o -DataRoot 'd').IsValid | Should -BeTrue
+    }
+}
+

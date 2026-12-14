@@ -80,7 +80,7 @@ function Read-TopicManifest {
         $Shown = ($Issues | Select-Object -First 10 | ForEach-Object { if ($_.Path) { "$($_.Path): $($_.Message)" } else { $_.Message } }) -join '; '
         $Step = if ($Issues[0].Code -eq 'pack_format_newer') { 'Update the platform to a build that reads this pack format, or use an older pack.' } else { 'Fix the manifest (see taxonomy/schemas/topic.schema.json and the HLD section The topic manifest).' }
         $Rec = New-ActionableError -AsErrorRecord -Goal "Read the topic manifest $Path" `
-            -Problem "$($Issues.Count) problem(s) [$($Issues[0].Code)]: $Shown" -Location $Path -NextSteps @($Step)
+            -Problem "$($Issues.Count) problem(s) [$($Issues[0].Code)]: $Shown$(if ($Issues.Count -gt 1 -and $Issues[0].Code -eq 'schema_invalid') { ' (some schema lines can come from alternatives of the schema, not from separate defects)' })" -Location $Path -NextSteps @($Step)
         $Rec.Exception.Data['TopicCode'] = $Issues[0].Code
         throw $Rec
     }

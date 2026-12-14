@@ -15,7 +15,7 @@ function New-RSTopicContext {
         that writes calls the private Assert-RSTopicContextValid. This module reads no environment variable and no config file: the caller
         (AITriad's Get-AITriadTopicContext for the AI pack) supplies every value.
     .PARAMETER Manifest
-        The topic manifest (a hashtable from topic.json or the built-in pack): needs a non-empty topic.id and a camps list.
+        The topic manifest (a hashtable from topic.json or the built-in pack). It must pass Test-RSTopicManifest: an invalid manifest is refused (ActionableError naming every problem code), never turned into a context.
     .PARAMETER DataRoot
         The topic's data root.
     .PARAMETER SourcesRoot
@@ -27,7 +27,7 @@ function New-RSTopicContext {
     .PARAMETER PromptRoot
         The folder that holds the pack's prompt files, the fallback a prompt lookup uses (default: none).
     .PARAMETER ValidityProblem
-        When set, the context is INVALID and carries this text (the first problem found in the topic's manifest); reads may use it, writes refuse it.
+        When set, the context is INVALID and carries this text: the caller substituted a fallback manifest for a pack manifest it could not use, and says why. Reads may use it, writes refuse it.
     .OUTPUTS
         PSCustomObject typed RosettaStone.TopicContext.
     #>
@@ -44,15 +44,24 @@ function New-RSTopicContext {
     )
     Set-StrictMode -Version Latest
 
-    $topic = if ($Manifest.Contains('topic')) { $Manifest['topic'] } else { $null }
-    $topicId = if ($topic -is [System.Collections.IDictionary] -and $topic.Contains('id')) { [string]$topic['id'] } else { '' }
-    if ([string]::IsNullOrWhiteSpace($topicId) -or -not $Manifest.Contains('camps') -or @($Manifest['camps']).Count -eq 0) {
-        throw (New-RSActionableError -Goal 'Build a topic context' `
-            -Problem 'The manifest has no topic.id or no camps, so it is not a topic manifest.' `
+    # The manifest must be valid, always (t/2130 slice b, PA t/2130#6): a context is built only from an Ok Test-RSTopicManifest. A caller that
+    # substitutes a fallback for a broken pack manifest passes the FALLBACK here and says so with -ValidityProblem; that, and only that, makes
+    # the context IsValid=$false.
+    $check = Test-RSTopicManifest -Manifest $Manifest
+    if (-not $check.Ok) {
+        $shown = (@($check.Issues | Select-Object -First 10 | ForEach-Object { if ($_.Path) { "$($_.Path): $($_.Message)" } else { $_.Message } })) -join '; '
+        $codes = (@($check.Issues | ForEach-Object { $_.Code } | Select-Object -Unique)) -join ', '
+        $rec = New-RSActionableError -Goal 'Build a topic context' `
+            -Problem "The manifest is not a valid topic manifest ($(@($check.Issues).Count) problem(s) [$codes]): $shown" `
             -Location 'New-RSTopicContext' `
-            -NextSteps @('Pass a manifest read from topic.json (or the built-in pack manifest)', 'Check that topic.id and camps are present'))
+            -NextSteps @('Fix the manifest (see the topic schema, topic.schema.json); some schema lines can come from alternatives of the schema, not from separate defects', 'Or pass a valid fallback manifest together with -ValidityProblem, so the context is marked invalid for writes')
+        $rec.Exception.Data['TopicCode'] = $check.Issues[0].Code
+        throw $rec
     }
 
+    # A valid manifest always has a topic object with an id (and camps): the schema requires them, so no separate presence check is needed here.
+    $topic = $Manifest['topic']
+    $topicId = [string]$topic['id']
     # The manifest is held as a private deep copy (no JSON round trip, so date-like values keep their type); no caller holds a reference into it.
     $held = Copy-RSValue $Manifest
     # A closure cannot see this module's private functions, so it carries the function's scriptblock (bound to this module's session state).
@@ -60,7 +69,7 @@ function New-RSTopicContext {
     $isValid = [string]::IsNullOrEmpty($ValidityProblem)
     $problem = [string]$ValidityProblem
     # TaxonomyDir = PackRoot + the manifest's topic.taxonomyDir (PA t/2075#7); empty when the context has no PackRoot or the manifest names none.
-    $taxRel = if ($topic -is [System.Collections.IDictionary] -and $topic.Contains('taxonomyDir')) { [string]$topic['taxonomyDir'] } else { '' }
+    $taxRel = if ($topic.Contains('taxonomyDir')) { [string]$topic['taxonomyDir'] } else { '' }
     # Containment (PA t/2075#12, #17): one check for every pack-relative directory the context holds; it never resolves outside the pack root.
     $taxonomyDir = Resolve-RSPackRelativeDir -Value $taxRel -PackRoot $PackRoot -Label 'topic.taxonomyDir' -Location 'New-RSTopicContext (topic.taxonomyDir)'
     $conflictsAbs = Resolve-RSPackRelativeDir -Value $ConflictsDir -PackRoot $PackRoot -Label 'ConflictsDir' -Location 'New-RSTopicContext (ConflictsDir)'
