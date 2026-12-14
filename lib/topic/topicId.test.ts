@@ -41,7 +41,7 @@ describe('assertTopicId', () => {
     expect(() => assertTopicId(name.toUpperCase())).toThrow(ActionableError);
   });
 
-  it.each(['t', 'api', 'share', 'public', 'constructor', 'prototype'])('refuses the reserved name %s', (name) => {
+  it.each(['t', 'api', 'share', 'public', 'auth', 'health', 'readyz', 'assets', 'static', 'constructor', 'prototype'])('refuses the reserved name %s', (name) => {
     expect(() => assertTopicId(name)).toThrow(ActionableError);
     expect(RESERVED_TOPIC_IDS).toContain(name);
   });

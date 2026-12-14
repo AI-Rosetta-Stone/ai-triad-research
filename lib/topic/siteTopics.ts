@@ -10,8 +10,10 @@
  * named `privateKey` or `token` is refused instead of carried (the opposite of the manifest, whose unknown keys pass through). Site-wide
  * state (feature flags, quotas, stored keys, the allowlist) is not here.
  *
- * Isolation rules a schema cannot say, checked by the parser: ids are unique, `default` names an entry, and no two topics share a data
- * root or a state root, or hold one inside another (a root inside another topic's root would read that topic's data).
+ * Isolation rules a schema cannot say, checked by the parser: ids are unique, `default` names an entry, no root has a '.' or '..' segment,
+ * and no root of one topic (data or state) is the same as, inside, or around a root of another topic (a root inside another topic's root
+ * would read or write that topic's data). The check compares TEXT: it cannot see symlinks, junctions or 8.3 short names, so the server must
+ * still resolve real paths before it uses a root.
  * Browser-safe, like the rest of lib/topic's entry points that import this file.
  */
 
@@ -27,7 +29,9 @@ export const SITE_TOPICS_ERROR_CODES = [
 export type SiteTopicsErrorCode = (typeof SITE_TOPICS_ERROR_CODES)[number];
 
 const topicId = z.string().refine(isTopicId, 'a topic id (3 to 40 lowercase letters, digits and hyphens; not a reserved name or a device name)');
-const root = z.string().min(1).max(500).regex(PLAIN_TEXT, 'a path with no markup and no control characters');
+/** A path segment that is '.' or '..' (either separator): the parser compares roots as text, so a root that climbs could hide an overlap. */
+const CLIMBING = /(^|[\\/])\.{1,2}($|[\\/])/;
+const root = z.string().min(1).max(500).regex(PLAIN_TEXT, 'a path with no markup and no control characters').refine((r) => !CLIMBING.test(r), "no '.' or '..' segment in a root");
 /** `owner/name`: GitHub login and repository characters; '.' and '..' are not owners or names. */
 const REPO = /^(?!\.{1,2}\/)[A-Za-z0-9][A-Za-z0-9-]{0,99}\/(?!\.{1,2}$)[A-Za-z0-9_.-]{1,100}$/;
 /** A branch name the site may create: letters, digits and `._-/`, no '..', no empty segment, no trailing '.', '/' or '.lock'. */
@@ -69,11 +73,17 @@ function crossChecks(list: SiteTopicList): SiteTopicsIssue[] {
     else seen.set(t.id, i);
   });
   if (!seen.has(list.default)) out.push({ code: 'site_topic_default_missing', path: 'default', message: `default "${list.default}" is not the id of any topic` });
-  for (const field of ['dataRoot', 'stateRoot'] as const) {
-    const roots = list.topics.map((t) => normalRoot(t[field]));
-    for (let i = 0; i < roots.length; i++) {
-      for (let j = i + 1; j < roots.length; j++) {
-        if (overlaps(roots[i], roots[j])) out.push({ code: 'site_topic_root_overlap', path: `topics[${j}].${field}`, message: `${field} of topics[${j}] is the same as, or inside or around, the ${field} of topics[${i}]` });
+  // Every root of a topic (data and state) against every root of every OTHER topic: topic B must not read the tree topic A writes its state into.
+  // One topic's own dataRoot may equal its own stateRoot (production today).
+  const roots = list.topics.map((t) => ({ data: normalRoot(t.dataRoot), state: normalRoot(t.stateRoot) }));
+  for (let j = 1; j < roots.length; j++) {
+    for (let i = 0; i < j; i++) {
+      for (const fj of ['data', 'state'] as const) {
+        for (const fi of ['data', 'state'] as const) {
+          if (overlaps(roots[i][fi], roots[j][fj])) {
+            out.push({ code: 'site_topic_root_overlap', path: `topics[${j}].${fj}Root`, message: `${fj}Root of topics[${j}] is the same as, or inside or around, the ${fi}Root of topics[${i}]` });
+          }
+        }
       }
     }
   }

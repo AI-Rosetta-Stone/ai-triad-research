@@ -89,8 +89,24 @@ describe('parseSiteTopicList', () => {
     expect(parseSiteTopicListResult({ default: 'aa1', topics: [topic('aa1', { dataRoot: '/data/ai' }), topic('bb1', { dataRoot: '/data/ai-policy' })] }).ok).toBe(true);
   });
 
-  it('a data root may equal another topic\'s state root (they are different fields)', () => {
-    expect(parseSiteTopicListResult({ default: 'aa1', topics: [topic('aa1', { dataRoot: '/x', stateRoot: '/s1' }), topic('bb1', { dataRoot: '/s1', stateRoot: '/s2' })] }).ok).toBe(true);
+  it('a data root that equals, nests in or surrounds ANOTHER topic\'s state root is refused, both ways (B would read what A writes)', () => {
+    for (const [aState, bData] of [['/s1', '/s1'], ['/s1', '/s1/sub'], ['/s1/sub', '/s1']]) {
+      expect(codes({ default: 'aa1', topics: [topic('aa1', { dataRoot: '/x', stateRoot: aState }), topic('bb1', { dataRoot: bData, stateRoot: '/s2' })] }), `${aState} ${bData}`).toEqual(['site_topic_root_overlap']);
+      expect(codes({ default: 'aa1', topics: [topic('aa1', { dataRoot: bData, stateRoot: '/s2' }), topic('bb1', { dataRoot: '/x', stateRoot: aState })] }), `${bData} ${aState}`).toEqual(['site_topic_root_overlap']);
+    }
+  });
+
+  it('one topic may keep its own dataRoot equal to its own stateRoot (production today), and its own roots may nest', () => {
+    expect(parseSiteTopicListResult({ default: 'aa1', topics: [topic('aa1', { dataRoot: '/same', stateRoot: '/same' }), topic('bb1', { dataRoot: '/other', stateRoot: '/other/state' })] }).ok).toBe(true);
+  });
+
+  it.each(['/data/x/../y', '/data/./x', '..', '../data', 'data/..', 'D:\\data\\..\\y', '/data/x/..'])('a root with a . or .. segment is refused: %s', (r) => {
+    expect(codes({ default: 'aa1', topics: [topic('aa1', { dataRoot: r })] })).toEqual(['site_topics_invalid']);
+    expect(codes({ default: 'aa1', topics: [topic('aa1', { stateRoot: r })] })).toEqual(['site_topics_invalid']);
+  });
+
+  it('a root with dots inside a name is fine (/data/v1.2/x, /data/..hidden)', () => {
+    expect(parseSiteTopicListResult({ default: 'aa1', topics: [topic('aa1', { dataRoot: '/data/v1.2/x', stateRoot: '/data/..hidden' })] }).ok).toBe(true);
   });
 
   it('parseSiteTopicList throws an ActionableError carrying the first code, and names at most 10 problems', () => {

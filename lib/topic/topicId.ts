@@ -15,10 +15,10 @@ import { ActionableError } from '../debate/errors.js';
 import { TOPIC_ID, hasReservedDeviceName } from './schema.js';
 
 /**
- * Ids the site's own routes and storage use as a path segment (Security, t/2155#4: t, api, share, public), and names that are properties of
+ * Ids the site's own routes and storage use as a path segment (Security, t/2155#4: t, api, share, public; and the other top-level route words, p/232#75), and names that are properties of
  * every object. 'constructor' and 'prototype' match the id pattern; `__proto__` and 'toString' cannot (underscore, capital).
  */
-export const RESERVED_TOPIC_IDS: readonly string[] = Object.freeze(['t', 'api', 'share', 'public', 'constructor', 'prototype']);
+export const RESERVED_TOPIC_IDS: readonly string[] = Object.freeze(['t', 'api', 'share', 'public', 'auth', 'health', 'readyz', 'assets', 'static', 'constructor', 'prototype']);
 
 const ID_CODE = 'topic_id_invalid';
 const KEY_CODE = 'topic_key_part_invalid';
