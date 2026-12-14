@@ -94,7 +94,8 @@ describe.each([
     expect(s._lastSyncedSnapshot).not.toBe(s.activeDebate);
   });
 
-  it('defaults model, temperature, audience and the synced version when the session has none', async () => {
+  // t/2193: the NEW-debate default is general_public; a stored session with no audience was created and run under the old default and keeps policymakers.
+  it('defaults model, temperature, audience and the synced version when the session has none (a legacy session keeps policymakers, t/2193)', async () => {
     await load(makeSession({ id: 'd-5', debate_model: undefined, audience: undefined }));
     const s = state();
     expect(s.debateModel).toBeNull();

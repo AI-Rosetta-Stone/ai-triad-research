@@ -10,7 +10,7 @@ import { useTaxonomyStore, AI_BACKENDS, FALLBACK_CHAINS, backendForModelWithFall
 import { POVER_INFO, DEBATE_AUDIENCES } from '../../types/debate';
 import type { SpeakerId, DebateSourceType, DebateAudience, SeatTag } from '../../types/debate';
 import { DEBATE_PROTOCOLS } from '../../data/debateProtocols';
-import { AI_POVERS } from '@lib/debate/types';
+import { AI_POVERS, DEFAULT_AUDIENCE } from '@lib/debate/types';
 import { CampGlyph, povToCamp } from '../shared/CampGlyph';
 import { ProfileLink, howTheyArgueLine } from '../perspectiveProfile/ProfileLink';
 import { ModelPicker } from '../shared/ModelPicker';
@@ -344,7 +344,7 @@ function fmtDiff(p: PresetDef, s: SectionDiffState): boolean {
 }
 function voicesDiff(s: SectionDiffState): boolean {
   return s.selected.size !== AI_POVERS.length || AI_POVERS.some(id => !s.selected.has(id)) ||
-    s.userIsPover || s.audience !== 'policymakers';
+    s.userIsPover || s.audience !== DEFAULT_AUDIENCE;
 }
 function modelDiff(s: SectionDiffState): boolean {
   return s.useCustomModel || s.temperature !== DEFAULT_DEBATE_TEMPERATURE;
@@ -697,7 +697,7 @@ function DebateSettingsDialog({
     const p = PRESET_DEFAULTS[basePreset];
     setLocalSelected(p.protocolId === 'socratic' ? new Set([AI_POVERS[0]]) : new Set(AI_POVERS));
     setLocalUserIsPover(false);
-    setLocalAudience('policymakers');
+    setLocalAudience(DEFAULT_AUDIENCE);
     setLocalProtocolId(p.protocolId);
     setLocalStyle(p.dialecticalStyle);
     setLocalConfrontation(p.confrontationRounds);
@@ -984,7 +984,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
 
   // Audience — persisted to localStorage
   const [audience, setAudience] = useState<DebateAudience>(() =>
-    initialAudience ?? (localStorage.getItem(LS_LAST_AUDIENCE) as DebateAudience | null) ?? 'policymakers'
+    initialAudience ?? (localStorage.getItem(LS_LAST_AUDIENCE) as DebateAudience | null) ?? DEFAULT_AUDIENCE
   );
 
   // Preset system

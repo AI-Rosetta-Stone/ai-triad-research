@@ -10,7 +10,7 @@ import { useTaxonomyStore, MODELS_BY_BACKEND } from '../../hooks/useTaxonomyStor
 import { flatModelOptions, ModelPickerFlat } from '../shared/ModelPickerFlat';
 import { POVER_INFO, DEBATE_AUDIENCES } from '../../types/debate';
 import type { SpeakerId, DebateAudience } from '../../types/debate';
-import { AI_POVERS } from '@lib/debate/types';
+import { AI_POVERS, DEFAULT_AUDIENCE } from '@lib/debate/types';
 import { DEBATE_PROTOCOLS } from '../../data/debateProtocols';
 import { api } from '@bridge';
 import { subscribeToSituationDebateStart } from './waitForSituationDebateStart';
@@ -68,7 +68,7 @@ export function SituationDebatePanel({ node }: SituationDebatePanelProps) {
   const [protocolId, setProtocolId] = useState('structured');
   const [pacing, setPacing] = useState<DebatePacing>('moderate');
   const [temperature, setTemperature] = useState(0.7);
-  const [audience, setAudience] = useState<DebateAudience>('policymakers');
+  const [audience, setAudience] = useState<DebateAudience>(DEFAULT_AUDIENCE);
   // t/3783: always on — matches NewDebateDialog's unconditional useAdaptiveStaging
   // default; there's no meaningful "pacing without adaptive staging" state to offer.
   const useAdaptiveStaging = true;
