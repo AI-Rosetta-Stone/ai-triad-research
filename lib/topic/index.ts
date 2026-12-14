@@ -13,3 +13,8 @@ export { BUILTIN_AI_MANIFEST } from './builtinAi.js';
 export { BUILTIN_AI_CONTEXT, BUILTIN_PACK_ROOT } from './builtinContext.js';
 export { generateTopicJsonSchema } from './jsonSchema.js';
 export { checkConflictDocument, checkPovTaxonomyDocument, checkSituationsDocument, type CampSource, type TopicDocProblem } from './documentCheck.js';
+export { RESERVED_TOPIC_IDS, assertTopicId, isTopicId, topicKey } from './topicId.js';
+export {
+  SITE_TOPICS_ERROR_CODES, SiteTopicListSchema, SiteTopicSchema, parseSiteTopicList, parseSiteTopicListResult, siteTopicsById,
+  type SiteTopic, type SiteTopicList, type SiteTopicsErrorCode, type SiteTopicsIssue, type SiteTopicsParseResult,
+} from './siteTopics.js';

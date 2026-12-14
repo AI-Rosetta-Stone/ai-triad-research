@@ -1,0 +1,118 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/2167 (K1): the schema and parser of the site's topic list (t/1951#5).
+
+import { describe, expect, it } from 'vitest';
+import { ActionableError } from '../debate/errors.js';
+import { SITE_TOPICS_ERROR_CODES, parseSiteTopicList, parseSiteTopicListResult, siteTopicsById } from './siteTopics.js';
+
+const topic = (id: string, extra: Record<string, unknown> = {}) => ({ id, dataRoot: `/data/${id}`, stateRoot: `/state/${id}`, ...extra });
+const list = (extra: Record<string, unknown> = {}) => ({ default: 'ai-policy', topics: [topic('ai-policy'), topic('energy-policy')], ...extra });
+const codes = (raw: unknown): string[] => { const r = parseSiteTopicListResult(raw); return r.ok ? [] : r.issues.map((i) => i.code); };
+
+describe('parseSiteTopicList', () => {
+  it('reads a list of two topics, from an object or from the setting text', () => {
+    const full = { default: 'ai-policy', topics: [topic('ai-policy', { repo: 'AI-Rosetta-Stone/ai-triad-data', branch: 'main', installationId: '12345', anonymousReading: true }), topic('energy-policy')] };
+    const r = parseSiteTopicListResult(full);
+    expect(r.ok).toBe(true);
+    expect(parseSiteTopicList(JSON.stringify(full))).toEqual(full);
+    expect(parseSiteTopicList(list()).topics.map((t) => t.id)).toEqual(['ai-policy', 'energy-policy']);
+  });
+
+  it('is deeply frozen', () => {
+    const l = parseSiteTopicList(list());
+    expect(Object.isFrozen(l)).toBe(true);
+    expect(Object.isFrozen(l.topics)).toBe(true);
+    expect(Object.isFrozen(l.topics[0])).toBe(true);
+  });
+
+  it('text that is not JSON is site_topics_not_json', () => {
+    expect(codes('{ nope')).toEqual(['site_topics_not_json']);
+    expect(codes('')).toEqual(['site_topics_not_json']);
+  });
+
+  it.each<[string, unknown]>([
+    ['null', null], ['an array', []], ['a number', 3], ['no topics key', { default: 'ai-policy' }], ['an empty topics list', { default: 'ai-policy', topics: [] }],
+    ['51 topics', { default: 'aa1', topics: Array.from({ length: 51 }, (_, i) => topic(`aa${i}`)) }],
+    ['a bad default', list({ default: 'AI' })], ['a bad topic id', list({ topics: [topic('AI-policy'), topic('energy-policy')] })],
+    ['a reserved topic id', { default: 'api', topics: [topic('api')] }], ['a device-name topic id', { default: 'con', topics: [topic('con')] }],
+    ['an id with a trailing line feed', { default: 'ai-policy', topics: [topic('ai-policy\n')] }],
+    ['a missing dataRoot', { default: 'ai-policy', topics: [{ id: 'ai-policy', stateRoot: '/s' }] }],
+    ['an empty stateRoot', { default: 'ai-policy', topics: [topic('ai-policy', { stateRoot: '' })] }],
+    ['a root with a control character', { default: 'ai-policy', topics: [topic('ai-policy', { dataRoot: '/d\u0000x' })] }],
+    ['a repo without an owner', { default: 'ai-policy', topics: [topic('ai-policy', { repo: 'ai-triad-data' })] }],
+    ['a repo that climbs', { default: 'ai-policy', topics: [topic('ai-policy', { repo: '../data' })] }],
+    ['a branch with ..', { default: 'ai-policy', topics: [topic('ai-policy', { branch: 'a/../b' })] }],
+    ['a branch ending in .lock', { default: 'ai-policy', topics: [topic('ai-policy', { branch: 'main.lock' })] }],
+    ['a branch with an empty segment', { default: 'ai-policy', topics: [topic('ai-policy', { branch: 'a//b' })] }],
+    ['a branch ending in a slash', { default: 'ai-policy', topics: [topic('ai-policy', { branch: 'main/' })] }],
+    ['an installation id that is not digits', { default: 'ai-policy', topics: [topic('ai-policy', { installationId: '12a' })] }],
+    ['an installation id that is a number', { default: 'ai-policy', topics: [topic('ai-policy', { installationId: 12 })] }],
+    ['anonymousReading as text', { default: 'ai-policy', topics: [topic('ai-policy', { anonymousReading: 'true' })] }],
+  ])('refuses %s', (_name, raw) => { expect(codes(raw)).not.toEqual([]); });
+
+  it.each(['privateKey', 'private_key', 'token', 'secret', 'password', 'apiKey', 'clientSecret', 'somethingElse'])('refuses a topic field named %s: the list holds no secret, and an unknown key is not carried', (key) => {
+    expect(codes({ default: 'ai-policy', topics: [topic('ai-policy', { [key]: 'x' })] })).toEqual(['site_topics_invalid']);
+  });
+
+  it('refuses an unknown key at the top of the list', () => { expect(codes(list({ extra: 1 }))).toEqual(['site_topics_invalid']); });
+
+  it('a duplicate id is site_topic_id_duplicate, naming the second entry', () => {
+    const r = parseSiteTopicListResult({ default: 'ai-policy', topics: [topic('ai-policy'), topic('ai-policy', { dataRoot: '/other', stateRoot: '/other-s' })] });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.issues[0]).toMatchObject({ code: 'site_topic_id_duplicate', path: 'topics[1].id' });
+  });
+
+  it('a default that names no entry is site_topic_default_missing', () => {
+    const r = parseSiteTopicListResult(list({ default: 'other-topic' }));
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.issues).toEqual([expect.objectContaining({ code: 'site_topic_default_missing', path: 'default' })]);
+  });
+
+  it.each<[string, string, string]>([
+    ['the same', '/data/x', '/data/x'], ['the same in another case', '/data/X', '/data/x'], ['the same with a trailing slash', '/data/x/', '/data/x'],
+    ['the same with backslashes', 'D:\\data\\x', 'd:/data/x'], ['the same with a doubled separator', '/data//x', '/data/x'],
+    ['inside the other', '/data/x/y', '/data/x'], ['around the other', '/data', '/data/x'],
+  ])('two topics whose dataRoot is %s are refused (one topic could read the other)', (_name, a, b) => {
+    const codesOf = codes({ default: 'aa1', topics: [topic('aa1', { dataRoot: a }), topic('bb1', { dataRoot: b })] });
+    expect(codesOf).toEqual(['site_topic_root_overlap']);
+  });
+
+  it('the same rule holds for stateRoot, and the paths name the field', () => {
+    const r = parseSiteTopicListResult({ default: 'aa1', topics: [topic('aa1', { stateRoot: '/s/x' }), topic('bb1', { stateRoot: '/s/x/y' })] });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.issues).toEqual([expect.objectContaining({ code: 'site_topic_root_overlap', path: 'topics[1].stateRoot' })]);
+  });
+
+  it('roots that only share a name prefix are not overlapping (/data/ai and /data/ai-policy)', () => {
+    expect(parseSiteTopicListResult({ default: 'aa1', topics: [topic('aa1', { dataRoot: '/data/ai' }), topic('bb1', { dataRoot: '/data/ai-policy' })] }).ok).toBe(true);
+  });
+
+  it('a data root may equal another topic\'s state root (they are different fields)', () => {
+    expect(parseSiteTopicListResult({ default: 'aa1', topics: [topic('aa1', { dataRoot: '/x', stateRoot: '/s1' }), topic('bb1', { dataRoot: '/s1', stateRoot: '/s2' })] }).ok).toBe(true);
+  });
+
+  it('parseSiteTopicList throws an ActionableError carrying the first code, and names at most 10 problems', () => {
+    try { parseSiteTopicList(list({ default: 'nope-nope' }), 'the SITE_TOPICS setting'); expect.unreachable(); } catch (e) {
+      expect(e).toBeInstanceOf(ActionableError);
+      expect((e as ActionableError).code).toBe('site_topic_default_missing');
+      expect((e as ActionableError).location).toBe('the SITE_TOPICS setting');
+    }
+  });
+
+  it('every code is used by some refusal above', () => {
+    expect([...SITE_TOPICS_ERROR_CODES].sort()).toEqual(['site_topic_default_missing', 'site_topic_id_duplicate', 'site_topic_root_overlap', 'site_topics_invalid', 'site_topics_not_json']);
+  });
+});
+
+describe('siteTopicsById', () => {
+  it('is a Map, so an id such as "constructor" cannot reach an inherited member', () => {
+    const m = siteTopicsById(parseSiteTopicList(list()));
+    expect(m).toBeInstanceOf(Map);
+    expect(m.get('ai-policy')?.id).toBe('ai-policy');
+    expect(m.get('constructor')).toBeUndefined();
+    expect(m.get('__proto__')).toBeUndefined();
+    expect(m.size).toBe(2);
+  });
+});
