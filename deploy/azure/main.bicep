@@ -1924,6 +1924,85 @@ resource blobRoleAssignmentStagingOverlayState 'Microsoft.Authorization/roleAssi
   }
 }
 
+// ── t/2186 step 1 (Security p/249#294): ADDITIVE container-scoped data roles ──
+// Why: the prod app and the deploy identity hold Storage Blob Data Contributor (and the deploy identity File Data
+// Privileged Reader) at ACCOUNT scope, which reaches every container, including the staging-* ones and any future one.
+// This step ADDS the narrow assignments and removes nothing: the account-scope assignments (blobRoleAssignment above, and
+// the deploy identity's, which are not in this template) stay until step 2, a separate T2 with its own what-if line, after
+// a smoke on the narrower set. Prod uses exactly four containers (analytics, brief-exports, community, user-content);
+// the overlay-state and poll-coordination names in baseEnv point at containers that do not exist in prod.
+// The deploy identity needs only READ on the eight containers that Invoke-BlobContainerGateCheck.ps1 checks after a deploy
+// (`az storage container show --auth-mode login`, deploy-azure.yml); no workflow reads or writes blob or file contents
+// with it, and none uses File Data Privileged Reader.
+resource blobRoleAssignmentProdUserContent 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: userContentContainer
+  name: guid(userContentContainer.id, containerApp.id, blobDataContributorRoleId)
+  properties: {
+    principalId: containerApp.identity.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', blobDataContributorRoleId)
+  }
+}
+
+resource blobRoleAssignmentProdCommunity 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: communityContainer
+  name: guid(communityContainer.id, containerApp.id, blobDataContributorRoleId)
+  properties: {
+    principalId: containerApp.identity.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', blobDataContributorRoleId)
+  }
+}
+
+resource blobRoleAssignmentProdAnalytics 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: analyticsContainer
+  name: guid(analyticsContainer.id, containerApp.id, blobDataContributorRoleId)
+  properties: {
+    principalId: containerApp.identity.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', blobDataContributorRoleId)
+  }
+}
+
+resource blobRoleAssignmentProdBriefExports 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: briefExportsContainer
+  name: guid(briefExportsContainer.id, containerApp.id, blobDataContributorRoleId)
+  properties: {
+    principalId: containerApp.identity.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', blobDataContributorRoleId)
+  }
+}
+
+@description('t/2186: object id of the deploy identity (github-ai-triad-deploy). Not a secret. Empty = the Reader assignments below are not declared. deploy-azure.yml passes vars.DEPLOY_IDENTITY_OBJECT_ID.')
+param deployIdentityObjectId string = ''
+
+var blobDataReaderRoleId = '2a2b9908-6ea1-4ae2-8e65-a410df84e7d1' // Storage Blob Data Reader (built-in)
+// The eight containers Invoke-BlobContainerGateCheck.ps1 checks. SYNC WITH that script's $Containers default.
+var deployGateContainerNames = [
+  'analytics'
+  'staging-analytics'
+  'user-content'
+  'staging-user-content'
+  'community'
+  'staging-community'
+  'brief-exports'
+  'staging-brief-exports'
+]
+resource deployGateContainers 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' existing = [for c in deployGateContainerNames: {
+  parent: blobService
+  name: c
+}]
+resource blobRoleAssignmentDeployReader 'Microsoft.Authorization/roleAssignments@2022-04-01' = [for (c, i) in deployGateContainerNames: if (!empty(deployIdentityObjectId)) {
+  scope: deployGateContainers[i]
+  name: guid(deployGateContainers[i].id, deployIdentityObjectId, blobDataReaderRoleId)
+  properties: {
+    principalId: deployIdentityObjectId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', blobDataReaderRoleId)
+  }
+}]
+
 // ── Authentication (Easy Auth for Container Apps) ──
 // Enables /.auth/login/<provider> endpoints. On successful OAuth, Azure injects
 // X-MS-CLIENT-PRINCIPAL-* headers into requests to the container. The server
