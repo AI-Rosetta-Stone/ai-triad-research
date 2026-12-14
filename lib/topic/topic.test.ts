@@ -225,6 +225,20 @@ describe('readers', () => {
     expect(await createFsTopicReader(root).readText('ok/a.json')).toBe('{}');
   });
 
+  it('a requested path naming the Windows 8.3 short form of .git (GIT~1) is refused lexically (the tilde is not a path character)', async () => {
+    const root = tmp();
+    for (const name of ['GIT~1', 'git~12']) {
+      fs.mkdirSync(path.join(root, name));
+      fs.writeFileSync(path.join(root, name, 'config'), '[remote]');
+      await expect(createFsTopicReader(root).readText(`${name}/config`)).rejects.toMatchObject({ code: 'pack_path_invalid' });
+    }
+    // The branch in the reader that refuses a RESOLVED short name (a link whose real path comes back as GIT~1) cannot be reached in a test:
+    // a short name cannot be made on demand. It is the same regex as the '.git' branch, which the link test above pins.
+    fs.mkdirSync(path.join(root, 'gitx'));
+    fs.writeFileSync(path.join(root, 'gitx', 'a.json'), '{}');
+    expect(await createFsTopicReader(root).readText('gitx/a.json')).toBe('{}');
+  });
+
   it('the fs reader refuses a link to a sibling directory whose name starts with the pack root name', async () => {
     const parent = tmp();
     const root = path.join(parent, 'pack'); const sibling = path.join(parent, 'pack-evil');

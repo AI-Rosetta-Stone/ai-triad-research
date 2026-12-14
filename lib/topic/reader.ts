@@ -47,7 +47,8 @@ export function createFsTopicReader(packRoot: string): TopicReader {
       // A link that stays inside a pack root which is a repository checkout can still reach the repository's own control files
       // (taxonomy/skeptic.json -> ../.git/config would put remote URLs into a prompt): refuse any resolved '.git' segment (t/2144).
       const below = real === rootReal ? [] : real.slice(rootReal.length + 1).split(path.sep);
-      if (below.some((segment) => segment.toLowerCase() === '.git')) {
+      // '.git' also has a Windows 8.3 short name (GIT~1) that fs.realpath may leave unexpanded (Security, p/232#63): refuse that form too.
+      if (below.some((segment) => /^(\.git|git~\d+)$/i.test(segment))) {
         throw new ActionableError({
           goal: 'Read a file of a topic pack',
           problem: `"${packPath}" resolves into a .git directory (a symbolic link or junction)`,
