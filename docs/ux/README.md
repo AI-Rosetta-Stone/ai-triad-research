@@ -67,6 +67,7 @@ Active UX specs in `docs/ux/`. Design owns these; coding agents reference them d
 | `debate-generated-title.md` | Debate heading with a generated title, 2-4 sentence description, Source link and AI-drafted chip; fallback and loading states, 390 (t/1857, t/1855) |
 | `navigation-tool-memory.md` | Rail, bottom nav and menu: each tool returns to its last state, double-click and its keyboard/touch equivalents go to the collection, remembered state persistence, the Recent dropdown removed (t/1935, t/1934) |
 | `doc-links.md` | Doc links: the open-book glyph is retired for one text-link form (label plus a small arrow), where it goes (line under a page's intro, first line of a collapsible section, once above a repeated-row table), its accessible name, the `Debate system overview` link on the Debates page, and doc links in Simple view (t/2152) |
+| `multi-topic-site.md` | Several topics on one site (D-158): the topic chip (1280) and rail tile (390), the switcher, what a person keeps across topics, the unknown-topic page, and three options for the root page for the PI to decide (t/2181) |
 | `debate-statement-readability.md` | Debate statements: model-written paragraphs, render-time fallback for old one-block statements, reading typography (15 px, 75ch, 0.8em gap), restrained two-line initial; mocks in `mocks/` (human ask, t2.png) |
 | `design-system.md` | Design system reference (living document) |
 | `remote-ollama.md` | Remote Ollama: server URL field and Test, live-model picker states, debate/op-ed warning (t/1518, t/1511) |
