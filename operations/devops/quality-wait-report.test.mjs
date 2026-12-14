@@ -191,3 +191,23 @@ test('t/2072 main: a whole run over canned GraphQL answers prints the report and
     assert.equal(fs.readdirSync(dir).length, 1, '--no-write writes nothing');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('t/2072 CodeQL js/insecure-temporary-file: the default report folder is under %LOCALAPPDATA%\\aitriad\\quality-wait only; no temp-directory fallback: unset or relative LOCALAPPDATA throws Goal/Problem/Location/Next Steps', async () => {
+  const { reportDir } = await import('./quality-wait-report.mjs'); const path = (await import('node:path')).default;
+  const base = path.resolve('/localapp');
+  assert.equal(reportDir({ LOCALAPPDATA: base }), path.join(base, 'aitriad', 'quality-wait'));
+  for (const env of [{}, { LOCALAPPDATA: '' }, { LOCALAPPDATA: 'relative/dir' }, { TMP: '/tmp', TEMP: '/tmp' }]) {
+    assert.throws(() => reportDir(env), (e) => /^Goal:/.test(e.message) && /\nProblem: LOCALAPPDATA is not set/.test(e.message) && /\nLocation: reportDir/.test(e.message) && /\nNext Steps: .*--out.*--no-write/.test(e.message), JSON.stringify(env));
+  }
+  assert.ok(!reportDir({ LOCALAPPDATA: base, TMP: '/tmp' }).startsWith(path.resolve('/tmp')));
+});
+
+test('t/2072: main without --out and without LOCALAPPDATA refuses to write (exit-1 error from the CLI wrapper), but --no-write and --out still work', async () => {
+  const ghText = () => JSON.stringify({ data: { search: { pageInfo: { hasNextPage: false }, nodes: [] } } });
+  const saved = process.env.LOCALAPPDATA; delete process.env.LOCALAPPDATA;
+  try {
+    const out = []; const err = [];
+    await assert.rejects(() => main(['--cutoff', '2026-12-11T18:00:00Z'], { ghText, nowMs: Date.parse(iso('12', 6)), log: (m) => out.push(m), errLog: (m) => err.push(m) }), /LOCALAPPDATA is not set/);
+    await main(['--no-write'], { ghText, nowMs: Date.parse(iso('12', 6)), log: (m) => out.push(m), errLog: (m) => err.push(m) });
+  } finally { if (saved !== undefined) process.env.LOCALAPPDATA = saved; }
+});

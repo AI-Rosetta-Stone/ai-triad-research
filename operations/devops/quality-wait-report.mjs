@@ -20,7 +20,6 @@
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -289,12 +288,21 @@ export async function main(argv, { ghText: ghIn = null, nowMs = null, log = cons
   const md = renderReport({ repo, generatedAt, cutoff, summary, first, cohorts, queue, restamps, prCount: prs.length, stampCount: stamps.length, excluded });
   log(md);
   if (!argv.includes('--no-write')) {
-    const dir = arg('--out', path.join(process.env.LOCALAPPDATA ?? os.tmpdir(), 'aitriad', 'quality-wait'));
+    const dir = arg('--out', reportDir(process.env));
     fs.mkdirSync(dir, { recursive: true });
     const file = path.join(dir, `${generatedAt.slice(0, 10)}.json`);
     fs.writeFileSync(file, JSON.stringify({ repo, generatedAt, cutoff, since, summary, first, cohorts, excluded, queue, restamps, stamps }, null, 2));
     errLog(`wrote ${file}`);
   }
+}
+
+/** The default report folder: under %LOCALAPPDATA%aitriad only. NO temp-directory fallback (CodeQL js/insecure-temporary-file; the shared temp dir is world-writable): without LOCALAPPDATA (or with a relative one) it refuses and says what to do. */
+export function reportDir(env = process.env) {
+  const base = env.LOCALAPPDATA;
+  if (!base || !path.isAbsolute(base)) {
+    throw new Error(['Goal: write the Quality-wait report.', 'Problem: LOCALAPPDATA is not set to an absolute path, and the report never falls back to a shared temp directory.', 'Location: reportDir (quality-wait-report.mjs)', 'Next Steps: set LOCALAPPDATA, or pass --out <folder>, or pass --no-write.'].join(String.fromCharCode(10)));
+  }
+  return path.join(base, 'aitriad', 'quality-wait');
 }
 
 if (process.argv[1] && path.resolve(fileURLToPath(import.meta.url)) === path.resolve(process.argv[1])) {
