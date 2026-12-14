@@ -53,3 +53,20 @@ describe('fuzzyCorrectNodeIdIn escapes the camp prefixes', () => {
     expect(fuzzyCorrectNodeIdIn(BUILTIN_AI_CONTEXT, 'sit-acc-040', new Set(['acc-040']))).toBe('acc-040');
   });
 });
+
+// Quality #6894 (p/132#342): the POV id shape is ANCHORED. An id with anything before the camp prefix is no POV id, so the engine cannot backtrack to the inner 'acc-beliefs-001'.
+import { validateNodeId, validateNodeIdIn, extractPovFromId, extractPovFromIdIn, extractCategoryFromId } from './validateNodeId.js';
+
+describe('the POV node id shape is anchored at the start', () => {
+  it.each(['x-acc-beliefs-001', 'foo-acc-beliefs-001', 'acc-acc-beliefs-001', 'sit-acc-beliefs-001', '-acc-beliefs-001'])('%s is not a valid node id and names no POV or category', id => {
+    expect(validateNodeId(id).valid).toBe(false);
+    expect(validateNodeIdIn(BUILTIN_AI_CONTEXT, id).valid).toBe(false);
+    expect(extractPovFromId(id)).toBeUndefined();
+    expect(extractPovFromIdIn(BUILTIN_AI_CONTEXT, id)).toBeUndefined();
+    expect(extractCategoryFromId(id)).toBeUndefined();
+  });
+  it('trailing text is refused too, and the plain id still validates', () => {
+    expect(validateNodeId('acc-beliefs-001x').valid).toBe(false);
+    expect(validateNodeId('acc-beliefs-001')).toMatchObject({ valid: true, pov: 'acc', idCategory: 'Beliefs' });
+  });
+});

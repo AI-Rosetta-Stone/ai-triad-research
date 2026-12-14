@@ -136,3 +136,21 @@ describe('the deprecated loadTaxonomy is the built-in AI topic', () => {
     expect([...a.allNodesById.keys()]).toEqual([...b.allNodesById.keys()]);
   });
 });
+
+// Quality #6894 (p/132#342): a topic with FOUR camps loads all four (the loader does not cap the camp list at the built-in three).
+describe('loadTaxonomyIn with four camps', () => {
+  function fourCampTopic() {
+    const m = structuredClone(BUILTIN_AI_MANIFEST) as unknown as TopicManifest;
+    const camp = m.camps[0];
+    m.camps = ['aa', 'bb', 'cc4', 'dd'].map((k, i) => ({ ...camp, key: `camp-${k}`, prefix: k, label: k, shortLabel: k, taxonomyFile: `${k}-camp.json`, persona: `personas/${k}.soul.json`, color: `#11223${i}` })) as unknown as TopicManifest['camps'];
+    return createTopicContext(m, { packRoot: '<four-test>' });
+  }
+  it('every camp of the topic is read: four camp lists, four camps in allNodesById, in the declared order', () => {
+    const ctx = fourCampTopic();
+    for (const k of ['aa', 'bb', 'cc4', 'dd']) put(`${k}-camp.json`, { nodes: [node(`${k}-beliefs-001`), node(`${k}-beliefs-002`, { superseded_by: `${k}-beliefs-001` })] });
+    const t = loadTaxonomyIn(ctx, root);
+    expect(Object.keys(t.camps)).toEqual(['camp-aa', 'camp-bb', 'camp-cc4', 'camp-dd']);
+    for (const k of ['aa', 'bb', 'cc4', 'dd']) expect(t.camps[`camp-${k}`].nodes.map(n => n.id)).toEqual([`${k}-beliefs-001`]);
+    expect([...t.allNodesById.keys()].sort()).toEqual(['aa-beliefs-001', 'aa-beliefs-002', 'bb-beliefs-001', 'bb-beliefs-002', 'cc4-beliefs-001', 'cc4-beliefs-002', 'dd-beliefs-001', 'dd-beliefs-002']);
+  });
+});
