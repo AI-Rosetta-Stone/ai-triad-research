@@ -142,18 +142,10 @@ if [ "$unresolved" = no ]; then
       [ -n "$info" ] && { cname=${info%%|*}; ccmd=${info#*|}; }
     fi
     # A command line can carry secrets (TL review of #6797): redact BEFORE cutting, so no half token survives the cut.
-    ccmd=$(printf %s "$ccmd" | sed -E \
-      -e 's/(ghp|gho|ghs|ghu|ghr)_[A-Za-z0-9_]+/<redacted>/g' \
-      -e 's/github_pat_[A-Za-z0-9_]+/<redacted>/g' \
-      -e 's/sk-ant-[A-Za-z0-9_-]+/<redacted>/g' \
-      -e 's/sk-[A-Za-z0-9]{20,}/<redacted>/g' \
-      -e 's/AKIA[0-9A-Z]{16}/<redacted>/g' \
-      -e 's/([Tt]oken[[:space:]]+)[0-9a-fA-F]{40}/\1<redacted>/g' \
-      -e 's/(--?(password|passwd|pass|token|secret|api-?key|access-?token|auth|key)|[[:space:]]-[pPu])([[:space:]]+|=)[^[:space:]]+/\1\3<redacted>/gI' \
-      -e 's/(Bearer|Basic)([[:space:]\\]+)[^[:space:]'"'"'"]+/\1\2<redacted>/gI' \
-      -e 's/x-access-token:[^@[:space:]]+@/x-access-token:<redacted>@/gI' \
-      -e 's#://[^/@[:space:]:]+:[^/@[:space:]]+@#://<redacted>@#g' \
-      -e 's/((token|password|passwd|secret|api[_-]?key|access[_-]?token)=)[^[:space:]&'"'"'"]+/\1<redacted>/gI')
+    # t/2115 (Security p/275#195): the patterns live in ONE place, operations/devops/redact-secrets.mjs, and fail closed: when node, the file or the run is
+    # unavailable the whole line is replaced by a fixed placeholder, never logged raw.
+    redactor="$(dirname "$0")/../operations/devops/redact-secrets.mjs"
+    redacted=$(printf %s "$ccmd" | timeout 5 node "$redactor" 2>/dev/null) && [ -n "$redacted" ] && ccmd=$redacted || ccmd='<redacted: the redactor was unavailable>'
     who_extra="	os_user=${os_user}	parent=${cname:-?}	parent_cmd=$(printf %s "${ccmd}" | cut -c1-160)"
   fi
   echo "$(date -u +%Y-%m-%dT%H:%M:%SZ)	collaborator=${INTERWEAVE_COLLABORATOR:-unknown}	pid=$$	class=ref-update	ref=$bad${who_extra}" >> "$common/shared-checkout-guard.log" 2>/dev/null

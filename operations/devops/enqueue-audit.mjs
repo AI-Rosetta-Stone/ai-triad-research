@@ -8,6 +8,7 @@
 // 200 characters with anything that looks like a credential masked. The audit NEVER changes the outcome: a failed write is a WARN and the enqueue's own exit code stands.
 // Pure: auditRecordOf, maskSecrets. I/O (injectable): appendAudit, parentCommandOf.
 
+import { redactSecrets } from './redact-secrets.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -22,12 +23,9 @@ export function auditFile(env = process.env) {
   return path.join(base, 'aitriad', 'enqueue-audit.jsonl');
 }
 
-/** PURE. A command line with credential-looking text masked: GitHub token shapes, and `token|secret|password|key|authorization` followed by = or : and a value. */
+/** PURE. A command line with credential-looking text masked: the ONE shared redactor (redact-secrets.mjs, t/2115); no pattern lives here. */
 export function maskSecrets(text) {
-  return String(text ?? '')
-    .replace(/\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b/g, '***')
-    .replace(/\bgithub_pat_[A-Za-z0-9_]{20,}\b/g, '***')
-    .replace(/\b([A-Za-z0-9_-]*(?:token|secret|password|passwd|api[-_]?key|key|authorization))(\s*[=:]\s*|\s+)(?:bearer\s+)?\S+/gi, (m, k, sep) => `${k}${sep}***`);
+  return redactSecrets(String(text ?? ''));
 }
 
 /** PURE. The parent command line, masked, single-lined and cut to PARENT_MAX characters; null when unknown. */
@@ -51,11 +49,20 @@ export function auditRecordOf({ repo, prNumber, result = null, err = null, opts 
 }
 
 /** Best effort: the command line of process `ppid` (PowerShell CIM on Windows, /proc or ps elsewhere). null on any failure; never throws. */
-export function parentCommandOf(ppid, exec = execFileSync, platform = process.platform) {
+/** The absolute path of Windows PowerShell under the SystemRoot env var (Security p/275#184: a bare 'powershell.exe' can resolve from the current directory first). null for an empty or RELATIVE SystemRoot: the lookup is then skipped, never run by bare name. */
+export function windowsPowerShell(env = process.env) {
+  const root = env.SystemRoot;
+  if (typeof root !== 'string' || !root || !path.win32.isAbsolute(root)) return null;
+  return path.win32.join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+}
+
+export function parentCommandOf(ppid, exec = execFileSync, platform = process.platform, env = process.env) {
   if (!Number.isInteger(ppid) || ppid <= 0) return null;
   try {
     if (platform === 'win32') {
-      const out = exec('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `(Get-CimInstance Win32_Process -Filter "ProcessId=${ppid}").CommandLine`], { encoding: 'utf8', timeout: 4000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+      const ps = windowsPowerShell(env);
+      if (!ps) return null;
+      const out = exec(ps, ['-NoProfile', '-NonInteractive', '-Command', `(Get-CimInstance Win32_Process -Filter "ProcessId=${ppid}").CommandLine`], { encoding: 'utf8', timeout: 4000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
       return String(out).trim() || null;
     }
     return String(exec('ps', ['-o', 'args=', '-p', String(ppid)], { encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] })).trim() || null;
