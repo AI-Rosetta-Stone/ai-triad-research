@@ -64,8 +64,30 @@ Describe 'Read-TopicManifest and the AI fallback' -Tag 'unit' {
         $t = [hashtable]($script:Valid | ConvertTo-Json -Depth 50 | ConvertFrom-Json -AsHashtable -Depth 50); $t['camps'] = @($t['camps'][0]); $t['topic']['taxonomyDir'] = '../elsewhere'
         ConvertTo-Json -InputObject $t -Depth 50 | Set-Content -LiteralPath $P -Encoding utf8
         $e = try { InModuleScope AITriad -Parameters @{ P = $P } { param($P) Read-TopicManifest -Path $P }; $null } catch { $_ }
-        $e.Exception.Message | Should -BeLike "*at '/camps'*at '/topic/taxonomyDir'*"
-        $e.Exception.Message | Should -BeLike '*some schema lines can come from alternatives of the schema*'
+        # The order of Test-Json's records is not part of its contract (7.6 and 7.7 differ): assert that both are listed, in either order.
+        # Test-Json lists every schema record from PowerShell 7.6; 7.4 stops at the first (DevOps Worker p/274#68: a probe on a simpler schema said 'several' on 7.4.22), so the
+        # multi-record assertions are keyed on the version, the same line the module's note uses. 7.4 and 7.5 are held to one issue with its location.
+        $multi = ($PSVersionTable.PSVersion -ge [version]'7.6')
+        $e.Exception.Message | Should -BeLike "*at '/*"
+        if ($multi) {
+            $e.Exception.Message | Should -BeLike "*at '/camps'*"
+            $e.Exception.Message | Should -BeLike "*at '/topic/taxonomyDir'*"
+            $e.Exception.Message | Should -BeLike '*some schema lines can come from alternatives of the schema*'
+        }
+    }
+    It 'the reader names the 7.4 and 7.5 limit: Get-TopicSchemaListNote says so before 7.6 and nothing from 7.6 (TL p/37#1333)' -ForEach @(
+        @{ V = '7.4.22'; Note = $true }, @{ V = '7.5.4'; Note = $true }, @{ V = '7.6.0'; Note = $false }, @{ V = '7.7.1'; Note = $false }
+    ) {
+        $n = InModuleScope AITriad -Parameters @{ V = [version]$V } { param($V) Get-TopicSchemaListNote -Version $V }
+        if ($Note) { $n | Should -BeLike '*PowerShell 7.4 and 7.5 may report only the first schema problem; 7.6 and later list them all*' } else { $n | Should -Be '' }
+    }
+    It 'on a PowerShell that stops at the first record the reader line carries the note' {
+        if ($PSVersionTable.PSVersion -ge [version]'7.6') { Set-ItResult -Skipped -Because 'the note only appears before 7.6; the version cases above pin its text'; return }
+        $P = Join-Path $script:Dir 'one.json'
+        $t = [hashtable]($script:Valid | ConvertTo-Json -Depth 50 | ConvertFrom-Json -AsHashtable -Depth 50); $t.Remove('license')
+        ConvertTo-Json -InputObject $t -Depth 50 | Set-Content -LiteralPath $P -Encoding utf8
+        $e = try { InModuleScope AITriad -Parameters @{ P = $P } { param($P) Read-TopicManifest -Path $P }; $null } catch { $_ }
+        $e.Exception.Message | Should -BeLike '*may report only the first schema problem*'
     }
     It 'refuses a newer major' {
         $P = Join-Path $script:Dir 'newer.json'

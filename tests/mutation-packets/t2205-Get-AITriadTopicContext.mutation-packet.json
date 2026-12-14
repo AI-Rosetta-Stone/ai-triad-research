@@ -1,0 +1,21 @@
+{
+  "id": "g2205-getaitriadtopiccontext",
+  "file": "scripts/AITriad/Private/Get-AITriadTopicContext.ps1",
+  "function": "Get-AITriadTopicContext",
+  "qname": "Get-AITriadTopicContext",
+  "startLine": 14,
+  "endLine": 69,
+  "cc": 19,
+  "targetCc": 19,
+  "characterizationTest": null,
+  "ticket": "t/2205",
+  "issue": 1,
+  "fileBaseline": [
+    {
+      "function": "Get-AITriadTopicContext",
+      "startLine": 14,
+      "cc": 19
+    }
+  ],
+  "testCommand": "pwsh -NoProfile -Command \"Import-Module Pester -RequiredVersion 5.7.1; Invoke-Pester -Path tests/Get-AITriadTopicContext.Cache.Tests.ps1,tests/Update-TaxEmbeddings.TopicContext.Tests.ps1 -Output Minimal -CI\""
+}

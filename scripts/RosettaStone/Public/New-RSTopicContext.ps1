@@ -52,7 +52,7 @@ function New-RSTopicContext {
         $shown = (@($check.Issues | Select-Object -First 10 | ForEach-Object { if ($_.Path) { "$($_.Path): $($_.Message)" } else { $_.Message } })) -join '; '
         $codes = (@($check.Issues | ForEach-Object { $_.Code } | Select-Object -Unique)) -join ', '
         $rec = New-RSActionableError -Goal 'Build a topic context' `
-            -Problem "The manifest is not a valid topic manifest ($(@($check.Issues).Count) problem(s) [$codes]): $shown" `
+            -Problem "The manifest is not a valid topic manifest ($(@($check.Issues).Count) problem(s) [$codes]): $shown$(if ($check.Issues[0].Code -eq 'schema_invalid') { Get-RSSchemaListNote })" `
             -Location 'New-RSTopicContext' `
             -NextSteps @('Fix the manifest (see the topic schema, topic.schema.json); some schema lines can come from alternatives of the schema, not from separate defects', 'Or pass a valid fallback manifest together with -ValidityProblem, so the context is marked invalid for writes')
         $rec.Exception.Data['TopicCode'] = $check.Issues[0].Code

@@ -166,11 +166,25 @@ function Get-DataRoot {
     # falls back to the pre-t/3869 behaviour when unresolvable (non-git / PSGallery installs).
     # Normalize via GetFullPath so the returned path has no embedded '..' segments —
     # fine for file I/O but breaks path-string comparisons (mirrors Get-SourcesDir; t/2007).
-    $MainRoot = Get-WorktreeMainRoot -Path $script:RepoRoot
+    $MainRoot = Get-WorktreeMainRootCached -Path $script:RepoRoot
     if ($MainRoot) { $Anchor = $MainRoot }
     elseif ($script:DataConfigDir) { $Anchor = $script:DataConfigDir }
     else { $Anchor = Get-CodeRoot }
     return [System.IO.Path]::GetFullPath((Join-Path $Anchor $Root))
+}
+
+# Get-WorktreeMainRoot runs `git rev-parse` (about 30 ms), and Get-DataRoot / Get-SourcesDir call it on every call. The main checkout of a path does not move
+# during a session, so a found answer is kept per path for the life of the module (t/2205: a wrapped command asks for the topic context on each call).
+$script:WorktreeMainRootCache = @{}
+function Get-WorktreeMainRootCached {
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Path)
+    if ($script:WorktreeMainRootCache.ContainsKey($Path)) { return $script:WorktreeMainRootCache[$Path] }
+    $Root = Get-WorktreeMainRoot -Path $Path
+    # Only a FOUND root is kept: 'unresolvable' (git missing, a transient failure) is asked again next time, as before (PA t/2205 note).
+    if ($Root) { $script:WorktreeMainRootCache[$Path] = $Root }
+    $Root
 }
 
 function Get-TaxonomyDir {
@@ -213,7 +227,7 @@ function Get-SourcesDir {
         if ([System.IO.Path]::IsPathRooted($Root)) { return $Root }
         # t/3869: same anchor fix as Get-DataRoot — see its comment for why
         # $script:DataConfigDir/$script:RepoRoot is the wrong depth from a nested worktree.
-        $MainRoot = Get-WorktreeMainRoot -Path $script:RepoRoot
+        $MainRoot = Get-WorktreeMainRootCached -Path $script:RepoRoot
         if ($MainRoot) { return [System.IO.Path]::GetFullPath((Join-Path $MainRoot $Root)) }
         if ($script:DataConfigDir) { return [System.IO.Path]::GetFullPath((Join-Path $script:DataConfigDir $Root)) }
         return [System.IO.Path]::GetFullPath((Join-Path $script:RepoRoot $Root))

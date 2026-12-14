@@ -1859,8 +1859,8 @@
         "Get-Edge [[-Source] <string>] [-Target <string>] [-NodeId <string>] [-Type <string>] [-Status <string>] [-MinConfidence <double>] [-MaxConfidence <double>] [-Bidirectional <bool>] [-CrossPov <bool>] [-Strength <string>] [-Model <string>] [-Rationale <string>] [-DiscoveredAfter <string>] [-DiscoveredBefore <string>] [-SourcePov <string>] [-TargetPov <string>] [-Id <string>] [-Index <int>] [-First <int>] [-IncludeSuperseded] [-RepoRoot <string>] [<CommonParameters>]"
       ],
       "parameters": [
-        "Bidirectional:System.Nullable`1[[System.Boolean, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]] aliases=[] sets=[__AllParameterSets(m=False p=-2147483648 pipe=False/False rem=False)] checks=[]",
-        "CrossPov:System.Nullable`1[[System.Boolean, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]] aliases=[] sets=[__AllParameterSets(m=False p=-2147483648 pipe=False/False rem=False)] checks=[]",
+        "Bidirectional:System.Nullable`1[[System.Boolean, System.Private.CoreLib]] aliases=[] sets=[__AllParameterSets(m=False p=-2147483648 pipe=False/False rem=False)] checks=[]",
+        "CrossPov:System.Nullable`1[[System.Boolean, System.Private.CoreLib]] aliases=[] sets=[__AllParameterSets(m=False p=-2147483648 pipe=False/False rem=False)] checks=[]",
         "DiscoveredAfter:System.String aliases=[] sets=[__AllParameterSets(m=False p=-2147483648 pipe=False/False rem=False)] checks=[]",
         "DiscoveredBefore:System.String aliases=[] sets=[__AllParameterSets(m=False p=-2147483648 pipe=False/False rem=False)] checks=[]",
         "First:System.Int32 aliases=[] sets=[__AllParameterSets(m=False p=-2147483648 pipe=False/False rem=False)] checks=[] default=<0>",
@@ -5393,7 +5393,7 @@
         "BaselinePath:System.String aliases=[] sets=[__AllParameterSets(m=False p=1 pipe=False/False rem=False)] checks=[]",
         "FailOnViolation:System.Management.Automation.SwitchParameter aliases=[] sets=[__AllParameterSets(m=False p=-2147483648 pipe=False/False rem=False)] checks=[]",
         "Path:System.String aliases=[] sets=[__AllParameterSets(m=False p=0 pipe=False/False rem=False)] checks=[]",
-        "Threshold:System.Nullable`1[[System.Int32, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]] aliases=[] sets=[__AllParameterSets(m=False p=2 pipe=False/False rem=False)] checks=[]"
+        "Threshold:System.Nullable`1[[System.Int32, System.Private.CoreLib]] aliases=[] sets=[__AllParameterSets(m=False p=2 pipe=False/False rem=False)] checks=[]"
       ],
       "output_types": [
         "System.Management.Automation.PSObject"

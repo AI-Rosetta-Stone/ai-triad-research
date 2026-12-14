@@ -53,7 +53,8 @@ function Get-ParameterLine {
         elseif ($a -is [System.Management.Automation.AllowEmptyCollectionAttribute]) { 'AllowEmptyCollection' }
         elseif ($a -is [System.Management.Automation.ArgumentCompleterAttribute]) { 'ArgumentCompleter' }
     }
-    $type = $Meta.ParameterType.FullName
+    # A generic's FullName embeds the runtime's assembly identity (Nullable<bool> carries System.Private.CoreLib's Version=), which changes with the PowerShell build; the surface is the type, not the build (t/2212).
+    $type = $Meta.ParameterType.FullName -replace ', Version=[0-9.]+, Culture=[A-Za-z-]+, PublicKeyToken=(?:[0-9a-f]+|null)', ''
     "$($Meta.Name):$type aliases=[$(@($Meta.Aliases | Sort-Object) -join ',')] sets=[$($sets -join ' ')] checks=[$(@($checks | Sort-Object) -join ' ')]$(if ($Defaults.ContainsKey($Meta.Name)) { " default=<$($Defaults[$Meta.Name])>" })"
 }
 

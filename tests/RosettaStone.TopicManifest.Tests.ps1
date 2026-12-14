@@ -116,9 +116,15 @@ Describe 'Test-RSTopicManifest: the pack-format and schema-mismatch issues, exac
         $r = Test-RSTopicManifest -Manifest $m
         $r.Ok | Should -BeFalse
         @($r.Issues | Where-Object Code -eq 'schema_invalid').Count | Should -Be @($r.Issues).Count
-        @($r.Issues).Count | Should -BeGreaterOrEqual 2
-        ($r.Issues.Message -join "`n") | Should -BeLike "*at '/camps'*"
-        ($r.Issues.Message -join "`n") | Should -BeLike "*at '/topic/taxonomyDir'*"
+        # Test-Json lists every schema record from PowerShell 7.6; 7.4 stops at the first (DevOps Worker p/274#68: a probe on a simpler schema said 'several' on 7.4.22), so the
+        # multi-record assertions are keyed on the version, the same line the module's note uses. 7.4 and 7.5 are held to one issue with its location.
+        $multi = ($PSVersionTable.PSVersion -ge [version]'7.6')
+        @($r.Issues).Count | Should -BeGreaterOrEqual $(if ($multi) { 2 } else { 1 })
+        ($r.Issues.Message -join "`n") | Should -BeLike "*at '/*"
+        if ($multi) {
+            ($r.Issues.Message -join "`n") | Should -BeLike "*at '/camps'*"
+            ($r.Issues.Message -join "`n") | Should -BeLike "*at '/topic/taxonomyDir'*"
+        }
     }
     It 'more than ten schema records are capped at ten issues plus one that counts the rest' {
         $r = InModuleScope RosettaStone {
@@ -142,8 +148,28 @@ Describe 'Test-RSTopicManifest: the pack-format and schema-mismatch issues, exac
     It 'the context refusal lists every schema problem, not only the first' {
         $m = $script:Good2.Clone(); $m['camps'] = @($m['camps'][0]); $m['topic'] = $m['topic'].Clone(); $m['topic']['taxonomyDir'] = '../elsewhere'
         $e = try { $null = New-RSTopicContext -Manifest $m -DataRoot 'd'; $null } catch { $_ }
-        $e.Exception.Message | Should -BeLike "*at '/camps'*at '/topic/taxonomyDir'*"
+        # The order of Test-Json's records is not part of its contract (7.6 and 7.7 differ): assert that both are listed, in either order.
+        # Test-Json lists every schema record from PowerShell 7.6; 7.4 stops at the first (DevOps Worker p/274#68: a probe on a simpler schema said 'several' on 7.4.22), so the
+        # multi-record assertions are keyed on the version, the same line the module's note uses. 7.4 and 7.5 are held to one issue with its location.
+        $multi = ($PSVersionTable.PSVersion -ge [version]'7.6')
+        $e.Exception.Message | Should -BeLike "*at '/*"
         $e.Exception.Message | Should -BeLike '*alternatives of the schema*'
+        if ($multi) {
+            $e.Exception.Message | Should -BeLike "*at '/camps'*"
+            $e.Exception.Message | Should -BeLike "*at '/topic/taxonomyDir'*"
+        }
+    }
+    It 'the list note says 7.4 and 7.5 may report only the first schema problem, and is empty from 7.6 (TL p/37#1333)' -ForEach @(
+        @{ V = '7.4.22'; Note = $true }, @{ V = '7.5.4'; Note = $true }, @{ V = '7.6.0'; Note = $false }, @{ V = '7.7.1'; Note = $false }
+    ) {
+        $n = InModuleScope RosettaStone -Parameters @{ V = [version]$V } { param($V) Get-RSSchemaListNote -Version $V }
+        if ($Note) { $n | Should -BeLike '*PowerShell 7.4 and 7.5 may report only the first schema problem; 7.6 and later list them all*' } else { $n | Should -Be '' }
+    }
+    It 'on a PowerShell that stops at the first record the context refusal carries the note (a one-problem list is not "only one problem")' {
+        if ($PSVersionTable.PSVersion -ge [version]'7.6') { Set-ItResult -Skipped -Because 'the note only appears before 7.6; the version cases above pin its text'; return }
+        $m = $script:Good2.Clone(); $m.Remove('license')
+        $e = try { $null = New-RSTopicContext -Manifest $m -DataRoot 'd'; $null } catch { $_ }
+        $e.Exception.Message | Should -BeLike '*may report only the first schema problem*'
     }
     It 'a negative Test-Json result that raised no error is still schema_invalid, with the generic message' {
         $r = InModuleScope RosettaStone { Mock Test-Json { $false }; Test-RSTopicManifest -Manifest @{ packFormat = 1 } }
