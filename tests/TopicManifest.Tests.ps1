@@ -83,3 +83,15 @@ Describe 'Read-TopicManifest and the AI fallback' -Tag 'unit' {
         $Issues.Count | Should -Be 0 -Because (($Issues | ForEach-Object { "$($_.Code) $($_.Path)" }) -join '; ')
     }
 }
+
+Describe 'Test-TopicManifest forwards -SchemaPath to the platform validator (t/2130 slice a)' -Tag 'unit' {
+    It 'a schema file that cannot load is refused, so the wrapper did pass the path on' {
+        $Bad = Join-Path ([System.IO.Path]::GetTempPath()) "wrap-$([guid]::NewGuid().ToString('N')).json"
+        Set-Content -LiteralPath $Bad -Value '{"type":"bogus"}'
+        try {
+            $Code = InModuleScope AITriad -Parameters @{ B = $Bad } { param($B) try { $null = Test-TopicManifest -Manifest @{ packFormat = 1 } -SchemaPath $B; $null } catch { $_.Exception.Data['TopicCode'] } }
+            $Code | Should -Be 'schema_unloadable'
+        }
+        finally { Remove-Item -LiteralPath $Bad -Force -ErrorAction SilentlyContinue }
+    }
+}

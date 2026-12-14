@@ -92,6 +92,25 @@ Describe 'Test-RSTopicManifest: the pack-format and schema-mismatch issues, exac
         $r.Issues[0].Message | Should -Not -Be 'the manifest does not match the topic schema'
         $r.Issues[0].Message | Should -Not -BeNullOrEmpty
     }
+    It 'a positive Test-Json result that raised a mismatch error is still schema_invalid (a pass counts only when nothing was raised)' {
+        $r = InModuleScope RosettaStone {
+            Mock Test-Json { Write-Error -Message 'raised anyway' -ErrorId 'InvalidJsonAgainstSchemaDetailed'; $true }
+            Test-RSTopicManifest -Manifest @{ packFormat = 1 }
+        }
+        $r.Ok | Should -BeFalse
+        $r.Issues[0].Code | Should -Be 'schema_invalid'
+        $r.Issues[0].Message | Should -Be 'raised anyway'
+    }
+    It 'the schema is looked up in the module''s own schemas folder first' {
+        $own = Join-Path (Join-Path (Split-Path -Parent (Get-Module RosettaStone).Path) 'schemas') 'topic.schema.json'
+        $made = -not (Test-Path -LiteralPath $own)
+        try {
+            if ($made) { New-Item -ItemType Directory -Path (Split-Path -Parent $own) -Force | Out-Null; Set-Content -LiteralPath $own -Value '{}' }
+            $got = InModuleScope RosettaStone { Get-RSTopicSchemaPath }
+            [System.IO.Path]::GetFullPath($got) | Should -Be ([System.IO.Path]::GetFullPath($own))
+        }
+        finally { if ($made) { Remove-Item -LiteralPath (Split-Path -Parent $own) -Recurse -Force } }
+    }
     It 'a negative Test-Json result that raised no error is still schema_invalid, with the generic message' {
         $r = InModuleScope RosettaStone { Mock Test-Json { $false }; Test-RSTopicManifest -Manifest @{ packFormat = 1 } }
         $r.Ok | Should -BeFalse
