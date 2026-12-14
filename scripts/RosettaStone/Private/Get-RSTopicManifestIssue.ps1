@@ -23,7 +23,8 @@ function Get-RSTopicManifestIssue {
     if ($Manifest -isnot [System.Collections.IDictionary]) {
         return @(ConvertTo-RSTopicIssue 'manifest_not_object' '' 'the manifest must be a JSON object')
     }
-    $Table = [hashtable]$Manifest
+    # An ordered dictionary or another IDictionary is normalised through JSON (the validator walks hashtables); a hashtable is used as it is.
+    $Table = if ($Manifest -is [hashtable]) { $Manifest } else { ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $Manifest -Depth 50 -Compress) -AsHashtable -NoEnumerate -Depth 50 }
     if (-not $Table.ContainsKey('packFormat')) {
         return @(ConvertTo-RSTopicIssue 'pack_format_missing' '' 'packFormat is missing')
     }

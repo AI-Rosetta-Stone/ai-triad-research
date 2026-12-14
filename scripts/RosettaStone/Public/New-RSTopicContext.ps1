@@ -15,7 +15,7 @@ function New-RSTopicContext {
         that writes calls the private Assert-RSTopicContextValid. This module reads no environment variable and no config file: the caller
         (AITriad's Get-AITriadTopicContext for the AI pack) supplies every value.
     .PARAMETER Manifest
-        The topic manifest (a hashtable from topic.json or the built-in pack): needs a non-empty topic.id and a camps list.
+        The topic manifest (a hashtable from topic.json or the built-in pack). It must pass Test-RSTopicManifest: an invalid manifest is refused (ActionableError naming every problem code), never turned into a context.
     .PARAMETER DataRoot
         The topic's data root.
     .PARAMETER SourcesRoot
@@ -27,7 +27,7 @@ function New-RSTopicContext {
     .PARAMETER PromptRoot
         The folder that holds the pack's prompt files, the fallback a prompt lookup uses (default: none).
     .PARAMETER ValidityProblem
-        When set, the context is INVALID and carries this text (the first problem found in the topic's manifest); reads may use it, writes refuse it.
+        When set, the context is INVALID and carries this text: the caller substituted a fallback manifest for a pack manifest it could not use, and says why. Reads may use it, writes refuse it.
     .OUTPUTS
         PSCustomObject typed RosettaStone.TopicContext.
     #>
@@ -43,6 +43,21 @@ function New-RSTopicContext {
         [string]$ValidityProblem
     )
     Set-StrictMode -Version Latest
+
+    # The manifest must be valid, always (t/2130 slice b, PA t/2130#6): a context is built only from an Ok Test-RSTopicManifest. A caller that
+    # substitutes a fallback for a broken pack manifest passes the FALLBACK here and says so with -ValidityProblem; that, and only that, makes
+    # the context IsValid=$false.
+    $check = Test-RSTopicManifest -Manifest $Manifest
+    if (-not $check.Ok) {
+        $shown = (@($check.Issues | Select-Object -First 10 | ForEach-Object { if ($_.Path) { "$($_.Path): $($_.Message)" } else { $_.Message } })) -join '; '
+        $codes = (@($check.Issues | ForEach-Object { $_.Code } | Select-Object -Unique)) -join ', '
+        $rec = New-RSActionableError -Goal 'Build a topic context' `
+            -Problem "The manifest is not a valid topic manifest ($(@($check.Issues).Count) problem(s) [$codes]): $shown" `
+            -Location 'New-RSTopicContext' `
+            -NextSteps @('Fix the manifest (see the topic schema, topic.schema.json)', 'Or pass a valid fallback manifest together with -ValidityProblem, so the context is marked invalid for writes')
+        $rec.Exception.Data['TopicCode'] = $check.Issues[0].Code
+        throw $rec
+    }
 
     $topic = if ($Manifest.Contains('topic')) { $Manifest['topic'] } else { $null }
     $topicId = if ($topic -is [System.Collections.IDictionary] -and $topic.Contains('id')) { [string]$topic['id'] } else { '' }

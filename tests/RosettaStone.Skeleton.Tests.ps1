@@ -54,7 +54,7 @@ Describe 'RosettaStone: the topic context (t/2075 step 1b)' -Tag 'unit' {
     }
 
     It 'refuses a manifest with topic.id and NO camps key (an absent key is not an empty list)' {
-        { New-RSTopicContext -Manifest @{ topic = @{ id = 'z' } } -DataRoot 'x' } | Should -Throw '*not a topic manifest*'
+        { New-RSTopicContext -Manifest @{ topic = @{ id = 'z' } } -DataRoot 'x' } | Should -Throw '*not a valid topic manifest*'
     }
 
     It 'holds its OWN copy: editing the manifest you passed in afterwards does not change the context' {
@@ -71,22 +71,20 @@ Describe 'RosettaStone: the topic context (t/2075 step 1b)' -Tag 'unit' {
 
     It 'a ONE-element list and an EMPTY list stay arrays in the copy, and an ordered manifest stays ordered' {
         $m = script:Get-Manifest 'zoo'
-        $m['camps'] = @(@{ id = 'solo'; name = 'Solo'; taxonomyFile = 'solo.json' })
         $m['topic']['subtopics'] = @()
         $m['tags'] = @('only')
         $c = New-RSTopicContext -Manifest $m -DataRoot 'x'
         $out = $c.Manifest
-        , $out['camps'] | Should -BeOfType [object[]]
-        @($out['camps']).Count | Should -Be 1
-        $out['camps'][0]['id'] | Should -Be 'solo'
         , $out['topic']['subtopics'] | Should -BeOfType [object[]]
         $out['topic']['subtopics'].Count | Should -Be 0
         , $out['tags'] | Should -BeOfType [object[]]
         $out['tags'].Count | Should -Be 1
-        $o = [ordered]@{ topic = [ordered]@{ id = 'z' }; camps = @(@{ id = 'a' }); zeta = 1; alpha = 2 }
+        $o = [ordered]@{}
+        foreach ($k in (script:Get-Manifest 'zoo').Keys) { $o[$k] = (script:Get-Manifest 'zoo')[$k] }
+        $o['zeta'] = 1; $o['alpha'] = 2
         $oc = New-RSTopicContext -Manifest $o -DataRoot 'x'
         $oc.Manifest | Should -BeOfType [System.Collections.Specialized.OrderedDictionary]
-        @($oc.Manifest.Keys) | Should -Be @('topic', 'camps', 'zeta', 'alpha')
+        @($oc.Manifest.Keys)[-2..-1] | Should -Be @('zeta', 'alpha')
     }
 
     It 'a context needs a data root' {
@@ -95,8 +93,8 @@ Describe 'RosettaStone: the topic context (t/2075 step 1b)' -Tag 'unit' {
     }
 
     It 'refuses a manifest with no topic id or no camps' {
-        { New-RSTopicContext -Manifest @{ camps = @(@{ id = 'a' }) } -DataRoot 'x' } | Should -Throw '*not a topic manifest*'
-        { New-RSTopicContext -Manifest @{ topic = @{ id = 'z' }; camps = @() } -DataRoot 'x' } | Should -Throw '*not a topic manifest*'
+        { New-RSTopicContext -Manifest @{ camps = @(@{ id = 'a' }) } -DataRoot 'x' } | Should -Throw '*not a valid topic manifest*'
+        { New-RSTopicContext -Manifest @{ topic = @{ id = 'z' }; camps = @() } -DataRoot 'x' } | Should -Throw '*not a valid topic manifest*'
     }
 
     It 'validity is a property of the context: a context with a problem is INVALID, and a write refuses it while a read can still use it' {
@@ -131,15 +129,15 @@ Describe 'RosettaStone: the session default and the one resolver (PA t/1948#7 po
     }
 
     It 'two contexts in one session do not see each other''s camps or manifests' {
-        $mA = script:Get-Manifest 'topic-a'; $mA['camps'] = @(@{ id = 'red'; name = 'Red'; taxonomyFile = 'red.json' })
-        $mB = script:Get-Manifest 'topic-b'; $mB['camps'] = @(@{ id = 'blue'; name = 'Blue'; taxonomyFile = 'blue.json' })
+        $mA = script:Get-Manifest 'topic-a'; $mA['topic']['name'] = 'Red'
+        $mB = script:Get-Manifest 'topic-b'; $mB['topic']['name'] = 'Blue'
         $a = New-RSTopicContext -Manifest $mA -DataRoot 'a'
         $b = New-RSTopicContext -Manifest $mB -DataRoot 'b'
-        @($a.Manifest['camps'] | ForEach-Object { $_['id'] }) | Should -Be @('red')
-        @($b.Manifest['camps'] | ForEach-Object { $_['id'] }) | Should -Be @('blue')
+        $a.Manifest['topic']['name'] | Should -Be 'Red'
+        $b.Manifest['topic']['name'] | Should -Be 'Blue'
         Use-RSTopic -TopicContext $a
-        @((Resolve-RSTopicContext -TopicContext $b).Manifest['camps'] | ForEach-Object { $_['id'] }) | Should -Be @('blue')
-        @((Resolve-RSTopicContext).Manifest['camps'] | ForEach-Object { $_['id'] }) | Should -Be @('red')
+        (Resolve-RSTopicContext -TopicContext $b).Manifest['topic']['name'] | Should -Be 'Blue'
+        (Resolve-RSTopicContext).Manifest['topic']['name'] | Should -Be 'Red'
     }
 
     It 'Use-RSTopic -PassThru returns the context it set, and a null context is refused with the ActionableError' {

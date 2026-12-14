@@ -18,7 +18,7 @@ function Get-RSTopicContextFact {
     throw (New-RSActionableError -Goal 'Use a topic context' `
         -Problem 'The value is not a topic context that New-RSTopicContext built in this session (a look-alike object, a copy, or a context from a module that was since reloaded).' `
         -Location $Command `
-        -NextSteps @('Build one with New-RSTopicContext (or the AITriad wrapper''s Get-AITriadTopicContext)'))
+        -NextSteps @('Build one with New-RSTopicContext in this session, or use the context your application''s wrapper builds'))
 }
 
 function Register-RSTopicContextFact {
