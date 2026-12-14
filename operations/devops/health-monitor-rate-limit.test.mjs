@@ -34,7 +34,7 @@ export function stepsOf(job) {
     const i = lines.findIndex((x) => /^ {8}run: \|/.test(x));
     let run;
     if (i >= 0) { const out = []; for (let k = i + 1; k < lines.length && (/^ {10}/.test(lines[k]) || lines[k] === ''); k++) out.push(lines[k].slice(10)); run = out.join('\n').replace(/\s+$/, '') + '\n'; }
-    return { name: get('name'), id: get('id'), if: get('if'), run, shell: get('shell') };
+    return { name: get('name'), id: get('id'), if: get('if'), run, shell: get('shell'), raw: lines.join('\n') };
   });
 }
 const HEALTH_JOB = stepsOf(jobText(MONITOR, 'health-check', 'schedule-staleness'));
@@ -43,8 +43,10 @@ const stepNamed = (re) => { const s = HEALTH_JOB.find((x) => re.test(x.name ?? '
 // ---- the evaluator: `a == 'x' && b == 'y' && fromJson(ref).field` over a map of outputs ----
 export function evalIf(expr, ctx) {
   if (expr === undefined) return true; // no `if:` = success(): runs
+  expr = expr.replace(/^\$\{\{\s*/, '').replace(/\s*\}\}$/, '');
   const val = (ref) => ctx[ref] ?? '';
   return expr.split(' && ').every((term) => {
+    if (term.trim() === '!cancelled()') return true;
     let m = /^([\w.]+) == '([^']*)'$/.exec(term.trim());
     if (m) return val(m[1]) === m[2];
     m = /^fromJson\(([\w.]+)\)\.(\w+)$/.exec(term.trim());
@@ -113,7 +115,7 @@ test('t/1981: both workflows file the SAME alert issues: the three titles and th
     label: /labels: \['alert-escalated'\]/.test(t),
   });
   const a = grab(ALERT); const m = grab(jobText(MONITOR, 'health-check', 'schedule-staleness'));
-  assert.deepEqual(m.titles, ['GitHub rate-limit alert: /health unreachable', 'GitHub rate-limit alert: githubRateLimitRemaining missing from /health', 'GitHub rate-limit quota low on prod']);
+  assert.deepEqual(m.titles, ['GitHub rate-limit alert: /health unreachable', 'GitHub rate-limit alert: githubRateLimitRemaining invalid in /health', 'GitHub rate-limit alert: githubRateLimitRemaining missing from /health', 'GitHub rate-limit quota low on prod']);
   assert.deepEqual(m, a);
   assert.ok(m.label);
 });
@@ -288,4 +290,97 @@ test('t/1981 script: URL mode (the workflow_dispatch live-fire) is unchanged: on
     assert.deepEqual(kind(bad), ['health-check-failed', true]);
     assert.equal(sb.requests().length, 3);
   } finally { sb.done(); }
+});
+
+// =============== Security p/131#427: nothing from /health or the arguments reaches bash arithmetic or the alert text unchecked ===============
+const BT = String.fromCharCode(96);
+const DL = '$' + '{{';
+const bodyWith = (remaining, resetsAt = '2026-12-14T20:00:00.000Z') => JSON.stringify({ githubRateLimitRemaining: remaining, githubRateLimitResetsAt: resetsAt });
+function evalBody(sb, text, args = []) {
+  const f = path.join(sb.dir, 'b-' + Math.random().toString(36).slice(2) + '.json'); fs.writeFileSync(f, text);
+  return runScript(sb, ['--file', toBashPath(f), ...args]);
+}
+
+test('Security p/131#427 (1): a githubRateLimitRemaining that is an EXPRESSION never runs: a[$(touch X)] makes no file X and alerts as field-invalid', { skip }, () => {
+  const sb = sandbox();
+  try {
+    const XB = toBashPath(path.join(sb.dir, 'pwned-X'));
+    const cases = ['a[$(touch ' + XB + ')]', '$(touch ' + XB + ')', BT + 'touch ' + XB + BT, '1+$(touch ' + XB + ')', 'x[' + BT + 'touch ' + XB + BT + ']'];
+    for (const c of cases) {
+      const r = evalBody(sb, bodyWith(c));
+      assert.equal(r.status, 0, r.stderr);
+      assert.deepEqual(kind(r), ['field-invalid', true], c);
+      assert.ok(!r.stdout.includes('touch'), 'the value is not echoed: ' + r.stdout);
+      assert.equal(fs.readdirSync(sb.dir).includes('pwned-X'), false, 'no command ran for ' + c);
+    }
+  } finally { sb.done(); }
+});
+
+test('Security p/131#427 (1): anything that is not a plain whole count is field-invalid (expression, float, negative, leading zero, 16+ digits, object, array, bool); a real count still evaluates; missing is still field-missing', { skip }, () => {
+  const sb = sandbox();
+  try {
+    for (const v of ['1+1', '-5', '3000.5', '010', '08', ' 5', '5 ', '1e3', '0x10', '1234567890123456', 'NaN']) {
+      assert.deepEqual(kind(evalBody(sb, bodyWith(v))), ['field-invalid', true], JSON.stringify(v));
+    }
+    for (const v of [{ a: 1 }, [1], true, 3000.5, -5]) assert.deepEqual(kind(evalBody(sb, JSON.stringify({ githubRateLimitRemaining: v }))), ['field-invalid', true], JSON.stringify(v));
+    assert.deepEqual(kind(evalBody(sb, bodyWith(0))), ['quota-low', true], '0 remaining is a real count');
+    assert.deepEqual(kind(evalBody(sb, bodyWith('3000'))), ['healthy', false], 'a numeric STRING of digits is a count');
+    assert.deepEqual(kind(evalBody(sb, bodyWith(999999999999999))), ['healthy', false], '15 digits');
+    assert.deepEqual(kind(evalBody(sb, JSON.stringify({ status: 'ok' }))), ['field-missing', true]);
+    assert.deepEqual(kind(evalBody(sb, JSON.stringify({ githubRateLimitRemaining: null }))), ['field-missing', true]);
+  } finally { sb.done(); }
+});
+
+test('Security p/131#427 (1): a limit_ceiling that is not a whole number >= 1 is REFUSED (exit 2, nothing on stdout, nothing run); a valid one works', { skip }, () => {
+  const sb = sandbox();
+  try {
+    const XB = toBashPath(path.join(sb.dir, 'pwned-C'));
+    for (const c of ['abc', '0', '00', '-5', '1e3', '1.5', '0100', ' 5', '5000 ', '$(touch ' + XB + ')', 'a[$(touch ' + XB + ')]', '1234567890123456']) {
+      const r = evalBody(sb, bodyWith(3000), [c]);
+      assert.equal(r.status, 2, JSON.stringify(c) + ' ' + r.stdout);
+      assert.equal(r.stdout, '', 'nothing on stdout');
+      assert.match(r.stderr, /limit_ceiling must be a whole number of at least 1/);
+    }
+    assert.equal(fs.readdirSync(sb.dir).includes('pwned-C'), false, 'no command ran');
+    assert.equal(kind(evalBody(sb, bodyWith(3000), ['1']))[0], 'healthy', 'a ceiling of 1');
+    const u = runScript(sb, ['https://app.example/health', '0']);   // URL mode validates the ceiling too, before any request
+    assert.equal(u.status, 2); assert.deepEqual(sb.requests(), []);
+  } finally { sb.done(); }
+});
+
+test('Security p/131#427 (1): githubRateLimitResetsAt reaches the alert text only as an ISO-8601 timestamp; anything else is dropped with a WARN and the verdict stands', { skip }, () => {
+  const sb = sandbox();
+  try {
+    const XB = toBashPath(path.join(sb.dir, 'pwned-R'));
+    for (const v of ['$(touch ' + XB + ')', '"; touch x #', 'tomorrow', '2026-12-14 20:00:00', '2026-12-14T20:00:00Z; id']) {
+      const r = evalBody(sb, bodyWith(100, v));
+      assert.deepEqual(kind(r), ['quota-low', true], v);
+      assert.equal(parse(r).resetsAt, '', v); assert.ok(!r.stdout.includes('touch'));
+      assert.match(r.stderr, /not an ISO-8601 timestamp/);
+    }
+    for (const v of ['2026-12-14T20:00:00.000Z', '2026-12-14T20:00:00Z', '2026-12-14T20:00:00+05:30']) assert.equal(parse(evalBody(sb, bodyWith(100, v))).resetsAt, v);
+    assert.equal(fs.readdirSync(sb.dir).includes('pwned-R'), false);
+  } finally { sb.done(); }
+});
+
+test('Security p/131#427 (2): the github-script steps read the result from env (RESULT + JSON.parse(process.env.RESULT)); their script text holds no expression interpolation', () => {
+  const monitor = stepsOf(jobText(MONITOR, 'health-check', 'schedule-staleness')).find((s) => /File or update rate-limit alert/.test(s.name));
+  const alertWf = stepsOf(jobText(ALERT, 'check-rate-limit', null)).find((s) => /File or update alert issue/.test(s.name));
+  for (const [label, s, id] of [['health-monitor', monitor, 'ratelimit'], ['github-rate-limit-alert', alertWf, 'check']]) {
+    assert.ok(s, label);
+    const script = s.raw.slice(s.raw.indexOf('script: |'));
+    assert.ok(!script.includes(DL), label + ': no expression inside the script text');
+    assert.match(script, /JSON\.parse\(process\.env\.RESULT\)/);
+    assert.ok(s.raw.includes('env:\n          RESULT: ' + DL + ' steps.' + id + '.outputs.result }}'), label + ': the value arrives through env');
+  }
+});
+
+test('t/1981: the alert issue titles and bodies cover field-invalid in BOTH workflows; the recovery step still runs when an earlier rate-limit step failed', () => {
+  for (const text of [MONITOR, ALERT]) {
+    assert.match(text, /'field-invalid': 'GitHub rate-limit alert: githubRateLimitRemaining invalid in \/health'/);
+    assert.match(text, /kind === 'field-invalid'/);
+  }
+  const close = HEALTH_JOB.find((s) => /Auto-close resolved issues/.test(s.name));
+  assert.equal(evalIf(close.if, { 'steps.health.outputs.healthy': 'true' }), true);
+  assert.match(close.if, /!cancelled\(\)/, 'a failed rate-limit step does not skip the auto-close of a recovered health alert');
 });
