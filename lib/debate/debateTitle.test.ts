@@ -81,7 +81,8 @@ describe('draftDebateTitle: the fallback is never blank and always WARNs', () =>
   it.each([
     ['not JSON', 'sorry, here is a title'],
     ['an empty title', JSON.stringify({ title: '', description: 'One. Two.' })],
-    ['a 91-character title', JSON.stringify({ title: 'T'.repeat(91), description: 'One sentence. Two sentences.' })],
+    ['a 61-character single word (no boundary to cut at)', JSON.stringify({ title: 'T'.repeat(61), description: 'One sentence. Two sentences.' })],
+    ['a title that is only markup-free but cuts to under 12', JSON.stringify({ title: 'Short ' + 'W'.repeat(70), description: 'One sentence. Two sentences.' })],
     ['one sentence', JSON.stringify({ title: 'Ok', description: 'Only one sentence here.' })],
     ['five sentences', JSON.stringify({ title: 'Ok', description: 'One here. Two here. Three here. Four here. Five here.' })],
     ['a description over 600 characters', JSON.stringify({ title: 'Ok', description: ('Word '.repeat(60) + 'end. ').repeat(3) })],
@@ -157,6 +158,78 @@ describe('rejections the validator must keep (Quality p/132#286)', () => {
   it('sourceTitleOf needs 3 characters', () => {
     expect(sourceTitleOf('# ab\n\nbody')).toBeNull();
     expect(sourceTitleOf('# abc\n\nbody')).toBe('abc');
+  });
+});
+
+describe('title cap of 60: trim at a word boundary (t/2154)', () => {
+  const desc = 'One here. Two here.';
+  const words = (n: number) => Array.from({ length: n }, (_, i) => `word${i}`).join(' ');
+  it('the cap is 60', () => { expect(TITLE_MAX_CHARS).toBe(60); });
+  it('a title of 60 characters is unchanged; 61 is trimmed', () => {
+    const at60 = 'a'.repeat(30) + ' ' + 'b'.repeat(29);
+    expect(at60.length).toBe(60);
+    expect(validateDraft({ title: at60, description: desc })).toMatchObject({ ok: true, title: at60 });
+    const at61 = at60 + 'c';
+    expect(validateDraft({ title: at61, description: desc })).toMatchObject({ ok: true, title: 'a'.repeat(30) });
+  });
+  it('a word that ends exactly at 60 is kept when a space follows', () => {
+    const t = 'a'.repeat(30) + ' ' + 'b'.repeat(29) + ' tail';
+    expect(validateDraft({ title: t, description: desc })).toMatchObject({ ok: true, title: 'a'.repeat(30) + ' ' + 'b'.repeat(29) });
+  });
+  it('a 75-character reply is cut at the last word boundary within 60', () => {
+    const t = words(11); // 'word0 word1 ... word10', 74 chars
+    const v = validateDraft({ title: t, description: desc });
+    expect(v.ok).toBe(true);
+    if (v.ok) {
+      expect(v.title.length).toBeLessThanOrEqual(60);
+      expect(t.startsWith(v.title)).toBe(true);
+      expect(t.charAt(v.title.length)).toBe(' ');
+    }
+  });
+  it('trailing punctuation and dashes are stripped after the cut', () => {
+    const t = 'a'.repeat(30) + ', ' + 'b'.repeat(40);
+    expect(validateDraft({ title: t, description: desc })).toMatchObject({ ok: true, title: 'a'.repeat(30) });
+    const d = 'a'.repeat(30) + ' — ' + 'b'.repeat(40);
+    expect(validateDraft({ title: d, description: desc })).toMatchObject({ ok: true, title: 'a'.repeat(30) });
+  });
+  it('the 12-character floor: a cut leaving 12 passes, 11 falls back', () => {
+    const keep12 = 'a'.repeat(12) + ' ' + 'b'.repeat(60);
+    expect(validateDraft({ title: keep12, description: desc })).toMatchObject({ ok: true, title: 'a'.repeat(12) });
+    const keep11 = 'a'.repeat(11) + ' ' + 'b'.repeat(60);
+    expect(validateDraft({ title: keep11, description: desc }).ok).toBe(false);
+  });
+  it('a short title that was never cut is not held to the 12-character floor', () => {
+    expect(validateDraft({ title: 'AI', description: desc })).toMatchObject({ ok: true, title: 'AI' });
+  });
+  it('markup or a web address beyond the cut still falls back', () => {
+    expect(validateDraft({ title: words(9) + ' **bold** tail tail tail', description: desc }).ok).toBe(false);
+    expect(validateDraft({ title: words(10) + ' see www.example.com', description: desc }).ok).toBe(false);
+  });
+  it('draftDebateTitle: a long reply is trimmed and stays ai-drafted with no WARN', async () => {
+    const i = input({ generate: vi.fn(async () => JSON.stringify({ title: words(11), description: desc })) });
+    const out = await draftDebateTitle(i);
+    expect(out?.provenance).toBe('ai-drafted');
+    expect(out?.title.length).toBeLessThanOrEqual(60);
+    expect(i.warn).not.toHaveBeenCalled();
+  });
+  it('draftDebateTitle: too short after the cut, markup and empty each fall back with one WARN', async () => {
+    for (const title of ['Short ' + 'W'.repeat(70), '**' + words(11), '']) {
+      const i = input({ generate: vi.fn(async () => JSON.stringify({ title, description: desc })) });
+      expect((await draftDebateTitle(i))?.provenance).toBe('fallback');
+      expect(i.warn).toHaveBeenCalledTimes(1);
+    }
+  });
+  it('the fallback own-title and URL label are at most 60 characters', () => {
+    const own = fallbackTitle({ sourceType: 'url', sourceRef: URL_SRC, sourceContent: '# ' + words(14) });
+    expect(own.length).toBeLessThanOrEqual(60);
+    expect(own.startsWith('word0 word1')).toBe(true);
+    const oneWord = fallbackTitle({ sourceType: 'url', sourceRef: URL_SRC, sourceContent: '# ' + 'x'.repeat(100) });
+    expect(oneWord).toBe('x'.repeat(60));
+    const label = fallbackTitle({ sourceType: 'url', sourceRef: 'https://example.org/' + 'p/'.repeat(50), sourceContent: 'no heading' });
+    expect(label.length).toBeLessThanOrEqual(60);
+  });
+  it('the prompt asks for at most 60 characters', () => {
+    expect(documentTitlePrompt(null, 'body')).toContain('at most 60 characters');
   });
 });
 

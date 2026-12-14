@@ -15,7 +15,9 @@ import type { DebateSourceType } from './types/session.js';
 import { documentTitlePrompt } from './prompts/debateTitle.js';
 import { parseJsonRobust } from './helpers.js';
 
-export const TITLE_MAX_CHARS = 90;
+export const TITLE_MAX_CHARS = 60;
+/** A title trimmed to a word boundary that leaves fewer characters than this is not used (t/2154). */
+export const TITLE_MIN_TRIMMED_CHARS = 12;
 export const DESCRIPTION_MAX_CHARS = 600;
 export const DESCRIPTION_MIN_SENTENCES = 2;
 export const DESCRIPTION_MAX_SENTENCES = 4;
@@ -71,13 +73,27 @@ function fileLabel(path: string): string {
   return base.replace(/\.[A-Za-z0-9]{1,5}$/, '').replace(/[-_]+/g, ' ').trim() || path;
 }
 
+/**
+ * A title of at most TITLE_MAX_CHARS: unchanged when it fits, else cut at the last word boundary at or before the cap, with trailing
+ * full stops, commas, colons, semicolons and dashes stripped (t/2154). With no boundary before the cap (one long word) the result is
+ * '' so the caller falls back, unless `hard`, which cuts at the cap.
+ */
+export function cutTitle(title: string, hard = false): string {
+  if (title.length <= TITLE_MAX_CHARS) return title;
+  const head = title.slice(0, TITLE_MAX_CHARS);
+  const atBoundary = /\s/.test(title.charAt(TITLE_MAX_CHARS));
+  const lastSpace = head.search(/\s\S*$/);
+  const cut = atBoundary ? head : lastSpace > 0 ? head.slice(0, lastSpace) : hard ? head : '';
+  return cut.replace(/[\s.,:;\-–—]+$/, '');
+}
+
 /** The title when nothing was drafted: the source's own title, else the URL, else the file name. Never blank. */
 export function fallbackTitle(input: Pick<DebateTitleInput, 'sourceType' | 'sourceRef' | 'sourceContent'>): string {
   const own = sourceTitleOf(input.sourceContent);
-  if (own) return own.length > TITLE_MAX_CHARS ? own.slice(0, TITLE_MAX_CHARS - 1).trimEnd() + '…' : own;
+  if (own) return cutTitle(own, true);
   const ref = input.sourceRef.trim();
   const label = input.sourceType === 'url' ? urlLabel(ref) : fileLabel(ref);
-  return label || 'Untitled source';
+  return label ? cutTitle(label, true) : 'Untitled source';
 }
 
 const URL_PATTERN = /\bhttps?:\/\/|\bwww\.|\b[a-z0-9-]+\.(?:com|org|net|io|gov|edu|ai|co)\b\//i;
@@ -102,12 +118,17 @@ export function countSentences(text: string): number {
 export function validateDraft(raw: unknown): { ok: true; title: string; description: string } | { ok: false; problem: string } {
   const r = (raw ?? {}) as { title?: unknown; description?: unknown };
   if (typeof r.title !== 'string' || typeof r.description !== 'string') return { ok: false, problem: 'the reply has no string "title" and "description"' };
-  const title = r.title.trim().replace(/\.$/, '').trim();
+  const full = r.title.trim().replace(/\.$/, '').trim();
   const description = r.description.trim().replace(/\s*\n\s*/g, ' ');
-  if (title.length < 1 || title.length > TITLE_MAX_CHARS) return { ok: false, problem: `the title is ${title.length} characters (1 to ${TITLE_MAX_CHARS})` };
+  if (full.length < 1) return { ok: false, problem: 'the title is empty' };
   if (/[\r\n]/.test(r.title.trim())) return { ok: false, problem: 'the title has a line break' };
-  if (URL_PATTERN.test(title) || URL_PATTERN.test(description)) return { ok: false, problem: 'the reply contains a web address' };
-  if (MARKUP_PATTERN.test(title) || MARKUP_PATTERN.test(description)) return { ok: false, problem: 'the reply contains markup' };
+  if (URL_PATTERN.test(full) || URL_PATTERN.test(description)) return { ok: false, problem: 'the reply contains a web address' };
+  if (MARKUP_PATTERN.test(full) || MARKUP_PATTERN.test(description)) return { ok: false, problem: 'the reply contains markup' };
+  // An over-long title is trimmed at a word boundary, not rejected (t/2154); a trim that leaves too little falls back.
+  const title = cutTitle(full);
+  if (full.length > TITLE_MAX_CHARS && title.length < TITLE_MIN_TRIMMED_CHARS) {
+    return { ok: false, problem: `the title is ${full.length} characters and a word-boundary cut at ${TITLE_MAX_CHARS} leaves ${title.length} (need ${TITLE_MIN_TRIMMED_CHARS})` };
+  }
   if (description.length > DESCRIPTION_MAX_CHARS) return { ok: false, problem: `the description is ${description.length} characters (at most ${DESCRIPTION_MAX_CHARS})` };
   const sentences = countSentences(description);
   if (sentences < DESCRIPTION_MIN_SENTENCES || sentences > DESCRIPTION_MAX_SENTENCES) return { ok: false, problem: `the description has ${sentences} sentences (${DESCRIPTION_MIN_SENTENCES} to ${DESCRIPTION_MAX_SENTENCES})` };

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-export const DEBATE_TITLE_PROMPT_VERSION = 'debate-title-v1';
+export const DEBATE_TITLE_PROMPT_VERSION = 'debate-title-v2';
 
 /** The tags that fence the source in the prompt. A source that contains one is neutralised before it goes in (see `fenceSource`). */
 const FENCE_OPEN = '<source>';
@@ -29,7 +29,7 @@ ${FENCE_CLOSE}
 === END OF THE SOURCE ===
 
 Write:
-- "title": a readable title for the source, as a noun phrase, at most 90 characters, on one line. Not a web address and not the file name. No trailing full stop.
+- "title": a readable title for the source, as a noun phrase, at most 60 characters, on one line. Not a web address and not the file name. No trailing full stop.
 - "description": 2 to 4 sentences, in plain neutral language, saying what the source is and what it is about.
 
 Rules:
