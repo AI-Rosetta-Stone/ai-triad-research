@@ -33,6 +33,14 @@ describe('holdScrollAnchor', () => {
     holdScrollAnchor(() => { /* nothing moves */ });
     expect(scroller.scrollTop).toBe(500);
   });
+  it('the 1 px threshold: a drift of 0.5 px does not move the scroller, a drift of 1 px does', () => {
+    const scroller = document.querySelector('.debate-scroll-content') as HTMLElement;
+    scroller.scrollTop = 500;
+    holdScrollAnchor(() => { tops = { a: -300, b: 40.5 }; });
+    expect(scroller.scrollTop).toBe(500);
+    holdScrollAnchor(() => { tops = { a: -300, b: 41.5 }; }); // 1 px further
+    expect(scroller.scrollTop).toBe(501);
+  });
   it('runs the change even with no scroller on the page', () => {
     document.body.innerHTML = '';
     const change = vi.fn();

@@ -264,3 +264,16 @@ describe('t/2157: the Why line resolves its labels when THE TOPIC\'s taxonomy ha
     expect(lineOf(r.container, 'e1')).toBe('Why: 1 node,pro-beliefs-001 Resolved pro-beliefs-001'); // its own camps loaded: labels resolve
   });
 });
+
+describe('t/2157: the Why line names the first node in the order of the own Why tab of the card (Quality p/19#133)', () => {
+  it('a Situation listed first in taxonomy_refs does not lead; the BDI node does, and Desires come before Beliefs', () => {
+    const transcript = setDebate(i => (i === 1 ? { taxonomy_refs: [
+      { node_id: 'sit-001', label: 'A situation', relevance: 'r', relevance_score: 1 },
+      { node_id: 'acc-beliefs-093', label: 'A belief', relevance: 'r', relevance_score: 0.9 },
+      { node_id: 'saf-desires-001', label: 'A desire', relevance: 'r', relevance_score: 0.1 },
+    ] } : {}));
+    debateState.defaultDisplayTier = 'why';
+    const { container } = show(transcript);
+    expect(lineOf(container, 'e1')).toBe('Why: 3 nodes,saf-desires-001 A desire, +2 more');
+  });
+});
