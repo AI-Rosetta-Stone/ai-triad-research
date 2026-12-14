@@ -163,6 +163,18 @@ Describe 'Test-RSTopicManifest: the pack-format and schema-mismatch issues, exac
             $e.Exception.Message | Should -BeLike "*at '/topic/taxonomyDir'*"
         }
     }
+    It 'the list note says 7.4 and 7.5 may report only the first schema problem, and is empty from 7.6 (TL p/37#1333)' -ForEach @(
+        @{ V = '7.4.22'; Note = $true }, @{ V = '7.5.4'; Note = $true }, @{ V = '7.6.0'; Note = $false }, @{ V = '7.7.1'; Note = $false }
+    ) {
+        $n = InModuleScope RosettaStone -Parameters @{ V = [version]$V } { param($V) Get-RSSchemaListNote -Version $V }
+        if ($Note) { $n | Should -BeLike '*PowerShell 7.4 and 7.5 may report only the first schema problem; 7.6 and later list them all*' } else { $n | Should -Be '' }
+    }
+    It 'on a PowerShell that stops at the first record the context refusal carries the note (a one-problem list is not "only one problem")' {
+        if ($PSVersionTable.PSVersion -ge [version]'7.6') { Set-ItResult -Skipped -Because 'the note only appears before 7.6; the version cases above pin its text'; return }
+        $m = $script:Good2.Clone(); $m.Remove('license')
+        $e = try { $null = New-RSTopicContext -Manifest $m -DataRoot 'd'; $null } catch { $_ }
+        $e.Exception.Message | Should -BeLike '*may report only the first schema problem*'
+    }
     It 'a negative Test-Json result that raised no error is still schema_invalid, with the generic message' {
         $r = InModuleScope RosettaStone { Mock Test-Json { $false }; Test-RSTopicManifest -Manifest @{ packFormat = 1 } }
         $r.Ok | Should -BeFalse
