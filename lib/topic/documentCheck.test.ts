@@ -2,113 +2,20 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // @vitest-environment node
-// t/1968 schema slice: the manifest checks are at least as strict as the camp enums, patterns and required lists they replace.
-// The old schemas (taxonomy/schemas, at the commit before the schema edit) are the oracle: for each probe document, every camp-related
-// error ajv reports must also be a problem the manifest check reports at the same path, for the AI pack.
+// t/1968 schema slice: the manifest checks. This file needs no ajv, because the mutation gate installs only taxonomy-editor's packages
+// and runs this file as the packet's test; the strictness oracle against the old schemas (ajv) is documentCheck.oracle.test.ts.
 
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Ajv2020 } from 'ajv/dist/2020.js';
 import { describe, expect, it } from 'vitest';
 import { BUILTIN_AI_CONTEXT, BUILTIN_AI_MANIFEST, createTopicContext, parseTopicManifest } from './browser.js';
 import { checkConflictDocument, checkPovTaxonomyDocument, checkSituationsDocument, type TopicDocProblem } from './documentCheck.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const SCHEMAS = path.join(HERE, '..', '..', 'taxonomy', 'schemas');
-const OLD = path.join(HERE, '__fixtures__', 'schemas-before-t1968');
-
-/** The schema as it stood with the hard-coded camps: the fixture copy when the schema file has already been edited, else the file. */
-function loadOldSchema(name: string): Record<string, unknown> {
-  const fixture = path.join(OLD, name);
-  return JSON.parse(fs.readFileSync(fs.existsSync(fixture) ? fixture : path.join(SCHEMAS, name), 'utf8')) as Record<string, unknown>;
-}
-
 const CAMPS = BUILTIN_AI_CONTEXT.campKeys;
-
-interface AjvError { keyword: string; instancePath: string; params: Record<string, unknown> }
-
-/** The paths of the ajv errors that are about a camp: an enum or pattern on the camp-bearing fields, or the interpretations keys. */
-function campErrorPaths(schemaName: string, doc: unknown): string[] {
-  const ajv = new Ajv2020({ allErrors: true, strict: false });
-  const validate = ajv.compile(loadOldSchema(schemaName));
-  validate(doc);
-  const out: string[] = [];
-  for (const e of (validate.errors ?? []) as AjvError[]) {
-    const p = e.instancePath;
-    if (e.keyword === 'enum' && (p === '/pov' || /\/source_pov$/.test(p))) out.push(p);
-    else if (e.keyword === 'pattern' && /^\/nodes\/\d+\/id$/.test(p)) out.push(p);
-    else if (/^\/nodes\/\d+\/interpretations$/.test(p) && e.keyword === 'required' && CAMPS.includes(String(e.params.missingProperty))) out.push(p);
-    else if (/^\/nodes\/\d+\/interpretations$/.test(p) && e.keyword === 'additionalProperties') out.push(`${p}/${String(e.params.additionalProperty)}`);
-  }
-  return [...new Set(out)];
-}
-
 const paths = (problems: TopicDocProblem[]): string[] => problems.map((x) => x.path);
-
-function expectAtLeastAsStrict(schemaName: string, check: (doc: unknown) => TopicDocProblem[], doc: unknown, expectOldRejects: boolean): void {
-  const old = campErrorPaths(schemaName, doc);
-  if (expectOldRejects) expect(old, 'the probe must be something the old schema rejects, or it proves nothing').not.toEqual([]);
-  for (const p of old) expect(paths(check(doc)), `the old schema rejects ${p}; the manifest check must too`).toContain(p);
-}
-
-describe('checkPovTaxonomyDocument (pov-taxonomy.schema.json: pov enum, node id pattern)', () => {
-  const check = (doc: unknown) => checkPovTaxonomyDocument(BUILTIN_AI_CONTEXT, doc);
-  it.each(['accelerationist', 'safetyist', 'skeptic'])('accepts the AI camp %s, as the schema does', (pov) => {
-    expect(check({ pov })).toEqual([]);
-    expect(campErrorPaths('pov-taxonomy.schema.json', { pov })).toEqual([]);
-  });
-  it.each(['cc', 'Accelerationist', 'situations', '', 'skeptic '])('rejects the pov %j, at least where the schema does', (pov) => {
-    expectAtLeastAsStrict('pov-taxonomy.schema.json', check, { pov }, true);
-  });
-  const ids = ['acc-desires-001', 'saf-beliefs-12', 'skp-intentions-001', 'xyz-desires-001', 'acc-wishes-001', 'acc-desires-0012', 'cc-beliefs-001', 'sit-001', 'ACC-desires-001', ''];
-  it('rejects every node id the schema pattern rejects, and accepts every id it accepts', () => {
-    const doc = { nodes: ids.map((id) => ({ id })) };
-    const old = campErrorPaths('pov-taxonomy.schema.json', doc);
-    expect(old.length).toBeGreaterThan(0);
-    expect(paths(check(doc)).sort()).toEqual(old.sort()); // for ids alone the two agree exactly
-  });
-  it('leaves a document of the wrong shape to the schema, without throwing', () => {
-    for (const doc of [null, 7, 'x', [], { nodes: 'x' }, { nodes: [null, 3, {}] }]) expect(() => check(doc)).not.toThrow();
-    expect(check({ nodes: [null, 3, {}] })).toEqual([]);
-  });
-});
-
-describe('checkSituationsDocument (situations-taxonomy.schema.json: interpretations keys)', () => {
-  const check = (doc: unknown) => checkSituationsDocument(BUILTIN_AI_CONTEXT, doc);
-  const interp = (...keys: string[]) => Object.fromEntries(keys.map((k) => [k, 'x']));
-  it('accepts a situation interpreted by all three camps', () => {
-    expect(check({ nodes: [{ interpretations: interp(...CAMPS) }] })).toEqual([]);
-  });
-  it.each([
-    ['one camp missing', interp('accelerationist', 'safetyist')],
-    ['only one camp', interp('skeptic')],
-    ['no camp', {}],
-    ['an extra camp', interp(...CAMPS, 'cc')],
-    ['a foreign key instead of a camp', interp('accelerationist', 'safetyist', 'cc')],
-  ])('rejects %s, at least where the schema does', (_name, interpretations) => {
-    expectAtLeastAsStrict('situations-taxonomy.schema.json', check, { nodes: [{ interpretations }, { interpretations: interp(...CAMPS) }] }, true);
-  });
-  it('names the situation index in the path', () => {
-    expect(paths(check({ nodes: [{ interpretations: interp(...CAMPS) }, { interpretations: interp('skeptic') }] }))).toEqual(['/nodes/1/interpretations', '/nodes/1/interpretations']);
-  });
-});
-
-describe('checkConflictDocument (conflict.schema.json: qbaf graph source_pov)', () => {
-  const check = (doc: unknown) => checkConflictDocument(BUILTIN_AI_CONTEXT, doc);
-  const withPov = (...povs: string[]) => ({ qbaf: { graph: { nodes: povs.map((source_pov) => ({ source_pov })) } } });
-  it.each(['accelerationist', 'safetyist', 'skeptic', 'situations'])('accepts source_pov %s, as the schema does', (pov) => {
-    expect(check(withPov(pov))).toEqual([]);
-    expect(campErrorPaths('conflict.schema.json', withPov(pov))).toEqual([]);
-  });
-  it.each(['cc', 'Skeptic', '', 'acc'])('rejects source_pov %j, at least where the schema does', (pov) => {
-    expectAtLeastAsStrict('conflict.schema.json', check, withPov('skeptic', pov), true);
-  });
-  it('skips a conflict without a QBAF graph (it is optional in the schema)', () => {
-    expect(check({})).toEqual([]);
-    expect(check({ qbaf: {} })).toEqual([]);
-  });
-});
 
 describe('the checks follow the topic, not the AI camps', () => {
   const [acc, saf] = BUILTIN_AI_MANIFEST.camps;
@@ -136,5 +43,65 @@ describe('the real AI data passes the manifest checks (skipped when the data rep
   it.skipIf(!fs.existsSync(dir))('the three camp files and situations.json have no problems', () => {
     for (const camp of CAMPS) expect(checkPovTaxonomyDocument(BUILTIN_AI_CONTEXT, read(`${camp}.json`)), `${camp}.json`).toEqual([]);
     expect(checkSituationsDocument(BUILTIN_AI_CONTEXT, read('situations.json'))).toEqual([]);
+  });
+});
+
+describe('scripts/validate-schemas.mjs without the topic checks (gate-signal integrity, t/1968)', () => {
+  it('under plain node it reports "could not run" and exits 2, never a quieter pass', () => {
+    const root = path.join(HERE, '..', '..');
+    const r = spawnSync(process.execPath, [path.join(root, 'scripts', 'validate-schemas.mjs')], {
+      encoding: 'utf8',
+      windowsHide: true,
+      timeout: 60_000,
+      env: { ...process.env, NODE_PATH: path.join(root, 'taxonomy-editor', 'node_modules') },
+    });
+    expect(r.stderr).toContain('could not run');
+    expect(r.status).toBe(2);
+    expect(r.stdout).not.toContain('All files pass');
+  });
+});
+
+describe('documentCheck: exact messages and malformed documents (mutation-gate pins)', () => {
+  const camps = 'accelerationist|safetyist|skeptic';
+  it('says exactly what is wrong, with the path', () => {
+    expect(checkPovTaxonomyDocument(BUILTIN_AI_CONTEXT, { pov: 'cc', nodes: [{ id: 'cc-beliefs-001' }] })).toEqual([
+      { path: '/pov', message: `"cc" is not a camp of this topic (${camps})` },
+      { path: '/nodes/0/id', message: `"cc-beliefs-001" is not a node id of this topic (${BUILTIN_AI_CONTEXT.nodeIdPattern.source})` },
+    ]);
+    expect(checkSituationsDocument(BUILTIN_AI_CONTEXT, { nodes: [{ interpretations: { accelerationist: 'a', safetyist: 'b', cc: 'c' } }] })).toEqual([
+      { path: '/nodes/0/interpretations', message: 'has no interpretation for camp "skeptic"' },
+      { path: '/nodes/0/interpretations/cc', message: `"cc" is not a camp of this topic (${camps})` },
+    ]);
+    expect(checkConflictDocument(BUILTIN_AI_CONTEXT, { qbaf: { graph: { nodes: [{ source_pov: 'cc' }] } } })).toEqual([
+      { path: '/qbaf/graph/nodes/0/source_pov', message: `"cc" is not a camp of this topic or 'situations' (${camps}|situations)` },
+    ]);
+  });
+  it('a document that is not an object has no problems from these checks (the schema reports it), and nothing throws', () => {
+    for (const doc of [null, undefined, 7, 'x', true, []]) {
+      expect(checkPovTaxonomyDocument(BUILTIN_AI_CONTEXT, doc)).toEqual([]);
+      expect(checkSituationsDocument(BUILTIN_AI_CONTEXT, doc)).toEqual([]);
+      expect(checkConflictDocument(BUILTIN_AI_CONTEXT, doc)).toEqual([]);
+    }
+  });
+  it('malformed nodes and interpretations are skipped without throwing', () => {
+    expect(checkSituationsDocument(BUILTIN_AI_CONTEXT, { nodes: [null, 3, 'x', [], {}, { interpretations: 'x' }, { interpretations: null }, { interpretations: [] }] })).toEqual([]);
+    expect(checkConflictDocument(BUILTIN_AI_CONTEXT, { qbaf: { graph: { nodes: [null, 3, 'x', [], {}, { source_pov: 5 }] } } })).toEqual([]);
+    expect(checkConflictDocument(BUILTIN_AI_CONTEXT, { qbaf: { graph: 'x' } })).toEqual([]);
+    expect(checkConflictDocument(BUILTIN_AI_CONTEXT, { qbaf: 'x' })).toEqual([]);
+    expect(checkPovTaxonomyDocument(BUILTIN_AI_CONTEXT, { pov: 5, nodes: [null, { id: 5 }] })).toEqual([]);
+  });
+});
+
+describe('documentCheck: containers that are not arrays or objects (mutation-gate pins)', () => {
+  it('a nodes field that is not an array is skipped, not iterated', () => {
+    for (const nodes of ['x', 5, {}, null, true]) {
+      expect(checkPovTaxonomyDocument(BUILTIN_AI_CONTEXT, { pov: 'skeptic', nodes })).toEqual([]);
+      expect(checkSituationsDocument(BUILTIN_AI_CONTEXT, { nodes })).toEqual([]);
+      expect(checkConflictDocument(BUILTIN_AI_CONTEXT, { qbaf: { graph: { nodes } } })).toEqual([]);
+    }
+  });
+  it('a null qbaf or graph is skipped without throwing', () => {
+    expect(checkConflictDocument(BUILTIN_AI_CONTEXT, { qbaf: null })).toEqual([]);
+    expect(checkConflictDocument(BUILTIN_AI_CONTEXT, { qbaf: { graph: null } })).toEqual([]);
   });
 });
