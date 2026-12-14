@@ -1,0 +1,15 @@
+{
+  "id": "g1971s2-fileIO-e",
+  "file": "taxonomy-editor/src/main/fileIO.ts",
+  "function": "range",
+  "qname": "range",
+  "startLine": 1468,
+  "endLine": 1480,
+  "cc": 10,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/1971",
+  "issue": 2,
+  "fileBaseline": [],
+  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run src/main"
+}

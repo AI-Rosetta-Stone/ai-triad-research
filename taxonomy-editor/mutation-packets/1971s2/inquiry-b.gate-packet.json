@@ -1,0 +1,15 @@
+{
+  "id": "g1971s2-inquiry-b",
+  "file": "taxonomy-editor/src/main/ipc/inquiryHandlers.ts",
+  "function": "range",
+  "qname": "range",
+  "startLine": 336,
+  "endLine": 425,
+  "cc": 10,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/1971",
+  "issue": 2,
+  "fileBaseline": [],
+  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run src/main"
+}
