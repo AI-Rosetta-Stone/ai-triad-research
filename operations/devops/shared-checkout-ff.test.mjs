@@ -1231,3 +1231,74 @@ test('p/131#420 (5) run: a notice that would let a second run take over a LIVE l
     assert.equal(dry.out.action, 'dry-run');
   } finally { L.done(); }
 });
+
+// ---- Quality p/119#398 on #7169 ----
+test('Quality (1): a lock that cannot be WRITTEN for any reason but "it exists" (EACCES, ENOSPC, EROFS) THROWS: a lock that cannot be taken is no reason to run', () => {
+  const L = lockDir();
+  try {
+    for (const code of ['EACCES', 'ENOSPC', 'EROFS', 'EPERM']) {
+      const fsApi = { ...fs, writeFileSync: () => { const e = new Error(code + ': cannot write'); e.code = code; throw e; } };
+      assert.throws(() => acquireFfLock(L.file, { fsApi, pid: 1, isAlive: () => true }), (e) => e.code === code, code);
+    }
+    // and the run itself does not go ahead: no notice, no merge
+    const w = world(); const app = fakeApp();
+    const lock = { file: L.file, pid: 1, isAlive: () => true, now: () => Date.now(), fsApi: { ...fs, writeFileSync: () => { const e = new Error('EACCES: nope'); e.code = 'EACCES'; throw e; } } };
+    assert.throws(() => acquireFfLock(lock.file, lock), /EACCES/);
+  } finally { L.done(); }
+});
+
+test('Quality (2): a YOUNG lock whose owner cannot be read as a live-or-dead pid ({} with no pid, empty, half-written, a string pid) is BUSY, never "dead": nobody takes it over; once it is past the ttl or far in the future it is stale', () => {
+  const L = lockDir();
+  try {
+    fs.mkdirSync(path.dirname(L.file), { recursive: true });
+    for (const body of ['{}', '', '{"pid":', '{"pid":"12"}', '{"pid":null,"at":"x"}', '[]', 'null', 'garbage']) {
+      fs.writeFileSync(L.file, body);
+      const warns = [];
+      const r = acquireFfLock(L.file, { pid: 222, isAlive: () => false, warn: (m) => warns.push(m) });
+      assert.equal(r.ok, false, JSON.stringify(body) + ': young + unreadable owner = busy (isAlive is never even asked about a pid that is not there)');
+      assert.deepEqual(warns, [], JSON.stringify(body)); assert.equal(fs.readFileSync(L.file, 'utf8'), body, 'left untouched');
+    }
+    // the same bodies are stale when OLD (past the ttl) ...
+    fs.writeFileSync(L.file, '{}');
+    assert.deepEqual(acquireFfLock(L.file, { pid: 333, isAlive: () => true, now: () => Date.now() + FF_LOCK_TTL_MS + 1000, warn: () => {} }), { ok: true });
+    // ... and when dated far in the FUTURE (Security (3): the clock moved), young-looking or not
+    fs.unlinkSync(L.file); fs.writeFileSync(L.file, '');
+    const future = new Date(Date.now() + 3 * 3600 * 1000);
+    fs.utimesSync(L.file, future, future);
+    const warns = [];
+    assert.deepEqual(acquireFfLock(L.file, { pid: 444, isAlive: () => true, warn: (m) => warns.push(m) }), { ok: true });
+    assert.match(warns[0], /its time is in the future/);
+  } finally { L.done(); }
+});
+
+test('Quality (3): a lock whose age is EXACTLY the ttl is stale (the boundary: age < ttl is young, age == ttl is not); one millisecond younger is busy', () => {
+  const L = lockDir();
+  try {
+    fs.mkdirSync(path.dirname(L.file), { recursive: true });
+    fs.writeFileSync(L.file, JSON.stringify({ pid: 111, at: 'x' }));
+    const mtime = fs.statSync(L.file).mtimeMs;
+    const young = acquireFfLock(L.file, { pid: 222, isAlive: () => true, ttlMs: 60000, now: () => mtime + 60000 - 1, warn: () => {} });
+    assert.equal(young.ok, false, 'ttl - 1 ms: busy');
+    const warns = [];
+    assert.deepEqual(acquireFfLock(L.file, { pid: 222, isAlive: () => true, ttlMs: 60000, now: () => mtime + 60000, warn: (m) => warns.push(m) }), { ok: true }, 'age == ttl: stale');
+    assert.match(warns[0], /1 min old, ttl 1 min/);
+  } finally { L.done(); }
+});
+
+test('Quality (4): the busy line says another run is waiting, names the owner pid (or ? when it cannot be read) and its age in SECONDS', async () => {
+  const L = lockDir();
+  try {
+    fs.mkdirSync(path.dirname(L.file), { recursive: true });
+    fs.writeFileSync(L.file, JSON.stringify({ pid: 4242, at: 'x' }));
+    const m = fs.statSync(L.file).mtimeMs;
+    const lock = { file: L.file, pid: 1, isAlive: () => true, now: () => m + 90 * 1000 };
+    const busy = await go(world(), fakeApp(), { depsExtra: { lock } });
+    assert.equal(busy.out.action, 'busy');
+    assert.ok(busy.logs.some((l) => l === `another ff run is waiting (lock ${L.file}, owner pid 4242, 90 s old); this run sent no notice and moved nothing`), busy.logs.join('\n'));
+    fs.writeFileSync(L.file, '{}');
+    const m2 = fs.statSync(L.file).mtimeMs;
+    const unreadable = await go(world(), fakeApp(), { depsExtra: { lock: { ...lock, now: () => m2 + 5000 } } });
+    assert.equal(unreadable.out.action, 'busy'); assert.deepEqual(unreadable.out.owner, {}, 'the parsed body is reported as read');
+    assert.ok(unreadable.logs.some((l) => /owner pid \?, 5 s old/.test(l)), unreadable.logs.join('\n'));
+  } finally { L.done(); }
+});
