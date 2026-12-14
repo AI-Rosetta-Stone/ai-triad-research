@@ -9,13 +9,14 @@
     CompanyName       = 'Snover International Consulting LLC'
     Copyright         = '(c) 2026 Snover International Consulting LLC. All rights reserved.'
     Description       = 'Rosetta Stone platform commands: topic-neutral research tooling that works on a topic context (t/2075).'
-    PowerShellVersion = '7.0'
+    PowerShellVersion = '7.4'
 
     # Every exported name carries the RS noun prefix (TL t/1948#5) and none names the AI topic (a test pins both).
     FunctionsToExport = @(
         'New-RSTopicContext'
         'Resolve-RSTopicContext'
         'Test-RSTaxonomyDir'
+        'Test-RSTopicManifest'
         'Update-RSTaxEmbeddings'
         'Use-RSTopic'
     )

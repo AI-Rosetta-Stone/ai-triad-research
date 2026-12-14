@@ -27,6 +27,7 @@ import * as ai from '../ai/aiBackends.js';
 import { getPovDoctrinalBoundaries } from '../../../../lib/debate/poverInfo.js';
 import { resolvePoverInfo } from '../../../../lib/debate/soulDocLoader.js';
 import { getAssembledCorpus } from './corpusAssemblyCache.js';
+import { isCampKey } from '../topicCamps.js';
 import {
   selectRelevantTaxonomy,
   type ANClaimInput,
@@ -35,8 +36,7 @@ import type { TagSelection } from '../../../../lib/debate/types/session.js';
 import type { SpeakerId } from '../../../../lib/debate/types.js';
 
 // The debate speaker's camp — the request `pov` is the full POV file name (matches the client's
-// state[pov] read + POVER_INFO.pov). Situations ('cc') nodes are always loaded alongside.
-const POV_FILE_KEYS = new Set(['accelerationist', 'safetyist', 'skeptic']);
+// state[pov] read + POVER_INFO.pov). Situations ('cc') nodes are always loaded alongside. Which names are camps comes from the topic context (t/1969 S3).
 
 interface RelevantNodesBody {
   pov: string;
@@ -74,14 +74,15 @@ function requestError(b: { topic?: unknown; recentTranscript?: unknown; minPerCa
   return null;
 }
 
-export function registerRelevantNodesRoutes(r: Router, _ctx: ServerCtx): void {
+export function registerRelevantNodesRoutes(r: Router, ctx: ServerCtx): void {
   const { post } = r;
 
   post('/api/taxonomy/relevant-nodes', async (_req, res, body) => {
     try {
       const b = (body ?? {}) as RelevantNodesBody;
       const { pov, topic, recentTranscript } = b;
-      if (!POV_FILE_KEYS.has(pov)) { error(res, `Invalid or missing pov (expected accelerationist|safetyist|skeptic)`, 400); return; }
+      const campTopic = await ctx.topic.current(); // once per request (t/1969 S3); `topic` is the debate topic string
+      if (!isCampKey(campTopic, pov)) { error(res, `Invalid or missing pov (expected ${campTopic.campKeyList('|')})`, 400); return; }
       const requestErr = requestError(b);
       if (requestErr) { error(res, requestErr, 400); return; }
 

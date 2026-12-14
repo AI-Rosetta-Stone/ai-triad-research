@@ -72,6 +72,29 @@ Describe 'a missing install file is an install problem, not a pack problem (t/21
         $err.Exception.Message | Should -Not -BeLike '*is invalid*'
     }
 
+    It 'an unusable topic schema is refused on a read AND on a write, never softened into "topic.json is invalid" (t/2130, PA p/474#69)' {
+        $root = Join-Path ([System.IO.Path]::GetTempPath()) "badsch-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        New-Item -ItemType Directory -Path $root | Out-Null
+        $manifest = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '..' 'lib' 'topic' 'builtin-ai-manifest.json')
+        [System.IO.File]::WriteAllText((Join-Path $root 'topic.json'), $manifest)
+        $bad = Join-Path $root 'bogus.schema.json'
+        [System.IO.File]::WriteAllText($bad, '{"type":"bogus"}')
+        $errs = InModuleScope AITriad -Parameters @{ R = $root; B = $bad } {
+            param($R, $B)
+            $script:TopicManifestReadCache = @{}; $script:TopicManifestReadWarned = [System.Collections.Generic.HashSet[string]]::new()
+            Mock Get-TopicSchemaPath { $B }
+            $read = try { $null = Get-AITriadTopicManifestForRead -DataRoot $R 3>$null; $null } catch { $_ }
+            $write = try { $null = Get-TopicPovFileMap -DataRoot $R 3>$null; $null } catch { $_ }
+            @($read, $write)
+        }
+        foreach ($e in $errs) {
+            $e | Should -Not -BeNullOrEmpty
+            $e.Exception.Data['TopicCode'] | Should -Be 'schema_unloadable'
+            $e.Exception.Message | Should -BeLike '*This is not a problem with topic.json*'
+            $e.Exception.Message | Should -Not -BeLike '*Fix topic.json*'
+        }
+    }
+
     It 'a missing built-in manifest is refused as an install problem too' {
         $root = Join-Path ([System.IO.Path]::GetTempPath()) "nobi-$([guid]::NewGuid().ToString('N').Substring(0,8))"
         New-Item -ItemType Directory -Path $root | Out-Null

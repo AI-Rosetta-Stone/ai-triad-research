@@ -1,0 +1,31 @@
+{
+  "_schema_version": "1.0.0",
+  "_doc": "Fixture situations of orchard-trade.",
+  "last_modified": "2026-01-01",
+  "nodes": [
+    {
+      "id": "sit-001",
+      "label": "Orchard Trade situation 1",
+      "description": "An invented contested concept 1 of orchard-trade.",
+      "interpretations": {
+        "grower": "How the Grower camp reads this situation.",
+        "broker": "How the Broker camp reads this situation.",
+        "critic": "How the Critic camp reads this situation."
+      },
+      "linked_nodes": [],
+      "conflict_ids": []
+    },
+    {
+      "id": "sit-002",
+      "label": "Orchard Trade situation 2",
+      "description": "An invented contested concept 2 of orchard-trade.",
+      "interpretations": {
+        "grower": "How the Grower camp reads this situation.",
+        "broker": "How the Broker camp reads this situation.",
+        "critic": "How the Critic camp reads this situation."
+      },
+      "linked_nodes": [],
+      "conflict_ids": []
+    }
+  ]
+}

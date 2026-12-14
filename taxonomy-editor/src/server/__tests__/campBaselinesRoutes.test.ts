@@ -24,13 +24,14 @@ import { registerAttributionRoutes } from '../routes/attribution.js';
 import { registerRelevantNodesRoutes } from '../routes/relevantNodes.js';
 import { registerOrganizationsRoutes } from '../routes/organizations.js';
 import type { ServerCtx } from '../routes/context.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 
 const VALID = ['accelerationist', 'safetyist', 'skeptic'];
 const INVALID = ['situations', 'cross-cutting', 'acc', 'saf', 'skp', 'cc', 'Accelerationist', 'centrist', '', undefined, null, 7];
 
 async function call(register: (r: ReturnType<typeof createRouter>, c: ServerCtx) => void, method: string, pattern: string, url: string, body?: unknown): Promise<{ status: number; body: any }> {
   const routes: { method: string; path: string; handler: Handler }[] = [];
-  register(createRouter(routes), {} as ServerCtx);
+  register(createRouter(routes), { topic: { current: async () => BUILTIN_AI_CONTEXT, stats: () => ({}) } } as unknown as ServerCtx);
   const route = routes.find((r) => r.method === method && r.path === pattern)!;
   const req = { url, method, headers: {} } as unknown as IncomingMessage;
   let status = 200; let out: unknown;

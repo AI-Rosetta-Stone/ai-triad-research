@@ -53,6 +53,17 @@ describe('read-time projection of stored community items (t/940)', () => {
     expect(vi.mocked(log.server.info).mock.calls.some(c => String(c[1]).includes('non-allowlisted'))).toBe(true);
   });
 
+  it('a stored debate whose topic carries a drafted title keeps the title and its provenance but not the model id (t/2150)', async () => {
+    put('debates', 'debate-', 'd3', {
+      id: 'd3', title: 'T', created_at: 'a', updated_at: 'b', phase: 'complete', transcript: [],
+      topic: { original: 'Q', final: 'Q', background: 'PRIVATE_BG', title: 'A short title', title_provenance: 'ai-drafted', title_model: 'PRIVATE_TITLE_MODEL' },
+      community_metadata: META,
+    });
+    const item = await loadCommunityItem('debates', 'd3') as { topic: Record<string, unknown> };
+    expect(item.topic).toEqual({ original: 'Q', final: 'Q', title: 'A short title', title_provenance: 'ai-drafted' });
+    expect(JSON.stringify(item)).not.toMatch(/PRIVATE_/);
+  });
+
   it('a blob with synthesis keeps the projected synthesis (not the taxonomy keys or nested model)', async () => {
     put('debates', 'debate-', 'd2', {
       id: 'd2', title: 'T', created_at: 'a', updated_at: 'b', phase: 'complete',

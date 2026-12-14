@@ -232,7 +232,7 @@ Invoke-TaxEditorInfraApply -Sha <full sha of origin/main> -Go 't/N#M'
 | Signal | Latency | Scope |
 |---|---|---|
 | Deploy acceptance tests | 0 (pre-traffic) | Server health, API layer, data, frontend |
-| Health monitor cron | ≤ 15 min | /health + /api/data/available |
+| Health monitor cron | ≤ 30 min | /health + /api/data/available |
 | Flight recorder | Continuous | Client-side errors (requires user to submit) |
 | Manual observation | Variable | Everything else |
 

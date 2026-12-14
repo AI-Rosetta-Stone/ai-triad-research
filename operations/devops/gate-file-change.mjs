@@ -217,6 +217,7 @@ export const VERDICT_SCRIPTS = [
   'lib/eslint-rules/complexity-baseline.json', // taxonomy-editor complexity-budget baseline
   'lib/eslint-rules/lib-complexity-baseline.json', // lib complexity-budget baseline
   'lib/eslint-rules/bare-throw-baseline.json', // no-bare-throw baseline (lib and taxonomy-editor)
+  'workflow-app/complexity-baseline.json', // workflow-app complexity-budget baseline
   'taxonomy-editor/eslint-rules/scroll-ancestors-baseline.json', // no-scroll-ancestors baseline
   'summary-viewer/complexity-baseline.json', // summary-viewer complexity-budget baseline
   'scripts/complexity-baseline.json', // PowerShell complexity budget baseline, scripts/ (warn-first)
@@ -230,8 +231,10 @@ export const VERDICT_SCRIPTS = [
   // name. No workflow names them, so neither walk can see them; listed by hand.
   'lib/eslint.config.mjs', // ci.yml lib-lint (pnpm run lint in lib/)
   'summary-viewer/eslint.config.mjs', // ci.yml lint matrix (matrix.app)
+  'workflow-app/eslint.config.mjs', // ci.yml lint matrix (matrix.app)
   'taxonomy-editor/eslint.config.mjs', // ci.yml lint matrix (matrix.app)
   'summary-viewer/vitest.config.ts', // test include/exclude for the summary-viewer vitest run
+  'workflow-app/vitest.config.mts', // test include/exclude for the workflow-app vitest run
 ];
 
 // t/543: repo files the required-check workflows name, or protected scripts load, that are product

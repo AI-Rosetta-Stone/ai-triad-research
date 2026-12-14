@@ -35,6 +35,8 @@ function Show-AITriadHelp {
         Show-SummaryViewer
     .LINK
         Show-TaxonomyEditor
+    .LINK
+        Show-WorkflowRunner
     #>
     [CmdletBinding()]
     param(
@@ -188,7 +190,7 @@ function Show-AITriadHelp {
         # Apps & Utilities
         'Show-AITriadHelp' = 'Apps & Utilities'
         'Show-SummaryViewer' = 'Apps & Utilities'; 'Show-TaxonomyEditor' = 'Apps & Utilities'
-        'Convert-MD2PDF' = 'Apps & Utilities'
+        'Show-WorkflowRunner' = 'Apps & Utilities'; 'Convert-MD2PDF' = 'Apps & Utilities'
         'Repair-Markdown' = 'Apps & Utilities'; 'Show-Markdown' = 'Apps & Utilities'
         'Show-OSSLicenses' = 'Apps & Utilities'; 'Get-AITSBOM' = 'Apps & Utilities'
         'Invoke-PIIAudit' = 'Apps & Utilities'

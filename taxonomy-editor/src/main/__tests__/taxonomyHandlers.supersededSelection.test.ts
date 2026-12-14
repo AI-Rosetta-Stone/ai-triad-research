@@ -18,6 +18,7 @@ const h = vi.hoisted(() => ({
   handlers: new Map<string, (...a: unknown[]) => unknown>(),
   povFileNodes: [] as unknown[],
   reads: [] as { ctx: unknown; pov: string }[],
+  embeddingsCtx: [] as unknown[],
   writes: [] as { ctx: unknown; pov: string; data: unknown }[],
   lastSelectArgs: undefined as { povNodes?: { id: string }[] } | undefined,
   lastAssembleArgs: undefined as { pov?: string; povNodes?: { id: string }[] } | undefined,
@@ -38,7 +39,7 @@ vi.mock('../fileIO.js', () => {
     getActiveTaxonomyDirName: stub, setActiveTaxonomyDir: stub, buildNodeSourceIndex: stub,
     buildPolicySourceIndexFor: stub, readPolicyRegistry: (): unknown => ({ policies: [] }),
     readAggregatedCruxes: stub, readLineageCategories: (): unknown => ({ mapping: {} }),
-    readLineageEnrichments: stub, loadSyntheticCorpus: stub, loadSyntheticEmbeddings: (): null => null,
+    readLineageEnrichments: stub, loadSyntheticCorpus: stub, loadSyntheticEmbeddings: (ctx: unknown): null => { h.embeddingsCtx.push(ctx); return null; },
     updateSyntheticEmbeddings: stub,
     getDataRootPath: (): string => '/tmp', loadDataConfig: (): { taxonomy_dir: string } => ({ taxonomy_dir: 'x' }),
   };
@@ -89,6 +90,7 @@ beforeEach(() => {
   h.lastSelectArgs = undefined;
   h.lastAssembleArgs = undefined;
   h.reads = [];
+  h.embeddingsCtx = [];
   h.writes = [];
   registerTaxonomyHandlers(BUILTIN_AI_CONTEXT);
 });
@@ -174,5 +176,26 @@ describe('the pov guard of fetch-relevant-nodes and compute-attribution names th
     // the list is the two camps of this context, not the built-in three
     expect(listed).not.toContain('skeptic');
     expect(listed).toContain(BUILTIN_AI_MANIFEST.camps[0].key);
+  });
+});
+
+describe('fetch-relevant-nodes and compute-attribution load the synthetic embeddings of their own context (t/2192, Quality p/128#43)', () => {
+  // The camp KEYS stay the built-in ones (lib/debate's own tables need them); only a prefix differs, so the handlers run to the end.
+  const prefixed = createTopicContext({
+    ...BUILTIN_AI_MANIFEST, camps: [{ ...BUILTIN_AI_MANIFEST.camps[0], prefix: 'xyz' }, BUILTIN_AI_MANIFEST.camps[1], BUILTIN_AI_MANIFEST.camps[2]],
+  } as unknown as TopicManifest, { packRoot: '<test>' });
+
+  it.each([
+    ['fetch-relevant-nodes', { pov: 'accelerationist', topic: 't', recentTranscript: 'r' }],
+    ['compute-attribution', { pov: 'accelerationist', claims: [{ id: 'claim-1' }] }],
+  ])('%s passes the registered context to loadSyntheticEmbeddings', async (channel, payload) => {
+    h.handlers.clear();
+    registerTaxonomyHandlers(prefixed);
+    h.embeddingsCtx = [];
+    const fn = h.handlers.get(channel);
+    if (!fn) throw new Error(`${channel} not registered`);
+    await fn({ sender: {} }, payload);
+    expect(h.embeddingsCtx.length).toBeGreaterThan(0);
+    for (const c of h.embeddingsCtx) expect(c).toBe(prefixed);
   });
 });

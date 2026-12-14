@@ -38,6 +38,7 @@ const ALLOWLIST = [
   'tests/',
   'tools/',
   '.github/',
+  'workflow-app/',
 ];
 
 // Code and test file extensions to check

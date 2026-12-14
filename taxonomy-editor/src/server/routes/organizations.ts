@@ -12,16 +12,20 @@ import type { ServerCtx } from './context.js';
 import { json, error, param, query } from '../httpKit.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import * as organizations from '../organizations.js';
-import { isPov } from '../organizations.js';
+import type { Pov } from '../organizations.js';
+import { isCampKey } from '../topicCamps.js';
 import { getOrganizationsReadStatus } from '../storage/fileIO.js';
 
-export function registerOrganizationsRoutes(r: Router, _ctx: ServerCtx): void {
+export function registerOrganizationsRoutes(r: Router, ctx: ServerCtx): void {
   const { get } = r;
 
   // GET /api/organizations?type=&pov=  — list all (optional type / pov-alignment filters)
   get('/api/organizations', async (req, res) => {
     try {
-      const rows = await organizations.listOrganizations({ type: query(req, 'type'), pov: query(req, 'pov') });
+      // An unknown ?pov= is ignored (no filter), as before; whether it is a camp comes from the topic context (t/1969 S3), resolved once and only when a pov is asked for.
+      const povParam = query(req, 'pov');
+      const pov = povParam && isCampKey(await ctx.topic.current(), povParam) ? povParam : null;
+      const rows = await organizations.listOrganizations({ type: query(req, 'type'), pov });
       // t/4584 (TL incident, root cause: GitHub App rate-limit exhaustion): an
       // empty list from a DEGRADED read must not render as "no organizations" —
       // that was the incident's actual symptom. 503, not 200 [].
@@ -40,9 +44,9 @@ export function registerOrganizationsRoutes(r: Router, _ctx: ServerCtx): void {
   get('/api/organizations/by-pov/:pov', async (req, res) => {
     try {
       const pov = param(req, 'pov', '/api/organizations/by-pov/:pov');
-      if (!isPov(pov)) { error(res, `Unknown POV camp: ${pov}`, 400); return; }
+      if (!isCampKey(await ctx.topic.current(), pov)) { error(res, `Unknown POV camp: ${pov}`, 400); return; } // once per request (t/1969 S3)
       const direction = query(req, 'direction') === 'against' ? 'against' : 'for';
-      json(res, await organizations.organizationsByPov(pov, direction));
+      json(res, await organizations.organizationsByPov(pov as Pov, direction));
     } catch (err) { getGlobalRecorder()?.record({ type: 'system.error', component: 'server', level: 'error', message: 'Failed to query organizations by POV', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } }); error(res, String(err), 500, err); }
   });
 

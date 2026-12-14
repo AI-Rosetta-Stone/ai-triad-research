@@ -20,7 +20,7 @@ function Get-AITSBOMNodePackages {
     Set-StrictMode -Version Latest
     $Entries = [System.Collections.Generic.List[PSObject]]::new()
 
-    $AppDirs = @('taxonomy-editor', 'summary-viewer', 'lib')
+    $AppDirs = @('taxonomy-editor', 'summary-viewer', 'workflow-app', 'lib')
     $RootPkg = Join-Path $RepoRoot 'package.json'
     if (Test-Path $RootPkg) { $AppDirs = @('') + $AppDirs }
 
