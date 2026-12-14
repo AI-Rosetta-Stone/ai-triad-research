@@ -17,7 +17,7 @@ const vectors = (JSON.parse(fs.readFileSync(path.join(HERE, '__fixtures__', 'top
 const DEVICE = ['con', 'prn', 'aux', 'nul', ...[1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap((n) => [`com${n}`, `lpt${n}`])];
 
 describe('assertTopicId', () => {
-  it.each(['ai-policy', 'energy-policy', 'aip', 'abc', 'a1b', `a${'b'.repeat(38)}c`, 'ai--policy', 'com10', 'console', 'apis', 'shared', 'xcon'])('accepts %s', (id) => {
+  it.each(['ai-policy', 'energy-policy', 'energy', 'abc', 'a1b', `a${'b'.repeat(38)}c`, 'ai--policy', 'com10', 'console', 'apis', 'shared', 'xcon'])('accepts %s', (id) => {
     expect(assertTopicId(id)).toBe(id);
     expect(isTopicId(id)).toBe(true);
   });
@@ -76,8 +76,8 @@ describe('topicKey', () => {
   });
 
   it('two ids where one is a prefix of the other never give keys where one starts with the whole of the other', () => {
-    const shortKeys = [topicKey('aip'), topicKey('aip', 'a'), topicKey('aip', 'x-policy')];
-    const longKeys = [topicKey('aip-policy'), topicKey('aip-policy', 'a'), topicKey('aip-policy', 'x')];
+    const shortKeys = [topicKey('energy'), topicKey('energy', 'a'), topicKey('energy', 'x-policy')];
+    const longKeys = [topicKey('energy-policy'), topicKey('energy-policy', 'a'), topicKey('energy-policy', 'x')];
     for (const s of shortKeys) for (const l of longKeys) {
       expect(l.startsWith(s), `${l} starts with ${s}`).toBe(false);
       expect(s.startsWith(l), `${s} starts with ${l}`).toBe(false);
@@ -85,7 +85,7 @@ describe('topicKey', () => {
   });
 
   it('the topic segment of a key is the first segment, never holding / .. : or a device name', () => {
-    for (const id of ['aip', 'ai-policy', 'energy-policy']) {
+    for (const id of ['energy', 'ai-policy', 'energy-policy']) {
       const first = topicKey(id, 'a').split('/')[0];
       expect(first).toBe(id);
       expect(first).not.toMatch(/[/:\\]|\.\./);

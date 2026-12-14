@@ -16,8 +16,23 @@ describe('parseSiteTopicList', () => {
     const full = { default: 'ai-policy', topics: [topic('ai-policy', { repo: 'AI-Rosetta-Stone/ai-triad-data', branch: 'main', installationId: '12345', anonymousReading: true }), topic('energy-policy')] };
     const r = parseSiteTopicListResult(full);
     expect(r.ok).toBe(true);
-    expect(parseSiteTopicList(JSON.stringify(full))).toEqual(full);
+    const withDefaults = { ...full, topics: [full.topics[0], { ...full.topics[1], anonymousReading: false }] }; // an absent anonymousReading is filled in as false
+    expect(parseSiteTopicList(JSON.stringify(full))).toEqual(withDefaults);
     expect(parseSiteTopicList(list()).topics.map((t) => t.id)).toEqual(['ai-policy', 'energy-policy']);
+  });
+
+  it('an absent anonymousReading is false, applied by the parser, so no consumer picks its own default (PA p/476#73)', () => {
+    expect(parseSiteTopicList(list()).topics.map((t) => t.anonymousReading)).toEqual([false, false]);
+    expect(parseSiteTopicList({ default: 'aa1', topics: [topic('aa1', { anonymousReading: true })] }).topics[0].anonymousReading).toBe(true);
+  });
+
+  it.each(['data/x', 'x', './x', 'relative\\path', '~/x', ' /x', 'file:///x', 'C:x', 'C:'])('a root that is not absolute is refused: %s', (r) => {
+    expect([...new Set(codes({ default: 'aa1', topics: [topic('aa1', { dataRoot: r })] }))]).toEqual(['site_topics_invalid']);
+    expect([...new Set(codes({ default: 'aa1', topics: [topic('aa1', { stateRoot: r })] }))]).toEqual(['site_topics_invalid']);
+  });
+
+  it.each(['/x', '/mnt/data/ai', 'C:\\data', 'c:/data', '\\\\server\\share\\x'])('an absolute root is accepted: %s', (r) => {
+    expect(parseSiteTopicListResult({ default: 'aa1', topics: [topic('aa1', { dataRoot: r })] }).ok).toBe(true);
   });
 
   it('is deeply frozen', () => {
@@ -101,8 +116,8 @@ describe('parseSiteTopicList', () => {
   });
 
   it.each(['/data/x/../y', '/data/./x', '..', '../data', 'data/..', 'D:\\data\\..\\y', '/data/x/..'])('a root with a . or .. segment is refused: %s', (r) => {
-    expect(codes({ default: 'aa1', topics: [topic('aa1', { dataRoot: r })] })).toEqual(['site_topics_invalid']);
-    expect(codes({ default: 'aa1', topics: [topic('aa1', { stateRoot: r })] })).toEqual(['site_topics_invalid']);
+    expect([...new Set(codes({ default: 'aa1', topics: [topic('aa1', { dataRoot: r })] }))]).toEqual(['site_topics_invalid']);
+    expect([...new Set(codes({ default: 'aa1', topics: [topic('aa1', { stateRoot: r })] }))]).toEqual(['site_topics_invalid']);
   });
 
   it('a root with dots inside a name is fine (/data/v1.2/x, /data/..hidden)', () => {

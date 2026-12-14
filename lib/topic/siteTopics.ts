@@ -31,7 +31,11 @@ export type SiteTopicsErrorCode = (typeof SITE_TOPICS_ERROR_CODES)[number];
 const topicId = z.string().refine(isTopicId, 'a topic id (3 to 40 lowercase letters, digits and hyphens; not a reserved name or a device name)');
 /** A path segment that is '.' or '..' (either separator): the parser compares roots as text, so a root that climbs could hide an overlap. */
 const CLIMBING = /(^|[\\/])\.{1,2}($|[\\/])/;
-const root = z.string().min(1).max(500).regex(PLAIN_TEXT, 'a path with no markup and no control characters').refine((r) => !CLIMBING.test(r), "no '.' or '..' segment in a root");
+/** An absolute path: POSIX root, a drive letter, or a UNC share. A relative root would mean whatever the process's working directory is. */
+const ABSOLUTE = /^(\/|[A-Za-z]:[\\/]|\\\\)/;
+const root = z.string().min(1).max(500).regex(PLAIN_TEXT, 'a path with no markup and no control characters')
+  .refine((r) => ABSOLUTE.test(r), 'an absolute path')
+  .refine((r) => !CLIMBING.test(r), "no '.' or '..' segment in a root");
 /** `owner/name`: GitHub login and repository characters; '.' and '..' are not owners or names. */
 const REPO = /^(?!\.{1,2}\/)[A-Za-z0-9][A-Za-z0-9-]{0,99}\/(?!\.{1,2}$)[A-Za-z0-9_.-]{1,100}$/;
 /** A branch name the site may create: letters, digits and `._-/`, no '..', no empty segment, no trailing '.', '/' or '.lock'. */
@@ -46,7 +50,8 @@ export const SiteTopicSchema = z.strictObject({
   repo: z.string().regex(REPO, 'owner/name').optional(),
   branch: z.string().regex(BRANCH, 'a branch name').optional(),
   installationId: z.string().regex(INSTALLATION_ID, 'digits only').optional(),
-  anonymousReading: z.boolean().optional(),
+  /** Absent means false, applied here so that no consumer picks its own default: a forgotten field never opens a topic to anonymous reading (PA, p/476#73). */
+  anonymousReading: z.boolean().default(false),
 });
 export type SiteTopic = z.infer<typeof SiteTopicSchema>;
 
