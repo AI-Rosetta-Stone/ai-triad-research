@@ -1,0 +1,15 @@
+{
+  "id": "g1970s1b-placeOf-entry",
+  "file": "taxonomy-editor/src/renderer/navigation/placeOf.ts",
+  "function": "range",
+  "qname": "range",
+  "startLine": 182,
+  "endLine": 187,
+  "cc": 10,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/1970",
+  "issue": 1,
+  "fileBaseline": [],
+  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run placeOf"
+}
