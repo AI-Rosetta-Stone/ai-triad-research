@@ -415,3 +415,35 @@ Describe 'relative paths are resolved against the PowerShell location (TL addend
         (Get-Content (Join-Path $script:T2 'rel-out' 'whatif.json') -Raw | ConvertFrom-Json).mode | Should -Be 'offline'
     }
 }
+
+Describe 't/2209: a control run can take its own parameters file' {
+    It 'declares -ControlParamsFile, and the control run uses it while the candidate keeps -ParamsFile' {
+        $cmd = Get-Command $script:Script
+        $cmd.Parameters.ContainsKey('ControlParamsFile') | Should -BeTrue
+        $text = Get-Content -LiteralPath $script:Script -Raw
+        $text | Should -Match "Invoke-OneWhatIf -Commit \`$ControlSha -Tag 'ctl' -Params \`$\(if \(\`$ControlParamsFile\) \{ \`$ControlParamsFile \} else \{ \`$ParamsFile \}\)"
+        $text | Should -Match "Invoke-OneWhatIf -Commit \`$Sha -Tag 'new' -Params \`$ParamsFile"
+    }
+
+    It 'pins the inner az argument: each run passes its own file, resolved from -Params, never a script-level name' {
+        $text = Get-Content -LiteralPath $script:Script -Raw
+        $text | Should -Match ([regex]::Escape("'-p', `"@`$Params`", '--no-pretty-print'"))
+        $text | Should -Not -Match ([regex]::Escape("'-p', `"@`$ParamsFile`""))
+        $text | Should -Not -Match ([regex]::Escape("'-p', `"@`$ControlParamsFile`""))
+    }
+
+    It 'records controlParamsFileSha256 in the verdict inputs: the hash when given, null when not' {
+        $h = ('ab' * 32)
+        $v = New-WhatIfVerdict -ControlWhatIf $script:Same -CandidateWhatIf $script:Same -Sha $script:Sha -ControlSha $script:Ctl -Author a -Ticket t/1 -ResourceGroup rg -Now $script:Now -ParamsFileSha256 ('cd' * 32) -ControlParamsFileSha256 $h
+        $v.inputs.controlParamsFileSha256 | Should -Be $h
+        $v.inputs.paramsFileSha256 | Should -Be ('cd' * 32)
+        $n = New-WhatIfVerdict -ControlWhatIf $script:Same -CandidateWhatIf $script:Same -Sha $script:Sha -ControlSha $script:Ctl -Author a -Ticket t/1 -ResourceGroup rg -Now $script:Now -ParamsFileSha256 ('cd' * 32)
+        $n.inputs.controlParamsFileSha256 | Should -BeNullOrEmpty
+    }
+
+    It 'the script wires the control hash into the call, and resolves -ControlParamsFile like -ParamsFile' {
+        $text = Get-Content -LiteralPath $script:Script -Raw
+        $text | Should -Match 'ControlParamsFileSha256 \$ctlParamsSha'
+        $text | Should -Match 'GetUnresolvedProviderPathFromPSPath\(\$ControlParamsFile\)'
+    }
+}

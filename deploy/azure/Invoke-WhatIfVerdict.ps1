@@ -31,6 +31,11 @@ Full 40-hex commit prod runs now. Default: prod's /health buildSha (resolved to 
 .PARAMETER ParamsFile
 Path to the what-if parameters JSON (the t/838#28 recipe: live revision pins, the live image digest for both
 sides, placeholder secrets). Required to run az.
+.PARAMETER ControlParamsFile
+Optional what-if parameters JSON for the CONTROL run only. Use it when the candidate adds or removes a template
+parameter: the control template (what prod runs now) rejects a parameters file that names a parameter it does not
+declare. The file must carry the same values as -ParamsFile for every parameter both templates declare. Default:
+-ParamsFile for both runs. The verdict records a hash of each file (paramsFileSha256, controlParamsFileSha256; the latter is null when -ControlParamsFile is not given).
 .PARAMETER Intended
 Entries @{ Resource = '<wildcard on the resource key>'; Ticket = 't/NNN'; Change = 'Create|Modify|Delete' (optional) }.
 A changed resource that matches none is `unintended` and forces STOP.
@@ -51,6 +56,7 @@ param(
     [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$Sha,
     [ValidatePattern('^[0-9a-f]{40}$')][string]$ControlSha,
     [string]$ParamsFile,
+    [string]$ControlParamsFile,
     [hashtable[]]$Intended = @(),
     [Parameter(Mandatory)][string]$Author,
     [Parameter(Mandatory)][string]$Ticket,
@@ -216,7 +222,7 @@ function New-WhatIfVerdict {
         [Parameter(Mandatory)][string]$Sha, [Parameter(Mandatory)][string]$ControlSha, [string]$ProdRevision,
         [Parameter(Mandatory)][string]$Author, [Parameter(Mandatory)][string]$Ticket, [Parameter(Mandatory)][string]$ResourceGroup,
         [hashtable[]]$Intended = @(), [object[]]$BlindSpots = @(), [Parameter(Mandatory)][datetime]$Now,
-        [ValidateSet('live', 'offline')][string]$Mode = 'live', [string]$ParamsFileSha256
+        [ValidateSet('live', 'offline')][string]$Mode = 'live', [string]$ParamsFileSha256, [string]$ControlParamsFileSha256
     )
     Assert-IntendedEntries -Intended $Intended
     $ctlMap = ConvertTo-WhatIfLeafMap $ControlWhatIf
@@ -251,6 +257,7 @@ function New-WhatIfVerdict {
             controlWhatIfSha256 = (Get-WhatIfInputHash $ControlWhatIf)
             candidateWhatIfSha256 = (Get-WhatIfInputHash $CandidateWhatIf)
             paramsFileSha256 = if ($ParamsFileSha256) { $ParamsFileSha256 } else { $null }
+            controlParamsFileSha256 = if ($ControlParamsFileSha256) { $ControlParamsFileSha256 } else { $null }
         }
         counts = [ordered]@{ control = (Get-WhatIfCounts $ControlWhatIf); candidate = (Get-WhatIfCounts $CandidateWhatIf) }
         changedResources = $changed
@@ -362,6 +369,7 @@ if ($RepoRoot) { $root = $RepoRoot } else {
 # git-tree refusal below checks the folder the file would really land in.
 if ($OutPath) { $OutPath = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($OutPath) }
 if ($ParamsFile) { $ParamsFile = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($ParamsFile) }
+if ($ControlParamsFile) { $ControlParamsFile = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($ControlParamsFile) }
 if ($ControlWhatIfPath) { $ControlWhatIfPath = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($ControlWhatIfPath) }
 if ($CandidateWhatIfPath) { $CandidateWhatIfPath = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($CandidateWhatIfPath) }
 $out = Resolve-VerdictOutPath -Sha $Sha -OutPath $OutPath
@@ -387,14 +395,14 @@ if (-not $offline) { $prodRevision = Get-WiProdRevision -ResourceGroup $Resource
 if (-not $PSCmdlet.ShouldProcess("what-if of $Sha against prod (control $ControlSha)", "write $out")) { return }
 
 function Invoke-OneWhatIf {
-    param([string]$Commit, [string]$Tag)
+    param([string]$Commit, [string]$Tag, [string]$Params)
     $wt = Join-Path $root '.worktrees' "whatif-$($Commit.Substring(0, 8))-$Tag"
     $json = Join-Path ([IO.Path]::GetTempPath()) "whatif-$($Commit.Substring(0, 8))-$Tag.json"
     $priorEncoding = $env:PYTHONIOENCODING
     New-WiWorktree -Root $root -Path $wt -Commit $Commit
     try {
         $env:PYTHONIOENCODING = 'utf-8'   # restored in finally
-        $r = Invoke-WiNative -Exe az -Arguments @('deployment', 'group', 'what-if', '-g', $ResourceGroup, '-f', (Join-Path $wt 'deploy' 'azure' 'main.bicep'), '-p', "@$ParamsFile", '--no-pretty-print', '-o', 'json')
+        $r = Invoke-WiNative -Exe az -Arguments @('deployment', 'group', 'what-if', '-g', $ResourceGroup, '-f', (Join-Path $wt 'deploy' 'azure' 'main.bicep'), '-p', "@$Params", '--no-pretty-print', '-o', 'json')
         if ($r.Code -ne 0) {
             New-ActionableError -Goal "Run the Bicep what-if for $Commit" -Problem "az exited $($r.Code): $(Format-WiStderr $r.StdErr)" -Location 'Invoke-WhatIfVerdict.ps1' `
                 -NextSteps @('Run az login and retry', 'Check the params file against the template parameters') -Throw
@@ -416,12 +424,13 @@ function Invoke-OneWhatIf {
 if ($offline) {
     $ctl = Get-Content -LiteralPath $ControlWhatIfPath -Raw | ConvertFrom-Json -Depth 50
     $new = Get-Content -LiteralPath $CandidateWhatIfPath -Raw | ConvertFrom-Json -Depth 50
-    $mode = 'offline'; $paramsSha = $null
+    $mode = 'offline'; $paramsSha = $null; $ctlParamsSha = $null
 } else {
-    $ctl = Invoke-OneWhatIf -Commit $ControlSha -Tag 'ctl'
-    $new = Invoke-OneWhatIf -Commit $Sha -Tag 'new'
+    $ctl = Invoke-OneWhatIf -Commit $ControlSha -Tag 'ctl' -Params $(if ($ControlParamsFile) { $ControlParamsFile } else { $ParamsFile })
+    $new = Invoke-OneWhatIf -Commit $Sha -Tag 'new' -Params $ParamsFile
     $mode = 'live'
     $paramsSha = (Get-FileHash -LiteralPath $ParamsFile -Algorithm SHA256).Hash.ToLowerInvariant()
+    $ctlParamsSha = if ($ControlParamsFile) { (Get-FileHash -LiteralPath $ControlParamsFile -Algorithm SHA256).Hash.ToLowerInvariant() } else { $null }
 }
 
 $blind = @()
@@ -435,7 +444,7 @@ if ($st.Code -ne 0) {
 }
 
 $verdict = New-WhatIfVerdict -ControlWhatIf $ctl -CandidateWhatIf $new -Sha $Sha -ControlSha $ControlSha -ProdRevision $prodRevision `
-    -Author $Author -Ticket $Ticket -ResourceGroup $ResourceGroup -Intended $Intended -BlindSpots $blind -Now $Now -Mode $mode -ParamsFileSha256 $paramsSha
+    -Author $Author -Ticket $Ticket -ResourceGroup $ResourceGroup -Intended $Intended -BlindSpots $blind -Now $Now -Mode $mode -ParamsFileSha256 $paramsSha -ControlParamsFileSha256 $ctlParamsSha
 $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $out)
 ($verdict | ConvertTo-Json -Depth 20) | Set-Content -LiteralPath $out -Encoding utf8
 Write-Host "verdict $($verdict.verdict): $($verdict.changedResources.Count) changed resource(s), $($verdict.unintended.Count) unintended, $($verdict.deletes.Count) delete(s), key vault touched: $($verdict.keyVaultTouched). Written to $out"
