@@ -5,7 +5,8 @@
 # manifest on its own. Reference for the rules: lib/topic/schema.ts crossFieldIssues, pinned by lib/topic/__fixtures__/topic-manifest-cases.json.
 
 $script:RSTopicReservedPrefixes = @('sit', 'pol', 'ent', 'org', 'cc', 'term')
-$script:RSTopicReservedCampKeys = @('situations', 'user')
+# Mirrors RESERVED_CAMP_KEYS in lib/topic/schema.ts (t/2206): situations, user and the ids of the tool tabs (TOOL_TAB_IDS).
+$script:RSTopicReservedCampKeys = @('situations', 'user', 'debate', 'chat', 'opeds', 'inquiry', 'taxonomy', 'conflicts', 'cruxes', 'summaries', 'validation', 'organizations')
 
 function ConvertTo-RSTopicIssue {
     [CmdletBinding()]
