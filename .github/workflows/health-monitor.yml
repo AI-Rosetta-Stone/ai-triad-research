@@ -1,6 +1,6 @@
 # ─── Health Monitor ───
 # What:  Checks the production app's /health and /api/data/available endpoints.
-#        Requested every 15 minutes; real bound is best-effort, 2-5h (t/4501: GitHub
+#        Requested every 30 minutes (t/1981: was 15); real bound is best-effort, 2-5h (t/4501: GitHub
 #        scheduler congestion for this repo's high-frequency crons — the round-minute offset
 #        below did not fix it, post-fix measured p95 gap ~=4.8h). Creates a GitHub issue on
 #        failure, auto-closes on recovery.
@@ -13,13 +13,22 @@
 # or time out and read as DOWN — neither is correct, since a cold app is healthy, just idle. The
 # health-check job reads the active replica count from the ARM API FIRST and skips the HTTP probe
 # entirely when it's 0, treating that as healthy without ever sending a request.
+#
+# RATE-LIMIT CHECK (t/1981, folded in from github-rate-limit-alert.yml, whose own */15 schedule is gone):
+# on the WARM path only -- replica count > 0 AND the probe passed -- ONE extra GET /health is read and
+# its githubRateLimitRemaining evaluated by operations/devops/check-github-rate-limit.sh (--file mode).
+# The cold path makes NO request and NO evaluation (it logs one line saying so): a rate-limit check
+# must never be the thing that wakes a scaled-to-zero app. Same alert issues as before, fail-closed.
+# Why a second GET and not the probe's own response: Test-TaxEditorHealth (AITriad.psm1) returns no
+# /health body; carrying GithubRateLimitRemaining on TaxEditorHealthResult would be the strict
+# one-request form (follow-up, owner PowerShell, only if the TL wants it).
 
 name: Health Monitor
 
 # Schedule re-registered 2026-10-12 after the AI-Rosetta-Stone org move: crons stopped firing silently (t/4173).
 on:
   schedule:
-    - cron: '7,22,37,52 * * * *'  # t/4501: off round-minute marks, GitHub's congestion peak
+    - cron: '7,37 * * * *'  # t/4501: off round-minute marks, GitHub's congestion peak; t/1981: every 30 min (was 15), the rate-limit check rides this run
     # t/707: the daily staging role-drift check. Only the staging-role-drift job is tied to this
     # firing (its `if:` names this exact string, so change both together); the other jobs simply
     # run once more a day on it.
@@ -108,6 +117,7 @@ jobs:
               Add-Content -Path $env:GITHUB_OUTPUT -Value "failures=0"
               Add-Content -Path $env:GITHUB_OUTPUT -Value "healthy=true"
               Add-Content -Path $env:GITHUB_OUTPUT -Value "cold=true"
+              Write-Host "rate-limit evaluation skipped: app is cold (no request made) (t/1981)"
               exit 0
             }
           }
@@ -134,7 +144,92 @@ jobs:
             exit 1
           } else {
             Add-Content -Path $env:GITHUB_OUTPUT -Value "healthy=true"
+            # t/1981: warm = the ARM query succeeded AND said there is at least one replica, and the probe
+            # passed. Only then is one more GET /health free of any cold-start. An UNKNOWN query (login
+            # failed) is not proven warm, so no extra request.
+            if ($QueryOk -and $ReplicaCount -gt 0) {
+              Add-Content -Path $env:GITHUB_OUTPUT -Value "warm=true"
+            } else {
+              Write-Host "rate-limit evaluation skipped: replica count not proven > 0 (no request made) (t/1981)"
+            }
           }
+
+      # t/1981: the ONE extra request, warm path only (replica count > 0 and the probe passed, so nothing is woken).
+      # The body goes to a file; check-github-rate-limit.sh --file evaluates it with no request of its own.
+      # Fail-closed: no body = health-check-failed, no field = field-missing, each its own alert, never "healthy".
+      - name: Fetch /health once for the rate-limit check (warm path only)
+        id: ratebody
+        if: steps.health.outputs.healthy == 'true' && steps.health.outputs.warm == 'true'
+        run: |
+          if curl -fsS --max-time 30 "${APP_URL}/health" -o "${RUNNER_TEMP}/health-body.json"; then
+            echo "fetched=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning title=t/1981 rate-limit body::GET /health for the rate-limit check failed; evaluated as health-check-failed"
+            rm -f "${RUNNER_TEMP}/health-body.json"
+            echo "fetched=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check GitHub rate-limit quota (warm path only)
+        id: ratelimit
+        if: steps.health.outputs.healthy == 'true' && steps.health.outputs.warm == 'true'
+        run: |
+          chmod +x operations/devops/check-github-rate-limit.sh
+          RESULT=$(operations/devops/check-github-rate-limit.sh --file "${RUNNER_TEMP}/health-body.json")
+          echo "result=$RESULT" >> "$GITHUB_OUTPUT"
+
+      - name: File or update rate-limit alert issue
+        if: steps.ratelimit.outcome == 'success' && fromJson(steps.ratelimit.outputs.result).shouldAlert
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9
+        env:
+          RESULT: ${{ steps.ratelimit.outputs.result }}
+        with:
+          script: |
+            const result = JSON.parse(process.env.RESULT);
+            const kind = result.kind;
+            const titles = {
+              'quota-low': 'GitHub rate-limit quota low on prod',
+              'health-check-failed': 'GitHub rate-limit alert: /health unreachable',
+              'field-missing': 'GitHub rate-limit alert: githubRateLimitRemaining missing from /health',
+              'field-invalid': 'GitHub rate-limit alert: githubRateLimitRemaining invalid in /health',
+            };
+            const title = titles[kind] || `GitHub rate-limit alert: ${kind}`;
+
+            const { data: existing } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              labels: 'alert-escalated',
+            });
+            const already = existing.find(i => i.title === title);
+
+            let body;
+            if (kind === 'quota-low') {
+              body = `Prod's GitHub App installation quota is at **${result.remaining}** remaining (${result.percent}%), under the 10% threshold (t/4586). Resets at ${result.resetsAt}.\n\nSee t/4584 for the original quota-exhaustion incident and t/4587 for the staging-isolation fix in progress.`;
+            } else if (kind === 'health-check-failed') {
+              body = `The scheduled rate-limit check could not reach prod's \`/health\` endpoint. This is its own alert -- never read a failed check as "quota healthy".`;
+            } else if (kind === 'field-invalid') {
+              body = `Prod's \`/health\` returned a \`githubRateLimitRemaining\` that is not a plain whole number (the value is not echoed here). It was NOT evaluated. Possible regression in t/4586's change, a bad deploy, or tampering. Never read an invalid field as "quota healthy".`;
+            } else {
+              body = `Prod's \`/health\` response no longer includes \`githubRateLimitRemaining\`. Possible regression in t/4586's change, or a bad deploy. Never read a missing field as "quota healthy".`;
+            }
+            body += `\n\nRun: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+
+            if (already) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: already.number,
+                body,
+              });
+            } else {
+              await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title,
+                body,
+                labels: ['alert-escalated'],
+              });
+            }
 
       - name: Create issue on sustained failure
         if: failure() && steps.health.outputs.healthy == 'false'
@@ -189,7 +284,7 @@ jobs:
             }
 
       - name: Auto-close resolved issues
-        if: steps.health.outputs.healthy == 'true'
+        if: ${{ !cancelled() && steps.health.outputs.healthy == 'true' }}   # t/1981: a failed rate-limit step above must not leave a recovered health alert open
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9
         with:
           script: |
