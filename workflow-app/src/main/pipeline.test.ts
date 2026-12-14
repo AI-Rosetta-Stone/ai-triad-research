@@ -11,7 +11,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { BUILTIN_AI_CONTEXT, createTopicContext } from '../../../lib/topic/index.js';
-import { buildCommitMessage, campOptions, getPipelineSteps, PIPELINE_STEPS, planPush, povFiles, recordDataStep, resetPipelineState, runGitCommit, runGitPush } from './pipeline';
+import { buildCommitMessage, campOptions, getPipelineSteps, PIPELINE_STEPS, planPush, povFiles, restoreEmbeddingsFile, recordDataStep, resetPipelineState, runGitCommit, runGitPush } from './pipeline';
 
 const BASE = { surfaces: ['summaries'], runId: 'r1', commitSummary: 'did it', baselineAt: '2026-10-04T00:00:00.000Z' };
 
@@ -64,6 +64,29 @@ describe('the pipeline reads its taxonomy files from the topic context (t/2196)'
     expect(povFiles(other)).toEqual(['taxonomy/Other/camp0.json', 'taxonomy/Other/camp1.json', 'taxonomy/Other/sits.json']);
     expect(getPipelineSteps(other).find(s => s.id === 'steelman')!.writes).toEqual(['taxonomy/Other/camp0.json', 'taxonomy/Other/camp1.json']);
     expect(JSON.stringify(getPipelineSteps(other))).not.toContain('Origin');
+  });
+});
+
+describe('restoreEmbeddingsFile runs git without a shell (t/2196, TL p/7#833)', () => {
+  it('a taxonomyDir full of shell metacharacters is one path argument: the file is restored and nothing else runs', () => {
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'wf-restore-'));
+    const sh = (...args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf8', windowsHide: true });
+    sh('init', '-q');
+    sh('config', 'user.email', 'test@example.com');
+    sh('config', 'user.name', 'Test');
+    sh('config', 'commit.gpgsign', 'false');
+    const dir = 'tax & echo pwned; x';
+    fs.mkdirSync(path.join(repo, dir), { recursive: true });
+    fs.writeFileSync(path.join(repo, dir, 'embeddings.json'), 'old');
+    sh('add', '-A');
+    sh('commit', '-q', '-m', 'init');
+    fs.writeFileSync(path.join(repo, dir, 'embeddings.json'), 'changed');
+    const m = structuredClone(BUILTIN_AI_CONTEXT.manifest);
+    m.topic.taxonomyDir = dir;
+    expect(() => restoreEmbeddingsFile(createTopicContext(m, { packRoot: 'C:/x' }), repo)).not.toThrow();
+    expect(fs.readFileSync(path.join(repo, dir, 'embeddings.json'), 'utf8')).toBe('old');
+    expect(fs.existsSync(path.join(repo, 'pwned'))).toBe(false);
+    fs.rmSync(repo, { recursive: true, force: true });
   });
 });
 

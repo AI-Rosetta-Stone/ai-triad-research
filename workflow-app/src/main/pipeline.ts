@@ -514,6 +514,11 @@ export function resetPipelineState(): void {
   pipelineCommits.clear();
 }
 
+/** `git restore -- <topic taxonomyDir>/embeddings.json` in `dataRoot`, with no shell: the topic's directory is data, never command text. */
+export function restoreEmbeddingsFile(topic: TopicContext, dataRoot: string): void {
+  execFileSync('git', ['restore', '--', `${topic.taxonomyDir}/embeddings.json`], { cwd: dataRoot, windowsHide: true });
+}
+
 /**
  * Restores embeddings.json to HEAD in the data repo if the embeddings step
  * completed but git-commit was never attempted. Call on pipeline cancel/app quit.
@@ -523,9 +528,7 @@ export function resetPipelineState(): void {
 export function restoreEmbeddingsIfAbandoned(topic: TopicContext): boolean {
   if (!embeddingsWritten || gitCommitAttempted) return false;
   try {
-    const { execSync } = require('child_process') as typeof import('child_process');
-    const dataRoot = getDataRoot();
-    execSync(`git restore ${topic.taxonomyDir}/embeddings.json`, { cwd: dataRoot, windowsHide: true });
+    restoreEmbeddingsFile(topic, getDataRoot());
     console.warn('[pipeline] restoreEmbeddingsIfAbandoned: restored embeddings.json to HEAD (embeddings ran, git-commit never attempted)');
     embeddingsWritten = false;
     return true;
