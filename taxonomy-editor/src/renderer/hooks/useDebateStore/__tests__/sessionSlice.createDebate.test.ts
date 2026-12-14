@@ -132,6 +132,12 @@ describe('createDebate: the session it builds', () => {
     expect(useDebateStore.getState().debateModel).toBe(mockTaxonomyState.geminiModel);
   });
 
+  it('a new debate from a store at its initial audience saves the explicit default, general_public (t/2193)', async () => {
+    useDebateStore.setState({ audience: useDebateStore.getInitialState().audience } as never);
+    await create('Why');
+    expect(session().audience).toBe('general_public');
+  });
+
   it('uses the audience argument, else the store audience', async () => {
     useDebateStore.setState({ audience: 'policymakers' } as never);
     await create('Why');

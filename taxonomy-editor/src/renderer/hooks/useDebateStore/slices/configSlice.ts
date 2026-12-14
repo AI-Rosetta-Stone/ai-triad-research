@@ -9,6 +9,7 @@ import type { EntityRef } from '@lib/entities/types';
 import type { ReflectionResult } from '../types';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
+import { DEFAULT_AUDIENCE } from '@lib/debate/types';
 import { trackDebateAbandon } from '../../../lib/analyticsEmitter';
 import { cancelAndResetAbort } from '../shared/guards';
 
@@ -108,7 +109,7 @@ export const createConfigSlice: StateCreator<DebateStore, [], [], ConfigSlice> =
   debateActivity: null,
   responseLength: 'detailed',
   defaultDisplayTier: 'medium',
-  audience: 'policymakers' as DebateAudience,
+  audience: DEFAULT_AUDIENCE as DebateAudience,
   debateModel: null,
   debateTemperature: null,
   vocabularyTerms: null,

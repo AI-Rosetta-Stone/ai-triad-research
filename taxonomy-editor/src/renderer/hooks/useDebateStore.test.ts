@@ -388,7 +388,7 @@ function resetStore(): void {
     debateGenerating: null,
     debateError: null,
     responseLength: 'detailed',
-    audience: 'policymakers',
+    audience: 'general_public', // the store's initial default (t/2193)
     debateProgress: null,
     debateActivity: null,
     gapInjections: [],
@@ -479,8 +479,8 @@ describe('Store initialization', () => {
     expect(useDebateStore.getState().responseLength).toBe('detailed');
   });
 
-  it('defaults audience to policymakers', () => {
-    expect(useDebateStore.getState().audience).toBe('policymakers');
+  it('defaults audience to general_public (t/2193, PI)', () => {
+    expect(useDebateStore.getState().audience).toBe('general_public');
   });
 
   it('defaults diagnosticsEnabled to false', () => {

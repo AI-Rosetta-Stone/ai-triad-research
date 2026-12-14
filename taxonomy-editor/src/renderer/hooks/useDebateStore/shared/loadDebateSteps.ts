@@ -61,6 +61,7 @@ export function loadedSessionState(session: DebateSession, id: string): Partial<
     debateLoading: false,
     debateModel: session.debate_model || null,
     debateTemperature: session.debate_temperature ?? null,
+    // t/2193: a stored session with no audience was created and run under the old default, so it keeps reading at that level (the new default is for new debates; a mid-debate drop in grade target would read differently from the turns before).
     audience: session.audience ?? 'policymakers',
     openingOrder: session.opening_order ?? [],
     selectedDiagEntry: null,
