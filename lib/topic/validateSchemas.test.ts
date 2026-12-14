@@ -99,6 +99,8 @@ describe('scripts/validate-schemas.mjs under tsx, on a temporary data root', () 
     expect(r.out).toContain('Violations: 1');
     expect(r.out).not.toContain('All files pass');
     expect(r.lines.filter((l) => l.startsWith('✗'))).toHaveLength(1);
+    // A file the schema accepts but the topic check refuses is not also reported as passing (Quality, #7003).
+    expect(r.lines).not.toContain('✓ safetyist.json');
   });
 
   it('(b) a pov that is not a camp of the topic is a topic-check problem too', () => {
