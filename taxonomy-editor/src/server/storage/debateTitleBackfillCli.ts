@@ -35,6 +35,8 @@ import {
   type Plan, type Target, type DraftResult, type KnownTitle,
 } from './debateTitleBackfill.js';
 
+import { resolveCap, assertPrivateOutDir } from './debateTitleBackfillGuards.js';
+
 const TICKET = 't/2150';
 const MODEL = 'gemini-2.5-flash-lite';
 const ACCOUNT_URL = 'https://staitriadkvwl3nywge4iw.blob.core.windows.net';
@@ -170,8 +172,10 @@ async function requireTopicSupport(): Promise<void> {
 
 async function runDryRun(argv: string[], store: string, areas: Area[]): Promise<void> {
   const outDir = arg('out-dir', argv) ?? stop('--out-dir is required (outside every repo: the plan holds proposed titles)');
+  const outDirAbs = assertPrivateOutDir(outDir);
+  const cap = resolveCap(arg('cap', argv), store);
   await requireTopicSupport();
-  const meter = new SpendMeter(Number(arg('cap', argv) ?? 3), price());
+  const meter = new SpendMeter(cap, price());
   let firstServed: string | undefined; let calls = 0;
   const generate = makeGenerate(meter, served => {
     if (calls++ !== 0) return;
@@ -183,7 +187,7 @@ async function runDryRun(argv: string[], store: string, areas: Area[]): Promise<
   let sourceTitles: ReadonlyMap<string, KnownTitle> | undefined;
   for (const a of areas) {
     const plan = await dryRun({ files: a.store.list(), draft, meter, ticket: TICKET, store, model: MODEL, ...(sourceTitles ? { sourceTitles } : {}) });
-    writePlanFiles(path.resolve(outDir), store, a.area, plan);
+    writePlanFiles(outDirAbs, store, a.area, plan);
     summary(a.area, plan);
     sourceTitles = new Map(Object.entries(plan.titleIndex)); // the user-area titles feed the community pass
   }

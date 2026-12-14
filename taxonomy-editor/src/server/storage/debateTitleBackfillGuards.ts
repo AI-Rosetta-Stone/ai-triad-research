@@ -1,0 +1,54 @@
+/**
+ * Argument guards for the t/2150 title backfill CLI (TL review of #7292, p/50#380).
+ * Kept apart from the CLI so a test can import them without running the CLI.
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { ActionableError } from '../../../../lib/debate/errors.js';
+
+/** The one total spend cap for D-162, across both stores. */
+export const TOTAL_CAP_USD = 3;
+
+function refuse(problem: string, nextSteps: string[]): never {
+  throw new ActionableError({ goal: 'Backfill debate titles', problem, location: 'server/storage/debateTitleBackfillGuards.ts', nextSteps });
+}
+
+/** The cap in dollars. Never above TOTAL_CAP_USD; required for the desktop store (cap = 3 minus prod's actual spend). */
+export function resolveCap(raw: string | undefined, store: string): number {
+  if (raw === undefined) {
+    if (store === 'desktop') refuse('--cap is required for --store desktop', ['Pass --cap = 3 minus the prod dry run\'s actual spend, so the total stays $3 across both stores']);
+    return TOTAL_CAP_USD;
+  }
+  const cap = Number(raw);
+  if (!Number.isFinite(cap) || cap <= 0) refuse(`--cap must be a positive number of dollars, got "${raw}"`, ['Pass a number such as --cap 3']);
+  if (cap > TOTAL_CAP_USD) refuse(`--cap ${raw} is above the $${TOTAL_CAP_USD} total approved in D-162`, [`Pass --cap ${TOTAL_CAP_USD} or less`]);
+  return cap;
+}
+
+function isInside(child: string, parent: string): boolean {
+  const rel = path.relative(parent, child);
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+}
+
+/**
+ * The plan holds private titles: refuse an out-dir under C:\tmp (world-modifiable scratch) or inside a git work tree.
+ * `extraScratchRoots` is for tests; the OS temp dir is always refused too.
+ */
+export function assertPrivateOutDir(outDir: string, extraScratchRoots: string[] = []): string {
+  const abs = path.resolve(outDir);
+  const scratch = [path.resolve('C:\\tmp'), path.resolve('/tmp'), path.resolve(os.tmpdir()), ...extraScratchRoots.map(r => path.resolve(r))];
+  const lower = (p: string): string => (process.platform === 'win32' ? p.toLowerCase() : p);
+  for (const root of scratch) {
+    if (isInside(lower(abs), lower(root))) refuse(`--out-dir ${abs} is under ${root}, a world-modifiable scratch directory; the plan holds private titles`, ['Use a private directory outside every repo and outside C:\\tmp, such as one under your own profile folder']);
+  }
+  // Walk up from the first existing ancestor looking for a .git entry (a directory, or a file in a linked worktree).
+  let dir = abs;
+  for (;;) {
+    if (fs.existsSync(path.join(dir, '.git'))) refuse(`--out-dir ${abs} is inside a git work tree (${dir}); the plan holds private titles that must never be committed`, ['Use a directory outside every repo']);
+    const up = path.dirname(dir);
+    if (up === dir) break;
+    dir = up;
+  }
+  return abs;
+}
