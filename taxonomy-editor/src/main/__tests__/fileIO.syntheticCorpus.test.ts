@@ -97,3 +97,19 @@ describe('the synthetic file names follow the topic context (t/2192)', () => {
     expect(H.extracted).toEqual(['acc', 'saf', 'skp']);
   });
 });
+
+describe('loadSyntheticEmbeddings caches per data dir and prefix set (t/2192, CI gate survivors on line 396)', () => {
+  const other = createTopicContext({
+    ...BUILTIN_AI_MANIFEST, camps: [{ ...BUILTIN_AI_MANIFEST.camps[0], prefix: 'qrs' }, BUILTIN_AI_MANIFEST.camps[1]],
+  } as unknown as TopicManifest, { packRoot: '<test>' });
+
+  it('a second call with the same context reads no file again (the files are gone and the result is the same object)', () => {
+    for (const p of ['qrs', 'saf']) { put(`embeddings_${p}.npy`, 'x'); put(`index_${p}.json`, '{}'); }
+    const first = loadSyntheticEmbeddings(other);
+    expect(Object.keys(first ?? {})).toEqual(['qrs-node', 'saf-node']);
+    H.extracted = [];
+    fs.rmSync(synth, { recursive: true, force: true });
+    expect(loadSyntheticEmbeddings(other)).toBe(first);
+    expect(H.extracted).toEqual([]);
+  });
+});
