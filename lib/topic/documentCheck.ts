@@ -15,10 +15,12 @@
  * the schema (these checks only look at the camp-dependent places they know).
  */
 
-import type { TopicContext } from './context.js';
-
 /** The part of a TopicContext these checks read: declared camp keys and the node id pattern. */
-export type CampSource = Pick<TopicContext, 'campKeys' | 'nodeIdPattern'>;
+// A local structural type, not an import of TopicContext: this file is protected (a gate reads it), so it loads nothing else (t/543, t/2132#13).
+export interface CampSource {
+  readonly campKeys: readonly string[];
+  readonly nodeIdPattern: RegExp;
+}
 
 export interface TopicDocProblem {
   /** A JSON pointer into the document, as ajv writes `instancePath` ('/nodes/3/id'). */
