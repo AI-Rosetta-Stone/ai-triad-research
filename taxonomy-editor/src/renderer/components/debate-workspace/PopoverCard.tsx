@@ -85,13 +85,14 @@ export function PopoverCard({ anchor, onClose, code, title, children }: {
   return createPortal(
     // eslint-disable-next-line local/no-inline-style -- the anchored position is computed from the row's rectangle
     <div ref={cardRef} role="dialog" aria-labelledby={titleId} className={`why-node-card${sheet ? ' why-node-card--sheet' : ''}`} style={style} data-testid="why-node-card">
-      <div className="why-node-card-head">
-        {code ? <code className="why-node-card-id">{code}</code> : <span />}
+      {/* t/2166: with no id line the title is the head row's content, level with the × (no empty row above it); a card with an id keeps the id in the head and the title first in the body. */}
+      <div className={`why-node-card-head${code ? '' : ' why-node-card-head--titled'}`}>
+        {code ? <code className="why-node-card-id">{code}</code> : <h4 id={titleId} className="why-node-card-title why-node-card-title--head">{title}</h4>}
         <CloseX ref={closeRef} onClose={onClose} />
       </div>
       {/* Only the body scrolls: Close stays in the head, whatever the text length (Design, t/1360). */}
       <div className="why-node-card-body">
-        <h4 id={titleId} className="why-node-card-title">{title}</h4>
+        {code && <h4 id={titleId} className="why-node-card-title">{title}</h4>}
         {children}
       </div>
     </div>,
