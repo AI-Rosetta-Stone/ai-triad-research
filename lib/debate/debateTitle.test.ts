@@ -333,3 +333,46 @@ describe('the helpers', () => {
     expect(fallbackTitle({ sourceType: 'url', sourceRef: '   ', sourceContent: '' })).toBe('Untitled source');
   });
 });
+
+// RefactorerComplex gate on #7176 (p/396#32): the exact problem and WARN texts of the topic path are pinned.
+describe('topic path: exact problem and WARN texts', () => {
+  const desc = 'One here. Two here.';
+  it('validateTopicTitle names a missing or non-string title', () => {
+    expect(validateTopicTitle({})).toEqual({ ok: false, problem: 'the reply has no string "title"' });
+    expect(validateTopicTitle({ title: 5 })).toEqual({ ok: false, problem: 'the reply has no string "title"' });
+    expect(validateTopicTitle(null)).toEqual({ ok: false, problem: 'the reply has no string "title"' });
+  });
+  it('the floor problem states the length, the cap, what is left and the floor', () => {
+    const title = 'a'.repeat(11) + ' ' + 'b'.repeat(60); // 72 characters, the cut at 60 leaves 11
+    expect(title.length).toBe(72);
+    const expected = { ok: false, problem: 'the title is 72 characters and a word-boundary cut at 60 leaves 11 (need 12)' };
+    expect(validateTopicTitle({ title })).toEqual(expected);
+    expect(validateDraft({ title, description: desc })).toEqual(expected);
+  });
+  it('the other topic-title problems keep their texts', () => {
+    expect(validateTopicTitle({ title: '' })).toEqual({ ok: false, problem: 'the title is empty' });
+    expect(validateTopicTitle({ title: 'one\ntwo' })).toEqual({ ok: false, problem: 'the title has a line break' });
+    expect(validateTopicTitle({ title: 'see www.example.com' })).toEqual({ ok: false, problem: 'the reply contains a web address' });
+    expect(validateTopicTitle({ title: '**bold**' })).toEqual({ ok: false, problem: 'the reply contains markup' });
+  });
+  const TOPIC = 'Should governments regulate ' + 'frontier '.repeat(10) + 'models';
+  const run = async (reply: string) => {
+    const i = input({ sourceType: 'topic', sourceRef: '', sourceContent: TOPIC, generate: vi.fn(async () => reply) });
+    const out = await draftDebateTitle(i);
+    return { out, warn: i.warn };
+  };
+  it('a non-JSON reply WARNs with the reply head and says what is used instead', async () => {
+    const { out, warn } = await run('sorry,   here is a\ntitle');
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith('Debate title', 'the reply is not JSON (head: sorry, here is a title)', `Using the topic cut to "${out!.title}" instead of a drafted title`);
+  });
+  it('an invalid reply WARNs with the problem and the reply head', async () => {
+    const reply = JSON.stringify({ title: '' });
+    const { warn } = await run(reply);
+    expect(warn.mock.calls[0][1]).toBe(`the title is empty (head: ${reply})`);
+  });
+  it('the head is cut at 120 characters', async () => {
+    const { warn } = await run('x'.repeat(300));
+    expect(warn.mock.calls[0][1]).toBe(`the reply is not JSON (head: ${'x'.repeat(120)})`);
+  });
+});
