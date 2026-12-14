@@ -164,6 +164,7 @@ export function queueOf(prs, nowMs) {
   const rows = [];
   for (const pr of prs) {
     if (pr.state !== 'OPEN' || pr.isDraft) continue;
+    if (classOf(pr) === 'dependabot') continue;   // t/2072 run 2: a Dependabot PR is not waiting for a Quality stamp (the queue table must not list or count it)
     const head = pr.headRefOid;
     if (stampsOf(pr).stamps.some((s) => s.head === head)) continue;
     const c = (pr.commits ?? []).find((x) => x.oid === head);

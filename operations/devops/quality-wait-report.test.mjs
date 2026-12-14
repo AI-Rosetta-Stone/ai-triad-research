@@ -59,6 +59,12 @@ test('queueOf: open non-draft PRs whose CURRENT head has no Quality stamp, oldes
   assert.equal(rows[0].ageHours, 32); assert.equal(rows[2].readySince, '2026-12-11T12:00:00.000Z');
 });
 
+test('queueOf: a Dependabot PR is never in the queue (it is not waiting for Quality), whatever its age; other PRs still are', () => {
+  const now = Date.parse('2026-12-11T20:00:00Z');
+  const rows = queueOf([pr({ number: 1, author: 'dependabot[bot]' }), pr({ number: 2, author: 'dependabot' }), pr({ number: 3, author: 'someone' })], now);
+  assert.deepEqual(rows.map((r) => r.pr), [3]);
+});
+
 test('restampPairs: consecutive Quality-stamped heads of one PR', () => {
   const stamps = [{ pr: 1, head: H('a'), at: 1 }, { pr: 1, head: H('b'), at: 2 }, { pr: 1, head: H('c'), at: 3 }, { pr: 2, head: H('d'), at: 1 }];
   assert.deepEqual(restampPairs({ number: 1 }, stamps), [{ pr: 1, from: H('a'), to: H('b') }, { pr: 1, from: H('b'), to: H('c') }]);
