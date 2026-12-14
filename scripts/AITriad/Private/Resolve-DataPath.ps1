@@ -174,7 +174,7 @@ function Get-DataRoot {
 }
 
 # Get-WorktreeMainRoot runs `git rev-parse` (about 30 ms), and Get-DataRoot / Get-SourcesDir call it on every call. The main checkout of a path does not move
-# during a session, so the answer (including "unresolvable") is kept per path for the life of the module (t/2205: a wrapped command asks for the topic context on each call).
+# during a session, so a found answer is kept per path for the life of the module (t/2205: a wrapped command asks for the topic context on each call).
 $script:WorktreeMainRootCache = @{}
 function Get-WorktreeMainRootCached {
     [CmdletBinding()]
@@ -182,7 +182,8 @@ function Get-WorktreeMainRootCached {
     param([Parameter(Mandatory)][string]$Path)
     if ($script:WorktreeMainRootCache.ContainsKey($Path)) { return $script:WorktreeMainRootCache[$Path] }
     $Root = Get-WorktreeMainRoot -Path $Path
-    $script:WorktreeMainRootCache[$Path] = $Root
+    # Only a FOUND root is kept: 'unresolvable' (git missing, a transient failure) is asked again next time, as before (PA t/2205 note).
+    if ($Root) { $script:WorktreeMainRootCache[$Path] = $Root }
     $Root
 }
 

@@ -167,12 +167,19 @@ function Get-TopicPovFileMap {
 }
 
 function Get-TopicManifestFileStamp {
-    # The cache stamp of a topic.json path: size and write time, or 'absent'.
+    # The cache stamp of a topic.json path: full path, size, write time and SHA-256 of the bytes, or 'absent'. The hash is what makes a rewrite that keeps the
+    # length AND the write time still change the stamp (PA t/2205#2). Every cache keyed on a manifest (the reader's, the prefix map's, the topic context's)
+    # uses this one stamp. A file that cannot be read (held open by another process) gives 'unreadable|path|size|time': the readers keep their normal fallback (the built-in manifest, one
+    # ERROR line), and the context cache neither stores nor serves a context for it.
     [CmdletBinding()]
     [OutputType([string])]
     param([Parameter(Mandatory)][string]$Path)
-    if (Test-Path -LiteralPath $Path -PathType Leaf) { $i = Get-Item -LiteralPath $Path; return "$($i.Length)|$($i.LastWriteTimeUtc.Ticks)" }
-    'absent'
+    # .NET calls, not cmdlets: this runs on every wrapped call, and Test-Path / Get-Item / Get-FileHash cost about a millisecond between them.
+    $Item = [System.IO.FileInfo]::new($Path)
+    if (-not $Item.Exists) { return 'absent' }
+    try { $Hash = [System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.IO.File]::ReadAllBytes($Path))) }
+    catch { return "unreadable|$($Item.FullName)|$($Item.Length)|$($Item.LastWriteTimeUtc.Ticks)" }
+    "$($Item.FullName)|$($Item.Length)|$($Item.LastWriteTimeUtc.Ticks)|$Hash"
 }
 
 $script:TopicNodePrefixCache = @{}

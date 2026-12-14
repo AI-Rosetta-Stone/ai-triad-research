@@ -48,6 +48,44 @@ Describe 'Get-AITriadTopicContext cache (t/2205)' -Tag 'unit' {
         $r.IdB | Should -Be 'ai-poliqy'
     }
 
+    It 'a rewrite that keeps the length AND the write time still gives a new context built from the NEW manifest (PA t/2205#2)' {
+        $root = script:New-Root (Get-Content -Raw -LiteralPath $script:Builtin)
+        $json = Get-Content -Raw -LiteralPath $script:Builtin
+        $r = InModuleScope AITriad -Parameters @{ R = $root; J = $json } {
+            param($R, $J)
+            $a = Get-AITriadTopicContext -DataRoot $R 3>$null
+            $path = Join-Path $R 'topic.json'
+            $stamp = (Get-Item -LiteralPath $path).LastWriteTimeUtc
+            [System.IO.File]::WriteAllText($path, $J.Replace('"ai-policy"', '"ai-poliqy"'))
+            (Get-Item -LiteralPath $path).LastWriteTimeUtc = $stamp
+            $b = Get-AITriadTopicContext -DataRoot $R 3>$null
+            @{ Same = [object]::ReferenceEquals($a, $b); IdB = $b.TopicId }
+        }
+        $r.Same | Should -BeFalse
+        $r.IdB | Should -Be 'ai-poliqy'
+    }
+
+    It 'a topic.json that cannot be read does not break reads: the context is invalid, nothing is cached, and it recovers when the file is free (PA t/2205#1)' {
+        $root = script:New-Root (Get-Content -Raw -LiteralPath $script:Builtin)
+        $path = Join-Path $root 'topic.json'
+        $fs = [System.IO.File]::Open($path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+        try {
+            $held = InModuleScope AITriad -Parameters @{ R = $root } {
+                param($R)
+                $err = $null; $c = $null
+                try { $c = Get-AITriadTopicContext -DataRoot $R -WarningAction SilentlyContinue 3>$null } catch { $err = $_ }
+                @{ Err = [bool]$err; Cached = $script:TopicContextCache.ContainsKey($R); Valid = $(if ($c) { $c.IsValid } else { $null }); TopicId = $(if ($c) { $c.TopicId } else { $null }) }
+            }
+        }
+        finally { $fs.Dispose() }
+        $held.Err | Should -BeFalse -Because 'an unreadable topic.json must not turn into a throw for every wrapped command'
+        $held.Cached | Should -BeFalse
+        $held.TopicId | Should -Be 'ai-policy' -Because 'a read falls back to the built-in pack'
+        $after = InModuleScope AITriad -Parameters @{ R = $root } { param($R) $c = Get-AITriadTopicContext -DataRoot $R 3>$null; @{ Valid = $c.IsValid; Cached = $script:TopicContextCache.ContainsKey($R) } }
+        $after.Valid | Should -BeTrue
+        $after.Cached | Should -BeTrue
+    }
+
     It 'builds a new context when topic.json appears after an absent one, and when it is removed' {
         $root = script:New-Root $null
         $r = InModuleScope AITriad -Parameters @{ R = $root; J = (Get-Content -Raw -LiteralPath $script:Builtin) } {
@@ -127,6 +165,22 @@ Describe 'Get-AITriadTopicContext cache (t/2205)' -Tag 'unit' {
         $r.Problem | Should -Not -BeNullOrEmpty
         $r.W1 | Should -BeGreaterThan 0
         $r.W2 | Should -Be 0
+    }
+
+    It 'the worktree main root is kept once found, and an unresolvable one is asked again (PA t/2205 note)' {
+        $r = InModuleScope AITriad {
+            $script:WorktreeMainRootCache = @{}
+            $script:Calls = 0
+            Mock Get-WorktreeMainRoot { $script:Calls++; if ($script:Calls -le 2) { $null } else { 'C:/main' } }
+            $a = Get-WorktreeMainRootCached -Path 'C:/x'; $b = Get-WorktreeMainRootCached -Path 'C:/x'
+            $c = Get-WorktreeMainRootCached -Path 'C:/x'; $d = Get-WorktreeMainRootCached -Path 'C:/x'
+            @{ A = $a; B = $b; C = $c; D = $d; Calls = $script:Calls }
+        }
+        $r.A | Should -BeNullOrEmpty
+        $r.B | Should -BeNullOrEmpty
+        $r.C | Should -Be 'C:/main'
+        $r.D | Should -Be 'C:/main'
+        $r.Calls | Should -Be 3 -Because 'two misses asked again, the found root asked once'
     }
 
     It 'a warm call is fast (the PR states the measured figure; this bound is loose so a slow runner does not flake)' {
