@@ -153,3 +153,26 @@ describe('the taxonomy handlers use the topic context they were registered with 
     expect(h.reads).toEqual([{ ctx: swapped, pov: 'accel-renamed' }, { ctx: swapped, pov: 'situations' }]);
   });
 });
+
+describe('the pov guard of fetch-relevant-nodes and compute-attribution names the context camps (t/1971 slice 2, Quality pin)', () => {
+  const twoCamps = createTopicContext({
+    ...BUILTIN_AI_MANIFEST, camps: [BUILTIN_AI_MANIFEST.camps[0], BUILTIN_AI_MANIFEST.camps[1]],
+  } as unknown as TopicManifest, { packRoot: '<test>' });
+  const listed = twoCamps.campKeyList();
+
+  it.each([
+    ['fetch-relevant-nodes', { topic: 't', recentTranscript: 'r' }],
+    ['compute-attribution', { claims: [] }],
+  ])('%s throws for an invalid or missing pov, listing the camps of its context', async (channel, rest) => {
+    h.handlers.clear();
+    registerTaxonomyHandlers(twoCamps);
+    const fn = h.handlers.get(channel);
+    if (!fn) throw new Error(`${channel} not registered`);
+    for (const pov of ['skeptic', undefined, 'constructor']) {
+      await expect(Promise.resolve().then(() => fn({ sender: {} }, { ...rest, pov }))).rejects.toThrow(`Invalid or missing pov (expected ${listed})`);
+    }
+    // the list is the two camps of this context, not the built-in three
+    expect(listed).not.toContain('skeptic');
+    expect(listed).toContain(BUILTIN_AI_MANIFEST.camps[0].key);
+  });
+});

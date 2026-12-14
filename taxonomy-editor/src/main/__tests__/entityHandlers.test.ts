@@ -262,3 +262,17 @@ describe('list-entities IPC handler (t/1889)', () => {
     expect(rows).toHaveLength(2);   // v1 returns the full list; query accepted for forward-compat, not applied
   });
 });
+
+describe('a node id whose prefix is no camp of the context (t/1971 slice 2, Quality pin)', () => {
+  it('resolves to not_found and reads no camp file', () => {
+    h.handlers.clear();
+    const twoCamps = createTopicContext({
+      ...BUILTIN_AI_MANIFEST, camps: [BUILTIN_AI_MANIFEST.camps[0], BUILTIN_AI_MANIFEST.camps[1]],
+    } as unknown as TopicManifest, { packRoot: '<test>' });
+    registerEntityHandlers(twoCamps);
+    h.taxonomy['accelerationist'] = { nodes: [{ id: 'skp-beliefs-001', label: 'x' }] };
+    h.taxonomy['skeptic'] = { nodes: [{ id: 'skp-beliefs-001', label: 'x' }] };
+    expect(resolve('skp-beliefs-001')).toMatchObject({ kind: 'not_found' });
+    expect(h.reads).toEqual([]);
+  });
+});
