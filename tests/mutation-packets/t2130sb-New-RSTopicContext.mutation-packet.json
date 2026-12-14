@@ -4,12 +4,18 @@
   "function": "New-RSTopicContext",
   "qname": "New-RSTopicContext",
   "startLine": 4,
-  "endLine": 78,
-  "cc": 1,
-  "targetCc": 1,
+  "endLine": 93,
+  "cc": 12,
+  "targetCc": 12,
   "characterizationTest": null,
   "ticket": "t/2130",
   "issue": 1,
-  "fileBaseline": [],
+  "fileBaseline": [
+    {
+      "function": "New-RSTopicContext",
+      "startLine": 4,
+      "cc": 12
+    }
+  ],
   "testCommand": "pwsh -NoProfile -Command \"Import-Module Pester -RequiredVersion 5.7.1; Invoke-Pester -Path tests/RosettaStone.Skeleton.Tests.ps1,tests/RosettaStone.TopicManifest.Tests.ps1,tests/Test-RSTaxonomyDir.Tests.ps1 -Output Minimal -CI\""
 }
