@@ -100,6 +100,38 @@ Describe 'Test-RSTopicManifest: the pack-format and schema-mismatch issues, exac
     }
 }
 
+Describe 'Test-RSTopicManifest: each cross-field rule reports its code, path and message exactly' -Tag 'unit' {
+    BeforeDiscovery {
+        $script:Rules = @(
+            @{ Name = 'reserved camp key'; Edit = { param($m) $m['camps'][0]['key'] = 'user' }; Want = @("camp_key_reserved|camps[0].key|camp key 'user' is reserved by the platform") }
+            @{ Name = 'reserved camp prefix'; Edit = { param($m) $m['camps'][0]['prefix'] = 'sit' }; Want = @("camp_prefix_reserved|camps[0].prefix|camp prefix 'sit' is reserved by the platform") }
+            @{ Name = 'duplicate camp key'; Edit = { param($m) $m['camps'][1]['key'] = $m['camps'][0]['key'] }; Want = @('camp_key_duplicate|camps[1].key|two camps share a key') }
+            @{ Name = 'duplicate camp prefix'; Edit = { param($m) $m['camps'][1]['prefix'] = $m['camps'][0]['prefix'] }; Want = @('camp_prefix_duplicate|camps[1].prefix|two camps share a prefix') }
+            @{ Name = 'duplicate camp label (any case)'; Edit = { param($m) $m['camps'][1]['label'] = $m['camps'][0]['label'].ToUpper() }; Want = @('camp_label_duplicate|camps[1].label|two camps share a label') }
+            @{ Name = 'two camps, one file (any case)'; Edit = { param($m) $m['camps'][1]['taxonomyFile'] = 'ACCELERATIONIST.json' }; Want = @("camp_file_duplicate|camps[1].taxonomyFile|file name 'ACCELERATIONIST.json' is used twice in the taxonomy directory") }
+            @{ Name = 'situations file is a camp file'; Edit = { param($m) $m['situations']['file'] = $m['camps'][0]['taxonomyFile'] }; Want = @("camp_file_duplicate|situations.file|file name 'accelerationist.json' is used twice in the taxonomy directory") }
+            @{ Name = 'fallback file is a camp file'; Edit = { param($m) $m['situations']['fallbackFile'] = $m['camps'][0]['taxonomyFile'] }; Want = @("camp_file_duplicate|situations.fallbackFile|file name 'accelerationist.json' is used twice in the taxonomy directory") }
+            @{ Name = 'enabled policy file is a camp file'; Edit = { param($m) $m['modules']['policyActions']['file'] = $m['camps'][0]['taxonomyFile'] }; Want = @("camp_file_duplicate|modules.policyActions.file|file name 'accelerationist.json' is used twice in the taxonomy directory") }
+            @{ Name = 'a DISABLED policy file may share a name'; Edit = { param($m) $m['modules']['policyActions']['enabled'] = $false; $m['modules']['policyActions']['file'] = $m['camps'][0]['taxonomyFile'] }; Want = @() }
+            @{ Name = 'two camps, one persona'; Edit = { param($m) $m['camps'][1]['persona'] = $m['camps'][0]['persona'] }; Want = @("path_duplicate|camps[1].persona|pack path 'personas/accelerationist.soul.json' is used twice") }
+            @{ Name = 'a variant persona equals its camp persona'; Edit = { param($m) $m['camps'][0]['variants'] = @(@{ id = 'v1'; label = 'V'; description = 'd'; persona = $m['camps'][0]['persona'] }) }; Want = @("path_duplicate|camps[0].variants[0].persona|pack path 'personas/accelerationist.soul.json' is used twice") }
+            @{ Name = 'the examples file equals a persona'; Edit = { param($m) $m['topic']['framing']['examples'] = $m['camps'][0]['persona'] }; Want = @("path_duplicate|topic.framing.examples|pack path 'personas/accelerationist.soul.json' is used twice") }
+            @{ Name = 'a device-name taxonomy file'; Edit = { param($m) $m['camps'][0]['taxonomyFile'] = 'con.json' }; Want = @("path_reserved_name|camps[0].taxonomyFile|'con.json' has a Windows device name (con, prn, aux, nul, com1-9, lpt1-9) as a path segment") }
+            @{ Name = 'a device-name persona'; Edit = { param($m) $m['camps'][0]['persona'] = 'personas/NUL.soul.json' }; Want = @("path_reserved_name|camps[0].persona|'personas/NUL.soul.json' has a Windows device name (con, prn, aux, nul, com1-9, lpt1-9) as a path segment") }
+            @{ Name = 'a device-name taxonomy directory'; Edit = { param($m) $m['topic']['taxonomyDir'] = 'taxonomy/com1' }; Want = @("path_reserved_name|topic.taxonomyDir|'taxonomy/com1' has a Windows device name (con, prn, aux, nul, com1-9, lpt1-9) as a path segment") }
+            @{ Name = 'two variants share an id'; Edit = { param($m) $m['camps'][0]['variants'] = @(@{ id = 'v1'; label = 'A'; description = 'd'; persona = 'p/a.soul.json' }, @{ id = 'v1'; label = 'B'; description = 'd'; persona = 'p/b.soul.json' }) }; Want = @('variant_id_duplicate|camps[0].variants[1].id|two variants of a camp share an id') }
+        )
+    }
+    It '<Name>' -ForEach $script:Rules {
+        $m = Get-Content -Raw -LiteralPath $script:Builtin | ConvertFrom-Json -AsHashtable -NoEnumerate -Depth 50
+        & $Edit $m
+        $r = Test-RSTopicManifest -Manifest $m
+        $got = @($r.Issues | ForEach-Object { "$($_.Code)|$($_.Path)|$($_.Message)" })
+        $got | Should -Be $Want
+        $r.Ok | Should -Be ($Want.Count -eq 0)
+    }
+}
+
 Describe 'Test-RSTopicManifest fails closed on a schema it cannot use' -Tag 'unit' {
     BeforeAll {
         $script:Dir = Join-Path ([System.IO.Path]::GetTempPath()) "rs-schema-$([guid]::NewGuid().ToString('N'))"
