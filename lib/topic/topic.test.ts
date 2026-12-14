@@ -6,13 +6,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Ajv2020 } from 'ajv/dist/2020.js';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ActionableError } from '../debate/errors.js';
 import {
   BUILTIN_AI_MANIFEST, MIGRATIONS, TOPIC_ERROR_CODES, TOPIC_MANIFEST_UNAVAILABLE, assertPackDir, assertPackPath, createBackendTopicReader, createFsTopicReader,
   createTopicContext, createTopicLoader, generateTopicJsonSchema, parseTopicManifest, parseTopicManifestResult, type TopicManifest, type TopicReader,
 } from './index.js';
 import { NO_TRAILING_ANCHOR, anchorPatterns } from './jsonSchema.js';
+import { hasReservedDeviceName } from './schema.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 interface Vector { name: string; manifest: unknown; valid: boolean; errorCode?: string; errorPath?: string }
@@ -178,6 +179,20 @@ describe('createTopicContext', () => {
   });
 });
 
+describe('hasReservedDeviceName (Security p/232#62)', () => {
+  const names = ['con', 'prn', 'aux', 'nul', ...[1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap((n) => [`com${n}`, `lpt${n}`])];
+  it.each(names)('refuses %s as a stem, any case, in any segment, with an extension', (name) => {
+    expect(hasReservedDeviceName(name)).toBe(true);
+    expect(hasReservedDeviceName(name.toUpperCase())).toBe(true);
+    expect(hasReservedDeviceName(`${name}.json`)).toBe(true);
+    expect(hasReservedDeviceName(`dir/${name}/x.json`)).toBe(true);
+    expect(hasReservedDeviceName(`dir/x/${name}.json`)).toBe(true);
+  });
+  it('accepts near misses: com0, lpt0, com10, xcon.json, console, aux1, a/xnul/b', () => {
+    for (const p of ['com0', 'lpt0.json', 'com10', 'xcon.json', 'console/a.json', 'aux1', 'a/xnul/b', 'conx', 'a.con']) expect(hasReservedDeviceName(p)).toBe(false);
+  });
+});
+
 describe('assertPackDir (t/2074, context.ts:91)', () => {
   it('accepts a relative directory made of the allowed segments', () => {
     for (const d of ['taxonomy/ai-triad', 'a', 'a/b_c/d-e']) expect(assertPackDir(d)).toBe(d);
@@ -232,11 +247,38 @@ describe('readers', () => {
       fs.writeFileSync(path.join(root, name, 'config'), '[remote]');
       await expect(createFsTopicReader(root).readText(`${name}/config`)).rejects.toMatchObject({ code: 'pack_path_invalid' });
     }
-    // The branch in the reader that refuses a RESOLVED short name (a link whose real path comes back as GIT~1) cannot be reached in a test:
-    // a short name cannot be made on demand. It is the same regex as the '.git' branch, which the link test above pins.
     fs.mkdirSync(path.join(root, 'gitx'));
     fs.writeFileSync(path.join(root, 'gitx', 'a.json'), '{}');
     expect(await createFsTopicReader(root).readText('gitx/a.json')).toBe('{}');
+  });
+
+  it('the fs reader refuses a RESOLVED 8.3 short name of .git (GIT~1, GIT~12): realpath is injected to return it, since a short name cannot be made on demand', async () => {
+    const root = tmp();
+    fs.writeFileSync(path.join(root, 'a.json'), '{}');
+    const realRealpath = fs.promises.realpath.bind(fs.promises);
+    for (const name of ['GIT~1', 'GIT~12', 'git~3']) {
+      const spy = vi.spyOn(fs.promises, 'realpath').mockImplementation(async (p, o) => {
+        const real = await realRealpath(p as string, o as never);
+        return String(p).endsWith('a.json') ? path.join(String(real).slice(0, -'a.json'.length), name, 'config') : real;
+      });
+      try {
+        await expect(createFsTopicReader(root).readText('a.json')).rejects.toMatchObject({ code: 'pack_path_forbidden' });
+      } finally { spy.mockRestore(); }
+    }
+  });
+
+  it('the .git check is anchored per segment and applies only below the pack root: legit/, my.github, gitx and a root under a .git directory are read', async () => {
+    const holder = tmp();
+    const root = path.join(holder, '.git', 'worktrees', 'pack'); // a pack root whose own path has a .git segment
+    fs.mkdirSync(root, { recursive: true });
+    for (const dir of ['legit', 'my.github', 'git~x']) {
+      fs.mkdirSync(path.join(root, dir));
+      fs.writeFileSync(path.join(root, dir, 'a.json'), '{"d":1}');
+      linkDir(path.join(root, dir), path.join(root, `link-${dir.replace(/[^a-z]/g, '')}`));
+    }
+    const r = createFsTopicReader(root);
+    for (const link of ['link-legit', 'link-mygithub', 'link-gitx']) expect(await r.readText(`${link}/a.json`)).toBe('{"d":1}');
+    expect(await r.readText('legit/a.json')).toBe('{"d":1}');
   });
 
   it('the fs reader refuses a link to a sibling directory whose name starts with the pack root name', async () => {
