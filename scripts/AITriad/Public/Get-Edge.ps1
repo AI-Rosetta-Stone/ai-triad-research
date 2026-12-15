@@ -132,10 +132,10 @@ function Get-Edge {
 
         [string]$DiscoveredBefore,
 
-        [ValidateSet('accelerationist', 'safetyist', 'skeptic', 'cross-cutting', 'situations', '')]
+        [ValidateSet([AITriadCampCrossCuttingSituationsOrEmptyValues])]
         [string]$SourcePov,
 
-        [ValidateSet('accelerationist', 'safetyist', 'skeptic', 'cross-cutting', 'situations', '')]
+        [ValidateSet([AITriadCampCrossCuttingSituationsOrEmptyValues])]
         [string]$TargetPov,
 
         [ValidatePattern('^edg-\d{5}$')]

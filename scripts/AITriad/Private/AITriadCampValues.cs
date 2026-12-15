@@ -59,3 +59,16 @@ public class AITriadCampOrEmptyValues : AITriadCampValues
 {
     protected override string[] Extra() { return new string[] { "" }; }
 }
+
+// The camp keys plus the legacy words 'cross-cutting' and 'situations' (the order the literal lists had). 'situations' is the platform's reserved bucket name
+// (lib/topic RESERVED_CAMP_KEYS), not a manifest value, and 'cross-cutting' is a legacy name the manifest does not carry, so both stay literals here (t/1973 slice 5).
+public class AITriadCampCrossCuttingSituationsValues : AITriadCampValues
+{
+    protected override string[] Extra() { return new string[] { "cross-cutting", "situations" }; }
+}
+
+// The same, plus the empty string (Get-Edge -SourcePov '' means no filter).
+public class AITriadCampCrossCuttingSituationsOrEmptyValues : AITriadCampValues
+{
+    protected override string[] Extra() { return new string[] { "cross-cutting", "situations", "" }; }
+}

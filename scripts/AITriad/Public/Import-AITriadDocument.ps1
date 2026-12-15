@@ -93,7 +93,7 @@ function Import-AITriadDocument {
 
         [Parameter(ParameterSetName = 'ByUrl')]
         [Parameter(ParameterSetName = 'ByFile')]
-        [ValidateSet('accelerationist', 'safetyist', 'skeptic', 'cross-cutting', 'situations')]
+        [ValidateSet([AITriadCampCrossCuttingSituationsValues])]
         [string[]]$Pov = @(),
 
         [Parameter(ParameterSetName = 'ByUrl')]

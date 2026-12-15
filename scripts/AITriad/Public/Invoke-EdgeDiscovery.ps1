@@ -120,7 +120,7 @@ function Invoke-EdgeDiscovery {
     #>
     [CmdletBinding(SupportsShouldProcess)]
     param(
-        [ValidateSet('accelerationist', 'safetyist', 'skeptic', 'cross-cutting', 'situations')]
+        [ValidateSet([AITriadCampCrossCuttingSituationsValues])]
         [string]$POV = '',
 
         [string]$NodeId = '',

@@ -49,7 +49,7 @@ function Invoke-AttributeExtraction {
     #>
     [CmdletBinding(SupportsShouldProcess)]
     param(
-        [ValidateSet('accelerationist', 'safetyist', 'skeptic', 'cross-cutting', 'situations')]
+        [ValidateSet([AITriadCampCrossCuttingSituationsValues])]
         [string]$POV = '',
 
         [ValidateRange(1, 20)]
