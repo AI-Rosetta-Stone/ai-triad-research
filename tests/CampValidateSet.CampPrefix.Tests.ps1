@@ -12,7 +12,11 @@
 #>
 
 BeforeAll {
+    # t/2238, t/2241: point the data root at a throwaway directory BEFORE anything else, and prove it after the import.
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')
+    $script:IsoRoot = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
+    Assert-DataRootIsolated -Root $script:IsoRoot
     $script:Dirs = [System.Collections.Generic.List[string]]::new()
     function script:New-Dir { $d = Join-Path ([System.IO.Path]::GetTempPath()) "campvs9-$([guid]::NewGuid().ToString('N').Substring(0,8))"; New-Item -ItemType Directory -Path $d -Force | Out-Null; $script:Dirs.Add($d); $d }
     function script:Get-Pack { Get-Content -Raw (Join-Path $PSScriptRoot '..' 'lib' 'topic' '__fixtures__' 'ai-pack-topic.json') | ConvertFrom-Json -AsHashtable -NoEnumerate -Depth 50 }
@@ -31,6 +35,7 @@ BeforeAll {
 }
 
 AfterAll {
+    Exit-IsolatedDataRoot
     foreach ($d in $script:Dirs) { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
@@ -82,6 +87,10 @@ Describe 'camp id prefix parameters (t/1973 slice 9)' -Tag 'unit' {
         $r.All | Should -Be 'all'
         $r.Map | Should -Be 'green'
         $r.MapOld | Should -BeLike "*'acc' is not an id prefix of the active topic (prefixes: rd, bl, gr)*"
+        $r.MapOld | Should -BeLike '*Goal:     Name a camp by its id prefix*'
+        $r.MapOld | Should -BeLike '*Location: Resolve-CampKeyFromPrefix*'
+        $r.MapOld | Should -BeLike '*Use one of the prefixes listed*'
+        $r.MapOld | Should -BeLike '*Check the camps in topic.json (Get-AITriadTopicManifest)*'
     }
 
     It 'THROUGH Update-NodeTestingRecord: a renamed prefix reaches its camp file, and the default walks every camp key (a fresh process, because PowerShell caches a ValidateSet generator''s values)' {
