@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { resolveCap, assertPrivateOutDir, assertGoHash, resolveClassFilter, realpathOfDeepestExisting, TOTAL_CAP_USD } from '../storage/debateTitleBackfillGuards.js';
+import { resolveCap, assertPrivateOutDir, assertGoHash, resolveClassFilter, realpathOfDeepestExisting, assertOwnerOnlyMode, assertUnderProfileOnWindows, TOTAL_CAP_USD } from '../storage/debateTitleBackfillGuards.js';
 
 describe('resolveCap (TL p/50#380 (1))', () => {
   it('defaults to the $3 total for prod', () => { expect(resolveCap(undefined, 'prod')).toBe(TOTAL_CAP_USD); });
@@ -66,5 +66,27 @@ describe('realpath of the out-dir (Security p/93#427, t/2207)', () => {
     const base = fs.mkdtempSync(path.join(os.homedir(), '.t2150-tail-'));
     try { expect(realpathOfDeepestExisting(path.join(base, 'a', 'b'))).toBe(path.join(fs.realpathSync(base), 'a', 'b')); }
     finally { fs.rmSync(base, { recursive: true, force: true }); }
+  });
+});
+
+describe('out-dir mode and profile (Security p/52#205)', () => {
+  it.skipIf(process.platform === 'win32')('refuses an existing out-dir that group or other can read', () => {
+    const d = fs.mkdtempSync(path.join(os.homedir(), '.t2150-mode-'));
+    try {
+      fs.chmodSync(d, 0o755);
+      expect(() => assertOwnerOnlyMode(d)).toThrow(/group or other/);
+      fs.chmodSync(d, 0o700);
+      expect(() => assertOwnerOnlyMode(d)).not.toThrow();
+    } finally { fs.rmSync(d, { recursive: true, force: true }); }
+  });
+  it('ignores the mode on win32 and for a directory that does not exist yet', () => {
+    expect(() => assertOwnerOnlyMode(os.homedir(), 'win32')).not.toThrow();
+    expect(() => assertOwnerOnlyMode(path.join(os.homedir(), 'no-such-dir-t2150'))).not.toThrow();
+  });
+  it('on win32 refuses a folder outside the profile and accepts one under it', () => {
+    const home = path.resolve(os.homedir());
+    expect(() => assertUnderProfileOnWindows(path.join(home, 'x', 'out'), 'win32', home)).not.toThrow();
+    expect(() => assertUnderProfileOnWindows(path.resolve(path.parse(home).root, 'elsewhere', 'out'), 'win32', home)).toThrow(/profile/);
+    expect(() => assertUnderProfileOnWindows('/anywhere', 'linux', home)).not.toThrow();
   });
 });
