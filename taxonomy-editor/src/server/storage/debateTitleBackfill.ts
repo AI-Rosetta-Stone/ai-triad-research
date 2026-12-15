@@ -334,16 +334,27 @@ export interface ApplyDeps {
   files: AsyncIterable<{ key: string; raw: string }>;
   /** Writes `next` over the file only if it still equals `expectedRaw`; false on a conflict. */
   write: (key: string, expectedRaw: string, next: string) => Promise<boolean>;
+  /** Full keySha256 values to leave out of THIS plan (TL ruling t/2150, p/50#400): nothing is written for them. Each must be in the plan. */
+  exclude?: readonly string[];
 }
 
-export interface ApplyResult { written: number; alreadyTitled: number; conflicts: string[]; missing: string[] }
+export interface ApplyResult { written: number; alreadyTitled: number; conflicts: string[]; missing: string[]; /** keySha256 of every entry left out on purpose. */ excluded: string[] }
+
+/** The keys to leave out of this plan: each must be a full 64-hex key hash that the plan holds, or the apply refuses before any write. */
+function exclusionSet(plan: Plan, exclude: readonly string[] | undefined): Set<string> {
+  const excluded = new Set(exclude ?? []);
+  const inPlan = new Set(plan.entries.map(e => e.keySha256));
+  for (const x of excluded) if (!/^[0-9a-f]{64}$/.test(x) || !inPlan.has(x)) fail(`apply: --exclude-key-sha256 ${x.slice(0, 16)} is not a full key hash in this plan; refusing to write`);
+  return excluded;
+}
 
 /** Writes exactly the plan's titles. No AI call. Idempotent: a file that already carries the plan's title is counted, not rewritten. */
 export async function apply(deps: ApplyDeps): Promise<ApplyResult> {
   if (planHash(deps.plan.entries) !== deps.plan.planSha256) fail('apply: the plan does not match its own hash');
-  const byKey = new Map(deps.plan.entries.map(e => [e.keySha256, e]));
+  const excluded = exclusionSet(deps.plan, deps.exclude);
+  const byKey = new Map(deps.plan.entries.filter(e => !excluded.has(e.keySha256)).map(e => [e.keySha256, e]));
   const seen = new Set<string>();
-  const out: ApplyResult = { written: 0, alreadyTitled: 0, conflicts: [], missing: [] };
+  const out: ApplyResult = { written: 0, alreadyTitled: 0, conflicts: [], missing: [], excluded: [...excluded].sort() };
   for await (const f of deps.files) {
     const e = byKey.get(sha256(f.key));
     if (!e) continue;
@@ -354,6 +365,6 @@ export async function apply(deps: ApplyDeps): Promise<ApplyResult> {
     if (sha256(next) !== e.sha256After) { out.conflicts.push(e.debateId); continue; }
     if (await deps.write(f.key, f.raw, next)) out.written++; else out.conflicts.push(e.debateId);
   }
-  for (const e of deps.plan.entries) if (!seen.has(e.keySha256)) out.missing.push(e.debateId);
+  for (const e of deps.plan.entries) if (!excluded.has(e.keySha256) && !seen.has(e.keySha256)) out.missing.push(e.debateId);
   return out;
 }

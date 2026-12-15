@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { sha256 } from './debateTitleBackfill.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 
 /** The one total spend cap for D-162, across both stores. */
@@ -98,4 +99,27 @@ export function assertUnderProfileOnWindows(abs: string, platform: string = proc
   if (platform !== 'win32') return;
   const lower = (p: string): string => p.toLowerCase();
   if (!isInside(lower(abs), lower(realpathOfDeepestExisting(path.resolve(home))))) refuse(`--out-dir ${abs} is not under your profile folder (${home}); its access rules may admit other users`, ['Use a folder under your own profile folder']);
+}
+
+/** Every value of --exclude-key-sha256 (repeatable). A flag with no value, or a flag as its value, is refused: a silently dropped exclusion would be WRITTEN (Security p/93#439). */
+export function parseExcludeKeys(argv: readonly string[]): string[] {
+  const out: string[] = [];
+  argv.forEach((a, i) => {
+    if (a !== '--exclude-key-sha256') return;
+    const v = argv[i + 1];
+    if (v === undefined || v.startsWith('--')) refuse('--exclude-key-sha256 needs a full key hash after it', ['Pass --exclude-key-sha256 <64-hex key hash> for each entry to leave out; nothing was written']);
+    out.push(v);
+  });
+  return out;
+}
+
+/** sha256 of the sorted, de-duplicated excluded key hashes joined by LF. The empty set hashes the empty string. The TL's go names this hash. */
+export function excludeSetHash(excluded: readonly string[]): string {
+  return sha256([...new Set(excluded)].sort().join('\n'));
+}
+
+/** apply: the exclusion set must be the one the go names (TL p/16#1109). Stated even when empty (the sha256 of the empty string). */
+export function assertExcludeHash(expected: string, excluded: readonly string[]): void {
+  const actual = excludeSetHash(excluded);
+  if (expected !== actual) refuse(`--expect-exclude-sha256 does not equal the sha256 of the excluded keys given (${excluded.length} given): the go was bound to a different exclusion set`, ['Pass exactly the --exclude-key-sha256 values the go names, and their hash as --expect-exclude-sha256; nothing was written']);
 }
