@@ -144,6 +144,37 @@ Describe 'Resolve-RSPackPath (t/2220)' -Tag 'unit' {
         { script:Resolve '.git/config' 'Read' } | Should -Throw -ExpectedMessage '*.git segment*'
         { script:Resolve 'taxonomy/.git/x' 'Write' } | Should -Throw -ExpectedMessage '*.git segment*'
     }
+    # What a refusal SAYS (the error's own Goal, Problem, Location and NextSteps): a person fixes the pack from this text, so it is pinned, not only that something was refused.
+    It 'a refusal carries its goal, location and the next steps: <Name>' -ForEach @(
+        @{ Name = 'a .git segment, read'; Rel = '.git/config'; Intent = 'Read'; Goal = 'Read a pack file'; Problem = '*has a .git segment*'; Next = @('Name a file outside .git') }
+        @{ Name = 'a .gitmodules file, write'; Rel = 'taxonomy/.gitmodules'; Intent = 'Write'; Goal = 'Write a pack file'; Problem = '*has a .git segment*'; Next = @('Name a file outside .git') }
+        @{ Name = 'a bad shape, read'; Rel = 'taxonomy/a b.json'; Intent = 'Read'; Goal = 'Read a pack file'; Problem = '*is not a relative file path inside the pack*'; Next = @('Name the file relative to the pack root, for example taxonomy/Origin/accelerationist.json') }
+        @{ Name = 'a device name, write'; Rel = 'taxonomy/nul.json'; Intent = 'Write'; Goal = 'Write a pack file'; Problem = '*Windows device name*'; Next = @('Rename the file') }
+    ) {
+        $e = try { script:Resolve $Rel $Intent; $null } catch { $_.TargetObject }
+        $e.Goal | Should -Be $Goal
+        $e.Location | Should -Be 'test'
+        $e.Problem | Should -BeLike $Problem
+        $e.Problem | Should -BeLike '*taxonomyFile*'
+        @($e.NextSteps) | Should -Be $Next
+    }
+    It 'a missing pack root is refused with its next step' {
+        $e = try { InModuleScope RosettaStone -Parameters @{ P = $script:Base } { param($P) Resolve-RSPackPath -PackRoot (Join-Path $P 'nope') -RelativePath 'a.json' -Intent Write -Label 'x' -Location 'test' }; $null } catch { $_.TargetObject }
+        $e.Goal | Should -Be 'Write a pack file'
+        $e.Problem | Should -BeLike "The pack root '*nope' is not a folder that exists."
+        @($e.NextSteps) | Should -Be @('Check the pack folder the context was built from')
+    }
+    It 'a link refusal names the path and gives the next steps, for a write and a read' {
+        if (-not $script:LinkOut) { Set-ItResult -Skipped -Because 'this machine cannot create the link'; return }
+        $w = try { script:Resolve 'taxonomy/leak/new.txt' 'Write'; $null } catch { $_.TargetObject }
+        $w.Goal | Should -Be 'Write a pack file'
+        $w.Problem | Should -BeLike "taxonomyFile 'taxonomy/leak/new.txt' passes through a link ('*leak*' is a symbolic link, junction or reparse point), and a save would write through it."
+        @($w.NextSteps) | Should -Be @('Replace the link with a real folder or file inside the pack', 'Or name a path that has no link on it')
+        $r = try { script:Resolve 'taxonomy/leak/secret.txt' 'Read'; $null } catch { $_.TargetObject }
+        $r.Goal | Should -Be 'Read a pack file'
+        $r.Problem | Should -BeLike "taxonomyFile 'taxonomy/leak/secret.txt' resolves to '*', which is outside the pack ('*'): a link on the path leads out of it."
+        @($r.NextSteps) | Should -Be @('Replace the link with a real file inside the pack')
+    }
 }
 
 Describe 'Write-RSPackTextFile (t/2220)' -Tag 'unit' {

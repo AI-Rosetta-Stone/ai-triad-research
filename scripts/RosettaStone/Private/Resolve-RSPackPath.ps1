@@ -64,7 +64,7 @@ function Resolve-RSPackPath {
         throw (New-RSActionableError -Goal $Goal -Problem $Problem -Location $Location -NextSteps $Next)
     }
     $Segments = @($RelativePath.Split('/'))
-    if (@($Segments | Where-Object { $_ -ieq '.git' -or $_ -like '.git*' }).Count -gt 0) {
+    if (@($Segments | Where-Object { $_ -like '.git*' }).Count -gt 0) {
         & $Refuse "$Label '$RelativePath' has a .git segment; a pack file inside a repository's own folder is never read or written." @('Name a file outside .git')
     }
     if ([string]::IsNullOrEmpty($RelativePath) -or $RelativePath -cnotmatch '^[A-Za-z0-9_][A-Za-z0-9_.-]{0,59}(/[A-Za-z0-9_][A-Za-z0-9_.-]{0,59}){0,7}(?![\s\S])') {
