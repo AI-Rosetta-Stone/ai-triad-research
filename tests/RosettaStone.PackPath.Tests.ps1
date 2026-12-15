@@ -41,6 +41,13 @@ BeforeAll {
     }
     $script:DangMid = script:New-DanglingLink (Join-Path $script:Pack 'taxonomy' 'dangmid') 'mid'
     $script:DangLast = script:New-DanglingLink (Join-Path $script:Pack 'taxonomy' 'danglast') 'last'
+    # A sibling folder that shares the pack root's NAME as a prefix, and a link inside the pack that leads to it; and the pack folder itself reached through a link.
+    $script:Sib = Join-Path $script:Base 'pack-evil'
+    New-Item -ItemType Directory -Path $script:Sib -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $script:Sib 'file.txt') -Value 'evil'
+    $script:LinkSib = script:New-DirLink (Join-Path $script:Pack 'taxonomy' 'sib') $script:Sib
+    $script:PackLink = Join-Path $script:Base 'packlink'
+    $script:LinkRoot = script:New-DirLink $script:PackLink $script:Pack
     $script:LinkIn = script:New-DirLink (Join-Path $script:Pack 'taxonomy' 'alias') (Join-Path $script:Pack 'taxonomy' 'Origin')
     function script:Resolve([string]$Rel, [string]$Intent) {
         InModuleScope RosettaStone -Parameters @{ P = $script:Pack; R = $Rel; I = $Intent } { param($P, $R, $I) Resolve-RSPackPath -PackRoot $P -RelativePath $R -Intent $I -Label 'taxonomyFile' -Location 'test' }
@@ -49,7 +56,8 @@ BeforeAll {
 
 AfterAll {
     if ($script:Base -and (Test-Path -LiteralPath $script:Base)) {
-        foreach ($l in 'leak', 'alias', 'dangmid', 'danglast') { $p = Join-Path $script:Pack 'taxonomy' $l; if (Test-Path -LiteralPath $p) { (Get-Item -LiteralPath $p -Force).Delete() } }
+        foreach ($l in 'leak', 'alias', 'dangmid', 'danglast', 'sib') { $p = Join-Path $script:Pack 'taxonomy' $l; if (Test-Path -LiteralPath $p) { (Get-Item -LiteralPath $p -Force).Delete() } }
+        if (Test-Path -LiteralPath $script:PackLink) { (Get-Item -LiteralPath $script:PackLink -Force).Delete() }
         Remove-Item -LiteralPath $script:Base -Recurse -Force -ErrorAction SilentlyContinue
     }
 }
@@ -113,6 +121,28 @@ Describe 'Resolve-RSPackPath (t/2220)' -Tag 'unit' {
         }
         $r.Write | Should -BeLike '*passes through a link*'
         $r.Read | Should -BeLike '*outside the pack*'
+    }
+    It 'a READ through a link to a SIBLING folder whose name starts with the pack root name is refused (the containment test is on a whole segment)' {
+        if (-not $script:LinkSib) { Set-ItResult -Skipped -Because 'this machine cannot create the link'; return }
+        { script:Resolve 'taxonomy/sib/file.txt' 'Read' } | Should -Throw -ExpectedMessage '*outside the pack*'
+    }
+    It 'a pack folder reached through a link is resolved to its real root first: an inside read works, and a link that leaves the REAL root is refused' {
+        if (-not ($script:LinkRoot -and $script:LinkOut)) { Set-ItResult -Skipped -Because 'this machine cannot create the link'; return }
+        $r = InModuleScope RosettaStone -Parameters @{ P = $script:PackLink } { param($P)
+            @{
+                Inside = Resolve-RSPackPath -PackRoot $P -RelativePath 'taxonomy/Origin/a.json' -Intent Read -Label 'x' -Location 'test'
+                Out = $(try { Resolve-RSPackPath -PackRoot $P -RelativePath 'taxonomy/leak/secret.txt' -Intent Read -Label 'x' -Location 'test'; 'allowed' } catch { $_.Exception.Message })
+                WriteOut = $(try { Resolve-RSPackPath -PackRoot $P -RelativePath 'taxonomy/leak/new.txt' -Intent Write -Label 'x' -Location 'test'; 'allowed' } catch { $_.Exception.Message })
+            }
+        }
+        $real = InModuleScope RosettaStone -Parameters @{ P = $script:Pack } { param($P) Get-RSRealPath -Path $P }
+        $r.Inside | Should -Be (Join-Path $real 'taxonomy' 'Origin' 'a.json')
+        $r.Out | Should -BeLike '*outside the pack*'
+        $r.WriteOut | Should -BeLike '*passes through a link*'
+    }
+    It 'a .git segment is refused with a message that names .git' {
+        { script:Resolve '.git/config' 'Read' } | Should -Throw -ExpectedMessage '*.git segment*'
+        { script:Resolve 'taxonomy/.git/x' 'Write' } | Should -Throw -ExpectedMessage '*.git segment*'
     }
 }
 
