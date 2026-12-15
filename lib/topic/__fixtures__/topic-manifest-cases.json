@@ -1,5 +1,5 @@
 {
-  "_comment": "Shared test vectors for lib/topic (vitest) and the PowerShell manifest reader (Pester, t/1961), t/1960. Each case: name, manifest, valid, and for an invalid one the stable errorCode of the FIRST issue. errorPath (dotted, with [n] for array items) is the TypeScript parser's path and is INFORMATIONAL for other runtimes: assert the code, never the English message; a union failure (a glyph) names its path differently per validator, so those cases carry no errorPath. Codes: manifest_not_object, pack_format_missing, pack_format_invalid, pack_format_newer, schema_invalid (any structural failure; errorPath says where), camp_key_duplicate, camp_prefix_duplicate, camp_label_duplicate (case-insensitive), camp_file_duplicate (camp files, situations files and the policy-action file share one directory), camp_key_reserved (situations, user, and the tool tab ids debate, chat, opeds, inquiry, taxonomy, conflicts, cruxes, summaries, validation, organizations), camp_prefix_reserved (sit, pol, ent, org, cc, term), path_duplicate (persona, variant persona and examples paths), variant_id_duplicate. The version table: a newer major is refused, the same major keeps unknown fields, an older major is migrated (none exist in v1, so packFormat below 1 is pack_format_invalid). Cross-field rules run only when the structure is valid.",
+  "_comment": "Shared test vectors for lib/topic (vitest) and the PowerShell manifest reader (Pester, t/1961), t/1960. Each case: name, manifest, valid, and for an invalid one the stable errorCode of the FIRST issue. errorPath (dotted, with [n] for array items) is the TypeScript parser's path and is INFORMATIONAL for other runtimes: assert the code, never the English message; a union failure (a glyph) names its path differently per validator, so those cases carry no errorPath. Codes: manifest_not_object, pack_format_missing, pack_format_invalid, pack_format_newer, schema_invalid (any structural failure; errorPath says where), camp_key_duplicate, camp_prefix_duplicate, camp_label_duplicate (case-insensitive), camp_file_duplicate (camp files, situations files and the policy-action file share one directory), camp_key_reserved (situations, user, and the tool tab ids debate, chat, opeds, inquiry, taxonomy, conflicts, cruxes, summaries, validation, organizations), camp_prefix_reserved (sit, pol, ent, org, cc, term), path_duplicate (persona, variant persona and examples paths), variant_id_duplicate, path_reserved_name (Windows device names), taxonomy_file_reserved (a camp, situations or policy file that takes one of the fixed platform file names in the taxonomy directory: edges.json, embeddings.json, entities.json and the rest of RESERVED_TAXONOMY_FILES in lib/topic/schema.ts, any case). The version table: a newer major is refused, the same major keeps unknown fields, an older major is migrated (none exist in v1, so packFormat below 1 is pack_format_invalid). Cross-field rules run only when the structure is valid.",
   "cases": [
     {
       "name": "the AI pack as it stands",
@@ -9117,6 +9117,2054 @@
         "situations": {
           "prefix": "sit",
           "file": "situations.json",
+          "fallbackFile": "cross-cutting.json"
+        },
+        "modules": {
+          "policyActions": {
+            "enabled": true,
+            "prefix": "pol",
+            "file": "policy_actions.json"
+          },
+          "empiricalFactCheck": {
+            "enabled": true
+          }
+        },
+        "license": "unlicensed"
+      },
+      "valid": true
+    },
+    {
+      "name": "a camp file is the platform's fixed name edges.json",
+      "manifest": {
+        "packFormat": 1,
+        "topic": {
+          "id": "ai-policy",
+          "name": "AI Triad",
+          "issue": "The rapid development and deployment of advanced AI",
+          "framing": {
+            "domainPhrase": "AI policy"
+          },
+          "subtopics": [
+            "compute governance"
+          ],
+          "taxonomyDir": "taxonomy/Origin"
+        },
+        "campsVersion": 1,
+        "camps": [
+          {
+            "key": "accelerationist",
+            "prefix": "acc",
+            "label": "Accelerationist",
+            "shortLabel": "Acc",
+            "role": "for",
+            "description": "Confident, forward-looking",
+            "color": "#16a34a",
+            "glyph": "flame",
+            "taxonomyFile": "edges.json",
+            "persona": "personas/accelerationist.soul.json"
+          },
+          {
+            "key": "safetyist",
+            "prefix": "saf",
+            "label": "Safetyist",
+            "role": "against",
+            "description": "Methodical, evidence-driven",
+            "color": "#dc2626",
+            "glyph": "shield",
+            "taxonomyFile": "safetyist.json",
+            "persona": "personas/safetyist.soul.json"
+          },
+          {
+            "key": "skeptic",
+            "prefix": "skp",
+            "label": "Skeptic",
+            "role": "skeptic",
+            "description": "Grounded, dry",
+            "color": "#ca8a04",
+            "glyph": "question",
+            "taxonomyFile": "skeptic.json",
+            "persona": "personas/skeptic.soul.json",
+            "variants": [
+              {
+                "id": "critical",
+                "label": "Critical",
+                "description": "Structural remedies",
+                "persona": "personas/skeptic.critical.soul.json"
+              }
+            ]
+          }
+        ],
+        "situations": {
+          "prefix": "sit",
+          "file": "situations.json",
+          "fallbackFile": "cross-cutting.json"
+        },
+        "modules": {
+          "policyActions": {
+            "enabled": true,
+            "prefix": "pol",
+            "file": "policy_actions.json"
+          },
+          "empiricalFactCheck": {
+            "enabled": true
+          }
+        },
+        "license": "unlicensed"
+      },
+      "valid": false,
+      "errorCode": "taxonomy_file_reserved",
+      "errorPath": "camps[0].taxonomyFile"
+    },
+    {
+      "name": "a camp file is the platform's fixed name _archived_edges.json",
+      "manifest": {
+        "packFormat": 1,
+        "topic": {
+          "id": "ai-policy",
+          "name": "AI Triad",
+          "issue": "The rapid development and deployment of advanced AI",
+          "framing": {
+            "domainPhrase": "AI policy"
+          },
+          "subtopics": [
+            "compute governance"
+          ],
+          "taxonomyDir": "taxonomy/Origin"
+        },
+        "campsVersion": 1,
+        "camps": [
+          {
+            "key": "accelerationist",
+            "prefix": "acc",
+            "label": "Accelerationist",
+            "shortLabel": "Acc",
+            "role": "for",
+            "description": "Confident, forward-looking",
+            "color": "#16a34a",
+            "glyph": "flame",
+            "taxonomyFile": "_archived_edges.json",
+            "persona": "personas/accelerationist.soul.json"
+          },
+          {
+            "key": "safetyist",
+            "prefix": "saf",
+            "label": "Safetyist",
+            "role": "against",
+            "description": "Methodical, evidence-driven",
+            "color": "#dc2626",
+            "glyph": "shield",
+            "taxonomyFile": "safetyist.json",
+            "persona": "personas/safetyist.soul.json"
+          },
+          {
+            "key": "skeptic",
+            "prefix": "skp",
+            "label": "Skeptic",
+            "role": "skeptic",
+            "description": "Grounded, dry",
+            "color": "#ca8a04",
+            "glyph": "question",
+            "taxonomyFile": "skeptic.json",
+            "persona": "personas/skeptic.soul.json",
+            "variants": [
+              {
+                "id": "critical",
+                "label": "Critical",
+                "description": "Structural remedies",
+                "persona": "personas/skeptic.critical.soul.json"
+              }
+            ]
+          }
+        ],
+        "situations": {
+          "prefix": "sit",
+          "file": "situations.json",
+          "fallbackFile": "cross-cutting.json"
+        },
+        "modules": {
+          "policyActions": {
+            "enabled": true,
+            "prefix": "pol",
+            "file": "policy_actions.json"
+          },
+          "empiricalFactCheck": {
+            "enabled": true
+          }
+        },
+        "license": "unlicensed"
+      },
+      "valid": false,
+      "errorCode": "taxonomy_file_reserved",
+      "errorPath": "camps[0].taxonomyFile"
+    },
+    {
+      "name": "a camp file is the platform's fixed name edge_discovery_log.json",
+      "manifest": {
+        "packFormat": 1,
+        "topic": {
+          "id": "ai-policy",
+          "name": "AI Triad",
+          "issue": "The rapid development and deployment of advanced AI",
+          "framing": {
+            "domainPhrase": "AI policy"
+          },
+          "subtopics": [
+            "compute governance"
+          ],
+          "taxonomyDir": "taxonomy/Origin"
+        },
+        "campsVersion": 1,
+        "camps": [
+          {
+            "key": "accelerationist",
+            "prefix": "acc",
+            "label": "Accelerationist",
+            "shortLabel": "Acc",
+            "role": "for",
+            "description": "Confident, forward-looking",
+            "color": "#16a34a",
+            "glyph": "flame",
+            "taxonomyFile": "edge_discovery_log.json",
+            "persona": "personas/accelerationist.soul.json"
+          },
+          {
+            "key": "safetyist",
+            "prefix": "saf",
+            "label": "Safetyist",
+            "role": "against",
+            "description": "Methodical, evidence-driven",
+            "color": "#dc2626",
+            "glyph": "shield",
+            "taxonomyFile": "safetyist.json",
+            "persona": "personas/safetyist.soul.json"
+          },
+          {
+            "key": "skeptic",
+            "prefix": "skp",
+            "label": "Skeptic",
+            "role": "skeptic",
+            "description": "Grounded, dry",
+            "color": "#ca8a04",
+            "glyph": "question",
+            "taxonomyFile": "skeptic.json",
+            "persona": "personas/skeptic.soul.json",
+            "variants": [
+              {
+                "id": "critical",
+                "label": "Critical",
+                "description": "Structural remedies",
+                "persona": "personas/skeptic.critical.soul.json"
+              }
+            ]
+          }
+        ],
+        "situations": {
+          "prefix": "sit",
+          "file": "situations.json",
+          "fallbackFile": "cross-cutting.json"
+        },
+        "modules": {
+          "policyActions": {
+            "enabled": true,
+            "prefix": "pol",
+            "file": "policy_actions.json"
+          },
+          "empiricalFactCheck": {
+            "enabled": true
+          }
+        },
+        "license": "unlicensed"
+      },
+      "valid": false,
+      "errorCode": "taxonomy_file_reserved",
+      "errorPath": "camps[0].taxonomyFile"
+    },
+    {
+      "name": "a camp file is the platform's fixed name embeddings.json",
+      "manifest": {
+        "packFormat": 1,
+        "topic": {
+          "id": "ai-policy",
+          "name": "AI Triad",
+          "issue": "The rapid development and deployment of advanced AI",
+          "framing": {
+            "domainPhrase": "AI policy"
+          },
+          "subtopics": [
+            "compute governance"
+          ],
+          "taxonomyDir": "taxonomy/Origin"
+        },
+        "campsVersion": 1,
+        "camps": [
+          {
+            "key": "accelerationist",
+            "prefix": "acc",
+            "label": "Accelerationist",
+            "shortLabel": "Acc",
+            "role": "for",
+            "description": "Confident, forward-looking",
+            "color": "#16a34a",
+            "glyph": "flame",
+            "taxonomyFile": "embeddings.json",
+            "persona": "personas/accelerationist.soul.json"
+          },
+          {
+            "key": "safetyist",
+            "prefix": "saf",
+            "label": "Safetyist",
+            "role": "against",
+            "description": "Methodical, evidence-driven",
+            "color": "#dc2626",
+            "glyph": "shield",
+            "taxonomyFile": "safetyist.json",
+            "persona": "personas/safetyist.soul.json"
+          },
+          {
+            "key": "skeptic",
+            "prefix": "skp",
+            "label": "Skeptic",
+            "role": "skeptic",
+            "description": "Grounded, dry",
+            "color": "#ca8a04",
+            "glyph": "question",
+            "taxonomyFile": "skeptic.json",
+            "persona": "personas/skeptic.soul.json",
+            "variants": [
+              {
+                "id": "critical",
+                "label": "Critical",
+                "description": "Structural remedies",
+                "persona": "personas/skeptic.critical.soul.json"
+              }
+            ]
+          }
+        ],
+        "situations": {
+          "prefix": "sit",
+          "file": "situations.json",
+          "fallbackFile": "cross-cutting.json"
+        },
+        "modules": {
+          "policyActions": {
+            "enabled": true,
+            "prefix": "pol",
+            "file": "policy_actions.json"
+          },
+          "empiricalFactCheck": {
+            "enabled": true
+          }
+        },
+        "license": "unlicensed"
+      },
+      "valid": false,
+      "errorCode": "taxonomy_file_reserved",
+      "errorPath": "camps[0].taxonomyFile"
+    },
+    {
+      "name": "a camp file is the platform's fixed name interpretation_embeddings.json",
+      "manifest": {
+        "packFormat": 1,
+        "topic": {
+          "id": "ai-policy",
+          "name": "AI Triad",
+          "issue": "The rapid development and deployment of advanced AI",
+          "framing": {
+            "domainPhrase": "AI policy"
+          },
+          "subtopics": [
+            "compute governance"
+          ],
+          "taxonomyDir": "taxonomy/Origin"
+        },
+        "campsVersion": 1,
+        "camps": [
+          {
+            "key": "accelerationist",
+            "prefix": "acc",
+            "label": "Accelerationist",
+            "shortLabel": "Acc",
+            "role": "for",
+            "description": "Confident, forward-looking",
+            "color": "#16a34a",
+            "glyph": "flame",
+            "taxonomyFile": "interpretation_embeddings.json",
+            "persona": "personas/accelerationist.soul.json"
+          },
+          {
+            "key": "safetyist",
+            "prefix": "saf",
+            "label": "Safetyist",
+            "role": "against",
+            "description": "Methodical, evidence-driven",
+            "color": "#dc2626",
+            "glyph": "shield",
+            "taxonomyFile": "safetyist.json",
+            "persona": "personas/safetyist.soul.json"
+          },
+          {
+            "key": "skeptic",
+            "prefix": "skp",
+            "label": "Skeptic",
+            "role": "skeptic",
+            "description": "Grounded, dry",
+            "color": "#ca8a04",
+            "glyph": "question",
+            "taxonomyFile": "skeptic.json",
+            "persona": "personas/skeptic.soul.json",
+            "variants": [
+              {
+                "id": "critical",
+                "label": "Critical",
+                "description": "Structural remedies",
+                "persona": "personas/skeptic.critical.soul.json"
+              }
+            ]
+          }
+        ],
+        "situations": {
+          "prefix": "sit",
+          "file": "situations.json",
+          "fallbackFile": "cross-cutting.json"
+        },
+        "modules": {
+          "policyActions": {
+            "enabled": true,
+            "prefix": "pol",
+            "file": "policy_actions.json"
+          },
+          "empiricalFactCheck": {
+            "enabled": true
+          }
+        },
+        "license": "unlicensed"
+      },
+      "valid": false,
+      "errorCode": "taxonomy_file_reserved",
+      "errorPath": "camps[0].taxonomyFile"
+    },
+    {
+      "name": "a camp file is the platform's fixed name entity_embeddings.json",
+      "manifest": {
+        "packFormat": 1,
+        "topic": {
+          "id": "ai-policy",
+          "name": "AI Triad",
+          "issue": "The rapid development and deployment of advanced AI",
+          "framing": {
+            "domainPhrase": "AI policy"
+          },
+          "subtopics": [
+            "compute governance"
+          ],
+          "taxonomyDir": "taxonomy/Origin"
+        },
+        "campsVersion": 1,
+        "camps": [
+          {
+            "key": "accelerationist",
+            "prefix": "acc",
+            "label": "Accelerationist",
+            "shortLabel": "Acc",
+            "role": "for",
+            "description": "Confident, forward-looking",
+            "color": "#16a34a",
+            "glyph": "flame",
+            "taxonomyFile": "entity_embeddings.json",
+            "persona": "personas/accelerationist.soul.json"
+          },
+          {
+            "key": "safetyist",
+            "prefix": "saf",
+            "label": "Safetyist",
+            "role": "against",
+            "description": "Methodical, evidence-driven",
+            "color": "#dc2626",
+            "glyph": "shield",
+            "taxonomyFile": "safetyist.json",
+            "persona": "personas/safetyist.soul.json"
+          },
+          {
+            "key": "skeptic",
+            "prefix": "skp",
+            "label": "Skeptic",
+            "role": "skeptic",
+            "description": "Grounded, dry",
+            "color": "#ca8a04",
+            "glyph": "question",
+            "taxonomyFile": "skeptic.json",
+            "persona": "personas/skeptic.soul.json",
+            "variants": [
+              {
+                "id": "critical",
+                "label": "Critical",
+                "description": "Structural remedies",
+                "persona": "personas/skeptic.critical.soul.json"
+              }
+            ]
+          }
+        ],
+        "situations": {
+          "prefix": "sit",
+          "file": "situations.json",
+          "fallbackFile": "cross-cutting.json"
+        },
+        "modules": {
+          "policyActions": {
+            "enabled": true,
+            "prefix": "pol",
+            "file": "policy_actions.json"
+          },
+          "empiricalFactCheck": {
+            "enabled": true
+          }
+        },
+        "license": "unlicensed"
+      },
+      "valid": false,
+      "errorCode": "taxonomy_file_reserved",
+      "errorPath": "camps[0].taxonomyFile"
+    },
+    {
+      "name": "a camp file is the platform's fixed name synthetic",
+      "manifest": {
+        "packFormat": 1,
+        "topic": {
+          "id": "ai-policy",
+          "name": "AI Triad",
+          "issue": "The rapid development and deployment of advanced AI",
+          "framing": {
+            "domainPhrase": "AI policy"
+          },
+          "subtopics": [
+            "compute governance"
+          ],
+          "taxonomyDir": "taxonomy/Origin"
+        },
+        "campsVersion": 1,
+        "camps": [
+          {
+            "key": "accelerationist",
+            "prefix": "acc",
+            "label": "Accelerationist",
+            "shortLabel": "Acc",
+            "role": "for",
+            "description": "Confident, forward-looking",
+            "color": "#16a34a",
+            "glyph": "flame",
+            "taxonomyFile": "synthetic",
+            "persona": "personas/accelerationist.soul.json"
+          },
+          {
+            "key": "safetyist",
+            "prefix": "saf",
+            "label": "Safetyist",
+            "role": "against",
+            "description": "Methodical, evidence-driven",
+            "color": "#dc2626",
+            "glyph": "shield",
+            "taxonomyFile": "safetyist.json",
+            "persona": "personas/safetyist.soul.json"
+          },
+          {
+            "key": "skeptic",
+            "prefix": "skp",
+            "label": "Skeptic",
+            "role": "skeptic",
+            "description": "Grounded, dry",
+            "color": "#ca8a04",
+            "glyph": "question",
+            "taxonomyFile": "skeptic.json",
+            "persona": "personas/skeptic.soul.json",
+            "variants": [
+              {
+                "id": "critical",
+                "label": "Critical",
+                "description": "Structural remedies",
+                "persona": "personas/skeptic.critical.soul.json"
+              }
+            ]
+          }
+        ],
+        "situations": {
+          "prefix": "sit",
+          "file": "situations.json",
+          "fallbackFile": "cross-cutting.json"
+        },
+        "modules": {
+          "policyActions": {
+            "enabled": true,
+            "prefix": "pol",
+            "file": "policy_actions.json"
+          },
+          "empiricalFactCheck": {
+            "enabled": true
+          }
+        },
+        "license": "unlicensed"
+      },
+      "valid": false,
+      "errorCode": "taxonomy_file_reserved",
+      "errorPath": "camps[0].taxonomyFile"
+    },
+    {
+      "name": "a camp file is the platform's fixed name lineage_categories.json",
+      "manifest": {
+        "packFormat": 1,
+        "topic": {
+          "id": "ai-policy",
+          "name": "AI Triad",
+          "issue": "The rapid development and deployment of advanced AI",
+          "framing": {
+            "domainPhrase": "AI policy"
+          },
+          "subtopics": [
+            "compute governance"
+          ],
+          "taxonomyDir": "taxonomy/Origin"
+        },
+        "campsVersion": 1,
+        "camps": [
+          {
+            "key": "accelerationist",
+            "prefix": "acc",
+            "label": "Accelerationist",
+            "shortLabel": "Acc",
+            "role": "for",
+            "description": "Confident, forward-looking",
+            "color": "#16a34a",
+            "glyph": "flame",
+            "taxonomyFile": "lineage_categories.json",
+            "persona": "personas/accelerationist.soul.json"
+          },
+          {
+            "key": "safetyist",
+            "prefix": "saf",
+            "label": "Safetyist",
+            "role": "against",
+            "description": "Methodical, evidence-driven",
+            "color": "#dc2626",
+            "glyph": "shield",
+            "taxonomyFile": "safetyist.json",
+            "persona": "personas/safetyist.soul.json"
+          },
+          {
+            "key": "skeptic",
+            "prefix": "skp",
+            "label": "Skeptic",
+            "role": "skeptic",
+            "description": "Grounded, dry",
+            "color": "#ca8a04",
+            "glyph": "question",
+            "taxonomyFile": "skeptic.json",
+            "persona": "personas/skeptic.soul.json",
+            "variants": [
+              {
+                "id": "critical",
+                "label": "Critical",
+                "description": "Structural remedies",
+                "persona": "personas/skeptic.critical.soul.json"
+              }
+            ]
+          }
+        ],
+        "situations": {
+          "prefix": "sit",
+          "file": "situations.json",
+          "fallbackFile": "cross-cutting.json"
+        },
+        "modules": {
+          "policyActions": {
+            "enabled": true,
+            "prefix": "pol",
+            "file": "policy_actions.json"
+          },
+          "empiricalFactCheck": {
+            "enabled": true
+          }
+        },
+        "license": "unlicensed"
+      },
+      "valid": false,
+      "errorCode": "taxonomy_file_reserved",
+      "errorPath": "camps[0].taxonomyFile"
+    },
+    {
+      "name": "a camp file is the platform's fixed name entities.json",
+      "manifest": {
+        "packFormat": 1,
+        "topic": {
+          "id": "ai-policy",
+          "name": "AI Triad",
+          "issue": "The rapid development and deployment of advanced AI",
+          "framing": {
+            "domainPhrase": "AI policy"
+          },
+          "subtopics": [
+            "compute governance"
+          ],
+          "taxonomyDir": "taxonomy/Origin"
+        },
+        "campsVersion": 1,
+        "camps": [
+          {
+            "key": "accelerationist",
+            "prefix": "acc",
+            "label": "Accelerationist",
+            "shortLabel": "Acc",
+            "role": "for",
+            "description": "Confident, forward-looking",
+            "color": "#16a34a",
+            "glyph": "flame",
+            "taxonomyFile": "entities.json",
+            "persona": "personas/accelerationist.soul.json"
+          },
+          {
+            "key": "safetyist",
+            "prefix": "saf",
+            "label": "Safetyist",
+            "role": "against",
+            "description": "Methodical, evidence-driven",
+            "color": "#dc2626",
+            "glyph": "shield",
+            "taxonomyFile": "safetyist.json",
+            "persona": "personas/safetyist.soul.json"
+          },
+          {
+            "key": "skeptic",
+            "prefix": "skp",
+            "label": "Skeptic",
+            "role": "skeptic",
+            "description": "Grounded, dry",
+            "color": "#ca8a04",
+            "glyph": "question",
+            "taxonomyFile": "skeptic.json",
+            "persona": "personas/skeptic.soul.json",
+            "variants": [
+              {
+                "id": "critical",
+                "label": "Critical",
+                "description": "Structural remedies",
+                "persona": "personas/skeptic.critical.soul.json"
+              }
+            ]
+          }
+        ],
+        "situations": {
+          "prefix": "sit",
+          "file": "situations.json",
+          "fallbackFile": "cross-cutting.json"
+        },
+        "modules": {
+          "policyActions": {
+            "enabled": true,
+            "prefix": "pol",
+            "file": "policy_actions.json"
+          },
+          "empiricalFactCheck": {
+            "enabled": true
+          }
+        },
+        "license": "unlicensed"
+      },
+      "valid": false,
+      "errorCode": "taxonomy_file_reserved",
+      "errorPath": "camps[0].taxonomyFile"
+    },
+    {
+      "name": "a camp file is the platform's fixed name entity_mentions.json",
+      "manifest": {
+        "packFormat": 1,
+        "topic": {
+          "id": "ai-policy",
+          "name": "AI Triad",
+          "issue": "The rapid development and deployment of advanced AI",
+          "framing": {
+            "domainPhrase": "AI policy"
+          },
+          "subtopics": [
+            "compute governance"
+          ],
+          "taxonomyDir": "taxonomy/Origin"
+        },
+        "campsVersion": 1,
+        "camps": [
+          {
+            "key": "accelerationist",
+            "prefix": "acc",
+            "label": "Accelerationist",
+            "shortLabel": "Acc",
+            "role": "for",
+            "description": "Confident, forward-looking",
+            "color": "#16a34a",
+            "glyph": "flame",
+            "taxonomyFile": "entity_mentions.json",
+            "persona": "personas/accelerationist.soul.json"
+          },
+          {
+            "key": "safetyist",
+            "prefix": "saf",
+            "label": "Safetyist",
+            "role": "against",
+            "description": "Methodical, evidence-driven",
+            "color": "#dc2626",
+            "glyph": "shield",
+            "taxonomyFile": "safetyist.json",
+            "persona": "personas/safetyist.soul.json"
+          },
+          {
+            "key": "skeptic",
+            "prefix": "skp",
+            "label": "Skeptic",
+            "role": "skeptic",
+            "description": "Grounded, dry",
+            "color": "#ca8a04",
+            "glyph": "question",
+            "taxonomyFile": "skeptic.json",
+            "persona": "personas/skeptic.soul.json",
+            "variants": [
+              {
+                "id": "critical",
+                "label": "Critical",
+                "description": "Structural remedies",
+                "persona": "personas/skeptic.critical.soul.json"
+              }
+            ]
+          }
+        ],
+        "situations": {
+          "prefix": "sit",
+          "file": "situations.json",
+          "fallbackFile": "cross-cutting.json"
+        },
+        "modules": {
+          "policyActions": {
+            "enabled": true,
+            "prefix": "pol",
+            "file": "policy_actions.json"
+          },
+          "empiricalFactCheck": {
+            "enabled": true
+          }
+        },
+        "license": "unlicensed"
+      },
+      "valid": false,
+      "errorCode": "taxonomy_file_reserved",
+      "errorPath": "camps[0].taxonomyFile"
+    },
+    {
+      "name": "a camp file is the platform's fixed name entity_extraction_log.json",
+      "manifest": {
+        "packFormat": 1,
+        "topic": {
+          "id": "ai-policy",
+          "name": "AI Triad",
+          "issue": "The rapid development and deployment of advanced AI",
+          "framing": {
+            "domainPhrase": "AI policy"
+          },
+          "subtopics": [
+            "compute governance"
+          ],
+          "taxonomyDir": "taxonomy/Origin"
+        },
+        "campsVersion": 1,
+        "camps": [
+          {
+            "key": "accelerationist",
+            "prefix": "acc",
+            "label": "Accelerationist",
+            "shortLabel": "Acc",
+            "role": "for",
+            "description": "Confident, forward-looking",
+            "color": "#16a34a",
+            "glyph": "flame",
+            "taxonomyFile": "entity_extraction_log.json",
+            "persona": "personas/accelerationist.soul.json"
+          },
+          {
+            "key": "safetyist",
+            "prefix": "saf",
+            "label": "Safetyist",
+            "role": "against",
+            "description": "Methodical, evidence-driven",
+            "color": "#dc2626",
+            "glyph": "shield",
+            "taxonomyFile": "safetyist.json",
+            "persona": "personas/safetyist.soul.json"
+          },
+          {
+            "key": "skeptic",
+            "prefix": "skp",
+            "label": "Skeptic",
+            "role": "skeptic",
+            "description": "Grounded, dry",
+            "color": "#ca8a04",
+            "glyph": "question",
+            "taxonomyFile": "skeptic.json",
+            "persona": "personas/skeptic.soul.json",
+            "variants": [
+              {
+                "id": "critical",
+                "label": "Critical",
+                "description": "Structural remedies",
+                "persona": "personas/skeptic.critical.soul.json"
+              }
+            ]
+          }
+        ],
+        "situations": {
+          "prefix": "sit",
+          "file": "situations.json",
+          "fallbackFile": "cross-cutting.json"
+        },
+        "modules": {
+          "policyActions": {
+            "enabled": true,
+            "prefix": "pol",
+            "file": "policy_actions.json"
+          },
+          "empiricalFactCheck": {
+            "enabled": true
+          }
+        },
+        "license": "unlicensed"
+      },
+      "valid": false,
+      "errorCode": "taxonomy_file_reserved",
+      "errorPath": "camps[0].taxonomyFile"
+    },
+    {
+      "name": "a camp file is the platform's fixed name organizations.json",
+      "manifest": {
+        "packFormat": 1,
+        "topic": {
+          "id": "ai-policy",
+          "name": "AI Triad",
+          "issue": "The rapid development and deployment of advanced AI",
+          "framing": {
+            "domainPhrase": "AI policy"
+          },
+          "subtopics": [
+            "compute governance"
+          ],
+          "taxonomyDir": "taxonomy/Origin"
+        },
+        "campsVersion": 1,
+        "camps": [
+          {
+            "key": "accelerationist",
+            "prefix": "acc",
+            "label": "Accelerationist",
+            "shortLabel": "Acc",
+            "role": "for",
+            "description": "Confident, forward-looking",
+            "color": "#16a34a",
+            "glyph": "flame",
+            "taxonomyFile": "organizations.json",
+            "persona": "personas/accelerationist.soul.json"
+          },
+          {
+            "key": "safetyist",
+            "prefix": "saf",
+            "label": "Safetyist",
+            "role": "against",
+            "description": "Methodical, evidence-driven",
+            "color": "#dc2626",
+            "glyph": "shield",
+            "taxonomyFile": "safetyist.json",
+            "persona": "personas/safetyist.soul.json"
+          },
+          {
+            "key": "skeptic",
+            "prefix": "skp",
+            "label": "Skeptic",
+            "role": "skeptic",
+            "description": "Grounded, dry",
+            "color": "#ca8a04",
+            "glyph": "question",
+            "taxonomyFile": "skeptic.json",
+            "persona": "personas/skeptic.soul.json",
+            "variants": [
+              {
+                "id": "critical",
+                "label": "Critical",
+                "description": "Structural remedies",
+                "persona": "personas/skeptic.critical.soul.json"
+              }
+            ]
+          }
+        ],
+        "situations": {
+          "prefix": "sit",
+          "file": "situations.json",
+          "fallbackFile": "cross-cutting.json"
+        },
+        "modules": {
+          "policyActions": {
+            "enabled": true,
+            "prefix": "pol",
+            "file": "policy_actions.json"
+          },
+          "empiricalFactCheck": {
+            "enabled": true
+          }
+        },
+        "license": "unlicensed"
+      },
+      "valid": false,
+      "errorCode": "taxonomy_file_reserved",
+      "errorPath": "camps[0].taxonomyFile"
+    },
+    {
+      "name": "a camp file is the platform's fixed name organization_edges.json",
+      "manifest": {
+        "packFormat": 1,
+        "topic": {
+          "id": "ai-policy",
+          "name": "AI Triad",
+          "issue": "The rapid development and deployment of advanced AI",
+          "framing": {
+            "domainPhrase": "AI policy"
+          },
+          "subtopics": [
+            "compute governance"
+          ],
+          "taxonomyDir": "taxonomy/Origin"
+        },
+        "campsVersion": 1,
+        "camps": [
+          {
+            "key": "accelerationist",
+            "prefix": "acc",
+            "label": "Accelerationist",
+            "shortLabel": "Acc",
+            "role": "for",
+            "description": "Confident, forward-looking",
+            "color": "#16a34a",
+            "glyph": "flame",
+            "taxonomyFile": "organization_edges.json",
+            "persona": "personas/accelerationist.soul.json"
+          },
+          {
+            "key": "safetyist",
+            "prefix": "saf",
+            "label": "Safetyist",
+            "role": "against",
+            "description": "Methodical, evidence-driven",
+            "color": "#dc2626",
+            "glyph": "shield",
+            "taxonomyFile": "safetyist.json",
+            "persona": "personas/safetyist.soul.json"
+          },
+          {
+            "key": "skeptic",
+            "prefix": "skp",
+            "label": "Skeptic",
+            "role": "skeptic",
+            "description": "Grounded, dry",
+            "color": "#ca8a04",
+            "glyph": "question",
+            "taxonomyFile": "skeptic.json",
+            "persona": "personas/skeptic.soul.json",
+            "variants": [
+              {
+                "id": "critical",
+                "label": "Critical",
+                "description": "Structural remedies",
+                "persona": "personas/skeptic.critical.soul.json"
+              }
+            ]
+          }
+        ],
+        "situations": {
+          "prefix": "sit",
+          "file": "situations.json",
+          "fallbackFile": "cross-cutting.json"
+        },
+        "modules": {
+          "policyActions": {
+            "enabled": true,
+            "prefix": "pol",
+            "file": "policy_actions.json"
+          },
+          "empiricalFactCheck": {
+            "enabled": true
+          }
+        },
+        "license": "unlicensed"
+      },
+      "valid": false,
+      "errorCode": "taxonomy_file_reserved",
+      "errorPath": "camps[0].taxonomyFile"
+    },
+    {
+      "name": "a camp file is the platform's fixed name organization_stance_claims.json",
+      "manifest": {
+        "packFormat": 1,
+        "topic": {
+          "id": "ai-policy",
+          "name": "AI Triad",
+          "issue": "The rapid development and deployment of advanced AI",
+          "framing": {
+            "domainPhrase": "AI policy"
+          },
+          "subtopics": [
+            "compute governance"
+          ],
+          "taxonomyDir": "taxonomy/Origin"
+        },
+        "campsVersion": 1,
+        "camps": [
+          {
+            "key": "accelerationist",
+            "prefix": "acc",
+            "label": "Accelerationist",
+            "shortLabel": "Acc",
+            "role": "for",
+            "description": "Confident, forward-looking",
+            "color": "#16a34a",
+            "glyph": "flame",
+            "taxonomyFile": "organization_stance_claims.json",
+            "persona": "personas/accelerationist.soul.json"
+          },
+          {
+            "key": "safetyist",
+            "prefix": "saf",
+            "label": "Safetyist",
+            "role": "against",
+            "description": "Methodical, evidence-driven",
+            "color": "#dc2626",
+            "glyph": "shield",
+            "taxonomyFile": "safetyist.json",
+            "persona": "personas/safetyist.soul.json"
+          },
+          {
+            "key": "skeptic",
+            "prefix": "skp",
+            "label": "Skeptic",
+            "role": "skeptic",
+            "description": "Grounded, dry",
+            "color": "#ca8a04",
+            "glyph": "question",
+            "taxonomyFile": "skeptic.json",
+            "persona": "personas/skeptic.soul.json",
+            "variants": [
+              {
+                "id": "critical",
+                "label": "Critical",
+                "description": "Structural remedies",
+                "persona": "personas/skeptic.critical.soul.json"
+              }
+            ]
+          }
+        ],
+        "situations": {
+          "prefix": "sit",
+          "file": "situations.json",
+          "fallbackFile": "cross-cutting.json"
+        },
+        "modules": {
+          "policyActions": {
+            "enabled": true,
+            "prefix": "pol",
+            "file": "policy_actions.json"
+          },
+          "empiricalFactCheck": {
+            "enabled": true
+          }
+        },
+        "license": "unlicensed"
+      },
+      "valid": false,
+      "errorCode": "taxonomy_file_reserved",
+      "errorPath": "camps[0].taxonomyFile"
+    },
+    {
+      "name": "a camp file is the platform's fixed name source_evidence_index.json",
+      "manifest": {
+        "packFormat": 1,
+        "topic": {
+          "id": "ai-policy",
+          "name": "AI Triad",
+          "issue": "The rapid development and deployment of advanced AI",
+          "framing": {
+            "domainPhrase": "AI policy"
+          },
+          "subtopics": [
+            "compute governance"
+          ],
+          "taxonomyDir": "taxonomy/Origin"
+        },
+        "campsVersion": 1,
+        "camps": [
+          {
+            "key": "accelerationist",
+            "prefix": "acc",
+            "label": "Accelerationist",
+            "shortLabel": "Acc",
+            "role": "for",
+            "description": "Confident, forward-looking",
+            "color": "#16a34a",
+            "glyph": "flame",
+            "taxonomyFile": "source_evidence_index.json",
+            "persona": "personas/accelerationist.soul.json"
+          },
+          {
+            "key": "safetyist",
+            "prefix": "saf",
+            "label": "Safetyist",
+            "role": "against",
+            "description": "Methodical, evidence-driven",
+            "color": "#dc2626",
+            "glyph": "shield",
+            "taxonomyFile": "safetyist.json",
+            "persona": "personas/safetyist.soul.json"
+          },
+          {
+            "key": "skeptic",
+            "prefix": "skp",
+            "label": "Skeptic",
+            "role": "skeptic",
+            "description": "Grounded, dry",
+            "color": "#ca8a04",
+            "glyph": "question",
+            "taxonomyFile": "skeptic.json",
+            "persona": "personas/skeptic.soul.json",
+            "variants": [
+              {
+                "id": "critical",
+                "label": "Critical",
+                "description": "Structural remedies",
+                "persona": "personas/skeptic.critical.soul.json"
+              }
+            ]
+          }
+        ],
+        "situations": {
+          "prefix": "sit",
+          "file": "situations.json",
+          "fallbackFile": "cross-cutting.json"
+        },
+        "modules": {
+          "policyActions": {
+            "enabled": true,
+            "prefix": "pol",
+            "file": "policy_actions.json"
+          },
+          "empiricalFactCheck": {
+            "enabled": true
+          }
+        },
+        "license": "unlicensed"
+      },
+      "valid": false,
+      "errorCode": "taxonomy_file_reserved",
+      "errorPath": "camps[0].taxonomyFile"
+    },
+    {
+      "name": "a camp file is the platform's fixed name source_index.json",
+      "manifest": {
+        "packFormat": 1,
+        "topic": {
+          "id": "ai-policy",
+          "name": "AI Triad",
+          "issue": "The rapid development and deployment of advanced AI",
+          "framing": {
+            "domainPhrase": "AI policy"
+          },
+          "subtopics": [
+            "compute governance"
+          ],
+          "taxonomyDir": "taxonomy/Origin"
+        },
+        "campsVersion": 1,
+        "camps": [
+          {
+            "key": "accelerationist",
+            "prefix": "acc",
+            "label": "Accelerationist",
+            "shortLabel": "Acc",
+            "role": "for",
+            "description": "Confident, forward-looking",
+            "color": "#16a34a",
+            "glyph": "flame",
+            "taxonomyFile": "source_index.json",
+            "persona": "personas/accelerationist.soul.json"
+          },
+          {
+            "key": "safetyist",
+            "prefix": "saf",
+            "label": "Safetyist",
+            "role": "against",
+            "description": "Methodical, evidence-driven",
+            "color": "#dc2626",
+            "glyph": "shield",
+            "taxonomyFile": "safetyist.json",
+            "persona": "personas/safetyist.soul.json"
+          },
+          {
+            "key": "skeptic",
+            "prefix": "skp",
+            "label": "Skeptic",
+            "role": "skeptic",
+            "description": "Grounded, dry",
+            "color": "#ca8a04",
+            "glyph": "question",
+            "taxonomyFile": "skeptic.json",
+            "persona": "personas/skeptic.soul.json",
+            "variants": [
+              {
+                "id": "critical",
+                "label": "Critical",
+                "description": "Structural remedies",
+                "persona": "personas/skeptic.critical.soul.json"
+              }
+            ]
+          }
+        ],
+        "situations": {
+          "prefix": "sit",
+          "file": "situations.json",
+          "fallbackFile": "cross-cutting.json"
+        },
+        "modules": {
+          "policyActions": {
+            "enabled": true,
+            "prefix": "pol",
+            "file": "policy_actions.json"
+          },
+          "empiricalFactCheck": {
+            "enabled": true
+          }
+        },
+        "license": "unlicensed"
+      },
+      "valid": false,
+      "errorCode": "taxonomy_file_reserved",
+      "errorPath": "camps[0].taxonomyFile"
+    },
+    {
+      "name": "a camp file is the platform's fixed name similarity-cache.json",
+      "manifest": {
+        "packFormat": 1,
+        "topic": {
+          "id": "ai-policy",
+          "name": "AI Triad",
+          "issue": "The rapid development and deployment of advanced AI",
+          "framing": {
+            "domainPhrase": "AI policy"
+          },
+          "subtopics": [
+            "compute governance"
+          ],
+          "taxonomyDir": "taxonomy/Origin"
+        },
+        "campsVersion": 1,
+        "camps": [
+          {
+            "key": "accelerationist",
+            "prefix": "acc",
+            "label": "Accelerationist",
+            "shortLabel": "Acc",
+            "role": "for",
+            "description": "Confident, forward-looking",
+            "color": "#16a34a",
+            "glyph": "flame",
+            "taxonomyFile": "similarity-cache.json",
+            "persona": "personas/accelerationist.soul.json"
+          },
+          {
+            "key": "safetyist",
+            "prefix": "saf",
+            "label": "Safetyist",
+            "role": "against",
+            "description": "Methodical, evidence-driven",
+            "color": "#dc2626",
+            "glyph": "shield",
+            "taxonomyFile": "safetyist.json",
+            "persona": "personas/safetyist.soul.json"
+          },
+          {
+            "key": "skeptic",
+            "prefix": "skp",
+            "label": "Skeptic",
+            "role": "skeptic",
+            "description": "Grounded, dry",
+            "color": "#ca8a04",
+            "glyph": "question",
+            "taxonomyFile": "skeptic.json",
+            "persona": "personas/skeptic.soul.json",
+            "variants": [
+              {
+                "id": "critical",
+                "label": "Critical",
+                "description": "Structural remedies",
+                "persona": "personas/skeptic.critical.soul.json"
+              }
+            ]
+          }
+        ],
+        "situations": {
+          "prefix": "sit",
+          "file": "situations.json",
+          "fallbackFile": "cross-cutting.json"
+        },
+        "modules": {
+          "policyActions": {
+            "enabled": true,
+            "prefix": "pol",
+            "file": "policy_actions.json"
+          },
+          "empiricalFactCheck": {
+            "enabled": true
+          }
+        },
+        "license": "unlicensed"
+      },
+      "valid": false,
+      "errorCode": "taxonomy_file_reserved",
+      "errorPath": "camps[0].taxonomyFile"
+    },
+    {
+      "name": "a camp file is the platform's fixed name pov-tag-proposals.json",
+      "manifest": {
+        "packFormat": 1,
+        "topic": {
+          "id": "ai-policy",
+          "name": "AI Triad",
+          "issue": "The rapid development and deployment of advanced AI",
+          "framing": {
+            "domainPhrase": "AI policy"
+          },
+          "subtopics": [
+            "compute governance"
+          ],
+          "taxonomyDir": "taxonomy/Origin"
+        },
+        "campsVersion": 1,
+        "camps": [
+          {
+            "key": "accelerationist",
+            "prefix": "acc",
+            "label": "Accelerationist",
+            "shortLabel": "Acc",
+            "role": "for",
+            "description": "Confident, forward-looking",
+            "color": "#16a34a",
+            "glyph": "flame",
+            "taxonomyFile": "pov-tag-proposals.json",
+            "persona": "personas/accelerationist.soul.json"
+          },
+          {
+            "key": "safetyist",
+            "prefix": "saf",
+            "label": "Safetyist",
+            "role": "against",
+            "description": "Methodical, evidence-driven",
+            "color": "#dc2626",
+            "glyph": "shield",
+            "taxonomyFile": "safetyist.json",
+            "persona": "personas/safetyist.soul.json"
+          },
+          {
+            "key": "skeptic",
+            "prefix": "skp",
+            "label": "Skeptic",
+            "role": "skeptic",
+            "description": "Grounded, dry",
+            "color": "#ca8a04",
+            "glyph": "question",
+            "taxonomyFile": "skeptic.json",
+            "persona": "personas/skeptic.soul.json",
+            "variants": [
+              {
+                "id": "critical",
+                "label": "Critical",
+                "description": "Structural remedies",
+                "persona": "personas/skeptic.critical.soul.json"
+              }
+            ]
+          }
+        ],
+        "situations": {
+          "prefix": "sit",
+          "file": "situations.json",
+          "fallbackFile": "cross-cutting.json"
+        },
+        "modules": {
+          "policyActions": {
+            "enabled": true,
+            "prefix": "pol",
+            "file": "policy_actions.json"
+          },
+          "empiricalFactCheck": {
+            "enabled": true
+          }
+        },
+        "license": "unlicensed"
+      },
+      "valid": false,
+      "errorCode": "taxonomy_file_reserved",
+      "errorPath": "camps[0].taxonomyFile"
+    },
+    {
+      "name": "a camp file is the platform's fixed name aggregated-cruxes.json",
+      "manifest": {
+        "packFormat": 1,
+        "topic": {
+          "id": "ai-policy",
+          "name": "AI Triad",
+          "issue": "The rapid development and deployment of advanced AI",
+          "framing": {
+            "domainPhrase": "AI policy"
+          },
+          "subtopics": [
+            "compute governance"
+          ],
+          "taxonomyDir": "taxonomy/Origin"
+        },
+        "campsVersion": 1,
+        "camps": [
+          {
+            "key": "accelerationist",
+            "prefix": "acc",
+            "label": "Accelerationist",
+            "shortLabel": "Acc",
+            "role": "for",
+            "description": "Confident, forward-looking",
+            "color": "#16a34a",
+            "glyph": "flame",
+            "taxonomyFile": "aggregated-cruxes.json",
+            "persona": "personas/accelerationist.soul.json"
+          },
+          {
+            "key": "safetyist",
+            "prefix": "saf",
+            "label": "Safetyist",
+            "role": "against",
+            "description": "Methodical, evidence-driven",
+            "color": "#dc2626",
+            "glyph": "shield",
+            "taxonomyFile": "safetyist.json",
+            "persona": "personas/safetyist.soul.json"
+          },
+          {
+            "key": "skeptic",
+            "prefix": "skp",
+            "label": "Skeptic",
+            "role": "skeptic",
+            "description": "Grounded, dry",
+            "color": "#ca8a04",
+            "glyph": "question",
+            "taxonomyFile": "skeptic.json",
+            "persona": "personas/skeptic.soul.json",
+            "variants": [
+              {
+                "id": "critical",
+                "label": "Critical",
+                "description": "Structural remedies",
+                "persona": "personas/skeptic.critical.soul.json"
+              }
+            ]
+          }
+        ],
+        "situations": {
+          "prefix": "sit",
+          "file": "situations.json",
+          "fallbackFile": "cross-cutting.json"
+        },
+        "modules": {
+          "policyActions": {
+            "enabled": true,
+            "prefix": "pol",
+            "file": "policy_actions.json"
+          },
+          "empiricalFactCheck": {
+            "enabled": true
+          }
+        },
+        "license": "unlicensed"
+      },
+      "valid": false,
+      "errorCode": "taxonomy_file_reserved",
+      "errorPath": "camps[0].taxonomyFile"
+    },
+    {
+      "name": "a camp file is the platform's fixed name cc-to-sit-mapping.json",
+      "manifest": {
+        "packFormat": 1,
+        "topic": {
+          "id": "ai-policy",
+          "name": "AI Triad",
+          "issue": "The rapid development and deployment of advanced AI",
+          "framing": {
+            "domainPhrase": "AI policy"
+          },
+          "subtopics": [
+            "compute governance"
+          ],
+          "taxonomyDir": "taxonomy/Origin"
+        },
+        "campsVersion": 1,
+        "camps": [
+          {
+            "key": "accelerationist",
+            "prefix": "acc",
+            "label": "Accelerationist",
+            "shortLabel": "Acc",
+            "role": "for",
+            "description": "Confident, forward-looking",
+            "color": "#16a34a",
+            "glyph": "flame",
+            "taxonomyFile": "cc-to-sit-mapping.json",
+            "persona": "personas/accelerationist.soul.json"
+          },
+          {
+            "key": "safetyist",
+            "prefix": "saf",
+            "label": "Safetyist",
+            "role": "against",
+            "description": "Methodical, evidence-driven",
+            "color": "#dc2626",
+            "glyph": "shield",
+            "taxonomyFile": "safetyist.json",
+            "persona": "personas/safetyist.soul.json"
+          },
+          {
+            "key": "skeptic",
+            "prefix": "skp",
+            "label": "Skeptic",
+            "role": "skeptic",
+            "description": "Grounded, dry",
+            "color": "#ca8a04",
+            "glyph": "question",
+            "taxonomyFile": "skeptic.json",
+            "persona": "personas/skeptic.soul.json",
+            "variants": [
+              {
+                "id": "critical",
+                "label": "Critical",
+                "description": "Structural remedies",
+                "persona": "personas/skeptic.critical.soul.json"
+              }
+            ]
+          }
+        ],
+        "situations": {
+          "prefix": "sit",
+          "file": "situations.json",
+          "fallbackFile": "cross-cutting.json"
+        },
+        "modules": {
+          "policyActions": {
+            "enabled": true,
+            "prefix": "pol",
+            "file": "policy_actions.json"
+          },
+          "empiricalFactCheck": {
+            "enabled": true
+          }
+        },
+        "license": "unlicensed"
+      },
+      "valid": false,
+      "errorCode": "taxonomy_file_reserved",
+      "errorPath": "camps[0].taxonomyFile"
+    },
+    {
+      "name": "a fixed platform name in another case is refused (Edges.json)",
+      "manifest": {
+        "packFormat": 1,
+        "topic": {
+          "id": "ai-policy",
+          "name": "AI Triad",
+          "issue": "The rapid development and deployment of advanced AI",
+          "framing": {
+            "domainPhrase": "AI policy"
+          },
+          "subtopics": [
+            "compute governance"
+          ],
+          "taxonomyDir": "taxonomy/Origin"
+        },
+        "campsVersion": 1,
+        "camps": [
+          {
+            "key": "accelerationist",
+            "prefix": "acc",
+            "label": "Accelerationist",
+            "shortLabel": "Acc",
+            "role": "for",
+            "description": "Confident, forward-looking",
+            "color": "#16a34a",
+            "glyph": "flame",
+            "taxonomyFile": "Edges.json",
+            "persona": "personas/accelerationist.soul.json"
+          },
+          {
+            "key": "safetyist",
+            "prefix": "saf",
+            "label": "Safetyist",
+            "role": "against",
+            "description": "Methodical, evidence-driven",
+            "color": "#dc2626",
+            "glyph": "shield",
+            "taxonomyFile": "safetyist.json",
+            "persona": "personas/safetyist.soul.json"
+          },
+          {
+            "key": "skeptic",
+            "prefix": "skp",
+            "label": "Skeptic",
+            "role": "skeptic",
+            "description": "Grounded, dry",
+            "color": "#ca8a04",
+            "glyph": "question",
+            "taxonomyFile": "skeptic.json",
+            "persona": "personas/skeptic.soul.json",
+            "variants": [
+              {
+                "id": "critical",
+                "label": "Critical",
+                "description": "Structural remedies",
+                "persona": "personas/skeptic.critical.soul.json"
+              }
+            ]
+          }
+        ],
+        "situations": {
+          "prefix": "sit",
+          "file": "situations.json",
+          "fallbackFile": "cross-cutting.json"
+        },
+        "modules": {
+          "policyActions": {
+            "enabled": true,
+            "prefix": "pol",
+            "file": "policy_actions.json"
+          },
+          "empiricalFactCheck": {
+            "enabled": true
+          }
+        },
+        "license": "unlicensed"
+      },
+      "valid": false,
+      "errorCode": "taxonomy_file_reserved",
+      "errorPath": "camps[0].taxonomyFile"
+    },
+    {
+      "name": "the situations file is a fixed platform name (entities.json)",
+      "manifest": {
+        "packFormat": 1,
+        "topic": {
+          "id": "ai-policy",
+          "name": "AI Triad",
+          "issue": "The rapid development and deployment of advanced AI",
+          "framing": {
+            "domainPhrase": "AI policy"
+          },
+          "subtopics": [
+            "compute governance"
+          ],
+          "taxonomyDir": "taxonomy/Origin"
+        },
+        "campsVersion": 1,
+        "camps": [
+          {
+            "key": "accelerationist",
+            "prefix": "acc",
+            "label": "Accelerationist",
+            "shortLabel": "Acc",
+            "role": "for",
+            "description": "Confident, forward-looking",
+            "color": "#16a34a",
+            "glyph": "flame",
+            "taxonomyFile": "con.json",
+            "persona": "personas/accelerationist.soul.json"
+          },
+          {
+            "key": "safetyist",
+            "prefix": "saf",
+            "label": "Safetyist",
+            "role": "against",
+            "description": "Methodical, evidence-driven",
+            "color": "#dc2626",
+            "glyph": "shield",
+            "taxonomyFile": "safetyist.json",
+            "persona": "personas/safetyist.soul.json"
+          },
+          {
+            "key": "skeptic",
+            "prefix": "skp",
+            "label": "Skeptic",
+            "role": "skeptic",
+            "description": "Grounded, dry",
+            "color": "#ca8a04",
+            "glyph": "question",
+            "taxonomyFile": "skeptic.json",
+            "persona": "personas/skeptic.soul.json",
+            "variants": [
+              {
+                "id": "critical",
+                "label": "Critical",
+                "description": "Structural remedies",
+                "persona": "personas/skeptic.critical.soul.json"
+              }
+            ]
+          }
+        ],
+        "situations": {
+          "prefix": "sit",
+          "file": "entities.json",
+          "fallbackFile": "cross-cutting.json"
+        },
+        "modules": {
+          "policyActions": {
+            "enabled": true,
+            "prefix": "pol",
+            "file": "policy_actions.json"
+          },
+          "empiricalFactCheck": {
+            "enabled": true
+          }
+        },
+        "license": "unlicensed"
+      },
+      "valid": false,
+      "errorCode": "taxonomy_file_reserved",
+      "errorPath": "situations.file"
+    },
+    {
+      "name": "the situations fallback file is a fixed platform name (organizations.json)",
+      "manifest": {
+        "packFormat": 1,
+        "topic": {
+          "id": "ai-policy",
+          "name": "AI Triad",
+          "issue": "The rapid development and deployment of advanced AI",
+          "framing": {
+            "domainPhrase": "AI policy"
+          },
+          "subtopics": [
+            "compute governance"
+          ],
+          "taxonomyDir": "taxonomy/Origin"
+        },
+        "campsVersion": 1,
+        "camps": [
+          {
+            "key": "accelerationist",
+            "prefix": "acc",
+            "label": "Accelerationist",
+            "shortLabel": "Acc",
+            "role": "for",
+            "description": "Confident, forward-looking",
+            "color": "#16a34a",
+            "glyph": "flame",
+            "taxonomyFile": "con.json",
+            "persona": "personas/accelerationist.soul.json"
+          },
+          {
+            "key": "safetyist",
+            "prefix": "saf",
+            "label": "Safetyist",
+            "role": "against",
+            "description": "Methodical, evidence-driven",
+            "color": "#dc2626",
+            "glyph": "shield",
+            "taxonomyFile": "safetyist.json",
+            "persona": "personas/safetyist.soul.json"
+          },
+          {
+            "key": "skeptic",
+            "prefix": "skp",
+            "label": "Skeptic",
+            "role": "skeptic",
+            "description": "Grounded, dry",
+            "color": "#ca8a04",
+            "glyph": "question",
+            "taxonomyFile": "skeptic.json",
+            "persona": "personas/skeptic.soul.json",
+            "variants": [
+              {
+                "id": "critical",
+                "label": "Critical",
+                "description": "Structural remedies",
+                "persona": "personas/skeptic.critical.soul.json"
+              }
+            ]
+          }
+        ],
+        "situations": {
+          "prefix": "sit",
+          "file": "situations.json",
+          "fallbackFile": "organizations.json"
+        },
+        "modules": {
+          "policyActions": {
+            "enabled": true,
+            "prefix": "pol",
+            "file": "policy_actions.json"
+          },
+          "empiricalFactCheck": {
+            "enabled": true
+          }
+        },
+        "license": "unlicensed"
+      },
+      "valid": false,
+      "errorCode": "taxonomy_file_reserved",
+      "errorPath": "situations.fallbackFile"
+    },
+    {
+      "name": "the policy-action file is a fixed platform name (embeddings.json)",
+      "manifest": {
+        "packFormat": 1,
+        "topic": {
+          "id": "ai-policy",
+          "name": "AI Triad",
+          "issue": "The rapid development and deployment of advanced AI",
+          "framing": {
+            "domainPhrase": "AI policy"
+          },
+          "subtopics": [
+            "compute governance"
+          ],
+          "taxonomyDir": "taxonomy/Origin"
+        },
+        "campsVersion": 1,
+        "camps": [
+          {
+            "key": "accelerationist",
+            "prefix": "acc",
+            "label": "Accelerationist",
+            "shortLabel": "Acc",
+            "role": "for",
+            "description": "Confident, forward-looking",
+            "color": "#16a34a",
+            "glyph": "flame",
+            "taxonomyFile": "con.json",
+            "persona": "personas/accelerationist.soul.json"
+          },
+          {
+            "key": "safetyist",
+            "prefix": "saf",
+            "label": "Safetyist",
+            "role": "against",
+            "description": "Methodical, evidence-driven",
+            "color": "#dc2626",
+            "glyph": "shield",
+            "taxonomyFile": "safetyist.json",
+            "persona": "personas/safetyist.soul.json"
+          },
+          {
+            "key": "skeptic",
+            "prefix": "skp",
+            "label": "Skeptic",
+            "role": "skeptic",
+            "description": "Grounded, dry",
+            "color": "#ca8a04",
+            "glyph": "question",
+            "taxonomyFile": "skeptic.json",
+            "persona": "personas/skeptic.soul.json",
+            "variants": [
+              {
+                "id": "critical",
+                "label": "Critical",
+                "description": "Structural remedies",
+                "persona": "personas/skeptic.critical.soul.json"
+              }
+            ]
+          }
+        ],
+        "situations": {
+          "prefix": "sit",
+          "file": "situations.json",
+          "fallbackFile": "cross-cutting.json"
+        },
+        "modules": {
+          "policyActions": {
+            "enabled": true,
+            "prefix": "pol",
+            "file": "embeddings.json"
+          },
+          "empiricalFactCheck": {
+            "enabled": true
+          }
+        },
+        "license": "unlicensed"
+      },
+      "valid": false,
+      "errorCode": "taxonomy_file_reserved",
+      "errorPath": "modules.policyActions.file"
+    },
+    {
+      "name": "names that only look like fixed platform names are fine (edges-notes.json, xedges.json, entities2.json, policy_actions.json, synthetic.json)",
+      "manifest": {
+        "packFormat": 1,
+        "topic": {
+          "id": "ai-policy",
+          "name": "AI Triad",
+          "issue": "The rapid development and deployment of advanced AI",
+          "framing": {
+            "domainPhrase": "AI policy"
+          },
+          "subtopics": [
+            "compute governance"
+          ],
+          "taxonomyDir": "taxonomy/Origin"
+        },
+        "campsVersion": 1,
+        "camps": [
+          {
+            "key": "accelerationist",
+            "prefix": "acc",
+            "label": "Accelerationist",
+            "shortLabel": "Acc",
+            "role": "for",
+            "description": "Confident, forward-looking",
+            "color": "#16a34a",
+            "glyph": "flame",
+            "taxonomyFile": "edges-notes.json",
+            "persona": "personas/accelerationist.soul.json"
+          },
+          {
+            "key": "safetyist",
+            "prefix": "saf",
+            "label": "Safetyist",
+            "role": "against",
+            "description": "Methodical, evidence-driven",
+            "color": "#dc2626",
+            "glyph": "shield",
+            "taxonomyFile": "xedges.json",
+            "persona": "personas/safetyist.soul.json"
+          },
+          {
+            "key": "skeptic",
+            "prefix": "skp",
+            "label": "Skeptic",
+            "role": "skeptic",
+            "description": "Grounded, dry",
+            "color": "#ca8a04",
+            "glyph": "question",
+            "taxonomyFile": "entities2.json",
+            "persona": "personas/skeptic.soul.json",
+            "variants": [
+              {
+                "id": "critical",
+                "label": "Critical",
+                "description": "Structural remedies",
+                "persona": "personas/skeptic.critical.soul.json"
+              }
+            ]
+          }
+        ],
+        "situations": {
+          "prefix": "sit",
+          "file": "synthetic.json",
           "fallbackFile": "cross-cutting.json"
         },
         "modules": {
