@@ -1,15 +1,3 @@
-AIModelBackend.Registry.Tests.ps1
-Assert-TaxonomyCacheFresh.Tests.ps1
-CampValidateSet.CampOrAll.Tests.ps1
-CampValidateSet.CampOrPrefix.Tests.ps1
-CampValidateSet.CampSituations.Tests.ps1
-CampValidateSet.CrossCutting.Tests.ps1
-CampValidateSet.TopicContext.Tests.ps1
-ClaimCanonicalPath.Tests.ps1
-DataRootTestWrite.Tests.ps1
-EntityExtractionCandidates.Tests.ps1
-EntityMentionUnion.Tests.ps1
-EntitySourceAttribution.Tests.ps1
 Find-AITSource.Tests.ps1
 Find-SituationCandidates.Characterization.Tests.ps1
 Get-AITClaim.Tests.ps1

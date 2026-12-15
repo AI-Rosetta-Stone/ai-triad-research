@@ -8,7 +8,11 @@
 # whose facts hold its stored quote, plus listed docs whose snapshot names it; never a node's whole batch list.
 
 BeforeAll {
+    # t/2238, t/2241: point the data root at a throwaway directory BEFORE anything else, and prove it after the import (a mock that does not take must not reach real data).
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')
+    $script:IsoRoot = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
+    Assert-DataRootIsolated -Root $script:IsoRoot
     $script:Snaps = @{
         'doc-ibm'   = 'In 2024 IBM acquired HashiCorp for $6.4 billion, folding Terraform into its cloud unit.'
         'doc-hc'    = 'HashiCorp released a new Terraform licence this year.'
@@ -28,6 +32,10 @@ BeforeAll {
 }
 
 AfterAll { Remove-Module AITriad -Force -ErrorAction SilentlyContinue }
+
+AfterAll {
+    Exit-IsolatedDataRoot
+}
 
 Describe 'Get-EntitySourceAttribution (t/4404)' -Tag 'entities' {
     It 'attributes the doc whose fact holds the stored quote, even when the doc never names the entity (ent-040 shape)' {
