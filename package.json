@@ -14,7 +14,7 @@
     "lessons:index": "node scripts/build-lessons-index.mjs"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "graphology": "0.26.0",
     "graphology-communities-louvain": "2.0.2",
     "tsx": "^4.23.15",
