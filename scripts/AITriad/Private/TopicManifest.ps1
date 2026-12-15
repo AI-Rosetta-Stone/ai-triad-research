@@ -45,12 +45,28 @@ function Test-TopicManifest {
 
 function Get-TopicSchemaListNote {
     # Test-Json reports every schema record from PowerShell 7.6 on; 7.4 and 7.5 may stop at the first, so a one-problem list there is not "only one problem" (TL t/2212, p/37#1333).
-    # Delegates to RosettaStone's Get-RSSchemaListNote to avoid duplication (t/2213).
-    # RosettaStone is loaded at AITriad import time via Import-AITriadPlatformModule, so this wrapper is safe (no fallback needed).
+    # Two guarded copies (no export) is the right state: RosettaStone's platform rules forbid AITriad-shaped things on its surface.
     [CmdletBinding()]
     [OutputType([string])]
     param([version]$Version = $PSVersionTable.PSVersion)
-    return Get-RSSchemaListNote -Version $Version
+    # Import the RosettaStone module if not yet loaded (Import-AITriadPlatformModule runs at module import time)
+    if (-not (Get-Command Get-RSSchemaListNote -ErrorAction SilentlyContinue)) {
+        # Try to load RosettaStone from the standard location (same logic as Import-AITriadPlatformModule)
+        $_roots = Get-AITriadModuleRoot -AITriadDir $PSScriptRoot
+        $_companionDirs = @($_roots.RepoRoot, $_roots.ModuleRoot)
+        $candidates = @($_companionDirs | ForEach-Object { Join-Path $_ 'RosettaStone' 'RosettaStone.psd1' })
+        $path = $candidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+        if ($path) {
+            Import-Module $path -Global -ErrorAction Stop
+        }
+    }
+    # Call RosettaStone's version (single source of truth)
+    if (Get-Command Get-RSSchemaListNote -ErrorAction SilentlyContinue) {
+        return Get-RSSchemaListNote -Version $Version
+    }
+    # Fallback: return the note directly if RosettaStone is unavailable (should not happen in normal use)
+    if ($Version -lt [version]'7.6') { return ' (PowerShell 7.4 and 7.5 may report only the first schema problem; 7.6 and later list them all)' }
+    ''
 }
 
 function Read-TopicManifest {

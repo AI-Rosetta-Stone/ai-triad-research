@@ -13,7 +13,6 @@
 
     # Every exported name carries the RS noun prefix (TL t/1948#5) and none names the AI topic (a test pins both).
     FunctionsToExport = @(
-        'Get-RSSchemaListNote'
         'New-RSTopicContext'
         'Resolve-RSTopicContext'
         'Test-RSTaxonomyDir'

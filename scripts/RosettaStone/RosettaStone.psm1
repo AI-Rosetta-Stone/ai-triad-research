@@ -31,4 +31,4 @@ foreach ($_dir in 'Private', 'Public') {
     }
 }
 
-Export-ModuleMember -Function 'Get-RSSchemaListNote', 'New-RSTopicContext', 'Resolve-RSTopicContext', 'Test-RSTaxonomyDir', 'Test-RSTopicManifest', 'Update-RSTaxEmbeddings', 'Use-RSTopic'
+Export-ModuleMember -Function 'New-RSTopicContext', 'Resolve-RSTopicContext', 'Test-RSTaxonomyDir', 'Test-RSTopicManifest', 'Update-RSTaxEmbeddings', 'Use-RSTopic'
