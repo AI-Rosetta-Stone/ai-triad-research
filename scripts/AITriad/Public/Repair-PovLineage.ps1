@@ -63,7 +63,7 @@ function Repair-PovLineage {
         [Alias('NodeId', 'Id')]
         [string[]]$NodeIds,
 
-        [ValidateSet('accelerationist', 'safetyist', 'skeptic', 'situations')]
+        [ValidateSet([AITriadCampSituationsValues])]
         [string]$POV,
 
         [ValidateScript({ Test-AIModelId $_ })]

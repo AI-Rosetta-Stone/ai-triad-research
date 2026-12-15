@@ -78,3 +78,15 @@ public class AITriadCampOrAllValues : AITriadCampValues
 {
     protected override string[] Extra() { return new string[] { "all" }; }
 }
+
+// The camp keys plus the platform's reserved bucket name 'situations' (Repair-PovLineage -POV, Read-PovTaxonomyNodes -Pov; t/1973 slice 7).
+public class AITriadCampSituationsValues : AITriadCampValues
+{
+    protected override string[] Extra() { return new string[] { "situations" }; }
+}
+
+// The same, plus the empty string (Get-RelevantTaxonomyNodes -POV '' means no filter).
+public class AITriadCampSituationsOrEmptyValues : AITriadCampValues
+{
+    protected override string[] Extra() { return new string[] { "situations", "" }; }
+}

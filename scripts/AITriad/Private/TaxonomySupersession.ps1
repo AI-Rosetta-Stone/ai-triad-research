@@ -317,7 +317,7 @@ function Read-PovTaxonomyNodes {
     [CmdletBinding()]
     [OutputType([object[]])]
     param(
-        [Parameter(Mandatory)][ValidateSet('accelerationist', 'safetyist', 'skeptic', 'situations')][string]$Pov,
+        [Parameter(Mandatory)][ValidateSet([AITriadCampSituationsValues])][string]$Pov,
         [switch]$Selectable
     )
     $path = Get-TaxonomyDir "$Pov.json"
