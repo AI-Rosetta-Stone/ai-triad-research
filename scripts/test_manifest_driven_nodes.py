@@ -16,6 +16,7 @@
 Runnable under pytest or standalone: `python test_manifest_driven_nodes.py`.
 """
 
+import codecs
 import contextlib
 import importlib.util
 import io
@@ -168,6 +169,25 @@ def test_a_path_a_shared_file_and_a_policy_conflict_are_refused():
             raise AssertionError(f"expected SystemExit for {camps} {sit} {pol}")
     embed_taxonomy._set_manifest_files(["red=x.json", "blue=y.json"], "s.json", "p.json", False)
     embed_taxonomy._set_manifest_files(None, None, None, False)
+
+
+def test_malformed_json_a_utf8_bom_and_a_situations_file_alone():
+    with tempfile.TemporaryDirectory() as t:
+        d = Path(t)
+        _ai_dir(d)
+        (d / "bom.json").write_bytes(codecs.BOM_UTF8 + json.dumps(_nodes("bm", 2)).encode("utf-8"))
+        (d / "broken.json").write_text("{ not json", encoding="utf-8")
+        nodes, _, _ = _load(d, ["bom=bom.json"], None)
+        assert [p for p, _ in nodes] == ["bom", "bom"], "a BOM file is read"
+        try:
+            _load(d, ["broken=broken.json"], None)
+        except SystemExit as exc:
+            assert "Cannot read" in str(exc) and "broken" in str(exc)
+        else:
+            raise AssertionError("expected SystemExit for malformed JSON")
+        only, _, err = _load(d, None, "situations.json")
+        assert {p for p, _ in only} == {"situations"} and len(only) == 2
+        assert "no camp files were named" not in err, "a situations file alone is a named form, not the glob"
 
 
 if __name__ == "__main__":

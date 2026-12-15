@@ -26,6 +26,13 @@ Describe 'Get-RSEmbeddingFileArgument (t/2223)' -Tag 'unit' {
         $m['modules']['policyActions']['file'] = 'acts.json'
         script:Get-Args $m | Should -Be @('--camp-file', 'accelerationist=accelerationist.json', '--camp-file', 'safetyist=blue_file.json', '--camp-file', 'skeptic=skeptic.json', '--situations-file', 'places.json', '--policy-file', 'acts.json')
     }
+    It 'every camp is passed, in manifest order, however many there are (a fourth camp is not dropped)' {
+        $m = script:Get-Pack
+        $m['camps'] += @{ key = 'fourth'; prefix = 'frt'; label = 'Fourth'; taxonomyFile = 'fourth.json' }
+        $a = script:Get-Args $m
+        @($a | Where-Object { $_ -like '*=*' }) | Should -Be @('accelerationist=accelerationist.json', 'safetyist=safetyist.json', 'skeptic=skeptic.json', 'fourth=fourth.json')
+        @($a | Where-Object { $_ -eq '--camp-file' }).Count | Should -Be 4
+    }
     It 'a policy module that is off gives --no-policy and no policy file' {
         $m = script:Get-Pack
         $m['modules']['policyActions']['enabled'] = $false
