@@ -1,0 +1,15 @@
+{
+  "id": "g2220-resolve-rspackpath",
+  "file": "scripts/RosettaStone/Private/Resolve-RSPackPath.ps1",
+  "function": "Resolve-RSPackPath",
+  "qname": "Resolve-RSPackPath",
+  "startLine": 38,
+  "endLine": 100,
+  "cc": 17,
+  "targetCc": 17,
+  "characterizationTest": null,
+  "ticket": "t/2220",
+  "issue": 1,
+  "fileBaseline": [],
+  "testCommand": "pwsh -NoProfile -Command \"Import-Module Pester -RequiredVersion 5.7.1; Invoke-Pester -Path tests/RosettaStone.PackPath.Tests.ps1 -Output Minimal -CI\""
+}
