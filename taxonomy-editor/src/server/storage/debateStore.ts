@@ -37,9 +37,16 @@ function getAnonStore() {
 
 // ── Debate sessions ──
 
-function getDebatesDir(): string {
+export function getDebatesDir(): string {
   const userId = getStorageUserId();
   if (userId === '_local') return resolveDataPath('debates');
+  return resolveDataPath(`users/${userId}/debates`);
+}
+
+/** The debates directory of ANY storage user (t/2248: the public share reads the owner's lead image, and the caller is not the owner). The id is checked: it becomes a path segment. */
+export function debatesDirOfUser(userId: string): string {
+  if (userId === '_local') return resolveDataPath('debates');
+  assertSafeId(userId, 'storage user id');
   return resolveDataPath(`users/${userId}/debates`);
 }
 
