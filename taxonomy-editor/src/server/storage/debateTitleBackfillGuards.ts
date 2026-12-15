@@ -80,5 +80,21 @@ export function assertPrivateOutDir(outDir: string, extraScratchRoots: string[] 
     if (up === dir) break;
     dir = up;
   }
+  assertOwnerOnlyMode(abs);
+  assertUnderProfileOnWindows(abs);
   return abs;
+}
+
+/** POSIX: an existing out-dir must not be readable or writable by group or other (Security p/52#205 (2)). */
+export function assertOwnerOnlyMode(abs: string, platform: string = process.platform): void {
+  if (platform === 'win32' || !fs.existsSync(abs)) return;
+  const mode = fs.statSync(abs).mode & 0o777;
+  if ((mode & 0o077) !== 0) refuse(`--out-dir ${abs} has mode ${mode.toString(8)}: group or other can read it, and the plan holds private titles`, [`Run chmod 700 on it, or use a new directory`]);
+}
+
+/** Windows: keep the folder under the user's profile, so its inherited ACL is the user's (Security p/52#205 (3)). */
+export function assertUnderProfileOnWindows(abs: string, platform: string = process.platform, home: string = os.homedir()): void {
+  if (platform !== 'win32') return;
+  const lower = (p: string): string => p.toLowerCase();
+  if (!isInside(lower(abs), lower(realpathOfDeepestExisting(path.resolve(home))))) refuse(`--out-dir ${abs} is not under your profile folder (${home}); its access rules may admit other users`, ['Use a folder under your own profile folder']);
 }
