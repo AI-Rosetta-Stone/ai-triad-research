@@ -15,19 +15,21 @@ const H = vi.hoisted(() => {
   process.env.AI_TRIAD_DATA_ROOT = root;
   return { root };
 });
+const tfs = guardedFs(H.root); // t/2240: every fixture write and delete is refused outside this test's temp root
 
 vi.mock('electron', () => ({ app: { getAppPath: () => process.cwd(), isPackaged: false } }));
 
 import { BUILTIN_AI_CONTEXT, BUILTIN_AI_MANIFEST, createTopicContext, type TopicManifest } from '../../../../lib/topic/index.js';
 import { buildPolicySourceIndexFor, getActiveTaxonomyDirPath } from '../fileIO.js';
+import { guardedFs } from './tempRootGuard.js';
 
 let taxDir: string;
-const writeJson = (dir: string, name: string, body: unknown): void => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, name), JSON.stringify(body)); };
+const writeJson = (dir: string, name: string, body: unknown): void => { tfs.mkdirSync(dir, { recursive: true }); tfs.writeFileSync(path.join(dir, name), JSON.stringify(body)); };
 const node = (id: string, policy: string) => ({ id, graph_attributes: { policy_actions: [{ policy_id: policy }] } });
 
 beforeEach(() => {
   taxDir = getActiveTaxonomyDirPath();
-  fs.rmSync(H.root, { recursive: true, force: true });
+  tfs.rmSync(H.root, { recursive: true, force: true });
   writeJson(taxDir, 'policy_actions.json', { policies: [{ id: 'pol-001' }, { id: 'pol-002' }] });
   writeJson(path.join(H.root, 'summaries'), 'doc-1.json', {
     pov_summaries: { safetyist: { key_points: [{ taxonomy_node_id: 'saf-beliefs-001', stance: 'supports', point: 'p', verbatim: 'v', excerpt_context: 'c' }] } },
@@ -36,7 +38,7 @@ beforeEach(() => {
     pov_summaries: { safetyist: { key_points: [{ taxonomy_node_id: 'sit-001', stance: 'supports', point: 'p', verbatim: 'v', excerpt_context: 'c' }] } },
   });
 });
-afterEach(() => { fs.rmSync(H.root, { recursive: true, force: true }); });
+afterEach(() => { tfs.rmSync(H.root, { recursive: true, force: true }); });
 
 const swapped = createTopicContext({
   ...BUILTIN_AI_MANIFEST,
@@ -113,7 +115,7 @@ describe('buildPolicySourceIndexFor follows the context (t/1971)', () => {
   });
 
   it('without a policy registry the index is empty', () => {
-    fs.rmSync(path.join(taxDir, 'policy_actions.json'));
+    tfs.rmSync(path.join(taxDir, 'policy_actions.json'));
     expect(buildPolicySourceIndexFor(BUILTIN_AI_CONTEXT)).toEqual({});
   });
 });

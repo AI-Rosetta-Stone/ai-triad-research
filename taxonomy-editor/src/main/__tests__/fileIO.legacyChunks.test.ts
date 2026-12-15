@@ -23,11 +23,13 @@ const hoisted = vi.hoisted(() => {
   process.env.AI_TRIAD_DATA_ROOT = root;
   return { root, manifest: {} as Record<string, string> };
 });
+const tfs = guardedFs(hoisted.root); // t/2240: every fixture write and delete is refused outside this test's temp root
 
 vi.mock('electron', () => ({ app: { getAppPath: () => process.cwd(), isPackaged: false } }));
 vi.mock('../legacyChunkManifest.js', () => ({ readLegacyChunkManifest: () => hoisted.manifest }));
 
 import { buildNodeSourceIndex } from '../fileIO.js';
+import { guardedFs } from './tempRootGuard.js';
 
 interface FixtureDoc { has_source: boolean; mark?: string | null; summary?: unknown }
 interface ChunkUnionCase {
@@ -46,15 +48,15 @@ const fixture = JSON.parse(fs.readFileSync(
 function writeDocs(docs: Record<string, FixtureDoc>): void {
   const summariesDir = path.join(hoisted.root, 'summaries');
   const sourcesDir = path.join(hoisted.root, 'sources');
-  fs.mkdirSync(summariesDir, { recursive: true });
-  fs.mkdirSync(sourcesDir, { recursive: true });
+  tfs.mkdirSync(summariesDir, { recursive: true });
+  tfs.mkdirSync(sourcesDir, { recursive: true });
   for (const [id, doc] of Object.entries(docs)) {
     if (doc.has_source) {
-      fs.mkdirSync(path.join(sourcesDir, id), { recursive: true });
+      tfs.mkdirSync(path.join(sourcesDir, id), { recursive: true });
       const meta = { title: `Title of ${id}`, url: `https://example.com/${id}`, ...(doc.mark ? { duplicate_of: doc.mark } : {}) };
-      fs.writeFileSync(path.join(sourcesDir, id, 'metadata.json'), JSON.stringify(meta));
+      tfs.writeFileSync(path.join(sourcesDir, id, 'metadata.json'), JSON.stringify(meta));
     }
-    if (doc.summary) fs.writeFileSync(path.join(summariesDir, `${id}.json`), JSON.stringify(doc.summary));
+    if (doc.summary) tfs.writeFileSync(path.join(summariesDir, `${id}.json`), JSON.stringify(doc.summary));
   }
 }
 
@@ -63,7 +65,7 @@ const quotesFor = (index: ReturnType<typeof buildNodeSourceIndex>, node: string,
   (index[node] ?? []).filter(r => r.docId === docId).map(r => r.verbatim || r.point);
 
 beforeEach(() => { hoisted.manifest = {}; });
-afterEach(() => { fs.rmSync(hoisted.root, { recursive: true, force: true }); });
+afterEach(() => { tfs.rmSync(hoisted.root, { recursive: true, force: true }); });
 
 describe('buildNodeSourceIndex: legacy-chunk manifest (t/585, fixture chunk_union_cases)', () => {
   for (const c of fixture.chunk_union_cases) {

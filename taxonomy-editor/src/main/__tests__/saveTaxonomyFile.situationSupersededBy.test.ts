@@ -22,6 +22,7 @@ const hoisted = vi.hoisted(() => {
   process.env.AI_TRIAD_DATA_ROOT = root;
   return { root, handlers: new Map<string, (...a: unknown[]) => unknown>() };
 });
+const tfs = guardedFs(hoisted.root); // t/2240: every fixture write and delete is refused outside this test's temp root
 
 vi.mock('electron', () => ({
   ipcMain: { handle: (ch: string, fn: (...a: unknown[]) => unknown) => { hoisted.handlers.set(ch, fn); } },
@@ -35,6 +36,7 @@ vi.mock('../embeddings.js', () => ({ computeEmbeddings: vi.fn(), computeQueryEmb
 // temp root, and taxonomyHandlers binds the real (unmocked) fileIO + editMeta modules.
 import { registerTaxonomyHandlers } from '../ipc/taxonomyHandlers.js';
 import { resolveDataPath, loadDataConfig } from '../fileIO.js';
+import { guardedFs } from './tempRootGuard.js';
 
 let taxonomyDir: string;
 
@@ -50,16 +52,16 @@ const compliantInterpretation = { belief: 'b', desire: 'd', intention: 'i' };
 
 beforeEach(() => {
   taxonomyDir = resolveDataPath(loadDataConfig().taxonomy_dir);
-  fs.mkdirSync(taxonomyDir, { recursive: true });
+  tfs.mkdirSync(taxonomyDir, { recursive: true });
   // resolveSituationsFilePath (fileIO.ts) falls back to cross-cutting.json when situations.json
   // doesn't exist yet — seed an empty situations.json so writes land where this test reads.
-  fs.writeFileSync(path.join(taxonomyDir, 'situations.json'), JSON.stringify({ nodes: [] }), 'utf-8');
+  tfs.writeFileSync(path.join(taxonomyDir, 'situations.json'), JSON.stringify({ nodes: [] }), 'utf-8');
   hoisted.handlers.clear();
   registerTaxonomyHandlers(BUILTIN_AI_CONTEXT);
 });
 
 afterEach(() => {
-  fs.rmSync(hoisted.root, { recursive: true, force: true });
+  tfs.rmSync(hoisted.root, { recursive: true, force: true });
 });
 
 describe('save-taxonomy-file (situations): superseded_by round-trips byte-identical (t/4878)', () => {

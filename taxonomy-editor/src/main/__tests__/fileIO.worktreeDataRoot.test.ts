@@ -9,6 +9,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { guardedFs } from './tempRootGuard.js';
 
 const h = vi.hoisted(() => {
   const base = process.env.TEMP || process.env.TMPDIR || '/tmp';
@@ -18,11 +19,12 @@ const h = vi.hoisted(() => {
   delete process.env.AI_TRIAD_DATA_ROOT; // the app was started without one
   return { tmp, main, worktree, data: `${tmp}/ai-triad-data` };
 });
+const tfs = guardedFs(h.tmp); // t/2240: every fixture write and delete is refused outside this test's temp root
 
 vi.mock('electron', () => ({ app: { getAppPath: () => h.worktree, isPackaged: false, getPath: () => os.tmpdir() } }));
 vi.mock('../../../../lib/electron-shared/resolveRepoRootForApp.js', () => ({ resolveRepoRootForApp: () => h.worktree }));
 
-const put = (p: string, text: string): void => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, text); };
+const put = (p: string, text: string): void => { tfs.mkdirSync(path.dirname(p), { recursive: true }); tfs.writeFileSync(p, text); };
 put(path.join(h.main, '.git', 'worktrees', 'feat-x', 'commondir'), '../..\n');
 put(path.join(h.worktree, '.git'), `gitdir: ${path.join(h.main, '.git', 'worktrees', 'feat-x')}\n`);
 put(path.join(h.main, '.aitriad.json'), JSON.stringify({ data_root: '../ai-triad-data' }));
@@ -33,7 +35,7 @@ let fileIO: FileIO;
 // Loaded after the layout above exists: the data root is resolved when fileIO is first imported.
 beforeAll(async () => { fileIO = await import('../fileIO.js'); });
 
-afterAll(() => { fs.rmSync(h.tmp, { recursive: true, force: true }); });
+afterAll(() => { tfs.rmSync(h.tmp, { recursive: true, force: true }); });
 
 describe('fileIO from a worktree (t/1610)', () => {
   it('keeps getDataRootPath on the configured location while nothing has data (unchanged behaviour)', () => {
@@ -74,7 +76,7 @@ describe('fileIO from a worktree (t/1610)', () => {
     vi.resetModules();
     const fresh = await import('../fileIO.js');
     expect(path.resolve(fresh.getDataRootPath())).toBe(path.resolve(elsewhere));
-    fs.rmSync(elsewhere, { recursive: true, force: true });
+    tfs.rmSync(elsewhere, { recursive: true, force: true });
     fresh.setDataRootPath(elsewhere);
     expect(path.resolve(fresh.getDataRootPath())).toBe(path.resolve(h.data));
   });
