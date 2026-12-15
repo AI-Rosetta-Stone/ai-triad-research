@@ -4,7 +4,7 @@
   "function": "Resolve-RSPackPath",
   "qname": "Resolve-RSPackPath",
   "startLine": 38,
-  "endLine": 99,
+  "endLine": 100,
   "cc": 17,
   "targetCc": 17,
   "characterizationTest": null,
