@@ -18,6 +18,7 @@ import { fetchUrlForPrompt } from '../url-fetch/fetchUrlForPrompt.js';
 import { buildSupersessionIndex } from './supersession.js';
 import { repairSnapshotMojibake } from '../sanitize/repairSnapshotMojibake.js';
 import { BUILTIN_AI_CONTEXT, assertPackDir, type TopicContext } from '../topic/browser.js';
+import type { TopicByteReader } from '../topic/reader.js';
 
 // ── Types ────────────────────────────────────────────────
 
@@ -259,12 +260,17 @@ function loadConfig(repoRoot: string): AiTriadConfig {
 // ── Taxonomy loading ─────────────────────────────────────
 
 function loadJsonSafe<T>(filePath: string, fallback: T): T {
-  if (!fs.existsSync(filePath)) {
+  return parseJsonSafe(fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf-8') : null, filePath, fallback);
+}
+
+/** The shared parse step: null text = the file is absent (WARN, empty default); text that does not parse = a system.error WARN and the empty default. `label` names the file in the messages. */
+function parseJsonSafe<T>(text: string | null, filePath: string, fallback: T): T {
+  if (text === null) {
     process.stderr.write(`[taxonomy-loader] Warning: File not found: ${filePath} — using empty default\n`);
     return fallback;
   }
   try {
-    return JSON.parse(fs.readFileSync(filePath, 'utf-8').replace(/^\uFEFF/, '')) as T;
+    return JSON.parse(text.replace(/^\uFEFF/, '')) as T;
   } catch (err) {
     getGlobalRecorder()?.record({
       type: 'system.error',
@@ -278,14 +284,45 @@ function loadJsonSafe<T>(filePath: string, fallback: T): T {
   }
 }
 
+/**
+ * The files of ONE taxonomy folder as the loading core reads them, by name relative to the folder (t/2224). The core is synchronous; where the files come from is not its
+ * business: `fsTaxonomyFiles` reads the disk (CLIs, desktop), `readerTaxonomyFiles` serves what loadTaxonomyForReader fetched through a TopicByteReader (hosted).
+ */
+interface TaxonomyFiles {
+  /** The parsed JSON of a file, or `fallback` (with a WARN) when it is absent or does not parse. */
+  json<T>(rel: string, fallback: T): T;
+  has(rel: string): boolean;
+  bytes(rel: string): Buffer;
+}
+
+function fsTaxonomyFiles(taxonomyDir: string): TaxonomyFiles {
+  return {
+    json: (rel, fallback) => loadJsonSafe(path.join(taxonomyDir, rel), fallback),
+    has: (rel) => fs.existsSync(path.join(taxonomyDir, rel)),
+    bytes: (rel) => fs.readFileSync(path.join(taxonomyDir, rel)),
+  };
+}
+
+function readerTaxonomyFiles(label: string, texts: Map<string, string | null>, bytes: Map<string, Buffer>): TaxonomyFiles {
+  return {
+    json: (rel, fallback) => parseJsonSafe(texts.get(rel) ?? null, `${label}/${rel}`, fallback),
+    has: (rel) => (texts.get(rel) ?? null) !== null || bytes.has(rel),
+    bytes: (rel) => {
+      const b = bytes.get(rel);
+      if (!b) throw new Error(`taxonomy-loader: ${rel} was not read`);
+      return b;
+    },
+  };
+}
+
 /** Merge synthetic multi-vector embeddings into the base embedding map in-place. */
-function loadSyntheticEmbeddings(synDir: string, embeddings: Record<string, NodeEmbedding>, prefixes: readonly string[]): void {
+function loadSyntheticEmbeddings(files: TaxonomyFiles, embeddings: Record<string, NodeEmbedding>, prefixes: readonly string[]): void {
   for (const pov of prefixes) {
-    const npyPath = path.join(synDir, `embeddings_${pov}.npy`);
-    const idxPath = path.join(synDir, `index_${pov}.json`);
-    if (!fs.existsSync(npyPath) || !fs.existsSync(idxPath)) continue;
-    const parsed = parseNpy(fs.readFileSync(npyPath));
-    const index = loadJsonSafe<Record<string, { start: number; count: number }>>(idxPath, {});
+    const npyPath = `synthetic/embeddings_${pov}.npy`;
+    const idxPath = `synthetic/index_${pov}.json`;
+    if (!files.has(npyPath) || !files.has(idxPath)) continue;
+    const parsed = parseNpy(files.bytes(npyPath));
+    const index = files.json<Record<string, { start: number; count: number }>>(idxPath, {});
     const synVecs = extractNodeVectors(parsed, index, pov);
     for (const [nodeId, entry] of Object.entries(synVecs)) {
       if (!entry.vectors?.length) continue;
@@ -304,11 +341,11 @@ function loadSyntheticEmbeddings(synDir: string, embeddings: Record<string, Node
  * export-embeddings uses to build embeddings_<pov>.npy, so index i of a node's statement list
  * here corresponds to row i of embeddings[nodeId].vectors (set by loadSyntheticEmbeddings above).
  */
-function loadSyntheticStatementTexts(synDir: string, prefixes: readonly string[]): Record<string, string[]> {
+function loadSyntheticStatementTexts(files: TaxonomyFiles, prefixes: readonly string[]): Record<string, string[]> {
   const statements: Record<string, string[]> = {};
   for (const pov of prefixes) {
-    const corpusPath = path.join(synDir, `corpus_${pov}.json`);
-    const corpus = loadJsonSafe<{ entries?: { node_id: string; statement: string; pruned?: boolean }[] }>(
+    const corpusPath = `synthetic/corpus_${pov}.json`;
+    const corpus = files.json<{ entries?: { node_id: string; statement: string; pruned?: boolean }[] }>(
       corpusPath, {},
     );
     for (const entry of corpus.entries ?? []) {
@@ -368,30 +405,70 @@ export function loadTaxonomyAt(dataRoot: string, taxonomySubdir: string = DEFAUL
 
 /** The topic-generic loading body: every camp file, the situations file and the global files read from `taxonomyDir`. No env var, no config. */
 function loadTaxonomyFromDirIn(ctx: TopicContext, taxonomyDir: string): TopicTaxonomy {
+  return assembleTaxonomy(ctx, fsTaxonomyFiles(taxonomyDir));
+}
+
+/** The names (relative to the taxonomy folder) of every file the core can read for `ctx`: text files and the one binary kind (synthetic embeddings). */
+function taxonomyFileNames(ctx: TopicContext): { text: string[]; bytes: string[] } {
+  const prefixes = ctx.camps.map(c => c.prefix);
+  const policy = ctx.manifest.modules.policyActions;
+  return {
+    text: [
+      ...ctx.camps.map(c => c.taxonomyFile), ctx.manifest.situations.file, 'edges.json', 'embeddings.json', 'lineage_categories.json',
+      ...(policy.enabled ? [policy.file] : []),
+      ...prefixes.flatMap(p => [`synthetic/index_${p}.json`, `synthetic/corpus_${p}.json`]),
+    ],
+    bytes: prefixes.map(p => `synthetic/embeddings_${p}.npy`),
+  };
+}
+
+/**
+ * The same taxonomy as `loadTaxonomyFor`, with every file opened THROUGH A READER (t/2224, t/2204 criterion 2): the hosted server reads packs through the
+ * GitHub API, and every file, text or bytes, then passes the reader's one containment check. The context's own folder (or `opts.taxonomyDir`) is checked with
+ * `assertPackDir`; `opts.ref` goes to the reader. A file the reader says is absent is absent exactly as on disk (empty default and a WARN); a reader that throws
+ * (containment, an unreachable store) throws out of here: nothing is swallowed. The files are fetched together, then assembled by the same synchronous core.
+ */
+export async function loadTaxonomyForReader(ctx: TopicContext, reader: TopicByteReader, opts: { taxonomyDir?: string; ref?: string } = {}): Promise<TopicTaxonomy> {
+  const dir = assertPackDir(opts.taxonomyDir ?? ctx.taxonomyDir);
+  const readOpts = opts.ref === undefined ? undefined : { ref: opts.ref };
+  const names = taxonomyFileNames(ctx);
+  const texts = new Map<string, string | null>();
+  const bytes = new Map<string, Buffer>();
+  await Promise.all([
+    ...names.text.map(async (rel) => { texts.set(rel, await reader.readText(`${dir}/${rel}`, readOpts)); }),
+    ...names.bytes.map(async (rel) => {
+      const b = await reader.readBytes(`${dir}/${rel}`, readOpts);
+      if (b) bytes.set(rel, Buffer.from(b.buffer, b.byteOffset, b.byteLength));
+    }),
+  ]);
+  return assembleTaxonomy(ctx, readerTaxonomyFiles(dir, texts, bytes));
+}
+
+/** The topic-generic assembly: every file is read through `files` (names relative to the taxonomy folder). */
+function assembleTaxonomy(ctx: TopicContext, files: TaxonomyFiles): TopicTaxonomy {
 
   // One file per camp of the topic, by the file NAME the manifest gives it, joined with THIS loader's own data root (never the context's resolved paths).
   const campFiles: Record<string, { nodes: PovNode[] }> = {};
-  for (const camp of ctx.camps) campFiles[camp.key] = loadJsonSafe<{ nodes: PovNode[] }>(path.join(taxonomyDir, camp.taxonomyFile), { nodes: [] });
+  for (const camp of ctx.camps) campFiles[camp.key] = files.json<{ nodes: PovNode[] }>(camp.taxonomyFile, { nodes: [] });
   const campPrefixes = ctx.camps.map(c => c.prefix);
-  const sit = loadJsonSafe<{ nodes: SituationNode[] }>(path.join(taxonomyDir, ctx.manifest.situations.file), { nodes: [] });
-  const allEdges = loadJsonSafe<EdgesFile | null>(path.join(taxonomyDir, 'edges.json'), null);
+  const sit = files.json<{ nodes: SituationNode[] }>(ctx.manifest.situations.file, { nodes: [] });
+  const allEdges = files.json<EdgesFile | null>('edges.json', null);
 
   // Embeddings: { model, dimension, node_count, nodes: { [id]: { pov, vector } } }
-  const embeddingsRaw = loadJsonSafe<{ nodes?: Record<string, { pov: string; vector: number[] }> }>(
-    path.join(taxonomyDir, 'embeddings.json'),
+  const embeddingsRaw = files.json<{ nodes?: Record<string, { pov: string; vector: number[] }> }>(
+    'embeddings.json',
     { nodes: {} },
   );
   const embeddings: Record<string, NodeEmbedding> = embeddingsRaw.nodes ?? {};
 
   // Synthetic multi-vector embeddings (optional — produced by Export-SyntheticEmbeddings)
-  const synDir = path.join(taxonomyDir, 'synthetic');
-  loadSyntheticEmbeddings(synDir, embeddings, campPrefixes);
-  const syntheticStatements = loadSyntheticStatementTexts(synDir, campPrefixes);
+  loadSyntheticEmbeddings(files, embeddings, campPrefixes);
+  const syntheticStatements = loadSyntheticStatementTexts(files, campPrefixes);
 
   // Policy registry (t/2221): the file the manifest names (modules.policyActions.file) when the module is enabled; a topic without the module has no registry, and nothing is read.
   const policyModule = ctx.manifest.modules.policyActions;
   const policyRaw = policyModule.enabled
-    ? loadJsonSafe<{ policies?: { id: string; action: string; source_povs?: string[] }[] }>(path.join(taxonomyDir, policyModule.file), { policies: [] })
+    ? files.json<{ policies?: { id: string; action: string; source_povs?: string[] }[] }>(policyModule.file, { policies: [] })
     : { policies: [] };
   const policyRegistry: PolicyRef[] = (policyRaw.policies ?? []).map(p => ({
     id: p.id,
@@ -400,10 +477,10 @@ function loadTaxonomyFromDirIn(ctx: TopicContext, taxonomyDir: string): TopicTax
   }));
 
   // Lineage categories (optional — absent means lineage distribution unavailable)
-  const lineageRaw = loadJsonSafe<{
+  const lineageRaw = files.json<{
     mapping?: Record<string, string | { l1: string; l2: string }>;
     level2_categories?: { id: string; label: string; l1_parent: string; member_count: number }[];
-  } | null>(path.join(taxonomyDir, 'lineage_categories.json'), null);
+  } | null>('lineage_categories.json', null);
 
   let lineageCategories: LineageCategoryData | undefined;
   if (lineageRaw?.mapping && lineageRaw?.level2_categories) {
