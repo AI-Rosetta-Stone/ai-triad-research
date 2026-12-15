@@ -14,8 +14,12 @@
 #>
 
 BeforeAll {
+    # t/2238, t/2241: point the data root at a throwaway directory BEFORE anything else, and prove it after the import (a mock that does not take must not reach real data).
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')
+    $script:IsoRoot = Enter-IsolatedDataRoot
     $ModulePath = Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1'
     Import-Module $ModulePath -Force -WarningAction SilentlyContinue
+    Assert-DataRootIsolated -Root $script:IsoRoot
 
     $script:sourcesDir = Join-Path ([System.IO.Path]::GetTempPath()) "orgstance-t1553-src-$(Get-Random)"
     $null = New-Item -ItemType Directory -Path $script:sourcesDir -Force
@@ -29,6 +33,7 @@ BeforeAll {
 }
 
 AfterAll {
+    Exit-IsolatedDataRoot
     if ($script:sourcesDir -and (Test-Path $script:sourcesDir)) {
         Remove-Item -Recurse -Force $script:sourcesDir -ErrorAction SilentlyContinue
     }
