@@ -67,3 +67,27 @@ describe('the export WARN', () => {
     } finally { clearGlobalRecorder(); }
   });
 });
+
+// t/2083: the exports list disputes as bare lines (no D1/D2 rows), so a disagreement id must not become a "dispute D{n}" label there.
+describe.each([
+  ['debateToText', debateToText],
+  ['debateToMarkdown', debateToMarkdown],
+  ['debateToHtml', debateToHtml],
+])('%s: a disagreement id reads "that dispute", never a D{n} label (t/2083)', (_name, exporter) => {
+  const withDisputes = (): ExportableDebateSession => {
+    const s = session();
+    s.synthesis = {
+      summary: 'See D1 for the main split.',
+      areas_of_disagreement: [{ id: 'd1', point: 'The first split (D2) is about cost.' }, { id: 'd2', point: 'The second split is about speed.' }],
+      unresolved_questions: ['Does D1 hold?'],
+    };
+    return s;
+  };
+  it('an id that maps to a disagreement row and one that does not both read "that dispute"', () => {
+    const out = exporter(withDisputes());
+    expect(out).not.toMatch(/dispute D\d|\(D\d\)|See D\d|Does D\d/i);
+    expect(out).toContain('See that dispute for the main split.');
+    expect(out).toContain('The first split (that dispute) is about cost.');
+    expect(out).toContain('Does that dispute hold?');
+  });
+});
