@@ -15,7 +15,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const h = vi.hoisted(() => ({ runClarification: vi.fn(), beginDebate: vi.fn(), generating: null as string | null }));
+const h = vi.hoisted(() => ({ runClarification: vi.fn(), beginDebate: vi.fn(), createDebate: vi.fn(), generating: null as string | null }));
 // (while a debate is generating the clarification footer is replaced by a status bar, so the footer is only tested idle)
 
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
@@ -42,7 +42,7 @@ const mockStore = (): Record<string, unknown> => ({
   initialCrossRespondRounds: 1, setInitialCrossRespondRounds: vi.fn(), openingOrder: [], setOpeningOrder: vi.fn(),
   toggleStepMode: vi.fn(), explorationModel: '', setExplorationModel: vi.fn(), runTopicCritique: vi.fn(),
   reEvaluateSuggestedTopic: vi.fn(), updateTopic: vi.fn(),
-  createDebate: vi.fn(), loadDebate: vi.fn(), updatePhase: vi.fn(), saveDebate: vi.fn(),
+  createDebate: h.createDebate, loadDebate: vi.fn(), updatePhase: vi.fn(), saveDebate: vi.fn(),
 });
 vi.mock('../../hooks/useDebateStore', () => ({
   useDebateStore: Object.assign((sel: (s: unknown) => unknown) => sel(mockStore()), { getState: () => mockStore() }),
@@ -114,6 +114,26 @@ describe('the action row in the DOM (no measurement: every action is reachable a
     expect(screen.getByRole('menu')).toBeTruthy();
     fireEvent.click(screen.getByRole('menuitem', { name: 'Explore First' }));
     expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  // t/2112 follow-up (Quality p/57#879, TL p/10#1252): each menu item calls its OWN handler, not the other's. Closing the menu alone
+  // would not notice Explore First wired to Refine's handler (or the reverse).
+  it('the Explore First menu item starts the exploration (createDebate) and does NOT run the clarification', async () => {
+    h.createDebate.mockResolvedValue('d2');
+    render(<ClarificationActions />);
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Explore First' }));
+    await vi.waitFor(() => expect(h.createDebate).toHaveBeenCalledTimes(1));
+    expect(h.createDebate.mock.calls[0][7]).toBe('exploration');
+    expect(h.runClarification).not.toHaveBeenCalled();
+  });
+
+  it('the Refine Topic menu item runs the clarification and does NOT start the exploration', () => {
+    render(<ClarificationActions />);
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Refine Topic' }));
+    expect(h.runClarification).toHaveBeenCalledTimes(1);
+    expect(h.createDebate).not.toHaveBeenCalled();
   });
 
   it('the Explore First menu item is enabled when idle and DISABLED while a start is in flight (submitting)', async () => {

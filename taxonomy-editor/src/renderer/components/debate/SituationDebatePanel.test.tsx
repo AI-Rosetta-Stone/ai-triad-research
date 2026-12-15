@@ -119,6 +119,14 @@ describe('SituationDebatePanel', () => {
     expect(mockCreateSituationDebate).not.toHaveBeenCalled();
   });
 
+  // t/2193 (Quality p/57#900): the panel's initial audience is the default, general_public; reverting it to 'policymakers' passed before.
+  it('starting without touching the audience passes the default, general_public (t/2193)', async () => {
+    render(<SituationDebatePanel node={mockNode} />);
+    fireEvent.click(screen.getByText('Start Situation Debate'));
+    await waitFor(() => expect(mockCreateSituationDebate).toHaveBeenCalledTimes(1));
+    expect(mockCreateSituationDebate.mock.calls[0][1]).toMatchObject({ audience: 'general_public' });
+  });
+
   it('anonymous debates on (or a signed-in user): no off-line and Start works (t/968)', () => {
     render(<SituationDebatePanel node={mockNode} />);
     expect(screen.queryByText(/Anonymous debates are off/)).toBeNull();

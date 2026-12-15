@@ -123,6 +123,16 @@ describe('a typed-topic debate (t/2190, PI D-159)', () => {
     expect(s.state.saveDebate).toHaveBeenCalledTimes(1);
   });
 
+  it('drafts from the topic as it stands NOW (topic.final), not the original the user first typed (Quality p/57#898)', async () => {
+    generate.mockResolvedValue({ text: JSON.stringify({ title: 'A drafted title' }) });
+    const ORIGINAL = 'A short original topic';
+    const s = topicStore(LONG, { topic: { original: ORIGINAL, refined: null, final: LONG } });
+    await runInteractiveTitleDraft(s.get, s.set, 'm', LONG);
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(String(generate.mock.calls[0][1])).toContain('independent third-party testing');
+    expect(String(generate.mock.calls[0][1])).not.toContain(ORIGINAL);
+  });
+
   it('exactly 60 characters: no call and nothing stored', async () => {
     const sixty = 'x'.repeat(60);
     const s = topicStore(sixty);
