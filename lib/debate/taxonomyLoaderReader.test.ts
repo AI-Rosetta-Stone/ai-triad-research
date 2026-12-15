@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { BUILTIN_AI_MANIFEST, createTopicContext, type TopicManifest } from '../topic/browser.js';
 import { createBackendTopicReader, createFsTopicReader, type TopicByteReader } from '../topic/reader.js';
+import { clearGlobalRecorder, setGlobalRecorder } from '../flight-recorder/index.js';
 import { loadTaxonomyFor, loadTaxonomyForReader, type TopicTaxonomy } from './taxonomyLoader.js';
 
 const node = (id: string, extra: Record<string, unknown> = {}) => ({ id, category: 'Beliefs', label: id, description: id, parent_id: null, children: [], situation_refs: [], ...extra });
@@ -136,6 +137,23 @@ describe('loadTaxonomyForReader returns what the fs loader returns', () => {
     const t = await loadTaxonomyForReader(ctx, createFsTopicReader(root));
     expect(Object.keys(t.embeddings).every(k => t.embeddings[k].vectors)).toBe(true); // only the synthetic rows remain
     expect(stderr.some(l => /Failed to parse taxonomy\/data\/embeddings\.json/.test(l))).toBe(true);
+  });
+
+  it('an unparsable file through the reader records one system.error WARN naming the folder and file, and loads the empty default', async () => {
+    const { root, ctx } = packA();
+    fs.writeFileSync(path.join(root, 'taxonomy/data/edges.json'), '{"edges": [');
+    const record = vi.fn();
+    setGlobalRecorder({ record } as never);
+    try {
+      const t = await loadTaxonomyForReader(ctx, createFsTopicReader(root));
+      expect(t.edges).toBeNull();
+      expect(t.allEdges).toBeNull();
+      const warns = record.mock.calls.map(c => c[0]).filter(e => e.component === 'taxonomy-loader' && e.level === 'warn');
+      expect(warns).toHaveLength(1);
+      expect(warns[0]).toMatchObject({ type: 'system.error', message: 'Failed to parse taxonomy/data/edges.json — using empty default' });
+      expect(warns[0].error.name).toBe('SyntaxError');
+      expect(stderr.filter(l => /Failed to parse taxonomy\/data\/edges\.json: .* — using empty default/.test(l))).toHaveLength(1);
+    } finally { clearGlobalRecorder(); }
   });
 
   it('a disabled policy module reads no policy file', async () => {

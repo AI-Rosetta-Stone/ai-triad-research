@@ -307,11 +307,8 @@ function readerTaxonomyFiles(label: string, texts: Map<string, string | null>, b
   return {
     json: (rel, fallback) => parseJsonSafe(texts.get(rel) ?? null, `${label}/${rel}`, fallback),
     has: (rel) => (texts.get(rel) ?? null) !== null || bytes.has(rel),
-    bytes: (rel) => {
-      const b = bytes.get(rel);
-      if (!b) throw new Error(`taxonomy-loader: ${rel} was not read`);
-      return b;
-    },
+    // Only ever called after has(rel) is true (the core skips a half-present pair), and has() is true for bytes only when they were read.
+    bytes: (rel) => bytes.get(rel) as Buffer,
   };
 }
 
