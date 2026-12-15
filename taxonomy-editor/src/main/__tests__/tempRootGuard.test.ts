@@ -22,6 +22,7 @@ beforeAll(() => {
   outside = path.join(base, 'outside');
   fs.mkdirSync(root);
   fs.mkdirSync(outside);
+  fs.mkdirSync(path.join(outside, 'emptydir'));
   fs.writeFileSync(path.join(outside, 'precious.json'), 'real data');
   tfs = guardedFs(root);
 });
@@ -47,6 +48,16 @@ describe('assertUnderTempRoot', () => {
   it('refuses a temp root that is not inside the OS temp directory, or is the OS temp directory itself', () => {
     expect(() => assertUnderTempRoot(path.join(process.cwd(), 'x'), process.cwd())).toThrow(/not a folder inside the OS temp directory/);
     expect(() => assertUnderTempRoot(path.join(os.tmpdir(), 'x'), os.tmpdir())).toThrow(/not a folder inside the OS temp directory/);
+  });
+
+  // Quality p/128#49: on Windows path.relative() between two drives returns an ABSOLUTE path with no leading '..', so only the isAbsolute
+  // test keeps a target on another drive (the data checkout on D:) from counting as inside the temp root.
+  it.skipIf(process.platform !== 'win32')('refuses a target on a different drive than the temp root', () => {
+    const rootDrive = path.parse(path.resolve(root)).root.slice(0, 1).toUpperCase();
+    const other = rootDrive === 'Z' ? 'Y' : 'Z';
+    const elsewhere = `${other}:/data/x.json`;
+    expect(() => assertUnderTempRoot(elsewhere, root)).toThrow(/outside the test's temp root/);
+    expect(() => tfs.writeFileSync(elsewhere, 'x')).toThrow(ActionableError);
   });
 
   it('follows a link that points out of the root', (ctx) => {
@@ -91,12 +102,14 @@ describe('guardedFs', () => {
     expect(() => tfs.rmSync(precious)).toThrow(ActionableError);
     expect(() => tfs.rmSync(outside, { recursive: true, force: true })).toThrow(ActionableError);
     expect(() => tfs.unlinkSync(precious)).toThrow(ActionableError);
+    expect(() => tfs.rmdirSync(path.join(outside, 'emptydir'))).toThrow(ActionableError);
     expect(() => tfs.mkdirSync(path.join(outside, 'newdir'), { recursive: true })).toThrow(ActionableError);
     expect(() => tfs.copyFileSync(path.join(root, 'work-src'), fresh)).toThrow(ActionableError);
     expect(() => tfs.renameSync(precious, path.join(root, 'stolen.json'))).toThrow(ActionableError);
     expect(() => tfs.renameSync(path.join(root, 'x'), fresh)).toThrow(ActionableError);
     expect(fs.readFileSync(precious, 'utf-8')).toBe('real data');
     expect(fs.existsSync(path.join(outside, 'newdir'))).toBe(false);
+    expect(fs.existsSync(path.join(outside, 'emptydir'))).toBe(true);
     expect(fs.existsSync(fresh)).toBe(false);
   });
 });
