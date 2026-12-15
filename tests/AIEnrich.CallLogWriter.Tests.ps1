@@ -22,7 +22,7 @@ Describe 'Write-AIEnrichCallLogEntry' -Tag 'unit' {
 
     It 'makes a missing parent directory and appends the ten fields in order' {
         $p = Join-Path $TestDrive 'new-dir/sub/ai-call-log.jsonl'
-        Write-AIEnrichCallLogEntry -Scenario 'S' -PromptID 'P' -PromptStart 'start' -RetryCount 2 -Status '200' -Model 'm' -Backend 'gemini' -KeySource 'explicit' -Path $p
+        Write-AIEnrichCallLogEntry -Scenario 'S' -PromptID 'P' -PromptStart 'start' -RetryCount 2 -Status '200' -Model 'gemini-3.5-flash-lite' -Backend 'gemini' -KeySource 'explicit' -Path $p
         $r = script:Read-Lines $p
         $r.Count | Should -Be 1
         (@($r[0].PSObject.Properties.Name) -join ',') | Should -Be 'ID,Datetime,Scenario,PromptID,PromptStart,RetryCount,Status,Model,Backend,KeySource'
