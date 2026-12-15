@@ -173,7 +173,13 @@ export function ruleT1Approval(pr, { reviewerLogin = REVIEWER_APP_REST_LOGIN } =
   // t/751 (t/739, #5578, #5599): a body with no (or an unreadable) `Tier:` first line is T1, unless it
   // is a Dependabot PR whose every commit is verified and from an allowlisted bot (dependabotExemption,
   // in the shared predicate, read from `pr.dependabot`). Only a declared T0 needs no approval here.
-  if (declared === 'T0') return pass('not T1 or T2 (declared T0)');
+  // t/2254 (TL p/9#1919): an outstanding reviewer-App (or human OWNER/MEMBER/COLLABORATOR) CHANGES_REQUESTED refuses at EVERY tier. The two early passes below (a declared T0, and the Dependabot exemption)
+  // used to return before any blocker was read, so a T0 PR with an outstanding request passed. The request is read once, here, ahead of both; T1/T2 and the gate-file path keep their own refusals.
+  const outstanding = (tierLabel) => {
+    const blockers = outstandingRequests(pr, reviewerLogin);
+    return blockers.length ? fail(`${tierLabel}, changes-request outstanding from ${blockers.map((b) => `${b.role} (${b.at})`).join(', ')}`) : null;
+  };
+  if (declared === 'T0') return outstanding('T0') ?? pass('not T1 or T2 (declared T0)');
   const tier = declared ?? 'no Tier line: treated as T1';
   // t/537 (DevOps Lead): T2 needs at least T1's approval at the head; declaring T2 must never skip
   // rule B. The shared predicate acts only on a `Tier: T1` first line, so a T2 body is passed to
@@ -190,6 +196,8 @@ export function ruleT1Approval(pr, { reviewerLogin = REVIEWER_APP_REST_LOGIN } =
     dependabot: pr.dependabot,
   });
   if (r.reason === 'no-tier-dependabot-exempt') {
+    const blocked = outstanding('no Tier line: Dependabot PR, exempt');
+    if (blocked) return blocked;
     return pass(`no Tier line: Dependabot PR, exempt (${r.exemption.commitCount} verified commit${r.exemption.commitCount === 1 ? '' : 's'})`);
   }
   if (r.pass) {

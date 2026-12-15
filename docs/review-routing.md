@@ -108,7 +108,7 @@ PI request (2026-11-27, t/819). A report said "an older Changes requested review
 
 1. **List every review from the PR itself** (`gh api repos/<owner>/<repo>/pulls/<N>/reviews`): reviewer login and role, state, commit SHA, and whether that SHA is the current head. Quote it; do not paraphrase from memory.
 2. **A review at an older head is "at an older head", not "stale",** until you have read it. Then say what it asked for, who posted it, and for each point either the commit that addresses it (verified in the diff) or "not addressed".
-3. **A `CHANGES_REQUESTED` review stays open** until its author has withdrawn it, dismissed it or approved at a later head, or you have verified each point is resolved and say so. Never write that a requested change is "probably" or "presumably" addressed.
+3. **A `CHANGES_REQUESTED` review stays open** until its author has withdrawn it, dismissed it or approved at a later head, or you have verified each point is resolved and say so. Never write that a requested change is "probably" or "presumably" addressed. merge-approval enforces this at EVERY tier (t/2254): an outstanding reviewer-App `CHANGES_REQUESTED` fails the check on a T0, a Dependabot-exempt, a T1, a T2 and a gate-file PR alike, and only a LATER approval from the SAME role (or a dismissal) clears it; another role's approval does not.
 4. **Do not write "I assumed", "probably" or "should be" for a fact you could read.** Either verify it, or list it under "Unverified" with the one person to ask and what you asked.
 5. **A report ends with three lists:** reviews at the current head (who, state); reviews at older heads (who, state, resolved or not); and the Unverified list.
 
