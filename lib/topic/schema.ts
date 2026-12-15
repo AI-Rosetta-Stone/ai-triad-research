@@ -40,8 +40,14 @@ export const CAMP_KEY = /^[a-z][a-z0-9_]{1,29}$/;
 export const CAMP_PREFIX = /^[a-z]{2,6}$/;
 /** Id prefixes the platform owns. */
 export const RESERVED_PREFIXES: readonly string[] = ['sit', 'pol', 'ent', 'org', 'cc', 'term'];
-/** Camp keys the platform owns ('situations' is the situations layer's own key in the renderer). */
-export const RESERVED_CAMP_KEYS: readonly string[] = ['situations', 'user'];
+/**
+ * Tab ids of the app's tools and non-camp views (renderer `ToolId` and `TabId`; 'rosetta-stone' has a hyphen, so it can never be a camp key). A camp
+ * whose key equals one would shadow the tool in placeOf, campTabs and activateTool, which read the topic's camp keys and treat any key they find as a
+ * camp (t/2206, TL review of #7289). Adding a tool or a tab means adding its id here.
+ */
+export const TOOL_TAB_IDS: readonly string[] = ['debate', 'chat', 'opeds', 'inquiry', 'taxonomy', 'conflicts', 'cruxes', 'summaries', 'validation', 'organizations'];
+/** Camp keys the platform owns ('situations' is the situations layer's own key in the renderer, 'user' a speaker id) and every tool tab id. */
+export const RESERVED_CAMP_KEYS: readonly string[] = ['situations', 'user', ...TOOL_TAB_IDS];
 const COLOR = /^#[0-9a-fA-F]{6}$/;
 const SVG_PATH_D = /^[MmLlHhVvCcSsQqTtAaZz0-9eE.,+ -]{1,400}$/;
 /** A directory inside the pack (the taxonomy directory): 1 to 6 segments, no dot, no separator but '/', no segment starting with '-' (t/2144). */
