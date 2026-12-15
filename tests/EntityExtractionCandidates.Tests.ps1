@@ -20,7 +20,11 @@
 #>
 
 BeforeAll {
+    # t/2238, t/2241: point the data root at a throwaway directory BEFORE anything else, and prove it after the import (a mock that does not take must not reach real data).
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')
+    $script:IsoRoot = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
+    Assert-DataRootIsolated -Root $script:IsoRoot
     $script:Real = Get-Content -Raw (Join-Path $PSScriptRoot 'fixtures' 'entity-candidates' 'real-vectors.json') | ConvertFrom-Json
     function script:RealVec([string]$Id) { ,[double[]]@($script:Real.vectors.$Id.name_vector) }
 
@@ -69,6 +73,10 @@ BeforeAll {
             @{ Result = $r; Log = (Get-Content -Raw $P.Log | ConvertFrom-Json); LogPath = $P.Log; Warnings = @($w | ForEach-Object { [string]$_ }) }
         }
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }
 
 Describe 'Test-EntityVersionSibling (t/4075, SO e/280#2 condition 1)' -Tag 'unit' {

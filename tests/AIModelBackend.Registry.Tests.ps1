@@ -20,7 +20,11 @@
 #>
 
 BeforeAll {
+    # t/2238, t/2241: point the data root at a throwaway directory BEFORE anything else, and prove it after the import (a mock that does not take must not reach real data).
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')
+    $script:IsoRoot = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
+    Assert-DataRootIsolated -Root $script:IsoRoot
 
     $script:Registry = Get-Content -Raw (Join-Path $PSScriptRoot '..' 'ai-models.json') | ConvertFrom-Json
     $script:Models = @($script:Registry.models | ForEach-Object { [pscustomobject]@{ Id = [string]$_.id; Backend = [string]$_.backend } })
@@ -33,6 +37,10 @@ BeforeAll {
 
     function Clear-KeyEnv { foreach ($v in $script:KeyVars) { [Environment]::SetEnvironmentVariable($v, $null) } }
     function Reset-FallbackWarned { InModuleScope AIEnrich { $script:AIApiKeyFallbackWarned = @{} } }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }
 
 Describe 'Model backend and key routing (t/4087)' -Tag 'security' {
