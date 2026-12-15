@@ -1,0 +1,15 @@
+{
+  "id": "g2223-get-rsembeddingfileargument",
+  "file": "scripts/RosettaStone/Private/Get-RSEmbeddingFileArgument.ps1",
+  "function": "Get-RSEmbeddingFileArgument",
+  "qname": "Get-RSEmbeddingFileArgument",
+  "startLine": 4,
+  "endLine": 22,
+  "cc": 9,
+  "targetCc": 9,
+  "characterizationTest": null,
+  "ticket": "t/2223",
+  "issue": 1,
+  "fileBaseline": [],
+  "testCommand": "pwsh -NoProfile -Command \"Import-Module Pester -RequiredVersion 5.7.1; Invoke-Pester -Path tests/RosettaStone.EmbeddingFileArgument.Tests.ps1 -Output Minimal -CI\""
+}

@@ -1,0 +1,15 @@
+{
+  "id": "g1973s8-resolve-opedpovkey",
+  "file": "scripts/AITriad/Private/NewOpEdSteps.ps1",
+  "function": "Resolve-OpEdPovKey",
+  "qname": "Resolve-OpEdPovKey",
+  "startLine": 9,
+  "endLine": 27,
+  "cc": 5,
+  "targetCc": 11,
+  "characterizationTest": null,
+  "ticket": "t/1973",
+  "issue": 1,
+  "fileBaseline": [],
+  "testCommand": "pwsh -NoProfile -Command \"Import-Module Pester -RequiredVersion 5.7.1; Invoke-Pester -Path tests/CampValidateSet.CampOrPrefix.Tests.ps1 -Output Minimal -CI\""
+}

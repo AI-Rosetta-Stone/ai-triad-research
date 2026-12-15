@@ -91,3 +91,28 @@ public class AITriadCampSituationsOrEmptyValues : AITriadCampValues
 {
     protected override string[] Extra() { return new string[] { "situations", "" }; }
 }
+
+// The camp keys plus each camp's id prefix, in manifest order (New-OpEd -Pov: 'accelerationist' and 'acc'; t/1973 slice 8). The prefixes come from the same cached manifest read as the keys.
+public class AITriadCampOrPrefixValues : AITriadCampValues
+{
+    protected override string[] Extra()
+    {
+        var prefixes = new List<string>();
+        using (var ps = PowerShell.Create(RunspaceMode.CurrentRunspace))
+        {
+            ps.AddScript("& (Get-Module AITriad) { $script:TopicReadQuiet = $true; try { (Get-TopicNodePrefixMap).CampPrefixes } finally { $script:TopicReadQuiet = $false } }");
+            System.Collections.ObjectModel.Collection<PSObject> output;
+            try { output = ps.Invoke(); }
+            catch (RuntimeException e)
+            {
+                throw new InvalidOperationException("AITriad could not read the active topic's camp prefixes for a camp parameter: " + e.Message + " Check topic.json (Get-AITriadTopicManifest) and that the AITriad module is loaded.", e);
+            }
+            if (ps.HadErrors)
+            {
+                throw new InvalidOperationException("AITriad could not read the active topic's camp prefixes for a camp parameter: " + string.Join("; ", ps.Streams.Error.Select(e => e.ToString())));
+            }
+            foreach (var o in output) { if (o != null) { prefixes.Add(o.ToString()); } }
+        }
+        return prefixes.ToArray();
+    }
+}

@@ -6,6 +6,26 @@
 # Location 'New-OpEd' (the cmdlet the caller ran). Pinned by tests/New-OpEd.Characterization.Tests.ps1.
 # Strict mode is inherited from New-OpEd's scope.
 
+function Resolve-OpEdPovKey {
+    # The camp key for New-OpEd -Pov, which takes a camp's key or its id prefix ('accelerationist' or 'acc'), from the active topic's manifest (t/1973 slice 8).
+    # A key wins over a prefix (a camp whose key is another camp's prefix is still itself); a value that is neither is refused, though the ValidateSet normally stops it first.
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Pov)
+    $Maps = Get-TopicNodePrefixMap
+    $Want = $Pov.ToLowerInvariant()
+    for ($i = 0; $i -lt $Maps.CampKeys.Count; $i++) {
+        if ($Maps.CampKeys[$i].ToLowerInvariant() -eq $Want) { return $Maps.CampKeys[$i] }
+    }
+    for ($i = 0; $i -lt $Maps.CampKeys.Count; $i++) {
+        if ($Maps.CampPrefixes[$i].ToLowerInvariant() -eq $Want) { return $Maps.CampKeys[$i] }
+    }
+    throw (New-ActionableError -PassThru -Goal 'Write an op-ed' `
+        -Problem "'$Pov' is not a camp key or an id prefix of the active topic (camps: $($Maps.CampKeys -join ', '))." `
+        -Location 'New-OpEd' `
+        -NextSteps @('Name a camp by its key or its id prefix', 'Check the camps in topic.json (Get-AITriadTopicManifest)'))
+}
+
 function Read-OpEdSoul {
     # The camp's Soul document (lives in the code repo, not the data repo).
     # $script:ModuleRoot is scripts/AITriad; soul docs live at

@@ -771,10 +771,7 @@ Import-AITriadPlatformModule -SearchDir $_companionDirs
 # Invoke-AIApi without its own -CallLogger therefore logs exactly as before; Invoke-AIByUsage still passes its own logger, which replaces the default for that call.
 # The block is created in THIS module's scope, so it finds AITriad's Write-AICallLogFromContext (the AI pack's log file) whichever module calls it.
 if (Get-Command Set-AIDefaultCallLogger -ErrorAction SilentlyContinue) {
-    Set-AIDefaultCallLogger -Logger {
-        param($RetryCount, $Status, $Context)
-        Write-AICallLogFromContext -RetryCount $RetryCount -Status $Status -Context $Context
-    }
+    Set-AIDefaultCallLogger -Logger (Get-AIPackCallLogger)
 }
 if (-not (Get-Command Test-AIDefaultCallLoggerRegistered -ErrorAction SilentlyContinue) -or -not (Test-AIDefaultCallLoggerRegistered)) {
     Write-Warning 'AITriad: AIEnrich could not be loaded or has no default AI call logger; direct Invoke-AIApi calls will be REFUSED (t/2095). Test-AICallLogReady reports this.'

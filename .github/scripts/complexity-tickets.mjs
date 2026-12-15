@@ -33,6 +33,7 @@ const TITLE_PREFIX = 'Complexity: refactor '
 // relative to; prefixing it gives the repo-relative path used in issue titles.
 export const BASELINES = [
   { baseline: 'lib/eslint-rules/complexity-baseline.json', root: 'taxonomy-editor', lang: 'TypeScript' },
+  { baseline: 'lib/eslint-rules/lib-complexity-baseline.json', root: 'lib', lang: 'TypeScript' }, // t/2227: added by #2903 on 10-08 but never listed here, so no lib/ file was ever reported
   { baseline: 'summary-viewer/complexity-baseline.json', root: 'summary-viewer', lang: 'TypeScript' },
   { baseline: 'scripts/complexity-baseline.json', root: 'scripts', lang: 'PowerShell' },
   { baseline: 'workflow-app/complexity-baseline.json', root: 'workflow-app', lang: 'TypeScript' },

@@ -80,6 +80,16 @@ Describe 'Update-TaxEmbeddings on a topic context (t/2075 step 3)' -Tag 'unit' {
         Test-Path (Join-Path $s.Tax 'RAN.txt') | Should -BeTrue -Because 'the loader ran for the valid manifest'
         $args = @((Get-Content -LiteralPath (Join-Path $s.Tax 'RAN.txt')) | Where-Object { $_ })
         $given = @((Get-Content -LiteralPath (Join-Path $s.Tax 'RAN.txt')) | Where-Object { $_ })
+        # t/2223: the manifest's file options (--camp-file key=file, --situations-file, --policy-file / --no-policy) ride beside the two directories; the directories stay each after its option name.
+        $fileOpts = @(); $rest = @(); $i = 0
+        while ($i -lt $given.Count) {
+            if ($given[$i] -in '--camp-file', '--situations-file', '--policy-file') { $fileOpts += $given[$i]; $fileOpts += $given[$i + 1]; $i += 2 }
+            elseif ($given[$i] -eq '--no-policy') { $fileOpts += $given[$i]; $i++ }
+            else { $rest += $given[$i]; $i++ }
+        }
+        $fileOpts | Should -Contain '--situations-file'
+        @($fileOpts | Where-Object { $_ -eq '--camp-file' }).Count | Should -Be 3
+        $given = $rest
         $full = { param($x) if ($x -like '--*' -or $x -eq 'generate') { $x } else { [System.IO.Path]::GetFullPath($x) } }
         @($given | ForEach-Object { & $full $_ }) | Should -Be @('--taxonomy-dir', [System.IO.Path]::GetFullPath($s.Tax), 'generate', '--conflicts-dir', [System.IO.Path]::GetFullPath((Join-Path $s.Data 'conflicts'))) -Because "the loader gets the context's directories, each after its option name, and nothing else"
         $joined = $r -join "`n"
