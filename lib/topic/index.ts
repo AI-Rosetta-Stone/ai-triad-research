@@ -4,7 +4,7 @@
 export * from './schema.js';
 export { MIGRATIONS, parseTopicManifest, parseTopicManifestResult, type TopicIssue, type TopicParseResult } from './parse.js';
 export { BDI_CATEGORIES, assertPackDir, assertPackPath, createTopicContext, type CampInfo, type PersonaFile, type TopicContext } from './context.js';
-export { createBackendTopicReader, createFsTopicReader, type TopicReader } from './reader.js';
+export { createBackendTopicReader, createFsTopicReader, type TopicByteReader, type TopicReader } from './reader.js';
 export {
   TOPIC_MANIFEST_FILE, TOPIC_MANIFEST_UNAVAILABLE, createTopicLoader,
   type TopicLoadOptions, type TopicLoader, type TopicLoaderOptions, type TopicLoaderStats, type TopicWarnLevel,
