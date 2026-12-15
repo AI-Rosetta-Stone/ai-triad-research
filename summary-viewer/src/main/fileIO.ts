@@ -228,6 +228,34 @@ export interface PipelineSummary {
   }>;
 }
 
+/** The three dates of one source's metadata.json, each with its fallback (t/2200). */
+function discoveredDates(meta: any): { dateIngested: string; importTime: string; sourceTime: string } {
+  return {
+    dateIngested: meta.date_ingested || '',
+    importTime: meta.import_time || meta.date_ingested || '',
+    sourceTime: meta.source_time || meta.date_published || '',
+  };
+}
+
+/** One source's metadata.json as discoverSources lists it, each missing field filled with its default (t/2200). */
+function toDiscoveredSource(meta: any, dirName: string, hasSummary: boolean): DiscoveredSource {
+  const { dateIngested, importTime, sourceTime } = discoveredDates(meta);
+  return {
+    id: meta.id || dirName,
+    title: meta.title || dirName,
+    sourceType: meta.source_type || 'unknown',
+    url: meta.url || null,
+    authors: meta.authors || [],
+    dateIngested,
+    importTime,
+    sourceTime,
+    povTags: meta.pov_tags || [],
+    topicTags: meta.topic_tags || [],
+    oneLiner: meta.one_liner || '',
+    hasSummary,
+  };
+}
+
 export function discoverSources(): DiscoveredSource[] {
   const results: DiscoveredSource[] = [];
 
@@ -248,20 +276,7 @@ export function discoverSources(): DiscoveredSource[] {
       const hasSummary = fs.existsSync(summaryPath);
       if (!hasSummary) continue;
 
-      results.push({
-        id: meta.id || dir.name,
-        title: meta.title || dir.name,
-        sourceType: meta.source_type || 'unknown',
-        url: meta.url || null,
-        authors: meta.authors || [],
-        dateIngested: meta.date_ingested || '',
-        importTime: meta.import_time || meta.date_ingested || '',
-        sourceTime: meta.source_time || meta.date_published || '',
-        povTags: meta.pov_tags || [],
-        topicTags: meta.topic_tags || [],
-        oneLiner: meta.one_liner || '',
-        hasSummary,
-      });
+      results.push(toDiscoveredSource(meta, dir.name, hasSummary));
     } catch {
       /* telemetry — silent by design */
       // Skip sources with invalid metadata
