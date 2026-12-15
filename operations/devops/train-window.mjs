@@ -11,7 +11,7 @@
 // Callers apply it as the LAST gate, after every other check has passed, so a window skip means "eligible but for the window", and the missed-window
 // WARN below is true: the sweep is on a cron, and an approved train that turns eligible just after a close waits about 12 hours for the next one.
 
-import { CLOSE_TZ, MERGE_APPROVAL_APP_ID, closeWindow, trainArea } from './landing-vehicle.mjs';
+import { CLOSE_TZ, MERGE_APPROVAL_APP_ID, closeWindow, mergeApprovalSuccessAtHead, trainArea } from './landing-vehicle.mjs';
 
 export const TRAIN_WINDOW_MS = 60 * 60 * 1000;
 /** A window skip within this long after a close is reported as a MISSED window (WARN): the sweep ran late, or the approval came just too late. */
@@ -36,11 +36,40 @@ export function approvedAtHeadFromContexts(contexts) {
   return newest.status === 'COMPLETED' && newest.conclusion === 'SUCCESS';
 }
 
+/**
+ * PURE (t/2259). The t/2057 lift from the merge-approval check runs read over REST at the PR's head (`pr.mergeApprovalRuns`, set by the sweeps' listOpenPRs: the REST check-runs objects, or null when they could not be read).
+ * Under the sweep's own App installation token GraphQL returns `checkSuite.app = null` for the run, so approvedAtHeadFromContexts never lifts there; REST gives app.id 5912670 under the same token. The poster pin is NOT loosened:
+ * mergeApprovalSuccessAtHead requires the run's app.id to be the merge-approval App, the newest run of the name to be completed/success, the exact head, and fails closed on anything unreadable.
+ */
+export function approvedAtHeadFromRest(pr) {
+  return mergeApprovalSuccessAtHead(pr?.mergeApprovalRuns, pr?.headRefOid);
+}
+
+/**
+ * PURE (t/2259, TL p/9#1928). The one-line diagnostic the sweeps log per area-train PR per run: `lift-diag #N graphql.app=<id|null> rest.app=<id|null|unreadable> lift=<true|false>`. graphql.app is the poster the newest
+ * merge-approval context shows over GraphQL, rest.app the poster of the newest REST run at the head, lift the boolean trainWindowSkipReason uses. No token or secret is ever in it. null for a PR that is not an area train.
+ */
+export function liftDiagLine(pr) {
+  const area = trainArea(pr?.headRefName);
+  if (!area || area === 'security') return null;
+  const stamp = (c) => { const t = Date.parse(c?.startedAt ?? ''); return Number.isFinite(t) ? t : Number.POSITIVE_INFINITY; };
+  const ctx = (pr.contexts ?? []).filter((c) => c && c.name === 'merge-approval');
+  const gql = ctx.length ? ctx.reduce((a, b) => (stamp(b) >= stamp(a) ? b : a)) : null;
+  const graphqlApp = gql?.checkSuite?.app?.databaseId ?? null;
+  let restApp = 'unreadable';
+  if (Array.isArray(pr.mergeApprovalRuns)) {
+    const mine = pr.mergeApprovalRuns.filter((c) => c && c.name === 'merge-approval' && c.head_sha === pr.headRefOid);
+    restApp = mine.length ? (mine.reduce((a, b) => (Number(b.id) > Number(a.id) ? b : a)).app?.id ?? null) : null;
+  }
+  const lift = approvedAtHeadFromContexts(pr.contexts) || approvedAtHeadFromRest(pr);
+  return `lift-diag #${pr.number} graphql.app=${graphqlApp} rest.app=${restApp} lift=${lift}`;
+}
+
 export function trainWindowSkipReason(pr, nowMs) {
   const area = trainArea(pr.headRefName);
   if (!area || area === 'security') return null;
   // t/2057 (TL p/9#1692): a train with ALL its required approvals at the head (its merge-approval check is success) may be enqueued at any time; the pre-close window only holds back an unapproved one.
-  if (approvedAtHeadFromContexts(pr.contexts)) return null;
+  if (approvedAtHeadFromContexts(pr.contexts) || approvedAtHeadFromRest(pr)) return null;
   const w = closeWindow(nowMs);
   const opens = w.endMs - TRAIN_WINDOW_MS;
   if (nowMs >= opens) return null;

@@ -39,8 +39,8 @@ import { enqueuePR } from './enqueue-pr.mjs';
 import { checkVerdict, classifyEnqueueFailure, disarmViaGraphql, pendingCheckNames } from './dependabot-enqueue-sweep.mjs';
 // t/602, kept for t/656: the refusals that mean "land it on the right vehicle" are the policy working,
 // logged as skips, never a failed sweep (landing-vehicle.mjs ROUTE_REASONS, the set enqueue-pr pings).
-import { classifyBranch, ROUTE_REASONS as BUDGET_SKIP_REASONS } from './landing-vehicle.mjs';
-import { trainWindowSkipReason } from './train-window.mjs';
+import { classifyBranch, readMergeApprovalRuns, trainArea, ROUTE_REASONS as BUDGET_SKIP_REASONS } from './landing-vehicle.mjs';
+import { liftDiagLine, trainWindowSkipReason } from './train-window.mjs';
 import { liveEnqueueVerdict, readLivePR } from './live-pr-state.mjs';
 import { ejectedBatchVerdict, listMergeGroupRuns, listRunJobs, readJobLog } from './ejected-batch.mjs';
 import { allContextsFor } from './pr-contexts.mjs';
@@ -418,6 +418,25 @@ export function listOpenPRs(repo) {
     cursor = r.pageInfo.endCursor;
     const warn = pageCapWarning(page + 1, r.pageInfo.hasNextPage);
     if (warn) console.log(warn);
+  }
+  return withMergeApprovalRuns(repo, prs);
+}
+
+/**
+ * t/2259 (TL p/9#1928): for each OPEN, non-draft, same-repo area-train PR (not train/security) read the merge-approval check runs at its head over REST (one call per train, not per PR) into `pr.mergeApprovalRuns`
+ * (null when the read failed: fail closed, no lift), and log one `lift-diag` line per train PR per run. The poster of the run comes from REST because GraphQL's checkSuite.app is null under an App installation token.
+ * `deps` replaces the REST read and the logger in tests.
+ */
+export function withMergeApprovalRuns(repo, prs, { readRuns = (sha) => readMergeApprovalRuns(repo, sha, gh), log = console.log } = {}) {
+  for (const pr of prs) {
+    const area = trainArea(pr.headRefName);
+    if (!area || area === 'security' || pr.isDraft || pr.isCrossRepository !== false || !pr.headRefOid) continue;
+    try { pr.mergeApprovalRuns = readRuns(pr.headRefOid); } catch (err) {
+      pr.mergeApprovalRuns = null;
+      log(`WARN t/2259: could not read the merge-approval check runs of #${pr.number} over REST (${String(err?.message ?? err).split(String.fromCharCode(10))[0].slice(0, 120)}); no any-time lift for it this pass (fail closed)`);
+    }
+    const line = liftDiagLine(pr);
+    if (line) log(line);
   }
   return prs;
 }
