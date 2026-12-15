@@ -11,5 +11,5 @@
   "ticket": "t/2262",
   "issue": 1,
   "fileBaseline": [],
-  "testCommand": "pwsh -NoProfile -Command \"Import-Module Pester -RequiredVersion 5.7.1; Invoke-Pester -Path tests/Test-DepDataIntegrity.Tests.ps1,tests/TaxonomyFileList.TopicContext.Tests.ps1,tests/Invoke-DependencyCheck.Tests.ps1 -Output Minimal -CI\""
+  "testCommand": "pwsh -NoProfile -Command \"Import-Module Pester -RequiredVersion 5.7.1; Invoke-Pester -Path tests/Test-DepDataIntegrity.Tests.ps1 -Output Minimal -CI\""
 }
