@@ -22,8 +22,12 @@
 #>
 
 BeforeAll {
+    # t/2238, t/2241: point the data root at a throwaway directory BEFORE anything else, and prove it after the import (a mock that does not take must not reach real data).
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')
+    $script:IsoRoot = Enter-IsolatedDataRoot
     $script:SavedNeo4jUri = $env:NEO4J_URI
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
+    Assert-DataRootIsolated -Root $script:IsoRoot
 
     # Pulls one Result's Message by Status+substring, for substring assertions (not full-text
     # match, consistent with the Get-AICostReport precedent -- console text is allowed to be
@@ -31,6 +35,10 @@ BeforeAll {
     function Find-DepResult($Ctx, [string]$Status, [string]$Contains) {
         @($Ctx.Results | Where-Object { $_.Status -eq $Status -and $_.Message -like "*$Contains*" })
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }
 
 Describe 'Invoke-DependencyCheck (t/3910)' -Tag 'summary' {

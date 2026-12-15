@@ -128,7 +128,11 @@ $script:Scenarios = @(
 )
 
 BeforeAll {
+    # t/2238, t/2241: point the data root at a throwaway directory BEFORE anything else, and prove it after the import (a mock that does not take must not reach real data).
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')
+    $script:IsoRoot = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
+    Assert-DataRootIsolated -Root $script:IsoRoot
     $script:GoldenDir = Join-Path $PSScriptRoot 'fixtures' 'entity-extraction'
     $script:Utf8 = [System.Text.UTF8Encoding]::new($false)
     # Captured before any Mock: the wrapper below records each call, then runs the real function.
@@ -400,6 +404,10 @@ Export-ModuleMember -Function Invoke-AIByUsage, ConvertFrom-TruncatableJson
         }
         ((script:ConvertTo-Canonical $t) | ConvertTo-Json -Depth 30) -replace "`r`n", "`n"
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }
 
 Describe 'Invoke-EntityExtraction characterization (t/3910)' -Tag 'unit' {
