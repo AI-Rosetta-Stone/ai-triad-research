@@ -27,7 +27,7 @@ function Test-TopicManifest {
         Exception.Data['TopicCode'] is 'install_file_missing' or 'schema_unloadable' (never a pass).
         Codes: manifest_not_object, pack_format_missing, pack_format_invalid, pack_format_newer, schema_invalid,
         camp_key_duplicate, camp_prefix_duplicate, camp_label_duplicate, camp_file_duplicate, camp_key_reserved,
-        camp_prefix_reserved, path_duplicate, path_reserved_name, variant_id_duplicate.
+        camp_prefix_reserved, taxonomy_file_reserved, path_duplicate, path_reserved_name, variant_id_duplicate.
     .PARAMETER Manifest
         The parsed manifest: a hashtable from ConvertFrom-Json -AsHashtable (or anything, to be refused).
     .PARAMETER SchemaPath
