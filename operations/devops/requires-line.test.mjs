@@ -273,7 +273,11 @@ test('t/2257: requiresVerdict with a description: an unmet role is missing and t
   const approval = (role, commitId = 'H') => ({ login: APP, state: 'APPROVED', commitId, body: `Approved (${role}): ok` });
   const unmet = requiresVerdict({ reviews: [], headSha: 'H', reviewerAppLogin: APP, description: 'Tier: T0\n\nRequires: Quality' });
   assert.equal(unmet.ok, false); assert.deepEqual(unmet.missing, ['Quality']);
-  assert.match(requiresRefusalText(unmet, 'H'), /^the PR description or its Tech Lead approval says Requires: Quality; no reviewer-App approval at H from: Quality/);
+  assert.match(requiresRefusalText(unmet, 'H'), /^the PR description says Requires: Quality; no reviewer-App approval at H from: Quality/);
+  // both sources at once: the wording names both
+  const both = requiresVerdict({ reviews: [{ login: APP, state: 'APPROVED', commitId: 'H', body: 'Approved (Tech Lead): ok\nRequires: Security' }], headSha: 'H', reviewerAppLogin: APP, description: 'Requires: Quality' });
+  assert.deepEqual(both.required.sort(), ['Quality', 'Security']);
+  assert.match(requiresRefusalText(both, 'H'), /^the PR description or its Tech Lead approval says Requires: Quality, Security;/);
   assert.equal(requiresVerdict({ reviews: [approval('Quality')], headSha: 'H', reviewerAppLogin: APP, description: 'Requires: Quality' }).ok, true, 'met');
   assert.equal(requiresVerdict({ reviews: [approval('Quality', 'OLD')], headSha: 'H', reviewerAppLogin: APP, description: 'Requires: Quality' }).ok, false, 'an approval at an old head does not meet it');
   assert.equal(requiresVerdict({ reviews: [approval('Security')], headSha: 'H', reviewerAppLogin: APP, description: 'Requires: Quality' }).ok, false, "another role's approval does not meet it");

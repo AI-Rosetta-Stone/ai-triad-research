@@ -558,7 +558,7 @@ test('t/2257: a green, idle T0 PR whose description says `Requires: Quality` is 
   const body = 'Tier: T0\n\nFix a thing.\n\nRequires: Quality';
   const unmet = selectT0Candidates([pr({ number: 90, body, reviews: [], comments: [] })], NOW);
   assert.deepEqual(unmet.enqueue, []);
-  assert.match(unmet.skip[0].reason, /^awaiting Requires: the PR description or its Tech Lead approval says Requires: Quality; no reviewer-App approval at abc from: Quality/);
+  assert.match(unmet.skip[0].reason, /^awaiting Requires: the PR description says Requires: Quality; no reviewer-App approval at abc from: Quality/);
   const met = selectT0Candidates([pr({ number: 91, body, reviews: [{ body: 'Approved (Quality): ok', state: 'APPROVED', login: APP, commitId: 'abc', submittedAt: '2026-11-09T14:30:00Z' }], comments: [] })], NOW);
   assert.deepEqual(met.enqueue.map((e) => e.number), [91]);
   // an approval at an old head, or one without state APPROVED, does not meet it

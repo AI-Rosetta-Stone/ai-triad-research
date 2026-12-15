@@ -309,7 +309,7 @@ test('t/2254 (6): the T1 path is unchanged: Quality APPROVED + a Security CHANGE
 test('t/2257 (1): a T0 PR whose DESCRIPTION says `Requires: Quality`, with no Quality approval at the head, FAILS rule B and says where the requirement came from', () => {
   const r = ruleT1Approval(pr({ body: 'Tier: T0\n\nchore\n\nRequires: Quality' }));
   assert.equal(r.ok, false);
-  assert.match(r.detail, /^T0, the PR description or its Tech Lead approval says Requires: Quality; no reviewer-App approval at aaaaaaaaa from: Quality/);
+  assert.match(r.detail, /^T0, the PR description says Requires: Quality; no reviewer-App approval at aaaaaaaaa from: Quality/);
 });
 
 test('t/2257 (2): the same T0 PR with a reviewer-App `Approved (Quality)` at the head PASSES; an approval at an OLD head or from another role does not', () => {
@@ -335,7 +335,7 @@ test('t/2257 (5): a Dependabot-exempt no-Tier PR with a description Requires lin
   const base = { body: 'Bumps foo from 1.0.0 to 1.0.1.\n\nRequires: Security', headRefName: 'dependabot/npm_and_yarn/foo-1.0.1', files: [{ filename: 'scripts/requirements.txt' }], dependabot: DEPENDABOT_OK() };
   const held = ruleT1Approval(pr(base));
   assert.equal(held.ok, false);
-  assert.match(held.detail, /^no Tier line: Dependabot PR, exempt, the PR description or its Tech Lead approval says Requires: Security/);
+  assert.match(held.detail, /^no Tier line: Dependabot PR, exempt, the PR description says Requires: Security/);
   assert.equal(ruleT1Approval(pr({ ...base, reviews: [review({ id: 34, body: 'Approved (Security): ok' })] })).ok, true);
 });
 

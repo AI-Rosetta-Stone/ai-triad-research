@@ -353,6 +353,7 @@ export function requiredRolesOfDescription(description) {
 export function requiresVerdict({ reviews, headSha, reviewerAppLogin, description = null, includeApprovals = true }) {
   const mine = (reviews ?? []).filter((r) => r && r.login === reviewerAppLogin && r.commitId === headSha && r.state === 'APPROVED');
   const required = []; const unknown = []; const ignored = [];
+  let fromApprovals = false;   // t/2257: did a Tech Lead approval's own line add anything? (for the refusal wording)
   // t/2257: the PR description's own Requires lines count too, at any tier (a union with the Tech Lead approvals').
   const fromDescription = description == null ? null : requiredRolesOfDescription(description);
   if (fromDescription) {
@@ -364,6 +365,7 @@ export function requiresVerdict({ reviews, headSha, reviewerAppLogin, descriptio
     if (!includeApprovals) break;   // t/2257: at T0 / the Dependabot exemption only the description's own line holds the PR (a TL approval there stays "no requirement", as before)
     const x = requiredRolesOfBody(r.body);
     if (!x.isTechLead) continue;
+    if (x.roles.length || x.unknown.length) fromApprovals = true;
     for (const k of x.roles) if (!required.includes(k)) required.push(k);
     for (const k of x.unknown) if (!unknown.includes(k)) unknown.push(k);
     for (const k of x.ignored) if (!ignored.includes(k)) ignored.push(k);
@@ -382,13 +384,14 @@ export function requiresVerdict({ reviews, headSha, reviewerAppLogin, descriptio
     return Boolean(m) && canonicalRole(m[1].trim()) === 'Design';
   });
   const missing = required.filter((role) => !mine.some((r) => satisfies(r, role)) && !(role === 'Design' && designExempt));
-  return { ok: missing.length === 0 && unknown.length === 0, required, missing, unknown, ignored, fromDescription: Boolean(fromDescription && (fromDescription.roles.length || fromDescription.unknown.length)) };
+  return { ok: missing.length === 0 && unknown.length === 0, required, missing, unknown, ignored, fromApprovals, fromDescription: Boolean(fromDescription && (fromDescription.roles.length || fromDescription.unknown.length)) };
 }
 
 /** PURE. The one-line refusal text for a failed requiresVerdict (names every missing role and every role it could not read). */
 export function requiresRefusalText(v, headSha) {
   const parts = [];
-  const who = v.fromDescription ? 'the PR description or its Tech Lead approval' : 'its Tech Lead approval';
+  // the wording names only the source(s) that actually contributed: the PR description alone (T0, Dependabot, or no TL line), both, or the Tech Lead approval alone (as before).
+  const who = v.fromDescription && v.fromApprovals ? 'the PR description or its Tech Lead approval' : v.fromDescription ? 'the PR description' : 'its Tech Lead approval';
   if (v.missing.length) parts.push(`${who} says Requires: ${v.required.join(', ')}; no reviewer-App approval at ${String(headSha ?? '').slice(0, 9)} from: ${v.missing.join(', ')}`);
   if (v.unknown.length) parts.push(`${who} has a Requires: line naming a role this gate does not know (${v.unknown.join(', ')}); known roles: ${REQUIRES_ROLES.join(', ')}`);
   return parts.join('; ');
