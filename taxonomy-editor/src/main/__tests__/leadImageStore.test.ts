@@ -6,7 +6,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { guardedFs } from '../../../../lib/electron-shared/__tests__/tempRootGuard.js';
@@ -63,9 +63,17 @@ describe('createDesktopLeadImageStore().read', () => {
 
   it('refuses a file over the cap by its size, and reads one exactly at the cap', async () => {
     put(KEY, Buffer.alloc(11));
-    await expect(createDesktopLeadImageStore(debates).read(KEY, 10)).rejects.toThrow(/over the 10-byte cap/);
+    // the size check comes from lstat BEFORE the file is read: the message names the size, not a read that grew
+    await expect(createDesktopLeadImageStore(debates).read(KEY, 10)).rejects.toThrow(/ is 11 bytes, over the 10-byte cap/);
     put(KEY, Buffer.alloc(10));
     expect((await createDesktopLeadImageStore(debates).read(KEY, 10))?.byteLength).toBe(10);
+  });
+
+  it('refuses a file that grew past the cap while it was read (the size seen by lstat is not trusted)', async () => {
+    put(KEY, Buffer.alloc(5));
+    const real = fs.readFileSync;
+    const spy = vi.spyOn(fs, 'readFileSync').mockImplementation(((f: fs.PathOrFileDescriptor, o?: unknown) => (String(f).endsWith(KEY) ? Buffer.alloc(11) : real(f, o as never))) as typeof fs.readFileSync);
+    try { await expect(createDesktopLeadImageStore(debates).read(KEY, 10)).rejects.toThrow(/grew to 11 bytes/); } finally { spy.mockRestore(); }
   });
 
   it('refuses a folder with the file name', async () => {
