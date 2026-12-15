@@ -54,12 +54,7 @@ function Update-RSTaxEmbeddings {
 
     # The files the loader reads come from THIS context's manifest, each value after an option name, never from a glob of the directory (t/2223, PA t/2223#6):
     # a camp's nodes are recorded under its manifest key, the situations file's under 'situations'; the policy file is the manifest's and is not read when the policy module is off.
-    $FileArgs = [System.Collections.Generic.List[string]]::new()
-    $M = $Fact.Manifest
-    foreach ($Camp in @($M['camps'])) { $FileArgs.Add('--camp-file'); $FileArgs.Add("$($Camp['key'])=$($Camp['taxonomyFile'])") }
-    $FileArgs.Add('--situations-file'); $FileArgs.Add([string]$M['situations']['file'])
-    $Pol = if ($M.ContainsKey('modules') -and $M['modules'].ContainsKey('policyActions')) { $M['modules']['policyActions'] } else { $null }
-    if ($Pol -and $Pol['enabled'] -eq $true) { $FileArgs.Add('--policy-file'); $FileArgs.Add([string]$Pol['file']) } else { $FileArgs.Add('--no-policy') }
+    $FileArgs = @(Get-RSEmbeddingFileArgument -Manifest $Fact.Manifest)
 
     Write-Host "Generating taxonomy embeddings..." -ForegroundColor Cyan
     if (Get-Command python -ErrorAction SilentlyContinue) { $PythonCmd = 'python' } else { $PythonCmd = 'python3' }
