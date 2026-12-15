@@ -156,7 +156,7 @@ The role-specific instructions follow. "Owns" names the plan workstream the role
 ### DebateTool, Shared Lib
 
 - Prompt template changes: run the calibration harness on the named fixture set, not a full debate. Quote the judge score delta.
-- Shared type changes: run `resolve_owners_batch` once and file one ticket per owner. Do not open each consumer file to find them.
+- Shared type changes: run the org-chart app's `resolve-owner` on each file and file one ticket per owner. Do not open each consumer file to find them.
 
 ### Computational Linguist (Main, Debate Engine, CL.Investigate1)
 
