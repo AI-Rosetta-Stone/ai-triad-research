@@ -67,6 +67,20 @@ describe('t/2237 — classifyError', () => {
     expect(classifyError(Object.assign(new Error('timeout'), { status: 503 }))).toEqual({ errorClass: 'http_5xx', httpStatus: 503 });
     expect(classifyError(Object.assign(new Error('x'), { statusCode: 404 }))).toEqual({ errorClass: 'http_4xx', httpStatus: 404 });
   });
+  it('the status class boundaries: 399 is no status class, 400 and 499 are 4xx, 500 and 599 are 5xx', () => {
+    const at = (statusCode: number) => classifyError(Object.assign(new Error('x'), { statusCode }));
+    expect(at(399)).toEqual({ errorClass: 'error', httpStatus: 399 });
+    expect(at(400).errorClass).toBe('http_4xx');
+    expect(at(499).errorClass).toBe('http_4xx');
+    expect(at(500).errorClass).toBe('http_5xx');
+    expect(at(599).errorClass).toBe('http_5xx');
+  });
+  it('a status that is not a number is not read as one', () => {
+    expect(classifyError(Object.assign(new Error('x'), { status: '503' }))).toEqual({ errorClass: 'error', httpStatus: undefined });
+  });
+  it('the error code alone classifies (an ETIMEDOUT with an empty message)', () => {
+    expect(classifyError(Object.assign(new Error(''), { code: 'ETIMEDOUT' })).errorClass).toBe('timeout');
+  });
   it('null, a string and an unknown shape never throw', () => {
     expect(classifyError(null).errorClass).toBe('error');
     expect(classifyError('boom').errorClass).toBe('error');

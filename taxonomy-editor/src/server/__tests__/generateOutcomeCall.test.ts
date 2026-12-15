@@ -84,6 +84,24 @@ describe('t/2237: the success line', () => {
   });
 });
 
+describe('t/2237: latencyMs is the elapsed time of the link itself', () => {
+  let clock = 0;
+  beforeEach(() => { clock = 1_000_000; vi.spyOn(Date, 'now').mockImplementation(() => clock); });
+  afterEach(() => { vi.mocked(Date.now).mockRestore(); });
+
+  it('a link that takes 250 ms logs latencyMs 250, on the ok path', async () => {
+    callProviderMock().mockImplementation(async () => { clock += 250; return { text: 'o', usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 } }; });
+    await run(() => generateText(PROMPT, 'gemini-flash', undefined, undefined, 'SECRET-KEY-abc'));
+    expect(L.info.mock.calls[0][0].latencyMs).toBe(250);
+  });
+
+  it('and 250 ms on the error path, measured per link (the second link starts its own clock)', async () => {
+    callProviderMock().mockImplementation(async () => { clock += 250; throw Object.assign(new Error('x'), { statusCode: 503 }); });
+    await run(() => generateText(PROMPT, 'gemini-flash', undefined, undefined, 'SECRET-KEY-abc')).catch(() => undefined);
+    expect(L.warn.mock.calls.map(c => c[0].latencyMs)).toEqual([250, 250]);
+  });
+});
+
 describe('t/2237: a fallback link names the model the caller asked for', () => {
   it('the served link is logged as model, the first choice as requestedModel, on success and on failure', async () => {
     callProviderMock().mockRejectedValueOnce(Object.assign(new Error('x'), { statusCode: 503 }))
