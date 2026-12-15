@@ -270,3 +270,26 @@ export async function pickAndStoreLeadImage(deps: PickDeps, input: { debateId: s
     return fail(`the step failed: ${err instanceof Error ? err.message : String(err)}`);
   }
 }
+
+/** The fields of a stored debate the trigger reads. The caller loads the debate by id from storage and passes THAT: nothing a client sent. */
+export interface PickableDebate {
+  id: string;
+  title?: string;
+  topic?: { title?: string; final?: string };
+  transcript?: readonly { metadata?: { synthesis?: unknown } | null }[];
+  lead_image?: unknown;
+  lead_image_attempt?: unknown;
+}
+
+/**
+ * The trigger rule for `pickAndStoreLeadImage` (TL t/2243#14): a debate gets ONE pick, only once it has a synthesis, and only when it has neither a `lead_image` nor a
+ * `lead_image_attempt`. The title is the STORED debate's own (the drafted title, else the topic's, else the debate title); a caller passes a debate id and nothing else.
+ * Returns the input for the pick, or null when none is due.
+ */
+export function leadImagePickInput(debate: PickableDebate): { debateId: string; title: string } | null {
+  if (debate.lead_image !== undefined || debate.lead_image_attempt !== undefined) return null;
+  const hasSynthesis = (debate.transcript ?? []).some(e => typeof e?.metadata?.synthesis === 'object' && e.metadata.synthesis !== null);
+  if (!hasSynthesis) return null;
+  const title = [debate.topic?.title, debate.title, debate.topic?.final].find((t): t is string => typeof t === 'string' && t.trim() !== '');
+  return title ? { debateId: debate.id, title: title.trim().slice(0, 300) } : null;
+}

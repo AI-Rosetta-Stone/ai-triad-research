@@ -5,7 +5,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
   OPENVERSE_HOST, contentTypeFromSignature, imageSizeFromHeader, leadImageQueryTerms, licenseUrlOf, openverseSearchUrl, parseOpenverseResponse, pickAndStoreLeadImage,
-  rankCandidates, type LeadImageFetch, type OpenverseResult,
+  leadImagePickInput, rankCandidates, type LeadImageFetch, type OpenverseResult,
 } from './leadImagePick.js';
 import { sha256Hex, validateLeadImage } from './leadImage.js';
 
@@ -281,5 +281,28 @@ describe('pickAndStoreLeadImage', () => {
     expect(r.lead_image).toBeDefined();
     expect(validateLeadImage(r.lead_image, 'd1').ok).toBe(true);
     expect(r.lead_image!.creator).toBe('Bad <b>Name</b>');   // plain text (a view renders it as text, never as HTML)
+  });
+});
+
+describe('leadImagePickInput: one pick, after a synthesis, from the stored debate\'s own title', () => {
+  const synth = [{ metadata: { synthesis: { areas_of_agreement: [] } } }];
+  it('is due once there is a synthesis and neither a lead_image nor an attempt', () => {
+    expect(leadImagePickInput({ id: 'd1', title: 'The debate', transcript: synth })).toEqual({ debateId: 'd1', title: 'The debate' });
+  });
+  it('is not due without a synthesis, with a lead_image, or with an attempt of any outcome', () => {
+    expect(leadImagePickInput({ id: 'd1', title: 'T', transcript: [{ metadata: {} }, { metadata: null }, {}] })).toBeNull();
+    expect(leadImagePickInput({ id: 'd1', title: 'T', transcript: [{ metadata: { synthesis: null } }] })).toBeNull();
+    expect(leadImagePickInput({ id: 'd1', title: 'T' })).toBeNull();
+    expect(leadImagePickInput({ id: 'd1', title: 'T', transcript: synth, lead_image: {} })).toBeNull();
+    for (const outcome of ['stored', 'no-match', 'fetch-failed', 'disabled']) expect(leadImagePickInput({ id: 'd1', title: 'T', transcript: synth, lead_image_attempt: { outcome } })).toBeNull();
+  });
+  it('takes the drafted topic title first, then the debate title, then the topic text, and none when all are blank', () => {
+    expect(leadImagePickInput({ id: 'd1', title: 'Debate title', topic: { title: 'Drafted title', final: 'https://x.example/a' }, transcript: synth })?.title).toBe('Drafted title');
+    expect(leadImagePickInput({ id: 'd1', title: 'Debate title', topic: { final: 'topic text' }, transcript: synth })?.title).toBe('Debate title');
+    expect(leadImagePickInput({ id: 'd1', title: '  ', topic: { final: 'topic text' }, transcript: synth })?.title).toBe('topic text');
+    expect(leadImagePickInput({ id: 'd1', title: ' ', topic: { title: '', final: '' }, transcript: synth })).toBeNull();
+  });
+  it('caps the title at 300 characters', () => {
+    expect(leadImagePickInput({ id: 'd1', title: 'x'.repeat(500), transcript: synth })?.title).toHaveLength(300);
   });
 });
