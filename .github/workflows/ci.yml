@@ -2669,7 +2669,8 @@ jobs:
           pnpm exec tsx scripts/validate-schemas.mjs 2>&1 | tee "$RUNNER_TEMP/validate-schemas.log"
           rc=${PIPESTATUS[0]}
           set -e
-          last=$(grep -E '^RATCHET:' "$RUNNER_TEMP/validate-schemas.log" | tail -n 1 | tr -d '\r' | cut -c1-500)
+          # GitHub runs this under `bash -e -o pipefail`: a grep with NO match exits 1, which would abort the step before the case below. `|| true` keeps "no RATCHET line" a normal state (the ${last:-...} fallbacks).
+          last=$({ grep -E '^RATCHET:' "$RUNNER_TEMP/validate-schemas.log" || true; } | tail -n 1 | tr -d '\r' | cut -c1-500)
           case "$rc" in
             0) ;;
             1) msg="schema ratchet: ${last:-a violation count rose (no RATCHET line printed)}"
