@@ -4,6 +4,8 @@ import fs from 'fs';
 import os from 'os';
 import { type Baseline, executeCommit, planCommit, snapshotDirty } from './commitScope';
 import { BUILTIN_AI_CONTEXT, type TopicContext } from '../../../lib/topic/index.js';
+import { ActionableError } from '../../../lib/debate/errors.js';
+import { resolveDataRoot } from '../../../lib/electron-shared/dataRootResolver.js';
 import { resolveRepoRootForApp } from '../../../lib/electron-shared/resolveRepoRootForApp.js';
 
 export interface StepDefinition {
@@ -231,10 +233,11 @@ export function getDataRoot(
   platform: NodeJS.Platform = process.platform,
 ): string {
   let configRoot: string | null = null;
+  let configDataRoot = '../ai-triad-data'; // t/2198: as written, for the resolver (and its WARN); the default when no configured folder exists
   try {
     const config = JSON.parse(fs.readFileSync(path.join(projectRoot, '.aitriad.json'), 'utf-8'));
     const resolved = path.resolve(projectRoot, config.data_root);
-    if (fs.existsSync(resolved)) configRoot = resolved;
+    if (fs.existsSync(resolved)) { configRoot = resolved; configDataRoot = config.data_root; }
   } catch { /* no usable config: fall through */ }
 
   const envRoot = env.AI_TRIAD_DATA_ROOT;
@@ -246,9 +249,38 @@ export function getDataRoot(
     }
     return envRoot;
   }
-  if (configRoot) return configRoot;
+  // t/2198: without the variable, the shared desktop resolver (lib/electron-shared/dataRootResolver.ts, taxonomy-editor's and summary-viewer's rule)
+  // decides from the configured root: an existing data_root, else ../ai-triad-data. Where those apps take the worktree fallback (a git worktree
+  // whose root has no taxonomy/), workflow-app REFUSES instead (TL p/374#220, after t/2238): it commits, pushes and pulls in its data root, so
+  // falling back would point a worktree run at the main checkout's real data repo.
+  const resolution = resolveDataRoot({ env: undefined, configDataRoot, projectRoot, isPackaged: false });
+  if (resolution.fallback) {
+    throw new ActionableError({
+      goal: 'Find the data root workflow-app commits, pushes and pulls in',
+      problem: `workflow-app runs from a git worktree (${projectRoot}) where the configured data root "${resolution.fallback.configured}" has no taxonomy/; it will not use the main checkout's data root "${resolution.fallback.mainCheckout}" instead, because its git steps would then change that repository`,
+      location: 'workflow-app/src/main/pipeline.ts getDataRoot',
+      nextSteps: [
+        'Set AI_TRIAD_DATA_ROOT to the data folder this run should use (a clone or worktree of the data repo of its own)',
+        'Or start workflow-app from the main checkout, where the configured data root is used as is',
+      ],
+      code: 'DATA_ROOT_WORKTREE_REFUSED',
+    });
+  }
+  return resolution.dataRoot;
+}
 
-  return path.resolve(projectRoot, '..', 'ai-triad-data');
+/**
+ * t/2198: checked once at startup (main.ts). The text of getDataRoot's refusal (its problem, then its numbered next steps) for an error
+ * box, or null when the data root resolves. Any other error is not a refusal and is rethrown.
+ */
+export function dataRootStartupProblem(): string | null {
+  try {
+    getDataRoot();
+    return null;
+  } catch (err) {
+    if (!(err instanceof ActionableError)) throw err;
+    return `${err.problem}\n\n${err.nextSteps.map((s, i) => `${i + 1}. ${s}`).join('\n')}`;
+  }
 }
 
 function getPowerShellCommand(): string {
@@ -561,10 +593,11 @@ export function restoreEmbeddingsFile(topic: TopicContext, dataRoot: string): vo
  * Does nothing if git-commit was attempted (user should retry commit, not lose data).
  * Never throws.
  */
-export function restoreEmbeddingsIfAbandoned(topic: TopicContext, dataRoot: string = getDataRoot()): boolean {
+export function restoreEmbeddingsIfAbandoned(topic: TopicContext, dataRoot?: string): boolean {
   if (!embeddingsWritten || gitCommitAttempted) return false;
   try {
-    restoreEmbeddingsFile(topic, dataRoot);
+    // t/2198: the root is resolved here, inside the try, not as a default argument: getDataRoot can refuse (a worktree run), and quitting must not throw.
+    restoreEmbeddingsFile(topic, dataRoot ?? getDataRoot());
     console.warn('[pipeline] restoreEmbeddingsIfAbandoned: restored embeddings.json to HEAD (embeddings ran, git-commit never attempted)');
     embeddingsWritten = false;
     return true;
