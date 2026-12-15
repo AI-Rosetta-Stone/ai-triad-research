@@ -508,6 +508,30 @@ describe('one rewrite call for a draft over 60 (t/2218)', () => {
     expect(out).toMatchObject({ title: cutTitle(LONG), provenance: 'ai-drafted' });
     expect(j.warn).toHaveBeenCalledTimes(1);
   });
+  it('the topic path hands the rewrite the FULL over-60 draft, not the cut (Quality p/132#355)', async () => {
+    const topic = 'Should governments regulate ' + 'frontier '.repeat(10) + 'models';
+    const generate = replies(rewrite(LONG), rewrite('Regulating frontier AI models'));
+    await draftDebateTitle(input({ sourceType: 'topic', sourceRef: '', sourceContent: topic, generate }));
+    const second = String(generate.mock.calls[1][0]);
+    expect(cutTitle(LONG).length).toBeLessThan(LONG.length);
+    expect(second).toContain(LONG);
+  });
+  it('a 61-character rewrite is refused and the cut stands with one WARN; 60 is accepted (Quality p/132#355)', async () => {
+    const t61 = 'x'.repeat(30) + ' ' + 'y'.repeat(30);
+    expect(t61).toHaveLength(61);
+    const i = input({ generate: replies(draft(LONG), rewrite(t61)) });
+    expect((await draftDebateTitle(i))?.title).toBe(cutTitle(LONG));
+    expect(i.warn).toHaveBeenCalledTimes(1);
+    expect(String(i.warn.mock.calls[0][1])).toContain('61 characters, over 60');
+    const topic = 'Should governments regulate ' + 'frontier '.repeat(10) + 'models';
+    const j = input({ sourceType: 'topic', sourceRef: '', sourceContent: topic, generate: replies(rewrite(LONG), rewrite(t61)) });
+    expect((await draftDebateTitle(j))?.title).toBe(cutTitle(LONG));
+    expect(j.warn).toHaveBeenCalledTimes(1);
+  });
+  it('a title ending on "vs." is stripped at the cut (Quality p/132#355, optional)', () => {
+    const cut = cutTitle('a'.repeat(30) + ' ' + 'b'.repeat(22) + ' vs. ' + 'c'.repeat(40));
+    expect(cut).toBe('a'.repeat(30) + ' ' + 'b'.repeat(22));
+  });
   it('the topic rewrite boundary: a 61-character draft is rewritten, a 60-character one is not', async () => {
     const topic = 'Should governments regulate ' + 'frontier '.repeat(10) + 'models';
     const t61 = 'x'.repeat(30) + ' ' + 'y'.repeat(30);
