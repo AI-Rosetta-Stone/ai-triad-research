@@ -42,6 +42,7 @@ import { resolveCap, assertPrivateOutDir, assertGoHash, resolveClassFilter } fro
 const TICKET = 't/2150';
 const MODEL = 'gemini-2.5-flash-lite';
 const ACCOUNT_URL = 'https://staitriadkvwl3nywge4iw.blob.core.windows.net';
+const CALL_TIMEOUT_MS = 60_000; // the provider adapters need an explicit timeout (callProvider does not default one)
 const MAX_OUTPUT_TOKENS = 2000; // worst case per call, thinking tokens included (the model thinks by default)
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
 
@@ -118,7 +119,7 @@ function makeGenerate(meter: SpendMeter, onServed: (served: string | undefined) 
   return async (prompt: string): Promise<{ text: string; model?: string }> => {
     const estIn = estimateInputTokens(prompt.length);
     if (!meter.permit(estIn, MAX_OUTPUT_TOKENS)) stop(`the $${meter.cap} spend cap would be passed by the next call (spent $${meter.spent.toFixed(4)}); stopping`, ['Nothing further is attempted in this run']);
-    const res = await callProvider(fetch, backend, prompt, apiModelId, apiKey as string, { maxTokens: MAX_OUTPUT_TOKENS, temperature: 0.2, jsonMode: true, requestedModelId: MODEL } as never);
+    const res = await callProvider(fetch, backend, prompt, apiModelId, apiKey as string, { maxTokens: MAX_OUTPUT_TOKENS, temperature: 0.2, jsonMode: true, timeoutMs: CALL_TIMEOUT_MS, requestedModelId: MODEL } as never);
     meter.record(res.usage, estIn, MAX_OUTPUT_TOKENS);
     onServed(res.providerReportedModel);
     return { text: res.text, model: res.providerReportedModel ?? apiModelId };
