@@ -105,7 +105,7 @@ function Write-RSPackTextFile {
         Writes a text file inside a pack through Resolve-RSPackPath (Intent Write): a temporary file in the same folder, then a rename over the target (UTF-8, no BOM).
     .DESCRIPTION
         Refuses a path with a link on it before anything is created. Missing folders are created. A failed write removes its temporary file and leaves the target as it was.
-        Returns the path written.
+        Returns the path written. The data-tree sweep guard (AITriad's Assert-DataWriteAllowed) is the CALLER's: this module never calls AITriad, so a wrapper that writes a data-of-record file asserts it before calling this.
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -122,8 +122,8 @@ function Write-RSPackTextFile {
     [void][System.IO.Directory]::CreateDirectory($Dir)
     $Temp = Join-Path $Dir ('.' + [System.IO.Path]::GetFileName($Dest) + '.' + [guid]::NewGuid().ToString('N') + '.tmp')
     try {
-        [System.IO.File]::WriteAllText($Temp, $Text, [System.Text.UTF8Encoding]::new($false))
-        [System.IO.File]::Move($Temp, $Dest, $true)
+        [System.IO.File]::WriteAllText($Temp, $Text, [System.Text.UTF8Encoding]::new($false))  # sink-guard-allow: the platform's pack writer; RosettaStone never calls AITriad, so the AITriad wrapper that calls this asserts Assert-DataWriteAllowed first (t/2902)
+        [System.IO.File]::Move($Temp, $Dest, $true)  # sink-guard-allow: the platform's pack writer; RosettaStone never calls AITriad, so the AITriad wrapper that calls this asserts Assert-DataWriteAllowed first (t/2902)
     } finally {
         if (Test-Path -LiteralPath $Temp) { Remove-Item -LiteralPath $Temp -Force -ErrorAction SilentlyContinue }
     }
