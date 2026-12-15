@@ -137,7 +137,11 @@ $script:Scenarios = @(
 )
 
 BeforeAll {
+    # t/2238, t/2241: point the data root at a throwaway directory BEFORE anything else, and prove it after the import (a mock that does not take must not reach real data).
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')
+    $script:IsoRoot = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
+    Assert-DataRootIsolated -Root $script:IsoRoot
     . (Join-Path $PSScriptRoot 'HostCapture.ps1')
     $script:GoldenDir = Join-Path $PSScriptRoot 'fixtures' 'taxonomy-proposal'
     $script:Utf8 = [System.Text.UTF8Encoding]::new($false)
@@ -433,6 +437,7 @@ BeforeAll {
 }
 
 AfterAll {
+    Exit-IsolatedDataRoot
     InModuleScope AITriad -Parameters @{ T = $script:OriginalTaxonomyData } { param($T) $script:TaxonomyData = $T }
 }
 

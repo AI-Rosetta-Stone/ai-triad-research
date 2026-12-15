@@ -23,8 +23,12 @@
 #>
 
 BeforeAll {
+    # t/2238, t/2241: point the data root at a throwaway directory BEFORE anything else, and prove it after the import (a mock that does not take must not reach real data).
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')
+    $script:IsoRoot = Enter-IsolatedDataRoot
     $ModulePath = Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1'
     Import-Module $ModulePath -Force -WarningAction SilentlyContinue
+    Assert-DataRootIsolated -Root $script:IsoRoot
 
     # Scratch data dir with fixture summaries. Tests override Get-SummariesDir
     # so the cmdlet reads from here instead of the real data root.
@@ -70,6 +74,7 @@ BeforeAll {
 }
 
 AfterAll {
+    Exit-IsolatedDataRoot
     if ($script:FixtureDir -and (Test-Path $script:FixtureDir)) {
         Remove-Item -Recurse -Force -Path $script:FixtureDir -ErrorAction SilentlyContinue
     }
