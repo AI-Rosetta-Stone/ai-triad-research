@@ -50,7 +50,6 @@ const PENDING: Record<string, number> = {
   'briefExportHandlers.test.ts': 2,
   'chatIO.nullGuard.test.ts': 3,
   'dataRepoUrl.failFast.test.ts': 1,
-  'dataRootResolver.test.ts': 8,
   'dataUpdateCheckerSingleFlight.test.ts': 2,
   'dataWriteLog.test.ts': 4,
   'debateGlossaryIO.test.ts': 4,
@@ -91,8 +90,8 @@ const PENDING: Record<string, number> = {
   'systemHandlers.pickDocumentByPath.test.ts': 7,
   'systemHandlers.test.ts': 3,
 };
-const PENDING_FILES_CEILING = 47; // the number of lines above; lower it when a line goes
-const PENDING_CALLS_CEILING = 175; // the sum of the numbers above; lower it when a number goes down
+const PENDING_FILES_CEILING = 46; // the number of lines above; lower it when a line goes
+const PENDING_CALLS_CEILING = 167; // the sum of the numbers above; lower it when a number goes down
 
 const files = fs.readdirSync(TESTS_DIR).filter((f) => /\.test\.tsx?$/.test(f) && !EXEMPT.has(f)).sort();
 const counts = new Map(files.map((f) => [f, rawMutatingCalls(fs.readFileSync(path.join(TESTS_DIR, f), 'utf-8'))]));
