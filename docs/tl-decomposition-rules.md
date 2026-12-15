@@ -8,7 +8,7 @@ Shared utility rule: when 2+ agents need the same operation, create a shared uti
 
 ## Transport-with-storage rule
 
-**Transport-with-storage rule:** when a renderer/UI consumes a new server-side read or write, decompose the full transport trio — bridge method + REST route + Electron IPC/preload — not just the storage read path. `resolve_owners_batch` the transport files (`renderer/bridge/*`, `server/routes/*`, `main/ipc/*` + `preload`), not only the store — the renderer cannot reach storage directly. (Phase-2 mention read path missed this: the storage read landed alone, stranding the render node until the `getEntity`-style trio was back-filled — t/1901/1902/1903.) Owner: TL. Review-by: 2027-01-31.
+**Transport-with-storage rule:** when a renderer/UI consumes a new server-side read or write, decompose the full transport trio — bridge method + REST route + Electron IPC/preload — not just the storage read path. Run the org-chart app's `resolve-owner` on the transport files (`renderer/bridge/*`, `server/routes/*`, `main/ipc/*` + `preload`), not only the store — the renderer cannot reach storage directly. (Phase-2 mention read path missed this: the storage read landed alone, stranding the render node until the `getEntity`-style trio was back-filled — t/1901/1902/1903.) Owner: TL. Review-by: 2027-01-31.
 
 ## One PR per feature (t/397, PI-approved 2026-11-11)
 

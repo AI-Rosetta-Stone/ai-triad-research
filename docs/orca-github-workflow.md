@@ -44,7 +44,7 @@ The guard is fail-open. If any Git introspection errors out, it allows the commi
 
 ### 2.4 Ownership routing
 
-Changes are routed by file ownership, not grabbed. Before designing a change the TL runs `resolve_owner` / `resolve_owners_batch` on every file that will change; a feature touching three roles' files becomes three tickets, not one. Logic needed by two or more roles is extracted to a shared location such as `lib/` as a prerequisite ticket that blocks the consumers. The owner extracts the core and the consumers adopt it, a pattern used this session for both the entity resolver and the content-sanitizer core.
+Changes are routed by file ownership, not grabbed. Before designing a change the TL runs the org-chart app's `resolve-owner` on every file that will change; a feature touching three roles' files becomes three tickets, not one. Logic needed by two or more roles is extracted to a shared location such as `lib/` as a prerequisite ticket that blocks the consumers. The owner extracts the core and the consumers adopt it, a pattern used this session for both the entity resolver and the content-sanitizer core.
 
 ### 2.5 The merge gates
 
