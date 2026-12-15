@@ -13,7 +13,11 @@
 #>
 
 BeforeAll {
+    # t/2238, t/2241: point the data root at a throwaway directory BEFORE anything else, and prove it after the import (a mock that does not take must not reach real data).
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')
+    $script:IsoRoot = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
+    Assert-DataRootIsolated -Root $script:IsoRoot
     . (Join-Path $PSScriptRoot 'PolicyPovFixture.ps1')
 
     function Node([string]$Id, [string[]]$PolicyIds) {
@@ -41,6 +45,10 @@ BeforeAll {
         @((Get-Content -Raw (Join-Path $Dir 'policy_actions.json') | ConvertFrom-Json).policies | Where-Object id -eq $PolicyId)[0].member_count
     }
     function Node-Ids([string]$Dir) { @((Get-Content -Raw (Join-Path $Dir 'skeptic.json') | ConvertFrom-Json).nodes.id) }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }
 
 Describe 'Invoke-ProposalApply MERGE recounts the merged-away nodes'' policy ids (t/4035)' -Tag 'taxonomy' {

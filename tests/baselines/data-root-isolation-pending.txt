@@ -1,15 +1,3 @@
-Invoke-ProposalApply.PolicyRecount.Tests.ps1
-Invoke-QbafConflictAnalysis.Tests.ps1
-Invoke-SummaryPipeline.DebugRaw.Tests.ps1
-Invoke-SummaryPipeline.FireFailure.Tests.ps1
-Invoke-TaxonomyProposal.Characterization.Tests.ps1
-Invoke-TaxonomyProposal.OutputPath.Tests.ps1
-LegacyChunkFold.Producers.Tests.ps1
-Measure-TaxonomyBaseline.Tests.ps1
-New-SyntheticCorpus.Tests.ps1
-PovTags.RoundTrip.Tests.ps1
-Repair-PovLineage.Characterization.Tests.ps1
-Repair-PovLineage.FailClosed.Tests.ps1
 RosettaStone.Skeleton.Tests.ps1
 SituationBdiGate.Creators.Tests.ps1
 SituationReciprocity.Tests.ps1
