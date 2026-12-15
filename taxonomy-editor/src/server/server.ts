@@ -103,6 +103,7 @@ import { FlightRecorder } from '../../../lib/flight-recorder/flightRecorder.js';
 import { INQUIRY_BOOT_ID } from './inquiryJobs.js';
 import { log, runWithRequestContext, generateRequestId, getRequestId, getRequestContext } from './logger.js';
 import { createTopicContextResolver } from './topicContextResolver.js';
+import { createTopicRegistry } from './topicRegistry.js';
 import { logTopicWarning } from './topicWarn.js';
 import { BUILTIN_AI_MANIFEST } from '../../../lib/topic/builtinAi.js';
 import { BASE_BRANCH_REF } from './storage/baseBranchRef.js';
@@ -386,7 +387,21 @@ const SERVER_VERSION = (() => {
 const SERVER_START_TIME = new Date().toISOString();
 
 // t/1969 S1b/S2: the one topic-context source, created before serverCtx so broadcastTaxonomyUpdate can be bound to it.
+// t/2159 F1: the site's topic registry. The SITE_TOPICS setting is read HERE, once, and nowhere else; absent, the list is derived from today's
+// settings as one topic (production, staging, the desktop app and local runs need no setting).
+const topicRegistry = createTopicRegistry({
+  settingText: process.env.SITE_TOPICS,
+  derived: () => ({
+    dataRoot: getDataRoot(), stateRoot: getStateRoot(),
+    repo: process.env.GITHUB_REPO, branch: process.env.GITHUB_BRANCH, installationId: process.env.GITHUB_APP_INSTALLATION_ID,
+  }),
+  builtinTopicId: BUILTIN_AI_MANIFEST.topic.id,
+  warn: (message) => log.server.warn({ component: 'topic' }, message),
+});
+
 const topicResolver = createTopicContextResolver({
+  registry: topicRegistry,
+  builtinTopicId: BUILTIN_AI_MANIFEST.topic.id,
   getDataRoot,
   readFile: (fullPath, opts) => fileIO.getBackend().readFile(fullPath, opts),
   fallback: BUILTIN_AI_MANIFEST, // supplied HERE, at the edge, so topicContextResolver.ts imports nothing of the AI pack
