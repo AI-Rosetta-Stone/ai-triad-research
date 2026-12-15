@@ -11,6 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BUILTIN_AI_CONTEXT as topic } from '../../../lib/topic/index.js';
+import { assertUnderTempRoot, guardedFs } from './tempRootGuard';
 
 vi.mock('electron', () => ({
   app: { isPackaged: false, getPath: () => os.tmpdir(), getAppPath: () => process.cwd() },
@@ -21,10 +22,11 @@ type FileIO = typeof import('./fileIO.js');
 let root: string;
 let dir: string;
 let io: FileIO;
+let tfs: ReturnType<typeof guardedFs>;
 const savedEnv = process.env.AI_TRIAD_DATA_ROOT;
 
 function write(name: string, nodes: unknown[], extra: Record<string, unknown> = {}): void {
-  fs.writeFileSync(path.join(dir, name), JSON.stringify({ nodes, ...extra }, null, 2), 'utf8');
+  tfs.writeFileSync(path.join(dir, name), JSON.stringify({ nodes, ...extra }, null, 2), 'utf8');
 }
 const read = (name: string): { nodes: Array<Record<string, unknown>>; last_modified?: string } =>
   JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
@@ -33,17 +35,21 @@ const today = (): string => new Date().toISOString().split('T')[0];
 beforeEach(async () => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'sv-camps-'));
   dir = path.join(root, 'taxonomy', 'Origin');
-  fs.mkdirSync(dir, { recursive: true });
+  tfs = guardedFs(root);
+  tfs.mkdirSync(dir, { recursive: true });
   process.env.AI_TRIAD_DATA_ROOT = root;
   vi.resetModules();
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
   io = await import('./fileIO.js');
+  // t/2240: the app must resolve into this temp root before any test lets it write.
+  assertUnderTempRoot(io.resolveDataPath('taxonomy/Origin'), root);
+  expect(path.resolve(io.resolveDataPath('taxonomy/Origin'))).toBe(path.resolve(dir));
 }, 60_000);
 
 afterEach(() => {
   vi.restoreAllMocks();
   if (savedEnv === undefined) delete process.env.AI_TRIAD_DATA_ROOT; else process.env.AI_TRIAD_DATA_ROOT = savedEnv;
-  fs.rmSync(root, { recursive: true, force: true });
+  tfs.rmSync(root, { recursive: true, force: true });
 });
 
 const req = (pov: string, category: string, label = 'New label') => ({ pov, category, label, description: `${label} description` });
@@ -105,7 +111,7 @@ describe('addTaxonomyNode: which file, which id', () => {
   });
 
   it('a file without a nodes array is refused', () => {
-    fs.writeFileSync(path.join(dir, 'skeptic.json'), '{"nodes": 3}', 'utf8');
+    tfs.writeFileSync(path.join(dir, 'skeptic.json'), '{"nodes": 3}', 'utf8');
     expect(io.addTaxonomyNode(topic, req('skeptic', 'Beliefs'))).toEqual({ success: false, nodeId: '', error: 'Taxonomy file has no nodes array' });
   });
 });
@@ -225,9 +231,9 @@ describe('updateNodeFields: refusals, field handling and parent bookkeeping (gat
   });
 
   it('refuses a file whose nodes is not an array, naming the guard', () => {
-    fs.writeFileSync(path.join(dir, 'skeptic.json'), '{"nodes": 3}', 'utf8');
+    tfs.writeFileSync(path.join(dir, 'skeptic.json'), '{"nodes": 3}', 'utf8');
     expect(io.updateNodeFields(topic, 'skp-beliefs-001', { source_refs: ['a'] })).toEqual({ success: false, error: 'No nodes array in taxonomy file' });
-    fs.writeFileSync(path.join(dir, 'skeptic.json'), '{}', 'utf8');
+    tfs.writeFileSync(path.join(dir, 'skeptic.json'), '{}', 'utf8');
     expect(io.updateNodeFields(topic, 'skp-beliefs-001', { source_refs: ['a'] })).toEqual({ success: false, error: 'No nodes array in taxonomy file' });
   });
 
@@ -275,7 +281,7 @@ describe('updateNodeFields: refusals, field handling and parent bookkeeping (gat
     write('accelerationist.json', [{ id: 'acc-beliefs-001' }], { last_modified: '2000-01-01' });
     expect(io.updateNodeFields(topic, 'saf-beliefs-001', { parent_id: 'acc-beliefs-009' })).toEqual({ success: true });
     expect(read('accelerationist.json')).toEqual({ nodes: [{ id: 'acc-beliefs-001' }], last_modified: '2000-01-01' });
-    fs.writeFileSync(path.join(dir, 'accelerationist.json'), '{"last_modified":"2000-01-01"}', 'utf8');
+    tfs.writeFileSync(path.join(dir, 'accelerationist.json'), '{"last_modified":"2000-01-01"}', 'utf8');
     expect(io.updateNodeFields(topic, 'saf-beliefs-001', { parent_id: 'acc-beliefs-009' })).toEqual({ success: true });
   });
 
@@ -302,7 +308,7 @@ describe('getNodesByPovCategory', () => {
   it('an unknown pov, a missing file and a file without nodes give an empty list', () => {
     expect(io.getNodesByPovCategory(topic, 'zzz')).toEqual([]);
     expect(io.getNodesByPovCategory(topic, 'skeptic')).toEqual([]);
-    fs.writeFileSync(path.join(dir, 'skeptic.json'), '{"nodes": 3}', 'utf8');
+    tfs.writeFileSync(path.join(dir, 'skeptic.json'), '{"nodes": 3}', 'utf8');
     expect(io.getNodesByPovCategory(topic, 'skeptic')).toEqual([]);
   });
 });

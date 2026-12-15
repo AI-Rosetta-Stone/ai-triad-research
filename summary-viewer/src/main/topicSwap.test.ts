@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BUILTIN_AI_MANIFEST, createTopicContext, type TopicManifest } from '../../../lib/topic/index.js';
+import { assertUnderTempRoot, guardedFs } from './tempRootGuard';
 
 vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },
@@ -43,24 +44,29 @@ function swapped() {
 let root: string;
 let dir: string;
 let io: typeof import('./fileIO.js');
+let tfs: ReturnType<typeof guardedFs>;
 const savedEnv = process.env.AI_TRIAD_DATA_ROOT;
-const write = (name: string, nodes: unknown[]): void => fs.writeFileSync(path.join(dir, name), JSON.stringify({ nodes }), 'utf8');
+const write = (name: string, nodes: unknown[]): void => tfs.writeFileSync(path.join(dir, name), JSON.stringify({ nodes }), 'utf8');
 const read = (name: string): Array<Record<string, unknown>> => JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')).nodes;
 
 beforeEach(async () => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'sv-swap-'));
   dir = path.join(root, 'taxonomy', 'Origin');
-  fs.mkdirSync(dir, { recursive: true });
+  tfs = guardedFs(root);
+  tfs.mkdirSync(dir, { recursive: true });
   process.env.AI_TRIAD_DATA_ROOT = root;
   vi.resetModules();
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
   io = await import('./fileIO.js');
+  // t/2240: the app must resolve into this temp root before any test lets it write.
+  assertUnderTempRoot(io.resolveDataPath('taxonomy/Origin'), root);
+  expect(path.resolve(io.resolveDataPath('taxonomy/Origin'))).toBe(path.resolve(dir));
 }, 60_000);
 
 afterEach(() => {
   vi.restoreAllMocks();
   if (savedEnv === undefined) delete process.env.AI_TRIAD_DATA_ROOT; else process.env.AI_TRIAD_DATA_ROOT = savedEnv;
-  fs.rmSync(root, { recursive: true, force: true });
+  tfs.rmSync(root, { recursive: true, force: true });
 });
 
 const req = (pov: string, category = 'Beliefs') => ({ pov, category, label: 'L', description: 'D' });
