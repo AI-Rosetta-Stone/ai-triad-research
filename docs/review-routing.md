@@ -87,6 +87,18 @@ An approval binds to a head, so any push after approval needs a new stamp. When 
 
 **Requires.** A line that starts with `Requires:` in an `Approved (Tech Lead)` review at the head, for example `Requires: Quality` or `Requires: Quality, Security`, makes each named role's own approval at the SAME head a condition: merge-approval, enqueue-pr and the T1 sweep refuse until it is there, and name the missing role. Put a role condition on its OWN line (the line must start with `Requires:`); keep any non-role condition in prose (a sentence, not a Requires line). A role the gate does not know (anything but Quality, Security, Design, Tech Lead; Second Opinion is named but left to consult-hold-guard) makes the check refuse, so do not write other words after `Requires:`. A `Requires:` line in the PR DESCRIPTION is enforced the same way at any tier, T0 included, with the same role list and grammar as the line in a Tech Lead approval (D-179, t/2257).
 
+## Review pilot, 2026-12-16 to 2026-12-30 (D-177, D-179; t/2271, t/2272, t/2273, t/2274)
+
+A two-week pilot of the review rules below; its figures decide whether they stay (day 7 is 12-23, day 14 is 12-30). It ends on 2026-12-30.
+
+**One reviewer.** A change whose every path is a test file or test fixture (as the gate's `isTestPath` judges it), and a docs-train PR (`docs/weekly-*`, prose only), takes ONE reviewer, Quality or the Tech Lead, not both. **Excluded, with their usual reviewers:** gate files and gate tests, `.github/`, `deploy/azure/` (bicep), `taxonomy-editor/src/server/ai/`, auth and security paths, data and schema changes, and anything T2. A second approval on an in-scope change is asked for only with a `Requires: <role>` line in the PR description (enforced at any tier, see Requires above); reviewers do not add a second stamp unasked.
+
+**Authors** declare the tier the written definition gives (`docs/change-tiers.md`) and never raise it to get a review. To get Quality's check on a T0 change, write `Requires: Quality` on its own line in the PR description.
+
+**A blocking finding** is a `CHANGES_REQUESTED` review through the reviewer App whose first line is `Changes requested (<Role>): [<kind>] <the finding>`, where `<kind>` is exactly one of `[defect]`, `[test-gap]`, `[design]` or `[docs]`, lowercase. It holds the queue at every tier. Non-blocking notes, and Second Opinion's deploy-time conditions, are not findings and carry no kind.
+
+**Quality's `Mutants:` line.** Every Quality review body, approvals and change requests alike, ends with one line, on its own, in this closed format: `Mutants: <tried> tried, <survived> survived`, or `Mutants: none run (<reason>)`. A survivor is a mutant the tests did not kill at that head. Do not type the area: the counting script takes it from the changed files (TypeScript, PowerShell, Python, other). A parenthetical after the counts is allowed; the script reads `tried`, `survived` and, when present, the number before the word `equivalent` (`Mutants: 19 tried, 5 survived (2 equivalent, 3 optional pins)`: gaps found are survivors less equivalents), and ignores the rest. Counts are per review, not cumulative: on a re-stamp the line counts only the mutants run on the delta (`Mutants: 1 tried, 0 survived (this delta; 29 earlier)`), and the script sums a change's lines. A review without the line is counted as such, not guessed.
+
 ## Second Opinion clearance is a reviewer-App review (t/439, TL t/439#4)
 
 A T2 PR needs a Second Opinion (SO) round, and `consult-hold` stays on until SO clears the exact head. Until the cut-over below, SO records that clearance as a PR comment. After it, SO records it as a reviewer-App review, which carries the commit it was made on, so any push voids it.
