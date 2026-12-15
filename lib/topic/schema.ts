@@ -28,7 +28,7 @@ export const TOPIC_PACK_FORMAT = 1;
 export const TOPIC_ERROR_CODES = [
   'manifest_not_object', 'pack_format_missing', 'pack_format_invalid', 'pack_format_newer', 'schema_invalid',
   'camp_key_duplicate', 'camp_prefix_duplicate', 'camp_label_duplicate', 'camp_file_duplicate',
-  'camp_key_reserved', 'camp_prefix_reserved', 'path_duplicate', 'variant_id_duplicate', 'path_reserved_name',
+  'camp_key_reserved', 'camp_prefix_reserved', 'path_duplicate', 'variant_id_duplicate', 'path_reserved_name', 'taxonomy_file_reserved',
 ] as const;
 export type TopicErrorCode = (typeof TOPIC_ERROR_CODES)[number];
 
@@ -61,6 +61,41 @@ const DEVICE_STEM = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 /** True when any segment of a pack path (or file name) has a Windows device name as its stem. */
 export function hasReservedDeviceName(packPath: string): boolean {
   return packPath.split('/').some((segment) => DEVICE_STEM.test(segment.split('.')[0]));
+}
+
+/**
+ * The names the platform's own files take in a pack's taxonomy directory (t/2222, PA t/2202#11). The convention is: these sit beside the camp files under FIXED names and
+ * the manifest has no field for them; a manifest that names a camp, situations or policy file one of them would make a loader read one file as two things, so the
+ * validator refuses it (code taxonomy_file_reserved). 'policy_actions.json' is NOT here: the manifest names that file (modules.policyActions.file). Taken from the code
+ * that opens or skips these names (lib/debate, lib/linkTargets, taxonomy-editor main, scripts/AITriad, scripts/embed_taxonomy.py SKIP_FILES); a test compares this list
+ * with the Python embedder's. Compared without case, since the file systems that host packs fold case.
+ */
+export const RESERVED_TAXONOMY_FILES: readonly { readonly name: string; readonly what: string }[] = Object.freeze([
+  { name: 'edges.json', what: 'the edge registry and edge instances between nodes (AIF edge types); written by edge discovery' },
+  { name: '_archived_edges.json', what: 'edges retired from edges.json; written by the edge tools' },
+  { name: 'edge_discovery_log.json', what: 'the log of one edge-discovery run' },
+  { name: 'embeddings.json', what: 'the node embeddings envelope; written by the embedder' },
+  { name: 'interpretation_embeddings.json', what: 'embeddings of situation interpretations; written by the embedder' },
+  { name: 'entity_embeddings.json', what: 'embeddings of the glossary entities' },
+  { name: 'synthetic', what: 'the DIRECTORY of synthetic corpus and embedding files (corpus_<prefix>.json, embeddings_<prefix>.npy)' },
+  { name: 'lineage_categories.json', what: 'the intellectual-lineage category mapping' },
+  { name: 'entities.json', what: 'the glossary entity registry' },
+  { name: 'entity_mentions.json', what: 'where each glossary entity is mentioned' },
+  { name: 'entity_extraction_log.json', what: 'the log of one entity-extraction run' },
+  { name: 'organizations.json', what: 'the organization registry' },
+  { name: 'organization_edges.json', what: 'edges between organizations and nodes' },
+  { name: 'organization_stance_claims.json', what: 'stage-1 organization stance claims' },
+  { name: 'source_evidence_index.json', what: 'the index of source evidence per node' },
+  { name: 'source_index.json', what: 'the node-to-source index (Build-NodeSourceIndex)' },
+  { name: 'similarity-cache.json', what: 'the cache of pairwise node similarities' },
+  { name: 'pov-tag-proposals.json', what: 'proposed camp tags awaiting review (the pov-tags check)' },
+  { name: 'aggregated-cruxes.json', what: 'the cruxes aggregated across debates' },
+  { name: 'cc-to-sit-mapping.json', what: 'the old cc-NNN to sit-NNN id mapping written by the migration (an artefact of the AI topic; this entry goes when the cross-cutting fallback is retired, PA t/2222)' },
+]);
+const RESERVED_TAXONOMY_NAMES: ReadonlySet<string> = new Set(RESERVED_TAXONOMY_FILES.map((f) => f.name.toLowerCase()));
+/** True when a taxonomy-directory file name is one of the platform's fixed names (any case). */
+export function isReservedTaxonomyFile(name: string): boolean {
+  return RESERVED_TAXONOMY_NAMES.has(name.toLowerCase());
 }
 
 /** No markup and no control characters: the glossary plain-text rule. A regex (not a refine) so the generated JSON Schema carries it as a pattern. */
@@ -134,6 +169,8 @@ export function crossFieldIssues(m: TopicManifestInput): CrossIssue[] {
   if (m.situations.fallbackFile !== undefined) files.push({ name: m.situations.fallbackFile, path: ['situations', 'fallbackFile'] });
   if (m.modules.policyActions.enabled) files.push({ name: m.modules.policyActions.file, path: ['modules', 'policyActions', 'file'] });
   for (const i of duplicates(files, (f) => f.name.toLowerCase())) out.push({ code: 'camp_file_duplicate', path: files[i].path, message: `file name "${files[i].name}" is used twice in the taxonomy directory` });
+  // The platform's own fixed file names are not available to a camp, the situations files or the policy file (t/2222).
+  for (const f of files) if (isReservedTaxonomyFile(f.name)) out.push({ code: 'taxonomy_file_reserved', path: f.path, message: `file name "${f.name}" is a fixed platform file in the taxonomy directory (edges.json, embeddings.json, entities.json, ...)` });
   // Pack paths (personas, variant personas, the examples file) must all differ.
   const paths: { p: string; path: (string | number)[] }[] = [];
   camps.forEach((c, i) => {
