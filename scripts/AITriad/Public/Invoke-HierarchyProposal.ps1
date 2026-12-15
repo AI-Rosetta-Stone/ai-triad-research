@@ -24,7 +24,7 @@ function Invoke-HierarchyProposal {
     #>
     [CmdletBinding(SupportsShouldProcess)]
     param(
-        [ValidateSet('accelerationist', 'safetyist', 'skeptic', 'cross-cutting', 'situations')]
+        [ValidateSet([AITriadCampCrossCuttingSituationsValues])]
         [string]$POV = '',
 
         [ValidateScript({ Test-CategoryParameter $_ })]

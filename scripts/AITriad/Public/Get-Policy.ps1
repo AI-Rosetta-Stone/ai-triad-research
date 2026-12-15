@@ -43,7 +43,7 @@ function Get-Policy {
         [Parameter(ParameterSetName = 'ByKeyword')]
         [string]$Keyword,
 
-        [ValidateSet('accelerationist', 'safetyist', 'skeptic', 'cross-cutting', 'situations')]
+        [ValidateSet([AITriadCampCrossCuttingSituationsValues])]
         [string]$POV,
 
         [switch]$CrossPOV,
