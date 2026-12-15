@@ -52,13 +52,20 @@ describe('resolveClassFilter (D-163)', () => {
   it('refuses anything else', () => { expect(() => resolveClassFilter('all')).toThrow(/must be long_topic/); });
 });
 
+/** Can this machine create a directory link? (Windows needs a junction; some CI sandboxes forbid links.) */
+function canLink(): boolean {
+  const a = fs.mkdtempSync(path.join(os.tmpdir(), 't2150-can-a-'));
+  const b = fs.mkdtempSync(path.join(os.tmpdir(), 't2150-can-b-'));
+  try { fs.symlinkSync(a, path.join(b, 'l'), 'junction'); return true; } catch { return false; } finally { fs.rmSync(a, { recursive: true, force: true }); fs.rmSync(b, { recursive: true, force: true }); }
+}
+
 describe('realpath of the out-dir (Security p/93#427, t/2207)', () => {
-  it('a link into the OS temp dir is followed and refused', () => {
+  it.skipIf(!canLink())('a link into the OS temp dir is followed and refused', () => {
     const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 't2150-scratch-'));
     const outside = fs.mkdtempSync(path.join(os.homedir(), '.t2150-link-'));
     try {
       const link = path.join(outside, 'link');
-      try { fs.symlinkSync(scratch, link, 'junction'); } catch { return; } // no permission to link on this machine: nothing to test
+      fs.symlinkSync(scratch, link, 'junction');
       expect(() => assertPrivateOutDir(path.join(link, 'out'))).toThrow(/scratch/);
     } finally { fs.rmSync(scratch, { recursive: true, force: true }); fs.rmSync(outside, { recursive: true, force: true }); }
   });
