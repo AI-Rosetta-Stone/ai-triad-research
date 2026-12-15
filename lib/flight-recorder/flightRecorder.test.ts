@@ -816,7 +816,7 @@ describe('redactString', () => {
   });
 
   it('redacts GitHub PATs (ghp_ prefix)', () => {
-    const input = 'ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmn';
+    const input = 'ghp_' + 'Ab1'.repeat(12); // built at run time so no token-shaped literal sits in the source (t/2266)
     expect(redactString(input)).toBe('[REDACTED]');
   });
 
