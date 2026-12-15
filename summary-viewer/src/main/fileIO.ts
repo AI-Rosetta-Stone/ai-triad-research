@@ -8,6 +8,7 @@ import { app } from 'electron';
 import { ActionableError } from '../../../lib/debate/errors';
 import { renameSyncWithRetry } from '../../../lib/debate/persistence';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
+import { createDataRootResolver } from '../../../lib/electron-shared/dataRootResolver.js';
 import { resolveRepoRootForApp } from '../../../lib/electron-shared/resolveRepoRootForApp.js';
 import { assertSafeId } from '../../../lib/electron-shared/safeId.js';
 import { BDI_CATEGORIES, type TopicContext } from '../../../lib/topic/index.js';
@@ -69,12 +70,18 @@ function loadDataConfig(): AiTriadConfig {
   return defaults;
 }
 
+// t/2198: the data root comes from the shared desktop resolver (lib/electron-shared/dataRootResolver.ts), the same rule as taxonomy-editor:
+// AI_TRIAD_DATA_ROOT wins; else .aitriad.json's data_root (absolute, or relative to PROJECT_ROOT); from a git worktree whose configured root has
+// no taxonomy/, the main checkout's data root, with a WARN naming both paths. The config is read on every call, as before.
+const dataRootResolver = createDataRootResolver(() => ({
+  env: process.env.AI_TRIAD_DATA_ROOT,
+  configDataRoot: loadDataConfig().data_root,
+  projectRoot: PROJECT_ROOT,
+  isPackaged: IS_PACKAGED,
+}));
+
 export function resolveDataPath(subPath: string): string {
-  const config = loadDataConfig();
-  const envRoot = process.env.AI_TRIAD_DATA_ROOT;
-  const dataRoot = envRoot || (path.isAbsolute(config.data_root)
-    ? config.data_root
-    : path.resolve(PROJECT_ROOT, config.data_root));
+  const dataRoot = dataRootResolver().dataRoot;
   return path.isAbsolute(subPath) ? subPath : path.resolve(dataRoot, subPath);
 }
 

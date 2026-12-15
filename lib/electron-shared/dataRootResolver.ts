@@ -15,7 +15,7 @@
 import fs from 'fs';
 import path from 'path';
 
-import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
+import { getGlobalRecorder } from '../flight-recorder/index.js';
 
 export interface DataRootFs {
   /** A directory with at least one entry. */

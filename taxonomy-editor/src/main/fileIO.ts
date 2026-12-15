@@ -32,7 +32,7 @@ import {
 } from '../../../lib/sourceIndex/evidenceUnion.js';
 import { readLegacyChunkManifest } from './legacyChunkManifest.js';
 import { resolveSourcesRoot } from './sourcesRootResolver.js';
-import { createDataRootResolver, dataRootTrialNote } from './dataRootResolver.js';
+import { createDataRootResolver, dataRootTrialNote } from '../../../lib/electron-shared/dataRootResolver.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
