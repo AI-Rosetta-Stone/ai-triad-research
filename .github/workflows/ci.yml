@@ -2658,8 +2658,30 @@ jobs:
 
       - name: Validate schemas
         # t/1968: tsx so the script can import the TypeScript topic checks (#7003)
+        # t/2132: a per-file violation RATCHET. The script exits 0 (ok), 1 (a count rose above
+        # scripts/validate-schemas-baseline.json) or 2 (could not run) and ends stdout with a RATCHET: line. This step
+        # turns 1 and 2 into distinct ::error:: annotations and a summary line, then exits with the script's code, so
+        # the step itself is red. It stays continue-on-error (not in ci-gate); making it blocking is a later, separate T2.
+        # The data ref is the data repo's default-branch HEAD (no pin): the script prints baseline ref vs this run's ref.
         continue-on-error: true
-        run: pnpm exec tsx scripts/validate-schemas.mjs
+        run: |
+          set +e
+          pnpm exec tsx scripts/validate-schemas.mjs 2>&1 | tee "$RUNNER_TEMP/validate-schemas.log"
+          rc=${PIPESTATUS[0]}
+          set -e
+          # GitHub runs this under `bash -e -o pipefail`: a grep with NO match exits 1, which would abort the step before the case below. `|| true` keeps "no RATCHET line" a normal state (the ${last:-...} fallbacks).
+          last=$({ grep -E '^RATCHET:' "$RUNNER_TEMP/validate-schemas.log" || true; } | tail -n 1 | tr -d '\r' | cut -c1-500)
+          case "$rc" in
+            0) ;;
+            1) msg="schema ratchet: ${last:-a violation count rose (no RATCHET line printed)}"
+               echo "::error title=Schema violation count rose::$msg" ;;
+            2) msg="schema ratchet could not run (NOT a rise, NOT a pass): ${last:-no RATCHET line printed}"
+               echo "::error title=Schema validator could not run::$msg" ;;
+            *) msg="schema validator exited $rc (expected 0, 1 or 2): ${last:-no RATCHET line printed}"
+               echo "::error title=Schema validator crashed::$msg" ;;
+          esac
+          [ "$rc" -eq 0 ] || { [ -z "$GITHUB_STEP_SUMMARY" ] || echo "$msg" >> "$GITHUB_STEP_SUMMARY"; }
+          exit "$rc"
 
   # ── schema-drift: warn-only schema-of-record drift gate (t/3469, t/3447 Phase-1) ──
   # Diffs lib/schema/taxonomy-schema.json against live consumer surfaces (Zod validators,
