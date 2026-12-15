@@ -92,11 +92,11 @@ describe('loadTaxonomyFor reads root and folder from the context alone', () => {
     expect(loadTaxonomyFor(ctx, { taxonomyDir: 'taxonomy/next' }).camps.builder.nodes.map(n => n.id)).toEqual(['bld-beliefs-009']);
   });
 
-  it.each(['../outside', '/abs/path', 'taxonomy/../../x', 'C:/Windows', 'taxonomy\\data', ''])('refuses the folder %j', (dir) => {
+  it.each(['../outside', '/abs/path', 'taxonomy/../../x', 'C:/Windows', 'taxonomy\\data', '', 'taxonomy/data.v2', 'taxonomy.json'])('refuses the folder %j', (dir) => {
     const root = path.join(tmp, 'pack');
     writePack(root, 'taxonomy/data', CAMPS_A, 'situations.json');
     const ctx = createTopicContext(manifestOf(CAMPS_A, 'taxonomy/data', 'situations.json'), { packRoot: root });
-    expect(() => loadTaxonomyFor(ctx, { taxonomyDir: dir })).toThrow(/pack|path|directory/i);
+    expect(() => loadTaxonomyFor(ctx, { taxonomyDir: dir })).toThrow(/not a relative directory inside the pack/);
   });
 
   it('the AI pack loads the same as loadTaxonomyIn on the same data', () => {
