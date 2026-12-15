@@ -214,6 +214,33 @@ function Get-CandidateKeyVaultAndDeletes {
     return [pscustomobject]@{ KeyVault = $kv; Baseline = $baseline; Deletes = $deletes }
 }
 
+function Compare-WiParamsFiles {
+    # Pure (t/2211): key-by-key comparison of the control and candidate what-if parameters files. Values are hashed (sha256 of
+    # the key's compressed JSON) and never returned. A control file that differs from the candidate's in a key BOTH name, or that
+    # names a key the candidate lacks, could hide a difference between the two runs, so the caller refuses those. Keys only the
+    # candidate names (the parameter a release adds) are reported as omittedFromControl.
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$ControlFile, [Parameter(Mandatory)][string]$CandidateFile)
+    function Get-KeyHashes([string]$File) {
+        $j = Get-Content -LiteralPath $File -Raw | ConvertFrom-Json -Depth 50
+        $h = [ordered]@{}
+        foreach ($prop in $j.parameters.PSObject.Properties) {
+            $bytes = [Text.Encoding]::UTF8.GetBytes(($prop.Value | ConvertTo-Json -Depth 50 -Compress))
+            $h[$prop.Name] = [BitConverter]::ToString([Security.Cryptography.SHA256]::HashData($bytes)).Replace('-', '').ToLowerInvariant()
+        }
+        return $h
+    }
+    $c = Get-KeyHashes $ControlFile
+    $n = Get-KeyHashes $CandidateFile
+    $shared = @($c.Keys | Where-Object { $n.Contains($_) })
+    return [ordered]@{
+        sharedKeys = $shared.Count
+        differingKeys = @($shared | Where-Object { $c[$_] -ne $n[$_] } | Sort-Object)
+        omittedFromControl = @($n.Keys | Where-Object { -not $c.Contains($_) } | Sort-Object)
+        onlyInControl = @($c.Keys | Where-Object { -not $n.Contains($_) } | Sort-Object)
+    }
+}
+
 function New-WhatIfVerdict {
     # Pure: builds the contract-v1 object from the two what-if results and the human's -Intended list.
     [CmdletBinding()]
@@ -222,7 +249,8 @@ function New-WhatIfVerdict {
         [Parameter(Mandatory)][string]$Sha, [Parameter(Mandatory)][string]$ControlSha, [string]$ProdRevision,
         [Parameter(Mandatory)][string]$Author, [Parameter(Mandatory)][string]$Ticket, [Parameter(Mandatory)][string]$ResourceGroup,
         [hashtable[]]$Intended = @(), [object[]]$BlindSpots = @(), [Parameter(Mandatory)][datetime]$Now,
-        [ValidateSet('live', 'offline')][string]$Mode = 'live', [string]$ParamsFileSha256, [string]$ControlParamsFileSha256
+        [ValidateSet('live', 'offline')][string]$Mode = 'live', [string]$ParamsFileSha256, [string]$ControlParamsFileSha256,
+        $ParamsComparison = $null, $Validate = $null
     )
     Assert-IntendedEntries -Intended $Intended
     $ctlMap = ConvertTo-WhatIfLeafMap $ControlWhatIf
@@ -241,7 +269,10 @@ function New-WhatIfVerdict {
     }
     $deletes = @(@($fromCandidate.Deletes) + @($changed | Where-Object { $_.change -eq 'Delete' } | ForEach-Object { $_.resource }) | Sort-Object -Unique)
     $unintended = @($changed | Where-Object { -not $_.intended } | ForEach-Object { $_.resource })
-    $pass = ($deletes.Count -eq 0 -and $kv.Count -eq 0 -and $unintended.Count -eq 0)
+    # t/2211: what-if does not run the duplicate-resource check that create and validate run (release AK, t/2209), so a live
+    # verdict also needs `az deployment group validate` to pass on the candidate; $Validate is $null only in offline mode.
+    $validateOk = ($null -eq $Validate) -or [bool]$Validate.ok
+    $pass = ($deletes.Count -eq 0 -and $kv.Count -eq 0 -and $unintended.Count -eq 0 -and $validateOk)
     return [ordered]@{
         schemaVersion = 1
         kind = 'bicep-whatif-verdict'
@@ -259,6 +290,8 @@ function New-WhatIfVerdict {
             paramsFileSha256 = if ($ParamsFileSha256) { $ParamsFileSha256 } else { $null }
             controlParamsFileSha256 = if ($ControlParamsFileSha256) { $ControlParamsFileSha256 } else { $null }
         }
+        paramsComparison = $ParamsComparison
+        validate = $Validate
         counts = [ordered]@{ control = (Get-WhatIfCounts $ControlWhatIf); candidate = (Get-WhatIfCounts $CandidateWhatIf) }
         changedResources = $changed
         keyVaultTouched = ($kv.Count -gt 0)
@@ -395,7 +428,7 @@ if (-not $offline) { $prodRevision = Get-WiProdRevision -ResourceGroup $Resource
 if (-not $PSCmdlet.ShouldProcess("what-if of $Sha against prod (control $ControlSha)", "write $out")) { return }
 
 function Invoke-OneWhatIf {
-    param([string]$Commit, [string]$Tag, [string]$Params)
+    param([string]$Commit, [string]$Tag, [string]$Params, [switch]$Validate)
     $wt = Join-Path $root '.worktrees' "whatif-$($Commit.Substring(0, 8))-$Tag"
     $json = Join-Path ([IO.Path]::GetTempPath()) "whatif-$($Commit.Substring(0, 8))-$Tag.json"
     $priorEncoding = $env:PYTHONIOENCODING
@@ -413,6 +446,10 @@ function Invoke-OneWhatIf {
             New-ActionableError -Goal "Run the Bicep what-if for $Commit" -Problem "az exited 0 but its output is not a what-if result: $(Format-WiStderr $r.StdErr)" -Location 'Invoke-WhatIfVerdict.ps1' `
                 -NextSteps @('Re-run; check the az version and that the output was not cut off') -Throw
         }
+        if ($Validate) {
+            $v = Invoke-WiNative -Exe az -Arguments @('deployment', 'group', 'validate', '-g', $ResourceGroup, '-f', (Join-Path $wt 'deploy' 'azure' 'main.bicep'), '-p', "@$Params", '-o', 'json')
+            $script:ValidateResult = [ordered]@{ ran = $true; ok = ($v.Code -eq 0); exitCode = $v.Code; error = if ($v.Code -eq 0) { $null } else { Format-WiStderr $v.StdErr } }
+        }
         return $parsed
     } finally {
         if ($null -eq $priorEncoding) { Remove-Item Env:PYTHONIOENCODING -ErrorAction SilentlyContinue } else { $env:PYTHONIOENCODING = $priorEncoding }
@@ -424,10 +461,20 @@ function Invoke-OneWhatIf {
 if ($offline) {
     $ctl = Get-Content -LiteralPath $ControlWhatIfPath -Raw | ConvertFrom-Json -Depth 50
     $new = Get-Content -LiteralPath $CandidateWhatIfPath -Raw | ConvertFrom-Json -Depth 50
-    $mode = 'offline'; $paramsSha = $null; $ctlParamsSha = $null
+    $mode = 'offline'; $paramsSha = $null; $ctlParamsSha = $null; $paramsComparison = $null; $script:ValidateResult = $null
 } else {
+    $script:ValidateResult = $null
+    $paramsComparison = $null
+    if ($ControlParamsFile) {
+        $paramsComparison = Compare-WiParamsFiles -ControlFile $ControlParamsFile -CandidateFile $ParamsFile
+        if ($paramsComparison.differingKeys.Count -gt 0 -or $paramsComparison.onlyInControl.Count -gt 0) {
+            New-ActionableError -Goal 'Compare the control and candidate parameters files' `
+                -Problem "-ControlParamsFile must differ from -ParamsFile only by parameters the candidate adds; keys with a different value: $($paramsComparison.differingKeys -join ', '); keys only in the control file: $($paramsComparison.onlyInControl -join ', ')" `
+                -Location 'Invoke-WhatIfVerdict.ps1' -NextSteps @('Make every shared key identical in both files', 'Remove from the control file any key the candidate does not name') -Throw
+        }
+    }
     $ctl = Invoke-OneWhatIf -Commit $ControlSha -Tag 'ctl' -Params $(if ($ControlParamsFile) { $ControlParamsFile } else { $ParamsFile })
-    $new = Invoke-OneWhatIf -Commit $Sha -Tag 'new' -Params $ParamsFile
+    $new = Invoke-OneWhatIf -Commit $Sha -Tag 'new' -Params $ParamsFile -Validate
     $mode = 'live'
     $paramsSha = (Get-FileHash -LiteralPath $ParamsFile -Algorithm SHA256).Hash.ToLowerInvariant()
     $ctlParamsSha = if ($ControlParamsFile) { (Get-FileHash -LiteralPath $ControlParamsFile -Algorithm SHA256).Hash.ToLowerInvariant() } else { $null }
@@ -444,7 +491,7 @@ if ($st.Code -ne 0) {
 }
 
 $verdict = New-WhatIfVerdict -ControlWhatIf $ctl -CandidateWhatIf $new -Sha $Sha -ControlSha $ControlSha -ProdRevision $prodRevision `
-    -Author $Author -Ticket $Ticket -ResourceGroup $ResourceGroup -Intended $Intended -BlindSpots $blind -Now $Now -Mode $mode -ParamsFileSha256 $paramsSha -ControlParamsFileSha256 $ctlParamsSha
+    -Author $Author -Ticket $Ticket -ResourceGroup $ResourceGroup -Intended $Intended -BlindSpots $blind -Now $Now -Mode $mode -ParamsFileSha256 $paramsSha -ControlParamsFileSha256 $ctlParamsSha -ParamsComparison $paramsComparison -Validate $script:ValidateResult
 $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $out)
 ($verdict | ConvertTo-Json -Depth 20) | Set-Content -LiteralPath $out -Encoding utf8
 Write-Host "verdict $($verdict.verdict): $($verdict.changedResources.Count) changed resource(s), $($verdict.unintended.Count) unintended, $($verdict.deletes.Count) delete(s), key vault touched: $($verdict.keyVaultTouched). Written to $out"
