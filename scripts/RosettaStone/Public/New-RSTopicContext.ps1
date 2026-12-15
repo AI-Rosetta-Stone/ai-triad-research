@@ -68,8 +68,9 @@ function New-RSTopicContext {
     $copier = ${function:Copy-RSValue}
     $isValid = [string]::IsNullOrEmpty($ValidityProblem)
     $problem = [string]$ValidityProblem
-    # TaxonomyDir = PackRoot + the manifest's topic.taxonomyDir (PA t/2075#7); empty when the context has no PackRoot or the manifest names none.
-    $taxRel = if ($topic.Contains('taxonomyDir')) { [string]$topic['taxonomyDir'] } else { '' }
+    # TaxonomyDir = PackRoot + the manifest's topic.taxonomyDir (PA t/2075#7); empty only when the context has no PackRoot. A manifest that names none gets the schema's default,
+    # 'taxonomy' (topic.schema.json "default", and lib/topic's packDir.default), so a PowerShell and a TypeScript reader of the same manifest read the same directory (t/2220, t/2130 slice c).
+    $taxRel = if ($topic.Contains('taxonomyDir')) { [string]$topic['taxonomyDir'] } else { 'taxonomy' }
     # Containment (PA t/2075#12, #17): one check for every pack-relative directory the context holds; it never resolves outside the pack root.
     $taxonomyDir = Resolve-RSPackRelativeDir -Value $taxRel -PackRoot $PackRoot -Label 'topic.taxonomyDir' -Location 'New-RSTopicContext (topic.taxonomyDir)'
     $conflictsAbs = Resolve-RSPackRelativeDir -Value $ConflictsDir -PackRoot $PackRoot -Label 'ConflictsDir' -Location 'New-RSTopicContext (ConflictsDir)'

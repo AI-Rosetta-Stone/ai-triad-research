@@ -28,6 +28,7 @@ const hoisted = vi.hoisted(() => {
   process.env.AI_TRIAD_DATA_ROOT = root;
   return { root, handlers: new Map<string, (...a: unknown[]) => unknown>() };
 });
+const tfs = guardedFs(hoisted.root); // t/2240: every fixture write and delete is refused outside this test's temp root
 
 vi.mock('electron', () => ({
   ipcMain: { handle: (ch: string, fn: (...a: unknown[]) => unknown) => { hoisted.handlers.set(ch, fn); } },
@@ -41,6 +42,7 @@ vi.mock('../embeddings.js', () => ({ computeEmbeddings: vi.fn(), computeQueryEmb
 // temp root, and taxonomyHandlers binds the real (unmocked) fileIO + editMeta modules.
 import { registerTaxonomyHandlers } from '../ipc/taxonomyHandlers.js';
 import { resolveDataPath, loadDataConfig } from '../fileIO.js';
+import { guardedFs } from './tempRootGuard.js';
 
 let taxonomyDir: string;
 
@@ -52,13 +54,13 @@ function saveTaxonomyFile(pov: string, data: unknown): unknown {
 
 beforeEach(() => {
   taxonomyDir = resolveDataPath(loadDataConfig().taxonomy_dir);
-  fs.mkdirSync(taxonomyDir, { recursive: true });
+  tfs.mkdirSync(taxonomyDir, { recursive: true });
   hoisted.handlers.clear();
   registerTaxonomyHandlers(BUILTIN_AI_CONTEXT);
 });
 
 afterEach(() => {
-  fs.rmSync(hoisted.root, { recursive: true, force: true });
+  tfs.rmSync(hoisted.root, { recursive: true, force: true });
 });
 
 describe('save-taxonomy-file: superseded_by round-trips byte-identical (t/4424, t/4355 AC2)', () => {

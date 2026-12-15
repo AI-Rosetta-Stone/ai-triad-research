@@ -285,12 +285,20 @@ Describe 'New-RSTopicContext is built only from a valid manifest (t/2130 slice b
         $t | Should -BeLike '*Fix the manifest (see the topic schema, topic.schema.json)*'
         $t | Should -BeLike '*Or pass a valid fallback manifest together with -ValidityProblem, so the context is marked invalid for writes*'
     }
-    It 'a manifest without a taxonomyDir gives a context with an empty TaxonomyDir; with one, PackRoot plus it' {
+    It 'a manifest without a taxonomyDir gives the schema default, PackRoot plus taxonomy (as the TypeScript reader does); with one, PackRoot plus it; without a PackRoot, empty' {
         $m = script:Get-M; $m['topic'].Remove('taxonomyDir')
-        (New-RSTopicContext -Manifest $m -DataRoot 'd' -PackRoot 'C:/p').TaxonomyDir | Should -Be ''
+        (New-RSTopicContext -Manifest $m -DataRoot 'd' -PackRoot 'C:/p').TaxonomyDir | Should -Be ([System.IO.Path]::Combine('C:/p', 'taxonomy'))
+        (New-RSTopicContext -Manifest $m -DataRoot 'd').TaxonomyDir | Should -Be ''
         $m['topic']['taxonomyDir'] = 'a/b'
         (New-RSTopicContext -Manifest $m -DataRoot 'd' -PackRoot 'C:/p').TaxonomyDir | Should -Be ([System.IO.Path]::Combine('C:/p', 'a/b'))
         (New-RSTopicContext -Manifest $m -DataRoot 'd').TaxonomyDir | Should -Be ''
+    }
+    It 'the default directory is the one the topic schema declares, so a PowerShell and a TypeScript reader agree (t/2220)' {
+        $schema = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '..' 'taxonomy' 'schemas' 'topic.schema.json') | ConvertFrom-Json -AsHashtable -Depth 30
+        $default = $schema['properties']['topic']['properties']['taxonomyDir']['default']
+        $default | Should -Be 'taxonomy'
+        $m = script:Get-M; $m['topic'].Remove('taxonomyDir')
+        (New-RSTopicContext -Manifest $m -DataRoot 'd' -PackRoot 'C:/p').TaxonomyDir | Should -Be ([System.IO.Path]::Combine('C:/p', $default))
     }
     It 'a ConflictsDir that escapes the pack is refused naming the parameter and the command' {
         $e = try { $null = New-RSTopicContext -Manifest (script:Get-M) -DataRoot 'd' -PackRoot 'C:/p' -ConflictsDir '../x'; $null } catch { $_ }

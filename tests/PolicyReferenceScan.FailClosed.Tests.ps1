@@ -13,7 +13,11 @@
 #>
 
 BeforeAll {
+    # t/2238: point the data root at a throwaway directory BEFORE anything else, and prove it after the import (a mock that does not take must not reach real data).
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')
+    $script:IsoRoot = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
+    Assert-DataRootIsolated -Root $script:IsoRoot
     . (Join-Path $PSScriptRoot 'PolicyPovFixture.ps1')
 
     # skeptic.json: skp-target dropped pol-001 on re-extraction. safetyist.json: saf-1 still references
@@ -50,6 +54,10 @@ BeforeAll {
     function Get-Count([string]$Dir) {
         @((Get-Content -Raw (Join-Path $Dir 'policy_actions.json') | ConvertFrom-Json).policies | Where-Object id -eq 'pol-001')[0].member_count
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }
 
 Describe 'Policy reference scan fails closed (t/4065)' -Tag 'taxonomy' {

@@ -9,7 +9,11 @@
 # corpus-wide -Fix path; this file covers what's new.
 
 BeforeAll {
+    # t/2238: point the data root at a throwaway directory BEFORE anything else, and prove it after the import (a mock that does not take must not reach real data).
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')
+    $script:IsoRoot = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
+    Assert-DataRootIsolated -Root $script:IsoRoot
     . (Join-Path $PSScriptRoot 'PolicyPovFixture.ps1')
 
     # Writes skeptic.json + policy_actions.json into a fresh temp dir and returns the dir.
@@ -33,6 +37,10 @@ BeforeAll {
     }
     function Read-Registry([string]$Dir) { Get-Content -Raw (Join-Path $Dir 'policy_actions.json') | ConvertFrom-Json }
     function Read-Skeptic([string]$Dir) { Get-Content -Raw (Join-Path $Dir 'skeptic.json') | ConvertFrom-Json }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }
 
 Describe 'Update-PolicyRegistry -NodeId (t/4004 node-scoped registration)' -Tag 'taxonomy' {

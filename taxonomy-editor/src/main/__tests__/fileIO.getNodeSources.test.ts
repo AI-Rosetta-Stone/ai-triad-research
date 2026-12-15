@@ -19,10 +19,12 @@ const hoisted = vi.hoisted(() => {
   process.env.AI_TRIAD_DATA_ROOT = root;
   return { root };
 });
+const tfs = guardedFs(hoisted.root); // t/2240: every fixture write and delete is refused outside this test's temp root
 
 vi.mock('electron', () => ({ app: { getAppPath: () => process.cwd(), isPackaged: false } }));
 
 import { getNodeSources } from '../fileIO.js';
+import { guardedFs } from './tempRootGuard.js';
 
 let summariesDir: string;
 let sourcesDir: string;
@@ -35,24 +37,24 @@ function writeSummary(docId: string, nodeId: string, point = 'a point'): void {
       },
     },
   };
-  fs.writeFileSync(path.join(summariesDir, `${docId}.json`), JSON.stringify(summary));
+  tfs.writeFileSync(path.join(summariesDir, `${docId}.json`), JSON.stringify(summary));
 }
 
 function writeSourceMeta(docId: string, meta: Record<string, unknown>): void {
   const dir = path.join(sourcesDir, docId);
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'metadata.json'), JSON.stringify(meta));
+  tfs.mkdirSync(dir, { recursive: true });
+  tfs.writeFileSync(path.join(dir, 'metadata.json'), JSON.stringify(meta));
 }
 
 beforeEach(() => {
   summariesDir = path.join(hoisted.root, 'summaries');
   sourcesDir = path.join(hoisted.root, 'sources');
-  fs.mkdirSync(summariesDir, { recursive: true });
-  fs.mkdirSync(sourcesDir, { recursive: true });
+  tfs.mkdirSync(summariesDir, { recursive: true });
+  tfs.mkdirSync(sourcesDir, { recursive: true });
 });
 
 afterEach(() => {
-  fs.rmSync(hoisted.root, { recursive: true, force: true });
+  tfs.rmSync(hoisted.root, { recursive: true, force: true });
 });
 
 describe('getNodeSources (t/4342)', () => {

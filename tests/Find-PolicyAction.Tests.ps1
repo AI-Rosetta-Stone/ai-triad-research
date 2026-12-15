@@ -14,7 +14,11 @@
 #>
 
 BeforeAll {
+    # t/2238: point the data root at a throwaway directory BEFORE anything else, and prove it after the import (a mock that does not take must not reach real data).
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')
+    $script:IsoRoot = Enter-IsolatedDataRoot
     Import-Module "$PSScriptRoot/../scripts/AITriad/AITriad.psm1" -Force -WarningAction SilentlyContinue
+    Assert-DataRootIsolated -Root $script:IsoRoot
     Import-Module "$PSScriptRoot/../scripts/AIEnrich.psm1" -Force -WarningAction SilentlyContinue
     . (Join-Path $PSScriptRoot 'PolicyPovFixture.ps1')
 
@@ -37,6 +41,10 @@ BeforeAll {
     function Pol([string]$Id, [string]$Action, [int]$Count) {
         [ordered]@{ id = $Id; action = $Action; source_povs = @('skeptic'); member_count = $Count; status = 'active' }
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }
 
 Describe 'Find-PolicyAction' -Tag 'policy-registration' {

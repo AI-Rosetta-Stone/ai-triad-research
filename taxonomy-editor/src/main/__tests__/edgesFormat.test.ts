@@ -20,11 +20,13 @@ const H = vi.hoisted(() => {
   process.env.AI_TRIAD_DATA_ROOT = root;
   return { root };
 });
+const tfs = guardedFs(H.root); // t/2240: every fixture write and delete is refused outside this test's temp root
 
 vi.mock('electron', () => ({ app: { getAppPath: () => process.cwd(), isPackaged: false } }));
 
 // Imported AFTER the hoisted env + electron mock so activeTaxonomyDir resolves into the temp root.
 import { writeEdgesFile, writeJsonFileAtomic, resolveDataPath, loadDataConfig } from '../fileIO.js';
+import { guardedFs } from './tempRootGuard.js';
 
 // vitest runs with cwd = taxonomy-editor/; the golden fixture lives at the REPO ROOT
 // tests/fixtures/edges-format (shared across all writers), i.e. one level up.
@@ -34,9 +36,9 @@ let edgesDir: string;
 beforeAll(() => {
   // Same path writeEdgesFile targets: resolveDataPath(taxonomy_dir) under the temp data root.
   edgesDir = resolveDataPath(loadDataConfig().taxonomy_dir);
-  fs.mkdirSync(edgesDir, { recursive: true });
+  tfs.mkdirSync(edgesDir, { recursive: true });
 });
-afterAll(() => { fs.rmSync(H.root, { recursive: true, force: true }); });
+afterAll(() => { tfs.rmSync(H.root, { recursive: true, force: true }); });
 
 describe('edges.json hybrid write path (t/1942)', () => {
   it('writeEdgesFile round-trips the golden fixture byte-identically', () => {

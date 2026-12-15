@@ -16,6 +16,7 @@ const H = vi.hoisted(() => {
   process.env.AI_TRIAD_DATA_ROOT = root;
   return { root, extracted: [] as string[] };
 });
+const tfs = guardedFs(H.root); // t/2240: every fixture write and delete is refused outside this test's temp root
 
 vi.mock('electron', () => ({ app: { getAppPath: () => process.cwd(), isPackaged: false } }));
 vi.mock('../../../../lib/npy.js', () => ({
@@ -28,17 +29,18 @@ vi.mock('../../../../lib/npy.js', () => ({
 
 import { BUILTIN_AI_CONTEXT, BUILTIN_AI_MANIFEST, createTopicContext, type TopicManifest } from '../../../../lib/topic/index.js';
 import { getActiveTaxonomyDirPath, loadSyntheticCorpus, setActiveTaxonomyDir, loadSyntheticEmbeddings } from '../fileIO.js';
+import { guardedFs } from './tempRootGuard.js';
 
 let synth: string;
-const put = (name: string, body: string): void => { fs.mkdirSync(synth, { recursive: true }); fs.writeFileSync(path.join(synth, name), body); };
+const put = (name: string, body: string): void => { tfs.mkdirSync(synth, { recursive: true }); tfs.writeFileSync(path.join(synth, name), body); };
 
 beforeEach(() => {
   const dir = getActiveTaxonomyDirPath();
-  fs.rmSync(dir, { recursive: true, force: true });
+  tfs.rmSync(dir, { recursive: true, force: true });
   synth = path.join(dir, 'synthetic');
   H.extracted = [];
 });
-afterAll(() => { fs.rmSync(H.root, { recursive: true, force: true }); });
+afterAll(() => { tfs.rmSync(H.root, { recursive: true, force: true }); });
 
 describe('loadSyntheticCorpus: one corpus file per camp prefix (t/2192 characterisation)', () => {
   it.each(['acc', 'saf', 'skp'])('%s reads synthetic/corpus_%s.json', (prefix) => {
@@ -47,7 +49,7 @@ describe('loadSyntheticCorpus: one corpus file per camp prefix (t/2192 character
   });
 
   it('a prefix whose file is absent gives null', () => {
-    fs.mkdirSync(synth, { recursive: true });
+    tfs.mkdirSync(synth, { recursive: true });
     expect(loadSyntheticCorpus(BUILTIN_AI_CONTEXT, 'acc')).toBeNull();
   });
 
@@ -108,7 +110,7 @@ describe('loadSyntheticEmbeddings caches per data dir and prefix set (t/2192, CI
     const first = loadSyntheticEmbeddings(other);
     expect(Object.keys(first ?? {})).toEqual(['qrs-node', 'saf-node']);
     H.extracted = [];
-    fs.rmSync(synth, { recursive: true, force: true });
+    tfs.rmSync(synth, { recursive: true, force: true });
     expect(loadSyntheticEmbeddings(other)).toBe(first);
     expect(H.extracted).toEqual([]);
   });
@@ -137,8 +139,8 @@ describe('loadSyntheticEmbeddings: more camps than the built-in three, and a dif
       for (const p of ['acc', 'saf']) { put(`embeddings_${p}.npy`, 'x'); put(`index_${p}.json`, '{}'); }
       const a = loadSyntheticEmbeddings(BUILTIN_AI_CONTEXT);
       expect(Object.keys(a ?? {})).toEqual(['acc-node', 'saf-node']);
-      fs.mkdirSync(path.join(other, 'synthetic'), { recursive: true });
-      for (const p of ['skp']) { fs.writeFileSync(path.join(other, 'synthetic', `embeddings_${p}.npy`), 'x'); fs.writeFileSync(path.join(other, 'synthetic', `index_${p}.json`), '{}'); }
+      tfs.mkdirSync(path.join(other, 'synthetic'), { recursive: true });
+      for (const p of ['skp']) { tfs.writeFileSync(path.join(other, 'synthetic', `embeddings_${p}.npy`), 'x'); tfs.writeFileSync(path.join(other, 'synthetic', `index_${p}.json`), '{}'); }
       setActiveTaxonomyDir(otherName);
       H.extracted = [];
       const b = loadSyntheticEmbeddings(BUILTIN_AI_CONTEXT);
@@ -146,7 +148,7 @@ describe('loadSyntheticEmbeddings: more camps than the built-in three, and a dif
       expect(H.extracted).toEqual(['skp']);
     } finally {
       setActiveTaxonomyDir(path.basename(first));
-      fs.rmSync(other, { recursive: true, force: true });
+      tfs.rmSync(other, { recursive: true, force: true });
     }
   });
 });

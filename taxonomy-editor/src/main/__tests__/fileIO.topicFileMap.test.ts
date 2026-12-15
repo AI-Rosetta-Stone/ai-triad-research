@@ -16,6 +16,7 @@ const H = vi.hoisted(() => {
   process.env.AI_TRIAD_DATA_ROOT = root;
   return { root };
 });
+const tfs = guardedFs(H.root); // t/2240: every fixture write and delete is refused outside this test's temp root
 
 vi.mock('electron', () => ({ app: { getAppPath: () => process.cwd(), isPackaged: false } }));
 
@@ -29,13 +30,13 @@ const writeTaxonomyFile = (pov: string, data: unknown): void => writeTaxonomyFil
 const resolveSituationsFilePath = (): string => resolveSituationsFilePathFor(BUILTIN_AI_CONTEXT);
 
 let dir: string;
-const put = (name: string, body: unknown): void => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, name), JSON.stringify(body)); };
+const put = (name: string, body: unknown): void => { tfs.mkdirSync(dir, { recursive: true }); tfs.writeFileSync(path.join(dir, name), JSON.stringify(body)); };
 
 beforeEach(() => {
   dir = getActiveTaxonomyDirPath();
-  fs.rmSync(dir, { recursive: true, force: true });
+  tfs.rmSync(dir, { recursive: true, force: true });
 });
-afterAll(() => { fs.rmSync(H.root, { recursive: true, force: true }); });
+afterAll(() => { tfs.rmSync(H.root, { recursive: true, force: true }); });
 
 const CAMP_FILES: Record<string, string> = { accelerationist: 'accelerationist.json', safetyist: 'safetyist.json', skeptic: 'skeptic.json' };
 
@@ -46,7 +47,7 @@ describe('readTaxonomyFile / writeTaxonomyFile: one file per camp key (t/1971 ch
   });
 
   it.each(Object.entries(CAMP_FILES))('%s writes %s, pretty-printed with a trailing newline', (pov, file) => {
-    fs.mkdirSync(dir, { recursive: true });
+    tfs.mkdirSync(dir, { recursive: true });
     writeTaxonomyFile(pov, { marker: pov });
     expect(fs.readFileSync(path.join(dir, file), 'utf-8')).toBe(`${JSON.stringify({ marker: pov }, null, 2)}\n`);
     expect(fs.readdirSync(dir)).toEqual([file]);
@@ -99,7 +100,7 @@ describe('the situations file and its cross-cutting fallback (t/1971 characteris
   });
 
   it('with neither file it resolves to cross-cutting.json (the read then fails on that path)', () => {
-    fs.mkdirSync(dir, { recursive: true });
+    tfs.mkdirSync(dir, { recursive: true });
     expect(resolveSituationsFilePath()).toBe(path.join(dir, 'cross-cutting.json'));
     expect(() => readTaxonomyFile('situations')).toThrow();
   });
@@ -108,6 +109,7 @@ describe('the situations file and its cross-cutting fallback (t/1971 characteris
 // ── the context-swap proof (t/1971): the read is real, not the old literal ──
 import { BUILTIN_AI_MANIFEST, createTopicContext, type TopicManifest } from '../../../../lib/topic/index.js';
 import { taxonomyFileMapOf } from '../taxonomyFileMap.js';
+import { guardedFs } from './tempRootGuard.js';
 
 const swapped = createTopicContext({
   ...BUILTIN_AI_MANIFEST,
@@ -128,7 +130,7 @@ describe('the file map follows the topic context passed in (t/1971 context swap)
   });
 
   it("resolves 'situations' and its fallback from the context's file names", () => {
-    fs.mkdirSync(dir, { recursive: true });
+    tfs.mkdirSync(dir, { recursive: true });
     expect(resolveSituationsFilePathFor(swapped)).toBe(path.join(dir, 'misc.json'));
     put('misc.json', {});
     put('scenes.json', {});

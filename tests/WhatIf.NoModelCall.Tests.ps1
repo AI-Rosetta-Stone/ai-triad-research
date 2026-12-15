@@ -12,11 +12,19 @@
 #>
 
 BeforeAll {
+    # t/2238: point the data root at a throwaway directory BEFORE anything else, and prove it after the import (a mock that does not take must not reach real data).
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')
+    $script:IsoRoot = Enter-IsolatedDataRoot
     Import-Module "$PSScriptRoot/../scripts/AITriad/AITriad.psm1" -Force -WarningAction SilentlyContinue
+    Assert-DataRootIsolated -Root $script:IsoRoot
     Import-Module "$PSScriptRoot/../scripts/AIEnrich.psm1" -Force -WarningAction SilentlyContinue
     . (Join-Path $PSScriptRoot 'PolicyPovFixture.ps1')
 
     function script:Write-Json([string]$Path, $Obj) { Set-Content -LiteralPath $Path -Encoding utf8 -Value ($Obj | ConvertTo-Json -Depth 12) }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }
 
 Describe 'WhatIf makes no model call (t/1993)' -Tag 'unit' {
