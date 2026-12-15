@@ -8,6 +8,30 @@ $script:RSTopicReservedPrefixes = @('sit', 'pol', 'ent', 'org', 'cc', 'term')
 # Mirrors RESERVED_CAMP_KEYS in lib/topic/schema.ts (t/2206): situations, user and the ids of the tool tabs (TOOL_TAB_IDS).
 $script:RSTopicReservedCampKeys = @('situations', 'user', 'debate', 'chat', 'opeds', 'inquiry', 'taxonomy', 'conflicts', 'cruxes', 'summaries', 'validation', 'organizations')
 
+# Mirrors RESERVED_TAXONOMY_FILES in lib/topic/schema.ts (t/2222): the fixed names of the platform's own files in a taxonomy directory ('synthetic' is a directory). Compared without case.
+$script:RSTopicReservedTaxonomyFiles = @(
+    'edges.json',
+    '_archived_edges.json',
+    'edge_discovery_log.json',
+    'embeddings.json',
+    'interpretation_embeddings.json',
+    'entity_embeddings.json',
+    'synthetic',
+    'lineage_categories.json',
+    'entities.json',
+    'entity_mentions.json',
+    'entity_extraction_log.json',
+    'organizations.json',
+    'organization_edges.json',
+    'organization_stance_claims.json',
+    'source_evidence_index.json',
+    'source_index.json',
+    'similarity-cache.json',
+    'pov-tag-proposals.json',
+    'aggregated-cruxes.json',
+    'cc-to-sit-mapping.json'
+)
+
 function ConvertTo-RSTopicIssue {
     [CmdletBinding()]
     param([string]$Code, [string]$Path, [string]$Message)
@@ -73,6 +97,13 @@ function Test-RSTopicManifestCrossField {
     if ($Pol -and $Pol['enabled'] -eq $true) { $Files.Add(@{ Name = $Pol['file']; Path = 'modules.policyActions.file' }) }
     foreach ($i in @(Get-RSTopicDuplicateIndex @($Files | ForEach-Object { ([string]$_.Name).ToLowerInvariant() }))) {
         $Out.Add((ConvertTo-RSTopicIssue 'camp_file_duplicate' $Files[$i].Path "file name '$($Files[$i].Name)' is used twice in the taxonomy directory"))
+    }
+
+    # The platform's own fixed file names are not available to a camp, the situations files or the policy file (t/2222).
+    foreach ($F in $Files) {
+        if ($script:RSTopicReservedTaxonomyFiles -contains ([string]$F.Name).ToLowerInvariant()) {
+            $Out.Add((ConvertTo-RSTopicIssue 'taxonomy_file_reserved' $F.Path "file name '$($F.Name)' is a fixed platform file in the taxonomy directory (edges.json, embeddings.json, entities.json, ...)"))
+        }
     }
 
     # Pack paths (personas, variant personas, the examples file) must all differ.
