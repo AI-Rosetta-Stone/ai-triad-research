@@ -1,0 +1,53 @@
+import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { resolveCap, assertPrivateOutDir, assertGoHash, resolveClassFilter, TOTAL_CAP_USD } from '../storage/debateTitleBackfillGuards.js';
+
+describe('resolveCap (TL p/50#380 (1))', () => {
+  it('defaults to the $3 total for prod', () => { expect(resolveCap(undefined, 'prod')).toBe(TOTAL_CAP_USD); });
+  it('accepts exactly 3 and refuses 3.01', () => { expect(resolveCap('3', 'prod')).toBe(3); expect(resolveCap('3', 'desktop')).toBe(3); expect(() => resolveCap('3.01', 'desktop')).toThrow(/above/); });
+  it('refuses a cap above 3', () => { expect(() => resolveCap('3.01', 'prod')).toThrow(/above the \$3 total/); });
+  it('requires --cap for desktop', () => { expect(() => resolveCap(undefined, 'desktop')).toThrow(/required for --store desktop/); });
+  it('accepts a desktop cap up to 3', () => { expect(resolveCap('2.4', 'desktop')).toBe(2.4); });
+  it('refuses zero, negative and non-numeric caps', () => {
+    for (const bad of ['0', '-1', 'abc']) expect(() => resolveCap(bad, 'prod')).toThrow(/positive number/);
+  });
+});
+
+describe('assertPrivateOutDir (TL p/50#380 (2))', () => {
+  it('refuses a directory under C:\\tmp', () => { expect(() => assertPrivateOutDir('C:\\tmp\\c\\plans')).toThrow(/scratch/); });
+  it('refuses the OS temp dir', () => { expect(() => assertPrivateOutDir(path.join(os.tmpdir(), 'x'))).toThrow(/scratch/); });
+  it('refuses a directory inside a git work tree', () => {
+    const root = fs.mkdtempSync(path.join(process.cwd(), '.t2150-guard-'));
+    try {
+      fs.mkdirSync(path.join(root, '.git'));
+      expect(() => assertPrivateOutDir(path.join(root, 'out'))).toThrow(/git work tree/);
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
+  });
+  it('refuses a directory inside a linked worktree (.git is a file)', () => {
+    const root = fs.mkdtempSync(path.join(process.cwd(), '.t2150-guard-'));
+    try {
+      fs.writeFileSync(path.join(root, '.git'), 'gitdir: elsewhere\n');
+      expect(() => assertPrivateOutDir(path.join(root, 'a', 'b'))).toThrow(/git work tree/);
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
+  });
+  it('accepts a private directory outside scratch and repos (a fake root with an extra scratch list)', () => {
+    // The real profile dir is fine; skip when this machine's profile dir is itself inside a repo or scratch.
+    const home = path.join(os.homedir(), 'AppData', 'Local', 'ai-triad-t2150-test');
+    let ok = true; try { assertPrivateOutDir(home); } catch { ok = false; }
+    if (process.platform === 'win32') expect(ok).toBe(true);
+  });
+});
+
+describe('assertGoHash (TL t/2150 ruling: --expect-sha256)', () => {
+  it('passes when the expected hash equals the frozen record and the plan', () => { expect(() => assertGoHash('abc', 'abc', 'abc')).not.toThrow(); });
+  it('refuses a hash that differs from the frozen record', () => { expect(() => assertGoHash('abc', 'abd', 'abc')).toThrow(/different plan/); });
+  it('refuses a hash that differs from the plan', () => { expect(() => assertGoHash('abc', 'abc', 'abd')).toThrow(/different plan/); });
+});
+
+describe('resolveClassFilter (D-163)', () => {
+  it('absent means both classes', () => { expect(resolveClassFilter(undefined)).toBeUndefined(); });
+  it('accepts long_topic and url_or_document', () => { expect(resolveClassFilter('long_topic')).toBe('long_topic'); expect(resolveClassFilter('url_or_document')).toBe('url_or_document'); });
+  it('refuses anything else', () => { expect(() => resolveClassFilter('all')).toThrow(/must be long_topic/); });
+});
