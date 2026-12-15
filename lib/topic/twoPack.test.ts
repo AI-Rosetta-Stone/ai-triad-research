@@ -272,14 +272,39 @@ describe('the taxonomy of two packs loaded in one process (t/2202 part 2)', () =
     expect(b.situations.nodes[0].label).toContain('Orchard Trade');
   });
 
-  it('a camp key or prefix of the other pack, or of the AI pack, loads nothing here; the files the fixtures do not have are empty for BOTH packs', () => {
+  it('a camp key or prefix of the other pack, or of the AI pack, loads nothing here; the files the fixtures do not have are empty for both packs', () => {
     for (const [p, q] of [[A, B], [B, A]] as const) {
       const tax = loadTaxonomyFor(contextOf(p));
       for (const key of [...Object.keys(q.camps), ...aiKeys]) expect(tax.camps[key], key).toBeUndefined();
       expect(tax.edges ?? null, p.dir).toBeNull();
       expect(Object.keys(tax.embeddings ?? {}), p.dir).toEqual([]);
-      expect(tax.policyRegistry ?? [], p.dir).toEqual([]);
     }
+  });
+
+  it('the policy registry is the file each manifest names: pack B names trade-measures.json (and has a decoy policy_actions.json), pack A has the module off and reads none', () => {
+    const a = loadTaxonomyFor(contextOf(A));
+    const b = loadTaxonomyFor(contextOf(B));
+    expect(a.policyRegistry).toEqual([]);
+    expect(b.policyRegistry.map((p) => p.id)).toEqual(['pol-001', 'pol-002']);
+    expect(b.policyRegistry[1].source_povs).toEqual(['crt', 'brk']);
+    expect(contextOf(A).policyActionsFile()).toBeUndefined();
+    expect(contextOf(B).policyActionsFile()?.replace(/\\/g, '/')).toMatch(/pack-b\/taxonomy\/data\/trade-measures\.json$/);
+    // A loaded again after B still reads none: the registry is not carried between loads
+    expect(loadTaxonomyFor(contextOf(A)).policyRegistry).toEqual([]);
+  });
+
+  it('each taxonomy holds all of its own nodes and no others: allNodesById has 3 per camp plus the situations, per pack', () => {
+    for (const p of [A, B]) {
+      const tax = loadTaxonomyFor(contextOf(p));
+      const ids = [...(tax.allNodesById instanceof Map ? tax.allNodesById.keys() : Object.keys(tax.allNodesById))];
+      expect(ids.length, p.dir).toBe(Object.keys(p.camps).length * 3 + 2);
+    }
+  });
+
+  it('a path that leaves the pack is refused by the context before any read (assertPackPath)', () => {
+    expect(() => contextOf(A).resolve('../pack-b/topic.json')).toThrow();
+    expect(() => contextOf(A).resolve('/etc/passwd')).toThrow();
+    expect(contextOf(A).resolve('taxonomy/data/builder.json').replace(/\\/g, '/')).toContain('/pack-a/');
   });
 
   it('a folder the app has switched to is read from the pack of the context, and a folder outside the pack is refused', () => {

@@ -1,0 +1,5 @@
+{
+  "policies": [
+    {"id": "pol-999", "action": "Decoy: the fixed default name, which the manifest does not name", "source_povs": ["grw"]}
+  ]
+}

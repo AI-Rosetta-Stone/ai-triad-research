@@ -1,0 +1,6 @@
+{
+  "policies": [
+    {"id": "pol-001", "action": "Label orchard origin on every crate", "source_povs": ["grw"]},
+    {"id": "pol-002", "action": "Cap broker margins at harvest", "source_povs": ["crt", "brk"]}
+  ]
+}
