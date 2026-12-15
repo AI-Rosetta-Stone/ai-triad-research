@@ -6,7 +6,7 @@ import * as fileIO from '../storage/fileIO.js';
 import * as userContext from '../security/userContext.js';
 import { sha256Hex, type LeadImage } from '../../../../lib/debate/leadImage.js';
 import {
-  loadOwnDebateLeadImage, loadDebateLeadImageOfUser, loadCommunityDebateLeadImage, storeOwnDebateLeadImage, copyOwnLeadImageToCommunity,
+  loadOwnDebateLeadImage, loadDebateLeadImageOfUser, loadCommunityDebateLeadImage, storeOwnDebateLeadImage, copyLeadImageToCommunity,
 } from '../storage/debateLeadImage.js';
 
 class MemoryBackend implements StorageBackend {
@@ -67,20 +67,28 @@ describe('debate-level lead image storage', () => {
     await expect(as(ANON, () => storeOwnDebateLeadImage('d1', { bytes: PNG, contentType: 'image/png', width: 800, height: 400 }))).rejects.toMatchObject({ code: 'LEAD_IMAGE_ANON' });
     expect(uc.keys().sort()).toEqual([aliceKey, anonKey].sort()); // the refused write stored nothing new
   });
-  it('publishing copies the checked image beside the community debate, and the community read finds it', async () => {
+  it('publishing copies the SUBMITTER\'s image under the COMMUNITY id, called by someone else (an admin), and the community read finds it', async () => {
     const rec = await as(ALICE, () => storeOwnDebateLeadImage('d1', { bytes: PNG, contentType: 'image/png', width: 800, height: 400 }));
     const rec1 = { ...li('d1', PNG), ...rec };
-    expect(await as(ALICE, () => copyOwnLeadImageToCommunity('d1', rec1))).toBe(true);
-    expect(uc.keys().some(k => k.endsWith('community/debates/debate-d1.lead.png'))).toBe(true);
-    const c = await loadCommunityDebateLeadImage('d1', rec1);
+    const out = await as(BOB, () => copyLeadImageToCommunity('alice', 'd1', 'c9', rec1)); // Bob is the approving admin: not the owner
+    expect('record' in out && out.record.blob_key).toBe('debate-c9.lead.png');
+    expect('record' in out && out.record.sha256).toBe(rec1.sha256);
+    expect(uc.keys().some(k => k.endsWith('community/debates/debate-c9.lead.png'))).toBe(true);
+    expect(uc.keys().some(k => k.includes('community/debates/debate-d1.'))).toBe(false); // the owner's key never reaches community
+    const c = await loadCommunityDebateLeadImage('c9', (out as { record: LeadImage }).record);
     expect(Buffer.from(c!.bytes).equals(PNG)).toBe(true);
   });
-  it('publishing a debate with no stored image copies nothing; a damaged copy is never published', async () => {
-    expect(await as(ALICE, () => copyOwnLeadImageToCommunity('d1', li('d1', PNG)))).toBe(false);
+  it('a missing image gives skipped:missing; a changed or damaged one gives skipped:invalid and writes nothing; neither throws', async () => {
+    expect(await as(BOB, () => copyLeadImageToCommunity('alice', 'd1', 'c9', li('d1', PNG)))).toEqual({ skipped: 'missing' });
     const rec = await as(ALICE, () => storeOwnDebateLeadImage('d1', { bytes: PNG, contentType: 'image/png', width: 800, height: 400 }));
     const key = uc.keys().find(k => k.endsWith('/debate-d1.lead.png'))!;
-    uc.files.set(key, Buffer.concat([PNG, Buffer.from('tampered')]));
-    await expect(as(ALICE, () => copyOwnLeadImageToCommunity('d1', { ...li('d1', PNG), ...rec }))).rejects.toThrow();
+    uc.files.set(key, Buffer.concat([PNG, Buffer.from('replaced since the submit')]));
+    const out = await as(BOB, () => copyLeadImageToCommunity('alice', 'd1', 'c9', { ...li('d1', PNG), ...rec }));
+    expect(out).toMatchObject({ skipped: 'invalid' });
     expect(uc.keys().some(k => k.includes('community/debates'))).toBe(false);
+  });
+  it('refuses an unsafe owner id or community id (they become path segments)', async () => {
+    await expect(copyLeadImageToCommunity('../alice', 'd1', 'c9', li('d1', PNG))).rejects.toThrow(/storage user id/);
+    await expect(copyLeadImageToCommunity('alice', 'd1', '../c9', li('d1', PNG))).rejects.toThrow(/community debate id/);
   });
 });

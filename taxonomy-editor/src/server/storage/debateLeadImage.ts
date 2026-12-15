@@ -5,7 +5,7 @@
  */
 
 import { ActionableError } from '../../../../lib/debate/errors.js';
-import type { LeadImage, LeadImageBytes, LeadImageContentType } from '../../../../lib/debate/leadImage.js';
+import { leadImageBlobKey, type LeadImage, type LeadImageBytes, type LeadImageContentType } from '../../../../lib/debate/leadImage.js';
 import { resolveDataPath } from '../config.js';
 import { isAnonymousUser } from '../security/userContext.js';
 import { getUserContentBackend, assertSafeId } from './fileIO.js';
@@ -50,14 +50,30 @@ export async function storeOwnDebateLeadImage(
   return writeLeadImage(getUserContentBackend(), getDebatesDir(), { debateId, ...input });
 }
 
+/** What publishing a lead image gives back: the record to store with the community debate, or why there is none (the debate is published WITHOUT an image). */
+export type PublishedLeadImage = { record: LeadImage } | { skipped: 'missing' | 'invalid'; code?: string };
+
 /**
- * Publishing: copy the signed-in owner's checked image beside the published debate. Reads through the full check (so a damaged copy is never published), then
- * writes the same bytes under the same name. Returns false when the owner has no stored copy (publish without an image); throws on a bad copy. Community calls
- * this in its publish path, with the same `lead_image` it publishes (minus blob_key in any public projection).
+ * Publishing (t/2248, Community p/79#14): copy the SUBMITTER's image beside the published debate. The community debate has its OWN id, so the copy is written
+ * under `debate-<communityId>.lead.<ext>` and the returned record carries that blob_key (sha256, bytes and the rest unchanged); the owner's key never reaches
+ * community. The read is of the submitter's directory (`ownerUserId`), not the caller's: approval is usually done by an admin, later than the submit.
+ * It never blocks a publish: a missing image gives `{skipped:'missing'}`; an image that fails the checks (replaced or damaged since the submit: sha256, size,
+ * signature, key) gives `{skipped:'invalid', code}` and nothing is written. The caller publishes without `lead_image` and logs a WARN with the community id only.
+ * Any other error (the storage backend itself failing) is thrown.
  */
-export async function copyOwnLeadImageToCommunity(debateId: string, li: LeadImage): Promise<boolean> {
-  const own = await loadOwnDebateLeadImage(debateId, li);
-  if (own === null) return false;
-  await getUserContentBackend().writeBinaryFile(`${communityDebatesDir()}/${li.blob_key}`, Buffer.from(own.bytes));
-  return true;
+export async function copyLeadImageToCommunity(ownerUserId: string, ownerDebateId: string, communityId: string, li: LeadImage): Promise<PublishedLeadImage> {
+  assertSafeId(ownerDebateId, 'debate id');
+  assertSafeId(communityId, 'community debate id');
+  let own: LeadImageBytes | null;
+  try {
+    own = await readStoredLeadImage(getUserContentBackend(), debatesDirOfUser(ownerUserId), ownerDebateId, li);
+  } catch (err) { // telemetry — silent by design: an invalid owner image is returned as skipped; the caller logs the WARN with the community id
+    const code = err instanceof ActionableError ? err.code : undefined;
+    if (code !== undefined && (code.startsWith('LEAD_IMAGE_') || code.startsWith('lead_image_'))) return { skipped: 'invalid', code };
+    throw err;
+  }
+  if (own === null) return { skipped: 'missing' };
+  const blobKey = leadImageBlobKey(communityId, li.content_type);
+  await getUserContentBackend().writeBinaryFile(`${communityDebatesDir()}/${blobKey}`, Buffer.from(own.bytes));
+  return { record: { ...li, blob_key: blobKey } };
 }
