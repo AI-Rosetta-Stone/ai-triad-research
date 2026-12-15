@@ -123,11 +123,22 @@ jobs:
 
       - name: Install dependencies (frozen lockfile; a failure here is NOT RUN, never zero survivors)
         timeout-minutes: 10
+        env:
+          PACKET: ${{ needs.resolve.outputs.packet }}
         run: |
           mkdir -p "$RUNNER_TEMP/raw"
           set +e
-          pnpm install --frozen-lockfile --filter taxonomy-editor > "$RUNNER_TEMP/raw/install.log" 2>&1
-          echo $? > "$RUNNER_TEMP/raw/install.exit"
+          # t/2267: install the workspace package(s) the PACKET's tests run from (summary-viewer's own vitest, #7474), derived by the script from the packet and pnpm-workspace.yaml, not a fixed taxonomy-editor.
+          # An unusable packet is an install failure here (NOT RUN, with the reason in install.log); the last step of this job then fails the job red.
+          filters=$(node operations/devops/mutation-gate-install.mjs filters "$PACKET" 2> "$RUNNER_TEMP/raw/filters.err")
+          frc=$?
+          if [ "$frc" != "0" ]; then
+            { echo "mutation-gate-install could not derive the install filters (exit $frc):"; cat "$RUNNER_TEMP/raw/filters.err"; } > "$RUNNER_TEMP/raw/install.log"
+            echo 2 > "$RUNNER_TEMP/raw/install.exit"
+          else
+            pnpm install --frozen-lockfile $filters > "$RUNNER_TEMP/raw/install.log" 2>&1
+            echo $? > "$RUNNER_TEMP/raw/install.exit"
+          fi
           tail -n 5 "$RUNNER_TEMP/raw/install.log"
 
       - name: Run the mutation gate at the PR head
@@ -166,6 +177,14 @@ jobs:
           path: ${{ runner.temp }}/raw
           retention-days: 2
           if-no-files-found: warn
+
+      # t/2267 (TL p/9#1945): a packet whose package is not installed must turn this JOB red, not pass quietly as a NOT RUN. LAST step, after the raw account is uploaded and `if: always()`, so the report job
+      # still gets its account and posts its check (that job runs on `always()`); it never changes the gate step's own result. Exit 1 = a needed node_modules is missing, 2 = the packet is unusable.
+      - name: Fail the job when the packet's package is not installed
+        if: always()
+        env:
+          PACKET: ${{ needs.resolve.outputs.packet }}
+        run: node operations/devops/mutation-gate-install.mjs check "$PACKET"
 
   report:
     name: report
