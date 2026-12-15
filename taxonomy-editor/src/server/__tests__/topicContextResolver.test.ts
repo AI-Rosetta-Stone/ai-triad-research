@@ -8,6 +8,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createTopicContextResolver } from '../topicContextResolver.js';
+import { createTopicRegistry } from '../topicRegistry.js';
 import { BUILTIN_AI_MANIFEST } from '../../../../lib/topic/builtinAi.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -26,7 +27,11 @@ function rig(): Rig {
   const root = { value: 'D:/data-a' };
   const warns: { level: string; message: string }[] = [];
   const clock = { t: 1_000_000 };
+  // One derived topic (the built-in's id) whose data root is the live `root`: the shape every pre-F1 test ran with.
+  const registry = createTopicRegistry({ settingText: undefined, derived: () => ({ dataRoot: root.value, stateRoot: root.value }), builtinTopicId: BUILTIN_AI_MANIFEST.topic.id, warn: () => undefined });
   const make = (extra: { ttlMs?: number } = {}) => createTopicContextResolver({
+    registry,
+    builtinTopicId: BUILTIN_AI_MANIFEST.topic.id,
     getDataRoot: () => root.value,
     readFile: async (p, o) => { reads.push({ path: p, ...(o.ref === undefined ? {} : { ref: o.ref }) }); return store.get(p) ?? null; },
     fallback: BUILTIN_AI_MANIFEST,
@@ -76,9 +81,9 @@ describe('createTopicContextResolver (t/1969 S1b)', () => {
     await resolver.current();
     r.root.value = 'D:/data-b';
     await resolver.current();
-    expect(Object.keys(resolver.stats()).sort()).toEqual(['D:/data-a', 'D:/data-b']);
-    expect(resolver.stats()['D:/data-a'].main.reads).toBe(1);
-    expect(resolver.stats()['D:/data-b'].main.reads).toBe(1);
+    expect(Object.keys(resolver.stats()['ai-policy']).sort()).toEqual(['D:/data-a', 'D:/data-b']);
+    expect(resolver.stats()['ai-policy']['D:/data-a'].main.reads).toBe(1);
+    expect(resolver.stats()['ai-policy']['D:/data-b'].main.reads).toBe(1);
   });
 
   it('serves a loaded context for the ttl, then reads the manifest again', async () => {
@@ -105,7 +110,7 @@ describe('createTopicContextResolver (t/1969 S1b)', () => {
     const ctx = await resolver.current();
     expect(ctx.campKeys).toEqual(['accelerationist', 'safetyist', 'skeptic']);
     expect(r.warns.some((w) => w.level === 'error')).toBe(true);
-    expect(resolver.stats()['D:/data-a'].main.degraded).not.toBeNull();
+    expect(resolver.stats()['ai-policy']['D:/data-a'].main.degraded).not.toBeNull();
   });
 
   it('a cold start with an ABSENT manifest serves the fallback at WARN, not degraded', async () => {
@@ -114,7 +119,7 @@ describe('createTopicContextResolver (t/1969 S1b)', () => {
     const ctx = await resolver.current();
     expect(ctx.campKeys).toHaveLength(3);
     expect(r.warns.map((w) => w.level)).toEqual(['warn']);
-    expect(resolver.stats()['D:/data-a'].main.degraded).toBeNull();
+    expect(resolver.stats()['ai-policy']['D:/data-a'].main.degraded).toBeNull();
   });
 
   it('a manifest that goes bad after a good load keeps serving the last good context', async () => {
@@ -146,11 +151,112 @@ describe('createTopicContextResolver (t/1969 S1b)', () => {
   it('an unreachable store at a cold start serves the fallback with a WARN (an outage must not stop the server)', async () => {
     const warns: string[] = [];
     const resolver = createTopicContextResolver({
+      registry: createTopicRegistry({ settingText: undefined, derived: () => ({ dataRoot: 'D:/data-a', stateRoot: 'D:/data-a' }), builtinTopicId: BUILTIN_AI_MANIFEST.topic.id, warn: () => undefined }),
+      builtinTopicId: BUILTIN_AI_MANIFEST.topic.id,
       getDataRoot: () => 'D:/data-a', readFile: vi.fn(async () => { throw new Error('GitHub 503'); }),
       fallback: BUILTIN_AI_MANIFEST, mainRef: 'main', warn: (_l, m) => warns.push(m),
     });
     expect((await resolver.current()).campKeys).toHaveLength(3);
     expect(warns).toHaveLength(1);
+  });
+});
+
+/** A one-camp-different second topic: every id and every root differs from the AI pack's. */
+function energyManifest(): string {
+  const m = JSON.parse(AI_PACK) as { topic: { id: string; title: string }; camps: { id: string }[] };
+  m.topic = { ...m.topic, id: 'energy-policy', title: 'Energy policy' };
+  m.camps = m.camps.slice(0, 2);
+  return JSON.stringify(m);
+}
+const TWO_TOPICS = JSON.stringify({
+  default: 'ai-policy',
+  topics: [
+    { id: 'ai-policy', dataRoot: 'D:/data-a', stateRoot: 'D:/state-a' },
+    { id: 'energy-policy', dataRoot: 'D:/topics/energy', stateRoot: 'D:/topics-state/energy' },
+  ],
+});
+function twoTopicRig() {
+  const store = new Map<string, string>();
+  const warns: { level: string; message: string }[] = [];
+  const registry = createTopicRegistry({ settingText: TWO_TOPICS, derived: () => { throw new Error('not derived'); }, builtinTopicId: BUILTIN_AI_MANIFEST.topic.id, warn: () => undefined });
+  const resolver = createTopicContextResolver({
+    registry, builtinTopicId: BUILTIN_AI_MANIFEST.topic.id,
+    getDataRoot: () => 'D:/data-a',
+    readFile: async (p) => store.get(p) ?? null,
+    fallback: BUILTIN_AI_MANIFEST, mainRef: 'main', warn: (level, message) => warns.push({ level, message }),
+  });
+  return { store, warns, resolver };
+}
+
+describe('forTopic (t/2159 F1)', () => {
+  it('each listed topic resolves from its OWN root, and the default one is current()', async () => {
+    const r = twoTopicRig(); r.store.set('D:/data-a/topic.json', AI_PACK); r.store.set('D:/topics/energy/topic.json', energyManifest());
+    const ai = await r.resolver.forTopic('ai-policy'); const energy = await r.resolver.forTopic('energy-policy');
+    expect(ai.campKeys).toEqual(['accelerationist', 'safetyist', 'skeptic']);
+    expect(ai.packRoot).toBe('D:/data-a');
+    expect(energy.packRoot).toBe('D:/topics/energy');
+    expect(energy.campKeys).toHaveLength(2);
+    expect((await r.resolver.current()).packRoot).toBe('D:/data-a');
+  });
+
+  it('an id that is not in the list rejects with unknown_topic and never answers with the default topic', async () => {
+    const r = twoTopicRig(); r.store.set('D:/data-a/topic.json', AI_PACK);
+    for (const id of ['missing-topic', 'constructor', '__proto__', '', 'AI-POLICY']) {
+      await expect(r.resolver.forTopic(id)).rejects.toMatchObject({ code: 'unknown_topic' });
+    }
+  });
+
+  it('breaking the manifest of topic B never changes the context of topic A, and B never answers with the camps of A', async () => {
+    const r = twoTopicRig(); r.store.set('D:/data-a/topic.json', AI_PACK); r.store.set('D:/topics/energy/topic.json', '{ not json');
+    await expect(r.resolver.forTopic('energy-policy')).rejects.toBeDefined(); // fails closed: no fallback for a non-built-in topic
+    const a = await r.resolver.forTopic('ai-policy');
+    expect(a.campKeys).toEqual(['accelerationist', 'safetyist', 'skeptic']);
+    expect(a.packRoot).toBe('D:/data-a');
+  });
+
+  it('an ABSENT manifest for a non-built-in topic also fails closed, with no fallback context', async () => {
+    const r = twoTopicRig(); r.store.set('D:/data-a/topic.json', AI_PACK);
+    await expect(r.resolver.forTopic('energy-policy')).rejects.toBeDefined();
+    expect(r.warns.every(w => !/built-in fallback applies/.test(w.message) || false)).toBe(true);
+  });
+
+  it('the resolver exposes the registry it was built over, which callers use to read the settings of a topic', () => {
+    const r = twoTopicRig();
+    expect(r.resolver.registry.ids()).toEqual(['ai-policy', 'energy-policy']);
+    expect(r.resolver.registry.forTopic('energy-policy').dataRoot).toBe('D:/topics/energy');
+  });
+
+  it('current() is the DEFAULT topic of the list, not the first one', async () => {
+    const store = new Map<string, string>([['D:/topics/energy/topic.json', energyManifest()], ['D:/data-a/topic.json', AI_PACK]]);
+    const text = JSON.stringify({ default: 'energy-policy', topics: [
+      { id: 'ai-policy', dataRoot: 'D:/data-a', stateRoot: 'D:/state-a' }, { id: 'energy-policy', dataRoot: 'D:/topics/energy', stateRoot: 'D:/topics-state/energy' }] });
+    const resolver = createTopicContextResolver({
+      registry: createTopicRegistry({ settingText: text, derived: () => { throw new Error('no'); }, builtinTopicId: BUILTIN_AI_MANIFEST.topic.id, warn: () => undefined }),
+      builtinTopicId: BUILTIN_AI_MANIFEST.topic.id, getDataRoot: () => 'D:/topics/energy',
+      readFile: async (p) => store.get(p) ?? null, fallback: BUILTIN_AI_MANIFEST, mainRef: 'main', warn: () => undefined,
+    });
+    expect((await resolver.current()).packRoot).toBe('D:/topics/energy');
+    expect((await resolver.forTopic('ai-policy')).packRoot).toBe('D:/data-a');
+  });
+
+  it('two topic ids that ever meet on ONE root string never share a loader: the second does not inherit the AI fallback (Security p/93#447)', async () => {
+    const store = new Map<string, string>();
+    const registry = createTopicRegistry({ settingText: TWO_TOPICS, derived: () => { throw new Error('no'); }, builtinTopicId: BUILTIN_AI_MANIFEST.topic.id, warn: () => undefined });
+    // The default topic's live root (set-root) is pointed at the OTHER topic's root; that root has no manifest.
+    const resolver = createTopicContextResolver({
+      registry, builtinTopicId: BUILTIN_AI_MANIFEST.topic.id, getDataRoot: () => 'D:/topics/energy',
+      readFile: async (p) => store.get(p) ?? null, fallback: BUILTIN_AI_MANIFEST, mainRef: 'main', warn: () => undefined,
+    });
+    expect((await resolver.forTopic('ai-policy')).campKeys).toHaveLength(3); // the built-in topic may take the fallback
+    await expect(resolver.forTopic('energy-policy')).rejects.toBeDefined(); // another topic on the same root must still fail closed
+    const stats = resolver.stats();
+    expect(stats['ai-policy']['D:/topics/energy'].main.fallbacks).toBe(1);
+    expect(stats['energy-policy']['D:/topics/energy'].main.fallbacks).toBe(0); // its own loader, which has no fallback to take
+  });
+
+  it('the built-in fallback still stands in for the built-in topic when its manifest is absent', async () => {
+    const r = twoTopicRig();
+    expect((await r.resolver.forTopic('ai-policy')).campKeys).toHaveLength(3);
   });
 });
 

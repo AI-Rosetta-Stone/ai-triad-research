@@ -20,6 +20,12 @@
  *
  * The fallback manifest is an ARGUMENT: server.ts supplies the built-in at the edge, so this file imports nothing of the AI pack.
  *
+ * t/2159 (F1): the resolver is built over the site's topic registry. `forTopic(id)` resolves the context of one listed topic (an id that is
+ * not in the list is the registry's refusal, never the default), and `current()` is `forTopic(default)`. The DEFAULT topic's data root is
+ * still the live `getDataRoot()` (set-root, until C1a moves it into the registry's entry); any other topic reads its entry's `dataRoot`. The
+ * built-in manifest is the fallback ONLY for the built-in topic id: any other topic is loaded with no fallback, so an absent or invalid
+ * manifest fails that topic closed instead of answering with the AI camps (D1, t/2168).
+ *
  * KNOWN GAP, closed by S6 (one resolution gives the root and the context together): fileIO re-reads `getDataRoot()` on every call, so a job
  * that spans a set-root reads the new root's files with the old root's context. `ctx.packRoot` names the root a context was resolved for.
  */
@@ -28,14 +34,19 @@ import type { TopicContext } from '../../../lib/topic/context.js';
 import { createTopicLoader, type TopicLoader, type TopicLoaderStats, type TopicWarnLevel } from '../../../lib/topic/loader.js';
 import type { TopicReader } from '../../../lib/topic/reader.js';
 import type { TopicManifest } from '../../../lib/topic/schema.js';
+import type { TopicRegistry } from './topicRegistry.js';
 
 export interface TopicContextResolverOptions {
   /** The active data root, read on every call. */
   getDataRoot: () => string;
   /** Reads a file of the data store by FULL path and ref: the storage backend's readFile. Null = absent; a throw = unreachable. */
   readFile: (fullPath: string, opts: { ref?: string }) => Promise<string | null>;
-  /** The manifest served for "never loaded" (the app edge passes the built-in). */
+  /** The site's topic registry (t/2159): which topics exist and where each lives. */
+  registry: TopicRegistry;
+  /** The manifest served for "never loaded" for the BUILT-IN topic only (the app edge passes the built-in). */
   fallback: TopicManifest;
+  /** The id of the built-in topic, the only one the fallback may stand in for. */
+  builtinTopicId: string;
   /** The ref a handler's read is pinned to: the shared base data, never a user's session overlay (BASE_BRANCH_REF). */
   mainRef: string;
   warn: (level: TopicWarnLevel, message: string) => void;
@@ -45,10 +56,14 @@ export interface TopicContextResolverOptions {
 }
 
 export interface TopicContextResolver {
-  /** The context for the active data root. Call once per unit of work and pass the result down. */
+  /** The site's topic registry, for callers that need a topic's settings. */
+  readonly registry: TopicRegistry;
+  /** The context of the default topic, for the active data root. Call once per unit of work and pass the result down. */
   current(): Promise<TopicContext>;
-  /** Loader stats per data root then per ref, for the readiness detail (S7). */
-  stats(): Record<string, Record<string, TopicLoaderStats>>;
+  /** The context of one listed topic (t/2159). An id not in the list rejects with the registry's `unknown_topic` error. */
+  forTopic(id: string): Promise<TopicContext>;
+  /** Loader stats per topic id, then per data root, then per ref, for the readiness detail (S7). */
+  stats(): Record<string, Record<string, Record<string, TopicLoaderStats>>>;
 }
 
 /** A TopicReader over the storage backend for one data root: the pack path is joined under the root. The loader only ever asks for the constant topic.json, so there is no caller-chosen path to check. */
@@ -62,24 +77,38 @@ function readerForRoot(root: string, readFile: TopicContextResolverOptions['read
 }
 
 export function createTopicContextResolver(opts: TopicContextResolverOptions): TopicContextResolver {
-  const loaders = new Map<string, TopicLoader>();
-  const loaderFor = (root: string): TopicLoader => {
-    let loader = loaders.get(root);
+  // Keyed by topic id AND root (Security p/93#447): a loader's behaviour depends on the id (the built-in fallback or none), so two ids that
+  // ever resolved to one root string (only through the live set-root) must never share a loader.
+  const loaders = new Map<string, { topicId: string; root: string; loader: TopicLoader }>();
+  const loaderFor = (topicId: string, root: string): TopicLoader => {
+    const key = `${topicId}\u0000${root}`;
+    let loader = loaders.get(key)?.loader;
     if (!loader) {
       loader = createTopicLoader(readerForRoot(root, opts.readFile), {
         packRoot: root,
-        fallback: opts.fallback,
+        ...(topicId === opts.builtinTopicId ? { fallback: opts.fallback } : {}),
         mainRef: opts.mainRef,
         warn: opts.warn,
         ...(opts.now ? { now: opts.now } : {}),
         ...(opts.ttlMs !== undefined ? { ttlMs: opts.ttlMs } : {}),
       });
-      loaders.set(root, loader);
+      loaders.set(key, { topicId, root, loader });
     }
     return loader;
   };
+  const forTopic = async (id: string): Promise<TopicContext> => {
+    const topic = opts.registry.forTopic(id); // throws unknown_topic: never the default
+    const root = id === opts.registry.defaultId ? opts.getDataRoot() : topic.dataRoot;
+    return loaderFor(id, root).load();
+  };
   return {
-    current: () => loaderFor(opts.getDataRoot()).load(),
-    stats: () => Object.fromEntries([...loaders].map(([root, loader]) => [root, loader.stats()])),
+    registry: opts.registry,
+    forTopic,
+    current: () => forTopic(opts.registry.defaultId),
+    stats: () => {
+      const out: Record<string, Record<string, Record<string, TopicLoaderStats>>> = {};
+      for (const { topicId, root, loader } of loaders.values()) (out[topicId] ??= {})[root] = loader.stats();
+      return out;
+    },
   };
 }
