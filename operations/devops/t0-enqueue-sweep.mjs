@@ -45,7 +45,7 @@ import { liveEnqueueVerdict, readLivePR } from './live-pr-state.mjs';
 import { ejectedBatchVerdict, listMergeGroupRuns, listRunJobs, readJobLog } from './ejected-batch.mjs';
 import { allContextsFor } from './pr-contexts.mjs';
 import { designGateVerdict } from './design-gate.mjs';
-import { latestRoleVerdicts } from './role-review-verdicts.mjs';
+import { latestRoleVerdicts, requiresRefusalText, requiresVerdict } from './role-review-verdicts.mjs';
 import { BRANCH_PREFIX as REPIN_BRANCH_PREFIX, classifyRepinTier } from './docker/repin-tier.mjs';
 
 // t/309: the one file a re-pin PR may touch (check-base-pin-drift.yml's DOCKERFILE).
@@ -247,6 +247,11 @@ export function sharedSkipReason(pr, { declares, tierName, afterConflict = null 
         : `changes requested by ${role}`;
     }
     else if (design.applies && !design.pass) reason = 'awaiting Design gate';
+    else {
+      // t/2257: a `Requires: <role>` line in the PR description (or a Tech Lead approval's) that is not met yet holds the PR at any tier, as merge-approval does: skip it here instead of enqueueing a PR the queue would refuse.
+      const rq = requiresVerdict({ reviews: pr.reviews, headSha: pr.headRefOid, reviewerAppLogin: REVIEWER_APP_LOGIN, description: pr.body, includeApprovals: tierName !== 'T0' });   // same as merge-approval: at T0 only the description's own line holds the PR
+      if (!rq.ok) reason = `awaiting Requires: ${requiresRefusalText(rq, pr.headRefOid)}`;
+    }
   }
   if (!reason) {
     for (const name of REQUIRED_CONTEXTS) {
@@ -386,7 +391,7 @@ export function listOpenPRs(repo) {
       commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){pageInfo{hasNextPage endCursor} nodes{
         ${CONTEXT_FIELDS}}}}}}}
       files(first:100){pageInfo{hasNextPage} nodes{path}}
-      reviews(last:50){pageInfo{hasPreviousPage} nodes{body author{login} commit{oid} submittedAt}}
+      reviews(last:50){pageInfo{hasPreviousPage} nodes{body state author{login} commit{oid} submittedAt}}
       comments(last:50){pageInfo{hasPreviousPage} nodes{body author{login} createdAt lastEditedAt}}}}}}`;
   const prs = [];
   let cursor = null;
@@ -405,7 +410,7 @@ export function listOpenPRs(repo) {
         reviewDataError,
         files: (n.files?.nodes ?? []).map((f) => f.path),
         reviews: (n.reviews?.nodes ?? []).map((rv) => ({
-          body: rv.body, login: rv.author?.login ?? null, commitId: rv.commit?.oid ?? null, submittedAt: rv.submittedAt,
+          body: rv.body, state: rv.state ?? null, login: rv.author?.login ?? null, commitId: rv.commit?.oid ?? null, submittedAt: rv.submittedAt,
         })),
         comments: (n.comments?.nodes ?? []).map((c) => ({
           body: c.body, login: c.author?.login ?? null, createdAt: c.createdAt, updatedAt: c.lastEditedAt ?? null,

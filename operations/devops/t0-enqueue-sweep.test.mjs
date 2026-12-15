@@ -552,3 +552,36 @@ for (const [label, opts] of [['post', { failPost: true }], ['comment read', { fa
     assert.ok(logs.some((l) => /^WARN: #30: could not post the missing-Tier comment/.test(l)), logs.join('\n'));
   });
 }
+
+// ---- t/2257: the sweeps skip a PR whose description Requires line is not met yet -----------------------------------------------------------------------------------------
+test('t/2257: a green, idle T0 PR whose description says `Requires: Quality` is SKIPPED by the T0 sweep until the reviewer App has approved as Quality at the head', () => {
+  const body = 'Tier: T0\n\nFix a thing.\n\nRequires: Quality';
+  const unmet = selectT0Candidates([pr({ number: 90, body, reviews: [], comments: [] })], NOW);
+  assert.deepEqual(unmet.enqueue, []);
+  assert.match(unmet.skip[0].reason, /^awaiting Requires: the PR description or its Tech Lead approval says Requires: Quality; no reviewer-App approval at abc from: Quality/);
+  const met = selectT0Candidates([pr({ number: 91, body, reviews: [{ body: 'Approved (Quality): ok', state: 'APPROVED', login: APP, commitId: 'abc', submittedAt: '2026-11-09T14:30:00Z' }], comments: [] })], NOW);
+  assert.deepEqual(met.enqueue.map((e) => e.number), [91]);
+  // an approval at an old head, or one without state APPROVED, does not meet it
+  const old = selectT0Candidates([pr({ number: 92, body, reviews: [{ body: 'Approved (Quality): ok', state: 'APPROVED', login: APP, commitId: 'old', submittedAt: '2026-11-09T14:30:00Z' }], comments: [] })], NOW);
+  assert.deepEqual(old.enqueue, []);
+  const noState = selectT0Candidates([pr({ number: 93, body, reviews: [{ body: 'Approved (Quality): ok', login: APP, commitId: 'abc', submittedAt: '2026-11-09T14:30:00Z' }], comments: [] })], NOW);
+  assert.deepEqual(noState.enqueue, [], 'a review with no state is not an approval');
+});
+
+test('t/2257: a T0 PR with NO Requires line is enqueued as before; an unknown role in the line skips it', () => {
+  assert.deepEqual(selectT0Candidates([pr({ number: 94, reviews: [], comments: [] })], NOW).enqueue.map((e) => e.number), [94]);
+  const unknown = selectT0Candidates([pr({ number: 95, body: 'Tier: T0\n\nRequires: Platform Wizard', reviews: [], comments: [] })], NOW);
+  assert.deepEqual(unknown.enqueue, []);
+  assert.match(unknown.skip[0].reason, /Requires/);
+});
+
+test('t/2257: the open-PR query reads each review\'s `state` (the Requires check counts only APPROVED reviews)', () => {
+  const src = readFileSync(new URL('./t0-enqueue-sweep.mjs', import.meta.url), 'utf8');
+  assert.match(src, /reviews\(last:50\)\{pageInfo\{hasPreviousPage\} nodes\{body state author\{login\}/);
+  assert.match(src, /state: rv\.state \?\? null/);
+});
+
+test('t/2257: at T0 a Tech Lead approval\'s Requires line alone does not hold the PR in the sweep (as in merge-approval); only the description line does', () => {
+  const tl = { body: 'Approved (Tech Lead): ok\nRequires: Quality', state: 'APPROVED', login: APP, commitId: 'abc', submittedAt: '2026-11-09T14:30:00Z' };
+  assert.deepEqual(selectT0Candidates([pr({ number: 96, reviews: [tl], comments: [] })], NOW).enqueue.map((e) => e.number), [96]);
+});

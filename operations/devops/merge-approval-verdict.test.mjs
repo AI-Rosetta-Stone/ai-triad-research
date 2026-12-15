@@ -304,3 +304,50 @@ test('t/2254 (6): the T1 path is unchanged: Quality APPROVED + a Security CHANGE
   assert.match(blocked.detail, /^T1, changes-request outstanding from Security/);
   assert.equal(t1([review({ id: 26, body: 'Approved (Quality): fine' })]).ok, true);
 });
+
+// ---- t/2257: a `Requires: <role>` line in the PR DESCRIPTION holds the PR at ANY tier ---------------------------------------------------------------------------------
+test('t/2257 (1): a T0 PR whose DESCRIPTION says `Requires: Quality`, with no Quality approval at the head, FAILS rule B and says where the requirement came from', () => {
+  const r = ruleT1Approval(pr({ body: 'Tier: T0\n\nchore\n\nRequires: Quality' }));
+  assert.equal(r.ok, false);
+  assert.match(r.detail, /^T0, the PR description or its Tech Lead approval says Requires: Quality; no reviewer-App approval at aaaaaaaaa from: Quality/);
+});
+
+test('t/2257 (2): the same T0 PR with a reviewer-App `Approved (Quality)` at the head PASSES; an approval at an OLD head or from another role does not', () => {
+  const body = 'Tier: T0\n\nchore\n\nRequires: Quality';
+  assert.equal(ruleT1Approval(pr({ body, reviews: [review({ id: 30, body: 'Approved (Quality): fine' })] })).ok, true);
+  assert.equal(ruleT1Approval(pr({ body, reviews: [review({ id: 31, body: 'Approved (Quality): fine', commit: OLD })] })).ok, false);
+  assert.equal(ruleT1Approval(pr({ body, reviews: [review({ id: 32, body: 'Approved (Security): fine' })] })).ok, false);
+});
+
+test('t/2257 (3): a T0 PR with NO Requires line passes as today (and a prose sentence containing the word does not count)', () => {
+  assert.equal(ruleT1Approval(pr()).ok, true);
+  assert.equal(ruleT1Approval(pr({ body: 'Tier: T0\n\nThis change requires: Quality to look, informally.' })).ok, true);
+});
+
+test('t/2257 (4): an UNKNOWN role in a description Requires line REFUSES (never ignored) at T0; Second Opinion is left to consult-hold-guard and does not block here', () => {
+  const r = ruleT1Approval(pr({ body: 'Tier: T0\n\nRequires: Quality, Platform Wizard', reviews: [review({ id: 33, body: 'Approved (Quality): fine' })] }));
+  assert.equal(r.ok, false);
+  assert.match(r.detail, /naming a role this gate does not know \(Platform Wizard\)/);
+  assert.equal(ruleT1Approval(pr({ body: 'Tier: T0\n\nRequires: Second Opinion' })).ok, true);
+});
+
+test('t/2257 (5): a Dependabot-exempt no-Tier PR with a description Requires line is held too; once met it passes exempt', () => {
+  const base = { body: 'Bumps foo from 1.0.0 to 1.0.1.\n\nRequires: Security', headRefName: 'dependabot/npm_and_yarn/foo-1.0.1', files: [{ filename: 'scripts/requirements.txt' }], dependabot: DEPENDABOT_OK() };
+  const held = ruleT1Approval(pr(base));
+  assert.equal(held.ok, false);
+  assert.match(held.detail, /^no Tier line: Dependabot PR, exempt, the PR description or its Tech Lead approval says Requires: Security/);
+  assert.equal(ruleT1Approval(pr({ ...base, reviews: [review({ id: 34, body: 'Approved (Security): ok' })] })).ok, true);
+});
+
+test('t/2257 (6): at T1 a description Requires line also holds the PR (an approver from a T1 role alone is not enough)', () => {
+  const body = 'Tier: T1\n\nx\n\nRequires: Security';
+  const quality = review({ id: 35, body: 'Approved (Quality): fine' });
+  assert.equal(ruleT1Approval(pr({ body, reviews: [quality] })).ok, false);
+  assert.equal(ruleT1Approval(pr({ body, reviews: [quality, review({ id: 36, body: 'Approved (Security): ok', at: '2026-11-20T10:00:01Z' })] })).ok, true);
+});
+
+test('t/2257: the CHANGES_REQUESTED check (t/2254) still comes first at T0, and the whole verdict fails for an unmet description Requires', () => {
+  const r = ruleT1Approval(pr({ body: 'Tier: T0\n\nRequires: Quality', reviews: [CR_NAMED()] }));
+  assert.match(r.detail, /^T0, changes-request outstanding from Security/);
+  assert.equal(evaluatePullRequest(pr({ body: 'Tier: T0\n\nRequires: Quality' }), { tierConfig: TIER_CONFIG }).ok, false);
+});
