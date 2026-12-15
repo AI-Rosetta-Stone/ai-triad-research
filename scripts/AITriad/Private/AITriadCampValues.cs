@@ -72,3 +72,9 @@ public class AITriadCampCrossCuttingSituationsOrEmptyValues : AITriadCampValues
 {
     protected override string[] Extra() { return new string[] { "cross-cutting", "situations", "" }; }
 }
+
+// The camp keys plus the word 'all' (Get-IngestionPriority -POV, Get-TopicFrequency -POV: 'all' means no camp filter; t/1973 slice 6).
+public class AITriadCampOrAllValues : AITriadCampValues
+{
+    protected override string[] Extra() { return new string[] { "all" }; }
+}

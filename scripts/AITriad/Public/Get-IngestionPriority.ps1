@@ -47,7 +47,7 @@ function Get-IngestionPriority {
         [ValidateRange(1, 50)]
         [int]$TopN = 10,
 
-        [ValidateSet('accelerationist', 'safetyist', 'skeptic', 'all')]
+        [ValidateSet([AITriadCampOrAllValues])]
         [string]$POV = 'all',
 
         [Alias('OutputPath')]
