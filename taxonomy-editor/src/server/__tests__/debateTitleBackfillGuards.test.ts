@@ -69,6 +69,16 @@ describe('realpath of the out-dir (Security p/93#427, t/2207)', () => {
       expect(() => assertPrivateOutDir(path.join(link, 'out'))).toThrow(/scratch/);
     } finally { fs.rmSync(scratch, { recursive: true, force: true }); fs.rmSync(outside, { recursive: true, force: true }); }
   });
+  it.skipIf(!canLink())('a scratch root that is itself a link is realpath\'d: a path under its target is refused (Security p/52#213)', () => {
+    const target = fs.mkdtempSync(path.join(os.homedir(), '.t2150-root-target-'));
+    const holder = fs.mkdtempSync(path.join(os.homedir(), '.t2150-root-link-'));
+    try {
+      const rootLink = path.join(holder, 'scratchlink');
+      fs.symlinkSync(target, rootLink, 'junction');
+      // The fake scratch root is the LINK; the out-dir is written through the real target. Compared as written they differ.
+      expect(() => assertPrivateOutDir(path.join(target, 'out'), [rootLink])).toThrow(/scratch/);
+    } finally { fs.rmSync(target, { recursive: true, force: true }); fs.rmSync(holder, { recursive: true, force: true }); }
+  });
   it('re-appends a not-yet-created tail to the deepest existing real path', () => {
     const base = fs.mkdtempSync(path.join(os.homedir(), '.t2150-tail-'));
     try { expect(realpathOfDeepestExisting(path.join(base, 'a', 'b'))).toBe(path.join(fs.realpathSync(base), 'a', 'b')); }
@@ -95,5 +105,18 @@ describe('out-dir mode and profile (Security p/52#205)', () => {
     expect(() => assertUnderProfileOnWindows(path.join(home, 'x', 'out'), 'win32', home)).not.toThrow();
     expect(() => assertUnderProfileOnWindows(path.resolve(path.parse(home).root, 'elsewhere', 'out'), 'win32', home)).toThrow(/profile/);
     expect(() => assertUnderProfileOnWindows('/anywhere', 'linux', home)).not.toThrow();
+  });
+});
+
+describe('assertPrivateOutDir wires in the mode and profile guards (Quality p/17#279)', () => {
+  it.skipIf(process.platform !== 'win32')('win32: a folder outside the profile is refused through assertPrivateOutDir itself', () => {
+    expect(() => assertPrivateOutDir(path.join(path.parse(os.homedir()).root, 'ProgramData', 't2150x'))).toThrow(/profile/);
+  });
+  it.skipIf(process.platform === 'win32')('POSIX: an existing 0755 out-dir is refused through assertPrivateOutDir itself', () => {
+    const d = fs.mkdtempSync(path.join(os.homedir(), '.t2150-wire-'));
+    try {
+      fs.chmodSync(d, 0o755);
+      expect(() => assertPrivateOutDir(d)).toThrow(/mode/);
+    } finally { fs.rmSync(d, { recursive: true, force: true }); }
   });
 });
