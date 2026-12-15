@@ -118,7 +118,7 @@ function Get-RelevantTaxonomyNodes {
         [ValidateRange(1, 10)]
         [int]$SyntheticTopN = 3,
 
-        [ValidateSet('accelerationist', 'safetyist', 'skeptic', 'situations', '')]
+        [ValidateSet([AITriadCampSituationsOrEmptyValues])]
         [string[]]$POV = @(),
 
         [switch]$IncludeSituations = $true,

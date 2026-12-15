@@ -21,7 +21,8 @@ public class AITriadCampValues : IValidateSetValuesGenerator
         var camps = new List<string>();
         using (var ps = PowerShell.Create(RunspaceMode.CurrentRunspace))
         {
-            ps.AddScript("& (Get-Module AITriad) { (Get-TopicNodePrefixMap).CampKeys }");
+            // TopicReadQuiet: this read happens while a parameter is being bound, so a fallback WARN is parked for the next ordinary read instead of being lost (and spending the once-per-process WARN).
+            ps.AddScript("& (Get-Module AITriad) { $script:TopicReadQuiet = $true; try { (Get-TopicNodePrefixMap).CampKeys } finally { $script:TopicReadQuiet = $false } }");
             System.Collections.ObjectModel.Collection<PSObject> output;
             try
             {
@@ -77,4 +78,16 @@ public class AITriadCampCrossCuttingSituationsOrEmptyValues : AITriadCampValues
 public class AITriadCampOrAllValues : AITriadCampValues
 {
     protected override string[] Extra() { return new string[] { "all" }; }
+}
+
+// The camp keys plus the platform's reserved bucket name 'situations' (Repair-PovLineage -POV, Read-PovTaxonomyNodes -Pov; t/1973 slice 7).
+public class AITriadCampSituationsValues : AITriadCampValues
+{
+    protected override string[] Extra() { return new string[] { "situations" }; }
+}
+
+// The same, plus the empty string (Get-RelevantTaxonomyNodes -POV '' means no filter).
+public class AITriadCampSituationsOrEmptyValues : AITriadCampValues
+{
+    protected override string[] Extra() { return new string[] { "situations", "" }; }
 }

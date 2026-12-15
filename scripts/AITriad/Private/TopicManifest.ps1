@@ -128,6 +128,33 @@ function Get-AITriadTopicManifest {
 
 $script:TopicManifestReadCache = @{}
 $script:TopicManifestReadWarned = [System.Collections.Generic.HashSet[string]]::new()
+# A camp-parameter generator (AITriadCampValues.cs) reads the manifest while PowerShell is BINDING a parameter, where a warning goes nowhere the person sees and would also spend the
+# once-per-process WARN. It sets TopicReadQuiet: the WARN is parked in TopicReadPending and written by the next ordinary read (t/1973 slice 7: Read-PovTaxonomyNodes binds one inside Finalize-Summary).
+# A WARN parked with no later read in the session is not written until the next read of the manifest (in a later command of the same session); it is never dropped.
+$script:TopicReadQuiet = $false
+$script:TopicReadPending = [System.Collections.Generic.List[object]]::new()
+
+function Write-TopicReadWarning {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Key, [Parameter(Mandatory)][string]$Message)
+    if ($script:TopicManifestReadWarned.Contains($Key)) { return }
+    if ($script:TopicReadQuiet) {
+        if (-not @($script:TopicReadPending | Where-Object { $_.Key -eq $Key })) { $script:TopicReadPending.Add(@{ Key = $Key; Message = $Message }) }
+        return
+    }
+    [void]$script:TopicManifestReadWarned.Add($Key)
+    Write-Warning $Message
+}
+
+function Send-TopicPendingWarning {
+    # Writes the warnings a quiet read parked, once, at the first ordinary read.
+    [CmdletBinding()]
+    param()
+    if ($script:TopicReadQuiet) { return }
+    $Parked = @($script:TopicReadPending)
+    $script:TopicReadPending.Clear()
+    foreach ($P in $Parked) { if ($script:TopicManifestReadWarned.Add($P.Key)) { Write-Warning $P.Message } }
+}
 
 function ConvertTo-TopicManifestCopy {
     # A deep copy (JSON round trip) so a caller that edits what it got cannot change what a later read returns.
@@ -198,6 +225,7 @@ function Get-TopicNodePrefixMap {
     [CmdletBinding()]
     [OutputType([hashtable])]
     param([string]$DataRoot)
+    Send-TopicPendingWarning
     if (-not $DataRoot) { $DataRoot = Get-DataRoot }
     $Path = Join-Path $DataRoot 'topic.json'
     $Stamp = Get-TopicManifestFileStamp -Path $Path
@@ -235,6 +263,7 @@ function Get-AITriadTopicManifestForRead {
     [OutputType([hashtable])]
     # -DataRoot (and -Manifest on Get-TopicTaxonomyFileList) are an INTERIM, optional form: they become a required -TopicContext in phase 7 step 1 (PA t/1973#10).
     param([string]$DataRoot)
+    Send-TopicPendingWarning
     if (-not $DataRoot) { $DataRoot = Get-DataRoot }
     $Path = Join-Path $DataRoot 'topic.json'
     $Stamp = Get-TopicManifestFileStamp -Path $Path
@@ -248,7 +277,7 @@ function Get-AITriadTopicManifestForRead {
         $Warn = $null
         $Manifest = Get-AITriadTopicManifest -DataRoot $DataRoot -WarningVariable Warn -WarningAction SilentlyContinue
         # An ABSENT manifest falls back to the built-in AI pack: log it as a WARN, once per process and path (every fallback is logged, docs/error-handling.md).
-        foreach ($w in @($Warn)) { if ($script:TopicManifestReadWarned.Add("$Key|$w")) { Write-Warning ([string]$w) } }
+        foreach ($w in @($Warn)) { Write-TopicReadWarning -Key "$Key|$w" -Message ([string]$w) }
     }
     catch {
         $Msg = $_.Exception.Message
@@ -256,9 +285,7 @@ function Get-AITriadTopicManifestForRead {
         # A file this INSTALLATION should carry is missing (the topic schema, the built-in manifest): that is not the pack's fault, so it is not softened into "topic.json is invalid" (t/2124).
         # An unusable SCHEMA is the same kind of defect (t/2130, PA p/474#69): never softened into "topic.json is invalid".
         if ($Code -in @('install_file_missing', 'schema_unloadable') -or ($_.TargetObject -is [System.Collections.IDictionary] -and "$($_.TargetObject['ErrorType'])" -eq 'install_file_missing')) { throw }
-        if ($script:TopicManifestReadWarned.Add("$Key|invalid")) {
-            Write-Warning "ERROR: topic.json at '$Path' is invalid [$Code]; this read uses the built-in AI topic manifest. $(($Msg -split "`n" | Where-Object { $_ -match 'Error:|Problem' } | Select-Object -First 1))".TrimEnd()
-        }
+        Write-TopicReadWarning -Key "$Key|invalid" -Message "ERROR: topic.json at '$Path' is invalid [$Code]; this read uses the built-in AI topic manifest. $(($Msg -split "`n" | Where-Object { $_ -match 'Error:|Problem' } | Select-Object -First 1))".TrimEnd()
         $Manifest = Get-AITriadDefaultTopicManifest
     }
     $script:TopicManifestReadCache[$Path] = @{ Stamp = $Stamp; Manifest = $Manifest }
