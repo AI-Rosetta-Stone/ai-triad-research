@@ -214,6 +214,7 @@ export interface ElectronAPI {
   deleteDebateSession: (id: string) => Promise<void>;
   exportDebateToFile: (session: unknown, format?: string, exportOptions?: { includeTaxonomyRefs?: boolean; includeReasoning?: boolean }) => Promise<{ cancelled: boolean; filePath?: string }>;
   printBriefToPdf: (html: string) => Promise<{ cancelled: boolean; filePath?: string }>;
+  getDebateLeadImage: (debateId: string) => Promise<{ image: string } | null>;
   loadDebateComments: (debateId: string) => Promise<unknown>;
   saveDebateComments: (debateId: string, data: unknown) => Promise<void>;
   // Debate glossary, admin layer (t/1530); sharpened to the bridge types by t/1531.

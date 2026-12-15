@@ -649,6 +649,8 @@ export interface AppAPI {
   saveDebateDelta: (delta: DebateDelta) => Promise<{ newVersion: number }>;
   deleteDebateSession: (id: string) => Promise<void>;
   exportDebateToFile: (session: unknown, format?: 'json' | 'markdown' | 'text' | 'pdf' | 'package', exportOptions?: { includeTaxonomyRefs?: boolean; includeReasoning?: boolean }) => Promise<{ cancelled: boolean; filePath?: string }>;
+  /** t/2249: the debate's stored lead image as `image`, a data URI (desktop: IPC; web: GET /api/debates/:id/lead-image), or null when it has none. Attribution comes from the session's lead_image through leadImageCredit, not from here. */
+  getDebateLeadImage: (debateId: string) => Promise<{ image: string } | null>;
   loadDebateComments: (debateId: string) => Promise<unknown>;
   saveDebateComments: (debateId: string, data: unknown) => Promise<void>;
 
