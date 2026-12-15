@@ -10,7 +10,6 @@ $ErrorActionPreference = 'Stop'
 # Load modules
 $repoRoot = (Resolve-Path "$PSScriptRoot/../../..").Path
 Import-Module "$repoRoot/scripts/AITriad/AITriad.psm1" -Force
-Import-Module "$repoRoot/scripts/AIEnrich.psm1" -Force
 
 # Ensure Gemini key
 if (-not $env:GEMINI_API_KEY) {
