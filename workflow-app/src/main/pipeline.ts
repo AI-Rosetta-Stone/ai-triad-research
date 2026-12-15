@@ -204,18 +204,32 @@ export function getProjectRoot(): string {
   return resolveRepoRootForApp(__dirname, path.resolve(__dirname, '..', '..', '..', '..', '..', '..'));
 }
 
-export function getDataRoot(): string {
-  const projectRoot = getProjectRoot();
-  const configPath = path.join(projectRoot, '.aitriad.json');
+/**
+ * The data root. `AI_TRIAD_DATA_ROOT` wins whenever it is set (t/2226, as in taxonomy-editor, summary-viewer, the PowerShell module
+ * and AGENTS.md): the app's PowerShell steps inherit the variable, so its own git commit, push and restore must use the same folder.
+ * Otherwise `.aitriad.json`'s `data_root` when that folder exists, else `../ai-triad-data`. When the variable and the config both
+ * resolve to different existing folders, one WARN names both and the winner; none when they agree or only one is set.
+ */
+export function getDataRoot(
+  env: NodeJS.ProcessEnv = process.env,
+  projectRoot: string = getProjectRoot(),
+  warn: (message: string) => void = console.warn,
+): string {
+  let configRoot: string | null = null;
   try {
-    const config = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
+    const config = JSON.parse(fs.readFileSync(path.join(projectRoot, '.aitriad.json'), 'utf-8'));
     const resolved = path.resolve(projectRoot, config.data_root);
-    if (fs.existsSync(resolved)) return resolved;
-  } catch { /* fall through */ }
+    if (fs.existsSync(resolved)) configRoot = resolved;
+  } catch { /* no usable config: fall through */ }
 
-  if (process.env.AI_TRIAD_DATA_ROOT) {
-    return process.env.AI_TRIAD_DATA_ROOT;
+  const envRoot = env.AI_TRIAD_DATA_ROOT;
+  if (envRoot) {
+    if (configRoot && path.resolve(envRoot) !== path.resolve(configRoot)) {
+      warn(`WARN: workflow-app: AI_TRIAD_DATA_ROOT (${envRoot}) and .aitriad.json data_root (${configRoot}) differ; using AI_TRIAD_DATA_ROOT (t/2226).`);
+    }
+    return envRoot;
   }
+  if (configRoot) return configRoot;
 
   return path.resolve(projectRoot, '..', 'ai-triad-data');
 }
