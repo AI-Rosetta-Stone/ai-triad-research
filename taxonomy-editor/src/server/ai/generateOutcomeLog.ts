@@ -82,9 +82,12 @@ export function classifyError(err: unknown): { errorClass: ErrorClass; httpStatu
   return { errorClass: 'error', httpStatus: facts.status };
 }
 
-/** t/2237: the request path (no query string) of the call being served, or null outside a request. */
+const ROUTE_MAX = 100;
+
+/** t/2237: the request path (no query string) of the call being served, capped at ROUTE_MAX characters so a future
+ *  caller whose path holds an id cannot log a long one (Security p/93#443); null outside a request. */
 function currentRoute(): string | null {
-  try { return getRequestContext()?.path ?? null; } catch { return null; /* telemetry: silent by design */ }
+  try { return getRequestContext()?.path?.slice(0, ROUTE_MAX) ?? null; } catch { return null; /* telemetry: silent by design */ }
 }
 
 export function logGenerateOutcome(o: GenerateOutcome): void {

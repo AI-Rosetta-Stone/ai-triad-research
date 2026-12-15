@@ -70,6 +70,13 @@ describe('t/2237: the success line', () => {
     for (const s of ['PROMPT-TEXT-xyz', 'OUTPUT-TEXT-xyz', 'SECRET-KEY-abc']) expect(all).not.toContain(s);
   });
 
+  it('the route is capped at 100 characters', async () => {
+    callProviderMock().mockResolvedValue({ text: 'o', usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 } });
+    const long = '/api/ai/generate/' + 'x'.repeat(300);
+    await runWithRequestContext({ requestId: 'r2', method: 'POST', path: long }, () => generateText(PROMPT, 'gemini-flash', undefined, undefined, 'SECRET-KEY-abc'));
+    expect(L.info.mock.calls[0][0].route).toBe(long.slice(0, 100));
+  });
+
   it('outside a request the route is null, not missing', async () => {
     callProviderMock().mockResolvedValue({ text: 'o', usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 } });
     await generateText(PROMPT, 'gemini-flash', undefined, undefined, 'SECRET-KEY-abc');
