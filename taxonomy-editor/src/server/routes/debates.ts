@@ -23,6 +23,7 @@ import { getStateRoot } from '../config.js';
 import type { DebateDelta } from '../../../../lib/debate/types.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { redactAnonDiagnosticKeys } from './anonDiagnosticsRedact.js';
+import { keepStoredServerOwnedFields, dropServerOwnedFromDelta } from '../serverOwnedFields.js';
 import { anonDebateLimitsApply, stripAnonEmbeddings, refuseAnonDebateSave, refuseAnonDebatePatch, invalidateAnonDebateShape } from './anonDebateLimits.js';
 // t/2626: this static `import type` forces tsc to emit lib/debate/newsReport.js into the
 // build (rootDir=../ → dist/server/lib/debate/newsReport.js). newsReport is otherwise
@@ -166,7 +167,9 @@ export function registerDebatesRoutes(r: Router, _ctx: ServerCtx): void {
       // t/700: user content (debates/chats/community) lives in Azure Blob, keyed by
       // storageUserId — no GitHub session branch needed. Closing the github-api
       // rollback window (authorized e/19#28).
-      await fileIO.saveDebateSession(body, 'PUT /api/debates');
+      // t/2247: lead_image and lead_image_attempt are server-owned: what the client sent for them is dropped, the STORED ones are kept.
+      const stored = debateId ? await fileIO.loadDebateSession(debateId).catch(() => null) : null; // an unknown debate is simply new
+      await fileIO.saveDebateSession(keepStoredServerOwnedFields(body, stored), 'PUT /api/debates');
       invalidateAnonDebateShape(debateId);
       logAnonDebateSave(req, debateId); // t/927: the anonymous path has no save line of its own
 
@@ -220,7 +223,7 @@ export function registerDebatesRoutes(r: Router, _ctx: ServerCtx): void {
     inFlightDebateSaves.add(saveKey);
     const startedAt = Date.now();
     try {
-      const delta = body as DebateDelta;
+      const delta = dropServerOwnedFromDelta(body as DebateDelta); // t/2247: lead_image / lead_image_attempt are server-owned; the merge keeps the stored ones
       redactAnonDiagnosticKeys(delta, 'PATCH /api/debates/:id'); // t/1331
       stripAnonEmbeddings(delta, 'PATCH /api/debates/:id'); // t/1018 node embeddings only; diagnostics are kept (D-26, t/1331)
       // t/723: the same Quick Take check, on the server's own merge of the stored session and this delta. Both the
