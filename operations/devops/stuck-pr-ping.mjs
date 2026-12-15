@@ -209,6 +209,82 @@ export function holdLabelOf(pr) {
   return HOLD_LABELS.find((l) => names.has(l)) ?? null;
 }
 
+// ---- t/2268 (TL p/9#1948 + #1949, from t/2260): the HOLD NAG. Information only, never a gate, no escalation beyond the owner. ----
+// A PR that has carried `no-auto-enqueue` for one period (24 h; 7 days with a Held: line) draws a chat ping to its owner ("still held? remove the label, or add a `Held: <reason, ticket>` line to the description"). consult-hold, joint-gv and
+// Design's hold are NOT nagged (an owner is already waiting on each of them): HOLD_NAG_LABELS is the whole set. The existing 'deliberate hold, not pinged' skip for the STUCK alerts is unchanged.
+export const HOLD_NAG_LABELS = Object.freeze(['no-auto-enqueue']);
+// THE CADENCE (TL p/9#1951, Lead p/233#1484), THREE constants: the label set above and these two. WITHOUT a `Held:` line in the description: first ping once the label is HOLD_NAG_EVERY_MS old (24 h), then every 24 h until
+// the label goes or a Held: line appears. WITH a `Held:` line: no 24 h ping; the first ping at HOLD_NAG_HELD_EVERY_MS (7 days), then every 7 days. The description is re-read every run, so adding or removing the line changes the next ping.
+export const HOLD_NAG_EVERY_MS = 24 * 3600 * 1000;
+export const HOLD_NAG_HELD_EVERY_MS = 7 * 24 * 3600 * 1000;
+export const HOLD_HEADER = '**DevOps hold reminder** (automated, t/2268: information only, nothing is blocked or escalated by it; sent by the DevOps Worker\'s twice-daily reminder).';
+
+/** PURE. The first line of a PR description that starts `Held:` followed by non-empty text, or null. A prose sentence that merely contains the word does not count (same plain-line style as the Requires parser). */
+export function heldLineOf(body) {
+  for (const l of String(body ?? '').replace(/\r\n/g, '\n').split('\n')) {
+    const m = /^[ \t]*Held[ \t]*:[ \t]*(\S.*?)[ \t]*$/.exec(l);
+    if (m) return m[1];
+  }
+  return null;
+}
+
+/**
+ * PURE. When `label` was applied in the label episode STILL IN FORCE, from a PR's LABELED/UNLABELED timeline events (oldest first, as GitHub returns them): the createdAt of the latest LABELED event with no later UNLABELED
+ * for that label, or null (not labelled now, or the window shows no LABELED event for it: the age cannot be known, so it is never guessed).
+ */
+export function holdAppliedAt(events, label) {
+  let at = null;
+  for (const e of events ?? []) {
+    if (e?.label?.name !== label) continue;
+    if (e.__typename === 'LabeledEvent') at = e.createdAt ?? null;
+    else if (e.__typename === 'UnlabeledEvent') at = null;
+  }
+  return at;
+}
+
+export const holdKeyOf = (pr, label, appliedAt) => `#${pr.number}:hold:${label}@${appliedAt}`;
+
+/**
+ * PURE. Plans the hold nag. `items`: [{ pr: { number, title, body, isDraft, labels }, holds: [{ label, appliedAt }], owner: { to, why, fallback } }]; `ledger`: { keys }; `nowMs`.
+ * Returns { messages: [{ kind: 'hold', to, keys, body }], young, quiet, own, notHeldLabel } where `young` are holds younger than one period (24 h, or 7 days with a Held: line), `quiet` are holds already pinged within their cadence,
+ * `own` are holds whose owner is the sender (chat refuses a send to oneself). One message per owner listing their held PRs. Drafts are skipped.
+ */
+export function planHoldNags(items, ledger, nowMs) {
+  const keys = ledger?.keys ?? {};
+  const byOwner = new Map(); const young = []; const quiet = []; const own = [];
+  for (const it of items) {
+    if (it.pr.isDraft) continue;
+    const held = heldLineOf(it.pr.body);
+    for (const h of it.holds ?? []) {
+      if (!HOLD_NAG_LABELS.includes(h.label) || !h.appliedAt) continue;
+      const ageMs = nowMs - Date.parse(h.appliedAt);
+      const key = holdKeyOf(it.pr, h.label, h.appliedAt);
+      const row = { ...it, label: h.label, appliedAt: h.appliedAt, ageMs, key, held };
+      const wait = held ? HOLD_NAG_HELD_EVERY_MS : HOLD_NAG_EVERY_MS;   // the first ping at one period of age, then one ping per period
+      if (!(ageMs >= wait)) { young.push(row); continue; }
+      if (it.owner.to === SENDER) { own.push(row); continue; }
+      const seen = keys[key];
+      const last = seen ? Date.parse(seen.lastPingedAt ?? seen.firstPingedAt) : null;
+      if (seen && Number.isFinite(last) && nowMs - last < wait) { quiet.push({ ...row, lastPingedAt: new Date(last).toISOString(), wait }); continue; }
+      if (!byOwner.has(it.owner.to)) byOwner.set(it.owner.to, []);
+      byOwner.get(it.owner.to).push(row);
+    }
+  }
+  const hours = (ms) => (ms >= 48 * 3600 * 1000 ? `${Math.floor(ms / 86400000)} days` : `${Math.floor(ms / 3600000)} h`);
+  const messages = [];
+  for (const [to, list] of byOwner) {
+    list.sort((a, b) => a.pr.number - b.pr.number || a.label.localeCompare(b.label));
+    messages.push({
+      kind: 'hold', to, keys: list.map((x) => x.key),
+      body: [HOLD_HEADER, '', `${list.length} of your PRs ${list.length === 1 ? 'has' : 'have'} carried a hold label for a day or more:`,
+        ...list.map((x) => `- #${x.pr.number} ${x.pr.title}: \`${x.label}\` for ${hours(x.ageMs)}; ${x.held ? `description has a Held: line (${x.held.slice(0, 120)})` : 'no Held: line in the description'}${x.owner.fallback ? ` (${x.owner.why})` : ''}`),
+        '', 'Still held? Remove the label, or add one line `Held: <reason, ticket>` to the PR description so it is a stated hold. Add `Held: <reason, ticket>` to the PR description to stop daily reminders (a PR with a Held: line is asked again only after 7 days). Nothing is blocked or escalated by this message.'].join('\n'),
+    });
+  }
+  for (const l of [young, quiet, own]) l.sort((a, b) => a.pr.number - b.pr.number);
+  return { messages, young, quiet, own };
+}
+
 /**
  * t/904: blockers that arming or queueing a PR resolves. enqueue-pr removes `no-auto-enqueue` when it arms
  * a PR, and an `idle` / `approved-not-armed` alert raised before that stays on the same head, so neither the
@@ -289,7 +365,8 @@ export function recordSent(ledger, sent, nowMs) {
   const at = new Date(nowMs).toISOString();
   for (const m of sent) {
     for (const k of m.keys) {
-      if (m.kind === 'owner') next.keys[k] = { firstPingedAt: at, to: m.to };
+      if (m.kind === 'hold') next.keys[k] = { firstPingedAt: next.keys[k]?.firstPingedAt ?? at, lastPingedAt: at, to: m.to, count: (next.keys[k]?.count ?? 0) + 1 };   // t/2268: its own key shape, never an alert key
+      else if (m.kind === 'owner') next.keys[k] = { firstPingedAt: at, to: m.to };
       else next.keys[k] = { ...next.keys[k], escalatedAt: at };
     }
   }
@@ -343,6 +420,27 @@ export function readPrFacts(repo, numbers) {
   return facts;
 }
 
+/**
+ * t/2268. ONE GraphQL query (not one per PR): the OPEN PRs carrying a HOLD_NAG_LABELS label, with the label's LABELED/UNLABELED timeline events (last 100). Returns { prs: [{ pr, holds: [{ label, appliedAt }] }], truncated }.
+ * A label whose episode start is not in the window gets no `appliedAt` (its age is never guessed) and is logged by the caller.
+ */
+export function readHolds(repo) {
+  const [owner, name] = repo.split('/');
+  const fields = 'number title body headRefName headRefOid isDraft author{login} labels(first:50){nodes{name}} timelineItems(last:100, itemTypes:[LABELED_EVENT, UNLABELED_EVENT]){nodes{__typename ... on LabeledEvent{createdAt label{name}} ... on UnlabeledEvent{createdAt label{name}}}}';
+  const q = `query{repository(owner:"${owner}",name:"${name}"){pullRequests(states:OPEN, labels:${JSON.stringify([...HOLD_NAG_LABELS])}, first:100){pageInfo{hasNextPage} nodes{${fields}}}}}`;
+  const data = JSON.parse(gh(['api', 'graphql', '-f', `query=${q}`])).data.repository.pullRequests;
+  const prs = [];
+  for (const p of data.nodes ?? []) {
+    const labels = (p.labels?.nodes ?? []).map((l) => l.name);
+    const events = p.timelineItems?.nodes ?? [];
+    prs.push({
+      pr: { number: p.number, title: p.title, body: p.body, branch: p.headRefName, head: p.headRefOid, isDraft: p.isDraft, author: p.author?.login ?? '', labels },
+      holds: HOLD_NAG_LABELS.filter((l) => labels.includes(l)).map((label) => ({ label, appliedAt: holdAppliedAt(events, label) })),
+    });
+  }
+  return { prs, truncated: data.pageInfo?.hasNextPage === true };
+}
+
 export function parseArgs(argv) {
   const o = { send: false, json: false, repo: 'AI-Rosetta-Stone/ai-triad-research', daemon: 'http://127.0.0.1:7420', ledger: path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), '.local', 'share'), 'aitriad', 'stuck-pr-pings.json') };
   for (let i = 0; i < argv.length; i++) {
@@ -386,10 +484,8 @@ export async function run(o, deps = {}) {
   const known = await live();
   const MISSING = Symbol('missing');
   const ticketCache = new Map();
-  for (const n of numbers) {
-    const f = facts.get(n);
-    if (!f) continue;
-    const refs = citedTickets(f.pr);
+  const warmTickets = async (pr) => {
+    const refs = citedTickets(pr);
     for (const t of [...refs.primary, ...refs.body]) {
       if (ticketCache.has(t)) continue;
       try {
@@ -397,6 +493,10 @@ export async function run(o, deps = {}) {
         ticketCache.set(t, tk.assignee ? { id: tk.assignee.id, kind: tk.assignee.kind } : null);
       } catch { ticketCache.set(t, MISSING); }
     }
+  };
+  for (const n of numbers) {
+    const f = facts.get(n);
+    if (f) await warmTickets(f.pr);
   }
   const ticketAssignee = (t) => { const v = ticketCache.get(t); return v === MISSING || v === undefined ? undefined : v; };
   // Files are only looked up for a PR that cites no ticket and is not Dependabot (my-prs.mjs's rule):
@@ -470,6 +570,27 @@ export async function run(o, deps = {}) {
   for (const x of stale) log(`stale alert, not pinged: #${x.pr.number} \`${x.blocker.class}\` raised at ${x.blocker.sha.slice(0, 9)}, head is now ${x.pr.head.slice(0, 9)} (owner would be ${x.owner.to}).`);
   for (const x of vehicle) log(`would be refused by the landing-vehicle check (${x.vehicleHold}), not pinged: #${x.pr.number} \`${x.blocker.class}\` on ${x.pr.branch} (owner ${x.owner.to}).`);
   for (const x of own) log(`owner is the sender, not pinged: #${x.pr.number} \`${x.blocker?.class ?? 'unknown'}\` (${x.owner.why}).`);
+
+  // t/2268: the hold nag. Its own read (open PRs labelled HOLD_NAG_LABELS), its own ledger keys, its own messages; a failure here is a WARN and never blocks the stuck-PR pings above.
+  let holdMessages = [];
+  try {
+    const { prs: heldPrs, truncated } = (deps.readHolds ?? readHolds)(o.repo);
+    if (truncated) log('WARN: more than 100 open PRs carry a hold-nag label; only the first 100 were read.');
+    const holdItems = [];
+    for (const h of heldPrs) {
+      if (h.holds.some((x) => !x.appliedAt)) log(`WARN: #${h.pr.number} carries a hold-nag label whose LABELED event is outside the last 100 timeline events; that hold is not nagged (its age is not guessed).`);
+      await warmTickets(h.pr);
+      holdItems.push({ ...h, owner: resolveOwner(h.pr, { ticketAssignee, fileOwners: await fileOwnersFor(h.pr), known, warn: log }) });
+    }
+    const plan = planHoldNags(holdItems, ledger, nowMs);
+    holdMessages = plan.messages;
+    for (const x of plan.young) log(`hold \`${x.label}\` on #${x.pr.number} is ${Math.floor(x.ageMs / 3600000)} h old, under its period (${x.held ? '7 d, has Held: line' : '24 h'}); not pinged.`);
+    for (const x of plan.quiet) log(`hold \`${x.label}\` on #${x.pr.number} was pinged at ${x.lastPingedAt}, within its period; not pinged.`);
+    for (const x of plan.own) log(`hold \`${x.label}\` on #${x.pr.number}: owner is the sender, not pinged (${x.owner.why}).`);
+  } catch (e) {
+    log(`WARN: the hold-nag pass failed (${String(e.message).split('\n')[0]}); the stuck-PR pings are unaffected.`);
+  }
+  messages.push(...holdMessages);
 
   const sent = [];
   const failed = [];
