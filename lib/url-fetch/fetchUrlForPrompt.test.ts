@@ -127,6 +127,25 @@ describe('isPrivateIp', () => {
   it('keeps global IPv6 unblocked', () => {
     expect(isPrivateIp('2001:4860:4860::8888')).toBe(false);
   });
+
+  // t/2208 (Security t/2121 p/102#826): tunnelling and reserved IPv6 prefixes that carry or hide another address.
+  it.each([
+    ['2002::/16 (6to4)', ['2002::', '2002:808:808::1', '2002:7f00:1::', '2002:ffff:ffff:ffff:ffff:ffff:ffff:ffff', '2002:0000::1', '2002:A00:1::1']],
+    ['2001::/32 (Teredo)', ['2001::', '2001:0:4136:e378:8000:63bf:3fff:fdd2', '2001:0000::1', '2001:0:0:0:0:0:0:1', '2001::1', '2001:0:ffff:ffff:ffff:ffff:ffff:ffff']],
+    ['fe80::/10 (link-local, past fe80::) and fec0::/10 (site-local)', ['fe90::1', 'febf::1', 'fe80:0:0:0:1::1', 'fec0::1', 'fec0::', 'fed0::1', 'feff:ffff:ffff:ffff:ffff:ffff:ffff:ffff', 'FEC0::1', 'fef0:0:0:1::5']],
+    ['100::/64 (discard)', ['100::', '100::1', '100:0:0:0:ffff:ffff:ffff:ffff', '0100::1', '100:0:0:0::2']],
+  ])('blocks %s', (_name, addrs) => { for (const a of addrs) expect(isPrivateIp(a), a).toBe(true); });
+
+  it('does not block the public addresses next to those prefixes', () => {
+    for (const a of [
+      '2001:1::1', '2001:4860:4860::8888', '2001:db8::1' /* documentation range: not in this change */, '2003::1', '2001:ffff::1', '2600:1f18::1', '2606:4700:4700::1111',
+      '2000::1', 'fe7f::1' /* fe80::/10 ends at febf; fe7f is below it */, '100:0:0:1::1', '101::1', '1::1', '200::1', '2a00:1450:4001:81b::200e', '8.8.8.8',
+    ]) expect(isPrivateIp(a), a).toBe(false);
+  });
+
+  it('text that is not a complete IPv6 address is never taken for a blocked prefix (a lookup does not return it)', () => {
+    for (const a of ['2002:1:2', '2002:1:2:3:4:5:6:7:8', 'fec0:1:2:3:4:5:6:7::', '2001:0::0::1', 'fec0:zz::1', '2002:1:2:3:4:5:6']) expect(isPrivateIp(a), a).toBe(false);
+  });
 });
 
 // ── fetchUrlForPrompt integration tests ───────────────────────────────────
@@ -279,6 +298,43 @@ describe('fetchUrlForPrompt', () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.reason).toBe('ssrf-blocked');
+  });
+
+  // ── Bracketed IPv6 literal hosts (t/2208, interim for Node CVE-143943 until release AL) ──
+
+  const IPV6_LITERALS = ['http://[::1]/', 'https://[2606:4700:4700::1111]/', 'https://[2606:4700:4700::1111]:8443/x?y=1', 'http://[::ffff:8.8.8.8]/', 'http://[2001:db8::1]/', 'https://[fe80::1]/'];
+
+  it.each(IPV6_LITERALS)('refuses the bracketed IPv6 literal %s as ssrf-blocked, before any DNS lookup or request', async (url) => {
+    const lookup = vi.spyOn(dnsPromises, 'lookup');
+    try {
+      // an allow-everything checkAddress: the refusal must not depend on the address check
+      const result = await fetchUrlForPrompt(url, { checkAddress: () => false });
+      expect(result).toEqual({ ok: false, reason: 'ssrf-blocked' });
+      expect(lookup).not.toHaveBeenCalled();
+    } finally { lookup.mockRestore(); }
+  });
+
+  it.each(IPV6_LITERALS)('the binary path refuses %s too', async (url) => {
+    const result = await fetchUrlForPromptBinary(url, { checkAddress: () => false });
+    expect(result).toEqual({ ok: false, reason: 'ssrf-blocked' });
+  });
+
+  it('a redirect to a bracketed IPv6 literal is refused on that hop', async () => {
+    ({ url: baseUrl, server } = await startServer((_req, res) => {
+      res.writeHead(302, { Location: 'https://[2606:4700:4700::1111]/' });
+      res.end();
+    }));
+    const result = await fetchUrlForPrompt(baseUrl, { checkAddress: () => false });
+    expect(result).toEqual({ ok: false, reason: 'ssrf-blocked' });
+  });
+
+  it('a hostname that merely contains colons or brackets in the path or query is not refused (http://localhost-ish host, [x] in the query)', async () => {
+    ({ url: baseUrl, server } = await startServer((_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'text/plain' });
+      res.end('ok');
+    }));
+    const result = await fetchUrlForPrompt(`${baseUrl}/a[b]?q=[::1]`, { checkAddress: () => false });
+    expect(result.ok).toBe(true);
   });
 
   // ── Error cases ───────────────────────────────────────────────────────

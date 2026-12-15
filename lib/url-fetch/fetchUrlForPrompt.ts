@@ -77,6 +77,51 @@ function isIpv4CompatibleV6(lower: string): boolean {
   return /^::\d{1,3}(\.\d{1,3}){3}$/.test(lower) || /^::[0-9a-f]{1,4}(:[0-9a-f]{1,4})?$/.test(lower);
 }
 
+/**
+ * The eight 16-bit groups of an IPv6 text address ('::' expanded), or undefined when it is not plain hex groups (an embedded dotted quad is not expanded:
+ * the IPv4-mapped forms were collapsed by normalizeIp, and the other dotted forms are caught by isIpv4CompatibleV6).
+ */
+function ipv6Groups(lower: string): number[] | undefined {
+  const halves = lower.split('::');
+  if (halves.length > 2) return undefined;
+  const side = (t: string): number[] | undefined => {
+    if (t === '') return [];
+    const g = t.split(':');
+    return g.every((x) => /^[0-9a-f]{1,4}$/.test(x)) ? g.map((x) => parseInt(x, 16)) : undefined;
+  };
+  const head = side(halves[0]); const tail = halves.length === 2 ? side(halves[1]) : [];
+  if (!head || !tail) return undefined;
+  if (halves.length === 1) return head.length === 8 ? head : undefined;
+  const fill = 8 - head.length - tail.length;
+  return fill < 1 ? undefined : [...head, ...new Array<number>(fill).fill(0), ...tail];
+}
+
+/**
+ * The tunnelling and reserved IPv6 prefixes that carry or hide another address (t/2208, Security t/2121 p/102#826): 6to4 2002::/16 (embeds an IPv4 address
+ * that relays toward it), Teredo 2001::/32, deprecated site-local fec0::/10 (checked together with the whole link-local fe80::/10, since the older startsWith('fe80:') covered only fe80::), and the discard prefix 100::/64. Compared on the expanded groups, so '2001:0:0:..',
+ * '2001::' and '2001:0000::1' are one prefix.
+ */
+function isReservedIpv6Prefix(lower: string): boolean {
+  const g = ipv6Groups(lower);
+  if (!g) return false;
+  if (g[0] === 0x2002) return true;                                  // 6to4
+  if (g[0] === 0x2001 && g[1] === 0) return true;                    // Teredo
+  if (g[0] >= 0xfe80 && g[0] <= 0xfeff) return true;                 // link-local fe80::/10 (whole /10, febf included) and site-local fec0::/10
+  return g[0] === 0x0100 && g[1] === 0 && g[2] === 0 && g[3] === 0;  // discard 100::/64
+}
+
+/** The IPv6 half of isPrivateIp, on a lower-cased, normalized address. */
+function isBlockedIpv6(lower: string): boolean {
+  if (isIpv4CompatibleV6(lower)) return true;       // t/467: ::/96 (deprecated)
+  if (lower === '::1') return true;                 // loopback
+  if (lower === '::') return true;                  // unspecified
+  if (lower.startsWith('fe80:')) return true;       // link-local
+  if (lower.startsWith('fc') || lower.startsWith('fd')) return true; // ULA
+  if (lower.startsWith('ff')) return true;          // multicast
+  if (lower.startsWith('64:ff9b:')) return true;   // NAT64
+  return isReservedIpv6Prefix(lower);
+}
+
 export function isPrivateIp(ip: string): boolean {
   const norm = normalizeIp(ip);
 
@@ -100,15 +145,7 @@ export function isPrivateIp(ip: string): boolean {
   }
 
   // IPv6 checks (after normalization, mapped addresses are already IPv4 above)
-  const lower = norm.toLowerCase();
-  if (isIpv4CompatibleV6(lower)) return true;       // t/467: ::/96 (deprecated)
-  if (lower === '::1') return true;                 // loopback
-  if (lower === '::') return true;                  // unspecified
-  if (lower.startsWith('fe80:')) return true;       // link-local
-  if (lower.startsWith('fc') || lower.startsWith('fd')) return true; // ULA
-  if (lower.startsWith('ff')) return true;          // multicast
-  if (lower.startsWith('64:ff9b:')) return true;   // NAT64
-  return false;
+  return isBlockedIpv6(norm.toLowerCase());
 }
 
 // ── IP-pinned HTTP request (TL change #2) ─────────────────────────────────
@@ -206,6 +243,17 @@ export async function htmlToText(html: string): Promise<{ text: string; title: s
 interface RawFetchOk { ok: true; bytes: Buffer; contentType: string; finalUrl: string }
 type RawFetchResult = RawFetchOk | { ok: false; reason: UrlFetchFailureReason; status?: number };
 
+/**
+ * Why a hop's URL is refused before any DNS lookup, or undefined. Not http(s): 'network'. A bracketed IPv6 literal host ('[2606:4700::1111]'): 'ssrf-blocked',
+ * on every hop including redirect targets (t/2208, Security t/2121#27). new URL() keeps the brackets in `hostname`, dns.lookup accepts the bracketed string,
+ * and the TLS server identity check for it is the Node CVE-143943 case, fixed in node 26.15.0 (release AL). Refusing it is the interim, and it also
+ * removes the SSRF surface of IPv6 literals. Same refusal shape as a private address.
+ */
+function refusedHop(parsed: URL): UrlFetchFailureReason | undefined {
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return 'network';
+  return parsed.hostname.startsWith('[') ? 'ssrf-blocked' : undefined;
+}
+
 async function fetchRawResponse(
   url: string,
   opts: UrlFetchOptions,
@@ -228,9 +276,8 @@ async function fetchRawResponse(
       return { ok: false, reason: 'network' };
     }
 
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      return { ok: false, reason: 'network' };
-    }
+    const refused = refusedHop(parsed);
+    if (refused) return { ok: false, reason: refused };
 
     const isHttps = parsed.protocol === 'https:';
     const hostname = parsed.hostname;
