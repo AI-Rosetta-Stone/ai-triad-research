@@ -179,7 +179,12 @@ export function ruleT1Approval(pr, { reviewerLogin = REVIEWER_APP_REST_LOGIN } =
     const blockers = outstandingRequests(pr, reviewerLogin);
     return blockers.length ? fail(`${tierLabel}, changes-request outstanding from ${blockers.map((b) => `${b.role} (${b.at})`).join(', ')}`) : null;
   };
-  if (declared === 'T0') return outstanding('T0') ?? pass('not T1 or T2 (declared T0)');
+  // t/2257: a `Requires: <role>` line in the PR DESCRIPTION (or a Tech Lead approval's) holds the PR at ANY tier: the check runs ahead of the T0 and Dependabot early passes as well.
+  const requires = (tierLabel) => {
+    const rq = requiresVerdict({ reviews: predicateReviews(pr.reviews, reviewerLogin), headSha: pr.headSha, reviewerAppLogin: reviewerLogin, description: pr.body, includeApprovals: false });
+    return rq.ok ? null : fail(`${tierLabel}, ${requiresRefusalText(rq, pr.headSha)}`);
+  };
+  if (declared === 'T0') return outstanding('T0') ?? requires('T0') ?? pass('not T1 or T2 (declared T0)');
   const tier = declared ?? 'no Tier line: treated as T1';
   // t/537 (DevOps Lead): T2 needs at least T1's approval at the head; declaring T2 must never skip
   // rule B. The shared predicate acts only on a `Tier: T1` first line, so a T2 body is passed to
@@ -196,7 +201,7 @@ export function ruleT1Approval(pr, { reviewerLogin = REVIEWER_APP_REST_LOGIN } =
     dependabot: pr.dependabot,
   });
   if (r.reason === 'no-tier-dependabot-exempt') {
-    const blocked = outstanding('no Tier line: Dependabot PR, exempt');
+    const blocked = outstanding('no Tier line: Dependabot PR, exempt') ?? requires('no Tier line: Dependabot PR, exempt');
     if (blocked) return blocked;
     return pass(`no Tier line: Dependabot PR, exempt (${r.exemption.commitCount} verified commit${r.exemption.commitCount === 1 ? '' : 's'})`);
   }
@@ -204,7 +209,7 @@ export function ruleT1Approval(pr, { reviewerLogin = REVIEWER_APP_REST_LOGIN } =
     // t/739 (decision 6): say WHICH review was counted. The slot carries the review's time, so the
     // id is read back from the reviewer App's reviews at the head with that time.
     // t/2079: a `Requires: <role>` line in a Tech Lead approval at the head makes that role's own approval at the SAME head a condition (closed grammar in role-review-verdicts.mjs).
-    const rq = requiresVerdict({ reviews: predicateReviews(pr.reviews, reviewerLogin), headSha: pr.headSha, reviewerAppLogin: reviewerLogin });
+    const rq = requiresVerdict({ reviews: predicateReviews(pr.reviews, reviewerLogin), headSha: pr.headSha, reviewerAppLogin: reviewerLogin, description: pr.body });
     if (!rq.ok) return fail(`${tier}, ${requiresRefusalText(rq, pr.headSha)}`);
     const counted = pr.reviews.find((x) => x?.user?.login === reviewerLogin && x.commit_id === pr.headSha && x.submitted_at === r.approver?.at);
     return pass(`${tier}, approved by ${r.approver?.role ?? 'the reviewer App'} (review ${counted?.id ?? 'id not found'}) at ${short(pr.headSha)}`);

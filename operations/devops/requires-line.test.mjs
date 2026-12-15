@@ -246,3 +246,44 @@ test('t/2103: a COMMENTED review never CARRIES a requirement (only an APPROVED T
   assert.equal(verdict([restReview(tl('Requires: Design')), { ...ex, commit_id: OLD }]).reason, 'requires_missing');
   assert.equal(verdict([restReview(tl('Requires: Design')), { ...ex, body: 'Design-exempt (Design):' }]).reason, 'requires_missing');
 });
+
+// ---- t/2257: the PR DESCRIPTION's Requires lines, ONE parser ----------------------------------------------------------------------------------------------------------
+import { requiredRolesOfDescription } from './role-review-verdicts.mjs';
+
+test('t/2257: requiredRolesOfDescription reads the same grammar and role list as a Tech Lead approval (one parser): every form gives the same roles either way', () => {
+  for (const line of ['Requires: Quality', 'Requires: Quality, Security', 'requires: quality and security at this head.', 'Requires: Quality stamp', 'Requires: Security & Tech Lead; Design', 'Requires: Second Opinion, Quality']) {
+    const viaDescription = requiredRolesOfDescription(`Tier: T0\n\nwhat\n${line}\nmore text`);
+    const viaApproval = requiredRolesOfBody(`Approved (Tech Lead): ok\n${line}`);
+    assert.deepEqual({ roles: viaDescription.roles, ignored: viaDescription.ignored, unknown: viaDescription.unknown }, { roles: viaApproval.roles, ignored: viaApproval.ignored, unknown: viaApproval.unknown }, line);
+  }
+  assert.deepEqual(requiredRolesOfDescription('Requires: Quality, Security').roles, ['Quality', 'Security']);
+  assert.deepEqual(requiredRolesOfDescription('Requires: Second Opinion').ignored, ['Second Opinion']);
+});
+
+test('t/2257: a description with no Requires line requires nothing; a line that merely CONTAINS the word does not count; an unknown role goes to unknown; CRLF is fine', () => {
+  assert.deepEqual(requiredRolesOfDescription('Tier: T0\n\nFix a thing.'), { roles: [], ignored: [], unknown: [] });
+  assert.deepEqual(requiredRolesOfDescription(null), { roles: [], ignored: [], unknown: [] });
+  assert.deepEqual(requiredRolesOfDescription('This change requires: Quality to look'), { roles: [], ignored: [], unknown: [] }, 'mid-sentence is prose, not a line');
+  assert.deepEqual(requiredRolesOfDescription('Requires: Quality, Platform Wizard').unknown, ['Platform Wizard']);
+  assert.deepEqual(requiredRolesOfDescription('Tier: T0\r\n\r\nRequires: Quality\r\n').roles, ['Quality']);
+});
+
+test('t/2257: requiresVerdict with a description: an unmet role is missing and the refusal names the PR description; met by a reviewer-App approval at the head passes; no description line changes nothing', () => {
+  const APP = 'app';
+  const approval = (role, commitId = 'H') => ({ login: APP, state: 'APPROVED', commitId, body: `Approved (${role}): ok` });
+  const unmet = requiresVerdict({ reviews: [], headSha: 'H', reviewerAppLogin: APP, description: 'Tier: T0\n\nRequires: Quality' });
+  assert.equal(unmet.ok, false); assert.deepEqual(unmet.missing, ['Quality']);
+  assert.match(requiresRefusalText(unmet, 'H'), /^the PR description says Requires: Quality; no reviewer-App approval at H from: Quality/);
+  // both sources at once: the wording names both
+  const both = requiresVerdict({ reviews: [{ login: APP, state: 'APPROVED', commitId: 'H', body: 'Approved (Tech Lead): ok\nRequires: Security' }], headSha: 'H', reviewerAppLogin: APP, description: 'Requires: Quality' });
+  assert.deepEqual(both.required.sort(), ['Quality', 'Security']);
+  assert.match(requiresRefusalText(both, 'H'), /^the PR description or its Tech Lead approval says Requires: Quality, Security;/);
+  assert.equal(requiresVerdict({ reviews: [approval('Quality')], headSha: 'H', reviewerAppLogin: APP, description: 'Requires: Quality' }).ok, true, 'met');
+  assert.equal(requiresVerdict({ reviews: [approval('Quality', 'OLD')], headSha: 'H', reviewerAppLogin: APP, description: 'Requires: Quality' }).ok, false, 'an approval at an old head does not meet it');
+  assert.equal(requiresVerdict({ reviews: [approval('Security')], headSha: 'H', reviewerAppLogin: APP, description: 'Requires: Quality' }).ok, false, "another role's approval does not meet it");
+  assert.equal(requiresVerdict({ reviews: [], headSha: 'H', reviewerAppLogin: APP, description: 'Tier: T0\n\nnothing' }).ok, true);
+  assert.equal(requiresVerdict({ reviews: [], headSha: 'H', reviewerAppLogin: APP }).ok, true, 'no description argument: as before');
+  // the old TL-approval-only wording is unchanged when nothing comes from a description
+  const tl = requiresVerdict({ reviews: [{ login: APP, state: 'APPROVED', commitId: 'H', body: 'Approved (Tech Lead): ok\nRequires: Quality' }], headSha: 'H', reviewerAppLogin: APP });
+  assert.match(requiresRefusalText(tl, 'H'), /^its Tech Lead approval says Requires: Quality/);
+});

@@ -310,13 +310,13 @@ function gateRoleVerdicts({ reviews, comments, reviewerAppLogin, headSha, lastPu
 export const REQUIRES_ROLES = Object.freeze(['Quality', 'Security', 'Design', 'Tech Lead']);
 export const REQUIRES_LEFT_TO_OTHER_GATES = Object.freeze(['Second Opinion']);
 
-/** PURE. The roles a Tech Lead approval body requires: { isTechLead, roles: [known, enforced], ignored: [left to another gate], unknown: [text not understood] }. Not a TL approval = nothing required. */
-export function requiredRolesOfBody(body) {
-  const text = String(body ?? '').trim();
-  const head = /^Approved \(([^)\n]{1,60})\):/.exec(text);
-  if (!head || canonicalRole(head[1].trim()) !== 'Tech Lead') return { isTechLead: false, roles: [], ignored: [], unknown: [] };
+/**
+ * PURE (t/2257). The ONE parser of `Requires: <role>[, <role>...]` lines in a text: { roles: [known, enforced], ignored: [left to another gate], unknown: [text not understood] }. Used by the Tech Lead
+ * approval path (requiredRolesOfBody) and by the PR DESCRIPTION path (requiredRolesOfDescription): same grammar, same role list, an unknown role is never ignored.
+ */
+function parseRequiresLines(text) {
   const roles = []; const ignored = []; const unknown = [];
-  for (const line of text.split('\n')) {
+  for (const line of String(text ?? '').split('\n')) {
     const m = /^\s*(?:Approved \([^)\n]{1,60}\):\s*)?Requires\s*:\s*(.*?)\s*$/i.exec(line);
     if (!m) continue;
     const list = m[1].replace(/\s+at\s+(?:this|the)\s+head\s*\.?$/i, '').replace(/\s+(?:stamps?|approvals?)\s*\.?$/i, '').replace(/\.$/, '').trim();
@@ -329,7 +329,20 @@ export function requiredRolesOfBody(body) {
       else unknown.push(raw.slice(0, 40));
     }
   }
-  return { isTechLead: true, roles, ignored, unknown };
+  return { roles, ignored, unknown };
+}
+
+/** PURE. The roles a Tech Lead approval body requires: { isTechLead, roles: [known, enforced], ignored: [left to another gate], unknown: [text not understood] }. Not a TL approval = nothing required. */
+export function requiredRolesOfBody(body) {
+  const text = String(body ?? '').trim();
+  const head = /^Approved \(([^)\n]{1,60})\):/.exec(text);
+  if (!head || canonicalRole(head[1].trim()) !== 'Tech Lead') return { isTechLead: false, roles: [], ignored: [], unknown: [] };
+  return { isTechLead: true, ...parseRequiresLines(text) };
+}
+
+/** PURE (t/2257). The roles the PR DESCRIPTION requires, at any tier: lines that start `Requires:` (the same grammar and role list as a Tech Lead approval's), written by the author. { roles, ignored, unknown }. */
+export function requiredRolesOfDescription(description) {
+  return parseRequiresLines(String(description ?? '').replace(/\r\n/g, '\n'));
 }
 
 /**
@@ -337,12 +350,22 @@ export function requiredRolesOfBody(body) {
  * counts (a later approval without the line does not clear an earlier one at the same head: fail closed). Each required role needs a reviewer-App APPROVED `Approved (<role>)` review (or `Design-exempt (Design)` for
  * Design) at that SAME head: an approval at an old head, from another login or a comment does not count. Returns { ok, required, missing, unknown, ignored }.
  */
-export function requiresVerdict({ reviews, headSha, reviewerAppLogin }) {
+export function requiresVerdict({ reviews, headSha, reviewerAppLogin, description = null, includeApprovals = true }) {
   const mine = (reviews ?? []).filter((r) => r && r.login === reviewerAppLogin && r.commitId === headSha && r.state === 'APPROVED');
   const required = []; const unknown = []; const ignored = [];
+  let fromApprovals = false;   // t/2257: did a Tech Lead approval's own line add anything? (for the refusal wording)
+  // t/2257: the PR description's own Requires lines count too, at any tier (a union with the Tech Lead approvals').
+  const fromDescription = description == null ? null : requiredRolesOfDescription(description);
+  if (fromDescription) {
+    for (const k of fromDescription.roles) if (!required.includes(k)) required.push(k);
+    for (const k of fromDescription.unknown) if (!unknown.includes(k)) unknown.push(k);
+    for (const k of fromDescription.ignored) if (!ignored.includes(k)) ignored.push(k);
+  }
   for (const r of mine) {
+    if (!includeApprovals) break;   // t/2257: at T0 / the Dependabot exemption only the description's own line holds the PR (a TL approval there stays "no requirement", as before)
     const x = requiredRolesOfBody(r.body);
     if (!x.isTechLead) continue;
+    if (x.roles.length || x.unknown.length) fromApprovals = true;
     for (const k of x.roles) if (!required.includes(k)) required.push(k);
     for (const k of x.unknown) if (!unknown.includes(k)) unknown.push(k);
     for (const k of x.ignored) if (!ignored.includes(k)) ignored.push(k);
@@ -361,13 +384,15 @@ export function requiresVerdict({ reviews, headSha, reviewerAppLogin }) {
     return Boolean(m) && canonicalRole(m[1].trim()) === 'Design';
   });
   const missing = required.filter((role) => !mine.some((r) => satisfies(r, role)) && !(role === 'Design' && designExempt));
-  return { ok: missing.length === 0 && unknown.length === 0, required, missing, unknown, ignored };
+  return { ok: missing.length === 0 && unknown.length === 0, required, missing, unknown, ignored, fromApprovals, fromDescription: Boolean(fromDescription && (fromDescription.roles.length || fromDescription.unknown.length)) };
 }
 
 /** PURE. The one-line refusal text for a failed requiresVerdict (names every missing role and every role it could not read). */
 export function requiresRefusalText(v, headSha) {
   const parts = [];
-  if (v.missing.length) parts.push(`its Tech Lead approval says Requires: ${v.required.join(', ')}; no reviewer-App approval at ${String(headSha ?? '').slice(0, 9)} from: ${v.missing.join(', ')}`);
-  if (v.unknown.length) parts.push(`its Tech Lead approval has a Requires: line naming a role this gate does not know (${v.unknown.join(', ')}); known roles: ${REQUIRES_ROLES.join(', ')}`);
+  // the wording names only the source(s) that actually contributed: the PR description alone (T0, Dependabot, or no TL line), both, or the Tech Lead approval alone (as before).
+  const who = v.fromDescription && v.fromApprovals ? 'the PR description or its Tech Lead approval' : v.fromDescription ? 'the PR description' : 'its Tech Lead approval';
+  if (v.missing.length) parts.push(`${who} says Requires: ${v.required.join(', ')}; no reviewer-App approval at ${String(headSha ?? '').slice(0, 9)} from: ${v.missing.join(', ')}`);
+  if (v.unknown.length) parts.push(`${who} has a Requires: line naming a role this gate does not know (${v.unknown.join(', ')}); known roles: ${REQUIRES_ROLES.join(', ')}`);
   return parts.join('; ');
 }
