@@ -51,6 +51,10 @@ const TEST_DIR = /(?:^|\/)(?:__tests__|tests|__fixtures__)\//;
 const GOLDEN_SEGMENT = /(?:^|\/)(?:baselines?|snapshots?|__snapshots__|goldens?|golden|expected|ratchets?|thresholds?)(?:\/|$)/i;
 const GOLDEN_FILE = /\.(?:snap|golden|baseline)(?:\.[a-z0-9]+)?$|(?:^|[/.-])(?:baseline|golden|snapshot|threshold|ratchet)s?\.(?:json|ya?ml|txt|csv|md)$/i;
 
+// t/2236 (TL p/9#1894): a MUTATION PACKET decides which lines the mutation gate mutates, so editing one can narrow the gate; the reviewer must read that. It never carries, wherever it sits (tests/mutation-packets/ or beside
+// its source): it is not a test path even under a tests directory.
+export const MUTATION_PACKET = /\.mutation-packet\.json$/i;   // /i: on Windows x.Mutation-Packet.JSON is the same file (GOLDEN_FILE is /i too)
+
 /** PURE. A conservative allowlist of repo-relative paths that are tests or their fixtures. Not config, not package.json, not a snapshot outside those directories, nothing under .github/. */
 /** PURE (t/2108, Security p/131#360). A PR-author file path as it appears in a refusal reason: in backticks, with any backtick stripped, so markdown in the path (a link) cannot render. */
 export const codePath = (p) => `\`${String(p ?? '').replace(/`/g, '')}\``;
@@ -59,7 +63,7 @@ export function isTestPath(path) {
   if (typeof path !== 'string' || !path || path.length > 500) return false;
   if (path.includes('\\') || path.includes('\0') || path.startsWith('/') || path.split('/').some((s) => s === '..' || s === '.' || s === '')) return false;
   if (path.startsWith('.github/')) return false;
-  if (GOLDEN_SEGMENT.test(path) || GOLDEN_FILE.test(path)) return false;
+  if (GOLDEN_SEGMENT.test(path) || GOLDEN_FILE.test(path) || MUTATION_PACKET.test(path)) return false;
   return TEST_FILE.some((re) => re.test(path)) || TEST_DIR.test(path);
 }
 
@@ -151,6 +155,7 @@ export function classifyDelta({ compare, base, head, prCommits, mergeShas }) {
     if (f.status !== 'added' && f.status !== 'modified') return no(`${codePath(p)} is ${JSON.stringify(f.status ?? null)}, only added or modified test files carry`);
     if (f.previous_filename) return no(`${codePath(p)} has a previous filename (a rename)`);
     if (isGateFile(p) || isGateTest(p) || p.startsWith('.github/')) return no(`${codePath(p)} is a gate, a test of a gate, a workflow or a .github file`);
+    if (MUTATION_PACKET.test(p)) return no(`${codePath(p)} is a mutation packet (it decides which lines get mutated, so a change to it is never carried; a reviewer must read it)`);
     if (!isTestPath(p)) return no(`${codePath(p)} is not a test file`);
     paths.push(p);
   }
