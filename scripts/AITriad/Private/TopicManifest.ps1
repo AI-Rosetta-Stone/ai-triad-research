@@ -130,6 +130,7 @@ $script:TopicManifestReadCache = @{}
 $script:TopicManifestReadWarned = [System.Collections.Generic.HashSet[string]]::new()
 # A camp-parameter generator (AITriadCampValues.cs) reads the manifest while PowerShell is BINDING a parameter, where a warning goes nowhere the person sees and would also spend the
 # once-per-process WARN. It sets TopicReadQuiet: the WARN is parked in TopicReadPending and written by the next ordinary read (t/1973 slice 7: Read-PovTaxonomyNodes binds one inside Finalize-Summary).
+# A WARN parked with no later read in the session is not written until the next read of the manifest (in a later command of the same session); it is never dropped.
 $script:TopicReadQuiet = $false
 $script:TopicReadPending = [System.Collections.Generic.List[object]]::new()
 
