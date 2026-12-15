@@ -501,5 +501,6 @@ Describe 't/2211: params comparison, validate, and the control hash' {
         $text | Should -Match ([regex]::Escape('$ctlParamsSha = if ($ControlParamsFile) { (Get-FileHash -LiteralPath $ControlParamsFile -Algorithm SHA256)'))
         $text | Should -Match 'differingKeys\.Count -gt 0 -or \$paramsComparison\.onlyInControl\.Count -gt 0'
         $text | Should -Match ([regex]::Escape("'deployment', 'group', 'validate'"))
+        $text | Should -Match ([regex]::Escape('-not $script:ValidateResult -or -not $script:ValidateResult.ran'))
     }
 }

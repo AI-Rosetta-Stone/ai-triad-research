@@ -476,6 +476,11 @@ if ($offline) {
     $ctl = Invoke-OneWhatIf -Commit $ControlSha -Tag 'ctl' -Params $(if ($ControlParamsFile) { $ControlParamsFile } else { $ParamsFile })
     $new = Invoke-OneWhatIf -Commit $Sha -Tag 'new' -Params $ParamsFile -Validate
     $mode = 'live'
+    if (-not $script:ValidateResult -or -not $script:ValidateResult.ran) {
+        # fail closed (Second Opinion p/299#105): a live verdict without a validate result would pass without the check that stops a template ARM rejects
+        New-ActionableError -Goal 'Validate the candidate template' -Problem 'a live run finished without an az deployment group validate result' `
+            -Location 'Invoke-WhatIfVerdict.ps1' -NextSteps @('Re-run; if it repeats, the validate step in Invoke-OneWhatIf was removed or skipped') -Throw
+    }
     $paramsSha = (Get-FileHash -LiteralPath $ParamsFile -Algorithm SHA256).Hash.ToLowerInvariant()
     $ctlParamsSha = if ($ControlParamsFile) { (Get-FileHash -LiteralPath $ControlParamsFile -Algorithm SHA256).Hash.ToLowerInvariant() } else { $null }
 }
