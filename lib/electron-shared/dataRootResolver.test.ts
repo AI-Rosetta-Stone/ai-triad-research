@@ -11,8 +11,8 @@ import os from 'os';
 import path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { clearGlobalRecorder, setGlobalRecorder, type FlightRecorder } from '../../../../lib/flight-recorder/index.js';
-import { createDataRootResolver, dataRootTrialNote, findMainCheckout, nodeDataRootFs, resolveDataRoot } from '../dataRootResolver.js';
+import { clearGlobalRecorder, setGlobalRecorder, type FlightRecorder } from '../flight-recorder/index.js';
+import { createDataRootResolver, dataRootTrialNote, findMainCheckout, nodeDataRootFs, resolveDataRoot } from './dataRootResolver.js';
 
 describe('data root resolution from a worktree (t/1610)', () => {
   let tmp: string;
