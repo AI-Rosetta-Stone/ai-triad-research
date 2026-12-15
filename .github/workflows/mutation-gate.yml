@@ -130,8 +130,14 @@ jobs:
           set +e
           # t/2267: install the workspace package(s) the PACKET's tests run from (summary-viewer's own vitest, #7474), derived by the script from the packet and pnpm-workspace.yaml, not a fixed taxonomy-editor.
           # An unusable packet is an install failure here (NOT RUN, with the reason in install.log); the last step of this job then fails the job red.
-          filters=$(node operations/devops/mutation-gate-install.mjs filters "$PACKET" 2> "$RUNNER_TEMP/raw/filters.err")
-          frc=$?
+          # A PR head from before this script existed has no copy of it (the job runs the PR's own tree): it keeps today's behaviour, with a warning, never a crash.
+          if [ -f operations/devops/mutation-gate-install.mjs ]; then
+            filters=$(node operations/devops/mutation-gate-install.mjs filters "$PACKET" 2> "$RUNNER_TEMP/raw/filters.err")
+            frc=$?
+          else
+            echo "::warning::operations/devops/mutation-gate-install.mjs is not in this PR head (it predates t/2267): installing taxonomy-editor only, as before; update the branch from main to install the packet's own package"
+            filters="--filter ./taxonomy-editor"; frc=0
+          fi
           if [ "$frc" != "0" ]; then
             { echo "mutation-gate-install could not derive the install filters (exit $frc):"; cat "$RUNNER_TEMP/raw/filters.err"; } > "$RUNNER_TEMP/raw/install.log"
             echo 2 > "$RUNNER_TEMP/raw/install.exit"
@@ -184,7 +190,12 @@ jobs:
         if: always()
         env:
           PACKET: ${{ needs.resolve.outputs.packet }}
-        run: node operations/devops/mutation-gate-install.mjs check "$PACKET"
+        run: |
+          if [ -f operations/devops/mutation-gate-install.mjs ]; then
+            node operations/devops/mutation-gate-install.mjs check "$PACKET"
+          else
+            echo "::warning::operations/devops/mutation-gate-install.mjs is not in this PR head (it predates t/2267): the installed-package check was not run"
+          fi
 
   report:
     name: report

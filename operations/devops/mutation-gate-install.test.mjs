@@ -162,10 +162,16 @@ test('t/2267 pin: the mutate job derives its install filters with the script (no
 
 test('t/2267 pin: a LAST step fails the mutate job red when the packet\'s package is not installed, after the raw account is uploaded (so the report job still posts its check)', () => {
   const upload = mutateJob.indexOf('Upload the raw account for the report job');
-  const fail = mutateJob.indexOf('node operations/devops/mutation-gate-install.mjs check "$PACKET"');
+  const fail = mutateJob.indexOf('  node operations/devops/mutation-gate-install.mjs check "$PACKET"');
   assert.ok(upload > 0 && fail > upload, 'the check runs after the upload');
   const stepStart = mutateJob.lastIndexOf('      - name:', fail);
   assert.match(mutateJob.slice(stepStart, fail), /if: always\(\)/);
   assert.ok(!/exit 0\s*$/.test(mutateJob.slice(fail).trim()), 'the fail step does not end in exit 0');
   assert.match(WF, /if: always\(\) && needs\.resolve\.result == 'success'/, 'the report job still runs when the mutate job is red');
+});
+
+test('t/2267 pin: a PR head that predates the script keeps today\'s behaviour (taxonomy-editor only, with a ::warning::), in the install step and in the check step: never a crash', () => {
+  assert.match(mutateJob, /if \[ -f operations\/devops\/mutation-gate-install\.mjs \]; then\n\s+filters=\$\(node/);
+  assert.match(mutateJob, /filters="--filter \.\/taxonomy-editor"; frc=0/);
+  assert.match(mutateJob, /::warning::operations\/devops\/mutation-gate-install\.mjs is not in this PR head \(it predates t\/2267\): the installed-package check was not run/);
 });
