@@ -26,6 +26,12 @@ describe('roundCycles (t/2253)', () => {
     expect(roundCycles(t).map(r => [r.round, r.entryId, r.entryIds])).toEqual([[1, '1', ['1', '2']], [2, '3', ['3']]]);
   });
 
+  it('probing, clarification and question entries neither start nor end a round', () => {
+    const t = [e('1', 'statement', 'a'), e('p', 'probing', 'a'), e('c', 'clarification', 'b'), e('q', 'question', 'a'),
+      e('2', 'statement', 'b'), e('p2', 'probing', 'b'), e('3', 'statement', 'c')];
+    expect(roundCycles(t)).toEqual([{ round: 1, entryId: '1', entryIds: ['1', '2', '3'] }]);
+  });
+
   it('counts cross_respond entries as debate entries', () => {
     const t = [e('1', 'statement', 'a'), e('2', 'cross_respond', 'b'), e('3', 'cross_respond', 'a')];
     expect(roundCycles(t).map(r => r.entryIds)).toEqual([['1', '2'], ['3']]);
