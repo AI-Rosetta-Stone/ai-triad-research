@@ -47,6 +47,20 @@ describe('parseSiteTopicList', () => {
     expect(codes('')).toEqual(['site_topics_not_json']);
   });
 
+  it.each(['{"a":distinctivefragment}', '{ "x": "distinctivefragment", }', 'distinctivefragment'])('the not-JSON message never echoes the bad text (%s)', (bad) => {
+    const r = parseSiteTopicListResult(bad);
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.issues).toHaveLength(1);
+    expect(r.issues[0].message).not.toContain('distinctivefragment');
+    expect(r.issues[0].message).toMatch(/^the topic list is not JSON( \(at position \d+\))?$/);
+  });
+
+  it('a syntax error names its position', () => {
+    const r = parseSiteTopicListResult('{ nope');
+    expect(!r.ok && r.issues[0].message).toBe('the topic list is not JSON (at position 2)');
+  });
+
   it.each<[string, unknown]>([
     ['null', null], ['an array', []], ['a number', 3], ['no topics key', { default: 'ai-policy' }], ['an empty topics list', { default: 'ai-policy', topics: [] }],
     ['51 topics', { default: 'aa1', topics: Array.from({ length: 51 }, (_, i) => topic(`aa${i}`)) }],

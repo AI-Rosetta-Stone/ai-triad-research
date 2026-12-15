@@ -100,7 +100,9 @@ export function parseSiteTopicListResult(input: unknown): SiteTopicsParseResult 
   let raw = input;
   if (typeof input === 'string') {
     try { raw = JSON.parse(input); } catch (err) {
-      return { ok: false, issues: [{ code: 'site_topics_not_json', path: '', message: `the topic list is not JSON (${err instanceof Error ? err.message.slice(0, 120) : 'parse error'})` }] };
+      // The position only: V8's message can quote the setting text itself ("Unexpected token 's', "{...}" is not valid JSON"), and a mistyped setting must not echo into a log or an error.
+      const at = err instanceof Error ? /\bposition (\d+)/.exec(err.message)?.[1] : undefined;
+      return { ok: false, issues: [{ code: 'site_topics_not_json', path: '', message: `the topic list is not JSON${at === undefined ? '' : ` (at position ${at})`}` }] };
     }
   }
   const parsed = SiteTopicListSchema.safeParse(raw);
