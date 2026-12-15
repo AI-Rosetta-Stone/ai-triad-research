@@ -16,8 +16,11 @@ vi.mock('../../../lib/electron-shared/resolveRepoRootForApp.js', () => ({ resolv
 
 import { getDataRoot } from './pipeline';
 import { ActionableError } from '../../../lib/debate/errors.js';
+// t/2250: the writes this ticket adds go through the guarded fs, which refuses a target outside the test's temp folder (no growth of PENDING_OTHER).
+import { guardedFs } from '../../../summary-viewer/src/main/tempRootGuard';
 
 let tmp: string;
+const tfs = () => guardedFs(tmp);
 const savedEnv = process.env.AI_TRIAD_DATA_ROOT;
 
 beforeEach(() => {
@@ -80,18 +83,18 @@ describe('workflow-app getDataRoot (t/2198 characterisation)', () => {
   // (TL p/374#220, after t/2238): its git steps would otherwise change the main checkout's data repo.
   function worktreeOfMainWithData(): string {
     const main = path.join(tmp, 'main');
-    fs.mkdirSync(path.join(main, '.git', 'worktrees', 'w'), { recursive: true });
-    fs.writeFileSync(path.join(main, '.git', 'worktrees', 'w', 'commondir'), '../..\n');
-    fs.writeFileSync(path.join(main, '.aitriad.json'), JSON.stringify({ data_root: '../main-data' }));
-    fs.mkdirSync(path.join(tmp, 'main-data', 'taxonomy'), { recursive: true });
-    fs.writeFileSync(path.join(tmp, 'main-data', 'taxonomy', 'x.json'), '{}');
-    fs.writeFileSync(path.join(S.root, '.git'), `gitdir: ${path.join(main, '.git', 'worktrees', 'w')}\n`);
+    tfs().mkdirSync(path.join(main, '.git', 'worktrees', 'w'), { recursive: true });
+    tfs().writeFileSync(path.join(main, '.git', 'worktrees', 'w', 'commondir'), '../..\n');
+    tfs().writeFileSync(path.join(main, '.aitriad.json'), JSON.stringify({ data_root: '../main-data' }));
+    tfs().mkdirSync(path.join(tmp, 'main-data', 'taxonomy'), { recursive: true });
+    tfs().writeFileSync(path.join(tmp, 'main-data', 'taxonomy', 'x.json'), '{}');
+    tfs().writeFileSync(path.join(S.root, '.git'), `gitdir: ${path.join(main, '.git', 'worktrees', 'w')}\n`);
     return path.join(tmp, 'main-data');
   }
 
   it('from a worktree whose configured root has no taxonomy/, getDataRoot refuses with an ActionableError naming both roots and the variable, and logs nothing (t/2198)', () => {
     const mainData = worktreeOfMainWithData();
-    fs.mkdirSync(path.join(tmp, 'data'));
+    tfs().mkdirSync(path.join(tmp, 'data'));
     writeConfig('../data');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
@@ -115,7 +118,7 @@ describe('workflow-app getDataRoot (t/2198 characterisation)', () => {
 
   it('the startup check turns the refusal into its problem and numbered next steps, and is null when the root resolves (t/2198)', async () => {
     const { dataRootStartupProblem } = await import('./pipeline');
-    fs.mkdirSync(path.join(tmp, 'data'));
+    tfs().mkdirSync(path.join(tmp, 'data'));
     writeConfig('../data');
     expect(dataRootStartupProblem()).toBeNull();
     const mainData = worktreeOfMainWithData();
@@ -130,7 +133,7 @@ describe('workflow-app getDataRoot (t/2198 characterisation)', () => {
     const { restoreEmbeddingsIfAbandoned, resetPipelineState, markEmbeddingsWrittenForTest } = await import('./pipeline');
     const { BUILTIN_AI_CONTEXT } = await import('../../../lib/topic/index.js');
     worktreeOfMainWithData();
-    fs.mkdirSync(path.join(tmp, 'data'));
+    tfs().mkdirSync(path.join(tmp, 'data'));
     writeConfig('../data');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
@@ -150,7 +153,7 @@ describe('workflow-app getDataRoot (t/2198 characterisation)', () => {
 
   it('in the same worktree, AI_TRIAD_DATA_ROOT is the way out: it is used and nothing is refused (t/2198)', () => {
     worktreeOfMainWithData();
-    fs.mkdirSync(path.join(tmp, 'data'));
+    tfs().mkdirSync(path.join(tmp, 'data'));
     writeConfig('../data');
     process.env.AI_TRIAD_DATA_ROOT = path.join(tmp, 'own-data');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -165,8 +168,8 @@ describe('workflow-app getDataRoot (t/2198 characterisation)', () => {
     const { resetDataRootWarnings } = await import('./pipeline');
     resetDataRootWarnings();
     worktreeOfMainWithData();
-    fs.mkdirSync(path.join(tmp, 'data', 'taxonomy'), { recursive: true });
-    fs.writeFileSync(path.join(tmp, 'data', 'taxonomy', 'y.json'), '{}');
+    tfs().mkdirSync(path.join(tmp, 'data', 'taxonomy'), { recursive: true });
+    tfs().writeFileSync(path.join(tmp, 'data', 'taxonomy', 'y.json'), '{}');
     writeConfig('../data');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
