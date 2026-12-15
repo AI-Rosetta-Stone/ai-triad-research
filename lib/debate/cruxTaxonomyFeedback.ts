@@ -6,6 +6,7 @@ import type { SituationNode, PovNode, WeightHistoryEntry, BdiInterpretation } fr
 import { validateBdiFields } from './taxonomyTypes.js';
 import { nowISO } from './helpers.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
+import { BUILTIN_AI_CONTEXT, type TopicContext } from '../topic/browser.js';
 
 const PROMOTION_THRESHOLD = 3;
 const WEIGHT_ADJUSTMENT_THRESHOLD = 2;
@@ -72,9 +73,8 @@ export function buildDraftSituationNode(entry: CruxRegistryEntry): DraftSituatio
   };
 }
 
-const POV_KEYS_BDI = ['accelerationist', 'safetyist', 'skeptic'] as const;
-
-export async function enrichDraftWithBDI(
+export async function enrichDraftWithBDIIn(
+  ctx: TopicContext,
   draft: DraftSituationNode,
   cruxId: string,
   enrichFn: BdiEnrichFn,
@@ -87,8 +87,8 @@ export async function enrichDraftWithBDI(
       existing_interpretations: '',
     });
     const parsed = JSON.parse(text) as BdiInterpretations;
-    for (const pov of POV_KEYS_BDI) {
-      const reason = validateBdiFields(parsed[pov]);
+    for (const pov of ctx.campKeys) {
+      const reason = validateBdiFields((parsed as unknown as Record<string, unknown>)[pov]);
       if (reason) throw new Error(`BDI violation for ${pov}: ${reason}`);
     }
     draft.interpretations = parsed;
@@ -107,6 +107,15 @@ export async function enrichDraftWithBDI(
     });
     return false;
   }
+}
+
+/** @deprecated [topic-wrapper] Reads the built-in AI context; use enrichDraftWithBDIIn(ctx, draft, cruxId, enrichFn). */
+export async function enrichDraftWithBDI(
+  draft: DraftSituationNode,
+  cruxId: string,
+  enrichFn: BdiEnrichFn,
+): Promise<boolean> {
+  return enrichDraftWithBDIIn(BUILTIN_AI_CONTEXT, draft, cruxId, enrichFn);
 }
 
 export async function findAndEnrichPromotionCandidates(

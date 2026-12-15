@@ -3,6 +3,7 @@
 
 import { ATTRIBUTION_THRESHOLD, ATTACK_STRENGTH_THRESHOLD } from './confidenceEvolution.js';
 import { interpretationText } from './taxonomyTypes.js';
+import { BUILTIN_AI_CONTEXT, type TopicContext } from '../topic/browser.js';
 import type { SituationNode } from './taxonomyTypes.js';
 import type {
   ArgumentNetworkNode,
@@ -10,16 +11,15 @@ import type {
   InterpretationRevisionProposal,
 } from './types.js';
 
+/** A camp key of the topic: the interpretations of a situation are keyed by it (the SituationNode type names the three AI camps; type-level, phase 3). */
 type Camp = 'accelerationist' | 'safetyist' | 'skeptic';
-
-const CAMP_SPEAKERS = new Set<string>(['accelerationist', 'safetyist', 'skeptic']);
 
 function isSituationId(id: string): boolean {
   return id.startsWith('sit-') || id.startsWith('cc-');
 }
 
-function speakerToCamp(speaker: string): Camp | null {
-  return CAMP_SPEAKERS.has(speaker) ? speaker as Camp : null;
+function speakerToCamp(ctx: TopicContext, speaker: string): Camp | null {
+  return ctx.campByKey(speaker) ? speaker as Camp : null;
 }
 
 interface AttackingClaim {
@@ -33,7 +33,7 @@ interface ProposalKey {
   camp: Camp;
 }
 
-export function computeInterpretationRevisionProposals(opts: {
+export function computeInterpretationRevisionProposalsIn(ctx: TopicContext, opts: {
   nodes: ArgumentNetworkNode[];
   edges: ArgumentNetworkEdge[];
   situations: SituationNode[];
@@ -62,7 +62,7 @@ export function computeInterpretationRevisionProposals(opts: {
   const proposalMap = new Map<string, { key: ProposalKey; claims: AttackingClaim[] }>();
 
   for (const node of nodes) {
-    const camp = speakerToCamp(node.speaker);
+    const camp = speakerToCamp(ctx, node.speaker);
     if (!camp) continue;
 
     // Find situation references via claim_taxonomy_attribution
@@ -139,4 +139,9 @@ export function computeInterpretationRevisionProposals(opts: {
   }
 
   return proposals;
+}
+
+/** @deprecated [topic-wrapper] Reads the built-in AI context; use computeInterpretationRevisionProposalsIn(ctx, opts). */
+export function computeInterpretationRevisionProposals(opts: Parameters<typeof computeInterpretationRevisionProposalsIn>[1]): InterpretationRevisionProposal[] {
+  return computeInterpretationRevisionProposalsIn(BUILTIN_AI_CONTEXT, opts);
 }

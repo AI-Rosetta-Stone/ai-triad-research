@@ -14,7 +14,7 @@ export const LEGACY_SPEAKER_MAP: Record<string, Exclude<SpeakerId, 'user'>> = {
 
 /** Map legacy speaker IDs to current IDs. Returns the input unchanged if not a legacy name. */
 export function migrateSpeakerId(id: string): string {
-  return LEGACY_SPEAKER_MAP[id] ?? id;
+  return Object.hasOwn(LEGACY_SPEAKER_MAP, id) ? LEGACY_SPEAKER_MAP[id] : id; // own keys only: 'constructor' is not a legacy name
 }
 
 /** Normalize an array of speaker IDs, converting any legacy character names to POV keys.

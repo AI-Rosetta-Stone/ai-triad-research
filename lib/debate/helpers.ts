@@ -8,9 +8,11 @@
 
 import type { SpeakerId, TranscriptEntry, TaxonomyRef, TurnSymbol } from './types.js';
 import { POVER_INFO } from './types.js';
+import { LEGACY_SPEAKER_MAP } from './types/phase.js';
 import type { Pov, Category, GraphAttributes } from './taxonomyTypes.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 import { ActionableError } from './errors.js';
+import { BUILTIN_AI_CONTEXT, type TopicContext } from '../topic/browser.js';
 import { salvageJsonArray } from './partialJsonSalvage.js';
 
 export function generateId(): string {
@@ -337,16 +339,12 @@ function repairJsonBacktrack(text: string): string | null {
 }
 
 /** Parse @-mentions from user input. Returns { targets, cleanedInput } */
-export function parseAtMention(input: string): { targets: SpeakerId[]; cleanedInput: string } {
-  const mentionMap: Record<string, SpeakerId> = {
-    accelerationist: 'accelerationist',
-    safetyist: 'safetyist',
-    skeptic: 'skeptic',
-    // Legacy aliases
-    prometheus: 'accelerationist',
-    sentinel: 'safetyist',
-    cassandra: 'skeptic',
-  };
+export function parseAtMentionIn(ctx: TopicContext, input: string): { targets: SpeakerId[]; cleanedInput: string } {
+  // A mention names a camp of the topic by its key, or by a legacy character name (prometheus, sentinel, cassandra) that migrates to one.
+  // A Map, not a plain object: the lookup key is user-typed text, so '@constructor' or '@__proto__' must find nothing.
+  const mentionMap = new Map<string, SpeakerId>();
+  for (const camp of ctx.camps) mentionMap.set(camp.key, camp.key as SpeakerId);
+  for (const [legacy, key] of Object.entries(LEGACY_SPEAKER_MAP)) if (ctx.campByKey(key)) mentionMap.set(legacy, key as SpeakerId);
 
   const targets: SpeakerId[] = [];
   let remaining = input;
@@ -356,7 +354,7 @@ export function parseAtMention(input: string): { targets: SpeakerId[]; cleanedIn
     const match = remaining.match(/^@(\w+)[,:]?\s*/i);
     if (!match) break;
     const name = match[1].toLowerCase();
-    const target = mentionMap[name];
+    const target = mentionMap.get(name);
     if (target && !targets.includes(target)) {
       targets.push(target);
       remaining = remaining.slice(match[0].length);
@@ -366,6 +364,11 @@ export function parseAtMention(input: string): { targets: SpeakerId[]; cleanedIn
   }
 
   return { targets, cleanedInput: remaining };
+}
+
+/** Parse @-mentions from user input of the built-in AI topic. @deprecated [topic-wrapper] Reads the built-in AI context; use parseAtMentionIn(ctx, input). */
+export function parseAtMention(input: string): { targets: SpeakerId[]; cleanedInput: string } {
+  return parseAtMentionIn(BUILTIN_AI_CONTEXT, input);
 }
 
 /** Options for aggressive transcript compression after late-debate turns. */
