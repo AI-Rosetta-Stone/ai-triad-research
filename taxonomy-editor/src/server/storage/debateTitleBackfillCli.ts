@@ -28,6 +28,7 @@ import { BlobServiceClient, type ContainerClient } from '@azure/storage-blob';
 import { AzureCliCredential } from '@azure/identity';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { callProvider } from '../../../../lib/ai-client/client.js';
+import type { GenerateOptions } from '../../../../lib/ai-client/types.js';
 import { loadModelRegistry, resolveModel } from '../../../../lib/ai-client/registry.js';
 import { draftDebateTitle } from '../../../../lib/debate/debateTitle.js';
 import {
@@ -111,15 +112,27 @@ function fsStore(dir: string): Store {
 
 // ── The model, behind the spend meter ──
 
-function makeGenerate(meter: SpendMeter, onServed: (served: string | undefined) => void) {
+/** The options every backfill call sends. Typed, no cast: the first dry run made 0 calls because timeoutMs was absent and `as never` hid it from tsc. */
+export const BACKFILL_CALL_OPTIONS: GenerateOptions = {
+  maxTokens: MAX_OUTPUT_TOKENS, temperature: 0.2, jsonMode: true, timeoutMs: CALL_TIMEOUT_MS, requestedModelId: MODEL,
+};
+
+export function makeGenerate(meter: SpendMeter, onServed: (served: string | undefined) => void, call: typeof callProvider = callProvider, key: string | undefined = process.env.GEMINI_API_KEY) {
   const registry = loadModelRegistry(REPO_ROOT);
   const { apiModelId, backend } = resolveModel(registry, MODEL);
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = key;
   if (!apiKey) stop('GEMINI_API_KEY is not set in this shell (the key is never printed)', ['Set GEMINI_API_KEY to the key the PI approved for this run, then rerun']);
   return async (prompt: string): Promise<{ text: string; model?: string }> => {
     const estIn = estimateInputTokens(prompt.length);
     if (!meter.permit(estIn, MAX_OUTPUT_TOKENS)) stop(`the $${meter.cap} spend cap would be passed by the next call (spent $${meter.spent.toFixed(4)}); stopping`, ['Nothing further is attempted in this run']);
-    const res = await callProvider(fetch, backend, prompt, apiModelId, apiKey as string, { maxTokens: MAX_OUTPUT_TOKENS, temperature: 0.2, jsonMode: true, timeoutMs: CALL_TIMEOUT_MS, requestedModelId: MODEL } as never);
+    let res: Awaited<ReturnType<typeof callProvider>>;
+    try {
+      res = await call(fetch, backend, prompt, apiModelId, apiKey, { ...BACKFILL_CALL_OPTIONS });
+    } catch (err) { // telemetry — silent by design: the spend is recorded below and the error is rethrown to the drafter, which lists the debate
+      // Security p/52#208: a call that was sent and then timed out or threw may still have been billed; count it at its worst case, the safe direction.
+      meter.record(undefined, estIn, MAX_OUTPUT_TOKENS);
+      throw err;
+    }
     meter.record(res.usage, estIn, MAX_OUTPUT_TOKENS);
     onServed(res.providerReportedModel);
     return { text: res.text, model: res.providerReportedModel ?? apiModelId };
