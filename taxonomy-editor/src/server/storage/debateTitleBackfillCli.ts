@@ -145,7 +145,7 @@ function price(): { inputPer1M: number; outputPer1M: number } {
   return { inputPer1M: p.inputPer1M, outputPer1M: p.outputPer1M };
 }
 
-function writePlanFiles(outDir: string, store: string, area: string, plan: Plan): void {
+export function writePlanFiles(outDir: string, store: string, area: string, plan: Plan): void {
   fs.mkdirSync(outDir, { recursive: true, mode: PRIVATE_DIR_MODE });
   const { titleIndex: _titles, ...planOnDisk } = plan; // titles by id stay in memory; the plan file already holds each entry's title
   const planText = JSON.stringify(planOnDisk, null, 2) + '\n';
