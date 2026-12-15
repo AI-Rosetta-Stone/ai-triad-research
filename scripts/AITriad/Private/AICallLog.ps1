@@ -85,3 +85,17 @@ function Write-AICallLogFromContext {
     $a['Path'] = Get-AICallLogPath
     Write-AIEnrichCallLogFromContext @a
 }
+function Get-AIPackCallLogger {
+    <#
+    .SYNOPSIS
+        The AI pack's call logger: the block AITriad registers with Set-AIDefaultCallLogger, at import and in every parallel worker that imports AITriad (t/2217).
+    .DESCRIPTION
+        One definition instead of a copy per site. The block is made in AITriad's scope, so it finds Write-AICallLogFromContext (the AI pack's log file)
+        whichever module calls it. A worker gets it as (& (Get-Module AITriad) { Get-AIPackCallLogger }) and registers it in its own scope, after its
+        Import-Module AIEnrich -Force, exactly as before.
+    #>
+    [CmdletBinding()]
+    [OutputType([scriptblock])]
+    param()
+    { param($RetryCount, $Status, $Context) Write-AICallLogFromContext -RetryCount $RetryCount -Status $Status -Context $Context }
+}
