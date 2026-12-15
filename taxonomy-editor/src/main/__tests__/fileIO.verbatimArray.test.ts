@@ -18,30 +18,32 @@ const hoisted = vi.hoisted(() => {
   process.env.AI_TRIAD_DATA_ROOT = root;
   return { root };
 });
+const tfs = guardedFs(hoisted.root); // t/2240: every fixture write and delete is refused outside this test's temp root
 
 vi.mock('electron', () => ({ app: { getAppPath: () => process.cwd(), isPackaged: false } }));
 
 import { getNodeSources } from '../fileIO.js';
+import { guardedFs } from './tempRootGuard.js';
 
 let summariesDir: string;
 let sourcesDir: string;
 
 function writeDoc(docId: string, meta: Record<string, unknown>, verbatim: unknown, point = 'a point'): void {
-  fs.mkdirSync(path.join(sourcesDir, docId), { recursive: true });
-  fs.writeFileSync(path.join(sourcesDir, docId, 'metadata.json'), JSON.stringify(meta));
+  tfs.mkdirSync(path.join(sourcesDir, docId), { recursive: true });
+  tfs.writeFileSync(path.join(sourcesDir, docId, 'metadata.json'), JSON.stringify(meta));
   const kp = { taxonomy_node_id: 'n1', stance: 'supports', point, verbatim, excerpt_context: 'c' };
-  fs.writeFileSync(path.join(summariesDir, `${docId}.json`), JSON.stringify({ pov_summaries: { accelerationist: { key_points: [kp] } } }));
+  tfs.writeFileSync(path.join(summariesDir, `${docId}.json`), JSON.stringify({ pov_summaries: { accelerationist: { key_points: [kp] } } }));
 }
 
 beforeEach(() => {
   summariesDir = path.join(hoisted.root, 'summaries');
   sourcesDir = path.join(hoisted.root, 'sources');
-  fs.mkdirSync(summariesDir, { recursive: true });
-  fs.mkdirSync(sourcesDir, { recursive: true });
+  tfs.mkdirSync(summariesDir, { recursive: true });
+  tfs.mkdirSync(sourcesDir, { recursive: true });
 });
 
 afterEach(() => {
-  fs.rmSync(hoisted.root, { recursive: true, force: true });
+  tfs.rmSync(hoisted.root, { recursive: true, force: true });
 });
 
 describe('desktop index builder carries verbatim unchanged (t/1224)', () => {
