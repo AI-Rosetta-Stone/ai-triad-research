@@ -272,9 +272,9 @@ $r = Test-RSTaxonomyDir -TopicContext (New-RSTopicContext -Manifest $m -DataRoot
         $r.Problems | Should -Be 1
     }
 
-    It 'a context whose manifest names no taxonomyDir and no -Path: the refusal gives the actionable text' {
+    It 'a context with no PackRoot (so no TaxonomyDir; a manifest that names none now gets the schema default, taxonomy, t/2220) and no -Path: the refusal gives the actionable text' {
         $m = script:Get-Pack; $m['topic'].Remove('taxonomyDir')
-        $ctx = New-RSTopicContext -Manifest $m -DataRoot 'd' -PackRoot 'p'
+        $ctx = New-RSTopicContext -Manifest $m -DataRoot 'd'
         $ctx.TaxonomyDir | Should -Be ''
         $err = try { Test-RSTaxonomyDir -TopicContext $ctx } catch { $_ }
         $err.FullyQualifiedErrorId | Should -Be 'ActionableError'
