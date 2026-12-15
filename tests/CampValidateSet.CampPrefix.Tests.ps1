@@ -137,3 +137,56 @@ Import-Module $Module -Force -WarningAction SilentlyContinue
         $r | Should -BeLike '*AITriad could not read the active topic*'
     }
 }
+
+Describe 'camp id prefixes reach the manifest camps through the commands (t/1973 slice 9)' -Tag 'unit' {
+    BeforeAll {
+        $root = script:New-Dir
+        script:Write-Topic $root (script:Get-RenamedPack)
+        $utf8 = [System.Text.UTF8Encoding]::new($false)
+        # Get-Concept: one standardized term per renamed camp.
+        $std = Join-Path $root 'dictionary' 'standardized'
+        $null = New-Item -ItemType Directory -Path $std -Force
+        foreach ($k in 'red', 'blue', 'green') {
+            [System.IO.File]::WriteAllText((Join-Path $std "$k-term.json"), (@{ canonical_form = "term_$k"; primary_camp_origin = $k; coinage_status = 'accepted' } | ConvertTo-Json), $utf8)
+        }
+        # Get-NodeTestingRecord: one node per renamed camp file.
+        $tax = Join-Path $root 'taxonomy' 'Origin'
+        $null = New-Item -ItemType Directory -Path $tax -Force
+        foreach ($c in @(@('red', 'rd'), @('blue', 'bl'), @('green', 'gr'))) {
+            $node = @{ id = "$($c[1])-beliefs-001"; category = 'Beliefs'; label = "L $($c[0])"; description = "D $($c[0])"; parent_id = $null; children = @(); graph_attributes = @{} }
+            [System.IO.File]::WriteAllText((Join-Path $tax "$($c[0]).json"), (@{ pov = $c[0]; nodes = @($node) } | ConvertTo-Json -Depth 10), $utf8)
+            # Update-SyntheticCorpus: a corpus file per prefix holding one entry that is not in the (empty) hash list, so it is an orphan to be removed.
+            $syn = Join-Path $tax 'synthetic'
+            $null = New-Item -ItemType Directory -Path $syn -Force
+            [System.IO.File]::WriteAllText((Join-Path $syn "corpus_$($c[1]).json"), (@{ entry_count = 1; entries = @(@{ node_id = "$($c[1])-gone-001" }) } | ConvertTo-Json -Depth 10), $utf8)
+        }
+        $module = (Resolve-Path (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1')).Path
+        $script = @'
+param($Module)
+Import-Module $Module -Force -WarningAction SilentlyContinue
+$dict = Join-Path $env:AI_TRIAD_DATA_ROOT 'dictionary'
+"CONCEPT=$(@(Get-Concept -Camp bl -DictionaryRoot $dict | ForEach-Object { $_.CanonicalForm }) -join ',')"
+"RECORD=$(@(Get-NodeTestingRecord -Pov gr | ForEach-Object { $_.NodeId }) -join ',')"
+& (Get-Module AITriad) { function script:python { '{}' } }
+$global:LASTEXITCODE = 0
+$null = Update-SyntheticCorpus -Pov all 6>&1
+$syn = Join-Path $env:AI_TRIAD_DATA_ROOT 'taxonomy' 'Origin' 'synthetic'
+foreach ($p in 'rd', 'bl', 'gr') { "CORPUS_$p=$((Get-Content -Raw (Join-Path $syn "corpus_$p.json") | ConvertFrom-Json).entry_count)" }
+'@
+        $scriptFile = Join-Path $root 'probe.ps1'
+        [System.IO.File]::WriteAllText($scriptFile, $script, $utf8)
+        $old = $env:AI_TRIAD_DATA_ROOT
+        $env:AI_TRIAD_DATA_ROOT = $root
+        try { $script:Out = (@(& pwsh -NoProfile -File $scriptFile $module 2>&1 | ForEach-Object { "$_" }) -join "`n") } finally { $env:AI_TRIAD_DATA_ROOT = $old }
+    }
+
+    It 'Get-Concept -Camp <prefix> returns only that camp''s concepts (the prefix is mapped to the camp key before it filters)' {
+        $script:Out | Should -Match '(?m)^CONCEPT=term_blue\s*$'
+    }
+    It 'Get-NodeTestingRecord -Pov <prefix> returns only that camp''s nodes (the prefix is mapped to the camp key)' {
+        $script:Out | Should -Match '(?m)^RECORD=gr-beliefs-001\s*$'
+    }
+    It 'Update-SyntheticCorpus -Pov all walks the manifest''s prefixes: every renamed camp''s corpus file was cleaned' {
+        foreach ($p in 'rd', 'bl', 'gr') { $script:Out | Should -Match "(?m)^CORPUS_$p=0\s*$" }
+    }
+}
