@@ -79,7 +79,8 @@ Describe 'Get-OpEdOutletKeys (t/3863)' -Tag 'oped' {
 Describe 'New-OpEd -Outlet: refusal at binding, not merely an error (t/3863 Condition 4)' -Tag 'oped' {
 
     It 'refuses ANY -Outlet value at parameter binding when outlets.json is malformed -- the load-bearing test' {
-        Mock Test-Path { $false } -ModuleName AITriad
+        # Only outlets.json is made unreadable: -Pov's own binding (the topic manifest, slice 8) must still be able to read its files, or it would refuse first and this would prove nothing about -Outlet.
+        Mock Test-Path { $false } -ModuleName AITriad -ParameterFilter { $Path -like '*outlets.json' }
 
         $Caught = $null
         try {
