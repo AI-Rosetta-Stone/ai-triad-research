@@ -1,0 +1,15 @@
+{
+  "id": "g2200-fileIO",
+  "file": "summary-viewer/src/main/fileIO.ts",
+  "function": "range",
+  "qname": "range",
+  "startLine": 448,
+  "endLine": 726,
+  "cc": 10,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/2200",
+  "issue": 1,
+  "fileBaseline": [],
+  "testCommand": "cd summary-viewer && node node_modules/vitest/vitest.mjs run src/main/fileIO.refactor.characterization.test.ts src/main/fileIOCamps.characterization.test.ts src/main/fileIO.test.ts src/main/topicSwap.test.ts"
+}
