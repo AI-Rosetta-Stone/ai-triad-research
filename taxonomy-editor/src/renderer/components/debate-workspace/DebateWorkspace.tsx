@@ -61,6 +61,7 @@ import { OpeningActions } from './OpeningPanel';
 import { ExplorationSummaryCard } from './ExplorationSummaryCard';
 import { EmptyState } from '../shared/EmptyState';
 import { TranscriptOutline } from './TranscriptOutline';
+import { DebateLeadImage } from './DebateLeadImage';
 import { SynthesisTop, useSynthesisTop, type SynthesisTopData } from './SynthesisTop';
 import { useFlag } from '../../hooks/useFeatureFlags';
 import { GlossaryScope, useGlossaryActions } from './glossary/GlossaryHost';
@@ -1193,6 +1194,7 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
         ) : (
           <ViewTierContext.Provider value={tierOfView(view)}>
             <DebateHeader activeDebate={activeDebate} onShowSetup={openSetup} actions={toolbar(true)} />
+            <DebateLeadImage debateId={activeDebate.id} leadImage={activeDebate.lead_image} />
             <DebatePhaseHeader activeDebate={activeDebate} isDebatePhase={isDebatePhase} />
             <DebateTranscriptColumn
               synthesisEntryId={synthTop?.entry.id ?? null}

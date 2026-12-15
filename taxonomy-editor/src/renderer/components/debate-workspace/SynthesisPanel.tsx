@@ -713,6 +713,8 @@ export interface SynthesisPanelViewProps {
   onDebateTopic?: (topic: string) => void;
   /** t/1635: the out-of-date notice, shown above the Conclusions. */
   notice?: React.ReactNode;
+  /** t/2276: the lead image, after the notice and before Conclusions (Design, t/2276#1). */
+  lead?: React.ReactNode;
   /** The Why state, when the caller already has it (the outline reads the same one); otherwise the panel reads it. */
   why?: WhyState;
 }
@@ -777,7 +779,7 @@ function useDrewOn(transcript: readonly TranscriptEntry[] | undefined): { api: D
   return { api, drawer: refs ? <SynthesisSourcesDrawer key={refs.entryId} refs={refs} onClose={close} onCloseForProfile={closeForProfile} /> : null };
 }
 
-export function SynthesisPanelView({ view, debateId, transcript, find = null, onDebateTopic, notice, why: whyIn }: SynthesisPanelViewProps) {
+export function SynthesisPanelView({ view, debateId, transcript, find = null, onDebateTopic, notice, lead, why: whyIn }: SynthesisPanelViewProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const ids: Record<SectionKey, string> = {
     'common-ground': useId(), disputes: useId(), 'strongest-arguments': useId(), why: useId(), cruxes: useId(), 'open-questions': useId(), 'next-moves': useId(),
@@ -798,6 +800,7 @@ export function SynthesisPanelView({ view, debateId, transcript, find = null, on
      <SettleRowsContext.Provider value={view.bottomLine.settleByLayer}>
       <div className="syn-panel" ref={rootRef} data-testid="synthesis-v2">
         {notice}
+        {lead}
         <div className="syn-body">
           {hasBottomLine && <BottomLineCard view={view} collapsed={false} />}
           <ExpandedSections view={view} ids={ids} debateId={debateId}
