@@ -51,7 +51,7 @@
   ],
   "situations": {
     "prefix": "sit",
-    "file": "situations.json"
+    "file": "contested.json"
   },
   "modules": {
     "policyActions": {

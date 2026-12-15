@@ -33,7 +33,7 @@
       "description": "Wants harbours and fisheries protected before anything is built",
       "color": "#7c3aed",
       "glyph": "square",
-      "taxonomyFile": "steward.json",
+      "taxonomyFile": "steward-camp.json",
       "persona": "personas/steward.soul.json"
     },
     {

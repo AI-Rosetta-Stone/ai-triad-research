@@ -8,10 +8,10 @@
 // from each other and from the AI pack's) are loaded through lib/topic in ONE process, in both orders and interleaved. Neither may see the
 // other's camps, id prefixes, file map or documents, and the AI pack is not involved: AI_TRIAD_DATA_ROOT is unset and `.aitriad.json` is not read.
 //
+// The taxonomy half (part 2, t/2202) is in the last describe: each pack's taxonomy is loaded through `loadTaxonomyFor(ctx)` of lib/debate (t/2203, B5), which
+// takes the TopicContext alone.
+//
 // NOT COVERED YET (stated here so the gap is a decision, not a surprise):
-//   - the taxonomy half: loading each pack's taxonomy through the context-taking loader of lib/debate (Debate Engine, #6894, t/1967) and
-//     asserting that every loaded node carries only its own pack's prefixes. This file checks the documents with lib/topic's own
-//     document checks instead (checkPovTaxonomyDocument and its siblings).
 //   - personas and prompt wording: phase 3 moves them into the pack; this test is extended then (phase 4 B).
 //   - the server: phase 6's two-topic server test (t/2161).
 //
@@ -23,8 +23,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { loadTaxonomyFor, type TopicTaxonomy } from '../debate/taxonomyLoader.js';
 import {
-  BUILTIN_AI_CONTEXT, checkConflictDocument, checkPovTaxonomyDocument, checkSituationsDocument, createFsTopicReader, createTopicLoader,
+  BUILTIN_AI_CONTEXT, createTopicContext, parseTopicManifest, checkConflictDocument, checkPovTaxonomyDocument, checkSituationsDocument, createFsTopicReader, createTopicLoader,
   type TopicContext,
 } from './index.js';
 
@@ -32,9 +33,9 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURES = path.join(HERE, '__fixtures__', 'two-pack');
 const SCHEMAS = path.join(HERE, '..', '..', 'taxonomy', 'schemas');
 
-interface PackSpec { dir: string; root: string; id: string; camps: Record<string, string> }
-const A: PackSpec = { dir: 'pack-a', root: path.join(FIXTURES, 'pack-a'), id: 'tidal-power', camps: { builder: 'bld', steward: 'stw', witness: 'wit' } };
-const B: PackSpec = { dir: 'pack-b', root: path.join(FIXTURES, 'pack-b'), id: 'orchard-trade', camps: { grower: 'grw', broker: 'brk', critic: 'crt' } };
+interface PackSpec { dir: string; root: string; id: string; camps: Record<string, string>; situationsFile: string }
+const A: PackSpec = { dir: 'pack-a', root: path.join(FIXTURES, 'pack-a'), id: 'tidal-power', camps: { builder: 'bld', steward: 'stw', witness: 'wit' }, situationsFile: 'situations.json' };
+const B: PackSpec = { dir: 'pack-b', root: path.join(FIXTURES, 'pack-b'), id: 'orchard-trade', camps: { grower: 'grw', broker: 'brk', critic: 'crt' }, situationsFile: 'contested.json' };
 const warnings: string[] = [];
 
 /** A fresh loader per call: the point of the test is that two independent loaders in one process share nothing. */
@@ -42,6 +43,8 @@ function loaderFor(pack: PackSpec) {
   return createTopicLoader(createFsTopicReader(pack.root), { packRoot: pack.root, warn: (_level, message) => { warnings.push(message); } });
 }
 const load = (pack: PackSpec): Promise<TopicContext> => loaderFor(pack).load();
+/** A context built straight from the pack's manifest on disk (the loader of lib/debate is synchronous, so the async TopicLoader is not used here). */
+const contextOf = (pack: PackSpec): TopicContext => createTopicContext(parseTopicManifest(JSON.parse(fs.readFileSync(path.join(pack.root, 'topic.json'), 'utf8')), pack.dir), { packRoot: pack.root });
 const readJson = async (pack: PackSpec, packPath: string): Promise<unknown> => JSON.parse(await createFsTopicReader(pack.root).readText(packPath) as string);
 
 const aiKeys = BUILTIN_AI_CONTEXT.campKeys;
@@ -76,10 +79,12 @@ function expectOwnContext(ctx: TopicContext, own: PackSpec, other: PackSpec): vo
   const snap = snapshot(ctx);
   for (const [key, file] of Object.entries(snap.files)) {
     expect(file.startsWith(`${own.root.replace(/\\/g, '/')}/`) || file.startsWith(`${own.root}/`), file).toBe(true);
-    expect(file.endsWith(`/${key}.json`), file).toBe(true);
+    expect(file.endsWith(`/${ctx.campByKey(key)?.taxonomyFile}`), file).toBe(true);
     expect(file).not.toContain(other.dir);
   }
   expect(snap.situations).not.toContain(other.dir);
+  expect(snap.situations.endsWith(`/${own.situationsFile}`), snap.situations).toBe(true);
+  for (const p of snap.personas) expect(p.replace(/\\/g, '/').startsWith(`${own.root.replace(/\\/g, '/')}/`), p).toBe(true);
   for (const p of snap.personas) expect(p).not.toContain(other.dir);
   // a node id of the other pack is not a node id here, and the reverse
   for (const prefix of Object.values(other.camps)) {
@@ -117,7 +122,7 @@ describe('the two fixture packs are valid packs of their own', () => {
       expect(checkPovTaxonomyDocument(ctx, doc), camp.key).toEqual([]);
     }
     const situations = validator('situations-taxonomy.schema.json');
-    const sit = await readJson(pack, `${ctx.taxonomyDir}/situations.json`);
+    const sit = await readJson(pack, `${ctx.taxonomyDir}/${pack.situationsFile}`);
     expect(situations(sit), JSON.stringify(situations.errors)).toBe(true);
     expect(checkSituationsDocument(ctx, sit)).toEqual([]);
     const conflict = validator('conflict.schema.json');
@@ -131,8 +136,8 @@ describe('the two fixture packs are valid packs of their own', () => {
     for (const [ctx, doc] of [[cb, await readJson(A, 'taxonomy/data/builder.json')], [ca, await readJson(B, 'taxonomy/data/grower.json')]] as const) {
       expect(checkPovTaxonomyDocument(ctx, doc).length).toBeGreaterThan(0);
     }
-    expect(checkSituationsDocument(cb, await readJson(A, 'taxonomy/data/situations.json')).length).toBeGreaterThan(0);
-    expect(checkSituationsDocument(ca, await readJson(B, 'taxonomy/data/situations.json')).length).toBeGreaterThan(0);
+    expect(checkSituationsDocument(cb, await readJson(A, `taxonomy/data/${A.situationsFile}`)).length).toBeGreaterThan(0);
+    expect(checkSituationsDocument(ca, await readJson(B, `taxonomy/data/${B.situationsFile}`)).length).toBeGreaterThan(0);
     expect(checkConflictDocument(cb, await readJson(A, 'conflicts/conflict-001.json')).length).toBeGreaterThan(0);
     expect(checkConflictDocument(ca, await readJson(B, 'conflicts/conflict-001.json')).length).toBeGreaterThan(0);
   });
@@ -208,5 +213,86 @@ describe('two packs in one process (t/2202)', () => {
       expect(p).not.toContain('.aitriad.json');
     }
     expect(warnings).toEqual([]);
+  });
+});
+
+// ── Part 2 (t/2202): the taxonomy loaded through the context-taking loader ───────────────────────────────────────────────────────────────────────────────────
+// Debate Engine approves these assertions (t/2203, p/264#58). The loader reads fixed file names besides the manifest's (edges.json, embeddings.json, synthetic/,
+// policy_actions.json, lineage_categories.json): the fixtures have none of them, so each is absent and the loader's empty defaults must be the SAME for both packs.
+
+describe('the taxonomy of two packs loaded in one process (t/2202 part 2)', () => {
+  let savedRoot: string | undefined;
+  beforeEach(() => { savedRoot = process.env.AI_TRIAD_DATA_ROOT; delete process.env.AI_TRIAD_DATA_ROOT; });
+  afterEach(() => { if (savedRoot !== undefined) process.env.AI_TRIAD_DATA_ROOT = savedRoot; });
+
+  function expectOwnTaxonomy(tax: TopicTaxonomy, own: PackSpec, other: PackSpec): void {
+    expect(Object.keys(tax.camps)).toEqual(Object.keys(own.camps));
+    for (const [key, prefix] of Object.entries(own.camps)) {
+      const nodes = tax.camps[key].nodes;
+      expect(nodes.length, key).toBe(3);
+      for (const n of nodes) expect(n.id.startsWith(`${prefix}-`), `${key}: ${n.id}`).toBe(true);
+      expect(nodes.map((n) => n.id), key).toEqual(['desires', 'beliefs', 'intentions'].map((c, i) => `${prefix}-${c}-00${i + 1}`));
+    }
+    for (const otherKey of Object.keys(other.camps)) expect(tax.camps[otherKey], otherKey).toBeUndefined();
+    const everyId = Object.values(tax.camps).flatMap((c) => c.nodes.map((n) => n.id)).concat(tax.situations.nodes.map((n) => n.id));
+    for (const prefix of Object.values(other.camps)) expect(everyId.some((id) => id.startsWith(`${prefix}-`)), prefix).toBe(false);
+    for (const prefix of aiPrefixes) expect(everyId.some((id) => id.startsWith(`${prefix}-`)), prefix).toBe(false);
+    expect(tax.situations.nodes.map((n) => n.id)).toEqual(['sit-001', 'sit-002']);
+    for (const sit of tax.situations.nodes) expect(Object.keys(sit.interpretations).sort(), sit.id).toEqual(Object.keys(own.camps).sort());
+    expect(JSON.stringify(tax)).not.toContain(other.id);
+    expect(JSON.stringify(tax)).toContain(own.id);
+  }
+
+  it('A then B, B then A, and A, B, A, B: each taxonomy holds only its own camps, node ids and situations', () => {
+    expectOwnTaxonomy(loadTaxonomyFor(contextOf(A)), A, B);
+    expectOwnTaxonomy(loadTaxonomyFor(contextOf(B)), B, A);
+    expectOwnTaxonomy(loadTaxonomyFor(contextOf(B)), B, A);
+    expectOwnTaxonomy(loadTaxonomyFor(contextOf(A)), A, B);
+    for (const [p, q] of [[A, B], [B, A], [A, B], [B, A], [A, B]] as const) expectOwnTaxonomy(loadTaxonomyFor(contextOf(p)), p, q);
+  });
+
+  it('two loaded taxonomies held at once do not share objects or change each other (loading B does not touch A)', () => {
+    const a1 = loadTaxonomyFor(contextOf(A));
+    const before = JSON.stringify(a1);
+    const b = loadTaxonomyFor(contextOf(B));
+    const a2 = loadTaxonomyFor(contextOf(A));
+    expect(JSON.stringify(a1)).toBe(before);
+    expect(JSON.stringify(a2)).toBe(before);
+    expect(a1).not.toBe(a2);
+    expect(a1.camps).not.toBe(b.camps);
+    expect(a1.camps[Object.keys(A.camps)[0]]).not.toBe(a2.camps[Object.keys(A.camps)[0]]);
+    expectOwnTaxonomy(b, B, A);
+  });
+
+  it('the camp file named differently from its key (steward-camp.json) and the situations file not called situations.json are read by the names the manifest gives', () => {
+    const a = loadTaxonomyFor(contextOf(A));
+    expect(a.camps.steward.nodes.map((n) => n.id)).toEqual(['stw-desires-001', 'stw-beliefs-002', 'stw-intentions-003']);
+    const b = loadTaxonomyFor(contextOf(B));
+    expect(b.situations.nodes.map((n) => n.id)).toEqual(['sit-001', 'sit-002']);
+    expect(b.situations.nodes[0].label).toContain('Orchard Trade');
+  });
+
+  it('a camp key or prefix of the other pack, or of the AI pack, loads nothing here; the files the fixtures do not have are empty for BOTH packs', () => {
+    for (const [p, q] of [[A, B], [B, A]] as const) {
+      const tax = loadTaxonomyFor(contextOf(p));
+      for (const key of [...Object.keys(q.camps), ...aiKeys]) expect(tax.camps[key], key).toBeUndefined();
+      expect(tax.edges ?? null, p.dir).toBeNull();
+      expect(Object.keys(tax.embeddings ?? {}), p.dir).toEqual([]);
+      expect(tax.policyRegistry ?? [], p.dir).toEqual([]);
+    }
+  });
+
+  it('a folder the app has switched to is read from the pack of the context, and a folder outside the pack is refused', () => {
+    expect(() => loadTaxonomyFor(contextOf(A), { taxonomyDir: '../pack-b/taxonomy/data' })).toThrow(/relative directory inside the pack|pack_path_invalid/);
+    expect(() => loadTaxonomyFor(contextOf(A), { taxonomyDir: '/etc' })).toThrow();
+    const empty = loadTaxonomyFor(contextOf(A), { taxonomyDir: 'conflicts' });
+    for (const c of Object.values(empty.camps)) expect(c.nodes).toEqual([]);
+    expect(empty.situations.nodes).toEqual([]);
+  });
+
+  it('it needs no data root: with AI_TRIAD_DATA_ROOT unset and a hostile value for it set, the result is the same', () => {
+    const clean = JSON.stringify(loadTaxonomyFor(contextOf(A)));
+    process.env.AI_TRIAD_DATA_ROOT = path.join(FIXTURES, 'pack-b');
+    expect(JSON.stringify(loadTaxonomyFor(contextOf(A)))).toBe(clean);
   });
 });
