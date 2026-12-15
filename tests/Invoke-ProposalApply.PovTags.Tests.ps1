@@ -15,7 +15,11 @@
 #>
 
 BeforeAll {
+    # t/2238, t/2241: point the data root at a throwaway directory BEFORE anything else, and prove it after the import (a mock that does not take must not reach real data).
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')
+    $script:IsoRoot = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
+    Assert-DataRootIsolated -Root $script:IsoRoot
 
     $script:StubDir = Join-Path ([System.IO.Path]::GetTempPath()) "proposalapply-stub-$(New-Guid)"
     New-Item -ItemType Directory -Path $script:StubDir -Force | Out-Null
@@ -61,6 +65,7 @@ exit 1
 }
 
 AfterAll {
+    Exit-IsolatedDataRoot
     Remove-Item -LiteralPath $script:StubDir -Recurse -Force -ErrorAction SilentlyContinue
 }
 

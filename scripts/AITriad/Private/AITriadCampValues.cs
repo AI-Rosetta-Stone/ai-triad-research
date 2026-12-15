@@ -15,6 +15,8 @@ using System.Management.Automation.Runspaces;
 public class AITriadCampValues : IValidateSetValuesGenerator
 {
     protected virtual string[] Extra() { return new string[0]; }
+    // The manifest list this generator reads: "CampKeys" (default) or "CampPrefixes" (t/1973 slice 9: the short ids acc/saf/skp).
+    protected virtual string Source() { return "CampKeys"; }
 
     public string[] GetValidValues()
     {
@@ -22,7 +24,7 @@ public class AITriadCampValues : IValidateSetValuesGenerator
         using (var ps = PowerShell.Create(RunspaceMode.CurrentRunspace))
         {
             // TopicReadQuiet: this read happens while a parameter is being bound, so a fallback WARN is parked for the next ordinary read instead of being lost (and spending the once-per-process WARN).
-            ps.AddScript("& (Get-Module AITriad) { $script:TopicReadQuiet = $true; try { (Get-TopicNodePrefixMap).CampKeys } finally { $script:TopicReadQuiet = $false } }");
+            ps.AddScript("& (Get-Module AITriad) { $script:TopicReadQuiet = $true; try { (Get-TopicNodePrefixMap)." + Source() + " } finally { $script:TopicReadQuiet = $false } }");
             System.Collections.ObjectModel.Collection<PSObject> output;
             try
             {
@@ -115,4 +117,16 @@ public class AITriadCampOrPrefixValues : AITriadCampValues
         }
         return prefixes.ToArray();
     }
+}
+
+// The camp id prefixes only, in manifest order (Get-Concept -Camp, Get-NodeTestingRecord -Pov, Update-NodeTestingRecord -Pov: acc, saf, skp; t/1973 slice 9).
+public class AITriadCampPrefixValues : AITriadCampValues
+{
+    protected override string Source() { return "CampPrefixes"; }
+}
+
+// The camp id prefixes plus the word 'all' (New-SyntheticCorpus, Update-SyntheticCorpus -Pov).
+public class AITriadCampPrefixOrAllValues : AITriadCampPrefixValues
+{
+    protected override string[] Extra() { return new string[] { "all" }; }
 }

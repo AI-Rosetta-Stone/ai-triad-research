@@ -9,12 +9,20 @@
 //   2. every other test that still calls them directly is listed in PENDING with its exact number of calls. The list can only shrink: a new
 //      file, or more calls in a listed file, fails here, and the two CEILING numbers go down when entries are converted or removed.
 // Reads (readFileSync, existsSync) are never counted. Comments are ignored.
+// t/2250: the same ratchet covers the other desktop-side test folders (lib/electron-shared, summary-viewer/src/main, workflow-app/src/main),
+// keyed by repo-relative path in PENDING_OTHER. Rule 1 (no direct fs calls in a test that reaches the app's paths) stays for the
+// taxonomy-editor tests only: the other folders' characterisation tests call resolveDataPath() against a mocked, temp project root and write
+// only there, so for them the ratchet (no new direct call, no growth) is the guard.
 
 import fs from 'fs';
 import path from 'path';
 import { describe, expect, it } from 'vitest';
 
 const TESTS_DIR = path.resolve(import.meta.dirname);
+const REPO_ROOT = path.resolve(TESTS_DIR, '../../../..');
+const OTHER_AREAS = ['lib/electron-shared', 'summary-viewer/src/main', 'workflow-app/src/main'];
+// Summary Viewer's own copy of the guard helper has a test that writes only inside its own mkdtemp folder.
+const OTHER_EXEMPT = new Set(['summary-viewer/src/main/tempRootGuard.test.ts']);
 // These two test the guard itself and write only inside their own mkdtemp folder.
 const EXEMPT = new Set(['tempRootGuard.guard.test.ts', 'tempRootGuard.test.ts']);
 
@@ -93,6 +101,32 @@ const PENDING: Record<string, number> = {
 const PENDING_FILES_CEILING = 46; // the number of lines above; lower it when a line goes
 const PENDING_CALLS_CEILING = 167; // the sum of the numbers above; lower it when a number goes down
 
+// The other areas' tests that still call fs write/delete directly (t/2250). Repo-relative keys, exact call counts, shrink-only like PENDING.
+const PENDING_OTHER: Record<string, number> = {
+  'lib/electron-shared/dataRootResolver.test.ts': 8,
+  'lib/electron-shared/modelsDrift.test.ts': 3,
+  'summary-viewer/src/main/dataRoot.characterization.test.ts': 11,
+  'summary-viewer/src/main/ollamaSettings.test.ts': 4,
+  'workflow-app/src/main/commitScope.test.ts': 4,
+  'workflow-app/src/main/dataRoot.characterization.test.ts': 8,
+  'workflow-app/src/main/pipeline.test.ts': 21,
+};
+const OTHER_FILES_CEILING = 7; // the number of lines of PENDING_OTHER; lower it when a line goes
+const OTHER_CALLS_CEILING = 59; // the sum of the numbers of PENDING_OTHER; lower it when a number goes down
+
+function listTests(dir: string): string[] {
+  const out: string[] = [];
+  for (const e of fs.readdirSync(path.join(REPO_ROOT, dir), { withFileTypes: true })) {
+    const rel = `${dir}/${e.name}`;
+    if (e.name === 'node_modules') continue;
+    if (e.isDirectory()) out.push(...listTests(rel));
+    else if (/\.test\.(tsx?|mjs)$/.test(e.name)) out.push(rel);
+  }
+  return out;
+}
+const otherFiles = OTHER_AREAS.flatMap(listTests).filter((f) => !OTHER_EXEMPT.has(f)).sort();
+const otherCounts = new Map(otherFiles.map((f) => [f, rawMutatingCalls(fs.readFileSync(path.join(REPO_ROOT, f), 'utf-8'))]));
+
 const files = fs.readdirSync(TESTS_DIR).filter((f) => /\.test\.tsx?$/.test(f) && !EXEMPT.has(f)).sort();
 const counts = new Map(files.map((f) => [f, rawMutatingCalls(fs.readFileSync(path.join(TESTS_DIR, f), 'utf-8'))]));
 
@@ -131,5 +165,26 @@ describe('main-process tests do not mutate the disk through the app resolver wit
   it('the ceilings equal the list, so a new line cannot be added without raising a number a reviewer sees', () => {
     expect(Object.keys(PENDING).length).toBe(PENDING_FILES_CEILING);
     expect(Object.values(PENDING).reduce((a, b) => a + b, 0)).toBe(PENDING_CALLS_CEILING);
+  });
+});
+
+describe('the same ratchet over lib/electron-shared, summary-viewer/src/main and workflow-app/src/main (t/2250)', () => {
+  it('finds test files in every folder', () => {
+    for (const area of OTHER_AREAS) expect(otherFiles.some((f) => f.startsWith(`${area}/`)), area).toBe(true);
+  });
+
+  it('a file with a direct fs write or delete is on PENDING_OTHER with at least its own call count', () => {
+    const unlisted = otherFiles.filter((f) => (otherCounts.get(f) ?? 0) > (PENDING_OTHER[f] ?? 0));
+    expect(unlisted, 'new direct fs mutation: use a guarded fs (see tempRootGuard.ts); do not add to PENDING_OTHER').toEqual([]);
+  });
+
+  it('a PENDING_OTHER entry that no longer has that many calls is lowered or removed (the list only shrinks)', () => {
+    const stale = Object.keys(PENDING_OTHER).filter((f) => (otherCounts.get(f) ?? -1) !== PENDING_OTHER[f]);
+    expect(stale, 'update the number to the current count, or delete the line, and lower the ceilings').toEqual([]);
+  });
+
+  it('the ceilings equal the list', () => {
+    expect(Object.keys(PENDING_OTHER).length).toBe(OTHER_FILES_CEILING);
+    expect(Object.values(PENDING_OTHER).reduce((a, b) => a + b, 0)).toBe(OTHER_CALLS_CEILING);
   });
 });
