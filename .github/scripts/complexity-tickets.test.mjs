@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { join, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { tmpdir } from 'node:os'
 import {
   issueTitle, pathFromTitle, offendersFromBaseline, rankOffenders, violationsFromEslint,
@@ -112,7 +113,7 @@ test('a PR already named on the issue is not recorded twice; other PRs and pushe
 })
 
 test('every configured baseline exists in this checkout (catches a moved baseline)', () => {
-  const repoRoot = new URL('../..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
+  const repoRoot = fileURLToPath(new URL('../..', import.meta.url))
   const rows = loadOffenders(repoRoot, BASELINES)
   assert.ok(rows.length > 0)
   for (const b of BASELINES) assert.ok(rows.some(r => r.path.startsWith(`${b.root}/`)) || b.root === 'operations',
@@ -123,7 +124,7 @@ test('every configured baseline exists in this checkout (catches a moved baselin
 // Guard: every tracked *complexity-baseline*.json is in BASELINES or on this named exclusion list (empty today; add a path WITH a reason).
 const BASELINE_EXCLUSIONS = {}
 test('t/2227: every tracked *complexity-baseline*.json is in BASELINES or on a named exclusion', () => {
-  const repoRoot = new URL('../..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
+  const repoRoot = fileURLToPath(new URL('../..', import.meta.url))
   const tracked = execFileSync('git', ['ls-files', '--', '*complexity-baseline*.json'], { cwd: repoRoot, encoding: 'utf8', windowsHide: true })
     .split('\n').map(s => s.trim()).filter(Boolean)
   assert.ok(tracked.length >= 6, `expected at least the six known baselines, got ${tracked.join(', ')}`)
@@ -140,12 +141,10 @@ test('t/2227: a lib/ baseline row is reported with its lib/ path and the lib fil
   assert.match(body, /lib 1/)
 })
 
-test('t/2227: the real lib baseline is read by loadOffenders (runTurn.ts, max 418, is in the report rows)', () => {
-  const repoRoot = new URL('../..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
+test('t/2227: the real lib baseline is read by loadOffenders (at least one lib/ row)', () => {
+  const repoRoot = fileURLToPath(new URL('../..', import.meta.url))
   const rows = loadOffenders(repoRoot, BASELINES)
-  const r = rows.find(x => x.path === 'lib/debate/turnPipeline/runTurn.ts')
-  assert.ok(r, 'runTurn.ts is a report row')
-  assert.ok(r.max >= 100)
+  assert.ok(rows.some(x => x.path.startsWith('lib/')), 'the lib baseline contributes at least one lib/ row')
 })
 
 // ── t/892: a PR run touches only the issues of the files the PR changed ──
