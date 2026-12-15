@@ -86,7 +86,7 @@ BeforeAll {
             @{ Id = 'acc-1'; Pov = 'accelerationist'; Topic = 't1'; W = 0.95; Extra = @{ graph_attributes = [ordered]@{ assumes = @('open weights', 'scaling') } } }
             @{ Id = 'acc-7'; Pov = 'accelerationist'; Topic = 't1'; W = 0.94 }
             @{ Id = 'saf-1'; Pov = 'safetyist'; Topic = 't1'; W = 0.93; Extra = @{ graph_attributes = [ordered]@{ assumes = 'scaling' } } }
-            @{ Id = 'skp-1'; Pov = 'skeptic'; Topic = 't1'; W = 0.90 }
+            @{ Id = 'skp-1'; Pov = 'skeptic'; Topic = 't1'; W = 0.91 }   # 0.91, not 0.90 (t/2265): with 0.90 the t1 cluster's average sat on the rounding tie 0.85305, which two .NET runtimes round differently
             @{ Id = 'acc-2'; Pov = 'accelerationist'; Topic = 't2'; W = 0.92 }
             @{ Id = 'saf-2'; Pov = 'safetyist'; Topic = 't2'; W = 0.90 }
             @{ Id = 'skp-2'; Pov = 'skeptic'; Topic = 't2'; W = 0.88 }

@@ -25,7 +25,7 @@
     "[Cyan] ════════════════════════════════════════════════════════════════════════",
     "[White] ",
     "  cluster-0: Label acc-1 / Label acc-7 / Label saf-1 / Label skp-1",
-    "[Gray]     Similarity: 0.853 | POVs: accelerationist, safetyist, skeptic | shared",
+    "[Gray]     Similarity: 0.8601 | POVs: accelerationist, safetyist, skeptic | shared",
     "[Green]     [shared] + [DarkGray]  (shared=4 unclear=0 contested=0)",
     "[Blue]       [accelerationist] + [DarkGray]  acc-1 — Label acc-1",
     "[Blue]       [accelerationist] + [DarkGray]  acc-7 — Label acc-7",
@@ -106,7 +106,7 @@
             "label": "Label skp-1"
           }
         ],
-        "avg_similarity": 0.853,
+        "avg_similarity": 0.8601,
         "max_boosted": 0.8742,
         "povs_represented": [
           "accelerationist",
