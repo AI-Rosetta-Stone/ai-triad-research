@@ -12,7 +12,7 @@
  */
 
 import type { DebateSourceType } from './types/session.js';
-import { documentTitlePrompt, topicTitlePrompt } from './prompts/debateTitle.js';
+import { documentTitlePrompt, topicTitlePrompt, titleRewritePrompt } from './prompts/debateTitle.js';
 import { parseJsonRobust } from './helpers.js';
 
 export const TITLE_MAX_CHARS = 60;
@@ -73,18 +73,46 @@ function fileLabel(path: string): string {
   return base.replace(/\.[A-Za-z0-9]{1,5}$/, '').replace(/[-_]+/g, ' ').trim() || path;
 }
 
+/** A clause must keep at least this many characters for a clause-boundary cut to be used (t/2218). */
+export const TITLE_MIN_CLAUSE_CHARS = 25;
+
+/** Words a title must not end on: a title that ends on one is cut mid-phrase ('... speed vs', '... risk for'). */
+const TRAILING_CONNECTIVE = /\s+(?:vs\.?|versus|or|and|for|of|in|on|to|with|at|by|from|the|a|an)$/i;
+
+/** True when the title ends on a connective (a dangling word), so it reads as cut off. */
+export function endsOnConnective(title: string): boolean {
+  return TRAILING_CONNECTIVE.test(title.trim());
+}
+
+/** Trailing connectives, then trailing full stops, commas, colons, semicolons and dashes, stripped until neither is left. */
+function stripTitleEnd(text: string): string {
+  let t = text.trim();
+  for (;;) {
+    const next = t.replace(/[\s.,:;\-\u2013\u2014]+$/, '').replace(TRAILING_CONNECTIVE, '');
+    if (next === t) return t;
+    t = next;
+  }
+}
+
 /**
- * A title of at most TITLE_MAX_CHARS: unchanged when it fits, else cut at the last word boundary at or before the cap, with trailing
- * full stops, commas, colons, semicolons and dashes stripped (t/2154). With no boundary before the cap (one long word) the result is
- * '' so the caller falls back, unless `hard`, which cuts at the cap.
+ * A title of at most TITLE_MAX_CHARS: unchanged when it fits, else cut so that it reads as a complete phrase (t/2154, t/2218):
+ * 1. at the last clause boundary (':' , ',' or a spaced dash) within the cap, if that leaves at least TITLE_MIN_CLAUSE_CHARS;
+ * 2. else at the last word boundary at or before the cap;
+ * and in both cases trailing connectives (vs, or, and, for, of, in, ...) and punctuation are stripped. With no boundary before the cap
+ * (one long word) the result is '' so the caller falls back, unless `hard`, which cuts at the cap.
  */
 export function cutTitle(title: string, hard = false): string {
   if (title.length <= TITLE_MAX_CHARS) return title;
   const head = title.slice(0, TITLE_MAX_CHARS);
+  const clauseEnds = [...head.matchAll(/:|,|\s[-\u2013\u2014]\s/g)].map(m => m.index ?? 0);
+  for (let i = clauseEnds.length - 1; i >= 0; i--) {
+    const clause = stripTitleEnd(head.slice(0, clauseEnds[i]));
+    if (clause.length >= TITLE_MIN_CLAUSE_CHARS) return clause;
+  }
   const atBoundary = /\s/.test(title.charAt(TITLE_MAX_CHARS));
   const lastSpace = head.search(/\s\S*$/);
   const cut = atBoundary ? head : lastSpace > 0 ? head.slice(0, lastSpace) : hard ? head : '';
-  return cut.replace(/[\s.,:;\-–—]+$/, '');
+  return hard && lastSpace <= 0 && !atBoundary ? cut.replace(/[\s.,:;\-\u2013\u2014]+$/, '') : stripTitleEnd(cut);
 }
 
 /** The title when nothing was drafted: the source's own title, else the URL, else the file name. Never blank. */
@@ -115,7 +143,7 @@ export function countSentences(text: string): number {
 }
 
 /** The validated, cut title of a topic reply (`{"title"}` only), or the reason it is not accepted (t/2189). Same checks and cut as validateDraft. */
-export function validateTopicTitle(raw: unknown): { ok: true; title: string } | { ok: false; problem: string } {
+export function validateTopicTitle(raw: unknown): { ok: true; title: string; full: string } | { ok: false; problem: string } {
   const r = (raw ?? {}) as { title?: unknown };
   if (typeof r.title !== 'string') return { ok: false, problem: 'the reply has no string "title"' };
   const full = r.title.trim().replace(/\.$/, '').trim();
@@ -127,11 +155,11 @@ export function validateTopicTitle(raw: unknown): { ok: true; title: string } | 
   if (full.length > TITLE_MAX_CHARS && title.length < TITLE_MIN_TRIMMED_CHARS) {
     return { ok: false, problem: `the title is ${full.length} characters and a word-boundary cut at ${TITLE_MAX_CHARS} leaves ${title.length} (need ${TITLE_MIN_TRIMMED_CHARS})` };
   }
-  return { ok: true, title };
+  return { ok: true, title, full };
 }
 
 /** The validated title and description, or the reason the reply is not accepted. */
-export function validateDraft(raw: unknown): { ok: true; title: string; description: string } | { ok: false; problem: string } {
+export function validateDraft(raw: unknown): { ok: true; title: string; description: string; full: string } | { ok: false; problem: string } {
   const r = (raw ?? {}) as { title?: unknown; description?: unknown };
   if (typeof r.title !== 'string' || typeof r.description !== 'string') return { ok: false, problem: 'the reply has no string "title" and "description"' };
   const full = r.title.trim().replace(/\.$/, '').trim();
@@ -148,7 +176,29 @@ export function validateDraft(raw: unknown): { ok: true; title: string; descript
   if (description.length > DESCRIPTION_MAX_CHARS) return { ok: false, problem: `the description is ${description.length} characters (at most ${DESCRIPTION_MAX_CHARS})` };
   const sentences = countSentences(description);
   if (sentences < DESCRIPTION_MIN_SENTENCES || sentences > DESCRIPTION_MAX_SENTENCES) return { ok: false, problem: `the description has ${sentences} sentences (${DESCRIPTION_MIN_SENTENCES} to ${DESCRIPTION_MAX_SENTENCES})` };
-  return { ok: true, title, description };
+  return { ok: true, title, description, full };
+}
+
+/**
+ * A draft over TITLE_MAX_CHARS gets ONE more call that asks for a shorter, complete rewrite (t/2218). Only when that is not usable (not JSON, still over
+ * the cap, too short, ends on a connective, markup, a web address, a thrown call) does the cut stand, with a WARN naming why. Never throws.
+ */
+async function shortenTitle(input: DebateTitleInput, longTitle: string, cut: string): Promise<string> {
+  let problem: string;
+  try {
+    const out = await input.generate(titleRewritePrompt(longTitle));
+    const text = typeof out === 'string' ? out : out.text;
+    const r = validateTopicTitle(parseJsonRobust(text));
+    if (!r.ok) problem = `the rewrite is not usable: ${r.problem}`;
+    else if (r.full.length > TITLE_MAX_CHARS) problem = `the rewrite is ${r.full.length} characters, over ${TITLE_MAX_CHARS}`;
+    else if (r.full.length < TITLE_MIN_TRIMMED_CHARS) problem = `the rewrite is ${r.full.length} characters, under ${TITLE_MIN_TRIMMED_CHARS}`;
+    else if (endsOnConnective(r.full)) problem = 'the rewrite ends on a connective';
+    else return r.full;
+  } catch (err) {
+    problem = `the rewrite call failed: ${err instanceof Error ? err.message : String(err)}`;
+  }
+  input.warn('Debate title', problem, `Using the draft cut to "${cut}" instead of a rewrite`);
+  return cut;
 }
 
 /**
@@ -172,7 +222,8 @@ async function draftTopicTitle(input: DebateTitleInput): Promise<DraftedTitle | 
     try { parsed = parseJsonRobust(text); } catch { return fall(`the reply is not JSON (head: ${text.slice(0, 120).replace(/\s+/g, ' ')})`); }
     const v = validateTopicTitle(parsed);
     if (!v.ok) return fall(`${v.problem} (head: ${text.slice(0, 120).replace(/\s+/g, ' ')})`);
-    return { title: v.title, provenance: 'ai-drafted', model: model ?? input.model };
+    const title = v.full.length > TITLE_MAX_CHARS ? await shortenTitle(input, v.full, v.title) : v.title;
+    return { title, provenance: 'ai-drafted', model: model ?? input.model };
   } catch (err) {
     return fall(err);
   }
@@ -202,7 +253,8 @@ export async function draftDebateTitle(input: DebateTitleInput): Promise<Drafted
     try { parsed = parseJsonRobust(text); } catch { return fall(`the reply is not JSON (head: ${text.slice(0, 120).replace(/\s+/g, ' ')})`); }
     const v = validateDraft(parsed);
     if (!v.ok) return fall(`${v.problem} (head: ${text.slice(0, 120).replace(/\s+/g, ' ')})`);
-    return { title: v.title, description: v.description, provenance: 'ai-drafted', model: model ?? input.model };
+    const title = v.full.length > TITLE_MAX_CHARS ? await shortenTitle(input, v.full, v.title) : v.title;
+    return { title, description: v.description, provenance: 'ai-drafted', model: model ?? input.model };
   } catch (err) {
     return fall(err);
   }
