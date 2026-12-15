@@ -29,6 +29,18 @@ BeforeAll {
         }
     }
     $script:LinkOut = script:New-DirLink (Join-Path $script:Pack 'taxonomy' 'leak') $script:Out
+    # DANGLING links: a link whose target is gone (Test-Path says False for a symlink like this on Linux and macOS). Made as a symlink to a path that never existed; where
+    # symlinks are not allowed (Windows without the privilege) a junction whose target is then removed, which Test-Path still reports True: the code path is the same, the hole is only reproducible with a symlink.
+    function script:New-DanglingLink([string]$Link, [string]$Name) {
+        try { New-Item -ItemType SymbolicLink -Path $Link -Target (Join-Path $script:Base "never-$Name") -ErrorAction Stop | Out-Null; return $true } catch { }
+        $t = Join-Path $script:Base "gone-$Name"
+        New-Item -ItemType Directory -Path $t -Force | Out-Null
+        $ok = script:New-DirLink $Link $t
+        Remove-Item -LiteralPath $t -Recurse -Force
+        $ok
+    }
+    $script:DangMid = script:New-DanglingLink (Join-Path $script:Pack 'taxonomy' 'dangmid') 'mid'
+    $script:DangLast = script:New-DanglingLink (Join-Path $script:Pack 'taxonomy' 'danglast') 'last'
     $script:LinkIn = script:New-DirLink (Join-Path $script:Pack 'taxonomy' 'alias') (Join-Path $script:Pack 'taxonomy' 'Origin')
     function script:Resolve([string]$Rel, [string]$Intent) {
         InModuleScope RosettaStone -Parameters @{ P = $script:Pack; R = $Rel; I = $Intent } { param($P, $R, $I) Resolve-RSPackPath -PackRoot $P -RelativePath $R -Intent $I -Label 'taxonomyFile' -Location 'test' }
@@ -37,7 +49,7 @@ BeforeAll {
 
 AfterAll {
     if ($script:Base -and (Test-Path -LiteralPath $script:Base)) {
-        foreach ($l in 'leak', 'alias') { $p = Join-Path $script:Pack 'taxonomy' $l; if (Test-Path -LiteralPath $p) { (Get-Item -LiteralPath $p -Force).Delete() } }
+        foreach ($l in 'leak', 'alias', 'dangmid', 'danglast') { $p = Join-Path $script:Pack 'taxonomy' $l; if (Test-Path -LiteralPath $p) { (Get-Item -LiteralPath $p -Force).Delete() } }
         Remove-Item -LiteralPath $script:Base -Recurse -Force -ErrorAction SilentlyContinue
     }
 }
@@ -82,6 +94,25 @@ Describe 'Resolve-RSPackPath (t/2220)' -Tag 'unit' {
         if (-not $script:LinkIn) { Set-ItResult -Skipped -Because 'this machine cannot create the link'; return }
         { script:Resolve 'taxonomy/alias/a.json' 'Write' } | Should -Throw -ExpectedMessage '*passes through a link*'
         { script:Resolve 'taxonomy/leak/new.txt' 'Write' } | Should -Throw -ExpectedMessage '*passes through a link*'
+    }
+    It 'a DANGLING link as a middle or last segment is refused for a write and root-checked (refused) for a read' -ForEach @(
+        @{ Rel = 'taxonomy/dangmid/new.json'; Var = 'DangMid' }, @{ Rel = 'taxonomy/danglast'; Var = 'DangLast' }
+    ) {
+        if (-not (Get-Variable -Scope Script -Name $Var -ValueOnly)) { Set-ItResult -Skipped -Because 'this machine cannot create the link'; return }
+        { script:Resolve $Rel 'Write' } | Should -Throw -ExpectedMessage '*passes through a link*'
+        { script:Resolve $Rel 'Read' } | Should -Throw -ExpectedMessage '*outside the pack*'
+    }
+    It 'does not depend on Test-Path to see a link (it says False for a dangling symlink): with Test-Path blind to the link, a write is still refused and a read is still root-checked' {
+        if (-not $script:LinkOut) { Set-ItResult -Skipped -Because 'this machine cannot create the link'; return }
+        $r = InModuleScope RosettaStone -Parameters @{ P = $script:Pack } { param($P)
+            Mock Test-Path { $false } -ParameterFilter { $LiteralPath -like '*leak*' }
+            @{
+                Write = $(try { Resolve-RSPackPath -PackRoot $P -RelativePath 'taxonomy/leak/new.txt' -Intent Write -Label 'x' -Location 'test'; 'allowed' } catch { $_.Exception.Message })
+                Read = $(try { Resolve-RSPackPath -PackRoot $P -RelativePath 'taxonomy/leak/secret.txt' -Intent Read -Label 'x' -Location 'test'; 'allowed' } catch { $_.Exception.Message })
+            }
+        }
+        $r.Write | Should -BeLike '*passes through a link*'
+        $r.Read | Should -BeLike '*outside the pack*'
     }
 }
 

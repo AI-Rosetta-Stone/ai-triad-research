@@ -22,10 +22,13 @@ function Get-RSRealPath {
     $Cur = [System.IO.Path]::GetPathRoot($Full)
     foreach ($Seg in @($Full.Substring($Cur.Length).Split([char[]]@('\', '/'), [System.StringSplitOptions]::RemoveEmptyEntries))) {
         $Next = [System.IO.Path]::Combine($Cur, $Seg)
-        $Item = if (Test-Path -LiteralPath $Next) { Get-Item -LiteralPath $Next -Force } else { $null }
+        # Get-Item -Force sees a DANGLING link too (Test-Path says False for it): a link whose target is missing still leads somewhere, and a write would create the target.
+        $Item = Get-Item -LiteralPath $Next -Force -ErrorAction Ignore
         if ($Item -and $Item.LinkTarget) {
-            $Target = $Item.ResolveLinkTarget($true)
-            if ($Target) { $Next = Get-RSRealPath -Path $Target.FullName -Depth ($Depth + 1) }
+            $Target = $null
+            try { $Target = $Item.ResolveLinkTarget($true) } catch { $Target = $null }
+            $TargetPath = if ($Target) { $Target.FullName } else { [System.IO.Path]::GetFullPath([string]$Item.LinkTarget, $Cur) }
+            $Next = Get-RSRealPath -Path $TargetPath -Depth ($Depth + 1)
         }
         $Cur = $Next
     }
@@ -41,7 +44,8 @@ function Resolve-RSPackPath {
         no drive letter, no '.git' segment and no Windows device name. PackRoot is resolved to its real path first (the operator may link the pack folder itself).
         Intent Read: every link on the way is followed and the result must lie inside the real pack root; a link that stays inside is allowed.
         Intent Write: any symbolic link, junction or other reparse point below the pack root, including the file itself, is REFUSED, so a save can never write through a link.
-        A file that does not exist yet resolves to its place under the real root. Returns the path to open; it never opens or creates anything.
+        A file that does not exist yet resolves to its place under the real root. A DANGLING link (its target is missing) counts as a link: a write refuses it and a read is root-checked on where it points.
+        Returns the path to open; it never opens or creates anything, so a link made between this check and the open is not seen (the same window every check-then-open has); callers keep the pack folder to the operator.
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -76,9 +80,10 @@ function Resolve-RSPackPath {
     $Cur = $RootReal
     foreach ($Seg in $Segments) {
         $Cur = [System.IO.Path]::Combine($Cur, $Seg)
-        if (-not (Test-Path -LiteralPath $Cur)) { continue }
+        # Not Test-Path: it is False for a dangling link, which must be seen (a write would create its target, a read must be root-checked).
+        $Item = Get-Item -LiteralPath $Cur -Force -ErrorAction Ignore
+        if (-not $Item) { continue }
         if ($Intent -eq 'Write') {
-            $Item = Get-Item -LiteralPath $Cur -Force
             if ($Item.LinkTarget -or ($Item.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
                 & $Refuse "$Label '$RelativePath' passes through a link ('$Cur' is a symbolic link, junction or reparse point), and a save would write through it." @('Replace the link with a real folder or file inside the pack', 'Or name a path that has no link on it')
             }
