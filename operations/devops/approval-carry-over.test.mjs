@@ -427,3 +427,28 @@ test('t/2108: codePath wraps a path in backticks and strips backticks, so a mark
     assert.ok(r.reason.includes('`') && /`[^`]*\[click\]\(http:\/\/evil\.example\)[^`]*`/.test(r.reason), r.reason);
   }
 });
+
+// ---- t/2236 (TL p/9#1894): a mutation packet never carries, in either location ----
+test('t/2236: isTestPath is false for any *.mutation-packet.json, even under tests/', () => {
+  for (const p of ['tests/mutation-packets/x.mutation-packet.json', 'taxonomy-editor/src/server/routes/x.mutation-packet.json', 'lib/__tests__/y.mutation-packet.json', 'x.mutation-packet.json']) assert.equal(isTestPath(p), false, p);
+  assert.equal(isTestPath('tests/mutation-packets/readme.test.mjs'), true, 'a real test file in the same folder is still a test');
+});
+
+test('t/2236 (1): a delta adding or modifying tests/mutation-packets/x.mutation-packet.json does NOT carry, and the reason names the packet', () => {
+  for (const status of ['added', 'modified']) {
+    const r = classifyDelta({ compare: cmp({ files: [{ filename: 'lib/a.test.ts', status }, { filename: 'tests/mutation-packets/x.mutation-packet.json', status }] }), base: C1, head: C2, prCommits: PR, mergeShas: [] });
+    assert.equal(r.ok, false, status);
+    assert.ok(r.reason.includes('`tests/mutation-packets/x.mutation-packet.json` is a mutation packet'), r.reason);
+  }
+});
+
+test('t/2236 (2): a packet BESIDE its source does NOT carry either, and the reason names it', () => {
+  const r = classifyDelta({ compare: cmp({ files: [{ filename: 'taxonomy-editor/src/server/routes/x.mutation-packet.json', status: 'modified' }] }), base: C1, head: C2, prCommits: PR, mergeShas: [] });
+  assert.equal(r.ok, false);
+  assert.ok(r.reason.includes('`taxonomy-editor/src/server/routes/x.mutation-packet.json` is a mutation packet'), r.reason);
+});
+
+test('t/2236 (3): a tests-only delta with a .test.mjs and NO packet still carries', () => {
+  const r = classifyDelta({ compare: cmp({ files: [{ filename: 'operations/devops/foo.test.mjs', status: 'modified' }, { filename: 'tests/helper.ps1', status: 'added' }] }), base: C1, head: C2, prCommits: PR, mergeShas: [] });
+  assert.equal(r.ok, true, r.reason);
+});
