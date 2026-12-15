@@ -208,12 +208,27 @@ export function getProjectRoot(): string {
  * The data root. `AI_TRIAD_DATA_ROOT` wins whenever it is set (t/2226, as in taxonomy-editor, summary-viewer, the PowerShell module
  * and AGENTS.md): the app's PowerShell steps inherit the variable, so its own git commit, push and restore must use the same folder.
  * Otherwise `.aitriad.json`'s `data_root` when that folder exists, else `../ai-triad-data`. When the variable and the config both
- * resolve to different existing folders, one WARN names both and the winner; none when they agree or only one is set.
+ * resolve to different existing folders, one WARN names both and the winner, once per process for each (variable, config) pair
+ * (every step calls this); none when they agree or only one is set. On Windows the compare ignores case ('C:\Data' is 'c:\data').
  */
+const warnedRootPairs = new Set<string>();
+
+/** Test seam: forget which root pairs were already warned about. */
+export function resetDataRootWarnings(): void {
+  warnedRootPairs.clear();
+}
+
+function sameFolder(a: string, b: string, platform: NodeJS.Platform): boolean {
+  const x = path.resolve(a);
+  const y = path.resolve(b);
+  return platform === 'win32' ? x.toLowerCase() === y.toLowerCase() : x === y;
+}
+
 export function getDataRoot(
   env: NodeJS.ProcessEnv = process.env,
   projectRoot: string = getProjectRoot(),
   warn: (message: string) => void = console.warn,
+  platform: NodeJS.Platform = process.platform,
 ): string {
   let configRoot: string | null = null;
   try {
@@ -224,7 +239,9 @@ export function getDataRoot(
 
   const envRoot = env.AI_TRIAD_DATA_ROOT;
   if (envRoot) {
-    if (configRoot && path.resolve(envRoot) !== path.resolve(configRoot)) {
+    const pair = `${envRoot}\u0000${configRoot}`;
+    if (configRoot && !sameFolder(envRoot, configRoot, platform) && !warnedRootPairs.has(pair)) {
+      warnedRootPairs.add(pair);
       warn(`WARN: workflow-app: AI_TRIAD_DATA_ROOT (${envRoot}) and .aitriad.json data_root (${configRoot}) differ; using AI_TRIAD_DATA_ROOT (t/2226).`);
     }
     return envRoot;

@@ -11,7 +11,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { BUILTIN_AI_CONTEXT, createTopicContext } from '../../../lib/topic/index.js';
-import { buildCommitMessage, campOptions, getDataRoot, getPipelineSteps, PIPELINE_STEPS, planPush, markEmbeddingsWrittenForTest, povFiles, restoreEmbeddingsFile, restoreEmbeddingsIfAbandoned, recordDataStep, resetPipelineState, runGitCommit, runGitPush } from './pipeline';
+import { buildCommitMessage, campOptions, getDataRoot, getPipelineSteps, PIPELINE_STEPS, planPush, markEmbeddingsWrittenForTest, povFiles, resetDataRootWarnings, restoreEmbeddingsFile, restoreEmbeddingsIfAbandoned, recordDataStep, resetPipelineState, runGitCommit, runGitPush } from './pipeline';
 
 const BASE = { surfaces: ['summaries'], runId: 'r1', commitSummary: 'did it', baselineAt: '2026-10-04T00:00:00.000Z' };
 
@@ -186,6 +186,7 @@ describe('getDataRoot: AI_TRIAD_DATA_ROOT wins over .aitriad.json (t/2226)', () 
     envRoot = path.join(base, 'env-data');
     for (const d of [proj, cfgRoot, envRoot]) fs.mkdirSync(d, { recursive: true });
     warns = [];
+    resetDataRootWarnings();
   });
   afterEach(() => { fs.rmSync(base, { recursive: true, force: true }); });
   const writeConfig = (dataRoot: string) => fs.writeFileSync(path.join(proj, '.aitriad.json'), JSON.stringify({ data_root: dataRoot }));
@@ -197,6 +198,26 @@ describe('getDataRoot: AI_TRIAD_DATA_ROOT wins over .aitriad.json (t/2226)', () 
     expect(warns[0]).toContain(envRoot);
     expect(warns[0]).toContain(cfgRoot);
     expect(warns[0]).toMatch(/using AI_TRIAD_DATA_ROOT/);
+  });
+
+  it('the WARN is printed once per process for one (variable, config) pair, and again for a different pair', () => {
+    writeConfig(cfgRoot);
+    for (let i = 0; i < 7; i++) expect(getDataRoot({ AI_TRIAD_DATA_ROOT: envRoot }, proj, warn)).toBe(envRoot);
+    expect(warns).toHaveLength(1);
+    const other = path.join(base, 'env-data-2');
+    fs.mkdirSync(other);
+    getDataRoot({ AI_TRIAD_DATA_ROOT: other }, proj, warn);
+    getDataRoot({ AI_TRIAD_DATA_ROOT: other }, proj, warn);
+    expect(warns).toHaveLength(2);
+  });
+
+  it('Windows: the same folder in a different letter case is the same folder (no WARN); on Linux it is a different one', () => {
+    writeConfig(cfgRoot);
+    const swapped = cfgRoot.toUpperCase();
+    expect(getDataRoot({ AI_TRIAD_DATA_ROOT: swapped }, proj, warn, 'win32')).toBe(swapped);
+    expect(warns).toEqual([]);
+    getDataRoot({ AI_TRIAD_DATA_ROOT: swapped }, proj, warn, 'linux');
+    expect(warns).toHaveLength(1);
   });
 
   it('both set and the same folder: the variable wins, no WARN', () => {
