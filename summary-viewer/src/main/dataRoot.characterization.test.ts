@@ -63,7 +63,9 @@ describe('summary-viewer resolveDataPath (t/2198 characterisation)', () => {
     expect(resolveDataPath(abs)).toBe(abs);
   });
 
-  it('from a worktree whose configured root has no taxonomy/, the configured root is still used: no worktree fallback today', () => {
+  // t/2198's one intended change for summary-viewer: it gains taxonomy-editor's worktree fallback (with its WARN naming both paths).
+  // Its own data_root ('../data-wt'): the resolver caches by env and data_root, so a value used by an earlier case would answer from the cache.
+  it('from a worktree whose configured root has no taxonomy/, the main checkout\'s data root is used, with a WARN naming both', () => {
     const main = path.join(S.tmp, 'main');
     fs.mkdirSync(path.join(main, '.git', 'worktrees', 'w'), { recursive: true });
     fs.writeFileSync(path.join(main, '.git', 'worktrees', 'w', 'commondir'), '../..\n');
@@ -71,7 +73,14 @@ describe('summary-viewer resolveDataPath (t/2198 characterisation)', () => {
     fs.mkdirSync(path.join(S.tmp, 'main-data', 'taxonomy'), { recursive: true });
     fs.writeFileSync(path.join(S.tmp, 'main-data', 'taxonomy', 'x.json'), '{}');
     fs.writeFileSync(path.join(S.root, '.git'), `gitdir: ${path.join(main, '.git', 'worktrees', 'w')}\n`);
-    writeConfig('../data');
-    expect(resolveDataPath('taxonomy')).toBe(path.join(S.tmp, 'data', 'taxonomy'));
+    writeConfig('../data-wt');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect(resolveDataPath('taxonomy')).toBe(path.join(S.tmp, 'main-data', 'taxonomy'));
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0][0])).toBe(`[fileIO] WARN Data root: using the main checkout's "${path.join(S.tmp, 'main-data')}" because the app runs from a git worktree (${S.root}), where the relative data_root "../data-wt" resolves to a folder without taxonomy/; the configured location was "${path.join(S.tmp, 'data-wt')}". Set AI_TRIAD_DATA_ROOT to choose explicitly.`);
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
