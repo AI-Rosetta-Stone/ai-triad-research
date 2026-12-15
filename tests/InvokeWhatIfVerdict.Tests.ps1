@@ -447,3 +447,60 @@ Describe 't/2209: a control run can take its own parameters file' {
         $text | Should -Match 'GetUnresolvedProviderPathFromPSPath\(\$ControlParamsFile\)'
     }
 }
+
+Describe 't/2211: params comparison, validate, and the control hash' {
+    BeforeAll {
+        $script:P = Join-Path ([IO.Path]::GetTempPath()) "wiv-t2211-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+        New-Item -ItemType Directory -Path $script:P | Out-Null
+        function script:PFile([string]$Name, [hashtable]$Params) {
+            $o = [ordered]@{}; foreach ($k in $Params.Keys | Sort-Object) { $o[$k] = @{ value = $Params[$k] } }
+            $f = Join-Path $script:P $Name
+            ([ordered]@{ '$schema' = 'x'; parameters = $o } | ConvertTo-Json -Depth 10) | Set-Content -LiteralPath $f -Encoding utf8
+            return $f
+        }
+    }
+    AfterAll { Remove-Item -LiteralPath $script:P -Recurse -Force -ErrorAction SilentlyContinue }
+
+    It 'a control file that only omits the added parameter compares clean and names the omitted key' {
+        $cand = script:PFile 'c1.json' @{ a = 'x'; b = 2; newParam = 'secret-ish' }
+        $ctl = script:PFile 'k1.json' @{ a = 'x'; b = 2 }
+        $r = Compare-WiParamsFiles -ControlFile $ctl -CandidateFile $cand
+        $r.differingKeys.Count | Should -Be 0
+        $r.onlyInControl.Count | Should -Be 0
+        $r.omittedFromControl | Should -Be @('newParam')
+        $r.sharedKeys | Should -Be 2
+    }
+
+    It 'reports a shared key with a different value, and a key only the control names, and never returns a value' {
+        $cand = script:PFile 'c2.json' @{ a = 'x'; b = 2 }
+        $ctl = script:PFile 'k2.json' @{ a = 'DIFFERENT-VALUE'; b = 2; extra = 1 }
+        $r = Compare-WiParamsFiles -ControlFile $ctl -CandidateFile $cand
+        $r.differingKeys | Should -Be @('a')
+        $r.onlyInControl | Should -Be @('extra')
+        ($r | ConvertTo-Json -Depth 5) | Should -Not -Match 'DIFFERENT-VALUE'
+    }
+
+    It 'a failed validate forces STOP, a passed one keeps PASS, and the result is recorded' {
+        $same = script:WhatIf @($script:Noise)
+        $bad = New-WhatIfVerdict -ControlWhatIf $same -CandidateWhatIf $same -Sha $script:Sha -ControlSha $script:Ctl -Author a -Ticket t/1 -ResourceGroup rg -Now $script:Now `
+            -Validate ([ordered]@{ ran = $true; ok = $false; exitCode = 1; error = 'defined multiple times' })
+        $bad.verdict | Should -Be 'STOP'
+        $bad.validate.ok | Should -BeFalse
+        $good = New-WhatIfVerdict -ControlWhatIf $same -CandidateWhatIf $same -Sha $script:Sha -ControlSha $script:Ctl -Author a -Ticket t/1 -ResourceGroup rg -Now $script:Now `
+            -Validate ([ordered]@{ ran = $true; ok = $true; exitCode = 0; error = $null })
+        $good.verdict | Should -Be 'PASS'
+        $none = New-WhatIfVerdict -ControlWhatIf $same -CandidateWhatIf $same -Sha $script:Sha -ControlSha $script:Ctl -Author a -Ticket t/1 -ResourceGroup rg -Now $script:Now -Mode offline
+        $none.verdict | Should -Be 'PASS'
+        $none.validate | Should -BeNullOrEmpty
+    }
+
+    It 'the script validates the CANDIDATE only, refuses a differing control file, and hashes the control file (not -ParamsFile) for controlParamsFileSha256' {
+        $text = Get-Content -LiteralPath $script:Script -Raw
+        $text | Should -Match "Invoke-OneWhatIf -Commit \`$Sha -Tag 'new' -Params \`$ParamsFile -Validate"
+        $text | Should -Not -Match "Invoke-OneWhatIf -Commit \`$ControlSha[^\r\n]*-Validate"
+        $text | Should -Match ([regex]::Escape('$ctlParamsSha = if ($ControlParamsFile) { (Get-FileHash -LiteralPath $ControlParamsFile -Algorithm SHA256)'))
+        $text | Should -Match 'differingKeys\.Count -gt 0 -or \$paramsComparison\.onlyInControl\.Count -gt 0'
+        $text | Should -Match ([regex]::Escape("'deployment', 'group', 'validate'"))
+        $text | Should -Match ([regex]::Escape('-not $script:ValidateResult -or -not $script:ValidateResult.ran'))
+    }
+}
