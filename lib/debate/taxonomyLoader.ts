@@ -17,7 +17,7 @@ import { stripDataUris } from './stripDataUris.js';
 import { fetchUrlForPrompt } from '../url-fetch/fetchUrlForPrompt.js';
 import { buildSupersessionIndex } from './supersession.js';
 import { repairSnapshotMojibake } from '../sanitize/repairSnapshotMojibake.js';
-import { BUILTIN_AI_CONTEXT, type TopicContext } from '../topic/browser.js';
+import { BUILTIN_AI_CONTEXT, assertPackDir, type TopicContext } from '../topic/browser.js';
 
 // ── Types ────────────────────────────────────────────────
 
@@ -341,6 +341,17 @@ export function loadTaxonomyIn(ctx: TopicContext, repoRoot: string): TopicTaxono
   const dataRoot = resolveDataRoot(repoRoot);
   const config = loadConfig(repoRoot);
   return loadTaxonomyFromDirIn(ctx, path.join(dataRoot, config.taxonomy_dir));
+}
+
+/**
+ * Load the taxonomy of a topic from its OWN context alone (phase 2 B5, t/2203; PA p/473#30, TL p/32#662): the root is `ctx.packRoot` and the folder is
+ * `ctx.taxonomyDir` (or `opts.taxonomyDir`, the folder the app has switched to), both pack-relative. There is NO second root argument, so a caller cannot pass topic
+ * A's context with topic B's root (the #7018 lesson). Reads no environment variable and no `.aitriad.json`. The folder goes through the pack-path check
+ * (`assertPackDir`, then `ctx.resolve`), so a path outside the pack is refused. Reads with fs: lib/topic's reader is async and text-only, and this loader also
+ * reads the binary synthetic embeddings (t/2204 adds a bytes read there).
+ */
+export function loadTaxonomyFor(ctx: TopicContext, opts: { taxonomyDir?: string } = {}): TopicTaxonomy {
+  return loadTaxonomyFromDirIn(ctx, ctx.resolve(assertPackDir(opts.taxonomyDir ?? ctx.taxonomyDir)));
 }
 
 /** The taxonomy folder under a data root when the caller does not name one (the value `.aitriad.json` carries today). */
