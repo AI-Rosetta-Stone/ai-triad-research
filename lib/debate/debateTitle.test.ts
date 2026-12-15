@@ -647,3 +647,19 @@ describe('settleTitle boundaries (t/2219)', () => {
     expect((await draftDebateTitle(i))?.title).toBe('Open weights');
   });
 });
+
+// Quality p/132#364 pin 1: an OVER-60 draft that ends on a connective falls back to the CUT (at most 60), never the stripped full title.
+describe('an over-60 draft ending on a connective (t/2219)', () => {
+  const desc = 'One here. Two here.';
+  const draftOf = (title: string) => JSON.stringify({ title, description: desc });
+  it('with a failing rewrite the title is the cut of at most 60 characters, not the longer stripped draft', async () => {
+    const full = 'Weighing regulatory oversight against innovation speed and the long-run cost of delay vs';
+    expect(full.length).toBeGreaterThan(60);
+    let n = 0;
+    const generate = vi.fn(async () => (n++ === 0 ? draftOf(full) : 'sorry'));
+    const out = await draftDebateTitle(input({ generate }));
+    expect(out?.title).toBe(cutTitle(full));
+    expect(out!.title.length).toBeLessThanOrEqual(60);
+    expect(endsOnConnective(out!.title)).toBe(false);
+  });
+});
