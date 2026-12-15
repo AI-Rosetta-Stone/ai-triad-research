@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { resolveCap, assertPrivateOutDir, assertGoHash, resolveClassFilter, TOTAL_CAP_USD } from '../storage/debateTitleBackfillGuards.js';
+import { resolveCap, assertPrivateOutDir, assertGoHash, resolveClassFilter, realpathOfDeepestExisting, assertOwnerOnlyMode, assertUnderProfileOnWindows, TOTAL_CAP_USD } from '../storage/debateTitleBackfillGuards.js';
 
 describe('resolveCap (TL p/50#380 (1))', () => {
   it('defaults to the $3 total for prod', () => { expect(resolveCap(undefined, 'prod')).toBe(TOTAL_CAP_USD); });
@@ -50,4 +50,73 @@ describe('resolveClassFilter (D-163)', () => {
   it('absent means both classes', () => { expect(resolveClassFilter(undefined)).toBeUndefined(); });
   it('accepts long_topic and url_or_document', () => { expect(resolveClassFilter('long_topic')).toBe('long_topic'); expect(resolveClassFilter('url_or_document')).toBe('url_or_document'); });
   it('refuses anything else', () => { expect(() => resolveClassFilter('all')).toThrow(/must be long_topic/); });
+});
+
+/** Can this machine create a directory link? (Windows needs a junction; some CI sandboxes forbid links.) */
+function canLink(): boolean {
+  const a = fs.mkdtempSync(path.join(os.tmpdir(), 't2150-can-a-'));
+  const b = fs.mkdtempSync(path.join(os.tmpdir(), 't2150-can-b-'));
+  try { fs.symlinkSync(a, path.join(b, 'l'), 'junction'); return true; } catch { return false; } finally { fs.rmSync(a, { recursive: true, force: true }); fs.rmSync(b, { recursive: true, force: true }); }
+}
+
+describe('realpath of the out-dir (Security p/93#427, t/2207)', () => {
+  it.skipIf(!canLink())('a link into the OS temp dir is followed and refused', () => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 't2150-scratch-'));
+    const outside = fs.mkdtempSync(path.join(os.homedir(), '.t2150-link-'));
+    try {
+      const link = path.join(outside, 'link');
+      fs.symlinkSync(scratch, link, 'junction');
+      expect(() => assertPrivateOutDir(path.join(link, 'out'))).toThrow(/scratch/);
+    } finally { fs.rmSync(scratch, { recursive: true, force: true }); fs.rmSync(outside, { recursive: true, force: true }); }
+  });
+  it.skipIf(!canLink())('a scratch root that is itself a link is realpath\'d: a path under its target is refused (Security p/52#213)', () => {
+    const target = fs.mkdtempSync(path.join(os.homedir(), '.t2150-root-target-'));
+    const holder = fs.mkdtempSync(path.join(os.homedir(), '.t2150-root-link-'));
+    try {
+      const rootLink = path.join(holder, 'scratchlink');
+      fs.symlinkSync(target, rootLink, 'junction');
+      // The fake scratch root is the LINK; the out-dir is written through the real target. Compared as written they differ.
+      expect(() => assertPrivateOutDir(path.join(target, 'out'), [rootLink])).toThrow(/scratch/);
+    } finally { fs.rmSync(target, { recursive: true, force: true }); fs.rmSync(holder, { recursive: true, force: true }); }
+  });
+  it('re-appends a not-yet-created tail to the deepest existing real path', () => {
+    const base = fs.mkdtempSync(path.join(os.homedir(), '.t2150-tail-'));
+    try { expect(realpathOfDeepestExisting(path.join(base, 'a', 'b'))).toBe(path.join(fs.realpathSync(base), 'a', 'b')); }
+    finally { fs.rmSync(base, { recursive: true, force: true }); }
+  });
+});
+
+describe('out-dir mode and profile (Security p/52#205)', () => {
+  it.skipIf(process.platform === 'win32')('refuses an existing out-dir that group or other can read', () => {
+    const d = fs.mkdtempSync(path.join(os.homedir(), '.t2150-mode-'));
+    try {
+      fs.chmodSync(d, 0o755);
+      expect(() => assertOwnerOnlyMode(d)).toThrow(/group or other/);
+      fs.chmodSync(d, 0o700);
+      expect(() => assertOwnerOnlyMode(d)).not.toThrow();
+    } finally { fs.rmSync(d, { recursive: true, force: true }); }
+  });
+  it('ignores the mode on win32 and for a directory that does not exist yet', () => {
+    expect(() => assertOwnerOnlyMode(os.homedir(), 'win32')).not.toThrow();
+    expect(() => assertOwnerOnlyMode(path.join(os.homedir(), 'no-such-dir-t2150'))).not.toThrow();
+  });
+  it('on win32 refuses a folder outside the profile and accepts one under it', () => {
+    const home = path.resolve(os.homedir());
+    expect(() => assertUnderProfileOnWindows(path.join(home, 'x', 'out'), 'win32', home)).not.toThrow();
+    expect(() => assertUnderProfileOnWindows(path.resolve(path.parse(home).root, 'elsewhere', 'out'), 'win32', home)).toThrow(/profile/);
+    expect(() => assertUnderProfileOnWindows('/anywhere', 'linux', home)).not.toThrow();
+  });
+});
+
+describe('assertPrivateOutDir wires in the mode and profile guards (Quality p/17#279)', () => {
+  it.skipIf(process.platform !== 'win32')('win32: a folder outside the profile is refused through assertPrivateOutDir itself', () => {
+    expect(() => assertPrivateOutDir(path.join(path.parse(os.homedir()).root, 'ProgramData', 't2150x'))).toThrow(/profile/);
+  });
+  it.skipIf(process.platform === 'win32')('POSIX: an existing 0755 out-dir is refused through assertPrivateOutDir itself', () => {
+    const d = fs.mkdtempSync(path.join(os.homedir(), '.t2150-wire-'));
+    try {
+      fs.chmodSync(d, 0o755);
+      expect(() => assertPrivateOutDir(d)).toThrow(/mode/);
+    } finally { fs.rmSync(d, { recursive: true, force: true }); }
+  });
 });

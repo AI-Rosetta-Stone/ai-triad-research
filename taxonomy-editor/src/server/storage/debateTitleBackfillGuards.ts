@@ -38,6 +38,22 @@ export function resolveClassFilter(raw: string | undefined): 'long_topic' | 'url
   return refuse(`--class must be long_topic or url_or_document, got "${raw}"`, ['Pass --class long_topic (D-163: the url/document group waits for the PI)']);
 }
 
+/** realpath of the deepest ancestor that exists, with the not-yet-created tail re-appended. */
+export function realpathOfDeepestExisting(p: string): string {
+  const tail: string[] = [];
+  let cur = p;
+  while (!fs.existsSync(cur)) {
+    const up = path.dirname(cur);
+    if (up === cur) return p;
+    tail.unshift(path.basename(cur));
+    cur = up;
+  }
+  return path.join(fs.realpathSync(cur), ...tail);
+}
+
+/** Owner-only (0700) on POSIX; Windows ignores the mode, so the folder inherits its parent's ACL (use a folder under the profile). */
+export const PRIVATE_DIR_MODE = 0o700;
+
 function isInside(child: string, parent: string): boolean {
   const rel = path.relative(parent, child);
   return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
@@ -50,8 +66,9 @@ function isInside(child: string, parent: string): boolean {
 export function assertPrivateOutDir(outDir: string, extraScratchRoots: string[] = []): string {
   // Platform-independent: a Windows-style C:\tmp path is refused on any OS (the CI runner is Linux).
   if (/^[a-z]:[\\/]tmp([\\/]|$)/i.test(outDir.trim())) refuse(`--out-dir ${outDir} is under C:\\tmp, a world-modifiable scratch directory; the plan holds private titles`, ['Use a private directory outside every repo and outside C:\\tmp, such as one under your own profile folder']);
-  const abs = path.resolve(outDir);
-  const scratch = [path.resolve('C:\\tmp'), path.resolve('/tmp'), path.resolve(os.tmpdir()), ...extraScratchRoots.map(r => path.resolve(r))];
+  const abs = realpathOfDeepestExisting(path.resolve(outDir)); // a symlink or junction into scratch or a repo is followed before the checks
+  // Each root is realpath'd like the out-dir (a short 8.3 TEMP on Windows, /var -> /private/var on macOS), so a link into it cannot slip through.
+  const scratch = ['C:\\tmp', '/tmp', os.tmpdir(), ...extraScratchRoots].map(r => realpathOfDeepestExisting(path.resolve(r)));
   const lower = (p: string): string => (process.platform === 'win32' ? p.toLowerCase() : p);
   for (const root of scratch) {
     if (isInside(lower(abs), lower(root))) refuse(`--out-dir ${abs} is under ${root}, a world-modifiable scratch directory; the plan holds private titles`, ['Use a private directory outside every repo and outside C:\\tmp, such as one under your own profile folder']);
@@ -64,5 +81,21 @@ export function assertPrivateOutDir(outDir: string, extraScratchRoots: string[] 
     if (up === dir) break;
     dir = up;
   }
+  assertOwnerOnlyMode(abs);
+  assertUnderProfileOnWindows(abs);
   return abs;
+}
+
+/** POSIX: an existing out-dir must not be readable or writable by group or other (Security p/52#205 (2)). */
+export function assertOwnerOnlyMode(abs: string, platform: string = process.platform): void {
+  if (platform === 'win32' || !fs.existsSync(abs)) return;
+  const mode = fs.statSync(abs).mode & 0o777;
+  if ((mode & 0o077) !== 0) refuse(`--out-dir ${abs} has mode ${mode.toString(8)}: group or other can read it, and the plan holds private titles`, [`Run chmod 700 on it, or use a new directory`]);
+}
+
+/** Windows: keep the folder under the user's profile, so its inherited ACL is the user's (Security p/52#205 (3)). */
+export function assertUnderProfileOnWindows(abs: string, platform: string = process.platform, home: string = os.homedir()): void {
+  if (platform !== 'win32') return;
+  const lower = (p: string): string => p.toLowerCase();
+  if (!isInside(lower(abs), lower(realpathOfDeepestExisting(path.resolve(home))))) refuse(`--out-dir ${abs} is not under your profile folder (${home}); its access rules may admit other users`, ['Use a folder under your own profile folder']);
 }

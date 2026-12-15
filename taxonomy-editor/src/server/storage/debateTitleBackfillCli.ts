@@ -28,6 +28,7 @@ import { BlobServiceClient, type ContainerClient } from '@azure/storage-blob';
 import { AzureCliCredential } from '@azure/identity';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { callProvider } from '../../../../lib/ai-client/client.js';
+import type { GenerateOptions } from '../../../../lib/ai-client/types.js';
 import { loadModelRegistry, resolveModel } from '../../../../lib/ai-client/registry.js';
 import { draftDebateTitle } from '../../../../lib/debate/debateTitle.js';
 import {
@@ -37,11 +38,12 @@ import {
 
 import { userContentContainer } from './userContentContainer.js';
 import { communityContainer } from './communityContainer.js';
-import { resolveCap, assertPrivateOutDir, assertGoHash, resolveClassFilter } from './debateTitleBackfillGuards.js';
+import { PRIVATE_DIR_MODE, resolveCap, assertPrivateOutDir, assertGoHash, resolveClassFilter } from './debateTitleBackfillGuards.js';
 
 const TICKET = 't/2150';
 const MODEL = 'gemini-2.5-flash-lite';
 const ACCOUNT_URL = 'https://staitriadkvwl3nywge4iw.blob.core.windows.net';
+const CALL_TIMEOUT_MS = 60_000; // the provider adapters need an explicit timeout (callProvider does not default one)
 const MAX_OUTPUT_TOKENS = 2000; // worst case per call, thinking tokens included (the model thinks by default)
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
 
@@ -110,15 +112,27 @@ function fsStore(dir: string): Store {
 
 // ── The model, behind the spend meter ──
 
-function makeGenerate(meter: SpendMeter, onServed: (served: string | undefined) => void) {
+/** The options every backfill call sends. Typed, no cast: the first dry run made 0 calls because timeoutMs was absent and `as never` hid it from tsc. */
+export const BACKFILL_CALL_OPTIONS: GenerateOptions = {
+  maxTokens: MAX_OUTPUT_TOKENS, temperature: 0.2, jsonMode: true, timeoutMs: CALL_TIMEOUT_MS, requestedModelId: MODEL,
+};
+
+export function makeGenerate(meter: SpendMeter, onServed: (served: string | undefined) => void, call: typeof callProvider = callProvider, key: string | undefined = process.env.GEMINI_API_KEY) {
   const registry = loadModelRegistry(REPO_ROOT);
   const { apiModelId, backend } = resolveModel(registry, MODEL);
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = key;
   if (!apiKey) stop('GEMINI_API_KEY is not set in this shell (the key is never printed)', ['Set GEMINI_API_KEY to the key the PI approved for this run, then rerun']);
   return async (prompt: string): Promise<{ text: string; model?: string }> => {
     const estIn = estimateInputTokens(prompt.length);
     if (!meter.permit(estIn, MAX_OUTPUT_TOKENS)) stop(`the $${meter.cap} spend cap would be passed by the next call (spent $${meter.spent.toFixed(4)}); stopping`, ['Nothing further is attempted in this run']);
-    const res = await callProvider(fetch, backend, prompt, apiModelId, apiKey as string, { maxTokens: MAX_OUTPUT_TOKENS, temperature: 0.2, jsonMode: true, requestedModelId: MODEL } as never);
+    let res: Awaited<ReturnType<typeof callProvider>>;
+    try {
+      res = await call(fetch, backend, prompt, apiModelId, apiKey, { ...BACKFILL_CALL_OPTIONS });
+    } catch (err) { // telemetry — silent by design: the spend is recorded below and the error is rethrown to the drafter, which lists the debate
+      // Security p/52#208: a call that was sent and then timed out or threw may still have been billed; count it at its worst case, the safe direction.
+      meter.record(undefined, estIn, MAX_OUTPUT_TOKENS);
+      throw err;
+    }
     meter.record(res.usage, estIn, MAX_OUTPUT_TOKENS);
     onServed(res.providerReportedModel);
     return { text: res.text, model: res.providerReportedModel ?? apiModelId };
@@ -145,8 +159,8 @@ function price(): { inputPer1M: number; outputPer1M: number } {
   return { inputPer1M: p.inputPer1M, outputPer1M: p.outputPer1M };
 }
 
-function writePlanFiles(outDir: string, store: string, area: string, plan: Plan): void {
-  fs.mkdirSync(outDir, { recursive: true });
+export function writePlanFiles(outDir: string, store: string, area: string, plan: Plan): void {
+  fs.mkdirSync(outDir, { recursive: true, mode: PRIVATE_DIR_MODE });
   const { titleIndex: _titles, ...planOnDisk } = plan; // titles by id stay in memory; the plan file already holds each entry's title
   const planText = JSON.stringify(planOnDisk, null, 2) + '\n';
   fs.writeFileSync(path.join(outDir, `plan-${store}-${area}.json`), planText, 'utf8');
