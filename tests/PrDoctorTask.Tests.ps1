@@ -264,7 +264,7 @@ Export-ModuleMember -Function Invoke-AsAgentApp
     AfterEach { Stop-ChatStub $script:S; Remove-Item Env:STUB_TOKEN_VALUE -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $script:F.Base -Recurse -Force -ErrorAction SilentlyContinue }
 
     It 'a minted token logs "stage app token: minted in N s (the value is never logged)", the value appears nowhere in the log, and node runs' {
-        $secret = 'ghs_TESTONLY0123456789abcdefghijkl'
+        $secret = 'ghs_FAKE-STUB-not-a-token'
         $env:STUB_TOKEN_VALUE = $secret
         $r = Invoke-Doctor $script:F $script:S 0 'ok'
         $r.Exit | Should -Be 0 -Because $r.Out

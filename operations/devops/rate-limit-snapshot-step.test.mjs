@@ -210,7 +210,7 @@ test('t/563: firstStepBlock returns the first step only, not the comments of the
 });
 
 // ── t/881: the snapshot lines name the token (never its value) and carry the x-ratelimit-* response headers ──
-const APP_TOKEN_VALUE = 'ghs_SECRETVALUE1234567890abcdefghijklmnopqr';
+const APP_TOKEN_VALUE = 'ghs_FAKE-CANARY-not-a-token';   // visibly fake and NOT token-shaped (t/2263): used only to prove the step never prints its token value
 /** A fake `gh api -i rate_limit --jq ...`: CRLF headers, a blank line, then the --jq result, as the real gh prints. */
 const withHeaders = (jqLine, { resource = 'core', used = '1155', reset = '1794371400', extra = '' } = {}) =>
   `printf 'HTTP/2.0 200 OK\\r\\nContent-Type: application/json; charset=utf-8\\r\\nX-Ratelimit-Limit: 5000\\r\\nX-Ratelimit-Remaining: 3845\\r\\nX-Ratelimit-Reset: ${reset}\\r\\nX-Ratelimit-Resource: ${resource}\\r\\nX-Ratelimit-Used: ${used}\\r\\n${extra}\\r\\n%s\\n' '${jqLine}'`;
