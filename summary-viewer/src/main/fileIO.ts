@@ -626,11 +626,70 @@ export function addTaxonomyNode(topic: TopicContext, req: AddTaxonomyNodeRequest
  */
 const ALLOWED_NODE_FIELDS = new Set(['source_refs', 'parent_id', 'parent_relationship', 'parent_rationale', 'graph_attributes']);
 
-export function updateNodeFields(topic: TopicContext, nodeId: string, fields: Record<string, unknown>): { success: boolean; error?: string } {
+/** updateNodeFields' merge of the (already allowed) fields onto the node (t/2200). */
+function mergeNodeFields(node: Record<string, unknown>, fields: Record<string, unknown>): void {
+  for (const [key, value] of Object.entries(fields)) {
+    // For source_refs, append rather than replace
+    if (key === 'source_refs' && Array.isArray(value)) {
+      const existing = Array.isArray(node.source_refs) ? node.source_refs as string[] : [];
+      const merged = [...new Set([...existing, ...value as string[]])];
+      node.source_refs = merged;
+    } else {
+      node[key] = value;
+    }
+  }
+}
+
+/** Adds `nodeId` to the parent's children unless it is there already (t/2200). */
+function addChildOnce(parent: Record<string, unknown>, nodeId: string): void {
+  const children = Array.isArray(parent.children) ? parent.children as string[] : [];
+  if (!children.includes(nodeId)) {
+    children.push(nodeId);
+    parent.children = children;
+  }
+}
+
+/** updateNodeFields' parent bookkeeping, when fields set parent_id: the parent, in this file or another camp's, lists the node as a child (t/2200). */
+function linkChildToParent(topic: TopicContext, nodes: Record<string, unknown>[], fileName: string, nodeId: string, fields: Record<string, unknown>): void {
+  if (!('parent_id' in fields && fields.parent_id)) return;
+  const parentId = fields.parent_id as string;
+  const parentFileName = taxonomyFileForNodeId(topic, parentId);
+
+  if (parentFileName === fileName) {
+    // Same file — update in place
+    const parent = nodes.find((n) => n.id === parentId);
+    if (parent) {
+      addChildOnce(parent, nodeId);
+    }
+  } else if (parentFileName) {
+    // Different file (cross-POV parent) — update separately
+    const parentPath = path.join(activeTaxonomyDir, parentFileName);
+    if (fs.existsSync(parentPath)) {
+      const parentRaw = parseJsonFile(parentPath) as { nodes: Record<string, unknown>[]; last_modified?: string };
+      const parent = parentRaw.nodes?.find((n) => n.id === parentId);
+      if (parent) {
+        addChildOnce(parent, nodeId);
+        parentRaw.last_modified = new Date().toISOString().split('T')[0];
+        writeJsonFileAtomic(parentPath, parentRaw);
+      }
+    }
+  }
+}
+
+/** The first field updateNodeFields may not set, or undefined when all are allowed (t/2200). */
+function firstDisallowedField(fields: Record<string, unknown>): string | undefined {
   for (const key of Object.keys(fields)) {
     if (!ALLOWED_NODE_FIELDS.has(key)) {
-      return { success: false, error: `Field "${key}" is not in the allowed update set` };
+      return key;
     }
+  }
+  return undefined;
+}
+
+export function updateNodeFields(topic: TopicContext, nodeId: string, fields: Record<string, unknown>): { success: boolean; error?: string } {
+  const key = firstDisallowedField(fields);
+  if (key !== undefined) {
+    return { success: false, error: `Field "${key}" is not in the allowed update set` };
   }
   const fileName = taxonomyFileForNodeId(topic, nodeId);
   if (!fileName) return { success: false, error: `Cannot determine POV file for ${nodeId}` };
@@ -646,50 +705,10 @@ export function updateNodeFields(topic: TopicContext, nodeId: string, fields: Re
     if (!node) return { success: false, error: `Node ${nodeId} not found in ${fileName}` };
 
     // Merge fields onto the node (keys pre-validated against ALLOWED_NODE_FIELDS above)
-    for (const [key, value] of Object.entries(fields)) {
-      // For source_refs, append rather than replace
-      if (key === 'source_refs' && Array.isArray(value)) {
-        const existing = Array.isArray(node.source_refs) ? node.source_refs as string[] : [];
-        const merged = [...new Set([...existing, ...value as string[]])];
-        node.source_refs = merged;
-      } else {
-        node[key] = value;
-      }
-    }
+    mergeNodeFields(node, fields);
 
     // If parent_id was set, update the parent's children array
-    if ('parent_id' in fields && fields.parent_id) {
-      const parentId = fields.parent_id as string;
-      const parentFileName = taxonomyFileForNodeId(topic, parentId);
-
-      if (parentFileName === fileName) {
-        // Same file — update in place
-        const parent = raw.nodes.find((n) => n.id === parentId);
-        if (parent) {
-          const children = Array.isArray(parent.children) ? parent.children as string[] : [];
-          if (!children.includes(nodeId)) {
-            children.push(nodeId);
-            parent.children = children;
-          }
-        }
-      } else if (parentFileName) {
-        // Different file (cross-POV parent) — update separately
-        const parentPath = path.join(activeTaxonomyDir, parentFileName);
-        if (fs.existsSync(parentPath)) {
-          const parentRaw = parseJsonFile(parentPath) as { nodes: Record<string, unknown>[]; last_modified?: string };
-          const parent = parentRaw.nodes?.find((n) => n.id === parentId);
-          if (parent) {
-            const children = Array.isArray(parent.children) ? parent.children as string[] : [];
-            if (!children.includes(nodeId)) {
-              children.push(nodeId);
-              parent.children = children;
-            }
-            parentRaw.last_modified = new Date().toISOString().split('T')[0];
-            writeJsonFileAtomic(parentPath, parentRaw);
-          }
-        }
-      }
-    }
+    linkChildToParent(topic, raw.nodes, fileName, nodeId, fields);
 
     raw.last_modified = new Date().toISOString().split('T')[0];
     writeJsonFileAtomic(filePath, raw);
