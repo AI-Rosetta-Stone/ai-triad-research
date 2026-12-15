@@ -183,22 +183,36 @@ export function validateDraft(raw: unknown): { ok: true; title: string; descript
  * A draft over TITLE_MAX_CHARS gets ONE more call that asks for a shorter, complete rewrite (t/2218). Only when that is not usable (not JSON, still over
  * the cap, too short, ends on a connective, markup, a web address, a thrown call) does the cut stand, with a WARN naming why. Never throws.
  */
-async function shortenTitle(input: DebateTitleInput, longTitle: string, cut: string): Promise<string> {
+async function shortenTitle(input: DebateTitleInput, longTitle: string, cut: string): Promise<{ title: string; model?: string }> {
   let problem: string;
   try {
     const out = await input.generate(titleRewritePrompt(longTitle));
     const text = typeof out === 'string' ? out : out.text;
+    const servedBy = typeof out === 'string' ? undefined : out.model;
     const r = validateTopicTitle(parseJsonRobust(text));
     if (!r.ok) problem = `the rewrite is not usable: ${r.problem}`;
     else if (r.full.length > TITLE_MAX_CHARS) problem = `the rewrite is ${r.full.length} characters, over ${TITLE_MAX_CHARS}`;
     else if (r.full.length < TITLE_MIN_TRIMMED_CHARS) problem = `the rewrite is ${r.full.length} characters, under ${TITLE_MIN_TRIMMED_CHARS}`;
     else if (endsOnConnective(r.full)) problem = 'the rewrite ends on a connective';
-    else return r.full;
+    else return { title: r.full, model: servedBy ?? input.model };
   } catch (err) {
     problem = `the rewrite call failed: ${err instanceof Error ? err.message : String(err)}`;
   }
   input.warn('Debate title', problem, `Using the draft cut to "${cut}" instead of a rewrite`);
-  return cut;
+  return { title: cut };
+}
+
+/**
+ * A draft that needs the rewrite call (t/2218, t/2219): over TITLE_MAX_CHARS, or short enough but ending on a connective ('... speed vs').
+ * The cut it falls back to is the draft with its dangling words stripped (when that still leaves a usable title), else the draft as it is.
+ */
+async function settleTitle(input: DebateTitleInput, v: { full: string; title: string }, draftModel: string | undefined): Promise<{ title: string; model: string }> {
+  const dangling = v.full.length <= TITLE_MAX_CHARS && endsOnConnective(v.full);
+  if (v.full.length <= TITLE_MAX_CHARS && !dangling) return { title: v.title, model: draftModel ?? input.model };
+  const stripped = dangling ? stripTitleEnd(v.full) : v.title;
+  const cut = stripped.length >= TITLE_MIN_TRIMMED_CHARS ? stripped : v.title;
+  const r = await shortenTitle(input, v.full, cut);
+  return { title: r.title, model: r.model ?? draftModel ?? input.model };
 }
 
 /**
@@ -222,8 +236,8 @@ async function draftTopicTitle(input: DebateTitleInput): Promise<DraftedTitle | 
     try { parsed = parseJsonRobust(text); } catch { return fall(`the reply is not JSON (head: ${text.slice(0, 120).replace(/\s+/g, ' ')})`); }
     const v = validateTopicTitle(parsed);
     if (!v.ok) return fall(`${v.problem} (head: ${text.slice(0, 120).replace(/\s+/g, ' ')})`);
-    const title = v.full.length > TITLE_MAX_CHARS ? await shortenTitle(input, v.full, v.title) : v.title;
-    return { title, provenance: 'ai-drafted', model: model ?? input.model };
+    const { title, model: servedBy } = await settleTitle(input, v, model);
+    return { title, provenance: 'ai-drafted', model: servedBy };
   } catch (err) {
     return fall(err);
   }
@@ -253,8 +267,8 @@ export async function draftDebateTitle(input: DebateTitleInput): Promise<Drafted
     try { parsed = parseJsonRobust(text); } catch { return fall(`the reply is not JSON (head: ${text.slice(0, 120).replace(/\s+/g, ' ')})`); }
     const v = validateDraft(parsed);
     if (!v.ok) return fall(`${v.problem} (head: ${text.slice(0, 120).replace(/\s+/g, ' ')})`);
-    const title = v.full.length > TITLE_MAX_CHARS ? await shortenTitle(input, v.full, v.title) : v.title;
-    return { title, description: v.description, provenance: 'ai-drafted', model: model ?? input.model };
+    const { title, model: servedBy } = await settleTitle(input, v, model);
+    return { title, description: v.description, provenance: 'ai-drafted', model: servedBy };
   } catch (err) {
     return fall(err);
   }

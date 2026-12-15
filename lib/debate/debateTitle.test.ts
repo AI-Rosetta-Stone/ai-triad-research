@@ -574,3 +574,57 @@ describe('one rewrite call for a draft over 60 (t/2218)', () => {
     expect(p).toContain('DATA');
   });
 });
+
+// t/2219 (TL nits on #7314): a draft of 60 or fewer that ends on a connective gets the rewrite too; the model that wrote the title is the one recorded.
+describe('a short draft that ends on a connective, and the model of the rewrite (t/2219)', () => {
+  const desc = 'One here. Two here.';
+  const DANGLING = 'Oversight versus innovation speed vs'; // 36 characters, ends on "vs"
+  const STRIPPED = 'Oversight versus innovation speed';
+  const replies = (...r: Array<string | { text: string; model?: string }>) => { let n = 0; return vi.fn(async () => r[Math.min(n++, r.length - 1)]); };
+  const draft = (title: string, model?: string) => ({ text: JSON.stringify({ title, description: desc }), model });
+  const rewrite = (title: string, model?: string) => ({ text: JSON.stringify({ title }), model });
+  const topic = 'Should governments regulate ' + 'frontier '.repeat(10) + 'models';
+  const topicInput = (generate: ReturnType<typeof vi.fn>) => input({ sourceType: 'topic', sourceRef: '', sourceContent: topic, generate });
+
+  it('a 36-character draft ending on "vs" gets ONE rewrite call and a usable rewrite wins', async () => {
+    const generate = replies(draft(DANGLING), rewrite('Oversight and innovation speed compared'));
+    const out = await draftDebateTitle(input({ generate }));
+    expect(generate).toHaveBeenCalledTimes(2);
+    expect(String(generate.mock.calls[1][0])).toContain(DANGLING);
+    expect(out?.title).toBe('Oversight and innovation speed compared');
+  });
+  it('when the rewrite fails the dangling word is stripped, with one WARN naming the stripped title', async () => {
+    const i = input({ generate: replies(draft(DANGLING), 'sorry') });
+    const out = await draftDebateTitle(i);
+    expect(out?.title).toBe(STRIPPED);
+    expect(i.warn).toHaveBeenCalledTimes(1);
+    expect(String(i.warn.mock.calls[0][2])).toContain(`"${STRIPPED}"`);
+  });
+  it('when stripping would leave fewer than 12 characters the draft is kept as it is', async () => {
+    const i = input({ generate: replies(draft('Speed and for'), 'sorry') });
+    expect((await draftDebateTitle(i))?.title).toBe('Speed and for');
+  });
+  it('a draft that does not end on a connective makes no second call', async () => {
+    const generate = replies(draft(STRIPPED));
+    await draftDebateTitle(input({ generate }));
+    expect(generate).toHaveBeenCalledTimes(1);
+  });
+  it('the topic path does the same for a drafted title ending on a connective', async () => {
+    const generate = replies(rewrite(DANGLING), rewrite('Oversight and innovation speed compared'));
+    const out = await draftDebateTitle(topicInput(generate));
+    expect(generate).toHaveBeenCalledTimes(2);
+    expect(out?.title).toBe('Oversight and innovation speed compared');
+    const bad = replies(rewrite(DANGLING), 'sorry');
+    expect((await draftDebateTitle(topicInput(bad)))?.title).toBe(STRIPPED);
+  });
+  it('the model recorded is the one that served the rewrite when its title is used, else the draft call\'s', async () => {
+    const used = await draftDebateTitle(input({ generate: replies(draft('x'.repeat(30) + ' ' + 'y'.repeat(40), 'draft-model'), rewrite('A complete shorter title', 'rewrite-model')) }));
+    expect(used).toMatchObject({ title: 'A complete shorter title', model: 'rewrite-model' });
+    const unreported = await draftDebateTitle(input({ generate: replies(draft('x'.repeat(30) + ' ' + 'y'.repeat(40), 'draft-model'), rewrite('A complete shorter title')) }));
+    expect(unreported?.model).toBe('m-debate');
+    const failed = await draftDebateTitle(input({ generate: replies(draft('x'.repeat(30) + ' ' + 'y'.repeat(40), 'draft-model'), 'sorry') }));
+    expect(failed?.model).toBe('draft-model');
+    const t = await draftDebateTitle(topicInput(replies(rewrite('x'.repeat(30) + ' ' + 'y'.repeat(40), 'draft-model'), rewrite('A complete shorter title', 'rewrite-model'))));
+    expect(t?.model).toBe('rewrite-model');
+  });
+});
