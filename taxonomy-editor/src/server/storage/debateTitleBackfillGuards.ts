@@ -67,7 +67,8 @@ export function assertPrivateOutDir(outDir: string, extraScratchRoots: string[] 
   // Platform-independent: a Windows-style C:\tmp path is refused on any OS (the CI runner is Linux).
   if (/^[a-z]:[\\/]tmp([\\/]|$)/i.test(outDir.trim())) refuse(`--out-dir ${outDir} is under C:\\tmp, a world-modifiable scratch directory; the plan holds private titles`, ['Use a private directory outside every repo and outside C:\\tmp, such as one under your own profile folder']);
   const abs = realpathOfDeepestExisting(path.resolve(outDir)); // a symlink or junction into scratch or a repo is followed before the checks
-  const scratch = [path.resolve('C:\\tmp'), path.resolve('/tmp'), path.resolve(os.tmpdir()), ...extraScratchRoots.map(r => path.resolve(r))];
+  // Each root is realpath'd like the out-dir (a short 8.3 TEMP on Windows, /var -> /private/var on macOS), so a link into it cannot slip through.
+  const scratch = ['C:\\tmp', '/tmp', os.tmpdir(), ...extraScratchRoots].map(r => realpathOfDeepestExisting(path.resolve(r)));
   const lower = (p: string): string => (process.platform === 'win32' ? p.toLowerCase() : p);
   for (const root of scratch) {
     if (isInside(lower(abs), lower(root))) refuse(`--out-dir ${abs} is under ${root}, a world-modifiable scratch directory; the plan holds private titles`, ['Use a private directory outside every repo and outside C:\\tmp, such as one under your own profile folder']);
