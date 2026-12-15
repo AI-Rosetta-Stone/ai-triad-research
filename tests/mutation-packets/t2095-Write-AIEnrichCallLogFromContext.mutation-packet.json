@@ -102,5 +102,5 @@
       "cc": 11
     }
   ],
-  "testCommand": "pwsh -NoProfile -Command \"Import-Module Pester -RequiredVersion 5.7.1; Invoke-Pester -Path tests/AICallLog.Tests.ps1,tests/AICallLog.Tokens.Tests.ps1,tests/AICallLog.ModelBackend.Tests.ps1 -Output Minimal -CI\""
+  "testCommand": "pwsh -NoProfile -Command \"Import-Module Pester -RequiredVersion 5.7.1; Invoke-Pester -Path tests/AIEnrich.CallLogWriter.Tests.ps1,tests/AICallLog.Tests.ps1,tests/AICallLog.Tokens.Tests.ps1,tests/AICallLog.ModelBackend.Tests.ps1 -Output Minimal -CI\""
 }

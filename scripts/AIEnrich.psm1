@@ -1901,7 +1901,7 @@ function Invoke-AIApi {
         throw (New-AIEnrichActionableError -Goal 'Call an AI model' `
             -Problem 'No call logger is registered and none was passed, so the call is refused: this module has no default log destination, and an unlogged call could land in the wrong topic''s log (t/2088, t/2095).' `
             -Location 'Invoke-AIApi' `
-            -NextSteps @('Import AITriad (it registers the AI pack''s logger), or register one with Set-AIDefaultCallLogger, or pass -CallLogger', 'A caller that makes no real call (a test) may register a logger that does nothing, with Set-AIDefaultCallLogger (test code only)'))
+            -NextSteps @('Load the application that binds your topic AFTER this module (for the AI topic, AITriad), or register a logger with Set-AIDefaultCallLogger, or pass -CallLogger', 'A caller that makes no real call (a test) may register a logger that does nothing, with Set-AIDefaultCallLogger (test code only)'))
     }
 
     # -- Resolve model info from registry -------------------------------------

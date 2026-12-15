@@ -65,7 +65,8 @@ Describe 'an unlogged Invoke-AIApi call is refused (TL t/2088#4)' -Tag 'unit' {
         $e.FullyQualifiedErrorId | Should -Be 'ActionableError'
         $e.Exception.Message | Should -BeLike '*No call logger is registered and none was passed*'
         $e.Exception.Message | Should -BeLike '*Set-AIDefaultCallLogger*'
-        $e.Exception.Message | Should -BeLike '*Location: Invoke-AIApi*'
+        $e.Exception.Message | Should -Match '(?m)^  Location: Invoke-AIApi$'
+        $e.Exception.Message | Should -BeLike '*Load the application that binds your topic AFTER this module (for the AI topic, AITriad)*'
         Test-AIDefaultCallLoggerRegistered | Should -BeFalse
     }
     It 'a registered logger or an explicit -CallLogger lets the call through to the request stage' {
