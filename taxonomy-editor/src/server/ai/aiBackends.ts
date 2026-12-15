@@ -412,7 +412,7 @@ export async function generateText(
     const linkKeySource = await resolveChainLinkKeySource(onChainLinkComplete, explicitKeys, keys, backend);
 
     const apiModel = getApiModelId(currentModel);
-    const opts = buildGenerateOptions(options, timeoutMs, currentModel, entryMap);
+    const opts = buildGenerateOptions(options, timeoutMs, currentModel, entryMap); const linkStartMs = Date.now(); // t/2237: this link's latency, retries included
 
     try {
       // t/3052+t/3056: rotate across the key pool (round-robin + 429 cooldown);
@@ -440,7 +440,7 @@ export async function generateText(
       }
       emitChainLinkComplete(onChainLinkComplete, { model: currentModel, backend, keySource: linkKeySource, retryCount: linkRetryCount, status: '200' });
       const tokenUsage = mapUsage(result.usage);
-      logGenerateOutcome({ model: currentModel, backend, retryCount: linkRetryCount, tokenUsage }); // t/4410 sizing
+      logGenerateOutcome({ model: currentModel, requestedModel: resolved, backend, retryCount: linkRetryCount, tokenUsage, latencyMs: Date.now() - linkStartMs }); // t/4410 sizing, t/2237
       return { text: result.text, tokenUsage, servedModel: currentModel, stopReason: result.stopReason };
     } catch (err) {
       // t/2524: a deliberate cancellation (client disconnect) must NOT advance the
@@ -454,7 +454,7 @@ export async function generateText(
       if (isKeyRoutingRefusal(err)) throw err; // cond 6: a refused key is never a reason to fail over — no log entry (no call made)
       lastError = err;
       emitChainLinkComplete(onChainLinkComplete, { model: currentModel, backend, keySource: linkKeySource, retryCount: linkRetryCount, status: deriveCallLogStatus(err) });
-      logGenerateOutcome({ model: currentModel, backend, retryCount: linkRetryCount, err }); // t/4410 sizing: 429 cause
+      logGenerateOutcome({ model: currentModel, requestedModel: resolved, backend, retryCount: linkRetryCount, err, latencyMs: Date.now() - linkStartMs }); // t/4410 sizing: 429 cause, t/2237
       if (mi < modelsToTry.length - 1) {
         const nextModel = modelsToTry[mi + 1];
         getGlobalRecorder()?.record({
