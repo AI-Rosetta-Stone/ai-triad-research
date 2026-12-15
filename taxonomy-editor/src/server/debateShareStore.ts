@@ -12,6 +12,7 @@ import path from 'path';
 import { randomBytes } from 'crypto';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import { ActionableError } from '../../../lib/debate/errors.js';
+import { publicLeadImage, validateLeadImage, type PublicLeadImage } from '../../../lib/debate/leadImageCredit.js';
 import { checkRate } from './security/rateLimiter.js';
 import { getStorageUserId } from './security/userContext.js';
 import { resolveDataPath } from './config.js';
@@ -70,6 +71,9 @@ export interface DebateSnapshot {
   /** D2/D3: allowlisted synthesis keys only, and ABSENT (not just empty) when `degraded` is
    *  true — a degraded debate must not publish looking like a clean, complete one. */
   synthesis?: Record<string, unknown>;
+  /** t/2243: the debate's lead image record WITHOUT `blob_key` (never where it is stored), only when the stored record validates for THIS debate.
+   *  The bytes are read through GET /api/public/debate/:shareId/lead-image, which re-checks the sha256 against this record. */
+  lead_image?: PublicLeadImage;
   created_at: string;
 }
 
@@ -174,6 +178,7 @@ function buildSnapshot(debateId: string, session: Record<string, unknown>): Deba
   const degraded = rawTranscript.some(e => e.degraded === true) || synthesisData?.degraded === true;
 
   const topic = session.topic as { final?: string } | undefined;
+  const leadImage = validateLeadImage(session.lead_image, debateId);
 
   return {
     id: debateId,
@@ -184,6 +189,7 @@ function buildSnapshot(debateId: string, session: Record<string, unknown>): Deba
     // D3: suppress synthesis entirely when degraded — never publish a degraded debate
     // looking clean and complete.
     synthesis: degraded ? undefined : projectSynthesis(synthesisData),
+    ...(leadImage.ok ? { lead_image: publicLeadImage(leadImage.value) } : {}),
     created_at: new Date().toISOString(),
   };
 }
