@@ -1,0 +1,117 @@
+# Tag: unit (t/2220, platform separation phase 7)
+# Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+# Licensed under the MIT License. See LICENSE file in the project root.
+
+#Requires -Module Pester
+
+<#
+.SYNOPSIS
+    Resolve-RSPackPath and Write-RSPackTextFile (Security t/2130#7 finding 2 and #10): reads resolve links and stay inside the real pack root, refuse a .git segment;
+    writes refuse any link or reparse point below the pack root and go through a temporary file and a rename.
+#>
+
+BeforeAll {
+    Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'RosettaStone' 'RosettaStone.psd1') -Force -WarningAction SilentlyContinue
+    $script:Base = Join-Path ([System.IO.Path]::GetTempPath()) "rspp-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+    New-Item -ItemType Directory -Path $script:Base -Force | Out-Null
+    # A pack with taxonomy/Origin/a.json, plus a folder OUTSIDE the pack to point links at.
+    $script:Pack = Join-Path $script:Base 'pack'
+    $script:Out = Join-Path $script:Base 'outside'
+    New-Item -ItemType Directory -Path (Join-Path $script:Pack 'taxonomy' 'Origin') -Force | Out-Null
+    New-Item -ItemType Directory -Path $script:Out -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $script:Pack 'taxonomy' 'Origin' 'a.json') -Value '{}'
+    Set-Content -LiteralPath (Join-Path $script:Out 'secret.txt') -Value 'secret'
+    # A directory link out of the pack (a junction on Windows needs no privilege), and one inside it.
+    function script:New-DirLink([string]$Link, [string]$Target) {
+        try { New-Item -ItemType SymbolicLink -Path $Link -Target $Target -ErrorAction Stop | Out-Null; return $true } catch {
+            if ($IsWindows) { try { New-Item -ItemType Junction -Path $Link -Target $Target -ErrorAction Stop | Out-Null; return $true } catch { return $false } }
+            return $false
+        }
+    }
+    $script:LinkOut = script:New-DirLink (Join-Path $script:Pack 'taxonomy' 'leak') $script:Out
+    $script:LinkIn = script:New-DirLink (Join-Path $script:Pack 'taxonomy' 'alias') (Join-Path $script:Pack 'taxonomy' 'Origin')
+    function script:Resolve([string]$Rel, [string]$Intent) {
+        InModuleScope RosettaStone -Parameters @{ P = $script:Pack; R = $Rel; I = $Intent } { param($P, $R, $I) Resolve-RSPackPath -PackRoot $P -RelativePath $R -Intent $I -Label 'taxonomyFile' -Location 'test' }
+    }
+}
+
+AfterAll {
+    if ($script:Base -and (Test-Path -LiteralPath $script:Base)) {
+        foreach ($l in 'leak', 'alias') { $p = Join-Path $script:Pack 'taxonomy' $l; if (Test-Path -LiteralPath $p) { (Get-Item -LiteralPath $p -Force).Delete() } }
+        Remove-Item -LiteralPath $script:Base -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+Describe 'Resolve-RSPackPath (t/2220)' -Tag 'unit' {
+    It 'a plain file resolves to its place under the pack root, for a read and a write' {
+        foreach ($i in 'Read', 'Write') {
+            (script:Resolve 'taxonomy/Origin/a.json' $i) | Should -Be (Join-Path $script:Pack 'taxonomy' 'Origin' 'a.json')
+        }
+    }
+    It 'a file that does not exist yet resolves under the root' {
+        (script:Resolve 'taxonomy/Origin/new.json' 'Write') | Should -Be (Join-Path $script:Pack 'taxonomy' 'Origin' 'new.json')
+    }
+    It 'refuses <Name> with the label in the message, for a read and a write' -ForEach @(
+        @{ Name = 'a .git segment'; Rel = 'taxonomy/.git/config' }
+        @{ Name = 'a .gitmodules file'; Rel = 'taxonomy/.gitmodules' }
+        @{ Name = 'a .. segment'; Rel = 'taxonomy/../x.json' }
+        @{ Name = 'a backslash'; Rel = 'taxonomy\a.json' }
+        @{ Name = 'a drive letter'; Rel = 'C:/x.json' }
+        @{ Name = 'a leading slash'; Rel = '/etc/passwd' }
+        @{ Name = 'a device name'; Rel = 'taxonomy/con.json' }
+        @{ Name = 'an empty path'; Rel = '' }
+        @{ Name = 'a trailing newline'; Rel = "taxonomy/a.json`n" }
+    ) {
+        foreach ($i in 'Read', 'Write') {
+            { script:Resolve $Rel $i } | Should -Throw -ExpectedMessage "*taxonomyFile*"
+        }
+    }
+    It 'refuses a pack root that is not a folder' {
+        { InModuleScope RosettaStone -Parameters @{ P = $script:Base } { param($P) Resolve-RSPackPath -PackRoot (Join-Path $P 'nope') -RelativePath 'a.json' -Intent Read -Label 'x' -Location 'test' } } | Should -Throw -ExpectedMessage '*not a folder*'
+    }
+
+    It 'a READ through a link that leads OUT of the pack is refused' {
+        if (-not $script:LinkOut) { Set-ItResult -Skipped -Because 'this machine cannot create the link'; return }
+        { script:Resolve 'taxonomy/leak/secret.txt' 'Read' } | Should -Throw -ExpectedMessage '*outside the pack*'
+    }
+    It 'a READ through a link that stays INSIDE the pack resolves to the real file' {
+        if (-not $script:LinkIn) { Set-ItResult -Skipped -Because 'this machine cannot create the link'; return }
+        (script:Resolve 'taxonomy/alias/a.json' 'Read') | Should -Be (Join-Path ((InModuleScope RosettaStone -Parameters @{ P = $script:Pack } { param($P) Get-RSRealPath -Path $P })) 'taxonomy' 'Origin' 'a.json')
+    }
+    It 'a WRITE through ANY link is refused, even one that stays inside the pack' {
+        if (-not $script:LinkIn) { Set-ItResult -Skipped -Because 'this machine cannot create the link'; return }
+        { script:Resolve 'taxonomy/alias/a.json' 'Write' } | Should -Throw -ExpectedMessage '*passes through a link*'
+        { script:Resolve 'taxonomy/leak/new.txt' 'Write' } | Should -Throw -ExpectedMessage '*passes through a link*'
+    }
+}
+
+Describe 'Write-RSPackTextFile (t/2220)' -Tag 'unit' {
+    It 'writes UTF-8 without a BOM through a temp file, replaces an existing file and leaves no temp file behind' {
+        $r = @(InModuleScope RosettaStone -Parameters @{ P = $script:Pack } { param($P)
+            Write-RSPackTextFile -PackRoot $P -RelativePath 'taxonomy/Origin/b.json' -Text '{"a":1}' -Label 'x' -Location 'test'
+            Write-RSPackTextFile -PackRoot $P -RelativePath 'taxonomy/Origin/b.json' -Text '{"a":2}' -Label 'x' -Location 'test'
+        })[-1]
+        $bytes = [System.IO.File]::ReadAllBytes($r)
+        [System.Text.Encoding]::UTF8.GetString($bytes) | Should -Be '{"a":2}'
+        $bytes[0] | Should -Be ([byte][char]'{')
+        @(Get-ChildItem -LiteralPath (Split-Path $r) -Force -Filter '*.tmp').Count | Should -Be 0
+    }
+    It 'creates missing folders' {
+        $r = InModuleScope RosettaStone -Parameters @{ P = $script:Pack } { param($P) Write-RSPackTextFile -PackRoot $P -RelativePath 'personas/x/p.json' -Text '{}' -Label 'x' -Location 'test' }
+        Test-Path -LiteralPath $r | Should -BeTrue
+    }
+    It 'a write through a link creates nothing outside the pack' {
+        if (-not $script:LinkOut) { Set-ItResult -Skipped -Because 'this machine cannot create the link'; return }
+        { InModuleScope RosettaStone -Parameters @{ P = $script:Pack } { param($P) Write-RSPackTextFile -PackRoot $P -RelativePath 'taxonomy/leak/pwned.txt' -Text 'x' -Label 'x' -Location 'test' } } | Should -Throw -ExpectedMessage '*passes through a link*'
+        Test-Path -LiteralPath (Join-Path $script:Out 'pwned.txt') | Should -BeFalse
+    }
+    It 'a failed write leaves the target as it was and no temp file' {
+        $target = Join-Path $script:Pack 'taxonomy' 'Origin' 'a.json'
+        $before = Get-Content -Raw -LiteralPath $target
+        $dir = Join-Path $script:Pack 'taxonomy' 'Origin' 'blockdir.json'
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        { InModuleScope RosettaStone -Parameters @{ P = $script:Pack } { param($P) Write-RSPackTextFile -PackRoot $P -RelativePath 'taxonomy/Origin/blockdir.json' -Text 'x' -Label 'x' -Location 'test' } } | Should -Throw
+        (Get-Content -Raw -LiteralPath $target) | Should -Be $before
+        @(Get-ChildItem -LiteralPath (Join-Path $script:Pack 'taxonomy' 'Origin') -Force -Filter '*.tmp').Count | Should -Be 0
+    }
+}
