@@ -42,13 +42,38 @@ Describe 'Update-RSTaxEmbeddings with a non-AI context (TL t/2075#20)' -Tag 'uni
             } finally { $script:ModuleParent = $orig }
         }
         $given = @((Get-Content -LiteralPath (Join-Path $z.Tax 'ARGS.txt')) | Where-Object { $_ })
-        $given.Count | Should -Be 5
+        # t/2223: after the taxonomy directory come the manifest's camp files (key=file), its situations file and its policy file, each after an option name, then the subcommand.
+        $given.Count | Should -Be 15
         $given[0] | Should -Be '--taxonomy-dir'
         [System.IO.Path]::GetFullPath($given[1]) | Should -Be ([System.IO.Path]::GetFullPath($z.Tax))
-        $given[2] | Should -Be 'generate'
-        $given[3] | Should -Be '--conflicts-dir'
-        [System.IO.Path]::GetFullPath($given[4]) | Should -Be ([System.IO.Path]::GetFullPath($z.Conf))
+        @($given[2..7]) | Should -Be @('--camp-file', 'accelerationist=accelerationist.json', '--camp-file', 'safetyist=safetyist.json', '--camp-file', 'skeptic=skeptic.json')
+        @($given[8..11]) | Should -Be @('--situations-file', 'situations.json', '--policy-file', 'policy_actions.json')
+        $given[12] | Should -Be 'generate'
+        $given[13] | Should -Be '--conflicts-dir'
+        [System.IO.Path]::GetFullPath($given[14]) | Should -Be ([System.IO.Path]::GetFullPath($z.Conf))
         ($given -join "`n") | Should -Not -BeLike '*Origin*' -Because 'no AI-topic path (taxonomy/Origin) reaches the loader'
+    }
+}
+
+Describe 'Update-RSTaxEmbeddings names the loader''s files from the manifest (t/2223)' -Tag 'unit' {
+    It 'a camp file not named after its key, a situations file not named situations.json and a policy module that is OFF reach the loader as named' {
+        if (-not (script:Get-Py)) { Set-ItResult -Skipped -Because 'python missing on PATH'; return }
+        $z = script:New-Zoo $null
+        $m = script:Get-ZooPack
+        $m['camps'][0]['taxonomyFile'] = 'red_file.json'
+        $m['situations']['file'] = 'places.json'
+        $m['modules']['policyActions']['enabled'] = $false
+        InModuleScope RosettaStone -Parameters @{ Z = $z; M = $m } {
+            param($Z, $M)
+            $orig = $script:ModuleParent; $script:ModuleParent = $Z.Scripts
+            try {
+                $ctx = New-RSTopicContext -Manifest $M -DataRoot $Z.Data -PackRoot $Z.Data -ConflictsDir 'zoo/conf'
+                Update-RSTaxEmbeddings -TopicContext $ctx -AutoCommit:$false 6>$null
+            } finally { $script:ModuleParent = $orig }
+        }
+        $given = @((Get-Content -LiteralPath (Join-Path $z.Tax 'ARGS.txt')) | Where-Object { $_ })
+        @($given[2..13]) | Should -Be @('--camp-file', 'accelerationist=red_file.json', '--camp-file', 'safetyist=safetyist.json', '--camp-file', 'skeptic=skeptic.json', '--situations-file', 'places.json', '--no-policy', 'generate', '--conflicts-dir', $given[13])
+        $given -contains '--policy-file' | Should -BeFalse
     }
 }
 
@@ -156,7 +181,7 @@ Describe 'Update-RSTaxEmbeddings git calls and results (Quality p/43#689)' -Tag 
             } finally { $script:ModuleParent = $orig }
         }
         $r.Err | Should -BeLike '*Goal:     Regenerate taxonomy/embeddings.json from the POV JSON files*embed_taxonomy.py generate exited with code 3. Python stderr (verbatim):*TRACE_MARKER_X*Location: Update-RSTaxEmbeddings -> *embed_taxonomy.py generate*'
-        $r.Err | Should -BeLike '*Read the Python traceback above*pip install sentence-transformers==4.1.0*--taxonomy-dir "*" generate --conflicts-dir "*"*'
+        $r.Err | Should -BeLike '*Read the Python traceback above*pip install sentence-transformers==4.1.0*--taxonomy-dir "*" --camp-file accelerationist=accelerationist.json * --situations-file situations.json --policy-file policy_actions.json generate --conflicts-dir "*"*'
         $r.Err2 | Should -BeLike '*exited with code 4 (no stderr was captured from the Python subprocess).*'
         ($r.Ok -join "`n") | Should -BeLike '*Generating taxonomy embeddings...*Embeddings updated successfully.*'
     }

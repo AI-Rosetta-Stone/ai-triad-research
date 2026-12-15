@@ -79,6 +79,12 @@ NLI_CONFIDENCE_MARGIN = 1.0
 # Resolved at runtime via --taxonomy-dir or .aitriad.json
 TAXONOMY_DIR: Path = _FALLBACK_TAXONOMY_DIR
 EMBEDDINGS_FILE: Path = _FALLBACK_TAXONOMY_DIR / "embeddings.json"
+# t/2223: the files to read, named by the caller from the topic manifest (--camp-file KEY=FILE, --situations-file, --policy-file / --no-policy).
+# None means "not named": the loader globs the taxonomy directory, as it always did, and says so once.
+CAMP_FILES = None  # list of (camp key, file name) | None
+SITUATIONS_FILE = None  # file name | None
+POLICY_FILE = "policy_actions.json"
+POLICY_ENABLED = True
 # t/3898: the resolved data root (env var / .aitriad.json / fallback), exposed so
 # a parity test can compare it directly against Get-DataRoot (PS).
 DATA_ROOT: Path = _SCRIPT_DIR.parent
@@ -475,8 +481,65 @@ def _compose_field_texts(node, lineage_map):
     return description_text, assumes_text, lineage_text, epistemic_text, rhetorical_text
 
 
+def _set_manifest_files(camp_files, situations_file, policy_file, no_policy):
+    """t/2223: record the files the caller named from the topic manifest. Pass nothing to keep the directory glob."""
+    global CAMP_FILES, SITUATIONS_FILE, POLICY_FILE, POLICY_ENABLED
+    CAMP_FILES = None
+    SITUATIONS_FILE = situations_file or None
+    POLICY_FILE = policy_file or "policy_actions.json"
+    POLICY_ENABLED = not no_policy
+    if camp_files:
+        pairs = []
+        for item in camp_files:
+            key, sep, name = str(item).partition("=")
+            if not sep or not key or not name:
+                raise SystemExit(f"--camp-file takes KEY=FILE, got '{item}'")
+            pairs.append((key, name))
+        CAMP_FILES = pairs
+
+
+def _named_taxonomy_files():
+    """The (file name, pov name) pairs the caller named, in file-name order (the glob's order, so the output is byte-identical for a pack whose files are all named), or None when none were named.
+
+    A camp's nodes are recorded under the camp's manifest KEY and the situations file's under the platform's reserved word 'situations', whatever the files are called (PA t/2223#6).
+    """
+    if CAMP_FILES is None and SITUATIONS_FILE is None:
+        return None
+    named = {}
+    for key, name in (CAMP_FILES or []):
+        named[name] = key
+    if SITUATIONS_FILE:
+        named[SITUATIONS_FILE] = "situations"
+    return sorted(named.items())
+
+
+def _load_named_taxonomy_nodes(named):
+    """Read exactly the named files. A named file that is absent or unreadable is an error: the manifest says it is part of the topic."""
+    nodes = []
+    for name, pov in named:
+        path = TAXONOMY_DIR / name
+        try:
+            data = json.loads(path.read_text(encoding="utf-8-sig"))
+        except (json.JSONDecodeError, OSError) as exc:
+            raise SystemExit(f"Cannot read '{path}' (named by the topic manifest as the file of '{pov}'): {exc}")
+        file_nodes = data.get("nodes", []) if isinstance(data, dict) else []
+        if file_nodes and not all(isinstance(n, dict) and "id" in n for n in file_nodes):
+            raise SystemExit(f"'{path}' (the file of '{pov}') has 'nodes' entries without an 'id'; it is not a taxonomy file.")
+        for node in file_nodes:
+            nodes.append((pov, node))
+    return nodes
+
+
 def _load_taxonomy_nodes():
     """Read all POV JSON files and return a flat list of (pov, node) tuples."""
+    named = _named_taxonomy_files()
+    if named is not None:
+        return _load_named_taxonomy_nodes(named)
+    print(
+        f"Warning: no camp files were named, so every node-shaped JSON file in '{TAXONOMY_DIR}' is read as a camp "
+        "(pass --camp-file/--situations-file, as Update-RSTaxEmbeddings does from the topic manifest).",
+        file=sys.stderr,
+    )
     nodes = []
     for path in sorted(TAXONOMY_DIR.glob("*.json")):
         if path.name in SKIP_FILES:
@@ -510,8 +573,10 @@ def _load_taxonomy_nodes():
 
 
 def _load_policy_registry():
-    """Read policy_actions.json and return list of policy dicts, or empty list."""
-    registry_path = TAXONOMY_DIR / "policy_actions.json"
+    """Read the policy file (policy_actions.json unless the caller named another) and return list of policy dicts, or empty list. Not read at all when the policy module is off."""
+    if not POLICY_ENABLED:
+        return []
+    registry_path = TAXONOMY_DIR / POLICY_FILE
     if not registry_path.exists():
         return []
     try:
@@ -1330,6 +1395,16 @@ def main():
         default=None,
         help="Override taxonomy directory (default: resolved from .aitriad.json)",
     )
+    parser.add_argument(
+        "--camp-file",
+        action="append",
+        default=None,
+        metavar="KEY=FILE",
+        help="A camp and its taxonomy file, from the topic manifest (repeat per camp). Without --camp-file and --situations-file every node-shaped JSON file in the taxonomy directory is read (one warning)",
+    )
+    parser.add_argument("--situations-file", default=None, help="The situations file, from the topic manifest; its nodes are recorded under 'situations'")
+    parser.add_argument("--policy-file", default=None, help="The policy-actions file, from the topic manifest (default policy_actions.json)")
+    parser.add_argument("--no-policy", action="store_true", help="The topic's policy-actions module is off: do not read a policy file")
     sub = parser.add_subparsers(dest="command", required=True)
 
     # generate
@@ -1459,6 +1534,7 @@ def main():
 
     args = parser.parse_args()
     _resolve_taxonomy_dir(args.taxonomy_dir, getattr(args, "conflicts_dir", None))
+    _set_manifest_files(args.camp_file, args.situations_file, args.policy_file, args.no_policy)
 
     if args.command == "generate":
         cmd_generate(args)
