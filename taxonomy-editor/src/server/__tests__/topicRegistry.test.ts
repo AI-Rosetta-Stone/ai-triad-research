@@ -6,7 +6,7 @@
 // with one WARN; an invalid list fails the start; an id that is not in the list is a refusal that never echoes the id and never means the default.
 import { describe, it, expect, vi } from 'vitest';
 import path from 'path';
-import { createTopicRegistry, UNKNOWN_TOPIC_CODE } from '../topicRegistry.js';
+import { createTopicRegistry, UNKNOWN_TOPIC_CODE, SITE_TOPICS_REQUIRED_CODE, SITE_TOPICS_REQUIRED_INVALID_CODE } from '../topicRegistry.js';
 
 const BUILTIN = 'ai-policy';
 const TWO = JSON.stringify({
@@ -45,6 +45,35 @@ describe('a SITE_TOPICS setting that is present', () => {
   ])('fails the start for %s, naming the setting', (_name, text, code) => {
     expect(() => make(text)).toThrow(expect.objectContaining({ code }));
     expect(() => make(text)).toThrow(/SITE_TOPICS/);
+  });
+});
+
+describe('SITE_TOPICS_REQUIRED (TL p/16#1127): a site that serves two topics must not start without its list', () => {
+  const required = (settingText: string | undefined, requiredText: string | undefined) =>
+    createTopicRegistry({ settingText, requiredText, derived: () => ({ dataRoot: 'D:/data-a', stateRoot: 'D:/data-a' }), builtinTopicId: BUILTIN, warn: vi.fn() });
+
+  it.each(['true', 'TRUE', ' 1 ', '1'])('required (%j) and SITE_TOPICS absent: the start fails with site_topics_required, naming both settings', (flag) => {
+    for (const absent of [undefined, '', '  ']) {
+      expect(() => required(absent, flag)).toThrow(expect.objectContaining({ code: SITE_TOPICS_REQUIRED_CODE }));
+    }
+    expect(() => required(undefined, flag)).toThrow(/SITE_TOPICS_REQUIRED is set but SITE_TOPICS is absent/);
+  });
+
+  it('required and SITE_TOPICS present: the list is used and nothing is derived', () => {
+    const registry = required(TWO, 'true');
+    expect(registry.derived).toBe(false);
+    expect(registry.ids()).toEqual(['ai-policy', 'energy-policy']);
+  });
+
+  it.each([undefined, '', '  ', 'false', 'FALSE', '0'])('unset or false (%j): inert, an absent list derives one topic exactly as before', (flag) => {
+    const registry = required(undefined, flag);
+    expect(registry.derived).toBe(true);
+    expect(registry.ids()).toEqual([BUILTIN]);
+  });
+
+  it.each(['yes', 'on', 'banana', '2'])('a value that is neither true nor false (%j) fails the start: a guard that silently reads as off guards nothing', (flag) => {
+    expect(() => required(TWO, flag)).toThrow(expect.objectContaining({ code: SITE_TOPICS_REQUIRED_INVALID_CODE }));
+    expect(() => required(undefined, flag)).toThrow(expect.objectContaining({ code: SITE_TOPICS_REQUIRED_INVALID_CODE }));
   });
 });
 

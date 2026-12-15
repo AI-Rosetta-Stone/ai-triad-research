@@ -81,9 +81,9 @@ describe('createTopicContextResolver (t/1969 S1b)', () => {
     await resolver.current();
     r.root.value = 'D:/data-b';
     await resolver.current();
-    expect(Object.keys(resolver.stats()).sort()).toEqual(['D:/data-a', 'D:/data-b']);
-    expect(resolver.stats()['D:/data-a'].main.reads).toBe(1);
-    expect(resolver.stats()['D:/data-b'].main.reads).toBe(1);
+    expect(Object.keys(resolver.stats()['ai-policy']).sort()).toEqual(['D:/data-a', 'D:/data-b']);
+    expect(resolver.stats()['ai-policy']['D:/data-a'].main.reads).toBe(1);
+    expect(resolver.stats()['ai-policy']['D:/data-b'].main.reads).toBe(1);
   });
 
   it('serves a loaded context for the ttl, then reads the manifest again', async () => {
@@ -110,7 +110,7 @@ describe('createTopicContextResolver (t/1969 S1b)', () => {
     const ctx = await resolver.current();
     expect(ctx.campKeys).toEqual(['accelerationist', 'safetyist', 'skeptic']);
     expect(r.warns.some((w) => w.level === 'error')).toBe(true);
-    expect(resolver.stats()['D:/data-a'].main.degraded).not.toBeNull();
+    expect(resolver.stats()['ai-policy']['D:/data-a'].main.degraded).not.toBeNull();
   });
 
   it('a cold start with an ABSENT manifest serves the fallback at WARN, not degraded', async () => {
@@ -119,7 +119,7 @@ describe('createTopicContextResolver (t/1969 S1b)', () => {
     const ctx = await resolver.current();
     expect(ctx.campKeys).toHaveLength(3);
     expect(r.warns.map((w) => w.level)).toEqual(['warn']);
-    expect(resolver.stats()['D:/data-a'].main.degraded).toBeNull();
+    expect(resolver.stats()['ai-policy']['D:/data-a'].main.degraded).toBeNull();
   });
 
   it('a manifest that goes bad after a good load keeps serving the last good context', async () => {
@@ -220,6 +220,12 @@ describe('forTopic (t/2159 F1)', () => {
     expect(r.warns.every(w => !/built-in fallback applies/.test(w.message) || false)).toBe(true);
   });
 
+  it('the resolver exposes the registry it was built over, which callers use to read the settings of a topic', () => {
+    const r = twoTopicRig();
+    expect(r.resolver.registry.ids()).toEqual(['ai-policy', 'energy-policy']);
+    expect(r.resolver.registry.forTopic('energy-policy').dataRoot).toBe('D:/topics/energy');
+  });
+
   it('current() is the DEFAULT topic of the list, not the first one', async () => {
     const store = new Map<string, string>([['D:/topics/energy/topic.json', energyManifest()], ['D:/data-a/topic.json', AI_PACK]]);
     const text = JSON.stringify({ default: 'energy-policy', topics: [
@@ -231,6 +237,21 @@ describe('forTopic (t/2159 F1)', () => {
     });
     expect((await resolver.current()).packRoot).toBe('D:/topics/energy');
     expect((await resolver.forTopic('ai-policy')).packRoot).toBe('D:/data-a');
+  });
+
+  it('two topic ids that ever meet on ONE root string never share a loader: the second does not inherit the AI fallback (Security p/93#447)', async () => {
+    const store = new Map<string, string>();
+    const registry = createTopicRegistry({ settingText: TWO_TOPICS, derived: () => { throw new Error('no'); }, builtinTopicId: BUILTIN_AI_MANIFEST.topic.id, warn: () => undefined });
+    // The default topic's live root (set-root) is pointed at the OTHER topic's root; that root has no manifest.
+    const resolver = createTopicContextResolver({
+      registry, builtinTopicId: BUILTIN_AI_MANIFEST.topic.id, getDataRoot: () => 'D:/topics/energy',
+      readFile: async (p) => store.get(p) ?? null, fallback: BUILTIN_AI_MANIFEST, mainRef: 'main', warn: () => undefined,
+    });
+    expect((await resolver.forTopic('ai-policy')).campKeys).toHaveLength(3); // the built-in topic may take the fallback
+    await expect(resolver.forTopic('energy-policy')).rejects.toBeDefined(); // another topic on the same root must still fail closed
+    const stats = resolver.stats();
+    expect(stats['ai-policy']['D:/topics/energy'].main.fallbacks).toBe(1);
+    expect(stats['energy-policy']['D:/topics/energy'].main.fallbacks).toBe(0); // its own loader, which has no fallback to take
   });
 
   it('the built-in fallback still stands in for the built-in topic when its manifest is absent', async () => {

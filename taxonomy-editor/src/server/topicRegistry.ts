@@ -11,6 +11,10 @@
  *  - No setting: the list is DERIVED from today's settings as ONE entry whose id is the built-in manifest's, with one WARN saying so.
  *    Production, staging, the desktop app and local runs need no setting change. The derivation exists only for the absent setting, which
  *    can only ever mean one topic: two topics exist only as a list with two entries.
+ *  - `SITE_TOPICS_REQUIRED` (TL, p/16#1127): across DEPLOYS a site that serves two topics can lose the setting (a dropped env entry, a template
+ *    regression, a rollback to an older template) and would then start quietly as AI-only. The flag is set in the same change that first adds a
+ *    second topic; when it is true and `SITE_TOPICS` is absent, the start FAILS. Unset (today) it is inert. A value that is neither true nor
+ *    false fails the start too, because a guard that silently reads as off guards nothing.
  *  - `forTopic(id)` of an id that is not in the list is a refusal, never the default topic. The message is fixed and does not echo the id
  *    (a raw request value must not reach a response or a log line through it).
  *
@@ -22,6 +26,8 @@ import { ActionableError } from '../../../lib/debate/errors.js';
 import { parseSiteTopicList, parseSiteTopicListResult, siteTopicsById, type SiteTopic, type SiteTopicList } from '../../../lib/topic/siteTopics.js';
 
 export const UNKNOWN_TOPIC_CODE = 'unknown_topic';
+export const SITE_TOPICS_REQUIRED_CODE = 'site_topics_required';
+export const SITE_TOPICS_REQUIRED_INVALID_CODE = 'site_topics_required_invalid';
 
 /** Today's process-wide settings, read by server.ts at the edge, for the derived one-entry list. */
 export interface DerivedTopicSettings {
@@ -35,6 +41,8 @@ export interface DerivedTopicSettings {
 export interface TopicRegistryOptions {
   /** The `SITE_TOPICS` setting text, or undefined/blank when it is not set. */
   settingText: string | undefined;
+  /** The `SITE_TOPICS_REQUIRED` setting text: true (`true` or `1`) makes an absent `SITE_TOPICS` fail the start; unset, blank, `false` and `0` leave it inert. */
+  requiredText?: string | undefined;
   /** Today's settings, read only when there is no setting. */
   derived: () => DerivedTopicSettings;
   /** The id of the built-in manifest: the id of the derived entry. */
@@ -73,8 +81,32 @@ function derivedList(opts: TopicRegistryOptions): SiteTopicList {
   return parseSiteTopicList(rootsOnly, 'the topic list derived from today\'s settings');
 }
 
+/** The flag's text as a boolean; a value that is neither true nor false is refused (the start fails). */
+function parseRequired(text: string | undefined): boolean {
+  const v = (text ?? '').trim().toLowerCase();
+  if (v === '' || v === 'false' || v === '0') return false;
+  if (v === 'true' || v === '1') return true;
+  throw new ActionableError({
+    goal: 'Read the SITE_TOPICS_REQUIRED setting',
+    problem: 'SITE_TOPICS_REQUIRED is neither true nor false',
+    location: 'SITE_TOPICS_REQUIRED',
+    nextSteps: ['Set SITE_TOPICS_REQUIRED to true or false in the deployment template, or remove it.'],
+    code: SITE_TOPICS_REQUIRED_INVALID_CODE,
+  });
+}
+
 export function createTopicRegistry(opts: TopicRegistryOptions): TopicRegistry {
+  const required = parseRequired(opts.requiredText);
   const given = typeof opts.settingText === 'string' && opts.settingText.trim() !== '';
+  if (required && !given) {
+    throw new ActionableError({
+      goal: 'Read the site topic list',
+      problem: 'SITE_TOPICS_REQUIRED is set but SITE_TOPICS is absent: the site would start serving the built-in topic alone and every other topic would be missing',
+      location: 'SITE_TOPICS',
+      nextSteps: ['Restore the SITE_TOPICS setting in the deployment template (a dropped entry or an older template revision is the usual cause).', 'Or remove SITE_TOPICS_REQUIRED if the site is meant to serve one topic.'],
+      code: SITE_TOPICS_REQUIRED_CODE,
+    });
+  }
   let list: SiteTopicList;
   if (given) list = parseSiteTopicList(opts.settingText, 'the SITE_TOPICS setting');
   else {

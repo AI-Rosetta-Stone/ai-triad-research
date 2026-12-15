@@ -391,6 +391,7 @@ const SERVER_START_TIME = new Date().toISOString();
 // settings as one topic (production, staging, the desktop app and local runs need no setting).
 const topicRegistry = createTopicRegistry({
   settingText: process.env.SITE_TOPICS,
+  requiredText: process.env.SITE_TOPICS_REQUIRED,
   derived: () => ({
     dataRoot: getDataRoot(), stateRoot: getStateRoot(),
     repo: process.env.GITHUB_REPO, branch: process.env.GITHUB_BRANCH, installationId: process.env.GITHUB_APP_INSTALLATION_ID,

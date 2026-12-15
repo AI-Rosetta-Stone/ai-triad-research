@@ -62,8 +62,8 @@ export interface TopicContextResolver {
   current(): Promise<TopicContext>;
   /** The context of one listed topic (t/2159). An id not in the list rejects with the registry's `unknown_topic` error. */
   forTopic(id: string): Promise<TopicContext>;
-  /** Loader stats per data root then per ref, for the readiness detail (S7). */
-  stats(): Record<string, Record<string, TopicLoaderStats>>;
+  /** Loader stats per topic id, then per data root, then per ref, for the readiness detail (S7). */
+  stats(): Record<string, Record<string, Record<string, TopicLoaderStats>>>;
 }
 
 /** A TopicReader over the storage backend for one data root: the pack path is joined under the root. The loader only ever asks for the constant topic.json, so there is no caller-chosen path to check. */
@@ -77,9 +77,12 @@ function readerForRoot(root: string, readFile: TopicContextResolverOptions['read
 }
 
 export function createTopicContextResolver(opts: TopicContextResolverOptions): TopicContextResolver {
-  const loaders = new Map<string, TopicLoader>();
+  // Keyed by topic id AND root (Security p/93#447): a loader's behaviour depends on the id (the built-in fallback or none), so two ids that
+  // ever resolved to one root string (only through the live set-root) must never share a loader.
+  const loaders = new Map<string, { topicId: string; root: string; loader: TopicLoader }>();
   const loaderFor = (topicId: string, root: string): TopicLoader => {
-    let loader = loaders.get(root);
+    const key = `${topicId}\u0000${root}`;
+    let loader = loaders.get(key)?.loader;
     if (!loader) {
       loader = createTopicLoader(readerForRoot(root, opts.readFile), {
         packRoot: root,
@@ -89,7 +92,7 @@ export function createTopicContextResolver(opts: TopicContextResolverOptions): T
         ...(opts.now ? { now: opts.now } : {}),
         ...(opts.ttlMs !== undefined ? { ttlMs: opts.ttlMs } : {}),
       });
-      loaders.set(root, loader);
+      loaders.set(key, { topicId, root, loader });
     }
     return loader;
   };
@@ -102,6 +105,10 @@ export function createTopicContextResolver(opts: TopicContextResolverOptions): T
     registry: opts.registry,
     forTopic,
     current: () => forTopic(opts.registry.defaultId),
-    stats: () => Object.fromEntries([...loaders].map(([root, loader]) => [root, loader.stats()])),
+    stats: () => {
+      const out: Record<string, Record<string, Record<string, TopicLoaderStats>>> = {};
+      for (const { topicId, root, loader } of loaders.values()) (out[topicId] ??= {})[root] = loader.stats();
+      return out;
+    },
   };
 }
