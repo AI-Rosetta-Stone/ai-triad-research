@@ -2239,8 +2239,32 @@ jobs:
           done
 
       - name: Lint (errors gate; warnings advisory — see header)
+        id: lint
         working-directory: lib
         run: pnpm run lint
+
+      # t/2228 (TL p/9#1892, t/2227): lib is not a test-electron matrix app, so the per-PR refactor-ticket scan never
+      # read it: a PR that made a lib file worse failed this job's lint but filed no complexity:refactor issue. Same
+      # shape as test-electron's capture: only when Lint failed, advisory, ESLint JSON into complexity-reports, picked
+      # up by complexity-tickets (which needs this job). file-violations maps each result to a repo-relative path, so
+      # these arrive as lib/... Lint above still blocks the rise; this step never changes the job's result.
+      - name: Capture complexity-budget violations (refactor tickets, t/2228)
+        if: failure() && steps.lint.outcome == 'failure'
+        continue-on-error: true
+        working-directory: lib
+        run: |
+          mkdir -p "$RUNNER_TEMP/complexity-reports"
+          pnpm exec eslint . --format json --output-file "$RUNNER_TEMP/complexity-reports/eslint-lib.json" || true
+
+      - name: Upload complexity-budget violations (t/2228)
+        if: failure() && steps.lint.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
+        with:
+          name: complexity-violations-lib
+          path: ${{ runner.temp }}/complexity-reports/
+          if-no-files-found: ignore
+          retention-days: 3
 
       - name: Complexity-budget drift check — built-in vs mirror, every src file (t/3821)
         working-directory: lib
@@ -3995,7 +4019,7 @@ jobs:
   # changed (the script reads its file list); the full sync over every reported violation is the push to main and the
   # nightly schedule.
   complexity-tickets:
-    needs: [test-electron, complexity-budget]
+    needs: [test-electron, complexity-budget, lib-lint]
     if: >-
       always() && !cancelled() &&
       (github.event_name == 'push' || github.event_name == 'schedule' || github.event.pull_request.head.repo.full_name == github.repository) &&
