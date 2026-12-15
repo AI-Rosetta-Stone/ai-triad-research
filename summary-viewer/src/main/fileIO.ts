@@ -445,8 +445,14 @@ export interface AddTaxonomyNodeResult {
   error?: string;
 }
 
-export function addTaxonomyNode(topic: TopicContext, req: AddTaxonomyNodeRequest): AddTaxonomyNodeResult {
-  if (req.docId != null) assertSafeId(req.docId, 'docId');
+interface AddNodeTarget {
+  filePath: string;
+  isCrossCutting: boolean;
+  povPrefix: string | undefined;
+}
+
+/** addTaxonomyNode's checks before it reads the file: a refusal, or the file to add to and how to number the node (t/2200). */
+function addNodeTarget(topic: TopicContext, req: AddTaxonomyNodeRequest): AddTaxonomyNodeResult | AddNodeTarget {
   const fileName = taxonomyFileForPov(topic, req.pov);
   if (!fileName) {
     return { success: false, nodeId: '', error: `Unknown POV: ${req.pov}` };
@@ -466,6 +472,93 @@ export function addTaxonomyNode(topic: TopicContext, req: AddTaxonomyNodeRequest
       return { success: false, nodeId: '', error: `Unknown category: ${req.category}` };
     }
   }
+  return { filePath, isCrossCutting, povPrefix };
+}
+
+/** The next situation id: one past the highest `<prefix>-NNN` in the file, padded to 3 digits (t/2200). */
+function nextSituationId(nodes: Array<{ id?: unknown }>, povPrefix: string | undefined): string {
+  const prefix = `${povPrefix}-`;
+  let maxNum = 0;
+  for (const node of nodes) {
+    if (typeof node.id === 'string' && node.id.startsWith(prefix)) {
+      const numStr = node.id.slice(prefix.length);
+      const num = parseInt(numStr, 10);
+      if (!isNaN(num) && num > maxNum) {
+        maxNum = num;
+      }
+    }
+  }
+  return `${prefix}${String(maxNum + 1).padStart(3, '0')}`;
+}
+
+/** The next camp id: one past the highest `<pov>-<category>-NNN` in the file, padded to 3 digits (t/2200). */
+function nextCampNodeId(nodes: Array<{ id?: unknown }>, povPrefix: string | undefined, catPrefix: string | undefined): string {
+  const prefix = `${povPrefix}-${catPrefix}-`;
+  let maxNum = 0;
+  for (const node of nodes) {
+    if (typeof node.id === 'string' && node.id.startsWith(prefix)) {
+      const numStr = node.id.slice(prefix.length);
+      const num = parseInt(numStr, 10);
+      if (!isNaN(num) && num > maxNum) {
+        maxNum = num;
+      }
+    }
+  }
+  return `${prefix}${String(maxNum + 1).padStart(3, '0')}`;
+}
+
+/** The refusal addTaxonomyNode gives for a generated id the schema rejects (t/2200). */
+function nonConformingIdError(topic: TopicContext, req: AddTaxonomyNodeRequest, newId: string, isCrossCutting: boolean): string {
+  return `Generated node ID "${newId}" does not conform to the taxonomy schema (expected ${nodeIdShapeText(topic)}). Legacy cc- IDs were migrated to sit- (see taxonomy/Origin/cc-to-sit-mapping.json). Refusing to write. ${isCrossCutting ? `Check pov="${req.pov}" (category is ignored for situation nodes — check the topic context's camp prefixes).` : `Check pov="${req.pov}" and category="${req.category}".`}`;
+}
+
+/** The node addTaxonomyNode writes: the situation shape or the camp shape (t/2200). */
+function newTaxonomyNode(topic: TopicContext, req: AddTaxonomyNodeRequest, newId: string, isCrossCutting: boolean): Record<string, unknown> {
+  return isCrossCutting
+    ? {
+        id: newId,
+        label: req.label,
+        description: req.description,
+        interpretations: req.interpretations || Object.fromEntries(topic.campKeys.map((key) => [key, ''])),
+        linked_nodes: [],
+        conflict_ids: [],
+      }
+    : {
+        id: newId,
+        category: req.category,
+        label: req.label,
+        description: req.description,
+        parent_id: null,
+        children: [],
+        situation_refs: [],
+      };
+}
+
+/** After addTaxonomyNode has written the node, records it on the summary's unmapped concept, when the request names one (t/2200). */
+function markConceptResolved(req: AddTaxonomyNodeRequest, newId: string): void {
+  if (req.docId != null && req.conceptIndex != null) {
+    try {
+      const summaryPath = path.join(SUMMARIES_DIR, `${req.docId}.json`);
+      if (fs.existsSync(summaryPath)) {
+        const summary = parseJsonFile(summaryPath) as Record<string, unknown>;
+        const concepts = summary.unmapped_concepts as Array<Record<string, unknown>> | undefined;
+        if (Array.isArray(concepts) && concepts[req.conceptIndex]) {
+          concepts[req.conceptIndex].resolved_node_id = newId;
+          writeJsonFileAtomic(summaryPath, summary);
+        }
+      }
+    } catch {
+      /* telemetry — silent by design */
+      // Non-fatal — taxonomy node was created successfully even if summary update fails
+    }
+  }
+}
+
+export function addTaxonomyNode(topic: TopicContext, req: AddTaxonomyNodeRequest): AddTaxonomyNodeResult {
+  if (req.docId != null) assertSafeId(req.docId, 'docId');
+  const target = addNodeTarget(topic, req);
+  if (!(target as AddNodeTarget).filePath) return target as AddTaxonomyNodeResult;
+  const { filePath, isCrossCutting, povPrefix } = target as AddNodeTarget;
 
   try {
     const raw = JSON.parse(fs.readFileSync(filePath, 'utf-8').replace(/^\uFEFF/, ''));
@@ -487,61 +580,22 @@ export function addTaxonomyNode(topic: TopicContext, req: AddTaxonomyNodeRequest
 
     if (isCrossCutting) {
       // Situation IDs: sit-NNN (cc→sit migration applied)
-      const prefix = `${povPrefix}-`;
-      let maxNum = 0;
-      for (const node of raw.nodes) {
-        if (typeof node.id === 'string' && node.id.startsWith(prefix)) {
-          const numStr = node.id.slice(prefix.length);
-          const num = parseInt(numStr, 10);
-          if (!isNaN(num) && num > maxNum) {
-            maxNum = num;
-          }
-        }
-      }
-      newId = `${prefix}${String(maxNum + 1).padStart(3, '0')}`;
+      newId = nextSituationId(raw.nodes, povPrefix);
     } else {
       // POV IDs: pov-category-NNN
       const catPrefix = categoryIdStem(req.category);
-      const prefix = `${povPrefix}-${catPrefix}-`;
-      let maxNum = 0;
-      for (const node of raw.nodes) {
-        if (typeof node.id === 'string' && node.id.startsWith(prefix)) {
-          const numStr = node.id.slice(prefix.length);
-          const num = parseInt(numStr, 10);
-          if (!isNaN(num) && num > maxNum) {
-            maxNum = num;
-          }
-        }
-      }
-      newId = `${prefix}${String(maxNum + 1).padStart(3, '0')}`;
+      newId = nextCampNodeId(raw.nodes, povPrefix, catPrefix);
     }
 
     if (!topic.isNodeId(newId)) {
       return {
         success: false,
         nodeId: '',
-        error: `Generated node ID "${newId}" does not conform to the taxonomy schema (expected ${nodeIdShapeText(topic)}). Legacy cc- IDs were migrated to sit- (see taxonomy/Origin/cc-to-sit-mapping.json). Refusing to write. ${isCrossCutting ? `Check pov="${req.pov}" (category is ignored for situation nodes — check the topic context's camp prefixes).` : `Check pov="${req.pov}" and category="${req.category}".`}`,
+        error: nonConformingIdError(topic, req, newId, isCrossCutting),
       };
     }
 
-    const newNode = isCrossCutting
-      ? {
-          id: newId,
-          label: req.label,
-          description: req.description,
-          interpretations: req.interpretations || Object.fromEntries(topic.campKeys.map((key) => [key, ''])),
-          linked_nodes: [],
-          conflict_ids: [],
-        }
-      : {
-          id: newId,
-          category: req.category,
-          label: req.label,
-          description: req.description,
-          parent_id: null,
-          children: [],
-          situation_refs: [],
-        };
+    const newNode = newTaxonomyNode(topic, req, newId, isCrossCutting);
 
     raw.nodes.push(newNode);
     raw.last_modified = new Date().toISOString().split('T')[0];
@@ -549,22 +603,7 @@ export function addTaxonomyNode(topic: TopicContext, req: AddTaxonomyNodeRequest
     writeJsonFileAtomic(filePath, raw);
 
     // Mark the unmapped concept as resolved in the summary JSON
-    if (req.docId != null && req.conceptIndex != null) {
-      try {
-        const summaryPath = path.join(SUMMARIES_DIR, `${req.docId}.json`);
-        if (fs.existsSync(summaryPath)) {
-          const summary = parseJsonFile(summaryPath) as Record<string, unknown>;
-          const concepts = summary.unmapped_concepts as Array<Record<string, unknown>> | undefined;
-          if (Array.isArray(concepts) && concepts[req.conceptIndex]) {
-            concepts[req.conceptIndex].resolved_node_id = newId;
-            writeJsonFileAtomic(summaryPath, summary);
-          }
-        }
-      } catch {
-        /* telemetry — silent by design */
-        // Non-fatal — taxonomy node was created successfully even if summary update fails
-      }
-    }
+    markConceptResolved(req, newId);
 
     return { success: true, nodeId: newId };
   } catch (err) {
