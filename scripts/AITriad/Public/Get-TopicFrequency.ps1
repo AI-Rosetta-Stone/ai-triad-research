@@ -52,7 +52,7 @@ function Get-TopicFrequency {
         [ValidateRange(1, 20)]
         [int]$TopN = 5,
 
-        [ValidateSet('accelerationist', 'safetyist', 'skeptic', 'all')]
+        [ValidateSet([AITriadCampOrAllValues])]
         [string]$POV = 'all',
 
         [Alias('OutputPath')]
