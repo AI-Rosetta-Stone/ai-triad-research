@@ -300,7 +300,7 @@ function New-SyntheticCorpus {
             Import-Module $using:ModulePath -Force
             Import-Module $using:AIEnrichPath -Force
             # t/2095: re-importing AIEnrich -Force drops the logger AITriad registered; register it again (the block is made in AITriad's scope).
-            Set-AIDefaultCallLogger -Logger (& (Get-Module AITriad) { { param($RetryCount, $Status, $Context) Write-AICallLogFromContext -RetryCount $RetryCount -Status $Status -Context $Context } })
+            Set-AIDefaultCallLogger -Logger (& (Get-Module AITriad) { Get-AIPackCallLogger })
             Write-Verbose "  [$GroupKey] Module loaded in parallel runspace"
 
             $GroupPrompts = @($ByArchetype[$GroupKey])
