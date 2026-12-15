@@ -54,6 +54,20 @@ Describe 'taxonomy file lists from the manifest (t/1973 slice 10)' -Tag 'unit' {
             }
             $keys | Should -Be $script:AiFiles
         }
+        It 'the injected documents carry only the selectable nodes (a superseded node is dropped) and the call says so at -Verbose' {
+            $tax = script:New-Dir
+            [System.IO.File]::WriteAllText((Join-Path $tax 'accelerationist.json'), '{"nodes":[{"id":"acc-live-001"},{"id":"acc-gone-001","superseded_by":"acc-live-001"}]}', [System.Text.UTF8Encoding]::new($false))
+            $r = InModuleScope AITriad -Parameters @{ T = $tax } { param($T)
+                $script:TopicManifestReadCache = @{}
+                Mock Get-TaxonomyDir { $T }
+                $VerbosePreference = 'Continue'
+                $all = @(Get-PipelineFullTaxonomyJson 4>&1)
+                @{ Json = ($all | Where-Object { $_ -is [string] }) -join ''; Verbose = @($all | Where-Object { $_ -is [System.Management.Automation.VerboseRecord] } | ForEach-Object { $_.Message }) }
+            }
+            $r.Json | Should -Match 'acc-live-001'
+            $r.Json | Should -Not -Match 'acc-gone-001'
+            $r.Verbose | Should -Contain 'Pipeline: full taxonomy injected'
+        }
         It 'CONTEXT SWAP: a renamed pack injects its own files, and the old names are no longer read' {
             $root = script:New-Dir
             script:Write-Topic $root (script:Get-RenamedPack)
@@ -88,6 +102,21 @@ Describe 'taxonomy file lists from the manifest (t/1973 slice 10)' -Tag 'unit' {
             $r.New | Should -Not -Match '"skeptic\.json"'
             $r.Ai | Should -Match '"accelerationist\.json"'
             $r.Ai | Should -Not -Match '"red\.json"'
+        }
+    }
+
+    Context 'Show-POVSummaryDryRun transcript' {
+        It 'prints the whole preview in order: banner, system prompt, taxonomy (superseded nodes dropped), document, schema, closing banner' {
+            $tax = script:New-Dir
+            [System.IO.File]::WriteAllText((Join-Path $tax 'accelerationist.json'), '{"nodes":[{"id":"acc-live-001"},{"id":"acc-gone-001","superseded_by":"acc-live-001"}]}', [System.Text.UTF8Encoding]::new($false))
+            $out = InModuleScope AITriad -Parameters @{ T = $tax } { param($T)
+                $script:TopicManifestReadCache = @{}
+                (Show-POVSummaryDryRun -TaxonomyDir $T -SnapshotText 'SNAPSHOT-MARK one two' 6>&1 | Out-String)
+            }
+            $bar = [string]::new([char]0x2500, 72)
+            $dash = [char]0x2014
+            $out | Should -Match "(?s)$bar\s+DRY RUN: FULL PROMPT PREVIEW\s+$bar\s+\[SYSTEM PROMPT\]\s+[^\s\[].*?\[TAXONOMY CONTEXT $dash first 500 chars\]\s+.*acc-live-001.*?\.\.\. \(truncated for display\)\s+\[DOCUMENT CONTENT $dash first 500 chars\]\s+SNAPSHOT-MARK one two\s+\.\.\. \(truncated for display\)\s+\[OUTPUT SCHEMA\]\s+[^\s].*?$bar\s+DRY RUN complete\. No API call made\. No files written\.\s+$bar"
+            $out | Should -Not -Match 'acc-gone-001'
         }
     }
 
