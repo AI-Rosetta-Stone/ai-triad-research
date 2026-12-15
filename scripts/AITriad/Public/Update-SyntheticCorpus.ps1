@@ -33,7 +33,7 @@ function Update-SyntheticCorpus {
     #>
     [CmdletBinding()]
     param(
-        [ValidateSet('acc', 'saf', 'skp', 'all')]
+        [ValidateSet([AITriadCampPrefixOrAllValues])]
         [string]$Pov = 'all',
 
         [switch]$Force
@@ -67,7 +67,7 @@ function Update-SyntheticCorpus {
     $CurrentHashes = ($HashOutput -join '') | ConvertFrom-Json -AsHashtable
 
     # ── Scan corpus files for stale entries ─────────────────────────────
-    $Povs = if ($Pov -eq 'all') { @('acc', 'saf', 'skp') } else { @($Pov) }
+    $Povs = if ($Pov -eq 'all') { @((Get-TopicNodePrefixMap).CampPrefixes) } else { @($Pov) }
     $StaleNodes = [System.Collections.Generic.HashSet[string]]::new()
     $OrphanedNodes = [System.Collections.Generic.HashSet[string]]::new()
     $NewNodes = [System.Collections.Generic.HashSet[string]]::new()

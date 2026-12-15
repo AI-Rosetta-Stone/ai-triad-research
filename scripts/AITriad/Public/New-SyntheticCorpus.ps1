@@ -60,7 +60,7 @@ function New-SyntheticCorpus {
     #>
     [CmdletBinding(DefaultParameterSetName = 'Pilot')]
     param(
-        [ValidateSet('acc', 'saf', 'skp', 'all')]
+        [ValidateSet([AITriadCampPrefixOrAllValues])]
         [string]$Pov = 'all',
 
         [Parameter(ParameterSetName = 'Pilot')]

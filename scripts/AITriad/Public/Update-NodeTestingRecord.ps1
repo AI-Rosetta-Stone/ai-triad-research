@@ -55,7 +55,7 @@ function Update-NodeTestingRecord {
     [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Low')]
     param(
         [Parameter()]
-        [ValidateSet('acc', 'saf', 'skp')]
+        [ValidateSet([AITriadCampPrefixValues])]
         [string]$Pov,
 
         [Parameter()]
@@ -67,8 +67,7 @@ function Update-NodeTestingRecord {
 
     Set-StrictMode -Version Latest
 
-    $povFullByShort = @{ acc = 'accelerationist'; saf = 'safetyist'; skp = 'skeptic' }
-    $povFiles = if ($Pov) { @($povFullByShort[$Pov]) } else { @('accelerationist', 'safetyist', 'skeptic') }
+    $povFiles = if ($Pov) { @(Resolve-CampKeyFromPrefix -Prefix $Pov) } else { @((Get-TopicNodePrefixMap).CampKeys) }
     $wantedIds = if ($NodeId -and $NodeId.Count -gt 0) { [System.Collections.Generic.HashSet[string]]::new([string[]]$NodeId, [System.StringComparer]::OrdinalIgnoreCase) } else { $null }
 
     $taxDir = Get-TaxonomyDir

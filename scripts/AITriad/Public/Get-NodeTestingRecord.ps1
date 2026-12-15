@@ -95,7 +95,7 @@ function Get-NodeTestingRecord {
     [CmdletBinding()]
     param(
         [Parameter()]
-        [ValidateSet('acc', 'saf', 'skp')]
+        [ValidateSet([AITriadCampPrefixValues])]
         [string]$Pov,
 
         [Parameter()]
@@ -123,11 +123,10 @@ function Get-NodeTestingRecord {
 
     Set-StrictMode -Version Latest
 
-    $povFullByShort = @{ acc = 'accelerationist'; saf = 'safetyist'; skp = 'skeptic' }
     $categoryTitle = @{ belief = 'Beliefs'; desire = 'Desires'; intention = 'Intentions' }
 
     $taxArgs = @{}
-    if ($Pov) { $taxArgs['POV'] = $povFullByShort[$Pov] }
+    if ($Pov) { $taxArgs['POV'] = Resolve-CampKeyFromPrefix -Prefix $Pov }
     $nodes = @(Get-Tax @taxArgs)
 
     if ($Category) {
