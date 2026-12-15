@@ -55,7 +55,9 @@
   },
   "modules": {
     "policyActions": {
-      "enabled": false
+      "enabled": true,
+      "prefix": "pol",
+      "file": "trade-measures.json"
     },
     "empiricalFactCheck": {
       "enabled": false
