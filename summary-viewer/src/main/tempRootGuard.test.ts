@@ -40,6 +40,18 @@ describe('tempRootGuard', () => {
     expect(() => assertUnderTempRoot(path.join(link, 'x'), root)).toThrow(/not inside the test's temp root/);
   });
 
+  // path.relative() between two drives returns an absolute path with no leading '..', so a target on another drive must not count as inside.
+  it.skipIf(process.platform !== 'win32')('refuses a target on another drive than the temp root', () => {
+    const root = tmp();
+    const otherDrive = path.parse(root).root.toUpperCase().startsWith('Z:') ? 'Y:\\' : 'Z:\\';
+    expect(() => assertUnderTempRoot(path.join(otherDrive, 'data', 'x.json'), root)).toThrow(/not inside the test's temp root/);
+    expect(() => guardedFs(root).writeFileSync(path.join(otherDrive, 'data', 'x.json'), '{}')).toThrow(/not inside the test's temp root/);
+  });
+
+  it('guardedFs offers only mkdir, write and rm (no unguarded delete such as rmdirSync, unlinkSync)', () => {
+    expect(Object.keys(guardedFs(tmp())).sort()).toEqual(['mkdirSync', 'rmSync', 'writeFileSync']);
+  });
+
   it('guardedFs writes inside the root, and writes nothing when refused', () => {
     const root = tmp();
     const other = tmp();

@@ -19,7 +19,8 @@ function realOfDeepestAncestor(p: string): string {
     tail.unshift(path.basename(cur));
     cur = up;
   }
-  return path.join(fs.realpathSync(cur), ...tail);
+  // A filesystem root that does not exist (a missing drive) has nothing to resolve; keep it as written so it is refused, not thrown at.
+  return path.join(fs.existsSync(cur) ? fs.realpathSync(cur) : cur, ...tail);
 }
 
 function inside(child: string, parent: string): boolean {
