@@ -4,7 +4,8 @@ import fs from 'fs';
 import os from 'os';
 import { type Baseline, executeCommit, planCommit, snapshotDirty } from './commitScope';
 import { BUILTIN_AI_CONTEXT, type TopicContext } from '../../../lib/topic/index.js';
-import { logDataRootFallback, resolveDataRoot } from '../../../lib/electron-shared/dataRootResolver.js';
+import { ActionableError } from '../../../lib/debate/errors.js';
+import { resolveDataRoot } from '../../../lib/electron-shared/dataRootResolver.js';
 import { resolveRepoRootForApp } from '../../../lib/electron-shared/resolveRepoRootForApp.js';
 
 export interface StepDefinition {
@@ -213,13 +214,10 @@ export function getProjectRoot(): string {
  * (every step calls this); none when they agree or only one is set. On Windows the compare ignores case ('C:\Data' is 'c:\data').
  */
 const warnedRootPairs = new Set<string>();
-// t/2198: the worktree fallbacks already WARNed about (configured root -> main checkout's root), so each is logged once per process.
-const warnedFallbacks = new Set<string>();
 
 /** Test seam: forget which root pairs were already warned about. */
 export function resetDataRootWarnings(): void {
   warnedRootPairs.clear();
-  warnedFallbacks.clear();
 }
 
 function sameFolder(a: string, b: string, platform: NodeJS.Platform): boolean {
@@ -252,15 +250,21 @@ export function getDataRoot(
     return envRoot;
   }
   // t/2198: without the variable, the shared desktop resolver (lib/electron-shared/dataRootResolver.ts, taxonomy-editor's and summary-viewer's rule)
-  // decides from the configured root: an existing data_root, else ../ai-triad-data. Its one addition here is the worktree fallback: from a git
-  // worktree whose root has no taxonomy/, the main checkout's data root, with its WARN naming both paths.
+  // decides from the configured root: an existing data_root, else ../ai-triad-data. Where those apps take the worktree fallback (a git worktree
+  // whose root has no taxonomy/), workflow-app REFUSES instead (TL p/374#220, after t/2238): it commits, pushes and pulls in its data root, so
+  // falling back would point a worktree run at the main checkout's real data repo.
   const resolution = resolveDataRoot({ env: undefined, configDataRoot, projectRoot, isPackaged: false });
   if (resolution.fallback) {
-    const key = `${resolution.fallback.configured}\u0000${resolution.fallback.mainCheckout}`;
-    if (!warnedFallbacks.has(key)) {
-      warnedFallbacks.add(key);
-      logDataRootFallback(resolution);
-    }
+    throw new ActionableError({
+      goal: 'Find the data root workflow-app commits, pushes and pulls in',
+      problem: `workflow-app runs from a git worktree (${projectRoot}) where the configured data root "${resolution.fallback.configured}" has no taxonomy/; it will not use the main checkout's data root "${resolution.fallback.mainCheckout}" instead, because its git steps would then change that repository`,
+      location: 'workflow-app/src/main/pipeline.ts getDataRoot',
+      nextSteps: [
+        'Set AI_TRIAD_DATA_ROOT to the data folder this run should use (a clone or worktree of the data repo of its own)',
+        'Or start workflow-app from the main checkout, where the configured data root is used as is',
+      ],
+      code: 'DATA_ROOT_WORKTREE_REFUSED',
+    });
   }
   return resolution.dataRoot;
 }

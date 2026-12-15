@@ -15,6 +15,7 @@ const S = vi.hoisted(() => ({ root: '' }));
 vi.mock('../../../lib/electron-shared/resolveRepoRootForApp.js', () => ({ resolveRepoRootForApp: () => S.root }));
 
 import { getDataRoot } from './pipeline';
+import { ActionableError } from '../../../lib/debate/errors.js';
 
 let tmp: string;
 const savedEnv = process.env.AI_TRIAD_DATA_ROOT;
@@ -75,7 +76,8 @@ describe('workflow-app getDataRoot (t/2198 characterisation)', () => {
     expect(getDataRoot()).toBe(path.resolve(S.root, '..', 'ai-triad-data'));
   });
 
-  // t/2198's one intended change for workflow-app: the shared resolver's worktree fallback (with its WARN, logged once per process).
+  // t/2198's one intended change for workflow-app: where the shared resolver would take the worktree fallback, workflow-app REFUSES
+  // (TL p/374#220, after t/2238): its git steps would otherwise change the main checkout's data repo.
   function worktreeOfMainWithData(): string {
     const main = path.join(tmp, 'main');
     fs.mkdirSync(path.join(main, '.git', 'worktrees', 'w'), { recursive: true });
@@ -87,21 +89,38 @@ describe('workflow-app getDataRoot (t/2198 characterisation)', () => {
     return path.join(tmp, 'main-data');
   }
 
-  it('from a worktree whose configured root has no taxonomy/, the main checkout\'s data root is used, with one WARN naming both (t/2198)', async () => {
-    const { resetDataRootWarnings } = await import('./pipeline');
-    resetDataRootWarnings();
+  it('from a worktree whose configured root has no taxonomy/, getDataRoot refuses with an ActionableError naming both roots and the variable, and logs nothing (t/2198)', () => {
     const mainData = worktreeOfMainWithData();
     fs.mkdirSync(path.join(tmp, 'data'));
     writeConfig('../data');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
-      expect(getDataRoot()).toBe(mainData);
-      expect(getDataRoot()).toBe(mainData);
-      expect(warn).toHaveBeenCalledTimes(1);
-      expect(String(warn.mock.calls[0][0])).toBe(`[fileIO] WARN Data root: using the main checkout's "${mainData}" because the app runs from a git worktree (${S.root}), where the relative data_root "../data" resolves to a folder without taxonomy/; the configured location was "${path.join(tmp, 'data')}". Set AI_TRIAD_DATA_ROOT to choose explicitly.`);
-      resetDataRootWarnings(); // the test seam forgets the fallbacks too, so the same one WARNs again
-      expect(getDataRoot()).toBe(mainData);
-      expect(warn).toHaveBeenCalledTimes(2);
+      let caught: unknown;
+      try { getDataRoot(); } catch (err) { caught = err; }
+      expect(caught).toBeInstanceOf(ActionableError);
+      const e = caught as ActionableError;
+      expect(e.code).toBe('DATA_ROOT_WORKTREE_REFUSED');
+      expect(e.goal).toBe('Find the data root workflow-app commits, pushes and pulls in');
+      expect(e.problem).toBe(`workflow-app runs from a git worktree (${S.root}) where the configured data root "${path.join(tmp, 'data')}" has no taxonomy/; it will not use the main checkout's data root "${mainData}" instead, because its git steps would then change that repository`);
+      expect(e.location).toBe('workflow-app/src/main/pipeline.ts getDataRoot');
+      expect(e.nextSteps).toEqual([
+        'Set AI_TRIAD_DATA_ROOT to the data folder this run should use (a clone or worktree of the data repo of its own)',
+        'Or start workflow-app from the main checkout, where the configured data root is used as is',
+      ]);
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('in the same worktree, AI_TRIAD_DATA_ROOT is the way out: it is used and nothing is refused (t/2198)', () => {
+    worktreeOfMainWithData();
+    fs.mkdirSync(path.join(tmp, 'data'));
+    writeConfig('../data');
+    process.env.AI_TRIAD_DATA_ROOT = path.join(tmp, 'own-data');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect(getDataRoot()).toBe(path.join(tmp, 'own-data'));
     } finally {
       warn.mockRestore();
     }
