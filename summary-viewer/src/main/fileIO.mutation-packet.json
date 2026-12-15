@@ -13,3 +13,4 @@
   "fileBaseline": [],
   "testCommand": "cd summary-viewer && node node_modules/vitest/vitest.mjs run src/main/fileIO.refactor.characterization.test.ts src/main/fileIOCamps.characterization.test.ts src/main/fileIO.test.ts src/main/topicSwap.test.ts"
 }
+
