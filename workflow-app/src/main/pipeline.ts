@@ -269,6 +269,20 @@ export function getDataRoot(
   return resolution.dataRoot;
 }
 
+/**
+ * t/2198: checked once at startup (main.ts). The text of getDataRoot's refusal (its problem, then its numbered next steps) for an error
+ * box, or null when the data root resolves. Any other error is not a refusal and is rethrown.
+ */
+export function dataRootStartupProblem(): string | null {
+  try {
+    getDataRoot();
+    return null;
+  } catch (err) {
+    if (!(err instanceof ActionableError)) throw err;
+    return `${err.problem}\n\n${err.nextSteps.map((s, i) => `${i + 1}. ${s}`).join('\n')}`;
+  }
+}
+
 function getPowerShellCommand(): string {
   return 'pwsh';
 }
@@ -579,10 +593,11 @@ export function restoreEmbeddingsFile(topic: TopicContext, dataRoot: string): vo
  * Does nothing if git-commit was attempted (user should retry commit, not lose data).
  * Never throws.
  */
-export function restoreEmbeddingsIfAbandoned(topic: TopicContext, dataRoot: string = getDataRoot()): boolean {
+export function restoreEmbeddingsIfAbandoned(topic: TopicContext, dataRoot?: string): boolean {
   if (!embeddingsWritten || gitCommitAttempted) return false;
   try {
-    restoreEmbeddingsFile(topic, dataRoot);
+    // t/2198: the root is resolved here, inside the try, not as a default argument: getDataRoot can refuse (a worktree run), and quitting must not throw.
+    restoreEmbeddingsFile(topic, dataRoot ?? getDataRoot());
     console.warn('[pipeline] restoreEmbeddingsIfAbandoned: restored embeddings.json to HEAD (embeddings ran, git-commit never attempted)');
     embeddingsWritten = false;
     return true;

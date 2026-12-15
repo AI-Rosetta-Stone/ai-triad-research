@@ -113,6 +113,41 @@ describe('workflow-app getDataRoot (t/2198 characterisation)', () => {
     }
   });
 
+  it('the startup check turns the refusal into its problem and numbered next steps, and is null when the root resolves (t/2198)', async () => {
+    const { dataRootStartupProblem } = await import('./pipeline');
+    fs.mkdirSync(path.join(tmp, 'data'));
+    writeConfig('../data');
+    expect(dataRootStartupProblem()).toBeNull();
+    const mainData = worktreeOfMainWithData();
+    expect(dataRootStartupProblem()).toBe(
+      `workflow-app runs from a git worktree (${S.root}) where the configured data root "${path.join(tmp, 'data')}" has no taxonomy/; it will not use the main checkout's data root "${mainData}" instead, because its git steps would then change that repository\n\n`
+      + '1. Set AI_TRIAD_DATA_ROOT to the data folder this run should use (a clone or worktree of the data repo of its own)\n'
+      + '2. Or start workflow-app from the main checkout, where the configured data root is used as is',
+    );
+  });
+
+  it('quitting a refused worktree run does not throw: with nothing written it returns false, and with embeddings written the refusal is caught (t/2198)', async () => {
+    const { restoreEmbeddingsIfAbandoned, resetPipelineState, markEmbeddingsWrittenForTest } = await import('./pipeline');
+    const { BUILTIN_AI_CONTEXT } = await import('../../../lib/topic/index.js');
+    worktreeOfMainWithData();
+    fs.mkdirSync(path.join(tmp, 'data'));
+    writeConfig('../data');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      resetPipelineState();
+      expect(restoreEmbeddingsIfAbandoned(BUILTIN_AI_CONTEXT)).toBe(false);
+      expect(warn).not.toHaveBeenCalled();
+      markEmbeddingsWrittenForTest();
+      expect(restoreEmbeddingsIfAbandoned(BUILTIN_AI_CONTEXT)).toBe(false);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0][0])).toBe('[pipeline] restoreEmbeddingsIfAbandoned: git restore failed (may already be clean):');
+      expect(warn.mock.calls[0][1]).toBeInstanceOf(ActionableError);
+    } finally {
+      resetPipelineState();
+      warn.mockRestore();
+    }
+  });
+
   it('in the same worktree, AI_TRIAD_DATA_ROOT is the way out: it is used and nothing is refused (t/2198)', () => {
     worktreeOfMainWithData();
     fs.mkdirSync(path.join(tmp, 'data'));

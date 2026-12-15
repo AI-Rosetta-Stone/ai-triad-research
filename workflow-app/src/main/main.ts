@@ -1,7 +1,7 @@
-import { app, BrowserWindow, Menu } from 'electron';
+import { app, BrowserWindow, dialog, Menu } from 'electron';
 import path from 'path';
 import { registerIpcHandlers } from './ipcHandlers';
-import { restoreEmbeddingsIfAbandoned } from './pipeline';
+import { dataRootStartupProblem, restoreEmbeddingsIfAbandoned } from './pipeline';
 import { BUILTIN_AI_CONTEXT } from '../../../lib/topic/index.js';
 
 let mainWindow: BrowserWindow | null = null;
@@ -77,6 +77,13 @@ process.on('unhandledRejection', (reason) => {
 });
 
 app.whenReady().then(() => {
+  // t/2198: a worktree run with no data root of its own is refused (getDataRoot); say why once, before any window, and quit.
+  const refusal = dataRootStartupProblem();
+  if (refusal) {
+    dialog.showErrorBox('AI Triad Workflow cannot start', refusal);
+    app.quit();
+    return;
+  }
   // The topic context is created once, here at the app's edge, and passed down (ADR-0004). Built-in AI topic: no live read yet (t/2196, as summary-viewer t/1972).
   registerIpcHandlers(BUILTIN_AI_CONTEXT, () => mainWindow);
   createWindow();
