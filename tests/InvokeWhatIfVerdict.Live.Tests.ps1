@@ -98,4 +98,12 @@ if ($a -like 'deployment group validate*') {
         try { . $script:Script -Sha ('a' * 40) -Author x -Ticket t/1 } finally { Remove-Item Env:\AITRIAD_WHATIF_VERDICT_LIB -ErrorAction SilentlyContinue }
         (Compare-WiParamsFiles -ControlFile $ctl -CandidateFile $cand).differingKeys | Should -Be @('nested')
     }
+
+    It 'leaves no whatif worktree registered after the live runs above, and retries a locked one with a second --force' {
+        $rootFwd = $script:Root.Replace('\', '/').TrimEnd('/')
+        $listed = @(git -C $script:Root worktree list --porcelain | Where-Object { $_.Replace('\', '/') -like "worktree $rootFwd/.worktrees/whatif-*" })
+        $listed.Count | Should -Be 0
+        $text = Get-Content -LiteralPath $script:Script -Raw
+        $text | Should -Match ([regex]::Escape("'remove', '--force', '--force', `$wt"))
+    }
 }

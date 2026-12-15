@@ -453,7 +453,13 @@ function Invoke-OneWhatIf {
         return $parsed
     } finally {
         if ($null -eq $priorEncoding) { Remove-Item Env:PYTHONIOENCODING -ErrorAction SilentlyContinue } else { $env:PYTHONIOENCODING = $priorEncoding }
-        $null = Invoke-WiNative -Exe git -Arguments @('-C', $root, 'worktree', 'remove', '--force', $wt)
+        $rm = Invoke-WiNative -Exe git -Arguments @('-C', $root, 'worktree', 'remove', '--force', $wt)
+        if ($rm.Code -ne 0) {
+            # a LOCKED worktree survives one --force (Second Opinion, t/2211): never leave it registered, and say so
+            Write-Warning "WARN t/2211: git worktree remove --force exited $($rm.Code) for $wt ($(Format-WiStderr $rm.StdErr)); retrying with a second --force"
+            $rm2 = Invoke-WiNative -Exe git -Arguments @('-C', $root, 'worktree', 'remove', '--force', '--force', $wt)
+            if ($rm2.Code -ne 0) { Write-Warning "WARN t/2211: the whatif worktree $wt is still registered (git exited $($rm2.Code)); remove it by hand: git worktree remove --force --force $wt" }
+        }
         Remove-Item -LiteralPath $json -Force -ErrorAction SilentlyContinue
     }
 }
