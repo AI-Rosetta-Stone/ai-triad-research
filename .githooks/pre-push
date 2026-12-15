@@ -35,6 +35,22 @@ status=0
 while read -r local_ref local_sha remote_ref remote_sha; do
   [ "$local_sha" = "$ZERO" ] && continue            # deleting a remote ref
   case "$remote_ref" in refs/tags/*) continue ;; esac
+  # t/2264 (t/2261, docs/pr-landing.md): backup and archive work is NEVER pushed (the repo is public): a push of refs/heads/archive/* or
+  # refs/heads/backup/* is refused. A DELETE of such a ref (cleanup) was let through above. Not skipped by AITRIAD_PREPUSH=skip,
+  # AITRIAD_LANDING_VEHICLE=skip or any other env, and it needs no node or script: it is a plain name check. `git push --no-verify` bypasses
+  # every client hook; a server-side ruleset is the proposal on t/2264.
+  case "$remote_ref" in
+    refs/heads/archive/*|refs/heads/backup/*)
+      {
+        echo "pre-push: REFUSED: ${remote_ref#refs/heads/} is an archive/backup branch name; those are never pushed to this public repository."
+        echo "  Goal:       keep archive and backup work off origin (docs/pr-landing.md: backup and archive work is never pushed)."
+        echo "  Problem:    ${remote_ref} matches refs/heads/archive/* or refs/heads/backup/*."
+        echo "  Location:   .githooks/pre-push (t/2264, t/2261)."
+        echo "  Next Steps: bundle it instead and keep the bundle local: git bundle create C:/tmp/c/worktree-archive/NAME.bundle BRANCH ^origin/main"
+        echo "              or rename it to a wip/ branch if it is working work. Deleting such a remote branch is still allowed."
+      } >&2
+      status=1; continue ;;
+  esac
   # t/1568: a train/, feat/ or incident/ name that is not a landing vehicle is refused before it reaches GitHub (a renamed
   # head closes the PR). Not skipped by AITRIAD_PREPUSH=skip; AITRIAD_LANDING_VEHICLE=skip is its own visible override.
   # Node or the script missing: WARN and pass (CI's landing-vehicle-check still says so).
