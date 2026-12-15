@@ -137,7 +137,7 @@ describe('addTaxonomyNode: a taxonomy file that does not parse', () => {
     const text = '{ "nodes": [ broken';
     tfs.writeFileSync(taxFile('safetyist.json'), text, 'utf8');
     let parseErr: unknown;
-    try { JSON.parse(text); } catch (e) { parseErr = e; }
+    try { JSON.parse(text); } catch (e) { /* telemetry — silent by design */ parseErr = e; } // the expected error, captured to compare
     expect(io.addTaxonomyNode(topic, req('safetyist', 'Beliefs'))).toEqual({ success: false, nodeId: '', error: String(parseErr) });
     expect(record).toHaveBeenCalledTimes(1);
     expect(record).toHaveBeenCalledWith({
@@ -163,6 +163,14 @@ describe('updateNodeFields: the catch path and an existing children list', () =>
       message: 'updateNodeFields failed',
       error: { name: 'ActionableError', message: res.error },
     });
+  });
+
+  // Quality p/375#131: an empty field name is not allowed either, and is named in the refusal.
+  it('refuses an empty field name, writing nothing', () => {
+    writeJson(taxFile('safetyist.json'), { nodes: [{ id: 'saf-beliefs-001' }] });
+    const before = fs.readFileSync(taxFile('safetyist.json'), 'utf8');
+    expect(io.updateNodeFields(topic, 'saf-beliefs-001', { '': 1 })).toEqual({ success: false, error: 'Field "" is not in the allowed update set' });
+    expect(fs.readFileSync(taxFile('safetyist.json'), 'utf8')).toBe(before);
   });
 
   it('appends the child to a same-file parent that already has children', () => {
