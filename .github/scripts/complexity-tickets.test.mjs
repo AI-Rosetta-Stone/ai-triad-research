@@ -5,6 +5,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { join, dirname } from 'node:path'
 import { tmpdir } from 'node:os'
 import {
@@ -116,6 +117,35 @@ test('every configured baseline exists in this checkout (catches a moved baselin
   assert.ok(rows.length > 0)
   for (const b of BASELINES) assert.ok(rows.some(r => r.path.startsWith(`${b.root}/`)) || b.root === 'operations',
     `${b.baseline} produced no rows`)
+})
+
+// t/2227: lib-complexity-baseline.json was added on 10-08 and never put in BASELINES, so the weekly report never listed a lib/ file.
+// Guard: every tracked *complexity-baseline*.json is in BASELINES or on this named exclusion list (empty today; add a path WITH a reason).
+const BASELINE_EXCLUSIONS = {}
+test('t/2227: every tracked *complexity-baseline*.json is in BASELINES or on a named exclusion', () => {
+  const repoRoot = new URL('../..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
+  const tracked = execFileSync('git', ['ls-files', '--', '*complexity-baseline*.json'], { cwd: repoRoot, encoding: 'utf8', windowsHide: true })
+    .split('\n').map(s => s.trim()).filter(Boolean)
+  assert.ok(tracked.length >= 6, `expected at least the six known baselines, got ${tracked.join(', ')}`)
+  const known = new Set([...BASELINES.map(b => b.baseline), ...Object.keys(BASELINE_EXCLUSIONS)])
+  for (const f of tracked) assert.ok(known.has(f), `${f} is a complexity baseline that the weekly report does not read: add it to BASELINES in complexity-tickets.mjs, or to BASELINE_EXCLUSIONS with a reason`)
+  for (const [f, why] of Object.entries(BASELINE_EXCLUSIONS)) assert.ok(why && tracked.includes(f), `exclusion ${f} needs a reason and a tracked file`)
+})
+
+test('t/2227: a lib/ baseline row is reported with its lib/ path and the lib file in the report body', () => {
+  const rows = offendersFromBaseline({ __meta__: {}, 'debate/turnPipeline/runTurn.ts': { max: 418, countOver: 9 } }, BASELINES.find(b => b.root === 'lib'))
+  assert.deepEqual(rows.map(r => r.path), ['lib/debate/turnPipeline/runTurn.ts'])
+  const body = reportBody(rows, { top: 5, refactorIssues: [], date: '2026-12-15' })
+  assert.match(body, /`lib\/debate\/turnPipeline\/runTurn\.ts` \| 418 \| 9 \|/)
+  assert.match(body, /lib 1/)
+})
+
+test('t/2227: the real lib baseline is read by loadOffenders (runTurn.ts, max 418, is in the report rows)', () => {
+  const repoRoot = new URL('../..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
+  const rows = loadOffenders(repoRoot, BASELINES)
+  const r = rows.find(x => x.path === 'lib/debate/turnPipeline/runTurn.ts')
+  assert.ok(r, 'runTurn.ts is a report row')
+  assert.ok(r.max >= 100)
 })
 
 // ── t/892: a PR run touches only the issues of the files the PR changed ──
