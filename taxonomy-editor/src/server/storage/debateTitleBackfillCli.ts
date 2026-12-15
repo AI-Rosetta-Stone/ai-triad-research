@@ -224,8 +224,10 @@ async function runApply(argv: string[], areas: Area[]): Promise<void> {
   assertGoHash(expectSha, frozen.sha256, plan.planSha256);
   const target = areas.find(a => a.area === frozen.area) ?? stop(`the frozen record names area "${frozen.area}", which this --store/flags do not include`);
   console.log(`apply ${frozen.area}: plan ${frozen.sha256}, go ${go}`);
-  const r = await apply({ plan, files: target.store.list(), write: (k, e, n) => target.store.write(k, e, n) });
-  console.log(`written ${r.written}, already titled ${r.alreadyTitled}, conflicts ${r.conflicts.length}, missing ${r.missing.length}`);
+  const exclude = argv.flatMap((a, i) => (a === '--exclude-key-sha256' && argv[i + 1] !== undefined ? [argv[i + 1]] : []));
+  for (const x of exclude) console.log(`excluded (written nothing): ${x}`);
+  const r = await apply({ plan, files: target.store.list(), write: (k, e, n) => target.store.write(k, e, n), exclude });
+  console.log(`excluded ${r.excluded.length}, written ${r.written}, already titled ${r.alreadyTitled}, conflicts ${r.conflicts.length}, missing ${r.missing.length}`);
   if (r.conflicts.length || r.missing.length) console.log(`conflict ids: ${r.conflicts.join(',')}; missing ids: ${r.missing.join(',')}`);
 }
 
