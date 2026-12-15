@@ -388,11 +388,11 @@ function loadTaxonomyFromDirIn(ctx: TopicContext, taxonomyDir: string): TopicTax
   loadSyntheticEmbeddings(synDir, embeddings, campPrefixes);
   const syntheticStatements = loadSyntheticStatementTexts(synDir, campPrefixes);
 
-  // Policy registry
-  const policyRaw = loadJsonSafe<{ policies?: { id: string; action: string; source_povs?: string[] }[] }>(
-    path.join(taxonomyDir, 'policy_actions.json'),
-    { policies: [] },
-  );
+  // Policy registry (t/2221): the file the manifest names (modules.policyActions.file) when the module is enabled; a topic without the module has no registry, and nothing is read.
+  const policyModule = ctx.manifest.modules.policyActions;
+  const policyRaw = policyModule.enabled
+    ? loadJsonSafe<{ policies?: { id: string; action: string; source_povs?: string[] }[] }>(path.join(taxonomyDir, policyModule.file), { policies: [] })
+    : { policies: [] };
   const policyRegistry: PolicyRef[] = (policyRaw.policies ?? []).map(p => ({
     id: p.id,
     action: p.action,

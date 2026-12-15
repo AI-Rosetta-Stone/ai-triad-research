@@ -117,3 +117,29 @@ describe('loadTaxonomyFor reads root and folder from the context alone', () => {
     expect(viaFor.camps.skeptic.nodes).toHaveLength(2);
   });
 });
+
+// t/2221 (B6): the policy registry file is the one the manifest names, and a topic without the module reads none.
+describe('loadTaxonomyFor reads the policy registry named by modules.policyActions (t/2221)', () => {
+  const policy = (id: string) => JSON.stringify({ policies: [{ id, action: `action ${id}`, source_povs: ['bld'] }] });
+  function pack(modules: unknown) {
+    const root = path.join(tmp, 'pack-pol');
+    writePack(root, 'taxonomy/data', CAMPS_A, 'situations.json');
+    fs.writeFileSync(path.join(root, 'taxonomy/data', 'policy_actions.json'), policy('pol-decoy'));
+    fs.writeFileSync(path.join(root, 'taxonomy/data', 'policies-x.json'), policy('pol-named'));
+    const m = manifestOf(CAMPS_A, 'taxonomy/data', 'situations.json');
+    (m as unknown as { modules: Record<string, unknown> }).modules = { ...(m as unknown as { modules: Record<string, unknown> }).modules, policyActions: modules };
+    return createTopicContext(m, { packRoot: root });
+  }
+  it('an enabled module reads the file the manifest names, not policy_actions.json', () => {
+    const t = loadTaxonomyFor(pack({ enabled: true, prefix: 'pol', file: 'policies-x.json' }));
+    expect(t.policyRegistry.map(p => p.id)).toEqual(['pol-named']);
+  });
+  it('the default name still reads policy_actions.json (the AI pack)', () => {
+    const t = loadTaxonomyFor(pack({ enabled: true, prefix: 'pol', file: 'policy_actions.json' }));
+    expect(t.policyRegistry.map(p => p.id)).toEqual(['pol-decoy']);
+  });
+  it('a disabled module has an empty registry and the file is not read', () => {
+    const t = loadTaxonomyFor(pack({ enabled: false }));
+    expect(t.policyRegistry).toEqual([]);
+  });
+});
