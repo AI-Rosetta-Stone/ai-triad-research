@@ -53,8 +53,12 @@
 #>
 
 BeforeAll {
+    # t/2238: point the data root at a throwaway directory BEFORE anything else, and prove it after the import (a mock that does not take must not reach real data).
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')
+    $script:IsoRoot = Enter-IsolatedDataRoot
     $ModulePath = Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1'
     Import-Module $ModulePath -Force -WarningAction SilentlyContinue
+    Assert-DataRootIsolated -Root $script:IsoRoot
 
     # Builds a clean, internally-consistent taxonomy dir: one node per POV file (each with a
     # resolved policy_action, a resolved situation_ref, and a child relationship within the
@@ -136,6 +140,10 @@ BeforeAll {
         & $Mutate $Doc
         $Doc | ConvertTo-Json -Depth 10 | Set-Content -Path $Path
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }
 
 Describe 'Test-TaxonomyIntegrity characterisation (t/3879)' -Tag 'taxonomy' {
