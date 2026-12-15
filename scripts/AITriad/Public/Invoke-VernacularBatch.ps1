@@ -74,7 +74,8 @@ function Invoke-VernacularBatch {
             -NextSteps @('Check that ai-triad-data is available', 'Set $env:AI_TRIAD_DATA_ROOT or verify .aitriad.json'))
     }
 
-    $TaxFiles = @('accelerationist.json', 'safetyist.json', 'skeptic.json', 'situations.json')
+    # This command WRITES plain_description, so it reads the file list strictly (an invalid topic.json refuses, TL t/1973#3), never the ForRead memo.
+    $TaxFiles = @((Get-TopicPovFileMap).Values)   # camp files in manifest order, then the situations file (t/1973 slice 10)
 
     $SystemPrompt = Get-VernacularSystemPrompt
 
