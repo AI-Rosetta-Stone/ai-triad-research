@@ -1,0 +1,114 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+/**
+ * t/2247 (parent t/2243; rules t/2243#7, #8): the three same-origin reads of a debate's stored lead image. The views never see a third-party
+ * image address: they load the stored copy from here. Each route decides ONE thing, who may read this debate, and hands the rest to the
+ * shared pieces: `validateLeadImage` (the record is a plain, this-debate-only record), ServerStorage's loader (the directory and the
+ * checked read: key, size, signature, sha256) and `sendLeadImage` (nosniff, the record's content type, a sha256 ETag, a fixed 404).
+ *
+ *   GET /api/debates/:id/lead-image                 the OWNER: the debate loads for the caller's storage user, as GET /api/debates/:id.
+ *                                                    An anonymous session has no stored image (404). Private cache.
+ *   GET /api/public/debate/:shareId/lead-image      a PUBLIC SHARE: anonymous, under the auth-exempt /api/public/ prefix, the share read's rate
+ *                                                    limit and noindex. The record is the SNAPSHOT's, so the stored copy must hash to the
+ *                                                    digest the share was made with, or it is a 404: a changed image never serves under an
+ *                                                    old share. Public cache.
+ *   GET /api/community/debates/:id/lead-image       a COMMUNITY debate: the published item exists (the same rule as its read). Public cache.
+ *
+ * Every failure (no debate, no share, no image, a bad record, a damaged copy) is the SAME fixed 404: a caller learns nothing about which.
+ * The cause goes to the flight recorder at warn, as an error code and never the bytes or a path.
+ */
+
+import type { IncomingMessage, ServerResponse } from 'http';
+import type { Router } from '../httpKit.js';
+import type { ServerCtx } from './context.js';
+import { param, limiterKeyIp } from '../httpKit.js';
+import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
+import { leadImageBlobKey, publicLeadImage, validateLeadImage, type LeadImage } from '../../../../lib/debate/leadImageCredit.js';
+import * as fileIO from '../storage/fileIO.js';
+import * as community from '../community/community.js';
+import { isAnonymousUser } from '../security/userContext.js';
+import { checkRate } from '../security/rateLimiter.js';
+import { DEBATE_SHARE_CONFIG } from '../config/debateShareConfig.js';
+import { loadShare } from '../debateShareStore.js';
+import { loadOwnDebateLeadImage, loadDebateLeadImageOfUser, loadCommunityDebateLeadImage } from '../storage/debateLeadImage.js';
+import { sendLeadImage, sendLeadImageNotFound, type ServedLeadImage } from './leadImageServe.js';
+
+const NOINDEX = { 'X-Robots-Tag': 'noindex' } as const;
+
+type Loader = (li: LeadImage) => Promise<ServedLeadImage | null>;
+
+/** The recorder event for a read that ended in a 404. The cause is its error CODE only: never a path, a key, the message or bytes. */
+function refusalEvent(component: string, reason: string, err: unknown) {
+  const code = (err as { code?: unknown } | null)?.code;
+  return {
+    type: 'system.error' as const, component, level: 'warn' as const, message: `lead image not served (${reason})`,
+    error: { name: String((err as Error)?.name ?? 'Error'), message: typeof code === 'string' ? code : 'error', stack: undefined },
+  };
+}
+
+/** Validate the record, run the loader, answer. Returns after the response is sent in every case. */
+async function serve(
+  req: IncomingMessage, res: ServerResponse, opts: { component: string; debateId: string; raw: unknown; load: Loader; scope: 'private' | 'public'; extra?: Record<string, string> },
+): Promise<void> {
+  const extra = opts.extra ?? {};
+  const checked = validateLeadImage(opts.raw, opts.debateId);
+  if (!checked.ok) { sendLeadImageNotFound(res, extra); return; } // absent is the common case: no line
+  let img: ServedLeadImage | null;
+  try { img = await opts.load(checked.value); } catch (err) {
+    getGlobalRecorder()?.record(refusalEvent(opts.component, 'the stored copy failed its checks', err));
+    sendLeadImageNotFound(res, extra);
+    return;
+  }
+  if (img === null) { sendLeadImageNotFound(res, extra); return; }
+  sendLeadImage(req, res, img, opts.scope, extra);
+}
+
+/**
+ * A community debate as the PUBLIC read returns it: its `lead_image` is the public record (no `blob_key`: never where the copy is stored), and a
+ * record that does not validate for this debate is dropped. An item with no `lead_image` is returned as it is. Never mutates `item`.
+ */
+export function withPublicLeadImage<T>(item: T, debateId: string): T {
+  if (typeof item !== 'object' || item === null || !('lead_image' in item)) return item;
+  const { lead_image: raw, ...rest } = item as Record<string, unknown>;
+  const checked = validateLeadImage(raw, debateId);
+  return (checked.ok ? { ...rest, lead_image: publicLeadImage(checked.value) } : rest) as T;
+}
+
+export function registerLeadImageRoutes(r: Router, _ctx: ServerCtx): void {
+  const { get } = r;
+
+  get('/api/debates/:id/lead-image', async (req, res) => {
+    const id = param(req, 'id', '/api/debates/:id/lead-image');
+    if (isAnonymousUser()) { sendLeadImageNotFound(res); return; }
+    let session: { lead_image?: unknown };
+    try { session = await fileIO.loadDebateSession(id) as { lead_image?: unknown }; } catch { /* telemetry — silent by design: a debate the caller cannot load is a normal 404, the same as no image */ sendLeadImageNotFound(res); return; }
+    await serve(req, res, { component: 'lead-image', debateId: id, raw: session?.lead_image, load: (li) => loadOwnDebateLeadImage(id, li), scope: 'private' });
+  });
+
+  get('/api/public/debate/:shareId/lead-image', async (req, res) => {
+    const shareId = param(req, 'shareId', '/api/public/debate/:shareId/lead-image');
+    const limit = checkRate(`debate-share-read:${limiterKeyIp(req)}`, DEBATE_SHARE_CONFIG.PUBLIC_READ_PER_HOUR, 3600_000);
+    if (!limit.allowed) {
+      res.writeHead(429, { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', 'X-Content-Type-Options': 'nosniff' });
+      res.end(JSON.stringify({ error: 'Rate limit exceeded', retryAfterMs: limit.retryAfterMs }));
+      return;
+    }
+    let share: Awaited<ReturnType<typeof loadShare>> = null;
+    try { share = await loadShare(shareId); } catch (err) { getGlobalRecorder()?.record(refusalEvent('lead-image-share', 'the share could not be read', err)); }
+    const snap = share?.snapshot.lead_image;
+    if (!share || !snap) { sendLeadImageNotFound(res, NOINDEX); return; }
+    // The share holds the PUBLIC record (no blob_key). The key is rebuilt from the debate id and the content type, and the whole record is
+    // validated for this debate; the loader then checks the stored copy against THIS record's sha256 (the share's), not the debate's today.
+    const record = { ...snap, blob_key: leadImageBlobKey(share.debateId, snap.content_type) };
+    await serve(req, res, { component: 'lead-image-share', debateId: share.debateId, raw: record, load: (li) => loadDebateLeadImageOfUser(share.userId, share.debateId, li), scope: 'public', extra: NOINDEX });
+  });
+
+  get('/api/community/debates/:id/lead-image', async (req, res) => {
+    const id = param(req, 'id', '/api/community/debates/:id/lead-image');
+    let item: { lead_image?: unknown } | null = null;
+    try { item = await community.loadCommunityItem('debates', id) as { lead_image?: unknown } | null; } catch (err) { getGlobalRecorder()?.record(refusalEvent('lead-image-community', 'the community item could not be read', err)); }
+    if (!item) { sendLeadImageNotFound(res); return; }
+    await serve(req, res, { component: 'lead-image-community', debateId: id, raw: item.lead_image, load: (li) => loadCommunityDebateLeadImage(id, li), scope: 'public' });
+  });
+}

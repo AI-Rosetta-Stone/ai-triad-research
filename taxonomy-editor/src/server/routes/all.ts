@@ -37,6 +37,7 @@ import { registerDiagnosticsRoutes } from './diagnostics.js';
 import { registerCommunityRoutes } from './community.js';
 import { registerCommunityDraftRoutes } from './communityDraft.js';
 import { registerCommunityGlossaryRoutes } from './communityGlossary.js';
+import { registerLeadImageRoutes } from './leadImage.js';
 import { registerOpedRoutes } from './oped.js';
 import { registerDocumentsRoutes } from './documents.js';
 import { registerBriefExportsRoutes } from './briefExports.js';
@@ -83,6 +84,7 @@ export function registerAllRoutes(router: Router, ctx: ServerCtx): void {
   registerCommunityRoutes(router, ctx);
   registerCommunityDraftRoutes(router, ctx); // t/184: the DraftStore's HTTP layer; its own file
   registerCommunityGlossaryRoutes(router, ctx); // t/1563: PUT /api/community/debates/:id/glossary (admin write of a community debate's glossary layer)
+  registerLeadImageRoutes(router, ctx); // t/2247 — GET /api/debates/:id/lead-image, /api/public/debate/:shareId/lead-image, /api/community/debates/:id/lead-image
   registerOpedRoutes(router, ctx);
   registerDocumentsRoutes(router, ctx); // t/274 — POST /api/documents/extract (streams its own capped body)
   registerDocumentEvidenceRoutes(router, ctx); // t/1427 — GET /api/documents/:docId/evidence (dual-format evidence read layer, t/1423)
