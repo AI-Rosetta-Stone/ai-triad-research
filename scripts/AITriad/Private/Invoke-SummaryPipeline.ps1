@@ -287,7 +287,7 @@ function Get-PipelineFullTaxonomyJson {
         -FullTaxonomy path: injects all four taxonomy documents (prompt-selectable, t/4356).
     #>
     Set-StrictMode -Version Latest
-    $TaxFiles = @("accelerationist.json", "safetyist.json", "skeptic.json", "situations.json")
+    $TaxFiles = @(Get-TopicTaxonomyFileList)   # the active topic's camp files then the situations file (t/1973 slice 10)
     $TaxContext = [ordered]@{}
     $TaxDir = Get-TaxonomyDir
     foreach ($F in $TaxFiles) {

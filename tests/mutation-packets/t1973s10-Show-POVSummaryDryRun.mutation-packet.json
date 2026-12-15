@@ -1,0 +1,201 @@
+{
+  "id": "g1973s10-Show-POVSummaryDryRun",
+  "file": "scripts/AITriad/Private/InvokePOVSummarySteps.ps1",
+  "function": "Show-POVSummaryDryRun",
+  "qname": "Show-POVSummaryDryRun",
+  "startLine": 176,
+  "endLine": 219,
+  "cc": 3,
+  "targetCc": 3,
+  "characterizationTest": null,
+  "ticket": "t/1973",
+  "issue": 1,
+  "fileBaseline": [
+    {
+      "function": "Write-POVSummaryKeyPoint",
+      "startLine": 728,
+      "cc": 13
+    },
+    {
+      "function": "Get-SummaryStatusForClaimCount",
+      "startLine": 441,
+      "cc": 11
+    },
+    {
+      "function": "Invoke-POVSummaryReExtract",
+      "startLine": 17,
+      "cc": 10
+    },
+    {
+      "function": "Write-POVSummaryExtractionReport",
+      "startLine": 263,
+      "cc": 9
+    },
+    {
+      "function": "Write-POVSummaryUnmappedConceptList",
+      "startLine": 753,
+      "cc": 9
+    },
+    {
+      "function": "Get-POVSummaryNodeRefStat",
+      "startLine": 370,
+      "cc": 8
+    },
+    {
+      "function": "Assert-POVSummaryInput",
+      "startLine": 83,
+      "cc": 7
+    },
+    {
+      "function": "Get-POVSummaryClaimField",
+      "startLine": 568,
+      "cc": 6
+    },
+    {
+      "function": "Write-POVSummaryCampKeyPoint",
+      "startLine": 713,
+      "cc": 5
+    },
+    {
+      "function": "Write-POVSummaryConsole",
+      "startLine": 675,
+      "cc": 5
+    },
+    {
+      "function": "Write-POVSummaryMetadataFile",
+      "startLine": 476,
+      "cc": 5
+    },
+    {
+      "function": "Test-POVSummaryAlreadyCurrent",
+      "startLine": 112,
+      "cc": 5
+    },
+    {
+      "function": "Get-POVSummaryKeyPointTotal",
+      "startLine": 402,
+      "cc": 5
+    },
+    {
+      "function": "Get-POVSummaryModelInfo",
+      "startLine": 300,
+      "cc": 5
+    },
+    {
+      "function": "Get-POVSummaryContextRotDigest",
+      "startLine": 414,
+      "cc": 5
+    },
+    {
+      "function": "Add-POVSummaryClaimConflict",
+      "startLine": 541,
+      "cc": 4
+    },
+    {
+      "function": "Get-POVSummaryDuplicateOf",
+      "startLine": 70,
+      "cc": 4
+    },
+    {
+      "function": "Write-POVSummaryWrittenFileList",
+      "startLine": 704,
+      "cc": 4
+    },
+    {
+      "function": "Get-POVSummaryOptionalArray",
+      "startLine": 331,
+      "cc": 3
+    },
+    {
+      "function": "Get-POVSummaryNodePov",
+      "startLine": 392,
+      "cc": 3
+    },
+    {
+      "function": "Test-POVSummaryCampPresent",
+      "startLine": 248,
+      "cc": 3
+    },
+    {
+      "function": "Invoke-POVSummaryConflictDetection",
+      "startLine": 529,
+      "cc": 3
+    },
+    {
+      "function": "Add-POVSummaryUnhintedConflict",
+      "startLine": 614,
+      "cc": 3
+    },
+    {
+      "function": "Add-POVSummaryHintedConflict",
+      "startLine": 593,
+      "cc": 3
+    },
+    {
+      "function": "Get-POVSummaryTaxonomyVersion",
+      "startLine": 146,
+      "cc": 2
+    },
+    {
+      "function": "Read-POVSummarySnapshot",
+      "startLine": 157,
+      "cc": 2
+    },
+    {
+      "function": "ConvertTo-POVSummaryConflictRecord",
+      "startLine": 659,
+      "cc": 2
+    },
+    {
+      "function": "Add-POVSummaryConflictInstance",
+      "startLine": 648,
+      "cc": 2
+    },
+    {
+      "function": "Get-POVSummaryCampData",
+      "startLine": 256,
+      "cc": 2
+    },
+    {
+      "function": "Get-POVSummaryContextRot",
+      "startLine": 223,
+      "cc": 2
+    },
+    {
+      "function": "Test-POVSummaryUnderExtracted",
+      "startLine": 434,
+      "cc": 2
+    },
+    {
+      "function": "Write-POVSummaryFile",
+      "startLine": 339,
+      "cc": 2
+    },
+    {
+      "function": "Get-POVSummaryTaxonomyNodeCount",
+      "startLine": 291,
+      "cc": 2
+    },
+    {
+      "function": "Resolve-POVSummaryApiKey",
+      "startLine": 130,
+      "cc": 2
+    },
+    {
+      "function": "Test-POVSummaryConflictLogged",
+      "startLine": 641,
+      "cc": 1
+    },
+    {
+      "function": "Get-POVSummaryPathSet",
+      "startLine": 54,
+      "cc": 1
+    },
+    {
+      "function": "Invoke-POVSummaryNodeIdCheck",
+      "startLine": 233,
+      "cc": 1
+    }
+  ],
+  "testCommand": "pwsh -NoProfile -Command \"Import-Module Pester -RequiredVersion 5.7.1; Invoke-Pester -Path tests/TaxonomyFileList.TopicContext.Tests.ps1 -Output Minimal -CI\""
+}

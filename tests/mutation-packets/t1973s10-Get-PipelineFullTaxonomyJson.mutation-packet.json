@@ -1,0 +1,121 @@
+{
+  "id": "g1973s10-Get-PipelineFullTaxonomyJson",
+  "file": "scripts/AITriad/Private/Invoke-SummaryPipeline.ps1",
+  "function": "Get-PipelineFullTaxonomyJson",
+  "qname": "Get-PipelineFullTaxonomyJson",
+  "startLine": 284,
+  "endLine": 303,
+  "cc": 3,
+  "targetCc": 3,
+  "characterizationTest": null,
+  "ticket": "t/1973",
+  "issue": 1,
+  "fileBaseline": [
+    {
+      "function": "Invoke-SummaryPipeline",
+      "startLine": 9,
+      "cc": 17
+    },
+    {
+      "function": "Invoke-PipelineSingleShotExtraction",
+      "startLine": 478,
+      "cc": 9
+    },
+    {
+      "function": "Get-PipelineDerivedConfidence",
+      "startLine": 595,
+      "cc": 8
+    },
+    {
+      "function": "Add-PipelineContextRotStage",
+      "startLine": 665,
+      "cc": 7
+    },
+    {
+      "function": "Add-PipelineDerivedConfidence",
+      "startLine": 612,
+      "cc": 7
+    },
+    {
+      "function": "Resolve-PipelineUnmappedConcepts",
+      "startLine": 709,
+      "cc": 7
+    },
+    {
+      "function": "Get-PipelinePolicyBlock",
+      "startLine": 427,
+      "cc": 6
+    },
+    {
+      "function": "Get-PipelineClaimCounts",
+      "startLine": 651,
+      "cc": 5
+    },
+    {
+      "function": "Invoke-PipelineAutoFireStage2",
+      "startLine": 561,
+      "cc": 5
+    },
+    {
+      "function": "Get-SummaryKeyPointNodeCount",
+      "startLine": 744,
+      "cc": 5
+    },
+    {
+      "function": "Get-PipelineDocWindows",
+      "startLine": 305,
+      "cc": 5
+    },
+    {
+      "function": "Write-PipelinePovCrossCheck",
+      "startLine": 341,
+      "cc": 4
+    },
+    {
+      "function": "Invoke-PipelineDedup",
+      "startLine": 629,
+      "cc": 4
+    },
+    {
+      "function": "Get-PipelineDocumentFields",
+      "startLine": 448,
+      "cc": 4
+    },
+    {
+      "function": "Write-SummaryDensityWarnings",
+      "startLine": 462,
+      "cc": 3
+    },
+    {
+      "function": "Invoke-PipelineRagSelection",
+      "startLine": 357,
+      "cc": 3
+    },
+    {
+      "function": "Resolve-PipelineChessSample",
+      "startLine": 322,
+      "cc": 3
+    },
+    {
+      "function": "Get-PipelineTaxonomyJson",
+      "startLine": 258,
+      "cc": 3
+    },
+    {
+      "function": "Add-PipelineLastRagMetrics",
+      "startLine": 697,
+      "cc": 3
+    },
+    {
+      "function": "Test-PipelineFireStage1",
+      "startLine": 416,
+      "cc": 2
+    },
+    {
+      "function": "Get-PipelineRagTaxonomyJson",
+      "startLine": 401,
+      "cc": 1
+    }
+  ],
+  "testCommand": "pwsh -NoProfile -Command \"Import-Module Pester -RequiredVersion 5.7.1; Invoke-Pester -Path tests/TaxonomyFileList.TopicContext.Tests.ps1 -Output Minimal -CI\""
+}

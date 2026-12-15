@@ -176,7 +176,7 @@ function Read-POVSummarySnapshot {
 function Show-POVSummaryDryRun {
     # Builds the prompt locally (no API key, so no CHESS/RAG) and prints it. Writes nothing.
     param([string]$TaxonomyDir, [string]$SnapshotText)
-    $TaxonomyFiles   = @("accelerationist.json", "safetyist.json", "skeptic.json", "situations.json")
+    $TaxonomyFiles   = @(Get-TopicTaxonomyFileList)   # the active topic's camp files then the situations file (t/1973 slice 10)
     $TaxonomyContext = [ordered]@{}
     foreach ($File in $TaxonomyFiles) {
         $FilePath = Join-Path $TaxonomyDir $File

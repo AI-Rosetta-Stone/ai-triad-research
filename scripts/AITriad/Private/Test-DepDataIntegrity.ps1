@@ -20,7 +20,7 @@ function Test-DepDataIntegrity {
     Write-DepSection 'DATA INTEGRITY'
 
     $TaxDir    = Get-TaxonomyDir
-    $TaxFiles  = @('accelerationist.json', 'safetyist.json', 'skeptic.json', 'situations.json')
+    $TaxFiles  = @(Get-TopicTaxonomyFileList)   # the active topic's camp files then the situations file (t/1973 slice 10)
     $TotalNodes = 0
     $MissingTax = 0
     foreach ($TF in $TaxFiles) {
