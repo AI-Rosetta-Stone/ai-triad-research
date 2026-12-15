@@ -28,7 +28,7 @@
     "[Cyan] ════════════════════════════════════════════════════════════════════════",
     "[White] ",
     "  cluster-0: Plain JSON",
-    "[Gray]     Similarity: 0.8591 | POVs: accelerationist, safetyist, skeptic | shared",
+    "[Gray]     Similarity: 0.8648 | POVs: accelerationist, safetyist, skeptic | shared",
     "[Green]     [shared] + [DarkGray]  (shared=5 unclear=0 contested=0)",
     "[Blue]       [accelerationist] + [DarkGray]  acc-1 — Label acc-1",
     "[Blue]       [accelerationist] + [DarkGray]  acc-7 — Label acc-7",
@@ -79,7 +79,7 @@
             "label": "Label skp-1"
           }
         ],
-        "avg_similarity": 0.8591,
+        "avg_similarity": 0.8648,
         "max_boosted": 0.9135,
         "povs_represented": [
           "accelerationist",
@@ -207,7 +207,7 @@
       "call": "prompt",
       "name": "situation-candidates",
       "replacements": {
-        "CLUSTERS": "--- cluster-0 (avg similarity: 0.8591, POVs: accelerationist, nli, safetyist, skeptic_relationship: entailment, nli_breakdown: entailment=5 neutral=0 contradiction=0) ---\n  - acc-1 [accelerationist]: Label acc-1 — Description of acc-1.\n  - acc-7 [accelerationist]: Label acc-7 — Description of acc-7.\n  - saf-1 [safetyist]: Label saf-1 — Description of saf-1.\n  - skp-1 [skeptic]: Label skp-1 — Description of skp-1.\n\n--- cluster-1 (avg similarity: 0.8188, POVs: accelerationist, nli, safetyist, skeptic_relationship: contradiction, nli_breakdown: entailment=0 neutral=0 contradiction=2) ---\n  - acc-2 [accelerationist]: Label acc-2 — Description of acc-2.\n  - saf-2 [safetyist]: Label saf-2 — Description of saf-2.\n  - skp-2 [skeptic]: Label skp-2 — Description of skp-2.\n\n"
+        "CLUSTERS": "--- cluster-0 (avg similarity: 0.8648, POVs: accelerationist, nli, safetyist, skeptic_relationship: entailment, nli_breakdown: entailment=5 neutral=0 contradiction=0) ---\n  - acc-1 [accelerationist]: Label acc-1 — Description of acc-1.\n  - acc-7 [accelerationist]: Label acc-7 — Description of acc-7.\n  - saf-1 [safetyist]: Label saf-1 — Description of saf-1.\n  - skp-1 [skeptic]: Label skp-1 — Description of skp-1.\n\n--- cluster-1 (avg similarity: 0.8188, POVs: accelerationist, nli, safetyist, skeptic_relationship: contradiction, nli_breakdown: entailment=0 neutral=0 contradiction=2) ---\n  - acc-2 [accelerationist]: Label acc-2 — Description of acc-2.\n  - saf-2 [safetyist]: Label saf-2 — Description of saf-2.\n  - skp-2 [skeptic]: Label skp-2 — Description of skp-2.\n\n"
       }
     },
     {
