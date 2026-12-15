@@ -5,7 +5,7 @@
 // target is built from its own temp folder; when the target comes from the app's resolver (getActiveTaxonomyDirPath(), resolveDataPath(),
 // getDataRootPath(), AI_TRIAD_DATA_ROOT) a resolver bug sends the test into real data. So:
 //   1. a test that sets AI_TRIAD_DATA_ROOT or calls one of the app's path functions may NOT call fs write/delete functions directly:
-//      it goes through guardedFs(root) from ./tempRootGuard.js, which refuses a target outside the test's temp root (no pending list for these);
+//      it goes through guardedFs(root) from lib/electron-shared/__tests__/tempRootGuard.js, which refuses a target outside the test's temp root (no pending list for these);
 //   2. every other test that still calls them directly is listed in PENDING with its exact number of calls. The list can only shrink: a new
 //      file, or more calls in a listed file, fails here, and the two CEILING numbers go down when entries are converted or removed.
 // Reads (readFileSync, existsSync) are never counted. Comments are ignored.
@@ -21,10 +21,10 @@ import { describe, expect, it } from 'vitest';
 const TESTS_DIR = path.resolve(import.meta.dirname);
 const REPO_ROOT = path.resolve(TESTS_DIR, '../../../..');
 const OTHER_AREAS = ['lib/electron-shared', 'summary-viewer/src/main', 'workflow-app/src/main'];
-// Summary Viewer's own copy of the guard helper has a test that writes only inside its own mkdtemp folder.
-const OTHER_EXEMPT = new Set(['summary-viewer/src/main/tempRootGuard.test.ts']);
-// These two test the guard itself and write only inside their own mkdtemp folder.
-const EXEMPT = new Set(['tempRootGuard.guard.test.ts', 'tempRootGuard.test.ts']);
+// The shared guard helper's own test (t/2251) writes only inside its own mkdtemp folder.
+const OTHER_EXEMPT = new Set(['lib/electron-shared/__tests__/tempRootGuard.test.ts']);
+// This one tests the ratchet itself and writes nothing.
+const EXEMPT = new Set(['tempRootGuard.guard.test.ts']);
 
 const MUTATORS = 'writeFileSync|appendFileSync|mkdirSync|rmSync|rmdirSync|unlinkSync|copyFileSync|renameSync|writeFile|appendFile|mkdir|rm|rmdir|unlink|copyFile|rename';
 const RAW_CALL = new RegExp(`(?<![\\w.])(?:fs|fsp|fsPromises|nodeFs|realFs)\\.(?:promises\\.)?(?:${MUTATORS})\\(`, 'g');
@@ -133,7 +133,7 @@ const counts = new Map(files.map((f) => [f, rawMutatingCalls(fs.readFileSync(pat
 describe('main-process tests do not mutate the disk through the app resolver without the temp-root guard (t/2240)', () => {
   it('finds the test files and the helper', () => {
     expect(files.length).toBeGreaterThan(100);
-    expect(fs.existsSync(path.join(TESTS_DIR, 'tempRootGuard.ts'))).toBe(true);
+    expect(fs.existsSync(path.join(REPO_ROOT, 'lib/electron-shared/__tests__/tempRootGuard.ts'))).toBe(true);
   });
 
   it('counts a bare fs call, a named import call and a promises call, and ignores tfs., comments and reads', () => {
@@ -149,7 +149,7 @@ describe('main-process tests do not mutate the disk through the app resolver wit
       const src = stripComments(fs.readFileSync(path.join(TESTS_DIR, f), 'utf-8'));
       return REACHES_APP_PATHS.test(src) && (counts.get(f) ?? 0) > 0;
     });
-    expect(offenders, 'convert these to guardedFs(root) from ./tempRootGuard.js').toEqual([]);
+    expect(offenders, 'convert these to guardedFs(root) from lib/electron-shared/__tests__/tempRootGuard.js').toEqual([]);
   });
 
   it('every other file with a direct fs write or delete is on the pending list with at least its own call count', () => {
@@ -175,7 +175,7 @@ describe('the same ratchet over lib/electron-shared, summary-viewer/src/main and
 
   it('a file with a direct fs write or delete is on PENDING_OTHER with at least its own call count', () => {
     const unlisted = otherFiles.filter((f) => (otherCounts.get(f) ?? 0) > (PENDING_OTHER[f] ?? 0));
-    expect(unlisted, 'new direct fs mutation: use a guarded fs (see tempRootGuard.ts); do not add to PENDING_OTHER').toEqual([]);
+    expect(unlisted, 'new direct fs mutation: use a guarded fs (see lib/electron-shared/__tests__/tempRootGuard.ts); do not add to PENDING_OTHER').toEqual([]);
   });
 
   it('a PENDING_OTHER entry that no longer has that many calls is lowered or removed (the list only shrinks)', () => {

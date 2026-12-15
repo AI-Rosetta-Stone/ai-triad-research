@@ -41,7 +41,7 @@ vi.mock('electron', () => ({ app: { getAppPath: () => process.cwd(), isPackaged:
 // Imported AFTER the hoisted env + electron mock so SUMMARIES_DIR/getSourcesDir resolve into
 // the temp root.
 import { buildNodeSourceIndex } from '../fileIO.js';
-import { guardedFs } from './tempRootGuard.js';
+import { guardedFs } from '../../../../lib/electron-shared/__tests__/tempRootGuard.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fixturePath = path.resolve(here, '../../../../tests/fixtures/source-identity-cases.json');

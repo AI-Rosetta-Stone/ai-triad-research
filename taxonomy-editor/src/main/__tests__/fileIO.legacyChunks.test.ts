@@ -29,7 +29,7 @@ vi.mock('electron', () => ({ app: { getAppPath: () => process.cwd(), isPackaged:
 vi.mock('../legacyChunkManifest.js', () => ({ readLegacyChunkManifest: () => hoisted.manifest }));
 
 import { buildNodeSourceIndex } from '../fileIO.js';
-import { guardedFs } from './tempRootGuard.js';
+import { guardedFs } from '../../../../lib/electron-shared/__tests__/tempRootGuard.js';
 
 interface FixtureDoc { has_source: boolean; mark?: string | null; summary?: unknown }
 interface ChunkUnionCase {

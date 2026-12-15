@@ -17,7 +17,7 @@ vi.mock('../../../lib/electron-shared/resolveRepoRootForApp.js', () => ({ resolv
 import { getDataRoot } from './pipeline';
 import { ActionableError } from '../../../lib/debate/errors.js';
 // t/2250: the writes this ticket adds go through the guarded fs, which refuses a target outside the test's temp folder (no growth of PENDING_OTHER).
-import { guardedFs } from '../../../summary-viewer/src/main/tempRootGuard';
+import { guardedFs } from '../../../lib/electron-shared/__tests__/tempRootGuard';
 
 let tmp: string;
 const tfs = () => guardedFs(tmp);

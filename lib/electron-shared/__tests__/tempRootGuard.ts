@@ -13,12 +13,13 @@
 //   const tfs = guardedFs(H.root);   tfs.writeFileSync(path.join(dir, 'x.json'), '{}');   tfs.rmSync(dir, { recursive: true, force: true });
 // Reads (readFileSync, existsSync, readdirSync) need no guard. The guard test tempRootGuard.guard.test.ts keeps the number of tests that
 // still call fs directly from growing.
+// t/2251: the one copy, shared by the taxonomy-editor, summary-viewer and workflow-app tests. Test support only; never imported by an app.
 
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
 
-import { ActionableError } from '../../../../lib/debate/errors.js';
+import { ActionableError } from '../../debate/errors.js';
 
 /** The real path of `p`, which need not exist: the deepest existing ancestor is resolved with realpath, the rest is appended as is. */
 function realish(p: string): string {
@@ -54,8 +55,9 @@ export function assertUnderTempRoot(target: string, tempRoot: string): void {
     throw new ActionableError({
       goal: 'Guard a test fixture write',
       problem: `the test's temp root "${tempRoot}" is not a folder inside the OS temp directory "${os.tmpdir()}"`,
-      location: 'main/__tests__/tempRootGuard.ts → assertUnderTempRoot',
+      location: 'lib/electron-shared/__tests__/tempRootGuard.ts → assertUnderTempRoot',
       nextSteps: ['Create the temp root under os.tmpdir() (or TEMP/TMPDIR) with a unique name', 'Never point a fixture root at a data checkout'],
+      code: 'test_write_outside_temp_root',
     });
   }
   const real = realish(target);
@@ -63,11 +65,12 @@ export function assertUnderTempRoot(target: string, tempRoot: string): void {
     throw new ActionableError({
       goal: 'Guard a test fixture write',
       problem: `refused to touch "${target}" (resolves to "${real}"): it is outside the test's temp root "${root}"`,
-      location: 'main/__tests__/tempRootGuard.ts → assertUnderTempRoot',
+      location: 'lib/electron-shared/__tests__/tempRootGuard.ts → assertUnderTempRoot',
       nextSteps: [
         'The app resolver returned a path outside the temp root: check that AI_TRIAD_DATA_ROOT is honoured before the module under test loads',
         'Nothing was written or deleted',
       ],
+      code: 'test_write_outside_temp_root',
     });
   }
 }
@@ -78,7 +81,7 @@ export interface GuardedFs {
   mkdirSync(dir: string, options?: fs.MakeDirectoryOptions & { recursive?: boolean }): void;
   rmSync(target: string, options?: fs.RmOptions): void;
   unlinkSync(target: string): void;
-  rmdirSync(target: string, options?: fs.RmDirOptions): void;
+  rmdirSync(target: string): void;
   copyFileSync(src: string, dest: string): void;
   renameSync(from: string, to: string): void;
 }
@@ -92,7 +95,7 @@ export function guardedFs(tempRoot: string): GuardedFs {
     mkdirSync: (dir, options) => { ok(dir); fs.mkdirSync(dir, options); },
     rmSync: (target, options) => { ok(target); fs.rmSync(target, options); },
     unlinkSync: (target) => { ok(target); fs.unlinkSync(target); },
-    rmdirSync: (target, options) => { ok(target); fs.rmdirSync(target, options); },
+    rmdirSync: (target) => { ok(target); fs.rmdirSync(target); },
     copyFileSync: (src, dest) => { ok(dest); fs.copyFileSync(src, dest); },
     renameSync: (from, to) => { ok(from, to); fs.renameSync(from, to); },
   };
