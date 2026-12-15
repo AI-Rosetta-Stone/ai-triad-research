@@ -1,0 +1,15 @@
+{
+  "id": "g2262-Test-DepDataIntegrity",
+  "file": "scripts/AITriad/Private/Test-DepDataIntegrity.ps1",
+  "function": "Test-DepDataIntegrity",
+  "qname": "Test-DepDataIntegrity",
+  "startLine": 4,
+  "endLine": 74,
+  "cc": 15,
+  "targetCc": 15,
+  "characterizationTest": null,
+  "ticket": "t/2262",
+  "issue": 1,
+  "fileBaseline": [],
+  "testCommand": "pwsh -NoProfile -Command \"Import-Module Pester -RequiredVersion 5.7.1; Invoke-Pester -Path tests/Test-DepDataIntegrity.Tests.ps1 -Output Minimal -CI\""
+}
