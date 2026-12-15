@@ -14,7 +14,11 @@
 #>
 
 BeforeAll {
+    # t/2238, t/2241: point the data root at a throwaway directory BEFORE anything else, and prove it after the import (a mock that does not take must not reach real data).
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')
+    $script:IsoRoot = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
+    Assert-DataRootIsolated -Root $script:IsoRoot
     $script:Dir = Join-Path ([System.IO.Path]::GetTempPath()) "aphgap-t1484-$(Get-Random)"
     $null = New-Item -ItemType Directory -Path $script:Dir -Force
     $Long = 'A description that is comfortably longer than twenty characters.'
@@ -40,6 +44,10 @@ BeforeAll {
 }
 
 AfterAll { Remove-Item -LiteralPath $script:Dir -Recurse -Force -ErrorAction SilentlyContinue }
+
+AfterAll {
+    Exit-IsolatedDataRoot
+}
 
 Describe 'Get-AphorismGap' {
     It 'lists exactly the eligible nodes with a missing or blank aphorism, across all three POV files; a superseded node is not listed' {

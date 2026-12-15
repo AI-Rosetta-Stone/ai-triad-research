@@ -8,8 +8,12 @@
 # temp sources directory, ingesting local .md files (no AI, network, Wayback or summary calls).
 
 BeforeAll {
+    # t/2238, t/2241: point the data root at a throwaway directory BEFORE anything else, and prove it after the import (a mock that does not take must not reach real data).
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')
+    $script:IsoRoot = Enter-IsolatedDataRoot
     $ModulePath = Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1'
     Import-Module $ModulePath -Force -WarningAction SilentlyContinue
+    Assert-DataRootIsolated -Root $script:IsoRoot
 
     function script:New-TempSources {
         $d = Join-Path ([System.IO.Path]::GetTempPath()) "ait-dedupe-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
@@ -51,6 +55,10 @@ BeforeAll {
     }
 
     $script:Body = "# A Study of Ingestion`n`nFirst paragraph about duplicate documents.`n`nSecond paragraph.`n"
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }
 
 Describe 'Import-AITriadDocument duplicate detection (t/4337)' -Tag 'ingestion' {

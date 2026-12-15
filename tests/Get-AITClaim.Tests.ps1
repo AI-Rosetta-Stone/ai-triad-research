@@ -3,7 +3,15 @@
 # Licensed under the MIT License. See LICENSE file in the project root.
 
 BeforeAll {
+    # t/2238, t/2241: point the data root at a throwaway directory BEFORE anything else, and prove it after the import (a mock that does not take must not reach real data).
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')
+    $script:IsoRoot = Enter-IsolatedDataRoot
     Import-Module "$PSScriptRoot/../scripts/AITriad/AITriad.psm1" -Force
+    Assert-DataRootIsolated -Root $script:IsoRoot
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }
 
 Describe 'Get-AITClaim' -Tag 'ingestion' {

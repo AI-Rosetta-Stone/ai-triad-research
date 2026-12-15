@@ -1,15 +1,3 @@
-Find-AITSource.Tests.ps1
-Find-SituationCandidates.Characterization.Tests.ps1
-Get-AITClaim.Tests.ps1
-Get-AITriadTopicContext.Cache.Tests.ps1
-Get-AITSource-Index.Tests.ps1
-Get-AITSource.Tests.ps1
-Get-AphorismGap.Tests.ps1
-Get-Edge.Tests.ps1
-Get-SyntheticStatement.Tests.ps1
-Import-AITriadDocument.NumericGaps.Tests.ps1
-Import-AITriadDocument.Tests.ps1
-Invoke-AttributeExtraction.MergeGraphAttributes.Tests.ps1
 Invoke-ProposalApply.PolicyRecount.Tests.ps1
 Invoke-QbafConflictAnalysis.Tests.ps1
 Invoke-SummaryPipeline.DebugRaw.Tests.ps1

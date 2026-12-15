@@ -10,7 +10,11 @@
 #>
 
 BeforeAll {
+    # t/2238, t/2241: point the data root at a throwaway directory BEFORE anything else, and prove it after the import (a mock that does not take must not reach real data).
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')
+    $script:IsoRoot = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
+    Assert-DataRootIsolated -Root $script:IsoRoot
     $script:Builtin = Join-Path $PSScriptRoot '..' 'lib' 'topic' 'builtin-ai-manifest.json'
     function script:New-Root([string]$Json) {
         $d = Join-Path ([System.IO.Path]::GetTempPath()) "ctx-$([guid]::NewGuid().ToString('N').Substring(0,8))"
@@ -18,6 +22,10 @@ BeforeAll {
         if ($Json) { [System.IO.File]::WriteAllText((Join-Path $d 'topic.json'), $Json) }
         $d
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }
 
 Describe 'Get-AITriadTopicContext cache (t/2205)' -Tag 'unit' {
