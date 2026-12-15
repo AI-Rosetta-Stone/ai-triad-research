@@ -5,6 +5,7 @@
 // folder (resolveRepoRootForApp is stubbed to it), so each case controls .aitriad.json, the env var and what exists on disk.
 // Note the order this pins: an EXISTING configured data_root wins over AI_TRIAD_DATA_ROOT; the env var is read only when the
 // configured folder is missing or the config cannot be read; the last resort is <project>/../ai-triad-data.
+// (Since t/2226, #7329, the env var wins on main; the case below says so.)
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'fs';
 import os from 'os';
@@ -38,11 +39,19 @@ describe('workflow-app getDataRoot (t/2198 characterisation)', () => {
     expect(getDataRoot()).toBe(path.join(tmp, 'data'));
   });
 
-  it('an existing configured data_root wins over AI_TRIAD_DATA_ROOT', () => {
+  // t/2226 (#7329) changed this order on main: AI_TRIAD_DATA_ROOT now wins over an existing configured data_root, with one WARN naming both.
+  it('AI_TRIAD_DATA_ROOT wins over an existing configured data_root, with one WARN naming both (t/2226)', () => {
     fs.mkdirSync(path.join(tmp, 'data'));
     writeConfig('../data');
     process.env.AI_TRIAD_DATA_ROOT = path.join(tmp, 'from-env');
-    expect(getDataRoot()).toBe(path.join(tmp, 'data'));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect(getDataRoot()).toBe(path.join(tmp, 'from-env'));
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0][0])).toBe(`WARN: workflow-app: AI_TRIAD_DATA_ROOT (${path.join(tmp, 'from-env')}) and .aitriad.json data_root (${path.join(tmp, 'data')}) differ; using AI_TRIAD_DATA_ROOT (t/2226).`);
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('a configured data_root that does not exist falls to AI_TRIAD_DATA_ROOT, returned as given', () => {
