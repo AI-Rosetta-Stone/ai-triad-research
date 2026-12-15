@@ -484,6 +484,8 @@ def _compose_field_texts(node, lineage_map):
 def _set_manifest_files(camp_files, situations_file, policy_file, no_policy):
     """t/2223: record the files the caller named from the topic manifest. Pass nothing to keep the directory glob."""
     global CAMP_FILES, SITUATIONS_FILE, POLICY_FILE, POLICY_ENABLED
+    if policy_file and no_policy:
+        raise SystemExit("--policy-file and --no-policy cannot be used together")
     CAMP_FILES = None
     SITUATIONS_FILE = situations_file or None
     POLICY_FILE = policy_file or "policy_actions.json"
@@ -496,6 +498,15 @@ def _set_manifest_files(camp_files, situations_file, policy_file, no_policy):
                 raise SystemExit(f"--camp-file takes KEY=FILE, got '{item}'")
             pairs.append((key, name))
         CAMP_FILES = pairs
+    # Each file is one file NAME inside the taxonomy directory (no path, no '..'), and no two camps, nor a camp and the situations file, share one: a file read as two things is a manifest the validator refuses.
+    seen = {}
+    for label, name in [(f"camp '{k}'", n) for k, n in (CAMP_FILES or [])] + ([("the situations file", SITUATIONS_FILE)] if SITUATIONS_FILE else []) + ([("the policy file", policy_file)] if policy_file else []):
+        if name in (".", "..") or "/" in name or "\\" in name or Path(name).is_absolute() or Path(name).name != name:
+            raise SystemExit(f"The file named for {label} ('{name}') must be a file name inside the taxonomy directory, not a path.")
+        other = seen.get(name.lower())
+        if other:
+            raise SystemExit(f"{label} and {other} name the same file ('{name}').")
+        seen[name.lower()] = label
 
 
 def _named_taxonomy_files():

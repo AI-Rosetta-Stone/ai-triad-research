@@ -148,6 +148,28 @@ def test_bad_camp_file_option_is_refused():
     embed_taxonomy._set_manifest_files(None, None, None, False)
 
 
+def test_a_path_a_shared_file_and_a_policy_conflict_are_refused():
+    cases = [
+        (["red=../x.json"], None, None, False, "not a path"),
+        (["red=sub/x.json"], None, None, False, "not a path"),
+        (["red=/etc/x.json"], None, None, False, "not a path"),
+        (["red=C:\\x.json"], None, None, False, "not a path"),
+        (["red=x.json", "blue=x.json"], None, None, False, "same file"),
+        (["red=x.json"], "X.json", None, False, "same file"),
+        (["red=x.json"], "s.json", "x.json", False, "same file"),
+        (["red=x.json"], "s.json", "p.json", True, "cannot be used together"),
+    ]
+    for camps, sit, pol, nopol, word in cases:
+        try:
+            embed_taxonomy._set_manifest_files(camps, sit, pol, nopol)
+        except SystemExit as exc:
+            assert word in str(exc), (camps, sit, pol, str(exc))
+        else:
+            raise AssertionError(f"expected SystemExit for {camps} {sit} {pol}")
+    embed_taxonomy._set_manifest_files(["red=x.json", "blue=y.json"], "s.json", "p.json", False)
+    embed_taxonomy._set_manifest_files(None, None, None, False)
+
+
 if __name__ == "__main__":
     import sys
     failed = 0
