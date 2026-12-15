@@ -98,4 +98,23 @@ Describe 'camps + situations parameters (t/1973 slice 7)' -Tag 'unit' {
         }
         $r | Should -BeLike '*AITriad could not read the active topic*'
     }
+
+    It 'a generator read under a fallback manifest does not spend the once-per-process WARN: the next ordinary read still writes it' {
+        $none = script:New-Dir
+        $r = InModuleScope AITriad -Parameters @{ N = $none } {
+            param($N)
+            $script:TopicManifestReadCache = @{}; $script:TopicNodePrefixCache = @{}
+            $script:TopicManifestReadWarned = [System.Collections.Generic.HashSet[string]]::new()
+            $script:TopicReadPending.Clear()
+            Mock Get-DataRoot { $N }
+            $viaGenerator = @(New-Object AITriadCampSituationsValues).GetValidValues() 3>&1 | Where-Object { $_ -is [System.Management.Automation.WarningRecord] }
+            $first = @(Get-TopicNodePrefixMap 3>&1 | Where-Object { $_ -is [System.Management.Automation.WarningRecord] })
+            $second = @(Get-TopicNodePrefixMap 3>&1 | Where-Object { $_ -is [System.Management.Automation.WarningRecord] })
+            @{ Generator = @($viaGenerator).Count; First = $first.Count; FirstText = "$($first[0])"; Second = $second.Count }
+        }
+        $r.Generator | Should -Be 0 -Because 'a warning at parameter-binding time goes nowhere'
+        $r.First | Should -Be 1
+        $r.FirstText | Should -BeLike '*topic.json not found*'
+        $r.Second | Should -Be 0 -Because 'once per process'
+    }
 }

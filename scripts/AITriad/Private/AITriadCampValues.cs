@@ -21,7 +21,8 @@ public class AITriadCampValues : IValidateSetValuesGenerator
         var camps = new List<string>();
         using (var ps = PowerShell.Create(RunspaceMode.CurrentRunspace))
         {
-            ps.AddScript("& (Get-Module AITriad) { (Get-TopicNodePrefixMap).CampKeys }");
+            // TopicReadQuiet: this read happens while a parameter is being bound, so a fallback WARN is parked for the next ordinary read instead of being lost (and spending the once-per-process WARN).
+            ps.AddScript("& (Get-Module AITriad) { $script:TopicReadQuiet = $true; try { (Get-TopicNodePrefixMap).CampKeys } finally { $script:TopicReadQuiet = $false } }");
             System.Collections.ObjectModel.Collection<PSObject> output;
             try
             {
