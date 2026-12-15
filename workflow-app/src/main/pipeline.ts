@@ -4,6 +4,7 @@ import fs from 'fs';
 import os from 'os';
 import { type Baseline, executeCommit, planCommit, snapshotDirty } from './commitScope';
 import { BUILTIN_AI_CONTEXT, type TopicContext } from '../../../lib/topic/index.js';
+import { logDataRootFallback, resolveDataRoot } from '../../../lib/electron-shared/dataRootResolver.js';
 import { resolveRepoRootForApp } from '../../../lib/electron-shared/resolveRepoRootForApp.js';
 
 export interface StepDefinition {
@@ -212,10 +213,13 @@ export function getProjectRoot(): string {
  * (every step calls this); none when they agree or only one is set. On Windows the compare ignores case ('C:\Data' is 'c:\data').
  */
 const warnedRootPairs = new Set<string>();
+// t/2198: the worktree fallbacks already WARNed about (configured root -> main checkout's root), so each is logged once per process.
+const warnedFallbacks = new Set<string>();
 
 /** Test seam: forget which root pairs were already warned about. */
 export function resetDataRootWarnings(): void {
   warnedRootPairs.clear();
+  warnedFallbacks.clear();
 }
 
 function sameFolder(a: string, b: string, platform: NodeJS.Platform): boolean {
@@ -231,10 +235,11 @@ export function getDataRoot(
   platform: NodeJS.Platform = process.platform,
 ): string {
   let configRoot: string | null = null;
+  let configDataRoot = '../ai-triad-data'; // t/2198: as written, for the resolver (and its WARN); the default when no configured folder exists
   try {
     const config = JSON.parse(fs.readFileSync(path.join(projectRoot, '.aitriad.json'), 'utf-8'));
     const resolved = path.resolve(projectRoot, config.data_root);
-    if (fs.existsSync(resolved)) configRoot = resolved;
+    if (fs.existsSync(resolved)) { configRoot = resolved; configDataRoot = config.data_root; }
   } catch { /* no usable config: fall through */ }
 
   const envRoot = env.AI_TRIAD_DATA_ROOT;
@@ -246,9 +251,18 @@ export function getDataRoot(
     }
     return envRoot;
   }
-  if (configRoot) return configRoot;
-
-  return path.resolve(projectRoot, '..', 'ai-triad-data');
+  // t/2198: without the variable, the shared desktop resolver (lib/electron-shared/dataRootResolver.ts, taxonomy-editor's and summary-viewer's rule)
+  // decides from the configured root: an existing data_root, else ../ai-triad-data. Its one addition here is the worktree fallback: from a git
+  // worktree whose root has no taxonomy/, the main checkout's data root, with its WARN naming both paths.
+  const resolution = resolveDataRoot({ env: undefined, configDataRoot, projectRoot, isPackaged: false });
+  if (resolution.fallback) {
+    const key = `${resolution.fallback.configured}\u0000${resolution.fallback.mainCheckout}`;
+    if (!warnedFallbacks.has(key)) {
+      warnedFallbacks.add(key);
+      logDataRootFallback(resolution);
+    }
+  }
+  return resolution.dataRoot;
 }
 
 function getPowerShellCommand(): string {

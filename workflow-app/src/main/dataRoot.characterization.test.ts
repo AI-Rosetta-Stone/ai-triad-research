@@ -75,6 +75,54 @@ describe('workflow-app getDataRoot (t/2198 characterisation)', () => {
     expect(getDataRoot()).toBe(path.resolve(S.root, '..', 'ai-triad-data'));
   });
 
+  // t/2198's one intended change for workflow-app: the shared resolver's worktree fallback (with its WARN, logged once per process).
+  function worktreeOfMainWithData(): string {
+    const main = path.join(tmp, 'main');
+    fs.mkdirSync(path.join(main, '.git', 'worktrees', 'w'), { recursive: true });
+    fs.writeFileSync(path.join(main, '.git', 'worktrees', 'w', 'commondir'), '../..\n');
+    fs.writeFileSync(path.join(main, '.aitriad.json'), JSON.stringify({ data_root: '../main-data' }));
+    fs.mkdirSync(path.join(tmp, 'main-data', 'taxonomy'), { recursive: true });
+    fs.writeFileSync(path.join(tmp, 'main-data', 'taxonomy', 'x.json'), '{}');
+    fs.writeFileSync(path.join(S.root, '.git'), `gitdir: ${path.join(main, '.git', 'worktrees', 'w')}\n`);
+    return path.join(tmp, 'main-data');
+  }
+
+  it('from a worktree whose configured root has no taxonomy/, the main checkout\'s data root is used, with one WARN naming both (t/2198)', async () => {
+    const { resetDataRootWarnings } = await import('./pipeline');
+    resetDataRootWarnings();
+    const mainData = worktreeOfMainWithData();
+    fs.mkdirSync(path.join(tmp, 'data'));
+    writeConfig('../data');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect(getDataRoot()).toBe(mainData);
+      expect(getDataRoot()).toBe(mainData);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0][0])).toBe(`[fileIO] WARN Data root: using the main checkout's "${mainData}" because the app runs from a git worktree (${S.root}), where the relative data_root "../data" resolves to a folder without taxonomy/; the configured location was "${path.join(tmp, 'data')}". Set AI_TRIAD_DATA_ROOT to choose explicitly.`);
+      resetDataRootWarnings(); // the test seam forgets the fallbacks too, so the same one WARNs again
+      expect(getDataRoot()).toBe(mainData);
+      expect(warn).toHaveBeenCalledTimes(2);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('from a worktree whose configured root HAS taxonomy/, the configured root is used and nothing is logged (t/2198)', async () => {
+    const { resetDataRootWarnings } = await import('./pipeline');
+    resetDataRootWarnings();
+    worktreeOfMainWithData();
+    fs.mkdirSync(path.join(tmp, 'data', 'taxonomy'), { recursive: true });
+    fs.writeFileSync(path.join(tmp, 'data', 'taxonomy', 'y.json'), '{}');
+    writeConfig('../data');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect(getDataRoot()).toBe(path.join(tmp, 'data'));
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it('an existing configured data_root without taxonomy/ is still used: no worktree fallback today', () => {
     fs.mkdirSync(path.join(tmp, 'data'));
     writeConfig('../data');
