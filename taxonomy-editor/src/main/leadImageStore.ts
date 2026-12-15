@@ -49,13 +49,8 @@ export function createDesktopLeadImageStore(debatesDir: string): DesktopLeadImag
         refuse(`The lead image key "${String(blobKey)}" is not debate-<id>.lead.(jpg|png|webp)`, ['Store lead images as debate-<id>.lead.jpg, .png or .webp beside the debate']);
       }
       const file = path.join(debatesDir, blobKey);
-      let st: fs.Stats;
-      try {
-        st = fs.lstatSync(file);
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
-        throw err;
-      }
+      const st = fs.lstatSync(file, { throwIfNoEntry: false }); // undefined = no such file; any other error propagates
+      if (!st) return null;
       if (st.isSymbolicLink() || !st.isFile()) {
         refuse(`"${blobKey}" is not a plain file (a link, junction or folder is refused)`, ['Replace it with a regular file inside the debates folder']);
       }
