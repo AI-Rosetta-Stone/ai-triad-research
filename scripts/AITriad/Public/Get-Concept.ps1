@@ -19,8 +19,8 @@ function Get-Concept {
         A concept canonical form — `"risk_existential"` or the prefixed `"term:risk_existential"`
         (the `term:` prefix is stripped). Omit to return all concepts. Case-insensitive exact match.
     .PARAMETER Camp
-        Filter by originating camp. Accepts the short codes `acc` / `saf` / `skp` (mapped to the
-        stored `primary_camp_origin` = accelerationist / safetyist / skeptic).
+        Filter by originating camp. Accepts the active topic's camp id prefixes (`acc` / `saf` / `skp` in the AI pack), mapped
+        to the stored `primary_camp_origin` (accelerationist / safetyist / skeptic).
     .PARAMETER Status
         Filter by coinage status: accepted / provisional / contested / deprecated.
     .PARAMETER UsedByNode
@@ -62,7 +62,7 @@ function Get-Concept {
         [string]$Slug,
 
         [Parameter()]
-        [ValidateSet('acc', 'saf', 'skp')]
+        [ValidateSet([AITriadCampPrefixValues])]
         [string]$Camp,
 
         [Parameter()]
@@ -102,9 +102,8 @@ function Get-Concept {
         $slugFilter = ($Slug -replace '^term:', '').Trim().ToLowerInvariant()
     }
 
-    # acc/saf/skp -> the full primary_camp_origin value stored on disk.
-    $campMap  = @{ acc = 'accelerationist'; saf = 'safetyist'; skp = 'skeptic' }
-    $campFull = if ($Camp) { $campMap[$Camp] } else { '' }
+    # the camp's id prefix -> the full primary_camp_origin value stored on disk (the camp key, from the active topic's manifest).
+    $campFull = if ($Camp) { Resolve-CampKeyFromPrefix -Prefix $Camp } else { '' }
 
     $prop = { param($o, $name, $default)
         if ($o.PSObject.Properties[$name]) { $o.$name } else { $default }

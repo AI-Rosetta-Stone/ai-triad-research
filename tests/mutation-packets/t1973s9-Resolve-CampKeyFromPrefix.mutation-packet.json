@@ -1,0 +1,15 @@
+{
+  "id": "g1973s9-campkeyfromprefix",
+  "file": "scripts/AITriad/Private/Resolve-CampKeyFromPrefix.ps1",
+  "function": "Resolve-CampKeyFromPrefix",
+  "qname": "Resolve-CampKeyFromPrefix",
+  "startLine": 4,
+  "endLine": 18,
+  "cc": 3,
+  "targetCc": 3,
+  "characterizationTest": null,
+  "ticket": "t/1973",
+  "issue": 1,
+  "fileBaseline": [],
+  "testCommand": "pwsh -NoProfile -Command \"Import-Module Pester -RequiredVersion 5.7.1; Invoke-Pester -Path tests/CampValidateSet.CampPrefix.Tests.ps1 -Output Minimal -CI\""
+}
