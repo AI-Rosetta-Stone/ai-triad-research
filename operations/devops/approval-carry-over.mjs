@@ -53,7 +53,7 @@ const GOLDEN_FILE = /\.(?:snap|golden|baseline)(?:\.[a-z0-9]+)?$|(?:^|[/.-])(?:b
 
 // t/2236 (TL p/9#1894): a MUTATION PACKET decides which lines the mutation gate mutates, so editing one can narrow the gate; the reviewer must read that. It never carries, wherever it sits (tests/mutation-packets/ or beside
 // its source): it is not a test path even under a tests directory.
-export const MUTATION_PACKET = /.mutation-packet.json$/;
+export const MUTATION_PACKET = /\.mutation-packet\.json$/i;   // /i: on Windows x.Mutation-Packet.JSON is the same file (GOLDEN_FILE is /i too)
 
 /** PURE. A conservative allowlist of repo-relative paths that are tests or their fixtures. Not config, not package.json, not a snapshot outside those directories, nothing under .github/. */
 /** PURE (t/2108, Security p/131#360). A PR-author file path as it appears in a refusal reason: in backticks, with any backtick stripped, so markdown in the path (a link) cannot render. */
