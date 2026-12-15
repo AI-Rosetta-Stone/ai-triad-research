@@ -250,3 +250,57 @@ test('group: the summary is deterministic (the race check compares summaries)', 
   const b = evaluateGroup({ prs: [pr({ body: T1 })], tierConfig: TIER_CONFIG, scope: SCOPE_OK });
   assert.deepEqual(a, b);
 });
+
+// ---- t/2254 (TL p/9#1919): an outstanding CHANGES_REQUESTED refuses at EVERY tier ----------------------------------------------------------------------------------------
+const CR_NAMED = (over = {}) => review({ id: 20, state: 'CHANGES_REQUESTED', body: 'Changes requested (Security): not safe', at: '2026-11-20T11:00:00Z', ...over });
+const CR_ROLELESS = (over = {}) => review({ id: 21, state: 'CHANGES_REQUESTED', body: 'please look again', at: '2026-11-20T11:00:00Z', ...over });
+const DEPENDABOT_OK = () => ({
+  authorLogin: 'dependabot[bot]', headRepo: 'o/r', baseRepo: 'o/r',
+  commits: [{ sha: 'c'.repeat(40), commit: { verification: { verified: true } }, author: { login: 'dependabot[bot]' }, committer: { login: 'web-flow' } }], commitsTotal: 1,
+  files: [{ filename: 'scripts/requirements.txt', status: 'modified', patch: '@@ -1 +1 @@\n-foo==1.0.0\n+foo==1.0.1' }], filesTotal: 1,
+});
+
+test('t/2254 (1): a T0 PR with a NAMED reviewer-App CHANGES_REQUESTED at the head FAILS rule B, naming the role', () => {
+  const r = ruleT1Approval(pr({ reviews: [CR_NAMED()] }));
+  assert.equal(r.ok, false);
+  assert.match(r.detail, /^T0, changes-request outstanding from Security \(2026-11-20T11:00:00Z\)/);
+  assert.equal(evaluatePullRequest(pr({ reviews: [CR_NAMED()] }), { tierConfig: TIER_CONFIG }).ok, false, 'the whole verdict fails too');
+});
+
+test('t/2254 (2): a T0 PR with a ROLE-LESS CHANGES_REQUESTED fails too (a per-review latch no approval clears)', () => {
+  const r = ruleT1Approval(pr({ reviews: [CR_ROLELESS()] }));
+  assert.equal(r.ok, false);
+  assert.match(r.detail, /^T0, changes-request outstanding from /);
+  const later = ruleT1Approval(pr({ reviews: [CR_ROLELESS(), review({ id: 22, body: 'Approved (Security): ok', at: '2026-11-20T12:00:00Z' })] }));
+  assert.equal(later.ok, false, 'a later approval does not clear a role-less request');
+});
+
+test('t/2254 (3): a Dependabot-exempt no-Tier PR with a CHANGES_REQUESTED FAILS (the exemption does not skip it); without one it still passes exempt', () => {
+  const dependabot = DEPENDABOT_OK();
+  const base = { body: 'Bumps foo from 1.0.0 to 1.0.1.', headRefName: 'dependabot/npm_and_yarn/foo-1.0.1', files: [{ filename: 'scripts/requirements.txt' }], dependabot };
+  const clean = ruleT1Approval(pr(base));
+  assert.equal(clean.ok, true, clean.detail);
+  assert.match(clean.detail, /Dependabot PR, exempt/);
+  const blocked = ruleT1Approval(pr({ ...base, reviews: [CR_NAMED()] }));
+  assert.equal(blocked.ok, false);
+  assert.match(blocked.detail, /^no Tier line: Dependabot PR, exempt, changes-request outstanding from Security/);
+});
+
+test('t/2254 (4): a T0 request followed by a LATER approval from the SAME role is cleared and the PR passes', () => {
+  const r = ruleT1Approval(pr({ reviews: [CR_NAMED(), review({ id: 23, body: 'Approved (Security): fixed', at: '2026-11-20T12:00:00Z' })] }));
+  assert.equal(r.ok, true, r.detail);
+});
+
+test('t/2254 (5): a later approval from ANOTHER role does NOT clear it: still FAIL', () => {
+  const r = ruleT1Approval(pr({ reviews: [CR_NAMED(), review({ id: 24, body: 'Approved (Quality): fine', at: '2026-11-20T12:00:00Z' })] }));
+  assert.equal(r.ok, false);
+  assert.match(r.detail, /changes-request outstanding from Security/);
+});
+
+test('t/2254 (6): the T1 path is unchanged: Quality APPROVED + a Security CHANGES_REQUESTED still fails with the same wording; a clean T1 with Quality passes', () => {
+  const t1 = (reviews) => ruleT1Approval(pr({ body: 'Tier: T1\n\nx', reviews }));
+  const blocked = t1([review({ id: 25, body: 'Approved (Quality): fine', at: '2026-11-20T10:00:00Z' }), CR_NAMED()]);
+  assert.equal(blocked.ok, false);
+  assert.match(blocked.detail, /^T1, changes-request outstanding from Security/);
+  assert.equal(t1([review({ id: 26, body: 'Approved (Quality): fine' })]).ok, true);
+});
