@@ -14,7 +14,11 @@
 #>
 
 BeforeAll {
+    # t/2238, t/2241: point the data root at a throwaway directory BEFORE anything else, and prove it after the import (a mock that does not take must not reach real data).
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')
+    $script:IsoRoot = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
+    Assert-DataRootIsolated -Root $script:IsoRoot
 
     $script:GapText = @"
 Specifically, Acemoglu projects that AI
@@ -42,6 +46,10 @@ control of a human operator. See Racing to the Trillion Dollar Cluster, which co
 "@
     # 100 words, so the import computes a content hash like a real document (spec 1.3 floor).
     $script:Pad = "`n" + ((1..100 | ForEach-Object { "pad$_" }) -join ' ') + "`n"
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }
 
 Describe 'Measure-SnapshotNumericGaps (t/375)' -Tag 'ingestion' {

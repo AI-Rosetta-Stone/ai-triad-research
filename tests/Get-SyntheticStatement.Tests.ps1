@@ -10,7 +10,11 @@
 # absent-corpus WARNING path.
 
 BeforeAll {
+    # t/2238, t/2241: point the data root at a throwaway directory BEFORE anything else, and prove it after the import (a mock that does not take must not reach real data).
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')
+    $script:IsoRoot = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
+    Assert-DataRootIsolated -Root $script:IsoRoot
 
     function New-TestCorpus {
         param([string]$Dir)
@@ -34,6 +38,10 @@ BeforeAll {
         }
         $acc | ConvertTo-Json -Depth 10 | Set-Content -Path (Join-Path $syn 'corpus_acc.json') -Encoding utf8
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }
 
 Describe 'Get-SyntheticStatement' -Tag 'synthetic' {

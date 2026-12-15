@@ -59,7 +59,11 @@ BeforeDiscovery {
 }
 
 BeforeAll {
+    # t/2238, t/2241: point the data root at a throwaway directory BEFORE anything else, and prove it after the import (a mock that does not take must not reach real data).
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')
+    $script:IsoRoot = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
+    Assert-DataRootIsolated -Root $script:IsoRoot
     $script:GoldenDir = Join-Path $PSScriptRoot 'fixtures' 'situation-candidates'
     $script:Utf8 = [System.Text.UTF8Encoding]::new($false)
     $script:SavedTaxonomy = InModuleScope AITriad { $script:TaxonomyData }
@@ -440,6 +444,7 @@ BeforeAll {
 }
 
 AfterAll {
+    Exit-IsolatedDataRoot
     InModuleScope AITriad -Parameters @{ Saved = $script:SavedTaxonomy } { param($Saved) $script:TaxonomyData = $Saved }
     if ($null -ne $script:SavedAiModel) { $env:AI_MODEL = $script:SavedAiModel } else { Remove-Item Env:AI_MODEL -ErrorAction SilentlyContinue }
     # `function:global:python3` is NOT a scope-qualified path for Remove-Item: it reports success and
