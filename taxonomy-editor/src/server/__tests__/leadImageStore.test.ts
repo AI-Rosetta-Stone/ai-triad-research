@@ -81,6 +81,20 @@ describe('readStoredLeadImage (the hosted blob reader behind lib/debate readLead
   });
 });
 
+describe('the size is read from the properties BEFORE the download (Security t/2243#10 (3))', () => {
+  it('an object over the cap is refused without being downloaded; a missing one is null without a download', async () => {
+    const f = fake(); f.files.set(`${DIR}/debate-d1.lead.png`, PNG);
+    let downloads = 0;
+    const withSize = { readBinaryFile: async (p: string) => { downloads++; return f.readBinaryFile(p); }, getBinaryFileSize: async (p: string) => (f.files.get(p)?.length ?? null) };
+    await expect(backendLeadImageStore(withSize, DIR).read('debate-d1.lead.png', 10)).rejects.toThrow(/cap/);
+    expect(downloads).toBe(0);
+    expect(await backendLeadImageStore(withSize, DIR).read('debate-d9.lead.png', 1000)).toBeNull();
+    expect(downloads).toBe(0);
+    expect(Buffer.from((await backendLeadImageStore(withSize, DIR).read('debate-d1.lead.png', 1000))!).equals(PNG)).toBe(true);
+    expect(downloads).toBe(1);
+  });
+});
+
 describe('deleteLeadImages', () => {
   it('removes every extension and refuses an odd id', async () => {
     const f = fake(); for (const e of ['jpg', 'png', 'webp']) f.files.set(`${DIR}/debate-d1.lead.${e}`, PNG);

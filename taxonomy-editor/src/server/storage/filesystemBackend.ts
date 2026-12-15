@@ -427,6 +427,21 @@ export class FilesystemBackend implements StorageBackend {
     return content === null ? null : { content, version: gitBlobSha(content) };
   }
 
+  /** t/2248: the file's size from its metadata, without reading it. Null when it does not exist. */
+  async getBinaryFileSize(filePath: string): Promise<number | null> {
+    filePath = await this.confine(filePath);
+    try {
+      return (await fs.stat(filePath)).size;
+    } catch (err: unknown) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      getGlobalRecorder()?.record({
+        type: 'system.error', component: 'filesystem-backend', level: 'error', message: 'Operation failed',
+        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+      });
+      throw err;
+    }
+  }
+
   async readBinaryFile(filePath: string, _opts?: { ref?: string }): Promise<Buffer | null> {
     filePath = await this.confine(filePath);
     try {

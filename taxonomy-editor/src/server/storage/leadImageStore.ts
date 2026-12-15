@@ -30,10 +30,15 @@ function pathOf(debateDir: string, blobKey: string): string {
 }
 
 /** The hosted blob reader for lib/debate's `readLeadImage`: `read` returns null when missing and refuses an object over the cap. */
-export function backendLeadImageStore(backend: Pick<StorageBackend, 'readBinaryFile'>, debateDir: string): LeadImageStore {
+export function backendLeadImageStore(backend: Pick<StorageBackend, 'readBinaryFile' | 'getBinaryFileSize'>, debateDir: string): LeadImageStore {
   return {
     async read(blobKey: string, maxBytes: number): Promise<Uint8Array | null> {
-      const bytes = await backend.readBinaryFile(pathOf(debateDir, blobKey));
+      const p = pathOf(debateDir, blobKey);
+      // The size comes from the object's properties BEFORE the download where the backend can say (Azure, filesystem): an oversized object is never fetched.
+      const size = backend.getBinaryFileSize ? await backend.getBinaryFileSize(p) : undefined;
+      if (size === null) return null;
+      if (size !== undefined && size > maxBytes) fail('LEAD_IMAGE_TOO_BIG', `the stored image is ${size} bytes, over the ${maxBytes}-byte cap`, ['Do not serve it']);
+      const bytes = await backend.readBinaryFile(p);
       if (bytes === null) return null;
       if (bytes.length > maxBytes) fail('LEAD_IMAGE_TOO_BIG', `the stored image is ${bytes.length} bytes, over the ${maxBytes}-byte cap`, ['Do not serve it']);
       return bytes;
@@ -42,7 +47,7 @@ export function backendLeadImageStore(backend: Pick<StorageBackend, 'readBinaryF
 }
 
 /** Read the stored image of a debate and check it (lib/debate's `readLeadImage`). `li` is `session.lead_image` after `validateLeadImage`. Null when the object is missing. */
-export function readStoredLeadImage(backend: Pick<StorageBackend, 'readBinaryFile'>, debateDir: string, debateId: string, li: LeadImage): Promise<LeadImageBytes | null> {
+export function readStoredLeadImage(backend: Pick<StorageBackend, 'readBinaryFile' | 'getBinaryFileSize'>, debateDir: string, debateId: string, li: LeadImage): Promise<LeadImageBytes | null> {
   return readLeadImage(debateId, li, backendLeadImageStore(backend, debateDir));
 }
 
