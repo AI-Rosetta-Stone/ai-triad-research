@@ -281,6 +281,17 @@ test('t/2214: the report body lists .ps1 and .psm1 rows in a PowerShell table, s
   assert.doesNotMatch(body, /b\.ts/)
 })
 
+test('t/2215: end to end, the PowerShell row links its open refactor issue, a TypeScript row links its own, and the tables run PowerShell then TypeScript', () => {
+  const writes = runReport([
+    { number: 11, title: issueTitle('scripts/x.ps1') },
+    { number: 12, title: issueTitle('taxonomy-editor/src/a.ts') },
+  ])
+  const body = writes.find(w => w.method === 'POST' && w.payload.title === REPORT_TITLE).payload.body
+  assert.match(body, /`scripts\/x\.ps1` \| 99 \| 4 \| #11 \|/)
+  assert.match(body, /`taxonomy-editor\/src\/a\.ts` \| 30 \| 2 \| #12 \|/)
+  assert.ok(body.indexOf('### PowerShell:') >= 0 && body.indexOf('### PowerShell:') < body.indexOf('### TypeScript:'), 'languages are listed in alphabetical order')
+})
+
 test('t/2214: a .psm1 row is listed too when the PowerShell table shows more rows', () => {
   const repo = mkdtempSync(join(tmpdir(), 'cxr-'))
   const put = (rel, obj) => { const f = join(repo, rel); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, JSON.stringify(obj)) }
