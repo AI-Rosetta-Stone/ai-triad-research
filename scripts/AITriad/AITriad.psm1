@@ -767,11 +767,17 @@ foreach ($_name in @('DocConverters', 'AIEnrich')) {
 # AITriad never sets RosettaStone's session default topic (Use-RSTopic): the AI pack's context is passed in as -TopicContext.
 Import-AITriadPlatformModule -SearchDir $_companionDirs
 
-# t/107 → t/150: AIEnrich registers its OWN default call logger at import (logging is a property of
-# Invoke-AIApi, whatever the import order — TL p/37#25), so AITriad no longer registers one; it only
-# checks. Invoke-AIByUsage still passes its own logger, which replaces the default for that call.
+# t/2095 (TL t/2088#4): AIEnrich has NO default call-log destination, so AITriad registers the AI pack's logger here, at import. Every AITriad path that calls
+# Invoke-AIApi without its own -CallLogger therefore logs exactly as before; Invoke-AIByUsage still passes its own logger, which replaces the default for that call.
+# The block is created in THIS module's scope, so it finds AITriad's Write-AICallLogFromContext (the AI pack's log file) whichever module calls it.
+if (Get-Command Set-AIDefaultCallLogger -ErrorAction SilentlyContinue) {
+    Set-AIDefaultCallLogger -Logger {
+        param($RetryCount, $Status, $Context)
+        Write-AICallLogFromContext -RetryCount $RetryCount -Status $Status -Context $Context
+    }
+}
 if (-not (Get-Command Test-AIDefaultCallLoggerRegistered -ErrorAction SilentlyContinue) -or -not (Test-AIDefaultCallLoggerRegistered)) {
-    Write-Warning 'AITriad: the loaded AIEnrich has no default AI call logger; direct Invoke-AIApi calls will not be AI-call-logged (t/150). Test-AICallLogReady reports this.'
+    Write-Warning 'AITriad: AIEnrich could not be loaded or has no default AI call logger; direct Invoke-AIApi calls will be REFUSED (t/2095). Test-AICallLogReady reports this.'
 }
 
 # ─────────────────────────────────────────────────────────────────────────────
