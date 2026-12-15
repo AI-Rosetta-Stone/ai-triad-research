@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import {
   issueTitle, pathFromTitle, offendersFromBaseline, rankOffenders, violationsFromEslint,
   violationsFromPs, groupByPath, readReports, reportBody, newIssueBody, BASELINES, loadOffenders,
-  alreadyRecorded, fileViolations, sameReport, report, isPowerShellRow, REFACTOR_LABEL, REPORT_TITLE,
+  alreadyRecorded, fileViolations, sameReport, report, REFACTOR_LABEL, REPORT_TITLE,
 } from './complexity-tickets.mjs'
 
 const ROOT = '/repo'
@@ -250,7 +250,7 @@ test('t/965: the job step passes no event override: the script reads the runner-
   assert.match(script, /env.GITHUB_EVENT_NAME === 'push'/)
 })
 
-// ── t/1570: the weekly report ignores PowerShell, and must not close open PowerShell issues ──
+// ── t/2214 (D-167): the weekly report includes PowerShell, and must not close open PowerShell issues ──
 function runReport(open) {
   const repo = mkdtempSync(join(tmpdir(), 'cxr-'))
   const put = (rel, obj) => { const f = join(repo, rel); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, JSON.stringify(obj)) }
@@ -269,24 +269,37 @@ function runReport(open) {
   return writes
 }
 
-test('t/1570: PowerShell predicate matches the language and the extensions', () => {
-  assert.equal(isPowerShellRow({ lang: 'PowerShell', path: 'scripts/x' }), true)
-  assert.equal(isPowerShellRow({ lang: 'TypeScript', path: 'a/b.PSM1' }), true)
-  assert.equal(isPowerShellRow({ lang: 'TypeScript', path: 'a/b.ts' }), false)
-})
-
-test('t/1570: the report body has no PowerShell rows and says so; the TypeScript top-N is unchanged', () => {
+test('t/2214: the report body lists .ps1 and .psm1 rows in a PowerShell table, says nothing about excluding them, and keeps the TypeScript table', () => {
   const writes = runReport([])
   const created = writes.find(w => w.method === 'POST' && /\/issues$/.test(w.path) && w.payload.title === REPORT_TITLE)
   assert.ok(created, 'the report issue is created')
   const body = created.payload.body
-  assert.doesNotMatch(body, /PowerShell: top|x\.ps1|m\.psm1|scripts\//)
-  assert.match(body, /\*\*2\*\* files over threshold: taxonomy-editor 2\. PowerShell excluded/)
+  assert.match(body, /### PowerShell: top 1 of 2[\s\S]*`scripts\/x\.ps1`/)
+  assert.match(body, /\*\*4\*\* files over threshold: taxonomy-editor 2, scripts 2./)
+  assert.doesNotMatch(body, /PowerShell excluded/)
   assert.match(body, /### TypeScript: top 1 of 2[\s\S]*`taxonomy-editor\/src\/a\.ts`/)
   assert.doesNotMatch(body, /b\.ts/)
 })
 
-test('t/1570: an open PowerShell refactor issue stays open; a resolved TypeScript one still closes', () => {
+test('t/2214: a .psm1 row is listed too when the PowerShell table shows more rows', () => {
+  const repo = mkdtempSync(join(tmpdir(), 'cxr-'))
+  const put = (rel, obj) => { const f = join(repo, rel); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, JSON.stringify(obj)) }
+  put('scripts/complexity-baseline.json', { __meta__: {}, 'x.ps1': { max: 99, countOver: 4 }, 'm.psm1': { max: 50, countOver: 1 } })
+  const writes = []
+  const run = args => {
+    const i = args.indexOf('--input')
+    if (i >= 0) writes.push({ method: args[args.indexOf('-X') + 1], path: args.find(a => a.startsWith('repos/')), payload: JSON.parse(readFileSync(args[i + 1], 'utf-8')) })
+    return ''
+  }
+  const origLog = console.log
+  console.log = () => {}
+  try { report({ repoRoot: repo, top: 5, dryRun: false, run }) } finally { console.log = origLog; rmSync(repo, { recursive: true, force: true }) }
+  const body = writes.find(w => w.method === 'POST' && w.payload.title === REPORT_TITLE).payload.body
+  assert.match(body, /`scripts\/x\.ps1`/)
+  assert.match(body, /`scripts\/m\.psm1`/)
+})
+
+test('t/2214: an open PowerShell refactor issue stays open while its file is baselined; resolved files still close', () => {
   const writes = runReport([
     { number: 1, title: issueTitle('scripts/x.ps1') },
     { number: 2, title: issueTitle('scripts/m.psm1') },
