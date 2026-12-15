@@ -116,7 +116,7 @@ describe('forTopic of an id that is not in the list', () => {
 
   it.each(['missing-topic', 'constructor', '__proto__', 'toString', '', 'AI-POLICY', 'ai-policy '])('refuses %j with unknown_topic and never returns the default', (id) => {
     expect(registry.has(id)).toBe(false);
-    expect(() => registry.forTopic(id)).toThrow(expect.objectContaining({ code: UNKNOWN_TOPIC_CODE }));
+    expect(() => registry.forTopic(id)).toThrow(expect.objectContaining({ code: UNKNOWN_TOPIC_CODE, httpStatus: 404 }));
   });
 
   it('the refusal carries a fixed message and never the raw id', () => {
