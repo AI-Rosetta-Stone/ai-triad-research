@@ -45,6 +45,7 @@ function Resolve-RSPackPath {
         Intent Read: every link on the way is followed and the result must lie inside the real pack root; a link that stays inside is allowed.
         Intent Write: any symbolic link, junction or other reparse point below the pack root, including the file itself, is REFUSED, so a save can never write through a link.
         A file that does not exist yet resolves to its place under the real root. A DANGLING link (its target is missing) counts as a link: a write refuses it and a read is root-checked on where it points.
+        A cloud-sync folder (OneDrive and similar placeholders are reparse points) is therefore REFUSED on a write; keep a pack outside one, rather than loosening the check.
         Returns the path to open; it never opens or creates anything, so a link made between this check and the open is not seen (the same window every check-then-open has); callers keep the pack folder to the operator.
     #>
     [CmdletBinding()]
