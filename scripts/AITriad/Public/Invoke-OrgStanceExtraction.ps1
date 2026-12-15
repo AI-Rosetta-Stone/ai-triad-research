@@ -368,6 +368,8 @@ function Invoke-OrgStanceExtraction {
             try {
                 Import-Module $using:ModulePath -Force -WarningAction SilentlyContinue -ErrorAction Stop
                 Import-Module $using:EnrichPath -Force -WarningAction SilentlyContinue -ErrorAction Stop
+                # t/2095: re-importing AIEnrich -Force drops the logger AITriad registered; register it again (the block is made in AITriad's scope).
+                Set-AIDefaultCallLogger -Logger (& (Get-Module AITriad) { { param($RetryCount, $Status, $Context) Write-AICallLogFromContext -RetryCount $RetryCount -Status $Status -Context $Context } })
             } catch {
                 $FailBag.Add("$($item.OrgId)::$($item.SourceId): module import failed in parallel runspace: $($_.Exception.Message)")
                 $Done = [System.Threading.Interlocked]::Increment($CompRef)
