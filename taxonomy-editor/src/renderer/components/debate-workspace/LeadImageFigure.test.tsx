@@ -1,0 +1,49 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+import { describe, it, expect } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import type { LeadImage } from '@lib/debate/leadImageCredit';
+import { LeadImageFigure, creditParts } from './LeadImageFigure';
+
+const li: LeadImage = {
+  source: 'openverse', openverse_id: 'x1', title: 'Policy workshop', creator: 'Data Innovation', creator_url: 'https://example.org/c',
+  license: 'by', license_version: '2.0', license_url: 'https://creativecommons.org/licenses/by/2.0/', landing_url: 'https://example.org/p',
+  query: 'ai policy', matched_terms: ['ai', 'policy'], alt: 'A panel at a policy workshop', content_type: 'image/jpeg', bytes: 1000,
+  width: 1024, height: 681, sha256: 'a'.repeat(64), blob_key: 'debate-d1.lead.jpg', stored_at: '2026-12-15T00:00:00.000Z',
+};
+
+describe('LeadImageFigure (t/2276)', () => {
+  it('renders the image with the stored alt and size, and the credit with its parts as external anchors', () => {
+    render(<LeadImageFigure leadImage={li} src="data:image/jpeg;base64,AAAA" />);
+    const img = screen.getByRole('img', { name: 'A panel at a policy workshop' });
+    expect(img).toHaveAttribute('width', '1024');
+    expect(img).toHaveAttribute('height', '681');
+    const caption = screen.getByTestId('debate-lead-image').querySelector('figcaption')!;
+    expect(caption.textContent).toContain('Cropped for display.');
+    const links = [...caption.querySelectorAll('a')];
+    expect(links.map(a => a.textContent)).toEqual(['“Policy workshop”', 'Data Innovation', 'CC BY 2.0']);
+    for (const a of links) { expect(a).toHaveAttribute('target', '_blank'); expect(a).toHaveAttribute('rel', 'noopener noreferrer'); }
+    expect(links[2]).toHaveAttribute('href', 'https://creativecommons.org/licenses/by/2.0/');
+  });
+
+  it('renders nothing without a lead_image or without bytes', () => {
+    const { container, rerender } = render(<LeadImageFigure leadImage={undefined} src="data:x" />);
+    expect(container).toBeEmptyDOMElement();
+    rerender(<LeadImageFigure leadImage={li} src={null} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('collapses the whole figure, caption included, when the image fails to load', () => {
+    const { container } = render(<LeadImageFigure leadImage={li} src="data:image/jpeg;base64,AAAA" />);
+    fireEvent.error(screen.getByRole('img'));
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('never loses credit text when a label is not found', () => {
+    const parts = creditParts('Photo by Ann.', [{ label: 'Bob', url: 'https://x.org' }, { label: 'Ann', url: 'https://y.org' }]);
+    const { container } = render(<>{parts}</>);
+    expect(container.textContent).toBe('Photo by Ann.');
+    expect(container.querySelectorAll('a')).toHaveLength(1);
+  });
+});
