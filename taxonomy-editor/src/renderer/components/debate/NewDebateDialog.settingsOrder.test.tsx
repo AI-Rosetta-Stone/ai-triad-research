@@ -107,4 +107,18 @@ describe('NewDebateDialog — settings sidebar order (t/4717)', () => {
     const active = within(nav).getByRole('button', { name: 'Voices & audience' });
     expect(active.className).toContain('active');
   });
+
+  // t/2193 (Quality p/57#900): the dialog's audience default is general_public, also after Reset to preset. Reverting Reset's
+  // setLocalAudience(DEFAULT_AUDIENCE) to 'policymakers' passed before.
+  it('Reset to preset returns the audience to the default, general_public (t/2193)', () => {
+    localStorage.removeItem('taxonomy-editor-last-debate-audience');
+    render(<NewDebateDialog onClose={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: /change voices/i }));
+    const select = document.getElementById('ndd-settings-audience') as HTMLSelectElement;
+    expect(select.value).toBe('general_public');
+    fireEvent.change(select, { target: { value: 'industry_leaders' } });
+    expect(select.value).toBe('industry_leaders');
+    fireEvent.click(screen.getByRole('button', { name: /reset to preset/i }));
+    expect((document.getElementById('ndd-settings-audience') as HTMLSelectElement).value).toBe('general_public');
+  });
 });
