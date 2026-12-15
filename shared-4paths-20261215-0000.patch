@@ -1,0 +1,65 @@
+diff --git a/scripts/AITriad/AITriad.psd1 b/scripts/AITriad/AITriad.psd1
+index 0de36cf22..18b36abc2 100644
+--- a/scripts/AITriad/AITriad.psd1
++++ b/scripts/AITriad/AITriad.psd1
+@@ -16,6 +16,7 @@
+         'Clear-AICallLog'   # t/3241 — AI Call Log core (rotate/clear)
+         'Get-AICallLog'     # t/3243 — AI Call Log reader (filterable, pipeline)
+         'Show-AICallLog'    # t/3244 — AI Call Log HTML viewer (sortable/filterable)
++        'Get-TopicSchemaListNote'
+         'Get-Tax'
+         'Update-TaxEmbeddings'
+         'Import-AITriadDocument'
+diff --git a/scripts/AITriad/Private/TopicManifest.ps1 b/scripts/AITriad/Private/TopicManifest.ps1
+index b4405c292..4b2316f3d 100644
+--- a/scripts/AITriad/Private/TopicManifest.ps1
++++ b/scripts/AITriad/Private/TopicManifest.ps1
+@@ -45,9 +45,26 @@ function Test-TopicManifest {
+ 
+ function Get-TopicSchemaListNote {
+     # Test-Json reports every schema record from PowerShell 7.6 on; 7.4 and 7.5 may stop at the first, so a one-problem list there is not "only one problem" (TL t/2212, p/37#1333).
++    # Delegates to RosettaStone's Get-RSSchemaListNote to avoid duplication (t/2213).
+     [CmdletBinding()]
+     [OutputType([string])]
+     param([version]$Version = $PSVersionTable.PSVersion)
++    # Import the RosettaStone module if not yet loaded (Import-AITriadPlatformModule runs at module import time)
++    if (-not (Get-Command Get-RSSchemaListNote -ErrorAction SilentlyContinue)) {
++        # Try to load RosettaStone from the standard location (same logic as Import-AITriadPlatformModule)
++        $_roots = Get-AITriadModuleRoot -AITriadDir $PSScriptRoot
++        $_companionDirs = @($_roots.RepoRoot, $_roots.ModuleRoot)
++        $candidates = @($_companionDirs | ForEach-Object { Join-Path $_ 'RosettaStone' 'RosettaStone.psd1' })
++        $path = $candidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
++        if ($path) {
++            Import-Module $path -Global -ErrorAction Stop
++        }
++    }
++    # Call RosettaStone's version (single source of truth)
++    if (Get-Command Get-RSSchemaListNote -ErrorAction SilentlyContinue) {
++        return Get-RSSchemaListNote -Version $Version
++    }
++    # Fallback: return the note directly if RosettaStone is unavailable (should not happen in normal use)
+     if ($Version -lt [version]'7.6') { return ' (PowerShell 7.4 and 7.5 may report only the first schema problem; 7.6 and later list them all)' }
+     ''
+ }
+diff --git a/scripts/RosettaStone/RosettaStone.psd1 b/scripts/RosettaStone/RosettaStone.psd1
+index 32ac61a5a..7b8231f75 100644
+--- a/scripts/RosettaStone/RosettaStone.psd1
++++ b/scripts/RosettaStone/RosettaStone.psd1
+@@ -13,6 +13,7 @@
+ 
+     # Every exported name carries the RS noun prefix (TL t/1948#5) and none names the AI topic (a test pins both).
+     FunctionsToExport = @(
++        'Get-RSSchemaListNote'
+         'New-RSTopicContext'
+         'Resolve-RSTopicContext'
+         'Test-RSTaxonomyDir'
+diff --git a/scripts/RosettaStone/RosettaStone.psm1 b/scripts/RosettaStone/RosettaStone.psm1
+index 97f6bdf48..1c8d54d23 100644
+--- a/scripts/RosettaStone/RosettaStone.psm1
++++ b/scripts/RosettaStone/RosettaStone.psm1
+@@ -31,4 +31,4 @@ foreach ($_dir in 'Private', 'Public') {
+     }
+ }
+ 
+-Export-ModuleMember -Function 'New-RSTopicContext', 'Resolve-RSTopicContext', 'Test-RSTaxonomyDir', 'Test-RSTopicManifest', 'Update-RSTaxEmbeddings', 'Use-RSTopic'
++Export-ModuleMember -Function 'Get-RSSchemaListNote', 'New-RSTopicContext', 'Resolve-RSTopicContext', 'Test-RSTaxonomyDir', 'Test-RSTopicManifest', 'Update-RSTaxEmbeddings', 'Use-RSTopic'

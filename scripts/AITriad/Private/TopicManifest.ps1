@@ -45,11 +45,12 @@ function Test-TopicManifest {
 
 function Get-TopicSchemaListNote {
     # Test-Json reports every schema record from PowerShell 7.6 on; 7.4 and 7.5 may stop at the first, so a one-problem list there is not "only one problem" (TL t/2212, p/37#1333).
+    # Delegates to RosettaStone's Get-RSSchemaListNote to avoid duplication (t/2213).
+    # RosettaStone is loaded at AITriad import time via Import-AITriadPlatformModule, so this wrapper is safe (no fallback needed).
     [CmdletBinding()]
     [OutputType([string])]
     param([version]$Version = $PSVersionTable.PSVersion)
-    if ($Version -lt [version]'7.6') { return ' (PowerShell 7.4 and 7.5 may report only the first schema problem; 7.6 and later list them all)' }
-    ''
+    return Get-RSSchemaListNote -Version $Version
 }
 
 function Read-TopicManifest {
