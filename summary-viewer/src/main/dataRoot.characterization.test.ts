@@ -9,7 +9,6 @@ import os from 'os';
 import path from 'path';
 
 const S = vi.hoisted(() => {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
   const nodeFs = require('fs') as typeof import('fs'); const nodeOs = require('os') as typeof import('os'); const nodePath = require('path') as typeof import('path');
   const tmp = nodeFs.mkdtempSync(nodePath.join(nodeOs.tmpdir(), 't2198-sv-'));
   const root = nodePath.join(tmp, 'repo');
