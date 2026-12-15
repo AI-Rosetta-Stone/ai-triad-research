@@ -77,6 +77,35 @@ Describe 'camps + prefixes parameter (t/1973 slice 8)' -Tag 'unit' {
         $r.MapOld | Should -BeLike "*'acc' is not a camp key or an id prefix of the active topic (camps: red, blue, green)*"
     }
 
+    It 'THROUGH New-OpEd: a prefix reaches the camp it names on a renamed-camp pack (a fresh process, because PowerShell caches a ValidateSet generator''s values)' {
+        $root = script:New-Dir
+        $m = script:Get-Pack
+        $names = @(@('red', 'rd'), @('blue', 'bl'), @('green', 'gr'))
+        for ($i = 0; $i -lt 3; $i++) { $m['camps'][$i]['key'] = $names[$i][0]; $m['camps'][$i]['prefix'] = $names[$i][1]; $m['camps'][$i]['label'] = $names[$i][0].ToUpper() }
+        script:Write-Topic $root $m
+        $module = (Resolve-Path (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1')).Path
+        $script = @'
+param($Module)
+Import-Module $Module -Force -WarningAction SilentlyContinue
+# The step New-OpEd calls first with the camp key: record it and stop (no soul document exists for a renamed camp).
+& (Get-Module AITriad) { function script:Read-OpEdSoul { param($PovKey) throw "SOUL:$PovKey" } }
+foreach ($v in 'bl', 'BL', 'blue', 'BLUE', 'rd') {
+    $msg = try { New-OpEd -Topic 'x' -Pov $v -VoiceOnly -ErrorAction Stop; 'no error' } catch { $_.Exception.Message }
+    "$v=>$(($msg -split "`n")[0])"
+}
+'@
+        $scriptFile = Join-Path $root 'probe.ps1'
+        [System.IO.File]::WriteAllText($scriptFile, $script, [System.Text.UTF8Encoding]::new($false))
+        $old = $env:AI_TRIAD_DATA_ROOT
+        $env:AI_TRIAD_DATA_ROOT = $root
+        try { $out = @(& pwsh -NoProfile -File $scriptFile $module 2>&1 | ForEach-Object { "$_" }) } finally { $env:AI_TRIAD_DATA_ROOT = $old }
+        ($out -join "`n") | Should -BeLike '*bl=>*SOUL:blue*'
+        ($out -join "`n") | Should -BeLike '*BL=>*SOUL:blue*'
+        ($out -join "`n") | Should -BeLike '*blue=>*SOUL:blue*'
+        ($out -join "`n") | Should -BeLike '*BLUE=>*SOUL:blue*' -Because 'a key in any case reaches the manifest key (keys are lower case by the schema)'
+        ($out -join "`n") | Should -BeLike '*rd=>*SOUL:red*'
+    }
+
     It 'a camp key wins over another camp''s prefix' {
         $root = script:New-Dir
         $m = script:Get-Pack
@@ -108,6 +137,25 @@ Describe 'camps + prefixes parameter (t/1973 slice 8)' -Tag 'unit' {
         }
         $r.None | Should -Be @('accelerationist', 'safetyist', 'skeptic', 'acc', 'saf', 'skp')
         $r.Bad | Should -Be @('accelerationist', 'safetyist', 'skeptic', 'acc', 'saf', 'skp')
+    }
+
+    It 'the prefix read is quiet too: under a fallback manifest the generator writes no warning and the next ordinary read writes it once' {
+        $none = script:New-Dir
+        $r = InModuleScope AITriad -Parameters @{ N = $none } {
+            param($N)
+            $script:TopicManifestReadCache = @{}; $script:TopicNodePrefixCache = @{}
+            $script:TopicManifestReadWarned = [System.Collections.Generic.HashSet[string]]::new()
+            $script:TopicReadPending.Clear()
+            Mock Get-DataRoot { $N }
+            $viaGenerator = @((New-Object AITriadCampOrPrefixValues).GetValidValues() 3>&1 | Where-Object { $_ -is [System.Management.Automation.WarningRecord] })
+            $first = @(Get-TopicNodePrefixMap 3>&1 | Where-Object { $_ -is [System.Management.Automation.WarningRecord] })
+            $second = @(Get-TopicNodePrefixMap 3>&1 | Where-Object { $_ -is [System.Management.Automation.WarningRecord] })
+            @{ Generator = $viaGenerator.Count; First = $first.Count; Second = $second.Count; Quiet = $script:TopicReadQuiet }
+        }
+        $r.Generator | Should -Be 0
+        $r.First | Should -Be 1
+        $r.Second | Should -Be 0
+        $r.Quiet | Should -BeFalse -Because 'the quiet flag is reset after the read'
     }
 
     It 'a failing manifest read names the cause and never gives an empty set' {
