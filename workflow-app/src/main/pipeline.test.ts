@@ -11,7 +11,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { BUILTIN_AI_CONTEXT, createTopicContext } from '../../../lib/topic/index.js';
-import { buildCommitMessage, campOptions, getPipelineSteps, PIPELINE_STEPS, planPush, markEmbeddingsWrittenForTest, povFiles, restoreEmbeddingsFile, restoreEmbeddingsIfAbandoned, recordDataStep, resetPipelineState, runGitCommit, runGitPush } from './pipeline';
+import { buildCommitMessage, campOptions, getDataRoot, getPipelineSteps, PIPELINE_STEPS, planPush, markEmbeddingsWrittenForTest, povFiles, resetDataRootWarnings, restoreEmbeddingsFile, restoreEmbeddingsIfAbandoned, recordDataStep, resetPipelineState, runGitCommit, runGitPush } from './pipeline';
 
 const BASE = { surfaces: ['summaries'], runId: 'r1', commitSummary: 'did it', baselineAt: '2026-10-04T00:00:00.000Z' };
 
@@ -168,6 +168,79 @@ describe('a non-AI topic reaches the record, commit, push and abandon paths (t/2
     markEmbeddingsWrittenForTest();
     expect(restoreEmbeddingsIfAbandoned(other, repo)).toBe(true);
     expect(fs.readFileSync(path.join(repo, 'taxonomy/Other/embeddings.json'), 'utf8')).toBe('old');
+  });
+});
+
+describe('getDataRoot: AI_TRIAD_DATA_ROOT wins over .aitriad.json (t/2226)', () => {
+  let base: string;
+  let proj: string;
+  let cfgRoot: string;
+  let envRoot: string;
+  let warns: string[];
+  const warn = (m: string) => { warns.push(m); };
+
+  beforeEach(() => {
+    base = fs.mkdtempSync(path.join(os.tmpdir(), 'wf-root-'));
+    proj = path.join(base, 'proj');
+    cfgRoot = path.join(base, 'cfg-data');
+    envRoot = path.join(base, 'env-data');
+    for (const d of [proj, cfgRoot, envRoot]) fs.mkdirSync(d, { recursive: true });
+    warns = [];
+    resetDataRootWarnings();
+  });
+  afterEach(() => { fs.rmSync(base, { recursive: true, force: true }); });
+  const writeConfig = (dataRoot: string) => fs.writeFileSync(path.join(proj, '.aitriad.json'), JSON.stringify({ data_root: dataRoot }));
+
+  it('both set and different: the variable wins, with one WARN naming both roots and the winner', () => {
+    writeConfig(cfgRoot);
+    expect(getDataRoot({ AI_TRIAD_DATA_ROOT: envRoot }, proj, warn)).toBe(envRoot);
+    expect(warns).toHaveLength(1);
+    expect(warns[0]).toContain(envRoot);
+    expect(warns[0]).toContain(cfgRoot);
+    expect(warns[0]).toMatch(/using AI_TRIAD_DATA_ROOT/);
+  });
+
+  it('the WARN is printed once per process for one (variable, config) pair, and again for a different pair', () => {
+    writeConfig(cfgRoot);
+    for (let i = 0; i < 7; i++) expect(getDataRoot({ AI_TRIAD_DATA_ROOT: envRoot }, proj, warn)).toBe(envRoot);
+    expect(warns).toHaveLength(1);
+    const other = path.join(base, 'env-data-2');
+    fs.mkdirSync(other);
+    getDataRoot({ AI_TRIAD_DATA_ROOT: other }, proj, warn);
+    getDataRoot({ AI_TRIAD_DATA_ROOT: other }, proj, warn);
+    expect(warns).toHaveLength(2);
+  });
+
+  it('Windows: the same folder in a different letter case is the same folder (no WARN); on Linux it is a different one', () => {
+    writeConfig(cfgRoot);
+    const swapped = cfgRoot.toUpperCase();
+    expect(getDataRoot({ AI_TRIAD_DATA_ROOT: swapped }, proj, warn, 'win32')).toBe(swapped);
+    expect(warns).toEqual([]);
+    getDataRoot({ AI_TRIAD_DATA_ROOT: swapped }, proj, warn, 'linux');
+    expect(warns).toHaveLength(1);
+  });
+
+  it('both set and the same folder: the variable wins, no WARN', () => {
+    writeConfig(envRoot);
+    expect(getDataRoot({ AI_TRIAD_DATA_ROOT: envRoot }, proj, warn)).toBe(envRoot);
+    expect(warns).toEqual([]);
+  });
+
+  it('only the variable: it is used, no WARN, even when the config names a folder that does not exist', () => {
+    writeConfig(path.join(base, 'missing'));
+    expect(getDataRoot({ AI_TRIAD_DATA_ROOT: envRoot }, proj, warn)).toBe(envRoot);
+    expect(warns).toEqual([]);
+  });
+
+  it('only the config: its folder, no WARN', () => {
+    writeConfig(cfgRoot);
+    expect(getDataRoot({}, proj, warn)).toBe(cfgRoot);
+    expect(warns).toEqual([]);
+  });
+
+  it('neither: the sibling ai-triad-data folder, no WARN', () => {
+    expect(getDataRoot({}, proj, warn)).toBe(path.resolve(proj, '..', 'ai-triad-data'));
+    expect(warns).toEqual([]);
   });
 });
 
