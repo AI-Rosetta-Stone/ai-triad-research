@@ -3,10 +3,6 @@
     "threshold": 15,
     "scan": "src"
   },
-  "src/main/fileIO.ts": {
-    "max": 32,
-    "countOver": 3
-  },
   "src/renderer/components/DocumentPane.tsx": {
     "max": 30,
     "countOver": 2
