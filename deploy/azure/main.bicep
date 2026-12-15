@@ -1844,15 +1844,10 @@ resource kvRoleAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' =
 
 var blobDataContributorRoleId = 'ba92f5b4-2d11-453d-a403-e96b0029c9fe'
 
-resource blobRoleAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  scope: storageAccount
-  name: guid(storageAccount.id, containerApp.id, blobDataContributorRoleId)
-  properties: {
-    principalId: containerApp.identity.principalId
-    principalType: 'ServicePrincipal'
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', blobDataContributorRoleId)
-  }
-}
+// t/2186 step 2: the PROD app's ACCOUNT-scope Blob Data Contributor assignment (once declared here as blobRoleAssignment, name
+// guid(storageAccount.id, containerApp.id, blobDataContributorRoleId)) is removed from the template. The prod app reaches its four
+// containers through the container-scoped assignments below. ARM incremental deploys do not delete a removed resource: the live
+// assignment is deleted by the Owner login after the release (deploy/azure/runbooks/storage-role-narrowing-step2.md).
 
 // Staging blob access scoped to staging-specific containers only (H5).
 // Prevents staging from reading/writing production user data.
@@ -1927,9 +1922,9 @@ resource blobRoleAssignmentStagingOverlayState 'Microsoft.Authorization/roleAssi
 // ── t/2186 step 1 (Security p/249#294): ADDITIVE container-scoped data roles ──
 // Why: the prod app and the deploy identity hold Storage Blob Data Contributor (and the deploy identity File Data
 // Privileged Reader) at ACCOUNT scope, which reaches every container, including the staging-* ones and any future one.
-// This step ADDS the narrow assignments and removes nothing: the account-scope assignments (blobRoleAssignment above, and
-// the deploy identity's, which are not in this template) stay until step 2, a separate T2 with its own what-if line, after
-// a smoke on the narrower set. Prod uses exactly four containers (analytics, brief-exports, community, user-content);
+// Step 1 ADDED the narrow assignments and removed nothing; step 2 (the block above, runbooks/storage-role-narrowing-step2.md)
+// removes the prod app's account-scope assignment from the template (the deploy identity's two account-scope roles were never
+// in this template and are deleted by hand). Prod uses exactly four containers (analytics, brief-exports, community, user-content);
 // the overlay-state and poll-coordination names in baseEnv point at containers that do not exist in prod.
 // The deploy identity needs only READ on the eight containers that Invoke-BlobContainerGateCheck.ps1 checks after a deploy
 // (`az storage container show --auth-mode login`, deploy-azure.yml); no workflow reads or writes blob or file contents

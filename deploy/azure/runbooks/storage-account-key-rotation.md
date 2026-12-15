@@ -50,3 +50,10 @@ Before and after, for each app: replica health, `/readyz`, the mount listing (`a
 ## Disabling shared-key access
 
 Not possible today: the Container Apps Azure Files mounts require the account key. It would need either an identity-based way to mount (not available for Container Apps Azure Files as far as this page's author knows; not verified against current documentation) or moving the data off Azure Files. Until then the container separation protects against role grants and named reads, not against the key (Security, t/2178#17).
+
+## Additions from Security's read (t/2186, p/249#294 to #303)
+
+- **A key in an `az` argument is visible in the process list.** Run any command that carries a key from an unshared session, and read the key inside the command (`$(az storage account keys list ...)`), never paste it. Prefer the script-with-try/finally form above; the key lives only in a variable.
+- **List the SAS users before step 4.** An account-key-signed SAS token is invalidated when its key is regenerated. Before regenerating key1, list what issues or holds SAS tokens for this account (the app, scripts, any person) and move them off key1 first.
+- **Compromise variant.** If the key is believed exposed, do not do the two-key swap: regenerate BOTH keys back to back (`--key key1`, then `--key key2`) and accept the mount outage; then redeploy staging and prod and update the external `taxonomy-data` registration with the new key at once. Record the time of each step.
+- **Alerting on `listKeys`.** An alert on `Microsoft.Storage/storageAccounts/listKeys/action` by anyone but the deploy identity is NOT cheap to build here from the Activity Log alone (the deploy runs it three times per release, and the Owner login's use is legitimate); if wanted, it needs an Activity Log alert rule with a caller filter, tracked as its own ticket. Until then the Activity Log query above is the check.
