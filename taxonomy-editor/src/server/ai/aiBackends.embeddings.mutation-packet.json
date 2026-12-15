@@ -1,0 +1,15 @@
+{
+  "id": "g2239-embeddings",
+  "file": "taxonomy-editor/src/server/ai/aiBackends.embeddings.ts",
+  "function": "range",
+  "qname": "range",
+  "startLine": 32,
+  "endLine": 698,
+  "cc": 10,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/2239",
+  "issue": 1,
+  "fileBaseline": [],
+  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run src/server/__tests__/accessControl.test.ts src/server/__tests__/aiBackendsQueryEmbedding.test.ts src/server/__tests__/aiBackendsUpdateNodeEmbeddings.test.ts src/server/__tests__/anonAiRoutes.test.ts src/server/__tests__/anonDebateGate.test.ts src/server/__tests__/anonDebateIpCap.test.ts src/server/__tests__/anonDebateLimits.test.ts src/server/__tests__/anonDebateLimitsHttp.test.ts src/server/__tests__/anonEmbeddingStrip.test.ts src/server/__tests__/anonGetAllowlistDrift.test.ts src/server/__tests__/anonRouteDecision.test.ts src/server/__tests__/autoServerDump.test.ts src/server/__tests__/communityDebatePublicAdditions.test.ts src/server/__tests__/communityDebatePublicShape.test.ts src/server/__tests__/communityGlossaryCardsGet.test.ts src/server/__tests__/debateAllowlistKeepSet.test.ts src/server/__tests__/debateAnonAllowlist.test.ts src/server/__tests__/debateKeepAllowlist.test.ts src/server/__tests__/embeddingHealth.test.ts src/server/__tests__/embeddingsCache.test.ts src/server/__tests__/embeddingsChunkYield.test.ts src/server/__tests__/embeddingsLoad.test.ts src/server/__tests__/embeddingsPerChunkTimeout.test.ts src/server/__tests__/embeddingsProbe.test.ts src/server/__tests__/embeddingWorkerOffload.test.ts src/server/__tests__/embeddingWorkerPoolSize.test.ts src/server/__tests__/entitySimilarity.test.ts src/server/__tests__/fallbackWarnLogging.test.ts src/server/__tests__/freeTier.test.ts src/server/__tests__/githubApiRawBinaryFetch.test.ts src/server/__tests__/glossaryRoutes.test.ts src/server/__tests__/inquiryOneOnnxSession.test.ts src/server/__tests__/onnxOneSessionPerProcess.test.ts src/server/__tests__/publicShare.test.ts src/server/__tests__/readyz.test.ts src/server/__tests__/readyzForceResolvesFalse.test.ts src/server/__tests__/relevantNodesPool.test.ts src/server/__tests__/relevantNodesRealEmbedParity.test.ts src/server/__tests__/routeTable.test.ts src/server/__tests__/searchAnonymousTavily.test.ts src/server/__tests__/searchGroundingQuota.test.ts src/server/__tests__/searchKeyRotation.test.ts src/server/__tests__/syntheticEmbeddingsCache.test.ts src/server/__tests__/taxonomyEtagIfMatch.test.ts src/server/__tests__/taxonomyGetResponseCache.test.ts src/server/__tests__/taxonomyGroundingWiring.test.ts src/server/__tests__/taxonomyPovTagsAdminGate.test.ts src/server/__tests__/workerPoolShedToken.test.ts src/server/__tests__/writeRateLimit.test.ts src/server/__tests__/aiBackendsComputeEmbeddings.characterization.test.ts"
+}
