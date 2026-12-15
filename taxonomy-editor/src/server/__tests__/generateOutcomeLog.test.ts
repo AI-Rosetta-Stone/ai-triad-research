@@ -8,7 +8,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const { infoMock, warnMock } = vi.hoisted(() => ({ infoMock: vi.fn(), warnMock: vi.fn() }));
 vi.mock('../logger.js', () => ({ log: { api: { info: infoMock, warn: warnMock, error: vi.fn() } } }));
 
-import { classify429, logGenerateOutcome } from '../ai/generateOutcomeLog.js';
+import { classify429, classifyError, logGenerateOutcome } from '../ai/generateOutcomeLog.js';
 
 beforeEach(() => { infoMock.mockClear(); warnMock.mockClear(); });
 
@@ -56,5 +56,19 @@ describe('t/4410 — logGenerateOutcome', () => {
   it('never logs the error message itself (it can echo prompt fragments)', () => {
     logGenerateOutcome({ model: 'm', backend: 'gemini', retryCount: 0, err: new Error('400 bad request: PROMPT-FRAGMENT-xyz') });
     expect(JSON.stringify(warnMock.mock.calls[0])).not.toContain('PROMPT-FRAGMENT-xyz');
+  });
+});
+
+describe('t/2237 — classifyError', () => {
+  it('an AbortError is aborted (generateText rethrows it before logging, other callers may log it)', () => {
+    expect(classifyError(Object.assign(new Error('The operation was aborted'), { name: 'AbortError' }))).toEqual({ errorClass: 'aborted', httpStatus: undefined });
+  });
+  it('the status code wins over the message, and a bare status field counts', () => {
+    expect(classifyError(Object.assign(new Error('timeout'), { status: 503 }))).toEqual({ errorClass: 'http_5xx', httpStatus: 503 });
+    expect(classifyError(Object.assign(new Error('x'), { statusCode: 404 }))).toEqual({ errorClass: 'http_4xx', httpStatus: 404 });
+  });
+  it('null, a string and an unknown shape never throw', () => {
+    expect(classifyError(null).errorClass).toBe('error');
+    expect(classifyError('boom').errorClass).toBe('error');
   });
 });
