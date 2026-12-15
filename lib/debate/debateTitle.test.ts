@@ -528,6 +528,11 @@ describe('one rewrite call for a draft over 60 (t/2218)', () => {
     expect((await draftDebateTitle(j))?.title).toBe(cutTitle(LONG));
     expect(j.warn).toHaveBeenCalledTimes(1);
   });
+  it('a hard (fallback) cut at a word boundary still strips the dangling connective (RefactorerComplex p/396#47)', () => {
+    const cut = cutTitle('Open weights and the case for ' + 'x'.repeat(40), true);
+    expect(cut).toBe('Open weights and the case');
+    expect(endsOnConnective(cut)).toBe(false);
+  });
   it('a title ending on "vs." is stripped at the cut (Quality p/132#355, optional)', () => {
     const cut = cutTitle('a'.repeat(30) + ' ' + 'b'.repeat(22) + ' vs. ' + 'c'.repeat(40));
     expect(cut).toBe('a'.repeat(30) + ' ' + 'b'.repeat(22));
