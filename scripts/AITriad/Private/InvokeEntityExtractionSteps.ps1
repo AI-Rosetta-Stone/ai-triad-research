@@ -530,8 +530,6 @@ function Invoke-EntityProposalExtraction {
         $WorkItems | ForEach-Object -Parallel {
             Import-Module $using:ModulePath -Force -WarningAction SilentlyContinue
             Import-Module $using:EnrichPath -Force -WarningAction SilentlyContinue
-            # t/2095: re-importing AIEnrich -Force drops the logger AITriad registered; register it again (the block is made in AITriad's scope).
-            Set-AIDefaultCallLogger -Logger (& (Get-Module AITriad) { { param($RetryCount, $Status, $Context) Write-AICallLogFromContext -RetryCount $RetryCount -Status $Status -Context $Context } })
             $Defs = $using:FnDefs
             foreach ($fn in $Defs.Keys) { Set-Item -Path "function:global:$fn" -Value ([scriptblock]::Create($Defs[$fn])) }
             $RawBag   = $using:RawResults

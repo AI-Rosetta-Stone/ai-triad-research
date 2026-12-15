@@ -257,8 +257,6 @@ function Invoke-AphorismBatch {
     $NodesToProcess | ForEach-Object -Parallel {
         Import-Module $using:ModulePath -Force -WarningAction SilentlyContinue
         Import-Module $using:EnrichPath -Force -WarningAction SilentlyContinue
-        # t/2095: re-importing AIEnrich -Force drops the logger AITriad registered; register it again (the block is made in AITriad's scope).
-        Set-AIDefaultCallLogger -Logger (& (Get-Module AITriad) { { param($RetryCount, $Status, $Context) Write-AICallLogFromContext -RetryCount $RetryCount -Status $Status -Context $Context } })
         $Item        = $_
         $GenBag      = $using:Generated
         $FailBag     = $using:Failed
