@@ -38,13 +38,16 @@ Describe 'DataRootIsolation helper (t/2238)' -Tag 'unit' {
     }
     It 'Enter-IsolatedDataRoot points the variables at a new temp directory, and Exit restores them and removes it' {
         $before = $env:AI_TRIAD_DATA_ROOT
+        $beforeSources = $env:AI_TRIAD_SOURCES_ROOT
         $iso = Enter-IsolatedDataRoot
         try {
             $env:AI_TRIAD_DATA_ROOT | Should -Be $iso
+            $env:AI_TRIAD_SOURCES_ROOT | Should -Be (Join-Path $iso 'sources')
             Test-Path (Join-Path $iso 'taxonomy/Origin') | Should -BeTrue
             { Assert-PathUnderRoot -Path $iso -Root ([System.IO.Path]::GetTempPath()) } | Should -Not -Throw
         } finally { Exit-IsolatedDataRoot }
         $env:AI_TRIAD_DATA_ROOT | Should -Be $before
+        $env:AI_TRIAD_SOURCES_ROOT | Should -Be $beforeSources -Because 'the sources root is restored too, not left pointing at a deleted directory'
         Test-Path $iso | Should -BeFalse
     }
     It 'Assert-DataRootIsolated passes inside the isolation and FAILS CLOSED when the data root is not the isolation root' {
@@ -58,6 +61,41 @@ Describe 'DataRootIsolation helper (t/2238)' -Tag 'unit' {
             $env:AI_TRIAD_DATA_ROOT = $other
             try { { Assert-DataRootIsolated -Root $iso } | Should -Throw '*REFUSED (t/2238)*' } finally { $env:AI_TRIAD_DATA_ROOT = $saved }
         } finally { Exit-IsolatedDataRoot }
+    }
+
+    # The incident's mode: ONE of the two functions resolves outside because its mock did not take while the other is fine. Each half must fail closed on its own.
+    It 'Assert-DataRootIsolated FAILS CLOSED when only Get-TaxonomyDir resolves outside the isolation root' {
+        Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
+        $iso = Enter-IsolatedDataRoot
+        try {
+            $outside = Join-Path ([System.IO.Path]::GetTempPath()) "isotest-outside-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+            Mock Get-TaxonomyDir { $outside } -ModuleName AITriad
+            { Assert-DataRootIsolated -Root $iso } | Should -Throw "*REFUSED (t/2238)*Get-TaxonomyDir*"
+        } finally { Exit-IsolatedDataRoot }
+    }
+    It 'Assert-DataRootIsolated FAILS CLOSED when only Get-DataRoot resolves outside the isolation root' {
+        Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
+        $iso = Enter-IsolatedDataRoot
+        try {
+            $outside = Join-Path ([System.IO.Path]::GetTempPath()) "isotest-outside-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+            $inside = Join-Path $iso 'taxonomy/Origin'
+            Mock Get-DataRoot { $outside } -ModuleName AITriad
+            Mock Get-TaxonomyDir { $inside } -ModuleName AITriad
+            { Assert-DataRootIsolated -Root $iso } | Should -Throw "*REFUSED (t/2238)*Get-DataRoot*"
+        } finally { Exit-IsolatedDataRoot }
+    }
+    It 'Assert-PathUnderRoot resolves a relative root and a path with .. segments before it compares' {
+        $saved = [System.Environment]::CurrentDirectory
+        [System.Environment]::CurrentDirectory = [System.IO.Path]::GetTempPath()
+        try {
+            { Assert-PathUnderRoot -Path (Join-Path ([System.IO.Path]::GetTempPath()) 'rel-root/a/../b.json') -Root 'rel-root' } | Should -Not -Throw
+            { Assert-PathUnderRoot -Path (Join-Path ([System.IO.Path]::GetTempPath()) 'rel-root/../other.json') -Root 'rel-root' } | Should -Throw '*REFUSED (t/2238)*'
+        } finally { [System.Environment]::CurrentDirectory = $saved }
+    }
+    It 'Assert-PathUnderRoot compares without case on Windows and macOS' {
+        if (-not ($IsWindows -or $IsMacOS)) { Set-ItResult -Skipped -Because 'case-sensitive file system'; return }
+        $root = Join-Path ([System.IO.Path]::GetTempPath()) 'IsoCase'
+        { Assert-PathUnderRoot -Path ($root.ToLowerInvariant() + '/a.json') -Root $root } | Should -Not -Throw
     }
 }
 
