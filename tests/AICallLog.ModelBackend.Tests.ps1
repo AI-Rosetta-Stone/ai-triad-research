@@ -110,7 +110,7 @@ Describe 'AI call log: Model, Backend, KeySource (t/4088)' -Tag 'security' {
         }
 
         It 'the writer''s known key variables are exactly AIEnrich''s key-variable map (no drift)' {
-            $writer = InModuleScope AITriad { @($script:AICallLogKeyVars) }
+            $writer = InModuleScope AIEnrich { @($script:AICallLogKeyVars) }
             $enrich = InModuleScope AIEnrich { @($script:AIApiKeyEnvVarMap.Values | ForEach-Object { $_ }) }
             (@($writer | Sort-Object -Unique) -join ',') | Should -Be (@($enrich | Sort-Object -Unique) -join ',')
         }

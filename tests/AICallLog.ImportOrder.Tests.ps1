@@ -6,14 +6,14 @@
 
 <#
 .SYNOPSIS
-    t/150 (TL p/37#25): AI call logging is a property of Invoke-AIApi, whatever the import order.
+    t/150 -> t/2095 (TL t/2088#4): AIEnrich has NO default call-log destination; AITriad registers the AI pack's logger at import.
 .DESCRIPTION
-    AIEnrich registers its own default call logger, so every import order writes EXACTLY ONE log entry
-    per Invoke-AIApi call: AIEnrich alone (analyses/.../run_judge.ps1), AITriad alone, AIEnrich then
-    AITriad (scripts/Invoke-DisagreementTypeBackfill.ps1), and AITriad then AIEnrich. AITriad re-exports
-    Invoke-AIApi, so the backfill script's order resolves it. Invoke-AIByUsage's own logger replaces the
-    default: still one entry. Module state is per process, so each order runs in a child pwsh; HTTP is
-    faked inside the AIEnrich instance that DEFINES the resolved Invoke-AIApi (no network, no spend).
+    A call logs EXACTLY ONE entry whenever the Invoke-AIApi it reaches has a registered logger: AITriad alone, AIEnrich then AITriad
+    (scripts/Invoke-DisagreementTypeBackfill.ps1), and any call made from inside AITriad's scope in every order. AIEnrich ALONE has no logger, so
+    a direct call is REFUSED with an ActionableError and writes nothing; so is a direct call after AITriad THEN a forced AIEnrich import (a new
+    instance, no registration: PA t/2088#6 B), while AITriad's own calls keep logging. Invoke-AIByUsage's own logger replaces the default: still
+    one entry. Module state is per process, so each order runs in a child pwsh; HTTP is faked inside the AIEnrich instance that DEFINES the
+    resolved Invoke-AIApi (no network, no spend).
 #>
 
 BeforeAll {
@@ -35,7 +35,7 @@ switch ($Order) {
   'AITriad-then-AIEnrich' { Import-Module $at -Force -WarningAction SilentlyContinue; Import-Module $ae -Force -WarningAction SilentlyContinue }
 }
 $cmd = Get-Command Invoke-AIApi -ErrorAction SilentlyContinue
-$out = @{ Resolved = [bool]$cmd; Ready = $null; Entries = -1; Tokens = $null }
+$out = @{ Resolved = [bool]$cmd; Ready = $null; Entries = -1; Tokens = $null; Refused = $false }
 if ($cmd) {
     # Fake HTTP + key in EVERY AIEnrich instance: the one defining the resolved command AND AITriad's
     # nested one (they differ when AIEnrich is re-imported after AITriad) -- no network, no spend.
@@ -65,7 +65,8 @@ if ($cmd) {
         $P = @{ Prompt = 'hi'; Model = 'gemini-3.5-flash-lite'; FallbackModels = @(); SkipTokenCheck = $true; WarningAction = 'SilentlyContinue' }
         & (Get-Module AITriad) { param($P) Invoke-AIApi @P } $P | Out-Null
     } else {
-        Invoke-AIApi -Prompt 'hi' -Model 'gemini-3.5-flash-lite' -FallbackModels @() -SkipTokenCheck -WarningAction SilentlyContinue | Out-Null
+        try { Invoke-AIApi -Prompt 'hi' -Model 'gemini-3.5-flash-lite' -FallbackModels @() -SkipTokenCheck -WarningAction SilentlyContinue | Out-Null }
+        catch { $out.Refused = ($_.FullyQualifiedErrorId -eq 'ActionableError' -and $_.Exception.Message -like '*No call logger is registered*') }
     }
     $log = Join-Path $env:AI_TRIAD_DATA_ROOT 'ai-call-log.jsonl'
     $lines = @(if (Test-Path $log) { Get-Content $log | Where-Object { $_ } })   # @() outside: a 1-line file must stay an array
@@ -93,18 +94,28 @@ if ($cmd) {
 
 Describe 'Invoke-AIApi logs exactly once per call in every import order (t/150)' -Tag 'unit' {
 
-    It '<Order>: Invoke-AIApi resolves, Test-AICallLogReady is true, one entry with tokens' -TestCases @(
-        @{ Order = 'AIEnrich-only' }
+    It '<Order>: a direct call logs one entry with tokens where a logger is registered' -TestCases @(
         @{ Order = 'AITriad-only' }
         @{ Order = 'AIEnrich-then-AITriad' }
+    ) {
+        param($Order)
+        $r = Invoke-OrderProbe -Order $Order
+        $r.Resolved | Should -BeTrue -Because 'AITriad re-exports Invoke-AIApi'
+        $r.Entries  | Should -Be 1 -Because 'logging is a property of Invoke-AIApi: never 0 (spend-guard hole), never 2 (double count)'
+        $r.Tokens   | Should -Be '7/3'
+        $r.Refused  | Should -BeFalse
+        $r.Ready    | Should -BeTrue
+    }
+
+    It '<Order>: a direct call is REFUSED, never unlogged and never sent to the AI pack by default, and writes nothing' -TestCases @(
+        @{ Order = 'AIEnrich-only' }
         @{ Order = 'AITriad-then-AIEnrich' }
     ) {
         param($Order)
         $r = Invoke-OrderProbe -Order $Order
-        $r.Resolved | Should -BeTrue -Because 'AITriad re-exports Invoke-AIApi; AIEnrich exports it'
-        $r.Entries  | Should -Be 1 -Because 'logging is a property of Invoke-AIApi: never 0 (spend-guard hole), never 2 (double count)'
-        $r.Tokens   | Should -Be '7/3'
-        if ($Order -ne 'AIEnrich-only') { $r.Ready | Should -BeTrue }
+        $r.Resolved | Should -BeTrue
+        $r.Refused  | Should -BeTrue -Because 'this AIEnrich instance has no registered logger and the call passed none (t/2095)'
+        $r.Entries  | Should -Be 0
     }
 
     It 'Invoke-AIApi called from inside AITriad''s module scope (#4846''s call site) writes exactly one entry, 7/3 — <Order>' -TestCases @(
@@ -124,29 +135,27 @@ Describe 'Invoke-AIApi logs exactly once per call in every import order (t/150)'
     }
 }
 
-Describe 'AIEnrich and AITriad resolve the SAME ai-call-log.jsonl (t/150 root-detection parity)' -Tag 'unit' {
-    # AIEnrich mirrors AITriad.psm1's root detection to run the shared data-root resolver; this is the guard
-    # against those drifting (Quality, #4848). With AI_TRIAD_DATA_ROOT unset, both take the .aitriad.json path.
-    It 'Get-AICallLogPath is identical in both modules, with and without AI_TRIAD_DATA_ROOT' {
+Describe 'ONE call-log writer, in AIEnrich; the log PATH belongs to the AI pack, in AITriad (t/2095, PA t/2088#6 A)' -Tag 'unit' {
+    It 'AIEnrich has no log path of its own, and AITriad names the AI pack''s file under the resolved data root' {
         $child = @'
 param($Repo)
 Import-Module (Join-Path $Repo 'scripts/AITriad/AITriad.psm1') -Force -WarningAction SilentlyContinue
 $nested = (& (Get-Module AITriad) { Get-Command Invoke-AIApi }).ScriptBlock.Module
 $a = & (Get-Module AITriad) { Get-AICallLogPath }
-$e = & $nested { Get-AICallLogPath }
-'T150JSON:' + (@{ AITriad = $a; AIEnrich = $e } | ConvertTo-Json -Compress)
+$e = [bool](& $nested { Get-Command Get-AICallLogPath -ErrorAction SilentlyContinue })
+$w = (& $nested { (Get-Command Write-AIEnrichCallLogEntry).Parameters['Path'].Attributes | Where-Object { $_ -is [System.Management.Automation.ParameterAttribute] } | ForEach-Object { $_.Mandatory } | Select-Object -First 1 })
+'T150JSON:' + (@{ AITriad = $a; EnrichHasPath = $e; PathMandatory = [bool]$w } | ConvertTo-Json -Compress)
 '@
         $f = Join-Path $TestDrive 'parity.ps1'
         Set-Content -LiteralPath $f -Value $child -Encoding utf8
         $prior = $env:AI_TRIAD_DATA_ROOT
         try {
-            foreach ($root in @($null, (Join-Path $TestDrive 'explicit-root'))) {
-                if ($root) { $env:AI_TRIAD_DATA_ROOT = $root } else { Remove-Item Env:AI_TRIAD_DATA_ROOT -ErrorAction SilentlyContinue }
-                $line = & $script:Pwsh -NoProfile -NonInteractive -File $f -Repo $script:Repo 2>$null | Where-Object { "$_" -like 'T150JSON:*' } | Select-Object -Last 1
-                $p = ($line -replace '^T150JSON:', '') | ConvertFrom-Json
-                $p.AIEnrich | Should -Not -BeNullOrEmpty
-                $p.AIEnrich | Should -Be $p.AITriad -Because "both modules must write one log (AI_TRIAD_DATA_ROOT=$root)"
-            }
+            $env:AI_TRIAD_DATA_ROOT = Join-Path $TestDrive 'explicit-root'
+            $line = & $script:Pwsh -NoProfile -NonInteractive -File $f -Repo $script:Repo 2>$null | Where-Object { "$_" -like 'T150JSON:*' } | Select-Object -Last 1
+            $p = ($line -replace '^T150JSON:', '') | ConvertFrom-Json
+            $p.EnrichHasPath | Should -BeFalse
+            $p.PathMandatory | Should -BeTrue -Because 'the writer has no default destination'
+            $p.AITriad | Should -BeLike '*explicit-root*ai-call-log.jsonl'
         } finally {
             if ($null -ne $prior) { $env:AI_TRIAD_DATA_ROOT = $prior } else { Remove-Item Env:AI_TRIAD_DATA_ROOT -ErrorAction SilentlyContinue }
         }

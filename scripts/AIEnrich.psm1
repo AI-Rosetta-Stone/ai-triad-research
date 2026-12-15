@@ -991,7 +991,7 @@ function New-AIClaudeRequestBody {
     $ClaudePrompt = $Prompt
     if ($ResponseSchema) {
         if ([string]$ResponseSchema['type'] -cne 'object') {
-            throw (New-ActionableError -AsErrorRecord -Goal 'Send a schema-bearing request to Claude' -Problem "The response schema's root type is '$($ResponseSchema['type'])'; the Anthropic structured-output schema must be an object." -Location 'AIEnrich.psm1 New-AIClaudeRequestBody' `
+            throw (New-AIEnrichActionableError -Goal 'Send a schema-bearing request to Claude' -Problem "The response schema's root type is '$($ResponseSchema['type'])'; the Anthropic structured-output schema must be an object." -Location 'AIEnrich.psm1 New-AIClaudeRequestBody' `
                 -NextSteps @('Wrap the schema in an object with one property (for example { claims: [...] })'))
         }
         $SchemaJson = $ResponseSchema | ConvertTo-Json -Depth 40
@@ -1633,7 +1633,7 @@ function ConvertFrom-AIClaudeEnvelope {
     }
     if ($SchemaStop) {
         $why = if ($SchemaStop -eq 'refusal') { 'The model refused, and a refusal takes precedence over the schema, so the text (if any) is not a schema-valid answer.' } else { 'The reply stopped at max_tokens, so the JSON is cut off and does not match the schema.' }
-        throw (New-ActionableError -AsErrorRecord -Goal 'Read a schema-bearing Claude reply' -Problem "stop_reason '$SchemaStop' with a response schema sent. $why" -Location 'AIEnrich.psm1 ConvertFrom-AIClaudeEnvelope' `
+        throw (New-AIEnrichActionableError -Goal 'Read a schema-bearing Claude reply' -Problem "stop_reason '$SchemaStop' with a response schema sent. $why" -Location 'AIEnrich.psm1 ConvertFrom-AIClaudeEnvelope' `
             -NextSteps @($(if ($SchemaStop -eq 'refusal') { 'Check the prompt and the content being labelled; do not retry blindly' } else { 'Raise -MaxTokens for this call' }), 'Never use the partial text as an answer'))
     }
     @{ Text = $Text; Truncated = $Truncated; Usage = $Usage }
@@ -1897,6 +1897,12 @@ function Invoke-AIApi {
     # import order. Only the HOOK uses the default; the cascade still forwards the caller's own
     # -CallLogger (or none), and each fallback link resolves the same default itself.
     $LogHook = if ($CallLogger) { $CallLogger } else { $script:AIDefaultCallLogger }
+    if (-not $LogHook) {
+        throw (New-AIEnrichActionableError -Goal 'Call an AI model' `
+            -Problem 'No call logger is registered and none was passed, so the call is refused: this module has no default log destination, and an unlogged call could land in the wrong topic''s log (t/2088, t/2095).' `
+            -Location 'Invoke-AIApi' `
+            -NextSteps @('Load the application that binds your topic AFTER this module (for the AI topic, AITriad), or register a logger with Set-AIDefaultCallLogger, or pass -CallLogger', 'A caller that makes no real call (a test) may register a logger that does nothing, with Set-AIDefaultCallLogger (test code only)'))
+    }
 
     # -- Resolve model info from registry -------------------------------------
     $ModelInfo = Get-AIModelInfo -Model $Model
@@ -2622,38 +2628,262 @@ Set-Alias -Name 'Invoke-GeminiApi'   -Value 'Invoke-AIApi'
 Set-Alias -Name 'Get-GeminiMetadata' -Value 'Get-AIMetadata'
 
 # ─────────────────────────────────────────────────────────────────────────────
-# AI Call Log writer, owned by THIS module (t/150, TL p/37#25)
+# AI Call Log writer, owned by THIS module (t/150, t/2095, TL t/2088#4)
 #
-# Logging is a property of Invoke-AIApi, not of who imported it: AIEnrich alone, AITriad alone, or
-# both, every call writes exactly one entry. The writer is NOT a copy: the same AITriad source files
-# (call log + data-root resolution, which honours AI_TRIAD_DATA_ROOT > .aitriad.json > platform, incl.
-# the t/3869 worktree→main-checkout rule) are dot-sourced into this module's scope, so both modules
-# resolve the same ai-call-log.jsonl. A caller-supplied -CallLogger (Invoke-AIByUsage) still replaces
-# the default for that call, so nothing is logged twice.
+# The writer lives here, once: AITriad's logger and its Get/Show/Clear-AICallLog and Get-AICostReport call it with the AI pack's log file.
+# This module has NO default destination and does not read the AI data root (no dot-sourcing from scripts/AITriad, no AI_TRIAD_DATA_ROOT,
+# no .aitriad.json): whoever binds the topic registers a logger with Set-AIDefaultCallLogger or passes -CallLogger, and an Invoke-AIApi call with
+# neither is REFUSED, so a call can never land in another topic's log. A logger that does nothing (an empty script block) is for tests only.
 # ─────────────────────────────────────────────────────────────────────────────
-$_aitriadDir = @((Join-Path $PSScriptRoot 'AITriad'), $PSScriptRoot) |   # dev: scripts/AITriad; gallery: flat module root
-    Where-Object { Test-Path (Join-Path $_ 'Private' 'AICallLog.ps1') } | Select-Object -First 1
-if ($_aitriadDir) {
-    # The same root detection AITriad.psm1 runs, from the same file (t/153); the AICallLog parity
-    # test still pins both modules to one log path.
-    . (Join-Path $_aitriadDir 'Private' 'Get-AITriadModuleRoot.ps1')
-    $_roots = Get-AITriadModuleRoot -AITriadDir $_aitriadDir
-    $script:ModuleRoot   = $_roots.ModuleRoot
-    $script:RepoRoot     = $_roots.RepoRoot
-    $script:IsDevInstall = $_roots.IsDevInstall
-    . (Join-Path $_aitriadDir 'Private' 'New-ActionableError.ps1')
-    . (Join-Path $_aitriadDir 'Public' 'Get-WorktreeMainRoot.ps1')
-    . (Join-Path $_aitriadDir 'Private' 'Resolve-DataPath.ps1')
-    . (Join-Path $_aitriadDir 'Private' 'AICallLog.ps1')
-    # Module scope, no GetNewClosure: the block keeps AIEnrich's session state, so the writer resolves.
-    $script:AIDefaultCallLogger = {
-        param($RetryCount, $Status, $Context)
-        Write-AICallLogFromContext -RetryCount $RetryCount -Status $Status -Context $Context
-    }
-} else {
-    Write-Warning "AIEnrich: AI call-log writer not found next to the module (looked for AITriad/Private/AICallLog.ps1); Invoke-AIApi calls will NOT be logged, and Test-AICallLogReady will report false (t/150)."
+# KeySource is a CLOSED vocabulary: a free-form value is where a key fragment could leak in. env:<VAR>
+# is allowed only for these known backend key variables. AIModelBackend.Registry tests pin this list
+# against AIEnrich's $script:AIApiKeyEnvVarMap, so the two cannot drift.
+$script:AICallLogKeyVars = @(
+    'GEMINI_API_KEY', 'ANTHROPIC_API_KEY', 'CLAUDE_API_KEY', 'GROQ_API_KEY', 'OPENAI_API_KEY',
+    'AZURE_OPENAI_API_KEY', 'ZAI_API_KEY', 'MOONSHOT_API_KEY', 'XAI_API_KEY', 'DEEPSEEK_API_KEY'
+)
+
+function Test-AIEnrichCallLogKeySource {
+    <#
+    .SYNOPSIS
+        True when a value is in the closed KeySource vocabulary (t/4088): '' (unknown), explicit,
+        fallback:AI_API_KEY, store, keyvault, none, or env:<known key variable>.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([AllowEmptyString()][string]$Value)
+    # Case-sensitive: a closed vocabulary means exact values, and the TS writers compare exactly too.
+    if ($Value -cin '', 'explicit', 'fallback:AI_API_KEY', 'store', 'keyvault', 'none') { return $true }
+    return ($Value -cmatch '^env:([A-Z][A-Z0-9_]*)$' -and $Matches[1] -cin $script:AICallLogKeyVars)
 }
-Remove-Variable _aitriadDir, _roots -ErrorAction SilentlyContinue
+
+function Test-AIEnrichCallLogEnabled {
+    <#
+    .SYNOPSIS
+        Is the AI call log enabled? True iff $env:AI_CALL_LOG_ENABLED is a truthy value.
+    .DESCRIPTION
+        Default OFF: unset/empty/anything-not-truthy → $false, so the capture hook is a single
+        early-return with zero overhead (the AC's "flag off → no perf impact"). Truthy values:
+        1 | true | yes | on (case-insensitive).
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param()
+    $v = [Environment]::GetEnvironmentVariable('AI_CALL_LOG_ENABLED')
+    return (-not [string]::IsNullOrWhiteSpace($v)) -and ($v -match '^(1|true|yes|on)$')
+}
+
+function Get-AIEnrichCallLogNextId {
+    <#
+    .SYNOPSIS
+        Next monotonic record ID for the log file: last record's ID + 1, else 1.
+    .DESCRIPTION
+        ID is monotonic WITHIN the current file ("a session = the file"); Clear-AICallLog removes
+        the file so the next id restarts at 1. Reads only the last line (Get-Content -Tail 1), not
+        the whole file. A malformed/absent tail falls back to 1 (fresh session).
+    #>
+    [CmdletBinding()]
+    [OutputType([int])]
+    param([Parameter(Mandatory)][string]$Path)
+    if (-not (Test-Path -LiteralPath $Path)) { return 1 }
+    $last = Get-Content -LiteralPath $Path -Tail 1 -Encoding utf8 -ErrorAction SilentlyContinue
+    if ([string]::IsNullOrWhiteSpace($last)) { return 1 }
+    try {
+        $prev = $last | ConvertFrom-Json -ErrorAction Stop
+        if ($prev.PSObject.Properties['ID']) { return ([int]$prev.ID + 1) }
+    }
+    catch {
+        # Fallback-path logging (docs/error-handling.md): a corrupt tail line shouldn't wedge the
+        # counter — restart the id sequence and surface why.
+        Write-Warning "Get-AICallLogNextId: could not parse the last log line in '$Path' ($($_.Exception.Message)); restarting ID at 1."
+    }
+    return 1
+}
+
+function Write-AIEnrichCallLogEntry {
+    <#
+    .SYNOPSIS
+        Append one 10-field JSONL record to the AI call log — a no-op when the flag is off.
+    .DESCRIPTION
+        The single append-writer for the AI Call Log (t/3235#1). Returns immediately with ZERO
+        overhead unless AI_CALL_LOG_ENABLED is truthy (the capture hook, t/3242, calls this on every
+        AI call). Writes are FAIL-SAFE: an IO error is WARNed and swallowed (fallback-path logging)
+        so enabling the audit log can never break the AI call it audits.
+
+        Record fields (schema of record, in order; the three token fields are optional, t/107):
+          ID          monotonic within the file (Get-AIEnrichCallLogNextId)
+          Datetime    UTC, ISO-8601 round-trip ('o')
+          Scenario    caller-supplied tag (e.g. Debate, Chat, Fact Check, Logical Form)
+          PromptID    UsageID from ai-usages.json, or '' when absent
+          PromptStart first 160 chars of the rendered prompt
+          RetryCount  0 first attempt, N for the Nth retry
+          Status      HTTP/API status (e.g. 200, 429, 500, timeout)
+          Model       registry id actually called (a cascade link logs its own)          (t/4088)
+          Backend     ai-models.json backend of that model, never a prefix guess         (t/4088)
+          KeySource   WHERE the key came from, closed vocabulary; never the key itself   (t/4088)
+          InputTokens / OutputTokens / CachedInputTokens / CacheCreationInputTokens
+                      billed usage, written only when reported. InputTokens includes the
+                      cached and cache-write subsets; OutputTokens includes thinking   (t/107)
+    .PARAMETER KeySource
+        Must be in the closed vocabulary (Test-AIEnrichCallLogKeySource). Any other value is written as ''
+        with a WARN, never as free-form text (TL t/4088#3).
+    .PARAMETER Path
+        The log file. Required: AIEnrich has no data root, so whoever binds the topic (AITriad for the AI pack) names it.
+    #>
+    [CmdletBinding()]
+    [OutputType([void])]
+    param(
+        [Parameter()]
+        [AllowEmptyString()]
+        [string]$Scenario = '',
+
+        [Parameter()]
+        [AllowEmptyString()]
+        [string]$PromptID = '',
+
+        [Parameter()]
+        [AllowEmptyString()]
+        [string]$PromptStart = '',
+
+        [Parameter()]
+        [int]$RetryCount = 0,
+
+        [Parameter()]
+        [AllowEmptyString()]
+        [string]$Status = '',
+
+        [Parameter()]
+        [AllowEmptyString()]
+        [string]$Model = '',
+
+        [Parameter()]
+        [AllowEmptyString()]
+        [string]$Backend = '',
+
+        [Parameter()]
+        [AllowEmptyString()]
+        [string]$KeySource = '',
+
+        # t/107: optional token usage. Omitted (or $null) → the field is not written at all; a
+        # missing count must never read as 0 spend.
+        [Parameter()]
+        [Nullable[int]]$InputTokens,
+
+        [Parameter()]
+        [Nullable[int]]$OutputTokens,
+
+        [Parameter()]
+        [Nullable[int]]$CachedInputTokens,
+
+        [Parameter()]
+        [Nullable[int]]$CacheCreationInputTokens,
+
+        # The log file. The backend has no data root and no default destination (t/2095): the caller names it.
+        [Parameter(Mandatory)]
+        [string]$Path
+    )
+    Set-StrictMode -Version Latest
+
+    if (-not (Test-AIEnrichCallLogEnabled)) { return }   # default-off: single early-return, zero overhead
+
+    $logPath = $Path
+
+    try {
+        $dir = Split-Path -Parent $logPath
+        if ($dir -and -not (Test-Path -LiteralPath $dir)) {
+            New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        }
+
+        $start = [string]$PromptStart
+        if ($start.Length -gt 160) { $start = $start.Substring(0, 160) }
+
+        # Closed vocabulary (TL t/4088#3): an unmappable value is never written as free text.
+        if (-not (Test-AIEnrichCallLogKeySource -Value $KeySource)) {
+            Write-Warning "Write-AICallLogEntry: KeySource is not in the closed vocabulary (tests/fixtures/ai-call-log/README.md); writing '' instead (t/4088)."
+            $KeySource = ''
+        }
+
+        # [ordered] so the JSONL field order matches the schema of record.
+        $record = [ordered]@{
+            ID          = Get-AIEnrichCallLogNextId -Path $logPath
+            Datetime    = [DateTime]::UtcNow.ToString('o')
+            Scenario    = $Scenario
+            PromptID    = $PromptID
+            PromptStart = $start
+            RetryCount  = $RetryCount
+            Status      = $Status
+            Model       = $Model
+            Backend     = $Backend
+            KeySource   = $KeySource
+        }
+        # t/107: token fields are appended only when both counts are known (Write-AIEnrichCallLogFromContext
+        # WARNs on a successful call that reported none: t/106 treats it as "no spend source").
+        if ($null -ne $InputTokens -and $null -ne $OutputTokens) {
+            $record.InputTokens  = [int]$InputTokens
+            $record.OutputTokens = [int]$OutputTokens
+            if ($null -ne $CachedInputTokens) { $record.CachedInputTokens = [int]$CachedInputTokens }
+            if ($null -ne $CacheCreationInputTokens) { $record.CacheCreationInputTokens = [int]$CacheCreationInputTokens }
+        }
+        $line = $record | ConvertTo-Json -Compress -Depth 4
+        Add-Content -LiteralPath $logPath -Value $line -Encoding utf8NoBOM
+    }
+    catch {
+        # Fail-safe (t/3235#1): audit logging must never break the call it audits.
+        Write-Warning "Write-AICallLogEntry: failed to append to '$logPath' ($($_.Exception.Message)); continuing (audit log is non-fatal)."
+    }
+}
+
+function Write-AIEnrichCallLogFromContext {
+    <#
+    .SYNOPSIS
+        Writes one record from an Invoke-AIApi call-logger invocation ($RetryCount, $Status, $Context).
+    .DESCRIPTION
+        The one mapping from Invoke-AIApi's hook context (Model, Backend, KeySource, PromptStart and,
+        when usage was reported, InputTokens/OutputTokens/CachedInputTokens; t/4088, t/107) to
+        Write-AIEnrichCallLogEntry. Used by both loggers: the default one AITriad registers for every
+        Invoke-AIApi caller, and Invoke-AIByUsage's (both name the AI pack's log file), which adds its Scenario/PromptID and its own
+        PromptStart. A missing context member reads as ''/absent; no context at all is WARNed.
+    #>
+    [CmdletBinding()]
+    [OutputType([void])]
+    param(
+        [int]$RetryCount = 0,
+        [AllowEmptyString()][string]$Status = '',
+        [AllowNull()]$Context,
+        [AllowEmptyString()][string]$Scenario = '',
+        [AllowEmptyString()][string]$PromptID = '',
+        # [object], not [string]: $null (use the context's) must stay distinct from ''.
+        [AllowNull()][object]$PromptStart = $null,
+        # The log file (required, see Write-AIEnrichCallLogEntry).
+        [Parameter(Mandatory)][string]$Path
+    )
+    if (-not (Test-AIEnrichCallLogEnabled)) { return }
+    if ($null -eq $Context) {
+        Write-Warning "Write-AICallLogFromContext: Invoke-AIApi passed no call context; logging Model/Backend/KeySource as '' (t/4088)."
+    }
+    $read = { param($n) if ($null -ne $Context -and $Context.PSObject.Properties[$n]) { $Context.$n } else { $null } }
+    $entry = @{
+        Scenario    = $Scenario
+        PromptID    = $PromptID
+        PromptStart = if ($null -ne $PromptStart) { [string]$PromptStart } else { [string](& $read 'PromptStart') }
+        RetryCount  = $RetryCount
+        Status      = $Status
+        Model       = [string](& $read 'Model')
+        Backend     = [string](& $read 'Backend')
+        KeySource   = [string](& $read 'KeySource')
+        Path        = $Path
+    }
+    foreach ($n in 'InputTokens', 'OutputTokens', 'CachedInputTokens', 'CacheCreationInputTokens') {
+        $v = & $read $n
+        if ($null -ne $v) { $entry[$n] = [int]$v }
+    }
+    # t/107: a successful call without usage is written WITHOUT token fields (never 0s) — and said so,
+    # because t/106's budget stop treats that entry as "no spend source" and fails closed.
+    if ($Status -eq '200' -and -not ($entry.ContainsKey('InputTokens') -and $entry.ContainsKey('OutputTokens'))) {
+        Write-Warning "AI call log: $($entry.Backend) call to '$($entry.Model)' reported no token usage; writing the entry without InputTokens/OutputTokens, so its spend is unknown (t/107)."
+    }
+    Write-AIEnrichCallLogEntry @entry
+}
 
 function Test-AIDefaultCallLoggerRegistered {
     <#
@@ -2667,5 +2897,5 @@ function Test-AIDefaultCallLoggerRegistered {
     return ($null -ne $script:AIDefaultCallLogger)
 }
 
-Export-ModuleMember -Function Get-OllamaBaseUrl, Get-OllamaHostHash, Get-OllamaLiveModel, Get-AIModelInfo, Invoke-AIApi, Get-AIMetadata, Resolve-AIApiKey, Get-AIApiKeySource, Test-AIApiKeyGeminiOnlyRefusal, Repair-TruncatedJson, Measure-PromptTokens, Set-AIApiCorrelationId, Protect-SensitiveText, Set-AIDefaultCallLogger, Test-AIDefaultCallLoggerRegistered `
+Export-ModuleMember -Function Get-OllamaBaseUrl, Get-OllamaHostHash, Get-OllamaLiveModel, Get-AIModelInfo, Invoke-AIApi, Get-AIMetadata, Resolve-AIApiKey, Get-AIApiKeySource, Test-AIApiKeyGeminiOnlyRefusal, Repair-TruncatedJson, Measure-PromptTokens, Set-AIApiCorrelationId, Protect-SensitiveText, Set-AIDefaultCallLogger, Test-AIDefaultCallLoggerRegistered, Test-AIEnrichCallLogKeySource, Test-AIEnrichCallLogEnabled, Get-AIEnrichCallLogNextId, Write-AIEnrichCallLogEntry, Write-AIEnrichCallLogFromContext `
                     -Alias    Invoke-GeminiApi, Get-GeminiMetadata

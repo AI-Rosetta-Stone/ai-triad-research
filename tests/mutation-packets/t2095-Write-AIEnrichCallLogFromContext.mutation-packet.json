@@ -1,0 +1,106 @@
+{
+  "id": "g2095-write-aienrichcalllogfromcontext",
+  "file": "scripts/AIEnrich.psm1",
+  "function": "Write-AIEnrichCallLogFromContext",
+  "qname": "Write-AIEnrichCallLogFromContext",
+  "startLine": 2836,
+  "endLine": 2886,
+  "cc": 11,
+  "targetCc": 11,
+  "characterizationTest": null,
+  "ticket": "t/2095",
+  "issue": 1,
+  "fileBaseline": [
+    {
+      "function": "Repair-TruncatedJson",
+      "startLine": 2504,
+      "cc": 40
+    },
+    {
+      "function": "Get-AIMetadata",
+      "startLine": 2248,
+      "cc": 36
+    },
+    {
+      "function": "Invoke-AIApi",
+      "startLine": 1868,
+      "cc": 34
+    },
+    {
+      "function": "Split-RagQueryWindowsLocal",
+      "startLine": 2082,
+      "cc": 29
+    },
+    {
+      "function": "ConvertTo-ClaudeJsonSchema",
+      "startLine": 929,
+      "cc": 25
+    },
+    {
+      "function": "Get-AIDefaultTimeoutSec",
+      "startLine": 566,
+      "cc": 23
+    },
+    {
+      "function": "ConvertTo-GeminiSchema",
+      "startLine": 523,
+      "cc": 17
+    },
+    {
+      "function": "Invoke-AICallLogHook",
+      "startLine": 1318,
+      "cc": 16
+    },
+    {
+      "function": "Write-AIApiFailure",
+      "startLine": 1402,
+      "cc": 13
+    },
+    {
+      "function": "Invoke-AIModelCascade",
+      "startLine": 1444,
+      "cc": 13
+    },
+    {
+      "function": "ConvertTo-AICallLogKeySource",
+      "startLine": 409,
+      "cc": 13
+    },
+    {
+      "function": "ConvertFrom-AIClaudeEnvelope",
+      "startLine": 1598,
+      "cc": 12
+    },
+    {
+      "function": "Get-AIEnvelopeStopReason",
+      "startLine": 1700,
+      "cc": 12
+    },
+    {
+      "function": "Get-OllamaLiveModel",
+      "startLine": 769,
+      "cc": 12
+    },
+    {
+      "function": "ConvertFrom-AIGeminiEnvelope",
+      "startLine": 1552,
+      "cc": 11
+    },
+    {
+      "function": "Get-AIRestFailureClass",
+      "startLine": 1127,
+      "cc": 11
+    },
+    {
+      "function": "Write-AIEnrichCallLogFromContext",
+      "startLine": 2836,
+      "cc": 11
+    },
+    {
+      "function": "Write-AIEnrichCallLogEntry",
+      "startLine": 2703,
+      "cc": 11
+    }
+  ],
+  "testCommand": "pwsh -NoProfile -Command \"Import-Module Pester -RequiredVersion 5.7.1; Invoke-Pester -Path tests/AIEnrich.CallLogWriter.Tests.ps1,tests/AICallLog.Tests.ps1,tests/AICallLog.Tokens.Tests.ps1,tests/AICallLog.ModelBackend.Tests.ps1 -Output Minimal -CI\""
+}

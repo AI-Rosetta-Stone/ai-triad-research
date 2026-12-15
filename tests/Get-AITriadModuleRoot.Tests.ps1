@@ -46,14 +46,13 @@ Describe 'Get-AITriadModuleRoot (t/153)' -Tag 'unit' {
         $r.IsDevInstall | Should -BeFalse
     }
 
-    It 'gives AITriad and AIEnrich the same roots on this checkout' {
+    It 'finds the dev roots in AITriad, and AIEnrich holds none (it reads no data root, t/2095)' {
         $aitriad = Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -PassThru -WarningAction SilentlyContinue
         $aienrich = Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AIEnrich.psm1') -Force -PassThru -WarningAction SilentlyContinue
         $a = & $aitriad  { [pscustomobject]@{ M = $script:ModuleRoot; R = $script:RepoRoot; D = $script:IsDevInstall } }
         $e = & $aienrich { [pscustomobject]@{ M = $script:ModuleRoot; R = $script:RepoRoot; D = $script:IsDevInstall } }
-        $e.M | Should -Be $a.M
-        $e.R | Should -Be $a.R
-        $e.D | Should -Be $a.D
+        $e.M | Should -BeNullOrEmpty
+        $e.R | Should -BeNullOrEmpty
         $a.D | Should -BeTrue
         Test-Path (Join-Path $a.R '.aitriad.json') | Should -BeTrue
     }

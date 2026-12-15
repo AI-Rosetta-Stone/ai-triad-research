@@ -408,9 +408,13 @@ $SchemaPrompt
         $DiscFnBody   = (Get-Command Invoke-NodeEdgeDiscovery).ScriptBlock.ToString()
         $AIEnrichPath = Join-Path (Join-Path $ModuleRoot '..') 'AIEnrich.psm1'
         $ParallelBag  = [System.Collections.Concurrent.ConcurrentBag[object]]::new()
+        $CallLogPath  = Get-AICallLogPath
 
         $NodesToProcess | ForEach-Object -Parallel {
             Import-Module $using:AIEnrichPath -Force
+            # t/2095: this runspace's AIEnrich has no default call-log destination, so register the AI pack's log file (resolved by the caller) before any call.
+            $WorkerLogPath = $using:CallLogPath
+            Set-AIDefaultCallLogger -Logger { param($RetryCount, $Status, $Context) Write-AIEnrichCallLogFromContext -RetryCount $RetryCount -Status $Status -Context $Context -Path $WorkerLogPath }.GetNewClosure()
             . ([scriptblock]::Create("function Invoke-NodeEdgeDiscovery {$using:DiscFnBody}"))
 
             $Prompts = $using:NodePrompts
