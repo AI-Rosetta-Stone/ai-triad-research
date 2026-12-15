@@ -72,6 +72,30 @@ describe('GET /api/community/debates/:id header (t/1832)', () => {
   });
 });
 
+describe('GET /api/community/debates/:id never serves where the lead image is stored (t/2247)', () => {
+  const li = (debateId: string, over: Record<string, unknown> = {}) => ({
+    source: 'openverse', openverse_id: 'abc-123', license: 'cc0', license_url: 'https://creativecommons.org/publicdomain/zero/1.0/', landing_url: 'https://example.org/p/1',
+    query: 'ai governance', matched_terms: ['ai'], alt: 'A workshop', content_type: 'image/jpeg', bytes: 100, width: 1600, height: 900, sha256: 'a'.repeat(64),
+    blob_key: `debate-${debateId}.lead.jpg`, stored_at: '2026-12-16T01:00:00.000Z', ...over,
+  });
+  const getBody = () => new Promise<Record<string, unknown>>((resolve, reject) => {
+    http.get(`${base}/api/community/debates/x`, (res) => { const chunks: Buffer[] = []; res.on('data', (c: Buffer) => chunks.push(c)); res.on('end', () => resolve(JSON.parse(Buffer.concat(chunks).toString()))); }).on('error', reject);
+  });
+
+  it('the public read carries the lead_image record without blob_key', async () => {
+    loadItem.mockResolvedValue({ id: 'x', title: 'T', lead_image: li('x') });
+    const body = await getBody();
+    expect(body.title).toBe('T');
+    expect(body.lead_image).toMatchObject({ sha256: 'a'.repeat(64), content_type: 'image/jpeg' });
+    expect(body.lead_image).not.toHaveProperty('blob_key');
+  });
+
+  it('a lead_image that does not validate for this debate is left out of the read altogether', async () => {
+    loadItem.mockResolvedValue({ id: 'x', lead_image: li('x', { blob_key: 'debate-other.lead.jpg' }) });
+    expect(await getBody()).not.toHaveProperty('lead_image');
+  });
+});
+
 describe('GET /health publicProjectionLookupFailures (t/1832)', () => {
   function fakeRes() {
     const res: Record<string, unknown> = {
