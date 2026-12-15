@@ -117,6 +117,22 @@ Describe 'Send-TopicPendingWarning (t/1973 slice 7)' -Tag 'unit' {
             $r.Second | Should -Be 0
         } finally { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue }
     }
+    It 'Get-AITriadTopicManifestForRead flushes a parked warning too, when it is the first ordinary read' {
+        $d = Join-Path ([System.IO.Path]::GetTempPath()) "trw2-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        New-Item -ItemType Directory -Path $d -Force | Out-Null
+        try {
+            $r = InModuleScope AITriad -Parameters @{ D = $d } { param($D)
+                $script:TopicManifestReadCache = @{}; $script:TopicNodePrefixCache = @{}
+                $script:TopicReadQuiet = $true
+                Write-TopicReadWarning -Key 'parked-key' -Message 'a parked message'
+                $script:TopicReadQuiet = $false
+                $out = @(Get-AITriadTopicManifestForRead -DataRoot $D 3>&1 | Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object { "$_" })
+                @{ Out = $out; Pending = $script:TopicReadPending.Count }
+            }
+            $r.Out | Should -Contain 'a parked message'
+            $r.Pending | Should -Be 0
+        } finally { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue }
+    }
     It 'does nothing when nothing is parked' {
         (InModuleScope AITriad { @(Send-TopicPendingWarning 3>&1).Count }) | Should -Be 0
     }

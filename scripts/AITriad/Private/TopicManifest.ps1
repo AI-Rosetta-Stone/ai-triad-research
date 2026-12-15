@@ -150,10 +150,10 @@ function Send-TopicPendingWarning {
     # Writes the warnings a quiet read parked, once, at the first ordinary read.
     [CmdletBinding()]
     param()
-    if ($script:TopicReadQuiet -or $script:TopicReadPending.Count -eq 0) { return }
+    if ($script:TopicReadQuiet) { return }
     $Parked = @($script:TopicReadPending)
     $script:TopicReadPending.Clear()
-    foreach ($P in $Parked) { Write-TopicReadWarning -Key $P.Key -Message $P.Message }
+    foreach ($P in $Parked) { if ($script:TopicManifestReadWarned.Add($P.Key)) { Write-Warning $P.Message } }
 }
 
 function ConvertTo-TopicManifestCopy {
