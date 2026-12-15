@@ -156,7 +156,7 @@ function New-OpEd {
         [PSObject]$SourcePrep,
 
         [Parameter(Mandatory)]
-        [ValidateSet('accelerationist', 'safetyist', 'skeptic', 'acc', 'saf', 'skp')]
+        [ValidateSet([AITriadCampOrPrefixValues])]
         [string]$Pov,
 
         # t/3863: dynamic set read from lib/oped/outlets.json (t/3861 SSOT) via
@@ -220,12 +220,7 @@ function New-OpEd {
     $OPedPromptsDir = [System.IO.Path]::GetFullPath((Join-Path $script:ModuleRoot '..\..\lib\oped\prompts'))
 
     # ── Normalize the POV to its canonical Soul-document name ────────────────
-    $PovMap = @{
-        acc = 'accelerationist'; accelerationist = 'accelerationist'
-        saf = 'safetyist';       safetyist       = 'safetyist'
-        skp = 'skeptic';         skeptic         = 'skeptic'
-    }
-    $PovKey = $PovMap[$Pov.ToLowerInvariant()]
+    $PovKey = Resolve-OpEdPovKey -Pov $Pov
 
     $Soul       = Read-OpEdSoul -PovKey $PovKey
     $VoiceBlock = Get-OpEdVoiceBlock -Soul $Soul

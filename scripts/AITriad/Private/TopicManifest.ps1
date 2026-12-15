@@ -216,7 +216,7 @@ function Get-TopicNodePrefixMap {
     .SYNOPSIS
         The id-prefix maps of the active topic, from its manifest (t/1973 slice 2): the camps in manifest order, then the situations.
     .DESCRIPTION
-        Returns @{ PovByGlob; PrefixByPov; CampKeys }. CampKeys is the camp keys in manifest order (t/1973 slice 4, the ValidateSet generator). PovByGlob is an ordered map '<prefix>-*' -> bucket name (a camp's key, or 'situations'
+        Returns @{ PovByGlob; PrefixByPov; CampKeys; CampPrefixes }. CampKeys is the camp keys in manifest order (t/1973 slice 4, the ValidateSet generator); CampPrefixes is their id prefixes in the same order, without the '-' (slice 8, New-OpEd's short ids). PovByGlob is an ordered map '<prefix>-*' -> bucket name (a camp's key, or 'situations'
         for the situations prefix), the form Get-ClaimNodePov and Get-POVSummaryNodePov match with -like. PrefixByPov maps a camp key
         to '<prefix>-' (camps only; the situations bucket is not a POV scope), case-insensitive like the literal hashtable it replaces.
         Built from Get-AITriadTopicManifestForRead (so an absent or invalid topic.json is the built-in AI pack) and cached per
@@ -235,15 +235,17 @@ function Get-TopicNodePrefixMap {
     $PovByGlob = [ordered]@{}
     $PrefixByPov = @{}
     $CampKeys = [System.Collections.Generic.List[string]]::new()
+    $CampPrefixes = [System.Collections.Generic.List[string]]::new()
     foreach ($Camp in @($Manifest['camps'])) {
         if (-not $Camp['prefix'] -or -not $Camp['key']) { continue }
         $CampKeys.Add([string]$Camp['key'])
+        $CampPrefixes.Add([string]$Camp['prefix'])
         $PovByGlob["$($Camp['prefix'])-*"] = [string]$Camp['key']
         $PrefixByPov[[string]$Camp['key']] = "$($Camp['prefix'])-"
     }
     $Sit = $Manifest['situations']
     if ($Sit -and $Sit['prefix']) { $PovByGlob["$($Sit['prefix'])-*"] = 'situations' }
-    $Maps = @{ PovByGlob = $PovByGlob; PrefixByPov = $PrefixByPov; CampKeys = @($CampKeys) }
+    $Maps = @{ PovByGlob = $PovByGlob; PrefixByPov = $PrefixByPov; CampKeys = @($CampKeys); CampPrefixes = @($CampPrefixes) }
     $script:TopicNodePrefixCache[$Path] = @{ Stamp = $Stamp; Maps = $Maps }
     $Maps
 }
