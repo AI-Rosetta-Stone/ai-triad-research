@@ -213,10 +213,11 @@ export function holdLabelOf(pr) {
 // A PR that has carried `no-auto-enqueue` for one period (24 h; 7 days with a Held: line) draws a chat ping to its owner ("still held? remove the label, or add a `Held: <reason, ticket>` line to the description"). consult-hold, joint-gv and
 // Design's hold are NOT nagged (an owner is already waiting on each of them): HOLD_NAG_LABELS is the whole set. The existing 'deliberate hold, not pinged' skip for the STUCK alerts is unchanged.
 export const HOLD_NAG_LABELS = Object.freeze(['no-auto-enqueue']);
-// THE CADENCE (TL p/9#1951, Lead p/233#1484), THREE constants: the label set above and these two. WITHOUT a `Held:` line in the description: first ping once the label is HOLD_NAG_EVERY_MS old (24 h), then every 24 h until
-// the label goes or a Held: line appears. WITH a `Held:` line: no 24 h ping; the first ping at HOLD_NAG_HELD_EVERY_MS (7 days), then every 7 days. The description is re-read every run, so adding or removing the line changes the next ping.
-export const HOLD_NAG_EVERY_MS = 24 * 3600 * 1000;
-export const HOLD_NAG_HELD_EVERY_MS = 7 * 24 * 3600 * 1000;
+// THE CADENCE (TL p/9#1951, Lead p/233#1484), THREE constants: the label set above and these two. WITHOUT a `Held:` line in the description: first ping once the label is HOLD_NAG_UNHELD_INTERVAL_MS old (24 h), then every 24 h until
+// the label goes or a Held: line appears. WITH a `Held:` line: no 24 h ping; the first ping at HOLD_NAG_HELD_INTERVAL_MS (7 days), then every 7 days. The description is re-read every run, so adding or removing the line changes the next ping.
+export const HOLD_NAG_UNHELD_INTERVAL_MS = 24 * 3600 * 1000;
+export const HOLD_NAG_HELD_INTERVAL_MS = 7 * 24 * 3600 * 1000;
+export const HOLD_NAG_SLACK_MS = 30 * 60 * 1000;
 export const HOLD_HEADER = '**DevOps hold reminder** (automated, t/2268: information only, nothing is blocked or escalated by it; sent by the DevOps Worker\'s twice-daily reminder).';
 
 /** PURE. The first line of a PR description that starts `Held:` followed by non-empty text, or null. A prose sentence that merely contains the word does not count (same plain-line style as the Requires parser). */
@@ -260,14 +261,19 @@ export function planHoldNags(items, ledger, nowMs) {
       const ageMs = nowMs - Date.parse(h.appliedAt);
       const key = holdKeyOf(it.pr, h.label, h.appliedAt);
       const row = { ...it, label: h.label, appliedAt: h.appliedAt, ageMs, key, held };
-      const wait = held ? HOLD_NAG_HELD_EVERY_MS : HOLD_NAG_EVERY_MS;   // the first ping at one period of age, then one ping per period
-      if (!(ageMs >= wait)) { young.push(row); continue; }
-      if (it.owner.to === SENDER) { own.push(row); continue; }
+      const wait = held ? HOLD_NAG_HELD_INTERVAL_MS : HOLD_NAG_UNHELD_INTERVAL_MS;
       const seen = keys[key];
-      const last = seen ? Date.parse(seen.lastPingedAt ?? seen.firstPingedAt) : null;
-      if (seen && Number.isFinite(last) && nowMs - last < wait) { quiet.push({ ...row, lastPingedAt: new Date(last).toISOString(), wait }); continue; }
-      if (!byOwner.has(it.owner.to)) byOwner.set(it.owner.to, []);
-      byOwner.get(it.owner.to).push(row);
+      const last = seen ? Date.parse(seen.lastPingedAt ?? seen.firstPingedAt) : NaN;
+      // Never pinged: the first ping at one period of age. Pinged before: the next is due at lastPingedAt + period, so a Held: line added after two daily pings makes the next one last + 7 days (Lead p/233#1484).
+      if (!Number.isFinite(last) && !(ageMs >= wait)) { young.push(row); continue; }
+      // SLACK: runs start seconds apart from day to day and recordSent stamps the run's own nowMs, so 'exactly one period later' would compute 23 h 59 m 55 s and skip until the run 12 h later (Lead p/233#1487).
+      if (Number.isFinite(last) && nowMs - last < wait - HOLD_NAG_SLACK_MS) { quiet.push({ ...row, lastPingedAt: new Date(last).toISOString(), wait }); continue; }
+      // The sender is the Worker, and most held PRs are the Worker's own: they go to the DevOps Lead (chat refuses only a send to oneself).
+      const rerouted = it.owner.to === SENDER;
+      if (rerouted) own.push(row);
+      const to = rerouted ? DEVOPS_LEAD : it.owner.to;
+      if (!byOwner.has(to)) byOwner.set(to, []);
+      byOwner.get(to).push({ ...row, rerouted });
     }
   }
   const hours = (ms) => (ms >= 48 * 3600 * 1000 ? `${Math.floor(ms / 86400000)} days` : `${Math.floor(ms / 3600000)} h`);
@@ -277,8 +283,8 @@ export function planHoldNags(items, ledger, nowMs) {
     messages.push({
       kind: 'hold', to, keys: list.map((x) => x.key),
       body: [HOLD_HEADER, '', `${list.length} of your PRs ${list.length === 1 ? 'has' : 'have'} carried a hold label for a day or more:`,
-        ...list.map((x) => `- #${x.pr.number} ${x.pr.title}: \`${x.label}\` for ${hours(x.ageMs)}; ${x.held ? `description has a Held: line (${x.held.slice(0, 120)})` : 'no Held: line in the description'}${x.owner.fallback ? ` (${x.owner.why})` : ''}`),
-        '', 'Still held? Remove the label, or add one line `Held: <reason, ticket>` to the PR description so it is a stated hold. Add `Held: <reason, ticket>` to the PR description to stop daily reminders (a PR with a Held: line is asked again only after 7 days). Nothing is blocked or escalated by this message.'].join('\n'),
+        ...list.map((x) => `- #${x.pr.number} ${x.pr.title}: \`${x.label}\` for ${hours(x.ageMs)}; ${x.held ? `description has a Held: line (${x.held.slice(0, 120)})` : 'no Held: line in the description'}${x.rerouted ? ' (owner is the DevOps Worker, sent to the Lead)' : x.owner.fallback ? ` (${x.owner.why})` : ''}`),
+        '', 'Still held? Remove the `no-auto-enqueue` label, or add `Held: <reason, ticket>` to the PR description to stop daily reminders (a PR with a Held: line is asked again only after 7 days). Nothing is blocked or escalated by this message.'].join('\n'),
     });
   }
   for (const l of [young, quiet, own]) l.sort((a, b) => a.pr.number - b.pr.number);
@@ -586,7 +592,7 @@ export async function run(o, deps = {}) {
     holdMessages = plan.messages;
     for (const x of plan.young) log(`hold \`${x.label}\` on #${x.pr.number} is ${Math.floor(x.ageMs / 3600000)} h old, under its period (${x.held ? '7 d, has Held: line' : '24 h'}); not pinged.`);
     for (const x of plan.quiet) log(`hold \`${x.label}\` on #${x.pr.number} was pinged at ${x.lastPingedAt}, within its period; not pinged.`);
-    for (const x of plan.own) log(`hold \`${x.label}\` on #${x.pr.number}: owner is the sender, not pinged (${x.owner.why}).`);
+    for (const x of plan.own) log(`hold \`${x.label}\` on #${x.pr.number}: owner is the DevOps Worker, sent to the Lead (${x.owner.why}).`);
   } catch (e) {
     log(`WARN: the hold-nag pass failed (${String(e.message).split('\n')[0]}); the stuck-PR pings are unaffected.`);
   }
