@@ -3,10 +3,6 @@
     "threshold": 15,
     "scan": "src"
   },
-  "src/renderer/components/DocumentPane.tsx": {
-    "max": 30,
-    "countOver": 2
-  },
   "src/renderer/components/KeyPointsPane.tsx": {
     "max": 24,
     "countOver": 5

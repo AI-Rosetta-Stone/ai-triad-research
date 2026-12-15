@@ -1,0 +1,15 @@
+{
+  "id": "g2201-DocumentPane",
+  "file": "summary-viewer/src/renderer/components/DocumentPane.tsx",
+  "function": "range",
+  "qname": "range",
+  "startLine": 13,
+  "endLine": 95,
+  "cc": 10,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/2201",
+  "issue": 1,
+  "fileBaseline": [],
+  "testCommand": "cd summary-viewer && node node_modules/vitest/vitest.mjs run src/renderer/components/DocumentPane.characterization.test.ts"
+}
