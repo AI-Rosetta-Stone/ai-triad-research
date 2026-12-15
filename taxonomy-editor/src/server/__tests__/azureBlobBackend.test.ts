@@ -123,6 +123,15 @@ describe('AzureBlobBackend (Azurite)', () => {
     expect(await backend.readBinaryFile('taxonomy/none.json')).toBeNull();
   });
 
+  it('getBinaryFileSize returns the blob size from its properties, null on a missing blob, and routes community/ paths (t/2248)', async () => {
+    const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4, 5, 6, 7]);
+    await backend.writeBinaryFile('users/u1/debates/debate-x.lead.png', bytes);
+    expect(await backend.getBinaryFileSize('users/u1/debates/debate-x.lead.png')).toBe(bytes.length);
+    expect(await backend.getBinaryFileSize('users/u1/debates/debate-none.lead.png')).toBeNull();
+    await backend.writeBinaryFile('community/debates/debate-c1.lead.png', bytes);
+    expect(await backend.getBinaryFileSize('community/debates/debate-c1.lead.png')).toBe(bytes.length);
+  });
+
   it('listDirectory returns immediate children (files + subdir segments)', async () => {
     await backend.writeFile('listing/a.json', '1');
     await backend.writeFile('listing/b.json', '2');
