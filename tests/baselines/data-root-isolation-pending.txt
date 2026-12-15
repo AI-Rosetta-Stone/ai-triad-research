@@ -19,7 +19,6 @@ Get-AITSource.Tests.ps1
 Get-AphorismGap.Tests.ps1
 Get-Edge.Tests.ps1
 Get-SyntheticStatement.Tests.ps1
-Get-TaxonomyHealthData.Tests.ps1
 Import-AITriadDocument.NumericGaps.Tests.ps1
 Import-AITriadDocument.Tests.ps1
 Invoke-AttributeExtraction.MergeGraphAttributes.Tests.ps1
@@ -28,19 +27,14 @@ Invoke-BatchSummary.Characterization.Tests.ps1
 Invoke-BatchSummary.RegistryDrift.Tests.ps1
 Invoke-DebateGroundingBatch.Tests.ps1
 Invoke-DependencyCheck.Tests.ps1
-Invoke-EdgeDiscovery.Tests.ps1
-Invoke-EdgeRationaleBackfill.Tests.ps1
 Invoke-EntityExtraction.Characterization.Tests.ps1
 Invoke-EntityExtraction.Tests.ps1
-Invoke-GraphQuery.PathHopValidation.Tests.ps1
-Invoke-GraphQuery.Tests.ps1
 Invoke-HierarchyProposal.Characterization.Tests.ps1
 Invoke-IssueTypeClassification.Tests.ps1
 Invoke-OrgStanceExtraction.Tests.ps1
 Invoke-POVSummary.Characterization.Tests.ps1
 Invoke-POVSummary.ConflictLinkedNodes.Tests.ps1
 Invoke-ProposalApply.PolicyRecount.Tests.ps1
-Invoke-ProposalApply.PovTags.Tests.ps1
 Invoke-QbafConflictAnalysis.Tests.ps1
 Invoke-SummaryPipeline.DebugRaw.Tests.ps1
 Invoke-SummaryPipeline.FireFailure.Tests.ps1
@@ -52,7 +46,6 @@ New-SyntheticCorpus.Tests.ps1
 PovTags.RoundTrip.Tests.ps1
 Repair-PovLineage.Characterization.Tests.ps1
 Repair-PovLineage.FailClosed.Tests.ps1
-Repair-ResolvedBackfill.Tests.ps1
 RosettaStone.Skeleton.Tests.ps1
 SituationBdiGate.Creators.Tests.ps1
 SituationReciprocity.Tests.ps1
@@ -65,7 +58,6 @@ TaxonomyNodeId.TopicContext.Tests.ps1
 Test-RSTaxonomyDir.Tests.ps1
 Test-TaxonomyDir.Characterization.Tests.ps1
 Test-TaxonomyIntegrity.Repair.Tests.ps1
-Test-TaxonomyIntegrity.RepairAudit.Tests.ps1
 Test-TaxonomyIntegrity.SelfLoop.Tests.ps1
 Test-TaxonomyIntegrity.StrictModeGuard.Tests.ps1
 TopicNodePrefix.TopicContext.Tests.ps1
