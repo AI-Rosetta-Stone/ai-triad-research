@@ -61,7 +61,8 @@ export function nodeModulesDirsOf(testCommand) {
 
 /**
  * PURE. The install plan for one packet (the parsed JSON): { dirs, filters, required }. `dirs` are the packages to install, `filters` the pnpm arguments, `required` the package directories that MUST have a node_modules
- * afterwards (the owning package, the cd dir, and any `<dir>/node_modules/` the command names; never the taxonomy-editor DEFAULT used for a scripts/ or tests/ packet). Throws an actionable error for an unusable packet.
+ * afterwards: the dirs the test command EXECUTES from (the cd dir and any `<dir>/node_modules/` it names), never merely the owning package and never the taxonomy-editor DEFAULT used for a scripts/ or tests/ packet.
+ * Throws an actionable error for an unusable packet.
  */
 export function installPlan(packet, workspaces) {
   if (!packet || typeof packet !== 'object' || Array.isArray(packet)) throw actionable('derive the install filters', 'the packet is not a JSON object', 'check the packet file.');
@@ -84,7 +85,9 @@ export function installPlan(packet, workspaces) {
     if (!SAFE_DIR.test(d) || !workspaces.includes(d)) throw actionable('derive the install filters', `the test command uses ${d.slice(0, 60)}/node_modules, but ${d.slice(0, 60)} is not a workspace package (${workspaces.join(', ')})`, 'run the packet from a workspace package.');
     if (!dirs.includes(d)) dirs.push(d);
   }
-  const required = [...dirs];
+  // `required` is what the tests really EXECUTE from: the cd dir plus every `<dir>/node_modules/` the command names. The owning package is INSTALLED (it is in `dirs`) but required only when it is also one of
+  // those: a package with no dependencies of its own gets no node_modules from pnpm, and demanding one would turn a perfectly running job red (a false failure is as bad as a quiet NOT RUN; Lead p/233#1478).
+  const required = [...(cd !== null ? [cd] : []), ...named.filter((d) => d !== cd)];
   if (!owner) {
     const root = file.split('/')[0];
     if (!file.includes('/') || !KNOWN_NON_PACKAGE_ROOTS.includes(root)) {

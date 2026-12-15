@@ -93,7 +93,21 @@ test('missingInstalls: the dirs whose node_modules is absent', () => {
   const p = plan('lib/topic/documentCheck.ts', 'cd taxonomy-editor && x');
   assert.deepEqual(missingInstalls(p, () => true), []);
   assert.deepEqual(missingInstalls(p, (d) => d === 'lib'), ['taxonomy-editor']);
-  assert.deepEqual(missingInstalls(p, () => false), ['lib', 'taxonomy-editor']);
+  assert.deepEqual(missingInstalls(p, () => false), ['taxonomy-editor'], 'the owning package (lib) is installed but NOT required: the tests run from taxonomy-editor');
+});
+
+test('t/2267 (Lead p/233#1478): `required` is what the tests EXECUTE from (the cd dir + named <dir>/node_modules), not the owning package; the owner is INSTALLED but required only when it is also one of those', () => {
+  const lib = plan('lib/topic/documentCheck.ts', 'cd taxonomy-editor && node node_modules/vitest/vitest.mjs run --root .. lib/topic/documentCheck.test.ts');
+  assert.deepEqual(lib.dirs, ['lib', 'taxonomy-editor']); assert.deepEqual(lib.required, ['taxonomy-editor']);
+  const wf = plan('workflow-app/src/main/pipeline.ts', 'cd taxonomy-editor && node node_modules/vitest/vitest.mjs run');
+  assert.deepEqual(wf.dirs, ['workflow-app', 'taxonomy-editor']); assert.deepEqual(wf.required, ['taxonomy-editor']);
+  const own = plan('lib/debate/x.ts', 'cd lib/debate && node node_modules/vitest/vitest.mjs run');
+  assert.deepEqual(own.required, ['lib/debate'], 'the owner IS the cd dir: required');
+  const nomod = plan('lib/x.ts', 'node some/script.mjs');
+  assert.deepEqual(nomod.dirs, ['lib']); assert.deepEqual(nomod.required, [], 'no cd and no node_modules named: nothing is required');
+  assert.deepEqual(plan('lib/x.ts', 'node summary-viewer/node_modules/vitest/vitest.mjs run').required, ['summary-viewer']);
+  // a package with no node_modules of its own is NOT a failure when the tests run from elsewhere
+  assert.deepEqual(missingInstalls(lib, (d) => d === 'taxonomy-editor'), []);
 });
 
 // ---- the CLI, against a throwaway repo ----
@@ -174,4 +188,26 @@ test('t/2267 pin: a PR head that predates the script keeps today\'s behaviour (t
   assert.match(mutateJob, /if \[ -f operations\/devops\/mutation-gate-install\.mjs \]; then\n\s+filters=\$\(node/);
   assert.match(mutateJob, /filters="--filter \.\/taxonomy-editor"; frc=0/);
   assert.match(mutateJob, /::warning::operations\/devops\/mutation-gate-install\.mjs is not in this PR head \(it predates t\/2267\): the installed-package check was not run/);
+});
+
+// ---- measured with REAL installs (t/2267, Lead p/233#1478): `pnpm install --frozen-lockfile --filter ./<dir>` on a clean worktree of this repo, 2026-12-15, pnpm 11.20.0 ----
+// Each install created node_modules in EXACTLY that package (plus the root's), never in another workspace package. This table pins it: for every packet in the repo, every dir the check REQUIRES must be one the
+// planned installs really create. (If a package ever stops getting a node_modules of its own, the real-install run is the one to repeat and this table the one to update.)
+const REAL_INSTALL_CREATES = {
+  'summary-viewer': ['summary-viewer'],
+  'workflow-app': ['workflow-app'],
+  lib: ['lib'],
+  'lib/debate': ['lib/debate'],
+  'taxonomy-editor': ['taxonomy-editor'],
+};
+
+test('t/2267 (real installs): for EVERY packet in the repo, each directory `check` requires is one the planned `pnpm install --filter ./<dir>` runs really create; the five package kinds were measured', () => {
+  assert.deepEqual(Object.keys(REAL_INSTALL_CREATES).sort(), [...WS].sort(), 'the table covers every workspace package');
+  const files = fs.readdirSync(ROOT, { recursive: true }).filter((n) => String(n).endsWith('.mutation-packet.json') && !String(n).includes('node_modules')).map(String);
+  assert.ok(files.length > 20);
+  for (const rel of files) {
+    const pl = installPlan(JSON.parse(fs.readFileSync(path.join(ROOT, rel), 'utf8')), workspacesOf(WS_TEXT));
+    const made = new Set(pl.dirs.flatMap((d) => REAL_INSTALL_CREATES[d] ?? []));
+    for (const r of pl.required) assert.ok(made.has(r), `${rel}: requires ${r}/node_modules but the install of [${pl.dirs.join(', ')}] creates only [${[...made].join(', ')}]`);
+  }
 });
