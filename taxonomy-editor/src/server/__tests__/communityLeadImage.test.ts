@@ -22,11 +22,17 @@ vi.mock('../storage/fileIO.js', () => ({
 }));
 vi.mock('../storage/debateLeadImage.js', () => ({ copyLeadImageToCommunity: ctl.copy }));
 vi.mock('../storage/leadImageStore.js', () => ({ deleteLeadImages: ctl.del }));
+vi.mock('../runtimeConfig.js', () => ({ getConfig: () => ({ community: { maxPendingPerUser: 20, globalPendingCap: 500 } }) }));
+vi.mock('../security/userContext.js', async (orig) => ({
+  ...(await orig<typeof import('../security/userContext.js')>()),
+  getStorageUserId: () => 'alice',
+  getStableId: () => undefined, // not an admin: the submission stays pending until approveSubmission
+}));
 vi.mock('../config.js', () => ({ resolveDataPath: (p: string) => `/data/${p}` }));
 vi.mock('../logger.js', () => ({ log: { server: { warn: vi.fn(), info: vi.fn(), debug: vi.fn(), error: vi.fn() } } }));
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
 
-import { approveSubmission, loadCommunityItem, projectStoredForRead, removeCommunityItem } from '../community/community.js';
+import { submitToCommunity, approveSubmission, loadCommunityItem, projectStoredForRead, removeCommunityItem } from '../community/community.js';
 import { STORED } from '../community/debatePublicAdditions.js';
 import { log } from '../logger.js';
 
@@ -88,6 +94,24 @@ describe('approval', () => {
     const { communityId } = await approveSubmission('s5');
     expect(ctl.copy).not.toHaveBeenCalled();
     expect(published(communityId).lead_image).toBeUndefined();
+  });
+});
+
+describe('submit, then approve (Security t/2243#10): the stored submission keeps the raw record until approval', () => {
+  it('submitToCommunity stores the raw lead_image, approveSubmission copies the image and publishes the record, the public item has no blob_key', async () => {
+    ctl.copy.mockImplementation(async (_o: string, _d: string, cid: string, li: Record<string, unknown>) => ({ record: { ...li, blob_key: `debate-${cid}.lead.png` } }));
+    const { submissionId } = await submitToCommunity('debate', { id: 'src-9', title: 'T', phase: 'complete', transcript: [], lead_image: record('src-9') });
+    const pending = JSON.parse(files.get(`/data/community/_submissions/sub-${submissionId}.json`) as string) as { data: { lead_image: Record<string, unknown> } };
+    expect(pending.data.lead_image.blob_key).toBe('debate-src-9.lead.png'); // the sanitize delete does not touch the stored submission
+    const { communityId } = await approveSubmission(submissionId);
+    expect(ctl.copy).toHaveBeenCalledWith('alice', 'src-9', communityId, expect.objectContaining({ blob_key: 'debate-src-9.lead.png', sha256: SHA }));
+    expect((published(communityId).lead_image as Record<string, unknown>).blob_key).toBe(`debate-${communityId}.lead.png`);
+    const served = await loadCommunityItem('debates', communityId) as { lead_image: Record<string, unknown> };
+    expect(served.lead_image.blob_key).toBeUndefined();
+    expect(served.lead_image).toMatchObject({ openverse_id: 'ov-1', sha256: SHA });
+    const after = JSON.parse(files.get(`/data/community/_submissions/sub-${submissionId}.json`) as string) as { status: string; data: { lead_image: unknown } };
+    expect(after.status).toBe('approved');
+    expect(after.data.lead_image).toBeDefined(); // still the raw record after approval
   });
 });
 
