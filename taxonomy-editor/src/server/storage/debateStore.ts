@@ -27,6 +27,7 @@ import { checkQuota, type QuotaCheckResult } from '../security/quotas.js';
 import { getUserContentBackend, assertSafeId } from './fileIO.js';
 import type { StorageBackend } from './storageBackend.js';
 import { emptyGlossary, stampAudit, stripAdminFields, validateForWrite, invalidGlossaryError, type GlossaryFile } from './glossaryFile.js';
+import { deleteLeadImages } from './leadImageStore.js';
 
 function getAnonStore() {
   const store = getAnonymousSessionStore();
@@ -685,6 +686,7 @@ export async function deleteDebateSession(id: string): Promise<void> {
   // since deleteFile is itself a no-op for a missing file (StorageBackend contract).
   await backend.deleteFile(quotaExemptDebatePath(id));
   await backend.deleteFile(path.join(getDebatesDir(), `debate-${id}-glossary.json`)); // t/1528: the admin glossary goes with its debate
+  await deleteLeadImages(backend, getDebatesDir(), id); // t/2248: the stored lead image goes with its debate (TL p/50#407)
   // removeFromDebateIndex matches purely by id, so it works for either prefix.
   void removeFromDebateIndex(id).catch((err) => { log.server.warn({ err, debateId: id }, 'Debate index removal failed (best-effort)'); });
 }

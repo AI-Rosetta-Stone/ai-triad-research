@@ -91,3 +91,8 @@ export async function readLeadImage(
   if (!signatureMatches(bytes, ref.content_type)) fail('LEAD_IMAGE_SIGNATURE', `the stored bytes do not look like ${ref.content_type}`, ['Do not serve it']);
   return { bytes, contentType: ref.content_type, sha256: ref.sha256 };
 }
+
+/** Delete every stored lead image of a debate (one per possible extension; deleting a missing file is a no-op). Called when the debate is deleted (TL p/50#407). */
+export async function deleteLeadImages(backend: Pick<StorageBackend, 'deleteFile'>, debateDir: string, debateId: string): Promise<void> {
+  for (const ct of Object.keys(EXT_OF) as LeadImageContentType[]) await backend.deleteFile(pathOf(debateDir, leadImageBlobKey(debateId, ct)));
+}
