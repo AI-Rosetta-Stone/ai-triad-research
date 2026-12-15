@@ -127,10 +127,10 @@ Describe 'taxonomy file lists from the manifest (t/1973 slice 10)' -Tag 'unit' {
             $r = InModuleScope AITriad -Parameters @{ T = $empty; R = $root } { param($T, $R)
                 $script:TopicManifestReadCache = @{}; $script:TopicReadPending.Clear()
                 Mock Get-DataRoot { $R }
-                $new = @(Invoke-VernacularBatch -TaxonomyPath $T -WhatIf -Model 'x' 3>&1 6>$null | Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object { [string]$_.Message })
+                $new = @(Invoke-VernacularBatch -TaxonomyPath $T -WhatIf 3>&1 6>$null | Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object { [string]$_.Message })
                 $script:TopicManifestReadCache = @{}
                 Mock Get-DataRoot { $T }
-                $ai = @(Invoke-VernacularBatch -TaxonomyPath $T -WhatIf -Model 'x' 3>&1 6>$null | Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object { [string]$_.Message })
+                $ai = @(Invoke-VernacularBatch -TaxonomyPath $T -WhatIf 3>&1 6>$null | Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object { [string]$_.Message })
                 @{ New = $new; Ai = $ai }
             }
             ($r.New -join '|') | Should -BeLike '*red.json*blue.json*green.json*rooms.json*'
@@ -143,7 +143,7 @@ Describe 'taxonomy file lists from the manifest (t/1973 slice 10)' -Tag 'unit' {
             $msg = InModuleScope AITriad -Parameters @{ T = $empty; B = $bad } { param($T, $B)
                 $script:TopicManifestReadCache = @{}
                 Mock Get-DataRoot { $B }
-                try { Invoke-VernacularBatch -TaxonomyPath $T -WhatIf -Model 'x' -ErrorAction Stop 3>$null 6>$null; 'no error' } catch { $_.Exception.Message }
+                try { Invoke-VernacularBatch -TaxonomyPath $T -WhatIf -ErrorAction Stop 3>$null 6>$null; 'no error' } catch { $_.Exception.Message }
             }
             $msg | Should -BeLike '*topic.json*'
         }
