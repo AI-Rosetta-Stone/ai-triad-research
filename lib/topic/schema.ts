@@ -90,7 +90,7 @@ export const RESERVED_TAXONOMY_FILES: readonly { readonly name: string; readonly
   { name: 'similarity-cache.json', what: 'the cache of pairwise node similarities' },
   { name: 'pov-tag-proposals.json', what: 'proposed camp tags awaiting review (the pov-tags check)' },
   { name: 'aggregated-cruxes.json', what: 'the cruxes aggregated across debates' },
-  { name: 'cc-to-sit-mapping.json', what: 'the old cc-NNN to sit-NNN id mapping written by the migration' },
+  { name: 'cc-to-sit-mapping.json', what: 'the old cc-NNN to sit-NNN id mapping written by the migration (an artefact of the AI topic; this entry goes when the cross-cutting fallback is retired, PA t/2222)' },
 ]);
 const RESERVED_TAXONOMY_NAMES: ReadonlySet<string> = new Set(RESERVED_TAXONOMY_FILES.map((f) => f.name.toLowerCase()));
 /** True when a taxonomy-directory file name is one of the platform's fixed names (any case). */
