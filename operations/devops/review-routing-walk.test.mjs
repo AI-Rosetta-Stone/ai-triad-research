@@ -91,6 +91,9 @@ const PROCESS_SECTIONS = [
   // t/439 / t/962: how Second Opinion records a clearance (consult-hold-guard reads it, not the shared approval predicate
   // this walk exercises; it is never the T1/T2 approval), so no rule in this walk decides it.
   'Second Opinion clearance is a reviewer-App review (t/439, TL t/439#4)',
+  // t/2270: the review pilot's reviewer-routing rules for two weeks (one reviewer, the blocking-finding first line, Quality's Mutants: line).
+  // The gate reads the Requires: and CHANGES_REQUESTED parts through other sections' rules; the rest is how people review, so no predicate here decides it.
+  'Review pilot, 2026-12-16 to 2026-12-30 (D-177, D-179; t/2271, t/2272, t/2273, t/2274)',
 ];
 
 // ── The rules (step 2/3). `quotes`: doc words the rule checks; `process`: no predicate decides it. ──
