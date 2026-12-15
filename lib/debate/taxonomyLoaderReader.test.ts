@@ -184,8 +184,19 @@ describe('refusals', () => {
     const { ctx } = packA();
     const boom: TopicByteReader = { readText: async () => { throw new Error('store unreachable'); }, readBytes: async () => null };
     await expect(loadTaxonomyForReader(ctx, boom)).rejects.toThrow('store unreachable');
-    const noBytes = createBackendTopicReader(async () => null); // made without a bytes read
-    await expect(loadTaxonomyForReader(ctx, noBytes)).rejects.toThrow(/without a bytes read/);
+  });
+
+  it('a reader WITHOUT a bytes read serves a pack that has no synthetic files, and refuses (not swallows) one that has them', async () => {
+    const { root, ctx } = packA();
+    const textOnly = (r: string) => createBackendTopicReader(async (full) => { const f = path.join(r, full); return fs.existsSync(f) ? fs.readFileSync(f, 'utf-8') : null; });
+    await expect(loadTaxonomyForReader(ctx, textOnly(root))).rejects.toThrow(/without a bytes read/);
+    fs.rmSync(path.join(root, 'taxonomy/data/synthetic'), { recursive: true });
+    const t = await loadTaxonomyForReader(ctx, textOnly(root));
+    expect(Object.keys(t.camps)).toEqual(['builder', 'steward']);
+    // a lone .npy with no index is not read either (the core skips a half-present pair)
+    fs.mkdirSync(path.join(root, 'taxonomy/data/synthetic'));
+    fs.writeFileSync(path.join(root, 'taxonomy/data/synthetic/embeddings_bld.npy'), npy([[1, 2]]));
+    await expect(loadTaxonomyForReader(ctx, textOnly(root))).resolves.toBeDefined();
   });
 
   it('a path of the reader that escapes the pack (the fs reader refuses a link) is not caught and turned into an empty taxonomy', async () => {

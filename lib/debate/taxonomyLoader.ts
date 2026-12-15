@@ -409,7 +409,7 @@ function loadTaxonomyFromDirIn(ctx: TopicContext, taxonomyDir: string): TopicTax
 }
 
 /** The names (relative to the taxonomy folder) of every file the core can read for `ctx`: text files and the one binary kind (synthetic embeddings). */
-function taxonomyFileNames(ctx: TopicContext): { text: string[]; bytes: string[] } {
+function taxonomyFileNames(ctx: TopicContext): { text: string[]; bytes: { rel: string; needs: string }[] } {
   const prefixes = ctx.camps.map(c => c.prefix);
   const policy = ctx.manifest.modules.policyActions;
   return {
@@ -418,7 +418,8 @@ function taxonomyFileNames(ctx: TopicContext): { text: string[]; bytes: string[]
       ...(policy.enabled ? [policy.file] : []),
       ...prefixes.flatMap(p => [`synthetic/index_${p}.json`, `synthetic/corpus_${p}.json`]),
     ],
-    bytes: prefixes.map(p => `synthetic/embeddings_${p}.npy`),
+    // a synthetic .npy is used only with its index (the core skips a half-present pair), so it is read only when the index exists
+    bytes: prefixes.map(p => ({ rel: `synthetic/embeddings_${p}.npy`, needs: `synthetic/index_${p}.json` })),
   };
 }
 
@@ -434,13 +435,12 @@ export async function loadTaxonomyForReader(ctx: TopicContext, reader: TopicByte
   const names = taxonomyFileNames(ctx);
   const texts = new Map<string, string | null>();
   const bytes = new Map<string, Buffer>();
-  await Promise.all([
-    ...names.text.map(async (rel) => { texts.set(rel, await reader.readText(`${dir}/${rel}`, readOpts)); }),
-    ...names.bytes.map(async (rel) => {
-      const b = await reader.readBytes(`${dir}/${rel}`, readOpts);
-      if (b) bytes.set(rel, Buffer.from(b.buffer, b.byteOffset, b.byteLength));
-    }),
-  ]);
+  await Promise.all(names.text.map(async (rel) => { texts.set(rel, await reader.readText(`${dir}/${rel}`, readOpts)); }));
+  // The binary files come second, and only where their index exists: a pack with no synthetic folder never asks the reader for bytes, so a reader without a bytes read still serves it.
+  await Promise.all(names.bytes.filter(({ needs }) => texts.get(needs) != null).map(async ({ rel }) => {
+    const b = await reader.readBytes(`${dir}/${rel}`, readOpts);
+    if (b) bytes.set(rel, Buffer.from(b.buffer, b.byteOffset, b.byteLength));
+  }));
   return assembleTaxonomy(ctx, readerTaxonomyFiles(dir, texts, bytes));
 }
 
