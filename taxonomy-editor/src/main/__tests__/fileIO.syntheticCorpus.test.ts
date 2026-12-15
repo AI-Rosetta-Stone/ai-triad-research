@@ -29,7 +29,7 @@ vi.mock('../../../../lib/npy.js', () => ({
 
 import { BUILTIN_AI_CONTEXT, BUILTIN_AI_MANIFEST, createTopicContext, type TopicManifest } from '../../../../lib/topic/index.js';
 import { getActiveTaxonomyDirPath, loadSyntheticCorpus, setActiveTaxonomyDir, loadSyntheticEmbeddings } from '../fileIO.js';
-import { guardedFs } from './tempRootGuard.js';
+import { guardedFs } from '../../../../lib/electron-shared/__tests__/tempRootGuard.js';
 
 let synth: string;
 const put = (name: string, body: string): void => { tfs.mkdirSync(synth, { recursive: true }); tfs.writeFileSync(path.join(synth, name), body); };

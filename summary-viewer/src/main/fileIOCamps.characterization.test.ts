@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BUILTIN_AI_CONTEXT as topic } from '../../../lib/topic/index.js';
-import { assertUnderTempRoot, guardedFs } from './tempRootGuard';
+import { assertUnderTempRoot, guardedFs } from '../../../lib/electron-shared/__tests__/tempRootGuard';
 
 vi.mock('electron', () => ({
   app: { isPackaged: false, getPath: () => os.tmpdir(), getAppPath: () => process.cwd() },

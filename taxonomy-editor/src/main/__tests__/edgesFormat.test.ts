@@ -26,7 +26,7 @@ vi.mock('electron', () => ({ app: { getAppPath: () => process.cwd(), isPackaged:
 
 // Imported AFTER the hoisted env + electron mock so activeTaxonomyDir resolves into the temp root.
 import { writeEdgesFile, writeJsonFileAtomic, resolveDataPath, loadDataConfig } from '../fileIO.js';
-import { guardedFs } from './tempRootGuard.js';
+import { guardedFs } from '../../../../lib/electron-shared/__tests__/tempRootGuard.js';
 
 // vitest runs with cwd = taxonomy-editor/; the golden fixture lives at the REPO ROOT
 // tests/fixtures/edges-format (shared across all writers), i.e. one level up.

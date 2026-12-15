@@ -24,7 +24,7 @@ const tfs = guardedFs(H.root); // t/2240: every fixture write and delete is refu
 vi.mock('electron', () => ({ app: { getAppPath: () => process.cwd(), isPackaged: false } }));
 
 import { updateSyntheticEmbeddings, resolveDataPath, loadDataConfig } from '../fileIO.js';
-import { guardedFs } from './tempRootGuard.js';
+import { guardedFs } from '../../../../lib/electron-shared/__tests__/tempRootGuard.js';
 
 let synDir: string;
 const embFile = (): string => path.join(synDir, 'synthetic_embeddings.json');

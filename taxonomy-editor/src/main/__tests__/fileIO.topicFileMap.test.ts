@@ -109,7 +109,7 @@ describe('the situations file and its cross-cutting fallback (t/1971 characteris
 // ── the context-swap proof (t/1971): the read is real, not the old literal ──
 import { BUILTIN_AI_MANIFEST, createTopicContext, type TopicManifest } from '../../../../lib/topic/index.js';
 import { taxonomyFileMapOf } from '../taxonomyFileMap.js';
-import { guardedFs } from './tempRootGuard.js';
+import { guardedFs } from '../../../../lib/electron-shared/__tests__/tempRootGuard.js';
 
 const swapped = createTopicContext({
   ...BUILTIN_AI_MANIFEST,

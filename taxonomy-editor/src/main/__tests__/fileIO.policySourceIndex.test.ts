@@ -21,7 +21,7 @@ vi.mock('electron', () => ({ app: { getAppPath: () => process.cwd(), isPackaged:
 
 import { BUILTIN_AI_CONTEXT, BUILTIN_AI_MANIFEST, createTopicContext, type TopicManifest } from '../../../../lib/topic/index.js';
 import { buildPolicySourceIndexFor, getActiveTaxonomyDirPath } from '../fileIO.js';
-import { guardedFs } from './tempRootGuard.js';
+import { guardedFs } from '../../../../lib/electron-shared/__tests__/tempRootGuard.js';
 
 let taxDir: string;
 const writeJson = (dir: string, name: string, body: unknown): void => { tfs.mkdirSync(dir, { recursive: true }); tfs.writeFileSync(path.join(dir, name), JSON.stringify(body)); };

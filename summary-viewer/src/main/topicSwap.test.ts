@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BUILTIN_AI_MANIFEST, createTopicContext, type TopicManifest } from '../../../lib/topic/index.js';
-import { assertUnderTempRoot, guardedFs } from './tempRootGuard';
+import { assertUnderTempRoot, guardedFs } from '../../../lib/electron-shared/__tests__/tempRootGuard';
 
 vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },

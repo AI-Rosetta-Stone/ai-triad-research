@@ -42,7 +42,7 @@ vi.mock('../embeddings.js', () => ({ computeEmbeddings: vi.fn(), computeQueryEmb
 // temp root, and taxonomyHandlers binds the real (unmocked) fileIO + editMeta modules.
 import { registerTaxonomyHandlers } from '../ipc/taxonomyHandlers.js';
 import { resolveDataPath, loadDataConfig } from '../fileIO.js';
-import { guardedFs } from './tempRootGuard.js';
+import { guardedFs } from '../../../../lib/electron-shared/__tests__/tempRootGuard.js';
 
 let taxonomyDir: string;
 

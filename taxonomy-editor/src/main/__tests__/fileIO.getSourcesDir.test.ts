@@ -20,7 +20,7 @@ const tfs = guardedFs(hoisted.root); // t/2240: every fixture write and delete i
 vi.mock('electron', () => ({ app: { getAppPath: () => process.cwd(), isPackaged: false } }));
 
 import { getSourcesDir } from '../fileIO.js';
-import { guardedFs } from './tempRootGuard.js';
+import { guardedFs } from '../../../../lib/electron-shared/__tests__/tempRootGuard.js';
 
 const priorEnv = process.env.AI_TRIAD_SOURCES_ROOT;
 

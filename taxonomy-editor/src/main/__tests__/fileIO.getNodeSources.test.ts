@@ -24,7 +24,7 @@ const tfs = guardedFs(hoisted.root); // t/2240: every fixture write and delete i
 vi.mock('electron', () => ({ app: { getAppPath: () => process.cwd(), isPackaged: false } }));
 
 import { getNodeSources } from '../fileIO.js';
-import { guardedFs } from './tempRootGuard.js';
+import { guardedFs } from '../../../../lib/electron-shared/__tests__/tempRootGuard.js';
 
 let summariesDir: string;
 let sourcesDir: string;

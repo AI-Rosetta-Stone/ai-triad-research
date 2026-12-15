@@ -8,7 +8,7 @@ import os from 'os';
 import path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { ActionableError } from '../../../../lib/debate/errors.js';
+import { ActionableError } from '../../debate/errors.js';
 import { assertUnderTempRoot, guardedFs } from './tempRootGuard.js';
 
 let base: string;
@@ -58,6 +58,22 @@ describe('assertUnderTempRoot', () => {
     const elsewhere = `${other}:/data/x.json`;
     expect(() => assertUnderTempRoot(elsewhere, root)).toThrow(/outside the test's temp root/);
     expect(() => tfs.writeFileSync(elsewhere, 'x')).toThrow(ActionableError);
+  });
+
+  // t/2251: both refusals carry the code summary-viewer's copy used, so a test matching on it keeps matching.
+  it('gives both refusals the code test_write_outside_temp_root', () => {
+    const codeOf = (fn: () => void): unknown => { try { fn(); } catch (e) { return (e as ActionableError).code; } return 'no throw'; };
+    expect(codeOf(() => assertUnderTempRoot(path.join(process.cwd(), 'x'), process.cwd()))).toBe('test_write_outside_temp_root');
+    expect(codeOf(() => assertUnderTempRoot(path.join(outside, 'x'), root))).toBe('test_write_outside_temp_root');
+  });
+
+  // t/2251 (TL p/374#233): NTFS paths are case-insensitive, so on Windows a target that differs from the root only in case is inside it.
+  // The root and targets do not exist, so realpath cannot canonicalise their case: only the comparison decides.
+  it.skipIf(process.platform !== 'win32')('compares paths case-insensitively on Windows', () => {
+    const notYet = path.join(base, 'Not-Yet-Made');
+    expect(() => assertUnderTempRoot(path.join(base, 'NOT-YET-MADE', 'x.json'), notYet)).not.toThrow();
+    expect(() => assertUnderTempRoot(path.join(base, 'not-yet-made', 'x.json'), notYet)).not.toThrow();
+    expect(() => assertUnderTempRoot(path.join(base, 'NOT-YET-MADE-TWIN', 'x.json'), notYet)).toThrow(/outside the test's temp root/);
   });
 
   it('follows a link that points out of the root', (ctx) => {
