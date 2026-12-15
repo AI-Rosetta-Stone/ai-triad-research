@@ -1,0 +1,272 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+/**
+ * Pick and store the lead image of a debate (t/2243, PI D-172; Security's fetch checklist is binding: TL t/2243#12 item 4, Security p/102#838).
+ *
+ * NODE ONLY (it fetches through lib/url-fetch). It takes its collaborators as arguments (the guarded fetch, the store, the clock), so it never reads an
+ * environment variable and a test runs it with fakes. It makes NO model call and spends nothing.
+ *
+ * The checklist, as code:
+ *  - ONE pinned host for the search: `api.openverse.org`, built here, https only; the final URL after redirects must still be that host.
+ *  - Redirects: every hop of every fetch is re-validated by lib/url-fetch (the SSRF guard); this module never follows a link itself.
+ *  - A byte cap WHILE streaming (the fetch aborts past `maxBytes`): 256 KB for the search reply, 2 MB for the image.
+ *  - The image type comes from its SIGNATURE (JPEG, PNG, WebP; SVG and anything else is refused), never from the response header or the extension.
+ *  - A pixel cap from the HEADER before anything could decode it: this module never decodes; width and height are read from the header bytes and must be within 2400.
+ *  - The licence comes from Openverse's structured fields, is re-checked against the closed list, and the stored licence URL is REBUILT from it (not copied).
+ *  - Only the debate's title leaves the machine, reduced to at most 5 plain terms.
+ *  - A failure of any kind is an outcome in `lead_image_attempt`, never an exception: synthesis is never blocked.
+ */
+
+import {
+  LEAD_IMAGE_LICENSES, LEAD_IMAGE_MAX_BYTES, LEAD_IMAGE_MAX_PIXELS, leadImageBlobKey,
+  type LeadImage, type LeadImageAttempt, type LeadImageContentType, type LeadImageLicense,
+} from './leadImageCredit.js';
+import { bytesMatchContentType, sha256Hex } from './leadImage.js';
+
+export const OPENVERSE_HOST = 'api.openverse.org';
+const SEARCH_MAX_BYTES = 256 * 1024;
+const SEARCH_PAGE_SIZE = 20;
+const MAX_DOWNLOAD_TRIES = 3;
+const MIN_WIDTH = 800;
+const MIN_HEIGHT = 400;
+
+const STOP_WORDS = new Set(['the', 'and', 'for', 'with', 'that', 'this', 'from', 'into', 'over', 'about', 'than', 'then', 'what', 'when', 'where', 'which', 'who', 'whom',
+  'whose', 'why', 'how', 'are', 'was', 'were', 'will', 'would', 'should', 'could', 'can', 'may', 'might', 'must', 'shall', 'does', 'did', 'has', 'have', 'had', 'its',
+  'their', 'there', 'these', 'those', 'being', 'been', 'not', 'but', 'versus', 'between', 'against', 'within', 'without', 'under', 'more', 'most', 'less', 'very', 'any', 'all']);
+const PERSON_WORDS = new Set(['portrait', 'selfie', 'headshot', 'face', 'man', 'woman', 'boy', 'girl', 'person', 'model', 'bride', 'groom']);
+
+/** Up to 5 distinct lower-case content terms of a title: letters and digits only, at least 3 characters, no stop words. This is ALL that is sent to Openverse. */
+export function leadImageQueryTerms(title: string): string[] {
+  const out: string[] = [];
+  for (const raw of title.toLowerCase().split(/[^a-z0-9]+/)) {
+    if (raw.length < 3 || STOP_WORDS.has(raw) || out.includes(raw)) continue;
+    out.push(raw);
+    if (out.length === 5) break;
+  }
+  return out;
+}
+
+/** The one search URL: pinned host, https, the closed licence list asked for server-side (and re-checked here), no mature content. */
+export function openverseSearchUrl(terms: readonly string[]): string {
+  const q = new URLSearchParams({
+    q: terms.join(' '), license: LEAD_IMAGE_LICENSES.join(','), license_type: 'commercial', mature: 'false', page_size: String(SEARCH_PAGE_SIZE),
+  });
+  return `https://${OPENVERSE_HOST}/v1/images/?${q.toString()}`;
+}
+
+export interface OpenverseResult {
+  id: string; title: string | null; creator: string | null; creatorUrl: string | null; url: string; landingUrl: string;
+  license: string; licenseVersion: string | null; tags: string[]; width: number | null; height: number | null; mature: boolean;
+}
+
+const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v : null);
+const plain = (v: string, max: number): string => v.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+
+/** The results of a search reply, defensively: anything that is not the expected shape is dropped, never thrown on. */
+export function parseOpenverseResponse(text: string): OpenverseResult[] {
+  let parsed: unknown;
+  try { parsed = JSON.parse(text); } catch { return []; }
+  const results = (parsed as { results?: unknown })?.results;
+  if (!Array.isArray(results)) return [];
+  const out: OpenverseResult[] = [];
+  for (const r of results as Record<string, unknown>[]) {
+    if (typeof r !== 'object' || r === null) continue;
+    const id = str(r.id), url = str(r.url), landingUrl = str(r.foreign_landing_url), license = str(r.license);
+    if (!id || !url || !landingUrl || !license) continue;
+    const tags = Array.isArray(r.tags) ? (r.tags as { name?: unknown }[]).map(t => (typeof t?.name === 'string' ? t.name.toLowerCase() : '')).filter(Boolean) : [];
+    const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+    out.push({
+      id, title: str(r.title), creator: str(r.creator), creatorUrl: str(r.creator_url), url, landingUrl, license, licenseVersion: str(r.license_version), tags,
+      width: num(r.width), height: num(r.height), mature: r.mature === true,
+    });
+  }
+  return out;
+}
+
+const HTTPS = /^https:\/\/[^\s<>"']+$/;
+const wordsOf = (s: string): string[] => s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+
+/** The canonical licence deed address, rebuilt from the structured licence (never copied from the reply). */
+export function licenseUrlOf(license: LeadImageLicense, version: string | undefined): string | null {
+  if (license === 'cc0') return 'https://creativecommons.org/publicdomain/zero/1.0/';
+  if (license === 'pdm') return 'https://creativecommons.org/publicdomain/mark/1.0/';
+  return version && /^\d\.\d$/.test(version) ? `https://creativecommons.org/licenses/${license}/${version}/` : null;
+}
+
+export interface Candidate { result: OpenverseResult; matched: string[]; license: LeadImageLicense; licenseVersion?: string }
+
+/** True when the licence, addresses, maturity and size of a result are acceptable (before any relevance test). */
+function usable(result: OpenverseResult): { license: LeadImageLicense; licenseVersion?: string } | null {
+  if (result.mature || !HTTPS.test(result.url) || !HTTPS.test(result.landingUrl)) return null;
+  if (!(LEAD_IMAGE_LICENSES as readonly string[]).includes(result.license)) return null;
+  const license = result.license as LeadImageLicense;
+  const licenseVersion = result.licenseVersion ?? undefined;
+  if (licenseUrlOf(license, licenseVersion) === null) return null;
+  if ((result.width !== null && result.width < MIN_WIDTH) || (result.height !== null && result.height < MIN_HEIGHT)) return null;
+  return { license, ...(licenseVersion ? { licenseVersion } : {}) };
+}
+
+/** The query terms found as whole words in the result's title or tags, or null when it is a person photo the query did not ask for. */
+function matchedTerms(terms: readonly string[], result: OpenverseResult): string[] | null {
+  const haystack = new Set([...wordsOf(result.title ?? ''), ...result.tags.flatMap(wordsOf)]);
+  const isPerson = [...haystack].some(w => PERSON_WORDS.has(w));
+  if (isPerson && !terms.some(t => PERSON_WORDS.has(t))) return null;
+  return terms.filter(t => haystack.has(t));
+}
+
+/**
+ * The candidates worth downloading, best first: on the closed licence with a version, https addresses, not mature, at least 800x400 when Openverse says how big,
+ * at least two query terms (one for a one-term query) in its title or tags, and not a photo of a person unless the query names people. Most matched terms first,
+ * then Openverse's own order.
+ */
+export function rankCandidates(terms: readonly string[], results: readonly OpenverseResult[]): Candidate[] {
+  if (terms.length === 0) return [];
+  const need = terms.length === 1 ? 1 : 2;
+  const out: (Candidate & { order: number })[] = [];
+  results.forEach((result, order) => {
+    const ok = usable(result);
+    const matched = ok ? matchedTerms(terms, result) : null;
+    if (ok && matched && matched.length >= need) out.push({ result, matched, ...ok, order });
+  });
+  return out.sort((a, b) => b.matched.length - a.matched.length || a.order - b.order).map(({ order: _o, ...c }) => c);
+}
+
+type Size = { width: number; height: number };
+const u16be = (b: Uint8Array, i: number) => (b[i] << 8) | b[i + 1];
+const u16le = (b: Uint8Array, i: number) => b[i] | (b[i + 1] << 8);
+const u24le = (b: Uint8Array, i: number) => b[i] | (b[i + 1] << 8) | (b[i + 2] << 16);
+const tag4 = (b: Uint8Array, i: number) => String.fromCharCode(b[i], b[i + 1], b[i + 2], b[i + 3]);
+
+function pngSize(b: Uint8Array): Size | null {
+  if (b.length < 24 || tag4(b, 12) !== 'IHDR') return null;
+  const u32 = (i: number) => ((b[i] << 24) | (b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]) >>> 0;
+  return { width: u32(16), height: u32(20) };
+}
+
+function webpSize(b: Uint8Array): Size | null {
+  if (b.length < 30) return null;
+  const chunk = tag4(b, 12);
+  if (chunk === 'VP8 ') return b[23] === 0x9d && b[24] === 0x01 && b[25] === 0x2a ? { width: u16le(b, 26) & 0x3fff, height: u16le(b, 28) & 0x3fff } : null;
+  if (chunk === 'VP8X') return { width: u24le(b, 24) + 1, height: u24le(b, 27) + 1 };
+  if (chunk !== 'VP8L' || b[20] !== 0x2f) return null;
+  const bits = (b[21] | (b[22] << 8) | (b[23] << 16) | (b[24] << 24)) >>> 0;
+  return { width: (bits & 0x3fff) + 1, height: ((bits >>> 14) & 0x3fff) + 1 };
+}
+
+/** Start-of-frame markers carry the size: C0 to CF except the table markers C4, C8 and CC. */
+const isStartOfFrame = (m: number): boolean => m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc;
+/** Markers with no length field (start of image, restarts, TEM). */
+const isStandalone = (m: number): boolean => m === 0xd8 || m === 0x01 || (m >= 0xd0 && m <= 0xd7);
+
+function jpegSize(b: Uint8Array): Size | null {
+  let i = 2;
+  while (i + 9 < b.length && b[i] === 0xff) {
+    const marker = b[i + 1];
+    if (isStartOfFrame(marker)) return { height: u16be(b, i + 5), width: u16be(b, i + 7) };
+    i += marker === 0xff ? 1 : isStandalone(marker) ? 2 : 2 + u16be(b, i + 2);
+  }
+  return null;
+}
+
+/** The width and height written in the image's HEADER bytes (no decoding), or null when the header is not readable. */
+export function imageSizeFromHeader(b: Uint8Array, type: LeadImageContentType): Size | null {
+  return type === 'image/png' ? pngSize(b) : type === 'image/webp' ? webpSize(b) : jpegSize(b);
+}
+
+/** The content type named by the signature of the bytes, or null (SVG, GIF, HTML and everything else). */
+export function contentTypeFromSignature(bytes: Uint8Array): LeadImageContentType | null {
+  for (const t of ['image/jpeg', 'image/png', 'image/webp'] as const) if (bytesMatchContentType(bytes, t)) return t;
+  return null;
+}
+
+/** The guarded fetch (lib/url-fetch's `fetchUrlForPromptBinary`, or a test fake). `maxBytes` is enforced by it while streaming. */
+export type LeadImageFetch = (url: string, opts: { maxBytes: number; timeoutMs: number }) => Promise<{ ok: true; bytes: Uint8Array; finalUrl: string } | { ok: false; reason: string }>;
+
+export interface LeadImageStoreWrite {
+  /** Stores the copy under `blobKey` next to the debate (desktop file, hosted blob). Throws on its own refusals. */
+  write(blobKey: string, bytes: Uint8Array, meta: { contentType: LeadImageContentType; width: number; height: number }): Promise<void>;
+}
+
+export interface PickDeps {
+  fetch: LeadImageFetch;
+  store: LeadImageStoreWrite;
+  now?: () => Date;
+  /** Called once per problem that ends an attempt (a WARN, never a throw). */
+  warn?: (problem: string) => void;
+}
+
+export interface PickResult { lead_image?: LeadImage; attempt: LeadImageAttempt }
+
+type Downloaded = { ok: true; bytes: Uint8Array; contentType: LeadImageContentType; size: { width: number; height: number } } | { ok: false; problem: string };
+
+/** Downloads one candidate through the guarded fetch and checks it: signature type, byte cap, header size within the caps. Nothing is decoded. */
+async function download(deps: PickDeps, c: Candidate): Promise<Downloaded> {
+  const got = await deps.fetch(c.result.url, { maxBytes: LEAD_IMAGE_MAX_BYTES, timeoutMs: 10000 });
+  if (!got.ok) return { ok: false, problem: `the image download failed (${got.reason})` };
+  const contentType = contentTypeFromSignature(got.bytes);
+  if (!contentType) return { ok: false, problem: 'the download is not a JPEG, PNG or WebP image' };
+  if (got.bytes.length > LEAD_IMAGE_MAX_BYTES) return { ok: false, problem: 'the image is over 2 MB' };
+  const size = imageSizeFromHeader(got.bytes, contentType);
+  if (!size || size.width < 1 || size.height < 1) return { ok: false, problem: 'the image header does not give a size' };
+  if (size.width > LEAD_IMAGE_MAX_PIXELS || size.height > LEAD_IMAGE_MAX_PIXELS) return { ok: false, problem: `the image is ${size.width}x${size.height}, over ${LEAD_IMAGE_MAX_PIXELS} pixels` };
+  if (size.width < MIN_WIDTH || size.height < MIN_HEIGHT) return { ok: false, problem: `the image is ${size.width}x${size.height}, under ${MIN_WIDTH}x${MIN_HEIGHT}` };
+  return { ok: true, bytes: got.bytes, contentType, size };
+}
+
+/** The stored record of a downloaded candidate: plain-text fields within their caps, the licence URL rebuilt from the structured licence. */
+function recordOf(c: Candidate, d: Extract<Downloaded, { ok: true }>, input: { debateId: string; title: string }, query: string, storedAt: string): LeadImage | null {
+  const licenseUrl = licenseUrlOf(c.license, c.licenseVersion);
+  if (!licenseUrl) return null;
+  const r = c.result;
+  const creator = r.creator ? plain(r.creator, 200) : '';
+  const title = r.title ? plain(r.title, 300) : '';
+  const alt = plain(r.title ?? input.title, 200) || plain(input.title, 200) || 'Lead image';
+  return {
+    source: 'openverse', openverse_id: plain(r.id, 100),
+    ...(title ? { title } : {}), ...(creator ? { creator } : {}), ...(creator && r.creatorUrl && HTTPS.test(r.creatorUrl) ? { creator_url: r.creatorUrl } : {}),
+    license: c.license, ...(c.licenseVersion ? { license_version: c.licenseVersion } : {}), license_url: licenseUrl, landing_url: r.landingUrl,
+    query, matched_terms: c.matched, alt, content_type: d.contentType, bytes: d.bytes.length, width: d.size.width, height: d.size.height,
+    sha256: sha256Hex(d.bytes), blob_key: leadImageBlobKey(input.debateId, d.contentType), stored_at: storedAt,
+  };
+}
+
+/** The ranked candidates of one search, or the attempt outcome that ends the pick. The search must END on the pinned host after redirects. */
+async function search(deps: PickDeps, terms: string[]): Promise<{ candidates: Candidate[] } | { problem: string } | { none: true }> {
+  const searched = await deps.fetch(openverseSearchUrl(terms), { maxBytes: SEARCH_MAX_BYTES, timeoutMs: 5000 });
+  if (!searched.ok) return { problem: `the search failed (${searched.reason})` };
+  const host = new URL(searched.finalUrl).hostname;
+  if (host !== OPENVERSE_HOST) return { problem: `the search ended on ${host}, not ${OPENVERSE_HOST}` };
+  const candidates = rankCandidates(terms, parseOpenverseResponse(new TextDecoder().decode(searched.bytes)));
+  return candidates.length === 0 ? { none: true } : { candidates };
+}
+
+/**
+ * Pick, download and store the lead image of the debate `debateId` titled `title`. Idempotence is the caller's: do not call this for a debate that already has a
+ * `lead_image` or a `lead_image_attempt`. Never throws: every failure is an attempt outcome and one `warn`.
+ */
+export async function pickAndStoreLeadImage(deps: PickDeps, input: { debateId: string; title: string }): Promise<PickResult> {
+  const now = deps.now ?? (() => new Date());
+  const at = () => now().toISOString();
+  const terms = leadImageQueryTerms(input.title);
+  const query = terms.join(' ');
+  const fail = (problem: string): PickResult => { deps.warn?.(`Lead image: ${problem}`); return { attempt: { at: at(), outcome: 'fetch-failed', query } }; };
+  if (terms.length === 0) return { attempt: { at: at(), outcome: 'no-match' } };
+  try {
+    const found = await search(deps, terms);
+    if ('problem' in found) return fail(found.problem);
+    if ('none' in found) return { attempt: { at: at(), outcome: 'no-match', query } };
+    let lastProblem = 'no candidate could be downloaded';
+    for (const c of found.candidates.slice(0, MAX_DOWNLOAD_TRIES)) {
+      const d = await download(deps, c);
+      if (!d.ok) { lastProblem = d.problem; continue; }
+      const lead_image = recordOf(c, d, input, query, at());
+      if (!lead_image) { lastProblem = 'the licence could not be rebuilt'; continue; }
+      await deps.store.write(lead_image.blob_key, d.bytes, { contentType: d.contentType, width: d.size.width, height: d.size.height });
+      return { lead_image, attempt: { at: at(), outcome: 'stored', query } };
+    }
+    return fail(lastProblem);
+  } catch (err) {
+    return fail(`the step failed: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
