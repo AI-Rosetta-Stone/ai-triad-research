@@ -38,7 +38,7 @@ import {
 
 import { userContentContainer } from './userContentContainer.js';
 import { communityContainer } from './communityContainer.js';
-import { PRIVATE_DIR_MODE, resolveCap, assertPrivateOutDir, assertGoHash, resolveClassFilter } from './debateTitleBackfillGuards.js';
+import { PRIVATE_DIR_MODE, resolveCap, assertPrivateOutDir, assertGoHash, resolveClassFilter, parseExcludeKeys, assertExcludeHash } from './debateTitleBackfillGuards.js';
 
 const TICKET = 't/2150';
 const MODEL = 'gemini-2.5-flash-lite';
@@ -212,11 +212,14 @@ async function runDryRun(argv: string[], store: string, areas: Area[]): Promise<
 }
 
 /** apply: no AI call; the plan and the frozen record must agree, and the TL's go is named. */
-async function runApply(argv: string[], areas: Area[]): Promise<void> {
+export async function runApply(argv: string[], areas: Area[]): Promise<void> {
   const planFile = arg('plan', argv) ?? stop('--plan is required');
   const frozenFile = arg('frozen', argv) ?? stop('--frozen is required');
   const go = arg('go', argv) ?? stop('--go <ticket comment ref of the hash-bound go> is required');
   const expectSha = arg('expect-sha256', argv) ?? stop('--expect-sha256 <the plan sha256 named in the hash-bound go> is required');
+  const exclude = parseExcludeKeys(argv); // before the plan is read: a flag with no value stops the run
+  const expectExclude = arg('expect-exclude-sha256', argv) ?? stop('--expect-exclude-sha256 is required (the sha256 of the sorted, LF-joined --exclude-key-sha256 values; for no exclusions, the sha256 of the empty string)');
+  assertExcludeHash(expectExclude, exclude); // before the plan is read and before any write
   const planText = fs.readFileSync(planFile, 'utf8');
   const frozen = JSON.parse(fs.readFileSync(frozenFile, 'utf8')) as { sha256: string; plan_file_sha256: string; area: string };
   const plan = JSON.parse(planText) as Plan;
@@ -224,7 +227,6 @@ async function runApply(argv: string[], areas: Area[]): Promise<void> {
   assertGoHash(expectSha, frozen.sha256, plan.planSha256);
   const target = areas.find(a => a.area === frozen.area) ?? stop(`the frozen record names area "${frozen.area}", which this --store/flags do not include`);
   console.log(`apply ${frozen.area}: plan ${frozen.sha256}, go ${go}`);
-  const exclude = argv.flatMap((a, i) => (a === '--exclude-key-sha256' && argv[i + 1] !== undefined ? [argv[i + 1]] : []));
   for (const x of exclude) console.log(`excluded (written nothing): ${x}`);
   const r = await apply({ plan, files: target.store.list(), write: (k, e, n) => target.store.write(k, e, n), exclude });
   console.log(`excluded ${r.excluded.length}, written ${r.written}, already titled ${r.alreadyTitled}, conflicts ${r.conflicts.length}, missing ${r.missing.length}`);
