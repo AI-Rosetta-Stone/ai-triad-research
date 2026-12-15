@@ -11,16 +11,18 @@ import type { LeadImage } from '@lib/debate/leadImageCredit';
 import { LeadImageFigure } from './LeadImageFigure';
 
 export function DebateLeadImage({ debateId, leadImage }: { debateId: string; leadImage: LeadImage | null | undefined }) {
-  const [src, setSrc] = useState<string | null>(null);
+  // undefined = loading, null = nothing to show.
+  const [src, setSrc] = useState<string | null | undefined>(undefined);
   const hasImage = !!leadImage;
   const key = leadImage?.sha256 ?? '';
   useEffect(() => {
     let live = true;
-    setSrc(null);
+    setSrc(undefined);
     if (!hasImage) return undefined;
     api.getDebateLeadImage(debateId)
       .then(r => { if (live) setSrc(r?.image ?? null); })
       .catch((err: unknown) => {
+        if (live) setSrc(null);
         const e = err as Error;
         getGlobalRecorder()?.record({ type: 'system.error', component: 'DebateLeadImage', level: 'warn', message: 'Lead image read refused or failed; showing none', error: { name: e?.name ?? 'Error', message: String(e?.message ?? err), stack: e?.stack } });
       });

@@ -40,6 +40,33 @@ describe('LeadImageFigure (t/2276)', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it('reserves the frame from the stored size while the bytes load, with no caption and nothing for assistive tech', () => {
+    render(<LeadImageFigure leadImage={li} src={undefined} />);
+    const pending = screen.getByTestId('debate-lead-image-pending');
+    expect(pending).toHaveAttribute('aria-hidden', 'true');
+    expect(pending.querySelector('.lead-image-frame')).toHaveStyle({ aspectRatio: '1024 / 681' });
+    expect(pending.querySelector('figcaption')).toBeNull();
+    expect(screen.queryByRole('img')).toBeNull();
+  });
+
+  it('a failed image does not stick: after A fails, a different image B shows', () => {
+    const { rerender } = render(<LeadImageFigure leadImage={li} src="data:image/jpeg;base64,AAAA" />);
+    fireEvent.error(screen.getByRole('img'));
+    expect(screen.queryByTestId('debate-lead-image')).toBeNull();
+    rerender(<LeadImageFigure leadImage={{ ...li, alt: 'B alt' }} src="data:image/jpeg;base64,BBBB" />);
+    expect(screen.getByRole('img', { name: 'B alt' })).toHaveAttribute('src', 'data:image/jpeg;base64,BBBB');
+  });
+
+  it('links only https URLs: javascript:, data:, http: and malformed ones render as plain text', () => {
+    for (const bad of ['javascript:alert(1)', 'data:text/html,x', 'http://example.org/x', 'https://', 'https://a b.org', '//example.org']) {
+      const { container } = render(<>{creditParts('Photo by Ann.', [{ label: 'Ann', url: bad }])}</>);
+      expect(container.textContent).toBe('Photo by Ann.');
+      expect(container.querySelector('a')).toBeNull();
+    }
+    const ok = render(<>{creditParts('Photo by Ann.', [{ label: 'Ann', url: 'https://example.org/a' }])}</>);
+    expect(ok.container.querySelector('a')).toHaveAttribute('href', 'https://example.org/a');
+  });
+
   it('never loses credit text when a label is not found', () => {
     const parts = creditParts('Photo by Ann.', [{ label: 'Bob', url: 'https://x.org' }, { label: 'Ann', url: 'https://y.org' }]);
     const { container } = render(<>{parts}</>);

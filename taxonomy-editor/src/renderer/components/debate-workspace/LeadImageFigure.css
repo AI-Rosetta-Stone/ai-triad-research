@@ -7,3 +7,4 @@
 @media (max-width: 639px) {
   .lead-image-frame, .lead-image-img { max-height: 200px; }
 }
+.lead-image-pending { background: var(--bg-tertiary); }

@@ -28,6 +28,16 @@ describe('DebateLeadImage (t/2276)', () => {
     expect(getDebateLeadImage).toHaveBeenCalledWith('d1');
   });
 
+  it('reserves the frame while the bytes load, then shows the image', async () => {
+    let resolve!: (v: { image: string }) => void;
+    getDebateLeadImage.mockReturnValue(new Promise(r => { resolve = r; }));
+    render(<DebateLeadImage debateId="d1" leadImage={li} />);
+    expect(screen.getByTestId('debate-lead-image-pending')).toBeInTheDocument();
+    resolve({ image: 'data:image/jpeg;base64,AAAA' });
+    expect(await screen.findByRole('img', { name: 'An alt' })).toBeInTheDocument();
+    expect(screen.queryByTestId('debate-lead-image-pending')).toBeNull();
+  });
+
   it('does not call the bridge and shows nothing when the debate has no lead_image', () => {
     const { container } = render(<DebateLeadImage debateId="d1" leadImage={undefined} />);
     expect(getDebateLeadImage).not.toHaveBeenCalled();
@@ -37,8 +47,7 @@ describe('DebateLeadImage (t/2276)', () => {
   it('shows nothing when the bridge answers null (file gone or record invalid)', async () => {
     getDebateLeadImage.mockResolvedValue(null);
     const { container } = render(<DebateLeadImage debateId="d1" leadImage={li} />);
-    await waitFor(() => expect(getDebateLeadImage).toHaveBeenCalled());
-    expect(container).toBeEmptyDOMElement();
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
   });
 
   it('records a warning and shows nothing when the bridge refuses (integrity error)', async () => {
@@ -46,6 +55,6 @@ describe('DebateLeadImage (t/2276)', () => {
     const { container } = render(<DebateLeadImage debateId="d1" leadImage={li} />);
     await waitFor(() => expect(record).toHaveBeenCalled());
     expect(record.mock.calls[0][0]).toMatchObject({ type: 'system.error', component: 'DebateLeadImage', level: 'warn' });
-    expect(container).toBeEmptyDOMElement();
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
   });
 });
