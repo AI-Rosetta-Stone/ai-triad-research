@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { resolveCap, assertPrivateOutDir, assertGoHash, resolveClassFilter, realpathOfDeepestExisting, assertOwnerOnlyMode, assertUnderProfileOnWindows, TOTAL_CAP_USD } from '../storage/debateTitleBackfillGuards.js';
+import { resolveCap, assertPrivateOutDir, assertGoHash, resolveClassFilter, realpathOfDeepestExisting, parseExcludeKeys, excludeSetHash, assertExcludeHash, assertOwnerOnlyMode, assertUnderProfileOnWindows, TOTAL_CAP_USD } from '../storage/debateTitleBackfillGuards.js';
 
 describe('resolveCap (TL p/50#380 (1))', () => {
   it('defaults to the $3 total for prod', () => { expect(resolveCap(undefined, 'prod')).toBe(TOTAL_CAP_USD); });
@@ -119,4 +119,31 @@ describe('assertPrivateOutDir wires in the mode and profile guards (Quality p/17
       expect(() => assertPrivateOutDir(d)).toThrow(/mode/);
     } finally { fs.rmSync(d, { recursive: true, force: true }); }
   });
+});
+
+describe('parseExcludeKeys (Security p/93#439)', () => {
+  const h1 = 'a'.repeat(64); const h2 = 'b'.repeat(64);
+  it('collects every value, in order', () => { expect(parseExcludeKeys(['apply', '--exclude-key-sha256', h1, '--go', 'x', '--exclude-key-sha256', h2])).toEqual([h1, h2]); });
+  it('no flag means no exclusions', () => { expect(parseExcludeKeys(['apply', '--go', 'x'])).toEqual([]); });
+  it('a trailing flag with no value is refused, not dropped', () => { expect(() => parseExcludeKeys(['apply', '--exclude-key-sha256', h1, '--exclude-key-sha256'])).toThrow(/needs a full key hash/); });
+  it('a flag followed by another flag is refused', () => { expect(() => parseExcludeKeys(['apply', '--exclude-key-sha256', '--go', 'x'])).toThrow(/needs a full key hash/); });
+});
+
+describe('excludeSetHash / assertExcludeHash (TL p/16#1109)', () => {
+  const h1 = 'a'.repeat(64); const h2 = 'b'.repeat(64);
+  const EMPTY = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'; // sha256 of the empty string
+  it('the empty set hashes the empty string', () => { expect(excludeSetHash([])).toBe(EMPTY); });
+  it('is order-independent and ignores duplicates, and differs per set', () => {
+    expect(excludeSetHash([h2, h1])).toBe(excludeSetHash([h1, h2, h1]));
+    expect(excludeSetHash([h1])).not.toBe(excludeSetHash([h1, h2]));
+  });
+  it('accepts the matching hash, empty set included', () => {
+    expect(() => assertExcludeHash(excludeSetHash([h1, h2]), [h2, h1])).not.toThrow();
+    expect(() => assertExcludeHash(EMPTY, [])).not.toThrow();
+  });
+  it('refuses an apply that drops an exclusion the go named (the ruled-out titles would be written)', () => {
+    expect(() => assertExcludeHash(excludeSetHash([h1, h2]), [])).toThrow(/different exclusion set/);
+    expect(() => assertExcludeHash(excludeSetHash([h1, h2]), [h1])).toThrow(/different exclusion set/);
+  });
+  it('refuses an extra exclusion the go did not name', () => { expect(() => assertExcludeHash(EMPTY, [h1])).toThrow(/different exclusion set/); });
 });
