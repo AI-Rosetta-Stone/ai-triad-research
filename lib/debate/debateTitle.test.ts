@@ -628,3 +628,22 @@ describe('a short draft that ends on a connective, and the model of the rewrite 
     expect(t?.model).toBe('rewrite-model');
   });
 });
+
+// RefactorerComplex p/396#55: the two boundaries of settleTitle.
+describe('settleTitle boundaries (t/2219)', () => {
+  const desc = 'One here. Two here.';
+  const replies = (...r: string[]) => { let n = 0; return vi.fn(async () => r[Math.min(n++, r.length - 1)]); };
+  const draft = (title: string) => JSON.stringify({ title, description: desc });
+  it('a draft of exactly 60 characters ending on "vs" makes the rewrite call', async () => {
+    const t60 = 'x'.repeat(57) + ' vs';
+    expect(t60).toHaveLength(60);
+    const generate = replies(draft(t60), JSON.stringify({ title: 'A complete shorter title' }));
+    expect((await draftDebateTitle(input({ generate })))?.title).toBe('A complete shorter title');
+    expect(generate).toHaveBeenCalledTimes(2);
+  });
+  it('a stripped title of exactly 12 characters is used when the rewrite fails ("Open weights vs" -> "Open weights")', async () => {
+    const i = input({ generate: replies(draft('Open weights vs'), 'sorry') });
+    expect('Open weights').toHaveLength(12);
+    expect((await draftDebateTitle(i))?.title).toBe('Open weights');
+  });
+});
