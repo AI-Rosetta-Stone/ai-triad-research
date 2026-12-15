@@ -458,3 +458,45 @@ describe('t/2150: the share snapshot never carries the private topic fields', ()
     expect(JSON.parse(r.body).snapshot.topic).toBe('Q');
   });
 });
+
+describe('t/2243: the share snapshot carries the lead image record without where it is stored', () => {
+  const JPEG_SHA = 'a'.repeat(64);
+  const leadImage = (over: Record<string, unknown> = {}) => ({
+    source: 'openverse', openverse_id: 'abc-123', title: 'Policy workshop', creator: 'A. Photographer', creator_url: 'https://example.org/u/ap',
+    license: 'by-sa', license_version: '4.0', license_url: 'https://creativecommons.org/licenses/by-sa/4.0/', landing_url: 'https://example.org/photo/1',
+    query: 'ai governance', matched_terms: ['governance', 'ai'], alt: 'People at a workshop', content_type: 'image/jpeg', bytes: 1000, width: 1600, height: 900,
+    sha256: JPEG_SHA, blob_key: 'debate-debate-1.lead.jpg', stored_at: '2026-12-16T01:00:00.000Z', ...over,
+  });
+
+  it('a valid lead_image reaches the share and the public read, with every field but blob_key', async () => {
+    h.session = makeSession({ lead_image: leadImage() });
+    const id = JSON.parse((await create()).body).id;
+    const view = JSON.parse((await read(id)).body);
+    expect(view.snapshot.lead_image).toMatchObject({ sha256: JPEG_SHA, content_type: 'image/jpeg', license: 'by-sa', alt: 'People at a workshop' });
+    expect(view.snapshot.lead_image).not.toHaveProperty('blob_key');
+  });
+
+  it('blob_key (the file name) is in neither the stored share blob nor the public body', async () => {
+    h.session = makeSession({ lead_image: leadImage() });
+    const id = JSON.parse((await create()).body).id;
+    const stored = [...(globalThis as any).__debateShareFileVersions.values()] as { content: string }[];
+    for (const entry of stored) expect(entry.content).not.toContain('blob_key');
+    expect((await read(id)).body).not.toContain('debate-debate-1.lead');
+  });
+
+  it.each([
+    ['a record whose blob_key names another debate', { blob_key: 'debate-other.lead.jpg' }],
+    ['an NC licence', { license: 'by-nc' }],
+    ['a non-https landing url', { landing_url: 'http://example.org/p' }],
+    ['a content type outside the list', { content_type: 'image/svg+xml' }],
+  ])('%s is not carried: the share has no lead_image', async (_n, over) => {
+    h.session = makeSession({ lead_image: leadImage(over) });
+    const id = JSON.parse((await create()).body).id;
+    expect(JSON.parse((await read(id)).body).snapshot).not.toHaveProperty('lead_image');
+  });
+
+  it('a debate with no lead_image shares without one', async () => {
+    const id = JSON.parse((await create()).body).id;
+    expect(JSON.parse((await read(id)).body).snapshot).not.toHaveProperty('lead_image');
+  });
+});
