@@ -97,7 +97,7 @@ function Show-WorkflowRunner {
 
     # ── Check data repo ──────────────────────────────────────────────────────
     $TaxDir = Get-TaxonomyDir
-    if (-not (Test-Path (Join-Path $TaxDir 'accelerationist.json') -ErrorAction SilentlyContinue)) {
+    if (-not (Test-TaxonomyDataPresent -TaxonomyDir $TaxDir)) {
         Write-Warning "AI Triad data not found at: $TaxDir"
         Write-Host 'Run Install-AITriadData to clone the data repository.' -ForegroundColor Yellow
     }
