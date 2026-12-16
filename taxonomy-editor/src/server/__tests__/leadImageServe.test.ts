@@ -66,6 +66,11 @@ describe('sendLeadImage: the cache', () => {
     expect(r.headers['Cache-Control']).toBe('public, no-cache');
   });
 
+  it('a public read that names the digest is cached for an hour, not a year, and is not immutable (a revoked share)', () => {
+    const r = res(); sendLeadImage(req(`/api/public/debate/s1/lead-image?v=${SHA}`), r, img(), 'public');
+    expect(r.headers['Cache-Control']).toBe('public, max-age=3600');
+  });
+
   it('public scope is public and private scope is private', () => {
     const a = res(); sendLeadImage(req(`/x?v=${SHA}`), a, img(), 'public');
     const b = res(); sendLeadImage(req(`/x?v=${SHA}`), b, img(), 'private');

@@ -127,9 +127,20 @@ describe('GET /api/debates/:id/lead-image (the owner)', () => {
     expect(h.ownLoader).not.toHaveBeenCalled();
   });
 
-  it('a missing stored copy (null) is the fixed 404', async () => {
+  it('a missing stored copy (null) is the fixed 404, and a warn names it', async () => {
     h.loaderResult = null;
     expectFixed404(await call(OWNER, '/api/debates/debate-1/lead-image'));
+    expect(JSON.stringify(h.recorded)).toContain('copy_missing');
+  });
+
+  it('a record that is present but invalid warns; an absent record is the common case and writes no line', async () => {
+    h.session = { id: 'debate-1', lead_image: { ...record(), license: 'by-nc' } };
+    expectFixed404(await call(OWNER, '/api/debates/debate-1/lead-image'));
+    expect(JSON.stringify(h.recorded)).toContain('record_invalid');
+    h.recorded.length = 0;
+    h.session = { id: 'debate-1' };
+    expectFixed404(await call(OWNER, '/api/debates/debate-1/lead-image'));
+    expect(h.recorded).toEqual([]);
   });
 
   it('a damaged copy (the loader throws) is the fixed 404; the recorder gets the error CODE only', async () => {
@@ -160,7 +171,7 @@ describe('GET /api/public/debate/:shareId/lead-image (a public share)', () => {
 
   it('a long cache only when the URL names the digest', async () => {
     const r = await call(SHARE, `/api/public/debate/share1/lead-image?v=${SHA}`);
-    expect(r.headers['Cache-Control']).toBe('public, max-age=31536000, immutable');
+    expect(r.headers['Cache-Control']).toBe('public, max-age=3600'); // a revoked share must not outlive an hour in a cache (t/2296 item 7)
   });
 
   it('an unknown, expired or revoked share (loadShare null) is the fixed 404 with noindex', async () => {
