@@ -21,16 +21,16 @@
 
     Tests shadow `az` as a PowerShell function to inject captured stderr fixtures
     and, for retry cases, to vary the result across attempts via a call counter.
-    All 8 containers are always passed (the count guard requires exactly 8);
+    All 12 containers are always passed (the count guard requires exactly 12);
     -RetryDelaySeconds 0 so Pester never actually sleeps. az-call counting keys
-    off the total: with 8 containers, no-retry = 8 calls, full-retry = 8*MaxAttempts.
+    off the total: with 12 containers, no-retry = 12 calls, full-retry = 12*MaxAttempts.
 #>
 
 Describe 'Invoke-BlobContainerGateCheck — discrimination + retry (t/2718, t/3461)' {
 
     BeforeAll {
         $script:GateScript = "$PSScriptRoot/../operations/devops/Invoke-BlobContainerGateCheck.ps1"
-        $script:AllContainers = @('analytics', 'staging-analytics', 'user-content', 'staging-user-content', 'community', 'staging-community', 'brief-exports', 'staging-brief-exports')
+        $script:AllContainers = @('analytics', 'staging-analytics', 'user-content', 'staging-user-content', 'community', 'staging-community', 'brief-exports', 'staging-brief-exports', 'topics', 'topics-published', 'staging-topics', 'staging-topics-published')
 
         function script:Invoke-Gate ([string]$StorageAccount, [string[]]$Containers = $script:AllContainers, [int]$MaxAttempts = 3) {
             # 6>$null drops the gate script's Write-Host info stream so its literal
@@ -62,9 +62,9 @@ Describe 'Invoke-BlobContainerGateCheck — discrimination + retry (t/2718, t/34
             { script:Invoke-Gate -StorageAccount 'myaccount' } | Should -Not -Throw
         }
 
-        It 'prints verified count for all 8 containers' {
+        It 'prints verified count for all 12 containers' {
             $output = script:Capture-GateOutput -StorageAccount 'myaccount'
-            $output | Should -Match 'All 8 blob containers verified'
+            $output | Should -Match 'All 12 blob containers verified'
         }
     }
 
@@ -167,10 +167,10 @@ Describe 'Invoke-BlobContainerGateCheck — discrimination + retry (t/2718, t/34
             { script:Invoke-Gate -StorageAccount 'sa' } | Should -Not -Throw
         }
 
-        It 'retried the failing container (total az calls exceed the 8 containers)' {
+        It 'retried the failing container (total az calls exceed the 12 containers)' {
             $global:azCalls = 0
             script:Invoke-Gate -StorageAccount 'sa' 6>$null
-            $global:azCalls | Should -BeGreaterThan 8   # 8 would mean zero retries
+            $global:azCalls | Should -BeGreaterThan 12   # 12 would mean zero retries
         }
     }
 
@@ -195,10 +195,10 @@ Describe 'Invoke-BlobContainerGateCheck — discrimination + retry (t/2718, t/34
             $output | Should -Match '::error::.*RBAC DENIED'
         }
 
-        It 'fail-fast: exactly one az call per container, no retries (8 total, not 24)' {
+        It 'fail-fast: exactly one az call per container, no retries (12 total, not 36)' {
             $global:azCalls = 0
             $null = script:Capture-GateOutput -StorageAccount 'sa'
-            $global:azCalls | Should -Be 8
+            $global:azCalls | Should -Be 12
         }
     }
 
@@ -243,7 +243,7 @@ Describe 'Invoke-BlobContainerGateCheck — discrimination + retry (t/2718, t/34
     }
 
     Context 'Count guard' {
-        It 'throws sync error when container list is not exactly 8' {
+        It 'throws sync error when container list is not exactly 12' {
             function global:az { $global:LASTEXITCODE = 0 }
             try {
                 { script:Invoke-Gate -StorageAccount 'sa' -Containers @('analytics', 'staging-analytics') } |
