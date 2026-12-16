@@ -256,7 +256,15 @@ function Update-TaxonomySupersessionCache {
     param()
     $script:TaxonomyAllNodesByPov = @{}
     $allNodes = [System.Collections.Generic.List[object]]::new()
-    foreach ($key in (Get-SupersessionSelectableKeys)) {
+    # This runs at module load. A broken INSTALLATION (the topic schema missing, t/2124/t/2130) makes the manifest read throw; loading the module must not
+    # fail for it, so log the fallback and build no supersession index (nothing is filtered); every command that reads the manifest still reports the defect itself.
+    try { $selectableKeys = @(Get-SupersessionSelectableKeys) }
+    catch {
+        Write-Warning "Taxonomy supersession: the active topic's file list could not be read ($($_.Exception.Message -replace '\s+', ' ')); superseded nodes are NOT filtered until it can (fallback)."
+        $script:TaxonomySupersession = New-TaxonomySupersessionIndex -Nodes @()
+        return
+    }
+    foreach ($key in $selectableKeys) {
         if (-not $script:TaxonomyData.ContainsKey($key)) { continue }
         $full = [object[]]@($script:TaxonomyData[$key].nodes)
         $script:TaxonomyAllNodesByPov[$key] = $full

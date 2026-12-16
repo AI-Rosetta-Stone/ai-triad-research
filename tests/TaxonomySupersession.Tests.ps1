@@ -214,6 +214,19 @@ Describe 'Every call site follows the renamed topic (t/1973 slice 16)' -Tag 'sup
             $whole = Read-PovTaxonomyNodes -Pov accelerationist -Selectable; $whole.Count | Should -Be 2
         }
     }
+
+    It 'a manifest read that throws at load (broken install) warns, builds an empty index, and does not throw' {
+        Mock Get-TopicTaxonomyFileList -ModuleName AITriad { throw 'the topic schema file is missing from this installation' }
+        InModuleScope AITriad {
+            $w = @()
+            { Update-TaxonomySupersessionCache -WarningVariable w -WarningAction SilentlyContinue } | Should -Not -Throw
+            Update-TaxonomySupersessionCache -WarningVariable w -WarningAction SilentlyContinue
+            ($w -join ' ') | Should -Match 'NOT filtered.*fallback'
+            ($w -join ' ') | Should -Match 'topic schema file is missing'
+            $script:TaxonomySupersession.SupersededIds.Count | Should -Be 0
+            ($script:TaxonomyData['alpha'].nodes | ForEach-Object id) -join ',' | Should -BeExactly 'a-2' -Because 'the nodes already narrowed are untouched'
+        }
+    }
 }
 
 Describe 'Cross-kind supersession (t/4877, mirrors t/4872 cross_kind walk-end)' -Tag 'supersession' {
