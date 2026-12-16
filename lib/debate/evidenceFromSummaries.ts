@@ -84,7 +84,18 @@ export interface DiverseEvidenceConfig {
   ignoredPenalty: number;
   /** Doc IDs that were provided as evidence but not cited last turn. */
   ignoredDocIds?: Set<string>;
+  /** t/2329: the plan's argument (sketch, claims, moves). When present, a fact or key point that shares significant words with it ranks higher. Absent = no relevance ranking. */
+  queryText?: string;
+  /** t/2329: the most a fact gets for matching `queryText` (reached at RELEVANCE_WORDS_CAP shared words). STIPULATED (about one specificity step), not measured. Default 0.4. */
+  relevanceWeight: number;
 }
+
+/** t/2329: how many shared significant words earn the full relevance bonus. STIPULATED. */
+export const RELEVANCE_WORDS_CAP = 5;
+
+/** How many facts and key points a turn's evidence brief carries (t/2328 C tests 2+1, 3+2 and 5+3; the retrieval takes it as a parameter). */
+export interface EvidenceBudget { facts: number; keyPoints: number }
+export const DEFAULT_EVIDENCE_BUDGET: EvidenceBudget = { facts: 3, keyPoints: 2 };
 
 const DEFAULT_DIVERSE_CONFIG: DiverseEvidenceConfig = {
   dedupOverlapThreshold: 0.50,
@@ -92,6 +103,7 @@ const DEFAULT_DIVERSE_CONFIG: DiverseEvidenceConfig = {
   temporalBonus: 0.10,
   disputeBonus: 0.30,
   ignoredPenalty: -0.10,
+  relevanceWeight: 0.4,
 };
 
 // ── Evidence retrieval ────────────────────────────────────
@@ -117,6 +129,14 @@ const STOPWORDS = new Set([
   'would', 'could', 'should', 'than', 'then', 'also', 'into', 'over', 'under',
   'such', 'some', 'been', 'being', 'other', 'more', 'most', 'just', 'like',
 ]);
+
+/** 0..1: how many significant words of `text` the query shares, capped at RELEVANCE_WORDS_CAP (0 without a query). */
+function relevanceOf(text: string, query: Set<string> | null): number {
+  if (!query || query.size === 0) return 0;
+  let shared = 0;
+  for (const w of sigWords(text)) if (query.has(w)) shared++;
+  return Math.min(shared, RELEVANCE_WORDS_CAP) / RELEVANCE_WORDS_CAP;
+}
 
 // ── Semantic dedup ────────────────────────────────────────
 
@@ -184,13 +204,13 @@ function diverseGreedySelect(
   facts: SourceFact[],
   maxFacts: number,
   config: DiverseEvidenceConfig,
+  query: Set<string> | null = null,
 ): SourceFact[] {
   if (facts.length <= maxFacts) return facts;
 
   // Pre-sort by base specificity score (descending)
-  const sorted = [...facts].sort((a, b) =>
-    (SPECIFICITY_WEIGHT[b.specificity] ?? 0.1) - (SPECIFICITY_WEIGHT[a.specificity] ?? 0.1),
-  );
+  const base = (f: SourceFact): number => (SPECIFICITY_WEIGHT[f.specificity] ?? 0.1) + config.relevanceWeight * relevanceOf(f.claim, query);
+  const sorted = [...facts].sort((a, b) => base(b) - base(a));
 
   const selected: SourceFact[] = [];
   const usedDocs = new Set<string>();
@@ -208,8 +228,7 @@ function diverseGreedySelect(
     if (fact.doc_position === 'disputes' && !hasDispute) bonus += config.disputeBonus;
     if (config.ignoredDocIds?.has(fact.doc_id)) bonus += config.ignoredPenalty;
 
-    const baseScore = SPECIFICITY_WEIGHT[fact.specificity] ?? 0.1;
-    scored.push({ fact, adjustedScore: baseScore + bonus });
+    scored.push({ fact, adjustedScore: base(fact) + bonus });
   }
 
   // Greedy: pick best adjusted score, update state, re-score remaining
@@ -238,7 +257,7 @@ function diverseGreedySelect(
       if (yr && !usedYears.has(yr)) bonus += config.temporalBonus;
       if (entry.fact.doc_position === 'disputes' && !hasDispute) bonus += config.disputeBonus;
       if (config.ignoredDocIds?.has(entry.fact.doc_id)) bonus += config.ignoredPenalty;
-      entry.adjustedScore = (SPECIFICITY_WEIGHT[entry.fact.specificity] ?? 0.1) + bonus;
+      entry.adjustedScore = base(entry.fact) + bonus;
     }
   }
 
@@ -310,7 +329,7 @@ export function rankAndDedupKeyPoints(candidates: SourceKeyPoint[], debaterPov: 
  * Retrieval has no query (the statement being answered), so inside one document the choice is stance
  * spread then the stable order, not relevance.
  */
-export function selectKeyPoints(ranked: SourceKeyPoint[], debaterPov: string, max: number): SourceKeyPoint[] {
+export function selectKeyPoints(ranked: SourceKeyPoint[], debaterPov: string, max: number, relevance?: (kp: SourceKeyPoint) => number): SourceKeyPoint[] {
   const remaining = [...ranked];
   const picked: SourceKeyPoint[] = [];
   const usedDocs = new Set<string>();
@@ -318,6 +337,7 @@ export function selectKeyPoints(ranked: SourceKeyPoint[], debaterPov: string, ma
   while (picked.length < max && remaining.length > 0) {
     const bestTier = Math.min(...remaining.map(kp => keyPointTier(kp, debaterPov)));
     const pool = remaining.filter(kp => keyPointTier(kp, debaterPov) === bestTier);
+    if (relevance) pool.sort((a, b) => relevance(b) - relevance(a)); // t/2329: within a tier, the point about the plan's argument first (stable: ties keep the old order)
     // New document and new stance, then a new document, then a new stance, then the first in order.
     const chosen = pool.find(kp => !usedDocs.has(kp.doc_id) && !usedStances.has(kp.stance))
       ?? pool.find(kp => !usedDocs.has(kp.doc_id))
@@ -354,6 +374,7 @@ export function retrieveSourceEvidence(
 ): EvidenceBrief {
   const config = { ...DEFAULT_DIVERSE_CONFIG, ...diverseConfig };
   const nodeSet = new Set(targetNodeIds);
+  const query = config.queryText ? sigWords(config.queryText) : null;
 
   // Collect candidate facts
   const candidateFacts: SourceFact[] = [];
@@ -368,14 +389,15 @@ export function retrieveSourceEvidence(
   if (candidateFacts.length <= maxFacts) {
     deduped = candidateFacts;
     selectedFacts = [...candidateFacts].sort((a, b) =>
-      (SPECIFICITY_RANK[b.specificity] ?? 0) - (SPECIFICITY_RANK[a.specificity] ?? 0),
+      (SPECIFICITY_RANK[b.specificity] ?? 0) - (SPECIFICITY_RANK[a.specificity] ?? 0)
+      || relevanceOf(b.claim, query) - relevanceOf(a.claim, query),
     );
   } else {
     // Phase 1: Semantic dedup (replaces prefix dedup)
     deduped = semanticDedup(candidateFacts, config.dedupOverlapThreshold);
 
     // Phase 2: Diverse greedy select (replaces sort-and-slice)
-    selectedFacts = diverseGreedySelect(deduped, maxFacts, config);
+    selectedFacts = diverseGreedySelect(deduped, maxFacts, config, query);
   }
 
   // Collect candidate key points — prefer matching POV
@@ -387,7 +409,7 @@ export function retrieveSourceEvidence(
 
   // t/1247: tiered, then spread across documents and stances, then a stable tie-break (see selectKeyPoints).
   const uniqueKPs = rankAndDedupKeyPoints(candidateKPs, debaterPov);
-  const selectedKPs = selectKeyPoints(uniqueKPs, debaterPov, maxKeyPoints);
+  const selectedKPs = selectKeyPoints(uniqueKPs, debaterPov, maxKeyPoints, query ? (kp) => relevanceOf(kp.point, query) : undefined);
   const totalCandidates = deduped.length + uniqueKPs.length;
   const nodesCovered = [...nodeSet].filter(n => index[n]?.facts?.length || index[n]?.keyPoints?.length);
 

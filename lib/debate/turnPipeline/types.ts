@@ -136,6 +136,8 @@ export interface TurnPipelineInput {
   preserveConcessions?: { text: string; reason: string }[];
   /** Doc IDs from prior turn's evidence that were not cited — deprioritized in next retrieval. */
   ignoredEvidenceDocIds?: string[];
+  /** t/2329: how many facts and key points the evidence brief carries. Absent = 3 facts + 2 key points (DEFAULT_EVIDENCE_BUDGET); t/2328 C sets it to compare budgets. */
+  evidenceBudget?: { facts: number; keyPoints: number };
   /** Hint keys suppressed due to repeated cross-turn failures — excluded from validation errors/warnings. */
   suppressedHints?: ReadonlySet<string>;
   vocabularyExclusion?: string;
