@@ -315,3 +315,74 @@ test('t/1559: an unreadable tip commit time is a skip (fail closed): a git that 
   assert.match(r.out, /skip .*nodate \(nodate\): the branch tip's commit time is unreadable; fail closed/);
   assert.equal(existsSync(w.path), true);
 });
+
+// ---- t/2310 (Lead p/233#1534): `poviewer/` = a top-level dir that is untracked/ignored and holds ONLY node_modules (the leftover of a workspace package that no longer exists on main) ----
+test('t/2310: a collapsed ignored dir whose ONLY content is node_modules (any depth) does not block removal (the poviewer/ case)', opts, () => {
+  const s = setup();
+  ignore(s, 'node_modules/');
+  const w = s.wt('poviewer-leftover', { commit: true });
+  s.pr('poviewer-leftover', 'MERGED', w.head);
+  sh(w.path, 'mkdir -p poviewer/node_modules/x/node_modules/y && echo 1 > poviewer/node_modules/x/i.js && echo 1 > poviewer/node_modules/x/node_modules/y/j.js');
+  const r = s.run();
+  assert.match(r.out, /removed .*poviewer-leftover \(poviewer-leftover, PR MERGED at its head\)/, r.out);
+  assert.equal(existsSync(w.path), false);
+});
+
+test('t/2310: a collapsed dir holding node_modules AND any other ignored file (a .env, a scratch file) still BLOCKS, and the file survives', opts, () => {
+  const s = setup();
+  ignore(s, 'node_modules/', '*.secret');
+  const w = s.wt('poviewer-secret', { commit: true });
+  s.pr('poviewer-secret', 'MERGED', w.head);
+  sh(w.path, 'mkdir -p poviewer/node_modules/x && echo 1 > poviewer/node_modules/x/i.js && echo K=1 > poviewer/keep.secret');
+  const r = s.run();
+  assert.match(r.out, /WARN .*poviewer-secret \(poviewer-secret\) has merged but holds \d+ ignored path\(s\) outside the cache allowlist \(first: poviewer\/\)/, r.out);
+  assert.equal(existsSync(path.join(w.path, 'poviewer', 'keep.secret')), true);
+});
+
+test('t/2310: the dir must be ENTIRELY node_modules: a sibling of node_modules at depth (poviewer/sub/keep.secret) blocks too', opts, () => {
+  const s = setup();
+  ignore(s, 'node_modules/', '*.secret');
+  const w = s.wt('poviewer-deep', { commit: true });
+  s.pr('poviewer-deep', 'MERGED', w.head);
+  sh(w.path, 'mkdir -p poviewer/node_modules/x poviewer/sub && echo 1 > poviewer/node_modules/x/i.js && echo K=1 > poviewer/sub/keep.secret');
+  const r = s.run();
+  assert.match(r.out, /WARN .*poviewer-deep .*outside the cache allowlist \(first: poviewer\/\)/, r.out);
+  assert.equal(existsSync(path.join(w.path, 'poviewer', 'sub', 'keep.secret')), true);
+});
+
+test('t/2310: a collapsed dir holding only a build/ (not node_modules) stays blocking: the existing conservative rule is unchanged', opts, () => {
+  const s = setup();
+  ignore(s, 'build/', 'node_modules/');
+  const w = s.wt('collapsed-build', { commit: true });
+  s.pr('collapsed-build', 'MERGED', w.head);
+  sh(w.path, 'mkdir -p lib/build lib/node_modules/q && echo 1 > lib/build/b.js && echo 1 > lib/node_modules/q/i.js');
+  const r = s.run();
+  assert.match(r.out, /WARN .*collapsed-build .*outside the cache allowlist \(first: lib\/\)/, r.out);
+  assert.equal(existsSync(path.join(w.path, 'lib', 'build', 'b.js')), true);
+});
+
+test('t/2310: --dry-run reports WOULD remove for the poviewer/ case and removes nothing', opts, () => {
+  const s = setup();
+  ignore(s, 'node_modules/');
+  const w = s.wt('poviewer-dry', { commit: true });
+  s.pr('poviewer-dry', 'MERGED', w.head);
+  sh(w.path, 'mkdir -p poviewer/node_modules/x && echo 1 > poviewer/node_modules/x/i.js');
+  const dry =spawnSync(bash, [posix(SCRIPT), '--dry-run'], { cwd: s.repo, encoding: 'utf8', env: { ...process.env, SWEEP_GH: posix(path.join(path.dirname(s.repo), 'gh')), SWEEP_RECENT_MINUTES: '0', SWEEP_MIN_AGE_HOURS: '0' } });
+  assert.match(`${dry.stdout}${dry.stderr}`, /WOULD remove .*poviewer-dry/);
+  assert.equal(existsSync(w.path), true);
+});
+
+test('t/2310: FAIL CLOSED: if looking inside the collapsed dir fails, it stays listed and blocks (a find that errors for that call only)', opts, () => {
+  const s = setup();
+  ignore(s, 'node_modules/');
+  const w = s.wt('poviewer-failclosed', { commit: true });
+  s.pr('poviewer-failclosed', 'MERGED', w.head);
+  sh(w.path, 'mkdir -p poviewer/node_modules/x && echo 1 > poviewer/node_modules/x/i.js');
+  // A `find` that fails ONLY for the new call (the only one using -mindepth); every other find is the real one.
+  const bin = mkdtempSync(path.join(os.tmpdir(), 'sweepfind-'));
+  writeFileSync(path.join(bin, 'find'), '#!/bin/sh\nfor a in "$@"; do [ "$a" = -mindepth ] && exit 1; done\nexec /usr/bin/find "$@"\n');
+  chmodSync(path.join(bin, 'find'), 0o755);
+  const r = s.run({ env: { PATH: `${posix(bin)}:${process.env.PATH}` } });
+  assert.match(r.out, /WARN .*poviewer-failclosed .*outside the cache allowlist \(first: poviewer\/\)/, r.out);
+  assert.equal(existsSync(w.path), true);
+});

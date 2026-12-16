@@ -123,6 +123,17 @@ while IFS="$(printf '	')" read -r path ref locked; do
       }
       print
     }')
+  # t/2310 (Lead p/233#1534): git reports an ignored directory COLLAPSED (`poviewer/`) when everything in it is ignored, and the awk above cannot see inside it. A collapsed directory whose ONLY content is
+  # node_modules (at any depth: nothing in it lies outside a node_modules directory) is the same rebuildable cache the allowlist already accepts: the leftover of a workspace package that no longer exists.
+  # Anything else collapsed (a lib/ holding only build/, a dir with a .env) stays blocking, and an unreadable directory (find fails) stays listed (fail closed).
+  kept=$(printf '%s\n' "$kept" | while IFS= read -r entry; do
+    [ -z "$entry" ] && continue
+    case "$entry" in
+      */)
+        if outside=$(find "$path/${entry%/}" -mindepth 1 -name node_modules -prune -o -print -quit 2>/dev/null) && [ -z "$outside" ]; then continue; fi ;;
+    esac
+    printf '%s\n' "$entry"
+  done)
   if [ -n "$kept" ]; then
     n_kept=$(printf '%s\n' "$kept" | grep -c . | tr -d ' ')
     first=$(printf '%s\n' "$kept" | head -n 1)
