@@ -10,22 +10,29 @@ import { inferBackend } from '../../ai-client/registry.js';
 import { buildCitationBank, buildScopedCitationBank, formatCitationBank } from '../citationResolution.js';
 import type { CitationBankEntry } from '../citationResolution.js';
 import type { DocMetaMap } from '../evidenceFromSummaries.js';
+import { DEFAULT_EVIDENCE_BUDGET } from '../evidenceFromSummaries.js';
 import type { TurnPipelineInput } from './types.js';
 type EvidenceBrief = ReturnType<typeof import('../evidenceFromSummaries.js').retrieveSourceEvidence>;
 
-/** The evidence brief for the plan's target nodes: 3 facts, 2 key points, the ignored docs left out. */
+/** The words of the plan's argument, which the retrieval ranks facts and key points against (t/2329): the sketch, the claims and each move's detail. */
+export function planArgumentText(plan: PlanWorkProduct): string {
+  return [plan.argument_sketch, ...(plan.target_claims ?? []), ...(plan.planned_moves ?? []).map((m) => m.detail)].filter((x) => typeof x === 'string' && x.length > 0).join(' ');
+}
+
+/** The evidence brief for the plan's target nodes: the budget's facts and key points (3 and 2 unless the run sets another), ranked by the plan's argument, the ignored docs left out. */
 async function retrieveEvidenceBrief(input: TurnPipelineInput, plan: PlanWorkProduct): Promise<EvidenceBrief> {
   const { retrieveSourceEvidence } = await import('../evidenceFromSummaries.js');
   return retrieveSourceEvidence(
     plan.target_nodes as string[],
     input.pov,
     input.sourceEvidenceIndex!,
-    3, // max facts
-    2, // max key points
+    (input.evidenceBudget ?? DEFAULT_EVIDENCE_BUDGET).facts,
+    (input.evidenceBudget ?? DEFAULT_EVIDENCE_BUDGET).keyPoints,
     input.docTitles,
-    input.ignoredEvidenceDocIds?.length
-      ? { ignoredDocIds: new Set(input.ignoredEvidenceDocIds) }
-      : undefined,
+    {
+      queryText: planArgumentText(plan),
+      ...(input.ignoredEvidenceDocIds?.length ? { ignoredDocIds: new Set(input.ignoredEvidenceDocIds) } : {}),
+    },
   );
 }
 
@@ -48,6 +55,7 @@ function recordEvidence(input: TurnPipelineInput, evidenceBrief: EvidenceBrief):
         source_diversity: evidenceBrief.diversity.source_diversity,
         has_dispute: evidenceBrief.diversity.has_dispute,
         temporal_range: evidenceBrief.diversity.temporal_range,
+        ...(evidenceBrief.diversity.shared_words ? { shared_words: evidenceBrief.diversity.shared_words } : {}),
       } : {}),
     },
   });
