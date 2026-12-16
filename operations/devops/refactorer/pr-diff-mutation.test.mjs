@@ -112,7 +112,7 @@ test('t/2374: the git-listed files leave out the PR\'s own test files (and say s
   const r = await mutatePrDiff({ repoRoot: s.root, base: 'main', testCommand: 't', git: h.git, mutate: h.mutate, safeWrite: { assertWorktree: () => s.root } });
   assert.deepEqual([...new Set(h.packets.map((p) => p.file))], ['a.mjs'], 'only the source file is mutated');
   const text = r.lines.join('\n');
-  for (const t of ['a.test.mjs', 'b.Tests.ps1', 'c.spec.ts']) assert.match(text, new RegExp(`SKIP ${t.replace('.', '\.')}: a test file is not mutated by default`));
+  for (const t of ['a.test.mjs', 'b.Tests.ps1', 'c.spec.ts']) assert.match(text, new RegExp(`SKIP ${t.replace(/\./g, '\\.')}: a test file is not mutated by default`));
   const named = harness({ files: ['ignored.mjs'], diffs, results: [] });
   await mutatePrDiff({ repoRoot: s.root, base: 'main', testCommand: 't', files: ['a.test.mjs'], git: named.git, mutate: named.mutate, safeWrite: { assertWorktree: () => s.root } });
   assert.deepEqual(named.packets.map((p) => p.file), ['a.test.mjs'], 'a test file named in --files is mutated');
