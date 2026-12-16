@@ -43,7 +43,7 @@ For EACH round write a title of at most 55 characters that says what that round 
 Rules:
 - Use only what the statements say. Add no claim, number, name or judgement.
 - Plain text only, on one line: no Markdown, no HTML, no web addresses, no quotation marks around the title, no trailing full stop, no "Round N" prefix.
-- Do not name a speaker's side as a label (no "Safetyist view").
+- Do not name a speaker's side as a label (no "<speaker> view").
 
 Respond with ONLY this JSON, nothing else, one entry per round, using the round numbers above:
 {"titles": [{"round": 1, "title": "..."}]}`;
