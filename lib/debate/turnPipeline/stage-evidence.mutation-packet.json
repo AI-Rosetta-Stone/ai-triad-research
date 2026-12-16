@@ -1,0 +1,15 @@
+{
+  "id": "g2277-stage-evidence",
+  "file": "lib/debate/turnPipeline/stage-evidence.ts",
+  "function": "range",
+  "qname": "range",
+  "startLine": 1,
+  "endLine": 183,
+  "cc": 10,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/2277",
+  "issue": 1,
+  "fileBaseline": [],
+  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run --root .. lib/debate/turnPipeline.test.ts lib/debate/__tests__/pipelineFaults.test.ts lib/debate/__tests__/stageParseRetry.test.ts lib/debate/__tests__/turnDegrade.test.ts lib/debate/turnPipeline/stageProgress.test.ts lib/debate/turnPipeline/runTurn.keyPointVerbatim.test.ts lib/debate/statementParagraphs.test.ts lib/debate/turnPipeline/runTurn.evidenceBank.characterization.test.ts lib/debate/turnPipeline/runTurn.brief.characterization.test.ts lib/debate/turnPipeline/runTurn.plan.characterization.test.ts lib/debate/turnPipeline/runTurn.draft.characterization.test.ts"
+}
