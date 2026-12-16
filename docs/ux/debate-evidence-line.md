@@ -17,7 +17,7 @@ Wording follows from this: **offered** and **cited**, never "used". The line say
 
 Under a statement's claim, one muted line: `Sources: 5 offered, 2 cited` (`--text-xs`, `--text-secondary`). Pressing it opens a list directly under it (disclosure: `aria-expanded`, `aria-controls`; Esc with focus inside closes and returns focus).
 
-- The list has one row per offered document: title, then a `Cited` chip (`--accent-text` on `--surface-sunken`; the word carries the meaning, not the colour) on cited ones. Cited rows first, then the rest in offered order. Title falls back to the document id when no title is known; the row then reads `{id}` with the muted note `title not recorded`.
+- The list has one row per offered document: title, then a `Cited` chip (`--accent-text` on `--bg-tertiary`, the neutral chip surface of t/2261; the word carries the meaning, not the colour; contrast of `--accent-text` on `--bg-tertiary` is checked at AA in all four themes before the build, and the chip falls back to `--text-primary` on any theme that fails) on cited ones. Cited rows first, then the rest in offered order. Title falls back to the document id when no title is known; the row then reads `{id}` with the muted note `title not recorded`.
 - Each row's title is a button that opens the existing source card (`FactSourceCard`, one card open at a time per statement), so title, authors, one-liner and the open or search action are the ones Design already approved.
 - The line shows on a statement only when the debate has an evidence stage for that statement. No evidence stage (an old debate, a shared link, a statement with no retrieval): no line, no gap, no "0 offered".
 - `0 cited`: `Sources: 5 offered, none cited` (muted, same style).
@@ -28,31 +28,33 @@ Under a statement's claim, one muted line: `Sources: 5 offered, 2 cited` (`--tex
 
 In the debate header, a button `Sources (n)` beside the existing header controls; n = distinct documents CITED anywhere in the debate (all camps). It opens the right-hand sheet pattern the debate already uses for the synthesis sources drawer (sheet under 768 px, resizable from 768 px, `useDrawerWidth`); it is a different list from "What this argument drew on" (that one lists taxonomy nodes), so the title is `Sources cited in this debate`, and the two never share a heading.
 
-Each row: title; year (from the metadata date, omitted when unknown, never invented); the one-liner (3 lines max at 1280, 4 at 390, no read-more); the camps that cited it, as the camp's name chips (`campKeys` from the topic, never a hard-coded list); the document's fact-check verdict when a fact-check card exists for a claim citing it (`Supported`, `Contradicted`, `Mixed`, `Unchecked`, the words the fact-check card already uses; none shown when there is no card); and the `FactSourceCard` actions. Sorted by number of statements citing it, then title.
+Each row: title; year (from the metadata date, omitted when unknown, never invented); the one-liner (3 lines max at 1280, 4 at 390, no read-more); the camps that cited it, as the camp's name chips (`campKeys` from the topic, never a hard-coded list); the document's fact-check verdict when a fact-check card exists for a claim citing it, in the card's own words from `FACT_PILL_TEXT` via `pillTextOf` in `factCheckView.ts` (SUPPORTED, PARTIALLY ACCURATE, DISPUTED, FALSE, UNVERIFIABLE, and CHECKING… while pending), never a second vocabulary; none shown when there is no card. When several cards cover one document the row shows the worst verdict by the order false, disputed, partially accurate, unverifiable, supported (a pending card never hides a finished one), and the row's `title` names how many cards it summarises (`Worst of 3 fact-checks`); and the `FactSourceCard` actions. Sorted by number of statements citing it, then title.
 
 States:
 - Debate with offered data and cited documents: the panel as above, plus a muted first line `{n} cited of {m} offered`.
 - Debate with citations but no offered data (no diagnostics): the panel lists the cited sources only; no `of {m} offered`. A cited title is recovered from the statement's markdown links (`[title](url)`), the only source left; a plain-text citation with no link cannot be listed (stated in the panel: `Sources named without a link are not listed here.`).
-- No citations at all: the button reads `Sources (0)` and is disabled with `title="No sources are cited in this debate"`; it is not hidden, so the reader learns the feature exists.
+- No citations at all: the button reads `Sources (0)` with `aria-disabled="true"`, stays focusable and does nothing when pressed; the reason `No sources are cited in this debate` is visible muted text beside it (`--text-xs`, `--text-secondary`) and is also its `aria-describedby`. A native `disabled` is not used: it is not focusable and its title is not read by keyboard or touch. The button is not hidden, so the reader learns the feature exists.
 - Metadata fetch failed for a row: the row keeps its title, with `Details could not be loaded.` and a Retry button (the `FactSourceCard` rule); never shown as "no source".
 
 ## 3. Audience rule
 
 For the `general_public` audience:
+- `Source: {title} ({year})` is a link-like button (`--accent-text`, underline on hover and focus) that opens the source card on demand. A cited document whose title is id-like (the title normalised equals or is a prefix of its id, the 30% case in section 0) is OMITTED from this line rather than showing an id to a general reader; if every cited document is id-like, no line. The Sources panel still lists it with the id and the note `title not recorded`.
 - The statement line is replaced by one short line `Source: {title} ({year})` per CITED document (up to 2, then `+N more` which opens the same list), with the card on demand; the `offered` count is not shown (it is a research view). No cited document: no line.
 - The Sources panel keeps the `Sources (n)` button and rows but shows title, year and one-liner only; camps and verdict chips are shown only in other audiences.
 - Other audiences get sections 1 and 2 as written.
 
 ## 4. 390 px
 
-- The statement line wraps; the disclosure list is full width, each row at least 44 px high, the title button the full row.
+- The statement line wraps and has `min-height: 44px` as a tap target (it is a 12 px muted button on desktop); the disclosure list is full width, each row at least 44 px high, the title button the full row. The statement line is reachable without the header button.
+- Header: the 390 header is already crowded (title, ID, More, View, DEBATERS). Below 640 px `Sources (n)` is NOT a header button: it is an item inside the More menu, its count in the label (`Sources (3)`), with the same `aria-disabled` rule and reason line when 0. From 640 px up it is a header button beside the existing controls.
 - The Sources panel is the sheet (full width under 768 px, 44 px close button, as t/2166); rows stack: title, year and camps on one wrapping line, one-liner, verdict chip, actions.
 - No horizontal scroll at 390; titles wrap and are never truncated (the full title is also the accessible name).
 
 ## 5. Accessibility
 
-- The line is a real button (name: `Sources: 5 offered, 2 cited, show list`); the list is a plain list; `Cited` is text, not colour only.
-- The panel is a dialog with a labelled heading `Sources cited in this debate`, focus moved in on open and back to the button on close.
+- The line is a real button (name: `Sources: 5 offered, 2 cited`; `aria-expanded` says open or closed, the name does not repeat it); the list is a plain list; `Cited` is text, not colour only.
+- Under 768 px the panel is a modal dialog (`aria-modal`, focus trapped, Esc closes) with the labelled heading `Sources cited in this debate`. From 768 px up it is a non-modal labelled region (`role="region"`, `aria-labelledby` the heading) beside the content like the existing synthesis drawer: no focus trap, Esc closes it when focus is inside. In both, focus moves in on open and returns to the opening control on close.
 - No live region on open. Counts are not announced as they change (they only change when new statements arrive during a live debate; the button name updates silently).
 
 ## 6. Not in this ticket
