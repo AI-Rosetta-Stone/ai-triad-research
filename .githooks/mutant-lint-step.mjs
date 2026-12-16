@@ -19,26 +19,6 @@ import { fileURLToPath } from 'node:url';
 
 export const LINT_REL = 'operations/devops/refactorer/lint-mutant-writes.mjs';
 
-/** Owner by path prefix, first match wins. A role is named so a pusher can ask the right collaborator. */
-export const OWNERS = Object.freeze([
-  ['refactorer-complex/', 'RefactorerComplex (74fecdc3-2583-4d60-8a58-1fa7c5599cd7)'],
-  ['refactorer/', 'Refactorer (c6d57a8d-7f49-4f1a-a53f-6685e12ebee0)'],
-  ['operations/devops/refactorer/', 'DevOps Lead (cad2074a-520d-414b-a665-d505a9d24de5)'],
-  ['operations/devops/worker/', 'DevOps Worker (d6bbb177-724b-466d-8382-67dd16bb3bb9)'],
-  ['operations/devops/', 'DevOps Lead (cad2074a-520d-414b-a665-d505a9d24de5)'],
-  ['scripts/', 'PowerShell (73fad27e-2c27-4559-be5e-8f2757bd4c58)'],
-  ['lib/debate/', 'Debate Engine (0529ba14-3572-4349-b481-faaa3c8eba2d)'],
-  ['taxonomy-editor/', 'Rosetta Stone (7261987e-c2fa-4526-9cc3-066b136bc9df)'],
-  ['engineering/tech-lead/', 'Tech Lead (ad4e628f-977f-474e-ae78-f0600f1b1066)'],
-]);
-
-/** PURE. The owner line for a repo-relative path. */
-export function ownerOf(file) {
-  const f = String(file).replace(/\\/g, '/');
-  const hit = OWNERS.find(([p]) => f.startsWith(p));
-  return hit ? hit[1] : 'unknown: run `resolve-owner {"path": "<absolute path>"}` in the org-chart app';
-}
-
 /** PURE. The FLAGGED file names in the lint's stderr (`FLAGGED <path> mentions mutant ...`). */
 export function flaggedFiles(stderr) {
   return [...String(stderr).matchAll(/^FLAGGED (\S+) /gm)].map((m) => m[1]);
@@ -47,7 +27,7 @@ export function flaggedFiles(stderr) {
 /** PURE. The block message: each file, its owner, and how to clear it. */
 export function blockMessage(files) {
   const lines = ['pre-push: BLOCKED a script that says "mutant", writes a file and does not use safe-mutant-write.mjs (t/2231, t/2355: two such scripts overwrote the user-scope Pester.ps1).'];
-  for (const f of files) lines.push(`  ${f}\n    owner: ${ownerOf(f)}`);
+  for (const f of files) lines.push(`  ${f}\n    owner: run resolve-owner {"path": "<absolute path of ${f}>"} in the org-chart app (a lookup, not a list that drifts)`);
   lines.push(
     '  Clear each one by ONE of:',
     '    - delete it (a scratch script you no longer need; untracked files are not in git, so this is final);',
@@ -91,9 +71,19 @@ export function step(io) {
   return 0;
 }
 
+/** The step's own crash is a WARN and a pass: only a real lint flag blocks (TL p/7#959). */
+export function safeStep(io) {
+  try {
+    return step(io);
+  } catch (e) {
+    io.err(`pre-push: WARN the mutant-write step itself crashed (${e && e.message ? e.message : e}); NOT clean, not blocking this push.`);
+    return 0;
+  }
+}
+
 if (process.argv[1] && path.resolve(fileURLToPath(import.meta.url)) === path.resolve(process.argv[1])) {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-  process.exitCode = step({
+  process.exitCode = safeStep({
     env: process.env,
     root,
     exists: existsSync,

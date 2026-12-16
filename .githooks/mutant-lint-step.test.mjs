@@ -2,7 +2,7 @@
 // t/2373: the pre-push mutant-write step. One test for the block, one for the override, and the fail-safe paths.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { step, ownerOf, flaggedFiles, blockMessage } from './mutant-lint-step.mjs';
+import { step, safeStep, flaggedFiles, blockMessage } from './mutant-lint-step.mjs';
 
 const io = (over = {}) => {
   const errs = [];
@@ -15,8 +15,8 @@ test('BLOCK: exit 1 from the lint blocks the push and names each file, its owner
   assert.equal(step(t), 1);
   const msg = t.errs.join('\n');
   assert.match(msg, /^pre-push: BLOCKED/);
-  assert.match(msg, /refactorer-complex\/gate\/t2120-mutants\.mjs\n\s+owner: RefactorerComplex/);
-  assert.match(msg, /scripts\/x-mutant\.ps1\n\s+owner: PowerShell/);
+  assert.match(msg, /refactorer-complex\/gate\/t2120-mutants\.mjs\n\s+owner: run resolve-owner/);
+  assert.match(msg, /scripts\/x-mutant\.ps1\n\s+owner: run resolve-owner/);
   assert.match(msg, /delete it/);
   assert.match(msg, /withMutant\(\)/);
   assert.match(msg, /lint:mutant-write-ok <reason>/);
@@ -59,11 +59,16 @@ test('exit 1 with no parseable FLAGGED line still blocks, with the raw output', 
   assert.match(t.errs.join('\n'), /BLOCKED by the mutant-write lint \(exit 1\); its output:\nsomething odd/);
 });
 
-test('ownerOf and flaggedFiles', () => {
-  assert.match(ownerOf('refactorer-complex/gate/a.mjs'), /^RefactorerComplex/);
-  assert.match(ownerOf('operations/devops/worker/a.mjs'), /^DevOps Worker/);
-  assert.match(ownerOf('operations\\devops\\refactorer\\a.mjs'), /^DevOps Lead/);
-  assert.match(ownerOf('somewhere/else.mjs'), /^unknown: run `resolve-owner/);
+test('flaggedFiles and blockMessage: the owner is looked up with resolve-owner, never guessed from a table', () => {
   assert.deepEqual(flaggedFiles(FLAG), ['refactorer-complex/gate/t2120-mutants.mjs', 'scripts/x-mutant.ps1']);
-  assert.match(blockMessage(['a.mjs']), /a\.mjs\n\s+owner: unknown/);
+  assert.match(blockMessage(['a.mjs']), /a\.mjs\n\s+owner: run resolve-owner/);
+});
+
+test('a crash in the step itself is a WARN and a pass, never a block (TL p/7#959)', () => {
+  const t1 = io({ run: () => { throw new Error('boom'); } });
+  assert.equal(safeStep(t1), 0);
+  assert.match(t1.errs.join('\n'), /^pre-push: WARN the mutant-write step itself crashed \(boom\); NOT clean, not blocking/);
+  const t2 = io({ exists: () => { throw new Error('fs gone'); } });
+  assert.equal(safeStep(t2), 0);
+  assert.equal(safeStep(io({ run: () => ({ status: 1, stdout: '', stderr: FLAG }) })), 1, 'a real flag still blocks through safeStep');
 });
