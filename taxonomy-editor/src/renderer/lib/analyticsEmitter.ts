@@ -11,6 +11,7 @@
 
 import { getClientConfig } from './clientConfig';
 import { withClientBuild } from '../bridge/clientBuild';
+import { pageAddress } from './siteAddress';
 import { gatedInterval, noteAuthMeAnswer } from './pollGate';
 
 interface AnalyticsEvent {
@@ -69,7 +70,7 @@ async function flush(): Promise<void> {
   const batch = buffer;
   buffer = [];
   try {
-    await fetch('/api/analytics/event', withClientBuild({
+    await fetch(pageAddress('/api/analytics/event'), withClientBuild({
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ events: batch }),
@@ -96,8 +97,8 @@ async function flush(): Promise<void> {
 export async function resolveAnalyticsUser(): Promise<string> {
   try {
     const [profRes, meRes] = await Promise.all([
-      fetch('/api/user/profile', withClientBuild({})),
-      fetch('/api/auth/me', withClientBuild({})),
+      fetch(pageAddress('/api/user/profile'), withClientBuild({})),
+      fetch(pageAddress('/api/auth/me'), withClientBuild({})),
     ]);
     const prof = profRes.ok ? (await profRes.json()) as { userId?: string; isAnonymous?: boolean } : null;
     if (prof && prof.isAnonymous === false && prof.userId) return prof.userId;

@@ -63,7 +63,7 @@ let cached: { topic: string | null } | undefined;
 
 /** The page's topic, read from the page's own address once and kept; null means the unprefixed (default) address. */
 export function pageTopic(): string | null {
-  if (!cached) cached = { topic: readPageTopic(typeof window === 'undefined' ? '/' : window.location.pathname, buildKind()) };
+  if (!cached) cached = { topic: readPageTopic(typeof window === 'undefined' ? '/' : (window.location?.pathname ?? '/'), buildKind()) };
   return cached.topic;
 }
 
