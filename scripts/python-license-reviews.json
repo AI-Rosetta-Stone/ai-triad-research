@@ -1,0 +1,4 @@
+[
+  {"name": "scipy", "version": "1.18.1", "reason": "BSD-3-Clause with a GCC runtime library exception in the wheel; tooling only. Approved by Security (t/2302).", "date": "2026-12-16"},
+  {"name": "text-unidecode", "version": "1.3", "reason": "Artistic License or GPL option (dual); we take Artistic; tooling only. Approved by Security (t/2302).", "date": "2026-12-16"}
+]

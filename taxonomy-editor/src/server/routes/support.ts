@@ -17,6 +17,7 @@ import type { ServerCtx } from './context.js';
 import { json, error, param } from '../httpKit.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { getClientConfig } from '../runtimeConfig.js';
+import { getRequestTopicId } from '../logger.js';
 import { getCurrentUser, getStorageUserId, isAnonymousUser } from '../security/userContext.js';
 import { callerTierIdentity } from '../security/accessControl.js';
 import * as supportStore from '../support/supportStore.js';
@@ -61,14 +62,19 @@ function parseSupportCaseBody(body: unknown): ParsedSupportCase {
   return { ok: true, subject, description, systemInfo, priority };
 }
 
-export function registerSupportRoutes(r: Router, _ctx: ServerCtx): void {
+export function registerSupportRoutes(r: Router, ctx: ServerCtx): void {
   const { get, post } = r;
 
   // Public (spec §8.2): client-relevant subset, no secrets, cached 60s.
   get('/api/config/client', (_req, res) => {
     try {
       res.setHeader('Cache-Control', 'max-age=60');
-      json(res, getClientConfig());
+      // t/2303: the topic this REQUEST resolved to (its /t/<id>/ prefix, else the default), from the request context set at the top of handleRequest;
+      // never a header, a body field or a process-wide value. The cache key is the URL, which carries the prefix, so each topic's address caches its
+      // own answer (a page at / and a page at /t/<default-id>/ are two URLs with the same topic). Exempt from the any-reader rule: nothing in the
+      // renderer reads `topic` until t/2177 S4.
+      const topicId = getRequestTopicId();
+      json(res, { ...getClientConfig(), topic: { id: topicId, isDefault: topicId === ctx.defaultTopicId } });
     } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error', component: 'runtime-config', level: 'error',

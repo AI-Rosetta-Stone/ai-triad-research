@@ -29,6 +29,8 @@ import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { getCurrentUserId } from './userContext.js';
 import { STORAGE_MODE } from '../config.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
+import { SiteTopicSchema, type SiteTopic } from '../../../../lib/topic/siteTopics.js';
+import type { TopicRegistry } from '../topicRegistry.js';
 
 const require = createRequire(import.meta.url);
 
@@ -152,6 +154,9 @@ export interface InstallationTokenMinterConfig {
   owner?: string;
   /** Permissions the token is narrowed to. Only 'read' is admitted by the type, so a write grant cannot be requested. */
   permissions?: Record<string, 'read'>;
+  /** Permissions the token is narrowed to when the App must WRITE (the per-topic data token). Explicit and minimal: the request names exactly these and the
+   *  response is checked so no key outside them, and no 'write' where only 'read' was asked, comes back. Mutually exclusive with `permissions`. */
+  permissionsRw?: Record<string, 'read' | 'write'>;
   now?: () => number;
   fetchImpl?: typeof fetch;
   /** Abort the mint request after this long. Absent: no timeout (the data App's historical behaviour). */
@@ -175,10 +180,10 @@ export interface InstallationTokenMinter {
  * GitHub adds metadata:read to every token; any other key must be one we asked for, and every grant must be 'read'.
  * Nothing requested means nothing to check (the data App).
  */
-function permissionsMatch(asked: Record<string, 'read'> | undefined, granted: unknown): boolean {
+function permissionsMatch(asked: Record<string, 'read' | 'write'> | undefined, granted: unknown): boolean {
   if (!asked) return true;
   if (!granted || typeof granted !== 'object') return false;
-  return Object.entries(granted as Record<string, unknown>).every(([k, v]) => v === 'read' && (k === 'metadata' || k in asked));
+  return Object.entries(granted as Record<string, unknown>).every(([k, v]) => (v === 'read' || (v === 'write' && asked[k] === 'write')) && (k === 'metadata' || k in asked));
 }
 
 /** A repository-narrowed token must list at least one repository, and only ones we asked for. */
@@ -222,7 +227,7 @@ export function createInstallationTokenMinter(cfg: InstallationTokenMinterConfig
 
   /** Does the minted token carry exactly what was asked for (nothing wider)? */
   function grantMatches(data: { permissions?: unknown; repositories?: unknown }): boolean {
-    return permissionsMatch(cfg.permissions, data.permissions) && repositoriesMatch(cfg.repositories, data.repositories, cfg.owner);
+    return permissionsMatch(cfg.permissions ?? cfg.permissionsRw, data.permissions) && repositoriesMatch(cfg.repositories, data.repositories, cfg.owner);
   }
 
   async function mint(): Promise<string | null> {
@@ -233,8 +238,8 @@ export function createInstallationTokenMinter(cfg: InstallationTokenMinterConfig
     }
 
     const jwt = mintJwt(cfg.appId, privateKey);
-    const body: { permissions?: Record<string, 'read'>; repositories?: string[] } = {};
-    if (cfg.permissions) body.permissions = cfg.permissions;
+    const body: { permissions?: Record<string, 'read' | 'write'>; repositories?: string[] } = {};
+    if (cfg.permissions ?? cfg.permissionsRw) body.permissions = cfg.permissions ?? cfg.permissionsRw;
     if (cfg.repositories) body.repositories = cfg.repositories;
     const hasBody = body.permissions !== undefined || body.repositories !== undefined;
     const headers: Record<string, string> = {
@@ -599,76 +604,83 @@ export async function getCredentials(): Promise<SyncCredentials | null> {
 
 // ── Per-topic repository credentials (t/2162, ADR-0004 section 4 condition 2) ──
 
-/** What the minter needs of a topic entry (lib/topic's SiteTopic): its id, its repository and its App installation. */
-export interface TopicCredentialSource {
-  id: string;
-  repo?: string | undefined;
-  installationId?: string | undefined;
-}
+/** What the minter needs of a topic entry: the real SiteTopic fields, nothing else. Extra keys on an entry are ignored. */
+export type TopicCredentialSource = Pick<SiteTopic, 'id' | 'repo' | 'installationId'>;
 
 export const TOPIC_CREDENTIALS_MISSING_CODE = 'topic_credentials_missing';
-const TOPIC_REPO_RE = /^([A-Za-z0-9][A-Za-z0-9-]*)\/([A-Za-z0-9_.-]+)$/;
-const TOPIC_INSTALLATION_RE = /^\d{1,20}$/;
+/** The patterns (and length limits) of lib/topic's SiteTopic, reused rather than copied. */
+const TOPIC_CREDENTIAL_FIELDS = SiteTopicSchema.pick({ repo: true, installationId: true });
+/** The topic token's permissions, explicit and minimal: what githubAPIBackend uses (contents, git data, compare, merges) and pull requests. Nothing else. */
+export const TOPIC_TOKEN_PERMISSIONS = { contents: 'write', pull_requests: 'write' } as const;
 
 /**
  * A credential bundle for the repository of ONE topic, or null. Fail closed:
- *  - the token is minted for THAT entry's installation, narrowed to THAT entry's repository (a token for another topic's repository cannot come
- *    out of this call: the cache key is the installation and the request names the one repository);
+ *  - the token is minted for THAT entry's installation, narrowed to THAT entry's repository and to TOPIC_TOKEN_PERMISSIONS (a token for another
+ *    topic's repository cannot come out of this call: the cache key is app + installation + owner + repository and the request names the one repository);
  *  - it never reads GITHUB_REPO or GITHUB_APP_INSTALLATION_ID for an explicit-list entry, never consults the per-user runtime map, and never falls
- *    back to GITHUB_TOKEN or to another topic's installation (a missing field, an invalid field or a failed mint is null, with one ERROR per topic);
+ *    back to GITHUB_TOKEN or to another topic's installation (a missing field, an invalid field or a failed mint is null, with one ERROR per topic and reason);
  *  - the App identity (GITHUB_APP_ID and its private key) is the site's and is shared; the installation and the repository are the topic's.
  * There is NO flag on the entry that selects the historical ladder: an entry (even one carrying extra keys such as processWide) always gets the narrowed path.
  * The one-entry form derived from today's process-wide settings is served by getCredentialsForDerivedTopic(), which checks the registry itself.
+ * An explicit-list desktop site (filesystem mode) gets null here, NOT the runtime PAT of the signed-in user: a per-user PAT is never a topic credential.
  */
 export async function getCredentialsFor(topic: TopicCredentialSource): Promise<SyncCredentials | null> {
+  const label = JSON.stringify(topic.id);
   const fail = (why: string): null => {
     const warnKey = `${topic.id}|${why}`; // once per topic AND reason: a new reason is a new signal
     if (!warnedTopicCreds.has(warnKey)) {
       warnedTopicCreds.add(warnKey);
-      log.auth.error({ topic: topic.id, code: TOPIC_CREDENTIALS_MISSING_CODE }, `getCredentialsFor: topic "${topic.id}" has no usable repository credentials (${why}); failing closed, no fallback`);
-      getGlobalRecorder()?.record({ type: 'system.error', component: 'github-auth', level: 'error', message: `getCredentialsFor("${topic.id}") returned null: ${why}`, error: { name: 'TopicCredentialsMissing', message: why } });
+      log.auth.error({ topic: topic.id, code: TOPIC_CREDENTIALS_MISSING_CODE }, `getCredentialsFor: topic ${label} has no usable repository credentials (${why}); failing closed, no fallback`);
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'github-auth', level: 'error', message: `getCredentialsFor(${label}) returned null: ${why}`, error: { name: 'TopicCredentialsMissing', message: why } });
     }
     return null;
   };
-  const repoMatch = typeof topic.repo === 'string' ? TOPIC_REPO_RE.exec(topic.repo) : null;
-  if (!repoMatch || repoMatch[2] === '.' || repoMatch[2] === '..') return fail('the topic entry has no valid repo');
-  if (typeof topic.installationId !== 'string' || !TOPIC_INSTALLATION_RE.test(topic.installationId)) return fail('the topic entry has no valid installationId');
+  const fields = TOPIC_CREDENTIAL_FIELDS.safeParse({ repo: topic.repo, installationId: topic.installationId });
+  if (!fields.success || !fields.data.repo) return fail('the topic entry has no valid repo');
+  if (!fields.data.installationId) return fail('the topic entry has no valid installationId');
+  const { repo, installationId } = fields.data;
   const appId = process.env.GITHUB_APP_ID;
   if (!appId) return fail('GITHUB_APP_ID is not set');
-  const [, owner, name] = repoMatch;
-  const key = `${appId}/${topic.installationId}/${owner}/${name}`.toLowerCase();
+  const [owner, name] = repo.split('/') as [string, string];
+  const key = `${appId}/${installationId}/${owner}/${name}`.toLowerCase();
   let minter = topicMinters.get(key);
   if (!minter) {
     minter = createInstallationTokenMinter({
-      appId, installationId: topic.installationId, loadPrivateKey: loadDataAppPrivateKey,
-      repositories: [name], owner, label: 'topic-app', warnIntervalMs: MINT_WARN_INTERVAL_MS,
+      appId, installationId, loadPrivateKey: loadDataAppPrivateKey,
+      repositories: [name], owner, permissionsRw: TOPIC_TOKEN_PERMISSIONS, label: `topic-app:${topic.id}`, warnIntervalMs: MINT_WARN_INTERVAL_MS,
     });
     topicMinters.set(key, minter);
   }
   const token = await minter.getToken();
   if (!token) return fail('the installation token could not be minted for the topic repository');
-  return { repo: topic.repo as string, token, mode: 'app' };
+  return { repo, token, mode: 'app' };
 }
 
 /**
  * t/2162 (TL review of #7501): the historical ladder (App token, then GITHUB_TOKEN) for the ONE topic derived from process-wide settings.
  * The guard lives HERE, not in the caller: it takes the registry and answers null plus an ERROR unless the registry's list was derived from
  * those settings (`derived === true`) AND names exactly one topic. A site with an explicit list, or with two topics, can never reach the
- * process-wide token through this function.
+ * process-wide token through this function. A throw from the registry or from the ladder is null plus an ERROR, never an exception.
  */
-export async function getCredentialsForDerivedTopic(registry: { readonly derived: boolean; ids(): string[] }): Promise<SyncCredentials | null> {
-  const count = registry.ids().length;
-  if (registry.derived !== true || count !== 1) {
-    const why = registry.derived !== true ? 'the topic list is not derived from the process-wide settings' : `the site has ${count} topics, not one`;
+export async function getCredentialsForDerivedTopic(registry: Pick<TopicRegistry, 'derived' | 'ids'>): Promise<SyncCredentials | null> {
+  const refuse = (why: string, name: string): null => {
     const warnKey = `derived|${why}`;
     if (!warnedTopicCreds.has(warnKey)) {
       warnedTopicCreds.add(warnKey);
       log.auth.error({ code: TOPIC_CREDENTIALS_MISSING_CODE }, `getCredentialsForDerivedTopic: refused (${why}); the process-wide credentials are never handed to an explicit-list site`);
-      getGlobalRecorder()?.record({ type: 'system.error', component: 'github-auth', level: 'error', message: `getCredentialsForDerivedTopic refused: ${why}`, error: { name: 'DerivedTopicCredentialsRefused', message: why } });
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'github-auth', level: 'error', message: `getCredentialsForDerivedTopic refused: ${why}`, error: { name, message: why } });
     }
     return null;
+  };
+  try {
+    const count = registry.ids().length;
+    if (registry.derived !== true) return refuse('the topic list is not derived from the process-wide settings', 'DerivedTopicCredentialsRefused');
+    if (count !== 1) return refuse(`the site has ${count} topics, not one`, 'DerivedTopicCredentialsRefused');
+    return await getCredentials();
+  } catch (err) {
+    log.auth.error({ code: TOPIC_CREDENTIALS_MISSING_CODE, err: (err as Error)?.name }, 'getCredentialsForDerivedTopic: the registry or the credential ladder threw; failing closed');
+    return refuse(`the derived-topic credentials could not be resolved (${(err as Error)?.name ?? 'error'})`, 'DerivedTopicCredentialsError');
   }
-  return getCredentials();
 }
 
 /**

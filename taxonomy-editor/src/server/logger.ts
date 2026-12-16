@@ -263,9 +263,17 @@ const pinoOptions = {
       const merged: Record<string, unknown> = { requestId: ctx.requestId };
       if (ctx.userId) merged.userId = ctx.userId;
       if (ctx.debateId) merged.debateId = ctx.debateId;
+      // t/2164 K3: the topic the request resolved to (its /t/<id>/ prefix, else the default), set once at the top of handleRequest. Never a client field.
+      if (ctx.topicId) merged.topicId = ctx.topicId;
       return merged;
     }
     return {};
+  },
+  // t/2164 K3: pino's default lets a field passed at the call site override the mixin's. Keep that for every key except the topic: the topic of a
+  // line is the request's resolved one, so no call-site field (and nothing a client sent) can relabel a line as another topic.
+  mixinMergeStrategy: (mergeObject: object, mixinObject: object): object => {
+    const topicId = (mixinObject as { topicId?: unknown }).topicId;
+    return { ...mixinObject, ...mergeObject, ...(typeof topicId === 'string' ? { topicId } : {}) };
   },
   // Customize the serialized error shape
   serializers: {

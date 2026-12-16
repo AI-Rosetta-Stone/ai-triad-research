@@ -51,8 +51,10 @@ The project is licensed under MIT. All dependencies must be compatible with MIT 
 | Package | License | Status | Notes |
 |---------|---------|--------|-------|
 | jszip@3.10.1 | MIT OR GPL-3.0 | Approved | Used under MIT option |
-| Packages with `Apache-2.0 AND LGPL-3.0-or-later` | Dual | Approved | npm dynamic linking qualifies under LGPL |
-| 1 UNLICENSED package | None | Needs investigation | Identify and replace or vendor with attribution |
+| @img/sharp-* (libvips) | Apache-2.0 AND LGPL-3.0-or-later | Approved | A prebuilt, separate, unmodified binary. The shipped third-party notices must name it with the LGPL text and a source pointer (t/2298) |
+| uri-templates@0.2.0 | licence field is a URL | Approved | README says public domain; dev-only, reached through azurite (t/2298). This was the "1 UNLICENSED package" of the August scan |
+| scipy@1.18.1 | BSD-3-Clause | Approved | Bundled runtime libraries are under the GCC runtime exception (t/2298) |
+| text-unidecode@1.3 | Artistic License (option) | Approved | Tooling-only; re-review if `scripts/` is ever packaged (t/2298) |
 
 ## Vulnerability Response SLA
 
@@ -149,7 +151,7 @@ Before adding any new dependency, evaluate against this checklist:
 
 ### For Python Dependencies
 
-- [ ] License compatible (check PyPI classifiers)
+- [ ] License compatible (check PyPI classifiers); `python scripts/check-python-licenses.py` reports no BANNED, and any REVIEW row is ruled on in Current Exceptions
 - [ ] Pinned to exact version in `requirements.txt` (no floating `>=`)
 - [ ] No native compilation requirements that complicate container builds (or documented in Dockerfile)
 
@@ -175,4 +177,5 @@ When adding a new dependency, note in the PR description:
 | Weekly | `npm audit` + `pip-audit` | Tech Lead (triage) → owning agent (fix) |
 | Weekly | Review and merge Dependabot PRs | Tech Lead |
 | Monthly | Full license scan — check for new UNLICENSED or banned licenses | Tech Lead |
+| Monthly | Python licence scan: `python scripts/check-python-licenses.py` (throwaway venv; allow list, banned list, REVIEW; exit 1 on BANNED) | Security |
 | Per-release | Regenerate SBOM, verify currency | Taxonomy Editor agent |

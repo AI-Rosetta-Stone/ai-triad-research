@@ -44,4 +44,6 @@ export interface ServerCtx {
   readonly topic: TopicContextResolver;
   /** The hosted trigger of the lead image pick (t/2279): `after(debateId)` once a client save of a debate has succeeded. Fire and forget. */
   readonly leadImage: LeadImageTrigger;
+  /** The site's default topic id (the registry's), for a handler that must say whether the request's topic is the default (t/2303). */
+  readonly defaultTopicId: string;
 }
