@@ -7,20 +7,33 @@ import { describe, it, expect, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import {
-  probeEmbeddingsFile, createBootEmbeddingsReadiness, runBootEmbeddingsProbe, readyzAnswerFromBootEmbeddings, EMBEDDING_DIMENSION, type ReadText,
+  probeEmbeddingsFile, topicCanaryIds, createBootEmbeddingsReadiness, runBootEmbeddingsProbe, readyzAnswerFromBootEmbeddings, EMBEDDING_DIMENSION, type ReadText,
 } from '../topicEmbeddingsReadiness.js';
 
 const vec = (n = EMBEDDING_DIMENSION, fill = 0.25): number[] => Array.from({ length: n }, () => fill);
 const file = (nodes: Record<string, unknown>): string => JSON.stringify({ model: 'm', dimension: EMBEDDING_DIMENSION, node_count: Object.keys(nodes).length, nodes });
 const readOf = (text: string | null): ReadText => async () => text;
+const IDS_ALL = ['a'];
 
 describe('probeEmbeddingsFile', () => {
-  it('a file with a resolving first node is ready, and the canary is that first node id (no constant)', async () => {
-    const p = await probeEmbeddingsFile('/x/embeddings.json', readOf(file({ 'bld-desires-001': { pov: 'builder', vector: vec() }, 'stw-desires-001': { vector: vec() } })));
-    expect(p).toEqual({ kind: 'ready', canaryId: 'bld-desires-001', nodeCount: 2 });
+  const IDS = ['bld-desires-001', 'bld-beliefs-002'];
+  it('ready when a TAXONOMY canary id resolves in the embeddings; the canary is the first one that does (no constant)', async () => {
+    const p = await probeEmbeddingsFile('/x/embeddings.json', readOf(file({ 'bld-beliefs-002': { pov: 'builder', vector: vec() }, 'stw-desires-001': { vector: vec() } })), IDS);
+    expect(p).toEqual({ kind: 'ready', canaryId: 'bld-beliefs-002', nodeCount: 2 });
+  });
+  it('a corpus that loads but is the WRONG or stale one (its nodes are not the taxonomy canaries) is NOT ready, though its own vectors are fine', async () => {
+    const p = await probeEmbeddingsFile('/x', readOf(file({ 'other-desires-001': { vector: vec() }, 'other-desires-002': { vector: vec() } })), IDS);
+    expect(p).toEqual({ kind: 'broken', reason: 'canary-not-resolving' });
+  });
+  it('a canary id that is an Object.prototype name does not resolve through the prototype', async () => {
+    const p = await probeEmbeddingsFile('/x', readOf(file({ a: { vector: vec() } })), ['constructor', 'toString']);
+    expect(p).toEqual({ kind: 'broken', reason: 'canary-not-resolving' });
+  });
+  it('no canary ids (an unreadable taxonomy) cannot be judged: NOT ready, with its own reason', async () => {
+    expect(await probeEmbeddingsFile('/x', readOf(file({ a: { vector: vec() } })), [])).toEqual({ kind: 'broken', reason: 'no-canary-ids' });
   });
   it('no file is absent, which is not broken', async () => {
-    expect(await probeEmbeddingsFile('/x', readOf(null))).toEqual({ kind: 'absent' });
+    expect(await probeEmbeddingsFile('/x', readOf(null), IDS_ALL)).toEqual({ kind: 'absent' });
   });
   it.each([
     ['not JSON', '{nope', 'invalid-json'],
@@ -29,14 +42,15 @@ describe('probeEmbeddingsFile', () => {
     ['a null document', 'null', 'not-an-envelope'],
     ['no nodes', file({}), 'empty'],
     ['a short vector', file({ a: { vector: vec(10) } }), 'canary-not-resolving'],
+    ['a vector of the wrong dimension', file({ a: { vector: vec(EMBEDDING_DIMENSION + 1) } }), 'canary-not-resolving'],
     ['an all-zero vector', file({ a: { vector: vec(EMBEDDING_DIMENSION, 0) } }), 'canary-not-resolving'],
     ['a node with no vector', file({ a: { pov: 'x' } }), 'canary-not-resolving'],
     ['a vector with a non-number', file({ a: { vector: [...vec(EMBEDDING_DIMENSION - 1), 'x'] } }), 'canary-not-resolving'],
   ])('present but broken (%s) is NOT ready: %s', async (_n, text, reason) => {
-    expect(await probeEmbeddingsFile('/x', readOf(text))).toEqual({ kind: 'broken', reason });
+    expect(await probeEmbeddingsFile('/x', readOf(text), ['a'])).toEqual({ kind: 'broken', reason });
   });
   it('a store that cannot be reached is broken (unreadable), not absent', async () => {
-    const p = await probeEmbeddingsFile('/x', async () => { throw new Error('mount down'); });
+    const p = await probeEmbeddingsFile('/x', async () => { throw new Error('mount down'); }, IDS_ALL);
     expect(p).toEqual({ kind: 'broken', reason: 'unreadable' });
   });
 });
@@ -44,7 +58,7 @@ describe('probeEmbeddingsFile', () => {
 describe('runBootEmbeddingsProbe', () => {
   const run = async (derived: boolean, read: ReadText) => {
     const holder = createBootEmbeddingsReadiness(); const warn = vi.fn();
-    await runBootEmbeddingsProbe({ registry: { derived, defaultId: 'tidal-power' }, holder, embeddingsPath: async () => '/pack/taxonomy/data/embeddings.json', read, warn });
+    await runBootEmbeddingsProbe({ registry: { derived, defaultId: 'tidal-power' }, holder, embeddingsPath: async () => '/pack/taxonomy/data/embeddings.json', canaryIds: async () => ['a'], after: Promise.resolve(), read, warn });
     return { holder, warn };
   };
   it('a derived list never runs the probe: the holder stays unset and nothing is read', async () => {
@@ -54,11 +68,12 @@ describe('runBootEmbeddingsProbe', () => {
     expect(read).not.toHaveBeenCalled();
     expect(warn).not.toHaveBeenCalled();
   });
-  it('an explicit list with no file: absent, ONE warn that names the topic', async () => {
+  it('an explicit list with no file: absent, ONE warn that names the topic and the optional rule', async () => {
     const { holder, warn } = await run(false, readOf(null));
     expect(holder.get()).toEqual({ kind: 'absent' });
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls[0][0]).toContain('tidal-power');
+    expect(warn.mock.calls[0][0]).toContain('t/2357');
   });
   it('an explicit list with a good file: ready, no warn', async () => {
     const { holder, warn } = await run(false, readOf(file({ a: { vector: vec() } })));
@@ -72,8 +87,52 @@ describe('runBootEmbeddingsProbe', () => {
   });
   it('a path that cannot be built is broken (unreadable), never a throw', async () => {
     const holder = createBootEmbeddingsReadiness();
-    await runBootEmbeddingsProbe({ registry: { derived: false, defaultId: 't' }, holder, embeddingsPath: async () => { throw new Error('no manifest'); }, read: readOf(null), warn: vi.fn() });
+    await runBootEmbeddingsProbe({ registry: { derived: false, defaultId: 't' }, holder, embeddingsPath: async () => { throw new Error('no manifest'); }, canaryIds: async () => ['a'], after: Promise.resolve(), read: readOf(null), warn: vi.fn() });
     expect(holder.get()).toEqual({ kind: 'broken', reason: 'unreadable' });
+  });
+});
+
+describe('the probe starts after the prewarm settles (Platform Architect p/475#32, point 2)', () => {
+  it('nothing is read until the prewarm promise settles, then one read; a rejected prewarm still lets it run', async () => {
+    const read = vi.fn(async () => file({ a: { vector: vec() } }));
+    let settle: () => void = () => undefined;
+    const after = new Promise<void>((r) => { settle = r; });
+    const holder = createBootEmbeddingsReadiness();
+    const run = runBootEmbeddingsProbe({ registry: { derived: false, defaultId: 't' }, holder, embeddingsPath: async () => '/p', canaryIds: async () => ['a'], after, read, warn: vi.fn() });
+    await new Promise((r) => setImmediate(r));
+    expect(read).not.toHaveBeenCalled();
+    expect(holder.get()).toEqual({ kind: 'unset' });
+    settle(); await run;
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(holder.get()).toMatchObject({ kind: 'ready' });
+    const h2 = createBootEmbeddingsReadiness();
+    await runBootEmbeddingsProbe({ registry: { derived: false, defaultId: 't' }, holder: h2, embeddingsPath: async () => '/p', canaryIds: async () => ['a'], after: Promise.reject(new Error('prewarm failed')), read, warn: vi.fn() });
+    expect(h2.get()).toMatchObject({ kind: 'ready' });
+  });
+});
+
+describe('topicCanaryIds', () => {
+  const resolverOf = (campKeys: string[]) => ({ current: async () => ({ campKeys, taxonomyFile: (k: string) => `/pack/taxonomy/data/${k}.json` }) });
+  const camp = JSON.stringify({ nodes: [{ id: 'bld-desires-001' }, { id: 'bld-beliefs-002' }, { label: 'no id' }, { id: 7 }, { id: 'bld-x-003' }] });
+  it('the first few node ids of the FIRST camp file, only string ids, capped', async () => {
+    const read = vi.fn(async () => camp);
+    expect(await topicCanaryIds(resolverOf(['builder', 'steward']), read, vi.fn(), 2)).toEqual(['bld-desires-001', 'bld-beliefs-002']);
+    expect(read).toHaveBeenCalledWith('/pack/taxonomy/data/builder.json');
+    expect(await topicCanaryIds(resolverOf(['builder']), read, vi.fn())).toEqual(['bld-desires-001', 'bld-beliefs-002', 'bld-x-003']);
+  });
+  it.each([
+    ['no camps', resolverOf([]), camp],
+    ['a missing camp file', resolverOf(['builder']), null],
+    ['not JSON', resolverOf(['builder']), '{no'],
+    ['nodes not an array', resolverOf(['builder']), '{"nodes":{}}'],
+  ])('%s gives no ids and never throws', async (_n, resolver, text) => {
+    const warn = vi.fn();
+    expect(await topicCanaryIds(resolver, async () => text as string | null, warn)).toEqual([]);
+  });
+  it('a resolver that throws gives no ids and ONE warn that carries no message text', async () => {
+    const warn = vi.fn();
+    expect(await topicCanaryIds({ current: async () => { throw new Error('x'); } }, async () => camp, warn)).toEqual([]);
+    expect(warn).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -81,8 +140,12 @@ describe('readyzAnswerFromBootEmbeddings', () => {
   const answer = (state: Parameters<ReturnType<typeof createBootEmbeddingsReadiness>['set']>[0]) => { const h = createBootEmbeddingsReadiness(); h.set(state); return readyzAnswerFromBootEmbeddings(h); };
   it('a context with no holder falls through', () => { expect(readyzAnswerFromBootEmbeddings(undefined)).toBeNull(); });
   it('unset falls through to today\'s check', () => { expect(answer({ kind: 'unset' })).toBeNull(); });
-  it('absent is 200 ready without embeddings', () => {
-    expect(answer({ kind: 'absent' })).toEqual({ statusCode: 200, body: { status: 'ready', nodeCount: null, resolves: false, embeddings: 'absent' } });
+  it('absent is 503 embeddings-absent by default: a topic must SAY its file is optional (today a missing file is 503 and the deploy rolls back)', () => {
+    expect(answer({ kind: 'absent' })).toEqual({ statusCode: 503, body: { status: 'warming', present: false, resolves: false, reason: 'embeddings-absent' } });
+  });
+  it('absent is 200 ready only when the topic is marked optional (the arm t/2357 will switch)', () => {
+    const h = createBootEmbeddingsReadiness(); h.set({ kind: 'absent' });
+    expect(readyzAnswerFromBootEmbeddings(h, true)).toEqual({ statusCode: 200, body: { status: 'ready', nodeCount: null, resolves: false, embeddings: 'absent' } });
   });
   it('ready is 200 with the node count, the same body shape as today', () => {
     expect(answer({ kind: 'ready', canaryId: 'a', nodeCount: 3 })).toEqual({ statusCode: 200, body: { status: 'ready', nodeCount: 3, resolves: true } });
@@ -90,7 +153,7 @@ describe('readyzAnswerFromBootEmbeddings', () => {
   it('broken is 503 warming with its reason, and absent and broken never share an answer', () => {
     const b = answer({ kind: 'broken', reason: 'empty' });
     expect(b).toEqual({ statusCode: 503, body: { status: 'warming', present: true, resolves: false, reason: 'embeddings-empty' } });
-    expect(b?.statusCode).not.toBe(answer({ kind: 'absent' })?.statusCode);
+    expect(b?.body.reason).not.toBe(answer({ kind: 'absent' })?.body.reason); // absent and broken keep their own reasons
   });
 });
 
@@ -98,10 +161,11 @@ describe('wiring (a source pin: a fake context would not see it)', () => {
   const read = (rel: string): string => fs.readFileSync(path.resolve(__dirname, rel), 'utf-8');
   it('server.ts runs the probe after the data root is ready and puts the holder on the context', () => {
     const src = read('../server.ts');
-    expect(src).toMatch(/setDataRootReady\(\); void runBootEmbeddingsProbe\(\{ registry: topicRegistry, holder: bootEmbeddings/);
+    expect(src).toMatch(/setDataRootReady\(\); void runBootEmbeddingsProbe\(\{ registry: topicRegistry, holder: bootEmbeddings, after: embeddingsPrewarmSettled/);
+    expect(src).toMatch(/\}\)\.finally\(markEmbeddingsPrewarmSettled\)/);
     expect(src).toMatch(/topicReadiness,\s*bootEmbeddings,/);
   });
-  it('/readyz asks the boot probe BEFORE the embeddings resolution constant', () => {
+  it('/readyz asks the boot probe (required by default) BEFORE the embeddings resolution constant', () => {
     const src = read('../routes/meta.ts');
     expect(src.indexOf('readyzAnswerFromBootEmbeddings(')).toBeGreaterThan(-1);
     expect(src.indexOf('readyzAnswerFromBootEmbeddings(ctx.bootEmbeddings)')).toBeLessThan(src.indexOf('getEmbeddingsResolution();'));
