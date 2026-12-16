@@ -30,6 +30,7 @@ import { pickAndStoreLeadImage } from '../../../../lib/debate/leadImagePick.js';
 import { fetchUrlForPromptBinary } from '../../../../lib/url-fetch/fetchUrlForPrompt.js';
 import { leadImageFetchOver } from '../leadImageTrigger.js';
 import { communityContainer } from './communityContainer.js';
+import { log } from '../logger.js';
 import { writeLeadImage } from './leadImageStore.js';
 import { assertPrivateOutDir, assertExcludeHash } from './debateTitleBackfillGuards.js';
 import { SpendMeter } from './debateTitleBackfill.js';
@@ -251,7 +252,12 @@ async function runApply(a: Record<string, string[]>, store: Store, container: Co
   const r = await withRunLock(backupDir, () => apply({
     plan, expectSha256: expectSha, frozenSha256: frozen.planSha256, go, exclude, ...(only ? { only } : {}), files: store.list(), write: (k, e, n) => store.write(k, e, n),
     backups: new BackupDir(backupDir), meter,
-    loadImage: sha => { const p = imagePath(outDir, sha); return fs.existsSync(p) ? new Uint8Array(fs.readFileSync(p)) : null; },
+    loadImage: sha => {
+      try { return new Uint8Array(fs.readFileSync(imagePath(outDir, sha))); } catch (err) {
+        if ((err as { code?: string }).code === 'ENOENT') { log.server.warn({ imageSha256: sha }, 'Kept image is missing from the out-dir: apply will refuse the entry'); return null; }
+        throw err;
+      }
+    },
     putImage: io.put, deleteImage: io.remove,
   }));
   console.log(`written ${r.written}, already done ${r.alreadyDone}, excluded ${r.excluded.length}, conflicts ${r.conflicts.length}, changed since plan ${r.changedSincePlan.length}, missing ${r.missing.length}, orphan images ${r.orphans.length}`);
