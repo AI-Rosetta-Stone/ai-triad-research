@@ -160,16 +160,16 @@ export function sourcesLineText({ offered, cited }: SourcesCount): string | null
 const SOURCE_HREF = '#source-doc/';
 
 /** The href a linked title carries: the document id and URL travel in it, so the link renderer needs no other lookup. */
-export function sourceHref(doc: Pick<OfferedDoc, 'docId' | 'url' | 'title'>): string {
+export function sourceHref(doc: Pick<OfferedDoc, 'docId' | 'url' | 'title'>, label: string): string {
   // The full title travels too: the link's own children can be wrapped by other marks (a glossary term), so they are not a reliable title.
-  return SOURCE_HREF + encodeURIComponent(JSON.stringify({ d: doc.docId, u: doc.url, t: doc.title }));
+  return SOURCE_HREF + encodeURIComponent(JSON.stringify({ d: doc.docId, u: doc.url, t: doc.title, l: label }));
 }
 
-export function parseSourceHref(href: string | undefined): { docId: string; url: string | null; title: string } | null {
+export function parseSourceHref(href: string | undefined): { docId: string; url: string | null; title: string; label: string } | null {
   if (!href?.startsWith(SOURCE_HREF)) return null;
   try {
-    const o = JSON.parse(decodeURIComponent(href.slice(SOURCE_HREF.length))) as { d?: unknown; u?: unknown; t?: unknown };
-    return typeof o.d === 'string' ? { docId: o.d, url: typeof o.u === 'string' ? o.u : null, title: typeof o.t === 'string' ? o.t : o.d } : null;
+    const o = JSON.parse(decodeURIComponent(href.slice(SOURCE_HREF.length))) as { d?: unknown; u?: unknown; t?: unknown; l?: unknown };
+    return typeof o.d === 'string' ? { docId: o.d, url: typeof o.u === 'string' ? o.u : null, title: typeof o.t === 'string' ? o.t : o.d, label: typeof o.l === 'string' ? o.l : '' } : null;
   } catch (err) {
     getGlobalRecorder()?.record({ type: 'system.error', component: 'sources-offered-cited', level: 'warn', message: 'A source link href did not parse; the link is shown as plain text', error: { name: (err as Error).name, message: (err as Error).message, stack: (err as Error).stack } });
     return null;
@@ -207,8 +207,7 @@ export function linkTitlesInText(markdown: string, offered: readonly OfferedDoc[
     out = splitLinks(out).map(([part, isLink]) => {
       if (isLink || done || !re.test(part)) return part;
       done = true;
-      const href = sourceHref(doc);
-      const wrap = (t: string) => `[${t.replace(/[[\]]/g, c => `\\${c}`)}](${href})`;
+      const wrap = (t: string) => `[${t.replace(/[[\]]/g, c => `\\${c}`)}](${sourceHref(doc, t)})`;
       return bareOk ? part.replace(re, (_m, t: string) => wrap(t)) : part.replace(re, (_m, a: string, t: string, b: string) => `${a}${wrap(t)}${b}`);
     }).join('');
   }

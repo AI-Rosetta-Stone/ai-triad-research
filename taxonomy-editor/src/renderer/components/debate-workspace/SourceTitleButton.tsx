@@ -25,7 +25,7 @@ export function SourceTitleButton({ href, children }: { href: string | undefined
   if (!parsed) return <>{children}</>;
   return (
     <>
-      <button type="button" className="sources-text-title" aria-expanded={open} aria-controls={open ? cardId : undefined} onClick={() => setOpen(o => !o)}>{textOf(children)}</button>
+      <button type="button" className="sources-text-title" aria-expanded={open} aria-controls={open ? cardId : undefined} onClick={() => setOpen(o => !o)}>{parsed.label || textOf(children)}</button>
       {open && <SourceDocCard doc={{ docId: parsed.docId, title: parsed.title, titleSource: 'doc_meta', idLike: false, url: parsed.url, year: null }} id={cardId} />}
     </>
   );
