@@ -120,7 +120,9 @@ export function runVitest(root, files, { timeoutMs = RUN_TIMEOUT_MS, spawn = spa
     const r = spawn(process.execPath, [bin, 'run', '--reporter=json', `--outputFile=${outFile}`, ...files.map((f) => path.resolve(root, f).replace(/\\/g, '/'))], { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: timeoutMs, env: { ...process.env, CI: process.env.CI ?? '' } });
     if (r.error) return { ok: false, why: r.error.code === 'ETIMEDOUT' ? `vitest ran over ${Math.round(timeoutMs / 1000)} s and was stopped` : `could not start vitest: ${r.error.message}` };
     let report = '';
-    try { if (fs.statSync(outFile).mtimeMs >= started - 1000) report = fs.readFileSync(outFile, 'utf8'); } catch { /* no report: parseVitestJson says so */ }
+    // One open, then fstat and read on the SAME descriptor (no check-then-use gap, code-scanning js/file-system-race); a missing file is the ENOENT of the open.
+    let fd;
+    try { fd = fs.openSync(outFile, 'r'); if (fs.fstatSync(fd).mtimeMs >= started - 1000) report = fs.readFileSync(fd, 'utf8'); } catch { /* no report: parseVitestJson says so */ } finally { if (fd !== undefined) fs.closeSync(fd); }
     return { ok: true, status: r.status, stdout: report || (r.stdout ?? ''), stderr: r.stderr ?? '' };
   } finally { fs.rmSync(outFile, { force: true }); }
 }
