@@ -236,6 +236,8 @@ export interface ApplyDeps {
   frozenSha256: string;
   go: string;
   exclude?: readonly string[];
+  /** A canary: apply only these entries of the plan (full key hashes). */
+  only?: readonly string[];
   files: AsyncIterable<{ key: string; raw: string }>;
   /** Writes `next` over the item only if it still equals `expectedRaw` (compare and swap); false on a conflict. */
   write: (key: string, expectedRaw: string, next: string) => Promise<boolean>;
@@ -253,7 +255,7 @@ export async function apply(deps: ApplyDeps): Promise<CoreApplyResult> {
   const uploaded = new Set<string>(); // keySha256 of every entry whose image THIS run uploaded: only those are deleted on a lost write
   const res = await applyEntries<ImagePlanEntry>({
     entries: deps.plan.entries, planSha256: deps.plan.planSha256, expectSha256: deps.expectSha256, frozenSha256: deps.frozenSha256, go: deps.go,
-    ...(deps.exclude ? { exclude: deps.exclude } : {}), files: deps.files, write: deps.write, backups: deps.backups,
+    ...(deps.exclude ? { exclude: deps.exclude } : {}), ...(deps.only ? { only: deps.only } : {}), files: deps.files, write: deps.write, backups: deps.backups,
     prepare: async (e, current) => {
       const bytes = deps.loadImage(e.imageSha256);
       if (!bytes || sha256Bytes(bytes) !== e.imageSha256 || bytes.length !== e.imageBytes) fail('apply: the kept image does not match the plan');

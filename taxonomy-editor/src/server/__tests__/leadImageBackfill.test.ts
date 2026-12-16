@@ -4,6 +4,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { parseOnlyKeys } from '../storage/leadImageBackfillCli.js';
 import {
   classify, applyLeadImage, onlyLeadImageAdded, dryRun, apply, summaryLines, communityIdOfKey, uploadOrAcceptOrphan,
   type PickOutcome, type ImagePlan,
@@ -235,6 +236,31 @@ describe('apply', () => {
     const r = await apply(applyDeps(p, { exclude: [p.entries[0].keySha256] }));
     expect(r.excluded).toEqual([p.entries[0].keySha256]); expect(r.written).toBe(2);
   });
+  it('--only applies just those entries of the same plan, never an entry outside the list, and a re-run skips what is applied', async () => {
+    const p = await plan();
+    const keys = p.entries.map(e => e.keySha256);
+    const first = p.entries[0];
+    const before = new Map(store.files);
+    const r1 = await apply(applyDeps(p, { only: [first.keySha256] }));
+    expect(r1).toMatchObject({ written: 1, conflicts: [], missing: [] });
+    for (const e of p.entries) {
+      const written = [...store.files.entries()].some(([k, raw]) => sha256(k) === e.keySha256 && raw !== before.get(k));
+      expect(written).toBe(e.keySha256 === first.keySha256);
+    }
+    expect([...store.blobs.keys()]).toEqual([first.leadImage.blob_key]); // only the canary's image was uploaded
+    // The rest under the same go: the canary is already applied and is skipped.
+    const r2 = await apply(applyDeps(p, { backups: new BackupDir(path.join(tmp, 'b-rest')) }));
+    expect(r2).toMatchObject({ written: keys.length - 1, alreadyDone: 1 });
+  });
+  it('--only refuses a key that is not in the plan, a short one and an empty list; nothing is written', async () => {
+    const p = await plan();
+    const before = new Map(store.files);
+    await expect(apply(applyDeps(p, { only: [sha256('not in the plan')] }))).rejects.toThrow(/not a full key hash in this plan/);
+    await expect(apply(applyDeps(p, { only: [p.entries[0].keySha256.slice(0, 16)] }))).rejects.toThrow(/full key hash/);
+    await expect(apply(applyDeps(p, { only: [p.entries[0].keySha256, sha256('nope')] }))).rejects.toThrow(/full key hash/);
+    await expect(apply(applyDeps(p, { only: [] }))).rejects.toThrow(/no key hash/);
+    expect(store.files).toEqual(before); expect(store.blobs.size).toBe(0);
+  });
   it('aborts when the run made an AI call', async () => {
     const p = await plan();
     const m = new SpendMeter(0.4, { inputPer1M: 1, outputPer1M: 1 }); m.record({ promptTokens: 1 }, 1, 1);
@@ -282,5 +308,14 @@ describe('frozen record', () => {
     const f = writeFrozenRecord(tmp, 'frozen.json', h, p.entries);
     expect(sha256(fs.readFileSync(f.file, 'utf8'))).toBe(f.sha256);
     expect(() => writeFrozenRecord(tmp, 'frozen.json', h, p.entries)).toThrow(/already exists/);
+  });
+});
+
+describe('parseOnlyKeys', () => {
+  it('collects every --only value, is undefined when absent, and refuses a flag with no value (a dropped --only would apply every entry)', () => {
+    expect(parseOnlyKeys(['apply', '--go', 'x'])).toBeUndefined();
+    expect(parseOnlyKeys(['apply', '--only', 'a'.repeat(64), '--only', 'b'.repeat(64)])).toEqual(['a'.repeat(64), 'b'.repeat(64)]);
+    expect(() => parseOnlyKeys(['apply', '--only'])).toThrow(/needs a full key hash/);
+    expect(() => parseOnlyKeys(['apply', '--only', '--go', 'x'])).toThrow(/needs a full key hash/);
   });
 });

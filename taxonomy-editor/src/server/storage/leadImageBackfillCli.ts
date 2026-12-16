@@ -161,6 +161,18 @@ async function runDryRun(argv: string[], store: Store): Promise<void> {
   console.log(`frozen record sha256 ${frozenSha256}`);
 }
 
+/** Every value of --only (repeatable). A flag with no value, or a flag as its value, is refused: a dropped --only would apply EVERY entry. Undefined when the flag is absent. */
+export function parseOnlyKeys(argv: readonly string[]): string[] | undefined {
+  const out: string[] = [];
+  argv.forEach((a, i) => {
+    if (a !== '--only') return;
+    const v = argv[i + 1];
+    if (v === undefined || v.startsWith('--')) stop('--only needs a full key hash after it', ['Pass --only <64-hex key hash> for each entry to apply alone; nothing was written']);
+    out.push(v);
+  });
+  return out.length > 0 ? out : undefined;
+}
+
 function readPlan(outDir: string): { plan: ImagePlan; frozen: { planSha256: string; planFileSha256: string }; frozenFileSha256: string } {
   const planText = fs.readFileSync(path.join(outDir, PLAN_FILE), 'utf8');
   const frozenText = fs.readFileSync(path.join(outDir, FROZEN_FILE), 'utf8');
@@ -177,12 +189,13 @@ async function runApply(argv: string[], store: Store, container: ContainerClient
   const expectSha = arg('expect-sha256', argv) ?? stop('--expect-sha256 <the plan sha256 named in the hash-bound go> is required');
   const exclude = parseExcludeKeys(argv);
   assertExcludeHash(arg('expect-exclude-sha256', argv) ?? stop('--expect-exclude-sha256 is required (the sha256 of the sorted, LF-joined excluded key hashes; for none, the sha256 of the empty string)'), exclude);
+  const only = parseOnlyKeys(argv);
   const { plan, frozen } = readPlan(outDir);
   const io = imageIo(container);
-  console.log(`apply: plan ${frozen.planSha256}, go ${go}, writes ${plan.entries.length - exclude.length}`);
+  console.log(`apply: plan ${frozen.planSha256}, go ${go}, ${only ? `ONLY ${only.length} entr${only.length === 1 ? 'y' : 'ies'} (canary)` : `writes ${plan.entries.length - exclude.length}`}`);
   const meter = new SpendMeter(AI_SHARE_CAP_USD, { inputPer1M: 0, outputPer1M: 0 });
   const r = await apply({
-    plan, expectSha256: expectSha, frozenSha256: frozen.planSha256, go, exclude, files: store.list(), write: (k, e, n) => store.write(k, e, n),
+    plan, expectSha256: expectSha, frozenSha256: frozen.planSha256, go, exclude, ...(only ? { only } : {}), files: store.list(), write: (k, e, n) => store.write(k, e, n),
     backups: new BackupDir(backupDir), meter,
     loadImage: sha => { const p = imagePath(outDir, sha); return fs.existsSync(p) ? new Uint8Array(fs.readFileSync(p)) : null; },
     putImage: io.put, deleteImage: io.remove,
