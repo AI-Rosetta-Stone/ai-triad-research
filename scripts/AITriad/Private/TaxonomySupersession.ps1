@@ -12,11 +12,21 @@
 # resolves consistently (t/4877 closed the parity gap: situations used to pass through unfiltered).
 # tests/fixtures/supersession-cases.json pins both implementations to the same cases.
 
-$script:SupersessionPovKeys = @('accelerationist', 'safetyist', 'skeptic')
-$script:SupersessionSituationKey = 'situations'
-$script:SupersessionSelectableKeys = $script:SupersessionPovKeys + $script:SupersessionSituationKey
 $script:TaxonomySupersession = $null      # index over the cached POV+situation nodes, set by Update-TaxonomySupersessionCache
 $script:TaxonomyAllNodesByPov = @{}       # pov/situations key -> every stored node (superseded included), in file order
+
+function Get-SupersessionSelectableKeys {
+    <#
+    .SYNOPSIS
+        The $script:TaxonomyData keys whose nodes take part in supersession: the lower-cased base name of every taxonomy file of the active topic
+        (each camp's file, then the situations file), from the lenient manifest read (t/1973; an absent or invalid topic.json serves the built-in AI pack).
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+    # Emits the keys one by one (wrap the call in @() when counting).
+    @(Get-TopicTaxonomyFileList | ForEach-Object { [System.IO.Path]::GetFileNameWithoutExtension($_).ToLowerInvariant() })
+}
 
 function Test-TaxonomyNodeSuperseded {
     <#
@@ -174,7 +184,7 @@ function Select-SelectableTaxonomyNode {
     )
     # Emits the nodes one by one (wrap the call in @()): a comma-wrapped array would turn @(...) at the
     # call site into a one-element array holding the real one.
-    if ($Pov -and [System.IO.Path]::GetFileNameWithoutExtension($Pov).ToLowerInvariant() -notin $script:SupersessionSelectableKeys) {
+    if ($Pov -and [System.IO.Path]::GetFileNameWithoutExtension($Pov).ToLowerInvariant() -notin (Get-SupersessionSelectableKeys)) {
         return $Nodes | Where-Object { $null -ne $_ }
     }
     $Nodes | Where-Object { $null -ne $_ -and -not (Test-TaxonomyNodeSuperseded $_) }
@@ -224,7 +234,7 @@ function Set-TaxonomyDocumentSelectable {
         [Parameter(Mandatory)][string]$Name
     )
     $pov = [System.IO.Path]::GetFileNameWithoutExtension($Name).ToLowerInvariant()
-    if ($null -eq $Document -or $pov -notin $script:SupersessionSelectableKeys) { return }
+    if ($null -eq $Document -or $pov -notin (Get-SupersessionSelectableKeys)) { return }
     if ($Document -is [System.Collections.IDictionary]) {
         if ($Document.Contains('nodes')) { $Document['nodes'] = @(Select-SelectableTaxonomyNode -Nodes @($Document['nodes'])) }
         return
@@ -246,7 +256,15 @@ function Update-TaxonomySupersessionCache {
     param()
     $script:TaxonomyAllNodesByPov = @{}
     $allNodes = [System.Collections.Generic.List[object]]::new()
-    foreach ($key in $script:SupersessionSelectableKeys) {
+    # This runs at module load. A broken INSTALLATION (the topic schema missing, t/2124/t/2130) makes the manifest read throw; loading the module must not
+    # fail for it, so log the fallback and build no supersession index (nothing is filtered); every command that reads the manifest still reports the defect itself.
+    try { $selectableKeys = @(Get-SupersessionSelectableKeys) }
+    catch {
+        Write-Warning "Taxonomy supersession: the active topic's file list could not be read ($($_.Exception.Message -replace '\s+', ' ')); superseded nodes are NOT filtered until it can (fallback)."
+        $script:TaxonomySupersession = New-TaxonomySupersessionIndex -Nodes @()
+        return
+    }
+    foreach ($key in $selectableKeys) {
         if (-not $script:TaxonomyData.ContainsKey($key)) { continue }
         $full = [object[]]@($script:TaxonomyData[$key].nodes)
         $script:TaxonomyAllNodesByPov[$key] = $full
@@ -296,8 +314,9 @@ function Get-TaxonomyNodeById {
         if ($Resolve) { return Resolve-TaxonomyNode -Index $idx -Id $Id }
         return $idx.AllNodesById[$Id]
     }
+    $selectable = Get-SupersessionSelectableKeys
     foreach ($key in $script:TaxonomyData.Keys) {
-        if ($key -in $script:SupersessionSelectableKeys) { continue }
+        if ($key -in $selectable) { continue }
         foreach ($n in @($script:TaxonomyData[$key].nodes)) { if ($n.id -ceq $Id) { return $n } }
     }
     return $null
@@ -327,6 +346,6 @@ function Read-PovTaxonomyNodes {
     }
     $data = ConvertFrom-JsonPreserveShape -Json (Get-Content -Raw -LiteralPath $path)
     $nodes = if ($data.PSObject.Properties['nodes']) { [object[]]@($data.nodes) } else { [object[]]@() }
-    if ($Selectable -and $Pov -in $script:SupersessionSelectableKeys) { return , [object[]]@(Select-SelectableTaxonomyNode -Nodes $nodes) }
+    if ($Selectable -and $Pov -in (Get-SupersessionSelectableKeys)) { return , [object[]]@(Select-SelectableTaxonomyNode -Nodes $nodes) }
     return , $nodes
 }

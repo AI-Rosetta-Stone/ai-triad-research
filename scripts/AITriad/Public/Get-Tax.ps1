@@ -327,12 +327,13 @@ function Get-Tax {
     $ExactIds = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($Pat in @($Id)) { if ($Pat -and -not [System.Management.Automation.WildcardPattern]::ContainsWildcardCharacters($Pat)) { [void]$ExactIds.Add($Pat) } }
 
+    $SelectableKeys = Get-SupersessionSelectableKeys
     foreach ($Key in $MatchingKeys | Sort-Object) {
         $Entry = $script:TaxonomyData[$Key]
         $Nodes = if ($script:TaxonomyAllNodesByPov.ContainsKey($Key) -and ($IncludeSuperseded -or $ExactIds.Count -gt 0)) { $script:TaxonomyAllNodesByPov[$Key] } else { $Entry.nodes }
         foreach ($Node in $Nodes) {
             # POV camps and situations both take part in supersession, over one combined index (t/4872/t/4877).
-            if (-not $IncludeSuperseded -and $Key -in $script:SupersessionSelectableKeys -and
+            if (-not $IncludeSuperseded -and $Key -in $SelectableKeys -and
                 (Test-TaxonomyNodeSuperseded $Node) -and -not $ExactIds.Contains([string]$Node.id)) { continue }
 
             if ($HasTextFilter) {

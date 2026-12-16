@@ -13,7 +13,11 @@ BeforeDiscovery {
 }
 
 BeforeAll {
+    # t/2238: this file mocks the data-path functions (Get-TaxonomyDir), so it works in a throwaway data root and proves it.
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')
+    $script:IsoRoot = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
+    Assert-DataRootIsolated -Root $script:IsoRoot
 
     # Loads a fake POV cache (no disk), runs the real split, and pins the freshness cooldown so
     # Assert-TaxonomyCacheFresh doesn't reload the real data repo over it.
@@ -31,6 +35,7 @@ BeforeAll {
 
 AfterAll {
     Remove-Module AITriad -Force -ErrorAction SilentlyContinue
+    Exit-IsolatedDataRoot
 }
 
 Describe 'New-TaxonomySupersessionIndex: shared fixture' -Tag 'supersession' {
@@ -105,6 +110,122 @@ Describe 'Module cache: selection vs lookup (AC1)' -Tag 'supersession' {
 
     It 'returns $null for an unknown id' {
         InModuleScope AITriad { Get-TaxonomyNodeById -Id 'acc-beliefs-999' } | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'The selectable keys come from the active topic, not a literal list (t/1973)' -Tag 'supersession' {
+    It 'defaults to the built-in pack: the three camp files and situations' {
+        InModuleScope AITriad { Get-SupersessionSelectableKeys } | Should -Be @('accelerationist', 'safetyist', 'skeptic', 'situations')
+    }
+
+    It 'follows the topic: a camp file the topic names takes part, one it does not name passes through whole' {
+        InModuleScope AITriad {
+            Mock Get-TopicTaxonomyFileList { @('Alpha.json', 'beta.json', 'places.json') }
+            Get-SupersessionSelectableKeys | Should -Be @('alpha', 'beta', 'places')
+            $nodes = @([pscustomobject]@{ id = 'a-1'; superseded_by = 'a-2' }, [pscustomobject]@{ id = 'a-2' })
+            @(Select-SelectableTaxonomyNode -Nodes $nodes -Pov 'alpha.json').Count | Should -Be 1
+            @(Select-SelectableTaxonomyNode -Nodes $nodes -Pov 'accelerationist').Count | Should -Be 2 -Because 'not a file of this topic'
+            $doc = [pscustomobject]@{ nodes = $nodes }
+            Set-TaxonomyDocumentSelectable -Document $doc -Name 'places.json'
+            @($doc.nodes).Count | Should -Be 1
+        }
+    }
+}
+
+Describe 'Every call site follows the renamed topic (t/1973 slice 16)' -Tag 'supersession' {
+    # A topic whose taxonomy files are Alpha.json, beta.json and places.json (mixed case on purpose). 'gamma' is a stray file the topic does not name.
+    BeforeAll {
+        Mock Get-TopicTaxonomyFileList -ModuleName AITriad { @('Alpha.json', 'beta.json', 'places.json') }
+        InModuleScope AITriad {
+            function N2([string]$Id, [string]$By) { $h = [ordered]@{ id = $Id; label = "L $Id"; description = "D $Id" }; if ($By) { $h.superseded_by = $By }; [pscustomobject]$h }
+            $script:TaxonomyData = @{
+                alpha  = [pscustomobject]@{ nodes = @((N2 'a-1' 'a-2'), (N2 'a-2'), (N2 'a-3' 'a-2')) }
+                beta   = [pscustomobject]@{ nodes = @((N2 'b-1' 'b-2'), (N2 'b-2')) }
+                places = [pscustomobject]@{ nodes = @((N2 'p-1' 'p-2'), (N2 'p-2')) }
+                gamma  = [pscustomobject]@{ nodes = @((N2 'g-1' 'g-2'), (N2 'g-2')) }
+            }
+            $script:TaxonomyCacheLastCheck = [DateTime]::UtcNow.AddHours(1)
+            Update-TaxonomySupersessionCache 3>$null
+        }
+    }
+
+    It 'the keys are the topic files, lower-cased' {
+        (InModuleScope AITriad { @(Get-SupersessionSelectableKeys) -join ',' }) | Should -BeExactly 'alpha,beta,places'
+    }
+
+    It 'Update-TaxonomySupersessionCache narrows every file the topic names and leaves the stray one whole' {
+        InModuleScope AITriad {
+            ($script:TaxonomyData['alpha'].nodes | ForEach-Object id) -join ',' | Should -BeExactly 'a-2'
+            ($script:TaxonomyData['beta'].nodes | ForEach-Object id) -join ',' | Should -BeExactly 'b-2'
+            ($script:TaxonomyData['places'].nodes | ForEach-Object id) -join ',' | Should -BeExactly 'p-2'
+            ($script:TaxonomyData['gamma'].nodes | ForEach-Object id) -join ',' | Should -BeExactly 'g-1,g-2'
+            (@($script:TaxonomyAllNodesByPov.Keys) | Sort-Object) -join ',' | Should -BeExactly 'alpha,beta,places'
+        }
+    }
+
+    It 'Get-TaxonomyNodeById finds a stray file''s node through the fallback, and a topic file''s superseded node through the index' {
+        InModuleScope AITriad {
+            (Get-TaxonomyNodeById -Id 'g-1').id | Should -BeExactly 'g-1'
+            (Get-TaxonomyNodeById -Id 'b-1').id | Should -BeExactly 'b-1'
+            (Get-TaxonomyNodeById -Id 'b-1' -Resolve).id | Should -BeExactly 'b-2'
+            Get-TaxonomyNodeById -Id 'nope-1' | Should -BeNullOrEmpty
+        }
+    }
+
+    It 'Set-TaxonomyDocumentSelectable filters the topic''s files in any case and leaves a stray file whole' {
+        InModuleScope AITriad {
+            foreach ($name in 'Alpha.json', 'BETA.JSON', 'places') {
+                $doc = [pscustomobject]@{ nodes = @([pscustomobject]@{ id = 'x-1'; superseded_by = 'x-2' }, [pscustomobject]@{ id = 'x-2' }) }
+                Set-TaxonomyDocumentSelectable -Document $doc -Name $name
+                @($doc.nodes).Count | Should -Be 1 -Because $name
+            }
+            $doc = [pscustomobject]@{ nodes = @([pscustomobject]@{ id = 'x-1'; superseded_by = 'x-2' }, [pscustomobject]@{ id = 'x-2' }) }
+            Set-TaxonomyDocumentSelectable -Document $doc -Name 'gamma.json'
+            @($doc.nodes).Count | Should -Be 2
+        }
+    }
+
+    It 'Select-SelectableTaxonomyNode -Pov filters the topic''s files in any case and leaves a stray file whole' {
+        InModuleScope AITriad {
+            $nodes = @([pscustomobject]@{ id = 'x-1'; superseded_by = 'x-2' }, [pscustomobject]@{ id = 'x-2' })
+            foreach ($pov in 'ALPHA.json', 'beta', 'Places.json') { @(Select-SelectableTaxonomyNode -Nodes $nodes -Pov $pov).Count | Should -Be 1 -Because $pov }
+            @(Select-SelectableTaxonomyNode -Nodes $nodes -Pov 'gamma.json').Count | Should -Be 2
+        }
+    }
+
+    It 'Get-Tax with exact and wildcard ids skips superseded nodes of every topic file, and keeps the stray file''s' {
+        InModuleScope AITriad {
+            (@(Get-Tax -Id 'a-1', 'a-*', 'b-*', 'p-*', 'g-*') | ForEach-Object Id) -join ',' | Should -BeExactly 'a-1,a-2,b-2,g-1,g-2,p-2'
+        }
+    }
+
+    It 'Read-PovTaxonomyNodes -Selectable filters only a file the topic names' {
+        $dir = Join-Path $TestDrive 'rp'
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        foreach ($f in 'accelerationist', 'skeptic') {
+            '{"nodes":[{"id":"x-1","superseded_by":"x-2"},{"id":"x-2"}]}' | Set-Content -LiteralPath (Join-Path $dir "$f.json")
+        }
+        # The topic names skeptic.json only, so accelerationist is a file this topic does not name.
+        Mock Get-TopicTaxonomyFileList -ModuleName AITriad { @('skeptic.json') }
+        Mock Get-TaxonomyDir -ModuleName AITriad { param([string]$ChildPath) Join-Path $script:RpDir $ChildPath }
+        $script:RpDir = $dir
+        InModuleScope AITriad {
+            $kept = Read-PovTaxonomyNodes -Pov skeptic -Selectable; $kept.Count | Should -Be 1; $kept[0].id | Should -BeExactly 'x-2'
+            $whole = Read-PovTaxonomyNodes -Pov accelerationist -Selectable; $whole.Count | Should -Be 2
+        }
+    }
+
+    It 'a manifest read that throws at load (broken install) warns, builds an empty index, and does not throw' {
+        Mock Get-TopicTaxonomyFileList -ModuleName AITriad { throw 'the topic schema file is missing from this installation' }
+        InModuleScope AITriad {
+            $w = @()
+            { Update-TaxonomySupersessionCache -WarningVariable w -WarningAction SilentlyContinue } | Should -Not -Throw
+            Update-TaxonomySupersessionCache -WarningVariable w -WarningAction SilentlyContinue
+            ($w -join ' ') | Should -Match 'NOT filtered.*fallback'
+            ($w -join ' ') | Should -Match 'topic schema file is missing'
+            $script:TaxonomySupersession.SupersededIds.Count | Should -Be 0
+            ($script:TaxonomyData['alpha'].nodes | ForEach-Object id) -join ',' | Should -BeExactly 'a-2' -Because 'the nodes already narrowed are untouched'
+        }
     }
 }
 
