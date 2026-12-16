@@ -15,6 +15,7 @@ import { registerTaxonomyHandlers } from './ipc/taxonomyHandlers.js';
 import { registerSourceHandlers } from './ipc/sourceHandlers.js';
 import { registerAiHandlers } from './ipc/aiHandlers.js';
 import { registerDebateHandlers } from './ipc/debateHandlers.js';
+import { registerDebateRoundTitlesHandler } from './ipc/debateRoundTitlesHandler.js';
 import { registerChatHandlers } from './ipc/chatHandlers.js';
 import { registerApiKeyHandlers } from './ipc/apiKeyHandlers.js';
 import { registerDataRepoHandlers } from './ipc/dataRepoHandlers.js';
@@ -38,6 +39,7 @@ export function registerIpcHandlers(ctx: TopicContext): void {
   registerSourceHandlers();
   registerAiHandlers();
   registerDebateHandlers();
+  registerDebateRoundTitlesHandler(); // t/2292
   registerChatHandlers();
   registerApiKeyHandlers();
   registerDataRepoHandlers();
