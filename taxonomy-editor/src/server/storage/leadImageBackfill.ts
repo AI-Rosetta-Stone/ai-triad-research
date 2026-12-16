@@ -1,0 +1,287 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+/**
+ * t/2244: the lead-image backfill of PUBLISHED community debates (PI 2026-12-16 "do the backfill"; D-183 (a): no AI call, so $0.00 of the $0.40 share).
+ * Pure logic over injected reads, a pick and writes, on the shared core (dataMutationCore.ts); the CLI wires the community store, the guarded fetch and the out-dir.
+ *
+ * A published debate with a title and no `lead_image` is a target. The dry run picks an image for it exactly as the live trigger does
+ * (lib/debate/leadImagePick.ts: a title-term search of Openverse, nothing decoded, no model), keeps the picked bytes in the private out-dir, and plans ONE change per debate:
+ * the item gains a `lead_image` key (nothing else in the file changes: `onlyLeadImageAdded`). The plan hash binds the image's sha256, so apply refuses any other bytes.
+ * Community's rule (p/79#20): only `lead_image` is carried on a published item, so a debate with no match or a failed fetch gets NO attempt record; it is listed
+ * in the dry run and a later run searches it again.
+ * Apply uploads the image under `debate-<communityId>.lead.<ext>`, then writes the item conditionally on the text it just read; a lost write deletes the image just uploaded.
+ */
+
+import { ActionableError } from '../../../../lib/debate/errors.js';
+import { assertStorableLeadImage, type PickResult } from '../../../../lib/debate/leadImagePick.js';
+import { validateLeadImage, leadImageBlobKey, type LeadImage } from '../../../../lib/debate/leadImage.js';
+import {
+  sha256, sha256Bytes, planHashOf, assertNoAiSpend, aiSpendLine, applyEntries,
+  type CorePlanEntry, type SpendReading, type BackupDir, type CoreApplyResult,
+} from './dataMutationCore.js';
+
+function fail(problem: string): never {
+  throw new ActionableError({ goal: 'Backfill community lead images', problem, location: 'server/storage/leadImageBackfill.ts', nextSteps: ['Nothing was written. Fix the input and run again.'] });
+}
+
+export type SkipReason = 'unparseable' | 'not_roundtrip' | 'not_a_debate' | 'has_lead_image' | 'no_title' | 'id_mismatch';
+export type SourceType = 'url' | 'document' | 'topic' | 'other';
+
+interface Serialization { bom: string; trailingNewline: boolean }
+
+/** Parses `raw` and proves JSON.stringify(x, null, 2) (how the community writers store an item) reproduces it byte for byte. Null when it does not. */
+function parseRoundTrippable(raw: string): { data: Record<string, unknown>; ser: Serialization } | null {
+  const bom = raw.startsWith('﻿') ? '﻿' : '';
+  const body = raw.slice(bom.length);
+  let data: unknown;
+  try { data = JSON.parse(body); } catch { /* telemetry — silent by design: an unparseable file is classified and counted as a skip */ return null; }
+  if (data === null || typeof data !== 'object' || Array.isArray(data)) return null;
+  const trailingNewline = body.endsWith('\n');
+  return JSON.stringify(data, null, 2) + (trailingNewline ? '\n' : '') === body ? { data: data as Record<string, unknown>, ser: { bom, trailingNewline } } : null;
+}
+
+export interface ImageTarget { communityId: string; title: string; sourceType: SourceType }
+export type Classification = { kind: 'target'; target: ImageTarget } | { kind: 'skip'; reason: SkipReason };
+
+/** The community id a store key names (`.../debate-<id>.json`), or null. */
+export function communityIdOfKey(key: string): string | null {
+  const m = /(?:^|[\\/])debate-([A-Za-z0-9_-]+)\.json$/.exec(key);
+  return m && !m[1].endsWith('-glossary') ? m[1] : null;
+}
+
+/** The title the live trigger uses (leadImagePickInput): topic.title, else title, else topic.final, at most 300 characters. */
+function titleOf(d: Record<string, unknown>): string | null {
+  const topic = d.topic !== null && typeof d.topic === 'object' && !Array.isArray(d.topic) ? d.topic as Record<string, unknown> : {};
+  const t = [topic.title, d.title, topic.final].find((x): x is string => typeof x === 'string' && x.trim() !== '');
+  return t ? t.trim().slice(0, 300) : null;
+}
+
+export function classify(key: string, raw: string): Classification {
+  const parsed = parseRoundTrippable(raw);
+  if (!parsed) {
+    try { JSON.parse(raw.replace(/^﻿/, '')); } catch { /* telemetry — silent by design: counted as 'unparseable' */ return { kind: 'skip', reason: 'unparseable' }; }
+    return { kind: 'skip', reason: 'not_roundtrip' };
+  }
+  const d = parsed.data;
+  const id = communityIdOfKey(key);
+  if (typeof d.id !== 'string' || d.id === '' || id === null) return { kind: 'skip', reason: 'not_a_debate' };
+  if (d.id !== id) return { kind: 'skip', reason: 'id_mismatch' };
+  if (d.lead_image !== undefined) return { kind: 'skip', reason: 'has_lead_image' };
+  const title = titleOf(d);
+  if (!title) return { kind: 'skip', reason: 'no_title' };
+  const st = d.source_type;
+  return { kind: 'target', target: { communityId: id, title, sourceType: st === 'url' || st === 'document' || st === 'topic' ? st : 'other' } };
+}
+
+/** The item with `lead_image` added as its last key and nothing else changed, in the item's own serialization. */
+export function applyLeadImage(raw: string, record: LeadImage): string {
+  const parsed = parseRoundTrippable(raw);
+  if (!parsed) fail('applyLeadImage: the file does not round-trip through the standard serializer');
+  if (parsed.data.lead_image !== undefined) fail('applyLeadImage: the item already has a lead_image');
+  return parsed.ser.bom + JSON.stringify({ ...parsed.data, lead_image: record }, null, 2) + (parsed.ser.trailingNewline ? '\n' : '');
+}
+
+/** True when `after` is `before` plus exactly one new `lead_image` key (every other key equal, in order). Guards apply against a change beyond the one it plans. */
+export function onlyLeadImageAdded(before: string, after: string): boolean {
+  const a = parseRoundTrippable(before);
+  const b = parseRoundTrippable(after);
+  if (!a || !b || a.data.lead_image !== undefined || b.data.lead_image === undefined) return false;
+  const { lead_image: _added, ...rest } = b.data;
+  void _added;
+  return JSON.stringify(rest) === JSON.stringify(a.data);
+}
+
+// ── The plan ──
+
+export interface ImagePlanEntry extends CorePlanEntry {
+  communityId: string;
+  sourceType: SourceType;
+  /** The stored record, rebuilt by the pick. blob_key is `debate-<communityId>.lead.<ext>`. */
+  leadImage: LeadImage;
+  /** sha256 of the image bytes (also `bindingSha256`, so the plan hash binds it) and their size. */
+  imageSha256: string;
+  imageBytes: number;
+}
+
+export interface ListedEntry { keySha256: string; communityId: string; outcome: 'no-match' | 'error'; reason: string }
+
+export interface ImagePlan {
+  ticket: string;
+  store: string;
+  entries: ImagePlanEntry[];
+  /** No match, a failed search or download, or a pick that did not validate: listed, never written. */
+  listed: ListedEntry[];
+  skipCounts: Record<string, number>;
+  /** `<sourceType>:<outcome>` -> count, outcome picked | no-match | error. */
+  counts: Record<string, number>;
+  aiCalls: number;
+  aiSpendUsd: number;
+  stoppedEarly?: string;
+  planSha256: string;
+}
+
+export interface PickOutcome extends PickResult {
+  /** The bytes the pick would have stored (captured by the dry run's store), when it picked one. */
+  bytes?: Uint8Array;
+}
+
+export interface DryRunDeps {
+  files: AsyncIterable<{ key: string; raw: string }>;
+  /** One pick for a target; never throws (the pick's contract). Must not store anything: the CLI passes a capturing store. */
+  pick: (input: { debateId: string; title: string }) => Promise<PickOutcome>;
+  /** Keeps the picked bytes by sha256 in the private out-dir, for apply. */
+  saveImage: (sha256Hex: string, bytes: Uint8Array) => void;
+  meter: SpendReading;
+  ticket: string;
+  store: string;
+  /** Pause between picks (Openverse is rate limited). */
+  sleep?: (ms: number) => Promise<void>;
+  pacingMs?: number;
+  /** Stop the run after this many failed fetches in a row (a 429 or an outage), listing the rest as not attempted. Default 3. */
+  maxConsecutiveErrors?: number;
+  /** Stop after this many targets (a trial run). */
+  limit?: number;
+}
+
+const bump = (m: Record<string, number>, k: string): void => { m[k] = (m[k] ?? 0) + 1; };
+
+type One = { kind: 'entry'; entry: ImagePlanEntry } | { kind: 'listed'; listed: ListedEntry };
+
+/** Why a pick cannot be planned (its record does not validate, its bytes are not storable, or the record disagrees with them), or null when it can. */
+function pickProblem(out: PickOutcome & { lead_image: LeadImage; bytes: Uint8Array }, communityId: string): string | null {
+  if (!validateLeadImage(out.lead_image, communityId).ok) return 'the pick did not validate';
+  try { assertStorableLeadImage(out.lead_image.blob_key, out.bytes); } catch { /* telemetry — silent by design: listed by the caller as an error with this reason */ return 'the image is not storable'; }
+  if (sha256Bytes(out.bytes) !== out.lead_image.sha256 || out.bytes.length !== out.lead_image.bytes) return 'the record does not match the bytes';
+  return null;
+}
+
+/** One target: pick, check, keep the bytes, and plan the one change; or list why there is none. */
+async function planOne(deps: DryRunDeps, f: { key: string; raw: string }, t: ImageTarget): Promise<One> {
+  const keySha256 = sha256(f.key);
+  const out = await deps.pick({ debateId: t.communityId, title: t.title });
+  if (!out.lead_image || !out.bytes) {
+    return { kind: 'listed', listed: { keySha256, communityId: t.communityId, outcome: out.attempt.outcome === 'no-match' ? 'no-match' : 'error', reason: out.attempt.outcome } };
+  }
+  const problem = pickProblem({ ...out, lead_image: out.lead_image, bytes: out.bytes }, t.communityId);
+  if (problem) return { kind: 'listed', listed: { keySha256, communityId: t.communityId, outcome: 'error', reason: problem } };
+  const imageSha256 = sha256Bytes(out.bytes);
+  deps.saveImage(imageSha256, out.bytes);
+  const after = applyLeadImage(f.raw, out.lead_image);
+  return { kind: 'entry', entry: {
+    keySha256, sha256Before: sha256(f.raw), sha256After: sha256(after), bindingSha256: imageSha256,
+    communityId: t.communityId, sourceType: t.sourceType, leadImage: out.lead_image, imageSha256, imageBytes: out.bytes.length,
+  } };
+}
+
+export async function dryRun(deps: DryRunDeps): Promise<ImagePlan> {
+  const entries: ImagePlanEntry[] = [];
+  const listed: ListedEntry[] = [];
+  const skipCounts: Record<string, number> = {};
+  const counts: Record<string, number> = {};
+  const maxErrors = deps.maxConsecutiveErrors ?? 3;
+  let consecutiveErrors = 0;
+  let attempted = 0;
+  let stoppedEarly: string | undefined;
+  for await (const f of deps.files) {
+    const c = classify(f.key, f.raw);
+    if (c.kind === 'skip') { bump(skipCounts, c.reason); continue; }
+    if (stoppedEarly !== undefined || (deps.limit !== undefined && attempted >= deps.limit)) { bump(skipCounts, 'not_attempted'); continue; }
+    if (attempted > 0 && deps.pacingMs && deps.sleep) await deps.sleep(deps.pacingMs);
+    attempted++;
+    const one = await planOne(deps, f, c.target);
+    if (one.kind === 'entry') { entries.push(one.entry); bump(counts, `${c.target.sourceType}:picked`); consecutiveErrors = 0; continue; }
+    listed.push(one.listed);
+    bump(counts, `${c.target.sourceType}:${one.listed.outcome}`);
+    consecutiveErrors = one.listed.outcome === 'error' ? consecutiveErrors + 1 : 0;
+    if (consecutiveErrors >= maxErrors) stoppedEarly = `${consecutiveErrors} failed fetches in a row (rate limit or outage): the rest were not attempted`;
+  }
+  assertNoAiSpend(deps.meter, 'lead image dry run');
+  return {
+    ticket: deps.ticket, store: deps.store, entries, listed, skipCounts, counts, aiCalls: deps.meter.callCount, aiSpendUsd: deps.meter.spent,
+    ...(stoppedEarly ? { stoppedEarly } : {}), planSha256: planHashOf(entries),
+  };
+}
+
+/** The lines the dry run prints (counts only; no title, id or URL). */
+export function summaryLines(plan: ImagePlan, meter: SpendReading): string[] {
+  const lines = [aiSpendLine(meter), `planSha256 ${plan.planSha256}`, `writes ${plan.entries.length}`];
+  for (const k of Object.keys(plan.counts).sort()) lines.push(`${k} ${plan.counts[k]}`);
+  for (const k of Object.keys(plan.skipCounts).sort()) lines.push(`skipped ${k} ${plan.skipCounts[k]}`);
+  if (plan.stoppedEarly) lines.push(`STOPPED EARLY: ${plan.stoppedEarly}`);
+  return lines;
+}
+
+// ── Apply ──
+
+/**
+ * Uploads an image that must not overwrite anything (`upload` fails when the blob exists, with `statusCode` 409 or 412). When the blob already exists and its bytes are
+ * EXACTLY the planned ones (a crash between an earlier run's upload and its item write left it), that is success; different bytes refuse the entry.
+ */
+export async function uploadOrAcceptOrphan(
+  upload: () => Promise<{ etag?: string } | void>, readExisting: () => Promise<Uint8Array | null>, planned: Uint8Array,
+): Promise<{ how: 'uploaded' | 'orphan_accepted'; etag?: string }> {
+  try { const r = await upload(); return { how: 'uploaded', ...(r && r.etag ? { etag: r.etag } : {}) }; } catch (err) { /* telemetry — silent by design: a 409 or 412 is the expected 'already exists'; any other error is rethrown below */
+    const status = (err as { statusCode?: number } | null)?.statusCode;
+    if (status !== 409 && status !== 412) throw err;
+    const existing = await readExisting();
+    if (existing !== null && sha256Bytes(existing) === sha256Bytes(planned)) return { how: 'orphan_accepted' };
+    return fail('the image blob already exists with different bytes (not the planned ones): remove it by hand, then run apply again');
+  }
+}
+
+export interface ApplyDeps {
+  plan: ImagePlan;
+  expectSha256: string;
+  frozenSha256: string;
+  go: string;
+  exclude?: readonly string[];
+  /** A canary: apply only these entries of the plan (full key hashes). */
+  only?: readonly string[];
+  files: AsyncIterable<{ key: string; raw: string }>;
+  /** Writes `next` over the item only if it still equals `expectedRaw` (compare and swap); false on a conflict. */
+  write: (key: string, expectedRaw: string, next: string) => Promise<boolean>;
+  backups: BackupDir;
+  /** The bytes the dry run kept for this sha256 (private out-dir), or null. */
+  loadImage: (sha256Hex: string) => Uint8Array | null;
+  /** Stores the image under its community key (`debate-<communityId>.lead.<ext>`) beside the items. */
+  putImage: (entry: ImagePlanEntry, bytes: Uint8Array) => Promise<{ how: 'uploaded' | 'orphan_accepted'; etag?: string }>;
+  /** Deletes an image this run uploaded, only if it is still the version this run wrote (`etag`); throws when it is not. */
+  deleteImage: (blobKey: string, etag?: string) => Promise<void>;
+  meter: SpendReading;
+}
+
+/**
+ * The signed hash must reach the bytes that are uploaded (TL review of #7671): the kept file's sha256, the entry's `imageSha256`, its `bindingSha256` (what the plan
+ * hash covers) and the record's own `sha256` are one value, and the length, the record's `bytes` and the key (this community id, this content type) agree. An edited
+ * plan file or a swapped image in the out-dir fails here, before anything is uploaded.
+ */
+export function assertEntryBindsBytes(e: ImagePlanEntry, bytes: Uint8Array | null): void {
+  if (!bytes) fail('apply: the kept image is missing from the out-dir');
+  const sha = sha256Bytes(bytes);
+  if (sha !== e.imageSha256 || sha !== e.bindingSha256 || sha !== e.leadImage.sha256) fail('apply: the kept image does not match the signed hash (image, binding and record hashes must be one value)');
+  if (bytes.length !== e.imageBytes || bytes.length !== e.leadImage.bytes) fail('apply: the kept image size does not match the plan');
+  if (e.leadImage.blob_key !== leadImageBlobKey(e.communityId, e.leadImage.content_type) || !validateLeadImage(e.leadImage, e.communityId).ok) fail('apply: the planned record is not this community debate\'s own');
+}
+
+export async function apply(deps: ApplyDeps): Promise<CoreApplyResult> {
+  assertNoAiSpend(deps.meter, 'lead image apply (before)');
+  const uploaded = new Map<string, string | undefined>(); // keySha256 -> etag, for every entry whose image THIS run really uploaded (an accepted orphan is not ours to delete)
+  const res = await applyEntries<ImagePlanEntry>({
+    entries: deps.plan.entries, planSha256: deps.plan.planSha256, expectSha256: deps.expectSha256, frozenSha256: deps.frozenSha256, go: deps.go,
+    ...(deps.exclude ? { exclude: deps.exclude } : {}), ...(deps.only ? { only: deps.only } : {}), files: deps.files, write: deps.write, backups: deps.backups,
+    prepare: async (e, current) => {
+      const bytes = deps.loadImage(e.imageSha256);
+      assertEntryBindsBytes(e, bytes);
+      assertStorableLeadImage(e.leadImage.blob_key, bytes!);
+      const next = applyLeadImage(current, e.leadImage);
+      if (!onlyLeadImageAdded(current, next)) fail('apply: the change is more than the lead_image key');
+      const put = await deps.putImage(e, bytes!);
+      if (put.how === 'uploaded') uploaded.set(e.keySha256, put.etag);
+      return next;
+    },
+    undoPrepare: async (e) => { if (uploaded.has(e.keySha256)) await deps.deleteImage(e.leadImage.blob_key, uploaded.get(e.keySha256)); },
+  });
+  assertNoAiSpend(deps.meter, 'lead image apply (after)');
+  return res;
+}
