@@ -63,6 +63,19 @@ is_pslint_input() {
 is_ts() { case "$1" in *.ts|*.tsx|*.mts|*.cts) return 0 ;; esac; return 1; }
 is_lintable() { case "$1" in *.ts|*.tsx|*.mts|*.cts|*.js|*.jsx|*.mjs|*.cjs) return 0 ;; esac; return 1; }
 
+# t/2297 (Debate Engine, #7506): a new camp literal in ANY platform .ts file changes the whole-tree camp-literal baseline, and the one test that regenerates it
+# and compares it to the committed file is not among a push's `vitest related` tests (its imports do not reach the changed file), so CI failed what the hook passed.
+# is_camp_input: a changed path that can change the baseline (a non-test .ts under the four scanned areas, or the baseline, its generator, the rule, or the test itself).
+CAMP_BASELINE_TEST="taxonomy-editor/eslint-rules/__tests__/camp-literal-baseline-generator.test.ts"
+is_camp_input() {
+  case "$1" in
+    lib/eslint-rules/camp-literal-baseline.json|lib/eslint-rules/generate-camp-literal-baseline.mjs|lib/eslint-rules/no-camp-literal.js|"$CAMP_BASELINE_TEST") return 0 ;;
+    */node_modules/*|*/__tests__/*|*/__fixtures__/*|*/__snapshots__/*|*/fixtures/*|*/tests/*|*/e2e/*|*/dist/*|*/build/*|*/out/*|*/coverage/*|*/.vite/*) return 1 ;;
+    lib/*|taxonomy-editor/*|summary-viewer/*|workflow-app/*) is_ts "$1" && return 0 ;;
+  esac
+  return 1
+}
+
 # check_node_modules_link <node_modules dir> -> 0 if absent or resolves inside $ROOT, 1 if it
 # resolves outside (symlink/junction to another checkout). A pnpm invocation through such a
 # link writes through it into whatever it targets -- t/4815 was a worktree's node_modules
@@ -90,9 +103,10 @@ check_node_modules_link() {
 
 # plan_for <file list on stdin> -> prints one check per line: "<pkg>|<kind>|<arg>"
 plan_for() {
-  te_lint=""; te_ts=0; lib_lint=""; lib_ts=0; related=""; ps=""; py=""; pslint=""; yamlwf=""
+  te_lint=""; te_ts=0; lib_lint=""; lib_ts=0; related=""; ps=""; py=""; pslint=""; yamlwf=""; camp=0
   while IFS= read -r f; do
     [ -z "$f" ] && continue
+    is_camp_input "$f" && camp=1
     case "$f" in
       *.ps1|*.psm1|*.psd1) ps="$ps$TAB$f" ;;
       *.py) py="$py$TAB$f" ;;
@@ -118,6 +132,9 @@ plan_for() {
   [ "$te_ts" = 1 ] && { echo "taxonomy-editor|tsc|tsconfig.json"; echo "taxonomy-editor|tsc|tsconfig.main.json"; }
   [ -n "$lib_lint" ] && echo "lib|eslint|$lib_lint"
   [ "$lib_ts" = 1 ] && { echo "lib|tsc|debate/tsconfig.json"; echo "lib|script|typecheck:brief-nodenext"; }
+  # t/2297: add the camp-literal baseline test ONCE, when it exists in this tree (the baseline is whole-tree, so any camp-literal change can break it). It is under taxonomy-editor/eslint-rules/, which the
+  # loop above never adds to `related`, so there is no second copy to remove; the changed-test case in the test file pins that.
+  if [ "$camp" = 1 ] && [ -f "$ROOT/$CAMP_BASELINE_TEST" ]; then related="$related$TAB$ROOT/$CAMP_BASELINE_TEST"; fi
   [ -n "$related" ] && echo "taxonomy-editor|vitest-related|$related"
   [ -n "$ps" ] && echo "powershell|parse|$ps"
   [ -n "$pslint" ] && echo "powershell|ps-lint|$pslint"
