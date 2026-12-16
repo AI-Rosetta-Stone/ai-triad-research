@@ -13,6 +13,9 @@
  *  3. A verdict is named only when its finding (or a fragment of at least 6 consecutive words of it) appears; a bare verdict word ('false') proves
  *     nothing, so a finding of fewer than 3 words is never named. A finding of 3 to 5 words is named only by the whole finding. When no verdict has a finding of 6 words or more, verdict naming
  *     is reported as NOT MEASURABLE.
+ *  (Comp-Linguist p/183#227) The UNLISTED check needs a title of 3 or more words (a two-word title that is also a common phrase would trip it by chance); the LISTED
+ *  check stays at 2. Every matched title string is returned per item so each nonzero case can be read by hand. A crux's resolvability is its linked disagreement's
+ *  (`disagreement_ref`), so the headline (items resolvable_by_evidence, either kind) and the all-items control are both reported.
  *  4. Counts come per item and per synthesis: listed named, unlisted named, distinct listed named, the listed sources never named.
  */
 
@@ -25,6 +28,8 @@ export interface NamedItem {
   resolvability?: string;
   /** doc_ids of listed sources the item names. */
   listedNamed: string[];
+  /** The matched titles of those (to read by hand). */
+  listedTitles: string[];
   /** Titles of corpus documents NOT on the list that the item names (must be 0). */
   unlistedNamed: string[];
   /** Titles with a 3-word run in the text but not the whole title: not counted as named. */
@@ -33,8 +38,25 @@ export interface NamedItem {
   verdictsNamed: number;
 }
 
+/** The counts over a set of items. */
+export interface NamedSummary {
+  /** How many items. */
+  n: number;
+  listedNamed: number;
+  unlistedNamed: number;
+  distinctListedNamed: number;
+  ambiguous: number;
+  verdictsNamed: number;
+  /** Items that name at least one listed source. */
+  itemsNamingListed: number;
+}
+
 export interface NamedEvidenceReport {
   items: NamedItem[];
+  /** HEADLINE (Comp-Linguist p/183#227): the items whose resolvability is resolvable_by_evidence, either kind. */
+  resolvableByEvidence: NamedSummary;
+  /** The control: every item (does the synthesis name sources everywhere, or only where evidence could settle it). */
+  allItems: NamedSummary;
   /** Sum over items (a source named by two items counts twice). */
   listedNamed: number;
   unlistedNamed: number;
@@ -66,6 +88,10 @@ function titleIsNamed(text: string, title: string): boolean {
   const n = normaliseForNaming(title);
   return wordsOf(n).length >= 2 && text.includes(n);
 }
+/** The unlisted check needs three words or more (a two-word common phrase would trip it by chance). */
+function titleIsNamedForUnlisted(text: string, title: string): boolean {
+  return wordsOf(normaliseForNaming(title)).length >= 3 && titleIsNamed(text, title);
+}
 function titleIsAmbiguous(text: string, title: string): boolean {
   const w = wordsOf(normaliseForNaming(title));
   return w.length >= 3 && !titleIsNamed(text, title) && containsRun(text, w, 3);
@@ -90,7 +116,11 @@ function itemsOf(synthesis: Record<string, unknown>): ItemText[] {
     out.push({ kind: 'disagreement', index: i, ...(typeof d?.resolvability === 'string' ? { resolvability: d.resolvability } : {}), text: textOf(d?.point, ...stances) });
   });
   const cruxes = Array.isArray(synthesis.cruxes) ? synthesis.cruxes as Record<string, unknown>[] : [];
-  cruxes.forEach((c, i) => out.push({ kind: 'crux', index: i, text: textOf(c?.question, c?.if_yes, c?.if_no) }));
+  cruxes.forEach((c, i) => {
+    const ref = typeof c?.disagreement_ref === 'number' ? c.disagreement_ref : Number.NaN;
+    const linked = Number.isInteger(ref) ? dis[ref - 1]?.resolvability : undefined;
+    out.push({ kind: 'crux', index: i, ...(typeof linked === 'string' ? { resolvability: linked } : {}), text: textOf(c?.question, c?.if_yes, c?.if_no) });
+  });
   return out;
 }
 
@@ -108,14 +138,26 @@ export function namedEvidence(synthesis: Record<string, unknown>, base: Synthesi
     return {
       kind: it.kind, index: it.index, ...(it.resolvability ? { resolvability: it.resolvability } : {}),
       listedNamed: listed.filter((s) => titleIsNamed(text, s.title)).map((s) => s.doc_id),
-      unlistedNamed: unlistedPool.filter((t) => titleIsNamed(text, t)),
+      listedTitles: listed.filter((s) => titleIsNamed(text, s.title)).map((s) => s.title),
+      unlistedNamed: unlistedPool.filter((t) => titleIsNamedForUnlisted(text, t)),
       ambiguous: [...new Set([...listed.map((s) => s.title), ...unlistedPool])].filter((t) => titleIsAmbiguous(text, t)),
       verdictsNamed: findings.filter((f) => verdictIsNamed(text, f)).length,
     };
   });
+  const summarise = (subset: NamedItem[]): NamedSummary => ({
+    n: subset.length,
+    listedNamed: subset.reduce((n, i) => n + i.listedNamed.length, 0),
+    unlistedNamed: subset.reduce((n, i) => n + i.unlistedNamed.length, 0),
+    distinctListedNamed: new Set(subset.flatMap((i) => i.listedNamed)).size,
+    ambiguous: subset.reduce((n, i) => n + i.ambiguous.length, 0),
+    verdictsNamed: subset.reduce((n, i) => n + i.verdictsNamed, 0),
+    itemsNamingListed: subset.filter((i) => i.listedNamed.length > 0).length,
+  });
   const distinct = new Set(items.flatMap((i) => i.listedNamed));
   return {
     items,
+    resolvableByEvidence: summarise(items.filter((i) => i.resolvability === 'resolvable_by_evidence')),
+    allItems: summarise(items),
     listedNamed: items.reduce((n, i) => n + i.listedNamed.length, 0),
     unlistedNamed: items.reduce((n, i) => n + i.unlistedNamed.length, 0),
     distinctListedNamed: distinct.size,

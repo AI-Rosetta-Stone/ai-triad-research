@@ -110,3 +110,37 @@ describe('rule 4: counts per item and per synthesis', () => {
     expect(r.unlistedNamed).toBe(0);
   });
 });
+
+describe('Comp-Linguist p/183#227: the unlisted check needs 3+ words; titles are returned; the headline and the control', () => {
+  it('a two-word corpus title that is a common phrase does not trip UNLISTED, but still counts when it is LISTED', () => {
+    const all = [...ALL, 'AI Index'];
+    expect(namedEvidence(syn('What does the AI Index show about chips?'), base(), all).unlistedNamed).toBe(0);
+    const listedTwo = base({ sources: [{ doc_id: 'ai-index', title: 'AI Index', camps: ['skeptic'], statements: 1 }] });
+    const r = namedEvidence(syn('What does the AI Index show about chips?'), listedTwo, all);
+    expect(r.listedNamed).toBe(1);
+    expect(r.items[1].listedTitles).toEqual(['AI Index']);
+  });
+  it('a three-word unlisted title is returned by its string on the item', () => {
+    expect(namedEvidence(syn('The Gamma Brief on Sandboxes says yes.'), base(), ALL).items[1].unlistedNamed).toEqual(['Gamma Brief on Sandboxes']);
+  });
+  it('the crux takes the resolvability of its linked disagreement; the headline counts the resolvable_by_evidence items of either kind, the control all items', () => {
+    const s = {
+      areas_of_disagreement: [
+        { point: 'The Alpha Report on Compute is cited', resolvability: 'resolvable_by_evidence', positions: [] },
+        { point: 'Values differ about fairness', resolvability: 'negotiable_via_tradeoffs', positions: [] },
+      ],
+      cruxes: [
+        { question: 'Does Beta Study of Licensing help?', disagreement_ref: 1, if_yes: '', if_no: '' },
+        { question: 'Beta Study of Licensing again', disagreement_ref: 2, if_yes: '', if_no: '' },
+        { question: 'Beta Study of Licensing, unlinked', disagreement_ref: null, if_yes: '', if_no: '' },
+      ],
+    };
+    const r = namedEvidence(s, base(), ALL);
+    expect(r.items.map((i) => i.resolvability)).toEqual(['resolvable_by_evidence', 'negotiable_via_tradeoffs', 'resolvable_by_evidence', 'negotiable_via_tradeoffs', undefined]);
+    expect(r.resolvableByEvidence).toMatchObject({ n: 2, listedNamed: 2, distinctListedNamed: 2, itemsNamingListed: 2 });
+    expect(r.allItems).toMatchObject({ n: 5, listedNamed: 4, itemsNamingListed: 4 });
+  });
+  it('an empty synthesis has empty summaries', () => {
+    expect(namedEvidence({}, undefined, ALL).resolvableByEvidence).toEqual({ n: 0, listedNamed: 0, unlistedNamed: 0, distinctListedNamed: 0, ambiguous: 0, verdictsNamed: 0, itemsNamingListed: 0 });
+  });
+});
