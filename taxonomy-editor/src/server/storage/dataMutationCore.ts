@@ -163,6 +163,8 @@ export interface CoreApplyDeps<E extends CorePlanEntry> {
   backups: BackupDir;
   /** Full keySha256 values to leave out of this plan; each must be in the plan. */
   exclude?: readonly string[];
+  /** Apply ONLY these entries of the signed plan (a canary): each must be a full key hash the plan holds. The plan hash, the go and every other entry are unchanged; the rest stay untouched and a later run applies them. */
+  only?: readonly string[];
   /**
    * The mutation's own step for one entry: given the file's current text, do whatever must happen BEFORE the record is written (an image upload) and
    * return the new text. It must return text whose sha256 equals `entry.sha256After`, or the core refuses the entry.
@@ -182,6 +184,15 @@ export function exclusionOf(entries: readonly CorePlanEntry[], exclude: readonly
   return excluded;
 }
 
+/** The keys to apply alone (a canary): each must be a full 64-hex key hash the plan holds, or the apply refuses before any write. Undefined means every entry. */
+export function onlySetOf(entries: readonly CorePlanEntry[], only: readonly string[] | undefined): Set<string> | undefined {
+  if (only === undefined) return undefined;
+  const inPlan = new Set(entries.map(e => e.keySha256));
+  if (only.length === 0) fail('--only was given with no key hash; refusing to write');
+  for (const x of only) if (!/^[0-9a-f]{64}$/.test(x) || !inPlan.has(x)) fail(`--only ${x.slice(0, 16)} is not a full key hash in this plan; refusing to write`);
+  return new Set(only);
+}
+
 /** Writes exactly the plan's entries, each conditionally on the text just read. No AI call is made here. Idempotent. */
 export async function applyEntries<E extends CorePlanEntry>(deps: CoreApplyDeps<E>): Promise<CoreApplyResult> {
   if (planHashOf(deps.entries) !== deps.planSha256) fail('apply: the plan does not match its own hash');
@@ -190,7 +201,8 @@ export async function applyEntries<E extends CorePlanEntry>(deps: CoreApplyDeps<
   }
   if (deps.go.trim() === '') fail('apply: --go <ref> is required (the TL\'s go, a ticket comment id)');
   const excluded = exclusionOf(deps.entries, deps.exclude);
-  const byKey = new Map(deps.entries.filter(e => !excluded.has(e.keySha256)).map(e => [e.keySha256, e]));
+  const only = onlySetOf(deps.entries, deps.only);
+  const byKey = new Map(deps.entries.filter(e => !excluded.has(e.keySha256) && (only === undefined || only.has(e.keySha256))).map(e => [e.keySha256, e]));
   const seen = new Set<string>();
   const out: CoreApplyResult = { written: 0, alreadyDone: 0, conflicts: [], changedSincePlan: [], missing: [], orphans: [], excluded: [...excluded].sort() };
   const undo = async (e: E, key: string): Promise<void> => {
