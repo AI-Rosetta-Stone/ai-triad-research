@@ -93,3 +93,17 @@ test('both callers import the shared function and keep no patterns of their own'
   const strays = fs.readdirSync(here).filter((f) => /\.mjs$/.test(f) && !SELF.has(f) && !/\.test\.mjs$/.test(f)).filter((f) => /github_pat_\[|AKIA\[0-9A-Z\]/.test(fs.readFileSync(path.join(here, f), 'utf8')));
   assert.deepEqual(strays, [], 'a private secret masker appeared in: ' + strays.join(', '));
 });
+
+// CodeQL js/incomplete-sanitization on #7293 (redact-secrets.mjs, the placeholder escaped for a RegExp without escaping backslashes). The placeholder is escaped with a real regex-escape now.
+test('t/2115 CodeQL: an already-redacted NAME=<redacted> is left alone (the placeholder lookahead still matches), a real value after it is not', () => {
+  assert.equal(redactSecrets(`API_KEY=${R}`), `API_KEY=${R}`);
+  assert.equal(redactSecrets('API_KEY=abc123'), `API_KEY=${R}`);
+  assert.equal(redactSecrets(`GH_TOKEN=${R} other_secret=zzz`), `GH_TOKEN=${R} other_secret=${R}`);
+});
+test('t/2115 CodeQL: the placeholder is escaped by a function that escapes the backslash and the regex metacharacters (a source pin, so the incomplete escape cannot return)', () => {
+  const src = read('redact-secrets.mjs');
+  // the exact escape: the character class starts with the escaped backslash, then the metacharacters, and the replacement puts a backslash back in front
+  assert.ok(src.includes(String.raw`const escapeRe = (s) => s.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');`), 'escapeRe escapes the backslash and every regex metacharacter');
+  assert.doesNotMatch(src, /REDACTED\.replace\(/, 'no inline partial escape of the placeholder');
+  assert.match(src, /\(\?!\$\{escapeRe\(REDACTED\)\}\)/, 'the lookahead uses escapeRe');
+});

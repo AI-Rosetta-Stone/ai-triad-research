@@ -10,6 +10,8 @@ export const REDACTION_FAILED = '<redacted: the redactor failed>';
 
 // A value ends at whitespace, a quote or (for query-style values) an ampersand: a token followed by a newline or a quote stops THERE, so a second field is never swallowed
 // and the secret is never cut short inside itself.
+// CodeQL js/incomplete-sanitization (#7293 alert): the placeholder is put into a RegExp, so escape the backslash AND every regex metacharacter, not only the angle brackets.
+const escapeRe = (s) => s.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
 const V = `[^\\s'"]+`;
 const VQ = `[^\\s'"&]+`;
 
@@ -36,7 +38,7 @@ const RULES = [
   // short flags -p VALUE / -u VALUE
   { re: new RegExp(`(\\s-[pPu])(\\s+)(${V})`, 'g'), to: `$1$2${REDACTED}`, capture: 3 },
   // NAME=VALUE / NAME: VALUE where NAME ends in a secret-ish word (GH_TOKEN=..., api_key=..., password: ...)
-  { re: new RegExp(`\\b([A-Za-z0-9_.-]*(?:token|secret|password|passwd|api[_-]?key|access[_-]?token|authorization|key))(\\s*[=:]\\s*)(?!${REDACTED.replace(/[<>]/g, '\\$&')})(${VQ})`, 'gi'), to: `$1$2${REDACTED}`, capture: 3 },
+  { re: new RegExp(`\\b([A-Za-z0-9_.-]*(?:token|secret|password|passwd|api[_-]?key|access[_-]?token|authorization|key))(\\s*[=:]\\s*)(?!${escapeRe(REDACTED)})(${VQ})`, 'gi'), to: `$1$2${REDACTED}`, capture: 3 },
 ];
 
 /** PURE. `text` with every credential-looking value replaced by REDACTED; REDACTION_FAILED when the input is not a string or anything throws. */
