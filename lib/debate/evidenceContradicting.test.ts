@@ -42,7 +42,7 @@ describe('retrieveSourceEvidence with an opponent', () => {
   it('without opponent nodes nothing changes and `contradicting` is empty', () => {
     const base = retrieveSourceEvidence([MINE], 'accelerationist', INDEX, 3, 0);
     expect(base.contradicting).toEqual([]);
-    expect(base.formattedBlock).not.toContain('cut against');
+    expect(base.formattedBlock).not.toContain('filed against');
   });
   it('the default is off at this level (maxContradicting 0): opponent nodes alone add nothing', () => {
     const r = retrieveSourceEvidence([MINE], 'accelerationist', INDEX, 3, 0, undefined, { opponentNodeIds: [THEIRS] });
@@ -53,9 +53,9 @@ describe('retrieveSourceEvidence with an opponent', () => {
     expect(labels(r)).toEqual(['F1', 'F2', 'F5']);
     expect(r.contradicting.map(x => x.label)).toEqual(['F5']);
     const block = r.formattedBlock;
-    expect(block).toContain("Facts from the corpus that cut against the opponent's last claim");
-    expect(block.indexOf('[2]')).toBeLessThan(block.indexOf("cut against"));
-    expect(block.indexOf('[3] "Red teams')).toBeGreaterThan(block.indexOf("cut against"));
+    expect(block).toContain("Facts from the corpus filed against the node the opponent's last claim rests on");
+    expect(block.indexOf('[2]')).toBeLessThan(block.indexOf("filed against"));
+    expect(block.indexOf('[3] "Red teams')).toBeGreaterThan(block.indexOf("filed against"));
     expect(block).toContain('[disputes]');
   });
   it('the brief says plainly that it is a document-level stance, not a verdict on the exact words', () => {
@@ -105,10 +105,10 @@ describe('retrieveSourceEvidence: the opposing key point (today\'s index has no 
     expect(r.contradictingKeyPoints.map(k => k.doc_id)).toEqual(['kdoc-3']);
     expect(pts(r)).toEqual(['kdoc-10', 'kdoc-3']);
     const b = r.formattedBlock;
-    expect(b).toContain("Source analysis that opposes the opponent's last claim (the document opposes the point it is filed under; the summary is a reading and the quote is the evidence; use one to answer the claim, not as a verdict on the opponent's exact words):");
+    expect(b).toContain("Source analysis filed against the node the opponent's last claim rests on (the document opposes that point; the summary is a reading and the quote is the evidence; use one to answer the claim, not as a verdict on the opponent's exact words):");
     expect(b).not.toMatch(/refute|disprove|contradict(?!ing_count)/i); // CL p/183#217: the wording never claims a verdict
-    expect(b.indexOf('Source document analysis:')).toBeLessThan(b.indexOf('Source analysis that opposes'));
-    expect(b.indexOf('Source analysis that opposes')).toBeLessThan(b.indexOf('A released model gave weapons uplift'));
+    expect(b.indexOf('Source document analysis:')).toBeLessThan(b.indexOf('Source analysis filed against'));
+    expect(b.indexOf('Source analysis filed against')).toBeLessThan(b.indexOf('A released model gave weapons uplift'));
     expect(b).toContain('(safetyist, strongly_opposed)');
   });
   it('the slots are shared: a disputing fact takes the single slot, so no key point is added', () => {
@@ -124,7 +124,7 @@ describe('retrieveSourceEvidence: the opposing key point (today\'s index has no 
     expect(r.contradictingKeyPoints.map(k => k.doc_id)).toEqual(['kdoc-3']);
   });
   it('without opponent nodes, or with maxContradicting 0, no key point is added and there is no heading', () => {
-    expect(retrieveSourceEvidence([MINE], 'accelerationist', KPI, 3, 2).formattedBlock).not.toContain('opposes the opponent');
+    expect(retrieveSourceEvidence([MINE], 'accelerationist', KPI, 3, 2).formattedBlock).not.toContain('filed against the node');
     expect(retrieveSourceEvidence([MINE], 'accelerationist', KPI, 3, 2, undefined, { opponentNodeIds: [THEIRS], maxContradicting: 0 }).contradictingKeyPoints).toEqual([]);
   });
 });

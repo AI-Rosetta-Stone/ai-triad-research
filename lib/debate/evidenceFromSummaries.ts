@@ -470,11 +470,11 @@ export function retrieveSourceEvidence(
  */
 export function pickContradictingFacts(opponentNodeIds: readonly string[], index: SourceEvidenceIndex, max: number, already: readonly SourceFact[], query: Set<string> | null): SourceFact[] {
   if (max <= 0) return [];
-  const seen = new Set(already.map(f => `${f.doc_id} ${f.claim}`));
+  const seen = new Set(already.map(f => `${f.doc_id}\u0000${f.claim}`));
   const pool: SourceFact[] = [];
   for (const nodeId of new Set(opponentNodeIds)) {
     for (const f of index[nodeId]?.facts ?? []) {
-      const key = `${f.doc_id} ${f.claim}`;
+      const key = `${f.doc_id}\u0000${f.claim}`;
       if (f.doc_position === 'disputes' && !seen.has(key)) { seen.add(key); pool.push(f); }
     }
   }
@@ -494,11 +494,11 @@ const OPPOSING_STANCES: ReadonlySet<string> = new Set(['opposed', 'strongly_oppo
  */
 export function pickOpposingKeyPoints(opponentNodeIds: readonly string[], index: SourceEvidenceIndex, max: number, already: readonly SourceKeyPoint[], query: Set<string> | null): SourceKeyPoint[] {
   if (max <= 0) return [];
-  const seen = new Set(already.map(k => `${k.doc_id} ${k.point}`));
+  const seen = new Set(already.map(k => `${k.doc_id}\u0000${k.point}`));
   const pool: SourceKeyPoint[] = [];
   for (const nodeId of new Set(opponentNodeIds)) {
     for (const k of index[nodeId]?.keyPoints ?? []) {
-      const key = `${k.doc_id} ${k.point}`;
+      const key = `${k.doc_id}\u0000${k.point}`;
       if (OPPOSING_STANCES.has(k.stance) && !seen.has(key)) { seen.add(key); pool.push(k); }
     }
   }
@@ -559,7 +559,7 @@ function formatEvidenceBrief(facts: SourceFact[], keyPoints: SourceKeyPoint[], d
     const own = facts.length - contradictingCount;
     lines.push('Factual claims from the research corpus:');
     for (let i = 0; i < facts.length; i++) {
-      if (i === own && contradictingCount > 0) lines.push("Facts from the corpus that cut against the opponent's last claim (the document opposes the point it is filed under; use one to answer the claim, not as a verdict on the opponent's exact words):");
+      if (i === own && contradictingCount > 0) lines.push("Facts from the corpus filed against the node the opponent's last claim rests on (the document opposes that point; use one to answer the claim, not as a verdict on the opponent's exact words):");
       const f = facts[i];
       const temporal = f.temporal_bound ? ` (${f.temporal_bound})` : '';
       const stance = f.doc_position ? ` [${f.doc_position}]` : '';
@@ -575,7 +575,7 @@ function formatEvidenceBrief(facts: SourceFact[], keyPoints: SourceKeyPoint[], d
     lines.push('Source document analysis:');
     const ownKeyPoints = keyPoints.length - contradictingKeyPointCount;
     for (let i = 0; i < keyPoints.length; i++) {
-      if (i === ownKeyPoints && contradictingKeyPointCount > 0) lines.push("Source analysis that opposes the opponent's last claim (the document opposes the point it is filed under; the summary is a reading and the quote is the evidence; use one to answer the claim, not as a verdict on the opponent's exact words):");
+      if (i === ownKeyPoints && contradictingKeyPointCount > 0) lines.push("Source analysis filed against the node the opponent's last claim rests on (the document opposes that point; the summary is a reading and the quote is the evidence; use one to answer the claim, not as a verdict on the opponent's exact words):");
       const kp = keyPoints[i];
       const meta = resolveMeta(kp.doc_id, docTitles);
       // t/1129 (c): the quote comes first, the point after it, labelled as interpretive; [N] numbering is unchanged.

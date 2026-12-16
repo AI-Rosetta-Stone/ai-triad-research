@@ -66,7 +66,7 @@ describe('evidenceStage and the opponent (t/2330)', () => {
   const opp = { opponentNodeIds: [THEIRS] };
   it('adds one disputing fact of the opponent node by default, under its heading', async () => {
     const { block, ids } = await run(opp);
-    expect(block).toContain("cut against the opponent's last claim");
+    expect(block).toContain("filed against the node the opponent's last claim rests on");
     expect(block).toContain('Red teams elicited weapons advice');
     expect(ids.has('doc-7')).toBe(true); // its document is citable
   });
@@ -74,9 +74,9 @@ describe('evidenceStage and the opponent (t/2330)', () => {
     const idx: SourceEvidenceIndex = { ...INDEX, [THEIRS]: { facts: [fact(7, 'Frontier labs reported eleven misuse incidents', undefined as unknown as string)], keyPoints: [{ stance: 'strongly_opposed', pov: 'safetyist', point: 'Release pipelines skip independent audit', verbatim: 'q', doc_id: 'doc-9' }] } };
     const ids = new Set<string>(); const diags: StageDiagnostics[] = [];
     const block = await evidenceStage(makeBaseInput({ sourceEvidenceIndex: idx, opponentNodeIds: [THEIRS] }), plan(), ids, diags);
-    expect(block).toContain("Source analysis that opposes the opponent's last claim");
+    expect(block).toContain("Source analysis filed against the node the opponent's last claim rests on");
     expect(block).toContain('Release pipelines skip independent audit');
-    expect(block).not.toContain('Facts from the corpus that cut against');
+    expect(block).not.toContain('Facts from the corpus filed against');
     expect(ids.has('doc-9')).toBe(true);
   });
   it('the turn.evidence record counts the opposing items (the metric: rebuttal turns with at least one)', async () => {
@@ -88,11 +88,11 @@ describe('evidenceStage and the opponent (t/2330)', () => {
   });
   it('contradictFacts 0 turns it off', async () => {
     const { block } = await run({ ...opp, contradictFacts: 0 });
-    expect(block).not.toContain('cut against');
+    expect(block).not.toContain('filed against');
   });
   it('no opponent nodes (an opening, or a turn with no opponent entry): nothing is added', async () => {
-    expect((await run({})).block).not.toContain('cut against');
-    expect((await run({ opponentNodeIds: [] })).block).not.toContain('cut against');
+    expect((await run({})).block).not.toContain('filed against');
+    expect((await run({ opponentNodeIds: [] })).block).not.toContain('filed against');
   });
   it('the diagnostic records how many were added', async () => {
     const { diags } = await run(opp);
