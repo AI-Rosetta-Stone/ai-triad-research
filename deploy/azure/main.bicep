@@ -820,7 +820,8 @@ resource stagingOverlayStateContainer 'Microsoft.Storage/storageAccounts/blobSer
 // containers above (tests/BicepTopicsContainers.Tests.ps1 fails if one sets anything more); soft delete, versioning, no CORS
 // and the network rules are account-level and apply to them. Staging has its own pair and neither environment references the
 // other's (the same test, both directions).
-// SYNC WITH Invoke-BlobContainerGateCheck.ps1 (its $Containers default) and tests/BicepDeployGateRoles.Tests.ps1.
+// SYNC WITH Invoke-BlobContainerGateCheck.ps1 (its $Containers default for the private pair; the published pair is checked on the
+// management plane) and tests/BicepDeployGateRoles.Tests.ps1.
 resource topicsContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = {
   parent: blobService
   name: 'topics'
@@ -2192,7 +2193,11 @@ resource blobRoleAssignmentDeployReaderStagingBriefExports 'Microsoft.Authorizat
   }
 }
 
-// t/2178 criterion 7: the gate's twelve containers include the four topic containers (Invoke-BlobContainerGateCheck.ps1).
+// t/2178 criterion 7: the deploy identity reads the two PRIVATE topic containers (the gate's data-plane `container show`, the same
+// precedent as user-content). It gets NO role on `topics-published` or `staging-topics-published`: Security's ruling (t/2161#15)
+// is that the published container's only identity is the server's. The gate checks those two through the management plane
+// (`az storage container-rm show`, which the deploy identity's resource-group Contributor already covers), never a data read.
+// tests/BicepTopicsContainers.Tests.ps1 fails if a Reader on either published container is declared.
 resource blobRoleAssignmentDeployReaderTopics 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(deployIdentityObjectId)) {
   scope: topicsContainer
   name: guid(topicsContainer.id, deployIdentityObjectId, blobDataReaderRoleId)
@@ -2202,27 +2207,9 @@ resource blobRoleAssignmentDeployReaderTopics 'Microsoft.Authorization/roleAssig
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', blobDataReaderRoleId)
   }
 }
-resource blobRoleAssignmentDeployReaderTopicsPublished 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(deployIdentityObjectId)) {
-  scope: topicsPublishedContainer
-  name: guid(topicsPublishedContainer.id, deployIdentityObjectId, blobDataReaderRoleId)
-  properties: {
-    principalId: deployIdentityObjectId
-    principalType: 'ServicePrincipal'
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', blobDataReaderRoleId)
-  }
-}
 resource blobRoleAssignmentDeployReaderStagingTopics 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(deployIdentityObjectId)) {
   scope: stagingTopicsContainer
   name: guid(stagingTopicsContainer.id, deployIdentityObjectId, blobDataReaderRoleId)
-  properties: {
-    principalId: deployIdentityObjectId
-    principalType: 'ServicePrincipal'
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', blobDataReaderRoleId)
-  }
-}
-resource blobRoleAssignmentDeployReaderStagingTopicsPublished 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(deployIdentityObjectId)) {
-  scope: stagingTopicsPublishedContainer
-  name: guid(stagingTopicsPublishedContainer.id, deployIdentityObjectId, blobDataReaderRoleId)
   properties: {
     principalId: deployIdentityObjectId
     principalType: 'ServicePrincipal'

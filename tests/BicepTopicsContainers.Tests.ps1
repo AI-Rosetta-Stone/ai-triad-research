@@ -58,9 +58,16 @@ Describe 'main.bicep topic storage (t/2178 criterion 7)' {
             $script:Bicep | Should -Not -Match "scope: storageAccount\s*name: guid\(storageAccount\.id, containerApp"
         }
 
-        It 'gives the deploy identity Blob Data Reader (not Contributor) on each of the four, scoped to the declared symbol, so the gate can see them' {
-            foreach ($c in $script:All) {
+        It 'gives the deploy identity Blob Data Reader (not Contributor) on the two PRIVATE containers only, scoped to the declared symbol, so the gate can see them' {
+            foreach ($c in @($script:Prod[0], $script:Stg[0])) {
                 $script:Bicep | Should -Match "= if \(!empty\(deployIdentityObjectId\)\) \{\s*scope: $($c.Symbol)\s*name: guid\($($c.Symbol)\.id, deployIdentityObjectId, blobDataReaderRoleId\)"
+            }
+        }
+
+        It 'gives NO identity but the app a role on a PUBLISHED container: no deploy-identity Reader, no named grant (Security t/2161#15, p/249#320)' {
+            foreach ($c in @($script:Prod[1], $script:Stg[1])) {
+                $script:Bicep | Should -Not -Match "scope: $($c.Symbol)\s*name: guid\($($c.Symbol)\.id, deployIdentityObjectId"
+                $script:Bicep | Should -Not -Match "(?s)scope: $($c.Symbol)\s*name: guid\($($c.Symbol)\.id, (?!containerApp(Staging)?\.id)"
             }
         }
     }

@@ -15,9 +15,9 @@ Describe 'main.bicep deploy-identity gate roles (t/2209)' {
             @{ Name = 'user-content'; Symbol = 'userContentContainer' }, @{ Name = 'staging-user-content'; Symbol = 'stagingUserContentContainer' },
             @{ Name = 'community'; Symbol = 'communityContainer' }, @{ Name = 'staging-community'; Symbol = 'stagingCommunityContainer' },
             @{ Name = 'brief-exports'; Symbol = 'briefExportsContainer' }, @{ Name = 'staging-brief-exports'; Symbol = 'stagingBriefExportsContainer' },
-            # t/2178 criterion 7: the four topic containers join the gate.
-            @{ Name = 'topics'; Symbol = 'topicsContainer' }, @{ Name = 'topics-published'; Symbol = 'topicsPublishedContainer' },
-            @{ Name = 'staging-topics'; Symbol = 'stagingTopicsContainer' }, @{ Name = 'staging-topics-published'; Symbol = 'stagingTopicsPublishedContainer' }
+            # t/2178 criterion 7: the two PRIVATE topic containers join the data-plane gate. The two published ones get no deploy-identity
+            # role (Security p/249#320); the gate checks them on the management plane.
+            @{ Name = 'topics'; Symbol = 'topicsContainer' }, @{ Name = 'staging-topics'; Symbol = 'stagingTopicsContainer' }
         )
     }
 
@@ -32,8 +32,8 @@ Describe 'main.bicep deploy-identity gate roles (t/2209)' {
         }
     }
 
-    It "the gate script checks exactly these twelve containers" {
-        $script:Pairs.Count | Should -Be 12
+    It "the gate script checks exactly these ten containers" {
+        $script:Pairs.Count | Should -Be 10
         foreach ($p in $script:Pairs) { $script:Gate | Should -Match "'$([regex]::Escape($p.Name))'" }
     }
 }
