@@ -17,7 +17,8 @@ import { json, error, unparseableClientIpCount } from '../httpKit.js';
 import { getPublicProjectionDegradedCount } from '../community/debatePublicAdditions.js';
 import { sourcesRepoHealth } from './sourcesRepoHealth.js';
 import { classifyDataUnavailable, type ReadinessState } from './readiness.js';
-import { getDataRootReadyState } from './dataRootReadiness.js'; // t/3309: cache-once data-root readiness
+import { getDataRootReadyState } from './dataRootReadiness.js';
+import { readyzAnswerFromBootEmbeddings } from '../topicEmbeddingsReadiness.js'; // t/2163 D2c part 2 // t/3309: cache-once data-root readiness
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { getProjectRoot, getDataRoot, hasApiKey, STORAGE_MODE, isStagingIdentity } from '../config.js';
 import { getConfig } from '../runtimeConfig.js';
@@ -215,6 +216,10 @@ export function registerMetaRoutes(r: Router, ctx: ServerCtx): void {
       json(res, { status: 'failed', reason: 'container-config-missing' }, 503);
       return;
     }
+    // t/2163 D2c part 2: an EXPLICIT topic list decides embeddings readiness from the default topic's OWN file (topicEmbeddingsReadiness.ts), never from the AI
+    // constant. Absent = ready without it; present but broken = not ready. A derived list leaves this unset and falls through to today's check, unchanged.
+    const bootAnswer = readyzAnswerFromBootEmbeddings(ctx.bootEmbeddings);
+    if (bootAnswer) { json(res, bootAnswer.body, bootAnswer.statusCode); return; }
     const { present, nodeCount, resolves, canaryId } = getEmbeddingsResolution();
     if (present && (nodeCount ?? 0) > 0 && resolves) {
       json(res, { status: 'ready', nodeCount, resolves: true });

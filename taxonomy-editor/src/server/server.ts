@@ -105,6 +105,7 @@ import { log, runWithRequestContext, generateRequestId, getRequestId, getRequest
 import { createTopicContextResolver } from './topicContextResolver.js';
 import { createTopicRegistry } from './topicRegistry.js';
 import { runBootDataRootCheck } from './bootDataRootCheck.js'; // t/2163 D2c part 1
+import { createBootEmbeddingsReadiness, runBootEmbeddingsProbe } from './topicEmbeddingsReadiness.js'; // t/2163 D2c part 2
 import { validateTopicDataRoot } from './storage/dataRootValidator.js'; // t/2300 slice 1 (ServerStorage)
 import { createHostedLeadImageTrigger } from './leadImageTriggerHosted.js';
 import { createTopicReadiness, topicIsReadyForRequest, refuseTopicUnavailable } from './topicReadiness.js'; // t/2163 D2
@@ -415,6 +416,8 @@ const topicReadiness = createTopicReadiness({
   readDefault: () => getDataRootReadyState(),
 });
 
+const bootEmbeddings = createBootEmbeddingsReadiness(); // t/2163 D2c part 2: stays 'unset' for a derived list
+
 const topicResolver = createTopicContextResolver({
   registry: topicRegistry,
   builtinTopicId: BUILTIN_AI_MANIFEST.topic.id,
@@ -436,6 +439,7 @@ const serverCtx: ServerCtx = {
   serverVersion: SERVER_VERSION,
   serverStartTime: SERVER_START_TIME,
   topicReadiness,
+  bootEmbeddings,
   broadcastEvent,
   emitToUser,
   topic: topicResolver,
@@ -1207,7 +1211,7 @@ assertStateRootIsolation(); // t/2643: refuse start if staging's state root wasn
 // the old rev keeps serving, so the process stays up (liveness) with no crash-loop (t/2683 class).
 // t/4760: NOT awaited, so a slow data mount (up to DATA_ROOT_MOUNT_WAIT_MS) can't hold off listen(); /readyz says 'warming' until it settles.
 // t/2163 D2c part 1: with an EXPLICIT topic list the DEFAULT topic's own root is what is validated (bootDataRootCheck.ts); a derived one-topic list keeps validateDataRoot().
-void runBootDataRootCheck(topicRegistry, { validateLegacy: () => fileIO.validateDataRoot(), validateTopic: validateTopicDataRoot, processRepo: process.env.GITHUB_REPO }).then(() => setDataRootReady(), (err: unknown) => { // t/3309: cache readiness for /readyz
+void runBootDataRootCheck(topicRegistry, { validateLegacy: () => fileIO.validateDataRoot(), validateTopic: validateTopicDataRoot, processRepo: process.env.GITHUB_REPO }).then(() => { setDataRootReady(); void runBootEmbeddingsProbe({ registry: topicRegistry, holder: bootEmbeddings, embeddingsPath: async () => { const c = await topicResolver.current(); return c.resolve(`${c.taxonomyDir}/embeddings.json`); }, read: (p) => fileIO.getBackend().readFile(p, { optional: true }), warn: (m) => log.server.warn({ component: 'topic' }, m) }); }, (err: unknown) => { // t/3309: cache readiness for /readyz
   // t/3309 step-3: record the definitive failure for the /readyz gate, then CONTINUE (no exit(1)).
   // The boot exit(1)/DATA_ROOT_VALIDATION_ENFORCE path is REMOVED — after the staging Arm-B GV proved
   // the /readyz warm-gate blocks a misprovisioned rev (t/3309#21), the readiness gate supersedes the
