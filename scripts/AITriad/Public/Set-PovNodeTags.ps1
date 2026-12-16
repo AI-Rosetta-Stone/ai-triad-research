@@ -84,7 +84,7 @@ function Set-PovNodeTags {
 
         # --- Validated. Group by owning POV file; only acc-/saf-/skp- prefixes can reach here —
         # anything else would already have been refused above by validatePovTags. ---
-        $filesByPrefix = @{ acc = 'accelerationist.json'; saf = 'safetyist.json'; skp = 'skeptic.json' }
+        $filesByPrefix = Get-TopicFileByPrefix -CampsOnly   # the active topic's id prefix -> file, from the strict manifest map (t/1973 slice 12)
         $root = if ($TargetPath) { $TargetPath } else { Get-TaxonomyDir }
         $groups = [ordered]@{}
         foreach ($a in $all) {

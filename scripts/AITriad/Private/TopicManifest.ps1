@@ -309,3 +309,30 @@ function Get-TopicTaxonomyFileList {
     if ($sit -and $sit['file']) { $files.Add([string]$sit['file']) }
     $files.ToArray()
 }
+
+function Get-TopicFileByPrefix {
+    <#
+    .SYNOPSIS
+        For a command that WRITES taxonomy data and routes a node to its file by the node id's prefix: the active topic's prefix -> taxonomy file map (t/1973 slice 12).
+    .DESCRIPTION
+        Returns an ordered map: each camp's id prefix ('acc') -> its taxonomy file, in manifest order, then (unless -CampsOnly) the situations prefix -> the situations file.
+        Strict like Get-TopicPovFileMap, which it builds on: an invalid topic.json refuses (TL t/1973#3), an absent one is the built-in AI pack with one WARN.
+    .PARAMETER CampsOnly
+        Leave out the situations bucket (the commands that tag POV nodes only).
+    .PARAMETER DataRoot
+        The data root (default: Get-DataRoot).
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Collections.Specialized.OrderedDictionary])]
+    param([switch]$CampsOnly, [string]$DataRoot)
+    if (-not $DataRoot) { $DataRoot = Get-DataRoot }
+    $Files = Get-TopicPovFileMap -DataRoot $DataRoot
+    $Maps = Get-TopicNodePrefixMap -DataRoot $DataRoot
+    $Out = [ordered]@{}
+    foreach ($Glob in $Maps.PovByGlob.Keys) {
+        $Bucket = $Maps.PovByGlob[$Glob]
+        if ($CampsOnly -and $Bucket -eq 'situations') { continue }
+        if ($Files.Contains($Bucket)) { $Out[$Glob.Substring(0, $Glob.Length - 2)] = $Files[$Bucket] }
+    }
+    $Out
+}
