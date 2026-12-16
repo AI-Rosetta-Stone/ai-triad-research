@@ -15,20 +15,17 @@ interface RenderedContent { before: string; match: string; after: string }
 
 /**
  * Walks the original text from (origPos, normPos) until normPos reaches `targetNorm`, counting a whitespace run as the one space the
- * collapsed text has for it (t/2201: the two mapping loops of renderedContent, unchanged; t/2269 records how it treats a lone space).
+ * collapsed text has for it, whether the run is one character or many (t/2269: a lone one used to step two characters).
  */
 function advanceOriginal(snapshotText: string, origPos: number, normPos: number, targetNorm: number): [number, number] {
   while (normPos < targetNorm && origPos < snapshotText.length) {
     if (/\s/.test(snapshotText[origPos])) {
-      origPos++;
-      if (origPos < snapshotText.length && /\s/.test(snapshotText[origPos])) {
-        while (origPos < snapshotText.length && /\s/.test(snapshotText[origPos])) {
-          origPos++;
-        }
-        origPos--;
+      while (origPos < snapshotText.length && /\s/.test(snapshotText[origPos])) {
+        origPos++;
       }
+    } else {
+      origPos++;
     }
-    origPos++;
     normPos++;
   }
   return [origPos, normPos];

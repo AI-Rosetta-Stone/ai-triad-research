@@ -95,17 +95,26 @@ describe('DocumentPane: where the verbatim quote is found (renderedContent)', ()
     expect(render()).toContain(split('  ', 'lead\n\n  word', ' end'));
   });
 
-  // PINS A BUG as it is on main (reported to the owner, not fixed here): the map back from collapsed to original positions steps
-  // TWO characters past a lone whitespace character (it steps past it, then steps again), so every single space before or inside
-  // the quote shifts the highlight one character to the right. Runs of two or more map correctly (the cases above).
-  it('a quote with more whitespace than the source (single spaces in the source: shifted, as on main)', () => {
+  // t/2269: the map back from collapsed to original positions used to step two characters past a lone whitespace character, so every
+  // single space before or inside the quote shifted the highlight one character right. A lone one now counts as one, like a run.
+  it('a quote with more whitespace than the source (single spaces in the source)', () => {
     setDoc({ snapshot: 'pre alpha beta post', verbatim: 'alpha  \t beta' });
-    expect(render()).toContain(split('pre a', 'lpha beta po', 'st'));
+    expect(render()).toContain(split('pre ', 'alpha beta', ' post'));
   });
 
-  it('a lone whitespace character inside the quote (shifted, as on main)', () => {
+  it('a lone whitespace character inside the quote', () => {
     setDoc({ snapshot: 'a\tb c', verbatim: 'a b' });
-    expect(render()).toContain(split('', 'a\tb c', ''));
+    expect(render()).toContain(split('', 'a\tb', ' c'));
+  });
+
+  it('lone whitespace before the quote and inside it, and a lone one at its end', () => {
+    setDoc({ snapshot: 'one two three four five', verbatim: 'two  three four ' });
+    expect(render()).toContain(split('one ', 'two three four ', 'five'));
+  });
+
+  it('lone and multiple whitespace mixed before and inside the quote', () => {
+    setDoc({ snapshot: 'a b  c d   e f', verbatim: 'c  d e' });
+    expect(render()).toContain(split('a b  ', 'c d   e', ' f'));
   });
 
   it('a quote ending at the end of the text', () => {
