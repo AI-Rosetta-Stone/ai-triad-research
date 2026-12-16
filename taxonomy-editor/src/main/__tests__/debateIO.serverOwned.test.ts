@@ -78,6 +78,56 @@ describe('saveServerOwnedFields', () => {
     expect(stored.lead_image).toBeUndefined(); expect(stored.lead_image_attempt).toEqual(ATTEMPT);
   });
 
+  describe('t/2365: a failed lead image pick may be retried', () => {
+    const FAILED = { at: '2026-12-14T01:00:00Z', outcome: 'fetch-failed', query: 'ai' };
+
+    it('replaces a fetch-failed attempt with the new attempt and image of the retry', async () => {
+      await saveDebateSession(base(), 'renderer');
+      await saveServerOwnedFields(ID, { lead_image_attempt: FAILED }, 'pick');
+      expect(await saveServerOwnedFields(ID, { lead_image: IMG, lead_image_attempt: ATTEMPT }, 'pick')).toBe(true);
+      const stored = await loadDebateSession(ID) as Record<string, unknown>;
+      expect(stored.lead_image).toEqual(IMG); expect(stored.lead_image_attempt).toEqual(ATTEMPT);
+    });
+
+    it('replaces a fetch-failed attempt with another attempt (the retry failed again)', async () => {
+      await saveDebateSession(base(), 'renderer');
+      await saveServerOwnedFields(ID, { lead_image_attempt: FAILED }, 'pick');
+      const again = { ...FAILED, at: '2026-12-16T01:00:00Z' };
+      expect(await saveServerOwnedFields(ID, { lead_image_attempt: again }, 'pick')).toBe(true);
+      expect((await loadDebateSession(ID) as Record<string, unknown>).lead_image_attempt).toEqual(again);
+    });
+
+    it.each(['no-match', 'stored', 'disabled'])('never replaces a %s attempt', async (outcome) => {
+      await saveDebateSession(base(), 'renderer');
+      await saveServerOwnedFields(ID, { lead_image_attempt: { at: 'x', outcome } }, 'pick');
+      expect(await saveServerOwnedFields(ID, { lead_image: IMG, lead_image_attempt: ATTEMPT }, 'pick')).toBe(false);
+      const stored = await loadDebateSession(ID) as Record<string, unknown>;
+      expect(stored.lead_image).toBeUndefined(); expect(stored.lead_image_attempt).toMatchObject({ outcome });
+    });
+
+    it('never replaces a lead_image, even beside a fetch-failed attempt', async () => {
+      await saveDebateSession(base(), 'renderer');
+      await saveServerOwnedFields(ID, { lead_image: IMG, lead_image_attempt: FAILED }, 'pick');
+      expect(await saveServerOwnedFields(ID, { lead_image: { ...IMG, blob_key: 'other' }, lead_image_attempt: ATTEMPT }, 'pick')).toBe(false);
+      expect(await saveServerOwnedFields(ID, { lead_image_attempt: ATTEMPT }, 'pick')).toBe(false);
+      const stored = await loadDebateSession(ID) as Record<string, unknown>;
+      expect(stored.lead_image).toEqual(IMG); expect(stored.lead_image_attempt).toEqual(FAILED);
+    });
+
+    it('does not let the round titles retry: a failed round_titles_attempt still blocks', async () => {
+      await saveDebateSession(base(), 'renderer');
+      await saveServerOwnedFields(ID, { round_titles_attempt: { at: 'x', outcome: 'failed' } }, 'titles');
+      expect(await saveServerOwnedFields(ID, { round_titles: TITLES, round_titles_attempt: ATTEMPT }, 'titles')).toBe(false);
+    });
+
+    it('a generic renderer save still cannot touch the attempt, failed or not', async () => {
+      await saveDebateSession(base(), 'renderer');
+      await saveServerOwnedFields(ID, { lead_image_attempt: FAILED }, 'pick');
+      await saveDebateSession(base({ lead_image_attempt: ATTEMPT }), 'renderer');
+      expect((await loadDebateSession(ID) as Record<string, unknown>).lead_image_attempt).toEqual(FAILED);
+    });
+  });
+
   it('the other pass does not block it: round titles recorded, the lead image still writes', async () => {
     await saveDebateSession(base(), 'renderer');
     await saveServerOwnedFields(ID, { round_titles_attempt: ATTEMPT }, 'titles');
