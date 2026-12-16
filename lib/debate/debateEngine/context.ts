@@ -5,6 +5,7 @@ import type { DebateEngineInternals } from './internals.js';
 import { type SpeakerId } from '../types.js';
 import { formatCommitments, formatEstablishedPoints } from '../argumentNetwork.js';
 import { ESTABLISHED_POINTS_LIMIT } from '../debateConfig.js';
+import { findEstablishedGround, formatEstablishedGround } from '../argumentNetwork/establishedGround.js';
 
 // ── Commitment context ─────────────────────────────────────
 
@@ -35,5 +36,10 @@ export function getEstablishedPointsContext(engine: DebateEngineInternals, pover
     claim_taxonomy_attribution: n.claim_taxonomy_attribution,
   }));
 
-  return formatEstablishedPoints(allNodes, poverId, ESTABLISHED_POINTS_LIMIT, an.edges.filter(e => e.type !== 'revoice_of') as { source: string; target: string; type: 'supports' | 'attacks' }[]);
+  const edges = an.edges.filter(e => e.type !== 'revoice_of') as { source: string; target: string; type: 'supports' | 'attacks' }[];
+  const points = formatEstablishedPoints(allNodes, poverId, ESTABLISHED_POINTS_LIMIT, edges);
+  if (!engine.session.established_ground_enabled) return points;
+  const ground = findEstablishedGround(allNodes, edges);
+  if (ground.dropped > 0) console.log(`[established-ground] ${ground.dropped} accepted point(s) over the limit were left out of the prompt`);
+  return points + formatEstablishedGround(ground);
 }
