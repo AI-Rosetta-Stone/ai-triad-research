@@ -7,6 +7,7 @@
  */
 import { webGlossaryMethods } from './webGlossary';
 import { webRoundTitles } from './webRoundTitles';
+import { guardedReport } from './errorReportGuard';
 import type { AppAPI, SourceDocumentResolution, DebateDelta, UserPreferences, BriefExportJobView, BriefExportRecord, StartInquiryRequest, InquiryStatusResponse, InquiryResultSummary, InquiryResult, RefreshModelsResponse, DebateGlossary } from './types';
 import { pullDataUpdatesRest } from './dataUpdatesPull'; import { sessionForUpload, deltaForUpload } from './anonUpload'; // t/725
 import { submitAskToCommunityRest } from './communityAskSubmit';
@@ -1195,7 +1196,7 @@ const rawApi: AppAPI = {
 
   // Feedback & error reporting
   submitFeedback: (rating, text, category, context) => post('/api/admin/feedback', { rating, text, category: category ?? 'general', context: { ...context, url: location.href, userAgent: navigator.userAgent } }),
-  reportError: (err, context) => post<{ ok: boolean }>('/api/admin/errors', { error: err, context: { ...context, url: location.href, userAgent: navigator.userAgent } }).catch(bridgeWarn('Error report submission failed', { ok: false })),
+  reportError: (err, context) => guardedReport(err, () => post<{ ok: boolean }>('/api/admin/errors', { error: err, context: { ...context, url: location.href, userAgent: navigator.userAgent } })).catch(bridgeWarn('Error report submission failed', { ok: false })),
 
   // Telemetry
   trackEvent: (type, view, metadata) => { void post('/api/admin/telemetry', { type, view, metadata }).catch(bridgeWarn('Telemetry event failed', undefined)); },
