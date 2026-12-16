@@ -25,6 +25,7 @@ import { tierOfView, VIEW_LABEL, type DebateView } from './debateViews';
 import { ViewTierContext } from './viewTier';
 import { useCanEditDebate } from './useCanEditDebate';
 import { DebateMoreMenu } from './DebateMoreMenu';
+import { useDebateSourcesControl, withSourcesItem } from './useDebateSourcesControl';
 import { buildMoreItems } from './debateMoreItems';
 import { DebateFindBar } from './DebateFindBar';
 import { turnLabel } from './glossary/editorLogic';
@@ -291,13 +292,14 @@ function DebateToolbar({
   // t/1316: Export and Share live in More; the share progress and result show beside the More button.
   const glossaryActions = useGlossaryActions();
   const shareController = useShareToCommunity(activeDebate as unknown as { id: string; topic: string; transcript: unknown[] });
-  const moreItems = buildMoreItems({
+  const sourcesControl = useDebateSourcesControl(activeDebate as never);
+  const moreItems = withSourcesItem(buildMoreItems({
     advanced, setupLabel, onShowSetup, comments: commentsFile?.comments?.length ?? 0,
     commentSidebarOpen, toggleCommentSidebar, diagnosticsEnabled, toggleDiagnostics,
     exportFormats: EXPORT_FORMATS_INLINE, onExport, share: shareMenuItem(shareController), onOpenFind,
     // t/1768: Manage terms moved here from the header; same admin-only rule as before.
     manageTerms: glossaryActions?.isAdmin ? { count: glossaryActions.count, onSelect: glossaryActions.openTerms } : undefined,
-  });
+  }), sourcesControl.moreItem);
   return (
     <div className={`debate-toolbar${headerVariant ? ' debate-hdr-actions' : ''}`}>
       {!headerVariant && (
@@ -315,7 +317,9 @@ function DebateToolbar({
       )}
       {showViewControl && <GlobalModeControl defaultTier={defaultTier} setDefaultTier={setDefaultTier} textTier={textTier} />}
       <ShareStatus controller={shareController} />
+      {sourcesControl.button}
       <DebateMoreMenu items={moreItems} />
+      {sourcesControl.panel}
     </div>
   );
 }
