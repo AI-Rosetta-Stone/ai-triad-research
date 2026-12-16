@@ -283,6 +283,8 @@ export type LeadImageQueryStep = 'all-terms' | 'two-terms' | 'single-term' | 'no
 export interface LeadImageQuery { step: LeadImageQueryStep; terms: string[] }
 const MAX_SINGLE_TERM_STEPS = 3;
 const MAX_NODE_LABEL_STEPS = 2;
+/** Hard cap on Openverse searches for one debate (TL t/2364): the cascade is cut here, later steps (node labels first) are dropped. */
+export const MAX_SEARCHES_PER_PICK = 5;
 
 /** Rarest first, stipulated: the longer a word, the more specific (stop words are already gone); ties keep title order. */
 function bySpecificity(terms: readonly string[]): string[] {
@@ -307,13 +309,14 @@ export function leadImageQueryCascade(title: string, nodeLabels: readonly string
   const ranked = bySpecificity(terms);
   add('all-terms', terms);
   add('two-terms', ranked.slice(0, 2));
-  for (const t of ranked.slice(0, MAX_SINGLE_TERM_STEPS)) add('single-term', [t]);
+  // With node labels, one search of the cap is kept for them, so a long title cannot use every slot on its own words.
+  for (const t of ranked.slice(0, MAX_SINGLE_TERM_STEPS - (nodeLabels.length > 0 ? 1 : 0))) add('single-term', [t]);
   for (const label of nodeLabels.slice(0, MAX_NODE_LABEL_STEPS)) add('node-labels', bySpecificity(leadImageQueryTerms(label)).slice(0, 2));
-  return out;
+  return out.slice(0, MAX_SEARCHES_PER_PICK);
 }
 
 /** The result adds `step`: which query won (a code, never stored in the debate; the caller logs it). */
-export interface PickOutcome extends PickResult { step?: LeadImageQueryStep }
+export interface PickOutcome extends PickResult { step?: LeadImageQueryStep; /** Openverse searches this pick made (a failed one counts). */ searches: number }
 
 /**
  * Pick, download and store the lead image of the debate `debateId` titled `title`. Idempotence is the caller's: do not call this for a debate that already has a
@@ -325,17 +328,19 @@ export async function pickAndStoreLeadImage(deps: PickDeps, input: { debateId: s
   const at = () => now().toISOString();
   const cascade = leadImageQueryCascade(input.title, input.nodeLabels);
   let query = (cascade[0]?.terms ?? []).join(' ');
-  const fail = (problem: string): PickOutcome => { deps.warn?.(`Lead image: ${problem}`); return { attempt: { at: at(), outcome: 'fetch-failed', query } }; };
-  if (cascade.length === 0) return { attempt: { at: at(), outcome: 'no-match' } };
+  let searches = 0;
+  const fail = (problem: string): PickOutcome => { deps.warn?.(`Lead image: ${problem}`); return { attempt: { at: at(), outcome: 'fetch-failed', query }, searches }; };
+  if (cascade.length === 0) return { attempt: { at: at(), outcome: 'no-match' }, searches };
   try {
     let won: { candidates: Candidate[]; step: LeadImageQueryStep } | null = null;
     for (const q of cascade) {
       query = q.terms.join(' ');
+      searches++;
       const found = await search(deps, q.terms);
       if ('problem' in found) return fail(found.problem);
       if ('candidates' in found) { won = { candidates: found.candidates, step: q.step }; break; }
     }
-    if (!won) return { attempt: { at: at(), outcome: 'no-match', query: cascade[0].terms.join(' ') } };
+    if (!won) return { attempt: { at: at(), outcome: 'no-match', query: cascade[0].terms.join(' ') }, searches };
     const found = won;
     let lastProblem = 'no candidate could be downloaded';
     for (const c of found.candidates.slice(0, MAX_DOWNLOAD_TRIES)) {
@@ -344,7 +349,7 @@ export async function pickAndStoreLeadImage(deps: PickDeps, input: { debateId: s
       const lead_image = recordOf(c, d, input, query, at());
       if (!lead_image) { lastProblem = 'the licence could not be rebuilt'; continue; }
       await deps.store.write(lead_image.blob_key, d.bytes, { contentType: d.contentType, width: d.size.width, height: d.size.height });
-      return { lead_image, attempt: { at: at(), outcome: 'stored', query }, step: found.step };
+      return { lead_image, attempt: { at: at(), outcome: 'stored', query }, step: found.step, searches };
     }
     return fail(lastProblem);
   } catch (err) {
