@@ -236,6 +236,15 @@ export function firstFailingTest(out) {
   return m ? clip(m[1], 110) : null;
 }
 
+/** t/2282. The last `lines` lines of a command's combined output, capped at `maxChars` (the END is kept: the failing test file is named at the bottom). '' when there is none. */
+export function outputTail(out, lines = 40, maxChars = 4000) {
+  const text = String(out ?? '').replace(/\r\n/g, '\n').trimEnd();
+  if (!text) return '';
+  let tail = text.split('\n').slice(-lines).join('\n');
+  if (tail.length > maxChars) tail = `...${tail.slice(-maxChars)}`;
+  return tail;
+}
+
 /**
  * Runs the mutation check on one packet in `repoRoot`. `run(command, { cwd, timeoutMs })` is verify's runShell. Returns
  * { pass, unknown, line, detail[] }: pass false with unknown false is UNDEFENDED; unknown true means the run ran out of time (no percentage guessed).
@@ -273,7 +282,8 @@ export async function runMutation(packet, { repoRoot, run, timeoutMs, capMs, mea
   const base = await run(packet.testCommand, { cwd: repoRoot, timeoutMs });
   const baseMs = now() - t0;
   if (base.timedOut || base.spawnError || base.status !== 0) {
-    throw actionableError({ goal: here, problem: `the packet's tests do not pass on the unmutated original (${base.timedOut ? 'timeout' : base.spawnError ? `cannot start: ${base.spawnError.message}` : `exit ${base.status}`}), so a kill rate would mean nothing`, location: packet.testCommand, nextSteps: ['Fix the environment or the failing test first (verify --baseline)'] });
+    const tail = outputTail(base.out);   // t/2282: CI showed only 'exit 1'; the tail names the failing test file
+    throw actionableError({ goal: here, problem: `the packet's tests do not pass on the unmutated original (${base.timedOut ? 'timeout' : base.spawnError ? `cannot start: ${base.spawnError.message}` : `exit ${base.status}`}), so a kill rate would mean nothing${tail ? `\nLast lines of that run:\n${tail}` : '\n(that run printed no output)'}`, location: packet.testCommand, nextSteps: ['Fix the environment or the failing test first (verify --baseline)'] });
   }
   const { mutants, totalSites, skipped, bands, exhaustive } = ps
     ? finishSites(psSites(source, packet, measureOpts), source, packet, MAX_MUTANTS, exhaustiveMax)
