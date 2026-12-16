@@ -279,9 +279,8 @@ async function search(deps: PickDeps, terms: string[]): Promise<{ candidates: Ca
   return candidates.length === 0 ? { none: true } : { candidates };
 }
 
-export type LeadImageQueryStep = 'all-terms' | 'two-terms' | 'single-term' | 'node-labels';
+export type LeadImageQueryStep = 'all-terms' | 'two-terms' | 'node-labels';
 export interface LeadImageQuery { step: LeadImageQueryStep; terms: string[] }
-const MAX_SINGLE_TERM_STEPS = 3;
 const MAX_NODE_LABEL_STEPS = 2;
 /** Hard cap on Openverse searches for one debate (TL t/2364): the cascade is cut here, later steps (node labels first) are dropped. */
 export const MAX_SEARCHES_PER_PICK = 5;
@@ -292,8 +291,10 @@ function bySpecificity(terms: readonly string[]): string[] {
 }
 
 /**
- * The queries to try, in order (t/2364): all the title terms (the original query); the 2 most specific; each of the most specific single terms; then the
+ * The queries to try, in order (t/2364): all the title terms (the original query); the 2 most specific; then the
  * top taxonomy-node labels, each as its 2 most specific words. A query that repeats an earlier one is dropped. No model call; ranking is unchanged.
+ * There is NO single-term step: measured on the 30 published titles (t/2364) it picked 25 of 26 images and about 7 of 10 were unrelated ('Legally Blonde The Musical'
+ * for a liability debate); no picture beats a wrong one. Abstract titles are for the phrase query (D-188).
  */
 export function leadImageQueryCascade(title: string, nodeLabels: readonly string[] = []): LeadImageQuery[] {
   const terms = leadImageQueryTerms(title);
@@ -309,8 +310,6 @@ export function leadImageQueryCascade(title: string, nodeLabels: readonly string
   const ranked = bySpecificity(terms);
   add('all-terms', terms);
   add('two-terms', ranked.slice(0, 2));
-  // With node labels, one search of the cap is kept for them, so a long title cannot use every slot on its own words.
-  for (const t of ranked.slice(0, MAX_SINGLE_TERM_STEPS - (nodeLabels.length > 0 ? 1 : 0))) add('single-term', [t]);
   for (const label of nodeLabels.slice(0, MAX_NODE_LABEL_STEPS)) add('node-labels', bySpecificity(leadImageQueryTerms(label)).slice(0, 2));
   return out.slice(0, MAX_SEARCHES_PER_PICK);
 }
