@@ -39,7 +39,7 @@ import { log } from '../logger.js';
 import { writeLeadImage } from './leadImageStore.js';
 import { assertPrivateOutDir, assertExcludeHash } from './debateTitleBackfillGuards.js';
 import { SpendMeter, type Price } from './debateTitleBackfill.js';
-import { BackupDir, rollback, sha256, planHashOf, writeFrozenRecord } from './dataMutationCore.js';
+import { BackupDir, rollback, sha256, sha256Bytes, planHashOf, writeFrozenRecord, aiSpendLine } from './dataMutationCore.js';
 import {
   dryRun, apply, summaryLines, communityIdOfKey, uploadOrAcceptOrphan, classify, meteredGenerate,
   type ImagePlan, type ImagePlanEntry, type PickOutcome, type PhraseModel,
@@ -162,6 +162,17 @@ function imageIo(container: ContainerClient) {
 
 // ── Out-dir files ──
 
+/**
+ * Keeps one picked image under its content-addressed name. Two debates can pick the SAME bytes (same sha256, same file): an existing file whose bytes hash to the name
+ * is the same image, written already, and counts as kept (t/2244: the first dry run crashed on EEXIST). A file that exists with different bytes is refused.
+ */
+export function keepImageFile(file: string, sha: string, bytes: Uint8Array): void {
+  try { fs.writeFileSync(file, bytes, { flag: 'wx', mode: 0o600 }); } catch (err) {
+    if ((err as { code?: string }).code !== 'EEXIST') throw err; // telemetry — silent by design: only 'already exists' is handled below; any other error is rethrown
+    if (sha256Bytes(new Uint8Array(fs.readFileSync(file))) !== sha) stop(`the kept image file ${path.basename(file)} exists with different bytes (not its own hash): remove the out-dir and run again`);
+  }
+}
+
 const PLAN_FILE = 'plan-images.json';
 const FROZEN_FILE = 'frozen-images.json';
 const TITLES_FILE = 'titles-images.json';
@@ -235,14 +246,18 @@ async function runDryRun(a: Record<string, string[]>, store: Store): Promise<voi
   if (!Number.isFinite(pacing) || pacing < 0) stop('--pacing-ms must be a number of milliseconds');
   if (limit !== undefined && !(Number(limit) >= 1)) stop('--limit must be a number of at least 1');
   const meter = new SpendMeter(AI_SHARE_CAP_USD, phrasePrice()); // counts the phrase calls (D-188) against D-183's $0.40 image share
+  // A crash must still report what the run spent (the operator cannot read the meter afterwards): the line goes out before the error does.
   const plan = await dryRun({
     files: store.list(), pick: makePick(meter), meter, ticket: TICKET, store: 'prod',
-    saveImage: (sha, bytes) => { fs.writeFileSync(imagePath(outDir, sha), bytes, { flag: 'wx', mode: 0o600 }); },
+    saveImage: (sha, bytes) => { keepImageFile(imagePath(outDir, sha), sha, bytes); },
     sleep: ms => new Promise<void>(r => setTimeout(r, ms)), pacingMs: pacing,
     ...(limit !== undefined ? { limit: Number(limit) } : {}),
-  });
-  const { frozenSha256 } = writePlanFiles(outDir, plan);
-  await writeTitles(outDir, store);
+  }).catch((err: unknown) => { console.error(`dry run FAILED after: ${aiSpendLine(meter)}`); throw err; });
+  let frozenSha256: string;
+  try { frozenSha256 = writePlanFiles(outDir, plan).frozenSha256; await writeTitles(outDir, store); } catch (err) { /* telemetry — silent by design: the spend line is printed and the error rethrown unchanged */
+    console.error(`writing the plan FAILED after: ${aiSpendLine(meter)}`);
+    throw err;
+  }
   for (const l of summaryLines(plan, meter)) console.log(l);
   console.log(`frozen record sha256 ${frozenSha256}`);
 }
