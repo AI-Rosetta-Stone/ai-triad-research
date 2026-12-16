@@ -30,7 +30,7 @@ describe('getEstablishedPointsContext with the established ground option', () =>
   it('on: the block follows the established points and names the point by its label', () => {
     const text = getEstablishedPointsContext(engine(true), 'accelerationist');
     expect(text).toContain('GROUND SEVERAL CAMPS HAVE ACCEPTED SO FAR');
-    expect(text).toContain('- The independent body that can stop the clock (');
+    expect(text).toContain('- independent body stop clock (');
     expect(text.indexOf('POINTS ALREADY ESTABLISHED')).toBeLessThan(text.indexOf('GROUND SEVERAL CAMPS'));
   });
 });

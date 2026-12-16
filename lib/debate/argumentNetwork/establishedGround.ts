@@ -10,7 +10,7 @@
  *       stated it counts as one, so the stater plus one other camp's support is enough), and
  *   (b) no LATER statement by any camp disputes it (an attack edge whose source is later than the last support removes it: a disputed point is not ground).
  * One camp restating its own point is NOT ground. Order: more camps first, then most recent; limit 15, the number dropped by the limit is reported.
- * The label is deterministic: the point's own text cut at its first clause or 8 words (never ending on a stop word), unique within the debate; no node id appears
+ * The label is deterministic: the first 5 content words of the point (function words, auxiliaries and pronouns dropped), unique within the debate; no node id appears
  * in the visible text. KNOWN LIMIT: support and attack edges come from the move annotations, whose accuracy is unmeasured; the t/2342 relations replace them once on main.
  */
 
@@ -18,9 +18,17 @@ import { POVER_INFO, type SpeakerId } from '../types.js';
 import { effectiveCamp } from './utils.js';
 
 export const ESTABLISHED_GROUND_LIMIT = 15;
-const LABEL_MAX_WORDS = 8;
-/** A label never ends on one of these (Comp-Linguist p/183#236: a cut at 8 words must not leave '...that can stop the'). */
-const TRAILING_STOP_WORDS = new Set(['the', 'a', 'an', 'of', 'to', 'and', 'or', 'that', 'which', 'who', 'for', 'in', 'on', 'with', 'by', 'at', 'is', 'are', 'be', 'as']);
+const LABEL_MAX_WORDS = 5;
+const LABEL_MIN_WORDS = 2;
+/**
+ * Words that carry no content for a label (function words, auxiliaries and modals, pronouns, determiners, quantifiers and discourse words), so a label is made of the
+ * point's own nouns, verbs and adjectives. A label is a HANDLE the debaters cite, not a summary.
+ */
+const FUNCTION_WORDS = new Set(('that this these those with from into over under about after before while when where which whom whose what than then also only just very such same ' +
+  'any every each both either neither some many most more less much other another their there them they theirs its our ours your yours his her hers him she ' +
+  'have has had having been being were was are will would should could shall might must does did done doing can cannot not but and nor for yet because since though ' +
+  'although unless until whether however therefore thus hence indeed rather still even ever never once already again further instead likewise meanwhile otherwise ' +
+  'upon within without across against between among through during toward towards onto per via own like unlike so').split(' '));
 
 export interface GroundNode { id: string; text: string; speaker: string; steelman_of?: string; canonical_proposition?: string }
 export interface GroundEdge { source: string; target: string; type: string }
@@ -29,12 +37,23 @@ export interface EstablishedGround { points: GroundPoint[]; dropped: number }
 
 const orderOf = (id: string): number => { const m = /(\d+)$/.exec(id); return m ? Number(m[1]) : -1; };
 
-/** The point's text cut at its first clause break or at 8 words, whichever comes first, without trailing punctuation. */
+/** The content words of one sentence, in order, kept as written: words of 4 or more letters that are not function words (an opener like 'In empirical practice' leaves 'empirical practice'). */
+function contentWords(sentence: string): string[] {
+  const words = sentence.match(/[A-Za-z][A-Za-z'-]*/g) ?? [];
+  return words.filter(w => w.length >= 4 && !FUNCTION_WORDS.has(w.toLowerCase()));
+}
+
+/**
+ * The label of a point: its first 5 content words in order (the first sentence; the second as well when the first has fewer than 2). So a label NAMES what the point
+ * is about ('independent body paid public funds', 'firm drags feet owed data'), where a cut of the first clause named nothing ('In empirical practice',
+ * 'Recent copyright lawsuits ... demonstrate'; Comp-Linguist p/183#244). Telegraphic on purpose: it is a handle to cite in a clause, not a summary.
+ * Empty when the text has no content word.
+ */
 export function groundLabel(text: string): string {
-  const firstClause = text.trim().split(/[,;:.!?—–(]/)[0] ?? '';
-  const words = firstClause.trim().split(/\s+/).filter(Boolean).slice(0, LABEL_MAX_WORDS);
-  while (words.length > 1 && TRAILING_STOP_WORDS.has(words[words.length - 1].toLowerCase())) words.pop();
-  return words.join(' ').replace(/[\s"'”’)]+$/, '');
+  const sentences = text.trim().split(/(?<=[.!?])\s+/);
+  const words = contentWords(sentences[0] ?? '');
+  if (words.length < LABEL_MIN_WORDS) words.push(...contentWords(sentences[1] ?? ''));
+  return words.slice(0, LABEL_MAX_WORDS).join(' ');
 }
 
 /** The ground the camps have accepted so far, strongest first. Nodes and edges are the argument network's; `revoice_of` edges are ignored. */

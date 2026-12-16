@@ -35,29 +35,36 @@ describe('findEstablishedGround', () => {
 });
 
 describe('labels', () => {
-  it('cuts at the first clause or 8 words and keeps no id', () => {
-    expect(groundLabel('The independent body that can stop the clock, and then some')).toBe('The independent body that can stop the clock');
-    expect(groundLabel('One two three four five six seven eight nine ten')).toBe('One two three four five six seven eight');
-    // the cut never leaves a stop word at the end
-    expect(groundLabel('The independent body that can stop the clock and the arbiter')).toBe('The independent body that can stop the clock');
-    expect(groundLabel('An independent body that can stop the')).toBe('An independent body that can stop');
-    expect(groundLabel('The')).toBe('The');
+  // Real points from debate 220842bf and from Comp-Linguist's pilot output (p/183#244): each label names the point's content, none is an opener or ends mid-sentence.
+  it.each([["That urgency is right, but it runs in both directions. The clock is also running for the patient waiting on a faster diagnosis, and for the hospital whose IT team is short of hands.","urgency right runs directions"],["A firm that drags its feet on owed data only stops its own clock, so stalling costs the staller.","firm drags feet owed data"],["Members serve staggered six-year terms, nominated by a mixed panel and confirmed by the legislature, removable only for cause.","Members serve staggered six-year terms"],["If the agency adds items after review starts, that delay counts against the agency.","agency adds items review starts"],["In empirical practice, independent audits catch more flaws than internal reviews do.","empirical practice independent audits catch"],["Recent copyright lawsuits against foundational model developers demonstrate that licensing is unsettled.","Recent copyright lawsuits foundational model"],["Replacing human judgment with unverified algorithmic speed removes accountability.","Replacing human judgment unverified algorithmic"]] as [string, string][])('%s', (text, label) => { expect(groundLabel(text)).toBe(label); });
+  it('is at most 5 words, has no function word and no node id, and never names nothing', () => {
+    for (const [text] of [["That urgency is right, but it runs in both directions. The clock is also running for the patient waiting on a faster diagnosis, and for the hospital whose IT team is short of hands.","urgency right runs directions"],["A firm that drags its feet on owed data only stops its own clock, so stalling costs the staller.","firm drags feet owed data"],["Members serve staggered six-year terms, nominated by a mixed panel and confirmed by the legislature, removable only for cause.","Members serve staggered six-year terms"],["If the agency adds items after review starts, that delay counts against the agency.","agency adds items review starts"],["In empirical practice, independent audits catch more flaws than internal reviews do.","empirical practice independent audits catch"],["Recent copyright lawsuits against foundational model developers demonstrate that licensing is unsettled.","Recent copyright lawsuits foundational model"],["Replacing human judgment with unverified algorithmic speed removes accountability.","Replacing human judgment unverified algorithmic"]] as [string, string][]) {
+      const label = groundLabel(text);
+      expect(label.split(' ').length).toBeLessThanOrEqual(5);
+      expect(label).not.toMatch(/(that|this|with|from|into|which|their|there)/i);
+      expect(label).not.toMatch(/AN-d/);
+      expect(label.length).toBeGreaterThan(10);
+    }
+  });
+  it('reads the second sentence when the first has under 2 content words, and is empty with no content word', () => {
+    expect(groundLabel('Clocks. The clock keeps running during review.')).toBe('Clocks clock keeps running review');
+    expect(groundLabel('Yes. No. Is it?')).toBe('');
   });
   it('makes a clashing label unique with a suffix', () => {
-    const nodes = [n('AN-1', 'safetyist', 'Same words'), n('AN-2', 'safetyist', 'Same words'), n('AN-3', 'skeptic')];
+    const nodes = [n('AN-1', 'safetyist', 'Stopped clock review'), n('AN-2', 'safetyist', 'Stopped clock review'), n('AN-3', 'skeptic')];
     const g = findEstablishedGround(nodes, [sup('AN-3', 'AN-1'), sup('AN-3', 'AN-2')]);
-    expect(g.points.map(p => p.label).sort()).toEqual(['Same words', 'Same words (2)']);
+    expect(g.points.map(p => p.label).sort()).toEqual(['Stopped clock review', 'Stopped clock review (2)']);
   });
 });
 
 describe('formatEstablishedGround', () => {
   it('is empty with no ground, else the heading, the reopen clause and each point with its camps, with no node id', () => {
     expect(formatEstablishedGround({ points: [], dropped: 0 })).toBe('');
-    const text = formatEstablishedGround(findEstablishedGround([n('AN-1', 'safetyist', 'The stopped clock'), n('AN-2', 'skeptic')], [sup('AN-2', 'AN-1')]));
+    const text = formatEstablishedGround(findEstablishedGround([n('AN-1', 'safetyist', 'The stopped clock halts review'), n('AN-2', 'skeptic')], [sup('AN-2', 'AN-1')]));
     expect(text).toContain('GROUND SEVERAL CAMPS HAVE ACCEPTED SO FAR');
     expect(text).toContain('Refer to these points by their labels in a clause');
     expect(text).toContain('You may reopen a point only by saying what changed.');
-    expect(text).toContain('- The stopped clock (');
+    expect(text).toContain('- stopped clock halts review (');
     expect(text).not.toMatch(/AN-\d/);
   });
 });
