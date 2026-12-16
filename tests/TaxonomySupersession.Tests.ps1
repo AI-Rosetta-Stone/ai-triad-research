@@ -13,7 +13,11 @@ BeforeDiscovery {
 }
 
 BeforeAll {
+    # t/2238: this file mocks the data-path functions (Get-TaxonomyDir), so it works in a throwaway data root and proves it.
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')
+    $script:IsoRoot = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
+    Assert-DataRootIsolated -Root $script:IsoRoot
 
     # Loads a fake POV cache (no disk), runs the real split, and pins the freshness cooldown so
     # Assert-TaxonomyCacheFresh doesn't reload the real data repo over it.
@@ -31,6 +35,7 @@ BeforeAll {
 
 AfterAll {
     Remove-Module AITriad -Force -ErrorAction SilentlyContinue
+    Exit-IsolatedDataRoot
 }
 
 Describe 'New-TaxonomySupersessionIndex: shared fixture' -Tag 'supersession' {
