@@ -86,6 +86,18 @@ test('REFUSES a target reached through a junction/symlink that points out of the
   assert.equal(bytes(path.join(inside, 'ok.txt')), 'fine');
 });
 
+test('REFUSES a HARD LINK to a file outside the tree (its real path is inside, but the write would change the shared inode), writing nothing; an ordinary file is still allowed', (t) => {
+  const s = scratch();
+  const victim = path.join(s.outside, 'Pester.ps1'); fs.writeFileSync(victim, 'user-scope module\n');
+  const hard = path.join(s.root, 'hardlinked.ps1');
+  try { fs.linkSync(victim, hard); } catch (e) { t.skip(`cannot create a hard link here: ${e.code}`); return; }
+  assert.throws(() => safeMutantWrite(s.root, 'hardlinked.ps1', 'MUTANT', s.opts), (e) => e.actionable === true && /hard links/.test(e.message) && /Copy the file/.test(e.message));
+  assert.equal(bytes(victim), 'user-scope module\n', 'the outside file is unchanged');
+  assert.equal(bytes(hard), 'user-scope module\n');
+  safeMutantWrite(s.root, 'src.ps1', 'ordinary file ok', s.opts);   // control: nlink 1
+  assert.equal(bytes(s.file), 'ordinary file ok');
+});
+
 test('REFUSES a target under a PSModulePath entry (the Pester.ps1 incident), case-insensitively on Windows, and not otherwise', () => {
   const s = scratch();
   const mods = path.join(s.root, 'Modules'); fs.mkdirSync(path.join(mods, 'Pester'), { recursive: true });

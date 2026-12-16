@@ -83,6 +83,12 @@ export function assertSafeTarget(worktreeRoot, target, { assertWorktree = assert
   if (segs(wanted).includes('node_modules') || segs(real).includes('node_modules')) {
     throw refuse('the target has a node_modules path segment (an installed dependency, not a source file)', ['Mutate the repo source file, not the installed copy'], target);
   }
+  // A HARD LINK defeats the realpath check: its real path is inside the tree, but a write changes the inode it shares with a file elsewhere (Lead, #7668 read).
+  let st = null;
+  try { st = fs.statSync(real); } catch (e) { if (e?.code !== 'ENOENT') throw e; }
+  if (st?.isFile() && st.nlink > 1) {
+    throw refuse(`the target has ${st.nlink} hard links, so writing it would also change the other name(s) of the same file, which may be outside the worktree`, ['Copy the file into the worktree instead of linking it, then mutate the copy'], target);
+  }
   return { root, real };
 }
 
