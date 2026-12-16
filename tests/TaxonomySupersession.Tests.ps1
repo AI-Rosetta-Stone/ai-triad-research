@@ -108,6 +108,25 @@ Describe 'Module cache: selection vs lookup (AC1)' -Tag 'supersession' {
     }
 }
 
+Describe 'The selectable keys come from the active topic, not a literal list (t/1973)' -Tag 'supersession' {
+    It 'defaults to the built-in pack: the three camp files and situations' {
+        InModuleScope AITriad { Get-SupersessionSelectableKeys } | Should -Be @('accelerationist', 'safetyist', 'skeptic', 'situations')
+    }
+
+    It 'follows the topic: a camp file the topic names takes part, one it does not name passes through whole' {
+        InModuleScope AITriad {
+            Mock Get-TopicTaxonomyFileList { @('Alpha.json', 'beta.json', 'places.json') }
+            Get-SupersessionSelectableKeys | Should -Be @('alpha', 'beta', 'places')
+            $nodes = @([pscustomobject]@{ id = 'a-1'; superseded_by = 'a-2' }, [pscustomobject]@{ id = 'a-2' })
+            @(Select-SelectableTaxonomyNode -Nodes $nodes -Pov 'alpha.json').Count | Should -Be 1
+            @(Select-SelectableTaxonomyNode -Nodes $nodes -Pov 'accelerationist').Count | Should -Be 2 -Because 'not a file of this topic'
+            $doc = [pscustomobject]@{ nodes = $nodes }
+            Set-TaxonomyDocumentSelectable -Document $doc -Name 'places.json'
+            @($doc.nodes).Count | Should -Be 1
+        }
+    }
+}
+
 Describe 'Cross-kind supersession (t/4877, mirrors t/4872 cross_kind walk-end)' -Tag 'supersession' {
     BeforeAll {
         # Build the cache ourselves (not via script:Set-FakeTaxonomy, which swallows warnings with
