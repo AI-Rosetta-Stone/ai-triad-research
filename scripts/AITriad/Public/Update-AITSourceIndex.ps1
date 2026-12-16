@@ -52,6 +52,9 @@ function Update-AITSourceIndex {
 
     $Entries = [System.Collections.Generic.List[hashtable]]::new()
 
+    # t/1973 slice 18: the camps and their id prefixes come from the active topic's manifest (the built-in AI pack gives the old three camps), not literals.
+    $PovMaps = Get-TopicNodePrefixMap
+    $ClaimsByPovKeys = @($PovMaps.CampKeys) + 'situations'
     foreach ($Folder in $Folders) {
         $MetaPath = Join-Path $Folder.FullName 'metadata.json'
         if (-not (Test-Path $MetaPath)) { continue }
@@ -71,7 +74,8 @@ function Update-AITSourceIndex {
         # .NET hash-bucket order, which is randomized per PROCESS (not just different
         # from the committed Python-authored format once), so every rebuild could
         # reorder these keys regardless of whether any data changed ("serializer churn").
-        $ClaimsByPov      = [ordered]@{ accelerationist = 0; safetyist = 0; skeptic = 0; situations = 0 }
+        $ClaimsByPov      = [ordered]@{}
+        foreach ($PovKey in $ClaimsByPovKeys) { $ClaimsByPov[$PovKey] = 0 }
         $TotalFacts       = 0
         $UnmappedConcepts = 0
 
@@ -83,10 +87,9 @@ function Update-AITSourceIndex {
             if ($CbpKey -and $Meta.$CbpKey) {
                 $Cbp = $Meta.$CbpKey
                 $CbpProps = $Cbp.PSObject.Properties
-                if ($CbpProps['accelerationist']) { $ClaimsByPov['accelerationist'] = [int]$Cbp.accelerationist }
-                if ($CbpProps['safetyist'])       { $ClaimsByPov['safetyist']       = [int]$Cbp.safetyist }
-                if ($CbpProps['skeptic'])         { $ClaimsByPov['skeptic']         = [int]$Cbp.skeptic }
-                if ($CbpProps['situations'])      { $ClaimsByPov['situations']      = [int]$Cbp.situations }
+                foreach ($PovKey in $ClaimsByPovKeys) {
+                    if ($CbpProps[$PovKey]) { $ClaimsByPov[$PovKey] = [int]$Cbp.$PovKey }
+                }
             }
         } elseif ($null -ne $SummariesDir) {
             # Fall back to computing from summary file (legacy migration path)
@@ -104,14 +107,13 @@ function Update-AITSourceIndex {
                     foreach ($Claim in $FactualClaims) {
                         if (-not $Claim.PSObject.Properties['linked_taxonomy_nodes']) { continue }
                         foreach ($NodeId in @($Claim.linked_taxonomy_nodes)) {
-                            if     ($NodeId -like 'acc-*') { $ClaimsByPov['accelerationist']++ }
-                            elseif ($NodeId -like 'saf-*') { $ClaimsByPov['safetyist']++ }
-                            elseif ($NodeId -like 'skp-*') { $ClaimsByPov['skeptic']++ }
-                            elseif ($NodeId -like 'sit-*') { $ClaimsByPov['situations']++ }
+                            foreach ($Glob in $PovMaps.PovByGlob.Keys) {
+                                if ($NodeId -like $Glob) { $ClaimsByPov[$PovMaps.PovByGlob[$Glob]]++; break }
+                            }
                         }
                     }
                     $PovSummaries = if ($SummaryProps['pov_summaries']) { $Summary.pov_summaries } else { $null }
-                    foreach ($PovName in @('accelerationist', 'safetyist', 'skeptic')) {
+                    foreach ($PovName in @($PovMaps.CampKeys)) {
                         $PovData = if ($PovSummaries -and $PovSummaries.PSObject.Properties[$PovName]) { $PovSummaries.$PovName } else { $null }
                         if ($PovData -and $PovData.PSObject.Properties['key_points'] -and $PovData.key_points) {
                             $TotalFacts += @($PovData.key_points).Count
