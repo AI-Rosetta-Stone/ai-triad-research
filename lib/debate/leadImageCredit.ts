@@ -85,6 +85,13 @@ const isHttps = (v: unknown): v is string => typeof v === 'string' && v.length <
 const isText = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max && !/[\u0000-\u001f\u007f]/.test(v);
 const isInt = (v: unknown, min: number, max: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
 
+/** The canonical licence deed address, rebuilt from the structured licence (never copied from the reply). Null when the licence needs a version it has not got. */
+export function licenseUrlOf(license: LeadImageLicense, version: string | undefined): string | null {
+  if (license === 'cc0') return 'https://creativecommons.org/publicdomain/zero/1.0/';
+  if (license === 'pdm') return 'https://creativecommons.org/publicdomain/mark/1.0/';
+  return version && /^\d\.\d$/.test(version) ? `https://creativecommons.org/licenses/${license}/${version}/` : null;
+}
+
 type Rec = Record<string, unknown>;
 const absentOr = (pred: (v: unknown) => boolean) => (v: unknown): boolean => v === undefined || pred(v);
 const oneOf = (list: readonly unknown[]) => (v: unknown): boolean => list.includes(v);
@@ -124,6 +131,8 @@ export function validateLeadImage(raw: unknown, debateId: string): { ok: true; v
   if (!LEAD_IMAGE_DEBATE_ID.test(debateId)) return bad('the debate id is not a plain id');
   const r = raw as Rec;
   for (const [field, problem, ok] of FIELD_CHECKS) if (!ok(r[field])) return bad(`${field} ${problem}`);
+  // t/2285 (Quality p/132#374): the stored deed address is the canonical one for its licence, so a stored value cannot send a reader to another page.
+  if (r.license_url !== licenseUrlOf(r.license as LeadImageLicense, r.license_version as string | undefined)) return bad('license_url is not the canonical deed address for its licence');
   if (r.blob_key !== leadImageBlobKey(debateId, r.content_type as LeadImageContentType)) return bad("blob_key is not this debate's own key for its content_type");
   return { ok: true, value: r as unknown as LeadImage };
 }
