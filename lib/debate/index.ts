@@ -53,6 +53,8 @@ export * from './tieredCompression.js';
 export * from './moderator.js';
 export * from './gapCheck.js';
 export * from './synthesisPhases.js';
+export * from './synthesisEvidenceBase.js';
+export * from './synthesisEvidenceNamed.js';
 export * from './orchestration.js';
 export * from './sessionPruning.js';
 export * from './documentAnalysis.js';
