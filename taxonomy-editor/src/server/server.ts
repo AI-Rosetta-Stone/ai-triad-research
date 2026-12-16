@@ -104,6 +104,7 @@ import { INQUIRY_BOOT_ID } from './inquiryJobs.js';
 import { log, runWithRequestContext, generateRequestId, getRequestId, getRequestContext } from './logger.js';
 import { createTopicContextResolver } from './topicContextResolver.js';
 import { createTopicRegistry } from './topicRegistry.js';
+import { parseTopicPrefix, topicIdForRequest, UNKNOWN_TOPIC_BODY } from './topicPrefix.js'; // t/2160 F2
 import { loadRoleRecordsAtBoot } from './roleRecords.js'; // t/2174 R1: role records name their topic; loaded once, compared with the env lists, read by nothing yet
 import { logTopicWarning } from './topicWarn.js';
 import { BUILTIN_AI_MANIFEST } from '../../../lib/topic/builtinAi.js';
@@ -533,11 +534,17 @@ async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse
   res.setHeader('X-Request-Id', requestId);
 
   const requestStart = Date.now();
+  // t/2160 F2: the ONE place a /t/<id>/ prefix is read. req.url becomes the stripped path, so everything downstream sees one path.
+  const prefix = parseTopicPrefix(req.url ?? '/', topicRegistry);
+  if (prefix.kind !== 'refused') req.url = prefix.url;
   const urlPath = req.url?.split('?')[0] || '';
 
   return runWithRequestContext(
-    { requestId, method: req.method, path: urlPath, clientBuild: sanitizeClientBuild(req.headers['x-client-build']) ?? undefined },
-    () => handleRequestInner(req, res, requestId, requestStart),
+    {
+      requestId, method: req.method, path: urlPath, clientBuild: sanitizeClientBuild(req.headers['x-client-build']) ?? undefined,
+      ...(prefix.kind === 'refused' ? {} : { topicId: topicIdForRequest(prefix, topicRegistry.defaultId) }),
+    },
+    () => handleRequestInner(req, res, requestId, requestStart, prefix.kind === 'refused' ? prefix.shown : undefined),
   );
 }
 
@@ -546,11 +553,20 @@ async function handleRequestInner(
   res: http.ServerResponse,
   requestId: string,
   requestStart: number,
+  refusedTopic?: string,
 ) {
   logRequestCompletionOnFinish(req, res, requestId, requestStart);
   applyResponseSecurityHeaders(req, res);
 
   if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
+
+  // t/2160 F2: a malformed or unknown topic id is a 404 with a fixed body, never the default topic. The id goes to the log only, escaped and cut.
+  if (refusedTopic !== undefined) {
+    log.server.warn({ component: 'topic-prefix', topic: refusedTopic }, 'Refused a request for an unknown or malformed topic id');
+    res.writeHead(404, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(UNKNOWN_TOPIC_BODY));
+    return;
+  }
 
   // Prod incident 2026-10-21: Easy Auth omits -name for GitHub; fill it from the claims
   // before any reader (here, routes/session.ts) keys "signed in" on it.
@@ -933,6 +949,16 @@ server.on('upgrade', (req, socket, head) => {
       return;
     }
   }
+
+  // t/2160 F2: strip a /t/<id>/ prefix the same way handleRequest does, before anything reads req.url; an unknown or malformed id is a 404.
+  const wsPrefix = parseTopicPrefix(req.url ?? '/', topicRegistry);
+  if (wsPrefix.kind === 'refused') {
+    log.server.warn({ component: 'topic-prefix', topic: wsPrefix.shown }, 'Refused a WebSocket upgrade for an unknown or malformed topic id');
+    socket.write('HTTP/1.1 404 Not Found\r\n\r\n');
+    socket.destroy();
+    return;
+  }
+  req.url = wsPrefix.url;
 
   if (!isWebSocketAuthorized(req)) {
     socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
