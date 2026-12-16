@@ -41,7 +41,7 @@ overrides:
   cross-spawn: '>=7.1.0 <8'
   tar: '>=8.0.2 <9'
   terser: '>=5.51.3 <6'
-  tedious: '>=20.4.1 <21'
+  tedious: '>=20.4.1 <20.5.0'
   semver@>=5.0.0 <5.7.3: '>=5.7.3 <6'
   semver@>=6.0.0 <6.3.2: '>=6.3.2 <7'
   semver@>=7.0.0 <7.8.6: '>=7.8.6 <8'
@@ -5735,8 +5735,8 @@ packages:
     resolution: {integrity: sha512-iYroSHv/iVs5Bfy7uXCZVTye64oecqEETP3jvxksDcJlf8E3hreHYyhT+Qu7b+JgniditLaQbk4ZujNAnPEX9w==}
     engines: {node: '>=22'}
 
-  tedious@20.5.0:
-    resolution: {integrity: sha512-B7ka6DFQiaVdy4dmtvkwrybZsB7sI9J0gq9j9BrmOxsp3MxCxZcv3//IRsj9c945haB/7mDhaCzqbkrb/oH4jA==}
+  tedious@20.4.4:
+    resolution: {integrity: sha512-aD5Uno/tUEp5Dqj3Ikc7nZEiHR4qv421pCz7ZdcME9Orc2Yh8hLFnbIApBJO7BGPxTyNDBGVUCJpcsk2ot6srg==}
     engines: {node: '>=22'}
 
   temp-dir@2.0.0:
@@ -9264,9 +9264,9 @@ snapshots:
       morgan: 1.12.1(supports-color@11.0.0)
       multistream: 4.1.0
       mysql2: 3.24.6(@types/node@26.6.12)
-      sequelize: 6.37.8(mysql2@3.24.6(@types/node@26.6.12))(supports-color@11.0.0)(tedious@20.5.0(supports-color@11.0.0))
+      sequelize: 6.37.8(mysql2@3.24.6(@types/node@26.6.12))(supports-color@11.0.0)(tedious@20.4.4(supports-color@11.0.0))
       stoppable: 1.1.0
-      tedious: 20.5.0(supports-color@11.0.0)
+      tedious: 20.4.4(supports-color@11.0.0)
       tslib: 2.9.1
       uri-templates: 0.2.0
       winston: 3.19.0
@@ -12304,7 +12304,7 @@ snapshots:
 
   sequelize-pool@7.1.0: {}
 
-  sequelize@6.37.8(mysql2@3.24.6(@types/node@26.6.12))(supports-color@11.0.0)(tedious@20.5.0(supports-color@11.0.0)):
+  sequelize@6.37.8(mysql2@3.24.6(@types/node@26.6.12))(supports-color@11.0.0)(tedious@20.4.4(supports-color@11.0.0)):
     dependencies:
       '@types/debug': 4.1.13
       '@types/validator': 13.15.10
@@ -12324,7 +12324,7 @@ snapshots:
       wkx: 0.5.0
     optionalDependencies:
       mysql2: 3.24.6(@types/node@26.6.12)
-      tedious: 20.5.0(supports-color@11.0.0)
+      tedious: 20.4.4(supports-color@11.0.0)
     transitivePeerDependencies:
       - supports-color
 
@@ -12626,7 +12626,7 @@ snapshots:
 
   tar@8.0.5: {}
 
-  tedious@20.5.0(supports-color@11.0.0):
+  tedious@20.4.4(supports-color@11.0.0):
     dependencies:
       '@azure/core-auth': 1.11.0(supports-color@11.0.0)
       '@azure/identity': 4.14.1(supports-color@11.0.0)
