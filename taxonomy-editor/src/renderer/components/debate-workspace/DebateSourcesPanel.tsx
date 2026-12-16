@@ -69,7 +69,7 @@ export function DebateSourcesPanel({ sources, showCamps, onClose }: { sources: D
   const body = (
     <>
       <header className="dsp-head">
-        <button type="button" className="dsp-close" onClick={onClose}>Close</button>
+        <button type="button" className="btn btn-sm dsp-close" onClick={onClose}>Close</button>
         <h3 id={titleId} className="dsp-title">Sources cited in this debate</h3>
       </header>
       <div className="dsp-body">
