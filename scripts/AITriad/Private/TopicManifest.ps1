@@ -336,3 +336,29 @@ function Get-TopicFileByPrefix {
     }
     $Out
 }
+
+function Get-TopicPovFileMapForRead {
+    <#
+    .SYNOPSIS
+        For a command that only READS taxonomy data: the active topic's camp key -> taxonomy file map, from the lenient manifest read (t/1973 slice 13).
+    .DESCRIPTION
+        The read-path twin of Get-TopicPovFileMap: the same ordered map (camp keys in manifest order, then 'situations' unless -CampsOnly), but built from
+        Get-AITriadTopicManifestForRead, so an absent or invalid topic.json serves the built-in AI pack (with the once-per-process ERROR/WARN record) instead of
+        refusing (TL t/1973#3: READ commands continue on the built-in). A command that WRITES must use Get-TopicPovFileMap, never this one.
+    .PARAMETER CampsOnly
+        Leave out the situations bucket.
+    .PARAMETER Manifest
+        A manifest already read (default: Get-AITriadTopicManifestForRead).
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Collections.Specialized.OrderedDictionary])]
+    param([switch]$CampsOnly, [hashtable]$Manifest)
+    if (-not $Manifest) { $Manifest = Get-AITriadTopicManifestForRead }
+    $Map = [ordered]@{}
+    foreach ($Camp in @($Manifest['camps'])) {
+        if ($Camp['key'] -and $Camp['taxonomyFile']) { $Map[[string]$Camp['key']] = [string]$Camp['taxonomyFile'] }
+    }
+    $Sit = $Manifest['situations']
+    if (-not $CampsOnly -and $Sit -and $Sit['file']) { $Map['situations'] = [string]$Sit['file'] }
+    $Map
+}
