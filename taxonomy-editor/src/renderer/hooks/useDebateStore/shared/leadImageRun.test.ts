@@ -111,3 +111,52 @@ describe('runLeadImagePick (t/2284)', () => {
     expect(s.state.saveDebate).not.toHaveBeenCalled();
   });
 });
+
+describe('runLeadImagePick: re-ask a stale fetch-failed attempt (t/2365)', () => {
+  const NOW = Date.parse('2026-12-17T12:00:00.000Z');
+  const failed = (at: string) => ({ ...withSynthesis, lead_image_attempt: { at, outcome: 'fetch-failed', query: 'q' } });
+
+  it('asks again once for a fetch-failed attempt 24 hours old or older, and merges the answer', async () => {
+    pick.mockResolvedValue({ lead_image: LI, lead_image_attempt: ATTEMPT });
+    const s = store(failed('2026-12-16T12:00:00.000Z'));
+    await runLeadImagePick(s.get, s.set, 'd1', { retryOnly: true, now: NOW });
+    await runLeadImagePick(s.get, s.set, 'd1', { retryOnly: true, now: NOW });
+    expect(pick).toHaveBeenCalledTimes(1);
+    expect(s.state.activeDebate).toMatchObject({ lead_image: LI, lead_image_attempt: ATTEMPT });
+  });
+
+  it('does not ask for a fetch-failed attempt under 24 hours old', async () => {
+    const s = store(failed('2026-12-16T12:00:01.000Z'));
+    await runLeadImagePick(s.get, s.set, 'd1', { retryOnly: true, now: NOW });
+    expect(pick).not.toHaveBeenCalled();
+  });
+
+  it('never re-asks no-match, stored, disabled, a missing or unreadable time, or a debate that has an image', async () => {
+    const old = '2026-12-01T00:00:00.000Z';
+    for (const attempt of [{ at: old, outcome: 'no-match' }, { at: old, outcome: 'stored' }, { at: old, outcome: 'disabled' }, { outcome: 'fetch-failed' }, { at: 'not a date', outcome: 'fetch-failed' }]) {
+      __resetLeadImageAskedForTests();
+      const s = store({ ...withSynthesis, lead_image_attempt: attempt });
+      await runLeadImagePick(s.get, s.set, 'd1', { retryOnly: true, now: NOW });
+    }
+    __resetLeadImageAskedForTests();
+    const s = store({ ...failed(old), lead_image: LI });
+    await runLeadImagePick(s.get, s.set, 'd1', { retryOnly: true, now: NOW });
+    expect(pick).not.toHaveBeenCalled();
+  });
+
+  it('the on-open ask (retryOnly) does not pick for a debate that never had an attempt', async () => {
+    const s = store(withSynthesis);
+    await runLeadImagePick(s.get, s.set, 'd1', { retryOnly: true, now: NOW });
+    expect(pick).not.toHaveBeenCalled();
+  });
+
+  it('a stale retry still skips a community copy and a debate without a synthesis', async () => {
+    const old = '2026-12-01T00:00:00.000Z';
+    const a = store(failed(old), { communityReadOnly: true });
+    const b = store({ id: 'd1', transcript: [], lead_image_attempt: { at: old, outcome: 'fetch-failed' } });
+    await runLeadImagePick(a.get, a.set, 'd1', { retryOnly: true, now: NOW });
+    __resetLeadImageAskedForTests();
+    await runLeadImagePick(b.get, b.set, 'd1', { retryOnly: true, now: NOW });
+    expect(pick).not.toHaveBeenCalled();
+  });
+});
