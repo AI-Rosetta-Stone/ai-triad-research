@@ -14,8 +14,9 @@ Access (PI D-34; TL p/45#1313 option 2): the script grants the CURRENT az sign-i
 What it reads: ONLY blobs named `admin/errors/error-2026-12-16T17-5*` (the blob name carries the report's timestamp, so the
 window is the 17:50 to 17:59 minutes). It downloads each into memory (no file on disk), parses it, and keeps FOUR fields:
 error.name, error.code, and trigger and component (from error or context). Each value is kept only if it is a short token
-(letters, digits, `_ . : -`, 1 to 60 characters); anything else is counted as '<not-a-token>', so a message, a path or a name
-can never be printed. It prints: the number of blobs read, then one line per distinct combination with its count. It never prints
+(starts with a letter, then letters, digits, `_ . : -`, 40 characters at most, matched case-sensitively and to the end of the
+string) and is not 16 or more hex digits and dashes only (an id shape); anything else is counted as '<not-a-token>', so a
+message, a path, a name or an identifier can never be printed. It prints: the number of blobs read, then one line per distinct combination with its count. It never prints
 a blob name, id, user id, message, stack, context value, page data or IP, and writes nothing to Azure or to disk.
 
 Run it from a normal terminal: no Start-Transcript, no -Debug.
@@ -48,9 +49,11 @@ $granted = $false
 $counts = @{}
 $read = 0
 try {
+    # Set BEFORE the create: if the create reports an error after the assignment exists, the finally must still remove it
+    # (the delete is harmless when nothing exists).
+    $granted = $true
     az role assignment create --assignee-object-id $me --assignee-principal-type User --role 'Storage Blob Data Reader' --scope $scope -o none --only-show-errors
     if ($LASTEXITCODE -ne 0) { throw 'grant failed' }
-    $granted = $true
     Write-Host 'GRANTED: Storage Blob Data Reader on the user-content container only'
 
     $names = $null
@@ -64,7 +67,10 @@ try {
     function Get-Token($v) {
         if ($null -eq $v) { return '<none>' }
         $s = [string]$v
-        if ($s -match '^[A-Za-z0-9_.:\-]{1,60}$') { return $s }
+        # Case-sensitive, starts with a letter, 40 characters at most, \z (not $, which also matches before a trailing newline).
+        # A value of 16 or more hex digits and dashes only is an identifier shape (a user id, a session id): never printed.
+        if ($s -cmatch '^[0-9A-Fa-f-]{16,}$') { return '<not-a-token>' }
+        if ($s -cmatch '^[A-Za-z][A-Za-z0-9_.:-]{0,39}\z') { return $s }
         return '<not-a-token>'
     }
     foreach ($n in $names) {
