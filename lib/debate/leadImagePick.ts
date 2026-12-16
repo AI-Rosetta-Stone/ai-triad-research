@@ -181,7 +181,15 @@ export function contentTypeFromSignature(bytes: Uint8Array): LeadImageContentTyp
 }
 
 /** The guarded fetch (lib/url-fetch's `fetchUrlForPromptBinary`, or a test fake). `maxBytes` is enforced by it while streaming. */
-export type LeadImageFetch = (url: string, opts: { maxBytes: number; timeoutMs: number }) => Promise<{ ok: true; bytes: Uint8Array; finalUrl: string } | { ok: false; reason: string }>;
+/**
+ * What the pick asks of its fetch, EVERY time (TL review of #7492, blocking 4; Security on lib/url-fetch #7509): https on the first URL and on every redirect hop, port 443 only,
+ * and a small redirect budget (none for the Openverse search). The adapter must pass all of it to `fetchUrlForPromptBinary`; the options are not defaults there.
+ */
+export interface LeadImageFetchOptions { maxBytes: number; timeoutMs: number; httpsOnly: true; allowedPorts: readonly [443]; maxRedirects: number }
+export const IMAGE_MAX_REDIRECTS = 3;
+export const SEARCH_MAX_REDIRECTS = 0;
+
+export type LeadImageFetch = (url: string, opts: LeadImageFetchOptions) => Promise<{ ok: true; bytes: Uint8Array; finalUrl: string } | { ok: false; reason: string }>;
 
 export interface LeadImageStoreWrite {
   /** Stores the copy under `blobKey` next to the debate (desktop file, hosted blob). Throws on its own refusals. */
@@ -202,7 +210,7 @@ type Downloaded = { ok: true; bytes: Uint8Array; contentType: LeadImageContentTy
 
 /** Downloads one candidate through the guarded fetch and checks it: signature type, byte cap, header size within the caps. Nothing is decoded. */
 async function download(deps: PickDeps, c: Candidate): Promise<Downloaded> {
-  const got = await deps.fetch(c.result.url, { maxBytes: LEAD_IMAGE_MAX_BYTES, timeoutMs: 10000 });
+  const got = await deps.fetch(c.result.url, { maxBytes: LEAD_IMAGE_MAX_BYTES, timeoutMs: 10000, httpsOnly: true, allowedPorts: [443], maxRedirects: IMAGE_MAX_REDIRECTS });
   if (!got.ok) return { ok: false, problem: `the image download failed (${got.reason})` };
   const contentType = contentTypeFromSignature(got.bytes);
   if (!contentType) return { ok: false, problem: 'the download is not a JPEG, PNG or WebP image' };
@@ -233,7 +241,7 @@ function recordOf(c: Candidate, d: Extract<Downloaded, { ok: true }>, input: { d
 
 /** The ranked candidates of one search, or the attempt outcome that ends the pick. The search must END on the pinned host after redirects. */
 async function search(deps: PickDeps, terms: string[]): Promise<{ candidates: Candidate[] } | { problem: string } | { none: true }> {
-  const searched = await deps.fetch(openverseSearchUrl(terms), { maxBytes: SEARCH_MAX_BYTES, timeoutMs: 5000 });
+  const searched = await deps.fetch(openverseSearchUrl(terms), { maxBytes: SEARCH_MAX_BYTES, timeoutMs: 5000, httpsOnly: true, allowedPorts: [443], maxRedirects: SEARCH_MAX_REDIRECTS });
   if (!searched.ok) return { problem: `the search failed (${searched.reason})` };
   const host = new URL(searched.finalUrl).hostname;
   if (host !== OPENVERSE_HOST) return { problem: `the search ended on ${host}, not ${OPENVERSE_HOST}` };

@@ -178,8 +178,8 @@ describe('pickAndStoreLeadImage', () => {
     expect(writes[0].meta).toEqual({ contentType: 'image/jpeg', width: 1600, height: 900 });
     // the checklist, on the calls: the search is on the pinned host with a timeout and a byte cap; the image has the 2 MB cap and a timeout
     expect(calls[0].url.startsWith(`https://${OPENVERSE_HOST}/v1/images/?`)).toBe(true);
-    expect(calls[0]).toMatchObject({ maxBytes: 256 * 1024, timeoutMs: 5000 });
-    expect(calls[1]).toMatchObject({ url: 'https://img.example.org/a.jpg', maxBytes: 2 * 1024 * 1024, timeoutMs: 10000 });
+    expect(calls[0]).toMatchObject({ maxBytes: 256 * 1024, timeoutMs: 5000, httpsOnly: true, allowedPorts: [443], maxRedirects: 0 });
+    expect(calls[1]).toMatchObject({ url: 'https://img.example.org/a.jpg', maxBytes: 2 * 1024 * 1024, timeoutMs: 10000, httpsOnly: true, allowedPorts: [443], maxRedirects: 3 });
   });
 
   it('the size comes from the HEADER, not from what Openverse said', async () => {
