@@ -11,7 +11,7 @@ import path from 'path';
 import { gitBlobSha } from '../storage/gitBlobSha.js';
 import type { StorageBackend } from '../storage/storageBackend.js';
 import * as fileIO from '../storage/fileIO.js';
-import { DEBATE_NOT_FOUND_CODE } from '../storage/debateStore.js';
+import { DEBATE_NOT_FOUND_CODE, isStaleFetchFailedAttempt } from '../storage/debateStore.js';
 import * as userContext from '../security/userContext.js';
 import { initAnonymousSessionStore } from '../storage/anonymousSessionStore.js';
 
@@ -176,6 +176,57 @@ describe('t/2296 pins: retry recheck, anonymous and unparseable cases', () => {
     };
     await run(() => fileIO.saveServerOwnedFields('r2', { lead_image: LI, round_titles: RT }, 1));
     expect(mem.stored('r2')).toMatchObject({ lead_image: { file: 'theirs.jpg' }, round_titles: RT, _saveVersion: 3 });
+  });
+
+  describe('t/2365: a retry may replace only a STALE fetch-failed attempt', () => {
+    const ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
+    /** A lost race that leaves `extra` on the stored debate: our first read sees version 1, the stored copy is then at version 2 with `extra`. */
+    async function lostRace(id: string, extra: Record<string, unknown>, write: Record<string, unknown>) {
+      await run(() => fileIO.saveDebateSession({ id, title: 'A' }, 't', { mustNotExist: true }));
+      mem.onRead = () => {
+        const cur = JSON.parse(mem.files.get(mem.key(id)) as string);
+        mem.files.set(mem.key(id), JSON.stringify({ ...cur, ...extra, _saveVersion: 2 }));
+      };
+      const r = await run(() => fileIO.saveServerOwnedFields(id, write, 1));
+      return { r, stored: mem.stored(id) };
+    }
+    const NEW_ATTEMPT = { at: 'now', outcome: 'no-match' };
+
+    it('replaces a fetch-failed attempt of 25 h with the retry\'s new attempt', async () => {
+      const { r, stored } = await lostRace('s1', { lead_image_attempt: { at: ago(25), outcome: 'fetch-failed' } }, { lead_image_attempt: NEW_ATTEMPT });
+      expect(r.newVersion).toBe(3);
+      expect(stored.lead_image_attempt).toEqual(NEW_ATTEMPT);
+    });
+    it('a new image may follow a stale fetch-failed attempt (the attempt is replaced with it)', async () => {
+      const { stored } = await lostRace('s2', { lead_image_attempt: { at: ago(30), outcome: 'fetch-failed' } }, { lead_image: LI, lead_image_attempt: { at: 'now', outcome: 'stored' } });
+      expect(stored).toMatchObject({ lead_image: LI, lead_image_attempt: { outcome: 'stored' } });
+    });
+    it('keeps a FRESH fetch-failed attempt (another pass wrote it moments ago): nothing is written', async () => {
+      const keep = { at: ago(1), outcome: 'fetch-failed' };
+      const { r, stored } = await lostRace('s3', { lead_image_attempt: keep }, { lead_image_attempt: NEW_ATTEMPT });
+      expect(r.newVersion).toBe(2); expect(stored.lead_image_attempt).toEqual(keep);
+    });
+    it('never replaces no-match, stored or disabled attempts, however old', async () => {
+      for (const [i, outcome] of ['no-match', 'stored', 'disabled'].entries()) {
+        const keep = { at: ago(500), outcome };
+        const { stored } = await lostRace(`s4${i}`, { lead_image_attempt: keep }, { lead_image_attempt: NEW_ATTEMPT });
+        expect(stored.lead_image_attempt).toEqual(keep);
+      }
+    });
+    it('never replaces a lead_image, and does not replace an attempt when an image exists', async () => {
+      const { stored } = await lostRace('s5', { lead_image: { file: 'theirs.jpg' }, lead_image_attempt: { at: ago(48), outcome: 'fetch-failed' } }, { lead_image: LI, lead_image_attempt: NEW_ATTEMPT });
+      expect(stored.lead_image).toEqual({ file: 'theirs.jpg' });
+      expect(stored.lead_image_attempt).toMatchObject({ outcome: 'fetch-failed' });
+    });
+    it('isStaleFetchFailedAttempt: only the attempt field, with a parseable old date', () => {
+      const old = { lead_image_attempt: { at: ago(24.01), outcome: 'fetch-failed' } };
+      expect(isStaleFetchFailedAttempt('lead_image_attempt', old)).toBe(true);
+      expect(isStaleFetchFailedAttempt('lead_image', old)).toBe(false);
+      expect(isStaleFetchFailedAttempt('lead_image_attempt', { lead_image_attempt: { at: ago(23.9), outcome: 'fetch-failed' } })).toBe(false);
+      expect(isStaleFetchFailedAttempt('lead_image_attempt', { lead_image_attempt: { at: 'not a date', outcome: 'fetch-failed' } })).toBe(false);
+      expect(isStaleFetchFailedAttempt('lead_image_attempt', { lead_image_attempt: 'x' })).toBe(false);
+      expect(isStaleFetchFailedAttempt('lead_image_attempt', {})).toBe(false);
+    });
   });
 
   it('item 14: an anonymous hosted save with lead_image in the body stores none', async () => {
