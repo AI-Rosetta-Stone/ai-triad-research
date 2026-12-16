@@ -83,6 +83,8 @@ interface CLIConfig {
   breadthAwareSituationSelection?: boolean;
   /** Moderator voices each camp's story before the openings (h3 experiment). */
   narrativeVoicing?: boolean;
+  /** t/2346: deliberation only; "midpoint" or N: one question to every camp, what would you still keep that the others reject. Off when unset. */
+  differenceCheck?: "midpoint" | number;
   /**
    * Per-seat POV-tag assignment for the tag pilot (t/3963).
    * Keys are speaker ids (accelerationist / safetyist / skeptic).
@@ -511,6 +513,7 @@ async function main(): Promise<void> {
     excludeGreatestHits: config.excludeGreatestHits,
     breadthAwareSituationSelection: config.breadthAwareSituationSelection,
     narrativeVoicing: config.narrativeVoicing,
+    differenceCheck: config.differenceCheck,
     seat_tags: resolvedSeatTags,
   };
 

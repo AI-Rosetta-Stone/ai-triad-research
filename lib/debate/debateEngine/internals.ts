@@ -106,6 +106,8 @@ export interface DebateConfig {
   salienceBeacon?: boolean;
   /** Enable cross-camp node injection when camp insularity is critical (BEA RUE). Default: false. */
   enableInsularityIntervention?: boolean;
+  /** t/2346: consensus protocols only. One question to every camp (what would you still keep that the others reject): 'midpoint' = once after the middle round, N = after every Nth round. Answers are tagged `difference_check` and enter no argument-network edges. Off when unset. */
+  differenceCheck?: 'midpoint' | number;
   /** Enable stagnation-gated diversity-injection round (t/1280). Off by default — experiment flag. */
   enableDiversityRound?: boolean;
   /** Exclude greatest-hits (retread) nodes from debate node selection (t/1438). Requires calibration/greatest-hits.json. */
