@@ -167,9 +167,9 @@ export function registerDebatesRoutes(r: Router, ctx: ServerCtx): void {
       // t/700: user content (debates/chats/community) lives in Azure Blob, keyed by
       // storageUserId — no GitHub session branch needed. Closing the github-api
       // rollback window (authorized e/19#28).
-      // t/2247: lead_image and lead_image_attempt are server-owned: what the client sent for them is dropped, the STORED ones are kept.
-      const stored = debateId ? await fileIO.loadDebateSession(debateId).catch(() => null) : null; // an unknown debate is simply new
-      await fileIO.saveDebateSession(keepStoredServerOwnedFields(body, stored), 'PUT /api/debates');
+      // t/2247: the four server-owned fields (lead image, round titles) are never the client's: what it sent is dropped here, and saveDebateSession carries
+      // the STORED ones over under the versioned write (one read of the stored copy, where the write is made; it refuses on any load error but not-found).
+      await fileIO.saveDebateSession(keepStoredServerOwnedFields(body, undefined), 'PUT /api/debates');
       invalidateAnonDebateShape(debateId);
       if (debateId) ctx.leadImage.after(debateId); // t/2279: after the save has succeeded; fire and forget, never blocks it
       logAnonDebateSave(req, debateId); // t/927: the anonymous path has no save line of its own
