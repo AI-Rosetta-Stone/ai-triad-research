@@ -30,6 +30,7 @@ vi.mock('../storage/fileIO.js', async (orig) => ({
 
 import { runWithUser, deriveStorageUserId } from '../security/userContext.js';
 import { registerAdminRoutes } from '../routes/admin.js';
+import { REASON_MESSAGES } from '../reasonScrub.js';
 import { registerSessionRoutes } from '../routes/session.js';
 import { registerDiagnosticsRoutes } from '../routes/diagnostics.js';
 
@@ -159,7 +160,7 @@ describe('t/592: analytics/engagement is admin-only except a signed-in caller\'s
 describe('t/2163 D3: the admin health view reports each topic', () => {
   const TOPICS = [
     { topicId: 'ai-policy', isDefault: true, readiness: { state: 'ready', attempts: 0, nextTryAt: 0 } },
-    { topicId: 'energy', isDefault: false, readiness: { state: 'failed', reason: 'manifest invalid at the data root', attempts: 2, nextTryAt: Date.UTC(2026, 11, 16, 6, 0, 0) } },
+    { topicId: 'energy', isDefault: false, readiness: { state: 'failed', reason: 'manifest_invalid', attempts: 2, nextTryAt: Date.UTC(2026, 11, 16, 6, 0, 0) } },
   ];
   it('an admin gets every topic, default first, with state, attempts, the failure text and the next try', async () => {
     h.topics = TOPICS;
@@ -167,7 +168,7 @@ describe('t/2163 D3: the admin health view reports each topic', () => {
     expect(r.status).toBe(200);
     expect((JSON.parse(r.body) as { topics: unknown }).topics).toEqual([
       { topicId: 'ai-policy', isDefault: true, state: 'ready', attempts: 0 },
-      { topicId: 'energy', isDefault: false, state: 'failed', reason: 'manifest invalid at the data root', attempts: 2, nextTryAt: '2026-12-16T06:00:00.000Z' },
+      { topicId: 'energy', isDefault: false, state: 'failed', reason: 'manifest_invalid', message: REASON_MESSAGES.manifest_invalid, attempts: 2, nextTryAt: '2026-12-16T06:00:00.000Z' },
     ]);
   });
   it('a signed-in non-admin and an anonymous caller get 403 and never see a topic or a failure text', async () => {
