@@ -109,6 +109,17 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     }
     rm -f /tmp/ctrl-lint.$$
   fi
+  # t/2382 (t/2376): the cross-area completeness tests whose files this push touches (an uncatalogued prompt file, ...), one vitest call.
+  # Exit 1 = an assertion failed: BLOCK. Exit 3 = could not run: the runner prints a WARN, never blocks. Runs even under
+  # AITRIAD_PREPUSH=skip; its own override AITRIAD_COMPLETENESS=skip is printed by the runner. Script or node missing: WARN and pass.
+  COMPLETENESS="$ROOT/operations/devops/run-completeness-tests.mjs"
+  if [ -f "$COMPLETENESS" ] && command -v node >/dev/null 2>&1; then
+    ( cd "$ROOT" && node "$COMPLETENESS" --base "$base" ) >&2
+    rc=$?
+    if [ "$rc" = "1" ]; then status=1; continue; fi
+  elif [ "${AITRIAD_COMPLETENESS:-}" != "skip" ]; then
+    echo "pre-push: WARN completeness tests unavailable (no node or no $COMPLETENESS); not run." >&2
+  fi
   if [ "$SKIP_TS" = "skip" ] || [ ! -f "$CHECKS" ]; then
     continue
   fi
