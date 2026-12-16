@@ -21,9 +21,10 @@ foreach ($n in $names) {
     else { Write-Host "$n.ps1: would copy" }
 }
 
-$realDestination = [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'aitriad')).TrimEnd('\')
-if ($SkipTaskTriggers -or [IO.Path]::GetFullPath($Destination).TrimEnd('\') -ine $realDestination) {
-    Write-Host 'task triggers: skipped (not the real destination, or -SkipTaskTriggers)'
+# No LOCALAPPDATA (a non-Windows runner, where the tests run in CI) means there is no real destination and no Windows task: skip, do not throw.
+$realDestination = if ($env:LOCALAPPDATA) { [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'aitriad')).TrimEnd('\') } else { $null }
+if ($SkipTaskTriggers -or -not $realDestination -or [IO.Path]::GetFullPath($Destination).TrimEnd('\') -ine $realDestination) {
+    Write-Host 'task triggers: skipped (not the real destination, no LOCALAPPDATA, or -SkipTaskTriggers)'
     return
 }
 $current = @{}

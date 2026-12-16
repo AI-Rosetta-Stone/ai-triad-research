@@ -64,6 +64,16 @@ Describe 'Install-ScheduledTaskScripts.ps1 trigger step' {
             $out | Should -Match 'task triggers: skipped'
             $out | Should -Not -Match 'trigger changed|trigger unchanged|trigger would change'
         } finally { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue }
+        # The CI runner is Linux, where LOCALAPPDATA is not set: the installer must skip the trigger step, not throw (this failed test-powershell (2) on #7702's first head).
+        $d2 = Join-Path ([IO.Path]::GetTempPath()) ('t2165-inst2-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        New-Item -ItemType Directory -Path $d2 | Out-Null
+        try {
+            $inst = Join-Path $script:Dir 'Install-ScheduledTaskScripts.ps1'
+            $noLocal = & pwsh -NoProfile -Command "Remove-Item Env:LOCALAPPDATA -ErrorAction SilentlyContinue; & '$inst' -Destination '$d2'; exit `$LASTEXITCODE" 2>&1 | Out-String
+            $noLocal | Should -Match 'task triggers: skipped'
+            $noLocal | Should -Not -Match 'Cannot bind|null|Exception'
+            @(Get-ChildItem $d2 -Filter *.ps1).Count | Should -Be 10
+        } finally { Remove-Item -LiteralPath $d2 -Recurse -Force -ErrorAction SilentlyContinue }
         $src = Get-Content -Raw -LiteralPath (Join-Path $script:Dir 'Install-ScheduledTaskScripts.ps1')
         $src | Should -Match "TaskTriggerOffsets\.ps1"
         $src | Should -Match '\(read back\)'
