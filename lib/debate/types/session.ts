@@ -339,6 +339,10 @@ export interface DebateSession {
   id: string;
   /** Generated debate glossary: coined terms with definitions (t/1524). Written by the glossary pass and the backfill; the admin layer lives in debate-<id>-glossary.json. */
   glossary?: import('../debateGlossary.js').DebateGlossary;
+  /** A title for each speaker cycle ('Round N') of the transcript, from one cheap call (t/2252). SERVER-OWNED: a client save cannot set it. */
+  round_titles?: import('../roundTitles.js').RoundTitles;
+  /** What the one round-titles attempt came to; its presence means it is not asked again (t/2252). SERVER-OWNED. */
+  round_titles_attempt?: import('../roundTitles.js').RoundTitlesAttempt;
   /** Inquiry gross-drift signal: per-turn similarity to the question (t/284 item 5). Internal. On the evidence so far, for off-field turns, it shows a debate leaving the question's field. It does not show whether the debate answers the question (t/496). Absent for non-inquiry debates. */
   relevance?: RelevanceResult;
   /** Execution run — regenerated each time the debate loop starts or resumes. */
