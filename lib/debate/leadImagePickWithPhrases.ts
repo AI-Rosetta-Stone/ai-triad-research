@@ -23,7 +23,7 @@ export const MAX_SEARCHES_PER_DEBATE = 6;
 
 /**
  * What the stored attempt says when the phrase call did not produce phrases, so a later sweep can tell "we never asked" from "nothing found":
- * a refused call (no model, no price, over the cap) is 'disabled'; a transient failure (timeout, call-failed) is 'fetch-failed' (retryable); a reply with no
+ * a refused call (no model, no price, over the cap) is 'disabled'; a transient failure (timeout, call-failed) is 'fetch-failed' (still permanent today: the trigger skips any debate with an attempt, so only a future sweep that re-asks those debates could retry it); a reply with no
  * usable phrase is a plain 'no-match'.
  */
 function attemptOutcomeFor(call: LeadImagePhrasesResult): 'disabled' | 'fetch-failed' | 'no-match' {

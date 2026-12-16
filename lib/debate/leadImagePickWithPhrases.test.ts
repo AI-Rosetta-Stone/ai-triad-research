@@ -63,7 +63,7 @@ describe('pickLeadImageWithPhrases', () => {
     expect(refused.attempt.outcome).toBe('disabled');   // "we never asked" is not "nothing found"
     expect(refused.phraseCall).toMatchObject({ outcome: 'disabled' });
     const failed = await pickLeadImageWithPhrases({ fetch, store }, { debateId: 'd1', title: TITLE }, phrasing(new Error('boom')));
-    expect(failed.attempt.outcome).toBe('fetch-failed');   // transient: a later sweep may retry
+    expect(failed.attempt.outcome).toBe('fetch-failed');   // transient; the code makes a later retry possible, no sweep exists yet
     expect(failed.phraseCall).toMatchObject({ outcome: 'failed', reason: 'call-failed' });
     const empty = await pickLeadImageWithPhrases({ fetch, store }, { debateId: 'd1', title: TITLE }, phrasing('nothing useful'));
     expect(empty.attempt.outcome).toBe('no-match');
