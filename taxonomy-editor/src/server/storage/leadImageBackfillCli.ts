@@ -93,18 +93,18 @@ export function parseArgs(argv: readonly string[], spec: ArgSpec): Record<string
 }
 export const COMMAND_SPECS = SPECS;
 
-const one = (a: Record<string, string[]>, name: string): string | undefined => a[name]?.[0];
-const need = (a: Record<string, string[]>, name: string, help: string): string => one(a, name) ?? stop(`--${name} is required (${help})`);
+export const one = (a: Record<string, string[]>, name: string): string | undefined => a[name]?.[0];
+export const need = (a: Record<string, string[]>, name: string, help: string): string => one(a, name) ?? stop(`--${name} is required (${help})`);
 
 // ── The community container ──
 
-interface FileRec { key: string; raw: string }
-interface Store { list(): AsyncIterable<FileRec>; write(key: string, expectedRaw: string, next: string): Promise<boolean> }
+export interface FileRec { key: string; raw: string }
+export interface Store { list(): AsyncIterable<FileRec>; write(key: string, expectedRaw: string, next: string): Promise<boolean> }
 
 /** The published debate items only, as DIRECT children of community/debates/: debate-<id>.json (not -glossary files, .lead.<ext> images, _index.json or a nested path). */
 export const isItem = (name: string): boolean => name.startsWith(`${COMMUNITY_DEBATES}/`) && !name.slice(COMMUNITY_DEBATES.length + 1).includes('/') && communityIdOfKey(name) !== null;
 
-function communityStore(container: ContainerClient): Store {
+export function communityStore(container: ContainerClient): Store {
   const etags = new Map<string, string>();
   return {
     async *list() {
@@ -272,7 +272,7 @@ function readPlan(outDir: string): { plan: ImagePlan; frozen: { planSha256: stri
 }
 
 /** One apply or rollback at a time: the lock file is created exclusively and removed when the run ends. A stale lock (a crashed run) is removed by hand after checking no run is live. */
-async function withRunLock<T>(backupDir: string, fn: () => Promise<T>): Promise<T> {
+export async function withRunLock<T>(backupDir: string, fn: () => Promise<T>): Promise<T> {
   const lock = path.join(backupDir, 'apply.lock');
   fs.mkdirSync(backupDir, { recursive: true, mode: 0o700 });
   try { fs.writeFileSync(lock, `${process.pid} ${new Date().toISOString()}\n`, { flag: 'wx', mode: 0o600 }); } catch (err) { /* telemetry — silent by design: the failure is reported by the ActionableError raised here */

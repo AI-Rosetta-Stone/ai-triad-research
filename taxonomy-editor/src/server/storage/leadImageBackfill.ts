@@ -29,10 +29,10 @@ function fail(problem: string): never {
 export type SkipReason = 'unparseable' | 'not_roundtrip' | 'not_a_debate' | 'has_lead_image' | 'no_title' | 'id_mismatch';
 export type SourceType = 'url' | 'document' | 'topic' | 'other';
 
-interface Serialization { bom: string; trailingNewline: boolean }
+export interface Serialization { bom: string; trailingNewline: boolean }
 
 /** Parses `raw` and proves JSON.stringify(x, null, 2) (how the community writers store an item) reproduces it byte for byte. Null when it does not. */
-function parseRoundTrippable(raw: string): { data: Record<string, unknown>; ser: Serialization } | null {
+export function parseRoundTrippable(raw: string): { data: Record<string, unknown>; ser: Serialization } | null {
   const bom = raw.startsWith('﻿') ? '﻿' : '';
   const body = raw.slice(bom.length);
   let data: unknown;
@@ -140,10 +140,10 @@ export interface ModelReply { text: string; model?: string; usage?: { promptToke
  * (the pick then degrades to the title cascade's no-match, never a failed debate). After a call the provider's usage is charged; a call that threw or reported no
  * usage is charged its worst case, the safe direction (Security p/52#208).
  */
-export function meteredGenerate(meter: SpendMeter, m: PhraseModel, call: (prompt: string) => Promise<ModelReply>): (prompt: string) => Promise<{ text: string; model?: string }> {
+export function meteredGenerate(meter: SpendMeter, m: PhraseModel, call: (prompt: string) => Promise<ModelReply>, share = 'image'): (prompt: string) => Promise<{ text: string; model?: string }> {
   return async (prompt) => {
     const estIn = estimateInputTokens(prompt.length);
-    if (!meter.permit(estIn, m.maxTokens)) return fail(`the $${meter.cap.toFixed(2)} image AI share would be passed by the next call (spent $${meter.spent.toFixed(4)}); no call made`);
+    if (!meter.permit(estIn, m.maxTokens)) return fail(`the $${meter.cap.toFixed(2)} ${share} AI share would be passed by the next call (spent $${meter.spent.toFixed(4)}); no call made`);
     let reply: ModelReply;
     try { reply = await call(prompt); } catch (err) { /* telemetry — silent by design: the failed call is charged its worst case and rethrown to the pick, which records a failed phrase call */
       meter.record(undefined, estIn, m.maxTokens); // sent, then failed or timed out: it may still have been billed
