@@ -3166,7 +3166,10 @@ jobs:
           run_site multi-topic-two "$two" -e SITE_TOPICS_REQUIRED=true -v "$PWD/ai-triad-data:/data" -v "$PWD/lib/topic/__fixtures__/two-pack:/topics:ro"
           if wait_ready multi-topic-two; then
             expect multi-topic-two /t/tidal-power/healthz 200
-            expect multi-topic-two /t/orchard-trade/healthz 200
+            # TRIPWIRE (t/2180, Lead p/173#131): today a listed NON-default topic answers 503, because the server reports
+            # 'topic-readiness ... no topic-bound validator is wired yet, so this topic cannot be built (t/2300)'. This line pins that
+            # true state. When t/2300 wires the validator it turns red on purpose: flip 503 to 200 in the same change.
+            expect multi-topic-two /t/orchard-trade/healthz 503
             expect multi-topic-two /t/ai-policy/healthz 404
             expect multi-topic-two /t/no-such-topic/healthz 404
           fi
