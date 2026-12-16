@@ -1,0 +1,115 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/2243 (TL p/32#751, #7492 item 2): main's generic debate save ALWAYS carries the stored server-owned fields over; main's own passes write them
+// through saveServerOwnedFields, which no IPC channel can reach. The REAL debateIO runs over a temp debates folder.
+
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+
+const h = vi.hoisted(() => ({ root: '' }));
+vi.mock('../fileIO.js', () => ({
+  resolveDataPath: (sub: string) => {
+    if (!h.root) h.root = fs.mkdtempSync(path.join(os.tmpdir(), 'debateio-owned-'));
+    return path.join(h.root, sub);
+  },
+}));
+import { guardedFs } from '../../../../lib/electron-shared/__tests__/tempRootGuard.js';
+
+import { loadDebateSession, saveDebateSession, saveServerOwnedFields } from '../debateIO.js';
+
+const ID = 'owned-1';
+const IMG = { source: 'openverse', blob_key: `debate-${ID}.lead.png` };
+const ATTEMPT = { at: '2026-12-16T01:00:00Z', outcome: 'stored' };
+const TITLES = { model: 'm', generated_at: 'x', items: [{ entry_id: 's1', round: 1, title: 'T' }] };
+const base = (extra: Record<string, unknown> = {}): Record<string, unknown> => ({ id: ID, title: 'a debate', transcript: [{ id: 's1', type: 'statement' }], ...extra });
+
+const tfs = guardedFs(h.root); // debateIO read DEBATES_DIR at import, so the temp root exists by now
+afterAll(() => { tfs.rmSync(h.root, { recursive: true, force: true }); });
+beforeEach(() => { tfs.rmSync(path.join(h.root, 'debates', `debate-${ID}.json`), { force: true }); });
+
+describe('saveDebateSession carries the stored server-owned fields over', () => {
+  it('a save of the OLD copy after main wrote the fields keeps them', async () => {
+    const old = base();
+    await saveDebateSession(old, 'renderer');
+    expect(await saveServerOwnedFields(ID, { lead_image: IMG, lead_image_attempt: ATTEMPT }, 'pick')).toBe(true);
+    await saveDebateSession({ ...old, title: 'renamed' }, 'renderer'); // the renderer's old in-memory copy lands afterwards
+    const stored = await loadDebateSession(ID) as Record<string, unknown>;
+    expect(stored.title).toBe('renamed');
+    expect(stored.lead_image).toEqual(IMG);
+    expect(stored.lead_image_attempt).toEqual(ATTEMPT);
+  });
+
+  it('a save cannot set the four fields, change them or remove them', async () => {
+    await saveDebateSession(base({ lead_image: { forged: true }, round_titles: TITLES }), 'renderer'); // new debate: whatever it sends is dropped
+    let stored = await loadDebateSession(ID) as Record<string, unknown>;
+    expect(stored.lead_image).toBeUndefined(); expect(stored.round_titles).toBeUndefined();
+    await saveServerOwnedFields(ID, { round_titles: TITLES, round_titles_attempt: ATTEMPT }, 'titles');
+    await saveDebateSession(base({ round_titles: { forged: true }, round_titles_attempt: undefined, lead_image_attempt: ATTEMPT }), 'renderer');
+    stored = await loadDebateSession(ID) as Record<string, unknown>;
+    expect(stored.round_titles).toEqual(TITLES);
+    expect(stored.round_titles_attempt).toEqual(ATTEMPT);
+    expect(stored.lead_image_attempt).toBeUndefined();
+  });
+
+  it('there is no flag: a third argument or a field on the session cannot switch the carry-over off', async () => {
+    await saveDebateSession(base(), 'renderer');
+    await saveServerOwnedFields(ID, { lead_image: IMG }, 'pick');
+    await (saveDebateSession as (s: unknown, c: string, o?: unknown) => Promise<void>)(base({ __allowServerOwned: true, allowServerOwned: true }), 'renderer', { allowServerOwned: true });
+    expect((await loadDebateSession(ID) as Record<string, unknown>).lead_image).toEqual(IMG);
+  });
+});
+
+describe('saveServerOwnedFields', () => {
+  it('writes only the given fields into the stored debate, leaving the rest as stored', async () => {
+    await saveDebateSession(base({ phase: 'done' }), 'renderer');
+    expect(await saveServerOwnedFields(ID, { lead_image_attempt: ATTEMPT }, 'pick')).toBe(true);
+    const stored = await loadDebateSession(ID) as Record<string, unknown>;
+    expect(stored).toMatchObject({ id: ID, title: 'a debate', phase: 'done', lead_image_attempt: ATTEMPT });
+  });
+
+  it('leaves the debate alone (false) when one of the given fields is already stored: once per pass', async () => {
+    await saveDebateSession(base(), 'renderer');
+    await saveServerOwnedFields(ID, { lead_image_attempt: ATTEMPT }, 'pick');
+    expect(await saveServerOwnedFields(ID, { lead_image: IMG, lead_image_attempt: { ...ATTEMPT, outcome: 'failed' } }, 'pick')).toBe(false);
+    const stored = await loadDebateSession(ID) as Record<string, unknown>;
+    expect(stored.lead_image).toBeUndefined(); expect(stored.lead_image_attempt).toEqual(ATTEMPT);
+  });
+
+  it('the other pass does not block it: round titles recorded, the lead image still writes', async () => {
+    await saveDebateSession(base(), 'renderer');
+    await saveServerOwnedFields(ID, { round_titles_attempt: ATTEMPT }, 'titles');
+    expect(await saveServerOwnedFields(ID, { lead_image: IMG, lead_image_attempt: ATTEMPT }, 'pick')).toBe(true);
+  });
+
+  it('refuses a key that is not server-owned, and an unknown debate', async () => {
+    await saveDebateSession(base(), 'renderer');
+    await expect(saveServerOwnedFields(ID, { title: 'hijack' }, 'x')).rejects.toThrow(/not a server-owned/);
+    await expect(saveServerOwnedFields('nope-1', { lead_image_attempt: ATTEMPT }, 'x')).rejects.toThrow(/not found/);
+    expect((await loadDebateSession(ID) as Record<string, unknown>).title).toBe('a debate');
+  });
+});
+
+describe('no IPC channel reaches saveServerOwnedFields', () => {
+  it('only debateIO.ts and the passes\' own handlers mention it', () => {
+    const root = path.resolve(__dirname, '..');
+    const found: string[] = [];
+    const walk = (dir: string): void => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) { if (e.name !== '__tests__' && e.name !== 'node_modules') walk(p); continue; }
+        if (/\.(ts|cts)$/.test(e.name) && fs.readFileSync(p, 'utf-8').includes('saveServerOwnedFields')) found.push(path.relative(root, p).split(path.sep).join('/'));
+      }
+    };
+    walk(root);
+    expect(found.sort()).toEqual(['debateIO.ts', 'ipc/debateLeadImageHandler.ts']);
+  });
+
+  it('the renderer-facing save channel (debateHandlers) calls only saveDebateSession', () => {
+    const src = fs.readFileSync(path.resolve(__dirname, '../ipc/debateHandlers.ts'), 'utf-8');
+    expect(src).toContain('saveDebateSession(');
+    expect(src).not.toContain('saveServerOwnedFields');
+  });
+});

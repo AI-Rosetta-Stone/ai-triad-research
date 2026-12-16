@@ -24,7 +24,7 @@ import { leadImagePickInput, pickAndStoreLeadImage, type LeadImageFetch, type Le
 import type { LeadImage, LeadImageAttempt } from '../../../../lib/debate/leadImageCredit.js';
 import { fetchUrlForPromptBinary } from '../../../../lib/url-fetch/fetchUrlForPrompt.js';
 import { validateLeadImage } from '../../../../lib/debate/leadImageCredit.js';
-import { loadDebateSession, saveDebateSession } from '../debateIO.js';
+import { loadDebateSession, saveServerOwnedFields } from '../debateIO.js';
 import { getDataRootPath } from '../fileIO.js';
 import { createDesktopLeadImageStore, createDesktopLeadImageWriter } from '../leadImageStore.js';
 import { trustedHandle } from './trustedHandle.js';
@@ -58,7 +58,8 @@ export interface PickAnswer { lead_image?: LeadImage; lead_image_attempt: LeadIm
 
 export interface PickDeps {
   load(id: string): Promise<unknown>;
-  save(session: unknown): Promise<void>;
+  /** Main's own write of the two server-owned fields (debateIO.saveServerOwnedFields): true when written, false when a record already existed. */
+  writeFields(debateId: string, fields: Record<string, unknown>): Promise<boolean>;
   fetch: LeadImageFetch;
   store: LeadImageStoreWrite;
   now?: () => Date;
@@ -81,12 +82,9 @@ export async function pickDebateLeadImage(debateId: unknown, deps: PickDeps): Pr
     const input = leadImagePickInput(await deps.load(debateId) as PickableDebate);
     if (!input || input.debateId !== debateId) return null;
     const result = await pickAndStoreLeadImage({ fetch: deps.fetch, store: deps.store, ...(deps.now ? { now: deps.now } : {}), warn }, input);
-    // Re-read the stored debate: the pick took seconds, and a save may have landed meanwhile. Write only our two fields into the fresh copy.
-    const fresh = await deps.load(debateId) as PickableDebate & Record<string, unknown>;
-    if (fresh.lead_image !== undefined || fresh.lead_image_attempt !== undefined) return null; // someone else got there first
-    if (result.lead_image) fresh.lead_image = result.lead_image;
-    fresh.lead_image_attempt = result.attempt;
-    await deps.save(fresh);
+    // The write re-reads the stored debate under the write lock and skips when a record appeared while the pick ran (a save may also have landed: only our two fields are written).
+    const fields: Record<string, unknown> = { lead_image_attempt: result.attempt, ...(result.lead_image ? { lead_image: result.lead_image } : {}) };
+    if (!await deps.writeFields(debateId, fields)) return null;
     return { ...(result.lead_image ? { lead_image: result.lead_image } : {}), lead_image_attempt: result.attempt };
   } finally {
     inFlight.delete(debateId);
@@ -98,7 +96,7 @@ export function registerDebateLeadImageHandler(): void {
   trustedHandle('pick-debate-lead-image', (_event, debateId: unknown) => {
     const debatesDir = path.join(getDataRootPath(), 'debates');
     return pickDebateLeadImage(debateId, {
-      load: loadDebateSession, save: (session) => saveDebateSession(session, 'pick-debate-lead-image'),
+      load: loadDebateSession, writeFields: (id, fields) => saveServerOwnedFields(id, fields, 'pick-debate-lead-image'),
       fetch: guardedLeadImageFetch, store: createDesktopLeadImageWriter(debatesDir),
     });
   });

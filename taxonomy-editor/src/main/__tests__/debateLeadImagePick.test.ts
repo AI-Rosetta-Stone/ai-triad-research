@@ -12,7 +12,7 @@ import path from 'path';
 
 const h = vi.hoisted(() => ({ handlers: new Map<string, (...a: unknown[]) => unknown>(), root: '' }));
 vi.mock('electron', () => ({ ipcMain: { handle: (ch: string, fn: (...a: unknown[]) => unknown) => { h.handlers.set(ch, fn); } } }));
-vi.mock('../debateIO.js', () => ({ loadDebateSession: async () => null, saveDebateSession: async () => undefined }));
+vi.mock('../debateIO.js', () => ({ loadDebateSession: async () => null, saveServerOwnedFields: async () => false }));
 vi.mock('../fileIO.js', () => ({ getDataRootPath: (): string => h.root }));
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: () => undefined }) }));
 
@@ -44,7 +44,12 @@ let fetched: string[];
 let storeError: Error | null;
 const deps = (over: Partial<PickDeps> = {}): PickDeps => ({
   load: async () => (stored === null ? Promise.reject(new Error(`Debate session not found: ${ID}`)) : JSON.parse(JSON.stringify(stored))),
-  save: async (s) => { saves.push(s); stored = JSON.parse(JSON.stringify(s)); },
+  // mirrors debateIO.saveServerOwnedFields: only the given fields, only when none of the four is stored yet
+  writeFields: async (_id, fields) => {
+    const owned = ['lead_image', 'lead_image_attempt', 'round_titles', 'round_titles_attempt'];
+    if (!stored || owned.some(f => stored![f] !== undefined)) return false;
+    saves.push(fields); stored = { ...stored, ...JSON.parse(JSON.stringify(fields)) }; return true;
+  },
   fetch: async (url) => {
     fetched.push(url);
     return url.startsWith('https://api.openverse.org/') ? { ok: true, bytes: new TextEncoder().encode(reply), finalUrl: url } : { ok: true, bytes: png(1200, 600), finalUrl: url };
@@ -113,18 +118,13 @@ describe('pickDebateLeadImage', () => {
     expect(stored?.lead_image_attempt).toMatchObject({ outcome: 'fetch-failed' });
   });
 
-  it('writes into a fresh re-read of the debate, keeping what a save changed meanwhile', async () => {
-    let loads = 0;
-    const d = deps({ load: async () => { loads++; return loads === 1 ? JSON.parse(JSON.stringify(due())) : { ...due(), title: 'renamed meanwhile' }; } });
-    await pickDebateLeadImage(ID, d);
-    expect((saves[0] as { title: string }).title).toBe('renamed meanwhile');
+  it('writes ONLY its two fields (writeFields gets nothing else)', async () => {
+    await pickDebateLeadImage(ID, deps());
+    expect(Object.keys(saves[0] as object).sort()).toEqual(['lead_image', 'lead_image_attempt']);
   });
 
-  it('writes nothing when the debate got a record while the pick ran', async () => {
-    let loads = 0;
-    const d = deps({ load: async () => { loads++; return loads === 1 ? due() : due({ lead_image_attempt: { at: 'x', outcome: 'no-match' } }); } });
-    expect(await pickDebateLeadImage(ID, d)).toBeNull();
-    expect(saves).toEqual([]);
+  it('answers null when the debate got a record while the pick ran (writeFields refuses)', async () => {
+    expect(await pickDebateLeadImage(ID, deps({ writeFields: async () => false }))).toBeNull();
   });
 
   it('rejects a non-string id and an unknown debate', async () => {
