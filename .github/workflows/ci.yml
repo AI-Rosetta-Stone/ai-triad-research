@@ -9,7 +9,8 @@
 # ── continue-on-error flip taxonomy ──
 # FLIPPED — enforcing now (continue-on-error removed):
 #   quality-gates (t/1292; .ts/.tsx LOC moved to ESLint max-lines per ADR-007, t/1692)
-#   doc-accuracy  doc-link steps (t/2093; repo at zero dead links after t/2092)
+#   doc-accuracy  doc-link steps (t/2093; repo at zero dead links after t/2092). The job is in ci-gate's needs
+#                 since t/2313: before that its red result was read by nothing, so #7541 merged with 9 dead links.
 #   license-notices staleness (t/2920; ≥1 green warn cycle + platform-determinism fixed)
 #   test-electron  Required scripts present + TypeScript check (renderer) (t/3897; 8-day warn
 #                  cycle 2026-10-04 to 2026-10-12, zero failure annotations; --if-present also
@@ -4942,7 +4943,7 @@ jobs:
 
   ci-gate:
     name: ci-gate
-    needs: [changes, test-powershell, test-electron, test-electron-vitest, test-electron-coverage, test-container, python-embed-smoke, test-python, lib-lint, renderer-tsc, contrast-check, test-server-prod-config, workflow-lint, render-smoke, embedding-onnx-equivalence, complexity-budget, gate-self-health, fast-checks]
+    needs: [changes, test-powershell, test-electron, test-electron-vitest, test-electron-coverage, test-container, python-embed-smoke, test-python, lib-lint, renderer-tsc, contrast-check, test-server-prod-config, workflow-lint, render-smoke, embedding-onnx-equivalence, complexity-budget, gate-self-health, fast-checks, doc-accuracy]
     # ── never-gating jobs and the merge queue ──
     # Eight jobs are deliberately NOT in the needs above, so their result cannot hold a
     # merge-queue batch back: verify-config, dependency-audit, packed-extract-check,
@@ -5051,7 +5052,7 @@ jobs:
         if: always() && github.event_name == 'merge_group'
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
-          JOB_FAMILIES: '{"test-powershell":["powershell"],"test-electron":["electron"],"test-electron-vitest":["electron"],"test-electron-coverage":["electron"],"test-container":["container"],"python-embed-smoke":["embed-models"],"test-python":["python"],"lib-lint":["lib"],"renderer-tsc":["electron","lib"],"contrast-check":["electron"],"test-server-prod-config":["container"],"workflow-lint":[],"render-smoke":["electron"],"embedding-onnx-equivalence":["embeddings"],"complexity-budget":["powershell"],"gate-self-health":[],"fast-checks":[]}'
+          JOB_FAMILIES: '{"test-powershell":["powershell"],"test-electron":["electron"],"test-electron-vitest":["electron"],"test-electron-coverage":["electron"],"test-container":["container"],"python-embed-smoke":["embed-models"],"test-python":["python"],"lib-lint":["lib"],"renderer-tsc":["electron","lib"],"contrast-check":["electron"],"test-server-prod-config":["container"],"workflow-lint":[],"render-smoke":["electron"],"embedding-onnx-equivalence":["embeddings"],"complexity-budget":["powershell"],"gate-self-health":[],"fast-checks":[],"doc-accuracy":[]}'
         run: |
           node -e '
             const needs = JSON.parse(process.env.NEEDS_JSON);
