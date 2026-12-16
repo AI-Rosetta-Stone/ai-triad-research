@@ -151,6 +151,20 @@ describe('runTurnPipeline DRAFT: retries', () => {
     expect((drafts(result)[0].work_product as { statement?: string }).statement).toBeUndefined();
     expect(logs().some((l) => l.includes('salvaged'))).toBe(false);
   });
+
+  // Debate Engine p/396#92: salvage runs only after a parse failure.
+  it('a reply over 100 characters that parses as JSON but has no statement is not salvaged, even with prose before the JSON', async () => {
+    const { statement: _s, ...noStatement } = SPECIFIC_DRAFT as Record<string, unknown>;
+    for (const raw of [JSON.stringify(noStatement), `Here is the draft you asked for, written to the schema in the instructions:\n${JSON.stringify(noStatement)}`]) {
+      (console.log as unknown as { mockClear: () => void }).mockClear();
+      expect(raw.length).toBeGreaterThan(100);
+      const result = await runTurnPipeline(frozenInput(), withDraftSeq([raw, JSON.stringify(SPECIFIC_DRAFT), JSON.stringify(SPECIFIC_DRAFT)]));
+      const d = drafts(result)[0];
+      expect(d.parse_error).toBeUndefined();
+      expect((d.work_product as { statement?: string }).statement).toBeUndefined();
+      expect(logs().some((l) => l.includes('salvaged'))).toBe(false);
+    }
+  });
 });
 
 describe('runTurnPipeline DRAFT: move consistency and target backfill', () => {

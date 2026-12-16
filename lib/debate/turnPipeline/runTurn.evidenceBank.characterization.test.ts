@@ -235,3 +235,59 @@ describe('runTurnPipeline: EVIDENCE and BANK log lines, guards and scope inputs'
     expect(draftPrompt(gen)).toContain(`\n\n${withPrior}\n\nRespond ONLY with a JSON`);
   });
 });
+
+// Quality p/375#137: gaps the original code already had, pinned before the next slice.
+describe('runTurnPipeline: EVIDENCE and BANK scope gaps', () => {
+  const logs = (): string[] => (console.log as unknown as { mock: { calls: unknown[][] } }).mock.calls.map((c) => String(c[0]));
+
+  it('the selected key points\' documents are in the evidence tier of the scoped bank, ahead of the prior refs', async () => {
+    const index: SourceEvidenceIndex = { [NODE]: { facts: [fact('doc-a', 1)], keyPoints: [kp('doc-k', 1)] }, [OTHER]: { facts: [fact('doc-p', 6)], keyPoints: [] } };
+    const titles = { 'doc-a': 'Alpha Report', 'doc-k': 'Kilo Review', 'doc-p': 'Papa Survey' } as unknown as TurnPipelineInput['docTitles'];
+    const gen = planWith([NODE]);
+    await runTurnPipeline(makeBaseInput({ sourceEvidenceIndex: index, docTitles: titles, priorRefs: [OTHER] }), gen);
+    const ev = retrieveSourceEvidence([NODE], 'accelerationist', index, 3, 2, titles);
+    expect(ev.keyPoints.map((k) => k.doc_id)).toEqual(['doc-k']);
+    const full = buildCitationBank(index, docMetaOf(titles), undefined);
+    const scope = { priorCitedDocIds: new Set(['doc-p']), targetNodeIds: [NODE], evidenceIndex: index };
+    const withKp = buildScopedCitationBank(full, { ...scope, evidenceDocIds: new Set(['doc-a', 'doc-k']) });
+    const factsOnly = buildScopedCitationBank(full, { ...scope, evidenceDocIds: new Set(['doc-a']) });
+    expect(withKp.map((e) => e.doc_id)).toEqual(['doc-a', 'doc-k', 'doc-p']);
+    expect(factsOnly.map((e) => e.doc_id)).toEqual(['doc-a', 'doc-p', 'doc-k']);
+    expect(draftPrompt(gen)).toContain(`\n\n${formatCitationBank(withKp)}\n\nRespond ONLY with a JSON`);
+  });
+
+  it('the plan\'s target nodes reach the scoped bank: their unselected documents fill the buffer tier', async () => {
+    const index: SourceEvidenceIndex = { [NODE]: { facts: [fact('doc-a', 1), fact('doc-b', 2), fact('doc-c', 3), fact('doc-d', 4), fact('doc-h', 5)], keyPoints: [] } };
+    const titles = { 'doc-a': 'Alpha Report', 'doc-b': 'Beta Study', 'doc-c': 'Gamma Brief', 'doc-d': 'Delta Memo', 'doc-h': 'Hotel Audit' } as unknown as TurnPipelineInput['docTitles'];
+    const gen = planWith([NODE]);
+    await runTurnPipeline(makeBaseInput({ sourceEvidenceIndex: index, docTitles: titles }), gen);
+    const ev = retrieveSourceEvidence([NODE], 'accelerationist', index, 3, 2, titles);
+    const full = buildCitationBank(index, docMetaOf(titles), undefined);
+    const evidenceDocIds = new Set(ev.facts.map((f) => f.doc_id));
+    expect(evidenceDocIds.size).toBe(3);
+    const withTargets = buildScopedCitationBank(full, { evidenceDocIds, priorCitedDocIds: undefined, targetNodeIds: [NODE], evidenceIndex: index });
+    const withoutTargets = buildScopedCitationBank(full, { evidenceDocIds, priorCitedDocIds: undefined, targetNodeIds: undefined, evidenceIndex: index });
+    expect(withTargets).toHaveLength(5);
+    expect(withoutTargets).toHaveLength(3);
+    expect(draftPrompt(gen)).toContain(`\n\n${formatCitationBank(withTargets)}\n\nRespond ONLY with a JSON`);
+  });
+
+  it('a retrieval with an empty formatted block puts no block in the prompt and pushes no evidence diagnostic', async () => {
+    const index: SourceEvidenceIndex = { [NODE]: { facts: [], keyPoints: [] } };
+    const gen = planWith([NODE]);
+    const result = await runTurnPipeline(makeBaseInput({ sourceEvidenceIndex: index }), gen);
+    expect(logs()).toContain('[pipeline] EVIDENCE retrieved: 0 facts, 0 keyPoints, block=0 chars');
+    expect(recs('turn.evidence')).toHaveLength(1);
+    expect(result.evidenceBlock).toBe('');
+    expect(result.stage_diagnostics.some((d) => d.stage === 'evidence')).toBe(false);
+    expect(draftPrompt(gen)).not.toContain('You MUST cite at least one source');
+  });
+
+  it('the bank event estimates the tokens saved as 25 per entry left out of the scoped bank', async () => {
+    await runTurnPipeline(makeBaseInput({ sourceEvidenceIndex: INDEX, docTitles: TITLES }), planWith([NODE]));
+    const [event] = recs('turn.citation_bank') as Array<{ data: { scoped_entries: number; full_entries: number; tokens_saved_est: number } }>;
+    // INDEX's OTHER node (doc-f, doc-g) is neither a target nor a prior ref, so the scope leaves it out.
+    expect(event.data.full_entries - event.data.scoped_entries).toBe(2);
+    expect(event.data.tokens_saved_est).toBe(50);
+  });
+});
