@@ -16,7 +16,7 @@ vi.mock('../logger.js', () => ({ log: { api: { warn: vi.fn(), info: vi.fn(), err
 
 import { planLeadImageQuery, buildPhraseCallDeps } from '../ai/leadImageQueryPhrasing.js';
 import { LEAD_IMAGE_QUERY_MAX_COST_USD } from '../../../../lib/debate/leadImagePhrases.js';
-import { getConfig } from '../runtimeConfig.js';
+import { getConfig, validateAndMerge } from '../runtimeConfig.js';
 
 beforeEach(() => { gen.calls.length = 0; });
 
@@ -53,6 +53,15 @@ describe('buildPhraseCallDeps', () => {
 describe('the budget config and the hosted wiring', () => {
   it('the defaults are $0.50 a day and 20 calls a user a day (PI D-188)', () => {
     expect(getConfig().leadImageQuery).toEqual({ perUserPerDay: 20, dailyUsdCap: 0.5 });
+  });
+  it('a config edit cannot lift the $0.50 a day ceiling (PI D-188): above it the value is refused and the default stays; at it is accepted', () => {
+    const over = validateAndMerge({ leadImageQuery: { dailyUsdCap: 1 } }, getConfig());
+    expect(over.config.leadImageQuery.dailyUsdCap).toBe(0.5);
+    expect(over.errors.join(' ')).toContain('leadImageQuery.dailyUsdCap');
+    const at = validateAndMerge({ leadImageQuery: { dailyUsdCap: 0.5, perUserPerDay: 5 } }, getConfig());
+    expect(at.errors).toEqual([]);
+    expect(at.config.leadImageQuery).toEqual({ perUserPerDay: 5, dailyUsdCap: 0.5 });
+    expect(validateAndMerge({ leadImageQuery: { dailyUsdCap: 0.25 } }, getConfig()).config.leadImageQuery.dailyUsdCap).toBe(0.25);
   });
   it('the hosted trigger reaches the phrase call only through the budgeted pick, with its own budget instance', () => {
     const src = fs.readFileSync(path.resolve(__dirname, '../leadImageTriggerHosted.ts'), 'utf-8');

@@ -665,7 +665,7 @@ export function validateAndMerge(raw: unknown, defaults: RuntimeConfig): { confi
     },
     leadImageQuery: {
       perUserPerDay: vNum(leadImageQuery.perUserPerDay, defaults.leadImageQuery.perUserPerDay, { min: 1, max: 1_000, integer: true }, 'leadImageQuery.perUserPerDay', errors),
-      dailyUsdCap: vNum(leadImageQuery.dailyUsdCap, defaults.leadImageQuery.dailyUsdCap, { min: 0.01, max: 1_000 }, 'leadImageQuery.dailyUsdCap', errors),
+      dailyUsdCap: vNum(leadImageQuery.dailyUsdCap, defaults.leadImageQuery.dailyUsdCap, { min: 0.01, max: 0.5 } /* PI D-188: $0.50 a day is the ceiling; a config edit cannot lift it */, 'leadImageQuery.dailyUsdCap', errors),
     },
     home: {
       synthesisDebateId: vDebateId(home.synthesisDebateId, defaults.home.synthesisDebateId, true, 'home.synthesisDebateId', errors),
