@@ -102,7 +102,9 @@ function Get-Situation {
     $SitData = Get-Content -Raw -LiteralPath $SitPath | ConvertFrom-Json
 
     # POV camp -> node id-prefix (how the UI derives per-camp supporting evidence).
-    $CampPrefix = @{ accelerationist = 'acc-'; safetyist = 'saf-'; skeptic = 'skp-' }
+    # t/1973 slice 19: from the active topic's manifest (the built-in AI pack gives the same three). The Acc/Saf/Skp EvidenceCount properties below are the command's
+    # output contract and stay as they are (a topic-neutral shape is a Platform Architect question).
+    $CampPrefix = (Get-TopicNodePrefixMap).PrefixByPov
 
     $Results = [System.Collections.Generic.List[PSObject]]::new()
 
