@@ -35,8 +35,9 @@ $CapMinutes = 20
 $clock = [System.Diagnostics.Stopwatch]::StartNew()
 
 function Get-RoleCount([string]$ObjectId) {
-    $n = az role assignment list --assignee $ObjectId --all --query 'length(@)' -o tsv --only-show-errors
-    return [int]$n
+    # No JMESPath parentheses in the query: az.cmd under cmd.exe mangles them ('-o was unexpected', first run 12-16 18:14Z).
+    $ids = @(az role assignment list --assignee $ObjectId --all --query '[].name' -o tsv --only-show-errors | Where-Object { $_ })
+    return $ids.Count
 }
 
 $sub = az account show --query id -o tsv --only-show-errors
@@ -93,7 +94,8 @@ try {
 finally {
     if ($granted) {
         az role assignment delete --assignee $me --role 'Storage Blob Data Reader' --scope $scope --only-show-errors 2>$null
-        $left = az role assignment list --assignee $me --scope $scope --query "length([?ends_with(scope,'/containers/$Container')])" -o tsv --only-show-errors
+        $scopes = @(az role assignment list --assignee $me --scope $scope --query '[].scope' -o tsv --only-show-errors | Where-Object { $_ })
+        $left = @($scopes | Where-Object { $_ -like "*/containers/$Container" }).Count
         Write-Host "REMOVED: assignments left at the user-content container scope = $left"
     }
     Write-Host "AFTER: role assignments for this sign-in = $(Get-RoleCount $me)"
