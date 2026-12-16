@@ -64,6 +64,17 @@ describe('read-time projection of stored community items (t/940)', () => {
     expect(JSON.stringify(item)).not.toMatch(/PRIVATE_/);
   });
 
+  it('every topic key the public views read survives projection (title, description, refined, scope, clauses)', async () => {
+    const topic = { original: 'Q', refined: 'R', final: 'F', title: 'T', description: 'D', title_provenance: 'ai-drafted', scope: 'S', clauses: ['c1', 'c2'] };
+    put('debates', 'debate-', 'd5', {
+      id: 'd5', title: 'T', created_at: 'a', updated_at: 'b', phase: 'complete', transcript: [],
+      topic: { ...topic, background: 'PRIVATE_BG', title_model: 'PRIVATE_TITLE_MODEL' },
+      community_metadata: META,
+    });
+    const item = await loadCommunityItem('debates', 'd5') as { topic: Record<string, unknown> };
+    expect(item.topic).toEqual(topic);
+  });
+
   it('a stored topic key outside the allowlist is dropped (t/2150 follow-up)', async () => {
     put('debates', 'debate-', 'd4', {
       id: 'd4', title: 'T', created_at: 'a', updated_at: 'b', phase: 'complete', transcript: [],
