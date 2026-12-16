@@ -177,14 +177,22 @@ describe('the lead image trigger is told after a client save succeeded (t/2279)'
   it('PUT: once, with the debate id and nothing else, after the save', async () => {
     await put({ id: 'd1', title: 'client title' });
     expect(after).toHaveBeenCalledTimes(1);
-    expect(after).toHaveBeenCalledWith('d1');
+    expect(after).toHaveBeenCalledWith('d1', false); // the body carries no synthesis (t/2296 item 2)
     expect(h.saved).toHaveLength(1);
   });
 
   it('PATCH: once, with the debate id of the delta', async () => {
     await patch({ debateId: 'd1', baseVersion: 3, newTranscriptEntries: [], changedFields: { title: 'T2' } });
     expect(after).toHaveBeenCalledTimes(1);
-    expect(after).toHaveBeenCalledWith('d1');
+    expect(after).toHaveBeenCalledWith('d1', false);
+  });
+
+  it('a body that carries a synthesis tells the trigger so (PUT transcript, PATCH newTranscriptEntries)', async () => {
+    const synth = { speaker: 'system', metadata: { synthesis: { cruxes: [] } } };
+    await put({ id: 'd1', transcript: [synth] });
+    expect(after).toHaveBeenLastCalledWith('d1', true);
+    await patch({ debateId: 'd1', baseVersion: 3, newTranscriptEntries: [synth], changedFields: {} });
+    expect(after).toHaveBeenLastCalledWith('d1', true);
   });
 
   it('a save that FAILS never reaches the trigger (PUT and PATCH)', async () => {
