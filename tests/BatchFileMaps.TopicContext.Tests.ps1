@@ -23,7 +23,7 @@ BeforeAll {
     function script:Get-RenamedPack {
         $m = script:Get-Pack
         $names = @('red', 'blue', 'green')
-        for ($i = 0; $i -lt 3; $i++) { $m['camps'][$i]['key'] = $names[$i]; $m['camps'][$i]['taxonomyFile'] = "$($names[$i]).json"; $m['camps'][$i]['label'] = $names[$i].ToUpper() }
+        for ($i = 0; $i -lt 3; $i++) { $m['camps'][$i]['key'] = $names[$i]; $m['camps'][$i]['taxonomyFile'] = "$($names[$i])-camp.json"; $m['camps'][$i]['label'] = $names[$i].ToUpper() }
         $m['situations']['file'] = 'rooms.json'
         $m
     }
@@ -53,7 +53,7 @@ Describe 'the camp-file lists of the batch commands (t/1973 slice 14)' -Tag 'uni
                     $ai = @(& $ask)
                     @{ New = ($new -join '|'); Ai = ($ai -join '|') }
                 }
-                $r.New | Should -BeLike '*red.json*blue.json*green.json*'
+                $r.New | Should -BeLike '*red-camp.json*blue-camp.json*green-camp.json*'
                 $r.New | Should -Not -BeLike '*rooms.json*'
                 $r.Ai | Should -BeLike '*accelerationist.json*safetyist.json*skeptic.json*'
                 $r.Ai | Should -Not -BeLike '*situations.json*'
@@ -70,6 +70,26 @@ Describe 'the camp-file lists of the batch commands (t/1973 slice 14)' -Tag 'uni
                 }
                 $msg | Should -BeLike '*topic.json*'
             }
+        }
+    }
+
+    Context 'Invoke-DebateGroundingBatch camp names' {
+        It 'the camp it puts in each prompt is the manifest key, not the file name' {
+            $root = script:New-Dir
+            script:Write-Topic $root (script:Get-RenamedPack)
+            $tax = script:New-Dir
+            foreach ($k in 'red', 'blue', 'green') {
+                [System.IO.File]::WriteAllText((Join-Path $tax "$k-camp.json"), ('{"nodes":[{"id":"x-beliefs-001","label":"L","description":"A description that is long enough to be processed."}]}'), [System.Text.UTF8Encoding]::new($false))
+            }
+            $camps = InModuleScope AITriad -Parameters @{ R = $root; T = $tax } { param($R, $T)
+                $script:TopicManifestReadCache = @{}
+                $script:Camps = [System.Collections.Generic.List[string]]::new()
+                Mock Get-DataRoot { $R }
+                Mock Get-Prompt { $script:Camps.Add([string]$Replacements['CAMP']); 'prompt' }
+                $null = Invoke-DebateGroundingBatch -TaxonomyPath $T -WhatIf 6>$null 3>$null
+                @($script:Camps)
+            }
+            $camps | Should -Be @('red', 'blue', 'green')
         }
     }
 
@@ -103,8 +123,8 @@ Describe 'the camp-file lists of the batch commands (t/1973 slice 14)' -Tag 'uni
             $root = script:New-Dir
             script:Write-Topic $root (script:Get-RenamedPack)
             $r = script:Get-BatchMap $root
-            $r.Files | Should -Be @('red.json', 'blue.json', 'green.json', 'rooms.json')
-            $r.Map | Should -Be @('red.json=red', 'blue.json=blue', 'green.json=green', 'rooms.json=red,blue,green,situations')
+            $r.Files | Should -Be @('red-camp.json', 'blue-camp.json', 'green-camp.json', 'rooms.json')
+            $r.Map | Should -Be @('red-camp.json=red', 'blue-camp.json=blue', 'green-camp.json=green', 'rooms.json=red,blue,green,situations')
         }
         It 'it REFUSES on an invalid topic.json' {
             $bad = script:New-Dir
