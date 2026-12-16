@@ -544,6 +544,19 @@ function parseStoredForCarryOver(content: string, debateId: string): unknown {
   }
 }
 
+/** How old a `fetch-failed` lead image attempt must be before it counts as stale (lib/debate leadImagePickInput treats it as due again at 24 h). */
+const STALE_FETCH_FAILED_MS = 24 * 60 * 60 * 1000;
+
+/** True only for the `lead_image_attempt` field of a debate that has NO `lead_image` and whose stored attempt is a `fetch-failed` one of 24 h or more. Never a `lead_image`, never `no-match`, `stored` or `disabled`. */
+export function isStaleFetchFailedAttempt(field: string, stored: Record<string, unknown>, now: number = Date.now()): boolean {
+  if (field !== 'lead_image_attempt' || stored.lead_image !== undefined) return false;
+  const a = stored.lead_image_attempt;
+  if (a === null || typeof a !== 'object' || Array.isArray(a)) return false;
+  const { outcome, at } = a as { outcome?: unknown; at?: unknown };
+  const t = typeof at === 'string' ? Date.parse(at) : NaN;
+  return outcome === 'fetch-failed' && Number.isFinite(t) && now - t >= STALE_FETCH_FAILED_MS;
+}
+
 export type ServerOwnedFieldValues = Partial<Record<(typeof SERVER_OWNED_DEBATE_FIELDS)[number], unknown>>;
 
 /**
@@ -572,7 +585,8 @@ export async function saveServerOwnedFields(
     const currentVersion = typeof stored._saveVersion === 'number' ? stored._saveVersion : 0;
     if (attempt === 1 && currentVersion !== expectedVersion) throw debateVersionConflict(debateId, currentVersion);
     // The retry recheck (t/2296 item 10): after a lost race, a field another pass wrote in between is kept, never overwritten; nothing left to write means no write.
-    const toWrite = SERVER_OWNED_DEBATE_FIELDS.filter(f => fields[f] !== undefined && (attempt === 1 || stored[f] === undefined));
+    // t/2365: the one thing a retry may replace is a STALE `fetch-failed` attempt (24 h or more old, no image stored): lib treats it as due again, so a new attempt or image must be able to follow it.
+    const toWrite = SERVER_OWNED_DEBATE_FIELDS.filter(f => fields[f] !== undefined && (attempt === 1 || stored[f] === undefined || isStaleFetchFailedAttempt(f, stored)));
     if (toWrite.length === 0) {
       log.server.warn({ debateId }, 'Server-owned fields already present after a lost race: nothing to write (t/2296)');
       return { newVersion: currentVersion };
