@@ -50,6 +50,7 @@ import { StatementHowLayout } from './StatementHowLayout';
 import { goToClaim } from './claimJump';
 import { StatementTierPills, type SetEntryDisplayTier } from './StatementTierPills';
 import { CollapsedModeLine, CollapsedOverrideDot } from './CollapsedModeLine';
+import { StatementSourcesLine } from './StatementSourcesLine';
 import { StructuredBrief, ReadMoreLink, HeaderTurnSymbols, structuredBriefOf, structuredBriefText, collapsedClaimOf } from './StatementBrief';
 import { useTurnCollapsed } from './turnCollapse';
 import { findingOf, pointsOf, limitOf, collapsedFindingOf } from './factCheckView';
@@ -973,6 +974,7 @@ export function StatementCard({ entry, statementId, findQuery = '', matchOffset 
             entryIndex={deleteIndex}
             totalEntries={deleteTotal}
           />
+          <StatementSourcesLine entry={entry} />
           <StatementBody
             entry={entry}
             activeDebate={activeDebate}

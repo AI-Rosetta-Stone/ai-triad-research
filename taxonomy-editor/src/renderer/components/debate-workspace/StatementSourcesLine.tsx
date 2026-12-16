@@ -1,0 +1,72 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/2333 (docs/ux/debate-evidence-line.md §1): under an expanded statement's claim, one muted line `Sources: 5 offered, 2 cited` that opens a per-document list.
+// A row's title opens that document's card (title, and Open document or Search for it). No line when the entry has no evidence stage.
+
+import { useId, useMemo, useState } from 'react';
+import { api } from '@bridge';
+import { searchUrlFor, type FactSourceView } from '../analysis/factSourceCardModel';
+import { useDebateStore } from '../../hooks/useDebateStore';
+import type { TranscriptEntry } from '@lib/debate/types';
+import { citedDocIds, countsOf, offeredDocsOf, sourcesLineText, type DocMetaLike, type OfferedDoc } from './sourcesOfferedCited';
+import './StatementSourcesLine.css';
+
+type StageList = Parameters<typeof offeredDocsOf>[0];
+
+/** The offered docs and cited ids of one entry, from the active debate's saved diagnostics and doc_meta. */
+export function useEntrySources(entry: TranscriptEntry): { offered: OfferedDoc[]; cited: string[] } {
+  const stages = useDebateStore(s => s.activeDebate?.diagnostics?.entries?.[entry.id]?.stage_diagnostics) as StageList;
+  const docMeta = useDebateStore(s => (s.activeDebate as { doc_meta?: Record<string, DocMetaLike | string> } | null)?.doc_meta);
+  return useMemo(() => {
+    const offered = offeredDocsOf(stages, docMeta);
+    return { offered, cited: citedDocIds(offered, entry.content ?? '', stages) };
+  }, [stages, docMeta, entry.content]);
+}
+
+const view = (doc: OfferedDoc): FactSourceView => ({
+  title: doc.title, titleIsSlug: doc.idLike, authors: [], date: '', type: '', summary: null, url: doc.url, urlRejected: false,
+});
+
+/** The card a row opens: the title, then one primary action chosen by the data (Open document when a URL is stored, else Search). */
+export function SourceDocCard({ doc, id }: { doc: OfferedDoc; id: string }) {
+  const v = view(doc);
+  return (
+    <div className="sources-doc-card" id={id}>
+      <div className="sources-doc-card-title">{doc.title}</div>
+      {doc.url
+        ? <button type="button" className="sources-doc-btn" onClick={() => { void api.openExternal(doc.url!); }}>Open document <span aria-hidden="true">{'↗'}</span></button>
+        : <button type="button" className="sources-doc-btn" onClick={() => { void api.openExternal(searchUrlFor(v)); }}>Search for it <span aria-hidden="true">{'↗'}</span></button>}
+      {!doc.url && <div className="sources-doc-note">No link is stored for this document. The search opens in your browser.</div>}
+    </div>
+  );
+}
+
+function SourceRow({ doc, cited }: { doc: OfferedDoc; cited: boolean }) {
+  const [open, setOpen] = useState(false);
+  const cardId = useId();
+  return (
+    <li className="sources-row">
+      <button type="button" className="sources-row-title" aria-expanded={open} aria-controls={open ? cardId : undefined} onClick={() => setOpen(o => !o)}>{doc.title}</button>
+      {cited && <span className="sources-cited-chip">Cited</span>}
+      {doc.idLike && <span className="sources-row-note">title not recorded</span>}
+      {open && <SourceDocCard doc={doc} id={cardId} />}
+    </li>
+  );
+}
+
+export function StatementSourcesLine({ entry }: { entry: TranscriptEntry }) {
+  const { offered, cited } = useEntrySources(entry);
+  const [open, setOpen] = useState(false);
+  const listId = useId();
+  const text = sourcesLineText(countsOf(offered, cited));
+  if (!text) return null;
+  const citedSet = new Set(cited);
+  const rows = [...offered.filter(d => citedSet.has(d.docId)), ...offered.filter(d => !citedSet.has(d.docId))];
+  return (
+    <div className="sources-line" onKeyDown={e => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); } }}>
+      <button type="button" className="sources-line-btn" aria-expanded={open} aria-controls={open ? listId : undefined} onClick={() => setOpen(o => !o)}>{text}</button>
+      {open && <ul className="sources-list" id={listId}>{rows.map(d => <SourceRow key={d.docId} doc={d} cited={citedSet.has(d.docId)} />)}</ul>}
+    </div>
+  );
+}
