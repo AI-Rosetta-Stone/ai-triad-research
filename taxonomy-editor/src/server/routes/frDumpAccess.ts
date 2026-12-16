@@ -76,8 +76,8 @@ export async function refuseDumpTopicConflict(res: http.ServerResponse, dumpId: 
 }
 
 /** Upload: a dumpId another session already owns, or another topic holds, is refused (409). True when written. */
-export async function refuseForeignDumpUpload(res: http.ServerResponse, dumpId: string, scope?: DumpTopicScope): Promise<boolean> {
-  if (scope && await refuseDumpTopicConflict(res, dumpId, scope)) return true;
+export async function refuseForeignDumpUpload(res: http.ServerResponse, dumpId: string, scope: DumpTopicScope): Promise<boolean> {
+  if (await refuseDumpTopicConflict(res, dumpId, scope)) return true;
   const owner = await dumpOwnerOf(getStateRoot(), dumpId);
   if (owner === undefined || owner === currentDumpOwner()) return false;
   return refuseDumpIdInUse(res, 'dump_id_owned_by_another_session');
@@ -85,9 +85,9 @@ export async function refuseForeignDumpUpload(res: http.ServerResponse, dumpId: 
 
 /** Download: true when the caller may NOT read this dump (caller writes the not-found response). The owner and admins
  *  may; a dump with no recorded owner (pre-t/677) is readable by its dumpId, with a WARN. */
-export async function isForeignDump(dumpId: string, scope?: DumpTopicScope): Promise<boolean> {
+export async function isForeignDump(dumpId: string, scope: DumpTopicScope): Promise<boolean> {
   // t/2164 K3b: a dump under another topic, or one with no stored topic read under a non-default topic, reads exactly like a missing one.
-  if (scope && !dumpTopicVisible((await dumpEntryOf(getStateRoot(), dumpId))?.topic, scope)) return true;
+  if (!dumpTopicVisible((await dumpEntryOf(getStateRoot(), dumpId))?.topic, scope)) return true;
   const owner = await dumpOwnerOf(getStateRoot(), dumpId);
   if (owner === undefined) {
     log.server.warn({ component: 'fr-dump', reason: 'dump_has_no_owner' }, 'Flight-recorder dump has no recorded owner (written before t/677); allowing by dumpId');
@@ -98,7 +98,7 @@ export async function isForeignDump(dumpId: string, scope?: DumpTopicScope): Pro
 
 /** t/677 item 3: every refusal before a paired client dump is written (bad dumpId, anonymous cap, foreign dumpId). True when a
  *  refusal was written. One call from the route keeps the handler inside the complexity budget. */
-export async function refuseDumpUpload(req: http.IncomingMessage, res: http.ServerResponse, dumpId: string, ndjson: string, scope?: DumpTopicScope): Promise<boolean> {
+export async function refuseDumpUpload(req: http.IncomingMessage, res: http.ServerResponse, dumpId: string, ndjson: string, scope: DumpTopicScope): Promise<boolean> {
   if (!isValidDumpId(dumpId)) { error(res, 'dumpId must be a UUID-safe string', 400); return true; }
   if (refuseAnonDumpUpload(req, res, ndjson)) return true;
   return refuseForeignDumpUpload(res, dumpId, scope);

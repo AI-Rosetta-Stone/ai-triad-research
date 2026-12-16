@@ -52,6 +52,11 @@ describe('legacy file dump names', () => {
     expect(legacyDumpTopic(name)).toBe('energy');
     expect(legacyDumpTopic('flight-recorder-2026-12-16T00-00-00.000Z--topic-ai-policy.jsonl')).toBe('ai-policy');
   });
+  it('the dot of .jsonl is a literal dot: a name that only looks like the suffix has no topic', () => {
+    expect(legacyDumpTopic('flight-recorder-1--topic-energyxjsonl')).toBeUndefined();
+    expect(legacyDumpTopic('flight-recorder-1--topic-energyXjsonl')).toBeUndefined();
+    expect(legacyDumpTopic('flight-recorder-1--topic-energy-jsonl')).toBeUndefined();
+  });
   it('a name with no suffix, or a suffix that is not a valid topic id, has no topic (default topic only)', () => {
     expect(legacyDumpTopic('server-flight-recorder-2026-08-28T01-59-20.538Z.jsonl')).toBeUndefined();
     for (const bad of ['--topic-api', '--topic-x', '--topic-UP', '--topic-', '--topic-a_b']) {
@@ -73,13 +78,41 @@ describe('writeDump: the topic of a dump is immutable', () => {
     expect([...h.files.entries()].map(([k, v]) => `${k}=${v}`).sort().join('|')).toBe(before);
     expect((await dumpEntryOf(ROOT, 'imm-2'))?.topic).toBe('energy');
   });
+  it('two first writes of the same dumpId from two topics at the same instant: exactly one wins, and its bytes sit under its own topic', async () => {
+    const results = await Promise.allSettled([
+      writeDump(ROOT, 'client', 'race-1', '{"from":"energy"}\n', 'owner-1', ENERGY),
+      writeDump(ROOT, 'client', 'race-1', '{"from":"ai"}\n', 'owner-2', AI),
+    ]);
+    const won = results.filter(r => r.status === 'fulfilled');
+    expect(won).toHaveLength(1);
+    const winner = results[0].status === 'fulfilled' ? 'energy' : 'ai-policy';
+    expect((await dumpEntryOf(ROOT, 'race-1'))?.topic).toBe(winner);
+    const file = [...h.files.entries()].find(([k]) => k.endsWith('client-race-1.jsonl'));
+    expect(file?.[1]).toContain(winner === 'energy' ? 'energy' : '"ai"');
+    const lost = results.find(r => r.status === 'rejected') as PromiseRejectedResult;
+    expect(lost.reason).toMatchObject({ code: 'dump_topic_mismatch' });
+  });
+  it('the topic is claimed in the index BEFORE the file is written', async () => {
+    let indexTopicAtFileWrite: string | undefined;
+    const realSet = h.files.set.bind(h.files);
+    h.files.set = ((k: string, v: string) => {
+      if (k.endsWith('client-claim-1.jsonl')) {
+        const idx = [...h.files.entries()].find(([p]) => p.endsWith('dumps-index.json'));
+        indexTopicAtFileWrite = idx ? (JSON.parse(idx[1]) as Record<string, { topic?: string }>)['claim-1']?.topic : undefined;
+      }
+      return realSet(k, v);
+    }) as typeof h.files.set;
+    try { await writeDump(ROOT, 'client', 'claim-1', '{"a":1}\n', 'owner-1', ENERGY); } finally { h.files.set = realSet; }
+    expect(indexTopicAtFileWrite).toBe('energy');
+  });
   it('the server half joins the client half under the same topic', async () => {
     await writeDump(ROOT, 'client', 'imm-3', '{"a":1}\n', 'owner-1', ENERGY);
     await writeDump(ROOT, 'server', 'imm-3', '{"b":1}\n', undefined, ENERGY);
     expect((await dumpEntryOf(ROOT, 'imm-3'))?.server).toBeGreaterThan(0);
   });
   it('an entry with no topic can be written only under the default topic, and is then fixed to it', async () => {
-    await writeDump(ROOT, 'client', 'imm-4', '{"a":1}\n', 'owner-1'); // written without a scope: no topic recorded
+    // an entry written before K3b: it has an owner and sizes but no topic
+    h.files.set(`${ROOT}/admin/flight-recorder-dumps/dumps-index.json`, JSON.stringify({ 'imm-4': { ts: Date.now(), client: 5, owner: 'owner-1' } }));
     expect((await dumpEntryOf(ROOT, 'imm-4'))?.topic).toBeUndefined();
     await expect(writeDump(ROOT, 'client', 'imm-4', '{"a":2}\n', 'owner-1', ENERGY)).rejects.toMatchObject({ code: 'dump_topic_mismatch' });
     await writeDump(ROOT, 'client', 'imm-4', '{"a":2}\n', 'owner-1', AI);
@@ -99,6 +132,11 @@ describe('every production caller of writeDump passes the request scope', () => 
     const found = calls(file);
     expect(found.length).toBeGreaterThan(0);
     for (const line of found) expect(line, line).toMatch(/\bscope\b/);
+  });
+  it('scope is required, not optional, on every function that decides who may read or write a dump', () => {
+    for (const file of ['flightRecorderDumps.ts', 'routes/frDumpAccess.ts']) {
+      expect(fs.readFileSync(path.join(root, file), 'utf-8'), file).not.toMatch(/scope[?]: DumpTopicScope/);
+    }
   });
   it('the admin server-dump route refuses a dumpId held by another topic BEFORE it writes', () => {
     const src = fs.readFileSync(path.join(root, 'routes/admin.ts'), 'utf-8');
