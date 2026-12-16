@@ -32,7 +32,7 @@ Each row: title; year (from the metadata date, omitted when unknown, never inven
 
 States:
 - Debate with offered data and cited documents: the panel as above, plus a muted first line `{n} cited of {m} offered`.
-- Debate with citations but no offered data (no diagnostics): the panel lists the cited sources only; no `of {m} offered`. A cited title is recovered from the statement's markdown links (`[title](url)`), the only source left; a plain-text citation with no link cannot be listed (stated in the panel: `Sources named without a link are not listed here.`).
+- Debate with citations but no offered data (no diagnostics): the panel lists the cited sources only; no `of {m} offered`. A cited title is recovered from the statement's markdown links (a markdown link to a URL), the only source left; a plain-text citation with no link cannot be listed (stated in the panel: `Sources named without a link are not listed here.`).
 - No citations at all: the button reads `Sources (0)` with `aria-disabled="true"`, stays focusable and does nothing when pressed; the reason `No sources are cited in this debate` is visible muted text beside it (`--text-xs`, `--text-secondary`) and is also its `aria-describedby`. A native `disabled` is not used: it is not focusable and its title is not read by keyboard or touch. The button is not hidden, so the reader learns the feature exists.
 - Metadata fetch failed for a row: the row keeps its title, with `Details could not be loaded.` and a Retry button (the `FactSourceCard` rule); never shown as "no source".
 
