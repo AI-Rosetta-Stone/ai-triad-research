@@ -12,7 +12,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { IncomingMessage, ServerResponse } from 'http';
 
 const saveDebateSession = vi.fn(async () => undefined);
-vi.mock('../storage/fileIO.js', () => ({ saveDebateSession: (...a: unknown[]) => (saveDebateSession as (...x: unknown[]) => unknown)(...a) }));
+vi.mock('../storage/fileIO.js', () => ({ loadDebateSession: async () => { throw new Error('Debate session not found'); }, saveDebateSession: (...a: unknown[]) => (saveDebateSession as (...x: unknown[]) => unknown)(...a) })); // t/2247: loadDebateSession = the stored debate (a new one is not found)
 vi.mock('../ai/aiBackends.js', () => ({}));
 // t/723: the anonymous Quick Take shape gate runs BEFORE the community guard and the save. Tests about those two bypass it
 // (it has its own tests); one test keeps the real gate to pin the order: an anonymous community body is refused, nothing written.

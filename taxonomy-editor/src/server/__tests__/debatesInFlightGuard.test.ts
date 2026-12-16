@@ -15,6 +15,7 @@ import type { IncomingMessage, ServerResponse } from 'http';
 const saveResolvers: Array<(v?: unknown) => void> = [];
 const saveRejecters: Array<(e: unknown) => void> = [];
 vi.mock('../storage/fileIO.js', () => ({
+  loadDebateSession: vi.fn(async () => { throw new Error('Debate session not found'); }), // t/2247: the PUT reads the stored debate to keep its server-owned fields; a new debate is simply not found
   saveDebateSession: vi.fn(() => new Promise((resolve, reject) => {
     saveResolvers.push(resolve);
     saveRejecters.push(reject);
@@ -43,6 +44,8 @@ function fakeRes(): ServerResponse & { _status?: number; _body?: string } {
   return res;
 }
 
+const tick = () => new Promise<void>((r) => setImmediate(r));
+
 describe('PUT /api/debates in-flight guard (t/1461)', () => {
   let put: Handler;
   beforeEach(() => {
@@ -56,6 +59,7 @@ describe('PUT /api/debates in-flight guard (t/1461)', () => {
     const body = { id: 'debate-x' };
     const res1 = fakeRes();
     const p1 = put({} as IncomingMessage, res1, body); // parks on saveDebateSession
+    await tick(); // t/2247: the handler reads the stored debate first, so the save is reached one tick later
 
     const res2 = fakeRes();
     await put({} as IncomingMessage, res2, body); // concurrent → rejected synchronously
@@ -71,6 +75,7 @@ describe('PUT /api/debates in-flight guard (t/1461)', () => {
     const body = { id: 'debate-y' };
     const res1 = fakeRes();
     const p1 = put({} as IncomingMessage, res1, body);
+    await tick();
     saveRejecters[0](Object.assign(new Error('aborted'), { statusCode: 500 })); // save throws
     await p1; // finally clears the key
 
@@ -78,6 +83,7 @@ describe('PUT /api/debates in-flight guard (t/1461)', () => {
     const res2 = fakeRes();
     const p2 = put({} as IncomingMessage, res2, body);
     expect(res2._status).not.toBe(409); // proceeded into the save, not rejected
+    await tick();
     saveResolvers[1](); // second saveDebateSession call → resolver index 1
     await p2;
     expect(res2._status).toBe(200);
