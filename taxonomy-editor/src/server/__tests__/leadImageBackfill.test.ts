@@ -4,7 +4,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { parseArgs, COMMAND_SPECS, isItem } from '../storage/leadImageBackfillCli.js';
+import { parseArgs, COMMAND_SPECS, isItem, keepImageFile } from '../storage/leadImageBackfillCli.js';
 import {
   classify, applyLeadImage, onlyLeadImageAdded, dryRun, apply, summaryLines, communityIdOfKey, uploadOrAcceptOrphan, meteredGenerate,
   type PickOutcome, type ImagePlan,
@@ -451,5 +451,29 @@ describe('isItem (direct children of community/debates only)', () => {
     expect(isItem('community/debates/_index.json')).toBe(false);
     expect(isItem('community/debates/old/debate-a1.json')).toBe(false);
     expect(isItem('users/u/debates/debate-a1.json')).toBe(false);
+  });
+});
+
+describe('keepImageFile (t/2244: two debates may pick the same bytes)', () => {
+  it('a second write of the same bytes under the same hash name is success, not EEXIST', () => {
+    const bytes = BYTES(7); const sha = sha256Bytes(bytes); const file = path.join(tmp, sha);
+    keepImageFile(file, sha, bytes);
+    expect(() => keepImageFile(file, sha, bytes)).not.toThrow();
+    expect(sha256Bytes(new Uint8Array(fs.readFileSync(file)))).toBe(sha);
+  });
+  it('a file that exists with different bytes under that name is refused, and left as it was', () => {
+    const bytes = BYTES(7); const sha = sha256Bytes(bytes); const file = path.join(tmp, sha);
+    fs.writeFileSync(file, 'something else');
+    expect(() => keepImageFile(file, sha, bytes)).toThrow(/different bytes/);
+    expect(fs.readFileSync(file, 'utf8')).toBe('something else');
+  });
+  it('a dry run where two debates pick the same image completes and keeps one file, both entries planned', async () => {
+    const p = await dryRun({
+      files: store.list(), pick: picker({}).pick, meter: meter(), ticket: 't/2244', store: 'test',
+      saveImage: (sha, b) => { keepImageFile(path.join(tmp, sha), sha, b); },
+    });
+    expect(p.entries).toHaveLength(3);
+    expect(new Set(p.entries.map(e => e.imageSha256)).size).toBe(1); // a1, b2, c3 all pick the same bytes
+    expect(fs.readdirSync(tmp).filter(n => /^[0-9a-f]{64}$/.test(n))).toHaveLength(1);
   });
 });
