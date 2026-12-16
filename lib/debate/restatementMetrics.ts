@@ -12,12 +12,15 @@
  * Parity with dup.py, checked by hand on debate 220842bf: 645 sentences, 35 pairs, 17 unattributed (5.43 per 100), the same counts the script prints.
  */
 
+import { POVER_INFO } from './types.js';
+
 export const RESTATEMENT_COSINE = 0.6;
 const MIN_SENTENCE_WORDS = 6;
 const NON_CAMP = new Set(['user', 'system', 'moderator']);
 const STOP = new Set('the a an of to and in is are be that this it as for on with by or not but at from we they their our can will would should if than then so any all one two more most also has have had been was were which who what when where into over out up no do does'.split(' '));
 /** CL's marker regex: a camp name, or 'already', 'as <few words> said/noted/argued', 'agree'. */
-const ATTRIBUTION = /(accelerationist|safetyist|skeptic)|\b(already|as .{0,30} (said|noted|argued)|agree)/i;
+const CAMP_NAMES = Object.keys(POVER_INFO).filter(id => id !== 'user').join('|');
+const ATTRIBUTION = new RegExp(`(${CAMP_NAMES})|\\b(already|as .{0,30} (said|noted|argued)|agree)`, 'i');
 
 export interface RestatementEntry { speaker: string; type: string; content?: string }
 export interface RestatementMetrics {
