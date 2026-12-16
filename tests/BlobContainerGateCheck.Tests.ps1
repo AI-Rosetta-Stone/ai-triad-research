@@ -21,7 +21,7 @@
 
     Tests shadow `az` as a PowerShell function to inject captured stderr fixtures
     and, for retry cases, to vary the result across attempts via a call counter.
-    All 12 containers are always passed (the count guard requires exactly 12);
+    The 10 data-plane containers are always passed (the count guard requires exactly 10) plus the 2 published containers by default (management plane, 12 probes in all);
     -RetryDelaySeconds 0 so Pester never actually sleeps. az-call counting keys
     off the total: with 12 containers, no-retry = 12 calls, full-retry = 12*MaxAttempts.
 #>
@@ -30,7 +30,7 @@ Describe 'Invoke-BlobContainerGateCheck — discrimination + retry (t/2718, t/34
 
     BeforeAll {
         $script:GateScript = "$PSScriptRoot/../operations/devops/Invoke-BlobContainerGateCheck.ps1"
-        $script:AllContainers = @('analytics', 'staging-analytics', 'user-content', 'staging-user-content', 'community', 'staging-community', 'brief-exports', 'staging-brief-exports', 'topics', 'topics-published', 'staging-topics', 'staging-topics-published')
+        $script:AllContainers = @('analytics', 'staging-analytics', 'user-content', 'staging-user-content', 'community', 'staging-community', 'brief-exports', 'staging-brief-exports', 'topics', 'staging-topics')
 
         function script:Invoke-Gate ([string]$StorageAccount, [string[]]$Containers = $script:AllContainers, [int]$MaxAttempts = 3) {
             # 6>$null drops the gate script's Write-Host info stream so its literal
@@ -40,12 +40,12 @@ Describe 'Invoke-BlobContainerGateCheck — discrimination + retry (t/2718, t/34
             # not via stream 6), so every Should -Throw assertion below still holds.
             # Tests that assert on the gate's diagnostic text use Capture-GateOutput,
             # which captures stream 6 (6>&1) instead of suppressing it.
-            & $script:GateScript -StorageAccount $StorageAccount -Containers $Containers -MaxAttempts $MaxAttempts -RetryDelaySeconds 0 6>$null
+            & $script:GateScript -StorageAccount $StorageAccount -Containers $Containers -ResourceGroup 'rg' -MaxAttempts $MaxAttempts -RetryDelaySeconds 0 6>$null
         }
 
         # Captures Write-Host (stream 6) output even when gate throws
         function script:Capture-GateOutput ([string]$StorageAccount, [string[]]$Containers = $script:AllContainers, [int]$MaxAttempts = 3) {
-            & { try { & $script:GateScript -StorageAccount $StorageAccount -Containers $Containers -MaxAttempts $MaxAttempts -RetryDelaySeconds 0 } catch {} } 6>&1 | Out-String
+            & { try { & $script:GateScript -StorageAccount $StorageAccount -Containers $Containers -ResourceGroup 'rg' -MaxAttempts $MaxAttempts -RetryDelaySeconds 0 } catch {} } 6>&1 | Out-String
         }
     }
 
@@ -243,7 +243,7 @@ Describe 'Invoke-BlobContainerGateCheck — discrimination + retry (t/2718, t/34
     }
 
     Context 'Count guard' {
-        It 'throws sync error when container list is not exactly 12' {
+        It 'throws sync error when container list is not exactly 10 data-plane' {
             function global:az { $global:LASTEXITCODE = 0 }
             try {
                 { script:Invoke-Gate -StorageAccount 'sa' -Containers @('analytics', 'staging-analytics') } |
@@ -251,6 +251,55 @@ Describe 'Invoke-BlobContainerGateCheck — discrimination + retry (t/2718, t/34
             } finally {
                 Remove-Item Function:global:az -ErrorAction SilentlyContinue
             }
+        }
+    }
+
+    Context 'Published containers: management-plane existence check (t/2178, Security p/249#320)' {
+        AfterEach { Remove-Item Function:global:az -ErrorAction SilentlyContinue }
+
+        It 'uses container-rm (management plane) for exactly the two published containers, never a data read' {
+            $global:rmCalls = @(); $global:dataCalls = @()
+            function global:az {
+                param([Parameter(ValueFromRemainingArguments)][object[]]$azArgs)
+                if ($azArgs[1] -eq 'container-rm') { $global:rmCalls += ($azArgs -join ' ') } else { $global:dataCalls += ($azArgs -join ' ') }
+                $global:LASTEXITCODE = 0
+            }
+            script:Invoke-Gate -StorageAccount 'sa'
+            $global:rmCalls.Count | Should -Be 2
+            ($global:rmCalls -join "`n") | Should -Match 'topics-published'
+            ($global:rmCalls -join "`n") | Should -Match 'staging-topics-published'
+            ($global:rmCalls -join "`n") | Should -Match '-g rg'
+            $global:dataCalls.Count | Should -Be 10
+            ($global:dataCalls -join "`n") | Should -Not -Match 'published'
+        }
+
+        It 'a missing published container still fails the gate, with its own message' {
+            function global:az {
+                param([Parameter(ValueFromRemainingArguments)][object[]]$azArgs)
+                if ($azArgs[1] -eq 'container-rm' -and ($azArgs -join ' ') -match 'staging-topics-published') {
+                    Write-Error 'ERROR: (ContainerNotFound) The specified container does not exist.' -ErrorAction Continue
+                    $global:LASTEXITCODE = 1
+                } else { $global:LASTEXITCODE = 0 }
+            }
+            { script:Invoke-Gate -StorageAccount 'sa' } | Should -Throw -ExpectedMessage '*staging-topics-published*'
+            $out = script:Capture-GateOutput -StorageAccount 'sa'
+            $out | Should -Match "Published blob container 'staging-topics-published' NOT FOUND on the management plane"
+        }
+
+        It 'resolves the resource group from the account when none is passed, and fails closed if it cannot' {
+            function global:az {
+                param([Parameter(ValueFromRemainingArguments)][object[]]$azArgs)
+                $global:LASTEXITCODE = 1
+                Write-Error 'ERROR: boom' -ErrorAction Continue
+            }
+            { & $script:GateScript -StorageAccount 'sa' -Containers $script:AllContainers -MaxAttempts 1 -RetryDelaySeconds 0 6>$null } |
+                Should -Throw -ExpectedMessage '*resource group*'
+        }
+
+        It 'throws a sync error when the published list is not exactly 2' {
+            function global:az { $global:LASTEXITCODE = 0 }
+            { & $script:GateScript -StorageAccount 'sa' -ResourceGroup 'rg' -PublishedContainers @('topics-published') -RetryDelaySeconds 0 6>$null } |
+                Should -Throw -ExpectedMessage '*sync error*'
         }
     }
 }

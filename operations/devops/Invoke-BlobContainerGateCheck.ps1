@@ -4,7 +4,7 @@
 
 <#
 .SYNOPSIS
-    Post-deploy gate: verify all 12 blob containers exist and are accessible.
+    Post-deploy gate: verify all 12 blob containers exist (10 on the data plane, the 2 published ones on the management plane).
 .DESCRIPTION
     Called by deploy-azure.yml after the Bicep deploy, before traffic switch,
     and by the test-powershell live-Azure probe. Discriminates a definitive
@@ -27,17 +27,24 @@ param(
     # SYNC WITH main.bicep: analyticsContainer, stagingAnalyticsContainer,
     # userContentContainer, stagingUserContentContainer, communityContainer,
     # stagingCommunityContainer, briefExportsContainer, stagingBriefExportsContainer,
-    # topicsContainer, topicsPublishedContainer, stagingTopicsContainer,
-    # stagingTopicsPublishedContainer (t/2178).
+    # topicsContainer, stagingTopicsContainer (t/2178): these TEN are checked on the DATA plane.
+    # topicsPublishedContainer and stagingTopicsPublishedContainer are checked on the MANAGEMENT
+    # plane (-PublishedContainers): the deploy identity holds no data role on a published
+    # container (Security ruling, p/249#320), so it cannot data-read them.
     # Update both if a container is added or removed.
     [string[]] $Containers = @(
         'analytics', 'staging-analytics',
         'user-content', 'staging-user-content',
         'community', 'staging-community',
         'brief-exports', 'staging-brief-exports',
-        'topics', 'topics-published',
-        'staging-topics', 'staging-topics-published'
+        'topics', 'staging-topics'
     ),
+    # Existence-only (management plane: `az storage container-rm show`, covered by the deploy
+    # identity's resource-group Contributor). A missing one still fails the gate.
+    [string[]] $PublishedContainers = @('topics-published', 'staging-topics-published'),
+    # Resource group of the storage account for the management-plane check. Empty = resolved from
+    # the account (fail-closed: if it cannot be resolved, the gate throws).
+    [string] $ResourceGroup = '',
     # Bounded retry for transient-class errors (masked 403 / throttle / auth blip).
     # A real missing container or real RBAC loss does not self-heal across attempts.
     [int] $MaxAttempts = 3,
@@ -55,10 +62,10 @@ $ErrorActionPreference = 'Stop'
 #   transient   : AuthenticationFailed / throttle / server-busy / timeout — retry.
 #   unknown     : unrecognized — retry (conservative) then block.
 function Get-AzContainerErrorClass ([string] $AzStderr) {
-    if ($AzStderr -match 'AuthorizationPermissionMismatch|does not have .+permission') {
+    if ($AzStderr -match 'AuthorizationPermissionMismatch|AuthorizationFailed|does not have .+permission') {
         return 'rbac-denied'
     }
-    if ($AzStderr -match 'ContainerNotFound|The specified container does not exist') {
+    if ($AzStderr -match 'ContainerNotFound|ResourceNotFound|The specified container does not exist') {
         return 'notfound'
     }
     if ($AzStderr -match 'AuthenticationFailed|TooManyRequests|429|ServerBusy|503|Service Unavailable|timed out|timeout|temporarily') {
@@ -113,19 +120,42 @@ function Get-SpBlobRoleState ([string] $StorageAccount) {
     }
 }
 
-if ($Containers.Count -ne 12) {
-    throw "Container list sync error: expected 12, got $($Containers.Count). Update deploy-azure.yml and main.bicep together."
+if ($Containers.Count -ne 10) {
+    throw "Container list sync error: expected 10 data-plane containers, got $($Containers.Count). Update deploy-azure.yml and main.bicep together."
+}
+if ($PublishedContainers.Count -ne 2) {
+    throw "Container list sync error: expected 2 management-plane (published) containers, got $($PublishedContainers.Count). Update deploy-azure.yml and main.bicep together."
+}
+
+# Management-plane group needs the account's resource group. Fail closed: no group, no pass.
+if (-not $ResourceGroup) {
+    $ResourceGroup = (az storage account show --name $StorageAccount --query resourceGroup --output tsv 2>&1 | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0 -or -not $ResourceGroup) {
+        throw "Post-deploy blob container check FAILED: could not resolve the resource group of storage account '$StorageAccount' for the management-plane check of the published containers ($($PublishedContainers -join ', ')). Pass -ResourceGroup or check the identity's read access."
+    }
 }
 
 $RetryableClasses = @('notfound', 'transient', 'unknown')
 
+# Every probe: data plane for $Containers, management plane for $PublishedContainers.
+$Probes = @(
+    $Containers          | ForEach-Object { [pscustomobject]@{ Name = $_; Plane = 'data' } }
+    $PublishedContainers | ForEach-Object { [pscustomobject]@{ Name = $_; Plane = 'management' } }
+)
+
 $Failed = @()
-foreach ($c in $Containers) {
+foreach ($probe in $Probes) {
+    $c = $probe.Name
+    $isMgmt = ($probe.Plane -eq 'management')
     $ok = $false
     $lastClass = 'unknown'
     $lastStderr = ''
     for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
-        $azOutput = az storage container show --account-name $StorageAccount --name $c --auth-mode login --output none 2>&1
+        if ($isMgmt) {
+            $azOutput = az storage container-rm show --storage-account $StorageAccount -g $ResourceGroup -n $c --output none 2>&1
+        } else {
+            $azOutput = az storage container show --account-name $StorageAccount --name $c --auth-mode login --output none 2>&1
+        }
         if ($LASTEXITCODE -eq 0) {
             $ok = $true
             break
@@ -154,6 +184,11 @@ foreach ($c in $Containers) {
         switch ($lastClass) {
             'rbac-denied' { }  # already emitted above (fail-fast branch)
             'notfound' {
+              if ($isMgmt) {
+                # Management plane is not subject to the masked-403 ambiguity of --auth-mode login:
+                # NotFound here means the container resource is not in the account. Separate message.
+                Write-Host "::error::Published blob container '$c' NOT FOUND on the management plane after $MaxAttempts attempt(s) (storageAccount=$StorageAccount, resourceGroup=$ResourceGroup; az storage container-rm show). The template did not create it, or it was deleted: $lastStderr"
+              } else {
                 # Best-effort role-state read so the log line alone distinguishes a
                 # masked 403 (role present) from a real RBAC regression (role absent).
                 $roleState = Get-SpBlobRoleState -StorageAccount $StorageAccount
@@ -163,6 +198,7 @@ foreach ($c in $Containers) {
                     default    { 'role state UNKNOWN (best-effort lookup unavailable); check BOTH container existence AND SP RBAC.' }
                 }
                 Write-Host "::error::Blob container '$c' unreadable after $MaxAttempts attempt(s) (storageAccount=$StorageAccount). az returned ContainerNotFound — under --auth-mode login this may be a MASKED 403/throttle, NOT necessarily deletion. SP Blob-Data role on ${StorageAccount}: $roleState — $hint"
+              }
             }
             'transient' {
                 Write-Host "::error::Blob container '$c' unreadable after $MaxAttempts attempt(s) — transient-class az error that did not clear (storageAccount=$StorageAccount): $lastStderr"
@@ -180,4 +216,4 @@ foreach ($c in $Containers) {
 if ($Failed.Count -gt 0) {
     throw "Post-deploy blob container check FAILED: $($Failed.Count) container(s) missing or inaccessible after retries — $($Failed -join ', ')"
 }
-Write-Host "All $($Containers.Count) blob containers verified."
+Write-Host "All $($Probes.Count) blob containers verified ($($Containers.Count) data-plane, $($PublishedContainers.Count) management-plane)."
