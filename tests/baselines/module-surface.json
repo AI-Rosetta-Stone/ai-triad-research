@@ -44,7 +44,8 @@
         "prop PromptStart:string",
         "prop RetryCount:int",
         "prop Scenario:string",
-        "prop Status:string"
+        "prop Status:string",
+        "prop Topic:string"
       ]
     },
     "AITClaim": {
