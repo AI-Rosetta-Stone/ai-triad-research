@@ -11,5 +11,5 @@
   "ticket": "t/2277",
   "issue": 1,
   "fileBaseline": [],
-  "testCommand": "cd lib/debate && node ../../taxonomy-editor/node_modules/vitest/vitest.mjs run turnPipeline.test.ts __tests__/pipelineFaults.test.ts __tests__/stageParseRetry.test.ts __tests__/turnDegrade.test.ts turnPipeline/stageProgress.test.ts turnPipeline/runTurn.keyPointVerbatim.test.ts statementParagraphs.test.ts turnPipeline/runTurn.evidenceBank.characterization.test.ts turnPipeline/runTurn.brief.characterization.test.ts turnPipeline/runTurn.plan.characterization.test.ts turnPipeline/runTurn.draft.characterization.test.ts"
+  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run --root .. lib/debate/turnPipeline.test.ts lib/debate/__tests__/pipelineFaults.test.ts lib/debate/__tests__/stageParseRetry.test.ts lib/debate/__tests__/turnDegrade.test.ts lib/debate/turnPipeline/stageProgress.test.ts lib/debate/turnPipeline/runTurn.keyPointVerbatim.test.ts lib/debate/statementParagraphs.test.ts lib/debate/turnPipeline/runTurn.evidenceBank.characterization.test.ts lib/debate/turnPipeline/runTurn.brief.characterization.test.ts lib/debate/turnPipeline/runTurn.plan.characterization.test.ts lib/debate/turnPipeline/runTurn.draft.characterization.test.ts"
 }
