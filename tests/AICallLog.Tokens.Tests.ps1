@@ -234,10 +234,10 @@ Describe 'Get-AICallLog reads lines with and without token fields (t/107)' -Tag 
         ) | Set-Content -LiteralPath $f -Encoding utf8
         $e = @(Get-AICallLog -Path $f)
         $e.Count | Should -Be 4
-        $e[0].Topic | Should -Be 'ai-safety'
-        $e[1].Topic | Should -BeNullOrEmpty
-        $e[2].Topic | Should -BeNullOrEmpty
-        $e[3].Topic | Should -Be 'climate'
+        $e[0].Topic | Should -BeExactly 'ai-safety'
+        $e[1].Topic | Should -Be $null
+        $e[2].Topic | Should -Be $null
+        $e[3].Topic | Should -BeExactly 'climate'
         $e[3].InputTokens | Should -Be 5
     }
 
