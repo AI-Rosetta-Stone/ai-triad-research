@@ -21,6 +21,14 @@ import { getUserContentBackend } from './storage/fileIO.js';
 import { ActionableError } from '../../../lib/debate/errors.js';
 import { isTopicId } from '../../../lib/topic/topicId.js';
 
+/** t/2319: size-less claims (a topic and no byte sizes) older than this are dropped by the retention sweep; a fresh one is a write in flight. */
+export const STALE_CLAIM_MS = 60 * 60 * 1000;
+
+/** t/2319: an entry with no sizes that is older than STALE_CLAIM_MS: a claim whose write never landed. */
+function isStaleClaim(e: DumpIndexEntry, now: number): boolean {
+  return typeof e.client !== 'number' && typeof e.server !== 'number' && now - (typeof e.ts === 'number' ? e.ts : 0) > STALE_CLAIM_MS;
+}
+
 export const MAX_DUMP_GROUPS = 20;
 export const MAX_DUMP_BYTES = 50 * 1024 * 1024;
 
@@ -158,7 +166,10 @@ export async function pruneDumps(dataRoot: string, index?: DumpIndex): Promise<v
   try {
     const idx = index ?? await readDumpIndex(dataRoot);
     const files: DumpFileInfo[] = [];
+    const now = Date.now();
     for (const [dumpId, e] of Object.entries(idx)) {
+      // t/2319: an old entry with no sizes is a claim whose write never landed; it counts toward no cap, so drop it here. A fresh one is a write in flight.
+      if (isStaleClaim(e, now)) { delete idx[dumpId]; continue; }
       if (typeof e.client === 'number') files.push({ name: `client-${dumpId}.jsonl`, dumpId, mtime: e.ts, size: e.client });
       if (typeof e.server === 'number') files.push({ name: `server-${dumpId}.jsonl`, dumpId, mtime: e.ts, size: e.server });
     }
@@ -204,7 +215,7 @@ function storageBackendLabel(backend: object): string {
  *  writes. A write under another topic is refused even for the same owner; an entry with no stored topic is claimed only under the default topic.
  *  Residual (documented, t/2312): the index has no conditional write, so a writer that re-reads between the other's claim and its own overwrite can still
  *  pass; closing that needs a conditional write in the storage backend. dumpIds are random UUIDs. */
-async function claimDumpTopic(dataRoot: string, dumpId: string, scope: DumpTopicScope): Promise<void> {
+async function claimDumpTopic(dataRoot: string, dumpId: string, scope: DumpTopicScope): Promise<boolean> {
   const refuse = (): never => {
     throw new ActionableError({
       goal: 'Write a flight-recorder dump',
@@ -218,18 +229,47 @@ async function claimDumpTopic(dataRoot: string, dumpId: string, scope: DumpTopic
   const index = await readDumpIndex(dataRoot);
   const existing = Object.prototype.hasOwnProperty.call(index, dumpId) ? index[dumpId] : undefined;
   if (existing && !dumpTopicVisible(existing.topic, scope)) refuse();
-  if (existing?.topic === scope.topicId) return; // already ours: nothing to claim
+  if (existing?.topic === scope.topicId) return false; // already ours: nothing to claim
   index[dumpId] = { ...(existing ?? { ts: Date.now() }), topic: scope.topicId };
   await writeDumpIndex(dataRoot, index);
   if ((await dumpEntryOf(dataRoot, dumpId))?.topic !== scope.topicId) refuse(); // lost the race to another topic's claim
+  return existing === undefined; // true only when THIS call created the entry (so a failed write may take it back)
+}
+
+/** t/2319: a write that failed after this call created the claim takes the claim back, so the dumpId is not pinned to a topic by a dump that never landed.
+ *  Only an entry that this call created and that still has no sizes is removed. Best effort: a failure here is recorded, never thrown over the write's error. */
+async function releaseFailedClaim(dataRoot: string, dumpId: string, scope: DumpTopicScope): Promise<void> {
+  try {
+    const index = await readDumpIndex(dataRoot);
+    const e = Object.prototype.hasOwnProperty.call(index, dumpId) ? index[dumpId] : undefined;
+    if (!e || e.topic !== scope.topicId || typeof e.client === 'number' || typeof e.server === 'number') return;
+    delete index[dumpId];
+    await writeDumpIndex(dataRoot, index);
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'flight-recorder-dumps', level: 'warn',
+      message: 'Dump claim release after a failed write did not complete',
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+    });
+  }
 }
 
 export async function writeDump(dataRoot: string, kind: 'client' | 'server', dumpId: string, ndjson: string, owner: string | undefined, scope: DumpTopicScope): Promise<string> {
   const backend = getUserContentBackend();
   const filePath = path.join(dumpsDir(dataRoot), `${kind}-${dumpId}.jsonl`);
   const sizeBytes = Buffer.byteLength(ndjson, 'utf-8');
-  await claimDumpTopic(dataRoot, dumpId, scope);
-  await backend.writeFile(filePath, ndjson);
+  const created = await claimDumpTopic(dataRoot, dumpId, scope);
+  try {
+    await backend.writeFile(filePath, ndjson);
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'flight-recorder-dumps', level: 'warn',
+      message: `Dump ${kind}-${dumpId} file write failed`,
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+    });
+    if (created) await releaseFailedClaim(dataRoot, dumpId, scope);
+    throw err;
+  }
 
   // t/1352: record where the dump landed (which backend) so storage-related dump
   // diagnostics are a single FR grep, not a source read. Diagnostic context, not
