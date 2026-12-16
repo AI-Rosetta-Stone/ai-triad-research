@@ -36,7 +36,14 @@ export interface SpendReading { readonly spent: number; readonly callCount: numb
 
 /** The line a dry run prints, e.g. `AI calls: 0, AI spend $0.00 of $0.40`. */
 export function aiSpendLine(m: SpendReading): string {
-  return `AI calls: ${m.callCount}, AI spend $${m.spent.toFixed(2)} of $${m.cap.toFixed(2)}`;
+  // Two decimals when nothing was spent (the packet's `$0.00 of $0.40`), four otherwise, so a sub-cent spend is visible.
+  const d = m.spent === 0 ? 2 : 4;
+  return `AI calls: ${m.callCount}, AI spend $${m.spent.toFixed(d)} of $${m.cap.toFixed(2)}`;
+}
+
+/** A mutation that makes counted model calls (D-188 phrase queries) asserts the running total stayed within its cap share; over it aborts the run. */
+export function assertAiSpendWithinCap(m: SpendReading, what: string): void {
+  if (!(m.spent <= m.cap)) fail(`${what}: ${aiSpendLine(m)}; the spend passed the cap`, ['Do not apply this plan. Find why the meter let a call through.']);
 }
 
 /** A mutation that must make no AI call (images) asserts this at the end of the dry run and of the apply: any call, or any spend, aborts the run. */

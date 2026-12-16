@@ -3,7 +3,9 @@
 
 /**
  * t/2244: the lead-image backfill CLI. A data mutation: read /data-mutation first. The logic is in leadImageBackfill.ts and dataMutationCore.ts
- * (unit-tested, no I/O); this file only wires the community container, the guarded fetch and the files. It makes NO AI call and needs no AI key.
+ * (unit-tested, no I/O); this file only wires the community container, the guarded fetch, the phrase model and the files. The DRY RUN may make one tiny,
+ * counted model call per debate the title cascade finds nothing for (PI D-188), under D-183's $0.40 image share: the key comes from GEMINI_API_KEY (never printed),
+ * the meter stops the run before a call that would pass the cap, and without a key the phrase path is simply off. APPLY makes no AI call and asserts it.
  * Every argument is checked against a fixed list: an unknown flag, `--only=<hash>`, a mis-cased flag or a stray word stops the run before anything is read or written.
  *
  *   DRY RUN (no write to Azure; searches Openverse and downloads images, keeps them in the out-dir):
@@ -26,17 +28,20 @@ import { fileURLToPath } from 'node:url';
 import { BlobServiceClient, type ContainerClient } from '@azure/storage-blob';
 import { AzureCliCredential } from '@azure/identity';
 import { ActionableError } from '../../../../lib/debate/errors.js';
-import { pickAndStoreLeadImage } from '../../../../lib/debate/leadImagePick.js';
+import { pickLeadImageWithPhrases } from '../../../../lib/debate/leadImagePickWithPhrases.js';
+import { LEAD_IMAGE_QUERY_USAGE_ID } from '../../../../lib/debate/leadImagePhrases.js';
+import { callProvider } from '../../../../lib/ai-client/client.js';
+import { loadModelRegistry, resolveModel } from '../../../../lib/ai-client/registry.js';
 import { fetchUrlForPromptBinary } from '../../../../lib/url-fetch/fetchUrlForPrompt.js';
 import { leadImageFetchOver } from '../leadImageTrigger.js';
 import { communityContainer } from './communityContainer.js';
 import { writeLeadImage } from './leadImageStore.js';
 import { assertPrivateOutDir, assertExcludeHash } from './debateTitleBackfillGuards.js';
-import { SpendMeter } from './debateTitleBackfill.js';
+import { SpendMeter, type Price } from './debateTitleBackfill.js';
 import { BackupDir, rollback, sha256, planHashOf, writeFrozenRecord } from './dataMutationCore.js';
 import {
-  dryRun, apply, summaryLines, communityIdOfKey, uploadOrAcceptOrphan, classify,
-  type ImagePlan, type ImagePlanEntry, type PickOutcome,
+  dryRun, apply, summaryLines, communityIdOfKey, uploadOrAcceptOrphan, classify, meteredGenerate,
+  type ImagePlan, type ImagePlanEntry, type PickOutcome, type PhraseModel,
 } from './leadImageBackfill.js';
 
 const TICKET = 't/2244';
@@ -44,6 +49,11 @@ const ACCOUNT_URL = 'https://staitriadkvwl3nywge4iw.blob.core.windows.net';
 const COMMUNITY_DEBATES = 'community/debates';
 /** The image share of the one $1.00 for both backfills (D-183 (a)). The tool makes no AI call, so it expects $0.00 of this. */
 const AI_SHARE_CAP_USD = 0.4;
+/** The phrase call (PI D-188, usage id debate.lead-image-query): one flash-lite call, 256 tokens, 15 s, JSON; no fallback model. */
+const PHRASE_MODEL = 'gemini-3.5-flash-lite';
+const PHRASE_MAX_TOKENS = 256;
+const PHRASE_TIMEOUT_MS = 15_000;
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
 /** The store's own content type for an item (what the community writers set). */
 const ITEM_CONTENT_TYPE = 'application/json; charset=utf-8';
 
@@ -169,15 +179,39 @@ function writePlanFiles(outDir: string, plan: ImagePlan): { frozenSha256: string
 
 // ── The pick (one search plus up to a few downloads; never a model) ──
 
-function makePick(): (input: { debateId: string; title: string }) => Promise<PickOutcome> {
+/** The registry price of the phrase model, or a refusal: a priced meter is what makes the cap real. */
+function phrasePrice(): Price {
+  const reg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'ai-models.json'), 'utf8')) as { pricing?: Record<string, { inputPer1M?: number; outputPer1M?: number }> };
+  const p = reg.pricing?.[PHRASE_MODEL];
+  if (!p || typeof p.inputPer1M !== 'number' || typeof p.outputPer1M !== 'number') stop(`ai-models.json has no price for ${PHRASE_MODEL}`);
+  return { inputPer1M: p.inputPer1M, outputPer1M: p.outputPer1M };
+}
+
+/** The phrase model behind the meter, or undefined (path off) when no key is set. A stopped meter makes `generate` throw, so the pick degrades to the title cascade. */
+function makePhrasing(meter: SpendMeter, key: string | undefined = process.env.GEMINI_API_KEY): { model: string; pricing: Price; maxTokens: number; timeoutMs: number; generate: (p: string) => Promise<{ text: string; model?: string }>; warn: () => void } | undefined {
+  if (!key) return undefined;
+  const { apiModelId, backend } = resolveModel(loadModelRegistry(REPO_ROOT), PHRASE_MODEL);
+  const m: PhraseModel = { model: PHRASE_MODEL, pricing: phrasePrice(), maxTokens: PHRASE_MAX_TOKENS, timeoutMs: PHRASE_TIMEOUT_MS };
+  const generate = meteredGenerate(meter, m, async (prompt) => {
+    const res = await callProvider(fetch, backend, prompt, apiModelId, key, { maxTokens: m.maxTokens, temperature: 0.2, jsonMode: true, timeoutMs: m.timeoutMs, requestedModelId: PHRASE_MODEL });
+    return { text: res.text, ...(res.providerReportedModel ? { model: res.providerReportedModel } : {}), usage: res.usage };
+  });
+  return { ...m, generate, warn: () => { /* the plan counts every outcome */ } };
+}
+
+export const PHRASE_USAGE_ID = LEAD_IMAGE_QUERY_USAGE_ID;
+
+function makePick(meter: SpendMeter): (input: { debateId: string; title: string }) => Promise<PickOutcome> {
   const fetch = leadImageFetchOver(fetchUrlForPromptBinary as never);
+  const phrasing = makePhrasing(meter);
+  if (!phrasing) console.log('phrase path OFF: GEMINI_API_KEY is not set in this shell, so no model call is made (title cascade only)');
   return async (input) => {
     let captured: Uint8Array | undefined;
-    const res = await pickAndStoreLeadImage({
+    const res = await pickLeadImageWithPhrases({
       fetch,
       store: { write: async (_key, bytes) => { captured = bytes; } }, // the dry run keeps the bytes; nothing is stored
       warn: () => { /* the plan lists every debate without an image, with its outcome */ },
-    }, input);
+    }, input, phrasing);
     return captured ? { ...res, bytes: captured } : res;
   };
 }
@@ -199,9 +233,9 @@ async function runDryRun(a: Record<string, string[]>, store: Store): Promise<voi
   const pacing = Number(one(a, 'pacing-ms') ?? '3000');
   if (!Number.isFinite(pacing) || pacing < 0) stop('--pacing-ms must be a number of milliseconds');
   if (limit !== undefined && !(Number(limit) >= 1)) stop('--limit must be a number of at least 1');
-  const meter = new SpendMeter(AI_SHARE_CAP_USD, { inputPer1M: 0, outputPer1M: 0 }); // never recorded: this tool imports no model client
+  const meter = new SpendMeter(AI_SHARE_CAP_USD, phrasePrice()); // counts the phrase calls (D-188) against D-183's $0.40 image share
   const plan = await dryRun({
-    files: store.list(), pick: makePick(), meter, ticket: TICKET, store: 'prod',
+    files: store.list(), pick: makePick(meter), meter, ticket: TICKET, store: 'prod',
     saveImage: (sha, bytes) => { fs.writeFileSync(imagePath(outDir, sha), bytes, { flag: 'wx', mode: 0o600 }); },
     sleep: ms => new Promise<void>(r => setTimeout(r, ms)), pacingMs: pacing,
     ...(limit !== undefined ? { limit: Number(limit) } : {}),
@@ -209,7 +243,6 @@ async function runDryRun(a: Record<string, string[]>, store: Store): Promise<voi
   const { frozenSha256 } = writePlanFiles(outDir, plan);
   await writeTitles(outDir, store);
   for (const l of summaryLines(plan, meter)) console.log(l);
-  console.log('AI note: this tool imports no model client, so the zero is structural; the counter is a tripwire, not a measurement of a client');
   console.log(`frozen record sha256 ${frozenSha256}`);
 }
 
