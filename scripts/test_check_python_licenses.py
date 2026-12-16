@@ -153,6 +153,55 @@ def test_refuses_a_missing_requirements_file_and_a_non_empty_work_dir():
     assert code == 2 and "existing empty directory" in err
 
 
+def test_refuses_a_work_dir_under_c_tmp():
+    for bad in ("C:\\tmp\\x", "c:/tmp", "/c/tmp/licscan", "C:\\TMP"):
+        assert cpl._is_under_scratch(Path(bad)), bad
+    for ok in ("C:\\tmpfoo", "C:\\Users\\x\\tmp", "D:\\work"):
+        assert not cpl._is_under_scratch(Path(ok)), ok
+    code, _, err = _main(["--work-dir", "C:/tmp/licscan-nope"])
+    assert code == 2 and "C:\\tmp" in err and "t/1595" in err
+
+
+def _reviews(entries):
+    d = tempfile.mkdtemp(prefix="licscan-test-")
+    p = Path(d) / "reviews.json"
+    p.write_text(json.dumps(entries), encoding="utf-8")
+    return str(p)
+
+
+_REVIEW_ENTRY = {"name": "Text_Unidecode", "version": "1.3", "reason": "Artistic option", "date": "2026-12-16"}
+
+
+def test_reviewed_review_entry_is_listed_not_reported():
+    recs = [_rec("text-unidecode", "1.3", license="LGPL-2.1"), _rec("ok", expression="MIT")]
+    code, out, _ = _main(["--from-json", _saved(recs), "--reviewed", _reviews([_REVIEW_ENTRY]), "--fail-on-review"])
+    assert code == 0
+    assert "REVIEWED text-unidecode 1.3 (2026-12-16): Artistic option" in out
+    assert "REVIEW text-unidecode" not in out
+    assert out.strip().splitlines()[-1].startswith("scanned 2: ALLOW 1, REVIEW 0, BANNED 0, already reviewed 1")
+
+
+def test_a_new_version_or_a_banned_entry_is_not_excused():
+    recs = [_rec("text-unidecode", "1.4", license="LGPL-2.1")]
+    code, out, _ = _main(["--from-json", _saved(recs), "--reviewed", _reviews([_REVIEW_ENTRY]), "--fail-on-review"])
+    assert code == 1 and "REVIEW text-unidecode 1.4" in out
+    banned = [_rec("bad", "1.0", expression="GPL-3.0-only")]
+    code, out, _ = _main(["--from-json", _saved(banned), "--reviewed", _reviews([{**_REVIEW_ENTRY, "name": "bad", "version": "1.0"}])])
+    assert code == 1 and "BANNED bad 1.0" in out
+
+
+def test_a_malformed_reviewed_list_is_refused():
+    code, _, err = _main(["--from-json", _saved([]), "--reviewed", _reviews([{"name": "x", "version": "1"}])])
+    assert code == 2 and "missing reason, date" in err
+    code, _, err = _main(["--from-json", _saved([]), "--reviewed", _reviews({"name": "x"})])
+    assert code == 2 and "JSON list" in err
+
+
+def test_the_shipped_reviewed_list_loads():
+    reviewed = cpl.load_reviewed(cpl._DEFAULT_REVIEWED)
+    assert ("scipy", "1.18.1") in reviewed and ("text-unidecode", "1.3") in reviewed
+
+
 if __name__ == "__main__":
     import sys
     failed = 0

@@ -23,6 +23,12 @@ empty one named by --work-dir), every python and pip call runs with -I and with 
 from the repo directory, and the directory is removed at the end. The collector that reads the metadata is passed to the venv's python
 as a string, so no file of this repo is executed there.
 
+Trust: the packages come from PyPI as binary wheels (--only-binary=:all:), so the scan trusts PyPI's wheels and their metadata as published; it
+reads metadata only and never imports or runs a package, but it does not verify hashes or provenance. Pin with hashes if that matters.
+
+Reviewed list: scripts/python-license-reviews.json (or --reviewed FILE) holds {name, version, reason, date} entries for REVIEW packages a person has
+approved. An exact name+version match is printed as REVIEWED and no longer counts as REVIEW; a new version, or any BANNED, is reported again.
+
 Skip list (documented, not silent): distributions named nvidia-* and triton are CUDA-only wheels; if pip brings them in they are NOT scanned
 and the count of skipped names is printed. On Linux the CPU build of torch is installed first (index https://download.pytorch.org/whl/cpu),
 the way the CI python jobs do, so the CUDA wheels are not pulled in at all. pip, setuptools and wheel belong to the venv, not to the
@@ -46,6 +52,18 @@ import tempfile
 from pathlib import Path
 
 ALLOW, BANNED, REVIEW = "ALLOW", "BANNED", "REVIEW"
+
+_SCRATCH_RE = re.compile(r"^(?:c:|/c)/tmp(?:/|$)")
+_DEFAULT_REVIEWED = Path(__file__).resolve().parent / "python-license-reviews.json"
+
+
+def _is_under_scratch(path: Path) -> bool:
+    """True for C:\tmp (also written C:/tmp or /c/tmp) and anything below it: world-modifiable on the dev machine (t/1595)."""
+    for text in (str(path), str(path.resolve())):
+        if _SCRATCH_RE.match(text.replace("\\", "/").lower()):
+            return True
+    return False
+
 
 # SPDX ids (lower case) the policy allows. Prefix entries end with '*'.
 _ALLOWED = {
@@ -153,16 +171,45 @@ def pick_license(rec: dict) -> str:
     return ""
 
 
-def classify_records(records: list[dict]) -> dict:
-    """{'ALLOW': [...], 'REVIEW': [...], 'BANNED': [...], 'skipped': [names]} over the collected records."""
-    out: dict = {ALLOW: [], REVIEW: [], BANNED: [], "skipped": []}
+def _dist_key(name: str) -> str:
+    """PEP 503 name normalisation, so Text_Unidecode and text-unidecode are one package."""
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def load_reviewed(path: Path) -> dict:
+    """{(normalised name, version): entry} from a JSON list of {name, version, reason, date}. Every field is required."""
+    entries = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(entries, list):
+        raise ValueError(f"{path}: expected a JSON list of {{name, version, reason, date}} entries")
+    out = {}
+    for e in entries:
+        missing = [k for k in ("name", "version", "reason", "date") if not isinstance(e, dict) or not e.get(k)]
+        if missing:
+            raise ValueError(f"{path}: an entry is missing {', '.join(missing)}: {e!r}")
+        out[(_dist_key(e["name"]), str(e["version"]))] = e
+    return out
+
+
+def classify_records(records: list[dict], reviewed: dict | None = None) -> dict:
+    """{'ALLOW': [...], 'REVIEW': [...], 'BANNED': [...], 'reviewed': [...], 'skipped': [names]} over the collected records.
+
+    A REVIEW record whose exact name and version are in `reviewed` moves to 'reviewed' (with the reason and date); BANNED is never overridden.
+    """
+    reviewed = reviewed or {}
+    out: dict = {ALLOW: [], REVIEW: [], BANNED: [], "reviewed": [], "skipped": []}
     for rec in sorted(records, key=lambda r: (r.get("name") or "").lower()):
         name = rec.get("name") or "?"
         if _normalise(name) in _VENV_OWN or _CUDA_RE.match(_normalise(name)):
             out["skipped"].append(name)
             continue
         raw = pick_license(rec)
-        out[classify_license(raw)].append({"name": name, "version": rec.get("version") or "?", "license": raw})
+        bucket = classify_license(raw)
+        item = {"name": name, "version": rec.get("version") or "?", "license": raw}
+        entry = reviewed.get((_dist_key(name), str(item["version"]))) if bucket == REVIEW else None
+        if entry:
+            out["reviewed"].append({**item, "reason": entry["reason"], "date": entry["date"]})
+        else:
+            out[bucket].append(item)
     return out
 
 
@@ -172,7 +219,11 @@ def format_report(result: dict) -> str:
         for r in result[bucket]:
             shown = (r["license"] or "(empty)").replace("\n", " ")[:100]
             lines.append(f"{bucket} {r['name']} {r['version']} {shown}")
-    counts = f"scanned {sum(len(result[b]) for b in (ALLOW, REVIEW, BANNED))}: ALLOW {len(result[ALLOW])}, REVIEW {len(result[REVIEW])}, BANNED {len(result[BANNED])}"
+    for r in result.get("reviewed", []):
+        lines.append(f"REVIEWED {r['name']} {r['version']} ({r['date']}): {r['reason'][:100]}")
+    n_reviewed = len(result.get("reviewed", []))
+    counts = (f"scanned {sum(len(result[b]) for b in (ALLOW, REVIEW, BANNED)) + n_reviewed}: ALLOW {len(result[ALLOW])}, "
+              f"REVIEW {len(result[REVIEW])}, BANNED {len(result[BANNED])}, already reviewed {n_reviewed}")
     if result["skipped"]:
         counts += f"; skipped (venv's own or CUDA-only wheels): {', '.join(result['skipped'])}"
     return "\n".join(lines + [counts])
@@ -216,7 +267,15 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--work-dir", type=Path, default=None, help="an existing EMPTY directory to build the venv in (default: a new temp directory)")
     ap.add_argument("--from-json", type=Path, default=None, help="classify a saved collection (a JSON list of records); installs nothing")
     ap.add_argument("--fail-on-review", action="store_true", help="exit 1 for REVIEW entries too")
+    ap.add_argument("--reviewed", type=Path, default=_DEFAULT_REVIEWED,
+                    help="JSON list of {name, version, reason, date}: REVIEW entries already approved (exact name and version) are listed as reviewed, not re-reported")
     args = ap.parse_args(argv)
+
+    try:
+        reviewed = load_reviewed(args.reviewed) if args.reviewed.is_file() else {}
+    except (ValueError, OSError) as e:
+        print(f"ERROR: reviewed list: {e}", file=sys.stderr)
+        return 2
 
     if args.from_json:
         records = json.loads(args.from_json.read_text(encoding="utf-8"))
@@ -225,6 +284,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"ERROR: requirements file not found: {args.requirements}", file=sys.stderr)
             return 2
         if args.work_dir is not None:
+            if _is_under_scratch(args.work_dir):
+                print(f"ERROR: --work-dir must not be under C:\\tmp, a world-modifiable scratch directory (t/1595): {args.work_dir}", file=sys.stderr)
+                return 2
             if not args.work_dir.is_dir() or any(args.work_dir.iterdir()):
                 print(f"ERROR: --work-dir must be an existing empty directory: {args.work_dir}", file=sys.stderr)
                 return 2
@@ -239,7 +301,7 @@ def main(argv: list[str] | None = None) -> int:
         finally:
             shutil.rmtree(work if owned else work / "venv", ignore_errors=True)
 
-    result = classify_records(records)
+    result = classify_records(records, reviewed)
     print(format_report(result))
     if result[BANNED] or (args.fail_on_review and result[REVIEW]):
         return 1
