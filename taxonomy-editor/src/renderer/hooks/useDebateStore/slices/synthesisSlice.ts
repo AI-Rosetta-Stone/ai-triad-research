@@ -16,6 +16,7 @@ import { trackDebateComplete } from '../../../lib/analyticsEmitter';
 import { generateId, nowISO, stripCodeFences, parseAIJson, extractArraysFromPartialJson, formatRecentTranscript } from '@lib/debate/helpers';
 import { formatFactCheckContent } from '../shared/factCheckFormat';
 import { runLeadImagePick } from '../shared/leadImageRun';
+import { runRoundTitles } from '../shared/roundTitlesRun';
 import { runSynthesisPhases } from '@lib/debate/synthesisPhases';
 import { unreadableListLines } from '@lib/debate/synthesisOrder';
 import type { SynthesisInput } from '@lib/debate/synthesisPhases';
@@ -956,6 +957,8 @@ async function closeDebateAfterSynthesis(get: () => DebateStore, set: (partial: 
   await saveDebate('synthesis-complete');
   // t/2284: once per debate, after its first synthesis is saved; fire and forget, never blocks or fails the synthesis.
   if (activeDebate?.id) void runLeadImagePick(get, set, activeDebate.id);
+  // t/2294: once per debate, after its first synthesis is saved; fire and forget, never blocks or fails the synthesis.
+  if (activeDebate?.id) void runRoundTitles(get, set, activeDebate.id);
   const turnCount = activeDebate?.transcript.filter(e => e.type === 'statement').length ?? 0;
   const durationMs = activeDebate?.created_at ? Date.now() - new Date(activeDebate.created_at).getTime() : 0;
   api.trackEvent('debate_complete', 'debate', { debateId: activeDebate?.id, rounds: turnCount });
