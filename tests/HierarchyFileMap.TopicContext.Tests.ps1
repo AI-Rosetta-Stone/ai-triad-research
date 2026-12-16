@@ -83,6 +83,30 @@ Describe 'the camp-key to file map of the hierarchy commands (t/1973 slice 11)' 
         }
     }
 
+    Context 'the helpers that take the map' {
+        It 'every PovFileMap parameter of the hierarchy steps accepts an ordered dictionary (the strict map is one; a [hashtable] parameter would not bind)' {
+            $r = InModuleScope AITriad {
+                $names = @(Get-Command -CommandType Function | Where-Object { $_.ScriptBlock.File -like '*InvokeHierarchyProposalSteps.ps1' -and $_.Parameters.ContainsKey('PovFileMap') } | ForEach-Object { $_.Name })
+                @{ Names = $names; Types = @($names | ForEach-Object { (Get-Command $_).Parameters['PovFileMap'].ParameterType.FullName } | Select-Object -Unique) }
+            }
+            $r.Names.Count | Should -BeGreaterThan 7
+            $r.Types | Should -Be @('System.Collections.IDictionary')
+        }
+        It 'Find-HierarchyTaxonomyNode searches the files in the map''s order: the same id in two files returns the first file''s node' {
+            $r = InModuleScope AITriad {
+                $map = [ordered]@{ red = 'red.json'; blue = 'blue.json' }
+                $all = @{ red = [pscustomobject]@{ nodes = @([pscustomobject]@{ id = 'x-1'; label = 'from red' }) }; blue = [pscustomobject]@{ nodes = @([pscustomobject]@{ id = 'x-1'; label = 'from blue' }) } }
+                $rev = [ordered]@{ blue = 'blue.json'; red = 'red.json' }
+                @{ First = (Find-HierarchyTaxonomyNode -Id 'x-1' -AllTaxData $all -PovFileMap $map).label
+                   Reversed = (Find-HierarchyTaxonomyNode -Id 'x-1' -AllTaxData $all -PovFileMap $rev).label
+                   Missing = (Find-HierarchyTaxonomyNode -Id 'nope' -AllTaxData $all -PovFileMap $map) }
+            }
+            $r.First | Should -Be 'from red'
+            $r.Reversed | Should -Be 'from blue'
+            $r.Missing | Should -BeNullOrEmpty
+        }
+    }
+
     Context 'Set-TaxonomyHierarchy' {
         It 'characterisation and CONTEXT SWAP: it loads the manifest''s files that exist, in the manifest''s order' {
             $tax = script:New-Tax
