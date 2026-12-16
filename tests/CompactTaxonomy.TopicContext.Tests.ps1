@@ -102,6 +102,36 @@ Describe 'the compact taxonomy listing (t/1973 slice 15)' -Tag 'unit' {
     }
 }
 
+Describe 'Build-CompactTaxonomy: the whole listing (the survivors of the CI gate)' -Tag 'unit' {
+    It 'prints the header, then per file its title and one line per live node (a superseded node dropped; a node with no or an empty category has no bracket), and says so at -Verbose' {
+        $tax = script:New-Dir
+        [System.IO.File]::WriteAllText((Join-Path $tax 'accelerationist.json'), (@'
+{"nodes":[
+ {"id":"acc-1","category":"Beliefs","label":"One"},
+ {"id":"acc-2","label":"Two"},
+ {"id":"acc-3","category":"","label":"Three"},
+ {"id":"acc-4","category":"Desires","label":"Gone","superseded_by":"acc-1"}
+]}
+'@), [System.Text.UTF8Encoding]::new($false))
+        $r = InModuleScope AITriad -Parameters @{ T = $tax; D = (script:New-Dir) } { param($T, $D)
+            $script:TopicManifestReadCache = @{}
+            Mock Get-TaxonomyDir { $T }; Mock Get-DataRoot { $D }
+            $VerbosePreference = 'Continue'
+            $all = @(Build-CompactTaxonomy 4>&1 3>$null)
+            @{ Text = (($all | Where-Object { $_ -is [string] }) -join ''); Verbose = @($all | Where-Object { $_ -is [System.Management.Automation.VerboseRecord] } | ForEach-Object { $_.Message }) }
+        }
+        $lines = @($r.Text -split "`r?`n")
+        $lines[0] | Should -Be '=== COMPACT TAXONOMY (id | category | label - full descriptions omitted for brevity) ==='.Replace(' - ', " $([char]0x2014) ")
+        $lines[1] | Should -Be ''
+        $lines[2] | Should -Be '--- Accelerationist ---'
+        $lines[3] | Should -Be '  acc-1 [Beliefs] One'
+        $lines[4] | Should -Be '  acc-2  Two'
+        $lines[5] | Should -Be '  acc-3  Three'
+        $r.Text | Should -Not -Match 'acc-4'
+        @($r.Verbose | Where-Object { $_ -like 'Pipeline: compact taxonomy built (~* tokens est.)' }).Count | Should -Be 1
+    }
+}
+
 Describe 'Get-TopicTaxonomyFileTitleMap (t/1973 slice 15)' -Tag 'unit' {
     It 'maps each camp file to its label, then the situations file to Situations; a camp without a file is left out' {
         $r = InModuleScope AITriad { Get-TopicTaxonomyFileTitleMap -Manifest @{ camps = @(@{ taxonomyFile = 'a.json'; label = 'Alpha' }, @{ label = 'NoFile' }, @{ taxonomyFile = 'b.json'; label = 'Beta' }); situations = @{ file = 's.json' } } }
