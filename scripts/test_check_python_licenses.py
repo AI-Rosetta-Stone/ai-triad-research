@@ -202,6 +202,25 @@ def test_the_shipped_reviewed_list_loads():
     assert ("scipy", "1.18.1") in reviewed and ("text-unidecode", "1.3") in reviewed
 
 
+def test_refuses_a_default_temp_directory_under_c_tmp():
+    made = []
+    real = cpl.tempfile.mkdtemp
+
+    def fake(prefix=""):
+        d = real(prefix=prefix)
+        made.append(d)
+        return d
+
+    saved = cpl._SCRATCH_RE
+    cpl.tempfile.mkdtemp, cpl._SCRATCH_RE = fake, cpl.re.compile(r".*licscan-")  # any directory mkdtemp makes counts as "under scratch"
+    try:
+        code, _, err = _main(["--requirements", str(_SCRIPTS / "requirements.txt")])
+    finally:
+        cpl.tempfile.mkdtemp, cpl._SCRATCH_RE = real, saved
+    assert code == 2 and "TMP/TEMP" in err and "t/1595" in err
+    assert made and not Path(made[0]).exists()  # removed before anything was built
+
+
 if __name__ == "__main__":
     import sys
     failed = 0

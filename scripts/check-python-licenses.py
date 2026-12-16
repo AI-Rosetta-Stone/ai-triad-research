@@ -293,6 +293,10 @@ def main(argv: list[str] | None = None) -> int:
             work, owned = args.work_dir.resolve(), False
         else:
             work, owned = Path(tempfile.mkdtemp(prefix="licscan-")).resolve(), True
+            if _is_under_scratch(work):
+                shutil.rmtree(work, ignore_errors=True)
+                print(f"ERROR: the temp directory ({work.parent}, from TMP/TEMP) is under C:\\tmp, a world-modifiable scratch directory (t/1595); set TMP/TEMP elsewhere or pass --work-dir", file=sys.stderr)
+                return 2
         try:
             records = collect_in_venv(args.requirements.resolve(), work)
         except (RuntimeError, OSError, json.JSONDecodeError) as e:
