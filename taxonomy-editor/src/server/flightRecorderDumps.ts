@@ -69,7 +69,7 @@ export async function dumpEntryOf(dataRoot: string, dumpId: string): Promise<Dum
 }
 
 /** Legacy file dumps (`flight-recorder/`, named by time) carry their topic in the name: `...--topic-<id>.jsonl`. */
-const LEGACY_TOPIC_SUFFIX = /--topic-([a-z0-9-]+).jsonl$/;
+const LEGACY_TOPIC_SUFFIX = /--topic-([a-z0-9-]+)\.jsonl$/;
 
 export function legacyDumpFilename(baseWithoutExt: string, topicId: string): string {
   return `${baseWithoutExt}--topic-${topicId}.jsonl`;
@@ -199,14 +199,13 @@ function storageBackendLabel(backend: object): string {
  *  retention index, and prune. Returns the (logical) dump path. Async: the
  *  backend is blob-backed in production so dumps survive replica recycling and
  *  are readable from any replica (t/1350). */
-export async function writeDump(dataRoot: string, kind: 'client' | 'server', dumpId: string, ndjson: string, owner?: string, scope?: DumpTopicScope): Promise<string> {
-  const backend = getUserContentBackend();
-  const filePath = path.join(dumpsDir(dataRoot), `${kind}-${dumpId}.jsonl`);
-  const sizeBytes = Buffer.byteLength(ndjson, 'utf-8');
-  // t/2164 K3b: a dump's topic is IMMUTABLE once its entry exists. A write under another topic is refused BEFORE anything is written, even for the
-  // same owner, so nobody can move or overwrite a dump across topics. The routes pass the request's scope; a caller that omits it writes an untopiced dump.
-  const existing = scope ? await dumpEntryOf(dataRoot, dumpId) : undefined;
-  if (scope && existing && !dumpTopicVisible(existing.topic, scope)) {
+/** t/2164 K3b, t/2312: the dump's topic is claimed in the index BEFORE the file is written, then confirmed, so two first writes of the same dumpId from two
+ *  topics at the same instant cannot both leave their bytes under the first topic's entry: the loser sees the other topic on the re-read and is refused before it
+ *  writes. A write under another topic is refused even for the same owner; an entry with no stored topic is claimed only under the default topic.
+ *  Residual (documented, t/2312): the index has no conditional write, so a writer that re-reads between the other's claim and its own overwrite can still
+ *  pass; closing that needs a conditional write in the storage backend. dumpIds are random UUIDs. */
+async function claimDumpTopic(dataRoot: string, dumpId: string, scope: DumpTopicScope): Promise<void> {
+  const refuse = (): never => {
     throw new ActionableError({
       goal: 'Write a flight-recorder dump',
       problem: 'this dumpId is already in use',
@@ -215,7 +214,21 @@ export async function writeDump(dataRoot: string, kind: 'client' | 'server', dum
       code: 'dump_topic_mismatch',
       httpStatus: 409,
     });
-  }
+  };
+  const index = await readDumpIndex(dataRoot);
+  const existing = Object.prototype.hasOwnProperty.call(index, dumpId) ? index[dumpId] : undefined;
+  if (existing && !dumpTopicVisible(existing.topic, scope)) refuse();
+  if (existing?.topic === scope.topicId) return; // already ours: nothing to claim
+  index[dumpId] = { ...(existing ?? { ts: Date.now() }), topic: scope.topicId };
+  await writeDumpIndex(dataRoot, index);
+  if ((await dumpEntryOf(dataRoot, dumpId))?.topic !== scope.topicId) refuse(); // lost the race to another topic's claim
+}
+
+export async function writeDump(dataRoot: string, kind: 'client' | 'server', dumpId: string, ndjson: string, owner: string | undefined, scope: DumpTopicScope): Promise<string> {
+  const backend = getUserContentBackend();
+  const filePath = path.join(dumpsDir(dataRoot), `${kind}-${dumpId}.jsonl`);
+  const sizeBytes = Buffer.byteLength(ndjson, 'utf-8');
+  await claimDumpTopic(dataRoot, dumpId, scope);
   await backend.writeFile(filePath, ndjson);
 
   // t/1352: record where the dump landed (which backend) so storage-related dump
@@ -234,7 +247,7 @@ export async function writeDump(dataRoot: string, kind: 'client' | 'server', dum
   entry.ts = Date.now();
   entry[kind] = sizeBytes;
   if (kind === 'client' && owner && !entry.owner) entry.owner = owner; // t/677 item 3: first uploader owns the dumpId
-  if (scope && entry.topic === undefined) entry.topic = scope.topicId; // t/2164 K3b: the first write under a request fixes the topic; it never changes
+  entry.topic ??= scope.topicId; // t/2164 K3b: the claim above already fixed it; this keeps the entry whole if the index was rewritten meanwhile
   index[dumpId] = entry;
   await pruneDumps(dataRoot, index); // prunes + persists the updated index
   return filePath;

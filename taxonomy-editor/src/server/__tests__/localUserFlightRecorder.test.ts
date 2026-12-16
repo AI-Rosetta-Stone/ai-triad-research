@@ -13,7 +13,11 @@ import os from 'os';
 import path from 'path';
 import { isAdmin } from '../community/community.js';
 import { isAnonAllowedRoute } from '../security/accessControl.js';
-import { readMergedDump, writeDump } from '../flightRecorderDumps.js';
+import { readMergedDump, writeDump as writeDumpScoped } from '../flightRecorderDumps.js';
+// t/2312: writeDump requires the request's topic scope; these tests are about dump content and retention, so they write under one topic.
+const writeDump = (dataRoot: string, kind: 'client' | 'server', dumpId: string, ndjson: string, owner?: string): Promise<string> =>
+  writeDumpScoped(dataRoot, kind, dumpId, ndjson, owner, { topicId: 'ai-policy', defaultTopicId: 'ai-policy' });
+
 
 describe('_local user flight recorder access (t/1111)', () => {
   it('isAdmin returns false for _local — the root cause of t/1064', () => {

@@ -9,11 +9,15 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import {
-  isValidDumpId, selectExpiredDumps, writeDump, dumpsDir, mergeDumps, readMergedDump, type DumpFileInfo,
+  isValidDumpId, selectExpiredDumps, writeDump as writeDumpScoped, dumpsDir, mergeDumps, readMergedDump, type DumpFileInfo,
 } from '../flightRecorderDumps.js';
 import { setGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import type { FlightRecorder, RecordInput } from '../../../../lib/flight-recorder/flightRecorder.js';
 import { writeFramedNdjson, LOG_MAX_LINE_BYTES } from '../logger.js';
+
+// t/2312: writeDump requires the request's topic scope; these tests are about dump content and retention, so they write under one topic.
+const writeDump = (dataRoot: string, kind: 'client' | 'server', dumpId: string, ndjson: string, owner?: string): Promise<string> =>
+  writeDumpScoped(dataRoot, kind, dumpId, ndjson, owner, { topicId: 'ai-policy', defaultTopicId: 'ai-policy' });
 
 describe('isValidDumpId (t/908)', () => {
   it('accepts UUID-safe ids, rejects traversal/empty/oversized', () => {
