@@ -63,6 +63,7 @@ import { EmptyState } from '../shared/EmptyState';
 import { TranscriptOutline } from './TranscriptOutline';
 import { DebateLeadImage } from './DebateLeadImage';
 import { roundTitleMap, type RoundTitlesLike } from './roundTitleMap';
+import { RoundHeading, useRoundHeadings } from './RoundHeading';
 import { SynthesisTop, useSynthesisTop, type SynthesisTopData } from './SynthesisTop';
 import { useFlag } from '../../hooks/useFeatureFlags';
 import { GlossaryScope, useGlossaryActions } from './glossary/GlossaryHost';
@@ -374,8 +375,9 @@ function computeTranscriptHairline(entry: ActiveTranscriptEntry, idx: number, tr
 
 function TranscriptEntryRow({
   entry, idx, activeDebate, findOffsets, findQuery, findCurrentIndex,
-  diagnosticsEnabled, selectedDiagEntry,
+  diagnosticsEnabled, selectedDiagEntry, roundHeading,
 }: {
+  roundHeading?: string;
   entry: ActiveTranscriptEntry;
   idx: number;
   activeDebate: ActiveDebateSession;
@@ -447,6 +449,7 @@ function TranscriptEntryRow({
   return (
     <Fragment>
       {hairline}
+      <RoundHeading entryId={entry.id} text={roundHeading} />
       <div
         id={`debate-entry-${entry.id}`}
         className={`debate-entry-wrapper${diagnosticsEnabled && selectedDiagEntry === entry.id ? ' diag-selected' : ''}`}
@@ -462,8 +465,9 @@ function TranscriptEntryRow({
 
 function DebateTranscriptColumn({
   activeDebate, debateGenerating, findOffsets, findQuery, findCurrentIndex,
-  diagnosticsEnabled, selectedDiagEntry, transcriptEndRef, synthesisEntryId, view,
+  diagnosticsEnabled, selectedDiagEntry, transcriptEndRef, synthesisEntryId, view, roundHeadings,
 }: {
+  roundHeadings: ReadonlyMap<string, string>;
   synthesisEntryId: string | null;
   view: DebateView;
   activeDebate: ActiveDebateSession;
@@ -503,6 +507,7 @@ function DebateTranscriptColumn({
           findCurrentIndex={findCurrentIndex}
           diagnosticsEnabled={diagnosticsEnabled}
           selectedDiagEntry={selectedDiagEntry}
+          roundHeading={roundHeadings.get(entry.id)}
         />
       ))}
       </div>
@@ -1089,6 +1094,7 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
   // t/2253: the stored round titles, by the first entry id of each round (Debate Engine, t/2252).
   const storedRoundTitles = (activeDebate as { round_titles?: RoundTitlesLike } | null)?.round_titles;
   const roundTitles = useMemo(() => roundTitleMap(storedRoundTitles), [storedRoundTitles]);
+  const roundHeadings = useRoundHeadings(activeDebate, roundTitles); // t/2336
   // t/1809: the Terms rows live inside the glossary scope below; a reporter there tells this level whether the Terms view exists.
   const [termsAvail, setTermsAvail] = useState<TermsAvailability | null>(null);
   // t/1768: Report / Brief / Transcript; the view sets the statement length.
@@ -1201,6 +1207,7 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
             <DebateLeadImage debateId={activeDebate.id} leadImage={activeDebate.lead_image} />
             <DebatePhaseHeader activeDebate={activeDebate} isDebatePhase={isDebatePhase} />
             <DebateTranscriptColumn
+              roundHeadings={roundHeadings}
               synthesisEntryId={synthTop?.entry.id ?? null}
               view={view}
               activeDebate={activeDebate}

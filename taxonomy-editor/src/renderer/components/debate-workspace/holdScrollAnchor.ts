@@ -18,16 +18,25 @@ function anchorCard(scroller: HTMLElement): { id: string; top: number } | null {
   return null;
 }
 
-/** Run `change`, then restore the anchor card's position after the next layout. */
-export function holdScrollAnchor(change: () => void, root: ParentNode = document): void {
+/**
+ * Note the card the reader is looking at now; the returned function puts the scroller back so that card sits where it did (t/2336: headings that
+ * arrive in a render this component did not start). Call it before the DOM changes, and the returned function after the layout.
+ */
+export function captureScrollAnchor(root: ParentNode = document): () => void {
   const scroller = root.querySelector<HTMLElement>(SCROLLER);
   const before = scroller ? anchorCard(scroller) : null;
-  change();
-  if (!scroller || !before) return;
-  requestAnimationFrame(() => {
+  return () => {
+    if (!scroller || !before) return;
     const el = [...scroller.querySelectorAll<HTMLElement>(CARD)].find(c => c.getAttribute('data-entry-id') === before.id);
     if (!el) return;
     const drift = (el.getBoundingClientRect().top - scroller.getBoundingClientRect().top) - before.top;
     if (Math.abs(drift) >= 1) scroller.scrollTop += drift;
-  });
+  };
+}
+
+/** Run `change`, then restore the anchor card's position after the next layout. */
+export function holdScrollAnchor(change: () => void, root: ParentNode = document): void {
+  const restore = captureScrollAnchor(root);
+  change();
+  requestAnimationFrame(restore);
 }
