@@ -16,7 +16,7 @@ describe('parseSiteTopicList', () => {
     const full = { default: 'ai-policy', topics: [topic('ai-policy', { repo: 'AI-Rosetta-Stone/ai-triad-data', branch: 'main', installationId: '12345', anonymousReading: true }), topic('energy-policy')] };
     const r = parseSiteTopicListResult(full);
     expect(r.ok).toBe(true);
-    const withDefaults = { ...full, topics: [full.topics[0], { ...full.topics[1], anonymousReading: false }] }; // an absent anonymousReading is filled in as false
+    const withDefaults = { ...full, topics: [{ ...full.topics[0], embeddings: 'required' }, { ...full.topics[1], anonymousReading: false, embeddings: 'required' }] }; // absent anonymousReading and embeddings are filled in
     expect(parseSiteTopicList(JSON.stringify(full))).toEqual(withDefaults);
     expect(parseSiteTopicList(list()).topics.map((t) => t.id)).toEqual(['ai-policy', 'energy-policy']);
   });
@@ -24,6 +24,12 @@ describe('parseSiteTopicList', () => {
   it('an absent anonymousReading is false, applied by the parser, so no consumer picks its own default (PA p/476#73)', () => {
     expect(parseSiteTopicList(list()).topics.map((t) => t.anonymousReading)).toEqual([false, false]);
     expect(parseSiteTopicList({ default: 'aa1', topics: [topic('aa1', { anonymousReading: true })] }).topics[0].anonymousReading).toBe(true);
+  });
+
+  it('an absent embeddings is required, applied by the parser; optional is kept; anything else is refused (t/2357)', () => {
+    expect(parseSiteTopicList(list()).topics.map((t) => t.embeddings)).toEqual(['required', 'required']);
+    expect(parseSiteTopicList({ default: 'aa1', topics: [topic('aa1', { embeddings: 'optional' }), topic('bb1', { embeddings: 'required' })] }).topics.map((t) => t.embeddings)).toEqual(['optional', 'required']);
+    for (const bad of ['', 'Optional', 'none', true, false, null, 1]) expect(codes({ default: 'aa1', topics: [topic('aa1', { embeddings: bad })] }), String(bad)).toEqual(['site_topics_invalid']);
   });
 
   it.each(['data/x', 'x', './x', 'relative\\path', '~/x', ' /x', 'file:///x', 'C:x', 'C:'])('a root that is not absolute is refused: %s', (r) => {
