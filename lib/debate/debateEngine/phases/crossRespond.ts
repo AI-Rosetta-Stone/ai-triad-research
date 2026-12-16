@@ -821,7 +821,7 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
       envelopeGenerate,
       preCheckGenerate,
     ),
-    assembleResult: (result) => assemblePipelineResult(result, knownIds),
+    assembleResult: (result) => assemblePipelineResult(result, knownIds, new Set((engine.session.argument_network?.nodes ?? []).map(n => n.id))),
     callJudge: (p, l) => engine.generateWithModel(p, l, vConfig.judgeModel, JUDGE_TIMEOUT_MS),
     callJudgeFallback: engine.config.model !== vConfig.judgeModel
       ? (p, l) => engine.generateWithModel(p, l, engine.config.model, JUDGE_TIMEOUT_MS)
@@ -1007,6 +1007,7 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
       focus_point: focusPoint,
       addressing_label: addressing,
       move_types: meta.move_types,
+      relations: meta.relations,
       disagreement_type: meta.disagreement_type,
       my_claims: meta.my_claims,
       key_assumptions: meta.key_assumptions?.length ? meta.key_assumptions : undefined,
