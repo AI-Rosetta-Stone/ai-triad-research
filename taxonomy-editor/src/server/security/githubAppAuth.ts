@@ -622,7 +622,7 @@ const TOPIC_INSTALLATION_RE = /^\d{1,20}$/;
  */
 export async function getCredentialsFor(topic: TopicCredentialSource): Promise<SyncCredentials | null> {
   const fail = (why: string): null => {
-    const warnKey = `${topic.id} ${why}`; // once per topic AND reason: a new reason is a new signal
+    const warnKey = `${topic.id}|${why}`; // once per topic AND reason: a new reason is a new signal
     if (!warnedTopicCreds.has(warnKey)) {
       warnedTopicCreds.add(warnKey);
       log.auth.error({ topic: topic.id, code: TOPIC_CREDENTIALS_MISSING_CODE }, `getCredentialsFor: topic "${topic.id}" has no usable repository credentials (${why}); failing closed, no fallback`);
@@ -660,7 +660,7 @@ export async function getCredentialsForDerivedTopic(registry: { readonly derived
   const count = registry.ids().length;
   if (registry.derived !== true || count !== 1) {
     const why = registry.derived !== true ? 'the topic list is not derived from the process-wide settings' : `the site has ${count} topics, not one`;
-    const warnKey = `derived ${why}`;
+    const warnKey = `derived|${why}`;
     if (!warnedTopicCreds.has(warnKey)) {
       warnedTopicCreds.add(warnKey);
       log.auth.error({ code: TOPIC_CREDENTIALS_MISSING_CODE }, `getCredentialsForDerivedTopic: refused (${why}); the process-wide credentials are never handed to an explicit-list site`);
