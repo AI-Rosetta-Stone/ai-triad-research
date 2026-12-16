@@ -343,6 +343,10 @@ export interface DebateSession {
   lead_image?: import('../leadImageCredit.js').LeadImage;
   /** Why there is no `lead_image`, or that one was stored. For review; views do not read it. */
   lead_image_attempt?: import('../leadImageCredit.js').LeadImageAttempt;
+  /** A title for each speaker cycle ('Round N') of the transcript, from one cheap call (t/2252). SERVER-OWNED: a client save cannot set it. */
+  round_titles?: import('../roundTitles.js').RoundTitles;
+  /** What the one round-titles attempt came to; its presence means it is not asked again (t/2252). SERVER-OWNED. */
+  round_titles_attempt?: import('../roundTitles.js').RoundTitlesAttempt;
   /** Inquiry gross-drift signal: per-turn similarity to the question (t/284 item 5). Internal. On the evidence so far, for off-field turns, it shows a debate leaving the question's field. It does not show whether the debate answers the question (t/496). Absent for non-inquiry debates. */
   relevance?: RelevanceResult;
   /** Execution run — regenerated each time the debate loop starts or resumes. */

@@ -89,11 +89,8 @@ function Invoke-DebateGroundingBatch {
     }
 
     # POV camps only (BDI grounding is camp-voiced); situations.json is out of scope.
-    $PovFiles = @(
-        @{ File = 'accelerationist.json'; Camp = 'accelerationist' }
-        @{ File = 'safetyist.json';       Camp = 'safetyist' }
-        @{ File = 'skeptic.json';         Camp = 'skeptic' }
-    )
+    # This command WRITES, so the strict map (an invalid topic.json refuses, TL t/1973#3); the camps' files in manifest order (t/1973 slice 14).
+    $PovFiles = @((Get-TopicPovFileMap).GetEnumerator() | Where-Object { $_.Key -ne 'situations' } | ForEach-Object { @{ File = $_.Value; Camp = $_.Key } })
     # BDI category from the node id's 2nd segment (acc-beliefs-003 → Belief); anything else passes through
     # capitalized (the prompt's per-category register block covers Belief/Desire/Intention).
     $CatMap = @{ beliefs = 'Belief'; desires = 'Desire'; intentions = 'Intention' }
