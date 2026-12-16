@@ -113,6 +113,15 @@ overrides:
   cross-spawn: ">=7.1.0 <8"
   tar: ">=8.0.2 <9"
   terser: ">=5.51.3 <6"
+  # t/2337 (Dependabot #535/#536 and #537-#539, 2026-12-16). tedious 20.4.1 closes GHSA-2mw9-3rwf-qwcg (HIGH,
+  # an infinite loop on an ENVCHANGE PACKET_SIZE token); it arrives through sequelize and sat at 20.4.0 on both
+  # lockfiles; the range stops below 20.5.0 (TL ruling, t/2337). semver closes GHSA-rfgr-cjwv-66j6 (MEDIUM, ReDoS in range parsing) on each of its three majors,
+  # fixed in 5.7.3, 6.3.2 and 7.8.6. The semver entries are SELECTOR overrides so each major stays on its own
+  # patched line and no consumer is forced across a major. Colon-space-free per t/3440.
+  tedious: ">=20.4.1 <20.5.0"
+  "semver@>=5.0.0 <5.7.3": ">=5.7.3 <6"
+  "semver@>=6.0.0 <6.3.2": ">=6.3.2 <7"
+  "semver@>=7.0.0 <7.8.6": ">=7.8.6 <8"
 
 allowBuilds:
   '@google/genai': true
