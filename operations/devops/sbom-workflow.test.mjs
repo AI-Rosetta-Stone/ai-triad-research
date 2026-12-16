@@ -82,8 +82,17 @@ test('t/2304: publish-release needs generate-sbom, runs for schedule / workflow_
 });
 
 test('t/2304: a dispatch takes an optional string `digest` input; the script gets it ONLY through env INPUT_DIGEST, never `${{ inputs.digest }}` inside run:', () => {
-  const on = TEXT.slice(TEXT.indexOf('workflow_dispatch:'), TEXT.indexOf('  push:'));
-  assert.match(on, /inputs:\n\s+digest:\n(?:\s+.*\n)*?\s+required: false\n\s+type: string\n\s+default: ''/);
+  // Line-based, not one big regex (a nested-quantifier pattern here was flagged by CodeQL as exponential backtracking).
+  const d = LINES.findIndex((l) => l === '      digest:');
+  assert.ok(d > 0 && LINES[d - 1] === '    inputs:' && LINES[d - 2] === '  workflow_dispatch:', 'the digest input sits under workflow_dispatch.inputs');
+  const decl = {};
+  for (let k = d + 1; k < LINES.length && LINES[k].startsWith('        '); k++) {
+    const m = /^ {8}([a-z]+): (.*)$/.exec(LINES[k]);
+    if (m) decl[m[1]] = m[2];
+  }
+  assert.equal(decl.required, 'false');
+  assert.equal(decl.type, 'string');
+  assert.equal(decl.default, "''");
   assert.match(TEXT, /env:\n\s+#[^\n]*\n\s+INPUT_DIGEST: \$\{\{ inputs\.digest \}\}/, 'the input reaches the step through env:');
   // no ${{ ... }} expression anywhere inside any run: block
   for (const [i, l] of LINES.entries()) {
