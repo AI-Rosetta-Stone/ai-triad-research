@@ -101,9 +101,11 @@ import { enforceWriteLimit } from './writeRateLimit.js';
 import * as analytics from './community/analytics.js';
 import { FlightRecorder } from '../../../lib/flight-recorder/flightRecorder.js';
 import { INQUIRY_BOOT_ID } from './inquiryJobs.js';
-import { log, runWithRequestContext, generateRequestId, getRequestId, getRequestContext } from './logger.js';
+import { log, runWithRequestContext, generateRequestId, getRequestId, getRequestContext, getRequestTopicId } from './logger.js';
 import { createTopicContextResolver } from './topicContextResolver.js';
 import { createTopicRegistry } from './topicRegistry.js';
+import { createTopicReadiness, topicIsReadyForRequest, TOPIC_UNAVAILABLE_BODY, TOPIC_RETRY_AFTER_SECONDS } from './topicReadiness.js'; // t/2163 D2
+import { getDataRootReadyState } from './routes/dataRootReadiness.js';
 import { parseTopicPrefix, topicIdForRequest, UNKNOWN_TOPIC_BODY } from './topicPrefix.js'; // t/2160 F2
 import { loadRoleRecordsAtBoot } from './roleRecords.js'; // t/2174 R1: role records name their topic; loaded once, compared with the env lists, read by nothing yet
 import { logTopicWarning } from './topicWarn.js';
@@ -402,6 +404,14 @@ const topicRegistry = createTopicRegistry({
   warn: (message) => log.server.warn({ component: 'topic' }, message),
 });
 
+// t/2163 D2: per-topic readiness. The default topic is today's data-root singleton; a non-default topic is built lazily and never fatal. The
+// topic-bound validator is ServerStorage's (t/2300); until it is passed here a non-default topic is never ready (fixed 503, fail closed).
+const topicReadiness = createTopicReadiness({
+  topics: topicRegistry.list.topics,
+  defaultId: topicRegistry.defaultId,
+  readDefault: () => getDataRootReadyState(),
+});
+
 const topicResolver = createTopicContextResolver({
   registry: topicRegistry,
   builtinTopicId: BUILTIN_AI_MANIFEST.topic.id,
@@ -633,6 +643,14 @@ async function handleRequestInner(
 
     if (enforceWriteRateLimit(req, res, route, reqPath)) return;
     if (enforceReadOnlyGuard(req, res, !!route, reqPath, principalName, idp)) return;
+
+    // t/2163 D2 (TL, t/2163: after the auth gate and the rate limiter, before the router and static serving): a request for a non-default topic
+    // that is not ready gets a fixed 503, never the default topic's data; the failure text stays in the log and the admin view.
+    if (!(await topicIsReadyForRequest(topicReadiness, getRequestTopicId(), topicRegistry.defaultId))) {
+      res.writeHead(503, { 'Content-Type': 'application/json', 'Retry-After': String(TOPIC_RETRY_AFTER_SECONDS) });
+      res.end(JSON.stringify(TOPIC_UNAVAILABLE_BODY));
+      return;
+    }
 
     if (route) {
       await dispatchMatchedRoute(req, res, route, reqPath);
