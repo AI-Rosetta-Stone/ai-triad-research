@@ -105,7 +105,8 @@ describe('retrieveSourceEvidence: the opposing key point (today\'s index has no 
     expect(r.contradictingKeyPoints.map(k => k.doc_id)).toEqual(['kdoc-3']);
     expect(pts(r)).toEqual(['kdoc-10', 'kdoc-3']);
     const b = r.formattedBlock;
-    expect(b).toContain("Source analysis that opposes the opponent's last claim (the document opposes the point it is filed under; use one to answer the claim, not as a verdict on the opponent's exact words):");
+    expect(b).toContain("Source analysis that opposes the opponent's last claim (the document opposes the point it is filed under; the summary is a reading and the quote is the evidence; use one to answer the claim, not as a verdict on the opponent's exact words):");
+    expect(b).not.toMatch(/refute|disprove|contradict(?!ing_count)/i); // CL p/183#217: the wording never claims a verdict
     expect(b.indexOf('Source document analysis:')).toBeLessThan(b.indexOf('Source analysis that opposes'));
     expect(b.indexOf('Source analysis that opposes')).toBeLessThan(b.indexOf('A released model gave weapons uplift'));
     expect(b).toContain('(safetyist, strongly_opposed)');

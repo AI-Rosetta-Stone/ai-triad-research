@@ -575,7 +575,7 @@ function formatEvidenceBrief(facts: SourceFact[], keyPoints: SourceKeyPoint[], d
     lines.push('Source document analysis:');
     const ownKeyPoints = keyPoints.length - contradictingKeyPointCount;
     for (let i = 0; i < keyPoints.length; i++) {
-      if (i === ownKeyPoints && contradictingKeyPointCount > 0) lines.push("Source analysis that opposes the opponent's last claim (the document opposes the point it is filed under; use one to answer the claim, not as a verdict on the opponent's exact words):");
+      if (i === ownKeyPoints && contradictingKeyPointCount > 0) lines.push("Source analysis that opposes the opponent's last claim (the document opposes the point it is filed under; the summary is a reading and the quote is the evidence; use one to answer the claim, not as a verdict on the opponent's exact words):");
       const kp = keyPoints[i];
       const meta = resolveMeta(kp.doc_id, docTitles);
       // t/1129 (c): the quote comes first, the point after it, labelled as interpretive; [N] numbering is unchanged.
