@@ -24,6 +24,9 @@ import { createLeadImageTrigger, leadImageFetchOver, type LeadImageTrigger } fro
 /** Due picks one user may start per hour. */
 export const LEAD_IMAGE_PICKS_PER_USER_PER_HOUR = 10;
 
+/** Picks that may run at once on one process, across all users (t/2286 item 4). Each is one search plus one image download, so a handful is plenty. */
+export const LEAD_IMAGE_MAX_CONCURRENT_PICKS = 4;
+
 export function createHostedLeadImageTrigger(): LeadImageTrigger {
   return createLeadImageTrigger({
     enabled: () => !isLocalDeployment(),
@@ -43,5 +46,6 @@ export function createHostedLeadImageTrigger(): LeadImageTrigger {
     pick: pickAndStoreLeadImage,
     saveFields: (debateId, fields, expectedVersion) => fileIO.saveServerOwnedFields(debateId, fields, expectedVersion),
     warn: (message) => log.server.warn({ component: 'lead-image' }, message),
+    maxConcurrent: LEAD_IMAGE_MAX_CONCURRENT_PICKS,
   });
 }
