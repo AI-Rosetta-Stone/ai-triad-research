@@ -149,34 +149,39 @@ describe('createDesktopLeadImageWriter', () => {
   beforeEach(() => { debates = path.join(base, 'debates'); tfs.rmSync(debates, { recursive: true, force: true }); });
   const meta = { contentType: 'image/png', width: 1, height: 1 };
 
+  const PNG_A = png(1200, 600);
+
   it('writes the bytes under the key, creating the folder, with no temp file left', async () => {
-    await createDesktopLeadImageWriter(debates).write(`debate-${ID}.lead.png`, new Uint8Array([1, 2, 3]), meta);
-    expect([...fs.readFileSync(path.join(debates, `debate-${ID}.lead.png`))]).toEqual([1, 2, 3]);
+    await createDesktopLeadImageWriter(debates).write(`debate-${ID}.lead.png`, PNG_A, meta);
+    expect([...fs.readFileSync(path.join(debates, `debate-${ID}.lead.png`))]).toEqual([...PNG_A]);
     expect(fs.readdirSync(debates)).toEqual([`debate-${ID}.lead.png`]);
   });
 
   it('replaces an existing plain file', async () => {
     const w = createDesktopLeadImageWriter(debates);
-    await w.write(`debate-${ID}.lead.png`, new Uint8Array([1]), meta);
-    await w.write(`debate-${ID}.lead.png`, new Uint8Array([9, 9]), meta);
-    expect([...fs.readFileSync(path.join(debates, `debate-${ID}.lead.png`))]).toEqual([9, 9]);
+    await w.write(`debate-${ID}.lead.png`, PNG_A, meta);
+    await w.write(`debate-${ID}.lead.png`, png(1300, 700), meta);
+    expect(fs.readFileSync(path.join(debates, `debate-${ID}.lead.png`)).readUInt32BE(16)).toBe(1300);
   });
 
-  it.each(['../x.lead.png', 'debate-a.lead.gif', 'debate-a/b.lead.png', 'notes.txt', ''])('refuses the key %j', async (key) => {
-    await expect(createDesktopLeadImageWriter(debates).write(key, new Uint8Array([1]), meta)).rejects.toMatchObject({ code: 'lead_image_store' });
+  it.each(['../x.lead.png', 'debate-a.lead.gif', 'debate-a/b.lead.png', 'notes.txt', ''])('refuses the key %j with the shared lead_image_key refusal and writes nothing', async (key) => {
+    await expect(createDesktopLeadImageWriter(debates).write(key, PNG_A, meta)).rejects.toMatchObject({ code: 'lead_image_key' });
     expect(fs.existsSync(debates) ? fs.readdirSync(debates) : []).toEqual([]);
   });
 
-  it('refuses empty and over-cap bytes', async () => {
+  it('applies the shared check: empty, non-image, over 2 MB, over 2400 px and a type that is not the extension are all refused and nothing is written', async () => {
     const w = createDesktopLeadImageWriter(debates);
-    await expect(w.write(`debate-${ID}.lead.png`, new Uint8Array(0), meta)).rejects.toBeInstanceOf(ActionableError);
-    await expect(w.write(`debate-${ID}.lead.png`, new Uint8Array(2 * 1024 * 1024 + 1), meta)).rejects.toBeInstanceOf(ActionableError);
-    await w.write(`debate-${ID}.lead.png`, new Uint8Array(2 * 1024 * 1024), meta); // exactly the cap is allowed
+    const key = `debate-${ID}.lead.png`;
+    const big = Buffer.concat([png(1200, 600), Buffer.alloc(2 * 1024 * 1024)]); // header + 2 MB: over the cap
+    for (const [bytes, k] of [[new Uint8Array(0), key], [new Uint8Array([1, 2, 3]), key], [new Uint8Array(big), key], [png(2500, 600), key], [PNG_A, `debate-${ID}.lead.jpg`]] as const) {
+      await expect(w.write(k, bytes, meta)).rejects.toMatchObject({ code: expect.stringMatching(/^lead_image_(type|size)$/) });
+    }
+    expect(fs.existsSync(debates) ? fs.readdirSync(debates) : []).toEqual([]);
   });
 
   it('refuses a folder at the target', async () => {
     tfs.mkdirSync(path.join(debates, `debate-${ID}.lead.png`), { recursive: true });
-    await expect(createDesktopLeadImageWriter(debates).write(`debate-${ID}.lead.png`, new Uint8Array([1]), meta)).rejects.toMatchObject({ code: 'lead_image_store' });
+    await expect(createDesktopLeadImageWriter(debates).write(`debate-${ID}.lead.png`, PNG_A, meta)).rejects.toMatchObject({ code: 'lead_image_store' });
   });
 });
 
