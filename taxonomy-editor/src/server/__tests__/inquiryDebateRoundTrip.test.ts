@@ -70,7 +70,7 @@ const REQUEST = { question: 'q', fidelity: 'standard' as const };
 async function invokeGetDebate(id: string): Promise<{ status: number; body: unknown }> {
   const routes: { method: string; path: string; handler: Function }[] = [];
   const router = createRouter(routes);
-  registerDebatesRoutes(router, {} as unknown as ServerCtx);
+  registerDebatesRoutes(router, { leadImage: { after: () => undefined, inFlight: () => 0 } } as unknown as ServerCtx); // t/2279
   const route = routes.find(r => r.method === 'GET' && r.path === '/api/debates/:id');
   if (!route) throw new Error('route not found');
 

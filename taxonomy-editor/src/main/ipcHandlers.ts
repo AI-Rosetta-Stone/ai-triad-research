@@ -29,6 +29,7 @@ import { registerOllamaHandlers } from './ipc/ollamaHandlers.js';
 import { registerOpEdHandlers } from './ipc/opedHandlers.js';
 import { registerBriefExportHandlers } from './ipc/briefExportHandlers.js';
 import { registerInquiryHandlers } from './ipc/inquiryHandlers.js';
+import { registerDebateLeadImageHandler } from './ipc/debateLeadImageHandler.js';
 import type { TopicContext } from '../../../lib/topic/index.js';
 
 export function registerIpcHandlers(ctx: TopicContext): void {
@@ -50,4 +51,5 @@ export function registerIpcHandlers(ctx: TopicContext): void {
   registerOpEdHandlers();
   registerBriefExportHandlers();
   registerInquiryHandlers(ctx);
+  registerDebateLeadImageHandler(); // t/2249
 }

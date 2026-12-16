@@ -11,6 +11,7 @@ import { extractCalibrationData, appendCalibrationLog } from '../../../lib/debat
 import { safeSerialize, atomicWriteSync, renameSyncWithRetry } from '../../../lib/debate/persistence.js';
 import { recordLockHolder } from '../../../lib/debate/lockHolder.js';
 import { ActionableError } from '../../../lib/debate/errors.js';
+import { SERVER_OWNED_DEBATE_FIELDS, keepStoredServerOwnedFields } from '../../../lib/debate/serverOwnedFields.js';
 import { campsFromTranscript, type DebateCamp } from '../../../lib/debate/debateCamps.js';
 import { normalizeDebateOrigin } from '../../../lib/debate/types/session.js';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
@@ -289,15 +290,68 @@ function embedCalibrationIfCompleted(session: unknown): void {
   } catch { /* telemetry — silent by design;  calibration logging never blocks save */ }
 }
 
+/** Update the metadata index so the next list call skips re-reading this file (best-effort; a failure is logged, never thrown). */
+function refreshIndexEntryAfterSave(id: string, session: unknown): void {
+  try {
+    const index = loadIndex();
+    updateIndexEntry(index, id, session as Record<string, unknown>);
+    saveIndex(index);
+  } catch (err) {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'debateIO', level: 'warn', message: 'Debate index update after save failed', error: { name: (err as Error).name ?? 'Error', message: String(err) } });
+  }
+}
+
+/** The stored debate at write time (read under the write lock), or null when none is stored yet or the file is unreadable (logged by the caller's save). */
+function readStoredDebateSync(filePath: string): unknown {
+  if (!fs.existsSync(filePath)) return null;
+  try {
+    return JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+  } catch (err) {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'debateIO', level: 'warn', message: `Stored debate ${path.basename(filePath)} could not be read at write time; saving without carrying its server-owned fields`, error: { name: (err as Error).name ?? 'Error', message: String(err) } });
+    return null;
+  }
+}
+
+/**
+ * The generic debate save, and the ONLY one a renderer-facing channel reaches. t/2243 (TL p/32#751): it ALWAYS carries the stored server-owned fields
+ * (lead_image, lead_image_attempt, round_titles, round_titles_attempt) over from the copy stored at write time and drops whatever the caller sent for
+ * them, so a save of an old in-memory copy can neither erase nor set them. There is no flag to turn that off. Main's own passes write those fields
+ * through saveServerOwnedFields, which no IPC save channel can reach.
+ */
 export async function saveDebateSession(session: unknown, caller: string): Promise<void> {
+  const id = (session as { id?: unknown } | null)?.id;
+  await saveLocked(id, caller, (stored) => keepStoredServerOwnedFields(session, stored));
+}
+
+/**
+ * Main's own write of server-owned fields (the lead-image pick, the round-titles pass). Under the same per-id write lock it re-reads the stored debate and
+ * writes ONLY `fields` (the four server-owned keys; any other key throws) into it, and only when the stored debate has none of THOSE fields yet (once per
+ * pass: a record of the same pass that appeared while it ran wins; the other pass's fields do not block it). Answers true when it wrote, false when it left the debate alone; an unknown debate rejects.
+ * Not registered on any IPC channel: keep it that way (debateIO.test.ts pins it).
+ */
+export async function saveServerOwnedFields(debateId: string, fields: Record<string, unknown>, caller: string): Promise<boolean> {
+  const bad = Object.keys(fields).filter(k => !(SERVER_OWNED_DEBATE_FIELDS as readonly string[]).includes(k));
+  if (bad.length > 0) throw new Error(`saveServerOwnedFields: ${bad.join(', ')} is not a server-owned debate field`);
+  return await saveLocked(debateId, caller, (stored) => {
+    if (stored === null || typeof stored !== 'object') throw new Error(`Debate session not found: ${debateId}`);
+    const present = Object.keys(fields).some(f => (stored as Record<string, unknown>)[f] !== undefined);
+    return present ? null : { ...(stored as Record<string, unknown>), ...fields };
+  });
+}
+
+/** Writes the debate `compose(stored)` returns under the per-id write lock; `compose` returning null leaves the debate alone. Answers whether it wrote. */
+async function saveLocked(rawId: unknown, caller: string, compose: (stored: unknown) => unknown): Promise<boolean> {
   ensureDebatesDir();
-  const data = session as { id: string };
-  if (!data.id || typeof data.id !== 'string') {
+  if (!rawId || typeof rawId !== 'string') {
     throw new Error('Cannot save debate session: missing or invalid ID');
   }
-  const filePath = debateFilePath(data.id); // validates id — throws before touching the lock map
+  const id: string = rawId;
+  const data = { id };
+  const filePath = debateFilePath(id); // validates id — throws before touching the lock map
 
-  return withIdLock(data.id, 'write', async () => {
+  return withIdLock(id, 'write', async (): Promise<boolean> => {
+    const session = compose(readStoredDebateSync(filePath));
+    if (session === null) return false;
     // Embed calibration data for completed debates before saving (best-effort).
     embedCalibrationIfCompleted(session);
 
@@ -347,14 +401,7 @@ export async function saveDebateSession(session: unknown, caller: string): Promi
       });
     }
 
-    // Update metadata index so next list call skips re-reading this file
-    try {
-      const index = loadIndex();
-      updateIndexEntry(index, data.id, session as Record<string, unknown>);
-      saveIndex(index);
-    } catch (err) {
-      getGlobalRecorder()?.record({ type: 'system.error', component: 'debateIO', level: 'warn', message: 'Debate index update after save failed', error: { name: (err as Error).name ?? 'Error', message: String(err) } });
-    }
+    refreshIndexEntryAfterSave(data.id, session);
 
     getGlobalRecorder()?.record({
       type: 'state.save', component: 'debateIO', level: 'info',
@@ -378,6 +425,7 @@ export async function saveDebateSession(session: unknown, caller: string): Promi
         });
       }
     });
+    return true;
   });
 }
 

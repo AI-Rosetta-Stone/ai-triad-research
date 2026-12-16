@@ -12,6 +12,7 @@ import { hasStructuredSynthesis } from '@lib/debate/synthesisBrief';
 import { synthesisFindOffsets } from './synthesisFind';
 import { useWhyCamps, type WhyState } from './whyGrounding';
 import { SynthesisPanelView, type PanelFind } from './SynthesisPanel';
+import { DebateLeadImage } from './DebateLeadImage';
 import { SynthesisStaleNotice } from './SynthesisStaleNotice';
 import { scrollWithin } from '../../utils/scrollWithin';
 
@@ -24,6 +25,8 @@ interface DebateLike {
   transcript: readonly TranscriptEntry[];
   /** The debate's argument network (t/825): nodes and supports/attacks edges. */
   argument_network?: { nodes?: unknown; edges?: unknown } | null;
+  /** t/2243: the stored lead image (absent = none). */
+  lead_image?: import('@lib/debate/leadImageCredit').LeadImage;
 }
 
 export interface SynthesisTopData { entry: TranscriptEntry; view: SynthesisView }
@@ -89,6 +92,7 @@ export function SynthesisTop({ top, debateId, transcript, findQuery, findCurrent
         onDebateTopic={onDebateTopic}
         why={whyState}
         notice={debate ? <SynthesisStaleNotice debate={debate} /> : undefined}
+        lead={debate ? <DebateLeadImage debateId={debate.id} leadImage={debate.lead_image} /> : undefined}
       />
     </div>
   );

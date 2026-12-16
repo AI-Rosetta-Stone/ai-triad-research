@@ -339,6 +339,10 @@ export interface DebateSession {
   id: string;
   /** Generated debate glossary: coined terms with definitions (t/1524). Written by the glossary pass and the backfill; the admin layer lives in debate-<id>-glossary.json. */
   glossary?: import('../debateGlossary.js').DebateGlossary;
+  /** The free public lead image of this debate, copied into our storage (t/2243, PI D-172). Absent = render nothing. Read it only through lib/debate/leadImage.ts; views read the credit through leadImageCredit.ts. */
+  lead_image?: import('../leadImageCredit.js').LeadImage;
+  /** Why there is no `lead_image`, or that one was stored. For review; views do not read it. */
+  lead_image_attempt?: import('../leadImageCredit.js').LeadImageAttempt;
   /** A title for each speaker cycle ('Round N') of the transcript, from one cheap call (t/2252). SERVER-OWNED: a client save cannot set it. */
   round_titles?: import('../roundTitles.js').RoundTitles;
   /** What the one round-titles attempt came to; its presence means it is not asked again (t/2252). SERVER-OWNED. */

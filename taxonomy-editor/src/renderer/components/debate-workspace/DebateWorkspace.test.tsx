@@ -118,6 +118,7 @@ vi.mock('@bridge', () => ({
     onReExtractClaims: vi.fn(() => vi.fn()),
     clipboardWriteText: vi.fn(),
     openExternal: vi.fn(),
+    getDebateLeadImage: vi.fn(async () => ({ image: 'data:image/jpeg;base64,AAAA' })),
   },
 }));
 
@@ -332,6 +333,39 @@ describe('loading and empty states', () => {
 });
 
 // ── Toolbar ───────────────────────────────────────────────────
+
+describe('lead image placement (t/2276)', () => {
+  const LEAD = { source: 'openverse', openverse_id: 'x', title: 'T', creator: 'C', license: 'cc0', license_url: 'https://creativecommons.org/publicdomain/zero/1.0/', landing_url: 'https://example.org/p', query: 'q', matched_terms: ['a', 'b'], alt: 'An alt', content_type: 'image/jpeg', bytes: 10, width: 800, height: 400, sha256: 'b'.repeat(64), blob_key: 'debate-test-debate-1.lead.jpg', stored_at: '2026-12-15T00:00:00.000Z' };
+  const follows = (a: Node, b: Node) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+  const entry = (id: string, type: string, extra: Record<string, unknown> = {}) => ({ id, type, speaker: type === 'concluding' ? 'system' : 'skeptic', content: 'text', metadata: {}, ...extra });
+  beforeEach(() => {
+    mockFlags.DEBATE_CHAT_REDESIGN = true;
+    mockStore.debateLoading = false;
+    mockStore.activeDebate = makeDebate({ lead_image: LEAD, transcript: [entry('o1', 'opening'), entry('d1', 'statement'), entry('c1', 'concluding', { metadata: {} })] });
+  });
+
+  afterEach(() => { delete mockFlags.DEBATE_CHAT_REDESIGN; });
+
+  for (const view of ['brief', 'transcript'] as const) {
+    it(`${view}: the image is under the header and before the statements`, async () => {
+      render(<DebateWorkspace />);
+      fireEvent.click(document.querySelector(`[data-view="${view}"] .transcript-outline-view`) as HTMLElement);
+      const figure = await screen.findByTestId('debate-lead-image');
+      const title = screen.getAllByText(/Should AI be regulated/)[0];
+      expect(follows(title, figure)).toBe(true);
+      expect(follows(figure, screen.getByTestId('statement-d1'))).toBe(true);
+      expect(screen.getByRole('img', { name: 'An alt' })).toBeInTheDocument();
+    });
+  }
+
+  it('shows no figure when the debate has no lead_image', () => {
+    mockStore.activeDebate = makeDebate({ transcript: [entry('o1', 'opening'), entry('d1', 'statement'), entry('c1', 'concluding', { metadata: {} })] });
+    render(<DebateWorkspace />);
+    fireEvent.click(document.querySelector('[data-view="brief"] .transcript-outline-view') as HTMLElement);
+    expect(screen.queryByTestId('debate-lead-image')).toBeNull();
+    expect(screen.queryByTestId('debate-lead-image-pending')).toBeNull();
+  });
+});
 
 describe('toolbar', () => {
   beforeEach(() => {

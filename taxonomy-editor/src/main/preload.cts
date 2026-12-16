@@ -710,6 +710,13 @@ function buildElectronApi() {
   getContainerMentions: (containerId: string): Promise<ContainerMentions | null> =>
     ipcRenderer.invoke('get-container-mentions', containerId),
 
+  // t/2249: the stored lead image of a debate as a data URI, or null (no image, or its file is gone). Integrity refusals reject.
+  getDebateLeadImage: (debateId: string): Promise<{ image: string } | null> =>
+    ipcRenderer.invoke('get-debate-lead-image', debateId),
+  // t/2278: asks main to pick and store the lead image of a debate (id only; main decides whether one is due). Answers the two fields it wrote, or null.
+  pickDebateLeadImage: (debateId: string): Promise<{ lead_image?: unknown; lead_image_attempt: unknown } | null> =>
+    ipcRenderer.invoke('pick-debate-lead-image', debateId),
+
   loadDebateComments: (debateId: string): Promise<unknown> =>
     ipcRenderer.invoke('load-debate-comments', debateId),
 

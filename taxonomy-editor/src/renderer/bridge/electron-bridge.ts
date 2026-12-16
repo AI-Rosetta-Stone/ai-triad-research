@@ -350,6 +350,8 @@ export const api: AppAPI = {
   saveDebateDelta: async (delta) => ({ newVersion: delta.baseVersion + 1 }),
   deleteDebateSession: (id) => window.electronAPI.deleteDebateSession(id),
   exportDebateToFile: (s, format, exportOptions) => window.electronAPI.exportDebateToFile(s, format, exportOptions),
+  getDebateLeadImage: (id) => window.electronAPI.getDebateLeadImage(id),
+  pickDebateLeadImage: (id) => window.electronAPI.pickDebateLeadImage(id),
   loadDebateComments: (id) => window.electronAPI.loadDebateComments(id),
   saveDebateComments: (id, data) => window.electronAPI.saveDebateComments(id, data),
   // t/1531: the desktop is its own admin and has no community read (community debates load through loadCommunityDebateSession).

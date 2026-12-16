@@ -20,8 +20,8 @@ import { loadPublishedTaxonomyIds } from './publishedTaxonomyIds.js';
 import { projectDebatePublicAdditions, projectDegradedMarker, applyDegradedMarker, warnDegradedApproval, PUBLIC_ADDITION_KEYS, type PublishedIds, type PublishedOrStored } from './debatePublicAdditions.js';
 import { writePublicCommunityOpEd, deletePublicCommunityOpEd, type CommunityOpEdItem } from '../storage/communityOpedShareStore.js';
 import { loadInquiryResult, listInquiryResults, saveInquiryResult, type InquiryResultSummary } from '../storage/inquiryResultStore.js';
-import { deriveTruncation } from '../../../../lib/inquiry/index.js';
-import type { InquiryResult } from '../../../../lib/inquiry/index.js';
+import { deriveTruncation, type InquiryResult } from '../../../../lib/inquiry/index.js';
+import { projectLeadImageForRead, attachPublishedLeadImage, removeCommunityLeadImages } from './communityLeadImage.js'; // t/2248
 import { projectInquiryFields } from './inquiryProjection.js';
 import { AppliedTagSchema, loadPovTagRegistry } from '../../../../lib/schema/povTags.js';
 import type { OpEdCommunityEntry } from '../../../../lib/oped/types.js';
@@ -862,7 +862,7 @@ const COMMUNITY_PROJECTION_ALLOWLIST: Record<Submission['type'], ReadonlySet<str
   // community_metadata is set server-side after projection, so it is not listed here.
   debate: new Set([
     'id', 'title', 'created_at', 'updated_at', 'topic', 'phase', 'audience', 'active_povers',
-    'transcript', 'argument_network', 'neutral_evaluations', 'source_type', 'adaptive_staging', 'context_summaries',
+    'transcript', 'argument_network', 'neutral_evaluations', 'source_type', 'adaptive_staging', 'context_summaries', 'lead_image', // t/2248: read-side only; set by approval, never from input
     'glossary', // t/1534: the generated glossary (session.glossary), projected by projectSessionGlossary
     'public_additions_degraded', // t/1837: server-set marker of a publish made while the taxonomy lookup was down (t/1838 re-derives those)
     ...PUBLIC_ADDITION_KEYS, // t/1832: built by projectDebatePublicAdditions, never copied from the input (the loop below skips them)
@@ -880,6 +880,7 @@ function projectDebateValue(key: string, value: unknown, published?: PublishedOr
   if (key === 'adaptive_staging') return projectAdaptiveStaging(value);
   if (key === 'argument_network') return projectArgumentNetwork(value);
   if (key === 'public_additions_degraded') return projectDegradedMarker(value);
+  if (key === 'lead_image') return projectLeadImageForRead(value, published);
   if (key === 'context_summaries' || key === 'glossary') return projectDebateExtraKey(key, value);
   return key === 'topic' ? projectTopic(value) : value;
 }
@@ -966,7 +967,7 @@ function sanitizeForCommunity(data: unknown, submittedBy: string, type: Submissi
 
   // t/196: allowlist-project per submission type (top-level keys only)
   const projected = projectToCommunityAllowlist(d, type, published); // a submit never stores projection_degraded: it is a read-time flag
-  d = projected.out;
+  d = projected.out; delete d.lead_image; // t/2248: a submitted lead_image is never published as is; approval sets it
   applyDegradedMarker(d, projected.omitted); // lookup down + something omitted: record it for t/1838's backfill (a submitted marker is discarded)
 
   // t/171: an op-ed's per-stage prompts carry the user's source material; never publish them.
@@ -1059,6 +1060,7 @@ export async function approveSubmission(
   const published = submission.type === 'debate' ? await loadPublishedTaxonomyIds() : undefined; // t/1832
   const sanitized = sanitizeForCommunity(dataToPublish, submission.submittedBy, submission.type, published) as { id: string; public_additions_degraded?: unknown };
   if (sanitized.public_additions_degraded !== undefined) warnDegradedApproval(submissionId, sanitized.id, sanitized.public_additions_degraded);
+  if (submission.type === 'debate') await attachPublishedLeadImage(sanitized, submission.data, submission.submittedBy); // t/2248: from the submission, not the edits
   const { dir, prefix } = submissionDirAndPrefix(submission.type);
 
   await backend.writeFile(
@@ -1110,7 +1112,7 @@ export async function copyFromCommunity(type: CommunityType, communityId: string
 
   const copy = JSON.parse(JSON.stringify(item)) as Record<string, unknown>;
   copy.id = crypto.randomUUID();
-  copy.copied_from_community = communityId;
+  copy.copied_from_community = communityId; delete copy.lead_image; delete copy.lead_image_attempt; // t/2296: the image file stays with the community item
   copy.created_at = new Date().toISOString();
   copy.updated_at = new Date().toISOString();
 
@@ -1275,9 +1277,9 @@ export async function removeCommunityItem(
     }
   }
 
-  // Hard delete the published file, then write the audit record (so the trail
-  // reflects a completed removal), then invalidate the cached listing index.
+  // Hard delete the file, then write the audit record (a completed removal), then invalidate the cached listing index.
   await backend.deleteFile(filePath);
+  if (type === 'debates') await removeCommunityLeadImages(backend, dir, id); // t/2248: the image goes with the debate
 
   await backend.writeFile(
     path.join(removalsDir(), `rem-${crypto.randomUUID()}.json`),

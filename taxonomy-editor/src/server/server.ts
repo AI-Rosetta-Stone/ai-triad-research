@@ -104,6 +104,7 @@ import { INQUIRY_BOOT_ID } from './inquiryJobs.js';
 import { log, runWithRequestContext, generateRequestId, getRequestId, getRequestContext, getRequestTopicId } from './logger.js';
 import { createTopicContextResolver } from './topicContextResolver.js';
 import { createTopicRegistry } from './topicRegistry.js';
+import { createHostedLeadImageTrigger } from './leadImageTriggerHosted.js';
 import { createTopicReadiness, topicIsReadyForRequest, refuseTopicUnavailable } from './topicReadiness.js'; // t/2163 D2
 import { getDataRootReadyState } from './routes/dataRootReadiness.js';
 import { parseTopicPrefix, topicIdForRequest, UNKNOWN_TOPIC_BODY } from './topicPrefix.js'; // t/2160 F2
@@ -436,6 +437,7 @@ const serverCtx: ServerCtx = {
   broadcastEvent,
   emitToUser,
   topic: topicResolver,
+  leadImage: createHostedLeadImageTrigger(), // t/2279
   defaultTopicId: topicRegistry.defaultId,
 };
 

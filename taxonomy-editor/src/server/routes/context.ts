@@ -11,6 +11,7 @@ import type { GitHubAPIBackend } from '../storage/githubAPIBackend.js';
 import type { SessionBranchManager } from '../storage/sessionBranchManager.js';
 import type { FlightRecorder } from '../../../../lib/flight-recorder/flightRecorder.js';
 import type { TopicContextResolver } from '../topicContextResolver.js';
+import type { LeadImageTrigger } from '../leadImageTrigger.js';
 
 export interface ServerCtx {
   /** Live GitHub API backend (null until initialised / in non-GitHub modes). */
@@ -43,6 +44,8 @@ export interface ServerCtx {
   readonly emitToUser: (userId: string, type: string, data: unknown) => void;
   /** The one source of the topic context (t/1969 S1b). A handler calls `await ctx.topic.current()` ONCE per request and passes the context down; nothing reads topic.json elsewhere. */
   readonly topic: TopicContextResolver;
+  /** The hosted trigger of the lead image pick (t/2279): `after(debateId)` once a client save of a debate has succeeded. Fire and forget. */
+  readonly leadImage: LeadImageTrigger;
   /** The site's default topic id (the registry's), for a handler that must say whether the request's topic is the default (t/2303). */
   readonly defaultTopicId: string;
 }

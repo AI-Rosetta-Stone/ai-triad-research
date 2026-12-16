@@ -15,7 +15,7 @@
   "bridge/opedStream.ts": 2,
   "bridge/resilience.ts": 8,
   "bridge/taxonomyVersions.ts": 1,
-  "bridge/web-bridge.ts": 183,
+  "bridge/web-bridge.ts": 184,
   "bridge/webGlossary.ts": 3,
   "components/analysis/AnalyticsDashboard.tsx": 2,
   "components/analysis/CalibrationReviewViewer.tsx": 2,

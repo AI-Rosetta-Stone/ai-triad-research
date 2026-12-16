@@ -100,6 +100,10 @@ export interface StorageBackend {
    *  as `readFile` (t/4393). Backends without branches ignore it. */
   readBinaryFile(filePath: string, opts?: { ref?: string }): Promise<Buffer | null>;
 
+  /** The size in bytes of a file from its metadata, WITHOUT reading the content; null when it does not exist (t/2248, Security: an oversized
+   *  object must be refused before it is downloaded). Optional: a backend without it makes the caller read and then check. */
+  getBinaryFileSize?(filePath: string): Promise<number | null>;
+
   /** Write raw binary content to a file. Creates parent dirs; atomic where supported. */
   writeBinaryFile(filePath: string, content: Buffer, opts?: { ref?: string }): Promise<void>;
 

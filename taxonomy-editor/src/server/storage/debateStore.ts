@@ -16,6 +16,7 @@ import { resolveDataPath } from '../config.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { safeSerialize } from '../../../../lib/debate/persistence.js';
 import { applyDebateDelta } from '../../../../lib/debate/applyDebateDelta.js';
+import { keepStoredServerOwnedFields, SERVER_OWNED_DEBATE_FIELDS } from '../../../../lib/debate/serverOwnedFields.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import type { DebateDelta, DebateSession } from '../../../../lib/debate/types.js';
 import { normalizeDebateOrigin } from '../../../../lib/debate/types.js';
@@ -27,6 +28,7 @@ import { checkQuota, type QuotaCheckResult } from '../security/quotas.js';
 import { getUserContentBackend, assertSafeId } from './fileIO.js';
 import type { StorageBackend } from './storageBackend.js';
 import { emptyGlossary, stampAudit, stripAdminFields, validateForWrite, invalidGlossaryError, type GlossaryFile } from './glossaryFile.js';
+import { deleteLeadImages } from './leadImageStore.js';
 
 function getAnonStore() {
   const store = getAnonymousSessionStore();
@@ -36,9 +38,16 @@ function getAnonStore() {
 
 // ── Debate sessions ──
 
-function getDebatesDir(): string {
+export function getDebatesDir(): string {
   const userId = getStorageUserId();
   if (userId === '_local') return resolveDataPath('debates');
+  return resolveDataPath(`users/${userId}/debates`);
+}
+
+/** The debates directory of ANY storage user (t/2248: the public share reads the owner's lead image, and the caller is not the owner). The id is checked: it becomes a path segment. */
+export function debatesDirOfUser(userId: string): string {
+  if (userId === '_local') return resolveDataPath('debates');
+  assertSafeId(userId, 'storage user id');
   return resolveDataPath(`users/${userId}/debates`);
 }
 
@@ -363,12 +372,15 @@ function quotaExemptDebatePath(id: string): string {
   return path.join(getDebatesDir(), `${INQUIRY_DEBATE_PREFIX}${id}.json`);
 }
 
+/** `code` of the ActionableError loadDebateSession throws when the debate does not exist (t/2248: a writer that must tell not-found from a storage failure). */
+export const DEBATE_NOT_FOUND_CODE = 'DEBATE_NOT_FOUND';
+
 export async function loadDebateSession(id: string): Promise<unknown> {
   assertSafeId(id, 'debate id');
   if (isAnonymousUser()) {
     const a = getAnonStore();
     const data = a ? await a.store.loadDebate(a.sessionId, id) : null;
-    if (data === null) throw new ActionableError({ goal: 'Load debate session', problem: `Debate session not found: ${id}`, location: 'server/fileIO.ts → loadDebateSession (anonymous)', nextSteps: ['Verify the debate ID exists'] });
+    if (data === null) throw new ActionableError({ goal: 'Load debate session', code: DEBATE_NOT_FOUND_CODE, problem: `Debate session not found: ${id}`, location: 'server/fileIO.ts → loadDebateSession (anonymous)', nextSteps: ['Verify the debate ID exists'] });
     return data;
   }
   const backend = getUserContentBackend();
@@ -385,6 +397,7 @@ export async function loadDebateSession(id: string): Promise<unknown> {
   throw new ActionableError({
     goal: 'Load debate session',
     problem: `Debate session not found: ${id}`,
+    code: DEBATE_NOT_FOUND_CODE,
     location: 'server/fileIO.ts → loadDebateSession',
     nextSteps: ['Verify the debate ID exists via listDebateSessions()'],
   });
@@ -469,10 +482,14 @@ function validateSaveOptions(opts?: { excludeFromQuota?: boolean; listedButExemp
 }
 
 export async function saveDebateSession(
-  session: unknown, caller: string,
+  clientSession: unknown, caller: string,
   opts?: { expectedVersion?: number; mustNotExist?: boolean; excludeFromQuota?: boolean; listedButExempt?: boolean },
 ): Promise<{ newVersion: number }> {
   validateSaveOptions(opts);
+  // t/2243 (TL p/32#749, p/32#751): the server-owned fields (lead image, round titles) are never taken from the caller's session. Anonymous debates
+  // have none; a stored debate's are carried over below from the copy read under the versioned write. There is no option to switch this off:
+  // the server's own writers use saveServerOwnedFields.
+  let session = keepStoredServerOwnedFields(clientSession, null);
   const s = session as { id: string; title?: string; topic?: { final?: string; original?: string }; created_at?: string; updated_at?: string; phase?: string; _saveVersion?: number };
   assertSafeId(s.id, 'debate id');
   if (isAnonymousUser()) {
@@ -500,6 +517,8 @@ export async function saveDebateSession(
   const debatePath = isInquiryExempt ? quotaExemptDebatePath(s.id) : path.join(getDebatesDir(), `debate-${s.id}.json`);
   const { existing, currentVersion } = await resolveVersionedWrite(backend, debatePath, s.id, 'debate', opts);
   if (existing === null && !isInquiryExempt) await enforceDebateQuota();
+  // Only "not found" (existing === null) is a new debate; a read that failed has already thrown above, and a stored copy that cannot be parsed refuses the save.
+  session = keepStoredServerOwnedFields(clientSession, existing === null ? null : parseStoredForCarryOver(existing.content, s.id));
   const newVersion = resolveSaveVersion(session as Record<string, unknown>, currentVersion, opts !== undefined);
   const bodyToWrite = opts !== undefined ? { ...(session as object), _saveVersion: newVersion } : session;
   const { json, hadError, errorMessage } = safeSerialize(bodyToWrite, 2);
@@ -513,6 +532,61 @@ export async function saveDebateSession(
   void upsertDebateIndex(buildDebateIndexEntry(s.id, { ...(session as DebateSession), _saveVersion: newVersion }))
     .catch((err) => { log.server.warn({ err }, 'Debate index upsert failed (best-effort)'); });
   return { newVersion };
+}
+
+function parseStoredForCarryOver(content: string, debateId: string): unknown {
+  try { return JSON.parse(content); } catch (err) {
+    log.server.warn({ debateId, err: String(err) }, 'Stored debate cannot be parsed: save refused so its server-owned fields are not erased (t/2243)');
+    throw Object.assign(new ActionableError({
+      goal: 'Save debate session', problem: `The stored debate ${debateId} cannot be read, so its server-owned fields cannot be kept`,
+      location: 'server/storage/debateStore.ts → saveDebateSession', nextSteps: ['Repair or restore the stored debate file, then retry the save.'],
+    }), { statusCode: 500 });
+  }
+}
+
+export type ServerOwnedFieldValues = Partial<Record<(typeof SERVER_OWNED_DEBATE_FIELDS)[number], unknown>>;
+
+/**
+ * The trusted write (t/2243, TL p/32#751): sets ONLY the server-owned fields of a stored debate (lead image, round titles), nothing else of the
+ * session. Imported only by the server's own writers (the lead-image and round-titles passes), never by a route that takes a client body. A field
+ * whose value is `undefined` is left as stored; any key outside the four is ignored. The first attempt must find `expectedVersion` stored; if a
+ * write lands between the read and the write, ONE retry re-reads and applies the same fields to the newest copy (a client cannot change these
+ * fields, so there is nothing of theirs to lose). A debate that does not exist throws DEBATE_NOT_FOUND.
+ */
+export async function saveServerOwnedFields(
+  debateId: string, fields: ServerOwnedFieldValues, expectedVersion: number,
+): Promise<{ newVersion: number }> {
+  assertSafeId(debateId, 'debate id');
+  if (isAnonymousUser()) {
+    throw new ActionableError({ goal: 'Save server-owned debate fields', problem: 'Anonymous debates have no server-owned fields', location: 'server/storage/debateStore.ts → saveServerOwnedFields', nextSteps: ['Do not call this for an anonymous user.'] });
+  }
+  const backend = getUserContentBackend();
+  for (let attempt = 1; ; attempt++) {
+    let filePath = path.join(getDebatesDir(), `debate-${debateId}.json`);
+    let existing = await readWithVersionOrFallback(backend, filePath);
+    if (existing === null) { filePath = quotaExemptDebatePath(debateId); existing = await readWithVersionOrFallback(backend, filePath); }
+    if (existing === null) {
+      throw new ActionableError({ goal: 'Save server-owned debate fields', code: DEBATE_NOT_FOUND_CODE, problem: `Debate session not found: ${debateId}`, location: 'server/storage/debateStore.ts → saveServerOwnedFields', nextSteps: ['Verify the debate ID exists'] });
+    }
+    const stored = parseStoredForCarryOver(existing.content, debateId) as Record<string, unknown>;
+    const currentVersion = typeof stored._saveVersion === 'number' ? stored._saveVersion : 0;
+    if (attempt === 1 && currentVersion !== expectedVersion) throw debateVersionConflict(debateId, currentVersion);
+    const merged: Record<string, unknown> = { ...stored, _saveVersion: currentVersion + 1 };
+    for (const f of SERVER_OWNED_DEBATE_FIELDS) if (fields[f] !== undefined) merged[f] = fields[f];
+    const { json } = safeSerialize(merged, 2);
+    try {
+      await writeVersionedOrThrowConflict(backend, filePath, json, existing.version, debateId, currentVersion);
+    } catch (err) {
+      if (attempt === 1 && (err as { code?: string } | null)?.code === 'version_conflict') {
+        log.server.warn({ debateId }, 'Server-owned fields write lost a race: re-reading once (t/2243)');
+        continue;
+      }
+      throw err;
+    }
+    log.server.info({ debateId, backendName: backend.backendName, newVersion: currentVersion + 1 }, 'Server-owned debate fields saved');
+    void upsertDebateIndex(buildDebateIndexEntry(debateId, merged as unknown as DebateSession)).catch((err) => { log.server.warn({ err }, 'Debate index upsert failed (best-effort)'); });
+    return { newVersion: currentVersion + 1 };
+  }
 }
 
 /** Build the typed 409 version-conflict error carrying the server's current
@@ -685,6 +759,7 @@ export async function deleteDebateSession(id: string): Promise<void> {
   // since deleteFile is itself a no-op for a missing file (StorageBackend contract).
   await backend.deleteFile(quotaExemptDebatePath(id));
   await backend.deleteFile(path.join(getDebatesDir(), `debate-${id}-glossary.json`)); // t/1528: the admin glossary goes with its debate
+  await deleteLeadImages(backend, getDebatesDir(), id); // t/2248: the stored lead image goes with its debate (TL p/50#407)
   // removeFromDebateIndex matches purely by id, so it works for either prefix.
   void removeFromDebateIndex(id).catch((err) => { log.server.warn({ err, debateId: id }, 'Debate index removal failed (best-effort)'); });
 }

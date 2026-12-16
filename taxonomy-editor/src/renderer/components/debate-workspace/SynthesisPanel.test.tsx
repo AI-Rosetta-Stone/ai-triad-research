@@ -42,6 +42,21 @@ const mount = (s: unknown = synthesis(), props: Partial<React.ComponentProps<typ
 
 beforeEach(() => localStorage.clear());
 
+describe('SynthesisPanelView lead slot (t/2276)', () => {
+  it('puts the lead image after the stale notice and before Conclusions (Design, t/2276#1)', () => {
+    mount(synthesis(), { notice: <div data-testid="notice">stale</div>, lead: <figure data-testid="lead">img</figure> });
+    const notice = screen.getByTestId('notice');
+    const lead = screen.getByTestId('lead');
+    const conclusions = screen.getByRole('region', { name: 'Conclusions' });
+    expect(notice.compareDocumentPosition(lead) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(lead.compareDocumentPosition(conclusions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+  it('renders nothing extra without a lead', () => {
+    mount(synthesis(), { notice: <div data-testid="notice">stale</div> });
+    expect(screen.queryByTestId('lead')).toBeNull();
+  });
+});
+
 describe('SynthesisPanelView', () => {
   it('shows each dispute once with its verdict, translated labels, and no raw tags', () => {
     const { container } = mount();

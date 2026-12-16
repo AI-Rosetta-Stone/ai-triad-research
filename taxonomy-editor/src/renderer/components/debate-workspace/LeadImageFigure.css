@@ -1,0 +1,10 @@
+/* t/2276: Design's spec (t/2276#1): full width, cover, 320px (200px under 640px), card radius, 1px border in every theme, no shadow. */
+.lead-image { margin: 0 0 var(--sp-4); }
+.lead-image-frame { width: 100%; max-height: 320px; overflow: hidden; border: 1px solid var(--border-color); border-radius: var(--radius-md); }
+.lead-image-img { display: block; width: 100%; height: 100%; max-height: 320px; object-fit: cover; object-position: center; }
+.lead-image-credit { margin-top: var(--sp-1); font-size: 0.8125rem; color: var(--text-muted); text-align: left; overflow-wrap: anywhere; }
+.lead-image-credit a { color: inherit; text-decoration: underline; }
+@media (max-width: 639px) {
+  .lead-image-frame, .lead-image-img { max-height: 200px; }
+}
+.lead-image-pending { background: var(--bg-tertiary); }

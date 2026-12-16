@@ -649,6 +649,10 @@ export interface AppAPI {
   saveDebateDelta: (delta: DebateDelta) => Promise<{ newVersion: number }>;
   deleteDebateSession: (id: string) => Promise<void>;
   exportDebateToFile: (session: unknown, format?: 'json' | 'markdown' | 'text' | 'pdf' | 'package', exportOptions?: { includeTaxonomyRefs?: boolean; includeReasoning?: boolean }) => Promise<{ cancelled: boolean; filePath?: string }>;
+  /** t/2249: the debate's stored lead image as `image`, a data URI (desktop: IPC; web: GET /api/debates/:id/lead-image), or null when it has none. Attribution comes from the session's lead_image through leadImageCredit, not from here. */
+  getDebateLeadImage: (debateId: string) => Promise<{ image: string } | null>;
+  /** t/2278: ask the desktop main process to pick and store the lead image after a synthesis save (id only; it decides whether one is due). Answers the `lead_image` / `lead_image_attempt` it wrote, to merge into the in-memory debate, or null. Web: null (the hosted server owns the pick). */
+  pickDebateLeadImage: (debateId: string) => Promise<{ lead_image?: unknown; lead_image_attempt: unknown } | null>;
   loadDebateComments: (debateId: string) => Promise<unknown>;
   saveDebateComments: (debateId: string, data: unknown) => Promise<void>;
 

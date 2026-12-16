@@ -194,6 +194,23 @@ export class AzureBlobBackend implements StorageBackend {
     return (await this.downloadWithEtag(filePath))?.content ?? null;
   }
 
+  /** t/2248: the blob's size from its properties (a HEAD), without downloading it. Null when the blob does not exist. */
+  async getBinaryFileSize(filePath: string): Promise<number | null> {
+    const blob = this.toBlobPath(filePath);
+    try {
+      const props = await this.containerFor(blob).getBlobClient(blob).getProperties();
+      return props.contentLength ?? null;
+    } catch (err) {
+      if (isNotFound(err)) { recordBlobError(err, 'readFile', blob, 'warn'); return null; }
+      getGlobalRecorder()?.record({
+        type: 'system.error', component: 'azure-blob-backend', level: 'error',
+        message: `getBinaryFileSize failed: ${blob}`,
+        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+      });
+      throw wrapBlobError(err, 'readFile', blob);
+    }
+  }
+
   /**
    * t/4191: one `download()` call is the sole source of both the content used
    * to verify a caller's `baseSha` and the ETag passed as `If-Match` — reusing
