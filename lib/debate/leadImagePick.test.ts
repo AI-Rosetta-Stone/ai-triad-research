@@ -268,7 +268,7 @@ describe('pickAndStoreLeadImage', () => {
     const none = fakeFetch('', {});
     expect((await pickAndStoreLeadImage({ fetch: none.fetch, store, now: NOW }, { debateId: 'd1', title: 'How can the and' })).attempt.outcome).toBe('no-match');
     expect(none.calls).toHaveLength(0);
-    expect(calls).toHaveLength(1);
+    expect(calls).toHaveLength(2);   // t/2364: all terms, then the 2 longest; none ranks
   });
 
   it('a search that fails, or that ends on another host after redirects, is fetch-failed and no image URL is fetched', async () => {
