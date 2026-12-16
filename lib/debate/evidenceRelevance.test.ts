@@ -80,6 +80,45 @@ describe('the diagnostics carry the shared-word counts of every candidate (Comp-
   });
 });
 
+describe('ranking without a query, and ties that only relevance breaks (RefactorerComplex p/396#111)', () => {
+  const graded: SourceEvidenceIndex = { [NODE]: { facts: [
+    f(1, 'vague statement about growth', { specificity: 'vague' }),
+    f(2, 'precise statement about prices', { specificity: 'precise' }),
+    f(3, 'unknown statement about labour', { specificity: 'unknown' }),
+    f(4, 'qualified statement about energy', { specificity: 'qualified' }),
+  ], keyPoints: [] } };
+  it('with more facts than the budget and no query: the most specific two, best first (not the least specific)', () => {
+    const r = retrieveSourceEvidence([NODE], 'accelerationist', graded, 2, 0);
+    expect(ids(r)).toEqual(['F2', 'F4']);
+  });
+  it('the same with an empty query string (no words, no NaN scores)', () => {
+    const r = retrieveSourceEvidence([NODE], 'accelerationist', graded, 2, 0, undefined, { queryText: '' });
+    expect(ids(r)).toEqual(['F2', 'F4']);
+  });
+  it('without a query the scores are real numbers: a disputing fact from a new document beats a second precise fact from a document already used', () => {
+    const idx: SourceEvidenceIndex = { [NODE]: { facts: [
+      { claim: 'lithography yields rose steadily', label: 'F1', doc_id: 'doc-a', specificity: 'precise' },
+      { claim: 'datacentre campuses drew gigawatts', label: 'F2', doc_id: 'doc-a', specificity: 'precise' },
+      { claim: 'reactor outages delayed deployments', label: 'F3', doc_id: 'doc-b', specificity: 'qualified', doc_position: 'disputes' },
+    ], keyPoints: [] } };
+    expect(ids(retrieveSourceEvidence([NODE], 'accelerationist', idx, 2, 0))).toEqual(['F1', 'F3']);
+  });
+  it('a pool within the budget: equally specific facts differ only by relevance, the more relevant first', () => {
+    const idx: SourceEvidenceIndex = { [NODE]: { facts: [f(1, 'unrelated disputed measurement of sandboxes'), f(2, 'chip export licences shifted datacentre capacity')], keyPoints: [] } };
+    expect(ids(retrieveSourceEvidence([NODE], 'accelerationist', idx, 3, 0))).toEqual(['F1', 'F2']);
+    expect(ids(retrieveSourceEvidence([NODE], 'accelerationist', idx, 3, 0, undefined, { queryText: 'chip export licences datacentre' }))).toEqual(['F2', 'F1']);
+  });
+  it('a pool within the budget: specificity still comes before relevance', () => {
+    const idx: SourceEvidenceIndex = { [NODE]: { facts: [f(1, 'chip export licences shifted datacentre capacity', { specificity: 'vague' }), f(2, 'unrelated precise measurement', { specificity: 'precise' })], keyPoints: [] } };
+    expect(ids(retrieveSourceEvidence([NODE], 'accelerationist', idx, 3, 0, undefined, { queryText: 'chip export licences datacentre' }))).toEqual(['F2', 'F1']);
+  });
+  it('a pool over the budget: of two equally specific facts the relevant one is selected', () => {
+    const idx: SourceEvidenceIndex = { [NODE]: { facts: [f(1, 'unrelated disputed measurement of sandboxes'), f(2, 'chip export licences shifted datacentre capacity')], keyPoints: [] } };
+    expect(ids(retrieveSourceEvidence([NODE], 'accelerationist', idx, 1, 0, undefined, { queryText: 'chip export licences datacentre' }))).toEqual(['F2']);
+    expect(ids(retrieveSourceEvidence([NODE], 'accelerationist', idx, 1, 0))).toEqual(['F1']);
+  });
+});
+
 describe('the budget is a parameter', () => {
   it('the default is 3 facts and 2 key points', () => {
     expect(DEFAULT_EVIDENCE_BUDGET).toEqual({ facts: 3, keyPoints: 2 });
