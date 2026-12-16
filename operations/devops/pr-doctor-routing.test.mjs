@@ -132,7 +132,7 @@ test('t/2369: the wiring: pr-facts gives the sweep the PR title, and the sweep p
   const src = fs.readFileSync(path.join(here, 'pr-doctor-sweep.mjs'), 'utf8');
   const body = src.slice(src.indexOf('const ownerOf = deps.ownerOf ??'), src.indexOf('for (const it of items.filter((x) => x.ok))'));
   assert.match(body, /title: it\.meta\.title \?\? ''/);
-  assert.match(body, /openChildren: \(tk\.children \?\? \[\]\)\.filter\(\(c\) => !\['Done', 'Cancelled'\]\.includes\(c\.status\)\)\.length/);
+  assert.ok(body.includes('ticketFactsOf(tk)'), 'the open-child count now lives in ticketFactsOf (tested directly below)');
 });
 
 test('t/2369 (Lead p/233#1597): an UNREADABLE ticket never routes to a possible parent: the title ticket cannot be read and the body one is a parent, so it is the train owner with a WARN naming both', () => {
