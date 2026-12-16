@@ -104,6 +104,7 @@ import { INQUIRY_BOOT_ID } from './inquiryJobs.js';
 import { log, runWithRequestContext, generateRequestId, getRequestId, getRequestContext } from './logger.js';
 import { createTopicContextResolver } from './topicContextResolver.js';
 import { createTopicRegistry } from './topicRegistry.js';
+import { createHostedLeadImageTrigger } from './leadImageTriggerHosted.js';
 import { logTopicWarning } from './topicWarn.js';
 import { BUILTIN_AI_MANIFEST } from '../../../lib/topic/builtinAi.js';
 import { BASE_BRANCH_REF } from './storage/baseBranchRef.js';
@@ -423,6 +424,7 @@ const serverCtx: ServerCtx = {
   broadcastEvent,
   emitToUser,
   topic: topicResolver,
+  leadImage: createHostedLeadImageTrigger(), // t/2279
 };
 
 // Client IP for rate limiting (M7): the rightmost X-Forwarded-For entry when the

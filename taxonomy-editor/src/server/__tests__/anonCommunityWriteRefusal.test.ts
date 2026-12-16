@@ -74,7 +74,7 @@ async function readJson(req: http.IncomingMessage): Promise<unknown> {
 
 beforeAll(async () => {
   setAnonSessionSecret(crypto.randomBytes(32));
-  const ctx = { getGithubBackend: () => null } as unknown as ServerCtx;
+  const ctx = { getGithubBackend: () => null, leadImage: { after: () => undefined, inFlight: () => 0 } } as unknown as ServerCtx;
   registerDebatesRoutes(router as never, ctx);
   registerCommunityRoutes(router as never, ctx);
   const sid = crypto.randomUUID();

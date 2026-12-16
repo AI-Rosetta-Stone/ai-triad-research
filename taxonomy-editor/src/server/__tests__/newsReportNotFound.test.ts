@@ -56,7 +56,7 @@ describe('POST /api/debates/:id/news-report — missing debate → 404 (t/2554)'
   beforeEach(() => {
     loadDebateSession.mockReset();
     const { router, handlers } = makeRouter();
-    registerDebatesRoutes(router as never, {} as never);
+    registerDebatesRoutes(router as never, { leadImage: { after: () => undefined, inFlight: () => 0 } } as never); // t/2279: the ctx carries the lead image trigger
     newsReport = handlers['POST /api/debates/:id/news-report'];
   });
 

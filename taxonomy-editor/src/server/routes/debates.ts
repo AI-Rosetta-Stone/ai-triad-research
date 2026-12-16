@@ -107,7 +107,7 @@ function extractNewsReportFields(
   return { anNodes, anEdges, synthesisJson, docAnalysis, topic, audience };
 }
 
-export function registerDebatesRoutes(r: Router, _ctx: ServerCtx): void {
+export function registerDebatesRoutes(r: Router, ctx: ServerCtx): void {
   const { get, post, put, patch, del } = r;
 
   get('/api/debates', async (_req, res) => { json(res, await fileIO.listDebateSessions()); });
@@ -171,6 +171,7 @@ export function registerDebatesRoutes(r: Router, _ctx: ServerCtx): void {
       const stored = debateId ? await fileIO.loadDebateSession(debateId).catch(() => null) : null; // an unknown debate is simply new
       await fileIO.saveDebateSession(keepStoredServerOwnedFields(body, stored), 'PUT /api/debates');
       invalidateAnonDebateShape(debateId);
+      if (debateId) ctx.leadImage.after(debateId); // t/2279: after the save has succeeded; fire and forget, never blocks it
       logAnonDebateSave(req, debateId); // t/927: the anonymous path has no save line of its own
 
       await logCalibrationIfComplete(body);
@@ -231,6 +232,7 @@ export function registerDebatesRoutes(r: Router, _ctx: ServerCtx): void {
       if (anonDebateLimitsApply() && await refuseAnonDebatePatch(res, delta, (id) => fileIO.loadDebateSession(id))) return;
       const { newVersion } = await fileIO.applyDebateDeltaToStorage(delta);
       invalidateAnonDebateShape(delta.debateId);
+      ctx.leadImage.after(delta.debateId); // t/2279: after the save has succeeded; fire and forget, never blocks it
 
       // t/1461: slow-save diagnostic — same >5s payload-size probe as PUT, so the
       // Server Storage blob-timeout ticket (t/1469) sees delta saves too.
