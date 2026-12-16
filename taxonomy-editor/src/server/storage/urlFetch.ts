@@ -95,6 +95,7 @@ function describeFailure(result: Extract<UrlFetchResult, { ok: false }>): string
     case 'too-large': return 'Response exceeded the maximum allowed size';
     case 'unsupported-content': return 'Only HTML and plain-text URLs can be fetched';
     case 'too-many-redirects': return 'Too many redirects';
+    case 'protocol-not-allowed': return 'URL protocol or port is not allowed';
     case 'network': return 'Network request failed (DNS, TLS, or connection error)';
   }
 }

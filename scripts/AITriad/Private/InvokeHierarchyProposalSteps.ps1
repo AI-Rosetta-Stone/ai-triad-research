@@ -35,7 +35,7 @@ function Initialize-HierarchyOutputDir {
 
 
 function Import-HierarchyTaxonomy {
-    param([string]$TaxDir, [hashtable]$PovFileMap)
+    param([string]$TaxDir, [System.Collections.IDictionary]$PovFileMap)
     $AllTaxData = @{}
     foreach ($PovKey in $PovFileMap.Keys) {
         $FilePath = Join-Path $TaxDir $PovFileMap[$PovKey]
@@ -509,7 +509,7 @@ function Invoke-HierarchyBucket {
 
 # First node with this id, searching the POV files in $PovFileMap key order; $null when none has it.
 function Find-HierarchyTaxonomyNode {
-    param([string]$Id, [hashtable]$AllTaxData, [hashtable]$PovFileMap)
+    param([string]$Id, [hashtable]$AllTaxData, [System.Collections.IDictionary]$PovFileMap)
     foreach ($PovKey in $PovFileMap.Keys) {
         if (-not $AllTaxData.ContainsKey($PovKey)) { continue }
         $Found = $AllTaxData[$PovKey].nodes |
@@ -521,7 +521,7 @@ function Find-HierarchyTaxonomyNode {
 }
 
 function Get-HierarchyNodeLabelOrId {
-    param([string]$Id, [hashtable]$AllTaxData, [hashtable]$PovFileMap)
+    param([string]$Id, [hashtable]$AllTaxData, [System.Collections.IDictionary]$PovFileMap)
     $Found = Find-HierarchyTaxonomyNode -Id $Id -AllTaxData $AllTaxData -PovFileMap $PovFileMap
     if ($Found) { return $Found.label }
     $Id
@@ -533,7 +533,7 @@ function ConvertTo-HierarchyMarkdownCell {
 }
 
 function Add-HierarchyReviewChildTable {
-    param([System.Text.StringBuilder]$Md, $Parent, [hashtable]$AllTaxData, [hashtable]$PovFileMap)
+    param([System.Text.StringBuilder]$Md, $Parent, [hashtable]$AllTaxData, [System.Collections.IDictionary]$PovFileMap)
     [void]$Md.AppendLine('| Child ID | Label | Relationship | Rationale |')
     [void]$Md.AppendLine('|----------|-------|-------------|-----------|')
     foreach ($Child in (Get-HierarchyParentChildList -Parent $Parent)) {
@@ -564,7 +564,7 @@ function ConvertTo-HierarchyBlockquote {
 }
 
 function Get-HierarchyReviewParentLabel {
-    param($PromotedFrom, $Parent, [string]$Context, [hashtable]$AllTaxData, [hashtable]$PovFileMap)
+    param($PromotedFrom, $Parent, [string]$Context, [hashtable]$AllTaxData, [System.Collections.IDictionary]$PovFileMap)
     if (-not $PromotedFrom) { return (Get-HierarchyReviewField -Object $Parent -Name 'label' -Context $Context) }
     $PromotedNode = Find-HierarchyTaxonomyNode -Id $PromotedFrom -AllTaxData $AllTaxData -PovFileMap $PovFileMap
     if ($PromotedNode) { return "$($PromotedNode.label) ($PromotedFrom)" }
@@ -573,7 +573,7 @@ function Get-HierarchyReviewParentLabel {
 
 function Add-HierarchyReviewParent {
     param([System.Text.StringBuilder]$Md, $Parent, [int]$ParentIdx, [string]$BucketLabel,
-          [hashtable]$AllTaxData, [hashtable]$PovFileMap)
+          [hashtable]$AllTaxData, [System.Collections.IDictionary]$PovFileMap)
     $Context = "parent $ParentIdx in $BucketLabel"
     $PromotedFrom = Get-HierarchyReviewField -Object $Parent -Name 'promoted_from' -Context $Context
     $ParentLabel = Get-HierarchyReviewParentLabel -PromotedFrom $PromotedFrom -Parent $Parent -Context $Context `
@@ -594,7 +594,7 @@ function Add-HierarchyReviewParent {
 }
 
 function Add-HierarchyReviewOutlierTable {
-    param([System.Text.StringBuilder]$Md, $Proposal, [string]$BucketLabel, [hashtable]$AllTaxData, [hashtable]$PovFileMap)
+    param([System.Text.StringBuilder]$Md, $Proposal, [string]$BucketLabel, [hashtable]$AllTaxData, [System.Collections.IDictionary]$PovFileMap)
     if (-not ($Proposal.PSObject.Properties['outliers'] -and @($Proposal.outliers).Count -gt 0)) { return }
     [void]$Md.AppendLine('### Outliers (no parent assigned)')
     [void]$Md.AppendLine('')
@@ -611,7 +611,7 @@ function Add-HierarchyReviewOutlierTable {
 }
 
 function Add-HierarchyReviewBucket {
-    param([System.Text.StringBuilder]$Md, $Proposal, [int]$BucketIdx, [hashtable]$AllTaxData, [hashtable]$PovFileMap)
+    param([System.Text.StringBuilder]$Md, $Proposal, [int]$BucketIdx, [hashtable]$AllTaxData, [System.Collections.IDictionary]$PovFileMap)
     $PovLabel = Get-HierarchyReviewField -Object $Proposal -Name 'pov' -Context "bucket $BucketIdx"
     if ($Proposal.PSObject.Properties['category'] -and $Proposal.category) {
         $CatLabel = $Proposal.category
@@ -641,7 +641,7 @@ function Add-HierarchyReviewBucket {
 }
 
 function ConvertTo-HierarchyReviewMarkdown {
-    param($AllProposals, [string]$Model, [string]$Timestamp, [hashtable]$AllTaxData, [hashtable]$PovFileMap)
+    param($AllProposals, [string]$Model, [string]$Timestamp, [hashtable]$AllTaxData, [System.Collections.IDictionary]$PovFileMap)
     $Md = [System.Text.StringBuilder]::new()
     [void]$Md.AppendLine("# Hierarchy Proposal Review — $Timestamp")
     [void]$Md.AppendLine('')

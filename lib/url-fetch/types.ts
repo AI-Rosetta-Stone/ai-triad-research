@@ -14,7 +14,9 @@ export type UrlFetchFailureReason =
   | 'http-error'
   | 'unsupported-content'
   | 'network'
-  | 'too-many-redirects';
+  | 'too-many-redirects'
+  /** The caller's own policy refused the first URL or a redirect hop: `httpsOnly` (an http hop) or `allowedPorts` (a port not on the list). Never returned by default (t/2243). */
+  | 'protocol-not-allowed';
 
 export type UrlFetchResult =
   | { ok: true; text: string; title: string | undefined; finalUrl: string; truncated: boolean }
@@ -57,4 +59,14 @@ export interface UrlFetchOptions {
    * Tests override this to return false so a localhost test server is reachable.
    */
   checkAddress?: (ip: string) => boolean;
+  /**
+   * When true, the first URL AND every redirect hop must be https; an http hop returns `{ ok: false, reason: 'protocol-not-allowed' }` before any DNS lookup or
+   * request. Default: false (http is allowed on every hop), so no existing caller changes (t/2243).
+   */
+  httpsOnly?: boolean;
+  /**
+   * When set, the first URL AND every redirect hop must use one of these ports (the scheme's default port counts as 443 or 80); any other returns
+   * `protocol-not-allowed`. Default: any port. A lead-image fetch passes `[443]` (t/2243).
+   */
+  allowedPorts?: number[];
 }

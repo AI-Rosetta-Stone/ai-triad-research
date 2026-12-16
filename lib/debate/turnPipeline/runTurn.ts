@@ -11,13 +11,13 @@ import type { MoveAnnotation } from '../helpers.js';
 import { briefStagePrompt, briefStagePromptV2, planStagePrompt, draftStagePrompt, citeStagePrompt, citeRetryPrompt, draftQualityCheckPrompt, assumptionsExtractionPrompt, classifyOffScopeDrift, offScopeRepairHint } from '../prompts.js';
 import { flattenEnvelope } from '../cacheTypes.js';
 import { briefStageEnvelope, planStageEnvelope, draftStageEnvelope, citeStageEnvelope } from '../envelopes.js';
-import { inferBackend } from '../../ai-client/registry.js';
-import { buildCitationBank, buildScopedCitationBank, formatCitationBank, scrubCitations, validateCitationsAgainstBank, extractCitationMatches } from '../citationResolution.js';
-import type { CitationBankEntry, CitationResolutionDiagnostics } from '../citationResolution.js';
+import { scrubCitations, validateCitationsAgainstBank, extractCitationMatches } from '../citationResolution.js';
+import type { CitationResolutionDiagnostics } from '../citationResolution.js';
 import type { DocMetaMap } from '../evidenceFromSummaries.js';
 import { sanitizeNodeIds } from '../nodeIdUtils.js';
 import { classifyUrl } from '../urlClassify.js';
 import { buildStageInput, parseStageResponse, tagProvenance, toPromptJson } from './runTurn-stages.js';
+import { evidenceStage, buildCitationBankStage } from './stage-evidence.js';
 import { splitIntoParagraphs, classifyDraftHintFields, buildFieldFreezeBlock, mergeFrozenDraftFields, ALL_DRAFT_FIELDS } from './repair.js';
 import type { DraftField } from './repair.js';
 import { buildRepairBlock, trySpecificityMicroFix, tryInterventionMicroFix, tryDirectiveMicroFix } from './microFix.js';
@@ -361,131 +361,9 @@ export async function runTurnPipeline(
   // ── Stage 2.5: EVIDENCE (deterministic — no LLM call) ──
   // Retrieve source document evidence for the plan's target nodes.
   onProgress?.('evidence', `${input.label} retrieving evidence...`, { step: ++step, total: totalStages });
-  // Produces a compact evidence brief injected into the DRAFT prompt.
-  if (input.frozenEvidenceBlock != null) {
-    evidenceBlock = input.frozenEvidenceBlock;
-    console.log(`[pipeline] Evidence stage FROZEN — reusing prior output (${evidenceBlock.length} chars)`);
-  } else if (input.sourceEvidenceIndex && plan.target_nodes && plan.target_nodes.length > 0) {
-    try {
-      const { retrieveSourceEvidence } = await import('../evidenceFromSummaries.js');
-      const evidenceBrief = retrieveSourceEvidence(
-        plan.target_nodes as string[],
-        input.pov,
-        input.sourceEvidenceIndex,
-        3, // max facts
-        2, // max key points
-        input.docTitles,
-        input.ignoredEvidenceDocIds?.length
-          ? { ignoredDocIds: new Set(input.ignoredEvidenceDocIds) }
-          : undefined,
-      );
-      // Collect doc IDs for scoped citation bank
-      for (const f of evidenceBrief.facts) evidenceDocIds.add(f.doc_id);
-      for (const kp of evidenceBrief.keyPoints) evidenceDocIds.add(kp.doc_id);
-      console.log(`[pipeline] EVIDENCE retrieved: ${evidenceBrief.facts.length} facts, ${evidenceBrief.keyPoints.length} keyPoints, block=${evidenceBrief.formattedBlock.length} chars`);
-      getGlobalRecorder()?.record({
-        type: 'turn.evidence', component: 'turn-pipeline', level: 'info',
-        speaker: input.label,
-        message: `Evidence: ${evidenceBrief.facts.length} facts, ${evidenceBrief.keyPoints.length} keyPoints`,
-        data: {
-          facts_count: evidenceBrief.facts.length,
-          keypoints_count: evidenceBrief.keyPoints.length,
-          candidate_pool: evidenceBrief.totalCandidates,
-          ...(evidenceBrief.diversity ? {
-            dedup_removed: evidenceBrief.diversity.dedup_removed,
-            source_diversity: evidenceBrief.diversity.source_diversity,
-            has_dispute: evidenceBrief.diversity.has_dispute,
-            temporal_range: evidenceBrief.diversity.temporal_range,
-          } : {}),
-        },
-      });
-      if (evidenceBrief.formattedBlock) {
-        evidenceBlock = '\n\n' + evidenceBrief.formattedBlock;
-        stageDiags.push({
-          stage: 'evidence',
-          prompt: `target_nodes: ${(plan.target_nodes as string[]).join(', ')}`,
-          raw_response: evidenceBrief.formattedBlock,
-          model: 'deterministic',
-          temperature: 0,
-          response_time_ms: 0,
-          work_product: {
-            facts: evidenceBrief.facts as unknown as Record<string, unknown>[],
-            keyPoints: evidenceBrief.keyPoints as unknown as Record<string, unknown>[],
-            nodesCovered: evidenceBrief.nodesCovered,
-            totalCandidates: evidenceBrief.totalCandidates,
-            ...(evidenceBrief.diversity ? {
-              raw_count: evidenceBrief.diversity.raw_count,
-              candidate_count: evidenceBrief.diversity.candidate_count,
-              dedup_removed: evidenceBrief.diversity.dedup_removed,
-              source_diversity: evidenceBrief.diversity.source_diversity,
-              has_dispute: evidenceBrief.diversity.has_dispute,
-              temporal_range: evidenceBrief.diversity.temporal_range,
-            } : {}),
-          } as unknown as Record<string, unknown>,
-        });
-      }
-    } catch (err) {
-      // Evidence retrieval failure is non-fatal — proceed without evidence
-      getGlobalRecorder()?.record({ type: 'system.error', component: 'turn-pipeline', level: 'warn', debate_id: (input as any).debate_id, message: 'Evidence retrieval failed — proceeding without evidence', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-      console.warn(`[pipeline] Evidence retrieval failed: ${err instanceof Error ? err.message.slice(0, 100) : err}`);
-    }
-  }
+  evidenceBlock = await evidenceStage(input, plan, evidenceDocIds, stageDiags);
 
-  // ── Stage 2.6: CITATION BANK (deterministic — no LLM call) ──
-  // Build citation bank from evidence index for citation validation.
-  // Path A (all backends for now): inject bank into prompt + post-draft scrub.
-  // Path B (gemini/claude tool-calling) requires multi-turn provider support — future enhancement.
-  let citationBank: CitationBankEntry[] = [];
-  let citationBankBlock = '';
-  // A diagnostic label only (the path used is fixed below), so an unknown id must not throw (t/4101).
-  const citationBackend = inferBackend(input.model);
-  const citationPathIntended = (citationBackend === 'gemini' || citationBackend === 'claude') ? 'B' : 'A';
-  const citationPathUsed: 'tool-calling' | 'bank-scrub' = 'bank-scrub'; // Path B requires multi-turn provider support (future)
-  let citationBankBuildTime = 0;
-
-  if (input.sourceEvidenceIndex) {
-    try {
-      const bankT0 = Date.now();
-      const docMeta: DocMetaMap = {};
-      if (input.docTitles) {
-        for (const [id, entry] of Object.entries(input.docTitles)) {
-          docMeta[id] = typeof entry === 'string' ? { title: entry } : entry;
-        }
-      }
-      citationBank = buildCitationBank(input.sourceEvidenceIndex, docMeta, input.policyRegistry);
-      // Scope the prompt-injected bank to turn-relevant sources (saves ~8-9K tokens)
-      // Full bank is kept for scrub/validation (catches fabrications from any corpus source)
-      const priorCitedDocIds = new Set<string>();
-      if (input.priorRefs && input.sourceEvidenceIndex) {
-        for (const nodeId of input.priorRefs) {
-          const nodeEntry = input.sourceEvidenceIndex[nodeId];
-          if (!nodeEntry) continue;
-          for (const f of nodeEntry.facts ?? []) priorCitedDocIds.add(f.doc_id);
-          for (const kp of nodeEntry.keyPoints ?? []) priorCitedDocIds.add(kp.doc_id);
-        }
-      }
-      const scopedBank = buildScopedCitationBank(citationBank, {
-        evidenceDocIds,
-        priorCitedDocIds: priorCitedDocIds.size > 0 ? priorCitedDocIds : undefined,
-        targetNodeIds: plan.target_nodes as string[] | undefined,
-        evidenceIndex: input.sourceEvidenceIndex,
-      });
-      citationBankBuildTime = Date.now() - bankT0;
-      if (scopedBank.length > 0) {
-        citationBankBlock = '\n\n' + formatCitationBank(scopedBank);
-        console.log(`[pipeline] Citation bank built: ${scopedBank.length} scoped / ${citationBank.length} full entries, path=${citationPathUsed} (intended=${citationPathIntended}), ${citationBankBuildTime}ms`);
-        getGlobalRecorder()?.record({
-          type: 'turn.citation_bank', component: 'turn-pipeline', level: 'info',
-          speaker: input.label,
-          message: `Citation bank: ${scopedBank.length} scoped / ${citationBank.length} full`,
-          data: { scoped_entries: scopedBank.length, full_entries: citationBank.length, tokens_saved_est: Math.round((citationBank.length - scopedBank.length) * 25) },
-        });
-      }
-    } catch (err) {
-      getGlobalRecorder()?.record({ type: 'system.error', component: 'turn-pipeline', level: 'warn', debate_id: (input as any).debate_id, message: 'Citation bank build failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-      console.warn(`[pipeline] Citation bank build failed: ${err instanceof Error ? err.message.slice(0, 100) : err}`);
-    }
-  }
+  const { citationBank, citationBankBlock, citationBankBuildTime, citationPathUsed } = buildCitationBankStage(input, plan, evidenceDocIds);
 
   // ── Stage 3: DRAFT (with per-stage validation + retry) ──
   let draftRepairHints: string[] = input.repairHints?.filter(h =>

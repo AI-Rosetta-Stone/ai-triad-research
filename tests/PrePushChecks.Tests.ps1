@@ -30,7 +30,21 @@ Describe 'pre-push-checks.sh --plan' -Tag 'devops' {
         $plan | Should -Contain "taxonomy-editor|eslint|`tsrc/renderer/components/Foo.tsx"
         $plan | Should -Contain 'taxonomy-editor|tsc|tsconfig.json'
         $plan | Should -Contain 'taxonomy-editor|tsc|tsconfig.main.json'
-        $plan | Should -Contain "taxonomy-editor|vitest-related|`t$($script:Root)/taxonomy-editor/src/renderer/components/Foo.tsx"
+        # t/2297: the whole-tree camp-literal baseline test rides along after the changed file (this checkout has it).
+        $plan | Should -Contain "taxonomy-editor|vitest-related|`t$($script:Root)/taxonomy-editor/src/renderer/components/Foo.tsx`t$($script:Root)/taxonomy-editor/eslint-rules/__tests__/camp-literal-baseline-generator.test.ts"
+    }
+
+    # t/2297 (#7506): a camp literal in any scanned .ts changes the whole-tree baseline, and only this test compares it to the committed file.
+    It 'a change that can alter the camp-literal baseline adds its generator test once; a change that cannot does not (t/2297)' {
+        $camp = 'taxonomy-editor/eslint-rules/__tests__/camp-literal-baseline-generator.test.ts'
+        foreach ($p in @('lib/debate/prompts/roundTitles.ts', 'summary-viewer/src/main/x.ts', 'workflow-app/src/main/x.ts', 'lib/eslint-rules/camp-literal-baseline.json')) {
+            $related = @(Get-Plan @($p) | Where-Object { $_ -like '*vitest-related*' })
+            $related.Count | Should -Be 1 -Because $p
+            ([regex]::Matches($related[0], [regex]::Escape($camp))).Count | Should -Be 1 -Because $p
+        }
+        foreach ($p in @('lib/debate/__tests__/x.test.ts', 'taxonomy-editor/src/__fixtures__/x.ts', 'docs/x.md')) {
+            (Get-Plan @($p) -join "`n") | Should -Not -Match 'camp-literal-baseline-generator' -Because $p
+        }
     }
 
     It 'passes vitest related an ABSOLUTE path (relative paths match no tests under root src/renderer)' {
@@ -44,12 +58,13 @@ Describe 'pre-push-checks.sh --plan' -Tag 'devops' {
         $plan | Should -Contain "lib|eslint|`tdebate/engine.ts"
         $plan | Should -Contain 'lib|tsc|debate/tsconfig.json'
         $plan | Should -Contain 'lib|script|typecheck:brief-nodenext'
-        @($plan | Where-Object { $_ -like 'taxonomy-editor|vitest-related|*lib/debate/engine.ts' }).Count | Should -Be 1
+        @($plan | Where-Object { $_ -like 'taxonomy-editor|vitest-related|*lib/debate/engine.ts*' }).Count | Should -Be 1
     }
 
-    It 'a taxonomy-editor .ts file outside src only type-checks' {
+    It 'a taxonomy-editor .ts file outside src only type-checks (plus the camp-literal baseline test, t/2297)' {
         $plan = Get-Plan @('taxonomy-editor/vite.config.ts')
-        $plan | Should -Be @('taxonomy-editor|tsc|tsconfig.json', 'taxonomy-editor|tsc|tsconfig.main.json')
+        $plan | Should -Be @('taxonomy-editor|tsc|tsconfig.json', 'taxonomy-editor|tsc|tsconfig.main.json',
+            "taxonomy-editor|vitest-related|`t$($script:Root)/taxonomy-editor/eslint-rules/__tests__/camp-literal-baseline-generator.test.ts")
     }
 
     It 'a src .css or .js change lints only what eslint covers and skips type checks' {

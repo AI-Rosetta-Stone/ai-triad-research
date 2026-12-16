@@ -29,7 +29,7 @@ function Get-LiveBeliefNodeIds {
     Set-StrictMode -Version Latest
 
     $nodes = [System.Collections.Generic.List[object]]::new()
-    foreach ($f in @('accelerationist.json', 'safetyist.json', 'skeptic.json')) {
+    foreach ($f in @((Get-TopicPovFileMapForRead -CampsOnly).Values)) {   # the active topic's camp files, a read path (t/1973 slice 13)
         $p = Join-Path $TaxonomyDir $f
         if (-not (Test-Path -LiteralPath $p)) {
             throw (New-ActionableError -PassThru `

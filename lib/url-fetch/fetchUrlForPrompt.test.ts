@@ -17,7 +17,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../sanitize/contentSanitizerCore.js', () => ({
   sanitizeText: (s: string) => s,
 }));
-import { fetchUrlForPrompt, fetchUrlForPromptBinary, isPrivateIp, normalizeIp } from './fetchUrlForPrompt.js';
+import { fetchUrlForPrompt, fetchUrlForPromptBinary, isPrivateIp, normalizeIp, refusedHop } from './fetchUrlForPrompt.js';
 
 // All happy-path tests override checkAddress to allow 127.0.0.1 (our test server).
 // SSRF tests use the default isPrivateIp so 127.0.0.1 is naturally blocked.
@@ -583,5 +583,68 @@ describe('fetchUrlForPromptBinary', () => {
     if (!result.ok) return;
     expect(result.finalUrl).toContain('/doc.pdf');
     expect(result.bytes.toString('utf-8')).toContain('%PDF-final');
+  });
+});
+
+// ── httpsOnly / allowedPorts (t/2243): the caller's policy applies to the first URL and to every redirect hop ──────────────────────────────
+
+describe('httpsOnly and allowedPorts policy (t/2243)', () => {
+  const servers: http.Server[] = [];
+  afterEach(async () => { await Promise.all(servers.splice(0).map(stopServer)); });
+  const start = async (handler: Handler) => { const s = await startServer(handler); servers.push(s.server); return s; };
+
+  describe('refusedHop, the one check the loop runs on every hop', () => {
+    const hop = (u: string, policy = {}) => refusedHop(new URL(u), policy);
+    it('default policy: http and https on any port are allowed', () => {
+      expect(hop('http://example.com/')).toBeUndefined();
+      expect(hop('https://example.com:8443/')).toBeUndefined();
+    });
+    it('httpsOnly refuses http, allows https (the https-to-http redirect and the https-to-https redirect)', () => {
+      expect(hop('http://example.com/', { httpsOnly: true })).toBe('protocol-not-allowed');
+      expect(hop('https://example.com/', { httpsOnly: true })).toBeUndefined();
+    });
+    it('allowedPorts counts the scheme default port, and refuses any other', () => {
+      expect(hop('https://example.com/', { allowedPorts: [443] })).toBeUndefined();
+      expect(hop('https://example.com:443/', { allowedPorts: [443] })).toBeUndefined();
+      expect(hop('https://example.com:8443/', { allowedPorts: [443] })).toBe('protocol-not-allowed');
+      expect(hop('http://example.com/', { allowedPorts: [80] })).toBeUndefined();
+      expect(hop('http://example.com/', { allowedPorts: [443] })).toBe('protocol-not-allowed');
+    });
+    it('an SSRF bracketed host is still ssrf-blocked, and a non-http scheme is still network, under any policy', () => {
+      expect(hop('https://[::1]/', { httpsOnly: true })).toBe('ssrf-blocked');
+      expect(hop('ftp://example.com/', { httpsOnly: true })).toBe('network');
+    });
+  });
+
+  it.each([['text', fetchUrlForPrompt], ['binary', fetchUrlForPromptBinary]] as const)('%s: httpsOnly refuses an http first URL before any request is made', async (_n, fetcher) => {
+    let hits = 0;
+    const { url } = await start((_req, res) => { hits++; res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end('x'); });
+    const r = await fetcher(url, { checkAddress: ALLOW_ALL, httpsOnly: true });
+    expect(r).toEqual({ ok: false, reason: 'protocol-not-allowed' });
+    expect(hits).toBe(0);
+  });
+
+  it('without the options an http fetch works as before (default unchanged)', async () => {
+    const { url } = await start((_req, res) => { res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end('plain'); });
+    const r = await fetchUrlForPrompt(url, { checkAddress: ALLOW_ALL });
+    expect(r.ok).toBe(true);
+  });
+
+  it('allowedPorts refuses the first URL when its port is not listed, before any request', async () => {
+    let hits = 0;
+    const { url } = await start((_req, res) => { hits++; res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end('x'); });
+    expect(await fetchUrlForPrompt(url, { checkAddress: ALLOW_ALL, allowedPorts: [443] })).toEqual({ ok: false, reason: 'protocol-not-allowed' });
+    expect(hits).toBe(0);
+  });
+
+  it('allowedPorts is applied to a REDIRECT hop: the first port is listed, the redirect target on another port is refused', async () => {
+    let targetHits = 0;
+    const target = await start((_req, res) => { targetHits++; res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end('target'); });
+    const first = await start((_req, res) => { res.writeHead(302, { Location: `${target.url}/x` }); res.end(); });
+    const firstPort = Number(new URL(first.url).port);
+    expect(await fetchUrlForPrompt(first.url, { checkAddress: ALLOW_ALL, allowedPorts: [firstPort, Number(new URL(target.url).port)] })).toMatchObject({ ok: true, text: expect.stringContaining('target') });
+    targetHits = 0;
+    expect(await fetchUrlForPrompt(first.url, { checkAddress: ALLOW_ALL, allowedPorts: [firstPort] })).toEqual({ ok: false, reason: 'protocol-not-allowed' });
+    expect(targetHits).toBe(0);
   });
 });

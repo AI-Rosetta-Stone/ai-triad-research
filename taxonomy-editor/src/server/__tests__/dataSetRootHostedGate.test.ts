@@ -42,9 +42,9 @@ function asAdmin<T>(fn: () => T): T {
   const c: UserContext = { principalName: ADMIN_ID, idp: 'github', storageUserId: ADMIN_ID, stableId: `github:${ADMIN_ID}`, isAnonymous: false };
   return runWithUser(c, fn);
 }
-function setRootHandler(): (req: unknown, res: unknown, body: unknown) => Promise<void> {
+function setRootHandler(topicIds: string[] = ['ai-policy']): (req: unknown, res: unknown, body: unknown) => Promise<void> {
   const routes: Array<{ method: string; path: string; handler: (req: unknown, res: unknown, body: unknown) => Promise<void> }> = [];
-  registerDataRoutes(createRouter(routes as never), { serverRecorder: null } as never);
+  registerDataRoutes(createRouter(routes as never), { serverRecorder: null, topic: { registry: { ids: () => topicIds } } } as never);
   return routes.find(r => r.method === 'POST' && r.path === '/api/data/set-root')!.handler;
 }
 
@@ -92,5 +92,40 @@ describe('POST /api/data/set-root hosted gate (t/4372, t/4264#2)', () => {
     const res = mockRes();
     await setRootHandler()({}, res, { newRoot: '/does/not/exist' }); // no user context → not admin
     expect(res.statusCode).toBe(403);
+  });
+});
+
+describe('POST /api/data/set-root multi-topic gate (t/2169 C1a, TL p/16#1134 ruling b)', () => {
+  it('a site that serves two topics refuses set-root with 409 SET_ROOT_REFUSED_MULTI_TOPIC and never touches process.env', async () => {
+    const before = process.env.AI_TRIAD_DATA_ROOT;
+    const res = mockRes();
+    await asAdmin(() => setRootHandler(['ai-policy', 'energy-policy'])({}, res, { newRoot: '/does/not/exist' }));
+    expect(res.statusCode).toBe(409);
+    expect(JSON.parse(res.body).code).toBe('SET_ROOT_REFUSED_MULTI_TOPIC');
+    expect(res.body).not.toContain('not/exist'); expect(res.body).not.toContain('energy-policy'); // the refusal names neither the requested path nor a topic
+    expect(process.env.AI_TRIAD_DATA_ROOT).toBe(before);
+  });
+
+  it('refuses even when the new directory exists (the gate comes before the directory check)', async () => {
+    const before = process.env.AI_TRIAD_DATA_ROOT;
+    const res = mockRes();
+    await asAdmin(() => setRootHandler(['ai-policy', 'energy-policy'])({}, res, { newRoot: process.cwd() }));
+    expect(res.statusCode).toBe(409);
+    expect(process.env.AI_TRIAD_DATA_ROOT).toBe(before);
+  });
+
+  it('one topic: not refused (the desktop app and every single-topic site behave as before)', async () => {
+    const res = mockRes();
+    await asAdmin(() => setRootHandler(['ai-policy'])({}, res, { newRoot: '/does/not/exist' }));
+    expect(res.statusCode).toBe(400); // past the gate, 400 on the missing directory
+  });
+
+  it('three topics are refused too, and a non-admin still gets the admin refusal first', async () => {
+    const a = mockRes();
+    await asAdmin(() => setRootHandler(['a-topic', 'b-topic', 'c-topic'])({}, a, { newRoot: '/x' }));
+    expect(a.statusCode).toBe(409);
+    const n = mockRes();
+    await setRootHandler(['a-topic', 'b-topic'])({}, n, { newRoot: '/x' });
+    expect(n.statusCode).not.toBe(409);
   });
 });
