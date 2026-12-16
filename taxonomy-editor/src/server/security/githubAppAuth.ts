@@ -370,6 +370,8 @@ export const SOURCES_MINT_TIMEOUT_MS = 10_000;
 const loadSourcesAppPrivateKey = makePrivateKeyLoader('SOURCES_APP_PRIVATE_KEY', 'SOURCES_APP_PRIVATE_KEY_SECRET_NAME');
 
 let sourcesMinter: InstallationTokenMinter | null = null;
+const topicMinters = new Map<string, InstallationTokenMinter>(); // t/2162: one minter per app/installation/repository
+const warnedTopicCreds = new Set<string>();
 
 /**
  * The read-only sources App's minter, or null when it is unconfigured (SOURCES_APP_ID and SOURCES_APP_INSTALLATION_ID are
@@ -608,10 +610,8 @@ export interface TopicCredentialSource {
 }
 
 export const TOPIC_CREDENTIALS_MISSING_CODE = 'topic_credentials_missing';
-const topicMinters = new Map<string, InstallationTokenMinter>();
 const TOPIC_REPO_RE = /^([A-Za-z0-9][A-Za-z0-9-]*)\/([A-Za-z0-9_.-]+)$/;
 const TOPIC_INSTALLATION_RE = /^\d{1,20}$/;
-const warnedTopicCreds = new Set<string>();
 
 /**
  * A credential bundle for the repository of ONE topic, or null. Fail closed:
