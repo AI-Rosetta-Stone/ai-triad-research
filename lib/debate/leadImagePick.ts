@@ -399,10 +399,22 @@ export interface PickableDebate {
 /**
  * The trigger rule for `pickAndStoreLeadImage` (TL t/2243#14): a debate gets ONE pick, only once it has a synthesis, and only when it has neither a `lead_image` nor a
  * `lead_image_attempt`. The title is the STORED debate's own (the drafted title, else the topic's, else the debate title); a caller passes a debate id and nothing else.
+ * One exception (t/2365, TL p/32#820): an attempt whose outcome is `fetch-failed` and is at least FETCH_FAILED_RETRY_AFTER_MS old is due again (a quota or network
+ * failure says nothing about the debate); `no-match`, `stored` and `disabled` never are, and neither is a debate that already has a `lead_image`.
  * Returns the input for the pick, or null when none is due.
  */
-export function leadImagePickInput(debate: PickableDebate): { debateId: string; title: string } | null {
-  if (debate.lead_image !== undefined || debate.lead_image_attempt !== undefined) return null;
+export const FETCH_FAILED_RETRY_AFTER_MS = 24 * 60 * 60 * 1000;
+
+function attemptIsStaleFetchFailure(attempt: unknown, now: Date): boolean {
+  const a = attempt as { outcome?: unknown; at?: unknown } | null;
+  if (!a || a.outcome !== 'fetch-failed' || typeof a.at !== 'string') return false;
+  const at = Date.parse(a.at);
+  return Number.isFinite(at) && now.getTime() - at >= FETCH_FAILED_RETRY_AFTER_MS;
+}
+
+export function leadImagePickInput(debate: PickableDebate, now: Date = new Date()): { debateId: string; title: string } | null {
+  if (debate.lead_image !== undefined) return null;
+  if (debate.lead_image_attempt !== undefined && !attemptIsStaleFetchFailure(debate.lead_image_attempt, now)) return null;
   const hasSynthesis = (debate.transcript ?? []).some(e => typeof e?.metadata?.synthesis === 'object' && e.metadata.synthesis !== null);
   if (!hasSynthesis) return null;
   const title = [debate.topic?.title, debate.title, debate.topic?.final].find((t): t is string => typeof t === 'string' && t.trim() !== '');
