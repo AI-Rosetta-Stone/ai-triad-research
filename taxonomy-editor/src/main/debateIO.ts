@@ -345,9 +345,23 @@ export async function saveDebateSession(session: unknown, caller: string): Promi
 }
 
 /**
+ * Whether the stored value of server-owned `field` stops main's own write of it: any stored value does, EXCEPT the one retry t/2365 allows. A lead-image
+ * pick that FAILED (`lead_image_attempt.outcome === 'fetch-failed'`) is due again after 24 h (lib leadImagePickInput), so its attempt, and only its
+ * attempt, may be replaced by the retry's new attempt or image, and only while the debate has no `lead_image`. A stored `lead_image`, or an attempt that is
+ * `no-match`, `stored` or `disabled`, always wins. Judged on the copy read under the write lock, so a retry that raced another pass loses.
+ */
+function serverOwnedFieldBlocksWrite(stored: Record<string, unknown>, field: string): boolean {
+  const value = stored[field];
+  if (value === undefined) return false;
+  if (field !== 'lead_image_attempt') return true;
+  const retryable = (value as { outcome?: unknown } | null)?.outcome === 'fetch-failed';
+  return !retryable || stored.lead_image !== undefined;
+}
+
+/**
  * Main's own write of server-owned fields (the lead-image pick, the round-titles pass). Under the same per-id write lock it re-reads the stored debate and
  * writes ONLY `fields` (the four server-owned keys; any other key throws) into it, and only when the stored debate has none of THOSE fields yet (once per
- * pass: a record of the same pass that appeared while it ran wins; the other pass's fields do not block it). Answers true when it wrote, false when it left the debate alone; an unknown debate rejects.
+ * pass: a record of the same pass that appeared while it ran wins; the other pass's fields do not block it), apart from the one retry of serverOwnedFieldBlocksWrite. Answers true when it wrote, false when it left the debate alone; an unknown debate rejects.
  * Not registered on any IPC channel: keep it that way (debateIO.test.ts pins it).
  */
 export async function saveServerOwnedFields(debateId: string, fields: Record<string, unknown>, caller: string): Promise<boolean> {
@@ -355,8 +369,8 @@ export async function saveServerOwnedFields(debateId: string, fields: Record<str
   if (bad.length > 0) throw new Error(`saveServerOwnedFields: ${bad.join(', ')} is not a server-owned debate field`);
   return await saveLocked(debateId, caller, (stored) => {
     if (stored === null || typeof stored !== 'object') throw new Error(`Debate session not found: ${debateId}`);
-    const present = Object.keys(fields).some(f => (stored as Record<string, unknown>)[f] !== undefined);
-    return present ? null : { ...(stored as Record<string, unknown>), ...fields };
+    const blocked = Object.keys(fields).some(f => serverOwnedFieldBlocksWrite(stored as Record<string, unknown>, f));
+    return blocked ? null : { ...(stored as Record<string, unknown>), ...fields };
   }, 'refuse');
 }
 
