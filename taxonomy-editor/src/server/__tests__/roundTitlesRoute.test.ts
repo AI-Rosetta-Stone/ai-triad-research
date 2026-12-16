@@ -160,6 +160,43 @@ describe('a due run on the server\'s key', () => {
     expect(bodyOf(out)).toMatchObject({ stored: true, round_titles_attempt: { outcome: 'skipped' } }); // a missing price is permanent for the debate: the attempt is stored
   });
 
+  it.each([['null', null], ['NaN', Number.NaN], ['negative', -5], ['zero', 0], ['Infinity', Number.POSITIVE_INFINITY]])(
+    'a priced model with a %s estimate is skipped (budget-unavailable): nothing is reserved, the pass is NEVER run, nothing is stored (TL p/32#789)', async (_n, estimate) => {
+      const r = rig(); r.plan.mockReturnValue({ ...PLAN, estimateMicroUsd: estimate });
+      const out = await r.call();
+      expect(out.statusCode).toBe(200);
+      expect(bodyOf(out)).toMatchObject({ due: true, stored: false, round_titles_attempt: { outcome: 'skipped', reason: 'budget-unavailable' } });
+      expect(r.run).not.toHaveBeenCalled();
+      expect(r.admit).not.toHaveBeenCalled();
+      expect(r.saved).toHaveLength(0);
+    });
+
+  it('a settle that throws loses nothing: the result is written and returned, the failure is a WARN with a code only', async () => {
+    const r = rig(); r.settle.mockRejectedValue(Object.assign(new Error('blob down /secret/path'), { code: 'SETTLE_BOOM' }));
+    const out = await r.call();
+    expect(out.statusCode).toBe(200);
+    expect(bodyOf(out)).toMatchObject({ due: true, stored: true, round_titles: TITLES });
+    expect(r.saved).toHaveLength(1);
+    expect(JSON.stringify([logWarn.mock.calls, recorded])).toContain('SETTLE_BOOM');
+    expect(JSON.stringify([logWarn.mock.calls, recorded])).not.toContain('/secret/path');
+  });
+
+  it('the result is written BEFORE the budget is settled', async () => {
+    const order: string[] = [];
+    const r = rig({ saveFields: async () => { order.push('write'); } }); r.settle.mockImplementation(async () => { order.push('settle'); });
+    await r.call();
+    expect(order).toEqual(['write', 'settle']);
+  });
+
+  it('the request body (a caller key) is never logged, even when the run fails and the save fails', async () => {
+    const r = rig({ saveFields: async () => { throw Object.assign(new Error('x'), { code: 'SAVE_BOOM' }); } });
+    r.run.mockResolvedValue({ result: { round_titles_attempt: { at: 't', outcome: 'failed' } }, usage: { inputTokens: 1, outputTokens: 1 }, servedModel: undefined });
+    await r.call('/api/debates/d1/round-titles', { apiKey: 'sk-CANARY-SECRET-123' });
+    r.run.mockRejectedValueOnce(new Error('boom'));
+    await r.call('/api/debates/d1/round-titles', { apiKey: 'sk-CANARY-SECRET-123' });
+    expect(JSON.stringify([logWarn.mock.calls, recorded])).not.toContain('CANARY');
+  });
+
   it.each([
     ['disabled', { at: 't', outcome: 'disabled', reason: 'no-model' }, { inputTokens: 0, outputTokens: 0 }, true],
     ['skipped (cost over the cap)', { at: 't', outcome: 'skipped', reason: 'cost-over-cap' }, { inputTokens: 0, outputTokens: 0 }, true],

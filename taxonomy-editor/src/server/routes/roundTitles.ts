@@ -60,6 +60,7 @@ function storedFields(stored: Stored): Record<string, unknown> {
 }
 
 export function registerRoundTitlesRoutes(r: Router, _ctx: ServerCtx, deps: RoundTitlesDeps = createProductionRoundTitlesDeps()): void {
+  /** One run in flight per user and debate. PER PROCESS: a second replica has its own set, so two replicas can both run (bounded by the daily budget and the versioned write). */
   const running = new Set<string>();
 
   /** The result onto the stored debate at its version; one retry on a lost race. Returns what the debate holds after (written or already there). */
@@ -78,9 +79,15 @@ export function registerRoundTitlesRoutes(r: Router, _ctx: ServerCtx, deps: Roun
 
   /** The budget admission for a run on the server's key: the reservation, or the skipped attempt (never an error) after the WARN. */
   async function admit(userId: string, plan: RoundTitlesPlan): Promise<{ reservation: DailyBudgetReservation | null; skipped?: RoundTitlesAttempt }> {
-    if (plan.estimateMicroUsd === null) return { reservation: null }; // unpriced: the pass itself records 'skipped' and calls nothing
     const cfg = deps.limits();
     const now = deps.now();
+    // A priced run must have a usable estimate to reserve (TL p/32#789): a null, NaN, negative or infinite one is NOT a reason to spend unmetered. Skip and call nothing.
+    // Only a model with no price at all (pricing undefined) goes on: the pass itself records 'skipped' and makes no call.
+    if (plan.pricing !== undefined && !(typeof plan.estimateMicroUsd === 'number' && Number.isFinite(plan.estimateMicroUsd) && plan.estimateMicroUsd > 0)) {
+      log.api.warn({ component: 'round-titles', reason: 'bad_estimate' }, 'Round titles skipped: the cost estimate is not usable (fail closed)');
+      return { reservation: null, skipped: { at: now.toISOString(), outcome: 'skipped', reason: 'budget-unavailable' } };
+    }
+    if (plan.estimateMicroUsd === null) return { reservation: null };
     try {
       const a = await deps.admit(userId, { perCallerPerDay: cfg.perUserPerDay, dailyCapMicroUsd: Math.round(cfg.dailyUsdCap * 1_000_000), estimateMicroUsd: plan.estimateMicroUsd }, now);
       if (a.admitted) return { reservation: a.reservation };
@@ -90,6 +97,14 @@ export function registerRoundTitlesRoutes(r: Router, _ctx: ServerCtx, deps: Roun
     } catch (err) {
       log.api.warn({ component: 'round-titles', code: codeOf(err) }, 'Round titles skipped: the budget could not be checked (fail closed)');
       return { reservation: null, skipped: { at: now.toISOString(), outcome: 'skipped', reason: 'budget-unavailable' } };
+    }
+  }
+
+  /** Settle without ever throwing: a failing settle must not lose a result that was paid for, nor hide the write's own error. The reservation then stays until the day rolls over. */
+  async function settleSafely(settle: () => Promise<void>): Promise<void> {
+    try { await settle(); } catch (err) {
+      log.api.warn({ component: 'round-titles', code: codeOf(err) }, 'Round titles: the budget could not be settled; the reservation holds until midnight');
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'round-titles', level: 'warn', message: 'Round titles budget settle failed', error: { name: String((err as Error)?.name ?? 'Error'), message: codeOf(err), stack: undefined } });
     }
   }
 
@@ -105,7 +120,7 @@ export function registerRoundTitlesRoutes(r: Router, _ctx: ServerCtx, deps: Roun
   type Input = NonNullable<ReturnType<typeof roundTitlesInput>>;
 
   /** The run itself on the gates: the skipped attempt (a limit; nothing ran) or the pass output, with its reservation settled. */
-  async function execute(input: Input, userId: string, ownKey: string | undefined): Promise<{ skipped: RoundTitlesAttempt } | { out: RoundTitlesPassOutput }> {
+  async function execute(input: Input, userId: string, ownKey: string | undefined): Promise<{ skipped: RoundTitlesAttempt } | { out: RoundTitlesPassOutput; settle: () => Promise<void> }> {
     const plan = deps.plan(input);
     let reservation: DailyBudgetReservation | null = null;
     if (!ownKey) {
@@ -115,12 +130,12 @@ export function registerRoundTitlesRoutes(r: Router, _ctx: ServerCtx, deps: Roun
     }
     let out: RoundTitlesPassOutput;
     try { out = await deps.run(input, plan, ownKey); } catch (err) {
-      if (reservation) await deps.settle(reservation, 0, true); // the pass never throws; if it does, nothing was spent that we know of: release
+      if (reservation) await settleSafely(() => deps.settle(reservation, 0, true)); // the pass never throws; if it does, nothing was spent that we know of: release
       getGlobalRecorder()?.record({ type: 'system.error', component: 'round-titles', level: 'warn', message: 'Round titles pass threw', error: { name: String((err as Error)?.name ?? 'Error'), message: codeOf(err), stack: undefined } });
       throw err;
     }
-    if (reservation) await settleRun(reservation, plan, out);
-    return { out };
+    const held = reservation;
+    return { out, settle: held ? () => settleSafely(() => settleRun(held, plan, out)) : async () => undefined }; // the caller writes FIRST, then settles in a finally
   }
 
   /** One request for a debate id that passed the checks: answers on `res`. Throws only for the route's own 500. */
@@ -132,7 +147,8 @@ export function registerRoundTitlesRoutes(r: Router, _ctx: ServerCtx, deps: Roun
     if (input === null) { json(res, { due: false, ...storedFields(stored) }); return; }
     const ran = await execute(input, userId, readOwnKey(body));
     if ('skipped' in ran) { json(res, { due: true, stored: false, round_titles_attempt: ran.skipped }); return; }
-    const written = await write(id, ran.out.result);
+    let written: Awaited<ReturnType<typeof write>>;
+    try { written = await write(id, ran.out.result); } finally { await ran.settle(); } // write first: a failing settle never loses the paid result
     json(res, { due: true, stored: written.written, ...written.fields });
   }
 
