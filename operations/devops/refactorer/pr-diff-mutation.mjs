@@ -21,6 +21,7 @@ import { assertLinkedWorktree } from './worktree-guard.mjs';
 import { DEFAULT_TIMEOUT_MIN, parseHunks, runShell } from './verify.mjs';
 import { withHeavyLock } from '../heavy-lock.mjs';
 
+const TEST_FILE_RE = /(?:\.(?:test|spec)\.[^/]+|\.Tests\.ps1)$/i;   // t/2374: the default file list leaves these out
 const REF_RE = /^[A-Za-z0-9._\/-]{1,200}$/;   // a ref name, never an option or a shell fragment
 
 /** PURE. The NEW-side line ranges of a `git diff -U0` as merged { startLine, endLine } (adjacent or overlapping ranges are joined). A pure deletion has no new lines and gives none. */
@@ -55,10 +56,13 @@ export async function mutatePrDiff({ repoRoot, base, testCommand, files = null, 
   if (!REF_RE.test(String(base ?? '')) || String(base).startsWith('-')) throw actionableError({ goal: here, problem: `--base ${JSON.stringify(base)} is not a ref name`, location, nextSteps: ['Pass a branch, tag or sha, e.g. --base origin/main'] });
   if (!testCommand || typeof testCommand !== 'string') throw actionableError({ goal: here, problem: '--test "<command>" is required', location, nextSteps: ['Pass the command that runs the tests that defend the changed code'] });
   const root = (safeWrite.assertWorktree ?? assertLinkedWorktree)(repoRoot, { env: safeWrite.env ?? process.env, step: 'the PR-diff mutation check' }) ?? path.resolve(repoRoot);
-  const list = files ?? git(root, ['diff', '--name-only', '--diff-filter=AM', `${base}...HEAD`]).split('\n').map((s) => s.trim()).filter(Boolean);
+  // t/2374: when git lists the files, the PR's own TEST files are left out (a test mutated against itself is noise); a test file NAMED in --files is still mutated.
+  const gitList = files ? null : git(root, ['diff', '--name-only', '--diff-filter=AM', `${base}...HEAD`]).split('\n').map((s) => s.trim()).filter(Boolean);
+  const skippedTests = gitList ? gitList.filter((f) => TEST_FILE_RE.test(f.replace(/\\/g, '/'))) : [];
+  const list = gitList ? gitList.filter((f) => !skippedTests.includes(f)) : files;
   // Refuse the WHOLE run when any file is unsafe, before a single test runs.
   const targets = [...new Set(list)].map((f) => { assertSafeTarget(root, f, safeWrite); return f; });
-  const lines = []; let fail = false; let unknown = false; let ran = 0;
+  const lines = skippedTests.map((f) => `SKIP ${f}: a test file is not mutated by default (name it in --files to mutate it)`); let fail = false; let unknown = false; let ran = 0;
   for (const file of targets) {
     if (!isTsFile(file) && !isPsFile(file)) { lines.push(`SKIP ${file}: not TS/JS or PowerShell, not mutated`); continue; }
     const ranges = changedRangesOf(git(root, ['diff', '-U0', `${base}...HEAD`, '--', file]));

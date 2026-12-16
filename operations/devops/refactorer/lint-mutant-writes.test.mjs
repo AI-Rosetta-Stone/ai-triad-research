@@ -77,3 +77,14 @@ test('main: exit 1 when something is flagged (with the way out), 0 when clean, 3
   out.length = 0;
   assert.equal(main(['ok.mjs'], stub), 0); assert.match(out.join('\n'), /1 script\(s\) scanned, 0 flagged/);
 });
+
+test('t/2374: the ok marker counts only on a COMMENT line; a read failure other than a deleted file is counted as unreadable, never a flag and never silent', () => {
+  assert.equal(lintFile('scratch/t-mutants.mjs', `const m = 'lint:mutant-write-ok because I said so';\n${JS_BAD}`).flagged, true, 'a marker inside a string does not exempt');
+  assert.equal(lintFile('scratch/t-mutants.mjs', `  // lint:mutant-write-ok indented comment reason\n${JS_BAD}`).flagged, false);
+  assert.equal(lintFile('scratch/t-mutants.ps1', `  # lint:mutant-write-ok report only\n${PS_BAD}`).flagged, false);
+  const r = lintFiles({ root: '.', files: ['a-mutants.mjs', 'denied.mjs', 'gone.mjs'], read: (f) => { if (f === 'denied.mjs') { const e = new Error('EACCES: permission denied'); e.code = 'EACCES'; throw e; } if (f === 'gone.mjs') { const e = new Error('ENOENT: no such file'); e.code = 'ENOENT'; throw e; } return JS_BAD; } });
+  assert.deepEqual(r.unreadable.map((x) => x.file), ['denied.mjs'], 'a deleted file is not unreadable, a denied one is'); assert.equal(r.scanned, 1);
+  const errs = []; const logs = [];
+  const code = main(['denied.mjs'], { log: (l) => logs.push(l), err: (l) => errs.push(l), run: () => [], read: () => { const e = new Error('EACCES: permission denied'); e.code = 'EACCES'; throw e; } });
+  assert.equal(code, 0, 'unreadable is not a flag'); assert.match(errs.join('\n'), /could not read denied\.mjs.*NOT linted/); assert.match(logs.join('\n'), /1 unreadable/);
+});
