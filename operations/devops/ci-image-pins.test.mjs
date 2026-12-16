@@ -102,3 +102,30 @@ test('validateSourcesData refuses a bad file: no fallback source, a short digest
   assert.match(validateSourcesData({ ...ok, knownUnpinned: [{ file: 'f', kind: 'k', text: 't', reason: ' ' }] }).join(), /needs file, kind, text and a reason/);
   assert.match(validateSourcesData({ version: 2 }).join(), /"version": 1/);
 });
+
+test('findPullSites: line numbers are 1-based; only .yml/.yaml under .github/workflows or .github/actions count; blank lines are skipped', () => {
+  const s = findPullSites(WF, ['', '', 'run: docker pull "a/b:1"'].join('\n'));
+  assert.equal(s.length, 1); assert.equal(s[0].line, 3); assert.equal(s[0].file, WF);
+  assert.deepEqual(findPullSites('.github/workflows/x.md', 'run: docker pull a/b:1'), []);
+  assert.deepEqual(findPullSites('.github/other/x.yml', 'run: docker pull a/b:1'), []);
+  assert.equal(findPullSites('.github/actions/y/action.yaml', 'run: docker pull a/b:1').length, 1);
+  assert.equal(findPullSites('.github\\workflows\\x.yml','run: docker pull a/b:1')[0].file, WF, 'a Windows path is normalised');
+});
+
+test('validateSourcesData: each fault gets its own exact message', () => {
+  const D2 = 'sha256:' + 'd'.repeat(64);
+  const img = (m) => ({ id: 'a', digest: D2, retag: 'x/a:y', sources: [{ registry: 'r.io', repository: 'a/b' }, { registry: 's.io', repository: 'a/b' }], ...m });
+  const v = (images, extra = {}) => validateSourcesData({ version: 1, images, ...extra });
+  assert.deepEqual(validateSourcesData(null), ['the data file must be an object with "version": 1']);
+  assert.deepEqual(validateSourcesData({ version: 1 }), ['"images" must be a non-empty array']);
+  assert.deepEqual(v([]), ['"images" must be a non-empty array']);
+  assert.deepEqual(v([null]), ['images[0] is not an object']);
+  assert.deepEqual(v([img({ id: 'Bad Id' })]), ['images[0] (Bad Id): "id" must be lowercase letters, digits and dashes']);
+  assert.deepEqual(v([img(), img()]), ['images[1] (a): duplicate id']);
+  assert.deepEqual(v([img({ retag: 'nocolon' })]), ['images[0] (a): "retag" must be a local name:tag']);
+  assert.deepEqual(v([img({ sources: [{ registry: 'BAD HOST', repository: 'a/b' }, { registry: 's.io', repository: 'a/b' }] })]), ['images[0] (a).sources[0]: bad "registry"']);
+  assert.deepEqual(v([img({ sources: [{ registry: 'r.io', repository: 'A B' }, { registry: 's.io', repository: 'a/b' }] })]), ['images[0] (a).sources[0]: bad "repository"']);
+  assert.deepEqual(v([img({ sources: [{ registry: 'r.io', repository: 'a/b', status: 'maybe' }, { registry: 's.io', repository: 'a/b', status: 'active' }] })]), ['images[0] (a).sources[0]: "status" is "planned" or "active"']);
+  assert.deepEqual(v([img()], { knownUnpinned: [{ file: 'f', kind: 'k', text: 't' }] }), ['knownUnpinned[0] needs file, kind, text and a reason']);
+  assert.deepEqual(v([img()], { knownUnpinned: [{ file: 'f', kind: 'k', text: 't', reason: 'why' }] }), []);
+});
