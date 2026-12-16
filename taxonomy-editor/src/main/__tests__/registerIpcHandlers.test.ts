@@ -25,6 +25,7 @@ vi.mock('../ipc/organizationHandlers.js', () => ({ registerOrganizationHandlers:
 vi.mock('../ipc/entityHandlers.js', () => ({ registerEntityHandlers: h.spy('entity') }));
 vi.mock('../ipc/mentionHandlers.js', () => ({ registerMentionHandlers: h.spy('mention') }));
 vi.mock('../ipc/flightRecorderHandlers.js', () => ({ registerFlightRecorderHandlers: h.spy('flightRecorder') }));
+vi.mock('../ipc/debateRoundTitlesHandler.js', () => ({ registerDebateRoundTitlesHandler: h.spy('debateRoundTitles') })); // t/2292
 vi.mock('../ipc/communityHandlers.js', () => ({ registerCommunityHandlers: h.spy('community') }));
 vi.mock('../ipc/systemHandlers.js', () => ({ registerSystemHandlers: h.spy('system') }));
 vi.mock('../ipc/prefsHandlers.js', () => ({ registerPrefsHandlers: h.spy('prefs') }));
@@ -42,7 +43,7 @@ describe('registerIpcHandlers(ctx)', () => {
   it('installs every group once', () => {
     registerIpcHandlers(BUILTIN_AI_CONTEXT);
     expect(h.state.calls.map(c => c.group).sort()).toEqual([
-      'ai', 'apiKey', 'briefExport', 'chat', 'community', 'dataRepo', 'debate', 'debateLeadImage', 'entity', 'flightRecorder', 'inquiry',
+      'ai', 'apiKey', 'briefExport', 'chat', 'community', 'dataRepo', 'debate', 'debateLeadImage', 'debateRoundTitles', 'entity', 'flightRecorder', 'inquiry',
       'mention', 'ollama', 'oped', 'organization', 'prefs', 'source', 'system', 'taxonomy',
     ]);
   });
