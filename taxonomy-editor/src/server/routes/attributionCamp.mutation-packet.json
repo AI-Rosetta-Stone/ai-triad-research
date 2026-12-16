@@ -13,3 +13,4 @@
   "fileBaseline": [],
   "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run campRoutesTopic campBaselinesRoutes attribution.test"
 }
+
