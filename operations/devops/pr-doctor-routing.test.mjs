@@ -134,3 +134,13 @@ test('t/2369: the wiring: pr-facts gives the sweep the PR title, and the sweep p
   assert.match(body, /title: it\.meta\.title \?\? ''/);
   assert.match(body, /openChildren: \(tk\.children \?\? \[\]\)\.filter\(\(c\) => !\['Done', 'Cancelled'\]\.includes\(c\.status\)\)\.length/);
 });
+
+test('t/2369 (Lead p/233#1597): an UNREADABLE ticket never routes to a possible parent: the title ticket cannot be read and the body one is a parent, so it is the train owner with a WARN naming both', () => {
+  const { r, warns } = route2({ title: 't/2177 the fix', body: 'context t/1951' }, { 1951: PARENT });   // t/2177: the lookup answered undefined (not found / failed)
+  assert.equal(r.to, RS, 'the train owner');
+  assert.notEqual(r.to, PA);
+  assert.equal(warns.length, 1);
+  assert.match(warns[0], /t\/2177 could not be read; t\/1951 has 5 open child ticket\(s\): a parent is never the work/);
+  // and a ticket whose lookup answered but carries NO children information is a leaf by design (the tickets app always sends `children`; absent = unknown = as t/2191)
+  assert.equal(route2({ title: 't/2177 x' }, { 2177: { id: DW, kind: 'agent' } }).r.to, DW);
+});
