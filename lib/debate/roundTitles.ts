@@ -11,7 +11,7 @@
  *
  * Outcomes: 'stored' (at least one usable title), 'no-rounds' (nothing to title), 'disabled' (the model could not be resolved: no other
  * model is used, no fallback), 'skipped' (the estimated cost is over the cap, or cannot be priced), 'failed' (the call threw, timed out, or
- * the reply had no usable title). A round without a usable title is left out of `items`; the views then show their plain "Round N".
+ * the reply had no usable title). A 'failed' attempt is final here: nothing in this module retries it (a later backfill, t/2291, decides that explicitly). A round without a usable title is left out of `items`; the views then show their plain "Round N".
  */
 
 import { roundCycles, type RoundEntry } from './roundCycles.js';
@@ -153,41 +153,51 @@ async function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
   try { return await Promise.race([work, limit]); } finally { if (timer) clearTimeout(timer); }
 }
 
+/** A refusal to call, with its WARN, or null when the call may go ahead: no model, no price, or an estimated cost over the cap. */
+function refusalBefore(input: RoundTitlesInput, promptChars: number): { outcome: RoundTitlesOutcome; reason: string; why: Error; recovery: string } | null {
+  if (!input.model) return { outcome: 'disabled', reason: 'no-model', why: new Error('the debate.round-titles usage did not resolve to a model'), recovery: 'disabled: no other model is used' };
+  if (!input.pricing) return { outcome: 'skipped', reason: 'no-price', why: new Error(`no price for ${input.model}`), recovery: 'skipped: the cost cannot be checked' };
+  const cost = estimateRoundTitlesCost(promptChars, input.maxTokens, input.pricing);
+  if (cost <= ROUND_TITLES_MAX_COST_USD) return null;
+  return { outcome: 'skipped', reason: 'cost-over-cap', why: new Error(`estimated cost $${cost.toFixed(4)} is over the $${ROUND_TITLES_MAX_COST_USD} cap`), recovery: 'skipped: no call made' };
+}
+
+/** The one call, with its limit: the reply, or the failure reason. */
+async function callOnce(input: RoundTitlesInput, prompt: string): Promise<{ reply: string | { text: string; model?: string } } | { reason: 'timeout' | 'call-failed'; err: unknown }> {
+  try {
+    return { reply: await withTimeout(input.generate(prompt), input.timeoutMs ?? ROUND_TITLES_TIMEOUT_MS) };
+  } catch (err) {
+    return { reason: /timed out/.test(String((err as Error)?.message ?? err)) ? 'timeout' : 'call-failed', err };
+  }
+}
+
 /** Generate the round titles of a finished debate. Never throws; the result always carries the attempt record. */
-export async function runRoundTitles(input: RoundTitlesInput): Promise<RoundTitlesResult> {
+export async function runRoundTitles(rawInput: RoundTitlesInput): Promise<RoundTitlesResult> {
+  // A logger that throws must not break 'never throws': every warn goes through this guard.
+  const input: RoundTitlesInput = { ...rawInput, warn: (op, err, recovery) => { try { rawInput.warn(op, err, recovery); } catch { /* telemetry — silent by design */ } } };
   const at = (input.now ?? (() => new Date()))().toISOString();
   const attempt = (outcome: RoundTitlesOutcome, reason?: string): RoundTitlesResult => ({ round_titles_attempt: { at, outcome, ...(reason ? { reason } : {}) } });
-  if (!input.model) {
-    input.warn('Round titles', new Error('the debate.round-titles usage did not resolve to a model'), 'disabled: no other model is used');
-    return attempt('disabled', 'no-model');
-  }
   const { digests, starts } = roundDigests(input.transcript);
-  if (starts.length === 0) return attempt('no-rounds');
   const prompt = roundTitlesPrompt(input.topic, digests);
-  if (!input.pricing) {
-    input.warn('Round titles', new Error(`no price for ${input.model}`), 'skipped: the cost cannot be checked');
-    return attempt('skipped', 'no-price');
+  // No model is refused before anything else; nothing to title is no-rounds before price and cost are looked at.
+  const refused = !input.model || starts.length > 0 ? refusalBefore(input, prompt.length) : null;
+  if (refused) {
+    input.warn('Round titles', refused.why, refused.recovery);
+    return attempt(refused.outcome, refused.reason);
   }
-  const cost = estimateRoundTitlesCost(prompt.length, input.maxTokens, input.pricing);
-  if (cost > ROUND_TITLES_MAX_COST_USD) {
-    input.warn('Round titles', new Error(`estimated cost $${cost.toFixed(4)} is over the $${ROUND_TITLES_MAX_COST_USD} cap`), 'skipped: no call made');
-    return attempt('skipped', 'cost-over-cap');
+  if (starts.length === 0) return attempt('no-rounds');
+  const called = await callOnce(input, prompt);
+  if ('err' in called) {
+    input.warn('Round titles', called.err, 'failed: the debate keeps its plain round headings');
+    return attempt('failed', called.reason);
   }
-  const timeoutMs = input.timeoutMs ?? ROUND_TITLES_TIMEOUT_MS;
-  let reply: string | { text: string; model?: string };
-  try {
-    reply = await withTimeout(input.generate(prompt), timeoutMs);
-  } catch (err) {
-    const timedOut = /timed out/.test(String((err as Error)?.message ?? err));
-    input.warn('Round titles', err, 'failed: the debate keeps its plain round headings');
-    return attempt('failed', timedOut ? 'timeout' : 'call-failed');
-  }
-  const text = typeof reply === 'string' ? reply : reply.text;
-  const model = (typeof reply === 'string' ? undefined : reply.model) ?? input.model;
+  const reply = called.reply;
+  const text = (typeof reply === 'string' ? reply : reply?.text) ?? '';
+  const model = (typeof reply === 'string' ? undefined : reply?.model) ?? input.model;
   const items = itemsFrom(text, starts);
   if (items.length === 0) {
     input.warn('Round titles', new Error(`no usable title in the reply (head: ${text.slice(0, 200)})`), 'failed: the debate keeps its plain round headings');
     return attempt('failed', 'no-usable-title');
   }
-  return { round_titles: { model, generated_at: at, items }, round_titles_attempt: { at, outcome: 'stored' } };
+  return { round_titles: { model: model as string, generated_at: at, items }, round_titles_attempt: { at, outcome: 'stored' } };
 }
