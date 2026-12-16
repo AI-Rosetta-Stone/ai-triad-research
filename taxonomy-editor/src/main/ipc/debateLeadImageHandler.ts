@@ -67,7 +67,10 @@ export interface PickDeps {
 
 /** The guarded fetch of lib/url-fetch, adapted to the pick's {ok, bytes, finalUrl} | {ok:false, reason} shape. Every hop is SSRF-validated there. */
 export const guardedLeadImageFetch: LeadImageFetch = async (url, opts) => {
-  const r = await fetchUrlForPromptBinary(url, { maxBytes: opts.maxBytes, timeoutMs: opts.timeoutMs });
+  // Security (#7492 item 4): the scheme, port and redirect limits are NOT url-fetch defaults; forward every one the pick asks for.
+  const r = await fetchUrlForPromptBinary(url, {
+    maxBytes: opts.maxBytes, timeoutMs: opts.timeoutMs, httpsOnly: opts.httpsOnly, allowedPorts: [...opts.allowedPorts], maxRedirects: opts.maxRedirects,
+  });
   return r.ok ? { ok: true, bytes: new Uint8Array(r.bytes.buffer, r.bytes.byteOffset, r.bytes.byteLength), finalUrl: r.finalUrl } : { ok: false, reason: String(r.reason) };
 };
 
