@@ -115,14 +115,18 @@ export async function runBootEmbeddingsProbe(deps: BootEmbeddingsDeps): Promise<
   await deps.after.catch(() => undefined);
   try { probe = await probeEmbeddingsFile(await deps.embeddingsPath(), deps.read, await deps.canaryIds()); } catch { /* telemetry — silent by design: a path that cannot be built is the 'unreadable' state below */ probe = { kind: 'broken', reason: 'unreadable' }; }
   deps.holder.set(probe);
-  if (probe.kind === 'absent') deps.warn(`Topic '${deps.registry.defaultId}' has no embeddings file: /readyz reports not ready unless the topic entry marks embeddings optional (t/2357)`);
+  if (probe.kind === 'absent') {
+    deps.warn(deps.holder.absentIsReady
+      ? `Topic '${deps.registry.defaultId}' has no embeddings file: it is ready without embeddings, and similarity features are off until the embedder has run`
+      : `Topic '${deps.registry.defaultId}' embeddings file is missing and the entry requires it: not ready`);
+  }
   if (probe.kind === 'broken') deps.warn(`Topic '${deps.registry.defaultId}' embeddings file is present but not usable (${probe.reason}): /readyz reports not ready`);
 }
 
 /** What `/readyz` answers from the boot probe, or null to fall through to today's check (a derived list, or the probe has not finished). */
-export function readyzAnswerFromBootEmbeddings(holder: BootEmbeddingsReadiness | undefined, absentIsReadyOverride?: boolean): { statusCode: number; body: Record<string, unknown> } | null {
+export function readyzAnswerFromBootEmbeddings(holder: BootEmbeddingsReadiness | undefined): { statusCode: number; body: Record<string, unknown> } | null {
   const state: BootEmbeddingsState = holder?.get() ?? { kind: 'unset' };
-  const absentIsReady = absentIsReadyOverride ?? holder?.absentIsReady ?? false;
+  const absentIsReady = holder?.absentIsReady ?? false;
   switch (state.kind) {
     case 'unset': return null;
     case 'absent': return absentIsReady

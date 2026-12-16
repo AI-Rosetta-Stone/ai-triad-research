@@ -57,8 +57,8 @@ describe('probeEmbeddingsFile', () => {
 });
 
 describe('runBootEmbeddingsProbe', () => {
-  const run = async (derived: boolean, read: ReadText) => {
-    const holder = createBootEmbeddingsReadiness(); const warn = vi.fn();
+  const run = async (derived: boolean, read: ReadText, optional = false) => {
+    const holder = createBootEmbeddingsReadiness({ absentIsReady: optional }); const warn = vi.fn();
     await runBootEmbeddingsProbe({ registry: { derived, defaultId: 'tidal-power' }, holder, embeddingsPath: async () => '/pack/taxonomy/data/embeddings.json', canaryIds: async () => ['a'], after: Promise.resolve(), read, warn });
     return { holder, warn };
   };
@@ -69,12 +69,19 @@ describe('runBootEmbeddingsProbe', () => {
     expect(read).not.toHaveBeenCalled();
     expect(warn).not.toHaveBeenCalled();
   });
-  it('an explicit list with no file: absent, ONE warn that names the topic and the optional rule', async () => {
+  it('a REQUIRED entry with no file: absent, ONE warn that names the topic and says it is not ready', async () => {
     const { holder, warn } = await run(false, readOf(null));
     expect(holder.get()).toEqual({ kind: 'absent' });
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls[0][0]).toContain('tidal-power');
-    expect(warn.mock.calls[0][0]).toContain('t/2357');
+    expect(warn.mock.calls[0][0]).toContain('requires it: not ready');
+  });
+  it('an OPTIONAL entry with no file: ONE warn that says it is ready without embeddings (Platform Architect p/475#38)', async () => {
+    const { holder, warn } = await run(false, readOf(null), true);
+    expect(holder.get()).toEqual({ kind: 'absent' });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toContain('ready without embeddings');
+    expect(warn.mock.calls[0][0]).not.toContain('not ready');
   });
   it('an explicit list with a good file: ready, no warn', async () => {
     const { holder, warn } = await run(false, readOf(file({ a: { vector: vec() } })));
@@ -145,8 +152,8 @@ describe('readyzAnswerFromBootEmbeddings', () => {
     expect(answer({ kind: 'absent' })).toEqual({ statusCode: 503, body: { status: 'warming', present: false, resolves: false, reason: 'embeddings-absent' } });
   });
   it('absent is 200 ready only when the topic is marked optional (the arm t/2357 will switch)', () => {
-    const h = createBootEmbeddingsReadiness(); h.set({ kind: 'absent' });
-    expect(readyzAnswerFromBootEmbeddings(h, true)).toEqual({ statusCode: 200, body: { status: 'ready', nodeCount: null, resolves: false, embeddings: 'absent' } });
+    const h = createBootEmbeddingsReadiness({ absentIsReady: true }); h.set({ kind: 'absent' });
+    expect(readyzAnswerFromBootEmbeddings(h)).toEqual({ statusCode: 200, body: { status: 'ready', nodeCount: null, resolves: false, embeddings: 'absent' } });
   });
   it('ready is 200 with the node count, the same body shape as today', () => {
     expect(answer({ kind: 'ready', canaryId: 'a', nodeCount: 3 })).toEqual({ statusCode: 200, body: { status: 'ready', nodeCount: 3, resolves: true } });
