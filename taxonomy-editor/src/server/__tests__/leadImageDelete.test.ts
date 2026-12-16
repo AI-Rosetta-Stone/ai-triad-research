@@ -1,5 +1,6 @@
 // @vitest-environment node
 /** t/2248 (TL p/50#407): deleting a debate deletes its stored lead image too. Real debateStore over an in-memory StorageBackend. */
+import { pngBytes, jpegBytes } from './leadImageFixtures.js';
 import { describe, it, expect, beforeEach } from 'vitest';
 import type { StorageBackend } from '../storage/storageBackend.js';
 import * as fileIO from '../storage/fileIO.js';
@@ -26,8 +27,8 @@ class MemoryBackend implements StorageBackend {
 
 const USER = { principalName: 'alice', idp: 'github', storageUserId: 'alice', isAnonymous: false };
 const asUser = <T>(fn: () => Promise<T>) => userContext.runWithUser(USER, fn);
-const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(40, 5)]);
-const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(40, 2)]);
+const PNG = pngBytes(800, 400, 40, 5);
+const JPG = jpegBytes(800, 400, 40, 2);
 
 describe('deleting a debate deletes its lead image', () => {
   let uc: MemoryBackend; let dir: string;
