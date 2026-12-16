@@ -67,10 +67,17 @@ test('a soft check (the old continue-on-error ones) is shown as FAIL but never f
   assert.equal(foldVerdict({ job: 'fast-checks', steps: stepsFor('fast-checks', { 'agents-md-budget-tests': 'failure' }), changes: FULL, event: 'pull_request' }).ok, false);
 });
 
-test('advisory-checks: a blocking-style check (quality-gates) failing fails that job, which ci-gate does not read', () => {
-  const v = foldVerdict({ job: 'advisory-checks', steps: stepsFor('advisory-checks', { 'quality-gates': 'failure' }), changes: FULL, event: 'pull_request' });
+test('advisory-checks: a blocking-style check (code-root-allowlist) failing fails that job, which ci-gate does not read', () => {
+  const v = foldVerdict({ job: 'advisory-checks', steps: stepsFor('advisory-checks', { 'code-root-allowlist-tests': 'failure' }), changes: FULL, event: 'pull_request' });
+  assert.equal(v.ok, false);
+  assert.match(v.table, /\| code-root-allowlist \| ran \| FAIL \|/);
+});
+
+test('t/2317: quality-gates is a check of fast-checks (gated), not of advisory-checks: its failure fails the gated job', () => {
+  const v = foldVerdict({ job: 'fast-checks', steps: stepsFor('fast-checks', { 'quality-gates': 'failure' }), changes: FULL, event: 'pull_request' });
   assert.equal(v.ok, false);
   assert.match(v.table, /\| quality-gates \| ran \| FAIL \|/);
+  assert.ok(!REGISTRY['advisory-checks'].checks.some((c) => c.name === 'quality-gates'));
 });
 
 test('RED ARM (merge_group skip rule): a full run with ANY skipped check is red; a PR with the same skips is green', () => {
