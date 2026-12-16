@@ -19,7 +19,7 @@
  */
 
 import {
-  LEAD_IMAGE_BLOB_KEY, LEAD_IMAGE_LICENSES, LEAD_IMAGE_MAX_BYTES, LEAD_IMAGE_MAX_PIXELS, leadImageBlobKey, leadImageExtension,
+  LEAD_IMAGE_BLOB_KEY, LEAD_IMAGE_LICENSES, LEAD_IMAGE_MAX_BYTES, LEAD_IMAGE_MAX_PIXELS, leadImageBlobKey, leadImageExtension, licenseUrlOf,
   type LeadImage, type LeadImageAttempt, type LeadImageContentType, type LeadImageLicense,
 } from './leadImageCredit.js';
 import { bytesMatchContentType, sha256Hex } from './leadImage.js';
@@ -90,12 +90,9 @@ export function parseOpenverseResponse(text: string): OpenverseResult[] {
 const HTTPS = /^https:\/\/[^\s<>"']+$/;
 const wordsOf = (s: string): string[] => s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
 
-/** The canonical licence deed address, rebuilt from the structured licence (never copied from the reply). */
-export function licenseUrlOf(license: LeadImageLicense, version: string | undefined): string | null {
-  if (license === 'cc0') return 'https://creativecommons.org/publicdomain/zero/1.0/';
-  if (license === 'pdm') return 'https://creativecommons.org/publicdomain/mark/1.0/';
-  return version && /^\d\.\d$/.test(version) ? `https://creativecommons.org/licenses/${license}/${version}/` : null;
-}
+// `licenseUrlOf` (the canonical licence deed address, rebuilt from the structured licence, never copied from the reply) lives in leadImageCredit.ts so that
+// validateLeadImage can check a stored licence_url against it (t/2285); it is re-exported here for its existing importers.
+export { licenseUrlOf };
 
 export interface Candidate { result: OpenverseResult; matched: string[]; license: LeadImageLicense; licenseVersion?: string }
 
