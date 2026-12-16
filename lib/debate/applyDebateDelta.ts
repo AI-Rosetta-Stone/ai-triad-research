@@ -20,6 +20,7 @@ import type {
   ANMutation,
 } from './types.js';
 import { ActionableError } from './errors.js';
+import { keepStoredServerOwnedFields, withoutServerOwnedFields } from './serverOwnedFields.js';
 
 /**
  * Upsert `incoming` into `existing` by `id` (last-wins), then drop any id in
@@ -65,6 +66,9 @@ export function applyDebateDelta(
   delta: DebateDelta,
 ): DebateSession {
   const currentVersion = fullSession._saveVersion ?? 0;
+  // A client delta never writes the server-owned fields, by changedFields or by meta (TL review of #7492): drop them from the overlay and meta here, and
+  // put the STORED values back on the result below, so the rule holds on the merged session whatever path an overlay took.
+  delta = withoutServerOwnedFields(delta);
 
   if (delta.baseVersion !== currentVersion) {
     throw new ActionableError({
@@ -137,5 +141,5 @@ export function applyDebateDelta(
   // 3. Version increment last — authoritative, ignores any client-supplied value.
   merged._saveVersion = delta.baseVersion + 1;
 
-  return merged;
+  return keepStoredServerOwnedFields(merged, fullSession);
 }
