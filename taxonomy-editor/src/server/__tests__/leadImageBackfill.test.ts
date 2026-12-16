@@ -4,7 +4,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { parseOnlyKeys } from '../storage/leadImageBackfillCli.js';
+import { parseArgs, COMMAND_SPECS, isItem } from '../storage/leadImageBackfillCli.js';
 import {
   classify, applyLeadImage, onlyLeadImageAdded, dryRun, apply, summaryLines, communityIdOfKey, uploadOrAcceptOrphan,
   type PickOutcome, type ImagePlan,
@@ -49,6 +49,7 @@ class Store {
 let tmp: string;
 let store: Store;
 let images: Map<string, Uint8Array>;
+let deleted: { key: string; etag?: string }[];
 const meter = () => new SpendMeter(0.4, { inputPer1M: 1, outputPer1M: 1 });
 const BYTES = (n: number) => pngBytes(800, 400, 50, n);
 
@@ -73,14 +74,14 @@ function applyDeps(p: ImagePlan, over: Record<string, unknown> = {}) {
   return {
     plan: p, expectSha256: p.planSha256, frozenSha256: p.planSha256, go: 't/2244#99', files: store.list(), write: store.write,
     backups: new BackupDir(path.join(tmp, 'backups')), loadImage: (s: string) => images.get(s) ?? null,
-    putImage: async (e: { leadImage: { blob_key: string } }, b: Uint8Array) => { store.blobs.set(e.leadImage.blob_key, b); },
-    deleteImage: async (key: string) => { store.blobs.delete(key); }, meter: meter(), ...over,
+    putImage: async (e: { leadImage: { blob_key: string } }, b: Uint8Array) => { store.blobs.set(e.leadImage.blob_key, b); return { how: 'uploaded' as const, etag: 'etag-1' }; },
+    deleteImage: async (key: string, etag?: string) => { deleted.push({ key, etag }); store.blobs.delete(key); }, meter: meter(), ...over,
   };
 }
 
 beforeEach(() => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 't2244-'));
-  store = new Store(); images = new Map();
+  store = new Store(); images = new Map(); deleted = [];
   store.files.set(KEY('a1'), text(item('a1')));
   store.files.set(KEY('b2'), text(item('b2', { source_type: 'url' })));
   store.files.set(KEY('c3'), text(item('c3', { source_type: 'document' })));
@@ -230,6 +231,49 @@ describe('apply', () => {
     const r = await apply(applyDeps(p, { deleteImage: async () => { throw new Error('boom'); } }));
     expect(r.orphans.length).toBe(1);
   });
+  it('a swapped image under the planned sha, or a plan entry whose hashes disagree, is refused before anything is uploaded', async () => {
+    const p = await plan();
+    const e0 = p.entries[0];
+    // 1) the kept file under the planned name holds other bytes
+    images.set(e0.imageSha256, BYTES(99));
+    let r = await apply(applyDeps(p));
+    expect(r.failures.find(f => f.keySha256 === e0.keySha256)?.reason).toMatch(/signed hash/);
+    expect(store.blobs.has(e0.leadImage.blob_key)).toBe(false);
+    // 2) an edited plan that is re-hashed consistently but whose record sha256 differs from the binding (the go would name it, the entry is still refused)
+    const forged = { ...p, entries: p.entries.map((e, i) => (i === 0 ? { ...e, leadImage: { ...e.leadImage, sha256: sha256('other') } } : e)) };
+    forged.planSha256 = planHashOf(forged.entries);
+    images.set(e0.imageSha256, BYTES(e0.communityId.length));
+    r = await apply(applyDeps(forged, { expectSha256: forged.planSha256, frozenSha256: forged.planSha256 }));
+    expect(r.failures.some(f => /signed hash|own/.test(f.reason))).toBe(true);
+    // 2b) the binding the plan hash covers differs from the image hash (an edited plan that was re-hashed)
+    const rebound = { ...p, entries: p.entries.map((e, i) => (i === 0 ? { ...e, bindingSha256: sha256('swapped') } : e)) };
+    rebound.planSha256 = planHashOf(rebound.entries);
+    const r2b = await apply(applyDeps(rebound, { expectSha256: rebound.planSha256, frozenSha256: rebound.planSha256 }));
+    expect(r2b.failures.some(f => /signed hash/.test(f.reason))).toBe(true);
+    // 3) a record whose blob key is another community debate's
+    const other = { ...p, entries: p.entries.map((e, i) => (i === 0 ? { ...e, leadImage: { ...e.leadImage, blob_key: 'debate-zz.lead.png' } } : e)) };
+    other.planSha256 = planHashOf(other.entries);
+    const r3 = await apply(applyDeps(other, { expectSha256: other.planSha256, frozenSha256: other.planSha256 }));
+    expect(r3.failures.length).toBeGreaterThan(0);
+    expect(store.blobs.has('debate-zz.lead.png')).toBe(false);
+  });
+  it('a write error other than a lost swap (a removed debate, a 5xx) undoes that entry\'s upload, lists its reason, and the run continues', async () => {
+    const p = await plan();
+    const failKey = KEY('a1');
+    const write = async (key: string, expected: string, next: string) => { if (key === failKey) throw Object.assign(new Error('The specified blob does not exist (404)'), { statusCode: 404 }); return store.write(key, expected, next); };
+    const r = await apply(applyDeps(p, { write }));
+    expect(r.written).toBe(2); expect(r.conflicts.length).toBe(1);
+    expect(r.failures).toEqual([{ keySha256: sha256(failKey), reason: expect.stringContaining('404') }]);
+    expect(store.blobs.has('debate-a1.lead.png')).toBe(false); // its upload was undone
+    expect(deleted.filter(d => d.key === 'debate-a1.lead.png')).toEqual([{ key: 'debate-a1.lead.png', etag: 'etag-1' }]); // conditional on the upload's etag
+  });
+  it('an image that was ACCEPTED as an earlier run\'s orphan is not ours: a lost swap does not delete it', async () => {
+    const p = await plan({ b2: 'no-match', c3: 'no-match' });
+    store.beforeWrite = (k) => { store.files.set(k, text(item('racer'))); };
+    const r = await apply(applyDeps(p, { putImage: async (e: { leadImage: { blob_key: string } }, b: Uint8Array) => { store.blobs.set(e.leadImage.blob_key, b); return { how: 'orphan_accepted' as const }; } }));
+    expect(r.conflicts.length).toBe(1);
+    expect(deleted).toEqual([]); expect(store.blobs.has('debate-a1.lead.png')).toBe(true);
+  });
   it('--exclude must name a full key hash in the plan; an excluded entry is not written', async () => {
     const p = await plan();
     await expect(apply(applyDeps(p, { exclude: ['abc'] }))).rejects.toThrow(/full key hash/);
@@ -272,11 +316,11 @@ describe('uploadOrAcceptOrphan (a crash between the image upload and the item wr
   const conflict = () => Object.assign(new Error('exists'), { statusCode: 409 });
   it('uploads when nothing is there', async () => {
     let n = 0;
-    await expect(uploadOrAcceptOrphan(async () => { n++; }, async () => null, BYTES(1))).resolves.toBe('uploaded');
+    await expect(uploadOrAcceptOrphan(async () => { n++; return { etag: 'e9' }; }, async () => null, BYTES(1))).resolves.toEqual({ how: 'uploaded', etag: 'e9' });
     expect(n).toBe(1);
   });
   it('accepts an existing blob that has exactly the planned bytes', async () => {
-    await expect(uploadOrAcceptOrphan(async () => { throw conflict(); }, async () => BYTES(1), BYTES(1))).resolves.toBe('orphan_accepted');
+    await expect(uploadOrAcceptOrphan(async () => { throw conflict(); }, async () => BYTES(1), BYTES(1))).resolves.toEqual({ how: 'orphan_accepted' });
   });
   it('refuses an existing blob with other bytes, and rethrows any other error', async () => {
     await expect(uploadOrAcceptOrphan(async () => { throw conflict(); }, async () => BYTES(2), BYTES(1))).rejects.toThrow(/different bytes/);
@@ -286,6 +330,15 @@ describe('uploadOrAcceptOrphan (a crash between the image upload and the item wr
 });
 
 describe('rollback', () => {
+  it('an image delete that fails after a restore is listed; the item stays restored', async () => {
+    const p = await plan({ b2: 'no-match', c3: 'no-match' });
+    const orig = store.files.get(KEY('a1'));
+    const backups = new BackupDir(path.join(tmp, 'backups'));
+    await apply(applyDeps(p, { backups }));
+    const r = await rollback({ backups, files: store.list(), write: store.write, afterRestore: async () => { throw new Error('boom'); } });
+    expect(r).toMatchObject({ restored: 1, restoreFailures: [p.entries[0].keySha256] });
+    expect(store.files.get(KEY('a1'))).toBe(orig);
+  });
   it('restores a file that still equals what apply wrote; lists one changed since; leaves the image to the caller hook', async () => {
     const p = await plan();
     const orig = new Map(store.files);
@@ -311,11 +364,38 @@ describe('frozen record', () => {
   });
 });
 
-describe('parseOnlyKeys', () => {
-  it('collects every --only value, is undefined when absent, and refuses a flag with no value (a dropped --only would apply every entry)', () => {
-    expect(parseOnlyKeys(['apply', '--go', 'x'])).toBeUndefined();
-    expect(parseOnlyKeys(['apply', '--only', 'a'.repeat(64), '--only', 'b'.repeat(64)])).toEqual(['a'.repeat(64), 'b'.repeat(64)]);
-    expect(() => parseOnlyKeys(['apply', '--only'])).toThrow(/needs a full key hash/);
-    expect(() => parseOnlyKeys(['apply', '--only', '--go', 'x'])).toThrow(/needs a full key hash/);
+describe('parseArgs (every argument is checked against a fixed list)', () => {
+  const H = 'a'.repeat(64);
+  const apply = COMMAND_SPECS.apply;
+  it('collects flags and every repeated --only / --exclude-key-sha256 value', () => {
+    expect(parseArgs(['apply', '--go', 'x', '--only', H, '--only', 'b'.repeat(64)], apply)).toEqual({ go: ['x'], only: [H, 'b'.repeat(64)] });
+    expect(parseArgs(['apply'], apply)).toEqual({});
+  });
+  it('refuses --only=<hash>, a mis-cased flag, an unknown flag and a stray word: a dropped --only would apply the whole plan', () => {
+    expect(() => parseArgs(['apply', `--only=${H}`], apply)).toThrow(/unknown argument/);
+    expect(() => parseArgs(['apply', '--Only', H], apply)).toThrow(/unknown argument/);
+    expect(() => parseArgs(['apply', '--onlyy', H], apply)).toThrow(/unknown argument/);
+    expect(() => parseArgs(['apply', '--go', 'x', 'stray'], apply)).toThrow(/unknown argument/);
+    expect(() => parseArgs(['apply', H], apply)).toThrow(/unknown argument/);
+  });
+  it('refuses a flag with no value, a flag as its value, and a single-value flag given twice', () => {
+    expect(() => parseArgs(['apply', '--only'], apply)).toThrow(/needs a value/);
+    expect(() => parseArgs(['apply', '--only', '--go', 'x'], apply)).toThrow(/needs a value/);
+    expect(() => parseArgs(['apply', '--go', 'x', '--go', 'y'], apply)).toThrow(/given twice/);
+  });
+  it('the dry run and rollback accept only their own flags', () => {
+    expect(() => parseArgs(['dry-run', '--only', H], COMMAND_SPECS['dry-run'])).toThrow(/unknown argument/);
+    expect(() => parseArgs(['rollback', '--expect-sha256', H], COMMAND_SPECS.rollback)).toThrow(/unknown argument/);
+  });
+});
+
+describe('isItem (direct children of community/debates only)', () => {
+  it('accepts debate-<id>.json and refuses glossary, image, index and nested keys', () => {
+    expect(isItem('community/debates/debate-a1.json')).toBe(true);
+    expect(isItem('community/debates/debate-a1-glossary.json')).toBe(false);
+    expect(isItem('community/debates/debate-a1.lead.png')).toBe(false);
+    expect(isItem('community/debates/_index.json')).toBe(false);
+    expect(isItem('community/debates/old/debate-a1.json')).toBe(false);
+    expect(isItem('users/u/debates/debate-a1.json')).toBe(false);
   });
 });
