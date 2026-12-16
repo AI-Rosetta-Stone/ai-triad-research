@@ -244,11 +244,15 @@ const RULES = [
   ['x-access-token:value@ (no scheme)', 'x-access-token:XatOnlyFake123@host', 'XatOnlyFake123'],
   ['https://user:pass@host', 'https://someuser:UrlPassOnlyFake@host/x', 'UrlPassOnlyFake'],
   ['--password=value', '--password=PwOnlyFake123', 'PwOnlyFake123'],
+  // Quality's CHANGES_REQUESTED on #7634 (p/262#257): a QUOTED value was left in the log. Windows puts double quotes around an argument that contains a space; a single-quoted value arrives with its quotes.
+  ['--password "two words" (the OS quotes the arg)', ['--password', 'TwoWordPwFake x'], 'TwoWordPwFake'],
+  ["--password 'single' (quotes in the value)", ['--password', "'SingleQuotedPwFake'"], 'SingleQuotedPwFake'],
+  ['--token "two words"', ['--token', 'TokTwoWordFake y'], 'TokTwoWordFake'],
 ];
 for (const [name, arg, secret] of RULES) {
   test(`t/557 redaction rule on its own: ${name}`, opts, () => {
     const s = setup();
-    const { fresh } = refusedLogLines(s, [arg, 'visible-marker']);
+    const { fresh } = refusedLogLines(s, [...(Array.isArray(arg) ? arg : [arg]), 'visible-marker']);
     assert.equal(fresh.length, 1, `one new log line: ${fresh.join(' | ')}`);
     assert.ok(!fresh[0].includes(secret), `${secret} must not be in the log line: ${fresh[0]}`);
     if (WINDOWS) {

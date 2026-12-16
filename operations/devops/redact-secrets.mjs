@@ -12,8 +12,10 @@ export const REDACTION_FAILED = '<redacted: the redactor failed>';
 // and the secret is never cut short inside itself.
 // CodeQL js/incomplete-sanitization (#7293 alert): the placeholder is put into a RegExp, so escape the backslash AND every regex metacharacter, not only the angle brackets.
 const escapeRe = (s) => s.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
-const V = `[^\\s'"]+`;
-const VQ = `[^\\s'"&]+`;
+// Quality's CHANGES_REQUESTED on #7634 (p/262#257): a QUOTED value (`--password "hunter2"`, `password='hunter2'`, `--password "two words"`) must be masked WHOLE, quotes included, as the old enqueue-audit maskSecrets and the
+// old hook sed both did. A value is: a double-quoted string, a single-quoted string, an unquoted run, or (fail-safe) an UNTERMINATED quote followed by its run, so a quote can never be the way past the rule.
+const V = `(?:"[^"]*"|'[^']*'|[^\\s'"]+|["'][^\\s'"]*)`;
+const VQ = `(?:"[^"]*"|'[^']*'|[^\\s'"&]+|["'][^\\s'"&]*)`;
 
 // Each rule: [regex, replacement]. `capture` rules also feed the "repeated value" pass (index of the secret group).
 const RULES = [
@@ -53,7 +55,7 @@ export function redactSecrets(text) {
     const seen = new Set();
     for (const rule of RULES) {
       out = out.replace(rule.re, (...m) => {
-        if (rule.capture) { const v = m[rule.capture]; if (typeof v === 'string' && v && v !== REDACTED) seen.add(v); }
+        if (rule.capture) { const v = m[rule.capture]; if (typeof v === 'string' && v && v !== REDACTED) { seen.add(v); if (/^["']/.test(v)) seen.add(v.replace(/^["']/, '').replace(/["']$/, '')); } }   // a quoted secret's bare text goes everywhere it repeats too
         return m[0].replace(new RegExp(rule.re.source, rule.re.flags.replace('g', '')), rule.to);
       });
     }

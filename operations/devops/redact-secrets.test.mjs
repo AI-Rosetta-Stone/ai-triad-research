@@ -122,3 +122,21 @@ test('the bare-word rule is narrow: exact words only, not a flag, not the placeh
 test('accepted fail-safe cost, pinned so it is a decision and not an accident: prose after a secret word loses its next word', () => {
   assert.equal(redactSecrets('the token expired'), `the token ${R}`);
 });
+
+// Quality's CHANGES_REQUESTED on #7634 (p/262#257, [defect]): a QUOTED secret value came out unmasked; the old enqueue-audit maskSecrets and the old hook sed masked all of these.
+test('a double-quoted, single-quoted or space-containing quoted value is masked WHOLE (quotes included) by the flag, NAME=VALUE, bare-word and Authorization rules', () => {
+  for (const [input, out] of [
+    ['--password "hunter2"', `--password ${R}`], ["--password 'hunter2'", `--password ${R}`], ['--password "two words here"', `--password ${R}`],
+    ['password="hunter2"', `password=${R}`], ["token='abc123def'", `token=${R}`], ['api_key="has space"', `api_key=${R}`], ['GH_TOKEN: "abc 123"', `GH_TOKEN: ${R}`],
+    ['--token "abc def" next', `--token ${R} next`], ["cmd -p 'pw1 pw2' after", `cmd -p ${R} after`], ['Authorization: "Bearer abc.def"', `Authorization: ${R}`],
+    ['password "hunter2" tail', `password ${R} tail`],
+  ]) assert.equal(redactSecrets(input), out, input);
+});
+test('an UNTERMINATED quote still masks its run (a quote is never the way past a rule), and a quoted secret is masked where it repeats', () => {
+  assert.equal(redactSecrets('--token "abc'), `--token ${R}`);
+  assert.equal(redactSecrets('cmd -p "abc'), `cmd -p ${R}`, 'the short-flag rule alone: only the V fallback can mask it');
+  assert.equal(redactSecrets('--password "hunter2" then echo hunter2 done'), `--password ${R} then echo ${R} done`);
+});
+test('quoted NON-secret values and quotes elsewhere in a command line are left alone', () => {
+  for (const same of ['--title "a b c"', "--name 'x y'", 'echo "hello" --by=lead-1', 'monkeys="banana"']) assert.equal(redactSecrets(same), same, same);
+});
