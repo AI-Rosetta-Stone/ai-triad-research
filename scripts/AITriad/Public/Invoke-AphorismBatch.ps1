@@ -75,7 +75,8 @@ function Invoke-AphorismBatch {
     }
 
     # Situations are out of scope v1 — POV files only.
-    $TaxFiles = @('accelerationist.json', 'safetyist.json', 'skeptic.json')
+    # This command WRITES, so the strict map (an invalid topic.json refuses, TL t/1973#3); the camps' files in manifest order (t/1973 slice 14).
+    $TaxFiles = @((Get-TopicPovFileMap).GetEnumerator() | Where-Object { $_.Key -ne 'situations' } | ForEach-Object { $_.Value })
 
     # Prompt lives in the .prompt file (ADR-006). CL-approved text (t/1550#2)
     # embeds NODE data as {{pov}}/{{category}}/{{label}}/{{description}} — we

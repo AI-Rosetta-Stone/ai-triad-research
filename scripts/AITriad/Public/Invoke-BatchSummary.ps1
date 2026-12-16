@@ -146,12 +146,13 @@ function Invoke-BatchSummary {
     $ConflictsDir  = Get-ConflictsDir
 
     # -- POV file -> camp mapping ---------------------------------------------
-    $PovFileMap = [ordered]@{
-        'accelerationist.json' = @('accelerationist')
-        'safetyist.json'       = @('safetyist')
-        'skeptic.json'         = @('skeptic')
-        'situations.json'      = @('accelerationist', 'safetyist', 'skeptic', 'situations')
-    }
+    # This command WRITES summaries, so the strict map (an invalid topic.json refuses, TL t/1973#3). Each camp's file maps to its own camp; the
+    # situations file maps to every camp and 'situations', as before (t/1973 slice 14).
+    $TopicFiles = Get-TopicPovFileMap
+    $CampKeys   = @($TopicFiles.Keys | Where-Object { $_ -ne 'situations' })
+    $PovFileMap = [ordered]@{}
+    foreach ($CampKey in $CampKeys) { $PovFileMap[$TopicFiles[$CampKey]] = @($CampKey) }
+    if ($TopicFiles.Contains('situations')) { $PovFileMap[$TopicFiles['situations']] = @($CampKeys + 'situations') }
 
     # -- STEP 0 — Validate environment ---------------------------------------
     Write-Step "Validating environment"
