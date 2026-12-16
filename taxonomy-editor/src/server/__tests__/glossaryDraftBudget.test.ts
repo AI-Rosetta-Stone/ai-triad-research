@@ -142,14 +142,32 @@ describe('the glossary keeps its ORIGINAL log texts and error location (t/2339: 
     await settleGlossaryDraft({ day: DAY, adminKey: 'k', estimateMicroUsd: 1 }, 5);
     expect(lastWarn()).toBe('Glossary draft: could not settle the spend reservation (the estimate stays counted until the day ends)');
   });
-  it('count rollback failed: the original sentence names the admin and the draft', async () => {
+  it('count rollback failed: the original sentence names the admin and the draft, and the WARN really fires', async () => {
     vi.mocked(log.api.warn).mockClear();
-    const failingCounter = { rmw: async () => { throw new Error('counter down'); }, read: async () => null } as unknown as JsonDocStore;
-    // a refusal by the site budget gives the count back through a counter that now fails
-    setGlossaryDraftStores({ counter: failingCounter, spend });
-    await admitGlossaryDraft(ADMIN, limits(), NOW).catch(() => undefined);
-    const texts = vi.mocked(log.api.warn).mock.calls.map(([, m]) => String(m));
-    expect(texts.every((m) => !m.includes('a caller'))).toBe(true);
+    let calls = 0;
+    const flaky = { read: counter.read.bind(counter), rmw: (...a: Parameters<typeof counter.rmw>) => { calls += 1; if (calls > 1) throw new Error('counter down'); return counter.rmw(...a); } } as unknown as JsonDocStore;
+    setGlossaryDraftStores({ counter: flaky, spend });
+    // the site budget refuses (estimate over the cap), so the admin count taken first must be given back; that give-back fails
+    const out = await admitGlossaryDraft(ADMIN, limits({ dailyCapMicroUsd: 10, estimateMicroUsd: 100 }), NOW);
+    expect(out.admitted).toBe(false);
+    expect(calls).toBeGreaterThan(1);
+    expect(vi.mocked(log.api.warn).mock.calls.some(([o, m]) => (o as { reason?: string }).reason === 'count_rollback_failed'
+      && m === "Glossary draft: could not give an admin's count back after a refusal (the admin's count stays until the day ends)")).toBe(true);
+  });
+  it('the three warn lines carry the store error SCRUBBED: a credentialed URL and a path in the error text reach no log line (TL p/16#1201)', async () => {
+    const CANARY = 'https://u:ghs_CANARY0123456789abcdef0123456789abcdef@host/o/r.git?sig=SECRETSIG C:\\Users\\x\\data';
+    const down = { rmw: async () => { throw new Error(CANARY); }, read: async () => null } as unknown as JsonDocStore;
+    vi.mocked(log.api.warn).mockClear();
+    setGlossaryDraftStores({ counter, spend: down });
+    await admitGlossaryDraft(ADMIN, limits(), NOW).catch(() => undefined); // reserve failed
+    await settleGlossaryDraft({ day: DAY, adminKey: 'k', estimateMicroUsd: 1 }, 5); // settle failed
+    let calls = 0;
+    const flaky = { read: counter.read.bind(counter), rmw: (...a: Parameters<typeof counter.rmw>) => { calls += 1; if (calls > 1) throw new Error(CANARY); return counter.rmw(...a); } } as unknown as JsonDocStore;
+    setGlossaryDraftStores({ counter: flaky, spend });
+    await admitGlossaryDraft(ADMIN, limits({ dailyCapMicroUsd: 10, estimateMicroUsd: 100 }), NOW); // rollback failed
+    const seen = JSON.stringify(vi.mocked(log.api.warn).mock.calls);
+    for (const reason of ['reserve_failed', 'settle_failed', 'count_rollback_failed']) expect(seen).toContain(reason);
+    expect(seen).not.toMatch(/CANARY|SECRETSIG|u:ghs|Users/);
   });
   it('an invalid input is an ActionableError located at glossaryDraftBudget', async () => {
     await expect(admitGlossaryDraft('', limits(), NOW)).rejects.toMatchObject({ location: 'glossaryDraftBudget' });
