@@ -41,4 +41,6 @@ export interface ServerCtx {
   readonly emitToUser: (userId: string, type: string, data: unknown) => void;
   /** The one source of the topic context (t/1969 S1b). A handler calls `await ctx.topic.current()` ONCE per request and passes the context down; nothing reads topic.json elsewhere. */
   readonly topic: TopicContextResolver;
+  /** The site's default topic id (the registry's), for a handler that must say whether the request's topic is the default (t/2303). */
+  readonly defaultTopicId: string;
 }
