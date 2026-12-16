@@ -124,7 +124,7 @@ function Set-IssueTypeTags {
         }
 
         # --- Validated. Group by owning POV file. ------------------------------------------
-        $filesByPrefix = @{ acc = 'accelerationist.json'; saf = 'safetyist.json'; skp = 'skeptic.json'; sit = 'situations.json' }
+        $filesByPrefix = Get-TopicFileByPrefix   # the active topic's id prefix -> file, from the strict manifest map (t/1973 slice 12)
         $root = if ($TargetPath) { $TargetPath } else { Get-TaxonomyDir }
         $groups = [ordered]@{}
         foreach ($a in $all) {
