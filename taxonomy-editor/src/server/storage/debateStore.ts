@@ -571,8 +571,14 @@ export async function saveServerOwnedFields(
     const stored = parseStoredForCarryOver(existing.content, debateId) as Record<string, unknown>;
     const currentVersion = typeof stored._saveVersion === 'number' ? stored._saveVersion : 0;
     if (attempt === 1 && currentVersion !== expectedVersion) throw debateVersionConflict(debateId, currentVersion);
+    // The retry recheck (t/2296 item 10): after a lost race, a field another pass wrote in between is kept, never overwritten; nothing left to write means no write.
+    const toWrite = SERVER_OWNED_DEBATE_FIELDS.filter(f => fields[f] !== undefined && (attempt === 1 || stored[f] === undefined));
+    if (toWrite.length === 0) {
+      log.server.warn({ debateId }, 'Server-owned fields already present after a lost race: nothing to write (t/2296)');
+      return { newVersion: currentVersion };
+    }
     const merged: Record<string, unknown> = { ...stored, _saveVersion: currentVersion + 1 };
-    for (const f of SERVER_OWNED_DEBATE_FIELDS) if (fields[f] !== undefined) merged[f] = fields[f];
+    for (const f of toWrite) merged[f] = fields[f];
     const { json } = safeSerialize(merged, 2);
     try {
       await writeVersionedOrThrowConflict(backend, filePath, json, existing.version, debateId, currentVersion);
