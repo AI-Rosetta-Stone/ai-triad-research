@@ -1,0 +1,97 @@
+<#
+.SYNOPSIS
+One-off (t/2368): count the DISTINCT client error codes in the stored error reports of one 10-minute window of prod, without
+reading anything else. Prints only counts per (error.name, code, trigger, component) combination.
+
+.DESCRIPTION
+Why: one prod browser sent 265 `POST /api/admin/errors` in 3 s at 17:54:46Z on 2026-12-16; 117 were accepted and stored. The
+console log carries no error names, only counts, so Rosetta Stone (t/2368) needs the stored reports' name/code/trigger/component.
+
+Access (PI D-34; TL p/45#1313 option 2): the script grants the CURRENT az sign-in `Storage Blob Data Reader` on the prod
+`user-content` container ONLY (never the account), polls until the grant is live, reads, and ALWAYS removes the assignment in a
+`finally`, then reads the sign-in's role count back. Hard cap 20 minutes. It needs an Owner login (the DevOps sign-in).
+
+What it reads: ONLY blobs named `admin/errors/error-2026-12-16T17-5*` (the blob name carries the report's timestamp, so the
+window is the 17:50 to 17:59 minutes). It downloads each into memory (no file on disk), parses it, and keeps FOUR fields:
+error.name, error.code, and trigger and component (from error or context). Each value is kept only if it is a short token
+(letters, digits, `_ . : -`, 1 to 60 characters); anything else is counted as '<not-a-token>', so a message, a path or a name
+can never be printed. It prints: the number of blobs read, then one line per distinct combination with its count. It never prints
+a blob name, id, user id, message, stack, context value, page data or IP, and writes nothing to Azure or to disk.
+
+Run it from a normal terminal: no Start-Transcript, no -Debug.
+#>
+[CmdletBinding()]
+param()
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+$Account = 'staitriadkvwl3nywge4iw'
+$Container = 'user-content'
+$ResourceGroup = 'ai-triad'
+$NamePrefix = 'admin/errors/error-2026-12-16T17-5'
+$CapMinutes = 20
+$clock = [System.Diagnostics.Stopwatch]::StartNew()
+
+function Get-RoleCount([string]$ObjectId) {
+    $n = az role assignment list --assignee $ObjectId --all --query 'length(@)' -o tsv --only-show-errors
+    return [int]$n
+}
+
+$sub = az account show --query id -o tsv --only-show-errors
+$me = az ad signed-in-user show --query id -o tsv --only-show-errors
+if ([string]::IsNullOrWhiteSpace($sub) -or [string]::IsNullOrWhiteSpace($me)) { Write-Host 'REFUSED: could not resolve the signed-in user or subscription'; exit 2 }
+$scope = "/subscriptions/$sub/resourceGroups/$ResourceGroup/providers/Microsoft.Storage/storageAccounts/$Account/blobServices/default/containers/$Container"
+
+Write-Host "BEFORE: role assignments for this sign-in = $(Get-RoleCount $me)"
+$granted = $false
+$counts = @{}
+$read = 0
+try {
+    az role assignment create --assignee-object-id $me --assignee-principal-type User --role 'Storage Blob Data Reader' --scope $scope -o none --only-show-errors
+    if ($LASTEXITCODE -ne 0) { throw 'grant failed' }
+    $granted = $true
+    Write-Host 'GRANTED: Storage Blob Data Reader on the user-content container only'
+
+    $names = $null
+    while ($clock.Elapsed.TotalMinutes -lt $CapMinutes -and $null -eq $names) {
+        $out = az storage blob list --account-name $Account --container-name $Container --auth-mode login --prefix $NamePrefix --query '[].name' -o json --only-show-errors 2>$null
+        if ($LASTEXITCODE -eq 0 -and $out) { $names = @($out | ConvertFrom-Json) } else { Start-Sleep -Seconds 10 }
+    }
+    if ($null -eq $names) { throw 'the read never became live inside the cap' }
+    Write-Host "LISTED: $($names.Count) report blob(s) in the 17:50 to 17:59Z window"
+
+    function Get-Token($v) {
+        if ($null -eq $v) { return '<none>' }
+        $s = [string]$v
+        if ($s -match '^[A-Za-z0-9_.:\-]{1,60}$') { return $s }
+        return '<not-a-token>'
+    }
+    foreach ($n in $names) {
+        if ($clock.Elapsed.TotalMinutes -ge $CapMinutes) { Write-Host 'CAP REACHED: stopping the read'; break }
+        $raw = az storage blob download --account-name $Account --container-name $Container --auth-mode login --name $n --file '-' --no-progress --only-show-errors 2>$null
+        if ($LASTEXITCODE -ne 0 -or -not $raw) { continue }
+        try { $doc = ($raw -join "`n") | ConvertFrom-Json -Depth 20 } catch { continue }
+        $err = if ($doc.PSObject.Properties.Name -contains 'error') { $doc.error } else { $null }
+        $ctx = if ($doc.PSObject.Properties.Name -contains 'context') { $doc.context } else { $null }
+        function Pick($o, [string]$k) { if ($null -ne $o -and $o -is [psobject] -and $o.PSObject.Properties.Name -contains $k) { return $o.$k } return $null }
+        $name = Get-Token (Pick $err 'name')
+        $code = Get-Token (Pick $err 'code')
+        $trigger = Get-Token $(if ($null -ne (Pick $err 'trigger')) { Pick $err 'trigger' } else { Pick $ctx 'trigger' })
+        $component = Get-Token $(if ($null -ne (Pick $err 'component')) { Pick $err 'component' } else { Pick $ctx 'component' })
+        $key = "name=$name | code=$code | trigger=$trigger | component=$component"
+        $counts[$key] = 1 + $(if ($counts.ContainsKey($key)) { $counts[$key] } else { 0 })
+        $read++
+    }
+}
+finally {
+    if ($granted) {
+        az role assignment delete --assignee $me --role 'Storage Blob Data Reader' --scope $scope --only-show-errors 2>$null
+        $left = az role assignment list --assignee $me --scope $scope --query "length([?ends_with(scope,'/containers/$Container')])" -o tsv --only-show-errors
+        Write-Host "REMOVED: assignments left at the user-content container scope = $left"
+    }
+    Write-Host "AFTER: role assignments for this sign-in = $(Get-RoleCount $me)"
+}
+
+Write-Host "READ: $read report(s) parsed. Distinct combinations (count):"
+foreach ($k in ($counts.Keys | Sort-Object { - $counts[$_] })) { Write-Host ("  {0,5}  {1}" -f $counts[$k], $k) }
