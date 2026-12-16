@@ -39,6 +39,10 @@ const RULES = [
   { re: new RegExp(`(\\s-[pPu])(\\s+)(${V})`, 'g'), to: `$1$2${REDACTED}`, capture: 3 },
   // NAME=VALUE / NAME: VALUE where NAME ends in a secret-ish word (GH_TOKEN=..., api_key=..., password: ...)
   { re: new RegExp(`\\b([A-Za-z0-9_.-]*(?:token|secret|password|passwd|api[_-]?key|access[_-]?token|authorization|key))(\\s*[=:]\\s*)(?!${escapeRe(REDACTED)})(${VQ})`, 'gi'), to: `$1$2${REDACTED}`, capture: 3 },
+  // BARE `secretword VALUE` (a space, no = or :): enqueue-audit's old rule masked `token abc`, `password hunter2`, `api_key abc` (separator `\s+`), and the shared rules above only handle `--flag VALUE`, `NAME=VALUE` and
+  // `bearer VALUE`. Restored (Lead p/233#1550 note 1) for the EXACT secret words only (not any name that merely ends in `key`), skipping a flag-looking value and the placeholder. Fail-safe cost: prose such as
+  // `the token expired` loses its next word in an audit or hook log line; that is accepted and pinned.
+  { re: new RegExp(`\\b(token|secret|password|passwd|api[_-]?key|access[_-]?token|authorization)(\\s+)(?![-<]|(?:bearer|basic)\\b)(${VQ})`, 'gi'), to: `$1$2${REDACTED}`, capture: 3 },
 ];
 
 /** PURE. `text` with every credential-looking value replaced by REDACTED; REDACTION_FAILED when the input is not a string or anything throws. */

@@ -107,3 +107,18 @@ test('t/2115 CodeQL: the placeholder is escaped by a function that escapes the b
   assert.doesNotMatch(src, /REDACTED\.replace\(/, 'no inline partial escape of the placeholder');
   assert.match(src, /\(\?!\$\{escapeRe\(REDACTED\)\}\)/, 'the lookahead uses escapeRe');
 });
+
+// Lead p/233#1550 note 1: the old enqueue-audit rule masked a BARE `secretword VALUE` (separator \s+); the shared module must not lose that. Restored for the exact secret words, with its limits pinned.
+test('bare `secretword VALUE` (no dash, no = or :) is masked, as enqueue-audit\'s old rule did', () => {
+  for (const [input, out] of [
+    ['token abc123', `token ${R}`], ['password hunter2', `password ${R}`], ['secret xyz', `secret ${R}`], ['api_key abc', `api_key ${R}`],
+    ['passwd hunter2', `passwd ${R}`], ['access-token abc', `access-token ${R}`],
+    ['curl -H Authorization Bearer abc.def', `curl -H Authorization Bearer ${R}`],
+  ]) assert.equal(redactSecrets(input), out, input);
+});
+test('the bare-word rule is narrow: exact words only, not a flag, not the placeholder, not a longer word', () => {
+  for (const same of ['tokenizer foo', 'monkey banana', 'mytoken abc', 'token --verbose', `password ${R}`, 'node enqueue-pr.mjs o/r 42 --by=lead-1']) assert.equal(redactSecrets(same), same, same);
+});
+test('accepted fail-safe cost, pinned so it is a decision and not an accident: prose after a secret word loses its next word', () => {
+  assert.equal(redactSecrets('the token expired'), `the token ${R}`);
+});
