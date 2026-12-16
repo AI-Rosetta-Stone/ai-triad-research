@@ -3125,6 +3125,9 @@ jobs:
       # lib/topic/__fixtures__/two-pack (no AI content). /data stays mounted in both runs: the server's readiness (/healthz) still waits on the
       # legacy AI_TRIAD_DATA_ROOT, not on the topic roots, so without it /healthz is 503 'warming' and nothing can be read. This is a PREFIX smoke (/healthz under each prefix, status codes read from
       # inside the container), NOT the full Invoke-ContainerSmoke phases: those assert the AI data and need the TLS front.
+      # WHAT IT PROVES (PA t/2180#4): a listed prefix answers and an unlisted or unknown id gets 404. It does NOT prove a pack is read:
+      # the default topic's root is still the live data root (topicContextResolver.ts:126), so the DEFAULT fixture's (tidal-power) 200
+      # comes from the AI data at /data. Proof with no AI data mounted is t/2307 (blocked by t/2170 and t/2163).
       - name: Multi-topic start — one topic, then two fixture topics, each prefix and an unknown one (t/2180)
         continue-on-error: true
         timeout-minutes: 8
