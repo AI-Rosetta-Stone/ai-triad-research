@@ -8,6 +8,10 @@
 $ErrorActionPreference = 'Stop'
 $repo = 'C:\Users\jsnov\repos\ai-triad-research'
 $wt = Join-Path $repo '.worktrees\budget-report'
+# t/2386: the task fetches into, and adds its worktree from, the lean tools clone (ToolsClone.ps1), not the shared checkout ($repo above stays the shared one: the clone's URL is read from it).
+. (Join-Path $PSScriptRoot 'ToolsClone.ps1')
+$script:SharedRepo = $repo
+$script:ToolsPaths = Get-ToolsClonePaths -LocalAppData $env:LOCALAPPDATA -Name 'budget-report'; $repo = $script:ToolsPaths.Clone; $wt = $script:ToolsPaths.Worktree
 $log = Join-Path $env:LOCALAPPDATA 'aitriad\pr-budget-report.log'
 $sender = 'cad2074a-520d-414b-a665-d505a9d24de5'   # DevOps Lead
 $tl = 'ad4e628f-977f-474e-ae78-f0600f1b1066'       # Tech Lead
@@ -286,6 +290,9 @@ function Invoke-WorktreeCheckout {
 }
 try {
     Log '--- start'
+    # t/2386: a missing, corrupt or stale-locked tools clone is re-cloned ONCE here with a WARN naming why; a failed re-clone throws (the ERROR path below). The clone is MADE by the installer, not by a tick.
+    $tcGit = { param($d, $a) Invoke-GitBounded -Dir $d -GitArgs $a -Stage ('tools clone ' + $a[0]) }
+    $null = Initialize-ToolsClone -Paths $script:ToolsPaths -Url { Get-ToolsCloneUrl -SharedRepo $script:SharedRepo -Git $tcGit -Log { param($m) Log $m } } -Git $tcGit -Log { param($m) Log $m } -Heal
     # t/1396: a .git entry alone proves nothing (an empty .git folder makes git walk UP to the repo above); git must say THIS dir is its own top level.
     if (Test-Path $wt) { Assert-WorktreeIsOwnTopLevel $wt }
     if (-not (Test-Path $wt)) {
