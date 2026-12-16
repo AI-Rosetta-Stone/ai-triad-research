@@ -32,6 +32,15 @@ Describe 'shared-checkout-drift.ps1 (t/1383)' {
     BeforeEach { $script:T = New-TempRepo }
     AfterEach { Remove-Item -LiteralPath $script:T.Base -Recurse -Force -ErrorAction SilentlyContinue }
 
+    It 't/2320: the default worktree is its own (drift-check), never the one pr-budget-report.ps1 uses, so the two share no index.lock' {
+        $dir = Join-Path $PSScriptRoot '../operations/devops/scheduled'
+        $drift = Get-Content -LiteralPath (Join-Path $dir 'shared-checkout-drift.ps1') -Raw
+        $budget = Get-Content -LiteralPath (Join-Path $dir 'pr-budget-report.ps1') -Raw
+        $drift | Should -Match "\[string\]\`$WorktreeName = 'drift-check'"
+        $budget | Should -Match "'\.worktrees\\budget-report'"
+        $drift | Should -Not -Match "\`$WorktreeName = 'budget-report'"
+    }
+
     It 'runs in a real worktree: it creates and re-detaches the worktree, logs a verdict, exits 0' {
         $before = & $script:Reflog $script:T
         $r = Invoke-Drift $script:T 'budget-report'

@@ -32,6 +32,11 @@ function stubGh(fixtures, { fail = null, mutate = null } = {}) {
     if ((m = /^issues\/(\d+)\/comments/.exec(p))) return JSON.stringify(byNumber.get(Number(m[1])).comments);
     if ((m = /^pulls\/(\d+)\/reviews/.exec(p))) return JSON.stringify(byNumber.get(Number(m[1])).reviews);
     if ((m = /^git\/commits\/([0-9a-f]+)/.exec(p))) { for (const a of byNumber.values()) if (a.pull.head.sha === m[1]) return JSON.stringify(a.commit); throw new Error('no commit fixture'); }
+    // t/2352: the merge-approval check at the head. Default: SUCCESS by the merge-approval App (what an "approved, green" fixture means); a test sets `api.checkRuns` (mutate) for any other state.
+    if ((m = /^commits\/([0-9a-f]+)\/check-runs/.exec(p))) {
+      for (const a of byNumber.values()) if (a.pull.head.sha === m[1]) return JSON.stringify({ check_runs: a.checkRuns ?? [{ id: 1, name: 'merge-approval', status: 'completed', conclusion: 'success', head_sha: m[1], app: { id: 5912670 }, output: { summary: '' } }] });
+      throw new Error('no check-runs fixture');
+    }
     if ((m = /^issues\/(\d+)\/events/.exec(p))) return JSON.stringify([byNumber.get(Number(m[1])).events]);
     if ((m = /^pulls\/(\d+)\/files/.exec(p))) return JSON.stringify([byNumber.get(Number(m[1])).files]);
     throw new Error(`stub gh: unrouted ${line}`);

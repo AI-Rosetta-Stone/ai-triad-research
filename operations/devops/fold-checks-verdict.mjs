@@ -29,6 +29,7 @@ export const REGISTRY = Object.freeze({
     setup: ['checkout', 'setup-node'],
     checks: Object.freeze([
       { name: 'test-electron-matrix-membership', steps: ['test-electron-matrix-membership'], keys: [] },
+      { name: 'quality-gates', steps: ['quality-gates'], keys: [] },   // t/2317: moved from advisory-checks, which ci-gate does not read
       { name: 'dependency-coverage', steps: ['dependency-coverage'], keys: ['container', 'lib'] },
       { name: 'lockfile-overrides-check', steps: ['lockfile-overrides-check'], keys: ['lockfile-sync'] },
       { name: 'bicep-env-drift', steps: ['bicep-env-drift'], keys: ['bicep-env'] },
@@ -46,7 +47,6 @@ export const REGISTRY = Object.freeze({
     gated: false,
     setup: ['checkout', 'setup-node'],
     checks: Object.freeze([
-      { name: 'quality-gates', steps: ['quality-gates'], keys: [] },
       { name: 'commit-hygiene', steps: ['commit-hygiene'], keys: [], soft: true },
       { name: 'ci-filter-coverage', steps: ['ci-filter-coverage'], keys: [], soft: true },
       { name: 'env-bicep-wiring', steps: ['env-bicep-wiring'], keys: ['env-bicep-wiring'] },

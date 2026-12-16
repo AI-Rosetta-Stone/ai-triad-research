@@ -334,6 +334,13 @@ describe('the write is the server\'s own and loses to a concurrent client save',
     expect(b).toMatchObject({ stored: false, round_titles_attempt: { at: 'other', outcome: 'failed' } });
   });
 
+  it('a debate that got round_titles (and no attempt) while the pass ran is not overwritten either: asked once (t/2339 once-only)', async () => {
+    const r = rig(); r.run.mockImplementation(async () => { r.stored.value = DUE({ round_titles: TITLES }); return { result: STORED_RESULT, usage: { inputTokens: 1, outputTokens: 1 }, servedModel: 'm' }; });
+    const b = bodyOf(await r.call());
+    expect(r.saved).toHaveLength(0);
+    expect(b).toMatchObject({ stored: false, round_titles: TITLES });
+  });
+
   it('a debate deleted while the pass ran is not written back', async () => {
     const r = rig(); r.run.mockImplementation(async () => { r.stored.value = null; return { result: STORED_RESULT, usage: { inputTokens: 1, outputTokens: 1 }, servedModel: 'm' }; });
     expect(bodyOf(await r.call())).toMatchObject({ stored: false });
