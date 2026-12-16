@@ -14,6 +14,7 @@
  * render a disabled UI without special-casing the network layer.
  */
 
+import { pageAddress } from '../lib/siteAddress';
 import { ActionableError } from '@lib/debate/errors';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { withClientBuild } from '../bridge/clientBuild';
@@ -355,7 +356,6 @@ export async function clearGithubCredentials(): Promise<{ ok: boolean; configure
 // `<GitProgressBanner>` renders automatically.
 
 import { useGitProgress } from '../hooks/useGitProgress';
-import { pageAddress } from '../lib/siteAddress';
 
 async function tracked<T>(
   operation: import('../hooks/useGitProgress').GitOperation,
