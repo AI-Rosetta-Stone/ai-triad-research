@@ -14,7 +14,7 @@ type CreditLink = { label: string; url: string };
 /** A second layer behind the server's validation (Second Opinion, t/2243#13): a credit URL becomes a link only if it is a plain https address. */
 export function isHttpsUrl(url: string): boolean {
   if (!/^https:\/\/[^\s<>"']+$/.test(url)) return false;
-  try { return new URL(url).protocol === 'https:'; } catch { /* not a URL: render as text */ return false; }
+  try { return new URL(url).protocol === 'https:'; } catch { /* telemetry — silent by design */ return false; } // not a URL: render as text
 }
 
 /** `text` with each link's label (a substring of it, in order) as an anchor when its URL is https, else plain text. A label not found is skipped, so the text is never lost. */
