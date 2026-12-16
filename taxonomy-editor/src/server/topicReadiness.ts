@@ -24,6 +24,8 @@ export interface TopicReadiness {
   attempts: number;
   /** Epoch ms before which a failed topic is not retried. */
   nextTryAt: number;
+  /** Epoch ms when the running validation started; absent when none is running. */
+  buildStartedAt?: number;
 }
 
 export const BACKOFF_BASE_MS = 5_000;
@@ -114,7 +116,8 @@ export function createTopicReadiness(opts: TopicReadinessOptions): TopicReadines
     const running = inflight.get(topicId);
     if (running) return running;
     if (entry.state === 'failed' && now() < entry.nextTryAt) return Promise.resolve();
-    const p = build(topic, entry).finally(() => { inflight.delete(topicId); });
+    entry.buildStartedAt = now();
+    const p = build(topic, entry).finally(() => { inflight.delete(topicId); delete entry.buildStartedAt; });
     inflight.set(topicId, p);
     return p;
   }
@@ -142,9 +145,13 @@ export async function topicIsReadyForRequest(
   topicId: string,
   defaultId: string,
   waitMs: number = TOPIC_BUILD_WAIT_MS,
+  now: () => number = Date.now,
 ): Promise<boolean> {
   if (topicId === defaultId) return true;
-  if (registry.get(topicId)?.state !== 'ready') {
+  const entry = registry.get(topicId);
+  // A validation that has already run longer than the wait is not waited for again: only the first request pays the wait, the rest get the 503 at once.
+  if (entry?.state === 'validating' && entry.buildStartedAt !== undefined && now() - entry.buildStartedAt >= waitMs) return false;
+  if (entry?.state !== 'ready') {
     let timer: NodeJS.Timeout | undefined;
     const timeout = new Promise<void>(resolve => { timer = setTimeout(resolve, waitMs); });
     try {
@@ -154,4 +161,10 @@ export async function topicIsReadyForRequest(
     }
   }
   return registry.get(topicId)?.state === 'ready';
+}
+
+/** Write the fixed 503 for a topic that is not ready: the status, the headers and the body, and nothing else (never the failure text). */
+export function refuseTopicUnavailable(res: { writeHead(status: number, headers: Record<string, string>): unknown; end(body: string): unknown }): void {
+  res.writeHead(503, { 'Content-Type': 'application/json', 'Retry-After': String(TOPIC_RETRY_AFTER_SECONDS) });
+  res.end(JSON.stringify(TOPIC_UNAVAILABLE_BODY));
 }

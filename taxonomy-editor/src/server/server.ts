@@ -104,7 +104,7 @@ import { INQUIRY_BOOT_ID } from './inquiryJobs.js';
 import { log, runWithRequestContext, generateRequestId, getRequestId, getRequestContext, getRequestTopicId } from './logger.js';
 import { createTopicContextResolver } from './topicContextResolver.js';
 import { createTopicRegistry } from './topicRegistry.js';
-import { createTopicReadiness, topicIsReadyForRequest, TOPIC_UNAVAILABLE_BODY, TOPIC_RETRY_AFTER_SECONDS } from './topicReadiness.js'; // t/2163 D2
+import { createTopicReadiness, topicIsReadyForRequest, refuseTopicUnavailable } from './topicReadiness.js'; // t/2163 D2
 import { getDataRootReadyState } from './routes/dataRootReadiness.js';
 import { parseTopicPrefix, topicIdForRequest, UNKNOWN_TOPIC_BODY } from './topicPrefix.js'; // t/2160 F2
 import { loadRoleRecordsAtBoot } from './roleRecords.js'; // t/2174 R1: role records name their topic; loaded once, compared with the env lists, read by nothing yet
@@ -647,8 +647,7 @@ async function handleRequestInner(
     // t/2163 D2 (TL, t/2163: after the auth gate and the rate limiter, before the router and static serving): a request for a non-default topic
     // that is not ready gets a fixed 503, never the default topic's data; the failure text stays in the log and the admin view.
     if (!(await topicIsReadyForRequest(topicReadiness, getRequestTopicId(), topicRegistry.defaultId))) {
-      res.writeHead(503, { 'Content-Type': 'application/json', 'Retry-After': String(TOPIC_RETRY_AFTER_SECONDS) });
-      res.end(JSON.stringify(TOPIC_UNAVAILABLE_BODY));
+      refuseTopicUnavailable(res);
       return;
     }
 

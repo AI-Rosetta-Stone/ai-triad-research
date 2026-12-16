@@ -8,7 +8,7 @@ import fs from 'fs';
 import path from 'path';
 import {
   createTopicReadiness, backoffDelayMs, topicIsReadyForRequest, BACKOFF_BASE_MS, BACKOFF_CAP_MS,
-  TOPIC_UNAVAILABLE_BODY, type TopicReadyState,
+  TOPIC_UNAVAILABLE_BODY, TOPIC_RETRY_AFTER_SECONDS, refuseTopicUnavailable, type TopicReadyState,
 } from '../topicReadiness.js';
 import { log } from '../logger.js';
 import type { SiteTopic } from '../../../../lib/topic/siteTopics.js';
@@ -129,6 +129,41 @@ describe('single-flight and backoff', () => {
       const p = topicIsReadyForRequest(reg, 'energy', 'ai-policy', 50);
       await vi.advanceTimersByTimeAsync(60);
       expect(await p).toBe(false);
+    } finally { vi.useRealTimers(); }
+  });
+});
+
+describe('the 503 the gate writes', () => {
+  it('is status 503 with a JSON content type, a Retry-After, and exactly the fixed body', () => {
+    const writeHead = vi.fn();
+    const end = vi.fn();
+    refuseTopicUnavailable({ writeHead, end });
+    expect(writeHead).toHaveBeenCalledWith(503, { 'Content-Type': 'application/json', 'Retry-After': String(TOPIC_RETRY_AFTER_SECONDS) });
+    expect(end).toHaveBeenCalledTimes(1);
+    expect(end).toHaveBeenCalledWith('{"error":"Topic unavailable"}');
+  });
+  it('server.ts calls it and writes no 503 of its own', () => {
+    const src = fs.readFileSync(path.resolve(__dirname, '..', 'server.ts'), 'utf-8');
+    expect(src).toContain('refuseTopicUnavailable(res)');
+    expect(src).not.toContain('TOPIC_UNAVAILABLE_BODY');
+  });
+});
+
+describe('a hung validation', () => {
+  it('only the first request pays the wait; later ones are refused at once', async () => {
+    vi.useFakeTimers();
+    try {
+      const validate = vi.fn(() => new Promise<void>(() => { /* never settles */ }));
+      let t = 1_000_000;
+      const { reg } = make({ validate, now: () => t });
+      const first = topicIsReadyForRequest(reg, 'energy', 'ai-policy', 50, () => t);
+      await vi.advanceTimersByTimeAsync(60);
+      t += 60;
+      expect(await first).toBe(false);
+      const started = Date.now();
+      expect(await topicIsReadyForRequest(reg, 'energy', 'ai-policy', 50, () => t)).toBe(false);
+      expect(Date.now() - started).toBeLessThan(20);
+      expect(validate).toHaveBeenCalledTimes(1);
     } finally { vi.useRealTimers(); }
   });
 });
