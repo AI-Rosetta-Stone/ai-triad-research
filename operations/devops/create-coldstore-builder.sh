@@ -21,8 +21,8 @@
 
 set -u
 
-# moby/buildkit:buildx-stable-1, index digest as of 2026-11-03 (Docker Hub tag API).
-DEFAULT_IMAGE='moby/buildkit:buildx-stable-1@sha256:c5f8862f52499773af85bc07695b2379ef08e8002352b0df2c4864c91d78dabe'
+# moby/buildkit:buildx-stable-1, index digest as of 2026-11-03 (Docker Hub tag API), pulled via Google's public mirror (t/2379: Docker Hub refused anonymous pulls with 401/429 on 2026-12-16).
+DEFAULT_IMAGE='mirror.gcr.io/moby/buildkit:buildx-stable-1@sha256:c5f8862f52499773af85bc07695b2379ef08e8002352b0df2c4864c91d78dabe'
 
 name="${1:-coldstore}"
 image="${COLDSTORE_BUILDKIT_IMAGE:-$DEFAULT_IMAGE}"
