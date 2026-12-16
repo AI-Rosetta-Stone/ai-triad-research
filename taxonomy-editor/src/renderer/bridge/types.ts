@@ -653,6 +653,8 @@ export interface AppAPI {
   getDebateLeadImage: (debateId: string) => Promise<{ image: string } | null>;
   /** t/2278: ask the desktop main process to pick and store the lead image after a synthesis save (id only; it decides whether one is due). Answers the `lead_image` / `lead_image_attempt` it wrote, to merge into the in-memory debate, or null. Web: null (the hosted server owns the pick). */
   pickDebateLeadImage: (debateId: string) => Promise<{ lead_image?: unknown; lead_image_attempt: unknown } | null>;
+  /** t/2292: run the round-titles usage for a debate (id only; the server or main decides whether one is due). Answers the `round_titles` / `round_titles_attempt` it wrote, to merge into the in-memory debate if it is still the same debate, or null (nothing due, or a run in flight). A rejection is a failure. */
+  runDebateRoundTitles: (debateId: string) => Promise<{ round_titles?: unknown; round_titles_attempt: unknown } | null>;
   loadDebateComments: (debateId: string) => Promise<unknown>;
   saveDebateComments: (debateId: string, data: unknown) => Promise<void>;
 

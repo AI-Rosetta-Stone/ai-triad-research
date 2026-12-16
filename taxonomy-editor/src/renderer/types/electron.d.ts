@@ -216,6 +216,7 @@ export interface ElectronAPI {
   printBriefToPdf: (html: string) => Promise<{ cancelled: boolean; filePath?: string }>;
   getDebateLeadImage: (debateId: string) => Promise<{ image: string } | null>;
   pickDebateLeadImage: (debateId: string) => Promise<{ lead_image?: unknown; lead_image_attempt: unknown } | null>;
+  runDebateRoundTitles: (debateId: string) => Promise<{ round_titles?: unknown; round_titles_attempt: unknown } | null>;
   loadDebateComments: (debateId: string) => Promise<unknown>;
   saveDebateComments: (debateId: string, data: unknown) => Promise<void>;
   // Debate glossary, admin layer (t/1530); sharpened to the bridge types by t/1531.
