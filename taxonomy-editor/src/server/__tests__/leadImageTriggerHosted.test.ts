@@ -27,13 +27,14 @@ vi.mock('../storage/fileIO.js', () => ({
 }));
 vi.mock('../storage/debateLeadImage.js', () => ({ storeOwnDebateLeadImage: async (...a: unknown[]) => { m.storeCalls.push(a); return { blob_key: 'k', sha256: 's', bytes: 1 }; } }));
 vi.mock('../../../../lib/url-fetch/fetchUrlForPrompt.js', () => ({ fetchUrlForPromptBinary: async (...a: unknown[]) => { m.fetchCalls.push(a); return { ok: true, bytes: Uint8Array.from([1]), contentType: 'image/jpeg', finalUrl: 'https://api.openverse.org/v1' }; } }));
-vi.mock('../../../../lib/debate/leadImagePick.js', async (orig) => ({
-  ...(await orig<typeof import('../../../../lib/debate/leadImagePick.js')>()),
-  pickAndStoreLeadImage: async (deps: never, input: unknown) => {
+vi.mock('../../../../lib/debate/leadImagePickWithPhrases.js', () => ({
+  pickLeadImageWithPhrases: async (deps: never, input: unknown) => {
     m.pickCalls.push([input]);
-    return m.pickImpl ? m.pickImpl(deps) : { lead_image: { source: 'openverse' }, attempt: { at: 't', outcome: 'stored' } };
+    return m.pickImpl ? m.pickImpl(deps) : { lead_image: { source: 'openverse' }, attempt: { at: 't', outcome: 'stored' }, searches: 1 };
   },
 }));
+// The phrase call's model, prices and budget are tested in leadImageQueryPick.test.ts; here the plan resolves to NO model, so no budget is touched and the pick runs the title cascade alone.
+vi.mock('../ai/leadImageQueryPhrasing.js', () => ({ planLeadImageQuery: () => ({ model: undefined, pricing: undefined, maxTokens: 256, estimateMicroUsd: null }), buildPhraseCallDeps: () => ({}) }));
 
 import fs from 'fs';
 import path from 'path';

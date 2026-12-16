@@ -63,6 +63,7 @@ export const TraceEventName = {
 
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { EventType, EventLevel } from '@lib/flight-recorder/types';
+import { pageAddress } from './siteAddress';
 
 /** Map trace event dotted names to flight recorder EventType values. */
 function mapEventType(eventName: string): EventType {
@@ -193,7 +194,7 @@ export async function flush(): Promise<void> {
   const batch = buffer.splice(0, buffer.length);
   flushInFlight = true;
   try {
-    const res = await fetch(ENDPOINT, {
+    const res = await fetch(pageAddress(ENDPOINT), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ events: batch }),
@@ -222,7 +223,7 @@ const _tracePagehideHandler = () => {
     const batch = buffer.splice(0, buffer.length);
     const body = JSON.stringify({ events: batch });
     const blob = new Blob([body], { type: 'application/json' });
-    navigator.sendBeacon(ENDPOINT, blob);
+    navigator.sendBeacon(pageAddress(ENDPOINT), blob);
   } catch {
     /* telemetry — silent by design (best effort beacon) */
   }

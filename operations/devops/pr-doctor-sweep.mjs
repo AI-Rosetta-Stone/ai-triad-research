@@ -230,12 +230,14 @@ export async function run(o, deps = {}) {
       knownRef.set ??= await liveCollaborators(appRun);
       const cache = new Map();
       const ticketAssignee = (t) => cache.get(t);
-      for (const t of [...citedTickets({ title: '', body: it.facts.body, branch: it.meta.headRef }).primary, ...citedTickets({ title: '', body: it.facts.body, branch: it.meta.headRef }).body]) {
-        try { const tk = await appRun('tickets', 'get', { id: `t/${t}` }); cache.set(t, tk.assignee ? { id: tk.assignee.id, kind: tk.assignee.kind } : null); } catch { /* missing: undefined */ }
+      const cited = citedTickets({ title: it.meta.title ?? '', body: it.facts.body, branch: it.meta.headRef });
+      for (const t of [...cited.primary, ...cited.body]) {
+        // t/2369: `openChildren` lets the router skip a PARENT (a phase ticket cited as context is never the work); a child that is Done or Cancelled is not open.
+        try { const tk = await appRun('tickets', 'get', { id: `t/${t}` }); cache.set(t, ticketFactsOf(tk)); } catch { /* missing: undefined */ }
       }
       const area = () => resolveOwner({ number: it.number, title: '', body: it.facts.body, branch: it.meta.headRef, author: it.meta.authorLogin ?? '', labels: it.facts.labels }, { ticketAssignee, fileOwners: null, known: knownRef.set });
       // t/2191 (TL p/9#1843): a PR that cites a ticket goes to THAT ticket's assignee, not to the train's area owner (#7181 cited t/2157, DebateWorkspace's, and pinged Rosetta Stone).
-      return routeByCitedTicket({ number: it.number, body: it.facts.body, branch: it.meta.headRef }, { ticketAssignee, known: knownRef.set, area, warn: (m) => append(m) });
+      return routeByCitedTicket({ number: it.number, title: it.meta.title ?? '', body: it.facts.body, branch: it.meta.headRef }, { ticketAssignee, known: knownRef.set, area, warn: (m) => append(m) });
     } catch { return { to: DEVOPS_LEAD, why: 'owner lookup failed', fallback: true }; }
   });
   for (const it of items.filter((x) => x.ok)) {
@@ -337,17 +339,29 @@ export async function run(o, deps = {}) {
 
 /** The live collaborators of the sender's local team, as stuck-pr-ping does. */
 /**
- * PURE (t/2191, TL p/9#1843). Who a doctor ping about a PR goes to. A PR that CITES a ticket (branch, then body; citedTickets) goes to that ticket's
- * assignee: the first cited ticket, lowest number within the branch citations and then within the body ones, that has an assignee who is a live agent;
+ * PURE (t/2191, TL p/9#1843; order t/2369). Who a doctor ping about a PR goes to. A PR that CITES a ticket (TITLE first, then branch, then body; citedTickets) goes to that ticket's
+ * assignee: the first cited ticket, lowest number within the title citations, then the branch ones, then the body ones, that has an assignee who is a live agent and NO open child
+ * (a parent is never the work: #7676 was routed to the holder of the phase parent t/1951);
  * when several are cited the reason says which one decided. Otherwise it FALLS BACK to `area()` (the area-train / existing rule), and the fallback is
  * never silent: a WARN line names why (no ticket cited, no assignee, assigned to the human, not a live collaborator, unreadable) and the reason on the
  * ping says it too. Dependabot PRs keep their own rule. `ticketAssignee(n)`: { id, kind } | null (no assignee) | undefined (unreadable / not found).
  */
+/** PURE. What the router needs from a `tickets get` answer: { id, kind, status, openChildren } of the assignee, or null when unassigned. A child that is Done or Cancelled is not open. */
+export function ticketFactsOf(tk) {
+  if (!tk?.assignee) return null;
+  return { id: tk.assignee.id, kind: tk.assignee.kind, status: tk.status, openChildren: (tk.children ?? []).filter((c) => !['Done', 'Cancelled'].includes(c.status)).length };
+}
+
 export function routeByCitedTicket(pr, { ticketAssignee, known, area, warn = () => {} }) {
   if (/^dependabot\//.test(String(pr.branch ?? ''))) return area();
+  // t/2369 (Lead p/233#1595; #7676 went to Platform Architect because t/1951, the phase's PARENT cited in the body, was "the first with an assignee"). The order:
+  // (1) tickets named in the PR TITLE, (2) branch then body citations, lowest number first within each; a ticket with an OPEN CHILD is a parent, never the work, and is
+  // skipped in every tier; (3) nothing left: the area (train) owner via fall(), never a parent's assignee.
+  const titleRefs = citedTickets({ title: pr.title ?? '', body: '', branch: '' }).primary;
   const refs = citedTickets({ title: '', body: pr.body, branch: pr.branch });
   const asc = (set) => [...set].sort((a, b) => a - b);
-  const list = [...new Set([...asc(refs.primary), ...asc(refs.body)])];
+  const list = [...new Set([...asc(titleRefs), ...asc(refs.primary), ...asc(refs.body)])];
+  const skippedParents = [];
   const fall = (why) => {
     const r = area();
     warn(`WARN: #${pr.number} is pinged by the area rule (${r.to}), not by a cited ticket: ${why}`);
@@ -359,9 +373,15 @@ export function routeByCitedTicket(pr, { ticketAssignee, known, area, warn = () 
     const a = ticketAssignee(n);
     if (a === undefined) { notes.push(`t/${n} could not be read`); continue; }
     if (!a) { notes.push(`t/${n} has no assignee`); continue; }
+    // t/2369#7 (Lead p/233#1637): a FINISHED ticket (Done or Cancelled) is not the work either; #7695 cited t/2373 (open) and t/2362 (Done, still assigned) and went to the wrong owner.
+    if (a.status === 'Done' || a.status === 'Cancelled') { notes.push(`t/${n} is ${a.status}: a finished ticket is not the work`); continue; }
+    if (a.openChildren > 0) { notes.push(`t/${n} has ${a.openChildren} open child ticket(s): a parent is never the work`); skippedParents.push(n); continue; }
     if (a.kind !== 'agent' || a.id === 'human') { notes.push(`t/${n} is assigned to ${a.id === 'human' ? 'the human (never pinged)' : a.id}`); continue; }
     if (!known.has(a.id)) { notes.push(`t/${n}'s assignee is not a live collaborator`); continue; }
-    return { to: a.id, why: list.length > 1 ? `cites ${list.map((x) => `t/${x}`).join(', ')}: t/${n} is the first with an assignee` : `cites t/${n}`, fallback: false };
+    // The reason names the ticket it routed by (and that it came from the title, and any parent skipped), so a wrong route is visible.
+    const inTitle = titleRefs.has(n) ? ' (in the PR title)' : '';
+    const skipped = skippedParents.length ? `; skipped as a parent: ${skippedParents.map((x) => `t/${x}`).join(', ')}` : '';
+    return { to: a.id, why: (list.length > 1 ? `cites ${list.map((x) => `t/${x}`).join(', ')}: t/${n}${inTitle} is the first with an assignee` : `cites t/${n}${inTitle}`) + skipped, fallback: false };
   }
   return fall(notes.join('; '));
 }

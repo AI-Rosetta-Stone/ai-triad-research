@@ -8,6 +8,7 @@
  */
 
 import { withClientBuild } from '../bridge/clientBuild';
+import { pageAddress } from './siteAddress';
 
 const TOAST_DURATION_MS = 20_000;
 const CONTAINER_ID = 'flight-recorder-toast-container';
@@ -107,7 +108,7 @@ export function showDumpToast(opts: {
       mergedLink.onclick = async (e) => {
         e.preventDefault();
         try {
-          const resp = await fetch(`/api/flight-recorder/download-merged/${encodeURIComponent(opts.dumpId!)}`, withClientBuild({}));
+          const resp = await fetch(pageAddress(`/api/flight-recorder/download-merged/${encodeURIComponent(opts.dumpId!)}`), withClientBuild({}));
           if (!resp.ok) {
             let diag: DiagnosticBody | undefined;
             // eslint-disable-next-line local/require-flight-recorder-in-catch -- dump toast error parsing cannot record through itself
@@ -143,7 +144,7 @@ export function showDumpToast(opts: {
       link.onclick = async (e) => {
         e.preventDefault();
         try {
-          const resp = await fetch(`/api/flight-recorder/download/${encodeURIComponent(opts.filename)}`, withClientBuild({}));
+          const resp = await fetch(pageAddress(`/api/flight-recorder/download/${encodeURIComponent(opts.filename)}`), withClientBuild({}));
           if (!resp.ok) { link.textContent = `Download failed (${resp.status})`; return; }
           const blob = await resp.blob();
           const url = URL.createObjectURL(blob);

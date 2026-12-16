@@ -9,6 +9,7 @@ import {
   contextCompressionPrompt, situationTopicSynthesisPrompt, formatSituationDebateContext, documentClarificationPrompt,
   situationClarificationPrompt, entrySummarizationPrompt, missingArgumentsPrompt, taxonomyRefinementPrompt,
 } from '../../prompts/synthesis.js';
+import { formatSynthesisEvidenceBlock } from '../../synthesisEvidenceBase.js';
 import { CAMPS, LABELS, TOPIC, TRANSCRIPT, TAXONOMY_CONTEXT, STATEMENT, SOURCE_CONTENT, situationInput, situationSynthesisInput } from '../scenario.js';
 
 const AUDIENCES: DebateAudience[] = ['policymakers', 'technical_researchers', 'industry_leaders', 'academic_community', 'general_public'];
@@ -29,6 +30,14 @@ export const cases: CaseMap = {
   ...Object.fromEntries(AUDIENCES.map(a => [`synthesis.synthExtractPrompt@${a}`, () => synthExtractPrompt(TOPIC, TRANSCRIPT, a)])),
   'synthesis.synthExtractPrompt@default-audience': () => synthExtractPrompt(TOPIC, TRANSCRIPT),
   'synthesis.synthExtractPrompt@crux-context': () => synthExtractPrompt(TOPIC, TRANSCRIPT, 'policymakers', CRUX),
+  'synthesis.synthExtractPrompt@evidence-block': () => synthExtractPrompt(TOPIC, LABELLED, 'policymakers', undefined, true, formatSynthesisEvidenceBlock({
+    sources: [
+      { doc_id: 'alpha-report-2024', title: 'Alpha Report', year: '2024', camps: ['accelerationist', 'safetyist'], statements: 3 },
+      { doc_id: 'beta-study', title: 'Beta Study', camps: ['skeptic'], statements: 1 },
+    ],
+    verdicts: [{ verdict: 'disputed', finding: 'Disputed: authoritative sources conflict on the central figure.' }],
+    total: { sources: 2, verdicts: 1 },
+  })),
   'synthesis.synthExtractPrompt@statement-ids': () => synthExtractPrompt(TOPIC, LABELLED, 'policymakers', undefined, true),
   'synthesis.synthMapPrompt@no-source-doc': () => synthMapPrompt(TOPIC, TRANSCRIPT, DISAGREEMENTS),
   'synthesis.synthMapPrompt@source-doc': () => synthMapPrompt(TOPIC, TRANSCRIPT, DISAGREEMENTS, true, 'general_public'),

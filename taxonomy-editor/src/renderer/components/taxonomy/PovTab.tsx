@@ -55,6 +55,7 @@ import { useNodeConflicts } from '../conflict/edit-conflicts';
 import { useSyncStatus } from '../../hooks/useSyncStatus';
 import { useAutoSelectFirstNode } from './useAutoSelectFirstNode';
 import { useEdgeWording } from '../shared/edgeWording';
+import { pageAddress } from '../../lib/siteAddress';
 import { withClientBuild } from '../../bridge/clientBuild';
 
 interface PovTabProps {
@@ -90,7 +91,7 @@ async function runHealthStep(ctx: PipelineCtx, setColdStart: (v: boolean) => voi
   ctx.updateStep(0, { status: 'running', detail: 'Checking...' });
   try {
     const healthStart = Date.now();
-    const res = await fetch('/health', { signal: ctx.sig });
+    const res = await fetch(pageAddress('/health'), { signal: ctx.sig });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const healthMs = Date.now() - healthStart;
     if (healthMs > COLD_START_THRESHOLD_MS) setColdStart(true);
@@ -121,7 +122,7 @@ async function runDataAvailStep(ctx: PipelineCtx, setColdStart: (v: boolean) => 
     let pollCount = 0;
     const availStart = Date.now();
     while (!available && !ctx.sig.aborted) {
-      const res = await fetch('/api/data/available', withClientBuild({ signal: ctx.sig }));
+      const res = await fetch(pageAddress('/api/data/available'), withClientBuild({ signal: ctx.sig }));
       available = await res.json() as boolean;
       if (available) break;
       pollCount++;
@@ -149,7 +150,7 @@ async function runAuthStep(ctx: PipelineCtx): Promise<boolean> {
   ctx.setActiveStep(2);
   ctx.updateStep(2, { status: 'running', detail: 'Checking...' });
   try {
-    const res = await fetch('/api/auth/me', withClientBuild({ signal: ctx.sig }));
+    const res = await fetch(pageAddress('/api/auth/me'), withClientBuild({ signal: ctx.sig }));
     const data = await res.json() as { anonymous?: boolean; user?: string; idp?: string };
     const userLabel = data.anonymous ? 'anonymous' : `${data.user} (${data.idp || 'local'})`;
     ctx.updateStep(2, { status: 'ok', detail: userLabel });
@@ -387,8 +388,8 @@ function DataRecovery({ pov }: { pov: string }) {
 
       {step2NeedsAuth(steps) && (
         <div className="recovery-auth-inline">
-          <a href="/api/auth/fresh-login/github" className="data-load-retry-btn">Sign in with GitHub</a>
-          <a href="/api/auth/fresh-login/google" className="data-load-retry-btn data-load-retry-btn-sm">Sign in with Google</a>
+          <a href={pageAddress('/api/auth/fresh-login/github')} className="data-load-retry-btn">Sign in with GitHub</a>
+          <a href={pageAddress('/api/auth/fresh-login/google')} className="data-load-retry-btn data-load-retry-btn-sm">Sign in with Google</a>
         </div>
       )}
 

@@ -1,0 +1,13 @@
+/* t/2336 (Design docs/ux/debate-round-headings.md §2): the round heading above a round's first card. One level below the centred phase hairline: left
+   aligned, no rules, sentence case, quiet. Tokens only. */
+.debate-round-heading {
+  margin: var(--sp-5) 0 var(--sp-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text-secondary);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+/* The first round's heading sits under the hairline's own margin without doubling it. */
+.phase-hairline + .debate-round-heading { margin-top: 0; }

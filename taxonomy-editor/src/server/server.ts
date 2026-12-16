@@ -416,7 +416,7 @@ const topicReadiness = createTopicReadiness({
   readDefault: () => getDataRootReadyState(),
 });
 
-const bootEmbeddings = createBootEmbeddingsReadiness(); // t/2163 D2c part 2: stays 'unset' for a derived list
+const bootEmbeddings = createBootEmbeddingsReadiness({ absentIsReady: topicRegistry.forTopic(topicRegistry.defaultId).embeddings === 'optional' }); // t/2163 D2c part 2 + t/2357: stays 'unset' for a derived list; only an entry marked optional makes an absent file ready
 let markEmbeddingsPrewarmSettled: () => void = () => undefined; // the probe waits for the process-wide prewarm so the two parses of a large file never overlap
 const embeddingsPrewarmSettled = new Promise<void>((resolve) => { markEmbeddingsPrewarmSettled = resolve; });
 

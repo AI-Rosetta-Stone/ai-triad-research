@@ -55,7 +55,8 @@ function fixture({ prefix = [], eol = '\n', bom = false } = {}) {
   const packet = { id: 'ps1304ps1304', file: 'src.ps1', function: 'Get-Band', startLine, endLine: startLine + FN.length - 1, cc: 9, targetCc: 4, testCommand: 'pwsh -NoProfile -File check.ps1', characterizationTest: null, ticket: 't/1304', issue: 1, fileBaseline: [] };
   return { r, packet, abs: path.join(r, 'src.ps1'), done: () => fs.rmSync(r, { recursive: true, force: true }) };
 }
-const go = (f) => runMutation(f.packet, { repoRoot: f.r, run: runShell, timeoutMs: 120000 });
+const TEST_TREE = { assertWorktree: (d) => d };   // t/2362: the scratch repos are main working trees; the linked-worktree guard has its own tests, every other safe-write refusal stays real
+const go = (f) => runMutation(f.packet, { repoRoot: f.r, run: runShell, timeoutMs: 120000, safeWrite: TEST_TREE });
 
 test('sites: the nine operators come from the PowerShell parser, inside the function range only, spelled as the source spells them', needPwsh, () => {
   const src = [...FN, '', "function Other { if ($true) { return 'outside the range' } }", ''].join('\n');
@@ -180,13 +181,13 @@ test('t/1304 (TL p/9#1413): a PowerShell run past its cap says TIMEOUT after N s
   try {
     const before = sha(f.abs);
     let t = 0;
-    const res = await runMutation(f.packet, { repoRoot: f.r, run: runShell, timeoutMs: 120000, now: () => (t += 1_000_000) });   // no capMs: the PowerShell default applies
+    const res = await runMutation(f.packet, { repoRoot: f.r, run: runShell, timeoutMs: 120000, safeWrite: TEST_TREE, now: () => (t += 1_000_000) });   // no capMs: the PowerShell default applies
     assert.equal(res.unknown, true); assert.equal(res.pass, false);
     assert.match(res.line, /^TIMEOUT after \d+ s: mutation=timeout \(0 of \d+ mutants run inside the 900 s cap; the Pester run is slow, this says nothing about the mutation score/);
     assert.doesNotMatch(res.line, /UNKNOWN/);
     assert.equal(sha(f.abs), before);
     t = 0;
-    const explicit = await runMutation(f.packet, { repoRoot: f.r, run: runShell, timeoutMs: 120000, capMs: 600000, now: () => (t += 1_000_000) });
+    const explicit = await runMutation(f.packet, { repoRoot: f.r, run: runShell, timeoutMs: 120000, safeWrite: TEST_TREE, capMs: 600000, now: () => (t += 1_000_000) });
     assert.match(explicit.line, /inside the 600 s cap/, 'an explicit cap wins');
   } finally { f.done(); }
 });
@@ -231,7 +232,7 @@ function withParserText(source, sites) {
 test('t/2078 runMutation (PS): mutation: "all" on a range over the bound runs every site and says so; without it the sample applies', needPwsh, async () => {
   const f = fixture();
   try {
-    const opts = { repoRoot: f.r, run: runShell, timeoutMs: 120000, exhaustiveMax: 0 };
+    const opts = { repoRoot: f.r, run: runShell, timeoutMs: 120000, exhaustiveMax: 0, safeWrite: TEST_TREE };
     const all = await runMutation({ ...f.packet, mutation: 'all' }, opts);
     const tail = all.detail[all.detail.length - 1];
     assert.match(tail, /exhaustive: mutation: all/);

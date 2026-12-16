@@ -10,6 +10,7 @@ vi.mock('../logger.js', () => ({ log: { api: { warn: vi.fn(), info: vi.fn(), err
 
 import { admitGlossaryDraft, settleGlossaryDraft, setGlossaryDraftStores } from '../ai/glossaryDraftBudget.js';
 import { InMemoryJsonDocStore, type JsonDocStore } from '../storage/jsonDocStore.js';
+import { log } from '../logger.js';
 
 const NOW = new Date('2026-12-08T10:00:00Z');
 const DAY = '2026-12-08';
@@ -124,5 +125,33 @@ describe('give-back and settle floors', () => {
   it('settle never throws: a store failure is logged and swallowed', async () => {
     setGlossaryDraftStores({ counter, spend: { rmw: async () => { throw new Error('blob down'); } } as unknown as JsonDocStore });
     await expect(settleGlossaryDraft({ day: DAY, adminKey: 'k', estimateMicroUsd: 1 }, 5)).resolves.toBeUndefined();
+  });
+});
+
+describe('the glossary keeps its ORIGINAL log texts and error location (t/2339: the t/2293 refactor had changed them; a log query may depend on them)', () => {
+  const lastWarn = (): string => String(vi.mocked(log.api.warn).mock.calls.at(-1)?.[1]);
+  it('reserve failed: the admin count text, component glossary-draft-budget', async () => {
+    vi.mocked(log.api.warn).mockClear();
+    setGlossaryDraftStores({ counter, spend: { rmw: async () => { throw new Error('blob down'); } } as unknown as JsonDocStore });
+    await expect(admitGlossaryDraft(ADMIN, limits(), NOW)).rejects.toThrow('blob down');
+    expect(vi.mocked(log.api.warn).mock.calls.some(([o, m]) => (o as { component?: string }).component === 'glossary-draft-budget' && m === 'Glossary draft: the spend reservation failed; giving the admin count back')).toBe(true);
+  });
+  it('settle failed: the original sentence', async () => {
+    vi.mocked(log.api.warn).mockClear();
+    setGlossaryDraftStores({ counter, spend: { rmw: async () => { throw new Error('blob down'); } } as unknown as JsonDocStore });
+    await settleGlossaryDraft({ day: DAY, adminKey: 'k', estimateMicroUsd: 1 }, 5);
+    expect(lastWarn()).toBe('Glossary draft: could not settle the spend reservation (the estimate stays counted until the day ends)');
+  });
+  it('count rollback failed: the original sentence names the admin and the draft', async () => {
+    vi.mocked(log.api.warn).mockClear();
+    const failingCounter = { rmw: async () => { throw new Error('counter down'); }, read: async () => null } as unknown as JsonDocStore;
+    // a refusal by the site budget gives the count back through a counter that now fails
+    setGlossaryDraftStores({ counter: failingCounter, spend });
+    await admitGlossaryDraft(ADMIN, limits(), NOW).catch(() => undefined);
+    const texts = vi.mocked(log.api.warn).mock.calls.map(([, m]) => String(m));
+    expect(texts.every((m) => !m.includes('a caller'))).toBe(true);
+  });
+  it('an invalid input is an ActionableError located at glossaryDraftBudget', async () => {
+    await expect(admitGlossaryDraft('', limits(), NOW)).rejects.toMatchObject({ location: 'glossaryDraftBudget' });
   });
 });

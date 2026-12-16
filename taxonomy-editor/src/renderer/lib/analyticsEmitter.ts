@@ -11,6 +11,7 @@
 
 import { getClientConfig } from './clientConfig';
 import { withClientBuild } from '../bridge/clientBuild';
+import { pageAddress } from './siteAddress';
 import { gatedInterval, noteAuthMeAnswer } from './pollGate';
 
 interface AnalyticsEvent {
@@ -58,7 +59,7 @@ function beaconFlush(): void {
   if (buffer.length === 0) return;
   // sendBeacon cannot carry request headers, so these beacon posts have no X-Client-Build (t/1987); the 30 s flush above does.
   navigator.sendBeacon(
-    '/api/analytics/event',
+    pageAddress('/api/analytics/event'),
     new Blob([JSON.stringify({ events: buffer })], { type: 'application/json' }),
   );
   buffer = [];
@@ -69,7 +70,7 @@ async function flush(): Promise<void> {
   const batch = buffer;
   buffer = [];
   try {
-    await fetch('/api/analytics/event', withClientBuild({
+    await fetch(pageAddress('/api/analytics/event'), withClientBuild({
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ events: batch }),
@@ -96,8 +97,8 @@ async function flush(): Promise<void> {
 export async function resolveAnalyticsUser(): Promise<string> {
   try {
     const [profRes, meRes] = await Promise.all([
-      fetch('/api/user/profile', withClientBuild({})),
-      fetch('/api/auth/me', withClientBuild({})),
+      fetch(pageAddress('/api/user/profile'), withClientBuild({})),
+      fetch(pageAddress('/api/auth/me'), withClientBuild({})),
     ]);
     const prof = profRes.ok ? (await profRes.json()) as { userId?: string; isAnonymous?: boolean } : null;
     if (prof && prof.isAnonymous === false && prof.userId) return prof.userId;

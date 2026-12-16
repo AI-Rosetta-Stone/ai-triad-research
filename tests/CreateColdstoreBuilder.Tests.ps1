@@ -85,6 +85,6 @@ Describe 'create-coldstore-builder.sh' -Tag 'devops' {
 
     It 'pins the default BuildKit image by digest, not a mutable tag' {
         $text = Get-Content -Raw $script:Script
-        $text | Should -Match "DEFAULT_IMAGE='moby/buildkit:[^'@]+@sha256:[0-9a-f]{64}'"
+        $text | Should -Match "DEFAULT_IMAGE='(?:mirror.gcr.io/)?moby/buildkit:[^'@]+@sha256:[0-9a-f]{64}'"
     }
 }

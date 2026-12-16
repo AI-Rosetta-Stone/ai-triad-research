@@ -98,6 +98,33 @@ test('REFUSES a HARD LINK to a file outside the tree (its real path is inside, b
   assert.equal(bytes(s.file), 'ordinary file ok');
 });
 
+// Regression for #7692's CI failure (gate-self-health, mutation.test.mjs:100): the runner's PSModulePath listed /root/.local/share/powershell/Modules, which the job may not read, and realpath threw EACCES
+// out of the guard. An unreadable PSModulePath ENTRY must not crash the guard; an unreadable TARGET still must (fail closed); a target under that entry (by its plain path) is still refused.
+test('an UNREADABLE PSModulePath entry (EACCES) does not crash the guard; a target under it is still refused by its plain path; an unreadable TARGET still throws', () => {
+  const s = scratch();
+  const locked = path.join(s.tmp, 'locked-modules');
+  const realpath = (p) => {
+    if (isUnder(path.resolve(locked), path.resolve(p))) throw Object.assign(new Error(`EACCES: permission denied, realpath '${p}'`), { code: 'EACCES' });
+    return fs.realpathSync.native(p);
+  };
+  const env = { PSModulePath: [locked, path.join(s.tmp, 'elsewhere')].join(path.delimiter) };
+  const opts = { ...s.opts, env, realpath };
+  assert.doesNotThrow(() => assertSafeTarget(s.root, 'src.ps1', opts), 'an ordinary target is fine although one entry cannot be read');
+  assert.equal(safeMutantWrite(s.root, 'src.ps1', 'written', opts).toLowerCase(), fs.realpathSync.native(s.file).toLowerCase());
+  assert.equal(bytes(s.file), 'written');
+  // an entry INSIDE the root that cannot be read: a target under it is refused by the plain path comparison
+  const inner = path.join(s.root, 'Modules'); fs.mkdirSync(inner);
+  const innerFile = path.join(inner, 'Pester.ps1'); fs.writeFileSync(innerFile, 'module\n');
+  const realpath2 = (p) => { if (isUnder(path.resolve(inner), path.resolve(p)) && path.resolve(p) === path.resolve(inner)) throw Object.assign(new Error('EACCES'), { code: 'EACCES' }); return fs.realpathSync.native(p); };
+  assert.throws(() => safeMutantWrite(s.root, innerFile, 'MUTANT', { ...s.opts, env: { PSModulePath: inner }, realpath: realpath2 }), /PowerShell module path entry/);
+  assert.equal(bytes(innerFile), 'module\n');
+  // the target itself unreadable: fail closed, nothing written
+  const lockedTarget = path.join(s.root, 'secret.ps1'); fs.writeFileSync(lockedTarget, 'x\n');
+  const realpath3 = (p) => { if (path.resolve(p) === path.resolve(lockedTarget)) throw Object.assign(new Error('EACCES'), { code: 'EACCES' }); return fs.realpathSync.native(p); };
+  assert.throws(() => safeMutantWrite(s.root, 'secret.ps1', 'MUTANT', { ...s.opts, realpath: realpath3 }), (e) => e.code === 'EACCES');
+  assert.equal(bytes(lockedTarget), 'x\n');
+});
+
 test('REFUSES a target under a PSModulePath entry (the Pester.ps1 incident), case-insensitively on Windows, and not otherwise', () => {
   const s = scratch();
   const mods = path.join(s.root, 'Modules'); fs.mkdirSync(path.join(mods, 'Pester'), { recursive: true });

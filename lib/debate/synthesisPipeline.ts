@@ -21,6 +21,7 @@ import type { SpeakerMapping, NeutralEvaluation } from './neutralEvaluator.js';
 import { POVER_INFO, POV_KEYS } from './types.js';
 import { formatRecentTranscript, parseJsonRobust } from './helpers.js';
 import { runSynthesisPhases, SYNTHESIS_TRANSCRIPT_WINDOW } from './synthesisPhases.js';
+import { buildSynthesisEvidenceBase } from './synthesisEvidenceBase.js';
 import { missingArgumentsPrompt, taxonomyRefinementPrompt } from './prompts.js';
 import { runGlossaryPass } from './glossaryPass.js';
 import { callByUsage } from '../ai-client/usageRegistry.js';
@@ -76,6 +77,7 @@ export class SynthesisPipeline {
         transcriptEntries: this.ctx.session.transcript,
         contextSummaries: this.ctx.session.context_summaries,
         registry: this.ctx.adapter.registry, // t/1902: each model's output ceiling
+        evidenceBase: buildSynthesisEvidenceBase(this.ctx.session.transcript, this.ctx.session.diagnostics), // t/2332: the titles come with the cited docs in the diagnostics
       },
       (prompt, label) => this.ctx.generate(prompt, label),
       (_phase, label) => this.ctx.progress('concluding', undefined, label),

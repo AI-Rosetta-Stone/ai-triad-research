@@ -58,7 +58,7 @@ import {
   narrativeVoicingPrompt,
 } from '@lib/debate/prompts';
 import { critiqueTopicPrompt } from '@lib/debate/topicCritique';
-
+import { LEAD_IMAGE_CATALOG_ENTRIES } from './promptCatalog.leadImage';
 
 /** t/4007: the debate builders now require a soul. These catalog entries are display templates with
  *  placeholder POVs, which used to resolve to no soul, so the character, boundary and recap blocks
@@ -1496,4 +1496,5 @@ export const PROMPT_CATALOG: PromptCatalogEntry[] = [
     applicableDataSources: ['situationNodes'],
     builders: ['situationTopicSynthesisPrompt'],
   },
+  ...LEAD_IMAGE_CATALOG_ENTRIES,
 ];

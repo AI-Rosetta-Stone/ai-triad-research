@@ -31,6 +31,7 @@ import { AnonPresetNote, AnonCustomiseNote, AnonStartRefusal, anonLockedProps, i
 import { anonRefusalOf, type AnonRefusal } from '../../bridge/anonLimit';
 import { useAnonDebatesOff } from '../../hooks/useAnonDebatesOff'; // t/961, t/968
 import { SeatTagPicker, seatTagLabel, seatTagRefusal, seatTagIssueMessage, registryOrNull } from './SeatTagPicker';
+import { pageAddress } from '../../lib/siteAddress';
 
 // t/4773: matches ModelPicker's own "Default 0.8." hint, so the slider's stated default is true.
 const DEFAULT_DEBATE_TEMPERATURE = 0.8;
@@ -886,7 +887,7 @@ function DebateBodyContent({ anonDebatesOff, topic, setTopic, activeAdder, setAc
             {isAnonymous && (
               <p className="ndd-warning-text">
                 URL fetching requires sign-in.{' '}
-                <a href="/api/auth/fresh-login/github">Sign in with GitHub</a>{' or '}<a href="/api/auth/fresh-login/google">Google</a>.
+                <a href={pageAddress('/api/auth/fresh-login/github')}>Sign in with GitHub</a>{' or '}<a href={pageAddress('/api/auth/fresh-login/google')}>Google</a>.
               </p>
             )}
             {sourceType === 'document' && (

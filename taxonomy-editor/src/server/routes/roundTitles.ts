@@ -14,7 +14,8 @@
  *  - nothing for an anonymous session (403, like the glossary routes);
  *  - on the SERVER's key only: 20 runs per user per UTC day and $1.00 per UTC day site-wide, priced from the registry at call time. A run with the
  *    caller's own key is not counted. When a limit is reached the answer is a normal 200 with `round_titles_attempt.outcome = 'skipped'` and a WARN,
- *    never an error; that attempt is NOT stored (a limit is a passing condition), so the debate is asked again later;
+ *    never an error; that attempt is NOT stored (a limit is a passing condition), so the debate stays DUE. Nothing re-asks by itself: the renderer calls
+ *    this route once after the first synthesis save (t/2294), so a skipped debate is asked again only when a later trigger or a later open does it (t/2339);
  *  - ONE run in flight per user and debate (a second request gets 409 `round_titles_in_progress`);
  * The pass never throws and never reaches the debate's synthesis; a failed run is `round_titles_attempt.outcome = 'failed'` and is stored, so a debate
  * is asked once. This route is the whole server side; the renderer calls it once after the first synthesis save (t/2294).

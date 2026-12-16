@@ -103,6 +103,11 @@ function buildOutline(transcript: readonly OutlineTranscriptEntry[], roundTitles
 
 /** The element an item jumps to, and whose top the scroll-spy measures (t/1700). */
 function anchorOf(item: OutlineItem): HTMLElement | null {
+  // t/2336: a round that has a body heading is jumped to, and measured, at the heading (the card below it would hide the heading under the top edge).
+  if (item.kind === 'round') {
+    const heading = document.querySelector<HTMLElement>(`[data-round-heading-for="${item.targetEntryId}"]`);
+    if (heading) return heading;
+  }
   if (item.targetSelector) return document.querySelector<HTMLElement>(item.targetSelector);
   if (item.targetDomId) return document.getElementById(item.targetDomId);
   return document.getElementById(`debate-entry-${item.targetEntryId}`);

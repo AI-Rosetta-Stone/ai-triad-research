@@ -271,7 +271,7 @@ export async function fetchPrFacts(repo, number, { gh = defaultGh, sleep = sleep
       ok: true,
       number,
       facts,
-      meta: { headSha: sha, headRef: full.head?.ref, baseRef: full.base?.ref, ticketHint: ticketHintFromBranch(full.head?.ref), authorLogin: full.user?.login ?? null, labels, createdAt: full.created_at, calls: c.state.calls },
+      meta: { headSha: sha, headRef: full.head?.ref, baseRef: full.base?.ref, title: full.title ?? null, ticketHint: ticketHintFromBranch(full.head?.ref), authorLogin: full.user?.login ?? null, labels, createdAt: full.created_at, calls: c.state.calls },
     };
   } catch (e) {
     return { ok: false, number, status: 'facts-failed', reason: `${step}: ${whyOf(e)}`, calls: c.state.calls };
