@@ -11,6 +11,8 @@ import { keepStoredServerOwnedFields, dropServerOwnedFromDelta, SERVER_OWNED_DEB
 const h = vi.hoisted(() => ({
   stored: null as Record<string, unknown> | null,
   saved: [] as unknown[],
+  saveThrows: false,
+  deltaThrows: false,
   deltas: [] as unknown[],
 }));
 
@@ -23,8 +25,8 @@ vi.mock('../community/community.js', () => ({ isAdmin: () => false, loadCommunit
 vi.mock('../storage/fileIO.js', () => ({
   getUserContentBackend: () => ({}),
   loadDebateSession: async () => { if (h.stored === null) throw new Error('Debate session not found'); return h.stored; },
-  saveDebateSession: async (b: unknown) => { h.saved.push(b); return { newVersion: 1 }; },
-  applyDebateDeltaToStorage: async (d: unknown) => { h.deltas.push(d); return { newVersion: 2 }; },
+  saveDebateSession: async (b: unknown) => { if (h.saveThrows) throw new Error('storage down'); h.saved.push(b); return { newVersion: 1 }; },
+  applyDebateDeltaToStorage: async (d: unknown) => { if (h.deltaThrows) throw new Error('storage down'); h.deltas.push(d); return { newVersion: 2 }; },
 }));
 
 import { createRouter, type Handler } from '../httpKit.js';
@@ -81,13 +83,14 @@ function res(): Res {
   return r as unknown as Res;
 }
 const req = (url: string, method: string) => ({ url, method, headers: {}, socket: { remoteAddress: '10.0.0.1' } } as unknown as IncomingMessage);
+const after = vi.fn();
 function handler(method: string, path: string): Handler {
   const routes: { method: string; path: string; handler: Handler }[] = [];
-  registerDebatesRoutes(createRouter(routes as never) as never, {} as never);
+  registerDebatesRoutes(createRouter(routes as never) as never, { leadImage: { after, inFlight: () => 0 } } as never);
   return routes.find(r => r.method === method && r.path === path)!.handler;
 }
 
-beforeEach(() => { h.stored = { id: 'd1', _saveVersion: 3, lead_image: STORED_IMAGE, lead_image_attempt: STORED_ATTEMPT }; h.saved.length = 0; h.deltas.length = 0; });
+beforeEach(() => { h.saveThrows = false; h.deltaThrows = false; after.mockClear(); h.stored = { id: 'd1', _saveVersion: 3, lead_image: STORED_IMAGE, lead_image_attempt: STORED_ATTEMPT }; h.saved.length = 0; h.deltas.length = 0; });
 
 describe('PUT /api/debates: the real handler', () => {
   const put = (body: unknown) => { const r = res(); return handler('PUT', '/api/debates')(req('/api/debates', 'PUT'), r, body).then(() => r); };
@@ -120,5 +123,35 @@ describe('PATCH /api/debates/:id: the real handler', () => {
     expect(r.statusCode).toBe(200);
     expect(h.deltas).toHaveLength(1);
     expect((h.deltas[0] as { changedFields: Record<string, unknown> }).changedFields).toEqual({ title: 'T2' });
+  });
+});
+
+describe('the lead image trigger is told after a client save succeeded (t/2279)', () => {
+  const put = (body: unknown) => { const r = res(); return handler('PUT', '/api/debates')(req('/api/debates', 'PUT'), r, body).then(() => r); };
+  const patch = (body: unknown) => { const r = res(); return handler('PATCH', '/api/debates/:id')(req('/api/debates/d1', 'PATCH'), r, body).then(() => r); };
+
+  it('PUT: once, with the debate id and nothing else, after the save', async () => {
+    await put({ id: 'd1', title: 'client title' });
+    expect(after).toHaveBeenCalledTimes(1);
+    expect(after).toHaveBeenCalledWith('d1');
+    expect(h.saved).toHaveLength(1);
+  });
+
+  it('PATCH: once, with the debate id of the delta', async () => {
+    await patch({ debateId: 'd1', baseVersion: 3, newTranscriptEntries: [], changedFields: { title: 'T2' } });
+    expect(after).toHaveBeenCalledTimes(1);
+    expect(after).toHaveBeenCalledWith('d1');
+  });
+
+  it('a save that FAILS never reaches the trigger (PUT and PATCH)', async () => {
+    h.saveThrows = true; h.deltaThrows = true;
+    expect((await put({ id: 'd1' })).statusCode).toBeGreaterThanOrEqual(400);
+    expect((await patch({ debateId: 'd1', baseVersion: 3, newTranscriptEntries: [], changedFields: {} })).statusCode).toBeGreaterThanOrEqual(400);
+    expect(after).not.toHaveBeenCalled();
+  });
+
+  it('a PUT without an id never reaches the trigger', async () => {
+    await put({ title: 'no id' });
+    expect(after).not.toHaveBeenCalled();
   });
 });

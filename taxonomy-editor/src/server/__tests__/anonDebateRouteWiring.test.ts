@@ -82,7 +82,7 @@ type Handler = (req: IncomingMessage, res: ServerResponse, body?: unknown) => Pr
 const handlers: Record<string, Handler> = {};
 const reg = (m: string) => (p: string, fn: Handler) => { handlers[`${m} ${p}`] = fn; };
 const router = { get: reg('GET'), post: reg('POST'), put: reg('PUT'), patch: reg('PATCH'), del: reg('DELETE') } as never;
-const ctx = { emitToUser: vi.fn(), broadcastEvent: vi.fn(), getGithubBackend: () => null, getSessionManager: () => null } as never;
+const ctx = { emitToUser: vi.fn(), broadcastEvent: vi.fn(), getGithubBackend: () => null, getSessionManager: () => null, leadImage: { after: () => undefined, inFlight: () => 0 } } as never;
 registerAiRoutes(router, ctx);
 registerDebatesRoutes(router, ctx);
 const generate = handlers['POST /api/ai/generate'];

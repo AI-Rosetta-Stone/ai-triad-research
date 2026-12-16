@@ -51,7 +51,7 @@ describe('PUT /api/debates in-flight guard (t/1461)', () => {
   beforeEach(() => {
     saveResolvers.length = 0; saveRejecters.length = 0;
     const { router, handlers } = makeRouter();
-    registerDebatesRoutes(router as never, {} as never);
+    registerDebatesRoutes(router as never, { leadImage: { after: () => undefined, inFlight: () => 0 } } as never); // t/2279: the ctx carries the lead image trigger
     put = handlers['PUT /api/debates'];
   });
 

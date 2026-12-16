@@ -60,7 +60,7 @@ describe('PATCH /api/debates/:id delta save (t/1636)', () => {
   beforeEach(() => {
     applyResolvers.length = 0; applyRejecters.length = 0;
     const { router, handlers } = makeRouter();
-    registerDebatesRoutes(router as never, {} as never);
+    registerDebatesRoutes(router as never, { leadImage: { after: () => undefined, inFlight: () => 0 } } as never); // t/2279: the ctx carries the lead image trigger
     patch = handlers['PATCH /api/debates/:id'];
   });
 

@@ -57,7 +57,7 @@ describe('PUT /api/debates community guard and anonymous save log (t/927)', () =
     warn = vi.spyOn(log.server, 'warn').mockImplementation(() => undefined as never);
     info = vi.spyOn(log.server, 'info').mockImplementation(() => undefined as never);
     const { router, handlers } = makeRouter();
-    registerDebatesRoutes(router as never, {} as never);
+    registerDebatesRoutes(router as never, { leadImage: { after: () => undefined, inFlight: () => 0 } } as never); // t/2279: the ctx carries the lead image trigger
     put = handlers['PUT /api/debates'];
   });
   afterEach(() => { vi.restoreAllMocks(); });
