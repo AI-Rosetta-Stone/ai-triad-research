@@ -6,7 +6,9 @@
  * debate the signed-in caller owns. The caller sends only the debate id (an optional own key in the body); the server loads the STORED debate,
  * asks Debate Engine's `roundTitlesInput` whether a run is due (a synthesis exists and neither `round_titles` nor `round_titles_attempt` is stored),
  * resolves the usage, the model's prices and the cost guard itself, runs the ONE pass, WRITES `round_titles` / `round_titles_attempt` into the
- * stored debate (the server's own versioned write; a client save can never set them, serverOwnedFields.ts) and returns exactly what it wrote.
+ * stored debate (the server's own trusted write of ONLY those fields, at the version read; a client save can never set them,
+ * lib/debate/serverOwnedFields.ts) and returns exactly what it wrote. The real collaborators are in roundTitlesHosted.ts (the trusted write is not
+ * referenced from any route file: debateStoreServerOwned.test.ts pins that).
  *
  * Gates (the glossary route's, as its own instance: ai/roundTitlesBudget.ts):
  *  - nothing for an anonymous session (403, like the glossary routes);
@@ -25,58 +27,21 @@ import { json, error, param } from '../httpKit.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { roundTitlesInput, type RoundTitlesAttempt, type RoundTitlesResult, type RoundTitleEntry } from '../../../../lib/debate/roundTitles.js';
 import { log } from '../logger.js';
-import { getConfig } from '../runtimeConfig.js';
-import { isHostedAnonymousRequest, getStorageUserId } from '../security/userContext.js';
-import * as fileIO from '../storage/fileIO.js';
-import { roundTitlesBudget } from '../ai/roundTitlesBudget.js';
+import { createProductionRoundTitlesDeps, type RoundTitlesDeps, type Stored } from '../roundTitlesHosted.js';
 import type { DailyBudgetReservation } from '../ai/dailyAiBudget.js';
-import { planRoundTitles, runRoundTitlesPass, actualMicroUsd, type RoundTitlesPlan, type RoundTitlesPassOutput } from '../ai/roundTitlesPass.js';
+import { actualMicroUsd, type RoundTitlesPlan, type RoundTitlesPassOutput } from '../ai/roundTitlesPass.js';
 
-type Stored = Record<string, unknown> & { _saveVersion?: number };
 const DEBATE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 
-export interface RoundTitlesDeps {
-  isAnonymous: () => boolean;
-  userId: () => string;
-  /** The caller's stored debate, or null when there is none. */
-  loadStored: (debateId: string) => Promise<Stored | null>;
-  plan: (input: { topic: string; transcript: readonly RoundTitleEntry[] }) => RoundTitlesPlan;
-  run: (input: { topic: string; transcript: readonly RoundTitleEntry[] }, plan: RoundTitlesPlan, apiKey?: string) => Promise<RoundTitlesPassOutput>;
-  admit: typeof roundTitlesBudget.admit;
-  settle: typeof roundTitlesBudget.settle;
-  limits: () => { perUserPerDay: number; dailyUsdCap: number };
-  /** The server's own write, at the version the debate was read at. Rejects with a conflict code (or httpStatus 409) on a lost race. */
-  save: (session: Stored, expectedVersion: number) => Promise<unknown>;
-  now: () => Date;
-}
-
-function productionDeps(): RoundTitlesDeps {
-  return {
-    isAnonymous: isHostedAnonymousRequest,
-    userId: getStorageUserId,
-    loadStored: async (debateId) => {
-      try { return await fileIO.loadDebateSession(debateId) as Stored; } catch (err) {
-        log.api.warn({ component: 'round-titles', code: (err as { code?: unknown } | null)?.code }, 'Round titles: the stored debate could not be read; no run (a debate that is not stored is not asked for)');
-        return null;
-      }
-    },
-    plan: planRoundTitles,
-    run: runRoundTitlesPass,
-    admit: (id, limits, now) => roundTitlesBudget.admit(id, limits, now),
-    settle: (reservation, actual, failed) => roundTitlesBudget.settle(reservation, actual, failed),
-    limits: () => getConfig().roundTitles,
-    save: (session, expectedVersion) => fileIO.saveDebateSession(session, 'round-titles', { expectedVersion }),
-    now: () => new Date(),
-  };
-}
+export type { RoundTitlesDeps };
 
 const codeOf = (err: unknown): string => {
   const e = err as { code?: unknown; name?: unknown } | null;
   return typeof e?.code === 'string' ? e.code : typeof e?.name === 'string' ? e.name : 'error';
 };
 const isConflict = (err: unknown): boolean => {
-  const e = err as { code?: unknown; httpStatus?: unknown } | null;
-  return e?.httpStatus === 409 || e?.code === 'WRITE_CONFLICT' || e?.code === 'VERSION_CONFLICT';
+  const e = err as { code?: unknown; httpStatus?: unknown; statusCode?: unknown } | null;
+  return e?.httpStatus === 409 || e?.statusCode === 409 || e?.code === 'version_conflict' || e?.code === 'WRITE_CONFLICT' || e?.code === 'VERSION_CONFLICT';
 };
 
 function readOwnKey(body: unknown): string | undefined {
@@ -94,7 +59,7 @@ function storedFields(stored: Stored): Record<string, unknown> {
   return { ...(stored.round_titles ? { round_titles: stored.round_titles } : {}), ...(stored.round_titles_attempt ? { round_titles_attempt: stored.round_titles_attempt } : {}) };
 }
 
-export function registerRoundTitlesRoutes(r: Router, _ctx: ServerCtx, deps: RoundTitlesDeps = productionDeps()): void {
+export function registerRoundTitlesRoutes(r: Router, _ctx: ServerCtx, deps: RoundTitlesDeps = createProductionRoundTitlesDeps()): void {
   const running = new Set<string>();
 
   /** The result onto the stored debate at its version; one retry on a lost race. Returns what the debate holds after (written or already there). */
@@ -103,7 +68,7 @@ export function registerRoundTitlesRoutes(r: Router, _ctx: ServerCtx, deps: Roun
       const stored = await deps.loadStored(debateId);
       if (stored === null) return { written: false, fields: fieldsOf(result) }; // deleted meanwhile: nothing to write onto
       if (stored.round_titles !== undefined || stored.round_titles_attempt !== undefined) return { written: false, fields: storedFields(stored) }; // somebody else recorded it
-      try { await deps.save({ ...stored, ...fieldsOf(result) }, stored._saveVersion ?? 0); return { written: true, fields: fieldsOf(result) }; } catch (err) {
+      try { await deps.saveFields(debateId, fieldsOf(result), stored._saveVersion ?? 0); return { written: true, fields: fieldsOf(result) }; } catch (err) {
         if (!isConflict(err)) { log.api.warn({ component: 'round-titles', code: codeOf(err) }, 'Round titles: the result could not be saved'); return { written: false, fields: fieldsOf(result) }; }
       }
     }

@@ -36,7 +36,7 @@ function res(): Res {
 const req = (url: string) => ({ url, method: 'POST', headers: {}, socket: { remoteAddress: '10.0.0.1' } } as unknown as IncomingMessage);
 
 interface Rig {
-  deps: RoundTitlesDeps; saved: { session: Record<string, unknown>; version: number }[];
+  deps: RoundTitlesDeps; saved: { debateId: string; fields: Record<string, unknown>; version: number }[];
   stored: { value: Record<string, unknown> | null }; run: ReturnType<typeof vi.fn>; admit: ReturnType<typeof vi.fn>; settle: ReturnType<typeof vi.fn>; plan: ReturnType<typeof vi.fn>;
   call: (url?: string, body?: unknown) => Promise<Res>;
 }
@@ -50,7 +50,7 @@ function rig(over: Partial<RoundTitlesDeps> = {}): Rig {
   const deps: RoundTitlesDeps = {
     isAnonymous: () => false, userId: () => 'alice', loadStored: async () => (stored.value === null ? null : { ...stored.value }),
     plan: plan as never, run: run as never, admit: admit as never, settle: settle as never,
-    limits: () => ({ perUserPerDay: 20, dailyUsdCap: 1 }), save: async (session, version) => { saved.push({ session, version }); },
+    limits: () => ({ perUserPerDay: 20, dailyUsdCap: 1 }), saveFields: async (debateId, fields, version) => { saved.push({ debateId, fields, version }); },
     now: () => new Date('2026-12-16T10:00:00Z'), ...over,
   };
   const routes: { method: string; path: string; handler: Handler }[] = [];
@@ -113,7 +113,8 @@ describe('a due run on the server\'s key', () => {
     expect(key).toBeUndefined();
     expect(r.saved).toHaveLength(1);
     expect(r.saved[0].version).toBe(4);
-    expect(r.saved[0].session).toMatchObject({ id: 'd1', round_titles: TITLES, round_titles_attempt: { outcome: 'stored' } });
+    expect(r.saved[0].debateId).toBe('d1');
+    expect(r.saved[0].fields).toEqual(STORED_RESULT); // ONLY the two fields, never the whole debate
     expect(b).toMatchObject({ due: true, stored: true, round_titles: TITLES, round_titles_attempt: { outcome: 'stored' } });
     expect(out.headers['Cache-Control']).toBe('no-store');
   });
@@ -174,7 +175,7 @@ describe('a due run on the server\'s key', () => {
     const b = bodyOf(await r.call());
     expect(b).toMatchObject({ stored: true, round_titles_attempt: { outcome: 'failed' } });
     expect(b).not.toHaveProperty('round_titles');
-    expect(r.saved[0].session).not.toHaveProperty('round_titles');
+    expect(r.saved[0].fields).not.toHaveProperty('round_titles');
   });
 });
 
@@ -250,27 +251,37 @@ describe('the write is the server\'s own and loses to a concurrent client save',
 
   it('one lost race: the debate is read again and written at its NEW version, keeping the client\'s change', async () => {
     const r = rig(); let calls = 0;
-    r.deps.save = async (session, version) => {
+    r.deps.saveFields = async (debateId, fields, version) => {
       calls++;
       if (calls === 1) { r.stored.value = DUE({ _saveVersion: 5, title: 'edited meanwhile' }); throw conflict(); }
-      r.saved.push({ session, version });
+      r.saved.push({ debateId, fields, version });
     };
     const b = bodyOf(await r.call());
     expect(r.saved).toHaveLength(1);
     expect(r.saved[0].version).toBe(5);
-    expect(r.saved[0].session.title).toBe('edited meanwhile');
+    expect(Object.keys(r.saved[0].fields).sort()).toEqual(['round_titles', 'round_titles_attempt']);
     expect(b.stored).toBe(true);
   });
 
+  it('a conflict from the storage layer (code version_conflict, statusCode 409) counts as a lost race and is retried at the NEW version', async () => {
+    for (const err of [{ code: 'version_conflict' }, { statusCode: 409 }, { httpStatus: 409 }]) {
+      const r = rig(); let calls = 0;
+      r.deps.saveFields = async (debateId, fields, version) => { calls++; if (calls === 1) { r.stored.value = DUE({ _saveVersion: 9 }); throw Object.assign(new Error('x'), err); } r.saved.push({ debateId, fields, version }); };
+      await r.call();
+      expect(r.saved).toHaveLength(1);
+      expect(r.saved[0].version).toBe(9);
+    }
+  });
+
   it('two lost races: the result is returned but not stored (stored:false), after exactly two attempts', async () => {
-    const r = rig(); let attempts = 0; r.deps.save = async () => { attempts++; throw conflict(); };
+    const r = rig(); let attempts = 0; r.deps.saveFields = async () => { attempts++; throw conflict(); };
     const b = bodyOf(await r.call());
     expect(attempts).toBe(2);
     expect(b).toMatchObject({ stored: false, round_titles: TITLES });
   });
 
   it('another save error is a WARN with its code, no retry, and the answer still says what the pass made', async () => {
-    const r = rig(); let attempts = 0; r.deps.save = async () => { attempts++; throw Object.assign(new Error('/secret'), { code: 'EACCES' }); };
+    const r = rig(); let attempts = 0; r.deps.saveFields = async () => { attempts++; throw Object.assign(new Error('/secret'), { code: 'EACCES' }); };
     const out = await r.call();
     expect(out.statusCode).toBe(200);
     expect(attempts).toBe(1);
