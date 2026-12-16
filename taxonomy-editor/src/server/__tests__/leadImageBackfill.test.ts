@@ -6,11 +6,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { parseArgs, COMMAND_SPECS, isItem } from '../storage/leadImageBackfillCli.js';
 import {
-  classify, applyLeadImage, onlyLeadImageAdded, dryRun, apply, summaryLines, communityIdOfKey, uploadOrAcceptOrphan,
+  classify, applyLeadImage, onlyLeadImageAdded, dryRun, apply, summaryLines, communityIdOfKey, uploadOrAcceptOrphan, meteredGenerate,
   type PickOutcome, type ImagePlan,
 } from '../storage/leadImageBackfill.js';
 import { BackupDir, rollback, sha256, sha256Bytes, planHashOf, writeFrozenRecord, assertNoAiSpend, aiSpendLine } from '../storage/dataMutationCore.js';
-import { SpendMeter } from '../storage/debateTitleBackfill.js';
+import { SpendMeter, estimateInputTokens } from '../storage/debateTitleBackfill.js';
 import type { LeadImage } from '../../../../lib/debate/leadImage.js';
 /** PNG bytes with a real header (signature, IHDR with the size), for the shared storable check. Not a decodable image. */
 function pngBytes(width: number, height: number, pad: number, fill: number): Buffer {
@@ -171,12 +171,66 @@ describe('dryRun', () => {
     const p = await dryRun({ files: store.list(), pick: bad, saveImage: () => {}, meter: meter(), ticket: 't', store: 'test' });
     expect(p.entries).toEqual([]); expect(p.listed.length).toBe(3);
   });
-  it('any AI call or spend aborts the run', async () => {
+  it('apply (no model call by design) aborts on any AI call or spend; the dry run aborts only past the cap', async () => {
     const m = new SpendMeter(0.4, { inputPer1M: 1, outputPer1M: 1 });
     m.record({ promptTokens: 10, completionTokens: 10 }, 10, 10);
-    await expect(plan({}, { meter: m })).rejects.toThrow(/no AI call/);
     expect(() => assertNoAiSpend(m, 'x')).toThrow(/AI calls: 1/);
+    await expect(plan({}, { meter: m })).resolves.toMatchObject({ aiCalls: 1 }); // within the cap: a counted call is allowed in the dry run
+    const over = new SpendMeter(0.4, { inputPer1M: 1_000_000, outputPer1M: 1_000_000 });
+    over.record({ promptTokens: 1, completionTokens: 1 }, 1, 1);
+    await expect(plan({}, { meter: over })).rejects.toThrow(/passed the cap/);
     expect(aiSpendLine(meter())).toBe('AI calls: 0, AI spend $0.00 of $0.40');
+    expect(aiSpendLine(m)).toMatch(/^AI calls: 1, AI spend \$0\.\d{4} of \$0\.40$/);
+  });
+});
+
+describe('D-188 counted phrase spend', () => {
+  const model = { model: 'gemini-3.5-flash-lite', pricing: { inputPer1M: 0.1, outputPer1M: 0.4 }, maxTokens: 256, timeoutMs: 15000 };
+  const priced = (cap = 0.4) => new SpendMeter(cap, model.pricing);
+
+  it('charges the provider usage after a call and counts it', async () => {
+    const m = priced();
+    const gen = meteredGenerate(m, model, async () => ({ text: '{"phrases":["x"]}', model: 'served', usage: { promptTokens: 1000, completionTokens: 100 } }));
+    await expect(gen('p')).resolves.toEqual({ text: '{"phrases":["x"]}', model: 'served' });
+    expect(m.callCount).toBe(1);
+    expect(m.spent).toBeCloseTo((1000 * 0.1 + 100 * 0.4) / 1e6, 10);
+  });
+  it('charges the worst case when the reply has no usage, and when the call throws', async () => {
+    const a = priced();
+    await meteredGenerate(a, model, async () => ({ text: 'x' }))('p');
+    const worst = a.worstCase(estimateInputTokens(1), 256);
+    expect(a.spent).toBeCloseTo(worst, 12);
+    const b = priced();
+    await expect(meteredGenerate(b, model, async () => { throw new Error('timeout'); })('p')).rejects.toThrow('timeout');
+    expect(b.callCount).toBe(1); expect(b.spent).toBeCloseTo(worst, 12);
+  });
+  it('refuses a call whose worst case would pass the cap: no call is made and the meter stays stopped', async () => {
+    const m = priced(0.0000001);
+    let calls = 0;
+    const gen = meteredGenerate(m, model, async () => { calls++; return { text: 'x' }; });
+    await expect(gen('p')).rejects.toThrow(/would be passed/);
+    await expect(gen('p')).rejects.toThrow(/would be passed/);
+    expect(calls).toBe(0); expect(m.callCount).toBe(0); expect(m.isStopped).toBe(true);
+  });
+  it('stops calling once the running total reaches the cap (a series of calls)', async () => {
+    const m = priced(0.0008);
+    let calls = 0;
+    const gen = meteredGenerate(m, model, async () => { calls++; return { text: 'x', usage: { promptTokens: 1500, completionTokens: 256 } }; });
+    for (let i = 0; i < 6; i++) await gen('p').catch(() => undefined);
+    expect(calls).toBeGreaterThan(0); expect(calls).toBeLessThan(6);
+    expect(m.spent).toBeLessThanOrEqual(0.0008);
+  });
+  it('the plan counts debates the phrase path was reached for, the calls made and the picks through it; the dry run asserts the cap', async () => {
+    const m = priced();
+    const phrased = async (i: { debateId: string; title: string }): Promise<PickOutcome> => {
+      if (i.debateId === 'a1') { const bytes = BYTES(5); return { lead_image: recordOf('a1', bytes), attempt: { at: 't', outcome: 'stored' }, bytes, phraseCall: { outcome: 'ok' } }; }
+      if (i.debateId === 'b2') return { attempt: { at: 't', outcome: 'no-match' }, phraseCall: { outcome: 'failed', reason: 'call-failed' } };
+      return { attempt: { at: 't', outcome: 'no-match' }, phraseCall: { outcome: 'skipped', reason: 'no-price' } };
+    };
+    const p = await dryRun({ files: store.list(), pick: phrased, saveImage: () => {}, meter: m, ticket: 't', store: 'test' });
+    expect(p.phrase).toEqual({ reached: 3, calls: 2, picked: 1 });
+    expect(summaryLines(p, m)[1]).toBe('phrase path: reached 3, model calls made 2, picked through it 1');
+    expect(p.entries.length).toBe(1);
   });
 });
 
