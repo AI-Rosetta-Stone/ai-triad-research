@@ -101,7 +101,27 @@ Describe 'Invoke-GitFetchRetry (the function as shipped in <_>.ps1)' -ForEach $s
         Mock Invoke-BoundedProcess { $script:SeenArgs = @($ArgumentList); [pscustomobject]@{ Out = @(); Code = 0; TimedOut = $false } }
         New-Plan @((Out '' 0))
         (Invoke-GitFetchRetry -Dir 'the-wt' -Sleep $script:Sleeper).Code | Should -Be 0
-        ($script:SeenArgs -join ' ') | Should -Be '-C the-wt -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=20 fetch -q origin main'
+        ($script:SeenArgs -join ' ') | Should -Be '-C the-wt -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=20 -c gc.auto=0 -c maintenance.auto=false fetch -q origin main'
+    }
+
+    # t/2165 (Lead p/233#1537, option C): the fetch must not start git's own auto-gc / auto-maintenance, so the wrapper's tree-kill at its budget can never land on a gc that a fetch spawned (the 12-14 stale gc.pid).
+    It 't/2165: the wrapper fetch carries -c gc.auto=0 and -c maintenance.auto=false, each exactly once, BEFORE the verb, with the existing low-speed options kept, and the verb is still the same fetch' {
+        $script:PreNodeBudgetSeconds = 180; $script:GitStageTimeoutSeconds = 120; $script:PreNodeClock = [Diagnostics.Stopwatch]::StartNew(); $script:StageTimes = [System.Collections.Generic.List[string]]::new()
+        $script:SeenArgs = $null
+        Mock Invoke-BoundedProcess { $script:SeenArgs = @($ArgumentList); [pscustomobject]@{ Out = @(); Code = 0; TimedOut = $false } }
+        New-Plan @((Out '' 0))
+        (Invoke-GitFetchRetry -Dir 'the-wt' -Sleep $script:Sleeper).Code | Should -Be 0
+        $a = @($script:SeenArgs)
+        $verb = [array]::IndexOf($a, 'fetch')
+        $verb | Should -BeGreaterThan 0
+        @($a | Where-Object { $_ -eq 'gc.auto=0' }).Count | Should -Be 1
+        @($a | Where-Object { $_ -eq 'maintenance.auto=false' }).Count | Should -Be 1
+        [array]::IndexOf($a, 'gc.auto=0') | Should -BeLessThan $verb
+        [array]::IndexOf($a, 'maintenance.auto=false') | Should -BeLessThan $verb
+        $a[[array]::IndexOf($a, 'gc.auto=0') - 1] | Should -Be '-c'
+        $a[[array]::IndexOf($a, 'maintenance.auto=false') - 1] | Should -Be '-c'
+        $a | Should -Contain 'http.lowSpeedLimit=1000'
+        ($a[$verb..($a.Count - 1)] -join ' ') | Should -Be 'fetch -q origin main'
     }
 
     # ---- t/2128: the fetch writes git's trace to one per-run file, and a KILLED fetch appends the (redacted) last 40 lines to the wrapper log ----
@@ -117,7 +137,7 @@ Describe 'Invoke-GitFetchRetry (the function as shipped in <_>.ps1)' -ForEach $s
             $e = $script:SeenEnv[0]
             $e[0] | Should -Match ('^' + [regex]::Escape(($tmp -replace '\\', '/')) + '/git-trace-wrap-\d{8}T\d{6}Z\.log$')
             $e[1] | Should -Be $e[0]; $e[2] | Should -Be '1'; $e[3] | Should -Be '1'
-            ($script:SeenArgs -join ' ') | Should -Be '-C the-wt -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=20 fetch -q origin main'
+            ($script:SeenArgs -join ' ') | Should -Be '-C the-wt -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=20 -c gc.auto=0 -c maintenance.auto=false fetch -q origin main'
             $env:GIT_TRACE | Should -Be 'callers-own-value'; $env:GIT_TRACE_REDACT | Should -Be '0'
             $env:GIT_TRACE_CURL | Should -BeNullOrEmpty; $env:GIT_TRACE_CURL_NO_DATA | Should -BeNullOrEmpty
             $first = $e[0]
@@ -275,7 +295,7 @@ Describe 'Invoke-GitFetchRetry (the function as shipped in <_>.ps1)' -ForEach $s
         New-Plan @((Out '' 0))
         (Invoke-GitFetchTraced -Dir 'the-wt' -Name 'wrap' -TraceDir (Join-Path ([IO.Path]::GetTempPath()) 'no-such-folder-t2128')).Code | Should -Be 0
         ($script:Logged -join "`n") | Should -Match 'WARN: the git trace is not used this run \(the trace folder .* does not exist\); the fetch runs without it'
-        ($script:SeenArgs -join ' ') | Should -Be '-C the-wt -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=20 fetch -q origin main'
+        ($script:SeenArgs -join ' ') | Should -Be '-C the-wt -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=20 -c gc.auto=0 -c maintenance.auto=false fetch -q origin main'
         $script:SeenTrace | Should -BeNullOrEmpty
     }
 
