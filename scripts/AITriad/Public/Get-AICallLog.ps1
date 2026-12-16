@@ -162,6 +162,8 @@ function Get-AICallLog {
             OutputTokens      = if ($rec.PSObject.Properties['OutputTokens'])      { [int]$rec.OutputTokens }      else { $null }
             CachedInputTokens = if ($rec.PSObject.Properties['CachedInputTokens']) { [int]$rec.CachedInputTokens } else { $null }
             CacheCreationInputTokens = if ($rec.PSObject.Properties['CacheCreationInputTokens']) { [int]$rec.CacheCreationInputTokens } else { $null }
+            # t/2164 optional trailing field, written by the server for a call made inside a request; absent reads as $null.
+            Topic       = if ($rec.PSObject.Properties['Topic'] -and $rec.Topic) { [string]$rec.Topic } else { $null }
         }
     }
 }

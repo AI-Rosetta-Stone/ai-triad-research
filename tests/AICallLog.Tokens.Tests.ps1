@@ -223,6 +223,24 @@ Describe 'Get-AICallLog reads lines with and without token fields (t/107)' -Tag 
         }
     }
 
+    It 'reads the optional Topic field (t/2164): the value where present, $null where absent or empty' {
+        $f = Join-Path $TestDrive 'topic.jsonl'
+        $base = '"ID":{0},"Datetime":"2026-12-16T01:00:00.0000000Z","Scenario":"Chat","PromptID":"","PromptStart":"p","RetryCount":0,"Status":"200","Model":"m","Backend":"gemini","KeySource":"store"'
+        @(
+            '{' + ($base -f 1) + ',"Topic":"ai-safety"}'
+            '{' + ($base -f 2) + '}'
+            '{' + ($base -f 3) + ',"InputTokens":5,"OutputTokens":6,"Topic":""}'
+            '{' + ($base -f 4) + ',"InputTokens":5,"OutputTokens":6,"Topic":"climate"}'
+        ) | Set-Content -LiteralPath $f -Encoding utf8
+        $e = @(Get-AICallLog -Path $f)
+        $e.Count | Should -Be 4
+        $e[0].Topic | Should -Be 'ai-safety'
+        $e[1].Topic | Should -BeNullOrEmpty
+        $e[2].Topic | Should -BeNullOrEmpty
+        $e[3].Topic | Should -Be 'climate'
+        $e[3].InputTokens | Should -Be 5
+    }
+
     It 'conformance.jsonl (no token fields) still reads, all tokens $null' {
         $e = @(Get-AICallLog -Path (Join-Path $PSScriptRoot 'fixtures' 'ai-call-log' 'conformance.jsonl'))
         $e.Count | Should -Be 10

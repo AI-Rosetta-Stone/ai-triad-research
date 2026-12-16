@@ -638,6 +638,8 @@ class AICallLogEntry {
     [Nullable[int]] $OutputTokens
     [Nullable[int]] $CachedInputTokens          # cache-read subset of InputTokens (Gemini, Claude)
     [Nullable[int]] $CacheCreationInputTokens   # cache-write subset of InputTokens (Claude)
+    # t/2164: the topic id of the request that made the call (server writers only); $null when the line has none.
+    [string] $Topic
 }
 
 # One batch entry for Set-PovNodeTags (t/3969, TL t/3969#2 cond B.1). A [string[]] property —

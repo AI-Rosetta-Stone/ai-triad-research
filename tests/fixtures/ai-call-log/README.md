@@ -36,6 +36,14 @@ A writer **may** append these after field 10, in this order, and only when the p
 | 13 | `CachedInputTokens` | int | the cache-read subset of `InputTokens` (billed at `cachedInputPer1M`). Gemini: `cachedContentTokenCount`, which Gemini omits on a cache miss, so a Gemini line carries `0` then. Claude: `cache_read_input_tokens`, when present. |
 | 14 | `CacheCreationInputTokens` | int | the cache-write subset of `InputTokens` (Claude `cache_creation_input_tokens`, when present). Billed above the input rate; `ai-models.json` stores **no** cache-write price, so a pricing reader must not price a non-zero value at the input rate. |
 
+### Optional `Topic` field (t/2164)
+
+A server writer **may** append one more field after the token fields (or after field 10 when there are none), only for a call made inside a request:
+
+| # | Field | Type | Value |
+|---|---|---|---|
+| 15 | `Topic` | string | the topic id of the request. Absent for a call made outside a request. Readers read it by presence (`$null` when absent); a reader that does not know it ignores it. |
+
 This log is a **budget guard** (t/106), so every billed token class is counted, in **one convention across backends**:
 - **Input:** price as `(InputTokens − CachedInputTokens − CacheCreationInputTokens) × input + CachedInputTokens × cachedInput + CacheCreationInputTokens × cacheWrite`. The writer normalises each backend to it: Gemini's `promptTokenCount` already includes cached tokens; Claude's `input_tokens` excludes cache reads and writes, so they're added back.
 - **Output:** Gemini's `thoughtsTokenCount` (billed at the output rate, reported apart from `candidatesTokenCount`) is added in. Claude, OpenAI and the chat-completions backends already include thinking/reasoning in their output count.
