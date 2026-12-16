@@ -167,7 +167,7 @@
     "max": 21,
     "countOver": 1
   },
-  "src/server/ai/aiBackends.ts": {
+  "src/server/ai/aiBackends.embeddings.ts": {
     "max": 19,
     "countOver": 1
   },
