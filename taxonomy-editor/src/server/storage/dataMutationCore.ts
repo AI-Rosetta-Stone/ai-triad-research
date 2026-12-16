@@ -82,9 +82,12 @@ export interface FrozenHeader {
 /** Writes the frozen record (header + plan entries) once into `outDir`. Refuses to overwrite one. Returns its file path and sha256. */
 export function writeFrozenRecord(outDir: string, name: string, header: FrozenHeader, entries: readonly unknown[]): { file: string; sha256: string } {
   const file = path.join(outDir, name);
-  if (fs.existsSync(file)) fail(`the frozen record ${name} already exists in the out-dir`, ['Use a fresh out-dir for a fresh dry run (never two signed plans in flight).']);
   const text = JSON.stringify({ header, entries }, null, 2);
-  fs.writeFileSync(file, text, { encoding: 'utf8', flag: 'wx', mode: 0o400 }); // read-only: the record is written once
+  // One atomic create-exclusive write (no check-then-write race): an existing record is refused by the open itself.
+  try { fs.writeFileSync(file, text, { encoding: 'utf8', flag: 'wx', mode: 0o400 }); } catch (err) {
+    if ((err as { code?: string }).code === 'EEXIST') return fail(`the frozen record ${name} already exists in the out-dir`, ['Use a fresh out-dir for a fresh dry run (never two signed plans in flight).']);
+    throw err; // telemetry — silent by design: any other error is rethrown unchanged
+  }
   return { file, sha256: sha256(text) };
 }
 
@@ -98,7 +101,11 @@ export class BackupDir {
   constructor(readonly dir: string) {
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     const m = path.join(dir, 'manifest.json');
-    if (fs.existsSync(m)) for (const e of JSON.parse(fs.readFileSync(m, 'utf8')) as BackupManifestEntry[]) this.entries.set(e.keySha256, e);
+    let raw: string | null = null;
+    try { raw = fs.readFileSync(m, 'utf8'); } catch (err) {
+      if ((err as { code?: string }).code !== 'ENOENT') throw err; // telemetry — silent by design: no manifest yet is the normal first run; any other error is rethrown
+    }
+    if (raw !== null) for (const e of JSON.parse(raw) as BackupManifestEntry[]) this.entries.set(e.keySha256, e);
   }
   /** Saves the text that is about to be replaced. Idempotent: a second save for the same key keeps the first (the original). */
   save(keySha256: string, before: string, sha256After: string): void {
