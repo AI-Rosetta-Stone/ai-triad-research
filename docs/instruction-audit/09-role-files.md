@@ -98,15 +98,15 @@ index 2693607e6..1f79a478e 100644
  
 @@ -12,3 +11,3 @@ You own the main desktop application â€” an Electron + React + Vite app for brow
  
--Full procedure â†’ [docs/instance-claiming.md](./docs/instance-claiming.md). **Claim atomically** (`get_ticket` â†’ `assign_ticket` to *your instance address* + In Progress â†’ re-`get_ticket`; if the assignee isn't you, stand down and ping). Never start a ticket that is In Progress, Done, or assigned to another instance.
-+Full procedure â†’ [docs/instance-claiming.md](./docs/instance-claiming.md). **Claim atomically** (`tix get` the ticket â†’ `tix update` with `assignee` set to your collaborator id and `status: InProgress` â†’ `tix get` again; if the assignee isn't you, stand down and ping). Never start a ticket that is In Progress, Done, or assigned to another instance.
+-Full procedure â†’ docs/instance-claiming.md (`./docs/instance-claiming.md`, as written in that file). **Claim atomically** (`get_ticket` â†’ `assign_ticket` to *your instance address* + In Progress â†’ re-`get_ticket`; if the assignee isn't you, stand down and ping). Never start a ticket that is In Progress, Done, or assigned to another instance.
++Full procedure â†’ docs/instance-claiming.md (`./docs/instance-claiming.md`, as written in that file). **Claim atomically** (`tix get` the ticket â†’ `tix update` with `assignee` set to your collaborator id and `status: InProgress` â†’ `tix get` again; if the assignee isn't you, stand down and ping). Never start a ticket that is In Progress, Done, or assigned to another instance.
  
-@@ -20,3 +19,3 @@ Full procedure â†’ [docs/instance-claiming.md](./docs/instance-claiming.md). **C
+@@ -20,3 +19,3 @@ Full procedure â†’ docs/instance-claiming.md (`./docs/instance-claiming.md`, as written in that file). **C
  
--**Full directory tree, per-file inventory, child-role roster and feature catalog â†’ [FILES.md](./FILES.md).** `resolve_owner` is authoritative for routing â€” check it before editing outside your direct scope. Retired-role areas: see `components/{settings,sync,conflict,debate}/AGENTS.md`.
-+**Full directory tree, per-file inventory, child-role roster and feature catalog â†’ [FILES.md](./FILES.md).** The org-chart app's `resolve-owner` is authoritative for routing â€” check it before editing outside your direct scope. Retired-role areas: see `components/{settings,sync,conflict,debate}/AGENTS.md`.
+-**Full directory tree, per-file inventory, child-role roster and feature catalog â†’ FILES.md (`./FILES.md`, as written in that file).** `resolve_owner` is authoritative for routing â€” check it before editing outside your direct scope. Retired-role areas: see `components/{settings,sync,conflict,debate}/AGENTS.md`.
++**Full directory tree, per-file inventory, child-role roster and feature catalog â†’ FILES.md (`./FILES.md`, as written in that file).** The org-chart app's `resolve-owner` is authoritative for routing â€” check it before editing outside your direct scope. Retired-role areas: see `components/{settings,sync,conflict,debate}/AGENTS.md`.
  
-@@ -28,3 +27,3 @@ Full procedure â†’ [docs/instance-claiming.md](./docs/instance-claiming.md). **C
+@@ -28,3 +27,3 @@ Full procedure â†’ docs/instance-claiming.md (`./docs/instance-claiming.md`, as written in that file). **C
  - Follow existing patterns for theming (CSS variables, theme context).
 -- **Tokens** (root rules apply). After a session boundary, read your `LAST_SESSION.md` and run `gh pr list --state all --search t/KEY` before touching code.
 +- **Tokens** (root rules apply). After a session boundary, read the handover note you were pointed to and run `gh pr list --state all --search t/KEY` before touching code.
@@ -131,12 +131,12 @@ diff --git a/a/scripts/AGENTS.md b/b/scripts/AGENTS.md
 index 52d9247d0..b33a515ea 100644
 --- a/a/scripts/AGENTS.md
 +++ b/b/scripts/AGENTS.md
-@@ -20,3 +20,3 @@ Full catalog â†’ [`docs/cmdlet-reference.md`](../docs/cmdlet-reference.md) (or `
+@@ -20,3 +20,3 @@ Full catalog â†’ `docs/cmdlet-reference.md` (`../docs/cmdlet-reference.md`, as written in that file) (or `
  - Module uses **Public/Private split** â€” exported functions in `Public/`, helpers in `Private/`.
 -- New public functions must be added to BOTH `AITriad.psm1` Export-ModuleMember AND `AITriad.psd1` FunctionsToExport.
 +- New public functions must be added to BOTH `AITriad.psm1` Export-ModuleMember AND `AITriad.psd1` FunctionsToExport. Adding or removing one also changes the module-surface baseline, `module-split-names`, ADR-0003's exported-name count and `RosettaStone.Skeleton.Tests.ps1`'s export count (all four failed or needed a refresh in #7179); the module version moves only by the module owner's decision.
- - **When you create a new public cmdlet, add it to the catalog in [`docs/cmdlet-reference.md`](../docs/cmdlet-reference.md)** (cmdlet name + one-line "use when") alongside the cmdlet commit, so the catalog stays accurate for all agents.
-@@ -30,3 +30,3 @@ Full catalog â†’ [`docs/cmdlet-reference.md`](../docs/cmdlet-reference.md) (or `
+ - **When you create a new public cmdlet, add it to the catalog in `docs/cmdlet-reference.md` (`../docs/cmdlet-reference.md`, as written in that file)** (cmdlet name + one-line "use when") alongside the cmdlet commit, so the catalog stays accurate for all agents.
+@@ -30,3 +30,3 @@ Full catalog â†’ `docs/cmdlet-reference.md` (`../docs/cmdlet-reference.md`, as written in that file) (or `
  - **Prefer typed output over PSCustomObject.** Cmdlets should emit instances of defined classes (e.g. `[TaxonomyNode]`) rather than `[PSCustomObject]`. Define classes in `AITriad.psm1` when a return type is used by multiple commands. This enables tab-completion on properties, stronger pipeline contracts, and better discoverability via `Get-Member`.
 -- **Tokens.** Read files in ranges. Pipe long output through `head`, `tail` or `grep`. Quote test summaries, not runs. Reference `t/KEY` and `p/N#M` instead of inlining them. After any session boundary, read your `LAST_SESSION.md` and run `gh pr list --state all --search t/KEY` before touching code.
 +- **Tokens** (root rules apply). After a session boundary, read the handover note you were pointed to and run `gh pr list --state all --search t/KEY` before touching code.
