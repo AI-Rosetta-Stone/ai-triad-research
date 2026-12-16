@@ -1,0 +1,89 @@
+{
+  "version": 1,
+  "doc": "t/2387 (t/2381 P1, INCIDENT t/2379). Every external container image CI pulls itself is listed here by DIGEST with its sources in order; operations/devops/ci-pull-image.mjs pulls it from each source in turn and retags it. Order (TL ruling t/2381#3): mirror.gcr.io first, Docker Hub second, our own GHCR copy last; the same digest means the same bytes from any source. 'planned' sources are skipped with a WARN until the GHCR copy exists (P4). WIRED NOWHERE in P1. 'knownUnpinned' is the BASELINE of pull sites that are not digest-pinned today (a workflow or Dockerfile line, matched by its exact trimmed text): operations/devops/ci-image-pins.test.mjs fails any NEW unpinned pull site, and fails an entry here that no longer matches a line, so the baseline can only shrink. Add an image by adding it to 'images' (not to the baseline).",
+  "images": [
+    {
+      "id": "buildkit",
+      "digest": "sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c",
+      "retag": "ci-pinned/buildkit:current",
+      "why": "the buildx driver image the host docker daemon pulls (ci.yml x2, base-image.yml, container.yml); Docker Hub refused it anonymously on 2026-12-16 (429), t/2379",
+      "sources": [
+        {
+          "registry": "mirror.gcr.io",
+          "repository": "moby/buildkit"
+        },
+        {
+          "registry": "docker.io",
+          "repository": "moby/buildkit"
+        },
+        {
+          "registry": "ghcr.io",
+          "repository": "ai-rosetta-stone/ci-mirror/buildkit",
+          "status": "planned"
+        }
+      ]
+    }
+  ],
+  "knownUnpinned": [
+    {
+      "file": ".github/workflows/base-image.yml",
+      "kind": "image-key",
+      "text": "image: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.date_tag.outputs.tag }}",
+      "reason": "our own ai-triad-base image on GHCR by the date tag the job just pushed, an input to a scan or attest step; GHCR, not Docker Hub; P3/P4 of t/2381 decide whether it needs a fallback"
+    },
+    {
+      "file": ".github/workflows/ci.yml",
+      "kind": "docker-pull",
+      "text": "if docker pull \"ghcr.io/ai-rosetta-stone/ai-triad-base:$BASE_TAG\" 2>/dev/null; then",
+      "reason": "our own ai-triad-base image on GHCR by tag, and the step falls back to building it when the pull fails; GHCR, not Docker Hub"
+    },
+    {
+      "file": ".github/workflows/container.yml",
+      "kind": "docker-pull",
+      "text": "docker pull \"$IMAGE\"",
+      "reason": "our own taxonomy-editor image on GHCR by the digest the build job just output (a workflow variable, so not judged statically); GHCR, not Docker Hub; P3 of t/2381 wires or pins it"
+    },
+    {
+      "file": ".github/workflows/deployed-image-scan.yml",
+      "kind": "docker-pull",
+      "text": "if ! docker pull \"$IMG\"; then",
+      "reason": "our own taxonomy-editor image on GHCR by the floating :latest tag (IMG is a workflow variable); GHCR, not Docker Hub; P3 of t/2381 wires or pins it"
+    },
+    {
+      "file": ".github/workflows/sbom.yml",
+      "kind": "docker-pull",
+      "text": "docker pull \"${REGISTRY}/${IMAGE_NAME}@${DIGEST}\"",
+      "reason": "our own taxonomy-editor image on GHCR from workflow variables (a digest read at run time, or the floating :latest); GHCR, not Docker Hub; P3 of t/2381 wires or pins it"
+    },
+    {
+      "file": ".github/workflows/sbom.yml",
+      "kind": "docker-pull",
+      "text": "docker pull \"${REGISTRY}/${IMAGE_NAME}:latest\"",
+      "reason": "our own taxonomy-editor image on GHCR from workflow variables (a digest read at run time, or the floating :latest); GHCR, not Docker Hub; P3 of t/2381 wires or pins it"
+    },
+    {
+      "file": ".github/workflows/sbom.yml",
+      "kind": "image-key",
+      "text": "image: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.latest_image.outputs.digest }}",
+      "reason": "our own taxonomy-editor image on GHCR from workflow variables (a digest read at run time, or the floating :latest); GHCR, not Docker Hub; P3 of t/2381 wires or pins it"
+    },
+    {
+      "file": ".github/workflows/smoke-image.yml",
+      "kind": "docker-pull",
+      "text": "run: docker pull \"$IMAGE\"",
+      "reason": "the reference is the workflow input inputs.image, supplied by the caller, so it cannot be judged statically; P3 of t/2381 wires or pins it"
+    },
+    {
+      "file": "deploy/azure/Dockerfile.base",
+      "kind": "syntax",
+      "text": "# syntax=docker/dockerfile:1.7",
+      "reason": "the Dockerfile frontend is a floating tag that buildkit pulls from Docker Hub itself (path 2 of t/2381#2); #7703 added the mirror to the buildkit config; pinning it is P2 of t/2381"
+    },
+    {
+      "file": "taxonomy-editor/Dockerfile",
+      "kind": "syntax",
+      "text": "# syntax=docker/dockerfile:1.7",
+      "reason": "the Dockerfile frontend is a floating tag that buildkit pulls from Docker Hub itself (path 2 of t/2381#2); #7703 added the mirror to the buildkit config; pinning it is P2 of t/2381"
+    }
+  ]
+}
