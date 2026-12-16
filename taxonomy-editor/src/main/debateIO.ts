@@ -301,13 +301,34 @@ function refreshIndexEntryAfterSave(id: string, session: unknown): void {
   }
 }
 
-/** The stored debate at write time (read under the write lock), or null when none is stored yet or the file is unreadable (logged by the caller's save). */
-function readStoredDebateSync(filePath: string): unknown {
+/**
+ * The stored debate at write time (read under the write lock), or null when none is stored yet.
+ * An UNREADABLE stored file (corrupt JSON, a read error) cannot give its server-owned fields. `copy-aside` (the generic save: the caller's copy is the
+ * user's work and must not be lost) keeps the unreadable file as `<name>.unreadable-<time>` so nothing is destroyed, records a WARN and carries nothing;
+ * `refuse` (main's own passes, which only ever ADD to a stored debate) throws, as the hosted store does, and writes nothing. SO #7492 item 11.
+ */
+function readStoredDebateSync(filePath: string, onUnreadable: 'copy-aside' | 'refuse'): unknown {
   if (!fs.existsSync(filePath)) return null;
   try {
     return JSON.parse(fs.readFileSync(filePath, 'utf-8'));
   } catch (err) {
-    getGlobalRecorder()?.record({ type: 'system.error', component: 'debateIO', level: 'warn', message: `Stored debate ${path.basename(filePath)} could not be read at write time; saving without carrying its server-owned fields`, error: { name: (err as Error).name ?? 'Error', message: String(err) } });
+    const name = path.basename(filePath);
+    if (onUnreadable === 'refuse') {
+      throw new ActionableError({
+        goal: `Write the server-owned fields of ${name}`,
+        problem: `The stored debate ${name} could not be read; main will not write over it.`,
+        location: 'taxonomy-editor/src/main/debateIO.ts saveServerOwnedFields',
+        nextSteps: ['Open the debate once so it is saved from the editor, or restore the file from a backup', 'The pass is not retried for this debate until the file reads again'],
+        innerError: err,
+      });
+    }
+    const aside = `${filePath}.unreadable-${new Date().toISOString().replace(/[:.]/g, '-')}`;
+    try {
+      fs.copyFileSync(filePath, aside);
+    } catch (copyErr) {
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'debateIO', level: 'warn', message: `The unreadable stored debate ${name} could not be copied aside`, error: { name: (copyErr as Error).name ?? 'Error', message: String(copyErr) } });
+    }
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'debateIO', level: 'warn', message: `Stored debate ${name} could not be read at write time; its unreadable copy was kept as ${path.basename(aside)} and the save carries no server-owned fields`, error: { name: (err as Error).name ?? 'Error', message: String(err) } });
     return null;
   }
 }
@@ -336,11 +357,11 @@ export async function saveServerOwnedFields(debateId: string, fields: Record<str
     if (stored === null || typeof stored !== 'object') throw new Error(`Debate session not found: ${debateId}`);
     const present = Object.keys(fields).some(f => (stored as Record<string, unknown>)[f] !== undefined);
     return present ? null : { ...(stored as Record<string, unknown>), ...fields };
-  });
+  }, 'refuse');
 }
 
 /** Writes the debate `compose(stored)` returns under the per-id write lock; `compose` returning null leaves the debate alone. Answers whether it wrote. */
-async function saveLocked(rawId: unknown, caller: string, compose: (stored: unknown) => unknown): Promise<boolean> {
+async function saveLocked(rawId: unknown, caller: string, compose: (stored: unknown) => unknown, onUnreadable: 'copy-aside' | 'refuse' = 'copy-aside'): Promise<boolean> {
   ensureDebatesDir();
   if (!rawId || typeof rawId !== 'string') {
     throw new Error('Cannot save debate session: missing or invalid ID');
@@ -350,7 +371,7 @@ async function saveLocked(rawId: unknown, caller: string, compose: (stored: unkn
   const filePath = debateFilePath(id); // validates id — throws before touching the lock map
 
   return withIdLock(id, 'write', async (): Promise<boolean> => {
-    const session = compose(readStoredDebateSync(filePath));
+    const session = compose(readStoredDebateSync(filePath, onUnreadable));
     if (session === null) return false;
     // Embed calibration data for completed debates before saving (best-effort).
     embedCalibrationIfCompleted(session);
@@ -429,12 +450,22 @@ async function saveLocked(rawId: unknown, caller: string, compose: (stored: unkn
   });
 }
 
+/** The folder the debates (and their stored lead images) live in: the one place that knows it, so callers do not rebuild it from the data root. */
+export function getDebatesDir(): string {
+  return DEBATES_DIR;
+}
+
+/** The three names a debate's stored lead image can have (lib/debate/leadImageCredit.ts leadImageBlobKey). */
+const LEAD_IMAGE_EXTENSIONS = ['jpg', 'png', 'webp'] as const;
+
 export function deleteDebateSession(id: string): void {
   const filePath = debateFilePath(id);
   if (!fs.existsSync(filePath)) {
     throw new Error(`Debate session not found: ${id}`);
   }
   fs.unlinkSync(filePath);
+  // t/2296: the stored lead image goes with its debate (rmSync of a link removes the link, never its target; a missing file is fine).
+  for (const ext of LEAD_IMAGE_EXTENSIONS) fs.rmSync(path.join(DEBATES_DIR, `debate-${id}.lead.${ext}`), { force: true });
 
   // Remove from metadata index
   try {

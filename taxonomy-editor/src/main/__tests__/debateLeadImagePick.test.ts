@@ -12,7 +12,7 @@ import path from 'path';
 
 const h = vi.hoisted(() => ({ handlers: new Map<string, (...a: unknown[]) => unknown>(), root: '' }));
 vi.mock('electron', () => ({ ipcMain: { handle: (ch: string, fn: (...a: unknown[]) => unknown) => { h.handlers.set(ch, fn); } } }));
-vi.mock('../debateIO.js', () => ({ loadDebateSession: async () => null, saveServerOwnedFields: async () => false }));
+vi.mock('../debateIO.js', () => ({ loadDebateSession: async () => null, saveServerOwnedFields: async () => false, getDebatesDir: (): string => '' }));
 vi.mock('../fileIO.js', () => ({ getDataRootPath: (): string => h.root }));
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: () => undefined }) }));
 
