@@ -37,11 +37,10 @@ describe('the stored record of a pick, by what the result carries', () => {
     const r = await pickAndStoreLeadImage({ fetch: fetchOf(raw()), store, now: NOW }, { debateId: 'd1', title: TITLE });
     expect(r.lead_image).toMatchObject({ title: 'AI governance policy workshop', creator: 'A. Photographer', creator_url: 'https://example.org/u/ap' });
   });
-  it('a result with no title stores none and takes its alt from the debate title', async () => {
+  it('a result with no title is not picked: a match must be in the image title, tags alone do not count (t/2364)', async () => {
     const r = await pickAndStoreLeadImage({ fetch: fetchOf(raw({ title: undefined, tags: [{ name: 'governance' }, { name: 'policy' }] })), store, now: NOW }, { debateId: 'd1', title: TITLE });
-    expect(r.attempt.outcome).toBe('stored');
-    expect('title' in r.lead_image!).toBe(false);
-    expect(r.lead_image!.alt).toBe(TITLE);
+    expect(r.attempt.outcome).toBe('no-match');
+    expect(r.lead_image).toBeUndefined();
   });
   it('a result with no creator stores no creator and no creator url, even when it gave a creator url', async () => {
     const r = await pickAndStoreLeadImage({ fetch: fetchOf(raw({ creator: undefined })), store, now: NOW }, { debateId: 'd1', title: TITLE });
