@@ -5,7 +5,7 @@
 
 import { describe, it, expect } from 'vitest';
 import {
-  attributionTitles, citedDocIds, countsOf, isIdLikeTitle, linkableInText, offeredDocsOf, sourcesLineText, titleInText,
+  attributionTitles, citedDocIds, countsOf, isIdLikeTitle, linkableInText, linkTitlesInText, offeredDocsOf, parseSourceHref, sourcesLineText, titleInText,
 } from './sourcesOfferedCited';
 
 const BLOCK = [
@@ -135,3 +135,35 @@ describe('sourcesLineText', () => {
     expect(sourcesLineText({ offered: 5, cited: 0 })).toBe('Sources: 5 offered, none cited');
   });
 });
+
+describe('linkTitlesInText (Design 2b)', () => {
+  const docs = (title: string, over: Record<string, unknown> = {}) => offeredDocsOf([{ stage: 'evidence', raw_response: '', work_product: { facts: [{ doc_id: 'd1' }], keyPoints: [] } }], { d1: { title, resolved_url: 'https://example.org/p', ...over } });
+  const hrefOf = (md: string) => /\]\((#source-doc\/[^)]*)\)/.exec(md)?.[1];
+
+  it('links a bare multi-word title and keeps the words and the quotes as written', () => {
+    const out = linkTitlesInText("The paper 'Frontier AI Auditing' warns.", docs('Frontier AI Auditing'));
+    expect(out.startsWith("The paper '[Frontier AI Auditing](#source-doc/")).toBe(true);
+    expect(out.endsWith("') warns.") || out.endsWith(")' warns.")).toBe(true);
+    expect(parseSourceHref(hrefOf(out))).toEqual({ docId: 'd1', url: 'https://example.org/p' });
+  });
+  it('links a one-word title only inside quotes', () => {
+    expect(linkTitlesInText('good Governance matters', docs('Governance'))).toBe('good Governance matters');
+    expect(linkTitlesInText("the paper 'Governance' says", docs('Governance'))).toContain('[Governance](#source-doc/');
+  });
+  it('links only the first mention, and not one inside an existing markdown link', () => {
+    const twice = linkTitlesInText('Frontier AI Auditing then Frontier AI Auditing again', docs('Frontier AI Auditing'));
+    expect(twice.match(/\]\(#source-doc/g)).toHaveLength(1);
+    const existing = 'see [Frontier AI Auditing](https://x.org/p) here';
+    expect(linkTitlesInText(existing, docs('Frontier AI Auditing'))).toBe(existing);
+  });
+  it('an id-like title is not linked; no documents leaves the text unchanged', () => {
+    const idDocs = offeredDocsOf([{ stage: 'evidence', raw_response: '', work_product: { facts: [{ doc_id: 'ssrn-5288815-2025' }], keyPoints: [] } }], undefined);
+    expect(linkTitlesInText('see ssrn-5288815-2025 here', idDocs)).toBe('see ssrn-5288815-2025 here');
+    expect(linkTitlesInText('plain text', [])).toBe('plain text');
+  });
+  it('brackets in a title are escaped so the link stays well formed', () => {
+    const out = linkTitlesInText('read AI (and) Law [2026] now', docs('AI (and) Law [2026]'));
+    expect(out).toContain('[AI (and) Law \[2026\]](#source-doc/');
+  });
+});
+

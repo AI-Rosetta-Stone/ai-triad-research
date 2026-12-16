@@ -32,13 +32,13 @@ const view = (doc: OfferedDoc): FactSourceView => ({
 export function SourceDocCard({ doc, id }: { doc: OfferedDoc; id: string }) {
   const v = view(doc);
   return (
-    <div className="sources-doc-card" id={id}>
-      <div className="sources-doc-card-title">{doc.title}</div>
+    <span className="sources-doc-card" id={id}>
+      <span className="sources-doc-card-title">{doc.title}</span>
       {doc.url
         ? <button type="button" className="sources-doc-btn" onClick={() => { void api.openExternal(doc.url!); }}>Open document <span aria-hidden="true">{'↗'}</span></button>
         : <button type="button" className="sources-doc-btn" onClick={() => { void api.openExternal(searchUrlFor(v)); }}>Search for it <span aria-hidden="true">{'↗'}</span></button>}
-      {!doc.url && <div className="sources-doc-note">No link is stored for this document. The search opens in your browser.</div>}
-    </div>
+      {!doc.url && <span className="sources-doc-note">No link is stored for this document. The search opens in your browser.</span>}
+    </span>
   );
 }
 

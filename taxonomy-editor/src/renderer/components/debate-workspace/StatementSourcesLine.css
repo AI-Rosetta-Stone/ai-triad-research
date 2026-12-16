@@ -24,3 +24,8 @@
 @media (pointer: coarse), (max-width: 480px) {
   .sources-line-btn, .sources-row-title, .sources-doc-btn { min-height: 44px; display: inline-flex; align-items: center; }
 }
+/* §2b: a cited title in running text. Persistent solid underline (the glossary mark is dotted); the global a:focus-visible ring applies. */
+.sources-text-title {
+  font: inherit; color: var(--accent-text); background: none; border: 0; padding: 0; cursor: pointer;
+  text-decoration: underline; text-decoration-style: solid;
+}

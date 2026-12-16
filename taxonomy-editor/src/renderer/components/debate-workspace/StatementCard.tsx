@@ -34,9 +34,6 @@ import { TheoryLink } from '../shared/TheoryLink';
 import './StatementCard.css';
 import './StatementHeaderNarrow.css';
 
-const SafeLink = ({ node: _, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { node?: unknown }) => (
-  <a {...props} target="_blank" rel="noopener noreferrer" />
-);
 import { VocabTermsView } from './VocabularyPanel';
 import { LineageWhyView } from './LineageWhyView';
 import { lineageItemsOf } from './lineageItems';
@@ -50,7 +47,9 @@ import { StatementHowLayout } from './StatementHowLayout';
 import { goToClaim } from './claimJump';
 import { StatementTierPills, type SetEntryDisplayTier } from './StatementTierPills';
 import { CollapsedModeLine, CollapsedOverrideDot } from './CollapsedModeLine';
-import { StatementSourcesLine } from './StatementSourcesLine';
+import { StatementSourcesLine, useEntrySources } from './StatementSourcesLine';
+import { SourceTitleButton, isSourceHref } from './SourceTitleButton';
+import { linkTitlesInText } from './sourcesOfferedCited';
 import { StructuredBrief, ReadMoreLink, HeaderTurnSymbols, structuredBriefOf, structuredBriefText, collapsedClaimOf } from './StatementBrief';
 import { useTurnCollapsed } from './turnCollapse';
 import { findingOf, pointsOf, limitOf, collapsedFindingOf } from './factCheckView';
@@ -67,6 +66,12 @@ import { anLabel } from './anLabel';
 import { ConcludingSections } from './SynthesisSections';
 import { rowClickToggles } from './rowToggle';
 import { DEBATE_REMARK_PLUGINS, useDebateRemarkPlugins } from './debateRemark';
+
+const SafeLink = ({ node: _, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { node?: unknown }) => (
+  isSourceHref(props.href)
+    ? <SourceTitleButton href={props.href}>{props.children}</SourceTitleButton>
+    : <a {...props} target="_blank" rel="noopener noreferrer" />
+);
 
 
 /** Taxonomy Vocabulary System spec — linked from the TERMS meta-view header (t/2471). */
@@ -918,6 +923,7 @@ export function StatementCard({ entry, statementId, findQuery = '', matchOffset 
   // CommentOverlay's sweep/normalize is only safe because of this memoization.
   // t/1889: a long one-block statement is shown as paragraphs (render time only, never written back).
   const paragraphed = useMemo(() => paragraphsForDisplay(displayContent), [displayContent]);
+  const offeredSources = useEntrySources(entry).offered; // t/2333 §2b: cited titles in the body become source buttons
   const renderedStatementBody = useMemo(() => {
     if (findQuery) {
       return <HighlightedText text={displayContent} query={findQuery} matchOffset={matchOffset} currentIndex={findCurrentIndex} glossary />;
@@ -926,8 +932,8 @@ export function StatementCard({ entry, statementId, findQuery = '', matchOffset 
       return <ConcludingSections content={displayContent} mdComponents={mdComponents} />;
     }
     if (structured) return <StructuredBrief claim={structured.claim} points={structured.points} />;
-    return <Markdown remarkPlugins={remarkPlugins} components={mdComponents}>{fixMarkdownLinks(paragraphed)}</Markdown>;
-  }, [findQuery, matchOffset, findCurrentIndex, entry.type, displayContent, paragraphed, displayedTier, mdComponents, remarkPlugins, structured?.claim]);
+    return <Markdown remarkPlugins={remarkPlugins} components={mdComponents}>{linkTitlesInText(fixMarkdownLinks(paragraphed), offeredSources)}</Markdown>;
+  }, [findQuery, matchOffset, findCurrentIndex, entry.type, displayContent, paragraphed, displayedTier, mdComponents, remarkPlugins, structured?.claim, offeredSources]);
 
   return (
     <div

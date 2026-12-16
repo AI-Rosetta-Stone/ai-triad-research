@@ -7,6 +7,8 @@
 //   title:   session.doc_meta, else the quoted attribution line in the evidence stage's raw_response, else the document id (what the model saw).
 //   cited:   the engine's own verdict (work_product.evidence_utilization.cited_docs) when the entry has it, else the document's title in the statement text.
 
+import { getGlobalRecorder } from '@lib/flight-recorder/index';
+
 export interface DocMetaLike { title?: string; resolved_url?: string | null }
 
 export type TitleSource = 'doc_meta' | 'evidence_block' | 'id';
@@ -126,4 +128,63 @@ export function countsOf(offered: readonly OfferedDoc[], citedIds: readonly stri
 export function sourcesLineText({ offered, cited }: SourcesCount): string | null {
   if (offered === 0) return null;
   return `Sources: ${offered} offered, ${cited === 0 ? 'none' : cited} cited`;
+}
+
+// ── In-text title links (docs/ux/debate-evidence-line.md §2b) ──────────────────────────────────────────────
+
+const SOURCE_HREF = '#source-doc/';
+
+/** The href a linked title carries: the document id and URL travel in it, so the link renderer needs no other lookup. */
+export function sourceHref(doc: Pick<OfferedDoc, 'docId' | 'url'>): string {
+  return SOURCE_HREF + encodeURIComponent(JSON.stringify({ d: doc.docId, u: doc.url }));
+}
+
+export function parseSourceHref(href: string | undefined): { docId: string; url: string | null } | null {
+  if (!href?.startsWith(SOURCE_HREF)) return null;
+  try {
+    const o = JSON.parse(decodeURIComponent(href.slice(SOURCE_HREF.length))) as { d?: unknown; u?: unknown };
+    return typeof o.d === 'string' ? { docId: o.d, url: typeof o.u === 'string' ? o.u : null } : null;
+  } catch (err) {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'sources-offered-cited', level: 'warn', message: 'A source link href did not parse; the link is shown as plain text', error: { name: (err as Error).name, message: (err as Error).message, stack: (err as Error).stack } });
+    return null;
+  }
+}
+
+const MD_LINK = /\[[^\]]*\]\([^)]*\)/g;
+
+/** Splits markdown into [text, isLink] parts so an existing link is never touched. */
+function splitLinks(text: string): Array<[string, boolean]> {
+  const parts: Array<[string, boolean]> = [];
+  let last = 0;
+  for (const m of text.matchAll(MD_LINK)) {
+    if (m.index > last) parts.push([text.slice(last, m.index), false]);
+    parts.push([m[0], true]);
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) parts.push([text.slice(last), false]);
+  return parts;
+}
+
+/** The first eligible mention of each offered document's title in `markdown` becomes a markdown link to its source button (Design 2b: whole-word, two words or
+ *  12 characters bare, else only inside quotes; not id-like; an existing link wins). The words and quotes stay as written. One text block in, one out. */
+export function linkTitlesInText(markdown: string, offered: readonly OfferedDoc[]): string {
+  let out = markdown;
+  for (const doc of offered) {
+    if (doc.idLike) continue;
+    const title = doc.title.trim();
+    if (!linkableInText(title, out)) continue;
+    const bareOk = title.split(/\s+/).length >= 2 || title.length >= 12;
+    const re = bareOk
+      ? new RegExp(`(?<!${WORD})(${escapeRe(title)})(?!${WORD})`, 'iu')
+      : new RegExp(`(["'‘“])(${escapeRe(title)})(["'’”])`, 'iu');
+    let done = false;
+    out = splitLinks(out).map(([part, isLink]) => {
+      if (isLink || done || !re.test(part)) return part;
+      done = true;
+      const href = sourceHref(doc);
+      const wrap = (t: string) => `[${t.replace(/[[\]]/g, '\$&')}](${href})`;
+      return bareOk ? part.replace(re, (_m, t: string) => wrap(t)) : part.replace(re, (_m, a: string, t: string, b: string) => `${a}${wrap(t)}${b}`);
+    }).join('');
+  }
+  return out;
 }
