@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  classify, applyLeadImage, onlyLeadImageAdded, dryRun, apply, summaryLines, communityIdOfKey,
+  classify, applyLeadImage, onlyLeadImageAdded, dryRun, apply, summaryLines, communityIdOfKey, uploadOrAcceptOrphan,
   type PickOutcome, type ImagePlan,
 } from '../storage/leadImageBackfill.js';
 import { BackupDir, rollback, sha256, sha256Bytes, planHashOf, writeFrozenRecord, assertNoAiSpend, aiSpendLine } from '../storage/dataMutationCore.js';
@@ -239,6 +239,23 @@ describe('apply', () => {
     const p = await plan();
     const m = new SpendMeter(0.4, { inputPer1M: 1, outputPer1M: 1 }); m.record({ promptTokens: 1 }, 1, 1);
     await expect(apply(applyDeps(p, { meter: m }))).rejects.toThrow(/no AI call/);
+  });
+});
+
+describe('uploadOrAcceptOrphan (a crash between the image upload and the item write)', () => {
+  const conflict = () => Object.assign(new Error('exists'), { statusCode: 409 });
+  it('uploads when nothing is there', async () => {
+    let n = 0;
+    await expect(uploadOrAcceptOrphan(async () => { n++; }, async () => null, BYTES(1))).resolves.toBe('uploaded');
+    expect(n).toBe(1);
+  });
+  it('accepts an existing blob that has exactly the planned bytes', async () => {
+    await expect(uploadOrAcceptOrphan(async () => { throw conflict(); }, async () => BYTES(1), BYTES(1))).resolves.toBe('orphan_accepted');
+  });
+  it('refuses an existing blob with other bytes, and rethrows any other error', async () => {
+    await expect(uploadOrAcceptOrphan(async () => { throw conflict(); }, async () => BYTES(2), BYTES(1))).rejects.toThrow(/different bytes/);
+    await expect(uploadOrAcceptOrphan(async () => { throw conflict(); }, async () => null, BYTES(1))).rejects.toThrow(/different bytes/);
+    await expect(uploadOrAcceptOrphan(async () => { throw Object.assign(new Error('x'), { statusCode: 500 }); }, async () => BYTES(1), BYTES(1))).rejects.toThrow('x');
   });
 });
 
