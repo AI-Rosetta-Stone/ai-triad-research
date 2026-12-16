@@ -191,6 +191,13 @@ export interface RuntimeConfig {
     /** t/1621 (t/1616 HLD §10.1, GLOSSARY_LINK_KINDS): may a glossary term link to an organization, vocabulary term or lineage item? Off until every reader carries the new validator; read per request. */
     linkKinds: boolean;
   };
+  /** t/2364 (PI D-188): the lead image PHRASE call, one flash-lite call when the title queries find nothing, on the server's key. Its own budget: it never draws on the glossary's or the round titles'. */
+  leadImageQuery: {
+    /** Phrase calls one signed-in user may make per UTC day. */
+    perUserPerDay: number;
+    /** Server-wide dollars per UTC day, counted at the model registry's price at call time. */
+    dailyUsdCap: number;
+  };
   /** t/2293 (TL p/16#1147): the hosted round-titles run on the server's key. One call is under half a cent; these bound it. A caller's own key is not counted. */
   roundTitles: {
     /** Runs one signed-in user may start per UTC day. */
@@ -352,6 +359,10 @@ const DEFAULTS: RuntimeConfig = {
     perUserPerDay: 20, // TL p/16#1147
     dailyUsdCap: 1,
   },
+  leadImageQuery: {
+    perUserPerDay: 20, // a debate is picked once, so a user needs few (t/2364)
+    dailyUsdCap: 0.5, // PI D-188: $0.50 a day
+  },
   home: {
     synthesisDebateId: '303ac15c-e15e-44d4-9d63-85a4859296eb', // t/1489: the debate the home page's synthesis section loads
     featuredDebateIds: [],
@@ -512,6 +523,7 @@ export function validateAndMerge(raw: unknown, defaults: RuntimeConfig): { confi
   const home = section(r, 'home', errors);
   const gloss = section(r, 'glossary', errors);
   const roundTitles = section(r, 'roundTitles', errors);
+  const leadImageQuery = section(r, 'leadImageQuery', errors);
 
   let resilience: RuntimeConfig['resilience'] = {
     circuitThreshold: vNum(res.circuitThreshold, defaults.resilience.circuitThreshold, { min: 1, max: 1_000, integer: true }, 'resilience.circuitThreshold', errors),
@@ -650,6 +662,10 @@ export function validateAndMerge(raw: unknown, defaults: RuntimeConfig): { confi
     roundTitles: {
       perUserPerDay: vNum(roundTitles.perUserPerDay, defaults.roundTitles.perUserPerDay, { min: 1, max: 1_000, integer: true }, 'roundTitles.perUserPerDay', errors),
       dailyUsdCap: vNum(roundTitles.dailyUsdCap, defaults.roundTitles.dailyUsdCap, { min: 0.01, max: 1_000 }, 'roundTitles.dailyUsdCap', errors),
+    },
+    leadImageQuery: {
+      perUserPerDay: vNum(leadImageQuery.perUserPerDay, defaults.leadImageQuery.perUserPerDay, { min: 1, max: 1_000, integer: true }, 'leadImageQuery.perUserPerDay', errors),
+      dailyUsdCap: vNum(leadImageQuery.dailyUsdCap, defaults.leadImageQuery.dailyUsdCap, { min: 0.01, max: 1_000 }, 'leadImageQuery.dailyUsdCap', errors),
     },
     home: {
       synthesisDebateId: vDebateId(home.synthesisDebateId, defaults.home.synthesisDebateId, true, 'home.synthesisDebateId', errors),
