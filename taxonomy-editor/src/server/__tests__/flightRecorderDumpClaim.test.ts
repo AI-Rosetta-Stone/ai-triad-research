@@ -6,7 +6,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const h = vi.hoisted(() => ({ files: new Map<string, string>(), failDumpWrite: false }));
+const h = vi.hoisted(() => ({ files: new Map<string, string>(), failDumpWrite: false, failDelete: false }));
 vi.mock('../storage/fileIO.js', async (orig) => ({
   ...(await orig<typeof import('../storage/fileIO.js')>()),
   getUserContentBackend: () => ({
@@ -15,7 +15,7 @@ vi.mock('../storage/fileIO.js', async (orig) => ({
       if (h.failDumpWrite && /(client|server)-[^/]+\.jsonl$/.test(p.replace(/\\/g, '/'))) throw new Error('backend down');
       h.files.set(p.replace(/\\/g, '/'), c);
     },
-    deleteFile: async (p: string) => { h.files.delete(p.replace(/\\/g, '/')); },
+    deleteFile: async (p: string) => { if (h.failDelete) throw new Error('delete down'); h.files.delete(p.replace(/\\/g, '/')); },
   }),
 }));
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }), setGlobalRecorder: vi.fn() }));
@@ -28,7 +28,7 @@ const ROOT = '/state-root';
 const indexKey = (): string => `${dumpsDir(ROOT).replace(/\\/g, '/')}/dumps-index.json`;
 const readIndex = (): Record<string, Record<string, unknown>> => JSON.parse(h.files.get(indexKey()) ?? '{}');
 
-beforeEach(() => { h.files.clear(); h.failDumpWrite = false; });
+beforeEach(() => { h.files.clear(); h.failDumpWrite = false; h.failDelete = false; });
 
 describe('a failed file write leaves no claim', () => {
   it('the error still reaches the caller and the dumpId is free for another topic', async () => {
@@ -71,5 +71,40 @@ describe('the sweep drops old size-less entries', () => {
     const after = readIndex();
     for (let i = 0; i < 20; i++) expect(after[`real-${i}`]).toBeDefined();
     for (let i = 0; i < 10; i++) expect(after[`claim-${i}`]).toBeDefined(); // fresh: still in flight
+  });
+});
+
+describe('a stale claim whose file landed (t/2326)', () => {
+  const fileKey = (kind: string, id: string): string => `${dumpsDir(ROOT).replace(/\\/g, '/')}/${kind}-${id}.jsonl`;
+  const seed = (id: string, ageMs: number): void => {
+    const idx = readIndex();
+    idx[id] = { ts: Date.now() - ageMs, topic: 'energy' };
+    h.files.set(indexKey(), JSON.stringify(idx));
+    h.files.set(fileKey('client', id), '{"a":1}');
+    h.files.set(fileKey('server', id), '{"b":1}');
+  };
+  it('the sweep deletes the named files with the entry, so no untopiced dump is left readable by its dumpId', async () => {
+    seed('orphan-1', STALE_CLAIM_MS + 1000);
+    await pruneDumps(ROOT);
+    expect(readIndex()['orphan-1']).toBeUndefined();
+    expect(h.files.has(fileKey('client', 'orphan-1'))).toBe(false);
+    expect(h.files.has(fileKey('server', 'orphan-1'))).toBe(false);
+  });
+  it('a failed delete keeps the claim for the next sweep, and the files stay under their topic', async () => {
+    seed('orphan-2', STALE_CLAIM_MS + 1000);
+    h.failDelete = true;
+    await pruneDumps(ROOT);
+    expect(readIndex()['orphan-2']?.topic).toBe('energy');
+    expect(h.files.has(fileKey('client', 'orphan-2'))).toBe(true);
+    h.failDelete = false;
+    await pruneDumps(ROOT);
+    expect(readIndex()['orphan-2']).toBeUndefined();
+    expect(h.files.has(fileKey('client', 'orphan-2'))).toBe(false);
+  });
+  it('a FRESH size-less claim keeps its entry and its files (a write in flight)', async () => {
+    seed('fresh-1', 1000);
+    await pruneDumps(ROOT);
+    expect(readIndex()['fresh-1']).toBeDefined();
+    expect(h.files.has(fileKey('client', 'fresh-1'))).toBe(true);
   });
 });

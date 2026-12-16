@@ -157,6 +157,25 @@ export function selectExpiredDumps(files: DumpFileInfo[], maxGroups = MAX_DUMP_G
   return toDelete;
 }
 
+/** t/2326 (Second Opinion p/252#270): a stale size-less claim may still have a file behind it (the file landed, the index update after it failed). Dropping only
+ *  the entry would leave a dump with no topic and no owner, readable under the default topic by its dumpId. So the named files are deleted FIRST (a missing one is a
+ *  no-op in every backend), and the entry goes only when both deletes succeeded: a failed delete keeps the claim for the next sweep. */
+async function dropStaleClaims(dataRoot: string, idx: DumpIndex, staleIds: string[]): Promise<void> {
+  const backend = getUserContentBackend();
+  for (const dumpId of staleIds) {
+    try {
+      for (const kind of ['client', 'server'] as const) await backend.deleteFile(path.join(dumpsDir(dataRoot), `${kind}-${dumpId}.jsonl`));
+      delete idx[dumpId];
+    } catch (err) {
+      getGlobalRecorder()?.record({
+        type: 'system.error', component: 'flight-recorder-dumps', level: 'warn',
+        message: 'A stale dump claim kept: its file could not be deleted',
+        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+      });
+    }
+  }
+}
+
 /** Apply retention against the durable backend using the sidecar index
  *  (best-effort). Evicts whole expired dumpId groups oldest-first and persists
  *  the updated index. Accepts an in-memory `index` from writeDump to avoid a
@@ -167,12 +186,14 @@ export async function pruneDumps(dataRoot: string, index?: DumpIndex): Promise<v
     const idx = index ?? await readDumpIndex(dataRoot);
     const files: DumpFileInfo[] = [];
     const now = Date.now();
+    const stale: string[] = [];
     for (const [dumpId, e] of Object.entries(idx)) {
       // t/2319: an old entry with no sizes is a claim whose write never landed; it counts toward no cap, so drop it here. A fresh one is a write in flight.
-      if (isStaleClaim(e, now)) { delete idx[dumpId]; continue; }
+      if (isStaleClaim(e, now)) { stale.push(dumpId); continue; }
       if (typeof e.client === 'number') files.push({ name: `client-${dumpId}.jsonl`, dumpId, mtime: e.ts, size: e.client });
       if (typeof e.server === 'number') files.push({ name: `server-${dumpId}.jsonl`, dumpId, mtime: e.ts, size: e.server });
     }
+    await dropStaleClaims(dataRoot, idx, stale);
     const toDelete = selectExpiredDumps(files, getConfig().flightRecorder.maxRetainedDumps, getConfig().flightRecorder.maxTotalDumpSizeBytes);
     for (const name of toDelete) {
       try { await backend.deleteFile(path.join(dumpsDir(dataRoot), name)); } catch { /* telemetry — silent by design */ }
