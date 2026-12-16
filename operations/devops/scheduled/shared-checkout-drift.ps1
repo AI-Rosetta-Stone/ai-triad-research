@@ -8,7 +8,7 @@
 # exist so the Pester test can point the script at a temp repo; the defaults are what the task uses.
 param(
     [string]$Repo = 'C:\Users\jsnov\repos\ai-triad-research',
-    [string]$WorktreeName = 'budget-report',
+    [string]$WorktreeName = 'drift-check',   # t/2320: its OWN worktree. It shared 'budget-report' with pr-budget-report.ps1, and the two collided on that worktree's index.lock (2-4 missed drift checks a day).
     [string]$LogPath = (Join-Path $env:LOCALAPPDATA 'aitriad\shared-checkout-drift.log')
 )
 $ErrorActionPreference = 'Stop'
