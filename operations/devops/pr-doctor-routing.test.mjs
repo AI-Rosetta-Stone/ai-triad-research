@@ -75,3 +75,72 @@ test('t/2191: the sweep\'s default owner lookup goes through routeByCitedTicket 
   assert.match(body, /known: knownRef\.set/);
   assert.match(body, /catch \{ return \{ to: DEVOPS_LEAD, why: 'owner lookup failed', fallback: true \}; \}/, 'a failed lookup still ends at the Lead, as before');
 });
+
+// t/2369 (Platform Architect p/490#4; Lead p/233#1595): #7676 (train/renderer-20261216d, "t/2177" in the TITLE, "t/1951" the phase's PARENT in the body) went to the holder of the
+// parent. The order is now: a ticket named in the PR TITLE, then branch and body citations; a ticket with an OPEN CHILD is a parent and is skipped in every tier; then the train owner.
+const PA = '405925e2-0919-4183-89ef-9a5916830a61';   // Platform Architect: holds the phase parents
+const RS = '7261987e-c2fa-4526-9cc3-066b136bc9df';   // Rosetta Stone: the train owner and t/2177's assignee
+const known2 = new Set([DW, ROSETTA, SL, PA, RS]);
+const route2 = (pr, tickets) => {
+  const warns = [];
+  const r = routeByCitedTicket({ number: 7676, branch: 'train/renderer-20261216d', body: '', title: '', ...pr }, { ticketAssignee: (n) => tickets[n], known: known2, area: () => ({ to: RS, why: 'renderer train owner (t/567)', fallback: false }), warn: (m) => warns.push(m) });
+  return { r, warns };
+};
+const PARENT = { id: PA, kind: 'agent', openChildren: 5 };   // t/1951: the phase parent
+const LEAF = { id: RS, kind: 'agent', openChildren: 0 };      // t/2177: the work
+
+test('t/2369 replay of #7676: t/2177 in the TITLE and the parent t/1951 in the body resolve to Rosetta Stone, and the reason names the title ticket', () => {
+  const { r, warns } = route2({ title: 'train/renderer-20261216d: t/2177 clientBuildCoverage (T1)', body: 'Phase 6, context t/1951. Work: t/2177.' }, { 1951: PARENT, 2177: LEAF });
+  assert.equal(r.to, RS);
+  assert.match(r.why, /^cites t\/2177, t\/1951: t\/2177 \(in the PR title\) is the first with an assignee$/);
+  assert.deepEqual(warns, []);
+});
+
+test('t/2369 (1): a ticket named in the TITLE wins over a LEAF ticket cited only in the body', () => {
+  const { r } = route2({ title: 't/2177 the fix', body: 'also t/2100' }, { 2177: LEAF, 2100: { id: DW, kind: 'agent', openChildren: 0 } });
+  assert.equal(r.to, RS); assert.match(r.why, /t\/2177 \(in the PR title\)/);
+});
+
+test('t/2369 (2): with no ticket in the title, the first cited ticket with an assignee and NO open child decides: a parent cited first is skipped, and the reason names it', () => {
+  const { r } = route2({ title: 'renderer fix', body: 't/1951 then t/2177' }, { 1951: PARENT, 2177: LEAF });
+  assert.equal(r.to, RS);
+  assert.match(r.why, /t\/2177 is the first with an assignee; skipped as a parent: t\/1951$/);
+});
+
+test('t/2369: a PARENT named in the title is still skipped (it is never the work); a leaf in the body then decides', () => {
+  const { r } = route2({ title: 'phase 6: t/1951', body: 'Work: t/2177' }, { 1951: PARENT, 2177: LEAF });
+  assert.equal(r.to, RS); assert.match(r.why, /skipped as a parent: t\/1951/);
+});
+
+test('t/2369 (3): EVERY cited ticket is a parent: the train owner, never a parent\'s assignee; a WARN names each parent', () => {
+  const { r, warns } = route2({ title: 'phase 6 step', body: 't/1951 and t/1900' }, { 1951: PARENT, 1900: { id: SL, kind: 'agent', openChildren: 2 } });
+  assert.equal(r.to, RS, 'the area (train) owner');
+  assert.notEqual(r.to, PA); assert.notEqual(r.to, SL);
+  assert.equal(warns.length, 1);
+  assert.match(warns[0], /t\/1900 has 2 open child ticket\(s\): a parent is never the work; t\/1951 has 5 open child ticket\(s\)/);
+  assert.match(r.why, /not routed by a cited ticket: .*a parent is never the work/);
+});
+
+test('t/2369: the t/2191 behaviour is kept for a body-cited LEAF with no ticket in the title (and a parent with zero open children counts as a leaf)', () => {
+  assert.equal(route2({ body: 'Ticket: t/2157.' }, { 2157: { id: DW, kind: 'agent', openChildren: 0 } }).r.to, DW);
+  assert.equal(route2({ body: 't/1951' }, { 1951: { id: PA, kind: 'agent', openChildren: 0 } }).r.to, PA, 'all its children are done: it is now the work');
+  assert.equal(route2({ body: 't/2157' }, { 2157: { id: DW, kind: 'agent' } }).r.to, DW, 'a lookup that reports no children information behaves as before');
+});
+
+test('t/2369: the wiring: pr-facts gives the sweep the PR title, and the sweep passes it and each cited ticket\'s OPEN child count (Done and Cancelled children do not count)', () => {
+  assert.match(fs.readFileSync(path.join(here, 'pr-facts.mjs'), 'utf8'), /meta: \{[^}]*title: full\.title \?\? null/);
+  const src = fs.readFileSync(path.join(here, 'pr-doctor-sweep.mjs'), 'utf8');
+  const body = src.slice(src.indexOf('const ownerOf = deps.ownerOf ??'), src.indexOf('for (const it of items.filter((x) => x.ok))'));
+  assert.match(body, /title: it\.meta\.title \?\? ''/);
+  assert.match(body, /openChildren: \(tk\.children \?\? \[\]\)\.filter\(\(c\) => !\['Done', 'Cancelled'\]\.includes\(c\.status\)\)\.length/);
+});
+
+test('t/2369 (Lead p/233#1597): an UNREADABLE ticket never routes to a possible parent: the title ticket cannot be read and the body one is a parent, so it is the train owner with a WARN naming both', () => {
+  const { r, warns } = route2({ title: 't/2177 the fix', body: 'context t/1951' }, { 1951: PARENT });   // t/2177: the lookup answered undefined (not found / failed)
+  assert.equal(r.to, RS, 'the train owner');
+  assert.notEqual(r.to, PA);
+  assert.equal(warns.length, 1);
+  assert.match(warns[0], /t\/2177 could not be read; t\/1951 has 5 open child ticket\(s\): a parent is never the work/);
+  // and a ticket whose lookup answered but carries NO children information is a leaf by design (the tickets app always sends `children`; absent = unknown = as t/2191)
+  assert.equal(route2({ title: 't/2177 x' }, { 2177: { id: DW, kind: 'agent' } }).r.to, DW);
+});
