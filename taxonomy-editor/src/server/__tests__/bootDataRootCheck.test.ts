@@ -66,6 +66,10 @@ describe('runBootDataRootCheck', () => {
       expect(d.validateLegacy).not.toHaveBeenCalled();
       expect(d.validateTopic).not.toHaveBeenCalled();
     });
+  it('the failure names the GITHUB_REPO value as well as the listed repo (Quality p/17#317)', async () => {
+    const d = deps('org/other');
+    await expect(runBootDataRootCheck(view({ topics: [topic('energy', { repo: 'org/energy' } as Partial<SiteTopic>)] }), d)).rejects.toThrow(/org\/other/);
+  });
   it('a failing check rejects with its own error (the caller records it for /readyz)', async () => {
     const d = deps(); d.validateTopic.mockRejectedValue(new Error('sentinel missing'));
     await expect(runBootDataRootCheck(view(), d)).rejects.toThrow('sentinel missing');
