@@ -363,6 +363,26 @@ function Get-TopicPovFileMapForRead {
     $Map
 }
 
+function Test-TaxonomyDataPresent {
+    <#
+    .SYNOPSIS
+        For the launchers' "is the data repo there?" check (t/1973 slice 17): true when the active topic's FIRST camp taxonomy file exists in a taxonomy directory.
+    .DESCRIPTION
+        Replaces the literal 'accelerationist.json' test. The file name comes from the lenient manifest read (Get-TopicPovFileMapForRead -CampsOnly), so an absent or
+        invalid topic.json serves the built-in AI pack (file accelerationist.json) and another topic checks its own first camp file. A topic with no camps is "no data".
+    .PARAMETER TaxonomyDir
+        The taxonomy directory to look in (a launcher may check a data root other than the active one).
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([string]$TaxonomyDir)
+    if (-not $TaxonomyDir) { return $false }
+    $Files = @((Get-TopicPovFileMapForRead -CampsOnly).Values)
+    if ($Files.Count -eq 0 -or -not $Files[0]) { return $false }
+    $First = $Files[0]
+    return [bool](Test-Path -LiteralPath (Join-Path $TaxonomyDir $First) -ErrorAction SilentlyContinue)
+}
+
 function Get-TopicTaxonomyFileTitleMap {
     <#
     .SYNOPSIS
