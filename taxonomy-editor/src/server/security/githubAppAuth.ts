@@ -618,20 +618,20 @@ const TOPIC_INSTALLATION_RE = /^\d{1,20}$/;
  *    back to GITHUB_TOKEN or to another topic's installation (a missing field, an invalid field or a failed mint is null, with one ERROR per topic);
  *  - the App identity (GITHUB_APP_ID and its private key) is the site's and is shared; the installation and the repository are the topic's.
  * There is NO flag on the entry that selects the historical ladder: an entry (even one carrying extra keys such as processWide) always gets the narrowed path.
- * The one-entry form derived from today's process-wide settings is served by getCredentialsForDerivedTopic(), which only the registry-side accessor calls
- * (when registry.derived is true), never from entry data.
+ * The one-entry form derived from today's process-wide settings is served by getCredentialsForDerivedTopic(), which checks the registry itself.
  */
 export async function getCredentialsFor(topic: TopicCredentialSource): Promise<SyncCredentials | null> {
   const fail = (why: string): null => {
-    if (!warnedTopicCreds.has(topic.id)) {
-      warnedTopicCreds.add(topic.id);
+    const warnKey = `${topic.id} ${why}`; // once per topic AND reason: a new reason is a new signal
+    if (!warnedTopicCreds.has(warnKey)) {
+      warnedTopicCreds.add(warnKey);
       log.auth.error({ topic: topic.id, code: TOPIC_CREDENTIALS_MISSING_CODE }, `getCredentialsFor: topic "${topic.id}" has no usable repository credentials (${why}); failing closed, no fallback`);
       getGlobalRecorder()?.record({ type: 'system.error', component: 'github-auth', level: 'error', message: `getCredentialsFor("${topic.id}") returned null: ${why}`, error: { name: 'TopicCredentialsMissing', message: why } });
     }
     return null;
   };
   const repoMatch = typeof topic.repo === 'string' ? TOPIC_REPO_RE.exec(topic.repo) : null;
-  if (!repoMatch) return fail('the topic entry has no valid repo');
+  if (!repoMatch || repoMatch[2] === '.' || repoMatch[2] === '..') return fail('the topic entry has no valid repo');
   if (typeof topic.installationId !== 'string' || !TOPIC_INSTALLATION_RE.test(topic.installationId)) return fail('the topic entry has no valid installationId');
   const appId = process.env.GITHUB_APP_ID;
   if (!appId) return fail('GITHUB_APP_ID is not set');
@@ -650,8 +650,24 @@ export async function getCredentialsFor(topic: TopicCredentialSource): Promise<S
   return { repo: topic.repo as string, token, mode: 'app' };
 }
 
-/** t/2162: the historical ladder (App token, then GITHUB_TOKEN) for the topic derived from process-wide settings. Callers use it ONLY when registry.derived is true. */
-export function getCredentialsForDerivedTopic(): Promise<SyncCredentials | null> {
+/**
+ * t/2162 (TL review of #7501): the historical ladder (App token, then GITHUB_TOKEN) for the ONE topic derived from process-wide settings.
+ * The guard lives HERE, not in the caller: it takes the registry and answers null plus an ERROR unless the registry's list was derived from
+ * those settings (`derived === true`) AND names exactly one topic. A site with an explicit list, or with two topics, can never reach the
+ * process-wide token through this function.
+ */
+export async function getCredentialsForDerivedTopic(registry: { readonly derived: boolean; ids(): string[] }): Promise<SyncCredentials | null> {
+  const count = registry.ids().length;
+  if (registry.derived !== true || count !== 1) {
+    const why = registry.derived !== true ? 'the topic list is not derived from the process-wide settings' : `the site has ${count} topics, not one`;
+    const warnKey = `derived ${why}`;
+    if (!warnedTopicCreds.has(warnKey)) {
+      warnedTopicCreds.add(warnKey);
+      log.auth.error({ code: TOPIC_CREDENTIALS_MISSING_CODE }, `getCredentialsForDerivedTopic: refused (${why}); the process-wide credentials are never handed to an explicit-list site`);
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'github-auth', level: 'error', message: `getCredentialsForDerivedTopic refused: ${why}`, error: { name: 'DerivedTopicCredentialsRefused', message: why } });
+    }
+    return null;
+  }
   return getCredentials();
 }
 

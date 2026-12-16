@@ -112,8 +112,33 @@ describe('getCredentialsFor', () => {
 
   it('the derived-topic accessor is the only path to the historical ladder (process-wide repo)', async () => {
     delete process.env.GITHUB_APP_ID; // no App: the ladder reaches GITHUB_TOKEN with GITHUB_REPO, as today
-    const creds = await getCredentialsForDerivedTopic();
+    const creds = await getCredentialsForDerivedTopic({ derived: true, ids: () => ['ai-policy'] });
     expect(creds).toMatchObject({ repo: 'process-wide/repo', mode: 'pat' });
+  });
+
+  it('the derived-topic accessor refuses an explicit-list registry: null plus an ERROR, never the process-wide token', async () => {
+    delete process.env.GITHUB_APP_ID;
+    expect(await getCredentialsForDerivedTopic({ derived: false, ids: () => ['ai-policy'] })).toBeNull();
+    expect(logged.some((l) => /refused/.test(String(l[1])))).toBe(true);
+  });
+
+  it('the derived-topic accessor refuses a derived registry that names two topics (or none)', async () => {
+    delete process.env.GITHUB_APP_ID;
+    expect(await getCredentialsForDerivedTopic({ derived: true, ids: () => ['ai-policy', 'energy-policy'] })).toBeNull();
+    expect(await getCredentialsForDerivedTopic({ derived: true, ids: () => [] })).toBeNull();
+  });
+
+  it('an entry carrying derived:true or processWide:true still goes through the narrowed path', async () => {
+    mintFor();
+    const forged = { ...A, derived: true, processWide: true } as unknown as typeof A;
+    expect((await getCredentialsFor(forged))!.token).toBe('ghs_FAKE_INSTALLATION_111');
+  });
+
+  it('a repo named "." or ".." is refused before any mint', async () => {
+    mintFor();
+    expect(await getCredentialsFor({ id: 'x-topic', repo: 'org-a/..', installationId: '111' })).toBeNull();
+    expect(await getCredentialsFor({ id: 'x-topic', repo: 'org-a/.', installationId: '111' })).toBeNull();
+    expect(mockFetch).not.toHaveBeenCalled();
   });
 
   it('without GITHUB_APP_ID there is no token and no PAT fallback', async () => {
