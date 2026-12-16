@@ -62,6 +62,7 @@ import { ExplorationSummaryCard } from './ExplorationSummaryCard';
 import { EmptyState } from '../shared/EmptyState';
 import { TranscriptOutline } from './TranscriptOutline';
 import { DebateLeadImage } from './DebateLeadImage';
+import { roundTitleMap, type RoundTitlesLike } from './roundTitleMap';
 import { SynthesisTop, useSynthesisTop, type SynthesisTopData } from './SynthesisTop';
 import { useFlag } from '../../hooks/useFeatureFlags';
 import { GlossaryScope, useGlossaryActions } from './glossary/GlossaryHost';
@@ -1085,6 +1086,9 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
   }, []);
 
   const synthTop = useSynthesisTop(activeDebate);
+  // t/2253: the stored round titles, by the first entry id of each round (Debate Engine, t/2252).
+  const storedRoundTitles = (activeDebate as { round_titles?: RoundTitlesLike } | null)?.round_titles;
+  const roundTitles = useMemo(() => roundTitleMap(storedRoundTitles), [storedRoundTitles]);
   // t/1809: the Terms rows live inside the glossary scope below; a reporter there tells this level whether the Terms view exists.
   const [termsAvail, setTermsAvail] = useState<TermsAvailability | null>(null);
   // t/1768: Report / Brief / Transcript; the view sets the statement length.
@@ -1142,7 +1146,7 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
     <GlossaryScope debate={activeDebate} community={communityReadOnly}>
     <TermsAvailabilityReporter onChange={setTermsAvail} />
     <div className="debate-workspace-row" data-phase={isClarificationPhase ? 'setup' : undefined}>
-    {chatRedesign && <TranscriptOutline transcript={activeDebate.transcript} view={view} onSelectView={selectView} reportSections={sections} reportState={reportState} announcement={announcement} how={howView.model} />}
+    {chatRedesign && <TranscriptOutline transcript={activeDebate.transcript} view={view} onSelectView={selectView} reportSections={sections} reportState={reportState} announcement={announcement} how={howView.model} roundTitles={roundTitles} />}
     <div className="debate-workspace">
       {showSetup && <DebateSetupDialog
         activeDebate={activeDebate} title={setupNaming.title} onClose={() => setShowSetup(false)}
