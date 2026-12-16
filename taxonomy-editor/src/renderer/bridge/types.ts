@@ -649,6 +649,8 @@ export interface AppAPI {
   saveDebateDelta: (delta: DebateDelta) => Promise<{ newVersion: number }>;
   deleteDebateSession: (id: string) => Promise<void>;
   exportDebateToFile: (session: unknown, format?: 'json' | 'markdown' | 'text' | 'pdf' | 'package', exportOptions?: { includeTaxonomyRefs?: boolean; includeReasoning?: boolean }) => Promise<{ cancelled: boolean; filePath?: string }>;
+  /** t/2292: run the round-titles usage for a debate (id only; the server or main decides whether one is due). Answers the `round_titles` / `round_titles_attempt` it wrote, to merge into the in-memory debate if it is still the same debate, or null (nothing due, or a run in flight). A rejection is a failure. */
+  runDebateRoundTitles: (debateId: string) => Promise<{ round_titles?: unknown; round_titles_attempt: unknown } | null>;
   loadDebateComments: (debateId: string) => Promise<unknown>;
   saveDebateComments: (debateId: string, data: unknown) => Promise<void>;
 

@@ -710,6 +710,9 @@ function buildElectronApi() {
   getContainerMentions: (containerId: string): Promise<ContainerMentions | null> =>
     ipcRenderer.invoke('get-container-mentions', containerId),
 
+  // t/2292: runs the round-titles usage for a debate in main (id only; main decides whether a run is due). Answers the fields it wrote, or null.
+  runDebateRoundTitles: (debateId: string): Promise<{ round_titles?: unknown; round_titles_attempt: unknown } | null> =>
+    ipcRenderer.invoke('run-debate-round-titles', debateId),
   loadDebateComments: (debateId: string): Promise<unknown> =>
     ipcRenderer.invoke('load-debate-comments', debateId),
 
