@@ -30,6 +30,7 @@ import { registerAiRoutes } from './ai.js';
 import { registerChatRoutes } from './chat.js';
 import { registerChatShareRoutes } from './chatShare.js';
 import { registerDebatesRoutes } from './debates.js';
+import { registerRoundTitlesRoutes } from './roundTitles.js';
 import { registerGlossaryRoutes } from './glossary.js';
 import { registerLinkTargetsRoutes } from './linkTargets.js';
 import { registerDebateShareRoutes } from './debateShare.js';
@@ -77,6 +78,7 @@ export function registerAllRoutes(router: Router, ctx: ServerCtx): void {
   registerChatRoutes(router, ctx);
   registerChatShareRoutes(router, ctx); // t/4925 — POST/DELETE /api/chat/:id/share + GET /api/public/chat/:shareId (t/4787/#4545 merged but never wired in)
   registerDebatesRoutes(router, ctx);
+  registerRoundTitlesRoutes(router, ctx); // t/2293 — POST /api/debates/:id/round-titles (hosted round titles pass)
   registerGlossaryRoutes(router, ctx); // t/1529 (t/1524 C) — GET/PUT /api/debates/:id/glossary, POST .../glossary/draft, GET /api/entities/similar
   registerLinkTargetsRoutes(router, ctx); // t/1621 (t/1616 C) — GET /api/link-targets/search
   registerDebateShareRoutes(router, ctx); // t/4788 — POST/DELETE /api/debate/:id/share + GET /api/public/debate/:shareId

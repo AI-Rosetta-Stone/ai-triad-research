@@ -352,6 +352,7 @@ export const api: AppAPI = {
   exportDebateToFile: (s, format, exportOptions) => window.electronAPI.exportDebateToFile(s, format, exportOptions),
   getDebateLeadImage: (id) => window.electronAPI.getDebateLeadImage(id),
   pickDebateLeadImage: (id) => window.electronAPI.pickDebateLeadImage(id),
+  runDebateRoundTitles: (id) => window.electronAPI.runDebateRoundTitles(id),
   loadDebateComments: (id) => window.electronAPI.loadDebateComments(id),
   saveDebateComments: (id, data) => window.electronAPI.saveDebateComments(id, data),
   // t/1531: the desktop is its own admin and has no community read (community debates load through loadCommunityDebateSession).

@@ -119,4 +119,8 @@ describe('replies and titles', () => {
     const { digests } = roundDigests([{ id: 'x', type: 'statement', content: 'Words here.' }, { id: 'y', type: 'statement', speaker: 'B' }]);
     expect(digests.flatMap(d => d.lines)).toEqual(['Speaker: Words here.', 'B: ']);
   });
+  it('the order of the refusals: no model beats an empty transcript (disabled), and an empty transcript beats no price (no-rounds)', async () => {
+    expect((await runRoundTitles(input({ model: undefined, transcript: [] }))).round_titles_attempt.outcome).toBe('disabled');
+    expect((await runRoundTitles(input({ pricing: undefined, transcript: [] }))).round_titles_attempt.outcome).toBe('no-rounds');
+  });
 });
