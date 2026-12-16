@@ -140,6 +140,65 @@ describe('server-owned debate fields in the store', () => {
   });
 });
 
+describe('t/2296 pins: retry recheck, anonymous and unparseable cases', () => {
+  const SID = '0f8fad5b-d9cb-469f-a165-8c7c0e2c1a11';
+  const anonCtx = { principalName: '_local', idp: '_local', storageUserId: `anon-${SID}`, isAnonymous: true, anonymousSessionId: SID, stableId: undefined };
+  let root2: string;
+  beforeAll(() => {
+    root2 = fs.mkdtempSync(path.join(os.tmpdir(), 't2296-'));
+    process.env.AI_TRIAD_DATA_ROOT = root2;
+    process.env.ANON_SESSION_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 't2296-anon-'));
+    initAnonymousSessionStore({ baseDir: process.env.ANON_SESSION_DIR });
+  });
+  afterAll(() => {
+    fs.rmSync(root2, { recursive: true, force: true });
+    fs.rmSync(process.env.ANON_SESSION_DIR as string, { recursive: true, force: true });
+  });
+  beforeEach(() => { mem = new Mem(); fileIO.setUserContentBackend(mem); });
+
+  it('item 10: after a lost race a field another pass already wrote is kept and nothing is written', async () => {
+    await run(() => fileIO.saveDebateSession({ id: 'r1', title: 'A' }, 't', { mustNotExist: true }));
+    mem.onRead = () => { // another pass stores ITS lead_image between our read and our write
+      const cur = JSON.parse(mem.files.get(mem.key('r1')) as string);
+      mem.files.set(mem.key('r1'), JSON.stringify({ ...cur, lead_image: { file: 'theirs.jpg' }, _saveVersion: 2 }));
+    };
+    const r = await run(() => fileIO.saveServerOwnedFields('r1', { lead_image: LI }, 1));
+    expect(r.newVersion).toBe(2); // no bump: nothing was written
+    expect(mem.stored('r1').lead_image).toEqual({ file: 'theirs.jpg' });
+    expect(mem.stored('r1')._saveVersion).toBe(2);
+  });
+
+  it('item 10: after a lost race the fields not yet present are still written', async () => {
+    await run(() => fileIO.saveDebateSession({ id: 'r2', title: 'A' }, 't', { mustNotExist: true }));
+    mem.onRead = () => {
+      const cur = JSON.parse(mem.files.get(mem.key('r2')) as string);
+      mem.files.set(mem.key('r2'), JSON.stringify({ ...cur, lead_image: { file: 'theirs.jpg' }, _saveVersion: 2 }));
+    };
+    await run(() => fileIO.saveServerOwnedFields('r2', { lead_image: LI, round_titles: RT }, 1));
+    expect(mem.stored('r2')).toMatchObject({ lead_image: { file: 'theirs.jpg' }, round_titles: RT, _saveVersion: 3 });
+  });
+
+  it('item 14: an anonymous hosted save with lead_image in the body stores none', async () => {
+    await userContext.runWithUser(anonCtx as never, () => fileIO.saveDebateSession({ id: 'a1', title: 'Anon', lead_image: LI, round_titles: RT }, 't'));
+    const saved = await userContext.runWithUser(anonCtx as never, () => fileIO.loadDebateSession('a1')) as Record<string, unknown>;
+    expect(saved.title).toBe('Anon');
+    expect(saved.lead_image).toBeUndefined();
+    expect(saved.round_titles).toBeUndefined();
+  });
+
+  it('item 15: a stored debate that is not JSON makes saveDebateSession refuse and leaves the file as it was', async () => {
+    await run(() => fileIO.saveDebateSession({ id: 'j1', title: 'A' }, 't', { mustNotExist: true }));
+    mem.files.set(mem.key('j1'), 'not json at all');
+    await expect(run(() => fileIO.saveDebateSession({ id: 'j1', title: 'B' }, 't'))).rejects.toThrow();
+    expect(mem.files.get(mem.key('j1'))).toBe('not json at all');
+  });
+
+  it('item 16: saveServerOwnedFields for an anonymous user throws', async () => {
+    await expect(userContext.runWithUser(anonCtx as never, () => fileIO.saveServerOwnedFields('a1', { lead_image: LI }, 1)))
+      .rejects.toMatchObject({ name: 'ActionableError', message: expect.stringContaining('Anonymous') });
+  });
+});
+
 describe('import boundary of the trusted write', () => {
   it('no route file (PUT, PATCH or any client-body route) references saveServerOwnedFields', () => {
     const dir = path.join(__dirname, '..', 'routes');
