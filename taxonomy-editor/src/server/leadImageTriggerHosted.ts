@@ -41,7 +41,7 @@ export function createHostedLeadImageTrigger(): LeadImageTrigger {
       write: async (_blobKey, bytes, meta) => { await storeOwnDebateLeadImage(debateId, { bytes, contentType: meta.contentType, width: meta.width, height: meta.height }); },
     }),
     pick: pickAndStoreLeadImage,
-    save: (session, expectedVersion) => fileIO.saveDebateSession(session, 'lead-image-pick', { expectedVersion }),
+    saveFields: (debateId, fields, expectedVersion) => fileIO.saveServerOwnedFields(debateId, fields, expectedVersion),
     warn: (message) => log.server.warn({ component: 'lead-image' }, message),
   });
 }

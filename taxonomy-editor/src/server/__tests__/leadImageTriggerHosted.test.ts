@@ -23,7 +23,7 @@ vi.mock('../security/userContext.js', () => ({ isAnonymousUser: () => m.anonymou
 vi.mock('../security/rateLimiter.js', () => ({ checkRate: (...a: unknown[]) => { m.rateCalls.push(a); return { allowed: m.rateAllowed, retryAfterMs: 1 }; } }));
 vi.mock('../storage/fileIO.js', () => ({
   loadDebateSession: async () => { if (m.stored === null) throw Object.assign(new Error('not found'), { code: 'NOT_FOUND' }); return m.stored; },
-  saveDebateSession: async (...a: unknown[]) => { m.saveCalls.push(a); },
+  saveServerOwnedFields: async (...a: unknown[]) => { m.saveCalls.push(a); },
 }));
 vi.mock('../storage/debateLeadImage.js', () => ({ storeOwnDebateLeadImage: async (...a: unknown[]) => { m.storeCalls.push(a); return { blob_key: 'k', sha256: 's', bytes: 1 }; } }));
 vi.mock('../../../../lib/url-fetch/fetchUrlForPrompt.js', () => ({ fetchUrlForPromptBinary: async (...a: unknown[]) => { m.fetchCalls.push(a); return { ok: true, bytes: Uint8Array.from([1]), contentType: 'image/jpeg', finalUrl: 'https://api.openverse.org/v1' }; } }));
@@ -47,14 +47,14 @@ beforeEach(() => {
 });
 
 describe('createHostedLeadImageTrigger', () => {
-  it('a due pick on a hosted deployment runs and is saved at the stored version, as the server (caller name, expectedVersion)', async () => {
+  it('a due pick on a hosted deployment runs and is saved at the stored version through the trusted write of the server-owned fields', async () => {
     createHostedLeadImageTrigger().after('d1'); await flush();
     expect(m.pickCalls).toEqual([[{ debateId: 'd1', title: 'AI policy debate' }]]);
     expect(m.saveCalls).toHaveLength(1);
-    const [session, caller, opts] = m.saveCalls[0] as [Record<string, unknown>, string, { expectedVersion: number }];
-    expect(session).toMatchObject({ id: 'd1', lead_image: { source: 'openverse' }, lead_image_attempt: { outcome: 'stored' } });
-    expect(caller).toBe('lead-image-pick');
-    expect(opts).toEqual({ expectedVersion: 7 });
+    const [debateId, fields, expectedVersion] = m.saveCalls[0] as [string, Record<string, unknown>, number];
+    expect(debateId).toBe('d1');
+    expect(fields).toEqual({ lead_image: { source: 'openverse' }, lead_image_attempt: { at: 't', outcome: 'stored' } }); // only the two fields, never the whole debate
+    expect(expectedVersion).toBe(7);
   });
 
   it('is off on a local deployment (the desktop app picks in its own main process)', async () => {

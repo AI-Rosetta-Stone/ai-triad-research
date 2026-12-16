@@ -16,10 +16,10 @@
  *  - NOTHING FOR AN ANONYMOUS SESSION (the anonymous store keeps no binary items);
  *  - NOTHING on a local deployment: the desktop app picks in its own main process (t/2278).
  *
- * The write is the SERVER's own: it goes through saveDebateSession directly (the server-owned-field rule of t/2247 covers client routes only), with
- * `expectedVersion` read from the stored debate just before, so a client save that landed while the pick ran is never overwritten: on a version conflict
- * the stored debate is read once more and written again, then the result is dropped with a WARN (the stored copy stays beside the debate; deleting the
- * debate removes it).
+ * The write is the SERVER's own: ServerStorage's `saveServerOwnedFields` (the one trusted write of the four server-owned fields: it merges ONLY those fields
+ * onto the stored copy under the versioned write, so a client save that landed while the pick ran is never overwritten and the trigger never rewrites the
+ * debate). `expectedVersion` is the version read for the due check; on a version conflict the stored debate is read once more and written again, then the
+ * result is dropped with a WARN (the stored copy stays beside the debate; deleting the debate removes it).
  */
 
 import { log } from './logger.js';
@@ -41,8 +41,8 @@ export interface LeadImageTriggerDeps {
   /** Stores the image beside the debate (ServerStorage's storeOwnDebateLeadImage). */
   storeFor: (debateId: string) => PickDeps['store'];
   pick: (deps: PickDeps, input: { debateId: string; title: string }) => Promise<PickResult>;
-  /** The server's own write of the debate, with the version it was read at. Rejects with a code `WRITE_CONFLICT`/`VERSION_CONFLICT` on a lost race. */
-  save: (session: Stored, expectedVersion: number) => Promise<unknown>;
+  /** The trusted write of the server-owned fields only (ServerStorage's saveServerOwnedFields), at the version the debate was read at. Rejects with `version_conflict` (409) on a lost race. */
+  saveFields: (debateId: string, fields: Record<string, unknown>, expectedVersion: number) => Promise<unknown>;
   warn: (message: string) => void;
   now?: () => Date;
 }
@@ -61,13 +61,13 @@ const codeOf = (err: unknown): string => {
   return typeof e?.code === 'string' ? e.code : typeof e?.name === 'string' ? e.name : 'error';
 };
 const isConflict = (err: unknown): boolean => {
-  const e = err as { code?: unknown; httpStatus?: unknown } | null;
-  return e?.httpStatus === 409 || e?.code === 'WRITE_CONFLICT' || e?.code === 'VERSION_CONFLICT';
+  const e = err as { code?: unknown; httpStatus?: unknown; statusCode?: unknown } | null;
+  return e?.httpStatus === 409 || e?.statusCode === 409 || e?.code === 'version_conflict' || e?.code === 'WRITE_CONFLICT' || e?.code === 'VERSION_CONFLICT';
 };
 
-/** The fields a pick adds to a stored debate; a failed pick adds only the attempt. */
-function withResult(stored: Stored, result: PickResult): Stored {
-  return { ...stored, ...(result.lead_image ? { lead_image: result.lead_image } : {}), lead_image_attempt: result.attempt };
+/** The fields a pick writes; a failed pick writes only the attempt. */
+function fieldsOf(result: PickResult): Record<string, unknown> {
+  return { ...(result.lead_image ? { lead_image: result.lead_image } : {}), lead_image_attempt: result.attempt };
 }
 
 export function createLeadImageTrigger(deps: LeadImageTriggerDeps): LeadImageTrigger {
@@ -79,7 +79,7 @@ export function createLeadImageTrigger(deps: LeadImageTriggerDeps): LeadImageTri
       const stored = await deps.loadStored(debateId);
       if (stored === null) return; // deleted meanwhile
       if (stored.lead_image !== undefined || stored.lead_image_attempt !== undefined) return; // somebody else recorded one
-      try { await deps.save(withResult(stored, result), stored._saveVersion ?? 0); return; } catch (err) {
+      try { await deps.saveFields(debateId, fieldsOf(result), stored._saveVersion ?? 0); return; } catch (err) {
         if (!isConflict(err)) { log.server.warn({ component: 'lead-image', code: codeOf(err) }, 'Lead image: the record could not be saved'); return; }
       }
     }
@@ -114,12 +114,16 @@ export function createLeadImageTrigger(deps: LeadImageTriggerDeps): LeadImageTri
   };
 }
 
-/** The pick's fetch over lib/url-fetch's `fetchUrlForPromptBinary` (the SSRF-guarded fetch): the same two arms, nothing added. */
+/**
+ * The pick's fetch over lib/url-fetch's `fetchUrlForPromptBinary` (the SSRF-guarded fetch): the same two arms, nothing added. EVERY option the pick sends
+ * is forwarded as it is (maxBytes, timeoutMs and, per Security's checklist, httpsOnly, allowedPorts and maxRedirects): the url-fetch options are not
+ * defaults there, so an option dropped here would be a silent loosening of the fetch (Debate Engine p/245#68, #7509).
+ */
 export function leadImageFetchOver(
-  binary: (url: string, opts: { maxBytes: number; timeoutMs: number }) => Promise<{ ok: true; bytes: Uint8Array; finalUrl: string } | { ok: false; reason: string }>,
+  binary: (url: string, opts: Parameters<LeadImageFetch>[1]) => Promise<{ ok: true; bytes: Uint8Array; finalUrl: string } | { ok: false; reason: string }>,
 ): LeadImageFetch {
   return async (url, opts) => {
-    const got = await binary(url, { maxBytes: opts.maxBytes, timeoutMs: opts.timeoutMs });
+    const got = await binary(url, { ...opts });
     return got.ok ? { ok: true, bytes: got.bytes, finalUrl: got.finalUrl } : { ok: false, reason: got.reason };
   };
 }
