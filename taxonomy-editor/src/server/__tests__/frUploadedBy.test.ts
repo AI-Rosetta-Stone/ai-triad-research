@@ -30,7 +30,7 @@ vi.mock('../storage/fileIO.js', async (orig) => ({
 vi.mock('../security/quotas.js', () => ({ getQuotaLimits: () => ({ maxChats: 10, maxDebates: 15, maxOpEds: 5, maxBriefExports: 3 }) }));
 vi.mock('../logger.js', () => {
   const l = () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() });
-  return { log: { server: l(), api: l(), fr: l(), ai: l(), security: l(), storage: l() }, getRequestId: () => 'req-t903' };
+  return { log: { server: l(), api: l(), fr: l(), ai: l(), security: l(), storage: l() }, getRequestId: () => 'req-t903', getRequestTopicId: () => 'ai-policy' };
 });
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }), setGlobalRecorder: vi.fn() }));
 
@@ -136,7 +136,7 @@ describe('projectUploadedBy (pure): a stored header is untrusted', () => {
 // ── Part 2: the real routes ─────────────────────────────────────────────────────────────────────────────────
 
 const routes: Array<{ method: string; path: string; handler: Handler }> = [];
-registerDiagnosticsRoutes(createRouter(routes), { serverRecorder: { buildDump: () => ({ ndjson: '' }) } } as never);
+registerDiagnosticsRoutes(createRouter(routes), { serverRecorder: { buildDump: () => ({ ndjson: '' }) }, defaultTopicId: 'ai-policy' } as never);
 const upload = routes.find(r => r.method === 'POST' && r.path === '/api/flight-recorder/dump')!.handler;
 const downloadMerged = routes.find(r => r.method === 'GET' && r.path === '/api/flight-recorder/download-merged/:dumpId')!.handler;
 

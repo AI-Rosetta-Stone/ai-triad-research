@@ -25,6 +25,9 @@ vi.mock('../flightRecorderDumps.js', () => ({
   readMergedDump: vi.fn(),
   dumpOwnerOf: async () => undefined, // t/677 item 3: no recorded owner, so the binding never refuses here
   dumpOwnerTag: () => 'owner-tag',
+  // t/2164 K3b: the topic scope helpers the routes now use (the real ones are tested in flightRecorderDumpTopic.test.ts)
+  dumpEntryOf: async () => undefined, dumpTopicVisible: () => true,
+  legacyDumpFilename: (base: string, topicId: string) => `${base}--topic-${topicId}.jsonl`, legacyDumpTopic: () => undefined,
   // t/903: the upload stamps the uploader's classes into the client header; stamping itself is tested in frUploadedBy.test.ts
   stampUploadedBy: (ndjson: string, uploadedBy: object) => `STAMPED(${JSON.stringify(uploadedBy)})${ndjson}`,
 }));
@@ -62,6 +65,7 @@ vi.mock('../security/userContext.js', () => ({
 vi.mock('../routes/sessionScopedDump.js', () => ({ filterSessionEvents: (ndjson: string) => ndjson }));
 vi.mock('../logger.js', () => ({
   getRequestId: () => 'req-test',
+  getRequestTopicId: () => 'ai-policy',
   log: { fr: { info: vi.fn() } },
   writeFramedNdjson: vi.fn(),
   LOG_MAX_LINE_BYTES: 65536,
@@ -99,6 +103,7 @@ function fakeRes() {
 }
 
 const DUMP_ID = 'test-dump-id-123';
+const SCOPE = { topicId: 'ai-policy', defaultTopicId: 'ai-policy' };
 const CLIENT_NDJSON = '{"seq":1}\n';
 const SERVER_NDJSON = '{"seq":2}\n';
 
@@ -106,6 +111,7 @@ function makeCtx() {
   return {
     serverRecorder: { buildDump: vi.fn(() => ({ ndjson: SERVER_NDJSON })) },
     appendServerLogs: vi.fn((s: string) => s),
+    defaultTopicId: 'ai-policy',
   } as unknown as Parameters<typeof registerDiagnosticsRoutes>[1];
 }
 
@@ -133,8 +139,8 @@ describe('POST /api/flight-recorder/dump — auto-server-dump (t/3049)', () => {
     // t/4372 (t/4264): flight-recorder dumps are class-A writable state — getStateRoot(), never
     // getDataRoot() (a staging deployment sharing /mnt/shared must not write dumps onto prod's share).
     // t/903: the client dump is stored with the uploader's classes stamped in; the server dump is not stamped.
-    expect(writeDump).toHaveBeenCalledWith('/fake/state', 'client', DUMP_ID, `STAMPED(${JSON.stringify({ auth: { in_request: true, idp: 'github' }, quota: { tier: 'default' } })})${CLIENT_NDJSON}`, 'owner-tag'); // t/677 item 3: the uploader's owner tag
-    expect(writeDump).toHaveBeenCalledWith('/fake/state', 'server', DUMP_ID, SERVER_NDJSON);
+    expect(writeDump).toHaveBeenCalledWith('/fake/state', 'client', DUMP_ID, `STAMPED(${JSON.stringify({ auth: { in_request: true, idp: 'github' }, quota: { tier: 'default' } })})${CLIENT_NDJSON}`, 'owner-tag', SCOPE); // t/677 item 3: the uploader's owner tag; t/2164 K3b: and the request's topic scope
+    expect(writeDump).toHaveBeenCalledWith('/fake/state', 'server', DUMP_ID, SERVER_NDJSON, undefined, SCOPE);
     expect(res._body).toMatchObject({ dumpId: DUMP_ID, serverDumpWritten: true });
   });
 

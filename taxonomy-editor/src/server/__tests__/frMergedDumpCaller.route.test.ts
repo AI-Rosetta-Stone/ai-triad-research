@@ -30,7 +30,7 @@ vi.mock('../security/quotas.js', () => ({
 }));
 vi.mock('../logger.js', () => {
   const l = () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() });
-  return { log: { server: l(), api: l(), fr: l(), ai: l(), security: l(), storage: l() }, getRequestId: () => 'req-t899' };
+  return { log: { server: l(), api: l(), fr: l(), ai: l(), security: l(), storage: l() }, getRequestId: () => 'req-t899', getRequestTopicId: () => 'ai-policy' };
 });
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }), setGlobalRecorder: vi.fn() }));
 
@@ -39,7 +39,7 @@ import { registerDiagnosticsRoutes } from '../routes/diagnostics.js';
 import { runWithUser } from '../security/userContext.js';
 
 const routes: Array<{ method: string; path: string; handler: Handler }> = [];
-registerDiagnosticsRoutes(createRouter(routes), {} as never);
+registerDiagnosticsRoutes(createRouter(routes), { defaultTopicId: 'ai-policy' } as never);
 const downloadMerged = routes.find(r => r.method === 'GET' && r.path === '/api/flight-recorder/download-merged/:dumpId')!.handler;
 
 const GOOGLE = { principalName: 'someone@example.com', idp: 'google', storageUserId: 'someone+example.com', isAnonymous: false };

@@ -11,9 +11,10 @@ import os from 'os';
 import path from 'path';
 import type { IncomingMessage, ServerResponse } from 'http';
 
+const topicState = vi.hoisted(() => ({ topic: 'ai-policy' }));
 vi.mock('../logger.js', () => {
   const l = () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() });
-  return { log: { server: l(), api: l(), fr: l(), ai: l() }, getRequestId: () => 'req-t579' };
+  return { log: { server: l(), api: l(), fr: l(), ai: l() }, getRequestId: () => 'req-t579', getRequestTopicId: () => topicState.topic };
 });
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }), setGlobalRecorder: vi.fn() }));
 
@@ -55,6 +56,7 @@ function routes(): Record<string, Handler> {
   const reg = (m: string) => (p: string, h: Handler) => { handlers[`${m} ${p}`] = h; };
   const ctx = {
     serverRecorder: { buildDump: () => ({ ndjson: '{"buffer":"server"}\n' }) },
+    defaultTopicId: 'ai-policy',
     appendServerLogs: (s: string) => s + '{"log":"line"}\n',
   };
   registerDiagnosticsRoutes({ get: reg('GET'), post: reg('POST'), put: reg('PUT'), patch: reg('PATCH'), del: reg('DELETE') } as never, ctx as never);
@@ -137,5 +139,65 @@ describe('t/579: filenames are confined to the dump directory, even for an admin
     const r = await call(ADMIN, 'GET', '/api/flight-recorder/view/:filename', `/api/flight-recorder/view/${name}`);
     expect(r.status).toBe(400);
     expect(r.body).not.toContain('outside the dump dir');
+  });
+});
+
+// ── t/2164 K3b (Security p/93#469): the file dumps carry their topic in the name ──
+
+const ENERGY_DUMP = 'server-flight-recorder-2026-12-16T00-00-00.000Z--topic-energy.jsonl';
+const AI_DUMP = 'server-flight-recorder-2026-12-16T00-00-01.000Z--topic-ai-policy.jsonl';
+const asTopic = async <T>(topic: string, fn: () => Promise<T>): Promise<T> => {
+  const prev = topicState.topic; topicState.topic = topic;
+  try { return await fn(); } finally { topicState.topic = prev; }
+};
+const names = (body: string): string[] => (JSON.parse(body) as { files: { name: string }[] }).files.map(f => f.name);
+const dl = (name: string) => call(ADMIN, 'GET', '/api/flight-recorder/download/:filename', `/api/flight-recorder/download/${name}`);
+const view = (name: string) => call(ADMIN, 'GET', '/api/flight-recorder/view/:filename', `/api/flight-recorder/view/${name}`);
+
+describe('t/2164 K3b: file dumps under another topic read like missing files', () => {
+  beforeEach(() => {
+    fs.writeFileSync(path.join(dumpDir, ENERGY_DUMP), '{"topic":"energy"}\n');
+    fs.writeFileSync(path.join(dumpDir, AI_DUMP), '{"topic":"ai"}\n');
+  });
+  afterEach(() => { for (const n of [ENERGY_DUMP, AI_DUMP]) fs.rmSync(path.join(dumpDir, n), { force: true }); });
+
+  it('list returns only the dumps of the request topic (an untopiced one only under the default topic), so the count never leaks the other topic', async () => {
+    const aiList = names((await call(ADMIN, 'GET', '/api/flight-recorder/list', '/api/flight-recorder/list')).body);
+    expect(aiList).toContain(AI_DUMP);
+    expect(aiList).toContain(SERVER_DUMP); // untopiced: default topic only
+    expect(aiList).not.toContain(ENERGY_DUMP);
+    const energyList = await asTopic('energy', async () => names((await call(ADMIN, 'GET', '/api/flight-recorder/list', '/api/flight-recorder/list')).body));
+    expect(energyList).toEqual([ENERGY_DUMP]);
+  });
+
+  it('download and view under the wrong topic are identical to a missing file: status, body', async () => {
+    const missingDl = await dl('server-flight-recorder-2099-01-01T00-00-00.000Z.jsonl');
+    const missingView = await view('server-flight-recorder-2099-01-01T00-00-00.000Z.jsonl');
+    expect(missingDl.status).toBe(404);
+    for (const [name, topic] of [[ENERGY_DUMP, 'ai-policy'], [AI_DUMP, 'energy'], [SERVER_DUMP, 'energy']] as const) {
+      const d = await asTopic(topic, () => dl(name));
+      const v = await asTopic(topic, () => view(name));
+      expect(d.status).toBe(missingDl.status);
+      expect(d.body).toBe(missingDl.body);
+      expect(v.status).toBe(missingView.status);
+      expect(v.body).toBe(missingView.body);
+    }
+  });
+
+  it('the dump of the request topic is still served', async () => {
+    expect((await dl(AI_DUMP)).status).toBe(200);
+    expect((await asTopic('energy', () => dl(ENERGY_DUMP))).status).toBe(200);
+    expect((await dl(SERVER_DUMP)).status).toBe(200); // untopiced, default topic
+  });
+
+  it('a new server dump is written with the request topic in its name, and then belongs to that topic only', async () => {
+    const r = await asTopic('energy', () => call(ADMIN, 'POST', '/api/flight-recorder/server-dump', '/api/flight-recorder/server-dump'));
+    expect(r.status).toBe(200);
+    const filename = (JSON.parse(r.body) as { filename: string }).filename;
+    try {
+      expect(filename).toMatch(/--topic-energy.jsonl$/);
+      expect((await asTopic('energy', () => dl(filename))).status).toBe(200);
+      expect((await dl(filename)).status).toBe(404);
+    } finally { fs.rmSync(path.join(dumpDir, filename), { force: true }); }
   });
 });

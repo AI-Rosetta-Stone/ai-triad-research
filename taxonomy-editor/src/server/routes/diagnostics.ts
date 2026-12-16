@@ -21,8 +21,8 @@ import type { ServerCtx } from './context.js';
 import { json, error, param } from '../httpKit.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { getStateRoot, getProjectRoot, STORAGE_MODE, isEmbeddingWorkerOffloadEnabled } from '../config.js';
-import { writeDump, isValidDumpId, readMergedDump, stampUploadedBy } from '../flightRecorderDumps.js';
-import { refuseDumpUpload, isForeignDump, currentDumpOwner } from './frDumpAccess.js';
+import { writeDump, isValidDumpId, readMergedDump, stampUploadedBy, legacyDumpFilename, legacyDumpTopic, dumpTopicVisible, type DumpTopicScope } from '../flightRecorderDumps.js';
+import { refuseDumpUpload, isForeignDump, currentDumpOwner, currentDumpScope } from './frDumpAccess.js';
 import { escapeForInlineScript } from '../flightRecorderViewer.js';
 import { requireAdminOrOperator } from './adminGate.js';
 import { requireFlightRecorderAccess, resolveDumpFile } from './flightRecorderAccess.js';
@@ -82,6 +82,27 @@ function checkTagSouls(
   }
 }
 
+/** t/3049, t/3067: auto-write the paired server FR dump for the requesting session (fail-CLOSED: anon/no-session gets no server dump). Never throws: a
+ *  failure is recorded and the client dump stands. t/2164 K3b: written under the same topic scope as the client half. Extracted from the dump route (t/1910 budget). */
+async function writePairedServerDump(serverRecorder: ServerCtx['serverRecorder'], dumpId: string, scope: DumpTopicScope): Promise<boolean> {
+  try {
+    const sessionBranch = getSessionBranchName();
+    if (sessionBranch === undefined) return false; // anon session: client-only dump
+    // Pino tee lines (appendServerLogs) are global and excluded from the session-scoped path to prevent cross-user log-line exposure.
+    const filteredNdjson = filterSessionEvents(serverRecorder.buildDump('manual').ndjson, sessionBranch);
+    await writeDump(getStateRoot(), 'server', dumpId, filteredNdjson, undefined, scope); // t/4372 (t/4264): class-A writable state, never getDataRoot()
+    return true;
+  } catch (serverErr) {
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'flight-recorder-dump', level: 'warn',
+      message: 'fr.auto_server_dump.failed',
+      data: { dumpId },
+      error: { name: (serverErr as Error).name ?? 'Error', message: String(serverErr) },
+    });
+    return false;
+  }
+}
+
 export function registerDiagnosticsRoutes(r: Router, ctx: ServerCtx): void {
   const { get, post, put, del } = r;
   const { serverRecorder, appendServerLogs } = ctx;
@@ -132,32 +153,17 @@ export function registerDiagnosticsRoutes(r: Router, ctx: ServerCtx): void {
       // legacy timestamped behavior.
       if (dumpId !== undefined) {
         // t/677 item 3: a bad dumpId, an over-cap anonymous upload, or a dumpId another session owns is refused here.
-        if (await refuseDumpUpload(req, res, dumpId, ndjson)) return;
+        // t/2164 K3b: the topic comes from the request context only; a body `topic` field is never read.
+        const scope = currentDumpScope(ctx.defaultTopicId);
+        if (await refuseDumpUpload(req, res, dumpId, ndjson, scope)) return;
         // t/903: stamp the uploader's identity classes into the stored header (after the size and ownership checks above).
-        const filePath = await writeDump(getStateRoot(), 'client', dumpId, stampUploadedBy(ndjson, frCallerContext()), currentDumpOwner()); // t/4372 (t/4264): class-A writable state, never getDataRoot()
+        const filePath = await writeDump(getStateRoot(), 'client', dumpId, stampUploadedBy(ndjson, frCallerContext()), currentDumpOwner(), scope); // t/4372 (t/4264): class-A writable state, never getDataRoot()
 
         // t/3049: auto-write paired server FR dump.
         // t/3067: filter ring buffer to requesting session (fail-CLOSED: anon/no-session
         // → no server dump). Pino tee lines (appendServerLogs) are global and excluded
         // from the session-scoped path to prevent cross-user log-line exposure.
-        let serverDumpWritten = false;
-        try {
-          const sessionBranch = getSessionBranchName();
-          if (sessionBranch !== undefined) {
-            const rawNdjson = serverRecorder.buildDump('manual').ndjson;
-            const filteredNdjson = filterSessionEvents(rawNdjson, sessionBranch);
-            await writeDump(getStateRoot(), 'server', dumpId, filteredNdjson); // t/4372 (t/4264): class-A writable state, never getDataRoot()
-            serverDumpWritten = true;
-          }
-          // sessionBranch undefined → fail-CLOSED: anon session gets client-only dump
-        } catch (serverErr) {
-          getGlobalRecorder()?.record({
-            type: 'system.error', component: 'flight-recorder-dump', level: 'warn',
-            message: 'fr.auto_server_dump.failed',
-            data: { dumpId },
-            error: { name: (serverErr as Error).name ?? 'Error', message: String(serverErr) },
-          });
-        }
+        const serverDumpWritten = await writePairedServerDump(serverRecorder, dumpId, scope);
 
         json(res, { filePath, filename: path.basename(filePath), dumpId, serverDumpWritten });
         return;
@@ -167,7 +173,7 @@ export function registerDiagnosticsRoutes(r: Router, ctx: ServerCtx): void {
       fs.mkdirSync(dumpDir, { recursive: true });
 
       const ts = new Date().toISOString().replace(/:/g, '-');
-      const filePath = path.join(dumpDir, `flight-recorder-${ts}.jsonl`);
+      const filePath = path.join(dumpDir, legacyDumpFilename(`flight-recorder-${ts}`, currentDumpScope(ctx.defaultTopicId).topicId)); // t/2164 K3b: the topic is part of the name
       fs.writeFileSync(filePath, ndjson, 'utf-8');
 
       // Retention: keep last 20 files, max 50 MB
@@ -204,7 +210,7 @@ export function registerDiagnosticsRoutes(r: Router, ctx: ServerCtx): void {
       const dumpDir = path.join(getStateRoot(), 'flight-recorder'); // t/2643: class-A writable state
       fs.mkdirSync(dumpDir, { recursive: true });
       const ts = new Date().toISOString().replace(/:/g, '-');
-      const filename = `server-flight-recorder-${ts}.jsonl`;
+      const filename = legacyDumpFilename(`server-flight-recorder-${ts}`, currentDumpScope(ctx.defaultTopicId).topicId); // t/2164 K3b: the topic is part of the name
       const filePath = path.join(dumpDir, filename);
       fs.writeFileSync(filePath, ndjson, 'utf-8');
       log.fr.info({ filePath }, 'Server dump written');
@@ -218,7 +224,8 @@ export function registerDiagnosticsRoutes(r: Router, ctx: ServerCtx): void {
   // merges headers/dictionaries/contexts; handles a single side gracefully.
   get('/api/flight-recorder/download-merged/:dumpId', async (req, res) => {
     const dumpId = param(req, 'dumpId', '/api/flight-recorder/download-merged/:dumpId');
-    if (!isValidDumpId(dumpId)) { error(res, 'dumpId must be a UUID-safe string', 400); return; }
+    // t/2164 K3b (Security p/93#469): an invalid dumpId is answered exactly like a missing one, so neither the id's shape nor another topic's dump can be probed.
+    const validDumpId = isValidDumpId(dumpId);
     // t/1064: local/Electron users are '_local' (never admin) — old blanket requireAdmin
     // gate 403'd them. Server dump stays excluded only for anonymous sessions (no branch).
     // t/3070: gate widened from isAdmin() to any authenticated session — the server-side
@@ -230,7 +237,8 @@ export function registerDiagnosticsRoutes(r: Router, ctx: ServerCtx): void {
     const serverOmissionReason = !includeServer ? serverOmissionReasonFor(isAnonymousRequest()) : undefined;
     try {
       // t/677 item 3: a dump another session uploaded reads exactly like a missing one (no existence oracle).
-      const merged = (await isForeignDump(dumpId)) ? null
+      const scope = currentDumpScope(ctx.defaultTopicId);
+      const merged = (!validDumpId || (await isForeignDump(dumpId, scope))) ? null
         : await readMergedDump(getStateRoot(), dumpId, { includeServer, serverOmissionReason, requestedBy: frCallerContext() }); // t/899: the downloader, server_source.requested_by // t/4372: must match the writeDump root above
       if (merged === null) {
         // Actionable, copy-pasteable diagnostics (ADR-001 shape) instead of a bare
@@ -292,7 +300,7 @@ export function registerDiagnosticsRoutes(r: Router, ctx: ServerCtx): void {
       const dumpDir = path.join(getStateRoot(), 'flight-recorder'); // t/2643: class-A writable state
       if (!fs.existsSync(dumpDir)) { json(res, { files: [] }); return; }
       const files = fs.readdirSync(dumpDir)
-        .filter(f => f.endsWith('.jsonl') && /^(server-)?flight-recorder-/.test(f))
+        .filter(f => f.endsWith('.jsonl') && /^(server-)?flight-recorder-/.test(f) && dumpTopicVisible(legacyDumpTopic(f), currentDumpScope(ctx.defaultTopicId)))
         .map(f => {
           const stat = fs.statSync(path.join(dumpDir, f));
           return { name: f, size: stat.size, modified: stat.mtime.toISOString() };
@@ -320,7 +328,8 @@ export function registerDiagnosticsRoutes(r: Router, ctx: ServerCtx): void {
       const dumpDir = path.join(getStateRoot(), 'flight-recorder'); // t/2643: class-A writable state
       const filePath = resolveDumpFile(dumpDir, filename);
       if (!filePath) { error(res, 'Invalid filename', 400); return; }
-      if (!fs.existsSync(filePath)) { error(res, 'File not found', 404); return; }
+      // t/2164 K3b: a dump under another topic (or an untopiced one under a non-default topic) reads exactly like a missing file.
+      if (!dumpTopicVisible(legacyDumpTopic(filename), currentDumpScope(ctx.defaultTopicId)) || !fs.existsSync(filePath)) { error(res, 'File not found', 404); return; }
       const content = fs.readFileSync(filePath, 'utf-8');
       res.writeHead(200, {
         'Content-Type': 'application/x-ndjson',
@@ -338,7 +347,8 @@ export function registerDiagnosticsRoutes(r: Router, ctx: ServerCtx): void {
       const dumpDir = path.join(getStateRoot(), 'flight-recorder'); // t/2643: class-A writable state
       const filePath = resolveDumpFile(dumpDir, filename);
       if (!filePath) { error(res, 'Invalid filename', 400); return; }
-      if (!fs.existsSync(filePath)) { error(res, 'File not found', 404); return; }
+      // t/2164 K3b: a dump under another topic (or an untopiced one under a non-default topic) reads exactly like a missing file.
+      if (!dumpTopicVisible(legacyDumpTopic(filename), currentDumpScope(ctx.defaultTopicId)) || !fs.existsSync(filePath)) { error(res, 'File not found', 404); return; }
 
       const viewerPath = path.join(getProjectRoot(), 'tools', 'flight-recorder-viewer.html');
       if (!fs.existsSync(viewerPath)) { error(res, 'Viewer HTML not found', 500); return; }

@@ -26,6 +26,7 @@ import { getStorageUserId, getCurrentUserId } from '../security/userContext.js';
 import { sanitizeUserText } from '../security/contentSanitizer.js';
 import { getRollbackStatus } from '../rollbackStatus.js';
 import { getErrorSummaryCached, type ErrorEntry } from '../errorAggregation.js';
+import { currentDumpScope, refuseDumpTopicConflict } from './frDumpAccess.js';
 import { writeDump, isValidDumpId } from '../flightRecorderDumps.js';
 import * as community from '../community/community.js';
 import { requireAdminOrOperator } from './adminGate.js';
@@ -254,8 +255,11 @@ export function registerAdminRoutes(r: Router, ctx: ServerCtx): void {
     try {
       const { dumpId } = (body ?? {}) as { dumpId?: string };
       if (!isValidDumpId(dumpId)) { error(res, 'dumpId must be a UUID-safe string', 400); return; }
+      // t/2164 K3b: the dump's topic is the request's (context only); a dumpId held by another topic is refused like one held by another session.
+      const scope = currentDumpScope(ctx.defaultTopicId);
+      if (await refuseDumpTopicConflict(res, dumpId, scope)) return;
       const ndjson = appendServerLogs(serverRecorder.buildDump('manual').ndjson);
-      const filePath = await writeDump(getStateRoot(), 'server', dumpId, ndjson); // t/4372 (t/4264): class-A writable state, never getDataRoot()
+      const filePath = await writeDump(getStateRoot(), 'server', dumpId, ndjson, undefined, scope); // t/4372 (t/4264): class-A writable state, never getDataRoot()
       log.fr.info({ filePath, dumpId }, 'Correlated server dump written');
       json(res, { ok: true, filename: path.basename(filePath), dumpId });
     } catch (err) {

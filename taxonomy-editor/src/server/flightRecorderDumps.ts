@@ -18,6 +18,8 @@ import { createHash } from 'crypto';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import { getConfig } from './runtimeConfig.js';
 import { getUserContentBackend } from './storage/fileIO.js';
+import { ActionableError } from '../../../lib/debate/errors.js';
+import { isTopicId } from '../../../lib/topic/topicId.js';
 
 export const MAX_DUMP_GROUPS = 20;
 export const MAX_DUMP_BYTES = 50 * 1024 * 1024;
@@ -33,6 +35,8 @@ export interface DumpIndexEntry {
   ts: number; client?: number; server?: number;
   /** t/677 item 3: who uploaded the client half, as dumpOwnerTag(storageUserId). Absent on dumps written before t/677. */
   owner?: string;
+  /** t/2164 K3b: the topic of the request that first wrote this dumpId, from the request context only. IMMUTABLE once set. Absent on dumps written before this: those are readable and writable under the default topic only. */
+  topic?: string;
 }
 
 /** t/677 item 3 (t/574 §3, SO t/579): the owner tag kept in the index for a dump's uploader: a short SHA-256 of the
@@ -46,6 +50,36 @@ export async function dumpOwnerOf(dataRoot: string, dumpId: string): Promise<str
   return (await readDumpIndex(dataRoot))[dumpId]?.owner;
 }
 export type DumpIndex = Record<string, DumpIndexEntry>;
+
+/** t/2164 K3b: the topic a dump request runs under (from the request context, validated) and the site's default topic. */
+export interface DumpTopicScope { topicId: string; defaultTopicId: string }
+
+/**
+ * May this request see (or write to) a dump stored under `stored`? A dump belongs to the topic it was first written under; one with NO stored topic
+ * (written before K3b, or with no index entry) belongs to nothing and is visible under the default topic ONLY (Security, p/93#469).
+ */
+export function dumpTopicVisible(stored: string | undefined, scope: DumpTopicScope): boolean {
+  return stored === undefined ? scope.topicId === scope.defaultTopicId : stored === scope.topicId;
+}
+
+/** The index entry for a dumpId, or undefined (no entry). */
+export async function dumpEntryOf(dataRoot: string, dumpId: string): Promise<DumpIndexEntry | undefined> {
+  const index = await readDumpIndex(dataRoot);
+  return Object.prototype.hasOwnProperty.call(index, dumpId) ? index[dumpId] : undefined;
+}
+
+/** Legacy file dumps (`flight-recorder/`, named by time) carry their topic in the name: `...--topic-<id>.jsonl`. */
+const LEGACY_TOPIC_SUFFIX = /--topic-([a-z0-9-]+).jsonl$/;
+
+export function legacyDumpFilename(baseWithoutExt: string, topicId: string): string {
+  return `${baseWithoutExt}--topic-${topicId}.jsonl`;
+}
+
+/** The topic a legacy dump filename records, or undefined (no suffix, or a suffix that is not a valid topic id). */
+export function legacyDumpTopic(filename: string): string | undefined {
+  const m = LEGACY_TOPIC_SUFFIX.exec(filename);
+  return m && isTopicId(m[1]) ? m[1] : undefined;
+}
 
 function indexPath(dataRoot: string): string {
   return path.join(dumpsDir(dataRoot), 'dumps-index.json');
@@ -165,10 +199,23 @@ function storageBackendLabel(backend: object): string {
  *  retention index, and prune. Returns the (logical) dump path. Async: the
  *  backend is blob-backed in production so dumps survive replica recycling and
  *  are readable from any replica (t/1350). */
-export async function writeDump(dataRoot: string, kind: 'client' | 'server', dumpId: string, ndjson: string, owner?: string): Promise<string> {
+export async function writeDump(dataRoot: string, kind: 'client' | 'server', dumpId: string, ndjson: string, owner?: string, scope?: DumpTopicScope): Promise<string> {
   const backend = getUserContentBackend();
   const filePath = path.join(dumpsDir(dataRoot), `${kind}-${dumpId}.jsonl`);
   const sizeBytes = Buffer.byteLength(ndjson, 'utf-8');
+  // t/2164 K3b: a dump's topic is IMMUTABLE once its entry exists. A write under another topic is refused BEFORE anything is written, even for the
+  // same owner, so nobody can move or overwrite a dump across topics. The routes pass the request's scope; a caller that omits it writes an untopiced dump.
+  const existing = scope ? await dumpEntryOf(dataRoot, dumpId) : undefined;
+  if (scope && existing && !dumpTopicVisible(existing.topic, scope)) {
+    throw new ActionableError({
+      goal: 'Write a flight-recorder dump',
+      problem: 'this dumpId is already in use',
+      location: 'flightRecorderDumps.writeDump',
+      nextSteps: ['Use a fresh dumpId.'],
+      code: 'dump_topic_mismatch',
+      httpStatus: 409,
+    });
+  }
   await backend.writeFile(filePath, ndjson);
 
   // t/1352: record where the dump landed (which backend) so storage-related dump
@@ -187,6 +234,7 @@ export async function writeDump(dataRoot: string, kind: 'client' | 'server', dum
   entry.ts = Date.now();
   entry[kind] = sizeBytes;
   if (kind === 'client' && owner && !entry.owner) entry.owner = owner; // t/677 item 3: first uploader owns the dumpId
+  if (scope && entry.topic === undefined) entry.topic = scope.topicId; // t/2164 K3b: the first write under a request fixes the topic; it never changes
   index[dumpId] = entry;
   await pruneDumps(dataRoot, index); // prunes + persists the updated index
   return filePath;
