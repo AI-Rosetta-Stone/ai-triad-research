@@ -432,6 +432,7 @@ const serverCtx: ServerCtx = {
   invalidateConflictsCache,
   serverVersion: SERVER_VERSION,
   serverStartTime: SERVER_START_TIME,
+  topicReadiness,
   broadcastEvent,
   emitToUser,
   topic: topicResolver,

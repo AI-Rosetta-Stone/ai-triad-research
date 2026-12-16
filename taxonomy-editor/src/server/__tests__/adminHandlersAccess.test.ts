@@ -9,7 +9,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { IncomingMessage, ServerResponse } from 'http';
 
-const h = vi.hoisted(() => ({ reads: [] as string[] }));
+const h = vi.hoisted(() => ({ reads: [] as string[], topics: [] as unknown[] }));
 
 vi.mock('../logger.js', () => {
   const l = () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() });
@@ -50,6 +50,7 @@ const LOCAL_ID = deriveStorageUserId('_local', '_local');
 const saved = { admins: process.env.ADMIN_USERS, auth: process.env.AUTH_DISABLED, web: process.env.WEBSITE_AUTH_ENABLED };
 beforeEach(() => {
   h.reads.length = 0;
+  h.topics = [];
   process.env.ADMIN_USERS = 'github:1';
   process.env.WEBSITE_AUTH_ENABLED = 'true';
   delete process.env.AUTH_DISABLED;
@@ -67,6 +68,7 @@ function routes(): Record<string, Handler> {
   const ctx = {
     serverRecorder: { buildDump: () => ({ ndjson: '' }), record: vi.fn() },
     appendServerLogs: (s: string) => s, ensureSessionBranch: vi.fn(async () => undefined), broadcastEvent: vi.fn(),
+    topicReadiness: { snapshot: () => h.topics },
   } as never;
   registerAdminRoutes(router, ctx);
   registerSessionRoutes(router, ctx);
@@ -151,5 +153,35 @@ describe('t/592: analytics/engagement is admin-only except a signed-in caller\'s
     const r = await get(ADMIN, 'admin', '/api/analytics/engagement', eng(''));
     expect(r.status).toBe(200);
     expect(JSON.parse(r.body)).toHaveProperty('users');
+  });
+});
+
+describe('t/2163 D3: the admin health view reports each topic', () => {
+  const TOPICS = [
+    { topicId: 'ai-policy', isDefault: true, readiness: { state: 'ready', attempts: 0, nextTryAt: 0 } },
+    { topicId: 'energy', isDefault: false, readiness: { state: 'failed', reason: 'manifest invalid at the data root', attempts: 2, nextTryAt: Date.UTC(2026, 11, 16, 6, 0, 0) } },
+  ];
+  it('an admin gets every topic, default first, with state, attempts, the failure text and the next try', async () => {
+    h.topics = TOPICS;
+    const r = await get(ADMIN, 'admin', '/api/admin/health', '/api/admin/health');
+    expect(r.status).toBe(200);
+    expect((JSON.parse(r.body) as { topics: unknown }).topics).toEqual([
+      { topicId: 'ai-policy', isDefault: true, state: 'ready', attempts: 0 },
+      { topicId: 'energy', isDefault: false, state: 'failed', reason: 'manifest invalid at the data root', attempts: 2, nextTryAt: '2026-12-16T06:00:00.000Z' },
+    ]);
+  });
+  it('a signed-in non-admin and an anonymous caller get 403 and never see a topic or a failure text', async () => {
+    h.topics = TOPICS;
+    for (const [user, who] of [[ANON, 'anon'], [MEMBER, 'member']] as const) {
+      const r = await get(user, who, '/api/admin/health', '/api/admin/health');
+      expect(r.status).toBe(403);
+      expect(r.body).not.toContain('manifest invalid');
+      expect(r.body).not.toContain('energy');
+    }
+  });
+  it('with one topic the view is the default topic alone', async () => {
+    h.topics = [TOPICS[0]];
+    const r = await get(ADMIN, 'admin', '/api/admin/health', '/api/admin/health');
+    expect((JSON.parse(r.body) as { topics: unknown[] }).topics).toHaveLength(1);
   });
 });
