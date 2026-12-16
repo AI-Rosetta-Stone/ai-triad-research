@@ -279,7 +279,7 @@ async function search(deps: PickDeps, terms: string[]): Promise<{ candidates: Ca
   return candidates.length === 0 ? { none: true } : { candidates };
 }
 
-export type LeadImageQueryStep = 'all-terms' | 'two-terms' | 'node-labels';
+export type LeadImageQueryStep = 'all-terms' | 'two-terms' | 'node-labels' | 'phrase';
 export interface LeadImageQuery { step: LeadImageQueryStep; terms: string[] }
 const MAX_NODE_LABEL_STEPS = 2;
 /** Hard cap on Openverse searches for one debate (TL t/2364): the cascade is cut here, later steps (node labels first) are dropped. */
@@ -296,7 +296,9 @@ function bySpecificity(terms: readonly string[]): string[] {
  * There is NO single-term step: measured on the 30 published titles (t/2364) it picked 25 of 26 images and about 7 of 10 were unrelated ('Legally Blonde The Musical'
  * for a liability debate); no picture beats a wrong one. Abstract titles are for the phrase query (D-188).
  */
-export function leadImageQueryCascade(title: string, nodeLabels: readonly string[] = []): LeadImageQuery[] {
+export function leadImageQueryCascade(title: string, nodeLabels: readonly string[] = [], phrases: readonly string[] = []): LeadImageQuery[] {
+  // D-188: with phrases the title is not searched again (the caller already had no match from it): each phrase is one query, all its words, no single-term fallback.
+  if (phrases.length > 0) return phrases.flatMap(ph => { const ts = leadImageQueryTerms(ph); return ts.length >= 2 ? [{ step: 'phrase' as const, terms: ts }] : []; }).slice(0, MAX_SEARCHES_PER_PICK);
   const terms = leadImageQueryTerms(title);
   const out: LeadImageQuery[] = [];
   const seen = new Set<string>();
@@ -320,12 +322,13 @@ export interface PickOutcome extends PickResult { step?: LeadImageQueryStep; /**
 /**
  * Pick, download and store the lead image of the debate `debateId` titled `title`. Idempotence is the caller's: do not call this for a debate that already has a
  * `lead_image` or a `lead_image_attempt`. Never throws: every failure is an attempt outcome and one `warn`.
+ * `phrases` (optional, D-188): model-written photographable phrases; when given, ONLY they are searched (each phrase one query of 2+ words).
  * `nodeLabels` (optional): labels of the debate's top taxonomy nodes, the last resort when no title query finds a candidate.
  */
-export async function pickAndStoreLeadImage(deps: PickDeps, input: { debateId: string; title: string; nodeLabels?: readonly string[] }): Promise<PickOutcome> {
+export async function pickAndStoreLeadImage(deps: PickDeps, input: { debateId: string; title: string; nodeLabels?: readonly string[]; phrases?: readonly string[] }): Promise<PickOutcome> {
   const now = deps.now ?? (() => new Date());
   const at = () => now().toISOString();
-  const cascade = leadImageQueryCascade(input.title, input.nodeLabels);
+  const cascade = leadImageQueryCascade(input.title, input.nodeLabels, input.phrases);
   let query = (cascade[0]?.terms ?? []).join(' ');
   let searches = 0;
   const fail = (problem: string): PickOutcome => { deps.warn?.(`Lead image: ${problem}`); return { attempt: { at: at(), outcome: 'fetch-failed', query }, searches }; };
