@@ -19,14 +19,14 @@ const LINES = CI.split('\n');
 
 /** Each FLIPPED taxonomy name -> the ci.yml JOB that carries its enforcing step(s). */
 const CARRIER = {
-  'quality-gates': 'advisory-checks',          // KNOWN GAP (t/2317): its step hard-fails advisory-checks, which is deliberately outside needs
+  'quality-gates': 'fast-checks',              // t/2317: moved from advisory-checks (deliberately outside needs) into the gated fast-checks
   'doc-accuracy': 'doc-accuracy',
   'license-notices': 'test-electron',          // the staleness step runs in the taxonomy-editor leg of the test-electron matrix
   'test-electron': 'test-electron',
   'merge-queue-f4-shim-test': 'fast-checks',   // folded into fast-checks (t/704)
 };
 /** Names allowed to be missing from ci-gate's needs, with the ticket that closes the gap. Delete the entry when the gap is closed (the test below insists). */
-const KNOWN_GAPS = { 'quality-gates': 't/2317' };
+const KNOWN_GAPS = {};   // t/2317 closed the last one (quality-gates)
 
 function flippedNames() {
   const start = LINES.findIndex((l) => l.startsWith('# FLIPPED'));
@@ -56,6 +56,16 @@ test('t/2313: every FLIPPED item\'s carrier job is in ci-gate\'s needs, except t
     if (KNOWN_GAPS[name]) continue;
     assert.ok(needs.includes(job), `${name} is listed as ENFORCING but its job "${job}" is not in ci-gate's needs, so nothing reads its result`);
   }
+});
+
+test('t/2317: the quality-gates step runs in fast-checks (read by ci-gate) as a HARD step, and no longer in advisory-checks (read by nothing)', () => {
+  const fast = jobText('fast-checks');
+  const i = fast.indexOf('id: quality-gates');
+  assert.ok(i >= 0, 'quality-gates must be a step of fast-checks');
+  const next = fast.indexOf('\n      - ', i);
+  assert.doesNotMatch(fast.slice(i, next < 0 ? undefined : next), /continue-on-error/, 'a soft quality-gates step would not fail the job');
+  assert.doesNotMatch(jobText('advisory-checks'), /id: quality-gates/);
+  assert.ok(gateNeeds().includes('fast-checks'));
 });
 
 test('t/2313: a KNOWN GAP is still a gap: when its job joins needs, this entry must be deleted (a stale exception hides the next regression)', () => {

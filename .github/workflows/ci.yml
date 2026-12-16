@@ -4545,7 +4545,7 @@ jobs:
             echo "::warning::t/314: could not read GET /rate_limit, so no rate-limit snapshot for this job (${out:-no output})."
           fi
 
-  # ── fast-checks: nine sub-30-second GATING checks in ONE job (t/704, t/512) ──
+  # ── fast-checks: ten sub-30-second GATING checks in ONE job (t/704, t/512) ──
   # Each was its own job; a run created 44 to 59 jobs against a limit of about 60 (t/512). Folded here, each check keeps its own step with an `id`, its OLD
   # path condition (kept as the step's `if:`, `always() &&` so a failing step never stops the later ones), and its old commands. The LAST step runs
   # operations/devops/fold-checks-verdict.mjs: it writes a per-check table to the step summary and fails this job if any blocking check failed, and on
@@ -4592,6 +4592,23 @@ jobs:
         id: test-electron-matrix-membership
         if: always() && !cancelled()
         run: node .github/scripts/test-electron-matrix-membership.mjs
+
+      # ── Quality gates: 5MB byte-guard + CSS LOC ceiling (t/1292, B-408; ADR-007) ──
+      # ENFORCING (t/1692): .ts/.tsx LOC is now owned by ESLint max-lines, co-located
+      # in the eslint configs. This gate keeps only what ESLint can't: the 5MB
+      # byte-guard, the styles.css ceiling (CSS isn't linted by the TS configs), and
+      # tsc error ceilings. continue-on-error removed so the retained guards hard-fail.
+      # t/2317: MOVED here from advisory-checks. It was marked ENFORCING there, but advisory-checks is
+      # deliberately outside ci-gate's needs (t/704), so its failure was read by nothing. fast-checks is
+      # gated, has the same fetch-depth 0 checkout and Node, and this script only reads git history.
+      # NOTE: check-quality-gates.sh still prints ::warning:: lines, but exit 1 fails
+      # the job regardless; a cosmetic ::warning::->::error:: flip in that
+      # PowerShell-owned script is a tracked fast-follow (t/1692).
+
+      - name: Check quality gates
+        id: quality-gates
+        if: always() && !cancelled()
+        run: bash scripts/check-quality-gates.sh
 
       # ── dependency-coverage: build-path coverage check (t/2077) ────────────────
       # Parses taxonomy-editor/Dockerfile to derive which local packages are compiled
@@ -4739,8 +4756,8 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
         run: node operations/devops/fold-checks-verdict.mjs fast-checks
 
-  # ── advisory-checks: six NON-gating checks in ONE job (t/704, t/512) ──
-  # The six jobs that were never in ci-gate's needs, folded the same way as fast-checks and for the same reason (job slots), but kept in their OWN job so a
+  # ── advisory-checks: five NON-gating checks in ONE job (t/704, t/512) ──
+  # The five jobs that were never in ci-gate's needs, folded the same way as fast-checks and for the same reason (job slots), but kept in their OWN job so a
   # non-gating failure can never colour the gating one. NOT in ci-gate's needs: nothing here becomes blocking. commit-hygiene and ci-filter-coverage were
   # continue-on-error; they stay so (soft in the verdict table). The old comments of each folded job follow, above its step(s).
   advisory-checks:
@@ -4761,19 +4778,7 @@ jobs:
         with:
           node-version: '26'  # these ran on the runner's Node; one pinned Node for the job (t/704)
 
-      # ── Quality gates: 5MB byte-guard + CSS LOC ceiling (t/1292, B-408; ADR-007) ──
-      # ENFORCING (t/1692): .ts/.tsx LOC is now owned by ESLint max-lines, co-located
-      # in the eslint configs. This gate keeps only what ESLint can't: the 5MB
-      # byte-guard, the styles.css ceiling (CSS isn't linted by the TS configs), and
-      # tsc error ceilings. continue-on-error removed so the retained guards hard-fail.
-      # NOTE: check-quality-gates.sh still prints ::warning:: lines, but exit 1 fails
-      # the job regardless; a cosmetic ::warning::->::error:: flip in that
-      # PowerShell-owned script is a tracked fast-follow (t/1692).
-
-      - name: Check quality gates
-        id: quality-gates
-        if: always() && !cancelled()
-        run: bash scripts/check-quality-gates.sh
+      # (quality-gates moved to fast-checks, the gated job: t/2317. It was ENFORCING here but advisory-checks is deliberately outside ci-gate's needs, so nothing read it.)
 
       # ── Commit hygiene: flags anonymous / undersized commit subjects (t/1319) ──
       # Annotation-only by design — never flips (t/1319). Visibility, not friction.
