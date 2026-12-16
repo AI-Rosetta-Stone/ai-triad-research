@@ -36,6 +36,22 @@ States:
 - No citations at all: the button reads `Sources (0)` with `aria-disabled="true"`, stays focusable and does nothing when pressed; the reason `No sources are cited in this debate` is visible muted text beside it (`--text-xs`, `--text-secondary`) and is also its `aria-describedby`. A native `disabled` is not used: it is not focusable and its title is not read by keyboard or touch. The button is not hidden, so the reader learns the feature exists.
 - Metadata fetch failed for a row: the row keeps its title, with `Details could not be loaded.` and a Retry button (the `FactSourceCard` rule); never shown as "no source".
 
+## 2b. A cited title in the text is a link (PI request, 2026-12-16; debate 220842bf)
+
+Problem: today a title becomes a link only when the statement is generated, and only if the debate had a document-title map with a URL. A debate without one (69% of the evidence debates sampled) shows the cited title as plain text, as in a statement that names a paper in single quotes with no way to open it.
+
+Rule, at display time, on every statement body that shows model text (statement, brief points, claim): a title of a document in this debate's offered or cited set (section 0) that appears in the text is rendered as a link-like button, in `--accent-text` with an underline on hover and focus, the same look as the existing citation links. It opens that document's source card (the `FactSourceCard` actions: **Open document** when a URL is stored, **Search for it** when not, with the footer note). The text itself is unchanged: the quotes and the words stay as written, only the title span becomes the button.
+
+- First match per document per statement, case-insensitive, titles of 5 or more characters, as the generation-time linker does. A span the text already links (a markdown link to a URL) is left alone; the existing link wins.
+- The URL comes from the document's metadata as the source card already resolves it (`ai-triad-sources` metadata, often empty). No URL is invented. With no URL the button still opens the card, whose action is the search; the title is therefore never a dead word.
+- Only titles we hold are linked. An id-like title (section 0) is not linked in running text: a document id is not a phrase a reader would recognise. A phrase the model paraphrased is not linked.
+- Glossary term marks keep their own look (dotted underline). If a title is also a glossary term, the glossary mark yields and the source button shows; the term stays reachable in the Terms section.
+- Not applied to shared or community debates when no document set exists for them (section 0): there nothing is linked, as today.
+- 390 px: the button is inline text, so its tap area is the text line height; to meet 44 px the card it opens is reachable from the statement's Sources line (section 1), which is the 44 px path. Keyboard: Tab reaches each title button in reading order; Enter or Space opens the card; Esc closes it and returns focus to the title.
+- Accessible name: the title text itself, with `aria-haspopup="true"` and `aria-expanded`.
+
+Build note: one pure function (`linkTitlesInText`, in `sourcesOfferedCited.ts`'s family) returns the text split into plain spans and title spans from the offered documents; the statement renderer maps it. Tests: quotes kept; case-insensitive; metacharacters in a title; existing markdown link untouched; id-like title not linked; same title twice links the first only; glossary overlap; no document set returns the text unchanged.
+
 ## 3. Audience rule
 
 For the `general_public` audience:
@@ -71,4 +87,4 @@ For the `general_public` audience:
 
 ## 8. Review evidence (to attach)
 
-Mock or real shots at 1280 and 390: the statement line closed and open; a document with no title; the Sources panel with fact-check verdicts; the no-offered-data state; the `general_public` variant; light and one other theme. Design stamps the doc first; shots come with the build.
+Mock or real shots at 1280 and 390 (add: a cited title in running text as a button, with and without a stored URL): the statement line closed and open; a document with no title; the Sources panel with fact-check verdicts; the no-offered-data state; the `general_public` variant; light and one other theme. Design stamps the doc first; shots come with the build.
