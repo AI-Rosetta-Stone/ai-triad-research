@@ -9,9 +9,8 @@
  *    correcting his first rule): an id taken from the embeddings file itself always resolves in that file and could not catch what today's check exists for, a corpus
  *    that loads but is the wrong or stale one. Ready when at least one canary id resolves to a real vector. No constant in server code, no manifest field.
  *  - ABSENT file: today a missing file is 503 (`cache-absent`) and a deploy rolls back, so a topic whose entry does not SAY the file is optional is NOT ready:
- *    503 `embeddings-absent` (Platform Architect p/475#33, DevOps Lead). The site's topic entry will gain `embeddings: 'required' | 'optional'` (absent = required;
- *    t/2357, Shared Lib). Until that field exists every entry is `required`; the `optional` arm (200, `embeddings: 'absent'`, one WARN) is built and switched by
- *    `absentIsReady`, which the server passes as false.
+ *    503 `embeddings-absent` (Platform Architect p/475#33, DevOps Lead). The site's topic entry says `embeddings: 'required' | 'optional'` (absent = required, applied by
+ *    the parser, t/2357). Only `optional` makes an absent file ready (200, `embeddings: 'absent'`, one WARN); the server hands the DEFAULT topic's value to the holder.
  *  - PRESENT but unreadable, not JSON, not an embeddings envelope, empty, or whose canary does not resolve to a real 384-dim non-zero vector: NOT ready.
  *    Absent and broken never share an answer.
  *  - `/readyz` stays ONE answer, decided by the default topic; another topic's embeddings never change it.
@@ -84,14 +83,16 @@ export async function topicCanaryIds(
 export type BootEmbeddingsState = { kind: 'unset' } | EmbeddingsProbe;
 
 export interface BootEmbeddingsReadiness {
+  /** True only when the default topic's entry says `embeddings: 'optional'` (t/2357): then an ABSENT file is ready. Otherwise (`required`, the default) it is 503. */
+  readonly absentIsReady: boolean;
   get(): BootEmbeddingsState;
   set(next: BootEmbeddingsState): void;
 }
 
 /** The holder: an object, no module-level state (ADR-0004 rule 6). */
-export function createBootEmbeddingsReadiness(): BootEmbeddingsReadiness {
+export function createBootEmbeddingsReadiness(opts: { absentIsReady?: boolean } = {}): BootEmbeddingsReadiness {
   let state: BootEmbeddingsState = { kind: 'unset' };
-  return { get: () => state, set: (next) => { state = next; } };
+  return { absentIsReady: opts.absentIsReady === true, get: () => state, set: (next) => { state = next; } };
 }
 
 export interface BootEmbeddingsDeps {
@@ -114,13 +115,18 @@ export async function runBootEmbeddingsProbe(deps: BootEmbeddingsDeps): Promise<
   await deps.after.catch(() => undefined);
   try { probe = await probeEmbeddingsFile(await deps.embeddingsPath(), deps.read, await deps.canaryIds()); } catch { /* telemetry — silent by design: a path that cannot be built is the 'unreadable' state below */ probe = { kind: 'broken', reason: 'unreadable' }; }
   deps.holder.set(probe);
-  if (probe.kind === 'absent') deps.warn(`Topic '${deps.registry.defaultId}' has no embeddings file: /readyz reports not ready unless the topic entry marks embeddings optional (t/2357)`);
+  if (probe.kind === 'absent') {
+    deps.warn(deps.holder.absentIsReady
+      ? `Topic '${deps.registry.defaultId}' has no embeddings file: it is ready without embeddings, and similarity features are off until the embedder has run`
+      : `Topic '${deps.registry.defaultId}' embeddings file is missing and the entry requires it: not ready`);
+  }
   if (probe.kind === 'broken') deps.warn(`Topic '${deps.registry.defaultId}' embeddings file is present but not usable (${probe.reason}): /readyz reports not ready`);
 }
 
 /** What `/readyz` answers from the boot probe, or null to fall through to today's check (a derived list, or the probe has not finished). */
-export function readyzAnswerFromBootEmbeddings(holder: BootEmbeddingsReadiness | undefined, absentIsReady = false): { statusCode: number; body: Record<string, unknown> } | null {
+export function readyzAnswerFromBootEmbeddings(holder: BootEmbeddingsReadiness | undefined): { statusCode: number; body: Record<string, unknown> } | null {
   const state: BootEmbeddingsState = holder?.get() ?? { kind: 'unset' };
+  const absentIsReady = holder?.absentIsReady ?? false;
   switch (state.kind) {
     case 'unset': return null;
     case 'absent': return absentIsReady

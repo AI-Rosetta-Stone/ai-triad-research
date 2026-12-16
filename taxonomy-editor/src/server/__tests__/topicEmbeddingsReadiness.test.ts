@@ -57,8 +57,8 @@ describe('probeEmbeddingsFile', () => {
 });
 
 describe('runBootEmbeddingsProbe', () => {
-  const run = async (derived: boolean, read: ReadText) => {
-    const holder = createBootEmbeddingsReadiness(); const warn = vi.fn();
+  const run = async (derived: boolean, read: ReadText, optional = false) => {
+    const holder = createBootEmbeddingsReadiness({ absentIsReady: optional }); const warn = vi.fn();
     await runBootEmbeddingsProbe({ registry: { derived, defaultId: 'tidal-power' }, holder, embeddingsPath: async () => '/pack/taxonomy/data/embeddings.json', canaryIds: async () => ['a'], after: Promise.resolve(), read, warn });
     return { holder, warn };
   };
@@ -69,12 +69,19 @@ describe('runBootEmbeddingsProbe', () => {
     expect(read).not.toHaveBeenCalled();
     expect(warn).not.toHaveBeenCalled();
   });
-  it('an explicit list with no file: absent, ONE warn that names the topic and the optional rule', async () => {
+  it('a REQUIRED entry with no file: absent, ONE warn that names the topic and says it is not ready', async () => {
     const { holder, warn } = await run(false, readOf(null));
     expect(holder.get()).toEqual({ kind: 'absent' });
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls[0][0]).toContain('tidal-power');
-    expect(warn.mock.calls[0][0]).toContain('t/2357');
+    expect(warn.mock.calls[0][0]).toContain('requires it: not ready');
+  });
+  it('an OPTIONAL entry with no file: ONE warn that says it is ready without embeddings (Platform Architect p/475#38)', async () => {
+    const { holder, warn } = await run(false, readOf(null), true);
+    expect(holder.get()).toEqual({ kind: 'absent' });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toContain('ready without embeddings');
+    expect(warn.mock.calls[0][0]).not.toContain('not ready');
   });
   it('an explicit list with a good file: ready, no warn', async () => {
     const { holder, warn } = await run(false, readOf(file({ a: { vector: vec() } })));
@@ -145,8 +152,8 @@ describe('readyzAnswerFromBootEmbeddings', () => {
     expect(answer({ kind: 'absent' })).toEqual({ statusCode: 503, body: { status: 'warming', present: false, resolves: false, reason: 'embeddings-absent' } });
   });
   it('absent is 200 ready only when the topic is marked optional (the arm t/2357 will switch)', () => {
-    const h = createBootEmbeddingsReadiness(); h.set({ kind: 'absent' });
-    expect(readyzAnswerFromBootEmbeddings(h, true)).toEqual({ statusCode: 200, body: { status: 'ready', nodeCount: null, resolves: false, embeddings: 'absent' } });
+    const h = createBootEmbeddingsReadiness({ absentIsReady: true }); h.set({ kind: 'absent' });
+    expect(readyzAnswerFromBootEmbeddings(h)).toEqual({ statusCode: 200, body: { status: 'ready', nodeCount: null, resolves: false, embeddings: 'absent' } });
   });
   it('ready is 200 with the node count, the same body shape as today', () => {
     expect(answer({ kind: 'ready', canaryId: 'a', nodeCount: 3 })).toEqual({ statusCode: 200, body: { status: 'ready', nodeCount: 3, resolves: true } });
@@ -155,6 +162,52 @@ describe('readyzAnswerFromBootEmbeddings', () => {
     const b = answer({ kind: 'broken', reason: 'empty' });
     expect(b).toEqual({ statusCode: 503, body: { status: 'warming', present: true, resolves: false, reason: 'embeddings-empty' } });
     expect(b?.body.reason).not.toBe(answer({ kind: 'absent' })?.body.reason); // absent and broken keep their own reasons
+  });
+});
+
+describe('an absent file is ready ONLY when the default topic is marked optional (t/2357)', () => {
+  it('the holder carries the flag; the default is required, so an absent file is 503', () => {
+    expect(createBootEmbeddingsReadiness().absentIsReady).toBe(false);
+    expect(createBootEmbeddingsReadiness({ absentIsReady: false }).absentIsReady).toBe(false);
+    expect(createBootEmbeddingsReadiness({ absentIsReady: true }).absentIsReady).toBe(true);
+    const required = createBootEmbeddingsReadiness(); required.set({ kind: 'absent' });
+    expect(readyzAnswerFromBootEmbeddings(required)?.statusCode).toBe(503);
+  });
+  it('an optional holder answers 200 ready without embeddings for an absent file, and a broken file is 503 either way', () => {
+    const optional = createBootEmbeddingsReadiness({ absentIsReady: true }); optional.set({ kind: 'absent' });
+    expect(readyzAnswerFromBootEmbeddings(optional)).toEqual({ statusCode: 200, body: { status: 'ready', nodeCount: null, resolves: false, embeddings: 'absent' } });
+    optional.set({ kind: 'broken', reason: 'empty' });
+    expect(readyzAnswerFromBootEmbeddings(optional)?.statusCode).toBe(503);
+  });
+  it('server.ts hands the embeddings value of the DEFAULT topic to the holder', () => {
+    const src = fs.readFileSync(path.resolve(__dirname, '../server.ts'), 'utf-8');
+    expect(src).toMatch(/createBootEmbeddingsReadiness\(\{ absentIsReady: topicRegistry\.forTopic\(topicRegistry\.defaultId\)\.embeddings === 'optional' \}\)/);
+  });
+});
+
+describe('the two-pack fixture (Shared Lib #7655): pack-a has an embeddings file, pack-b has none', () => {
+  const PACKS = path.resolve(__dirname, '../../../../lib/topic/__fixtures__/two-pack');
+  const readFile: ReadText = async (p) => { try { return fs.readFileSync(p, 'utf-8'); } catch (err) { if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null; throw err; } };
+  const ctxOf = (pack: string, camp: string) => ({ current: async () => ({ campKeys: [camp], taxonomyFile: (k: string) => path.join(PACKS, pack, 'taxonomy', 'data', `${k}.json`) }) });
+  it('pack-a: the taxonomy canary ids resolve in its own embeddings file: ready', async () => {
+    const ids = await topicCanaryIds(ctxOf('pack-a', 'builder'), readFile, vi.fn());
+    expect(ids.length).toBeGreaterThan(0);
+    const probe = await probeEmbeddingsFile(path.join(PACKS, 'pack-a', 'taxonomy', 'data', 'embeddings.json'), readFile, ids);
+    expect(probe).toMatchObject({ kind: 'ready', nodeCount: 3 });
+  });
+  it('pack-a with ids of ANOTHER pack: not ready (a wrong corpus)', async () => {
+    const bIds = await topicCanaryIds(ctxOf('pack-b', 'broker'), readFile, vi.fn());
+    expect(bIds.length).toBeGreaterThan(0);
+    const probe = await probeEmbeddingsFile(path.join(PACKS, 'pack-a', 'taxonomy', 'data', 'embeddings.json'), readFile, bIds);
+    expect(probe).toEqual({ kind: 'broken', reason: 'canary-not-resolving' });
+  });
+  it('pack-b has no embeddings file: absent, which the default (required) reports as 503 and an optional topic as ready', async () => {
+    const probe = await probeEmbeddingsFile(path.join(PACKS, 'pack-b', 'taxonomy', 'data', 'embeddings.json'), readFile, ['x']);
+    expect(probe).toEqual({ kind: 'absent' });
+    const h = createBootEmbeddingsReadiness(); h.set(probe);
+    expect(readyzAnswerFromBootEmbeddings(h)?.statusCode).toBe(503);
+    const o = createBootEmbeddingsReadiness({ absentIsReady: true }); o.set(probe);
+    expect(readyzAnswerFromBootEmbeddings(o)?.statusCode).toBe(200);
   });
 });
 
