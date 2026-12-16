@@ -209,7 +209,7 @@ describe('runTurnPipeline post-draft: the citation scrub', () => {
     expect(logs()).toContain(`[pipeline] Citation scrub: removed 2 fabricated citation(s): ${scrub.removed.join(', ')}`);
     expect(postDraft(result)).toMatchObject({ citations_scrubbed: 2, scrubbed_citations: scrub.removed });
     const cr = diags(result, 'draft').at(-1)!.citation_resolution as Record<string, unknown>;
-    expect(cr).toMatchObject({ citations_fabricated: 2, fabrications: scrub.fabrications, scrub_original: stmt });
+    expect(cr).toMatchObject({ citations_extracted: 2, citations_matched: 0, citations_fabricated: 2, fabrications: scrub.fabrications, scrub_original: stmt });
     const orig = stmt.split('\n');
     const cleaned = scrub.cleanedDraft.split('\n');
     expect(cr.scrub_diff).toEqual({
@@ -320,6 +320,21 @@ describe('runTurnPipeline post-draft: evidence citation verification', () => {
     expect(logs()).toContain('[pipeline] Evidence utilization: 0/3 — debater did not cite any source documents from evidence brief');
   });
 
+  it('the title-prefix match counts only words over 3 characters, and needs at least 3 of them', async () => {
+    const idx: SourceEvidenceIndex = { [NODE]: { facts: [fact('qq-1', 'Open-weight releases cut inference prices by eighty percent')], keyPoints: [] } };
+    const titles = { 'qq-1': 'The Big AI Compute Report' } as unknown as TurnPipelineInput['docTitles'];
+    // Words over 3 characters: compute, report (2), so no prefix match; counting 3-letter words would give 'the big compute report'.
+    const result = await runTurnPipeline(makeBaseInput({ sourceEvidenceIndex: idx, docTitles: titles }), genWith([withStatement('As the big compute report says, costs fall.')]));
+    expect((evidenceWp(result).evidence_utilization as { cited_docs: unknown[] }).cited_docs).toEqual([]);
+  });
+
+  it('evidence whose entries carry no doc ids has a rate of 0, not NaN', async () => {
+    const idx: SourceEvidenceIndex = { [NODE]: { facts: [fact('', 'Open-weight releases cut inference prices by eighty percent')], keyPoints: [] } };
+    const result = await runTurnPipeline(makeBaseInput({ sourceEvidenceIndex: idx }), genWith([withStatement('Prices fell, as the evidence says.')]));
+    expect(evidenceWp(result).evidence_utilization).toEqual({ total_docs: 0, cited_docs: [], utilization_rate: 0 });
+    expect(logs()).toContain('[pipeline] Evidence utilization: 0/0 — debater did not cite any source documents from evidence brief');
+  });
+
   it('a frozen evidence block has no evidence diagnostic, so nothing is verified', async () => {
     const result = await runTurnPipeline(makeBaseInput({ sourceEvidenceIndex: INDEX, frozenEvidenceBlock: '\n\nFROZEN' }), genWith([withStatement('Alpha Report agrees.')]));
     expect(diags(result, 'evidence')).toEqual([]);
@@ -358,6 +373,14 @@ describe('runTurnPipeline post-draft: ungrounded claims', () => {
     ];
     expect(evidenceWp(result).ungrounded_claims).toEqual(expected);
     expect(logs()).toContain(`[pipeline] Ungrounded claims: 4 factual assertions not traceable to source corpus — ${expected.map((c) => c.claim.slice(0, 120)).join('; ')}`);
+  });
+
+  it('only sentences over 30 characters are checked', async () => {
+    const thirty = 'Big Labs Group found it cheap.';
+    const longer = 'Big Labs Group found it cheaper.';
+    expect([thirty.length, longer.length]).toEqual([30, 32]);
+    const result = await runTurnPipeline(makeBaseInput({ sourceEvidenceIndex: IDX }), genWith([withStatement(`${thirty} ${longer}`)]));
+    expect(evidenceWp(result).ungrounded_claims).toEqual([{ claim: longer, reason: REASON }]);
   });
 
   it('a statement with no specific assertions stores and logs nothing; without an evidence entry the claims are only logged', async () => {
