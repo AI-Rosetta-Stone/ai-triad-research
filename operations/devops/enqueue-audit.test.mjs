@@ -68,10 +68,11 @@ test('auditFile: %LOCALAPPDATA%/aitriad/enqueue-audit.jsonl, an env override for
 });
 
 test('parentCommandOf: reads the parent command line through an injected exec; any failure or a bad pid is null, never a throw', () => {
-  assert.equal(parentCommandOf(99, () => '  node enqueue-pr.mjs o/r 1 \n', 'win32'), 'node enqueue-pr.mjs o/r 1');
+  const winEnv = { SystemRoot: 'C:\\Windows' }; // the win32 arm needs SystemRoot (t/2115); a Linux runner has none, so pin it (t/2191)
+  assert.equal(parentCommandOf(99, () => '  node enqueue-pr.mjs o/r 1 \n', 'win32', winEnv), 'node enqueue-pr.mjs o/r 1');
   const seen = []; parentCommandOf(99, (cmd, args) => { seen.push([cmd, args.join(' ')]); return 'x'; }, 'linux');
   assert.deepEqual(seen, [['ps', '-o args= -p 99']]);
-  assert.equal(parentCommandOf(99, () => { throw new Error('nope'); }, 'win32'), null);
+  assert.equal(parentCommandOf(99, () => { throw new Error('nope'); }, 'win32', winEnv), null);
   assert.equal(parentCommandOf(0, () => 'x'), null); assert.equal(parentCommandOf(NaN, () => 'x'), null); assert.equal(parentCommandOf(-3, () => 'x'), null);
   assert.equal(parentCommandOf(99, () => '   ', 'linux'), null);
 });
