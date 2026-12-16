@@ -38,6 +38,10 @@ describe('labels', () => {
   it('cuts at the first clause or 8 words and keeps no id', () => {
     expect(groundLabel('The independent body that can stop the clock, and then some')).toBe('The independent body that can stop the clock');
     expect(groundLabel('One two three four five six seven eight nine ten')).toBe('One two three four five six seven eight');
+    // the cut never leaves a stop word at the end
+    expect(groundLabel('The independent body that can stop the clock and the arbiter')).toBe('The independent body that can stop the clock');
+    expect(groundLabel('An independent body that can stop the')).toBe('An independent body that can stop');
+    expect(groundLabel('The')).toBe('The');
   });
   it('makes a clashing label unique with a suffix', () => {
     const nodes = [n('AN-1', 'safetyist', 'Same words'), n('AN-2', 'safetyist', 'Same words'), n('AN-3', 'skeptic')];
@@ -51,6 +55,7 @@ describe('formatEstablishedGround', () => {
     expect(formatEstablishedGround({ points: [], dropped: 0 })).toBe('');
     const text = formatEstablishedGround(findEstablishedGround([n('AN-1', 'safetyist', 'The stopped clock'), n('AN-2', 'skeptic')], [sup('AN-2', 'AN-1')]));
     expect(text).toContain('GROUND SEVERAL CAMPS HAVE ACCEPTED SO FAR');
+    expect(text).toContain('Refer to these points by their labels in a clause');
     expect(text).toContain('You may reopen a point only by saying what changed.');
     expect(text).toContain('- The stopped clock (');
     expect(text).not.toMatch(/AN-\d/);

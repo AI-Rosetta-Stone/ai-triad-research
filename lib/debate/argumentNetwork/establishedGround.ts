@@ -10,7 +10,8 @@
  *       stated it counts as one, so the stater plus one other camp's support is enough), and
  *   (b) no LATER statement by any camp disputes it (an attack edge whose source is later than the last support removes it: a disputed point is not ground).
  * One camp restating its own point is NOT ground. Order: more camps first, then most recent; limit 15, the number dropped by the limit is reported.
- * The label is deterministic: the point's own text cut at its first clause or 8 words, unique within the debate; no node id appears in the visible text.
+ * The label is deterministic: the point's own text cut at its first clause or 8 words (never ending on a stop word), unique within the debate; no node id appears
+ * in the visible text. KNOWN LIMIT: support and attack edges come from the move annotations, whose accuracy is unmeasured; the t/2342 relations replace them once on main.
  */
 
 import { POVER_INFO, type SpeakerId } from '../types.js';
@@ -18,6 +19,8 @@ import { effectiveCamp } from './utils.js';
 
 export const ESTABLISHED_GROUND_LIMIT = 15;
 const LABEL_MAX_WORDS = 8;
+/** A label never ends on one of these (Comp-Linguist p/183#236: a cut at 8 words must not leave '...that can stop the'). */
+const TRAILING_STOP_WORDS = new Set(['the', 'a', 'an', 'of', 'to', 'and', 'or', 'that', 'which', 'who', 'for', 'in', 'on', 'with', 'by', 'at', 'is', 'are', 'be', 'as']);
 
 export interface GroundNode { id: string; text: string; speaker: string; steelman_of?: string; canonical_proposition?: string }
 export interface GroundEdge { source: string; target: string; type: string }
@@ -30,6 +33,7 @@ const orderOf = (id: string): number => { const m = /(\d+)$/.exec(id); return m 
 export function groundLabel(text: string): string {
   const firstClause = text.trim().split(/[,;:.!?—–(]/)[0] ?? '';
   const words = firstClause.trim().split(/\s+/).filter(Boolean).slice(0, LABEL_MAX_WORDS);
+  while (words.length > 1 && TRAILING_STOP_WORDS.has(words[words.length - 1].toLowerCase())) words.pop();
   return words.join(' ').replace(/[\s"'”’)]+$/, '');
 }
 
@@ -72,7 +76,7 @@ export function formatEstablishedGround(ground: EstablishedGround): string {
   return [
     '',
     '=== GROUND SEVERAL CAMPS HAVE ACCEPTED SO FAR ===',
-    'Refer to it by its label in a clause; spend your words on what you add or change. You may reopen a point only by saying what changed.',
+    'Refer to these points by their labels in a clause; spend your words on what you add or change. You may reopen a point only by saying what changed.',
     ...ground.points.map(p => `- ${p.label} (${p.camps.map(campName).join(', ')})`),
   ].join('\n');
 }
