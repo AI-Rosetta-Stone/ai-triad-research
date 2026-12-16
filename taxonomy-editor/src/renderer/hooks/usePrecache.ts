@@ -5,6 +5,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useOnlineStatus, useConnectionType } from './useOnlineStatus';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { withClientBuild } from '../bridge/clientBuild';
+import { pageTopic } from '../lib/siteAddress';
 
 const CACHE_NAME = 'taxonomy-pov-cache-v1';
 const STORAGE_MIN_BYTES = 200 * 1024 * 1024;
@@ -111,6 +112,11 @@ export function usePrecache(activePov?: string) {
     if (!isOnline || !shouldPrecache(connType)) return;
     if (hasRunRef.current) return;
     if (import.meta.env.VITE_TARGET !== 'web') return;
+    if (pageTopic() !== null) { // t/2177 S2: the list below is the default topic's three camp files; a topic page has its own, so it caches nothing (Platform Architect, t/2177#5)
+      hasRunRef.current = true;
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'precache', level: 'warn', message: 'Precache skipped: the page is under a topic prefix and the precache list is the default topic camp files', data: { topic: pageTopic() } });
+      return;
+    }
 
     hasRunRef.current = true;
     cancelledRef.current = false;

@@ -59,7 +59,7 @@ function beaconFlush(): void {
   if (buffer.length === 0) return;
   // sendBeacon cannot carry request headers, so these beacon posts have no X-Client-Build (t/1987); the 30 s flush above does.
   navigator.sendBeacon(
-    '/api/analytics/event',
+    pageAddress('/api/analytics/event'),
     new Blob([JSON.stringify({ events: buffer })], { type: 'application/json' }),
   );
   buffer = [];

@@ -1,52 +1,168 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/2177 S1 (Platform Architect, t/2177#5 S1 item 4): the ratchet. Every address the web client builds goes through `siteAddress` (renderer/lib/
-// siteAddress.ts). Until S2 and S3 move the callers, this test only stops the number of addresses built outside it from RISING: per file, the count
-// of string literals that start an API, WebSocket or auth address may not exceed the baseline, and no new file may appear. When a count falls the
-// test fails too, asking for the baseline to be lowered (so progress cannot be undone). It reaches zero at the end of S3 and is absolute then.
+// t/2177 S2-2 (Platform Architect, t/2177#14, #17): the one scanner over the renderer's request sinks, with two assertions that cannot drift apart because
+// they read the same call sites:
+//   A. ADDRESS: every request the web client makes takes its address from the helper (`pageAddress` / `siteAddress`, lib/siteAddress.ts), so a page under
+//      /t/<id>/ never sends an unprefixed request. Sinks: fetch(, navigator.sendBeacon(, window.open(, `location.href =`, `href=` attributes holding an
+//      address literal, new WebSocket( and new EventSource(.
+//   B. HEADER: every fetch to /api carries X-Client-Build (`withClientBuild`, t/1987), so the server can log which build is polling.
+// Replaces the S1 literal-count ratchet (a count of '/api/' literals, which the choke point made meaningless: the ~180 get('/api/...') arguments are
+// prefixed in resilientFetch) and the fetch pattern that lived in bridge/__tests__/clientBuildCoverage.test.ts.
+// A sink that must stay unprefixed is listed below WITH the reason. The list only shrinks: S3 removes the two WebSockets.
 
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'fs';
 import { join, resolve, relative, sep } from 'path';
-import baseline from './siteAddress.baseline.json';
 
 const RENDERER = resolve(__dirname, '..');
-const SELF = ['lib/siteAddress.ts'];
-const ADDRESS = /['"`]\/(?:api|ws|\.auth)\//g;
+const HELPER = /^\s*(?:pageAddress|siteAddress)\(/;
+const ADDRESS_LITERAL = /['"`]\/(?:api|ws|\.auth)\//;
+
+/** `file :: the first argument's text (trimmed, up to 60 chars)` -> why it is not built by the helper. */
+const ALLOWED: Record<string, string> = {
+  'hooks/usePrecache.ts :: url': 'the default topic\'s camp files; on a topic page usePrecache does not run at all (one WARN), so this address is never used there',
+  'hooks/usePrecache.ts :: caches.open': 'the Cache API store name is not an address',
+  'utils/recordingLazy.ts :: url': 'a dev-server module probe, tree-shaken out of production bundles (import.meta.hot only)',
+  'lib/flightRecorderInit.ts :: `${key}.map`': 'a static source map beside the bundle, served at /assets for every topic (the bundle base is /): not topic data',
+  'lib/trace.ts :: ENDPOINT': '/debug/events: a developer trace endpoint, not an /api address and not served per topic',
+  'components/taxonomy/PovTab.tsx :: \'/health\'': 'the site readiness probe, one answer for the site, not topic data (Platform Architect to confirm in S3)',
+  'components/settings/RuntimeConfigPanel.tsx :: ': 'a local useCallback named fetch (no arguments), not window.fetch',
+  'bootstrap.ts :: location.href': 'a HEAD freshness check of the own address of the page, already specific to the topic page',
+  'components/settings/GeminiOnboardingModal.tsx :: AI_STUDIO_URL': 'an external https address, not ours',
+  'bridge/web-bridge.ts :: url': 'an external https URL (the line above it tests for http(s) before opening)',
+  'bridge/web-bridge.ts :: new WebSocket `${location.protocol === \'https:\' ? \'wss:\' : \'ws:\'}//${location.host}/ws/events`': 'S3: the events socket and its per-topic filtering move together',
+  'bridge/web-bridge.ts :: new WebSocket `${protocol}//${location.host}/ws/terminal`': 'S3: the terminal socket',
+};
 
 function sourceFiles(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
-    if (name === 'node_modules' || name === '__tests__') continue;
-    const full = join(dir, name);
-    if (statSync(full).isDirectory()) sourceFiles(full, out);
-    else if (/\.(ts|tsx)$/.test(name) && !/\.(test|spec)\.tsx?$/.test(name)) out.push(full);
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) { if (name !== 'node_modules' && name !== '__tests__') sourceFiles(p, out); continue; }
+    if (/\.(ts|tsx)$/.test(name) && !/\.(test|spec)\./.test(name) && !name.endsWith('.d.ts')) out.push(p);
   }
   return out;
 }
 
-function counts(): Record<string, number> {
-  const out: Record<string, number> = {};
+/** Comments removed (a `fetch()` in prose is not a call). Only whole-line and trailing `//` comments after whitespace, and block comments: a `//` inside a URL string has no space before it. */
+export function stripComments(src: string): string {
+  return src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/[^\n]*/g, '$1');
+}
+
+export interface Call { kind: string; text: string; first: string }
+
+/** The first argument of a call text `name(...)`: up to the first top-level comma. */
+function firstArg(call: string, open: number): string {
+  let depth = 0; let inStr: string | null = null;
+  for (let i = open; i < call.length; i++) {
+    const c = call[i];
+    if (inStr) { if (c === '\\') i++; else if (c === inStr) inStr = null; continue; }
+    if (c === '"' || c === "'" || c === '`') { inStr = c; continue; }
+    if (c === '(' || c === '[' || c === '{') depth++;
+    else if (c === ')' || c === ']' || c === '}') { depth--; if (depth === 0) return call.slice(open + 1, i); }
+    else if (c === ',' && depth === 1) return call.slice(open + 1, i);
+  }
+  return call.slice(open + 1);
+}
+
+/** Each sink call in `src`: its kind, its whole text (to the matching paren) and its first argument. Exported for the self-checks. */
+export function sinkCalls(src: string): Call[] {
+  const calls: Call[] = [];
+  const re = /(?<![\w.])(fetch|new WebSocket|new EventSource)\(|navigator\.sendBeacon\(|window\.open\(|caches\.open\(/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(src))) {
+    const open = m.index + m[0].length - 1;
+    let depth = 0; let i = open; let inStr: string | null = null;
+    for (; i < src.length; i++) {
+      const c = src[i];
+      if (inStr) { if (c === '\\') i++; else if (c === inStr) inStr = null; continue; }
+      if (c === '"' || c === "'" || c === '`') { inStr = c; continue; }
+      if (c === '(') depth++;
+      else if (c === ')') { depth--; if (depth === 0) break; }
+    }
+    const text = src.slice(m.index, i + 1);
+    calls.push({ kind: m[1] ?? m[0].replace(/\($/, ''), text, first: firstArg(text, text.indexOf('(')).trim() });
+  }
+  return calls;
+}
+
+/** The `href=` attributes and `location.href =` assignments that hold an address literal directly (the helper form `href={pageAddress(...)}` does not match). */
+export function bareAddressAttributes(src: string): string[] {
+  const out: string[] = [];
+  for (const m of src.matchAll(/href=\{?\s*['"`]\/(?:api|ws|\.auth)\/[^\n]{0,60}/g)) out.push(m[0]);
+  for (const m of src.matchAll(/location\.href\s*=\s*[^;\n]{0,80}/g)) if (ADDRESS_LITERAL.test(m[0]) && !/=\s*(?:pageAddress|siteAddress)\(/.test(m[0])) out.push(m[0]);
+  return out;
+}
+
+const key = (rel: string, first: string): string => `${rel} :: ${first.replace(/\s+/g, ' ').slice(0, 140)}`;
+
+function scan(): { address: string[]; header: string[]; used: Set<string>; sinks: number } {
+  const address: string[] = []; const header: string[] = []; const used = new Set<string>(); let sinks = 0;
   for (const file of sourceFiles(RENDERER)) {
     const rel = relative(RENDERER, file).split(sep).join('/');
-    if (SELF.includes(rel)) continue;
-    const n = [...readFileSync(file, 'utf-8').matchAll(ADDRESS)].length;
-    if (n > 0) out[rel] = n;
+    const src = stripComments(readFileSync(file, 'utf-8'));
+    for (const call of sinkCalls(src)) {
+      sinks++;
+      const label = call.kind === 'new WebSocket' || call.kind === 'new EventSource' ? `${call.kind} ${call.first}` : call.first;
+      const k = key(rel, label);
+      const blankWindow = call.kind === 'window.open' && /^(?:''|""|'about:blank')$/.test(call.first); // a new empty window, not an address
+      const ok = blankWindow || HELPER.test(call.first) || (call.kind === 'window.open' && /\bpageAddress\(/.test(call.first)) || call.kind === 'caches.open' && ALLOWED[`${rel} :: caches.open`] !== undefined;
+      if (!ok) {
+        if (ALLOWED[k] !== undefined) used.add(k);
+        else if (call.kind === 'caches.open') address.push(`${rel}: caches.open (unlisted)`);
+        else address.push(`${rel}: ${call.kind}(${call.first.slice(0, 60)})`);
+      } else if (call.kind === 'caches.open') used.add(`${rel} :: caches.open`);
+      // B: the header, on every fetch whose address is an /api one (literal or built by the helper).
+      if (call.kind === 'fetch' && /\/api\//.test(call.first) && !call.text.includes('withClientBuild')) header.push(`${rel}: ${call.text.slice(0, 80).replace(/\s+/g, ' ')}`);
+    }
+    for (const a of bareAddressAttributes(src)) address.push(`${rel}: ${a.slice(0, 70)}`);
   }
-  return out;
+  return { address, header, used, sinks };
 }
 
-describe('addresses built outside siteAddress (t/2177 ratchet)', () => {
-  const now = counts();
-  const base = baseline as Record<string, number>;
-
-  it('no file builds more addresses than its baseline, and no new file builds any', () => {
-    const rose = Object.entries(now).filter(([f, n]) => n > (base[f] ?? 0)).map(([f, n]) => `${f}: ${base[f] ?? 0} -> ${n}`);
-    expect(rose, 'build the address with siteAddress(topic, path) from renderer/lib/siteAddress.ts').toEqual([]);
+describe('every renderer request sink takes its address from the helper (t/2177 S2-2, assertion A)', () => {
+  const r = scan();
+  it('no sink builds an address by hand, except the listed ones', () => {
+    expect(r.address, 'use pageAddress(\'/api/...\') from renderer/lib/siteAddress.ts, or list the sink in ALLOWED with the reason').toEqual([]);
   }, 60_000);
 
-  it('the baseline is tight: when a count falls, lower it in siteAddress.baseline.json', () => {
-    const fell = Object.entries(base).filter(([f, n]) => (now[f] ?? 0) < n).map(([f, n]) => `${f}: ${n} -> ${now[f] ?? 0}`);
-    expect(fell, 'lower these in siteAddress.baseline.json (the ratchet only turns one way)').toEqual([]);
+  it('every listed exception still exists (the list only shrinks)', () => {
+    const stale = Object.keys(ALLOWED).filter(k => !r.used.has(k));
+    expect(stale, 'remove these from ALLOWED').toEqual([]);
+  });
+
+  it('sees the sinks it should (guards against a pattern that matches nothing)', () => {
+    expect(r.sinks).toBeGreaterThanOrEqual(15);
+  });
+});
+
+describe('every renderer fetch to /api carries X-Client-Build (t/1987, assertion B)', () => {
+  it('no fetch to /api without withClientBuild', () => {
+    expect(scan().header).toEqual([]);
+  }, 60_000);
+});
+
+describe('the scanner itself', () => {
+  it('reads fetch, sendBeacon, window.open and the WebSocket constructors, with their first argument', () => {
+    const src = "fetch(pageAddress('/api/x'), withClientBuild({}));\nnavigator.sendBeacon('/api/b', blob);\nwindow.open(`/api/v/${f}`, '_blank');\nnew WebSocket(`${p}//h/ws/e`);\nfetch(url, { a: (1, 2) });";
+    const calls = sinkCalls(src);
+    expect(calls.map(c => c.kind)).toEqual(['fetch', 'navigator.sendBeacon', 'window.open', 'new WebSocket', 'fetch']);
+    expect(calls.map(c => c.first)).toEqual(["pageAddress('/api/x')", "'/api/b'", '`/api/v/${f}`', '`${p}//h/ws/e`', 'url']);
+    expect(HELPER.test(calls[0].first)).toBe(true);
+    expect(HELPER.test(calls[1].first)).toBe(false);
+  });
+
+  it('finds an address literal held directly in an href or a location assignment, and not the helper form', () => {
+    expect(bareAddressAttributes('<a href="/api/auth/fresh-login/github">x</a>')).toHaveLength(1);
+    expect(bareAddressAttributes('<a href={`/api/auth/fresh-login/${id}`}>x</a>')).toHaveLength(1);
+    expect(bareAddressAttributes("<a href={pageAddress('/api/auth/logout')}>x</a>")).toEqual([]);
+    expect(bareAddressAttributes('window.location.href = `/api/flight-recorder/view/${f}`;')).toHaveLength(1);
+    expect(bareAddressAttributes('window.location.href = pageAddress(`/api/flight-recorder/view/${f}`);')).toEqual([]);
+    expect(bareAddressAttributes('<a href="https://example.org/api/x">x</a>')).toEqual([]);
+  });
+
+  it('assertion B fires on a bare /api fetch', () => {
+    const [c] = sinkCalls("fetch(pageAddress('/api/x'), { method: 'POST' })");
+    expect(/\/api\//.test(c.first) && !c.text.includes('withClientBuild')).toBe(true);
   });
 });

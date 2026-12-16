@@ -16,6 +16,7 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { resolvePovMeta } from './opeds/povResolve';
 import { withClientBuild } from '../bridge/clientBuild';
 import './PublicOpEdIndexView.css';
+import { pageAddress } from '../lib/siteAddress';
 
 /** Contract owned by t/3481 (`GET /api/public/opeds`) — build to this interface. */
 export interface PublicOpEdIndexEntry {
@@ -62,7 +63,7 @@ export function PublicOpEdIndexView() {
     void (async () => {
       try {
         const res = await fetch(
-          '/api/public/opeds',
+          pageAddress('/api/public/opeds'),
           withClientBuild({ method: 'GET', credentials: 'omit', cache: 'no-store', signal: controller.signal }),
         );
         if (cancelled) return;

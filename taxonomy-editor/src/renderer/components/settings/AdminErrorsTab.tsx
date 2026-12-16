@@ -7,6 +7,7 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { gatedInterval } from '../../lib/pollGate';
 import { isAuthRefusalError } from '../../bridge/sourceAccess';
 import './AdminErrorsTab.css';
+import { pageAddress } from '../../lib/siteAddress';
 
 declare const __APP_VERSION__: string;
 
@@ -93,7 +94,7 @@ function RelatedDumps({ dumps }: { dumps: RelatedDumpList }) {
       {dumps.map(d => (
         <a
           key={d.dumpId}
-          href={`/api/admin/flight-recorder/merged?dumpId=${encodeURIComponent(d.dumpId)}`}
+          href={pageAddress(`/api/admin/flight-recorder/merged?dumpId=${encodeURIComponent(d.dumpId)}`)}
           target="_blank"
           rel="noopener noreferrer"
         >
