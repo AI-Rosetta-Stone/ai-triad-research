@@ -42,13 +42,21 @@ const record = (b: Buffer, over: Partial<LeadImage> = {}): LeadImage => ({
   blob_key: 'debate-deb1.lead.png', stored_at: '2026-12-16T00:00:00.000Z', ...over,
 });
 
+/** The submitter's STORED debate with a lead_image: the debate through the normal save, then the image record through the TRUSTED write (the normal save
+ *  always drops and re-carries the server-owned fields, so a client-side seed would lose it: ServerStorage 1e140c1ec). */
+async function storeDebateWithLeadImage(li: LeadImage): Promise<void> {
+  await as(ALICE, () => fileIO.saveDebateSession({ ...DEBATE }));
+  const stored = await as(ALICE, () => fileIO.loadDebateSession(DEBATE.id)) as { _saveVersion?: number }; // the version the file holds, not the number the save returned
+  await as(ALICE, () => fileIO.saveServerOwnedFields(DEBATE.id, { lead_image: li }, stored._saveVersion ?? 0));
+}
+
 describe('submit -> approve -> image published', () => {
   let uc: MemoryBackend;
   beforeEach(() => { uc = new MemoryBackend(); fileIO.setUserContentBackend(uc); });
 
   async function submitWithImage(): Promise<string> {
     const rec = await as(ALICE, () => storeOwnDebateLeadImage('deb1', { bytes: PNG, contentType: 'image/png', width: 800, height: 400 }));
-    await as(ALICE, () => fileIO.saveDebateSession({ ...DEBATE, lead_image: record(PNG, rec) })); // approval trusts the submitter's STORED debate, not the body (Debate Engine, t/2243 item 3)
+    await storeDebateWithLeadImage(record(PNG, rec)); // approval trusts the submitter's STORED debate, not the body (Debate Engine, t/2243 item 3)
     const { submissionId } = await as(ALICE, () => submitToCommunity('debate', { ...DEBATE, lead_image: record(PNG, rec) }));
     return submissionId;
   }
@@ -84,7 +92,7 @@ describe('submit -> approve -> image published', () => {
 
   it('a FORGED credit in the submission body is ignored: the published record is the stored one (real sha256, forged creator)', async () => {
     const rec = await as(ALICE, () => storeOwnDebateLeadImage('deb1', { bytes: PNG, contentType: 'image/png', width: 800, height: 400 }));
-    await as(ALICE, () => fileIO.saveDebateSession({ ...DEBATE, lead_image: { ...record(PNG, rec), creator: 'The real creator' } }));
+    await storeDebateWithLeadImage({ ...record(PNG, rec), creator: 'The real creator' });
     const { submissionId } = await as(ALICE, () => submitToCommunity('debate', { ...DEBATE, lead_image: { ...record(PNG, rec), creator: 'FORGED credit', title: 'FORGED' } }));
     const { communityId } = await as(ADMIN, () => approveSubmission(submissionId));
     const item = await loadCommunityItem('debates', communityId) as { lead_image?: { creator?: string } };
