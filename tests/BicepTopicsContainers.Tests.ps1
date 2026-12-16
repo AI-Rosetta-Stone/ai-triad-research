@@ -114,8 +114,12 @@ Describe 'main.bicep topic storage (t/2178 criterion 7)' {
 
         It 'deletes versions together with the base blob for the two delete ages, and base blobs never for the version-retention rules' {
             $script:Bicep | Should -Match "func topicDeleteRule\(env string, days int, prefixes string\[\]\) object\[\] => \[[\s\S]*?baseBlob: \{ delete: \{ daysAfterModificationGreaterThan: days \} \}[\s\S]*?version: \{ delete: \{ daysAfterCreationGreaterThan: days \} \}"
-            $script:Bicep | Should -Match "versionRetentionRules\('topics-prod', 30,"
-            $script:Bicep | Should -Match "versionRetentionRules\('topics-staging', 7,"
+            foreach ($env in 'prod', 'staging') {
+                $script:Bicep | Should -Match "versionRetentionRules\('topics-$env', 30,"
+                $script:Bicep | Should -Match "versionRetentionRules\('topics-$env', 7,"
+                $script:Bicep | Should -Match "topicDeleteRule\('topics-$env', 2,"
+                $script:Bicep | Should -Match "topicDeleteRule\('topics-$env', 30,"
+            }
         }
 
         It 'keeps the two abuse counters out of the topic rules (they stay site-wide in user-content)' {
