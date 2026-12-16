@@ -56,6 +56,8 @@ export interface EvidenceBrief {
   facts: SourceFact[];
   /** t/2330: the facts that cut against the opponent's last claim (a suffix of `facts`); empty when none were asked for or none exist. */
   contradicting: SourceFact[];
+  /** t/2330: the key points that oppose the opponent's last claim (a suffix of `keyPoints`); empty when none were asked for or none exist. */
+  contradictingKeyPoints: SourceKeyPoint[];
   keyPoints: SourceKeyPoint[];
   formattedBlock: string;
   nodesCovered: string[];
@@ -94,8 +96,9 @@ export interface DiverseEvidenceConfig {
   /** t/2329: the most a fact gets for matching `queryText` (reached at RELEVANCE_WORDS_CAP shared words). STIPULATED (about one specificity step), not measured. Default 0.4. */
   relevanceWeight: number;
   /**
-   * t/2330 (t/2328 B): the node ids the opponent's last statement rests on (its taxonomy_refs). With `maxContradicting` > 0, up to that many facts whose stored `doc_position` is 'disputes' on those nodes
-   * are added to the brief under their own heading. DOCUMENT-LEVEL stance toward the node, not sentence-level contradiction of what the opponent wrote; no model call.
+   * t/2330 (t/2328 B): the node ids the opponent's last statement rests on (its taxonomy_refs). With `maxContradicting` > 0, up to that many items that OPPOSE those nodes are added to the brief under their
+   * own heading: facts whose stored `doc_position` is 'disputes' first (none in today's index: 0 of 6065 carry it), then key points whose stored `stance` is opposed or strongly_opposed. The stance is the
+   * document's toward the NODE, not a contradiction of the sentence the opponent wrote; no model call.
    */
   opponentNodeIds?: string[];
   /** t/2330: how many contradicting facts to add (0 = none). Default 0 here; the turn stage passes DEFAULT_CONTRADICTING_FACTS on a turn that has an opponent. STIPULATED. */
@@ -437,9 +440,11 @@ export function retrieveSourceEvidence(
   const totalCandidates = deduped.length + uniqueKPs.length;
   const nodesCovered = [...nodeSet].filter(n => index[n]?.facts?.length || index[n]?.keyPoints?.length);
 
-  const contradicting = config.opponentNodeIds?.length ? pickContradictingFacts(config.opponentNodeIds, index, config.maxContradicting, selectedFacts, query) : [];
-  warnUntitledEvidence([...selectedFacts, ...contradicting, ...selectedKPs].map(x => x.doc_id), docTitles);
-  const formattedBlock = formatEvidenceBrief([...selectedFacts, ...contradicting], selectedKPs, docTitles, contradicting.length);
+  const opponentNodes = config.opponentNodeIds ?? [];
+  const contradicting = opponentNodes.length ? pickContradictingFacts(opponentNodes, index, config.maxContradicting, selectedFacts, query) : [];
+  const contradictingKeyPoints = opponentNodes.length ? pickOpposingKeyPoints(opponentNodes, index, config.maxContradicting - contradicting.length, selectedKPs, query) : [];
+  warnUntitledEvidence([...selectedFacts, ...contradicting, ...selectedKPs, ...contradictingKeyPoints].map(x => x.doc_id), docTitles);
+  const formattedBlock = formatEvidenceBrief([...selectedFacts, ...contradicting], [...selectedKPs, ...contradictingKeyPoints], docTitles, contradicting.length, contradictingKeyPoints.length);
 
   // Phase 3: Diagnostics
   const years = selectedFacts.map(f => extractYear(f.temporal_bound)).filter(Boolean) as string[];
@@ -456,7 +461,7 @@ export function retrieveSourceEvidence(
     ...(query ? { shared_words: { selected: selectedFacts.map(f => sharedWordCount(f.claim, query)), rejected: deduped.filter(f => !selectedFacts.includes(f)).map(f => sharedWordCount(f.claim, query)) } } : {}),
   };
 
-  return { facts: [...selectedFacts, ...contradicting], contradicting, keyPoints: selectedKPs, formattedBlock, nodesCovered, totalCandidates, diversity };
+  return { facts: [...selectedFacts, ...contradicting], contradicting, keyPoints: [...selectedKPs, ...contradictingKeyPoints], contradictingKeyPoints, formattedBlock, nodesCovered, totalCandidates, diversity };
 }
 
 /**
@@ -478,6 +483,31 @@ export function pickContradictingFacts(opponentNodeIds: readonly string[], index
     .sort((a, b) => (SPECIFICITY_RANK[b.f.specificity] ?? 0) - (SPECIFICITY_RANK[a.f.specificity] ?? 0) || relevanceOf(b.f.claim, query) - relevanceOf(a.f.claim, query) || a.i - b.i)
     .slice(0, max)
     .map(x => x.f);
+}
+
+/** The stored key-point stances that oppose a node. */
+const OPPOSING_STANCES: ReadonlySet<string> = new Set(['opposed', 'strongly_opposed']);
+
+/**
+ * t/2330: key points whose stored stance toward a node the opponent's last statement rests on is opposed or strongly_opposed, not already selected: strongly_opposed first, then the ones that share most
+ * words with the plan's argument, then stored order. The stance is the document's toward the NODE (what the real index records: 354 such key points on 145 nodes), not a check of the opponent's words.
+ */
+export function pickOpposingKeyPoints(opponentNodeIds: readonly string[], index: SourceEvidenceIndex, max: number, already: readonly SourceKeyPoint[], query: Set<string> | null): SourceKeyPoint[] {
+  if (max <= 0) return [];
+  const seen = new Set(already.map(k => `${k.doc_id} ${k.point}`));
+  const pool: SourceKeyPoint[] = [];
+  for (const nodeId of new Set(opponentNodeIds)) {
+    for (const k of index[nodeId]?.keyPoints ?? []) {
+      const key = `${k.doc_id} ${k.point}`;
+      if (OPPOSING_STANCES.has(k.stance) && !seen.has(key)) { seen.add(key); pool.push(k); }
+    }
+  }
+  const strength = (k: SourceKeyPoint): number => (k.stance === 'strongly_opposed' ? 1 : 0);
+  return pool
+    .map((k, i) => ({ k, i }))
+    .sort((a, b) => strength(b.k) - strength(a.k) || relevanceOf(b.k.point, query) - relevanceOf(a.k.point, query) || a.i - b.i)
+    .slice(0, max)
+    .map(x => x.k);
 }
 
 // ── Formatting ────────────────────────────────────────────
@@ -514,7 +544,7 @@ function formatSourceAttribution(meta: DocMeta): string {
   return `"${meta.title}"`;
 }
 
-function formatEvidenceBrief(facts: SourceFact[], keyPoints: SourceKeyPoint[], docTitles?: DocTitleMap | DocMetaMap, contradictingCount = 0): string {
+function formatEvidenceBrief(facts: SourceFact[], keyPoints: SourceKeyPoint[], docTitles?: DocTitleMap | DocMetaMap, contradictingCount = 0, contradictingKeyPointCount = 0): string {
   if (facts.length === 0 && keyPoints.length === 0) return '';
 
   const lines: string[] = ['=== AVAILABLE SOURCE EVIDENCE ==='];
@@ -529,7 +559,7 @@ function formatEvidenceBrief(facts: SourceFact[], keyPoints: SourceKeyPoint[], d
     const own = facts.length - contradictingCount;
     lines.push('Factual claims from the research corpus:');
     for (let i = 0; i < facts.length; i++) {
-      if (i === own && contradictingCount > 0) lines.push("Facts from the corpus that cut against the opponent's last claim (the document disputes the point it is filed under; use one to answer the claim, not as a verdict on the opponent's exact words):");
+      if (i === own && contradictingCount > 0) lines.push("Facts from the corpus that cut against the opponent's last claim (the document opposes the point it is filed under; use one to answer the claim, not as a verdict on the opponent's exact words):");
       const f = facts[i];
       const temporal = f.temporal_bound ? ` (${f.temporal_bound})` : '';
       const stance = f.doc_position ? ` [${f.doc_position}]` : '';
@@ -543,7 +573,9 @@ function formatEvidenceBrief(facts: SourceFact[], keyPoints: SourceKeyPoint[], d
 
   if (keyPoints.length > 0) {
     lines.push('Source document analysis:');
+    const ownKeyPoints = keyPoints.length - contradictingKeyPointCount;
     for (let i = 0; i < keyPoints.length; i++) {
+      if (i === ownKeyPoints && contradictingKeyPointCount > 0) lines.push("Source analysis that opposes the opponent's last claim (the document opposes the point it is filed under; use one to answer the claim, not as a verdict on the opponent's exact words):");
       const kp = keyPoints[i];
       const meta = resolveMeta(kp.doc_id, docTitles);
       // t/1129 (c): the quote comes first, the point after it, labelled as interpretive; [N] numbering is unchanged.

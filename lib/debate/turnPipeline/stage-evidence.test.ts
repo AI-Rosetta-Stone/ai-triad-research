@@ -2,7 +2,13 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/2329 + t/2330: what the evidence stage reads from the turn input: the budget, the plan's argument, and the opponent's nodes.
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+const h = vi.hoisted(() => ({ records: [] as Array<Record<string, unknown>> }));
+vi.mock('../../flight-recorder/index.js', () => ({
+  getGlobalRecorder: () => ({ record: (r: unknown) => { h.records.push(r as Record<string, unknown>); } }),
+}));
+
 import { evidenceStage, opponentNodeFields } from './stage-evidence.js';
 import { makeBaseInput, VALID_PLAN } from './__tests__/testHarness.js';
 import type { SourceEvidenceIndex } from '../evidenceFromSummaries.js';
@@ -27,8 +33,9 @@ const run = async (over: Record<string, unknown>, p = plan()) => {
 };
 const factLines = (block: string) => (block.match(/^\s+\[\d+\] "/gm) ?? []).length;
 
+beforeEach(() => { h.records.length = 0; vi.spyOn(console, 'log').mockImplementation(() => undefined); });
+
 describe('evidenceStage reads the budget from the turn input', () => {
-  vi.spyOn(console, 'log').mockImplementation(() => undefined);
   it('without one: 3 facts and 2 key points', async () => {
     const { block } = await run({});
     expect(factLines(block)).toBe(3);
@@ -62,6 +69,22 @@ describe('evidenceStage and the opponent (t/2330)', () => {
     expect(block).toContain("cut against the opponent's last claim");
     expect(block).toContain('Red teams elicited weapons advice');
     expect(ids.has('doc-7')).toBe(true); // its document is citable
+  });
+  it('on the index shape of today (no fact stance) the opposing key point is added, citable, and counted', async () => {
+    const idx: SourceEvidenceIndex = { ...INDEX, [THEIRS]: { facts: [fact(7, 'Frontier labs reported eleven misuse incidents', undefined as unknown as string)], keyPoints: [{ stance: 'strongly_opposed', pov: 'safetyist', point: 'Release pipelines skip independent audit', verbatim: 'q', doc_id: 'doc-9' }] } };
+    const ids = new Set<string>(); const diags: StageDiagnostics[] = [];
+    const block = await evidenceStage(makeBaseInput({ sourceEvidenceIndex: idx, opponentNodeIds: [THEIRS] }), plan(), ids, diags);
+    expect(block).toContain("Source analysis that opposes the opponent's last claim");
+    expect(block).toContain('Release pipelines skip independent audit');
+    expect(block).not.toContain('Facts from the corpus that cut against');
+    expect(ids.has('doc-9')).toBe(true);
+  });
+  it('the turn.evidence record counts the opposing items (the metric: rebuttal turns with at least one)', async () => {
+    const idx: SourceEvidenceIndex = { ...INDEX, [THEIRS]: { facts: [], keyPoints: [{ stance: 'opposed', pov: 'safetyist', point: 'Release pipelines skip independent audit', verbatim: 'q', doc_id: 'doc-9' }] } };
+    await evidenceStage(makeBaseInput({ sourceEvidenceIndex: idx, opponentNodeIds: [THEIRS] }), plan(), new Set(), []);
+    await evidenceStage(makeBaseInput({ sourceEvidenceIndex: idx }), plan(), new Set(), []);
+    const counts = h.records.filter((r) => r.type === 'turn.evidence').map((r) => (r.data as { contradicting_count: number }).contradicting_count);
+    expect(counts).toEqual([1, 0]);
   });
   it('contradictFacts 0 turns it off', async () => {
     const { block } = await run({ ...opp, contradictFacts: 0 });

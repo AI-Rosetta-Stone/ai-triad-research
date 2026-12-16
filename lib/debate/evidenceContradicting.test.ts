@@ -3,7 +3,7 @@
 
 // t/2330 (t/2328 B): a rebuttal turn's brief carries facts whose document DISPUTES a node the opponent's last statement rests on. Deterministic (the stored doc_position), no model call.
 import { describe, it, expect } from 'vitest';
-import { retrieveSourceEvidence, pickContradictingFacts, DEFAULT_CONTRADICTING_FACTS, type SourceEvidenceIndex, type SourceFact } from './evidenceFromSummaries.js';
+import { retrieveSourceEvidence, pickContradictingFacts, pickOpposingKeyPoints, DEFAULT_CONTRADICTING_FACTS, type SourceEvidenceIndex, type SourceFact, type SourceKeyPoint } from './evidenceFromSummaries.js';
 
 const MINE = 'acc-beliefs-001';
 const THEIRS = 'saf-beliefs-001';
@@ -69,5 +69,61 @@ describe('retrieveSourceEvidence with an opponent', () => {
   });
   it('the default count is 1', () => {
     expect(DEFAULT_CONTRADICTING_FACTS).toBe(1);
+  });
+});
+
+// ── the key-point path (the one that fires on today's index: no fact carries doc_position) ──
+
+const kpt = (n: number, stance: string, point: string): SourceKeyPoint => ({ stance, pov: 'safetyist', point, verbatim: `v${n}`, doc_id: `kdoc-${n}` });
+const KPI: SourceEvidenceIndex = {
+  [MINE]: { facts: [f(1, 'Open-weight releases cut inference prices by eighty percent', 'supports')], keyPoints: [kpt(10, 'aligned', 'Openness speeds diffusion of safety tooling')] },
+  [THEIRS]: { facts: [f(3, 'Frontier labs reported eleven misuse incidents', undefined)], keyPoints: [
+    kpt(1, 'aligned', 'Staged release lets labs learn'), kpt(2, 'opposed', 'Release pipelines skip independent audit'), kpt(3, 'strongly_opposed', 'A released model gave weapons uplift in red teaming'),
+    kpt(4, 'neutral', 'Reporting practice varies'), kpt(5, 'not_applicable', 'Unrelated'), kpt(6, 'opposed', 'Incident reporting is voluntary and incomplete'),
+  ] },
+};
+const pts = (r: { keyPoints: SourceKeyPoint[] }) => r.keyPoints.map(k => k.doc_id);
+
+describe('pickOpposingKeyPoints', () => {
+  it('only opposed and strongly_opposed, the strongly opposed first, then the plan-relevant, then stored order', () => {
+    expect(pickOpposingKeyPoints([THEIRS], KPI, 5, [], null).map(k => k.doc_id)).toEqual(['kdoc-3', 'kdoc-2', 'kdoc-6']);
+    expect(pickOpposingKeyPoints([THEIRS], KPI, 5, [], new Set(['incident', 'reporting'])).map(k => k.doc_id)).toEqual(['kdoc-3', 'kdoc-6', 'kdoc-2']);
+  });
+  it('honours the maximum (0 and negative mean none), skips ones already selected and a node listed twice', () => {
+    expect(pickOpposingKeyPoints([THEIRS], KPI, 1, [], null).map(k => k.doc_id)).toEqual(['kdoc-3']);
+    expect(pickOpposingKeyPoints([THEIRS], KPI, 0, [], null)).toEqual([]);
+    expect(pickOpposingKeyPoints([THEIRS], KPI, -1, [], null)).toEqual([]);
+    expect(pickOpposingKeyPoints([THEIRS, THEIRS], KPI, 5, [KPI[THEIRS].keyPoints[2]], null).map(k => k.doc_id)).toEqual(['kdoc-2', 'kdoc-6']);
+    expect(pickOpposingKeyPoints(['zzz-001'], KPI, 3, [], null)).toEqual([]);
+  });
+});
+
+describe('retrieveSourceEvidence: the opposing key point (today\'s index has no fact stance)', () => {
+  it('with one slot and no disputing fact, the strongest opposing key point is added under its own heading, after the own key points', () => {
+    const r = retrieveSourceEvidence([MINE], 'accelerationist', KPI, 3, 2, undefined, { opponentNodeIds: [THEIRS], maxContradicting: 1 });
+    expect(r.contradicting).toEqual([]);
+    expect(r.contradictingKeyPoints.map(k => k.doc_id)).toEqual(['kdoc-3']);
+    expect(pts(r)).toEqual(['kdoc-10', 'kdoc-3']);
+    const b = r.formattedBlock;
+    expect(b).toContain("Source analysis that opposes the opponent's last claim (the document opposes the point it is filed under; use one to answer the claim, not as a verdict on the opponent's exact words):");
+    expect(b.indexOf('Source document analysis:')).toBeLessThan(b.indexOf('Source analysis that opposes'));
+    expect(b.indexOf('Source analysis that opposes')).toBeLessThan(b.indexOf('A released model gave weapons uplift'));
+    expect(b).toContain('(safetyist, strongly_opposed)');
+  });
+  it('the slots are shared: a disputing fact takes the single slot, so no key point is added', () => {
+    const idx: SourceEvidenceIndex = { ...KPI, [THEIRS]: { ...KPI[THEIRS], facts: [f(5, 'Red teams elicited weapons advice', 'disputes')] } };
+    const r = retrieveSourceEvidence([MINE], 'accelerationist', idx, 3, 2, undefined, { opponentNodeIds: [THEIRS], maxContradicting: 1 });
+    expect(r.contradicting.map(x => x.label)).toEqual(['F5']);
+    expect(r.contradictingKeyPoints).toEqual([]);
+  });
+  it('with two slots and one disputing fact, the second slot is the opposing key point', () => {
+    const idx: SourceEvidenceIndex = { ...KPI, [THEIRS]: { ...KPI[THEIRS], facts: [f(5, 'Red teams elicited weapons advice', 'disputes')] } };
+    const r = retrieveSourceEvidence([MINE], 'accelerationist', idx, 3, 2, undefined, { opponentNodeIds: [THEIRS], maxContradicting: 2 });
+    expect(r.contradicting).toHaveLength(1);
+    expect(r.contradictingKeyPoints.map(k => k.doc_id)).toEqual(['kdoc-3']);
+  });
+  it('without opponent nodes, or with maxContradicting 0, no key point is added and there is no heading', () => {
+    expect(retrieveSourceEvidence([MINE], 'accelerationist', KPI, 3, 2).formattedBlock).not.toContain('opposes the opponent');
+    expect(retrieveSourceEvidence([MINE], 'accelerationist', KPI, 3, 2, undefined, { opponentNodeIds: [THEIRS], maxContradicting: 0 }).contradictingKeyPoints).toEqual([]);
   });
 });

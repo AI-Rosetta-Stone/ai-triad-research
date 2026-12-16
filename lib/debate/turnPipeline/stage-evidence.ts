@@ -57,7 +57,8 @@ function recordEvidence(input: TurnPipelineInput, evidenceBrief: EvidenceBrief):
       facts_count: evidenceBrief.facts.length,
       keypoints_count: evidenceBrief.keyPoints.length,
       candidate_pool: evidenceBrief.totalCandidates,
-      contradicting_count: evidenceBrief.contradicting.length,
+      // t/2330: rebuttal turns carrying at least one OPPOSING item (a fact whose document disputes the node, or a key point whose stance is opposed): the document's stance toward the node, not sentence-level contradiction. STIPULATED rule.
+      contradicting_count: evidenceBrief.contradicting.length + evidenceBrief.contradictingKeyPoints.length,
       ...(evidenceBrief.diversity ? {
         dedup_removed: evidenceBrief.diversity.dedup_removed,
         source_diversity: evidenceBrief.diversity.source_diversity,
