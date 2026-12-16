@@ -68,14 +68,14 @@ export function projectArgumentNetwork(value: unknown): Record<string, unknown> 
   };
 }
 
-/** Keys of a debate's `topic` object that are never public: `background` is owner-only by default, and `title_model` (t/2150: the model
- *  that drafted the title) is a model id, which no public debate item carries (Security t/1832#8). */
-const TOPIC_PRIVATE_KEYS: ReadonlySet<string> = new Set(['background', 'title_model']);
+/** Keys of a debate's `topic` object that are public (t/2150 follow-up, Security): an allowlist, so a key added to the stored topic later
+ *  (a model id such as `title_model`, owner-only `background`) stays private until it is named here deliberately. */
+const TOPIC_PUBLIC_KEYS: ReadonlySet<string> = new Set(['original', 'final', 'title', 'title_provenance']);
 
-/** topic is an object ({original, final, background, title, ...}) or a plain string; only the object form carries the private keys. */
+/** topic is an object ({original, final, background, title, ...}) or a plain string; only the object form is projected. */
 export function projectTopic(value: unknown): unknown {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
-  return Object.fromEntries(Object.entries(value as Record<string, unknown>).filter(([k]) => !TOPIC_PRIVATE_KEYS.has(k)));
+  return Object.fromEntries(Object.entries(value as Record<string, unknown>).filter(([k]) => TOPIC_PUBLIC_KEYS.has(k)));
 }
 
 const CONTEXT_SUMMARY_TIERS: ReadonlySet<string> = new Set(['recent', 'medium', 'distant']);

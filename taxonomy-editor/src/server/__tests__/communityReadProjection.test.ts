@@ -64,6 +64,17 @@ describe('read-time projection of stored community items (t/940)', () => {
     expect(JSON.stringify(item)).not.toMatch(/PRIVATE_/);
   });
 
+  it('a stored topic key outside the allowlist is dropped (t/2150 follow-up)', async () => {
+    put('debates', 'debate-', 'd4', {
+      id: 'd4', title: 'T', created_at: 'a', updated_at: 'b', phase: 'complete', transcript: [],
+      topic: { original: 'Q', final: 'Q', title: 'X', title_provenance: 'human', some_future_key: 'PRIVATE_FUTURE' },
+      community_metadata: META,
+    });
+    const item = await loadCommunityItem('debates', 'd4') as { topic: Record<string, unknown> };
+    expect(item.topic).toEqual({ original: 'Q', final: 'Q', title: 'X', title_provenance: 'human' });
+    expect(JSON.stringify(item)).not.toMatch(/PRIVATE_/);
+  });
+
   it('a blob with synthesis keeps the projected synthesis (not the taxonomy keys or nested model)', async () => {
     put('debates', 'debate-', 'd2', {
       id: 'd2', title: 'T', created_at: 'a', updated_at: 'b', phase: 'complete',
