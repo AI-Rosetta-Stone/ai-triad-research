@@ -17,11 +17,14 @@ import { loadModelRegistry, resolveModel, resolvePricingKey, estimateCost } from
 import { pickLeadImageWithPhrases } from '../leadImagePickWithPhrases.js';
 import { LEAD_IMAGE_QUERY_USAGE_ID } from '../leadImagePhrases.js';
 import type { LeadImageFetch } from '../leadImagePick.js';
+import { redactFieldValue } from '../../flight-recorder/redact.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const MODEL = 'gemini-3.5-flash-lite';
 const MAX_TOKENS = 256;
+const MAX_CAP_USD = 0.25;
+const MAX_PACE_MS = 60_000;
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
 function arg(name: string, fallback: string): string {
@@ -51,11 +54,19 @@ const openverseFetch: LeadImageFetch = async (url, o) => {
   } catch (e) { return { ok: false, reason: String((e as Error).message).slice(0, 40) }; }
 };
 
+/** The run's limits. A NaN cap would make `spent + worst > capUsd` always false and the cap would never stop the run (Security p/435#22), so both are checked. */
+function readLimits(): { capUsd: number; paceMs: number } {
+  const capUsd = Number(arg('cap-usd', '0.05'));
+  const paceMs = Number(arg('pace-ms', '3000'));
+  if (!Number.isFinite(capUsd) || capUsd <= 0 || capUsd > MAX_CAP_USD) stop(`--cap-usd must be a number above 0 and at most ${MAX_CAP_USD}`, ['Pass a valid --cap-usd, or leave it out for 0.05']);
+  if (!Number.isFinite(paceMs) || paceMs < 0 || paceMs > MAX_PACE_MS) stop(`--pace-ms must be a number from 0 to ${MAX_PACE_MS}`, ['Pass a valid --pace-ms, or leave it out for 3000']);
+  return { capUsd, paceMs };
+}
+
 async function main(): Promise<void> {
   const apiKey: string = process.env.GEMINI_API_KEY ?? stop('GEMINI_API_KEY is not set in this shell (the key is never printed)', ['Set GEMINI_API_KEY to the key approved for this run, then rerun']);
   const base = arg('base', 'https://taxonomy-editor.yellowbush-aeda037d.eastus.azurecontainerapps.io').replace(/\/$/, '');
-  const capUsd = Number(arg('cap-usd', '0.05'));
-  const paceMs = Number(arg('pace-ms', '3000'));
+  const { capUsd, paceMs } = readLimits();
   const registry = loadModelRegistry(REPO_ROOT);
   const { apiModelId, backend } = resolveModel(registry, MODEL);
   const priceKey = resolvePricingKey(registry, MODEL);
@@ -92,4 +103,4 @@ async function main(): Promise<void> {
   console.log(picked.slice(0, 10).join('\n'));
 }
 
-main().catch((err: unknown) => { console.error(err instanceof Error ? err.message : String(err)); process.exitCode = 1; });
+main().catch((err: unknown) => { console.error(redactFieldValue('apiKey', err instanceof Error ? err.message : String(err))); process.exitCode = 1; });
