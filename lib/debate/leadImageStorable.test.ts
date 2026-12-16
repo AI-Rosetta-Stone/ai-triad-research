@@ -53,10 +53,46 @@ describe('assertStorableLeadImage', () => {
   });
 });
 
-describe('checkImageBytes', () => {
-  it('names the reason in words', () => {
-    const r = checkImageBytes(jpeg(5000, 900));
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.problem).toContain('5000x900');
+describe('checkImageBytes: the code and the words are the contract both stores rely on', () => {
+  const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>');
+  it.each([
+    ['SVG', svg, 'lead_image_type', 'the bytes are not a JPEG, PNG or WebP image'],
+    ['empty bytes', new Uint8Array(0), 'lead_image_type', 'the bytes are not a JPEG, PNG or WebP image'],
+    ['a JPEG with no readable size', Uint8Array.from([0xff, 0xd8, 0xff]), 'lead_image_size', 'the image header does not give a size'],
+    ['a zero width', png(0, 900), 'lead_image_size', 'the image header does not give a size'],
+    ['a zero height', png(900, 0), 'lead_image_size', 'the image header does not give a size'],
+    ['a 1-pixel image', png(1, 1), undefined, undefined],
+    ['over 2400 wide', jpeg(2401, 900), 'lead_image_size', 'the image is 2401x900, over 2400 pixels'],
+    ['over 2400 high', jpeg(900, 2401), 'lead_image_size', 'the image is 900x2401, over 2400 pixels'],
+    ['over 2 MB', jpeg(1600, 900, LEAD_IMAGE_MAX_BYTES), 'lead_image_size', `the image is ${jpeg(1600, 900, LEAD_IMAGE_MAX_BYTES).length} bytes, outside 1..${LEAD_IMAGE_MAX_BYTES}`],
+  ])('%s', (_n, bytes, c, problem) => {
+    const r = checkImageBytes(bytes);
+    if (c === undefined) { expect(r).toEqual({ ok: true, contentType: 'image/png', size: { width: 1, height: 1 } }); return; }
+    expect(r).toEqual({ ok: false, code: c, problem });
+  });
+  it('answers type and size for a good JPEG', () => {
+    expect(checkImageBytes(jpeg(1600, 900))).toEqual({ ok: true, contentType: 'image/jpeg', size: { width: 1600, height: 900 } });
+  });
+});
+
+describe('assertStorableLeadImage: the thrown code and the words', () => {
+  const thrown = (key: string, bytes: Uint8Array) => { try { assertStorableLeadImage(key, bytes); } catch (e) { return e as { code: string; problem: string; message: string }; } throw new Error('did not throw'); };
+  it('a bad key says lead_image_key and names the key', () => {
+    const e = thrown('../x.lead.jpg', jpeg(1600, 900));
+    expect(e.code).toBe('lead_image_key');
+    expect(e.message).toContain('../x.lead.jpg');
+  });
+  it('a PNG under a .jpg key says lead_image_type and names both', () => {
+    const e = thrown('debate-d1.lead.jpg', png(1600, 900));
+    expect(e.code).toBe('lead_image_type');
+    expect(e.message).toContain('the bytes are image/png but the key says .jpg');
+  });
+  it('an oversize header says lead_image_size and the dimensions', () => {
+    const e = thrown('debate-d1.lead.jpg', jpeg(2401, 900));
+    expect(e.code).toBe('lead_image_size');
+    expect(e.message).toContain('2401x900');
+  });
+  it('the key is judged before the bytes (a bad key over bad bytes is the key)', () => {
+    expect(thrown('nope', new Uint8Array(0)).code).toBe('lead_image_key');
   });
 });
