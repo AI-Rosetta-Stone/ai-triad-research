@@ -223,7 +223,7 @@ Describe 'Get-AICallLog reads lines with and without token fields (t/107)' -Tag 
         }
     }
 
-    It 'reads the optional Topic field (t/2164): the value where present, $null where absent or empty' {
+    It 'reads the optional Topic field (t/2164): the value (case kept) where present, '' where absent or empty' {
         $f = Join-Path $TestDrive 'topic.jsonl'
         $base = '"ID":{0},"Datetime":"2026-12-16T01:00:00.0000000Z","Scenario":"Chat","PromptID":"","PromptStart":"p","RetryCount":0,"Status":"200","Model":"m","Backend":"gemini","KeySource":"store"'
         @(
@@ -235,8 +235,8 @@ Describe 'Get-AICallLog reads lines with and without token fields (t/107)' -Tag 
         $e = @(Get-AICallLog -Path $f)
         $e.Count | Should -Be 4
         $e[0].Topic | Should -BeExactly 'ai-safety'
-        $e[1].Topic | Should -Be $null
-        $e[2].Topic | Should -Be $null
+        $e[1].Topic | Should -BeExactly ''
+        $e[2].Topic | Should -BeExactly ''
         $e[3].Topic | Should -BeExactly 'climate'
         $e[3].InputTokens | Should -Be 5
     }

@@ -42,7 +42,7 @@ A server writer **may** append one more field after the token fields (or after f
 
 | # | Field | Type | Value |
 |---|---|---|---|
-| 15 | `Topic` | string | the topic id of the request. Absent for a call made outside a request. Readers read it by presence (`$null` when absent); a reader that does not know it ignores it. |
+| 15 | `Topic` | string | the topic id of the request. Absent for a call made outside a request. Readers read it by presence (`''` when absent); a reader that does not know it ignores it. |
 
 This log is a **budget guard** (t/106), so every billed token class is counted, in **one convention across backends**:
 - **Input:** price as `(InputTokens − CachedInputTokens − CacheCreationInputTokens) × input + CachedInputTokens × cachedInput + CacheCreationInputTokens × cacheWrite`. The writer normalises each backend to it: Gemini's `promptTokenCount` already includes cached tokens; Claude's `input_tokens` excludes cache reads and writes, so they're added back.
