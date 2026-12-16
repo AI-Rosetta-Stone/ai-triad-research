@@ -18,11 +18,13 @@
  */
 
 import path from 'path';
-import { resolveDataPath, getDataRoot, STORAGE_MODE, CACHE_DIR } from '../config.js';
+import { resolveDataPath, loadDataConfig, getDataRoot, STORAGE_MODE, CACHE_DIR } from '../config.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { log } from '../logger.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { getBackend, getTaxonomyDir } from './fileIO.js';
+import fsp from 'fs/promises';
+import type { SiteTopic } from '../../../../lib/topic/siteTopics.js';
 import { BASE_BRANCH_REF } from './baseBranchRef.js';
 
 export async function validateDataRoot(): Promise<void> {
@@ -243,4 +245,82 @@ export function validateCacheDirDisjoint(): void {
     message,
     data: { cacheDir, dataRoot: resolvedDataRoot },
   });
+}
+
+// ── t/2300 (Phase 6 D2): the same readiness check, bound to ONE topic's own data root ──
+
+/**
+ * Wait until ONE topic's data root is readable, then return; throw an ActionableError naming the topic and its root if it never is. The
+ * check is `validateDataRoot`'s (sentinel dirs `taxonomy/` and `dictionary/` non-empty, the three curated files non-blank, the same wait
+ * budget and the same env knobs DATA_ROOT_MOUNT_WAIT_MS / DATA_ROOT_MOUNT_RETRY_DELAY_MS), run over `topic.dataRoot` only: it reads no
+ * other topic's root, uses none of the process-wide backend or data-root settings, and never exits the process. The default topic's
+ * boot check stays `validateDataRoot` (unchanged); the readiness holder calls this for the other topics.
+ *
+ * A topic that names a `repo` (github-api) has no per-topic backend yet, so it is refused (fail closed) instead of being checked against
+ * the wrong root. The curated files sit under `<root>/<taxonomy_dir of the data config>`, the layout every topic shares.
+ */
+export async function validateTopicDataRoot(topic: SiteTopic): Promise<void> {
+  const where = 'server/storage/dataRootValidator.ts → validateTopicDataRoot';
+  if (topic.repo !== undefined) {
+    log.server.warn({ topicId: topic.id }, 'Topic data root not validated: a github-api topic has no per-topic backend yet (t/2300)');
+    throw new ActionableError({
+      goal: `Serve topic '${topic.id}'`,
+      problem: `Topic '${topic.id}' names a repository (${topic.repo}); only filesystem topics can be validated today`,
+      location: where,
+      nextSteps: ['Give the topic a filesystem dataRoot, or wait for per-topic github-api storage (t/2161)'],
+    });
+  }
+  let realRoot: string;
+  try { realRoot = await fsp.realpath(topic.dataRoot); } catch (err) {
+    log.server.warn({ topicId: topic.id, err: String(err) }, 'Topic data root cannot be resolved (t/2300)');
+    throw new ActionableError({
+      goal: `Serve topic '${topic.id}'`,
+      problem: `Topic '${topic.id}' data root does not exist or cannot be resolved: ${topic.dataRoot}`,
+      innerError: err,
+      location: where,
+      nextSteps: ['Check the topic list entry for this topic', 'Check that the data volume for this topic is attached'],
+    });
+  }
+  const taxonomyDir = path.join(realRoot, loadDataConfig().taxonomy_dir);
+  const budgetMs = envMs('DATA_ROOT_MOUNT_WAIT_MS', MOUNT_WAIT_BUDGET_MS);
+  const delayMs = envMs('DATA_ROOT_MOUNT_RETRY_DELAY_MS', MOUNT_RETRY_DELAY_MS);
+  const start = Date.now();
+  for (let attempt = 1; ; attempt++) {
+    const missing = await missingTopicSentinel(realRoot, taxonomyDir);
+    const elapsedMs = Date.now() - start;
+    if (missing === null) {
+      log.server.info({ topicId: topic.id, mountReadyMs: elapsedMs, attempts: attempt }, 'Topic data root readable (mount ready)');
+      return;
+    }
+    if (elapsedMs + delayMs > budgetMs) {
+      throw new ActionableError({
+        goal: `Serve topic '${topic.id}'`,
+        problem: `Topic '${topic.id}' data root sentinel '${missing.name}' is missing or empty after waiting ${Math.round(elapsedMs / 1000)}s (${attempt} attempt(s)). dataRoot=${topic.dataRoot}`,
+        innerError: missing.err,
+        location: where,
+        nextSteps: [
+          'Verify the data of this topic is present at its dataRoot, or that its mount is attached',
+          'Check that taxonomy/, dictionary/ and the entities.json, organizations.json and organization_edges.json exist',
+          'If the mount is just slow, raise DATA_ROOT_MOUNT_WAIT_MS',
+        ],
+      });
+    }
+    if (attempt === 1) log.server.warn({ topicId: topic.id, missing: missing.name, budgetMs }, 'Topic data root not readable yet; waiting');
+    await new Promise<void>(r => setTimeout(r, delayMs));
+  }
+}
+
+async function missingTopicSentinel(root: string, taxonomyDir: string): Promise<MissingSentinel | null> {
+  for (const dir of SENTINEL_DIRS) {
+    try {
+      if ((await fsp.readdir(path.join(root, dir))).length === 0) return { name: `${dir}/` };
+    } catch (err) { log.server.warn({ sentinel: dir, err: String(err) }, 'Topic sentinel dir not readable yet'); return { name: `${dir}/`, err }; }
+  }
+  for (const file of SENTINEL_FILES) {
+    try {
+      const raw = await fsp.readFile(path.join(taxonomyDir, file), 'utf8');
+      if (raw.trim().length === 0) return { name: file };
+    } catch (err) { log.server.warn({ sentinel: file, err: String(err) }, 'Topic sentinel file not readable yet'); return { name: file, err }; }
+  }
+  return null;
 }
