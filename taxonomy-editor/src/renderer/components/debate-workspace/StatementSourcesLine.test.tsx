@@ -31,7 +31,7 @@ function debateWith(over: { doc_meta?: unknown; utilization?: unknown; stages?: 
     stage: 'evidence', raw_response: BLOCK,
     work_product: { facts: [{ doc_id: 'frontier-ai-auditing-2025' }, { doc_id: 'ssrn-5288815-2025' }], keyPoints: [], ...(over.utilization ? { evidence_utilization: over.utilization } : {}) },
   };
-  return { id: 'd', transcript: [], doc_meta: over.doc_meta, diagnostics: { entries: { e1: { stage_diagnostics: over.stages ?? [evidence] } } } };
+  return { id: 'd', transcript: [], audience: over.audience, doc_meta: over.doc_meta, diagnostics: { entries: { e1: { stage_diagnostics: over.stages ?? [evidence] } } } };
 }
 
 beforeEach(() => { vi.clearAllMocks(); state.debate = debateWith(); });
@@ -90,5 +90,33 @@ describe('StatementSourcesLine', () => {
     state.debate = debateWith({ stages: [{ stage: 'draft' }] });
     const { container } = render(<StatementSourcesLine entry={entry('x')} />);
     expect(container.textContent).toBe('');
+  });
+});
+
+describe('general_public (doc §3)', () => {
+  it("one 'Source: title (year)' button per cited document, no offered count, the card on demand", () => {
+    state.debate = debateWith({ audience: 'general_public' });
+    render(<StatementSourcesLine entry={entry("The paper 'Frontier AI Auditing' warns")} />);
+    expect(screen.queryByText(/offered/)).toBeNull();
+    const btn = screen.getByRole('button', { name: 'Source: Frontier AI Auditing (2025)' });
+    expect(btn).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(btn);
+    expect(screen.getByRole('button', { name: /Search for it/ })).toBeTruthy();
+  });
+  it('an id-like cited title is left out; with nothing left there is no line', () => {
+    state.debate = debateWith({ audience: 'general_public', utilization: { cited_docs: [{ doc_id: 'ssrn-5288815-2025' }] } });
+    const { container } = render(<StatementSourcesLine entry={entry('x')} />);
+    expect(container.textContent).toBe('');
+  });
+  it('more than two cited: the first two, then +N more', () => {
+    const wp = { facts: ['a', 'b', 'c'].map(doc_id => ({ doc_id })), keyPoints: [] };
+    const raw = ['  [1] "x"', '      — "First Paper Title" (2021)', '  [2] "y"', '      — "Second Paper Title" (2022)', '  [3] "z"', '      — "Third Paper Title" (2023)'].join('\n');
+    state.debate = debateWith({ audience: 'general_public', stages: [{ stage: 'evidence', raw_response: raw, work_product: wp }] });
+    render(<StatementSourcesLine entry={entry('First Paper Title, Second Paper Title and Third Paper Title all agree')} />);
+    expect(screen.getByRole('button', { name: 'Source: First Paper Title (2021)' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Source: Second Paper Title (2022)' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Third Paper/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '+1 more' }));
+    expect(screen.getByRole('button', { name: 'Third Paper Title' })).toBeTruthy();
   });
 });

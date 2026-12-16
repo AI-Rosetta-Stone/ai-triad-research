@@ -20,6 +20,8 @@ export interface OfferedDoc {
   /** A title that is only the document id in other clothes (the model was given the id): shown with 'title not recorded', never linked in running text. */
   idLike: boolean;
   url: string | null;
+  /** The year the evidence block gave for the document ('(2025)' or '(2025-12)' on a fact's attribution line); null for key points or when absent. Never invented. */
+  year: string | null;
 }
 
 interface StageLike { stage?: string; raw_response?: string; work_product?: Record<string, unknown> | null }
@@ -39,13 +41,18 @@ export function isIdLikeTitle(title: string, docId: string): boolean {
 
 /** The quoted titles of the attribution lines (`      — "Title" (...)`) in the evidence block, in order: facts first, then key points, one line per item. */
 export function attributionTitles(rawResponse: string | undefined): string[] {
+  return attributions(rawResponse).map(a => a.title);
+}
+
+/** Each attribution line's title and, when the line gives one right after the title (`(2025)` or `(2025-12)`), its year. Facts carry it; key points do not. */
+function attributions(rawResponse: string | undefined): Array<{ title: string; year: string | null }> {
   if (!rawResponse) return [];
-  const titles: string[] = [];
+  const out: Array<{ title: string; year: string | null }> = [];
   for (const line of rawResponse.split('\n')) {
-    const m = /^\s+— "(.+)"/.exec(line);
-    if (m) titles.push(m[1]);
+    const m = /^\s+— "(.+)"(?: \((\d{4})(?:-\d{2})?\))?/.exec(line);
+    if (m) out.push({ title: m[1], year: m[2] ?? null });
   }
-  return titles;
+  return out;
 }
 
 function docIdsOf(wp: Record<string, unknown>): string[] {
@@ -59,7 +66,8 @@ export function offeredDocsOf(stageDiagnostics: readonly StageLike[] | undefined
   const wp = stage?.work_product;
   if (!wp) return [];
   const ids = docIdsOf(wp);
-  const blockTitles = attributionTitles(stage?.raw_response);
+  const block = attributions(stage?.raw_response);
+  const blockTitles = block.map(b => b.title);
   // The block lists one attribution per item; when the counts differ the order cannot be trusted, so no block title is used.
   const blockUsable = blockTitles.length === ids.length;
   const out = new Map<string, OfferedDoc>();
@@ -69,15 +77,15 @@ export function offeredDocsOf(stageDiagnostics: readonly StageLike[] | undefined
     const meta: DocMetaLike | undefined = typeof entry === 'string' ? { title: entry } : entry;
     const url = meta?.resolved_url && /^https?:\/\//i.test(meta.resolved_url) ? meta.resolved_url : null;
     if (meta?.title) {
-      out.set(docId, { docId, title: meta.title, titleSource: 'doc_meta', idLike: isIdLikeTitle(meta.title, docId), url });
+      out.set(docId, { docId, title: meta.title, titleSource: 'doc_meta', idLike: isIdLikeTitle(meta.title, docId), url, year: blockUsable ? block[index].year : null });
       return;
     }
     const fromBlock = blockUsable ? blockTitles[index] : undefined;
     if (fromBlock) {
-      out.set(docId, { docId, title: fromBlock, titleSource: 'evidence_block', idLike: isIdLikeTitle(fromBlock, docId), url });
+      out.set(docId, { docId, title: fromBlock, titleSource: 'evidence_block', idLike: isIdLikeTitle(fromBlock, docId), url, year: block[index].year });
       return;
     }
-    out.set(docId, { docId, title: docId, titleSource: 'id', idLike: true, url });
+    out.set(docId, { docId, title: docId, titleSource: 'id', idLike: true, url, year: null });
   });
   return [...out.values()];
 }

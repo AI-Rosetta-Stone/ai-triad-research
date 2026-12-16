@@ -20,7 +20,7 @@ export function SourceTitleButton({ href, children }: { href: string | undefined
   return (
     <>
       <button type="button" className="sources-text-title" aria-expanded={open} aria-controls={open ? cardId : undefined} onClick={() => setOpen(o => !o)}>{children}</button>
-      {open && <SourceDocCard doc={{ docId: parsed.docId, title, titleSource: 'doc_meta', idLike: false, url: parsed.url }} id={cardId} />}
+      {open && <SourceDocCard doc={{ docId: parsed.docId, title, titleSource: 'doc_meta', idLike: false, url: parsed.url, year: null }} id={cardId} />}
     </>
   );
 }

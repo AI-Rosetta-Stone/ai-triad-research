@@ -55,8 +55,44 @@ function SourceRow({ doc, cited }: { doc: OfferedDoc; cited: boolean }) {
   );
 }
 
+/** general_public (doc §3): one `Source: title (year)` button per CITED document, up to two, then `+N more` opening the list. No offered count. An id-like title is left out
+ *  rather than showing an id to a general reader. */
+function PublicSourceButton({ doc }: { doc: OfferedDoc }) {
+  const [open, setOpen] = useState(false);
+  const cardId = useId();
+  return (
+    <>
+      <button type="button" className="sources-text-title sources-public-btn" aria-expanded={open} aria-controls={open ? cardId : undefined} onClick={() => setOpen(o => !o)}>
+        {`Source: ${doc.title}${doc.year ? ` (${doc.year})` : ''}`}
+      </button>
+      {open && <SourceDocCard doc={doc} id={cardId} />}
+    </>
+  );
+}
+
+function PublicSourcesLine({ docs }: { docs: OfferedDoc[] }) {
+  const [more, setMore] = useState(false);
+  const shown = docs.slice(0, 2);
+  const rest = docs.slice(2);
+  if (docs.length === 0) return null;
+  return (
+    <div className="sources-line sources-line--public">
+      {shown.map(d => <PublicSourceButton key={d.docId} doc={d} />)}
+      {rest.length > 0 && <button type="button" className="sources-line-btn" aria-expanded={more} onClick={() => setMore(m => !m)}>{`+${rest.length} more`}</button>}
+      {more && <ul className="sources-list">{rest.map(d => <SourceRow key={d.docId} doc={d} cited />)}</ul>}
+    </div>
+  );
+}
+
 export function StatementSourcesLine({ entry }: { entry: TranscriptEntry }) {
+  const publicAudience = useDebateStore(s => (s.activeDebate as { audience?: string } | null)?.audience === 'general_public');
   const { offered, cited } = useEntrySources(entry);
+  const citedSet = useMemo(() => new Set(cited), [cited]);
+  if (publicAudience) return <PublicSourcesLine docs={offered.filter(d => citedSet.has(d.docId) && !d.idLike)} />;
+  return <ResearchSourcesLine offered={offered} cited={cited} />;
+}
+
+function ResearchSourcesLine({ offered, cited }: { offered: OfferedDoc[]; cited: string[] }) {
   const [open, setOpen] = useState(false);
   const listId = useId();
   const text = sourcesLineText(countsOf(offered, cited));
