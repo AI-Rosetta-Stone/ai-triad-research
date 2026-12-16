@@ -404,6 +404,8 @@ export function getSourcesTokenMinter(): InstallationTokenMinter | null {
 export function __resetAppMintersForTest(): void {
   sourcesMinter = null;
   dataApp = null;
+  topicMinters.clear();
+  warnedTopicCreds.clear();
   warnedPartialDataApp = false;
   warnedMalformedRepo = null;
 }
@@ -591,6 +593,63 @@ export async function getCredentials(): Promise<SyncCredentials | null> {
   if (pat && pat.trim()) return { repo, token: pat.trim(), mode: 'pat' };
 
   return null;
+}
+
+// ── Per-topic repository credentials (t/2162, ADR-0004 section 4 condition 2) ──
+
+/** What the minter needs of a topic entry (lib/topic's SiteTopic): its id, its repository and its App installation. */
+export interface TopicCredentialSource {
+  id: string;
+  repo?: string | undefined;
+  installationId?: string | undefined;
+  /** True ONLY for the one-entry form derived from today's process-wide settings (registry.derived and the default id): that topic keeps the
+   *  historical ladder (getCredentials), so a one-topic site is unchanged. Every entry that comes from an explicit list is false. */
+  processWide?: boolean | undefined;
+}
+
+export const TOPIC_CREDENTIALS_MISSING_CODE = 'topic_credentials_missing';
+const topicMinters = new Map<string, InstallationTokenMinter>();
+const TOPIC_REPO_RE = /^([A-Za-z0-9][A-Za-z0-9-]*)\/([A-Za-z0-9_.-]+)$/;
+const TOPIC_INSTALLATION_RE = /^\d{1,20}$/;
+const warnedTopicCreds = new Set<string>();
+
+/**
+ * A credential bundle for the repository of ONE topic, or null. Fail closed:
+ *  - the token is minted for THAT entry's installation, narrowed to THAT entry's repository (a token for another topic's repository cannot come
+ *    out of this call: the cache key is the installation and the request names the one repository);
+ *  - it never reads GITHUB_REPO or GITHUB_APP_INSTALLATION_ID for an explicit-list entry, never consults the per-user runtime map, and never falls
+ *    back to GITHUB_TOKEN or to another topic's installation (a missing field, an invalid field or a failed mint is null, with one ERROR per topic);
+ *  - the App identity (GITHUB_APP_ID and its private key) is the site's and is shared; the installation and the repository are the topic's.
+ * The derived one-entry form (`processWide`) delegates to getCredentials() unchanged.
+ */
+export async function getCredentialsFor(topic: TopicCredentialSource): Promise<SyncCredentials | null> {
+  if (topic.processWide === true) return getCredentials();
+  const fail = (why: string): null => {
+    if (!warnedTopicCreds.has(topic.id)) {
+      warnedTopicCreds.add(topic.id);
+      log.auth.error({ topic: topic.id, code: TOPIC_CREDENTIALS_MISSING_CODE }, `getCredentialsFor: topic "${topic.id}" has no usable repository credentials (${why}); failing closed, no fallback`);
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'github-auth', level: 'error', message: `getCredentialsFor("${topic.id}") returned null: ${why}`, error: { name: 'TopicCredentialsMissing', message: why } });
+    }
+    return null;
+  };
+  const repoMatch = typeof topic.repo === 'string' ? TOPIC_REPO_RE.exec(topic.repo) : null;
+  if (!repoMatch) return fail('the topic entry has no valid repo');
+  if (typeof topic.installationId !== 'string' || !TOPIC_INSTALLATION_RE.test(topic.installationId)) return fail('the topic entry has no valid installationId');
+  const appId = process.env.GITHUB_APP_ID;
+  if (!appId) return fail('GITHUB_APP_ID is not set');
+  const [, owner, name] = repoMatch;
+  const key = `${appId}/${topic.installationId}/${owner}/${name}`.toLowerCase();
+  let minter = topicMinters.get(key);
+  if (!minter) {
+    minter = createInstallationTokenMinter({
+      appId, installationId: topic.installationId, loadPrivateKey: loadDataAppPrivateKey,
+      repositories: [name], owner, label: 'topic-app', warnIntervalMs: MINT_WARN_INTERVAL_MS,
+    });
+    topicMinters.set(key, minter);
+  }
+  const token = await minter.getToken();
+  if (!token) return fail('the installation token could not be minted for the topic repository');
+  return { repo: topic.repo as string, token, mode: 'app' };
 }
 
 /**
