@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
-One-off (t/2368): count the DISTINCT client error codes in the stored error reports of one 10-minute window of prod, without
-reading anything else. Prints only counts per (error.name, code, trigger, component) combination.
+One-off (t/2368): count the DISTINCT client error names and triggers in the stored error reports of one 10-minute window of prod,
+and which property NAMES the reports carry, without reading anything else. Prints only counts.
 
 .DESCRIPTION
 Why: one prod browser sent 265 `POST /api/admin/errors` in 3 s at 17:54:46Z on 2026-12-16; 117 were accepted and stored. The
@@ -48,6 +48,7 @@ $scope = "/subscriptions/$sub/resourceGroups/$ResourceGroup/providers/Microsoft.
 Write-Host "BEFORE: role assignments for this sign-in = $(Get-RoleCount $me)"
 $granted = $false
 $counts = @{}
+$keyCounts = @{}
 $read = 0
 try {
     # Set BEFORE the create: if the create reports an error after the assignment exists, the finally must still remove it
@@ -64,6 +65,8 @@ try {
     }
     if ($null -eq $names) { throw 'the read never became live inside the cap' }
     Write-Host "LISTED: $($names.Count) report blob(s) in the 17:50 to 17:59Z window"
+    $token = az account get-access-token --resource 'https://storage.azure.com/' --query accessToken -o tsv --only-show-errors
+    if ([string]::IsNullOrWhiteSpace($token)) { throw 'no storage token' }
 
     function Get-Token($v) {
         if ($null -eq $v) { return '<none>' }
@@ -76,9 +79,16 @@ try {
     }
     foreach ($n in $names) {
         if ($clock.Elapsed.TotalMinutes -ge $CapMinutes) { Write-Host 'CAP REACHED: stopping the read'; break }
-        $raw = az storage blob download --account-name $Account --container-name $Container --auth-mode login --name $n --file '-' --no-progress --only-show-errors 2>$null
-        if ($LASTEXITCODE -ne 0 -or -not $raw) { continue }
-        try { $doc = ($raw -join "`n") | ConvertFrom-Json -Depth 20 } catch { continue }
+        # REST read with the signed-in user's token, in memory. (`az storage blob download --file -` does NOT stream to stdout: it writes a
+        # file literally named '-' and prints only the blob's properties. The first run of this script used it, so it read no report
+        # content and left one report on disk, now deleted; t/2368#10.)
+        $segments = ($n -split '/') | ForEach-Object { [uri]::EscapeDataString($_) }
+        try {
+            $resp = Invoke-WebRequest -Uri ("https://$Account.blob.core.windows.net/$Container/" + ($segments -join '/')) -Headers @{ Authorization = "Bearer $token"; 'x-ms-version' = '2023-11-03' } -Method Get -SkipHttpErrorCheck
+        } catch { continue }
+        if ([int]$resp.StatusCode -ne 200) { continue }
+        try { $doc = $resp.Content | ConvertFrom-Json -Depth 20 } catch { continue }
+        $resp = $null
         $err = if ($doc.PSObject.Properties.Name -contains 'error') { $doc.error } else { $null }
         $ctx = if ($doc.PSObject.Properties.Name -contains 'context') { $doc.context } else { $null }
         function Pick($o, [string]$k) { if ($null -ne $o -and $o -is [psobject] -and $o.PSObject.Properties.Name -contains $k) { return $o.$k } return $null }
@@ -88,6 +98,13 @@ try {
         $component = Get-Token $(if ($null -ne (Pick $err 'component')) { Pick $err 'component' } else { Pick $ctx 'component' })
         $key = "name=$name | code=$code | trigger=$trigger | component=$component"
         $counts[$key] = 1 + $(if ($counts.ContainsKey($key)) { $counts[$key] } else { 0 })
+        foreach ($pair in @(@('error', $err), @('context', $ctx))) {
+            if ($null -eq $pair[1] -or $pair[1] -isnot [psobject]) { $kk = "$($pair[0]) is not an object"; $keyCounts[$kk] = 1 + $(if ($keyCounts.ContainsKey($kk)) { $keyCounts[$kk] } else { 0 }); continue }
+            foreach ($prop in $pair[1].PSObject.Properties.Name) {
+                $kk = "$($pair[0]).$(Get-Token $prop)"
+                $keyCounts[$kk] = 1 + $(if ($keyCounts.ContainsKey($kk)) { $keyCounts[$kk] } else { 0 })
+            }
+        }
         $read++
     }
 }
@@ -103,3 +120,5 @@ finally {
 
 Write-Host "READ: $read report(s) parsed. Distinct combinations (count):"
 foreach ($k in ($counts.Keys | Sort-Object { - $counts[$_] })) { Write-Host ("  {0,5}  {1}" -f $counts[$k], $k) }
+Write-Host 'Property NAMES present (keys only, never values), count of reports carrying each:'
+foreach ($k in ($keyCounts.Keys | Sort-Object { - $keyCounts[$_] })) { Write-Host ("  {0,5}  {1}" -f $keyCounts[$k], $k) }
