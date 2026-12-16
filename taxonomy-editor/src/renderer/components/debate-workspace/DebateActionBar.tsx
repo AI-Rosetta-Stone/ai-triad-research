@@ -25,6 +25,7 @@ import { ANON_SAVE_FAILED_LINE } from '../../bridge/anonLimit';
 import { ExportMenuButton } from './ExportMenuButton';
 import { shortReason, SHORT_REASON_FALLBACK } from './SynthesisStaleNotice';
 import './DebateActionBar.css';
+import { pageAddress } from '../../lib/siteAddress';
 
 export function ProgressIndicator() {
   const { debateActivity, debateProgress } = useDebateStore(
@@ -376,8 +377,8 @@ function DebateErrorBanner({
         <div className="debate-error-actions">
           <button className="debate-error-retry" onClick={onRetry} disabled={disableAnalysis}>Retry</button>
           {onExport && <ExportMenuButton onExport={onExport} menuUp className="debate-error-retry" />}
-          <a href="/api/auth/fresh-login/github" className="debate-error-link">Sign in with GitHub</a>
-          <a href="/api/auth/fresh-login/google" className="debate-error-link">Sign in with Google</a>
+          <a href={pageAddress('/api/auth/fresh-login/github')} className="debate-error-link">Sign in with GitHub</a>
+          <a href={pageAddress('/api/auth/fresh-login/google')} className="debate-error-link">Sign in with Google</a>
         </div>
         <button className="debate-error-dismiss" onClick={onDismiss} title="Dismiss" aria-label="Dismiss">&times;</button>
       </div>

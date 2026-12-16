@@ -19,6 +19,7 @@ import {
   ANONYMOUS_SHORT_LINE, FREE_TIER_NOTICE, FREE_TIER_SHORT_LINE, GEMINI_TERMS_URL,
 } from '../shared/freeTierDisclosureCopy';
 import './AnonymousBanner.css';
+import { pageAddress } from '../../lib/siteAddress';
 
 export const ANONYMOUS_NOTICE_DISMISSED_KEY = 'aitriad.anonymousNotice.dismissed.v1';
 const DETAILS_ID = 'anonymous-banner-details';
@@ -100,8 +101,8 @@ export function AnonymousBanner() {
             {FREE_TIER_NOTICE.acknowledge}
           </button>
         )}
-        <a href="/api/auth/fresh-login/github" className="anonymous-banner-link" aria-label="Sign in with GitHub"><span className="anonymous-banner-link-lead">Sign in with </span>GitHub</a>
-        <a href="/api/auth/fresh-login/google" className="anonymous-banner-link anonymous-banner-link-alt" aria-label="Sign in with Google"><span className="anonymous-banner-link-lead">Sign in with </span>Google</a>
+        <a href={pageAddress('/api/auth/fresh-login/github')} className="anonymous-banner-link" aria-label="Sign in with GitHub"><span className="anonymous-banner-link-lead">Sign in with </span>GitHub</a>
+        <a href={pageAddress('/api/auth/fresh-login/google')} className="anonymous-banner-link anonymous-banner-link-alt" aria-label="Sign in with Google"><span className="anonymous-banner-link-lead">Sign in with </span>Google</a>
       </span>
       {expanded && (
         <div id={DETAILS_ID} className="anonymous-banner-details">

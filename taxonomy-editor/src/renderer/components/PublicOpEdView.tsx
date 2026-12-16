@@ -23,6 +23,7 @@ import { loadPovTagRegistry, type PovTagRegistry, type TagMode } from '@lib/sche
 import { opedTagScopeText, tagLabelFor } from './opeds/opedTagScopeText';
 import { withClientBuild } from '../bridge/clientBuild';
 import './PublicOpEdView.css';
+import { pageAddress } from '../lib/siteAddress';
 
 /**
  * Public projection of a shared op-ed set — MUST mirror the server-side
@@ -320,7 +321,7 @@ export function PublicOpEdView() {
     void (async () => {
       try {
         const res = await fetch(
-          `/api/public/oped/${encodeURIComponent(shareId)}`,
+          pageAddress(`/api/public/oped/${encodeURIComponent(shareId)}`),
           withClientBuild({ method: 'GET', credentials: 'omit', cache: 'no-store', signal: controller.signal }),
         );
         if (cancelled) return;

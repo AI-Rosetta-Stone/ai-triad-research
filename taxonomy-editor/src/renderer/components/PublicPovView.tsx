@@ -19,6 +19,7 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { POV_META, povKeyFromNodeId } from '@lib/electron-shared/povMeta';
 import { withClientBuild } from '../bridge/clientBuild';
 import './PublicPovView.css';
+import { pageAddress } from '../lib/siteAddress';
 
 /**
  * Public projection of a single POV node — MUST mirror the server-side
@@ -72,7 +73,7 @@ export function PublicPovView() {
     void (async () => {
       try {
         const res = await fetch(
-          `/api/public/pov/${encodeURIComponent(povKey)}/node/${encodeURIComponent(nodeId)}`,
+          pageAddress(`/api/public/pov/${encodeURIComponent(povKey)}/node/${encodeURIComponent(nodeId)}`),
           withClientBuild({ method: 'GET', credentials: 'omit', cache: 'no-store', signal: controller.signal }),
         );
         if (cancelled) return;

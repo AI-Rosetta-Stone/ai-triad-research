@@ -28,6 +28,7 @@ import type { PublicInquiryShare } from '@lib/inquiry';
 import { PublicInquiryShareContent } from './PublicInquiryShareContent';
 import { withClientBuild } from '../bridge/clientBuild';
 import './PublicInquiryView.css';
+import { pageAddress } from '../lib/siteAddress';
 
 type LoadState =
   | { status: 'loading' }
@@ -63,7 +64,7 @@ export function PublicInquiryView() {
     void (async () => {
       try {
         const res = await fetch(
-          `/api/public/inquiry/${encodeURIComponent(shareId)}`,
+          pageAddress(`/api/public/inquiry/${encodeURIComponent(shareId)}`),
           withClientBuild({ method: 'GET', credentials: 'omit', cache: 'no-store', signal: controller.signal }),
         );
         if (cancelled) return;

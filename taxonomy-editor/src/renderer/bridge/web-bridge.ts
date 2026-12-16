@@ -44,7 +44,7 @@ function openAppWindow(hash: string): void {
   if (isMobilePlatform()) {
     window.location.hash = hash;
   } else {
-    window.open(`${location.origin}/#${hash}`, '_blank');
+    window.open(`${location.origin}${pageAddress('/')}#${hash}`, '_blank');
   }
 }
 
@@ -1297,9 +1297,9 @@ const rawApi: AppAPI = {
   openFlightRecorderViewer: async (dumpPath) => {
     const filename = dumpPath.split('/').pop() ?? dumpPath;
     if (isMobilePlatform()) {
-      window.location.href = `/api/flight-recorder/view/${encodeURIComponent(filename)}`;
+      window.location.href = pageAddress(`/api/flight-recorder/view/${encodeURIComponent(filename)}`);
     } else {
-      window.open(`/api/flight-recorder/view/${encodeURIComponent(filename)}`, '_blank');
+      window.open(pageAddress(`/api/flight-recorder/view/${encodeURIComponent(filename)}`), '_blank');
     }
   },
 
@@ -1308,7 +1308,7 @@ const rawApi: AppAPI = {
     if (isDiagnosticsInline()) { window.dispatchEvent(new CustomEvent('open-diagnostics-drawer')); return 'inline'; }
     // t/4648: mobile's in-place hash nav has no separate window either — report 'inline' too.
     if (isMobilePlatform()) { window.location.hash = 'diagnostics-window'; return 'inline'; }
-    diagWindowRef = window.open(`${location.origin}/#diagnostics-window`, 'aitriad-diagnostics');
+    diagWindowRef = window.open(`${location.origin}${pageAddress('/')}#diagnostics-window`, 'aitriad-diagnostics');
     return 'popout';
   },
   setZoomFactor: () => false, // t/163: no page-zoom API on web (see types.ts)
