@@ -29,12 +29,21 @@ image="${COLDSTORE_BUILDKIT_IMAGE:-$DEFAULT_IMAGE}"
 attempts="${COLDSTORE_ATTEMPTS:-3}"
 delay="${COLDSTORE_RETRY_DELAY:-15}"
 
+# t/2379: this builder is separate from the setup-buildx one, so it needs the same registry mirror config: every docker.io pull inside buildkit
+# (the Dockerfile frontend, the FROM images) goes to Google's public mirror first, with Docker Hub as the fallback. Without it the cold-store
+# build died on Docker Hub's 429 'too many failed login attempts' while the main build passed.
+cfg="$(mktemp)" || { echo "::error::t/2379 INFRA: could not create a temp file for the buildkit config"; exit 3; }
+trap 'rm -f "$cfg"' EXIT
+printf '[registry."docker.io"]
+  mirrors = ["mirror.gcr.io"]
+' > "$cfg"
+
 i=1
 while :; do
   # A half-created builder from a failed attempt would make the next create fail on the name.
   docker buildx rm "$name" >/dev/null 2>&1 || true
   if docker buildx create --name "$name" --driver docker-container \
-       --driver-opt "image=$image" --bootstrap >/dev/null 2>&1; then
+       --driver-opt "image=$image" --config "$cfg" --bootstrap >/dev/null 2>&1; then
     echo "cold-store builder '$name' ready ($image)"
     exit 0
   fi
