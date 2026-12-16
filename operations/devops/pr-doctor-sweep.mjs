@@ -233,7 +233,7 @@ export async function run(o, deps = {}) {
       const cited = citedTickets({ title: it.meta.title ?? '', body: it.facts.body, branch: it.meta.headRef });
       for (const t of [...cited.primary, ...cited.body]) {
         // t/2369: `openChildren` lets the router skip a PARENT (a phase ticket cited as context is never the work); a child that is Done or Cancelled is not open.
-        try { const tk = await appRun('tickets', 'get', { id: `t/${t}` }); cache.set(t, tk.assignee ? { id: tk.assignee.id, kind: tk.assignee.kind, status: tk.status, openChildren: (tk.children ?? []).filter((c) => !['Done', 'Cancelled'].includes(c.status)).length } : null); } catch { /* missing: undefined */ }
+        try { const tk = await appRun('tickets', 'get', { id: `t/${t}` }); cache.set(t, ticketFactsOf(tk)); } catch { /* missing: undefined */ }
       }
       const area = () => resolveOwner({ number: it.number, title: '', body: it.facts.body, branch: it.meta.headRef, author: it.meta.authorLogin ?? '', labels: it.facts.labels }, { ticketAssignee, fileOwners: null, known: knownRef.set });
       // t/2191 (TL p/9#1843): a PR that cites a ticket goes to THAT ticket's assignee, not to the train's area owner (#7181 cited t/2157, DebateWorkspace's, and pinged Rosetta Stone).
@@ -346,6 +346,12 @@ export async function run(o, deps = {}) {
  * never silent: a WARN line names why (no ticket cited, no assignee, assigned to the human, not a live collaborator, unreadable) and the reason on the
  * ping says it too. Dependabot PRs keep their own rule. `ticketAssignee(n)`: { id, kind } | null (no assignee) | undefined (unreadable / not found).
  */
+/** PURE. What the router needs from a `tickets get` answer: { id, kind, status, openChildren } of the assignee, or null when unassigned. A child that is Done or Cancelled is not open. */
+export function ticketFactsOf(tk) {
+  if (!tk?.assignee) return null;
+  return { id: tk.assignee.id, kind: tk.assignee.kind, status: tk.status, openChildren: (tk.children ?? []).filter((c) => !['Done', 'Cancelled'].includes(c.status)).length };
+}
+
 export function routeByCitedTicket(pr, { ticketAssignee, known, area, warn = () => {} }) {
   if (/^dependabot\//.test(String(pr.branch ?? ''))) return area();
   // t/2369 (Lead p/233#1595; #7676 went to Platform Architect because t/1951, the phase's PARENT cited in the body, was "the first with an assignee"). The order:

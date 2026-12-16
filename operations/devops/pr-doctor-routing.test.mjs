@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { routeByCitedTicket } from './pr-doctor-sweep.mjs';
+import { routeByCitedTicket, ticketFactsOf } from './pr-doctor-sweep.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const DW = 'bbcc866f-607f-4053-973a-b592cbc57e7d';      // DebateWorkspace
@@ -160,7 +160,14 @@ test('t/2369#7: Cancelled is skipped too, and when EVERY cited ticket is finishe
   assert.equal(route2({ title: 't/2373 y' }, { 2373: { id: RS, kind: 'agent', openChildren: 0 } }).r.to, RS, 'a lookup with no status field (older shape) still routes');
 });
 
-test('t/2369#7: the wiring: the sweep passes each cited ticket\'s status to the router', () => {
+test('t/2369#7: ticketFactsOf gives the router the assignee, the ticket status and the OPEN child count (Done and Cancelled children do not count); an unassigned ticket is null', () => {
+  assert.deepEqual(ticketFactsOf({ status: 'Done', assignee: { id: DW, kind: 'agent', name: 'x' }, children: [{ status: 'Done' }, { status: 'Cancelled' }, { status: 'Open' }, { status: 'InProgress' }] }), { id: DW, kind: 'agent', status: 'Done', openChildren: 2 });
+  assert.deepEqual(ticketFactsOf({ status: 'Open', assignee: { id: RS, kind: 'agent' } }), { id: RS, kind: 'agent', status: 'Open', openChildren: 0 }, 'no children field: a leaf');
+  assert.equal(ticketFactsOf({ status: 'Open', assignee: null }), null); assert.equal(ticketFactsOf(undefined), null);
+});
+
+test('t/2369#7: the sweep looks each cited ticket up with tickets get and hands the answer to ticketFactsOf', () => {
   const src = fs.readFileSync(path.join(here, 'pr-doctor-sweep.mjs'), 'utf8');
-  assert.match(src.slice(src.indexOf('const ownerOf = deps.ownerOf ??'), src.indexOf('for (const it of items.filter((x) => x.ok))')), /kind: tk\.assignee\.kind, status: tk\.status, openChildren:/);
+  const body = src.slice(src.indexOf('const ownerOf = deps.ownerOf ??'), src.indexOf('for (const it of items.filter((x) => x.ok))'));
+  assert.ok(body.includes("appRun('tickets', 'get', { id: `t/${t}` }); cache.set(t, ticketFactsOf(tk));"));
 });
