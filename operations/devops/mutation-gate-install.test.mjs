@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { TOOLING_PACKAGE, DEFAULT_PACKAGE, cdDirOf, installPlan, main, missingInstalls, nodeModulesDirsOf, packageOfFile, workspacesOf } from './mutation-gate-install.mjs';
+import { SHARED_PACKAGES, TOOLING_PACKAGE, DEFAULT_PACKAGE, cdDirOf, installPlan, main, missingInstalls, nodeModulesDirsOf, packageOfFile, workspacesOf } from './mutation-gate-install.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const WS_TEXT = fs.readFileSync(path.join(ROOT, 'pnpm-workspace.yaml'), 'utf8');
@@ -31,26 +31,26 @@ test('packageOfFile: the LONGEST workspace prefix wins (lib/debate over lib); a 
 
 test('t/2267 (1): the summary-viewer packet (#7474: cd summary-viewer) installs taxonomy-editor (the gate tooling) FIRST and ./summary-viewer, and requires both', () => {
   const p = plan('summary-viewer/src/main/fileIO.ts', 'cd summary-viewer && node node_modules/vitest/vitest.mjs run src/main/fileIO.test.ts');
-  assert.deepEqual(dirs(p), ['taxonomy-editor', 'summary-viewer']);
-  assert.deepEqual(p.filters, ['--filter', './taxonomy-editor', '--filter', './summary-viewer']);
+  assert.deepEqual(dirs(p), ['taxonomy-editor', 'lib', 'summary-viewer']);
+  assert.deepEqual(p.filters, ['--filter', './taxonomy-editor', '--filter', './lib', '--filter', './summary-viewer']);
   assert.deepEqual(p.required, ['taxonomy-editor', 'summary-viewer']);
   assert.equal(TOOLING_PACKAGE, 'taxonomy-editor');
 });
 
 test('t/2267 (2): a workflow-app packet that runs from its own package installs ./workflow-app; the existing one (cd taxonomy-editor) installs both', () => {
-  assert.deepEqual(dirs(plan('workflow-app/src/main/pipeline.ts', 'cd workflow-app && node node_modules/vitest/vitest.mjs run x')), ['taxonomy-editor', 'workflow-app']);
-  assert.deepEqual(dirs(plan('workflow-app/src/main/pipeline.ts', 'cd taxonomy-editor && node node_modules/vitest/vitest.mjs run --root .. workflow-app/x.test.ts')), ['taxonomy-editor', 'workflow-app']);
+  assert.deepEqual(dirs(plan('workflow-app/src/main/pipeline.ts', 'cd workflow-app && node node_modules/vitest/vitest.mjs run x')), ['taxonomy-editor', 'lib', 'workflow-app']);
+  assert.deepEqual(dirs(plan('workflow-app/src/main/pipeline.ts', 'cd taxonomy-editor && node node_modules/vitest/vitest.mjs run --root .. workflow-app/x.test.ts')), ['taxonomy-editor', 'lib', 'workflow-app']);
 });
 
 test('t/2267 (3): lib and lib/debate packets: the longest prefix wins, and a `cd taxonomy-editor` adds taxonomy-editor (both required)', () => {
   assert.deepEqual(dirs(plan('lib/topic/documentCheck.ts', 'cd taxonomy-editor && node node_modules/vitest/vitest.mjs run --root .. lib/topic/documentCheck.test.ts')), ['taxonomy-editor', 'lib']);
-  assert.deepEqual(dirs(plan('lib/debate/x.ts', 'cd lib/debate && node node_modules/vitest/vitest.mjs run')), ['taxonomy-editor', 'lib/debate']);
-  assert.deepEqual(plan('lib/debate/x.ts', 'cd taxonomy-editor && x').filters, ['--filter', './taxonomy-editor', '--filter', './lib/debate']);
+  assert.deepEqual(dirs(plan('lib/debate/x.ts', 'cd lib/debate && node node_modules/vitest/vitest.mjs run')), ['taxonomy-editor', 'lib', 'lib/debate']);
+  assert.deepEqual(plan('lib/debate/x.ts', 'cd taxonomy-editor && x').filters, ['--filter', './taxonomy-editor', '--filter', './lib', '--filter', './lib/debate']);
 });
 
 test('t/2267 (4): a taxonomy-editor packet is unchanged: --filter ./taxonomy-editor', () => {
   const p = plan('taxonomy-editor/src/server/routes/attributionCamp.ts', 'cd taxonomy-editor && node node_modules/vitest/vitest.mjs run x');
-  assert.deepEqual(p.filters, ['--filter', './taxonomy-editor']);
+  assert.deepEqual(p.filters, ['--filter', './taxonomy-editor', '--filter', './lib']);
   assert.deepEqual(p.required, ['taxonomy-editor']);
 });
 
@@ -71,7 +71,7 @@ test('t/2267 (6): a file outside every package and every known root is an ERROR 
 test('t/2267 (7): a `cd` dir that is not a workspace package is an error; a `cd` dir that disagrees with the file\'s package installs BOTH; a command naming <dir>/node_modules adds it', () => {
   assert.throws(() => plan('summary-viewer/x.ts', 'cd docs && node x'), /"cd docs", which is not a workspace package/);
   assert.throws(() => plan('summary-viewer/x.ts', 'cd ../etc && node x'), /not a workspace package/);
-  assert.deepEqual(dirs(plan('summary-viewer/x.ts', 'cd taxonomy-editor && node x')), ['taxonomy-editor', 'summary-viewer']);
+  assert.deepEqual(dirs(plan('summary-viewer/x.ts', 'cd taxonomy-editor && node x')), ['taxonomy-editor', 'lib', 'summary-viewer']);
   assert.deepEqual(dirs(plan('lib/x.ts', 'node summary-viewer/node_modules/vitest/vitest.mjs run')), ['taxonomy-editor', 'lib', 'summary-viewer']);
   assert.throws(() => plan('lib/x.ts', 'node docs/node_modules/x'), /docs\/node_modules, but docs is not a workspace package/);
 });
@@ -101,7 +101,7 @@ test('t/2267 (Lead p/233#1478): `required` is what the tests EXECUTE from (the c
   const lib = plan('lib/topic/documentCheck.ts', 'cd taxonomy-editor && node node_modules/vitest/vitest.mjs run --root .. lib/topic/documentCheck.test.ts');
   assert.deepEqual(lib.dirs, ['taxonomy-editor', 'lib']); assert.deepEqual(lib.required, ['taxonomy-editor']);
   const wf = plan('workflow-app/src/main/pipeline.ts', 'cd taxonomy-editor && node node_modules/vitest/vitest.mjs run');
-  assert.deepEqual(wf.dirs, ['taxonomy-editor', 'workflow-app']); assert.deepEqual(wf.required, ['taxonomy-editor']);
+  assert.deepEqual(wf.dirs, ['taxonomy-editor', 'lib', 'workflow-app']); assert.deepEqual(wf.required, ['taxonomy-editor']);
   const own = plan('lib/debate/x.ts', 'cd lib/debate && node node_modules/vitest/vitest.mjs run');
   assert.deepEqual(own.required, ['taxonomy-editor', 'lib/debate'], 'the owner IS the cd dir: required, after the tooling package');
   const nomod = plan('lib/x.ts', 'node some/script.mjs');
@@ -124,7 +124,7 @@ const PACKET = JSON.stringify({ file: 'summary-viewer/src/main/fileIO.ts', testC
 test('CLI filters: prints the pnpm filters on one line; no packet path or a missing file prints today\'s default; an unusable packet exits 2 with ::error::', () => {
   const f = fixture({ 'p.json': PACKET, 'bad.json': '{not json', 'docs.json': JSON.stringify({ file: 'docs/a.md' }) });
   try {
-    assert.deepEqual(run(['filters', 'p.json'], f.dir), { code: 0, o: '--filter ./taxonomy-editor --filter ./summary-viewer\n', e: '' });
+    assert.deepEqual(run(['filters', 'p.json'], f.dir), { code: 0, o: '--filter ./taxonomy-editor --filter ./lib --filter ./summary-viewer\n', e: '' });
     assert.equal(run(['filters', ''], f.dir).o, '--filter ./taxonomy-editor\n');
     assert.equal(run(['filters', 'absent.json'], f.dir).o, '--filter ./taxonomy-editor\n');
     const bad = run(['filters', 'bad.json'], f.dir); assert.equal(bad.code, 2); assert.match(bad.e, /^::error title=mutation-gate: unusable packet::/);
@@ -230,4 +230,33 @@ test('t/2267 follow-up (Lead p/233#1497): TOOLING_PACKAGE is first in dirs and r
   // a PowerShell packet: install taxonomy-editor, require NOTHING (the tooling is node and runs from the repo; unchanged from before #7480's follow-up)
   assert.deepEqual(plan('scripts/AITriad/Foo.ps1', 'pwsh -File x').required, []);
   assert.deepEqual(plan('tests/helper.ps1', 'pwsh -File x').dirs, ['taxonomy-editor']);
+});
+
+test('t/2295 (Lead p/233#1507): ./lib is ALWAYS installed next to taxonomy-editor and the packet package (taxonomy-editor tests import lib/ relatively); no duplicate for a lib packet; a PowerShell packet is unchanged; lib is installed, never required', () => {
+  assert.deepEqual([...SHARED_PACKAGES], ['lib']);
+  const te = plan('taxonomy-editor/src/server/routes/attributionCamp.ts', 'cd taxonomy-editor && node node_modules/vitest/vitest.mjs run x');
+  assert.ok(te.dirs.includes('lib'), 'a taxonomy-editor packet installs ./lib');
+  assert.deepEqual(te.filters, ['--filter', './taxonomy-editor', '--filter', './lib']);
+  assert.ok(!te.required.includes('lib'), 'installed, not required');
+  const inLib = plan('lib/topic/documentCheck.ts', 'cd lib && node node_modules/vitest/vitest.mjs run x');
+  assert.equal(inLib.dirs.filter((d) => d === 'lib').length, 1, 'no duplicate when the packet is itself in lib');
+  assert.deepEqual(inLib.filters, ['--filter', './taxonomy-editor', '--filter', './lib']);
+  for (const f of ['scripts/AITriad/Foo.ps1', 'tests/helper.ps1']) assert.deepEqual(plan(f, 'pwsh -File x').filters, ['--filter', './taxonomy-editor'], f);
+  // the workflow's check step uses `check`, which reads `required`: a packet running from lib still requires lib's node_modules and accepts it
+  assert.deepEqual(plan('lib/debate/x.ts', 'cd lib && x').required, ['taxonomy-editor', 'lib']);
+  // every packet in the repo that runs a package's tests installs lib
+  const files = fs.readdirSync(ROOT, { recursive: true }).filter((n) => String(n).endsWith('.mutation-packet.json') && !String(n).includes('node_modules')).map(String);
+  let n = 0;
+  for (const rel of files) {
+    const p = JSON.parse(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
+    const pl = installPlan(p, workspacesOf(WS_TEXT));
+    if (pl.filters.join(' ') !== '--filter ./taxonomy-editor') { n++; assert.ok(pl.dirs.includes('lib'), rel); }
+  }
+  assert.ok(n > 10, `${n} packets checked`);
+});
+
+test('t/2295: a shared package that is not a workspace package of the repo is not installed (the list is checked against pnpm-workspace.yaml, never trusted)', () => {
+  const pl = installPlan(pk('taxonomy-editor/src/x.ts', 'cd taxonomy-editor && x'), ['taxonomy-editor', 'summary-viewer']);
+  assert.deepEqual(pl.dirs, ['taxonomy-editor']);
+  assert.deepEqual(pl.filters, ['--filter', './taxonomy-editor']);
 });

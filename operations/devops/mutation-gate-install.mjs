@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 // NOT RUN). So every packet that names a workspace package gets TOOLING_PACKAGE installed first AND required. A scripts/ or tests/ packet that names no package keeps today's behaviour: install it, require nothing.
 export const TOOLING_PACKAGE = 'taxonomy-editor';
 export const DEFAULT_PACKAGE = TOOLING_PACKAGE;
+export const SHARED_PACKAGES = Object.freeze(['lib']);
 export const KNOWN_NON_PACKAGE_ROOTS = Object.freeze(['scripts', 'tests', 'operations', '.github']);
 const SAFE_DIR = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;   // what may be put on a command line as `./<dir>`: no space, quote, $, backslash, leading dash or ..
 
@@ -74,6 +75,7 @@ export function installPlan(packet, workspaces) {
     throw actionable('derive the install filters', `the packet has no usable "file" (got ${JSON.stringify(typeof file === 'string' ? file.slice(0, 80) : file)}); it must be a plain repo-relative path`, 'fix the packet.');
   }
   const owner = packageOfFile(file, workspaces);
+  let defaulted = false;
   const cd = cdDirOf(packet.testCommand);
   const dirs = [];
   if (owner) dirs.push(owner);
@@ -96,10 +98,13 @@ export function installPlan(packet, workspaces) {
     if (!file.includes('/') || !KNOWN_NON_PACKAGE_ROOTS.includes(root)) {
       throw actionable('derive the install filters', `${file} is not inside any workspace package (${workspaces.join(', ')}) or a known root (${KNOWN_NON_PACKAGE_ROOTS.join(', ')})`, 'put the packet next to a workspace package, or add the directory to pnpm-workspace.yaml.');
     }
-    if (!dirs.length) dirs.push(DEFAULT_PACKAGE);   // a scripts/ or tests/ packet with no cd of its own: install what the job always installed
+    if (!dirs.length) { dirs.push(DEFAULT_PACKAGE); defaulted = true; }   // a scripts/ or tests/ packet with no cd of its own: install what the job always installed, and nothing more
   }
   const namesOther = dirs.some((d) => d !== TOOLING_PACKAGE);
-  const installed = [TOOLING_PACKAGE, ...dirs.filter((d) => d !== TOOLING_PACKAGE)];
+  // SHARED_PACKAGES: installed for every packet that runs a package's tests (not the PowerShell default). taxonomy-editor tests import `lib/...` by RELATIVE path, and Node resolves lib's own dependencies
+  // (decode-named-character-reference, #7493) from lib/node_modules, which a taxonomy-editor-only install does not create. Installed, never required (a package with no dependencies has no node_modules).
+  const shared = defaulted ? [] : SHARED_PACKAGES.filter((d) => workspaces.includes(d));
+  const installed = [...new Set([TOOLING_PACKAGE, ...shared, ...dirs])];
   const needed = namesOther ? [TOOLING_PACKAGE, ...required.filter((d) => d !== TOOLING_PACKAGE)] : required;
   return { dirs: installed, filters: installed.flatMap((d) => ['--filter', `./${d}`]), required: needed };
 }
