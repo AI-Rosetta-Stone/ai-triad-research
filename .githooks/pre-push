@@ -31,6 +31,15 @@ ZERO=0000000000000000000000000000000000000000
 HEAD_SHA=$(git rev-parse HEAD 2>/dev/null)
 
 status=0
+# t/2373: scripts that say "mutant", write a file and skip safe-mutant-write.mjs (two overwrote the user-scope Pester.ps1, t/2231 and
+# t/2355, and were never committed, so only an untracked-file check sees them). BLOCKS on a flag; its own override is
+# AITRIAD_MUTANT_LINT=skip (not AITRIAD_PREPUSH=skip) and the push output says when it was used. Node or the script missing: WARN and pass.
+MUTANT_STEP="$ROOT/.githooks/mutant-lint-step.mjs"
+if [ -f "$MUTANT_STEP" ] && command -v node >/dev/null 2>&1; then
+  node "$MUTANT_STEP" >&2 || status=1
+elif [ "${AITRIAD_MUTANT_LINT:-}" != "skip" ]; then
+  echo "pre-push: WARN mutant-write lint unavailable (no node or no $MUTANT_STEP); not checked." >&2
+fi
 # stdin: <local ref> <local sha> <remote ref> <remote sha>, one line per pushed ref.
 while read -r local_ref local_sha remote_ref remote_sha; do
   [ "$local_sha" = "$ZERO" ] && continue            # deleting a remote ref

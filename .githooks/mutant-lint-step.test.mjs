@@ -1,0 +1,69 @@
+// Run: node --test .githooks/mutant-lint-step.test.mjs
+// t/2373: the pre-push mutant-write step. One test for the block, one for the override, and the fail-safe paths.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { step, ownerOf, flaggedFiles, blockMessage } from './mutant-lint-step.mjs';
+
+const io = (over = {}) => {
+  const errs = [];
+  return { errs, env: {}, root: '/repo', exists: () => true, run: () => ({ status: 0, stdout: '', stderr: '' }), out: () => {}, err: (l) => errs.push(l), ...over };
+};
+const FLAG = 'FLAGGED refactorer-complex/gate/t2120-mutants.mjs mentions mutant and writes a file but does not use safe-mutant-write.mjs (t/2231, t/2355)\n  Next: ...\nFLAGGED scripts/x-mutant.ps1 mentions mutant and writes a file but does not use safe-mutant-write.mjs\n';
+
+test('BLOCK: exit 1 from the lint blocks the push and names each file, its owner and how to clear it', () => {
+  const t = io({ run: () => ({ status: 1, stdout: '', stderr: FLAG }) });
+  assert.equal(step(t), 1);
+  const msg = t.errs.join('\n');
+  assert.match(msg, /^pre-push: BLOCKED/);
+  assert.match(msg, /refactorer-complex\/gate\/t2120-mutants\.mjs\n\s+owner: RefactorerComplex/);
+  assert.match(msg, /scripts\/x-mutant\.ps1\n\s+owner: PowerShell/);
+  assert.match(msg, /delete it/);
+  assert.match(msg, /withMutant\(\)/);
+  assert.match(msg, /lint:mutant-write-ok <reason>/);
+});
+
+test('OVERRIDE: AITRIAD_MUTANT_LINT=skip passes, never runs the lint, and the push output says it was used', () => {
+  let ran = false;
+  const t = io({ env: { AITRIAD_MUTANT_LINT: 'skip' }, run: () => { ran = true; return { status: 1, stderr: FLAG }; } });
+  assert.equal(step(t), 0);
+  assert.equal(ran, false);
+  assert.match(t.errs.join('\n'), /WARN the mutant-write lint was SKIPPED by AITRIAD_MUTANT_LINT=skip/);
+});
+
+test('AITRIAD_PREPUSH=skip is not this override', () => {
+  const t = io({ env: { AITRIAD_PREPUSH: 'skip' }, run: () => ({ status: 1, stdout: '', stderr: FLAG }) });
+  assert.equal(step(t), 1);
+});
+
+test('a clean lint passes silently', () => {
+  const t = io();
+  assert.equal(step(t), 0);
+  assert.deepEqual(t.errs, []);
+});
+
+test('fail-safe: lint missing, lint exit 3, or lint could not run: a visible WARN and a pass, never "clean"', () => {
+  const missing = io({ exists: () => false });
+  assert.equal(step(missing), 0);
+  assert.match(missing.errs.join('\n'), /^pre-push: WARN mutant-write lint unavailable/);
+  const three = io({ run: () => ({ status: 3, stdout: '', stderr: 'git ls-files failed' }) });
+  assert.equal(step(three), 0);
+  assert.match(three.errs.join('\n'), /exited 3 .*NEVER clean/);
+  const crash = io({ run: () => ({ status: null, error: new Error('spawn ENOENT') }) });
+  assert.equal(step(crash), 0);
+  assert.match(crash.errs.join('\n'), /could not run \(spawn ENOENT\); NOT clean/);
+});
+
+test('exit 1 with no parseable FLAGGED line still blocks, with the raw output', () => {
+  const t = io({ run: () => ({ status: 1, stdout: '', stderr: 'something odd' }) });
+  assert.equal(step(t), 1);
+  assert.match(t.errs.join('\n'), /BLOCKED by the mutant-write lint \(exit 1\); its output:\nsomething odd/);
+});
+
+test('ownerOf and flaggedFiles', () => {
+  assert.match(ownerOf('refactorer-complex/gate/a.mjs'), /^RefactorerComplex/);
+  assert.match(ownerOf('operations/devops/worker/a.mjs'), /^DevOps Worker/);
+  assert.match(ownerOf('operations\\devops\\refactorer\\a.mjs'), /^DevOps Lead/);
+  assert.match(ownerOf('somewhere/else.mjs'), /^unknown: run `resolve-owner/);
+  assert.deepEqual(flaggedFiles(FLAG), ['refactorer-complex/gate/t2120-mutants.mjs', 'scripts/x-mutant.ps1']);
+  assert.match(blockMessage(['a.mjs']), /a\.mjs\n\s+owner: unknown/);
+});
