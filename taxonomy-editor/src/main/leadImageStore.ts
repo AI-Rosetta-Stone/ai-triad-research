@@ -13,6 +13,7 @@ import fs from 'fs';
 import path from 'path';
 
 import { ActionableError } from '../../../lib/debate/errors.js';
+import { assertStorableLeadImage } from '../../../lib/debate/leadImagePick.js';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 
 /** The same pattern lib/debate/leadImage.ts enforces on every read and write; checked here too, before any path is built. */
@@ -103,24 +104,17 @@ export interface DesktopLeadImageWriter {
   write(blobKey: string, bytes: Uint8Array, meta: { contentType: string; width: number; height: number }): Promise<void>;
 }
 
-/** The byte cap of a stored copy; the same 2 MB lib/debate/leadImageCredit.ts LEAD_IMAGE_MAX_BYTES enforces. */
-export const LEAD_IMAGE_WRITE_MAX_BYTES = 2 * 1024 * 1024;
-
 /**
- * t/2278: the one write of the desktop store, `<debatesDir>/<blob_key>`. It THROWS an ActionableError (code `lead_image_store`) when the key is
- * not `debate-<id>.lead.(jpg|png|webp)`, when the bytes are empty or over 2 MB, or when the target is a link, junction or folder. The write is
+ * t/2278: the one write of the desktop store, `<debatesDir>/<blob_key>`. It THROWS an ActionableError when assertStorableLeadImage refuses (lib/debate/leadImagePick.ts: code
+ * `lead_image_key`, `lead_image_type` or `lead_image_size`: the key, the signature, the 2 MB and 2400 px caps, the type matching the extension) or, with code
+ * `lead_image_store`, when the target is a link, junction or folder. The write is
  * temp file + rename in the same folder, so a crash never leaves a half-written image under the key. pickAndStoreLeadImage turns a throw into
  * an attempt outcome; it never reaches the caller.
  */
 export function createDesktopLeadImageWriter(debatesDir: string): DesktopLeadImageWriter {
   return {
     async write(blobKey: string, bytes: Uint8Array): Promise<void> {
-      if (typeof blobKey !== 'string' || !LEAD_IMAGE_BLOB_KEY.test(blobKey)) {
-        refuse(`The lead image key "${String(blobKey)}" is not debate-<id>.lead.(jpg|png|webp)`, ['Store lead images as debate-<id>.lead.jpg, .png or .webp beside the debate'], 'write');
-      }
-      if (bytes.length === 0 || bytes.length > LEAD_IMAGE_WRITE_MAX_BYTES) {
-        refuse(`"${blobKey}" would be ${bytes.length} bytes, outside 1..${LEAD_IMAGE_WRITE_MAX_BYTES}`, ['Store only an image within the 2 MB cap'], 'write');
-      }
+      assertStorableLeadImage(blobKey, bytes); // the one write-side check (key, signature, caps, type matches extension), shared with the hosted store
       const file = path.join(debatesDir, blobKey);
       const existing = fs.lstatSync(file, { throwIfNoEntry: false });
       if (existing && (existing.isSymbolicLink() || !existing.isFile())) {

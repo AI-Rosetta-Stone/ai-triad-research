@@ -18,7 +18,7 @@ vi.mock('../fileIO.js', () => ({
 }));
 import { guardedFs } from '../../../../lib/electron-shared/__tests__/tempRootGuard.js';
 
-import { loadDebateSession, saveDebateSession, saveServerOwnedFields } from '../debateIO.js';
+import { deleteDebateSession, getDebatesDir, loadDebateSession, saveDebateSession, saveServerOwnedFields } from '../debateIO.js';
 
 const ID = 'owned-1';
 const IMG = { source: 'openverse', blob_key: `debate-${ID}.lead.png` };
@@ -89,6 +89,44 @@ describe('saveServerOwnedFields', () => {
     await expect(saveServerOwnedFields(ID, { title: 'hijack' }, 'x')).rejects.toThrow(/not a server-owned/);
     await expect(saveServerOwnedFields('nope-1', { lead_image_attempt: ATTEMPT }, 'x')).rejects.toThrow(/not found/);
     expect((await loadDebateSession(ID) as Record<string, unknown>).title).toBe('a debate');
+  });
+});
+
+describe('t/2296: the folder, the delete and an unreadable stored file', () => {
+  const file = (name: string): string => path.join(h.root, 'debates', name);
+
+  it('getDebatesDir is the folder the debate files are in', async () => {
+    await saveDebateSession(base(), 'renderer');
+    expect(getDebatesDir()).toBe(path.join(h.root, 'debates'));
+    expect(fs.existsSync(path.join(getDebatesDir(), `debate-${ID}.json`))).toBe(true);
+  });
+
+  it('deleting a debate deletes its stored lead image, whatever the extension, and no other debate image', async () => {
+    await saveDebateSession(base(), 'renderer');
+    for (const ext of ['jpg', 'png', 'webp']) tfs.writeFileSync(file(`debate-${ID}.lead.${ext}`), 'x');
+    tfs.writeFileSync(file('debate-other.lead.png'), 'keep');
+    deleteDebateSession(ID);
+    expect(fs.readdirSync(path.join(h.root, 'debates')).filter(f => f.includes(ID))).toEqual([]);
+    expect(fs.existsSync(file('debate-other.lead.png'))).toBe(true);
+    tfs.rmSync(file('debate-other.lead.png'), { force: true });
+  });
+
+  it('deleting a debate without a stored image still works', async () => {
+    await saveDebateSession(base(), 'renderer');
+    expect(() => deleteDebateSession(ID)).not.toThrow();
+  });
+
+  it('an UNREADABLE stored file: the generic save keeps a copy of it aside and saves; saveServerOwnedFields refuses and writes nothing', async () => {
+    await saveDebateSession(base(), 'renderer');
+    tfs.writeFileSync(file(`debate-${ID}.json`), '{ not json');
+    await expect(saveServerOwnedFields(ID, { lead_image_attempt: ATTEMPT }, 'pick')).rejects.toThrow(/could not be read/);
+    expect(fs.readFileSync(file(`debate-${ID}.json`), 'utf-8')).toBe('{ not json'); // untouched
+    await saveDebateSession(base({ title: 'saved over a corrupt file' }), 'renderer');
+    expect((await loadDebateSession(ID) as Record<string, unknown>).title).toBe('saved over a corrupt file');
+    const aside = fs.readdirSync(path.join(h.root, 'debates')).filter(f => f.startsWith(`debate-${ID}.json.unreadable-`));
+    expect(aside).toHaveLength(1);
+    expect(fs.readFileSync(file(aside[0]), 'utf-8')).toBe('{ not json');
+    for (const f of aside) tfs.rmSync(file(f), { force: true });
   });
 });
 

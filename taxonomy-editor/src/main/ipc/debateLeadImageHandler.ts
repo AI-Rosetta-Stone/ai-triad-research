@@ -16,16 +16,13 @@
 // Once per debate: an in-flight set refuses a second concurrent call, and the attempt record (written for every outcome) refuses every later one. Never throws
 // for a pick failure; a rejected load (unknown id) rejects as the read does.
 
-import path from 'path';
-
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { readLeadImage } from '../../../../lib/debate/leadImage.js';
 import { leadImagePickInput, pickAndStoreLeadImage, type LeadImageFetch, type LeadImageStoreWrite, type PickableDebate } from '../../../../lib/debate/leadImagePick.js';
 import type { LeadImage, LeadImageAttempt } from '../../../../lib/debate/leadImageCredit.js';
 import { fetchUrlForPromptBinary } from '../../../../lib/url-fetch/fetchUrlForPrompt.js';
 import { validateLeadImage } from '../../../../lib/debate/leadImageCredit.js';
-import { loadDebateSession, saveServerOwnedFields } from '../debateIO.js';
-import { getDataRootPath } from '../fileIO.js';
+import { getDebatesDir, loadDebateSession, saveServerOwnedFields } from '../debateIO.js';
 import { createDesktopLeadImageStore, createDesktopLeadImageWriter } from '../leadImageStore.js';
 import { trustedHandle } from './trustedHandle.js';
 
@@ -95,9 +92,9 @@ export async function pickDebateLeadImage(debateId: unknown, deps: PickDeps): Pr
 }
 
 export function registerDebateLeadImageHandler(): void {
-  trustedHandle('get-debate-lead-image', (_event, debateId: unknown) => getDebateLeadImage(debateId, path.join(getDataRootPath(), 'debates')));
+  trustedHandle('get-debate-lead-image', (_event, debateId: unknown) => getDebateLeadImage(debateId, getDebatesDir()));
   trustedHandle('pick-debate-lead-image', (_event, debateId: unknown) => {
-    const debatesDir = path.join(getDataRootPath(), 'debates');
+    const debatesDir = getDebatesDir();
     return pickDebateLeadImage(debateId, {
       load: loadDebateSession, writeFields: (id, fields) => saveServerOwnedFields(id, fields, 'pick-debate-lead-image'),
       fetch: guardedLeadImageFetch, store: createDesktopLeadImageWriter(debatesDir),

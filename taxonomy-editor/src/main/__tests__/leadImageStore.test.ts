@@ -97,6 +97,22 @@ describe('createDesktopLeadImageStore().read', () => {
     try { await expect(createDesktopLeadImageStore(debates).read(KEY, 10)).rejects.toMatchObject({ code: 'lead_image_store', problem: expect.stringMatching(/not a plain file/) }); } finally { spy.mockRestore(); }
   });
 
+  it('closes the handle exactly once per read: after a success and after each refusal (Quality, t/2296)', async () => {
+    put(KEY, 'abc');
+    const close = vi.spyOn(fs, 'closeSync'); // after the fixture write, whose own handle closes would count
+    try {
+      await createDesktopLeadImageStore(debates).read(KEY, 10);
+      expect(close).toHaveBeenCalledTimes(1);
+      put(KEY, Buffer.alloc(11));
+      close.mockClear();
+      await expect(createDesktopLeadImageStore(debates).read(KEY, 10)).rejects.toThrow(/over the 10-byte cap/); // refused after the open
+      expect(close).toHaveBeenCalledTimes(1);
+      close.mockClear();
+      await expect(createDesktopLeadImageStore(debates).read('debate-nope.lead.jpg', 10)).resolves.toBeNull(); // never opened: nothing to close
+      expect(close).toHaveBeenCalledTimes(0);
+    } finally { close.mockRestore(); }
+  });
+
   it('lets an error that is not a missing file or a link through (EACCES)', async () => {
     put(KEY, 'abc');
     const spy = vi.spyOn(fs, 'openSync').mockImplementation((() => { throw Object.assign(new Error('EACCES'), { code: 'EACCES' }); }) as typeof fs.openSync);

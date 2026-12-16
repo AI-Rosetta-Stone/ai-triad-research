@@ -20,7 +20,7 @@ vi.mock('../../../../lib/url-fetch/fetchUrlForPrompt.js', async (importOriginal)
   };
 });
 vi.mock('electron', () => ({ ipcMain: { handle: () => undefined } }));
-vi.mock('../debateIO.js', () => ({ loadDebateSession: async () => null, saveServerOwnedFields: async () => false }));
+vi.mock('../debateIO.js', () => ({ loadDebateSession: async () => null, saveServerOwnedFields: async () => false, getDebatesDir: (): string => '' }));
 vi.mock('../fileIO.js', () => ({ getDataRootPath: (): string => '' }));
 vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js'));
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: () => undefined }) }));
