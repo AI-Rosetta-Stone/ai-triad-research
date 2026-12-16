@@ -233,7 +233,9 @@ export async function run(o, deps = {}) {
       for (const t of [...citedTickets({ title: '', body: it.facts.body, branch: it.meta.headRef }).primary, ...citedTickets({ title: '', body: it.facts.body, branch: it.meta.headRef }).body]) {
         try { const tk = await appRun('tickets', 'get', { id: `t/${t}` }); cache.set(t, tk.assignee ? { id: tk.assignee.id, kind: tk.assignee.kind } : null); } catch { /* missing: undefined */ }
       }
-      return resolveOwner({ number: it.number, title: '', body: it.facts.body, branch: it.meta.headRef, author: it.meta.authorLogin ?? '', labels: it.facts.labels }, { ticketAssignee, fileOwners: null, known: knownRef.set });
+      const area = () => resolveOwner({ number: it.number, title: '', body: it.facts.body, branch: it.meta.headRef, author: it.meta.authorLogin ?? '', labels: it.facts.labels }, { ticketAssignee, fileOwners: null, known: knownRef.set });
+      // t/2191 (TL p/9#1843): a PR that cites a ticket goes to THAT ticket's assignee, not to the train's area owner (#7181 cited t/2157, DebateWorkspace's, and pinged Rosetta Stone).
+      return routeByCitedTicket({ number: it.number, body: it.facts.body, branch: it.meta.headRef }, { ticketAssignee, known: knownRef.set, area, warn: (m) => append(m) });
     } catch { return { to: DEVOPS_LEAD, why: 'owner lookup failed', fallback: true }; }
   });
   for (const it of items.filter((x) => x.ok)) {
@@ -334,6 +336,36 @@ export async function run(o, deps = {}) {
 }
 
 /** The live collaborators of the sender's local team, as stuck-pr-ping does. */
+/**
+ * PURE (t/2191, TL p/9#1843). Who a doctor ping about a PR goes to. A PR that CITES a ticket (branch, then body; citedTickets) goes to that ticket's
+ * assignee: the first cited ticket, lowest number within the branch citations and then within the body ones, that has an assignee who is a live agent;
+ * when several are cited the reason says which one decided. Otherwise it FALLS BACK to `area()` (the area-train / existing rule), and the fallback is
+ * never silent: a WARN line names why (no ticket cited, no assignee, assigned to the human, not a live collaborator, unreadable) and the reason on the
+ * ping says it too. Dependabot PRs keep their own rule. `ticketAssignee(n)`: { id, kind } | null (no assignee) | undefined (unreadable / not found).
+ */
+export function routeByCitedTicket(pr, { ticketAssignee, known, area, warn = () => {} }) {
+  if (/^dependabot\//.test(String(pr.branch ?? ''))) return area();
+  const refs = citedTickets({ title: '', body: pr.body, branch: pr.branch });
+  const asc = (set) => [...set].sort((a, b) => a - b);
+  const list = [...new Set([...asc(refs.primary), ...asc(refs.body)])];
+  const fall = (why) => {
+    const r = area();
+    warn(`WARN: #${pr.number} is pinged by the area rule (${r.to}), not by a cited ticket: ${why}`);
+    return { ...r, why: `${r.why}; not routed by a cited ticket: ${why}` };
+  };
+  if (!list.length) return fall('it cites no ticket');
+  const notes = [];
+  for (const n of list) {
+    const a = ticketAssignee(n);
+    if (a === undefined) { notes.push(`t/${n} could not be read`); continue; }
+    if (!a) { notes.push(`t/${n} has no assignee`); continue; }
+    if (a.kind !== 'agent' || a.id === 'human') { notes.push(`t/${n} is assigned to ${a.id === 'human' ? 'the human (never pinged)' : a.id}`); continue; }
+    if (!known.has(a.id)) { notes.push(`t/${n}'s assignee is not a live collaborator`); continue; }
+    return { to: a.id, why: list.length > 1 ? `cites ${list.map((x) => `t/${x}`).join(', ')}: t/${n} is the first with an assignee` : `cites t/${n}`, fallback: false };
+  }
+  return fall(notes.join('; '));
+}
+
 async function liveCollaborators(appRun) {
   const teams = await appRun('org-chart', 'collaborators', {});
   for (const t of teams.localTeams ?? []) {
