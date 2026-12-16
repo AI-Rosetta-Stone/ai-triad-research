@@ -476,7 +476,7 @@ export async function main(argv, { log = console.log, env = process.env, assertT
     // t/2078: --mutation writes each mutant into the packet's file under repoRoot; refuse a main working tree (the shared checkout) or a stray path.
     assertTree(repoRoot, { env, step: 'the mutation gate (verify.mjs --mutation)' });
     const timeoutMs = a.timeoutMin * 60000;
-    const m = await runMutation(packet, { repoRoot, run: runShell, timeoutMs, capMs: a.mutationCapMin === null ? undefined : a.mutationCapMin * 60000, measureOpts: { toolsRoot }, assertFits: (c) => assertCommandFits(c, packet, defaultMaxCommandChars()) });
+    const m = await runMutation(packet, { repoRoot, run: runShell, timeoutMs, capMs: a.mutationCapMin === null ? undefined : a.mutationCapMin * 60000, measureOpts: { toolsRoot }, assertFits: (c) => assertCommandFits(c, packet, defaultMaxCommandChars()), safeWrite: { assertWorktree: (d, o) => assertTree(d, o) ?? path.resolve(d), env } });   // t/2362: the runner's own write guard uses the same worktree check (and env) as this entry
     log(m.line);
     for (const l of m.detail) log(l);
     return m.unknown ? 2 : m.pass ? 0 : 1;
