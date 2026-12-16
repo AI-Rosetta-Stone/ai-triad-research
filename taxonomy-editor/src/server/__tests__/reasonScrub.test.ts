@@ -6,7 +6,7 @@
 // is shown: not the block, not the JSON, not the log line.
 
 import { describe, it, expect, vi } from 'vitest';
-import { classifyReason, scrubReason, REASON_CODES, REASON_MESSAGES, SCRUBBED_MAX_CHARS } from '../reasonScrub.js';
+import { classifyReason, scrubReason, REASON_CODES, REASON_MESSAGES, SCRUBBED_MAX_CHARS, SCRUB_INPUT_MAX_CHARS } from '../reasonScrub.js';
 import { createTopicReadiness } from '../topicReadiness.js';
 import { log } from '../logger.js';
 import type { SiteTopic } from '../../../../lib/topic/siteTopics.js';
@@ -39,6 +39,12 @@ describe('the closed code list', () => {
     expect(classifyReason(new Error('topic.json is invalid'))).toBe('manifest_invalid');
     expect(classifyReason(new Error('operation timed out'))).toBe('timeout');
     expect(classifyReason(new Error('ENOENT: no such file'))).toBe('store_unreachable');
+    expect(classifyReason(new Error('authentication failed'))).toBe('auth_refused');
+    expect(classifyReason(new Error('authorization header missing'))).toBe('auth_refused');
+  });
+  it('the auth keyword is a WORD: authority, author and oauth-free words do not classify as auth_refused', () => {
+    expect(classifyReason(new Error('the authority section is odd'))).toBe('unknown');
+    expect(classifyReason(new Error('written by the author'))).toBe('unknown');
   });
 });
 
@@ -72,6 +78,28 @@ describe('scrubReason', () => {
   it('keeps only the first line (no stack lines) and removes control characters', () => {
     expect(scrubReason('boom\n    at fn (/home/x/y.js:1:1)\n    at z')).toBe('boom');
     expect(scrubReason('a' + String.fromCharCode(7) + 'b')).toBe('ab');
+  });
+  it('cuts the input BEFORE the patterns run: only the first 4096 characters are looked at, so a secret past the cut never reaches (or leaves through) the output', () => {
+    const out = scrubReason('x'.repeat(SCRUB_INPUT_MAX_CHARS) + ' AccountKey=SECRETPAST');
+    expect(out).not.toContain('SECRETPAST');
+    expect(out.length).toBeLessThanOrEqual(SCRUBBED_MAX_CHARS);
+  });
+  it('a hostile 2 MB message with no newline finishes at once', () => {
+    const started = Date.now();
+    scrubReason('a'.repeat(2_000_000));
+    expect(Date.now() - started).toBeLessThan(500);
+  });
+  it('redacts Azure shapes by NAME: connection strings, AccountKey, SAS parts, passwords', () => {
+    const cs = 'DefaultEndpointsProtocol=https;AccountName=acct;AccountKey=SECRETKEY123==;EndpointSuffix=core.windows.net';
+    expect(scrubReason('failed: ' + cs)).toBe('failed: <connection-string>');
+    for (const raw of ['AccountKey=SECRETKEY123==', 'sig=SECRETSIG%2Fabc', 'SharedAccessSignature=SECRETSAS', 'Password=SECRETPW', 'client_secret=SECRETCS', 'ApiKey=SECRETAPI']) {
+      const out = scrubReason('store said ' + raw + '; retry');
+      expect(out).not.toMatch(/SECRET/);
+      expect(out).toContain('=<redacted>');
+    }
+  });
+  it('a SAS signature in a URL query does not survive either', () => {
+    expect(scrubReason('GET https://acct.blob.core.windows.net/c/b?sv=2024&sig=SECRETSIG failed')).not.toContain('SECRETSIG');
   });
   it('cuts to 300 characters', () => {
     const out = scrubReason('word '.repeat(200));
