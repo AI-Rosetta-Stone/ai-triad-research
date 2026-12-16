@@ -22,7 +22,7 @@ vi.mock('../logger.js', () => {
 const mockFetch = vi.fn();
 vi.stubGlobal('fetch', mockFetch);
 
-import { getCredentialsFor, __resetAppMintersForTest } from '../security/githubAppAuth.js';
+import { getCredentialsFor, getCredentialsForDerivedTopic, __resetAppMintersForTest } from '../security/githubAppAuth.js';
 
 const { privateKey: PEM } = crypto.generateKeyPairSync('rsa', {
   modulusLength: 2048,
@@ -99,6 +99,21 @@ describe('getCredentialsFor', () => {
     expect(await getCredentialsFor(entry)).toBeNull();
     expect(mockFetch).not.toHaveBeenCalled();
     expect(logged.filter((l) => /x-topic/.test(String(l[1])))).toHaveLength(1);
+  });
+
+  it('an explicit entry carrying processWide:true still gets the narrowed token, or null: no entry field selects the process-wide ladder', async () => {
+    mintFor();
+    const forged = { ...A, processWide: true } as unknown as typeof A;
+    expect(await getCredentialsFor(forged)).toEqual({ repo: 'org-a/data-a', token: 'ghs_FAKE_INSTALLATION_111', mode: 'app' });
+    expect(mockFetch.mock.calls.every((c) => !String(c[0]).includes('/installations/999/'))).toBe(true);
+    const bare = { id: 'x-topic', processWide: true } as unknown as typeof A;
+    expect(await getCredentialsFor(bare)).toBeNull(); // no repo/installation: null, NOT GITHUB_REPO + the PAT
+  });
+
+  it('the derived-topic accessor is the only path to the historical ladder (process-wide repo)', async () => {
+    delete process.env.GITHUB_APP_ID; // no App: the ladder reaches GITHUB_TOKEN with GITHUB_REPO, as today
+    const creds = await getCredentialsForDerivedTopic();
+    expect(creds).toMatchObject({ repo: 'process-wide/repo', mode: 'pat' });
   });
 
   it('without GITHUB_APP_ID there is no token and no PAT fallback', async () => {

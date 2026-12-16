@@ -604,9 +604,6 @@ export interface TopicCredentialSource {
   id: string;
   repo?: string | undefined;
   installationId?: string | undefined;
-  /** True ONLY for the one-entry form derived from today's process-wide settings (registry.derived and the default id): that topic keeps the
-   *  historical ladder (getCredentials), so a one-topic site is unchanged. Every entry that comes from an explicit list is false. */
-  processWide?: boolean | undefined;
 }
 
 export const TOPIC_CREDENTIALS_MISSING_CODE = 'topic_credentials_missing';
@@ -620,10 +617,11 @@ const TOPIC_INSTALLATION_RE = /^\d{1,20}$/;
  *  - it never reads GITHUB_REPO or GITHUB_APP_INSTALLATION_ID for an explicit-list entry, never consults the per-user runtime map, and never falls
  *    back to GITHUB_TOKEN or to another topic's installation (a missing field, an invalid field or a failed mint is null, with one ERROR per topic);
  *  - the App identity (GITHUB_APP_ID and its private key) is the site's and is shared; the installation and the repository are the topic's.
- * The derived one-entry form (`processWide`) delegates to getCredentials() unchanged.
+ * There is NO flag on the entry that selects the historical ladder: an entry (even one carrying extra keys such as processWide) always gets the narrowed path.
+ * The one-entry form derived from today's process-wide settings is served by getCredentialsForDerivedTopic(), which only the registry-side accessor calls
+ * (when registry.derived is true), never from entry data.
  */
 export async function getCredentialsFor(topic: TopicCredentialSource): Promise<SyncCredentials | null> {
-  if (topic.processWide === true) return getCredentials();
   const fail = (why: string): null => {
     if (!warnedTopicCreds.has(topic.id)) {
       warnedTopicCreds.add(topic.id);
@@ -650,6 +648,11 @@ export async function getCredentialsFor(topic: TopicCredentialSource): Promise<S
   const token = await minter.getToken();
   if (!token) return fail('the installation token could not be minted for the topic repository');
   return { repo: topic.repo as string, token, mode: 'app' };
+}
+
+/** t/2162: the historical ladder (App token, then GITHUB_TOKEN) for the topic derived from process-wide settings. Callers use it ONLY when registry.derived is true. */
+export function getCredentialsForDerivedTopic(): Promise<SyncCredentials | null> {
+  return getCredentials();
 }
 
 /**
