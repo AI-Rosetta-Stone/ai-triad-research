@@ -98,6 +98,9 @@ describe('bytesMatchContentType: the shortest buffer that can match, and one byt
     expect(bytesMatchContentType(Uint8Array.from(magic), type)).toBe(true);
     expect(bytesMatchContentType(Uint8Array.from(magic.slice(0, -1)), type)).toBe(false);
   });
+  it('a JPEG signature with any one of its three bytes wrong is refused', () => {
+    for (const bytes of [[0x00, 0xd8, 0xff], [0xff, 0x00, 0xff], [0xff, 0xd8, 0x00]]) expect(bytesMatchContentType(Uint8Array.from(bytes), 'image/jpeg')).toBe(false);
+  });
   it('a prefix of the magic with a short buffer is refused even where its leading bytes match', () => {
     expect(bytesMatchContentType(Uint8Array.from([0xff, 0xd8]), 'image/jpeg')).toBe(false);
     expect(bytesMatchContentType(Uint8Array.from([0x52, 0x49, 0x46, 0x46]), 'image/webp')).toBe(false);
