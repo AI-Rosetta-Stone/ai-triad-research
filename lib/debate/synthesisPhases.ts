@@ -7,6 +7,7 @@
  */
 
 import type { DebateAudience, TrackedCrux, TranscriptEntry } from './types.js';
+import { formatSynthesisEvidenceBlock, type SynthesisEvidenceBase } from './synthesisEvidenceBase.js';
 import {
   synthExtractPrompt,
   synthMapPrompt,
@@ -47,6 +48,8 @@ export interface SynthesisInput {
   model?: string;
   /** The host-loaded ai-models registry, for each model's `maxOutputTokens` (t/1902). Absent: no model has a known ceiling, so no phase carries an explicit budget. */
   registry?: ModelRegistry;
+  /** The debate's cited sources and fact-check verdicts (t/2332, buildSynthesisEvidenceBase). Phase 1 lists them under its transcript so a crux can name a real one. Absent or empty: Phase 1's prompt is unchanged. */
+  evidenceBase?: SynthesisEvidenceBase;
 }
 
 /** Verbatim window of the synthesis transcript; both callers build `transcript` with the same 50 (t/847). */
@@ -282,7 +285,7 @@ export async function runSynthesisPhases(
   onProgress?.(1, 'Phase 1/3: Extracting agreements and disagreements');
   const extractRaw = await synthGenerate(
     'synthesis.extract',
-    synthExtractPrompt(input.topic, extractTranscript, input.audience, cruxContext, labelled),
+    synthExtractPrompt(input.topic, extractTranscript, input.audience, cruxContext, labelled, formatSynthesisEvidenceBlock(input.evidenceBase)),
     'Synthesis Phase 1: Extract',
   );
   const extractData = parsePhaseResponse(extractRaw, 'Phase 1', PHASE_KEYS.extract, warn);
