@@ -66,6 +66,20 @@ describe('retrieveSourceEvidence ranks by the plan argument (t/2329)', () => {
   });
 });
 
+describe('the diagnostics carry the shared-word counts of every candidate (Comp-Linguist p/183#210)', () => {
+  const query = 'Chip export controls and advanced export licences decide where datacentre capacity is built';
+  it('selected and rejected counts are uncapped and cover every deduped candidate', () => {
+    const r = retrieveSourceEvidence([NODE], 'accelerationist', INDEX, 3, 2, undefined, { queryText: query });
+    const sw = r.diversity!.shared_words!;
+    expect(sw.selected).toHaveLength(3);
+    expect(sw.selected.length + sw.rejected.length).toBe(r.diversity!.candidate_count);
+    expect(Math.max(...sw.selected)).toBeGreaterThanOrEqual(3); // F2: chip, export, controls, datacentre
+  });
+  it('absent without a query', () => {
+    expect(retrieveSourceEvidence([NODE], 'accelerationist', INDEX, 3, 2).diversity!.shared_words).toBeUndefined();
+  });
+});
+
 describe('the budget is a parameter', () => {
   it('the default is 3 facts and 2 key points', () => {
     expect(DEFAULT_EVIDENCE_BUDGET).toEqual({ facts: 3, keyPoints: 2 });

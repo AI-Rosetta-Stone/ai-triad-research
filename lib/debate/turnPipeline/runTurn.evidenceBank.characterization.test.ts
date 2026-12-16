@@ -87,7 +87,7 @@ describe('runTurnPipeline: EVIDENCE (2.5)', () => {
       message: `Evidence: ${expected.facts.length} facts, ${expected.keyPoints.length} keyPoints`,
       data: {
         facts_count: expected.facts.length, keypoints_count: expected.keyPoints.length, candidate_pool: expected.totalCandidates,
-        ...(expected.diversity ? { dedup_removed: expected.diversity.dedup_removed, source_diversity: expected.diversity.source_diversity, has_dispute: expected.diversity.has_dispute, temporal_range: expected.diversity.temporal_range } : {}),
+        ...(expected.diversity ? { dedup_removed: expected.diversity.dedup_removed, source_diversity: expected.diversity.source_diversity, has_dispute: expected.diversity.has_dispute, temporal_range: expected.diversity.temporal_range, ...(expected.diversity.shared_words ? { shared_words: expected.diversity.shared_words } : {}) } : {}),
       },
     }]);
     expect(onProgress).toHaveBeenCalledWith('evidence', 'Accelerationist retrieving evidence...', expect.objectContaining({ step: expect.any(Number), total: expect.any(Number) }));

@@ -55,6 +55,7 @@ function recordEvidence(input: TurnPipelineInput, evidenceBrief: EvidenceBrief):
         source_diversity: evidenceBrief.diversity.source_diversity,
         has_dispute: evidenceBrief.diversity.has_dispute,
         temporal_range: evidenceBrief.diversity.temporal_range,
+        ...(evidenceBrief.diversity.shared_words ? { shared_words: evidenceBrief.diversity.shared_words } : {}),
       } : {}),
     },
   });

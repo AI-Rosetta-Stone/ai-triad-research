@@ -47,6 +47,8 @@ export interface EvidenceDiversityDiag {
   source_diversity: number;
   has_dispute: boolean;
   temporal_range: [string | null, string | null];
+  /** t/2329 (Comp-Linguist p/183#210): when the brief was ranked by the plan's argument, how many significant words each SELECTED and each REJECTED candidate fact shared with it (uncapped), to read whether the 5-word cap saturates. Absent without a query. */
+  shared_words?: { selected: number[]; rejected: number[] };
 }
 
 export interface EvidenceBrief {
@@ -130,12 +132,21 @@ const STOPWORDS = new Set([
   'such', 'some', 'been', 'being', 'other', 'more', 'most', 'just', 'like',
 ]);
 
-/** 0..1: how many significant words of `text` the query shares, capped at RELEVANCE_WORDS_CAP (0 without a query). */
-function relevanceOf(text: string, query: Set<string> | null): number {
+/** How many significant words of `text` the query shares (0 without a query). */
+function sharedWordCount(text: string, query: Set<string> | null): number {
   if (!query || query.size === 0) return 0;
   let shared = 0;
   for (const w of sigWords(text)) if (query.has(w)) shared++;
-  return Math.min(shared, RELEVANCE_WORDS_CAP) / RELEVANCE_WORDS_CAP;
+  return shared;
+}
+
+/**
+ * 0..1: the shared words, capped at RELEVANCE_WORDS_CAP. The bonus a fact earns is `relevanceWeight` times this. 0.4 is deliberately a little MORE than one specificity step (0.33):
+ * a vague fact about the plan's argument can outrank a qualified fact that is not, and a qualified one a precise one. That is the intent (the plan's argument decides what is useful),
+ * but it is a stipulated choice, not a measured one (t/2328 C measures the budget, not this). Longer fact claims match more words by chance; the cap limits that.
+ */
+function relevanceOf(text: string, query: Set<string> | null): number {
+  return Math.min(sharedWordCount(text, query), RELEVANCE_WORDS_CAP) / RELEVANCE_WORDS_CAP;
 }
 
 // ── Semantic dedup ────────────────────────────────────────
@@ -428,6 +439,7 @@ export function retrieveSourceEvidence(
       years.length > 0 ? years.reduce((a, b) => a < b ? a : b) : null,
       years.length > 0 ? years.reduce((a, b) => a > b ? a : b) : null,
     ],
+    ...(query ? { shared_words: { selected: selectedFacts.map(f => sharedWordCount(f.claim, query)), rejected: deduped.filter(f => !selectedFacts.includes(f)).map(f => sharedWordCount(f.claim, query)) } } : {}),
   };
 
   return { facts: selectedFacts, keyPoints: selectedKPs, formattedBlock, nodesCovered, totalCandidates, diversity };
