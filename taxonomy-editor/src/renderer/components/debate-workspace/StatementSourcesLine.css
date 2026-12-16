@@ -24,7 +24,7 @@
 @media (pointer: coarse), (max-width: 480px) {
   .sources-line-btn, .sources-row-title, .sources-doc-btn { min-height: 44px; display: inline-flex; align-items: center; }
 }
-.sources-public-btn { display: block; font-size: var(--text-sm); text-align: left; margin: var(--space-1, 4px) 0; overflow-wrap: anywhere; }
+.sources-text-title.sources-public-btn { display: block; font-size: var(--text-sm); text-align: left; margin: var(--space-1, 4px) 0; overflow-wrap: anywhere; }
 /* §2b: a cited title in running text. Persistent solid underline (the glossary mark is dotted); the global a:focus-visible ring applies. */
 .sources-text-title {
   font: inherit; color: var(--accent-text); background: none; border: 0; padding: 0; cursor: pointer;
