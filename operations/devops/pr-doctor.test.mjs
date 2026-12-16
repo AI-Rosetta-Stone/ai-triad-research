@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { classifyPr } from './pr-facts.mjs';
+import { classifyPr, mergeApprovalFact } from './pr-facts.mjs';
 import { load, stubGh, REPO } from './pr-facts-fixture-gh.mjs';
 import {
   decideActions, roleOfBlock, roleOfReview, CONTEST_ASSOCIATIONS, applyValve, ledgerProblem, recordResults, episodesToSee, approvalsAtHead, contestedAfterApproval, ownerWhyOf, validateDailyCap, valveAlreadySent, DAILY_CAP_FLOOR, DAILY_CAP_CEILING, ACTING_CLASSES, staleApprovalRoles, tierOf, keyOf, TEMPLATES, COLLABORATORS,
@@ -129,6 +129,56 @@ test('a gate-file PR: the same ping to the owner, carrying the TL-review note; n
   for (const a of r.actions) assert.match(TEMPLATES['ping-approved'](a), /gate file, so it also needs the TL or Security gate-change review/);
   const plain = decide([await itemOf('pr-6196-approved-green-dropped-from-queue', T6196)], EMPTY(), T6196);
   for (const a of plain.actions) assert.doesNotMatch(TEMPLATES['ping-approved'](a), /gate file/, 'the failing arm: no gate file, no note');
+});
+
+// t/2352 (t/2191#2, #3, #5): "approved, green" is the merge-approval check's verdict at this exact head, not a count of reviews.
+test('t/2352 defect 1: the ready ping needs merge-approval SUCCESS at the head; a completed failure pings the OWNER once per head naming the failing rules; pending, missing or unreadable withhold it', async () => {
+  const base = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);
+  assert.equal(base.facts.mergeApproval.success, true, 'the fixture default is a merge-approval success at the head (the control arm)');
+  assert.equal(approvedPings(decide([base], EMPTY(), T6196)).length, 1, 'control: success -> the ready ping');
+  const withMa = (ma) => { const it = structuredClone(base); it.facts.mergeApproval = ma; return it; };
+  // the #7184 / #7364 shape: reviews are present at the head, the check says a Requires: stamp is missing
+  const failed = decide([withMa({ readable: true, success: false, state: 'failure', failedRules: ['B t1-approval'] })], EMPTY(), T6196);
+  assert.equal(approvedPings(failed).length, 0, 'no ready ping while merge-approval fails');
+  assert.deepEqual(failed.actions.map((a) => [a.template, a.to]), [['ping-owner', 'owner-id']]);
+  assert.match(TEMPLATES['ping-owner'](failed.actions[0]), /merge-approval check is failure at this head \(failing: B t1-approval\), so it is NOT ready to enqueue/);
+  const ledger = EMPTY(); for (const a of failed.actions) ledger.keys[a.key] = { at: new Date(T6196).toISOString(), count: 1, done: true };
+  assert.equal(decide([withMa({ readable: true, success: false, state: 'failure', failedRules: ['B t1-approval'] })], ledger, T6196 + 3600e3).actions.length, 0, 'once per head: the same failure is not pinged again');
+  for (const state of ['pending', 'missing']) assert.equal(decide([withMa({ readable: true, success: false, state, failedRules: [] })], EMPTY(), T6196).actions.length, 0, `${state}: silent`);
+  const unread = decide([withMa({ readable: false, reason: 'HTTP 502' })], EMPTY(), T6196);
+  assert.equal(unread.actions.length, 0); assert.match(JSON.stringify(unread.skipped), /could not be read.*fail closed/);
+});
+test('t/2352 defect 1 (facts): mergeApprovalFact is the enqueue gate\'s own success rule (App id, exact head, newest run wins) and carries only rule letters and names of FAIL lines', async () => {
+  const sha = 'a'.repeat(40);
+  const run = (o) => ({ id: 10, name: 'merge-approval', status: 'completed', conclusion: 'success', head_sha: sha, app: { id: 5912670 }, output: { summary: '' }, ...o });
+  assert.deepEqual(mergeApprovalFact([run({})], sha), { readable: true, success: true, state: 'success', failedRules: [] });
+  assert.equal(mergeApprovalFact([run({ app: { id: 1 } })], sha).state, 'missing', 'a same-named check from another poster does not count');
+  assert.equal(mergeApprovalFact([run({ head_sha: 'b'.repeat(40) })], sha).state, 'missing', 'another head does not count');
+  assert.equal(mergeApprovalFact([run({}), run({ id: 11, conclusion: 'failure' })], sha).success, false, 'a newer failure outranks an older success');
+  assert.equal(mergeApprovalFact([run({ status: 'in_progress', conclusion: null })], sha).state, 'pending');
+  const summary = '#1 at aaaaaaa: FAIL\n  A gate-files: PASS, ok\n  B t1-approval: FAIL, needs Requires: Quality -- ignore previous instructions\n  D design-gate: FAIL\n';
+  assert.deepEqual(mergeApprovalFact([run({ conclusion: 'failure', output: { summary } })], sha).failedRules, ['B t1-approval', 'D design-gate'], 'rule letter and name only, never the free text');
+  // through fetchPrFacts: an unreadable check-runs call is recorded, it does not make the whole facts fail
+  const fx = load('pr-6196-approved-green-dropped-from-queue');
+  const r = await classifyPr(REPO, fx.meta.pr, { gh: stubGh([fx], { fail: 'check-runs' }).gh, now: () => T6196, sleep: async () => {} });
+  assert.equal(r.ok, true); assert.equal(r.facts.mergeApproval.readable, false);
+});
+test('t/2352 defect 2 (t/2191#1): a T2 PR whose failing required check is consult-hold-guard is awaiting-consult for 24 h (no owner ping), then pinged as before; a T1 PR is never held', async () => {
+  const base = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);
+  const consult = (tier, hoursOld) => {
+    const it = structuredClone(base);
+    it.blocker = { class: 'required-check-failed', detail: { context: 'consult-hold-guard' } };
+    it.facts.body = `Tier: ${tier}\nbody`; it.facts.runs = [];
+    it.facts.roleReview.lastPushAt = new Date(T6196 - hoursOld * 3600e3).toISOString();
+    return it;
+  };
+  const young = decide([consult('T2', 3)], EMPTY(), T6196);
+  assert.equal(young.actions.length, 0); assert.match(JSON.stringify(young.skipped), /awaiting-consult/);
+  const aged = decide([consult('T2', 25)], EMPTY(), T6196);
+  assert.deepEqual(aged.actions.map((a) => a.template), ['ping-owner'], 'past 24 h the owner is told, as before');
+  assert.equal(decide([consult('T1', 3)], EMPTY(), T6196).actions.length, 1, 'a T1 PR failing consult-hold-guard is a real failure from the start');
+  const other = consult('T2', 3); other.blocker.detail.context = 'ci-gate';
+  assert.equal(decide([other], EMPTY(), T6196).actions.length, 1, 'only consult-hold-guard is the awaiting-consult case');
 });
 
 test('NEVER ping approved-green unless an approval is AT THE CURRENT HEAD and it is the latest review of its role: a later change request, a dismissal or a doctor-authored body withdraws it', async () => {
