@@ -138,6 +138,10 @@ export interface TurnPipelineInput {
   ignoredEvidenceDocIds?: string[];
   /** t/2329: how many facts and key points the evidence brief carries. Absent = 3 facts + 2 key points (DEFAULT_EVIDENCE_BUDGET); t/2328 C sets it to compare budgets. */
   evidenceBudget?: { facts: number; keyPoints: number };
+  /** t/2330: node ids the last opponent statement rests on (its taxonomy_refs); absent on an opening or a turn with no opponent entry. */
+  opponentNodeIds?: string[];
+  /** t/2330: how many facts that cut against the opponent's last claim to add (default 1; 0 = none). Needs opponentNodeIds. */
+  contradictFacts?: number;
   /** Hint keys suppressed due to repeated cross-turn failures — excluded from validation errors/warnings. */
   suppressedHints?: ReadonlySet<string>;
   vocabularyExclusion?: string;

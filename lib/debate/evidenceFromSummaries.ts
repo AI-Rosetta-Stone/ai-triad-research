@@ -52,7 +52,10 @@ export interface EvidenceDiversityDiag {
 }
 
 export interface EvidenceBrief {
+  /** The selected facts, then (t/2330) the contradicting ones; `contradicting` names which. */
   facts: SourceFact[];
+  /** t/2330: the facts that cut against the opponent's last claim (a suffix of `facts`); empty when none were asked for or none exist. */
+  contradicting: SourceFact[];
   keyPoints: SourceKeyPoint[];
   formattedBlock: string;
   nodesCovered: string[];
@@ -90,7 +93,16 @@ export interface DiverseEvidenceConfig {
   queryText?: string;
   /** t/2329: the most a fact gets for matching `queryText` (reached at RELEVANCE_WORDS_CAP shared words). STIPULATED (about one specificity step), not measured. Default 0.4. */
   relevanceWeight: number;
+  /**
+   * t/2330 (t/2328 B): the node ids the opponent's last statement rests on (its taxonomy_refs). With `maxContradicting` > 0, up to that many facts whose stored `doc_position` is 'disputes' on those nodes
+   * are added to the brief under their own heading. DOCUMENT-LEVEL stance toward the node, not sentence-level contradiction of what the opponent wrote; no model call.
+   */
+  opponentNodeIds?: string[];
+  /** t/2330: how many contradicting facts to add (0 = none). Default 0 here; the turn stage passes DEFAULT_CONTRADICTING_FACTS on a turn that has an opponent. STIPULATED. */
+  maxContradicting: number;
 }
+
+export const DEFAULT_CONTRADICTING_FACTS = 1;
 
 /** t/2329: how many shared significant words earn the full relevance bonus. STIPULATED. */
 export const RELEVANCE_WORDS_CAP = 5;
@@ -106,6 +118,7 @@ const DEFAULT_DIVERSE_CONFIG: DiverseEvidenceConfig = {
   disputeBonus: 0.30,
   ignoredPenalty: -0.10,
   relevanceWeight: 0.4,
+  maxContradicting: 0,
 };
 
 // ── Evidence retrieval ────────────────────────────────────
@@ -424,8 +437,9 @@ export function retrieveSourceEvidence(
   const totalCandidates = deduped.length + uniqueKPs.length;
   const nodesCovered = [...nodeSet].filter(n => index[n]?.facts?.length || index[n]?.keyPoints?.length);
 
-  warnUntitledEvidence([...selectedFacts, ...selectedKPs].map(x => x.doc_id), docTitles);
-  const formattedBlock = formatEvidenceBrief(selectedFacts, selectedKPs, docTitles);
+  const contradicting = config.opponentNodeIds?.length ? pickContradictingFacts(config.opponentNodeIds, index, config.maxContradicting, selectedFacts, query) : [];
+  warnUntitledEvidence([...selectedFacts, ...contradicting, ...selectedKPs].map(x => x.doc_id), docTitles);
+  const formattedBlock = formatEvidenceBrief([...selectedFacts, ...contradicting], selectedKPs, docTitles, contradicting.length);
 
   // Phase 3: Diagnostics
   const years = selectedFacts.map(f => extractYear(f.temporal_bound)).filter(Boolean) as string[];
@@ -442,7 +456,28 @@ export function retrieveSourceEvidence(
     ...(query ? { shared_words: { selected: selectedFacts.map(f => sharedWordCount(f.claim, query)), rejected: deduped.filter(f => !selectedFacts.includes(f)).map(f => sharedWordCount(f.claim, query)) } } : {}),
   };
 
-  return { facts: selectedFacts, keyPoints: selectedKPs, formattedBlock, nodesCovered, totalCandidates, diversity };
+  return { facts: [...selectedFacts, ...contradicting], contradicting, keyPoints: selectedKPs, formattedBlock, nodesCovered, totalCandidates, diversity };
+}
+
+/**
+ * t/2330: facts whose document DISPUTES a node the opponent's last statement rests on (stored `doc_position: 'disputes'`), not already selected: most specific first, then the ones
+ * that share most words with the plan's argument, then stored order. A document-level stance toward the node, not a check of the opponent's exact sentence. No model call.
+ */
+export function pickContradictingFacts(opponentNodeIds: readonly string[], index: SourceEvidenceIndex, max: number, already: readonly SourceFact[], query: Set<string> | null): SourceFact[] {
+  if (max <= 0) return [];
+  const seen = new Set(already.map(f => `${f.doc_id} ${f.claim}`));
+  const pool: SourceFact[] = [];
+  for (const nodeId of new Set(opponentNodeIds)) {
+    for (const f of index[nodeId]?.facts ?? []) {
+      const key = `${f.doc_id} ${f.claim}`;
+      if (f.doc_position === 'disputes' && !seen.has(key)) { seen.add(key); pool.push(f); }
+    }
+  }
+  return pool
+    .map((f, i) => ({ f, i }))
+    .sort((a, b) => (SPECIFICITY_RANK[b.f.specificity] ?? 0) - (SPECIFICITY_RANK[a.f.specificity] ?? 0) || relevanceOf(b.f.claim, query) - relevanceOf(a.f.claim, query) || a.i - b.i)
+    .slice(0, max)
+    .map(x => x.f);
 }
 
 // ── Formatting ────────────────────────────────────────────
@@ -479,7 +514,7 @@ function formatSourceAttribution(meta: DocMeta): string {
   return `"${meta.title}"`;
 }
 
-function formatEvidenceBrief(facts: SourceFact[], keyPoints: SourceKeyPoint[], docTitles?: DocTitleMap | DocMetaMap): string {
+function formatEvidenceBrief(facts: SourceFact[], keyPoints: SourceKeyPoint[], docTitles?: DocTitleMap | DocMetaMap, contradictingCount = 0): string {
   if (facts.length === 0 && keyPoints.length === 0) return '';
 
   const lines: string[] = ['=== AVAILABLE SOURCE EVIDENCE ==='];
@@ -491,8 +526,10 @@ function formatEvidenceBrief(facts: SourceFact[], keyPoints: SourceKeyPoint[], d
   lines.push('');
 
   if (facts.length > 0) {
+    const own = facts.length - contradictingCount;
     lines.push('Factual claims from the research corpus:');
     for (let i = 0; i < facts.length; i++) {
+      if (i === own && contradictingCount > 0) lines.push("Facts from the corpus that cut against the opponent's last claim (the document disputes the point it is filed under; use one to answer the claim, not as a verdict on the opponent's exact words):");
       const f = facts[i];
       const temporal = f.temporal_bound ? ` (${f.temporal_bound})` : '';
       const stance = f.doc_position ? ` [${f.doc_position}]` : '';
