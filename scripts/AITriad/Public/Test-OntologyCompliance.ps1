@@ -88,12 +88,7 @@ function Test-OntologyCompliance {
 
     # ── Load data ─────────────────────────────────────────────────────────────
     $AllNodes = @{}
-    $PovFiles = @{
-        accelerationist = 'accelerationist.json'
-        safetyist       = 'safetyist.json'
-        skeptic         = 'skeptic.json'
-        situations      = 'situations.json'
-    }
+    $PovFiles = Get-TopicPovFileMapForRead   # camp keys then situations from the manifest, a read path (t/1973 slice 13)
 
     foreach ($PovKey in $PovFiles.Keys) {
         $FilePath = Join-Path $TaxDir $PovFiles[$PovKey]
