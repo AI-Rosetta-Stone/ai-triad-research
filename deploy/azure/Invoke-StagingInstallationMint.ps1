@@ -25,7 +25,8 @@ app's; the key secret name and the vault must be the staging ones; the repositor
 repository. The staging values are never typed into this script or passed on its command line.
 
 Requires: Azure CLI signed in as someone who may read the staging vault secret, and PowerShell 7.
-Run from a normal repo path (not C:\tmp):
+Run in a normal terminal: no Start-Transcript, no -Debug (it prints nothing secret, but a transcript would
+still capture the guard text). Run from a normal repo path (not C:\tmp):
   pwsh -NoProfile -File deploy/azure/Invoke-StagingInstallationMint.ps1
 #>
 [CmdletBinding()]
