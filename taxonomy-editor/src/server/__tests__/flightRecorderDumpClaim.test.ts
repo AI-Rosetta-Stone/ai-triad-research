@@ -6,14 +6,16 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const h = vi.hoisted(() => ({ files: new Map<string, string>(), failDumpWrite: false, failDelete: false }));
+const h = vi.hoisted(() => ({ files: new Map<string, string>(), failDumpWrite: false, failDelete: false, onDumpWrite: null as null | (() => Promise<void>) }));
 vi.mock('../storage/fileIO.js', async (orig) => ({
   ...(await orig<typeof import('../storage/fileIO.js')>()),
   getUserContentBackend: () => ({
     readFile: async (p: string) => h.files.get(p.replace(/\\/g, '/')) ?? null,
     writeFile: async (p: string, c: string) => {
-      if (h.failDumpWrite && /(client|server)-[^/]+\.jsonl$/.test(p.replace(/\\/g, '/'))) throw new Error('backend down');
+      const isDump = /(client|server)-[^/]+\.jsonl$/.test(p.replace(/\\/g, '/'));
+      if (isDump && h.failDumpWrite) throw new Error('backend down');
       h.files.set(p.replace(/\\/g, '/'), c);
+      if (isDump && h.onDumpWrite) await h.onDumpWrite(); // a sweep landing while the write is in flight: the bytes are stored, the index update is not
     },
     deleteFile: async (p: string) => { if (h.failDelete) throw new Error('delete down'); h.files.delete(p.replace(/\\/g, '/')); },
   }),
@@ -28,7 +30,7 @@ const ROOT = '/state-root';
 const indexKey = (): string => `${dumpsDir(ROOT).replace(/\\/g, '/')}/dumps-index.json`;
 const readIndex = (): Record<string, Record<string, unknown>> => JSON.parse(h.files.get(indexKey()) ?? '{}');
 
-beforeEach(() => { h.files.clear(); h.failDumpWrite = false; h.failDelete = false; });
+beforeEach(() => { h.files.clear(); h.failDumpWrite = false; h.failDelete = false; h.onDumpWrite = null; });
 
 describe('a failed file write leaves no claim', () => {
   it('the error still reaches the caller and the dumpId is free for another topic', async () => {
@@ -107,4 +109,15 @@ describe('a stale claim whose file landed (t/2326)', () => {
     expect(readIndex()['fresh-1']).toBeDefined();
     expect(h.files.has(fileKey('client', 'fresh-1'))).toBe(true);
   });
+  it('a retry that reuses an old size-less claim of its own topic makes it fresh, so a sweep during the write does not delete the file (SO p/252#272)', async () => {
+    const idx = readIndex();
+    idx['retry-1'] = { ts: Date.now() - STALE_CLAIM_MS - 5000, topic: 'energy' };
+    h.files.set(indexKey(), JSON.stringify(idx));
+    let swept = false;
+    h.onDumpWrite = async () => { if (!swept) { swept = true; await pruneDumps(ROOT); } };
+    await writeDump(ROOT, 'client', 'retry-1', '{"a":1}', 'o', ENERGY);
+    expect(h.files.has(fileKey('client', 'retry-1'))).toBe(true);
+    expect(readIndex()['retry-1']?.client).toBeTypeOf('number');
+  });
 });
+

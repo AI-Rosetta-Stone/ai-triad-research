@@ -250,8 +250,14 @@ async function claimDumpTopic(dataRoot: string, dumpId: string, scope: DumpTopic
   const index = await readDumpIndex(dataRoot);
   const existing = Object.prototype.hasOwnProperty.call(index, dumpId) ? index[dumpId] : undefined;
   if (existing && !dumpTopicVisible(existing.topic, scope)) refuse();
-  if (existing?.topic === scope.topicId) return false; // already ours: nothing to claim
-  index[dumpId] = { ...(existing ?? { ts: Date.now() }), topic: scope.topicId };
+  // t/2326 (Second Opinion p/252#272): a claim being (re)used is a write in flight NOW. A size-less entry keeps no old `ts`, or a sweep during this write would see a stale claim
+  // and delete the file being written.
+  const fresh = existing !== undefined && isStaleClaim(existing, Date.now()) ? { ...existing, ts: Date.now() } : existing;
+  if (existing?.topic === scope.topicId) {
+    if (fresh !== existing) { index[dumpId] = fresh as DumpIndexEntry; await writeDumpIndex(dataRoot, index); } // refresh the age of a reused, size-less claim
+    return false; // already ours: nothing more to claim
+  }
+  index[dumpId] = { ...(fresh ?? { ts: Date.now() }), topic: scope.topicId };
   await writeDumpIndex(dataRoot, index);
   if ((await dumpEntryOf(dataRoot, dumpId))?.topic !== scope.topicId) refuse(); // lost the race to another topic's claim
   return existing === undefined; // true only when THIS call created the entry (so a failed write may take it back)
