@@ -277,7 +277,9 @@ describe('the taxonomy of two packs loaded in one process (t/2202 part 2)', () =
       const tax = loadTaxonomyFor(contextOf(p));
       for (const key of [...Object.keys(q.camps), ...aiKeys]) expect(tax.camps[key], key).toBeUndefined();
       expect(tax.edges ?? null, p.dir).toBeNull();
-      expect(Object.keys(tax.embeddings ?? {}), p.dir).toEqual([]);
+      // pack A has a small embeddings file (3 nodes of its own, 384-dim; t/2163's readiness canary reads it); pack B has none
+      expect(Object.keys(tax.embeddings ?? {}), p.dir).toEqual(p === A ? ['bld-desires-001', 'bld-beliefs-002', 'stw-desires-001'] : []);
+      for (const e of Object.values(tax.embeddings ?? {})) expect(e.vector).toHaveLength(384);
     }
   });
 

@@ -176,3 +176,57 @@ Describe 'Invoke-ReadyzWarmGateCheck.ps1 (warm=true/false output, mechanism B)' 
         }
     }
 }
+
+# t/2356 (Lead t/2356#3, Platform Architect t/2356#4, field names t/2163#16): a topic declared `optional` with no embeddings file yet answers 200 + embeddings:'absent'.
+# The server is the lock (a `required` topic answers 503 present:false); the gate has no switch. Truth table over the four bodies the server can send for the default topic,
+# plus the contract-violation and precedence cases.
+Describe 'Get-ReadyzGateAction: embeddings absent (t/2356)' -Tag 'unit' {
+    It '<Name>' -ForEach @(
+        @{ Name = 'PROCEED 1/4: 200 present and good {ready, nodeCount>0, resolves:true} (as today)';  Code = 200; Body = '{"status":"ready","nodeCount":3600,"resolves":true}'; Want = 'proceed' }
+        @{ Name = 'WAIT 2/4: 503 present but broken {warming, present:true, resolves:false, reason:embeddings-<reason>}'; Code = 503; Body = '{"status":"warming","present":true,"resolves":false,"reason":"embeddings-corrupt"}'; Want = 'wait' }
+        @{ Name = 'PROCEED 3/4: 200 absent on an optional topic {ready, nodeCount:null, resolves:false, embeddings:absent}'; Code = 200; Body = '{"status":"ready","nodeCount":null,"resolves":false,"embeddings":"absent"}'; Want = 'proceed' }
+        @{ Name = 'WAIT 4/4: 503 absent on a required topic {warming, present:false, resolves:false, reason:embeddings-absent}'; Code = 503; Body = '{"status":"warming","present":false,"resolves":false,"reason":"embeddings-absent"}'; Want = 'wait' }
+        @{ Name = 'WAIT: 200 ready with NEITHER nodeCount nor embeddings (contract violation, not a warm signal)'; Code = 200; Body = '{"status":"ready"}'; Want = 'wait' }
+        @{ Name = 'PROCEED: absent with nodeCount 0 (null or 0 both count as no embeddings)'; Code = 200; Body = '{"status":"ready","nodeCount":0,"resolves":false,"embeddings":"absent"}'; Want = 'proceed' }
+        @{ Name = 'WAIT: embeddings absent but NO nodeCount field (the server always sends nodeCount:null)'; Code = 200; Body = '{"status":"ready","resolves":false,"embeddings":"absent"}'; Want = 'wait' }
+        @{ Name = 'WAIT: embeddings absent but status is warming (absent is only a warm signal inside a ready body)'; Code = 200; Body = '{"status":"warming","nodeCount":null,"embeddings":"absent"}'; Want = 'wait' }
+        @{ Name = 'WAIT: embeddings absent on a 503 even when the body says ready (non-200 never proceeds)'; Code = 503; Body = '{"status":"ready","nodeCount":null,"embeddings":"absent"}'; Want = 'wait' }
+        @{ Name = 'WAIT: embeddings must be EXACTLY absent (Absent, absent-ish, present, null, empty)'; Code = 200; Body = '{"status":"ready","nodeCount":null,"embeddings":"Absent"}'; Want = 'wait' }
+        @{ Name = 'WAIT: embeddings present is not absent'; Code = 200; Body = '{"status":"ready","nodeCount":null,"embeddings":"present"}'; Want = 'wait' }
+        @{ Name = 'WAIT: embeddings null is not absent'; Code = 200; Body = '{"status":"ready","nodeCount":null,"embeddings":null}'; Want = 'wait' }
+        @{ Name = 'FAIL: status failed still wins over embeddings absent'; Code = 200; Body = '{"status":"failed","nodeCount":null,"embeddings":"absent","reason":"data-root-failed"}'; Want = 'fail' }
+        @{ Name = 'WAIT: nodeCount is not a number alongside absent (fail closed)'; Code = 200; Body = '{"status":"ready","nodeCount":"lots","embeddings":"absent"}'; Want = 'wait' }
+    ) {
+        Get-ReadyzGateAction -StatusCode $Code -Body $Body | Should -Be $Want
+    }
+    It 'behaves the same under Set-StrictMode -Version Latest (the caller sets it): a missing field never throws out of the predicate' {
+        Set-StrictMode -Version Latest
+        try {
+            Get-ReadyzGateAction -StatusCode 200 -Body '{"status":"ready"}' | Should -Be 'wait'
+            Get-ReadyzGateAction -StatusCode 200 -Body '{"status":"ready","nodeCount":null,"embeddings":"absent"}' | Should -Be 'proceed'
+            Get-ReadyzGateAction -StatusCode 200 -Body '{"status":"ready","embeddings":"absent"}' | Should -Be 'wait'
+        } finally { Set-StrictMode -Off }
+    }
+}
+
+Describe 'Invoke-EmbeddingsResolutionGateCheck.ps1: embeddings absent is INFO, resolves:false alone still warns (t/2356)' -Tag 'unit' {
+    BeforeAll { $script:GatePath = Join-Path $PSScriptRoot '..' 'operations' 'devops' 'Invoke-EmbeddingsResolutionGateCheck.ps1' }
+    It 'absent: INFO "no embeddings file for the default topic; nothing to resolve", and NO UNEXPECTED warning' {
+        Mock Invoke-RestMethod { [pscustomobject]@{ status = 'ready'; nodeCount = $null; resolves = $false; embeddings = 'absent' } }
+        $out = (& $script:GatePath -BaseUrl 'https://example.test' *>&1 | Out-String)
+        $out | Should -Match 'INFO: Embeddings resolution gate: no embeddings file for the default topic; nothing to resolve'
+        $out | Should -Not -Match 'UNEXPECTED'
+    }
+    It 'resolves:false WITHOUT embeddings:absent still fires the UNEXPECTED warning (as today)' {
+        Mock Invoke-RestMethod { [pscustomobject]@{ status = 'ready'; nodeCount = 5; resolves = $false; reason = 'canary-miss' } }
+        $out = (& $script:GatePath -BaseUrl 'https://example.test' *>&1 | Out-String)
+        $out | Should -Match 'UNEXPECTED'
+        $out | Should -Not -Match 'INFO: Embeddings resolution gate: no embeddings'
+    }
+    It 'resolves:true still PASSES, and embeddings other than the exact word absent does not take the INFO arm' {
+        Mock Invoke-RestMethod { [pscustomobject]@{ status = 'ready'; nodeCount = 3600; resolves = $true } }
+        (& $script:GatePath -BaseUrl 'https://example.test' *>&1 | Out-String) | Should -Match 'PASSED'
+        Mock Invoke-RestMethod { [pscustomobject]@{ status = 'ready'; nodeCount = 5; resolves = $false; embeddings = 'Absent' } }
+        (& $script:GatePath -BaseUrl 'https://example.test' *>&1 | Out-String) | Should -Match 'UNEXPECTED'
+    }
+}

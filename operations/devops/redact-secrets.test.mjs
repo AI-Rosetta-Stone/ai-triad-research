@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { redactSecrets, REDACTED as R, REDACTION_FAILED } from './redact-secrets.mjs';
+import { redactSecrets, REDACTED as R, REDACTION_FAILED, MAX_INPUT, TRUNCATED_MARK } from './redact-secrets.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const read = (...p) => fs.readFileSync(path.join(here, ...p), 'utf8');
@@ -136,6 +136,38 @@ test('an UNTERMINATED quote still masks its run (a quote is never the way past a
   assert.equal(redactSecrets('--token "abc'), `--token ${R}`);
   assert.equal(redactSecrets('cmd -p "abc'), `cmd -p ${R}`, 'the short-flag rule alone: only the V fallback can mask it');
   assert.equal(redactSecrets('--password "hunter2" then echo hunter2 done'), `--password ${R} then echo ${R} done`);
+});
+// t/2340 (Quality p/262#259): the unterminated-quote fallback took only the next run, so a second word stayed visible, and no test pinned the fallback (a mutant survived).
+test('t/2340: an UNTERMINATED quote masks to the END OF ITS LINE (a second word never survives), for every rule that takes a value, and not past the newline', () => {
+  for (const [input, out] of [
+    ['--password "two words', `--password ${R}`], ["--password 'two words", `--password ${R}`], ['cmd -p "pw1 pw2 pw3', `cmd -p ${R}`],
+    ['password "hunter2 extra', `password ${R}`], ['api_key="a b', `api_key=${R}`], ['GH_TOKEN: \'a b c', `GH_TOKEN: ${R}`],
+    ['Authorization: "Bearer abc def', `Authorization: ${R}`], ['--token "abc\nnext line stays', `--token ${R}\nnext line stays`],
+  ]) assert.equal(redactSecrets(input), out, input);
+});
+// t/2324 (Security's #7634 read)
+test('t/2324: Azure SAS: the sig= value is masked (URL query, header form), `sig` only as a whole name', () => {
+  assert.equal(redactSecrets('https://a.blob.core.windows.net/c/b?sv=2024-01-01&sr=b&sig=AbC%2BdEf%3D&se=2027'), `https://a.blob.core.windows.net/c/b?sv=2024-01-01&sr=b&sig=${R}&se=2027`);
+  assert.equal(redactSecrets('Authorization: SharedAccessSignature sr=x&sig=ZZtop123&se=1'), `Authorization: ${R} sr=x&sig=${R}&se=1`);
+  assert.equal(redactSecrets('SIGNATURE=abc123 next'), `SIGNATURE=${R} next`);
+  for (const same of ['design=dark', 'assign=lead-1 now', 'sigma=3']) assert.equal(redactSecrets(same), same, same);
+});
+test('t/2324: a multi-line PEM private key is masked whole; an unterminated one (END cut off) is masked to the end of the text; a PUBLIC key is left alone', () => {
+  const pem = '-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA1\nQWERTYfake\n-----END RSA PRIVATE KEY-----';
+  assert.equal(redactSecrets(`before\n${pem}\nafter`), `before\n${R}\nafter`);
+  assert.equal(redactSecrets('-----BEGIN PRIVATE KEY-----\nMIIfake\nnoend'), R);
+  assert.equal(redactSecrets('-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaA\n-----END OPENSSH PRIVATE KEY-----'), R);
+  const pub = '-----BEGIN PUBLIC KEY-----\nMFkw\n-----END PUBLIC KEY-----';
+  assert.equal(redactSecrets(pub), pub);
+});
+test('t/2324: input longer than MAX_INPUT is cut BEFORE the rules (marked), a secret inside the kept head is still masked, and a long unbroken run finishes fast', () => {
+  const long = `GH_TOKEN=abc123 ${'x'.repeat(MAX_INPUT * 4)}`;
+  const out = redactSecrets(long);
+  assert.ok(out.startsWith(`GH_TOKEN=${R} `), out.slice(0, 40));
+  assert.ok(out.endsWith(TRUNCATED_MARK) && out.length < MAX_INPUT + 200, 'cut to about MAX_INPUT (a masked value may be a few characters longer than what it replaced)');
+  const t0 = Date.now(); redactSecrets('a'.repeat(1_000_000) + '"'); redactSecrets(`--password ${'"'.repeat(200000)}`);
+  assert.ok(Date.now() - t0 < 2000, 'a huge input must not take quadratic time');
+  assert.equal(redactSecrets('x'.repeat(MAX_INPUT)), 'x'.repeat(MAX_INPUT), 'exactly MAX_INPUT is not cut');
 });
 test('quoted NON-secret values and quotes elsewhere in a command line are left alone', () => {
   for (const same of ['--title "a b c"', "--name 'x y'", 'echo "hello" --by=lead-1', 'monkeys="banana"']) assert.equal(redactSecrets(same), same, same);

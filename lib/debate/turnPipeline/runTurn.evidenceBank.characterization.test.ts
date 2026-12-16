@@ -19,6 +19,10 @@ import type { TurnPipelineInput, StageGenerateFn } from '../turnPipeline.js';
 import { retrieveSourceEvidence, type SourceEvidenceIndex, type DocMetaMap } from '../evidenceFromSummaries.js';
 import { buildCitationBank, buildScopedCitationBank, formatCitationBank } from '../citationResolution.js';
 import { makeBaseInput, makeGenerate, VALID_PLAN } from './__tests__/testHarness.js';
+import { planArgumentText } from './stage-evidence.js';
+
+/** The retrieval ranks by the plan's argument (t/2329): the expected blocks are built with the same text the stage passes. */
+const Q = { queryText: planArgumentText(VALID_PLAN) };
 
 const NODE = 'acc-beliefs-001';
 const OTHER = 'acc-desires-002';
@@ -57,7 +61,7 @@ describe('runTurnPipeline: EVIDENCE (2.5)', () => {
     const gen = planWith([NODE]);
     const onProgress = vi.fn();
     const result = await runTurnPipeline(makeBaseInput({ sourceEvidenceIndex: INDEX, docTitles: TITLES }), gen, onProgress);
-    const expected = retrieveSourceEvidence([NODE], 'accelerationist', INDEX, 3, 2, TITLES);
+    const expected = retrieveSourceEvidence([NODE], 'accelerationist', INDEX, 3, 2, TITLES, Q);
     expect(expected.facts.length).toBe(3);
     expect(expected.keyPoints.length).toBe(2);
     const block = `\n\n${expected.formattedBlock}`;
@@ -83,7 +87,7 @@ describe('runTurnPipeline: EVIDENCE (2.5)', () => {
       message: `Evidence: ${expected.facts.length} facts, ${expected.keyPoints.length} keyPoints`,
       data: {
         facts_count: expected.facts.length, keypoints_count: expected.keyPoints.length, candidate_pool: expected.totalCandidates,
-        ...(expected.diversity ? { dedup_removed: expected.diversity.dedup_removed, source_diversity: expected.diversity.source_diversity, has_dispute: expected.diversity.has_dispute, temporal_range: expected.diversity.temporal_range } : {}),
+        ...(expected.diversity ? { dedup_removed: expected.diversity.dedup_removed, source_diversity: expected.diversity.source_diversity, has_dispute: expected.diversity.has_dispute, temporal_range: expected.diversity.temporal_range, ...(expected.diversity.shared_words ? { shared_words: expected.diversity.shared_words } : {}) } : {}),
       },
     }]);
     expect(onProgress).toHaveBeenCalledWith('evidence', 'Accelerationist retrieving evidence...', expect.objectContaining({ step: expect.any(Number), total: expect.any(Number) }));
@@ -92,11 +96,11 @@ describe('runTurnPipeline: EVIDENCE (2.5)', () => {
   it('passes ignoredEvidenceDocIds through as a set, and leaves the option out when the list is empty', async () => {
     const gen = planWith([NODE]);
     const result = await runTurnPipeline(makeBaseInput({ sourceEvidenceIndex: INDEX, docTitles: TITLES, ignoredEvidenceDocIds: ['doc-a'] }), gen);
-    const expected = retrieveSourceEvidence([NODE], 'accelerationist', INDEX, 3, 2, TITLES, { ignoredDocIds: new Set(['doc-a']) });
+    const expected = retrieveSourceEvidence([NODE], 'accelerationist', INDEX, 3, 2, TITLES, { ...Q, ignoredDocIds: new Set(['doc-a']) });
     expect(result.evidenceBlock).toBe(`\n\n${expected.formattedBlock}`);
-    expect(result.evidenceBlock).not.toBe(`\n\n${retrieveSourceEvidence([NODE], 'accelerationist', INDEX, 3, 2, TITLES).formattedBlock}`);
+    expect(result.evidenceBlock).not.toBe(`\n\n${retrieveSourceEvidence([NODE], 'accelerationist', INDEX, 3, 2, TITLES, Q).formattedBlock}`);
     const none = await runTurnPipeline(makeBaseInput({ sourceEvidenceIndex: INDEX, docTitles: TITLES, ignoredEvidenceDocIds: [] }), planWith([NODE]));
-    expect(none.evidenceBlock).toBe(`\n\n${retrieveSourceEvidence([NODE], 'accelerationist', INDEX, 3, 2, TITLES).formattedBlock}`);
+    expect(none.evidenceBlock).toBe(`\n\n${retrieveSourceEvidence([NODE], 'accelerationist', INDEX, 3, 2, TITLES, Q).formattedBlock}`);
   });
 
   it('a frozen evidence block is reused as is, and nothing is retrieved', async () => {
@@ -138,7 +142,7 @@ describe('runTurnPipeline: CITATION BANK (2.6)', () => {
     const gen = planWith([NODE]);
     const input = makeBaseInput({ sourceEvidenceIndex: INDEX, docTitles: TITLES, policyRegistry: POLICIES, priorRefs: [OTHER] });
     await runTurnPipeline(input, gen);
-    const ev = retrieveSourceEvidence([NODE], 'accelerationist', INDEX, 3, 2, TITLES);
+    const ev = retrieveSourceEvidence([NODE], 'accelerationist', INDEX, 3, 2, TITLES, Q);
     const full = buildCitationBank(INDEX, docMetaOf(TITLES), POLICIES);
     const scoped = buildScopedCitationBank(full, {
       evidenceDocIds: new Set([...ev.facts.map((f) => f.doc_id), ...ev.keyPoints.map((k) => k.doc_id)]),
@@ -158,7 +162,7 @@ describe('runTurnPipeline: CITATION BANK (2.6)', () => {
   it('prior refs that are not in the index add nothing; without prior refs the scope has no prior set', async () => {
     const gen = planWith([NODE]);
     await runTurnPipeline(makeBaseInput({ sourceEvidenceIndex: INDEX, docTitles: TITLES, priorRefs: ['zzz-none-001'] }), gen);
-    const ev = retrieveSourceEvidence([NODE], 'accelerationist', INDEX, 3, 2, TITLES);
+    const ev = retrieveSourceEvidence([NODE], 'accelerationist', INDEX, 3, 2, TITLES, Q);
     const full = buildCitationBank(INDEX, docMetaOf(TITLES), undefined);
     const scoped = buildScopedCitationBank(full, {
       evidenceDocIds: new Set([...ev.facts.map((f) => f.doc_id), ...ev.keyPoints.map((k) => k.doc_id)]),
@@ -184,7 +188,7 @@ describe('runTurnPipeline: EVIDENCE and BANK log lines, guards and scope inputs'
 
   it('logs the evidence counts and the bank sizes, path and build time', async () => {
     await runTurnPipeline(makeBaseInput({ sourceEvidenceIndex: INDEX, docTitles: TITLES }), planWith([NODE]));
-    const ev = retrieveSourceEvidence([NODE], 'accelerationist', INDEX, 3, 2, TITLES);
+    const ev = retrieveSourceEvidence([NODE], 'accelerationist', INDEX, 3, 2, TITLES, Q);
     expect(logs()).toContain(`[pipeline] EVIDENCE retrieved: ${ev.facts.length} facts, ${ev.keyPoints.length} keyPoints, block=${ev.formattedBlock.length} chars`);
     expect(logs().find((l) => l.startsWith('[pipeline] Citation bank built:'))).toMatch(/^\[pipeline\] Citation bank built: \d+ scoped \/ \d+ full entries, path=bank-scrub \(intended=A\), \d{1,6}ms$/);
   });
@@ -226,7 +230,7 @@ describe('runTurnPipeline: EVIDENCE and BANK log lines, guards and scope inputs'
     const onlyKp: SourceEvidenceIndex = { ...INDEX, [OTHER]: { facts: [], keyPoints: [kp('doc-g', 5)] } };
     const gen = planWith([NODE]);
     await runTurnPipeline(makeBaseInput({ sourceEvidenceIndex: onlyKp, docTitles: TITLES, priorRefs: [OTHER] }), gen);
-    const ev = retrieveSourceEvidence([NODE], 'accelerationist', onlyKp, 3, 2, TITLES);
+    const ev = retrieveSourceEvidence([NODE], 'accelerationist', onlyKp, 3, 2, TITLES, Q);
     const full = buildCitationBank(onlyKp, docMetaOf(TITLES), undefined);
     const scope = { evidenceDocIds: new Set([...ev.facts.map((f) => f.doc_id), ...ev.keyPoints.map((k) => k.doc_id)]), targetNodeIds: [NODE], evidenceIndex: onlyKp };
     const withPrior = formatCitationBank(buildScopedCitationBank(full, { ...scope, priorCitedDocIds: new Set(['doc-g']) }));
@@ -245,7 +249,7 @@ describe('runTurnPipeline: EVIDENCE and BANK scope gaps', () => {
     const titles = { 'doc-a': 'Alpha Report', 'doc-k': 'Kilo Review', 'doc-p': 'Papa Survey' } as unknown as TurnPipelineInput['docTitles'];
     const gen = planWith([NODE]);
     await runTurnPipeline(makeBaseInput({ sourceEvidenceIndex: index, docTitles: titles, priorRefs: [OTHER] }), gen);
-    const ev = retrieveSourceEvidence([NODE], 'accelerationist', index, 3, 2, titles);
+    const ev = retrieveSourceEvidence([NODE], 'accelerationist', index, 3, 2, titles, Q);
     expect(ev.keyPoints.map((k) => k.doc_id)).toEqual(['doc-k']);
     const full = buildCitationBank(index, docMetaOf(titles), undefined);
     const scope = { priorCitedDocIds: new Set(['doc-p']), targetNodeIds: [NODE], evidenceIndex: index };
@@ -261,7 +265,7 @@ describe('runTurnPipeline: EVIDENCE and BANK scope gaps', () => {
     const titles = { 'doc-a': 'Alpha Report', 'doc-b': 'Beta Study', 'doc-c': 'Gamma Brief', 'doc-d': 'Delta Memo', 'doc-h': 'Hotel Audit' } as unknown as TurnPipelineInput['docTitles'];
     const gen = planWith([NODE]);
     await runTurnPipeline(makeBaseInput({ sourceEvidenceIndex: index, docTitles: titles }), gen);
-    const ev = retrieveSourceEvidence([NODE], 'accelerationist', index, 3, 2, titles);
+    const ev = retrieveSourceEvidence([NODE], 'accelerationist', index, 3, 2, titles, Q);
     const full = buildCitationBank(index, docMetaOf(titles), undefined);
     const evidenceDocIds = new Set(ev.facts.map((f) => f.doc_id));
     expect(evidenceDocIds.size).toBe(3);
