@@ -5443,21 +5443,24 @@ Secondary failure: `git rev-parse --show-toplevel` inside a worktree returns the
 
 ---
 
-## #255 [Build] `git fetch origin pull/N/head:refs/remotes/pr/N` Fails Silently on the Shared Checkout — Use `FETCH_HEAD` Instead
+## #255 [Build] `git fetch origin pull/N/head:refs/remotes/pr/N` Fails Silently on the Shared Checkout; `FETCH_HEAD` Is Shared State, So Fetch the Exact Sha
 
 **Pattern:** An agent runs `git fetch origin pull/N/head:refs/remotes/pr/N` to fetch a PR's head into a custom ref namespace on the shared checkout. The command exits 1 with no output. The custom `refs/remotes/pr/*` namespace write fails silently. A subsequent `&&` chain produces no output either, masking the failure.
 
 **Instances:**
 - 2026-10-15 — Rosetta Stone (p/6#89): `git fetch origin pull/3312/head:refs/remotes/pr/3312` exited 1 silently on the shared checkout. Resolved: `git fetch origin pull/3312/head` (no ref mapping), then diff against `FETCH_HEAD`.
+- 2026-12-16 — Tech Lead (p/143#466): `FETCH_HEAD` was replaced by another agent's fetch between the TL's fetch and diff; the wrong commit was diffed briefly.
+- 2026-12-16 — 4,732 `refs/remotes/pr/*` refs (hand-typed fetches by several agents; Quality used `refs/q/N`, the TL `pr/N`) pruned in t/2371.
 
 **Root Cause:** Writing into a custom ref namespace on the shared checkout can fail due to ref lock contention or namespace restrictions. The failure is silent (exit 1, no stderr) when piped in a compound command.
 
 **Prevention:**
-1. **Use `git fetch origin pull/N/head` (no ref mapping)** and inspect or diff against `FETCH_HEAD` — no custom ref write, no namespace contention.
-2. **Never use a custom `refs/remotes/pr/*` namespace on the shared checkout.** If a persistent PR ref is needed, use a worktree.
-3. **Always check `$?` after a `git fetch` before running a command that depends on the ref.** A silent exit 1 with no stderr is a reliable signal of a ref write failure.
+1. **Fetch the exact sha, never a shared pointer.** `sha=$(gh pr view N --json headRefOid -q .headRefOid)`, then `git fetch origin $sha` (or `git fetch origin pull/N/head` and immediately check that `git rev-parse FETCH_HEAD` equals `$sha`), and diff against `$sha`. `FETCH_HEAD` alone is shared by every agent in the shared checkout and can change between your two commands.
+2. **Or work in your own worktree**, where `FETCH_HEAD` and every ref are yours.
+3. **Never write a custom namespace on the shared checkout** (`refs/remotes/pr/*`, `refs/pr/*`, a local `pr/N` branch, `refs/q/*`): nobody cleans them up. 4,732 `refs/remotes/pr/*` refs built up (about 10 a day) and made git's post-fetch connectivity check stall the PR doctor wrapper for 130 s (t/2165).
+4. **Always check `$?` after a `git fetch` before running a command that depends on the ref.** A silent exit 1 with no stderr is a reliable signal of a ref write failure.
 
-**Status:** Active — 1 instance (Rosetta Stone p/6#89).
+**Status:** Active — 3 instances (Rosetta Stone p/6#89; Tech Lead p/143#466; the 4,732-ref pile, t/2371).
 
 **Applies To:** All agents fetching PR heads into custom ref namespaces on the shared checkout.
 
