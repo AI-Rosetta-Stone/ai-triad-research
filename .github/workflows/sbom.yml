@@ -32,6 +32,11 @@ env:
 jobs:
   generate-sbom:
     runs-on: ubuntu-latest
+    # t/2305 (release AM, run 49735038705): the `sbom-<digest>` release upload got 403 'Resource not accessible by integration' under the read-only block above. Least privilege: ONLY this job
+    # gets `contents: write` (creating a release and attaching the asset needs it), and only the upload step below uses it (that step runs for schedule / workflow_dispatch). The top-level block stays read-only.
+    permissions:
+      contents: write
+      packages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
 
