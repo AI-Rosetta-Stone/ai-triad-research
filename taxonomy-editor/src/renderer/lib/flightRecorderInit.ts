@@ -20,6 +20,7 @@ import { withClientBuild } from '../bridge/clientBuild'; // tiny pure module, sa
 import { showDumpToast, showDumpErrorToast, showDumpPendingToast } from './dumpToast';
 import { getCurrentPhase } from '@lib/debate/phaseTransitions';
 import { localRunContext } from './flightRecorderAppContext';
+import { pageAddress } from './siteAddress';
 import { redactDumpForSharing } from './dumpRedaction';
 
 declare const __APP_VERSION__: string;
@@ -58,7 +59,7 @@ let _authStateReady: Promise<void> = Promise.resolve();
 if (getElectronAPI()) {
   _authState = { mode: 'local', user_type: 'authenticated' };
 } else {
-  _authStateReady = fetch('/api/auth/me', withClientBuild({})).then(r => r.ok ? r.json() : null).then(data => {
+  _authStateReady = fetch(pageAddress('/api/auth/me'), withClientBuild({})).then(r => r.ok ? r.json() : null).then(data => {
     if (!data) return;
     const isAnon = !!(data as { anonymous?: boolean }).anonymous;
     const idp = (data as { idp?: unknown }).idp;

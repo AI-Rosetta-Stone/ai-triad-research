@@ -321,28 +321,34 @@ Describe 'Invoke-ContainerEnvSnapshot.ps1 (shim, az mocked)' {
         foreach ($n in $names) {
             $e = @($cfg.expectedChanges | Where-Object { $_.name -ceq $n })
             $e.Count | Should -Be 1 -Because $n
-            $e[0].change | Should -Be 'added'
+            # t/2036 (p/108#60): prod and staging now carry the three App values, so those three are 'changed' (empty before); SOURCES_REPO stays 'added'.
+            $e[0].change | Should -Be $(if ($n -eq 'SOURCES_REPO') { 'added' } else { 'changed' })
             $e[0].ticket | Should -Be 't/2036'
             @($e[0].PSObject.Properties.Name | Where-Object { $_ -notin 'name', 'change', 'ticket', 'reason', 'expires' }) | Should -BeNullOrEmpty -Because 'names only: no value or hash property'
         }
-        $after = @($script:Base) + (New-Env @(
+        $before = @($script:Base) + (New-Env @(
             @{ name = 'SOURCES_APP_ID'; value = '' }
             @{ name = 'SOURCES_APP_INSTALLATION_ID'; value = '' }
             @{ name = 'SOURCES_APP_PRIVATE_KEY_SECRET_NAME'; value = '' }
+        ))
+        $after = @($script:Base) + (New-Env @(
+            @{ name = 'SOURCES_APP_ID'; value = '111111' }
+            @{ name = 'SOURCES_APP_INSTALLATION_ID'; value = '222222' }
+            @{ name = 'SOURCES_APP_PRIVATE_KEY_SECRET_NAME'; value = 'secret-name-x' }
             @{ name = 'SOURCES_REPO'; value = 'owner/sources-constant' }
         ))
-        $v = Get-ContainerEnvDiffVerdict -Before (Snap $script:Base) -After (Snap $after) -ExpectedChanges $cfg -Now $now
+        $v = Get-ContainerEnvDiffVerdict -Before (Snap $before) -After (Snap $after) -ExpectedChanges $cfg -Now $now
         $v.Status | Should -Be 'declared'
         @($v.Undeclared) | Should -BeNullOrEmpty
         @($v.Differences | Where-Object { $_.Declared }).Count | Should -BeGreaterOrEqual 4
         # each of the four is needed: without its entry that one name is undeclared
         foreach ($n in $names) {
             $without = [pscustomobject]@{ expectedChanges = @($cfg.expectedChanges | Where-Object { $_.name -cne $n }) }
-            $w = Get-ContainerEnvDiffVerdict -Before (Snap $script:Base) -After (Snap $after) -ExpectedChanges $without -Now $now
+            $w = Get-ContainerEnvDiffVerdict -Before (Snap $before) -After (Snap $after) -ExpectedChanges $without -Now $now
             @($w.Undeclared | ForEach-Object { $_.Name }) | Should -Be @($n) -Because "without its entry only $n is undeclared"
         }
         # past the expiry the entries allow nothing (a stale allowlist must not hide a later change)
-        $late = Get-ContainerEnvDiffVerdict -Before (Snap $script:Base) -After (Snap $after) -ExpectedChanges $cfg -Now ([datetime]::new(2026, 12, 20, 0, 0, 0, [System.DateTimeKind]::Utc))
+        $late = Get-ContainerEnvDiffVerdict -Before (Snap $before) -After (Snap $after) -ExpectedChanges $cfg -Now ([datetime]::new(2026, 12, 24, 0, 0, 0, [System.DateTimeKind]::Utc))
         @($late.Undeclared | ForEach-Object { $_.Name } | Sort-Object) | Should -Be @($names | Sort-Object)
         # no raw value reached the verdict
         ($v | ConvertTo-Json -Depth 6) | Should -Not -Match 'owner/sources-constant'

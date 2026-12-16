@@ -17,24 +17,24 @@
     },
     {
       "name": "SOURCES_APP_ID",
-      "change": "added",
+      "change": "changed",
       "ticket": "t/2036",
-      "reason": "the read-only sources GitHub App's id (#6788, PI D-146): added as an env entry on both apps with release AJ, EMPTY until the App is created, so the hosted sources reader stays dormant. Name only.",
-      "expires": "2026-12-19"
+      "reason": "sources App 5920728 / installation 185759579 wired on staging and prod; names and ids only, no value",
+      "expires": "2026-12-23"
     },
     {
       "name": "SOURCES_APP_INSTALLATION_ID",
-      "change": "added",
+      "change": "changed",
       "ticket": "t/2036",
-      "reason": "the read-only sources GitHub App's installation id (#6788, PI D-146): added on both apps with release AJ, EMPTY until the App is installed. Name only.",
-      "expires": "2026-12-19"
+      "reason": "sources App 5920728 / installation 185759579 wired on staging and prod; names and ids only, no value",
+      "expires": "2026-12-23"
     },
     {
       "name": "SOURCES_APP_PRIVATE_KEY_SECRET_NAME",
-      "change": "added",
+      "change": "changed",
       "ticket": "t/2036",
-      "reason": "the NAME of the Key Vault secret that will hold the sources App's private key (#6788): added on both apps with release AJ, EMPTY until the App exists. A secret NAME, not a secret; no value or hash here.",
-      "expires": "2026-12-19"
+      "reason": "sources App 5920728 / installation 185759579 wired on staging and prod; names and ids only, no value",
+      "expires": "2026-12-23"
     },
     {
       "name": "SOURCES_REPO",

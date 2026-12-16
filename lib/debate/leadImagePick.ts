@@ -35,7 +35,9 @@ const MIN_HEIGHT = 400;
 const STOP_WORDS = new Set(['the', 'and', 'for', 'with', 'that', 'this', 'from', 'into', 'over', 'about', 'than', 'then', 'what', 'when', 'where', 'which', 'who', 'whom',
   'whose', 'why', 'how', 'are', 'was', 'were', 'will', 'would', 'should', 'could', 'can', 'may', 'might', 'must', 'shall', 'does', 'did', 'has', 'have', 'had', 'its',
   'their', 'there', 'these', 'those', 'being', 'been', 'not', 'but', 'versus', 'between', 'against', 'within', 'without', 'under', 'more', 'most', 'less', 'very', 'any', 'all']);
-const PERSON_WORDS = new Set(['portrait', 'selfie', 'headshot', 'face', 'man', 'woman', 'boy', 'girl', 'person', 'model', 'bride', 'groom']);
+/** Words that make an image (or a phrase) a photo of a person. A word-list control, NOT face or name detection (Second Opinion p/355#35). */
+export const PERSON_WORDS: ReadonlySet<string> = new Set(['portrait', 'selfie', 'headshot', 'face', 'man', 'woman', 'boy', 'girl', 'person', 'people', 'child', 'children', 'crowd', 'model', 'bride', 'groom',
+  'speaker', 'ceo', 'politician', 'protester', 'student', 'worker', 'audience', 'team', 'doctor', 'president', 'senator', 'professor', 'employee', 'teacher', 'patient', 'lawyer', 'judge']);
 
 /** Up to 5 distinct lower-case content terms of a title: letters and digits only, at least 3 characters, no stop words. This is ALL that is sent to Openverse. */
 export function leadImageQueryTerms(title: string): string[] {
@@ -97,6 +99,21 @@ export function licenseUrlOf(license: LeadImageLicense, version: string | undefi
 
 export interface Candidate { result: OpenverseResult; matched: string[]; license: LeadImageLicense; licenseVersion?: string }
 
+/**
+ * Words in an image's title or tags that keep it off a public debate page (DevOps Lead p/256#54: the measurement picked an image titled in capitals with a crude
+ * insult, twice). A closed word list for crude, sexual and hateful wording; Openverse's own `mature` flag is checked as well. A word-list screen, not a review.
+ */
+export const BLOCKED_IMAGE_WORDS: ReadonlySet<string> = new Set(['suck', 'sucks', 'sucked', 'fuck', 'fucks', 'fucking', 'shit', 'shitty', 'bitch', 'slut', 'whore', 'cock', 'dick', 'pussy', 'cunt',
+  'ass', 'asshole', 'bastard', 'porn', 'porno', 'sex', 'sexy', 'erotic', 'nude', 'naked', 'nsfw', 'xxx', 'fetish', 'nazi', 'hitler', 'kkk', 'rape', 'gay', 'fag', 'faggot', 'retard',
+  'nigger', 'nigga', 'tranny', 'dyke', 'lesbian', 'shemale', 'hooker', 'boobs', 'tits', 'penis', 'vagina', 'orgy', 'suicide']);
+/** A title of 4 or more letters written wholly in capitals (shouting, graffiti, a meme caption) is not a lead image. */
+const SHOUTING = /^[^a-z]*[A-Z][^a-z]*$/;
+function screenedOut(result: OpenverseResult): boolean {
+  const title = result.title ?? '';
+  if (title.replace(/[^A-Za-z]/g, '').length >= 4 && SHOUTING.test(title)) return true;
+  return [...wordsOf(title), ...result.tags.flatMap(wordsOf)].some(w => BLOCKED_IMAGE_WORDS.has(w));
+}
+
 /** True when the licence, addresses, maturity and size of a result are acceptable (before any relevance test). */
 function usable(result: OpenverseResult): { license: LeadImageLicense; licenseVersion?: string } | null {
   if (result.mature || !HTTPS.test(result.url) || !HTTPS.test(result.landingUrl)) return null;
@@ -119,16 +136,22 @@ function matchedTerms(terms: readonly string[], result: OpenverseResult): string
 /**
  * The candidates worth downloading, best first: on the closed licence with a version, https addresses, not mature, at least 800x400 when Openverse says how big,
  * at least two query terms (one for a one-term query) in its title or tags, and not a photo of a person unless the query names people. Most matched terms first,
- * then Openverse's own order.
+ * then Openverse's own order. Two more rules (t/2364): the content screen (crude words, all-capitals titles) drops a result outright, and at least one matched
+ * term must be in the image's TITLE, not only its tags (a tag match alone ranked 'A Bitcoin You Can Flip' for "digital protection"). `rejects` counts both drops.
  */
-export function rankCandidates(terms: readonly string[], results: readonly OpenverseResult[]): Candidate[] {
+export interface RankRejects { screened: number; irrelevant: number }
+export function rankCandidates(terms: readonly string[], results: readonly OpenverseResult[], rejects?: RankRejects): Candidate[] {
   if (terms.length === 0) return [];
   const need = terms.length === 1 ? 1 : 2;
   const out: (Candidate & { order: number })[] = [];
   results.forEach((result, order) => {
+    if (screenedOut(result)) { if (rejects) rejects.screened++; return; }
     const ok = usable(result);
     const matched = ok ? matchedTerms(terms, result) : null;
-    if (ok && matched && matched.length >= need) out.push({ result, matched, ...ok, order });
+    if (!ok) return;
+    const inTitle = matched !== null && wordsOf(result.title ?? '').some(w => matched.includes(w));
+    if (matched && matched.length >= need && inTitle) out.push({ result, matched, ...ok, order });
+    else if (rejects) rejects.irrelevant++;
   });
   return out.sort((a, b) => b.matched.length - a.matched.length || a.order - b.order).map(({ order: _o, ...c }) => c);
 }
@@ -235,6 +258,8 @@ export interface PickDeps {
   now?: () => Date;
   /** Called once per problem that ends an attempt (a WARN, never a throw). */
   warn?: (problem: string) => void;
+  /** Called after each search with how many results the content screen and the relevance rule dropped (counts only, for a measurement). */
+  onRejected?: (rejects: RankRejects) => void;
 }
 
 export interface PickResult { lead_image?: LeadImage; attempt: LeadImageAttempt }
@@ -275,11 +300,13 @@ async function search(deps: PickDeps, terms: string[]): Promise<{ candidates: Ca
   if (!searched.ok) return { problem: `the search failed (${searched.reason})` };
   const host = new URL(searched.finalUrl).hostname;
   if (host !== OPENVERSE_HOST) return { problem: `the search ended on ${host}, not ${OPENVERSE_HOST}` };
-  const candidates = rankCandidates(terms, parseOpenverseResponse(new TextDecoder().decode(searched.bytes)));
+  const rejects: RankRejects = { screened: 0, irrelevant: 0 };
+  const candidates = rankCandidates(terms, parseOpenverseResponse(new TextDecoder().decode(searched.bytes)), rejects);
+  deps.onRejected?.(rejects);
   return candidates.length === 0 ? { none: true } : { candidates };
 }
 
-export type LeadImageQueryStep = 'all-terms' | 'two-terms' | 'node-labels';
+export type LeadImageQueryStep = 'all-terms' | 'two-terms' | 'node-labels' | 'phrase';
 export interface LeadImageQuery { step: LeadImageQueryStep; terms: string[] }
 const MAX_NODE_LABEL_STEPS = 2;
 /** Hard cap on Openverse searches for one debate (TL t/2364): the cascade is cut here, later steps (node labels first) are dropped. */
@@ -296,7 +323,9 @@ function bySpecificity(terms: readonly string[]): string[] {
  * There is NO single-term step: measured on the 30 published titles (t/2364) it picked 25 of 26 images and about 7 of 10 were unrelated ('Legally Blonde The Musical'
  * for a liability debate); no picture beats a wrong one. Abstract titles are for the phrase query (D-188).
  */
-export function leadImageQueryCascade(title: string, nodeLabels: readonly string[] = []): LeadImageQuery[] {
+export function leadImageQueryCascade(title: string, nodeLabels: readonly string[] = [], phrases: readonly string[] = []): LeadImageQuery[] {
+  // D-188: with phrases the title is not searched again (the caller already had no match from it): each phrase is one query, all its words, no single-term fallback.
+  if (phrases.length > 0) return phrases.flatMap(ph => { const ts = leadImageQueryTerms(ph); return ts.length >= 2 ? [{ step: 'phrase' as const, terms: ts }] : []; }).slice(0, MAX_SEARCHES_PER_PICK);
   const terms = leadImageQueryTerms(title);
   const out: LeadImageQuery[] = [];
   const seen = new Set<string>();
@@ -320,12 +349,13 @@ export interface PickOutcome extends PickResult { step?: LeadImageQueryStep; /**
 /**
  * Pick, download and store the lead image of the debate `debateId` titled `title`. Idempotence is the caller's: do not call this for a debate that already has a
  * `lead_image` or a `lead_image_attempt`. Never throws: every failure is an attempt outcome and one `warn`.
+ * `phrases` (optional, D-188): model-written photographable phrases; when given, ONLY they are searched (each phrase one query of 2+ words).
  * `nodeLabels` (optional): labels of the debate's top taxonomy nodes, the last resort when no title query finds a candidate.
  */
-export async function pickAndStoreLeadImage(deps: PickDeps, input: { debateId: string; title: string; nodeLabels?: readonly string[] }): Promise<PickOutcome> {
+export async function pickAndStoreLeadImage(deps: PickDeps, input: { debateId: string; title: string; nodeLabels?: readonly string[]; phrases?: readonly string[]; maxSearches?: number }): Promise<PickOutcome> {
   const now = deps.now ?? (() => new Date());
   const at = () => now().toISOString();
-  const cascade = leadImageQueryCascade(input.title, input.nodeLabels);
+  const cascade = leadImageQueryCascade(input.title, input.nodeLabels, input.phrases).slice(0, Math.max(0, input.maxSearches ?? MAX_SEARCHES_PER_PICK));
   let query = (cascade[0]?.terms ?? []).join(' ');
   let searches = 0;
   const fail = (problem: string): PickOutcome => { deps.warn?.(`Lead image: ${problem}`); return { attempt: { at: at(), outcome: 'fetch-failed', query }, searches }; };

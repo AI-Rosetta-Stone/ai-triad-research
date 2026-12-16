@@ -10,6 +10,7 @@ import { getClientConfig } from '../lib/clientConfig';
 import { setThrottleFromProbe } from './resilience';
 import { isPollAllowed, onPollAllowedChange } from '../lib/pollGate';
 import { withClientBuild } from './clientBuild';
+import { pageAddress } from '../lib/siteAddress';
 
 type ProbePhase = 'idle' | 'warmup' | 'steady';
 
@@ -61,7 +62,7 @@ async function probe(): Promise<number | null> {
   const timer = setTimeout(() => controller.abort(), cfg().timeoutMs);
   const start = performance.now();
   try {
-    const res = await fetch('/api/config/client', withClientBuild({ signal: controller.signal }));
+    const res = await fetch(pageAddress('/api/config/client'), withClientBuild({ signal: controller.signal }));
     clearTimeout(timer);
     if (!res.ok) {
       state.consecutiveFailures++;

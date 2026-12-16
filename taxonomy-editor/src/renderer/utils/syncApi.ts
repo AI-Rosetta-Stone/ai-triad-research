@@ -14,6 +14,7 @@
  * render a disabled UI without special-casing the network layer.
  */
 
+import { pageAddress } from '../lib/siteAddress';
 import { ActionableError } from '@lib/debate/errors';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { withClientBuild } from '../bridge/clientBuild';
@@ -114,7 +115,7 @@ export interface UnsyncedFile {
 }
 
 async function getJson<T>(path: string): Promise<T> {
-  const res = await fetch(path, withClientBuild({}));
+  const res = await fetch(pageAddress(path), withClientBuild({}));
   if (!res.ok) throw new ActionableError({
     goal: 'Fetch data from sync server',
     problem: `GET ${path} failed with HTTP ${res.status}`,
@@ -134,7 +135,7 @@ async function getJson<T>(path: string): Promise<T> {
 }
 
 async function postJson<T>(path: string, body: unknown, opts?: { timeoutMs?: number }): Promise<T> {
-  const res = await fetch(path, withClientBuild({
+  const res = await fetch(pageAddress(path), withClientBuild({
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),

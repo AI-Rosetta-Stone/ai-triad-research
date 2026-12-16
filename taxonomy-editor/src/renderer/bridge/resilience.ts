@@ -5,6 +5,7 @@ import { ActionableError } from '@lib/debate/errors';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { getClientConfig } from '../lib/clientConfig';
 import { withClientBuild } from './clientBuild';
+import { pageAddress } from '../lib/siteAddress';
 
 // ── Public types ──
 
@@ -360,7 +361,7 @@ export async function resilientFetch(
       // Compose the caller's abort signal (if any) with the per-attempt timeout (t/2508).
       // Without this, `signal: controller.signal` would overwrite init.signal and a
       // deliberate cancel could never reach the socket.
-      const res = await fetch(path, { ...withClientBuild(init), signal: anySignal(opts.signal, controller.signal) }); // t/678: build id for the would-deny baseline
+      const res = await fetch(pageAddress(path), { ...withClientBuild(init), signal: anySignal(opts.signal, controller.signal) }); // t/678: build id for the would-deny baseline
       clearTimeout(timer);
       recordLatency(category, performance.now() - start);
 
