@@ -73,10 +73,11 @@ export function parseVitestJson(stdout) {
   try { r = JSON.parse(String(stdout).slice(start, end + 1)); } catch { return { ok: false, why: 'vitest printed no JSON result' }; }
   if (!r || !Array.isArray(r.testResults)) return { ok: false, why: 'vitest JSON has no testResults' };
   const failed = [];
-  let total = 0; let passed = 0; let loadError = null;
+  let total = 0; let passed = 0; let loadError = null; const perFile = [];
   for (const f of r.testResults) {
     const rs = Array.isArray(f.assertionResults) ? f.assertionResults : [];
     total += rs.length;
+    perFile.push({ file: String(f.name).replace(/\\/g, '/'), total: rs.length, passed: rs.filter((a) => a.status === 'passed').length, failed: rs.filter((a) => a.status === 'failed').length });
     for (const a of rs) {
       if (a.status === 'passed') passed += 1;
       else if (a.status === 'failed') failed.push({ file: f.name, name: [...(a.ancestorTitles ?? []), a.title ?? a.fullName ?? ''].filter(Boolean).join(' > '), message: String((a.failureMessages ?? [])[0] ?? '').split('\n').slice(0, 6).join('\n') });
@@ -85,7 +86,7 @@ export function parseVitestJson(stdout) {
   }
   if (loadError) return { ok: false, why: `a test file did not load (${loadError})` };
   if (total === 0) return { ok: false, why: 'vitest ran no tests' };
-  return { ok: true, failed, total, passed };
+  return { ok: true, failed, total, passed, perFile };
 }
 
 /** PURE. The text printed for a failed run. */
@@ -116,7 +117,7 @@ export function runVitest(root, files, { timeoutMs = RUN_TIMEOUT_MS, spawn = spa
   const outFile = path.join(cwd, `.completeness-${process.pid}-${Date.now()}.json`);
   const started = Date.now();
   try {
-    const r = spawn(process.execPath, [bin, 'run', '--reporter=json', `--outputFile=${outFile}`, ...files], { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: timeoutMs, env: { ...process.env, CI: process.env.CI ?? '' } });
+    const r = spawn(process.execPath, [bin, 'run', '--reporter=json', `--outputFile=${outFile}`, ...files.map((f) => path.resolve(root, f).replace(/\\/g, '/'))], { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: timeoutMs, env: { ...process.env, CI: process.env.CI ?? '' } });
     if (r.error) return { ok: false, why: r.error.code === 'ETIMEDOUT' ? `vitest ran over ${Math.round(timeoutMs / 1000)} s and was stopped` : `could not start vitest: ${r.error.message}` };
     let report = '';
     try { if (fs.statSync(outFile).mtimeMs >= started - 1000) report = fs.readFileSync(outFile, 'utf8'); } catch { /* no report: parseVitestJson says so */ }
@@ -152,6 +153,11 @@ export function main(argv, { log = console.log, err = console.error, env = proce
     if (!r.ok) { err(`WARN: run-completeness-tests could not run: ${r.why}; the push is NOT blocked (CI still runs these tests)`); return 3; }
     const p = parseVitestJson(r.stdout);
     if (!p.ok) { err(`WARN: run-completeness-tests could not read vitest's result: ${p.why}; the push is NOT blocked (CI still runs these tests)\n${String(r.stderr ?? '').split('\n').slice(0, 4).join('\n')}`); return 3; }
+    // One line per file, always (t/2376, Lead p/233#1630): a file that was silently skipped or ran no assertion is visible forever, and is a failure to RUN, never a pass.
+    const countLines = files.map((t) => { const pf = p.perFile.find((x) => x.file.endsWith(`/${t}`)); return pf ? `  ${t}: ${pf.passed} passed, ${pf.failed} failed (${pf.total} tests)` : `  ${t}: DID NOT RUN`; });
+    log(`run-completeness-tests: per file:\n${countLines.join('\n')}`);
+    const empty = files.filter((t) => { const pf = p.perFile.find((x) => x.file.endsWith(`/${t}`)); return !pf || pf.total === 0; });
+    if (empty.length) { err(`WARN: run-completeness-tests: vitest ran no assertion in ${empty.join(', ')}; the push is NOT blocked (CI still runs these tests)`); return 3; }
     if (p.failed.length) {
       err(`${failureReport(p.failed, entries)}\n\nrun-completeness-tests: ${p.failed.length} of ${p.total} assertion(s) FAILED: the push is blocked. Fix it, or override once with AITRIAD_COMPLETENESS=skip (printed in the log; CI will still run it).`);
       return 1;
