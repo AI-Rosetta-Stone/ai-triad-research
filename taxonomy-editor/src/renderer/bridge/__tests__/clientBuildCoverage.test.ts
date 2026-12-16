@@ -28,7 +28,8 @@ function sourceFiles(dir: string, out: string[] = []): string[] {
 /** The text of each `fetch(` call whose first argument starts with a '/api string or template, up to its matching paren. */
 function apiFetchCalls(src: string): string[] {
   const calls: string[] = [];
-  const re = /(?<![\w.])fetch\(\s*(['"`])\/api/g;
+  // t/2177 S2: the address may be wrapped by the page-topic helper: fetch('/api/x') and fetch(pageAddress('/api/x')) are the same call.
+  const re = /(?<![\w.])fetch\(\s*(?:pageAddress\(\s*)?(['"`])\/api/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(src))) {
     let depth = 0; let i = m.index + 'fetch'.length;
@@ -59,6 +60,8 @@ describe('X-Client-Build on every renderer /api request (t/1987)', () => {
     expect(apiFetchCalls(calls).length).toBeGreaterThanOrEqual(2);
     expect(apiFetchCalls("fetch('/api/x')")).toEqual(["fetch('/api/x')"]);
     expect(apiFetchCalls("fetch(`/api/x/${a(1)}`, { })")).toEqual(["fetch(`/api/x/${a(1)}`, { })"]);
+    expect(apiFetchCalls("fetch(pageAddress('/api/x'), withClientBuild({}))")).toEqual(["fetch(pageAddress('/api/x'), withClientBuild({}))"]);
+    expect(apiFetchCalls("fetch(pageAddress(`/api/x/${a(1)}`), { })")).toEqual(["fetch(pageAddress(`/api/x/${a(1)}`), { })"]);
   });
 
   it('withClientBuild adds the header, keeps the other headers, and leaves a caller-set value', () => {
