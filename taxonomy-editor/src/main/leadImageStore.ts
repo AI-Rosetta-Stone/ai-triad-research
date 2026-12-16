@@ -13,6 +13,7 @@ import fs from 'fs';
 import path from 'path';
 
 import { ActionableError } from '../../../lib/debate/errors.js';
+import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 
 /** The same pattern lib/debate/leadImage.ts enforces on every read and write; checked here too, before any path is built. */
 export const LEAD_IMAGE_BLOB_KEY = /^debate-[A-Za-z0-9_-]+\.lead\.(jpg|png|webp)$/;
@@ -49,22 +50,38 @@ export function createDesktopLeadImageStore(debatesDir: string): DesktopLeadImag
         refuse(`The lead image key "${String(blobKey)}" is not debate-<id>.lead.(jpg|png|webp)`, ['Store lead images as debate-<id>.lead.jpg, .png or .webp beside the debate']);
       }
       const file = path.join(debatesDir, blobKey);
-      const st = fs.lstatSync(file, { throwIfNoEntry: false }); // undefined = no such file; any other error propagates
-      if (!st) return null;
-      if (st.isSymbolicLink() || !st.isFile()) {
-        refuse(`"${blobKey}" is not a plain file (a link, junction or folder is refused)`, ['Replace it with a regular file inside the debates folder']);
+      // Open ONCE and judge the open handle (fstat), not the path: no check-then-use gap between the checks and the read (CodeQL js/file-system-race).
+      // O_NOFOLLOW refuses a link at the last component where the platform has it; elsewhere the lstat and real-path checks after the open refuse it.
+      let fd: number;
+      try {
+        fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0)); // a link at the last component fails here (ELOOP) where the platform has O_NOFOLLOW
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+        getGlobalRecorder()?.record({ type: 'system.error', component: 'leadImageStore', level: 'warn', message: `Lead image ${blobKey} is not stored; answering null`, error: { name: (err as Error).name, message: (err as Error).message } });
+        return null; // no such file
       }
-      if (st.size > maxBytes) {
-        refuse(`"${blobKey}" is ${st.size} bytes, over the ${maxBytes}-byte cap`, ['Store the original within the cap; an image over it is skipped, not resized']);
+      try {
+        const st = fs.fstatSync(fd);
+        if (!st.isFile() || fs.lstatSync(file).isSymbolicLink()) {
+          refuse(`"${blobKey}" is not a plain file (a link, junction or folder is refused)`, ['Replace it with a regular file inside the debates folder']);
+        }
+        if (st.size > maxBytes) {
+          refuse(`"${blobKey}" is ${st.size} bytes, over the ${maxBytes}-byte cap`, ['Store the original within the cap; an image over it is skipped, not resized']);
+        }
+        if (!realInside(file, debatesDir)) {
+          refuse(`"${blobKey}" resolves outside the debates folder`, ['The lead image must live directly in <data root>/debates']);
+        }
+        // Read at most one byte more than the size the handle reported: more than that means the file grew while it was read.
+        const buf = Buffer.alloc(st.size + 1);
+        let got = 0;
+        for (let n = 1; n > 0 && got < buf.length; got += n) n = fs.readSync(fd, buf, got, buf.length - got, null);
+        if (got > st.size) {
+          refuse(`"${blobKey}" grew past the ${st.size} bytes it had when opened while it was read`, ['Retry; the file must not change while it is read']);
+        }
+        return new Uint8Array(buf.buffer, buf.byteOffset, got);
+      } finally {
+        fs.closeSync(fd);
       }
-      if (!realInside(file, debatesDir)) {
-        refuse(`"${blobKey}" resolves outside the debates folder`, ['The lead image must live directly in <data root>/debates']);
-      }
-      const bytes = fs.readFileSync(file);
-      if (bytes.length > maxBytes) {
-        refuse(`"${blobKey}" grew to ${bytes.length} bytes while it was read, over the ${maxBytes}-byte cap`, ['Retry; the file must not change while it is read']);
-      }
-      return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     },
   };
 }

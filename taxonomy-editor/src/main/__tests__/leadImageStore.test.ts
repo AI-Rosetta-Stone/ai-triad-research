@@ -63,17 +63,28 @@ describe('createDesktopLeadImageStore().read', () => {
 
   it('refuses a file over the cap by its size, and reads one exactly at the cap', async () => {
     put(KEY, Buffer.alloc(11));
-    // the size check comes from lstat BEFORE the file is read: the message names the size, not a read that grew
+    // the size check comes from the open handle BEFORE the file is read: the message names the size, not a read that grew
     await expect(createDesktopLeadImageStore(debates).read(KEY, 10)).rejects.toThrow(/ is 11 bytes, over the 10-byte cap/);
     put(KEY, Buffer.alloc(10));
     expect((await createDesktopLeadImageStore(debates).read(KEY, 10))?.byteLength).toBe(10);
   });
 
-  it('refuses a file that grew past the cap while it was read (the size seen by lstat is not trusted)', async () => {
-    put(KEY, Buffer.alloc(5));
-    const real = fs.readFileSync;
-    const spy = vi.spyOn(fs, 'readFileSync').mockImplementation(((f: fs.PathOrFileDescriptor, o?: unknown) => (String(f).endsWith(KEY) ? Buffer.alloc(11) : real(f, o as never))) as typeof fs.readFileSync);
-    try { await expect(createDesktopLeadImageStore(debates).read(KEY, 10)).rejects.toThrow(/grew to 11 bytes/); } finally { spy.mockRestore(); }
+  it('refuses a file that grew while it was read (the size the OPEN handle reported is the limit)', async () => {
+    put(KEY, Buffer.alloc(8)); // really 8 bytes on disk ...
+    const real = fs.fstatSync;
+    const spy = vi.spyOn(fs, 'fstatSync').mockImplementation(((fd: number, o?: unknown) => { const st = real(fd, o as never) as fs.Stats; return Object.assign(Object.create(Object.getPrototypeOf(st)), st, { size: 5 }); }) as typeof fs.fstatSync); // ... but the handle said 5
+    try { await expect(createDesktopLeadImageStore(debates).read(KEY, 10)).rejects.toThrow(/grew past the 5 bytes/); } finally { spy.mockRestore(); }
+  });
+
+  it('opens the file once: the read goes through the descriptor, not a second open of the path', async () => {
+    put(KEY, 'abc');
+    const read = vi.spyOn(fs, 'readFileSync');
+    const open = vi.spyOn(fs, 'openSync');
+    try {
+      expect(Buffer.from((await createDesktopLeadImageStore(debates).read(KEY, 10))!).toString()).toBe('abc');
+      expect(open.mock.calls.filter(c => String(c[0]).endsWith(KEY))).toHaveLength(1);
+      expect(read.mock.calls.filter(c => String(c[0]).endsWith(KEY))).toHaveLength(0);
+    } finally { read.mockRestore(); open.mockRestore(); }
   });
 
   it('refuses a folder with the file name', async () => {

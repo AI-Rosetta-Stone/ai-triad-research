@@ -102,8 +102,10 @@ describe('getDebateLeadImage', () => {
   it('a missing stored copy shows nothing and records a warning', async () => {
     h.session = { lead_image: record(JPEG) };
     expect(await getDebateLeadImage(ID, debates)).toBeNull();
-    expect(h.recorded).toHaveLength(1);
-    expect(h.recorded[0].message).toMatch(/is missing/);
+    // the store records its own warn (the open failed with ENOENT) and the handler records the one the view's owner reads
+    expect(h.recorded).toHaveLength(2);
+    expect(h.recorded.map(r => r.level)).toEqual(['warn', 'warn']);
+    expect(h.recorded.some(r => /is missing/.test(r.message ?? ''))).toBe(true);
   });
 
   it.each([
