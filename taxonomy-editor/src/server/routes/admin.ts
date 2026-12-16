@@ -705,6 +705,15 @@ export function registerAdminRoutes(r: Router, ctx: ServerCtx): void {
         storageMode: STORAGE_MODE,
         identityAllowlistUnreachable: unreachableIdentityAllowlistEntries.length,
         identityAllowlistUnreachableEntries: unreachableIdentityAllowlistEntries,
+        // t/2163 D3: per-topic readiness, admin only. The failure text is here and in the log, never in a public response; the public /readyz stays one up or down.
+        topics: ctx.topicReadiness.snapshot().map(t => ({
+          topicId: t.topicId,
+          isDefault: t.isDefault,
+          state: t.readiness.state,
+          ...(t.readiness.reason === undefined ? {} : { reason: t.readiness.reason }),
+          attempts: t.readiness.attempts,
+          ...(t.readiness.nextTryAt > 0 ? { nextTryAt: new Date(t.readiness.nextTryAt).toISOString() } : {}),
+        })),
       });
     } catch (err) {
       getGlobalRecorder()?.record({

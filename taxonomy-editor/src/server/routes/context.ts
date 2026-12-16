@@ -35,6 +35,8 @@ export interface ServerCtx {
   readonly serverVersion: string;
   /** Server process start time (ISO), stamped once at startup — for /health. (t/1687 meta) */
   readonly serverStartTime: string;
+  /** Per-topic readiness (t/2163 D2), for the admin-only per-topic view. */
+  readonly topicReadiness: Pick<import('../topicReadiness.js').TopicReadinessRegistry, 'snapshot'>;
   /** Broadcast a typed event to connected WebSocket clients (e.g. focus-node). (t/1687 session) */
   readonly broadcastEvent: (type: string, data: unknown) => void;
   /** Emit a typed event only to the WebSocket clients of a specific authenticated user. Silent no-op for unknown/empty userId. (t/2443) */
