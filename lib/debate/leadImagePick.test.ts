@@ -208,6 +208,28 @@ describe('pickAndStoreLeadImage', () => {
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ['799x900', jpeg(799, 900), 'the image is 799x900, under 800x400'],
+    ['1600x399', jpeg(1600, 399), 'the image is 1600x399, under 800x400'],
+    ['1x1', png(1, 1), 'the image is 1x1, under 800x400'],
+  ])('a %s image: the WARN says it is under the minimum, and nothing is stored (not a swallowed throw)', async (_n, bytes, text) => {
+    const { fetch } = fakeFetch(reply(raw()), { 'https://img.example.org/a.jpg': bytes });
+    const { store, writes } = storeSpy(); const warn = vi.fn();
+    const r = await pickAndStoreLeadImage({ fetch, store, now: NOW, warn }, { debateId: 'd1', title: TITLE });
+    expect(r.attempt.outcome).toBe('fetch-failed');
+    expect(writes).toHaveLength(0);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(text));
+  });
+
+  it('exactly 800x400 is stored (the minimum is inclusive)', async () => {
+    const { fetch } = fakeFetch(reply(raw()), { 'https://img.example.org/a.jpg': jpeg(800, 400) });
+    const { store, writes } = storeSpy();
+    const r = await pickAndStoreLeadImage({ fetch, store, now: NOW }, { debateId: 'd1', title: TITLE });
+    expect(r.attempt.outcome).toBe('stored');
+    expect(r.lead_image).toMatchObject({ width: 800, height: 400 });
+    expect(writes).toHaveLength(1);
+  });
+
   it('a download over the byte cap that the guarded fetch reports as too-large leaves no image', async () => {
     const { fetch } = fakeFetch(reply(raw()), { 'https://img.example.org/a.jpg': { fail: 'too-large' } });
     const { store, writes } = storeSpy(); const warn = vi.fn();

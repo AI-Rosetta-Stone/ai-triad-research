@@ -82,6 +82,17 @@ test('t/2313: the doc-link steps are HARD (no continue-on-error) so the job resu
   assert.match(step('Check REPO_MAP freshness'), /continue-on-error: true/);
 });
 
+test('t/2322: in doc-accuracy only the doc-link steps decide the result: pnpm/action-setup and setup-node (which serve the SOFT REPO_MAP check) are continue-on-error and come AFTER the hard link steps; checkout stays hard', () => {
+  const j = jobText('doc-accuracy');
+  const chunks = j.replace(/^ *#.*$\n?/gm, '').split(/\n(?= {6}- )/).slice(1);   // one chunk per step, comments dropped
+  const idx = (re) => { const i = chunks.findIndex((c) => re.test(c)); assert.ok(i >= 0, String(re)); return i; };
+  const checkout = idx(/uses: actions\/checkout@/), pnpm = idx(/uses: pnpm\/action-setup@/), node = idx(/uses: actions\/setup-node@/);
+  const hard = [idx(/Doc link self-test/), idx(/Check doc links \(main-repo presence\)/)];
+  for (const i of [pnpm, node]) assert.match(chunks[i], /^ {8}continue-on-error: true$/m, 'an infra step that only serves the soft REPO_MAP check must not decide the job');
+  assert.doesNotMatch(chunks[checkout], /continue-on-error/, 'the hard link steps read the checkout: a failed checkout must fail the job');
+  for (const h of hard) { assert.doesNotMatch(chunks[h], /continue-on-error/); assert.ok(h < pnpm && h < node, 'the hard link steps must run before the infra steps (and need neither)'); assert.doesNotMatch(chunks[h], /pnpm|node_modules/); }
+});
+
 test('t/2313: ci-gate reads results only through needs.*.result (so needs IS the gate): the Block step and no other result source', () => {
   const g = jobText('ci-gate');
   assert.match(g, /if: contains\(needs\.\*\.result, 'failure'\) \|\| contains\(needs\.\*\.result, 'cancelled'\)/);

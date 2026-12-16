@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  PARENT_MAX, auditFile, auditRecordOf, appendAudit, maskSecrets, parentText, parentCommandOf, recordEnqueueRun,
+  PARENT_MAX, auditFile, auditRecordOf, appendAudit, maskSecrets, parentText, parentCommandOf, windowsPowerShell, recordEnqueueRun,
 } from './enqueue-audit.mjs';
 import { runCli } from './enqueue-pr.mjs';
 
@@ -42,9 +42,9 @@ test('parentText: cut to 200 characters, one line, and credentials masked (token
   assert.equal(parentText(''), null); assert.equal(parentText(null), null); assert.equal(parentText('   '), null);
   const ghp = `ghp_${'A1'.repeat(15)}`;
   for (const secret of [ghp, `github_pat_${'B2'.repeat(20)}`]) assert.ok(!parentText(`gh --token ${secret} api`).includes(secret), secret.slice(0, 8));
-  assert.equal(maskSecrets('run --token abc123 now'), 'run --token *** now');
-  assert.equal(maskSecrets('GH_TOKEN=abc123 node x'), 'GH_TOKEN=*** node x');
-  assert.equal(maskSecrets('curl -H "Authorization: Bearer abc.def" u'), 'curl -H "Authorization: *** u');
+  assert.equal(maskSecrets('run --token abc123 now'), 'run --token <redacted> now');
+  assert.equal(maskSecrets('GH_TOKEN=abc123 node x'), 'GH_TOKEN=<redacted> node x');
+  assert.equal(maskSecrets('curl -H "Authorization: Bearer abc.def" u'), 'curl -H "Authorization: <redacted>" u');
   assert.equal(maskSecrets('node enqueue-pr.mjs o/r 42 --by=lead-1'), 'node enqueue-pr.mjs o/r 42 --by=lead-1', 'ordinary arguments are untouched');
 });
 
@@ -68,10 +68,11 @@ test('auditFile: %LOCALAPPDATA%/aitriad/enqueue-audit.jsonl, an env override for
 });
 
 test('parentCommandOf: reads the parent command line through an injected exec; any failure or a bad pid is null, never a throw', () => {
-  assert.equal(parentCommandOf(99, () => '  node enqueue-pr.mjs o/r 1 \n', 'win32'), 'node enqueue-pr.mjs o/r 1');
+  const winEnv = { SystemRoot: 'C:\\Windows' }; // the win32 arm needs SystemRoot (t/2115); a Linux runner has none, so pin it (t/2191)
+  assert.equal(parentCommandOf(99, () => '  node enqueue-pr.mjs o/r 1 \n', 'win32', winEnv), 'node enqueue-pr.mjs o/r 1');
   const seen = []; parentCommandOf(99, (cmd, args) => { seen.push([cmd, args.join(' ')]); return 'x'; }, 'linux');
   assert.deepEqual(seen, [['ps', '-o args= -p 99']]);
-  assert.equal(parentCommandOf(99, () => { throw new Error('nope'); }, 'win32'), null);
+  assert.equal(parentCommandOf(99, () => { throw new Error('nope'); }, 'win32', winEnv), null);
   assert.equal(parentCommandOf(0, () => 'x'), null); assert.equal(parentCommandOf(NaN, () => 'x'), null); assert.equal(parentCommandOf(-3, () => 'x'), null);
   assert.equal(parentCommandOf(99, () => '   ', 'linux'), null);
 });
@@ -125,18 +126,18 @@ test('runCli: an audit that THROWS or WARNs does not change the exit code or the
 
 // ---- Quality's must-pins on #6873 (p/262#233) ----
 // A BARE token must be masked by the token SHAPE rule alone: the lines below have no token/secret/key/password word before the value, so the key/value rule cannot do the work.
-test('must-pin: every bare token shape is masked by itself (ghp_, gho_, ghu_, ghs_, ghr_, github_pat_) and a 19-character lookalike is NOT', () => {
+test('must-pin: every bare token shape is masked by itself (ghp_, gho_, ghu_, ghs_, ghr_, github_pat_) and a 19-character one too (the shared redactor, t/2115)', () => {
   for (const prefix of ['ghp', 'gho', 'ghu', 'ghs', 'ghr']) {
     const tok = `${prefix}_${'A1'.repeat(18)}`;
-    assert.equal(maskSecrets(`node x.mjs ${tok} o/r`), 'node x.mjs *** o/r', prefix);
-    assert.equal(maskSecrets(`node x.mjs ${prefix}_${'A'.repeat(20)} o/r`), 'node x.mjs *** o/r', `${prefix} at the 20-character minimum`);
-    assert.equal(maskSecrets(`node x.mjs ${prefix}_${'A'.repeat(19)} o/r`), `node x.mjs ${prefix}_${'A'.repeat(19)} o/r`, `${prefix} lookalike of 19 characters stays`);
+    assert.equal(maskSecrets(`node x.mjs ${tok} o/r`), 'node x.mjs <redacted> o/r', prefix);
+    assert.equal(maskSecrets(`node x.mjs ${prefix}_${'A'.repeat(20)} o/r`), 'node x.mjs <redacted> o/r', `${prefix} at the 20-character minimum`);
+    assert.equal(maskSecrets(`node x.mjs ${prefix}_${'A'.repeat(19)} o/r`), 'node x.mjs <redacted> o/r', `${prefix} of 19 characters is masked too (the hook masked any length; the shared redactor takes the stricter)`);
   }
   const pat = `github_pat_${'B2'.repeat(20)}`;
-  assert.equal(maskSecrets(`node x.mjs ${pat} o/r`), 'node x.mjs *** o/r');
-  assert.equal(maskSecrets(`node x.mjs github_pat_${'B'.repeat(20)} o/r`), 'node x.mjs *** o/r', 'github_pat_ at its 20-character minimum');
-  assert.equal(maskSecrets(`node x.mjs github_pat_${'B'.repeat(19)} o/r`), `node x.mjs github_pat_${'B'.repeat(19)} o/r`);
-  assert.equal(maskSecrets('x ' + `ghp_${'A1'.repeat(18)}` + ' y ' + `gho_${'C3'.repeat(18)}`), 'x *** y ***', 'several in one line');
+  assert.equal(maskSecrets(`node x.mjs ${pat} o/r`), 'node x.mjs <redacted> o/r');
+  assert.equal(maskSecrets(`node x.mjs github_pat_${'B'.repeat(20)} o/r`), 'node x.mjs <redacted> o/r', 'github_pat_ at its 20-character minimum');
+  assert.equal(maskSecrets(`node x.mjs github_pat_${'B'.repeat(19)} o/r`), 'node x.mjs <redacted> o/r');
+  assert.equal(maskSecrets('x ' + `ghp_${'A1'.repeat(18)}` + ' y ' + `gho_${'C3'.repeat(18)}`), 'x <redacted> y <redacted>', 'several in one line');
 });
 
 test('must-pin: the mask runs BEFORE the 200-character cut (a token that starts at character 190 is masked whole, never cut to a short unmasked prefix)', () => {
@@ -145,7 +146,7 @@ test('must-pin: the mask runs BEFORE the 200-character cut (a token that starts 
   assert.equal(raw.indexOf(tok), 190);
   const out = parentText(raw);
   assert.ok(!out.includes('ghp_'), `no partial token survives: ${out.slice(180)}`);
-  assert.ok(out.endsWith(' ***'), out.slice(180));
+  assert.ok(out.endsWith(' <redacted>'), out.slice(180));
   assert.ok(out.length <= PARENT_MAX);
 });
 
@@ -153,16 +154,16 @@ test('must-pin: the RECORD\'s parent is the masked one (auditRecordOf masks, not
   const secret = `ghp_${'E5'.repeat(18)}`;
   const r = auditRecordOf({ repo: 'o/r', prNumber: 1, result: { state: 'queued' }, opts: {}, env: {}, parent: `x --token ${secret}`, now: NOW });
   assert.ok(!JSON.stringify(r).includes(secret), 'the secret is nowhere in the record');
-  assert.equal(r.parent, 'x --token ***');
+  assert.equal(r.parent, 'x --token <redacted>');
   const bare = auditRecordOf({ repo: 'o/r', prNumber: 1, result: { state: 'queued' }, opts: {}, env: {}, parent: `node y.mjs ${secret}`, now: NOW });
-  assert.equal(bare.parent, 'node y.mjs ***');
+  assert.equal(bare.parent, 'node y.mjs <redacted>');
 });
 
 test('must-pin: a name ending in key is a credential name: --private-key, ssh_key, api-key, API_KEY (values masked, the name kept)', () => {
-  assert.equal(maskSecrets('ssh --private-key abc123 host'), 'ssh --private-key *** host');
-  assert.equal(maskSecrets('run ssh_key=abc123 now'), 'run ssh_key=*** now');
-  assert.equal(maskSecrets('run api-key: abc123'), 'run api-key: ***');
-  assert.equal(maskSecrets('API_KEY=abc123 node x'), 'API_KEY=*** node x');
+  assert.equal(maskSecrets('ssh --private-key abc123 host'), 'ssh --private-key <redacted> host');
+  assert.equal(maskSecrets('run ssh_key=abc123 now'), 'run ssh_key=<redacted> now');
+  assert.equal(maskSecrets('run api-key: abc123'), 'run api-key: <redacted>');
+  assert.equal(maskSecrets('API_KEY=abc123 node x'), 'API_KEY=<redacted> node x');
   assert.equal(maskSecrets('run keyboard layout'), 'run keyboard layout', 'a word that merely CONTAINS key but does not end in it is not a credential name');
 });
 
@@ -174,5 +175,22 @@ test('must-pin: recordEnqueueRun hands the ppid to the parent reader and the rea
   });
   assert.deepEqual(seen, [4242], 'parentOf is called once, with the ppid');
   assert.equal(r.ppid, 4242);
-  assert.equal(written[0].parent, 'node parent.mjs --token ***');
+  assert.equal(written[0].parent, 'node parent.mjs --token <redacted>');
+});
+
+
+test('t/2115 (Security p/275#184, #195): on Windows the parent lookup runs the ABSOLUTE powershell.exe under SystemRoot, never the bare name; an empty or relative SystemRoot skips the lookup (null, nothing run)', () => {
+  const PS = 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe';
+  const env = { SystemRoot: 'C:\\Windows' };
+  assert.equal(windowsPowerShell(env), PS);
+  const seen = [];
+  assert.equal(parentCommandOf(99, (cmd) => { seen.push(cmd); return 'x'; }, 'win32', env), 'x');
+  assert.deepEqual(seen, [PS]);
+  assert.notEqual(seen[0], 'powershell.exe');
+  for (const bad of [{}, { SystemRoot: '' }, { SystemRoot: 'Windows' }, { SystemRoot: '.\\evil' }, { SystemRoot: 42 }]) {
+    let ran = 0;
+    assert.equal(windowsPowerShell(bad), null, JSON.stringify(bad));
+    assert.equal(parentCommandOf(99, () => { ran++; return 'x'; }, 'win32', bad), null, JSON.stringify(bad));
+    assert.equal(ran, 0, 'nothing was run for ' + JSON.stringify(bad));
+  }
 });

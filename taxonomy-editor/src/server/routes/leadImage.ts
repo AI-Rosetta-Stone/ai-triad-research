@@ -53,14 +53,23 @@ async function serve(
 ): Promise<void> {
   const extra = opts.extra ?? {};
   const checked = validateLeadImage(opts.raw, opts.debateId);
-  if (!checked.ok) { sendLeadImageNotFound(res, extra); return; } // absent is the common case: no line
+  if (!checked.ok) {
+    // Absent is the common case: no line. A record that is PRESENT but does not validate for this debate is a data fault: warn (t/2296 item 8).
+    if (opts.raw !== undefined && opts.raw !== null) getGlobalRecorder()?.record(refusalEvent(opts.component, 'the stored record is not valid for this debate', { name: 'LeadImageRecordInvalid', code: 'record_invalid' }));
+    sendLeadImageNotFound(res, extra);
+    return;
+  }
   let img: ServedLeadImage | null;
   try { img = await opts.load(checked.value); } catch (err) {
     getGlobalRecorder()?.record(refusalEvent(opts.component, 'the stored copy failed its checks', err));
     sendLeadImageNotFound(res, extra);
     return;
   }
-  if (img === null) { sendLeadImageNotFound(res, extra); return; }
+  if (img === null) {
+    getGlobalRecorder()?.record(refusalEvent(opts.component, 'the record is valid but no stored copy exists', { name: 'LeadImageCopyMissing', code: 'copy_missing' }));
+    sendLeadImageNotFound(res, extra);
+    return;
+  }
   sendLeadImage(req, res, img, opts.scope, extra);
 }
 

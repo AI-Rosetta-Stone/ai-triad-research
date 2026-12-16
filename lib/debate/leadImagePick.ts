@@ -19,10 +19,11 @@
  */
 
 import {
-  LEAD_IMAGE_LICENSES, LEAD_IMAGE_MAX_BYTES, LEAD_IMAGE_MAX_PIXELS, leadImageBlobKey,
+  LEAD_IMAGE_BLOB_KEY, LEAD_IMAGE_LICENSES, LEAD_IMAGE_MAX_BYTES, LEAD_IMAGE_MAX_PIXELS, leadImageBlobKey, leadImageExtension,
   type LeadImage, type LeadImageAttempt, type LeadImageContentType, type LeadImageLicense,
 } from './leadImageCredit.js';
 import { bytesMatchContentType, sha256Hex } from './leadImage.js';
+import { ActionableError } from './errors.js';
 
 export const OPENVERSE_HOST = 'api.openverse.org';
 const SEARCH_MAX_BYTES = 256 * 1024;
@@ -180,6 +181,38 @@ export function contentTypeFromSignature(bytes: Uint8Array): LeadImageContentTyp
   return null;
 }
 
+/** The type and header size of image bytes that fit the caps (signature JPEG/PNG/WebP, 1..2 MB, header size 1..2400), or the reason they do not. Nothing is decoded. */
+export function checkImageBytes(bytes: Uint8Array): { ok: true; contentType: LeadImageContentType; size: Size } | { ok: false; code: 'lead_image_size' | 'lead_image_type'; problem: string } {
+  const contentType = contentTypeFromSignature(bytes);
+  if (!contentType) return { ok: false, code: 'lead_image_type', problem: 'the bytes are not a JPEG, PNG or WebP image' };
+  if (bytes.length === 0 || bytes.length > LEAD_IMAGE_MAX_BYTES) return { ok: false, code: 'lead_image_size', problem: `the image is ${bytes.length} bytes, outside 1..${LEAD_IMAGE_MAX_BYTES}` };
+  const size = imageSizeFromHeader(bytes, contentType);
+  if (!size || size.width < 1 || size.height < 1) return { ok: false, code: 'lead_image_size', problem: 'the image header does not give a size' };
+  if (size.width > LEAD_IMAGE_MAX_PIXELS || size.height > LEAD_IMAGE_MAX_PIXELS) return { ok: false, code: 'lead_image_size', problem: `the image is ${size.width}x${size.height}, over ${LEAD_IMAGE_MAX_PIXELS} pixels` };
+  return { ok: true, contentType, size };
+}
+
+/**
+ * The one write-side check every store applies before it writes a lead image (t/2296 item 3; the desktop writer and the hosted store both call it, so the
+ * caps live here and nowhere else): the key is `debate-<id>.lead.(jpg|png|webp)`, the bytes pass `checkImageBytes`, and the signature's type is the one the key's
+ * extension names. Returns the content type and header size. Throws an ActionableError (`lead_image_key` | `lead_image_type` | `lead_image_size`); a writer
+ * that must not throw (the pick) lets pickAndStoreLeadImage turn it into an attempt outcome.
+ */
+export function assertStorableLeadImage(blobKey: string, bytes: Uint8Array): { contentType: LeadImageContentType; width: number; height: number } {
+  const fail = (code: 'lead_image_key' | 'lead_image_size' | 'lead_image_type', problem: string): never => {
+    throw new ActionableError({
+      goal: 'Store the lead image of a debate', problem, location: 'lib/debate/leadImagePick.ts assertStorableLeadImage',
+      nextSteps: ['Store only a JPEG, PNG or WebP of at most 2 MB and 2400 pixels, under the key debate-<id>.lead.<jpg|png|webp>.'], code,
+    });
+  };
+  const m = typeof blobKey === 'string' ? LEAD_IMAGE_BLOB_KEY.exec(blobKey) : null;
+  if (!m) return fail('lead_image_key', `the key "${String(blobKey).slice(0, 80)}" is not debate-<id>.lead.(jpg|png|webp)`);
+  const checked = checkImageBytes(bytes);
+  if (!checked.ok) return fail(checked.code, checked.problem);
+  if (leadImageExtension(checked.contentType) !== m[1]) return fail('lead_image_type', `the bytes are ${checked.contentType} but the key says .${m[1]}`);
+  return { contentType: checked.contentType, width: checked.size.width, height: checked.size.height };
+}
+
 /** The guarded fetch (lib/url-fetch's `fetchUrlForPromptBinary`, or a test fake). `maxBytes` is enforced by it while streaming. */
 /**
  * What the pick asks of its fetch, EVERY time (TL review of #7492, blocking 4; Security on lib/url-fetch #7509): https on the first URL and on every redirect hop, port 443 only,
@@ -212,12 +245,9 @@ type Downloaded = { ok: true; bytes: Uint8Array; contentType: LeadImageContentTy
 async function download(deps: PickDeps, c: Candidate): Promise<Downloaded> {
   const got = await deps.fetch(c.result.url, { maxBytes: LEAD_IMAGE_MAX_BYTES, timeoutMs: 10000, httpsOnly: true, allowedPorts: [443], maxRedirects: IMAGE_MAX_REDIRECTS });
   if (!got.ok) return { ok: false, problem: `the image download failed (${got.reason})` };
-  const contentType = contentTypeFromSignature(got.bytes);
-  if (!contentType) return { ok: false, problem: 'the download is not a JPEG, PNG or WebP image' };
-  if (got.bytes.length > LEAD_IMAGE_MAX_BYTES) return { ok: false, problem: 'the image is over 2 MB' };
-  const size = imageSizeFromHeader(got.bytes, contentType);
-  if (!size || size.width < 1 || size.height < 1) return { ok: false, problem: 'the image header does not give a size' };
-  if (size.width > LEAD_IMAGE_MAX_PIXELS || size.height > LEAD_IMAGE_MAX_PIXELS) return { ok: false, problem: `the image is ${size.width}x${size.height}, over ${LEAD_IMAGE_MAX_PIXELS} pixels` };
+  const checked = checkImageBytes(got.bytes);
+  if (!checked.ok) return { ok: false, problem: checked.problem };
+  const { contentType, size } = checked;
   if (size.width < MIN_WIDTH || size.height < MIN_HEIGHT) return { ok: false, problem: `the image is ${size.width}x${size.height}, under ${MIN_WIDTH}x${MIN_HEIGHT}` };
   return { ok: true, bytes: got.bytes, contentType, size };
 }

@@ -9,7 +9,7 @@
  *    with `X-Content-Type-Options: nosniff` and no Content-Disposition.
  *  - `ETag` is the stored sha256. A request whose `If-None-Match` has it gets 304 with no body.
  *  - The cache is long ONLY when the request names the digest it expects (`?v=<sha256>`, which the page learns from the debate record):
- *    then `max-age=31536000, immutable`. A bare URL is `no-cache` (revalidate through the ETag), so a debate that is given a different
+ *    then the owner's private read is `max-age=31536000, immutable`, and a PUBLIC read is `max-age=3600` (a revoked share must not outlive an hour, t/2296 item 7). A bare URL is `no-cache` (revalidate through the ETag), so a debate that is given a different
  *    image can never keep showing the old one under the same address.
  *  - `public` caching only for a read that is public anyway (a share, a community debate); the owner's read is `private`.
  *  - A 404 is a fixed body: it never echoes a debate id, a share id or a blob key.
@@ -27,6 +27,9 @@ export interface ServedLeadImage {
 }
 
 const ONE_YEAR_S = 31_536_000;
+/** t/2296 item 7: a PUBLIC read (a share, a community debate) can be revoked or unpublished, and a year-long immutable copy in a browser or CDN would outlive that.
+ *  So a public read that names its digest is cached for an hour only; the owner's private read keeps the year. */
+const PUBLIC_VERSIONED_S = 3600;
 
 /** `?v=` of the request URL, or null. It is only ever compared with the stored digest, so an odd value just earns no long cache. */
 function requestedDigest(req: IncomingMessage): string | null {
@@ -44,7 +47,8 @@ export function sendLeadImageNotFound(res: ServerResponse, extra: Record<string,
 
 export function sendLeadImage(req: IncomingMessage, res: ServerResponse, img: ServedLeadImage, scope: LeadImageCacheScope, extra: Record<string, string> = {}): void {
   const etag = `"${img.sha256}"`;
-  const cache = requestedDigest(req) === img.sha256 ? `${scope}, max-age=${ONE_YEAR_S}, immutable` : `${scope}, no-cache`;
+  const versioned = requestedDigest(req) === img.sha256;
+  const cache = !versioned ? `${scope}, no-cache` : scope === 'private' ? `private, max-age=${ONE_YEAR_S}, immutable` : `public, max-age=${PUBLIC_VERSIONED_S}`;
   const headers: Record<string, string> = {
     'Content-Type': img.contentType,
     'X-Content-Type-Options': 'nosniff',

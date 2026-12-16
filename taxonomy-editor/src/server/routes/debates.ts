@@ -24,6 +24,7 @@ import type { DebateDelta } from '../../../../lib/debate/types.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { redactAnonDiagnosticKeys } from './anonDiagnosticsRedact.js';
 import { keepStoredServerOwnedFields, dropServerOwnedFromDelta } from '../serverOwnedFields.js';
+import { savedBodyCarriesSynthesis } from '../leadImageTrigger.js';
 import { anonDebateLimitsApply, stripAnonEmbeddings, refuseAnonDebateSave, refuseAnonDebatePatch, invalidateAnonDebateShape } from './anonDebateLimits.js';
 // t/2626: this static `import type` forces tsc to emit lib/debate/newsReport.js into the
 // build (rootDir=../ → dist/server/lib/debate/newsReport.js). newsReport is otherwise
@@ -171,7 +172,7 @@ export function registerDebatesRoutes(r: Router, ctx: ServerCtx): void {
       // the STORED ones over under the versioned write (one read of the stored copy, where the write is made; it refuses on any load error but not-found).
       await fileIO.saveDebateSession(keepStoredServerOwnedFields(body, undefined), 'PUT /api/debates');
       invalidateAnonDebateShape(debateId);
-      if (debateId) ctx.leadImage.after(debateId); // t/2279: after the save has succeeded; fire and forget, never blocks it
+      if (debateId) ctx.leadImage.after(debateId, savedBodyCarriesSynthesis(body)); // t/2279, t/2296 item 2: after the save has succeeded; fire and forget, never blocks it
       logAnonDebateSave(req, debateId); // t/927: the anonymous path has no save line of its own
 
       await logCalibrationIfComplete(body);
@@ -232,7 +233,7 @@ export function registerDebatesRoutes(r: Router, ctx: ServerCtx): void {
       if (anonDebateLimitsApply() && await refuseAnonDebatePatch(res, delta, (id) => fileIO.loadDebateSession(id))) return;
       const { newVersion } = await fileIO.applyDebateDeltaToStorage(delta);
       invalidateAnonDebateShape(delta.debateId);
-      ctx.leadImage.after(delta.debateId); // t/2279: after the save has succeeded; fire and forget, never blocks it
+      ctx.leadImage.after(delta.debateId, savedBodyCarriesSynthesis(delta)); // t/2279, t/2296 item 2: after the save has succeeded; fire and forget, never blocks it
 
       // t/1461: slow-save diagnostic — same >5s payload-size probe as PUT, so the
       // Server Storage blob-timeout ticket (t/1469) sees delta saves too.

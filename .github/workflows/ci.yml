@@ -2495,11 +2495,17 @@ jobs:
       - name: Check doc links (main-repo presence)
         run: bash .github/scripts/check-doc-links.sh
 
+      # t/2322 (Second Opinion condition 1 on #7548): ONLY the doc-link steps above decide this job's result. These two steps exist
+      # solely for the SOFT REPO_MAP check below, and a registry or cache failure in them (pnpm download, the setup-node pnpm cache) must not turn
+      # ci-gate red. Marking them soft keeps the job green; the step still shows as failed. The hard link steps run BEFORE these, need only bash and git
+      # (no node_modules), and fail closed on their own: a missing script exits 127, a dead link exits 1.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
+        continue-on-error: true
         with:
           version: '11.20.0'
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v6
+        continue-on-error: true
         with:
           node-version: '26'
           cache: 'pnpm'

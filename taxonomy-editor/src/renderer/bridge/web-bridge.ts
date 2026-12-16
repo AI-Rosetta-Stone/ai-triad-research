@@ -6,6 +6,7 @@
  * Centralizes timeout, retry, error normalization, and 429/503 handling (t/4763, moved from taxonomy-editor/AGENTS.md).
  */
 import { webGlossaryMethods } from './webGlossary';
+import { webRoundTitles } from './webRoundTitles';
 import type { AppAPI, SourceDocumentResolution, DebateDelta, UserPreferences, BriefExportJobView, BriefExportRecord, StartInquiryRequest, InquiryStatusResponse, InquiryResultSummary, InquiryResult, RefreshModelsResponse, DebateGlossary } from './types';
 import { pullDataUpdatesRest } from './dataUpdatesPull'; import { sessionForUpload, deltaForUpload } from './anonUpload'; // t/725
 import { submitAskToCommunityRest } from './communityAskSubmit';
@@ -986,6 +987,7 @@ const rawApi: AppAPI = {
     return { image: dataUri };
   },
   pickDebateLeadImage: async () => null, // t/2278: desktop-only trigger; the hosted pick is the server's
+  runDebateRoundTitles: webRoundTitles(post), // t/2294: the hosted route (t/2293); webRoundTitles.ts
   loadDebateComments: (id) => get(`/api/debates/${encodeURIComponent(id)}/comments`),
   saveDebateComments: (id, data) => put(`/api/debates/${encodeURIComponent(id)}/comments`, data).then(() => {}),
   // t/1623: the glossary methods live in webGlossary.ts (this file is at its max-lines ceiling); named here so the AppAPI completeness guard sees them.

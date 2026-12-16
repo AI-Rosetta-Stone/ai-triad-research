@@ -48,8 +48,9 @@ export interface LeadImageTriggerDeps {
 }
 
 export interface LeadImageTrigger {
-  /** Called after a client save of `debateId` succeeded. Returns at once; never throws. */
-  after(debateId: string): void;
+  /** Called after a client save of `debateId` succeeded. Returns at once; never throws. `carriesSynthesis` (t/2296 item 2, t/2286 item 3): a cheap fact from the
+   *  save's own body; when it is `false` the save cannot have made a pick due, so the stored debate is NOT read. Omitted = no gate (read and decide). */
+  after(debateId: string, carriesSynthesis?: boolean): void;
   /** Picks running now (for tests and the readiness detail). */
   inFlight(): number;
 }
@@ -64,6 +65,13 @@ const isConflict = (err: unknown): boolean => {
   const e = err as { code?: unknown; httpStatus?: unknown; statusCode?: unknown } | null;
   return e?.httpStatus === 409 || e?.statusCode === 409 || e?.code === 'version_conflict' || e?.code === 'WRITE_CONFLICT' || e?.code === 'VERSION_CONFLICT';
 };
+
+/** Does a saved body (a full PUT body, or a PATCH delta) carry a synthesis in its transcript? The only cheap fact that a pick may have become due. */
+export function savedBodyCarriesSynthesis(body: unknown): boolean {
+  const b = body as { transcript?: unknown; newTranscriptEntries?: unknown } | null;
+  const entries = Array.isArray(b?.transcript) ? b.transcript : Array.isArray(b?.newTranscriptEntries) ? b.newTranscriptEntries : [];
+  return entries.some((e) => { const syn = (e as { metadata?: { synthesis?: unknown } } | null)?.metadata?.synthesis; return typeof syn === 'object' && syn !== null; });
+}
 
 /** The fields a pick writes; a failed pick writes only the attempt. */
 function fieldsOf(result: PickResult): Record<string, unknown> {
@@ -97,8 +105,9 @@ export function createLeadImageTrigger(deps: LeadImageTriggerDeps): LeadImageTri
 
   return {
     inFlight: () => running.size,
-    after(debateId: string): void {
+    after(debateId: string, carriesSynthesis?: boolean): void {
       try {
+        if (carriesSynthesis === false) return; // nothing in this save can make a pick due: no stored read
         if (!deps.enabled() || deps.isAnonymous() || typeof debateId !== 'string' || !SAFE_ID.test(debateId)) return;
         const userId = deps.userId();
         const key = `${userId}\u0000${debateId}`;

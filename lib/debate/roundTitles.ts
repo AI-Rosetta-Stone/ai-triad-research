@@ -18,6 +18,7 @@ import { roundCycles, type RoundEntry } from './roundCycles.js';
 import { roundTitlesPrompt, type RoundDigest } from './prompts/roundTitles.js';
 import { cutTitle, endsOnConnective } from './debateTitle.js';
 import { parseJsonRobust } from './helpers.js';
+import { redactFieldValue } from '../flight-recorder/redact.js';
 
 export interface RoundTitleItem {
   /** The id of the round's FIRST transcript entry (`roundCycles(...).entryId`): the key a view looks a title up by. */
@@ -158,8 +159,18 @@ function refusalBefore(input: RoundTitlesInput, promptChars: number): { outcome:
   if (!input.model) return { outcome: 'disabled', reason: 'no-model', why: new Error('the debate.round-titles usage did not resolve to a model'), recovery: 'disabled: no other model is used' };
   if (!input.pricing) return { outcome: 'skipped', reason: 'no-price', why: new Error(`no price for ${input.model}`), recovery: 'skipped: the cost cannot be checked' };
   const cost = estimateRoundTitlesCost(promptChars, input.maxTokens, input.pricing);
+  // A NaN, infinite or negative estimate is a price that cannot be trusted: no call (t/2339, TL p/32#789). `cost <= cap` alone lets a negative one through.
+  if (!Number.isFinite(cost) || cost < 0) return { outcome: 'skipped', reason: 'no-price', why: new Error(`the cost estimate for ${input.model} is not a usable number`), recovery: 'skipped: the cost cannot be checked' };
   if (cost <= ROUND_TITLES_MAX_COST_USD) return null;
   return { outcome: 'skipped', reason: 'cost-over-cap', why: new Error(`estimated cost $${cost.toFixed(4)} is over the $${ROUND_TITLES_MAX_COST_USD} cap`), recovery: 'skipped: no call made' };
+}
+
+/** The error as a logger may see it: a provider's text can echo part of the caller's key (Security, t/2339), so keys, bearer tokens and long tokens are redacted from the message. */
+function scrubbed(err: unknown): Error {
+  const e = new Error(redactFieldValue('apiKey', String((err as Error)?.message ?? err)));
+  const name = (err as Error)?.name;
+  if (name && name !== 'Error') e.name = name;
+  return e;
 }
 
 /** The one call, with its limit: the reply, or the failure reason. */
@@ -188,7 +199,7 @@ export async function runRoundTitles(rawInput: RoundTitlesInput): Promise<RoundT
   if (starts.length === 0) return attempt('no-rounds');
   const called = await callOnce(input, prompt);
   if ('err' in called) {
-    input.warn('Round titles', called.err, 'failed: the debate keeps its plain round headings');
+    input.warn('Round titles', scrubbed(called.err), 'failed: the debate keeps its plain round headings');
     return attempt('failed', called.reason);
   }
   const reply = called.reply;

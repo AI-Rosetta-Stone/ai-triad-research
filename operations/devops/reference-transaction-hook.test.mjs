@@ -8,7 +8,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync, chmodSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync, chmodSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import path from 'node:path';
@@ -53,6 +53,9 @@ function setup() {
   copyFileSync(HOOK, path.join(hooks, 'reference-transaction'));
   copyFileSync(path.join(path.dirname(HOOK), 'read-workflow-mode.sh'), path.join(hooks, 'read-workflow-mode.sh'));
   chmodSync(path.join(hooks, 'reference-transaction'), 0o755);
+  // t/2115: the hook finds the shared redactor at <hooks dir>/../operations/devops/redact-secrets.mjs (in the real repo: .githooks/ and operations/devops/)
+  mkdirSync(path.join(tmp, 'operations', 'devops'), { recursive: true });
+  copyFileSync(path.join(path.dirname(HOOK), '..', 'operations', 'devops', 'redact-secrets.mjs'), path.join(tmp, 'operations', 'devops', 'redact-secrets.mjs'));
   ok(repo, ['config', 'core.hooksPath', hooks.replace(/\\/g, '/')]);
   ok(repo, ['worktree', 'add', '-q', '-b', 'feat', wt]);
   return { tmp, repo, wt, log: path.join(repo, '.git', 'shared-checkout-guard.log'), head: ok(repo, ['rev-parse', 'main']) };
@@ -241,11 +244,15 @@ const RULES = [
   ['x-access-token:value@ (no scheme)', 'x-access-token:XatOnlyFake123@host', 'XatOnlyFake123'],
   ['https://user:pass@host', 'https://someuser:UrlPassOnlyFake@host/x', 'UrlPassOnlyFake'],
   ['--password=value', '--password=PwOnlyFake123', 'PwOnlyFake123'],
+  // Quality's CHANGES_REQUESTED on #7634 (p/262#257): a QUOTED value was left in the log. Windows puts double quotes around an argument that contains a space; a single-quoted value arrives with its quotes.
+  ['--password "two words" (the OS quotes the arg)', ['--password', 'TwoWordPwFake x'], 'TwoWordPwFake'],
+  ["--password 'single' (quotes in the value)", ['--password', "'SingleQuotedPwFake'"], 'SingleQuotedPwFake'],
+  ['--token "two words"', ['--token', 'TokTwoWordFake y'], 'TokTwoWordFake'],
 ];
 for (const [name, arg, secret] of RULES) {
   test(`t/557 redaction rule on its own: ${name}`, opts, () => {
     const s = setup();
-    const { fresh } = refusedLogLines(s, [arg, 'visible-marker']);
+    const { fresh } = refusedLogLines(s, [...(Array.isArray(arg) ? arg : [arg]), 'visible-marker']);
     assert.equal(fresh.length, 1, `one new log line: ${fresh.join(' | ')}`);
     assert.ok(!fresh[0].includes(secret), `${secret} must not be in the log line: ${fresh[0]}`);
     if (WINDOWS) {
@@ -293,4 +300,13 @@ test('Security p/306#30: space-separated secrets, token <40 hex>, bare sk-ant- a
   const l2 = readFileSync(s.log, 'utf8').trim().split('\n').pop();
   assert.ok(!l2.includes('LONGLINEFAKE') && !l2.includes('ghp_') && !l2.includes('x-access-token:ghp'), l2);
   assert.ok(l2.split('\t').pop().length <= 175, 'still cut after redaction');
+});
+
+test('t/2115 (Security p/275#195): the hook FAILS CLOSED: with the shared redactor missing, the caller command line is logged as a fixed placeholder, never raw', opts, () => {
+  const s = setup();
+  rmSync(path.join(s.tmp, 'operations'), { recursive: true, force: true });
+  const { fresh } = refusedLogLines(s, ['GH_TOKEN=NeverLogMeRaw123', 'visible-marker']);
+  assert.equal(fresh.length, 1, fresh.join(' | '));
+  assert.ok(!fresh[0].includes('NeverLogMeRaw123'), fresh[0]);
+  if (WINDOWS) assert.match(fresh[0], /parent_cmd=<redacted: the redactor was unavailable>/, fresh[0]);
 });

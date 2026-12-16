@@ -191,6 +191,13 @@ export interface RuntimeConfig {
     /** t/1621 (t/1616 HLD §10.1, GLOSSARY_LINK_KINDS): may a glossary term link to an organization, vocabulary term or lineage item? Off until every reader carries the new validator; read per request. */
     linkKinds: boolean;
   };
+  /** t/2293 (TL p/16#1147): the hosted round-titles run on the server's key. One call is under half a cent; these bound it. A caller's own key is not counted. */
+  roundTitles: {
+    /** Runs one signed-in user may start per UTC day. */
+    perUserPerDay: number;
+    /** Server-wide dollars per UTC day on the server's key, counted at the model registry's price at call time. Its own budget: it never draws on the glossary's. */
+    dailyUsdCap: number;
+  };
   /** t/1489 (t/1487 home redesign): the debates the home page shows. Delivered to the page by GET /api/config/client. */
   home: {
     /** The debate whose synthesis the "What a debate gives you" section shows. '' hides the section. */
@@ -340,6 +347,10 @@ const DEFAULTS: RuntimeConfig = {
     draftEstimateInputTokens: 15_000, // Debate Engine t/1527#4
     draftEstimateOutputTokens: 4_096,
     linkKinds: false, // t/1621: off by default (HLD §10.1)
+  },
+  roundTitles: {
+    perUserPerDay: 20, // TL p/16#1147
+    dailyUsdCap: 1,
   },
   home: {
     synthesisDebateId: '303ac15c-e15e-44d4-9d63-85a4859296eb', // t/1489: the debate the home page's synthesis section loads
@@ -500,6 +511,7 @@ export function validateAndMerge(raw: unknown, defaults: RuntimeConfig): { confi
   const pg = section(r, 'pollGate', errors);
   const home = section(r, 'home', errors);
   const gloss = section(r, 'glossary', errors);
+  const roundTitles = section(r, 'roundTitles', errors);
 
   let resilience: RuntimeConfig['resilience'] = {
     circuitThreshold: vNum(res.circuitThreshold, defaults.resilience.circuitThreshold, { min: 1, max: 1_000, integer: true }, 'resilience.circuitThreshold', errors),
@@ -634,6 +646,10 @@ export function validateAndMerge(raw: unknown, defaults: RuntimeConfig): { confi
       draftEstimateInputTokens: vNum(gloss.draftEstimateInputTokens, defaults.glossary.draftEstimateInputTokens, { min: 1_000, max: 1_000_000, integer: true }, 'glossary.draftEstimateInputTokens', errors),
       draftEstimateOutputTokens: vNum(gloss.draftEstimateOutputTokens, defaults.glossary.draftEstimateOutputTokens, { min: 256, max: 100_000, integer: true }, 'glossary.draftEstimateOutputTokens', errors),
       linkKinds: vBool(gloss.linkKinds, defaults.glossary.linkKinds, 'glossary.linkKinds', errors),
+    },
+    roundTitles: {
+      perUserPerDay: vNum(roundTitles.perUserPerDay, defaults.roundTitles.perUserPerDay, { min: 1, max: 1_000, integer: true }, 'roundTitles.perUserPerDay', errors),
+      dailyUsdCap: vNum(roundTitles.dailyUsdCap, defaults.roundTitles.dailyUsdCap, { min: 0.01, max: 1_000 }, 'roundTitles.dailyUsdCap', errors),
     },
     home: {
       synthesisDebateId: vDebateId(home.synthesisDebateId, defaults.home.synthesisDebateId, true, 'home.synthesisDebateId', errors),

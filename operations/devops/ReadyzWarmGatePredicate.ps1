@@ -25,7 +25,12 @@
                         'wait' short-circuit. Fail-SAFE is identical to a timeout (no traffic shift);
                         this only fails FASTER and labels the outcome a hard failure, not "warming".
       - 'proceed'  iff  StatusCode == 200  AND  the body parses as JSON with
-                        .status == 'ready' AND nodeCount > 0 (a real warm signal).
+                        .status == 'ready' AND nodeCount > 0 (a real warm signal), OR (t/2356) .status == 'ready' AND
+                        .embeddings is exactly 'absent' AND nodeCount is null, missing or 0: a topic that is declared
+                        `optional` in the site list and has no embeddings file yet. The SERVER is the lock for this arm:
+                        it answers 'absent' only for an `optional` topic, and a `required` topic with no file answers
+                        503 {present:false, reason:'embeddings-absent'}, which stays 'wait' (non-200). There is no opt-in
+                        switch here (Lead t/2356#3).
       - 'wait'     for EVERYTHING else, and the loop blocks on sustained 'wait':
           * non-200 (503 warming, 5xx, connection-error sentinel 0) -> wait.
           * 404 (route absent) -> wait. /readyz is live in prod now, so a dropped route must
@@ -67,6 +72,12 @@ function Get-ReadyzGateAction {
         # index.html fallback that isn't even JSON) raises a missing-property error that is
         # caught → 'wait'. Never a false 'proceed' on a malformed/SPA 200.
         if ($parsed.status -eq 'ready' -and [int]$parsed.nodeCount -gt 0) { return 'proceed' }
+        # t/2356: a ready body for a topic with no embeddings file yet. `embeddings` must be EXACTLY 'absent' (case-sensitive), and nodeCount null or 0 (a
+        # body that claims absent AND a positive count already proceeded above). The nodeCount FIELD must be present (the server sends `nodeCount: null`): a body
+        # with no nodeCount at all is a contract violation and stays 'wait', the same with or without StrictMode (PSObject.Properties never throws on a missing field).
+        $emb = $parsed.PSObject.Properties['embeddings']
+        $cnt = $parsed.PSObject.Properties['nodeCount']
+        if ($parsed.status -eq 'ready' -and $null -ne $emb -and $emb.Value -ceq 'absent' -and $null -ne $cnt -and [int]$cnt.Value -eq 0) { return 'proceed' }
     } catch {
         return 'wait'
     }

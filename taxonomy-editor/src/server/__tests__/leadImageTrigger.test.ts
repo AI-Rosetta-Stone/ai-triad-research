@@ -8,7 +8,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const logWarn = vi.hoisted(() => vi.fn());
 vi.mock('../logger.js', () => ({ log: { server: { warn: logWarn, info: vi.fn(), error: vi.fn(), debug: vi.fn() } } }));
 
-import { createLeadImageTrigger, leadImageFetchOver, type LeadImageTriggerDeps } from '../leadImageTrigger.js';
+import { createLeadImageTrigger, leadImageFetchOver, savedBodyCarriesSynthesis, type LeadImageTriggerDeps } from '../leadImageTrigger.js';
 
 const SYNTH = { speaker: 'system', type: 'concluding', metadata: { synthesis: { cruxes: ['c'] } } };
 const dueDebate = (over: Record<string, unknown> = {}) => ({ id: 'd1', title: 'STORED TITLE', topic: { final: 'topic final' }, transcript: [SYNTH], _saveVersion: 4, ...over });
@@ -88,6 +88,32 @@ describe('not due: nothing runs and nothing is charged', () => {
     const r = rig(); r.stored.value = null;
     createLeadImageTrigger(r.deps).after('d1'); await flush();
     expect(r.pick).not.toHaveBeenCalled();
+  });
+});
+
+describe('the per-save gate on the body (t/2296 item 2, t/2286 item 3)', () => {
+  it('a save whose body carries no synthesis does not read the stored debate and runs nothing', async () => {
+    const load = vi.fn(async () => dueDebate());
+    const r = rig({ loadStored: load as never });
+    createLeadImageTrigger(r.deps).after('d1', false); await flush();
+    expect(load).not.toHaveBeenCalled();
+    expect(r.pick).not.toHaveBeenCalled();
+  });
+  it('a save whose body carries a synthesis reads and picks as before', async () => {
+    const load = vi.fn(async () => dueDebate());
+    const r = rig({ loadStored: load as never });
+    createLeadImageTrigger(r.deps).after('d1', true); await flush();
+    expect(load).toHaveBeenCalled();
+    expect(r.pick).toHaveBeenCalledTimes(1);
+  });
+  it('savedBodyCarriesSynthesis reads a full body transcript and a delta newTranscriptEntries, and nothing else', () => {
+    expect(savedBodyCarriesSynthesis({ transcript: [SYNTH] })).toBe(true);
+    expect(savedBodyCarriesSynthesis({ newTranscriptEntries: [SYNTH] })).toBe(true);
+    expect(savedBodyCarriesSynthesis({ transcript: [{ speaker: 'a' }] })).toBe(false);
+    expect(savedBodyCarriesSynthesis({ newTranscriptEntries: [{ metadata: { synthesis: null } }] })).toBe(false);
+    expect(savedBodyCarriesSynthesis({ changedFields: { transcript: [SYNTH] } })).toBe(false);
+    expect(savedBodyCarriesSynthesis(null)).toBe(false);
+    expect(savedBodyCarriesSynthesis({ transcript: 'x' })).toBe(false);
   });
 });
 

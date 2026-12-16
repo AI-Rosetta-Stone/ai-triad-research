@@ -250,7 +250,7 @@ function Show-TaxonomyEditor {
     if ($ResolvedData) {
         $TaxDir = Join-Path $ResolvedData (Join-Path 'taxonomy' 'Origin')
     }
-    if (-not $TaxDir -or -not (Test-Path (Join-Path $TaxDir 'accelerationist.json') -ErrorAction SilentlyContinue)) {
+    if (-not (Test-TaxonomyDataPresent -TaxonomyDir $TaxDir)) {
         Write-Warn 'AI Triad data not found.'
         $Choice = $Host.UI.PromptForChoice(
             'Missing Data',
@@ -404,7 +404,7 @@ function Start-LegacyElectronMode {
 
     # Check data
     $TaxDir  = Get-TaxonomyDir
-    $DataOk  = Test-Path (Join-Path $TaxDir 'accelerationist.json')
+    $DataOk  = Test-TaxonomyDataPresent -TaxonomyDir $TaxDir
     if (-not $DataOk) {
         Write-Warn "AI Triad data not found at: $TaxDir"
         $Choice = $Host.UI.PromptForChoice(
@@ -415,7 +415,7 @@ function Start-LegacyElectronMode {
         )
         if ($Choice -eq 0) {
             Install-AITriadData
-            if (-not (Test-Path (Join-Path $TaxDir 'accelerationist.json'))) {
+            if (-not (Test-TaxonomyDataPresent -TaxonomyDir $TaxDir)) {
                 Write-Fail 'Data installation did not complete. Cannot launch Taxonomy Editor.'
                 return
             }
