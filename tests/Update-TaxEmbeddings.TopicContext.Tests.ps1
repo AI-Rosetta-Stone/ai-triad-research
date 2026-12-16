@@ -11,7 +11,11 @@
 #>
 
 BeforeAll {
+    # t/2238, t/2241: point the data root at a throwaway directory BEFORE anything else, and prove it after the import (a mock that does not take must not reach real data).
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')
+    $script:IsoRoot = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
+    Assert-DataRootIsolated -Root $script:IsoRoot
     function script:New-Dir { $d = Join-Path ([System.IO.Path]::GetTempPath()) "ute-$([guid]::NewGuid().ToString('N').Substring(0,8))"; New-Item -ItemType Directory -Path $d -Force | Out-Null; $d }
     function script:Get-Pack { Get-Content -Raw (Join-Path $PSScriptRoot '..' 'lib' 'topic' '__fixtures__' 'ai-pack-topic.json') | ConvertFrom-Json -AsHashtable -NoEnumerate -Depth 50 }
     function script:Get-Py { if (Get-Command python -ErrorAction SilentlyContinue) { 'python' } elseif (Get-Command python3 -ErrorAction SilentlyContinue) { 'python3' } else { $null } }
@@ -28,6 +32,10 @@ BeforeAll {
         Set-Content -Path (Join-Path $tax 'embeddings.json') -Value '{"nodes":{}}' -Encoding utf8
         @{ Root = $root; Scripts = $scripts; Data = $data; Tax = $tax; TaxRel = $TaxRel }
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }
 
 Describe 'Update-TaxEmbeddings on a topic context (t/2075 step 3)' -Tag 'unit' {

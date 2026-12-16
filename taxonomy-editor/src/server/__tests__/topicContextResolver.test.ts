@@ -178,14 +178,15 @@ const TWO_TOPICS = JSON.stringify({
 function twoTopicRig() {
   const store = new Map<string, string>();
   const warns: { level: string; message: string }[] = [];
+  const clock = { t: 5_000_000 };
   const registry = createTopicRegistry({ settingText: TWO_TOPICS, derived: () => { throw new Error('not derived'); }, builtinTopicId: BUILTIN_AI_MANIFEST.topic.id, warn: () => undefined });
   const resolver = createTopicContextResolver({
     registry, builtinTopicId: BUILTIN_AI_MANIFEST.topic.id,
     getDataRoot: () => 'D:/data-a',
     readFile: async (p) => store.get(p) ?? null,
-    fallback: BUILTIN_AI_MANIFEST, mainRef: 'main', warn: (level, message) => warns.push({ level, message }),
+    fallback: BUILTIN_AI_MANIFEST, mainRef: 'main', warn: (level, message) => warns.push({ level, message }), now: () => clock.t,
   });
-  return { store, warns, resolver };
+  return { store, warns, resolver, clock };
 }
 
 describe('forTopic (t/2159 F1)', () => {
@@ -212,6 +213,46 @@ describe('forTopic (t/2159 F1)', () => {
     const a = await r.resolver.forTopic('ai-policy');
     expect(a.campKeys).toEqual(['accelerationist', 'safetyist', 'skeptic']);
     expect(a.packRoot).toBe('D:/data-a');
+  });
+
+  it('D1 (t/2168): a broken topic answers a FIXED 503 that names no path, no id and no reason, with one ERROR per window', async () => {
+    const r = twoTopicRig(); r.store.set('D:/data-a/topic.json', AI_PACK); r.store.set('D:/topics/energy/topic.json', '{ not json');
+    const failure = async () => { try { await r.resolver.forTopic('energy-policy'); } catch (e) { return e as { code?: string; httpStatus?: number; message: string }; } throw new Error('did not reject'); };
+    const first = await failure();
+    expect(first.code).toBe('topic_unavailable');
+    expect(first.httpStatus).toBe(503);
+    expect(first.message).toMatch(/This topic is not available right now/);
+    expect(first.message).not.toMatch(/energy|json|manifest/i);
+    expect(first.message).not.toContain('D:');
+    await failure(); await failure(); // inside the window: the same refusal, no second line
+    expect(r.warns.find(w => w.level === 'error' && /energy-policy/.test(w.message))!.message).toMatch(/not valid JSON/); // the reason is in the LOG, never the response
+    expect(r.warns.filter(w => w.level === 'error' && /energy-policy/.test(w.message))).toHaveLength(1);
+    r.clock.t += 61_000; // next window (and past the loader's ttl)
+    await failure();
+    expect(r.warns.filter(w => w.level === 'error' && /energy-policy/.test(w.message))).toHaveLength(2);
+    expect((await r.resolver.forTopic('ai-policy')).campKeys).toHaveLength(3); // the other topic never noticed
+  });
+
+  it('D1: a topic whose store throws (unreachable) at a cold start also fails closed with the 503', async () => {
+    const r = twoTopicRig();
+    const resolver = createTopicContextResolver({
+      registry: r.resolver.registry, builtinTopicId: BUILTIN_AI_MANIFEST.topic.id, getDataRoot: () => 'D:/data-a',
+      readFile: async (p) => { if (p.startsWith('D:/topics/')) throw new Error('blob store 503'); return AI_PACK; },
+      fallback: BUILTIN_AI_MANIFEST, mainRef: 'main', warn: () => undefined,
+    });
+    await expect(resolver.forTopic('energy-policy')).rejects.toMatchObject({ code: 'topic_unavailable', httpStatus: 503 });
+    expect((await resolver.forTopic('ai-policy')).campKeys).toHaveLength(3);
+  });
+
+  it('D1: the built-in topic is not made unavailable by a broken manifest: it still takes the fallback (t/2054 unchanged)', async () => {
+    const r = twoTopicRig(); r.store.set('D:/data-a/topic.json', '{ not json');
+    expect((await r.resolver.forTopic('ai-policy')).campKeys).toHaveLength(3);
+    expect(r.warns.some(w => w.level === 'error')).toBe(true); // the invalid manifest still logs at ERROR
+  });
+
+  it('D1: an unknown id is a 404 error, not a 503', async () => {
+    const r = twoTopicRig();
+    await expect(r.resolver.forTopic('nope-topic')).rejects.toMatchObject({ code: 'unknown_topic', httpStatus: 404 });
   });
 
   it('an ABSENT manifest for a non-built-in topic also fails closed, with no fallback context', async () => {

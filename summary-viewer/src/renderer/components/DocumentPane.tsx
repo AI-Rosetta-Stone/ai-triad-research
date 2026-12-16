@@ -10,6 +10,86 @@ import { buildSearchRegex, type SearchMode } from '../utils/searchRegex';
 import { cosineSimilarity } from '../utils/similarity';
 import PdfViewer from './PdfViewer';
 
+/** The snapshot split around the highlighted quote. */
+interface RenderedContent { before: string; match: string; after: string }
+
+/**
+ * Walks the original text from (origPos, normPos) until normPos reaches `targetNorm`, counting a whitespace run as the one space the
+ * collapsed text has for it, whether the run is one character or many (t/2269: a lone one used to step two characters).
+ */
+function advanceOriginal(snapshotText: string, origPos: number, normPos: number, targetNorm: number): [number, number] {
+  while (normPos < targetNorm && origPos < snapshotText.length) {
+    if (/\s/.test(snapshotText[origPos])) {
+      while (origPos < snapshotText.length && /\s/.test(snapshotText[origPos])) {
+        origPos++;
+      }
+    } else {
+      origPos++;
+    }
+    normPos++;
+  }
+  return [origPos, normPos];
+}
+
+/** `snapshotText` split at [start, end). */
+function splitAt(snapshotText: string, start: number, end: number): RenderedContent {
+  return {
+    before: snapshotText.slice(0, start),
+    match: snapshotText.slice(start, end),
+    after: snapshotText.slice(end),
+  };
+}
+
+/** The quote found only once whitespace is collapsed, mapped back to the original text; null when even that fails (t/2201). */
+function normalizedMatch(snapshotText: string, verbatim: string): RenderedContent | null {
+  const normalizedSnapshot = snapshotText.replace(/\s+/g, ' ');
+  const normalizedVerbatim = verbatim.replace(/\s+/g, ' ');
+  const normalizedIdx = normalizedSnapshot.indexOf(normalizedVerbatim);
+
+  if (normalizedIdx !== -1) {
+    // Map back to original positions by counting characters
+    const [origPos, normPos] = advanceOriginal(snapshotText, 0, 0, normalizedIdx);
+    let endNormPos = normalizedIdx + normalizedVerbatim.length;
+    const [endOrigPos] = advanceOriginal(snapshotText, origPos, normPos, endNormPos);
+    return splitAt(snapshotText, origPos, endOrigPos);
+  }
+  return null;
+}
+
+/** Find the verbatim quote in the snapshot: exact, then with whitespace collapsed, then by its first 80 characters (t/2201). */
+function locateVerbatim(snapshotText: string, verbatim: string | undefined): RenderedContent | null {
+  if (!snapshotText) return null;
+  if (!verbatim) return { before: snapshotText, match: '', after: '' };
+
+  // Try exact match first
+  let matchIdx = snapshotText.indexOf(verbatim);
+
+  // Try with normalized whitespace if exact match fails
+  if (matchIdx === -1) {
+    const normalized = normalizedMatch(snapshotText, verbatim);
+    if (normalized) return normalized;
+
+    // Try substring match (first 80 chars of verbatim)
+    const snippet = verbatim.slice(0, 80);
+    matchIdx = snapshotText.indexOf(snippet);
+    if (matchIdx !== -1) {
+      return splitAt(snapshotText, matchIdx, matchIdx + verbatim.length);
+    }
+
+    return { before: snapshotText, match: '', after: '' };
+  }
+
+  return splitAt(snapshotText, matchIdx, matchIdx + verbatim.length);
+}
+
+/** The selected document's snapshot text and source, and whether it is a PDF (t/2201). */
+function selectedDocument<T extends { id: string; sourceType?: string }>(selectedKeyPoint: { docId: string } | null, snapshots: Record<string, string>, sources: T[]) {
+  const snapshotText = selectedKeyPoint ? snapshots[selectedKeyPoint.docId] || '' : '';
+  const source = selectedKeyPoint ? sources.find(s => s.id === selectedKeyPoint.docId) : null;
+  const isPdfSource = source?.sourceType === 'pdf';
+  return { snapshotText, source, isPdfSource };
+}
+
 export default function DocumentPane() {
   const selectedKeyPoint = useStore(s => s.selectedKeyPoint);
   const summaries = useStore(s => s.summaries);
@@ -44,9 +124,7 @@ export default function DocumentPane() {
     return kp || null;
   }, [selectedKeyPoint, summaries]);
 
-  const snapshotText = selectedKeyPoint ? snapshots[selectedKeyPoint.docId] || '' : '';
-  const source = selectedKeyPoint ? sources.find(s => s.id === selectedKeyPoint.docId) : null;
-  const isPdfSource = source?.sourceType === 'pdf';
+  const { snapshotText, source, isPdfSource } = selectedDocument(selectedKeyPoint, snapshots, sources);
 
   // ── Fetch raw PDF bytes for pdf-type sources; null → Markdown fallback ──
   // (no raw PDF on disk, fetch error, or non-pdf type all leave pdfData null).
@@ -73,79 +151,7 @@ export default function DocumentPane() {
   }, [selectedKeyPoint, isPdfSource]);
 
   // Find and highlight the verbatim quote in the snapshot
-  const renderedContent = useMemo(() => {
-    if (!snapshotText) return null;
-    if (!keyPointData?.verbatim) return { before: snapshotText, match: '', after: '' };
-
-    const verbatim = keyPointData.verbatim;
-    // Try exact match first
-    let matchIdx = snapshotText.indexOf(verbatim);
-
-    // Try with normalized whitespace if exact match fails
-    if (matchIdx === -1) {
-      const normalizedSnapshot = snapshotText.replace(/\s+/g, ' ');
-      const normalizedVerbatim = verbatim.replace(/\s+/g, ' ');
-      const normalizedIdx = normalizedSnapshot.indexOf(normalizedVerbatim);
-
-      if (normalizedIdx !== -1) {
-        // Map back to original positions by counting characters
-        let origPos = 0;
-        let normPos = 0;
-        while (normPos < normalizedIdx && origPos < snapshotText.length) {
-          if (/\s/.test(snapshotText[origPos])) {
-            origPos++;
-            if (origPos < snapshotText.length && /\s/.test(snapshotText[origPos])) {
-              while (origPos < snapshotText.length && /\s/.test(snapshotText[origPos])) {
-                origPos++;
-              }
-              origPos--;
-            }
-          }
-          origPos++;
-          normPos++;
-        }
-        let endNormPos = normalizedIdx + normalizedVerbatim.length;
-        let endOrigPos = origPos;
-        while (normPos < endNormPos && endOrigPos < snapshotText.length) {
-          if (/\s/.test(snapshotText[endOrigPos])) {
-            endOrigPos++;
-            if (endOrigPos < snapshotText.length && /\s/.test(snapshotText[endOrigPos])) {
-              while (endOrigPos < snapshotText.length && /\s/.test(snapshotText[endOrigPos])) {
-                endOrigPos++;
-              }
-              endOrigPos--;
-            }
-          }
-          endOrigPos++;
-          normPos++;
-        }
-        return {
-          before: snapshotText.slice(0, origPos),
-          match: snapshotText.slice(origPos, endOrigPos),
-          after: snapshotText.slice(endOrigPos),
-        };
-      }
-
-      // Try substring match (first 80 chars of verbatim)
-      const snippet = verbatim.slice(0, 80);
-      matchIdx = snapshotText.indexOf(snippet);
-      if (matchIdx !== -1) {
-        return {
-          before: snapshotText.slice(0, matchIdx),
-          match: snapshotText.slice(matchIdx, matchIdx + verbatim.length),
-          after: snapshotText.slice(matchIdx + verbatim.length),
-        };
-      }
-
-      return { before: snapshotText, match: '', after: '' };
-    }
-
-    return {
-      before: snapshotText.slice(0, matchIdx),
-      match: snapshotText.slice(matchIdx, matchIdx + verbatim.length),
-      after: snapshotText.slice(matchIdx + verbatim.length),
-    };
-  }, [snapshotText, keyPointData]);
+  const renderedContent = useMemo(() => locateVerbatim(snapshotText, keyPointData?.verbatim), [snapshotText, keyPointData]);
 
   // Scroll to highlighted match
   useEffect(() => {
@@ -525,18 +531,7 @@ export default function DocumentPane() {
   }, [searchOpen, closeSearch]);
 
   if (!selectedKeyPoint) {
-    return (
-      <>
-        <div className="pane-header">
-          <h2>Document</h2>
-        </div>
-        <div className="pane-body">
-          <div className="empty-state">
-            Click a key point, claim, or concept to view its source document
-          </div>
-        </div>
-      </>
-    );
+    return <DocumentEmptyState />;
   }
 
   // PDF mode — render the real PDF viewer instead of the Markdown shadow.
@@ -545,25 +540,7 @@ export default function DocumentPane() {
   // search + verbatim highlight over the pdf.js text layer (t/2292); the
   // excerpt banner is kept for context alongside the in-document highlight.
   if (isPdfSource && pdfData) {
-    return (
-      <>
-        <div className="pane-header">
-          <h2>{source?.title || selectedKeyPoint.docId}</h2>
-        </div>
-        {keyPointData && (
-          <div className="excerpt-banner">
-            <div className="excerpt-banner-label">Excerpt Context</div>
-            <div className="excerpt-banner-context">{keyPointData.excerpt_context}</div>
-            {keyPointData.verbatim && (
-              <div className="excerpt-banner-quote">
-                &ldquo;{keyPointData.verbatim}&rdquo;
-              </div>
-            )}
-          </div>
-        )}
-        <PdfViewer data={pdfData} verbatim={keyPointData?.verbatim} />
-      </>
-    );
+    return <PdfDocumentView title={source?.title || selectedKeyPoint.docId} keyPointData={keyPointData} pdfData={pdfData} />;
   }
 
   const matchStatusText = () => {
@@ -581,6 +558,96 @@ export default function DocumentPane() {
     <>
       <div className="pane-header">
         <h2>{source?.title || selectedKeyPoint.docId}</h2>
+        <DocumentSearchControls
+          searchOpen={searchOpen} setSearchOpen={setSearchOpen} searchInputRef={searchInputRef}
+          searchMode={searchMode} setSearchMode={setSearchMode} searchQuery={searchQuery} setSearchQuery={setSearchQuery}
+          caseSensitive={caseSensitive} setCaseSensitive={setCaseSensitive} matchCount={matchCount} setCurrentMatch={setCurrentMatch}
+          matchStatusText={matchStatusText} goPrevMatch={goPrevMatch} goNextMatch={goNextMatch} closeSearch={closeSearch}
+        />
+      </div>
+
+      <ExcerptBanner keyPointData={keyPointData} renderedContent={renderedContent} />
+
+      <div
+        className="pane-body document-body"
+        ref={contentRef}
+        onContextMenu={handleContextMenu}
+      >
+        <SnapshotView snapshotText={snapshotText} renderedContent={renderedContent} />
+
+        <DocContextMenu ctxMenu={ctxMenu} ctxMenuRef={ctxMenuRef} handleCopyFromMenu={handleCopyFromMenu} />
+      </div>
+
+      <SimilarResultsBar searchMode={searchMode} similarSections={similarSections} currentMatch={currentMatch} setCurrentMatch={setCurrentMatch} />
+    </>
+  );
+}
+
+// ── DocumentPane's render, by part (t/2201: moved out unchanged, no hooks) ──
+
+/** The excerpt fields the pane shows for the selected key point. */
+interface ExcerptData { excerpt_context: string; verbatim?: string }
+
+function DocumentEmptyState() {
+  return (
+    <>
+      <div className="pane-header">
+        <h2>Document</h2>
+      </div>
+      <div className="pane-body">
+        <div className="empty-state">
+          Click a key point, claim, or concept to view its source document
+        </div>
+      </div>
+    </>
+  );
+}
+
+function PdfDocumentView({ title, keyPointData, pdfData }: { title: string; keyPointData: ExcerptData | null; pdfData: ArrayBuffer }) {
+  return (
+    <>
+      <div className="pane-header">
+        <h2>{title}</h2>
+      </div>
+      {keyPointData && (
+        <div className="excerpt-banner">
+          <div className="excerpt-banner-label">Excerpt Context</div>
+          <div className="excerpt-banner-context">{keyPointData.excerpt_context}</div>
+          {keyPointData.verbatim && (
+            <div className="excerpt-banner-quote">
+              &ldquo;{keyPointData.verbatim}&rdquo;
+            </div>
+          )}
+        </div>
+      )}
+      <PdfViewer data={pdfData} verbatim={keyPointData?.verbatim} />
+    </>
+  );
+}
+
+interface SearchControlsProps {
+  searchOpen: boolean;
+  setSearchOpen: (open: boolean) => void;
+  searchInputRef: React.RefObject<HTMLInputElement | null>;
+  searchMode: SearchMode;
+  setSearchMode: (mode: SearchMode) => void;
+  searchQuery: string;
+  setSearchQuery: (query: string) => void;
+  caseSensitive: boolean;
+  setCaseSensitive: (update: (v: boolean) => boolean) => void;
+  matchCount: number;
+  setCurrentMatch: (index: number) => void;
+  matchStatusText: () => string;
+  goPrevMatch: () => void;
+  goNextMatch: () => void;
+  closeSearch: () => void;
+}
+
+function DocumentSearchControls({
+  searchOpen, setSearchOpen, searchInputRef, searchMode, setSearchMode, searchQuery, setSearchQuery, caseSensitive, setCaseSensitive,
+  matchCount, setCurrentMatch, matchStatusText, goPrevMatch, goNextMatch, closeSearch,
+}: SearchControlsProps) {
+  return (
         <div className="doc-search-controls">
           {searchOpen ? (
             <div className="doc-search-bar">
@@ -637,8 +704,12 @@ export default function DocumentPane() {
             </button>
           )}
         </div>
-      </div>
+  );
+}
 
+function ExcerptBanner({ keyPointData, renderedContent }: { keyPointData: ExcerptData | null; renderedContent: RenderedContent | null }) {
+  return (
+    <>
       {keyPointData && (
         <div className="excerpt-banner">
           <div className="excerpt-banner-label">Excerpt Context</div>
@@ -650,12 +721,13 @@ export default function DocumentPane() {
           )}
         </div>
       )}
+    </>
+  );
+}
 
-      <div
-        className="pane-body document-body"
-        ref={contentRef}
-        onContextMenu={handleContextMenu}
-      >
+function SnapshotView({ snapshotText, renderedContent }: { snapshotText: string; renderedContent: RenderedContent | null }) {
+  return (
+    <>
         {!snapshotText && (
           <div className="empty-state">No snapshot available for this source</div>
         )}
@@ -671,7 +743,17 @@ export default function DocumentPane() {
             <ReactMarkdown remarkPlugins={[remarkGfm]}>{renderedContent.after}</ReactMarkdown>
           </div>
         )}
+    </>
+  );
+}
 
+function DocContextMenu({ ctxMenu, ctxMenuRef, handleCopyFromMenu }: {
+  ctxMenu: { x: number; y: number; text: string } | null;
+  ctxMenuRef: React.RefObject<HTMLDivElement | null>;
+  handleCopyFromMenu: () => void;
+}) {
+  return (
+    <>
         {ctxMenu && (
           <div
             ref={ctxMenuRef}
@@ -683,8 +765,18 @@ export default function DocumentPane() {
             </button>
           </div>
         )}
-      </div>
+    </>
+  );
+}
 
+function SimilarResultsBar({ searchMode, similarSections, currentMatch, setCurrentMatch }: {
+  searchMode: SearchMode;
+  similarSections: Array<{ index: number; text: string; score: number; el: HTMLElement }>;
+  currentMatch: number;
+  setCurrentMatch: (index: number) => void;
+}) {
+  return (
+    <>
       {searchMode === 'similar' && similarSections.length > 0 && (
         <div className="similar-results-bar">
           {similarSections.map((s, i) => (

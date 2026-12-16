@@ -41,7 +41,10 @@
     "[Green]    ✓  Proposal saved to <ROOT>/taxonomy/hierarchy-proposals/hierarchy-proposal-2026-01-02-030405.json",
     "[Green]    ✓  Review document saved to <ROOT>/taxonomy/hierarchy-proposals/hierarchy-review-2026-01-02-030405.md"
   ],
-  "warnings": [],
+  "warnings": [
+    "topic.json not found at '<ROOT>/topic.json'; using the built-in AI Triad topic manifest (fallback; no pack manifest has been written to the data root yet).",
+    "topic.json not found at '<ROOT>/topic.json'; using the built-in AI Triad topic manifest (fallback; no pack manifest has been written to the data root yet)."
+  ],
   "verbose": [
     "Performing the operation \"Write hierarchy proposal\" on target \"<ROOT>/taxonomy/hierarchy-proposals/hierarchy-proposal-2026-01-02-030405.json\".",
     "Performing the operation \"Write review Markdown\" on target \"<ROOT>/taxonomy/hierarchy-proposals/hierarchy-review-2026-01-02-030405.md\"."

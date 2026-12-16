@@ -129,6 +129,7 @@ export function createTopicRegistry(opts: TopicRegistryOptions): TopicRegistry {
         location: 'topicRegistry.forTopic',
         nextSteps: ['Use a topic id from the site\'s topic list.'],
         code: UNKNOWN_TOPIC_CODE,
+        httpStatus: 404,
       });
     },
   };

@@ -30,11 +30,17 @@
  * that spans a set-root reads the new root's files with the old root's context. `ctx.packRoot` names the root a context was resolved for.
  */
 
+import { ActionableError } from '../../../lib/debate/errors.js';
+import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import type { TopicContext } from '../../../lib/topic/context.js';
-import { createTopicLoader, type TopicLoader, type TopicLoaderStats, type TopicWarnLevel } from '../../../lib/topic/loader.js';
+import { createTopicLoader, TOPIC_MANIFEST_UNAVAILABLE, type TopicLoader, type TopicLoaderStats, type TopicWarnLevel } from '../../../lib/topic/loader.js';
 import type { TopicReader } from '../../../lib/topic/reader.js';
 import type { TopicManifest } from '../../../lib/topic/schema.js';
 import type { TopicRegistry } from './topicRegistry.js';
+
+/** t/2168 (D1): the code of the refusal a request gets for a topic whose manifest cannot be used. It carries `httpStatus: 503`, so statusForError maps it. */
+export const TOPIC_UNAVAILABLE_CODE = 'topic_unavailable';
+const UNAVAILABLE_LOG_WINDOW_MS = 60_000;
 
 export interface TopicContextResolverOptions {
   /** The active data root, read on every call. */
@@ -96,10 +102,35 @@ export function createTopicContextResolver(opts: TopicContextResolverOptions): T
     }
     return loader;
   };
+  // D1 (t/2168): a topic with no fallback (every topic but the built-in one) whose manifest is absent, unreachable or invalid fails CLOSED: its
+  // requests get a fixed 503 and other topics keep serving. The reason goes to ONE ERROR line per topic per window; it never reaches the response.
+  const lastUnavailableLogAt = new Map<string, number>();
+  const now = opts.now ?? Date.now;
+  const unavailable = (id: string, cause: unknown): ActionableError => {
+    const at = now();
+    if (at - (lastUnavailableLogAt.get(id) ?? -Infinity) >= UNAVAILABLE_LOG_WINDOW_MS) {
+      lastUnavailableLogAt.set(id, at);
+      opts.warn('error', `topic "${id}" is unavailable and fails closed (503): ${cause instanceof Error ? cause.message.slice(0, 300) : 'unknown'}`);
+    }
+    return new ActionableError({
+      goal: 'Serve the topic',
+      problem: 'This topic is not available right now',
+      location: 'topicContextResolver.forTopic',
+      nextSteps: ['Try again later; the other topics of the site are not affected.'],
+      code: TOPIC_UNAVAILABLE_CODE,
+      httpStatus: 503,
+    });
+  };
   const forTopic = async (id: string): Promise<TopicContext> => {
-    const topic = opts.registry.forTopic(id); // throws unknown_topic: never the default
+    const topic = opts.registry.forTopic(id); // throws unknown_topic (404): never the default
     const root = id === opts.registry.defaultId ? opts.getDataRoot() : topic.dataRoot;
-    return loaderFor(id, root).load();
+    const loader = loaderFor(id, root);
+    try { return await loader.load(); } catch (err) {
+      const e = err as { code?: unknown; name?: unknown; message?: unknown; stack?: unknown } | null;
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'topic', level: 'warn', message: `the manifest of topic "${id}" could not be loaded`, error: { name: String(e?.name ?? 'Error'), message: String(e?.message ?? err), stack: typeof e?.stack === 'string' ? e.stack : undefined } });
+      if (e?.code === TOPIC_MANIFEST_UNAVAILABLE) throw unavailable(id, err);
+      throw err;
+    }
   };
   return {
     registry: opts.registry,

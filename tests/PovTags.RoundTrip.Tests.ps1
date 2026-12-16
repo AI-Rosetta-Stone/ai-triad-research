@@ -16,8 +16,12 @@
 #>
 
 BeforeAll {
+    # t/2238, t/2241: point the data root at a throwaway directory BEFORE anything else, and prove it after the import (a mock that does not take must not reach real data).
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')
+    $script:IsoRoot = Enter-IsolatedDataRoot
     $ModulePath = Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1'
     Import-Module $ModulePath -Force -WarningAction SilentlyContinue
+    Assert-DataRootIsolated -Root $script:IsoRoot
 
     # True iff the raw JSON writes pov_tags for $NodeId as an array containing exactly $Tag.
     function Test-TagsWrittenAsArray([string]$Raw, [string]$NodeId, [string]$Tag) {
@@ -40,6 +44,10 @@ BeforeAll {
             @{ nodes = @(); last_modified = '2026-01-01' } | ConvertTo-Json -Depth 10 | Set-Content -Path (Join-Path $Dir $f)
         }
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }
 
 Describe 'pov_tags round-trip through PowerShell writers (t/3955)' -Tag 'taxonomy' {

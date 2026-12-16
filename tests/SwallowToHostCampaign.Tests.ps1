@@ -20,8 +20,12 @@
 #>
 
 BeforeAll {
+    # t/2238, t/2241: point the data root at a throwaway directory BEFORE anything else, and prove it after the import (a mock that does not take must not reach real data).
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')
+    $script:IsoRoot = Enter-IsolatedDataRoot
     $ModulePath = Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1'
     Import-Module $ModulePath -Force -WarningAction SilentlyContinue
+    Assert-DataRootIsolated -Root $script:IsoRoot
 
     function New-TestCredential([string]$AccountName, [string]$SecretValue) {
         $Sec = [System.Security.SecureString]::new()
@@ -29,6 +33,10 @@ BeforeAll {
         $Sec.MakeReadOnly()
         return [System.Management.Automation.PSCredential]::new($AccountName, $Sec)
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }
 
 Describe 'Export-TaxonomyToGraph rethrows on connectivity failure (t/3857)' -Tag 'error-handling' {

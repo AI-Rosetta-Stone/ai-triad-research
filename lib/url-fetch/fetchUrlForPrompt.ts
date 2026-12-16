@@ -249,9 +249,13 @@ type RawFetchResult = RawFetchOk | { ok: false; reason: UrlFetchFailureReason; s
  * and the TLS server identity check for it is the Node CVE-143943 case, fixed in node 26.15.0 (release AL). Refusing it is the interim, and it also
  * removes the SSRF surface of IPv6 literals. Same refusal shape as a private address.
  */
-function refusedHop(parsed: URL): UrlFetchFailureReason | undefined {
+export function refusedHop(parsed: URL, policy: Pick<UrlFetchOptions, 'httpsOnly' | 'allowedPorts'> = {}): UrlFetchFailureReason | undefined {
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return 'network';
-  return parsed.hostname.startsWith('[') ? 'ssrf-blocked' : undefined;
+  if (parsed.hostname.startsWith('[')) return 'ssrf-blocked';
+  // t/2243: the caller's own policy, applied to the first URL and to every redirect hop (this runs once per loop iteration).
+  if (policy.httpsOnly && parsed.protocol !== 'https:') return 'protocol-not-allowed';
+  if (policy.allowedPorts && !policy.allowedPorts.includes(parsed.port ? parseInt(parsed.port, 10) : (parsed.protocol === 'https:' ? 443 : 80))) return 'protocol-not-allowed';
+  return undefined;
 }
 
 async function fetchRawResponse(
@@ -276,7 +280,7 @@ async function fetchRawResponse(
       return { ok: false, reason: 'network' };
     }
 
-    const refused = refusedHop(parsed);
+    const refused = refusedHop(parsed, opts);
     if (refused) return { ok: false, reason: refused };
 
     const isHttps = parsed.protocol === 'https:';

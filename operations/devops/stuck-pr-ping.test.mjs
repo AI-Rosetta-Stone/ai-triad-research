@@ -11,7 +11,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   latestBlocker, resolveOwner, citedTickets, planRun, recordSent, keyOf, run, parseArgs,
-  DEVOPS_LEAD, TECH_LEAD, SENDER, HEADER, ESCALATE_AFTER_MS, safeRemedy, TRAIN_OWNERS, MULTI_OWNER_TRAINS, trainArea, HOLD_LABELS, holdLabelOf, QUEUE_RESOLVED_CLASSES, queuedStateOf } from './stuck-pr-ping.mjs';
+  DEVOPS_LEAD, TECH_LEAD, SENDER, HEADER, ESCALATE_AFTER_MS, safeRemedy, TRAIN_OWNERS, MULTI_OWNER_TRAINS, trainArea, HOLD_LABELS, holdLabelOf, QUEUE_RESOLVED_CLASSES, queuedStateOf,
+  HOLD_NAG_LABELS, HOLD_NAG_UNHELD_INTERVAL_MS, HOLD_NAG_HELD_INTERVAL_MS, HOLD_NAG_SLACK_MS, heldLineOf, holdAppliedAt, holdKeyOf, planHoldNags } from './stuck-pr-ping.mjs';
 import { ENQUEUE_REMEDY } from './stuck-pr-classifier.mjs';
 
 const A = '11111111-1111-1111-1111-111111111111';
@@ -141,6 +142,7 @@ function deps({ sendFails = new Set(), queryError = null, ledger = { keys: {} } 
       log: (s) => logs.push(s),
       readAlerts: () => (queryError ? { QueryError: queryError } : { OwnerAlerts: [{ number: 10 }, { number: 12 }, { number: 13 }], TLAlerts: [{ number: 11 }, { number: 10 }] }),
       readPrFacts: (_repo, numbers) => new Map(numbers.map((n) => [n, facts.get(n)])),
+      readHolds: () => ({ prs: [], truncated: false }),   // t/2268: no network in a test
       knownCollaborators: async () => known,
       fileOwnersFor: async () => null,
       appRun: async (app, command, args) => {
@@ -335,6 +337,7 @@ function vehicleRun(facts, verdicts, extra = {}) {
     log: (s) => logs.push(s),
     readAlerts: () => ({ OwnerAlerts: [...facts.keys()].map((number) => ({ number })), TLAlerts: [] }),
     readPrFacts: (_r, ns) => new Map(ns.map((n) => [n, facts.get(n)])),
+    readHolds: () => ({ prs: [], truncated: false }),   // t/2268: no network in a test
     knownCollaborators: async () => new Set([...known, SENDER]),
     fileOwnersFor: async () => null,
     appRun: async (app, command, args) => {
@@ -541,4 +544,186 @@ test('t/1742: a shared train whose train owner is not live still warns and route
   const r = resolveOwner(secPr(), { ticketAssignee: (n) => (n === 1733 ? agent(A) : null), fileOwners: null, known, warn: (m) => warns.push(m) });
   assert.equal(r.to, A);
   assert.ok(warns.some((w) => /not a live collaborator/.test(w)));
+});
+
+// ---- t/2268 (TL p/9#1951, Lead p/233#1483/#1484): the hold-label nag ----
+const H = 3600e3;
+const holdItem = (n, over = {}, appliedHoursAgo = 30, label = 'no-auto-enqueue', to = A) => ({
+  pr: { number: n, title: `PR ${n}`, body: '', isDraft: false, labels: [label], ...over },
+  holds: [{ label, appliedAt: new Date(NOW - appliedHoursAgo * H).toISOString() }],
+  owner: { to, why: 'title/branch cites t/1', fallback: false },
+});
+
+test('t/2268: the label set is exactly no-auto-enqueue, frozen; consult-hold and joint-gv are never nagged', () => {
+  assert.deepEqual([...HOLD_NAG_LABELS], ['no-auto-enqueue']);
+  assert.ok(Object.isFrozen(HOLD_NAG_LABELS));
+  assert.equal(HOLD_NAG_UNHELD_INTERVAL_MS, 24 * H);
+  assert.equal(HOLD_NAG_HELD_INTERVAL_MS, 7 * 24 * H);
+  for (const l of ['consult-hold', 'joint-gv']) {
+    const r = planHoldNags([holdItem(1, {}, 500, l)], { keys: {} }, NOW);
+    assert.deepEqual(r.messages, [], l);
+    assert.deepEqual([r.young, r.quiet, r.own], [[], [], []], l);
+  }
+});
+
+test('t/2268: no Held: line -> first ping at 24 h, not before; then every 24 h, not sooner', () => {
+  assert.equal(planHoldNags([holdItem(1, {}, 23.9)], { keys: {} }, NOW).messages.length, 0);
+  assert.equal(planHoldNags([holdItem(1, {}, 24)], { keys: {} }, NOW).messages.length, 1);
+  const it = holdItem(1, {}, 30);
+  const first = planHoldNags([it], { keys: {} }, NOW);
+  const ledger = recordSent({ keys: {} }, first.messages, NOW);
+  assert.equal(planHoldNags([it], ledger, NOW + 23 * H).messages.length, 0, 'inside the period: quiet');
+  assert.equal(planHoldNags([it], ledger, NOW + 24 * H).messages.length, 1, 'a full period later: again');
+});
+
+test('t/2268: with a Held: line -> nothing at 24 h, first ping at 7 days, then every 7 days; removing the line returns to daily', () => {
+  const held = { body: 'Summary\nHeld: waiting on the TL ruling, t/9\n' };
+  assert.equal(planHoldNags([holdItem(1, held, 6 * 24)], { keys: {} }, NOW).messages.length, 0);
+  assert.equal(planHoldNags([holdItem(1, held, 7 * 24)], { keys: {} }, NOW).messages.length, 1);
+  const it = holdItem(1, held, 8 * 24);
+  const ledger = recordSent({ keys: {} }, planHoldNags([it], { keys: {} }, NOW).messages, NOW);
+  assert.equal(planHoldNags([it], ledger, NOW + 6 * 24 * H).messages.length, 0);
+  assert.equal(planHoldNags([it], ledger, NOW + 7 * 24 * H).messages.length, 1);
+  // the description is re-read each run: the same hold, line removed, is daily again
+  const noLine = holdItem(1, { body: 'Summary' }, 8 * 24);
+  assert.equal(planHoldNags([noLine], ledger, NOW + 24 * H).messages.length, 1);
+});
+
+test('t/2268: heldLineOf needs a real, non-empty `Held:` line', () => {
+  assert.equal(heldLineOf('x\nHeld: t/9 ruling\n'), 't/9 ruling');
+  assert.equal(heldLineOf('  Held : reason'), 'reason');
+  for (const b of ['Held:', 'Held:   ', 'not Held: here', 'Holds: x', 'held: lower', '', null, undefined]) assert.equal(heldLineOf(b), null, String(b));
+});
+
+test('t/2268: holdAppliedAt is the latest LABELED with no later UNLABELED, per label', () => {
+  const ev = (t, label, at) => ({ __typename: t, createdAt: at, label: { name: label } });
+  assert.equal(holdAppliedAt([ev('LabeledEvent', 'no-auto-enqueue', 'T1')], 'no-auto-enqueue'), 'T1');
+  assert.equal(holdAppliedAt([ev('LabeledEvent', 'no-auto-enqueue', 'T1'), ev('UnlabeledEvent', 'no-auto-enqueue', 'T2'), ev('LabeledEvent', 'no-auto-enqueue', 'T3')], 'no-auto-enqueue'), 'T3');
+  assert.equal(holdAppliedAt([ev('LabeledEvent', 'no-auto-enqueue', 'T1'), ev('UnlabeledEvent', 'no-auto-enqueue', 'T2')], 'no-auto-enqueue'), null);
+  assert.equal(holdAppliedAt([ev('LabeledEvent', 'other', 'T1')], 'no-auto-enqueue'), null);
+  assert.equal(holdAppliedAt([], 'x'), null);
+});
+
+test('t/2268: a re-applied label is a new episode: a new key, its own age', () => {
+  const a = holdItem(1, {}, 100);
+  const ledger = recordSent({ keys: {} }, planHoldNags([a], { keys: {} }, NOW).messages, NOW);
+  const b = holdItem(1, {}, 25);   // same PR, label re-applied 25 h ago
+  assert.notEqual(holdKeyOf(a.pr, 'no-auto-enqueue', a.holds[0].appliedAt), holdKeyOf(b.pr, 'no-auto-enqueue', b.holds[0].appliedAt));
+  assert.equal(planHoldNags([b], ledger, NOW).messages.length, 1);
+});
+
+test('t/2268: drafts, an unknown age, and a sender-owned hold send nothing; one message per owner; text names the Held: line', () => {
+  assert.equal(planHoldNags([holdItem(1, { isDraft: true })], { keys: {} }, NOW).messages.length, 0);
+  const noAge = holdItem(2); noAge.holds[0].appliedAt = null;
+  assert.equal(planHoldNags([noAge], { keys: {} }, NOW).messages.length, 0);
+  const mine = planHoldNags([holdItem(3, {}, 30, 'no-auto-enqueue', SENDER)], { keys: {} }, NOW);
+  assert.deepEqual(mine.messages.map((m) => m.to), [DEVOPS_LEAD], "a hold owned by the sender goes to the DevOps Lead");
+  assert.match(mine.messages[0].body, /owner is the DevOps Worker, sent to the Lead/);
+  assert.equal(mine.own.length, 1);
+  const r = planHoldNags([holdItem(5), holdItem(4), holdItem(6, {}, 30, 'no-auto-enqueue', B)], { keys: {} }, NOW);
+  assert.equal(r.messages.length, 2);
+  const m = r.messages.find((x) => x.to === A);
+  assert.equal(m.kind, 'hold');
+  assert.ok(m.body.indexOf('#4 ') < m.body.indexOf('#5 '));
+  assert.match(m.body, /Remove the `no-auto-enqueue` label, or add `Held: <reason, ticket>` to the PR description to stop daily reminders/);
+  assert.match(m.body, /Nothing is blocked or escalated/);
+});
+
+test('t/2268: recordSent keeps a hold key apart from alert keys and counts repeats', () => {
+  const it = holdItem(1, {}, 30);
+  const m1 = planHoldNags([it], { keys: {} }, NOW).messages;
+  const l1 = recordSent({ keys: { '#9@abc': { firstPingedAt: 'x', to: A } } }, m1, NOW);
+  assert.deepEqual(l1.keys['#9@abc'], { firstPingedAt: 'x', to: A });
+  const k = m1[0].keys[0];
+  assert.match(k, /^#1:hold:no-auto-enqueue@/);
+  assert.equal(l1.keys[k].count, 1);
+  const l2 = recordSent(l1, planHoldNags([it], l1, NOW + 25 * H).messages, NOW + 25 * H);
+  assert.equal(l2.keys[k].count, 2);
+  assert.equal(l2.keys[k].firstPingedAt, l1.keys[k].firstPingedAt);
+});
+
+function holdRun(prs, { send = false, ledger = { keys: {} }, readHolds } = {}) {
+  const sent = []; const logs = []; const written = [];
+  return run({ repo: 'o/r', send }, {
+    log: (s) => logs.push(s),
+    readAlerts: () => ({ OwnerAlerts: [], TLAlerts: [] }),
+    readPrFacts: () => new Map(),
+    readHolds: readHolds ?? (() => ({ prs, truncated: false })),
+    knownCollaborators: async () => known,
+    fileOwnersFor: async () => null,
+    appRun: async (app, command, args) => {
+      if (app === 'tickets') return { assignee: { id: A, kind: 'agent' } };
+      if (app === 'chat') { sent.push(args); return { ping: 'p/1#1' }; }
+      throw new Error(`unexpected ${app} ${command}`);
+    },
+    ledger, writeLedger: (l) => written.push(l), nowMs: NOW,
+  }).then((r) => ({ r, sent, logs, written }));
+}
+const heldPr = (n, hours) => ({ pr: pr(n, { branch: 'train/devops-20261215r', title: `t/1: PR ${n}`, isDraft: false, labels: ['no-auto-enqueue'] }), holds: [{ label: 'no-auto-enqueue', appliedAt: new Date(NOW - hours * H).toISOString() }] });
+
+test('t/2268 run: dry-run plans the nag and sends/writes nothing; --send sends once and records a hold key', async () => {
+  const dry = await holdRun([heldPr(7, 30)]);
+  assert.equal(dry.r.messages.length, 1);
+  assert.equal(dry.sent.length, 0);
+  assert.equal(dry.written.length, 0);
+  assert.ok(dry.logs.some((l) => l.startsWith('[dry-run] would send to') && /hold/.test(l)));
+  const live = await holdRun([heldPr(7, 30)], { send: true });
+  assert.equal(live.sent.length, 1);
+  assert.equal(live.sent[0].sender, SENDER);
+  assert.ok(Object.keys(live.written[0].keys).every((k) => k.includes(':hold:')));
+  // the next run with that ledger is quiet
+  const again = await holdRun([heldPr(7, 30)], { send: true, ledger: live.written[0] });
+  assert.equal(again.sent.length, 0);
+  assert.ok(again.logs.some((l) => /#7 was pinged at/.test(l)), again.logs.join('\n'));
+});
+
+test('t/2268 run: a failing hold read is a WARN and does not stop the run', async () => {
+  const { r, logs } = await holdRun([], { readHolds: () => { throw new Error('boom'); } });
+  assert.deepEqual(r.messages, []);
+  assert.ok(logs.some((l) => /^WARN: the hold-nag pass failed \(boom\)/.test(l)));
+});
+
+// Lead p/233#1487: run start times jitter by seconds, so the repeat test has slack; a Held: line added after daily pings.
+test('t/2268 SLACK: pinged at T, a run at T+23 h 59 m 50 s pings again; T+23 h 20 m is quiet; runs 12 h apart give one ping a day', () => {
+  assert.equal(HOLD_NAG_SLACK_MS, 30 * 60 * 1000);
+  const applied = new Date(NOW - 30 * H).toISOString();
+  const it = { ...holdItem(1, {}, 30), holds: [{ label: 'no-auto-enqueue', appliedAt: applied }] };
+  const first = planHoldNags([it], { keys: {} }, NOW);
+  const ledger = recordSent({ keys: {} }, first.messages, NOW);
+  assert.equal(planHoldNags([it], ledger, NOW + 24 * H - 10e3).messages.length, 1, '23 h 59 m 50 s');
+  assert.equal(planHoldNags([it], ledger, NOW + 23 * H + 20 * 60e3).messages.length, 0, '23 h 20 m');
+  let l = { keys: {} }; let pings = 0;
+  for (let i = 0; i <= 6; i++) {   // 06:05 and 18:05 with seconds of jitter, 3.5 days
+    const t = NOW + i * 12 * H + (i % 2 ? 5e3 : 2e3);
+    const r = planHoldNags([it], l, t);
+    if (r.messages.length) { pings++; l = recordSent(l, r.messages, t); }
+  }
+  assert.equal(pings, 4, 'NOW, +24 h, +48 h, +72 h: one per day, never 36 h');
+});
+
+test('t/2268 SLACK: the 7-day period has the same slack', () => {
+  const held = { body: 'Held: t/9' };
+  const it = holdItem(1, held, 8 * 24);
+  const ledger = recordSent({ keys: {} }, planHoldNags([it], { keys: {} }, NOW).messages, NOW);
+  assert.equal(planHoldNags([it], ledger, NOW + 7 * 24 * H - 10e3).messages.length, 1);
+  assert.equal(planHoldNags([it], ledger, NOW + 7 * 24 * H - 31 * 60e3).messages.length, 0);
+});
+
+test('t/2268 (Lead t/2268#3): a Held: line added after two daily pings makes the next ping lastPingedAt + 7 days; a 7-day hold is pinged at 7 d, not 6 d 23 h', () => {
+  const applied = new Date(NOW - 25 * H).toISOString();
+  const mk = (body) => ({ ...holdItem(1, { body }, 25), holds: [{ label: 'no-auto-enqueue', appliedAt: applied }] });
+  const at = (h) => NOW + h * H;
+  let ledger = { keys: {} };
+  for (const h of [0, 24]) {
+    const r = planHoldNags([mk('')], ledger, at(h));
+    assert.equal(r.messages.length, 1, `daily ping at +${h} h`);
+    ledger = recordSent(ledger, r.messages, at(h));
+  }
+  const line = 'Held: waiting on t/9';
+  assert.equal(planHoldNags([mk(line)], ledger, at(30)).messages.length, 0);
+  assert.equal(planHoldNags([mk(line)], ledger, at(24 + 7 * 24 - 1)).messages.length, 0, 'one hour early');
+  assert.equal(planHoldNags([mk(line)], ledger, at(24 + 7 * 24)).messages.length, 1, 'on the day');
+  const fresh = (hoursAgo) => ({ ...holdItem(2, { body: line }, hoursAgo) });
+  assert.equal(planHoldNags([fresh(7 * 24 - 1)], { keys: {} }, NOW).messages.length, 0, '6 d 23 h');
+  assert.equal(planHoldNags([fresh(7 * 24)], { keys: {} }, NOW).messages.length, 1, '7 d');
 });

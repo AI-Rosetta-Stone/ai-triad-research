@@ -66,7 +66,7 @@ function Test-DepDataIntegrity {
             $Params = @{ Path = $DirPath }
             if ($DirInfo.Filter) { $Params['Filter'] = $DirInfo.Filter; $Params['File'] = $true }
             else { $Params['Directory'] = $true }
-            $Count = (Get-ChildItem @Params).Count
+            $Count = @(Get-ChildItem @Params).Count   # @(): a directory holding exactly one item (or none) has no .Count under strict mode (t/2262)
             Write-DepPass -Ctx $Ctx -Message "$($DirInfo.Name)/ — $Count items"
         }
         else { Write-DepSkip -Message "$($DirInfo.Name)/ not found" }

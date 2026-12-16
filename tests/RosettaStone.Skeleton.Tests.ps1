@@ -10,6 +10,9 @@
 #>
 
 BeforeAll {
+    # t/2238, t/2241: point the data root at a throwaway directory BEFORE anything else, and prove it after the import (a mock that does not take must not reach real data).
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')
+    $script:IsoRoot = Enter-IsolatedDataRoot
     $script:Repo = Join-Path $PSScriptRoot '..'
     $script:RsPsd1 = Join-Path $script:Repo 'scripts' 'RosettaStone' 'RosettaStone.psd1'
     $script:Builtin = Join-Path $script:Repo 'lib' 'topic' 'builtin-ai-manifest.json'
@@ -19,6 +22,10 @@ BeforeAll {
         $m
     }
     Import-Module $script:RsPsd1 -Force
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }
 
 Describe 'RosettaStone: the topic context (t/2075 step 1b)' -Tag 'unit' {
@@ -215,6 +222,7 @@ Use-RSTopic -TopicContext $c
 Describe 'AITriad binds the AI pack to RosettaStone (t/2075 step 1b)' -Tag 'unit' {
     BeforeAll {
         Import-Module (Join-Path $script:Repo 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
+        Assert-DataRootIsolated -Root $script:IsoRoot   # AITriad is first imported here; the RosettaStone part above does not load it
         function script:New-Root { $d = Join-Path ([System.IO.Path]::GetTempPath()) "rsctx-$([guid]::NewGuid().ToString('N').Substring(0,8))"; New-Item -ItemType Directory $d -Force | Out-Null; $d }
     }
 

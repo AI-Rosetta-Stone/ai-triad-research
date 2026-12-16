@@ -16,7 +16,10 @@
     "[Red]    ✗  API call failed for skeptic/Desires: 503 Service Unavailable",
     "[Yellow]    ⚠  No proposals generated"
   ],
-  "warnings": [],
+  "warnings": [
+    "topic.json not found at '<ROOT>/topic.json'; using the built-in AI Triad topic manifest (fallback; no pack manifest has been written to the data root yet).",
+    "topic.json not found at '<ROOT>/topic.json'; using the built-in AI Triad topic manifest (fallback; no pack manifest has been written to the data root yet)."
+  ],
   "verbose": [],
   "error": null,
   "output": [],
