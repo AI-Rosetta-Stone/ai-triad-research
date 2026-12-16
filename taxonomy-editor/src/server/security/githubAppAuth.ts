@@ -177,13 +177,17 @@ export interface InstallationTokenMinter {
 }
 
 /**
- * GitHub adds metadata:read to every token; any other key must be one we asked for, and every grant must be 'read'.
+ * GitHub adds metadata:read to every token; any other key must be one we asked for, and a 'write' grant needs a 'write' ask.
  * Nothing requested means nothing to check (the data App).
+ * `requireAll` (the write-capable topic token, t/2309): ALSO every key we asked for must come back at the level we asked. Without it a weaker
+ * grant than asked passes here and only fails at first use (the sources App keeps that behaviour: it asks for read only).
  */
-function permissionsMatch(asked: Record<string, 'read' | 'write'> | undefined, granted: unknown): boolean {
+function permissionsMatch(asked: Record<string, 'read' | 'write'> | undefined, granted: unknown, requireAll = false): boolean {
   if (!asked) return true;
   if (!granted || typeof granted !== 'object') return false;
-  return Object.entries(granted as Record<string, unknown>).every(([k, v]) => (v === 'read' || (v === 'write' && asked[k] === 'write')) && (k === 'metadata' || k in asked));
+  const g = granted as Record<string, unknown>;
+  const noWider = Object.entries(g).every(([k, v]) => (v === 'read' || (v === 'write' && asked[k] === 'write')) && (k === 'metadata' || k in asked));
+  return noWider && (!requireAll || Object.entries(asked).every(([k, level]) => g[k] === level));
 }
 
 /** A repository-narrowed token must list at least one repository, and only ones we asked for. */
@@ -212,6 +216,16 @@ export function createInstallationTokenMinter(cfg: InstallationTokenMinterConfig
   const doFetch = cfg.fetchImpl ?? fetch;
   const label = cfg.label ?? 'github-app';
   const warnInterval = cfg.warnIntervalMs ?? MINT_WARN_INTERVAL_MS;
+  if (cfg.permissions && cfg.permissionsRw) {
+    // Both would be ambiguous (one used to win silently): refuse at construction, never mint on a guess (t/2309).
+    throw new ActionableError({
+      goal: 'Create an installation token minter',
+      problem: `the minter "${label}" was given both permissions and permissionsRw`,
+      location: 'security/githubAppAuth.ts → createInstallationTokenMinter',
+      nextSteps: ['Pass exactly one: permissions for a read-only token, permissionsRw for the write-capable topic token.'],
+      code: 'minter_permissions_ambiguous',
+    });
+  }
   let cached: { token: string; expiresAt: number } | null = null;
   let inflight: Promise<string | null> | null = null;
   let lastWarnMs = Number.NEGATIVE_INFINITY;
@@ -227,7 +241,7 @@ export function createInstallationTokenMinter(cfg: InstallationTokenMinterConfig
 
   /** Does the minted token carry exactly what was asked for (nothing wider)? */
   function grantMatches(data: { permissions?: unknown; repositories?: unknown }): boolean {
-    return permissionsMatch(cfg.permissions ?? cfg.permissionsRw, data.permissions) && repositoriesMatch(cfg.repositories, data.repositories, cfg.owner);
+    return permissionsMatch(cfg.permissions ?? cfg.permissionsRw, data.permissions, cfg.permissionsRw !== undefined) && repositoriesMatch(cfg.repositories, data.repositories, cfg.owner);
   }
 
   async function mint(): Promise<string | null> {

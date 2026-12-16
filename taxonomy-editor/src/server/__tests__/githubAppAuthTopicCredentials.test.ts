@@ -23,7 +23,7 @@ vi.mock('../logger.js', () => {
 
 const mockFetch = vi.fn();
 
-import { getCredentialsFor, getCredentialsForDerivedTopic, TOPIC_TOKEN_PERMISSIONS, __resetAppMintersForTest } from '../security/githubAppAuth.js';
+import { createInstallationTokenMinter, getCredentialsFor, getCredentialsForDerivedTopic, TOPIC_TOKEN_PERMISSIONS, __resetAppMintersForTest } from '../security/githubAppAuth.js';
 
 const { privateKey: PEM } = crypto.generateKeyPairSync('rsa', {
   modulusLength: 2048,
@@ -125,6 +125,8 @@ describe('getCredentialsFor: a reply that does not match what was asked is refus
     ['no repositories key', {}],
     ['an empty repositories list', { repositories: [] }],
     ['a broader permission than asked', { repositories: [{ name: 'data-a', full_name: 'org-a/data-a' }], permissions: { contents: 'write', pull_requests: 'write', administration: 'write' } }],
+    ['a weaker grant than asked (pull_requests missing)', { repositories: [{ name: 'data-a', full_name: 'org-a/data-a' }], permissions: { contents: 'write', metadata: 'read' } }],
+    ['a weaker grant than asked (pull_requests only read)', { repositories: [{ name: 'data-a', full_name: 'org-a/data-a' }], permissions: { contents: 'write', pull_requests: 'read', metadata: 'read' } }],
     ['write where only read was asked', { repositories: [{ name: 'data-a', full_name: 'org-a/data-a' }], permissions: { contents: 'write', pull_requests: 'write', issues: 'write' } }],
   ])('%s: null', async (_n, extra) => {
     mockFetch.mockImplementation(reply(extra));
@@ -175,6 +177,13 @@ describe('getCredentialsFor: fails closed', () => {
     expect(mockFetch.mock.calls.every((c) => !String(c[0]).includes('/installations/999/'))).toBe(true);
     const bare = { id: 'x-topic', processWide: true, derived: true } as unknown as typeof A;
     expect(await getCredentialsFor(bare)).toBeNull(); // no repo/installation: null, NOT GITHUB_REPO + the PAT
+  });
+});
+
+describe('createInstallationTokenMinter: permissions options (t/2309)', () => {
+  it('refuses permissions and permissionsRw together at construction', () => {
+    expect(() => createInstallationTokenMinter({ appId: 'a', installationId: '1', loadPrivateKey: async () => PEM, permissions: { contents: 'read' }, permissionsRw: { contents: 'write' } }))
+      .toThrow(/both permissions and permissionsRw/);
   });
 });
 
