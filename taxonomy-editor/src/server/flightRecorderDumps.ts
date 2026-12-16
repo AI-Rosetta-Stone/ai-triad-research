@@ -282,6 +282,18 @@ async function releaseFailedClaim(dataRoot: string, dumpId: string, scope: DumpT
 }
 
 export async function writeDump(dataRoot: string, kind: 'client' | 'server', dumpId: string, ndjson: string, owner: string | undefined, scope: DumpTopicScope): Promise<string> {
+  // t/2347: the one choke point where an index key is written and a path is joined, so an id that is not path-safe is refused
+  // here too, whatever the caller checked. The id is never echoed (it is untrusted).
+  if (!isValidDumpId(dumpId)) {
+    throw new ActionableError({
+      goal: 'Write a flight-recorder dump',
+      problem: 'the dumpId is not a path-safe string (1-128 characters of letters, digits, underscore or hyphen)',
+      location: 'flightRecorderDumps.writeDump',
+      nextSteps: ['Use a UUID-safe dumpId.'],
+      code: 'dump_id_invalid',
+      httpStatus: 400,
+    });
+  }
   const backend = getUserContentBackend();
   const filePath = path.join(dumpsDir(dataRoot), `${kind}-${dumpId}.jsonl`);
   const sizeBytes = Buffer.byteLength(ndjson, 'utf-8');

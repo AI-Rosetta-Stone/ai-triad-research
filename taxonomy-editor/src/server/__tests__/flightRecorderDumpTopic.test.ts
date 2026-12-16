@@ -65,6 +65,21 @@ describe('legacy file dump names', () => {
   });
 });
 
+describe('writeDump refuses an id that is not path-safe (t/2347)', () => {
+  it.each(['../etc/passwd', 'a/b', 'a\\b', '', 'a.b', '__proto__/x', 'a'.repeat(129)])('%j never reaches the backend or the index', async (bad) => {
+    await expect(writeDump(ROOT, 'client', bad, '{"a":1}\n', 'owner-1', AI)).rejects.toMatchObject({ code: 'dump_id_invalid', httpStatus: 400 });
+    expect(h.files.size).toBe(0);
+  });
+  it('a refused id is not echoed in the error', async () => {
+    const err = await writeDump(ROOT, 'server', '../secret-path', '{}\n', undefined, AI).catch((e: Error) => e);
+    expect(String(err)).not.toContain('secret-path');
+  });
+  it('a valid id still writes', async () => {
+    await writeDump(ROOT, 'client', 'ok-id_1', '{"a":1}\n', 'owner-1', AI);
+    expect((await dumpEntryOf(ROOT, 'ok-id_1'))?.topic).toBe('ai-policy');
+  });
+});
+
 describe('writeDump: the topic of a dump is immutable', () => {
   it('the first write fixes the topic in the index', async () => {
     await writeDump(ROOT, 'client', 'imm-1', '{"a":1}\n', 'owner-1', ENERGY);
