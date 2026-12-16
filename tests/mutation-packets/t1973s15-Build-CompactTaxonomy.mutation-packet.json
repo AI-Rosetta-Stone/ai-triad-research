@@ -1,0 +1,121 @@
+{
+  "id": "g1973s15-Build-CompactTaxonomy",
+  "file": "scripts/AITriad/Private/Invoke-DocumentSummary.ps1",
+  "function": "Build-CompactTaxonomy",
+  "qname": "Build-CompactTaxonomy",
+  "startLine": 601,
+  "endLine": 640,
+  "cc": 10,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/1973",
+  "issue": 1,
+  "fileBaseline": [
+    {
+      "function": "Test-SummaryDensity",
+      "startLine": 528,
+      "cc": 10
+    },
+    {
+      "function": "Invoke-ChunkedSummary",
+      "startLine": 383,
+      "cc": 10
+    },
+    {
+      "function": "Finalize-Summary",
+      "startLine": 819,
+      "cc": 10
+    },
+    {
+      "function": "Invoke-ChunkExtraction",
+      "startLine": 277,
+      "cc": 9
+    },
+    {
+      "function": "Add-ChunkRagStage",
+      "startLine": 330,
+      "cc": 9
+    },
+    {
+      "function": "Get-ChunkTaxonomyContext",
+      "startLine": 213,
+      "cc": 9
+    },
+    {
+      "function": "Resolve-Stance",
+      "startLine": 715,
+      "cc": 7
+    },
+    {
+      "function": "Invoke-FinalizeVerbatimGrounding",
+      "startLine": 764,
+      "cc": 6
+    },
+    {
+      "function": "Add-ChunkExtractionStats",
+      "startLine": 248,
+      "cc": 5
+    },
+    {
+      "function": "Get-FinalizeClaimsAndConcepts",
+      "startLine": 791,
+      "cc": 5
+    },
+    {
+      "function": "Parse-AIResponse",
+      "startLine": 661,
+      "cc": 5
+    },
+    {
+      "function": "Get-ChunkedSummaryParameters",
+      "startLine": 164,
+      "cc": 5
+    },
+    {
+      "function": "Build-DocHeader",
+      "startLine": 642,
+      "cc": 4
+    },
+    {
+      "function": "Get-ChunkRagQueryBatch",
+      "startLine": 191,
+      "cc": 4
+    },
+    {
+      "function": "Get-FinalizeSnapshotText",
+      "startLine": 736,
+      "cc": 4
+    },
+    {
+      "function": "Add-ChunkExtractionStage",
+      "startLine": 362,
+      "cc": 4
+    },
+    {
+      "function": "Invoke-DocumentSummary",
+      "startLine": 56,
+      "cc": 4
+    },
+    {
+      "function": "Get-FinalizeZeroKeyPointNote",
+      "startLine": 800,
+      "cc": 3
+    },
+    {
+      "function": "Invoke-FinalizeNumericGrounding",
+      "startLine": 749,
+      "cc": 3
+    },
+    {
+      "function": "Write-ChunkPointsLine",
+      "startLine": 265,
+      "cc": 3
+    },
+    {
+      "function": "Build-DensityScaledPrompt",
+      "startLine": 578,
+      "cc": 1
+    }
+  ],
+  "testCommand": "pwsh -NoProfile -Command \"Import-Module Pester -RequiredVersion 5.7.1; Invoke-Pester -Path tests/CompactTaxonomy.TopicContext.Tests.ps1 -Output Minimal -CI\""
+}

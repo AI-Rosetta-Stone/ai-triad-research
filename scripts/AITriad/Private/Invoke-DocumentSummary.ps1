@@ -613,12 +613,14 @@ function Build-CompactTaxonomy {
     [void]$Lines.AppendLine("=== COMPACT TAXONOMY (id | category | label — full descriptions omitted for brevity) ===")
     [void]$Lines.AppendLine("")
 
-    $TaxFiles = [ordered]@{
-        'accelerationist.json' = 'Accelerationist'
-        'safetyist.json'       = 'Safetyist'
-        'skeptic.json'         = 'Skeptic'
-        'situations.json'      = 'Situations'
+    # The files and the section titles come from the active topic's manifest, a read path (t/1973 slice 15): each camp's file -> its label, then the
+    # situations file -> 'Situations' (the manifest names no label for the situations bucket).
+    $Manifest = Get-AITriadTopicManifestForRead
+    $TaxFiles = [ordered]@{}
+    foreach ($Camp in @($Manifest['camps'])) {
+        if ($Camp['taxonomyFile']) { $TaxFiles[[string]$Camp['taxonomyFile']] = [string]$Camp['label'] }
     }
+    if ($Manifest['situations'] -and $Manifest['situations']['file']) { $TaxFiles[[string]$Manifest['situations']['file']] = 'Situations' }
 
     foreach ($FileName in $TaxFiles.Keys) {
         $FilePath = Join-Path $TaxDir $FileName
