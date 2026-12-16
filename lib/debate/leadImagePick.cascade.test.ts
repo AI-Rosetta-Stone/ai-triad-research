@@ -29,18 +29,24 @@ function fetchFor(answers: Record<string, string>): { fetch: LeadImageFetch; que
 const store = { write: async () => undefined };
 
 describe('leadImageQueryCascade', () => {
-  it('orders all terms, the 2 longest, single longest terms, then node labels, dropping repeats', () => {
+  it('orders all terms, the 2 longest, single longest terms (one slot of the cap of 5 kept for labels), then node labels', () => {
     const c = leadImageQueryCascade('Frontier regulation licensing', ['Open weights release']);
     expect(c.map(q => `${q.step}:${q.terms.join('+')}`)).toEqual([
       'all-terms:frontier+regulation+licensing',
       'two-terms:regulation+licensing',
-      'single-term:regulation', 'single-term:licensing', 'single-term:frontier',
+      'single-term:regulation', 'single-term:licensing',
       'node-labels:weights+release',
     ]);
   });
   it('a one-term title is one query; a two-term title has no separate two-terms step', () => {
     expect(leadImageQueryCascade('Alignment').map(q => q.step)).toEqual(['all-terms']);
     expect(leadImageQueryCascade('Alignment tax').map(q => q.step)).toEqual(['all-terms', 'single-term', 'single-term']);
+  });
+  it('never exceeds 5 searches and keeps a slot for a node label on a 5-term title', () => {
+    const c = leadImageQueryCascade('alpha bravo charlie delta echoes', ['zulu yankee']);
+    expect(c).toHaveLength(5);
+    expect(c.at(-1)?.step).toBe('node-labels');
+    expect(leadImageQueryCascade('alpha bravo charlie delta echoes')).toHaveLength(5);
   });
   it('caps node labels at 2 and has nothing for a title with no terms', () => {
     expect(leadImageQueryCascade('Alignment', ['aaa bbb', 'ccc ddd', 'eee fff']).filter(q => q.step === 'node-labels')).toHaveLength(2);
@@ -69,6 +75,7 @@ describe('pickAndStoreLeadImage cascade', () => {
     expect(r.attempt).toMatchObject({ outcome: 'no-match', query: 'frontier regulation licensing' });
     expect(r.step).toBeUndefined();
     expect(queries).toHaveLength(5);
+    expect(r.searches).toBe(5);
   });
   it('a search failure ends the pick (no further steps)', async () => {
     const queries: string[] = [];
@@ -76,5 +83,6 @@ describe('pickAndStoreLeadImage cascade', () => {
     const r = await pickAndStoreLeadImage({ fetch, store }, { debateId: 'd1', title: 'Frontier regulation licensing' });
     expect(r.attempt.outcome).toBe('fetch-failed');
     expect(queries).toHaveLength(1);
+    expect(r.searches).toBe(1);
   });
 });
