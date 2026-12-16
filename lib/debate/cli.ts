@@ -83,6 +83,8 @@ interface CLIConfig {
   breadthAwareSituationSelection?: boolean;
   /** Moderator voices each camp's story before the openings (h3 experiment). */
   narrativeVoicing?: boolean;
+  /** t/2343: list the ground several camps have accepted in each turn's prompt, to be cited by label. Off by default (experiment flag). */
+  establishedGround?: boolean;
   /**
    * Per-seat POV-tag assignment for the tag pilot (t/3963).
    * Keys are speaker ids (accelerationist / safetyist / skeptic).
@@ -511,6 +513,7 @@ async function main(): Promise<void> {
     excludeGreatestHits: config.excludeGreatestHits,
     breadthAwareSituationSelection: config.breadthAwareSituationSelection,
     narrativeVoicing: config.narrativeVoicing,
+    establishedGround: config.establishedGround,
     seat_tags: resolvedSeatTags,
   };
 

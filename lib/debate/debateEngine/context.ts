@@ -38,7 +38,7 @@ export function getEstablishedPointsContext(engine: DebateEngineInternals, pover
 
   const edges = an.edges.filter(e => e.type !== 'revoice_of') as { source: string; target: string; type: 'supports' | 'attacks' }[];
   const points = formatEstablishedPoints(allNodes, poverId, ESTABLISHED_POINTS_LIMIT, edges);
-  if (!engine.session.established_ground_enabled) return points;
+  if (!(engine.session.established_ground_enabled ?? engine.config.establishedGround)) return points;
   const ground = findEstablishedGround(allNodes, edges);
   if (ground.dropped > 0) console.log(`[established-ground] ${ground.dropped} accepted point(s) over the limit were left out of the prompt`);
   return points + formatEstablishedGround(ground);
