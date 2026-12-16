@@ -15,11 +15,13 @@ type CreditLink = { label: string; url: string };
 export const CREDIT_LABEL_MAX = 100;
 const CREDIT_LABEL_SHOWN = 80;
 
-/** The label as displayed: itself when short, else its first CREDIT_LABEL_SHOWN characters and an ellipsis, a closing quote kept when it had one. */
+/** The label as displayed: itself when short, else its first CREDIT_LABEL_SHOWN characters cut back to the last whole word, then an ellipsis, a closing quote kept when it had one. */
 export function shownLabel(label: string): string {
   if (label.length <= CREDIT_LABEL_MAX) return label;
   const closing = label.endsWith('”') ? '”' : '';
-  return `${label.slice(0, CREDIT_LABEL_SHOWN).trimEnd()}…${closing}`;
+  const head = label.slice(0, CREDIT_LABEL_SHOWN);
+  const space = head.lastIndexOf(' ');
+  return `${(space > CREDIT_LABEL_SHOWN / 2 ? head.slice(0, space) : head).trimEnd()}…${closing}`;
 }
 
 /** A second layer behind the server's validation (Second Opinion, t/2243#13): a credit URL becomes a link only if it is a plain https address. */
@@ -29,14 +31,14 @@ export function isHttpsUrl(url: string): boolean {
 }
 
 /** `text` with each link's label (a substring of it, in order) as an anchor when its URL is https, else plain text. A label not found is skipped, so the text is never lost. */
-export function creditParts(text: string, links: readonly CreditLink[]): ReactNode[] {
+export function creditParts(text: string, links: readonly CreditLink[], cutLabel?: string): ReactNode[] {
   const out: ReactNode[] = [];
   let at = 0;
   links.forEach((l, i) => {
     const idx = text.indexOf(l.label, at);
     if (idx < 0) return;
     if (idx > at) out.push(text.slice(at, idx));
-    const shown = shownLabel(l.label);
+    const shown = l.label === cutLabel ? shownLabel(l.label) : l.label; // only the work's title is ever cut: creator and licence stay in full (attribution)
     const tip = shown === l.label ? undefined : l.label;
     out.push(isHttpsUrl(l.url) ? <a key={i} href={l.url} target="_blank" rel="noopener noreferrer" title={tip}>{shown}</a> : tip === undefined ? shown : <span key={i} title={tip}>{shown}</span>);
     at = idx + l.label.length;
@@ -63,7 +65,7 @@ export function LeadImageFigure({ leadImage, src }: { leadImage: LeadImage | nul
       <div className="lead-image-frame" style={aspect}>
         <img className="lead-image-img" src={src} alt={leadImage.alt} width={leadImage.width} height={leadImage.height} onError={() => setFailedSrc(src)} />
       </div>
-      <figcaption className="lead-image-credit">{creditParts(credit.text, credit.links)}</figcaption>
+      <figcaption className="lead-image-credit">{creditParts(credit.text, credit.links, credit.links[0]?.label)}</figcaption>
     </figure>
   );
 }
