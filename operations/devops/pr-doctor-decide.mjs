@@ -25,7 +25,8 @@ import { monitorsProblem } from './pr-doctor-monitor.mjs';
 
 export const STUCK_RERUN_MINUTES = 90;      // a required run queued/in-flight this long is re-run once (t/1495#2 c)
 export const REVIEW_WAIT_HOURS = 2;         // awaiting a reviewer at the current head (d)
-export const REPING_HOURS = 8;              // a reviewer ping is repeated after this long (d)
+export const CONSULT_WAIT_HOURS = 24;       // t/2352: a T2 PR waiting on consult-hold-guard is not pinged for this long (t/2191#1)
+export const REPING_HOURS = 8;             // a reviewer ping is repeated after this long (d)
 export const MAX_ACTIONS_PER_RUN = 5;
 export const MONITOR_OVER_CAP = 10;          // t/2143: red-monitor pings (and ONLY those) may pass the daily cap, up to cap + this per UTC day
 export const MAX_ACTIONS_PER_DAY = 40;       // t/1723: was 20 (hit with 19 used and a real ping dropped, 12-09); Security agreed 40, p/131#291
@@ -311,6 +312,17 @@ export function decideActions(items, ledger, nowMs, config = {}) {
         continue;
       }
       if (!green || facts.inMergeQueue || facts.isConflicting) { skipped.push({ pr, reason: 'approved but not enqueueable now (a required check is not green, it is queued, or it conflicts)' }); continue; }
+      // t/2352 (t/2191#2,#3,#5): "approved, green" is the merge-approval CHECK's verdict at this exact head, never a count of reviews (a missing `Requires:` stamp, a T2 with only a Second Opinion
+      // stamp). Success is required; an unreadable check withholds the ping (fail closed); one still running or not yet posted waits silently; a completed non-success pings the owner ONCE per head and names
+      // the failing rules (letter and name only). Facts without `mergeApproval` (older fixtures) keep the old behaviour.
+      const ma = facts.mergeApproval;
+      if (ma && ma.success !== true) {
+        if (ma.readable === false) { skipped.push({ pr, reason: 'approved and green, but the merge-approval check could not be read at this head; no ready ping (fail closed)' }); continue; }
+        if (ma.state === 'pending' || ma.state === 'missing') { skipped.push({ pr, reason: `approved and green, but merge-approval is ${ma.state} at this head; no ready ping` }); continue; }
+        const rules = (ma.failedRules ?? []).length ? ` (failing: ${ma.failedRules.join(', ')})` : '';
+        pingOwner(`it is approved and green, but its merge-approval check is ${ma.state} at this head${rules}, so it is NOT ready to enqueue. Read that check for the stamp or fix it needs.`, `merge-approval is ${ma.state} at the current head`);
+        continue;
+      }
       const contest = contestedAfterApproval({ reviews, comments: facts.roleReview?.comments, headSha: head, reviewerAppLogin: facts.roleReview?.reviewerAppLogin, authorLogin: item.meta?.authorLogin });
       for (const note of contest.unparsable ?? []) notes.push({ pr, note: `contested-after-approval: ${note}; treated as no contest` });
       if (contest.contested) { skipped.push({ pr, reason: `approved at the current head, but contested after the approval (${contest.by}); no ready ping` }); continue; }
@@ -327,6 +339,11 @@ export function decideActions(items, ledger, nowMs, config = {}) {
     }
 
     if (cls === 'required-check-failed') {
+      // t/2352 (t/2191#1): a T2 PR whose failing required check is consult-hold-guard is WAITING for its consult round, not failing: no owner ping for the first CONSULT_WAIT_HOURS of the head.
+      if (item.blocker.detail?.context === 'consult-hold-guard' && tierOf(facts.body) === 'T2') {
+        const h = hoursSince(waitingSince(item), nowMs);
+        if (h !== null && h < CONSULT_WAIT_HOURS) { skipped.push({ pr, reason: `awaiting-consult: a T2 PR whose only failing required check is consult-hold-guard (${Math.round(h)} h of ${CONSULT_WAIT_HOURS} h)` }); continue; }
+      }
       // t/1927 rule 1: the same failing job(s) as main's newest completed ci.yml run is main's problem, told once to the Lead, not once per PR.
       if (failureBelongsToMain(config.main, item.failedJobs)) { mainRedPrs.push(pr); skipped.push({ pr, reason: `required check failure is main's (same failing job(s) as ${config.main.url}); the DevOps Lead gets one 'main is red' ping` }); continue; }
       if (config.main && config.main.ok === false) notes.push({ pr, note: `could not read main's newest ci.yml run (${String(config.main.reason ?? 'unknown').slice(0, 120)}); pinged per PR as before` });

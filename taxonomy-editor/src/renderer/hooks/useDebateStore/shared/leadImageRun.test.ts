@@ -59,6 +59,25 @@ describe('runLeadImagePick (t/2284)', () => {
     expect(s.state.saveDebate).not.toHaveBeenCalled();
   });
 
+  it('t/2296 item 9: a null answer is not asked again (asked is recorded before the call, not after a good answer)', async () => {
+    pick.mockResolvedValue(null);
+    const s = store();
+    await runLeadImagePick(s.get, s.set, 'd1');
+    await runLeadImagePick(s.get, s.set, 'd1');
+    expect(pick).toHaveBeenCalledTimes(1);
+  });
+
+  it('t/2296 item 9: a second run while the first call is still out does not ask again', async () => {
+    let resolve!: (v: unknown) => void;
+    pick.mockReturnValue(new Promise(r => { resolve = r; }));
+    const s = store();
+    const first = runLeadImagePick(s.get, s.set, 'd1');
+    await runLeadImagePick(s.get, s.set, 'd1');
+    expect(pick).toHaveBeenCalledTimes(1);
+    resolve(null);
+    await first;
+  });
+
   it('drops the result when another debate is open by the time it resolves', async () => {
     let resolve!: (v: unknown) => void;
     pick.mockReturnValue(new Promise(r => { resolve = r; }));

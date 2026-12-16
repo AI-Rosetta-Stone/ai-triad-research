@@ -34,7 +34,7 @@ const KEYWORDS: readonly [RegExp, ReasonCode][] = [
   [/credential|token (is )?(missing|not set)|not configured/i, 'credentials_missing'],
   [/\bmint/i, 'mint_failed'],
   [/\bclone\b|\bfetch(ing)? failed/i, 'clone_failed'],
-  [/\b40[13]\b|unauthori[sz]ed|forbidden|refused|auth/i, 'auth_refused'],
+  [/\b40[13]\b|unauthori[sz]ed|forbidden|refused|\bauth(?:entication|orization)?\b/i, 'auth_refused'],
   [/manifest|topic\.json|invalid|empty|no taxonomy|not a topic/i, 'manifest_invalid'],
   [/timed? ?out|timeout|ETIMEDOUT/i, 'timeout'],
   [/ENOENT|ECONN|EACCES|unreachable|not readable|unreadable|ENOTFOUND/i, 'store_unreachable'],
@@ -50,8 +50,13 @@ export function classifyReason(errOrText: unknown): ReasonCode {
 }
 
 export const SCRUBBED_MAX_CHARS = 300;
+/** The raw text is cut to its first line and this many characters BEFORE any pattern runs (Security p/93#477). */
+export const SCRUB_INPUT_MAX_CHARS = 4096;
 
 const RULES: readonly [RegExp, string][] = [
+  // Azure (t/2300 uses this module): a whole storage connection string, then NAMED secrets wherever they appear (a SAS query part, a key in a settings line).
+  [/\bDefaultEndpointsProtocol=[^\s'"`]*/gi, '<connection-string>'],
+  [/\b(AccountKey|SharedAccessKey|SharedAccessSignature|sig|sas|Password|pwd|Secret|ApiKey|client_secret)=[^;&\s'"`]*/gi, '$1=<redacted>'],
   // A private key block, to its end or the end of the text.
   [/-----BEGIN [A-Z ]+-----[\s\S]*?(-----END [A-Z ]+-----|$)/g, '<key>'],
   // URL userinfo and query string: https://u:tok@host/x?y -> https://host/x
@@ -76,9 +81,8 @@ const RULES: readonly [RegExp, string][] = [
  * Never put a request-supplied value in the text that goes through here.
  */
 export function scrubReason(raw: string): string {
-  let text = raw;
+  let text = raw.slice(0, SCRUB_INPUT_MAX_CHARS).split(/\r?\n/, 1)[0] ?? ''; // cut BEFORE any pattern runs: a huge or hostile message never reaches the regexes
   for (const [re, to] of RULES) text = text.replace(re, to);
-  const firstLine = text.split(/\r?\n/, 1)[0] ?? '';
-  const flat = Array.from(firstLine).filter(ch => ch.charCodeAt(0) >= 32 && ch.charCodeAt(0) !== 127).join('').trim();
+  const flat = Array.from(text).filter(ch => ch.charCodeAt(0) >= 32 && ch.charCodeAt(0) !== 127).join('').trim();
   return flat.length > SCRUBBED_MAX_CHARS ? flat.slice(0, SCRUBBED_MAX_CHARS - 1) + '…' : flat;
 }

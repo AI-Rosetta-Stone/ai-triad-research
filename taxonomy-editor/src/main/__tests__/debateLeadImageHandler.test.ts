@@ -20,7 +20,7 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock('electron', () => ({ ipcMain: { handle: (ch: string, fn: (...a: unknown[]) => unknown) => { h.handlers.set(ch, fn); } } }));
-vi.mock('../debateIO.js', () => ({ loadDebateSession: async (id: unknown) => { h.loaded.push(id); return h.session; } }));
+vi.mock('../debateIO.js', () => ({ loadDebateSession: async (id: unknown) => { h.loaded.push(id); return h.session; }, getDebatesDir: (): string => path.join(h.root, 'debates') }));
 vi.mock('../fileIO.js', () => ({ getDataRootPath: (): string => h.root }));
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: (e: { level?: string; message?: string }) => { h.recorded.push(e); } }) }));
 

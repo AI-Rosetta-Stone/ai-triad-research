@@ -44,6 +44,8 @@ export interface LeadImageTriggerDeps {
   /** The trusted write of the server-owned fields only (ServerStorage's saveServerOwnedFields), at the version the debate was read at. Rejects with `version_conflict` (409) on a lost race. */
   saveFields: (debateId: string, fields: Record<string, unknown>, expectedVersion: number) => Promise<unknown>;
   warn: (message: string) => void;
+  /** t/2286 item 4 (Security): the most picks that may run at once ON THIS PROCESS, across all users (the per-user limit alone lets many users run many at once). Absent = no site cap. */
+  maxConcurrent?: number;
   now?: () => Date;
 }
 
@@ -112,6 +114,10 @@ export function createLeadImageTrigger(deps: LeadImageTriggerDeps): LeadImageTri
         const userId = deps.userId();
         const key = `${userId}\u0000${debateId}`;
         if (running.has(key)) return;
+        if (deps.maxConcurrent !== undefined && running.size >= deps.maxConcurrent) { // nothing is charged and nothing is recorded: a later save asks again
+          deps.warn('Lead image: the site-wide limit of concurrent picks was reached; this debate is not searched now');
+          return;
+        }
         running.add(key);
         void run(debateId, userId)
           .catch((err) => { log.server.warn({ component: 'lead-image', code: codeOf(err) }, 'Lead image: the pick failed'); })

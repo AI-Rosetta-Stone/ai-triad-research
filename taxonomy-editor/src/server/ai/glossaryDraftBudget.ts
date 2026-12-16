@@ -35,6 +35,12 @@ const budget = createDailyAiBudget({
   spendPrefix: GLOSSARY_SPEND_PREFIX,
   logComponent: 'glossary-draft-budget',
   what: 'glossary AI draft',
+  errorLocation: 'glossaryDraftBudget', // the strings below are the pre-t/2293 ones, restored (t/2339)
+  logTexts: {
+    rollbackFailed: "Glossary draft: could not give an admin's count back after a refusal (the admin is charged one draft)",
+    reserveFailed: 'Glossary draft: the spend reservation failed; giving the admin count back',
+    settleFailed: 'Glossary draft: could not settle the spend reservation (the estimate stays counted until the day ends)',
+  },
   invalidInputCode: GLOSSARY_BUDGET_INVALID_INPUT,
   recordInvalidCode: GLOSSARY_BUDGET_RECORD_INVALID,
 });

@@ -473,6 +473,19 @@
       "round-titles"
     ]
   },
+  "debate.lead-image-query": {
+    "description": "One call per debate whose title queries found no lead image: 3 concrete photographable search phrases (t/2364, PI D-188, 0.1 cent cap per debate). No fallback model: if this does not resolve, no phrase pass runs.",
+    "model": "gemini-3.5-flash-lite",
+    "temperature": 0.3,
+    "maxTokens": 256,
+    "timeoutMs": 15000,
+    "jsonMode": true,
+    "messageTemplate": "{{prompt}}",
+    "tags": [
+      "debate",
+      "lead-image"
+    ]
+  },
   "claims.relation": {
     "description": "Claim-extraction spec r5 step 7 relation judge (t/1272): one taxonomy node and up to 20 numbered claims with evidence, returns the claims that are not unrelated. The SAME model as the step-6 faithfulness judge (TL t/1272#8), a different family from the extractor (checked in lib/debate/claimMapping/family.ts). The prompt is the frozen spec text in lib/debate/claimMapping/relation.ts and is passed as the system message. maxTokens includes the model's thinking tokens (t/1474: 8192 cut replies off).",
     "model": "gemini-3.1-pro-preview",

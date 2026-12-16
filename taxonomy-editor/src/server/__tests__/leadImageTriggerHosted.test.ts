@@ -35,7 +35,11 @@ vi.mock('../../../../lib/debate/leadImagePick.js', async (orig) => ({
   },
 }));
 
-import { createHostedLeadImageTrigger, LEAD_IMAGE_PICKS_PER_USER_PER_HOUR } from '../leadImageTriggerHosted.js';
+import fs from 'fs';
+import path from 'path';
+import { createHostedLeadImageTrigger, LEAD_IMAGE_PICKS_PER_USER_PER_HOUR, LEAD_IMAGE_MAX_CONCURRENT_PICKS } from '../leadImageTriggerHosted.js';
+
+const hostedSrc = fs.readFileSync(path.resolve(__dirname, '../leadImageTriggerHosted.ts'), 'utf-8');
 
 const SYNTH = { speaker: 'system', type: 'concluding', metadata: { synthesis: { cruxes: ['c'] } } };
 const flush = async () => { for (let i = 0; i < 8; i++) await new Promise<void>((r) => setImmediate(r)); };
@@ -73,6 +77,11 @@ describe('createHostedLeadImageTrigger', () => {
     createHostedLeadImageTrigger().after('d1'); await flush();
     expect(LEAD_IMAGE_PICKS_PER_USER_PER_HOUR).toBe(10);
     expect(m.rateCalls).toEqual([['lead-image-pick:alice', 10, 3_600_000]]);
+  });
+
+  it('the hosted trigger carries the site-wide cap on concurrent picks (t/2286 item 4)', () => {
+    expect(LEAD_IMAGE_MAX_CONCURRENT_PICKS).toBe(4);
+    expect(hostedSrc).toMatch(/maxConcurrent: LEAD_IMAGE_MAX_CONCURRENT_PICKS/);
   });
 
   it('over the limit, nothing is picked', async () => {

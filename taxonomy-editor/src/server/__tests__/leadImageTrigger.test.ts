@@ -153,6 +153,31 @@ describe('the guards', () => {
     expect(r.pick).toHaveBeenCalledTimes(1);
   });
 
+  it('a site-wide cap on concurrent picks (t/2286 item 4): over it, a pick is not started, nothing is charged, one WARN, and a later call after one settles runs', async () => {
+    const releases: ((r: unknown) => void)[] = [];
+    const allow = vi.fn(() => true);
+    const r = rig({ maxConcurrent: 2, allow });
+    r.pick.mockImplementation(() => new Promise((res) => { releases.push(res); }));
+    const t = createLeadImageTrigger(r.deps);
+    const ids = ['d1', 'd2', 'd3'];
+    for (const id of ids) { r.deps.userId = () => `user-${id}`; r.stored.value = dueDebate({ id }); t.after(id); await flush(); }
+    expect(r.pick).toHaveBeenCalledTimes(2);
+    expect(t.inFlight()).toBe(2);
+    expect(allow).toHaveBeenCalledTimes(2); // the third was never charged to its user
+    expect(r.warns.filter((w) => w.includes('site-wide'))).toHaveLength(1);
+    releases[0](OK_RESULT); await flush();
+    expect(t.inFlight()).toBe(1);
+    r.deps.userId = () => 'user-d3'; t.after('d3'); await flush();
+    expect(r.pick).toHaveBeenCalledTimes(3);
+  });
+
+  it('with no maxConcurrent there is no site cap (the dependency is optional)', async () => {
+    const r = rig(); r.pick.mockImplementation(() => new Promise(() => undefined));
+    const t = createLeadImageTrigger(r.deps);
+    for (const id of ['d1', 'd2', 'd3', 'd4', 'd5']) { r.deps.userId = () => `u-${id}`; t.after(id); await flush(); }
+    expect(t.inFlight()).toBe(5);
+  });
+
   it('two users, or two debates, are not blocked by each other', async () => {
     const r = rig(); const users = ['alice', 'bob']; let u = 0;
     r.deps.userId = () => users[u++ % 2];
