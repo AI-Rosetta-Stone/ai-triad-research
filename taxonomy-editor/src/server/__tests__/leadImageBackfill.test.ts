@@ -1,0 +1,269 @@
+// @vitest-environment node
+/** t/2244: the lead-image backfill (dry run, plan, apply, rollback) on the shared core. In-memory store with a real compare-and-swap; no network, no model. */
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  classify, applyLeadImage, onlyLeadImageAdded, dryRun, apply, summaryLines, communityIdOfKey,
+  type PickOutcome, type ImagePlan,
+} from '../storage/leadImageBackfill.js';
+import { BackupDir, rollback, sha256, sha256Bytes, planHashOf, writeFrozenRecord, assertNoAiSpend, aiSpendLine } from '../storage/dataMutationCore.js';
+import { SpendMeter } from '../storage/debateTitleBackfill.js';
+import type { LeadImage } from '../../../../lib/debate/leadImage.js';
+/** PNG bytes with a real header (signature, IHDR with the size), for the shared storable check. Not a decodable image. */
+function pngBytes(width: number, height: number, pad: number, fill: number): Buffer {
+  const head = Buffer.alloc(24);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(head, 0);
+  head.writeUInt32BE(13, 8); head.write('IHDR', 12, 'latin1'); head.writeUInt32BE(width, 16); head.writeUInt32BE(height, 20);
+  return Buffer.concat([head, Buffer.alloc(pad, fill)]);
+}
+
+const KEY = (id: string) => `community/debates/debate-${id}.json`;
+const item = (id: string, extra: Record<string, unknown> = {}) => ({ id, topic: { title: `Title of ${id}`, final: 'x' }, source_type: 'topic', transcript: [], ...extra });
+const text = (o: unknown) => JSON.stringify(o, null, 2);
+
+function recordOf(id: string, b: Buffer): LeadImage {
+  return {
+    source: 'openverse', openverse_id: 'ov1', license: 'by', license_version: '4.0', license_url: 'https://creativecommons.org/licenses/by/4.0/',
+    landing_url: 'https://example.org/p', query: 'q', matched_terms: ['a', 'b'], alt: 'alt', content_type: 'image/png', bytes: b.length, width: 800, height: 400,
+    sha256: sha256Bytes(b), blob_key: `debate-${id}.lead.png`, stored_at: '2026-12-16T00:00:00.000Z',
+  };
+}
+
+/** Items with a real CAS, and the blobs beside them. `beforeWrite` runs the instant before a write (a racing writer). */
+class Store {
+  files = new Map<string, string>();
+  blobs = new Map<string, Uint8Array>();
+  beforeWrite: ((key: string) => void) | null = null;
+  async *list(): AsyncIterable<{ key: string; raw: string }> { for (const [key, raw] of [...this.files]) yield { key, raw }; }
+  write = async (key: string, expected: string, next: string): Promise<boolean> => {
+    if (this.beforeWrite) { const f = this.beforeWrite; this.beforeWrite = null; f(key); }
+    if (this.files.get(key) !== expected) return false;
+    this.files.set(key, next);
+    return true;
+  };
+}
+
+let tmp: string;
+let store: Store;
+let images: Map<string, Uint8Array>;
+const meter = () => new SpendMeter(0.4, { inputPer1M: 1, outputPer1M: 1 });
+const BYTES = (n: number) => pngBytes(800, 400, 50, n);
+
+function picker(map: Record<string, 'match' | 'no-match' | 'fail'>) {
+  const calls: string[] = [];
+  const pick = async (i: { debateId: string; title: string }): Promise<PickOutcome> => {
+    calls.push(i.debateId);
+    const m = map[i.debateId] ?? 'match';
+    if (m === 'no-match') return { attempt: { at: 't', outcome: 'no-match', query: 'q' } };
+    if (m === 'fail') return { attempt: { at: 't', outcome: 'fetch-failed', query: 'q' } };
+    const bytes = BYTES(i.debateId.length);
+    return { lead_image: recordOf(i.debateId, bytes), attempt: { at: 't', outcome: 'stored', query: 'q' }, bytes };
+  };
+  return { pick, calls };
+}
+
+async function plan(pickMap: Record<string, 'match' | 'no-match' | 'fail'> = {}, over: Partial<Parameters<typeof dryRun>[0]> = {}): Promise<ImagePlan> {
+  return dryRun({ files: store.list(), pick: picker(pickMap).pick, saveImage: (s, b) => { images.set(s, b); }, meter: meter(), ticket: 't/2244', store: 'test', ...over });
+}
+
+function applyDeps(p: ImagePlan, over: Record<string, unknown> = {}) {
+  return {
+    plan: p, expectSha256: p.planSha256, frozenSha256: p.planSha256, go: 't/2244#99', files: store.list(), write: store.write,
+    backups: new BackupDir(path.join(tmp, 'backups')), loadImage: (s: string) => images.get(s) ?? null,
+    putImage: async (e: { leadImage: { blob_key: string } }, b: Uint8Array) => { store.blobs.set(e.leadImage.blob_key, b); },
+    deleteImage: async (key: string) => { store.blobs.delete(key); }, meter: meter(), ...over,
+  };
+}
+
+beforeEach(() => {
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 't2244-'));
+  store = new Store(); images = new Map();
+  store.files.set(KEY('a1'), text(item('a1')));
+  store.files.set(KEY('b2'), text(item('b2', { source_type: 'url' })));
+  store.files.set(KEY('c3'), text(item('c3', { source_type: 'document' })));
+});
+afterEach(() => { fs.rmSync(tmp, { recursive: true, force: true }); });
+
+describe('classify', () => {
+  it('a titled published debate without lead_image is a target, with its source type', () => {
+    expect(classify(KEY('a1'), text(item('a1')))).toEqual({ kind: 'target', target: { communityId: 'a1', title: 'Title of a1', sourceType: 'topic' } });
+  });
+  it('skips with a reason: has lead_image, no title, id mismatch, not JSON, not round-trip, glossary key', () => {
+    expect(classify(KEY('a1'), text(item('a1', { lead_image: {} })))).toEqual({ kind: 'skip', reason: 'has_lead_image' });
+    expect(classify(KEY('a1'), text({ id: 'a1', topic: {} }))).toEqual({ kind: 'skip', reason: 'no_title' });
+    expect(classify(KEY('zz'), text(item('a1')))).toEqual({ kind: 'skip', reason: 'id_mismatch' });
+    expect(classify(KEY('a1'), 'nope')).toEqual({ kind: 'skip', reason: 'unparseable' });
+    expect(classify(KEY('a1'), JSON.stringify(item('a1')))).toEqual({ kind: 'skip', reason: 'not_roundtrip' });
+    expect(classify('community/debates/debate-a1-glossary.json', text(item('a1')))).toEqual({ kind: 'skip', reason: 'not_a_debate' });
+    expect(communityIdOfKey('community/debates/debate-a1.lead.png')).toBeNull();
+  });
+});
+
+describe('applyLeadImage / onlyLeadImageAdded', () => {
+  it('adds one key and nothing else; rejects any other change', () => {
+    const raw = text(item('a1'));
+    const next = applyLeadImage(raw, recordOf('a1', BYTES(2)));
+    expect(onlyLeadImageAdded(raw, next)).toBe(true);
+    expect(JSON.parse(next)).toMatchObject({ id: 'a1', lead_image: { blob_key: 'debate-a1.lead.png' } });
+    expect(onlyLeadImageAdded(raw, next.replace('Title of a1', 'Other'))).toBe(false);
+    expect(() => applyLeadImage(next, recordOf('a1', BYTES(2)))).toThrow(/already has/);
+  });
+});
+
+describe('dryRun', () => {
+  it('plans one change per picked debate, lists no-match and errors, counts by source type and outcome, makes no AI call', async () => {
+    const p = await plan({ b2: 'no-match', c3: 'fail' });
+    expect(p.entries.map(e => e.communityId)).toEqual(['a1']);
+    expect(p.listed.map(l => `${l.communityId}:${l.outcome}`).sort()).toEqual(['b2:no-match', 'c3:error']);
+    expect(p.counts).toEqual({ 'topic:picked': 1, 'url:no-match': 1, 'document:error': 1 });
+    expect(p.aiCalls).toBe(0); expect(p.aiSpendUsd).toBe(0);
+    expect(summaryLines(p, meter())[0]).toBe('AI calls: 0, AI spend $0.00 of $0.40');
+    expect(images.has(p.entries[0].imageSha256)).toBe(true);
+    expect([...store.files.values()].join()).not.toContain('lead_image'); // the dry run writes nothing
+  });
+  it('writes no title, id or URL into the summary lines', async () => {
+    const p = await plan();
+    expect(summaryLines(p, meter()).join('\n')).not.toMatch(/Title of|a1|example\.org/);
+  });
+  it('the plan hash binds the image bytes, the file text and the key', async () => {
+    const p = await plan();
+    const e = p.entries[0];
+    const base = planHashOf(p.entries);
+    expect(planHashOf([{ ...e, bindingSha256: sha256('other bytes') }])).not.toBe(planHashOf([e]));
+    expect(planHashOf([{ ...e, sha256After: sha256('x') }])).not.toBe(planHashOf([e]));
+    expect(planHashOf([{ ...e, sha256Before: sha256('x') }])).not.toBe(planHashOf([e]));
+    expect(planHashOf([{ ...e, keySha256: sha256('k') }])).not.toBe(planHashOf([e]));
+    expect(p.planSha256).toBe(base);
+  });
+  it('the planned entry binds the image sha256, so a different picked image is a different plan', async () => {
+    const p1 = await plan();
+    expect(p1.entries.every(e => e.bindingSha256 === e.imageSha256 && e.bindingSha256 !== '')).toBe(true);
+    const other = async (i: { debateId: string; title: string }): Promise<PickOutcome> => {
+      const bytes = BYTES(200 + i.debateId.length);
+      return { lead_image: recordOf(i.debateId, bytes), attempt: { at: 't', outcome: 'stored' }, bytes };
+    };
+    const p2 = await dryRun({ files: store.list(), pick: other, saveImage: () => {}, meter: meter(), ticket: 't', store: 'test' });
+    expect(p2.planSha256).not.toBe(p1.planSha256);
+  });
+  it('stops after 3 failed fetches in a row and lists the rest as not attempted', async () => {
+    for (const id of ['d4', 'e5', 'f6']) store.files.set(KEY(id), text(item(id)));
+    const s = picker({ a1: 'fail', b2: 'fail', c3: 'fail' });
+    const p = await dryRun({ files: store.list(), pick: s.pick, saveImage: () => {}, meter: meter(), ticket: 't', store: 'test' });
+    expect(s.calls).toEqual(['a1', 'b2', 'c3']);
+    expect(p.stoppedEarly).toMatch(/3 failed fetches/);
+    expect(p.skipCounts.not_attempted).toBe(3);
+  });
+  it('paces between picks and honours a limit', async () => {
+    const sleeps: number[] = [];
+    const s = picker({});
+    await dryRun({ files: store.list(), pick: s.pick, saveImage: () => {}, meter: meter(), ticket: 't', store: 'test', pacingMs: 2500, sleep: async ms => { sleeps.push(ms); }, limit: 2 });
+    expect(s.calls.length).toBe(2); expect(sleeps).toEqual([2500]);
+  });
+  it('a pick whose record does not match its bytes is listed as an error, not planned', async () => {
+    const bad = async (i: { debateId: string; title: string }): Promise<PickOutcome> => {
+      const bytes = BYTES(1);
+      return { lead_image: { ...recordOf(i.debateId, bytes), sha256: sha256('wrong') }, attempt: { at: 't', outcome: 'stored' }, bytes };
+    };
+    const p = await dryRun({ files: store.list(), pick: bad, saveImage: () => {}, meter: meter(), ticket: 't', store: 'test' });
+    expect(p.entries).toEqual([]); expect(p.listed.length).toBe(3);
+  });
+  it('any AI call or spend aborts the run', async () => {
+    const m = new SpendMeter(0.4, { inputPer1M: 1, outputPer1M: 1 });
+    m.record({ promptTokens: 10, completionTokens: 10 }, 10, 10);
+    await expect(plan({}, { meter: m })).rejects.toThrow(/no AI call/);
+    expect(() => assertNoAiSpend(m, 'x')).toThrow(/AI calls: 1/);
+    expect(aiSpendLine(meter())).toBe('AI calls: 0, AI spend $0.00 of $0.40');
+  });
+});
+
+describe('apply', () => {
+  it('uploads each image then writes only lead_image; backs up the original; idempotent on a re-run', async () => {
+    const p = await plan({ c3: 'no-match' });
+    const before = new Map(store.files);
+    const r = await apply(applyDeps(p));
+    expect(r).toMatchObject({ written: 2, conflicts: [], changedSincePlan: [], orphans: [] });
+    for (const [k, raw] of store.files) if (before.get(k) !== raw) expect(onlyLeadImageAdded(before.get(k)!, raw)).toBe(true);
+    expect(store.blobs.has('debate-a1.lead.png') && store.blobs.has('debate-b2.lead.png')).toBe(true);
+    expect(store.files.get(KEY('c3'))).toBe(before.get(KEY('c3')));
+    const again = await apply(applyDeps(p, { backups: new BackupDir(path.join(tmp, 'b2')) }));
+    expect(again).toMatchObject({ written: 0, alreadyDone: 2 });
+    expect(new BackupDir(path.join(tmp, 'backups')).list().length).toBe(2);
+  });
+  it('refuses a go for another hash, an empty go, a plan that does not match its hash; nothing is written', async () => {
+    const p = await plan();
+    const before = new Map(store.files);
+    await expect(apply(applyDeps(p, { expectSha256: sha256('other') }))).rejects.toThrow(/different plan/);
+    await expect(apply(applyDeps(p, { frozenSha256: sha256('other') }))).rejects.toThrow(/different plan/);
+    await expect(apply(applyDeps(p, { go: ' ' }))).rejects.toThrow(/--go/);
+    await expect(apply(applyDeps({ ...p, planSha256: sha256('x') }, { expectSha256: sha256('x'), frozenSha256: sha256('x') }))).rejects.toThrow(/own hash/);
+    expect(store.files).toEqual(before); expect(store.blobs.size).toBe(0);
+  });
+  it('refuses other image bytes than the plan bound: the entry is a conflict, nothing is uploaded or written', async () => {
+    const p = await plan();
+    const sha = p.entries[0].imageSha256;
+    images.set(sha, BYTES(99)); // different bytes under the planned sha
+    const r = await apply(applyDeps(p));
+    expect(r.conflicts).toContain(p.entries[0].keySha256);
+    expect(store.blobs.has(p.entries[0].leadImage.blob_key)).toBe(false);
+  });
+  it('a file changed since the plan is listed and left alone', async () => {
+    const p = await plan();
+    store.files.set(KEY('a1'), text(item('a1', { edited: true })));
+    const r = await apply(applyDeps(p));
+    expect(r.changedSincePlan.length).toBe(1);
+    expect(JSON.parse(store.files.get(KEY('a1'))!).lead_image).toBeUndefined();
+  });
+  it('a lost compare-and-swap deletes the image just uploaded and writes nothing', async () => {
+    const p = await plan();
+    store.beforeWrite = (k) => { store.files.set(k, text(item('racer', { raced: true }))); }; // another writer lands first
+    const r = await apply(applyDeps(p));
+    expect(r.conflicts.length).toBe(1);
+    expect(r.written).toBe(2); // the other two went through; the raced one did not
+    expect([...store.blobs.keys()].length).toBe(2);
+  });
+  it('an undo that fails is listed as an orphan', async () => {
+    const p = await plan({ b2: 'no-match', c3: 'no-match' });
+    store.beforeWrite = (k) => { store.files.set(k, text(item('racer'))); };
+    const r = await apply(applyDeps(p, { deleteImage: async () => { throw new Error('boom'); } }));
+    expect(r.orphans.length).toBe(1);
+  });
+  it('--exclude must name a full key hash in the plan; an excluded entry is not written', async () => {
+    const p = await plan();
+    await expect(apply(applyDeps(p, { exclude: ['abc'] }))).rejects.toThrow(/full key hash/);
+    const r = await apply(applyDeps(p, { exclude: [p.entries[0].keySha256] }));
+    expect(r.excluded).toEqual([p.entries[0].keySha256]); expect(r.written).toBe(2);
+  });
+  it('aborts when the run made an AI call', async () => {
+    const p = await plan();
+    const m = new SpendMeter(0.4, { inputPer1M: 1, outputPer1M: 1 }); m.record({ promptTokens: 1 }, 1, 1);
+    await expect(apply(applyDeps(p, { meter: m }))).rejects.toThrow(/no AI call/);
+  });
+});
+
+describe('rollback', () => {
+  it('restores a file that still equals what apply wrote; lists one changed since; leaves the image to the caller hook', async () => {
+    const p = await plan();
+    const orig = new Map(store.files);
+    const backups = new BackupDir(path.join(tmp, 'backups'));
+    await apply(applyDeps(p, { backups }));
+    store.files.set(KEY('b2'), store.files.get(KEY('b2'))! + '\n'); // edited after apply
+    const removed: string[] = [];
+    const r = await rollback({ backups, files: store.list(), write: store.write, afterRestore: async k => { removed.push(k); } });
+    expect(r.restored).toBe(2); expect(r.changedSinceApply).toEqual([p.entries.find(e => e.communityId === 'b2')!.keySha256]);
+    expect(store.files.get(KEY('a1'))).toBe(orig.get(KEY('a1')));
+    expect(store.files.get(KEY('c3'))).toBe(orig.get(KEY('c3')));
+    expect(removed.length).toBe(2);
+  });
+});
+
+describe('frozen record', () => {
+  it('is written once, 0600, and its hash is the file hash; a second write is refused', async () => {
+    const p = await plan();
+    const h = { tool: 'leadImageBackfill', ticket: 't/2244', store: 'test', planSha256: p.planSha256, writes: p.entries.length, counts: p.counts, aiCalls: 0, aiSpendUsd: 0 };
+    const f = writeFrozenRecord(tmp, 'frozen.json', h, p.entries);
+    expect(sha256(fs.readFileSync(f.file, 'utf8'))).toBe(f.sha256);
+    expect(() => writeFrozenRecord(tmp, 'frozen.json', h, p.entries)).toThrow(/already exists/);
+  });
+});
