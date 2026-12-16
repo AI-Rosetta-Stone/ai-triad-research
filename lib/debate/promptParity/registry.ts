@@ -32,6 +32,7 @@ export const MODULES: Record<string, { load: () => Promise<Record<string, unknow
   'shared-helpers': { load: () => import('../prompts/shared-helpers.js'), cases: () => import('./cases/shared-helpers.js') },
   'shared-instructions': { load: () => import('../prompts/shared-instructions.js'), cases: () => import('./cases/shared-instructions.js') },
   state: { load: () => import('../prompts/state.js'), cases: () => import('./cases/state.js') },
+  roundTitles: { load: () => import('../prompts/roundTitles.js'), cases: () => import('./cases/roundTitles.js') },
   synthesis: { load: () => import('../prompts/synthesis.js'), cases: () => import('./cases/synthesis.js') },
   'topic-crux': { load: () => import('../prompts/topic-crux.js'), cases: () => import('./cases/topic-crux.js') },
   'turn-pipeline': { load: () => import('../prompts/turn-pipeline.js'), cases: () => import('./cases/turn-pipeline.js') },
