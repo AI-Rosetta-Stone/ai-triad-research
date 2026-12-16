@@ -1,0 +1,137 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/2333: the offered/cited rules of docs/ux/debate-evidence-line.md, pinned.
+
+import { describe, it, expect } from 'vitest';
+import {
+  attributionTitles, citedDocIds, countsOf, isIdLikeTitle, linkableInText, offeredDocsOf, sourcesLineText, titleInText,
+} from './sourcesOfferedCited';
+
+const BLOCK = [
+  '=== AVAILABLE SOURCE EVIDENCE ===',
+  'Factual claims from the research corpus:',
+  '  [1] "A claim."',
+  '      — "Frontier AI Auditing" (2025) → Auditing',
+  '  [2] "Another claim."',
+  '      — "ssrn 5288815" (2025)',
+  'Source document analysis:',
+  '  [3] Summary (interpretive, no quote available): a point',
+  '      — "The Autonomous Insider" (accelerationist, aligned)',
+].join('\n');
+
+const stage = (over: Record<string, unknown> = {}) => [{
+  stage: 'evidence',
+  raw_response: BLOCK,
+  work_product: {
+    facts: [{ doc_id: 'frontier-ai-auditing-2025' }, { doc_id: 'ssrn-5288815-2025' }],
+    keyPoints: [{ doc_id: 'autonomous-insider-2026' }],
+    ...over,
+  },
+}];
+
+describe('offeredDocsOf (per document, title from doc_meta, else the evidence block, else the id)', () => {
+  it('reads the quoted attribution titles of the block in order', () => {
+    expect(attributionTitles(BLOCK)).toEqual(['Frontier AI Auditing', 'ssrn 5288815', 'The Autonomous Insider']);
+  });
+
+  it('with no doc_meta, takes titles from the block and marks an id-like one', () => {
+    const docs = offeredDocsOf(stage(), undefined);
+    expect(docs.map(d => [d.docId, d.title, d.titleSource, d.idLike])).toEqual([
+      ['frontier-ai-auditing-2025', 'Frontier AI Auditing', 'evidence_block', false],
+      ['ssrn-5288815-2025', 'ssrn 5288815', 'evidence_block', true],
+      ['autonomous-insider-2026', 'The Autonomous Insider', 'evidence_block', false],
+    ]);
+  });
+
+  it('doc_meta wins, and carries the URL; a non-http URL is dropped', () => {
+    const docs = offeredDocsOf(stage(), {
+      'frontier-ai-auditing-2025': { title: 'Frontier AI Auditing: A Plan', resolved_url: 'https://example.org/p' },
+      'ssrn-5288815-2025': { title: 'Odd', resolved_url: 'javascript:alert(1)' },
+    });
+    expect(docs[0]).toMatchObject({ title: 'Frontier AI Auditing: A Plan', titleSource: 'doc_meta', url: 'https://example.org/p' });
+    expect(docs[1].url).toBeNull();
+  });
+
+  it('counts a document once however many facts it supplies', () => {
+    const docs = offeredDocsOf([{ stage: 'evidence', raw_response: '', work_product: { facts: [{ doc_id: 'a' }, { doc_id: 'a' }], keyPoints: [{ doc_id: 'a' }] } }], undefined);
+    expect(docs).toHaveLength(1);
+  });
+
+  it('when the block has a different number of attribution lines than items, no block title is trusted: the id is the title', () => {
+    const docs = offeredDocsOf(stage({ keyPoints: [{ doc_id: 'x' }, { doc_id: 'y' }] }), undefined);
+    expect(docs.every(d => d.titleSource === 'id' && d.title === d.docId && d.idLike)).toBe(true);
+  });
+
+  it('no evidence stage, or none offered: nothing (no line)', () => {
+    expect(offeredDocsOf(undefined, undefined)).toEqual([]);
+    expect(offeredDocsOf([{ stage: 'draft' }], undefined)).toEqual([]);
+    expect(sourcesLineText(countsOf([], []))).toBeNull();
+  });
+});
+
+describe('isIdLikeTitle', () => {
+  it('the id humanised, with or without the year, is id-like; a real title is not', () => {
+    expect(isIdLikeTitle('ssrn 5288815', 'ssrn-5288815-2025')).toBe(true);
+    expect(isIdLikeTitle('ssrn-5288815-2025', 'ssrn-5288815-2025')).toBe(true);
+    expect(isIdLikeTitle('Frontier AI Auditing', 'frontier-ai-auditing-2025')).toBe(false);
+  });
+});
+
+describe('titleInText (cited by title)', () => {
+  it('is case-insensitive and whole-word', () => {
+    expect(titleInText('Frontier AI Auditing', "The paper 'frontier ai auditing' warns")).toBe(true);
+    expect(titleInText('Frontier AI Auditing', 'Frontier AI Auditings differ')).toBe(false);
+    expect(titleInText('Safety Case', 'a Safety Cases list')).toBe(false);
+  });
+  it('treats regex metacharacters in a title literally', () => {
+    expect(titleInText('AI (and) Law [2026]', 'see AI (and) Law [2026] here')).toBe(true);
+    expect(titleInText('A+B tests.', 'the A+B tests. result')).toBe(true);
+    expect(titleInText('A+B tests.', 'the AAB tests result')).toBe(false);
+  });
+  it('a markdown link target is not prose; its text is', () => {
+    expect(titleInText('Frontier AI Auditing', 'see [other](https://x.org/Frontier AI Auditing)')).toBe(false);
+    expect(titleInText('Frontier AI Auditing', 'see [Frontier AI Auditing](https://x.org/p)')).toBe(true);
+  });
+  it('a title under 5 characters never matches', () => {
+    expect(titleInText('Risk', 'the Risk report')).toBe(false);
+  });
+});
+
+describe('linkableInText (Design 2b: ordinary words do not become buttons)', () => {
+  it('a bare multi-word title, or a bare title of 12+ characters, is linkable', () => {
+    expect(linkableInText('Frontier AI Auditing', 'the Frontier AI Auditing paper')).toBe(true);
+    expect(linkableInText('Interpretability', 'the Interpretability paper')).toBe(true);
+  });
+  it('a one-word title under 12 characters is linkable only inside quotes', () => {
+    expect(linkableInText('Governance', 'good Governance matters')).toBe(false);
+    expect(linkableInText('Governance', "the paper 'Governance' says")).toBe(true);
+    expect(linkableInText('Safety', 'safety first')).toBe(false);
+  });
+  it('whole word still applies', () => {
+    expect(linkableInText('Frontier AI Auditing', 'Frontier AI Auditingx')).toBe(false);
+  });
+});
+
+describe('citedDocIds', () => {
+  const offered = offeredDocsOf(stage(), undefined);
+  it("the engine's own record wins when the entry has one", () => {
+    const sd = stage({ evidence_utilization: { cited_docs: [{ doc_id: 'ssrn-5288815-2025' }] } });
+    expect(citedDocIds(offered, 'Frontier AI Auditing is named here', sd)).toEqual(['ssrn-5288815-2025']);
+  });
+  it('without a record, a title in the text counts; a paraphrase does not', () => {
+    expect(citedDocIds(offered, "The paper 'Frontier AI Auditing' warns", stage())).toEqual(['frontier-ai-auditing-2025']);
+    expect(citedDocIds(offered, 'A paper on auditing frontier models warns', stage())).toEqual([]);
+  });
+  it('two documents with the same title are both counted', () => {
+    const dup = offeredDocsOf([{ stage: 'evidence', raw_response: '', work_product: { facts: [{ doc_id: 'a' }, { doc_id: 'b' }], keyPoints: [] } }], { a: { title: 'Same Title Here' }, b: { title: 'Same Title Here' } });
+    expect(citedDocIds(dup, 'as Same Title Here shows', undefined)).toEqual(['a', 'b']);
+  });
+});
+
+describe('sourcesLineText', () => {
+  it('reads offered and cited, and "none cited" for zero', () => {
+    expect(sourcesLineText({ offered: 5, cited: 2 })).toBe('Sources: 5 offered, 2 cited');
+    expect(sourcesLineText({ offered: 5, cited: 0 })).toBe('Sources: 5 offered, none cited');
+  });
+});

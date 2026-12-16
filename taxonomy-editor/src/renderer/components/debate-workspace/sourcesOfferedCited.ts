@@ -1,0 +1,129 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/2333 (docs/ux/debate-evidence-line.md): which source documents a statement's debater was OFFERED and which the statement CITES, from the data the
+// saved debate carries. One pure module, so the statement line, the Sources panel and the in-text title links cannot disagree.
+//   offered: the evidence stage's work_product (facts, keyPoints), per DOCUMENT (never per fact).
+//   title:   session.doc_meta, else the quoted attribution line in the evidence stage's raw_response, else the document id (what the model saw).
+//   cited:   the engine's own verdict (work_product.evidence_utilization.cited_docs) when the entry has it, else the document's title in the statement text.
+
+export interface DocMetaLike { title?: string; resolved_url?: string | null }
+
+export type TitleSource = 'doc_meta' | 'evidence_block' | 'id';
+
+export interface OfferedDoc {
+  docId: string;
+  title: string;
+  titleSource: TitleSource;
+  /** A title that is only the document id in other clothes (the model was given the id): shown with 'title not recorded', never linked in running text. */
+  idLike: boolean;
+  url: string | null;
+}
+
+interface StageLike { stage?: string; raw_response?: string; work_product?: Record<string, unknown> | null }
+
+const normalise = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+/** The title is the id again: equal to it after normalising, or a short humanised id with a long number in it ('ssrn 5288815' for 'ssrn-5288815-2025', the year dropped).
+ *  A prefix test alone is wrong: 'Frontier AI Auditing' is a prefix of its own slug 'frontier-ai-auditing-2025' and is a real title. */
+export function isIdLikeTitle(title: string, docId: string): boolean {
+  const t = normalise(title);
+  const i = normalise(docId);
+  if (!t) return true;
+  if (t === i) return true;
+  const words = t.split(' ');
+  return words.length <= 3 && words.some(w => /^\d{4,}$/.test(w)) && i.startsWith(t);
+}
+
+/** The quoted titles of the attribution lines (`      — "Title" (...)`) in the evidence block, in order: facts first, then key points, one line per item. */
+export function attributionTitles(rawResponse: string | undefined): string[] {
+  if (!rawResponse) return [];
+  const titles: string[] = [];
+  for (const line of rawResponse.split('\n')) {
+    const m = /^\s+— "(.+)"/.exec(line);
+    if (m) titles.push(m[1]);
+  }
+  return titles;
+}
+
+function docIdsOf(wp: Record<string, unknown>): string[] {
+  const items = [...((wp.facts as Array<{ doc_id?: string }> | undefined) ?? []), ...((wp.keyPoints as Array<{ doc_id?: string }> | undefined) ?? [])];
+  return items.map(i => i.doc_id ?? '');
+}
+
+/** The documents this entry's debater was offered, one per document, in first-offered order. Empty when the entry has no evidence stage. */
+export function offeredDocsOf(stageDiagnostics: readonly StageLike[] | undefined, docMeta: Readonly<Record<string, DocMetaLike | string>> | undefined): OfferedDoc[] {
+  const stage = stageDiagnostics?.find(s => s.stage === 'evidence');
+  const wp = stage?.work_product;
+  if (!wp) return [];
+  const ids = docIdsOf(wp);
+  const blockTitles = attributionTitles(stage?.raw_response);
+  // The block lists one attribution per item; when the counts differ the order cannot be trusted, so no block title is used.
+  const blockUsable = blockTitles.length === ids.length;
+  const out = new Map<string, OfferedDoc>();
+  ids.forEach((docId, index) => {
+    if (!docId || out.has(docId)) return;
+    const entry = docMeta?.[docId];
+    const meta: DocMetaLike | undefined = typeof entry === 'string' ? { title: entry } : entry;
+    const url = meta?.resolved_url && /^https?:\/\//i.test(meta.resolved_url) ? meta.resolved_url : null;
+    if (meta?.title) {
+      out.set(docId, { docId, title: meta.title, titleSource: 'doc_meta', idLike: isIdLikeTitle(meta.title, docId), url });
+      return;
+    }
+    const fromBlock = blockUsable ? blockTitles[index] : undefined;
+    if (fromBlock) {
+      out.set(docId, { docId, title: fromBlock, titleSource: 'evidence_block', idLike: isIdLikeTitle(fromBlock, docId), url });
+      return;
+    }
+    out.set(docId, { docId, title: docId, titleSource: 'id', idLike: true, url });
+  });
+  return [...out.values()];
+}
+
+/** Markdown links reduced to their text, so a link target is never matched as prose. */
+const stripLinks = (text: string): string => text.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1');
+
+const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const WORD = '[\\p{L}\\p{N}]';
+
+/** A title appears in the text: case-insensitive, whole-word (no letter or digit touching either end). Titles under 5 characters never match. */
+export function titleInText(title: string, text: string): boolean {
+  if (title.trim().length < 5) return false;
+  const re = new RegExp(`(?<!${WORD})${escapeRe(title.trim())}(?!${WORD})`, 'iu');
+  return re.test(stripLinks(text));
+}
+
+/** A title a running-text link may attach to: not id-like; two or more words or 12+ characters bare; a shorter or one-word title only inside quotes (Design, 2b). */
+export function linkableInText(title: string, text: string): boolean {
+  const t = title.trim();
+  if (t.length < 5) return false;
+  const bareOk = t.split(/\s+/).length >= 2 || t.length >= 12;
+  if (bareOk) return titleInText(t, text);
+  const quoted = new RegExp(`(["'‘“])${escapeRe(t)}(["'’”])`, 'iu');
+  return quoted.test(stripLinks(text));
+}
+
+interface UtilizationLike { cited_docs?: Array<{ doc_id?: string }> }
+
+/** The ids of the offered documents the statement cites. The engine's own record wins when the entry has one; otherwise a title in the text counts. */
+export function citedDocIds(offered: readonly OfferedDoc[], statement: string, stageDiagnostics?: readonly StageLike[]): string[] {
+  const util = stageDiagnostics?.find(s => s.stage === 'evidence')?.work_product?.evidence_utilization as UtilizationLike | undefined;
+  if (util && Array.isArray(util.cited_docs)) {
+    const recorded = new Set(util.cited_docs.map(c => c.doc_id).filter((x): x is string => !!x));
+    return offered.filter(d => recorded.has(d.docId)).map(d => d.docId);
+  }
+  return offered.filter(d => titleInText(d.title, statement)).map(d => d.docId);
+}
+
+export interface SourcesCount { offered: number; cited: number }
+
+export function countsOf(offered: readonly OfferedDoc[], citedIds: readonly string[]): SourcesCount {
+  return { offered: offered.length, cited: citedIds.length };
+}
+
+/** `Sources: 5 offered, 2 cited` (none cited: `Sources: 5 offered, none cited`). Null when nothing was offered: no line, no '0 offered'. */
+export function sourcesLineText({ offered, cited }: SourcesCount): string | null {
+  if (offered === 0) return null;
+  return `Sources: ${offered} offered, ${cited === 0 ? 'none' : cited} cited`;
+}
