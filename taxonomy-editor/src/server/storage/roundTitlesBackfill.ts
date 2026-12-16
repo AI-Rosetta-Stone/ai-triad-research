@@ -1,0 +1,244 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+/**
+ * t/2291: the round-titles backfill of PUBLISHED community debates (t/2288; PI D-183 (a): $0.60 of the one $1.00 for both backfills).
+ * Pure logic over injected reads and a model call, on the shared core (dataMutationCore.ts); the CLI wires the community store and the model.
+ *
+ * A published debate with a concluding entry and NO `round_titles` is a target. Debates that already have `round_titles` are skipped and counted separately (never
+ * overwritten). A debate whose recorded `round_titles_attempt` is `failed` is re-run (TL t/2291#4) and counted separately; any other recorded attempt is final.
+ * The dry run makes the real model calls with `runRoundTitles` (Debate Engine's generator, used as is), behind a spend meter that refuses a call whose worst case
+ * would pass the cap. Only a `stored` result is planned: the item gains `round_titles` and `round_titles_attempt` (a replaced `failed` attempt keeps its place) and nothing
+ * else changes (`onlyRoundTitlesChanged`). A result that is not stored (failed, skipped, no usable title) is LISTED, never written, so a later run tries it again.
+ * The plan hash binds the titles (`bindingSha256` = sha256 of the round_titles JSON). Apply makes no model call and asserts that.
+ */
+
+import { ActionableError } from '../../../../lib/debate/errors.js';
+import { roundCycles } from '../../../../lib/debate/roundCycles.js';
+import { runRoundTitles, type RoundTitles, type RoundTitlesAttempt, type RoundTitleEntry, ROUND_TITLE_MAX_CHARS } from '../../../../lib/debate/roundTitles.js';
+import {
+  sha256, planHashOf, assertNoAiSpend, assertAiSpendWithinCap, aiSpendLine, applyEntries,
+  type CorePlanEntry, type SpendReading, type BackupDir, type CoreApplyResult,
+} from './dataMutationCore.js';
+import { parseRoundTrippable, communityIdOfKey, type SourceType } from './leadImageBackfill.js';
+
+function fail(problem: string): never {
+  throw new ActionableError({ goal: 'Backfill community round titles', problem, location: 'server/storage/roundTitlesBackfill.ts', nextSteps: ['Nothing was written. Fix the input and run again.'] });
+}
+
+export type SkipReason = 'unparseable' | 'not_roundtrip' | 'not_a_debate' | 'id_mismatch' | 'has_round_titles' | 'attempt_final' | 'no_concluding';
+
+export interface TitleTarget { communityId: string; topic: string; transcript: RoundTitleEntry[]; sourceType: SourceType; retryOfFailed: boolean }
+export type Classification = { kind: 'target'; target: TitleTarget } | { kind: 'skip'; reason: SkipReason };
+
+const asObject = (v: unknown): Record<string, unknown> | null => (v !== null && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : null);
+
+export function classify(key: string, raw: string): Classification {
+  const parsed = parseRoundTrippable(raw);
+  if (!parsed) {
+    try { JSON.parse(raw.replace(/^﻿/, '')); } catch { /* telemetry — silent by design: counted as 'unparseable' */ return { kind: 'skip', reason: 'unparseable' }; }
+    return { kind: 'skip', reason: 'not_roundtrip' };
+  }
+  return classifyParsed(communityIdOfKey(key), parsed.data);
+}
+
+/** The skip reason for an item that parsed: not this debate's own file, titles or a final attempt already there, or nothing concluded to title. */
+function skipReasonOf(id: string | null, d: Record<string, unknown>, attempt: Record<string, unknown> | null, transcript: RoundTitleEntry[]): SkipReason | null {
+  if (typeof d.id !== 'string' || d.id === '' || id === null) return 'not_a_debate';
+  if (d.id !== id) return 'id_mismatch';
+  if (d.round_titles) return 'has_round_titles';
+  if (attempt && attempt.outcome !== 'failed') return 'attempt_final';
+  return transcript.some(e => (e as { type?: unknown }).type === 'concluding') ? null : 'no_concluding';
+}
+
+function classifyParsed(id: string | null, d: Record<string, unknown>): Classification {
+  const attempt = asObject(d.round_titles_attempt);
+  const transcript = Array.isArray(d.transcript) ? d.transcript as RoundTitleEntry[] : [];
+  const reason = skipReasonOf(id, d, attempt, transcript);
+  if (reason !== null || id === null) return { kind: 'skip', reason: reason ?? 'not_a_debate' };
+  const st = d.source_type;
+  const topic = asObject(d.topic);
+  return { kind: 'target', target: {
+    communityId: id, transcript, retryOfFailed: attempt !== null,
+    topic: typeof topic?.final === 'string' ? topic.final : '',
+    sourceType: st === 'url' || st === 'document' || st === 'topic' ? st : 'other',
+  } };
+}
+
+/** What the plan binds: the sha256 of the round_titles JSON, so a different title or round is a different plan. */
+export const titlesHashOf = (t: RoundTitles): string => sha256(JSON.stringify(t));
+
+/** The item with `round_titles` and `round_titles_attempt` set as its last keys and nothing else changed, in the item's own serialization. */
+export function applyRoundTitles(raw: string, titles: RoundTitles, attempt: RoundTitlesAttempt): string {
+  const parsed = parseRoundTrippable(raw);
+  if (!parsed) fail('applyRoundTitles: the file does not round-trip through the standard serializer');
+  if (parsed.data.round_titles) fail('applyRoundTitles: the item already has round_titles');
+  const { round_titles: _t, round_titles_attempt: _a, ...rest } = parsed.data;
+  void _t; void _a;
+  return parsed.ser.bom + JSON.stringify({ ...rest, round_titles: titles, round_titles_attempt: attempt }, null, 2) + (parsed.ser.trailingNewline ? '\n' : '');
+}
+
+/** True when `after` is `before` with `round_titles` added and `round_titles_attempt` set or replaced, and every other key equal and in order. */
+export function onlyRoundTitlesChanged(before: string, after: string): boolean {
+  const a = parseRoundTrippable(before);
+  const b = parseRoundTrippable(after);
+  if (!a || !b || a.data.round_titles !== undefined || b.data.round_titles === undefined || b.data.round_titles_attempt === undefined) return false;
+  const strip = (o: Record<string, unknown>): string => { const { round_titles: _t, round_titles_attempt: _a, ...rest } = o; void _t; void _a; return JSON.stringify(rest); };
+  return strip(a.data) === strip(b.data);
+}
+
+// ── The plan ──
+
+export interface TitlesPlanEntry extends CorePlanEntry {
+  communityId: string;
+  sourceType: SourceType;
+  /** True when the item had a `failed` attempt that this run replaces. */
+  retryOfFailed: boolean;
+  roundTitles: RoundTitles;
+  attempt: RoundTitlesAttempt;
+}
+
+export interface ListedEntry { keySha256: string; communityId: string; outcome: string; reason: string }
+
+export interface TitlesPlan {
+  ticket: string;
+  store: string;
+  entries: TitlesPlanEntry[];
+  /** Not stored (failed, skipped, no usable title, not attempted): listed, never written. */
+  listed: ListedEntry[];
+  skipCounts: Record<string, number>;
+  /** `<sourceType>:<stored|outcome>` -> count. */
+  counts: Record<string, number>;
+  /** Targets by kind: first-time and re-runs of a failed attempt. */
+  targets: { fresh: number; retryOfFailed: number };
+  aiCalls: number;
+  aiSpendUsd: number;
+  stoppedEarly?: string;
+  planSha256: string;
+}
+
+export interface TitlesModel {
+  /** The usage's model; undefined when it did not resolve (the generator then records 'disabled'). */
+  model: string | undefined;
+  pricing: { inputPer1M: number; outputPer1M: number } | undefined;
+  maxTokens: number;
+}
+
+export interface DryRunDeps {
+  files: AsyncIterable<{ key: string; raw: string }>;
+  model: TitlesModel;
+  /** One model call, already behind the spend meter (meteredGenerate); throws when the meter refuses it. */
+  generate: (prompt: string) => Promise<{ text: string; model?: string }>;
+  /** True once the meter refused a call: the run stops and lists the rest as not attempted. */
+  meterStopped: () => boolean;
+  meter: SpendReading;
+  ticket: string;
+  store: string;
+  now?: () => Date;
+  limit?: number;
+}
+
+const bump = (m: Record<string, number>, k: string): void => { m[k] = (m[k] ?? 0) + 1; };
+
+type One = { kind: 'entry'; entry: TitlesPlanEntry } | { kind: 'listed'; listed: ListedEntry };
+
+async function planOne(deps: DryRunDeps, f: { key: string; raw: string }, t: TitleTarget): Promise<One> {
+  const keySha256 = sha256(f.key);
+  const res = await runRoundTitles({
+    topic: t.topic, transcript: t.transcript, model: deps.model.model, pricing: deps.model.pricing, maxTokens: deps.model.maxTokens,
+    generate: deps.generate, warn: () => { /* the plan lists every outcome with its reason */ }, ...(deps.now ? { now: deps.now } : {}),
+  });
+  const attempt = res.round_titles_attempt;
+  if (attempt.outcome !== 'stored' || !res.round_titles) {
+    return { kind: 'listed', listed: { keySha256, communityId: t.communityId, outcome: attempt.outcome, reason: attempt.reason ?? attempt.outcome } };
+  }
+  const after = applyRoundTitles(f.raw, res.round_titles, attempt);
+  if (!onlyRoundTitlesChanged(f.raw, after)) return { kind: 'listed', listed: { keySha256, communityId: t.communityId, outcome: 'error', reason: 'the change is more than the round titles' } };
+  return { kind: 'entry', entry: {
+    keySha256, sha256Before: sha256(f.raw), sha256After: sha256(after), bindingSha256: titlesHashOf(res.round_titles),
+    communityId: t.communityId, sourceType: t.sourceType, retryOfFailed: t.retryOfFailed, roundTitles: res.round_titles, attempt,
+  } };
+}
+
+export async function dryRun(deps: DryRunDeps): Promise<TitlesPlan> {
+  const entries: TitlesPlanEntry[] = [];
+  const listed: ListedEntry[] = [];
+  const skipCounts: Record<string, number> = {};
+  const counts: Record<string, number> = {};
+  const targets = { fresh: 0, retryOfFailed: 0 };
+  let attempted = 0;
+  let stoppedEarly: string | undefined;
+  for await (const f of deps.files) {
+    const c = classify(f.key, f.raw);
+    if (c.kind === 'skip') { bump(skipCounts, c.reason); continue; }
+    targets[c.target.retryOfFailed ? 'retryOfFailed' : 'fresh']++;
+    if (stoppedEarly !== undefined || (deps.limit !== undefined && attempted >= deps.limit)) { bump(skipCounts, 'not_attempted'); continue; }
+    attempted++;
+    const one = await planOne(deps, f, c.target);
+    if (one.kind === 'entry') { entries.push(one.entry); bump(counts, `${c.target.sourceType}:stored`); } else { listed.push(one.listed); bump(counts, `${c.target.sourceType}:${one.listed.outcome}`); }
+    if (deps.meterStopped()) stoppedEarly = `the $${deps.meter.cap.toFixed(2)} round-titles share would be passed by the next call: the rest were not attempted`;
+  }
+  assertAiSpendWithinCap(deps.meter, 'round titles dry run');
+  return {
+    ticket: deps.ticket, store: deps.store, entries, listed, skipCounts, counts, targets, aiCalls: deps.meter.callCount, aiSpendUsd: deps.meter.spent,
+    ...(stoppedEarly ? { stoppedEarly } : {}), planSha256: planHashOf(entries),
+  };
+}
+
+/** The lines the dry run prints (counts only; no title, id or topic). */
+export function summaryLines(plan: TitlesPlan, meter: SpendReading): string[] {
+  const lines = [
+    aiSpendLine(meter), `planSha256 ${plan.planSha256}`, `writes ${plan.entries.length}`,
+    `targets: first-time ${plan.targets.fresh}, re-run of a failed attempt ${plan.targets.retryOfFailed}`, `listed, not written: ${plan.listed.length}`,
+  ];
+  for (const k of Object.keys(plan.counts).sort()) lines.push(`${k} ${plan.counts[k]}`);
+  for (const k of Object.keys(plan.skipCounts).sort()) lines.push(`skipped ${k} ${plan.skipCounts[k]}`);
+  if (plan.stoppedEarly) lines.push(`STOPPED EARLY: ${plan.stoppedEarly}`);
+  return lines;
+}
+
+// ── Apply ──
+
+export interface ApplyDeps {
+  plan: TitlesPlan;
+  expectSha256: string;
+  frozenSha256: string;
+  go: string;
+  exclude?: readonly string[];
+  /** A canary: apply only these entries of the plan (full key hashes). */
+  only?: readonly string[];
+  files: AsyncIterable<{ key: string; raw: string }>;
+  /** Writes `next` over the item only if it still equals `expectedRaw` (compare and swap); false on a conflict. */
+  write: (key: string, expectedRaw: string, next: string) => Promise<boolean>;
+  backups: BackupDir;
+  meter: SpendReading;
+}
+
+/** An entry's titles must be the ones the plan hash binds, short, and for rounds this very debate has (an edited plan file or a changed transcript fails here). */
+export function assertEntryBindsTitles(e: TitlesPlanEntry, current: string): void {
+  if (titlesHashOf(e.roundTitles) !== e.bindingSha256) fail('apply: the planned titles do not match the signed hash');
+  const parsed = parseRoundTrippable(current);
+  const transcript = parsed && Array.isArray(parsed.data.transcript) ? parsed.data.transcript as RoundTitleEntry[] : null;
+  if (!transcript) fail('apply: the item has no transcript');
+  const starts = new Map(roundCycles(transcript).map(r => [r.entryId, r.round]));
+  for (const i of e.roundTitles.items) {
+    if (typeof i.title !== 'string' || i.title === '' || i.title.length > ROUND_TITLE_MAX_CHARS) fail('apply: a planned round title is empty or over the length limit');
+    if (starts.get(i.entry_id) !== i.round) fail('apply: a planned round is not a round of this debate\'s transcript');
+  }
+}
+
+export async function apply(deps: ApplyDeps): Promise<CoreApplyResult> {
+  assertNoAiSpend(deps.meter, 'round titles apply (before)');
+  const res = await applyEntries<TitlesPlanEntry>({
+    entries: deps.plan.entries, planSha256: deps.plan.planSha256, expectSha256: deps.expectSha256, frozenSha256: deps.frozenSha256, go: deps.go,
+    ...(deps.exclude ? { exclude: deps.exclude } : {}), ...(deps.only ? { only: deps.only } : {}), files: deps.files, write: deps.write, backups: deps.backups,
+    prepare: async (e, current) => {
+      assertEntryBindsTitles(e, current);
+      const next = applyRoundTitles(current, e.roundTitles, e.attempt);
+      if (!onlyRoundTitlesChanged(current, next)) fail('apply: the change is more than the round titles');
+      return next;
+    },
+  });
+  assertNoAiSpend(deps.meter, 'round titles apply (after)');
+  return res;
+}
