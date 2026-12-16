@@ -435,6 +435,7 @@ const serverCtx: ServerCtx = {
   broadcastEvent,
   emitToUser,
   topic: topicResolver,
+  defaultTopicId: topicRegistry.defaultId,
 };
 
 // Client IP for rate limiting (M7): the rightmost X-Forwarded-For entry when the
