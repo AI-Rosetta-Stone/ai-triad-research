@@ -12,7 +12,11 @@
 #>
 
 BeforeAll {
+    # t/2238, t/2241: point the data root at a throwaway directory BEFORE anything else, and prove it after the import (a mock that does not take must not reach real data).
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')
+    $script:IsoRoot = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
+    Assert-DataRootIsolated -Root $script:IsoRoot
     function script:New-Dir { $d = Join-Path ([System.IO.Path]::GetTempPath()) "tdchar-$([guid]::NewGuid().ToString('N').Substring(0,8))"; New-Item -ItemType Directory -Path $d -Force | Out-Null; $d }
     function script:Write-Json([string]$Dir, [string]$Name, [string]$Text) { [System.IO.File]::WriteAllText((Join-Path $Dir $Name), $Text, [System.Text.UTF8Encoding]::new($false)) }
     function script:New-MixedDir {
@@ -27,6 +31,10 @@ BeforeAll {
         script:Write-Json $d 'ignored.txt' 'not json'
         $d
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }
 
 Describe 'Test-TaxonomyDir characterisation (t/2075 step 2)' -Tag 'unit' {

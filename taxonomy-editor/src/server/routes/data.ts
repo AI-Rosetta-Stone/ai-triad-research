@@ -60,6 +60,21 @@ export function registerDataRoutes(r: Router, ctx: ServerCtx): void {
       error(res, String(notLocal), 409, notLocal, { code: 'SET_ROOT_NOT_SUPPORTED_ON_HOSTED' });
       return;
     }
+    // t/2169 C1a (TL p/16#1134, ruling (b)): the data root this route changes is PROCESS-wide (process.env.AI_TRIAD_DATA_ROOT, read by about
+    // 65 sites), so it cannot be right for two topics: refuse it whenever the site serves more than one. With one topic nothing changes; the
+    // write moves into the topic's registry entry together with the readers (C1b), not before.
+    if (ctx.topic.registry.ids().length > 1) {
+      const multi = new ActionableError({
+        goal: 'Re-point the data root of this process to a different local directory',
+        problem: 'This site serves more than one topic, and the data root is one process-wide setting: changing it would move every topic at once',
+        location: 'server/routes/data.ts → POST /api/data/set-root',
+        nextSteps: ['Change the data root of one topic in the topic list of the site (SITE_TOPICS) and restart.'],
+      });
+      log.server.warn({ component: 'data-set-root' }, 'set-root refused: more than one topic is served (t/2169)');
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'data-set-root', level: 'warn', message: multi.message, error: { name: multi.name, message: multi.message, stack: multi.stack } });
+      error(res, String(multi), 409, multi, { code: 'SET_ROOT_REFUSED_MULTI_TOPIC' });
+      return;
+    }
     const { newRoot } = body as { newRoot: string };
     try {
       if (!fs.existsSync(newRoot)) {
