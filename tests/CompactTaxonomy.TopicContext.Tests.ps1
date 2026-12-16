@@ -101,3 +101,14 @@ Describe 'the compact taxonomy listing (t/1973 slice 15)' -Tag 'unit' {
         $r | Should -BeLike '*--- Skeptic ---*skp-1*'
     }
 }
+
+Describe 'Get-TopicTaxonomyFileTitleMap (t/1973 slice 15)' -Tag 'unit' {
+    It 'maps each camp file to its label, then the situations file to Situations; a camp without a file is left out' {
+        $r = InModuleScope AITriad { Get-TopicTaxonomyFileTitleMap -Manifest @{ camps = @(@{ taxonomyFile = 'a.json'; label = 'Alpha' }, @{ label = 'NoFile' }, @{ taxonomyFile = 'b.json'; label = 'Beta' }); situations = @{ file = 's.json' } } }
+        @($r.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) | Should -Be @('a.json=Alpha', 'b.json=Beta', 's.json=Situations')
+    }
+    It 'without a situations file there is no Situations entry' {
+        $r = InModuleScope AITriad { Get-TopicTaxonomyFileTitleMap -Manifest @{ camps = @(@{ taxonomyFile = 'a.json'; label = 'Alpha' }) } }
+        @($r.Keys) | Should -Be @('a.json')
+    }
+}

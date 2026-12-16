@@ -4,9 +4,9 @@
   "function": "Build-CompactTaxonomy",
   "qname": "Build-CompactTaxonomy",
   "startLine": 601,
-  "endLine": 640,
-  "cc": 10,
-  "targetCc": 10,
+  "endLine": 635,
+  "cc": 6,
+  "targetCc": 6,
   "characterizationTest": null,
   "ticket": "t/1973",
   "issue": 1,
@@ -23,8 +23,13 @@
     },
     {
       "function": "Finalize-Summary",
-      "startLine": 819,
+      "startLine": 814,
       "cc": 10
+    },
+    {
+      "function": "Get-ChunkTaxonomyContext",
+      "startLine": 213,
+      "cc": 9
     },
     {
       "function": "Invoke-ChunkExtraction",
@@ -37,19 +42,24 @@
       "cc": 9
     },
     {
-      "function": "Get-ChunkTaxonomyContext",
-      "startLine": 213,
-      "cc": 9
-    },
-    {
       "function": "Resolve-Stance",
-      "startLine": 715,
+      "startLine": 710,
       "cc": 7
     },
     {
       "function": "Invoke-FinalizeVerbatimGrounding",
-      "startLine": 764,
+      "startLine": 759,
       "cc": 6
+    },
+    {
+      "function": "Get-ChunkedSummaryParameters",
+      "startLine": 164,
+      "cc": 5
+    },
+    {
+      "function": "Parse-AIResponse",
+      "startLine": 656,
+      "cc": 5
     },
     {
       "function": "Add-ChunkExtractionStats",
@@ -58,23 +68,8 @@
     },
     {
       "function": "Get-FinalizeClaimsAndConcepts",
-      "startLine": 791,
+      "startLine": 786,
       "cc": 5
-    },
-    {
-      "function": "Parse-AIResponse",
-      "startLine": 661,
-      "cc": 5
-    },
-    {
-      "function": "Get-ChunkedSummaryParameters",
-      "startLine": 164,
-      "cc": 5
-    },
-    {
-      "function": "Build-DocHeader",
-      "startLine": 642,
-      "cc": 4
     },
     {
       "function": "Get-ChunkRagQueryBatch",
@@ -82,8 +77,13 @@
       "cc": 4
     },
     {
+      "function": "Build-DocHeader",
+      "startLine": 637,
+      "cc": 4
+    },
+    {
       "function": "Get-FinalizeSnapshotText",
-      "startLine": 736,
+      "startLine": 731,
       "cc": 4
     },
     {
@@ -98,17 +98,17 @@
     },
     {
       "function": "Get-FinalizeZeroKeyPointNote",
-      "startLine": 800,
-      "cc": 3
-    },
-    {
-      "function": "Invoke-FinalizeNumericGrounding",
-      "startLine": 749,
+      "startLine": 795,
       "cc": 3
     },
     {
       "function": "Write-ChunkPointsLine",
       "startLine": 265,
+      "cc": 3
+    },
+    {
+      "function": "Invoke-FinalizeNumericGrounding",
+      "startLine": 744,
       "cc": 3
     },
     {

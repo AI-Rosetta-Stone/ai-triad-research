@@ -1,0 +1,96 @@
+{
+  "id": "g1973s15-Get-TopicTaxonomyFileTitleMap",
+  "file": "scripts/AITriad/Private/TopicManifest.ps1",
+  "function": "Get-TopicTaxonomyFileTitleMap",
+  "qname": "Get-TopicTaxonomyFileTitleMap",
+  "startLine": 366,
+  "endLine": 388,
+  "cc": 6,
+  "targetCc": 6,
+  "characterizationTest": null,
+  "ticket": "t/1973",
+  "issue": 1,
+  "fileBaseline": [
+    {
+      "function": "Get-AITriadTopicManifestForRead",
+      "startLine": 253,
+      "cc": 10
+    },
+    {
+      "function": "Read-TopicManifest",
+      "startLine": 55,
+      "cc": 9
+    },
+    {
+      "function": "Get-TopicPovFileMap",
+      "startLine": 167,
+      "cc": 9
+    },
+    {
+      "function": "Get-TopicNodePrefixMap",
+      "startLine": 214,
+      "cc": 9
+    },
+    {
+      "function": "Get-TopicPovFileMapForRead",
+      "startLine": 340,
+      "cc": 8
+    },
+    {
+      "function": "Get-TopicFileByPrefix",
+      "startLine": 313,
+      "cc": 6
+    },
+    {
+      "function": "Get-TopicTaxonomyFileList",
+      "startLine": 297,
+      "cc": 6
+    },
+    {
+      "function": "Write-TopicReadWarning",
+      "startLine": 137,
+      "cc": 4
+    },
+    {
+      "function": "Send-TopicPendingWarning",
+      "startLine": 149,
+      "cc": 4
+    },
+    {
+      "function": "Get-TopicManifestFileStamp",
+      "startLine": 196,
+      "cc": 3
+    },
+    {
+      "function": "Get-TopicSchemaListNote",
+      "startLine": 46,
+      "cc": 2
+    },
+    {
+      "function": "Get-AITriadDefaultTopicManifest",
+      "startLine": 99,
+      "cc": 2
+    },
+    {
+      "function": "Get-AITriadTopicManifest",
+      "startLine": 115,
+      "cc": 2
+    },
+    {
+      "function": "ConvertTo-TopicManifestCopy",
+      "startLine": 159,
+      "cc": 1
+    },
+    {
+      "function": "Test-TopicManifest",
+      "startLine": 19,
+      "cc": 1
+    },
+    {
+      "function": "Get-TopicSchemaPath",
+      "startLine": 12,
+      "cc": 1
+    }
+  ],
+  "testCommand": "pwsh -NoProfile -Command \"Import-Module Pester -RequiredVersion 5.7.1; Invoke-Pester -Path tests/CompactTaxonomy.TopicContext.Tests.ps1 -Output Minimal -CI\""
+}

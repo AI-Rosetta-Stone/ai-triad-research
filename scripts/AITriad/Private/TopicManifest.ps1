@@ -362,3 +362,27 @@ function Get-TopicPovFileMapForRead {
     if (-not $CampsOnly -and $Sit -and $Sit['file']) { $Map['situations'] = [string]$Sit['file'] }
     $Map
 }
+
+function Get-TopicTaxonomyFileTitleMap {
+    <#
+    .SYNOPSIS
+        For a command that READS taxonomy files into a prompt: the active topic's taxonomy file -> section title map (t/1973 slice 15).
+    .DESCRIPTION
+        Returns an ordered map: each camp's taxonomy file -> the camp's label, in manifest order, then the situations file -> 'Situations' (the manifest names no
+        label for the situations bucket, so that title is the platform's own word). Built from Get-AITriadTopicManifestForRead, so an absent or invalid topic.json
+        serves the built-in AI pack (TL t/1973#3: reads continue on the built-in).
+    .PARAMETER Manifest
+        A manifest already read (default: Get-AITriadTopicManifestForRead).
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Collections.Specialized.OrderedDictionary])]
+    param([hashtable]$Manifest)
+    if (-not $Manifest) { $Manifest = Get-AITriadTopicManifestForRead }
+    $Titles = [ordered]@{}
+    foreach ($Camp in @($Manifest['camps'])) {
+        if ($Camp['taxonomyFile']) { $Titles[[string]$Camp['taxonomyFile']] = [string]$Camp['label'] }
+    }
+    $Sit = $Manifest['situations']
+    if ($Sit -and $Sit['file']) { $Titles[[string]$Sit['file']] = 'Situations' }
+    $Titles
+}
