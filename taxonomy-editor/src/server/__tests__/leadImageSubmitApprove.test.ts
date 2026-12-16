@@ -2,6 +2,7 @@
 /** t/2248 (TL p/50#408, Security t/2243#10): submit -> approve -> image published, through the REAL community code and the real lead-image storage over an in-memory
  *  backend. A submission keeps the raw lead_image until approval re-validates it; approval is by someone other than the submitter; the published copy lives under
  *  the community id, the public read drops blob_key, and a client cannot slip a record in through the admin edits. */
+import { pngBytes, jpegBytes } from './leadImageFixtures.js';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { StorageBackend } from '../storage/storageBackend.js';
 import * as fileIO from '../storage/fileIO.js';
@@ -34,7 +35,7 @@ class MemoryBackend implements StorageBackend {
 const ALICE = { principalName: 'alice', idp: 'github', storageUserId: 'alice', isAnonymous: false };
 const ADMIN = { principalName: 'root', idp: 'github', storageUserId: 'root', isAnonymous: false };
 const as = <T>(u: typeof ALICE, fn: () => Promise<T>) => userContext.runWithUser(u, fn);
-const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(80, 4)]);
+const PNG = pngBytes(800, 400, 80, 4);
 const DEBATE = { id: 'deb1', title: 'T', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-02T00:00:00Z', topic: { original: 'Q', final: 'Q' }, phase: 'debate', transcript: [] };
 const record = (b: Buffer, over: Partial<LeadImage> = {}): LeadImage => ({
   source: 'openverse', openverse_id: 'ov1', license: 'cc0', license_url: 'https://creativecommons.org/publicdomain/zero/1.0/', landing_url: 'https://example.org/p',
