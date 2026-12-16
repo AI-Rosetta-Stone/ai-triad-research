@@ -813,6 +813,46 @@ resource stagingOverlayStateContainer 'Microsoft.Storage/storageAccounts/blobSer
   }
 }
 
+// ── Topic storage (t/2178 criterion 7; TL t/2161#19, Security t/2178#13): TWO blob containers per environment, created
+// ONCE for all non-default topics, split by who may read: `topics` (private to a person: every kind except the one published
+// kind) and `topics-published` (only the community-published kind; its only identity is the server's, no named grant, no SAS).
+// Blob names are kind-first: <kind>/<topicId>/... . Each container sets publicAccess None and NOTHING else, like the four
+// containers above (tests/BicepTopicsContainers.Tests.ps1 fails if one sets anything more); soft delete, versioning, no CORS
+// and the network rules are account-level and apply to them. Staging has its own pair and neither environment references the
+// other's (the same test, both directions).
+// SYNC WITH Invoke-BlobContainerGateCheck.ps1 (its $Containers default) and tests/BicepDeployGateRoles.Tests.ps1.
+resource topicsContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = {
+  parent: blobService
+  name: 'topics'
+  properties: {
+    publicAccess: 'None'
+  }
+}
+
+resource topicsPublishedContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = {
+  parent: blobService
+  name: 'topics-published'
+  properties: {
+    publicAccess: 'None'
+  }
+}
+
+resource stagingTopicsContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = {
+  parent: blobService
+  name: 'staging-topics'
+  properties: {
+    publicAccess: 'None'
+  }
+}
+
+resource stagingTopicsPublishedContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = {
+  parent: blobService
+  name: 'staging-topics-published'
+  properties: {
+    publicAccess: 'None'
+  }
+}
+
 // ── Brief Export artifact lifecycle policy (t/2821) ──
 // 30-day flat delete on brief-exports and staging-brief-exports.
 // Zero runtime cost; runs even when the app is scaled to 0.
@@ -1122,6 +1162,62 @@ var versionRetentionRulesProd = versionRetentionProdEnabled
     )
   : []
 
+// ── Topic storage lifecycle (t/2178 criterion 7): ONE array drives every rule ──
+// Twelve kinds (ServerStorage, t/2161#16-#18), each with its access class ('private' -> topics, 'published' ->
+// topics-published) and its age. versionRetentionDays: non-current versions only (never the current blob). deleteAfterDays:
+// the base blob AND its versions are deleted that many days after the last change (these kinds are transient or capped). A
+// kind has one or the other. The ages mirror the rules the same kinds have in user-content / community today (anonymous
+// op-eds, community drafts and glossary drafts 2 days; brief exports 30 days; users, preferences, support cases and
+// community 30 days of versions; state and admin 7 days). Rules select by `<container>/<kind>/`, so a new topic needs NO rule;
+// the abuse counters stay in user-content and have no rule here. tests/BicepTopicsContainers.Tests.ps1 pins the array
+// (twelve entries, an explicit class on each, exactly one published) and the rule shapes; once ServerStorage's
+// TOPIC_BLOB_KINDS constant lands on main the same test diffs the names and classes both ways against it.
+var topicBlobKinds = [
+  { name: 'users', class: 'private', versionRetentionDays: 30, deleteAfterDays: 0 }
+  { name: 'preferences', class: 'private', versionRetentionDays: 30, deleteAfterDays: 0 }
+  { name: 'support-cases', class: 'private', versionRetentionDays: 30, deleteAfterDays: 0 }
+  { name: 'community-moderation', class: 'private', versionRetentionDays: 30, deleteAfterDays: 0 }
+  { name: 'community-glossary', class: 'private', versionRetentionDays: 30, deleteAfterDays: 0 }
+  { name: 'community-drafts', class: 'private', versionRetentionDays: 0, deleteAfterDays: 2 }
+  { name: 'anon-oped', class: 'private', versionRetentionDays: 0, deleteAfterDays: 2 }
+  { name: 'glossary-draft', class: 'private', versionRetentionDays: 0, deleteAfterDays: 2 }
+  { name: 'brief-exports', class: 'private', versionRetentionDays: 0, deleteAfterDays: 30 }
+  { name: 'state', class: 'private', versionRetentionDays: 7, deleteAfterDays: 0 }
+  { name: 'admin', class: 'private', versionRetentionDays: 7, deleteAfterDays: 0 }
+  { name: 'community-published', class: 'published', versionRetentionDays: 30, deleteAfterDays: 0 }
+]
+var topicContainersProd = { private: 'topics', published: 'topics-published' }
+var topicContainersStaging = { private: 'staging-topics', published: 'staging-topics-published' }
+
+func topicDeleteRule(env string, days int, prefixes string[]) object[] => [
+  {
+    name: 'delete-topic-kinds-${days}d-${env}'
+    enabled: true
+    type: 'Lifecycle'
+    definition: {
+      actions: {
+        baseBlob: { delete: { daysAfterModificationGreaterThan: days } }
+        version: { delete: { daysAfterCreationGreaterThan: days } }
+      }
+      filters: {
+        blobTypes: ['blockBlob']
+        prefixMatch: prefixes
+      }
+    }
+  }
+]
+
+var topicLifecycleRules = concat(
+  versionRetentionRules('topics-prod', 30, map(filter(topicBlobKinds, k => k.versionRetentionDays == 30), k => '${topicContainersProd[k.class]}/${k.name}/')),
+  versionRetentionRules('topics-prod', 7, map(filter(topicBlobKinds, k => k.versionRetentionDays == 7), k => '${topicContainersProd[k.class]}/${k.name}/')),
+  topicDeleteRule('topics-prod', 2, map(filter(topicBlobKinds, k => k.deleteAfterDays == 2), k => '${topicContainersProd[k.class]}/${k.name}/')),
+  topicDeleteRule('topics-prod', 30, map(filter(topicBlobKinds, k => k.deleteAfterDays == 30), k => '${topicContainersProd[k.class]}/${k.name}/')),
+  versionRetentionRules('topics-staging', 30, map(filter(topicBlobKinds, k => k.versionRetentionDays == 30), k => '${topicContainersStaging[k.class]}/${k.name}/')),
+  versionRetentionRules('topics-staging', 7, map(filter(topicBlobKinds, k => k.versionRetentionDays == 7), k => '${topicContainersStaging[k.class]}/${k.name}/')),
+  topicDeleteRule('topics-staging', 2, map(filter(topicBlobKinds, k => k.deleteAfterDays == 2), k => '${topicContainersStaging[k.class]}/${k.name}/')),
+  topicDeleteRule('topics-staging', 30, map(filter(topicBlobKinds, k => k.deleteAfterDays == 30), k => '${topicContainersStaging[k.class]}/${k.name}/'))
+)
+
 resource briefExportsLifecyclePolicy 'Microsoft.Storage/storageAccounts/managementPolicies@2023-05-01' = {
   parent: storageAccount
   name: 'default'
@@ -1149,7 +1245,7 @@ resource briefExportsLifecyclePolicy 'Microsoft.Storage/storageAccounts/manageme
             }
           }
         }
-      ], anonOpEdLifecycleRules, anonDebateCounterLifecycleRules, versionRetentionRulesStaging, versionRetentionRulesProd, anonDebateIpCounterLifecycleRules, glossaryDraftLifecycleRules, communityDraftLifecycleRules)
+      ], anonOpEdLifecycleRules, anonDebateCounterLifecycleRules, versionRetentionRulesStaging, versionRetentionRulesProd, anonDebateIpCounterLifecycleRules, glossaryDraftLifecycleRules, communityDraftLifecycleRules, topicLifecycleRules)
     }
   }
 }
@@ -1909,6 +2005,28 @@ resource blobRoleAssignmentStagingPollCoordination 'Microsoft.Authorization/role
 }
 
 // t/554: staging's app reads and writes overlay state in staging-overlay-state: Storage Blob Data Contributor scoped to that one container.
+// t/2178 criterion 7: staging's own pair, container-scoped. SYNC WITH operations/devops/azure/staging-role-drift.test.mjs
+// (both assignments are in its declared set in the same change).
+resource blobRoleAssignmentStagingTopics 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: stagingTopicsContainer
+  name: guid(stagingTopicsContainer.id, containerAppStaging.id, blobDataContributorRoleId)
+  properties: {
+    principalId: containerAppStaging.identity.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', blobDataContributorRoleId)
+  }
+}
+
+resource blobRoleAssignmentStagingTopicsPublished 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: stagingTopicsPublishedContainer
+  name: guid(stagingTopicsPublishedContainer.id, containerAppStaging.id, blobDataContributorRoleId)
+  properties: {
+    principalId: containerAppStaging.identity.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', blobDataContributorRoleId)
+  }
+}
+
 resource blobRoleAssignmentStagingOverlayState 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   scope: stagingOverlayStateContainer
   name: guid(stagingOverlayStateContainer.id, containerAppStaging.id, blobDataContributorRoleId)
@@ -1962,6 +2080,29 @@ resource blobRoleAssignmentProdAnalytics 'Microsoft.Authorization/roleAssignment
 resource blobRoleAssignmentProdBriefExports 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   scope: briefExportsContainer
   name: guid(briefExportsContainer.id, containerApp.id, blobDataContributorRoleId)
+  properties: {
+    principalId: containerApp.identity.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', blobDataContributorRoleId)
+  }
+}
+
+// t/2178 criterion 7: the prod app's own identity, container-scoped, on the two topic containers ONLY (never the account:
+// its account-scope assignment is gone, t/2186). Each environment's identity holds roles on its own pair and never the
+// other's (tests/BicepTopicsContainers.Tests.ps1, both directions).
+resource blobRoleAssignmentProdTopics 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: topicsContainer
+  name: guid(topicsContainer.id, containerApp.id, blobDataContributorRoleId)
+  properties: {
+    principalId: containerApp.identity.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', blobDataContributorRoleId)
+  }
+}
+
+resource blobRoleAssignmentProdTopicsPublished 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: topicsPublishedContainer
+  name: guid(topicsPublishedContainer.id, containerApp.id, blobDataContributorRoleId)
   properties: {
     principalId: containerApp.identity.principalId
     principalType: 'ServicePrincipal'
@@ -2044,6 +2185,44 @@ resource blobRoleAssignmentDeployReaderBriefExports 'Microsoft.Authorization/rol
 resource blobRoleAssignmentDeployReaderStagingBriefExports 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(deployIdentityObjectId)) {
   scope: stagingBriefExportsContainer
   name: guid(stagingBriefExportsContainer.id, deployIdentityObjectId, blobDataReaderRoleId)
+  properties: {
+    principalId: deployIdentityObjectId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', blobDataReaderRoleId)
+  }
+}
+
+// t/2178 criterion 7: the gate's twelve containers include the four topic containers (Invoke-BlobContainerGateCheck.ps1).
+resource blobRoleAssignmentDeployReaderTopics 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(deployIdentityObjectId)) {
+  scope: topicsContainer
+  name: guid(topicsContainer.id, deployIdentityObjectId, blobDataReaderRoleId)
+  properties: {
+    principalId: deployIdentityObjectId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', blobDataReaderRoleId)
+  }
+}
+resource blobRoleAssignmentDeployReaderTopicsPublished 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(deployIdentityObjectId)) {
+  scope: topicsPublishedContainer
+  name: guid(topicsPublishedContainer.id, deployIdentityObjectId, blobDataReaderRoleId)
+  properties: {
+    principalId: deployIdentityObjectId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', blobDataReaderRoleId)
+  }
+}
+resource blobRoleAssignmentDeployReaderStagingTopics 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(deployIdentityObjectId)) {
+  scope: stagingTopicsContainer
+  name: guid(stagingTopicsContainer.id, deployIdentityObjectId, blobDataReaderRoleId)
+  properties: {
+    principalId: deployIdentityObjectId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', blobDataReaderRoleId)
+  }
+}
+resource blobRoleAssignmentDeployReaderStagingTopicsPublished 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(deployIdentityObjectId)) {
+  scope: stagingTopicsPublishedContainer
+  name: guid(stagingTopicsPublishedContainer.id, deployIdentityObjectId, blobDataReaderRoleId)
   properties: {
     principalId: deployIdentityObjectId
     principalType: 'ServicePrincipal'
