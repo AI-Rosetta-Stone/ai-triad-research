@@ -114,7 +114,7 @@ export interface UnsyncedFile {
 }
 
 async function getJson<T>(path: string): Promise<T> {
-  const res = await fetch(path, withClientBuild({}));
+  const res = await fetch(pageAddress(path), withClientBuild({}));
   if (!res.ok) throw new ActionableError({
     goal: 'Fetch data from sync server',
     problem: `GET ${path} failed with HTTP ${res.status}`,
@@ -134,7 +134,7 @@ async function getJson<T>(path: string): Promise<T> {
 }
 
 async function postJson<T>(path: string, body: unknown, opts?: { timeoutMs?: number }): Promise<T> {
-  const res = await fetch(path, withClientBuild({
+  const res = await fetch(pageAddress(path), withClientBuild({
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -355,6 +355,7 @@ export async function clearGithubCredentials(): Promise<{ ok: boolean; configure
 // `<GitProgressBanner>` renders automatically.
 
 import { useGitProgress } from '../hooks/useGitProgress';
+import { pageAddress } from '../lib/siteAddress';
 
 async function tracked<T>(
   operation: import('../hooks/useGitProgress').GitOperation,
