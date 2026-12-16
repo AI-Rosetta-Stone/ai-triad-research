@@ -160,15 +160,16 @@ export function sourcesLineText({ offered, cited }: SourcesCount): string | null
 const SOURCE_HREF = '#source-doc/';
 
 /** The href a linked title carries: the document id and URL travel in it, so the link renderer needs no other lookup. */
-export function sourceHref(doc: Pick<OfferedDoc, 'docId' | 'url'>): string {
-  return SOURCE_HREF + encodeURIComponent(JSON.stringify({ d: doc.docId, u: doc.url }));
+export function sourceHref(doc: Pick<OfferedDoc, 'docId' | 'url' | 'title'>): string {
+  // The full title travels too: the link's own children can be wrapped by other marks (a glossary term), so they are not a reliable title.
+  return SOURCE_HREF + encodeURIComponent(JSON.stringify({ d: doc.docId, u: doc.url, t: doc.title }));
 }
 
-export function parseSourceHref(href: string | undefined): { docId: string; url: string | null } | null {
+export function parseSourceHref(href: string | undefined): { docId: string; url: string | null; title: string } | null {
   if (!href?.startsWith(SOURCE_HREF)) return null;
   try {
-    const o = JSON.parse(decodeURIComponent(href.slice(SOURCE_HREF.length))) as { d?: unknown; u?: unknown };
-    return typeof o.d === 'string' ? { docId: o.d, url: typeof o.u === 'string' ? o.u : null } : null;
+    const o = JSON.parse(decodeURIComponent(href.slice(SOURCE_HREF.length))) as { d?: unknown; u?: unknown; t?: unknown };
+    return typeof o.d === 'string' ? { docId: o.d, url: typeof o.u === 'string' ? o.u : null, title: typeof o.t === 'string' ? o.t : o.d } : null;
   } catch (err) {
     getGlobalRecorder()?.record({ type: 'system.error', component: 'sources-offered-cited', level: 'warn', message: 'A source link href did not parse; the link is shown as plain text', error: { name: (err as Error).name, message: (err as Error).message, stack: (err as Error).stack } });
     return null;

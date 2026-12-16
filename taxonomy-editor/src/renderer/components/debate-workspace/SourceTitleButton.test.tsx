@@ -43,3 +43,18 @@ describe('SourceTitleButton in rendered markdown', () => {
     expect(screen.getByRole('button', { name: /Search for it/ })).toBeTruthy();
   });
 });
+
+describe('textOf and a mark wrapped around the title', () => {
+  it('a glossary-like element inside the link text is flattened: one button, the right label, the full title on the card', () => {
+    const wrapped = (
+      <Markdown components={{ a: ({ node: _n, ...p }) => (isSourceHref(p.href) ? <SourceTitleButton href={p.href}><span className="glossary-match"><button type="button">Frontier AI</button></span> Auditing</SourceTitleButton> : <a {...p} />) }}>
+        {linkTitlesInText("The paper 'Frontier AI Auditing' warns of shopping.", offered('https://example.org/p'))}
+      </Markdown>
+    );
+    const { container } = render(wrapped);
+    expect(container.querySelectorAll('button')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Frontier AI Auditing' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Frontier AI Auditing' }));
+    expect(screen.getByText('Frontier AI Auditing', { selector: '.sources-doc-card-title' })).toBeTruthy();
+  });
+});

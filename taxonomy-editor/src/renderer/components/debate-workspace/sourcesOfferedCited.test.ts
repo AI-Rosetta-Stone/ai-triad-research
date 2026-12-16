@@ -156,7 +156,7 @@ describe('linkTitlesInText (Design 2b)', () => {
     const out = linkTitlesInText("The paper 'Frontier AI Auditing' warns.", docs('Frontier AI Auditing'));
     expect(out.startsWith("The paper '[Frontier AI Auditing](#source-doc/")).toBe(true);
     expect(out.endsWith("') warns.") || out.endsWith(")' warns.")).toBe(true);
-    expect(parseSourceHref(hrefOf(out))).toEqual({ docId: 'd1', url: 'https://example.org/p' });
+    expect(parseSourceHref(hrefOf(out))).toEqual({ docId: 'd1', url: 'https://example.org/p', title: 'Frontier AI Auditing' });
   });
   it('links a one-word title only inside quotes', () => {
     expect(linkTitlesInText('good Governance matters', docs('Governance'))).toBe('good Governance matters');
