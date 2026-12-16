@@ -58,8 +58,8 @@ describe('keepStoredServerOwnedFields (a PUT body)', () => {
     expect(keepStoredServerOwnedFields([1], {})).toEqual([1]);
   });
 
-  it('names exactly the two server-owned fields', () => {
-    expect([...SERVER_OWNED_DEBATE_FIELDS]).toEqual(['lead_image', 'lead_image_attempt']);
+  it('names exactly the four server-owned fields', () => {
+    expect([...SERVER_OWNED_DEBATE_FIELDS]).toEqual(['lead_image', 'lead_image_attempt', 'round_titles', 'round_titles_attempt']);
   });
 });
 
