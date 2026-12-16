@@ -42,11 +42,14 @@ interface TierDefaults {
   anonymous: TierLimits & { allowedBackends: string[] };
 }
 
+/** The tiers a person can be assigned (the `tier` of a proxy-tiers.json user). t/2174: role records validate `tier:<name>` against this. */
+export const ASSIGNABLE_TIER_NAMES = ['platform', 'byok'] as const;
+
 interface TierUserEntry {
   name: string;
   emails?: string[];
   github?: string;
-  tier: 'platform' | 'byok';
+  tier: (typeof ASSIGNABLE_TIER_NAMES)[number];
   overrides?: Partial<TierLimits>;
   /** t/4296: see ResolvedTier.readOnly. */
   readOnly?: boolean;

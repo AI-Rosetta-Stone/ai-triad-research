@@ -104,6 +104,7 @@ import { INQUIRY_BOOT_ID } from './inquiryJobs.js';
 import { log, runWithRequestContext, generateRequestId, getRequestId, getRequestContext } from './logger.js';
 import { createTopicContextResolver } from './topicContextResolver.js';
 import { createTopicRegistry } from './topicRegistry.js';
+import { loadRoleRecordsAtBoot } from './roleRecords.js'; // t/2174 R1: role records name their topic; loaded once, compared with the env lists, read by nothing yet
 import { logTopicWarning } from './topicWarn.js';
 import { BUILTIN_AI_MANIFEST } from '../../../lib/topic/builtinAi.js';
 import { BASE_BRANCH_REF } from './storage/baseBranchRef.js';
@@ -1172,6 +1173,7 @@ void fileIO.validateDataRoot().then(() => setDataRootReady(), (err: unknown) => 
 fileIO.validateCacheDirDisjoint();
 // t/4505 (t/4504 follow-up): WARN-only boot check — an allowlist entry no sign-in can produce under IDENTITY_MAP fails silently (t/4504 ran prod read-write for 2 days unnoticed).
 logUnreachableAllowlistEntriesAtBoot(community.getAdminUsers(), getReadOnlyPrincipalEntries());
+loadRoleRecordsAtBoot({ stateRoot: getStateRoot(), topicIds: topicRegistry.ids(), defaultTopic: topicRegistry.defaultId, adminEntries: community.getAdminUsers(), readOnlyEntries: getReadOnlyPrincipalEntries() }); // t/2174 R1
 // t/2532 (M12): loopback (127.0.0.1) in dev / 0.0.0.0 in prod; HOST opts into LAN exposure (logged loudly below).
 const BIND_HOST = resolveBindHost(process.env);
 server.listen(PORT, BIND_HOST, () => {
