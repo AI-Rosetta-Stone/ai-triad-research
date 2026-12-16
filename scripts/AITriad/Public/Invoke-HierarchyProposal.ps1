@@ -75,12 +75,8 @@ function Invoke-HierarchyProposal {
 
     # ── Load taxonomy, embeddings and edges ──────────────────────────────────
     Write-Step 'Loading taxonomy data'
-    $PovFileMap = @{
-        accelerationist = 'accelerationist.json'
-        safetyist       = 'safetyist.json'
-        skeptic         = 'skeptic.json'
-        'situations' = 'situations.json'
-    }
+    # The proposal is written under the data root, so the strict map (an invalid topic.json refuses, TL t/1973#3), camp keys then 'situations' (t/1973 slice 11).
+    $PovFileMap = Get-TopicPovFileMap
     $AllTaxData = Import-HierarchyTaxonomy -TaxDir $TaxDir -PovFileMap $PovFileMap
 
     Write-Step 'Loading embeddings'

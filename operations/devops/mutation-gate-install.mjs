@@ -11,7 +11,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const DEFAULT_PACKAGE = 'taxonomy-editor';
+// The gate's OWN tooling (verify.mjs, refactorer/measure.mjs) loads eslint from taxonomy-editor/node_modules, whatever package the packet's tests run from (run 49671782120 on #7496: a summary-viewer-only install was
+// NOT RUN). So every packet that names a workspace package gets TOOLING_PACKAGE installed first AND required. A scripts/ or tests/ packet that names no package keeps today's behaviour: install it, require nothing.
+export const TOOLING_PACKAGE = 'taxonomy-editor';
+export const DEFAULT_PACKAGE = TOOLING_PACKAGE;
 export const KNOWN_NON_PACKAGE_ROOTS = Object.freeze(['scripts', 'tests', 'operations', '.github']);
 const SAFE_DIR = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;   // what may be put on a command line as `./<dir>`: no space, quote, $, backslash, leading dash or ..
 
@@ -95,7 +98,10 @@ export function installPlan(packet, workspaces) {
     }
     if (!dirs.length) dirs.push(DEFAULT_PACKAGE);   // a scripts/ or tests/ packet with no cd of its own: install what the job always installed
   }
-  return { dirs, filters: dirs.flatMap((d) => ['--filter', `./${d}`]), required };
+  const namesOther = dirs.some((d) => d !== TOOLING_PACKAGE);
+  const installed = [TOOLING_PACKAGE, ...dirs.filter((d) => d !== TOOLING_PACKAGE)];
+  const needed = namesOther ? [TOOLING_PACKAGE, ...required.filter((d) => d !== TOOLING_PACKAGE)] : required;
+  return { dirs: installed, filters: installed.flatMap((d) => ['--filter', `./${d}`]), required: needed };
 }
 
 /** PURE. The missing node_modules of a plan: `exists(dir)` says whether `<dir>/node_modules` is there. */

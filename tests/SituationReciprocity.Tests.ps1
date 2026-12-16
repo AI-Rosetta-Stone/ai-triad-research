@@ -13,7 +13,11 @@
 #>
 
 BeforeAll {
+    # t/2238, t/2241: point the data root at a throwaway directory BEFORE anything else, and prove it after the import (a mock that does not take must not reach real data).
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')
+    $script:IsoRoot = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
+    Assert-DataRootIsolated -Root $script:IsoRoot
 
     # Build a throwaway taxonomy/Origin with the given situation + POV nodes. $Sits/$Acc/$Saf/$Skp
     # are arrays of [ordered] node hashtables. Returns the repo root (parent of taxonomy/Origin).
@@ -33,6 +37,10 @@ BeforeAll {
     }
     function New-SitNode  { param($Id, $Linked = @()) [ordered]@{ id = $Id; label = $Id; linked_nodes = @($Linked) } }
     function New-PovNode  { param($Id, $Refs = @())   [ordered]@{ id = $Id; category = 'Beliefs'; label = $Id; situation_refs = @($Refs) } }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }
 
 Describe 'Test-TaxonomyIntegrity — situation reciprocity guard (t/2979, Error-tier)' -Tag 'taxonomy' {

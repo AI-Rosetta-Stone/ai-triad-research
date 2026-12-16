@@ -12,7 +12,11 @@
 #>
 
 BeforeAll {
+    # t/2238, t/2241: point the data root at a throwaway directory BEFORE anything else, and prove it after the import (a mock that does not take must not reach real data).
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')
+    $script:IsoRoot = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
+    Assert-DataRootIsolated -Root $script:IsoRoot
 
     $script:Long = ((1..120 | ForEach-Object { "word$_" }) -join ' ')
     function script:New-SrcDoc([string]$Root, [string]$Id, [hashtable]$Meta, [string]$Body) {
@@ -55,6 +59,10 @@ BeforeAll {
         }
         [pscustomobject]@{ Root = $root; Src = $src; Sum = $sum; Tax = $tax; NoIndex = (Join-Path $root 'no-sources-index.json') }
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }
 
 Describe 'Get-SourceResolution (spec section 6)' -Tag 'source-identity' {

@@ -12,6 +12,7 @@ import { VIEW_LABEL, DEBATE_VIEWS, type DebateView } from './debateViews';
 import type { ReportSection } from './reportSections';
 import { warnFallback } from './fallbackWarn';
 import { HowOutlineList, howCrumbs, type HowOutlineModel } from './HowOutline';
+import { roundCycles } from '@lib/debate/roundCycles';
 import { READING_LINE, JUMP_SETTLE_MS, currentOutlineIndex, groupIndexOf, isAtBottom } from './outlineSpy';
 
 /**
@@ -52,8 +53,8 @@ const DEBATE_TYPES = new Set(['statement', 'cross_respond']);
 function buildOutline(transcript: readonly OutlineTranscriptEntry[]): OutlineItem[] {
   const items: OutlineItem[] = [];
   let section: 'opening' | 'debate' | null = null;
-  let roundSpeakers = new Set<string>();
-  let roundNum = 0;
+  // The round rule is shared with the round-title step (t/2252): lib/debate/roundCycles.
+  const roundStartOf = new Map(roundCycles(transcript).map(r => [r.entryId, r.round]));
   // Fact-checks are collected across the whole pass and emitted as a single
   // grouped section appended at the end (t/2275) — so they stay grouped and
   // sort after Synthesis even when interleaved among debate turns.
@@ -69,19 +70,12 @@ function buildOutline(transcript: readonly OutlineTranscriptEntry[]): OutlineIte
     } else if (DEBATE_TYPES.has(t)) {
       if (section !== 'debate') {
         section = 'debate';
-        roundSpeakers = new Set();
-        roundNum = 0;
         items.push({ key: `sec-debate-${entry.id}`, label: 'Cross examination', targetEntryId: entry.id, kind: 'section' });
       }
-      const speaker = entry.speaker ?? '';
-      if (speaker && roundSpeakers.has(speaker)) {
-        roundSpeakers = new Set();
-      }
-      if (roundSpeakers.size === 0) {
-        roundNum += 1;
+      const roundNum = roundStartOf.get(entry.id);
+      if (roundNum !== undefined) {
         items.push({ key: `round-${roundNum}-${entry.id}`, label: `Round ${roundNum}`, targetEntryId: entry.id, kind: 'round' });
       }
-      if (speaker) roundSpeakers.add(speaker);
     } else if (t === 'fact-check') {
       factChecks.push(entry);
     }

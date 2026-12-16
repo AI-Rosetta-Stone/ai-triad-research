@@ -47,12 +47,8 @@ function Set-TaxonomyHierarchy {
     # ── Load taxonomy files ──────────────────────────────────────────────────
     $TaxDir = Get-TaxonomyDir
 
-    $PovFileMap = @{
-        accelerationist = 'accelerationist.json'
-        safetyist       = 'safetyist.json'
-        skeptic         = 'skeptic.json'
-        'situations' = 'situations.json'
-    }
+    # This command WRITES taxonomy files: the strict map (an invalid topic.json refuses, TL t/1973#3), camp keys then 'situations' (t/1973 slice 11).
+    $PovFileMap = Get-TopicPovFileMap
 
     $TaxFiles = @{}
     foreach ($PovKey in $PovFileMap.Keys) {

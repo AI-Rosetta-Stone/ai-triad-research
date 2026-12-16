@@ -22,8 +22,12 @@
 #>
 
 BeforeAll {
+    # t/2238, t/2241: point the data root at a throwaway directory BEFORE anything else, and prove it after the import (a mock that does not take must not reach real data).
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')
+    $script:IsoRoot = Enter-IsolatedDataRoot
     $script:ModulePsm1 = Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1'
     Import-Module $script:ModulePsm1 -Force -WarningAction SilentlyContinue
+    Assert-DataRootIsolated -Root $script:IsoRoot
 
     # A tiny taxonomy dir: lower-case ids, as the live files store them.
     $script:TaxDir = Join-Path $TestDrive 'taxonomy'
@@ -41,6 +45,7 @@ BeforeAll {
 }
 
 AfterAll {
+    Exit-IsolatedDataRoot
     Import-Module $script:ModulePsm1 -Force -WarningAction SilentlyContinue
 }
 

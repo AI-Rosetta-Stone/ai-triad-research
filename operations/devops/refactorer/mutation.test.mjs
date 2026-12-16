@@ -12,7 +12,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { applyMutant, EXHAUSTIVE_MAX, firstFailingTest, generateMutants, MAX_MUTANTS, runMutation, sampleSeed, scoreMutants, stratifiedSample } from './mutation.mjs';
+import { applyMutant, EXHAUSTIVE_MAX, firstFailingTest, generateMutants, MAX_MUTANTS, outputTail, runMutation, sampleSeed, scoreMutants, stratifiedSample } from './mutation.mjs';
 import { main, runShell } from './verify.mjs';
 import { parseTs } from './measure.mjs';
 
@@ -406,4 +406,27 @@ test('t/2078 bands: sites on the same line count as one site line', () => {
   const { picked, bands } = stratifiedSample(sites, { cap: 4, seedText: 's' });
   assert.deepEqual(bands, { covered: 4, of: 4 }, 'four distinct site lines make four bands');
   assert.deepEqual([...new Set(picked.map((m) => m.line))].sort(), [1, 2, 3, 4]);
+});
+
+// ---- t/2282: the baseline failure carries the tail of the failing run (CI showed only 'exit 1'; RefactorerComplex #7493, run 49682102040) ----
+test('t/2282 outputTail: the LAST lines (default 40), capped by characters with the END kept; CRLF tidied; nothing -> empty', () => {
+  const many = Array.from({ length: 100 }, (_, i) => `line ${i + 1}`).join('\r\n') + '\r\n\r\n';
+  const t = outputTail(many);
+  assert.equal(t.split('\n').length, 40);
+  assert.ok(t.startsWith('line 61') && t.endsWith('line 100'), t);
+  assert.ok(!t.includes('\r'));
+  assert.equal(outputTail(many, 3), 'line 98\nline 99\nline 100');
+  const capped = outputTail('x'.repeat(10000) + '\nEND-MARKER', 40, 100);
+  assert.ok(capped.length <= 103 && capped.endsWith('END-MARKER') && capped.startsWith('...'), capped.slice(0, 20));
+  for (const none of ['', '   \n', null, undefined]) assert.equal(outputTail(none), '', String(none));
+});
+
+test('t/2282: a failing baseline\'s error contains the tail of that run (the failing test is named), and says so when the run printed nothing', needEslint, async () => {
+  const f = fixture();
+  try {
+    f.put('strong.mjs', "console.log('BASELINE-MARKER-9137');\nthrow new Error('red-9137');\n");
+    await assert.rejects(go(f.r, PACKET), (e) => /do not pass on the unmutated original/.test(e.message) && /Last lines of that run:/.test(e.message) && /BASELINE-MARKER-9137/.test(e.message) && /red-9137/.test(e.message));
+    const quiet = await runMutation(PACKET, { repoRoot: f.r, run: async () => ({ status: 1, out: '', timedOut: false, spawnError: null }), timeoutMs: 1000, measureOpts: MO }).catch((e) => e);
+    assert.match(quiet.message, /\(that run printed no output\)/);
+  } finally { f.done(); }
 });
