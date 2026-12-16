@@ -204,3 +204,57 @@ describe('the module in this checkout', () => {
     expect(m.BEHAVIOUR_REVISION).toBe(committed);
   });
 });
+
+describe('defaultGit against a real repository (t/2388): the reader the generator really uses', () => {
+  it('available() is true in a repository and false outside one; show() returns HEAD blob text, or null when HEAD lacks the file', async () => {
+    const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { spawnSync } = await import('node:child_process');
+    const { defaultGit } = await import('./genBehaviourRevision.js');
+    const dir = mkdtempSync(path.join(tmpdir(), 'br-git-'));
+    const outside = mkdtempSync(path.join(tmpdir(), 'br-nogit-'));
+    try {
+      const g = (...a: string[]) => spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8' });
+      expect(g('init', '-q').status).toBe(0);
+      writeFileSync(path.join(dir, 'a.ts'), 'export const a = 1;\n');
+      expect(g('add', 'a.ts').status).toBe(0);
+      expect(g('commit', '-q', '-m', 'base').status).toBe(0);
+      const git = defaultGit(dir);
+      expect(git.available()).toBe(true);
+      expect(git.show('a.ts')).toBe('export const a = 1;\n');
+      expect(git.show('missing.ts')).toBeNull();
+      expect(defaultGit(path.join(outside, 'no-such-dir')).available()).toBe(false);
+      expect(defaultGit(path.join(outside, 'no-such-dir')).show('a.ts')).toBeNull();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('the generator refusal texts (t/2388): each says what to do', () => {
+  const read = store({ [A]: SRC_A, [B]: SRC_B });
+  const run = (argv: string[]) => {
+    const errs: string[] = []; const writes: Array<[string, string]> = [];
+    const code = runGenerator(argv, { files, repoRoot: ROOT, read, git: fakeGit({ [A]: SRC_A, [B]: SRC_B }), write: (f, t) => writes.push([f, t]), log: () => {}, err: (s) => errs.push(s) });
+    return { code, errs: errs.join('\n'), writes };
+  };
+  it('an unknown argument names the three valid forms', () => {
+    const r = run(['--nope']); expect(r.code).toBe(1);
+    expect(r.errs).toContain('Problem: unknown argument "--nope"'); expect(r.errs).toContain('  - Use no flag, --print, or --expect <12 hex>');
+  });
+  it('a missing --expect value says how CI gets one; a malformed one says only plain revisions ship; a mismatch says rebuild from the clean checkout', () => {
+    expect(run(['--expect']).errs).toContain('  - CI computes it on its clean checkout (`gen:behaviour-revision -- --print`) and passes --build-arg BEHAVIOUR_REVISION=<12 hex>');
+    const bad = run(['--expect', 'abc']);
+    expect(bad.errs).toContain('Problem: --expect "abc" is not exactly 12 lowercase hex'); expect(bad.errs).toContain('  - A shipped build accepts only a plain revision: no +dirty, no +nogit, no unknown');
+    const wrong = run(['--expect', computeBehaviourRevision(files, read) === 'f'.repeat(12) ? '0'.repeat(12) : 'f'.repeat(12)]);
+    expect(wrong.errs).toContain('  - The image is being built from different files than the checkout CI computed the value on'); expect(wrong.errs).toContain('  - Do not override: rebuild from the clean checkout');
+  });
+  it('--expect writes behaviourRevision.generated.ts, and --print on a dirty tree names the files', () => {
+    const ok = run(['--expect', computeBehaviourRevision(files, read)]);
+    expect(ok.code).toBe(0); expect(path.basename(ok.writes[0][0])).toBe('behaviourRevision.generated.ts');
+    const errs: string[] = [];
+    runGenerator(['--print'], { files, repoRoot: ROOT, read: store({ [A]: SRC_A.replace('= 1', '= 2'), [B]: SRC_B }), git: fakeGit({ [A]: SRC_A, [B]: SRC_B }), write: () => {}, log: () => {}, err: (s) => errs.push(s) });
+    expect(errs.join('\n')).toContain('Problem: the tree is dirty (lib/debate/a.ts):');
+  });
+});
