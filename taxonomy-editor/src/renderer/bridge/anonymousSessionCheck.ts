@@ -12,6 +12,7 @@
 
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { withClientBuild } from './clientBuild';
+import { pageAddress } from '../lib/siteAddress';
 
 /**
  * t/4628: model/backend selection needs the opposite fail-safe from web-bridge.ts's own
@@ -31,7 +32,7 @@ export async function checkAnonymousSessionForModelSelection(
   const cached = getCached();
   if (cached !== null) return cached;
   try {
-    const res = await fetch('/api/auth/me', withClientBuild({}));
+    const res = await fetch(pageAddress('/api/auth/me'), withClientBuild({}));
     if (res.ok) {
       const data = await res.json();
       const anonymous = !!data.anonymous;

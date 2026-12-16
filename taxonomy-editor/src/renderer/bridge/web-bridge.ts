@@ -23,7 +23,8 @@ import { createEventBus } from './eventSocket';
 import { resilientFetch, categorizeEndpoint, registerConnectionPoolProvider, type EndpointCategory } from './resilience';
 import { nextStepsForStatus } from './httpErrorSteps'; import { computeEmbeddingsChunked } from './embeddingsBatch';
 import { runChatStream, chatStreamBus } from './chatStream';
-import { checkAnonymousSessionForModelSelection } from './anonymousSessionCheck'; import { withClientBuild } from './clientBuild'; // t/678
+import { checkAnonymousSessionForModelSelection } from './anonymousSessionCheck'; import { withClientBuild } from './clientBuild';
+import { pageAddress } from '../lib/siteAddress'; // t/678
 import { runOpEdCreate, cancelActiveOpEdRun, opedProgressBus } from './opedStream';
 import { readByokKeys, maskByokKey } from './byokKeys'; import { anonMintOutcome, anonSessionUnavailableResponse, type AnonMintOutcome } from './anonSession'; // t/467
 import { pickBrowserDocument, extractDocumentText } from './webDocumentUpload'; import { snapshotOrSignIn } from './sourceAccess'; // t/276, t/678
@@ -126,7 +127,7 @@ async function recoverAnonymousSession(): Promise<AnonMintOutcome> {
         message: 'Attempting anonymous session recovery via POST /api/auth/anonymous',
       });
       // bare fetch: this IS the recovery path that post() calls on 401 — using post() here would loop
-      const res = await fetch('/api/auth/anonymous', withClientBuild({
+      const res = await fetch(pageAddress('/api/auth/anonymous'), withClientBuild({
         method: 'POST',
         credentials: 'include',
         cache: 'no-store',
@@ -193,7 +194,7 @@ export function __resetTaxonomyReadCacheForTests(): void { taxonomyVersions.clea
 async function isAnonymous(): Promise<boolean> {
   if (_authAnonymous !== null) return _authAnonymous;
   try {
-    const res = await fetch('/api/auth/me', withClientBuild({}));
+    const res = await fetch(pageAddress('/api/auth/me'), withClientBuild({}));
     if (res.ok) {
       const data = await res.json();
       _authAnonymous = !!data.anonymous;

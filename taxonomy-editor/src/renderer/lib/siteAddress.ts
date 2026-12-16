@@ -63,7 +63,7 @@ let cached: { topic: string | null } | undefined;
 
 /** The page's topic, read from the page's own address once and kept; null means the unprefixed (default) address. */
 export function pageTopic(): string | null {
-  if (!cached) cached = { topic: readPageTopic(typeof window === 'undefined' ? '/' : window.location.pathname, buildKind()) };
+  if (!cached) cached = { topic: readPageTopic(typeof window === 'undefined' ? '/' : (window.location?.pathname ?? '/'), buildKind()) };
   return cached.topic;
 }
 
@@ -94,4 +94,9 @@ export function siteAddress(topic: string | null, path: string, settings: SiteAd
   if (topic === null) return path;
   assertTopicId(topic);
   return prefixed(topic, settings) ? `/t/${topic}${path}` : path;
+}
+
+/** The address of `path` for the topic this page was loaded under (t/2177 S2): what every renderer request is built with. A path that is not site-relative (an absolute URL) is returned unchanged. */
+export function pageAddress(path: string): string {
+  return path.startsWith('/') && !path.startsWith('//') ? siteAddress(pageTopic(), path) : path;
 }
