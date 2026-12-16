@@ -10,6 +10,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { convertRoleLists } from './roleRecordsConvert.js';
+import { log } from './logger.js';
 import { ROLE_RECORDS_FILE } from './roleRecords.js';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -30,14 +31,21 @@ export function run(args: string[], env: NodeJS.ProcessEnv, out: (line: string) 
   if (!topic || !dir) { out('usage: roleRecordsConvertCli --topic <default topic id> --out <state root dir> [--force] [--verbose]'); return 2; }
   if (isInsideRepo(dir)) { out('refused: the output directory is inside the repository; give the deployment state root'); return 2; }
   const target = path.join(path.resolve(dir), ROLE_RECORDS_FILE);
-  if (fs.existsSync(target) && !args.includes('--force')) { out('refused: the file exists; pass --force to overwrite'); return 2; }
+  const force = args.includes('--force');
   const result = convertRoleLists({
     adminUsers: flag(args, '--admin-users') ?? env.ADMIN_USERS,
     readOnlyPrincipals: flag(args, '--read-only-principals') ?? env.READ_ONLY_PRINCIPALS,
     defaultTopic: topic,
   });
   fs.mkdirSync(path.dirname(target), { recursive: true });
-  fs.writeFileSync(target, JSON.stringify(result.file, null, 2) + '\n', 'utf-8');
+  try {
+    // 'wx' creates the file only if it is absent, atomically: no check-then-write race.
+    fs.writeFileSync(target, JSON.stringify(result.file, null, 2) + '\n', { encoding: 'utf-8', flag: force ? 'w' : 'wx' });
+  } catch (err) {
+    log.auth.warn({ component: 'role-records', code: (err as NodeJS.ErrnoException).code }, 'Role records converter could not write the file');
+    if ((err as NodeJS.ErrnoException).code === 'EEXIST') { out('refused: the file exists; pass --force to overwrite'); return 2; }
+    throw err;
+  }
   out(`wrote ${result.file.records.length} records ${JSON.stringify(result.counts)} (tiers are named in R2, t/2175)`);
   if (args.includes('--verbose')) for (const r of result.file.records) out(`${r.role} ${r.person} ${r.topic}`);
   return 0;

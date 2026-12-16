@@ -97,23 +97,32 @@ function recordError(message: string, err?: unknown): void {
 
 /** Read the file under its caps and check the top-level shape. Returns the records array, or null (already logged) for a whole-file refusal. */
 function readRecordsArray(file: string): { present: boolean; records: unknown[] | null } {
-  let size: number;
+  // One open file descriptor, read at most cap+1 bytes: a file that grows after a size check cannot be read past the cap.
+  let text: string;
+  let over = false;
+  let fd: number | null = null;
   try {
-    size = fs.statSync(file).size;
+    fd = fs.openSync(file, 'r');
+    const buf = Buffer.alloc(ROLE_RECORDS_MAX_BYTES + 1);
+    const n = fs.readSync(fd, buf, 0, buf.length, 0);
+    over = n > ROLE_RECORDS_MAX_BYTES;
+    text = over ? '' : buf.toString('utf-8', 0, n);
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { present: false, records: null };
     log.auth.error({ component: 'role-records', code: (err as NodeJS.ErrnoException).code }, 'Role records file unreadable; zero records');
     recordError('Role records file unreadable', err);
     return { present: true, records: null };
+  } finally {
+    if (fd !== null) fs.closeSync(fd);
   }
-  if (size > ROLE_RECORDS_MAX_BYTES) {
-    log.auth.error({ component: 'role-records', bytes: size, maxBytes: ROLE_RECORDS_MAX_BYTES }, 'Role records file is over the size cap; zero records');
+  if (over) {
+    log.auth.error({ component: 'role-records', maxBytes: ROLE_RECORDS_MAX_BYTES }, 'Role records file is over the size cap; zero records');
     recordError('Role records file over the size cap');
     return { present: true, records: null };
   }
   let top: unknown;
   try {
-    top = JSON.parse(fs.readFileSync(file, 'utf-8'));
+    top = JSON.parse(text);
   } catch (err) {
     log.auth.error({ component: 'role-records' }, 'Role records file is not valid JSON; zero records');
     recordError('Role records file is not valid JSON', err);
