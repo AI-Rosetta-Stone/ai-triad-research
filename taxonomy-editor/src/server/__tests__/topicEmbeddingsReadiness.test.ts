@@ -39,6 +39,7 @@ describe('probeEmbeddingsFile', () => {
     ['not JSON', '{nope', 'invalid-json'],
     ['JSON without nodes', '{"model":"m"}', 'not-an-envelope'],
     ['nodes as an array', '{"nodes":[1]}', 'not-an-envelope'],
+    ['nodes null', '{"nodes":null}', 'not-an-envelope'],
     ['a null document', 'null', 'not-an-envelope'],
     ['no nodes', file({}), 'empty'],
     ['a short vector', file({ a: { vector: vec(10) } }), 'canary-not-resolving'],
@@ -168,6 +169,8 @@ describe('wiring (a source pin: a fake context would not see it)', () => {
   it('/readyz asks the boot probe (required by default) BEFORE the embeddings resolution constant', () => {
     const src = read('../routes/meta.ts');
     expect(src.indexOf('readyzAnswerFromBootEmbeddings(')).toBeGreaterThan(-1);
+    // the answer's own body AND status code are what is sent (a forced 200, or a dropped line, must fail here)
+    expect(src).toMatch(/const bootAnswer = readyzAnswerFromBootEmbeddings\(ctx\.bootEmbeddings\);\s*if \(bootAnswer\) \{ json\(res, bootAnswer\.body, bootAnswer\.statusCode\); return; \}/);
     expect(src.indexOf('readyzAnswerFromBootEmbeddings(ctx.bootEmbeddings)')).toBeLessThan(src.indexOf('getEmbeddingsResolution();'));
   });
 });
