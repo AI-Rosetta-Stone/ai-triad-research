@@ -5,7 +5,7 @@
  * t/2248 (t/2243): the lead image of a PUBLISHED community debate. The image bytes sit beside the item as
  * community/debates/debate-<communityId>.lead.<ext>; the item's `lead_image` record points at them by `blob_key`.
  *
- *   attachPublishedLeadImage  at approval: validate the SUBMISSION's record (never an admin edit), copy the submitter's checked image under the
+ *   attachPublishedLeadImage  at approval: take the record from the submitter's STORED debate (never the submission body or an admin edit), copy the submitter's checked image under the
  *                             community id (storage/debateLeadImage.ts), and set the item's record. A missing, invalid or changed image never
  *                             blocks a publish: the debate is published without `lead_image` and a WARN names the community id only.
  *   projectLeadImageForRead   what a read serves: the record rebuilt from explicit keys (never a pass-through of the stored object), without
@@ -14,7 +14,10 @@
  */
 
 import { validateLeadImage, publicLeadImage, type LeadImage } from '../../../../lib/debate/leadImage.js';
+import path from 'path';
 import { copyLeadImageToCommunity } from '../storage/debateLeadImage.js';
+import { debatesDirOfUser } from '../storage/debateStore.js';
+import { getUserContentBackend, assertSafeId } from '../storage/fileIO.js';
 import { deleteLeadImages } from '../storage/leadImageStore.js';
 import type { StorageBackend } from '../storage/storageBackend.js';
 import { log } from '../logger.js';
@@ -40,13 +43,29 @@ export function projectLeadImageForRead(value: unknown, published: PublishedOrSt
   return published === STORED ? picked : publicLeadImage(picked as unknown as LeadImage) as unknown as Rec;
 }
 
-/** At approval: sets `sanitized.lead_image` when the submitter's image can be copied; otherwise leaves it absent and WARNs (community id only). */
+/** The lead_image of the SUBMITTER's own stored debate (users/<id>/debates/debate-<id>.json), or undefined when there is none. The submission body is
+ *  client-supplied and never trusted for this record (Debate Engine, t/2243 item 3): a forged credit next to a real sha256 would be published. */
+async function storedLeadImageOf(submittedBy: string, debateId: string): Promise<unknown> {
+  assertSafeId(debateId, 'debate id');
+  const raw = await getUserContentBackend().readFile(path.join(debatesDirOfUser(submittedBy), `debate-${debateId}.json`));
+  if (raw === null) return undefined;
+  const stored = JSON.parse(raw) as unknown;
+  return isRec(stored) ? stored.lead_image : undefined;
+}
+
+/** At approval: sets `sanitized.lead_image` from the submitter's STORED debate, re-validated; the submission's own `lead_image` is ignored. Without a
+ *  stored record there is nothing to do; a record whose image cannot be copied leaves the item without one and WARNs (community id only). */
 export async function attachPublishedLeadImage(sanitized: Rec & { id: string }, submissionData: unknown, submittedBy: string): Promise<void> {
   const data = isRec(submissionData) ? submissionData : {};
-  if (data.lead_image === undefined) return;
   const skip = (reason: string, code?: string): void => { log.server.warn({ communityId: sanitized.id, reason, code }, 'Community debate published without its lead image (t/2248)'); };
-  if (typeof data.id !== 'string') return skip('no_source_id');
-  const checked = validateLeadImage(data.lead_image, data.id);
+  if (typeof data.id !== 'string') return;
+  let record: unknown;
+  try { record = await storedLeadImageOf(submittedBy, data.id); } catch (err) {
+    log.server.warn({ communityId: sanitized.id, err: (err as Error)?.name }, 'Community debate published without its lead image: the stored debate of the submitter could not be read (t/2248)'); // an anonymous submitter or a damaged file
+    return;
+  }
+  if (record === undefined) return;
+  const checked = validateLeadImage(record, data.id);
   if (!checked.ok) return skip('invalid_record');
   const copy = await copyLeadImageToCommunity(submittedBy, data.id, sanitized.id, checked.value);
   if ('skipped' in copy) return skip(copy.skipped, copy.code);
