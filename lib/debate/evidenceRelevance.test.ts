@@ -116,6 +116,9 @@ describe('ranking without a query, and ties that only relevance breaks (Refactor
     const idx: SourceEvidenceIndex = { [NODE]: { facts: [f(1, 'unrelated disputed measurement of sandboxes'), f(2, 'chip export licences shifted datacentre capacity')], keyPoints: [] } };
     expect(ids(retrieveSourceEvidence([NODE], 'accelerationist', idx, 1, 0, undefined, { queryText: 'chip export licences datacentre' }))).toEqual(['F2']);
     expect(ids(retrieveSourceEvidence([NODE], 'accelerationist', idx, 1, 0))).toEqual(['F1']);
+  });
+});
+
 describe('the 5-word cap (Quality p/132#397)', () => {
   it('nine shared words rank the same as five: the earlier of two otherwise equal facts wins', () => {
     const alpha = 'alpha bravo charlie delta echo';
