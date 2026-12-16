@@ -16,14 +16,17 @@
  */
 
 import { readFileSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { getBehaviourFiles } from './behaviourRevisionFiles.js';
+import { PLAIN_REVISION, REVISION_FORM } from './revisionForm.js';
+
+export { PLAIN_REVISION, REVISION_FORM };
 
 const thisDir = path.dirname(fileURLToPath(import.meta.url));
-const outPath = path.join(thisDir, 'behaviourRevision.generated.ts');
 
 /**
  * Normalize TypeScript source for stable hashing: strip comments, collapse whitespace.
@@ -71,34 +74,144 @@ export function normalizeJson(source: string): string {
   return JSON.stringify(sortKeys(JSON.parse(source)));
 }
 
-/** Normalize a behaviour file by type: .json is canonicalised, everything else goes through the TS scanner. */
-export function normalizeFile(file: string, source: string): string {
-  return file.endsWith('.json') ? normalizeJson(source) : normalizeSource(source);
+/**
+ * Line endings (t/2377#10): a checkout on Windows with autocrlf has CRLF where the commit has LF, and the hash must be one value for one commit on every platform.
+ * Every file's text is converted (CRLF and a lone CR to LF) BEFORE the comment/whitespace normalisation, so a line ending can never reach the hash, not even inside a template literal.
+ */
+export function lfNormalize(source: string): string {
+  return source.replace(/\r\n?/g, '\n');
 }
 
-export function computeBehaviourRevision(files: string[]): string {
+/** Normalize a behaviour file by type: .json is canonicalised, everything else goes through the TS scanner. Line endings are LF-normalised first. */
+export function normalizeFile(file: string, source: string): string {
+  const text = lfNormalize(source);
+  return file.endsWith('.json') ? normalizeJson(text) : normalizeSource(text);
+}
+
+export type ReadText = (file: string) => string;
+const readUtf8: ReadText = (f) => readFileSync(f, 'utf-8');
+
+export function computeBehaviourRevision(files: string[], read: ReadText = readUtf8): string {
   const sorted = [...files].sort();
-  const normalized = sorted.map(f => normalizeFile(f, readFileSync(f, 'utf-8'))).join('\n');
+  const normalized = sorted.map(f => normalizeFile(f, read(f))).join('\n');
   return createHash('sha256').update(normalized).digest('hex').slice(0, 12);
+}
+
+/** What the generator needs from git, injectable so no test needs a repository. `show(rel)` is HEAD's blob text for a repo-relative path, or null when HEAD has no such file. */
+export interface GitReader {
+  available(): boolean;
+  show(relPath: string): string | null;
+}
+
+export function defaultGit(repoRoot: string): GitReader {
+  const run = (args: string[]) => spawnSync('git', ['-C', repoRoot, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  return {
+    available: () => { const r = run(['rev-parse', '--git-dir']); return !r.error && r.status === 0; },
+    show: (rel) => { const r = run(['cat-file', 'blob', `HEAD:${rel}`]); return !r.error && r.status === 0 ? r.stdout : null; },
+  };
+}
+
+export type RevisionState = 'clean' | 'dirty' | 'nogit';
+export interface RevisionResult { revision: string; hex: string; state: RevisionState; dirtyFiles: string[] }
+
+/**
+ * The revision of a source tree (t/2377 v4). The 12 hex is ALWAYS the hash of the working-tree bytes (LF-normalised), so two different uncommitted edits give two different values.
+ * State: `clean` when every hashed file equals HEAD's blob (compared after the SAME normalisation, so a pure line-ending difference or a comment-only edit is not dirty), `dirty` when any
+ * differs or HEAD does not have it (the value gets +dirty), `nogit` when git cannot be used (+nogit, so a missing git can never pass for a clean commit).
+ * KNOWN LIMIT: a file that HEAD lists but the working tree no longer has is not seen, because the list is enumerated from the working tree.
+ */
+export function computeRevisionResult(opts: { files: string[]; repoRoot: string; git?: GitReader; read?: ReadText }): RevisionResult {
+  const read = opts.read ?? readUtf8;
+  const hex = computeBehaviourRevision(opts.files, read);
+  const git = opts.git ?? defaultGit(opts.repoRoot);
+  if (!git.available()) return { revision: `${hex}+nogit`, hex, state: 'nogit', dirtyFiles: [] };
+  const dirtyFiles: string[] = [];
+  for (const f of [...opts.files].sort()) {
+    const rel = path.relative(opts.repoRoot, f).split(path.sep).join('/');
+    const head = git.show(rel);
+    if (head === null || normalizeFile(f, head) !== normalizeFile(f, read(f))) dirtyFiles.push(rel);
+  }
+  return dirtyFiles.length ? { revision: `${hex}+dirty`, hex, state: 'dirty', dirtyFiles } : { revision: hex, hex, state: 'clean', dirtyFiles };
+}
+
+/** The repository root, from this file's place (lib/debate/calibrationLogger). */
+export const repoRootOfThisFile = (): string => path.resolve(thisDir, '..', '..', '..');
+
+export interface CliDeps {
+  files?: string[];
+  repoRoot?: string;
+  git?: GitReader;
+  read?: ReadText;
+  write?: (file: string, text: string) => void;
+  log?: (s: string) => void;
+  err?: (s: string) => void;
+}
+
+export function generatedFileText(revision: string, fileCount: number): string {
+  return [
+    '// AUTO-GENERATED — do not edit by hand.',
+    '// Run `npm run gen:behaviour-revision` to regenerate.',
+    '// Source: lib/debate/calibrationLogger/genBehaviourRevision.ts',
+    '',
+    `// Files hashed: ${fileCount} (see behaviourRevisionFiles.ts)`,
+    `export const BEHAVIOUR_REVISION = '${revision}';`,
+    '',
+  ].join('\n');
+}
+
+/**
+ * The generator's command line (t/2377 v4). Returns the exit code.
+ *   (no flags)      local developer run: writes the generated file with the plain, +dirty or +nogit form.
+ *   --print         prints the 12 hex of a CLEAN tree and writes nothing; exit 1 when the tree is dirty or git is missing. CI runs this on its clean checkout and passes the value as a build arg.
+ *   --expect <hex>  the image / installer build: recomputes from the bytes (no git is used or needed), REFUSES (exit 1, nothing written) when the argument is missing, is not 12 hex, or differs from the
+ *                   recomputed value; otherwise writes the plain value. It never records +dirty or +nogit.
+ * Any failure (a file unreadable, invalid JSON) exits 1 with the actionable text, and writes nothing.
+ */
+export function runGenerator(argv: string[], deps: CliDeps = {}): number {
+  const log = deps.log ?? console.log;
+  const err = deps.err ?? console.error;
+  const write = deps.write ?? ((f: string, t: string) => writeFileSync(f, t, 'utf-8'));
+  const fail = (problem: string, next: string[]): number => {
+    err(`Goal: compute behaviour_revision\nProblem: ${problem}\nLocation: lib/debate/calibrationLogger/genBehaviourRevision.ts\nNext Steps:\n${next.map(s => `  - ${s}`).join('\n')}`);
+    return 1;
+  };
+  let mode: 'write' | 'print' | 'expect' = 'write';
+  let expected: string | undefined;
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--print') mode = 'print';
+    else if (a === '--expect') { mode = 'expect'; expected = argv[i + 1]; i++; }
+    else return fail(`unknown argument ${JSON.stringify(a)}`, ['Use no flag, --print, or --expect <12 hex>']);
+  }
+  try {
+    const files = deps.files ?? getBehaviourFiles();
+    const repoRoot = deps.repoRoot ?? repoRootOfThisFile();
+    if (mode === 'expect') {
+      if (expected === undefined || expected === '') return fail('--expect has no value: the build argument BEHAVIOUR_REVISION is missing or empty', ['CI computes it on its clean checkout (`gen:behaviour-revision -- --print`) and passes --build-arg BEHAVIOUR_REVISION=<12 hex>']);
+      if (!PLAIN_REVISION.test(expected)) return fail(`--expect ${JSON.stringify(expected)} is not exactly 12 lowercase hex`, ['A shipped build accepts only a plain revision: no +dirty, no +nogit, no unknown']);
+      const hex = computeBehaviourRevision(files, deps.read);
+      if (hex !== expected) return fail(`the build arg says ${expected} but the bytes in this build hash to ${hex}`, ['The image is being built from different files than the checkout CI computed the value on', 'Do not override: rebuild from the clean checkout']);
+      write(path.join(thisDir, 'behaviourRevision.generated.ts'), generatedFileText(hex, files.length));
+      log(`behaviour_revision: ${hex} (matches the build arg)`);
+      return 0;
+    }
+    const r = computeRevisionResult({ files, repoRoot, git: deps.git, read: deps.read });
+    if (mode === 'print') {
+      if (r.state !== 'clean') return fail(`the tree is ${r.state}${r.dirtyFiles.length ? ` (${r.dirtyFiles.join(', ')})` : ''}: ${r.revision}`, ['Run this on a clean checkout of the commit being built']);
+      log(r.hex);
+      return 0;
+    }
+    write(path.join(thisDir, 'behaviourRevision.generated.ts'), generatedFileText(r.revision, files.length));
+    log(`behaviour_revision: ${r.revision}${r.state === 'clean' ? '' : ` (${r.state}: a local run, never a CI or prod value)`}`);
+    return 0;
+  } catch (e) {
+    return fail(`computing the revision failed: ${(e as Error).message}`, ['Fix the unreadable or invalid hashed file named above; no file was written']);
+  }
 }
 
 // Guard: only run the generator when invoked as a script, not when imported by tests.
 // Without this, `import { computeBehaviourRevision } from './genBehaviourRevision.js'`
 // in the staleness test would regenerate the constant, making the test always pass.
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const files = getBehaviourFiles();
-  const revision = computeBehaviourRevision(files);
-
-  const banner = [
-    '// AUTO-GENERATED — do not edit by hand.',
-    '// Run `npm run gen:behaviour-revision` to regenerate.',
-    '// Source: lib/debate/calibrationLogger/genBehaviourRevision.ts',
-    '',
-    `// Files hashed: ${files.length} (see behaviourRevisionFiles.ts)`,
-    `export const BEHAVIOUR_REVISION = '${revision}';`,
-    '',
-  ].join('\n');
-
-  writeFileSync(outPath, banner, 'utf-8');
-  console.log(`behaviour_revision: ${revision} → ${outPath}`);
+  process.exitCode = runGenerator(process.argv.slice(2));
 }

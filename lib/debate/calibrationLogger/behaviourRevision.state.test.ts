@@ -1,0 +1,206 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+/**
+ * t/2388 (t/2377 design B v4): the revision states, line-ending independence, the generator's command line and the module's fallbacks.
+ * No repository and no real git: git is a fake `GitReader`, files are an in-memory map.
+ */
+
+import { describe, it, expect } from 'vitest';
+import path from 'node:path';
+import {
+  computeBehaviourRevision,
+  computeRevisionResult,
+  normalizeFile,
+  lfNormalize,
+  runGenerator,
+  generatedFileText,
+  type GitReader,
+} from './genBehaviourRevision.js';
+import { resolveRevision, isModuleMissing, UNKNOWN_REVISION } from './behaviourRevision.js';
+import { PLAIN_REVISION, REVISION_FORM, isPlainRevision } from './revisionForm.js';
+
+const ROOT = path.resolve('/repo');
+const abs = (rel: string) => path.join(ROOT, rel);
+const A = 'lib/debate/a.ts';
+const B = 'lib/debate/soul-docs/x.soul.json';
+const SRC_A = 'export const a = 1;\n// a comment\nexport function f() {\n  return `line one\nline two`;\n}\n';
+const SRC_B = '{ "b": 2, "a": [1, 2] }\n';
+
+const store = (m: Record<string, string>) => (f: string) => {
+  const rel = path.relative(ROOT, f).split(path.sep).join('/');
+  if (!(rel in m)) throw new Error(`ENOENT ${rel}`);
+  return m[rel];
+};
+const fakeGit = (head: Record<string, string> | null): GitReader => ({
+  available: () => head !== null,
+  show: (rel) => (head && rel in head ? head[rel] : null),
+});
+const files = [abs(A), abs(B)];
+
+describe('line endings (TL t/2377#10): one value for LF, CRLF and mixed', () => {
+  it('lfNormalize turns CRLF and a lone CR into LF and leaves LF alone', () => {
+    expect(lfNormalize('a\r\nb\rc\nd')).toBe('a\nb\nc\nd');
+  });
+  it('the same TypeScript file with LF, CRLF and mixed endings hashes to ONE value, also when a template literal spans lines', () => {
+    const lf = SRC_A;
+    const crlf = SRC_A.replace(/\n/g, '\r\n');
+    const mixed = SRC_A.replace(/\n/, '\r\n');
+    const h = (t: string) => computeBehaviourRevision([abs(A)], store({ [A]: t }));
+    expect(h(crlf)).toBe(h(lf));
+    expect(h(mixed)).toBe(h(lf));
+    expect(normalizeFile(A, crlf)).toBe(normalizeFile(A, lf));
+  });
+  it('a template literal that spans lines is normalised, so CRLF inside it does not change the value, but changing its text does', () => {
+    const h = (t: string) => computeBehaviourRevision([abs(A)], store({ [A]: t }));
+    expect(h('export const s = `x\r\ny`;')).toBe(h('export const s = `x\ny`;'));
+    expect(h('export const s = `x\ny`;')).not.toBe(h('export const s = `x\nz`;'));
+  });
+  it('the same JSON file with LF and CRLF hashes to one value', () => {
+    const h = (t: string) => computeBehaviourRevision([abs(B)], store({ [B]: t }));
+    expect(h(SRC_B.replace(/\n/g, '\r\n'))).toBe(h(SRC_B));
+  });
+});
+
+describe('revision states (t/2377 v4)', () => {
+  const read = store({ [A]: SRC_A, [B]: SRC_B });
+  const hexOf = computeBehaviourRevision(files, read);
+
+  it('clean: every hashed file equals HEAD, the value is the plain 12 hex', () => {
+    const r = computeRevisionResult({ files, repoRoot: ROOT, git: fakeGit({ [A]: SRC_A, [B]: SRC_B }), read });
+    expect(r).toMatchObject({ revision: hexOf, hex: hexOf, state: 'clean', dirtyFiles: [] });
+    expect(PLAIN_REVISION.test(r.revision)).toBe(true);
+  });
+  it('a pure line-ending difference between the working tree and HEAD is NOT dirty (autocrlf on Windows)', () => {
+    const crlfWork = store({ [A]: SRC_A.replace(/\n/g, '\r\n'), [B]: SRC_B.replace(/\n/g, '\r\n') });
+    const r = computeRevisionResult({ files, repoRoot: ROOT, git: fakeGit({ [A]: SRC_A, [B]: SRC_B }), read: crlfWork });
+    expect(r.state).toBe('clean'); expect(r.revision).toBe(hexOf);
+  });
+  it('a comment-only edit is not dirty either (the revision does not move)', () => {
+    const r = computeRevisionResult({ files, repoRoot: ROOT, git: fakeGit({ [A]: SRC_A.replace('a comment', 'another comment'), [B]: SRC_B }), read });
+    expect(r.state).toBe('clean');
+  });
+  it('dirty: a changed hashed file gives <hex of the working-tree bytes>+dirty, naming the file', () => {
+    const edited = store({ [A]: SRC_A.replace('= 1', '= 2'), [B]: SRC_B });
+    const r = computeRevisionResult({ files, repoRoot: ROOT, git: fakeGit({ [A]: SRC_A, [B]: SRC_B }), read: edited });
+    expect(r.state).toBe('dirty'); expect(r.dirtyFiles).toEqual([A]);
+    expect(r.revision).toBe(`${computeBehaviourRevision(files, edited)}+dirty`);
+    expect(r.revision.startsWith(hexOf)).toBe(false);
+    expect(REVISION_FORM.test(r.revision)).toBe(true); expect(isPlainRevision(r.revision)).toBe(false);
+  });
+  it('two DIFFERENT dirty trees give two different values (never one constant label)', () => {
+    const git = fakeGit({ [A]: SRC_A, [B]: SRC_B });
+    const d1 = computeRevisionResult({ files, repoRoot: ROOT, git, read: store({ [A]: SRC_A.replace('= 1', '= 2'), [B]: SRC_B }) });
+    const d2 = computeRevisionResult({ files, repoRoot: ROOT, git, read: store({ [A]: SRC_A.replace('= 1', '= 3'), [B]: SRC_B }) });
+    expect([d1.state, d2.state]).toEqual(['dirty', 'dirty']); expect(d1.revision).not.toBe(d2.revision);
+  });
+  it('a hashed file that HEAD does not have (untracked) is dirty', () => {
+    const r = computeRevisionResult({ files, repoRoot: ROOT, git: fakeGit({ [A]: SRC_A }), read });
+    expect(r.state).toBe('dirty'); expect(r.dirtyFiles).toEqual([B]);
+  });
+  it('nogit: git unavailable gives <hex>+nogit, so it can never pass for a clean commit', () => {
+    const r = computeRevisionResult({ files, repoRoot: ROOT, git: fakeGit(null), read });
+    expect(r).toMatchObject({ revision: `${hexOf}+nogit`, state: 'nogit' }); expect(isPlainRevision(r.revision)).toBe(false);
+  });
+});
+
+describe('the generator command line', () => {
+  const read = store({ [A]: SRC_A, [B]: SRC_B });
+  const hexOf = computeBehaviourRevision(files, read);
+  const run = (argv: string[], over: Record<string, unknown> = {}) => {
+    const out: string[] = []; const errs: string[] = []; const writes: Array<[string, string]> = [];
+    const code = runGenerator(argv, { files, repoRoot: ROOT, read, git: fakeGit({ [A]: SRC_A, [B]: SRC_B }), write: (f, t) => writes.push([f, t]), log: (s) => out.push(s), err: (s) => errs.push(s), ...over });
+    return { code, out, errs, writes };
+  };
+
+  it('no flag (a local run): writes the plain value on a clean tree, the +dirty or +nogit form otherwise', () => {
+    const clean = run([]);
+    expect(clean.code).toBe(0); expect(clean.writes).toHaveLength(1);
+    expect(clean.writes[0][0].replace(/\\/g, '/')).toMatch(/calibrationLogger\/behaviourRevision\.generated\.ts$/);
+    expect(clean.writes[0][1]).toBe(generatedFileText(hexOf, 2)); expect(clean.out[0]).toBe(`behaviour_revision: ${hexOf}`);
+    const nogit = run([], { git: fakeGit(null) });
+    expect(nogit.code).toBe(0); expect(nogit.writes[0][1]).toContain(`'${hexOf}+nogit'`); expect(nogit.out[0]).toContain('a local run, never a CI or prod value');
+  });
+  it('--print prints the 12 hex of a clean tree and writes nothing; a dirty or git-less tree is exit 1', () => {
+    const ok = run(['--print']);
+    expect(ok.code).toBe(0); expect(ok.out).toEqual([hexOf]); expect(ok.writes).toEqual([]);
+    const dirty = run(['--print'], { read: store({ [A]: SRC_A.replace('= 1', '= 2'), [B]: SRC_B }) });
+    expect(dirty.code).toBe(1); expect(dirty.errs[0]).toMatch(/the tree is dirty \(lib\/debate\/a\.ts\)/); expect(dirty.writes).toEqual([]);
+    const nogit = run(['--print'], { git: fakeGit(null) });
+    expect(nogit.code).toBe(1); expect(nogit.errs[0]).toMatch(/the tree is nogit/);
+  });
+  it('--expect: a matching 12 hex writes the plain value and NEVER touches git (the Docker stage has no .git)', () => {
+    const noGit: GitReader = { available: () => { throw new Error('git must not be used'); }, show: () => { throw new Error('git must not be used'); } };
+    const r = run(['--expect', hexOf], { git: noGit });
+    expect(r.code).toBe(0); expect(r.writes[0][1]).toContain(`'${hexOf}'`); expect(r.out[0]).toBe(`behaviour_revision: ${hexOf} (matches the build arg)`);
+  });
+  it('--expect REFUSES, writing nothing: a mismatch, a missing or empty value, a +dirty or +nogit value, a short one', () => {
+    const wrong = 'f'.repeat(12) === hexOf ? '0'.repeat(12) : 'f'.repeat(12);
+    const mismatch = run(['--expect', wrong]);
+    expect(mismatch.code).toBe(1); expect(mismatch.errs[0]).toContain(`the build arg says ${wrong} but the bytes in this build hash to ${hexOf}`);
+    for (const argv of [['--expect'], ['--expect', ''], ['--expect', `${hexOf}+dirty`], ['--expect', `${hexOf}+nogit`], ['--expect', 'unknown'], ['--expect', hexOf.slice(0, 8)], ['--expect', hexOf.toUpperCase()]]) {
+      const r = run(argv);
+      expect(r.code, JSON.stringify(argv)).toBe(1); expect(r.writes, JSON.stringify(argv)).toEqual([]);
+    }
+    expect(run(['--expect']).errs[0]).toContain('missing or empty');
+  });
+  it('a failure (an unreadable file, invalid JSON) exits 1 with the actionable text and writes nothing', () => {
+    const r = run([], { read: (f: string) => { if (f.endsWith('a.ts')) throw new Error('EACCES a.ts'); return SRC_B; } });
+    expect(r.code).toBe(1); expect(r.writes).toEqual([]); expect(r.errs[0]).toMatch(/^Goal: compute behaviour_revision\nProblem: computing the revision failed: EACCES a\.ts\nLocation: .*genBehaviourRevision\.ts\nNext Steps:/);
+    const bad = run([], { read: store({ [A]: SRC_A, [B]: '{ not json' }) });
+    expect(bad.code).toBe(1); expect(bad.writes).toEqual([]);
+  });
+  it('an unknown argument exits 1', () => {
+    expect(run(['--nope']).code).toBe(1);
+  });
+});
+
+describe('behaviourRevision.ts: where the value comes from', () => {
+  const HEX = 'abcdef012345';
+  const mk = (over: Partial<Parameters<typeof resolveRevision>[0]> = {}) => {
+    const warns: string[] = [];
+    return { warns, deps: { loadGenerated: async () => HEX, compute: async () => { throw new Error('compute must not run'); }, warn: (m: string) => warns.push(m), ...over } };
+  };
+  const missing = () => Object.assign(new Error('Cannot find module ./behaviourRevision.generated.js'), { code: 'ERR_MODULE_NOT_FOUND' });
+
+  it('the generated file wins, and the computation never runs', async () => {
+    const { deps, warns } = mk();
+    expect(await resolveRevision(deps)).toBe(HEX); expect(warns).toEqual([]);
+  });
+  it('no generated file: the value is computed from the sources (plain, +dirty or +nogit)', async () => {
+    for (const v of [HEX, `${HEX}+dirty`, `${HEX}+nogit`]) {
+      const { deps, warns } = mk({ loadGenerated: async () => { throw missing(); }, compute: async () => v });
+      expect(await resolveRevision(deps)).toBe(v); expect(warns).toEqual([]);
+    }
+  });
+  it("neither works: the literal 'unknown' and ONE WARN naming the cause, never a made-up hex", async () => {
+    const { deps, warns } = mk({ loadGenerated: async () => { throw missing(); }, compute: async () => { throw new Error('EACCES soul-docs/x.soul.json'); } });
+    expect(await resolveRevision(deps)).toBe(UNKNOWN_REVISION); expect(UNKNOWN_REVISION).toBe('unknown');
+    expect(warns).toHaveLength(1); expect(warns[0]).toContain('computing it from the sources failed (EACCES soul-docs/x.soul.json)');
+  });
+  it("a generated file that exists but is broken is 'unknown' with a WARN, and the sources are NOT used to paper over it", async () => {
+    const { deps, warns } = mk({ loadGenerated: async () => { throw new SyntaxError('Unexpected token'); } });
+    expect(await resolveRevision(deps)).toBe('unknown'); expect(warns[0]).toContain('could not be loaded (Unexpected token)');
+    const bad = mk({ loadGenerated: async () => 'dev' });
+    expect(await resolveRevision(bad.deps)).toBe('unknown'); expect(bad.warns[0]).toContain('"dev", which is not 12 hex');
+  });
+  it('a computation that returns a malformed value is unknown too', async () => {
+    const { deps, warns } = mk({ loadGenerated: async () => { throw missing(); }, compute: async () => 'abc' });
+    expect(await resolveRevision(deps)).toBe('unknown'); expect(warns[0]).toContain('"abc", which is not 12 hex');
+  });
+  it('isModuleMissing knows the node, vite-node and vitest "missing" errors and nothing else', () => {
+    expect(isModuleMissing(Object.assign(new Error('x'), { code: 'ERR_MODULE_NOT_FOUND' }))).toBe(true);
+    expect(isModuleMissing(new Error('Failed to load url ./x.js (resolved id: ./x.js). Does the file exist?'))).toBe(true);
+    expect(isModuleMissing(new Error('Cannot find module ./x'))).toBe(true);
+    expect(isModuleMissing(new SyntaxError('Unexpected token'))).toBe(false); expect(isModuleMissing(null)).toBe(false);
+  });
+});
+
+describe('the module in this checkout', () => {
+  it('exports a value of an allowed form (the committed generated file is still present until the build wiring, t/2390)', async () => {
+    const m = await import('./behaviourRevision.js');
+    expect(m.BEHAVIOUR_REVISION === 'unknown' || REVISION_FORM.test(m.BEHAVIOUR_REVISION)).toBe(true);
+    const { BEHAVIOUR_REVISION: committed } = await import('./behaviourRevision.generated.js');
+    expect(m.BEHAVIOUR_REVISION).toBe(committed);
+  });
+});
