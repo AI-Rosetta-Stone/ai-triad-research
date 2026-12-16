@@ -41,6 +41,10 @@ overrides:
   cross-spawn: '>=7.1.0 <8'
   tar: '>=8.0.2 <9'
   terser: '>=5.51.3 <6'
+  tedious: '>=20.4.1 <21'
+  semver@>=5.0.0 <5.7.3: '>=5.7.3 <6'
+  semver@>=6.0.0 <6.3.2: '>=6.3.2 <7'
+  semver@>=7.0.0 <7.8.6: '>=7.8.6 <8'
 
 patchedDependencies:
   node-gyp@12.4.0: baf0bad4cdeee15ffb1505998301e08f8bd8529b83b22d42b684e8d638bdd1f1
@@ -1223,9 +1227,6 @@ packages:
 
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
-
-  '@js-joda/core@6.1.0':
-    resolution: {integrity: sha512-H8NTMRDJqad/leyv/D/A3kSOsf5/58Ydj4DJGDyaCWk9OU/zuZOLhndVffJgQjsgrn5GC0znHMHie7TfvPPG4w==}
 
   '@js-sdsl/ordered-map@4.4.2':
     resolution: {integrity: sha512-iUKgm52T8HOE/makSxjqoWhe95ZJA1/G1sYsGev2JDKUSS14KAgg1LHb+Ba+IPow0xflbnSkOsZcO08C7w1gYw==}
@@ -4059,10 +4060,6 @@ packages:
     resolution: {integrity: sha512-tqNXrS78oMOE73NMxK4EMLQsQowWf8jKooH9g7xPavRT706R6bkQJ6DY2Te7QukaZsulxa30wQ7bk0pm4XiHmA==}
     engines: {node: '>=8'}
 
-  lru-cache@11.5.3:
-    resolution: {integrity: sha512-U4N8FgzmWxc8k1VH8Kr6lQg18U7Fjvby6wXHVRX/ZZ7IwWbRMgrRbP0Wrb5q5NVinryp4SQampHKdvtecItxUg==}
-    engines: {node: 20 || >=22}
-
   lru-cache@11.6.0:
     resolution: {integrity: sha512-YkzBl7mf6lJnQyG73hQg/cP4ScPVne3glI5MWlBRdHawpugolNHSQE6hQQ98JhSLldiMpC0JC38DUgZsKqXrDQ==}
     engines: {node: 20 || >=22}
@@ -4954,17 +4951,12 @@ packages:
   semver-compare@1.0.0:
     resolution: {integrity: sha512-YM3/ITh2MJ5MtzaM429anh+x2jiLVjqILF4m4oyQB18W7Ggea7BfqdH/wGMK7dDiMghv/6WG7znWMwUDzJiXow==}
 
-  semver@5.7.2:
-    resolution: {integrity: sha512-cBznnQ9KjJqU67B52RMC65CMarK2600WFnbkcaiwWq3xy/5haFJlshgnpjovMVJ+Hff49d8GEn0b87C5pDQ10g==}
+  semver@5.7.3:
+    resolution: {integrity: sha512-kM18BPOqTi0+TB68703/GJRpAML5Me+IDQsR1J26YB3EFKKNEyHIVZuWDX7+WKQB3tHwDwgk24BfhdpWUbytvQ==}
     hasBin: true
 
-  semver@6.3.1:
-    resolution: {integrity: sha512-BR7VvDCVHO+q2xBEWskxS6DJE1qRnb7DxzUrogb71CWoSficBxYsiAGd+Kl0mmq/MprG9yArRkyrQxTO6XjMzA==}
-    hasBin: true
-
-  semver@7.7.4:
-    resolution: {integrity: sha512-vFKC2IEtQnVhpT78h1Yp8wzwrf8CM+MzKMHGJZfBtzhZNycRFnXsHk6E5TxIkkMsgNS7mdX3AGB7x2QM2di4lA==}
-    engines: {node: '>=10'}
+  semver@6.3.2:
+    resolution: {integrity: sha512-GYrCADwpu6yV5OAvchkQ27Z5wwMxWAEMg5NNWjyHh/5DboFFqbdbvYNIvZouQpxXyeMPoTOh0vdPYKlf0ZswdQ==}
     hasBin: true
 
   semver@7.8.6:
@@ -5265,8 +5257,8 @@ packages:
     resolution: {integrity: sha512-iYroSHv/iVs5Bfy7uXCZVTye64oecqEETP3jvxksDcJlf8E3hreHYyhT+Qu7b+JgniditLaQbk4ZujNAnPEX9w==}
     engines: {node: '>=22'}
 
-  tedious@20.0.0:
-    resolution: {integrity: sha512-bTR0aou0Ghucf0ytvZUJjnKHGKDV8tT57jPYtEkSpfTWFe++4uR1wxJLQ4mh5wlSvAYXzmgBxbI0vaE56qigXw==}
+  tedious@20.5.0:
+    resolution: {integrity: sha512-B7ka6DFQiaVdy4dmtvkwrybZsB7sI9J0gq9j9BrmOxsp3MxCxZcv3//IRsj9c945haB/7mDhaCzqbkrb/oH4jA==}
     engines: {node: '>=22'}
 
   temp-dir@2.0.0:
@@ -6283,7 +6275,7 @@ snapshots:
       debug: 4.4.3(supports-color@11.0.0)
       gensync: 1.0.0-beta.2
       json5: 2.2.3
-      semver: 6.3.1
+      semver: 6.3.2
     transitivePeerDependencies:
       - supports-color
 
@@ -6305,7 +6297,7 @@ snapshots:
       '@babel/helper-validator-option': 7.29.7
       browserslist: 4.28.8
       lru-cache: 5.1.1
-      semver: 6.3.1
+      semver: 6.3.2
 
   '@babel/helper-create-class-features-plugin@7.29.7(@babel/core@7.29.7(supports-color@11.0.0))(supports-color@11.0.0)':
     dependencies:
@@ -6316,7 +6308,7 @@ snapshots:
       '@babel/helper-replace-supers': 7.29.7(@babel/core@7.29.7(supports-color@11.0.0))(supports-color@11.0.0)
       '@babel/helper-skip-transparent-expression-wrappers': 7.29.7(supports-color@11.0.0)
       '@babel/traverse': 7.29.7(supports-color@11.0.0)
-      semver: 6.3.1
+      semver: 6.3.2
     transitivePeerDependencies:
       - supports-color
 
@@ -6325,7 +6317,7 @@ snapshots:
       '@babel/core': 7.29.7(supports-color@11.0.0)
       '@babel/helper-annotate-as-pure': 7.29.7
       regexpu-core: 6.4.0
-      semver: 6.3.1
+      semver: 6.3.2
 
   '@babel/helper-define-polyfill-provider@0.6.8(@babel/core@7.29.7(supports-color@11.0.0))(supports-color@11.0.0)':
     dependencies:
@@ -6886,7 +6878,7 @@ snapshots:
       babel-plugin-polyfill-corejs3: 0.14.2(@babel/core@7.29.7(supports-color@11.0.0))(supports-color@11.0.0)
       babel-plugin-polyfill-regenerator: 0.6.8(@babel/core@7.29.7(supports-color@11.0.0))(supports-color@11.0.0)
       core-js-compat: 3.49.0
-      semver: 6.3.1
+      semver: 6.3.2
     transitivePeerDependencies:
       - supports-color
 
@@ -6965,7 +6957,7 @@ snapshots:
       fs-extra: 8.1.0
       got: 11.8.6
       progress: 2.0.3
-      semver: 6.3.1
+      semver: 6.3.2
       sumchecker: 3.0.1(supports-color@11.0.0)
     optionalDependencies:
       global-agent: 3.0.0
@@ -7274,8 +7266,6 @@ snapshots:
     dependencies:
       '@jridgewell/resolve-uri': 3.1.2
       '@jridgewell/sourcemap-codec': 1.6.0
-
-  '@js-joda/core@6.1.0': {}
 
   '@js-sdsl/ordered-map@4.4.2': {}
 
@@ -8534,7 +8524,7 @@ snapshots:
       plist: 3.1.0
       proper-lockfile: 4.1.2
       resedit: 1.7.2
-      semver: 7.7.4
+      semver: 7.8.6
       tar: 8.0.5
       temp-file: 3.4.0
       tiny-async-pool: 1.3.0
@@ -8659,9 +8649,9 @@ snapshots:
       morgan: 1.12.1(supports-color@11.0.0)
       multistream: 4.1.0
       mysql2: 3.22.5(@types/node@25.9.9)
-      sequelize: 6.37.8(mysql2@3.22.5(@types/node@25.9.9))(supports-color@11.0.0)(tedious@20.0.0(supports-color@11.0.0))
+      sequelize: 6.37.8(mysql2@3.22.5(@types/node@25.9.9))(supports-color@11.0.0)(tedious@20.5.0(supports-color@11.0.0))
       stoppable: 1.1.0
-      tedious: 20.0.0(supports-color@11.0.0)
+      tedious: 20.5.0(supports-color@11.0.0)
       tslib: 2.8.1
       uri-templates: 0.2.0
       winston: 3.19.0
@@ -8684,7 +8674,7 @@ snapshots:
       '@babel/compat-data': 7.29.7
       '@babel/core': 7.29.7(supports-color@11.0.0)
       '@babel/helper-define-polyfill-provider': 0.6.8(@babel/core@7.29.7(supports-color@11.0.0))(supports-color@11.0.0)
-      semver: 6.3.1
+      semver: 6.3.2
     transitivePeerDependencies:
       - supports-color
 
@@ -10339,8 +10329,6 @@ snapshots:
 
   lowercase-keys@2.0.0: {}
 
-  lru-cache@11.5.3: {}
-
   lru-cache@11.6.0: {}
 
   lru-cache@5.1.1:
@@ -11025,7 +11013,7 @@ snapshots:
 
   path-scurry@3.0.0:
     dependencies:
-      lru-cache: 11.5.3
+      lru-cache: 11.6.0
       minipass: 7.1.3
 
   path-to-regexp@8.4.2: {}
@@ -11559,11 +11547,9 @@ snapshots:
   semver-compare@1.0.0:
     optional: true
 
-  semver@5.7.2: {}
+  semver@5.7.3: {}
 
-  semver@6.3.1: {}
-
-  semver@7.7.4: {}
+  semver@6.3.2: {}
 
   semver@7.8.6: {}
 
@@ -11585,7 +11571,7 @@ snapshots:
 
   sequelize-pool@7.1.0: {}
 
-  sequelize@6.37.8(mysql2@3.22.5(@types/node@25.9.9))(supports-color@11.0.0)(tedious@20.0.0(supports-color@11.0.0)):
+  sequelize@6.37.8(mysql2@3.22.5(@types/node@25.9.9))(supports-color@11.0.0)(tedious@20.5.0(supports-color@11.0.0)):
     dependencies:
       '@types/debug': 4.1.12
       '@types/validator': 13.15.10
@@ -11605,7 +11591,7 @@ snapshots:
       wkx: 0.5.0
     optionalDependencies:
       mysql2: 3.22.5(@types/node@25.9.9)
-      tedious: 20.0.0(supports-color@11.0.0)
+      tedious: 20.5.0(supports-color@11.0.0)
     transitivePeerDependencies:
       - supports-color
 
@@ -11763,7 +11749,8 @@ snapshots:
 
   split2@4.2.0: {}
 
-  sprintf-js@1.1.3: {}
+  sprintf-js@1.1.3:
+    optional: true
 
   sql-escaper@1.3.3: {}
 
@@ -11909,18 +11896,16 @@ snapshots:
 
   tar@8.0.5: {}
 
-  tedious@20.0.0(supports-color@11.0.0):
+  tedious@20.5.0(supports-color@11.0.0):
     dependencies:
       '@azure/core-auth': 1.10.1(supports-color@11.0.0)
       '@azure/identity': 4.14.1(supports-color@11.0.0)
       '@azure/keyvault-keys': 4.10.2(supports-color@11.0.0)
-      '@js-joda/core': 6.1.0
       '@types/node': 25.9.9
       bl: 6.1.6
       iconv-lite: 0.7.3
       js-md4: 0.3.2
       native-duplexpair: 1.0.0
-      sprintf-js: 1.1.3
     transitivePeerDependencies:
       - supports-color
 
@@ -11958,7 +11943,7 @@ snapshots:
 
   tiny-async-pool@1.3.0:
     dependencies:
-      semver: 5.7.2
+      semver: 5.7.3
 
   tinybench@6.2.4: {}
 
