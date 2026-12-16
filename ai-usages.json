@@ -459,6 +459,20 @@
       "glossary"
     ]
   },
+  "debate.round-titles": {
+    "description": "One call per finished debate: a short title for each speaker cycle (Round N) of the transcript (t/2252, PI D-176a). No fallback model: if this does not resolve, the pass records 'disabled'.",
+    "model": "gemini-3.5-flash-lite",
+    "temperature": 0.2,
+    "maxTokens": 2048,
+    "timeoutMs": 30000,
+    "jsonMode": true,
+    "messageTemplate": "{{prompt}}",
+    "tags": [
+      "debate",
+      "synthesis",
+      "round-titles"
+    ]
+  },
   "claims.relation": {
     "description": "Claim-extraction spec r5 step 7 relation judge (t/1272): one taxonomy node and up to 20 numbered claims with evidence, returns the claims that are not unrelated. The SAME model as the step-6 faithfulness judge (TL t/1272#8), a different family from the extractor (checked in lib/debate/claimMapping/family.ts). The prompt is the frozen spec text in lib/debate/claimMapping/relation.ts and is passed as the system message. maxTokens includes the model's thinking tokens (t/1474: 8192 cut replies off).",
     "model": "gemini-3.1-pro-preview",
