@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import type { DebateEngineInternals } from '../internals.js';
+import { opponentNodeFields } from '../../turnPipeline/stage-evidence.js';
 import path from 'path';
 import { type ExtendedAIAdapter } from '../../aiAdapter.js';
 import { type SpeakerId, type ArgumentNetworkNode, type EntryDiagnostics, type DebatePhase, POVER_INFO, getDebatePhase, type DraftWorkProduct, type InterventionMove } from '../../types.js';
@@ -725,6 +726,7 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
       },
     } : {}),
     lastOpponentStatement,
+    ...opponentNodeFields(lastOpponentEntry),
     strategicHints: strategicHints?.length ? strategicHints : undefined,
     sourceEvidenceIndex: engine.sourceEvidenceIndex,
     docTitles: engine.docTitles as unknown as import('../../evidenceFromSummaries.js').DocTitleMap | undefined,

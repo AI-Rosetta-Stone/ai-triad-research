@@ -86,7 +86,7 @@ describe('runTurnPipeline: EVIDENCE (2.5)', () => {
       type: 'turn.evidence', component: 'turn-pipeline', level: 'info', speaker: 'Accelerationist',
       message: `Evidence: ${expected.facts.length} facts, ${expected.keyPoints.length} keyPoints`,
       data: {
-        facts_count: expected.facts.length, keypoints_count: expected.keyPoints.length, candidate_pool: expected.totalCandidates,
+        facts_count: expected.facts.length, keypoints_count: expected.keyPoints.length, candidate_pool: expected.totalCandidates, contradicting_count: expected.contradicting.length,
         ...(expected.diversity ? { dedup_removed: expected.diversity.dedup_removed, source_diversity: expected.diversity.source_diversity, has_dispute: expected.diversity.has_dispute, temporal_range: expected.diversity.temporal_range, ...(expected.diversity.shared_words ? { shared_words: expected.diversity.shared_words } : {}) } : {}),
       },
     }]);

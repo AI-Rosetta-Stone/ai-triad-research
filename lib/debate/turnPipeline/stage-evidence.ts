@@ -10,9 +10,15 @@ import { inferBackend } from '../../ai-client/registry.js';
 import { buildCitationBank, buildScopedCitationBank, formatCitationBank } from '../citationResolution.js';
 import type { CitationBankEntry } from '../citationResolution.js';
 import type { DocMetaMap } from '../evidenceFromSummaries.js';
-import { DEFAULT_EVIDENCE_BUDGET } from '../evidenceFromSummaries.js';
+import { DEFAULT_EVIDENCE_BUDGET, DEFAULT_CONTRADICTING_FACTS } from '../evidenceFromSummaries.js';
 import type { TurnPipelineInput } from './types.js';
 type EvidenceBrief = ReturnType<typeof import('../evidenceFromSummaries.js').retrieveSourceEvidence>;
+
+/** t/2330: the node ids the opponent's last statement rests on (its taxonomy_refs), as the turn input's field; nothing when it has none or there is no such entry. */
+export function opponentNodeFields(entry: { taxonomy_refs?: ReadonlyArray<{ node_id: string }> } | undefined): { opponentNodeIds?: string[] } {
+  const ids = (entry?.taxonomy_refs ?? []).map((r) => r.node_id);
+  return ids.length > 0 ? { opponentNodeIds: ids } : {};
+}
 
 /** The words of the plan's argument, which the retrieval ranks facts and key points against (t/2329): the sketch, the claims and each move's detail. */
 export function planArgumentText(plan: PlanWorkProduct): string {
@@ -31,6 +37,7 @@ async function retrieveEvidenceBrief(input: TurnPipelineInput, plan: PlanWorkPro
     input.docTitles,
     {
       queryText: planArgumentText(plan),
+      ...(input.opponentNodeIds?.length ? { opponentNodeIds: input.opponentNodeIds, maxContradicting: input.contradictFacts ?? DEFAULT_CONTRADICTING_FACTS } : {}),
       ...(input.ignoredEvidenceDocIds?.length ? { ignoredDocIds: new Set(input.ignoredEvidenceDocIds) } : {}),
     },
   );
@@ -50,6 +57,8 @@ function recordEvidence(input: TurnPipelineInput, evidenceBrief: EvidenceBrief):
       facts_count: evidenceBrief.facts.length,
       keypoints_count: evidenceBrief.keyPoints.length,
       candidate_pool: evidenceBrief.totalCandidates,
+      // t/2330: rebuttal turns carrying at least one OPPOSING item (a fact whose document disputes the node, or a key point whose stance is opposed): the document's stance toward the node, not sentence-level contradiction. STIPULATED rule.
+      contradicting_count: evidenceBrief.contradicting.length + evidenceBrief.contradictingKeyPoints.length,
       ...(evidenceBrief.diversity ? {
         dedup_removed: evidenceBrief.diversity.dedup_removed,
         source_diversity: evidenceBrief.diversity.source_diversity,
