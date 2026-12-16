@@ -19,9 +19,11 @@ describe('cleanLeadImagePhrase', () => {
   it('keeps plain lower-case phrases of 1 to 4 words', () => {
     expect(cleanLeadImagePhrase('  courthouse   steps ')).toBe('courthouse steps');
     expect(cleanLeadImagePhrase('factory robot arm')).toBe('factory robot arm');
+    // the model writes in normal case: a name arrives with capitals and is refused, an ordinary phrase is kept as written
+    expect(cleanLeadImagePhrase('Courthouse steps')).toBeNull();
   });
   it('refuses a capital letter (a proper noun: a person, firm or place), punctuation, a person word, too many words or too long', () => {
-    for (const bad of ['Elon Musk', 'microsoft Corp', 'server room!', 'portrait of judge', 'smiling woman', 'a b c d e', 'x'.repeat(41), 'ab', '', 'a<script>', '{"x":1}']) expect(cleanLeadImagePhrase(bad), bad).toBeNull();
+    for (const bad of ['Elon Musk', 'Alan Turing', 'microsoft Corp', 'server room!', 'portrait of judge', 'smiling woman', 'ceo desk', 'protest speaker', 'student team', 'doctor office', 'a b c d e', 'x'.repeat(41), 'ab', '', 'a<script>', '{"x":1}']) expect(cleanLeadImagePhrase(bad), bad).toBeNull();
   });
   it('refuses a non-string', () => { expect(cleanLeadImagePhrase(null)).toBeNull(); expect(cleanLeadImagePhrase(5)).toBeNull(); expect(cleanLeadImagePhrase(['a b'])).toBeNull(); });
 });
@@ -58,6 +60,9 @@ describe('runLeadImagePhrases', () => {
     const r = await runLeadImagePhrases(input({ warn, generate: async () => 'I cannot help with that' }));
     expect(r).toMatchObject({ outcome: 'failed', reason: 'no-usable-phrase', phrases: [] });
     expect(String(warn.mock.calls[0][1])).toContain('I cannot help with that');
+    const keyed = vi.fn();
+    await runLeadImagePhrases(input({ warn: keyed, generate: async () => 'key=AIzaSyA1234567890abcdefghijklmnopqrstuvw nothing' }));
+    expect(String(keyed.mock.calls[0][1])).not.toContain('AIzaSyA1234567890abcdefghijklmnopqrstuvw');
   });
   it('a throwing logger does not break never-throws', async () => {
     await expect(runLeadImagePhrases(input({ model: undefined, warn: () => { throw new Error('log'); } }))).resolves.toMatchObject({ outcome: 'disabled' });

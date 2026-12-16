@@ -3,7 +3,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { OPENVERSE_HOST, type LeadImageFetch } from './leadImagePick.js';
-import { pickLeadImageWithPhrases, type PhraseCallDeps } from './leadImagePickWithPhrases.js';
+import { MAX_SEARCHES_PER_DEBATE, pickLeadImageWithPhrases, type PhraseCallDeps } from './leadImagePickWithPhrases.js';
 
 function jpeg(width: number, height: number): Uint8Array {
   const sof = [0xff, 0xc0, 0x00, 0x11, 0x08, height >> 8, height & 255, width >> 8, width & 255, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1];
@@ -60,11 +60,14 @@ describe('pickLeadImageWithPhrases', () => {
   it('a refused or failed phrase call leaves the title cascade result and still reports the call', async () => {
     const { fetch } = fetchFor({});
     const refused = await pickLeadImageWithPhrases({ fetch, store }, { debateId: 'd1', title: TITLE }, { ...phrasing('{}'), model: undefined });
-    expect(refused.attempt.outcome).toBe('no-match');
+    expect(refused.attempt.outcome).toBe('disabled');   // "we never asked" is not "nothing found"
     expect(refused.phraseCall).toMatchObject({ outcome: 'disabled' });
     const failed = await pickLeadImageWithPhrases({ fetch, store }, { debateId: 'd1', title: TITLE }, phrasing(new Error('boom')));
-    expect(failed.attempt.outcome).toBe('no-match');
+    expect(failed.attempt.outcome).toBe('fetch-failed');   // transient: a later sweep may retry
     expect(failed.phraseCall).toMatchObject({ outcome: 'failed', reason: 'call-failed' });
+    const empty = await pickLeadImageWithPhrases({ fetch, store }, { debateId: 'd1', title: TITLE }, phrasing('nothing useful'));
+    expect(empty.attempt.outcome).toBe('no-match');
+    expect(empty.phraseCall).toMatchObject({ outcome: 'failed', reason: 'no-usable-phrase' });
   });
   it('a failed search (quota or 5xx) does not spend: no phrase call', async () => {
     const { fetch } = fetchFor({}, 'http-429');
@@ -72,6 +75,15 @@ describe('pickLeadImageWithPhrases', () => {
     const r = await pickLeadImageWithPhrases({ fetch, store }, { debateId: 'd1', title: TITLE }, p);
     expect(r.attempt.outcome).toBe('fetch-failed');
     expect(p.generate).not.toHaveBeenCalled();
+  });
+  it('the two stages share 6 searches: the phrase stage gets what the title stage left, and no call when none is left', async () => {
+    const { fetch, queries } = fetchFor({});
+    const p = phrasing('{"phrases":["courthouse steps","server room","data centre"]}');
+    const r = await pickLeadImageWithPhrases({ fetch, store }, { debateId: 'd1', title: 'alpha bravo charlie delta echoes foxtrot' }, p);
+    expect(r.searches).toBe(queries.length);
+    expect(r.searches).toBeLessThanOrEqual(MAX_SEARCHES_PER_DEBATE);
+    const one = await pickLeadImageWithPhrases({ fetch, store }, { debateId: 'd1', title: TITLE }, p);
+    expect(one.searches).toBeLessThanOrEqual(MAX_SEARCHES_PER_DEBATE);
   });
   it('without phrase deps it is the title cascade alone', async () => {
     const { fetch } = fetchFor({});

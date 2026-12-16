@@ -13,6 +13,7 @@
 import { leadImagePhrasesPrompt } from './prompts/leadImagePhrases.js';
 import { parseJsonRobust } from './helpers.js';
 import { redactFieldValue } from '../flight-recorder/redact.js';
+import { PERSON_WORDS } from './leadImagePick.js';
 
 /** The registry usage id the call runs on (ai-usages.json): flash-lite, no fallback. */
 export const LEAD_IMAGE_QUERY_USAGE_ID = 'debate.lead-image-query';
@@ -22,8 +23,6 @@ export const LEAD_IMAGE_QUERY_TIMEOUT_MS = 15_000;
 export const MAX_PHRASES = 3;
 const PHRASE_MAX_CHARS = 40;
 const PHRASE_MAX_WORDS = 4;
-/** Words that turn a phrase into a picture of a person. */
-const PERSON_WORDS = new Set(['portrait', 'selfie', 'headshot', 'face', 'man', 'woman', 'boy', 'girl', 'person', 'people', 'child', 'children', 'crowd', 'model', 'bride', 'groom']);
 
 export type LeadImagePhrasesOutcome = 'ok' | 'disabled' | 'skipped' | 'failed';
 export interface LeadImagePhrasesResult {
@@ -46,8 +45,9 @@ export interface LeadImagePhrasesInput {
 }
 
 /**
- * A reply phrase made fit to search with, or null. Plain lower-case words only (a capital letter means a proper noun, so a person's or a firm's name is
- * refused), 1 to 4 words, at most 40 characters, nothing that asks for a person.
+ * A reply phrase made fit to search with, or null. The model writes phrases in normal case, so a capital letter marks a proper noun (a person's, firm's or
+ * place's name) and the phrase is REFUSED; the survivors are plain lower-case words, 1 to 4 words, at most 40 characters, with no word from the person list.
+ * This is a word-list control, not name detection: a lower-case name the model wrote in lower case would pass, which is why the prompt asks for normal case.
  */
 export function cleanLeadImagePhrase(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
@@ -118,7 +118,7 @@ export async function runLeadImagePhrases(rawInput: LeadImagePhrasesInput): Prom
   const model = (typeof reply === 'string' ? undefined : reply?.model) ?? input.model;
   const phrases = phrasesFrom(text);
   if (phrases.length === 0) {
-    const r = fail('failed', 'no-usable-phrase', new Error(`no usable phrase in the reply (head: ${text.slice(0, 200)})`), 'failed: no phrase query, the pick stays no-match');
+    const r = fail('failed', 'no-usable-phrase', new Error(`no usable phrase in the reply (head: ${redactFieldValue('apiKey', text.slice(0, 200))})`), 'failed: no phrase query, the pick stays no-match');
     return { ...r, model };
   }
   return { phrases, outcome: 'ok', model };

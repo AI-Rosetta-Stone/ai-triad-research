@@ -18,14 +18,30 @@ export interface PickWithPhrasesOutcome extends PickOutcome {
   phraseCall?: LeadImagePhrasesResult;
 }
 
+/** At most this many Openverse searches for one debate across BOTH stages (Second Opinion p/355#35: the keyless quota). */
+export const MAX_SEARCHES_PER_DEBATE = 6;
+
+/**
+ * What the stored attempt says when the phrase call did not produce phrases, so a later sweep can tell "we never asked" from "nothing found":
+ * a refused call (no model, no price, over the cap) is 'disabled'; a transient failure (timeout, call-failed) is 'fetch-failed' (retryable); a reply with no
+ * usable phrase is a plain 'no-match'.
+ */
+function attemptOutcomeFor(call: LeadImagePhrasesResult): 'disabled' | 'fetch-failed' | 'no-match' {
+  if (call.outcome === 'disabled' || call.outcome === 'skipped') return 'disabled';
+  return call.reason === 'timeout' || call.reason === 'call-failed' ? 'fetch-failed' : 'no-match';
+}
+
 export async function pickLeadImageWithPhrases(
   deps: PickDeps, input: { debateId: string; title: string; nodeLabels?: readonly string[] }, phrasing?: PhraseCallDeps,
 ): Promise<PickWithPhrasesOutcome> {
   const first = await pickAndStoreLeadImage(deps, input);
   // Only a genuine "nothing found" goes on: a failed search or download (quota, 5xx) is not a reason to spend, and a stored pick is done.
   if (first.attempt.outcome !== 'no-match' || !phrasing) return first;
+  // The shared search cap: no model call when no search is left to use its phrases.
+  const left = MAX_SEARCHES_PER_DEBATE - first.searches;
+  if (left <= 0) return first;
   const phraseCall = await runLeadImagePhrases({ ...phrasing, title: input.title });
-  if (phraseCall.outcome !== 'ok') return { ...first, phraseCall };
-  const second = await pickAndStoreLeadImage(deps, { ...input, phrases: phraseCall.phrases });
+  if (phraseCall.outcome !== 'ok') return { ...first, attempt: { ...first.attempt, outcome: attemptOutcomeFor(phraseCall) }, phraseCall };
+  const second = await pickAndStoreLeadImage(deps, { ...input, phrases: phraseCall.phrases, maxSearches: left });
   return { ...second, searches: first.searches + second.searches, phraseCall };
 }

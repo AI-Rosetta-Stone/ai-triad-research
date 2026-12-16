@@ -35,7 +35,9 @@ const MIN_HEIGHT = 400;
 const STOP_WORDS = new Set(['the', 'and', 'for', 'with', 'that', 'this', 'from', 'into', 'over', 'about', 'than', 'then', 'what', 'when', 'where', 'which', 'who', 'whom',
   'whose', 'why', 'how', 'are', 'was', 'were', 'will', 'would', 'should', 'could', 'can', 'may', 'might', 'must', 'shall', 'does', 'did', 'has', 'have', 'had', 'its',
   'their', 'there', 'these', 'those', 'being', 'been', 'not', 'but', 'versus', 'between', 'against', 'within', 'without', 'under', 'more', 'most', 'less', 'very', 'any', 'all']);
-const PERSON_WORDS = new Set(['portrait', 'selfie', 'headshot', 'face', 'man', 'woman', 'boy', 'girl', 'person', 'model', 'bride', 'groom']);
+/** Words that make an image (or a phrase) a photo of a person. A word-list control, NOT face or name detection (Second Opinion p/355#35). */
+export const PERSON_WORDS: ReadonlySet<string> = new Set(['portrait', 'selfie', 'headshot', 'face', 'man', 'woman', 'boy', 'girl', 'person', 'people', 'child', 'children', 'crowd', 'model', 'bride', 'groom',
+  'speaker', 'ceo', 'politician', 'protester', 'student', 'worker', 'audience', 'team', 'doctor', 'president', 'senator', 'professor', 'employee', 'teacher', 'patient', 'lawyer', 'judge']);
 
 /** Up to 5 distinct lower-case content terms of a title: letters and digits only, at least 3 characters, no stop words. This is ALL that is sent to Openverse. */
 export function leadImageQueryTerms(title: string): string[] {
@@ -325,10 +327,10 @@ export interface PickOutcome extends PickResult { step?: LeadImageQueryStep; /**
  * `phrases` (optional, D-188): model-written photographable phrases; when given, ONLY they are searched (each phrase one query of 2+ words).
  * `nodeLabels` (optional): labels of the debate's top taxonomy nodes, the last resort when no title query finds a candidate.
  */
-export async function pickAndStoreLeadImage(deps: PickDeps, input: { debateId: string; title: string; nodeLabels?: readonly string[]; phrases?: readonly string[] }): Promise<PickOutcome> {
+export async function pickAndStoreLeadImage(deps: PickDeps, input: { debateId: string; title: string; nodeLabels?: readonly string[]; phrases?: readonly string[]; maxSearches?: number }): Promise<PickOutcome> {
   const now = deps.now ?? (() => new Date());
   const at = () => now().toISOString();
-  const cascade = leadImageQueryCascade(input.title, input.nodeLabels, input.phrases);
+  const cascade = leadImageQueryCascade(input.title, input.nodeLabels, input.phrases).slice(0, Math.max(0, input.maxSearches ?? MAX_SEARCHES_PER_PICK));
   let query = (cascade[0]?.terms ?? []).join(' ');
   let searches = 0;
   const fail = (problem: string): PickOutcome => { deps.warn?.(`Lead image: ${problem}`); return { attempt: { at: at(), outcome: 'fetch-failed', query }, searches }; };
