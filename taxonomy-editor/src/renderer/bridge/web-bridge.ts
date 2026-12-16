@@ -984,6 +984,7 @@ const rawApi: AppAPI = {
     });
     return { image: dataUri };
   },
+  pickDebateLeadImage: async () => null, // t/2278: desktop-only trigger; the hosted pick is the server's
   loadDebateComments: (id) => get(`/api/debates/${encodeURIComponent(id)}/comments`),
   saveDebateComments: (id, data) => put(`/api/debates/${encodeURIComponent(id)}/comments`, data).then(() => {}),
   // t/1623: the glossary methods live in webGlossary.ts (this file is at its max-lines ceiling); named here so the AppAPI completeness guard sees them.

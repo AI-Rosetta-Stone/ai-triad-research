@@ -146,7 +146,7 @@ describe('getDebateLeadImage', () => {
 describe('registerDebateLeadImageHandler', () => {
   it('registers get-debate-lead-image always (no flag) and reads <data root>/debates', async () => {
     registerDebateLeadImageHandler();
-    expect([...h.handlers.keys()]).toEqual(['get-debate-lead-image']);
+    expect([...h.handlers.keys()].sort()).toEqual(['get-debate-lead-image', 'pick-debate-lead-image']); // t/2278 adds the pick channel
     put(`debate-${ID}.lead.jpg`, JPEG);
     h.session = { lead_image: record(JPEG) };
     expect(await h.handlers.get('get-debate-lead-image')!({ sender: {} }, ID)).toMatchObject({ image: expect.stringMatching(/^data:image\/jpeg;base64,/) });

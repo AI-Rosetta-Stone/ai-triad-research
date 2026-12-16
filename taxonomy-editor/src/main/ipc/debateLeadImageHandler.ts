@@ -1,22 +1,32 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/2249 (t/2243): the 'get-debate-lead-image' IPC channel, the desktop read of a debate's stored lead image. The renderer sends ONLY the
+// t/2249, t/2278 (t/2243): the 'get-debate-lead-image' IPC channel, the desktop read of a debate's stored lead image. The renderer sends ONLY the
 // debate id; the record (lead_image: type, size, hash, blob key) comes from the debate session on disk, never from the renderer. Read-only.
 //
 //   no lead_image on the debate, or an invalid record, or the stored file is gone  -> null (a warning is recorded for the last two)
 //   a refusal (wrong key, size, content type or SHA-256)                           -> rejects with readLeadImage's ActionableError (recorded)
 //   otherwise                                                                      -> { image } (a data URI; width, height, alt and credit come from the session's lead_image)
 // Attribution text is the views' business: leadImageCredit(session.lead_image).
+//
+// t/2278: 'pick-debate-lead-image', the one trigger of the pick. The renderer sends ONLY the debate id (after a synthesis save, fire-and-forget). Main loads the
+// STORED debate, asks leadImagePickInput whether a pick is due (synthesis present, no lead_image, no lead_image_attempt), runs pickAndStoreLeadImage with the
+// guarded fetch and the desktop writer, then writes `lead_image` and `lead_image_attempt` into the freshly re-read stored debate. It answers
+// { lead_image?, lead_image_attempt } (so the renderer can merge them into its in-memory copy, or its next save would drop them) or null when nothing was due.
+// Once per debate: an in-flight set refuses a second concurrent call, and the attempt record (written for every outcome) refuses every later one. Never throws
+// for a pick failure; a rejected load (unknown id) rejects as the read does.
 
 import path from 'path';
 
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { readLeadImage } from '../../../../lib/debate/leadImage.js';
+import { leadImagePickInput, pickAndStoreLeadImage, type LeadImageFetch, type LeadImageStoreWrite, type PickableDebate } from '../../../../lib/debate/leadImagePick.js';
+import type { LeadImage, LeadImageAttempt } from '../../../../lib/debate/leadImageCredit.js';
+import { fetchUrlForPromptBinary } from '../../../../lib/url-fetch/fetchUrlForPrompt.js';
 import { validateLeadImage } from '../../../../lib/debate/leadImageCredit.js';
-import { loadDebateSession } from '../debateIO.js';
+import { loadDebateSession, saveDebateSession } from '../debateIO.js';
 import { getDataRootPath } from '../fileIO.js';
-import { createDesktopLeadImageStore } from '../leadImageStore.js';
+import { createDesktopLeadImageStore, createDesktopLeadImageWriter } from '../leadImageStore.js';
 import { trustedHandle } from './trustedHandle.js';
 
 export interface DesktopLeadImage { image: string }
@@ -44,6 +54,52 @@ export async function getDebateLeadImage(debateId: unknown, debatesDir: string):
   return { image: `data:${found.contentType};base64,${Buffer.from(found.bytes).toString('base64')}` };
 }
 
+export interface PickAnswer { lead_image?: LeadImage; lead_image_attempt: LeadImageAttempt }
+
+export interface PickDeps {
+  load(id: string): Promise<unknown>;
+  save(session: unknown): Promise<void>;
+  fetch: LeadImageFetch;
+  store: LeadImageStoreWrite;
+  now?: () => Date;
+}
+
+/** The guarded fetch of lib/url-fetch, adapted to the pick's {ok, bytes, finalUrl} | {ok:false, reason} shape. Every hop is SSRF-validated there. */
+export const guardedLeadImageFetch: LeadImageFetch = async (url, opts) => {
+  const r = await fetchUrlForPromptBinary(url, { maxBytes: opts.maxBytes, timeoutMs: opts.timeoutMs });
+  return r.ok ? { ok: true, bytes: new Uint8Array(r.bytes.buffer, r.bytes.byteOffset, r.bytes.byteLength), finalUrl: r.finalUrl } : { ok: false, reason: String(r.reason) };
+};
+
+const inFlight = new Set<string>();
+
+/** Picks and stores the lead image of debate `debateId` when one is due; see the header. Exported for the tests; the channel wraps it. */
+export async function pickDebateLeadImage(debateId: unknown, deps: PickDeps): Promise<PickAnswer | null> {
+  if (typeof debateId !== 'string') throw new TypeError(`pickDebateLeadImage: the debate id must be a string, got ${typeof debateId}`);
+  if (inFlight.has(debateId)) return null;
+  inFlight.add(debateId);
+  try {
+    const input = leadImagePickInput(await deps.load(debateId) as PickableDebate);
+    if (!input || input.debateId !== debateId) return null;
+    const result = await pickAndStoreLeadImage({ fetch: deps.fetch, store: deps.store, ...(deps.now ? { now: deps.now } : {}), warn }, input);
+    // Re-read the stored debate: the pick took seconds, and a save may have landed meanwhile. Write only our two fields into the fresh copy.
+    const fresh = await deps.load(debateId) as PickableDebate & Record<string, unknown>;
+    if (fresh.lead_image !== undefined || fresh.lead_image_attempt !== undefined) return null; // someone else got there first
+    if (result.lead_image) fresh.lead_image = result.lead_image;
+    fresh.lead_image_attempt = result.attempt;
+    await deps.save(fresh);
+    return { ...(result.lead_image ? { lead_image: result.lead_image } : {}), lead_image_attempt: result.attempt };
+  } finally {
+    inFlight.delete(debateId);
+  }
+}
+
 export function registerDebateLeadImageHandler(): void {
   trustedHandle('get-debate-lead-image', (_event, debateId: unknown) => getDebateLeadImage(debateId, path.join(getDataRootPath(), 'debates')));
+  trustedHandle('pick-debate-lead-image', (_event, debateId: unknown) => {
+    const debatesDir = path.join(getDataRootPath(), 'debates');
+    return pickDebateLeadImage(debateId, {
+      load: loadDebateSession, save: (session) => saveDebateSession(session, 'pick-debate-lead-image'),
+      fetch: guardedLeadImageFetch, store: createDesktopLeadImageWriter(debatesDir),
+    });
+  });
 }
