@@ -104,7 +104,7 @@ describe('no IPC channel reaches saveServerOwnedFields', () => {
       }
     };
     walk(root);
-    expect(found.sort()).toEqual(['debateIO.ts', 'ipc/debateLeadImageHandler.ts']);
+    expect(found.sort()).toEqual(['debateIO.ts', 'ipc/debateLeadImageHandler.ts', 'ipc/debateRoundTitlesHandler.ts']);
   });
 
   it('the renderer-facing save channel (debateHandlers) calls only saveDebateSession', () => {

@@ -4,13 +4,13 @@
 // t/2292 (t/2252): the 'run-debate-round-titles' IPC channel, the desktop trigger of the round-titles pass. The renderer sends ONLY the debate id. Main loads
 // the STORED debate, asks roundTitlesInput whether a run is due (a concluding entry, no round_titles, no round_titles_attempt), resolves the
 // debate.round-titles usage (model, prices, maxTokens: never in the renderer), runs runRoundTitles, then writes `round_titles` (when produced) and
-// `round_titles_attempt` into a freshly re-read stored debate and answers them, so the renderer can merge them if it is still the same debate.
+// `round_titles_attempt` through debateIO.saveServerOwnedFields (a locked re-read that writes only those fields) and answers them, so the renderer can merge them if it is still the same debate.
 // Once per debate: an in-flight set refuses a concurrent call, the attempt record (written for every outcome) refuses every later one. A model failure is an
 // attempt outcome, never a rejection; an unknown debate id rejects as a read does.
 
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { roundTitlesInput, runRoundTitles, type RoundTitles, type RoundTitlesAttempt, type RoundTitleEntry, type RoundTitlesInput } from '../../../../lib/debate/roundTitles.js';
-import { loadDebateSession, saveDebateSession } from '../debateIO.js';
+import { loadDebateSession, saveServerOwnedFields } from '../debateIO.js';
 import { generateViaRoundTitlesUsage, resolveRoundTitlesUsage, type RoundTitlesUsage } from '../roundTitlesUsage.js';
 import { trustedHandle } from './trustedHandle.js';
 
@@ -18,7 +18,8 @@ export interface RoundTitlesAnswer { round_titles?: RoundTitles; round_titles_at
 
 export interface RoundTitlesDeps {
   load(id: string): Promise<unknown>;
-  save(session: unknown): Promise<void>;
+  /** Main's own write of the two server-owned fields (debateIO.saveServerOwnedFields): true when written, false when a record of this pass already existed. */
+  writeFields(debateId: string, fields: Record<string, unknown>): Promise<boolean>;
   usage(): RoundTitlesUsage;
   generate: RoundTitlesInput['generate'];
   warn: RoundTitlesInput['warn'];
@@ -42,12 +43,9 @@ export async function runDebateRoundTitles(debateId: unknown, deps: RoundTitlesD
       topic: input.topic, transcript: input.transcript, model: usage.model, pricing: usage.pricing, maxTokens: usage.maxTokens,
       generate: deps.generate, warn: deps.warn, ...(deps.now ? { now: deps.now } : {}),
     });
-    // Re-read: the call took seconds and a save may have landed. Write only our two fields into the fresh copy.
-    const fresh = await deps.load(debateId) as StoredDebate;
-    if (fresh.round_titles !== undefined || fresh.round_titles_attempt !== undefined) return null;
-    if (result.round_titles) fresh.round_titles = result.round_titles;
-    fresh.round_titles_attempt = result.round_titles_attempt;
-    await deps.save(fresh);
+    // The write re-reads the stored debate under the write lock and skips when a record appeared while the pass ran; only our two fields are written.
+    const fields: Record<string, unknown> = { round_titles_attempt: result.round_titles_attempt, ...(result.round_titles ? { round_titles: result.round_titles } : {}) };
+    if (!await deps.writeFields(debateId, fields)) return null;
     return { ...(result.round_titles ? { round_titles: result.round_titles } : {}), round_titles_attempt: result.round_titles_attempt };
   } finally {
     inFlight.delete(debateId);
@@ -63,7 +61,7 @@ const warn: RoundTitlesDeps['warn'] = (operation, error, recovery) => {
 
 export function registerDebateRoundTitlesHandler(): void {
   trustedHandle('run-debate-round-titles', (_event, debateId: unknown) => runDebateRoundTitles(debateId, {
-    load: loadDebateSession, save: (session) => saveDebateSession(session, 'run-debate-round-titles'),
+    load: loadDebateSession, writeFields: (id, fields) => saveServerOwnedFields(id, fields, 'run-debate-round-titles'),
     usage: resolveRoundTitlesUsage, generate: generateViaRoundTitlesUsage, warn,
   }));
 }

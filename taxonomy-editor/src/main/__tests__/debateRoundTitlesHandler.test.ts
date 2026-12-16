@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ handlers: new Map<string, (...a: unknown[]) => unknown>() }));
 vi.mock('electron', () => ({ ipcMain: { handle: (ch: string, fn: (...a: unknown[]) => unknown) => { h.handlers.set(ch, fn); } } }));
-vi.mock('../debateIO.js', () => ({ loadDebateSession: async () => null, saveDebateSession: async () => undefined }));
+vi.mock('../debateIO.js', () => ({ loadDebateSession: async () => null, saveServerOwnedFields: async () => false }));
 vi.mock('../roundTitlesUsage.js', () => ({
   resolveRoundTitlesUsage: () => ({ model: undefined, pricing: undefined, maxTokens: 0 }), generateViaRoundTitlesUsage: async () => ({ text: '' }),
 }));
@@ -36,7 +36,11 @@ const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
 const due = (extra: Record<string, unknown> = {}): Record<string, unknown> => ({ id: ID, topic: { final: 'Licensing frontier models' }, transcript: TRANSCRIPT, ...extra });
 const deps = (over: Partial<RoundTitlesDeps> = {}): RoundTitlesDeps => ({
   load: async () => (stored === null ? Promise.reject(new Error(`Debate session not found: ${ID}`)) : clone(stored)),
-  save: async (s) => { saves.push(s); stored = clone(s) as Record<string, unknown>; },
+  // mirrors debateIO.saveServerOwnedFields: only the given fields, only when none of them is stored yet
+  writeFields: async (_id, fields) => {
+    if (!stored || Object.keys(fields).some(f => stored![f] !== undefined)) return false;
+    saves.push(fields); stored = { ...stored, ...clone(fields) }; return true;
+  },
   usage: () => ({ model: 'gemini-3.5-flash-lite', pricing: PRICE, maxTokens: 2048 }),
   generate: async (prompt) => { prompts.push(prompt); return { text: REPLY, model: 'gemini-3.5-flash-lite' }; },
   warn: (op, err) => { warns.push(`${op}: ${String(err)}`); },
@@ -102,17 +106,13 @@ describe('runDebateRoundTitles', () => {
     expect(stored).toEqual({ ...before, round_titles_attempt: expect.objectContaining({ outcome: 'failed' }) });
   });
 
-  it('writes into a fresh re-read, keeping what a save changed meanwhile', async () => {
-    let loads = 0;
-    await runDebateRoundTitles(ID, deps({ load: async () => { loads++; return loads === 1 ? clone(due()) : { ...clone(due()), title: 'renamed meanwhile' }; } }));
-    expect((saves[0] as { title: string }).title).toBe('renamed meanwhile');
+  it('writes ONLY its two fields (writeFields gets nothing else)', async () => {
+    await runDebateRoundTitles(ID, deps());
+    expect(Object.keys(saves[0] as object).sort()).toEqual(['round_titles', 'round_titles_attempt']);
   });
 
-  it('writes nothing when the debate got a record while the pass ran', async () => {
-    let loads = 0;
-    const load = async (): Promise<unknown> => { loads++; return loads === 1 ? clone(due()) : due({ round_titles_attempt: { at: 'x', outcome: 'failed' } }); };
-    expect(await runDebateRoundTitles(ID, deps({ load }))).toBeNull();
-    expect(saves).toEqual([]);
+  it('answers null when a record of this pass appeared while the call ran (writeFields refuses)', async () => {
+    expect(await runDebateRoundTitles(ID, deps({ writeFields: async () => false }))).toBeNull();
   });
 
   it('rejects a non-string id and an unknown debate, and releases the in-flight guard', async () => {
