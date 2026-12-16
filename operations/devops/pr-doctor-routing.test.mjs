@@ -144,3 +144,23 @@ test('t/2369 (Lead p/233#1597): an UNREADABLE ticket never routes to a possible 
   // and a ticket whose lookup answered but carries NO children information is a leaf by design (the tickets app always sends `children`; absent = unknown = as t/2191)
   assert.equal(route2({ title: 't/2177 x' }, { 2177: { id: DW, kind: 'agent' } }).r.to, DW);
 });
+
+test('t/2369#7 replay of #7695: a Done ticket still assigned to the worker is skipped; the open title ticket t/2373 (Rosetta Stone) decides, and the reason names the skipped one', () => {
+  const DONE_MINE = { id: DW, kind: 'agent', status: 'Done', openChildren: 0 };      // t/2362: finished, still assigned
+  const OPEN_THEIRS = { id: RS, kind: 'agent', status: 'InProgress', openChildren: 0 }; // t/2373: the work
+  const { r, warns } = route2({ title: 'train/config-20261216: t/2373 pre-push mutant-write block, t/2362 gitignore (T1)', body: 'Closes t/2362, t/2363, t/2373' }, { 2362: DONE_MINE, 2373: OPEN_THEIRS, 2363: { id: DW, kind: 'agent', status: 'Done', openChildren: 0 } });
+  assert.equal(r.to, RS); assert.equal(r.fallback, false); assert.deepEqual(warns, []);
+  assert.match(r.why, /t\/2373 \(in the PR title\) is the first with an assignee/);
+});
+
+test('t/2369#7: Cancelled is skipped too, and when EVERY cited ticket is finished the train owner answers with a WARN naming each', () => {
+  const { r, warns } = route2({ title: 't/2362 x', body: 't/2363' }, { 2362: { id: DW, kind: 'agent', status: 'Cancelled', openChildren: 0 }, 2363: { id: SL, kind: 'agent', status: 'Done', openChildren: 0 } });
+  assert.equal(r.to, RS, 'the train owner, never a finished ticket\'s assignee');
+  assert.equal(warns.length, 1); assert.match(warns[0], /t\/2362 is Cancelled/); assert.match(warns[0], /t\/2363 is Done/);
+  assert.equal(route2({ title: 't/2373 y' }, { 2373: { id: RS, kind: 'agent', openChildren: 0 } }).r.to, RS, 'a lookup with no status field (older shape) still routes');
+});
+
+test('t/2369#7: the wiring: the sweep passes each cited ticket\'s status to the router', () => {
+  const src = fs.readFileSync(path.join(here, 'pr-doctor-sweep.mjs'), 'utf8');
+  assert.match(src.slice(src.indexOf('const ownerOf = deps.ownerOf ??'), src.indexOf('for (const it of items.filter((x) => x.ok))')), /kind: tk\.assignee\.kind, status: tk\.status, openChildren:/);
+});
