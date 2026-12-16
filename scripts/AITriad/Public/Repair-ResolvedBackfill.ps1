@@ -82,15 +82,11 @@ function Repair-ResolvedBackfill {
         return
     }
 
-    # Valid POV names that map to pov_summaries sections
-    $ValidPovs = @('accelerationist', 'safetyist', 'skeptic')
-
-    # POV family prefixes for factual_claims candidate matching
-    $PovPrefixes = @{
-        accelerationist = 'acc-'
-        safetyist       = 'saf-'
-        skeptic         = 'skp-'
-    }
+    # Valid POV names that map to pov_summaries sections, and the POV family prefixes for factual_claims candidate matching: the active topic's camps
+    # and id prefixes from its manifest (t/1973 slice 19; the built-in AI pack gives accelerationist/acc-, safetyist/saf-, skeptic/skp-).
+    $PovMaps     = Get-TopicNodePrefixMap
+    $ValidPovs   = @($PovMaps.CampKeys)
+    $PovPrefixes = $PovMaps.PrefixByPov
 
     Write-Step "Scanning $($SummaryFiles.Count) summary file(s) for resolved unmapped concepts"
     Write-Info "Action: For each resolved unmapped concept, check if its node already"
