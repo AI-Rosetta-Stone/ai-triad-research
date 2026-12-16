@@ -58,6 +58,16 @@ Describe 'the id prefix to file map (t/1973 slice 12)' -Tag 'unit' {
             $r.Camps | Should -Be @('rd', 'bl', 'gr')
             $r.OldAcc | Should -BeFalse
         }
+        It 'a bucket the file map does not have is left out, not mapped to nothing (the schema requires taxonomyFile, so this guards a map built from a hand-edited manifest)' {
+            $root = script:New-Dir
+            script:Write-Topic $root (script:Get-RenamedPack)
+            $r = InModuleScope AITriad -Parameters @{ R = $root } { param($R)
+                $script:TopicManifestReadCache = @{}; $script:TopicNodePrefixCache = @{}
+                Mock Get-TopicPovFileMap { [ordered]@{ red = 'red.json'; situations = 'rooms.json' } }
+                @((Get-TopicFileByPrefix -DataRoot $R).GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" })
+            }
+            $r | Should -Be @('rd=red.json', 'sit=rooms.json')
+        }
         It 'it REFUSES on an invalid topic.json (it is for writers)' {
             $bad = script:New-Dir
             [System.IO.File]::WriteAllText((Join-Path $bad 'topic.json'), '{ "packFormat": 1', [System.Text.UTF8Encoding]::new($false))
