@@ -27,6 +27,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { getStateRoot, getApiKeySource, type AIBackend } from '../config.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
+import { isTopicId } from '../../../../lib/topic/topicId.js';
+import { getRequestContext } from '../logger.js';
 import { BACKEND_KEY_ENV_VARS, GENERIC_FALLBACK_ENV, GENERIC_FALLBACK_BACKEND } from '../../../../lib/ai-client/apiKeyFallback.js';
 
 /** Conservative PIPE_BUF floor (Linux = 4096; POSIX minimum = 512). A single write() of a buffer
@@ -183,6 +185,12 @@ function nextAdvisoryId(logPath: string): number {
  * @param entry  the call metadata (scenario/promptId/promptStart/retryCount/status).
  * @param pathOverride  test/fixture override for the log path (never touches the real data root).
  */
+/** `{ Topic }` for a call made inside a request that resolved a topic; `{}` otherwise, so rows outside a request keep today's shape. */
+function topicField(): { Topic?: string } {
+  const id = getRequestContext()?.topicId;
+  return isTopicId(id) ? { Topic: id } : {};
+}
+
 export function writeAICallLogEntry(entry: AICallLogEntry, pathOverride?: string): void {
   if (!isAICallLogEnabled()) return; // default-off: single early-return, zero overhead
 
@@ -209,6 +217,9 @@ export function writeAICallLogEntry(entry: AICallLogEntry, pathOverride?: string
       Model: entry.model,
       Backend: entry.backend,
       KeySource: normalizeKeySource(entry.keySource),
+      // t/2164 K3b: the topic the call was made for, an OPTIONAL trailing field (the PS reader ignores unknown trailing fields and shows it as a column,
+      // PowerShell p/297#21). Written only inside a request, from the request context the server set (never a client field), and only if it is a valid id.
+      ...topicField(),
     };
 
     // Atomic single-line append (t/3245#3 condition 2): one O_APPEND write of a sub-PIPE_BUF buffer so a

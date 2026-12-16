@@ -9,6 +9,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { runWithRequestContext } from '../logger.js';
 import { writeAICallLogEntry, isAICallLogEnabled, classifyKeySource, getAICallLogPath, type AICallLogEntry } from '../ai/aiCallLog.js';
 
 const SCHEMA_FIELDS = ['ID', 'Datetime', 'Scenario', 'PromptID', 'PromptStart', 'RetryCount', 'Status', 'Model', 'Backend', 'KeySource'];
@@ -299,5 +300,38 @@ describe('t/4088 — conformance.jsonl round-trip', () => {
     expect(legacy.Model ?? '').toBe('');
     expect(legacy.Backend ?? '').toBe('');
     expect(legacy.KeySource ?? '').toBe('');
+  });
+});
+
+describe('t/2164 K3b: the topic of a call made inside a request', () => {
+  const run = <T>(topicId: string | undefined, fn: () => T): T =>
+    runWithRequestContext({ requestId: 'r', ...(topicId === undefined ? {} : { topicId }) }, fn);
+
+  it('a call inside a request writes Topic as the LAST field, after KeySource', () => {
+    process.env.AI_CALL_LOG_ENABLED = '1';
+    run('energy', () => writeAICallLogEntry(sample, logPath));
+    const rec = JSON.parse(readLines()[0]);
+    expect(Object.keys(rec)).toEqual([...SCHEMA_FIELDS, 'Topic']);
+    expect(rec.Topic).toBe('energy');
+  });
+  it('a call outside any request keeps the 10-field shape: no Topic', () => {
+    process.env.AI_CALL_LOG_ENABLED = '1';
+    writeAICallLogEntry(sample, logPath);
+    expect(Object.keys(JSON.parse(readLines()[0]))).toEqual(SCHEMA_FIELDS);
+  });
+  it('a request with no topic resolution writes no Topic (never a guessed default)', () => {
+    process.env.AI_CALL_LOG_ENABLED = '1';
+    run(undefined, () => writeAICallLogEntry(sample, logPath));
+    expect('Topic' in JSON.parse(readLines()[0])).toBe(false);
+  });
+  it('a value that is not a valid topic id is never written', () => {
+    process.env.AI_CALL_LOG_ENABLED = '1';
+    for (const bad of ['', 'AB', '../x', 'api', 'a'.repeat(80), '{"x":1}']) run(bad, () => writeAICallLogEntry(sample, logPath));
+    for (const l of readLines()) expect('Topic' in JSON.parse(l)).toBe(false);
+  });
+  it('the call entry cannot set the topic: only the request context does', () => {
+    process.env.AI_CALL_LOG_ENABLED = '1';
+    run('energy', () => writeAICallLogEntry({ ...sample, topic: 'ai-policy' } as AICallLogEntry, logPath));
+    expect(JSON.parse(readLines()[0]).Topic).toBe('energy');
   });
 });
