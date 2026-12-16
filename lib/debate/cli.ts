@@ -85,6 +85,10 @@ interface CLIConfig {
   narrativeVoicing?: boolean;
   /** t/2343: list the ground several camps have accepted in each turn's prompt, to be cited by label. Off by default (experiment flag). */
   establishedGround?: boolean;
+  /** t/2331: how many facts and key points each turn's evidence stage offers (default 3 and 2). */
+  evidenceBudget?: { facts: number; keyPoints: number };
+  /** t/2331/t/2330: how many of the facts offered may be filed against the opponent's node (default 1; 0 = off). */
+  contradictFacts?: number;
   /**
    * Per-seat POV-tag assignment for the tag pilot (t/3963).
    * Keys are speaker ids (accelerationist / safetyist / skeptic).
@@ -514,6 +518,8 @@ async function main(): Promise<void> {
     breadthAwareSituationSelection: config.breadthAwareSituationSelection,
     narrativeVoicing: config.narrativeVoicing,
     establishedGround: config.establishedGround,
+    evidenceBudget: config.evidenceBudget,
+    contradictFacts: config.contradictFacts,
     seat_tags: resolvedSeatTags,
   };
 

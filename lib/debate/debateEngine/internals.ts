@@ -114,6 +114,10 @@ export interface DebateConfig {
   narrativeVoicing?: boolean;
   /** t/2343: the established-ground block in each turn's prompt (the CLI flag; the session option `established_ground_enabled` wins when set). Off by default. */
   establishedGround?: boolean;
+  /** t/2331: the evidence stage's budget per turn (CLI `evidenceBudget`); absent = the stage defaults (3 facts, 2 key points). */
+  evidenceBudget?: { facts: number; keyPoints: number };
+  /** t/2331: facts that may be filed against the opponent's node (CLI `contradictFacts`); absent = the default (1), 0 = off. */
+  contradictFacts?: number;
   /** Inject comp-linguist per-POV, per-BDI situation register-statements at setup (t/1450 experiment). Off by default. */
   enableSituationStatements?: boolean;
   /** Use debate_grounding register text instead of description when present on a node (t/3366). Off by default. Falls back to description per node when field absent. */

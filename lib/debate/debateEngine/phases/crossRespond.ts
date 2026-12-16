@@ -727,6 +727,8 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
     } : {}),
     lastOpponentStatement,
     ...opponentNodeFields(lastOpponentEntry),
+    ...(engine.config.evidenceBudget ? { evidenceBudget: engine.config.evidenceBudget } : {}),
+    ...(engine.config.contradictFacts !== undefined ? { contradictFacts: engine.config.contradictFacts } : {}),
     strategicHints: strategicHints?.length ? strategicHints : undefined,
     sourceEvidenceIndex: engine.sourceEvidenceIndex,
     docTitles: engine.docTitles as unknown as import('../../evidenceFromSummaries.js').DocTitleMap | undefined,
