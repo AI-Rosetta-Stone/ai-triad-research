@@ -106,6 +106,10 @@ export interface DebateConfig {
   salienceBeacon?: boolean;
   /** Enable cross-camp node injection when camp insularity is critical (BEA RUE). Default: false. */
   enableInsularityIntervention?: boolean;
+  /** t/2331: the evidence stage's budget per turn (CLI `evidenceBudget`); absent = the stage defaults (3 facts, 2 key points). */
+  evidenceBudget?: { facts: number; keyPoints: number };
+  /** t/2331: facts that may be filed against the opponent's node (CLI `contradictFacts`); absent = the default (1), 0 = off. */
+  contradictFacts?: number;
   /** Enable stagnation-gated diversity-injection round (t/1280). Off by default — experiment flag. */
   enableDiversityRound?: boolean;
   /** Exclude greatest-hits (retread) nodes from debate node selection (t/1438). Requires calibration/greatest-hits.json. */

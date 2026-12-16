@@ -15,6 +15,7 @@ import { createCLIAdapter } from './aiAdapter.js';
 import { resolveRepoRoot, resolveDataRoot, loadTaxonomy, loadSourceContent, fetchUrlContent, loadConflicts, loadVocabulary } from './taxonomyLoader.js';
 import { DebateEngine } from './debateEngine.js';
 import type { DebateConfig } from './debateEngine.js';
+import { evidenceConfigFields } from './debateEngine/phases/crossRespond.js';
 import { runHeadlessDebate } from './headlessRunner.js';
 import type { DebateSourceType, SpeakerId, DebateAudience } from './types.js';
 import { POVER_INFO, DEBATE_AUDIENCES, POV_KEYS } from './types.js';
@@ -83,6 +84,10 @@ interface CLIConfig {
   breadthAwareSituationSelection?: boolean;
   /** Moderator voices each camp's story before the openings (h3 experiment). */
   narrativeVoicing?: boolean;
+  /** t/2331: how many facts and key points each turn's evidence stage offers (default 3 and 2). */
+  evidenceBudget?: { facts: number; keyPoints: number };
+  /** t/2331/t/2330: how many of the facts offered may be filed against the opponent's node (default 1; 0 = off). */
+  contradictFacts?: number;
   /**
    * Per-seat POV-tag assignment for the tag pilot (t/3963).
    * Keys are speaker ids (accelerationist / safetyist / skeptic).
@@ -511,6 +516,8 @@ async function main(): Promise<void> {
     excludeGreatestHits: config.excludeGreatestHits,
     breadthAwareSituationSelection: config.breadthAwareSituationSelection,
     narrativeVoicing: config.narrativeVoicing,
+    evidenceBudget: config.evidenceBudget,
+    contradictFacts: config.contradictFacts,
     seat_tags: resolvedSeatTags,
   };
 
@@ -606,6 +613,7 @@ async function main(): Promise<void> {
       activePovers: config.activePovers,
       responseLength: config.responseLength ?? 'medium',
       ...(config.temperature != null ? { temperature: config.temperature } : {}),
+      ...evidenceConfigFields(config), // t/2331: the saved debate says which budget it used
       ...(config.useAdaptiveStaging ? { adaptiveStaging: true, pacing: config.pacing ?? 'moderate' } : { adaptiveStaging: false, rounds: config.rounds ?? 3 }),
     },
   };
