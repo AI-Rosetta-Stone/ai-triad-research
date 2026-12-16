@@ -91,7 +91,7 @@ async function runHealthStep(ctx: PipelineCtx, setColdStart: (v: boolean) => voi
   ctx.updateStep(0, { status: 'running', detail: 'Checking...' });
   try {
     const healthStart = Date.now();
-    const res = await fetch('/health', { signal: ctx.sig });
+    const res = await fetch(pageAddress('/health'), { signal: ctx.sig });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const healthMs = Date.now() - healthStart;
     if (healthMs > COLD_START_THRESHOLD_MS) setColdStart(true);

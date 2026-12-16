@@ -25,9 +25,8 @@ const ALLOWED: Record<string, string> = {
   'hooks/usePrecache.ts :: caches.open': 'the Cache API store name is not an address',
   'utils/recordingLazy.ts :: url': 'a dev-server module probe, tree-shaken out of production bundles (import.meta.hot only)',
   'lib/flightRecorderInit.ts :: `${key}.map`': 'a static source map beside the bundle, served at /assets for every topic (the bundle base is /): not topic data',
-  'lib/trace.ts :: ENDPOINT': '/debug/events: a developer trace endpoint, not an /api address and not served per topic',
-  'components/taxonomy/PovTab.tsx :: \'/health\'': 'the site readiness probe, one answer for the site, not topic data (Platform Architect to confirm in S3)',
   'components/settings/RuntimeConfigPanel.tsx :: ': 'a local useCallback named fetch (no arguments), not window.fetch',
+  'utils/loadDocument.ts :: url': 'the wrapper around location.assign (a mock seam, t/843); its one caller builds the address with pageAddress, which the sink below checks',
   'bootstrap.ts :: location.href': 'a HEAD freshness check of the own address of the page, already specific to the topic page',
   'components/settings/GeminiOnboardingModal.tsx :: AI_STUDIO_URL': 'an external https address, not ours',
   'bridge/web-bridge.ts :: url': 'an external https URL (the line above it tests for http(s) before opening)',
@@ -68,7 +67,7 @@ function firstArg(call: string, open: number): string {
 /** Each sink call in `src`: its kind, its whole text (to the matching paren) and its first argument. Exported for the self-checks. */
 export function sinkCalls(src: string): Call[] {
   const calls: Call[] = [];
-  const re = /(?<![\w.])(fetch|new WebSocket|new EventSource)\(|navigator\.sendBeacon\(|window\.open\(|caches\.open\(/g;
+  const re = /(?<![\w.])(fetch|new WebSocket|new EventSource)\(|navigator\.sendBeacon\(|window\.open\(|(?<!function )loadDocument\(|(?:window\.)?location\.(?:assign|replace)\(|caches\.open\(/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(src))) {
     const open = m.index + m[0].length - 1;
@@ -81,7 +80,7 @@ export function sinkCalls(src: string): Call[] {
       else if (c === ')') { depth--; if (depth === 0) break; }
     }
     const text = src.slice(m.index, i + 1);
-    calls.push({ kind: m[1] ?? m[0].replace(/\($/, ''), text, first: firstArg(text, text.indexOf('(')).trim() });
+    calls.push({ kind: m[1] ?? m[0].replace(/\($/, '').replace(/^window\.(?=location)/, ''), text, first: firstArg(text, text.indexOf('(')).trim() });
   }
   return calls;
 }
@@ -89,7 +88,7 @@ export function sinkCalls(src: string): Call[] {
 /** The `href=` attributes and `location.href =` assignments that hold an address literal directly (the helper form `href={pageAddress(...)}` does not match). */
 export function bareAddressAttributes(src: string): string[] {
   const out: string[] = [];
-  for (const m of src.matchAll(/href=\{?\s*['"`]\/(?:api|ws|\.auth)\/[^\n]{0,60}/g)) out.push(m[0]);
+  for (const m of src.matchAll(/(?:href|src|action|poster)=\{?\s*['"`]\/(?:api|ws|\.auth)\/[^\s>}]{0,40}/g)) out.push(m[0]);
   for (const m of src.matchAll(/location\.href\s*=\s*[^;\n]{0,80}/g)) if (ADDRESS_LITERAL.test(m[0]) && !/=\s*(?:pageAddress|siteAddress)\(/.test(m[0])) out.push(m[0]);
   return out;
 }
@@ -106,7 +105,7 @@ function scan(): { address: string[]; header: string[]; used: Set<string>; sinks
       const label = call.kind === 'new WebSocket' || call.kind === 'new EventSource' ? `${call.kind} ${call.first}` : call.first;
       const k = key(rel, label);
       const blankWindow = call.kind === 'window.open' && /^(?:''|""|'about:blank')$/.test(call.first); // a new empty window, not an address
-      const ok = blankWindow || HELPER.test(call.first) || (call.kind === 'window.open' && /\bpageAddress\(/.test(call.first)) || call.kind === 'caches.open' && ALLOWED[`${rel} :: caches.open`] !== undefined;
+      const ok = blankWindow || HELPER.test(call.first) || ((call.kind === 'window.open' || call.kind === 'loadDocument') && /\bpageAddress\(/.test(call.first)) || call.kind === 'caches.open' && ALLOWED[`${rel} :: caches.open`] !== undefined;
       if (!ok) {
         if (ALLOWED[k] !== undefined) used.add(k);
         else if (call.kind === 'caches.open') address.push(`${rel}: caches.open (unlisted)`);
@@ -164,5 +163,20 @@ describe('the scanner itself', () => {
   it('assertion B fires on a bare /api fetch', () => {
     const [c] = sinkCalls("fetch(pageAddress('/api/x'), { method: 'POST' })");
     expect(/\/api\//.test(c.first) && !c.text.includes('withClientBuild')).toBe(true);
+  });
+});
+
+describe('no XMLHttpRequest, and the added sinks (t/2177 S2-2, Platform Architect p/494#30)', () => {
+  it('XMLHttpRequest stays absent from the renderer: a request made that way would bypass every address and header rule above', () => {
+    const using = sourceFiles(RENDERER).filter(file => /XMLHttpRequest/.test(stripComments(readFileSync(file, 'utf-8')))).map(file => relative(RENDERER, file).split(sep).join('/'));
+    expect(using).toEqual([]);
+  });
+
+  it('location.assign and location.replace are sinks, and src, action and poster attributes are read like href', () => {
+    const calls = sinkCalls("loadDocument(`/api/x`); window.location.assign(`/api/x`); location.replace('/ws/y'); location.assign(pageAddress('/api/z'));");
+    expect(calls.map(c => c.kind)).toEqual(['loadDocument', 'location.assign', 'location.replace', 'location.assign']);
+    expect(calls.map(c => HELPER.test(c.first))).toEqual([false, false, false, true]);
+    expect(bareAddressAttributes('<img src="/api/img/1" /><form action="/api/f" /><video poster={`/api/p`} />')).toHaveLength(3);
+    expect(bareAddressAttributes("<img src={pageAddress('/api/img/1')} />")).toEqual([]);
   });
 });
