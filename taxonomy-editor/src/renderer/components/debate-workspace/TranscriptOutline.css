@@ -173,6 +173,8 @@
 
 /* 390: the three views as a segmented control at the top of the opened outline, then the active view's sections. */
 .transcript-outline-sheet { margin-top: 4px; }
+/* t/2253 (Design p/25#1170): no hover at 390, so a cut round title cannot be read: round rows in the sheet wrap (titles are at most 55 chars) instead of ellipsizing. Desktop stays one line. */
+.transcript-outline-sheet .transcript-outline-round .transcript-outline-link { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
 .transcript-outline-segments { display: flex; gap: 0; margin-bottom: 4px; }
 .transcript-outline-segment {
   flex: 1 1 0; min-height: 44px; border: 1px solid var(--border-color); background: none; color: var(--text-primary); font: inherit; cursor: pointer;
