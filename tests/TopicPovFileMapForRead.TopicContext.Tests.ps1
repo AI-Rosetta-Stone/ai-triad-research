@@ -122,5 +122,29 @@ Describe 'the camp key to file map for READ commands (t/1973 slice 13)' -Tag 'un
             $names | Should -Contain 'Parse red.json'
             $names | Should -Not -Contain 'Parse skeptic.json' -Because 'a renamed pack has no skeptic file; the old name is not read'
         }
+        It 'it also checks the situations file (a bad rooms.json of a renamed pack is reported), so the map is not camps-only' {
+            $root = script:New-Dir
+            script:Write-Topic $root (script:Get-RenamedPack)
+            $tax = script:New-Dir
+            [System.IO.File]::WriteAllText((Join-Path $tax 'rooms.json'), '{ not json', [System.Text.UTF8Encoding]::new($false))
+            $names = InModuleScope AITriad -Parameters @{ R = $root; T = $tax } { param($R, $T)
+                $script:TopicManifestReadCache = @{}
+                Mock Get-DataRoot { $R }; Mock Get-TaxonomyDir { $T }
+                @((Test-OntologyCompliance -PassThru -Quiet 6>$null 3>$null).Failures | ForEach-Object { $_.Check })
+            }
+            $names | Should -Contain 'Parse rooms.json'
+        }
+        It 'an invalid topic.json does not make this read command refuse: it audits the built-in AI files' {
+            $bad = script:New-Dir
+            [System.IO.File]::WriteAllText((Join-Path $bad 'topic.json'), '{ "packFormat": 1', [System.Text.UTF8Encoding]::new($false))
+            $tax = script:New-Dir
+            [System.IO.File]::WriteAllText((Join-Path $tax 'accelerationist.json'), '{ not json', [System.Text.UTF8Encoding]::new($false))
+            $r = InModuleScope AITriad -Parameters @{ B = $bad; T = $tax } { param($B, $T)
+                $script:TopicManifestReadCache = @{}
+                Mock Get-DataRoot { $B }; Mock Get-TaxonomyDir { $T }
+                try { @((Test-OntologyCompliance -PassThru -Quiet 6>$null 3>$null).Failures | ForEach-Object { $_.Check }) } catch { "REFUSED: $($_.Exception.Message)" }
+            }
+            $r | Should -Contain 'Parse accelerationist.json'
+        }
     }
 }
