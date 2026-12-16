@@ -29,24 +29,21 @@ function fetchFor(answers: Record<string, string>): { fetch: LeadImageFetch; que
 const store = { write: async () => undefined };
 
 describe('leadImageQueryCascade', () => {
-  it('orders all terms, the 2 longest, single longest terms (one slot of the cap of 5 kept for labels), then node labels', () => {
+  it('orders all terms, the 2 longest, then node labels; there is no single-term step (t/2364 measurement)', () => {
     const c = leadImageQueryCascade('Frontier regulation licensing', ['Open weights release']);
     expect(c.map(q => `${q.step}:${q.terms.join('+')}`)).toEqual([
       'all-terms:frontier+regulation+licensing',
       'two-terms:regulation+licensing',
-      'single-term:regulation', 'single-term:licensing',
       'node-labels:weights+release',
     ]);
+    expect(leadImageQueryCascade('Frontier regulation licensing').some(q => q.terms.length === 1)).toBe(false);
   });
-  it('a one-term title is one query; a two-term title has no separate two-terms step', () => {
+  it('a one-term title is one query; a two-term title is one query (the 2-term step repeats it)', () => {
     expect(leadImageQueryCascade('Alignment').map(q => q.step)).toEqual(['all-terms']);
-    expect(leadImageQueryCascade('Alignment tax').map(q => q.step)).toEqual(['all-terms', 'single-term', 'single-term']);
+    expect(leadImageQueryCascade('Alignment tax').map(q => q.step)).toEqual(['all-terms']);
   });
-  it('never exceeds 5 searches and keeps a slot for a node label on a 5-term title', () => {
-    const c = leadImageQueryCascade('alpha bravo charlie delta echoes', ['zulu yankee']);
-    expect(c).toHaveLength(5);
-    expect(c.at(-1)?.step).toBe('node-labels');
-    expect(leadImageQueryCascade('alpha bravo charlie delta echoes')).toHaveLength(5);
+  it('never exceeds 5 searches', () => {
+    expect(leadImageQueryCascade('alpha bravo charlie delta echoes', ['zulu yankee', 'xray whisky', 'victor uniform', 'tango sierra']).length).toBeLessThanOrEqual(5);
   });
   it('caps node labels at 2 and has nothing for a title with no terms', () => {
     expect(leadImageQueryCascade('Alignment', ['aaa bbb', 'ccc ddd', 'eee fff']).filter(q => q.step === 'node-labels')).toHaveLength(2);
@@ -63,9 +60,9 @@ describe('pickAndStoreLeadImage cascade', () => {
     expect(r.attempt).toMatchObject({ outcome: 'stored', query: 'regulation licensing' });
     expect(r.lead_image?.query).toBe('regulation licensing');
   });
-  it('a single-term step needs that one term in the image title; a later node label can win', async () => {
+  it('a node label can win when the title queries find nothing', async () => {
     const { fetch, queries } = fetchFor({ 'weights release': 'Open weights release party' });
-    const r = await pickAndStoreLeadImage({ fetch, store }, { debateId: 'd1', title: 'Alignment tax', nodeLabels: ['Open weights release'] });
+    const r = await pickAndStoreLeadImage({ fetch, store }, { debateId: 'd1', title: 'Alignment tax policy', nodeLabels: ['Open weights release'] });
     expect(queries.at(-1)).toBe('weights release');
     expect(r.step).toBe('node-labels');
   });
@@ -74,8 +71,8 @@ describe('pickAndStoreLeadImage cascade', () => {
     const r = await pickAndStoreLeadImage({ fetch, store }, { debateId: 'd1', title: 'Frontier regulation licensing' });
     expect(r.attempt).toMatchObject({ outcome: 'no-match', query: 'frontier regulation licensing' });
     expect(r.step).toBeUndefined();
-    expect(queries).toHaveLength(5);
-    expect(r.searches).toBe(5);
+    expect(queries).toHaveLength(2);
+    expect(r.searches).toBe(2);
   });
   it('a search failure ends the pick (no further steps)', async () => {
     const queries: string[] = [];
