@@ -41,7 +41,7 @@ describe('labels', () => {
     for (const [text] of [["That urgency is right, but it runs in both directions. The clock is also running for the patient waiting on a faster diagnosis, and for the hospital whose IT team is short of hands.","urgency right runs directions"],["A firm that drags its feet on owed data only stops its own clock, so stalling costs the staller.","firm drags feet owed data"],["Members serve staggered six-year terms, nominated by a mixed panel and confirmed by the legislature, removable only for cause.","Members serve staggered six-year terms"],["If the agency adds items after review starts, that delay counts against the agency.","agency adds items review starts"],["In empirical practice, independent audits catch more flaws than internal reviews do.","empirical practice independent audits catch"],["Recent copyright lawsuits against foundational model developers demonstrate that licensing is unsettled.","Recent copyright lawsuits foundational model"],["Replacing human judgment with unverified algorithmic speed removes accountability.","Replacing human judgment unverified algorithmic"]] as [string, string][]) {
       const label = groundLabel(text);
       expect(label.split(' ').length).toBeLessThanOrEqual(5);
-      expect(label).not.toMatch(/(that|this|with|from|into|which|their|there)/i);
+      expect(label).not.toMatch(/\b(that|this|with|from|into|which|their|there)\b/i);
       expect(label).not.toMatch(/AN-d/);
       expect(label.length).toBeGreaterThan(10);
     }

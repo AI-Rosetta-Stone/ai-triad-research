@@ -358,6 +358,14 @@ export async function runAdaptiveCrossRespond(engine: DebateEngineInternals): Pr
   engine.session.adaptive_staging_diagnostics = diag;
 }
 
+/** t/2331: the CLI's evidence-stage keys, passed on only when set (kept out of runCrossRespondRound's complexity budget). */
+function evidenceConfigFields(config: DebateEngineInternals['config']): { evidenceBudget?: { facts: number; keyPoints: number }; contradictFacts?: number } {
+  return {
+    ...(config.evidenceBudget ? { evidenceBudget: config.evidenceBudget } : {}),
+    ...(config.contradictFacts !== undefined ? { contradictFacts: config.contradictFacts } : {}),
+  };
+}
+
 export async function runCrossRespondRound(engine: DebateEngineInternals, round: number, phase: DebatePhase = 'argumentation'): Promise<void> {
   engine.checkAborted();
 
@@ -727,8 +735,7 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
     } : {}),
     lastOpponentStatement,
     ...opponentNodeFields(lastOpponentEntry),
-    ...(engine.config.evidenceBudget ? { evidenceBudget: engine.config.evidenceBudget } : {}),
-    ...(engine.config.contradictFacts !== undefined ? { contradictFacts: engine.config.contradictFacts } : {}),
+    ...evidenceConfigFields(engine.config),
     strategicHints: strategicHints?.length ? strategicHints : undefined,
     sourceEvidenceIndex: engine.sourceEvidenceIndex,
     docTitles: engine.docTitles as unknown as import('../../evidenceFromSummaries.js').DocTitleMap | undefined,
