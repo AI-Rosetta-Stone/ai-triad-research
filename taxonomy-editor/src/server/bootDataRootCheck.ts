@@ -7,9 +7,11 @@
  *  - A DERIVED one-topic list (no SITE_TOPICS): the topic's root IS the legacy process root, so the check stays `validateDataRoot()`, byte for byte as today.
  *  - An EXPLICIT list: readiness is decided by the DEFAULT topic's own listed `dataRoot` and by nothing else, so a site whose list holds only non-AI packs,
  *    with an empty legacy `/data`, becomes ready. The check is ServerStorage's `validateTopicDataRoot(defaultTopic)` (same sentinels, wait budget and env knobs).
- *  - EXCEPTION: an explicit list whose default topic names a `repo` (github-api storage) keeps `validateDataRoot()`: the process-wide github backend is the
- *    only backend there is, and `validateTopicDataRoot` refuses a repo topic. CAVEAT, logged once: the listed repo is NOT what is validated, the process-wide
- *    GITHUB_REPO is. That gap closes with t/2161.
+ *  - EXCEPTION: an explicit list whose default topic names a `repo` (github-api storage) keeps `validateDataRoot()`, because the process-wide github backend is
+ *    the only backend there is and `validateTopicDataRoot` refuses a repo topic. That is right ONLY when the listed repo IS the process-wide one (GITHUB_REPO,
+ *    compared case-insensitively, as GitHub does): then the legacy check validates the listed repo, no warning. When they DIFFER (or GITHUB_REPO is unset) the
+ *    site would turn ready on the wrong repository and serve its data under the listed topic's id, so the check FAILS with an ActionableError naming both
+ *    (Platform Architect p/475#27), until t/2161 gives a topic its own backend.
  *
  * The two validators are arguments, so this file imports no storage module.
  */
@@ -40,7 +42,14 @@ export function chooseBootDataRootCheck(registry: BootRegistryView): BootDataRoo
 export interface BootDataRootDeps {
   validateLegacy: () => Promise<void>;
   validateTopic: (topic: SiteTopic) => Promise<void>;
-  warn: (message: string) => void;
+  /** The process-wide repository (GITHUB_REPO), compared with a default topic's listed `repo`. */
+  processRepo: string | undefined;
+}
+
+/** Two `owner/name` repository names are the same repository (GitHub compares them without case). Unset or blank is never the same. */
+function sameRepo(a: string | undefined, b: string | undefined): boolean {
+  const norm = (x: string | undefined): string => (x ?? '').trim().toLowerCase();
+  return norm(a) !== '' && norm(a) === norm(b);
 }
 
 /** The boot validation, run once; resolves when the chosen check passes and rejects with its error. */
@@ -48,7 +57,15 @@ export function runBootDataRootCheck(registry: BootRegistryView, deps: BootDataR
   const choice = chooseBootDataRootCheck(registry);
   if (choice.kind === 'topic') return deps.validateTopic(choice.topic);
   if (choice.reason === 'default-topic-repo') {
-    deps.warn('Boot data root check: the default topic names a repo, so the process-wide data root and GITHUB_REPO are validated, not the listed repo (t/2161 closes this gap)');
+    const listed = registry.list.topics.find((x) => x.id === registry.defaultId)?.repo;
+    if (!sameRepo(listed, deps.processRepo)) {
+      return Promise.reject(new ActionableError({
+        goal: 'Check the default topic data root at boot',
+        problem: `the default topic lists repo '${listed}' but the process-wide repository (GITHUB_REPO) is '${deps.processRepo ?? 'not set'}'; the site would serve the process-wide repository under the listed topic`,
+        location: 'server/bootDataRootCheck.ts → runBootDataRootCheck',
+        nextSteps: ['Make the repo of the default topic the same as GITHUB_REPO', 'Or wait for per-topic github-api storage (t/2161, t/2173)'],
+      }));
+    }
   }
   return deps.validateLegacy();
 }

@@ -14,7 +14,7 @@ const view = (over: Partial<BootRegistryView> & { topics?: SiteTopic[] } = {}): 
   const topics = over.topics ?? [topic('energy'), topic('ai-policy')];
   return { derived: false, defaultId: 'energy', list: { topics }, ...over };
 };
-const deps = () => ({ validateLegacy: vi.fn(async () => undefined), validateTopic: vi.fn(async () => undefined), warn: vi.fn() });
+const deps = (processRepo?: string) => ({ validateLegacy: vi.fn(async () => undefined), validateTopic: vi.fn(async () => undefined), processRepo });
 
 describe('chooseBootDataRootCheck', () => {
   it('a derived one-topic list keeps the legacy check', () => {
@@ -43,7 +43,6 @@ describe('runBootDataRootCheck', () => {
     await runBootDataRootCheck(view({ derived: true }), d);
     expect(d.validateLegacy).toHaveBeenCalledTimes(1);
     expect(d.validateTopic).not.toHaveBeenCalled();
-    expect(d.warn).not.toHaveBeenCalled();
   });
   it('explicit: the topic validator over the default topic only; the legacy root is never read', async () => {
     const d = deps();
@@ -52,14 +51,21 @@ describe('runBootDataRootCheck', () => {
     expect(d.validateTopic.mock.calls[0][0]).toMatchObject({ id: 'energy', dataRoot: '/packs/energy' });
     expect(d.validateLegacy).not.toHaveBeenCalled();
   });
-  it('explicit with a default repo: legacy validator and ONE warn that names the gap', async () => {
-    const d = deps();
+  it('explicit, default repo EQUAL to GITHUB_REPO (case aside): the legacy validator, no failure', async () => {
+    const d = deps('Org/Energy ');
     await runBootDataRootCheck(view({ topics: [topic('energy', { repo: 'org/energy' } as Partial<SiteTopic>)] }), d);
     expect(d.validateLegacy).toHaveBeenCalledTimes(1);
     expect(d.validateTopic).not.toHaveBeenCalled();
-    expect(d.warn).toHaveBeenCalledTimes(1);
-    expect(d.warn.mock.calls[0][0]).toContain('t/2161');
   });
+  it.each([['a different repo', 'org/other'], ['GITHUB_REPO unset', undefined], ['GITHUB_REPO blank', '  ']])(
+    'explicit, default repo with %s: the start FAILS naming both, and nothing is validated', async (_n, processRepo) => {
+      const d = deps(processRepo);
+      const run = runBootDataRootCheck(view({ topics: [topic('energy', { repo: 'org/energy' } as Partial<SiteTopic>)] }), d);
+      await expect(run).rejects.toThrow(/org\/energy/);
+      await expect(run).rejects.toThrow(/process-wide repository/);
+      expect(d.validateLegacy).not.toHaveBeenCalled();
+      expect(d.validateTopic).not.toHaveBeenCalled();
+    });
   it('a failing check rejects with its own error (the caller records it for /readyz)', async () => {
     const d = deps(); d.validateTopic.mockRejectedValue(new Error('sentinel missing'));
     await expect(runBootDataRootCheck(view(), d)).rejects.toThrow('sentinel missing');
@@ -69,7 +75,7 @@ describe('runBootDataRootCheck', () => {
 describe('server.ts boot wiring (a source pin: a fake context would not see it)', () => {
   const src = fs.readFileSync(path.resolve(__dirname, '../server.ts'), 'utf-8');
   it('the boot readiness check is run over the topic registry with both validators', () => {
-    expect(src).toMatch(/runBootDataRootCheck\(topicRegistry,\s*\{[^}]*validateLegacy: \(\) => fileIO\.validateDataRoot\(\)[^}]*validateTopic: validateTopicDataRoot/);
+    expect(src).toMatch(/runBootDataRootCheck\(topicRegistry,\s*\{[^}]*validateLegacy: \(\) => fileIO\.validateDataRoot\(\)[^}]*validateTopic: validateTopicDataRoot[^}]*processRepo: process\.env\.GITHUB_REPO/);
     expect(src).not.toMatch(/void fileIO\.validateDataRoot\(\)\.then/);
   });
 });
