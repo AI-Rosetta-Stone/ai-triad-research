@@ -62,9 +62,20 @@ describe('formatEstablishedGround', () => {
     expect(formatEstablishedGround({ points: [], dropped: 0 })).toBe('');
     const text = formatEstablishedGround(findEstablishedGround([n('AN-1', 'safetyist', 'The stopped clock halts review'), n('AN-2', 'skeptic')], [sup('AN-2', 'AN-1')]));
     expect(text).toContain('GROUND SEVERAL CAMPS HAVE ACCEPTED SO FAR');
-    expect(text).toContain('Refer to these points by their labels in a clause');
+    expect(text).toContain('Each line gives a few key words that mark a point; refer to the point in your own words, using those words as a handle.');
+    expect(text).not.toContain('by their labels');
     expect(text).toContain('You may reopen a point only by saying what changed.');
     expect(text).toContain('- stopped clock halts review (');
     expect(text).not.toMatch(/AN-\d/);
+  });
+});
+
+describe('short words that carry a point (Comp-Linguist p/183#246)', () => {
+  it('keeps acronyms and a few short nouns: a point about AI law loses neither', () => {
+    expect(groundLabel('The AI law bans unlicensed training.')).toBe('AI law bans unlicensed training');
+    expect(groundLabel('EU tax rules cap GPU exports.')).toBe('EU tax rules cap GPU');   // 5 words
+  });
+  it('does not keep short function words, even in capitals', () => {
+    expect(groundLabel('THE FIRM AND THE AGENCY ARE bound')).toBe('FIRM AGENCY bound');
   });
 });

@@ -37,10 +37,21 @@ export interface EstablishedGround { points: GroundPoint[]; dropped: number }
 
 const orderOf = (id: string): number => { const m = /(\d+)$/.exec(id); return m ? Number(m[1]) : -1; };
 
-/** The content words of one sentence, in order, kept as written: words of 4 or more letters that are not function words (an opener like 'In empirical practice' leaves 'empirical practice'). */
+/** 3-letter nouns that often carry a point (Comp-Linguist p/183#246), kept although short. */
+const SHORT_CONTENT_WORDS = new Set(['law', 'tax', 'cap', 'ban', 'war', 'fee', 'gap', 'bug', 'act', 'pay', 'age', 'kill', 'fund']);
+/** Short words that may appear in capitals at the start of a sentence and are not acronyms. */
+const SHORT_FUNCTION_WORDS = new Set(['the', 'and', 'for', 'but', 'are', 'was', 'not', 'has', 'had', 'can', 'its', 'our', 'his', 'her', 'she', 'him', 'you', 'who', 'how', 'why', 'any', 'all', 'may', 'did', 'yet', 'nor', 'per', 'via', 'too', 'few', 'own']);
+
+function isContentWord(w: string): boolean {
+  const lower = w.toLowerCase();
+  if (FUNCTION_WORDS.has(lower) || SHORT_FUNCTION_WORDS.has(lower)) return false;
+  // An all-capitals token of 2+ letters (AI, EU, US, GDPR) is an acronym and carries the point; so do a few short nouns.
+  return w.length >= 4 || /^[A-Z]{2,}$/.test(w) || SHORT_CONTENT_WORDS.has(lower);
+}
+
+/** The content words of one sentence, in order, kept as written: words of 4 or more letters, acronyms and a few short nouns, that are not function words (an opener like 'In empirical practice' leaves 'empirical practice'). */
 function contentWords(sentence: string): string[] {
-  const words = sentence.match(/[A-Za-z][A-Za-z'-]*/g) ?? [];
-  return words.filter(w => w.length >= 4 && !FUNCTION_WORDS.has(w.toLowerCase()));
+  return (sentence.match(/[A-Za-z][A-Za-z'-]*/g) ?? []).filter(isContentWord);
 }
 
 /**
@@ -95,7 +106,7 @@ export function formatEstablishedGround(ground: EstablishedGround): string {
   return [
     '',
     '=== GROUND SEVERAL CAMPS HAVE ACCEPTED SO FAR ===',
-    'Refer to these points by their labels in a clause; spend your words on what you add or change. You may reopen a point only by saying what changed.',
+    'Each line gives a few key words that mark a point; refer to the point in your own words, using those words as a handle. Spend your words on what you add or change. You may reopen a point only by saying what changed.',
     ...ground.points.map(p => `- ${p.label} (${p.camps.map(campName).join(', ')})`),
   ].join('\n');
 }
