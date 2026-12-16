@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 /**
- * t/2364 (D-188) measurement: runs `pickLeadImageWithPhrases` over the public community debate titles and prints COUNTS plus the picked titles with their phrases.
+ * t/2364 (D-188) measurement: runs `pickLeadImageWithPhrases` over the public community debate titles and prints COUNTS plus EVERY picked image title with its phrase query.
  * It stores nothing (the store write is dropped), writes no file, and reads the titles anonymously from the hosted site's public list (GET only).
  *
  *   GEMINI_API_KEY=<the D-163 key> npx tsx lib/debate/tools/measureLeadImagePhrases.ts [--base https://<host>] [--cap-usd 0.05] [--pace-ms 3000]
@@ -71,13 +71,13 @@ async function main(): Promise<void> {
   const { apiModelId, backend } = resolveModel(registry, MODEL);
   const priceKey = resolvePricingKey(registry, MODEL);
   const pricing = priceKey ? registry.pricing?.[priceKey] : undefined;
-  let spent = 0, calls = 0, searches = 0;
+  let spent = 0, calls = 0, searches = 0, screened = 0, irrelevant = 0;
   const outcomes: Record<string, number> = {}; const steps: Record<string, number> = {}; const phraseOutcomes: Record<string, number> = {};
   const picked: string[] = [];
   const titles = await publicTitles(base);
   for (const d of titles) {
     const r = await pickLeadImageWithPhrases(
-      { fetch: openverseFetch, store: { write: async () => undefined }, warn: () => undefined },
+      { fetch: openverseFetch, store: { write: async () => undefined }, warn: () => undefined, onRejected: (r) => { screened += r.screened; irrelevant += r.irrelevant; } },
       { debateId: d.id, title: d.title },
       {
         model: MODEL, pricing, maxTokens: MAX_TOKENS, warn: () => undefined,
@@ -99,8 +99,8 @@ async function main(): Promise<void> {
     }
     await new Promise(res => setTimeout(res, paceMs));
   }
-  console.log(JSON.stringify({ usage: LEAD_IMAGE_QUERY_USAGE_ID, total: titles.length, picked: picked.length, outcomes, steps, phraseOutcomes, modelCalls: calls, worstCaseSpendUsd: Number(spent.toFixed(5)), capUsd, openverseSearches: searches }));
-  console.log(picked.slice(0, 10).join('\n'));
+  console.log(JSON.stringify({ usage: LEAD_IMAGE_QUERY_USAGE_ID, total: titles.length, picked: picked.length, outcomes, steps, phraseOutcomes, modelCalls: calls, worstCaseSpendUsd: Number(spent.toFixed(5)), capUsd, openverseSearches: searches, rejectedByContentScreen: screened, rejectedByRelevanceRule: irrelevant }));
+  console.log(picked.join('\n'));   // EVERY picked image with its phrase query (t/2364 second run)
 }
 
 main().catch((err: unknown) => { console.error(redactFieldValue('apiKey', err instanceof Error ? err.message : String(err))); process.exitCode = 1; });
