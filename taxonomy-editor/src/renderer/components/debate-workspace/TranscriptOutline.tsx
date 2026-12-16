@@ -43,6 +43,7 @@ type OutlineItem = {
 };
 
 const DEBATE_TYPES = new Set(['statement', 'cross_respond']);
+const NO_TITLES: ReadonlyMap<string, string> = new Map();
 
 /**
  * Derives a phase → round outline from the transcript. Sections mirror the
@@ -50,7 +51,7 @@ const DEBATE_TYPES = new Set(['statement', 'cross_respond']);
  * Synthesis). Rounds within the debate section use a speaker-cycle heuristic:
  * a new round begins when a speaker repeats within the current cycle.
  */
-function buildOutline(transcript: readonly OutlineTranscriptEntry[]): OutlineItem[] {
+function buildOutline(transcript: readonly OutlineTranscriptEntry[], roundTitles: ReadonlyMap<string, string> = NO_TITLES): OutlineItem[] {
   const items: OutlineItem[] = [];
   let section: 'opening' | 'debate' | null = null;
   // The round rule is shared with the round-title step (t/2252): lib/debate/roundCycles.
@@ -74,7 +75,9 @@ function buildOutline(transcript: readonly OutlineTranscriptEntry[]): OutlineIte
       }
       const roundNum = roundStartOf.get(entry.id);
       if (roundNum !== undefined) {
-        items.push({ key: `round-${roundNum}-${entry.id}`, label: `Round ${roundNum}`, targetEntryId: entry.id, kind: 'round' });
+        const title = roundTitles.get(entry.id);
+        // t/2253: a stored title follows the number; the breadcrumb keeps the short form.
+        items.push({ key: `round-${roundNum}-${entry.id}`, label: title ? `Round ${roundNum}: ${title}` : `Round ${roundNum}`, targetEntryId: entry.id, kind: 'round', ...(title ? { crumb: `Round ${roundNum}`, title } : {}) });
       }
     } else if (t === 'fact-check') {
       factChecks.push(entry);
@@ -339,7 +342,7 @@ function useOutlineViews(view: DebateView): { views: readonly DebateView[]; labe
 }
 
 /** The outline items of the view shown: the Report's sections, or the statements' phases, rounds and fact checks. */
-function useOutlineItems(transcript: readonly OutlineTranscriptEntry[], view: DebateView, reportSections: readonly ReportSection[] | null): OutlineItem[] {
+function useOutlineItems(transcript: readonly OutlineTranscriptEntry[], view: DebateView, reportSections: readonly ReportSection[] | null, roundTitles: ReadonlyMap<string, string>): OutlineItem[] {
   return useMemo((): OutlineItem[] => {
     if (view === 'report') {
       return (reportSections ?? []).map(sec => ({
@@ -349,8 +352,8 @@ function useOutlineItems(transcript: readonly OutlineTranscriptEntry[], view: De
     }
     // t/1809: the Terms view is one page with no sections of its own (Terms left Brief and Transcript).
     if (view === 'terms' || view === 'how') return [];
-    return buildOutline(transcript);
-  }, [transcript, view, reportSections]);
+    return buildOutline(transcript, roundTitles);
+  }, [transcript, view, reportSections, roundTitles]);
 }
 
 /**
@@ -368,7 +371,9 @@ export function crumbsFor(view: DebateView, items: readonly OutlineItem[], curre
   return crumbs;
 }
 
-export function TranscriptOutline({ transcript, view = 'brief', onSelectView = () => {}, reportSections = null, reportState = { available: false, hint: REPORT_NOT_READY }, announcement = '', how = null }: {
+export function TranscriptOutline({ transcript, view = 'brief', onSelectView = () => {}, reportSections = null, reportState = { available: false, hint: REPORT_NOT_READY }, announcement = '', how = null, roundTitles = NO_TITLES }: {
+  /** t/2253: the stored round titles by the round's first entry id (roundTitleMap); a round without one shows just its number. */
+  roundTitles?: ReadonlyMap<string, string>;
   /** t/1812: the How (details) list and its current item. */
   how?: HowOutlineModel | null;
   transcript: readonly OutlineTranscriptEntry[];
@@ -381,7 +386,7 @@ export function TranscriptOutline({ transcript, view = 'brief', onSelectView = (
   /** A polite live-region message for a user-initiated switch ('Brief view, 30 statements'). */
   announcement?: string;
 }) {
-  const items = useOutlineItems(transcript, view, reportSections);
+  const items = useOutlineItems(transcript, view, reportSections, roundTitles);
   const { views, labelOf } = useOutlineViews(view);
   const narrow = useNarrow();
   const [open, setOpen] = useState(false);
