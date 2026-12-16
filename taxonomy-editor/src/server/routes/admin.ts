@@ -32,6 +32,7 @@ import * as community from '../community/community.js';
 import { requireAdminOrOperator } from './adminGate.js';
 import { findUnreachableAllowlistEntries } from '../identityAllowlistCheck.js';
 import { getReadOnlyPrincipalEntries } from '../readOnlyGuard.js';
+import { REASON_MESSAGES } from '../reasonScrub.js';
 import * as fileIO from '../storage/fileIO.js';
 import * as supportStore from '../support/supportStore.js';
 import { isCaseStatus } from '../support/types.js';
@@ -709,12 +710,12 @@ export function registerAdminRoutes(r: Router, ctx: ServerCtx): void {
         storageMode: STORAGE_MODE,
         identityAllowlistUnreachable: unreachableIdentityAllowlistEntries.length,
         identityAllowlistUnreachableEntries: unreachableIdentityAllowlistEntries,
-        // t/2163 D3: per-topic readiness, admin only. The failure text is here and in the log, never in a public response; the public /readyz stays one up or down.
+        // t/2163 D3: per-topic readiness for admins and operators: a reason CODE and a fixed sentence, never raw error text (Security, p/93#463). The public /readyz stays one up or down.
         topics: ctx.topicReadiness.snapshot().map(t => ({
           topicId: t.topicId,
           isDefault: t.isDefault,
           state: t.readiness.state,
-          ...(t.readiness.reason === undefined ? {} : { reason: t.readiness.reason }),
+          ...(t.readiness.reason === undefined ? {} : { reason: t.readiness.reason, message: REASON_MESSAGES[t.readiness.reason] }),
           attempts: t.readiness.attempts,
           ...(t.readiness.nextTryAt > 0 ? { nextTryAt: new Date(t.readiness.nextTryAt).toISOString() } : {}),
         })),

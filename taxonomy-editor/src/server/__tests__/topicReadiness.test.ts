@@ -30,7 +30,8 @@ describe('the default topic is the existing singleton', () => {
     const { reg, setDefault } = make();
     for (const d of [{ state: 'validating' as const }, { state: 'ready' as const }, { state: 'failed' as const, reason: 'x' }]) {
       setDefault(d);
-      expect(reg.get('ai-policy')).toMatchObject(d);
+      // The default's raw reason text becomes a code from the closed list; the state is passed through.
+      expect(reg.get('ai-policy')).toMatchObject({ state: d.state, ...(d.reason === undefined ? {} : { reason: 'unknown' }) });
     }
   });
   it('is never built or gated by the registry', async () => {
@@ -64,7 +65,7 @@ describe('a non-default topic', () => {
     const { reg } = make();
     await reg.ensure('energy');
     expect(reg.get('energy')?.state).toBe('failed');
-    expect(reg.get('energy')?.reason).toMatch(/no topic-bound validator/);
+    expect(reg.get('energy')?.reason).toBe('unknown');
     expect(await topicIsReadyForRequest(reg, 'energy', 'ai-policy')).toBe(false);
   });
   it('one topic failing leaves the default and the other topic serving', async () => {
@@ -73,7 +74,7 @@ describe('a non-default topic', () => {
     expect(await topicIsReadyForRequest(reg, 'energy', 'ai-policy')).toBe(false);
     expect(await topicIsReadyForRequest(reg, 'solar-power', 'ai-policy')).toBe(true);
     expect(await topicIsReadyForRequest(reg, 'ai-policy', 'ai-policy')).toBe(true);
-    expect(reg.get('energy')).toMatchObject({ state: 'failed', reason: 'manifest invalid', attempts: 1 });
+    expect(reg.get('energy')).toMatchObject({ state: 'failed', reason: 'manifest_invalid', attempts: 1 });
     expect(reg.get('solar-power')?.state).toBe('ready');
   });
   it('an id not on the list has no entry and is never the default', () => {
@@ -176,7 +177,7 @@ describe('the failure text stays out of client reach', () => {
     const warn = vi.spyOn(log.server, 'warn');
     const { reg } = make({ validate: vi.fn().mockRejectedValue(new Error('root unreadable')) });
     await reg.ensure('energy');
-    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ component: 'topic-readiness', topic: 'energy', attempts: 1, reason: 'root unreadable' }), expect.any(String));
+    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ component: 'topic-readiness', topic: 'energy', attempts: 1, reason: 'store_unreachable', detail: 'root unreadable' }), expect.any(String));
     warn.mockRestore();
   });
 });

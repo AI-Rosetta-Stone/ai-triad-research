@@ -13,13 +13,14 @@
 import type { SiteTopic } from '../../../lib/topic/siteTopics.js';
 import { ActionableError } from '../../../lib/debate/errors.js';
 import { log } from './logger.js';
+import { classifyReason, scrubReason, type ReasonCode } from './reasonScrub.js';
 
 export type TopicReadyState = 'validating' | 'ready' | 'failed';
 
 export interface TopicReadiness {
   state: TopicReadyState;
-  /** Present when state is 'failed': the cause, for the log and the admin view only. */
-  reason?: string;
+  /** Present when state is 'failed': a code from the closed list (reasonScrub.ts), never raw error text. */
+  reason?: ReasonCode;
   /** Failed validations since the last success. */
   attempts: number;
   /** Epoch ms before which a failed topic is not retried. */
@@ -85,7 +86,7 @@ export function createTopicReadiness(opts: TopicReadinessOptions): TopicReadines
   function get(topicId: string): Readonly<TopicReadiness> | undefined {
     if (topicId === opts.defaultId) {
       const d = opts.readDefault();
-      return { state: d.state, ...(d.reason === undefined ? {} : { reason: d.reason }), attempts: 0, nextTryAt: 0 };
+      return { state: d.state, ...(d.reason === undefined ? {} : { reason: classifyReason(d.reason) }), attempts: 0, nextTryAt: 0 };
     }
     return entries.get(topicId);
   }
@@ -101,10 +102,10 @@ export function createTopicReadiness(opts: TopicReadinessOptions): TopicReadines
     } catch (err) {
       entry.attempts += 1;
       entry.state = 'failed';
-      entry.reason = failure(err);
+      entry.reason = classifyReason(err);
       entry.nextTryAt = now() + backoffDelayMs(entry.attempts, opts.random);
-      // The reason is for the log and the admin view only; it is never put in a client response.
-      log.server.warn({ component: 'topic-readiness', topic: topic.id, attempts: entry.attempts, reason: entry.reason }, 'A topic is not ready; it answers 503 and is retried with backoff');
+      // The admin view gets the code and a fixed sentence. The raw text goes to this log line only, scrubbed where it is built (Security, p/93#463).
+      log.server.warn({ component: 'topic-readiness', topic: topic.id, attempts: entry.attempts, reason: entry.reason, detail: scrubReason(failure(err)) }, 'A topic is not ready; it answers 503 and is retried with backoff');
     }
   }
 
