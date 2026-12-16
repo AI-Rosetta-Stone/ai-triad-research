@@ -370,6 +370,8 @@ export const SOURCES_MINT_TIMEOUT_MS = 10_000;
 const loadSourcesAppPrivateKey = makePrivateKeyLoader('SOURCES_APP_PRIVATE_KEY', 'SOURCES_APP_PRIVATE_KEY_SECRET_NAME');
 
 let sourcesMinter: InstallationTokenMinter | null = null;
+const topicMinters = new Map<string, InstallationTokenMinter>(); // t/2162: one minter per app/installation/repository
+const warnedTopicCreds = new Set<string>();
 
 /**
  * The read-only sources App's minter, or null when it is unconfigured (SOURCES_APP_ID and SOURCES_APP_INSTALLATION_ID are
@@ -404,6 +406,8 @@ export function getSourcesTokenMinter(): InstallationTokenMinter | null {
 export function __resetAppMintersForTest(): void {
   sourcesMinter = null;
   dataApp = null;
+  topicMinters.clear();
+  warnedTopicCreds.clear();
   warnedPartialDataApp = false;
   warnedMalformedRepo = null;
 }
@@ -591,6 +595,80 @@ export async function getCredentials(): Promise<SyncCredentials | null> {
   if (pat && pat.trim()) return { repo, token: pat.trim(), mode: 'pat' };
 
   return null;
+}
+
+// ── Per-topic repository credentials (t/2162, ADR-0004 section 4 condition 2) ──
+
+/** What the minter needs of a topic entry (lib/topic's SiteTopic): its id, its repository and its App installation. */
+export interface TopicCredentialSource {
+  id: string;
+  repo?: string | undefined;
+  installationId?: string | undefined;
+}
+
+export const TOPIC_CREDENTIALS_MISSING_CODE = 'topic_credentials_missing';
+const TOPIC_REPO_RE = /^([A-Za-z0-9][A-Za-z0-9-]*)\/([A-Za-z0-9_.-]+)$/;
+const TOPIC_INSTALLATION_RE = /^\d{1,20}$/;
+
+/**
+ * A credential bundle for the repository of ONE topic, or null. Fail closed:
+ *  - the token is minted for THAT entry's installation, narrowed to THAT entry's repository (a token for another topic's repository cannot come
+ *    out of this call: the cache key is the installation and the request names the one repository);
+ *  - it never reads GITHUB_REPO or GITHUB_APP_INSTALLATION_ID for an explicit-list entry, never consults the per-user runtime map, and never falls
+ *    back to GITHUB_TOKEN or to another topic's installation (a missing field, an invalid field or a failed mint is null, with one ERROR per topic);
+ *  - the App identity (GITHUB_APP_ID and its private key) is the site's and is shared; the installation and the repository are the topic's.
+ * There is NO flag on the entry that selects the historical ladder: an entry (even one carrying extra keys such as processWide) always gets the narrowed path.
+ * The one-entry form derived from today's process-wide settings is served by getCredentialsForDerivedTopic(), which checks the registry itself.
+ */
+export async function getCredentialsFor(topic: TopicCredentialSource): Promise<SyncCredentials | null> {
+  const fail = (why: string): null => {
+    const warnKey = `${topic.id}|${why}`; // once per topic AND reason: a new reason is a new signal
+    if (!warnedTopicCreds.has(warnKey)) {
+      warnedTopicCreds.add(warnKey);
+      log.auth.error({ topic: topic.id, code: TOPIC_CREDENTIALS_MISSING_CODE }, `getCredentialsFor: topic "${topic.id}" has no usable repository credentials (${why}); failing closed, no fallback`);
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'github-auth', level: 'error', message: `getCredentialsFor("${topic.id}") returned null: ${why}`, error: { name: 'TopicCredentialsMissing', message: why } });
+    }
+    return null;
+  };
+  const repoMatch = typeof topic.repo === 'string' ? TOPIC_REPO_RE.exec(topic.repo) : null;
+  if (!repoMatch || repoMatch[2] === '.' || repoMatch[2] === '..') return fail('the topic entry has no valid repo');
+  if (typeof topic.installationId !== 'string' || !TOPIC_INSTALLATION_RE.test(topic.installationId)) return fail('the topic entry has no valid installationId');
+  const appId = process.env.GITHUB_APP_ID;
+  if (!appId) return fail('GITHUB_APP_ID is not set');
+  const [, owner, name] = repoMatch;
+  const key = `${appId}/${topic.installationId}/${owner}/${name}`.toLowerCase();
+  let minter = topicMinters.get(key);
+  if (!minter) {
+    minter = createInstallationTokenMinter({
+      appId, installationId: topic.installationId, loadPrivateKey: loadDataAppPrivateKey,
+      repositories: [name], owner, label: 'topic-app', warnIntervalMs: MINT_WARN_INTERVAL_MS,
+    });
+    topicMinters.set(key, minter);
+  }
+  const token = await minter.getToken();
+  if (!token) return fail('the installation token could not be minted for the topic repository');
+  return { repo: topic.repo as string, token, mode: 'app' };
+}
+
+/**
+ * t/2162 (TL review of #7501): the historical ladder (App token, then GITHUB_TOKEN) for the ONE topic derived from process-wide settings.
+ * The guard lives HERE, not in the caller: it takes the registry and answers null plus an ERROR unless the registry's list was derived from
+ * those settings (`derived === true`) AND names exactly one topic. A site with an explicit list, or with two topics, can never reach the
+ * process-wide token through this function.
+ */
+export async function getCredentialsForDerivedTopic(registry: { readonly derived: boolean; ids(): string[] }): Promise<SyncCredentials | null> {
+  const count = registry.ids().length;
+  if (registry.derived !== true || count !== 1) {
+    const why = registry.derived !== true ? 'the topic list is not derived from the process-wide settings' : `the site has ${count} topics, not one`;
+    const warnKey = `derived|${why}`;
+    if (!warnedTopicCreds.has(warnKey)) {
+      warnedTopicCreds.add(warnKey);
+      log.auth.error({ code: TOPIC_CREDENTIALS_MISSING_CODE }, `getCredentialsForDerivedTopic: refused (${why}); the process-wide credentials are never handed to an explicit-list site`);
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'github-auth', level: 'error', message: `getCredentialsForDerivedTopic refused: ${why}`, error: { name: 'DerivedTopicCredentialsRefused', message: why } });
+    }
+    return null;
+  }
+  return getCredentials();
 }
 
 /**
