@@ -7,11 +7,12 @@
 
 import { ActionableError } from '@lib/debate/errors';
 import { withClientBuild } from './clientBuild';
+import { pageAddress } from '../lib/siteAddress';
 
 /** POST /api/data/pull streams heartbeats + progress lines to prevent proxy timeouts; the final
  *  non-empty line is the JSON result. */
 export async function pullDataUpdatesRest(): Promise<unknown> {
-  const res = await fetch('/api/data/pull', withClientBuild({ method: 'POST' }));
+  const res = await fetch(pageAddress('/api/data/pull'), withClientBuild({ method: 'POST' }));
   const text = await res.text();
   const lines = text.split('\n').filter(l => l.trim() && !l.startsWith('progress:'));
   if (lines.length === 0) {

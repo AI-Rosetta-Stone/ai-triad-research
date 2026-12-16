@@ -95,3 +95,8 @@ export function siteAddress(topic: string | null, path: string, settings: SiteAd
   assertTopicId(topic);
   return prefixed(topic, settings) ? `/t/${topic}${path}` : path;
 }
+
+/** The address of `path` for the topic this page was loaded under (t/2177 S2): what every renderer request is built with. A path that is not site-relative (an absolute URL) is returned unchanged. */
+export function pageAddress(path: string): string {
+  return path.startsWith('/') && !path.startsWith('//') ? siteAddress(pageTopic(), path) : path;
+}
