@@ -2,7 +2,8 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 /**
- * t/2247 (TL p/16#1135, Security's ruling on t/2243#10): `lead_image` and `lead_image_attempt` of a debate are SERVER-OWNED. Only the synthesis
+ * t/2247 (TL p/16#1135, Security's ruling on t/2243#10): `lead_image` and `lead_image_attempt` of a debate are SERVER-OWNED; t/2293 (TL t/2252#5)
+ * adds `round_titles` and `round_titles_attempt` under the same rule (their only writer is the round titles route / the desktop handler). Only the synthesis
  * phase writes them, after the image has been fetched and stored; no client request may set, change or remove them. A client that sent them
  * could otherwise point the record at another debate's file, claim a licence, or name a source that never was searched.
  *
@@ -13,7 +14,7 @@
  */
 
 /** Top-level fields of a debate session that only the server writes. */
-export const SERVER_OWNED_DEBATE_FIELDS = ['lead_image', 'lead_image_attempt'] as const;
+export const SERVER_OWNED_DEBATE_FIELDS = ['lead_image', 'lead_image_attempt', 'round_titles', 'round_titles_attempt'] as const;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
