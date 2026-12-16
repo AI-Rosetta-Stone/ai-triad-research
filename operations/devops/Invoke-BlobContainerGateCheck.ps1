@@ -4,7 +4,7 @@
 
 <#
 .SYNOPSIS
-    Post-deploy gate: verify all 8 blob containers exist and are accessible.
+    Post-deploy gate: verify all 12 blob containers exist and are accessible.
 .DESCRIPTION
     Called by deploy-azure.yml after the Bicep deploy, before traffic switch,
     and by the test-powershell live-Azure probe. Discriminates a definitive
@@ -26,13 +26,17 @@ param(
     [Parameter(Mandatory)] [string] $StorageAccount,
     # SYNC WITH main.bicep: analyticsContainer, stagingAnalyticsContainer,
     # userContentContainer, stagingUserContentContainer, communityContainer,
-    # stagingCommunityContainer, briefExportsContainer, stagingBriefExportsContainer.
+    # stagingCommunityContainer, briefExportsContainer, stagingBriefExportsContainer,
+    # topicsContainer, topicsPublishedContainer, stagingTopicsContainer,
+    # stagingTopicsPublishedContainer (t/2178).
     # Update both if a container is added or removed.
     [string[]] $Containers = @(
         'analytics', 'staging-analytics',
         'user-content', 'staging-user-content',
         'community', 'staging-community',
-        'brief-exports', 'staging-brief-exports'
+        'brief-exports', 'staging-brief-exports',
+        'topics', 'topics-published',
+        'staging-topics', 'staging-topics-published'
     ),
     # Bounded retry for transient-class errors (masked 403 / throttle / auth blip).
     # A real missing container or real RBAC loss does not self-heal across attempts.
@@ -109,8 +113,8 @@ function Get-SpBlobRoleState ([string] $StorageAccount) {
     }
 }
 
-if ($Containers.Count -ne 8) {
-    throw "Container list sync error: expected 8, got $($Containers.Count). Update deploy-azure.yml and main.bicep together."
+if ($Containers.Count -ne 12) {
+    throw "Container list sync error: expected 12, got $($Containers.Count). Update deploy-azure.yml and main.bicep together."
 }
 
 $RetryableClasses = @('notfound', 'transient', 'unknown')
