@@ -54,6 +54,15 @@ try {
     $resolvesField   = $resp.PSObject.Properties['resolves']
     $nodeCountField  = $resp.PSObject.Properties['nodeCount']
     $reasonField     = $resp.PSObject.Properties['reason']
+    $embeddingsField = $resp.PSObject.Properties['embeddings']
+
+    # t/2356: a topic declared `optional` with no embeddings file yet answers 200 {status:'ready', nodeCount:null, resolves:false, embeddings:'absent'}. resolves=false is
+    # then EXPECTED, not a sequencing fault: say so (INFO) instead of the UNEXPECTED warning below. Exactly 'absent' only; resolves=false WITHOUT it still warns.
+    if ($null -ne $embeddingsField -and $embeddingsField.Value -ceq 'absent') {
+        Write-Host ("INFO: Embeddings resolution gate: no embeddings file for the default topic; nothing to resolve " +
+            "(/readyz reports embeddings='absent', which the server answers only for a topic declared optional). (t/2356)")
+        return
+    }
 
     if ($null -eq $resolvesField) {
         # resolves field absent — /readyz upgrade (p/555#21) not yet on this revision
