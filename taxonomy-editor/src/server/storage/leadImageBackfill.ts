@@ -15,7 +15,7 @@
 
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { assertStorableLeadImage, type PickResult } from '../../../../lib/debate/leadImagePick.js';
-import { validateLeadImage, type LeadImage } from '../../../../lib/debate/leadImage.js';
+import { validateLeadImage, leadImageBlobKey, type LeadImage } from '../../../../lib/debate/leadImage.js';
 import {
   sha256, sha256Bytes, planHashOf, assertNoAiSpend, aiSpendLine, applyEntries,
   type CorePlanEntry, type SpendReading, type BackupDir, type CoreApplyResult,
@@ -219,13 +219,13 @@ export function summaryLines(plan: ImagePlan, meter: SpendReading): string[] {
  * EXACTLY the planned ones (a crash between an earlier run's upload and its item write left it), that is success; different bytes refuse the entry.
  */
 export async function uploadOrAcceptOrphan(
-  upload: () => Promise<void>, readExisting: () => Promise<Uint8Array | null>, planned: Uint8Array,
-): Promise<'uploaded' | 'orphan_accepted'> {
-  try { await upload(); return 'uploaded'; } catch (err) { /* telemetry — silent by design: a 409 or 412 is the expected 'already exists'; any other error is rethrown below */
+  upload: () => Promise<{ etag?: string } | void>, readExisting: () => Promise<Uint8Array | null>, planned: Uint8Array,
+): Promise<{ how: 'uploaded' | 'orphan_accepted'; etag?: string }> {
+  try { const r = await upload(); return { how: 'uploaded', ...(r && r.etag ? { etag: r.etag } : {}) }; } catch (err) { /* telemetry — silent by design: a 409 or 412 is the expected 'already exists'; any other error is rethrown below */
     const status = (err as { statusCode?: number } | null)?.statusCode;
     if (status !== 409 && status !== 412) throw err;
     const existing = await readExisting();
-    if (existing !== null && sha256Bytes(existing) === sha256Bytes(planned)) return 'orphan_accepted';
+    if (existing !== null && sha256Bytes(existing) === sha256Bytes(planned)) return { how: 'orphan_accepted' };
     return fail('the image blob already exists with different bytes (not the planned ones): remove it by hand, then run apply again');
   }
 }
@@ -245,28 +245,42 @@ export interface ApplyDeps {
   /** The bytes the dry run kept for this sha256 (private out-dir), or null. */
   loadImage: (sha256Hex: string) => Uint8Array | null;
   /** Stores the image under its community key (`debate-<communityId>.lead.<ext>`) beside the items. */
-  putImage: (entry: ImagePlanEntry, bytes: Uint8Array) => Promise<void>;
-  deleteImage: (blobKey: string) => Promise<void>;
+  putImage: (entry: ImagePlanEntry, bytes: Uint8Array) => Promise<{ how: 'uploaded' | 'orphan_accepted'; etag?: string }>;
+  /** Deletes an image this run uploaded, only if it is still the version this run wrote (`etag`); throws when it is not. */
+  deleteImage: (blobKey: string, etag?: string) => Promise<void>;
   meter: SpendReading;
+}
+
+/**
+ * The signed hash must reach the bytes that are uploaded (TL review of #7671): the kept file's sha256, the entry's `imageSha256`, its `bindingSha256` (what the plan
+ * hash covers) and the record's own `sha256` are one value, and the length, the record's `bytes` and the key (this community id, this content type) agree. An edited
+ * plan file or a swapped image in the out-dir fails here, before anything is uploaded.
+ */
+export function assertEntryBindsBytes(e: ImagePlanEntry, bytes: Uint8Array | null): void {
+  if (!bytes) fail('apply: the kept image is missing from the out-dir');
+  const sha = sha256Bytes(bytes);
+  if (sha !== e.imageSha256 || sha !== e.bindingSha256 || sha !== e.leadImage.sha256) fail('apply: the kept image does not match the signed hash (image, binding and record hashes must be one value)');
+  if (bytes.length !== e.imageBytes || bytes.length !== e.leadImage.bytes) fail('apply: the kept image size does not match the plan');
+  if (e.leadImage.blob_key !== leadImageBlobKey(e.communityId, e.leadImage.content_type) || !validateLeadImage(e.leadImage, e.communityId).ok) fail('apply: the planned record is not this community debate\'s own');
 }
 
 export async function apply(deps: ApplyDeps): Promise<CoreApplyResult> {
   assertNoAiSpend(deps.meter, 'lead image apply (before)');
-  const uploaded = new Set<string>(); // keySha256 of every entry whose image THIS run uploaded: only those are deleted on a lost write
+  const uploaded = new Map<string, string | undefined>(); // keySha256 -> etag, for every entry whose image THIS run really uploaded (an accepted orphan is not ours to delete)
   const res = await applyEntries<ImagePlanEntry>({
     entries: deps.plan.entries, planSha256: deps.plan.planSha256, expectSha256: deps.expectSha256, frozenSha256: deps.frozenSha256, go: deps.go,
     ...(deps.exclude ? { exclude: deps.exclude } : {}), ...(deps.only ? { only: deps.only } : {}), files: deps.files, write: deps.write, backups: deps.backups,
     prepare: async (e, current) => {
       const bytes = deps.loadImage(e.imageSha256);
-      if (!bytes || sha256Bytes(bytes) !== e.imageSha256 || bytes.length !== e.imageBytes) fail('apply: the kept image does not match the plan');
-      assertStorableLeadImage(e.leadImage.blob_key, bytes);
+      assertEntryBindsBytes(e, bytes);
+      assertStorableLeadImage(e.leadImage.blob_key, bytes!);
       const next = applyLeadImage(current, e.leadImage);
       if (!onlyLeadImageAdded(current, next)) fail('apply: the change is more than the lead_image key');
-      await deps.putImage(e, bytes);
-      uploaded.add(e.keySha256);
+      const put = await deps.putImage(e, bytes!);
+      if (put.how === 'uploaded') uploaded.set(e.keySha256, put.etag);
       return next;
     },
-    undoPrepare: async (e) => { if (uploaded.has(e.keySha256)) await deps.deleteImage(e.leadImage.blob_key); },
+    undoPrepare: async (e) => { if (uploaded.has(e.keySha256)) await deps.deleteImage(e.leadImage.blob_key, uploaded.get(e.keySha256)); },
   });
   assertNoAiSpend(deps.meter, 'lead image apply (after)');
   return res;

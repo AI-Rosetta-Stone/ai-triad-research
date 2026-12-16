@@ -84,7 +84,7 @@ export function writeFrozenRecord(outDir: string, name: string, header: FrozenHe
   const file = path.join(outDir, name);
   if (fs.existsSync(file)) fail(`the frozen record ${name} already exists in the out-dir`, ['Use a fresh out-dir for a fresh dry run (never two signed plans in flight).']);
   const text = JSON.stringify({ header, entries }, null, 2);
-  fs.writeFileSync(file, text, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
+  fs.writeFileSync(file, text, { encoding: 'utf8', flag: 'wx', mode: 0o400 }); // read-only: the record is written once
   return { file, sha256: sha256(text) };
 }
 
@@ -124,11 +124,11 @@ export interface RollbackDeps {
   /** Called after a restore (the mutation removes what it uploaded beside the file). */
   afterRestore?: (keySha256: string) => Promise<void>;
 }
-export interface RollbackResult { restored: number; changedSinceApply: string[]; conflicts: string[]; missing: string[] }
+export interface RollbackResult { restored: number; changedSinceApply: string[]; conflicts: string[]; missing: string[]; /** keySha256 of every restored item whose `afterRestore` (the image delete) failed: the item is restored, the leftover is listed. */ restoreFailures: string[] }
 
 /** Restores each backed-up file ONLY if it still equals what apply wrote; a file changed since is listed, never overwritten. */
 export async function rollback(deps: RollbackDeps): Promise<RollbackResult> {
-  const out: RollbackResult = { restored: 0, changedSinceApply: [], conflicts: [], missing: [] };
+  const out: RollbackResult = { restored: 0, changedSinceApply: [], conflicts: [], missing: [], restoreFailures: [] };
   const byKey = new Map(deps.backups.list().map(e => [e.keySha256, e]));
   const seen = new Set<string>();
   for await (const f of deps.files) {
@@ -141,8 +141,10 @@ export async function rollback(deps: RollbackDeps): Promise<RollbackResult> {
     const original = deps.backups.read(keySha);
     if (original === null || sha256(original) !== b.sha256Before) { out.conflicts.push(keySha); continue; }
     if (!(await deps.write(f.key, f.raw, original))) { out.conflicts.push(keySha); continue; }
-    if (deps.afterRestore) await deps.afterRestore(keySha);
     out.restored++;
+    if (deps.afterRestore) {
+      try { await deps.afterRestore(keySha); } catch { /* telemetry — silent by design: the restore itself happened; the leftover image is listed in restoreFailures */ out.restoreFailures.push(keySha); }
+    }
   }
   for (const k of byKey.keys()) if (!seen.has(k)) out.missing.push(k);
   return out;
@@ -174,7 +176,11 @@ export interface CoreApplyDeps<E extends CorePlanEntry> {
   undoPrepare?: (entry: E, key: string) => Promise<void>;
 }
 
-export interface CoreApplyResult { written: number; alreadyDone: number; conflicts: string[]; changedSincePlan: string[]; missing: string[]; orphans: string[]; excluded: string[] }
+export interface CoreApplyResult {
+  written: number; alreadyDone: number; conflicts: string[]; changedSincePlan: string[]; missing: string[]; orphans: string[]; excluded: string[];
+  /** Why an entry in `conflicts` was not written when it failed in `prepare`, on its hash check or on a write error (a lost compare-and-swap has no entry here). */
+  failures: { keySha256: string; reason: string }[];
+}
 
 /** The keys to leave out: each must be a full 64-hex key hash the plan holds, or the apply refuses before any write. */
 export function exclusionOf(entries: readonly CorePlanEntry[], exclude: readonly string[] | undefined): Set<string> {
@@ -204,11 +210,14 @@ export async function applyEntries<E extends CorePlanEntry>(deps: CoreApplyDeps<
   const only = onlySetOf(deps.entries, deps.only);
   const byKey = new Map(deps.entries.filter(e => !excluded.has(e.keySha256) && (only === undefined || only.has(e.keySha256))).map(e => [e.keySha256, e]));
   const seen = new Set<string>();
-  const out: CoreApplyResult = { written: 0, alreadyDone: 0, conflicts: [], changedSincePlan: [], missing: [], orphans: [], excluded: [...excluded].sort() };
+  const out: CoreApplyResult = { written: 0, alreadyDone: 0, conflicts: [], changedSincePlan: [], missing: [], orphans: [], excluded: [...excluded].sort(), failures: [] };
+  /** A reason for the operator: the error's text on one line, at most 300 characters (no file content is ever in these errors). */
+  const reasonOf = (err: unknown): string => (err instanceof Error ? err.message : String(err)).replace(/\s+/g, ' ').slice(0, 300);
   const undo = async (e: E, key: string): Promise<void> => {
     if (!deps.undoPrepare) return;
     try { await deps.undoPrepare(e, key); } catch { /* telemetry — silent by design: an undo that fails is listed as an orphan in the result */ out.orphans.push(e.keySha256); }
   };
+  const fault = async (e: E, key: string, reason: string): Promise<void> => { out.failures.push({ keySha256: e.keySha256, reason }); await undo(e, key); out.conflicts.push(e.keySha256); };
   for await (const f of deps.files) {
     const keySha = sha256(f.key);
     const e = byKey.get(keySha);
@@ -218,10 +227,13 @@ export async function applyEntries<E extends CorePlanEntry>(deps: CoreApplyDeps<
     if (now === e.sha256After) { out.alreadyDone++; continue; }
     if (now !== e.sha256Before) { out.changedSincePlan.push(keySha); continue; }
     let next: string;
-    try { next = await deps.prepare(e, f.raw, f.key); } catch { /* telemetry — silent by design: a failed prepare lists the entry as a conflict and leaves the file as it was */ await undo(e, f.key); out.conflicts.push(keySha); continue; }
-    if (sha256(next) !== e.sha256After) { await undo(e, f.key); out.conflicts.push(keySha); continue; }
+    try { next = await deps.prepare(e, f.raw, f.key); } catch (err) { /* telemetry — silent by design: the reason goes to `failures`, which the CLI prints */ await fault(e, f.key, reasonOf(err)); continue; } // the file is as it was; the reason is listed
+    if (sha256(next) !== e.sha256After) { await fault(e, f.key, 'the prepared text does not match the plan'); continue; }
     deps.backups.save(keySha, f.raw, e.sha256After);
-    if (!(await deps.write(f.key, f.raw, next))) { await undo(e, f.key); out.conflicts.push(keySha); continue; }
+    let wrote: boolean;
+    // A write error other than a lost compare-and-swap (a removed debate, a 5xx, a timeout) undoes this entry's upload, is listed with its reason, and the run goes on.
+    try { wrote = await deps.write(f.key, f.raw, next); } catch (err) { /* telemetry — silent by design: the reason goes to `failures`, which the CLI prints */ await fault(e, f.key, `the write failed: ${reasonOf(err)}`); continue; }
+    if (!wrote) { await undo(e, f.key); out.conflicts.push(keySha); continue; }
     out.written++;
   }
   for (const k of byKey.keys()) if (!seen.has(k)) out.missing.push(k);
