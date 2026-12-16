@@ -40,6 +40,22 @@ import {
 import { SO_CLEARED_RE, soRepliedAtHead } from './fleet-delivery-metrics.mjs';
 import { carryApprovalsAsync, commitListOf, compareShape, COMPARE_PAGE_SIZE } from './approval-carry-over.mjs';
 import { ghLimitOptions, runDeadlineMs, RUN_BUDGET_MIN } from './pr-doctor-limits.mjs';
+import { mergeApprovalSuccessAtHead, MERGE_APPROVAL_CHECK, MERGE_APPROVAL_APP_ID } from './landing-vehicle.mjs';
+
+/**
+ * PURE (t/2352; t/2191#2,#3,#5). The merge-approval check at `headSha`, the same function enqueue-pr uses for success (App id, exact head, newest run wins):
+ * { readable: true, success, state, failedRules }. `state`: 'missing' (no run by the App at this head), 'pending' (not completed), else the run's conclusion.
+ * `failedRules`: only the rule letter and name of lines like `  B t1-approval: FAIL`, never the free text after them (it can quote reviews and files).
+ */
+export function mergeApprovalFact(checkRuns, headSha) {
+  const success = mergeApprovalSuccessAtHead(checkRuns, headSha);
+  const mine = (Array.isArray(checkRuns) ? checkRuns : []).filter((c) => c && c.name === MERGE_APPROVAL_CHECK && c.head_sha === headSha && c.app?.id === MERGE_APPROVAL_APP_ID);
+  if (!mine.length) return { readable: true, success: false, state: 'missing', failedRules: [] };
+  const newest = mine.reduce((a, b) => (Number(b.id) > Number(a.id) ? b : a));
+  const state = newest.status !== 'completed' ? 'pending' : String(newest.conclusion ?? 'unknown').toLowerCase().replace(/[^a-z_]/g, '').slice(0, 24) || 'unknown';
+  const failedRules = [...String(newest.output?.summary ?? '').matchAll(/^[ \t]+([A-Z]) ([a-z0-9-]{2,30}): FAIL\b/gm)].map((m) => `${m[1]} ${m[2]}`).slice(0, 6);
+  return { readable: true, success, state, failedRules };
+}
 
 export const DEFAULT_REPO = 'AI-Rosetta-Stone/ai-triad-research';
 export const REVIEWER_APP_LOGIN = 'ai-triad-reviewer-jpsnover[bot]';
@@ -215,6 +231,12 @@ export async function fetchPrFacts(repo, number, { gh = defaultGh, sleep = sleep
     };
     const lastActivityAt = times.filter(Boolean).sort().at(-1);
 
+    // t/2352: the doctor's "approved, green" must agree with the merge-approval check. A read failure is NOT a facts failure (the sweep still does its other work): it is recorded as unreadable and the ready ping is withheld.
+    step = 'merge-approval check runs';
+    let mergeApproval;
+    try { mergeApproval = mergeApprovalFact(c.get(`commits/${sha}/check-runs?check_name=${MERGE_APPROVAL_CHECK}&per_page=100`)?.check_runs, sha); }
+    catch (e) { mergeApproval = { readable: false, reason: whyOf(e, 120) }; }
+
     let consultHoldAppliedAt = null;
     if (labels.includes('consult-hold')) {
       step = 'issue events (consult-hold)';
@@ -241,6 +263,7 @@ export async function fetchPrFacts(repo, number, { gh = defaultGh, sleep = sleep
       soClearanceDetected,
       hasApproval,
       roleReview,
+      mergeApproval,
       body: full.body,
       isDependabotAuthor: /dependabot/i.test(full.user?.login ?? ''),
     };
