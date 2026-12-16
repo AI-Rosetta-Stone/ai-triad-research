@@ -87,6 +87,22 @@ describe('createDesktopLeadImageStore().read', () => {
     } finally { read.mockRestore(); open.mockRestore(); }
   });
 
+  it.each(['ELOOP', 'EMLINK'])('maps the %s that O_NOFOLLOW raises on a link to the plain-file refusal (every platform, no link permission needed)', async (code) => {
+    put(KEY, 'abc');
+    const real = fs.openSync;
+    const spy = vi.spyOn(fs, 'openSync').mockImplementation(((f: fs.PathLike, ...rest: unknown[]) => {
+      if (String(f).endsWith(KEY)) throw Object.assign(new Error(`${code}: too many symbolic links`), { code });
+      return (real as (...a: unknown[]) => number)(f, ...rest);
+    }) as typeof fs.openSync);
+    try { await expect(createDesktopLeadImageStore(debates).read(KEY, 10)).rejects.toMatchObject({ code: 'lead_image_store', problem: expect.stringMatching(/not a plain file/) }); } finally { spy.mockRestore(); }
+  });
+
+  it('lets an error that is not a missing file or a link through (EACCES)', async () => {
+    put(KEY, 'abc');
+    const spy = vi.spyOn(fs, 'openSync').mockImplementation((() => { throw Object.assign(new Error('EACCES'), { code: 'EACCES' }); }) as typeof fs.openSync);
+    try { await expect(createDesktopLeadImageStore(debates).read(KEY, 10)).rejects.toThrow(/EACCES/); } finally { spy.mockRestore(); }
+  });
+
   it('refuses a folder with the file name', async () => {
     tfs.mkdirSync(path.join(debates, KEY));
     await expect(createDesktopLeadImageStore(debates).read(KEY, CAP)).rejects.toThrow(/not a plain file/);

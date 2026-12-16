@@ -43,6 +43,24 @@ function realInside(file: string, dir: string): boolean {
   return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
 }
 
+/**
+ * Opens `file` read-only for ONE read whose checks all judge the open handle (CodeQL js/file-system-race). Answers null when it does not exist (a WARN is
+ * recorded); refuses with the plain-file ActionableError when O_NOFOLLOW meets a link (ELOOP on Linux and macOS, EMLINK on some BSDs); any other error propagates.
+ */
+function openPlainForRead(file: string, blobKey: string): number | null {
+  try {
+    return fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === 'ELOOP' || code === 'EMLINK') {
+      refuse(`"${blobKey}" is not a plain file (a link, junction or folder is refused)`, ['Replace it with a regular file inside the debates folder']);
+    }
+    if (code !== 'ENOENT') throw err;
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'leadImageStore', level: 'warn', message: `Lead image ${blobKey} is not stored; answering null`, error: { name: (err as Error).name, message: (err as Error).message } });
+    return null;
+  }
+}
+
 export function createDesktopLeadImageStore(debatesDir: string): DesktopLeadImageStore {
   return {
     async read(blobKey: string, maxBytes: number): Promise<Uint8Array | null> {
@@ -52,14 +70,8 @@ export function createDesktopLeadImageStore(debatesDir: string): DesktopLeadImag
       const file = path.join(debatesDir, blobKey);
       // Open ONCE and judge the open handle (fstat), not the path: no check-then-use gap between the checks and the read (CodeQL js/file-system-race).
       // O_NOFOLLOW refuses a link at the last component where the platform has it; elsewhere the lstat and real-path checks after the open refuse it.
-      let fd: number;
-      try {
-        fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0)); // a link at the last component fails here (ELOOP) where the platform has O_NOFOLLOW
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
-        getGlobalRecorder()?.record({ type: 'system.error', component: 'leadImageStore', level: 'warn', message: `Lead image ${blobKey} is not stored; answering null`, error: { name: (err as Error).name, message: (err as Error).message } });
-        return null; // no such file
-      }
+      const fd = openPlainForRead(file, blobKey);
+      if (fd === null) return null; // no such file
       try {
         const st = fs.fstatSync(fd);
         if (!st.isFile() || fs.lstatSync(file).isSymbolicLink()) {
