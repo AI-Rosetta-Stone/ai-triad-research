@@ -23,7 +23,7 @@ contract (lib/debate/evidenceFromSummaries.ts) and docs/specs/source-identity.md
     summary records them (7.6a; nothing branches on them).
 
 Shape: { node_id: { "facts": [...], "keyPoints": [...] } }. A fact is
-{claim, label, doc_id, specificity, temporal_bound[, via | chunk_of]}; a key point is
+{claim, label, doc_id, specificity, temporal_bound[, doc_position][, via | chunk_of]}; a key point is
 {stance, pov, point (first 250 chars), verbatim (first 200), doc_id[, via | chunk_of]}.
 
 Read-only against the data and sources roots. It writes only to --out, which must be inside
@@ -211,6 +211,11 @@ def summary_links(summary):
         rec = {"claim": fc.get("claim"), "label": fc.get("claim_label"),
                "specificity": spec if isinstance(spec, str) and spec else "unknown",
                "temporal_bound": fc.get("temporal_bound")}
+        # t/2354: the summary's stance of the document toward the claim (supports | disputes | qualifies | ...), carried through as written.
+        # Absent or empty in the summary: absent in the index (the retrieval reads a missing position as "no stance").
+        pos = fc.get("doc_position")
+        if isinstance(pos, str) and pos:
+            rec["doc_position"] = pos
         for f in ("linked_taxonomy_nodes", "potential_taxonomy_nodes"):
             nodes = fc.get(f)
             for n in nodes if isinstance(nodes, list) else []:

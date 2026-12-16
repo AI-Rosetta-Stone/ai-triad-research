@@ -242,6 +242,31 @@ def test_records_have_the_reader_contract_shape_and_truncation():
                                                    "specificity": "precise", "temporal_bound": "2025"}
 
 
+def test_a_fact_carries_the_claims_doc_position_and_omits_it_when_the_summary_has_none():
+    """t/2354: 0 of 6065 indexed facts carried doc_position although the summaries do, so the retrieval's dispute bonus never fired."""
+    with_pos = dict(_fc(["saf-beliefs-001"], "Disputed.", tb="2025"), doc_position="disputes")
+    no_pos = _fc(["saf-beliefs-001"], "Unstated.")
+    empty = dict(_fc(["saf-beliefs-001"], "Blank."), doc_position="")
+    wrong_type = dict(_fc(["saf-beliefs-001"], "Odd."), doc_position=3)
+    idx = bei.build_index({"d-2026": _summary(fcs=[with_pos, no_pos, empty, wrong_type])}, {})
+    facts = {f["claim"]: f for f in idx["saf-beliefs-001"]["facts"]}
+    assert facts["Disputed."]["doc_position"] == "disputes"
+    assert facts["Disputed."] == {"claim": "Disputed.", "label": "L", "doc_id": "d-2026", "specificity": "precise",
+                                  "temporal_bound": "2025", "doc_position": "disputes"}
+    for name in ("Unstated.", "Blank.", "Odd."):
+        assert "doc_position" not in facts[name], name
+
+
+def test_doc_position_reaches_every_linked_node_of_a_claim_and_survives_a_marked_copy():
+    fc = dict(_fc(["saf-beliefs-001", "acc-beliefs-002"], "Both."), doc_position="qualifies")
+    idx = bei.build_index({"d-1": _summary(fcs=[fc]), "d-1b": _summary(fcs=[dict(_fc(["skp-beliefs-003"], "From a copy."), doc_position="supports")])},
+                          {"d-1b": "d-1"})
+    assert idx["saf-beliefs-001"]["facts"][0]["doc_position"] == "qualifies"
+    assert idx["acc-beliefs-002"]["facts"][0]["doc_position"] == "qualifies"
+    copy_fact = idx["skp-beliefs-003"]["facts"][0]
+    assert copy_fact["doc_position"] == "supports" and copy_fact["via"] == "d-1b" and copy_fact["doc_id"] == "d-1"
+
+
 def test_missing_specificity_is_unknown_and_non_string_nodes_are_not_links():
     """The 2026-05 index filed 11 facts under a literal "null" node; a null id isn't a 7.1 link."""
     fc = _fc([None, "acc-beliefs-002"], "C.")
