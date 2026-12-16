@@ -18,9 +18,19 @@ import { fetchUrlForPrompt } from '../url-fetch/fetchUrlForPrompt.js';
 import { buildSupersessionIndex } from './supersession.js';
 import { repairSnapshotMojibake } from '../sanitize/repairSnapshotMojibake.js';
 import { BUILTIN_AI_CONTEXT, assertPackDir, type TopicContext } from '../topic/browser.js';
-import type { TopicByteReader } from '../topic/reader.js';
 
 // ── Types ────────────────────────────────────────────────
+
+/**
+ * The two reads `loadTaxonomyForReader` needs. Structural on purpose: lib/topic/reader.ts is a Node entry (node:fs) the renderer must never reach (depcruise
+ * renderer-not-to-topic-node-entries, t/1970), and the renderer imports this module, so even a type import of it is refused. A lib/topic `TopicByteReader` satisfies it.
+ */
+export interface TaxonomyByteReader {
+  /** The text of a pack-relative path, or null when it does not exist. */
+  readText(packPath: string, opts?: { ref?: string }): Promise<string | null>;
+  /** The bytes of a pack-relative path, or null when it does not exist. */
+  readBytes(packPath: string, opts?: { ref?: string }): Promise<Uint8Array | null>;
+}
 
 export interface LineageCategoryData {
   /** Lineage name → { l1 category, l2 cluster } mapping. */
@@ -286,7 +296,7 @@ function parseJsonSafe<T>(text: string | null, filePath: string, fallback: T): T
 
 /**
  * The files of ONE taxonomy folder as the loading core reads them, by name relative to the folder (t/2224). The core is synchronous; where the files come from is not its
- * business: `fsTaxonomyFiles` reads the disk (CLIs, desktop), `readerTaxonomyFiles` serves what loadTaxonomyForReader fetched through a TopicByteReader (hosted).
+ * business: `fsTaxonomyFiles` reads the disk (CLIs, desktop), `readerTaxonomyFiles` serves what loadTaxonomyForReader fetched through a TaxonomyByteReader (hosted).
  */
 interface TaxonomyFiles {
   /** The parsed JSON of a file, or `fallback` (with a WARN) when it is absent or does not parse. */
@@ -426,7 +436,7 @@ function taxonomyFileNames(ctx: TopicContext): { text: string[]; bytes: { rel: s
  * `assertPackDir`; `opts.ref` goes to the reader. A file the reader says is absent is absent exactly as on disk (empty default and a WARN); a reader that throws
  * (containment, an unreachable store) throws out of here: nothing is swallowed. The files are fetched together, then assembled by the same synchronous core.
  */
-export async function loadTaxonomyForReader(ctx: TopicContext, reader: TopicByteReader, opts: { taxonomyDir?: string; ref?: string } = {}): Promise<TopicTaxonomy> {
+export async function loadTaxonomyForReader(ctx: TopicContext, reader: TaxonomyByteReader, opts: { taxonomyDir?: string; ref?: string } = {}): Promise<TopicTaxonomy> {
   const dir = assertPackDir(opts.taxonomyDir ?? ctx.taxonomyDir);
   const readOpts = opts.ref === undefined ? undefined : { ref: opts.ref };
   const names = taxonomyFileNames(ctx);
