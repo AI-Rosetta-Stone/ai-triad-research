@@ -98,32 +98,49 @@ const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const WORD = '[\\p{L}\\p{N}]';
 
 /** A title appears in the text: case-insensitive, whole-word (no letter or digit touching either end). Titles under 5 characters never match. */
-export function titleInText(title: string, text: string): boolean {
-  if (title.trim().length < 5) return false;
-  const re = new RegExp(`(?<!${WORD})${escapeRe(title.trim())}(?!${WORD})`, 'iu');
+const formInText = (form: string, text: string): boolean => {
+  if (form.trim().length < 5) return false;
+  const re = new RegExp(`(?<!${WORD})${escapeRe(form.trim())}(?!${WORD})`, 'iu');
   return re.test(stripLinks(text));
+};
+
+const isBare = (t: string): boolean => t.split(/\s+/).length >= 2 || t.length >= 12;
+
+/** The ways a debater writes a title: the full one, and the main title before a subtitle colon ('Frontier AI Auditing: Toward Rigorous ...' is cited as
+ *  'Frontier AI Auditing'). The main title counts only when it would itself be linkable bare (two words or 12 characters), so 'Safety: A Primer' never makes 'Safety' a match. */
+export function titleForms(title: string): string[] {
+  const full = title.trim();
+  const main = (full.split(/\s*[:：]\s+/)[0] ?? full).trim();
+  return main !== full && main.length >= 5 && isBare(main) ? [full, main] : [full];
 }
 
-/** A title a running-text link may attach to: not id-like; two or more words or 12+ characters bare; a shorter or one-word title only inside quotes (Design, 2b). */
+export function titleInText(title: string, text: string): boolean {
+  return titleForms(title).some(form => formInText(form, text));
+}
+
+/** The form of `title` a running-text link may attach to in `text`, or null. Not id-like (the caller checks); two or more words or 12+ characters bare;
+ *  a shorter or one-word title only inside quotes (Design, 2b). */
+export function linkableForm(title: string, text: string): string | null {
+  for (const form of titleForms(title)) {
+    if (form.length < 5) continue;
+    if (isBare(form) ? formInText(form, text) : new RegExp(`(["'‘“])${escapeRe(form)}(["'’”])`, 'iu').test(stripLinks(text))) return form;
+  }
+  return null;
+}
+
 export function linkableInText(title: string, text: string): boolean {
-  const t = title.trim();
-  if (t.length < 5) return false;
-  const bareOk = t.split(/\s+/).length >= 2 || t.length >= 12;
-  if (bareOk) return titleInText(t, text);
-  const quoted = new RegExp(`(["'‘“])${escapeRe(t)}(["'’”])`, 'iu');
-  return quoted.test(stripLinks(text));
+  return linkableForm(title, text) !== null;
 }
 
 interface UtilizationLike { cited_docs?: Array<{ doc_id?: string }> }
 
-/** The ids of the offered documents the statement cites. The engine's own record wins when the entry has one; otherwise a title in the text counts. */
+/** The ids of the offered documents the statement cites: the engine's own record (when the entry has one) UNION a title in the text. The record is a floor, not the
+ *  answer: it matches only the full title or a four-word start, so a statement that names a paper by its main title ('Frontier AI Auditing' for 'Frontier AI
+ *  Auditing: Toward ...') is recorded as citing nothing (debate 220842bf), which the text plainly contradicts. */
 export function citedDocIds(offered: readonly OfferedDoc[], statement: string, stageDiagnostics?: readonly StageLike[]): string[] {
   const util = stageDiagnostics?.find(s => s.stage === 'evidence')?.work_product?.evidence_utilization as UtilizationLike | undefined;
-  if (util && Array.isArray(util.cited_docs)) {
-    const recorded = new Set(util.cited_docs.map(c => c.doc_id).filter((x): x is string => !!x));
-    return offered.filter(d => recorded.has(d.docId)).map(d => d.docId);
-  }
-  return offered.filter(d => titleInText(d.title, statement)).map(d => d.docId);
+  const recorded = new Set(Array.isArray(util?.cited_docs) ? util.cited_docs.map(c => c.doc_id).filter((x): x is string => !!x) : []);
+  return offered.filter(d => recorded.has(d.docId) || titleInText(d.title, statement)).map(d => d.docId);
 }
 
 export interface SourcesCount { offered: number; cited: number }
@@ -179,9 +196,9 @@ export function linkTitlesInText(markdown: string, offered: readonly OfferedDoc[
   let out = markdown;
   for (const doc of offered) {
     if (doc.idLike) continue;
-    const title = doc.title.trim();
-    if (!linkableInText(title, out)) continue;
-    const bareOk = title.split(/\s+/).length >= 2 || title.length >= 12;
+    const title = linkableForm(doc.title, out); // the full title or the main title before a subtitle colon, whichever the text has
+    if (!title) continue;
+    const bareOk = isBare(title);
     const re = bareOk
       ? new RegExp(`(?<!${WORD})(${escapeRe(title)})(?!${WORD})`, 'iu')
       : new RegExp(`(["'‘“])(${escapeRe(title)})(["'’”])`, 'iu');
@@ -190,7 +207,7 @@ export function linkTitlesInText(markdown: string, offered: readonly OfferedDoc[
       if (isLink || done || !re.test(part)) return part;
       done = true;
       const href = sourceHref(doc);
-      const wrap = (t: string) => `[${t.replace(/[[\]]/g, '\$&')}](${href})`;
+      const wrap = (t: string) => `[${t.replace(/[[\]]/g, c => `\\${c}`)}](${href})`;
       return bareOk ? part.replace(re, (_m, t: string) => wrap(t)) : part.replace(re, (_m, a: string, t: string, b: string) => `${a}${wrap(t)}${b}`);
     }).join('');
   }

@@ -115,9 +115,21 @@ describe('linkableInText (Design 2b: ordinary words do not become buttons)', () 
 
 describe('citedDocIds', () => {
   const offered = offeredDocsOf(stage(), undefined);
-  it("the engine's own record wins when the entry has one", () => {
+  it("the engine's record counts, and a title in the text counts too (the record is a floor)", () => {
     const sd = stage({ evidence_utilization: { cited_docs: [{ doc_id: 'ssrn-5288815-2025' }] } });
-    expect(citedDocIds(offered, 'Frontier AI Auditing is named here', sd)).toEqual(['ssrn-5288815-2025']);
+    expect(citedDocIds(offered, 'Frontier AI Auditing is named here', sd)).toEqual(['frontier-ai-auditing-2025', 'ssrn-5288815-2025']);
+    expect(citedDocIds(offered, 'nothing named', sd)).toEqual(['ssrn-5288815-2025']);
+  });
+  it("a paper named by its main title (before the subtitle colon) is cited, though the engine recorded nothing (debate 220842bf)", () => {
+    const sd = [{ stage: 'evidence', raw_response: '  [1] "c"\n      — "Frontier AI Auditing: Toward Rigorous Third-Party Assessment of Safety" (safetyist, aligned)', work_product: { facts: [], keyPoints: [{ doc_id: '260111699v4-2026' }], evidence_utilization: { total_docs: 1, cited_docs: [], utilization_rate: 0 } } }];
+    const docs = offeredDocsOf(sd, undefined);
+    expect(docs[0].title).toBe('Frontier AI Auditing: Toward Rigorous Third-Party Assessment of Safety');
+    expect(citedDocIds(docs, "The paper 'Frontier AI Auditing' warns that firms shop", sd)).toEqual(['260111699v4-2026']);
+    expect(linkTitlesInText("The paper 'Frontier AI Auditing' warns", docs)).toContain("'[Frontier AI Auditing](#source-doc/");
+  });
+  it('a one-word main title before a colon never matches by itself', () => {
+    const sd = [{ stage: 'evidence', raw_response: '  [1] "c"\n      — "Safety: A Primer for Everyone" (2024)', work_product: { facts: [{ doc_id: 'd' }], keyPoints: [] } }];
+    expect(citedDocIds(offeredDocsOf(sd, undefined), 'Safety matters', sd)).toEqual([]);
   });
   it('without a record, a title in the text counts; a paraphrase does not', () => {
     expect(citedDocIds(offered, "The paper 'Frontier AI Auditing' warns", stage())).toEqual(['frontier-ai-auditing-2025']);
@@ -163,7 +175,7 @@ describe('linkTitlesInText (Design 2b)', () => {
   });
   it('brackets in a title are escaped so the link stays well formed', () => {
     const out = linkTitlesInText('read AI (and) Law [2026] now', docs('AI (and) Law [2026]'));
-    expect(out).toContain('[AI (and) Law \[2026\]](#source-doc/');
+    expect(out).toContain('[AI (and) Law \\[2026\\]](#source-doc/');
   });
 });
 
