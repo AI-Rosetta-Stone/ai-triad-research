@@ -458,6 +458,12 @@ export interface CalibrationDataPoint {
   /** Per-speaker mean sufficiency score. */
   local_sufficiency_by_speaker: Record<string, number> | null;
 
+  // ── Restatement (t/2345, t/2341 D; Comp-Linguist owns the interpretation) ──
+  /** Close cross-camp sentence pairs per 100 sentences (content-word cosine >= 0.6, later turn after earlier). STIPULATED and crude; nothing may gate on it before it is validated on a labelled sample. Absent in entries before t/2345. */
+  cross_camp_restatement_rate?: number | null;
+  /** The same pairs whose later sentence (or the one before it) names no camp and carries no 'already', 'as X said' or 'agree' marker, per 100 sentences. Same caveats. */
+  unattributed_restatement_rate?: number | null;
+
   // ── Operational closure (autopoiesis, t/1537) ──
   /** Mean operational closure rate across speakers [0,1]. Higher = more self-sealing. Null if no dialectical edges. */
   operational_closure_rate: number | null;
