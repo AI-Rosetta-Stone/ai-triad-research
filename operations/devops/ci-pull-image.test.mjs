@@ -63,7 +63,7 @@ test('a planned source is skipped with a WARN, and it is not used even when ever
   const h = harness({ [MIRROR]: [{ status: 1, stderr: 'boom1' }], [HUB]: [{ status: 1, stderr: 'boom2' }] });
   await assert.rejects(() => pullImage(ENTRY, { exec: h.exec, sleep: h.sleep, log: h.log, env: {}, retries: 1, delayMs: 0 }), (e) => e.actionable === true);
   assert.match(h.out.join('\n'), /WARN: ci-pull-image: buildkit: source ghcr\.io\/o\/ci-mirror\/buildkit is planned and not yet populated, skipped/);
-  assert.ok(!h.calls.some((c) => c.includes('ghcr.io')), 'the planned source was never pulled');
+  assert.deepEqual(h.calls, [`docker pull --quiet ${MIRROR}`, `docker pull --quiet ${HUB}`], 'only the two active sources were pulled, in order; the planned one never');
 });
 
 test('ALL sources failing is ONE ActionableError listing every source and its error (and a silent non-zero exit is not a pass)', async () => {
