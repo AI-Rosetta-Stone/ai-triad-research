@@ -18,6 +18,7 @@ import { AsyncLocalStorage } from 'async_hooks';
 import { Writable } from 'stream';
 import crypto from 'crypto';
 import { recordServerLog } from './serverLogBuffer.js';
+import { ActionableError } from '../../../lib/debate/errors.js';
 
 // ── Request context (correlation ID) ──
 
@@ -28,6 +29,7 @@ export interface RequestContext {
   userId?: string;
   clientBuild?: string; // t/590: X-Client-Build, ALREADY reduced to [A-Za-z0-9._-] x 40 (sanitizeClientBuild); informational, never a decision input
   debateId?: string; // t/966: set by /api/ai/generate so debate sessions are filterable in logs
+  topicId?: string; // t/2160 F2: the topic this request means (its /t/<id>/ prefix, else the site's default); set once at the top of handleRequest
 }
 
 const requestAls = new AsyncLocalStorage<RequestContext>();
@@ -45,6 +47,22 @@ export function getRequestId(): string | undefined {
 /** Get the full request context, or undefined outside a request. */
 export function getRequestContext(): RequestContext | undefined {
   return requestAls.getStore();
+}
+
+/** t/2160 F2: the current request's topic id. THROWS when the request has no topic resolution (outside a request, or a path that did not go through
+ *  handleRequest's prefix step), so a reader can never fall back to a default by accident. */
+export function getRequestTopicId(): string {
+  const id = requestAls.getStore()?.topicId;
+  if (id === undefined) {
+    throw new ActionableError({
+      goal: 'Read the topic of the current request',
+      problem: 'this request has no topic resolution (no topic was set at the top of handleRequest)',
+      location: 'logger.getRequestTopicId',
+      nextSteps: ['Call this only inside a request that handleRequest resolved (t/2160 F2); never fall back to the default topic here.'],
+      code: 'request_topic_unresolved',
+    });
+  }
+  return id;
 }
 
 /** Generate a unique request ID (UUID-based, prefixed for easy grep; no PII). */
