@@ -86,5 +86,5 @@ test('t/2374: the ok marker counts only on a COMMENT line; a read failure other 
   assert.deepEqual(r.unreadable.map((x) => x.file), ['denied.mjs'], 'a deleted file is not unreadable, a denied one is'); assert.equal(r.scanned, 1);
   const errs = []; const logs = [];
   const code = main(['denied.mjs'], { log: (l) => logs.push(l), err: (l) => errs.push(l), run: () => [], read: () => { const e = new Error('EACCES: permission denied'); e.code = 'EACCES'; throw e; } });
-  assert.equal(code, 0, 'unreadable is not a flag'); assert.match(errs.join('\n'), /could not read denied\.mjs.*NOT linted/); assert.match(logs.join('\n'), /1 unreadable/);
+  assert.equal(code, 0, 'unreadable is not a flag'); assert.deepEqual(errs, ['WARN: lint-mutant-writes could not read denied.mjs (EACCES: permission denied); it was NOT linted']); assert.deepEqual(logs, ['lint-mutant-writes: 0 script(s) scanned, 0 flagged, 0 exempt, 1 unreadable (a heuristic: it only sees scripts that say "mutant")']);
 });
