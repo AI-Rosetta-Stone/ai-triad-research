@@ -96,7 +96,7 @@ test('failureReport names the file, the area owner, the test and the message', (
 function harness({ changed, vitest, env = {}, base = 'origin/main' } = {}) {
   const out = []; const errs = []; const calls = [];
   const git = (root, args) => { calls.push(args.join(' ')); return `${(changed ?? []).join('\n')}\n`; };
-  const vt = (root, files) => { calls.push(`vitest ${files.join(' ')}`); return vitest ? vitest(files) : { ok: true, status: 0, stdout: vitestJson([passFile('/r/a.test.ts')]) }; };
+  const vt = (root, files) => { calls.push(`vitest ${files.join(' ')}`); return vitest ? vitest(files) : { ok: true, status: 0, stdout: vitestJson(files.map((f) => passFile(`/r/${f}`))) }; };
   const run = (argv) => main(argv ?? ['--base', base, '--repo', ROOT], { log: (l) => out.push(l), err: (l) => errs.push(l), env, git, vitest: vt });
   return { run, out, errs, calls };
 }
@@ -119,8 +119,17 @@ test('main: no matching change runs nothing and passes; a match runs ALL matched
   assert.ok(some.calls.includes('diff --name-only origin/main...HEAD'));
 });
 
+test('main: prints one line per file with its counts, and a file vitest did not run is exit 3, never a pass (t/2376, Lead p/233#1630)', () => {
+  const h = harness({ changed: ['ai-usages.json'] });
+  assert.equal(h.run(), 0);
+  const o = h.out.join('\n');
+  assert.match(o, /taxonomy-editor\/src\/renderer\/data\/promptCatalog\.lint\.test\.ts|lib\/ai-client\/usageRegistry\.test\.ts: \d+ passed, 0 failed/);
+  const skipped = harness({ changed: ['ai-usages.json'], vitest: () => ({ ok: true, status: 0, stdout: vitestJson([passFile('/r/lib/ai-client/usageRegistry.test.ts')]) }) });
+  assert.equal(skipped.run(), 3); assert.match(skipped.out.join('\n'), /usageConfig\.realGate\.test\.ts: DID NOT RUN/); assert.match(skipped.errs.join('\n'), /ran no assertion in/);
+});
+
 test('main: a FAILED assertion BLOCKS (exit 1) and prints the assertion and the owner', () => {
-  const failing = JSON.stringify({ testResults: [{ name: 'C:/x/ai-triad-research/taxonomy-editor/src/renderer/data/promptCatalog.lint.test.ts', status: 'failed', assertionResults: [{ status: 'failed', title: 'forward (builders): every discovered *Prompt builder is catalogued', ancestorTitles: ['promptCatalog registry lint'], failureMessages: ['AssertionError: leadImageQueryPrompt is not in the catalog'] }] }] });
+  const failing = JSON.stringify({ testResults: [passFile('/r/lib/debate/promptParity.test.ts'), passFile('/r/lib/debate/calibrationLogger/behaviourRevision.test.ts'), { name: 'C:/x/ai-triad-research/taxonomy-editor/src/renderer/data/promptCatalog.lint.test.ts', status: 'failed', assertionResults: [{ status: 'failed', title: 'forward (builders): every discovered *Prompt builder is catalogued', ancestorTitles: ['promptCatalog registry lint'], failureMessages: ['AssertionError: leadImageQueryPrompt is not in the catalog'] }] }] });
   const h = harness({ changed: ['lib/debate/prompts/leadImageQuery.ts'], vitest: () => ({ ok: true, status: 1, stdout: failing }) });
   assert.equal(h.run(), 1);
   const e = h.errs.join('\n');
