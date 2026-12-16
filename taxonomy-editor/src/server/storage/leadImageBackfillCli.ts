@@ -33,7 +33,7 @@ import { assertPrivateOutDir, parseExcludeKeys, assertExcludeHash } from './deba
 import { SpendMeter } from './debateTitleBackfill.js';
 import { BackupDir, rollback, sha256, planHashOf, writeFrozenRecord } from './dataMutationCore.js';
 import {
-  dryRun, apply, summaryLines, communityIdOfKey,
+  dryRun, apply, summaryLines, communityIdOfKey, uploadOrAcceptOrphan,
   type ImagePlan, type ImagePlanEntry, type PickOutcome,
 } from './leadImageBackfill.js';
 
@@ -90,7 +90,12 @@ function imageIo(container: ContainerClient) {
   const backend = {
     async writeBinaryFile(p: string, buf: Buffer): Promise<void> {
       const type = p.endsWith('.png') ? 'image/png' : p.endsWith('.webp') ? 'image/webp' : 'image/jpeg';
-      await container.getBlockBlobClient(p).uploadData(buf, { blobHTTPHeaders: { blobContentType: type }, conditions: { ifNoneMatch: '*' } });
+      const client = container.getBlockBlobClient(p);
+      const how = await uploadOrAcceptOrphan(
+        () => client.uploadData(buf, { blobHTTPHeaders: { blobContentType: type }, conditions: { ifNoneMatch: '*' } }).then(() => undefined),
+        async () => new Uint8Array(await client.downloadToBuffer()), buf,
+      );
+      if (how === 'orphan_accepted') console.log(`image ${path.basename(p)} already present with the planned bytes (an earlier run's orphan): accepted`);
     },
   };
   return {

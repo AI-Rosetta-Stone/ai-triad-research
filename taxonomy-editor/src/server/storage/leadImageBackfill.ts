@@ -214,6 +214,22 @@ export function summaryLines(plan: ImagePlan, meter: SpendReading): string[] {
 
 // ── Apply ──
 
+/**
+ * Uploads an image that must not overwrite anything (`upload` fails when the blob exists, with `statusCode` 409 or 412). When the blob already exists and its bytes are
+ * EXACTLY the planned ones (a crash between an earlier run's upload and its item write left it), that is success; different bytes refuse the entry.
+ */
+export async function uploadOrAcceptOrphan(
+  upload: () => Promise<void>, readExisting: () => Promise<Uint8Array | null>, planned: Uint8Array,
+): Promise<'uploaded' | 'orphan_accepted'> {
+  try { await upload(); return 'uploaded'; } catch (err) { /* telemetry — silent by design: a 409 or 412 is the expected 'already exists'; any other error is rethrown below */
+    const status = (err as { statusCode?: number } | null)?.statusCode;
+    if (status !== 409 && status !== 412) throw err;
+    const existing = await readExisting();
+    if (existing !== null && sha256Bytes(existing) === sha256Bytes(planned)) return 'orphan_accepted';
+    return fail('the image blob already exists with different bytes (not the planned ones): remove it by hand, then run apply again');
+  }
+}
+
 export interface ApplyDeps {
   plan: ImagePlan;
   expectSha256: string;
