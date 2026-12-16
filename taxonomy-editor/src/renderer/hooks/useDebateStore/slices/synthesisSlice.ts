@@ -15,6 +15,7 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { trackDebateComplete } from '../../../lib/analyticsEmitter';
 import { generateId, nowISO, stripCodeFences, parseAIJson, extractArraysFromPartialJson, formatRecentTranscript } from '@lib/debate/helpers';
 import { formatFactCheckContent } from '../shared/factCheckFormat';
+import { runRoundTitles } from '../shared/roundTitlesRun';
 import { runSynthesisPhases } from '@lib/debate/synthesisPhases';
 import { unreadableListLines } from '@lib/debate/synthesisOrder';
 import type { SynthesisInput } from '@lib/debate/synthesisPhases';
@@ -946,13 +947,15 @@ function recordDebateEnd(get: () => DebateStore, activeDebate: DebateSession, tu
 }
 
 /** The post-synthesis tail: close the phase, save at once, emit the completion analytics and the debate.end record. */
-async function closeDebateAfterSynthesis(get: () => DebateStore, activeDebate: DebateSession): Promise<void> {
+async function closeDebateAfterSynthesis(get: () => DebateStore, set: (partial: any) => void, activeDebate: DebateSession): Promise<void> {
   const { saveDebate } = get();
   // Transition phase to closed now that synthesis and all post-synthesis passes are done
   get().updatePhase('closed');
   // Immediate save bypassing auto-save debounce — a hard crash within the debounce
   // window after synthesis would lose the entire synthesis result (t/1140 AC3).
   await saveDebate('synthesis-complete');
+  // t/2294: once per debate, after its first synthesis is saved; fire and forget, never blocks or fails the synthesis.
+  if (activeDebate?.id) void runRoundTitles(get, set, activeDebate.id);
   const turnCount = activeDebate?.transcript.filter(e => e.type === 'statement').length ?? 0;
   const durationMs = activeDebate?.created_at ? Date.now() - new Date(activeDebate.created_at).getTime() : 0;
   api.trackEvent('debate_complete', 'debate', { debateId: activeDebate?.id, rounds: turnCount });
@@ -1008,7 +1011,7 @@ async function synthesizeAndClose(get: () => DebateStore, set: (partial: any) =>
   // to run before the checkpoint's set() call, which then clobbered 'closed' back to 'debate'.
   await runNeutralCheckpoint('final', get, set as any, addTranscriptEntry as any);
 
-  await closeDebateAfterSynthesis(get, activeDebate);
+  await closeDebateAfterSynthesis(get, set, activeDebate);
 }
 
 /** requestSynthesis, before the try: start a run, announce the phase and finalise the cruxes. */
