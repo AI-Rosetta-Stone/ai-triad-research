@@ -15,6 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { safeMutantWrite } from './safe-mutant-write.mjs';
 import { actionableError } from './measure.mjs';
 
 const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'ps-mutants.ps1');
@@ -33,12 +34,17 @@ function runPs(args, { pwsh = process.env.AITRIAD_PWSH || 'pwsh' } = {}) {
   return JSON.parse((r.stdout.trim().split(/\r?\n/).pop()) || '[]');
 }
 
-/** Writes `text` to a temp file as UTF-8 WITHOUT adding a BOM (a BOM in `text` is kept as the character it is). */
-function withTempFile(name, text, fn) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't1304-'));
+/**
+ * Writes `text` to a temp file as UTF-8 WITHOUT adding a BOM (a BOM in `text` is kept as the character it is).
+ * t/2362: with `opts.scratchDir` (the worktree root; mutation.mjs always passes it) the scratch dir is made INSIDE the worktree, never in os.tmpdir() (world-modifiable on this
+ * machine, t/1595), and the write goes through safe-mutant-write.mjs (inside the worktree, outside PSModulePath and node_modules). Without it (a direct unit-test call) the old os.tmpdir() is kept.
+ */
+function withTempFile(name, text, fn, opts = {}) {
+  const dir = fs.mkdtempSync(path.join(opts.scratchDir ?? os.tmpdir(), '.t1304-'));
   try {
     const file = path.join(dir, name);
-    fs.writeFileSync(file, Buffer.from(text, 'utf8'));
+    if (opts.scratchDir) safeMutantWrite(opts.scratchDir, file, Buffer.from(text, 'utf8'), opts.safeWrite ?? {});
+    else fs.writeFileSync(file, Buffer.from(text, 'utf8'));
     return fn(file);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
@@ -54,7 +60,7 @@ export function checkSiteOffsets(source, sites) {
 
 /** Every mutant site of `source` inside startLine..endLine. Throws if any site's offsets do not match the text the parser reported. */
 export function psSites(source, { startLine, endLine }, opts = {}) {
-  const sites = withTempFile('source.ps1', source, (file) => runPs(['-Mode', 'sites', '-Path', file, '-StartLine', String(startLine), '-EndLine', String(endLine)], opts));
+  const sites = withTempFile('source.ps1', source, (file) => runPs(['-Mode', 'sites', '-Path', file, '-StartLine', String(startLine), '-EndLine', String(endLine)], opts), opts);
   checkSiteOffsets(source, sites);
   return sites.map(({ op, start, end, replacement, line }) => ({ op, start, end, replacement, line }));
 }
@@ -62,7 +68,7 @@ export function psSites(source, { startLine, endLine }, opts = {}) {
 /** The PowerShell parser's error count for each text, in order (0 = it parses). One pwsh run for all of them. */
 export function psParseErrorCounts(texts, opts = {}) {
   if (texts.length === 0) return [];
-  const counts = withTempFile('texts.json', JSON.stringify(texts), (file) => runPs(['-Mode', 'validate', '-Path', file], opts));
+  const counts = withTempFile('texts.json', JSON.stringify(texts), (file) => runPs(['-Mode', 'validate', '-Path', file], opts), opts);
   if (!Array.isArray(counts) || counts.length !== texts.length) {
     throw actionableError({ goal: 'Validate the PowerShell mutants', problem: `the parser returned ${Array.isArray(counts) ? counts.length : 'no'} results for ${texts.length} texts`, location: 'operations/devops/refactorer/mutation-ps.mjs', nextSteps: ['Run ps-mutants.ps1 -Mode validate by hand'] });
   }

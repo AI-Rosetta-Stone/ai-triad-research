@@ -31,6 +31,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { actionableError, isPsFile, isTsFile, parseTs } from './measure.mjs';
 import { psSites, psParseErrorCounts } from './mutation-ps.mjs';
+import { assertSafeTarget, withMutant } from './safe-mutant-write.mjs';   // t/2362: EVERY write of a mutant and its restore goes through this module (t/2355: a mutant script overwrote the user-scope Pester.ps1)
 
 export const MIN_VALID_MUTANTS = 5;
 export const KILL_BAR = 0.8;
@@ -250,7 +251,9 @@ export function outputTail(out, lines = 40, maxChars = 4000) {
  * { pass, unknown, line, detail[] }: pass false with unknown false is UNDEFENDED; unknown true means the run ran out of time (no percentage guessed).
  * Throws an actionable error when the check cannot run at all (the file differs from HEAD, the unmutated tests fail, the command cannot start).
  */
-export async function runMutation(packet, { repoRoot, run, timeoutMs, capMs, measureOpts = {}, assertFits = () => {}, now = Date.now, exhaustiveMax = EXHAUSTIVE_MAX }) {
+export async function runMutation(packet, { repoRoot, run, timeoutMs, capMs, measureOpts = {}, assertFits = () => {}, now = Date.now, exhaustiveMax = EXHAUSTIVE_MAX, safeWrite = {} }) {
+  // t/2362: `safeWrite` is passed to safe-mutant-write.mjs ({ assertWorktree, env }; tests inject a stand-in for the linked-worktree guard because their scratch repos are main working trees).
+  // The default is the real guard: the root must be a linked worktree, and the packet's file must resolve (links followed) INSIDE it, outside every PSModulePath entry and any node_modules.
   const here = `Run the mutation check for packet ${packet.id}`;
   if (packet.mutation !== undefined && packet.mutation !== 'all') {
     throw actionableError({ goal: here, problem: `the packet's "mutation" field is ${JSON.stringify(packet.mutation)}; the only value is "all" (run every site of a range over ${EXHAUSTIVE_MAX} sites)`, location: packet.file, nextSteps: ['Remove the field (default: exhaustive up to 150 sites, a sample of 20 above), or set it to "all"'] });
@@ -265,6 +268,7 @@ export async function runMutation(packet, { repoRoot, run, timeoutMs, capMs, mea
   }
   const abs = path.resolve(repoRoot, packet.file);
   const rel = packet.file.split(path.sep).join('/');
+  assertSafeTarget(repoRoot, packet.file, safeWrite);   // refuse an out-of-tree, PSModulePath, node_modules or hard-linked target BEFORE any test or write runs
   const ct = packet.characterizationTest;
   if (ct && !fs.existsSync(path.resolve(repoRoot, ct.path))) {
     return { pass: false, unknown: false, line: 'FAIL mutation=n/a (the packet\'s characterization test does not exist yet: the original code has no defending test)',
@@ -285,11 +289,12 @@ export async function runMutation(packet, { repoRoot, run, timeoutMs, capMs, mea
     const tail = outputTail(base.out);   // t/2282: CI showed only 'exit 1'; the tail names the failing test file
     throw actionableError({ goal: here, problem: `the packet's tests do not pass on the unmutated original (${base.timedOut ? 'timeout' : base.spawnError ? `cannot start: ${base.spawnError.message}` : `exit ${base.status}`}), so a kill rate would mean nothing${tail ? `\nLast lines of that run:\n${tail}` : '\n(that run printed no output)'}`, location: packet.testCommand, nextSteps: ['Fix the environment or the failing test first (verify --baseline)'] });
   }
+  const psScratch = { ...measureOpts, scratchDir: repoRoot, safeWrite };   // t/2362: the PowerShell parser's scratch files live inside the worktree and are written through safe-mutant-write
   const { mutants, totalSites, skipped, bands, exhaustive } = ps
-    ? finishSites(psSites(source, packet, measureOpts), source, packet, MAX_MUTANTS, exhaustiveMax)
+    ? finishSites(psSites(source, packet, psScratch), source, packet, MAX_MUTANTS, exhaustiveMax)
     : generateMutants(await parseTs(repoRoot, packet.file, source, measureOpts), source, packet, MAX_MUTANTS, exhaustiveMax);
   // PowerShell: ONE pwsh run judges every mutant with the real parser (a pwsh start per mutant would dominate the run); TS parses per mutant below.
-  const psErrors = ps ? psParseErrorCounts(mutants.map((m) => applyMutant(source, m)), measureOpts) : null;
+  const psErrors = ps ? psParseErrorCounts(mutants.map((m) => applyMutant(source, m)), psScratch) : null;
   const results = [];
   const started = now();
   let unknownAfter = null;
@@ -302,10 +307,9 @@ export async function runMutation(packet, { repoRoot, run, timeoutMs, capMs, mea
     if (!parses) { results.push({ ...m, status: 'INVALID', first: null }); continue; }
     let r;
     try {
-      fs.writeFileSync(abs, mutated);
-      r = await run(packet.testCommand, { cwd: repoRoot, timeoutMs });
+      // withMutant reads the original bytes, writes the mutant, awaits the run, and ALWAYS restores those bytes to the SAME real path (a restore to another path refuses).
+      r = await withMutant(repoRoot, packet.file, () => mutated, () => run(packet.testCommand, { cwd: repoRoot, timeoutMs }), safeWrite);
     } finally {
-      fs.writeFileSync(abs, original);
       if (sha(fs.readFileSync(abs)) !== originalHash) {
         throw actionableError({ goal: here, problem: `${packet.file} was not restored byte-for-byte after mutant #${m.id}`, location: abs, nextSteps: [`git -C ${repoRoot} checkout -- ${rel}`] });
       }

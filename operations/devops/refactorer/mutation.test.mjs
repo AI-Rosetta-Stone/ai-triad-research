@@ -75,7 +75,10 @@ function fixture(extra = {}) {
   return { r, put, git, abs: path.join(r, 'src/a.mjs'), done: () => fs.rmSync(r, { recursive: true, force: true }) };
 }
 const sha = (f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
-const go = (r, packet, o = {}) => runMutation(packet, { repoRoot: r, run: runShell, timeoutMs: 60000, measureOpts: MO, ...o });
+// t/2362: runMutation now guards its target itself. These scratch repos are MAIN working trees, so the linked-worktree check (worktree-guard.mjs, tested on its own) is stood in for; every other
+// refusal (out-of-tree, PSModulePath, node_modules, hard link, restore path) stays real. The refusal tests at the end of this file use the REAL guard.
+export const TEST_TREE = { assertWorktree: (d) => d };
+const go = (r, packet, o = {}) => runMutation(packet, { repoRoot: r, run: runShell, timeoutMs: 60000, measureOpts: MO, safeWrite: TEST_TREE, ...o });
 
 test('generateMutants: every operator that has a site in the function is generated, in line order, inside the function only', needEslint, async () => {
   const ast = await parseTs(REAL_ROOT, 'src/a.mjs', SOURCE, MO);
@@ -426,7 +429,7 @@ test('t/2282: a failing baseline\'s error contains the tail of that run (the fai
   try {
     f.put('strong.mjs', "console.log('BASELINE-MARKER-9137');\nthrow new Error('red-9137');\n");
     await assert.rejects(go(f.r, PACKET), (e) => /do not pass on the unmutated original/.test(e.message) && /Last lines of that run:/.test(e.message) && /BASELINE-MARKER-9137/.test(e.message) && /red-9137/.test(e.message));
-    const quiet = await runMutation(PACKET, { repoRoot: f.r, run: async () => ({ status: 1, out: '', timedOut: false, spawnError: null }), timeoutMs: 1000, measureOpts: MO }).catch((e) => e);
+    const quiet = await runMutation(PACKET, { repoRoot: f.r, run: async () => ({ status: 1, out: '', timedOut: false, spawnError: null }), timeoutMs: 1000, measureOpts: MO, safeWrite: TEST_TREE }).catch((e) => e);
     assert.match(quiet.message, /\(that run printed no output\)/);
   } finally { f.done(); }
 });
