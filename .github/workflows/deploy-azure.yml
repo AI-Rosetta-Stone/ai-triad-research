@@ -842,7 +842,8 @@ jobs:
       # userContentContainer, stagingUserContentContainer, communityContainer,
       # stagingCommunityContainer, briefExportsContainer, stagingBriefExportsContainer,
       # topicsContainer, topicsPublishedContainer, stagingTopicsContainer,
-      # stagingTopicsPublishedContainer (t/2178).
+      # stagingTopicsPublishedContainer (t/2178). The published pair (topicsPublishedContainer,
+      # stagingTopicsPublishedContainer) is checked on the management plane, not by a data read.
       # Update both if a container is added or removed.
       # Discriminates ContainerNotFound (404) from RBAC failures (403) — t/2718.
       - name: Verify blob containers exist post-deploy
