@@ -193,13 +193,10 @@ function Resume-AITDebate {
             if ($Line -match '\[debate-cli\]\s*\[(\w+)\]\s*(\w+)?:?\s*(.*)') {
                 $Phase = $Matches[1]; $Speaker = $Matches[2]; $Message = $Matches[3].Trim()
                 if ($Speaker -and $Message) {
-                    $Color = switch ($Speaker.ToLower()) {
-                        'accelerationist' { 'Green' }
-                        'safetyist'  { 'Red' }
-                        'skeptic' { 'Yellow' }
-                        default     { 'DarkGray' }
-                    }
-                    Write-Host "  [$Phase] $Speaker`: $Message" -ForegroundColor $Color
+                    # t/2424: the speaker's camp colour comes from the manifest (Get-TopicCampAnsi); a speaker that is no camp stays dark grey.
+                    $SpeakerKey = $Speaker.ToLower()
+                    $SpeakerAnsi = if (Get-TopicCampFact -Key $SpeakerKey) { Get-TopicCampAnsi -Key $SpeakerKey } else { $PSStyle.Foreground.BrightBlack }
+                    Write-Host "$SpeakerAnsi  [$Phase] $Speaker`: $Message$($PSStyle.Reset)"
                     if ($ProgressActive) {
                         $CurrentTurn++
                         Update-DebateProgress -Path $ProgressFile -DebateName $EffectiveDebateName -Fields @{
