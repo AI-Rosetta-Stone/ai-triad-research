@@ -16,6 +16,9 @@ const WS_RECONNECT_BASE_MS = 2_000;
 const WS_RECONNECT_MAX_MS = 60_000;
 const WS_MAX_RECONNECT_ATTEMPTS = 10;
 
+/** t/2177 S3-2 (TaxonomyServer p/74#123): `topic: "*"` marks an event for EVERY topic (a string no topic id can equal); any other value is a topic's own id. */
+export const SITE_WIDE_TOPIC = '*';
+
 export type EventCallback = (data: unknown) => void;
 
 export interface EventSocketLike {
@@ -82,7 +85,7 @@ export function createEventBus(deps: EventBusDeps) {
       try {
         const msg = JSON.parse(String(event.data)) as { type: string; data: unknown; topic?: unknown };
         const mine = deps.pageTopic?.() ?? null;
-        if (mine !== null && typeof msg.topic === 'string' && msg.topic !== mine) {
+        if (mine !== null && typeof msg.topic === 'string' && msg.topic !== SITE_WIDE_TOPIC && msg.topic !== mine) {
           if (!droppedTopics.has(msg.topic)) { droppedTopics.add(msg.topic); getGlobalRecorder()?.record(entry('warn', `Dropped a ${msg.type} event of topic ${msg.topic.slice(0, 40)} on a page of topic ${mine}`)); }
           return;
         }

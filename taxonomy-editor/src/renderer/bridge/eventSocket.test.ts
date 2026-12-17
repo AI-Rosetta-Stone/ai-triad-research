@@ -228,6 +228,14 @@ describe('event socket topic drop (t/2177 S3-1, PA p/494#43)', () => {
     expect(logged('warn').filter((m) => m.startsWith('Dropped'))).toHaveLength(2);
   });
 
+  it('delivers a site-wide message (topic "*") on any topic page (TaxonomyServer p/74#123)', async () => {
+    const { got } = topicBus('energy');
+    const s = await connect();
+    s.message({ type: 'taxonomy:updated', data: 1, topic: '*' });
+    expect(got).toEqual([1]);
+    expect(logged('warn').filter((m) => m.startsWith('Dropped'))).toHaveLength(0);
+  });
+
   it('on an unprefixed page (topic unknown to the client) nothing is dropped', async () => {
     const { got } = topicBus(null);
     const s = await connect();
