@@ -1,0 +1,12 @@
+/* t/2522 (Design): only the main content moves, 24px and a crossfade, 180 ms, toward the view's side. The page root keeps no animation. */
+html[data-debate-vt] .debate-scroll-content { view-transition-name: debate-main; }
+html[data-debate-vt]::view-transition-old(root),
+html[data-debate-vt]::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+html[data-debate-vt]::view-transition-old(debate-main) { animation: debate-vt-out 180ms cubic-bezier(0.2, 0, 0, 1) both; }
+html[data-debate-vt]::view-transition-new(debate-main) { animation: debate-vt-in 180ms cubic-bezier(0.2, 0, 0, 1) both; }
+@keyframes debate-vt-out { to { opacity: 0; transform: translateX(calc(var(--debate-vt-dir, 1) * -24px)); } }
+@keyframes debate-vt-in { from { opacity: 0; transform: translateX(calc(var(--debate-vt-dir, 1) * 24px)); } }
+@media (prefers-reduced-motion: reduce) {
+  html[data-debate-vt]::view-transition-old(debate-main),
+  html[data-debate-vt]::view-transition-new(debate-main) { animation: none; }
+}

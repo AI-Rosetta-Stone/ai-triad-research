@@ -1,0 +1,77 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/2522 (Design t/2522): when a view switch animates, and when it is an instant swap.
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { runViewTransition, viewDirection } from './viewTransition';
+
+type Doc = { startViewTransition?: (cb: () => void) => { finished: Promise<unknown> } };
+const doc = document as unknown as Doc;
+const mockMotion = (reduce: boolean) => vi.spyOn(window, 'matchMedia').mockImplementation(() => ({ matches: reduce }) as MediaQueryList);
+
+let finish: () => void;
+beforeEach(() => { mockMotion(false); });
+afterEach(() => { delete doc.startViewTransition; vi.restoreAllMocks(); });
+
+function installApi() {
+  const calls: string[] = [];
+  doc.startViewTransition = vi.fn((cb: () => void) => {
+    calls.push('start');
+    cb();
+    return { finished: new Promise<void>(r => { finish = r; }) };
+  });
+  return calls;
+}
+
+describe('viewDirection', () => {
+  it('forward in DEBATE_VIEWS order is +1, backward is -1', () => {
+    expect(viewDirection('report', 'transcript')).toBe(1);
+    expect(viewDirection('how', 'brief')).toBe(-1);
+  });
+});
+
+describe('runViewTransition', () => {
+  it('without the API the swap is instant', () => {
+    const apply = vi.fn();
+    runViewTransition('report', 'brief', apply);
+    expect(apply).toHaveBeenCalledTimes(1);
+    expect(document.documentElement.hasAttribute('data-debate-vt')).toBe(false);
+  });
+  it('with reduced motion the swap is instant and no transition starts', () => {
+    installApi();
+    mockMotion(true);
+    const apply = vi.fn();
+    runViewTransition('report', 'brief', apply);
+    expect(apply).toHaveBeenCalledTimes(1);
+    expect(doc.startViewTransition).not.toHaveBeenCalled();
+  });
+  it('the same view never animates', () => {
+    installApi();
+    const apply = vi.fn();
+    runViewTransition('brief', 'brief', apply);
+    expect(doc.startViewTransition).not.toHaveBeenCalled();
+  });
+  it('animates a switch: the apply runs inside the transition, the direction is set, and both clear when it finishes', async () => {
+    installApi();
+    const apply = vi.fn();
+    runViewTransition('brief', 'report', apply);
+    expect(apply).toHaveBeenCalledTimes(1);
+    expect(document.documentElement.getAttribute('data-debate-vt')).toBe('');
+    expect(document.documentElement.style.getPropertyValue('--debate-vt-dir')).toBe('-1');
+    finish();
+    await Promise.resolve(); await Promise.resolve();
+    expect(document.documentElement.hasAttribute('data-debate-vt')).toBe(false);
+    expect(document.documentElement.style.getPropertyValue('--debate-vt-dir')).toBe('');
+  });
+  it('a switch while a transition is running swaps instantly', async () => {
+    installApi();
+    runViewTransition('brief', 'transcript', vi.fn());
+    const apply2 = vi.fn();
+    runViewTransition('transcript', 'terms', apply2);
+    expect(doc.startViewTransition).toHaveBeenCalledTimes(1);
+    expect(apply2).toHaveBeenCalledTimes(1);
+    finish();
+    await Promise.resolve(); await Promise.resolve();
+  });
+});

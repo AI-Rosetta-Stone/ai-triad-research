@@ -72,6 +72,7 @@ import { TermsAvailabilityReporter } from './glossary/TermsRowsContext';
 import { useHowModel } from './useHowModel';
 import { DebateTermsSection } from './glossary/DebateTermsSection';
 import './DebateWorkspace.css';
+import './viewTransition.css';
 import { scrollWithin } from '../../utils/scrollWithin';
 
 // ── Phase 7: Context menu state ──────────────────────────
