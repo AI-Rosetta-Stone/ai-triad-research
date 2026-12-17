@@ -634,7 +634,7 @@ function GridHeaderRow<TMy extends { id: string }, TCommunity extends { id: stri
 }) {
   const titleWidth = titleColumnWidth(columnWidths.title);
   return (
-    <div className="lib-row" role="row">
+    <div className="lib-row lib-header-row" role="row">
       {editModeActive && <div className="lib-cell lib-header-cell lib-col-cb" role="columnheader" aria-label="Select row" />}
       <HeaderCell
         label={config.titleHeader}

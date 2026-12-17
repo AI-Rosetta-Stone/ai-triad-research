@@ -176,12 +176,21 @@
   letter-spacing: 0.07em;
   color: var(--lib-text-faded);
   padding: 10px 0 8px;
-  border-bottom: 1px solid var(--lib-border-header);
   display: flex;
   align-items: center;
   position: relative;
 }
 .lib-header-cell.lib-align-right { justify-content: flex-end; }
+
+/* t/2518 (Design p/25#1254): the header is one box too (a subgrid), with the one continuous 1px divider on it and the same 8px inset as the body rows, so the header text lines up with the row text. */
+.lib-header-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  border-bottom: 1px solid var(--lib-border-header);
+}
+.lib-header-row .lib-header-cell:first-child { padding-left: 8px; }
+.lib-header-row .lib-header-cell:last-child { padding-right: 8px; }
 
 /* t/4830: opt-in drag-to-resize handle, anchored to the resizable column's right edge. */
 .lib-header-cell-resizable { padding-right: 10px; }

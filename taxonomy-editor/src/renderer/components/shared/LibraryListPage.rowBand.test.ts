@@ -37,6 +37,15 @@ describe('the library list row band (t/2518)', () => {
     expect(css).toMatch(/^\.lib-body-row:focus-visible \{\s*outline: 2px solid var\(--focus-ring\);\s*outline-offset: -2px;/m);
   });
 
+  it('the header is a subgrid row too: one continuous divider on the row, the same 8px inset as the body rows (Design p/25#1254)', () => {
+    const r = rule('.lib-header-row');
+    expect(r).toContain('grid-template-columns: subgrid');
+    expect(r).toContain('border-bottom: 1px solid var(--lib-border-header)');
+    expect(rule('.lib-header-cell')).not.toContain('border-bottom');
+    expect(css).toMatch(/\.lib-header-row \.lib-header-cell:first-child \{ padding-left: 8px; \}/);
+    expect(css).toMatch(/\.lib-header-row \.lib-header-cell:last-child \{ padding-right: 8px; \}/);
+  });
+
   it('the first and last cell are inset 8px from the band\'s edge', () => {
     expect(css).toMatch(/\.lib-body-row \.lib-cell:first-child \{ padding-left: 8px; \}/);
     expect(css).toMatch(/\.lib-body-row \.lib-cell:last-child \{ padding-right: 8px; \}/);
