@@ -2,24 +2,19 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 /**
- * t/2441 (Research brief, parent t/2439; Comp-Linguist's template analyses/t2440/research-brief-template.md v1.1): the research plan for ONE synthesis crux,
- * assembled by code. No model call, now or at click time. Pure: it reads the crux and the transcript entries it quotes from and returns either a brief or a
+ * t/2441 (Research brief, parent t/2439; Comp-Linguist's template analyses/t2440/research-brief-template.md v1.3): the research plan for ONE synthesis crux,
+ * assembled by code. No model call, now or at click time. Pure: it reads the crux and returns either a brief or a
  * note (a crux that is not an open empirical question gets a note, never a plan). Nothing calls it yet: the button is DebateWorkspace's (t/2442), and the
  * option is off until that wiring exists.
  *
- * What it quotes (section 2): the question; `if_yes` and `if_no` labelled as the synthesis's words; the camps; the mind-change quotes of t/2430
- * (`shared_condition`), each re-checked here against its transcript entry (a failing quote is DROPPED with a WARN, never kept); `resolution_evidence` for a
+ * What it quotes (section 2): the question; `if_yes` and `if_no` labelled as the synthesis's words; the camps; `resolution_evidence` for a
  * crux that is irreducible or active. Each quoted field is whitespace-normalised and cut to 60 words at a sentence end, with an ellipsis, when longer.
  * v1.2 (CL, 2026-12-17): section 4 is "What turns on the answer" (if_yes and if_no say which POSITION gains or loses, not what evidence shows; shown once, not in section 3).
+ * v1.3 (CL, 2026-12-17): the mind-change quotes (`shared_condition`, option closed t/2430#12) are no longer quoted, so the brief takes the crux alone: no transcript, no warn.
  * What it never includes: ids, model names, diagnostics, the source document, taxonomy text, fact-check entries (a fact check is keyed to a statement, not a crux).
  */
 
 import type { SynthesisCrux } from './types/synthesis.js';
-
-type Warn = (operation: string, problem: string, recovery: string) => void;
-
-/** A transcript entry as the quote check needs it. */
-export interface BriefEntry { id: string; speaker: string; content: string }
 
 export type ResearchBriefResult = { kind: 'brief'; text: string; words: number } | { kind: 'note'; text: string };
 
@@ -73,32 +68,12 @@ export function noteFor(crux: SynthesisCrux): string | null {
   return null;
 }
 
-/** The mind-change quotes that still pass: the entry exists, is by that camp, and holds the quote. A failing one is dropped with a WARN. */
-function checkedMindChanges(crux: SynthesisCrux, entries: readonly BriefEntry[], warn?: Warn): string[] {
-  const sc = crux.shared_condition;
-  if (!sc || sc.status === 'none') return [];
-  const lines: string[] = [];
-  for (const camp of sc.camps) {
-    const entry = entries.find(e => e.id === camp.entry_id);
-    const why = !entry ? 'its statement is not in this debate'
-      : entry.speaker.toLowerCase() !== camp.pov.toLowerCase() ? `its statement is by ${entry.speaker}`
-        : !normalise(entry.content).includes(normalise(camp.quote)) ? 'the quote is not in its statement' : '';
-    if (why) {
-      warn?.('Research brief quote', `${camp.pov}: ${why}`, 'Dropped this quote from the brief; the rest of the brief is unaffected');
-      continue;
-    }
-    lines.push(`- ${camp.pov} said it would change its view if the answer is ${camp.needs === 'true' ? 'yes' : 'no'}: "${clipField(camp.quote)}"`);
-  }
-  return lines;
-}
-
 /** Section 3, "Why it is disputed": only the parts the crux has; absent parts are omitted. */
-function whyDisputed(crux: SynthesisCrux, mind: string[]): string {
+function whyDisputed(crux: SynthesisCrux): string {
   const parts: string[] = [];
   const camps = (crux.speakers ?? []).filter(s => s !== 'user');
   if (camps.length > 0) parts.push(`Camps involved: ${camps.join(', ')}.`);
   // v1.2: if_yes and if_no are shown once, in section 4 (turnsOn), not here.
-  if (mind.length > 0) parts.push(`What debaters said would change their view:\n${mind.join('\n')}`);
   const note = text(crux.resolution_evidence);
   if (note && (crux.resolution_status === 'irreducible' || crux.resolution_status === 'active')) parts.push(`The synthesis also noted: ${clipField(note)}`);
   return parts.join('\n');
@@ -123,12 +98,12 @@ export function lowerFirst(s: string): string {
 }
 
 /**
- * The brief for one crux, or the note that says why there is none. `entries` is the debate's transcript (for the quote check); `warn` hears each dropped quote.
+ * The brief for one crux, or the note that says why there is none.
  */
-export function buildResearchBrief(crux: SynthesisCrux, entries: readonly BriefEntry[], warn?: Warn): ResearchBriefResult {
+export function buildResearchBrief(crux: SynthesisCrux): ResearchBriefResult {
   const note = noteFor(crux);
   if (note !== null) return { kind: 'note', text: note };
-  const why = whyDisputed(crux, checkedMindChanges(crux, entries, warn));
+  const why = whyDisputed(crux);
   const brief = [
     TASK,
     `The question: ${clipField(crux.question)}\n${YES_NO}`,
