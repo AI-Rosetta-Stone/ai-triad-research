@@ -67,7 +67,11 @@ Describe 'Grant-TimedBlobRole.ps1' {
 
         It 'the main block calls the guard BEFORE it creates anything, and GRANTED names the container and prints the by-hand removal command' {
             $t = Get-Content -LiteralPath $script:ScriptPath -Raw
-            $t.IndexOf('Assert-NoStandingGrant -RowsBefore $rowsBefore') | Should -BeLessThan $t.IndexOf("'role', 'assignment', 'create'")
+            $guardAt = $t.IndexOf('Assert-NoStandingGrant -RowsBefore $rowsBefore')
+            $createAt = $t.IndexOf("'role', 'assignment', 'create'")
+            $guardAt | Should -BeGreaterThan -1 -Because 'the guard call must exist in the main block (IndexOf is -1 when it is removed, which is also less than the create index)'
+            $createAt | Should -BeGreaterThan -1
+            $guardAt | Should -BeLessThan $createAt
             $t | Should -Match 'GRANTED \{0\} on container \{1\}'
             $t | Should -Match 'remove it by hand: az role assignment delete'
         }
