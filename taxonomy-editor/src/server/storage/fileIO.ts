@@ -33,6 +33,7 @@ import { buildNodeSourceIndex } from './nodeSourceIndex.js';
 import { repairSnapshotMojibake } from '../../../../lib/sanitize/repairSnapshotMojibake.js';
 import { BASE_BRANCH_REF, baseBranchForLogs } from './baseBranchRef.js';
 import { followDuplicateOf } from './sourceDuplicateOf.js';
+export { loadSourceCard, type SourceCardPublic } from './sourceCard.js'; // t/2401: the implementation is in sourceCard.ts (this file is at its line limit)
 import { FailClosedUserContentBackend, isPositivelyLocalBackend, isHostedProfile } from './failClosedUserContentBackend.js';
 
 // ── Extracted sub-modules (ADR-007, t/1688) — cohesion splits behind a stable
