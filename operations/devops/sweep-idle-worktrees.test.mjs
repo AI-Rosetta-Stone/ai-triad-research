@@ -146,10 +146,10 @@ test('branchBornMs: the OLDEST reflog entry of the ref (not the tip commit\'s da
 });
 
 test('cliOptions: report-only is the default; --remove and --notify are explicit; bad input is an error', () => {
-  assert.deepEqual(cliOptions([], {}), { remove: false, pruneBranches: false, notify: false, confirm: null, maxRemovals: 25, idleDays: 3 });
-  assert.deepEqual(cliOptions(['--remove'], {}), { remove: true, pruneBranches: false, notify: false, confirm: null, maxRemovals: 25, idleDays: 3 }, '--remove does not prune branches');
-  assert.deepEqual(cliOptions(['--prune-branches'], {}), { remove: false, pruneBranches: true, notify: false, confirm: null, maxRemovals: 25, idleDays: 3 }, '--prune-branches does not remove worktrees');
-  assert.deepEqual(cliOptions(['--remove', '--prune-branches', '--notify', '--idle-days', '5'], {}), { remove: true, pruneBranches: true, notify: true, confirm: null, maxRemovals: 25, idleDays: 5 });
+  assert.deepEqual(cliOptions([], {}), { remove: false, pruneBranches: false, notify: false, confirm: null, onlyLanded: false, maxRemovals: 25, idleDays: 3 });
+  assert.deepEqual(cliOptions(['--remove'], {}), { remove: true, pruneBranches: false, notify: false, confirm: null, onlyLanded: false, maxRemovals: 25, idleDays: 3 }, '--remove does not prune branches');
+  assert.deepEqual(cliOptions(['--prune-branches'], {}), { remove: false, pruneBranches: true, notify: false, confirm: null, onlyLanded: false, maxRemovals: 25, idleDays: 3 }, '--prune-branches does not remove worktrees');
+  assert.deepEqual(cliOptions(['--remove', '--prune-branches', '--notify', '--idle-days', '5'], {}), { remove: true, pruneBranches: true, notify: true, confirm: null, onlyLanded: false, maxRemovals: 25, idleDays: 5 });
   assert.equal(cliOptions([], { SWEEP_IDLE_DAYS: '7' }).idleDays, 7);
   assert.equal(cliOptions([], { SWEEP_IDLE_DAYS: 'junk' }).idleDays, 3);
   assert.ok(cliOptions(['--force']).error);

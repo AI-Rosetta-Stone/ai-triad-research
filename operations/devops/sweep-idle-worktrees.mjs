@@ -30,6 +30,9 @@
 //   LANDED DETACHED (t/2409, TL p/9#2050): a DETACHED worktree is removable at ANY age when it is clean (the same checks as above), no stash is based on its HEAD, and either
 //     rule 1: the PR whose head is exactly its HEAD is MERGED or CLOSED, or rule 2: its HEAD is an ancestor of origin/main. Branch worktrees keep the idle-days rule. WIP trees (branch
 //     wip/*, folder tNNNN*) are never removed by this rule: they are LISTED with their owner. A live run removes at most --max-removals (25) per run; the rest wait for the next.
+//   KEEP LIST (t/2409, TL p/9#2053): operations/devops/worktree-keep.json names the shared and reusable worktrees that are NEVER swept, whatever their idle time, by ANY rule (landed, idle-days). A
+//     tree may also carry a `.keep-worktree` marker file in its root; EITHER keeps it. A kept tree logs `WARN kept: <path> (worktree-keep.json)`. A missing or invalid keep file REFUSES the whole run
+//     (exit 1, nothing evaluated, nothing deleted): never 'keep nothing'.
 //   RUNNING COPY: refuses unless this file equals origin/main's (running-copy-current.mjs), like run-worktree-sweep.mjs.
 //
 // Pure core: parseWorktrees, evaluateWorktree, groupOverTwo, planBranchPrune. Impure: gatherFacts, run (git, fs and notify injectable).
@@ -59,10 +62,28 @@ export const DAY_MS = 86_400_000;
 export const SCAN_BUDGET_MS = 120_000;
 /** t/2409: the most worktrees one live run removes (the rest wait for the next run), so a first run cannot hammer the disk. */
 export const MAX_REMOVALS = 25;
-/** t/2409 safety floor (the dry run on 2026-12-17 showed fresh detached-at-main worktrees that an agent is about to use): the landed rule leaves a worktree born or touched within this many hours. */
+/**
+ * t/2409 safety floor (Lead p/233#1719, kept): 'any age' in the TL ruling means a MERGED detached tree, not a reusable worktree that is clean at origin/main by construction (AGENTS.md says to keep
+ * that one). The dry run on 2026-12-17 showed the rule would remove every freshly made detached-at-main worktree, so the landed rule leaves a worktree born or touched within this many hours.
+ */
 export const LANDED_MIN_AGE_HOURS = 24;
 /** t/2409: a wip tree is listed with its owner, never removed by the landed-detached rule. */
 export const isWipTree = (wt) => /^wip\//.test(wt.branch ?? '') || /^t\d+/i.test(baseName(wt.path));
+
+export const KEEP_FILE = fileURLToPath(new URL('./worktree-keep.json', import.meta.url));
+export const KEEP_MARKER = '.keep-worktree';
+/** PURE-ish. Reads and validates the keep file: { paths: [absolute normalised path -> { why, owner }] } or { error }. Any problem is an error (the caller refuses the run). */
+export function loadKeepList(file, mainRoot, { readFile = (p) => fs.readFileSync(p, 'utf8') } = {}) {
+  let doc;
+  try { doc = JSON.parse(readFile(file)); } catch (e) { return { error: `the keep file ${file} could not be read as JSON (${String(e.message).split(String.fromCharCode(10))[0]})` }; }
+  if (!doc || doc.version !== 1 || !Array.isArray(doc.keep)) return { error: `the keep file ${file} must be { "version": 1, "keep": [ { "path", "why" } ] }` };
+  const paths = new Map();
+  for (const [i, k] of doc.keep.entries()) {
+    if (!k || typeof k.path !== 'string' || !k.path.trim() || typeof k.why !== 'string' || !k.why.trim()) return { error: `the keep file ${file}: entry ${i} needs a non-empty "path" and "why"` };
+    paths.set(norm(path.resolve(mainRoot, k.path)), { why: k.why, owner: k.owner ?? '' });
+  }
+  return { paths };
+}
 
 /** PURE. `git worktree list --porcelain` as [{ path, head, branch, detached, locked, bare }]. */
 export function parseWorktrees(porcelain) {
@@ -373,9 +394,9 @@ function stateFile(commonDir) { return path.join(commonDir, 'worktree-sweep', 'i
  * Runs the sweep. Injectable: git, notify(to, body) -> boolean, now, owner(wt) -> id, facts(wt) -> facts, state (read/write).
  * Returns { lines, counts, removed: [], wouldRemove: [], reports: [], over: [], pruned: [] }.
  */
-export async function sweep({ settleFs = fs, confirm = null, remove = false, pruneBranches = false, mergedAtTip = null, prAtHead = null, stashParents = null, maxRemovals = MAX_REMOVALS, landedMinAgeHours = LANDED_MIN_AGE_HOURS, notify = null, idleDays = 3, git, mainRoot, commonDir, nowMs = Date.now(), ownerOf, factsOf, readState, writeState, writeRecovery = null, log = () => {} } = {}) {
+export async function sweep({ settleFs = fs, confirm = null, remove = false, pruneBranches = false, mergedAtTip = null, prAtHead = null, stashParents = null, maxRemovals = MAX_REMOVALS, landedMinAgeHours = LANDED_MIN_AGE_HOURS, onlyLanded = false, keep = { paths: new Map() }, markerExists = (p) => fs.existsSync(path.join(p, KEEP_MARKER)), notify = null, idleDays = 3, git, mainRoot, commonDir, nowMs = Date.now(), ownerOf, factsOf, readState, writeState, writeRecovery = null, log = () => {} } = {}) {
   const lines = []; const say = (l) => { lines.push(l); log(l); };
-  const out = { lines, removed: [], wouldRemove: [], reports: [], over: [], pruned: [], wouldPrune: [], mainHolders: [], warns: 0, kept: 0, refused: null, recovery: null, leftovers: [], strays: [] };
+  const out = { lines, removed: [], wouldRemove: [], reports: [], over: [], pruned: [], wouldPrune: [], mainHolders: [], warns: 0, kept: 0, keptPaths: [], refused: null, recovery: null, leftovers: [], strays: [] };
   // t/1807 (Security, t/1594): in a LIVE run nothing is deleted until the recovery list (what will be deleted, with full shas) is written, flushed and read back.
   const pendingRemovals = []; const pendingPrunes = []; const candidates = []; let branchSummary = null;
   const warn = (l) => { out.warns++; say(`${TAG} WARN ${l}`); };
@@ -418,7 +439,7 @@ export async function sweep({ settleFs = fs, confirm = null, remove = false, pru
     // t/2409: the landed-detached rule. Rule 2 (HEAD in origin/main) needs no PR read; rule 1 asks for the PR whose head is this HEAD (a failed read keeps it, fail closed).
     // Only worktrees inside <shared tree>/.worktrees (never another agent's temp worktree elsewhere) and not touched within the floor.
     const landedYoung = Number.isFinite(f.bornMs) && Number.isFinite(f.newestMs) ? nowMs - Math.max(f.bornMs, f.newestMs) < landedMinAgeHours * 3_600_000 : true;
-    if (wt.detached && !isWipTree(wt) && isUnderWorktreesDir(wt.path, mainRoot) && !landedYoung && !f.isMain && !f.protectedName && !f.locked && !f.folderMissing && /^[0-9a-f]{40}$/.test((wt.head ?? '').trim())) {
+    if (wt.detached && !isWipTree(wt) && !keep.paths.has(norm(wt.path)) && !markerExists(wt.path) && isUnderWorktreesDir(wt.path, mainRoot) && !landedYoung && !f.isMain && !f.protectedName && !f.locked && !f.folderMissing && /^[0-9a-f]{40}$/.test((wt.head ?? '').trim())) {
       const head = wt.head.trim();
       if (f.pushed === true) { f.landedRule = 2; f.landedWhy = 'HEAD is in origin/main'; }
       else if (f.pushed === false && prAtHead) {
@@ -432,6 +453,9 @@ export async function sweep({ settleFs = fs, confirm = null, remove = false, pru
         f.stashed = stashes === null ? null : (stashes.has(head) ? 1 : 0);
       }
     }
+    // t/2409 (TL p/9#2053): the keep list and the marker: skipped by EVERY rule. Checked before the landed rule so a kept tree is never a candidate.
+    const keptBy = !f.isMain && (keep.paths.has(norm(wt.path)) ? 'worktree-keep.json' : (markerExists(wt.path) ? KEEP_MARKER : null));
+    if (keptBy) { out.kept++; out.keptPaths.push(wt.path); warn(`kept: ${wt.path} (${keptBy})`); continue; }
     const ev = evaluateWorktree(f, { nowMs, idleDays });
     const label = `${wt.path}${wt.branch ? ` (${wt.branch})` : wt.detached ? ' (detached)' : ''}`;
     if (ev.action === 'remove') {
@@ -456,6 +480,11 @@ export async function sweep({ settleFs = fs, confirm = null, remove = false, pru
   }
   // t/2409: the per-run cap. Sorted by path so the same list is picked on the dry run and on the live run (the confirm hash covers exactly the capped list).
   removable.sort((a, b) => (a.wt.path < b.wt.path ? -1 : 1));
+  // t/2409 (Lead p/233#1719): --only-landed is the narrow first live run: the idle-days removals and the branch prune belong to other agents and are neither candidates nor hashed.
+  if (onlyLanded) {
+    for (const r of removable.filter((x) => !x.rule)) say(`${TAG} skip ${r.label}: --only-landed (the idle-days rule is not applied in this run)`);
+    removable.splice(0, removable.length, ...removable.filter((x) => x.rule));
+  }
   for (const [i, r] of removable.entries()) {
     if (i >= maxRemovals) { say(`${TAG} DEFERRED ${r.label}: over the cap of ${maxRemovals} removal(s) per run; the next run takes it`); continue; }
     if (r.rule) rules[r.rule]++;
@@ -535,12 +564,13 @@ export async function sweep({ settleFs = fs, confirm = null, remove = false, pru
         if (ok) for (const k of goneNew) nextState[`branch:${k.name}`] = k.sha; else warn('the gone-branch report to the TL was not confirmed; will retry next run');
       } else say(`${TAG} (report only: no --notify, the TL was not pinged about ${goneNew.length} gone unmerged branch(es))`);
     }
-    for (const p of plan.prune) {
+    if (onlyLanded) say(`${TAG} branch prune skipped: --only-landed (${plan.prune.length} branch(es) would have been candidates)`);
+    for (const p of onlyLanded ? [] : plan.prune) {
       candidates.push(branchEntry(p));
       if (!pruneBranches) { out.wouldPrune.push(p.name); say(`${TAG} WOULD delete local branch ${p.name} (${p.sha}): ${p.why}`); continue; }
       pendingPrunes.push(p);   // t/1807: deleted below, AFTER the recovery list is on disk
     }
-    branchSummary = `${plan.prune.length} ${pruneBranches ? 'pruned' : 'would be pruned'}, ${plan.keep.length} kept of ${branches.length}`;
+    branchSummary = onlyLanded ? 'skipped (--only-landed)' : `${plan.prune.length} ${pruneBranches ? 'pruned' : 'would be pruned'}, ${plan.keep.length} kept of ${branches.length}`;
     if (!pruneBranches) { say(`${TAG} branches: ${branchSummary}`); branchSummary = null; }
   } catch (err) {
     warn(`the branch pass could not run (${String(err.stderr || err.message).trim().split('\n')[0]}); no branch was touched`);
@@ -675,23 +705,25 @@ export function prAtHeadFn({ ghRun = (args) => execFileSync('gh', args, { cwd: R
 
 /** PURE. CLI args to options, or { error }. */
 export function cliOptions(args, env = process.env) {
-  const o = { remove: false, pruneBranches: false, notify: false, confirm: null, maxRemovals: MAX_REMOVALS, idleDays: Number(env.SWEEP_IDLE_DAYS) > 0 ? Math.floor(Number(env.SWEEP_IDLE_DAYS)) : 3 };
+  const o = { remove: false, pruneBranches: false, onlyLanded: false, notify: false, confirm: null, maxRemovals: MAX_REMOVALS, idleDays: Number(env.SWEEP_IDLE_DAYS) > 0 ? Math.floor(Number(env.SWEEP_IDLE_DAYS)) : 3 };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '--remove') o.remove = true;
     else if (a === '--prune-branches') o.pruneBranches = true;
     else if (a === '--notify') o.notify = true;
+    else if (a === '--only-landed') o.onlyLanded = true;
     else if (a === '--confirm') { const h = String(args[++i] ?? ''); if (!/^[0-9a-f]{64}$/.test(h)) return { error: '--confirm needs the 64-hex sha256 that a report-only run printed as the candidate list sha256' }; o.confirm = h; }
     else if (a === '--max-removals') { const n = Number(args[++i]); if (!(n >= 1) || !Number.isInteger(n)) return { error: '--max-removals needs a whole number, 1 or more' }; o.maxRemovals = n; }
     else if (a === '--idle-days') { const n = Number(args[++i]); if (!(n >= 1) || !Number.isInteger(n)) return { error: '--idle-days needs a whole number of days, 1 or more' }; o.idleDays = n; }
     else return { error: `unknown argument ${a}` };
   }
+  if (o.onlyLanded && o.pruneBranches) return { error: '--only-landed and --prune-branches cannot be combined: the narrow run deletes no branch' };
   return o;
 }
 
-export async function main(args, { sweepFn = sweep, currency = checkRunningCopy, makeGit = gitDefault, notifyFn = sendChat, log = console.log, errLog = console.error, now = Date.now() } = {}) {
+export async function main(args, { sweepFn = sweep, currency = checkRunningCopy, makeGit = gitDefault, notifyFn = sendChat, log = console.log, errLog = console.error, now = Date.now(), keepFile = KEEP_FILE } = {}) {
   const o = cliOptions(args);
-  if (o.error) { errLog(`${TAG} ${o.error}\nusage: node ${SELF} [--remove] [--prune-branches --confirm <sha256>] [--notify] [--idle-days N] [--max-removals N]`); return 1; }
+  if (o.error) { errLog(`${TAG} ${o.error}\nusage: node ${SELF} [--remove] [--prune-branches --confirm <sha256>] [--notify] [--idle-days N] [--max-removals N] [--only-landed]`); return 1; }
   const cur = currency({ entries: [SELF] });
   if (!cur?.ok) { errLog(currencyRefusalMessage(cur ?? { reason: 'no_result', detail: 'the check returned nothing' })); log(JSON.stringify({ ok: false, refused: cur?.reason ?? 'no_result' })); return 1; }
   log(currencyOkLine(cur));
@@ -706,9 +738,15 @@ export async function main(args, { sweepFn = sweep, currency = checkRunningCopy,
     return 1;
   }
   const mainRoot = path.resolve(commonDir, '..');
+  const keepRead = loadKeepList(keepFile, mainRoot);
+  if (keepRead.error) {
+    errLog(`${TAG} REFUSED (keep_list_invalid): ${keepRead.error}. Nothing was evaluated or deleted: a missing or invalid keep file is never read as 'keep nothing'.`);
+    log(JSON.stringify({ ok: false, refused: 'keep_list_invalid' }));
+    return 1;
+  }
   const sf = stateFile(commonDir);
   const res = await sweepFn({
-    confirm: o.confirm, remove: o.remove, pruneBranches: o.pruneBranches, mergedAtTip: mergedAtTipFn(git), prAtHead: prAtHeadFn(), maxRemovals: o.maxRemovals, notify: o.notify ? notifyFn : null, idleDays: o.idleDays, git, mainRoot, commonDir, nowMs: now, log,
+    confirm: o.confirm, remove: o.remove, pruneBranches: o.pruneBranches, mergedAtTip: mergedAtTipFn(git), prAtHead: prAtHeadFn(), maxRemovals: o.maxRemovals, onlyLanded: o.onlyLanded, keep: keepRead, notify: o.notify ? notifyFn : null, idleDays: o.idleDays, git, mainRoot, commonDir, nowMs: now, log,
     ownerOf: (wt) => { const n = adminName(wt.path); return n ? readOwner(mainRoot, n) : ''; },
     readState: () => (fs.existsSync(sf) ? JSON.parse(fs.readFileSync(sf, 'utf8')) : {}),
     writeState: (s) => { fs.mkdirSync(path.dirname(sf), { recursive: true }); fs.writeFileSync(sf, JSON.stringify(s)); },

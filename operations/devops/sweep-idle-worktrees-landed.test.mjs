@@ -4,7 +4,7 @@
 // t/2409 (TL p/9#2050): the landed-detached rule of the daily worktree sweep. Pure arms by table, then sweep() with a scripted git (never a real repository).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluateWorktree, sweep, prAtHeadFn, cliOptions, isWipTree, MAX_REMOVALS, DAY_MS } from './sweep-idle-worktrees.mjs';
+import { evaluateWorktree, sweep, prAtHeadFn, cliOptions, isWipTree, loadKeepList, main, KEEP_FILE, MAX_REMOVALS, DAY_MS } from './sweep-idle-worktrees.mjs';
 
 const NOW = Date.UTC(2026, 11, 17, 12, 0, 0);
 const ago = (d) => NOW - d * DAY_MS;
@@ -173,4 +173,106 @@ test('sweep: the safety floor keeps a worktree born or touched within 24 hours, 
   const outside = scripted([{ name: 'qtl-1', head: SHA('1'), branch: null }]);
   outside.opts.mainRoot = 'C:/elsewhere';
   assert.deepEqual((await sweep(outside.opts)).wouldRemove, [], 'not under <shared tree>/.worktrees');
+});
+
+test('--only-landed: the idle-days removals and the branch prune are neither candidates nor hashed; the landed ones are', async () => {
+  const wts = [
+    { name: 'qtl-1', head: SHA('1'), branch: null },                       // landed rule 2
+    { name: 'old-branch', head: SHA('2'), branch: 'train/old' },           // idle-days rule (10 days old branch worktree)
+  ];
+  const old = { bornMs: ago(10), newestMs: ago(10), tipMs: ago(10) };
+  const wide = scripted(wts, { factsOver: { 'old-branch': old } });
+  const w = await wide.run();
+  assert.deepEqual(w.wouldRemove.sort(), ['C:/x/.worktrees/old-branch', 'C:/x/.worktrees/qtl-1']);
+  const narrow = scripted(wts, { factsOver: { 'old-branch': old } });
+  narrow.opts.onlyLanded = true;
+  const n = await sweep(narrow.opts);
+  assert.deepEqual(n.wouldRemove, ['C:/x/.worktrees/qtl-1']);
+  assert.match(text(n), /skip C:\/x\/\.worktrees\/old-branch \(train\/old\): --only-landed/);
+  assert.match(text(n), /branch prune skipped: --only-landed/);
+  assert.notEqual(n.listSha, w.listSha, 'the hash covers only the landed list');
+  assert.equal(n.candidates, 1);
+});
+
+test('--only-landed: the flag, and it cannot be combined with --prune-branches', () => {
+  assert.equal(cliOptions(['--only-landed']).onlyLanded, true);
+  assert.equal(cliOptions([]).onlyLanded, false);
+  assert.match(cliOptions(['--only-landed', '--prune-branches']).error, /cannot be combined/);
+});
+
+// ---- the keep list (TL p/9#2053) ----
+import fs from 'node:fs';
+import { gatherFacts } from './sweep-idle-worktrees.mjs';
+
+test('loadKeepList: a valid file, and every invalid shape is an error (never an empty list)', () => {
+  const ok = loadKeepList('k.json', 'C:/x', { readFile: () => JSON.stringify({ version: 1, keep: [{ path: '.worktrees/a', why: 'w' }, { path: 'C:/abs/b', why: 'w', owner: 'o' }] }) });
+  assert.equal(ok.error, undefined);
+  assert.equal(ok.paths.size, 2);
+  const bad = (text) => loadKeepList('k.json', 'C:/x', { readFile: () => { if (text instanceof Error) throw text; return text; } });
+  for (const t of [new Error('ENOENT'), 'not json', '{}', '{"version":2,"keep":[]}', '{"version":1}', '{"version":1,"keep":[{"path":".worktrees/a"}]}', '{"version":1,"keep":[{"path":"","why":"w"}]}', '{"version":1,"keep":[null]}']) {
+    assert.ok(bad(t).error, `error for ${t}`);
+    assert.equal(bad(t).paths, undefined);
+  }
+});
+
+test('the committed worktree-keep.json is valid and seeds main-tools, tech-lead and qtl-review', () => {
+  const k = loadKeepList(KEEP_FILE, 'C:/x');
+  assert.equal(k.error, undefined);
+  for (const n of ['main-tools', 'tech-lead', 'qtl-review', 'lead-tools', 'lead-review']) assert.ok(k.paths.has(`c:/x/.worktrees/${n}`), n);
+});
+
+test('sweep: a kept tree (by file or by marker) is skipped by the landed rules AND the idle rule, with the WARN; a tree not kept still goes', async () => {
+  const old = { bornMs: ago(10), newestMs: ago(10), tipMs: ago(10) };
+  const wts = [
+    { name: 'landed-kept', head: SHA('1'), branch: null, },                  // would be landed rule 2
+    { name: 'idle-kept', head: SHA('2'), branch: 'train/k' },                // would be the idle rule
+    { name: 'marker-kept', head: SHA('3'), branch: null },                   // kept by the marker
+    { name: 'free', head: SHA('4'), branch: null },
+  ];
+  const s = scripted(wts, { factsOver: { 'landed-kept': old, 'idle-kept': old, 'marker-kept': old, free: old } });
+  s.opts.keep = loadKeepList('k.json', 'C:/x', { readFile: () => JSON.stringify({ version: 1, keep: [{ path: '.worktrees/landed-kept', why: 'a' }, { path: '.worktrees/idle-kept', why: 'b' }] }) });
+  s.opts.markerExists = (p) => p.endsWith('/marker-kept');
+  const r = await sweep(s.opts);
+  assert.deepEqual(r.wouldRemove, ['C:/x/.worktrees/free']);
+  assert.match(text(r), /WARN kept: C:\/x\/\.worktrees\/landed-kept \(worktree-keep\.json\)/);
+  assert.match(text(r), /WARN kept: C:\/x\/\.worktrees\/idle-kept \(worktree-keep\.json\)/);
+  assert.match(text(r), /WARN kept: C:\/x\/\.worktrees\/marker-kept \(\.keep-worktree\)/);
+  assert.equal(r.keptPaths.length, 3);
+  const both = scripted([wts[0]], { factsOver: { 'landed-kept': old } });
+  both.opts.keep = s.opts.keep; both.opts.markerExists = () => true;
+  assert.match(text(await sweep(both.opts)), /kept: C:\/x\/\.worktrees\/landed-kept \(worktree-keep\.json\)/, 'the file is named when both keep it');
+});
+
+test('main: a missing or invalid keep file REFUSES the run (exit 1, the sweep is never called, nothing deleted)', async () => {
+  let swept = 0; const errs = []; const logs = [];
+  const base = { currency: () => ({ ok: true, mainSha: 'm', paths: [] }), makeGit: () => (args) => (args[0] === 'rev-parse' ? 'C:/x/.git\n' : ''), sweepFn: async () => { swept += 1; return {}; }, log: (l) => logs.push(l), errLog: (l) => errs.push(l) };
+  for (const keepFile of ['C:/definitely/not/there.json', new URL('./sweep-idle-worktrees.mjs', import.meta.url).pathname.replace(/^\//, '')]) {
+    assert.equal(await main(['--remove'], { ...base, keepFile }), 1);
+  }
+  assert.equal(swept, 0);
+  assert.match(errs.join('\n'), /REFUSED \(keep_list_invalid\)/);
+  assert.match(errs.join('\n'), /never read as 'keep nothing'/);
+  assert.ok(logs.some((l) => l.includes('"refused":"keep_list_invalid"')));
+  assert.ok(fs.existsSync(KEEP_FILE));
+});
+
+test('idle rule (Lead p/233#1721): a CLEAN branch worktree with a local-only commit, or with no upstream, is reported unpushed and never removed', () => {
+  const wt = { path: process.cwd(), head: SHA('c'), branch: 'storage/t2244-fixes', detached: false, locked: false };
+  const exit = (status) => Object.assign(new Error('exit'), { status });
+  const mk = (originBranch) => (args) => {
+    const line = args.join(' ');
+    if (line.includes('--format=%ct')) return String(Math.floor(ago(10) / 1000));
+    if (args.includes('status')) return '';           // a clean tree
+    if (args.includes('ls-files')) return '';
+    if (args[0] === 'merge-base') { if (args[3] === 'origin/main') throw exit(1); throw exit(originBranch); }
+    throw new Error('unexpected git call: ' + line);
+  };
+  for (const [why, status] of [['origin/<branch> exists but lacks the local commit (merge-base exit 1)', 1], ['no origin/<branch> at all (exit 128)', 128]]) {
+    const f = gatherFacts(wt, { git: mk(status), mainRoot: 'C:/elsewhere-main', scan: () => ({ newestMs: ago(10), nested: [], links: [], partial: false, error: null }) });
+    assert.equal(f.modified, 0); assert.equal(f.untracked, 0);
+    assert.equal(f.pushed, false, why);
+    const r = evaluateWorktree({ ...f, bornMs: ago(10) }, { nowMs: NOW, idleDays: 3 });
+    assert.equal(r.action, 'report', why);
+    assert.equal(r.report, 'unpushed', why);
+  }
 });
