@@ -321,3 +321,20 @@ describe('§7 tagline (as corrected in t/701#4)', () => {
     expect(screen.getByTestId('markdown').textContent).toBe(content);
   });
 });
+
+describe('t/2516: the narrow header', () => {
+  const metadata = { turn_symbols: [{ symbol: '🔁', tooltip: 'Swap the default.' }] };
+  it('the kind label\'s leading separator carries a class the narrow-card rule hides, and stays out of the reading order', () => {
+    const { container } = render(<StatementCard entry={makeEntry({ metadata })} />);
+    const dot = container.querySelector('.debate-statement-kind-dot');
+    expect(dot?.textContent).toBe('· ');
+    expect(dot?.getAttribute('aria-hidden')).toBe('true');
+  });
+  it('a symbol button holds only its glyph: the hint card is not inside it', async () => {
+    const user = userEvent.setup();
+    const { container } = render(<StatementCard entry={makeEntry({ metadata })} />);
+    const btn = container.querySelector('button.debate-turn-symbol') as HTMLElement;
+    await user.hover(btn);
+    expect(btn.textContent).toBe('🔁');
+  });
+});
