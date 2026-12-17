@@ -312,7 +312,7 @@ try {
     Log ('--- start' + $(if ($DryRun) { ' (dry run: nothing is sent)' } else { '' }))
     # t/2386: a missing, corrupt or stale-locked tools clone is re-cloned ONCE here with a WARN naming why; a failed re-clone throws (the ERROR path below). The clone is MADE by the installer, not by a tick.
     $tcGit = { param($d, $a) Invoke-GitBounded -Dir $d -GitArgs $a -Stage ('tools clone ' + $a[0]) }
-    $null = Initialize-ToolsClone -Paths $script:ToolsPaths -Url { Get-ToolsCloneUrl -SharedRepo $script:SharedRepo -Git $tcGit -Log { param($m) Log $m } } -Git $tcGit -Log { param($m) Log $m } -Heal
+    $null = Initialize-ToolsClone -Paths $script:ToolsPaths -Url { Get-ToolsCloneUrl -SharedRepo $script:SharedRepo -Git $tcGit -LogSink { param($m) Log $m } } -Git $tcGit -LogSink { param($m) Log $m } -Heal
     # t/1396: a .git entry alone proves nothing (an empty .git folder makes git walk UP to the repo above); git must say THIS dir is its own top level.
     if (Test-Path $wt) { Assert-WorktreeIsOwnTopLevel $wt }
     if (-not (Test-Path $wt)) { throw "worktree $wt is missing; not creating it from a scheduled task (git worktree add --detach .worktrees/stuck-pr-ping origin/main)" }

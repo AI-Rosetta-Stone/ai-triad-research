@@ -8,6 +8,8 @@
 # SELF-HEAL (a wrapper tick, Initialize-ToolsClone -Heal): a clone that is missing, corrupt (not a git dir, or no origin/main) or has a stale *.lock is re-cloned ONCE, with a WARN line that says why; a failed
 # re-clone throws (the wrapper's ERROR path), it never loops and never falls back silently. The re-clone also removes the wrappers' worktrees under tools\ (their .git files point into the old clone and the next
 # tick of each recreates its own); that directory holds only tool checkouts. A lock file (tools-clone.lock) keeps two wrappers from re-cloning at the same time.
+# NAMING: no parameter here may be called $Log (nor any name a wrapper also uses as a variable): PowerShell variables are case-insensitive and DYNAMICALLY scoped, so a callee's `$Log` parameter hides the
+# wrapper's `$log` file path from the wrapper's own Log function (the 04:10Z doctor tick of 12-17: "Cannot evaluate parameter 'Path' ... script block"). The log sink is -LogSink.
 # Everything that runs git takes the runner as a scriptblock { param($Dir, $GitArgs) } returning { Out; Code }, so the tests inject it.
 
 function Get-ToolsClonePaths {
@@ -36,11 +38,11 @@ function Get-ToolsCloneProblem {
 }
 
 function Get-ToolsCloneUrl {
-    param([Parameter(Mandatory)][string]$SharedRepo, [Parameter(Mandatory)][scriptblock]$Git, [scriptblock]$Log = { param($m) })
+    param([Parameter(Mandatory)][string]$SharedRepo, [Parameter(Mandatory)][scriptblock]$Git, [scriptblock]$LogSink = { param($m) })
     $r = & $Git $SharedRepo @('remote', 'get-url', 'origin')
     $u = ((@($r.Out) | Where-Object { $_ }) | Select-Object -First 1)
     if ($r.Code -eq 0 -and $u) { return [string]$u }
-    & $Log ('WARN: could not read the origin url of {0} (exit {1}); using the project URL' -f $SharedRepo, $r.Code)
+    & $LogSink ('WARN: could not read the origin url of {0} (exit {1}); using the project URL' -f $SharedRepo, $r.Code)
     return 'https://github.com/AI-Rosetta-Stone/ai-triad-research.git'
 }
 
@@ -48,15 +50,15 @@ function Get-ToolsCloneUrl {
 function Initialize-ToolsClone {
     param(
         [Parameter(Mandatory)]$Paths, [Parameter(Mandatory)]$Url, [Parameter(Mandatory)][scriptblock]$Git,
-        [scriptblock]$Log = { param($m) }, [switch]$Heal, [switch]$WhatIf, [int]$StaleLockMinutes = 10, [int]$LockStaleMinutes = 15, [datetime]$Now = (Get-Date)
+        [scriptblock]$LogSink = { param($m) }, [switch]$Heal, [switch]$WhatIf, [int]$StaleLockMinutes = 10, [int]$LockStaleMinutes = 15, [datetime]$Now = (Get-Date)
     )
     $problem = Get-ToolsCloneProblem -Clone $Paths.Clone -Git $Git -StaleLockMinutes $StaleLockMinutes -Now $Now
     if (-not $problem) { return 'ok' }
     # -Url is a string, or a scriptblock that is run only now that a clone is needed (a healthy tick never reads the shared checkout's config).
     if ($Url -is [scriptblock]) { $Url = [string](& $Url) }
-    if ($WhatIf) { & $Log ('tools clone: would clone {0} into {1} ({2})' -f $Url, $Paths.Clone, $problem); return 'would-clone' }
-    if ($Heal) { & $Log ('WARN: the tools clone is not usable ({0}); re-cloning it ONCE from {1}; the wrappers'' worktrees under {2} are recreated by their next ticks' -f $problem, $Url, $Paths.ToolsDir) }
-    else { & $Log ('tools clone: {0}; cloning {1} into {2}' -f $problem, $Url, $Paths.Clone) }
+    if ($WhatIf) { & $LogSink ('tools clone: would clone {0} into {1} ({2})' -f $Url, $Paths.Clone, $problem); return 'would-clone' }
+    if ($Heal) { & $LogSink ('WARN: the tools clone is not usable ({0}); re-cloning it ONCE from {1}; the wrappers'' worktrees under {2} are recreated by their next ticks' -f $problem, $Url, $Paths.ToolsDir) }
+    else { & $LogSink ('tools clone: {0}; cloning {1} into {2}' -f $problem, $Url, $Paths.Clone) }
     $fail = {
         param($why)
         throw ("  Goal:       make the lean tools clone`n  Problem:    {0}`n  Location:   operations/devops/scheduled/ToolsClone.ps1 Initialize-ToolsClone ({1})`n  Next Steps: 1. Read the log line above. 2. Delete {2} and {3} by hand if they are half-made, then run Install-ScheduledTaskScripts.ps1 again. 3. Tell the DevOps Lead." -f $why, $(if ($Heal) { 'heal, one attempt' } else { 'install' }), $Paths.Clone, $Paths.ToolsDir)
@@ -69,7 +71,7 @@ function Initialize-ToolsClone {
         $age = ($Now - (Get-Item -LiteralPath $Paths.LockFile).LastWriteTime).TotalMinutes
         if ($age -le $LockStaleMinutes) { & $fail ('another process is making the clone right now ({0} is {1:N1} min old); this tick stops and the next one tries again' -f $Paths.LockFile, $age) }
         Remove-Item -LiteralPath $Paths.LockFile -Force
-        & $Log ('WARN: removed the stale clone lock {0} ({1:N0} min old)' -f $Paths.LockFile, $age)
+        & $LogSink ('WARN: removed the stale clone lock {0} ({1:N0} min old)' -f $Paths.LockFile, $age)
     }
     New-Item -ItemType File -Path $Paths.LockFile -ErrorAction Stop | Out-Null; $held = $true
     try {
@@ -79,7 +81,7 @@ function Initialize-ToolsClone {
         if ($c.Code -ne 0) { & $fail ('git clone failed (exit {0}): {1}' -f $c.Code, ((@($c.Out) | Select-Object -Last 3) -join ' | ')) }
         $after = Get-ToolsCloneProblem -Clone $Paths.Clone -Git $Git -StaleLockMinutes $StaleLockMinutes -Now (Get-Date)
         if ($after) { & $fail ('the new clone is still not usable: {0}' -f $after) }
-        & $Log ('tools clone: made {0} in {1:N1} s' -f $Paths.Clone, $sw.Elapsed.TotalSeconds)
+        & $LogSink ('tools clone: made {0} in {1:N1} s' -f $Paths.Clone, $sw.Elapsed.TotalSeconds)
     } finally { if ($held -and (Test-Path -LiteralPath $Paths.LockFile)) { Remove-Item -LiteralPath $Paths.LockFile -Force -ErrorAction SilentlyContinue } }
     if ($Heal) { return 'recloned' } else { return 'cloned' }
 }
