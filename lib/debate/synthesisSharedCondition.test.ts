@@ -41,8 +41,24 @@ describe('validateSharedConditions keeps what the camps said', () => {
   });
 
   it('a quote that spans a line break in the entry still matches', () => {
-    const { out } = run(crux({ status: 'one_sided', camps: [camp('accelerationist', 'true', 'audits showed that licensing', 'S1')] }));
+    const { out } = run(crux({ status: 'one_sided', camps: [camp('accelerationist', 'true', 'audits showed that licensing slows', 'S1')] }));
     expect((out.shared_condition as { status: string }).status).toBe('one_sided');
+  });
+
+  it('a curly quote or apostrophe in the entry matches a straight one in the quote, and the reverse (CL p/183#309)', () => {
+    const curly: SharedConditionEntry[] = [{ id: 'e-q', speaker: 'safetyist', content: 'I won’t change my view unless “audits show real harm” appears in the data.' }];
+    const mk = (quote: string) => [crux({ status: 'one_sided', camps: [camp('safetyist', 'true', quote, 'S1')] })];
+    const a = mk('I won\'t change my view unless "audits show real harm" appears');
+    expect(validateSharedConditions(a, curly, true)).toMatchObject({ oneSided: 1, downgraded: 0 });
+    const b = mk('I won’t change my view unless “audits show real harm” appears');
+    expect(validateSharedConditions(b, [{ ...curly[0], content: 'I won\'t change my view unless "audits show real harm" appears in the data.' }], true)).toMatchObject({ oneSided: 1, downgraded: 0 });
+    expect((a[0].shared_condition as { camps: { quote: string }[] }).camps[0].quote).toBe('I won\'t change my view unless "audits show real harm" appears');
+  });
+
+  it('counts a crux that came back without the field as absent, apart from none and from a downgrade (CL p/183#309)', () => {
+    const cruxes: Record<string, unknown>[] = [{ question: 'omitted' }, crux({ status: 'none', camps: [] }), crux({ status: 'shared', camps: [goodA] })];
+    expect(validateSharedConditions(cruxes, entries, true)).toMatchObject({ total: 2, absent: 1, none: 2, downgraded: 1 });
+    expect(validateSharedConditions([{ question: 'omitted' }], entries, false)).toMatchObject({ absent: 0 });
   });
 
   it('keeps none (and empties its camps) and counts it', () => {
@@ -68,6 +84,7 @@ describe('validateSharedConditions downgrades anything that fails, with one WARN
     ['shared with one camp', { status: 'shared', camps: [goodA] }, 'shared needs at least two camps'],
     ['one_sided with two camps', { status: 'one_sided', camps: [goodA, goodB] }, 'one_sided needs exactly one camp'],
     ['a needs that is not true or false', { status: 'shared', camps: [goodA, { ...goodB, needs: 'maybe' }] }, 'needs is not "true" or "false"'],
+    ['a quote of fewer than 5 words', { status: 'shared', camps: [goodA, { ...goodB, quote: 'evidence that licensing' }] }, 'the quote is shorter than 5 words'],
     ['no quote', { status: 'shared', camps: [goodA, { ...goodB, quote: '  ' }] }, 'no quote'],
     ['an unknown status', { status: 'both', camps: [goodA, goodB] }, 'status is not shared, one_sided or none'],
     ['camps that is not a list', { status: 'shared', camps: 'x' }, 'camps is not a list'],

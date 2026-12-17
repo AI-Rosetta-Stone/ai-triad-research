@@ -22,10 +22,15 @@ const isItem = (v: unknown): v is Item => !!v && typeof v === 'object' && !Array
 /** A transcript entry as this check needs it. */
 export interface SharedConditionEntry { id: string; speaker: string; content: string }
 
-export interface SharedConditionCounts { total: number; shared: number; oneSided: number; none: number; downgraded: number }
+/** `absent` counts the cruxes that came back WITHOUT a `shared_condition` key (omitted, which is not the same as the model saying `none`); only when the option is on. */
+export interface SharedConditionCounts { total: number; shared: number; oneSided: number; none: number; downgraded: number; absent: number }
 
 const STATUSES = ['shared', 'one_sided', 'none'] as const;
 const normalise = (s: string): string => s.replace(/\s+/g, ' ').trim();
+/** For the substring check only (the stored quote keeps its own characters): curly quotes and apostrophes read as straight on both sides (CL, p/183#309). */
+const fold = (s: string): string => normalise(s).replace(/[‘’‛′]/g, "'").replace(/[“”‟″]/g, '"');
+/** A quote shorter than this many words (after normalising) is a fragment, not a stated condition (CL, p/183#309). */
+export const MIN_QUOTE_WORDS = 5;
 
 interface CheckedCamp { pov: string; needs: 'true' | 'false'; quote: string; entry_id: string }
 
@@ -37,12 +42,13 @@ function checkCamp(raw: unknown, entries: readonly SharedConditionEntry[]): Chec
   if (raw.needs !== 'true' && raw.needs !== 'false') return `${pov}: needs is not "true" or "false"`;
   const quote = typeof raw.quote === 'string' ? raw.quote : '';
   if (normalise(quote) === '') return `${pov}: no quote`;
+  if (normalise(quote).split(' ').length < MIN_QUOTE_WORDS) return `${pov}: the quote is shorter than ${MIN_QUOTE_WORDS} words`;
   const label = typeof raw.entry_id === 'string' ? STATEMENT_LABEL.exec(raw.entry_id.trim()) : null;
   if (!label) return `${pov}: entry_id is not a statement id`;
   const entry = entries[Number(label[1]) - 1];
   if (!entry) return `${pov}: entry_id names no statement in this debate`;
   if (entry.speaker.toLowerCase() !== pov) return `${pov}: entry_id is a statement by ${entry.speaker}`;
-  if (!normalise(entry.content).includes(normalise(quote))) return `${pov}: the quote is not in the statement it names`;
+  if (!fold(entry.content).includes(fold(quote))) return `${pov}: the quote is not in the statement it names`;
   return { pov, needs: raw.needs, quote: normalise(quote), entry_id: entry.id };
 }
 
@@ -75,10 +81,11 @@ export function validateSharedConditions(
   enabled: boolean,
   warn?: Warn,
 ): SharedConditionCounts {
-  const counts: SharedConditionCounts = { total: 0, shared: 0, oneSided: 0, none: 0, downgraded: 0 };
+  const counts: SharedConditionCounts = { total: 0, shared: 0, oneSided: 0, none: 0, downgraded: 0, absent: 0 };
   if (!Array.isArray(cruxes)) return counts;
   for (const c of cruxes) {
-    if (!isItem(c) || !('shared_condition' in c)) continue;
+    if (!isItem(c)) continue;
+    if (!('shared_condition' in c)) { if (enabled) counts.absent++; continue; }
     if (!enabled) { delete c.shared_condition; continue; }
     counts.total++;
     const checked = checkSharedCondition(c.shared_condition, entries);
