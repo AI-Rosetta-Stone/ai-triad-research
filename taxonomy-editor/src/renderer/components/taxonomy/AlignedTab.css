@@ -72,6 +72,7 @@
 .aligned-label-btn {
   color: var(--text-primary);
   display: block;
+  font-size: var(--text-md);
   font-weight: 600;
   text-decoration: underline;
 }
