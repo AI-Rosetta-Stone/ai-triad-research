@@ -25,8 +25,21 @@ export interface AlignedNode { label: string; category: string }
  */
 export const ALIGNED_DEFAULTS = { minScore: 0.9, maxCross: 8, maxSame: 3 } as const;
 
+/**
+ * THE source switch (PI D-199 (c), TL p/35#568): what counts as agreement, and how much. Given one record of `edges`, returns its agreement score in 0..1, or undefined when the
+ * record is not agreement. The default reads an approved SUPPORTS edge's `confidence`; the validated agreement set (Comp-Linguist's judge) replaces it with a function that
+ * returns the judge's score, and nothing else in alignedItems changes. `minScore`, the caps, direction, mutual pairs and the same-camp group are applied to whatever it returns.
+ */
+export type AlignedAgreement = (record: AlignedEdge) => number | undefined;
+
+/** The v1 source: an approved SUPPORTS edge is agreement, and its confidence is the score. */
+export const supportsAgreement: AlignedAgreement = (e) =>
+  e.type === 'SUPPORTS' && e.status === 'approved' && typeof e.confidence === 'number' && Number.isFinite(e.confidence) ? e.confidence : undefined;
+
 export interface AlignedOptions {
-  /** A row needs `confidence >= minScore`. Default 0.90 (t/2515). */
+  /** The agreement source. Default: `supportsAgreement`. */
+  agreement?: AlignedAgreement;
+  /** A row needs a score `>= minScore`. Default 0.90 (t/2515). */
   minScore?: number;
   /** At most this many cross-camp rows. Default 8; 0 is allowed. */
   maxCross?: number;
@@ -83,23 +96,26 @@ function byScoreThenLabel(a: AlignedRow, b: AlignedRow): number {
   return b.score - a.score || a.label.localeCompare(b.label) || a.id.localeCompare(b.id);
 }
 
-function qualifies(e: AlignedEdge, minScore: number): boolean {
-  return e.type === 'SUPPORTS' && e.status === 'approved' && typeof e.confidence === 'number' && Number.isFinite(e.confidence) && e.confidence >= minScore;
+/** The record's agreement score when it clears the floor, else undefined. A source that returns a non-finite number is not agreement. */
+function scoreOf(e: AlignedEdge, agreement: AlignedAgreement, minScore: number): number | undefined {
+  const score = agreement(e);
+  return typeof score === 'number' && Number.isFinite(score) && score >= minScore ? score : undefined;
 }
 
 /** One entry per other BDI node with at least one qualifying edge to or from `nodeId`; the best edge in each direction is kept. */
-function pairsOf(nodeId: string, edges: readonly AlignedEdge[], minScore: number, context: TopicContext): Map<string, Pair> {
+function pairsOf(nodeId: string, edges: readonly AlignedEdge[], agreement: AlignedAgreement, minScore: number, context: TopicContext): Map<string, Pair> {
   const pairs = new Map<string, Pair>();
   for (const e of edges) {
-    if (!qualifies(e, minScore)) continue;
+    const agrees = scoreOf(e, agreement, minScore);
+    if (agrees === undefined) continue;
     const out = e.source === nodeId;
     if (!out && e.target !== nodeId) continue;
     const other = out ? e.target : e.source;
     if (other === nodeId || campKeyOf(context, other) === undefined) continue;
     const pair = pairs.get(other) ?? { id: other, outScore: -1, outRationale: null, inScore: -1, inRationale: null };
     const score = out ? pair.outScore : pair.inScore;
-    if (e.confidence > score) {
-      if (out) { pair.outScore = e.confidence; pair.outRationale = e.rationale || null; } else { pair.inScore = e.confidence; pair.inRationale = e.rationale || null; }
+    if (agrees > score) {
+      if (out) { pair.outScore = agrees; pair.outRationale = e.rationale || null; } else { pair.inScore = agrees; pair.inRationale = e.rationale || null; }
     }
     pairs.set(other, pair);
   }
@@ -139,7 +155,7 @@ export function alignedItems(
 
   const cross: AlignedRow[] = [];
   const same: AlignedRow[] = [];
-  for (const pair of pairsOf(nodeId, edges, minScore, context).values()) {
+  for (const pair of pairsOf(nodeId, edges, opts.agreement ?? supportsAgreement, minScore, context).values()) {
     const node = nodeIndex.get(pair.id);
     if (!node) {
       report(opts, `Aligned: ${pair.id} has an approved SUPPORTS edge with ${nodeId} but is not in the taxonomy; its row is skipped`); // once: one pair per id

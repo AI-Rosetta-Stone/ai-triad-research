@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { ALIGNED_DEFAULTS, alignedItems, type AlignedEdge, type AlignedNode, type AlignedOptions } from './aligned.js';
+import { ALIGNED_DEFAULTS, alignedItems, supportsAgreement, type AlignedEdge, type AlignedNode, type AlignedOptions } from './aligned.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -213,5 +213,38 @@ describe('alignedItems on a real item (acc-beliefs-086, ai-triad-data 2184ac5b)'
       .filter((id) => !fx.edges.some((e) => e.status === 'approved' && e.type === 'SUPPORTS' && e.confidence >= ALIGNED_DEFAULTS.minScore && (e.source === id || e.target === id)));
     expect(onlyProposed.length).toBeGreaterThan(0);
     for (const id of onlyProposed) expect(listed.has(id), id).toBe(false);
+  });
+});
+
+describe('alignedItems: the agreement source is one switch (PI D-199 (c))', () => {
+  /** A stand-in for the validated agreement set: records are {source, target, judge score} pairs, mapped through `agreement`. */
+  const judged = (source: string, target: string, score: number): AlignedEdge => ({ source, target, type: 'JUDGED', status: 'validated', confidence: 0, rationale: 'judge', ...({ judge: score } as object) });
+  const byJudge = (r: AlignedEdge) => (r.type === 'JUDGED' ? (r as unknown as { judge: number }).judge : undefined);
+
+  it('with a source the row score is the score the source gives, and SUPPORTS edges no longer count', () => {
+    const edges = [judged(ME, 'saf-desires-002', 0.93), edge(ME, 'saf-desires-003', 0.99)];
+    const { rows } = run(edges, ['saf-desires-002', 'saf-desires-003'], { agreement: byJudge });
+    expect(rows).toMatchObject([{ id: 'saf-desires-002', score: 0.93, direction: 'out', rationale: 'judge', sameCamp: false }]);
+  });
+
+  it('the floor, both directions, mutual pairs, the caps and the same-camp group apply to the scores the source gives, unchanged', () => {
+    const edges = [judged(ME, 'saf-desires-002', 0.91), judged('saf-desires-002', ME, 0.96), judged(ME, 'skp-desires-003', 0.5), judged(ME, 'acc-beliefs-020', 0.95)];
+    const { rows } = run(edges, ['saf-desires-002', 'skp-desires-003', 'acc-beliefs-020'], { agreement: byJudge });
+    expect(rows.map((r) => [r.id, r.score, r.mutual, r.sameCamp])).toEqual([['saf-desires-002', 0.96, true, false], ['acc-beliefs-020', 0.95, false, true]]);
+    expect(run(edges, ['saf-desires-002', 'skp-desires-003', 'acc-beliefs-020'], { agreement: byJudge, minScore: 0.4 }).ids).toEqual(['saf-desires-002', 'skp-desires-003', 'acc-beliefs-020']);
+  });
+
+  it('a source that returns undefined, NaN or a non-number for a record makes it not agreement, never a row', () => {
+    const edges = [edge(ME, 'saf-desires-002', 0.95), edge(ME, 'saf-desires-003', 0.95), edge(ME, 'saf-desires-004', 0.95)];
+    const bad = (r: AlignedEdge) => (r.target === 'saf-desires-002' ? undefined : r.target === 'saf-desires-003' ? Number.NaN : ('0.95' as unknown as number));
+    expect(run(edges, ['saf-desires-002', 'saf-desires-003', 'saf-desires-004'], { agreement: bad }).rows).toEqual([]);
+  });
+
+  it('the default is supportsAgreement: passing it explicitly changes nothing', () => {
+    const edges = [edge(ME, 'saf-desires-002', 0.95), edge('skp-desires-003', ME, 0.92), edge(ME, 'saf-desires-004', 0.95, { status: 'proposed' })];
+    const ids = ['saf-desires-002', 'skp-desires-003', 'saf-desires-004'];
+    expect(run(edges, ids, { agreement: supportsAgreement }).rows).toEqual(run(edges, ids).rows);
+    expect(supportsAgreement(edge(ME, 'saf-desires-002', 0.9))).toBe(0.9);
+    expect(supportsAgreement(edge(ME, 'saf-desires-002', 0.9, { type: 'CONTRADICTS' }))).toBeUndefined();
   });
 });
