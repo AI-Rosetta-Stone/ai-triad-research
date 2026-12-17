@@ -303,6 +303,7 @@ export const CODE_UNDER_TEST = [
   'taxonomy-editor/src/renderer/hooks/useDebateStore/shared/modelConfig.ts', // product code; debate filter
   'research/comp-linguist/scripts/reconcile_grounding.py', // product reconciler, run with its own --selftest
   'deploy/azure/smoke-healthz.sh', // readiness smoke test of the product image
+  'taxonomy-editor/smoke/topic-pages.smoke.mjs', // t/2177 S3-4: a Playwright spec of the product's topic pages, run by a non-blocking ci.yml step; whether it blocks is decided by playwright.config.mjs (protected), not by this file
   'scripts/build-lessons-index.mjs', // doc generator; its output is diffed by a warn-only step
   // Tests of product code (named in the verify-config filter or run directly).
   'scripts/build-lessons-index.test.mjs', // test of the lessons-index generator
