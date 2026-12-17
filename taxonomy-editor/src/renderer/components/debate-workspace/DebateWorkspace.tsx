@@ -54,7 +54,7 @@ import { StatementCard, ProbingCard, FactCheckCard, EntryDeleteControls, Highlig
 import { DebateActions } from './DebateActionBar';
 import { CoverageBadge } from './TaxonomyRefs';
 import { EXPORT_FORMATS_INLINE } from './ExportMenuButton';
-import { useShareToCommunity, shareMenuItem, ShareStatus } from './useShareToCommunity';
+import { useShareToCommunity, shareItemFor, ShareStatus } from './useShareToCommunity';
 import { DebatePhaseIndicators } from './DebatePhaseIndicators';
 import { StatementProgressIndicator } from './StatementProgressIndicator';
 import { ClarificationActions, ClaimsEditor, RefinedTopicEditor, TopicScoreComparison } from './ClarificationPanel';
@@ -298,7 +298,7 @@ function DebateToolbar({
   const moreItems = withSourcesItem(buildMoreItems({
     advanced, setupLabel, onShowSetup, comments: commentsFile?.comments?.length ?? 0,
     commentSidebarOpen, toggleCommentSidebar, diagnosticsEnabled, toggleDiagnostics,
-    exportFormats: EXPORT_FORMATS_INLINE, onExport, share: shareMenuItem(shareController), onOpenFind,
+    exportFormats: EXPORT_FORMATS_INLINE, onExport, share: shareItemFor(activeDebate, shareController), onOpenFind,
     // t/1768: Manage terms moved here from the header; same admin-only rule as before.
     manageTerms: glossaryActions?.isAdmin ? { count: glossaryActions.count, onSelect: glossaryActions.openTerms } : undefined,
   }), sourcesControl.moreItem);
