@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import type { PovKey } from '../debate/types.js';
+import type { TitleProvenance } from '../debate/debateTitle.js';
 import type { TagMode, TagSelection, AppliedTag } from '../schema/povTags.js';
 
 export type { PovKey };
@@ -171,6 +172,14 @@ export interface OpEdSet {
   source_name?: string;
   /** key_claims extracted by the comprehension pass (0 = brief failed/empty). url mode only. */
   source_key_claims_count?: number;
+  /** AI short title for the op-ed list's Headline column (t/2543; t/2494). The list shows
+   *  `short_title ?? headline`, never the raw `topic` (which can be a URL). Absent on sets generated
+   *  before t/2543 and on human-authored sets. */
+  short_title?: string;
+  /** Where `short_title` came from — the same union as debate session titles (t/2491). */
+  title_provenance?: TitleProvenance;
+  /** The model that drafted `short_title`; absent on a fallback or a human edit. */
+  title_model?: string;
 }
 
 // ── Local library listing summary (t/2591) ───────────────────────────────────
@@ -187,6 +196,14 @@ export interface OpEdSetSummary {
   voice_count: number;
   /** t/2993: forwarded from OpEdSet.params.outlet at finalize time. Absent on older sets → render '—'. */
   outlet?: string;
+  /** t/2543: forwarded from OpEdSet at list time. Absent on older sets → the row falls back to `headline`. */
+  short_title?: string;
+  /** t/2543: forwarded from OpEdSet at list time. */
+  title_provenance?: TitleProvenance;
+  /** t/2543: forwarded from OpEdSet at list time. */
+  title_model?: string;
+  /** t/2543: the first complete member's headline, so a row can show `short_title ?? headline`. */
+  headline?: string;
 }
 
 // ── Community index entry (e/91#2 condition 5) ────────────────────────────────
@@ -207,4 +224,13 @@ export interface OpEdCommunityEntry {
   /** The tagged member's scope, so a list row never labels a one-wing essay as the whole camp's (TL
    *  t/3960#3 cond 2). `label` is the wing name from the tag registry. Absent for untagged sets. */
   tag?: { pov: PovKey; tag: string; mode: TagMode; label: string };
+  /** t/2543: the AI short title, forwarded from the stored set at index-build time. Absent on older
+   *  entries → the row falls back to `headline`. */
+  short_title?: string;
+  /** t/2543: forwarded from the stored set at index-build time. */
+  title_provenance?: TitleProvenance;
+  /** t/2543: forwarded from the stored set at index-build time. */
+  title_model?: string;
+  /** t/2543: the first complete member's headline, so a row can show `short_title ?? headline`. */
+  headline?: string;
 }
