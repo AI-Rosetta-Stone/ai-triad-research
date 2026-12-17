@@ -141,6 +141,35 @@ Describe 'Opposing key points with the document as subject are kept; a camp-voic
             Test-CampBridgeConstruction -Text 'Skeptics argue this is a significant gap.' | Should -Not -BeNullOrEmpty
         }
     }
+    It 'the exemption covers pattern 3 only: a document-subject sentence that ALSO trips pattern 5, 2, 1 or 7 in the same sentence is still dropped (Quality t/2399)' {
+        InModuleScope AITriad {
+            $same = @(
+                'The document rejects the accelerationist view, and skeptics would argue that it understates risk.'                    # pattern 2 / 5 in the same sentence
+                'The document challenges the safetyist premise, which is how a skeptic would see it, and from a safetyist perspective it fails.'  # pattern 1
+                'The report disputes the accelerationist claim while skeptics point to these findings as proof of a gap.'              # pattern 7 (deictic)
+            )
+            foreach ($t in $same) { (Get-CampBridgeVerdict -Text $t -Stance 'opposed').Action | Should -Be 'Drop' -Because $t }
+        }
+    }
+    It 'the sentence splitter does not split after an abbreviation (U.S., Dr., e.g., vs.)' {
+        InModuleScope AITriad {
+            @(Split-CampBridgeSentence -Text 'The U.S. Congress passed it. Dr. Smith, e.g. a lawyer, objected vs. the bill. Done.').Count | Should -Be 3
+        }
+    }
+    It 'the minimum of 20 words after a trim is exact: 19 words drops the point, 20 keeps the trimmed text' {
+        InModuleScope AITriad {
+            $head = 'The document disputes the accelerationist view that'   # 7 words
+            $gloss = ' Skeptics argue this is a significant gap.'
+            $w19 = $head + ' ' + ((1..12 | ForEach-Object { 'w' }) -join ' ') + '.'
+            $w20 = $head + ' ' + ((1..13 | ForEach-Object { 'w' }) -join ' ') + '.'
+            @($w19 -split '\s+').Count | Should -Be 19
+            @($w20 -split '\s+').Count | Should -Be 20
+            (Get-CampBridgeVerdict -Text ($w19 + $gloss) -Stance 'opposed').Action | Should -Be 'Drop'
+            $v = Get-CampBridgeVerdict -Text ($w20 + $gloss) -Stance 'opposed'
+            $v.Action | Should -Be 'Trim'
+            $v.Text | Should -BeExactly $w20
+        }
+    }
     It 'the three bridge forms are dropped, for any stance' {
         InModuleScope AITriad -Parameters @{ B = @($script:Bridge1, $script:Bridge2, $script:Bridge3) } { param($B)
             foreach ($t in $B) {

@@ -587,7 +587,7 @@ function Test-CampBridgeDocSubjectSentence {
         True when one sentence has the document as subject of an oppose-type verb with a camp as its object (t/2399), and does not say "implicit".
     #>
     param([string]$Sentence)
-    if ($Sentence -match '(?i)implicit') { return $false }
+    if ($Sentence -match '(?i)\bimplicit') { return $false }
     return [regex]::IsMatch($Sentence, $script:CampBridgeOpposeDocSubject, [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
 }
 
@@ -598,7 +598,7 @@ function Split-CampBridgeSentence {
     #>
     param([string]$Text)
     if ([string]::IsNullOrWhiteSpace($Text)) { return @() }
-    return @([regex]::Split($Text.Trim(), '(?<=[.!?])\s+(?=[A-Z"''(])') | Where-Object { $_ })
+    return @([regex]::Split($Text.Trim(), '(?<=[.!?])(?<!\b[A-Z]\.)(?<!\b(?:Mr|Mrs|Ms|Dr|vs|etc)\.)(?<!\be\.g\.)(?<!\bi\.e\.)\s+(?=[A-Z"''(])') | Where-Object { $_ })
 }
 
 function Get-CampBridgeSentenceMatch {
