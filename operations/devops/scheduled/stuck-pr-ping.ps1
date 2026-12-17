@@ -19,7 +19,7 @@ $script:ToolsPaths = Get-ToolsClonePaths -LocalAppData $env:LOCALAPPDATA -Name '
 $log = Join-Path $env:LOCALAPPDATA 'aitriad\stuck-pr-ping.log'
 $sender = 'd6bbb177-724b-466d-8382-67dd16bb3bb9' # DevOps Worker
 $lead = 'cad2074a-520d-414b-a665-d505a9d24de5'   # DevOps Lead
-function Log([string]$m) { Add-Content -Path $log -Value ("{0} {1}" -f (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'), $m) }
+function Log([string]$m) { Add-Content -Path $script:log -Value ("{0} {1}" -f (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'), $m) }
 # t/1753 (Lead p/233#894): the stages before the work are BOUNDED. A git call that stalls (12-09: runs that never reported, 5 to 10 min lost before node started, ended by the task's
 # 20 min limit without a trace) is killed WITH its child processes after min(GitStageTimeoutSeconds, what is left of PreNodeBudgetSeconds), and the run STOPS with an ERROR and the failure ping;
 # a timed-out fetch is NOT retried (retries stay for the quick 'cannot lock ref' and DNS failures). Every bounded call logs one 'stage' line with its elapsed seconds. The budgets are
@@ -312,7 +312,7 @@ try {
     Log ('--- start' + $(if ($DryRun) { ' (dry run: nothing is sent)' } else { '' }))
     # t/2386: a missing, corrupt or stale-locked tools clone is re-cloned ONCE here with a WARN naming why; a failed re-clone throws (the ERROR path below). The clone is MADE by the installer, not by a tick.
     $tcGit = { param($d, $a) Invoke-GitBounded -Dir $d -GitArgs $a -Stage ('tools clone ' + $a[0]) }
-    $null = Initialize-ToolsClone -Paths $script:ToolsPaths -Url { Get-ToolsCloneUrl -SharedRepo $script:SharedRepo -Git $tcGit -Log { param($m) Log $m } } -Git $tcGit -Log { param($m) Log $m } -Heal
+    $null = Initialize-ToolsClone -Paths $script:ToolsPaths -Url { Get-ToolsCloneUrl -SharedRepo $script:SharedRepo -Git $tcGit -LogSink { param($m) Log $m } } -Git $tcGit -LogSink { param($m) Log $m } -Heal
     # t/1396: a .git entry alone proves nothing (an empty .git folder makes git walk UP to the repo above); git must say THIS dir is its own top level.
     if (Test-Path $wt) { Assert-WorktreeIsOwnTopLevel $wt }
     if (-not (Test-Path $wt)) { throw "worktree $wt is missing; not creating it from a scheduled task (git worktree add --detach .worktrees/stuck-pr-ping origin/main)" }

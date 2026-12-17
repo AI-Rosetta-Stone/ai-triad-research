@@ -98,6 +98,7 @@ export interface ElectronAPI {
   buildPolicySourceIndex: () => Promise<unknown>;
   // t/4335: optional — ElectronMain's IPC handler (main/ipc/taxonomyHandlers.ts + preload.cts)
   // hasn't landed yet (child ticket filed); electron-bridge.ts falls back when absent.
+  getSourceCard: (docId: string) => Promise<import('../bridge/types').SourceCardAnswer>;
   getNodeSources?: (nodeId: string) => Promise<{ sources: SourceReference[]; cards: Record<string, SourceCardMeta>; indexVersion: number }>;
   getDocumentEvidence?: (docId: string, opts?: Pick<EvidenceOptions, 'includeRejected'>) => Promise<DocumentEvidence>; // t/1423, preload t/1426
 

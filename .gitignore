@@ -202,3 +202,6 @@ operations/devops/drift-dedup-telemetry.jsonl
 
 # Refactorer work packets (t/1068, t/1074 S2): written by operations/devops/refactorer/packets.mjs, never committed.
 .refactor-queue/
+
+# PowerShell mutation runner parser scratch dir (t/1304, t/2362): removed in a finally, left behind only by a killed run.
+.t1304-*/

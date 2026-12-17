@@ -433,3 +433,21 @@ test('t/2282: a failing baseline\'s error contains the tail of that run (the fai
     assert.match(quiet.message, /\(that run printed no output\)/);
   } finally { f.done(); }
 });
+
+// t/2406: a killed earlier run left its mutant in the file (and a journal entry in the worktree's git dir). The NEXT run restores it BEFORE its dirty check (a leftover mutant would read as a dirty file and refuse the run).
+test('t/2406: runMutation starts by restoring a killed run\'s mutant from the journal (one WARN), then proceeds; the file ends byte-identical to the commit', needEslint, async () => {
+  const f = fixture();
+  try {
+    const { recordMutant } = await import('./mutant-journal.mjs');
+    const jdir = path.join(f.r, '.git', 'aitriad-mutant-journal');
+    const original = fs.readFileSync(f.abs); const mutant = Buffer.from(original.toString('utf8').replace('x > 2', 'x < 2'));
+    recordMutant(jdir, { real: fs.realpathSync.native(f.abs), original, mutant, pid: 999999 });   // the kill sequence: journal, then write the mutant, then die
+    fs.writeFileSync(f.abs, mutant);
+    assert.notEqual(sha(f.abs), crypto.createHash('sha256').update(original).digest('hex'), 'the mutant is in the file');
+    const warns = [];
+    await go(f.r, PACKET, { safeWrite: { ...TEST_TREE, warn: (l) => warns.push(l) }, run: async () => ({ status: 0, out: '', timedOut: false, spawnError: null }) });
+    assert.equal(sha(f.abs), crypto.createHash('sha256').update(original).digest('hex'), 'restored to the committed bytes');
+    assert.equal(warns.filter((w) => /left its mutant in/.test(w)).length, 1, JSON.stringify(warns));
+    assert.deepEqual(fs.readdirSync(jdir), [], 'the journal is empty again after the run');
+  } finally { f.done(); }
+});

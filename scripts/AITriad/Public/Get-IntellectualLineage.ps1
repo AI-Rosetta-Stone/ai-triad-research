@@ -94,7 +94,7 @@ function Get-IntellectualLineage {
         })]
         [string]$Subcategory,
 
-        [ArgumentCompleter({ param($cmd, $param, $word) @('accelerationist','safetyist','skeptic','situations') | Where-Object { $_ -like "$word*" } })]
+        [ArgumentCompleter({ param($cmd, $param, $word) @(& (Get-Module AITriad) { (Get-TopicPovFileMapForRead).Keys }) | Where-Object { $_ -like "$word*" } })]   # t/1973 slice 22: the active topic's buckets
         [string]$POV = '*',
 
         [switch]$IncludeNodes,

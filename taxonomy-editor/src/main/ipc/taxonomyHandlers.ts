@@ -7,6 +7,7 @@
 // unchanged — handler bodies are moved verbatim behind the same channel names.
 
 import { BrowserWindow } from 'electron';
+import { readSourceCard } from '../sourceCard.js';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -27,6 +28,7 @@ import {
   buildNodeSourceIndex,
   buildPolicySourceIndexFor,
   getNodeSources,
+  getSourcesDir,
   readPolicyRegistry,
   acquirePolicyRegistryLock,
   releasePolicyRegistryLock,
@@ -548,6 +550,9 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
     renameSyncWithRetry(tmpPath, filePath, 7, undefined, recordLockHolder);
     return { saved: true };
   });
+
+  // t/2403: the desktop mirror of GET /api/source-card/:docId (t/2400); the renderer sends only the doc id.
+  trustedHandle('get-source-card', (_event, docId: unknown) => readSourceCard(getSourcesDir(), docId));
 
   trustedHandle('build-node-source-index', () => {
     return buildNodeSourceIndex();

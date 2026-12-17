@@ -6,6 +6,7 @@ import type { NavHistory, HistoryEntry, PlaceInfo } from './types';
 import type { TaxonomyStore } from '../hooks/useTaxonomyStore';
 import { placeOf, type AppState } from './placeOf';
 import { recordNav } from './navRecord';
+import { pagePath } from '../lib/siteAddress';
 
 /** Why the subscriber wrote an entry — recorded with each write (t/4769). */
 type WriteReason = 'boot' | 'user' | 'expected' | 'label' | 'view' | 'no-entry' | 'resync';
@@ -142,7 +143,7 @@ export function carryView(path: string, source: string | null): string {
 function openedAt(navHistory: NavHistory): string {
   const entry = navHistory.current();
   if (entry) return entry.path;
-  return typeof window === 'undefined' ? '' : window.location.pathname + window.location.search;
+  return typeof window === 'undefined' ? '' : pagePath() + window.location.search;
 }
 
 /**

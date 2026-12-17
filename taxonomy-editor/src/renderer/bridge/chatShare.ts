@@ -12,6 +12,7 @@ import { categorizeEndpoint } from './resilience';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { ActionableError, errorMessage } from '@lib/debate/errors';
 import { nextStepsForStatus } from './httpErrorSteps';
+import { absolutePageAddress } from '../lib/siteAddress';
 
 const MUTATION_TIMEOUT_MS = 180_000; // matches web-bridge.ts's own DEFAULT_MUTATION_TIMEOUT_MS
 
@@ -70,7 +71,7 @@ export async function shareChatRest(
   const { data: share, status } = await fetchChatShare('POST', chatId, data) as { data: ChatShareCreateResponse; status: number };
   return {
     shareId: share.id,
-    url: new URL(`/share/chat/${share.id}`, window.location.origin).href,
+    url: absolutePageAddress(`/share/chat/${share.id}`),
     expiresAt: share.expires_at,
     isNew: status === 201,
   };

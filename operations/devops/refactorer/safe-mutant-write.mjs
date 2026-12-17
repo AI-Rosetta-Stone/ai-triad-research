@@ -14,12 +14,16 @@
 //                                                  original bytes (also when run throws), through the same guard and to the SAME real path that was mutated
 //   restoreOriginal(root, mutated, target, bytes)  the restore step on its own: refuses when `target` does not resolve to the path that was mutated
 //
+// t/2406: a KILLED run runs no `finally`, so before a mutant is written its original is JOURNALED in the worktree's git dir (mutant-journal.mjs) and removed after a successful restore; the next run in
+// that worktree restores from it (recoverMutants, called by mutation.mjs). Where the platform runs them, SIGINT and SIGTERM handlers restore synchronously and exit.
+//
 // PURE of any state except the file it is asked to change: no environment is read except PSModulePath (injectable), no network.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { assertLinkedWorktree } from './worktree-guard.mjs';
 import { actionableError } from './measure.mjs';
+import { journalDirOf, recordMutant, clearMutant } from './mutant-journal.mjs';
 
 const LOCATION = 'operations/devops/refactorer/safe-mutant-write.mjs';
 const WIN = process.platform === 'win32';
@@ -127,10 +131,30 @@ export async function withMutant(worktreeRoot, target, mutate, run, opts = {}) {
   try { original = fs.readFileSync(mutated.real); } catch (e) { if (e?.code !== 'ENOENT') throw e; }
   const text = mutate(original === null ? '' : original.toString('utf8'));
   if (typeof text !== 'string') throw refuse('mutate() must return the mutated text as a string', ['Return a string from mutate'], target);
+  // t/2406: journal the original BEFORE the write. No git dir (or an unwritable journal) is a WARN and an unjournaled run, never a silent one and never a refusal of the mutation.
+  const warn = opts.warn ?? ((l) => console.warn(l));
+  const journalDir = opts.journalDir === undefined ? journalDirOf(mutated.root) : opts.journalDir;
+  let journalId = null;
+  if (journalDir) {
+    try { journalId = recordMutant(journalDir, { real: mutated.real, original, mutant: Buffer.from(text) }); }
+    catch (e) { warn(`WARN: mutant-journal: could not journal the original of ${mutated.real} (${String(e?.message ?? e).split('\n')[0]}); this run is NOT crash-safe`); }
+  } else warn(`WARN: mutant-journal: no git dir for ${mutated.root}; this run is NOT crash-safe`);
   safeMutantWrite(worktreeRoot, target, text, opts);
+  // SIGINT/SIGTERM (where the platform runs them): restore synchronously, then exit with the conventional code. A hard kill is what the journal is for.
+  const sigTarget = opts.signalTarget ?? process;
+  const exit = opts.exit ?? ((c) => process.exit(c));
+  const onSignal = (name, code) => () => {
+    try { restoreOriginal(worktreeRoot, mutated, target, original, opts); if (journalDir && journalId) clearMutant(journalDir, journalId); journalId = null; }
+    catch (e) { warn(`WARN: mutant-journal: the restore on ${name} failed (${String(e?.message ?? e).split('\n')[0]}); the journal entry stays for the next run`); }
+    exit(code);
+  };
+  const handlers = [['SIGINT', onSignal('SIGINT', 130)], ['SIGTERM', onSignal('SIGTERM', 143)]];
+  for (const [n, h] of handlers) sigTarget.on?.(n, h);
   let outcome; let runError = null; let ranOk = false;
   try { outcome = await run(mutated.real); ranOk = true; } catch (e) { runError = e; }
-  try { restoreOriginal(worktreeRoot, mutated, target, original, opts); }
+  // The handlers go BEFORE the normal restore: a signal in that tiny window runs the default exit and leaves the journal entry, which the next start restores (Lead p/233#1714).
+  for (const [n, h] of handlers) sigTarget.off?.(n, h);
+  try { restoreOriginal(worktreeRoot, mutated, target, original, opts); if (journalDir && journalId) clearMutant(journalDir, journalId); }
   catch (restoreError) { if (runError) restoreError.message += `\n(the run had also failed: ${String(runError?.message ?? runError).split('\n')[0]})`; throw restoreError; }
   if (!ranOk) throw runError;
   return outcome;

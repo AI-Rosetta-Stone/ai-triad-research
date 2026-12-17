@@ -14,6 +14,7 @@ import { mapErrorToUserMessage } from '../../utils/errorMessages';
 import type { InquiryResult } from '../../bridge/types';
 import { InquiryShareDialog } from './InquiryShareDialog';
 import '../opeds/OpEdTab.css';
+import { absolutePageAddress } from '../../lib/siteAddress';
 
 type ShareState =
   | { status: 'idle' }
@@ -39,7 +40,7 @@ export function InquiryShareControl({ jobId, result }: { jobId: string; result: 
     setState({ status: 'working' });
     try {
       const { shareId } = await api.shareInquiry(jobId);
-      const url = new URL(`/inquiries/${encodeURIComponent(shareId)}`, window.location.origin).href;
+      const url = absolutePageAddress(`/inquiries/${encodeURIComponent(shareId)}`);
       await copy(url);
     } catch (err) {
       getGlobalRecorder()?.record({

@@ -30,7 +30,8 @@ param(
     [string]$ActClasses = '',
     [string]$DailyCap = '',
     [switch]$InitLedger,
-    [switch]$NoAppToken
+    [switch]$NoAppToken,
+    [switch]$ForceToolsClone   # t/2386: use the lean tools clone even with an explicit -Repo (the Pester test of the clone path; the task passes neither)
 )
 $ErrorActionPreference = 'Stop'
 $repo = $Repo
@@ -38,12 +39,12 @@ $wt = Join-Path $repo (Join-Path '.worktrees' $WorktreeName)
 # t/2386: the task fetches into, and adds its worktree from, the lean tools clone (ToolsClone.ps1), not the shared checkout. An explicit -Repo (the Pester test's temp repo) keeps the old behaviour.
 . (Join-Path $PSScriptRoot 'ToolsClone.ps1')
 $script:SharedRepo = $Repo
-$script:UsingToolsClone = -not $PSBoundParameters.ContainsKey('Repo')
+$script:UsingToolsClone = ($ForceToolsClone -or -not $PSBoundParameters.ContainsKey('Repo'))
 if ($script:UsingToolsClone) { $script:ToolsPaths = Get-ToolsClonePaths -LocalAppData $env:LOCALAPPDATA -Name $WorktreeName; $repo = $script:ToolsPaths.Clone; $wt = $script:ToolsPaths.Worktree }
 $log = $WrapperLogPath
 $sender = 'd6bbb177-724b-466d-8382-67dd16bb3bb9'   # DevOps Worker: the sender (chat refuses a send to yourself). Same pattern as installation-snapshot, shared-checkout-drift, stuck-pr-ping, worktree-sweep and the watchdog (t/1503#4 (8)).
 $lead = 'cad2074a-520d-414b-a665-d505a9d24de5'     # DevOps Lead: the recipient
-function Log([string]$m) { Add-Content -Path $log -Value ("{0} {1}" -f (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'), $m) }
+function Log([string]$m) { Add-Content -Path $script:log -Value ("{0} {1}" -f (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'), $m) }
 # t/1753 (Lead p/233#894): the stages before the work are BOUNDED. A git call that stalls (12-09: runs that never reported, 5 to 10 min lost before node started, ended by the task's
 # 20 min limit without a trace) is killed WITH its child processes after min(GitStageTimeoutSeconds, what is left of PreNodeBudgetSeconds), and the run STOPS with an ERROR and the failure ping;
 # a timed-out fetch is NOT retried (retries stay for the quick 'cannot lock ref' and DNS failures). Every bounded call logs one 'stage' line with its elapsed seconds. The budgets are
@@ -363,7 +364,7 @@ try {
     # t/2386: a missing, corrupt or stale-locked tools clone is re-cloned ONCE here with a WARN naming why; a failed re-clone throws (the ERROR path below). The clone is MADE by the installer, not by a tick.
     if ($script:UsingToolsClone) {
         $tcGit = { param($d, $a) Invoke-GitBounded -Dir $d -GitArgs $a -Stage ('tools clone ' + $a[0]) }
-        $null = Initialize-ToolsClone -Paths $script:ToolsPaths -Url { Get-ToolsCloneUrl -SharedRepo $script:SharedRepo -Git $tcGit -Log { param($m) Log $m } } -Git $tcGit -Log { param($m) Log $m } -Heal
+        $null = Initialize-ToolsClone -Paths $script:ToolsPaths -Url { Get-ToolsCloneUrl -SharedRepo $script:SharedRepo -Git $tcGit -LogSink { param($m) Log $m } } -Git $tcGit -LogSink { param($m) Log $m } -Heal
     }
     # t/1396 guard: the worktree path must be its own git top level, checked before any other git call on it.
     if (Test-Path $wt) { Assert-WorktreeIsOwnTopLevel $wt }

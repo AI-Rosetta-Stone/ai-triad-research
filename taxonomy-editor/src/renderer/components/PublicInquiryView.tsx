@@ -28,7 +28,7 @@ import type { PublicInquiryShare } from '@lib/inquiry';
 import { PublicInquiryShareContent } from './PublicInquiryShareContent';
 import { withClientBuild } from '../bridge/clientBuild';
 import './PublicInquiryView.css';
-import { pageAddress } from '../lib/siteAddress';
+import { pageAddress, pagePath } from '../lib/siteAddress';
 
 type LoadState =
   | { status: 'loading' }
@@ -50,7 +50,7 @@ export function PublicInquiryView() {
   const [state, setState] = useState<LoadState>({ status: 'loading' });
 
   useEffect(() => {
-    const shareId = shareIdFromInquiryPath(window.location.pathname);
+    const shareId = shareIdFromInquiryPath(pagePath());
     if (!shareId) {
       setState({ status: 'missing' });
       return;

@@ -581,6 +581,9 @@ function buildElectronApi() {
     ipcRenderer.invoke('build-policy-source-index'),
 
   // t/4342: per-node source index — Electron leg of t/4335's transport trio.
+  // t/2403: one source's public metadata for a Sources panel row, or { available: false } (mirrors GET /api/source-card/:docId).
+  getSourceCard: (docId: string): Promise<{ available: true; id: string; title: string; authors: string[]; date_published: string | null; url: string | null; source_type: string | null; one_liner: string | null } | { available: false }> =>
+    ipcRenderer.invoke('get-source-card', docId),
   getNodeSources: (nodeId: string): Promise<{ sources: SourceReference[]; cards: Record<string, SourceCardMeta>; indexVersion: number }> =>
     ipcRenderer.invoke('get-node-sources', nodeId),
 

@@ -23,7 +23,7 @@ import { loadPovTagRegistry, type PovTagRegistry, type TagMode } from '@lib/sche
 import { opedTagScopeText, tagLabelFor } from './opeds/opedTagScopeText';
 import { withClientBuild } from '../bridge/clientBuild';
 import './PublicOpEdView.css';
-import { pageAddress } from '../lib/siteAddress';
+import { pageAddress, pagePath } from '../lib/siteAddress';
 
 /**
  * Public projection of a shared op-ed set — MUST mirror the server-side
@@ -307,7 +307,7 @@ export function PublicOpEdView() {
   const [state, setState] = useState<LoadState>({ status: 'loading' });
 
   useEffect(() => {
-    const shareId = shareIdFromOpEdPath(window.location.pathname);
+    const shareId = shareIdFromOpEdPath(pagePath());
     if (!shareId) {
       setState({ status: 'missing' });
       return;

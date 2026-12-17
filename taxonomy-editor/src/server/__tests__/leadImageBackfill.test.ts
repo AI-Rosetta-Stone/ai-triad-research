@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { parseArgs, COMMAND_SPECS, isItem, keepImageFile } from '../storage/leadImageBackfillCli.js';
 import {
-  classify, applyLeadImage, onlyLeadImageAdded, dryRun, apply, summaryLines, communityIdOfKey, uploadOrAcceptOrphan, meteredGenerate, deleteImageIfPlanned, denyImagesByHash, parseDenyHashes,
+  classify, applyLeadImage, onlyLeadImageAdded, dryRun, apply, summaryLines, communityIdOfKey, uploadOrAcceptOrphan, meteredGenerate, deleteImageIfPlanned, denyImagesByHash, parseDenyHashes, parseQueryOverrides,
   type PickOutcome, type ImagePlan,
 } from '../storage/leadImageBackfill.js';
 import { BackupDir, rollback, sha256, sha256Bytes, planHashOf, writeFrozenRecord, assertNoAiSpend, aiSpendLine, assertGoRef } from '../storage/dataMutationCore.js';
@@ -558,5 +558,26 @@ describe('--deny-image (TL p/50#456): a refused image is skipped and the pick ta
     expect(parseDenyHashes(undefined).size).toBe(0);
     for (const bad of ['abc', refusedSha.toUpperCase(), refusedSha.slice(1), `${refusedSha}0`, '']) expect(() => parseDenyHashes([bad])).toThrow(/sha256/);
     expect(() => parseArgs(['apply', '--out-dir', 'd', '--deny-image', refusedSha], COMMAND_SPECS.apply)).toThrow(/unknown argument/);
+  });
+
+  it('--query-override is a repeatable dry-run flag: <full key hash>=<2+ plain words>; anything else stops the run, and apply does not take it (t/2244#74)', () => {
+    const k = sha256(KEY('a1'));
+    const a = parseArgs(['dry-run', '--out-dir', 'd', '--query-override', `${k}=theatre  mask`], COMMAND_SPECS['dry-run']);
+    expect([...parseQueryOverrides(a['query-override'])]).toEqual([[k, 'theatre mask']]);
+    expect(parseQueryOverrides(undefined).size).toBe(0);
+    for (const bad of ['theatre mask', `${k}`, `${k}=`, `${k}=mask`, `${k.slice(1)}=theatre mask`, `${k.toUpperCase()}=theatre mask`, `${k}=theatre/mask x`, `${k}=${'ab '.repeat(30)}`]) {
+      expect(() => parseQueryOverrides([bad]), bad).toThrow(/query-override/);
+    }
+    expect(() => parseQueryOverrides([`${k}=theatre mask`, `${k}=video lens`])).toThrow(/twice/);
+    expect(() => parseArgs(['apply', '--out-dir', 'd', '--query-override', `${k}=theatre mask`], COMMAND_SPECS.apply)).toThrow(/unknown argument/);
+  });
+
+  it('onlyKeys restricts a dry run to those debates: the pick gets the key hash, every other item counts as not_selected and is never picked', async () => {
+    const seen: string[] = [];
+    const base = picker({});
+    const p = await plan({}, { onlyKeys: new Set([sha256(KEY('b2'))]), pick: async i => { seen.push(`${i.debateId}:${i.keySha256}`); return base.pick(i); } });
+    expect(seen).toEqual([`b2:${sha256(KEY('b2'))}`]);
+    expect(p.entries.map(e => e.communityId)).toEqual(['b2']);
+    expect(p.skipCounts.not_selected).toBe(store.files.size - 1);
   });
 });

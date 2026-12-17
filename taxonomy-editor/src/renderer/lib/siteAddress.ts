@@ -96,6 +96,30 @@ export function siteAddress(topic: string | null, path: string, settings: SiteAd
   return prefixed(topic, settings) ? `/t/${topic}${path}` : path;
 }
 
+/** t/2177 S2-4: `pathname` with this page's topic prefix removed (`/t/<topic>/share/x` -> `/share/x`, `/t/<topic>` -> `/`). A path with no prefix, or another topic's, is returned unchanged. */
+export function stripTopicPrefix(pathname: string, topic: string | null): string {
+  if (topic === null) return pathname;
+  const own = `${PREFIX}${topic}`;
+  if (pathname === own) return '/';
+  return pathname.startsWith(`${own}/`) ? pathname.slice(own.length) : pathname;
+}
+
+/** t/2177 S2-4: the page's path as the app's routes see it (the prefix removed): the ONE reader of `location.pathname` for routing. The desktop build answers its own path unchanged. */
+export function pagePath(): string {
+  const raw = typeof window === 'undefined' ? '/' : (window.location?.pathname ?? '/');
+  return buildKind() === 'desktop' ? raw : stripTopicPrefix(raw, pageTopic());
+}
+
+/** t/2177 S2-4: the address-bar form of a STORED history path. A stored path is unprefixed; one saved by an older build (a per-tab stack) may still carry this page's own prefix, which is removed first, because `pageAddress` refuses a path that names a topic. */
+export function historyAddress(path: string): string {
+  return pageAddress(stripTopicPrefix(path, pageTopic()));
+}
+
+/** t/2177 S2-3: the ABSOLUTE form of `pageAddress`, for a link that leaves the page (copied, shared, opened in a window). The one place the client reads `location.origin`. */
+export function absolutePageAddress(path: string): string {
+  return `${window.location.origin}${pageAddress(path)}`;
+}
+
 /** The address of `path` for the topic this page was loaded under (t/2177 S2): what every renderer request is built with. A path that is not site-relative (an absolute URL) is returned unchanged. */
 export function pageAddress(path: string): string {
   return path.startsWith('/') && !path.startsWith('//') ? siteAddress(pageTopic(), path) : path;

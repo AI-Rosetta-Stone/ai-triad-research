@@ -57,6 +57,12 @@ export interface SourceDocumentResolution {
   signInRequired?: boolean;
 }
 
+/** t/2402 (t/2400): the public metadata card of one source document, for the debate Sources panel rows. `{ available: false }` for an unknown id
+ *  (never an error); no path and no text, so it is on the anonymous allowlist. */
+export type SourceCardAnswer =
+  | { available: false }
+  | { available: true; id: string; title: string; authors: string[]; date_published: string | null; url: string | null; source_type: string | null; one_liner: string | null };
+
 /** t/1170: which search served a grounded-search result (server PR #5900). Optional: an older server, and the desktop path, send none. */
 export type SearchGrounding = 'google' | 'tavily' | 'none';
 
@@ -494,6 +500,8 @@ export interface AppAPI {
   loadSummary: (docId: string) => Promise<unknown | null>;
   loadSnapshot: (sourceId: string) => Promise<{ content: string; signInRequired?: boolean } | null>; // t/678
   resolveSourceDocument: (docId: string) => Promise<SourceDocumentResolution>;
+  /** t/2402 (t/2400): the source metadata card for a document id (title, authors, date, one-liner, url); `{ available: false }` when unknown. */
+  getSourceCard: (docId: string) => Promise<SourceCardAnswer>;
   /** t/1513: live-list the models on an Ollama server (desktop only; omitted baseUrl = the saved ollamaBaseUrl). */
   listOllamaModels: (baseUrl?: string) => Promise<{ models: DynamicModelEntry[]; error?: string }>;
 

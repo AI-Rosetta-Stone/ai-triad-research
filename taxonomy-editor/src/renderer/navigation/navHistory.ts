@@ -3,6 +3,7 @@
 
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { NavHistory, HistoryEntry } from './types';
+import { historyAddress, pagePath } from '../lib/siteAddress';
 
 type NavHistoryListener = (entry: HistoryEntry) => void;
 
@@ -24,7 +25,7 @@ export class WebHistory implements NavHistory {
       const state = e.state as { v?: number; idx?: number; placeKey?: string; label?: string; anchor?: string } | null;
       if (state?.v === 1 && typeof state.idx === 'number') this.saveIndex(state.idx);
       const moved = this.current() ?? {
-        path: window.location.pathname + window.location.search,
+        path: pagePath() + window.location.search,
         placeKey: '',
         label: '',
         timestamp: Date.now(),
@@ -45,7 +46,7 @@ export class WebHistory implements NavHistory {
     const newIdx = stack.length - 1;
     const state = { v: 1, idx: newIdx, placeKey: entry.placeKey, label: entry.label, anchor: entry.anchor };
 
-    window.history.pushState(state, '', entry.path);
+    window.history.pushState(state, '', historyAddress(entry.path));
     this.saveStack(stack);
     this.saveIndex(newIdx);
     this.listeners.forEach(l => l(withTimestamp));
@@ -67,7 +68,7 @@ export class WebHistory implements NavHistory {
 
     const state = { v: 1, idx: currentIdx >= 0 ? currentIdx : 0, placeKey: entry.placeKey, label: entry.label, anchor };
 
-    window.history.replaceState(state, '', entry.path);
+    window.history.replaceState(state, '', historyAddress(entry.path));
     this.saveStack(stack);
     this.listeners.forEach(l => l(withTimestamp));
   }
@@ -80,7 +81,7 @@ export class WebHistory implements NavHistory {
     const next: HistoryEntry = { ...cur, anchor, timestamp: Date.now() };
     stack.push(next);
     const newIdx = stack.length - 1;
-    window.history.pushState({ v: 1, idx: newIdx, placeKey, label: next.label, anchor }, '', next.path);
+    window.history.pushState({ v: 1, idx: newIdx, placeKey, label: next.label, anchor }, '', historyAddress(next.path));
     this.saveStack(stack);
     this.saveIndex(newIdx);
   }
@@ -127,7 +128,7 @@ export class WebHistory implements NavHistory {
     const state = window.history.state as { v?: number; placeKey?: string; label?: string; anchor?: string } | null;
     if (state?.v === 1 && state.placeKey) {
       return {
-        path: window.location.pathname + window.location.search,
+        path: pagePath() + window.location.search,
         placeKey: state.placeKey,
         label: state.label ?? 'Unknown',
         ...(state.anchor ? { anchor: state.anchor } : {}),

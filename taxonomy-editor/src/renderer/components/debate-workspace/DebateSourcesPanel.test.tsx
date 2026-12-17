@@ -92,3 +92,71 @@ describe('Sources item in More at zero (Design p/14#634)', () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 });
+
+describe('t/2384: sources recovered from markdown links, and the verdict per row', () => {
+  const linked = {
+    transcript: [
+      { id: 'e1', speaker: 'accelerationist', type: 'statement', timestamp: 't', content: 'As [Frontier AI Auditing](https://example.org/a) says, and [Other Paper](https://example.org/b).' },
+      { id: 'e2', speaker: 'safetyist', type: 'statement', timestamp: 't', content: 'Again [Frontier AI Auditing](https://example.org/a).' },
+    ] as TranscriptEntry[],
+  };
+  it('a debate with no evidence stage lists the sources its statements link, one per URL, with camps and counts', () => {
+    const s = sourcesOfDebate(linked);
+    expect(s.offeredTotal).toBe(0);
+    expect(s.cited.map(c => [c.doc.title, c.doc.url, c.statements, c.camps])).toEqual([
+      ['Frontier AI Auditing', 'https://example.org/a', 2, ['accelerationist', 'safetyist']],
+      ['Other Paper', 'https://example.org/b', 1, ['accelerationist']],
+    ]);
+  });
+  it('the panel then says sources named without a link are not listed, and has no "of m offered"', () => {
+    wide.value = true;
+    renderWithTopic(<DebateSourcesPanel sources={sourcesOfDebate(linked)} showCamps onClose={vi.fn()} />);
+    expect(screen.getByText('2 cited')).toBeTruthy();
+    expect(screen.getByText('Sources named without a link are not listed here.')).toBeTruthy();
+  });
+  const fc = (id: string, target: string, verdict?: string) => ({ id, speaker: 'safetyist', type: 'fact-check', timestamp: 't', content: '', metadata: { fact_check: { verdict, target_an_id: target } } }) as unknown as TranscriptEntry;
+  const withCards = (cards: TranscriptEntry[]) => ({
+    ...linked,
+    transcript: [...linked.transcript, ...cards],
+    argument_network: { nodes: [{ id: 'AN-1', source_entry_id: 'e1' }, { id: 'AN-2', source_entry_id: 'e2' }, { id: 'AN-9', source_entry_id: 'e-none' }] },
+  });
+  it('the row carries the WORST verdict of the cards on the statements citing it; a pending card never hides a finished one', () => {
+    const s = sourcesOfDebate(withCards([fc('f1', 'AN-1', 'supported'), fc('f2', 'AN-2', 'disputed'), fc('f3', 'AN-1', undefined)]));
+    const a = s.cited.find(c => c.doc.title === 'Frontier AI Auditing')!;
+    expect([a.verdict, a.verdictCards]).toEqual(['disputed', 3]);
+    const b = s.cited.find(c => c.doc.title === 'Other Paper')!; // only e1 cites it: cards on e1 are supported + pending
+    expect([b.verdict, b.verdictCards]).toEqual(['supported', 2]);
+  });
+  it('only a pending card: CHECKING; a card on an unrelated claim, or none: no verdict', () => {
+    expect(sourcesOfDebate(withCards([fc('f1', 'AN-2', undefined)])).cited.find(c => c.doc.title === 'Other Paper')!.verdict).toBeNull();
+    expect(sourcesOfDebate(withCards([fc('f1', 'AN-1', undefined)])).cited.find(c => c.doc.title === 'Other Paper')!.verdict).toBe('pending');
+    expect(sourcesOfDebate(withCards([fc('f1', 'AN-9', 'false')])).cited[0].verdict).toBeNull();
+    expect(sourcesOfDebate(linked).cited[0].verdict).toBeNull();
+  });
+  it("renders the card's own words, only for the research audience, with a title that says what it covers", () => {
+    wide.value = true;
+    const src = sourcesOfDebate(withCards([fc('f1', 'AN-1', 'partially_accurate'), fc('f2', 'AN-2', 'supported')]));
+    const { unmount } = renderWithTopic(<DebateSourcesPanel sources={src} showCamps onClose={vi.fn()} />);
+    const pills = screen.getAllByText('PARTLY ACCURATE');
+    expect(pills.length).toBeGreaterThan(0);
+    // The disclaimer is VISIBLE text in the row (keyboard and touch cannot read a title): what the pill covers, and how many cards it summarises.
+    expect(pills[0].parentElement!.textContent).toBe('Fact-checks on statements citing it: PARTLY ACCURATE (worst of 2)');
+    unmount();
+    renderWithTopic(<DebateSourcesPanel sources={src} showCamps={false} onClose={vi.fn()} />);
+    expect(screen.queryByText('PARTLY ACCURATE')).toBeNull();
+  });
+});
+
+describe('VerdictNote wording (Design p/14#640)', () => {
+  it('one card is singular with no count; several say worst of N; pending reads CHECKING', async () => {
+    const { VerdictNote } = await import('./DebateSourcesPanel');
+    const one = renderWithTopic(<VerdictNote verdict="disputed" cards={1} />);
+    expect(one.container.textContent).toBe('Fact-check on the statement citing it: DISPUTED');
+    one.unmount();
+    const three = renderWithTopic(<VerdictNote verdict="disputed" cards={3} />);
+    expect(three.container.textContent).toBe('Fact-checks on statements citing it: DISPUTED (worst of 3)');
+    three.unmount();
+    const pending = renderWithTopic(<VerdictNote verdict="pending" cards={2} />);
+    expect(pending.container.textContent).toContain('CHECKING');
+  });
+});

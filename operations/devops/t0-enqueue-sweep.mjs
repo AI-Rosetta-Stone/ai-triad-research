@@ -158,6 +158,35 @@ export function queueRemovalHold(queueEvents, pushedMs) {
 }
 
 /**
+ * PURE (t/2405, TL p/9#2042). The DISARM still holding this PR out of the queue, or null. #7749 was disarmed by its owner (disarm-pr.mjs) on the TL's hold; with no label on it, the sweep saw
+ * an approved, green PR and enqueued it 21 minutes later. `autoMergeEvents` are the PR's AutoMergeEnabled/AutoMergeDisabled timeline events, oldest first. Only the LAST one counts:
+ *   - an AutoMergeDisabled by a PERSON (disarm-pr.mjs, or the button) holds, until a later AutoMergeEnabled (an explicit re-arm: enqueue-pr.mjs) or a push after it (the author delivered a new head);
+ *   - an AutoMergeDisabled by a bot (the sweeps' own disarm-then-enqueue, the merge queue) never holds: the sweeps disarm on purpose, and a PR left unarmed after a refusal must be picked up again once a
+ *     person clears the refusal.
+ * An unparsable time holds (fails closed); an unknown push time counts as no push. Returns { disabledAt, actor, reason } or null.
+ */
+export function autoMergeDisarmHold(autoMergeEvents, pushedMs) {
+  const last = (autoMergeEvents ?? []).at(-1);
+  if (!last || last.type !== 'AutoMergeDisabledEvent') return null;
+  const actor = String(last.actor ?? '').replace(/\[bot\]$/i, '');
+  if (!actor || /^ai-triad-dependabot-merge$|^github-merge-queue$|^dependabot$|^github-actions$/i.test(actor)) return null;
+  const at = Date.parse(last.createdAt ?? '');
+  if (!Number.isNaN(at) && pushedMs != null && pushedMs > at) return null;
+  return { disabledAt: last.createdAt, actor: last.actor, reason: last.reason ?? 'unknown' };
+}
+
+/**
+ * PURE (t/2405). One search node's auto-merge timeline (AutoMergeEnabled / AutoMergeDisabled) as autoMergeEvents, oldest first, from the SAME timeline read as queueEventsOf. Kept apart from queueEvents on
+ * purpose: queueRemovalHold looks at the LAST queue event, which a mixed list would break. null when the timeline was not read (never []), as for queueEventsOf.
+ */
+export function autoMergeEventsOf(node) {
+  const nodes = node?.timelineItems?.nodes;
+  if (!Array.isArray(nodes)) return null;
+  return nodes.filter((e) => e.__typename === 'AutoMergeEnabledEvent' || e.__typename === 'AutoMergeDisabledEvent')
+    .map((e) => ({ type: e.__typename, createdAt: e.createdAt, reason: e.reason ?? null, actor: e.actor?.login ?? null }));
+}
+
+/**
  * PURE (t/2096). One search node's merge-queue timeline as queueEvents, oldest first. A timeline that did not come back (no
  * `timelineItems.nodes` array) is null, which the sweeps skip with a WARN; it is NEVER [] (an empty list reads as 'clear', the
  * #6822 failure mode). A real, empty timeline is [].
@@ -165,7 +194,8 @@ export function queueRemovalHold(queueEvents, pushedMs) {
 export function queueEventsOf(node) {
   const nodes = node?.timelineItems?.nodes;
   if (!Array.isArray(nodes)) return null;
-  return nodes.map((e) => ({ type: e.__typename, createdAt: e.createdAt, reason: e.reason ?? null, actor: e.actor?.login ?? null }));
+  return nodes.filter((e) => e.__typename === 'AddedToMergeQueueEvent' || e.__typename === 'RemovedFromMergeQueueEvent')
+    .map((e) => ({ type: e.__typename, createdAt: e.createdAt, reason: e.reason ?? null, actor: e.actor?.login ?? null }));
 }
 
 /**
@@ -215,6 +245,9 @@ export function sharedSkipReason(pr, { declares, tierName, afterConflict = null 
     reason = hold.kind === 'dequeued'
       ? `WARN: manually dequeued by ${hold.actor} at ${hold.removedAt} and nothing pushed since (push a new head, or enqueue it by hand, to release it)`
       : `WARN: removed from the merge queue by ${hold.actor} (${hold.reason}) at ${hold.removedAt} and nothing pushed since (verdict=ejected; the same head would fail the same way: push a new head, or enqueue it by hand, to release it)`;
+  }
+  else if ((hold = autoMergeDisarmHold(pr.autoMergeEvents, headPushedAt(pr.contexts)))) {
+    reason = `WARN: auto-merge was disarmed by ${hold.actor} at ${hold.disabledAt} (${hold.reason}) and nothing pushed since (a disarm is a hold: re-arm it with enqueue-pr.mjs, or push a new head, to release it)`;
   }
   else if (pr.mergeStateStatus === 'DIRTY') reason = 'merge conflict';
   // A sweep's own rule that must run at this point in the order (T0: the t/309 re-pin re-check).
@@ -380,14 +413,18 @@ const CONTEXT_FIELDS = '... on CheckRun{name status conclusion startedAt checkSu
 
 // Exported for t1-enqueue-sweep.mjs (t/73); `headRefName` is read only by the T1 self-approval check.
 export function listOpenPRs(repo) {
+  // t/2405: the timeline mixes queue events and auto-merge events and only the LAST of each kind counts, so `last:30` (was 10 for queue events alone): a PR would need more than 30 arm, disarm,
+  // queue and dequeue events AFTER its last queue event to push that event out; the normal count is under 10. A PR that did overflow reads as 'clear' of queue history, the same as a PR with none.
   const query = `query($q:String!,$cursor:String){search(query:$q,type:ISSUE,first:${SEARCH_PAGE_SIZE},after:$cursor){
     pageInfo{hasNextPage endCursor}
     nodes{... on PullRequest{
       number body headRefOid headRefName baseRefName isDraft isInMergeQueue mergeStateStatus isCrossRepository
       author{login} labels(first:30){nodes{name}} autoMergeRequest{enabledAt}
-      timelineItems(last:10,itemTypes:[ADDED_TO_MERGE_QUEUE_EVENT,REMOVED_FROM_MERGE_QUEUE_EVENT]){nodes{
+      timelineItems(last:30,itemTypes:[ADDED_TO_MERGE_QUEUE_EVENT,REMOVED_FROM_MERGE_QUEUE_EVENT,AUTO_MERGE_ENABLED_EVENT,AUTO_MERGE_DISABLED_EVENT]){nodes{
         __typename ... on RemovedFromMergeQueueEvent{createdAt reason actor{login}}
-        ... on AddedToMergeQueueEvent{createdAt actor{login}}}}
+        ... on AddedToMergeQueueEvent{createdAt actor{login}}
+        ... on AutoMergeEnabledEvent{createdAt actor{login}}
+        ... on AutoMergeDisabledEvent{createdAt reason actor{login}}}}
       commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){pageInfo{hasNextPage endCursor} nodes{
         ${CONTEXT_FIELDS}}}}}}}
       files(first:100){pageInfo{hasNextPage} nodes{path}}
@@ -416,6 +453,7 @@ export function listOpenPRs(repo) {
           body: c.body, login: c.author?.login ?? null, createdAt: c.createdAt, updatedAt: c.lastEditedAt ?? null,
         })),
         queueEvents: queueEventsOf(n),
+        autoMergeEvents: autoMergeEventsOf(n),
         contexts: allContextsFor(repo, n.number, n.commits.nodes[0]?.commit.statusCheckRollup?.contexts, CONTEXT_FIELDS),
       });
     }

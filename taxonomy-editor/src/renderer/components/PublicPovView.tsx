@@ -19,7 +19,7 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { POV_META, povKeyFromNodeId } from '@lib/electron-shared/povMeta';
 import { withClientBuild } from '../bridge/clientBuild';
 import './PublicPovView.css';
-import { pageAddress } from '../lib/siteAddress';
+import { pageAddress, pagePath } from '../lib/siteAddress';
 
 /**
  * Public projection of a single POV node — MUST mirror the server-side
@@ -56,7 +56,7 @@ export function PublicPovView() {
   const [state, setState] = useState<LoadState>({ status: 'loading' });
 
   useEffect(() => {
-    const nodeId = nodeIdFromSharePath(window.location.pathname);
+    const nodeId = nodeIdFromSharePath(pagePath());
     // v1 is POV-only (t/1787 scope): reject non-POV ids (situations/policy/etc.).
     const povKey = nodeId ? povKeyFromNodeId(nodeId) : undefined;
     if (!nodeId || !povKey || povKey === 'situations') {

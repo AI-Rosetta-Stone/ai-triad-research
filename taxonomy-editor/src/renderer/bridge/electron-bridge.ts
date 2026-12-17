@@ -150,6 +150,7 @@ export const api: AppAPI = {
   // t/4335: ElectronMain's IPC handler is tracked separately (t/4342) and not installed yet.
   // Reject loudly (not an empty-but-valid fallback) — an empty Sources tab would otherwise
   // look like "no sources" instead of "transport missing" (Rosetta review, p/528#145).
+  getSourceCard: (docId) => window.electronAPI.getSourceCard(docId),
   getNodeSources: (nodeId) => window.electronAPI.getNodeSources
     ? window.electronAPI.getNodeSources(nodeId)
     : Promise.reject(new ActionableError({
