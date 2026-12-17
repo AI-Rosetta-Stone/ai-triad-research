@@ -50,6 +50,15 @@ Describe 'camp facts from the manifest (t/1973 slice 26)' -Tag 'unit' {
             Get-TopicCampAnsi -Key '' | Should -BeExactly $PSStyle.Foreground.BrightBlack
         }
     }
+    It 'Get-CypherLabelSuffix quotes a label in backticks and doubles a backtick inside it (Export-TaxonomyToGraph; Quality t/1973 slice 26)' {
+        InModuleScope AITriad {
+            $bt = [string][char]96
+            Get-CypherLabelSuffix -Label 'Accelerationist' | Should -BeExactly (':' + $bt + 'Accelerationist' + $bt)
+            Get-CypherLabelSuffix -Label 'Red Camp' | Should -BeExactly (':' + $bt + 'Red Camp' + $bt)
+            Get-CypherLabelSuffix -Label ('a' + $bt + 'b}') | Should -BeExactly (':' + $bt + 'a' + $bt + $bt + 'b}' + $bt)
+            Get-CypherLabelSuffix -Label ($bt + $bt) | Should -BeExactly (':' + $bt + $bt + $bt + $bt + $bt + $bt)
+        }
+    }
     It 'a renamed topic: its camps and colours are used, the old key is grey, a malformed colour is grey' {
         Mock Get-TopicNodePrefixMap -ModuleName AITriad {
             @{ PovByGlob = [ordered]@{}; PrefixByPov = @{}; CampKeys = @('red', 'blue'); CampPrefixes = @('rd', 'bl')

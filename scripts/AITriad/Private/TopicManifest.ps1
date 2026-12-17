@@ -265,6 +265,19 @@ function Get-TopicCampFact {
     return $null
 }
 
+function Get-CypherLabelSuffix {
+    <#
+    .SYNOPSIS
+        The Cypher node-label suffix for one graph label: a colon, then the label in backticks with any backtick inside it doubled (t/1973 slice 26).
+    .DESCRIPTION
+        A manifest label is free text (it may hold a space, a brace or a backtick), so it is always quoted; the AI pack's labels (Accelerationist, ...) give the same graph label as unquoted.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Label)
+    return ":``$($Label -replace '`', '``')``"
+}
+
 function Get-TopicCampAnsi {
     <#
     .SYNOPSIS

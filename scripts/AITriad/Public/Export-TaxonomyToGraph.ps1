@@ -191,7 +191,7 @@ function Export-TaxonomyToGraph {
             # and Skeptic are equal to the AI pack's labels; 'Situations' is the platform's own word for the reserved bucket.
             $CampFact = Get-TopicCampFact -Key $PovKey
             $PovLabel = if ($PovKey -ceq 'situations') { 'Situations' } elseif ($CampFact -and $CampFact.Label) { $CampFact.Label } else { $PovKey }
-            $Query += ", n:``$($PovLabel -replace '`', '``')``"
+            $Query += ", n$(Get-CypherLabelSuffix -Label $PovLabel)"
 
             $null = Invoke-Cypher -Query $Query -Parameters $Props
             $NodeCount++
