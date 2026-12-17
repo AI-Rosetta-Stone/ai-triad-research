@@ -53,12 +53,12 @@ export const SiteTopicSchema = z.strictObject({
   /** Absent means false, applied here so that no consumer picks its own default: a forgotten field never opens a topic to anonymous reading (PA, p/476#73). */
   anonymousReading: z.boolean().default(false),
   /**
-   * Whether this topic's own embeddings file must exist for the topic to report ready (t/2357, PA p/476#86). Absent means 'required', applied here like `anonymousReading`,
-   * so a forgotten field never lets an established topic that lost its file report ready. A new pack with no embeddings file yet is marked 'optional' by the operator, in
-   * this deployment list: the server cannot tell the two cases apart from the pack, and the pack manifest has no field for it (it is deployment configuration).
-   * T0 exemption: the field has no reader yet when it lands; TaxonomyServer's readiness check reads it next.
+   * Whether this topic's DERIVED files must exist for the topic to report ready: the embeddings file plus the dictionary, entities, organizations and edges files (t/2420,
+   * renamed from `embeddings`, t/2357; TL ruling t/2418#5; no alias, nothing deployed used the old name, and `strictObject` now refuses it). Absent means 'required', applied
+   * here like `anonymousReading`, so a forgotten field never lets an established topic that lost a file report ready. A new pack that has not produced them yet is marked
+   * 'optional' by the operator, in this deployment list: the server cannot tell the two cases apart from the pack, and the pack manifest has no field for it (it is deployment configuration).
    */
-  embeddings: z.enum(['required', 'optional']).default('required'),
+  derived: z.enum(['required', 'optional']).default('required'),
 });
 export type SiteTopic = z.infer<typeof SiteTopicSchema>;
 
