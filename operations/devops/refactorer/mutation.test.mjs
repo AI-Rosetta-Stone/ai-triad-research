@@ -451,3 +451,23 @@ test('t/2406: runMutation starts by restoring a killed run\'s mutant from the jo
     assert.deepEqual(fs.readdirSync(jdir), [], 'the journal is empty again after the run');
   } finally { f.done(); }
 });
+
+test('t/2416: the cap counts the BASE run (a 5 s base run with a 4 s cap runs no mutant: UNKNOWN), and an uncapped run logs the start line and one line per mutant', needEslint, async () => {
+  const f = fixture();
+  try {
+    let clock = 0;
+    let calls = 0;
+    const slowBase = async (cmd, o) => { const r = await runShell(cmd, o); if (++calls === 1) clock += 5000; return r; };
+    const res = await go(f.r, PACKET, { run: slowBase, now: () => clock, capMs: 4000 });
+    assert.equal(res.unknown, true, 'the base run alone used the cap');
+    assert.match(res.line, /\(0 of \d+ mutants run inside the/);
+
+    const lines = [];
+    const ok = await go(f.r, PACKET, { log: (l) => lines.push(l) });
+    assert.match(lines[0], /^mutation: \d+ mutants of \d+ sites, base run \d+ s, cap \d+ s from the start of the base run \(expected end at most \d{4}-/);
+    const perMutant = lines.filter((l) => /^mutant \d+\/\d+ #\S+ \S+ line \d+: (KILLED|SURVIVED|INVALID) in \d+ s \(elapsed \d+ s of \d+ s cap\)$/.test(l));
+    assert.equal(perMutant.length, lines.length - 1, 'every line after the start line is one mutant');
+    assert.ok(perMutant.length >= 1);
+    assert.equal(ok.unknown, false);
+  } finally { f.done(); }
+});

@@ -252,7 +252,7 @@ export function outputTail(out, lines = 40, maxChars = 4000) {
  * { pass, unknown, line, detail[] }: pass false with unknown false is UNDEFENDED; unknown true means the run ran out of time (no percentage guessed).
  * Throws an actionable error when the check cannot run at all (the file differs from HEAD, the unmutated tests fail, the command cannot start).
  */
-export async function runMutation(packet, { repoRoot, run, timeoutMs, capMs, measureOpts = {}, assertFits = () => {}, now = Date.now, exhaustiveMax = EXHAUSTIVE_MAX, safeWrite = {} }) {
+export async function runMutation(packet, { repoRoot, run, timeoutMs, capMs, measureOpts = {}, assertFits = () => {}, now = Date.now, exhaustiveMax = EXHAUSTIVE_MAX, safeWrite = {}, log = () => {} }) {
   // t/2362: `safeWrite` is passed to safe-mutant-write.mjs ({ assertWorktree, env }; tests inject a stand-in for the linked-worktree guard because their scratch repos are main working trees).
   // The default is the real guard: the root must be a linked worktree, and the packet's file must resolve (links followed) INSIDE it, outside every PSModulePath entry and any node_modules.
   const here = `Run the mutation check for packet ${packet.id}`;
@@ -300,15 +300,19 @@ export async function runMutation(packet, { repoRoot, run, timeoutMs, capMs, mea
   // PowerShell: ONE pwsh run judges every mutant with the real parser (a pwsh start per mutant would dominate the run); TS parses per mutant below.
   const psErrors = ps ? psParseErrorCounts(mutants.map((m) => applyMutant(source, m)), psScratch) : null;
   const results = [];
-  const started = now();
+  // t/2416: the cap counts the BASE run too (it is wall time the caller waits), so the budget the caller reads is the budget it gets.
+  const started = t0;
+  log(`mutation: ${mutants.length} mutants of ${totalSites} sites, base run ${Math.round(baseMs / 1000)} s, cap ${Math.round(capMs / 1000)} s from the start of the base run (expected end at most ${new Date(started + capMs).toISOString()} plus one in-flight mutant of up to ${Math.round(timeoutMs / 1000)} s)`);
   let unknownAfter = null;
   for (const [mi, m] of mutants.entries()) {
     if (now() - started > capMs) { unknownAfter = results.length; break; }
+    const mutantStart = now();
+    const noteMutant = () => { const r = results[results.length - 1]; log(`mutant ${mi + 1}/${mutants.length} #${m.id} ${m.op} line ${m.line}: ${r.status} in ${Math.round((now() - mutantStart) / 1000)} s (elapsed ${Math.round((now() - started) / 1000)} s of ${Math.round(capMs / 1000)} s cap)`); };
     const mutated = applyMutant(source, m);
     let parses = true;
     if (ps) parses = psErrors[mi] === 0;
     else { try { await parseTs(repoRoot, packet.file, mutated, measureOpts); } catch { parses = false; } }
-    if (!parses) { results.push({ ...m, status: 'INVALID', first: null }); continue; }
+    if (!parses) { results.push({ ...m, status: 'INVALID', first: null }); noteMutant(); continue; }
     let r;
     try {
       // withMutant reads the original bytes, writes the mutant, awaits the run, and ALWAYS restores those bytes to the SAME real path (a restore to another path refuses).
@@ -324,6 +328,7 @@ export async function runMutation(packet, { repoRoot, run, timeoutMs, capMs, mea
     if (r.timedOut) results.push({ ...m, status: 'KILLED', first: 'timeout (the unmutated run finished inside the same timeout)' });
     else if (r.status === 0) results.push({ ...m, status: 'SURVIVED', first: null });
     else results.push({ ...m, status: 'KILLED', first: firstFailingTest(r.out) });
+    noteMutant();
   }
   const detail = results.map((r) => `  #${r.id} ${r.op} line ${r.line} ${r.status}${r.first ? ` (${r.first})` : ''}`);
   if (unknownAfter !== null) {
