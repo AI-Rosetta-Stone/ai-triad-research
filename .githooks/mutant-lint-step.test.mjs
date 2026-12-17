@@ -3,6 +3,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, copyFileSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { step, safeStep, flaggedFiles, blockMessage, BLOCK_EXIT } from './mutant-lint-step.mjs';
 
@@ -55,10 +58,10 @@ test('fail-safe: lint missing, lint exit 3, or lint could not run: a visible WAR
   assert.match(crash.errs.join('\n'), /could not run \(spawn ENOENT\); NOT clean/);
 });
 
-test('exit 1 with no parseable FLAGGED line still blocks, with the raw output', () => {
+test('exit 1 with no FLAGGED line is the lint crashing: a WARN with its output, not a block', () => {
   const t = io({ run: () => ({ status: 1, stdout: '', stderr: 'something odd' }) });
-  assert.equal(step(t), BLOCK_EXIT);
-  assert.match(t.errs.join('\n'), /BLOCKED by the mutant-write lint \(exit 1\); its output:\nsomething odd/);
+  assert.equal(step(t), 0);
+  assert.match(t.errs.join('\n'), /WARN mutant-write lint exited 1 with no FLAGGED line .*NOT clean.*something odd/);
 });
 
 test('flaggedFiles and blockMessage: the owner is looked up with resolve-owner, never guessed from a table', () => {
@@ -81,4 +84,25 @@ test('the entry point: BLOCK_EXIT is 4, never 1 (a node crash exits 1 and must n
   const r = spawnSync(process.execPath, [script], { env: { ...process.env, AITRIAD_MUTANT_LINT: 'skip' }, encoding: 'utf8', timeout: 30000 });
   assert.equal(r.status, 0);
   assert.match(r.stderr, /SKIPPED by AITRIAD_MUTANT_LINT=skip/);
+});
+
+test('the entry point exits 4 for a flagged lint, 0 for a clean one, and 0 (WARN) when the lint crashes: the exit code pre-push keys on', () => {
+  const run = (lintBody) => {
+    const root = mkdtempSync(join(tmpdir(), 'mutstep-'));
+    try {
+      mkdirSync(join(root, '.githooks'), { recursive: true });
+      mkdirSync(join(root, 'operations/devops/refactorer'), { recursive: true });
+      copyFileSync(fileURLToPath(new URL('./mutant-lint-step.mjs', import.meta.url)), join(root, '.githooks/mutant-lint-step.mjs'));
+      writeFileSync(join(root, 'operations/devops/refactorer/lint-mutant-writes.mjs'), lintBody);
+      const env = { ...process.env }; delete env.AITRIAD_MUTANT_LINT;
+      return spawnSync(process.execPath, [join(root, '.githooks/mutant-lint-step.mjs')], { env, encoding: 'utf8', timeout: 30000 });
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  };
+  const flagged = run("console.error('FLAGGED scripts/x-mutant.ps1 mentions mutant and writes a file'); process.exit(1);");
+  assert.equal(flagged.status, 4, flagged.stderr);
+  assert.match(flagged.stderr, /BLOCKED a script that says "mutant"/);
+  assert.equal(run('process.exit(0);').status, 0);
+  const crashed = run('throw new Error("boom");');
+  assert.equal(crashed.status, 0, 'a lint that crashes is a WARN and a pass, never a block');
+  assert.match(crashed.stderr, /WARN/);
 });

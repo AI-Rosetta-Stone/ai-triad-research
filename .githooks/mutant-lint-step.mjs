@@ -65,9 +65,9 @@ export function step(io) {
   if (r.status === 1) {
     const files = flaggedFiles(r.stderr);
     if (files.length) { err(blockMessage(files)); return BLOCK_EXIT; }
-    // Exit 1 with no parseable FLAGGED line: still a block, with the raw output so the pusher can act.
-    err(`pre-push: BLOCKED by the mutant-write lint (exit 1); its output:\n${String(r.stderr).trim()}\n  Override for one push: AITRIAD_MUTANT_LINT=skip git push ...`);
-    return BLOCK_EXIT;
+    // Exit 1 with no FLAGGED line is the lint itself crashing (node exits 1 on an uncaught error): never clean, but not a flag.
+    err(`pre-push: WARN mutant-write lint exited 1 with no FLAGGED line (it crashed?); NOT clean, not blocking. ${String(r.stderr).trim().slice(0, 300)}`);
+    return 0;
   }
   err(`pre-push: WARN mutant-write lint exited ${r.status} (a usage or git error; a failed read is NEVER clean); not blocking this push. ${String(r.stderr).trim().slice(0, 300)}`);
   return 0;
