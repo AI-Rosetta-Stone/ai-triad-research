@@ -628,3 +628,8 @@ test('t/2405: the listing reads the last 30 timeline events of the four kinds th
   assert.ok(src.includes('timelineItems(last:30,itemTypes:[ADDED_TO_MERGE_QUEUE_EVENT,REMOVED_FROM_MERGE_QUEUE_EVENT,AUTO_MERGE_ENABLED_EVENT,AUTO_MERGE_DISABLED_EVENT])'));
   assert.ok(src.includes('... on AutoMergeDisabledEvent{createdAt reason actor{login}}') && src.includes('... on AutoMergeEnabledEvent{createdAt actor{login}}'));
 });
+test('t/2405: a push at the SAME instant as the disarm does not release it (only a strictly later push does)', () => {
+  const at = Date.parse(minsAgo(25));
+  assert.notEqual(autoMergeDisarmHold([dis(25)], at), null);
+  assert.equal(autoMergeDisarmHold([dis(25)], at + 1), null);
+});
