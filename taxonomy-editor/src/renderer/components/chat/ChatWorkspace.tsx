@@ -31,7 +31,7 @@ import { ThinkingIndicator, MessageBubble, StreamingBubble } from '../shared/Cha
 import { useFlag } from '../../hooks/useFeatureFlags';
 import { UrlContextChip } from './UrlContextChip';
 import { MarkdownOl, MarkdownP, MarkdownHeading } from './markdownBlocks';
-import { HowPanel } from '../shared/HowPanel';
+import { HowPanel, type HowMethodsLink } from '../shared/HowPanel';
 import { BdiGroundingView } from '../debate-workspace/TaxonomyRefs';
 import './ChatWorkspace.css';
 
@@ -45,9 +45,9 @@ function speakerLabel(speaker: string): string {
 }
 
 // t/4824: links to the Chat tool's methods docs (t/4825 — placeholder content, PR #4461, merged).
-export const CHAT_HOW_METHODS_LINKS = [
-  { label: 'Theory of Success', url: 'https://github.com/AI-Rosetta-Stone/ai-triad-research/blob/main/docs/ux/chat-tool-theory-of-success.md' },
-  { label: 'Theory of Operations', url: 'https://github.com/AI-Rosetta-Stone/ai-triad-research/blob/main/docs/ux/chat-tool-theory-of-operations.md' },
+export const CHAT_HOW_METHODS_LINKS: HowMethodsLink[] = [
+  { label: 'Theory of Success', docPath: 'docs/ux/chat-tool-theory-of-success.md' },
+  { label: 'Theory of Operations', docPath: 'docs/ux/chat-tool-theory-of-operations.md' },
 ];
 
 // ── Taxonomy ref pills ───────────────────────────────────
