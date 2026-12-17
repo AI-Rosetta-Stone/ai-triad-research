@@ -4,6 +4,7 @@
 // t/2409 (TL p/9#2050): the landed-detached rule of the daily worktree sweep. Pure arms by table, then sweep() with a scripted git (never a real repository).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import path from 'node:path';
 import { evaluateWorktree, sweep, prAtHeadFn, cliOptions, isWipTree, loadKeepList, main, KEEP_FILE, MAX_REMOVALS, DAY_MS } from './sweep-idle-worktrees.mjs';
 
 const NOW = Date.UTC(2026, 11, 17, 12, 0, 0);
@@ -216,9 +217,11 @@ test('loadKeepList: a valid file, and every invalid shape is an error (never an 
 });
 
 test('the committed worktree-keep.json is valid and seeds main-tools, tech-lead and qtl-review', () => {
-  const k = loadKeepList(KEEP_FILE, 'C:/x');
+  const root = path.resolve('keep-root');
+  const k = loadKeepList(KEEP_FILE, root);
   assert.equal(k.error, undefined);
-  for (const n of ['main-tools', 'tech-lead', 'qtl-review', 'lead-tools', 'lead-review']) assert.ok(k.paths.has(`c:/x/.worktrees/${n}`), n);
+  const key = (p) => path.resolve(root, p).split(path.sep).join('/').replace(/\/+$/, '').toLowerCase();
+  for (const n of ['main-tools', 'tech-lead', 'qtl-review', 'lead-tools', 'lead-review']) assert.ok(k.paths.has(key(`.worktrees/${n}`)), n);
 });
 
 test('sweep: a kept tree (by file or by marker) is skipped by the landed rules AND the idle rule, with the WARN; a tree not kept still goes', async () => {
