@@ -81,6 +81,36 @@
       "path": ".worktrees/t2186b",
       "owner": "DeployAzure",
       "why": "holds PR #7766 (open); p/272#32"
+    },
+    {
+      "path": "C:/rs/t10",
+      "owner": "Rosetta Stone",
+      "why": "reusable renderer-train worktree (switched to a new branch from origin/main per ticket); p/345#62"
+    },
+    {
+      "path": "C:/rs/t11",
+      "owner": "Rosetta Stone",
+      "why": "reusable renderer-train worktree; p/345#62"
+    },
+    {
+      "path": ".worktrees/enq1",
+      "owner": "TaxonomyServer",
+      "why": "detached on purpose: the pinned-enqueue checkout; p/261#34"
+    },
+    {
+      "path": ".worktrees/t1529",
+      "owner": "TaxonomyServer",
+      "why": "working worktree with unpushed local branches; p/261#34"
+    },
+    {
+      "path": ".worktrees/t1557",
+      "owner": "TaxonomyServer",
+      "why": "working worktree with unpushed local branches; p/261#34"
+    },
+    {
+      "path": "C:/Users/jsnov/repos/ai-triad-data-t2247",
+      "owner": "TaxonomyServer",
+      "why": "data-repo worktree for the pre-push hook (another repo; listed so no future sweep of it touches it); p/261#34"
     }
   ]
 }
