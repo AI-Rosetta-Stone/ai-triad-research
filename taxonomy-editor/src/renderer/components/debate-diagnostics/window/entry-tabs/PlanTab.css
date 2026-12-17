@@ -194,17 +194,6 @@
   color: var(--text-muted);
 }
 
-.plan-anchor-btn {
-  background: none;
-  border: none;
-  padding: 0;
-  cursor: pointer;
-  color: var(--focus-ring);
-  text-decoration: underline;
-  font-family: monospace;
-  font-size: var(--text-2xs);
-}
-
 .plan-sketch {
   font-size: 0.72rem;
   padding: 6px;

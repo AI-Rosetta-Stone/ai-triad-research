@@ -3,13 +3,17 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { ReactElement } from 'react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { createElement, Fragment, type ReactElement } from 'react';
 import {
   debatePhaseToStatusToken,
   debateSafeTitle,
   debateSecondaryLine,
   filterDebateRows,
   formatDebateDate,
+  debateDateParts,
+  renderDebateDate,
   renderDebateBadges,
   buildDebateLibraryConfig,
   renderDebateCamps,
@@ -249,5 +253,39 @@ describe('canSubmitToCommunity (t/2467)', () => {
     expect(cfg.canSubmitToCommunity?.(row({}) as never)).toBe(true);
     expect(cfg.canSubmitToCommunity?.(row({ copied_from_community: 'c1' }) as never)).toBe(false);
     expect(cfg.canSubmitToCommunity?.(row({ community: true }) as never)).toBe(false);
+  });
+});
+
+// t/2455 (Design t/2455#2): the Date cell is two lines (date over time), one line on phone.
+describe('debateDateParts and renderDebateDate (t/2455)', () => {
+  const NOW = new Date('2026-12-17T12:00:00Z');
+  it('the year is added to the date only when it is not the current year; the time has no leading zero', () => {
+    const cur = debateDateParts('2026-12-10T19:53:00', NOW);
+    expect(cur.day).toMatch(/^[A-Za-z]{3}\s+\d{1,2}$/);
+    expect(cur.day).not.toContain('2026');
+    expect(cur.time).toMatch(/^\d{1,2}:53/);
+    expect(cur.time.startsWith('0')).toBe(false);
+    const old = debateDateParts('2025-12-10T19:53:00', NOW);
+    expect(old.day).toContain('2025');
+    expect(old.full).toContain('2025');
+  });
+
+  it('the cell is the date over the time (two spans), titled with the full local date and time; a missing date is the dash', () => {
+    const box = document.createElement('div');
+    box.innerHTML = renderToStaticMarkup(createElement(Fragment, null, renderDebateDate('2026-12-10T19:53:00')));
+    const cell = box.querySelector('.debate-lib-date')!;
+    expect(cell.querySelector('.debate-lib-date-day')?.textContent).toBeTruthy();
+    expect(cell.querySelector('.debate-lib-date-time')?.textContent).toMatch(/\d{1,2}:53/);
+    expect(cell.getAttribute('title')).toMatch(/2026/);
+    const empty = document.createElement('div');
+    empty.innerHTML = renderToStaticMarkup(createElement(Fragment, null, renderDebateDate(undefined)));
+    expect(empty.querySelector('.lib-empty-value')).not.toBeNull();
+  });
+
+  it('the Date column is a rem width, and the phone rule puts the two lines on one line with a dot (CSS pinned: jsdom has no layout)', () => {
+    expect(DEBATE_COLUMNS.find((c) => c.key === 'date')!.width).toBe('7rem');
+    const css = readFileSync(resolve(__dirname, 'debateLibraryConfig.css'), 'utf-8');
+    expect(css).toMatch(/\.debate-lib-date\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column/);
+    expect(css).toMatch(/@media \(max-width: 767px\)\s*\{[\s\S]*\.debate-lib-date\s*\{\s*display:\s*inline;[\s\S]*\.debate-lib-date-time::before\s*\{\s*content:\s*' · '/);
   });
 });

@@ -4,14 +4,15 @@
 import { useState } from 'react';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
+import { DocLink } from './TheoryLink';
 import './HowPanel.css';
 
 // ── Exports ──────────────────────────────────────────────
 
-export interface HowMethodsLink {
-  label: string;
-  url: string;
-}
+/** t/2478 (t/2477, one doc-link style): a methods link is EITHER a repo doc (`docPath`, optional `anchor`: rendered as the shared DocLink, one look everywhere) OR a raw `url` (Inquiry and Op-Ed, until they convert to docPath). */
+export type HowMethodsLink =
+  | { label: string; url: string; docPath?: never; anchor?: never }
+  | { label: string; docPath: string; anchor?: string; url?: never };
 
 export interface HowPanelProps {
   rawPrompt?: string;
@@ -41,7 +42,10 @@ export interface HowMethodsLinksProps {
 
 // ── HowMethodsLink ───────────────────────────────────────
 
-export function HowMethodsLink({ label, url, component = 'how-panel' }: HowMethodsLink & { component?: string }) {
+export function HowMethodsLink(props: HowMethodsLink & { component?: string }) {
+  const { label, component = 'how-panel' } = props;
+  if (props.docPath !== undefined) return <DocLink docPath={props.docPath} anchor={props.anchor} text={label} />;
+  const url = props.url;
   return (
     <button
       type="button"
@@ -99,7 +103,7 @@ export function HowMethodsLinks({ links, component = 'how-panel' }: HowMethodsLi
   return (
     <ul className="how-methods-list">
       {links.map(link => (
-        <li key={link.url}><HowMethodsLink label={link.label} url={link.url} component={component} /></li>
+        <li key={link.docPath !== undefined ? `${link.docPath}#${link.anchor ?? ''}` : link.url}><HowMethodsLink {...link} component={component} /></li>
       ))}
     </ul>
   );

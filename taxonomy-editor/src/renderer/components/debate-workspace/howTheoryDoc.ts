@@ -5,7 +5,6 @@
 // `<a id="x"></a>` line before its heading; react-markdown drops raw HTML, so the document is split at those lines and each chunk is rendered in its own
 // element with a real id. Links are file-relative (the page lives in docs/): they are resolved against docs/ and become public GitHub links.
 
-export const REPO_BLOB_URL = 'https://github.com/AI-Rosetta-Stone/ai-triad-research/blob/main/';
 /** The folder the page lives in; its relative links are resolved from here. */
 export const DOC_DIR = 'docs';
 
@@ -42,13 +41,14 @@ export function splitTheoryDoc(md: string): TheoryDoc {
   return { intro: intro.join('\n').trim(), chunks };
 }
 
-/** A link target of the page: an absolute URL stays, '#x' is an in-page jump, anything else is relative to docs/ and becomes its GitHub URL. */
-export type TheoryLink = { kind: 'external'; href: string } | { kind: 'page'; id: string } | { kind: 'blocked' };
+/** A link target of the page: an absolute URL stays, '#x' is an in-page jump, anything else is relative to docs/ and becomes a repo `docPath` (t/2480: rendered by the shared DocLink, which builds the address). */
+export type TheoryLink = { kind: 'external'; href: string } | { kind: 'doc'; docPath: string; anchor?: string } | { kind: 'page'; id: string } | { kind: 'blocked' };
 
 export function classifyTheoryLink(href: string): TheoryLink {
   if (href.startsWith('#')) return { kind: 'page', id: href.slice(1) };
   if (/^[a-z][a-z0-9+.-]*:/i.test(href)) return /^(https:|mailto:)/i.test(href) ? { kind: 'external', href } : { kind: 'blocked' };
-  return { kind: 'external', href: REPO_BLOB_URL + resolveRelative(DOC_DIR, href) };
+  const [file, anchor] = resolveRelative(DOC_DIR, href).split('#');
+  return anchor ? { kind: 'doc', docPath: file, anchor } : { kind: 'doc', docPath: file };
 }
 
 /** The DOM id of a page chunk. */

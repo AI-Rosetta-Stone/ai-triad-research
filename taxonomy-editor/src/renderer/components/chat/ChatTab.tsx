@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { ModeChangeMarker, isModeChangeMarker } from './ModeChangeMarker';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { ExternalLink } from 'lucide-react';
@@ -8,6 +9,7 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useChatStore } from '../../hooks/useChatStore';
 import { expectReplace } from '../../navigation';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
+import { useFlag } from '../../hooks/useFeatureFlags';
 import { useCommunityStore } from '../../hooks/useCommunityStore';
 import type { CommunityChat } from '../../hooks/useCommunityStore';
 import { useResizablePanel } from '../../hooks/useResizablePanel';
@@ -1137,6 +1139,7 @@ function CommunityChatTranscript({ full }: { full: ChatSession | null }) {
       <h3>Conversation</h3>
       <div className="chat-transcript community-chat-transcript-scroll">
         {full.transcript.map((entry) => {
+          if (isModeChangeMarker(entry)) return <ModeChangeMarker key={entry.id} entry={entry} />;
           const color = speakerColor(entry.speaker);
           const isUser = entry.speaker === 'user';
           const provenance = hasAnswerProvenance(entry) ? <CommunityAnswerProvenance entry={entry} /> : null;
@@ -1169,6 +1172,8 @@ function CommunityChatTranscript({ full }: { full: ChatSession | null }) {
 // Exported so the community chat deep-link popout (ChatWindow, t/2879) can render the same
 // read-only detail view as the in-tab community browser — no duplicated transcript logic.
 export function CommunityChatDetail({ chat }: { chat: CommunityChat }) {
+  // t/2482 (Design): the raw chat id under the title is for admins (support, moderation) only.
+  const adminFeatures = useFlag('permission-admin-features');
   const [full, setFull] = useState<ChatSession | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1208,7 +1213,7 @@ export function CommunityChatDetail({ chat }: { chat: CommunityChat }) {
       <div className="debate-detail-header">
         <div>
           <h2 className="debate-detail-title">{chat.title}</h2>
-          <span className="community-chat-id">{chat.id}</span>
+          {adminFeatures && <span className="community-chat-id">{chat.id}</span>}
         </div>
         {chat.mode && (
           <span className={`chat-mode-badge mode-${chat.mode}`}>

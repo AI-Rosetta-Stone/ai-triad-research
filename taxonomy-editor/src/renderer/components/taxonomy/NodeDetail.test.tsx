@@ -399,27 +399,41 @@ describe('NodeDetail — Simple-view last-edited line (t/3022)', () => {
     vi.clearAllMocks();
   });
 
-  it('shows the last-edited line from _edit_meta (username, domain stripped)', () => {
-    render(<NodeDetail pov="acc" node={nodeWithMeta} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
-    expect(screen.getByText(/last edited by/i)).toBeInTheDocument();
-    expect(screen.getByText('editor')).toBeInTheDocument();
+  // t/2454 (PI, Design t/2454#2): the footer is `Last edited <date>` with a <time dateTime>, and NO name anywhere in it (the History tab rows keep the who).
+  it('shows `Last edited <date>` from _edit_meta, as a <time> element, with no name', () => {
+    const { container } = render(<NodeDetail pov="acc" node={nodeWithMeta} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    const footer = container.querySelector('.nd-last-edited')!;
+    expect(footer.textContent).toMatch(/^Last edited .*2026/);
+    expect(footer.textContent).not.toMatch(/ by /i);
+    expect(footer.textContent).not.toContain('editor');
+    expect(footer.querySelector('time')?.getAttribute('datetime')).toBe('2026-02-03T10:00:00Z');
   });
 
-  it('falls back to the most-recent _edit_history entry when _edit_meta is absent', () => {
-    render(<NodeDetail pov="acc" node={nodeWithHistoryOnly} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
-    expect(screen.getByText(/last edited by/i)).toBeInTheDocument();
-    expect(screen.getByText('histuser')).toBeInTheDocument();
+  it('falls back to the most-recent _edit_history entry when _edit_meta is absent (date only, no name)', () => {
+    const { container } = render(<NodeDetail pov="acc" node={nodeWithHistoryOnly} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    const footer = container.querySelector('.nd-last-edited')!;
+    expect(footer.textContent).toMatch(/^Last edited /);
+    expect(footer.textContent).not.toContain('histuser');
+  });
+
+  it('shows the date even when there is no user at all; nothing without a date', () => {
+    const noUser = { ...mockNode, _edit_meta: { last_edited_at: '2026-02-03T10:00:00Z' } } as never;
+    const { container, rerender } = render(<NodeDetail pov="acc" node={noUser} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    expect(container.querySelector('.nd-last-edited time')).not.toBeNull();
+    const noDate = { ...mockNode, _edit_meta: { last_edited_by: 'someone@test.com' } } as never;
+    rerender(<NodeDetail pov="acc" node={noDate} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    expect(container.querySelector('.nd-last-edited')).toBeNull();
   });
 
   it('shows the last-edited line in Advanced rail viewMode too', () => {
     mockPrefsState.viewMode = 'advanced';
     render(<NodeDetail pov="acc" node={nodeWithMeta} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
-    expect(screen.getByText(/last edited by/i)).toBeInTheDocument();
+    expect(screen.getByText(/last edited/i)).toBeInTheDocument();
   });
 
   it('omits the last-edited line when the node has no edit metadata', () => {
     render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
-    expect(screen.queryByText(/last edited by/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/last edited/i)).not.toBeInTheDocument();
   });
 });
 

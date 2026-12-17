@@ -90,14 +90,33 @@ export function renderDebateBadges(row: DebateRow): import('react').ReactNode {
 // Date formatting — MMM DD, HH:mm, tabular numerals, nowrap (spec "Details easy to miss")
 // ──────────────────────────────────────────────
 
-export function formatDebateDate(iso: string): string {
+/** t/2455 (Design t/2455#2): the Date cell is two lines, date over time. `day` is `Dec 10`, with the year only when it is not the current year (`Dec 10, 2025`: a year-less date is ambiguous in an old list); `time` is the locale's short time with no leading zero (`7:53 PM`); `full` is the whole local date and time, for the cell's title. */
+export function debateDateParts(iso: string, now: Date = new Date()): { day: string; time: string; full: string } {
   const d = new Date(iso);
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const sameYear = d.getFullYear() === now.getFullYear();
+  return {
+    day: d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) }),
+    time: d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }),
+    full: d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }),
+  };
 }
 
+/** The one-line form (`Dec 10, 7:53 PM`), for places that cannot show two lines. */
+export function formatDebateDate(iso: string): string {
+  const { day, time } = debateDateParts(iso);
+  return `${day}, ${time}`;
+}
+
+/** Two lines on desktop (CSS stacks them); on phone the CSS puts them on one line as `Dec 10 · 7:53 PM` (the same markup). */
 export function renderDebateDate(iso: string | undefined): import('react').ReactNode {
   if (!iso) return <span className="lib-empty-value">—</span>;
-  return <span className="debate-lib-date" title={iso}>{formatDebateDate(iso)}</span>;
+  const { day, time, full } = debateDateParts(iso);
+  return (
+    <span className="debate-lib-date" title={full}>
+      <span className="debate-lib-date-day">{day}</span>
+      <span className="debate-lib-date-time">{time}</span>
+    </span>
+  );
 }
 
 // ──────────────────────────────────────────────
@@ -202,7 +221,7 @@ export const DEBATE_COLUMNS: LibraryColumn<SessionRowData, CommunityDebate>[] = 
   {
     key: 'date',
     header: 'Date',
-    width: '110px',
+    width: '7rem', // t/2455 (Design said 5.5rem; 'Dec 10, 2025' with the year is 105px at 16px: 6.5rem still overflowed by a pixel, found in the capture): two lines (date over time) in rem, so it scales with the text size; the old 110px held 'Dec 10, 07:53 PM' on one line and overflowed
     sortable: true,
     phone: 'meta',
     compare: (a, b) => new Date(a.updated_at).getTime() - new Date(b.updated_at).getTime(),

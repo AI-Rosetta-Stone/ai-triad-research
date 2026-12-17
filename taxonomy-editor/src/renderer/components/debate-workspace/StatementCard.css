@@ -588,16 +588,6 @@ a.lineage-link,
   margin-bottom: var(--sp-2);
 }
 
-.debate-meta-mode-spec-link {
-  color: var(--text-secondary);
-  text-decoration: none;
-}
-
-.debate-meta-mode-spec-link:hover {
-  color: var(--focus-ring);
-  text-decoration: underline;
-}
-
 /* ── Flip animation on tier/view change (t/1396) ─────── */
 
 .debate-statement-body {
