@@ -99,6 +99,90 @@ Describe 'Test-CampBridgeConstruction (t/4600#6 regex family)' -Tag 'unit' {
     }
 }
 
+Describe 'Opposing key points with the document as subject are kept; a camp-voice gloss is trimmed (t/2399, CL rule t2399-rule.md)' -Tag 'unit' {
+    BeforeAll {
+        $script:Genuine1 = 'The document implicitly opposes the accelerationist view that safety rules protect big tech monopolies, by arguing that compliance costs fall on small labs.'
+        $script:Genuine2 = 'The report challenges the core accelerationist belief that compute scaling is the primary driver of progress, by highlighting AlphaFold, a system that made its gains with modest compute.'
+        $script:Genuine3 = 'The author strongly rejects the broader current accelerationist narrative that deregulation alone produces safe systems.'
+        $script:Bridge1 = 'Market dynamics are actively undermining the safetyist goal of slowing frontier deployment.'
+        $script:Bridge2 = 'This contradicts the safetyist approach to staged release.'
+        $script:Bridge3 = 'From a safetyist perspective, the argument understates tail risk.'
+    }
+    It 'the genuine document-subject forms (verbs, adverbs and up to three modifier words) are kept for opposed and strongly_opposed' {
+        InModuleScope AITriad -Parameters @{ G = @($script:Genuine1, $script:Genuine2, $script:Genuine3) } { param($G)
+            foreach ($t in $G) {
+                (Get-CampBridgeVerdict -Text $t -Stance 'opposed').Action | Should -Be 'Keep' -Because $t
+                (Get-CampBridgeVerdict -Text $t -Stance 'strongly_opposed').Action | Should -Be 'Keep' -Because $t
+                Test-CampBridgeConstruction -Text $t -Stance 'opposed' | Should -BeNullOrEmpty
+            }
+        }
+    }
+    It 'the three bridge forms are dropped, for any stance' {
+        InModuleScope AITriad -Parameters @{ B = @($script:Bridge1, $script:Bridge2, $script:Bridge3) } { param($B)
+            foreach ($t in $B) {
+                (Get-CampBridgeVerdict -Text $t -Stance 'opposed').Action | Should -Be 'Drop' -Because $t
+                (Get-CampBridgeVerdict -Text $t -Stance 'aligned').Action | Should -Be 'Drop' -Because $t
+            }
+        }
+    }
+    It 'the same document-subject sentence with a non-opposing stance, or with no stance, is NOT exempt' {
+        InModuleScope AITriad -Parameters @{ T = $script:Genuine1 } { param($T)
+            (Get-CampBridgeVerdict -Text $T -Stance 'aligned').Action | Should -Be 'Drop'
+            (Get-CampBridgeVerdict -Text $T -Stance 'strongly_aligned').Action | Should -Be 'Drop'
+            (Get-CampBridgeVerdict -Text $T).Action | Should -Be 'Drop'
+            Test-CampBridgeConstruction -Text $T | Should -Not -BeNullOrEmpty
+        }
+    }
+    It 'a later camp-voice gloss is trimmed and the document-assertion sentence kept (20 or more words left); the count is reported' {
+        InModuleScope AITriad -Parameters @{ G = $script:Genuine2 } { param($G)
+            $t = "$G Skeptics argue this is a significant gap in the literature."
+            $v = Get-CampBridgeVerdict -Text $t -Stance 'opposed'
+            $v.Action | Should -Be 'Trim'
+            $v.Text | Should -BeExactly $G
+            $s = [PSCustomObject]@{ pov_summaries = [PSCustomObject]@{
+                accelerationist = [PSCustomObject]@{ key_points = @([PSCustomObject]@{ point = $t; stance = 'opposed' }) }
+                safetyist = [PSCustomObject]@{ key_points = @() }; skeptic = [PSCustomObject]@{ key_points = @() } } }
+            $st = @{ Trimmed = 0 }
+            $d = Invoke-SummaryCampBridgeFilter -SummaryObject $s -ThisDocId 'd' -PovTags @('safetyist', 'skeptic') -Stats $st 3>$null
+            $d | Should -Be 0
+            $st['Trimmed'] | Should -Be 1
+            $s.pov_summaries.accelerationist.key_points[0].point | Should -BeExactly $G
+        }
+    }
+    It 'fewer than 20 words left after the trim: the whole point is dropped as before' {
+        InModuleScope AITriad {
+            $t = 'The document opposes the skeptic view. Skeptics argue this is a significant gap in the literature.'
+            (Get-CampBridgeVerdict -Text $t -Stance 'opposed').Action | Should -Be 'Drop'
+        }
+    }
+    It 'a point with no document-subject sentence is never trimmed, only dropped' {
+        InModuleScope AITriad -Parameters @{ B = $script:Bridge1 } { param($B)
+            $t = "$B The market is moving fast and the pace of releases keeps accelerating across every major lab, with each release shipping weeks after the previous one. Skeptics argue this is a significant gap."
+            (Get-CampBridgeVerdict -Text $t -Stance 'opposed').Action | Should -Be 'Drop'
+        }
+    }
+    It 'the filter keeps a genuine opposed point of an untagged camp and drops the bridge points next to it' {
+        InModuleScope AITriad -Parameters @{ G = $script:Genuine1; B = $script:Bridge1 } { param($G, $B)
+            $s = [PSCustomObject]@{ pov_summaries = [PSCustomObject]@{
+                accelerationist = [PSCustomObject]@{ key_points = @(
+                    [PSCustomObject]@{ point = $G; stance = 'opposed' }
+                    [PSCustomObject]@{ point = $B; stance = 'opposed' }
+                    [PSCustomObject]@{ point = 'From a safetyist perspective, this is risky.'; stance = 'aligned' }) }
+                safetyist = [PSCustomObject]@{ key_points = @() }; skeptic = [PSCustomObject]@{ key_points = @() } } }
+            $d = Invoke-SummaryCampBridgeFilter -SummaryObject $s -ThisDocId 'd' -PovTags @('safetyist', 'skeptic') 3>$null
+            $d | Should -Be 2
+            @($s.pov_summaries.accelerationist.key_points).Count | Should -Be 1
+            $s.pov_summaries.accelerationist.key_points[0].point | Should -BeLike 'The document implicitly opposes*'
+        }
+    }
+    It 'model_info carries camp_bridge_trimmed (default 0)' {
+        InModuleScope AITriad {
+            (New-SummaryModelInfo -Model 'm' -Temperature 0.1 -TaxonomyJson '[]' -ChunkCount 0 -FireStats $null)['camp_bridge_trimmed'] | Should -Be 0
+            (New-SummaryModelInfo -Model 'm' -Temperature 0.1 -TaxonomyJson '[]' -ChunkCount 0 -FireStats $null -CampBridgeTrimmed 4)['camp_bridge_trimmed'] | Should -Be 4
+        }
+    }
+}
+
 Describe 'Invoke-SummaryCampBridgeFilter (t/4742)' -Tag 'unit' {
 
     It 'drops a bridging key_point from an untagged camp and reports the count' {

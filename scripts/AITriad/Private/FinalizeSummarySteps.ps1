@@ -573,6 +573,40 @@ $script:CampBridgePatterns = @(
     "(accelerationists?|safetyists?|skeptics?)('s)?\s+(view|regard|see|point to|can cite|cite|favou?r|advocate|demand|prefer|emphasi[sz]e|warn|fear|worry|insist|stress|treat|read)\s+(for\s+)?(these|this|such|those|the\s+(findings|results|document|paper|study|text))\b"
 )
 
+# t/2399 (CL ruling t/2399#2, rule t2399-rule.md): the genuine form of an OPPOSING key point names the camp as the TARGET of what the DOCUMENT asserts ("The document
+# implicitly opposes the accelerationist view that ..."). Pattern 3's oppose/contradict/undermine verbs match it, and the filter dropped about half of the opposing points of
+# untagged camps. The grammatical subject decides: the document, author(s), report, paper, text, article, study, essay or piece (optional "The"), an optional adverb, one of
+# the verbs below, at most 3 modifier words, then the camp name. A camp, "market dynamics" or the content relating itself to the camp stays the bridge form.
+$script:CampBridgeOpposeDocSubject = '\b(the\s+)?(document|author|authors|report|paper|text|article|study|essay|piece)\s+((implicitly|directly|explicitly|also|strongly|effectively)\s+)?(oppos|contradict|undermin|challeng|disput|reject|dismiss|counter|rebut|argu\w+\s+against)\w*\s+(\w+[\s-]+){0,3}?(accelerationists?|safetyists?|skeptics?)'
+$script:CampBridgeMinTrimWords = 20
+
+function Split-CampBridgeSentence {
+    <#
+    .SYNOPSIS
+        A key point's text as sentences (t/2399): split after . ! or ? when a capital letter, quote or bracket follows.
+    #>
+    param([string]$Text)
+    if ([string]::IsNullOrWhiteSpace($Text)) { return @() }
+    return @([regex]::Split($Text.Trim(), '(?<=[.!?])\s+(?=[A-Z"''(])') | Where-Object { $_ })
+}
+
+function Get-CampBridgeSentenceMatch {
+    <#
+    .SYNOPSIS
+        The bridge pattern's matched text in ONE sentence, else $null. For an opposing key point (-Opposing), pattern 3 does not apply to a sentence whose subject is the
+        document (t/2399): every other pattern still does.
+    #>
+    param([string]$Sentence, [bool]$Opposing = $false)
+    $Opt = [System.Text.RegularExpressions.RegexOptions]::IgnoreCase
+    $Exempt3 = $Opposing -and [regex]::IsMatch($Sentence, $script:CampBridgeOpposeDocSubject, $Opt)
+    for ($i = 0; $i -lt $script:CampBridgePatterns.Count; $i++) {
+        if ($Exempt3 -and $i -eq 2) { continue }
+        $Match = [regex]::Match($Sentence, $script:CampBridgePatterns[$i], $Opt)
+        if ($Match.Success) { return $Match.Value }
+    }
+    return $null
+}
+
 function Test-CampBridgeConstruction {
     <#
     .SYNOPSIS
@@ -583,14 +617,43 @@ function Test-CampBridgeConstruction {
         81% of off-tag bad (stretched+unsupported) items caught, 0% false positives on off-tag genuine
         items, vs. 6 of 30 on-tag items it would catch if applied there too (including 1 genuine) --
         which is why the caller scopes this to untagged camps only, never on-tag.
+        -Stance (t/2399): for opposed or strongly_opposed, a sentence with the document as subject of an oppose/contradict/undermine form is not a bridge (pattern 3 only).
     #>
-    param([string]$Text)
+    param([string]$Text, [string]$Stance = '')
     if ([string]::IsNullOrWhiteSpace($Text)) { return $null }
-    foreach ($Pattern in $script:CampBridgePatterns) {
-        $Match = [regex]::Match($Text, $Pattern, [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
-        if ($Match.Success) { return $Match.Value }
+    $Opposing = $Stance -in @('opposed', 'strongly_opposed')
+    foreach ($Sentence in (Split-CampBridgeSentence -Text $Text)) {
+        $Hit = Get-CampBridgeSentenceMatch -Sentence $Sentence -Opposing $Opposing
+        if ($Hit) { return $Hit }
     }
     return $null
+}
+
+function Get-CampBridgeVerdict {
+    <#
+    .SYNOPSIS
+        Keep, Trim or Drop for one key point's text (t/2399, CL rule items 1 to 3).
+    .DESCRIPTION
+        Keep: no sentence is a bridge. Drop: a sentence is a bridge and the point cannot be saved. Trim: an OPPOSING point in which at least one sentence passes under the
+        document-subject exemption, and only OTHER sentences are bridge matches (patterns 1, 2, 4, 5, 6, 7, e.g. "Skeptics argue this is a significant gap"): those sentences
+        are removed and the rest is kept when it has at least 20 words. Otherwise the whole point is dropped, as before.
+    #>
+    param([string]$Text, [string]$Stance = '')
+    $Opposing = $Stance -in @('opposed', 'strongly_opposed')
+    $Sentences = @(Split-CampBridgeSentence -Text $Text)
+    $Hits = @(); $Clean = @(); $HasDocSubject = $false; $First = $null
+    foreach ($S in $Sentences) {
+        $Hit = Get-CampBridgeSentenceMatch -Sentence $S -Opposing $Opposing
+        if ($Hit) { $Hits += $S; if (-not $First) { $First = $Hit } } else { $Clean += $S }
+        if ($Opposing -and [regex]::IsMatch($S, $script:CampBridgeOpposeDocSubject, [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)) { $HasDocSubject = $true }
+    }
+    if ($Hits.Count -eq 0) { return [pscustomobject]@{ Action = 'Keep'; Match = $null; Text = $Text } }
+    if ($Opposing -and $HasDocSubject -and $Clean.Count -gt 0) {
+        $Kept = ($Clean -join ' ')
+        $Words = @($Kept -split '\s+' | Where-Object { $_ }).Count
+        if ($Words -ge $script:CampBridgeMinTrimWords) { return [pscustomobject]@{ Action = 'Trim'; Match = $First; Text = $Kept } }
+    }
+    return [pscustomobject]@{ Action = 'Drop'; Match = $First; Text = $Text }
 }
 
 function Invoke-SummaryCampBridgeFilter {
@@ -610,7 +673,7 @@ function Invoke-SummaryCampBridgeFilter {
         Int: the number of key_points dropped, folded into model_info.camp_bridge_dropped (t/4479
         observability pattern).
     #>
-    param([object]$SummaryObject, [string]$ThisDocId, [string[]]$PovTags = @())
+    param([object]$SummaryObject, [string]$ThisDocId, [string[]]$PovTags = @(), [hashtable]$Stats = $null)
 
     $Camps = $script:AITriadPovCamps
     $TaggedCamps = if ($PovTags -and @($PovTags).Count -gt 0) { @($PovTags | Where-Object { $Camps -contains $_ }) } else { @($Camps) }
@@ -635,17 +698,25 @@ function Invoke-SummaryCampBridgeFilter {
 
         $Kept = [System.Collections.Generic.List[object]]::new()
         $DroppedHere = 0
+        $TrimmedHere = 0
         foreach ($kp in $KpList) {
             $PointText = Get-SummaryField $kp 'point'
-            $BridgeMatch = Test-CampBridgeConstruction -Text ([string]$PointText)
-            if ($BridgeMatch) {
+            $Verdict = Get-CampBridgeVerdict -Text ([string]$PointText) -Stance ([string](Get-SummaryField $kp 'stance'))
+            if ($Verdict.Action -eq 'Drop') {
                 $DroppedHere++
-                Write-Warning "Finalize-Summary: dropped camp-bridge key_point (doc=$ThisDocId, camp=$Camp): '$BridgeMatch'"
+                Write-Warning "Finalize-Summary: dropped camp-bridge key_point (doc=$ThisDocId, camp=$Camp): '$($Verdict.Match)'"
                 continue
+            }
+            if ($Verdict.Action -eq 'Trim') {
+                # t/2399: an opposing point whose other sentence is a camp-voice gloss keeps its document-assertion sentences.
+                if ($kp -is [System.Collections.IDictionary]) { $kp['point'] = $Verdict.Text } else { $kp.point = $Verdict.Text }
+                $TrimmedHere++
+                Write-Warning "Finalize-Summary: trimmed camp-bridge sentence from key_point (doc=$ThisDocId, camp=$Camp): '$($Verdict.Match)'"
             }
             $Kept.Add($kp)
         }
-        if ($DroppedHere -le 0) { continue }
+        if ($Stats) { $Stats['Trimmed'] = [int]$Stats['Trimmed'] + $TrimmedHere }
+        if ($DroppedHere -le 0) { continue }   # a trimmed point was edited in place; only a drop replaces the array
         $Dropped += $DroppedHere
         if ($CampData -is [System.Collections.IDictionary]) { $CampData['key_points'] = $Kept.ToArray() }
         else { $CampData.key_points = $Kept.ToArray() }
@@ -752,7 +823,7 @@ function New-SummaryModelInfo {
     #>
     param([string]$Model, [double]$Temperature, [string]$TaxonomyJson, [int]$ChunkCount, [object]$FireStats,
           [object]$MaxTokens = $null, [object]$JsonRepaired = $false, [object]$Truncated = $null,
-          [object]$OutputTokens = $null, [int]$CampBridgeDropped = 0, [object]$NumericUngroundedDropped = $null,
+          [object]$OutputTokens = $null, [int]$CampBridgeDropped = 0, [int]$CampBridgeTrimmed = 0, [object]$NumericUngroundedDropped = $null,
           [object]$VerbatimSnapped = $null, [object]$VerbatimDropped = $null,
           [object]$VerbatimInterleaved = $null, [object]$VerbatimQuotes = $null)
     $Multiline = [System.Text.RegularExpressions.RegexOptions]::Multiline
@@ -792,6 +863,8 @@ function New-SummaryModelInfo {
         output_tokens     = $OutputTokens
         density_retries   = 0
         camp_bridge_dropped = $CampBridgeDropped
+        # t/2399: opposing points kept after the camp-voice sentence was removed; forensic/additive.
+        camp_bridge_trimmed = $CampBridgeTrimmed
         # t/375: forensic/additive, nothing branches on it; $null when the guard couldn't run (no snapshot).
         numeric_ungrounded_dropped = $NumericUngroundedDropped
         # t/389: forensic/additive, nothing branches on them; $null when the guard couldn't run (no snapshot).

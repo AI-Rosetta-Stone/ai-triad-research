@@ -877,7 +877,9 @@ function Finalize-Summary {
     # Get-SummaryField, not $Doc.PovTags: some callers' $Doc hashtable fixtures carry no 'PovTags'
     # key at all, and dot-access on an absent hashtable key throws under StrictMode (t/4742).
     $DocPovTags = Get-SummaryField $Doc 'PovTags'
-    $CampBridgeDropped = Invoke-SummaryCampBridgeFilter -SummaryObject $SummaryObject -ThisDocId $ThisDocId -PovTags $DocPovTags
+    $CampBridgeStats = @{ Trimmed = 0 }
+    $CampBridgeDropped = Invoke-SummaryCampBridgeFilter -SummaryObject $SummaryObject -ThisDocId $ThisDocId -PovTags $DocPovTags -Stats $CampBridgeStats
+    $CampBridgeTrimmed = [int]$CampBridgeStats['Trimmed']
     if ($CampBridgeDropped -gt 0) {
         $TotalPoints -= $CampBridgeDropped
         Write-Host "  │  camp-bridge: $CampBridgeDropped key_point(s) dropped" -ForegroundColor DarkYellow
@@ -918,7 +920,7 @@ function Finalize-Summary {
     $ModelInfo = New-SummaryModelInfo -Model $Model -Temperature $Temperature -TaxonomyJson $TaxonomyJson `
         -ChunkCount $ChunkCount -FireStats $FireStats -MaxTokens $MaxTokens `
         -JsonRepaired $JsonRepaired -Truncated $Truncated -OutputTokens $OutputTokens `
-        -CampBridgeDropped $CampBridgeDropped -NumericUngroundedDropped $NumericUngroundedDropped `
+        -CampBridgeDropped $CampBridgeDropped -CampBridgeTrimmed $CampBridgeTrimmed -NumericUngroundedDropped $NumericUngroundedDropped `
         -VerbatimSnapped $VerbatimSnapped -VerbatimDropped $VerbatimDropped `
         -VerbatimInterleaved $VerbatimInterleaved -VerbatimQuotes $VerbatimQuotes
 
