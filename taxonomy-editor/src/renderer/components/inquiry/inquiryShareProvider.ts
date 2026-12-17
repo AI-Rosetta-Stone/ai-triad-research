@@ -17,11 +17,12 @@ import { api } from '@bridge';
 import { useInquiryStore } from '../../hooks/useInquiryStore';
 import { registerShareProvider, type ShareProvider } from '../../navigation/shareProvider';
 import { InquiryShareDialog } from './InquiryShareDialog';
+import { absolutePageAddress } from '../../lib/siteAddress';
 
 const sharedUrlByJobId = new Map<string, string>();
 
 function shareUrl(shareId: string): string {
-  return new URL(`/inquiries/${encodeURIComponent(shareId)}`, window.location.origin).href;
+  return absolutePageAddress(`/inquiries/${encodeURIComponent(shareId)}`);
 }
 
 registerShareProvider('inquiry', (place): ShareProvider | null => {

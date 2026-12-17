@@ -38,7 +38,7 @@ type LoadState =
 
 function OpEdIndexEntryRow({ entry }: { entry: PublicOpEdIndexEntry }) {
   const campLine = entry.camps.map(pov => resolvePovMeta(pov).label).join(' · ');
-  const href = `/share/oped/${encodeURIComponent(entry.shareId)}`;
+  const href = pageAddress(`/share/oped/${encodeURIComponent(entry.shareId)}`);
   return (
     <li className="pov-oped-index-entry">
       <a className="pov-oped-index-link" href={href}>

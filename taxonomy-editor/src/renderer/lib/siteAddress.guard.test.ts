@@ -16,7 +16,7 @@ import { readdirSync, readFileSync, statSync } from 'fs';
 import { join, resolve, relative, sep } from 'path';
 
 const RENDERER = resolve(__dirname, '..');
-const HELPER = /^\s*(?:pageAddress|siteAddress)\(/;
+const HELPER = /^\s*(?:pageAddress|siteAddress|absolutePageAddress)\(/;
 const ADDRESS_LITERAL = /['"`]\/(?:api|ws|\.auth)\//;
 
 /** `file :: the first argument's text (trimmed, up to 60 chars)` -> why it is not built by the helper. */
@@ -105,7 +105,7 @@ function scan(): { address: string[]; header: string[]; used: Set<string>; sinks
       const label = call.kind === 'new WebSocket' || call.kind === 'new EventSource' ? `${call.kind} ${call.first}` : call.first;
       const k = key(rel, label);
       const blankWindow = call.kind === 'window.open' && /^(?:''|""|'about:blank')$/.test(call.first); // a new empty window, not an address
-      const ok = blankWindow || HELPER.test(call.first) || ((call.kind === 'window.open' || call.kind === 'loadDocument') && /\bpageAddress\(/.test(call.first)) || call.kind === 'caches.open' && ALLOWED[`${rel} :: caches.open`] !== undefined;
+      const ok = blankWindow || HELPER.test(call.first) || ((call.kind === 'window.open' || call.kind === 'loadDocument') && /\b(?:absolutePageAddress|pageAddress)\(/.test(call.first)) || call.kind === 'caches.open' && ALLOWED[`${rel} :: caches.open`] !== undefined;
       if (!ok) {
         if (ALLOWED[k] !== undefined) used.add(k);
         else if (call.kind === 'caches.open') address.push(`${rel}: caches.open (unlisted)`);
@@ -139,6 +139,41 @@ describe('every renderer fetch to /api carries X-Client-Build (t/1987, assertion
   it('no fetch to /api without withClientBuild', () => {
     expect(scan().header).toEqual([]);
   }, 60_000);
+});
+
+/** t/2177 S2-3 (Platform Architect p/494#30), the guard's second half: an address built from the page's origin by hand. `absolutePageAddress` (lib/siteAddress.ts) is the one
+ *  place that reads `location.origin`; the other reads below are listed with the reason, and the list only shrinks. */
+const ORIGIN_READ = /\b(?:window\.)?location\.origin\b/g;
+const ORIGIN_ALLOWED: Record<string, string> = {
+  'lib/siteAddress.ts': 'the helper itself',
+  'bridge/communityAskSubmit.ts': 'resolves the SERVER\'s own relative review link against this origin and refuses any other origin (t/933); not an address the client builds',
+  'lib/flightRecorderInit.ts': 'a same-origin comparison in a DEV-only source-map reader, not an address',
+};
+
+function originReads(src: string): number {
+  return (src.match(ORIGIN_READ) ?? []).length;
+}
+
+describe('no address is built from location.origin outside the helper (t/2177 S2-3)', () => {
+  const found: Record<string, number> = {};
+  for (const file of sourceFiles(RENDERER)) {
+    const n = originReads(stripComments(readFileSync(file, 'utf-8')));
+    if (n > 0) found[relative(RENDERER, file).split(sep).join('/')] = n;
+  }
+
+  it('only the helper and the listed files read the page origin', () => {
+    const unlisted = Object.keys(found).filter(f => ORIGIN_ALLOWED[f] === undefined);
+    expect(unlisted, 'use absolutePageAddress(path) from renderer/lib/siteAddress.ts, or list the file in ORIGIN_ALLOWED with the reason').toEqual([]);
+  });
+
+  it('every listed file still reads it (the list only shrinks)', () => {
+    expect(Object.keys(ORIGIN_ALLOWED).filter(f => found[f] === undefined), 'remove these from ORIGIN_ALLOWED').toEqual([]);
+  });
+
+  it('the pattern sees both spellings and ignores a longer name', () => {
+    expect(originReads('a = location.origin; b = window.location.origin;')).toBe(2);
+    expect(originReads('x = myLocation.origin; y = location.originalUrl;')).toBe(0);
+  });
 });
 
 describe('the scanner itself', () => {
