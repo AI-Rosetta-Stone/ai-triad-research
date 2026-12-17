@@ -15,6 +15,7 @@
 
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { roundCycles } from '../../../../lib/debate/roundCycles.js';
+import { parseJsonRobust } from '../../../../lib/debate/helpers.js';
 import { redactFieldValue } from '../../../../lib/flight-recorder/redact.js';
 import { runRoundTitles, type RoundTitles, type RoundTitlesAttempt, type RoundTitleEntry, ROUND_TITLE_MAX_CHARS } from '../../../../lib/debate/roundTitles.js';
 import {
@@ -130,7 +131,52 @@ export interface TitlesPlan {
   aiCalls: number;
   aiSpendUsd: number;
   stoppedEarly?: string;
+  /** What the model wrote, as counts only (no text), for measuring a prompt or a length cap. Not part of any hash. */
+  measure: RoundMeasure;
   planSha256: string;
+}
+
+/**
+ * Counts over every debate the dry run called the model for. `rawLengths` is the length histogram of the model's OWN titles before the cap (a title of length 46 counts as 46
+ * whether or not it was kept), so a cap can be chosen from it. A round is `kept` when the lib stored a title for it; the rest are dropped for exactly one reason:
+ * `overCap` (the model's title is longer than the cap), `missing` (the reply has no title for that round), `unparsed` (the reply could not be read as a list at all) or `other`
+ * (markup, a link, too short, or a dangling end).
+ */
+export interface RoundMeasure {
+  roundsTotal: number; kept: number; dropped: number;
+  droppedBy: { overCap: number; missing: number; unparsed: number; other: number };
+  cap: number;
+  rawLengths: Record<string, number>;
+}
+
+export function emptyMeasure(): RoundMeasure {
+  return { roundsTotal: 0, kept: 0, dropped: 0, droppedBy: { overCap: 0, missing: 0, unparsed: 0, other: 0 }, cap: ROUND_TITLE_MAX_CHARS, rawLengths: {} };
+}
+
+/** The reply's list of `{round, title}` items: the top-level array, or `titles` of an object; null when it is neither. */
+function replyList(reply: string): { round?: unknown; title?: unknown }[] | null {
+  let parsed: unknown;
+  try { parsed = parseJsonRobust(reply); } catch { /* telemetry — silent by design: an unreadable reply is counted as 'unparsed' */ return null; }
+  const list = Array.isArray(parsed) ? parsed : (parsed as { titles?: unknown } | null)?.titles;
+  return Array.isArray(list) ? list as { round?: unknown; title?: unknown }[] : null;
+}
+
+/** Adds one debate's reply to the counts. `kept` is how many titles the lib stored for it; `rounds` is the debate's round numbers. */
+export function measureReply(m: RoundMeasure, reply: string, rounds: readonly number[], kept: number): void {
+  m.roundsTotal += rounds.length; m.kept += kept; m.dropped += rounds.length - kept;
+  const list = replyList(reply);
+  if (list === null) { m.droppedBy.unparsed += rounds.length - kept; return; }
+  let over = 0; let missing = 0;
+  for (const r of rounds) {
+    const hit = list.find(x => x && typeof x === 'object' && Number(x.round) === r);
+    if (typeof hit?.title !== 'string') { missing++; continue; }
+    const len = hit.title.replace(/\s+/g, ' ').trim().length;
+    m.rawLengths[String(len)] = (m.rawLengths[String(len)] ?? 0) + 1;
+    if (len > m.cap) over++;
+  }
+  const dropped = rounds.length - kept;
+  const o = Math.min(over, dropped); const mi = Math.min(missing, dropped - o);
+  m.droppedBy.overCap += o; m.droppedBy.missing += mi; m.droppedBy.other += dropped - o - mi;
 }
 
 export interface TitlesModel {
@@ -158,14 +204,16 @@ const bump = (m: Record<string, number>, k: string): void => { m[k] = (m[k] ?? 0
 
 type One = { kind: 'entry'; entry: TitlesPlanEntry } | { kind: 'listed'; listed: ListedEntry };
 
-async function planOne(deps: DryRunDeps, f: { key: string; raw: string }, t: TitleTarget): Promise<One> {
+async function planOne(deps: DryRunDeps, f: { key: string; raw: string }, t: TitleTarget, measure: RoundMeasure): Promise<One> {
   const keySha256 = sha256(f.key);
   let detail: string | undefined;
+  let reply: string | undefined;
   const res = await runRoundTitles({
     topic: t.topic, transcript: t.transcript, model: deps.model.model, pricing: deps.model.pricing, maxTokens: deps.model.maxTokens,
-    generate: deps.generate, warn: (_op, err) => { detail ??= scrubDetail(err); }, ...(deps.now ? { now: deps.now } : {}),
+    generate: async (prompt) => { const r = await deps.generate(prompt); reply = r.text; return r; }, warn: (_op, err) => { detail ??= scrubDetail(err); }, ...(deps.now ? { now: deps.now } : {}),
   });
   const attempt = res.round_titles_attempt;
+  if (reply !== undefined) measureReply(measure, reply, roundCycles(t.transcript).map(r => r.round), res.round_titles?.items.length ?? 0);
   if (attempt.outcome !== 'stored' || !res.round_titles) {
     return { kind: 'listed', listed: { keySha256, communityId: t.communityId, outcome: attempt.outcome, reason: attempt.reason ?? attempt.outcome, rounds: t.rounds, ...(detail ? { detail } : {}) } };
   }
@@ -183,6 +231,7 @@ export async function dryRun(deps: DryRunDeps): Promise<TitlesPlan> {
   const skipCounts: Record<string, number> = {};
   const counts: Record<string, number> = {};
   const targets = { fresh: 0, retryOfFailed: 0 };
+  const measure = emptyMeasure();
   let attempted = 0;
   let stoppedEarly: string | undefined;
   for await (const f of deps.files) {
@@ -191,13 +240,13 @@ export async function dryRun(deps: DryRunDeps): Promise<TitlesPlan> {
     targets[c.target.retryOfFailed ? 'retryOfFailed' : 'fresh']++;
     if (stoppedEarly !== undefined || (deps.limit !== undefined && attempted >= deps.limit)) { bump(skipCounts, 'not_attempted'); continue; }
     attempted++;
-    const one = await planOne(deps, f, c.target);
+    const one = await planOne(deps, f, c.target, measure);
     if (one.kind === 'entry') { entries.push(one.entry); bump(counts, `${c.target.sourceType}:stored`); } else { listed.push(one.listed); bump(counts, `${c.target.sourceType}:${one.listed.outcome}`); }
     if (deps.meterStopped()) stoppedEarly = `the $${deps.meter.cap.toFixed(2)} round-titles share would be passed by the next call: the rest were not attempted`;
   }
   assertAiSpendWithinCap(deps.meter, 'round titles dry run');
   return {
-    ticket: deps.ticket, store: deps.store, entries, listed, skipCounts, counts, targets, aiCalls: deps.meter.callCount, aiSpendUsd: deps.meter.spent,
+    ticket: deps.ticket, store: deps.store, entries, listed, skipCounts, counts, targets, measure, aiCalls: deps.meter.callCount, aiSpendUsd: deps.meter.spent,
     ...(stoppedEarly ? { stoppedEarly } : {}), planSha256: planHashOf(entries),
   };
 }
@@ -208,6 +257,9 @@ export function summaryLines(plan: TitlesPlan, meter: SpendReading): string[] {
     aiSpendLine(meter), `planSha256 ${plan.planSha256}`, `writes ${plan.entries.length}`,
     `targets: first-time ${plan.targets.fresh}, re-run of a failed attempt ${plan.targets.retryOfFailed}`, `listed, not written: ${plan.listed.length}`,
   ];
+  const m = plan.measure;
+  lines.push(`rounds: total ${m.roundsTotal}, kept ${m.kept}, dropped ${m.dropped} (over the ${m.cap}-character cap ${m.droppedBy.overCap}, missing from the reply ${m.droppedBy.missing}, reply unreadable ${m.droppedBy.unparsed}, other ${m.droppedBy.other})`);
+  lines.push(`model title lengths before the cap (length:count): ${Object.keys(m.rawLengths).map(Number).sort((a, b) => a - b).map(k => `${k}:${m.rawLengths[String(k)]}`).join(' ')}`);
   for (const k of Object.keys(plan.counts).sort()) lines.push(`${k} ${plan.counts[k]}`);
   for (const k of Object.keys(plan.skipCounts).sort()) lines.push(`skipped ${k} ${plan.skipCounts[k]}`);
   if (plan.stoppedEarly) lines.push(`STOPPED EARLY: ${plan.stoppedEarly}`);

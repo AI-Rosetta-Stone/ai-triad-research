@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   classify, applyRoundTitles, onlyRoundTitlesChanged, dryRun, apply, summaryLines, titlesHashOf, assertEntryBindsTitles,
-  LISTED_DETAIL_MAX, type TitlesPlan,
+  LISTED_DETAIL_MAX, emptyMeasure, measureReply, type TitlesPlan,
 } from '../storage/roundTitlesBackfill.js';
 import { resolveUsage, makeGenerate, ONE_ATTEMPT } from '../storage/roundTitlesBackfillCli.js';
 import { BackupDir, rollback, sha256, planHashOf } from '../storage/dataMutationCore.js';
@@ -238,5 +238,38 @@ describe('makeGenerate: the real call path with a fake provider (t/2291: the fir
     expect(plan.entries).toHaveLength(1);
     expect(plan.entries[0].roundTitles.items).toHaveLength(2);
     expect(plan.listed).toEqual([]);
+  });
+});
+
+describe('measureReply: counts of what the model wrote, no text (t/2396 measurement)', () => {
+  const m0 = () => { const m = emptyMeasure(); m.cap = 45; return m; };
+  const t = (n: number) => 'x'.repeat(n);
+  it('counts kept, dropped over the cap, missing and other, and the length of EVERY title the model wrote, kept or not', () => {
+    const m = m0();
+    const reply = JSON.stringify([{ round: 1, title: t(30) }, { round: 2, title: t(46) }, { round: 3, title: t(52) }, { round: 4, title: t(20) }]); // round 5 absent
+    measureReply(m, reply, [1, 2, 3, 4, 5], 2); // the lib kept 2 (30 and 20 long); a 5th round has no title; 46 and 52 are over 45
+    expect(m).toMatchObject({ roundsTotal: 5, kept: 2, dropped: 3, droppedBy: { overCap: 2, missing: 1, unparsed: 0, other: 0 } });
+    expect(m.rawLengths).toEqual({ '30': 1, '46': 1, '52': 1, '20': 1 });
+  });
+  it('accepts the bare array and the {titles} shapes alike; an unreadable reply counts every dropped round as unparsed', () => {
+    const a = m0(); measureReply(a, JSON.stringify([{ round: 1, title: t(10) }]), [1], 1);
+    const b = m0(); measureReply(b, JSON.stringify({ titles: [{ round: 1, title: t(10) }] }), [1], 1);
+    expect(a.rawLengths).toEqual(b.rawLengths);
+    const c = m0(); measureReply(c, 'not json at all', [1, 2], 0);
+    expect(c).toMatchObject({ roundsTotal: 2, dropped: 2, droppedBy: { unparsed: 2, overCap: 0 } });
+  });
+  it('a dropped title that is short (markup, a dangling end) is counted as other, and the counts sum to dropped', () => {
+    const m = m0(); measureReply(m, JSON.stringify([{ round: 1, title: '<b>x</b>' }, { round: 2, title: t(10) }]), [1, 2], 1);
+    expect(m.droppedBy).toEqual({ overCap: 0, missing: 0, unparsed: 0, other: 1 });
+    expect(m.droppedBy.overCap + m.droppedBy.missing + m.droppedBy.unparsed + m.droppedBy.other).toBe(m.dropped);
+  });
+  it('a dry run records the measurement in the plan and prints it, and it is not part of the plan hash', async () => {
+    const s = new Store(); s.files.set(KEY('d1'), text(item('d1')));
+    const { d, meter } = deps(s, 0.6, () => JSON.stringify([{ round: 1, title: 'Safety against speed' }, { round: 2, title: 'y'.repeat(70) }]));
+    const plan = await dryRun(d);
+    expect(plan.measure.roundsTotal).toBe(2);
+    expect(plan.measure.rawLengths).toMatchObject({ '20': 1, '70': 1 });
+    expect(summaryLines(plan, meter).join(' ')).toMatch(/rounds: total 2, kept \d, dropped \d .*model title lengths before the cap/s);
+    expect(plan.planSha256).toBe(planHashOf(plan.entries));
   });
 });
