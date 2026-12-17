@@ -15,7 +15,7 @@ import { getConfig } from '../runtimeConfig.js';
 import { mintCommunityOpedShare, getCommunityOpedShareEntry, revokeCommunityOpedShare } from './communityOpedShares.js';
 import { assertNotDuplicateSubmission, sourceIdOf } from './duplicateSubmission.js';
 import { communityPseudonym, communityItemOwnerKey, publicCommunityMetadata, keylessFallbackCount, warnIndexNotPersisted } from './submitterPseudonym.js';
-import { projectArgumentNetwork, projectDebateExtraKey, projectTopic, narrowTranscriptMetadata } from './argumentNetworkProjection.js';
+import { projectArgumentNetwork, projectDebateExtraKey, projectTopic, projectRoundTitles, narrowTranscriptMetadata } from './argumentNetworkProjection.js';
 import { loadPublishedTaxonomyIds } from './publishedTaxonomyIds.js';
 import { projectDebatePublicAdditions, projectDegradedMarker, applyDegradedMarker, warnDegradedApproval, PUBLIC_ADDITION_KEYS, type PublishedIds, type PublishedOrStored } from './debatePublicAdditions.js';
 import { writePublicCommunityOpEd, deletePublicCommunityOpEd, type CommunityOpEdItem } from '../storage/communityOpedShareStore.js';
@@ -862,7 +862,7 @@ const COMMUNITY_PROJECTION_ALLOWLIST: Record<Submission['type'], ReadonlySet<str
   // community_metadata is set server-side after projection, so it is not listed here.
   debate: new Set([
     'id', 'title', 'created_at', 'updated_at', 'topic', 'phase', 'audience', 'active_povers',
-    'transcript', 'argument_network', 'neutral_evaluations', 'source_type', 'adaptive_staging', 'context_summaries', 'lead_image', // t/2248: read-side only; set by approval, never from input
+    'transcript', 'argument_network', 'neutral_evaluations', 'source_type', 'adaptive_staging', 'context_summaries', 'lead_image', 'round_titles', // t/2291 (projectRoundTitles); t/2248: read-side only; set by approval, never from input
     'glossary', // t/1534: the generated glossary (session.glossary), projected by projectSessionGlossary
     'public_additions_degraded', // t/1837: server-set marker of a publish made while the taxonomy lookup was down (t/1838 re-derives those)
     ...PUBLIC_ADDITION_KEYS, // t/1832: built by projectDebatePublicAdditions, never copied from the input (the loop below skips them)
@@ -880,7 +880,7 @@ function projectDebateValue(key: string, value: unknown, published?: PublishedOr
   if (key === 'adaptive_staging') return projectAdaptiveStaging(value);
   if (key === 'argument_network') return projectArgumentNetwork(value);
   if (key === 'public_additions_degraded') return projectDegradedMarker(value);
-  if (key === 'lead_image') return projectLeadImageForRead(value, published);
+  if (key === 'lead_image') return projectLeadImageForRead(value, published); if (key === 'round_titles') return projectRoundTitles(value); // t/2291
   if (key === 'context_summaries' || key === 'glossary') return projectDebateExtraKey(key, value);
   return key === 'topic' ? projectTopic(value) : value;
 }

@@ -78,6 +78,33 @@ export function projectTopic(value: unknown): unknown {
   return Object.fromEntries(Object.entries(value as Record<string, unknown>).filter(([k]) => TOPIC_PUBLIC_KEYS.has(k)));
 }
 
+const ROUND_TITLE_MAX_CHARS = 60;
+const ROUND_TITLES_MAX_ITEMS = 100;
+const ROUND_TITLE_ENTRY_ID = /^[A-Za-z0-9._:-]{1,80}$/;
+
+interface RoundTitleItem { entry_id: string; round: number; title: string }
+
+function projectRoundTitleItem(it: unknown): RoundTitleItem | undefined {
+  if (!it || typeof it !== 'object' || Array.isArray(it)) return undefined;
+  const { entry_id, round, title } = it as Record<string, unknown>;
+  if (typeof entry_id !== 'string' || !ROUND_TITLE_ENTRY_ID.test(entry_id)) return undefined;
+  if (typeof round !== 'number' || !Number.isInteger(round) || round < 1 || round > 999) return undefined;
+  if (typeof title !== 'string') return undefined;
+  const clean = title.replace(/\s+/g, ' ').trim().slice(0, ROUND_TITLE_MAX_CHARS).trim();
+  return clean === '' ? undefined : { entry_id, round, title: clean };
+}
+
+/** t/2291: the public `round_titles`, an allowlist at each level: `{ items: [{ entry_id, round, title }] }` and nothing else. `model` (a model id, which no public
+ *  debate item carries, Security t/1832#8), `generated_at` and every other key are dropped; `round_titles_attempt` is not allowlisted at all. An item with a bad
+ *  entry id, round or title is dropped whole; a value with no usable item is omitted (undefined), so the page shows its plain "Round N". Titles are plain text, cut at 60. */
+export function projectRoundTitles(value: unknown): { items: RoundTitleItem[] } | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const items = (value as { items?: unknown }).items;
+  if (!Array.isArray(items)) return undefined;
+  const out = items.slice(0, ROUND_TITLES_MAX_ITEMS).map(projectRoundTitleItem).filter((i): i is RoundTitleItem => i !== undefined);
+  return out.length > 0 ? { items: out } : undefined;
+}
+
 const CONTEXT_SUMMARY_TIERS: ReadonlySet<string> = new Set(['recent', 'medium', 'distant']);
 
 /** Structural projection of context_summaries (t/918, Security ruling t/917#3): exactly
