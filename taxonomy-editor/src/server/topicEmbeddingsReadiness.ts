@@ -9,7 +9,7 @@
  *    correcting his first rule): an id taken from the embeddings file itself always resolves in that file and could not catch what today's check exists for, a corpus
  *    that loads but is the wrong or stale one. Ready when at least one canary id resolves to a real vector. No constant in server code, no manifest field.
  *  - ABSENT file: today a missing file is 503 (`cache-absent`) and a deploy rolls back, so a topic whose entry does not SAY the file is optional is NOT ready:
- *    503 `embeddings-absent` (Platform Architect p/475#33, DevOps Lead). The site's topic entry says `embeddings: 'required' | 'optional'` (absent = required, applied by
+ *    503 `embeddings-absent` (Platform Architect p/475#33, DevOps Lead). The site's topic entry says `derived: 'required' | 'optional'` (absent = required, applied by
  *    the parser, t/2357). Only `optional` makes an absent file ready (200, `embeddings: 'absent'`, one WARN); the server hands the DEFAULT topic's value to the holder.
  *  - PRESENT but unreadable, not JSON, not an embeddings envelope, empty, or whose canary does not resolve to a real 384-dim non-zero vector: NOT ready.
  *    Absent and broken never share an answer.
@@ -83,7 +83,7 @@ export async function topicCanaryIds(
 export type BootEmbeddingsState = { kind: 'unset' } | EmbeddingsProbe;
 
 export interface BootEmbeddingsReadiness {
-  /** True only when the default topic's entry says `embeddings: 'optional'` (t/2357): then an ABSENT file is ready. Otherwise (`required`, the default) it is 503. */
+  /** True only when the default topic's entry says `derived: 'optional'` (t/2357): then an ABSENT file is ready. Otherwise (`required`, the default) it is 503. */
   readonly absentIsReady: boolean;
   get(): BootEmbeddingsState;
   set(next: BootEmbeddingsState): void;

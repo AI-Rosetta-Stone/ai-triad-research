@@ -108,7 +108,7 @@ describe('scrubReason', () => {
   });
 });
 
-const topic = (id: string): SiteTopic => ({ id, dataRoot: '/data/' + id, stateRoot: '/state/' + id, anonymousReading: false, embeddings: 'required' });
+const topic = (id: string): SiteTopic => ({ id, dataRoot: '/data/' + id, stateRoot: '/state/' + id, anonymousReading: false, derived: 'required' });
 
 describe('the canary: a credentialed URL and a path in a thrown error reach nothing that is shown', () => {
   it('not the snapshot, not its JSON, not the log line for the failure', async () => {

@@ -9,7 +9,7 @@ import path from 'path';
 import { chooseBootDataRootCheck, runBootDataRootCheck, type BootRegistryView } from '../bootDataRootCheck.js';
 import type { SiteTopic } from '../../../../lib/topic/siteTopics.js';
 
-const topic = (id: string, over: Partial<SiteTopic> = {}): SiteTopic => ({ id, dataRoot: `/packs/${id}`, stateRoot: `/state/${id}`, embeddings: 'required', ...over } as SiteTopic);
+const topic = (id: string, over: Partial<SiteTopic> = {}): SiteTopic => ({ id, dataRoot: `/packs/${id}`, stateRoot: `/state/${id}`, derived: 'required', ...over } as SiteTopic);
 const view = (over: Partial<BootRegistryView> & { topics?: SiteTopic[] } = {}): BootRegistryView => {
   const topics = over.topics ?? [topic('energy'), topic('ai-policy')];
   return { derived: false, defaultId: 'energy', list: { topics }, ...over };
