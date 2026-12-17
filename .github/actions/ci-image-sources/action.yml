@@ -35,8 +35,8 @@ runs:
       shell: bash
       run: |
         set -uo pipefail
-        out="$RUNNER_TEMP/ci-image-sources"
-        mkdir -p "$out"
+        out="$(mktemp -d "$RUNNER_TEMP/ci-image-sources.XXXXXX")"   # a fresh directory, mode 0700, so the files below are not guessable or pre-creatable
+        echo "dir=$out" >> "$GITHUB_OUTPUT"
         node operations/devops/ci-image-config.mjs --mirror https://mirror.gcr.io --daemon-in /etc/docker/daemon.json --daemon-out "$out/daemon.json" --toml-out "$out/buildkitd.toml" | tee "$out/config.log"
         rc=${PIPESTATUS[0]}
         if [ "$rc" -ne 0 ]; then echo "::error::ci-image-sources: ci-image-config.mjs exited $rc"; exit "$rc"; fi
@@ -47,9 +47,11 @@ runs:
     - name: Install the merged daemon config and restart dockerd (only when it changed)
       if: steps.config.outputs.changed == 'true'
       shell: bash
+      env:
+        OUT_DIR: ${{ steps.config.outputs.dir }}
       run: |
         set -uo pipefail
-        out="$RUNNER_TEMP/ci-image-sources"
+        out="$OUT_DIR"
         if [ -f /etc/docker/daemon.json ]; then sudo cp /etc/docker/daemon.json "$out/daemon.json.before"; fi
         sudo cp "$out/daemon.json" /etc/docker/daemon.json
         if sudo systemctl restart docker && docker info > /dev/null 2>&1; then

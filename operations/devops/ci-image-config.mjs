@@ -62,7 +62,7 @@ export function parseArgs(argv) {
   return { o, bad };
 }
 
-export function main(argv, { log = console.log, err = console.error, readFile = (p) => fs.readFileSync(p, 'utf8'), writeFile = (p, t) => fs.writeFileSync(p, t) } = {}) {
+export function main(argv, { log = console.log, err = console.error, readFile = (p) => fs.readFileSync(p, 'utf8'), writeFile = (p, t) => fs.writeFileSync(p, t, { mode: 0o600, flag: 'wx' }) } = {}) {
   const { o, bad } = parseArgs(argv);
   if (bad.length) { err(`ci-image-config: ${bad.join('; ')}`); return 2; }
   const mirrors = o.mirror.map((m) => (/^https:\/\//.test(m) ? norm(m) : `https://${norm(m)}`));

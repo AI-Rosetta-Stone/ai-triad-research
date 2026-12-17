@@ -123,7 +123,7 @@ test('the planned-source skip line is NOT a CI-IMAGE-FALLBACK line (TL p/143#473
 test('ci-pull-image --github-output writes the ref that was pulled, its source and whether it was a fallback', async () => {
   const writes = [];
   const data = JSON.stringify({ version: 1, images: [{ id: 'buildkit', digest: `sha256:${'d'.repeat(64)}`, retag: 'x/y:z', sources: [{ registry: 'm.io', repository: 'a/b' }, { registry: 'h.io', repository: 'a/b' }] }] });
-  const exec = (c, a) => (a[0] === 'pull' && a[2].startsWith('m.io') ? { status: 1, stderr: 'manifest unknown', stdout: '' } : { status: 0, stdout: '', stderr: '' });
+  const exec = (c, a) => (a[0] === 'pull' && a[2] === `m.io/a/b@sha256:${'d'.repeat(64)}` ? { status: 1, stderr: 'manifest unknown', stdout: '' } : { status: 0, stdout: '', stderr: '' });
   const code = await pullMain(['--image', 'buildkit', '--retries', '1', '--delay-ms', '0', '--github-output', '/out.txt'], { log() {}, err() {}, env: {}, sleep: async () => {}, exec, readFile: () => data, append: (p, t) => writes.push([p, t]) });
   assert.equal(code, 0); assert.deepEqual(writes, [['/out.txt', `image=h.io/a/b@sha256:${'d'.repeat(64)}\nsource=h.io/a/b\nfallback=true\n`]]);
 });
@@ -198,4 +198,17 @@ test('probe realExec runs a real process: exit status, stdout and stderr come ba
   const none = realExec('definitely-not-a-command-t2381', []);
   assert.equal(none.status, 127); assert.match(none.stderr, /^ .*definitely-not-a-command-t2381/);
   assert.equal(realExec(process.execPath, ['-e', '0']).status, 0);
+});
+
+test('config main with the REAL file writer: files are created exclusively (a second run over the same names refuses), and the action uses a fresh mktemp directory', async () => {
+  const os = await import('node:os');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ci-img-cfg-'));
+  try {
+    const a = ['--mirror', MIRROR, '--daemon-in', path.join(dir, 'none.json'), '--daemon-out', path.join(dir, 'd.json'), '--toml-out', path.join(dir, 'b.toml')];
+    assert.equal(configMain(a, { log() {}, err() {} }), 0);
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'd.json'), 'utf8')), { 'registry-mirrors': [MIRROR] });
+    assert.throws(() => configMain(a, { log() {}, err() {} }), /EEXIST/, 'an existing file is never overwritten or followed');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  const y = read('.github/actions/ci-image-sources/action.yml');
+  assert.ok(y.includes('mktemp -d "$RUNNER_TEMP/ci-image-sources.XXXXXX"') && y.includes('OUT_DIR: ${{ steps.config.outputs.dir }}'));
 });
