@@ -187,13 +187,11 @@ function Export-TaxonomyToGraph {
             $Query = "MERGE (n:TaxonomyNode {id: `$id}) SET $SetClauses"
 
             # Add POV label
-            $PovLabel = switch ($PovKey) {
-                'accelerationist' { 'Accelerationist' }
-                'safetyist'       { 'Safetyist' }
-                'skeptic'         { 'Skeptic' }
-                'situations'      { 'Situations' }
-            }
-            $Query += ", n:$PovLabel"
+            # t/1973 slice 26: the graph label is the camp's manifest label. Compared with the literals it replaces first (PA t/1973#47 item 1): Accelerationist, Safetyist
+            # and Skeptic are equal to the AI pack's labels; 'Situations' is the platform's own word for the reserved bucket.
+            $CampFact = Get-TopicCampFact -Key $PovKey
+            $PovLabel = if ($PovKey -ceq 'situations') { 'Situations' } elseif ($CampFact -and $CampFact.Label) { $CampFact.Label } else { $PovKey }
+            $Query += ", n$(Get-CypherLabelSuffix -Label $PovLabel)"
 
             $null = Invoke-Cypher -Query $Query -Parameters $Props
             $NodeCount++

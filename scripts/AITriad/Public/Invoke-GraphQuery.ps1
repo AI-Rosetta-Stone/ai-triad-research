@@ -422,14 +422,8 @@ $SchemaPrompt
             if ($Ref.PSObject.Properties['id'])    { $RefId    = $Ref.id }    else { $RefId    = '?' }
             if ($Ref.PSObject.Properties['label']) { $RefLabel = $Ref.label } else { $RefLabel = '' }
 
-            $PovColor = switch ($RefPov) {
-                'accelerationist' { 'Blue' }
-                'safetyist'       { 'Green' }
-                'skeptic'         { 'Yellow' }
-                'situations'      { 'Magenta' }
-                default           { 'Gray' }
-            }
-            Write-Host "    [$RefPov]" -NoNewline -ForegroundColor $PovColor
+            $PovAnsi = Get-TopicCampAnsi -Key ([string]$RefPov)   # t/1973 slice 26: the camp's manifest colour (the AI pack's colours changed, accepted by the PA)
+            Write-Host "    $PovAnsi[$RefPov]$($PSStyle.Reset)" -NoNewline
             Write-Host " $RefId" -NoNewline -ForegroundColor White
             Write-Host " — $RefLabel" -ForegroundColor DarkGray
             if ($Ref.PSObject.Properties['relevance'] -and $Ref.relevance) {
