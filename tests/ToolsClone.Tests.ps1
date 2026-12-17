@@ -33,9 +33,11 @@ BeforeAll {
 
 Describe 'Get-ToolsClonePaths (pure)' {
     It 'names the clone, the tools folder, the wrapper worktree and the lock under LOCALAPPDATA\aitriad' {
-        $p = Get-ToolsClonePaths -LocalAppData 'C:\L' -Name 'pr-doctor'
-        $p.Root | Should -Be (Join-Path 'C:\L' 'aitriad'); $p.Clone | Should -Be (Join-Path 'C:\L' 'aitriad' 'tools-clone')
-        $p.Worktree | Should -Be (Join-Path 'C:\L' 'aitriad' 'tools' 'pr-doctor'); $p.LockFile | Should -Be (Join-Path 'C:\L' 'aitriad' 'tools-clone.lock')
+        # A path that exists on every platform: 'C:\L' is a drive Join-Path cannot resolve on the Linux CI runner (this failed test-powershell (6) on #7715's first head).
+        $l = [IO.Path]::GetTempPath()
+        $p = Get-ToolsClonePaths -LocalAppData $l -Name 'pr-doctor'
+        $p.Root | Should -Be (Join-Path $l 'aitriad'); $p.Clone | Should -Be (Join-Path $l 'aitriad' 'tools-clone')
+        $p.Worktree | Should -Be (Join-Path $l 'aitriad' 'tools' 'pr-doctor'); $p.LockFile | Should -Be (Join-Path $l 'aitriad' 'tools-clone.lock')
     }
     It 'refuses an empty LOCALAPPDATA and a name with a path in it' {
         { Get-ToolsClonePaths -LocalAppData '' -Name 'x' } | Should -Throw '*LOCALAPPDATA is empty*'
