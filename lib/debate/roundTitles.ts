@@ -16,7 +16,7 @@
 
 import { roundCycles, type RoundEntry } from './roundCycles.js';
 import { roundTitlesPrompt, type RoundDigest } from './prompts/roundTitles.js';
-import { cutTitle, endsOnConnective } from './debateTitle.js';
+import { endsOnConnective } from './debateTitle.js';
 import { parseJsonRobust } from './helpers.js';
 import { redactFieldValue } from '../flight-recorder/redact.js';
 
@@ -48,7 +48,7 @@ export interface RoundTitlesAttempt {
 export const ROUND_TITLES_MAX_COST_USD = 0.01;
 /** The call's own limit; past it the attempt is 'failed' ('timeout'). */
 export const ROUND_TITLES_TIMEOUT_MS = 30_000;
-/** A round title is cut to this many characters (the prompt asks for 55). */
+/** A round title over this many characters is dropped, not cut (the prompt asks for 45, so an over-cap title is a model miss). */
 export const ROUND_TITLE_MAX_CHARS = 60;
 /** The words of each statement that go to the model. */
 export const ROUND_DIGEST_STATEMENT_CHARS = 280;
@@ -103,12 +103,13 @@ export function roundTitlesDue(session: { transcript: readonly { type: string }[
 
 const PLAIN_PROBLEM = /<[^>]*>|[`*\r\n]|\bhttps?:\/\/|\bwww\./i;
 
-/** A reply title made fit to store: trimmed, cut to a whole phrase, plain. null when nothing usable is left. */
+/** A reply title made fit to store: trimmed, plain, within the cap. null when nothing usable is left (an over-long title is dropped, never cut). */
 export function cleanRoundTitle(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   let t = raw.replace(/\s+/g, ' ').trim().replace(/^["'“‘]+|["'”’]+$/g, '').replace(/^round\s+\d+\s*[:.\-–—]\s*/i, '').replace(/\.$/, '').trim();
   if (PLAIN_PROBLEM.test(t)) return null;
-  if (t.length > ROUND_TITLE_MAX_CHARS) t = cutTitle(t);
+  // A cut at the cap can leave a dangling phrase no word list can tell from a noun ('against open-ended', 'for Financial'): an over-long title is dropped, and the round shows none (t/2396).
+  if (t.length > ROUND_TITLE_MAX_CHARS) return null;
   if (t.length < 3 || endsOnConnective(t)) return null;
   return t;
 }

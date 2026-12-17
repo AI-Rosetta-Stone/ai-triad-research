@@ -13,7 +13,7 @@ Round 1
 </debate>
 === END OF THE ROUNDS ===
 
-For EACH round write a title of at most 55 characters that says what that round is about: its question or its turn in the argument, as a complete phrase that does not end on a connective (such as vs, or, and, for, of, in, to, with). Make the titles differ from each other.
+For EACH round write a title of at most 45 characters that says what that round is about: its question or its turn in the argument, as a complete phrase that does not end on a connective (such as vs, or, and, for, of, in, to, with) or on a word that needs a noun after it (such as open-ended, financial, false). If the phrase will not fit in 45 characters, choose a shorter phrase; never stop in the middle of one. Write in sentence case (only the first word and proper names capitalised). Make the titles differ from each other.
 
 Rules:
 - Use only what the statements say. Add no claim, number, name or judgement.

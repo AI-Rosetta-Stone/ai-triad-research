@@ -6,6 +6,7 @@ import {
   ROUND_TITLES_MAX_COST_USD, ROUND_TITLES_USAGE_ID, cleanRoundTitle, estimateRoundTitlesCost, roundDigests, roundTitlesDue, roundTitlesInput,
   roundTitlesTokenEstimate, runRoundTitles, type RoundTitleEntry, type RoundTitlesInput,
 } from './roundTitles.js';
+import { roundTitlesPrompt } from './prompts/roundTitles.js';
 
 const PRICE = { inputPer1M: 0.3, outputPer1M: 2.5 };
 const NOW = new Date('2026-12-16T01:02:03.000Z');
@@ -71,10 +72,17 @@ describe('cleanRoundTitle', () => {
   it.each([
     [42], [null], [''], ['ab'], ['**Bold** title'], ['See https://x.example/a'], ['<b>x</b> title'], ['Speed versus'], ['Cost of delay for'],
   ])('refuses %j', raw => { expect(cleanRoundTitle(raw)).toBeNull(); });
-  it('cuts an over-long title to a whole phrase of at most 60 characters', () => {
-    const t = cleanRoundTitle('Whether a national regulator can tell a dangerous model from a useful one before release');
-    expect(t).not.toBeNull();
-    expect(t!.length).toBeLessThanOrEqual(60);
+  it('drops an over-long title instead of cutting it (a cut can leave a dangling phrase, t/2396)', () => {
+    expect(cleanRoundTitle('Whether a national regulator can tell a dangerous model from a useful one before release')).toBeNull();
+    expect(cleanRoundTitle('yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy')).not.toBeNull();
+    const sixtyOne = 'x'.repeat(61);
+    expect(cleanRoundTitle(sixtyOne)).toBeNull();
+  });
+  it('the prompt asks for at most 45 characters, sentence case, and a phrase that is finished', () => {
+    const p = roundTitlesPrompt('T', [{ round: 1, lines: ['A: x'] }]);
+    expect(p).toContain('at most 45 characters');
+    expect(p).toContain('sentence case');
+    expect(p).toContain('never stop in the middle');
   });
 });
 

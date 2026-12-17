@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-export const ROUND_TITLES_PROMPT_VERSION = 'round-titles-v1';
+export const ROUND_TITLES_PROMPT_VERSION = 'round-titles-v2';
 
 /** One round as the prompt shows it: its number and the first words of each statement in it, with the speaker. */
 export interface RoundDigest {
@@ -38,7 +38,7 @@ ${fenceDebate(body)}
 ${FENCE_CLOSE}
 === END OF THE ROUNDS ===
 
-For EACH round write a title of at most 55 characters that says what that round is about: its question or its turn in the argument, as a complete phrase that does not end on a connective (such as vs, or, and, for, of, in, to, with). Make the titles differ from each other.
+For EACH round write a title of at most 45 characters that says what that round is about: its question or its turn in the argument, as a complete phrase that does not end on a connective (such as vs, or, and, for, of, in, to, with) or on a word that needs a noun after it (such as open-ended, financial, false). If the phrase will not fit in 45 characters, choose a shorter phrase; never stop in the middle of one. Write in sentence case (only the first word and proper names capitalised). Make the titles differ from each other.
 
 Rules:
 - Use only what the statements say. Add no claim, number, name or judgement.
