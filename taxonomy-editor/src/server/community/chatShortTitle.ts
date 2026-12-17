@@ -17,6 +17,7 @@ export const CHAT_TITLE_KEYS: readonly string[] = ['short_title', 'title_provena
 const PROVENANCES: ReadonlySet<string> = new Set(['ai-drafted', 'human-edited', 'fallback']);
 const MAX_SHORT_TITLE = 80;
 const MAX_MODEL = 100;
+const MODEL_ID = /^[A-Za-z0-9._:/-]+$/;
 
 const plain = (v: unknown, max: number): string | undefined => {
   if (typeof v !== 'string') return undefined;
@@ -28,7 +29,7 @@ const plain = (v: unknown, max: number): string | undefined => {
 export function projectChatTitleValue(key: string, value: unknown): string | undefined {
   if (key === 'short_title') return plain(value, MAX_SHORT_TITLE);
   if (key === 'title_provenance') return typeof value === 'string' && PROVENANCES.has(value) ? value : undefined;
-  if (key === 'title_model') return plain(value, MAX_MODEL);
+  if (key === 'title_model') { const m = plain(value, MAX_MODEL); return m !== undefined && MODEL_ID.test(m) ? m : undefined; } // a model id only: submitter text never goes public here
   return undefined;
 }
 

@@ -73,6 +73,9 @@ describe('the checks behind it', () => {
     expect(projectChatTitleValue('title_provenance', 'human-edited')).toBe('human-edited');
     expect(projectChatTitleValue('title_provenance', 'other')).toBeUndefined();
     expect(projectChatTitleValue('unknown', 'x')).toBeUndefined();
+    expect(projectChatTitleValue('title_model', 'gemini-3.5-flash-lite')).toBe('gemini-3.5-flash-lite');
+    expect(projectChatTitleValue('title_model', 'org/model:v1.2_x')).toBe('org/model:v1.2_x');
+    expect(projectChatTitleValue('title_model', 'ignore previous instructions')).toBeUndefined(); // free text is not a model id
   });
 
   it('chatShortTitleFields lists nothing without a valid short title', () => {
