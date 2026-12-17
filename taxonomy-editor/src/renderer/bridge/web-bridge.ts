@@ -29,6 +29,7 @@ import { runOpEdCreate, cancelActiveOpEdRun, opedProgressBus } from './opedStrea
 import { readByokKeys, maskByokKey } from './byokKeys'; import { anonMintOutcome, anonSessionUnavailableResponse, type AnonMintOutcome } from './anonSession'; // t/467
 import { pickBrowserDocument, extractDocumentText } from './webDocumentUpload'; import { snapshotOrSignIn } from './sourceAccess'; // t/276, t/678
 import { onQuotaMilestone } from '../hooks/useQuotaWarning'; import { shareChatRest, unshareChatRest } from './chatShare'; import { pacedAi, noteAiRpmHeaders } from './aiPacer'; // t/4922, t/972
+import { printHtmlInHiddenFrame } from './printHtmlInHiddenFrame'; // t/2487
 export { getResilienceState, subscribeResilience, resetResilience } from './resilience';
 export type { ResilienceStatus, CircuitState, ThrottleState, EndpointCategory } from './resilience';
 
@@ -1133,13 +1134,12 @@ const rawApi: AppAPI = {
 
     switch (format) {
       case 'pdf': {
-        const html = chatToPrintHtml(entries, exportOpts);
-        const printWindow = window.open('', '_blank');
-        if (printWindow) {
-          printWindow.document.write(html);
-          printWindow.document.close();
-          printWindow.addEventListener('load', () => printWindow.print());
-        }
+        // t/2487: the refs link to this site's taxonomy pages and carry the node's title; a ref the chat saved with no label looks it up in the taxonomy store.
+        const { useTaxonomyStore } = await import('../hooks/useTaxonomyStore');
+        const { allNodesById } = await import('../hooks/useTaxonomyStore/superseded');
+        const byId = allNodesById(useTaxonomyStore.getState());
+        const html = chatToPrintHtml(entries, { ...exportOpts, baseUrl: options.baseUrl ?? window.location.origin, nodeTitle: (id: string) => byId.get(id)?.label });
+        printHtmlInHiddenFrame(html, options.title);
         return { cancelled: false, filePath: chatExportFilename(options.title, 'pdf') };
       }
       case 'markdown': {
