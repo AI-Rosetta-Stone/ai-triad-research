@@ -302,7 +302,7 @@
 }
 .lib-body-row:hover .lib-title-text,
 .lib-body-row:focus-visible .lib-title-text {
-  color: var(--lib-accent);
+  color: var(--accent-text); /* t/2518: the band is now painted on the row, so the title is checked against it: --accent-text clears 4.5:1 on --lib-row-hover in every theme (the list's own accent did not) */
 }
 /* The first and last cell are inset 8px from the band's edge (the band is the row's own box now). */
 .lib-body-row .lib-cell:first-child { padding-left: 8px; }

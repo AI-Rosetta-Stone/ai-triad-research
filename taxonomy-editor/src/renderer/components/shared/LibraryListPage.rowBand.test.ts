@@ -46,6 +46,13 @@ describe('the library list row band (t/2518)', () => {
     expect(css).toMatch(/\.lib-header-row \.lib-header-cell:last-child \{ padding-right: 8px; \}/);
   });
 
+  it('the title on a hovered or focused row uses --accent-text, which clears the contrast check on the row band (CI contrast-check)', () => {
+    const start = css.indexOf('.lib-body-row:hover .lib-title-text,');
+    const body = css.slice(css.indexOf('{', start) + 1, css.indexOf('}', start));
+    expect(body).toContain('color: var(--accent-text)');
+    expect(body).not.toContain('--lib-accent');
+  });
+
   it('the first and last cell are inset 8px from the band\'s edge', () => {
     expect(css).toMatch(/\.lib-body-row \.lib-cell:first-child \{ padding-left: 8px; \}/);
     expect(css).toMatch(/\.lib-body-row \.lib-cell:last-child \{ padding-right: 8px; \}/);
