@@ -53,7 +53,8 @@ function ownStatementsWith(quote: string, pov: string, entries: readonly SharedC
  * copied from); a quote that no statement by that camp holds fails, whatever other camp or moderator or system entry holds it. An `entry_id` that is not a
  * statement label at all still fails: the model named no statement.
  */
-function checkCamp(raw: unknown, entries: readonly SharedConditionEntry[]): CampResult {
+/** The camp's own fields (pov, needs, quote) when they are usable, else why not. The statement it came from is placed by {@link placeQuote}. */
+function parseCamp(raw: unknown): { pov: string; needs: 'true' | 'false'; quote: string; label: RegExpExecArray | null } | string {
   if (!isItem(raw)) return 'a camp entry is not an object';
   const pov = typeof raw.pov === 'string' ? raw.pov.trim().toLowerCase() : '';
   if (pov === '') return 'a camp entry names no pov';
@@ -62,15 +63,27 @@ function checkCamp(raw: unknown, entries: readonly SharedConditionEntry[]): Camp
   if (normalise(quote) === '') return `${pov}: no quote`;
   if (normalise(quote).split(' ').length < MIN_QUOTE_WORDS) return `${pov}: the quote is shorter than ${MIN_QUOTE_WORDS} words`;
   const label = typeof raw.entry_id === 'string' ? STATEMENT_LABEL.exec(raw.entry_id.trim()) : null;
-  if (!label) return `${pov}: entry_id is not a statement id`;
+  return { pov, needs: raw.needs, quote, label };
+}
+
+/** Where the quote really is: in the named statement (kept), else in the camp's first statement that holds it (relocated), else why it fails. */
+function placeQuote(p: { pov: string; needs: 'true' | 'false'; quote: string; label: RegExpExecArray }, entries: readonly SharedConditionEntry[]): CampResult {
+  const { pov, quote, label } = p;
   const entry = entries[Number(label[1]) - 1];
-  const camp = (id: string): CheckedCamp => ({ pov, needs: raw.needs as 'true' | 'false', quote: normalise(quote), entry_id: id });
+  const camp = (id: string): CheckedCamp => ({ pov, needs: p.needs, quote: normalise(quote), entry_id: id });
   if (entry && entry.speaker.toLowerCase() === pov && fold(entry.content).includes(fold(quote))) return { camp: camp(entry.id) };
   const own = ownStatementsWith(quote, pov, entries);
   if (own.length > 0) return { camp: camp(entries[own[0]].id), relocation: { pov, from: `S${label[1]}`, to: `S${own[0] + 1}`, many: own.length } };
   if (!entry) return `${pov}: entry_id names no statement in this debate`;
   if (entry.speaker.toLowerCase() !== pov) return `${pov}: entry_id is a statement by ${entry.speaker}`;
   return `${pov}: the quote is not in the statement it names`;
+}
+
+function checkCamp(raw: unknown, entries: readonly SharedConditionEntry[]): CampResult {
+  const p = parseCamp(raw);
+  if (typeof p === 'string') return p;
+  if (!p.label) return `${p.pov}: entry_id is not a statement id`;
+  return placeQuote({ ...p, label: p.label }, entries);
 }
 
 /** The WARN text of one relocation: where the quote was and where it is, and when it is in several statements by the camp, that the first was taken. */
