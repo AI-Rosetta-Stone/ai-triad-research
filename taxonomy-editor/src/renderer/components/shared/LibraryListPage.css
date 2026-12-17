@@ -692,3 +692,11 @@
 /* t/1741: the guest state of Submit to Community. aria-disabled (not the disabled attribute) keeps it focusable, so it can say why on activation. */
 .lib-action-btn[aria-disabled='true'], .lib-phone-menu-item[aria-disabled='true'] { opacity: 0.6; cursor: not-allowed; }
 .lib-phone-menu-sub { display: block; font-size: var(--text-xs); color: var(--text-secondary); }
+
+/* t/2489: the community bulk line beside the edit-mode buttons. */
+.lib-edit-status {
+  align-self: center;
+  color: var(--lib-text-secondary);
+  font-size: 0.8125rem;
+  margin-right: 8px;
+}

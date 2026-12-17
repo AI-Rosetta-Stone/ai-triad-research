@@ -103,16 +103,19 @@ export function communityEditActions({ bulkEnabled, visibleIds, selectedCount, s
 }): LibraryEditModeAction[] {
   const done: LibraryEditModeAction = { label: 'Done', onClick: onDone };
   if (!bulkEnabled) return [done];
-  // Design p/25#2: Remove N is hidden at 0 selected, as My hides its Delete.
-  const remove: LibraryEditModeAction[] = selectedCount > 0
-    ? [{ label: `Remove ${selectedCount}`, onClick: onDelete, variant: 'danger' }]
-    : [];
+  // t/2489 (Design): Delete is visible from the start, disabled until something is selected, so the mode never looks like it has nothing to delete with.
+  const remove: LibraryEditModeAction[] = [{ label: selectedCount > 0 ? `Delete ${selectedCount}` : 'Delete', onClick: onDelete, variant: 'danger', disabled: selectedCount === 0 }];
   return [
     { label: 'All', onClick: () => setSelected(new Set(visibleIds)), disabled: visibleIds.length === 0 },
     { label: 'None', onClick: () => setSelected(new Set()), disabled: selectedCount === 0 },
     ...remove,
     done,
   ];
+}
+
+/** The one line beside the Community edit-mode buttons, shared by every community bulk list (t/2489, Design): what to do, then how many are chosen. */
+export function communityEditStatus(selectedCount: number): string {
+  return selectedCount > 0 ? `${selectedCount} selected` : 'Select items to delete.';
 }
 
 /** LibraryListPage's own Community selection (TL t/44#2): kept apart from the page's My-only
@@ -209,7 +212,8 @@ export function useCommunityBulkMode<TMy extends { id: string }, TCommunity exte
       onFinished={onFinished}
     />
   ) : null;
-  return { selecting, selection, editActions, bulkDialog };
+  const editStatus = editModeActive && available ? communityEditStatus(bulk.selectedRows.length) : null;
+  return { selecting, selection, editActions, editStatus, bulkDialog };
 }
 
 /** One confirm for the whole batch: the N titles plus a single optional reason (TL t/44#2). On
