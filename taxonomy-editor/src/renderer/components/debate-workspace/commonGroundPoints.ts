@@ -7,14 +7,13 @@
 import type { AgreementPointView } from '@lib/debate/synthesisView';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 
-const CAMP_NAMES: Record<string, string> = { accelerationist: 'Accelerationist', safetyist: 'Safetyist', skeptic: 'Skeptic' };
-
 export const INTRO_ALL_THREE = 'Points all three camps accept.';
 export const INTRO_MIXED = 'Points two or more camps accept. Each shows which camps.';
 
-/** The camp's display name; an id outside the three is shown as stored. */
+/** The camp's display name: its stored id with a capital (the ids are the camp names, lower-case). */
 export function campName(id: string): string {
-  return CAMP_NAMES[id.trim().toLowerCase()] ?? id;
+  const t = id.trim();
+  return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
 /** How a point's camps are shown: `all` is the one neutral chip, `camps` is one chip per camp (one or two), `none` shows no chip. */
