@@ -27,6 +27,9 @@
 //   with the commits it is ahead of origin/main. Nothing is changed.
 //   BRANCH PRUNE: a local branch merged into origin/main, or whose upstream is gone and whose tip is idle over N days, is deleted; never one checked
 //   out in any worktree, never main, never one ahead of its upstream or with no upstream and not merged (unpushed).
+//   LANDED DETACHED (t/2409, TL p/9#2050): a DETACHED worktree is removable at ANY age when it is clean (the same checks as above), no stash is based on its HEAD, and either
+//     rule 1: the PR whose head is exactly its HEAD is MERGED or CLOSED, or rule 2: its HEAD is an ancestor of origin/main. Branch worktrees keep the idle-days rule. WIP trees (branch
+//     wip/*, folder tNNNN*) are never removed by this rule: they are LISTED with their owner. A live run removes at most --max-removals (25) per run; the rest wait for the next.
 //   RUNNING COPY: refuses unless this file equals origin/main's (running-copy-current.mjs), like run-worktree-sweep.mjs.
 //
 // Pure core: parseWorktrees, evaluateWorktree, groupOverTwo, planBranchPrune. Impure: gatherFacts, run (git, fs and notify injectable).
@@ -48,12 +51,18 @@ export const TECH_LEAD = 'ad4e628f-977f-474e-ae78-f0600f1b1066';
 export const DEVOPS_LEAD = 'cad2074a-520d-414b-a665-d505a9d24de5';
 export const SENDER = 'd6bbb177-724b-466d-8382-67dd16bb3bb9';
 /** The scheduled tasks' own worktrees (Lead t/1594): never removed or reported. Matched on the folder name. */
-export const PROTECTED_NAMES = Object.freeze(['budget-report', 'installation-snapshot', 'stuck-pr-ping', 'pr-doctor', 'pr-doctor-watchdog', 'main-tools', 'lead-tools']);
+export const PROTECTED_NAMES = Object.freeze(['budget-report', 'drift-check', 'installation-snapshot', 'stuck-pr-ping', 'pr-doctor', 'pr-doctor-watchdog', 'main-tools', 'lead-tools']);
 /** Rebuildable output: an ignored path with one of these components does not block a removal. */
 export const CACHE_NAMES = Object.freeze(['node_modules', 'dist', 'out', 'build', 'coverage', '.tsbuildinfo', '.pytest_cache', '__pycache__', '.gate-telemetry', 'release']);
 export const MAX_PER_AGENT = 2;
 export const DAY_MS = 86_400_000;
 export const SCAN_BUDGET_MS = 120_000;
+/** t/2409: the most worktrees one live run removes (the rest wait for the next run), so a first run cannot hammer the disk. */
+export const MAX_REMOVALS = 25;
+/** t/2409 safety floor (the dry run on 2026-12-17 showed fresh detached-at-main worktrees that an agent is about to use): the landed rule leaves a worktree born or touched within this many hours. */
+export const LANDED_MIN_AGE_HOURS = 24;
+/** t/2409: a wip tree is listed with its owner, never removed by the landed-detached rule. */
+export const isWipTree = (wt) => /^wip\//.test(wt.branch ?? '') || /^t\d+/i.test(baseName(wt.path));
 
 /** PURE. `git worktree list --porcelain` as [{ path, head, branch, detached, locked, bare }]. */
 export function parseWorktrees(porcelain) {
@@ -86,6 +95,7 @@ const days = (ms) => (ms / DAY_MS).toFixed(1);
 
 /**
  * PURE. What to do with one worktree. `f` is its facts; every field may be null when it could not be read (fail closed: keep).
+ * t/2409 adds: landedRule (1 | 2 | null), landedWhy, stashed (count of stashes based on its HEAD, null = unreadable).
  * f: { isMain, locked, folderMissing, branch, detached, modified, untracked, pushed, tipMs, bornMs, newestMs, nested, links, ignoredOutside, scanPartial, scanError }
  * Returns { action: 'remove' | 'keep' | 'report', reason, report?: 'dirty' | 'unpushed' | 'blocked', warn?: true }.
  */
@@ -96,6 +106,11 @@ export function evaluateWorktree(f, { nowMs, idleDays = 3 }) {
   if (f.folderMissing) return { action: 'keep', reason: 'folder missing (git worktree prune is a manual step)', warn: true };
   if (f.scanError) return { action: 'keep', reason: `the file scan failed (${f.scanError}); fail closed`, warn: true };
   if (f.scanPartial) return { action: 'keep', reason: 'the file scan hit its time budget; fail closed', warn: true };
+  const landedFree = Boolean(f.landedRule) && f.detached === true;
+  if (landedFree) {
+    if (f.stashed === null || f.stashed === undefined) return { action: 'keep', reason: 'the stash list could not be read; fail closed', warn: true };
+    if (f.stashed > 0) return { action: 'keep', reason: `${f.stashed} stash(es) are based on its HEAD; a person decides`, warn: true };
+  }
   const unread = (name, v) => (v === null || v === undefined ? `${name} could not be read; fail closed` : null);
   for (const [n, v] of [['the branch tip time', f.tipMs], ['the creation time', f.bornMs], ['the newest file time', f.newestMs]]) {
     const u = unread(n, v);
@@ -104,7 +119,7 @@ export function evaluateWorktree(f, { nowMs, idleDays = 3 }) {
   const idleMs = idleDays * DAY_MS;
   const lastMs = Math.max(f.tipMs, f.bornMs, f.newestMs);
   const age = nowMs - lastMs;
-  if (age < idleMs) return { action: 'keep', reason: `active: last touched ${days(age)} days ago, under ${idleDays}` };
+  if (age < idleMs && !landedFree) return { action: 'keep', reason: `active: last touched ${days(age)} days ago, under ${idleDays}` };
   for (const [n, v] of [['the tracked-change count', f.modified], ['the untracked-file count', f.untracked], ['whether HEAD is on origin', f.pushed]]) {
     const u = unread(n, v);
     if (u) return { action: 'keep', reason: u, warn: true };
@@ -119,6 +134,7 @@ export function evaluateWorktree(f, { nowMs, idleDays = 3 }) {
   if (f.links?.length) return { action: 'report', report: 'blocked', warn: true, reason: `idle and pushed but contains a link or junction (${f.links[0]}); not removed (fail closed)` };
   if (f.ignoredOutside === null || f.ignoredOutside === undefined) return { action: 'keep', reason: 'the ignored-file list could not be read; fail closed', warn: true };
   if (f.ignoredOutside.length) return { action: 'report', report: 'blocked', warn: true, reason: `idle and pushed but holds ${f.ignoredOutside.length} ignored path(s) outside the cache allowlist (first: ${f.ignoredOutside[0]}); removing it would delete them` };
+  if (landedFree) return { action: 'remove', reason: `rule ${f.landedRule}: ${f.landedWhy}; detached, clean, no stash (last touched ${days(age)} days ago)` };
   return { action: 'remove', reason: `clean, on origin, idle ${days(age)} days` };
 }
 
@@ -357,7 +373,7 @@ function stateFile(commonDir) { return path.join(commonDir, 'worktree-sweep', 'i
  * Runs the sweep. Injectable: git, notify(to, body) -> boolean, now, owner(wt) -> id, facts(wt) -> facts, state (read/write).
  * Returns { lines, counts, removed: [], wouldRemove: [], reports: [], over: [], pruned: [] }.
  */
-export async function sweep({ settleFs = fs, confirm = null, remove = false, pruneBranches = false, mergedAtTip = null, notify = null, idleDays = 3, git, mainRoot, commonDir, nowMs = Date.now(), ownerOf, factsOf, readState, writeState, writeRecovery = null, log = () => {} } = {}) {
+export async function sweep({ settleFs = fs, confirm = null, remove = false, pruneBranches = false, mergedAtTip = null, prAtHead = null, stashParents = null, maxRemovals = MAX_REMOVALS, landedMinAgeHours = LANDED_MIN_AGE_HOURS, notify = null, idleDays = 3, git, mainRoot, commonDir, nowMs = Date.now(), ownerOf, factsOf, readState, writeState, writeRecovery = null, log = () => {} } = {}) {
   const lines = []; const say = (l) => { lines.push(l); log(l); };
   const out = { lines, removed: [], wouldRemove: [], reports: [], over: [], pruned: [], wouldPrune: [], mainHolders: [], warns: 0, kept: 0, refused: null, recovery: null, leftovers: [], strays: [] };
   // t/1807 (Security, t/1594): in a LIVE run nothing is deleted until the recovery list (what will be deleted, with full shas) is written, flushed and read back.
@@ -368,6 +384,8 @@ export async function sweep({ settleFs = fs, confirm = null, remove = false, pru
   const state = (() => { try { return readState(); } catch { return {}; } })() ?? {};
   const nextState = { ...state };
   const owned = [];
+  let stashes;   // t/2409: first parents of every stash, read once and only when a landed rule needs it
+  const removable = []; const rules = { 1: 0, 2: 0 };
   for (const wt of wts) {
     const f = factsOf ? factsOf(wt) : gatherFacts(wt, { git, mainRoot });
     // t/1594#3: a squash-merged branch's HEAD is not on origin. A MERGED PR whose head is exactly this HEAD means it landed: pushed. A failed read is fail closed (unread).
@@ -397,12 +415,27 @@ export async function sweep({ settleFs = fs, confirm = null, remove = false, pru
         if (ok) nextState[key] = stamp; else warn(`the main-holder report for ${wt.path} was not confirmed; will retry next run`);
       }
     } else if (!f.isMain) delete nextState[`mainholder:${wt.path}`];
+    // t/2409: the landed-detached rule. Rule 2 (HEAD in origin/main) needs no PR read; rule 1 asks for the PR whose head is this HEAD (a failed read keeps it, fail closed).
+    // Only worktrees inside <shared tree>/.worktrees (never another agent's temp worktree elsewhere) and not touched within the floor.
+    const landedYoung = Number.isFinite(f.bornMs) && Number.isFinite(f.newestMs) ? nowMs - Math.max(f.bornMs, f.newestMs) < landedMinAgeHours * 3_600_000 : true;
+    if (wt.detached && !isWipTree(wt) && isUnderWorktreesDir(wt.path, mainRoot) && !landedYoung && !f.isMain && !f.protectedName && !f.locked && !f.folderMissing && /^[0-9a-f]{40}$/.test((wt.head ?? '').trim())) {
+      const head = wt.head.trim();
+      if (f.pushed === true) { f.landedRule = 2; f.landedWhy = 'HEAD is in origin/main'; }
+      else if (f.pushed === false && prAtHead) {
+        let pr = null;
+        try { pr = await prAtHead(head); } catch { pr = null; }
+        if (pr === null || pr === undefined) warn(`${wt.path}: the PR at its HEAD could not be read; rule 1 not applied (fail closed)`);
+        else if (pr.closed === true) { f.landedRule = 1; f.landedWhy = `PR #${pr.number} at its HEAD is ${pr.merged ? 'MERGED' : 'CLOSED'}`; f.pushed = true; }
+      }
+      if (f.landedRule) {
+        if (stashes === undefined) { try { stashes = new Set(String(stashParents ? await stashParents() : git(['stash', 'list', '--format=%P'])).split('\n').map((l) => l.trim().split(/\s+/)[0]).filter(Boolean)); } catch { stashes = null; } }
+        f.stashed = stashes === null ? null : (stashes.has(head) ? 1 : 0);
+      }
+    }
     const ev = evaluateWorktree(f, { nowMs, idleDays });
     const label = `${wt.path}${wt.branch ? ` (${wt.branch})` : wt.detached ? ' (detached)' : ''}`;
     if (ev.action === 'remove') {
-      candidates.push(worktreeEntry(wt));
-      if (!remove) { out.wouldRemove.push(wt.path); say(`${TAG} WOULD remove ${label}: ${ev.reason}${landed ? ' (a PR at its HEAD is MERGED)' : ''}`); continue; }
-      pendingRemovals.push({ wt, label, why: `${ev.reason}${landed ? ' (a PR at its HEAD is MERGED)' : ''}` });   // t/1807: removed below, AFTER the recovery list is on disk
+      removable.push({ wt, label, why: `${ev.reason}${landed ? ' (a PR at its HEAD is MERGED)' : ''}`, rule: f.landedRule ?? 0 });   // capped and decided below
     } else if (ev.action === 'report') {
       const key = `${ev.report}`;
       out.reports.push({ path: wt.path, owner, kind: ev.report, reason: ev.reason });
@@ -420,6 +453,28 @@ export async function sweep({ settleFs = fs, confirm = null, remove = false, pru
       if (ev.warn) warn(`skip ${label}: ${ev.reason}`); else say(`${TAG} skip ${label}: ${ev.reason}`);
       if (!ev.warn) delete nextState[wt.path];
     }
+  }
+  // t/2409: the per-run cap. Sorted by path so the same list is picked on the dry run and on the live run (the confirm hash covers exactly the capped list).
+  removable.sort((a, b) => (a.wt.path < b.wt.path ? -1 : 1));
+  for (const [i, r] of removable.entries()) {
+    if (i >= maxRemovals) { say(`${TAG} DEFERRED ${r.label}: over the cap of ${maxRemovals} removal(s) per run; the next run takes it`); continue; }
+    if (r.rule) rules[r.rule]++;
+    candidates.push(worktreeEntry(r.wt));
+    if (!remove) { out.wouldRemove.push(r.wt.path); say(`${TAG} WOULD remove ${r.label}: ${r.why}`); continue; }
+    pendingRemovals.push({ wt: r.wt, label: r.label, why: r.why });   // t/1807: removed below, AFTER the recovery list is on disk
+  }
+  out.deferred = Math.max(0, removable.length - maxRemovals); out.rules = rules;
+  if (removable.length) say(`${TAG} removals by rule: landed rule 1 (PR merged/closed) ${rules[1]}, landed rule 2 (HEAD in origin/main) ${rules[2]}, idle-days rule ${removable.length - out.deferred - rules[1] - rules[2]}, deferred by the cap ${out.deferred}`);
+  // t/2409: wip trees are never removed by the landed rule: listed with their owner (the recorded one, else the last committer).
+  const removedPaths = new Set(removable.slice(0, maxRemovals).map((r) => r.wt.path));
+  out.wip = [];
+  for (const wt of wts) {
+    if (!isWipTree(wt) || removedPaths.has(wt.path) || norm(wt.path) === norm(mainRoot)) continue;
+    const o = owned.find((x) => x.path === wt.path)?.owner || '';
+    let who = o;
+    if (!who) { try { who = `last committer ${git(['-C', wt.path, 'log', '-1', '--format=%an', 'HEAD']).trim()}`; } catch { who = 'unknown'; } }
+    out.wip.push({ path: wt.path, branch: wt.branch, owner: who });
+    say(`${TAG} WIP ${wt.path}${wt.branch ? ` (${wt.branch})` : ' (detached)'}: owner ${who}; not removed by the landed rule`);
   }
   // Report arm (t/1597): an agent over two worktrees.
   const g = groupOverTwo(owned);
@@ -597,15 +652,37 @@ export function mergedAtTipFn(_git, { ghRun = (args) => execFileSync('gh', args,
   };
 }
 
+/**
+ * t/2409 rule 1. The PR whose head is exactly `sha`: { closed: true, number, merged } when one is MERGED or CLOSED and none is OPEN; { closed: false } otherwise (no PR, or an open one);
+ * null when the gh read failed (fail closed). `gh api` of the commit's pulls, read-only, from the repo root.
+ */
+export function prAtHeadFn({ ghRun = (args) => execFileSync('gh', args, { cwd: REPO_ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 16 * 1024 * 1024 }) } = {}) {
+  const cache = new Map();
+  return (sha) => {
+    if (cache.has(sha)) return cache.get(sha);
+    let v;
+    try {
+      const rows = JSON.parse(ghRun(['api', `repos/{owner}/{repo}/commits/${sha}/pulls`, '--paginate', '--jq', '[.[] | {number, state, merged: (.merged_at != null), sha: .head.sha}]']));
+      const at = Array.isArray(rows) ? rows.filter((p) => p.sha === sha) : null;
+      if (at === null) v = null;
+      else if (at.some((p) => p.state === 'open')) v = { closed: false };
+      else v = at.length ? { closed: true, number: at[0].number, merged: at.some((p) => p.merged) } : { closed: false };
+    } catch { v = null; }
+    cache.set(sha, v);
+    return v;
+  };
+}
+
 /** PURE. CLI args to options, or { error }. */
 export function cliOptions(args, env = process.env) {
-  const o = { remove: false, pruneBranches: false, notify: false, confirm: null, idleDays: Number(env.SWEEP_IDLE_DAYS) > 0 ? Math.floor(Number(env.SWEEP_IDLE_DAYS)) : 3 };
+  const o = { remove: false, pruneBranches: false, notify: false, confirm: null, maxRemovals: MAX_REMOVALS, idleDays: Number(env.SWEEP_IDLE_DAYS) > 0 ? Math.floor(Number(env.SWEEP_IDLE_DAYS)) : 3 };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '--remove') o.remove = true;
     else if (a === '--prune-branches') o.pruneBranches = true;
     else if (a === '--notify') o.notify = true;
     else if (a === '--confirm') { const h = String(args[++i] ?? ''); if (!/^[0-9a-f]{64}$/.test(h)) return { error: '--confirm needs the 64-hex sha256 that a report-only run printed as the candidate list sha256' }; o.confirm = h; }
+    else if (a === '--max-removals') { const n = Number(args[++i]); if (!(n >= 1) || !Number.isInteger(n)) return { error: '--max-removals needs a whole number, 1 or more' }; o.maxRemovals = n; }
     else if (a === '--idle-days') { const n = Number(args[++i]); if (!(n >= 1) || !Number.isInteger(n)) return { error: '--idle-days needs a whole number of days, 1 or more' }; o.idleDays = n; }
     else return { error: `unknown argument ${a}` };
   }
@@ -614,7 +691,7 @@ export function cliOptions(args, env = process.env) {
 
 export async function main(args, { sweepFn = sweep, currency = checkRunningCopy, makeGit = gitDefault, notifyFn = sendChat, log = console.log, errLog = console.error, now = Date.now() } = {}) {
   const o = cliOptions(args);
-  if (o.error) { errLog(`${TAG} ${o.error}\nusage: node ${SELF} [--remove] [--prune-branches --confirm <sha256>] [--notify] [--idle-days N]`); return 1; }
+  if (o.error) { errLog(`${TAG} ${o.error}\nusage: node ${SELF} [--remove] [--prune-branches --confirm <sha256>] [--notify] [--idle-days N] [--max-removals N]`); return 1; }
   const cur = currency({ entries: [SELF] });
   if (!cur?.ok) { errLog(currencyRefusalMessage(cur ?? { reason: 'no_result', detail: 'the check returned nothing' })); log(JSON.stringify({ ok: false, refused: cur?.reason ?? 'no_result' })); return 1; }
   log(currencyOkLine(cur));
@@ -631,7 +708,7 @@ export async function main(args, { sweepFn = sweep, currency = checkRunningCopy,
   const mainRoot = path.resolve(commonDir, '..');
   const sf = stateFile(commonDir);
   const res = await sweepFn({
-    confirm: o.confirm, remove: o.remove, pruneBranches: o.pruneBranches, mergedAtTip: mergedAtTipFn(git), notify: o.notify ? notifyFn : null, idleDays: o.idleDays, git, mainRoot, commonDir, nowMs: now, log,
+    confirm: o.confirm, remove: o.remove, pruneBranches: o.pruneBranches, mergedAtTip: mergedAtTipFn(git), prAtHead: prAtHeadFn(), maxRemovals: o.maxRemovals, notify: o.notify ? notifyFn : null, idleDays: o.idleDays, git, mainRoot, commonDir, nowMs: now, log,
     ownerOf: (wt) => { const n = adminName(wt.path); return n ? readOwner(mainRoot, n) : ''; },
     readState: () => (fs.existsSync(sf) ? JSON.parse(fs.readFileSync(sf, 'utf8')) : {}),
     writeState: (s) => { fs.mkdirSync(path.dirname(sf), { recursive: true }); fs.writeFileSync(sf, JSON.stringify(s)); },
