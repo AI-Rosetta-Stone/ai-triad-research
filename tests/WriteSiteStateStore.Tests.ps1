@@ -9,8 +9,8 @@ Describe 'Write-SiteStateStore.ps1' {
     BeforeAll {
         $root = Split-Path $PSScriptRoot -Parent
         $script:ScriptPath = Join-Path $root 'deploy' 'azure' 'Write-SiteStateStore.ps1'
-        . $script:ScriptPath -Environment staging -Store proxy-tiers -ExpectedSha256 ABSENT
-        function Invoke-GrantHttp { param([string] $Uri, [string] $Method, [hashtable] $Headers, [string] $Body) & $script:Handler $Uri $Method $Headers $Body }
+        . $script:ScriptPath -Environment staging -Store proxy-tiers -Phase blob-only -ExpectedSha256 ABSENT
+        function Invoke-GrantHttp { param([string] $Uri, [string] $Method, [hashtable] $Headers, $Body) & $script:Handler $Uri $Method $Headers $Body }
         $script:Uri = 'https://a.blob.core.windows.net/staging-user-content/site-state/proxy-tiers.json'
         $script:Old = [System.Text.Encoding]::UTF8.GetBytes('{"tiers":["a","b"]}')
         $script:New = [System.Text.Encoding]::UTF8.GetBytes('{"tiers":["a","b","c"]}')
@@ -20,7 +20,7 @@ Describe 'Write-SiteStateStore.ps1' {
         function New-FakeBlob([byte[]] $Initial) {
             $script:blob = @{ Bytes = $Initial; Etag = '"v1"'; Puts = @() }
             $script:Handler = {
-                param([string] $Uri, [string] $Method, [hashtable] $Headers, [string] $Body)
+                param([string] $Uri, [string] $Method, [hashtable] $Headers, $Body)
                 if ($Method -eq 'Get') {
                     if ($null -eq $script:blob.Bytes) { return [pscustomobject]@{ StatusCode = 404; Headers = @{}; Content = '' } }
                     return [pscustomobject]@{ StatusCode = 200; Headers = @{ ETag = $script:blob.Etag }; Content = [System.Text.Encoding]::UTF8.GetString($script:blob.Bytes) }
@@ -28,7 +28,7 @@ Describe 'Write-SiteStateStore.ps1' {
                 $script:blob.Puts += , @{ IfMatch = $Headers['If-Match']; IfNone = $Headers['If-None-Match'] }
                 if ($Headers.ContainsKey('If-Match') -and $Headers['If-Match'] -ne $script:blob.Etag) { return [pscustomobject]@{ StatusCode = 412 } }
                 if ($Headers.ContainsKey('If-None-Match') -and $null -ne $script:blob.Bytes) { return [pscustomobject]@{ StatusCode = 409 } }
-                $script:blob.Bytes = [System.Text.Encoding]::UTF8.GetBytes($Body); $script:blob.Etag = '"v2"'
+                $script:blob.Bytes = [byte[]]$Body; $script:Seen = $Body; $script:blob.Etag = '"v2"'
                 return [pscustomobject]@{ StatusCode = 201 }
             }
         }
@@ -55,7 +55,7 @@ Describe 'Write-SiteStateStore.ps1' {
             New-FakeBlob $script:Old
             $script:blob.Etag = '"v1"'
             $script:Handler = {
-                param([string] $Uri, [string] $Method, [hashtable] $Headers, [string] $Body)
+                param([string] $Uri, [string] $Method, [hashtable] $Headers, $Body)
                 if ($Method -eq 'Get') { return [pscustomobject]@{ StatusCode = 200; Headers = @{ ETag = '"v1"' }; Content = '{"tiers":["a","b"]}' } }
                 return [pscustomobject]@{ StatusCode = 412 }
             }
@@ -75,11 +75,50 @@ Describe 'Write-SiteStateStore.ps1' {
 
         It 'a read-back that does not hash to what was sent is an error (the write is not verified)' {
             $script:Handler = {
-                param([string] $Uri, [string] $Method, [hashtable] $Headers, [string] $Body)
+                param([string] $Uri, [string] $Method, [hashtable] $Headers, $Body)
                 if ($Method -eq 'Put') { return [pscustomobject]@{ StatusCode = 201 } }
                 return [pscustomobject]@{ StatusCode = 200; Headers = @{ ETag = '"v1"' }; Content = '{"tiers":["a","b"]}' }   # the old bytes come back
             }
             { Invoke-ConditionalStoreWrite -BlobUri $script:Uri -Token t -Expected $script:OldSha -NewBytes $script:New } | Should -Throw '*NOT verified*'
+        }
+    }
+
+    Context 'bytes, not strings (Security, #7803)' {
+        It 'a canary on a NON-UTF-8 existing blob rewrites the exact bytes and the read-back matches' {
+            $odd = [byte[]](0x7B, 0x22, 0xE9, 0x22, 0x3A, 0x31, 0x7D)   # {"é":1} in Latin-1: not valid UTF-8
+            New-FakeBlob $odd
+            function Invoke-GrantHttp {
+                param([string] $Uri, [string] $Method, [hashtable] $Headers, $Body)
+                if ($Method -eq 'Get') { $ms = [System.IO.MemoryStream]::new($script:blob.Bytes); return [pscustomobject]@{ StatusCode = 200; Headers = @{ ETag = $script:blob.Etag }; RawContentStream = $ms } }
+                $script:Seen = $Body; $script:blob.Bytes = [byte[]]$Body; return [pscustomobject]@{ StatusCode = 201 }
+            }
+            $sha = Get-Sha256Hex $odd
+            $r = Invoke-ConditionalStoreWrite -BlobUri $script:Uri -Token t -Expected $sha -NewBytes @() -Canary
+            $r.After | Should -Be $sha
+            ,$script:Seen | Should -BeOfType [byte[]]
+            (Get-Sha256Hex ([byte[]]$script:Seen)) | Should -Be $sha
+        }
+    }
+
+    Context 'the phase gate, the content file and the validator (Security, #7803)' {
+        It 'only the blob-only phase runs: dual and file-only are refused in every environment' {
+            { Assert-PhaseAllowed -PhaseName 'blob-only' -EnvironmentName 'prod' } | Should -Not -Throw
+            { Assert-PhaseAllowed -PhaseName 'blob-only' -EnvironmentName 'staging' } | Should -Not -Throw
+            foreach ($p in 'dual', 'file-only') { foreach ($e in 'prod', 'staging') { { Assert-PhaseAllowed -PhaseName $p -EnvironmentName $e } | Should -Throw '*FILE side*' } }
+        }
+
+        It 'the content file must sit in the private state-change folder, never in the repo, a worktree or C:\tmp' {
+            $allowed = Join-Path $TestDrive 'aitriad\state-change'
+            $repo = Join-Path $TestDrive 'repo'
+            { Assert-ContentFileLocation -FilePath (Join-Path $allowed 'x.json') -AllowedRoot $allowed -RepoRoot $repo } | Should -Not -Throw
+            { Assert-ContentFileLocation -FilePath (Join-Path $repo 'x.json') -AllowedRoot $allowed -RepoRoot $repo } | Should -Throw '*inside*'
+            { Assert-ContentFileLocation -FilePath 'C:\tmp\x.json' -AllowedRoot $allowed -RepoRoot $repo } | Should -Throw '*inside*'
+            { Assert-ContentFileLocation -FilePath (Join-Path $TestDrive 'elsewhere\x.json') -AllowedRoot $allowed -RepoRoot $repo } | Should -Throw '*must be under*'
+            { Assert-ContentFileLocation -FilePath (Join-Path $allowed '..\x.json') -AllowedRoot $allowed -RepoRoot $repo } | Should -Throw '*must be under*'
+        }
+
+        It 'no validator, no write: a missing validator script is a refusal' {
+            { Invoke-StateValidator -RepoRoot $TestDrive -StoreName proxy-tiers -FilePath (Join-Path $TestDrive 'f.json') } | Should -Throw '*does not exist*'
         }
     }
 
@@ -102,7 +141,7 @@ Describe 'Write-SiteStateStore.ps1' {
         It 'the capability probe passes only on PUT 201 then DELETE 202 inside site-state/' {
             $script:uris = @()
             $script:codes = @(201, 202)
-            $script:Handler = { param([string] $Uri, [string] $Method, [hashtable] $Headers, [string] $Body) $script:uris += $Uri; $c = $script:codes[0]; $script:codes = @($script:codes | Select-Object -Skip 1); [pscustomobject]@{ StatusCode = $c } }
+            $script:Handler = { param([string] $Uri, [string] $Method, [hashtable] $Headers, $Body) $script:uris += $Uri; $c = $script:codes[0]; $script:codes = @($script:codes | Select-Object -Skip 1); [pscustomobject]@{ StatusCode = $c } }
             Test-StateWriteCapability -AccountName a -ContainerName staging-user-content -Token t | Should -BeTrue
             $script:uris[0] | Should -Match '/staging-user-content/site-state/_writer-probe/'
             $script:codes = @(403, 202); Test-StateWriteCapability -AccountName a -ContainerName staging-user-content -Token t | Should -BeFalse

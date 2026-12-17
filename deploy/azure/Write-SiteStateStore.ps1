@@ -28,6 +28,12 @@ private file. The new content comes from -ContentFile, which must be a private f
 memory. It must be valid JSON; the store's own parser is NOT run here (that check lives in the server; ServerStorage owns it), so
 the operator must run it before this script (open item, t/2428).
 
+RULES ADDED AT SECURITY'S READ (#7803): the body is bytes; -Phase is mandatory and only 'blob-only' runs (the file side is missing
+and the file is still the authority); the content file must be under %LOCALAPPDATA%\aitriad\state-change\ (never the repo, a
+worktree or C:\tmp), is checked by `node operations/devops/validate-site-state.mjs --store X --file F` (ServerStorage; it must print
+only `OK entries=<n>` or `REFUSED <code>`; no validator, no write) and is removed after a verified write. The expected hash is a
+CHAIN kept on the ticket: the first write expects ABSENT, each later one the previous run's sha256-after.
+
 WHAT IT DOES NOT DO YET: the FILE side of the dual phase (the same change on the state share). Phase 1 (file only) is the existing
 runbook step; the file side is added with the dual phase, once State move 5 (t/2431) defines it. Until then this script writes the
 BLOB only, which is the blob-only phase and the staging rehearsal.
@@ -38,6 +44,7 @@ Never print the content. Never keep a path in $p near Invoke-Pester (t/2231). Ru
 param(
     [Parameter(Mandatory)] [ValidateSet('prod', 'staging')] [string] $Environment,
     [Parameter(Mandatory)] [ValidateSet('authorized-users', 'role-records', 'proxy-tiers')] [string] $Store,
+    [Parameter(Mandatory)] [ValidateSet('blob-only', 'dual', 'file-only')] [string] $Phase,
     [string] $ContentFile = '',
     [Parameter(Mandatory)] [ValidatePattern('^(ABSENT|[0-9a-f]{64})$')] [string] $ExpectedSha256,
     [switch] $Canary,
@@ -53,7 +60,45 @@ $ErrorActionPreference = 'Stop'
 # Reuse the verified-removal and standing-grant functions (the dot-source guard keeps its main block from running).
 . (Join-Path $PSScriptRoot 'Grant-TimedBlobRole.ps1') -Container community -Role 'Storage Blob Data Contributor'
 
-$script:AbacCondition = "((!(ActionMatches{'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/read'}) AND !(ActionMatches{'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/write'}) AND !(ActionMatches{'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/delete'})) OR (@Resource[Microsoft.Storage/storageAccounts/blobServices/containers/blobs:path] StringStartsWith 'site-state/'))"
+# The body is BYTES (Security, #7803): a string body would re-encode a non-UTF-8 existing blob in a canary, and the read-back would then fail.
+function Invoke-GrantHttp {
+    param([string] $Uri, [string] $Method, [hashtable] $Headers, $Body)
+    $args2 = @{ Uri = $Uri; Method = $Method; Headers = $Headers; SkipHttpErrorCheck = $true }
+    if ($null -ne $Body) { $args2.Body = $Body }
+    return Invoke-WebRequest @args2
+}
+
+# Phase gate (Security, #7803). The FILE side of the dual phase is not implemented here, and the file is still the authority in
+# production, so only the blob-only phase can run, and only it.
+function Assert-PhaseAllowed {
+    param([string] $PhaseName, [string] $EnvironmentName)
+    if ($PhaseName -ne 'blob-only') { throw "phase '$PhaseName' needs the FILE side of the write, which this script does not have yet: refused. Only blob-only runs." }
+    if ($EnvironmentName -eq 'prod' -and $PhaseName -ne 'blob-only') { throw 'production runs only the blob-only phase: refused' }
+}
+
+# The content file must sit in the operator's private state-change folder: never inside the repo, a worktree or a world-modifiable scratch dir.
+function Assert-ContentFileLocation {
+    param([string] $FilePath, [string] $AllowedRoot, [string] $RepoRoot)
+    $full = [System.IO.Path]::GetFullPath($FilePath)
+    $root = [System.IO.Path]::GetFullPath($AllowedRoot).TrimEnd('\') + '\'
+    foreach ($bad in @($RepoRoot, 'C:\tmp')) {
+        if ($bad -and $full.StartsWith(([System.IO.Path]::GetFullPath($bad).TrimEnd('\') + '\'), [StringComparison]::OrdinalIgnoreCase)) { throw "the content file is inside '$bad' (the repo, a worktree or a world-modifiable scratch dir): refused" }
+    }
+    if (-not $full.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) { throw "the content file must be under $root (the operator's private state-change folder): refused" }
+}
+
+# The store's own parser, run by ServerStorage's validator. It prints only 'OK entries=<n>' or 'REFUSED <code>'. No validator, no write.
+function Invoke-StateValidator {
+    param([string] $RepoRoot, [string] $StoreName, [string] $FilePath)
+    $script = Join-Path $RepoRoot 'operations' 'devops' 'validate-site-state.mjs'
+    if (-not (Test-Path -LiteralPath $script)) { throw "the validator $script does not exist (ServerStorage provides it): refused, nothing written" }
+    $out = & node $script --store $StoreName --file $FilePath 2>$null
+    $line = @($out | Where-Object { $_ })[0]
+    if ($LASTEXITCODE -ne 0 -or $line -notmatch '^OK entries=\d+$') { throw "the store validator did not accept the content ($(if ($line -match '^REFUSED [A-Za-z0-9_.:-]{1,40}$') { $line } else { 'no OK line' })): refused, nothing written" }
+    return $line
+}
+
+$script:AbacCondition ="((!(ActionMatches{'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/read'}) AND !(ActionMatches{'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/write'}) AND !(ActionMatches{'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/delete'})) OR (@Resource[Microsoft.Storage/storageAccounts/blobServices/containers/blobs:path] StringStartsWith 'site-state/'))"
 
 function Get-StoreContainer([string] $Env) { if ($Env -eq 'prod') { 'user-content' } else { 'staging-user-content' } }
 
@@ -137,7 +182,7 @@ function Invoke-ConditionalStoreWrite {
     $send = if ($Canary) { $curBytes } else { $NewBytes }
     $putHeaders = $headers + @{ 'x-ms-blob-type' = 'BlockBlob'; 'x-ms-blob-content-type' = 'application/json' }
     if ($before -eq 'ABSENT') { $putHeaders['If-None-Match'] = '*' } else { $putHeaders['If-Match'] = $etag }
-    $put = Invoke-GrantHttp -Uri $BlobUri -Method Put -Headers $putHeaders -Body ([System.Text.Encoding]::UTF8.GetString($send))
+    $put = Invoke-GrantHttp -Uri $BlobUri -Method Put -Headers $putHeaders -Body ([byte[]]$send)
     if ([int]$put.StatusCode -ne 201) { throw "the conditional write answered status $([int]$put.StatusCode) (not 201): nothing is assumed written; read the blob before retrying" }
 
     $back = Invoke-GrantHttp -Uri $BlobUri -Method Get -Headers $headers
@@ -151,12 +196,17 @@ function Invoke-ConditionalStoreWrite {
 }
 
 if ($MyInvocation.InvocationName -ne '.') {
+    Assert-PhaseAllowed -PhaseName $Phase -EnvironmentName $Environment
+    $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..' '..')).Path
+    $contentPath = ''
     if (-not $Canary) {
-        if (-not $ContentFile -or -not (Test-Path -LiteralPath $ContentFile)) { throw 'give -ContentFile (a private file; it is read in memory and never printed), or use -Canary' }
-        $text = [System.IO.File]::ReadAllText((Resolve-Path -LiteralPath $ContentFile).Path, [System.Text.UTF8Encoding]::new($false, $true))
-        if ($text.Length -gt 0 -and $text[0] -eq [char]0xFEFF) { throw 'the content file starts with a byte order mark: refused' }
-        try { $null = $text | ConvertFrom-Json -AsHashtable } catch { throw 'the content file is not valid JSON: refused, nothing written' }
-        $newBytes = [System.Text.Encoding]::UTF8.GetBytes($text)
+        if (-not $ContentFile -or -not (Test-Path -LiteralPath $ContentFile)) { throw 'give -ContentFile (a private file under the state-change folder; it is read in memory and never printed), or use -Canary' }
+        $contentPath = (Resolve-Path -LiteralPath $ContentFile).Path
+        Assert-ContentFileLocation -FilePath $contentPath -AllowedRoot (Join-Path $env:LOCALAPPDATA 'aitriad' 'state-change') -RepoRoot $repoRoot
+        $null = Invoke-StateValidator -RepoRoot $repoRoot -StoreName $Store -FilePath $contentPath
+        $newBytes = [System.IO.File]::ReadAllBytes($contentPath)
+        if ($newBytes.Length -ge 3 -and $newBytes[0] -eq 0xEF -and $newBytes[1] -eq 0xBB -and $newBytes[2] -eq 0xBF) { throw 'the content file starts with a byte order mark: refused' }
+        try { $null = [System.Text.UTF8Encoding]::new($false, $true).GetString($newBytes) | ConvertFrom-Json -AsHashtable } catch { throw 'the content file is not valid UTF-8 JSON: refused, nothing written' }
     }
     else { $newBytes = [byte[]]@() }
     $container = Get-StoreContainer $Environment
@@ -183,7 +233,9 @@ if ($MyInvocation.InvocationName -ne '.') {
         Write-Host ("LIVE (write probe inside site-state/ passed) {0:HH:mm:ss}" -f (Get-Date))
         if (((Get-Date) - $start).TotalMinutes -ge $MaxMinutes) { throw 'the cap passed before the write: nothing written' }
         $r = Invoke-ConditionalStoreWrite -BlobUri "https://$Account.blob.core.windows.net/$container/$blobName" -Token $token -Expected $ExpectedSha256 -NewBytes $newBytes -Canary:$Canary
-        Write-Host ("WROTE env={0} store={1} canary={2} sha256-before={3} sha256-after={4} entries={5}" -f $Environment, $Store, [bool]$Canary, $r.Before, $r.After, $r.Entries)
+        Write-Host ("WROTE env={0} store={1} phase={6} canary={2} sha256-before={3} sha256-after={4} entries={5}" -f $Environment, $Store, [bool]$Canary, $r.Before, $r.After, $r.Entries, $Phase)
+        # A verified write: the content file is removed (the next request starts from this run's sha256-after, on the ticket).
+        if ($contentPath) { Remove-Item -LiteralPath $contentPath -Force; Write-Host 'content file removed' }
     }
     finally {
         if ($made) {
