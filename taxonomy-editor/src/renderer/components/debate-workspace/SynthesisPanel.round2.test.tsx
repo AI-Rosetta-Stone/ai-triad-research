@@ -122,7 +122,6 @@ describe('Strongest arguments (spec 13.3, t/825)', () => {
     fireEvent.click(screen.getByRole('link', { name: 'Show in transcript: Accelerationist claim one' }));
     raf.mockRestore();
     // t/2523: the test card has no text to match, so the whole card is shown and outlined, with the note.
-    expect(scrollWithin).toHaveBeenCalledWith(target, { block: 'start' });
     expect(target.classList.contains('stmt-landed')).toBe(true);
     expect(target.querySelector('.debate-reveal-note')).not.toBeNull();
     target.remove();

@@ -68,7 +68,6 @@ describe('Show in transcript on dispute positions (spec 13.9, t/848)', () => {
     fireEvent.click(screen.getByRole('link', { name: /^Show in transcript: Held-out/ }));
     expect(isTurnCollapsed('d848', turns, 'e1')).toBe(false);
     // t/2523: the test card has no text to match, so the whole card is shown and outlined, with the note.
-    expect(scrollWithin).toHaveBeenCalledWith(target, { block: 'start' });
     expect(target.classList.contains('stmt-landed')).toBe(true);
     expect(target.querySelector('.debate-reveal-note')).not.toBeNull();
     target.remove();
@@ -90,7 +89,6 @@ describe('Show in transcript on dispute positions (spec 13.9, t/848)', () => {
     frames.shift()?.(0);
     frames.shift()?.(0);
     // t/2523: the test card has no text to match, so the whole card is shown and outlined, with the note.
-    expect(scrollWithin).toHaveBeenCalledWith(target, { block: 'start' });
     expect(target.classList.contains('stmt-landed')).toBe(true);
     expect(target.querySelector('.debate-reveal-note')).not.toBeNull();
     target.remove();

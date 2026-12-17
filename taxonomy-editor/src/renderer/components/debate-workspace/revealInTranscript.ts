@@ -8,7 +8,7 @@
 // reveal, or when the card leaves the page. Focus goes to the card header and one polite message says what is shown. Reduced motion: an instant scroll.
 
 import { setTurnCollapsed } from './turnCollapse';
-import { scrollWithin } from '../../utils/scrollWithin';
+import { scrollerOf } from '../../utils/scrollWithin';
 import { whenEntryMounted } from './viewSwitcher';
 import { bestPassage } from './passageMatch';
 import { LANDED_CLASS } from './landOnStatement';
@@ -20,6 +20,8 @@ export const SCROLL_DISMISS_PX = 400;
 const GESTURE_MS = 1200;
 const SCROLL_KEYS = new Set(['PageDown', 'PageUp', 'ArrowDown', 'ArrowUp', 'Home', 'End', ' ']);
 const LIVE_ID = 'debate-reveal-live';
+/** Air between the sticky stack and what a reveal lands on. */
+export const LAND_AIR_PX = 16;
 export const NOT_FOUND = 'The exact passage was not found; showing the whole statement.';
 export const NOT_FOUND_IN_VIEW = 'The exact passage was not found in this view; showing the whole statement.';
 
@@ -59,6 +61,39 @@ function rangeFor(nodes: { node: Text; start: number }[], start: number, end: nu
   r.setStart(a.node, a.offset);
   r.setEnd(b.node, b.offset);
   return r;
+}
+
+/** The height of what is stuck to the top of `scroller` (the phone's pill and breadcrumb stack, the desktop strip): each sticky box's `top` offset plus its height. */
+function stickyHeight(scroller: HTMLElement): number {
+  let bottom = 0;
+  scroller.querySelectorAll<HTMLElement>('*').forEach(node => {
+    const cs = getComputedStyle(node);
+    if (cs.position !== 'sticky' || cs.display === 'none') return;
+    const h = node.getBoundingClientRect().height;
+    if (h > 0) bottom = Math.max(bottom, (parseFloat(cs.top) || 0) + h);
+  });
+  return bottom;
+}
+
+/** The scrollTop that puts something now at `targetTop` (viewport coordinates) `stickyBottom + LAND_AIR_PX` below the top of the scroller. */
+export function revealScrollTop(p: { targetTop: number; scrollerTop: number; scrollTop: number; stickyBottom: number; maxScroll: number }): number {
+  const want = p.scrollTop + (p.targetTop - p.scrollerTop) - (p.stickyBottom + LAND_AIR_PX);
+  return Math.max(0, Math.min(want, p.maxScroll));
+}
+
+/** Scrolls so the marked passage's first line, or the note, or the card top, is clear of the sticky stack at this width. */
+function landScroll(range: Range | null, note: HTMLElement | null, el: HTMLElement): void {
+  const first = range && typeof range.getClientRects === 'function' ? range.getClientRects()[0] : undefined; // a test DOM has no layout for ranges
+  const rect = first ?? (note ?? el).getBoundingClientRect();
+  const scroller = scrollerOf(note ?? el);
+  if (!scroller) return;
+  const top = revealScrollTop({
+    targetTop: rect.top, scrollerTop: scroller.getBoundingClientRect().top, scrollTop: Number.isFinite(scroller.scrollTop) ? scroller.scrollTop : 0,
+    stickyBottom: stickyHeight(scroller), maxScroll: Math.max(0, scroller.scrollHeight - scroller.clientHeight),
+  });
+  const behavior = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+  if (typeof scroller.scrollTo === 'function') scroller.scrollTo({ top, behavior });
+  else scroller.scrollTop = top;
 }
 
 function announce(text: string): void {
@@ -154,7 +189,7 @@ function land(el: HTMLElement, passage: string | undefined): void {
     el.prepend(note);
   }
   el.classList.add(LANDED_CLASS);
-  scrollWithin(marked && range?.startContainer.parentElement ? range.startContainer.parentElement : el, { block: marked ? 'center' : 'start' });
+  landScroll(marked ? range : null, note, el);
   const header = el.querySelector<HTMLElement>('.debate-statement-header');
   if (header) { header.tabIndex = -1; header.focus({ preventScroll: true }); }
   announce(announcement(statementLabel(el), marked, !!range, passage));
