@@ -69,6 +69,22 @@ describe('camp accessors (t/1967)', () => {
     expect(message).toBe('the taxonomy has no camp "x" (it has: accelerationist, safetyist, skeptic)');
   });
 
+  it('both errors carry their goal, problem, location and next steps exactly (RefactorerComplex gate p/396#126)', () => {
+    const thrown = (fn: () => unknown): ActionableError => { try { fn(); } catch (e) { return e as ActionableError; } throw new Error('did not throw'); };
+    expect(thrown(() => campEntries({} as never))).toMatchObject({
+      goal: 'Read the camps of a taxonomy',
+      problem: 'the taxonomy has no camps: it has neither a `camps` map nor any of the legacy camp fields',
+      location: 'campAccessors.campEntries',
+      nextSteps: ['Pass the TopicTaxonomy from loadTaxonomyIn(ctx, repoRoot) or the LoadedTaxonomy from loadTaxonomy(repoRoot)', 'A debate with no camp nodes must not run silently'],
+    });
+    expect(thrown(() => campNodes(legacyShape as never, 'nope'))).toMatchObject({
+      goal: 'Read the nodes of one camp of a taxonomy',
+      problem: 'the taxonomy has no camp "nope" (it has: accelerationist, safetyist, skeptic)',
+      location: 'campAccessors.campNodes',
+      nextSteps: ['Take the key from campEntries(taxonomy) or from the topic context, not from a literal'],
+    });
+  });
+
   it('does not copy the camps: the nodes are the taxonomy\'s own objects', () => {
     expect(allCampNodes(topicShape as never)[0]).toBe(A[0]);
   });
