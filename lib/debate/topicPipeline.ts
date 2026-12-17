@@ -32,6 +32,7 @@ import {
 } from './prompts.js';
 import { parseJsonRobust } from './helpers.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
+import { allCampNodes, campEntries } from './campAccessors.js';
 
 // ── Context interface (engine infrastructure) ───────────────
 
@@ -100,8 +101,8 @@ export class TopicPipeline {
       }
 
       const povNodes: { id: string; pov: string; category: Category }[] = [];
-      for (const pov of ['accelerationist', 'safetyist', 'skeptic'] as const) {
-        for (const node of this.ctx.taxonomy[pov]?.nodes ?? []) {
+      for (const { key: pov, nodes } of campEntries(this.ctx.taxonomy)) {
+        for (const node of nodes) {
           povNodes.push({ id: node.id, pov, category: node.category });
         }
       }
@@ -128,13 +129,11 @@ export class TopicPipeline {
       const lc = this.ctx.taxonomy.lineageCategories;
       if (lc && structuralScore.activated_nodes.length > 0) {
         const lineageByNode: Record<string, string[]> = {};
-        for (const pov of ['accelerationist', 'safetyist', 'skeptic'] as const) {
-          for (const node of this.ctx.taxonomy[pov]?.nodes ?? []) {
-            const ga = (node as { graph_attributes?: { intellectual_lineage?: (string | { name: string })[] } }).graph_attributes;
-            const lineage = ga?.intellectual_lineage;
-            if (lineage && lineage.length > 0) {
-              lineageByNode[node.id] = lineage.map(v => typeof v === 'string' ? v : v.name);
-            }
+        for (const node of allCampNodes(this.ctx.taxonomy)) {
+          const ga = (node as { graph_attributes?: { intellectual_lineage?: (string | { name: string })[] } }).graph_attributes;
+          const lineage = ga?.intellectual_lineage;
+          if (lineage && lineage.length > 0) {
+            lineageByNode[node.id] = lineage.map(v => typeof v === 'string' ? v : v.name);
           }
         }
 
@@ -348,14 +347,12 @@ export class TopicPipeline {
 
     const allNodeIds: string[] = [];
     const lineageByNode: Record<string, string[]> = {};
-    for (const pov of ['accelerationist', 'safetyist', 'skeptic'] as const) {
-      for (const node of this.ctx.taxonomy[pov]?.nodes ?? []) {
-        allNodeIds.push(node.id);
-        const ga = (node as { graph_attributes?: { intellectual_lineage?: (string | { name: string })[] } }).graph_attributes;
-        const lineage = ga?.intellectual_lineage;
-        if (lineage && lineage.length > 0) {
-          lineageByNode[node.id] = lineage.map(v => typeof v === 'string' ? v : v.name);
-        }
+    for (const node of allCampNodes(this.ctx.taxonomy)) {
+      allNodeIds.push(node.id);
+      const ga = (node as { graph_attributes?: { intellectual_lineage?: (string | { name: string })[] } }).graph_attributes;
+      const lineage = ga?.intellectual_lineage;
+      if (lineage && lineage.length > 0) {
+        lineageByNode[node.id] = lineage.map(v => typeof v === 'string' ? v : v.name);
       }
     }
 

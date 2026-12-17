@@ -37,7 +37,7 @@ describe('extractClaims entailment cap', () => {
         commitments: { safetyist: { asserted: [], conceded: [], challenged: [] } },
         diagnostics: { overview: { claims_accepted: 0, claims_rejected: 0 }, entries: {} },
       },
-      config: {}, adapter: {}, taxonomy: { edges: undefined, embeddings: {}, syntheticStatements: {} }, contextManifests: [],
+      config: {}, adapter: {}, taxonomy: { accelerationist: { nodes: [] }, safetyist: { nodes: [] }, skeptic: { nodes: [] }, edges: undefined, embeddings: {}, syntheticStatements: {} }, contextManifests: [],
       generate: vi.fn(), generateViaUsage: vi.fn(), generateWithModel: vi.fn(), generateWithEvaluator,
       resolveStageModel: () => 'test-model',
       addEntry: vi.fn(), recordDiagnostic: vi.fn(), progress: vi.fn(), warn: vi.fn(),

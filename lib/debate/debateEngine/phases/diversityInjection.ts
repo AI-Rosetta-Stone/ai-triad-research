@@ -7,6 +7,7 @@ import { formatRecentTranscript, getMoveName } from '../../helpers.js';
 import { resolveTurnValidationConfig } from '../../turnValidator.js';
 import { executeTurnWithRetry, type TurnRetryCallbacks, type TurnRetryInput } from '../../orchestration.js';
 import { differenceCheckFocus } from '../../prompts/moderator.js';
+import { speakerCampNodes } from '../../campAccessors.js';
 import { getGlobalRecorder } from '../../../flight-recorder/index.js';
 import { runTurnPipeline, assemblePipelineResult, type TurnPipelineInput } from '../../turnPipeline.js';
 import { resolveModelForSpeaker, recordRateLimit, clearRateLimitBackoff, isRateLimitError } from '../modelResolution.js';
@@ -139,11 +140,9 @@ async function runExtraRound(engine: DebateEngineInternals, round: number, spec:
       }
     }
 
-    const taxMap = engine.taxonomy as unknown as Record<string, { nodes?: { id: string }[] } | undefined>;
-    const povFile = taxMap[info.pov];
     const availablePovNodeIds = [
-      ...(povFile?.nodes?.map(n => n.id) ?? []),
-      ...(taxMap.situations?.nodes?.map(n => n.id) ?? []),
+      ...speakerCampNodes(engine.taxonomy, info.pov).map(n => n.id),
+      ...(engine.taxonomy.situations?.nodes?.map(n => n.id) ?? []),
     ];
 
     const pipelineInput: TurnPipelineInput = {

@@ -7,6 +7,7 @@ import { POVER_INFO, type SpeakerId, type PovInfo } from '../types.js';
 import { ActionableError } from '../errors.js';
 import type { SoulProvenance } from '../soulDocSchema.js';
 import type { PovNode } from '../taxonomyTypes.js';
+import { speakerCampNodes } from '../campAccessors.js';
 import type { LoadedTaxonomy } from '../taxonomyLoader.js';
 import { checkTagScope } from '../relevanceSelection.js';
 import { TAG_SCOPE_MINIMUM_NODES } from '../debateConfig.js';
@@ -32,7 +33,7 @@ export function resolveSouls(
     const seatTag = config.seat_tags?.[poverId];
     const tagSelection = seatTag ? { tag: seatTag.pov_tag, mode: seatTag.tag_mode } : undefined;
     if (tagSelection) {
-      const campNodes: PovNode[] = (taxonomy[poverId as 'accelerationist' | 'safetyist' | 'skeptic'] as { nodes: PovNode[] } | undefined)?.nodes ?? [];
+      const campNodes: PovNode[] = [...speakerCampNodes(taxonomy, poverId)];
       const scopeCheck = checkTagScope(campNodes, tagSelection);
       if (!scopeCheck.sufficient) {
         throw new ActionableError({

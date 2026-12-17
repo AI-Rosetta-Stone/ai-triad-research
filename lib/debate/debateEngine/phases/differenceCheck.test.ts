@@ -49,7 +49,7 @@ function makeEngine(over: { protocolId?: string; differenceCheck?: 'midpoint' | 
       activePovers: ['accelerationist', 'safetyist'],
     },
     session: { transcript, id: 'd1', run_id: 'r1', topic: { final: 'Licensing', background: '' }, context_summaries: [] },
-    taxonomy: {},
+    taxonomy: { accelerationist: { nodes: [] }, safetyist: { nodes: [] }, situations: { nodes: [] } },
     adapter: { lastProviderModel: undefined },
     _claimPipeline: { extractClaims },
     addEntry: vi.fn((e: Entry) => { const full = { ...e, id: `e${transcript.length}` }; transcript.push(full); return full; }),
