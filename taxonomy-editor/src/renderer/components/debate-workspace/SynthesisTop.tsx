@@ -12,7 +12,7 @@ import { hasStructuredSynthesis } from '@lib/debate/synthesisBrief';
 import { synthesisFindOffsets } from './synthesisFind';
 import { useWhyCamps, type WhyState } from './whyGrounding';
 import { SynthesisPanelView, type PanelFind } from './SynthesisPanel';
-import { DebateLeadImage } from './DebateLeadImage';
+import { DebateLeadImage, leadImageSourceOf } from './DebateLeadImage';
 import { SynthesisStaleNotice } from './SynthesisStaleNotice';
 import { scrollWithin } from '../../utils/scrollWithin';
 
@@ -92,7 +92,7 @@ export function SynthesisTop({ top, debateId, transcript, findQuery, findCurrent
         onDebateTopic={onDebateTopic}
         why={whyState}
         notice={debate ? <SynthesisStaleNotice debate={debate} /> : undefined}
-        lead={debate ? <DebateLeadImage debateId={debate.id} leadImage={debate.lead_image} /> : undefined}
+        lead={debate ? <DebateLeadImage debateId={debate.id} leadImage={debate.lead_image} source={leadImageSourceOf(debate)} /> : undefined}
       />
     </div>
   );
