@@ -129,3 +129,19 @@ test('validateSourcesData: each fault gets its own exact message', () => {
   assert.deepEqual(v([img()], { knownUnpinned: [{ file: 'f', kind: 'k', text: 't' }] }), ['knownUnpinned[0] needs file, kind, text and a reason']);
   assert.deepEqual(v([img()], { knownUnpinned: [{ file: 'f', kind: 'k', text: 't', reason: 'why' }] }), []);
 });
+
+// ---- t/2414 (t/2381 P2b): the Dockerfile frontend is pinned by digest, the same ref in every Dockerfile that has one ----
+test('both prod Dockerfiles carry the SAME digest-pinned `# syntax=` frontend, and no baseline entry excuses a syntax line any more', () => {
+  const files = ['taxonomy-editor/Dockerfile', 'deploy/azure/Dockerfile.base'];
+  const refs = files.map((f) => {
+    const first = fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\r\n/g, '\n').split('\n')[0];
+    const m = /^#\s*syntax\s*=\s*(\S+)$/.exec(first);
+    assert.ok(m, `${f}: line 1 must be the # syntax= directive`);
+    return m[1];
+  });
+  for (const [i, r] of refs.entries()) assert.match(r, /^docker\/dockerfile:\d+(?:\.\d+)*@sha256:[0-9a-f]{64}$/, `${files[i]}: the frontend must be pinned by digest, got ${r}`);
+  assert.equal(refs[0], refs[1], 'one digest for both Dockerfiles (a drift would build the image and its base with two different frontends)');
+  assert.deepEqual((DATA.knownUnpinned ?? []).filter((k) => k.kind === 'syntax'), [], 'the ratchet: the baseline lists no syntax line (a floating one would also fail the no-new-unpinned-site test)');
+  assert.ok(REAL_SITES.filter((s) => s.kind === 'syntax').every((s) => s.pinned), 'every syntax site found in the repo is pinned');
+  assert.equal(REAL_SITES.filter((s) => s.kind === 'syntax').length >= 2, true, 'both syntax sites are seen by the scanner');
+});

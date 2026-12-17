@@ -40,9 +40,11 @@ export function probe({ data, frontends = [], exec = realExec, log = console.log
     if (r.status !== 0) emit(`CI-IMAGE-FALLBACK ${im.id} preferred ${src.registry}/${src.repository} failed (${classifyPullError(`${r.stderr}\n${r.stdout}`)}); the build will use the next source`);
   }
   for (const tag of [...new Set(frontends)]) {
-    const ref = `${mirrorHost}/${tag}`;
+    // t/2414 (P2b): a frontend pinned by digest is probed as name@digest (the tag is only a label); an unpinned one is probed by its tag and says so.
+    const pinned = /^([^@\s]+?)(?::[^@\s]*)?@(sha256:[0-9a-f]{64})$/.exec(tag);
+    const ref = pinned ? `${mirrorHost}/${pinned[1]}@${pinned[2]}` : `${mirrorHost}/${tag}`;
     const r = exec('docker', ['manifest', 'inspect', ref]);
-    if (r.status !== 0) emit(`CI-IMAGE-FALLBACK dockerfile-frontend preferred ${mirrorHost}/${tag.split(':')[0]} failed (${classifyPullError(`${r.stderr}\n${r.stdout}`)}); the build will use the next source (this is a FLOATING tag, ${tag}: unpinned until t/2381 P2b; buildkit's own fallback is silent)`);
+    if (r.status !== 0) emit(`CI-IMAGE-FALLBACK dockerfile-frontend preferred ${mirrorHost}/${tag.split(':')[0]} failed (${classifyPullError(`${r.stderr}\n${r.stdout}`)}); the build will use the next source (${pinned ? 'pinned by digest' : `this is a FLOATING tag, ${tag}: unpinned`}; buildkit's own fallback is silent)`);
   }
   if (!lines.length) log('ci-image-probe: every preferred source answered');
   return lines;
