@@ -159,3 +159,26 @@ test('ci.yml: the two jobs that used the pre-pull loop now call the action right
 test('the other workflows are NOT touched by P2 (P3 does them): container.yml and base-image.yml keep their own pre-pull', () => {
   for (const f of ['.github/workflows/container.yml', '.github/workflows/base-image.yml']) assert.ok(!read(f).includes('ci-image-sources'), f);
 });
+
+test('config main: a bare host gets https://; each missing path argument is a usage error naming all three; a stray argument is named', () => {
+  const h = configHarness(null);
+  assert.equal(h.run(['--mirror', 'mirror.gcr.io', '--daemon-in', '/a', '--daemon-out', '/b', '--toml-out', '/c']), 0);
+  assert.deepEqual(JSON.parse(h.files['/b']), { 'registry-mirrors': ['https://mirror.gcr.io'] });
+  assert.equal(h.files['/c'], '[registry."docker.io"]\n  mirrors = ["mirror.gcr.io"]\n');
+  for (const missing of ['--daemon-in', '--daemon-out', '--toml-out']) {
+    const args = ['--mirror', MIRROR, '--daemon-in', '/a', '--daemon-out', '/b', '--toml-out', '/c'];
+    const i = args.indexOf(missing); args.splice(i, 2);
+    const e = configHarness(null); assert.equal(e.run(args), 2, missing); assert.deepEqual(e.errs, ['ci-image-config: --daemon-in, --daemon-out and --toml-out are required']);
+  }
+  const s = configHarness(null); assert.equal(s.run([...ARGS, '--stray']), 2); assert.deepEqual(s.errs, ['ci-image-config: unknown argument "--stray"']);
+  const m = configHarness(null); assert.equal(m.run(['--daemon-in', '/a', '--daemon-out', '/b', '--toml-out', '/c']), 2); assert.deepEqual(m.errs, ['ci-image-config: --mirror <https://host> is required, host names only']);
+});
+test('probe main: under GitHub Actions the line is a ::warning:: annotation, elsewhere a WARN; --data picks the file; the OK line when everything answered', () => {
+  const out = []; const read = []; 
+  probeMain(['--data', '/d.json'], { log: (l) => out.push(l), err() {}, env: { GITHUB_ACTIONS: 'true' }, exec: () => ({ status: 1, stderr: 'timeout', stdout: '' }), readFile: (p) => { read.push(p); return JSON.stringify(DATA); } });
+  assert.deepEqual(read, ['/d.json']); assert.match(out[0], /^::warning::CI-IMAGE-FALLBACK buildkit preferred mirror\.gcr\.io\/moby\/buildkit failed \(timed out\)/);
+  const plain = []; probeMain([], { log: (l) => plain.push(l), err() {}, env: {}, exec: () => ({ status: 1, stderr: 'timeout', stdout: '' }), readFile: () => JSON.stringify(DATA) });
+  assert.match(plain[0], /^WARN: CI-IMAGE-FALLBACK/);
+  const ok = []; probeMain([], { log: (l) => ok.push(l), err() {}, env: {}, exec: () => ({ status: 0, stdout: '', stderr: '' }), readFile: () => JSON.stringify(DATA) });
+  assert.deepEqual(ok, ['ci-image-probe: every preferred source answered']);
+});
