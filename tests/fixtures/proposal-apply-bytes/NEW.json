@@ -1,0 +1,103 @@
+{
+  "_schema_version": "1.0.0",
+  "last_modified": "2026-12-16",
+  "nodes": [
+    {
+      "id": "acc-beliefs-001",
+      "category": "Beliefs",
+      "label": "Root belief",
+      "description": "The root.",
+      "parent_id": null,
+      "children": [
+        "acc-beliefs-002",
+        "acc-beliefs-003",
+        "acc-beliefs-004"
+      ],
+      "situation_refs": []
+    },
+    {
+      "id": "acc-beliefs-002",
+      "category": "Beliefs",
+      "label": "Second",
+      "description": "Second belief.",
+      "parent_id": "acc-beliefs-001",
+      "children": [],
+      "situation_refs": [
+        "sit-001"
+      ],
+      "pov_tags": [
+        "critical"
+      ]
+    },
+    {
+      "id": "acc-beliefs-003",
+      "category": "Beliefs",
+      "label": "Third",
+      "description": "Third belief.",
+      "parent_id": "acc-beliefs-001",
+      "children": [],
+      "situation_refs": [
+        "sit-001",
+        "sit-002"
+      ],
+      "pov_tags": [
+        "ethics"
+      ]
+    },
+    {
+      "id": "acc-beliefs-004",
+      "category": "Beliefs",
+      "label": "Fourth",
+      "description": "Fourth belief.",
+      "parent_id": "acc-beliefs-001",
+      "children": [],
+      "situation_refs": []
+    },
+    {
+      "id": "acc-desires-001",
+      "category": "Desires",
+      "label": "A desire",
+      "description": "Desire.",
+      "parent_id": null,
+      "children": [],
+      "situation_refs": []
+    },
+    {
+      "id": "acc-beliefs-020",
+      "category": "Beliefs",
+      "label": "A new belief",
+      "description": "Newly proposed.",
+      "parent_id": null,
+      "children": [],
+      "situation_refs": [],
+      "change_history": [
+        {
+          "date": "2026-12-16T12:00:00.0000000Z",
+          "action": "created",
+          "fields": [
+            "category",
+            "label",
+            "description",
+            "parent_id",
+            "children",
+            "situation_refs"
+          ]
+        }
+      ],
+      "label_history": [
+        {
+          "date": "2026-12-16",
+          "value": "A new belief",
+          "source": "initial"
+        }
+      ],
+      "description_history": [
+        {
+          "date": "2026-12-16",
+          "value": "Newly proposed.",
+          "source": "initial"
+        }
+      ]
+    }
+  ]
+}
