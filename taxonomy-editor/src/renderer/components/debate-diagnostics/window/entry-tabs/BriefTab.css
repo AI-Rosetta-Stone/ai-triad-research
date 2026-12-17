@@ -235,23 +235,6 @@
   list-style: none;
 }
 
-.brief-taxref-btn {
-  background: none;
-  border: none;
-  padding: 0;
-  cursor: pointer;
-  color: var(--focus-ring);
-  text-decoration: underline;
-  font-family: monospace;
-  font-size: inherit;
-}
-
-.brief-grounding-label {
-  margin-left: 6px;
-  font-weight: 600;
-  color: var(--text-secondary);
-}
-
 .brief-grounding-why {
   margin-top: 1px;
   color: var(--text-muted);

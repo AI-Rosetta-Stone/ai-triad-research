@@ -5,7 +5,8 @@ import React from 'react';
 import { humanizeSpeakerIds } from '../../../../utils/humanizeSpeakers';
 import { Highlight, CopyButton } from '../helpers';
 import { classifyHintTarget, HINT_TARGET_STYLE } from '../shared';
-import { TaxonomyRefDetail, type TaxRefNode, type TaxRefEdge } from '../../../taxonomy/TaxonomyRefDetail';
+import type { TaxRefEdge } from '../../../taxonomy/TaxonomyRefDetail';
+import { NodeAnchorRow, useOneOpenRow } from './NodeAnchorRow';
 import './PlanTab.css';
 
 export interface PlanTabProps {
@@ -13,8 +14,9 @@ export interface PlanTabProps {
   planAttempts: any[];
   taxNodeMap: Map<string, Record<string, unknown>>;
   allEdges: TaxRefEdge[];
-  selectedTaxRefId: string | null;
-  setSelectedTaxRefId: (id: string | null) => void;
+  /** Kept so the router's props still fit; the Plan tab's anchors now open inline and track their own open row (t/2449). */
+  selectedTaxRefId?: string | null;
+  setSelectedTaxRefId?: (id: string | null) => void;
 }
 
 function PlanEmptyWarning({ planStage }: { planStage: any }) {
@@ -32,10 +34,10 @@ type ArgStructItem = { point: string; evidence: string; taxonomy_anchor: string 
 function ArgumentStructureSection(props: {
   items: unknown;
   taxNodeMap: Map<string, Record<string, unknown>>;
-  selectedTaxRefId: string | null;
-  setSelectedTaxRefId: (id: string | null) => void;
+  allEdges: TaxRefEdge[];
 }) {
-  const { items, taxNodeMap, selectedTaxRefId, setSelectedTaxRefId } = props;
+  const { items, taxNodeMap, allEdges } = props;
+  const { openKey, toggle } = useOneOpenRow();
   if (!(Array.isArray(items) && (items as ArgStructItem[]).length > 0)) return null;
   return (
     <details open><summary className="plan-section-summary">Argumentation Structure</summary>
@@ -46,11 +48,14 @@ function ArgumentStructureSection(props: {
           {s.taxonomy_anchor && (
             <div className="plan-mt3">
               <span className="plan-muted-2xs">Anchor: </span>
-              <button
-                onClick={() => setSelectedTaxRefId(selectedTaxRefId === s.taxonomy_anchor ? null : s.taxonomy_anchor)}
-                className="plan-anchor-btn"
-              >{s.taxonomy_anchor}</button>
-              {(() => { const lbl = (taxNodeMap.get(s.taxonomy_anchor!) as TaxRefNode | undefined)?.label; return lbl ? <span className="plan-muted-2xs"> — {lbl}</span> : null; })()}
+              <NodeAnchorRow
+                rowKey={`arg-${i}`}
+                nodeId={s.taxonomy_anchor}
+                taxNodeMap={taxNodeMap}
+                allEdges={allEdges}
+                open={openKey === `arg-${i}`}
+                onToggle={toggle}
+              />
             </div>
           )}
         </div>
@@ -73,7 +78,7 @@ function AnticipatedList({ items, title }: { items: unknown; title: string }) {
 }
 
 export function PlanTab(props: PlanTabProps) {
-  const { planStage, planAttempts, taxNodeMap, allEdges, selectedTaxRefId, setSelectedTaxRefId } = props;
+  const { planStage, planAttempts, taxNodeMap, allEdges } = props;
   return (
     <div className="plan-root">
       {/* -- Top section: header + content from final plan -- */}
@@ -192,8 +197,7 @@ export function PlanTab(props: PlanTabProps) {
       <ArgumentStructureSection
         items={(planStage.work_product as Record<string, unknown>).argument_structure}
         taxNodeMap={taxNodeMap}
-        selectedTaxRefId={selectedTaxRefId}
-        setSelectedTaxRefId={setSelectedTaxRefId}
+        allEdges={allEdges}
       />
       {/* Argument Sketch */}
       {!!(planStage.work_product as Record<string, unknown>).argument_sketch && (
@@ -291,24 +295,6 @@ export function PlanTab(props: PlanTabProps) {
           </div>
         );
       })}
-      {/* TaxonomyRefDetail */}
-      {selectedTaxRefId && (() => {
-        const node = taxNodeMap.get(selectedTaxRefId) as TaxRefNode | undefined;
-        const povOfId = selectedTaxRefId.startsWith('acc-') ? 'accelerationist'
-          : selectedTaxRefId.startsWith('saf-') ? 'safetyist'
-          : selectedTaxRefId.startsWith('skp-') ? 'skeptic'
-          : selectedTaxRefId.startsWith('sit-') ? 'situations' : '';
-        const nodeEdges = allEdges.filter(e => e.source === selectedTaxRefId || e.target === selectedTaxRefId);
-        return (
-          <TaxonomyRefDetail
-            nodeId={selectedTaxRefId}
-            node={node}
-            pov={povOfId}
-            onClose={() => setSelectedTaxRefId(null)}
-            edges={nodeEdges}
-          />
-        );
-      })()}
     </div>
   );
 }
