@@ -12,7 +12,8 @@
 //   - the ORIGINAL bytes   -> nothing to undo: the entry is dropped (the killed run died between the restore and the clear).
 //   - the recorded MUTANT  -> restore the original (or remove a file the mutant created), print ONE WARN line saying what was restored.
 //   - anything else        -> somebody edited it since: it is NOT touched (a restore would destroy that edit); a WARN names the file and the saved original, and the entry is KEPT for a person.
-//   - an entry whose pid is still ALIVE belongs to a run in progress (two runs in one worktree): skipped.
+//   - an entry whose pid is still ALIVE AND whose startedAt is younger than MAX_RUN_MS (6 h, longer than any mutation run is allowed) belongs to a run in progress: skipped. A pid can be REUSED by an
+//     unrelated live process after a kill, so an alive pid with an OLD entry is treated as dead and the mutant is restored (the Lead's read, p/233#1712).
 // Every path here is a real path that safe-mutant-write.mjs already guarded when the entry was made; recovery writes ONLY a real path recorded in an entry, and only inside the worktree root it is given.
 
 // lint:mutant-write-ok writes only its own journal folder in the git dir, and on recovery ONLY a real path that an entry recorded after safe-mutant-write.mjs had guarded it, and only under the worktree root it is given (tested)
@@ -22,6 +23,8 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 
 export const JOURNAL_DIR_NAME = 'aitriad-mutant-journal';
+/** The longest a mutation run may take: an alive pid with an entry older than this is a reused pid, not the run that wrote it. */
+export const MAX_RUN_MS = 6 * 60 * 60 * 1000;
 export const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 
 /** The journal folder of a worktree: its own git dir (`.git/worktrees/<name>` for a linked worktree). null when git cannot say (the caller WARNs and runs unjournaled). */
@@ -70,14 +73,18 @@ const isUnder = (root, p) => { const rel = path.relative(root, p); return rel !=
  * Restores what a killed run left. `root` is the worktree's REAL root: an entry whose path is not under it is never written (a journal copied from another tree must not redirect a write).
  * Returns [{ id, real, action }] with action one of 'clean' | 'restored' | 'removed' | 'edited' | 'running' | 'broken' | 'outside'. Prints one WARN line per action that matters.
  */
-export function recoverMutants(dir, root, { warn = (l) => console.warn(l), alive = pidAlive, self = process.pid } = {}) {
+export function recoverMutants(dir, root, { warn = (l) => console.warn(l), alive = pidAlive, self = process.pid, now = Date.now } = {}) {
+  // `root` may be a junction or a link to the worktree: compare REAL paths (the entries hold real paths), so a linked root does not read as 'outside'.
+  try { root = fs.realpathSync.native(root); } catch { /* a root that does not exist cannot contain anything: every entry is then 'outside' */ }
   const done = [];
   for (const e of readEntries(dir)) {
     if (e.broken) { warn(`WARN: mutant-journal: ${e.id}.json in ${dir} is unreadable; left for a person`); done.push({ id: e.id, real: null, action: 'broken' }); continue; }
-    if (e.pid !== self && alive(e.pid)) { done.push({ id: e.id, real: e.real, action: 'running' }); continue; }
+    const age = now() - Date.parse(e.startedAt ?? '');
+    const stale = !Number.isFinite(age) || age > MAX_RUN_MS;   // an unparsable start time cannot show the run is young: treated as old
+    if (e.pid !== self && !stale && alive(e.pid)) { done.push({ id: e.id, real: e.real, action: 'running' }); continue; }
     if (!isUnder(root, e.real)) { warn(`WARN: mutant-journal: ${e.id} names ${e.real}, which is outside ${root}; NOT touched, entry kept`); done.push({ id: e.id, real: e.real, action: 'outside' }); continue; }
-    let now = null; try { now = fs.readFileSync(e.real); } catch (err) { if (err?.code !== 'ENOENT') throw err; }
-    const nowSha = now === null ? null : sha256(now);
+    let current = null; try { current = fs.readFileSync(e.real); } catch (err) { if (err?.code !== 'ENOENT') throw err; }
+    const nowSha = current === null ? null : sha256(current);
     const copyPath = e.originalCopy ? path.join(dir, e.originalCopy) : null;
     if (nowSha === e.originalSha256) { clearMutant(dir, e.id); done.push({ id: e.id, real: e.real, action: 'clean' }); continue; }
     if (nowSha === e.mutantSha256) {

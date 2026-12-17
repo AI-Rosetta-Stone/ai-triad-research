@@ -12,7 +12,7 @@ import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { withMutant } from './safe-mutant-write.mjs';
-import { journalDirOf, recordMutant, clearMutant, recoverMutants, sha256, pidAlive, JOURNAL_DIR_NAME } from './mutant-journal.mjs';
+import { journalDirOf, recordMutant, clearMutant, recoverMutants, sha256, pidAlive, MAX_RUN_MS, JOURNAL_DIR_NAME } from './mutant-journal.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const made = [];
@@ -209,4 +209,27 @@ test('a signal during an UNJOURNALED run (no git dir) still restores and exits; 
   await withMutant(u.root, u.file, () => 'MUTANT\n', () => { em2.emit('SIGINT'); }, { ...u.opts, assertWorktree: aw, signalTarget: em2, exit: () => {} }).catch(() => {});
   assert.match(u.warns.join('\n'), /the restore on SIGINT failed/);
   assert.match(u.warns[0], /^WARN: mutant-journal: could not journal the original of .*src\.mjs \(.*\); this run is NOT crash-safe$/);
+});
+
+test('PID REUSE (Lead p/233#1712): an entry older than MAX_RUN_MS whose pid is "alive" (reused by an unrelated process) is restored, not skipped forever; a young entry with an alive pid is still skipped; the boundary is exclusive', () => {
+  const NOW = Date.parse('2026-12-17T12:00:00Z');
+  const make = (ageMs) => { const t = tree(); const real = fs.realpathSync.native(t.file); recordMutant(t.jdir, { real, original: Buffer.from('ORIGINAL\n'), mutant: Buffer.from('MUTANT\n'), pid: 4242, now: () => NOW - ageMs }); fs.writeFileSync(t.file, 'MUTANT\n'); return t; };
+  const run = (t) => recoverMutants(t.jdir, fs.realpathSync.native(t.root), { warn: (l) => t.warns.push(l), alive: () => true, now: () => NOW }).map((x) => x.action);
+  const old = make(MAX_RUN_MS + 1); assert.deepEqual(run(old), ['restored']); assert.equal(fs.readFileSync(old.file, 'utf8'), 'ORIGINAL\n'); assert.equal(old.warns.length, 1);
+  const young = make(MAX_RUN_MS - 1); assert.deepEqual(run(young), ['running']); assert.equal(fs.readFileSync(young.file, 'utf8'), 'MUTANT\n');
+  const exact = make(MAX_RUN_MS); assert.deepEqual(run(exact), ['running'], 'exactly MAX_RUN_MS is still young');
+  assert.equal(MAX_RUN_MS, 6 * 60 * 60 * 1000);
+});
+test('an entry with an unparsable startedAt cannot show its run is young: treated as old and restored even when its pid is alive', () => {
+  const t = tree(); const real = fs.realpathSync.native(t.file);
+  const id = recordMutant(t.jdir, { real, original: Buffer.from('ORIGINAL\n'), mutant: Buffer.from('MUTANT\n'), pid: 4242 }); fs.writeFileSync(t.file, 'MUTANT\n');
+  const jp = path.join(t.jdir, `${id}.json`); const e = JSON.parse(fs.readFileSync(jp, 'utf8')); e.startedAt = 'not a time'; fs.writeFileSync(jp, JSON.stringify(e));
+  assert.deepEqual(recoverMutants(t.jdir, fs.realpathSync.native(t.root), { warn() {}, alive: () => true }).map((x) => x.action), ['restored']);
+});
+test('a worktree root reached through a junction or symlink is compared by its REAL path: its entries (which hold real paths) are not "outside"', (ctx) => {
+  const t = tree(); const link = path.join(t.tmp, 'root-link');
+  try { fs.symlinkSync(t.root, link, 'junction'); } catch (e) { ctx.skip(`cannot make a link here (${e.code})`); return; }
+  killedRun(t);
+  const r = recoverMutants(t.jdir, link, { warn: (l) => t.warns.push(l), alive: gone });
+  assert.deepEqual(r.map((x) => x.action), ['restored']); assert.equal(fs.readFileSync(t.file, 'utf8'), 'ORIGINAL\n');
 });
