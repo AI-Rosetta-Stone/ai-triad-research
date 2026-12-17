@@ -159,7 +159,7 @@ Describe 'Write-SiteStateStore.ps1' {
 
         It 'the ABAC condition limits read, write and delete of blobs to site-state/, and the script calls it defence in depth' {
             $script:Text | Should -Match "StringStartsWith 'site-state/'"
-            foreach ($a in 'read', 'write', 'delete') { $script:Text | Should -Match "containers/blobs/$a'" }
+            foreach ($a in 'read', 'write', 'delete', 'add/action', 'move/action', 'tags/write') { $script:Text | Should -Match "containers/blobs/$a'" }
             $script:Text | Should -Match 'DEFENCE IN DEPTH ONLY'
         }
 
@@ -187,6 +187,16 @@ Describe 'Write-SiteStateStore.ps1' {
             $script:Text | Should -Not -Match '(?m)^\s*\$p\s*='
         }
 
+        It 'every HTTP call has a timeout (a hung call would hold the grant), and the content file is hashed before and after the validator' {
+            $script:Text | Should -Match 'TimeoutSec = 45'
+            $script:Text | Should -Match 'hashBeforeValidator'
+            $script:Text | Should -Match 'changed while the validator ran'
+        }
+
+        It 'documents the manual recovery for a disagreement between the ticket chain and the blob, and the staging rollback rehearsal' {
+            $script:Text | Should -Match "IF THE TICKET'S HASH CHAIN AND THE BLOB DISAGREE"
+            $script:Text | Should -Match 'rehearsed on staging BEFORE any prod write'
+        }
         It 'accepts only the three stores and only the two environments' {
             $script:Text | Should -Match "ValidateSet\('authorized-users', 'role-records', 'proxy-tiers'\)"
             $script:Text | Should -Match "ValidateSet\('prod', 'staging'\)"

@@ -34,6 +34,14 @@ worktree or C:\tmp), is checked by `node operations/devops/validate-site-state.m
 only `OK entries=<n>` or `REFUSED <code>`; no validator, no write) and is removed after a verified write. The expected hash is a
 CHAIN kept on the ticket: the first write expects ABSENT, each later one the previous run's sha256-after.
 
+IF THE TICKET'S HASH CHAIN AND THE BLOB DISAGREE (the script refuses a stale request, so nothing is written): do NOT edit the chain and do
+NOT retry with the blob's current hash to "make it pass". (1) Find out why: a change made outside this script, a failed run whose
+read-back was not seen, or a typo in the chain. (2) The previous blob versions are kept 30 days (the site-state/ version rule, t/2427);
+the one whose sha256 matches the chain is the last known-good. (3) Restoring a version is a WRITE to production user-content: it needs
+the same named grant, a ticket the TL approves, and Security reads the plan first. (4) A new chain entry is posted on the ticket,
+saying what happened, once the blob and the chain agree again. A bad authorized-users or role-records write can lock people out, so
+the rollback is rehearsed on staging BEFORE any prod write (t/2428, Second Opinion).
+
 WHAT IT DOES NOT DO YET: the FILE side of the dual phase (the same change on the state share). Phase 1 (file only) is the existing
 runbook step; the file side is added with the dual phase, once State move 5 (t/2431) defines it. Until then this script writes the
 BLOB only, which is the blob-only phase and the staging rehearsal.
@@ -63,7 +71,7 @@ $ErrorActionPreference = 'Stop'
 # The body is BYTES (Security, #7803): a string body would re-encode a non-UTF-8 existing blob in a canary, and the read-back would then fail.
 function Invoke-GrantHttp {
     param([string] $Uri, [string] $Method, [hashtable] $Headers, $Body)
-    $args2 = @{ Uri = $Uri; Method = $Method; Headers = $Headers; SkipHttpErrorCheck = $true }
+    $args2 = @{ Uri = $Uri; Method = $Method; Headers = $Headers; SkipHttpErrorCheck = $true; TimeoutSec = 45 }   # no default timeout in PowerShell 7: a hung call would hold the grant
     if ($null -ne $Body) { $args2.Body = $Body }
     return Invoke-WebRequest @args2
 }
@@ -98,7 +106,7 @@ function Invoke-StateValidator {
     return $line
 }
 
-$script:AbacCondition ="((!(ActionMatches{'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/read'}) AND !(ActionMatches{'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/write'}) AND !(ActionMatches{'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/delete'})) OR (@Resource[Microsoft.Storage/storageAccounts/blobServices/containers/blobs:path] StringStartsWith 'site-state/'))"
+$script:AbacCondition ="((!(ActionMatches{'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/read'}) AND !(ActionMatches{'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/write'}) AND !(ActionMatches{'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/delete'}) AND !(ActionMatches{'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/add/action'}) AND !(ActionMatches{'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/move/action'}) AND !(ActionMatches{'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/tags/write'})) OR (@Resource[Microsoft.Storage/storageAccounts/blobServices/containers/blobs:path] StringStartsWith 'site-state/'))"
 
 function Get-StoreContainer([string] $Env) { if ($Env -eq 'prod') { 'user-content' } else { 'staging-user-content' } }
 
@@ -203,8 +211,10 @@ if ($MyInvocation.InvocationName -ne '.') {
         if (-not $ContentFile -or -not (Test-Path -LiteralPath $ContentFile)) { throw 'give -ContentFile (a private file under the state-change folder; it is read in memory and never printed), or use -Canary' }
         $contentPath = (Resolve-Path -LiteralPath $ContentFile).Path
         Assert-ContentFileLocation -FilePath $contentPath -AllowedRoot (Join-Path $env:LOCALAPPDATA 'aitriad' 'state-change') -RepoRoot $repoRoot
-        $null = Invoke-StateValidator -RepoRoot $repoRoot -StoreName $Store -FilePath $contentPath
         $newBytes = [System.IO.File]::ReadAllBytes($contentPath)
+        $hashBeforeValidator = Get-Sha256Hex $newBytes
+        $null = Invoke-StateValidator -RepoRoot $repoRoot -StoreName $Store -FilePath $contentPath
+        if ((Get-Sha256Hex ([System.IO.File]::ReadAllBytes($contentPath))) -ne $hashBeforeValidator) { throw "the content file changed while the validator ran: refused, nothing written" }
         if ($newBytes.Length -ge 3 -and $newBytes[0] -eq 0xEF -and $newBytes[1] -eq 0xBB -and $newBytes[2] -eq 0xBF) { throw 'the content file starts with a byte order mark: refused' }
         try { $null = [System.Text.UTF8Encoding]::new($false, $true).GetString($newBytes) | ConvertFrom-Json -AsHashtable } catch { throw 'the content file is not valid UTF-8 JSON: refused, nothing written' }
     }
