@@ -25,6 +25,14 @@ import {
   quantileSorted,
   computeDistribution,
   replicationSet,
+  revisionCountsTowardN,
+  LEGACY_ABSENT_REVISION_COUNTS,
+  LEGACY_NOT_PINNED_NOTE,
+  LEGACY_SUNSET_NOTE,
+  NON_PLAIN_KEY_NOTE,
+  revisionOfKey,
+  configOfKey,
+  legacySunset,
   evaluateReplicationGate,
   replicationGateByConfig,
   type CalibrationDataPoint,
@@ -45,6 +53,7 @@ function makeEntry(opts: {
   speaker_model_failovers?: Record<string, string>;
   failover_tracking?: 'tracked' | 'unavailable';
   working_tree_state?: 'clean' | 'dirty' | 'unknown';
+  behaviour_revision?: string;
   debate_id?: string;
   metric?: number | null;
 }): CalibrationDataPoint {
@@ -59,6 +68,7 @@ function makeEntry(opts: {
     ...(opts.model_api_id ? { model_api_id: opts.model_api_id } : {}),
     ...(opts.speaker_model_failovers ? { speaker_model_failovers: opts.speaker_model_failovers } : {}),
     ...(opts.failover_tracking !== undefined ? { failover_tracking: opts.failover_tracking } : {}),
+    ...(opts.behaviour_revision !== undefined ? { behaviour_revision: opts.behaviour_revision } : {}),
   } as unknown as CalibrationDataPoint;
 }
 
@@ -307,5 +317,129 @@ describe('replicationGateByConfig', () => {
 
   it('returns an empty array when there are no clean entries', () => {
     expect(replicationGateByConfig([makeEntry({ working_tree_state: 'unknown' })], metric)).toEqual([]);
+  });
+});
+
+describe('behaviour_revision counts toward n only when plain (t/2389, Second Opinion C4)', () => {
+  const PLAIN = 'abcdef012345';
+  it('revisionCountsTowardN: a plain 12 hex counts; +dirty, +nogit, unknown and any other shape never do', () => {
+    expect(revisionCountsTowardN(PLAIN)).toBe(true);
+    for (const v of [`${PLAIN}+dirty`, `${PLAIN}+nogit`, 'unknown', 'dev', 'ABCDEF012345', 'abcdef01234', 'abcdef0123456', '12345678901g', ' abcdef012345']) expect(revisionCountsTowardN(v), v).toBe(false);
+  });
+  it('an absent revision follows the one named policy constant (legacy rows), and the constant is what this PR asks Comp-Linguist to decide', () => {
+    for (const v of [undefined, null, '']) expect(revisionCountsTowardN(v as string | undefined | null)).toBe(LEGACY_ABSENT_REVISION_COUNTS);
+  });
+  it('replicationSet: a clean-tree row with +dirty, +nogit or unknown is OUT of the set; a plain one is IN; they are different keys, so they cannot pool by accident', () => {
+    const entries = [
+      makeEntry({ behaviour_revision: PLAIN }), makeEntry({ behaviour_revision: PLAIN }),
+      makeEntry({ behaviour_revision: `${PLAIN}+dirty` }), makeEntry({ behaviour_revision: `${PLAIN}+nogit` }), makeEntry({ behaviour_revision: 'unknown' }),
+    ];
+    expect(replicationSet(entries, fixedConfigKey(entries[0]))).toHaveLength(2);
+    expect(replicationSet(entries, fixedConfigKey(entries[2]))).toHaveLength(0);
+    expect(replicationSet(entries, fixedConfigKey(entries[4]))).toHaveLength(0);
+  });
+  it('the gate does NOT fire on suffixed or unknown rows however many there are, and fires on plain ones at the threshold', () => {
+    const many = (rev: string) => Array.from({ length: REPLICATION_GATE_MIN_N + 5 }, () => makeEntry({ behaviour_revision: rev }));
+    for (const rev of [`${PLAIN}+dirty`, `${PLAIN}+nogit`, 'unknown']) {
+      const e = many(rev);
+      const r = evaluateReplicationGate(e, fixedConfigKey(e[0]), (dp) => dp.crux_addressed_ratio);
+      expect(r.replication_count, rev).toBe(0); expect(r.fire_permitted, rev).toBe(false);
+    }
+    const ok = many(PLAIN);
+    expect(evaluateReplicationGate(ok, fixedConfigKey(ok[0]), (dp) => dp.crux_addressed_ratio).fire_permitted).toBe(true);
+  });
+  it('replicationGateByConfig lists only configs that have a counting row', () => {
+    const e = [makeEntry({ behaviour_revision: PLAIN }), makeEntry({ behaviour_revision: 'unknown', model: 'onlyUnknown' })];
+    expect(replicationGateByConfig(e, (dp) => dp.crux_addressed_ratio).map((r) => r.fixed_config_key)).toEqual([fixedConfigKey(e[0])]);
+  });
+});
+
+describe('legacy rows are their own, flagged population (t/2389, Comp-Linguist p/191#35)', () => {
+  const PLAIN = 'abcdef012345';
+  it('the decision stands: legacy rows count (LEGACY_ABSENT_REVISION_COUNTS is true) until their config sunsets them', () => {
+    expect(LEGACY_ABSENT_REVISION_COUNTS).toBe(true);
+  });
+  it('a legacy row and a plain-revision row with every other segment equal have DIFFERENT keys and never count toward the same one', () => {
+    const legacy = makeEntry({}); const plain = makeEntry({ behaviour_revision: PLAIN });
+    expect(fixedConfigKey(legacy)).not.toBe(fixedConfigKey(plain));
+    const entries = [legacy, legacy, plain, plain, plain];
+    expect(replicationSet(entries, fixedConfigKey(legacy))).toHaveLength(2);
+    expect(replicationSet(entries, fixedConfigKey(plain))).toHaveLength(3);
+    const by = replicationGateByConfig(entries, (dp) => dp.crux_addressed_ratio);
+    expect(by.map((r) => [r.revision, r.replication_count])).toEqual([[PLAIN, 3], ['legacy', 2]]);
+  });
+  it("a legacy key's result is flagged (revision 'legacy', behaviour_pinned false, the note); a plain key's result carries its hex, pinned true, and no note", () => {
+    const legacy = makeEntry({}); const plain = makeEntry({ behaviour_revision: PLAIN });
+    const l = evaluateReplicationGate([legacy], fixedConfigKey(legacy), (dp) => dp.crux_addressed_ratio);
+    expect(l).toMatchObject({ revision: 'legacy', behaviour_pinned: false, note: LEGACY_NOT_PINNED_NOTE }); expect(LEGACY_NOT_PINNED_NOTE).toMatch(/^behaviour not pinned/);
+    const p = evaluateReplicationGate([plain], fixedConfigKey(plain), (dp) => dp.crux_addressed_ratio);
+    expect(p).toMatchObject({ revision: PLAIN, behaviour_pinned: true }); expect('note' in p).toBe(false);
+  });
+});
+
+describe('key layout (t/2389: Comp-Linguist and Debate Engine notes)', () => {
+  it('fixedConfigKey has FIVE segments with behaviour_revision LAST, and revisionOfKey / configOfKey read exactly that', () => {
+    const k = fixedConfigKey(makeEntry({ config_revision: 'cfgA', prompt_version: 'pv1', model: 'm1', model_pool: 'poolP', behaviour_revision: 'abcdef012345' }));
+    expect(k.split('|')).toEqual(['cfgA', 'pv1', 'm1', 'poolP', 'abcdef012345']);
+    expect(revisionOfKey(k)).toBe('abcdef012345'); expect(configOfKey(k)).toBe('cfgA|pv1|m1|poolP');
+    const legacy = fixedConfigKey(makeEntry({ config_revision: 'cfgA', prompt_version: 'pv1', model: 'm1' }));
+    expect(legacy.split('|')).toEqual(['cfgA', 'pv1', 'm1', '', '']); expect(revisionOfKey(legacy)).toBe(''); expect(configOfKey(legacy)).toBe('cfgA|pv1|m1|');
+  });
+  it('a model name containing a pipe does not move the revision: it is read from the END', () => {
+    const k = fixedConfigKey(makeEntry({ model: 'weird|model', behaviour_revision: 'abcdef012345' }));
+    expect(revisionOfKey(k)).toBe('abcdef012345');
+  });
+  it('a key whose last segment is not a plain 12 hex is labelled NOT pinned (never pinned:true) and nothing counts for it', () => {
+    const e = [makeEntry({ behaviour_revision: 'abcdef012345' })];
+    const r = evaluateReplicationGate(e, `${configOfKey(fixedConfigKey(e[0]))}|abcdef012345+dirty`, (dp) => dp.crux_addressed_ratio);
+    expect(r).toMatchObject({ revision: 'abcdef012345+dirty', behaviour_pinned: false, note: NON_PLAIN_KEY_NOTE, replication_count: 0, fire_permitted: false });
+  });
+});
+
+describe('legacy sunset per config (t/2389#4, Comp-Linguist STIPULATED threshold = REPLICATION_GATE_MIN_N)', () => {
+  const A = 'aaaaaaaaaaaa'; const B = 'bbbbbbbbbbbb';
+  const many = (n: number, over: Parameters<typeof makeEntry>[0]) => Array.from({ length: n }, () => makeEntry(over));
+  const legacyKey = (over: Parameters<typeof makeEntry>[0] = {}) => fixedConfigKey(makeEntry(over));
+  const gate = (entries: CalibrationDataPoint[], key: string) => evaluateReplicationGate(entries, key, (dp) => dp.crux_addressed_ratio);
+
+  it('10 plain rows in ONE revision plus 5 legacy rows of the same config: the legacy result is count 0, not fire_permitted, with the sunset note; the plain key still fires', () => {
+    const entries = [...many(10, { behaviour_revision: A }), ...many(5, {})];
+    const l = gate(entries, legacyKey());
+    expect(l).toMatchObject({ replication_count: 0, fire_permitted: false, note: LEGACY_SUNSET_NOTE, revision: 'legacy', behaviour_pinned: false });
+    expect(l.distribution).toBeNull();
+    expect(gate(entries, legacyKey({ behaviour_revision: A }))).toMatchObject({ replication_count: 10, fire_permitted: true, behaviour_pinned: true });
+    expect(replicationSet(entries, legacyKey())).toEqual([]); expect(legacySunset(entries, legacyKey())).toBe(true);
+  });
+  it('9 plain rows: the legacy rows still count (and say "behaviour not pinned"); the 10th row tips it', () => {
+    const nine = [...many(9, { behaviour_revision: A }), ...many(5, {})];
+    expect(gate(nine, legacyKey())).toMatchObject({ replication_count: 5, note: LEGACY_NOT_PINNED_NOTE }); expect(legacySunset(nine, legacyKey())).toBe(false);
+    expect(gate([...nine, makeEntry({ behaviour_revision: A })], legacyKey()).replication_count).toBe(0);
+  });
+  it('6 plain rows in revision A and 6 in revision B (12 in total, neither key at 10): NO sunset; different revisions are different instruments and are never summed', () => {
+    const entries = [...many(6, { behaviour_revision: A }), ...many(6, { behaviour_revision: B }), ...many(5, {})];
+    expect(legacySunset(entries, legacyKey())).toBe(false); expect(gate(entries, legacyKey()).replication_count).toBe(5);
+  });
+  it('a DIFFERENT config\'s legacy rows are untouched by another config\'s plain keys', () => {
+    const entries = [...many(10, { config_revision: 'cfgOther', behaviour_revision: A }), ...many(5, { config_revision: 'cfgOther' }), ...many(4, {})];
+    expect(gate(entries, legacyKey({ config_revision: 'cfgOther' })).replication_count).toBe(0);
+    expect(gate(entries, legacyKey()).replication_count).toBe(4); expect(legacySunset(entries, legacyKey())).toBe(false);
+  });
+  it('dirty, nogit and unknown rows do not feed a sunset (they never count, so they cannot retire the legacy group); only COUNTING plain rows do', () => {
+    const entries = [...many(10, { behaviour_revision: `${A}+dirty` }), ...many(10, { behaviour_revision: 'unknown' }), ...many(10, { behaviour_revision: A, working_tree_state: 'dirty' }), ...many(5, {})];
+    expect(legacySunset(entries, legacyKey())).toBe(false); expect(gate(entries, legacyKey()).replication_count).toBe(5);
+  });
+  it('replicationGateByConfig still lists the sunset legacy key, with count 0 and the note, so a reader sees WHY it vanished from the totals', () => {
+    const entries = [...many(10, { behaviour_revision: A }), ...many(5, {})];
+    const by = replicationGateByConfig(entries, (dp) => dp.crux_addressed_ratio);
+    expect(by.map((r) => [r.revision, r.replication_count, r.note ?? null])).toEqual([[A, 10, null], ['legacy', 0, LEGACY_SUNSET_NOTE]]);
+  });
+});
+
+describe('the notes a reader sees (t/2389)', () => {
+  it('each note says what it means in words, and the two "not pinned" notes start with "behaviour not pinned" so a report can match on it', () => {
+    expect(LEGACY_NOT_PINNED_NOTE).toBe('behaviour not pinned: legacy rows with no behaviour_revision are replications of an UNKNOWN instrument');
+    expect(NON_PLAIN_KEY_NOTE).toBe('behaviour not pinned: the key carries a revision that is not a plain 12 hex, so no row counts for it');
+    expect(LEGACY_SUNSET_NOTE).toBe('legacy rows sunset: a plain-revision key of this config has n >= 10');
+    expect(LEGACY_SUNSET_NOTE).toContain(String(REPLICATION_GATE_MIN_N));
   });
 });

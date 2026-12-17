@@ -324,3 +324,20 @@ describe('neutral evaluator parse integrity (t/1846)', () => {
     expect(resolveEvaluatorModel('claude-haiku-4-5')).toBe('claude-haiku-4-5');
   });
 });
+
+describe('the recalibration report carries the behaviour-pinned flags (t/2389, SO condition 1: the only consumer of replication_gates)', () => {
+  it('a legacy key and a plain key of the same config appear in report.replication_gates with revision, behaviour_pinned and the note, untouched', () => {
+    const PLAIN = 'abcdef012345';
+    writeLog(tmpRoot, [
+      ...Array.from({ length: 12 }, () => row({ evaluator_model_id: PINNED, behaviour_revision: PLAIN } as Partial<CalibrationDataPoint>)),
+      ...Array.from({ length: 4 }, () => row({ evaluator_model_id: PINNED })),
+      ...Array.from({ length: 3 }, () => row({ evaluator_model_id: PINNED, behaviour_revision: `${PLAIN}+dirty` } as Partial<CalibrationDataPoint>)),
+    ]);
+    const report = recalibrateParameters(tmpRoot, { weightsPath });
+    const gates = report.replication_gates?.crux_addressed_ratio ?? [];
+    expect(gates.map((g) => g.revision).sort()).toEqual(['abcdef012345', 'legacy']);
+    const plain = gates.find((g) => g.revision === PLAIN)!; const legacy = gates.find((g) => g.revision === 'legacy')!;
+    expect(plain).toMatchObject({ behaviour_pinned: true, replication_count: 12, fire_permitted: true }); expect('note' in plain).toBe(false);
+    expect(legacy).toMatchObject({ behaviour_pinned: false, replication_count: 0, fire_permitted: false }); expect(legacy.note).toMatch(/legacy rows sunset/);
+  });
+});

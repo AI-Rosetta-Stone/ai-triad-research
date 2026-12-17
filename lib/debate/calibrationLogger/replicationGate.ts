@@ -11,6 +11,7 @@
 
 import type { CalibrationDataPoint } from './schema.js';
 import { getGlobalRecorder } from '../../flight-recorder/index.js';
+import { PLAIN_REVISION } from './revisionForm.js';
 
 // ── Replication gate + metric distributions (t/1668, R-1) ──────────────────
 //
@@ -51,6 +52,17 @@ export function fixedConfigKey(dp: CalibrationDataPoint): string {
   ].join('|');
 }
 
+/**
+ * t/2389: the two halves of a key, kept next to fixedConfigKey so the layout lives in one place. The LAST segment is behaviour_revision (empty = a legacy row), so reading from the end never depends on
+ * what an earlier segment contains; the rest is the config (config_revision | prompt_version | model | model fingerprint).
+ */
+export function revisionOfKey(key: string): string {
+  return key.slice(key.lastIndexOf('|') + 1);
+}
+export function configOfKey(key: string): string {
+  return key.slice(0, key.lastIndexOf('|'));
+}
+
 /** A metric's value for one run; null/undefined means "not measured for this run". */
 export type MetricSelector = (dp: CalibrationDataPoint) => number | null | undefined;
 
@@ -67,9 +79,19 @@ export interface MetricDistribution {
   max: number;
 }
 
+export const LEGACY_NOT_PINNED_NOTE = 'behaviour not pinned: legacy rows with no behaviour_revision are replications of an UNKNOWN instrument';
+export const LEGACY_SUNSET_NOTE = 'legacy rows sunset: a plain-revision key of this config has n >= 10';
+export const NON_PLAIN_KEY_NOTE = 'behaviour not pinned: the key carries a revision that is not a plain 12 hex, so no row counts for it';
+
 /** Result of gating one metric on one fixed config's replication set. */
 export interface ReplicationGateResult {
   fixed_config_key: string;
+  /** t/2389 (Comp-Linguist p/191#35): 'legacy' when the key has no behaviour_revision, otherwise the key's revision (a plain 12 hex for any key that can count). */
+  revision: string;
+  /** False for a legacy key, or a key whose revision is not a plain 12 hex: the behaviour files are not pinned. Any report quoting this result must say 'behaviour not pinned'. */
+  behaviour_pinned: boolean;
+  /** Present exactly when behaviour_pinned is false (LEGACY_NOT_PINNED_NOTE or NON_PLAIN_KEY_NOTE), or when legacy rows were sunset (LEGACY_SUNSET_NOTE). */
+  note?: string;
   /** Number of clean-tree replications of this fixed config. */
   replication_count: number;
   /** True iff replication_count ≥ REPLICATION_GATE_MIN_N — the trigger may fire. */
@@ -117,13 +139,60 @@ export function computeDistribution(values: Array<number | null | undefined>): M
 }
 
 /**
+ * t/2389 (t/2377 design B v3, Second Opinion C4): does a row's behaviour_revision count toward n?
+ *   - a PLAIN 12 hex: yes (the hash of the normalised bytes of the hashed files; "plain" is judged AFTER normalisation, so a comment-only or line-ending-only edit carries its commit's value:
+ *     plain does NOT mean byte-identical to the commit);
+ *   - `<hex>+dirty`, `<hex>+nogit`, 'unknown', or anything else that is not a plain 12 hex: NEVER, however many such rows there are;
+ *   - ABSENT (a legacy row written before behaviour_revision existed, t/4166): per LEGACY_ABSENT_REVISION_COUNTS below.
+ * A committed constant is not evidence by itself: a bare `gen:behaviour-revision` run on a dirty tree writes a plain value for bytes no commit has (Debate Engine's commit-time choice), so what makes a
+ * plain value trustworthy is that CI and the image builds take it from `--expect`/`--stamp` (t/2390), never from the bare run.
+ */
+export function revisionCountsTowardN(revision: string | null | undefined): boolean {
+  if (revision === undefined || revision === null || revision === '') return LEGACY_ABSENT_REVISION_COUNTS;
+  return typeof revision === 'string' && PLAIN_REVISION.test(revision);
+}
+
+/**
+ * DECIDED by Comp-Linguist (p/191#35): legacy rows with NO behaviour_revision keep counting (true). They sit in their OWN population (the key's 5th segment is empty), never mixed with a plain-revision row,
+ * and dropping them would silence 76% of the data repo's clean-tree rows (6,442 of 8,494) and flip fire_permitted for configs, for no gain in correctness. The design's 'only plain 12 hex' meant 'never a
+ * dirty/nogit/unknown value', not 'drop legacy'.
+ * THIS IS A DOCUMENTED CONCESSION: a legacy row is a replication of an UNKNOWN instrument (nothing pins the behaviour files it ran), so counting it is weaker evidence than counting a plain-revision row.
+ * Every result for a legacy key says so (`behaviour_pinned: false`, `revision: 'legacy'`, and the note); revisit this constant when legacy rows age out. They age out by rule, per config: see legacySunset.
+ */
+export const LEGACY_ABSENT_REVISION_COUNTS = true;
+
+/**
  * The replication set for a fixed config: clean-tree runs only. A dirty/unknown
  * working tree is not a reproducible replication of the committed instrument, so
  * it must not count toward n (endorsed by CL, t/1668#2).
  */
 export function replicationSet(entries: CalibrationDataPoint[], key: string): CalibrationDataPoint[] {
+  if (legacySunset(entries, key)) return [];
+  return baseReplicationSet(entries, key);
+}
+
+/**
+ * t/2389 legacy sunset (TL p/143#496, t/2389#3; Comp-Linguist's STIPULATED threshold, t/2389#4). The legacy group (empty revision) of a config stops counting as soon as ANY single plain-revision key of the
+ * SAME config has n >= REPLICATION_GATE_MIN_N counting rows. Not a sum across plain revisions: different revisions are different instruments, and adding them would repeat the pooling behaviour_revision
+ * exists to stop. One-way: plain rows never disappear, so a sunset never flips back. The rows stay in the data; only the count changes. A config with no plain key at n >= 10 keeps its legacy count.
+ */
+export function legacySunset(entries: CalibrationDataPoint[], key: string): boolean {
+  if (revisionOfKey(key) !== '') return false;
+  const config = configOfKey(key);
+  const plainKeys = new Set<string>();
+  for (const e of entries) {
+    if (e.working_tree_state !== 'clean' || !PLAIN_REVISION.test(e.behaviour_revision ?? '')) continue;
+    const k = fixedConfigKey(e);
+    if (configOfKey(k) === config) plainKeys.add(k);
+  }
+  for (const k of plainKeys) if (baseReplicationSet(entries, k).length >= REPLICATION_GATE_MIN_N) return true;
+  return false;
+}
+
+function baseReplicationSet(entries: CalibrationDataPoint[], key: string): CalibrationDataPoint[] {
   return entries.filter(e => {
     if (e.working_tree_state !== 'clean') return false;
+    if (!revisionCountsTowardN(e.behaviour_revision)) return false;   // t/2389: +dirty, +nogit, 'unknown' never count
     if (fixedConfigKey(e) !== key) return false;
     if (e.speaker_model_failovers) return false;
     // 'unavailable' is an explicit opt-out: the recording layer cannot observe
@@ -160,8 +229,16 @@ export function evaluateReplicationGate(
   metric: MetricSelector,
 ): ReplicationGateResult {
   const set = replicationSet(entries, key);
+  const raw = revisionOfKey(key);
+  const legacy = raw === '';
+  const plain = PLAIN_REVISION.test(raw);
+  const pinned = plain;   // legacy is NOT pinned; a key with a non-plain last segment (a caller's mistake) is NOT pinned either, and nothing counts for it
+  const note = legacy ? (legacySunset(entries, key) ? LEGACY_SUNSET_NOTE : LEGACY_NOT_PINNED_NOTE) : plain ? undefined : NON_PLAIN_KEY_NOTE;
   return {
     fixed_config_key: key,
+    revision: legacy ? 'legacy' : raw,
+    behaviour_pinned: pinned,
+    ...(note ? { note } : {}),
     replication_count: set.length,
     fire_permitted: set.length >= REPLICATION_GATE_MIN_N,
     distribution: computeDistribution(set.map(metric)),
@@ -179,7 +256,7 @@ export function replicationGateByConfig(
 ): ReplicationGateResult[] {
   const keys = new Set<string>();
   for (const e of entries) {
-    if (e.working_tree_state === 'clean') keys.add(fixedConfigKey(e));
+    if (e.working_tree_state === 'clean' && revisionCountsTowardN(e.behaviour_revision)) keys.add(fixedConfigKey(e));
   }
   return [...keys]
     .map(key => evaluateReplicationGate(entries, key, metric))
