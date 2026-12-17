@@ -196,6 +196,7 @@ function AutoGrowTextarea({
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
+    el.style.resize = 'none'; // t/2495: it sizes itself (up to maxHeight, then scrolls); a manual grip would fight that
     el.style.height = 'auto';
     el.style.height = `${Math.min(el.scrollHeight, maxHeight)}px`;
     el.style.overflowY = el.scrollHeight > maxHeight ? 'auto' : 'hidden';

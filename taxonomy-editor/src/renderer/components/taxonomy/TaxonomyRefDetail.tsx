@@ -1,4 +1,5 @@
 import { useState, useMemo, useCallback } from 'react';
+import { useActiveTabInView } from './useActiveTabInView';
 import { POV_META, povKeyFromNodeId, type PovMetaKey } from '@lib/electron-shared/povMeta';
 import { POV_KEYS } from '@lib/debate/types';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
@@ -156,8 +157,9 @@ function NodeTabBar({ tab, setTab, hasRelated, hasAttributes, isSituation, hasAc
   hasSafInterp: boolean;
   hasSkpInterp: boolean;
 }) {
+  const rowRef = useActiveTabInView<HTMLDivElement>(tab); // t/2506
   return (
-    <div className="node-detail-tabs">
+    <div ref={rowRef} className="node-detail-tabs">
       <button
         className={`node-detail-tab ${tab === 'content' ? 'node-detail-tab-active' : ''}`}
         onClick={() => setTab('content')}
@@ -166,7 +168,7 @@ function NodeTabBar({ tab, setTab, hasRelated, hasAttributes, isSituation, hasAc
         className={`node-detail-tab ${tab === 'related' ? 'node-detail-tab-active' : ''}${hasRelated ? '' : ' taxref-tab-disabled'}`}
         onClick={() => setTab('related')}
         disabled={!hasRelated}
-      >Related</button>
+      >Knowledge Graph</button>
       <button
         className={`node-detail-tab ${tab === 'attributes' ? 'node-detail-tab-active' : ''}${hasAttributes ? '' : ' taxref-tab-disabled'}`}
         onClick={() => setTab('attributes')}
