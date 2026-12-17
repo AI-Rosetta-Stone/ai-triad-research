@@ -73,8 +73,9 @@ function Get-ConflictEvolution {
     $TaxDir = Get-TaxonomyDir
     $AllNodes = @{}
     $NodePovMap = @{}
-    foreach ($PovKey in @('accelerationist', 'safetyist', 'skeptic', 'situations')) {
-        $FilePath = Join-Path $TaxDir "$PovKey.json"
+    $PovFiles = Get-TopicPovFileMapForRead   # t/1973 slice 23: the active topic's buckets and files (the built-in AI pack gives the same four)
+    foreach ($PovKey in $PovFiles.Keys) {
+        $FilePath = Join-Path $TaxDir $PovFiles[$PovKey]
         if (-not (Test-Path $FilePath)) { continue }
         $FileData = Get-Content -Raw -Path $FilePath | ConvertFrom-Json
         foreach ($Node in $FileData.nodes) {
