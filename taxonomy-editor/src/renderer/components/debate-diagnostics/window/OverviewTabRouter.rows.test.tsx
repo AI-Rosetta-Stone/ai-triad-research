@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/1850 (#6622): the Transcript rows are keyboard controls: Tab reaches a row, Enter or Space selects it.
+import { useState } from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -81,6 +82,62 @@ describe('Transcript rows are keyboard controls', () => {
     await user.click(screen.getByRole('button', { name: 'S2, Safetyist, open details' }));
     expect(select).toHaveBeenLastCalledWith('e2');
     expect(select).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('a debate-written row is named by its role (t/2463)', () => {
+  it('a system synthesis row reads Rapporteur in its name and text, never System', () => {
+    const d = { ...debate, transcript: [{ id: 'y1', timestamp: T, type: 'synthesis', speaker: 'system', content: 'Summary text', taxonomy_refs: [] }, debate.transcript[0]] } as unknown as DebateSession;
+    const { container } = mount(vi.fn(), noop, d);
+    expect(screen.getByRole('button', { name: 'S1, Rapporteur, open details' })).toBeTruthy();
+    expect(container.querySelector('.ovr-stmt-content strong')?.textContent).toBe('Rapporteur');
+    expect(container.textContent).not.toContain('System');
+  });
+});
+
+describe('the speaker filter chips follow the roles (Design p/86#45)', () => {
+  const mixed = {
+    ...debate,
+    transcript: [
+      { id: 'a1', timestamp: T, type: 'opening', speaker: 'safetyist', content: 'Open', taxonomy_refs: [] },
+      { id: 'a2', timestamp: T, type: 'system', speaker: 'system', content: 'Round starts', taxonomy_refs: [] },
+      { id: 'a3', timestamp: T, type: 'fact-check', speaker: 'system', content: 'Checked', taxonomy_refs: [] },
+      { id: 'a4', timestamp: T, type: 'synthesis', speaker: 'system', content: 'Summary', taxonomy_refs: [] },
+      { id: 'a5', timestamp: T, type: 'concluding', speaker: 'system', content: 'Final', taxonomy_refs: [] },
+    ],
+  } as unknown as DebateSession;
+  const chips = (c: HTMLElement) => [...c.querySelectorAll('.ovr-filter-btn')].map(b => b.textContent);
+  const rowNames = () => screen.getAllByRole('button', { name: /open details$/ }).map(r => r.getAttribute('aria-label')!.split(', ')[1]);
+
+  it('one chip per role in first-appearance order, debater chips unchanged, counts per chip', () => {
+    const { container } = mount(vi.fn(), noop, mixed);
+    expect(chips(container)).toEqual(['All (1 stmts / 5)', 'Safetyist (1)', 'Moderator (1)', 'Fact-checker (1)', 'Rapporteur (2)']);
+  });
+
+  it('clicking a chip shows only rows that carry that name, and clicking it again clears it', () => {
+    const Stateful = () => {
+      const [filter, setFilter] = useState<string | null>(null);
+      return (
+        <OverviewTabRouter
+          debate={mixed} an={undefined} commitments={undefined} effectiveOverviewTab="transcript" selectedEntry={null}
+          setSelectedEntry={vi.fn()} setOverviewTab={noop} setLocalOverride={noop} focusedNodeId={null} setFocusedNodeId={noop}
+          anFilterMode="all" anFilterNodeId="" setAnFilterMode={noop} setAnFilterNodeId={noop} handleUpdateSubScore={noop}
+          transcriptSpeakerFilter={filter} setTranscriptSpeakerFilter={setFilter} perTurnUtilities={[]} nodeLabels={new Map()} searchQuery="" hideNoDiagnosticsNote
+        />
+      );
+    };
+    const { container } = render(<Stateful />);
+    const chip = (name: RegExp) => [...container.querySelectorAll<HTMLElement>('.ovr-filter-btn')].find(b => name.test(b.textContent ?? ''))!;
+    fireEvent.click(chip(/^Rapporteur/));
+    expect(rowNames()).toEqual(['Rapporteur', 'Rapporteur']);
+    fireEvent.click(chip(/^Fact-checker/));
+    expect(rowNames()).toEqual(['Fact-checker']);
+    fireEvent.click(chip(/^Moderator/));
+    expect(rowNames()).toEqual(['Moderator']);
+    fireEvent.click(chip(/^Safetyist/));
+    expect(rowNames()).toEqual(['Safetyist']);
+    fireEvent.click(chip(/^Safetyist/));
+    expect(rowNames()).toHaveLength(5);
   });
 });
 

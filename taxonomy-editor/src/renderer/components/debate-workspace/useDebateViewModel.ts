@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { useDebateStore } from '../../hooks/useDebateStore';
 import type { SynthesisTopData } from './SynthesisTop';
 import { effectiveTier, VIEW_LABEL, type DebateView } from './debateViews';
+import { runViewTransition } from './viewTransition';
 import { reportSections } from './reportSections';
 import { useDebateView } from './useDebateView';
 import { registerViewSwitcher } from './viewSwitcher';
@@ -48,10 +49,12 @@ export function useDebateViewModel(activeDebate: DWStore['activeDebate'], synthT
   // Why the Report is not available: the debate is still running, or it closed without a synthesis (§5).
   const reportState: ReportState = synthTop ? { available: true } : { available: false, hint: activeDebate?.phase === 'closed' ? 'The report could not be written. Open More to retry.' : 'Not ready yet' };
   /** A user-initiated switch: push the view, start at its top, announce it once. */
-  const selectView = useCallback((next: DebateView) => {
+  const applyViewSwitch = useCallback((next: DebateView) => {
     setView(next);
     setAnnounced({ view: next, text: next === 'report' ? `Report view, ${sections?.length ?? 0} sections` : next === 'terms' ? `Terms view, ${termsCount} terms` : next === 'how' ? 'How (details) view' : `${VIEW_LABEL[next]} view, ${statementCount} statements` });
     scrollPageToTop();
   }, [setView, sections, statementCount, termsCount]);
+  // t/2522: the switch, its announcement and the scroll to the top happen together, inside a view transition where one can run.
+  const selectView = useCallback((next: DebateView) => runViewTransition(view, next, () => applyViewSwitch(next)), [view, applyViewSwitch]);
   return { view, why, tier: effectiveTier(storedTier, view) as DWStore['defaultDisplayTier'], sections, reportState, announcement, selectView, how, setHow, normaliseHow, openEntry, setEntryTab, normaliseEntry };
 }

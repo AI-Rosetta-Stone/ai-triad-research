@@ -14,7 +14,8 @@ import type { TopicCritique } from '@lib/debate/topicCritique';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { lineageMarkdownComponents } from '../../utils/lineageMatcher';
-import { speakerLabel, fixMarkdownLinks } from './utils';
+import { fixMarkdownLinks } from './utils';
+import { entrySpeakerLabel } from './speakerHelpers';
 import { TopicCritiqueCard, DIMENSION_LABELS, RATING_COLORS } from './TopicCritique';
 import { MODELS_BY_BACKEND } from '../../hooks/useTaxonomyStore';
 import { ModelPickerFlat } from '../shared/ModelPickerFlat';
@@ -31,7 +32,7 @@ export function ClarificationCard({ entry }: { entry: TranscriptEntry }) {
     return (
       <div className="debate-statement debate-speaker-system debate-type-clarification" data-entry-id={entry.id}>
         <div className="debate-statement-header">
-          <span className="debate-statement-speaker">{speakerLabel(entry.speaker)}</span>
+          <span className="debate-statement-speaker">{entrySpeakerLabel(entry)}</span>
           <span className="debate-statement-type">{entry.type}</span>
         </div>
         <div className="debate-statement-content markdown-body">
@@ -48,7 +49,7 @@ export function ClarificationCard({ entry }: { entry: TranscriptEntry }) {
   return (
     <div className="debate-statement debate-speaker-system debate-type-clarification" data-entry-id={entry.id}>
       <div className="debate-statement-header">
-        <span className="debate-statement-speaker">{speakerLabel(entry.speaker)}</span>
+        <span className="debate-statement-speaker">{entrySpeakerLabel(entry)}</span>
         <span className="debate-statement-type">{entry.type}</span>
       </div>
       <div className="debate-statement-content markdown-body">

@@ -196,7 +196,7 @@ export function ArgumentNetworkTab({
             >
               <span className="ant-stmt-id">{stmtId ?? entryId}</span>
               {/* eslint-disable-next-line local/no-inline-style -- color is per-camp, derived from POV_META.cssVar */}
-              <span className="ant-speaker" style={{ color: `var(${POV_META[srcEntry.speaker as PovMetaKey]?.cssVar ?? '--text-primary'})` }}>{speakerLabel(srcEntry.speaker)}</span>
+              <span className="ant-speaker" style={{ color: `var(${POV_META[srcEntry.speaker as PovMetaKey]?.cssVar ?? '--text-primary'})` }}>{speakerLabel(srcEntry.speaker, srcEntry.type)}</span>
               <span className="ant-muted">
                 {srcEntry.content.length > 200 ? srcEntry.content.slice(0, 200) + '…' : srcEntry.content}
               </span>

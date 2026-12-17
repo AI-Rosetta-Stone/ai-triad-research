@@ -516,13 +516,15 @@ function HeaderCell({
 // ── Header row 1: title + Edit/bulk-actions + New (extracted to keep the shell's complexity down) ──
 
 function HeaderRow1<TMy extends { id: string }, TCommunity extends { id: string }>({
-  config, editModeActive, canShowEdit, editActions,
+  config, editModeActive, canShowEdit, editActions, editStatus,
 }: {
   config: LibraryListPageProps<TMy, TCommunity>['config'];
   editModeActive: boolean;
   /** t/49: the page's own descriptors on My; LibraryListPage's community set (All/None/Delete N/
    *  Done) while an admin edits Community. */
   editActions: LibraryEditModeAction[];
+  /** t/2489: the community bulk line ('Select items to delete.' or 'N selected'), a polite status; null on My and when there is no bulk mode. */
+  editStatus: string | null;
   /** t/4643: config.showEdit narrowed by (listView !== 'community' || isAdmin) — computed by
    *  the parent, since this component doesn't know the active tab or admin status itself. */
   canShowEdit: boolean;
@@ -536,6 +538,7 @@ function HeaderRow1<TMy extends { id: string }, TCommunity extends { id: string 
         )}
         {canShowEdit && editModeActive && config.editMode && (
           <div className="lib-editmode-actions">
+            {editStatus !== null && <span role="status" aria-live="polite" className="lib-edit-status">{editStatus}</span>}
             {editActions.map(a => (
               <button
                 key={a.label}
@@ -635,7 +638,7 @@ function GridHeaderRow<TMy extends { id: string }, TCommunity extends { id: stri
 }) {
   const titleWidth = titleColumnWidth(columnWidths.title);
   return (
-    <div className="lib-row" role="row">
+    <div className="lib-row lib-header-row" role="row">
       {editModeActive && <div className="lib-cell lib-header-cell lib-col-cb" role="columnheader" aria-label="Select row" />}
       <HeaderCell
         label={config.titleHeader}
@@ -1153,7 +1156,7 @@ export function LibraryListPage<TMy extends { id: string }, TCommunity extends {
   // t/49 (PI option A on t/44): admin multi-select + bulk admin-delete on Community. The whole
   // decision lives in the hook (LibraryCommunityBulkDelete.tsx) to keep this component's
   // complexity flat; My-tab edit mode passes through unchanged.
-  const { selecting, selection, editActions, bulkDialog } = useCommunityBulkMode({
+  const { selecting, selection, editActions, editStatus, bulkDialog } = useCommunityBulkMode({
     config, listView, isAdmin, editModeActive, communityRows, visibleRows: sortedRows,
     showSummary: (msg: string) => showToast(msg, ERROR_TOAST_MS),
   });
@@ -1188,7 +1191,7 @@ export function LibraryListPage<TMy extends { id: string }, TCommunity extends {
       toast={showToast}
     >
     <div className="library-list-page" data-action-visibility={actionVisibility} ref={rootRef}>
-      <HeaderRow1 config={config} editModeActive={editModeActive} canShowEdit={canShowEdit} editActions={editActions} />
+      <HeaderRow1 config={config} editModeActive={editModeActive} canShowEdit={canShowEdit} editActions={editActions} editStatus={editStatus} />
 
       {intro}
 

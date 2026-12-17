@@ -97,17 +97,20 @@ describe('LibraryListPage — Community selection for admins (t/49)', () => {
     expect(props.onOpenCommunity).not.toHaveBeenCalled();
   });
 
-  it('All selects the visible Community rows (search-filtered), None clears them, and Remove N tracks the count (hidden at 0)', () => {
+  it('All selects the visible Community rows (search-filtered), None clears them, and Delete N tracks the count (visible but disabled at 0, t/2489)', () => {
     renderPage(config());
-    expect(screen.queryByRole('button', { name: /^Remove \d+$/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+    expect(screen.getByRole('status')).toHaveTextContent('Select items to delete.');
     fireEvent.change(screen.getByPlaceholderText('Search community…'), { target: { value: 'first' } });
     fireEvent.click(screen.getByRole('button', { name: 'All' }));
-    expect(screen.getByRole('button', { name: 'Remove 1' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Delete 1' })).toBeEnabled();
+    expect(screen.getByRole('status')).toHaveTextContent('1 selected');
     fireEvent.change(screen.getByPlaceholderText('Search community…'), { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: 'All' }));
-    expect(screen.getByRole('button', { name: 'Remove 3' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Delete 3' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'None' }));
-    expect(screen.queryByRole('button', { name: /^Remove \d+$/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+    expect(screen.getByRole('status')).toHaveTextContent('Select items to delete.');
     expect(screen.queryByRole('button', { name: 'My Delete 0' })).not.toBeInTheDocument();
   });
 
@@ -168,7 +171,7 @@ describe('LibraryListPage — bulk admin-delete (t/49)', () => {
     renderPage(config({ adminDelete }));
     fireEvent.click(box('First community item'));
     fireEvent.click(box('Second community item'));
-    fireEvent.click(screen.getByRole('button', { name: 'Remove 2' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete 2' }));
 
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText('First community item')).toBeInTheDocument();
@@ -186,14 +189,14 @@ describe('LibraryListPage — bulk admin-delete (t/49)', () => {
     expect(order).toEqual(['start c1', 'end c1', 'start c2', 'end c2']);
     expect(adminDelete).toHaveBeenNthCalledWith(1, expect.objectContaining({ id: 'c1' }), 'spam');
     expect(adminDelete).toHaveBeenNthCalledWith(2, expect.objectContaining({ id: 'c2' }), 'spam');
-    expect(screen.getByRole('status')).toHaveTextContent('Removed 2 from Community');
+    expect(screen.getAllByRole('status').map(e => e.textContent).join(' ')).toContain('Removed 2 from Community');
   });
 
   it('partial failure: reports "Removed 2 of 3; 1 failed", keeps only the failed row selected, and records it', async () => {
     const adminDelete = vi.fn((row: Row) => (row.id === 'c2' ? Promise.reject(new Error('server said no')) : Promise.resolve()));
     renderPage(config({ adminDelete }));
     fireEvent.click(screen.getByRole('button', { name: 'All' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Remove 3' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete 3' }));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove 3' }));
 
     const alert = await screen.findByRole('alert');
@@ -214,11 +217,11 @@ describe('LibraryListPage — bulk admin-delete (t/49)', () => {
   it('a page whose adminDelete returns void is reported as "Removal requested", never "Removed N of N" (TL t/44#3)', async () => {
     renderPage(config({ adminDelete: vi.fn(() => undefined) }));
     fireEvent.click(screen.getByRole('button', { name: 'All' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Remove 3' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete 3' }));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove 3' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(screen.getByRole('status')).toHaveTextContent('Removal requested for 3');
-    expect(screen.getByRole('status')).not.toHaveTextContent(/Removed \d/);
+    expect(screen.getAllByRole('status').map(e => e.textContent).join(' ')).toContain('Removal requested for 3');
+    expect(screen.getAllByRole('status').map(e => e.textContent).join(' ')).not.toMatch(/Removed \d/);
   });
 
   it('summary text covers mixed outcomes', () => {

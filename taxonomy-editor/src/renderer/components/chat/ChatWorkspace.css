@@ -999,6 +999,16 @@
   padding: var(--sp-1) 0;
 }
 
+/* t/2505 (Design): no phone menu is clipped. On a phone the Export button is the leftmost of the header's action row, so a menu anchored to its right edge ran off the left of the screen;
+   anchor it to the button's left edge instead and cap its width to the viewport. */
+@media (max-width: 767px) {
+  .chat-export-menu {
+    right: auto;
+    left: 0;
+    max-width: calc(100vw - 2 * var(--sp-4));
+  }
+}
+
 .chat-export-menu-item {
   display: block;
   width: 100%;

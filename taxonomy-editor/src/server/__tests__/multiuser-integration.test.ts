@@ -121,6 +121,21 @@ describe('Multi-user data isolation (integration)', () => {
     expect((bobChats[0] as any).title).toBe('Bob Chat');
   });
 
+  it('a chat summary carries short_title, title_provenance and title_model only when the chat has them (t/2538)', async () => {
+    const user = makeUserCtx('carol', 'github', userContext.deriveStorageUserId);
+    await userContext.runWithUser(user, async () => {
+      await fileIO.saveChatSession({ id: 'chat-old', title: 'An old chat with a long topic', created_at: '2026-01-01', updated_at: '2026-01-01' });
+      await fileIO.saveChatSession({ id: 'chat-new', title: 'A long topic that the list used to cut', short_title: 'Short form', title_provenance: 'ai-drafted', title_model: 'gemini-2.5-flash-lite', created_at: '2026-01-02', updated_at: '2026-01-02' });
+      await fileIO.saveChatSession({ id: 'chat-bad', title: 'Odd', short_title: 42, title_provenance: '', created_at: '2026-01-03', updated_at: '2026-01-03' });
+    });
+    const list = await userContext.runWithUser(user, () => fileIO.listChatSessions()) as Record<string, unknown>[];
+    const by = (id: string) => list.find(c => c.id === id)!;
+    expect(Object.keys(by('chat-old')).sort()).toEqual(['created_at', 'id', 'mode', 'pover', 'title', 'updated_at']);
+    expect(by('chat-new')).toMatchObject({ short_title: 'Short form', title_provenance: 'ai-drafted', title_model: 'gemini-2.5-flash-lite', title: 'A long topic that the list used to cut' });
+    expect(Object.keys(by('chat-bad'))).not.toContain('short_title');
+    expect(Object.keys(by('chat-bad'))).not.toContain('title_provenance');
+  });
+
   it('routes debates to different directories per user', async () => {
     const userA = makeUserCtx('alice', 'github', userContext.deriveStorageUserId);
     const userB = makeUserCtx('bob', 'github', userContext.deriveStorageUserId);

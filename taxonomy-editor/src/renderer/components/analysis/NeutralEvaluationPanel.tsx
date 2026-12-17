@@ -9,6 +9,7 @@
  */
 
 import React, { useState, useMemo } from 'react';
+import { INDEPENDENT_EVALUATOR } from '@lib/debate/debateRoleLabel';
 import './NeutralEvaluationPanel.css';
 
 // ── Types (mirrored from lib/debate/neutralEvaluator.ts) ──
@@ -391,7 +392,7 @@ export function NeutralEvaluationPanel({
     <div className="neutral-eval-panel">
       <div className="neutral-eval-header">
         <h3 className="neutral-eval-title-row"><CollapseToggle collapsed={collapsed} onToggle={() => setCollapsed(c => !c)} /></h3>
-        <span className="neutral-eval-subtitle">Persona-free reading of claims and cruxes</span>
+        <span className="neutral-eval-subtitle">{INDEPENDENT_EVALUATOR.speaker}'s reading of claims and cruxes</span>
         {onClose && <button className="btn btn-sm" onClick={onClose}>Close</button>}
       </div>
 

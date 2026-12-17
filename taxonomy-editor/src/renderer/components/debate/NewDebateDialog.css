@@ -702,7 +702,8 @@
 .ndd-debater-chip[data-camp='saf'] { background: var(--color-saf); }
 .ndd-debater-chip[data-camp='skp'] { background: var(--color-skp); }
 .ndd-debater-chip--user {
-  background: var(--text-secondary);
+  background: var(--color-user);
+  color: var(--color-on-user); /* t/2498: the soft slate token, with its own on-colour per theme */
 }
 
 .ndd-debater-chip-icon {

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
 import './OverflowMenu.css';
 
 export interface OverflowItem {
@@ -19,11 +19,16 @@ interface OverflowMenuProps {
   onSelect: (id: string) => void;
 }
 
+/** t/2505 (rule from t/2503): at 639px and below the menu is a bottom sheet (CSS); above that it is a popover under the trigger that never leaves the viewport. */
+const SHEET_MAX_PX = 639;
+const EDGE_PX = 8;
+
 export function OverflowMenu({ items, activeId, onSelect }: OverflowMenuProps) {
   const [open, setOpen] = useState(false);
   const [focusIdx, setFocusIdx] = useState(-1);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const activeOverflowItem = items.find(i => i.id === activeId);
@@ -34,6 +39,23 @@ export function OverflowMenu({ items, activeId, onSelect }: OverflowMenuProps) {
     setOpen(false);
     setFocusIdx(-1);
   }, []);
+
+  // Popover (640px and up): shift left when it would run past the right edge, flip above the trigger when it would run past the bottom.
+  useLayoutEffect(() => {
+    const el = dropdownRef.current;
+    if (!open || !el || window.innerWidth <= SHEET_MAX_PX) return;
+    el.style.transform = '';
+    el.style.top = '';
+    el.style.bottom = '';
+    const r = el.getBoundingClientRect();
+    const shift = Math.min(0, window.innerWidth - EDGE_PX - r.right);
+    if (shift < 0) el.style.transform = `translateX(${Math.max(shift, EDGE_PX - r.left)}px)`;
+    const trig = triggerRef.current;
+    if (r.bottom > window.innerHeight - EDGE_PX && trig && trig.getBoundingClientRect().top > r.height + EDGE_PX) {
+      el.style.top = 'auto';
+      el.style.bottom = '100%';
+    }
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -110,8 +132,10 @@ export function OverflowMenu({ items, activeId, onSelect }: OverflowMenuProps) {
       >
         {triggerLabel}
       </button>
+      {open && <div className="overflow-menu__backdrop" aria-hidden="true" onMouseDown={() => { close(); triggerRef.current?.focus({ preventScroll: true }); }} />}
       {open && (
         <div
+          ref={dropdownRef}
           className="overflow-menu__dropdown"
           role="menu"
           onKeyDown={handleMenuKeyDown}

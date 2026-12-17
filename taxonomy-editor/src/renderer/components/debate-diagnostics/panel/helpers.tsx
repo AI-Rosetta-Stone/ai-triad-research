@@ -6,10 +6,11 @@ import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { POVER_INFO } from '../../../types/debate';
 import type { SpeakerId } from '../../../types/debate';
+import { roleSpeakerLabel } from '../speakerRoleLabel';
 
-export function speakerLabel(speaker: SpeakerId | 'system' | 'document' | 'moderator'): string {
-  if (speaker === 'system') return 'System';
-  if (speaker === 'moderator') return 'Moderator';
+export function speakerLabel(speaker: SpeakerId | 'system' | 'document' | 'moderator', entryType?: string): string {
+  const role = roleSpeakerLabel(speaker, entryType);
+  if (role) return role;
   if (speaker === 'user') return 'You';
   if (speaker === 'document') return 'Document';
   return POVER_INFO[speaker as Exclude<SpeakerId, 'user'>]?.label || speaker;

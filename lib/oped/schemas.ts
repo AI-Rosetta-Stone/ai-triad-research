@@ -120,6 +120,12 @@ export const OpEdSetSchema = z.object({
   source_url: z.string().optional(),
   source_name: z.string().optional(),
   source_key_claims_count: z.number().int().optional(),
+  // t/2543: the AI short title trio. Declared optional/additive so the strip class can't drop them at
+  // the persist sites (parseOpEdSet), same as source_* above. `title_provenance` mirrors TitleProvenance
+  // (lib/debate/debateTitle.ts); absent on legacy sets.
+  short_title: z.string().optional(),
+  title_provenance: z.enum(['ai-drafted', 'human-edited', 'fallback']).optional(),
+  title_model: z.string().optional(),
 });
 
 /**
