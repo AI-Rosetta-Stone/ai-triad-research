@@ -120,13 +120,18 @@ Describe 'main.bicep topic storage (t/2178 criterion 7)' {
         }
 
         It 'deletes versions together with the base blob for the two delete ages, and base blobs never for the version-retention rules' {
-            $script:Bicep | Should -Match "func topicDeleteRule\(env string, days int, prefixes string\[\]\) object\[\] => \[[\s\S]*?baseBlob: \{ delete: \{ daysAfterModificationGreaterThan: days \} \}[\s\S]*?version: \{ delete: \{ daysAfterCreationGreaterThan: days \} \}"
+            $script:Bicep | Should -Match "func topicDeleteRule\(env string, days int, prefixes string\[\]\) object\[\] => (?:empty\(prefixes\) \? \[\] : )?\[[\s\S]*?baseBlob: \{ delete: \{ daysAfterModificationGreaterThan: days \} \}[\s\S]*?version: \{ delete: \{ daysAfterCreationGreaterThan: days \} \}"
             foreach ($env in 'prod', 'staging') {
                 $script:Bicep | Should -Match "versionRetentionRules\('topics-$env', 30,"
                 $script:Bicep | Should -Match "versionRetentionRules\('topics-$env', 7,"
                 $script:Bicep | Should -Match "topicDeleteRule\('topics-$env', 2,"
                 $script:Bicep | Should -Match "topicDeleteRule\('topics-$env', 30,"
             }
+        }
+
+        It 'emits NO rule for an empty prefix list: an empty prefixMatch selects every blob in the account (Second Opinion, #7658)' {
+            $script:Bicep | Should -Match 'func versionRetentionRules\(env string, days int, prefixes string\[\]\) object\[\] => empty\(prefixes\) \? \[\] : \['
+            $script:Bicep | Should -Match 'func topicDeleteRule\(env string, days int, prefixes string\[\]\) object\[\] => empty\(prefixes\) \? \[\] : \['
         }
 
         It 'keeps the two abuse counters out of the topic rules (they stay site-wide in user-content)' {

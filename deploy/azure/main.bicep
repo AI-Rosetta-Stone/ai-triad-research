@@ -1106,7 +1106,9 @@ var communityDraftLifecycleRules = concat(
 // support-cases/ and preferences/ joined the 30-day rule on 2026-12-02 (PI decision C3, TL p/45#546, t/838#43 first-run read clean).
 // Not covered (not in the approved proposal): user-content/anon-oped-spend/ (counter-like, no content). oped-runs, oped-sets, inquiry-results and the oped-shares.json registry live under
 // users/{sid}/, so the 30-day users/ rule covers them. anon-oped/ and anon-debate-counter/ have their own rules.
-func versionRetentionRules(env string, days int, prefixes string[]) object[] => [
+// An EMPTY prefix list means 'every blob in the account' to a lifecycle rule, so a group with no prefixes emits NO rule at all
+// (Second Opinion, #7658: a delete group left empty by a later edit must never become an account-wide delete).
+func versionRetentionRules(env string, days int, prefixes string[]) object[] => empty(prefixes) ? [] : [
   {
     name: 'expire-versions-${days}d-${env}'
     enabled: true
@@ -1190,7 +1192,8 @@ var topicBlobKinds = [
 var topicContainersProd = { private: 'topics', published: 'topics-published' }
 var topicContainersStaging = { private: 'staging-topics', published: 'staging-topics-published' }
 
-func topicDeleteRule(env string, days int, prefixes string[]) object[] => [
+// Same guard as versionRetentionRules: an empty prefix list emits no rule (an empty prefixMatch would select the whole account).
+func topicDeleteRule(env string, days int, prefixes string[]) object[] => empty(prefixes) ? [] : [
   {
     name: 'delete-topic-kinds-${days}d-${env}'
     enabled: true
