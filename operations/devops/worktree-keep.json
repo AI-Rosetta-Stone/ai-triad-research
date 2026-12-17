@@ -136,6 +136,11 @@
       "path": ".worktrees/design-t1600",
       "owner": "Design",
       "why": "their worktree; p/310#48"
+    },
+    {
+      "path": ".worktrees/platform-architect",
+      "owner": "Platform Architect",
+      "why": "their one reusable worktree; p/490#6"
     }
   ]
 }
