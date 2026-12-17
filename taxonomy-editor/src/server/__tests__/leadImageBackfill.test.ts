@@ -6,10 +6,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { parseArgs, COMMAND_SPECS, isItem, keepImageFile } from '../storage/leadImageBackfillCli.js';
 import {
-  classify, applyLeadImage, onlyLeadImageAdded, dryRun, apply, summaryLines, communityIdOfKey, uploadOrAcceptOrphan, meteredGenerate,
+  classify, applyLeadImage, onlyLeadImageAdded, dryRun, apply, summaryLines, communityIdOfKey, uploadOrAcceptOrphan, meteredGenerate, deleteImageIfPlanned,
   type PickOutcome, type ImagePlan,
 } from '../storage/leadImageBackfill.js';
-import { BackupDir, rollback, sha256, sha256Bytes, planHashOf, writeFrozenRecord, assertNoAiSpend, aiSpendLine } from '../storage/dataMutationCore.js';
+import { BackupDir, rollback, sha256, sha256Bytes, planHashOf, writeFrozenRecord, assertNoAiSpend, aiSpendLine, assertGoRef } from '../storage/dataMutationCore.js';
 import { SpendMeter, estimateInputTokens } from '../storage/debateTitleBackfill.js';
 import type { LeadImage } from '../../../../lib/debate/leadImage.js';
 /** PNG bytes with a real header (signature, IHDR with the size), for the shared storable check. Not a decodable image. */
@@ -405,6 +405,50 @@ describe('rollback', () => {
     expect(store.files.get(KEY('a1'))).toBe(orig.get(KEY('a1')));
     expect(store.files.get(KEY('c3'))).toBe(orig.get(KEY('c3')));
     expect(removed.length).toBe(2);
+  });
+});
+
+describe('rollback image delete is conditional (t/2244#19)', () => {
+  const planned = BYTES(5); const plannedSha = sha256Bytes(planned);
+  it('deletes the image when it still holds the planned bytes, on the version it read', async () => {
+    const removed: (string | undefined)[] = [];
+    const r = await deleteImageIfPlanned(async () => ({ bytes: planned, etag: 'e1' }), async etag => { removed.push(etag); }, plannedSha);
+    expect(r).toBe('deleted'); expect(removed).toEqual(['e1']);
+  });
+  it('an image that is already gone is fine and deletes nothing', async () => {
+    const removed: unknown[] = [];
+    expect(await deleteImageIfPlanned(async () => null, async e => { removed.push(e); }, plannedSha)).toBe('absent');
+    expect(removed).toEqual([]);
+  });
+  it('an image that holds other bytes is NOT deleted and the call throws, so rollback lists it', async () => {
+    const removed: unknown[] = [];
+    await expect(deleteImageIfPlanned(async () => ({ bytes: BYTES(9), etag: 'e2' }), async e => { removed.push(e); }, plannedSha)).rejects.toThrow(/planned bytes/);
+    expect(removed).toEqual([]);
+  });
+  it('through rollback: a replaced image is listed as a failed delete and the item is still restored', async () => {
+    const p = await plan({ b2: 'no-match', c3: 'no-match' });
+    const backups = new BackupDir(path.join(tmp, 'backups'));
+    await apply(applyDeps(p, { backups }));
+    const e = p.entries[0];
+    store.blobs.set(e.leadImage.blob_key, BYTES(77)); // someone replaced it after apply
+    const r = await rollback({
+      backups, files: store.list(), write: store.write,
+      afterRestore: async () => { await deleteImageIfPlanned(async () => ({ bytes: store.blobs.get(e.leadImage.blob_key)! }), async () => { store.blobs.delete(e.leadImage.blob_key); }, e.imageSha256); },
+    });
+    expect(r).toMatchObject({ restored: 1, restoreFailures: [e.keySha256] });
+    expect(store.blobs.has(e.leadImage.blob_key)).toBe(true);
+  });
+});
+
+describe('--go must be a ticket comment ref (t/2244#19)', () => {
+  it('accepts t/N#M and refuses empty, free text, a bare ticket and a trailing word', () => {
+    expect(() => assertGoRef('t/2244#43')).not.toThrow();
+    for (const bad of ['', ' ', 'yes', 't/2244', 't/2244#', 't/2244#43 now', '#43', 'T/2244#43']) expect(() => assertGoRef(bad), bad).toThrow(/--go/);
+  });
+  it('apply refuses a non-ref go before any write', async () => {
+    const p = await plan();
+    await expect(apply(applyDeps(p, { go: 'looks good' }))).rejects.toThrow(/--go/);
+    expect([...store.files.values()].join()).not.toContain('lead_image');
   });
 });
 
