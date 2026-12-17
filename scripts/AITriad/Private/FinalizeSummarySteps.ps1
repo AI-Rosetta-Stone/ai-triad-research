@@ -559,8 +559,8 @@ $script:CampBridgePatterns = @(
     "(align(s|ing)?|support(s|ing)?|reflect(s|ing)?|reinforc(es|ing)?|underscor(es|ing)?|resonat(es|ing)?|match(es|ing)?|fit(s|ting)?|consistent|oppos(es|ing)?|contradict(s|ing)?|undermin(es|ing)?)\s*(with)?\s*(the|a|broader)?\s*(accelerationists?|safetyists?|skeptics?)"
     # 4. "this is/seems relevant to <camp> because"
     "this (is|seems) relevant to (accelerationists?|safetyists?|skeptics?)\s+because"
-    # 5. "<camp> believe/counter/argue/contend/hold/maintain/claim/would"
-    "(accelerationists?|safetyists?|skeptics?)\s+(believe|counter|argue|contend|hold|maintain|claim|would)"
+    # 5. "<camp> believe/counter/argue/contend/hold/maintain/claim/would" -- a PLURAL camp with the base verb, or a singular one with the -s verb: the noun phrase "the accelerationist claim" is not a bridge (t/2399, CL read)
+    "(accelerationists|safetyists|skeptics)\s+(believe|counter|argue|contend|hold|maintain|claim|would)|(accelerationist|safetyist|skeptic)\s+(believes|counters|argues|contends|holds|maintains|claims|would)"
     # 6. "does not engage with/propose/discuss/address <camp>" -- the degenerate non-point
     "does not (engage with|propose|discuss|address)\s+(accelerationists?|safetyists?|skeptics?)"
     # 7. "<camp>('s) <verb> (for) these/this/such/those/the findings|results|document|paper|study|text" -- the deictic
@@ -576,9 +576,20 @@ $script:CampBridgePatterns = @(
 # t/2399 (CL ruling t/2399#2, rule t2399-rule.md): the genuine form of an OPPOSING key point names the camp as the TARGET of what the DOCUMENT asserts ("The document
 # implicitly opposes the accelerationist view that ..."). Pattern 3's oppose/contradict/undermine verbs match it, and the filter dropped about half of the opposing points of
 # untagged camps. The grammatical subject decides: the document, author(s), report, paper, text, article, study, essay or piece (optional "The"), an optional adverb, one of
-# the verbs below, at most 3 modifier words, then the camp name. A camp, "market dynamics" or the content relating itself to the camp stays the bridge form.
-$script:CampBridgeOpposeDocSubject = '\b(the\s+)?(document|author|authors|report|paper|text|article|study|essay|piece)\s+((implicitly|directly|explicitly|also|strongly|effectively)\s+)?(oppos|contradict|undermin|challeng|disput|reject|dismiss|counter|rebut|argu\w+\s+against)\w*\s+(\w+[\s-]+){0,3}?(accelerationists?|safetyists?|skeptics?)'
+# the verbs below, at most 3 modifier words, then the camp name. A sentence that says "implicit"/"implicitly" is never exempt (CL read of t/2399: the model's "implicitly opposes
+# the <camp> desire" template is the stretched content-to-camp translation t/4742 targets, not a document assertion). A camp, "market dynamics" or the content relating itself to the camp stays the bridge form.
+$script:CampBridgeOpposeDocSubject = '\b(the\s+)?(document|author|authors|report|paper|text|article|study|essay|piece)\s+((directly|explicitly|also|strongly|effectively|actively)\s+)?(oppos|contradict|undermin|challeng|disput|reject|dismiss|counter|rebut|characteriz|critiqu|criticiz|fram|argu\w+\s+against|express\w*\s+skepticism\s+(about|of|toward\w*))\w*\s+(\w+[\s-]+){0,3}?(accelerationists?|safetyists?|skeptics?)'
 $script:CampBridgeMinTrimWords = 20
+
+function Test-CampBridgeDocSubjectSentence {
+    <#
+    .SYNOPSIS
+        True when one sentence has the document as subject of an oppose-type verb with a camp as its object (t/2399), and does not say "implicit".
+    #>
+    param([string]$Sentence)
+    if ($Sentence -match '(?i)implicit') { return $false }
+    return [regex]::IsMatch($Sentence, $script:CampBridgeOpposeDocSubject, [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
+}
 
 function Split-CampBridgeSentence {
     <#
@@ -598,7 +609,7 @@ function Get-CampBridgeSentenceMatch {
     #>
     param([string]$Sentence, [bool]$Opposing = $false)
     $Opt = [System.Text.RegularExpressions.RegexOptions]::IgnoreCase
-    $Exempt3 = $Opposing -and [regex]::IsMatch($Sentence, $script:CampBridgeOpposeDocSubject, $Opt)
+    $Exempt3 = $Opposing -and (Test-CampBridgeDocSubjectSentence -Sentence $Sentence)
     for ($i = 0; $i -lt $script:CampBridgePatterns.Count; $i++) {
         if ($Exempt3 -and $i -eq 2) { continue }
         $Match = [regex]::Match($Sentence, $script:CampBridgePatterns[$i], $Opt)
@@ -645,7 +656,7 @@ function Get-CampBridgeVerdict {
     foreach ($S in $Sentences) {
         $Hit = Get-CampBridgeSentenceMatch -Sentence $S -Opposing $Opposing
         if ($Hit) { $Hits += $S; if (-not $First) { $First = $Hit } } else { $Clean += $S }
-        if ($Opposing -and [regex]::IsMatch($S, $script:CampBridgeOpposeDocSubject, [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)) { $HasDocSubject = $true }
+        if ($Opposing -and (Test-CampBridgeDocSubjectSentence -Sentence $S)) { $HasDocSubject = $true }
     }
     if ($Hits.Count -eq 0) { return [pscustomobject]@{ Action = 'Keep'; Match = $null; Text = $Text } }
     if ($Opposing -and $HasDocSubject -and $Clean.Count -gt 0) {

@@ -101,9 +101,10 @@ Describe 'Test-CampBridgeConstruction (t/4600#6 regex family)' -Tag 'unit' {
 
 Describe 'Opposing key points with the document as subject are kept; a camp-voice gloss is trimmed (t/2399, CL rule t2399-rule.md)' -Tag 'unit' {
     BeforeAll {
-        $script:Genuine1 = 'The document implicitly opposes the accelerationist view that safety rules protect big tech monopolies, by arguing that compliance costs fall on small labs.'
+        $script:Genuine1 = 'The document explicitly opposes the accelerationist view that safety rules protect big tech monopolies, by arguing that compliance costs fall on small labs.'
         $script:Genuine2 = 'The report challenges the core accelerationist belief that compute scaling is the primary driver of progress, by highlighting AlphaFold, a system that made its gains with modest compute.'
         $script:Genuine3 = 'The author strongly rejects the broader current accelerationist narrative that deregulation alone produces safe systems.'
+        $script:Implicit = 'The document implicitly opposes the accelerationist desire to make AI a public utility if that utility is discriminatory, by showing that race-adjusted algorithms deny care.'
         $script:Bridge1 = 'Market dynamics are actively undermining the safetyist goal of slowing frontier deployment.'
         $script:Bridge2 = 'This contradicts the safetyist approach to staged release.'
         $script:Bridge3 = 'From a safetyist perspective, the argument understates tail risk.'
@@ -115,6 +116,29 @@ Describe 'Opposing key points with the document as subject are kept; a camp-voic
                 (Get-CampBridgeVerdict -Text $t -Stance 'strongly_opposed').Action | Should -Be 'Keep' -Because $t
                 Test-CampBridgeConstruction -Text $t -Stance 'opposed' | Should -BeNullOrEmpty
             }
+        }
+    }
+    It 'a sentence that says implicit/implicitly is never exempt (CL read: the stretched content-to-camp template), while other -ly adverbs are' {
+        InModuleScope AITriad -Parameters @{ T = $script:Implicit } { param($T)
+            (Get-CampBridgeVerdict -Text $T -Stance 'opposed').Action | Should -Be 'Drop'
+            Test-CampBridgeConstruction -Text $T -Stance 'strongly_opposed' | Should -Not -BeNullOrEmpty
+            (Get-CampBridgeVerdict -Text ($T -replace 'implicitly', 'actively') -Stance 'opposed').Action | Should -Be 'Keep'
+            (Get-CampBridgeVerdict -Text 'The document has an implicit stance. The document challenges the safetyist view that safety measures are always bypassable by determined users of open weights.' -Stance 'opposed').Action | Should -Be 'Keep'
+        }
+    }
+    It 'the added verbs (characterize, critique, criticize, frame, express skepticism about) are exempt for the document subject' {
+        InModuleScope AITriad {
+            foreach ($t in 'The document characterizes the accelerationist belief in unregulated scaling as reckless.', 'The paper critiques the safetyist premise that interventions scale.', 'The report criticizes the skeptic dismissal of tail risk as complacent.', 'The author frames the accelerationist argument as a distraction.', 'The study expresses skepticism about the safetyist claim of imminent takeover.') {
+                (Get-CampBridgeVerdict -Text $t -Stance 'opposed').Action | Should -Be 'Keep' -Because $t   # these verbs are not in pattern 3, so they were never dropped by it; the exemption list is the subset the document may use
+            }
+        }
+    }
+    It 'pattern 5 is not the noun phrase "the accelerationist claim", but still the verb forms' {
+        InModuleScope AITriad {
+            Test-CampBridgeConstruction -Text 'The document tests the accelerationist claim that compute drives progress against three benchmarks.' | Should -BeNullOrEmpty
+            Test-CampBridgeConstruction -Text 'Accelerationists claim that compute drives progress.' | Should -Not -BeNullOrEmpty
+            Test-CampBridgeConstruction -Text 'The accelerationist claims that compute drives progress.' | Should -Not -BeNullOrEmpty
+            Test-CampBridgeConstruction -Text 'Skeptics argue this is a significant gap.' | Should -Not -BeNullOrEmpty
         }
     }
     It 'the three bridge forms are dropped, for any stance' {
@@ -172,7 +196,7 @@ Describe 'Opposing key points with the document as subject are kept; a camp-voic
             $d = Invoke-SummaryCampBridgeFilter -SummaryObject $s -ThisDocId 'd' -PovTags @('safetyist', 'skeptic') 3>$null
             $d | Should -Be 2
             @($s.pov_summaries.accelerationist.key_points).Count | Should -Be 1
-            $s.pov_summaries.accelerationist.key_points[0].point | Should -BeLike 'The document implicitly opposes*'
+            $s.pov_summaries.accelerationist.key_points[0].point | Should -BeLike 'The document explicitly opposes*'
         }
     }
     It 'model_info carries camp_bridge_trimmed (default 0)' {
