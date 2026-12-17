@@ -24,6 +24,7 @@ import type { UsageCallDeps } from '../ai-client/usageRegistry.js';
 import type { ModelRegistry } from '../ai-client/registry.js';
 import { callByUsage, getUsage } from '../ai-client/usageRegistry.js';
 import { validateSharedConditions } from './synthesisSharedCondition.js';
+import { validateAgreementSupport } from './synthesisAgreementSupport.js';
 import { callWithTruncationRetry, synthesisBudgetFor, type PhaseReply } from './synthesisBudget.js';
 
 // ── Types ────────────────────────────────────────────────
@@ -53,6 +54,8 @@ export interface SynthesisInput {
   evidenceBase?: SynthesisEvidenceBase;
   /** t/2430 (double-crux, CL spec t/2314): Phase 1 also asks each crux for a `shared_condition`, checked here against `transcriptEntries` afterwards. Off by default; has no effect without `transcriptEntries` (the quotes name statements by label). */
   sharedCondition?: boolean;
+  /** t/2527: Phase 1 also asks each agreement point for a `support` quote per camp, checked here against `transcriptEntries` afterwards. Off by default; no effect without `transcriptEntries`. */
+  agreementSupport?: boolean;
 }
 
 /** Verbatim window of the synthesis transcript; both callers build `transcript` with the same 50 (t/847). */
@@ -237,6 +240,11 @@ function checkSharedConditions(data: Record<string, unknown>, input: SynthesisIn
   validateSharedConditions(data.cruxes, input.transcriptEntries ?? [], !!input.sharedCondition && labelled, warn);
 }
 
+/** t/2527: check each agreement point's `support` when Phase 1 was asked for it (option on AND labelled); otherwise remove one the model sent anyway. */
+function checkAgreementSupport(data: Record<string, unknown>, input: SynthesisInput, labelled: boolean, warn?: SynthesisWarnFn): void {
+  validateAgreementSupport(data.areas_of_agreement, input.transcriptEntries ?? [], !!input.agreementSupport && labelled, warn);
+}
+
 /**
  * Run the 3-phase synthesis pipeline: Extract → Map → Evaluate.
  * Pure orchestration — no DebateEngine coupling.
@@ -293,7 +301,7 @@ export async function runSynthesisPhases(
   onProgress?.(1, 'Phase 1/3: Extracting agreements and disagreements');
   const extractRaw = await synthGenerate(
     'synthesis.extract',
-    synthExtractPrompt(input.topic, extractTranscript, input.audience, cruxContext, labelled, formatSynthesisEvidenceBlock(input.evidenceBase), input.sharedCondition),
+    synthExtractPrompt(input.topic, extractTranscript, input.audience, cruxContext, labelled, formatSynthesisEvidenceBlock(input.evidenceBase), input.sharedCondition, input.agreementSupport),
     'Synthesis Phase 1: Extract',
   );
   const extractData = parsePhaseResponse(extractRaw, 'Phase 1', PHASE_KEYS.extract, warn);
@@ -307,6 +315,7 @@ export async function runSynthesisPhases(
   splitUnresolvedQuestions(data);
   linkStatementsWhenLabelled(data, input, warn);
   checkSharedConditions(data, input, labelled, warn); // t/2430
+  checkAgreementSupport(data, input, labelled, warn); // t/2527
   noteRecoveredPhase(degradedPhases, extractData, 'extract');
 
   if (maxPhase === 1) {

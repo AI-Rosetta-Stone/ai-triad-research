@@ -94,7 +94,12 @@ export interface ArgumentClaim {
 }
 
 export interface SynthesisResult {
-  areas_of_agreement: { point: string; povers: SpeakerId[] }[];
+  areas_of_agreement: {
+    point: string;
+    povers: SpeakerId[];
+    /** t/2527 (agreementSupport option, off by default): per named camp, a verbatim quote and the real transcript entry id of the statement it is in; verified in code, a failing item is dropped, never the point. */
+    support?: { pover: string; entry_id: string; quote: string }[];
+  }[];
   areas_of_disagreement: {
     /** Stable id within this synthesis (`d1`, `d2`, ...), assigned in code (t/808). Absent in debates saved before t/808. */
     id?: string;

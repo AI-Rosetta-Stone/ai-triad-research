@@ -87,6 +87,8 @@ interface CLIConfig {
   narrativeVoicing?: boolean;
   /** t/2430: the synthesis asks each crux which camps STATED a condition on it (`shared_condition`, CL spec t/2314). Off by default; recorded in origin.config_summary. */
   sharedCondition?: boolean;
+  /** t/2527: the synthesis cites, per camp, the statement that grounds each agreement point (`support`). Off by default; recorded in origin.config_summary. */
+  agreementSupport?: boolean;
   /** t/2331: ask the plan stage for `target_nodes` on the envelope path so the evidence stage can run. Off by default. */
   planTargetNodes?: boolean;
   /** t/2346: deliberation only; "midpoint" or N: one question to every camp, what would you still keep that the others reject. Off when unset. */
@@ -134,8 +136,8 @@ interface ParsedArgs {
 }
 
 /** t/2430: the saved debate says the double-crux option was on (a helper, so `main`'s complexity budget does not grow). */
-function sharedConditionSummary(config: { sharedCondition?: boolean }): { sharedCondition?: true } {
-  return config.sharedCondition ? { sharedCondition: true } : {};
+function sharedConditionSummary(config: { sharedCondition?: boolean; agreementSupport?: boolean }): { sharedCondition?: true; agreementSupport?: true } {
+  return { ...(config.sharedCondition ? { sharedCondition: true as const } : {}), ...(config.agreementSupport ? { agreementSupport: true as const } : {}) }; // t/2430, t/2527
 }
 
 function parseArgs(): ParsedArgs {
@@ -529,6 +531,7 @@ async function main(): Promise<void> {
     breadthAwareSituationSelection: config.breadthAwareSituationSelection,
     narrativeVoicing: config.narrativeVoicing,
     sharedCondition: config.sharedCondition,
+    agreementSupport: config.agreementSupport,
     planTargetNodes: config.planTargetNodes,
     differenceCheck: config.differenceCheck,
     evidenceBudget: config.evidenceBudget,

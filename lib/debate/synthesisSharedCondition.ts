@@ -32,12 +32,12 @@ const fold = (s: string): string => normalise(s).replace(/[‘’‛′]/g, "'")
 /** A quote shorter than this many words (after normalising) is a fragment, not a stated condition (CL, p/183#309). */
 export const MIN_QUOTE_WORDS = 5;
 
-interface CheckedCamp { pov: string; needs: 'true' | 'false'; quote: string; entry_id: string }
+export interface CheckedCamp { pov: string; needs: 'true' | 'false'; quote: string; entry_id: string }
 
 /** A quote that was not in the statement the model named but is in another statement by the SAME camp (t/2430 final pass, CL p/183#315). */
-interface Relocation { pov: string; from: string; to: string; many: number }
+export interface Relocation { pov: string; from: string; to: string; many: number }
 
-type CampResult = { camp: CheckedCamp; relocation?: Relocation } | string;
+export type CampResult = { camp: CheckedCamp; relocation?: Relocation } | string;
 
 /** Every statement BY this camp that holds the quote, in transcript order (index = position, so the label is `S<index + 1>`). */
 function ownStatementsWith(quote: string, pov: string, entries: readonly SharedConditionEntry[]): number[] {
@@ -67,7 +67,7 @@ function parseCamp(raw: unknown): { pov: string; needs: 'true' | 'false'; quote:
 }
 
 /** Where the quote really is: in the named statement (kept), else in the camp's first statement that holds it (relocated), else why it fails. */
-function placeQuote(p: { pov: string; needs: 'true' | 'false'; quote: string; label: RegExpExecArray }, entries: readonly SharedConditionEntry[]): CampResult {
+export function placeQuote(p: { pov: string; needs: 'true' | 'false'; quote: string; label: RegExpExecArray }, entries: readonly SharedConditionEntry[]): CampResult {
   const { pov, quote, label } = p;
   const entry = entries[Number(label[1]) - 1];
   const camp = (id: string): CheckedCamp => ({ pov, needs: p.needs, quote: normalise(quote), entry_id: id });

@@ -118,6 +118,8 @@ export interface DebateConfig {
   enableDiversityRound?: boolean;
   /** t/2430 (CL spec t/2314): the synthesis asks each crux which camps STATED a condition on it (`shared_condition`), validated afterwards. Off by default. */
   sharedCondition?: boolean;
+  /** t/2527 (t/2525 step B): the synthesis cites, per camp, the statement that grounds each agreement point (`support`), checked afterwards. Off by default. */
+  agreementSupport?: boolean;
   /** Exclude greatest-hits (retread) nodes from debate node selection (t/1438). Requires calibration/greatest-hits.json. */
   excludeGreatestHits?: boolean;
   /** Moderator voices each camp's story before the openings; debaters affirm or amend their own (h3). Off by default — experiment flag. */

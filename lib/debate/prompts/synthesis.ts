@@ -37,6 +37,20 @@ export const SHARED_CONDITION_PARAGRAPH = `SHARED CONDITIONS: for each crux, als
 
 `;
 
+/**
+ * t/2527 (CL pilot design t/2525#2, text verbatim): the one paragraph Phase 1 gains when the `agreementSupport` option is on and the transcript is labelled.
+ * The check in synthesisAgreementSupport.ts is what keeps a model's claim honest, not this wording.
+ */
+export const AGREEMENT_SUPPORT_PARAGRAPH = `AGREEMENT SUPPORT: for every point in areas_of_agreement, also fill "support": one item for EACH debater named in "povers", written as {"pover": "safetyist", "entry_id": "S7", "quote": "..."}. "quote" is words copied EXACTLY from ONE statement by THAT debater in which they state or accept the point, and "entry_id" is the id of that statement, written as in the brackets, for example "S12". Write the id of the statement the quote is copied from, not of a nearby one. If you cannot copy a debater's words exactly, leave that debater out of "support" (do not paraphrase); the point and "povers" stay as they are. Never use a statement by another debater.
+
+`;
+
+/** The Phase 1 paragraph and the `support` schema fragment of one agreement point; both empty when the option is off (the prompt is then unchanged). */
+function agreementSupportParts(on: boolean): { block: string; schema: string } {
+  if (!on) return { block: '', schema: '' };
+  return { block: AGREEMENT_SUPPORT_PARAGRAPH, schema: `, "support": [{"pover": "...", "entry_id": "S4", "quote": "words copied exactly from that debater's statement"}]` };
+}
+
 /** Phase 1: Extract core synthesis — agreement, disagreement, cruxes, unresolved questions */
 export function synthExtractPrompt(
   topic: string,
@@ -50,7 +64,10 @@ export function synthExtractPrompt(
   evidenceBlock?: string,
   /** t/2430 (double-crux, CL spec t/2314): each crux also says which camps STATED a condition on it. Takes effect only with `statementIds` (the quotes name statements by label); off or unlabelled: the prompt is byte for byte unchanged. */
   sharedCondition?: boolean,
+  /** t/2527 (agreementSupport): each agreement point also cites one verbatim statement per named camp. Takes effect only with `statementIds`; off or unlabelled: the prompt is byte for byte unchanged. */
+  agreementSupport?: boolean,
 ): string {
+  const support = agreementSupportParts(!!agreementSupport && !!statementIds);
   const evidenceSection = evidenceBlock ? `
 ${evidenceBlock}
 ` : '';
@@ -104,13 +121,13 @@ After completing your analysis, review every free-text field before writing the 
 - "point" and "question" fields must read as neutral descriptions of the issue, not as advocacy for either side
 - Attributed fields ("stance", "if_yes", "if_no") may retain position-specific language since they describe which debater must concede, but strip emotional amplification (e.g., "argues X is dangerous" → "argues X poses risks")
 
-${statementBlock}${sharedBlock}ORDER: list areas_of_agreement, areas_of_disagreement and cruxes by importance to the debate question, most important first. Readers see only the first three of each list. Set "answers_question": true on an agreement only when it directly answers or decides the debate question; false otherwise. Set "decisive": true on exactly one disagreement and exactly one crux: the one whose resolution would most change the answer to the debate question; false on all others.
+${statementBlock}${sharedBlock}${support.block}ORDER: list areas_of_agreement, areas_of_disagreement and cruxes by importance to the debate question, most important first. Readers see only the first three of each list. Set "answers_question": true on an agreement only when it directly answers or decides the debate question; false otherwise. Set "decisive": true on exactly one disagreement and exactly one crux: the one whose resolution would most change the answer to the debate question; false on all others.
 
 LINKS: for each crux and each unresolved question, set "disagreement_ref" to the number of the disagreement it belongs to, counting the items of your areas_of_disagreement list from 1 in the order you write them (the first one you list is 1), or null when it belongs to none of them. A crux or question belongs to a disagreement only when settling it would move the positions in that disagreement; do not link by similar topic alone.
 
 Respond ONLY with a JSON object (no markdown, no code fences):
 {
-  "areas_of_agreement": [{"point": "...", "povers": ["accelerationist", "safetyist"], "answers_question": false, "converged": false, "conceded_by": null, "original_disagreement": null}],
+  "areas_of_agreement": [{"point": "...", "povers": ["accelerationist", "safetyist"], "answers_question": false, "converged": false, "conceded_by": null, "original_disagreement": null${support.schema}}],
   "areas_of_disagreement": [{"point": "...", "decisive": false, "type": "EMPIRICAL or VALUES or DEFINITIONAL", "bdi_layer": "belief or desire or intention", "resolvability": "resolvable_by_evidence or negotiable_via_tradeoffs or requires_term_clarification", "positions": ${positionsSchema}}],
   "cruxes": [
     {"question": "the factual or value question that would change minds", "decisive": false, "if_yes": "which debater's position weakens — who must concede or revise, and what they must give up", "if_no": "which debater's position weakens — who must concede or revise, and what they must give up", "type": "EMPIRICAL or VALUES", "counterfactual_type": "interventional, backtracking, normative, or none if the crux is not counterfactual in form", "resolution_status": "resolved or irreducible or active or undecided", "resolution_evidence": "what resolved it, if applicable", "disagreement_ref": null${sharedSchema}}

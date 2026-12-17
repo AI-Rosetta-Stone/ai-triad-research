@@ -2,19 +2,18 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 /**
- * t/2430 (CL pilot, p/183#309): re-synthesise SAVED debates, optionally with the `sharedCondition` option on, and write the synthesis JSON to a folder you choose.
- * It reads each debate file, builds the same Phase 1-3 input the engine would, runs `runSynthesisPhases`, and writes `<out>/<debate file name>.synthesis.<on|off>.json`.
+ * t/2430 (CL pilot, p/183#309): re-synthesise SAVED debates and write the synthesis JSON to a folder you choose.
+ * It reads each debate file, builds the same Phase 1-3 input the engine would, runs `runSynthesisPhases`, and writes `<out>/<debate file name>.synthesis.json`.
  * It never writes to the debate file, to the data repo, or anywhere under the data root (an `--out` inside it is refused).
  *
  *   Estimate, no model call, no key:
- *     npx tsx lib/debate/tools/resynthesizeSaved.ts --dir <debates folder> --model <model id> --shared-condition --dry-run
+ *     npx tsx lib/debate/tools/resynthesizeSaved.ts --dir <debates folder> --model <model id> --dry-run
  *   Run (the key comes from the environment and is never printed; a cap is REQUIRED):
- *     GEMINI_API_KEY=... npx tsx lib/debate/tools/resynthesizeSaved.ts --debate <file> [--debate <file>] --out <folder> --model <model id> --shared-condition --cap-usd 1
+ *     GEMINI_API_KEY=... npx tsx lib/debate/tools/resynthesizeSaved.ts --debate <file> [--debate <file>] --out <folder> --model <model id> --cap-usd 1
  *
- * `--shared-condition` turns the option on (off without it, the baseline arm). `--dry-run` captures the exact Phase 1 prompt of each debate with no call and prints its
+ * `--agreement-support` (t/2527) turns the agreementSupport option on (off without it: the baseline arm; use a separate --out folder per arm). `--dry-run` captures the exact Phase 1 prompt of each debate with no call and prints its
  * size and worst-case cost; Phase 2 sends the transcript again, so it is estimated at the transcript size; Phase 3 depends on Phase 1's reply and is NOT estimated.
- * The spend of a live run is METERED (resynthesizeMeter.ts): the tokens each call used, from the provider, at the registry price; a call with no usable usage is counted at its WORST case with a WARN. The cap is checked against the metered total plus the worst case of the call about to be made, so the run stops
- * The cap is checked against the metered total plus the worst case of the call about to be made, so the run stops before a call that could pass `--cap-usd`. Each synthesis file carries a `usage` array; `run-summary.<on|off>.json` and the final line carry the totals and the price source.
+ * The spend of a live run is METERED (resynthesizeMeter.ts): the tokens each call used, from the provider, at the registry price; a call with no usable usage is counted at its WORST case with a WARN. The cap is checked against the metered total plus the worst case of the call about to be made, so the run stops before a call that could pass `--cap-usd`. Each synthesis file carries a `usage` array; `run-summary.json` and the final line carry the totals and the price source.
  */
 
 import fs from 'node:fs';
@@ -45,7 +44,7 @@ export function argValues(argv: readonly string[], name: string): string[] {
   return out;
 }
 
-export interface Plan { files: string[]; model: string; outDir: string | undefined; sharedCondition: boolean; dryRun: boolean; capUsd: number }
+export interface Plan { files: string[]; model: string; outDir: string | undefined; agreementSupport: boolean; dryRun: boolean; capUsd: number }
 
 /** The run's inputs, checked. A NaN or missing cap would never stop a run, so a live run needs a number above 0 and at most {@link MAX_CAP_USD}. */
 export function readPlan(argv: readonly string[]): Plan {
@@ -57,7 +56,7 @@ export function readPlan(argv: readonly string[]): Plan {
   if (!dryRun && (!Number.isFinite(capUsd) || capUsd <= 0 || capUsd > MAX_CAP_USD)) stop(`a live run needs --cap-usd above 0 and at most ${MAX_CAP_USD}`, ['Pass --cap-usd, or use --dry-run for the estimate']);
   const outDir = argValues(argv, 'out')[0];
   if (!dryRun && !outDir) stop('a live run needs --out <folder>', ['Pass an output folder outside the data repo']);
-  return { files, model, outDir, sharedCondition: argv.includes('--shared-condition'), dryRun, capUsd };
+  return { files, model, outDir, agreementSupport: argv.includes('--agreement-support'), dryRun, capUsd };
 }
 
 /** An `--out` inside the data root is refused: this tool writes no data. */
@@ -67,7 +66,7 @@ export function refuseDataRoot(outDir: string, dataRoot: string): void {
 }
 
 /** The Phase 1-3 input of a saved debate (the engine's, from the saved session). */
-export function inputOf(debate: Record<string, any>, model: string, sharedCondition: boolean): SynthesisInput { // eslint-disable-line @typescript-eslint/no-explicit-any
+export function inputOf(debate: Record<string, any>, model: string, agreementSupport = false): SynthesisInput { // eslint-disable-line @typescript-eslint/no-explicit-any
   const entries = debate.transcript ?? [];
   const summaries = debate.context_summaries;
   return {
@@ -81,7 +80,7 @@ export function inputOf(debate: Record<string, any>, model: string, sharedCondit
     contextSummaries: summaries,
     model,
     evidenceBase: buildSynthesisEvidenceBase(entries, debate.diagnostics),
-    sharedCondition,
+    agreementSupport,
   };
 }
 
@@ -92,7 +91,7 @@ async function dryRun(plan: Plan): Promise<void> {
   const rows: Record<string, unknown>[] = [];
   let total = 0;
   for (const file of plan.files) {
-    const input = inputOf(JSON.parse(fs.readFileSync(file, 'utf8')), plan.model, plan.sharedCondition);
+    const input = inputOf(JSON.parse(fs.readFileSync(file, 'utf8')), plan.model, plan.agreementSupport);
     let phase1 = '';
     await runSynthesisPhases(input, async (prompt: string) => { phase1 = prompt; return '{}'; }, undefined, () => undefined, undefined, 1);
     const out = synthesisBudgetFor(plan.model, registry)?.first ?? DEFAULT_OUTPUT_TOKENS;
@@ -101,23 +100,28 @@ async function dryRun(plan: Plan): Promise<void> {
     total += p1 + p2;
     rows.push({ file: path.basename(file), phase1PromptTokens: tokens(phase1.length), transcriptTokens: tokens(input.transcript.length), phase1WorstUsd: Number(p1.toFixed(5)), phase2WorstUsdAtTranscriptSize: Number(p2.toFixed(5)) });
   }
-  console.log(JSON.stringify({ debates: plan.files.length, option: plan.sharedCondition ? 'on' : 'off', model: plan.model, phase3: 'not estimated (depends on the Phase 1 reply)', worstUsdPhases1And2: Number(total.toFixed(4)), rows }, null, 2));
+  console.log(JSON.stringify({ debates: plan.files.length, model: plan.model, phase3: 'not estimated (depends on the Phase 1 reply)', worstUsdPhases1And2: Number(total.toFixed(4)), rows }, null, 2));
+}
+
+/** The key this tool reads is the Gemini key, so a live run on any other backend is refused before the key is read: it would be sent to the wrong provider. */
+export function requireGeminiBackend(backend: string, model: string): void {
+  if (backend !== 'gemini') stop(`model ${model} resolves to the ${backend} backend, but this tool sends GEMINI_API_KEY and so runs Gemini models only`, ['Pass a Gemini model id from ai-models.json']);
 }
 
 async function live(plan: Plan): Promise<void> {
+  const registry = loadModelRegistry(REPO_ROOT);
+  const { apiModelId, backend } = resolveModel(registry, plan.model);
+  requireGeminiBackend(backend, plan.model);
   const apiKey: string = process.env.GEMINI_API_KEY ?? stop('GEMINI_API_KEY is not set in this shell (the key is never printed)', ['Set the key approved for this run, then rerun']);
   refuseDataRoot(plan.outDir as string, resolveDataRoot(REPO_ROOT));
   fs.mkdirSync(plan.outDir as string, { recursive: true });
-  const registry = loadModelRegistry(REPO_ROOT);
-  const { apiModelId, backend } = resolveModel(registry, plan.model);
-  const arm = plan.sharedCondition ? 'on' : 'off';
   const all: CallUsage[] = [];          // every call of the run, for the run record and the cap
   let worstCaseTotal = 0;              // what the worst-case counter alone would have said (kept beside the metered total)
   const perDebate: Record<string, unknown>[] = [];
   for (const file of plan.files) {
     const warnings: string[] = [];
     const usage: CallUsage[] = [];
-    const input = inputOf(JSON.parse(fs.readFileSync(file, 'utf8')), plan.model, plan.sharedCondition);
+    const input = inputOf(JSON.parse(fs.readFileSync(file, 'utf8')), plan.model, plan.agreementSupport);
     input.registry = registry;
     const generate = async (prompt: string, label: string, maxTokens?: number) => {
       const worst = estimateCost(registry, plan.model, { promptTokens: tokens(prompt.length), completionTokens: maxTokens ?? DEFAULT_OUTPUT_TOKENS }) ?? Number.POSITIVE_INFINITY;
@@ -131,13 +135,13 @@ async function live(plan: Plan): Promise<void> {
       return { text: res.text, stopReason: res.stopReason };
     };
     const result = await runSynthesisPhases(input, generate, undefined, (ctx, problem, next) => warnings.push(`${ctx}: ${problem} (${next})`));
-    const name = `${path.basename(file, '.json')}.synthesis.${arm}.json`;
-    fs.writeFileSync(path.join(plan.outDir as string, name), JSON.stringify({ debate_id: input.debateId, option: arm, model: plan.model, data: result.data, warnings, usage, usage_totals: totalsOf(usage), raw_responses: result.rawResponses }, null, 2));
+    const name = `${path.basename(file, '.json')}.synthesis.json`;
+    fs.writeFileSync(path.join(plan.outDir as string, name), JSON.stringify({ debate_id: input.debateId, model: plan.model, data: result.data, warnings, usage, usage_totals: totalsOf(usage), raw_responses: result.rawResponses }, null, 2));
     perDebate.push({ file: name, ...totalsOf(usage) });
     console.log(`wrote ${name} (${warnings.length} warnings, ${usage.length} calls)`);
   }
-  const summary = { debates: plan.files.length, option: arm, model: plan.model, ...totalsOf(all), worstCaseSpendUsd: Number(worstCaseTotal.toFixed(4)), capUsd: plan.capUsd, priceSource: priceSource(registry, plan.model) };
-  fs.writeFileSync(path.join(plan.outDir as string, `run-summary.${arm}.json`), JSON.stringify({ ...summary, perDebate }, null, 2));
+  const summary = { debates: plan.files.length, model: plan.model, ...totalsOf(all), worstCaseSpendUsd: Number(worstCaseTotal.toFixed(4)), capUsd: plan.capUsd, priceSource: priceSource(registry, plan.model) };
+  fs.writeFileSync(path.join(plan.outDir as string, `run-summary.json`), JSON.stringify({ ...summary, perDebate }, null, 2));
   console.log(JSON.stringify(summary));
 }
 
