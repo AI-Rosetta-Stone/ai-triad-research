@@ -80,6 +80,17 @@ describe.each([
   });
 });
 
+describe('a stored entry saved before the prefix was handled (Quality #7761 note)', () => {
+  it('a path that already carries this page\'s prefix is written once, not refused', () => {
+    openPage('/t/energy/');
+    const h = new WebHistory();
+    expect(() => h.push({ path: '/t/energy/opeds', placeKey: 'opeds:none', label: 'Op-Eds' })).not.toThrow();
+    expect(window.location.pathname).toBe('/t/energy/opeds');
+    expect(() => h.replace({ path: '/t/energy/opeds/set1', placeKey: 'opeds:set1', label: 'Set' })).not.toThrow();
+    expect(window.location.pathname).toBe('/t/energy/opeds/set1');
+  });
+});
+
 describe('the desktop build', () => {
   it('reads and writes its path unchanged, whatever it contains', () => {
     openPage('/t/energy/share/pov/x', 'desktop');

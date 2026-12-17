@@ -110,6 +110,11 @@ export function pagePath(): string {
   return buildKind() === 'desktop' ? raw : stripTopicPrefix(raw, pageTopic());
 }
 
+/** t/2177 S2-4: the address-bar form of a STORED history path. A stored path is unprefixed; one saved by an older build (a per-tab stack) may still carry this page's own prefix, which is removed first, because `pageAddress` refuses a path that names a topic. */
+export function historyAddress(path: string): string {
+  return pageAddress(stripTopicPrefix(path, pageTopic()));
+}
+
 /** t/2177 S2-3: the ABSOLUTE form of `pageAddress`, for a link that leaves the page (copied, shared, opened in a window). The one place the client reads `location.origin`. */
 export function absolutePageAddress(path: string): string {
   return `${window.location.origin}${pageAddress(path)}`;
