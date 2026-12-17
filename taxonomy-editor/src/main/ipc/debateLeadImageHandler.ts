@@ -68,7 +68,10 @@ export const guardedLeadImageFetch: LeadImageFetch = async (url, opts) => {
   const r = await fetchUrlForPromptBinary(url, {
     maxBytes: opts.maxBytes, timeoutMs: opts.timeoutMs, httpsOnly: opts.httpsOnly, allowedPorts: [...opts.allowedPorts], maxRedirects: opts.maxRedirects,
   });
-  return r.ok ? { ok: true, bytes: new Uint8Array(r.bytes.buffer, r.bytes.byteOffset, r.bytes.byteLength), finalUrl: r.finalUrl } : { ok: false, reason: String(r.reason) };
+  if (r.ok) return { ok: true, bytes: new Uint8Array(r.bytes.buffer, r.bytes.byteOffset, r.bytes.byteLength), finalUrl: r.finalUrl };
+  // t/2412: keep the HTTP status url-fetch reports on an http-error, so the pick's warn can say HTTP 403. (A named object: LeadImageFetch gains the optional `status` with Debate Engine's lib change; until then it is not a fresh literal and compiles either way.)
+  const failed = { ok: false as const, reason: String(r.reason), status: r.status };
+  return failed;
 };
 
 const inFlight = new Set<string>();

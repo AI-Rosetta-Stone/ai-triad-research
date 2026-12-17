@@ -45,6 +45,14 @@ describe('guardedLeadImageFetch forwards the pick\'s limits', () => {
     expect(h.calls[0].opts).toMatchObject({ maxRedirects: 0, httpsOnly: true, allowedPorts: [443] });
   });
 
+  it('keeps the HTTP status of an http-error (t/2412) and passes none when url-fetch reports none', async () => {
+    h.real = false;
+    h.reply = { ok: false, reason: 'http-error', status: 403 };
+    expect(await guardedLeadImageFetch('https://upload.wikimedia.org/a.png', { ...OPTS })).toEqual({ ok: false, reason: 'http-error', status: 403 });
+    h.reply = { ok: false, reason: 'timeout' };
+    expect(await guardedLeadImageFetch('https://img.example/a.png', { ...OPTS })).toEqual({ ok: false, reason: 'timeout', status: undefined });
+  });
+
   it('turns a refusal into { ok: false, reason }', async () => {
     h.real = false; h.reply = { ok: false, reason: 'protocol-not-allowed' };
     expect(await guardedLeadImageFetch('http://x.example/a.png', { ...OPTS })).toEqual({ ok: false, reason: 'protocol-not-allowed' });
