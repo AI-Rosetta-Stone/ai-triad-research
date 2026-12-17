@@ -74,8 +74,8 @@ describe('cleanRoundTitle', () => {
   ])('refuses %j', raw => { expect(cleanRoundTitle(raw)).toBeNull(); });
   it('drops an over-long title instead of cutting it (a cut can leave a dangling phrase, t/2396)', () => {
     expect(cleanRoundTitle('Whether a national regulator can tell a dangerous model from a useful one before release')).toBeNull();
-    expect(cleanRoundTitle('y'.repeat(45))).not.toBeNull();
-    expect(cleanRoundTitle('y'.repeat(46))).toBeNull();
+    expect(cleanRoundTitle('y'.repeat(48))).not.toBeNull();
+    expect(cleanRoundTitle('y'.repeat(49))).toBeNull();
     // the dangling titles of t/2291 dry run 3 were 54 to 58 characters: all dropped now
     expect(cleanRoundTitle('Why the audit of upstream models fails for unpredictable')).toBeNull();
   });

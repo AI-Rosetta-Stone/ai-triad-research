@@ -48,8 +48,8 @@ export interface RoundTitlesAttempt {
 export const ROUND_TITLES_MAX_COST_USD = 0.01;
 /** The call's own limit; past it the attempt is 'failed' ('timeout'). */
 export const ROUND_TITLES_TIMEOUT_MS = 30_000;
-/** A round title over this many characters is dropped, not cut. It equals what the prompt asks for: the dangling titles of dry run 3 were all 54 to 58 characters, a model that ran past the ask and then stopped mid-phrase (t/2396). */
-export const ROUND_TITLE_MAX_CHARS = 45;
+/** A round title over this many characters is dropped, not cut. The prompt ASKS for 45; the cap is 48 because the v2 measurement (t/2396: 23 rounds, the model wrote up to 50) loses 8.7% of rounds at 48 against 21.7% at 45, and TL's rule is the smallest cap that loses 10% or fewer. The dangling titles of dry run 3 were 54 to 58 characters. */
+export const ROUND_TITLE_MAX_CHARS = 48;
 /** The words of each statement that go to the model. */
 export const ROUND_DIGEST_STATEMENT_CHARS = 280;
 
