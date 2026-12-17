@@ -23,7 +23,7 @@ const isItem = (v: unknown): v is Item => !!v && typeof v === 'object' && !Array
 export interface SharedConditionEntry { id: string; speaker: string; content: string }
 
 /** `absent` counts the cruxes that came back WITHOUT a `shared_condition` key (omitted, which is not the same as the model saying `none`); only when the option is on. */
-export interface SharedConditionCounts { total: number; shared: number; oneSided: number; none: number; downgraded: number; absent: number }
+export interface SharedConditionCounts { total: number; shared: number; oneSided: number; none: number; downgraded: number; absent: number; relocated: number }
 
 const STATUSES = ['shared', 'one_sided', 'none'] as const;
 const normalise = (s: string): string => s.replace(/\s+/g, ' ').trim();
@@ -34,8 +34,26 @@ export const MIN_QUOTE_WORDS = 5;
 
 interface CheckedCamp { pov: string; needs: 'true' | 'false'; quote: string; entry_id: string }
 
-/** One camp entry: the checked camp, or why it fails. */
-function checkCamp(raw: unknown, entries: readonly SharedConditionEntry[]): CheckedCamp | string {
+/** A quote that was not in the statement the model named but is in another statement by the SAME camp (t/2430 final pass, CL p/183#315). */
+interface Relocation { pov: string; from: string; to: string; many: number }
+
+type CampResult = { camp: CheckedCamp; relocation?: Relocation } | string;
+
+/** Every statement BY this camp that holds the quote, in transcript order (index = position, so the label is `S<index + 1>`). */
+function ownStatementsWith(quote: string, pov: string, entries: readonly SharedConditionEntry[]): number[] {
+  const wanted = fold(quote);
+  const found: number[] = [];
+  entries.forEach((e, i) => { if (e.speaker.toLowerCase() === pov && fold(e.content).includes(wanted)) found.push(i); });
+  return found;
+}
+
+/**
+ * One camp entry: the checked camp, or why it fails. A quote that is in the statement the model named (by that camp) is kept as it is. A quote that is NOT there
+ * but IS in another statement by the same camp is RELOCATED to the first such statement in transcript order (the model named a nearby statement, not the one it
+ * copied from); a quote that no statement by that camp holds fails, whatever other camp or moderator or system entry holds it. An `entry_id` that is not a
+ * statement label at all still fails: the model named no statement.
+ */
+function checkCamp(raw: unknown, entries: readonly SharedConditionEntry[]): CampResult {
   if (!isItem(raw)) return 'a camp entry is not an object';
   const pov = typeof raw.pov === 'string' ? raw.pov.trim().toLowerCase() : '';
   if (pov === '') return 'a camp entry names no pov';
@@ -46,29 +64,41 @@ function checkCamp(raw: unknown, entries: readonly SharedConditionEntry[]): Chec
   const label = typeof raw.entry_id === 'string' ? STATEMENT_LABEL.exec(raw.entry_id.trim()) : null;
   if (!label) return `${pov}: entry_id is not a statement id`;
   const entry = entries[Number(label[1]) - 1];
+  const camp = (id: string): CheckedCamp => ({ pov, needs: raw.needs as 'true' | 'false', quote: normalise(quote), entry_id: id });
+  if (entry && entry.speaker.toLowerCase() === pov && fold(entry.content).includes(fold(quote))) return { camp: camp(entry.id) };
+  const own = ownStatementsWith(quote, pov, entries);
+  if (own.length > 0) return { camp: camp(entries[own[0]].id), relocation: { pov, from: `S${label[1]}`, to: `S${own[0] + 1}`, many: own.length } };
   if (!entry) return `${pov}: entry_id names no statement in this debate`;
   if (entry.speaker.toLowerCase() !== pov) return `${pov}: entry_id is a statement by ${entry.speaker}`;
-  if (!fold(entry.content).includes(fold(quote))) return `${pov}: the quote is not in the statement it names`;
-  return { pov, needs: raw.needs, quote: normalise(quote), entry_id: entry.id };
+  return `${pov}: the quote is not in the statement it names`;
+}
+
+/** The WARN text of one relocation: where the quote was and where it is, and when it is in several statements by the camp, that the first was taken. */
+export function relocationNote(r: Relocation): string {
+  const many = r.many > 1 ? `; the quote is in ${r.many} statements by ${r.pov}, the first in transcript order was taken` : '';
+  return `${r.pov}: quote relocated from ${r.from} to ${r.to}${many}`;
 }
 
 /** The checked `shared_condition` of one crux, or the reasons it fails. */
-function checkSharedCondition(raw: unknown, entries: readonly SharedConditionEntry[]): { status: 'shared' | 'one_sided' | 'none'; camps: CheckedCamp[] } | string[] {
+function checkSharedCondition(raw: unknown, entries: readonly SharedConditionEntry[]): { status: 'shared' | 'one_sided' | 'none'; camps: CheckedCamp[]; relocations: Relocation[] } | string[] {
   if (!isItem(raw)) return ['shared_condition is not an object'];
   const status = STATUSES.find(s => s === raw.status);
   if (!status) return ['status is not shared, one_sided or none'];
-  if (status === 'none') return { status, camps: [] };
+  if (status === 'none') return { status, camps: [], relocations: [] };
   if (!Array.isArray(raw.camps)) return ['camps is not a list'];
   const reasons: string[] = [];
   const camps: CheckedCamp[] = [];
+  const relocations: Relocation[] = [];
   for (const c of raw.camps) {
     const r = checkCamp(c, entries);
-    if (typeof r === 'string') reasons.push(r); else camps.push(r);
+    if (typeof r === 'string') { reasons.push(r); continue; }
+    camps.push(r.camp);
+    if (r.relocation) relocations.push(r.relocation);
   }
   if (new Set(camps.map(c => c.pov)).size !== camps.length) reasons.push('the camps are not distinct');
   const need = status === 'shared' ? camps.length >= 2 : camps.length === 1;
   if (reasons.length === 0 && !need) reasons.push(status === 'shared' ? 'shared needs at least two camps' : 'one_sided needs exactly one camp');
-  return reasons.length > 0 ? reasons : { status, camps };
+  return reasons.length > 0 ? reasons : { status, camps, relocations };
 }
 
 function questionHead(crux: Item): string {
@@ -81,7 +111,7 @@ export function validateSharedConditions(
   enabled: boolean,
   warn?: Warn,
 ): SharedConditionCounts {
-  const counts: SharedConditionCounts = { total: 0, shared: 0, oneSided: 0, none: 0, downgraded: 0, absent: 0 };
+  const counts: SharedConditionCounts = { total: 0, shared: 0, oneSided: 0, none: 0, downgraded: 0, absent: 0, relocated: 0 };
   if (!Array.isArray(cruxes)) return counts;
   for (const c of cruxes) {
     if (!isItem(c)) continue;
@@ -96,7 +126,11 @@ export function validateSharedConditions(
       warn?.('Synthesis shared condition', `crux ${questionHead(c)}: ${checked.join('; ')}`, 'Downgraded this crux to none; the other cruxes are unaffected');
       continue;
     }
-    c.shared_condition = checked;
+    c.shared_condition = { status: checked.status, camps: checked.camps };
+    for (const r of checked.relocations) {
+      counts.relocated++;
+      warn?.('Synthesis shared condition', `crux ${questionHead(c)}: ${relocationNote(r)}`, 'Kept the camp with the id of the statement the quote is really in');
+    }
     if (checked.status === 'shared') counts.shared++;
     else if (checked.status === 'one_sided') counts.oneSided++;
     else counts.none++;

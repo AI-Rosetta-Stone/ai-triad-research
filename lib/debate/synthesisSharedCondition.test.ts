@@ -77,8 +77,9 @@ describe('validateSharedConditions keeps what the camps said', () => {
 describe('validateSharedConditions downgrades anything that fails, with one WARN naming why', () => {
   it.each([
     ['a quote that is not in the statement', { status: 'shared', camps: [goodA, { ...goodB, quote: 'we should ban all licensing' }] }, 'the quote is not in the statement it names'],
-    ['a statement by another camp', { status: 'shared', camps: [goodA, { ...goodB, entry_id: 'S3' }] }, 'is a statement by skeptic'],
-    ['a label that names no statement', { status: 'shared', camps: [goodA, { ...goodB, entry_id: 'S9' }] }, 'names no statement in this debate'],
+    // a quote that is in no statement by the camp (here: invented, or only another camp's words) still fails; one that IS the camp's own words under a wrong label is relocated (below)
+    ['a statement by another camp', { status: 'shared', camps: [goodA, { ...goodB, quote: 'Licensing is a distraction from enforcement', entry_id: 'S3' }] }, 'is a statement by skeptic'],
+    ['a label that names no statement', { status: 'shared', camps: [goodA, { ...goodB, quote: 'words that appear nowhere in this debate at all', entry_id: 'S9' }] }, 'names no statement in this debate'],
     ['an entry_id that is not a label', { status: 'shared', camps: [goodA, { ...goodB, entry_id: 'e-b' }] }, 'is not a statement id'],
     ['the same camp twice', { status: 'shared', camps: [goodA, goodA] }, 'the camps are not distinct'],
     ['shared with one camp', { status: 'shared', camps: [goodA] }, 'shared needs at least two camps'],
@@ -167,5 +168,75 @@ describe('runSynthesisPhases with the option', () => {
     expect('shared_condition' in (off.data.cruxes as object[])[0]).toBe(false);
     const explicitOff = await go(false, { status: 'shared', camps: [goodA, goodB] });
     expect(explicitOff.prompts[0]).toBe(off.prompts[0]);
+  });
+});
+
+describe('a quote the camp really said under the wrong statement id is relocated (t/2430 final pass, CL p/183#315)', () => {
+  const ents: SharedConditionEntry[] = [
+    { id: 'e1', speaker: 'accelerationist', content: 'Opening words with nothing to quote here.' },
+    { id: 'e2', speaker: 'safetyist', content: 'What would change my mind: evidence that licensing does not slow safety research.' },
+    { id: 'e3', speaker: 'skeptic', content: 'Licensing is a distraction from enforcement, in my view always.' },
+    { id: 'e4', speaker: 'safetyist', content: 'Again: evidence that licensing does not slow safety research would change my mind.' },
+    { id: 'e5', speaker: 'system', content: 'The moderator asks: evidence that licensing does not slow safety research?' },
+  ];
+  const own = camp('safetyist', 'false', 'evidence that licensing does not slow safety research', 'S1');
+  const one = (c: unknown) => [crux({ status: 'one_sided', camps: [c] })];
+  const kept = (cruxes: Record<string, unknown>[]) => (cruxes[0].shared_condition as { status: string; camps: { entry_id: string }[] });
+
+  it('relocates to the statement it is in: the id changes, the camp is kept, one WARN and the counter say so', () => {
+    const warn = vi.fn();
+    const cruxes = one({ ...own, quote: 'What would change my mind: evidence that licensing', entry_id: 'S1' }); // S1 is the accelerationist's; the quote is only in S2 (safetyist)
+    const counts = validateSharedConditions(cruxes, ents, true, warn);
+    expect(kept(cruxes)).toMatchObject({ status: 'one_sided', camps: [{ entry_id: 'e2' }] });
+    expect(counts).toMatchObject({ relocated: 1, downgraded: 0, oneSided: 1 });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][1])).toContain('safetyist: quote relocated from S1 to S2');
+    expect(String(warn.mock.calls[0][1])).not.toContain('first in transcript order');
+  });
+
+  it('a quote in two of the camp\'s statements goes to the first, and the WARN says so', () => {
+    const warn = vi.fn();
+    const cruxes = one({ ...own, quote: 'evidence that licensing does not slow safety research', entry_id: 'S3' });
+    validateSharedConditions(cruxes, ents, true, warn);
+    expect(kept(cruxes).camps[0].entry_id).toBe('e2');
+    expect(String(warn.mock.calls[0][1])).toContain('quote relocated from S3 to S2');
+    expect(String(warn.mock.calls[0][1])).toContain('in 2 statements by safetyist, the first in transcript order was taken');
+  });
+
+  it('a quote found only in ANOTHER camp\'s statement still fails the crux', () => {
+    const warn = vi.fn();
+    const cruxes = one(camp('safetyist', 'false', 'Licensing is a distraction from enforcement', 'S2'));
+    const counts = validateSharedConditions(cruxes, ents, true, warn);
+    expect(kept(cruxes)).toEqual({ status: 'none', camps: [] });
+    expect(counts).toMatchObject({ downgraded: 1, relocated: 0 });
+  });
+
+  it('a quote that is only in a system or moderator entry still fails', () => {
+    const cruxes = one(camp('skeptic', 'true', 'The moderator asks: evidence that licensing does not slow', 'S3'));
+    expect(validateSharedConditions(cruxes, ents, true, vi.fn())).toMatchObject({ downgraded: 1, relocated: 0 });
+  });
+
+  it('a quote found nowhere still fails the whole crux', () => {
+    const cruxes = one({ ...own, quote: 'words nobody in this debate ever wrote down', entry_id: 'S2' });
+    expect(validateSharedConditions(cruxes, ents, true, vi.fn())).toMatchObject({ downgraded: 1, relocated: 0 });
+  });
+
+  it('a named statement that is already right is not relocated (no WARN, no count), even when the quote is also in a later statement', () => {
+    const warn = vi.fn();
+    const cruxes = one({ ...own, entry_id: 'S4' }); // in S4 AND in S2: S4 is right, so it stays
+    const counts = validateSharedConditions(cruxes, ents, true, warn);
+    expect(kept(cruxes).camps[0].entry_id).toBe('e4');
+    expect(counts).toMatchObject({ relocated: 0, downgraded: 0 });
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('a label that is not a statement id at all still fails (the model named no statement)', () => {
+    expect(validateSharedConditions(one({ ...own, entry_id: 'e2' }), ents, true, vi.fn())).toMatchObject({ downgraded: 1, relocated: 0 });
+  });
+
+  it('the other checks are unchanged: a relocated camp still needs a second distinct camp for shared, and a short quote still fails', () => {
+    const cruxes = [crux({ status: 'shared', camps: [{ ...own, entry_id: 'S1' }] })];
+    expect(validateSharedConditions(cruxes, ents, true, vi.fn())).toMatchObject({ downgraded: 1, relocated: 0 });
+    expect(validateSharedConditions(one({ ...own, quote: 'evidence that licensing', entry_id: 'S1' }), ents, true, vi.fn())).toMatchObject({ downgraded: 1 });
   });
 });
