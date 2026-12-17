@@ -29,6 +29,8 @@ import { useWhyGrounding, type WhyState } from './whyGrounding';
 import { strongerLine } from './disputeReasonText';
 import { DisputeExtras } from './DisputeExtras';
 import { countOccurrences } from './utils';
+import { CommonGroundMeta } from './CommonGroundMeta';
+import { commonGroundIntro, warnFewCampsOnce } from './commonGroundPoints';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { FindContext, type PanelFind } from './panelFindContext';
 import { rowClickToggles } from './rowToggle';
@@ -349,11 +351,11 @@ function OpenQuestions({ groups: allGroups }: { groups: SynthesisView['openQuest
 
 export type SectionKey = 'common-ground' | 'disputes' | 'strongest-arguments' | 'why' | 'cruxes' | 'open-questions' | 'next-moves';
 
-function SectionHead({ id, sectionKey, text, intro }: { id: string; sectionKey: SectionKey; text: string; intro: string }) {
+function SectionHead({ id, sectionKey, text, intro }: { id: string; sectionKey: SectionKey; text: string; intro: string | null }) {
   return (
     <>
       <h3 id={id} data-syn-heading={sectionKey} tabIndex={-1} className="syn-h">{text}</h3>
-      <p className="syn-intro">{intro}</p>
+      {intro && <p className="syn-intro">{intro}</p>}
     </>
   );
 }
@@ -415,17 +417,23 @@ function NextMoves({ moves, id }: { moves: SynthesisView['nextMoves']; id: strin
   );
 }
 
+/** t/2526: each point's text (find-highlighted as before) with its camps and flags under it; the intro comes from the same data. */
 function CommonGround({ agreements, id }: { agreements: SynthesisView['agreements']; id: string }) {
+  const points = agreements.points;
+  useEffect(() => { warnFewCampsOnce(points); }, [points]);
   return (
     <section aria-labelledby={id}>
-      <SectionHead id={id} sectionKey="common-ground" text="Common ground" intro="Points all camps accept." />
+      <SectionHead id={id} sectionKey="common-ground" text="Common ground" intro={commonGroundIntro(points)} />
       {agreements.items.length > 0 ? (
         <Capped
           items={agreements.items}
           listClass="syn-agree"
           showAll={n => `Show all ${n} points`}
           render={(t, i) => (
-            <li key={i} className="syn-agree-item"><Check size={16} aria-hidden="true" className="syn-check" /><span><Hl k={`ag${i}`} text={t} /></span></li>
+            <li key={i} className="syn-agree-item">
+              <Check size={16} aria-hidden="true" className="syn-check" />
+              <div className="syn-agree-body"><Hl k={`ag${i}`} text={t} />{points[i] && <CommonGroundMeta point={points[i]} />}</div>
+            </li>
           )}
         />
       ) : (
