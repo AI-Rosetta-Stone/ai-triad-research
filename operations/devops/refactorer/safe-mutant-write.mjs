@@ -152,6 +152,7 @@ export async function withMutant(worktreeRoot, target, mutate, run, opts = {}) {
   for (const [n, h] of handlers) sigTarget.on?.(n, h);
   let outcome; let runError = null; let ranOk = false;
   try { outcome = await run(mutated.real); ranOk = true; } catch (e) { runError = e; }
+  // The handlers go BEFORE the normal restore: a signal in that tiny window runs the default exit and leaves the journal entry, which the next start restores (Lead p/233#1714).
   for (const [n, h] of handlers) sigTarget.off?.(n, h);
   try { restoreOriginal(worktreeRoot, mutated, target, original, opts); if (journalDir && journalId) clearMutant(journalDir, journalId); }
   catch (restoreError) { if (runError) restoreError.message += `\n(the run had also failed: ${String(runError?.message ?? runError).split('\n')[0]})`; throw restoreError; }
