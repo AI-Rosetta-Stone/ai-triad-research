@@ -20,8 +20,9 @@ export const SCROLL_DISMISS_PX = 400;
 const GESTURE_MS = 1200;
 const SCROLL_KEYS = new Set(['PageDown', 'PageUp', 'ArrowDown', 'ArrowUp', 'Home', 'End', ' ']);
 const LIVE_ID = 'debate-reveal-live';
-/** Air between the sticky stack and what a reveal lands on. */
+/** Air between the sticky stack and what a reveal lands on, and the least distance from the top of the pane it lands at (Design: about 96px, as a find hit does). */
 export const LAND_AIR_PX = 16;
+export const LAND_MIN_PX = 96;
 export const NOT_FOUND = 'The exact passage was not found; showing the whole statement.';
 export const NOT_FOUND_IN_VIEW = 'The exact passage was not found in this view; showing the whole statement.';
 
@@ -75,9 +76,9 @@ function stickyHeight(scroller: HTMLElement): number {
   return bottom;
 }
 
-/** The scrollTop that puts something now at `targetTop` (viewport coordinates) `stickyBottom + LAND_AIR_PX` below the top of the scroller. */
+/** The scrollTop that puts something now at `targetTop` (viewport coordinates) below the top of the scroller by the sticky stack plus 16px, and never less than 96px. */
 export function revealScrollTop(p: { targetTop: number; scrollerTop: number; scrollTop: number; stickyBottom: number; maxScroll: number }): number {
-  const want = p.scrollTop + (p.targetTop - p.scrollerTop) - (p.stickyBottom + LAND_AIR_PX);
+  const want = p.scrollTop + (p.targetTop - p.scrollerTop) - Math.max(p.stickyBottom + LAND_AIR_PX, LAND_MIN_PX);
   return Math.max(0, Math.min(want, p.maxScroll));
 }
 

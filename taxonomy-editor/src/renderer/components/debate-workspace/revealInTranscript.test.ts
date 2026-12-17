@@ -10,7 +10,7 @@ vi.mock('./turnCollapse', () => ({ setTurnCollapsed: vi.fn() }));
 vi.mock('./viewSwitcher', () => ({ whenEntryMounted: (id: string, then: (el: HTMLElement) => void) => { const el = document.getElementById(`debate-entry-${id}`); if (el) then(el); } }));
 
 import { setTurnCollapsed } from './turnCollapse';
-import { revealInTranscript, revealScrollTop, LAND_AIR_PX, clearReveal, HIGHLIGHT_NAME, NOT_FOUND, NOT_FOUND_IN_VIEW, SCROLL_DISMISS_PX } from './revealInTranscript';
+import { revealInTranscript, revealScrollTop, LAND_AIR_PX, LAND_MIN_PX, clearReveal, HIGHLIGHT_NAME, NOT_FOUND, NOT_FOUND_IN_VIEW, SCROLL_DISMISS_PX } from './revealInTranscript';
 
 const TEXT = 'Mandatory red-teaming is a trap that creates a false sense of security. Strict liability and market-driven verification outperform centralized check-the-box compliance. The regulatory cycle is far slower than model development.';
 const ITEM = 'Strict liability and market verification beat check-the-box compliance';
@@ -44,11 +44,12 @@ afterEach(() => {
 });
 
 describe('revealScrollTop', () => {
-  it('lands the target stickyBottom + 16px below the scroller top, whatever the stack height', () => {
-    // Phone: a 96px stack. The target is 700px down the viewport, the scroller starts at y=300 and is scrolled 1000.
-    expect(revealScrollTop({ targetTop: 1000, scrollerTop: 300, scrollTop: 1000, stickyBottom: 96, maxScroll: 9999 })).toBe(1000 + 700 - (96 + LAND_AIR_PX));
-    // Desktop: a 40px strip.
-    expect(revealScrollTop({ targetTop: 1000, scrollerTop: 300, scrollTop: 1000, stickyBottom: 40, maxScroll: 9999 })).toBe(1000 + 700 - (40 + LAND_AIR_PX));
+  it('lands the target stickyBottom + 16px below the scroller top, and never closer than 96px', () => {
+    // A tall phone stack (120px): 120 + 16 wins.
+    expect(revealScrollTop({ targetTop: 1000, scrollerTop: 300, scrollTop: 1000, stickyBottom: 120, maxScroll: 9999 })).toBe(1000 + 700 - (120 + LAND_AIR_PX));
+    // A short or no stack: the 96px floor wins.
+    expect(revealScrollTop({ targetTop: 1000, scrollerTop: 300, scrollTop: 1000, stickyBottom: 40, maxScroll: 9999 })).toBe(1000 + 700 - LAND_MIN_PX);
+    expect(revealScrollTop({ targetTop: 1000, scrollerTop: 300, scrollTop: 1000, stickyBottom: 0, maxScroll: 9999 })).toBe(1000 + 700 - LAND_MIN_PX);
   });
   it('clamps to the scroll range', () => {
     expect(revealScrollTop({ targetTop: 100, scrollerTop: 300, scrollTop: 0, stickyBottom: 96, maxScroll: 500 })).toBe(0);
