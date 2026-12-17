@@ -16,7 +16,7 @@ import { readdirSync, readFileSync, statSync } from 'fs';
 import { join, resolve, relative, sep } from 'path';
 
 const RENDERER = resolve(__dirname, '..');
-const HELPER = /^\s*(?:pageAddress|siteAddress|absolutePageAddress)\(/;
+const HELPER = /^\s*(?:pageAddress|siteAddress|absolutePageAddress|historyAddress)\(/;
 const ADDRESS_LITERAL = /['"`]\/(?:(?:api|ws|\.auth|share|inquiries|community)\/|login\b)/;
 
 /** `file :: the first argument's text (trimmed, up to 60 chars)` -> why it is not built by the helper. */

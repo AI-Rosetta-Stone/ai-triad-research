@@ -3,7 +3,7 @@
 
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { NavHistory, HistoryEntry } from './types';
-import { pageAddress, pagePath } from '../lib/siteAddress';
+import { historyAddress, pagePath } from '../lib/siteAddress';
 
 type NavHistoryListener = (entry: HistoryEntry) => void;
 
@@ -46,7 +46,7 @@ export class WebHistory implements NavHistory {
     const newIdx = stack.length - 1;
     const state = { v: 1, idx: newIdx, placeKey: entry.placeKey, label: entry.label, anchor: entry.anchor };
 
-    window.history.pushState(state, '', pageAddress(entry.path));
+    window.history.pushState(state, '', historyAddress(entry.path));
     this.saveStack(stack);
     this.saveIndex(newIdx);
     this.listeners.forEach(l => l(withTimestamp));
@@ -68,7 +68,7 @@ export class WebHistory implements NavHistory {
 
     const state = { v: 1, idx: currentIdx >= 0 ? currentIdx : 0, placeKey: entry.placeKey, label: entry.label, anchor };
 
-    window.history.replaceState(state, '', pageAddress(entry.path));
+    window.history.replaceState(state, '', historyAddress(entry.path));
     this.saveStack(stack);
     this.listeners.forEach(l => l(withTimestamp));
   }
@@ -81,7 +81,7 @@ export class WebHistory implements NavHistory {
     const next: HistoryEntry = { ...cur, anchor, timestamp: Date.now() };
     stack.push(next);
     const newIdx = stack.length - 1;
-    window.history.pushState({ v: 1, idx: newIdx, placeKey, label: next.label, anchor }, '', pageAddress(next.path));
+    window.history.pushState({ v: 1, idx: newIdx, placeKey, label: next.label, anchor }, '', historyAddress(next.path));
     this.saveStack(stack);
     this.saveIndex(newIdx);
   }
