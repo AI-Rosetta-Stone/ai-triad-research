@@ -24,7 +24,7 @@ import type { Router } from '../httpKit.js';
 import type { ServerCtx } from './context.js';
 import { param, limiterKeyIp } from '../httpKit.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
-import { leadImageBlobKey, publicLeadImage, validateLeadImage, type LeadImage } from '../../../../lib/debate/leadImageCredit.js';
+import { LEAD_IMAGE_CONTENT_TYPES, leadImageBlobKey, publicLeadImage, validateLeadImage, type LeadImage, type LeadImageContentType } from '../../../../lib/debate/leadImageCredit.js';
 import * as fileIO from '../storage/fileIO.js';
 import * as community from '../community/community.js';
 import { isAnonymousUser } from '../security/userContext.js';
@@ -74,13 +74,26 @@ async function serve(
 }
 
 /**
+ * t/2244: a community item reaches a public read already projected to the public shape (loadCommunityItem drops `blob_key`), and `validateLeadImage`
+ * requires this debate's own key. As the share read does, the key is rebuilt from the debate id and the content type ONLY when the record has none;
+ * a record that carries a key is checked as it is, and a content_type that is not on the closed list is left alone so the check refuses it. The
+ * rebuilt record is for the check and the loader; a response never carries it (`publicLeadImage` drops the key on the way out).
+ */
+function withOwnBlobKey(raw: unknown, debateId: string): unknown {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw) || 'blob_key' in raw) return raw;
+  const type = (raw as Record<string, unknown>).content_type;
+  if (!LEAD_IMAGE_CONTENT_TYPES.some((t) => t === type)) return raw;
+  return { ...raw, blob_key: leadImageBlobKey(debateId, type as LeadImageContentType) };
+}
+
+/**
  * A community debate as the PUBLIC read returns it: its `lead_image` is the public record (no `blob_key`: never where the copy is stored), and a
  * record that does not validate for this debate is dropped. An item with no `lead_image` is returned as it is. Never mutates `item`.
  */
 export function withPublicLeadImage<T>(item: T, debateId: string): T {
   if (typeof item !== 'object' || item === null || !('lead_image' in item)) return item;
   const { lead_image: raw, ...rest } = item as Record<string, unknown>;
-  const checked = validateLeadImage(raw, debateId);
+  const checked = validateLeadImage(withOwnBlobKey(raw, debateId), debateId);
   return (checked.ok ? { ...rest, lead_image: publicLeadImage(checked.value) } : rest) as T;
 }
 
@@ -118,6 +131,6 @@ export function registerLeadImageRoutes(r: Router, _ctx: ServerCtx): void {
     let item: { lead_image?: unknown } | null = null;
     try { item = await community.loadCommunityItem('debates', id) as { lead_image?: unknown } | null; } catch (err) { getGlobalRecorder()?.record(refusalEvent('lead-image-community', 'the community item could not be read', err)); }
     if (!item) { sendLeadImageNotFound(res); return; }
-    await serve(req, res, { component: 'lead-image-community', debateId: id, raw: item.lead_image, load: (li) => loadCommunityDebateLeadImage(id, li), scope: 'public' });
+    await serve(req, res, { component: 'lead-image-community', debateId: id, raw: withOwnBlobKey(item.lead_image, id), load: (li) => loadCommunityDebateLeadImage(id, li), scope: 'public' });
   });
 }

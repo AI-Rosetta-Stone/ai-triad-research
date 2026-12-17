@@ -104,3 +104,16 @@ test('parseArgs and main: bad arguments exit 3; a refusal is printed as REFUSED 
   assert.equal(await main(['--base', 'main', '--test', 't', '--repo', s.root, '--files', 'a.mjs'], { git: h.git, mutate: h.mutate, safeWrite: TREE, log: () => {} }), 0);
   assert.equal(await main(['--base', '--bad', '--test', 't', '--repo', s.root], { git: h.git, mutate: h.mutate, safeWrite: TREE, log: () => {} }), 3);
 });
+
+test('t/2374: the git-listed files leave out the PR\'s own test files (and say so); a test file named in --files is still mutated', async () => {
+  const s = scratch();
+  const diffs = { 'a.mjs': '@@ -1 +1 @@\n', 'a.test.mjs': '@@ -1 +1 @@\n', 'b.Tests.ps1': '@@ -1 +1 @@\n', 'c.spec.ts': '@@ -1 +1 @@\n' };
+  const h = harness({ files: ['a.mjs', 'a.test.mjs', 'b.Tests.ps1', 'c.spec.ts'], diffs, results: [] });
+  const r = await mutatePrDiff({ repoRoot: s.root, base: 'main', testCommand: 't', git: h.git, mutate: h.mutate, safeWrite: { assertWorktree: () => s.root } });
+  assert.deepEqual([...new Set(h.packets.map((p) => p.file))], ['a.mjs'], 'only the source file is mutated');
+  const text = r.lines.join('\n');
+  for (const t of ['a.test.mjs', 'b.Tests.ps1', 'c.spec.ts']) assert.ok(text.includes(`SKIP ${t}: a test file is not mutated by default`), `no SKIP line for ${t}`);
+  const named = harness({ files: ['ignored.mjs'], diffs, results: [] });
+  await mutatePrDiff({ repoRoot: s.root, base: 'main', testCommand: 't', files: ['a.test.mjs'], git: named.git, mutate: named.mutate, safeWrite: { assertWorktree: () => s.root } });
+  assert.deepEqual(named.packets.map((p) => p.file), ['a.test.mjs'], 'a test file named in --files is mutated');
+});

@@ -86,6 +86,8 @@ interface CLIConfig {
   narrativeVoicing?: boolean;
   /** t/2331: ask the plan stage for `target_nodes` on the envelope path so the evidence stage can run. Off by default. */
   planTargetNodes?: boolean;
+  /** t/2346: deliberation only; "midpoint" or N: one question to every camp, what would you still keep that the others reject. Off when unset. */
+  differenceCheck?: "midpoint" | number;
   /** t/2331: how many facts and key points each turn's evidence stage offers (default 3 and 2). */
   evidenceBudget?: { facts: number; keyPoints: number };
   /** t/2331/t/2330: how many of the facts offered may be filed against the opponent's node (default 1; 0 = off). */
@@ -519,6 +521,7 @@ async function main(): Promise<void> {
     breadthAwareSituationSelection: config.breadthAwareSituationSelection,
     narrativeVoicing: config.narrativeVoicing,
     planTargetNodes: config.planTargetNodes,
+    differenceCheck: config.differenceCheck,
     evidenceBudget: config.evidenceBudget,
     contradictFacts: config.contradictFacts,
     seat_tags: resolvedSeatTags,

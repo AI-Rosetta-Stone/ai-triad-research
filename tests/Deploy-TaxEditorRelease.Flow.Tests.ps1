@@ -1942,6 +1942,7 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
             $global:RelCompare.files = @('src/app.ts')
             $sp = Join-Path $global:RelTmp 'resume.json'
             @{ version = 1; sha = $global:RelSha; target = 'Production'; steps = @{ prod = @{ runId = '77'; status = 'Running' } } } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $sp
+            Mock Get-ReleaseRun -ModuleName AITriad { [pscustomobject]@{ id = '77'; status = 'in_progress'; conclusion = $null } }   # t/2393: the recorded run is still going
             $re = & $script:run @{ Resume = $true; StatePath = $sp; Go = $null; ApprovedBy = $null }
             $re.Outcome | Should -Be 'Succeeded'
             Should -Invoke Invoke-ReleaseProdStep -ModuleName AITriad -Times 1 -Exactly
@@ -1951,6 +1952,19 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
             $no.Outcome | Should -Be 'PreconditionFailed'
             $no.Problem | Should -Match '-Go <ref>'
             Should -Invoke Invoke-ReleaseProdStep -ModuleName AITriad -Times 1 -Exactly
+        }
+        It 't/2393: -Resume over a recorded prod run that FINISHED failed stops (names the run and conclusion, points at a fresh -StatePath) and never re-attaches or dispatches' {
+            $global:RelCompare.files = @('src/app.ts')
+            $sp3 = Join-Path $global:RelTmp 'resume3.json'
+            @{ version = 1; sha = $global:RelSha; target = 'Production'; go = @{ ref = "t/2391#4 $($global:RelSha)" }; steps = @{ prod = @{ runId = '88'; status = 'Failed'; result = 'GateRefused: x' } } } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $sp3
+            Mock Get-ReleaseRun -ModuleName AITriad { [pscustomobject]@{ id = '88'; status = 'completed'; conclusion = 'failure' } }
+            $r = & $script:run @{ Resume = $true; StatePath = $sp3; Go = "t/2391#5 $($global:RelSha)"; ApprovedBy = $null }
+            $r.Outcome | Should -Be 'PreconditionFailed'
+            $r.Problem | Should -Match '88'
+            $r.Problem | Should -Match "finished 'failure'"
+            $r.Problem | Should -Match 't/2391#4'
+            $r.Problem | Should -Match 't/2391#5'
+            Should -Invoke Invoke-ReleaseProdStep -ModuleName AITriad -Times 0 -Exactly -Because 'a finished failed run is never re-attached'
         }
     }
 
