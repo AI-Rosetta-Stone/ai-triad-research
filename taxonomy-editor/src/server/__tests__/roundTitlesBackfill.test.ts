@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   classify, applyRoundTitles, onlyRoundTitlesChanged, dryRun, apply, summaryLines, titlesHashOf, assertEntryBindsTitles,
-  type TitlesPlan,
+  LISTED_DETAIL_MAX, type TitlesPlan,
 } from '../storage/roundTitlesBackfill.js';
 import { resolveUsage, makeGenerate, ONE_ATTEMPT } from '../storage/roundTitlesBackfillCli.js';
 import { BackupDir, rollback, sha256, planHashOf } from '../storage/dataMutationCore.js';
@@ -102,6 +102,19 @@ describe('dry run', () => {
     const plan = await dryRun(d);
     expect(plan.entries).toHaveLength(0);
     expect(plan.listed).toEqual([expect.objectContaining({ communityId: 'd1', outcome: 'failed', reason: 'no-usable-title' })]);
+  });
+  it('keeps a scrubbed, capped head of the failed reply in the plan listing, never in the frozen entries or the plan hash', async () => {
+    const s = new Store();
+    s.files.set(KEY('d1'), text(item('d1')));
+    const long = 'x'.repeat(500);
+    const { d } = deps(s, 0.6, () => `{"oops": "AIzaSyA1234567890abcdefghijklmnopqrstuvwxyz ${long}`);
+    const plan = await dryRun(d);
+    const l = plan.listed[0];
+    expect(l.reason).toBe('no-usable-title');
+    expect(l.detail).toMatch(/no usable title in the reply \(head: \{"oops"/);
+    expect(l.detail!.length).toBeLessThanOrEqual(LISTED_DETAIL_MAX);
+    expect(l.detail).not.toContain('AIzaSyA1234567890');
+    expect(plan.planSha256).toBe(planHashOf([])); // an empty plan: the detail is not part of any hash
   });
   it('stops before a call that would pass the cap and lists the rest as not attempted', async () => {
     const s = new Store();
