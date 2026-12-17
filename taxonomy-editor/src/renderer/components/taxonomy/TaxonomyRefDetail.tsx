@@ -1,4 +1,5 @@
 import { useState, useMemo, useCallback } from 'react';
+import { useActiveTabInView } from './useActiveTabInView';
 import { POV_META, povKeyFromNodeId, type PovMetaKey } from '@lib/electron-shared/povMeta';
 import { POV_KEYS } from '@lib/debate/types';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
@@ -156,8 +157,9 @@ function NodeTabBar({ tab, setTab, hasRelated, hasAttributes, isSituation, hasAc
   hasSafInterp: boolean;
   hasSkpInterp: boolean;
 }) {
+  const rowRef = useActiveTabInView<HTMLDivElement>(tab); // t/2506
   return (
-    <div className="node-detail-tabs">
+    <div ref={rowRef} className="node-detail-tabs">
       <button
         className={`node-detail-tab ${tab === 'content' ? 'node-detail-tab-active' : ''}`}
         onClick={() => setTab('content')}

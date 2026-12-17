@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { useState, useEffect, useRef, useCallback, useMemo, type ReactNode } from 'react';
+import { useActiveTabInView } from './useActiveTabInView';
 import { POV_META } from '@lib/electron-shared/povMeta';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { Pov, PovNode, Category, TabId, PovTaxonomyFile, SituationsFile, EdgesFile } from '../../types/taxonomy';
@@ -938,6 +939,7 @@ function TabCountPill({ count, isConflicts }: { count: number; isConflicts?: boo
 // t/4826 (Design spec §2): tabs are filtered and ordered by the active tab group.
 // t/1197: Attributes, Phrases, History and Research show only in the Advanced view.
 function NodeDetailTabBar({ activeTab, setActiveTab, conflictCount, cruxCount, factCount, editHistoryLength, tabGroup, mode }: NodeDetailTabBarProps) {
+  const rowRef = useActiveTabInView<HTMLDivElement>(activeTab); // t/2506
   const tabMeta: Record<NodeDetailTabId, { label: string; count?: number; danger?: boolean }> = {
     steelman: { label: 'Strongest objection' },
     lineage: { label: 'Intellectual Lineage' },
@@ -952,7 +954,7 @@ function NodeDetailTabBar({ activeTab, setActiveTab, conflictCount, cruxCount, f
     history: { label: 'History', count: editHistoryLength },
   };
   return (
-    <div className="node-detail-tabs" role="tablist">
+    <div ref={rowRef} className="node-detail-tabs" role="tablist">
       {visibleTabs(tabGroup, mode).map(id => {
         const meta = tabMeta[id];
         return (
