@@ -282,6 +282,14 @@ describe('LibraryListPage — row interaction', () => {
     expect(screen.getByText('Alpha topic').getAttribute('title')).toBe('Alpha topic');
   });
 
+  it('the one-line title clamp class applies only when config.titleOneLine is set (t/2492#2)', () => {
+    const { unmount } = renderPage();
+    expect(screen.getByText('Alpha topic').classList.contains('lib-title-text-one-line')).toBe(false);
+    unmount();
+    renderPage({ titleOneLine: true });
+    expect(screen.getByText('Alpha topic').classList.contains('lib-title-text-one-line')).toBe(true);
+  });
+
   it('Enter on a focused row opens it', () => {
     const { onOpenMy } = renderPage();
     const rows = screen.getAllByRole('row');
