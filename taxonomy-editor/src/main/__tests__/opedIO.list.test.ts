@@ -114,3 +114,27 @@ describe('listOpEdSets', () => {
     expect(result[0].set_id).toBe('valid');
   });
 });
+
+describe('listOpEdSets — short title fields (t/2544)', () => {
+  it('passes short_title, title_provenance, title_model and the first complete member headline', () => {
+    const set = makeSet('t1', 'https://example.org/a', '2026-08-13T00:00:00.000Z', ['acc', 'saf', 'skp']) as Record<string, unknown> & { opeds: Array<Record<string, unknown>> };
+    set.short_title = 'Short';
+    set.title_provenance = 'ai-drafted';
+    set.title_model = 'm1';
+    set.opeds[0].status = 'failed'; set.opeds[0].headline = 'Failed headline';
+    set.opeds[1].headline = 'First complete';
+    set.opeds[2].headline = 'Second complete';
+    write('oped-t1.json', set);
+    expect(listOpEdSets()[0]).toMatchObject({ short_title: 'Short', title_provenance: 'ai-drafted', title_model: 'm1', headline: 'First complete' });
+  });
+
+  it('omits every new key for an old set, and drops wrongly-typed values', () => {
+    write('oped-old.json', makeSet('old', 'Old topic', '2026-08-13T00:00:00.000Z', ['acc']));
+    const bad = makeSet('bad', 'Bad', '2026-08-12T00:00:00.000Z', ['acc']) as Record<string, unknown>;
+    bad.short_title = 7; bad.title_provenance = 'robot'; bad.title_model = {};
+    write('oped-bad.json', bad);
+    for (const s of listOpEdSets()) {
+      for (const k of ['short_title', 'title_provenance', 'title_model', 'headline']) expect(s).not.toHaveProperty(k);
+    }
+  });
+});
