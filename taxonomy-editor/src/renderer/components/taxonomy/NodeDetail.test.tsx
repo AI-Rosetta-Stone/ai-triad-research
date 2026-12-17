@@ -70,6 +70,7 @@ vi.mock('../../store/preferencesStore', () => ({
 vi.mock('@bridge', () => ({
   api: {
     clipboardWriteText: vi.fn(),
+    getAlignedItems: vi.fn().mockResolvedValue([]), // t/2513: the default Aligned tab fetches on open
     resolveSourceDocument: vi.fn().mockResolvedValue({ available: false, type: null }),
     openExternal: vi.fn(),
     getSourceEvidence: vi.fn().mockResolvedValue({ facts: [], keyPoints: [], formattedBlock: '', nodesCovered: [], totalCandidates: 0 }),
@@ -641,14 +642,16 @@ describe('NodeDetail — Steelman Vulnerability and Intellectual Lineage tabs (t
     vi.clearAllMocks();
   });
 
-  it('Steelman Vulnerability is the default tab in the What group and renders expanded with no disclosure control', () => {
+  it('Strongest objection renders expanded with no disclosure control once selected (Aligned is the default tab, t/2513)', () => {
     render(<NodeDetail pov="acc" node={nodeWithBoth} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    fireEvent.click(screen.getByRole('tab', { name: /strongest objection/i })); // t/2513: Aligned is now the default tab
     expect(screen.getByRole('tab', { name: /strongest objection/i }).className).toContain('node-detail-tab-active');
     expect(screen.getByDisplayValue('A real vulnerability.')).toBeInTheDocument();
   });
 
   it('editing the Steelman Vulnerability textarea writes through updatePovNode', () => {
     render(<NodeDetail pov="acc" node={nodeWithBoth} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    fireEvent.click(screen.getByRole('tab', { name: /strongest objection/i })); // t/2513: Aligned is now the default tab
     const textarea = screen.getByDisplayValue('A real vulnerability.');
     fireEvent.change(textarea, { target: { value: 'An updated vulnerability.' } });
     expect(mockTaxonomyStore.updatePovNode).toHaveBeenCalledWith(
@@ -660,12 +663,14 @@ describe('NodeDetail — Steelman Vulnerability and Intellectual Lineage tabs (t
   it('shows the empty state with an Add Vulnerability affordance when the node has graph_attributes but no vulnerability', () => {
     const nodeWithEmptyAttrs: PovNode = { ...mockNode, graph_attributes: {} as never };
     render(<NodeDetail pov="acc" node={nodeWithEmptyAttrs} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    fireEvent.click(screen.getByRole('tab', { name: /strongest objection/i })); // t/2513: Aligned is now the default tab
     expect(screen.getByText('No steelman analysis yet')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '+ Add Vulnerability' })).toBeInTheDocument();
   });
 
   it('shows the empty state with no Add affordance when the node has no graph_attributes at all', () => {
     render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    fireEvent.click(screen.getByRole('tab', { name: /strongest objection/i })); // t/2513: Aligned is now the default tab
     expect(screen.getByText('No steelman analysis yet')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '+ Add Vulnerability' })).not.toBeInTheDocument();
   });

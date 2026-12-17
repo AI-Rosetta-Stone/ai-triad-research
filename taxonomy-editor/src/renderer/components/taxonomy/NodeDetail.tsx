@@ -2,6 +2,8 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { useState, useEffect, useRef, useCallback, useMemo, type ReactNode } from 'react';
+import { AlignedTab } from './AlignedTab'; // t/2513
+import { useAlignedItems, type AlignedItems } from './useAlignedItems';
 import { POV_META } from '@lib/electron-shared/povMeta';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { Pov, PovNode, Category, TabId, PovTaxonomyFile, SituationsFile, EdgesFile } from '../../types/taxonomy';
@@ -84,12 +86,12 @@ const POV_LABELS: Record<Pov, string> = {
   skeptic: POV_META.skeptic.label,
 };
 
-type NodeDetailTabId = 'steelman' | 'lineage' | 'related' | 'attributes' | 'conflicts' | 'phrases' | 'sources' | 'facts' | 'cruxes' | 'research' | 'history';
+type NodeDetailTabId = 'aligned' | 'steelman' | 'lineage' | 'related' | 'attributes' | 'conflicts' | 'phrases' | 'sources' | 'facts' | 'cruxes' | 'research' | 'history';
 
 // t/4826 (Design spec §2): the What/Why/How filter.
 // t/1197: one Sources tab, under Why (it was in Why and How, and the two counts could disagree).
 const TAB_GROUPS: Record<NodeDetailTabGroup, NodeDetailTabId[]> = {
-  what: ['steelman', 'related', 'attributes'],
+  what: ['aligned', 'steelman', 'related', 'attributes'], // t/2513: Aligned is first and the default
   why: ['lineage', 'sources', 'conflicts', 'cruxes'],
   how: ['facts', 'phrases', 'history', 'research'],
 };
@@ -193,7 +195,8 @@ export function NodeDetail({ pov, node, readOnly: readOnlyProp, onPin, onSimilar
   const [descMode, setDescMode] = useDescriptionMode('formal'); // t/4574 spec §2.4: Advanced defaults to Formal
   const [showDelete, setShowDelete] = useState(false);
   const [isEditing, setIsEditing] = useState(false); // t/4641: description edit state, lifted from DescriptionSection
-  const [activeTab, setActiveTab] = useState<NodeDetailTabId>('steelman');
+  const [activeTab, setActiveTab] = useState<NodeDetailTabId>('aligned'); // t/2513
+  const aligned = useAlignedItems(node.id); // t/2513: fetched when the item opens, so the tab label can carry the cross-camp count
   // t/4919: lazy-seed to the first lineage entry so mount doesn't flash collapsed; the reset
   // effect below (keyed on node.id) re-applies the default on node change without re-forcing
   // it after the user has collapsed/picked a different chip for the current node.
@@ -518,10 +521,13 @@ export function NodeDetail({ pov, node, readOnly: readOnlyProp, onPin, onSimilar
         editHistoryLength={getEditHistoryLength(node)}
         tabGroup={nodeDetailTabGroup}
         mode={nodeDetailMode}
+        alignedCount={aligned.crossCount}
       />
 
       {/* Tab content */}
       <NodeDetailTabContent
+        aligned={aligned}
+        openKnowledgeGraph={() => setActiveTab('related')}
         activeTab={activeTab}
         pov={pov}
         node={node}
@@ -575,6 +581,8 @@ export function NodeDetail({ pov, node, readOnly: readOnlyProp, onPin, onSimilar
 // ── Tab content switch (extracted from NodeDetail for complexity) ──
 
 interface NodeDetailTabContentProps {
+  aligned: AlignedItems;
+  openKnowledgeGraph: () => void;
   activeTab: NodeDetailTabId;
   pov: Pov;
   node: PovNode;
@@ -607,6 +615,7 @@ interface NodeDetailTabContentProps {
 function NodeDetailTabContent(props: NodeDetailTabContentProps) {
   const { activeTab, pov, node, readOnly, err, update, updatePovNode, runAttributeFilter, showAttributeInfo, expandedLineage, setExpandedLineage, selectedEdge, relatedSplitPct, handleSplitMouseDown, splitContainerRef, selectedFact, setSelectedFact, sourceDoc, sourceDocLoading, factSplitPct, handleFactSplitMouseDown, factSplitRef, researchText, setResearchText, researchCopied, handleResearchCopy, researchTextareaRef } = props;
   const content: Record<NodeDetailTabId, () => ReactNode> = {
+    aligned: () => <AlignedTab nodeId={node.id} nodeLabel={node.label} pov={pov} aligned={props.aligned} onOpenKnowledgeGraph={props.openKnowledgeGraph} />,
     steelman: () => <NodeDetailSteelmanTab node={node} readOnly={readOnly} update={update} />,
     lineage: () => <NodeDetailLineageTab node={node} expandedLineage={expandedLineage} setExpandedLineage={setExpandedLineage} showAttributeInfo={showAttributeInfo} />,
     related: () => <NodeDetailRelatedTab selectedEdge={selectedEdge} relatedSplitPct={relatedSplitPct} handleSplitMouseDown={handleSplitMouseDown} splitContainerRef={splitContainerRef} />,
@@ -927,6 +936,8 @@ interface NodeDetailTabBarProps {
   editHistoryLength: number | undefined;
   tabGroup: NodeDetailTabGroup;
   mode: 'simple' | 'advanced';
+  /** t/2513: cross-camp rows once loaded; null until then (the label shows no count). */
+  alignedCount: number | null;
 }
 
 /** Count pill (t/4574 spec §2.5) — neutral grey, except Conflicts above 0, which is red-tinted. */
@@ -937,8 +948,9 @@ function TabCountPill({ count, isConflicts }: { count: number; isConflicts?: boo
 
 // t/4826 (Design spec §2): tabs are filtered and ordered by the active tab group.
 // t/1197: Attributes, Phrases, History and Research show only in the Advanced view.
-function NodeDetailTabBar({ activeTab, setActiveTab, conflictCount, cruxCount, factCount, editHistoryLength, tabGroup, mode }: NodeDetailTabBarProps) {
+function NodeDetailTabBar({ activeTab, setActiveTab, conflictCount, cruxCount, factCount, editHistoryLength, tabGroup, mode, alignedCount }: NodeDetailTabBarProps) {
   const tabMeta: Record<NodeDetailTabId, { label: string; count?: number; danger?: boolean }> = {
+    aligned: { label: 'Aligned', count: alignedCount ?? undefined },
     steelman: { label: 'Strongest objection' },
     lineage: { label: 'Intellectual Lineage' },
     related: { label: 'Related' },
