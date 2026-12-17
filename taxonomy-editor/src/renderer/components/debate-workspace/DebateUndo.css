@@ -1,7 +1,7 @@
 /* t/2472: the delete-undo toast and the notices after Undo and Restore original. Fixed above the composer; tokens only. */
 .debate-undo-toast {
-  position: fixed; left: 50%; bottom: calc(var(--sp-6, 24px) + 96px); transform: translateX(-50%); z-index: 1100;
-  display: flex; align-items: center; gap: var(--sp-3); max-width: calc(100vw - 2 * var(--sp-4));
+  position: fixed; left: var(--sp-4); right: var(--sp-4); margin-inline: auto; width: fit-content; bottom: calc(var(--sp-6, 24px) + 96px); z-index: 1100;
+  display: flex; align-items: center; gap: var(--sp-3); max-width: calc(100vw - 2 * var(--sp-4)); box-sizing: border-box;
   padding: var(--sp-2) var(--sp-4); border: 1px solid var(--border-color); border-radius: var(--radius-md);
   background: var(--bg-primary); color: var(--text-primary); box-shadow: var(--shadow-2); font-size: var(--text-sm);
 }
