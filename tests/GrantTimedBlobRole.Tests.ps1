@@ -58,6 +58,21 @@ Describe 'Grant-TimedBlobRole.ps1' {
         }
     }
 
+    Context 'standing roles are never touched (Second Opinion, #7766)' {
+        It 'refuses to start when the sign-in already holds this role at this scope, or when the read-back is unknown' {
+            { Assert-NoStandingGrant -RowsBefore 1 -RoleName 'Storage Blob Data Reader' -ContainerName staging-community } | Should -Throw '*standing assignment*'
+            { Assert-NoStandingGrant -RowsBefore $null -RoleName 'Storage Blob Data Reader' -ContainerName staging-community } | Should -Throw '*cannot read*'
+            { Assert-NoStandingGrant -RowsBefore 0 -RoleName 'Storage Blob Data Reader' -ContainerName staging-community } | Should -Not -Throw
+        }
+
+        It 'the main block calls the guard BEFORE it creates anything, and GRANTED names the container and prints the by-hand removal command' {
+            $t = Get-Content -LiteralPath $script:ScriptPath -Raw
+            $t.IndexOf('Assert-NoStandingGrant -RowsBefore $rowsBefore') | Should -BeLessThan $t.IndexOf("'role', 'assignment', 'create'")
+            $t | Should -Match 'GRANTED \{0\} on container \{1\}'
+            $t | Should -Match 'remove it by hand: az role assignment delete'
+        }
+    }
+
     Context 'live only after a capability probe' {
         It 'a Reader probe is a list of the container, and its failure means not live' {
             function Invoke-GrantAz { param([string[]] $AzArgs) [pscustomobject]@{ ExitCode = 1; Out = @() } }

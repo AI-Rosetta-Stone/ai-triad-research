@@ -20,6 +20,15 @@ of this script) only for a Contributor (the guard refuses any other container fo
 The assignment is set as "made" BEFORE the create, so a create that errors after it exists is still removed. The stop file ends
 the window early (the runner's 'done'); the cap ends it otherwise.
 
+STANDING ROLES ARE NEVER TOUCHED (Second Opinion, #7766): `az role assignment delete --assignee --role --scope` removes EVERY matching
+assignment, so if the sign-in already holds this role at this scope the create is a no-op and the removal would delete the
+standing one. The script therefore REFUSES TO START when the read-back for this role at this scope is not known to be zero.
+
+WHAT THE WINDOW DEPENDS ON: the `finally` covers a normal exit, an error and Ctrl+C. It does NOT cover a closed terminal, a killed
+shell or a power loss (the shape of t/2244#28), so GRANTED prints the exact removal command to run by hand. The removal loop has no
+attempt limit by design: an EXPIRED az login makes it spin until someone signs in again; the person who ran the script (DeployAzure)
+watches it and checks the role list at the cap time.
+
 Never keep a path in $p in a script that calls Invoke-Pester (t/2231). No blob is read or written except the Contributor probe.
 Run from a normal terminal, no transcript.
 #>
@@ -60,6 +69,13 @@ function Get-RowsAtScope {
     $r = Invoke-GrantAz @('role', 'assignment', 'list', '--assignee', $UserId, '--scope', $Scope, '--query', '[].[roleDefinitionName,scope]', '-o', 'tsv')
     if ($r.ExitCode -ne 0) { return $null }
     return @($r.Out | Where-Object { $_ -and $_ -like "$RoleName*/containers/$ContainerName" }).Count
+}
+
+function Assert-NoStandingGrant {
+    # Refuse to start unless the count of THIS role at THIS scope is known to be zero (a standing assignment would be deleted later).
+    param($RowsBefore, [string] $RoleName, [string] $ContainerName)
+    if ($null -eq $RowsBefore) { throw "cannot read the current assignments of '$RoleName' at container '$ContainerName': refusing to start" }
+    if ($RowsBefore -ne 0) { throw "the sign-in already holds '$RoleName' at container '$ContainerName' ($RowsBefore): a standing assignment, which the removal would delete; refusing to start" }
 }
 
 function Remove-GrantUntilGone {
@@ -117,14 +133,17 @@ if ($MyInvocation.InvocationName -ne '.') {
     $scope = "/subscriptions/$sub/resourceGroups/$ResourceGroup/providers/Microsoft.Storage/storageAccounts/$Account/blobServices/default/containers/$Container"
     if ($StopFile -and (Test-Path -LiteralPath $StopFile)) { Remove-Item -LiteralPath $StopFile -Force }
     $before = @((Invoke-GrantAz @('role', 'assignment', 'list', '--assignee', $me, '--all', '--query', '[].name', '-o', 'tsv')).Out | Where-Object { $_ }).Count
-    Write-Host "BEFORE total roles: $before rows of this role at scope: $(Get-RowsAtScope -Scope $scope -UserId $me -ContainerName $Container -RoleName $Role)"
+    $rowsBefore = Get-RowsAtScope -Scope $scope -UserId $me -ContainerName $Container -RoleName $Role
+    Write-Host "BEFORE total roles: $before rows of this role at scope: $rowsBefore"
+    Assert-NoStandingGrant -RowsBefore $rowsBefore -RoleName $Role -ContainerName $Container
     $made = $false
     try {
         $made = $true   # before the create: a create that errors after it exists must still be removed
         $c = Invoke-GrantAz @('role', 'assignment', 'create', '--assignee-object-id', $me, '--assignee-principal-type', 'User', '--role', $Role, '--scope', $scope, '-o', 'none')
         if ($c.ExitCode -ne 0) { throw 'grant create returned non-zero' }
         $start = Get-Date
-        Write-Host ("GRANTED {0} {1:HH:mm:ss} cap {2} min" -f $Role, $start, $MaxMinutes)
+        Write-Host ("GRANTED {0} on container {1} {2:HH:mm:ss} cap {3} min" -f $Role, $Container, $start, $MaxMinutes)
+        Write-Host "IF THIS WINDOW DIES (closed terminal, killed shell), remove it by hand: az role assignment delete --assignee $me --role '$Role' --scope $scope"
         if (Wait-GrantLive -RoleName $Role -AccountName $Account -ContainerName $Container -WaitMinutes $ProbeWaitMinutes) {
             Write-Host ("LIVE (capability probe passed) {0:HH:mm:ss}" -f (Get-Date))
         }
