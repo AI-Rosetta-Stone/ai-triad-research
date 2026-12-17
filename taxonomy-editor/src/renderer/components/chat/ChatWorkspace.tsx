@@ -255,7 +255,9 @@ function ExportButton({ chat }: { chat: { topic: string; mode: ChatMode; pover: 
       await api.exportChatToFile(
         chat.transcript,
         format,
-        { title: chat.topic, mode: chat.mode as 'brainstorm' | 'inform' | 'decide', pov: chat.pover as 'accelerationist' | 'safetyist' | 'skeptic' },
+        { title: chat.topic, mode: chat.mode as 'brainstorm' | 'inform' | 'decide', pov: chat.pover as 'accelerationist' | 'safetyist' | 'skeptic',
+          // t/2502: the desktop PDF turns taxonomy references into links under this base (main WARNs once when it is absent).
+          baseUrl: useTaxonomyStore.getState().communityServerUrl || undefined },
       );
     } catch (err) {
       getGlobalRecorder()?.record({

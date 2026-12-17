@@ -38,13 +38,14 @@ vi.mock('../../hooks/useChatStore', () => ({
   },
 }));
 
+const mockTaxonomyState: { communityServerUrl: string } = { communityServerUrl: '' };
 vi.mock('../../hooks/useTaxonomyStore', () => ({
-  useTaxonomyStore: () => ({
+  useTaxonomyStore: Object.assign(() => ({
     accelerationist: { nodes: [] },
     safetyist: { nodes: [] },
     skeptic: { nodes: [] },
     situations: { nodes: [] },
-  }),
+  }), { getState: () => mockTaxonomyState }),
 }));
 
 vi.mock('../../hooks/useAuthStatus', () => ({
@@ -347,8 +348,28 @@ describe('ChatWorkspace', () => {
       expect(mockExportChatToFile).toHaveBeenCalledWith(
         transcript,
         'markdown',
-        { title: 'AI Safety', mode: 'brainstorm', pov: 'accelerationist' },
+        { title: 'AI Safety', mode: 'brainstorm', pov: 'accelerationist', baseUrl: undefined },
       );
+    });
+
+    it('sends the communityServerUrl setting as baseUrl so desktop PDF references become links (t/2502)', async () => {
+      mockTaxonomyState.communityServerUrl = 'https://hosted.example';
+      try {
+        const transcript = [
+          { id: 'm1', speaker: 'accelerationist', content: 'Hello', taxonomy_refs: [], timestamp: '2026-01-01T00:00:00Z' },
+        ];
+        mockChatStoreState = { activeChat: makeChat({ transcript }) };
+        render(<ChatWorkspace />);
+        await userEvent.click(screen.getByRole('button', { name: 'Export chat' }));
+        await userEvent.click(screen.getByRole('menuitem', { name: 'PDF' }));
+        expect(mockExportChatToFile).toHaveBeenCalledWith(
+          transcript,
+          'pdf',
+          { title: 'AI Safety', mode: 'brainstorm', pov: 'accelerationist', baseUrl: 'https://hosted.example' },
+        );
+      } finally {
+        mockTaxonomyState.communityServerUrl = '';
+      }
     });
 
     it('closes menu on Escape and returns focus to button', async () => {
