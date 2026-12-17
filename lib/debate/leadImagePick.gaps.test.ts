@@ -59,7 +59,7 @@ describe('the warn text of a failed search', () => {
     const warn = vi.fn();
     const failing: LeadImageFetch = async () => ({ ok: false, reason: 'ssrf-blocked' });
     await pickAndStoreLeadImage({ fetch: failing, store, now: NOW, warn }, { debateId: 'd1', title: TITLE });
-    expect(warn).toHaveBeenLastCalledWith('Lead image: the search failed (ssrf-blocked)');
+    expect(warn).toHaveBeenLastCalledWith(`Lead image: the search failed (ssrf-blocked, ${OPENVERSE_HOST})`);
     await pickAndStoreLeadImage({ fetch: fetchOf(raw(), 'https://evil.example/v1/images/'), store, now: NOW, warn }, { debateId: 'd1', title: TITLE });
     expect(warn).toHaveBeenLastCalledWith(`Lead image: the search ended on evil.example, not ${OPENVERSE_HOST}`);
   });
