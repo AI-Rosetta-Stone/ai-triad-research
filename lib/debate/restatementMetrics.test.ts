@@ -3,7 +3,7 @@
 
 // t/2345: the restatement measure (a port of Comp-Linguist's dup.py): crude and stipulated, pinned rule by rule.
 import { describe, it, expect } from 'vitest';
-import { restatementMetrics, restatementSentences, RESTATEMENT_COSINE } from './restatementMetrics.js';
+import { restatementMetrics, restatementPairs, restatementSentences, RESTATEMENT_COSINE } from './restatementMetrics.js';
 
 const S1 = 'An independent body with the power to stop the clock protects every camp from rushed deployment.';
 const entry = (speaker: string, content: string, type = 'statement') => ({ speaker, type, content });
@@ -51,5 +51,51 @@ describe('restatementMetrics', () => {
   });
   it('an empty transcript is zero', () => {
     expect(restatementMetrics([])).toEqual({ sentences: 0, pairs: 0, unattributedPairs: 0, cross_camp_restatement_rate: 0, unattributed_restatement_rate: 0 });
+  });
+});
+
+// Comp-Linguist's cheap improvement (p/183#283): the refined measure, still an indicator only. The default measure must not move.
+describe('the refined measure (t/2345, p/183#283)', () => {
+  const later = 'Every camp is protected from rushed deployment by an independent body that can stop the clock.';
+
+  it('the default is unchanged: the same pair counts with refined off', () => {
+    expect(restatementMetrics([entry('safetyist', S1), entry('skeptic', later)]).pairs).toBe(1);
+    expect(restatementMetrics([entry('safetyist', S1), entry('skeptic', later)], { refined: false }).pairs).toBe(1);
+    expect(restatementMetrics([entry('safetyist', S1), entry('skeptic', later)], { refined: true }).pairs).toBe(1);
+  });
+
+  it('does not split a sentence after a citation abbreviation, in refined mode only', () => {
+    const text = 'The court in Authors Guild v. Anthropic held that training on novels needs a licence from every holder. Second sentence here has enough words to count.';
+    expect(restatementSentences(text)).toHaveLength(3);
+    expect(restatementSentences(text, true)).toHaveLength(2);
+    expect(restatementSentences(text, true)[0]).toContain('Authors Guild v. Anthropic held');
+  });
+
+  it('skips a close pair whose sentences share a number, a web address or a case citation (two camps citing the same source are not restating)', () => {
+    const a = 'Independent audits found 47 of the 52 planted flaws in the 2024 trial of the review body.';
+    const b = 'The review body audit in the 2024 trial found 47 of the 52 planted flaws that were hidden.';
+    expect(restatementMetrics([entry('safetyist', a), entry('skeptic', b)]).pairs).toBe(1);
+    expect(restatementMetrics([entry('safetyist', a), entry('skeptic', b)], { refined: true }).pairs).toBe(0);
+    const c1 = 'Licensing every training set follows Authors Guild v. Anthropic and protects every working author fully.';
+    const c2 = 'Under Authors Guild v. Anthropic every working author is protected when training sets are licensed fully.';
+    expect(restatementMetrics([entry('safetyist', c1), entry('skeptic', c2)]).pairs).toBe(1);
+    expect(restatementMetrics([entry('safetyist', c1), entry('skeptic', c2)], { refined: true }).pairs).toBe(0);
+  });
+
+  it('skips a close pair when exactly one side carries a negation (an opposite claim sharing words), keeps it when both or neither do', () => {
+    const yes = 'This design is a stronger lock against rushed deployment than any current review period offers.';
+    const no = 'This design is not a stronger lock against rushed deployment than any current review period offers.';
+    expect(restatementMetrics([entry('safetyist', yes), entry('skeptic', no)]).pairs).toBe(1);
+    expect(restatementMetrics([entry('safetyist', yes), entry('skeptic', no)], { refined: true }).pairs).toBe(0);
+    expect(restatementMetrics([entry('safetyist', no), entry('skeptic', no)], { refined: true }).pairs).toBe(1);   // both sides negated: kept
+    expect(restatementMetrics([entry('safetyist', yes), entry('skeptic', yes)], { refined: true }).pairs).toBe(1);
+  });
+
+  it('restatementPairs lists the pairs behind the rate, in the same refined or default mode', () => {
+    const pairs = restatementPairs([entry('safetyist', S1), entry('skeptic', later)]);
+    expect(pairs).toHaveLength(1);
+    expect(pairs[0]).toMatchObject({ earlier: S1, later, earlierCamp: 'safetyist', laterCamp: 'skeptic' });
+    expect(pairs[0].cosine).toBeGreaterThanOrEqual(RESTATEMENT_COSINE);
+    expect(restatementPairs([entry('safetyist', S1), entry('skeptic', later)], { refined: true })).toHaveLength(1);
   });
 });
