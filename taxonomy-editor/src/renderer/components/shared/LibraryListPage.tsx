@@ -420,7 +420,7 @@ function ActionsCellButtons<TMy extends { id: string }, TCommunity extends { id:
         extraItems={config.extraExportMenuItems?.(row, variant) ?? []}
       />
       {variant === 'my' && (submitsToCommunity
-        ? <SubmitToCommunityControl row={row} variant="row" />
+        ? <SubmitToCommunityControl row={row} variant="row" canSubmit={config.canSubmitToCommunity as ((row: unknown) => boolean) | undefined} />
         : (
           <button type="button" className="lib-action-btn" onClick={() => { void config.onShare(row as TMy); toast('Share link copied'); }}>
             Share
@@ -899,7 +899,7 @@ function PhoneActionsMenu<TMy extends { id: string }, TCommunity extends { id: s
             Export
           </button>
           {listView === 'my' && (submitsToCommunity
-            ? <SubmitToCommunityControl row={row} variant="menu" onDone={close} />
+            ? <SubmitToCommunityControl row={row} variant="menu" onDone={close} canSubmit={config.canSubmitToCommunity as ((row: unknown) => boolean) | undefined} />
             : (
               <button
                 type="button"

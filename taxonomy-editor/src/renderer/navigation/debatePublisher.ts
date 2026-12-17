@@ -11,6 +11,7 @@ import { useDebateStore } from '../hooks/useDebateStore';
 import { useFeatureFlagStore } from '../hooks/useFeatureFlags';
 import { useTaxonomyStore } from '../hooks/useTaxonomyStore';
 import { isSessionAnonymous } from '../bridge/sessionAnonymity';
+import { isCommunityDebate, isAlreadyCommunityError, ALREADY_COMMUNITY_MESSAGE } from '../lib/isCommunityDebate';
 import { registerPlacePublisher, type PlacePublisher } from './shareProvider';
 
 const REASON_SIGN_IN = 'Sign in to share this.';
@@ -41,6 +42,7 @@ async function publishDebate(debateId: string): Promise<string> {
       type: 'system.error', component: 'location-bar', level: 'error', message: 'Failed to submit debate to community',
       error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
     });
+    if (isAlreadyCommunityError(err)) throw new Error(ALREADY_COMMUNITY_MESSAGE);
     const raw = (err as Error).message ?? '';
     throw new Error(raw.replace(/^(Error:\s*)+/i, '').replace(/^Error invoking remote method '[^']+': /i, '') || 'Unknown error');
   }
@@ -52,6 +54,7 @@ registerPlacePublisher('debate', (place): PlacePublisher | null => {
   return {
     label: 'Share with Community',
     unavailableReason: () => unavailableReason(debateId),
+    fromCommunity: () => { const a = useDebateStore.getState().activeDebate; return !!a && a.id === debateId && isCommunityDebate(a); },
     publish: () => publishDebate(debateId),
   };
 });

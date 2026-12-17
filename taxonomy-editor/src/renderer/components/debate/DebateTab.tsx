@@ -48,6 +48,7 @@ import { loadDocument } from '../../utils/loadDocument';
 import { HomeExampleBar } from './HomeExampleBar';
 import './DebateTab.css';
 import { absolutePageAddress } from '../../lib/siteAddress';
+import { isCommunityDebate, isAlreadyCommunityError, ALREADY_COMMUNITY_MESSAGE } from '../../lib/isCommunityDebate'; // t/2467
 
 /** t/4563 starter-chip prefill; t/831 adds the source debate's audience for 'Debate this question'. */
 type DebatePrefill = { topic: string; povers?: readonly SpeakerId[]; audience?: DebateAudience; sourceType?: 'document' | 'url' };
@@ -971,7 +972,7 @@ function DebateDetailSummary({
         message: 'Failed to share debate to community',
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = isAlreadyCommunityError(err) ? ALREADY_COMMUNITY_MESSAGE : err instanceof Error ? err.message : String(err);
       setShareStatus(`Failed: ${msg}`);
       setTimeout(() => setShareStatus(null), 4000);
     }
@@ -1011,9 +1012,11 @@ function DebateDetailSummary({
             Calibration
           </button>
         )}
-        <button className="btn" onClick={handleShare} disabled={!!shareStatus}>
-          {shareStatus || 'Share to Community'}
-        </button>
+        {!isCommunityDebate(debate) && (
+          <button className="btn" onClick={handleShare} disabled={!!shareStatus}>
+            {shareStatus || 'Share to Community'}
+          </button>
+        )}
         {exportStatus && <span className="debate-detail-export-status">{exportStatus}</span>}
       </div>
 
