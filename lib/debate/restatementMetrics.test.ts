@@ -41,6 +41,14 @@ describe('restatementMetrics', () => {
     expect(restatementMetrics([entry('moderator', S1), entry('skeptic', later)]).pairs).toBe(0);
     expect(restatementMetrics([entry('safetyist', S1, 'fact-check'), entry('skeptic', later)]).pairs).toBe(0);
   });
+  it('skips the answers to the difference check (metadata.difference_check), which restate by design (t/2346)', () => {
+    const later = 'Every camp is protected from rushed deployment by an independent body that can stop the clock.';
+    const tagged = { ...entry('skeptic', later), metadata: { difference_check: true } };
+    expect(restatementMetrics([entry('safetyist', S1), tagged]).sentences).toBe(1);
+    expect(restatementMetrics([entry('safetyist', S1), tagged]).pairs).toBe(0);
+    // the same entry untagged still counts
+    expect(restatementMetrics([entry('safetyist', S1), entry('skeptic', later)]).pairs).toBe(1);
+  });
   it('an empty transcript is zero', () => {
     expect(restatementMetrics([])).toEqual({ sentences: 0, pairs: 0, unattributedPairs: 0, cross_camp_restatement_rate: 0, unattributed_restatement_rate: 0 });
   });

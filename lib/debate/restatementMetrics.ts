@@ -22,7 +22,8 @@ const STOP = new Set('the a an of to and in is are be that this it as for on wit
 const CAMP_NAMES = Object.keys(POVER_INFO).filter(id => id !== 'user').join('|');
 const ATTRIBUTION = new RegExp(`(${CAMP_NAMES})|\\b(already|as .{0,30} (said|noted|argued)|agree)`, 'i');
 
-export interface RestatementEntry { speaker: string; type: string; content?: string }
+/** `metadata.difference_check` marks an answer to the difference-check question (t/2346): it restates by design, so the measure skips it (Comp-Linguist p/183#252). */
+export interface RestatementEntry { speaker: string; type: string; content?: string; metadata?: Record<string, unknown> }
 export interface RestatementMetrics {
   sentences: number;
   pairs: number;
@@ -57,7 +58,7 @@ interface Sent { turn: number; camp: string; text: string; prev: string; v: Map<
 export function restatementMetrics(transcript: readonly RestatementEntry[]): RestatementMetrics {
   const all: Sent[] = [];
   transcript.forEach((e, turn) => {
-    if ((e.type !== 'statement' && e.type !== 'opening') || NON_CAMP.has(e.speaker) || !e.content) return;
+    if ((e.type !== 'statement' && e.type !== 'opening') || NON_CAMP.has(e.speaker) || !e.content || e.metadata?.difference_check === true) return;
     const ss = restatementSentences(e.content);
     ss.forEach((text, k) => all.push({ turn, camp: e.speaker, text, prev: k > 0 ? ss[k - 1] : '', v: vec(text) }));
   });
