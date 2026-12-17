@@ -72,5 +72,6 @@ Active UX specs in `docs/ux/`. Design owns these; coding agents reference them d
 | `multi-topic-site.md` | Several topics on one site (D-158): the topic chip (1280) and rail tile (390), the switcher, what a person keeps across topics, the unknown-topic page, and three options for the root page for the PI to decide (t/2181) |
 | `debate-statement-readability.md` | Debate statements: model-written paragraphs, render-time fallback for old one-block statements, reading typography (15 px, 75ch, 0.8em gap), restrained two-line initial; mocks in `mocks/` (human ask, t2.png) |
 | `debate-round-headings.md` | Debate: a left-aligned `Round N: Title` heading above each round's first statement in Brief and Transcript (one level below the phase hairline), none when a debate has no stored titles, outline target and scroll-spy move to the heading, scroll anchor held when titles arrive (t/2336, draft 1) |
+| `new-topic-flow.md` | New Topic flow (steps 1-5), Topic Home, topic switcher, unsourced mark and the 175-node list, camp palette; mocks in `mocks/new-topic/` (t/1990, t/1947) |
 | `design-system.md` | Design system reference (living document) |
 | `remote-ollama.md` | Remote Ollama: server URL field and Test, live-model picker states, debate/op-ed warning (t/1518, t/1511) |
