@@ -12,6 +12,9 @@ import { getConfig as getRuntimeConfig } from '../runtimeConfig.js';
 
 export type TierLevel = 'platform' | 'byok' | 'anonymous' | 'free';
 
+/** Tier names that can be assigned via role records (not system-assigned like 'anonymous' or 'free'). */
+export const ASSIGNABLE_TIER_NAMES = ['platform', 'byok'] as const;
+
 export interface TierLimits {
   requestsPerMinute: number;
   tokensPerDay: number;
