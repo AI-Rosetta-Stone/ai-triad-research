@@ -13,11 +13,12 @@
 
 import { api } from '@bridge';
 import { registerShareProvider, type ShareProvider } from '../../navigation/shareProvider';
+import { absolutePageAddress } from '../../lib/siteAddress';
 
 const sharedUrlBySetId = new Map<string, string>();
 
 function shareUrl(shareId: string): string {
-  return new URL(`/share/oped/${encodeURIComponent(shareId)}`, window.location.origin).href;
+  return absolutePageAddress(`/share/oped/${encodeURIComponent(shareId)}`);
 }
 
 registerShareProvider('opeds', (place): ShareProvider | null => {

@@ -96,6 +96,11 @@ export function siteAddress(topic: string | null, path: string, settings: SiteAd
   return prefixed(topic, settings) ? `/t/${topic}${path}` : path;
 }
 
+/** t/2177 S2-3: the ABSOLUTE form of `pageAddress`, for a link that leaves the page (copied, shared, opened in a window). The one place the client reads `location.origin`. */
+export function absolutePageAddress(path: string): string {
+  return `${window.location.origin}${pageAddress(path)}`;
+}
+
 /** The address of `path` for the topic this page was loaded under (t/2177 S2): what every renderer request is built with. A path that is not site-relative (an absolute URL) is returned unchanged. */
 export function pageAddress(path: string): string {
   return path.startsWith('/') && !path.startsWith('//') ? siteAddress(pageTopic(), path) : path;

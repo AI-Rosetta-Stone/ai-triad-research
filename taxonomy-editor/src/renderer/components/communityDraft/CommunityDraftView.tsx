@@ -17,6 +17,7 @@ import {
   droppedText, formatExpiry, noticeText, submitFailureText,
 } from './draftCopy';
 import './CommunityDraftView.css';
+import { pageAddress } from '../../lib/siteAddress';
 
 /** The draft id in `/community/draft/<id>`, or null. The server decides whether it is a real id (404 either way). */
 export function draftIdFromPath(pathname: string): string | null {
@@ -50,7 +51,7 @@ function readProjection(p: Record<string, unknown>) {
 
 /** t/929: the server sends a signed-in visitor back to this exact page (it rebuilds the target from the validated id). */
 function signInHref(provider: string, draftId: string): string {
-  return `/api/auth/fresh-login/${provider}?return=${encodeURIComponent(`/community/draft/${draftId}`)}`;
+  return pageAddress(`/api/auth/fresh-login/${provider}?return=${encodeURIComponent(`/community/draft/${draftId}`)}`);
 }
 
 function SignIn({ draftId }: { draftId: string }) {

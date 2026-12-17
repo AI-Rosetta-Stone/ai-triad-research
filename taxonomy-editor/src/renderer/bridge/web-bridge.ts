@@ -24,7 +24,7 @@ import { resilientFetch, categorizeEndpoint, registerConnectionPoolProvider, typ
 import { nextStepsForStatus } from './httpErrorSteps'; import { computeEmbeddingsChunked } from './embeddingsBatch';
 import { runChatStream, chatStreamBus } from './chatStream';
 import { checkAnonymousSessionForModelSelection } from './anonymousSessionCheck'; import { withClientBuild } from './clientBuild';
-import { pageAddress } from '../lib/siteAddress'; // t/678
+import { absolutePageAddress, pageAddress } from '../lib/siteAddress'; // t/678
 import { runOpEdCreate, cancelActiveOpEdRun, opedProgressBus } from './opedStream';
 import { readByokKeys, maskByokKey } from './byokKeys'; import { anonMintOutcome, anonSessionUnavailableResponse, type AnonMintOutcome } from './anonSession'; // t/467
 import { pickBrowserDocument, extractDocumentText } from './webDocumentUpload'; import { snapshotOrSignIn } from './sourceAccess'; // t/276, t/678
@@ -44,7 +44,7 @@ function openAppWindow(hash: string): void {
   if (isMobilePlatform()) {
     window.location.hash = hash;
   } else {
-    window.open(`${location.origin}${pageAddress('/')}#${hash}`, '_blank');
+    window.open(`${absolutePageAddress('/')}#${hash}`, '_blank');
   }
 }
 
@@ -1309,7 +1309,7 @@ const rawApi: AppAPI = {
     if (isDiagnosticsInline()) { window.dispatchEvent(new CustomEvent('open-diagnostics-drawer')); return 'inline'; }
     // t/4648: mobile's in-place hash nav has no separate window either — report 'inline' too.
     if (isMobilePlatform()) { window.location.hash = 'diagnostics-window'; return 'inline'; }
-    diagWindowRef = window.open(`${location.origin}${pageAddress('/')}#diagnostics-window`, 'aitriad-diagnostics');
+    diagWindowRef = window.open(`${absolutePageAddress('/')}#diagnostics-window`, 'aitriad-diagnostics');
     return 'popout';
   },
   setZoomFactor: () => false, // t/163: no page-zoom API on web (see types.ts)
@@ -1456,7 +1456,7 @@ const rawApi: AppAPI = {
   getErrorDetail: (id) => get(`/api/admin/errors/${encodeURIComponent(id)}`),
 
   // Deep-link URL — web builds use the current origin
-  getWebAppUrl: () => Promise.resolve(window.location.origin),
+  getWebAppUrl: () => Promise.resolve(absolutePageAddress('/')),
 
   // Admin Review (HTTP to server)
   adminReviewConfigured: () => Promise.resolve(true),

@@ -29,6 +29,7 @@ import { replaceCurrentView } from '../../navigation';
 import './opedShareProvider'; // t/4786: side-effect registration for the location-bar ⧉ button
 import { PovShortLegend } from '../shared/PovShortLegend';
 import './OpEdTab.css';
+import { absolutePageAddress } from '../../lib/siteAddress';
 
 // LibraryListPage requires `{ id: string }`; OpEdSetSummary's own key is `set_id`. Adapter, not
 // a new domain type — every field beyond `id` is still the real OpEdSetSummary.
@@ -185,7 +186,7 @@ function ShareOpEdControl({ setId, source = 'my' }: { setId: string; source?: 'm
     setState({ status: 'working' });
     try {
       const { shareId } = isCommunity ? await api.shareCommunityOpEd(setId) : await api.shareOpEdSet(setId);
-      const url = new URL(`/share/oped/${encodeURIComponent(shareId)}`, window.location.origin).href;
+      const url = absolutePageAddress(`/share/oped/${encodeURIComponent(shareId)}`);
       await copy(url);
     } catch (err) {
       getGlobalRecorder()?.record({

@@ -6,6 +6,7 @@
 // baseline (ticket instruction: extract rather than raise the baseline).
 
 import type { OverflowMenuEntry } from '../shared/OverflowMenu';
+import { absolutePageAddress } from '../../lib/siteAddress';
 
 export interface MoveTarget {
   label: string;
@@ -21,7 +22,7 @@ export interface RelocatedMenuItems {
 
 /** Builds the public share link for a node (t/4574 — "the real link builder", not just the id). */
 function buildNodePublicLink(nodeId: string): string {
-  return `${window.location.origin}/share/pov/${nodeId}`;
+  return absolutePageAddress(`/share/pov/${nodeId}`);
 }
 
 /** The four t/4559/t/4574 relocated items (Search taxonomy, BDI grounding, Copy link, Find

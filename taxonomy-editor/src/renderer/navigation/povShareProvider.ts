@@ -10,13 +10,14 @@
 
 import { publicPovSharePath } from '../utils/shareLinks';
 import { registerShareProvider, type ShareProvider } from './shareProvider';
+import { absolutePageAddress } from '../lib/siteAddress';
 
 const POV_NODE_ID = /^(acc|saf|skp)-/;
 
 registerShareProvider('taxonomy', (place): ShareProvider | null => {
   const nodeId = place.placeKey.slice(place.placeKey.indexOf(':') + 1);
   if (!nodeId || nodeId === 'none' || !POV_NODE_ID.test(nodeId)) return null;
-  const url = `${window.location.origin}${publicPovSharePath(nodeId)}`;
+  const url = absolutePageAddress(publicPovSharePath(nodeId));
   return {
     label: 'Copy public link',
     needsConfirm: false,

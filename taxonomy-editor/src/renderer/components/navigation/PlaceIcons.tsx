@@ -15,7 +15,7 @@ import type { WindowAction } from '../../navigation/placeActions';
 import type { PlacePublisher } from '../../navigation/shareProvider';
 import { useCopyWithFeedback } from '../../hooks/useCopyWithFeedback';
 import './PlaceIcons.css';
-import { pageAddress } from '../../lib/siteAddress';
+import { absolutePageAddress } from '../../lib/siteAddress';
 
 type IconComponent = ComponentType<{ 'aria-hidden'?: boolean | 'true' | 'false'; className?: string }>;
 
@@ -44,7 +44,7 @@ export const DisabledShareIcon = ({ reason }: { reason: string }) => <DisabledPl
 /** Share for a place that has no provider but an address worth copying (a library, Home, a community debate): copies `origin + path`. */
 export function AddressShareButton({ place, label }: { place: PlaceInfo; label: string }) {
   const { copied, failed, copy } = useCopyWithFeedback();
-  const url = `${window.location.origin}${place.path}`;
+  const url = absolutePageAddress(place.path);
   useEffect(() => { if (copied) postNavNotice('Link copied'); }, [copied]);
   return (
     <>
@@ -98,7 +98,7 @@ export function NewWindowIcon({ place, action, desktop }: { place: PlaceInfo; ac
   if (action.kind === 'disabled') return <DisabledPlaceIcon Icon={ExternalLink} name={name} reason={action.reason} className="nav-locbar-newwin" />;
   const open = () => {
     if (action.kind === 'item') openPlaceInNewWindow(action.place);
-    else window.open(`${window.location.origin}${pageAddress(place.path)}`, '_blank', 'noopener');
+    else window.open(absolutePageAddress(place.path), '_blank', 'noopener');
   };
   return (
     <button type="button" className="nav-locbar-btn nav-locbar-place-icon nav-locbar-newwin" onClick={open} aria-label={name} title={name}>
