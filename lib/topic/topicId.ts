@@ -20,6 +20,12 @@ import { TOPIC_ID, hasReservedDeviceName } from './schema.js';
  */
 export const RESERVED_TOPIC_IDS: readonly string[] = Object.freeze(['t', 'api', 'share', 'public', 'auth', 'health', 'readyz', 'assets', 'static', 'constructor', 'prototype']);
 
+/**
+ * The events wire's site-wide marker (t/2177 S3-2, Platform Architect p/494#47): a message for every topic rather than one. It is defined here ONCE, and the renderer's
+ * event socket and the server both import it. It can never be a topic id: `isTopicId('*')` is false (topicId.test.ts pins that), so no topic can collide with it.
+ */
+export const SITE_WIDE_TOPIC = '*';
+
 const ID_CODE = 'topic_id_invalid';
 const KEY_CODE = 'topic_key_part_invalid';
 

@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { ActionableError } from '../debate/errors.js';
-import { RESERVED_TOPIC_IDS, assertTopicId, isTopicId, topicKey } from './topicId.js';
+import { RESERVED_TOPIC_IDS, SITE_WIDE_TOPIC, assertTopicId, isTopicId, topicKey } from './topicId.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 interface Vector { name: string; manifest: { topic?: { id?: unknown } }; valid: boolean; errorPath?: string }
@@ -117,5 +117,16 @@ describe('topicKey', () => {
   it('a part that is not a string is refused', () => {
     expect(() => topicKey('ai-policy', 7 as unknown as string)).toThrow(ActionableError);
     expect(() => topicKey('ai-policy', undefined as unknown as string)).toThrow(ActionableError);
+  });
+});
+
+describe('SITE_WIDE_TOPIC (t/2177 S3-2)', () => {
+  it('is the one string "*", exported from both entries, and is never a topic id', async () => {
+    expect(SITE_WIDE_TOPIC).toBe('*');
+    expect(isTopicId(SITE_WIDE_TOPIC)).toBe(false);
+    expect(() => assertTopicId(SITE_WIDE_TOPIC)).toThrow(expect.objectContaining({ code: 'topic_id_invalid' }));
+    expect(RESERVED_TOPIC_IDS).not.toContain(SITE_WIDE_TOPIC);
+    expect((await import('./browser.js')).SITE_WIDE_TOPIC).toBe(SITE_WIDE_TOPIC);
+    expect((await import('./index.js')).SITE_WIDE_TOPIC).toBe(SITE_WIDE_TOPIC);
   });
 });
