@@ -63,6 +63,7 @@ function AlignedRowView({ nodeId, row, taxNodeMap }: RowProps) {
               aria-controls={cardOpen ? a.regionId : undefined}
               aria-label={`Open node: ${row.label} (${row.id})`}
               onClick={a.toggle}
+              onKeyDown={e => { if (e.key === 'Escape' && cardOpen) { e.stopPropagation(); setCardOpen(false); } }} /* Esc closes the card from the Label too (focus stays on it) */
             >{row.label}</button>
           )}
           <span className="aligned-sub">{campLabel(row.pov)} · {row.category}</span>
@@ -77,6 +78,7 @@ function AlignedRowView({ nodeId, row, taxNodeMap }: RowProps) {
               aria-expanded={howOpen}
               aria-controls={howOpen ? howId : undefined}
               onClick={() => setHowOpen(o => !o)}
+              onKeyDown={e => { if (e.key === 'Escape' && howOpen) { e.stopPropagation(); setHowOpen(false); } }}
             >How<span className="aligned-chevron" aria-hidden="true">{howOpen ? '▴' : '▾'}</span></button>
           )}
         </td>

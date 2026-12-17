@@ -54,6 +54,23 @@ describe('AlignedTab (t/2513)', () => {
     expect(document.activeElement).toBe(btn);
   });
 
+  it('Esc on the Label or the How button closes what it opened and keeps focus there (live keyboard walk, Design p/25#1249)', () => {
+    show(items([row({})]));
+    const label = screen.getByRole('button', { name: /Open node: Evaluate before release/ });
+    label.focus();
+    fireEvent.click(label);
+    fireEvent.keyDown(label, { key: 'Escape' });
+    expect(screen.queryByTestId('card')).toBeNull();
+    expect(document.activeElement).toBe(label);
+    const how = screen.getByRole('button', { name: /^How/ });
+    how.focus();
+    fireEvent.click(how);
+    expect(how.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.keyDown(how, { key: 'Escape' });
+    expect(how.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(how);
+  });
+
   it('the ID cell opens the same card as a mouse convenience (not a button)', () => {
     show(items([row({})]));
     fireEvent.click(screen.getByText('saf-beliefs-002', { selector: 'td' }));
