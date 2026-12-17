@@ -73,3 +73,34 @@ Describe 'camp facts from the manifest (t/1973 slice 26)' -Tag 'unit' {
         }
     }
 }
+
+Describe 'Camp-coloured console lines (t/2424)' {
+    BeforeEach {
+        Mock Get-TopicNodePrefixMap -ModuleName AITriad {
+            @{ PovByGlob = [ordered]@{}; PrefixByPov = @{}; CampKeys = @('red'); CampPrefixes = @('rd')
+               Camps = @([pscustomobject]@{ Key = 'red'; Prefix = 'rd'; Label = 'Red Camp'; ShortLabel = 'Rd'; Color = '#ff0000'; Glyph = 'g'; PersonaPath = 'p/red.json'; TaxonomyFile = 'red.json' }) }
+        }
+    }
+    It 'Format-TopicCampText: a camp key gets its manifest colour and ends in the reset' {
+        InModuleScope AITriad {
+            $line = Format-TopicCampText -Key 'red' -Text '  [round] red: hello'
+            $line | Should -BeExactly ($PSStyle.Foreground.FromRgb(255, 0, 0) + '  [round] red: hello' + $PSStyle.Reset)
+        }
+    }
+    It 'Format-TopicCampText: a key that is no camp is dark grey and ends in the reset' {
+        InModuleScope AITriad {
+            $line = Format-TopicCampText -Key 'moderator' -Text '  [round] moderator: hi'
+            $line | Should -BeExactly ($PSStyle.Foreground.BrightBlack + '  [round] moderator: hi' + $PSStyle.Reset)
+        }
+    }
+    It 'Write-FscMemberLine: a member of a camp is in the camp colour, one with no pov is white, each ending in the reset' {
+        $script:Heads = [System.Collections.Generic.List[string]]::new()
+        Mock Write-Host -ModuleName AITriad { if ($PesterBoundParameters.ContainsKey('NoNewline')) { $script:Heads.Add([string]$Object) } }
+        $members = @([pscustomobject]@{ pov = 'red'; id = 'rd-1'; label = 'One' }, [pscustomobject]@{ pov = $null; id = 'x-2'; label = 'Two' })
+        InModuleScope AITriad -Parameters @{ m = $members } { param($m) Write-FscMemberLine -Members $m }
+        $script:Heads.Count | Should -Be 2
+        $esc = [string][char]27
+        $script:Heads[0] | Should -BeExactly ("$esc[38;2;255;0;0m      [red]$esc[0m")
+        $script:Heads[1] | Should -BeExactly ("$esc[37m      []$esc[0m")
+    }
+}

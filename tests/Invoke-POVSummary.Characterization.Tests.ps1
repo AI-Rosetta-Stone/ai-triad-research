@@ -310,7 +310,9 @@ BeforeAll {
         # (an absent one would add a path-bearing WARN to the golden), so it serves the built-in AI maps (Get-TopicNodePrefixMap has its own tests).
         Mock Get-TopicNodePrefixMap -ModuleName AITriad {
             @{ PovByGlob = [ordered]@{ 'acc-*' = 'accelerationist'; 'saf-*' = 'safetyist'; 'skp-*' = 'skeptic'; 'sit-*' = 'situations' }
-               PrefixByPov = @{ accelerationist = 'acc-'; safetyist = 'saf-'; skeptic = 'skp-' } }
+               PrefixByPov = @{ accelerationist = 'acc-'; safetyist = 'saf-'; skeptic = 'skp-' }
+               # t/2424: the console camp headings read their colour from the camp facts (Get-TopicCampAnsi); fixed colours keep the goldens stable.
+               Camps = @([pscustomobject]@{ Key = 'accelerationist'; Color = '#22c55e' }, [pscustomobject]@{ Key = 'safetyist'; Color = '#ef4444' }, [pscustomobject]@{ Key = 'skeptic'; Color = '#eab308' }) }
         }
         Mock Get-SourcesDir   -ModuleName AITriad { Join-Path $script:RootFixture 'sources' }
         Mock Get-SummariesDir -ModuleName AITriad { Join-Path $script:RootFixture 'summaries' }
