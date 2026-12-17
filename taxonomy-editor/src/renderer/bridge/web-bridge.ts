@@ -29,6 +29,7 @@ import { runOpEdCreate, cancelActiveOpEdRun, opedProgressBus } from './opedStrea
 import { readByokKeys, maskByokKey } from './byokKeys'; import { anonMintOutcome, anonSessionUnavailableResponse, type AnonMintOutcome } from './anonSession'; // t/467
 import { pickBrowserDocument, extractDocumentText } from './webDocumentUpload'; import { snapshotOrSignIn } from './sourceAccess'; // t/276, t/678
 import { onQuotaMilestone } from '../hooks/useQuotaWarning'; import { shareChatRest, unshareChatRest } from './chatShare'; import { pacedAi, noteAiRpmHeaders } from './aiPacer'; // t/4922, t/972
+import { fetchAlignedItems } from './alignedItems'; // t/2513
 export { getResilienceState, subscribeResilience, resetResilience } from './resilience';
 export type { ResilienceStatus, CircuitState, ThrottleState, EndpointCategory } from './resilience';
 
@@ -733,6 +734,7 @@ const rawApi: AppAPI = {
       error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } })),
   loadLineageInfo: () => get<Record<string, unknown>>('/api/lineage-info'),
   loadEdges: () => get('/api/edges?include=rationale'), // t/2949: load the FULL set (rationale) so a whole-file save can't drop it; server strips by default
+  getAlignedItems: (nodeId) => fetchAlignedItems(nodeId, get), // t/2513
   getEdgeDetail: (index) => get(`/api/edges/${index}`),
   updateEdgeStatus: (index, status) => put('/api/edges/status', { index, status }),
   swapEdgeDirection: (index) => put('/api/edges/swap', { index }),

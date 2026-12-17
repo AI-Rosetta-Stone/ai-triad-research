@@ -24,6 +24,10 @@ import type { SourceReference as _SourceReference, SourceCardMeta as _SourceCard
  * `accept` carries only what a person supplies: the exact proposal they were shown, their name and their reason.
  * Who is authenticated is never the renderer's to say; the host sets that (TL t/4031#2, adjustment 3).
  */
+/** t/2513 (t/2509): one row of the Aligned tab, defined once in lib/taxonomy/aligned.ts (Shared Lib, t/2510); `score` is the edge confidence as stored (the UI formats it). */
+export type { AlignedRow } from '../../../../lib/taxonomy/aligned';
+import type { AlignedRow } from '../../../../lib/taxonomy/aligned';
+
 export interface RefreshModelsRequest {
   dryRun?: boolean;
   accept?: Pick<RefreshAccept, 'proposal' | 'approvedBy' | 'reason'>;
@@ -466,6 +470,8 @@ export interface AppAPI {
   logNodeDeletion: (entry: NodeDeleteLogEntry) => Promise<void>;
   loadLineageInfo: () => Promise<Record<string, unknown>>;
   loadEdges: () => Promise<unknown>;
+  /** t/2513: the other items this BDI item agrees with (approved cross-camp SUPPORTS edges), cross-camp first then a capped same-camp group. [] when none or the id is unknown. */
+  getAlignedItems: (nodeId: string) => Promise<AlignedRow[]>;
   getEdgeDetail: (index: number) => Promise<unknown>;
   updateEdgeStatus: (index: number, status: string) => Promise<unknown>;
   swapEdgeDirection: (index: number) => Promise<unknown>;
