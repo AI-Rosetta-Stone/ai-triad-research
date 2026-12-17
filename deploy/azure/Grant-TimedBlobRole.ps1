@@ -1,0 +1,135 @@
+<#
+.SYNOPSIS
+Time-boxed, named role grant on ONE blob container of the prod storage account (PI D-34), with a capability probe before it is
+reported live and a removal that is verified, never assumed. Replaces the ad-hoc grantwin.py (t/2244#28, t/2291#58).
+
+.DESCRIPTION
+Why this exists (two incidents, 2026-12-16/17):
+ * t/2244#28: a tolerated delete failure (network error) left a prod Reader live 1h40 past its cap. REMOVAL is therefore a
+   loop: delete, then read the container scope back; it ends only when the read-back is KNOWN to be zero. A failed or unknown
+   read-back is "not zero", and the loop keeps trying.
+ * t/2291#58: a Contributor was reported live after a LIST (a read) and the runner's first write was refused 7 of 7, because
+   RBAC had not propagated. LIVE is therefore reported only after a CAPABILITY PROBE passes: a Reader grant lists the container;
+   a Contributor grant writes a tiny probe blob under `_grantwin-probe/` and deletes it (one non-current version stays for the
+   account's 30-day soft-delete window; nothing else is touched). The wait is capped at -ProbeWaitMinutes (default 5); on
+   timeout it prints PROBE-TIMEOUT and does NOT report live.
+
+Roles: Storage Blob Data Reader, or Storage Blob Data Contributor, on `community` only for a Contributor (the guard refuses any
+other container for a write role). The principal is always the signed-in user; the grant is created at the container scope only.
+The assignment is set as "made" BEFORE the create, so a create that errors after it exists is still removed. The stop file ends
+the window early (the runner's 'done'); the cap ends it otherwise.
+
+Never keep a path in $p in a script that calls Invoke-Pester (t/2231). No blob is read or written except the Contributor probe.
+Run from a normal terminal, no transcript.
+#>
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)] [string] $Container,
+    [Parameter(Mandatory)] [ValidateSet('Storage Blob Data Reader', 'Storage Blob Data Contributor')] [string] $Role,
+    [int] $MaxMinutes = 60,
+    [string] $StopFile = '',
+    [int] $ProbeWaitMinutes = 5,
+    [string] $Account = 'staitriadkvwl3nywge4iw',
+    [string] $ResourceGroup = 'ai-triad'
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+# The only seam the tests replace: one az call, returning ExitCode and the stdout lines.
+function Invoke-GrantAz {
+    param([string[]] $AzArgs)
+    $out = & az @AzArgs --only-show-errors 2>$null
+    return [pscustomobject]@{ ExitCode = $LASTEXITCODE; Out = @($out) }
+}
+
+function Get-RowsAtScope {
+    # Returns the number of assignments for the signed-in user AT the container scope, or $null when it cannot be read.
+    param([string] $Scope, [string] $UserId, [string] $ContainerName)
+    $r = Invoke-GrantAz @('role', 'assignment', 'list', '--assignee', $UserId, '--scope', $Scope, '--query', '[].scope', '-o', 'tsv')
+    if ($r.ExitCode -ne 0) { return $null }
+    return @($r.Out | Where-Object { $_ -and $_ -like "*/containers/$ContainerName" }).Count
+}
+
+function Remove-GrantUntilGone {
+    # Delete, then verify. Unknown read-back counts as NOT gone. Returns the attempts made.
+    param([string] $Scope, [string] $UserId, [string] $RoleName, [string] $ContainerName, [scriptblock] $Sleep = { param($s) Start-Sleep -Seconds $s }, [int] $MaxAttempts = 0)
+    $attempt = 0
+    while ($true) {
+        $attempt++
+        $null = Invoke-GrantAz @('role', 'assignment', 'delete', '--assignee', $UserId, '--role', $RoleName, '--scope', $Scope)
+        $n = Get-RowsAtScope -Scope $Scope -UserId $UserId -ContainerName $ContainerName
+        Write-Host ("REMOVE attempt {0} {1:HH:mm:ss} rows at scope: {2}" -f $attempt, (Get-Date), $(if ($null -eq $n) { 'unknown' } else { $n }))
+        if ($n -eq 0) { return $attempt }
+        if ($MaxAttempts -gt 0 -and $attempt -ge $MaxAttempts) { throw "grant still present or unreadable after $attempt attempts" }
+        & $Sleep ([Math]::Min(60, 5 * $attempt))
+    }
+}
+
+function Test-GrantCapability {
+    # One probe attempt. Reader: list one blob. Contributor: PUT then DELETE a probe blob in memory over REST.
+    param([string] $RoleName, [string] $AccountName, [string] $ContainerName)
+    if ($RoleName -eq 'Storage Blob Data Reader') {
+        $r = Invoke-GrantAz @('storage', 'blob', 'list', '--account-name', $AccountName, '--container-name', $ContainerName, '--auth-mode', 'login', '--num-results', '1', '--query', '[].name', '-o', 'none')
+        return ($r.ExitCode -eq 0)
+    }
+    $t = Invoke-GrantAz @('account', 'get-access-token', '--resource', 'https://storage.azure.com/', '--query', 'accessToken', '-o', 'tsv')
+    if ($t.ExitCode -ne 0 -or -not $t.Out) { return $false }
+    $headers = @{ Authorization = "Bearer $($t.Out[0])"; 'x-ms-version' = '2023-11-03' }
+    $uri = "https://$AccountName.blob.core.windows.net/$ContainerName/_grantwin-probe/$([guid]::NewGuid()).txt"
+    try {
+        $put = Invoke-WebRequest -Uri $uri -Method Put -Headers ($headers + @{ 'x-ms-blob-type' = 'BlockBlob' }) -Body 'probe' -SkipHttpErrorCheck
+        if ([int]$put.StatusCode -ne 201) { return $false }
+        $del = Invoke-WebRequest -Uri $uri -Method Delete -Headers $headers -SkipHttpErrorCheck
+        return ([int]$del.StatusCode -eq 202)
+    }
+    catch { return $false }
+}
+
+function Wait-GrantLive {
+    # Retries the probe every 10 s up to $WaitMinutes. Returns $true only when a probe passed.
+    param([string] $RoleName, [string] $AccountName, [string] $ContainerName, [int] $WaitMinutes, [scriptblock] $Sleep = { param($s) Start-Sleep -Seconds $s })
+    $deadline = (Get-Date).AddMinutes($WaitMinutes)
+    do {
+        if (Test-GrantCapability -RoleName $RoleName -AccountName $AccountName -ContainerName $ContainerName) { return $true }
+        & $Sleep 10
+    } while ((Get-Date) -lt $deadline)
+    return $false
+}
+
+if ($MyInvocation.InvocationName -ne '.') {
+    if ($Role -eq 'Storage Blob Data Contributor' -and $Container -ne 'community') { throw 'a write grant is allowed on the community container only' }
+    if ($Container -match '[^a-z0-9-]') { throw 'container name is not a plain container name' }
+    $sub = (Invoke-GrantAz @('account', 'show', '--query', 'id', '-o', 'tsv')).Out[0]
+    $me = (Invoke-GrantAz @('ad', 'signed-in-user', 'show', '--query', 'id', '-o', 'tsv')).Out[0]
+    if (-not $sub -or -not $me) { throw 'could not resolve the subscription or the signed-in user' }
+    $scope = "/subscriptions/$sub/resourceGroups/$ResourceGroup/providers/Microsoft.Storage/storageAccounts/$Account/blobServices/default/containers/$Container"
+    if ($StopFile -and (Test-Path -LiteralPath $StopFile)) { Remove-Item -LiteralPath $StopFile -Force }
+    $before = @((Invoke-GrantAz @('role', 'assignment', 'list', '--assignee', $me, '--all', '--query', '[].name', '-o', 'tsv')).Out | Where-Object { $_ }).Count
+    Write-Host "BEFORE total roles: $before rows at scope: $(Get-RowsAtScope -Scope $scope -UserId $me -ContainerName $Container)"
+    $made = $false
+    try {
+        $made = $true   # before the create: a create that errors after it exists must still be removed
+        $c = Invoke-GrantAz @('role', 'assignment', 'create', '--assignee-object-id', $me, '--assignee-principal-type', 'User', '--role', $Role, '--scope', $scope, '-o', 'none')
+        if ($c.ExitCode -ne 0) { throw 'grant create returned non-zero' }
+        $start = Get-Date
+        Write-Host ("GRANTED {0} {1:HH:mm:ss} cap {2} min" -f $Role, $start, $MaxMinutes)
+        if (Wait-GrantLive -RoleName $Role -AccountName $Account -ContainerName $Container -WaitMinutes $ProbeWaitMinutes) {
+            Write-Host ("LIVE (capability probe passed) {0:HH:mm:ss}" -f (Get-Date))
+        }
+        else {
+            Write-Host ("PROBE-TIMEOUT after {0} min: NOT reported live; the grant stays until the stop file or the cap" -f $ProbeWaitMinutes)
+        }
+        while (((Get-Date) - $start).TotalMinutes -lt $MaxMinutes) {
+            if ($StopFile -and (Test-Path -LiteralPath $StopFile)) { Write-Host ("stop file seen {0:HH:mm:ss}" -f (Get-Date)); break }
+            Start-Sleep -Seconds 10
+        }
+    }
+    finally {
+        if ($made) {
+            $null = Remove-GrantUntilGone -Scope $scope -UserId $me -RoleName $Role -ContainerName $Container
+            $after = @((Invoke-GrantAz @('role', 'assignment', 'list', '--assignee', $me, '--all', '--query', '[].name', '-o', 'tsv')).Out | Where-Object { $_ }).Count
+            Write-Host ("GRANT REMOVED {0:HH:mm:ss} AFTER total roles: {1}" -f (Get-Date), $after)
+        }
+    }
+}
