@@ -76,3 +76,14 @@ export function deriveStatementRelations(moves: readonly (string | MoveLike)[], 
   }
   return out.length > 0 ? out : undefined;
 }
+
+/**
+ * {@link deriveStatementRelations} for the turn pipeline (t/2436): the relations are derived on every statement (the data is cheap and always wanted), but a statement
+ * whose moves drop several relations logs ONE line, not one per relation, so a debate with all the options off does not flood the console.
+ */
+export function relationsWithOneWarn(moves: readonly (string | MoveLike)[], validRefs: ReadonlySet<string> | undefined, log: Warn = message => console.warn(`[pipeline] ${message}`)): StatementRelation[] | undefined {
+  const dropped: string[] = [];
+  const relations = deriveStatementRelations(moves, validRefs, message => dropped.push(message));
+  if (dropped.length > 0) log(dropped.length === 1 ? dropped[0] : `${dropped[0]} (and ${dropped.length - 1} more relation${dropped.length === 2 ? '' : 's'} dropped on this statement)`);
+  return relations;
+}
