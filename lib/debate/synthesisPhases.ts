@@ -232,6 +232,11 @@ function linkStatementsWhenLabelled(data: Record<string, unknown>, input: Synthe
   if (entries.length > 0) linkPositionsToStatements(data.areas_of_disagreement, entries, warn);
 }
 
+/** t/2430: check each crux's `shared_condition` when Phase 1 was asked for it (option on AND labelled); otherwise remove one the model sent anyway. */
+function checkSharedConditions(data: Record<string, unknown>, input: SynthesisInput, labelled: boolean, warn?: SynthesisWarnFn): void {
+  validateSharedConditions(data.cruxes, input.transcriptEntries ?? [], !!input.sharedCondition && labelled, warn);
+}
+
 /**
  * Run the 3-phase synthesis pipeline: Extract → Map → Evaluate.
  * Pure orchestration — no DebateEngine coupling.
@@ -301,7 +306,7 @@ export async function runSynthesisPhases(
   linkDisagreementRefs(data, warn); // t/1155: before the split, which needs the question objects
   splitUnresolvedQuestions(data);
   linkStatementsWhenLabelled(data, input, warn);
-  validateSharedConditions(data.cruxes, input.transcriptEntries ?? [], !!input.sharedCondition && labelled, warn); // t/2430
+  checkSharedConditions(data, input, labelled, warn); // t/2430
   noteRecoveredPhase(degradedPhases, extractData, 'extract');
 
   if (maxPhase === 1) {

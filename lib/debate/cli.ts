@@ -133,6 +133,11 @@ interface ParsedArgs {
   resumePath?: string;
 }
 
+/** t/2430: the saved debate says the double-crux option was on (a helper, so `main`'s complexity budget does not grow). */
+function sharedConditionSummary(config: { sharedCondition?: boolean }): { sharedCondition?: true } {
+  return config.sharedCondition ? { sharedCondition: true } : {};
+}
+
 function parseArgs(): ParsedArgs {
   const args = process.argv.slice(2);
 
@@ -624,7 +629,7 @@ async function main(): Promise<void> {
       responseLength: config.responseLength ?? 'medium',
       ...(config.temperature != null ? { temperature: config.temperature } : {}),
       ...evidenceConfigFields(config), // t/2331: the saved debate says which budget it used
-      ...(config.sharedCondition ? { sharedCondition: true } : {}), // t/2430
+      ...sharedConditionSummary(config), // t/2430
       ...(config.useAdaptiveStaging ? { adaptiveStaging: true, pacing: config.pacing ?? 'moderate' } : { adaptiveStaging: false, rounds: config.rounds ?? 3 }),
     },
   };
