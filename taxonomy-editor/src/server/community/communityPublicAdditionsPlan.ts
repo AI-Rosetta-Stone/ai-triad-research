@@ -23,6 +23,7 @@ import type { StorageBackend } from '../storage/storageBackend.js';
 import { withSanitizeBudget } from '../security/contentSanitizer.js';
 import { stripSensitiveKeys } from './community.js';
 import { projectDebatePublicAdditions, PUBLIC_ADDITION_KEYS, type PublishedIds } from './debatePublicAdditions.js';
+import { communityDebateIdFromFile } from './debateItemFile.js';
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -110,7 +111,7 @@ export async function planPublicAdditionsBackfill(
   const debatesDir = opts.debatesDir ?? 'community/debates';
   const { byOriginal, unreadable: unreadableSubmissions } = await loadSources(backend, opts.submissionsDir ?? 'community/_submissions');
   const items: PublicAdditionsPlanItem[] = [];
-  const ids = (await backend.listDirectory(debatesDir)).map(n => /^debate-(.+)\.json$/.exec(path.basename(n))?.[1]).filter((x): x is string => !!x).sort();
+  const ids = (await backend.listDirectory(debatesDir)).map(n => communityDebateIdFromFile(n)).filter((x): x is string => !!x).sort();
   for (const id of ids) {
     const stored = await readJson(backend, path.join(debatesDir, `debate-${id}.json`));
     if (stored === null) continue; // listed then gone
