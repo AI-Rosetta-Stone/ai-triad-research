@@ -170,9 +170,9 @@ Describe 'Opposing key points with the document as subject are kept; a camp-voic
             $v.Text | Should -BeExactly $w20
         }
     }
-    It 't/2407: a document-assertion first sentence plus a later deictic or camp-voice bridge sentence is TRIMMED, not dropped (CL wrong drops seen-unseen #0 and letter-ai-lab-ceos #15)' {
+    It 't/2407: a stance-verb sentence with the document as subject plus a later camp-voice or deictic bridge sentence is TRIMMED, not dropped' {
         InModuleScope AITriad {
-            $a = 'The author warns that judges should resist strict liability schemes because they require them to feign omniscience about the unseen. The document argues that iterative engineering and markets are better suited to reveal the consequences of AI than a single institutional verdict.'
+            $a = 'The document argues against strict liability schemes because they require judges to feign omniscience about the unseen, and it holds that iterative engineering and markets reveal the consequences of AI better than a single institutional verdict.'
             $t0 = "$a This directly opposes the safetyist intention to use strict liability as a tool for ensuring human control."
             $v0 = Get-CampBridgeVerdict -Text $t0 -Stance 'opposed'
             $v0.Action | Should -Be 'Trim'
@@ -183,6 +183,20 @@ Describe 'Opposing key points with the document as subject are kept; a camp-voic
             $v15.Action | Should -Be 'Trim'
             $v15.Text | Should -Not -Match 'From an accelerationist'
             $v15.Text | Should -BeLike 'The document sharply opposes*'
+        }
+    }
+    It 't/2407 (CL read of #7769): a descriptive document sentence (notes, highlights, acknowledges, warns that, argues that) is NOT a stance, so it cannot justify a trim' {
+        InModuleScope AITriad {
+            foreach ($t in 'The document notes that judges should resist strict liability schemes because they require them to feign omniscience about the unseen consequences of AI.',
+                           'The document highlights that iterative engineering and markets are better suited to reveal the consequences of AI than a single institutional verdict could ever be.',
+                           'The author warns that judges should resist strict liability schemes because they require them to feign omniscience about the unseen consequences of AI.',
+                           'The document argues that iterative engineering and markets are better suited to reveal the consequences of AI than a single institutional verdict could ever be.') {
+                Test-CampBridgeDocAssertionSentence -Sentence $t | Should -BeFalse -Because $t
+                (Get-CampBridgeVerdict -Text "$t This directly opposes the safetyist intention to use strict liability." -Stance 'opposed').Action | Should -Be 'Drop' -Because $t
+            }
+            foreach ($t in 'The document rejects strict liability.', 'The author sharply disputes the premise.', 'The report critiques the proposal.', 'The study warns against this approach.', 'The essay dismisses those concerns.', 'The text argues against the plan.') {
+                Test-CampBridgeDocAssertionSentence -Sentence $t | Should -BeTrue -Because $t
+            }
         }
     }
     It 't/2407: the broadened trim gate still needs an OPPOSING stance, a document-subject sentence and 20 words left; the bridge sentence alone, or any other stance, is dropped as before' {
@@ -205,7 +219,7 @@ Describe 'Opposing key points with the document as subject are kept; a camp-voic
     }
     It 't/2407 (Quality): a sentence that says implicit does not count as the document-assertion sentence' {
         InModuleScope AITriad {
-            $a = 'The document implicitly treats strict liability as a tool of control that judges should resist because it requires them to feign omniscience about the unseen consequences of new technology.'
+            $a = 'The document implicitly rejects strict liability as a tool of control that judges should resist because it requires them to feign omniscience about the unseen consequences of new technology.'
             $t = "$a This directly opposes the safetyist intention to use strict liability."
             (Get-CampBridgeVerdict -Text $t -Stance 'opposed').Action | Should -Be 'Drop'
             $explicit = ($a -replace 'implicitly ', '') + ' This directly opposes the safetyist intention to use strict liability.'
@@ -215,7 +229,7 @@ Describe 'Opposing key points with the document as subject are kept; a camp-voic
     It 't/2407 (Quality): "The text of the bill ..." is not a document-subject sentence (subject plus "of")' {
         InModuleScope AITriad {
             Test-CampBridgeDocAssertionSentence -Sentence 'The text of the bill runs to two hundred pages and covers every sector.' | Should -BeFalse
-            Test-CampBridgeDocAssertionSentence -Sentence 'The text argues that strict liability is the wrong tool.' | Should -BeTrue
+            Test-CampBridgeDocAssertionSentence -Sentence 'The text argues against strict liability as the wrong tool.' | Should -BeTrue
         }
     }
     It 'the three bridge forms are dropped, for any stance' {

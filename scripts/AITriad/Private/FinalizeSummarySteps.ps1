@@ -594,12 +594,14 @@ function Test-CampBridgeDocSubjectSentence {
 function Test-CampBridgeDocAssertionSentence {
     <#
     .SYNOPSIS
-        True when a sentence has the document as its grammatical subject (document, author(s), report, paper, text, article, study, essay, piece; optional "The") and does not say "implicit" (t/2407).
-        A key point's clean sentences of this kind are what justify TRIMMING a camp-voice sentence off an opposing point instead of dropping the whole point.
+        True when a sentence has the DOCUMENT as grammatical subject of a STANCE verb against something (t/2407, CL read of #7769), and does not say "implicit".
+        Subject: document, author(s), report, paper, text, article, study, essay, piece (optional "The"; not "... of"). Verb (optional adverb before it): oppose, reject, dispute,
+        challenge, critique, criticize, contradict, undermine, rebut, counter, dismiss, argue against, warn against. "The document notes/highlights/acknowledges/argues that ..." asserts
+        nothing against the camp, so it does not qualify. A key point's clean sentences of this kind are what justify TRIMMING a camp-voice sentence off an opposing point.
     #>
     param([string]$Sentence)
     if ($Sentence -match '(?i)\bimplicit') { return $false }
-    return [regex]::IsMatch($Sentence, '(?i)^\s*(the\s+)?(document|author|authors|report|paper|text|article|study|essay|piece)\b(?!\s+of\b)')
+    return [regex]::IsMatch($Sentence, '(?i)^\s*(the\s+)?(document|author|authors|report|paper|text|article|study|essay|piece)\b(?!\s+of\b)\s+((\w+ly)\s+)?(oppos|reject|disput|challeng|critiqu|criticiz|contradict|undermin|rebut|counter|dismiss|argu\w*\s+against|warn\w*\s+against)')
 }
 
 function Split-CampBridgeSentence {
