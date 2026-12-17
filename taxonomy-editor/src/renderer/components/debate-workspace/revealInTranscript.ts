@@ -16,8 +16,9 @@ import './revealInTranscript.css';
 
 export const HIGHLIGHT_NAME = 'debate-reveal';
 export const SCROLL_DISMISS_PX = 400;
-const SETTLE_QUIET_MS = 150;
-const SETTLE_MAX_MS = 400;
+/** A scroll within this long of a wheel, touch drag or scroll key is the reader's own. */
+const GESTURE_MS = 1200;
+const SCROLL_KEYS = new Set(['PageDown', 'PageUp', 'ArrowDown', 'ArrowUp', 'Home', 'End', ' ']);
 const LIVE_ID = 'debate-reveal-live';
 export const NOT_FOUND = 'The exact passage was not found; showing the whole statement.';
 export const NOT_FOUND_IN_VIEW = 'The exact passage was not found in this view; showing the whole statement.';
@@ -98,29 +99,31 @@ function announcement(label: string, marked: boolean, found: boolean, passage: s
   return passage && !found ? `Showing statement ${label}. The exact passage was not found.` : `Showing statement ${label}`;
 }
 
-/** Dismissal: Esc, a click, a scroll of 400px from where the landing scroll settled, the card leaving the page. Returns the dismiss function. */
+/** Dismissal: Esc, a click, the reader's own scroll of 400px (from where it began), the card leaving the page. Returns the dismiss function. */
 function armDismissal(el: HTMLElement, note: HTMLElement | null): () => void {
   const scroller = el.closest<HTMLElement>('.debate-scroll-content');
-  let baseline = scroller?.scrollTop ?? 0;
-  let settled = false;
-  let quiet: number | undefined;
-  // The landing scroll must not dismiss: scroll is measured from where it settles.
-  const maxTimer = window.setTimeout(() => { settled = true; baseline = scroller?.scrollTop ?? 0; }, SETTLE_MAX_MS);
-  const onScroll = () => {
-    if (!scroller) return;
-    if (!settled) {
-      baseline = scroller.scrollTop;
-      window.clearTimeout(quiet);
-      quiet = window.setTimeout(() => { settled = true; }, SETTLE_QUIET_MS);
-    } else if (Math.abs(scroller.scrollTop - baseline) > SCROLL_DISMISS_PX) dismiss();
+  // Only the reader's scroll counts: the landing scroll, however long it takes, and any later scroll the app makes (a view switch laying out) never do.
+  // A wheel, a touch drag or a scroll key marks a gesture; the distance is measured from where the gesture began.
+  let gestureAt = -Infinity;
+  let baseline = 0;
+  const gesture = () => {
+    const now = performance.now();
+    if (now - gestureAt > GESTURE_MS) baseline = scroller?.scrollTop ?? 0;
+    gestureAt = now;
   };
-  const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') dismiss(); };
+  const onScroll = () => {
+    if (scroller && performance.now() - gestureAt <= GESTURE_MS && Math.abs(scroller.scrollTop - baseline) > SCROLL_DISMISS_PX) dismiss();
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') dismiss();
+    else if (SCROLL_KEYS.has(e.key)) gesture();
+  };
   const onDown = () => dismiss();
   const gone = new MutationObserver(() => { if (!el.isConnected) dismiss(); });
   function dismiss(): void {
-    window.clearTimeout(maxTimer);
-    window.clearTimeout(quiet);
     scroller?.removeEventListener('scroll', onScroll);
+    scroller?.removeEventListener('wheel', gesture);
+    scroller?.removeEventListener('touchmove', gesture);
     document.removeEventListener('keydown', onKey, true);
     document.removeEventListener('pointerdown', onDown, true);
     gone.disconnect();
@@ -130,6 +133,8 @@ function armDismissal(el: HTMLElement, note: HTMLElement | null): () => void {
     if (active?.dismiss === dismiss) active = null;
   }
   scroller?.addEventListener('scroll', onScroll, { passive: true });
+  scroller?.addEventListener('wheel', gesture, { passive: true });
+  scroller?.addEventListener('touchmove', gesture, { passive: true });
   document.addEventListener('keydown', onKey, true);
   window.setTimeout(() => document.addEventListener('pointerdown', onDown, true), 0); // not the click that started this reveal
   gone.observe(document.body, { childList: true, subtree: true });

@@ -112,16 +112,17 @@ describe('revealInTranscript', () => {
     document.dispatchEvent(new Event('pointerdown', { bubbles: true }));
     expect(el.classList.contains('stmt-landed')).toBe(false);
   });
-  it('the landing scroll does not clear it; a scroll of more than 400px afterwards does', () => {
+  it('the landing scroll and any scroll the app makes do not clear it; only the reader own scroll of more than 400px does', () => {
     const el = card();
     const scroller = el.closest('.debate-scroll-content') as HTMLElement;
-    revealInTranscript({ entryId: 'e1', passage: ITEM });
-    scroller.scrollTop = 900; scroller.dispatchEvent(new Event('scroll')); // the landing scroll
+    reveal(ITEM);
+    scroller.scrollTop = 900; scroller.dispatchEvent(new Event('scroll')); // the landing scroll, and a later layout scroll
+    scroller.scrollTop = 2400; scroller.dispatchEvent(new Event('scroll'));
     expect(el.classList.contains('stmt-landed')).toBe(true);
-    vi.runAllTimers(); // settled
-    scroller.scrollTop = 900 + SCROLL_DISMISS_PX - 10; scroller.dispatchEvent(new Event('scroll'));
+    scroller.dispatchEvent(new Event('wheel')); // the reader starts to scroll, from 2400
+    scroller.scrollTop = 2400 + SCROLL_DISMISS_PX - 10; scroller.dispatchEvent(new Event('scroll'));
     expect(el.classList.contains('stmt-landed')).toBe(true);
-    scroller.scrollTop = 900 + SCROLL_DISMISS_PX + 10; scroller.dispatchEvent(new Event('scroll'));
+    scroller.scrollTop = 2400 + SCROLL_DISMISS_PX + 10; scroller.dispatchEvent(new Event('scroll'));
     expect(el.classList.contains('stmt-landed')).toBe(false);
   });
   it('the next reveal replaces the last', () => {
