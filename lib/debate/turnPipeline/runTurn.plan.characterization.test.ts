@@ -172,10 +172,10 @@ describe('runTurnPipeline 2.1: PLAN target_nodes sanitization', () => {
     for (const id of expected.sanitized) expect(draft).toContain(id);
   });
 
-  it('without known ids the targets pass through unchanged', async () => {
+  it('without known ids every target is dropped (fail closed: nothing can check them), with a log line', async () => {
     const gen = makeGenerate([['plan', JSON.stringify({ ...VALID_PLAN, target_nodes: ['zzz-nope-999'] })]]);
     await runTurnPipeline(makeBaseInput({ availablePovNodeIds: [] }), gen);
-    expect(String(callsFor(gen, ' draft')[0][0])).toContain('zzz-nope-999');
-    expect(logs().some((l) => l.startsWith('[pipeline] Plan target_nodes'))).toBe(false);
+    expect(String(callsFor(gen, ' draft')[0][0])).not.toContain('zzz-nope-999');
+    expect(logs()).toContain('[pipeline] Plan target_nodes removed (unknown): zzz-nope-999');
   });
 });

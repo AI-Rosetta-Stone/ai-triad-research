@@ -5,6 +5,7 @@
 // evidence, so every id dropped from the plan is reported at WARN (Comp-Linguist p/183#267).
 
 import { getGlobalRecorder } from '../../flight-recorder/index.js';
+import { sanitizeNodeIds } from '../nodeIdUtils.js';
 
 /** WARN for plan target_nodes dropped because they are not in the taxonomy list; the caller has already removed them. No-op for none. */
 export function warnDroppedTargetNodes(speaker: string, debateId: string | undefined, removed: readonly string[]): void {
@@ -18,4 +19,24 @@ export function warnDroppedTargetNodes(speaker: string, debateId: string | undef
   });
   for (const id of removed) console.log(`[pipeline] Plan target_nodes removed (unknown): ${id}`);
   console.warn(`[pipeline] WARN ${message}`);
+}
+
+/**
+ * Validate the plan's target_nodes against the known taxonomy ids: correct near misses, drop the rest at WARN. With NO known ids nothing can check them,
+ * so every entry is dropped (fail closed, Comp-Linguist p/183#269): a made-up id must not reach the evidence stage. Returns true when the plan changed.
+ */
+export function sanitizePlanTargetNodes(plan: { target_nodes?: string[] }, knownNodeIds: ReadonlySet<string>, speaker: string, debateId: string | undefined): boolean {
+  const targets = plan.target_nodes;
+  if (!targets?.length) return false;
+  if (knownNodeIds.size === 0) {
+    warnDroppedTargetNodes(speaker, debateId, targets);
+    plan.target_nodes = [];
+    return true;
+  }
+  const result = sanitizeNodeIds(targets, knownNodeIds as Set<string>);
+  if (result.corrections.length === 0 && result.removed.length === 0) return false;
+  for (const c of result.corrections) console.log(`[pipeline] Plan target_nodes correction: ${c.from} → ${c.to}`);
+  warnDroppedTargetNodes(speaker, debateId, result.removed);
+  plan.target_nodes = result.sanitized;
+  return true;
 }

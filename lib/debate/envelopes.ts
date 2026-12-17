@@ -104,7 +104,7 @@ Respond ONLY with a JSON object (no markdown, no code fences):
 function planTargetNodesParts(on: boolean): { targetNodesField: string; targetNodesNote: string } {
   if (!on) return { targetNodesField: '', targetNodesNote: '' };
   return {
-    targetNodesField: ',\n  "target_nodes": ["acc-beliefs-003", "saf-desires-007", "skp-intentions-002"]',
+    targetNodesField: ',\n  "target_nodes": ["<node id from the situation brief>", "<node id from the situation brief>", "<node id from the situation brief>"]',
     targetNodesNote: '\n\ntarget_nodes: Select 3-5 taxonomy nodes your strategy will explicitly engage. Choose nodes whose content you will directly reference, build on, or challenge in your argument. Copy node IDs exactly as they appear in the situation brief; do not modify, prefix, or "correct" them.',
   };
 }

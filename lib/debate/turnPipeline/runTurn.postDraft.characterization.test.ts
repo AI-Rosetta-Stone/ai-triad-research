@@ -29,7 +29,11 @@ import { assumptionsExtractionPrompt } from '../prompts.js';
 import { splitIntoParagraphs } from './repair.js';
 import { linkifyEvidenceCitations, type SourceEvidenceIndex, type DocMetaMap } from '../evidenceFromSummaries.js';
 import { buildCitationBank, scrubCitations, validateCitationsAgainstBank, extractCitationMatches } from '../citationResolution.js';
-import { makeBaseInput, makeGenerate, VALID_PLAN, SPECIFIC_DRAFT, ABSTRACT_DRAFT } from './__tests__/testHarness.js';
+import { makeBaseInput as harnessBaseInput, makeGenerate, VALID_PLAN, SPECIFIC_DRAFT, ABSTRACT_DRAFT } from './__tests__/testHarness.js';
+
+/** The harness input with the ids this file's plans target marked known: with none known the plan's target_nodes are dropped (fail closed, t/2331). */
+const makeBaseInput = (overrides?: Partial<TurnPipelineInput>): TurnPipelineInput => harnessBaseInput({ availablePovNodeIds: ['acc-beliefs-001', 'acc-desires-002'], ...overrides });
+
 
 const NODE = 'acc-beliefs-001';
 type Calls = { mock: { calls: unknown[][] } };

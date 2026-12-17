@@ -4,7 +4,7 @@
 // t/2331: the plan asks for target_nodes only when the option is set; an id dropped from the plan is reported at WARN.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { planStageEnvelope } from '../envelopes.js';
-import { warnDroppedTargetNodes } from './planTargetNodes.js';
+import { warnDroppedTargetNodes, sanitizePlanTargetNodes } from './planTargetNodes.js';
 import { setGlobalRecorder, clearGlobalRecorder } from '../../flight-recorder/index.js';
 import { evidenceConfigFields } from '../debateEngine/phases/crossRespond.js';
 import { stageInput, opponentSoulsOf } from '../promptParity/scenario.js';
@@ -54,5 +54,41 @@ describe('evidenceConfigFields carries planTargetNodes (so the saved debate reco
   it('only when set', () => {
     expect(evidenceConfigFields({})).toEqual({});
     expect(evidenceConfigFields({ planTargetNodes: true })).toEqual({ planTargetNodes: true });
+  });
+});
+
+describe('sanitizePlanTargetNodes (fail closed, Comp-Linguist p/183#269)', () => {
+  afterEach(() => { clearGlobalRecorder(); vi.restoreAllMocks(); });
+
+  it('with no known ids drops every target and WARNs', () => {
+    const record = vi.fn();
+    setGlobalRecorder({ record } as never);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const plan = { target_nodes: ['acc-beliefs-001', 'made-up'] };
+    expect(sanitizePlanTargetNodes(plan, new Set(), 'Sentinel', 'd1')).toBe(true);
+    expect(plan.target_nodes).toEqual([]);
+    expect(record.mock.calls[0][0].data.removed).toEqual(['acc-beliefs-001', 'made-up']);
+  });
+
+  it('with known ids keeps the known, drops the unknown at WARN, and says the plan changed', () => {
+    const record = vi.fn();
+    setGlobalRecorder({ record } as never);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const plan = { target_nodes: ['acc-beliefs-001', 'zzz-nope-999'] };
+    expect(sanitizePlanTargetNodes(plan, new Set(['acc-beliefs-001']), 'Sentinel', 'd1')).toBe(true);
+    expect(plan.target_nodes).toEqual(['acc-beliefs-001']);
+    expect(record).toHaveBeenCalledTimes(1);
+  });
+
+  it('changes nothing and stays silent when every id is known, or there are none', () => {
+    const record = vi.fn();
+    setGlobalRecorder({ record } as never);
+    const plan = { target_nodes: ['acc-beliefs-001'] };
+    expect(sanitizePlanTargetNodes(plan, new Set(['acc-beliefs-001']), 'Sentinel', 'd1')).toBe(false);
+    expect(sanitizePlanTargetNodes({ target_nodes: [] }, new Set(), 'Sentinel', 'd1')).toBe(false);
+    expect(sanitizePlanTargetNodes({}, new Set(), 'Sentinel', 'd1')).toBe(false);
+    expect(record).not.toHaveBeenCalled();
   });
 });

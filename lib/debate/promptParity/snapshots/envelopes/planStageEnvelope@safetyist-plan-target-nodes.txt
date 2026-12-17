@@ -118,7 +118,7 @@ Respond ONLY with a JSON object (no markdown, no code fences):
   "target_claims": ["AN-3", "AN-7"],
   "argument_sketch": "2-4 sentences outlining the argument structure: opening move, main thrust, closing",
   "anticipated_responses": ["Safetyist will likely counter with precautionary principle", "Skeptic may challenge the evidence base"],
-  "target_nodes": ["acc-beliefs-003", "saf-desires-007", "skp-intentions-002"]
+  "target_nodes": ["<node id from the situation brief>", "<node id from the situation brief>", "<node id from the situation brief>"]
 }
 
 target_nodes: Select 3-5 taxonomy nodes your strategy will explicitly engage. Choose nodes whose content you will directly reference, build on, or challenge in your argument. Copy node IDs exactly as they appear in the situation brief; do not modify, prefix, or "correct" them.
