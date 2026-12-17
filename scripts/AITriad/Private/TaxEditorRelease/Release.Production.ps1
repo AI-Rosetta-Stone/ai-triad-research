@@ -276,6 +276,31 @@ function Confirm-ReleaseGoComment {
     Write-Host "Production go verified: $commentId (author $authorId, sha $shaL)."
 }
 
+function Assert-ReleaseResumeNotFinishedFailed {
+    <#
+    .SYNOPSIS
+        -Resume over a prod run that already FINISHED without success: stop and say so (t/2393).
+    .DESCRIPTION
+        -Resume re-attaches to the prod run recorded in the state file and never dispatches a second time (D1). When that run has finished and failed
+        (a GateRefused refusal, a rollback), re-attaching only re-judges the same finished run: it can never recover, whatever -Go names, and the go is
+        not even read. So this refuses up front with a Precondition naming the run, its conclusion, the go it was dispatched with (the one recorded in
+        the state) and the go -Go names now, and says how to dispatch again on purpose: a fresh -StatePath. A run still in progress, or no recorded run,
+        passes. Nothing is ever dispatched here.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Sha, [Parameter(Mandatory)]$StepState, [string]$GoRef)
+    $runId = if ($StepState['runId']) { "$($StepState['runId'])" } else { '' }
+    if (-not $runId) { return }
+    $run = Get-ReleaseRun -Ctx $Ctx -RunId $runId
+    $conclusion = if ($run.PSObject.Properties['conclusion'] -and $run.conclusion) { [string]$run.conclusion } else { '' }
+    if ($run.status -ne 'completed' -or $conclusion -eq 'success') { return }
+    $sent = if ($Ctx.State.ContainsKey('go') -and $Ctx.State['go'] -and $Ctx.State['go']['ref']) { [string]$Ctx.State['go']['ref'] } else { '(none recorded)' }
+    $now = if ($GoRef) { $GoRef } else { '(no -Go given)' }
+    throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Resume the production deploy' `
+            -Problem "The recorded prod run $runId for sha-$Sha already finished '$conclusion' (go it was dispatched with: '$sent'; -Go now names: '$now'). -Resume re-attaches to that finished run and never dispatches a second time, so it cannot recover from it, and it does not read -Go." `
+            -NextSteps @("Read why it failed: gh run view $runId -R $($Ctx.Repo) --log-failed", "Once that is fixed, start a fresh state to dispatch again on purpose: Deploy-TaxEditorRelease -Target Production -Sha $Sha -Go '<t/N#M go on this sha>' -StatePath <a new path> (never -Resume)", 'A second dispatch is a second deploy (D1): it is never done automatically') -RunId $runId -RowId 'D1')
+}
+
 function Confirm-ReleaseProductionGo {
     <#
     .SYNOPSIS
