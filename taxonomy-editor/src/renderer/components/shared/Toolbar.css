@@ -6,9 +6,13 @@
   align-items: center;
   justify-content: center;
   gap: 2px;
-  /* t/971 (Design p/25#363): 60px, so the longest label ('Taxonomy' in Inter) fits with room to spare in the 64px rail. */
-  width: 60px;
-  height: 52px;
+  /* t/2452 (Design p/25#1213): the button fills the rail (which grows with the longest word, styles.css .toolbar); 0.5rem of inline padding keeps the label clear of the
+     active bar at the button's left edge. The width is no longer fixed in px; the height stays (and may grow, never clip: the icon over a two-line label). */
+  width: auto;
+  min-width: 3.75rem;
+  min-height: 52px;
+  padding: 0 0.5rem;
+  box-sizing: border-box;
   border: none;
   border-radius: var(--radius-md);
   background: transparent;
@@ -16,7 +20,6 @@
   cursor: pointer;
   transition: background 0.15s, color 0.15s;
   position: relative;
-  padding: 0;
   /* t/844: never squash below the icon-over-label stack; a squashed button let a two-line label
      ("Ask a / Question") spill over the next icon when banners left the rail short. */
   flex-shrink: 0;
@@ -86,8 +89,7 @@
 
 @media (max-height: 700px) {
   .electron .toolbar-nav {
-    width: 48px;
-    height: 44px;
+    min-height: 44px; /* t/2452: heights only; a reduced width cut 'Taxonomy' under the active bar */
   }
   .electron .toolbar-nav svg {
     width: 18px;
@@ -97,15 +99,11 @@
 
 @media (max-height: 560px) {
   .electron .toolbar-nav {
-    width: 44px;
-    height: 40px;
+    min-height: 40px;
   }
   .electron .toolbar-nav svg {
     width: 16px;
     height: 16px;
-  }
-  .electron .toolbar-nav-label {
-    display: none;
   }
 }
 
@@ -146,10 +144,19 @@
 }
 
 /* t/1186: a foot-group icon with a visible word under it (Advanced / Simple, Help). The word uses the rail label size. */
-.toolbar-icon-labelled {
+/* t/2452: this width (60px) never applied: `.toolbar-icon` (styles.css, later) pins 36px, so 'Advanced' (wider than the button) was clipped at both edges. Specificity beats that rule and the .electron short-window widths; the button fills the rail like the nav buttons. */
+.toolbar .toolbar-icon.toolbar-icon-labelled {
   flex-direction: column;
   gap: 2px;
   height: auto;
-  width: 60px;
-  padding: 4px 0;
+  width: auto;
+  min-width: 3.75rem;
+  padding: 0.25rem 0.5rem;
+  box-sizing: border-box;
+}
+
+/* t/2452 (Design on #7808): the rail's children stretch (the labelled buttons fill it), so the icon-only foot buttons (36px wide: Chat history, account, settings, ...) and their wrappers
+   are centred explicitly; before the rail stretched they were centred by align-items. */
+.toolbar-bottom > :not(.toolbar-icon-labelled) {
+  align-self: center;
 }
