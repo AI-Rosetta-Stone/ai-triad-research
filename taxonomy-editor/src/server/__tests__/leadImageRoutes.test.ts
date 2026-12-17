@@ -233,6 +233,13 @@ describe('GET /api/community/debates/:id/lead-image (a published debate)', () =>
     expect(h.communityLoader).not.toHaveBeenCalled();
   });
 
+  it('an item as loadCommunityItem returns it (public record, no blob_key) still serves its bytes, loaded under the debate\'s own key (t/2244)', async () => {
+    h.communityItem = { id: 'debate-1', lead_image: publicRecord() };
+    const r = await call(COMMUNITY, '/api/community/debates/debate-1/lead-image');
+    expect(r.statusCode).toBe(200);
+    expect(h.communityLoader.mock.calls[0][1]).toMatchObject({ blob_key: 'debate-debate-1.lead.jpg' });
+  });
+
   it('a community read that throws is the fixed 404', async () => {
     h.communityThrows = true;
     expectFixed404(await call(COMMUNITY, '/api/community/debates/debate-1/lead-image'));
@@ -255,6 +262,17 @@ describe('withPublicLeadImage (the community debate read)', () => {
     expect(out.lead_image).not.toHaveProperty('blob_key');
     expect(out.title).toBe('T');
     expect(item.lead_image.blob_key).toBe('debate-debate-1.lead.jpg'); // the input is not mutated
+  });
+
+  it('a record that is already public (no blob_key, as loadCommunityItem returns it) is kept, and gets no blob_key (t/2244)', () => {
+    const out = withPublicLeadImage({ id: 'debate-1', lead_image: publicRecord() }, 'debate-1') as Record<string, unknown>;
+    expect(out.lead_image).toEqual(publicRecord());
+    expect(JSON.stringify(out)).not.toContain('blob_key');
+  });
+
+  it('a public record with a bad content_type, or for another licence, is still dropped', () => {
+    expect(withPublicLeadImage({ id: 'debate-1', lead_image: { ...publicRecord(), content_type: 'image/gif' } }, 'debate-1')).not.toHaveProperty('lead_image');
+    expect(withPublicLeadImage({ id: 'debate-1', lead_image: { ...publicRecord(), license: 'by-nc' } }, 'debate-1')).not.toHaveProperty('lead_image');
   });
 
   it.each([

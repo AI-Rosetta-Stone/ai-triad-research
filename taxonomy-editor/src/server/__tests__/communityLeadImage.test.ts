@@ -36,6 +36,7 @@ vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: 
 
 import { copyFromCommunity, submitToCommunity, approveSubmission, loadCommunityItem, projectStoredForRead, removeCommunityItem } from '../community/community.js';
 import { STORED } from '../community/debatePublicAdditions.js';
+import { withPublicLeadImage } from '../routes/leadImage.js';
 import { log } from '../logger.js';
 
 const SHA = 'a'.repeat(64);
@@ -161,6 +162,32 @@ describe('the read projection', () => {
     const item = await loadCommunityItem('debates', 'c1') as { lead_image: Record<string, unknown> };
     expect(item.lead_image.blob_key).toBeUndefined();
     expect(item.lead_image.alt).toBe('A picture');
+  });
+});
+
+describe('the public community debate read, chained (t/2244)', () => {
+  it('loadCommunityItem then withPublicLeadImage serves the credit and alt and no blob_key anywhere in the JSON', async () => {
+    ctl.copy.mockImplementation(async (_o: string, _d: string, cid: string, li: Record<string, unknown>) => ({ record: { ...li, blob_key: `debate-${cid}.lead.png` } }));
+    stored('src-1', record('src-1'));
+    seed('s-chain', {});
+    const { communityId } = await approveSubmission('s-chain');
+    const item = await loadCommunityItem('debates', communityId) as Record<string, unknown>;
+    const served = withPublicLeadImage(item, communityId) as { lead_image?: Record<string, unknown> };
+    expect(served.lead_image).toMatchObject({ openverse_id: 'ov-1', creator: 'Someone', license: 'by', alt: 'A picture', sha256: SHA });
+    expect(JSON.stringify(served)).not.toContain('blob_key');
+    expect(JSON.stringify(served)).not.toContain('.lead.png');
+  });
+
+  it('extra keys and a foreign stored blob_key never reach the response, and a bad content_type or licence is dropped', async () => {
+    const put = (id: string, li: Record<string, unknown>) => files.set(`/data/community/debates/debate-${id}.json`, JSON.stringify({ id, title: 'T', phase: 'complete', transcript: [], lead_image: li }));
+    put('c2', { ...record('c2', { blob_key: 'debate-other.lead.png' }), evil_extra: 'PRIVATE_X' });
+    const served = withPublicLeadImage(await loadCommunityItem('debates', 'c2'), 'c2');
+    expect(JSON.stringify(served)).not.toMatch(/blob_key|debate-other|PRIVATE_X/);
+    expect((served as { lead_image?: unknown }).lead_image).toMatchObject({ openverse_id: 'ov-1' });
+    put('c3', record('c3', { content_type: 'image/gif' }));
+    expect(withPublicLeadImage(await loadCommunityItem('debates', 'c3'), 'c3')).not.toHaveProperty('lead_image');
+    put('c4', record('c4', { license: 'by-nc' }));
+    expect(withPublicLeadImage(await loadCommunityItem('debates', 'c4'), 'c4')).not.toHaveProperty('lead_image');
   });
 });
 
