@@ -101,3 +101,47 @@ test('t/2297: pushes that cannot change the baseline do not add it (docs, a test
 test('t/2297: a tree without the baseline test (a scratch or old checkout) is not given a path that does not exist', { skip }, () => {
   scenario({ baseFiles: [], changed: ['lib/debate/prompts/roundTitles.ts'] }, ({ calls }) => assert.equal(campCount(calls), 0));
 });
+
+// ---- t/2376 (TL p/143#507): the DELTA run (a pass marker from an earlier push) must also run the baseline test ----
+function runWith(repo, base, head, env) {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 't2376bin-'));
+  fs.writeFileSync(path.join(bin, 'pnpm'), STUB, { mode: 0o755 });
+  const log = path.join(bin, 'calls.txt');
+  const res = spawnSync(SH, [path.join(repo.r, 'operations/devops/pre-push-checks.sh'), base, head], {
+    cwd: repo.r, encoding: 'utf8',
+    env: { ...cleanEnv, PATH: `${bin}${path.delimiter}${process.env.PATH}`, STUB_LOG: log, AITRIAD_PREPUSH_LOCK_DIR: path.join(bin, 'lock'), ...env },
+  });
+  const calls = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split(/\r?\n/).filter(Boolean) : [];
+  return { res, calls, out: `${res.stdout}${res.stderr}`, bin };
+}
+
+test('t/2376: a RETRY push (delta run, pass marker present) that can change the baseline still runs the baseline test; one that cannot does not', { skip }, () => {
+  const repo = pushRepo({ baseFiles: [CAMP_TEST, 'lib/debate/a.ts'], changed: ['lib/debate/a.ts'] });
+  const markerDir = fs.mkdtempSync(path.join(os.tmpdir(), 't2376marker-'));
+  const dirs = [markerDir];
+  const git = (...a) => execFileSync('git', ['-C', repo.r, ...a], { encoding: 'utf8', env: cleanEnv }).trim();
+  try {
+    const first = runWith(repo, repo.base, repo.head, { AITRIAD_PREPUSH_MARKER_DIR: markerDir });
+    dirs.push(first.bin);
+    assert.equal(first.res.status, 0, first.out.slice(-1500));
+    assert.equal(campCount(first.calls), 1, 'the first (full) push runs it');
+    // second push: a lib .ts changes; the marker makes it a DELTA run
+    fs.mkdirSync(path.join(repo.r, 'lib/debate'), { recursive: true });
+    fs.writeFileSync(path.join(repo.r, 'lib/debate/b.ts'), 'export const b = 1;\n');
+    git('add', '-A'); git('commit', '-q', '-m', 'second');
+    const head2 = git('rev-parse', 'HEAD');
+    const second = runWith(repo, repo.head, head2, { AITRIAD_PREPUSH_MARKER_DIR: markerDir });
+    dirs.push(second.bin);
+    assert.equal(second.res.status, 0, second.out.slice(-1500));
+    assert.match(second.out, /DELTA only/, 'it really was a delta run');
+    assert.equal(campCount(second.calls), 1, `the delta run also runs the baseline test:\n${second.calls.join('\n')}`);
+    assert.ok(tsFiles(second.calls).some((f) => f.endsWith('lib/debate/b.ts')), 'the changed file is still tested');
+    // third push: only a doc changes: the delta stays free of it
+    fs.writeFileSync(path.join(repo.r, 'README.md'), 'more\n');
+    git('add', '-A'); git('commit', '-q', '-m', 'third');
+    const third = runWith(repo, head2, git('rev-parse', 'HEAD'), { AITRIAD_PREPUSH_MARKER_DIR: markerDir });
+    dirs.push(third.bin);
+    assert.equal(third.res.status, 0, third.out.slice(-1500));
+    assert.equal(campCount(third.calls), 0, 'a push that cannot change the baseline does not add it to a delta run');
+  } finally { for (const d of [...dirs, repo.r]) fs.rmSync(d, { recursive: true, force: true }); }
+});

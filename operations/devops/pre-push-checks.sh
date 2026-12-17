@@ -484,12 +484,19 @@ marker_prepare() {
   # EVERY differing TypeScript file the plan sends to vitest (taxonomy-editor/src and lib, the same filter plan_for uses), taken from the tree
   # diff and NOT intersected with the branch's own changes: a file a rebase brought in from main is in the diff but not in base..head, and a
   # branch test may import it (Lead, t/1545 review of 3e9e493e1).
+  _mp_camp=0
   while IFS= read -r _mp_rel; do
+    # t/2376 (TL p/143#507): the camp-literal baseline test is added in plan_for only to the FULL run's `related`; a delta run replaces that list, so a retry (marker present) never ran it and
+    # only CI caught a stale baseline (#7754 slice 1, push logs c1/c2/c4: 'delta run ... DELTA only', no camp test). Any differing path that can change the baseline adds it here too.
+    is_camp_input "$_mp_rel" && _mp_camp=1
     case "$_mp_rel" in
       taxonomy-editor/src/*|lib/*) is_ts "$_mp_rel" && DELTA_LIST="$DELTA_LIST$TAB$ROOT/$_mp_rel" ;;
     esac
   done <"$_mp_chg"
   rm -f "$_mp_chg"
+  if [ "$_mp_camp" = 1 ] && [ -f "$ROOT/$CAMP_BASELINE_TEST" ]; then
+    case "$DELTA_LIST" in *"$ROOT/$CAMP_BASELINE_TEST"*) ;; *) DELTA_LIST="$DELTA_LIST$TAB$ROOT/$CAMP_BASELINE_TEST" ;; esac
+  fi
   DELTA_MODE=delta
   return 0
 }
