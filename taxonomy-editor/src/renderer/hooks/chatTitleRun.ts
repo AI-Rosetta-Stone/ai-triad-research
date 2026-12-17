@@ -60,6 +60,12 @@ export async function runChatTitleDraft(chat: Pick<ChatSession, 'id' | 'topic' |
     if (!drafted || drafted.provenance !== 'ai-drafted') return;
     await store(chat.id, (current) => withShortTitle(current, drafted));
   } catch (err) {
-    warnTitle(chat.id, 'Chat title', err, 'Non-critical, the chat keeps its full topic as its title');
+    // ADR-003: the record stays literally in the catch.
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'chat-store', level: 'warn',
+      message: `Chat title: non-critical, the chat keeps its full topic as its title (chat ${chat.id})`,
+      error: { name: (err as Error)?.name ?? 'Error', message: String(err), stack: (err as Error)?.stack },
+    });
+    console.warn('[ChatTitle] Chat title: non-critical, the chat keeps its full topic as its title', err);
   }
 }
