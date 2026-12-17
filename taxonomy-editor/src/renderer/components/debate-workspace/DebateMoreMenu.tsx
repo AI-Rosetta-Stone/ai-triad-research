@@ -5,7 +5,7 @@
 // Home and End move; Escape closes and returns focus to the button; an outside click closes. Items are real
 // menuitems (32 px rows, 44 px on a phone). Renders nothing when it has no items.
 
-import { Fragment, useCallback, useEffect, useId, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import './DebateMoreMenu.css';
 
 export interface MoreMenuItem {
@@ -28,17 +28,37 @@ export interface MoreMenuItem {
   reason?: string;
 }
 
+/** t/2503: the popover (640px and up) never leaves the viewport: shifted left when it would run past the right edge, flipped above More when it would run past the bottom. */
+const SHEET_MAX_PX = 639;
+const EDGE_PX = 8;
+
 export function DebateMoreMenu({ items }: { items: MoreMenuItem[] }) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const menuId = useId();
+  const menuRef = useRef<HTMLDivElement>(null);
 
   const close = useCallback((returnFocus: boolean) => {
     setOpen(false);
     if (returnFocus) buttonRef.current?.focus();
   }, []);
+
+  useLayoutEffect(() => {
+    const el = menuRef.current;
+    if (!open || !el || window.innerWidth <= SHEET_MAX_PX) return;
+    el.style.transform = '';
+    el.style.top = '';
+    el.style.bottom = '';
+    const r = el.getBoundingClientRect();
+    const shift = Math.min(0, window.innerWidth - EDGE_PX - r.right);
+    if (shift < 0) el.style.transform = `translateX(${Math.max(shift, EDGE_PX - r.left)}px)`;
+    if (r.bottom > window.innerHeight - EDGE_PX && buttonRef.current && buttonRef.current.getBoundingClientRect().top > r.height + EDGE_PX) {
+      el.style.top = 'auto';
+      el.style.bottom = 'calc(100% + 4px)';
+    }
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -70,8 +90,9 @@ export function DebateMoreMenu({ items }: { items: MoreMenuItem[] }) {
       >
         More &#9662;
       </button>
+      {open && <div className="debate-more-backdrop" aria-hidden="true" onMouseDown={() => close(true)} />}
       {open && (
-        <div id={menuId} role="menu" aria-label="More" className="debate-more-menu" onKeyDown={onMenuKey}>
+        <div ref={menuRef} id={menuId} role="menu" aria-label="More" className="debate-more-menu" onKeyDown={onMenuKey}>
           {items.map((it, i) => (
             <Fragment key={it.key}>
               {it.separatorBefore && <div role="separator" className="debate-more-separator" />}
