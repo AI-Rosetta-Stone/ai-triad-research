@@ -134,6 +134,21 @@ Describe 'Invoke-PipelineFireExtractionWithRetry (t/2399)' -Tag 'ingestion' {
             $r.FireStats.parse_retries | Should -Be 2
         }
     }
+    It 'every attempt is made with the same Model, Temperature, MaxTokens, prompt and system instruction' {
+        InModuleScope AITriad {
+            Mock Invoke-IterativeExtraction { @{ Summary = $null; RawText = 'x'; Backend = 'gemini-test'; FireStats = @{ termination_reason = 'parse_failed' } } }
+            $null = Invoke-PipelineFireExtractionWithRetry -Prompt 'the-prompt' -SystemInstruction 'the-system' -Model 'gemini-test' -ApiKey 'the-key' -Temperature 0.37 -MaxTokens 12345 -DocId 'd' -WarningAction SilentlyContinue  # model-lint:allow-nonselect mocked
+            Should -Invoke Invoke-IterativeExtraction -Times 2 -Exactly -ParameterFilter { $Prompt -ceq 'the-prompt' -and $SystemInstruction -ceq 'the-system' -and $Model -ceq 'gemini-test' -and $ApiKey -ceq 'the-key' -and $Temperature -eq 0.37 -and $MaxTokens -eq 12345 }
+        }
+    }
+    It 'the exhausted-attempts message is a WARNING (not verbose) and names the document and the attempt count' {
+        InModuleScope AITriad {
+            Mock Invoke-IterativeExtraction { @{ Summary = $null; RawText = 'abc'; Backend = 'gemini-test'; FireStats = @{ termination_reason = 'parse_failed' } } }
+            $w = @(Invoke-PipelineFireExtractionWithRetry -Prompt 'p' -SystemInstruction 's' -Model 'gemini-test' -ApiKey 'k' -DocId 'give-up-doc' 3>&1 | Where-Object { $_ -is [System.Management.Automation.WarningRecord] })  # model-lint:allow-nonselect mocked
+            @($w).Count | Should -Be 2
+            "$($w[1])" | Should -Match "'give-up-doc' was not valid JSON after 2 attempt\(s\) \(3 character\(s\) on the last\); the document is reported failed"
+        }
+    }
     It 'MaxAttempts 1 does not retry' {
         InModuleScope AITriad {
             Mock Invoke-IterativeExtraction { @{ Summary = $null; RawText = 'x'; Backend = 'gemini-test'; FireStats = @{ termination_reason = 'parse_failed' } } }
@@ -156,8 +171,9 @@ Describe 'Invoke-PipelineFireExtractionWithRetry (t/2399)' -Tag 'ingestion' {
             Mock Invoke-IterativeExtraction { @{ Summary = $null; RawText = 'prose'; Backend = 'gemini-test'; FireStats = @{ termination_reason = 'parse_failed'; parse_failed = $true } } }
             Mock Get-SummariesDir { $Dir }
             $x = Invoke-SummaryPipeline -SnapshotText 'A short document body.' -DocId 'retry-doc' -Metadata ([pscustomobject]@{ title = 'T' }) -ApiKey 'k' -TaxonomyVersion 'test' `
-                -SystemPromptTemplate 'System prompt.' -OutputSchema '{}' -TaxonomyJsonOverride 'x' -IterativeExtraction -WarningAction SilentlyContinue -Model 'gemini-test'  # model-lint:allow-nonselect mocked
+                -SystemPromptTemplate 'System prompt.' -OutputSchema '{}' -TaxonomyJsonOverride 'x' -IterativeExtraction -WarningVariable pw -WarningAction SilentlyContinue -Model 'gemini-test'  # model-lint:allow-nonselect mocked
             Should -Invoke Invoke-IterativeExtraction -Times 2 -Exactly
+            (@($pw) | ForEach-Object { "$_" }) -join ' | ' | Should -Match "'retry-doc' was not valid JSON"
             $x
         }
         $r.Success | Should -BeFalse
