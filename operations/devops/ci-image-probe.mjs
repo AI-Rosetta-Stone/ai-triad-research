@@ -15,7 +15,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { classifyPullError, refOf } from './ci-pull-image.mjs';
 
-const realExec = (cmd, args) => {
+export const realExec = (cmd, args) => {
   const r = spawnSync(cmd, args, { encoding: 'utf8', timeout: 60 * 1000, windowsHide: true });
   return { status: r.error ? 127 : (r.status ?? 1), stdout: r.stdout ?? '', stderr: `${r.stderr ?? ''}${r.error ? ` ${r.error.message}` : ''}` };
 };

@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mergeDaemonJson, buildkitdToml, main as configMain, parseArgs as configArgs } from './ci-image-config.mjs';
-import { probe, frontendOf, main as probeMain } from './ci-image-probe.mjs';
+import { probe, frontendOf, realExec, main as probeMain } from './ci-image-probe.mjs';
 import { main as pullMain } from './ci-pull-image.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -190,4 +190,12 @@ test('probe main: under GitHub Actions the line is a ::warning:: annotation, els
   assert.match(plain[0], /^WARN: CI-IMAGE-FALLBACK/);
   const ok = []; probeMain([], { log: (l) => ok.push(l), err() {}, env: {}, exec: () => ({ status: 0, stdout: '', stderr: '' }), readFile: () => JSON.stringify(DATA) });
   assert.deepEqual(ok, ['ci-image-probe: every preferred source answered']);
+});
+
+test('probe realExec runs a real process: exit status, stdout and stderr come back; a command that cannot start is 127 with the reason', () => {
+  const ok = realExec(process.execPath, ['-e', "process.stdout.write('out'); process.stderr.write('err'); process.exit(3)"]);
+  assert.deepEqual([ok.status, ok.stdout, ok.stderr], [3, 'out', 'err']);
+  const none = realExec('definitely-not-a-command-t2381', []);
+  assert.equal(none.status, 127); assert.match(none.stderr, /^ .*definitely-not-a-command-t2381/);
+  assert.equal(realExec(process.execPath, ['-e', '0']).status, 0);
 });
