@@ -777,3 +777,28 @@ describe('useChatStore', () => {
     });
   });
 });
+
+// t/2484: the reply streams as prose, not as the JSON envelope; the raw buffer is kept for the final parse.
+describe('appendStreamingText derives the prose to display (t/2484)', () => {
+  const REPLY = '{"response":"To study this:\n1. Start small.","taxonomy_refs":[{"node_id":"acc-beliefs-001","relevance":"high"}]}';
+
+  it('shows no text (the typing indicator) until the response string starts, then the decoded prose, never braces', () => {
+    useChatStore.setState({ chatStreamingText: null, chatStreamingRaw: '' });
+    const seen: Array<string | null> = [];
+    for (let i = 0; i < REPLY.length; i += 7) {
+      useChatStore.getState().appendStreamingText(REPLY.slice(i, i + 7));
+      seen.push(useChatStore.getState().chatStreamingText);
+    }
+    expect(seen[0]).toBeNull();
+    expect(seen.every(s => s === null || !/[{}]|"response"|taxonomy_refs/.test(s))).toBe(true);
+    expect(useChatStore.getState().chatStreamingText).toBe(parseChatResponse(REPLY).response);
+    expect(useChatStore.getState().chatStreamingRaw).toBe(REPLY);
+  });
+
+  it('shows a plain-text reply as it is', () => {
+    useChatStore.setState({ chatStreamingText: null, chatStreamingRaw: '' });
+    useChatStore.getState().appendStreamingText('Plain ');
+    useChatStore.getState().appendStreamingText('answer');
+    expect(useChatStore.getState().chatStreamingText).toBe('Plain answer');
+  });
+});
