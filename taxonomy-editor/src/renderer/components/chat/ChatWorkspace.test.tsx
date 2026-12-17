@@ -371,6 +371,41 @@ describe('ChatWorkspace', () => {
     });
   });
 
+  describe('a reply that is still streaming (t/2517)', () => {
+    const chat = () => makeChat({ transcript: [
+      { id: 'u1', speaker: 'user', content: 'Why?', taxonomy_refs: [], timestamp: '2026-01-01T00:00:00Z' },
+    ] });
+
+    it('shows the typing indicator, and no reply frame or braces, until the first prose arrives', () => {
+      mockChatStoreState = { activeChat: chat(), chatGenerating: true, chatActivity: 'Thinking it over', chatStreamingText: null };
+      const { container } = render(<ChatWorkspace />);
+      expect(screen.getByText('Thinking it over')).toBeInTheDocument();
+      expect(container.querySelector('[data-streaming]')).toBeNull();
+      expect(container.textContent).not.toContain('{');
+    });
+
+    it('then shows the prose in the final reply frame (Why eyebrow, same bubble), aria-busy, not a live region, no raw JSON', () => {
+      mockChatStoreState = { activeChat: chat(), chatGenerating: true, chatActivity: 'Thinking it over', chatStreamingText: 'To rigorously assess' };
+      const { container } = render(<ChatWorkspace />);
+      const msg = container.querySelector('[data-streaming]') as HTMLElement;
+      expect(msg).toHaveAttribute('aria-busy', 'true');
+      expect(msg).toHaveClass('chat-speaker-accelerationist');
+      expect(msg.querySelector('.chat-message-why-eyebrow')).not.toBeNull();
+      expect(msg.querySelector('.chat-message-content.markdown-body.prose')).toHaveTextContent('To rigorously assess');
+      expect(msg.querySelector('[aria-live], [role="status"]')).toBeNull();
+      expect(screen.queryByText('Thinking it over')).toBeNull(); // the indicator gives way to the prose
+      expect(container.textContent).not.toContain('{');
+    });
+
+    it('a finished reply is not aria-busy', () => {
+      mockChatStoreState = { activeChat: makeChat({ transcript: [
+        { id: 'm1', speaker: 'accelerationist', content: 'Done.', taxonomy_refs: [], timestamp: '2026-01-01T00:00:01Z' },
+      ] }) };
+      const { container } = render(<ChatWorkspace />);
+      expect(container.querySelector('[aria-busy="true"]')).toBeNull();
+    });
+  });
+
   describe('Details button for the Session panel on a narrow screen (t/2490)', () => {
     it('opens and closes the Session panel (Session ID and Copy), reporting aria-expanded', async () => {
       mockChatStoreState = { activeChat: makeChat({ id: 'sess-abc' }) };
