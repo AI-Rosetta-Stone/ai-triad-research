@@ -39,9 +39,9 @@ import { log } from '../logger.js';
 import { writeLeadImage } from './leadImageStore.js';
 import { assertPrivateOutDir, assertExcludeHash } from './debateTitleBackfillGuards.js';
 import { SpendMeter, type Price } from './debateTitleBackfill.js';
-import { BackupDir, rollback, sha256, sha256Bytes, planHashOf, writeFrozenRecord, aiSpendLine } from './dataMutationCore.js';
+import { BackupDir, rollback, sha256, sha256Bytes, planHashOf, writeFrozenRecord, aiSpendLine, assertGoRef } from './dataMutationCore.js';
 import {
-  dryRun, apply, summaryLines, communityIdOfKey, uploadOrAcceptOrphan, classify, meteredGenerate,
+  dryRun, apply, summaryLines, communityIdOfKey, uploadOrAcceptOrphan, classify, meteredGenerate, deleteImageIfPlanned,
   type ImagePlan, type ImagePlanEntry, type PickOutcome, type PhraseModel,
 } from './leadImageBackfill.js';
 
@@ -156,6 +156,20 @@ function imageIo(container: ContainerClient) {
     /** With an etag: delete only if the blob is still the version this run uploaded (a 412 means another run changed it: not deleted, listed as an orphan). */
     remove: async (blobKey: string, etag?: string): Promise<void> => {
       await container.getBlobClient(`${COMMUNITY_DEBATES}/${blobKey}`).deleteIfExists(etag ? { conditions: { ifMatch: etag } } : {});
+    },
+    /** Rollback: delete the image only if it still holds the planned bytes (read, hash, then delete on the version read). */
+    removeIfPlanned: (blobKey: string, plannedSha256: string): Promise<'deleted' | 'absent'> => {
+      const client = container.getBlobClient(`${COMMUNITY_DEBATES}/${blobKey}`);
+      return deleteImageIfPlanned(
+        async () => {
+          try { const buf = await client.downloadToBuffer(); const props = await client.getProperties(); return { bytes: new Uint8Array(buf), ...(props.etag ? { etag: props.etag } : {}) }; } catch (err) {
+            if ((err as { statusCode?: number }).statusCode === 404) { log.server.warn({ blobKey }, 'Rollback: the image blob is already gone: nothing to delete'); return null; }
+            throw err;
+          }
+        },
+        async etag => { await client.deleteIfExists(etag ? { conditions: { ifMatch: etag } } : {}); },
+        plannedSha256,
+      );
     },
   };
 }
@@ -287,6 +301,7 @@ async function runApply(a: Record<string, string[]>, store: Store, container: Co
   const outDir = assertPrivateOutDir(need(a, 'out-dir', 'the dry run\'s out-dir'));
   const backupDir = assertPrivateOutDir(need(a, 'backup-dir', 'private, outside repos and the temp dirs'));
   const go = need(a, 'go', 'the ticket comment ref of the hash-bound go');
+  assertGoRef(go); // before anything is read
   const expectSha = need(a, 'expect-sha256', 'the plan sha256 named in the hash-bound go');
   const expectFrozen = need(a, 'expect-frozen-sha256', 'the sha256 of the frozen record FILE the go names');
   const exclude = a['exclude-key-sha256'] ?? [];
@@ -320,12 +335,13 @@ async function runRollback(a: Record<string, string[]>, store: Store, container:
   const backupDir = assertPrivateOutDir(need(a, 'backup-dir', 'the apply\'s backup dir'));
   const go = need(a, 'go', 'the ticket comment ref of the go for a rollback');
   const { plan } = readPlan(outDir);
-  const blobKeyOf = new Map(plan.entries.map(e => [e.keySha256, e.leadImage.blob_key]));
+  assertGoRef(go);
+  const plannedOf = new Map(plan.entries.map(e => [e.keySha256, { blobKey: e.leadImage.blob_key, sha256: e.imageSha256 }]));
   const io = imageIo(container);
   console.log(`rollback: go ${go}`);
   const r = await withRunLock(backupDir, () => rollback({
     backups: new BackupDir(backupDir), files: store.list(), write: (k, e, n) => store.write(k, e, n),
-    afterRestore: async keySha => { const bk = blobKeyOf.get(keySha); if (bk) await io.remove(bk); },
+    afterRestore: async keySha => { const p = plannedOf.get(keySha); if (p) await io.removeIfPlanned(p.blobKey, p.sha256); },
   }));
   console.log(`restored ${r.restored}, changed since apply (left alone) ${r.changedSinceApply.length}, conflicts ${r.conflicts.length}, missing ${r.missing.length}, image deletes failed ${r.restoreFailures.length}`);
   if (r.restoreFailures.length) console.log(`image delete failed for: ${r.restoreFailures.join(',')}`);
