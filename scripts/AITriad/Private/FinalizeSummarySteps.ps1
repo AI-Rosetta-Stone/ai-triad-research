@@ -591,6 +591,19 @@ function Test-CampBridgeDocSubjectSentence {
     return [regex]::IsMatch($Sentence, $script:CampBridgeOpposeDocSubject, [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
 }
 
+function Test-CampBridgeDocAssertionSentence {
+    <#
+    .SYNOPSIS
+        True when a sentence has the DOCUMENT as grammatical subject of a STANCE verb against something (t/2407, CL read of #7769), and does not say "implicit".
+        Subject: document, author(s), report, paper, text, article, study, essay, piece (optional "The"; not "... of"). Verb (optional adverb before it), whose object names the CAMP within 8 words (accelerat*, safetyist*, safety, skeptic*; CL read of seed 2402): oppose, reject, dispute,
+        challenge, critique, criticize, contradict, undermine, rebut, counter, dismiss, argue against, warn against. "The document notes/highlights/acknowledges/argues that ..." asserts
+        nothing against the camp, so it does not qualify. A key point's clean sentences of this kind are what justify TRIMMING a camp-voice sentence off an opposing point.
+    #>
+    param([string]$Sentence)
+    if ($Sentence -match '(?i)\bimplicit') { return $false }
+    return [regex]::IsMatch($Sentence, '(?i)^\s*(the\s+)?(document|author|authors|report|paper|text|article|study|essay|piece)\b(?!\s+of\b)\s+((\w+ly)\s+)?(oppos|reject|disput|challeng|critiqu|criticiz|contradict|undermin|rebut|counter|dismiss|argu\w*\s+against|warn\w*\s+against)\w*(?:\s+\S+){0,8}?\s+(?:accelerat|safetyist|safety|skeptic)')
+}
+
 function Split-CampBridgeSentence {
     <#
     .SYNOPSIS
@@ -656,7 +669,7 @@ function Get-CampBridgeVerdict {
     foreach ($S in $Sentences) {
         $Hit = Get-CampBridgeSentenceMatch -Sentence $S -Opposing $Opposing
         if ($Hit) { $Hits += $S; if (-not $First) { $First = $Hit } } else { $Clean += $S }
-        if ($Opposing -and (Test-CampBridgeDocSubjectSentence -Sentence $S)) { $HasDocSubject = $true }
+        if ($Opposing -and ((Test-CampBridgeDocSubjectSentence -Sentence $S) -or ((-not $Hit) -and (Test-CampBridgeDocAssertionSentence -Sentence $S)))) { $HasDocSubject = $true }
     }
     if ($Hits.Count -eq 0) { return [pscustomobject]@{ Action = 'Keep'; Match = $null; Text = $Text } }
     if ($Opposing -and $HasDocSubject -and $Clean.Count -gt 0) {
