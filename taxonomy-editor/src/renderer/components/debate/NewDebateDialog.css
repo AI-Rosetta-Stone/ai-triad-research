@@ -412,7 +412,24 @@
 }
 
 .ndd-topic-primary {
+  background: var(--bg-tertiary);
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-sm);
+  box-sizing: border-box;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: var(--text-md);
+  line-height: 1.45;
+  padding: var(--sp-2) var(--sp-3); /* t/2495: the text starts inside the box, like the dialog's other inputs; the padding is inside the box, so a scrollbar does not overlap the text */
   width: 100%;
+}
+.ndd-topic-primary::placeholder {
+  color: var(--text-muted);
+}
+.ndd-topic-primary:focus {
+  border-color: var(--focus-ring);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 0;
 }
 
 .ndd-required-mark {
@@ -804,7 +821,7 @@
 /* Shared text input (URL field, Screen B selects) */
 .ndd-input {
   background: var(--bg-tertiary);
-  border: 1px solid var(--border-color, rgba(255, 255, 255, 0.15));
+  border: 1px solid var(--input-border); /* t/2495 (Design): --border-color is for dividers; a field edge needs >= 3:1 */
   border-radius: var(--radius-sm);
   color: var(--text-primary);
   font-size: var(--text-md);
@@ -813,7 +830,8 @@
 }
 .ndd-input:focus {
   border-color: var(--focus-ring, #3b82f6);
-  outline: none;
+  outline: 2px solid var(--focus-ring, #3b82f6);
+  outline-offset: 0;
 }
 
 /* Screen B stub — full left-rail design replaced by t/2201 */
