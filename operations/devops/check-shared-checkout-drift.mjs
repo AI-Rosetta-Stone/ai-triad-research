@@ -35,12 +35,22 @@ import { fileURLToPath } from 'node:url';
 export const MAX_BEHIND_COMMITS = 10;
 export const MAX_BEHIND_MS = 2 * 60 * 60 * 1000;
 
+const LOCK_TRIES = 3;
+const LOCK_WAIT_MS = 3000;
+const realSleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+/** PURE. Is this git error text a lock another process holds (or left behind)? */
+export const isLockError = (text) => /cannot lock ref|Unable to create '[^']*\.lock'|\.lock': File exists/i.test(String(text));
+
 /**
  * PURE. The verdict for one reading. `facts` is collectDrift's result:
  * { fetchError?, branch, ahead, behind, oldestMissingMs, trackedMods: [path] }.
  * Returns { verdict: 'OK' | 'ALERT', reasons: [string], ...facts for the JSON line }.
  */
 export function driftVerdict(facts, nowMs) {
+  if (facts?.fetchError && isLockError(facts.fetchError)) {
+    // t/2483 incident (Lead p/233#1758): a stale refs/remotes/origin/<branch>.lock made every fetch fail and read as a generic cannot-verify.
+    return { verdict: 'ALERT', reasons: ['lock-held'], detail: String(facts.fetchError) };
+  }
   if (!facts || facts.fetchError) {
     return { verdict: 'ALERT', reasons: ['cannot-verify'], detail: String(facts?.fetchError ?? 'no reading') };
   }
@@ -70,9 +80,17 @@ export function stateKey(result) {
  * Impure (git injectable). Reads the facts. Never throws: a failure returns { fetchError }.
  * `git(args) -> stdout` runs in the checkout being checked and throws on a non-zero exit.
  */
-export function collectDrift(git) {
+export function collectDrift(git, { sleepMs = realSleep, lockTries = LOCK_TRIES, lockWaitMs = LOCK_WAIT_MS } = {}) {
   try {
-    git(['fetch', '-q', 'origin']);
+    // A ref or index lock held by a concurrent git is usually gone in seconds: retry only those errors, a few times.
+    for (let attempt = 1; ; attempt++) {
+      try { git(['fetch', '-q', 'origin']); break; } catch (err) {
+        const msg = String(err?.stderr || err?.message || err);
+        if (attempt >= lockTries || !isLockError(msg)) throw err;
+        console.error(`[drift] WARN: git fetch hit a lock (try ${attempt} of ${lockTries}): ${msg.trim().split('\n')[0]}; retrying in ${lockWaitMs} ms`);
+        sleepMs(lockWaitMs);
+      }
+    }
     const branch = String(git(['rev-parse', '--abbrev-ref', 'HEAD'])).trim();
     const counts = String(git(['rev-list', '--left-right', '--count', 'HEAD...origin/main'])).trim();
     const m = /^(\d+)\s+(\d+)$/.exec(counts);
