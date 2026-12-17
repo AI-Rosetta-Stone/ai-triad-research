@@ -187,3 +187,26 @@ test('the WARN texts say what, where and who, word for word', () => {
   recoverMutants(v.jdir, path.join(v.tmp, 'elsewhere'), { warn: (l) => v.warns.push(l), alive: gone });
   assert.equal(v.warns[0], `WARN: mutant-journal: ${fs.readdirSync(v.jdir).find((n) => n.endsWith('.json')).slice(0, -5)} names ${real}, which is outside ${path.join(v.tmp, 'elsewhere')}; NOT touched, entry kept`);
 });
+
+test('the DEFAULT journal folder is the worktree git dir\'s (real git, no journalDir given): the entry is there during the run and gone after', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const tmp = fs.mkdtempSync(path.join(here, '.t2406-git-')); made.push(tmp);
+  const git = (...a) => execFileSync('git', ['-C', tmp, '-c', 'user.email=t@e.invalid', '-c', 'user.name=t', ...a], { encoding: 'utf8' });
+  git('init', '-q'); fs.writeFileSync(path.join(tmp, 'a.mjs'), 'ORIGINAL\n'); git('add', '-A'); git('commit', '-q', '-m', 'x');
+  const warns = []; let during = null;
+  await withMutant(tmp, path.join(tmp, 'a.mjs'), () => 'MUTANT\n', () => { const d = path.join(tmp, '.git', JOURNAL_DIR_NAME); during = fs.existsSync(d) ? fs.readdirSync(d).filter((n) => n.endsWith('.json')).length : -1; }, { assertWorktree: (d) => d, env: { PSModulePath: '' }, warn: (l) => warns.push(l) });
+  assert.equal(during, 1); assert.deepEqual(fs.readdirSync(path.join(tmp, '.git', JOURNAL_DIR_NAME)), []); assert.deepEqual(warns, []);
+  assert.equal(git('status', '--porcelain').trim(), '', 'the journal lives in the git dir, so git status stays clean');
+});
+test('a signal during an UNJOURNALED run (no git dir) still restores and exits; the exact "not crash-safe" and SIGINT texts', async () => {
+  const t = tree(); const em = new EventEmitter(); const exits = [];
+  await withMutant(t.root, t.file, () => 'MUTANT\n', () => { em.emit('SIGINT'); }, { ...t.opts, journalDir: null, signalTarget: em, exit: (c) => exits.push(c) });
+  assert.deepEqual(exits, [130]); assert.equal(fs.readFileSync(t.file, 'utf8'), 'ORIGINAL\n');
+  assert.equal(t.warns[0], `WARN: mutant-journal: no git dir for ${t.root}; this run is NOT crash-safe`);
+  const u = tree(); fs.writeFileSync(u.jdir, 'a FILE');
+  let n = 0; const aw = (d) => { n += 1; if (n >= 3) throw new Error('refused'); return d; };
+  const em2 = new EventEmitter();
+  await withMutant(u.root, u.file, () => 'MUTANT\n', () => { em2.emit('SIGINT'); }, { ...u.opts, assertWorktree: aw, signalTarget: em2, exit: () => {} }).catch(() => {});
+  assert.match(u.warns.join('\n'), /the restore on SIGINT failed/);
+  assert.match(u.warns[0], /^WARN: mutant-journal: could not journal the original of .*src\.mjs \(.*\); this run is NOT crash-safe$/);
+});
