@@ -4,6 +4,7 @@
 import type { StageDiagnostics, BriefWorkProduct, PlanWorkProduct, DraftWorkProduct, CiteWorkProduct, TurnPipelineResult, PromptComponentChars, DraftQualityGateResult, EditingMeta } from '../types.js';
 import { ActionableError } from '../errors.js';
 import { getGlobalRecorder } from '../../flight-recorder/index.js';
+import { warnDroppedTargetNodes } from './planTargetNodes.js';
 
 import { validateDraftStage, validateCiteStage, validatePlanStage, isFillerRelevance, parseDraftQualityResult, resolveMoveName } from '../turnValidator.js';
 import { wordOverlap, getMoveName } from '../helpers.js';
@@ -330,9 +331,7 @@ export async function runTurnPipeline(
       for (const c of planIdResult.corrections) {
         console.log(`[pipeline] Plan target_nodes correction: ${c.from} → ${c.to}`);
       }
-      for (const r of planIdResult.removed) {
-        console.log(`[pipeline] Plan target_nodes removed (unknown): ${r}`);
-      }
+      warnDroppedTargetNodes(input.label, (input as { debate_id?: string }).debate_id, planIdResult.removed);
       plan.target_nodes = planIdResult.sanitized;
       planJson = toPromptJson(plan);
     }

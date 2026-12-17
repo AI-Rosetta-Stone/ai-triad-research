@@ -100,6 +100,15 @@ Respond ONLY with a JSON object (no markdown, no code fences):
   };
 }
 
+/** t/2331: the plan's JSON field and its note asking for `target_nodes`; both empty unless the option is on. */
+function planTargetNodesParts(on: boolean): { targetNodesField: string; targetNodesNote: string } {
+  if (!on) return { targetNodesField: '', targetNodesNote: '' };
+  return {
+    targetNodesField: ',\n  "target_nodes": ["acc-beliefs-003", "saf-desires-007", "skp-intentions-002"]',
+    targetNodesNote: '\n\ntarget_nodes: Select 3-5 taxonomy nodes your strategy will explicitly engage. Choose nodes whose content you will directly reference, build on, or challenge in your argument. Copy node IDs exactly as they appear in the situation brief; do not modify, prefix, or "correct" them.',
+  };
+}
+
 export function planStageEnvelope(input: StagePromptInput, brief: string): PromptEnvelope {
   const moveHistoryBlock = _buildMoveHistoryBlock(input.priorMoves, input.turnsSinceLastConcession);
 
@@ -121,6 +130,9 @@ export function planStageEnvelope(input: StagePromptInput, brief: string): Promp
       interventionBlock = `=== MODERATOR DIRECTIVE — DIRECTED AT ${pi.targetDebater.toUpperCase()} ===\nThe moderator issued a ${pi.move} intervention directed at ${pi.targetDebater} (not you).\nConsider how the moderator's point relates to your own position and plan a brief acknowledgment in your opening.\n`;
     }
   }
+
+  // t/2331: the string plan prompt asks for target_nodes, which the evidence stage needs; the envelope never did. Off unless `planTargetNodes` is set.
+  const { targetNodesField, targetNodesNote } = planTargetNodesParts(input.planTargetNodes === true);
 
   const directiveField = pi
     ? `,\n  "directive_response_plan": "${pi.isTargeted ? '1-3 sentences: how you will directly respond to the moderator directive in your opening paragraph' : '1 sentence: brief acknowledgment of the moderator directive as it relates to your position'}"`
@@ -212,8 +224,8 @@ Respond ONLY with a JSON object (no markdown, no code fences):
   ],
   "target_claims": ["AN-3", "AN-7"],
   "argument_sketch": "2-4 sentences outlining the argument structure: opening move, main thrust, closing",
-  "anticipated_responses": ["Safetyist will likely counter with precautionary principle", "Skeptic may challenge the evidence base"]${directiveField}
-}`,
+  "anticipated_responses": ["Safetyist will likely counter with precautionary principle", "Skeptic may challenge the evidence base"]${targetNodesField}${directiveField}
+}${targetNodesNote}`,
     ].filter(s => s.length > 0).join('\n\n'),
 
     meta: {

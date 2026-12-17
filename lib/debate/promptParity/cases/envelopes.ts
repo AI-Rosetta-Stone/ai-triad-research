@@ -39,6 +39,7 @@ for (const camp of CAMPS) {
   cases['envelopes.briefStageEnvelope@safetyist-rich'] = () => briefStageEnvelope(rich());
   cases['envelopes.briefStageEnvelope@safetyist-document'] = () => briefStageEnvelope(stageInput(camp, { opponentSouls: opponentSoulsOf(camp), documentAnalysis: DOC }));
   cases['envelopes.planStageEnvelope@safetyist-rich'] = () => planStageEnvelope(rich(), BRIEF);
+  cases['envelopes.planStageEnvelope@safetyist-plan-target-nodes'] = () => planStageEnvelope(stageInput(camp, { opponentSouls: opponentSoulsOf(camp), planTargetNodes: true }), BRIEF);
   cases['envelopes.draftStageEnvelope@safetyist-rich'] = () => draftStageEnvelope(rich(), BRIEF, PLAN);
   cases['envelopes.draftStageEnvelope@safetyist-concluding'] = () => draftStageEnvelope(stageInput(camp, { opponentSouls: opponentSoulsOf(camp), phase: 'concluding' }), BRIEF, PLAN);
   cases['envelopes.draftStageEnvelope@safetyist-compact'] = () => { setPromptCompact(true); return draftStageEnvelope(stageInput(camp, { opponentSouls: opponentSoulsOf(camp) }), BRIEF, PLAN); };
