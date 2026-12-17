@@ -434,3 +434,12 @@ describe('legacy sunset per config (t/2389#4, Comp-Linguist STIPULATED threshold
     expect(by.map((r) => [r.revision, r.replication_count, r.note ?? null])).toEqual([[A, 10, null], ['legacy', 0, LEGACY_SUNSET_NOTE]]);
   });
 });
+
+describe('the notes a reader sees (t/2389)', () => {
+  it('each note says what it means in words, and the two "not pinned" notes start with "behaviour not pinned" so a report can match on it', () => {
+    expect(LEGACY_NOT_PINNED_NOTE).toBe('behaviour not pinned: legacy rows with no behaviour_revision are replications of an UNKNOWN instrument');
+    expect(NON_PLAIN_KEY_NOTE).toBe('behaviour not pinned: the key carries a revision that is not a plain 12 hex, so no row counts for it');
+    expect(LEGACY_SUNSET_NOTE).toBe('legacy rows sunset: a plain-revision key of this config has n >= 10');
+    expect(LEGACY_SUNSET_NOTE).toContain(String(REPLICATION_GATE_MIN_N));
+  });
+});
