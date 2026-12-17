@@ -6,6 +6,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import Markdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 
 const openExternal = vi.hoisted(() => vi.fn());
 vi.mock('@bridge', () => ({ api: { openExternal } }));
@@ -19,7 +20,7 @@ const offered = (url: string | null) => offeredDocsOf(
   { d1: { title: 'Frontier AI Auditing', resolved_url: url } },
 );
 const view = (url: string | null) => render(
-  <Markdown components={{ a: ({ node: _n, ...p }) => (isSourceHref(p.href) ? <SourceTitleButton href={p.href}>{p.children}</SourceTitleButton> : <a {...p} />) }}>
+  <Markdown remarkPlugins={[remarkGfm]} components={{ a: ({ node: _n, ...p }) => (isSourceHref(p.href) ? <SourceTitleButton href={p.href}>{p.children}</SourceTitleButton> : <a {...p} />) }}>
     {linkTitlesInText("The paper 'Frontier AI Auditing' warns of shopping.", offered(url))}
   </Markdown>,
 );
@@ -47,7 +48,7 @@ describe('SourceTitleButton in rendered markdown', () => {
 describe('textOf and a mark wrapped around the title', () => {
   it('a glossary-like element inside the link text is flattened: one button, the right label, the full title on the card', () => {
     const wrapped = (
-      <Markdown components={{ a: ({ node: _n, ...p }) => (isSourceHref(p.href) ? <SourceTitleButton href={p.href}><span className="glossary-match"><button type="button">Frontier AI</button></span> Auditing</SourceTitleButton> : <a {...p} />) }}>
+      <Markdown remarkPlugins={[remarkGfm]} components={{ a: ({ node: _n, ...p }) => (isSourceHref(p.href) ? <SourceTitleButton href={p.href}><span className="glossary-match"><button type="button">Frontier AI</button></span> Auditing</SourceTitleButton> : <a {...p} />) }}>
         {linkTitlesInText("The paper 'Frontier AI Auditing' warns of shopping.", offered('https://example.org/p'))}
       </Markdown>
     );
@@ -64,7 +65,7 @@ describe('the card is a block after the paragraph (Design p/14#634)', () => {
     const { withSourceCards } = await import('./SourceTitleButton');
     const P = withSourceCards(undefined);
     const { container } = render(
-      <Markdown components={{ p: P as never, a: ({ node: _n, ...p }) => (isSourceHref(p.href) ? <SourceTitleButton href={p.href}>{p.children}</SourceTitleButton> : <a {...p} />) }}>
+      <Markdown remarkPlugins={[remarkGfm]} components={{ p: P as never, a: ({ node: _n, ...p }) => (isSourceHref(p.href) ? <SourceTitleButton href={p.href}>{p.children}</SourceTitleButton> : <a {...p} />) }}>
         {linkTitlesInText("The paper 'Frontier AI Auditing' warns of shopping.", offered('https://example.org/p'))}
       </Markdown>,
     );
@@ -88,7 +89,7 @@ describe('parentheses in a title or URL (Quality p/19#139)', () => {
     );
     const md = linkTitlesInText(`The paper "${title}" warns of shopping.`, docs);
     const { container } = render(
-      <Markdown components={{ a: ({ node: _n, ...p }) => (isSourceHref(p.href) ? <SourceTitleButton href={p.href}>{p.children}</SourceTitleButton> : <a {...p} />) }}>{md}</Markdown>,
+      <Markdown remarkPlugins={[remarkGfm]} components={{ a: ({ node: _n, ...p }) => (isSourceHref(p.href) ? <SourceTitleButton href={p.href}>{p.children}</SourceTitleButton> : <a {...p} />) }}>{md}</Markdown>,
     );
     expect(container.querySelector('p')!.textContent).toBe(`The paper "${title}" warns of shopping.`);
     expect(screen.getByRole('button', { name: title })).toBeTruthy();
