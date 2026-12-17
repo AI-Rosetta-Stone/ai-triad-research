@@ -214,7 +214,7 @@ describe('defaultGit against a real repository (t/2388): the reader the generato
     const dir = mkdtempSync(path.join(tmpdir(), 'br-git-'));
     const outside = mkdtempSync(path.join(tmpdir(), 'br-nogit-'));
     try {
-      const g = (...a: string[]) => spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8' });
+      const g = (...a: string[]) => spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...a], { windowsHide: true, encoding: 'utf8' });
       expect(g('init', '-q').status).toBe(0);
       writeFileSync(path.join(dir, 'a.ts'), 'export const a = 1;\n');
       expect(g('add', 'a.ts').status).toBe(0);

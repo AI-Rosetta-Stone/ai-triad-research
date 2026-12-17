@@ -104,7 +104,7 @@ export interface GitReader {
 }
 
 export function defaultGit(repoRoot: string): GitReader {
-  const run = (args: string[]) => spawnSync('git', ['-C', repoRoot, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const run = (args: string[]) => spawnSync('git', ['-C', repoRoot, ...args], { windowsHide: true, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   return {
     available: () => { const r = run(['rev-parse', '--git-dir']); return !r.error && r.status === 0; },
     show: (rel) => { const r = run(['cat-file', 'blob', `HEAD:${rel}`]); return !r.error && r.status === 0 ? r.stdout : null; },
@@ -167,43 +167,57 @@ export function generatedFileText(revision: string, fileCount: number): string {
  *                   recomputed value; otherwise writes the plain value. It never records +dirty or +nogit.
  * Any failure (a file unreadable, invalid JSON) exits 1 with the actionable text, and writes nothing.
  */
-export function runGenerator(argv: string[], deps: CliDeps = {}): number {
-  const log = deps.log ?? console.log;
-  const err = deps.err ?? console.error;
-  const write = deps.write ?? ((f: string, t: string) => writeFileSync(f, t, 'utf-8'));
-  const fail = (problem: string, next: string[]): number => {
-    err(`Goal: compute behaviour_revision\nProblem: ${problem}\nLocation: lib/debate/calibrationLogger/genBehaviourRevision.ts\nNext Steps:\n${next.map(s => `  - ${s}`).join('\n')}`);
-    return 1;
-  };
+type Fail = (problem: string, next: string[]) => number;
+type Emit = { log: (s: string) => void; write: (file: string, text: string) => void; fail: Fail };
+const GENERATED_PATH = () => path.join(thisDir, 'behaviourRevision.generated.ts');
+
+function parseGeneratorArgs(argv: string[]): { mode: 'write' | 'print' | 'expect'; expected?: string; bad?: string } {
   let mode: 'write' | 'print' | 'expect' = 'write';
   let expected: string | undefined;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--print') mode = 'print';
     else if (a === '--expect') { mode = 'expect'; expected = argv[i + 1]; i++; }
-    else return fail(`unknown argument ${JSON.stringify(a)}`, ['Use no flag, --print, or --expect <12 hex>']);
+    else return { mode, bad: a };
   }
+  return { mode, expected };
+}
+
+function runExpect(files: string[], expected: string | undefined, read: ReadText | undefined, e: Emit): number {
+  if (expected === undefined || expected === '') return e.fail('--expect has no value: the build argument BEHAVIOUR_REVISION is missing or empty', ['CI computes it on its clean checkout (`gen:behaviour-revision -- --print`) and passes --build-arg BEHAVIOUR_REVISION=<12 hex>']);
+  if (!PLAIN_REVISION.test(expected)) return e.fail(`--expect ${JSON.stringify(expected)} is not exactly 12 lowercase hex`, ['A shipped build accepts only a plain revision: no +dirty, no +nogit, no unknown']);
+  const hex = computeBehaviourRevision(files, read);
+  if (hex !== expected) return e.fail(`the build arg says ${expected} but the bytes in this build hash to ${hex}`, ['The image is being built from different files than the checkout CI computed the value on', 'Do not override: rebuild from the clean checkout']);
+  e.write(GENERATED_PATH(), generatedFileText(hex, files.length));
+  e.log(`behaviour_revision: ${hex} (matches the build arg)`);
+  return 0;
+}
+
+function runPrintOrWrite(mode: 'write' | 'print', files: string[], r: RevisionResult, e: Emit): number {
+  if (mode === 'print') {
+    if (r.state !== 'clean') return e.fail(`the tree is ${r.state}${r.dirtyFiles.length ? ` (${r.dirtyFiles.join(', ')})` : ''}: ${r.revision}`, ['Run this on a clean checkout of the commit being built']);
+    e.log(r.hex);
+    return 0;
+  }
+  e.write(GENERATED_PATH(), generatedFileText(r.revision, files.length));
+  e.log(`behaviour_revision: ${r.revision}${r.state === 'clean' ? '' : ` (${r.state}: a local run, never a CI or prod value)`}`);
+  return 0;
+}
+
+export function runGenerator(argv: string[], deps: CliDeps = {}): number {
+  const err = deps.err ?? console.error;
+  const fail: Fail = (problem, next) => {
+    err(`Goal: compute behaviour_revision\nProblem: ${problem}\nLocation: lib/debate/calibrationLogger/genBehaviourRevision.ts\nNext Steps:\n${next.map(s => `  - ${s}`).join('\n')}`);
+    return 1;
+  };
+  const emit: Emit = { log: deps.log ?? console.log, write: deps.write ?? ((f, t) => writeFileSync(f, t, 'utf-8')), fail };
+  const { mode, expected, bad } = parseGeneratorArgs(argv);
+  if (bad !== undefined) return fail(`unknown argument ${JSON.stringify(bad)}`, ['Use no flag, --print, or --expect <12 hex>']);
   try {
     const files = deps.files ?? getBehaviourFiles();
-    const repoRoot = deps.repoRoot ?? repoRootOfThisFile();
-    if (mode === 'expect') {
-      if (expected === undefined || expected === '') return fail('--expect has no value: the build argument BEHAVIOUR_REVISION is missing or empty', ['CI computes it on its clean checkout (`gen:behaviour-revision -- --print`) and passes --build-arg BEHAVIOUR_REVISION=<12 hex>']);
-      if (!PLAIN_REVISION.test(expected)) return fail(`--expect ${JSON.stringify(expected)} is not exactly 12 lowercase hex`, ['A shipped build accepts only a plain revision: no +dirty, no +nogit, no unknown']);
-      const hex = computeBehaviourRevision(files, deps.read);
-      if (hex !== expected) return fail(`the build arg says ${expected} but the bytes in this build hash to ${hex}`, ['The image is being built from different files than the checkout CI computed the value on', 'Do not override: rebuild from the clean checkout']);
-      write(path.join(thisDir, 'behaviourRevision.generated.ts'), generatedFileText(hex, files.length));
-      log(`behaviour_revision: ${hex} (matches the build arg)`);
-      return 0;
-    }
-    const r = computeRevisionResult({ files, repoRoot, git: deps.git, read: deps.read });
-    if (mode === 'print') {
-      if (r.state !== 'clean') return fail(`the tree is ${r.state}${r.dirtyFiles.length ? ` (${r.dirtyFiles.join(', ')})` : ''}: ${r.revision}`, ['Run this on a clean checkout of the commit being built']);
-      log(r.hex);
-      return 0;
-    }
-    write(path.join(thisDir, 'behaviourRevision.generated.ts'), generatedFileText(r.revision, files.length));
-    log(`behaviour_revision: ${r.revision}${r.state === 'clean' ? '' : ` (${r.state}: a local run, never a CI or prod value)`}`);
-    return 0;
+    if (mode === 'expect') return runExpect(files, expected, deps.read, emit);
+    const r = computeRevisionResult({ files, repoRoot: deps.repoRoot ?? repoRootOfThisFile(), git: deps.git, read: deps.read });
+    return runPrintOrWrite(mode, files, r, emit);
   } catch (e) {
     return fail(`computing the revision failed: ${(e as Error).message}`, ['Fix the unreadable or invalid hashed file named above; no file was written']);
   }
