@@ -24,7 +24,7 @@ export type { DebateSnapshot, PublicDebateShare, PublicDebateShareView } from '.
 
 const PUBLIC_READ_RATE_LIMIT_PER_HOUR = DEBATE_SHARE_CONFIG.PUBLIC_READ_PER_HOUR;
 
-export function registerDebateShareRoutes(r: Router, _ctx: ServerCtx): void {
+export function registerDebateShareRoutes(r: Router, ctx: ServerCtx): void {
   const { post, del, get } = r;
 
   // POST /api/debate/:id/share — Create or return existing share (owner-only)
@@ -46,7 +46,7 @@ export function registerDebateShareRoutes(r: Router, _ctx: ServerCtx): void {
         json(res, early.payload, early.status);
         return;
       }
-      const share = await createShare(debateId, userId);
+      const share = await createShare(debateId, userId, await ctx.topic.current());
       json(res, share, 201);
     } catch (err) {
       getGlobalRecorder()?.record({

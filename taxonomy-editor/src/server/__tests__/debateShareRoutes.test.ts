@@ -96,6 +96,7 @@ vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: 
 
 import { createRouter, type Handler } from '../httpKit.js';
 import { registerDebateShareRoutes } from '../routes/debateShare.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 import { isMutatingApiRoute } from '../readOnlyGuard.js';
 
 type Res = ServerResponse & { statusCode: number; body: string; headers: Record<string, string> };
@@ -111,7 +112,7 @@ function req(url: string, method: string): IncomingMessage {
 }
 function handler(method: string, path: string): Handler {
   const routes: { method: string; path: string; handler: Handler }[] = [];
-  registerDebateShareRoutes(createRouter(routes as never) as never, {} as never);
+  registerDebateShareRoutes(createRouter(routes as never) as never, { topic: { current: async () => BUILTIN_AI_CONTEXT } } as never);
   return routes.find(r => r.method === method && r.path === path)!.handler;
 }
 
@@ -437,7 +438,7 @@ describe('t/2150: the share snapshot never carries the private topic fields', ()
   it('createShare keeps only topic.final, as a string, in the share and the stored blob', async () => {
     h.session = privateTopicSession();
     const { createShare } = await import('../debateShareStore.js');
-    const share = await createShare('debate-1', 'alice');
+    const share = await createShare('debate-1', 'alice', BUILTIN_AI_CONTEXT);
     expect(share.snapshot.topic).toBe('Q');
     expect(JSON.stringify(share)).not.toMatch(PRIVATE);
     const stored = [...(globalThis as any).__debateShareFileVersions.values()] as { content: string }[];
@@ -448,7 +449,7 @@ describe('t/2150: the share snapshot never carries the private topic fields', ()
   it('toPublicView and the public read route carry no private topic field', async () => {
     h.session = privateTopicSession();
     const { createShare, toPublicView } = await import('../debateShareStore.js');
-    const share = await createShare('debate-1', 'alice');
+    const share = await createShare('debate-1', 'alice', BUILTIN_AI_CONTEXT);
     const view = toPublicView(share);
     expect(view.snapshot.topic).toBe('Q');
     expect(JSON.stringify(view)).not.toMatch(PRIVATE);

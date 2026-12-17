@@ -20,6 +20,8 @@ import { getUserContentBackend, assertSafeId } from './storage/fileIO.js';
 import { gitBlobSha } from './storage/gitBlobSha.js';
 import { loadDebateSession } from './storage/debateStore.js';
 import { DEBATE_SHARE_CONFIG } from './config/debateShareConfig.js';
+import { isCampKey } from './topicCamps.js';
+import type { TopicContext } from '../../../lib/topic/context.js';
 
 // ── Configuration (K5: externalized) ──
 const DEBATE_SHARE_MAX_ACTIVE = DEBATE_SHARE_CONFIG.MAX_ACTIVE;
@@ -34,9 +36,9 @@ function generateShareId(): string {
 
 // ── Types ──
 
-/** D4 (SO p/835#37): the real SpeakerId enum plus the two non-pover speaker tags a
- *  TranscriptEntry can carry. Allowlisted, not passed through free-form. */
-const ALLOWED_SPEAKERS = new Set(['accelerationist', 'safetyist', 'skeptic', 'user', 'system', 'moderator']);
+/** D4 (SO p/835#37): the non-camp speaker tags a TranscriptEntry can carry. The camp speakers come from the TOPIC
+ *  CONTEXT (t/1969 S4), not a list here. Allowlisted, not passed through free-form. */
+const NON_CAMP_SPEAKERS = new Set(['user', 'system', 'moderator']);
 /** D4: the real TranscriptEntry.type enum. Allowlisted, not passed through free-form. */
 const ALLOWED_ENTRY_TYPES = new Set([
   'clarification', 'answer', 'opening', 'statement', 'question', 'concluding',
@@ -116,10 +118,10 @@ function shareRegistryPath(): string {
 
 /** Allowlist a transcript entry's speaker/type (D4) and drop everything except
  *  speaker/type/content/timestamp (diagnostics, raw prompts, model internals). */
-function projectTranscriptEntry(entry: Record<string, unknown>): SnapshotTranscriptEntry {
+function projectTranscriptEntry(entry: Record<string, unknown>, topic: TopicContext): SnapshotTranscriptEntry {
   const speaker = String(entry.speaker ?? '');
   const type = String(entry.type ?? '');
-  if (!ALLOWED_SPEAKERS.has(speaker)) {
+  if (!NON_CAMP_SPEAKERS.has(speaker) && !isCampKey(topic, speaker)) {
     throw new ActionableError({
       goal: 'Create debate share with a valid transcript',
       problem: `Invalid speaker '${speaker}' on a transcript entry`,
@@ -160,9 +162,9 @@ function projectSynthesis(data: Record<string, unknown> | undefined): Record<str
  *  stored FLAT — both writers assign `SynthesisPhaseResult.data` itself, not the wrapper
  *  (lib/debate/synthesisPipeline.ts, renderer synthesisSlice.ts) — and is projected
  *  through the D2 allowlist. */
-function buildSnapshot(debateId: string, session: Record<string, unknown>): DebateSnapshot {
+function buildSnapshot(debateId: string, session: Record<string, unknown>, topicCtx: TopicContext): DebateSnapshot {
   const rawTranscript = Array.isArray(session.transcript) ? session.transcript as Record<string, unknown>[] : [];
-  const transcript = rawTranscript.map(projectTranscriptEntry);
+  const transcript = rawTranscript.map(e => projectTranscriptEntry(e, topicCtx));
 
   let synthesisData: Record<string, unknown> | undefined;
   for (const entry of rawTranscript) {
@@ -440,7 +442,7 @@ async function attemptCreateWrite(
  *  already scoped to the caller's own storage (owner-checked implicitly, same as chat's
  *  store functions) and throws on not-found/not-owned. Never accepts transcript/synthesis
  *  from the request — removes chat's K7 problem (fabricated "camp said X" pages) entirely. */
-export async function createShare(debateId: string, userId: string): Promise<PublicDebateShare> {
+export async function createShare(debateId: string, userId: string, topicCtx: TopicContext): Promise<PublicDebateShare> {
   assertSafeId(debateId, 'debate id');
   const rawSession = await loadDebateSession(debateId) as Record<string, unknown>;
 
@@ -452,7 +454,7 @@ export async function createShare(debateId: string, userId: string): Promise<Pub
     id: shareId,
     debateId,
     userId,
-    snapshot: buildSnapshot(debateId, rawSession),
+    snapshot: buildSnapshot(debateId, rawSession, topicCtx),
     created_at: now.toISOString(),
     expires_at: expiresAt.toISOString(),
   };
