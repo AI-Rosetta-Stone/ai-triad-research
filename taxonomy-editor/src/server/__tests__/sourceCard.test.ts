@@ -71,10 +71,13 @@ describe('loadSourceCard (t/2401)', () => {
     // A plain id is safe by assertSafeId; one longer than any real id is absent WITHOUT a read, so the answer is the same on Windows and Linux (a 300-character file name is an error on Linux).
     const read = vi.spyOn(getBackend(), 'readFile');
     try {
+      // The boundary is pinned both ways (Quality, #7776): exactly the limit IS read (and is simply absent); one more is NOT read.
+      expect(await loadSourceCard('x'.repeat(MAX_SOURCE_ID_LENGTH))).toBeNull();
+      expect(read).toHaveBeenCalled();
+      read.mockClear();
       for (const n of [MAX_SOURCE_ID_LENGTH + 1, 300]) expect(await loadSourceCard('x'.repeat(n)), String(n)).toBeNull();
       expect(read).not.toHaveBeenCalled(); // no read at all, so no platform-specific file-name error
     } finally { read.mockRestore(); }
-    expect(await loadSourceCard('x'.repeat(MAX_SOURCE_ID_LENGTH))).toBeNull(); // the longest allowed id is read and simply absent
   });
 
   it('is null when sources are unavailable', async () => {
