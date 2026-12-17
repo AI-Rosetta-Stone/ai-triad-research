@@ -55,6 +55,10 @@ export interface ChatSession {
   /** POV tag the chat is set to (t/3995, spec §2). Both fields are set together; absent = untagged. */
   pov_tag?: string;
   tag_mode?: TagMode;
+  /** t/2491: the AI-drafted list title (`title` stays the full topic); same three optional fields as ChatSessionSummary. */
+  short_title?: string;
+  title_provenance?: TitleProvenance;
+  title_model?: string;
 }
 
 export interface ChatSessionSummary {
