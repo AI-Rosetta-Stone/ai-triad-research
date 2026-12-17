@@ -32,27 +32,27 @@ describe('the Related tab is enabled by any related-things field (computeHasRela
   ];
   it.each(enabling)('%s enables it', (_name, extra) => {
     show({ id: 'acc-beliefs-001', label: 'L', ...extra });
-    expect(tab('Related')).toBeEnabled();
-    expect(tab('Related').className).not.toContain('taxref-tab-disabled');
+    expect(tab('Knowledge Graph')).toBeEnabled();
+    expect(tab('Knowledge Graph').className).not.toContain('taxref-tab-disabled');
   });
 
   it('edges enable it; an empty edge list does not', () => {
     const { unmount } = show({ id: 'acc-beliefs-001', label: 'L' }, { edges: [EDGE] });
-    expect(tab('Related')).toBeEnabled();
+    expect(tab('Knowledge Graph')).toBeEnabled();
     unmount();
     show({ id: 'acc-beliefs-001', label: 'L' }, { edges: [] });
-    expect(tab('Related')).toBeDisabled();
+    expect(tab('Knowledge Graph')).toBeDisabled();
   });
 
   it('empty arrays and no data leave it disabled with the disabled class', () => {
     show({ id: 'acc-beliefs-001', label: 'L', children: [], situation_refs: [], conflict_ids: [], debate_refs: [] });
-    expect(tab('Related')).toBeDisabled();
-    expect(tab('Related').className).toContain('taxref-tab-disabled');
+    expect(tab('Knowledge Graph')).toBeDisabled();
+    expect(tab('Knowledge Graph').className).toContain('taxref-tab-disabled');
   });
 
   it('an empty interpretations object still counts (it is truthy)', () => {
     show({ id: 'acc-beliefs-001', label: 'L', interpretations: {} });
-    expect(tab('Related')).toBeEnabled();
+    expect(tab('Knowledge Graph')).toBeEnabled();
   });
 });
 
@@ -145,7 +145,7 @@ describe('situation nodes get one button per present interpretation', () => {
   it('shows only the interpretations that exist, in Accelerationist / Safetyist / Skeptic order', () => {
     show({ id: 'sit-001', label: 'S', interpretations: { accelerationist: 'a', skeptic: 's' } }, { nodeId: 'sit-001', pov: '' });
     const names = screen.getAllByRole('button').map(b => b.textContent);
-    expect(names).toEqual(expect.arrayContaining(['Content', 'Related', 'Attributes', 'Accelerationist', 'Skeptic']));
+    expect(names).toEqual(expect.arrayContaining(['Content', 'Knowledge Graph', 'Attributes', 'Accelerationist', 'Skeptic']));
     expect(names).not.toContain('Safetyist');
     expect(names.indexOf('Accelerationist')).toBeLessThan(names.indexOf('Skeptic'));
   });
@@ -247,18 +247,18 @@ describe('the selected tab (t/1573, Quality p/57#720)', () => {
 
   it('survives a pass through the not-found view (the state lives in TaxonomyRefDetail, not the node body)', () => {
     const { rerender } = render(<TaxonomyRefDetail {...props} node={NODE} />);
-    fireEvent.click(tab('Related'));
-    expect(tab('Related').className).toContain('node-detail-tab-active');
+    fireEvent.click(tab('Knowledge Graph'));
+    expect(tab('Knowledge Graph').className).toContain('node-detail-tab-active');
     rerender(<TaxonomyRefDetail {...props} node={undefined} />);
     expect(screen.getByText(/Node not found/)).toBeInTheDocument();
     rerender(<TaxonomyRefDetail {...props} node={NODE} />);
-    expect(tab('Related').className).toContain('node-detail-tab-active');
+    expect(tab('Knowledge Graph').className).toContain('node-detail-tab-active');
   });
 
   it('is kept when the node changes to another found node', () => {
     const { rerender } = render(<TaxonomyRefDetail {...props} node={NODE} />);
-    fireEvent.click(tab('Related'));
+    fireEvent.click(tab('Knowledge Graph'));
     rerender(<TaxonomyRefDetail {...props} nodeId="acc-beliefs-002" node={{ ...NODE, id: 'acc-beliefs-002' }} />);
-    expect(tab('Related').className).toContain('node-detail-tab-active');
+    expect(tab('Knowledge Graph').className).toContain('node-detail-tab-active');
   });
 });

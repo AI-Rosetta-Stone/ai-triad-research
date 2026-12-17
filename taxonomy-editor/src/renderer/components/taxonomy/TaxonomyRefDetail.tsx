@@ -166,7 +166,7 @@ function NodeTabBar({ tab, setTab, hasRelated, hasAttributes, isSituation, hasAc
         className={`node-detail-tab ${tab === 'related' ? 'node-detail-tab-active' : ''}${hasRelated ? '' : ' taxref-tab-disabled'}`}
         onClick={() => setTab('related')}
         disabled={!hasRelated}
-      >Related</button>
+      >Knowledge Graph</button>
       <button
         className={`node-detail-tab ${tab === 'attributes' ? 'node-detail-tab-active' : ''}${hasAttributes ? '' : ' taxref-tab-disabled'}`}
         onClick={() => setTab('attributes')}

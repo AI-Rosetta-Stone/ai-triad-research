@@ -941,7 +941,7 @@ function NodeDetailTabBar({ activeTab, setActiveTab, conflictCount, cruxCount, f
   const tabMeta: Record<NodeDetailTabId, { label: string; count?: number; danger?: boolean }> = {
     steelman: { label: 'Strongest objection' },
     lineage: { label: 'Intellectual Lineage' },
-    related: { label: 'Related' },
+    related: { label: 'Knowledge Graph' },
     attributes: { label: 'Attributes' },
     conflicts: { label: 'Conflicts', count: conflictCount, danger: true },
     cruxes: { label: 'Cruxes', count: cruxCount },

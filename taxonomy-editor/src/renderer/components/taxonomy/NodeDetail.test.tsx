@@ -208,7 +208,7 @@ describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
     ).not.toThrow();
   });
 
-  it('the What group shows Strongest objection and Related, and Attributes only in Advanced (t/1197)', () => {
+  it('the What group shows Strongest objection and Knowledge Graph (t/2506), and Attributes only in Advanced (t/1197)', () => {
     mockPrefsState.viewMode = 'simple';
     render(
       <NodeDetail
@@ -221,7 +221,7 @@ describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
       />,
     );
     expect(screen.getByRole('tab', { name: /strongest objection/i })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /related/i })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /knowledge graph/i })).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: /attributes/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: /intellectual lineage/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: /research/i })).not.toBeInTheDocument();
