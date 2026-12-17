@@ -1,0 +1,69 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/2442 (Design t/2442#2): the `Research plan` disclosure under a crux. A visible notice first (never a tooltip), then Copy plan, Copy and open Gemini,
+// Copy and open Claude. An open button copies first and opens the site only if the copy worked, with no URL prefill and no auto-send. A blocked clipboard
+// shows the plan in a read-only text area, selected, with the two sites as plain links.
+
+import { useEffect, useRef, useState } from 'react';
+import { api } from '@bridge';
+import { getGlobalRecorder } from '@lib/flight-recorder/index';
+import { CLAUDE_URL, GEMINI_URL } from './researchPlan';
+import './ResearchPlanBlock.css';
+
+export const PLAN_NOTICE = "This plan quotes this debate. If you paste it into Gemini or Claude, that text leaves this site and is handled under that service's terms. Nothing is sent until you paste it and send it yourself.";
+export const COPY_FAILED = 'Copy failed. Select the text below and copy it yourself.';
+export const copiedLine = (site: string | null): string => (site
+  ? `Copied. ${site} opened in a new tab: paste it into the message box and send it yourself.`
+  : 'Copied. Paste it into the message box and send it yourself.');
+
+type Status = { kind: 'idle' } | { kind: 'copied'; site: string | null } | { kind: 'failed' };
+
+async function copy(text: string): Promise<boolean> {
+  try {
+    await api.clipboardWriteText(text);
+    return true;
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'research-plan', level: 'warn', message: 'Research plan: the clipboard write failed; showing the text to copy by hand',
+      error: { name: (err as Error)?.name ?? 'Error', message: String(err), stack: (err as Error)?.stack },
+    });
+    return false;
+  }
+}
+
+export function ResearchPlanBlock({ id, text }: { id: string; text: string }) {
+  const [status, setStatus] = useState<Status>({ kind: 'idle' });
+  const area = useRef<HTMLTextAreaElement>(null);
+  const noticeId = `${id}-notice`;
+  useEffect(() => { if (status.kind === 'failed') area.current?.select(); }, [status]);
+  const run = async (site: { name: string; url: string } | null) => {
+    if (!(await copy(text))) { setStatus({ kind: 'failed' }); return; }
+    setStatus({ kind: 'copied', site: site?.name ?? null });
+    if (site) void api.openExternal(site.url);
+  };
+  return (
+    <div id={id} className="rpl-block">
+      <h5 className="rpl-title">Research plan</h5>
+      <p id={noticeId} className="rpl-notice">{PLAN_NOTICE}</p>
+      <div className="rpl-actions">
+        <button type="button" className="btn btn-xs rpl-primary" aria-describedby={noticeId} onClick={() => { void run(null); }}>Copy plan</button>
+        <button type="button" className="btn btn-ghost btn-xs" aria-describedby={noticeId} onClick={() => { void run({ name: 'Gemini', url: GEMINI_URL }); }}>Copy and open Gemini <span aria-hidden="true">{'↗'}</span></button>
+        <button type="button" className="btn btn-ghost btn-xs" aria-describedby={noticeId} onClick={() => { void run({ name: 'Claude', url: CLAUDE_URL }); }}>Copy and open Claude <span aria-hidden="true">{'↗'}</span></button>
+      </div>
+      <div role="status" aria-live="polite" className="rpl-status">
+        {status.kind === 'copied' && copiedLine(status.site)}
+        {status.kind === 'failed' && COPY_FAILED}
+      </div>
+      {status.kind === 'failed' && (
+        <>
+          <textarea ref={area} className="rpl-text" readOnly value={text} rows={8} aria-label="Research plan text" />
+          <div className="rpl-links">
+            <button type="button" className="btn btn-ghost btn-xs" onClick={() => { void api.openExternal(GEMINI_URL); }}>Open Gemini <span aria-hidden="true">{'↗'}</span></button>
+            <button type="button" className="btn btn-ghost btn-xs" onClick={() => { void api.openExternal(CLAUDE_URL); }}>Open Claude <span aria-hidden="true">{'↗'}</span></button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

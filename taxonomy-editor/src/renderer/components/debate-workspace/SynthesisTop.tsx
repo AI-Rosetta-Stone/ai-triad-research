@@ -12,6 +12,7 @@ import { hasStructuredSynthesis } from '@lib/debate/synthesisBrief';
 import { synthesisFindOffsets } from './synthesisFind';
 import { useWhyCamps, type WhyState } from './whyGrounding';
 import { SynthesisPanelView, type PanelFind } from './SynthesisPanel';
+import { researchPlansOf } from './researchPlan';
 import { DebateLeadImage, leadImageSourceOf } from './DebateLeadImage';
 import { SynthesisStaleNotice } from './SynthesisStaleNotice';
 import { scrollWithin } from '../../utils/scrollWithin';
@@ -81,6 +82,7 @@ export function SynthesisTop({ top, debateId, transcript, findQuery, findCurrent
   const ownWhy = useWhyCamps(why ? undefined : transcript);
   const whyState = why ?? ownWhy;
   const { offsets } = useMemo(() => synthesisFindOffsets(top.view, findQuery, whyState), [top.view, findQuery, whyState]);
+  const plans = useMemo(() => researchPlansOf(top.entry.metadata?.synthesis, top.view.cruxes.length), [top.entry, top.view]);
   const find: PanelFind | null = findQuery ? { query: findQuery, current: findCurrentIndex, offsets } : null;
   return (
     <div id={TOP_ID} tabIndex={-1} className="syn-top">
@@ -91,6 +93,7 @@ export function SynthesisTop({ top, debateId, transcript, findQuery, findCurrent
         find={find}
         onDebateTopic={onDebateTopic}
         why={whyState}
+        plans={plans}
         notice={debate ? <SynthesisStaleNotice debate={debate} /> : undefined}
         lead={debate ? <DebateLeadImage debateId={debate.id} leadImage={debate.lead_image} source={leadImageSourceOf(debate)} /> : undefined}
       />

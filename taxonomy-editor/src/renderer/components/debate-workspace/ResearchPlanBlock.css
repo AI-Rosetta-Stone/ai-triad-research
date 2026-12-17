@@ -1,0 +1,11 @@
+/* t/2442 (Design t/2442#2): the Research plan disclosure under a crux. */
+.rpl-block { grid-column: 1 / -1; display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); }
+.rpl-title { margin: 0; font-size: var(--text-sm); font-weight: 600; }
+.rpl-notice { margin: 0; font-size: var(--text-sm); color: var(--text-primary); }
+.rpl-actions, .rpl-links { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.rpl-status { min-height: 1.2em; font-size: var(--text-sm); color: var(--text-secondary); }
+.rpl-text { width: 100%; box-sizing: border-box; font: inherit; font-size: var(--text-xs); line-height: 1.45; color: var(--text-primary); background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: var(--radius-sm, 4px); padding: var(--sp-2); resize: vertical; }
+@media (max-width: 639px) {
+  .rpl-actions, .rpl-links { flex-direction: column; align-items: stretch; }
+  .rpl-actions .btn, .rpl-links .btn { min-height: 44px; width: 100%; }
+}
