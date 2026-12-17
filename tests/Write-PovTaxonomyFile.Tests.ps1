@@ -151,7 +151,6 @@ Describe 'Write funnel completeness: no direct ConvertTo-Json writer of a POV fi
         # '<file>::<function>' -> what it actually writes (never a POV file).
         $script:Allow = [ordered]@{
             'Public/Build-NodeSourceIndex.ps1::Build-NodeSourceIndex'       = 'writes node_source_index.json'
-            'Public/Get-TaxonomySnapshot.ps1::Get-TaxonomySnapshot'         = 'writes the snapshot metadata file'
             'Public/Invoke-CcToSitMigration.ps1::Invoke-CcToSitMigration'   = 'completed one-way migration (t/1308): rewrites situations.json as text; ConvertTo-Json only writes the cc->sit mapping file'
             'Public/Invoke-HierarchyProposal.ps1::Invoke-HierarchyProposal' = 'writes the hierarchy proposal and review files'
             'Public/Invoke-PolicyRefinement.ps1::Invoke-PolicyRefinement'   = 'writes policy_actions.json (the registry); its POV writes use the funnel'

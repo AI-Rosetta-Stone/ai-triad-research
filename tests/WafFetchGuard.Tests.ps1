@@ -86,6 +86,7 @@ BeforeAll {
         # First-party cloud infra (our tenant / registries, AAD/token-authed):
         @{ File = 'scripts/AITriad/Public/Get-AzureFlightRecorder.ps1';   Function = 'Invoke-FRApi';              Reason = 'Azure Log Analytics / management query (our tenant, AAD-authed)' }
         @{ File = 'scripts/AITriad/Public/Get-TaxonomySnapshot.ps1';      Function = 'Get-SnapshotFile';          Reason = 'downloads a taxonomy snapshot from our Azure blob storage' }
+        @{ File = 'scripts/AITriad/Public/Get-TaxonomySnapshot.ps1';      Function = 'Get-SnapshotTopicManifest'; Reason = 'downloads the topic.json of the snapshot source repo (same host and ref as Get-SnapshotFile; t/1973 slice 25)' }
         @{ File = 'scripts/AITriad/Private/Invoke-GitHubApi.ps1';         Function = 'Invoke-GitHubApi';          Reason = 'GitHub REST API client (api.github.com via $Params)' }
         @{ File = 'scripts/AITriad/Private/Invoke-RemoteCheck.ps1';       Function = 'Invoke-RemoteCheck';        Reason = 'health-check utility for our own deployment endpoints ($BaseUrl+$Path; GV-confirmed internal, t/3314#8)' }
 
