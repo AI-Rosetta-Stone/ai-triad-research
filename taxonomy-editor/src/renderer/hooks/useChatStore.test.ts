@@ -17,6 +17,7 @@ const { mockApi, mockRecord, mockGetLabelForId, taxonomyNodes } = vi.hoisted(() 
     loadChatSession: vi.fn(),
     saveChatSession: vi.fn().mockResolvedValue(undefined),
     deleteChatSession: vi.fn().mockResolvedValue(undefined),
+    generateText: vi.fn().mockResolvedValue({ text: JSON.stringify({ title: 'Datacenter community rules' }), servedModel: 'gemini-flash-lite-latest' }), // t/2491: the short-title draft
     setDebateTemperature: vi.fn().mockResolvedValue(undefined),
     hasApiKey: vi.fn().mockResolvedValue(true),
     startChatStream: vi.fn().mockResolvedValue('{"response":"hello","taxonomy_refs":[]}'),
@@ -35,6 +36,7 @@ const { mockApi, mockRecord, mockGetLabelForId, taxonomyNodes } = vi.hoisted(() 
 });
 
 vi.mock('@bridge', () => ({ api: mockApi }));
+vi.mock('./useDebateStore/shared/modelConfig', () => ({ getCritiqueModel: (m: string) => m }));
 
 vi.mock('./useTaxonomyStore', () => ({
   useTaxonomyStore: {
@@ -182,15 +184,85 @@ describe('useChatStore', () => {
       expect(saved.transcript).toEqual([]);
     });
 
-    it('truncates long titles', async () => {
+    // t/2491: the title is the FULL topic (the 57-character cut is gone); the AI short title is a separate, optional field drafted after creation.
+    it('keeps the full topic as the title, with no hard cut and no short title yet', async () => {
       mockApi.listChatSessions.mockResolvedValueOnce([]);
-      const longTopic = 'A'.repeat(100);
+      const longTopic = 'What requirements should communities place on datacenters, and who decides? '.repeat(3).trim();
 
       await useChatStore.getState().createChat('inform', 'safetyist', longTopic);
 
       const saved = mockApi.saveChatSession.mock.calls[0][0];
-      expect(saved.title.length).toBeLessThanOrEqual(60);
-      expect(saved.title).toContain('...');
+      expect(saved.title).toBe(longTopic);
+      expect(saved.title).not.toContain('...');
+      expect('short_title' in saved).toBe(false);
+      expect('title_provenance' in saved).toBe(false);
+    });
+
+    describe('AI short title (t/2491)', () => {
+      const LONG = 'What requirements should communities place on datacenters, and who decides what counts as enough?';
+      const settle = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 5)); };
+      const lastSaved = () => mockApi.saveChatSession.mock.calls.at(-1)![0];
+
+      beforeEach(() => { mockApi.generateText.mockClear(); mockRecord.mockClear(); });
+
+      it('drafts a short title for a long topic and stores it with its provenance and model; title and updated_at stay', async () => {
+        mockApi.listChatSessions.mockResolvedValue([]);
+        const id = await useChatStore.getState().createChat('inform', 'safetyist', LONG);
+        const created = mockApi.saveChatSession.mock.calls[0][0];
+        mockApi.loadChatSession.mockResolvedValue(created);
+        await settle();
+        expect(mockApi.generateText).toHaveBeenCalledOnce();
+        const saved = lastSaved();
+        expect(saved.id).toBe(id);
+        expect(saved).toMatchObject({ title: LONG, short_title: 'Datacenter community rules', title_provenance: 'ai-drafted', title_model: 'gemini-flash-lite-latest' });
+        expect(saved.updated_at).toBe(created.updated_at);
+      });
+
+      it('a topic of 48 characters or fewer makes no call and gets no short title', async () => {
+        mockApi.listChatSessions.mockResolvedValue([]);
+        await useChatStore.getState().createChat('inform', 'safetyist', 'x'.repeat(48));
+        await settle();
+        expect(mockApi.generateText).not.toHaveBeenCalled();
+        expect(mockApi.saveChatSession).toHaveBeenCalledOnce();
+      });
+
+      it('a failed call never fails or delays creation: createChat resolves, short_title stays unset, a WARN is recorded', async () => {
+        mockApi.listChatSessions.mockResolvedValue([]);
+        mockApi.generateText.mockRejectedValue(new Error('429'));
+        const id = await useChatStore.getState().createChat('inform', 'safetyist', LONG);
+        expect(id).toBeTruthy();
+        await settle();
+        expect(mockApi.saveChatSession).toHaveBeenCalledOnce();           // no second save: nothing stored
+        expect(mockRecord).toHaveBeenCalledWith(expect.objectContaining({ type: 'system.error', component: 'chat-store', level: 'warn' }));
+        mockApi.generateText.mockResolvedValue({ text: JSON.stringify({ title: 'Datacenter community rules' }) });
+      });
+
+      it('a rename that lands while the draft is out wins: the draft is dropped', async () => {
+        mockApi.listChatSessions.mockResolvedValue([]);
+        let release!: (v: { text: string }) => void;
+        mockApi.generateText.mockImplementationOnce(() => new Promise((r) => { release = r; }));
+        const id = await useChatStore.getState().createChat('inform', 'safetyist', LONG);
+        const created = mockApi.saveChatSession.mock.calls[0][0];
+        mockApi.loadChatSession.mockResolvedValue({ ...created, title: 'My own name', short_title: 'My own name', title_provenance: 'human-edited' });
+        await settle();                                                   // the draft call is out
+        release({ text: JSON.stringify({ title: 'Datacenter community rules' }) });
+        await settle();
+        expect(id).toBe(created.id);
+        expect(mockApi.saveChatSession).toHaveBeenCalledOnce();           // only the creation save
+      });
+    });
+
+    describe('renameChat (t/2491)', () => {
+      it('a person\'s rename sets the title and a human-edited short title, and drops the drafter model', async () => {
+        const chat = { id: 'c1', title: 'Full topic', topic: 'Full topic', short_title: 'AI title', title_provenance: 'ai-drafted', title_model: 'm', updated_at: 'old', transcript: [] };
+        mockApi.loadChatSession.mockResolvedValue(chat);
+        useChatStore.setState({ activeChat: null, sessions: [{ id: 'c1', title: 'Full topic' } as never] });
+        await useChatStore.getState().renameChat('c1', 'My name');
+        const saved = mockApi.saveChatSession.mock.calls.at(-1)![0];
+        expect(saved).toMatchObject({ title: 'My name', short_title: 'My name', title_provenance: 'human-edited' });
+        expect('title_model' in saved).toBe(false);
+        expect(useChatStore.getState().sessions[0]).toMatchObject({ title: 'My name', short_title: 'My name', title_provenance: 'human-edited' });
+      });
     });
 
     // t/4774: temperature is chosen from the shared ModelPicker's slider at creation.
