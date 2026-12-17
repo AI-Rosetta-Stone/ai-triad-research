@@ -37,6 +37,7 @@ Describe 'Get-TaxonomySnapshot (t/1493)' -Tag 'taxonomy' {
             # cmdlet routes each URL to the right destination and captures size.
             Mock Invoke-WebRequest -MockWith {
                 param($Uri, $OutFile)
+                if ($Uri -match 'topic\.json$') { throw [System.Net.WebException]::new('404 not found') }   # t/1973 slice 25: no topic.json at this ref
                 # $OutFile comes through PSBoundParameters — Pester binds names.
                 Set-Content -Path $OutFile -Value '{"ok":true}' -Encoding utf8NoBOM
                 [PSCustomObject]@{ StatusCode = 200 }
@@ -73,6 +74,7 @@ Describe 'Get-TaxonomySnapshot (t/1493)' -Tag 'taxonomy' {
             try {
                 Mock Invoke-WebRequest -MockWith {
                     param($Uri, $OutFile)
+                    if ($Uri -match 'topic\.json$') { throw [System.Net.WebException]::new('404 not found') }   # t/1973 slice 25: no topic.json at this ref
                     # Fail specifically for safetyist.json — leaves the file un-written.
                     if ($Uri -match 'safetyist\.json$') {
                         throw [System.Net.WebException]::new('404 not found')
@@ -102,6 +104,7 @@ Describe 'Get-TaxonomySnapshot (t/1493)' -Tag 'taxonomy' {
             try {
                 Mock Invoke-WebRequest -MockWith {
                     param($Uri, $OutFile)
+                    if ($Uri -match 'topic\.json$') { throw [System.Net.WebException]::new('404 not found') }   # t/1973 slice 25: no topic.json at this ref
                     Set-Content -Path $OutFile -Value '{"ok":true}' -Encoding utf8NoBOM
                     [PSCustomObject]@{ StatusCode = 200 }
                 }

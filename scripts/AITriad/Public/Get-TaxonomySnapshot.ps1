@@ -65,38 +65,26 @@ function Get-TaxonomySnapshot {
 
     Set-StrictMode -Version Latest
 
-    # 9 taxonomy files under taxonomy/Origin/ + 2 conflict files under conflicts/ = 11 total.
-    # Required-set matches container.yml: the 5 POV files + edges + policy registry.
-    $TaxonomyFiles = @(
-        'accelerationist.json'
-        'safetyist.json'
-        'skeptic.json'
-        'situations.json'
-        'edges.json'
-        'policy_actions.json'
-        'embeddings.json'
-        'lineage_categories.json'
-        'aggregated-cruxes.json'
-    )
-    $ConflictFiles = @(
-        '_conflict-index.json'
-        '_conflict-clusters.json'
-    )
-    $RequiredTaxonomy = @(
-        'accelerationist.json'
-        'safetyist.json'
-        'skeptic.json'
-        'situations.json'
-        'edges.json'
-        'policy_actions.json'
-    )
-
     $SnapDir      = Join-Path $OutputPath 'taxonomy' | Join-Path -ChildPath 'Origin'
     $ConflictDir  = Join-Path $OutputPath 'conflicts'
     $null = New-Item -ItemType Directory -Path $SnapDir     -Force -ErrorAction Stop
     $null = New-Item -ItemType Directory -Path $ConflictDir -Force -ErrorAction Stop
 
     $RawBase = "https://raw.githubusercontent.com/$Repo/$Branch"
+
+    # t/1973 slice 25 (PA t/1973#47 item 3): the camp files are the REMOTE repo's topic.json at the SAME ref as the files, validated; a ref with none gets the built-in AI
+    # manifest and one WARN naming the ref. The remote's camps are not the local topic's: they decide what is fetched and what is required.
+    $Remote = Get-SnapshotTopicManifest -RawBase $RawBase -Repo $Repo -Ref $Branch -OutputPath $OutputPath -TimeoutSec $TimeoutSec
+    $CampFiles = @(Get-TopicTaxonomyFileList -Manifest $Remote.Manifest)
+
+    # The camp files (+ situations) from the manifest, then the files no manifest names (edges, policy registry, embeddings, lineage, cruxes) and 2 conflict files under
+    # conflicts/ (the built-in pack: 9 + 2 = 11). Required set matches container.yml: the camp files + edges + policy registry.
+    $TaxonomyFiles = @($CampFiles) + @('edges.json', 'policy_actions.json', 'embeddings.json', 'lineage_categories.json', 'aggregated-cruxes.json')
+    $ConflictFiles = @(
+        '_conflict-index.json'
+        '_conflict-clusters.json'
+    )
+    $RequiredTaxonomy = @($CampFiles) + @('edges.json', 'policy_actions.json')
 
     $Files = [System.Collections.Generic.List[object]]::new()
 
@@ -141,6 +129,7 @@ function Get-TaxonomySnapshot {
         repo      = $Repo
         branch    = $Branch
         valid     = $Valid
+        topic     = $Remote.Source
     }
     if (-not $Valid) { $Meta['missing'] = @($Missing) }
     $MetaPath = Join-Path $OutputPath 'snapshot-meta.json'
@@ -157,6 +146,46 @@ function Get-TaxonomySnapshot {
     $Result.MissingRequired   = @($Missing)
     $Result.SnapshotMetaPath  = $MetaPath
     $Result
+}
+
+function Get-SnapshotTopicManifest {
+    <#
+    .SYNOPSIS
+        The remote data repo's topic.json at one ref, validated (t/1973 slice 25), or the built-in AI manifest when the ref has none.
+    .DESCRIPTION
+        Fetches <RawBase>/topic.json into <OutputPath>/topic.json (the snapshot's data root) and reads it through Read-TopicManifest, which validates it and refuses an
+        invalid or newer-major one (ActionableError, nothing is served in its place). A 404 means the ref has no manifest: the built-in AI manifest is returned with ONE WARN
+        naming the repo and ref, and no topic.json is written. Any other failure (timeout, 5xx) is refused too: it is not evidence that there is no manifest.
+        Returns { Manifest; Source } where Source is 'remote' or 'built-in'.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$RawBase,
+        [Parameter(Mandatory)][string]$Repo,
+        [Parameter(Mandatory)][string]$Ref,
+        [Parameter(Mandatory)][string]$OutputPath,
+        [Parameter(Mandatory)][int]$TimeoutSec
+    )
+    Set-StrictMode -Version Latest
+    $Url  = "$RawBase/topic.json"
+    $Dest = Join-Path $OutputPath 'topic.json'
+    if (Test-Path -LiteralPath $Dest) { Remove-Item -LiteralPath $Dest -Force }
+    try {
+        $null = Invoke-WebRequest -Uri $Url -OutFile $Dest -TimeoutSec $TimeoutSec -UseBasicParsing -ErrorAction Stop
+    }
+    catch {
+        $Status = $null
+        if ($_.Exception.PSObject.Properties['Response'] -and $_.Exception.Response -and $_.Exception.Response.PSObject.Properties['StatusCode']) { $Status = [int]$_.Exception.Response.StatusCode }
+        if (Test-Path -LiteralPath $Dest) { Remove-Item -LiteralPath $Dest -Force -ErrorAction SilentlyContinue }
+        if ($Status -eq 404 -or $_.Exception.Message -match '\b404\b') {
+            Write-Warning "$Repo@$Ref has no topic.json; the snapshot uses the built-in AI manifest's camp files (fallback)."
+            return [pscustomobject]@{ Manifest = (Get-AITriadDefaultTopicManifest); Source = 'built-in' }
+        }
+        New-ActionableError -Goal "Read the topic manifest of $Repo@$Ref" -Problem "fetching $Url failed: $($_.Exception.Message)" -Location 'Get-TaxonomySnapshot' `
+            -NextSteps @('Retry; a failed read is not evidence that the ref has no manifest', 'Check the network and the repo name') -Throw
+    }
+    $Manifest = Read-TopicManifest -Path $Dest
+    return [pscustomobject]@{ Manifest = $Manifest; Source = 'remote' }
 }
 
 function Get-SnapshotFile {
