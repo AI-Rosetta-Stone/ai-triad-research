@@ -159,10 +159,13 @@ export function createLeadImageTrigger(deps: LeadImageTriggerDeps): LeadImageTri
  * defaults there, so an option dropped here would be a silent loosening of the fetch (Debate Engine p/245#68, #7509).
  */
 export function leadImageFetchOver(
-  binary: (url: string, opts: Parameters<LeadImageFetch>[1]) => Promise<{ ok: true; bytes: Uint8Array; finalUrl: string } | { ok: false; reason: string }>,
+  binary: (url: string, opts: Parameters<LeadImageFetch>[1]) => Promise<{ ok: true; bytes: Uint8Array; finalUrl: string } | { ok: false; reason: string; status?: number }>,
 ): LeadImageFetch {
   return async (url, opts) => {
     const got = await binary(url, { ...opts });
-    return got.ok ? { ok: true, bytes: got.bytes, finalUrl: got.finalUrl } : { ok: false, reason: got.reason };
+    if (got.ok) return { ok: true, bytes: got.bytes, finalUrl: got.finalUrl };
+    // t/2412 (Debate Engine p/245#99): the HTTP status of an `http-error` rides along, so the pick's warn can say 'HTTP 403'. Added by spread: the pick's
+    // `LeadImageFetch` accepts an optional `status` once lib's half is on main, and this stays valid before and after.
+    return { ok: false, reason: got.reason, ...(typeof got.status === 'number' ? { status: got.status } : {}) };
   };
 }

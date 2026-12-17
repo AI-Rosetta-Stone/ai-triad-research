@@ -336,11 +336,15 @@ describe('leadImageFetchOver', () => {
   it('an http redirect hop is refused by the guarded fetch and the refusal comes back as a failure with its reason (no bytes)', async () => {
     const binary = vi.fn(async () => ({ ok: false as const, reason: 'protocol-not-allowed', status: 301 }));
     const got = await leadImageFetchOver(binary as never)('https://api.openverse.org/x', { maxBytes: 1, timeoutMs: 1, httpsOnly: true, allowedPorts: [443], maxRedirects: 3 } as never);
-    expect(got).toEqual({ ok: false, reason: 'protocol-not-allowed' });
+    expect(got).toEqual({ ok: false, reason: 'protocol-not-allowed', status: 301 });
   });
 
-  it('a failure keeps its reason and drops its status', async () => {
-    const binary = vi.fn(async () => ({ ok: false as const, reason: 'ssrf-blocked', status: 403 }));
-    expect(await leadImageFetchOver(binary as never)('https://x', { maxBytes: 1, timeoutMs: 1 })).toEqual({ ok: false, reason: 'ssrf-blocked' });
+  it('a failure keeps its reason and its HTTP status, and nothing else the guarded fetch returned (t/2412)', async () => {
+    const binary = vi.fn(async () => ({ ok: false as const, reason: 'http-error', status: 403, url: 'https://x/secret?k=1', body: 'SECRET' }));
+    expect(await leadImageFetchOver(binary as never)('https://x', { maxBytes: 1, timeoutMs: 1 })).toEqual({ ok: false, reason: 'http-error', status: 403 });
+  });
+  it('a failure with no status carries none (a reason alone, as before)', async () => {
+    const binary = vi.fn(async () => ({ ok: false as const, reason: 'timeout' }));
+    expect(await leadImageFetchOver(binary as never)('https://x', { maxBytes: 1, timeoutMs: 1 })).toEqual({ ok: false, reason: 'timeout' });
   });
 });
