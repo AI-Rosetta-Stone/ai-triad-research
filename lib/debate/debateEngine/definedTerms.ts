@@ -31,11 +31,13 @@ export interface FoundDefinition {
 }
 
 /** A term holding any of these is a pronoun phrase ('none of this', 'it also'), not a defined name. */
-const NOT_A_TERM = new Set(['this', 'that', 'these', 'those', 'it', 'they', 'them', 'which', 'what', 'who', 'there', 'here', 'he', 'she', 'we', 'i', 'you', 'none', 'nothing', 'everything', 'all', 'both', 'each', 'some', 'any', 'also', 'just', 'only', 'doing', 'allowing', 'having']);
+const NOT_A_TERM = new Set(['this', 'that', 'these', 'those', 'it', 'they', 'them', 'which', 'what', 'who', 'there', 'here', 'he', 'she', 'we', 'i', 'you', 'none', 'nothing', 'everything', 'either', 'neither', 'whichever', 'whatever', 'another', 'all', 'both', 'each', 'some', 'any', 'also', 'just', 'only', 'doing', 'allowing', 'having']);
 /** An unquoted 'X means' subject holding one of these is a clause, not a name ('neural weights in court', 'if explainability'). */
 const CLAUSE_WORDS = new Set(['in', 'on', 'of', 'for', 'to', 'with', 'at', 'from', 'into', 'if', 'then', 'than', 'but', 'or', 'and', 'not', 'no', 'can', 'will', 'would', 'should', 'could', 'may', 'might', 'must', 'currently', 'lack', 'is', 'are', 'was', 'were', 'be', 'does', 'do']);
 /** 'X means that ...' and 'X means nothing if ...' state consequences, not meanings. */
-const NOT_A_DEFINITION_START = new Set(['that', 'nothing', 'little', 'more', 'less', 'no', 'not', 'if', 'we', 'it', 'there', 'they']);
+/** A body that states a consequence ('slower deployment means millions of patients suffer longer') is a claim, not a definition (Comp-Linguist p/183#258). */
+const CONSEQUENCE_MARKER = /\b(?:suffer\w*|lead(?:s|ing)?\s+to|led\s+to|result(?:s|ed|ing)?\s+in|caus(?:e|es|ed|ing)|increas(?:e|es|ed|ing)|decreas(?:e|es|ed|ing))\b/i;
+const NOT_A_DEFINITION_START = new Set(['and', 'that','nothing', 'little', 'more', 'less', 'no', 'not', 'if', 'we', 'it', 'there', 'they']);
 const LEADING_FILLER = new Set(['the', 'a', 'an', 'term', 'word', 'phrase', 'by', 'what', 'so', 'and', 'but', 'then', 'where', 'here', 'in', 'this', 'debate', 'context']);
 
 const QUOTES = /["“”'‘’`*_]/g;
@@ -55,7 +57,8 @@ const cleanTerm = (s: string): string => s.replace(QUOTES, '').replace(/\s+/g, '
 /** A plain noun phrase: no clause words, no digits, comma or bracket, and not opening with a gerund ('demanding safety checks'). */
 function isNounPhrase(ws: string[]): boolean {
   if (ws.some(w => CLAUSE_WORDS.has(w.toLowerCase()) || /[\d,()]/.test(w))) return false;
-  return ws.length === 1 || !/ing$/i.test(ws[0]);
+  // A lone participle ('automated means ...') is an adjective in a claim, not a name.
+  return ws.length === 1 ? !/ed$/i.test(ws[0]) : !/ing$/i.test(ws[0]);
 }
 
 /** The defined term of the text before 'means': its last quoted phrase, or its last few words without filler. */
@@ -75,12 +78,14 @@ function acceptable(term: string | null, definition: string): term is string {
   if (ws.length === 0 || ws.length > MAX_TERM_WORDS) return false;
   if (ws.some(w => NOT_A_TERM.has(w.toLowerCase()))) return false;
   const first = (words(definition)[0] ?? '').toLowerCase().replace(/[^a-z]/g, '');
-  return words(definition).length >= MIN_DEFINITION_WORDS && !NOT_A_DEFINITION_START.has(first);
+  return words(definition).length >= MIN_DEFINITION_WORDS && !NOT_A_DEFINITION_START.has(first) && !CONSEQUENCE_MARKER.test(definition);
 }
 
 function shortDefinition(definition: string): string {
   const ws = words(definition.replace(/^(?:to\s+)/i, '').replace(QUOTES, ''));
-  return ws.slice(0, DEFINITION_WORDS_SHOWN).join(' ').replace(/[.,;:\s]+$/, '');
+  const shown = ws.slice(0, DEFINITION_WORDS_SHOWN).join(' ').replace(/[.,;:\s]+$/, '');
+  // A cut definition ends in '...' so the model does not take it for the whole (Comp-Linguist p/183#258).
+  return ws.length > DEFINITION_WORDS_SHOWN ? `${shown}...` : shown;
 }
 
 function matchSentence(sentence: string): { term: string | null; definition: string } | null {

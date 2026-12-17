@@ -62,6 +62,24 @@ describe('extractDefinitions: what it must not take (a wrong entry makes the nex
     expect(terms('Capture means bad.')).toEqual([]);
   });
 
+  // Real false entries from the corpus read (t/2344#5), and the consequence guard (Comp-Linguist p/183#258).
+  it('ignores a body that states a consequence', () => {
+    expect(terms('Slower deployment means millions of patients suffer longer from treatable diseases while regulators debate checklists.')).toEqual([]);
+    expect(terms('Rollback means a design choice that can lead to months of outage for users.')).toEqual([]);
+    expect(terms('Capture means a result that will increase costs for every small lab.')).toEqual([]);
+  });
+
+  it('ignores "reversible", "automated" and "either result" as defined terms', () => {
+    expect(terms('Whichever chokepoint wins, an expert body defines what \'reversible\' means and what an \'observable transfer\' is.')).toEqual([]);
+    expect(terms('But automated means the real fight is upstream, over the criteria.')).toEqual([]);
+    expect(terms('Either result means the state-authority layer fails its own test and should be abandoned.')).toEqual([]);
+  });
+
+  it('does not add an ellipsis to a definition that was not cut', () => {
+    const [d] = extractDefinitions([stmt('safetyist', 'By capture I mean a regulator that serves the firms it oversees.')]);
+    expect(d.definition.endsWith('...')).toBe(false);
+  });
+
   it('ignores the moderator and the user', () => {
     expect(extractDefinitions([{ speaker: 'system', type: 'system', content: 'By capture I mean a regulator serving firms.' }])).toEqual([]);
   });
@@ -102,7 +120,7 @@ describe('groupDefinedTerms and formatDefinedTerms', () => {
     const text = formatDefinedTerms(groupDefinedTerms(defs([
       ['skeptic', 'By capture I mean one two three four five six seven eight nine ten eleven twelve thirteen fourteen.'],
     ])));
-    expect(text).toContain('one two three four five six seven eight nine ten eleven twelve"');
+    expect(text).toContain('one two three four five six seven eight nine ten eleven twelve..."');
     expect(text).not.toContain('thirteen');
     expect(text).toContain('A reader may see only your statement');
   });
