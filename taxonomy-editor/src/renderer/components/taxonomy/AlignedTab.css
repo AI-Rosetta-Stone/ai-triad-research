@@ -228,6 +228,7 @@
     gap: 0 var(--sp-3);
     grid-template-areas: 'label label label' 'id score how';
     grid-template-columns: auto 1fr auto;
+    align-items: center;
     padding: var(--sp-2) 0;
   }
 
@@ -237,10 +238,13 @@
   }
 
   .aligned-cell-label { grid-area: label; min-height: 44px; }
+  /* Design p/25#1247: line 2 is ID, a dot and the score, one size on one baseline, with How centred in its 44px target on the same row. */
+  .aligned-cell-id,
+  .aligned-cell-score { font-size: var(--text-sm); line-height: 1.4; }
   .aligned-cell-id { grid-area: id; text-align: left; }
   .aligned-cell-score { grid-area: score; text-align: left; }
   .aligned-cell-score::before { content: '\00b7\00a0'; }
-  .aligned-cell-how { align-self: center; grid-area: how; }
+  .aligned-cell-how { grid-area: how; }
 
   .aligned-label-btn,
   .aligned-how-btn,
