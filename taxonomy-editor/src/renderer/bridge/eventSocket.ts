@@ -10,14 +10,12 @@
 //   3. a socket that did open and later drops keeps the existing backoff reconnect, up to its cap.
 
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
+import { SITE_WIDE_TOPIC } from '@lib/topic/browser'; // t/2177 S3-2: `topic: "*"` marks an event for EVERY topic; defined once by Shared Lib (#7780), a string no topic id can equal
 
 const WS_HANDSHAKE_TIMEOUT_MS = 10_000;
 const WS_RECONNECT_BASE_MS = 2_000;
 const WS_RECONNECT_MAX_MS = 60_000;
 const WS_MAX_RECONNECT_ATTEMPTS = 10;
-
-/** t/2177 S3-2 (TaxonomyServer p/74#123): `topic: "*"` marks an event for EVERY topic (a string no topic id can equal); any other value is a topic's own id. */
-export const SITE_WIDE_TOPIC = '*';
 
 export type EventCallback = (data: unknown) => void;
 
