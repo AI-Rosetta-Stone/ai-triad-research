@@ -6,13 +6,13 @@
 // analogy). Esc closes it and returns focus to the symbol; a click outside closes it; opening another symbol closes the first.
 // A click never reaches the card's collapse toggle.
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useRailHint } from '../shared/useRailHint';
 import './TurnSymbols.css';
 
 type TurnSymbol = { symbol: string; tooltip: string };
 
-function TurnSymbolButton({ s, open, onToggle, onClose }: { s: TurnSymbol; open: boolean; onToggle: () => void; onClose: () => void }) {
+function TurnSymbolButton({ s, idx, open, onToggle, onClose }: { s: TurnSymbol; idx: number; open: boolean; onToggle: (idx: number) => void; onClose: (idx: number) => void }) {
   const { handlers, card } = useRailHint(s.tooltip, 'below');
   const wrapRef = useRef<HTMLSpanElement | null>(null);
   const btnRef = useRef<HTMLButtonElement | null>(null);
@@ -31,17 +31,17 @@ function TurnSymbolButton({ s, open, onToggle, onClose }: { s: TurnSymbol; open:
 
   useEffect(() => {
     if (!open) return undefined;
-    const onDown = (e: MouseEvent) => { if (!wrapRef.current?.contains(e.target as Node)) onClose(); };
+    const onDown = (e: MouseEvent) => { if (!wrapRef.current?.contains(e.target as Node)) onClose(idx); };
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       e.stopPropagation();
-      onClose();
+      onClose(idx);
       btnRef.current?.focus({ preventScroll: true });
     };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
-  }, [open, onClose]);
+  }, [open, onClose, idx]);
 
   return (
     <span className="debate-turn-symbol-wrap" ref={wrapRef}>
@@ -52,7 +52,7 @@ function TurnSymbolButton({ s, open, onToggle, onClose }: { s: TurnSymbol; open:
         aria-label={s.tooltip}
         aria-expanded={open}
         aria-controls={open ? popId : undefined}
-        onClick={(e) => { e.stopPropagation(); handlers.onMouseLeave(); onToggle(); }}
+        onClick={(e) => { e.stopPropagation(); handlers.onMouseLeave(); onToggle(idx); }}
         onMouseEnter={handlers.onMouseEnter}
         onMouseLeave={handlers.onMouseLeave}
         onFocus={handlers.onFocus}
@@ -60,8 +60,8 @@ function TurnSymbolButton({ s, open, onToggle, onClose }: { s: TurnSymbol; open:
         onKeyDown={handlers.onKeyDown}
       >
         {s.symbol}
-        {!open && card}
       </button>
+      {!open && card}
       {open && (
         <span
           id={popId}
@@ -79,16 +79,13 @@ function TurnSymbolButton({ s, open, onToggle, onClose }: { s: TurnSymbol; open:
 
 export function TurnSymbols({ turnSymbols }: { turnSymbols: TurnSymbol[] }) {
   const [openIdx, setOpenIdx] = useState<number | null>(null);
+  // Stable callbacks (t/2516): the document listeners of an open popover are not torn down and re-added on every render.
+  const toggle = useCallback((i: number) => setOpenIdx(cur => (cur === i ? null : i)), []);
+  const close = useCallback((i: number) => setOpenIdx(cur => (cur === i ? null : cur)), []);
   return (
     <span className="debate-turn-symbols">
       {turnSymbols.map((s, i) => (
-        <TurnSymbolButton
-          key={i}
-          s={s}
-          open={openIdx === i}
-          onToggle={() => setOpenIdx(openIdx === i ? null : i)}
-          onClose={() => setOpenIdx((cur) => (cur === i ? null : cur))}
-        />
+        <TurnSymbolButton key={i} s={s} idx={i} open={openIdx === i} onToggle={toggle} onClose={close} />
       ))}
     </span>
   );
