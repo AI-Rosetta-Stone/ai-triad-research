@@ -82,6 +82,50 @@ describe('DebateRefRows (t/2476)', () => {
   });
 });
 
+describe('DebateRefRows: loading, precedence and the first load (Quality #7837)', () => {
+  it('on a mount with empty lists it asks for both the sessions and the community debates', () => {
+    debateState = { ...debateState, sessions: [] };
+    communityState = { ...communityState, debates: [] };
+    render(<DebateRefRows ids={[ID1]} />);
+    expect(debateState.loadSessions).toHaveBeenCalledTimes(1);
+    expect(communityState.fetchDebates).toHaveBeenCalledTimes(1);
+  });
+
+  it('it does not ask again when the lists are already loaded', () => {
+    render(<DebateRefRows ids={[ID1]} />);
+    expect(debateState.loadSessions).not.toHaveBeenCalled();
+    expect(communityState.fetchDebates).not.toHaveBeenCalled();
+  });
+
+  it('the community list loading alone keeps the Loading row (never "not available")', () => {
+    debateState = { ...debateState, sessions: [], sessionsLoading: false };
+    communityState = { ...communityState, debates: [], loading: true };
+    render(<DebateRefRows ids={['deadbeef-0000-0000-0000-000000000000']} />);
+    expect(screen.getByText('Loading debate…')).toBeTruthy();
+    expect(screen.queryByText(/not available/)).toBeNull();
+  });
+
+  it('a debate in both lists shows the own copy: its title and motion, and no "Community debate" line', () => {
+    communityState = { ...communityState, debates: [{ id: ID1, title: 'The community copy title', created_at: '2026-12-01T10:00:00Z' }] };
+    render(<DebateRefRows ids={[ID1]} />);
+    fireEvent.click(screen.getByRole('button', { name: /Frontier labs and audits/ }));
+    expect(screen.queryByText('The community copy title')).toBeNull();
+    expect(screen.queryByText('Community debate')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Open debate' }));
+    expect(goToPath).toHaveBeenCalledWith({ id: 'ai-policy' }, `/debate/${ID1}`);
+  });
+});
+
+describe('ConflictRefRows: one open row per list (Quality #7837)', () => {
+  it('opening a second conflict closes the first', () => {
+    render(<ConflictRefRows ids={['c-1', 'c-2']} />);
+    fireEvent.click(screen.getByRole('button', { name: /Do audits help\?/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Compute caps/ }));
+    expect(screen.getByRole('button', { name: /Do audits help\?/ }).getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getAllByRole('region')).toHaveLength(1);
+  });
+});
+
 describe('ConflictRefRows (t/2476)', () => {
   it('shows the conflict title, then its description, status and Open conflict', () => {
     render(<ConflictRefRows ids={['c-1', 'c-2']} />);
