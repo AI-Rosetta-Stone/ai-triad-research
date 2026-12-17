@@ -17,9 +17,10 @@ import { ActionableError } from '../../../../lib/debate/errors.js';
 import { assertStorableLeadImage, type PickResult } from '../../../../lib/debate/leadImagePick.js';
 import { validateLeadImage, leadImageBlobKey, type LeadImage } from '../../../../lib/debate/leadImage.js';
 import {
-  sha256, sha256Bytes, planHashOf, assertNoAiSpend, aiSpendLine, applyEntries,
+  sha256, sha256Bytes, planHashOf, assertNoAiSpend, assertAiSpendWithinCap, aiSpendLine, applyEntries,
   type CorePlanEntry, type SpendReading, type BackupDir, type CoreApplyResult,
 } from './dataMutationCore.js';
+import { estimateInputTokens, type SpendMeter } from './debateTitleBackfill.js';
 
 function fail(problem: string): never {
   throw new ActionableError({ goal: 'Backfill community lead images', problem, location: 'server/storage/leadImageBackfill.ts', nextSteps: ['Nothing was written. Fix the input and run again.'] });
@@ -28,10 +29,10 @@ function fail(problem: string): never {
 export type SkipReason = 'unparseable' | 'not_roundtrip' | 'not_a_debate' | 'has_lead_image' | 'no_title' | 'id_mismatch';
 export type SourceType = 'url' | 'document' | 'topic' | 'other';
 
-interface Serialization { bom: string; trailingNewline: boolean }
+export interface Serialization { bom: string; trailingNewline: boolean }
 
 /** Parses `raw` and proves JSON.stringify(x, null, 2) (how the community writers store an item) reproduces it byte for byte. Null when it does not. */
-function parseRoundTrippable(raw: string): { data: Record<string, unknown>; ser: Serialization } | null {
+export function parseRoundTrippable(raw: string): { data: Record<string, unknown>; ser: Serialization } | null {
   const bom = raw.startsWith('﻿') ? '﻿' : '';
   const body = raw.slice(bom.length);
   let data: unknown;
@@ -109,6 +110,8 @@ export interface ListedEntry { keySha256: string; communityId: string; outcome: 
 export interface ImagePlan {
   ticket: string;
   store: string;
+  /** Debates the phrase path was reached for (the title cascade found nothing), the model calls made for them, and the debates that got a pick through it. */
+  phrase: { reached: number; calls: number; picked: number };
   entries: ImagePlanEntry[];
   /** No match, a failed search or download, or a pick that did not validate: listed, never written. */
   listed: ListedEntry[];
@@ -124,6 +127,31 @@ export interface ImagePlan {
 export interface PickOutcome extends PickResult {
   /** The bytes the pick would have stored (captured by the dry run's store), when it picked one. */
   bytes?: Uint8Array;
+  /** Present only when the phrase path was reached (D-188): 'ok' and 'failed' mean a model call was made, 'disabled' and 'skipped' that none was. */
+  phraseCall?: { outcome: 'ok' | 'disabled' | 'skipped' | 'failed'; reason?: string };
+}
+
+/** What the metered phrase call needs of the model: its price and caps (the shape `PhraseCallDeps` of lib/debate/leadImagePickWithPhrases.ts takes). */
+export interface PhraseModel { model: string; pricing: { inputPer1M: number; outputPer1M: number }; maxTokens: number; timeoutMs: number }
+export interface ModelReply { text: string; model?: string; usage?: { promptTokens?: number; completionTokens?: number } }
+
+/**
+ * The phrase call's `generate`, behind the spend meter (D-188; D-183's $0.40 image share). Before a call the meter refuses one whose worst case would pass the cap
+ * (the pick then degrades to the title cascade's no-match, never a failed debate). After a call the provider's usage is charged; a call that threw or reported no
+ * usage is charged its worst case, the safe direction (Security p/52#208).
+ */
+export function meteredGenerate(meter: SpendMeter, m: PhraseModel, call: (prompt: string) => Promise<ModelReply>, share = 'image'): (prompt: string) => Promise<{ text: string; model?: string }> {
+  return async (prompt) => {
+    const estIn = estimateInputTokens(prompt.length);
+    if (!meter.permit(estIn, m.maxTokens)) return fail(`the $${meter.cap.toFixed(2)} ${share} AI share would be passed by the next call (spent $${meter.spent.toFixed(4)}); no call made`);
+    let reply: ModelReply;
+    try { reply = await call(prompt); } catch (err) { /* telemetry — silent by design: the failed call is charged its worst case and rethrown to the pick, which records a failed phrase call */
+      meter.record(undefined, estIn, m.maxTokens); // sent, then failed or timed out: it may still have been billed
+      throw err;
+    }
+    meter.record(reply.usage, estIn, m.maxTokens);
+    return { text: reply.text, ...(reply.model !== undefined ? { model: reply.model } : {}) };
+  };
 }
 
 export interface DryRunDeps {
@@ -146,7 +174,7 @@ export interface DryRunDeps {
 
 const bump = (m: Record<string, number>, k: string): void => { m[k] = (m[k] ?? 0) + 1; };
 
-type One = { kind: 'entry'; entry: ImagePlanEntry } | { kind: 'listed'; listed: ListedEntry };
+type One = { kind: 'entry'; entry: ImagePlanEntry; phrase?: PickOutcome['phraseCall'] } | { kind: 'listed'; listed: ListedEntry; phrase?: PickOutcome['phraseCall'] };
 
 /** Why a pick cannot be planned (its record does not validate, its bytes are not storable, or the record disagrees with them), or null when it can. */
 function pickProblem(out: PickOutcome & { lead_image: LeadImage; bytes: Uint8Array }, communityId: string): string | null {
@@ -161,20 +189,29 @@ async function planOne(deps: DryRunDeps, f: { key: string; raw: string }, t: Ima
   const keySha256 = sha256(f.key);
   const out = await deps.pick({ debateId: t.communityId, title: t.title });
   if (!out.lead_image || !out.bytes) {
-    return { kind: 'listed', listed: { keySha256, communityId: t.communityId, outcome: out.attempt.outcome === 'no-match' ? 'no-match' : 'error', reason: out.attempt.outcome } };
+    return { kind: 'listed', phrase: out.phraseCall, listed: { keySha256, communityId: t.communityId, outcome: out.attempt.outcome === 'no-match' ? 'no-match' : 'error', reason: out.attempt.outcome } };
   }
   const problem = pickProblem({ ...out, lead_image: out.lead_image, bytes: out.bytes }, t.communityId);
-  if (problem) return { kind: 'listed', listed: { keySha256, communityId: t.communityId, outcome: 'error', reason: problem } };
+  if (problem) return { kind: 'listed', phrase: out.phraseCall, listed: { keySha256, communityId: t.communityId, outcome: 'error', reason: problem } };
   const imageSha256 = sha256Bytes(out.bytes);
   deps.saveImage(imageSha256, out.bytes);
   const after = applyLeadImage(f.raw, out.lead_image);
-  return { kind: 'entry', entry: {
+  return { kind: 'entry', phrase: out.phraseCall, entry: {
     keySha256, sha256Before: sha256(f.raw), sha256After: sha256(after), bindingSha256: imageSha256,
     communityId: t.communityId, sourceType: t.sourceType, leadImage: out.lead_image, imageSha256, imageBytes: out.bytes.length,
   } };
 }
 
+/** Counts a debate the phrase path was reached for. A call was made on 'ok' or 'failed' (the meter's own count is the one that is charged). */
+function tallyPhrase(p: ImagePlan['phrase'], one: One): void {
+  if (!one.phrase) return;
+  p.reached++;
+  if (one.phrase.outcome === 'ok' || one.phrase.outcome === 'failed') p.calls++;
+  if (one.kind === 'entry') p.picked++;
+}
+
 export async function dryRun(deps: DryRunDeps): Promise<ImagePlan> {
+  const phrase: ImagePlan['phrase'] = { reached: 0, calls: 0, picked: 0 };
   const entries: ImagePlanEntry[] = [];
   const listed: ListedEntry[] = [];
   const skipCounts: Record<string, number> = {};
@@ -190,22 +227,23 @@ export async function dryRun(deps: DryRunDeps): Promise<ImagePlan> {
     if (attempted > 0 && deps.pacingMs && deps.sleep) await deps.sleep(deps.pacingMs);
     attempted++;
     const one = await planOne(deps, f, c.target);
+    tallyPhrase(phrase, one);
     if (one.kind === 'entry') { entries.push(one.entry); bump(counts, `${c.target.sourceType}:picked`); consecutiveErrors = 0; continue; }
     listed.push(one.listed);
     bump(counts, `${c.target.sourceType}:${one.listed.outcome}`);
     consecutiveErrors = one.listed.outcome === 'error' ? consecutiveErrors + 1 : 0;
     if (consecutiveErrors >= maxErrors) stoppedEarly = `${consecutiveErrors} failed fetches in a row (rate limit or outage): the rest were not attempted`;
   }
-  assertNoAiSpend(deps.meter, 'lead image dry run');
+  assertAiSpendWithinCap(deps.meter, 'lead image dry run');
   return {
-    ticket: deps.ticket, store: deps.store, entries, listed, skipCounts, counts, aiCalls: deps.meter.callCount, aiSpendUsd: deps.meter.spent,
+    ticket: deps.ticket, store: deps.store, phrase, entries, listed, skipCounts, counts, aiCalls: deps.meter.callCount, aiSpendUsd: deps.meter.spent,
     ...(stoppedEarly ? { stoppedEarly } : {}), planSha256: planHashOf(entries),
   };
 }
 
 /** The lines the dry run prints (counts only; no title, id or URL). */
 export function summaryLines(plan: ImagePlan, meter: SpendReading): string[] {
-  const lines = [aiSpendLine(meter), `planSha256 ${plan.planSha256}`, `writes ${plan.entries.length}`];
+  const lines = [aiSpendLine(meter), `phrase path: reached ${plan.phrase.reached}, model calls made ${plan.phrase.calls}, picked through it ${plan.phrase.picked}`, `planSha256 ${plan.planSha256}`, `writes ${plan.entries.length}`];
   for (const k of Object.keys(plan.counts).sort()) lines.push(`${k} ${plan.counts[k]}`);
   for (const k of Object.keys(plan.skipCounts).sort()) lines.push(`skipped ${k} ${plan.skipCounts[k]}`);
   if (plan.stoppedEarly) lines.push(`STOPPED EARLY: ${plan.stoppedEarly}`);
@@ -228,6 +266,21 @@ export async function uploadOrAcceptOrphan(
     if (existing !== null && sha256Bytes(existing) === sha256Bytes(planned)) return { how: 'orphan_accepted' };
     return fail('the image blob already exists with different bytes (not the planned ones): remove it by hand, then run apply again');
   }
+}
+
+/**
+ * Rollback's image delete (t/2244#19): the blob is deleted ONLY if it still holds the planned bytes, and only if it is still the version just read (`etag`).
+ * A missing blob is fine (nothing to delete). Other bytes (someone replaced the image) are left alone and the call throws, so the key is listed as a failed
+ * image delete. `read` returns the blob's bytes and etag, or null when it is not there.
+ */
+export async function deleteImageIfPlanned(
+  read: () => Promise<{ bytes: Uint8Array; etag?: string } | null>, remove: (etag?: string) => Promise<void>, plannedSha256: string,
+): Promise<'deleted' | 'absent'> {
+  const cur = await read();
+  if (cur === null) return 'absent';
+  if (sha256Bytes(cur.bytes) !== plannedSha256) return fail('the image blob does not hold the planned bytes (it was replaced): not deleted, left for a person to look at');
+  await remove(cur.etag);
+  return 'deleted';
 }
 
 export interface ApplyDeps {

@@ -365,6 +365,7 @@ function Deploy-TaxEditorRelease {
                 if ($prodState['status'] -ne 'Completed') {
                     $pp = Invoke-ReleaseStep -Ctx $ctx -Key 'prodpreflight' -AlwaysRun -Body { param($st)
                         if ($prodState['runId'] -or $prodState['dispatchedAt']) {
+                            Assert-ReleaseResumeNotFinishedFailed -Ctx $ctx -Sha $sha -StepState $prodState -GoRef $Go   # t/2393: a finished failed run is never re-judged silently
                             Write-ReleaseLog -Ctx $ctx -Event 'resume' -Detail "prod run already dispatched ($($prodState['runId'])); skipping the go and re-attaching"
                             $st['result'] = 're-attaching to the dispatched prod run'
                             return @{ AlreadyServing = $false; Adopt = $prodState['runId'] }

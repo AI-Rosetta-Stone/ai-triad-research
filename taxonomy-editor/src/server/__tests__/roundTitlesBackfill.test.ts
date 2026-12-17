@@ -1,0 +1,181 @@
+// @vitest-environment node
+/** t/2291: the round-titles backfill (classify, dry run with a spend cap, plan, apply, rollback, resolveUsage) on the shared core. In-memory store with a real compare-and-swap; the model is a stub. */
+import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  classify, applyRoundTitles, onlyRoundTitlesChanged, dryRun, apply, summaryLines, titlesHashOf, assertEntryBindsTitles,
+  type TitlesPlan,
+} from '../storage/roundTitlesBackfill.js';
+import { resolveUsage } from '../storage/roundTitlesBackfillCli.js';
+import { BackupDir, rollback, sha256, planHashOf } from '../storage/dataMutationCore.js';
+import { SpendMeter } from '../storage/debateTitleBackfill.js';
+import { meteredGenerate } from '../storage/leadImageBackfill.js';
+
+const KEY = (id: string) => `community/debates/debate-${id}.json`;
+const transcript = (): unknown[] => [
+  { id: 'o1', type: 'opening', speaker: 'a' },
+  { id: 's1', type: 'statement', speaker: 'a', content: 'First point about safety.' },
+  { id: 's2', type: 'statement', speaker: 'b', content: 'A reply about speed.' },
+  { id: 's3', type: 'statement', speaker: 'a', content: 'Second point.' },
+  { id: 'c1', type: 'concluding', speaker: 'a', content: 'Done.' },
+];
+const item = (id: string, extra: Record<string, unknown> = {}) => ({ id, topic: { title: `T ${id}`, final: 'Should we?' }, source_type: 'topic', transcript: transcript(), ...extra });
+const text = (o: unknown) => JSON.stringify(o, null, 2);
+const reply = JSON.stringify({ titles: [{ round: 1, title: 'Safety against speed' }, { round: 2, title: 'The second point' }] });
+const PRICE = { inputPer1M: 0.1, outputPer1M: 0.4 };
+
+class Store {
+  files = new Map<string, string>();
+  async *list(): AsyncIterable<{ key: string; raw: string }> { for (const [key, raw] of [...this.files]) yield { key, raw }; }
+  write = async (key: string, expected: string, next: string): Promise<boolean> => { if (this.files.get(key) !== expected) return false; this.files.set(key, next); return true; };
+}
+
+function deps(store: Store, cap = 0.6, gen: (p: string) => string = () => reply) {
+  const meter = new SpendMeter(cap, PRICE);
+  const m = { model: 'gemini-3.5-flash-lite', pricing: PRICE, maxTokens: 2048, timeoutMs: 30_000 };
+  const generate = meteredGenerate(meter, m, async p => ({ text: gen(p), usage: { promptTokens: 1000, completionTokens: 100 } }), 'round-titles');
+  return { meter, d: { files: store.list(), model: { model: m.model, pricing: PRICE, maxTokens: m.maxTokens }, generate, meterStopped: () => meter.isStopped, meter, ticket: 't/2291', store: 'test', now: () => new Date('2026-12-16T21:00:00.000Z') } };
+}
+
+describe('classify', () => {
+  it('a debate with a concluding entry and no titles is a target', () => {
+    const c = classify(KEY('d1'), text(item('d1')));
+    expect(c.kind).toBe('target');
+    if (c.kind === 'target') expect(c.target).toMatchObject({ communityId: 'd1', topic: 'Should we?', retryOfFailed: false, sourceType: 'topic' });
+  });
+  it('counts existing titles, a final attempt and a debate with no concluding entry as separate skips', () => {
+    expect(classify(KEY('d1'), text(item('d1', { round_titles: { model: 'm', generated_at: 'x', items: [] } })))).toEqual({ kind: 'skip', reason: 'has_round_titles' });
+    expect(classify(KEY('d1'), text(item('d1', { round_titles_attempt: { at: 'x', outcome: 'skipped' } })))).toEqual({ kind: 'skip', reason: 'attempt_final' });
+    expect(classify(KEY('d1'), text(item('d1', { transcript: [] })))).toEqual({ kind: 'skip', reason: 'no_concluding' });
+  });
+  it('re-runs a failed attempt and says so', () => {
+    const c = classify(KEY('d1'), text(item('d1', { round_titles_attempt: { at: 'x', outcome: 'failed', reason: 'timeout' } })));
+    expect(c.kind === 'target' && c.target.retryOfFailed).toBe(true);
+  });
+  it('skips a file that is not a debate of its own id, or does not round trip', () => {
+    expect(classify(KEY('d1'), text(item('other')))).toEqual({ kind: 'skip', reason: 'id_mismatch' });
+    expect(classify(KEY('d1'), JSON.stringify(item('d1')))).toEqual({ kind: 'skip', reason: 'not_roundtrip' });
+    expect(classify(KEY('d1'), '{nope')).toEqual({ kind: 'skip', reason: 'unparseable' });
+  });
+});
+
+describe('applyRoundTitles', () => {
+  const titles = { model: 'm', generated_at: 'x', items: [{ entry_id: 's1', round: 1, title: 'A' }] };
+  const attempt = { at: 'x', outcome: 'stored' as const };
+  it('adds the two keys last and changes nothing else; a failed attempt is replaced', () => {
+    const before = text(item('d1', { round_titles_attempt: { at: 'y', outcome: 'failed' } }));
+    const after = applyRoundTitles(before, titles, attempt);
+    expect(onlyRoundTitlesChanged(before, after)).toBe(true);
+    const keys = Object.keys(JSON.parse(after));
+    expect(keys.slice(-2)).toEqual(['round_titles', 'round_titles_attempt']);
+    expect(JSON.parse(after).round_titles_attempt.outcome).toBe('stored');
+  });
+  it('refuses an item that already has titles; a changed other key is not "only titles"', () => {
+    expect(() => applyRoundTitles(text(item('d1', { round_titles: titles })), titles, attempt)).toThrow();
+    const before = text(item('d1'));
+    const after = applyRoundTitles(before, titles, attempt);
+    expect(onlyRoundTitlesChanged(before, after.replace('T d1', 'T changed'))).toBe(false);
+  });
+});
+
+describe('dry run', () => {
+  it('plans a stored result, counts the spend, and binds the titles into the plan hash', async () => {
+    const s = new Store();
+    s.files.set(KEY('d1'), text(item('d1'))); s.files.set(KEY('d2'), text(item('d2', { round_titles: { model: 'm', generated_at: 'x', items: [] } })));
+    const { d, meter } = deps(s);
+    const plan = await dryRun(d);
+    expect(plan.entries).toHaveLength(1);
+    expect(plan.entries[0].roundTitles.items.map(i => i.title)).toEqual(['Safety against speed', 'The second point']);
+    expect(plan.entries[0].bindingSha256).toBe(titlesHashOf(plan.entries[0].roundTitles));
+    expect(plan.skipCounts).toEqual({ has_round_titles: 1 });
+    expect(plan.targets).toEqual({ fresh: 1, retryOfFailed: 0 });
+    expect(meter.callCount).toBe(1);
+    expect(plan.planSha256).toBe(planHashOf(plan.entries));
+    expect(summaryLines(plan, meter).join('\n')).toMatch(/AI calls: 1, AI spend \$0\.\d{4} of \$0\.60/);
+  });
+  it('lists a failed result (no usable title) and writes nothing for it', async () => {
+    const s = new Store();
+    s.files.set(KEY('d1'), text(item('d1')));
+    const { d } = deps(s, 0.6, () => 'not json');
+    const plan = await dryRun(d);
+    expect(plan.entries).toHaveLength(0);
+    expect(plan.listed).toEqual([expect.objectContaining({ communityId: 'd1', outcome: 'failed', reason: 'no-usable-title' })]);
+  });
+  it('stops before a call that would pass the cap and lists the rest as not attempted', async () => {
+    const s = new Store();
+    for (const i of ['d1', 'd2', 'd3']) s.files.set(KEY(i), text(item(i)));
+    // Worst case of one call here is about $0.0008; a cap of $0.001 lets the first through only if spent+worst <= cap.
+    const { d, meter } = deps(s, 0.001);
+    const plan = await dryRun(d);
+    expect(plan.stoppedEarly).toMatch(/would be passed/);
+    expect(meter.spent).toBeLessThanOrEqual(0.001);
+    expect(plan.entries.length + plan.listed.length + (plan.skipCounts.not_attempted ?? 0)).toBe(3);
+    expect(plan.skipCounts.not_attempted ?? 0).toBeGreaterThanOrEqual(1);
+  });
+});
+
+async function planned(): Promise<{ s: Store; plan: TitlesPlan }> {
+  const s = new Store();
+  s.files.set(KEY('d1'), text(item('d1'))); s.files.set(KEY('d2'), text(item('d2')));
+  const { d } = deps(s);
+  return { s, plan: await dryRun(d) };
+}
+const noSpend = { spent: 0, callCount: 0, cap: 0.6 };
+const base = (s: Store, plan: TitlesPlan, dir: string) => ({ plan, expectSha256: plan.planSha256, frozenSha256: plan.planSha256, go: 't/2291#99', files: s.list(), write: s.write, backups: new BackupDir(dir), meter: noSpend });
+const tmp = (): string => fs.mkdtempSync(path.join(os.tmpdir(), 't2291-'));
+
+describe('apply and rollback', () => {
+  it('writes exactly the plan, is idempotent, and rollback restores the originals', async () => {
+    const { s, plan } = await planned();
+    const originals = new Map(s.files);
+    const dir = tmp();
+    const r = await apply(base(s, plan, dir));
+    expect(r.written).toBe(2);
+    expect(JSON.parse(s.files.get(KEY('d1'))!).round_titles.items).toHaveLength(2);
+    expect((await apply({ ...base(s, plan, dir), files: s.list() })).alreadyDone).toBe(2);
+    const back = await rollback({ backups: new BackupDir(dir), files: s.list(), write: s.write });
+    expect(back.restored).toBe(2);
+    expect(s.files).toEqual(originals);
+  });
+  it('--only applies one entry; a changed file is listed and never overwritten', async () => {
+    const { s, plan } = await planned();
+    const only = [plan.entries[0].keySha256];
+    expect((await apply({ ...base(s, plan, tmp()), only })).written).toBe(1);
+    const { s: s2, plan: p2 } = await planned();
+    s2.files.set(KEY('d1'), s2.files.get(KEY('d1'))! + '\n');
+    const r = await apply(base(s2, p2, tmp()));
+    expect(r.written).toBe(1);
+    expect(r.changedSincePlan).toHaveLength(1);
+  });
+  it('refuses a plan whose titles were edited after signing, before any write', async () => {
+    const { s, plan } = await planned();
+    const edited: TitlesPlan = JSON.parse(JSON.stringify(plan));
+    edited.entries[0].roundTitles.items[0].title = 'Edited after signing';
+    const r = await apply(base(s, edited, tmp()));
+    expect(r.written).toBe(1); // the edited entry is refused (its binding hash fails); the other is untouched
+    expect(r.failures[0].reason).toMatch(/signed hash/);
+    expect(r.conflicts).toHaveLength(1);
+  });
+  it('refuses a round that is not in this debate', () => {
+    const e = { roundTitles: { model: 'm', generated_at: 'x', items: [{ entry_id: 'zz', round: 1, title: 'A' }] }, bindingSha256: '' } as never as Parameters<typeof assertEntryBindsTitles>[0];
+    (e as { bindingSha256: string }).bindingSha256 = titlesHashOf(e.roundTitles);
+    expect(() => assertEntryBindsTitles(e, text(item('d1')))).toThrow(/not a round/);
+  });
+  it('refuses to start apply if a model call was counted', async () => {
+    const { s, plan } = await planned();
+    await expect(apply({ ...base(s, plan, tmp()), meter: { spent: 0.01, callCount: 1, cap: 0.6 } })).rejects.toThrow(/no AI call/);
+    expect(sha256('x')).toHaveLength(64);
+  });
+});
+
+describe('resolveUsage', () => {
+  it('reads the model, limits and price from the registries (never literals)', () => {
+    const u = resolveUsage();
+    expect(u.phrase.model).toBe('gemini-3.5-flash-lite');
+    expect(u.phrase.maxTokens).toBe(2048);
+    expect(u.phrase.timeoutMs).toBe(30_000);
+    expect(u.price.inputPer1M).toBeGreaterThan(0);
+  });
+});

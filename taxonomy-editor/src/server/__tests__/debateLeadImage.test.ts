@@ -3,6 +3,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import type { StorageBackend } from '../storage/storageBackend.js';
 import * as fileIO from '../storage/fileIO.js';
+import { pngBytes } from './leadImageFixtures.js';
 import * as userContext from '../security/userContext.js';
 import { sha256Hex, type LeadImage } from '../../../../lib/debate/leadImage.js';
 import {
@@ -26,7 +27,7 @@ const ALICE = { principalName: 'alice', idp: 'github', storageUserId: 'alice', i
 const BOB = { principalName: 'bob', idp: 'github', storageUserId: 'bob', isAnonymous: false };
 const ANON = { principalName: 'anon', idp: 'anonymous', storageUserId: 'anon-1', isAnonymous: true };
 const as = <T>(u: typeof ALICE, fn: () => Promise<T>) => userContext.runWithUser(u, fn);
-const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(60, 9)]);
+const PNG = pngBytes(800, 400);
 const li = (id: string, b: Buffer): LeadImage => ({
   source: 'openverse', openverse_id: 'ov1', license: 'cc0', license_url: 'https://creativecommons.org/publicdomain/zero/1.0/', landing_url: 'https://example.org/p',
   query: 'q', matched_terms: ['a', 'b'], alt: 'alt', content_type: 'image/png', bytes: b.length, width: 800, height: 400, sha256: sha256Hex(b),

@@ -17,12 +17,27 @@ export function __resetLeadImageAskedForTests(): void { asked.clear(); }
 
 const hasSynthesis = (debate: any): boolean => Array.isArray(debate?.transcript) && debate.transcript.some((e: any) => e?.type === 'synthesis' && e.metadata?.synthesis);
 
-/** The pick is wanted: this debate is open, is not a community copy, has a synthesis and neither field yet, and was not asked for already. */
-function pickWanted(state: any, debateId: string): boolean {
+/** t/2365: a `fetch-failed` attempt is worth one more try after this long (an outage, not a verdict). `no-match` and `stored` are never re-asked. */
+export const FETCH_FAILED_RETRY_AFTER_MS = 24 * 60 * 60 * 1000;
+
+/** True for a stored `fetch-failed` attempt older than the retry age; a missing or unreadable timestamp is not stale. */
+export function isStaleFetchFailure(attempt: any, now: number): boolean {
+  if (attempt?.outcome !== 'fetch-failed') return false;
+  const at = typeof attempt.at === 'string' ? Date.parse(attempt.at) : NaN;
+  return Number.isFinite(at) && now - at >= FETCH_FAILED_RETRY_AFTER_MS;
+}
+
+/**
+ * The pick is wanted: this debate is open, is not a community copy, has a synthesis, was not asked for already, and either has neither field yet or
+ * (t/2365) has no image and a stale `fetch-failed` attempt. `retryOnly` (the on-open ask) wants only that second case: an old debate that never had
+ * an attempt is not picked for on open.
+ */
+function pickWanted(state: any, debateId: string, retryOnly: boolean, now: number): boolean {
   const debate = state.activeDebate;
   if (state.communityReadOnly || !debate || debate.id !== debateId) return false;
-  if (debate.lead_image || debate.lead_image_attempt || !hasSynthesis(debate)) return false;
-  return !asked.has(debateId);
+  if (debate.lead_image || !hasSynthesis(debate) || asked.has(debateId)) return false;
+  if (debate.lead_image_attempt) return isStaleFetchFailure(debate.lead_image_attempt, now);
+  return !retryOnly;
 }
 
 /** The debate with the answer merged in: the image only when there is one, the attempt always. */
@@ -33,9 +48,9 @@ function mergeAnswer(debate: any, answer: { lead_image?: unknown; lead_image_att
 /**
  * Ask for the lead image of the active debate and merge the answer. Call without awaiting after the synthesis save. Never throws.
  */
-export async function runLeadImagePick(get: () => any, set: (partial: any) => void, debateId: string): Promise<void> {
+export async function runLeadImagePick(get: () => any, set: (partial: any) => void, debateId: string, opts: { retryOnly?: boolean; now?: number } = {}): Promise<void> {
   try {
-    if (!pickWanted(get(), debateId)) return;
+    if (!pickWanted(get(), debateId, opts.retryOnly === true, opts.now ?? Date.now())) return;
     asked.add(debateId);
     const answer = await api.pickDebateLeadImage(debateId);
     if (!answer) return;

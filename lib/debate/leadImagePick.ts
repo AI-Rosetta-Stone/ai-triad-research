@@ -19,7 +19,7 @@
  */
 
 import {
-  LEAD_IMAGE_BLOB_KEY, LEAD_IMAGE_LICENSES, LEAD_IMAGE_MAX_BYTES, LEAD_IMAGE_MAX_PIXELS, leadImageBlobKey, leadImageExtension,
+  LEAD_IMAGE_BLOB_KEY, LEAD_IMAGE_LICENSES, LEAD_IMAGE_MAX_BYTES, LEAD_IMAGE_MAX_PIXELS, leadImageBlobKey, leadImageExtension, licenseUrlOf,
   type LeadImage, type LeadImageAttempt, type LeadImageContentType, type LeadImageLicense,
 } from './leadImageCredit.js';
 import { bytesMatchContentType, sha256Hex } from './leadImage.js';
@@ -90,12 +90,9 @@ export function parseOpenverseResponse(text: string): OpenverseResult[] {
 const HTTPS = /^https:\/\/[^\s<>"']+$/;
 const wordsOf = (s: string): string[] => s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
 
-/** The canonical licence deed address, rebuilt from the structured licence (never copied from the reply). */
-export function licenseUrlOf(license: LeadImageLicense, version: string | undefined): string | null {
-  if (license === 'cc0') return 'https://creativecommons.org/publicdomain/zero/1.0/';
-  if (license === 'pdm') return 'https://creativecommons.org/publicdomain/mark/1.0/';
-  return version && /^\d\.\d$/.test(version) ? `https://creativecommons.org/licenses/${license}/${version}/` : null;
-}
+// `licenseUrlOf` (the canonical licence deed address, rebuilt from the structured licence, never copied from the reply) lives in leadImageCredit.ts so that
+// validateLeadImage can check a stored licence_url against it (t/2285); it is re-exported here for its existing importers.
+export { licenseUrlOf };
 
 export interface Candidate { result: OpenverseResult; matched: string[]; license: LeadImageLicense; licenseVersion?: string }
 
@@ -399,10 +396,22 @@ export interface PickableDebate {
 /**
  * The trigger rule for `pickAndStoreLeadImage` (TL t/2243#14): a debate gets ONE pick, only once it has a synthesis, and only when it has neither a `lead_image` nor a
  * `lead_image_attempt`. The title is the STORED debate's own (the drafted title, else the topic's, else the debate title); a caller passes a debate id and nothing else.
+ * One exception (t/2365, TL p/32#820): an attempt whose outcome is `fetch-failed` and is at least FETCH_FAILED_RETRY_AFTER_MS old is due again (a quota or network
+ * failure says nothing about the debate); `no-match`, `stored` and `disabled` never are, and neither is a debate that already has a `lead_image`.
  * Returns the input for the pick, or null when none is due.
  */
-export function leadImagePickInput(debate: PickableDebate): { debateId: string; title: string } | null {
-  if (debate.lead_image !== undefined || debate.lead_image_attempt !== undefined) return null;
+export const FETCH_FAILED_RETRY_AFTER_MS = 24 * 60 * 60 * 1000;
+
+function attemptIsStaleFetchFailure(attempt: unknown, now: Date): boolean {
+  const a = attempt as { outcome?: unknown; at?: unknown } | null;
+  if (!a || a.outcome !== 'fetch-failed' || typeof a.at !== 'string') return false;
+  const at = Date.parse(a.at);
+  return Number.isFinite(at) && now.getTime() - at >= FETCH_FAILED_RETRY_AFTER_MS;
+}
+
+export function leadImagePickInput(debate: PickableDebate, now: Date = new Date()): { debateId: string; title: string } | null {
+  if (debate.lead_image !== undefined) return null;
+  if (debate.lead_image_attempt !== undefined && !attemptIsStaleFetchFailure(debate.lead_image_attempt, now)) return null;
   const hasSynthesis = (debate.transcript ?? []).some(e => typeof e?.metadata?.synthesis === 'object' && e.metadata.synthesis !== null);
   if (!hasSynthesis) return null;
   const title = [debate.topic?.title, debate.title, debate.topic?.final].find((t): t is string => typeof t === 'string' && t.trim() !== '');

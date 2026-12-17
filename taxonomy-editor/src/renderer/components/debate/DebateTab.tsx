@@ -47,6 +47,7 @@ import { BulkDeleteDialog } from './DebateBulkDeleteDialog';
 import { loadDocument } from '../../utils/loadDocument';
 import { HomeExampleBar } from './HomeExampleBar';
 import './DebateTab.css';
+import { pageAddress } from '../../lib/siteAddress';
 
 /** t/4563 starter-chip prefill; t/831 adds the source debate's audience for 'Debate this question'. */
 type DebatePrefill = { topic: string; povers?: readonly SpeakerId[]; audience?: DebateAudience; sourceType?: 'document' | 'url' };
@@ -1264,9 +1265,9 @@ function CommunityDebateDetail({ debate, onExport, exportStatus }: {
     // from it, and DEBATE_ROUTE then closes the very debate the reader asked for.
     const hash = `debate-window?id=${encodeURIComponent(debate.id)}&source=community`;
     if (isMobilePlatform()) {
-      loadDocument(`${location.origin}/#${hash}`);
+      loadDocument(`${location.origin}${pageAddress('/')}#${hash}`);
     } else {
-      window.open(`${location.origin}/#${hash}`, '_blank');
+      window.open(`${location.origin}${pageAddress('/')}#${hash}`, '_blank');
     }
   }, [debate.id]);
 

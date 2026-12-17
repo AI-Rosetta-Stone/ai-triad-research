@@ -11,7 +11,7 @@
  * Not on a local deployment: the desktop app picks in its own main process (t/2278).
  */
 
-import { pickAndStoreLeadImage } from '../../../lib/debate/leadImagePick.js';
+import { pickLeadImageWithPhrases } from '../../../lib/debate/leadImagePickWithPhrases.js';
 import { fetchUrlForPromptBinary } from '../../../lib/url-fetch/fetchUrlForPrompt.js';
 import { isLocalDeployment } from './config.js';
 import { log } from './logger.js';
@@ -19,6 +19,10 @@ import { checkRate } from './security/rateLimiter.js';
 import { getStorageUserId, isAnonymousUser } from './security/userContext.js';
 import * as fileIO from './storage/fileIO.js';
 import { storeOwnDebateLeadImage } from './storage/debateLeadImage.js';
+import { leadImageQueryBudget } from './ai/leadImageQueryBudget.js';
+import { pickWithPhraseBudget } from './ai/leadImageQueryPick.js';
+import { planLeadImageQuery, buildPhraseCallDeps } from './ai/leadImageQueryPhrasing.js';
+import { getConfig } from './runtimeConfig.js';
 import { createLeadImageTrigger, leadImageFetchOver, type LeadImageTrigger } from './leadImageTrigger.js';
 
 /** Due picks one user may start per hour. */
@@ -43,7 +47,17 @@ export function createHostedLeadImageTrigger(): LeadImageTrigger {
     storeFor: (debateId) => ({
       write: async (_blobKey, bytes, meta) => { await storeOwnDebateLeadImage(debateId, { bytes, contentType: meta.contentType, width: meta.width, height: meta.height }); },
     }),
-    pick: pickAndStoreLeadImage,
+    // t/2364 (PI D-188): the title cascade first; only when it finds nothing, ONE capped phrase call, behind its own daily budget (ai/leadImageQueryPick.ts).
+    pick: (pickDeps, input) => pickWithPhraseBudget({
+      userId: getStorageUserId,
+      limits: () => getConfig().leadImageQuery,
+      plan: planLeadImageQuery,
+      admit: (id, limits, now) => leadImageQueryBudget.admit(id, limits, now),
+      settle: (reservation, actual, failed) => leadImageQueryBudget.settle(reservation, actual, failed),
+      buildPhrasing: buildPhraseCallDeps,
+      pickWith: pickLeadImageWithPhrases,
+      warn: (message) => log.server.warn({ component: 'lead-image' }, message),
+    }, pickDeps, input),
     saveFields: (debateId, fields, expectedVersion) => fileIO.saveServerOwnedFields(debateId, fields, expectedVersion),
     warn: (message) => log.server.warn({ component: 'lead-image' }, message),
     maxConcurrent: LEAD_IMAGE_MAX_CONCURRENT_PICKS,

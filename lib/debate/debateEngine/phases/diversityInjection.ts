@@ -2,10 +2,11 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import type { DebateEngineInternals } from '../internals.js';
-import { type DebatePhase } from '../../types.js';
+import { type DebatePhase, type TranscriptEntry } from '../../types.js';
 import { formatRecentTranscript, getMoveName } from '../../helpers.js';
 import { resolveTurnValidationConfig } from '../../turnValidator.js';
 import { executeTurnWithRetry, type TurnRetryCallbacks, type TurnRetryInput } from '../../orchestration.js';
+import { differenceCheckFocus } from '../../prompts/moderator.js';
 import { getGlobalRecorder } from '../../../flight-recorder/index.js';
 import { runTurnPipeline, assemblePipelineResult, type TurnPipelineInput } from '../../turnPipeline.js';
 import { resolveModelForSpeaker, recordRateLimit, clearRateLimitBackoff, isRateLimitError } from '../modelResolution.js';
@@ -56,25 +57,58 @@ export function shouldTriggerDiversityRound(engine: DebateEngineInternals, round
   return true;
 }
 
+/** What differs between the diversity round and the difference check: both run one extra turn per camp, outside the argument network's reach or not. */
+interface ExtraRoundSpec {
+  /** Metadata flag set on the announcement and every statement, so measures can find and filter them. */
+  flag: 'diversity_round' | 'difference_check';
+  announcement: string;
+  progressLabel: string;
+  focusPoint: string;
+  /** Per-camp progress line. */
+  turnProgress: (label: string) => string;
+  /** The transcript a camp sees: only its own turns (independent generation) or all of it. */
+  visibleTranscript: (transcript: TranscriptEntry[], pov: string) => TranscriptEntry[];
+  /** Runs after each camp's statement is stored; the difference check does nothing, so no claim enters the argument network from its answers. */
+  afterStatement: (engine: DebateEngineInternals, pov: string, entry: TranscriptEntry, statement: string, taxonomyRefs: { node_id: string }[], myClaims: unknown) => Promise<void>;
+}
+
+const ownTurnsOnly = (transcript: TranscriptEntry[], pov: string): TranscriptEntry[] => transcript.filter(
+  e => e.speaker === pov || e.speaker === 'system' || e.speaker === 'user' || e.type === 'opening',
+);
+
 export async function runDiversityRound(engine: DebateEngineInternals, round: number): Promise<void> {
   engine.session.diversity_round_fired = round;
+  await runExtraRound(engine, round, {
+    flag: 'diversity_round',
+    announcement: `[Diversity round] Stagnation detected — running independent generation (round ${round}). Each POV generates without peer context to surface suppressed arguments.`,
+    progressLabel: `Diversity-injection round ${round} (independent generation)`,
+    focusPoint: 'Explore fresh perspectives and under-represented arguments from your worldview that have not yet been raised in this debate.',
+    turnProgress: label => `${label} — independent exploration (diversity round)`,
+    visibleTranscript: ownTurnsOnly,
+    afterStatement: async (eng, pov, entry, statement, refs, myClaims) => {
+      await eng._claimPipeline.extractClaims(statement, pov as never, entry.id, refs.map(r => r.node_id), myClaims as never);
+    },
+  });
+}
+
+async function runExtraRound(engine: DebateEngineInternals, round: number, spec: ExtraRoundSpec): Promise<void> {
   const phase: DebatePhase = 'argumentation';
 
   engine.addEntry({
     type: 'system',
     speaker: 'system',
-    content: `[Diversity round] Stagnation detected — running independent generation (round ${round}). Each POV generates without peer context to surface suppressed arguments.`,
+    content: spec.announcement,
     taxonomy_refs: [],
-    metadata: { diversity_round: true, trigger_round: round },
+    metadata: { [spec.flag]: true, trigger_round: round },
   });
-  engine.progress('debate', undefined, `Diversity-injection round ${round} (independent generation)`);
+  engine.progress('debate', undefined, spec.progressLabel);
 
   for (const pov of engine.config.activePovers) {
     if ((pov as string) === 'user') continue;
     engine.checkAborted();
 
     const info = engine.getSoulForSpeaker(pov);
-    engine.progress('debate', pov, `${info.label} — independent exploration (diversity round)`);
+    engine.progress('debate', pov, spec.turnProgress(info.label));
 
     const priorRefs = engine.session.transcript
       .filter(e => e.speaker === pov && e.type !== 'opening')
@@ -86,9 +120,7 @@ export async function runDiversityRound(engine: DebateEngineInternals, round: nu
     const establishedPoints = getEstablishedPointsContext(engine, pov);
     const { text: edgeContext } = formatDebaterEdgeContext(engine, info.pov);
 
-    const selfTranscript = engine.session.transcript.filter(
-      e => e.speaker === pov || e.speaker === 'system' || e.speaker === 'user' || e.type === 'opening',
-    );
+    const selfTranscript = spec.visibleTranscript(engine.session.transcript, pov);
     const recentTranscript = formatRecentTranscript(selfTranscript, 8, engine.session.context_summaries);
 
     const debaterTurns = engine.session.transcript
@@ -132,7 +164,7 @@ export async function runDiversityRound(engine: DebateEngineInternals, round: nu
       edgeContext,
       concessionHint: '',
       recentTranscript,
-      focusPoint: 'Explore fresh perspectives and under-represented arguments from your worldview that have not yet been raised in this debate.',
+      focusPoint: spec.focusPoint,
       addressing: 'general',
       phase,
       priorMoves,
@@ -261,15 +293,47 @@ export async function runDiversityRound(engine: DebateEngineInternals, round: nu
         round,
         debate_phase: phase,
         move_types: meta.move_types ?? [],
-        diversity_round: true,
+        [spec.flag]: true,
         extracted_claims_accepted: (meta as Record<string, unknown>).extracted_claims_accepted ?? 0,
       },
       degraded: pipelineResult.degraded_turn,
     });
 
     engine.checkAborted();
-    await engine._claimPipeline.extractClaims(statement, pov, entry.id, taxonomyRefs.map(r => r.node_id), meta.my_claims);
+    await spec.afterStatement(engine, pov, entry, statement, taxonomyRefs, meta.my_claims);
   }
 
   engine.emitSnapshot('round_complete');
+}
+
+// ── Difference check (t/2346) ──────────────────────────────
+
+/** Consensus protocols only. 'midpoint' = once, after the middle round; a number N = after every Nth round. Off when unset or 0. */
+function differenceCheckDue(engine: DebateEngineInternals, round: number): boolean {
+  const setting = engine.config.differenceCheck;
+  if (!setting || engine.config.protocolId !== 'deliberation') return false;
+  if (round >= engine.config.rounds) return false;
+  if (setting === 'midpoint') {
+    const alreadyRun = engine.session.transcript.some(e => (e.metadata as Record<string, unknown> | undefined)?.difference_check === true);
+    return !alreadyRun && round === Math.ceil(engine.config.rounds / 2);
+  }
+  return round % setting === 0;
+}
+
+/**
+ * One question to every camp: what would you still keep that the others reject.
+ * The answers carry metadata.difference_check, enter no argument-network claims (no edges),
+ * and measures that restate by design (established ground, restatement) must filter them out.
+ */
+export async function maybeRunDifferenceCheck(engine: DebateEngineInternals, round: number, phase: string): Promise<void> {
+  if (phase !== 'argumentation' || !differenceCheckDue(engine, round)) return;
+  await runExtraRound(engine, round + 1, {
+    flag: 'difference_check',
+    announcement: `[Difference check] Round ${round + 1}: each camp is asked what it would still keep that the others reject, and why.`,
+    progressLabel: `Difference check after round ${round}`,
+    focusPoint: differenceCheckFocus(),
+    turnProgress: label => `${label} — difference check`,
+    visibleTranscript: transcript => transcript,
+    afterStatement: async () => undefined,
+  });
 }

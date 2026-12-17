@@ -74,3 +74,59 @@ describe('LeadImageFigure (t/2276)', () => {
     expect(container.querySelectorAll('a')).toHaveLength(1);
   });
 });
+
+describe('long credit labels (t/2367)', () => {
+  const longTitle = 'Photograph of a very long catalogue caption that a library wrote as a full sentence, with dates, places and the names of everyone in the picture';
+
+  it('shortLabel leaves a label up to the limit alone and cuts a longer one, keeping the closing quote', async () => {
+    const { shownLabel, CREDIT_LABEL_MAX } = await import('./LeadImageFigure');
+    const exact = `“${'a'.repeat(CREDIT_LABEL_MAX - 2)}”`;
+    expect(exact.length).toBe(CREDIT_LABEL_MAX);
+    expect(shownLabel(exact)).toBe(exact);
+    const cut = shownLabel(`“${'b'.repeat(CREDIT_LABEL_MAX)}”`);
+    expect(cut.endsWith('…”')).toBe(true);
+    expect(cut.length).toBeLessThan(CREDIT_LABEL_MAX);
+    expect(shownLabel('c'.repeat(CREDIT_LABEL_MAX + 1)).endsWith('…')).toBe(true);
+  });
+
+  it('the credit line shows the title cut, the full title in the link tooltip, the link target unchanged, and the other parts untouched', () => {
+    render(<LeadImageFigure leadImage={{ ...li, title: longTitle }} src="data:image/jpeg;base64,AAAA" />);
+    const caption = screen.getByTestId('debate-lead-image').querySelector('figcaption')!;
+    const first = caption.querySelector('a')!;
+    expect(first.textContent!.length).toBeLessThan(longTitle.length);
+    expect(first.textContent!.endsWith('…”')).toBe(true);
+    expect(first).toHaveAttribute('title', `“${longTitle}”`);
+    expect(first).toHaveAttribute('href', 'https://example.org/p');
+    expect([...caption.querySelectorAll('a')].slice(1).map(a => a.textContent)).toEqual(['Data Innovation', 'CC BY 2.0']);
+    expect(caption.querySelectorAll('a[title]').length).toBe(1);
+  });
+
+  it('a short title has no tooltip and is not cut', () => {
+    render(<LeadImageFigure leadImage={li} src="data:image/jpeg;base64,AAAA" />);
+    const first = screen.getByTestId('debate-lead-image').querySelector('figcaption a')!;
+    expect(first.textContent).toBe('“Policy workshop”');
+    expect(first.hasAttribute('title')).toBe(false);
+  });
+
+  it('a long label whose link is not https is cut in a span with the tooltip, never lost', () => {
+    const { container } = render(<>{creditParts(`“${longTitle}” by Ann.`, [{ label: `“${longTitle}”`, url: 'javascript:alert(1)' }], `“${longTitle}”`)}</>);
+    const span = container.querySelector('span[title]')!;
+    expect(span.getAttribute('title')).toBe(`“${longTitle}”`);
+    expect(container.querySelector('a')).toBeNull();
+  });
+
+  it('cuts at a word boundary, not in the middle of a word', () => {
+    render(<LeadImageFigure leadImage={{ ...li, title: longTitle }} src="data:image/jpeg;base64,AAAA" />);
+    const shown = screen.getByTestId('debate-lead-image').querySelector('figcaption a')!.textContent!;
+    expect(shown).toBe('“Photograph of a very long catalogue caption that a library wrote as a full…”');
+  });
+
+  it('never cuts the creator or the licence label, however long (attribution stays in full)', () => {
+    const creator = 'A Very Long Creator Name '.repeat(8).trim();
+    render(<LeadImageFigure leadImage={{ ...li, title: longTitle, creator }} src="data:image/jpeg;base64,AAAA" />);
+    const links = [...screen.getByTestId('debate-lead-image').querySelectorAll('figcaption a')];
+    expect(links[1].textContent).toBe(creator);
+    expect(links[1].hasAttribute('title')).toBe(false);
+    expect(links[2].textContent).toBe('CC BY 2.0');
+  });
+});

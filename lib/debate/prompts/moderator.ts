@@ -590,3 +590,11 @@ ${audienceDelta}
 * No robotic meta-commentary, no placeholders, no markdown code blocks enclosing the final output. Begin directly with the headline.`;
 }
 
+
+/**
+ * t/2346: the moderator's one question to every camp in a consensus protocol's difference check.
+ * Single wording for all camps; it does not name what the others agree on (Comp-Linguist p/183#252).
+ */
+export function differenceCheckFocus(): string {
+  return 'The moderator asks every camp the same question: name what you would still keep that the other camps reject, and the reason you will not give it up. Answer from your own worldview, in your own words. Do not restate points the camps already share, and do not soften your position to reach agreement.';
+}

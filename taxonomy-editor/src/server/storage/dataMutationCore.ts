@@ -36,7 +36,14 @@ export interface SpendReading { readonly spent: number; readonly callCount: numb
 
 /** The line a dry run prints, e.g. `AI calls: 0, AI spend $0.00 of $0.40`. */
 export function aiSpendLine(m: SpendReading): string {
-  return `AI calls: ${m.callCount}, AI spend $${m.spent.toFixed(2)} of $${m.cap.toFixed(2)}`;
+  // Two decimals when nothing was spent (the packet's `$0.00 of $0.40`), four otherwise, so a sub-cent spend is visible.
+  const d = m.spent === 0 ? 2 : 4;
+  return `AI calls: ${m.callCount}, AI spend $${m.spent.toFixed(d)} of $${m.cap.toFixed(2)}`;
+}
+
+/** A mutation that makes counted model calls (D-188 phrase queries) asserts the running total stayed within its cap share; over it aborts the run. */
+export function assertAiSpendWithinCap(m: SpendReading, what: string): void {
+  if (!(m.spent <= m.cap)) fail(`${what}: ${aiSpendLine(m)}; the spend passed the cap`, ['Do not apply this plan. Find why the meter let a call through.']);
 }
 
 /** A mutation that must make no AI call (images) asserts this at the end of the dry run and of the apply: any call, or any spend, aborts the run. */
@@ -159,6 +166,11 @@ export async function rollback(deps: RollbackDeps): Promise<RollbackResult> {
 
 // ── Apply ──
 
+/** The go's reference must be a ticket comment id (`t/2244#43`): an empty or free-text value is refused before anything is read or written (t/2244#19). */
+export function assertGoRef(go: string): void {
+  if (!/^t\/[0-9]+#[0-9]+$/.test(go)) fail(`--go must be the ticket comment ref of the TL's go, like t/2244#43 (got "${go.slice(0, 40)}")`, ['Use the ref of the go comment; nothing was written']);
+}
+
 export interface CoreApplyDeps<E extends CorePlanEntry> {
   entries: readonly E[];
   planSha256: string;
@@ -212,7 +224,7 @@ export async function applyEntries<E extends CorePlanEntry>(deps: CoreApplyDeps<
   if (deps.expectSha256 !== deps.frozenSha256 || deps.expectSha256 !== deps.planSha256) {
     fail('--expect-sha256 does not equal the frozen record and the plan hash: the go was bound to a different plan', ['Use the sha256 named in the hash-bound go; nothing was written']);
   }
-  if (deps.go.trim() === '') fail('apply: --go <ref> is required (the TL\'s go, a ticket comment id)');
+  assertGoRef(deps.go);
   const excluded = exclusionOf(deps.entries, deps.exclude);
   const only = onlySetOf(deps.entries, deps.only);
   const byKey = new Map(deps.entries.filter(e => !excluded.has(e.keySha256) && (only === undefined || only.has(e.keySha256))).map(e => [e.keySha256, e]));

@@ -4,10 +4,11 @@ import { describe, it, expect } from 'vitest';
 import {
   writeLeadImage, readStoredLeadImage, backendLeadImageStore, deleteLeadImages,
 } from '../storage/leadImageStore.js';
+import { pngBytes, jpegBytes } from './leadImageFixtures.js';
 import { LEAD_IMAGE_MAX_BYTES, LEAD_IMAGE_MAX_PIXELS, LEAD_IMAGE_BLOB_KEY, sha256Hex, type LeadImage } from '../../../../lib/debate/leadImage.js';
 
-const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(100, 7)]);
-const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(100, 3)]);
+const PNG = pngBytes(1200, 800, 100, 7);
+const JPG = jpegBytes(900, 500, 100, 3);
 const DIR = 'users/u1/debates';
 
 function fake() {
@@ -36,20 +37,25 @@ describe('writeLeadImage', () => {
   it('refuses, before any write: over 2 MB, empty, wrong signature, a side over 2400 or invalid, an odd id, an unknown type', async () => {
     const f = fake();
     const ok = { debateId: 'd1', bytes: PNG, contentType: 'image/png' as const, width: 1200, height: 800 };
-    await expect(writeLeadImage(f, DIR, { ...ok, bytes: Buffer.concat([PNG, Buffer.alloc(LEAD_IMAGE_MAX_BYTES)]) })).rejects.toThrow(/cap/);
-    await expect(writeLeadImage(f, DIR, { ...ok, bytes: Buffer.alloc(0) })).rejects.toThrow(/empty/);
-    await expect(writeLeadImage(f, DIR, { ...ok, contentType: 'image/jpeg' })).rejects.toThrow(/look like/);
-    await expect(writeLeadImage(f, DIR, { ...ok, width: LEAD_IMAGE_MAX_PIXELS + 1 })).rejects.toThrow(/px/);
-    await expect(writeLeadImage(f, DIR, { ...ok, height: 0 })).rejects.toThrow(/px/);
-    await expect(writeLeadImage(f, DIR, { ...ok, width: 12.5 })).rejects.toThrow(/px/);
+    // The checks are the shared assertStorableLeadImage's (t/2296 item 3): the size comes from the header, the error code is the lib's.
+    await expect(writeLeadImage(f, DIR, { ...ok, bytes: Buffer.concat([PNG, Buffer.alloc(LEAD_IMAGE_MAX_BYTES)]) })).rejects.toMatchObject({ code: 'lead_image_size', message: expect.stringContaining('bytes') });
+    await expect(writeLeadImage(f, DIR, { ...ok, bytes: Buffer.alloc(0) })).rejects.toMatchObject({ code: 'lead_image_type' });
+    await expect(writeLeadImage(f, DIR, { ...ok, contentType: 'image/jpeg' })).rejects.toMatchObject({ code: 'lead_image_type', message: expect.stringContaining('the key says') });
+    await expect(writeLeadImage(f, DIR, { ...ok, bytes: pngBytes(LEAD_IMAGE_MAX_PIXELS + 1, 800) })).rejects.toMatchObject({ code: 'lead_image_size', message: expect.stringContaining('pixels') });
+    await expect(writeLeadImage(f, DIR, { ...ok, bytes: pngBytes(1200, 0) })).rejects.toMatchObject({ code: 'lead_image_size' });
+    await expect(writeLeadImage(f, DIR, { ...ok, bytes: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]) })).rejects.toMatchObject({ code: 'lead_image_size' });
     for (const id of ['../evil', 'a/b', '', 'a.b']) await expect(writeLeadImage(f, DIR, { ...ok, debateId: id })).rejects.toThrow(/plain id/);
     await expect(writeLeadImage(f, DIR, { ...ok, contentType: 'image/gif' as never })).rejects.toThrow(/content type/);
     expect(f.writes).toEqual([]);
   });
+  it('ignores a size the caller states: the header decides', async () => {
+    const f = fake();
+    await expect(writeLeadImage(f, DIR, { debateId: 'd1', bytes: PNG, contentType: 'image/png', width: 99999, height: 0 })).resolves.toMatchObject({ blob_key: 'debate-d1.lead.png' });
+  });
   it('accepts exactly 2 MB and exactly 2400 px', async () => {
     const f = fake();
-    const exact = Buffer.concat([PNG, Buffer.alloc(LEAD_IMAGE_MAX_BYTES - PNG.length)]);
-    await expect(writeLeadImage(f, DIR, { debateId: 'd1', bytes: exact, contentType: 'image/png', width: 2400, height: 2400 })).resolves.toMatchObject({ bytes: LEAD_IMAGE_MAX_BYTES });
+    const exact = Buffer.concat([pngBytes(2400, 2400, 0), Buffer.alloc(LEAD_IMAGE_MAX_BYTES - 24)]);
+    await expect(writeLeadImage(f, DIR, { debateId: 'd1', bytes: exact, contentType: 'image/png' })).resolves.toMatchObject({ bytes: LEAD_IMAGE_MAX_BYTES });
   });
 });
 

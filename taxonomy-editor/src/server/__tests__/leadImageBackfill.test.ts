@@ -4,13 +4,13 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { parseArgs, COMMAND_SPECS, isItem } from '../storage/leadImageBackfillCli.js';
+import { parseArgs, COMMAND_SPECS, isItem, keepImageFile } from '../storage/leadImageBackfillCli.js';
 import {
-  classify, applyLeadImage, onlyLeadImageAdded, dryRun, apply, summaryLines, communityIdOfKey, uploadOrAcceptOrphan,
+  classify, applyLeadImage, onlyLeadImageAdded, dryRun, apply, summaryLines, communityIdOfKey, uploadOrAcceptOrphan, meteredGenerate, deleteImageIfPlanned,
   type PickOutcome, type ImagePlan,
 } from '../storage/leadImageBackfill.js';
-import { BackupDir, rollback, sha256, sha256Bytes, planHashOf, writeFrozenRecord, assertNoAiSpend, aiSpendLine } from '../storage/dataMutationCore.js';
-import { SpendMeter } from '../storage/debateTitleBackfill.js';
+import { BackupDir, rollback, sha256, sha256Bytes, planHashOf, writeFrozenRecord, assertNoAiSpend, aiSpendLine, assertGoRef } from '../storage/dataMutationCore.js';
+import { SpendMeter, estimateInputTokens } from '../storage/debateTitleBackfill.js';
 import type { LeadImage } from '../../../../lib/debate/leadImage.js';
 /** PNG bytes with a real header (signature, IHDR with the size), for the shared storable check. Not a decodable image. */
 function pngBytes(width: number, height: number, pad: number, fill: number): Buffer {
@@ -171,12 +171,66 @@ describe('dryRun', () => {
     const p = await dryRun({ files: store.list(), pick: bad, saveImage: () => {}, meter: meter(), ticket: 't', store: 'test' });
     expect(p.entries).toEqual([]); expect(p.listed.length).toBe(3);
   });
-  it('any AI call or spend aborts the run', async () => {
+  it('apply (no model call by design) aborts on any AI call or spend; the dry run aborts only past the cap', async () => {
     const m = new SpendMeter(0.4, { inputPer1M: 1, outputPer1M: 1 });
     m.record({ promptTokens: 10, completionTokens: 10 }, 10, 10);
-    await expect(plan({}, { meter: m })).rejects.toThrow(/no AI call/);
     expect(() => assertNoAiSpend(m, 'x')).toThrow(/AI calls: 1/);
+    await expect(plan({}, { meter: m })).resolves.toMatchObject({ aiCalls: 1 }); // within the cap: a counted call is allowed in the dry run
+    const over = new SpendMeter(0.4, { inputPer1M: 1_000_000, outputPer1M: 1_000_000 });
+    over.record({ promptTokens: 1, completionTokens: 1 }, 1, 1);
+    await expect(plan({}, { meter: over })).rejects.toThrow(/passed the cap/);
     expect(aiSpendLine(meter())).toBe('AI calls: 0, AI spend $0.00 of $0.40');
+    expect(aiSpendLine(m)).toMatch(/^AI calls: 1, AI spend \$0\.\d{4} of \$0\.40$/);
+  });
+});
+
+describe('D-188 counted phrase spend', () => {
+  const model = { model: 'gemini-3.5-flash-lite', pricing: { inputPer1M: 0.1, outputPer1M: 0.4 }, maxTokens: 256, timeoutMs: 15000 };
+  const priced = (cap = 0.4) => new SpendMeter(cap, model.pricing);
+
+  it('charges the provider usage after a call and counts it', async () => {
+    const m = priced();
+    const gen = meteredGenerate(m, model, async () => ({ text: '{"phrases":["x"]}', model: 'served', usage: { promptTokens: 1000, completionTokens: 100 } }));
+    await expect(gen('p')).resolves.toEqual({ text: '{"phrases":["x"]}', model: 'served' });
+    expect(m.callCount).toBe(1);
+    expect(m.spent).toBeCloseTo((1000 * 0.1 + 100 * 0.4) / 1e6, 10);
+  });
+  it('charges the worst case when the reply has no usage, and when the call throws', async () => {
+    const a = priced();
+    await meteredGenerate(a, model, async () => ({ text: 'x' }))('p');
+    const worst = a.worstCase(estimateInputTokens(1), 256);
+    expect(a.spent).toBeCloseTo(worst, 12);
+    const b = priced();
+    await expect(meteredGenerate(b, model, async () => { throw new Error('timeout'); })('p')).rejects.toThrow('timeout');
+    expect(b.callCount).toBe(1); expect(b.spent).toBeCloseTo(worst, 12);
+  });
+  it('refuses a call whose worst case would pass the cap: no call is made and the meter stays stopped', async () => {
+    const m = priced(0.0000001);
+    let calls = 0;
+    const gen = meteredGenerate(m, model, async () => { calls++; return { text: 'x' }; });
+    await expect(gen('p')).rejects.toThrow(/would be passed/);
+    await expect(gen('p')).rejects.toThrow(/would be passed/);
+    expect(calls).toBe(0); expect(m.callCount).toBe(0); expect(m.isStopped).toBe(true);
+  });
+  it('stops calling once the running total reaches the cap (a series of calls)', async () => {
+    const m = priced(0.0008);
+    let calls = 0;
+    const gen = meteredGenerate(m, model, async () => { calls++; return { text: 'x', usage: { promptTokens: 1500, completionTokens: 256 } }; });
+    for (let i = 0; i < 6; i++) await gen('p').catch(() => undefined);
+    expect(calls).toBeGreaterThan(0); expect(calls).toBeLessThan(6);
+    expect(m.spent).toBeLessThanOrEqual(0.0008);
+  });
+  it('the plan counts debates the phrase path was reached for, the calls made and the picks through it; the dry run asserts the cap', async () => {
+    const m = priced();
+    const phrased = async (i: { debateId: string; title: string }): Promise<PickOutcome> => {
+      if (i.debateId === 'a1') { const bytes = BYTES(5); return { lead_image: recordOf('a1', bytes), attempt: { at: 't', outcome: 'stored' }, bytes, phraseCall: { outcome: 'ok' } }; }
+      if (i.debateId === 'b2') return { attempt: { at: 't', outcome: 'no-match' }, phraseCall: { outcome: 'failed', reason: 'call-failed' } };
+      return { attempt: { at: 't', outcome: 'no-match' }, phraseCall: { outcome: 'skipped', reason: 'no-price' } };
+    };
+    const p = await dryRun({ files: store.list(), pick: phrased, saveImage: () => {}, meter: m, ticket: 't', store: 'test' });
+    expect(p.phrase).toEqual({ reached: 3, calls: 2, picked: 1 });
+    expect(summaryLines(p, m)[1]).toBe('phrase path: reached 3, model calls made 2, picked through it 1');
+    expect(p.entries.length).toBe(1);
   });
 });
 
@@ -354,6 +408,50 @@ describe('rollback', () => {
   });
 });
 
+describe('rollback image delete is conditional (t/2244#19)', () => {
+  const planned = BYTES(5); const plannedSha = sha256Bytes(planned);
+  it('deletes the image when it still holds the planned bytes, on the version it read', async () => {
+    const removed: (string | undefined)[] = [];
+    const r = await deleteImageIfPlanned(async () => ({ bytes: planned, etag: 'e1' }), async etag => { removed.push(etag); }, plannedSha);
+    expect(r).toBe('deleted'); expect(removed).toEqual(['e1']);
+  });
+  it('an image that is already gone is fine and deletes nothing', async () => {
+    const removed: unknown[] = [];
+    expect(await deleteImageIfPlanned(async () => null, async e => { removed.push(e); }, plannedSha)).toBe('absent');
+    expect(removed).toEqual([]);
+  });
+  it('an image that holds other bytes is NOT deleted and the call throws, so rollback lists it', async () => {
+    const removed: unknown[] = [];
+    await expect(deleteImageIfPlanned(async () => ({ bytes: BYTES(9), etag: 'e2' }), async e => { removed.push(e); }, plannedSha)).rejects.toThrow(/planned bytes/);
+    expect(removed).toEqual([]);
+  });
+  it('through rollback: a replaced image is listed as a failed delete and the item is still restored', async () => {
+    const p = await plan({ b2: 'no-match', c3: 'no-match' });
+    const backups = new BackupDir(path.join(tmp, 'backups'));
+    await apply(applyDeps(p, { backups }));
+    const e = p.entries[0];
+    store.blobs.set(e.leadImage.blob_key, BYTES(77)); // someone replaced it after apply
+    const r = await rollback({
+      backups, files: store.list(), write: store.write,
+      afterRestore: async () => { await deleteImageIfPlanned(async () => ({ bytes: store.blobs.get(e.leadImage.blob_key)! }), async () => { store.blobs.delete(e.leadImage.blob_key); }, e.imageSha256); },
+    });
+    expect(r).toMatchObject({ restored: 1, restoreFailures: [e.keySha256] });
+    expect(store.blobs.has(e.leadImage.blob_key)).toBe(true);
+  });
+});
+
+describe('--go must be a ticket comment ref (t/2244#19)', () => {
+  it('accepts t/N#M and refuses empty, free text, a bare ticket and a trailing word', () => {
+    expect(() => assertGoRef('t/2244#43')).not.toThrow();
+    for (const bad of ['', ' ', 'yes', 't/2244', 't/2244#', 't/2244#43 now', '#43', 'T/2244#43']) expect(() => assertGoRef(bad), bad).toThrow(/--go/);
+  });
+  it('apply refuses a non-ref go before any write', async () => {
+    const p = await plan();
+    await expect(apply(applyDeps(p, { go: 'looks good' }))).rejects.toThrow(/--go/);
+    expect([...store.files.values()].join()).not.toContain('lead_image');
+  });
+});
+
 describe('frozen record', () => {
   it('is written once, 0600, and its hash is the file hash; a second write is refused', async () => {
     const p = await plan();
@@ -397,5 +495,29 @@ describe('isItem (direct children of community/debates only)', () => {
     expect(isItem('community/debates/_index.json')).toBe(false);
     expect(isItem('community/debates/old/debate-a1.json')).toBe(false);
     expect(isItem('users/u/debates/debate-a1.json')).toBe(false);
+  });
+});
+
+describe('keepImageFile (t/2244: two debates may pick the same bytes)', () => {
+  it('a second write of the same bytes under the same hash name is success, not EEXIST', () => {
+    const bytes = BYTES(7); const sha = sha256Bytes(bytes); const file = path.join(tmp, sha);
+    keepImageFile(file, sha, bytes);
+    expect(() => keepImageFile(file, sha, bytes)).not.toThrow();
+    expect(sha256Bytes(new Uint8Array(fs.readFileSync(file)))).toBe(sha);
+  });
+  it('a file that exists with different bytes under that name is refused, and left as it was', () => {
+    const bytes = BYTES(7); const sha = sha256Bytes(bytes); const file = path.join(tmp, sha);
+    fs.writeFileSync(file, 'something else');
+    expect(() => keepImageFile(file, sha, bytes)).toThrow(/different bytes/);
+    expect(fs.readFileSync(file, 'utf8')).toBe('something else');
+  });
+  it('a dry run where two debates pick the same image completes and keeps one file, both entries planned', async () => {
+    const p = await dryRun({
+      files: store.list(), pick: picker({}).pick, meter: meter(), ticket: 't/2244', store: 'test',
+      saveImage: (sha, b) => { keepImageFile(path.join(tmp, sha), sha, b); },
+    });
+    expect(p.entries).toHaveLength(3);
+    expect(new Set(p.entries.map(e => e.imageSha256)).size).toBe(1); // a1, b2, c3 all pick the same bytes
+    expect(fs.readdirSync(tmp).filter(n => /^[0-9a-f]{64}$/.test(n))).toHaveLength(1);
   });
 });

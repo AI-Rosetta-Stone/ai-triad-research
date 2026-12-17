@@ -38,7 +38,12 @@ export function synthExtractPrompt(
   /** True when every transcript entry carries an `[S<n>]` statement label (t/847): each position then names
    *  the statement it comes from as `entry_id`. False or absent: the prompt is unchanged. */
   statementIds?: boolean,
+  /** t/2332: the debate's evidence base block (synthesisEvidenceBase.ts formatSynthesisEvidenceBlock), or '' / absent: the prompt is then byte for byte unchanged. */
+  evidenceBlock?: string,
 ): string {
+  const evidenceSection = evidenceBlock ? `
+${evidenceBlock}
+` : '';
   const statementBlock = statementIds
     ? `\nSTATEMENT IDS: each transcript entry starts with its statement id in brackets, e.g. [S12]. For every position in areas_of_disagreement, set "entry_id" to the id of ONE statement by THAT debater where they state this stance, written as "S12" (no brackets). Use only an id shown in the transcript, from an entry spoken by that same debater. If no single statement by that debater states it, omit "entry_id" for that position. Never guess an id.\n`
     : '';
@@ -57,7 +62,7 @@ ${getSynthesisReadingLevel(audience)}
 ${cruxBlock}
 === FULL TRANSCRIPT ===
 ${transcript}
-
+${evidenceSection}
 CRITICAL — CONCESSION AWARENESS:
 Before classifying any point as a "disagreement," check whether a debater WITHDREW, CONCEDED, or REVISED their position during the debate. If a debater initially proposed X but later abandoned it and endorsed an opponent's alternative, that is NOT a disagreement — it is a RESOLVED point that belongs in areas_of_agreement. The FINAL positions matter, not the initial ones.
 

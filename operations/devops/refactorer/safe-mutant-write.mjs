@@ -27,12 +27,12 @@ const WIN = process.platform === 'win32';
 const fold = (p) => (WIN ? p.toLowerCase() : p);
 
 /** The real path of `p` when it exists; else the real path of its nearest EXISTING parent plus the missing tail (a file about to be created). */
-export function realPathOfPossiblyMissing(p) {
+export function realPathOfPossiblyMissing(p, realpath = fs.realpathSync.native) {
   const abs = path.resolve(p);
   const tail = [];
   let cur = abs;
   for (;;) {
-    try { return path.join(fs.realpathSync.native(cur), ...tail.reverse()); }
+    try { return path.join(realpath(cur), ...tail.reverse()); }
     catch (e) {
       if (e?.code !== 'ENOENT' && e?.code !== 'ENOTDIR') throw e;
       const parent = path.dirname(cur);
@@ -65,16 +65,19 @@ export function psModuleRoots(env = process.env) {
  * Refuses unless `target` (absolute, or relative to the worktree root) is safe to write. Returns { root, real }: the worktree top level (real) and the real
  * path of the target. `assertWorktree` and `env` are injectable for tests.
  */
-export function assertSafeTarget(worktreeRoot, target, { assertWorktree = assertLinkedWorktree, env = process.env, worktreeEnv = env } = {}) {
+export function assertSafeTarget(worktreeRoot, target, { assertWorktree = assertLinkedWorktree, env = process.env, worktreeEnv = env, realpath = fs.realpathSync.native } = {}) {
   const top = assertWorktree(worktreeRoot, { env: worktreeEnv, step: 'a mutant write' });
-  const root = fs.realpathSync.native(top);
+  const root = realpath(top);
   const wanted = path.resolve(root, String(target));
-  const real = realPathOfPossiblyMissing(wanted);
+  const real = realPathOfPossiblyMissing(wanted, realpath);   // an unreadable TARGET is an error: fail closed
   if (!isUnder(root, real)) {
     throw refuse(`the target resolves to ${real}, which is outside the worktree ${root} (links, junctions and .. are followed)`, ['Mutate only a file of the worktree under test', 'If the path goes through a link, mutate the link target inside the worktree instead'], target);
   }
   for (const entry of psModuleRoots(env)) {
-    const realEntry = realPathOfPossiblyMissing(entry);
+    // A PSModulePath entry this process may not read (the CI runner lists /root/.local/share/powershell/Modules, EACCES, in gate-self-health on #7692) cannot be resolved; the target
+    // cannot be under a directory we cannot even stat, but the check must not crash the runner: compare the entry's plain absolute path instead (the other two comparisons below still apply).
+    let realEntry;
+    try { realEntry = realPathOfPossiblyMissing(entry, realpath); } catch (e) { if (e?.code !== 'EACCES' && e?.code !== 'EPERM') throw e; realEntry = path.resolve(entry); }
     if (isUnder(realEntry, real) || isUnder(path.resolve(entry), real) || isUnder(realEntry, path.resolve(wanted))) {
       throw refuse(`the target is under the PowerShell module path entry ${entry} (t/2231: a mutant script overwrote the user-scope Pester.ps1)`, ['Never mutate an installed module', 'Copy the module into the worktree and mutate the copy'], target);
     }

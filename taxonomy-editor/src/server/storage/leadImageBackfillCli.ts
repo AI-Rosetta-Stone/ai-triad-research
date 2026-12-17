@@ -3,7 +3,9 @@
 
 /**
  * t/2244: the lead-image backfill CLI. A data mutation: read /data-mutation first. The logic is in leadImageBackfill.ts and dataMutationCore.ts
- * (unit-tested, no I/O); this file only wires the community container, the guarded fetch and the files. It makes NO AI call and needs no AI key.
+ * (unit-tested, no I/O); this file only wires the community container, the guarded fetch, the phrase model and the files. The DRY RUN may make one tiny,
+ * counted model call per debate the title cascade finds nothing for (PI D-188), under D-183's $0.40 image share: the key comes from GEMINI_API_KEY (never printed),
+ * the meter stops the run before a call that would pass the cap, and without a key the phrase path is simply off. APPLY makes no AI call and asserts it.
  * Every argument is checked against a fixed list: an unknown flag, `--only=<hash>`, a mis-cased flag or a stray word stops the run before anything is read or written.
  *
  *   DRY RUN (no write to Azure; searches Openverse and downloads images, keeps them in the out-dir):
@@ -26,18 +28,21 @@ import { fileURLToPath } from 'node:url';
 import { BlobServiceClient, type ContainerClient } from '@azure/storage-blob';
 import { AzureCliCredential } from '@azure/identity';
 import { ActionableError } from '../../../../lib/debate/errors.js';
-import { pickAndStoreLeadImage } from '../../../../lib/debate/leadImagePick.js';
+import { pickLeadImageWithPhrases } from '../../../../lib/debate/leadImagePickWithPhrases.js';
+import { LEAD_IMAGE_QUERY_USAGE_ID } from '../../../../lib/debate/leadImagePhrases.js';
+import { callProvider } from '../../../../lib/ai-client/client.js';
+import { loadModelRegistry, resolveModel } from '../../../../lib/ai-client/registry.js';
 import { fetchUrlForPromptBinary } from '../../../../lib/url-fetch/fetchUrlForPrompt.js';
 import { leadImageFetchOver } from '../leadImageTrigger.js';
 import { communityContainer } from './communityContainer.js';
 import { log } from '../logger.js';
 import { writeLeadImage } from './leadImageStore.js';
 import { assertPrivateOutDir, assertExcludeHash } from './debateTitleBackfillGuards.js';
-import { SpendMeter } from './debateTitleBackfill.js';
-import { BackupDir, rollback, sha256, planHashOf, writeFrozenRecord } from './dataMutationCore.js';
+import { SpendMeter, type Price } from './debateTitleBackfill.js';
+import { BackupDir, rollback, sha256, sha256Bytes, planHashOf, writeFrozenRecord, aiSpendLine, assertGoRef } from './dataMutationCore.js';
 import {
-  dryRun, apply, summaryLines, communityIdOfKey, uploadOrAcceptOrphan, classify,
-  type ImagePlan, type ImagePlanEntry, type PickOutcome,
+  dryRun, apply, summaryLines, communityIdOfKey, uploadOrAcceptOrphan, classify, meteredGenerate, deleteImageIfPlanned,
+  type ImagePlan, type ImagePlanEntry, type PickOutcome, type PhraseModel,
 } from './leadImageBackfill.js';
 
 const TICKET = 't/2244';
@@ -45,6 +50,11 @@ const ACCOUNT_URL = 'https://staitriadkvwl3nywge4iw.blob.core.windows.net';
 const COMMUNITY_DEBATES = 'community/debates';
 /** The image share of the one $1.00 for both backfills (D-183 (a)). The tool makes no AI call, so it expects $0.00 of this. */
 const AI_SHARE_CAP_USD = 0.4;
+/** The phrase call (PI D-188, usage id debate.lead-image-query): one flash-lite call, 256 tokens, 15 s, JSON; no fallback model. */
+const PHRASE_MODEL = 'gemini-3.5-flash-lite';
+const PHRASE_MAX_TOKENS = 256;
+const PHRASE_TIMEOUT_MS = 15_000;
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
 /** The store's own content type for an item (what the community writers set). */
 const ITEM_CONTENT_TYPE = 'application/json; charset=utf-8';
 
@@ -83,18 +93,18 @@ export function parseArgs(argv: readonly string[], spec: ArgSpec): Record<string
 }
 export const COMMAND_SPECS = SPECS;
 
-const one = (a: Record<string, string[]>, name: string): string | undefined => a[name]?.[0];
-const need = (a: Record<string, string[]>, name: string, help: string): string => one(a, name) ?? stop(`--${name} is required (${help})`);
+export const one = (a: Record<string, string[]>, name: string): string | undefined => a[name]?.[0];
+export const need = (a: Record<string, string[]>, name: string, help: string): string => one(a, name) ?? stop(`--${name} is required (${help})`);
 
 // ── The community container ──
 
-interface FileRec { key: string; raw: string }
-interface Store { list(): AsyncIterable<FileRec>; write(key: string, expectedRaw: string, next: string): Promise<boolean> }
+export interface FileRec { key: string; raw: string }
+export interface Store { list(): AsyncIterable<FileRec>; write(key: string, expectedRaw: string, next: string): Promise<boolean> }
 
 /** The published debate items only, as DIRECT children of community/debates/: debate-<id>.json (not -glossary files, .lead.<ext> images, _index.json or a nested path). */
 export const isItem = (name: string): boolean => name.startsWith(`${COMMUNITY_DEBATES}/`) && !name.slice(COMMUNITY_DEBATES.length + 1).includes('/') && communityIdOfKey(name) !== null;
 
-function communityStore(container: ContainerClient): Store {
+export function communityStore(container: ContainerClient): Store {
   const etags = new Map<string, string>();
   return {
     async *list() {
@@ -147,10 +157,35 @@ function imageIo(container: ContainerClient) {
     remove: async (blobKey: string, etag?: string): Promise<void> => {
       await container.getBlobClient(`${COMMUNITY_DEBATES}/${blobKey}`).deleteIfExists(etag ? { conditions: { ifMatch: etag } } : {});
     },
+    /** Rollback: delete the image only if it still holds the planned bytes (read, hash, then delete on the version read). */
+    removeIfPlanned: (blobKey: string, plannedSha256: string): Promise<'deleted' | 'absent'> => {
+      const client = container.getBlobClient(`${COMMUNITY_DEBATES}/${blobKey}`);
+      return deleteImageIfPlanned(
+        async () => {
+          try { const buf = await client.downloadToBuffer(); const props = await client.getProperties(); return { bytes: new Uint8Array(buf), ...(props.etag ? { etag: props.etag } : {}) }; } catch (err) {
+            if ((err as { statusCode?: number }).statusCode === 404) { log.server.warn({ blobKey }, 'Rollback: the image blob is already gone: nothing to delete'); return null; }
+            throw err;
+          }
+        },
+        async etag => { await client.deleteIfExists(etag ? { conditions: { ifMatch: etag } } : {}); },
+        plannedSha256,
+      );
+    },
   };
 }
 
 // ── Out-dir files ──
+
+/**
+ * Keeps one picked image under its content-addressed name. Two debates can pick the SAME bytes (same sha256, same file): an existing file whose bytes hash to the name
+ * is the same image, written already, and counts as kept (t/2244: the first dry run crashed on EEXIST). A file that exists with different bytes is refused.
+ */
+export function keepImageFile(file: string, sha: string, bytes: Uint8Array): void {
+  try { fs.writeFileSync(file, bytes, { flag: 'wx', mode: 0o600 }); } catch (err) {
+    if ((err as { code?: string }).code !== 'EEXIST') throw err; // telemetry — silent by design: only 'already exists' is handled below; any other error is rethrown
+    if (sha256Bytes(new Uint8Array(fs.readFileSync(file))) !== sha) stop(`the kept image file ${path.basename(file)} exists with different bytes (not its own hash): remove the out-dir and run again`);
+  }
+}
 
 const PLAN_FILE = 'plan-images.json';
 const FROZEN_FILE = 'frozen-images.json';
@@ -170,15 +205,39 @@ function writePlanFiles(outDir: string, plan: ImagePlan): { frozenSha256: string
 
 // ── The pick (one search plus up to a few downloads; never a model) ──
 
-function makePick(): (input: { debateId: string; title: string }) => Promise<PickOutcome> {
+/** The registry price of the phrase model, or a refusal: a priced meter is what makes the cap real. */
+function phrasePrice(): Price {
+  const reg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'ai-models.json'), 'utf8')) as { pricing?: Record<string, { inputPer1M?: number; outputPer1M?: number }> };
+  const p = reg.pricing?.[PHRASE_MODEL];
+  if (!p || typeof p.inputPer1M !== 'number' || typeof p.outputPer1M !== 'number') stop(`ai-models.json has no price for ${PHRASE_MODEL}`);
+  return { inputPer1M: p.inputPer1M, outputPer1M: p.outputPer1M };
+}
+
+/** The phrase model behind the meter, or undefined (path off) when no key is set. A stopped meter makes `generate` throw, so the pick degrades to the title cascade. */
+function makePhrasing(meter: SpendMeter, key: string | undefined = process.env.GEMINI_API_KEY): { model: string; pricing: Price; maxTokens: number; timeoutMs: number; generate: (p: string) => Promise<{ text: string; model?: string }>; warn: () => void } | undefined {
+  if (!key) return undefined;
+  const { apiModelId, backend } = resolveModel(loadModelRegistry(REPO_ROOT), PHRASE_MODEL);
+  const m: PhraseModel = { model: PHRASE_MODEL, pricing: phrasePrice(), maxTokens: PHRASE_MAX_TOKENS, timeoutMs: PHRASE_TIMEOUT_MS };
+  const generate = meteredGenerate(meter, m, async (prompt) => {
+    const res = await callProvider(fetch, backend, prompt, apiModelId, key, { maxTokens: m.maxTokens, temperature: 0.2, jsonMode: true, timeoutMs: m.timeoutMs, requestedModelId: PHRASE_MODEL });
+    return { text: res.text, ...(res.providerReportedModel ? { model: res.providerReportedModel } : {}), usage: res.usage };
+  });
+  return { ...m, generate, warn: () => { /* the plan counts every outcome */ } };
+}
+
+export const PHRASE_USAGE_ID = LEAD_IMAGE_QUERY_USAGE_ID;
+
+function makePick(meter: SpendMeter): (input: { debateId: string; title: string }) => Promise<PickOutcome> {
   const fetch = leadImageFetchOver(fetchUrlForPromptBinary as never);
+  const phrasing = makePhrasing(meter);
+  if (!phrasing) console.log('phrase path OFF: GEMINI_API_KEY is not set in this shell, so no model call is made (title cascade only)');
   return async (input) => {
     let captured: Uint8Array | undefined;
-    const res = await pickAndStoreLeadImage({
+    const res = await pickLeadImageWithPhrases({
       fetch,
       store: { write: async (_key, bytes) => { captured = bytes; } }, // the dry run keeps the bytes; nothing is stored
       warn: () => { /* the plan lists every debate without an image, with its outcome */ },
-    }, input);
+    }, input, phrasing);
     return captured ? { ...res, bytes: captured } : res;
   };
 }
@@ -200,17 +259,20 @@ async function runDryRun(a: Record<string, string[]>, store: Store): Promise<voi
   const pacing = Number(one(a, 'pacing-ms') ?? '3000');
   if (!Number.isFinite(pacing) || pacing < 0) stop('--pacing-ms must be a number of milliseconds');
   if (limit !== undefined && !(Number(limit) >= 1)) stop('--limit must be a number of at least 1');
-  const meter = new SpendMeter(AI_SHARE_CAP_USD, { inputPer1M: 0, outputPer1M: 0 }); // never recorded: this tool imports no model client
+  const meter = new SpendMeter(AI_SHARE_CAP_USD, phrasePrice()); // counts the phrase calls (D-188) against D-183's $0.40 image share
+  // A crash must still report what the run spent (the operator cannot read the meter afterwards): the line goes out before the error does.
   const plan = await dryRun({
-    files: store.list(), pick: makePick(), meter, ticket: TICKET, store: 'prod',
-    saveImage: (sha, bytes) => { fs.writeFileSync(imagePath(outDir, sha), bytes, { flag: 'wx', mode: 0o600 }); },
+    files: store.list(), pick: makePick(meter), meter, ticket: TICKET, store: 'prod',
+    saveImage: (sha, bytes) => { keepImageFile(imagePath(outDir, sha), sha, bytes); },
     sleep: ms => new Promise<void>(r => setTimeout(r, ms)), pacingMs: pacing,
     ...(limit !== undefined ? { limit: Number(limit) } : {}),
-  });
-  const { frozenSha256 } = writePlanFiles(outDir, plan);
-  await writeTitles(outDir, store);
+  }).catch((err: unknown) => { console.error(`dry run FAILED after: ${aiSpendLine(meter)}`); throw err; });
+  let frozenSha256: string;
+  try { frozenSha256 = writePlanFiles(outDir, plan).frozenSha256; await writeTitles(outDir, store); } catch (err) { /* telemetry — silent by design: the spend line is printed and the error rethrown unchanged */
+    console.error(`writing the plan FAILED after: ${aiSpendLine(meter)}`);
+    throw err;
+  }
   for (const l of summaryLines(plan, meter)) console.log(l);
-  console.log('AI note: this tool imports no model client, so the zero is structural; the counter is a tripwire, not a measurement of a client');
   console.log(`frozen record sha256 ${frozenSha256}`);
 }
 
@@ -224,7 +286,7 @@ function readPlan(outDir: string): { plan: ImagePlan; frozen: { planSha256: stri
 }
 
 /** One apply or rollback at a time: the lock file is created exclusively and removed when the run ends. A stale lock (a crashed run) is removed by hand after checking no run is live. */
-async function withRunLock<T>(backupDir: string, fn: () => Promise<T>): Promise<T> {
+export async function withRunLock<T>(backupDir: string, fn: () => Promise<T>): Promise<T> {
   const lock = path.join(backupDir, 'apply.lock');
   fs.mkdirSync(backupDir, { recursive: true, mode: 0o700 });
   try { fs.writeFileSync(lock, `${process.pid} ${new Date().toISOString()}\n`, { flag: 'wx', mode: 0o600 }); } catch (err) { /* telemetry — silent by design: the failure is reported by the ActionableError raised here */
@@ -239,6 +301,7 @@ async function runApply(a: Record<string, string[]>, store: Store, container: Co
   const outDir = assertPrivateOutDir(need(a, 'out-dir', 'the dry run\'s out-dir'));
   const backupDir = assertPrivateOutDir(need(a, 'backup-dir', 'private, outside repos and the temp dirs'));
   const go = need(a, 'go', 'the ticket comment ref of the hash-bound go');
+  assertGoRef(go); // before anything is read
   const expectSha = need(a, 'expect-sha256', 'the plan sha256 named in the hash-bound go');
   const expectFrozen = need(a, 'expect-frozen-sha256', 'the sha256 of the frozen record FILE the go names');
   const exclude = a['exclude-key-sha256'] ?? [];
@@ -272,12 +335,13 @@ async function runRollback(a: Record<string, string[]>, store: Store, container:
   const backupDir = assertPrivateOutDir(need(a, 'backup-dir', 'the apply\'s backup dir'));
   const go = need(a, 'go', 'the ticket comment ref of the go for a rollback');
   const { plan } = readPlan(outDir);
-  const blobKeyOf = new Map(plan.entries.map(e => [e.keySha256, e.leadImage.blob_key]));
+  assertGoRef(go);
+  const plannedOf = new Map(plan.entries.map(e => [e.keySha256, { blobKey: e.leadImage.blob_key, sha256: e.imageSha256 }]));
   const io = imageIo(container);
   console.log(`rollback: go ${go}`);
   const r = await withRunLock(backupDir, () => rollback({
     backups: new BackupDir(backupDir), files: store.list(), write: (k, e, n) => store.write(k, e, n),
-    afterRestore: async keySha => { const bk = blobKeyOf.get(keySha); if (bk) await io.remove(bk); },
+    afterRestore: async keySha => { const p = plannedOf.get(keySha); if (p) await io.removeIfPlanned(p.blobKey, p.sha256); },
   }));
   console.log(`restored ${r.restored}, changed since apply (left alone) ${r.changedSinceApply.length}, conflicts ${r.conflicts.length}, missing ${r.missing.length}, image deletes failed ${r.restoreFailures.length}`);
   if (r.restoreFailures.length) console.log(`image delete failed for: ${r.restoreFailures.join(',')}`);

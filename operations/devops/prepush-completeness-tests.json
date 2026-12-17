@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "doc": "t/2376 (t/2375 A): the cross-area COMPLETENESS tests the pre-push step runs when a push touches what they check. One entry per test; a NEW completeness test is added HERE and nowhere else. operations/devops/run-completeness-tests.mjs reads this file; prepush-completeness-tests.test.mjs pins that every listed path exists. 'whenChanged' globs are repo-relative with / ('**' any depth, '*' within one segment). 'owner' is the role whose area the TEST lives in (org-chart resolve-owner, 2026-12-16), printed on a failure. 'ciOnly' true = never run pre-push (too slow: over ~60 s for the whole matched set), with a reason; CI still runs everything. Timings (t/2376#1, loaded machine, all matched files in ONE vitest call): promptCatalog.lint 8-14 s, RuntimeConfigPanel 8-14 s, promptParity 9 s, behaviourRevision 10-13 s, usageRegistry 6 s, usageConfig.realGate 5 s; the four together 8.5 s, all six 13-15 s.",
+  "tests": [
+    {
+      "id": "prompt-catalog",
+      "why": "every prompt builder and .prompt file is in the prompt catalog or the allowlist (and the reverse); the lead-image PR #7677 failed CI on this",
+      "test": "taxonomy-editor/src/renderer/data/promptCatalog.lint.test.ts",
+      "runner": "vitest",
+      "owner": "Rosetta Stone",
+      "whenChanged": ["lib/debate/prompts/**", "taxonomy-editor/src/renderer/data/promptCatalog*"],
+      "ciOnly": false
+    },
+    {
+      "id": "prompt-parity",
+      "why": "every exported prompt function has a parity case and a committed snapshot",
+      "test": "lib/debate/promptParity.test.ts",
+      "runner": "vitest",
+      "owner": "Debate Engine",
+      "whenChanged": ["lib/debate/prompts/**", "lib/debate/promptParity/**", "lib/debate/promptParity.test.ts"],
+      "ciOnly": false
+    },
+    {
+      "id": "runtime-config-panel",
+      "why": "every runtimeConfig section is shown in the admin panel or excluded; #7679 failed CI on this (RuntimeConfigPanel.test.tsx)",
+      "test": "taxonomy-editor/src/renderer/components/settings/RuntimeConfigPanel.test.tsx",
+      "runner": "vitest",
+      "owner": "Rosetta Stone",
+      "whenChanged": ["taxonomy-editor/src/server/runtimeConfig*", "taxonomy-editor/src/renderer/components/settings/RuntimeConfigPanel*", "taxonomy-editor/src/renderer/hooks/useRuntimeConfigStore*"],
+      "ciOnly": false
+    },
+    {
+      "id": "behaviour-revision",
+      "why": "the committed BEHAVIOUR_REVISION equals the hash of the behaviour files it names",
+      "test": "lib/debate/calibrationLogger/behaviourRevision.test.ts",
+      "runner": "vitest",
+      "owner": "Debate Engine",
+      "whenChanged": ["lib/debate/**"],
+      "ciOnly": false
+    },
+    {
+      "id": "usage-registry",
+      "why": "ai-usages.json and the usage registry agree",
+      "test": "lib/ai-client/usageRegistry.test.ts",
+      "runner": "vitest",
+      "owner": "Shared Lib",
+      "whenChanged": ["ai-usages.json", "lib/ai-client/usage*"],
+      "ciOnly": false
+    },
+    {
+      "id": "usage-real-gate",
+      "why": "the real ai-usages.json passes the usage gate",
+      "test": "lib/ai-client/usageConfig.realGate.test.ts",
+      "runner": "vitest",
+      "owner": "Shared Lib",
+      "whenChanged": ["ai-usages.json", "lib/ai-client/usage*"],
+      "ciOnly": false
+    }
+  ]
+}

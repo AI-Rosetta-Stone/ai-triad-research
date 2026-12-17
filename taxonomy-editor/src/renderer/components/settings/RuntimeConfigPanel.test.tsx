@@ -272,7 +272,8 @@ describe('RuntimeConfigPanel field coverage (t/1001)', () => {
   // Sections the panel renders in a bespoke way or not at all; every other server section must be fully listed.
   // 'glossary' (t/1529, the glossary draft cap) is config-only for now: showing it in the panel is a UI change for later, Design's call (TL p/10#815).
   // 'roundTitles' (t/2293, 20 per user per day, $1.00 per day) is config-only for now, the same way: a panel section is a UI change for later, Design's call (TL ruling needed).
-  const NOT_FIELD_LISTED = new Set(['_meta', 'tiers', 'debate', 'roundTitles']);
+  // 'leadImageQuery' (t/2364, the PI's D-188 $0.50 a day ceiling, 20 calls per user per day) is config-only for now: server-validated, so no panel row yet; a row is Design's call.
+  const NOT_FIELD_LISTED = new Set(['_meta', 'tiers', 'debate', 'roundTitles', 'leadImageQuery']);
 
   // The server's RuntimeConfig interface, read as TEXT (not imported: the dependency boundary keeps the renderer
   // from importing src/server, t/3981). Each top-level `section: {` block lists its keys at four-space indent.

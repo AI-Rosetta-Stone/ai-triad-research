@@ -3,6 +3,7 @@
 
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { api, isElectronMode } from '@bridge';
+import { pageAddress } from '../lib/siteAddress';
 
 export type ItemToolId = 'chat' | 'debate' | 'opeds' | 'inquiry';
 
@@ -56,5 +57,5 @@ export function openPlaceInNewWindow(place: ItemPlace): void {
   // instead of opening a duplicate. Falls back to a new tab if the browser doesn't
   // honor the named target with `noopener` (acceptable per the spec's original
   // "new tab each time" behavior).
-  window.open(`${location.origin}${place.path}`, `aitriad-${place.tool}-${place.id}`, 'noopener');
+  window.open(`${location.origin}${pageAddress(place.path)}`, `aitriad-${place.tool}-${place.id}`, 'noopener');
 }

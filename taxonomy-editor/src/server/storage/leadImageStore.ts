@@ -13,10 +13,11 @@
 
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import {
-  LEAD_IMAGE_MAX_BYTES, LEAD_IMAGE_MAX_PIXELS, LEAD_IMAGE_BLOB_KEY, LEAD_IMAGE_CONTENT_TYPES,
-  leadImageBlobKey, readLeadImage, bytesMatchContentType, sha256Hex,
+  LEAD_IMAGE_BLOB_KEY, LEAD_IMAGE_CONTENT_TYPES,
+  leadImageBlobKey, readLeadImage, sha256Hex,
   type LeadImage, type LeadImageBytes, type LeadImageContentType, type LeadImageStore,
 } from '../../../../lib/debate/leadImage.js';
+import { assertStorableLeadImage } from '../../../../lib/debate/leadImagePick.js';
 import type { StorageBackend } from './storageBackend.js';
 
 function fail(code: string, problem: string, nextSteps: string[]): never {
@@ -55,17 +56,14 @@ export function readStoredLeadImage(backend: Pick<StorageBackend, 'readBinaryFil
 export async function writeLeadImage(
   backend: Pick<StorageBackend, 'writeBinaryFile'>,
   debateDir: string,
-  input: { debateId: string; bytes: Uint8Array; contentType: LeadImageContentType; width: number; height: number },
+  /** `width` and `height` are ignored: the size is read from the image header by assertStorableLeadImage (t/2296 item 3), the one check desktop and hosted share. */
+  input: { debateId: string; bytes: Uint8Array; contentType: LeadImageContentType; width?: number; height?: number },
 ): Promise<{ blob_key: string; sha256: string; bytes: number }> {
   if (!LEAD_IMAGE_CONTENT_TYPES.includes(input.contentType)) fail('LEAD_IMAGE_BAD_TYPE', `content type "${String(input.contentType)}" is not one of ${LEAD_IMAGE_CONTENT_TYPES.join(', ')}`, ['Skip this image']);
   if (!/^[A-Za-z0-9_-]+$/.test(input.debateId)) fail('LEAD_IMAGE_BAD_ID', 'the debate id is not a plain id (letters, digits, _ and - only)', ['Pass the debate id as stored']);
   const blobKey = leadImageBlobKey(input.debateId, input.contentType);
-  if (input.bytes.length === 0) fail('LEAD_IMAGE_EMPTY', 'the image is empty', ['Skip this image']);
-  if (input.bytes.length > LEAD_IMAGE_MAX_BYTES) fail('LEAD_IMAGE_TOO_BIG', `the image is ${input.bytes.length} bytes, over the ${LEAD_IMAGE_MAX_BYTES}-byte cap`, ['Skip this image: it is not resized']);
-  if (!bytesMatchContentType(input.bytes, input.contentType)) fail('LEAD_IMAGE_SIGNATURE', `the bytes do not look like ${input.contentType}`, ['Skip this image']);
-  for (const side of [input.width, input.height]) {
-    if (!Number.isInteger(side) || side <= 0 || side > LEAD_IMAGE_MAX_PIXELS) fail('LEAD_IMAGE_DIMENSIONS', `a side of ${String(side)} px is not within 1..${LEAD_IMAGE_MAX_PIXELS}`, ['Skip this image: it is not resized']);
-  }
+  // The shared check (lib/debate/leadImagePick.ts): key pattern, JPEG/PNG/WebP signature, the 2 MB cap, the 2400 px side, and the key's extension against the bytes.
+  assertStorableLeadImage(blobKey, input.bytes);
   const buf = Buffer.from(input.bytes);
   await backend.writeBinaryFile(pathOf(debateDir, blobKey), buf);
   return { blob_key: blobKey, sha256: sha256Hex(buf), bytes: buf.length };

@@ -51,6 +51,7 @@ import { resetDoctrinalAnchoringCache } from '../shared/taxonomyContext';
 import { resetNeutralMapping } from '../shared/neutralCheckpoint';
 import { resetSignalHistory, resetGapInjectionCount, setGapInjectionCount } from '../shared/diagnostics';
 import { isStateAhead } from '../shared/phaseOrder';
+import { runLeadImagePick } from '../shared/leadImageRun';
 
 /** t/1491: what Home asks New Debate to open with. sourceType opens the dialog's source adder (Attach a document / Use a URL). */
 export interface HomeDebateRequest { topic?: string; sourceType?: 'document' | 'url' }
@@ -695,6 +696,7 @@ export const createSessionSlice: StateCreator<DebateStore, [], [], SessionSlice>
         getGlobalRecorder()?.setEventContext({ debate_id: id, run_id: runId });
         recordPersonalLoad(session, id, runId);
         recoverInterruptedTurn(get, set, session, id);
+        void runLeadImagePick(get, set, id, { retryOnly: true }); // t/2365: a stale fetch-failed lead image attempt is asked once more on open; nothing else is
       } catch (err) {
         getGlobalRecorder()?.record({ type: 'state.error', component: 'debate-store', level: 'error', debate_id: id, message: 'Failed to load debate', error: { name: 'LoadError', message: String(err), stack: (err as Error).stack } });
         set({ debateLoading: false, debateError: mapErrorToUserMessage(err) });

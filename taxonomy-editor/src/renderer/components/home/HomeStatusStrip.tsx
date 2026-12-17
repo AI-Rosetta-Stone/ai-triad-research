@@ -7,6 +7,7 @@ import { useTopic } from '../../topic/TopicProvider';
 import { useAuthStatus } from '../../hooks/useAuthStatus';
 import { HOME_PERSPECTIVES_ID, HOME_UPDATE_SLOT_ID } from './homeSlots';
 import './HomeStatusStrip.css';
+import { pageAddress } from '../../lib/siteAddress';
 
 const isWeb = () => import.meta.env.VITE_TARGET === 'web';
 
@@ -56,9 +57,9 @@ function SignInMenu() {
       {open && (
         <div className="home-strip-menu" role="menu">
           {PROVIDERS.map(p => (
-            <a key={p.id} role="menuitem" className="home-strip-menu-item" href={`/api/auth/fresh-login/${p.id}`}>{p.label}</a>
+            <a key={p.id} role="menuitem" className="home-strip-menu-item" href={pageAddress(`/api/auth/fresh-login/${p.id}`)}>{p.label}</a>
           ))}
-          <a role="menuitem" className="home-strip-menu-item home-strip-menu-trouble" href="/api/auth/logout">Trouble signing in? Clear session and retry</a>
+          <a role="menuitem" className="home-strip-menu-item home-strip-menu-trouble" href={pageAddress('/api/auth/logout')}>Trouble signing in? Clear session and retry</a>
         </div>
       )}
     </div>

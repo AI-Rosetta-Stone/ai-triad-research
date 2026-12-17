@@ -205,8 +205,10 @@ function Get-Edge {
     $NodePovMap = $null
     if ($SourcePov -or $TargetPov -or $CrossPov -ne $null) {
         $NodePovMap = @{}
-        foreach ($PovKey in @('accelerationist', 'safetyist', 'skeptic', 'situations')) {
-            $FilePath = Join-Path $TaxDir "$PovKey.json"
+        # t/1973 slice 20: the buckets and their files are the active topic's (the built-in AI pack gives accelerationist/safetyist/skeptic/situations, each <key>.json).
+        $PovFiles = Get-TopicPovFileMapForRead
+        foreach ($PovKey in $PovFiles.Keys) {
+            $FilePath = Join-Path $TaxDir $PovFiles[$PovKey]
             if (-not (Test-Path $FilePath)) { continue }
             $FileData = Get-Content -Raw -Path $FilePath | ConvertFrom-Json
             foreach ($Node in $FileData.nodes) {

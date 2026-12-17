@@ -49,7 +49,7 @@ import {
   OVERGEN_TRANSCRIPT_WINDOW_TURNS,
 } from '../../debateConfig.js';
 import { injectPerturbation } from '../perturbation.js';
-import { shouldTriggerDiversityRound, runDiversityRound } from './diversityInjection.js';
+import { shouldTriggerDiversityRound, runDiversityRound, maybeRunDifferenceCheck } from './diversityInjection.js';
 import { runProbingQuestions } from './probingQuestions.js';
 import { updateNarrativeSimilarity } from './narrativeVoicing.js';
 import { retrieveTalmudicReference, formatTalmudicSourceDirective, validateTalmudicReferenceResponse } from '../../talmudicReferences.js';
@@ -112,6 +112,7 @@ export async function runFixedCrossRespond(engine: DebateEngineInternals): Promi
     if (shouldTriggerDiversityRound(engine, round, phase)) {
       await runDiversityRound(engine, round + 1);
     }
+    await maybeRunDifferenceCheck(engine, round, phase);
     roundsCompleted = round;
   }
 
@@ -352,10 +353,19 @@ export async function runAdaptiveCrossRespond(engine: DebateEngineInternals): Pr
     if (!terminated && shouldTriggerDiversityRound(engine, round, state.current_phase)) {
       await runDiversityRound(engine, round + 1);
     }
+    if (!terminated) await maybeRunDifferenceCheck(engine, round, state.current_phase);
   }
 
   // Store adaptive diagnostics on session
   engine.session.adaptive_staging_diagnostics = diag;
+}
+
+/** t/2331: the CLI's evidence-stage keys, passed on only when set (kept out of runCrossRespondRound's complexity budget). */
+export function evidenceConfigFields(config: Pick<DebateEngineInternals['config'], 'evidenceBudget' | 'contradictFacts'>): { evidenceBudget?: { facts: number; keyPoints: number }; contradictFacts?: number } {
+  return {
+    ...(config.evidenceBudget ? { evidenceBudget: config.evidenceBudget } : {}),
+    ...(config.contradictFacts !== undefined ? { contradictFacts: config.contradictFacts } : {}),
+  };
 }
 
 export async function runCrossRespondRound(engine: DebateEngineInternals, round: number, phase: DebatePhase = 'argumentation'): Promise<void> {
@@ -727,6 +737,7 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
     } : {}),
     lastOpponentStatement,
     ...opponentNodeFields(lastOpponentEntry),
+    ...evidenceConfigFields(engine.config),
     strategicHints: strategicHints?.length ? strategicHints : undefined,
     sourceEvidenceIndex: engine.sourceEvidenceIndex,
     docTitles: engine.docTitles as unknown as import('../../evidenceFromSummaries.js').DocTitleMap | undefined,
