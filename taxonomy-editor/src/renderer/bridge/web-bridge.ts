@@ -1129,7 +1129,7 @@ const rawApi: AppAPI = {
   unshareChat: (chatId) => unshareChatRest(chatId), // t/4922
   exportChatToFile: async (entries, format, options) => {
     const { chatToMarkdown, chatToText, chatToPrintHtml, chatToJson, chatExportFilename } = await import('@lib/chat/chatExportFormatters');
-    const exportOpts = { title: options.title, mode: options.mode, pov: options.pov };
+    const exportOpts = { title: options.title, mode: options.mode, pov: options.pov, baseUrl: options.baseUrl };
 
     switch (format) {
       case 'pdf': {
