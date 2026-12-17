@@ -98,7 +98,7 @@ export function parsePhases(raw: string | undefined, stores: readonly StoreSpec[
   return out;
 }
 
-const KEY = /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
+const KEY = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/;
 
 export interface SiteStateOptions {
   /** Null/undefined: no blob storage (local, desktop): a pass-through to the file at phase 0. */
@@ -185,10 +185,9 @@ export class SiteStateStore {
       this.event('blobErrors', 'the blob could not be read', err);
       return this.blobFailed(file, 'the blob read failed');
     }
-    if (this.phase === 3 && this.spec.noFallback) { // never trust the file, never read it for data: it is only compared
-      const fileText = await file.read();
-      if ((blob?.text ?? null) !== fileText) { this.event('mismatches', 'the blob disagrees with the file'); throw unreadable(this.spec.name, 'it disagrees with the file'); }
-      return { text: blob?.text ?? null, source: 'blob', tag: blob?.etag ?? null };
+    if (this.phase === 3 && this.spec.noFallback && blob !== null) { // blob-authoritative, as in phase 4 (TL t/2426, Security): the file is never data, only an advisory comparison
+      await this.compareAdvisory(blob.text, file);
+      return { text: blob.text, source: 'blob', tag: blob.etag };
     }
     if (blob === null) {
       if (this.phase === 5) return { text: null, source: 'blob', tag: null };
@@ -198,6 +197,13 @@ export class SiteStateStore {
       return this.blobFailed(file, 'the blob is absent but the file has data', fileText);
     }
     return { text: blob.text, source: 'blob', tag: blob.etag };
+  }
+
+  /** A no-fallback store in phase 3 serves the blob whatever the file holds (a revocation writes blob first; a file write can fail). A difference is counted and WARNed, an unreadable file is a count, never an error. */
+  private async compareAdvisory(blobText: string, file: FileSide): Promise<void> {
+    let fileText: string | null;
+    try { fileText = await file.read(); } catch (err) { /* telemetry — silent by design: the comparison is advisory, counted and WARNed by this.event (ADR-003) */ this.event('fileWriteErrors', 'the file could not be read for the advisory comparison', err); return; }
+    if (fileText !== blobText) this.event('mismatches', 'the blob differs from the file (the blob was served)');
   }
 
   /** The blob could not give an answer. Phase 3 of a store that may fall back reads the file (counted, WARNed); everything else is the store's "unreadable". */

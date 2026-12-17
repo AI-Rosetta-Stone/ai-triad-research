@@ -31,6 +31,9 @@ export interface StateBlobPort {
   write(name: string, text: string, expected: string | null): Promise<{ etag: string }>;
 }
 
+/** A state blob is a small JSON document; anything larger is refused before it is concatenated. */
+export const MAX_STATE_BYTES = 4 * 1024 * 1024;
+
 function status(err: unknown): number | undefined { return err instanceof RestError ? err.statusCode : undefined; }
 
 /** The Azure implementation over one container. */
@@ -38,13 +41,21 @@ export function azureStatePort(container: ContainerClient): StateBlobPort {
   const download = async (name: string, ifNoneMatch?: string): Promise<{ text: string; etag: string } | 'not-modified' | null> => {
     try {
       const res = await container.getBlockBlobClient(name).download(0, undefined, ifNoneMatch ? { conditions: { ifNoneMatch } } : undefined);
+      if ((res.contentLength ?? 0) > MAX_STATE_BYTES) throw new RangeError(`site-state blob ${name.slice(0, 80)} is larger than ${MAX_STATE_BYTES} bytes`);
       const chunks: Buffer[] = [];
-      for await (const c of res.readableStreamBody ?? []) chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c as never));
+      let total = 0;
+      for await (const c of res.readableStreamBody ?? []) {
+        const b = Buffer.isBuffer(c) ? c : Buffer.from(c as never);
+        total += b.length;
+        if (total > MAX_STATE_BYTES) throw new RangeError(`site-state blob ${name.slice(0, 80)} is larger than ${MAX_STATE_BYTES} bytes`);
+        chunks.push(b);
+      }
       return { text: Buffer.concat(chunks).toString('utf8'), etag: res.etag ?? '' };
     // eslint-disable-next-line local/require-warn-on-degraded-catch-return -- 304 and 404 are the service's own answers (unchanged, absent), not a degraded path; every other status is rethrown
     } catch (err) { /* telemetry — silent by design: 304/404 are answers; anything else is rethrown to the module, which counts and WARNs it */
       if (status(err) === 304) return 'not-modified';
-      if (status(err) === 404 || (err instanceof RestError && err.code === 'BlobNotFound')) return null;
+      // Only the blob's own absence is "absent". A 404 for the container (wrong name, prod and staging mixed up) or any other 404 is a failure, never an empty store (Security t/2426#5).
+      if (err instanceof RestError && err.code === 'BlobNotFound') return null;
       throw err;
     }
   };
@@ -65,7 +76,8 @@ export function azureStatePort(container: ContainerClient): StateBlobPort {
         return { etag: res.etag ?? '' };
       } catch (err) { /* telemetry — silent by design: a refused precondition becomes StateConflictError; anything else is rethrown to the module, which counts and WARNs it */
         const s = status(err);
-        if (s === 412 || s === 409) throw new StateConflictError(name);
+        const code = err instanceof RestError ? err.code : undefined;
+        if (s === 412 || (s === 409 && code === 'BlobAlreadyExists')) throw new StateConflictError(name); // any other 409 (a lease, an immutability policy) is a failure, not a retryable conflict
         throw err;
       }
     },
