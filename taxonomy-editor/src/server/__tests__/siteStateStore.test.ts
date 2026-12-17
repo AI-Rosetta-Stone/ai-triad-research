@@ -187,13 +187,46 @@ describe('phase 3: blob first; the file only as a counted fallback', () => {
     expect(await s.read(unreadable)).toMatchObject({ text: 'b', source: 'blob' });
     expect(await codeOf(mk(SERVER_NOFB, 3, new FakePort()).read(new FakeFile('data')))).toBe(STATE_UNREADABLE);
   });
-  it('a blob write failure writes the file alone for a store that may fall back (counted); a no-fallback store throws and writes nothing', async () => {
-    const port = new FakePort(); const f = new FakeFile('a'); const s = mk(SERVER, 3, port);
-    const r = await s.read(f); port.failWrite = true;
-    await s.write('b', r, f); expect(f.text).toBe('b'); expect(s.counters.fallbacks).toBeGreaterThanOrEqual(1);
-    const port2 = new FakePort(); const f2 = new FakeFile('a'); const s2 = mk(SERVER_NOFB, 3, port2);
-    port2.blobs.set(NAME(SERVER_NOFB), { text: 'a', etag: 'e1' }); const r2 = await s2.read(f2); port2.failWrite = true;
-    expect(await codeOf(s2.write('b', r2, f2))).toBe(STATE_BLOB_WRITE_FAILED); expect(f2.text).toBe('a');
+  it('phase 3 has NO write fallback: a blob write failure throws STATE_BLOB_WRITE_FAILED and the file is unchanged, for every store', async () => {
+    for (const spec of [SERVER, SERVER_NOFB]) {
+      const port = new FakePort(); port.blobs.set(NAME(spec), { text: 'a', etag: 'e1' }); const f = new FakeFile('a'); const s = mk(spec, 3, port);
+      const r = await s.read(f); port.failWrite = true;
+      expect(await codeOf(s.write('b', r, f)), spec.name).toBe(STATE_BLOB_WRITE_FAILED);
+      expect(f.text).toBe('a'); expect(f.writes).toEqual([]); expect(s.counters.fallbacks).toBe(0);
+    }
+  });
+  it('phase 3 and 4 serve a readable blob for EVERY store whatever the file holds, counting the advisory compare; an unreadable file is only counted', async () => {
+    for (const phase of [3, 4] as Phase[]) {
+      const port = new FakePort(); port.blobs.set(NAME(SERVER), { text: 'blob', etag: 'e1' }); const s = mk(SERVER, phase, port);
+      expect(await s.read(new FakeFile('other'))).toEqual({ text: 'blob', source: 'blob', tag: 'e1' });
+      expect(s.counters).toMatchObject({ mismatches: 1, compares: 1 });
+      const down = new FakeFile('x'); down.read = async () => { throw new Error('share down'); };
+      expect(await s.read(down)).toMatchObject({ text: 'blob' }); expect(s.counters.mismatches).toBe(1);
+    }
+  });
+});
+
+describe('counters: the exit rule is readable (t/2426#9)', () => {
+  it('three phase 2 writes then three reads give writes=3, compares>=3, repairs=0, dualWrites=3, no WARN', async () => {
+    const info = vi.spyOn(log.server, 'info').mockImplementation(() => undefined as never);
+    const port = new FakePort(); port.blobs.set(NAME(SERVER), { text: 'v0', etag: 'e0' }); const f = new FakeFile('v0'); const s = mk(SERVER, 2, port);
+    let r = await s.read(f);
+    for (const v of ['v1', 'v2', 'v3']) { await s.write(v, r, f); r = await s.read(f); }
+    await s.read(f); await s.read(f);
+    expect(s.counters).toMatchObject({ writes: 3, dualWrites: 3, repairs: 0, mismatches: 0 });
+    expect(s.counters.compares).toBeGreaterThanOrEqual(3);
+    expect(info).toHaveBeenCalledTimes(3);
+    expect(warn.mock.calls.filter(c => String(c[1]).includes('repair') || String(c[1]).includes('dual'))).toEqual([]);
+  });
+  it('a read that finds drift is a repair (WARNed); a phase 3 write counts as a write only', async () => {
+    const port = new FakePort(); port.blobs.set(NAME(SERVER), { text: 'stale', etag: 'z' }); const s = mk(SERVER, 2, port);
+    await s.read(new FakeFile('current'));
+    expect(s.counters).toMatchObject({ repairs: 1, dualWrites: 0, writes: 0 });
+    const s3 = mk(SERVER, 3, port); const f = new FakeFile('current'); await s3.write('n', await s3.read(f), f);
+    expect(s3.counters).toMatchObject({ writes: 1, dualWrites: 0, repairs: 0 });
+  });
+  it('a store at a phase above 0 with no blob port is refused by the class itself', () => {
+    expect(() => mk(SERVER, 2, null)).toThrow(/no blob storage/);
   });
 });
 

@@ -11,7 +11,7 @@
  *   phase 0 file        W file                  R file
  *   phase 1 seed        W file                  R file                       (an operator copy: `seed`)
  *   phase 2 dual write  W file, then blob       R file, blob read in shadow: a mismatch is COUNTED and the blob repaired from the file
- *   phase 3 blob first  W blob, then file       R blob; the file only as a fallback, with a WARN and a count (never for a no-fallback store)
+ *   phase 3 blob first  W blob, then file       R blob; the file only as a READ fallback, with a WARN and a count (never for a no-fallback store); a failed blob write FAILS the write
  *   phase 4 authoritative W blob, then file     R blob; a failure is an error, never a fallback
  *   phase 5 file retired  W blob                R blob
  *
@@ -21,7 +21,8 @@
  *
  * Blob names are `site-state/<store>/<key>`; nothing derives a name from a file path. Writes are conditional on the version that was read (`StateRead.tag`): the native ETag, `null`
  * for "the blob did not exist". A refused write is `StateConflictError`; the caller re-reads and retries. A store that must never read the file in phase 3 (authorized users, the admin
- * allowlist, role records: Security, t/2425) is `noFallback`: an unreadable or disagreeing blob throws `STATE_UNREADABLE`, the store's own "unreadable" case.
+ * allowlist, role records: Security, t/2425) is `noFallback`: an unreadable blob (or an absent one while the file has data) throws `STATE_UNREADABLE`, the store's own "unreadable" case. In phases 3 and 4 a
+ * readable blob is always served; a difference from the file is counted and WARNed as a mismatch, never thrown.
  *
  * Counters per store (mismatches, repairs, fallbacks, blob errors, conflicts, file write errors) are kept in memory and exported with `counters()`; one WARN per event class at a
  * call site that names the store, on the 1st, 2nd, 4th, 8th ... occurrence, with the count.
@@ -67,8 +68,11 @@ export interface StateRead { readonly text: string | null; readonly source: 'fil
 export interface StoreCounters {
   readonly store: string; readonly phase: Phase; readonly noFallback: boolean;
   mismatches: number; repairs: number; fallbacks: number; blobErrors: number; conflicts: number; fileWriteErrors: number;
+  /** Routine tallies, never WARNed: `writes` = write() calls that reached the blob step; `compares` = blob/file comparisons made; `dualWrites` = phase 2 writes whose blob copy was written or already equal. `repairs` = a READ found drift and rewrote the blob. */
+  writes: number; compares: number; dualWrites: number;
 }
 type CounterKey = 'mismatches' | 'repairs' | 'fallbacks' | 'blobErrors' | 'conflicts' | 'fileWriteErrors';
+type TallyKey = 'writes' | 'compares' | 'dualWrites';
 
 function phaseError(problem: string): ActionableError {
   return new ActionableError({
@@ -112,8 +116,9 @@ export class SiteStateStore {
   private readonly counts: StoreCounters;
   readonly phase: Phase;
   constructor(private readonly spec: StoreSpec, phase: Phase, private readonly port: StateBlobPort | null) {
-    this.phase = port ? phase : 0;
-    this.counts = { store: spec.name, phase: this.phase, noFallback: spec.noFallback === true, mismatches: 0, repairs: 0, fallbacks: 0, blobErrors: 0, conflicts: 0, fileWriteErrors: 0 };
+    if (!port && phase > 0) throw phaseError(`the store '${spec.name}' is set to phase ${phase} but no blob storage is configured`);
+    this.phase = phase;
+    this.counts = { store: spec.name, phase: this.phase, noFallback: spec.noFallback === true, mismatches: 0, repairs: 0, fallbacks: 0, blobErrors: 0, conflicts: 0, fileWriteErrors: 0, writes: 0, compares: 0, dualWrites: 0 };
   }
 
   get counters(): Readonly<StoreCounters> { return { ...this.counts }; }
@@ -121,6 +126,9 @@ export class SiteStateStore {
     if (!KEY.test(key)) throw phaseError(`the key "${key.slice(0, 40)}" is not a plain name`);
     return `${SITE_STATE_PREFIX}${this.spec.name}/${key}`;
   }
+
+  /** A routine count: no WARN. */
+  private tally(kind: TallyKey): void { this.counts[kind]++; }
 
   /** Counts an event; one WARN (and a flight-recorder entry) on the 1st, 2nd, 4th, 8th ... occurrence, naming the store and carrying the count. */
   private event(kind: CounterKey, detail: string, err?: unknown): void {
@@ -157,26 +165,28 @@ export class SiteStateStore {
   private async shadow(name: string, fileText: string | null): Promise<void> {
     let blob: { text: string; etag: string } | null;
     try { blob = await this.port!.read(name); } catch (err) { /* telemetry — silent by design: counted and WARNed by this.event (ADR-003) */ this.event('blobErrors', 'the shadow read of the blob failed', err); return; }
+    this.tally('compares');
     if ((blob?.text ?? null) === fileText) return;
     this.event('mismatches', 'the blob does not equal the file');
     if (this.spec.writer === 'operator') return; // an operator-written store is only reported: the blob may be the stricter copy (revocation order), never overwritten
     if (fileText === null) return; // a file that does not exist is never copied over a blob
-    await this.repair(name, fileText, blob?.etag ?? null);
+    if (await this.repair(name, fileText, blob?.etag ?? null)) this.event('repairs', 'a read found the blob out of step and rewrote it from the file');
   }
 
-  /** Rewrites the blob from the file against the version just read; one retry from a fresh read when another writer got there first. */
-  private async repair(name: string, text: string, expected: string | null): Promise<void> {
+  /** Makes the blob equal `text` against the version just read; one retry from a fresh read when another writer got there first. True when the blob ends up equal to `text` (written, or already equal), false when it could not be (counted). */
+  private async repair(name: string, text: string, expected: string | null): Promise<boolean> {
     for (let attempt = 0; attempt < 2; attempt++) {
-      try { await this.port!.write(name, text, expected); this.event('repairs', 'the blob was rewritten from the file'); return; } catch (err) { /* telemetry — silent by design: counted and WARNed by this.event (ADR-003) */
-        if (!(err instanceof StateConflictError)) { this.event('blobErrors', 'the repair write of the blob failed', err); return; }
-        this.event('conflicts', 'the repair write was refused (another writer)');
+      try { await this.port!.write(name, text, expected); return true; } catch (err) { /* telemetry — silent by design: counted and WARNed by this.event (ADR-003) */
+        if (!(err instanceof StateConflictError)) { this.event('blobErrors', 'the blob write of a sync failed', err); return false; }
+        this.event('conflicts', 'the sync write was refused (another writer)');
         try {
           const fresh = await this.port!.read(name);
-          if (fresh?.text === text) return;
+          if (fresh?.text === text) return true;
           expected = fresh?.etag ?? null;
-        } catch (e2) { /* telemetry — silent by design: counted and WARNed by this.event (ADR-003) */ this.event('blobErrors', 'the re-read before a repair retry failed', e2); return; }
+        } catch (e2) { /* telemetry — silent by design: counted and WARNed by this.event (ADR-003) */ this.event('blobErrors', 'the re-read before a sync retry failed', e2); return false; }
       }
     }
+    return false;
   }
 
   private async readBlobPhase(name: string, file: FileSide): Promise<StateRead> {
@@ -185,7 +195,7 @@ export class SiteStateStore {
       this.event('blobErrors', 'the blob could not be read', err);
       return this.blobFailed(file, 'the blob read failed');
     }
-    if (this.phase === 3 && this.spec.noFallback && blob !== null) { // blob-authoritative, as in phase 4 (TL t/2426, Security): the file is never data, only an advisory comparison
+    if ((this.phase === 3 || this.phase === 4) && blob !== null) { // the blob is served whatever the file holds (a revocation writes blob first; a file write can fail): the file is only an advisory comparison (TL t/2426#7, Platform Architect t/2426#8)
       await this.compareAdvisory(blob.text, file);
       return { text: blob.text, source: 'blob', tag: blob.etag };
     }
@@ -203,6 +213,7 @@ export class SiteStateStore {
   private async compareAdvisory(blobText: string, file: FileSide): Promise<void> {
     let fileText: string | null;
     try { fileText = await file.read(); } catch (err) { /* telemetry — silent by design: the comparison is advisory, counted and WARNed by this.event (ADR-003) */ this.event('fileWriteErrors', 'the file could not be read for the advisory comparison', err); return; }
+    this.tally('compares');
     if (fileText !== blobText) this.event('mismatches', 'the blob differs from the file (the blob was served)');
   }
 
@@ -218,19 +229,19 @@ export class SiteStateStore {
   /**
    * Writes `text`. Phase 0/1: the file. Phase 2: the file, then the blob repaired (a blob failure never fails the write). Phase 3/4: the blob against `from.tag`, then the file
    * (a failed file write is counted: the blob already has the data). Phase 5: the blob only. A refused precondition is `StateConflictError`: re-read and retry.
-   * A blob failure in phase 3 of a store that may fall back writes the file alone (counted); in any other case it throws.
+   * A failed blob write throws in every phase from 3 on (nothing is written to the file alone: it would be lost at the next blob read).
    */
   async write(text: string, from: StateRead, file: FileSide, key = 'current.json'): Promise<void> {
     this.assertServerWritten('write');
     const name = this.blobName(key);
     if (this.phase <= 1) { await file.write(text); return; }
-    if (this.phase === 2) { await file.write(text); await this.repairFromWrite(name, text); return; }
+    if (this.phase === 2) { await file.write(text); await this.dualWrite(name, text); return; }
+    this.tally('writes');
     try {
       await this.blobWrite(name, text, from.tag);
     } catch (err) { /* telemetry — silent by design: counted and WARNed by this.event (ADR-003) */
       if (err instanceof StateConflictError) { this.event('conflicts', 'a write was refused: the blob changed since it was read'); throw err; }
       this.event('blobErrors', 'the blob write failed', err);
-      if (this.phase === 3 && !this.spec.noFallback) { this.event('fallbacks', 'the blob write failed; the file alone was written'); await file.write(text); return; }
       throw new ActionableError({ goal: `Write the '${this.spec.name}' site state`, problem: 'the blob write failed', innerError: err, location: 'server/storage/siteStateStore.ts', nextSteps: ['Check blob storage health; nothing was written.'], code: STATE_BLOB_WRITE_FAILED });
     }
     if (this.phase === 5) return;
@@ -252,11 +263,14 @@ export class SiteStateStore {
     await this.port!.write(name, text, expected);
   }
 
-  private async repairFromWrite(name: string, text: string): Promise<void> {
+  /** Phase 2: after the file write, the blob copy is brought equal. A routine sync, never a repair and never a WARN: counted as `writes` and `dualWrites`, one INFO line naming the store (the counters reset at a restart; these writes are rare). */
+  private async dualWrite(name: string, text: string): Promise<void> {
+    this.tally('writes');
     let current: { text: string; etag: string } | null;
     try { current = await this.port!.read(name); } catch (err) { /* telemetry — silent by design: counted and WARNed by this.event (ADR-003) */ this.event('blobErrors', 'the dual write could not read the blob', err); return; }
-    if (current?.text === text) return;
-    await this.repair(name, text, current?.etag ?? null);
+    if (current?.text !== text && !(await this.repair(name, text, current?.etag ?? null))) return;
+    this.tally('dualWrites');
+    log.server.info({ component: 'site-state', store: this.spec.name, phase: this.phase, event: 'dualWrites', count: this.counts.dualWrites }, `site-state '${this.spec.name}' dual write: the blob copy is in step (count ${this.counts.dualWrites})`);
   }
 
   /**
