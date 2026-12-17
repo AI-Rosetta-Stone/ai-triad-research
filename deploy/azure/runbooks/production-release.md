@@ -188,7 +188,7 @@ All alerts route to the `ag-aitriad-restart-alert` action group, which emails `A
 | `alert-github-rate-limit-critical` | 1 (Error) | 429 or degraded rate limit | 1min / 5min |
 | `alert-github-api-error-spike` | 1 (Error) | 5+ GitHub API errors | 5min / 5min |
 | `alert-cache-degraded` | 2 (Warning) | 50+ cache misses | 5min / 5min |
-| `alert-fallback-active` | 1 (Error) | App serving from fallback data | 5min / 5min |
+| `alert-fallback-active` | 1 (Error) | A `storage.fallback` log line: the GitHub backend failed to initialise (no fallback copy is served; see `github-outage.md`) | 15min / 15min |
 | `alert-paid-fallback-overflow` | 2 (Warning) | Paid Gemini fallback key served a request (free pool exhausted → billable overflow; expect ~0) | 15min / 60min |
 | `alert-branch-divergence` | 3 (Info) | Session branch 10+ commits behind | 15min / 15min |
 | `alert-stuck-revision-replica` | 2 (Warning) | A prod revision logged its heartbeat in 50+ of 60 minutes with **zero** requests: a replica that never scaled to zero (t/264, t/266). Usually the 0%-traffic previous revision; deactivate it, or roll back with `Invoke-GatedRollback.ps1` if it's the serving one. Mutes 6h | 15min / 60min |
