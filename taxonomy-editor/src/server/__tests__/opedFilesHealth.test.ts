@@ -21,6 +21,7 @@ vi.mock('../config.js', async (importOriginal) => {
 
 import { createRouter } from '../httpKit.js';
 import { registerDiagnosticsRoutes } from '../routes/diagnostics.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 
 interface CapturedRes { statusCode: number; body: string }
 function mockRes(): CapturedRes {
@@ -36,7 +37,7 @@ function mockRes(): CapturedRes {
 
 function opedFilesHandler(): (req: unknown, res: unknown, body: unknown) => unknown {
   const routes: Array<{ method: string; path: string; handler: (req: unknown, res: unknown, body: unknown) => unknown }> = [];
-  registerDiagnosticsRoutes(createRouter(routes as never), { serverRecorder: null } as never);
+  registerDiagnosticsRoutes(createRouter(routes as never), { serverRecorder: null, topic: { current: async () => BUILTIN_AI_CONTEXT } } as never);
   return routes.find(r => r.method === 'GET' && r.path === '/api/health/oped-files')!.handler;
 }
 
@@ -93,10 +94,10 @@ afterAll(() => {
 });
 
 describe('GET /api/health/oped-files — both-arms gate verification (t/2689 AC3)', () => {
-  it('CLEAN arm: all assets present → 200 { ok:true, assets }', () => {
+  it('CLEAN arm: all assets present → 200 { ok:true, assets }', async () => {
     h.root = presentRoot;
     const res = mockRes();
-    opedFilesHandler()({}, res, {});
+    await opedFilesHandler()({}, res, {});
     expect(res.statusCode).toBe(200);
     const body = JSON.parse(res.body);
     expect(body.ok).toBe(true);
@@ -105,10 +106,10 @@ describe('GET /api/health/oped-files — both-arms gate verification (t/2689 AC3
     expect(body.missing).toBeUndefined();
   });
 
-  it('FAILURE arm: a soul-doc missing → 500 { ok:false, missing } (the gate must fire)', () => {
+  it('FAILURE arm: a soul-doc missing → 500 { ok:false, missing } (the gate must fire)', async () => {
     h.root = missingRoot;
     const res = mockRes();
-    opedFilesHandler()({}, res, {});
+    await opedFilesHandler()({}, res, {});
     expect(res.statusCode).toBe(500);
     const body = JSON.parse(res.body);
     expect(body.ok).toBe(false);
@@ -117,11 +118,11 @@ describe('GET /api/health/oped-files — both-arms gate verification (t/2689 AC3
     expect(body.present).toContain('lib/debate/soul-docs/accelerationist.soul.json');
   });
 
-  it('FAILURE arm: prompts directory empty → 500 (covers the other asset class)', () => {
+  it('FAILURE arm: prompts directory empty → 500 (covers the other asset class)', async () => {
     const emptyPromptsRoot = makeRoot(['accelerationist', 'safetyist', 'skeptic'], []);
     h.root = emptyPromptsRoot;
     const res = mockRes();
-    opedFilesHandler()({}, res, {});
+    await opedFilesHandler()({}, res, {});
     expect(res.statusCode).toBe(500);
     const body = JSON.parse(res.body);
     expect(body.ok).toBe(false);
@@ -129,7 +130,7 @@ describe('GET /api/health/oped-files — both-arms gate verification (t/2689 AC3
     fs.rmSync(emptyPromptsRoot, { recursive: true, force: true });
   });
 
-  it('CLEAN arm: registered tag soul present at soul-docs/<pov>.<id>.soul.json → 200', () => {
+  it('CLEAN arm: registered tag soul present at soul-docs/<pov>.<id>.soul.json → 200', async () => {
     // spec §3 path: soul-docs/skeptic.critical.soul.json (not tags/ subdir, t/3989)
     const r = makeRoot(
       ['accelerationist', 'safetyist', 'skeptic'],
@@ -138,7 +139,7 @@ describe('GET /api/health/oped-files — both-arms gate verification (t/2689 AC3
     );
     h.root = r;
     const res = mockRes();
-    opedFilesHandler()({}, res, {});
+    await opedFilesHandler()({}, res, {});
     expect(res.statusCode).toBe(200);
     const body = JSON.parse(res.body);
     expect(body.ok).toBe(true);
@@ -146,7 +147,7 @@ describe('GET /api/health/oped-files — both-arms gate verification (t/2689 AC3
     fs.rmSync(r, { recursive: true, force: true });
   });
 
-  it('FAILURE arm: registered tag soul file absent → 500 (gate must fire)', () => {
+  it('FAILURE arm: registered tag soul file absent → 500 (gate must fire)', async () => {
     // Registry lists skeptic/critical but the file does not exist.
     const r = makeRoot(
       ['accelerationist', 'safetyist', 'skeptic'],
@@ -155,7 +156,7 @@ describe('GET /api/health/oped-files — both-arms gate verification (t/2689 AC3
     );
     h.root = r;
     const res = mockRes();
-    opedFilesHandler()({}, res, {});
+    await opedFilesHandler()({}, res, {});
     expect(res.statusCode).toBe(500);
     const body = JSON.parse(res.body);
     expect(body.ok).toBe(false);
@@ -163,7 +164,7 @@ describe('GET /api/health/oped-files — both-arms gate verification (t/2689 AC3
     fs.rmSync(r, { recursive: true, force: true });
   });
 
-  it('FAILURE arm: stray tag soul in soul-docs/ not in registry → 500', () => {
+  it('FAILURE arm: stray tag soul in soul-docs/ not in registry → 500', async () => {
     // skeptic.orphan.soul.json not registered → stray
     const r = makeRoot(
       ['accelerationist', 'safetyist', 'skeptic'],
@@ -172,7 +173,7 @@ describe('GET /api/health/oped-files — both-arms gate verification (t/2689 AC3
     );
     h.root = r;
     const res = mockRes();
-    opedFilesHandler()({}, res, {});
+    await opedFilesHandler()({}, res, {});
     expect(res.statusCode).toBe(500);
     const body = JSON.parse(res.body);
     expect(body.ok).toBe(false);
