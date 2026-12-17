@@ -33,7 +33,7 @@ export interface RevisionDeps {
 export function isModuleMissing(e: unknown): boolean {
   const err = e as { code?: string; message?: string } | null;
   if (err?.code === 'ERR_MODULE_NOT_FOUND' || err?.code === 'MODULE_NOT_FOUND') return true;
-  return /Cannot find (?:module|package)|Failed to (?:load|resolve) (?:url|import)|does not exist/i.test(String(err?.message ?? ''));
+  return /^Cannot find (?:module|package) |^Failed to (?:load|resolve) (?:url|import) /i.test(String(err?.message ?? ''));
 }
 
 export async function resolveRevision(deps: RevisionDeps): Promise<string> {

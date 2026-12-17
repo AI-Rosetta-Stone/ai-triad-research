@@ -258,3 +258,43 @@ describe('the generator refusal texts (t/2388): each says what to do', () => {
     expect(errs.join('\n')).toContain('Problem: the tree is dirty (lib/debate/a.ts):');
   });
 });
+
+describe('one git spawn for all files (t/2388 review note 1)', () => {
+  it('parseCatFileBatch reads blobs of any size, null for a missing name and for a non-blob', async () => {
+    const { parseCatFileBatch } = await import('./genBehaviourRevision.js');
+    const oid = 'a'.repeat(40);
+    const buf = Buffer.concat([
+      Buffer.from(`${oid} blob 5\nhello\n`), Buffer.from('HEAD:gone missing\n'), Buffer.from(`${oid} tree 3\nabc\n`), Buffer.from(`${oid} blob 0\n\n`),
+    ]);
+    expect(parseCatFileBatch(buf, 4)).toEqual(['hello', null, null, '']);
+    expect(() => parseCatFileBatch(Buffer.from(''), 1)).toThrow('ended early');
+  });
+  it('showMany on a real repository returns HEAD text per path in order, and null where HEAD lacks the file', async () => {
+    const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { spawnSync } = await import('node:child_process');
+    const { defaultGit } = await import('./genBehaviourRevision.js');
+    const dir = mkdtempSync(path.join(tmpdir(), 'br-many-'));
+    try {
+      const g = (...a: string[]) => spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...a], { windowsHide: true, encoding: 'utf8' });
+      g('init', '-q'); writeFileSync(path.join(dir, 'a.ts'), 'one\n'); writeFileSync(path.join(dir, 'b.ts'), 'two\r\nlines\n'); g('add', '.'); expect(g('commit', '-q', '-m', 'x').status).toBe(0);
+      const many = defaultGit(dir).showMany!;
+      expect(many(['b.ts', 'nope.ts', 'a.ts'])).toEqual([expect.stringContaining('two'), null, 'one\n']);
+      expect(many([])).toEqual([]);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+  it('computeRevisionResult uses showMany when the reader has it, and gives the same result as show', () => {
+    const read = store({ [A]: SRC_A, [B]: SRC_B });
+    const calls: string[] = [];
+    const many: GitReader = { available: () => true, show: () => { throw new Error('show must not be used'); }, showMany: (rels) => { calls.push(rels.join(',')); return rels.map(r => ({ [A]: SRC_A, [B]: SRC_B } as Record<string, string>)[r] ?? null); } };
+    const a = computeRevisionResult({ files, repoRoot: ROOT, git: many, read });
+    const b = computeRevisionResult({ files, repoRoot: ROOT, git: fakeGit({ [A]: SRC_A, [B]: SRC_B }), read });
+    expect(a).toEqual(b); expect(calls).toEqual([`${A},${B}`.split(',').sort().join(',')]);
+  });
+  it('isModuleMissing matches only the module-not-found shapes: a message that merely says "does not exist" is a real error', () => {
+    expect(isModuleMissing(new Error('Cannot find module ./x'))).toBe(true);
+    expect(isModuleMissing(new Error('Failed to load url ./x.js (resolved id: ./x.js). Does the file exist?'))).toBe(true);
+    expect(isModuleMissing(new Error('Cannot read properties of undefined: key does not exist'))).toBe(false);
+    expect(isModuleMissing(new Error('the thing inside the generated file does not exist'))).toBe(false);
+  });
+});

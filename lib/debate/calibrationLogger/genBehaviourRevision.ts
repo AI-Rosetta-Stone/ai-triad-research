@@ -101,6 +101,25 @@ export function computeBehaviourRevision(files: string[], read: ReadText = readU
 export interface GitReader {
   available(): boolean;
   show(relPath: string): string | null;
+  /** Optional: HEAD's text for MANY paths in ONE git spawn (same order as `relPaths`, null where HEAD lacks the file). Preferred when present: 40 spawns per import cost seconds on Windows. */
+  showMany?(relPaths: string[]): Array<string | null>;
+}
+
+/** PURE. Parses `git cat-file --batch` output: per object a header line `<oid> <type> <size>` (or `<name> missing`) then, for a blob, <size> bytes and a newline. */
+export function parseCatFileBatch(buf: Buffer, count: number): Array<string | null> {
+  const out: Array<string | null> = [];
+  let pos = 0;
+  for (let i = 0; i < count; i++) {
+    const nl = buf.indexOf(0x0a, pos);
+    if (nl < 0) throw new Error('git cat-file --batch output ended early');
+    const header = buf.subarray(pos, nl).toString('utf8').split(' ');
+    if (header[header.length - 1] === 'missing') { out.push(null); pos = nl + 1; continue; }
+    if (header[1] !== 'blob') { out.push(null); pos = nl + 1 + Number(header[2]) + 1; continue; }
+    const size = Number(header[2]);
+    out.push(buf.subarray(nl + 1, nl + 1 + size).toString('utf8'));
+    pos = nl + 1 + size + 1;
+  }
+  return out;
 }
 
 export function defaultGit(repoRoot: string): GitReader {
@@ -108,6 +127,12 @@ export function defaultGit(repoRoot: string): GitReader {
   return {
     available: () => { const r = run(['rev-parse', '--git-dir']); return !r.error && r.status === 0; },
     show: (rel) => { const r = run(['cat-file', 'blob', `HEAD:${rel}`]); return !r.error && r.status === 0 ? r.stdout : null; },
+    showMany: (rels) => {
+      if (!rels.length) return [];
+      const r = spawnSync('git', ['-C', repoRoot, 'cat-file', '--batch'], { windowsHide: true, input: rels.map(p => `HEAD:${p}`).join('\n') + '\n', maxBuffer: 256 * 1024 * 1024 });
+      if (r.error || r.status !== 0) throw new Error(`git cat-file --batch failed: ${r.error?.message ?? String(r.stderr).trim().slice(0, 200)}`);
+      return parseCatFileBatch(r.stdout as Buffer, rels.length);
+    },
   };
 }
 
@@ -126,9 +151,12 @@ export function computeRevisionResult(opts: { files: string[]; repoRoot: string;
   const git = opts.git ?? defaultGit(opts.repoRoot);
   if (!git.available()) return { revision: `${hex}+nogit`, hex, state: 'nogit', dirtyFiles: [] };
   const dirtyFiles: string[] = [];
-  for (const f of [...opts.files].sort()) {
-    const rel = path.relative(opts.repoRoot, f).split(path.sep).join('/');
-    const head = git.show(rel);
+  const sortedFiles = [...opts.files].sort();
+  const rels = sortedFiles.map(f => path.relative(opts.repoRoot, f).split(path.sep).join('/'));
+  const heads = git.showMany ? git.showMany(rels) : rels.map(r => git.show(r));
+  for (const [i, f] of sortedFiles.entries()) {
+    const rel = rels[i];
+    const head = heads[i];
     if (head === null || normalizeFile(f, head) !== normalizeFile(f, read(f))) dirtyFiles.push(rel);
   }
   return dirtyFiles.length ? { revision: `${hex}+dirty`, hex, state: 'dirty', dirtyFiles } : { revision: hex, hex, state: 'clean', dirtyFiles };
