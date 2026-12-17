@@ -8,7 +8,10 @@
  *   DRY RUN (no write; makes the real AI calls under the hard cap):
  *     tsx src/server/storage/debateTitleBackfillCli.ts dry-run --store prod|desktop --out-dir <private dir> [--include-community] [--cap 3]
  *   APPLY (no AI call; writes exactly the signed plan):
- *     tsx src/server/storage/debateTitleBackfillCli.ts apply --store prod|desktop --plan <plan file> --frozen <freeze record> --go <ticket comment ref>
+ *     tsx src/server/storage/debateTitleBackfillCli.ts apply --store prod|desktop --plan <plan file> --frozen <freeze record> --go <ticket comment ref> --expect-sha256 <plan> --expect-exclude-sha256 <hash> [--exclude-key-sha256 <key>]... [--only <key>]... --backup-dir <private dir>
+ *     (--only is a canary: just those entries; --backup-dir keeps each debate's bytes from BEFORE its write, never in a repo or C:	mp)
+ *   ROLLBACK (no AI call; restores from the backup only while a debate still holds what apply wrote):
+ *     tsx src/server/storage/debateTitleBackfillCli.ts rollback --store prod|desktop --backup-dir <private dir> --go <ticket comment ref>
  *
  * Stores: `prod` reads/writes the blob containers user-content (users/<id>/debates/debate-*.json) and, with
  * --include-community, community (community/debates/debate-*.json), after the user-area pass, so a community copy reuses
@@ -38,7 +41,8 @@ import {
 
 import { userContentContainer } from './userContentContainer.js';
 import { communityContainer } from './communityContainer.js';
-import { PRIVATE_DIR_MODE, resolveCap, assertPrivateOutDir, assertGoHash, resolveClassFilter, parseExcludeKeys, assertExcludeHash } from './debateTitleBackfillGuards.js';
+import { BackupDir, rollback } from './dataMutationCore.js';
+import { PRIVATE_DIR_MODE, resolveCap, assertPrivateOutDir, assertGoHash, resolveClassFilter, parseExcludeKeys, parseOnlyKeys, assertExcludeHash } from './debateTitleBackfillGuards.js';
 
 const TICKET = 't/2150';
 const MODEL = 'gemini-2.5-flash-lite';
@@ -211,6 +215,15 @@ async function runDryRun(argv: string[], store: string, areas: Area[]): Promise<
   console.log(`first call served by: ${firstServed ?? '(provider reported none)'}; total spent $${meter.spent.toFixed(4)} of $${meter.cap}`);
 }
 
+/** The plan and its frozen record, which must agree to the byte and the hash: otherwise the run stops before any write. */
+function readSignedPlan(planFile: string, frozenFile: string): { plan: Plan; frozen: { sha256: string; plan_file_sha256: string; area: string } } {
+  const planText = fs.readFileSync(planFile, 'utf8');
+  const frozen = JSON.parse(fs.readFileSync(frozenFile, 'utf8')) as { sha256: string; plan_file_sha256: string; area: string };
+  const plan = JSON.parse(planText) as Plan;
+  if (sha256(planText) !== frozen.plan_file_sha256 || planHash(plan.entries) !== frozen.sha256 || plan.planSha256 !== frozen.sha256) stop('the plan file does not match the frozen record (hash mismatch): refusing to write');
+  return { plan, frozen };
+}
+
 /** apply: no AI call; the plan and the frozen record must agree, and the TL's go is named. */
 export async function runApply(argv: string[], areas: Area[]): Promise<void> {
   const planFile = arg('plan', argv) ?? stop('--plan is required');
@@ -218,19 +231,30 @@ export async function runApply(argv: string[], areas: Area[]): Promise<void> {
   const go = arg('go', argv) ?? stop('--go <ticket comment ref of the hash-bound go> is required');
   const expectSha = arg('expect-sha256', argv) ?? stop('--expect-sha256 <the plan sha256 named in the hash-bound go> is required');
   const exclude = parseExcludeKeys(argv); // before the plan is read: a flag with no value stops the run
+  const only = parseOnlyKeys(argv); // a canary: the same go, one or a few entries
+  const backupDir = assertPrivateOutDir(arg('backup-dir', argv) ?? stop('--backup-dir is required: a private directory (outside every repo, not C:\\tmp) that holds each debate\'s bytes from BEFORE its write, for rollback'));
   const expectExclude = arg('expect-exclude-sha256', argv) ?? stop('--expect-exclude-sha256 is required (the sha256 of the sorted, LF-joined --exclude-key-sha256 values; for no exclusions, the sha256 of the empty string)');
   assertExcludeHash(expectExclude, exclude); // before the plan is read and before any write
-  const planText = fs.readFileSync(planFile, 'utf8');
-  const frozen = JSON.parse(fs.readFileSync(frozenFile, 'utf8')) as { sha256: string; plan_file_sha256: string; area: string };
-  const plan = JSON.parse(planText) as Plan;
-  if (sha256(planText) !== frozen.plan_file_sha256 || planHash(plan.entries) !== frozen.sha256 || plan.planSha256 !== frozen.sha256) stop('the plan file does not match the frozen record (hash mismatch): refusing to write');
+  const { plan, frozen } = readSignedPlan(planFile, frozenFile);
   assertGoHash(expectSha, frozen.sha256, plan.planSha256);
   const target = areas.find(a => a.area === frozen.area) ?? stop(`the frozen record names area "${frozen.area}", which this --store/flags do not include`);
   console.log(`apply ${frozen.area}: plan ${frozen.sha256}, go ${go}`);
   for (const x of exclude) console.log(`excluded (written nothing): ${x}`);
-  const r = await apply({ plan, files: target.store.list(), write: (k, e, n) => target.store.write(k, e, n), exclude });
-  console.log(`excluded ${r.excluded.length}, written ${r.written}, already titled ${r.alreadyTitled}, conflicts ${r.conflicts.length}, missing ${r.missing.length}`);
+  if (only) console.log(`CANARY: only ${only.length} entr${only.length === 1 ? 'y' : 'ies'} will be written`);
+  const r = await apply({ plan, files: target.store.list(), write: (k, e, n) => target.store.write(k, e, n), exclude, backups: new BackupDir(backupDir), ...(only ? { only } : {}) });
+  console.log(`excluded ${r.excluded.length}, written ${r.written}, already titled ${r.alreadyTitled}, conflicts ${r.conflicts.length}, missing ${r.missing.length}, not selected ${r.notSelected}`);
   if (r.conflicts.length || r.missing.length) console.log(`conflict ids: ${r.conflicts.join(',')}; missing ids: ${r.missing.join(',')}`);
+}
+
+/** rollback: restores each backed-up debate ONLY while it still holds exactly what apply wrote (If-Match on the etag read now); a debate edited since is listed, never overwritten. No AI call. */
+export async function runRollback(argv: string[], areas: Area[]): Promise<void> {
+  const go = arg('go', argv) ?? stop('--go <ticket comment ref> is required');
+  const backupDir = assertPrivateOutDir(arg('backup-dir', argv) ?? stop('--backup-dir is required (the apply\'s backup directory)'));
+  const area = areas[0] ?? stop('no store area');
+  console.log(`rollback ${area.area}: backup ${backupDir}, go ${go}`);
+  const r = await rollback({ backups: new BackupDir(backupDir), files: area.store.list(), write: (k, e, n) => area.store.write(k, e, n) });
+  console.log(`restored ${r.restored}, changed since apply ${r.changedSinceApply.length}, conflicts ${r.conflicts.length}, missing ${r.missing.length}`);
+  if (r.changedSinceApply.length || r.conflicts.length || r.missing.length) console.log(`changed: ${r.changedSinceApply.join(',')}; conflicts: ${r.conflicts.join(',')}; missing: ${r.missing.join(',')}`);
 }
 
 function buildAreas(argv: string[], store: string): Area[] {
@@ -253,9 +277,9 @@ async function main(): Promise<void> {
   const argv = process.argv.slice(2);
   const cmd = argv[0];
   const store = arg('store', argv);
-  if ((cmd !== 'dry-run' && cmd !== 'apply') || (store !== 'prod' && store !== 'desktop')) stop('usage: debateTitleBackfillCli.ts dry-run|apply --store prod|desktop ...');
+  if ((cmd !== 'dry-run' && cmd !== 'apply' && cmd !== 'rollback') || (store !== 'prod' && store !== 'desktop')) stop('usage: debateTitleBackfillCli.ts dry-run|apply|rollback --store prod|desktop ...');
   const areas = buildAreas(argv, store);
-  if (cmd === 'dry-run') await runDryRun(argv, store, areas); else await runApply(argv, areas);
+  if (cmd === 'dry-run') await runDryRun(argv, store, areas); else if (cmd === 'apply') await runApply(argv, areas); else await runRollback(argv, areas);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main().catch((err: unknown) => { console.error(err instanceof Error ? err.message.split('\n').slice(0, 8).join('\n') : String(err)); process.exit(1); });
