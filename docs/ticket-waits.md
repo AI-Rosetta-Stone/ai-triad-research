@@ -29,6 +29,8 @@ Waits-on: pr#7492 merged, t/2300 done
 | `at <YYYY-MM-DD HH:MM EST>` | that time has passed (EST or EDT; no zone means Eastern) | clock |
 | `decision <collaborator>` | that collaborator comments on the ticket after the line was written, and the comment's **first line** starts `Decision:` or `Ruling:` | tickets |
 
+**Which repo a PR is in.** `pr#N` (and a bare `#N` in a `WAITING:` title) is a PR in the code repo, ai-triad-research. A PR in another repo is written out and is looked up only in that repo: `pr#data/196 merged` or `pr#ai-triad-data#196 merged`; in a title, `ai-triad-data #196`, `data#196` or `data/196`. The repos are `data` (ai-triad-data), `sources`, `staging` (ai-triad-data-staging) and `sandbox`. An unknown repo name cannot be parsed: a WARN, and the condition is never met. (A wait written `#196` for a data-repo PR once read the code repo's merged #196 as the wait being over; t/2349.)
+
 `blockedBy` stays for ticket-to-ticket order. `Waits-on: t/N done` does the same job where a `blockedBy` edge would be wrong, for example across teams. A PI decision is always a `D-N decided` wait (the Decisions app, "no D-id, no ask").
 
 ## What the app does
