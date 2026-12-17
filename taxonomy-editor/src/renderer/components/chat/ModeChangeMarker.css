@@ -1,0 +1,18 @@
+/* t/2450: divider row where the chat's mode changed. Look pending Design review. */
+.chat-mode-change-marker {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0.75rem 0;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+.chat-mode-change-marker::before,
+.chat-mode-change-marker::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--border-color);
+}
+.chat-mode-change-marker-text {
+  white-space: nowrap;
+}

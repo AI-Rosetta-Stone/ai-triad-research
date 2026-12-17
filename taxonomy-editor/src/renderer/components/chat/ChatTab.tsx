@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { ModeChangeMarker, isModeChangeMarker } from './ModeChangeMarker';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { ExternalLink } from 'lucide-react';
@@ -1137,6 +1138,7 @@ function CommunityChatTranscript({ full }: { full: ChatSession | null }) {
       <h3>Conversation</h3>
       <div className="chat-transcript community-chat-transcript-scroll">
         {full.transcript.map((entry) => {
+          if (isModeChangeMarker(entry)) return <ModeChangeMarker key={entry.id} entry={entry} />;
           const color = speakerColor(entry.speaker);
           const isUser = entry.speaker === 'user';
           const provenance = hasAnswerProvenance(entry) ? <CommunityAnswerProvenance entry={entry} /> : null;
