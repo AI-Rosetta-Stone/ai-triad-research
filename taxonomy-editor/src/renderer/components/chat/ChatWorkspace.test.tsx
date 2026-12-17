@@ -402,3 +402,18 @@ describe('ChatWorkspace', () => {
     });
   });
 });
+
+// t/2505 (Design): the phone export menu must not run off the screen. jsdom has no layout, so this pins the rule that moves it:
+// below 768px the menu is anchored to the Export button's LEFT edge (the button leads the header's action row) and capped to the viewport.
+describe('phone export menu anchoring (t/2505)', () => {
+  it('has a max-width 767px rule that left-anchors .chat-export-menu and caps its width', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const css = readFileSync(resolve(process.cwd(), 'src/renderer/components/chat/ChatWorkspace.css'), 'utf-8');
+    const phoneBlock = css.match(/@media \(max-width: 767px\) \{\s*\.chat-export-menu \{([^}]*)\}/);
+    expect(phoneBlock, 'a phone block for .chat-export-menu').not.toBeNull();
+    expect(phoneBlock![1]).toMatch(/left:\s*0/);
+    expect(phoneBlock![1]).toMatch(/right:\s*auto/);
+    expect(phoneBlock![1]).toMatch(/max-width:\s*calc\(100vw/);
+  });
+});
