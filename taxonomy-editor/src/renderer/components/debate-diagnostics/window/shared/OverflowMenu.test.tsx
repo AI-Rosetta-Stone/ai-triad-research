@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -137,5 +139,39 @@ describe('OverflowMenu', () => {
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
     await userEvent.click(trigger);
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('renders a backdrop while open, and a tap on it closes the menu and returns focus to the trigger (the phone sheet)', async () => {
+    const { container } = render(<OverflowMenu items={makeItems()} activeId={null} onSelect={vi.fn()} />);
+    expect(container.querySelector('.overflow-menu__backdrop')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: /More ▾/ }));
+    const backdrop = container.querySelector('.overflow-menu__backdrop')!;
+    expect(backdrop.getAttribute('aria-hidden')).toBe('true');
+    fireEvent.mouseDown(backdrop);
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /More ▾/ }));
+  });
+
+  it('the popover is kept inside the viewport: shifted left past the right edge, flipped above the trigger past the bottom (jsdom has no layout, so the boxes are stubbed)', async () => {
+    const rect = (l: number, t: number, r: number, b: number) => ({ left: l, top: t, right: r, bottom: b, width: r - l, height: b - t, x: l, y: t, toJSON: () => ({}) }) as DOMRect;
+    const spy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.getAttribute('role') === 'menu') return rect(1000, 700, 1180, 900);
+      if (this.classList.contains('overflow-menu__trigger')) return rect(1000, 670, 1070, 699);
+      return rect(0, 0, 0, 0);
+    });
+    try {
+      render(<OverflowMenu items={makeItems()} activeId={null} onSelect={vi.fn()} />);
+      await userEvent.click(screen.getByRole('button', { name: /More ▾/ }));
+      const menu = screen.getByRole('menu');
+      expect(menu.style.transform).toBe(`translateX(${1024 - 8 - 1180}px)`); // jsdom innerWidth is 1024
+      expect(menu.style.bottom).toBe('100%');
+      expect(menu.style.top).toBe('auto');
+    } finally { spy.mockRestore(); }
+  });
+
+  it('the stylesheet makes the menu a bottom sheet at 639px and below with 44px rows', () => {
+    const css = readFileSync(join(__dirname, 'OverflowMenu.css'), 'utf-8');
+    expect(css).toMatch(/@media \(max-width: 639px\) \{[^@]*\.overflow-menu__dropdown \{[^}]*position: fixed;[^}]*bottom: 0/s);
+    expect(css).toMatch(/\.overflow-menu__item \{ min-height: 44px/);
   });
 });
