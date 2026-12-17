@@ -236,8 +236,11 @@ function Get-TopicNodePrefixMap {
     $PrefixByPov = @{}
     $CampKeys = [System.Collections.Generic.List[string]]::new()
     $CampPrefixes = [System.Collections.Generic.List[string]]::new()
+    $CampFacts = [System.Collections.Generic.List[object]]::new()
     foreach ($Camp in @($Manifest['camps'])) {
         if (-not $Camp['prefix'] -or -not $Camp['key']) { continue }
+        # t/1973 slice 26 (PA t/1973#47 item 1): the camp's display facts, as the manifest has them (color is required by the schema; the rest may be absent).
+        $CampFacts.Add([pscustomobject]@{ Key = [string]$Camp['key']; Prefix = [string]$Camp['prefix']; Label = [string]$Camp['label']; ShortLabel = [string]$Camp['shortLabel']; Color = [string]$Camp['color']; Glyph = [string]$Camp['glyph']; PersonaPath = [string]$Camp['persona']; TaxonomyFile = [string]$Camp['taxonomyFile'] })
         $CampKeys.Add([string]$Camp['key'])
         $CampPrefixes.Add([string]$Camp['prefix'])
         $PovByGlob["$($Camp['prefix'])-*"] = [string]$Camp['key']
@@ -245,9 +248,40 @@ function Get-TopicNodePrefixMap {
     }
     $Sit = $Manifest['situations']
     if ($Sit -and $Sit['prefix']) { $PovByGlob["$($Sit['prefix'])-*"] = 'situations' }
-    $Maps = @{ PovByGlob = $PovByGlob; PrefixByPov = $PrefixByPov; CampKeys = @($CampKeys); CampPrefixes = @($CampPrefixes) }
+    $Maps = @{ PovByGlob = $PovByGlob; PrefixByPov = $PrefixByPov; CampKeys = @($CampKeys); CampPrefixes = @($CampPrefixes); Camps = @($CampFacts) }
     $script:TopicNodePrefixCache[$Path] = @{ Stamp = $Stamp; Maps = $Maps }
     $Maps
+}
+
+function Get-TopicCampFact {
+    <#
+    .SYNOPSIS
+        The active topic's display facts for one camp key (Key, Prefix, Label, ShortLabel, Color, Glyph, PersonaPath, TaxonomyFile), or $null for a key that is not a camp (t/1973 slice 26).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Key)
+    $Match = @((Get-TopicNodePrefixMap).Camps | Where-Object { $_.Key -ceq $Key })
+    if ($Match.Count -gt 0) { return $Match[0] }
+    return $null
+}
+
+function Get-TopicCampAnsi {
+    <#
+    .SYNOPSIS
+        The ANSI foreground escape for a camp's manifest colour (#rrggbb through $PSStyle.Foreground.FromRgb), for console output (t/1973 slice 26, PA t/1973#47 item 1).
+    .DESCRIPTION
+        The reserved bucket 'situations' is the platform's own word and has no manifest colour: magenta, as before. A key that is no camp, or a camp whose colour is not a
+        #rrggbb value, gets grey. A host that does not render ANSI shows plain text ($PSStyle.OutputRendering), so nothing breaks there. Pair with $PSStyle.Reset.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Key)
+    if ($Key -ceq 'situations') { return $PSStyle.Foreground.Magenta }
+    $Camp = Get-TopicCampFact -Key $Key
+    if ($Camp -and $Camp.Color -match '^#([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})$') {
+        return $PSStyle.Foreground.FromRgb([Convert]::ToInt32($Matches[1], 16), [Convert]::ToInt32($Matches[2], 16), [Convert]::ToInt32($Matches[3], 16))
+    }
+    return $PSStyle.Foreground.BrightBlack
 }
 
 function Get-AITriadTopicManifestForRead {

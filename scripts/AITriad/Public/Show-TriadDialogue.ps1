@@ -115,6 +115,8 @@ function Show-TriadDialogue {
     }
 
     # ── Step 2: Define agents ─────────────────────────────────────────────────
+    # t/1973 slice 26, exemption (PA t/1973#47 item 1), dated 2026-12-17: this persona table (Name, Speaker, PovKey, PovLabel, the voice Description) is prompt
+    # content, not manifest data, and stays AI-pack literals UNTIL phase 3 moves personas into the pack. Colours are read from the manifest (Get-TopicCampAnsi).
     $Agents = @(
         @{
             Name        = 'Accelerationist'
@@ -430,12 +432,8 @@ DETAIL: $($AudDir.DetailInstruction)
             $Transcript.Add([PSCustomObject]$Entry)
 
             # Display
-            $NameColor = switch ($Agent.Speaker) {
-                'Accelerationist' { 'Blue' }
-                'Safetyist'   { 'Green' }
-                'Skeptic'  { 'Yellow' }
-            }
-            Write-Host "`n  $($Agent.Name.ToUpper()) (Opening):" -ForegroundColor $NameColor
+            $NameAnsi = Get-TopicCampAnsi -Key $Agent.PovKey   # t/1973 slice 26: the camp's manifest colour
+            Write-Host "`n  $NameAnsi$($Agent.Name.ToUpper()) (Opening):$($PSStyle.Reset)"
             Write-Host "  $Content" -ForegroundColor White
             if ($TaxRefs.Count -gt 0) {
                 $RefIds = ($TaxRefs | ForEach-Object { $_.node_id }) -join ', '
@@ -472,12 +470,8 @@ DETAIL: $($AudDir.DetailInstruction)
                 }
                 $Transcript.Add([PSCustomObject]$Entry)
 
-                $NameColor = switch ($Agent.Speaker) {
-                    'Accelerationist' { 'Blue' }
-                    'Safetyist'   { 'Green' }
-                    'Skeptic'  { 'Yellow' }
-                }
-                Write-Host "`n  $($Agent.Name.ToUpper()) (Round $Round):" -ForegroundColor $NameColor
+                $NameAnsi = Get-TopicCampAnsi -Key $Agent.PovKey   # t/1973 slice 26: the camp's manifest colour
+                Write-Host "`n  $NameAnsi$($Agent.Name.ToUpper()) (Round $Round):$($PSStyle.Reset)"
                 Write-Host "  $Content" -ForegroundColor White
                 if ($TaxRefs.Count -gt 0) {
                     $RefIds = ($TaxRefs | ForEach-Object { $_.node_id }) -join ', '
