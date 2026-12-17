@@ -9,7 +9,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { IncomingMessage, ServerResponse } from 'http';
 
-const h = vi.hoisted(() => ({ reads: [] as string[], topics: [] as unknown[] }));
+const h = vi.hoisted(() => ({ reads: [] as string[], topics: [] as unknown[], counters: [] as unknown[] }));
 
 vi.mock('../logger.js', () => {
   const l = () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() });
@@ -52,6 +52,7 @@ const saved = { admins: process.env.ADMIN_USERS, auth: process.env.AUTH_DISABLED
 beforeEach(() => {
   h.reads.length = 0;
   h.topics = [];
+  h.counters = [];
   process.env.ADMIN_USERS = 'github:1';
   process.env.WEBSITE_AUTH_ENABLED = 'true';
   delete process.env.AUTH_DISABLED;
@@ -70,6 +71,8 @@ function routes(): Record<string, Handler> {
     serverRecorder: { buildDump: () => ({ ndjson: '' }), record: vi.fn() },
     appendServerLogs: (s: string) => s, ensureSessionBranch: vi.fn(async () => undefined), broadcastEvent: vi.fn(),
     topicReadiness: { snapshot: () => h.topics },
+    serverStartTime: '2026-12-17T10:00:00.000Z',
+    siteState: { counters: () => h.counters },
   } as never;
   registerAdminRoutes(router, ctx);
   registerSessionRoutes(router, ctx);
@@ -184,5 +187,31 @@ describe('t/2163 D3: the admin health view reports each topic', () => {
     h.topics = [TOPICS[0]];
     const r = await get(ADMIN, 'admin', '/api/admin/health', '/api/admin/health');
     expect((JSON.parse(r.body) as { topics: unknown[] }).topics).toHaveLength(1);
+  });
+});
+
+describe('t/2432: the admin health view reports each site-state store (counts and phases only)', () => {
+  const COUNTERS = [{
+    store: 'feature-flags', phase: 2, noFallback: false, mismatches: 0, repairs: 1, fallbacks: 0, blobErrors: 0, conflicts: 0, fileWriteErrors: 0, writes: 7, compares: 7, dualWrites: 7,
+    SECRET_VALUE: 'must-not-leak', entries: ['a-user'],
+  }];
+  it('an admin gets the replica, since when it has been counting, and every store with its phase and numbers; nothing else on the counters object', async () => {
+    h.counters = COUNTERS;
+    const r = await get(ADMIN, 'admin', '/api/admin/health', '/api/admin/health');
+    const view = (JSON.parse(r.body) as { stateStores: unknown }).stateStores;
+    expect(view).toEqual({
+      replica: 'unknown', countingSince: '2026-12-17T10:00:00.000Z',
+      stores: [{ name: 'feature-flags', phase: 2, noFallback: false, writes: 7, compares: 7, dualWrites: 7, mismatches: 0, repairs: 1, fallbacks: 0, blobErrors: 0, conflicts: 0, fileWriteErrors: 0 }],
+    });
+    expect(r.body).not.toContain('must-not-leak');
+    expect(r.body).not.toContain('a-user');
+  });
+  it('a non-admin and an anonymous caller get 403 and none of it', async () => {
+    h.counters = COUNTERS;
+    for (const [user, who] of [[ANON, 'anon'], [MEMBER, 'member']] as const) {
+      const r = await get(user, who, '/api/admin/health', '/api/admin/health');
+      expect(r.status).toBe(403);
+      expect(r.body).not.toContain('feature-flags');
+    }
   });
 });

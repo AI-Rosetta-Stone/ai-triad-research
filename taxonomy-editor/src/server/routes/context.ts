@@ -36,6 +36,8 @@ export interface ServerCtx {
   readonly serverVersion: string;
   /** Server process start time (ISO), stamped once at startup — for /health. (t/1687 meta) */
   readonly serverStartTime: string;
+  /** The site-state module's counters (t/2432), for the admin-only store view. Absent until the module is wired on this site. */
+  readonly siteState?: import('../stateStoresView.js').StateCountersSource;
   /** Per-topic readiness (t/2163 D2), for the admin-only per-topic view. */
   readonly topicReadiness: Pick<import('../topicReadiness.js').TopicReadinessRegistry, 'snapshot'>;
   /** The boot probe of an explicit topic list's default topic's own embeddings file (t/2163 D2c part 2); `unset` for a derived list. Absent on contexts that do not run /readyz. */
