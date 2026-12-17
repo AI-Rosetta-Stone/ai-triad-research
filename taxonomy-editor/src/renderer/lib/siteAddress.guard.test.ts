@@ -16,7 +16,7 @@ import { readdirSync, readFileSync, statSync } from 'fs';
 import { join, resolve, relative, sep } from 'path';
 
 const RENDERER = resolve(__dirname, '..');
-const HELPER = /^\s*(?:pageAddress|siteAddress|absolutePageAddress|historyAddress)\(/;
+const HELPER = /^\s*(?:pageAddress|siteAddress|absolutePageAddress|historyAddress|wsAddress)\(/;
 const ADDRESS_LITERAL = /['"`]\/(?:(?:api|ws|\.auth|share|inquiries|community)\/|login\b)/;
 
 /** `file :: the first argument's text (trimmed, up to 60 chars)` -> why it is not built by the helper. */
@@ -30,10 +30,8 @@ const ALLOWED: Record<string, string> = {
   'bootstrap.ts :: location.href': 'a HEAD freshness check of the own address of the page, already specific to the topic page',
   'components/settings/GeminiOnboardingModal.tsx :: AI_STUDIO_URL': 'an external https address, not ours',
   'bridge/web-bridge.ts :: url': 'an external https URL (the line above it tests for http(s) before opening)',
-  'bridge/web-bridge.ts :: new WebSocket `${location.protocol === \'https:\' ? \'wss:\' : \'ws:\'}//${location.host}/ws/events`': 'S3: the events socket and its per-topic filtering move together',
   'components/debate-diagnostics/window/useDiagnosticsState.ts :: newHash': 'a hash-only address (`#...`): it keeps the page\'s own path, prefix included',
   'components/chat/ChatWorkspace.tsx :: next': 'a hash-only address (`#chat-window?id=...`): it keeps the page\'s own path, prefix included',
-  'bridge/web-bridge.ts :: new WebSocket `${protocol}//${location.host}/ws/terminal`': 'S3: the terminal socket',
 };
 
 function sourceFiles(dir: string, out: string[] = []): string[] {

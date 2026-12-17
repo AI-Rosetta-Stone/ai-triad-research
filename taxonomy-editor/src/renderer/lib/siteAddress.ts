@@ -120,6 +120,11 @@ export function absolutePageAddress(path: string): string {
   return `${window.location.origin}${pageAddress(path)}`;
 }
 
+/** t/2177 S3-1: the WebSocket address of `path` (`/ws/events`): the page's scheme (wss on https) and host, then the topic-prefixed path. The server strips the prefix at the upgrade, so a socket opened under /t/<id>/ belongs to that topic. */
+export function wsAddress(path: string): string {
+  return `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}${pageAddress(path)}`;
+}
+
 /** The address of `path` for the topic this page was loaded under (t/2177 S2): what every renderer request is built with. A path that is not site-relative (an absolute URL) is returned unchanged. */
 export function pageAddress(path: string): string {
   return path.startsWith('/') && !path.startsWith('//') ? siteAddress(pageTopic(), path) : path;

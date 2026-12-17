@@ -8,7 +8,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
 
-import { pagePath, stripTopicPrefix, __resetPageTopicForTests } from './siteAddress';
+import { pagePath, stripTopicPrefix, wsAddress, __resetPageTopicForTests } from './siteAddress';
 import { publicViewOf } from '../routing/publicView';
 import { shareIdFromInquiryPath } from '../components/PublicInquiryView';
 import { shareIdFromOpEdPath } from '../components/PublicOpEdView';
@@ -88,6 +88,17 @@ describe('a stored entry saved before the prefix was handled (Quality #7761 note
     expect(window.location.pathname).toBe('/t/energy/opeds');
     expect(() => h.replace({ path: '/t/energy/opeds/set1', placeKey: 'opeds:set1', label: 'Set' })).not.toThrow();
     expect(window.location.pathname).toBe('/t/energy/opeds/set1');
+  });
+});
+
+describe('wsAddress (t/2177 S3-1)', () => {
+  it('is the page\'s scheme and host, then the path with the topic prefix', () => {
+    openPage('/t/energy/');
+    expect(wsAddress('/ws/events')).toBe(`ws://${window.location.host}/t/energy/ws/events`);
+    openPage('/');
+    expect(wsAddress('/ws/events')).toBe(`ws://${window.location.host}/ws/events`);
+    openPage('/t/energy/');
+    expect(wsAddress('/ws/terminal')).toBe(`ws://${window.location.host}/t/energy/ws/terminal`);
   });
 });
 
