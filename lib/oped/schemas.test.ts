@@ -139,3 +139,26 @@ describe('parseOpEdSet — editing_meta and coherence_meta survive save/reparse 
     expect(round.opeds[0].coherence_meta).toEqual(coherence);
   });
 });
+
+describe('parseOpEdSet — short_title / title_provenance / title_model survive save/reparse (t/2543)', () => {
+  it('round-trips the title trio through the serialize→Zod persist path', () => {
+    const set = makeSet({ short_title: 'Audits Are Overdue', title_provenance: 'ai-drafted', title_model: 'gemini-3.7-flash' });
+    const round = parseOpEdSet(JSON.parse(JSON.stringify(set)));
+    expect(round.short_title).toBe('Audits Are Overdue');
+    expect(round.title_provenance).toBe('ai-drafted');
+    expect(round.title_model).toBe('gemini-3.7-flash');
+  });
+
+  it('rejects a title_provenance outside the TitleProvenance union', () => {
+    const bad = makeSet({ title_provenance: 'guessed' });
+    expect(() => parseOpEdSet(bad)).toThrow(/title_provenance/);
+  });
+
+  it('a legacy set without the trio still parses (fields optional)', () => {
+    const set = makeSet();
+    const round = parseOpEdSet(JSON.parse(JSON.stringify(set)));
+    expect(round.short_title).toBeUndefined();
+    expect(round.title_provenance).toBeUndefined();
+    expect(round.title_model).toBeUndefined();
+  });
+});
