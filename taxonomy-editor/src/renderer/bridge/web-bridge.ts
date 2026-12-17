@@ -1138,7 +1138,8 @@ const rawApi: AppAPI = {
         const { useTaxonomyStore } = await import('../hooks/useTaxonomyStore');
         const { allNodesById } = await import('../hooks/useTaxonomyStore/superseded');
         const byId = allNodesById(useTaxonomyStore.getState());
-        const html = chatToPrintHtml(entries, { ...exportOpts, baseUrl: options.baseUrl ?? window.location.origin, nodeTitle: (id: string) => byId.get(id)?.label });
+        // the refs link to this site's address, with the topic prefix (the siteAddress guard: no bare location.origin)
+        const html = chatToPrintHtml(entries, { ...exportOpts, baseUrl: options.baseUrl ?? absolutePageAddress('/').replace(/\/$/, ''), nodeTitle: (id: string) => byId.get(id)?.label });
         printHtmlInHiddenFrame(html, options.title);
         return { cancelled: false, filePath: chatExportFilename(options.title, 'pdf') };
       }
