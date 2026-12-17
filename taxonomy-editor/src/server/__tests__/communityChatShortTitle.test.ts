@@ -22,7 +22,7 @@ vi.mock('../storage/fileIO.js', () => ({
 vi.mock('../config.js', () => ({ resolveDataPath: (p: string) => `/data/${p}` }));
 vi.mock('../logger.js', () => ({ log: { server: { warn: vi.fn(), info: vi.fn(), debug: vi.fn() } } }));
 
-import { listCommunityChats, loadCommunityItem } from '../community/community.js';
+import { listCommunityChats, listCommunityOpEds, loadCommunityItem } from '../community/community.js';
 import { chatShortTitleFields, projectChatTitleValue, applyRenameField, mayOverwriteShortTitle } from '../community/chatShortTitle.js';
 
 const META = { submitted_by_display: 'Contributor-abcd1234', approved_at: 'x' };
@@ -63,6 +63,38 @@ describe('one chat read and a submit keep the fields, checked (the chat allow-li
     const item = await loadCommunityItem('chats', 'c6') as Record<string, unknown>;
     expect(item).toMatchObject({ short_title: 'Short one', title_model: 'm' });
     expect(item).not.toHaveProperty('title_provenance');
+  });
+});
+
+const putOpEd = (id: string, body: Record<string, unknown>) => files.set(`/data/community/opeds/oped-${id}.json`, JSON.stringify({
+  id, topic: 'A long op-ed topic', created_at: 'a', updated_at: 'b', community_metadata: META,
+  opeds: [{ pov: 'acc', status: 'failed', headline: '' }, { pov: 'saf', status: 'complete', headline: '  The first   complete headline ' }, { pov: 'skp', status: 'complete', headline: 'Second' }], ...body,
+}));
+
+describe('an op-ed listing passes the short title fields and the first complete headline (t/2546, oped-v5)', () => {
+  it('lists short_title, title_provenance, title_model and headline; topic is untouched', async () => {
+    putOpEd('o1', { short_title: 'AI jobs', title_provenance: 'ai-drafted', title_model: 'some-model' });
+    const [item] = await listCommunityOpEds() as Record<string, unknown>[];
+    expect(item).toMatchObject({ id: 'o1', topic: 'A long op-ed topic', short_title: 'AI jobs', title_provenance: 'ai-drafted', title_model: 'some-model', headline: 'The first complete headline' });
+  });
+
+  it('without a short title only the headline is listed; with no complete member there is none', async () => {
+    putOpEd('o2', {});
+    putOpEd('o3', { opeds: [{ pov: 'acc', status: 'failed', headline: 'x' }] });
+    const by = Object.fromEntries((await listCommunityOpEds() as Record<string, unknown>[]).map(i => [i.id as string, i]));
+    expect(by.o2).not.toHaveProperty('short_title');
+    expect(by.o2.headline).toBe('The first complete headline');
+    expect(by.o3).not.toHaveProperty('headline');
+  });
+
+  it('an old cached index (oped-v4) is rebuilt, and one item read keeps the checked fields', async () => {
+    putOpEd('o4', { short_title: 'Fresh', title_provenance: 'bogus' });
+    files.set('/data/community/opeds/_index.json', JSON.stringify({ version: 'oped-v4', entries: [{ id: 'o4', topic: 'stale', created_at: '', updated_at: '', community_metadata: null, camps: [], voice_count: 0 }] }));
+    const [item] = await listCommunityOpEds() as Record<string, unknown>[];
+    expect(item.short_title).toBe('Fresh');
+    const one = await loadCommunityItem('opeds', 'o4') as Record<string, unknown>;
+    expect(one.short_title).toBe('Fresh');
+    expect(one).not.toHaveProperty('title_provenance');
   });
 });
 
