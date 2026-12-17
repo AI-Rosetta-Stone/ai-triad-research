@@ -413,12 +413,14 @@ const CONTEXT_FIELDS = '... on CheckRun{name status conclusion startedAt checkSu
 
 // Exported for t1-enqueue-sweep.mjs (t/73); `headRefName` is read only by the T1 self-approval check.
 export function listOpenPRs(repo) {
+  // t/2405: the timeline mixes queue events and auto-merge events and only the LAST of each kind counts, so `last:30` (was 10 for queue events alone): a PR would need more than 30 arm, disarm,
+  // queue and dequeue events AFTER its last queue event to push that event out; the normal count is under 10. A PR that did overflow reads as 'clear' of queue history, the same as a PR with none.
   const query = `query($q:String!,$cursor:String){search(query:$q,type:ISSUE,first:${SEARCH_PAGE_SIZE},after:$cursor){
     pageInfo{hasNextPage endCursor}
     nodes{... on PullRequest{
       number body headRefOid headRefName baseRefName isDraft isInMergeQueue mergeStateStatus isCrossRepository
       author{login} labels(first:30){nodes{name}} autoMergeRequest{enabledAt}
-      timelineItems(last:20,itemTypes:[ADDED_TO_MERGE_QUEUE_EVENT,REMOVED_FROM_MERGE_QUEUE_EVENT,AUTO_MERGE_ENABLED_EVENT,AUTO_MERGE_DISABLED_EVENT]){nodes{
+      timelineItems(last:30,itemTypes:[ADDED_TO_MERGE_QUEUE_EVENT,REMOVED_FROM_MERGE_QUEUE_EVENT,AUTO_MERGE_ENABLED_EVENT,AUTO_MERGE_DISABLED_EVENT]){nodes{
         __typename ... on RemovedFromMergeQueueEvent{createdAt reason actor{login}}
         ... on AddedToMergeQueueEvent{createdAt actor{login}}
         ... on AutoMergeEnabledEvent{createdAt actor{login}}

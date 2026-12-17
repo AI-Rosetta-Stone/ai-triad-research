@@ -623,3 +623,8 @@ test('t/2405: the T0 sweep holds the same way (the rule is shared): disarmed by 
   assert.deepEqual(enqueue, []); assert.match(skip[0].reason, /^WARN: auto-merge was disarmed by jpsnover at .* nothing pushed since/);
   assert.equal(selectT0Candidates([pr({ number: 51, contexts: greenAt(minsAgo(40)), queueEvents: [], autoMergeEvents: [en(30), dis(25), en(10)] })], NOW).enqueue.length + selectT0Candidates([pr({ number: 51, contexts: greenAt(minsAgo(40)), queueEvents: [], autoMergeEvents: [en(30), dis(25), en(10)] })], NOW).waiting.length, 1, 're-armed by hand: a candidate again');
 });
+test('t/2405: the listing reads the last 30 timeline events of the four kinds the holds use', () => {
+  const src = readFileSync(new URL('./t0-enqueue-sweep.mjs', import.meta.url), 'utf8');
+  assert.ok(src.includes('timelineItems(last:30,itemTypes:[ADDED_TO_MERGE_QUEUE_EVENT,REMOVED_FROM_MERGE_QUEUE_EVENT,AUTO_MERGE_ENABLED_EVENT,AUTO_MERGE_DISABLED_EVENT])'));
+  assert.ok(src.includes('... on AutoMergeDisabledEvent{createdAt reason actor{login}}') && src.includes('... on AutoMergeEnabledEvent{createdAt actor{login}}'));
+});
