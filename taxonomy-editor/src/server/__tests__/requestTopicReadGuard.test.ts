@@ -10,8 +10,8 @@ import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 
-/** The definition, and the dispatch that resolves the topic and gates readiness (within the rule). */
-const ALLOWED = ['logger.ts', 'server.ts'];
+/** The definition, the dispatch that resolves the topic and gates readiness, and the storage factory's topic paths (t/2161: the one place the storage key takes the request topic). All within the rule. */
+const ALLOWED = ['logger.ts', 'server.ts', 'storage/topicPaths.ts'];
 /** Handler-side reads that exist today. Remove an entry when its read is gone; never add one. */
 const KNOWN_EXCEPTIONS: Record<string, string> = {
   'routes/support.ts': 'GET /api/config/client reads the topic itself (t/2170#5, point 1)',
