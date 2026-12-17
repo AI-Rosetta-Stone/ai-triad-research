@@ -158,10 +158,7 @@ export function filterDebateRows(
 // ──────────────────────────────────────────────
 
 export function debateSecondaryLine(row: DebateRow, variant: LibraryVariant): string | null {
-  if (variant === 'community') {
-    const author = (row as CommunityDebate).community_metadata?.submitted_by_display;
-    return author ? `by ${author}` : null;
-  }
+  if (variant === 'community') return null; // t/2520 (PI): no 'by <contributor>' line on a list row
   return isInquiryRow(row) ? 'From Ask a Question' : null;
 }
 

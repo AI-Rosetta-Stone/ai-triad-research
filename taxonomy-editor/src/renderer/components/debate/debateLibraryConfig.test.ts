@@ -83,12 +83,12 @@ describe('debateSecondaryLine', () => {
     expect(debateSecondaryLine(row, 'my')).toBe('From Ask a Question');
   });
 
-  it('returns "by <author>" on the Community tab when metadata is present', () => {
+  it('has no second line on the Community tab, even with an author (t/2520: no "by <contributor>")', () => {
     const cd = {
       id: '1', title: 't', created_at: '', updated_at: '',
       community_metadata: { submitted_by_display: 'Jane Doe', submitted_at: '', approved_at: '', original_id: '' },
     } as CommunityDebate;
-    expect(debateSecondaryLine(cd, 'community')).toBe('by Jane Doe');
+    expect(debateSecondaryLine(cd, 'community')).toBeNull();
   });
 
   it('returns null on Community when metadata is absent', () => {
