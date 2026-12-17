@@ -21,12 +21,12 @@ Orca config lives in the overlay repo `.orca-git/`, so it stays private while th
 - **Skills change by editing the source** (t/1098): edit `.orca/skills/<name>/SKILL.md`, commit it to the overlay with `ogit add -f` and a pathspec, then run `node .interweave/tools/sync-skills.mjs` (`--check` lists drift).
 - **A standing instruction is a line in the relevant `AGENTS.md`** (there is no feedback-rule system). A rule that must be enforced mechanically is a Claude Code hook (written by the PI or AI Rosetta Stone) or a script under `.githooks/`. Only an observed block or injection proves a hook works. Ref §1.
 - **Secrets:** never print a secret's value (don't `cat` a key file or echo an env var holding one), check code and config edits for a pasted secret before saving, and never write a secret to `C:\tmp` or any scratch dir (world-modifiable).
-- **No executables from scratch dirs:** never execute a script or binary from `C:\tmp` or any world-modifiable scratch dir; keep executables in the repo, a worktree or your own folder. Anyone can rewrite a file there between runs.
+- **No executables from scratch dirs:** never execute a script or binary from `C:\tmp` or any world-modifiable scratch dir; keep executables in the repo, a worktree or your own folder.
 
 ## Shared Checkout and Git Hygiene
 
 - **One reusable worktree per agent**: work in `.worktrees/<your-slug>`, at most 2, none elsewhere unless a ticket names the path. For the next ticket, once the previous branch is pushed, `git switch -c <branch> origin/main` in it instead of adding a worktree; never with a dirty tree or unpushed commits. After your PR merges keep this worktree, delete the merged branch and remove any extra worktree. Details: docs/pr-landing.md.
-- **The shared checkout stays on `main`.** `checkout`, `reset`, `rebase`, `restore` and `stash` happen only in a worktree. Any `pull` or `merge` in the shared checkout goes through `node operations/devops/shared-checkout-ff.mjs` (or ask DevOps), (a git hook refuses a bare one). Run git commands that change files from your own worktree: `cd` into it in the same command and spell the path out (a hook refuses a variable or expansion as the `cd`, `-C` or `--work-tree` target).
+- **The shared checkout stays on `main`.** `checkout`, `reset`, `rebase`, `restore` and `stash` happen only in a worktree. Any `pull` or `merge` in the shared checkout goes through `node operations/devops/shared-checkout-ff.mjs` (or ask DevOps). Run git commands that change files from your own worktree: `cd` into it in the same command and spell the path out (a hook refuses a variable or expansion as the `cd`, `-C` or `--work-tree` target).
 - **Mode** is line 1 of `.orca/workflow-mode` (`worktree` is strict, and the default). Change it only deliberately, recording who, when and why in the file. In `worktree` mode, work on a branch in `.worktrees/` (or use `/land-from-worktree`), and `cd` into it in the same command (Ref §2).
 - **Commit with a pathspec** (`git commit -m "…" -- <paths>`). Never `-a` or `add -A` (a hook refuses `git add -A`, `.`, `-u` and `git commit -a`). Scan `git status --short` before committing and `git show --stat HEAD` after. Commits that set the executable bit go through a worktree. Ref §6.
 - **Do not commit on the shared checkout** (overlay `ogit` commits are the one exception): `main` takes changes only through a PR, so a commit there cannot be pushed. Only DevOps cleans up a diverged shared tree (`docs/shared-tree-divergence.md`).
@@ -62,6 +62,13 @@ Orca config lives in the overlay repo `.orca-git/`, so it stays private while th
   - T2 means a Second Opinion round plus `consult-hold`.
   - **The PI decides** spending, credentials, product and UX, research claims, deleting prod data, roles and branch protection (standing delegations: docs/change-tiers.md).
   - **Asking the PI:** send PI asks to the TL as `PI-ASK:` messages. Each states what's needed, precisely and concisely; the top 2-3 choices with pros and cons; a recommendation with its reason; and the default if unanswered. The TL returns an incomplete ask. Every PI ask is also an item in the `decisions` app: add it when you ask (t/1057 format), keep it current, and resolve it as soon as there's an answer or it's withdrawn. **No D-id, no ask** (t/1702): any message to the human that asks them to decide, do, type or check something names an open D-N, added first; a follow-on step of a decided item is a new item. Rules: `app_info decisions`.
-- **Incidents:** `docs/incident-response.md`.
 - **AI backends:** `ai-models.json` is the single source of truth, and a model's backend comes from the registry, never from its id prefix. `AI_API_KEY` is a fallback for gemini models only. Run `npm run verify:config` before landing; when adding a backend, use `/add-ai-backend`.
 - **Dependency security bumps:** `docs/security/dependency-policy.md`. Overrides live in `pnpm-workspace.yaml`.
+
+## Change Tiers and Decision Rights (t/4092, PI-approved 2026-10-07)
+
+Moved to `docs/change-tiers.md`.
+
+## Incident Response
+
+Moved to `docs/incident-response.md`.
