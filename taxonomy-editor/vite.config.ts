@@ -9,7 +9,6 @@ import { createRequire } from 'module';
 import fs from 'fs';
 import path from 'path';
 import { assetsInlineLimit } from './scripts/vite-asset-inline.ts';
-import { SW_NAVIGATE_FALLBACK_DENYLIST } from './src/renderer/lib/swDenylist.ts';
 
 const require = createRequire(import.meta.url);
 const isWeb = process.env.VITE_TARGET === 'web';
@@ -127,7 +126,9 @@ export default defineConfig({
       // for a new sw.js hourly and on returning to the tab; without that, a long-lived tab never saw deploys.
       registerType: 'prompt',
       workbox: {
-        navigateFallbackDenylist: SW_NAVIGATE_FALLBACK_DENYLIST, // t/1487, t/2177 S3-1: /api, /.auth and /login, each with an optional /t/<topic> prefix (src/renderer/lib/swDenylist.ts)
+        // t/1487: /login is the server's sign-in fallback page; a service worker must not answer it with the SPA shell.
+        // t/2177 S3-1: each takes an optional /t/<topic> prefix (a page under a topic builds its links with it; the server strips it), so a NAVIGATION to /t/x/api/... or /t/x/login goes to the network. Pinned by src/renderer/lib/swDenylist.test.ts, which reads this array.
+        navigateFallbackDenylist: [/^(?:\/t\/[^/]+)?\/api\//, /^(?:\/t\/[^/]+)?\/\.auth\//, /^(?:\/t\/[^/]+)?\/login/],
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         runtimeCaching: [
