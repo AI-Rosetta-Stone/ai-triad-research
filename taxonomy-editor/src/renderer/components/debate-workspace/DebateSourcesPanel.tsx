@@ -9,6 +9,7 @@ import { createPortal } from 'react-dom';
 import { useTopic } from '../../topic/TopicProvider';
 import { useMinWidth } from './useMinWidth';
 import { SourceDocCard } from './StatementSourcesLine';
+import { pillTextOf } from './factCheckView';
 import { useState } from 'react';
 import type { DebateSource, DebateSources } from './debateSources';
 import { RESIZABLE_FROM } from './useDrawerWidth';
@@ -33,6 +34,17 @@ export function SourcesButton({ count, expanded, onOpen }: { count: number; expa
   );
 }
 
+/** Design p/14#640: a bare pill beside a title reads as 'this SOURCE is DISPUTED'. The row says in visible text what it covers: a card checks a claim of a statement that cites the source.
+ *  The pill word is the card's own (pillTextOf). */
+export function VerdictNote({ verdict, cards }: { verdict: NonNullable<DebateSource['verdict']>; cards: number }) {
+  const label = cards === 1 ? 'Fact-check on the statement citing it:' : 'Fact-checks on statements citing it:';
+  return (
+    <span className="dsp-verdict-note">
+      {label} <span className="dsp-verdict" data-verdict={verdict}>{pillTextOf(verdict === 'pending' ? undefined : verdict)}</span>{cards > 1 && ` (worst of ${cards})`}
+    </span>
+  );
+}
+
 function SourceRowView({ source, showCamps }: { source: DebateSource; showCamps: boolean }) {
   const topic = useTopic();
   const [open, setOpen] = useState(false);
@@ -44,6 +56,7 @@ function SourceRowView({ source, showCamps }: { source: DebateSource; showCamps:
       {doc.idLike && <span className="dsp-row-note">title not recorded</span>}
       <span className="dsp-row-meta">
         {source.statements} statement{source.statements === 1 ? '' : 's'}
+        {showCamps && source.verdict && <VerdictNote verdict={source.verdict} cards={source.verdictCards} />}
         {showCamps && source.camps.map(c => <span key={c} className="dsp-camp">{topic.campByKey(c)?.label ?? c}</span>)}
       </span>
       {open && <SourceDocCard doc={doc} id={cardId} />}
