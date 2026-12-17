@@ -72,6 +72,70 @@ BeforeAll {
     }
 }
 
+Describe 'pr-doctor.ps1 on the lean tools clone (t/2386)' {
+    BeforeEach { $script:F = New-Fixture; $script:S = Start-ChatStub; $script:LocalApp = Join-Path $script:F.Base 'localappdata'; New-Item -ItemType Directory -Path (Join-Path $script:LocalApp 'aitriad') -Force | Out-Null }
+    AfterEach { Stop-ChatStub $script:S; Remove-Item -LiteralPath $script:F.Base -Recurse -Force -ErrorAction SilentlyContinue }
+
+    It 'a whole tick from the clone path runs: the missing clone is re-cloned ONCE with a WARN (the log sink must not collide with the wrapper $log), the worktree comes from the CLONE under tools\<name>, the sweep runs, exit 0' {
+        $old = $env:LOCALAPPDATA; $env:LOCALAPPDATA = $script:LocalApp
+        try { $r = Invoke-Doctor $script:F $script:S 0 'summary line' @('-ForceToolsClone') } finally { $env:LOCALAPPDATA = $old }
+        $r.Exit | Should -Be 0 -Because ($r.Out + $r.Log)
+        $r.Log | Should -Not -Match 'Cannot evaluate parameter'
+        $r.Log | Should -Match 'WARN: the tools clone is not usable \(missing: .*re-cloning it ONCE'
+        $r.Log | Should -Match 'tools clone: made '
+        Test-Path (Join-Path $script:LocalApp 'aitriad/tools-clone/.git') | Should -BeTrue
+        Test-Path (Join-Path $script:LocalApp 'aitriad/tools/pr-doctor/.git') | Should -BeTrue
+        Test-Path (Join-Path $script:F.Repo '.worktrees/pr-doctor') | Should -BeFalse -Because 'the shared checkout hosts nothing any more'
+        $r.Log | Should -Match 'node exit 0'
+    }
+    It 'the second tick finds a usable clone: no heal WARN, no second clone' {
+        $old = $env:LOCALAPPDATA; $env:LOCALAPPDATA = $script:LocalApp
+        try { $null = Invoke-Doctor $script:F $script:S 0 'one' @('-ForceToolsClone'); Remove-Item -LiteralPath $script:F.Wlog -Force; $r = Invoke-Doctor $script:F $script:S 0 'two' @('-ForceToolsClone') } finally { $env:LOCALAPPDATA = $old }
+        $r.Exit | Should -Be 0 -Because ($r.Out + $r.Log)
+        $r.Log | Should -Not -Match 'tools clone is not usable'; $r.Log | Should -Not -Match 'tools clone: made '
+    }
+}
+
+Describe 'no ToolsClone function takes a parameter that a wrapper variable can collide with (t/2386, dynamic scoping)' {
+    It 'ToolsClone.ps1 has no $Log parameter or use, and no wrapper passes -Log to a ToolsClone function (the 04:10Z doctor tick of 12-17: a callee $Log hid the wrapper $log file path)' {
+        $dir = Join-Path $PSScriptRoot '../operations/devops/scheduled'
+        $code = (Get-Content -LiteralPath (Join-Path $dir 'ToolsClone.ps1')) | Where-Object { $_ -notmatch '^\s*#' }   # comments may name the pitfall
+        ($code -join "`n") -replace '\$LogSink', '' | Should -Not -Match '\$Log\b'
+        foreach ($w in 'pr-doctor', 'stuck-pr-ping', 'pr-budget-report') {
+            $t = Get-Content -LiteralPath (Join-Path $dir "$w.ps1") -Raw
+            foreach ($line in ($t -split "`r?`n" | Where-Object { $_ -match 'Initialize-ToolsClone|Get-ToolsCloneUrl' })) { $line | Should -Not -Match '\s-Log\s' -Because "$w.ps1 : $line" }
+        }
+    }
+    It 'durable (Lead p/233#1704): each wrapper Log function reads $script:log (lexical), and NO parameter of any function in ToolsClone.ps1 shares a name (case-insensitive) with a script-level variable or parameter of any wrapper, whatever the names are today' {
+        $dir = Join-Path $PSScriptRoot '../operations/devops/scheduled'
+        function Get-Ast([string]$file) { $t = $null; $e = $null; [System.Management.Automation.Language.Parser]::ParseFile($file, [ref]$t, [ref]$e) }
+        $toolsAst = Get-Ast (Join-Path $dir 'ToolsClone.ps1')
+        $toolsParams = @($toolsAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true) | ForEach-Object { if ($_.Parameters) { $_.Parameters } elseif ($_.Body.ParamBlock) { $_.Body.ParamBlock.Parameters } } | ForEach-Object { $_.Name.VariablePath.UserPath })
+        $toolsParams.Count | Should -BeGreaterThan 8 -Because 'the scan must see the parameters'
+        foreach ($w in 'pr-doctor', 'stuck-pr-ping', 'pr-budget-report') {
+            $ast = Get-Ast (Join-Path $dir "$w.ps1")
+            $scriptLevel = @(); if ($ast.ParamBlock) { $scriptLevel += $ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath } }
+            $scriptLevel += $ast.EndBlock.Statements | Where-Object { $_ -is [System.Management.Automation.Language.AssignmentStatementAst] -and $_.Left -is [System.Management.Automation.Language.VariableExpressionAst] } | ForEach-Object { $_.Left.VariablePath.UserPath }
+            $scriptLevel | Should -Contain 'log' -Because "$w.ps1 must still have a script-level log variable (the scan sees the assignments)"
+            $clash = @($toolsParams | Where-Object { $n = $_; $scriptLevel | Where-Object { $_ -ieq $n } })
+            $clash | Should -BeNullOrEmpty -Because "$w.ps1 and ToolsClone.ps1 share the name(s): $($clash -join ', ')"
+            $logFn = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Log' }, $true)
+            $logFn.Body.Extent.Text | Should -Match '\$script:log\b' -Because "$w.ps1 Log must read the file path lexically"
+        }
+    }
+    It 'the same shape as the wrappers, with a fake git: a function whose log sink is passed in works when the caller has its own $log file path' {
+        . (Join-Path $PSScriptRoot '../operations/devops/scheduled/ToolsClone.ps1')
+        $l = Join-Path ([IO.Path]::GetTempPath()) ('t2386-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.log')
+        $log = $l
+        function Log([string]$m) { Add-Content -Path $log -Value $m }
+        $p = [pscustomobject]@{ Root = (Split-Path $l); Clone = (Join-Path (Split-Path $l) 'nonexistent-clone'); ToolsDir = (Join-Path (Split-Path $l) 'tools'); Worktree = 'w'; LockFile = (Join-Path (Split-Path $l) 'x.lock') }
+        try {
+            Initialize-ToolsClone -Paths $p -Url 'u' -Git { param($d, $a) [pscustomobject]@{ Out = @(); Code = 0 } } -LogSink { param($m) Log $m } -WhatIf | Should -Be 'would-clone'
+            (Get-Content -LiteralPath $l -Raw) | Should -Match 'would clone'
+        } finally { Remove-Item $l -ErrorAction SilentlyContinue }
+    }
+}
+
 Describe 'pr-doctor.ps1 (t/1499)' {
     BeforeEach { $script:F = New-Fixture; $script:S = Start-ChatStub }
     AfterEach { Stop-ChatStub $script:S; Remove-Item -LiteralPath $script:F.Base -Recurse -Force -ErrorAction SilentlyContinue }

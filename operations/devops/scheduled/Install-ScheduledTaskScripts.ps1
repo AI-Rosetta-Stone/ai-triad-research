@@ -21,8 +21,8 @@ if ($SkipToolsClone -or -not $isReal) { Write-Host 'tools clone: skipped (not th
 else {
     $tcPaths = Get-ToolsClonePaths -LocalAppData $env:LOCALAPPDATA -Name 'install'
     $tcGit = { param($d, $a) $o = & git -C $d @a 2>&1; [pscustomobject]@{ Out = @($o | ForEach-Object { [string]$_ }); Code = $LASTEXITCODE } }
-    $tcUrl = Get-ToolsCloneUrl -SharedRepo 'C:\Users\jsnov\repos\ai-triad-research' -Git $tcGit -Log { param($m) Write-Host $m }
-    $tcState = Initialize-ToolsClone -Paths $tcPaths -Url $tcUrl -Git $tcGit -Log { param($m) Write-Host $m } -WhatIf:$WhatIfPreference
+    $tcUrl = Get-ToolsCloneUrl -SharedRepo 'C:\Users\jsnov\repos\ai-triad-research' -Git $tcGit -LogSink { param($m) Write-Host $m }
+    $tcState = Initialize-ToolsClone -Paths $tcPaths -Url $tcUrl -Git $tcGit -LogSink { param($m) Write-Host $m } -WhatIf:$WhatIfPreference
     if ($tcState -eq 'ok') { Write-Host ('tools clone: unchanged ({0}; {1} ref(s); origin/main {2})' -f $tcPaths.Clone, @(& git -C $tcPaths.Clone for-each-ref).Count, (& git -C $tcPaths.Clone rev-parse --short refs/remotes/origin/main)) }
 }
 foreach ($n in $names) {
