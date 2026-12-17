@@ -22,6 +22,10 @@ export interface MoreMenuItem {
   /** Accessible name when the visible label alone is ambiguous (the Export formats read 'PDF', named 'Export as PDF'). */
   ariaLabel?: string;
   disabled?: boolean;
+  /** t/2333: looks and reads disabled (aria-disabled) but stays focusable, so its reason in `title` is reachable; selecting it does nothing. */
+  ariaDisabled?: boolean;
+  /** t/2333: visible muted text under the item saying why it does nothing; the item is aria-describedby it. Keyboard and touch cannot read a title. */
+  reason?: string;
 }
 
 export function DebateMoreMenu({ items }: { items: MoreMenuItem[] }) {
@@ -75,11 +79,12 @@ export function DebateMoreMenu({ items }: { items: MoreMenuItem[] }) {
               <button
                 ref={el => { itemRefs.current[i] = el; }} type="button" role="menuitem" tabIndex={-1}
                 className={`debate-more-item${it.active ? ' debate-more-item-active' : ''}${it.group ? ' debate-more-item-grouped' : ''}`}
-                title={it.title} aria-current={it.active || undefined} aria-label={it.ariaLabel} disabled={it.disabled}
-                onClick={() => { close(false); it.onSelect(); }}
+                title={it.title} aria-current={it.active || undefined} aria-label={it.ariaLabel} disabled={it.disabled} aria-disabled={it.ariaDisabled || undefined} aria-describedby={it.reason ? `${menuId}-${it.key}-reason` : undefined}
+                onClick={() => { close(false); if (!it.ariaDisabled) it.onSelect(); }}
               >
                 {it.label}
               </button>
+              {it.reason && <div id={`${menuId}-${it.key}-reason`} className="debate-more-reason">{it.reason}</div>}
             </Fragment>
           ))}
         </div>

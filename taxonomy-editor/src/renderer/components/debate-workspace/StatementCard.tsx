@@ -8,7 +8,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useFlag } from '../../hooks/useFeatureFlags';
 import { POVER_INFO } from '../../types/debate';
 import type { SpeakerId, TranscriptEntry, TaxonomyRef } from '../../types/debate';
-import Markdown from 'react-markdown';
+import Markdown, { type Components } from 'react-markdown';
 import { paragraphsForDisplay } from './statementParagraphs';
 import { lineageMarkdownComponents } from '../../utils/lineageMatcher';
 import { getDebateMarkdownComponents, type VocabResolution } from '../../utils/vocabularyAnnotations';
@@ -20,7 +20,7 @@ import {
 } from './utils';
 import { ViewTierContext } from './viewTier';
 import { cardDefaultTier } from './debateViews';
-import type { AnchorHTMLAttributes, HTMLAttributes } from 'react';
+import type { AnchorHTMLAttributes, ComponentType, HTMLAttributes } from 'react';
 import { parseEntityRef } from '@lib/entities/types';
 import type { FactVerdict, FactDiscrepancy } from '@lib/debate/types';
 import { REF_LINK_CLASS } from '../shared/refLinkifyPlugin';
@@ -34,9 +34,6 @@ import { TheoryLink } from '../shared/TheoryLink';
 import './StatementCard.css';
 import './StatementHeaderNarrow.css';
 
-const SafeLink = ({ node: _, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { node?: unknown }) => (
-  <a {...props} target="_blank" rel="noopener noreferrer" />
-);
 import { VocabTermsView } from './VocabularyPanel';
 import { LineageWhyView } from './LineageWhyView';
 import { lineageItemsOf } from './lineageItems';
@@ -50,6 +47,9 @@ import { StatementHowLayout } from './StatementHowLayout';
 import { goToClaim } from './claimJump';
 import { StatementTierPills, type SetEntryDisplayTier } from './StatementTierPills';
 import { CollapsedModeLine, CollapsedOverrideDot } from './CollapsedModeLine';
+import { StatementSourcesLine, useEntrySources } from './StatementSourcesLine';
+import { SourceTitleButton, isSourceHref, withSourceCards } from './SourceTitleButton';
+import { linkTitlesInText } from './sourcesOfferedCited';
 import { StructuredBrief, ReadMoreLink, HeaderTurnSymbols, structuredBriefOf, structuredBriefText, collapsedClaimOf } from './StatementBrief';
 import { useTurnCollapsed } from './turnCollapse';
 import { findingOf, pointsOf, limitOf, collapsedFindingOf } from './factCheckView';
@@ -66,6 +66,12 @@ import { anLabel } from './anLabel';
 import { ConcludingSections } from './SynthesisSections';
 import { rowClickToggles } from './rowToggle';
 import { DEBATE_REMARK_PLUGINS, useDebateRemarkPlugins } from './debateRemark';
+
+const SafeLink = ({ node: _, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { node?: unknown }) => (
+  isSourceHref(props.href)
+    ? <SourceTitleButton href={props.href}>{props.children}</SourceTitleButton>
+    : <a {...props} target="_blank" rel="noopener noreferrer" />
+);
 
 
 /** Taxonomy Vocabulary System spec — linked from the TERMS meta-view header (t/2471). */
@@ -839,7 +845,10 @@ export function StatementCard({ entry, statementId, findQuery = '', matchOffset 
   const showLineage = useCallback(() => { setEntryDisplayTier(entry.id, 'lineage'); }, [entry.id, setEntryDisplayTier]);
   const remarkPlugins = useDebateRemarkPlugins();
   const mdComponents = useMemo(
-    () => ({ ...getDebateMarkdownComponents(vocabResolutions, vocabResolutions?.length ? showTerms : undefined, showLineage, renderVocabMark), a: SafeLink, span: RefLinkSpan }),
+    () => {
+      const base = getDebateMarkdownComponents(vocabResolutions, vocabResolutions?.length ? showTerms : undefined, showLineage, renderVocabMark);
+      return { ...base, a: SafeLink, span: RefLinkSpan, p: withSourceCards(base.p as ComponentType<Record<string, unknown>>) as unknown as Components['p'] }; // t/2333 2b: a source card opens as a block after its paragraph
+    },
     [vocabResolutions, showTerms, showLineage, renderVocabMark],
   );
 
@@ -917,6 +926,7 @@ export function StatementCard({ entry, statementId, findQuery = '', matchOffset 
   // CommentOverlay's sweep/normalize is only safe because of this memoization.
   // t/1889: a long one-block statement is shown as paragraphs (render time only, never written back).
   const paragraphed = useMemo(() => paragraphsForDisplay(displayContent), [displayContent]);
+  const offeredSources = useEntrySources(entry).offered; // t/2333 §2b: cited titles in the body become source buttons
   const renderedStatementBody = useMemo(() => {
     if (findQuery) {
       return <HighlightedText text={displayContent} query={findQuery} matchOffset={matchOffset} currentIndex={findCurrentIndex} glossary />;
@@ -925,8 +935,8 @@ export function StatementCard({ entry, statementId, findQuery = '', matchOffset 
       return <ConcludingSections content={displayContent} mdComponents={mdComponents} />;
     }
     if (structured) return <StructuredBrief claim={structured.claim} points={structured.points} />;
-    return <Markdown remarkPlugins={remarkPlugins} components={mdComponents}>{fixMarkdownLinks(paragraphed)}</Markdown>;
-  }, [findQuery, matchOffset, findCurrentIndex, entry.type, displayContent, paragraphed, displayedTier, mdComponents, remarkPlugins, structured?.claim]);
+    return <Markdown remarkPlugins={remarkPlugins} components={mdComponents}>{linkTitlesInText(fixMarkdownLinks(paragraphed), offeredSources)}</Markdown>;
+  }, [findQuery, matchOffset, findCurrentIndex, entry.type, displayContent, paragraphed, displayedTier, mdComponents, remarkPlugins, structured?.claim, offeredSources]);
 
   return (
     <div
@@ -973,6 +983,7 @@ export function StatementCard({ entry, statementId, findQuery = '', matchOffset 
             entryIndex={deleteIndex}
             totalEntries={deleteTotal}
           />
+          <StatementSourcesLine entry={entry} />
           <StatementBody
             entry={entry}
             activeDebate={activeDebate}
