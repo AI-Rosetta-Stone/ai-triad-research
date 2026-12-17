@@ -9,7 +9,7 @@ import {
   SiteState, SiteStateStore, parsePhases, SITE_STATE_STORES, STATE_UNREADABLE, STATE_PHASE_INVALID, STATE_OPERATOR_WRITTEN, STATE_BLOB_WRITE_FAILED,
   type FileSide, type Phase, type StoreSpec,
 } from '../storage/siteStateStore.js';
-import { azureStatePort, StateConflictError, type StateBlobPort } from '../storage/siteStatePort.js';
+import { azureStatePort, MAX_STATE_BYTES, StateConflictError, type StateBlobPort } from '../storage/siteStatePort.js';
 import { log } from '../logger.js';
 
 class FakePort implements StateBlobPort {
@@ -168,12 +168,24 @@ describe('phase 3: blob first; the file only as a counted fallback', () => {
     expect(await codeOf(s.read(f))).toBe(STATE_UNREADABLE);
     expect(s.counters.fallbacks).toBe(0);
   });
-  it('a NO-FALLBACK store whose blob DISAGREES with the file is unreadable, and an agreeing one is read', async () => {
-    const port = new FakePort(); port.blobs.set(NAME(SERVER_NOFB), { text: 'blob', etag: 'e1' });
+  it('a NO-FALLBACK store in phase 3 is blob-authoritative: a revocation-order read (blob stricter than the file) serves the blob, counted not thrown', async () => {
+    const port = new FakePort(); port.blobs.set(NAME(SERVER_NOFB), { text: 'revoked', etag: 'e1' });
     const s = mk(SERVER_NOFB, 3, port);
-    expect(await codeOf(s.read(new FakeFile('different')))).toBe(STATE_UNREADABLE);
+    expect(await s.read(new FakeFile('still-has-access'))).toEqual({ text: 'revoked', source: 'blob', tag: 'e1' });
+    expect(s.counters.mismatches).toBe(1); expect(s.counters.fallbacks).toBe(0);
+    expect(await s.read(new FakeFile('revoked'))).toEqual({ text: 'revoked', source: 'blob', tag: 'e1' });
     expect(s.counters.mismatches).toBe(1);
-    expect(await s.read(new FakeFile('blob'))).toEqual({ text: 'blob', source: 'blob', tag: 'e1' });
+  });
+  it('a NO-FALLBACK store in phase 3 after a failed file write keeps serving the blob; an unreadable file is only counted; an absent blob with file data still throws', async () => {
+    const port = new FakePort(); port.blobs.set(NAME(SERVER_NOFB), { text: 'a', etag: 'e1' });
+    const s = mk(SERVER_NOFB, 3, port); const f = new FakeFile('a');
+    const r = await s.read(f); f.failWrite = true;
+    await s.write('b', r, f);
+    expect(port.blobs.get(NAME(SERVER_NOFB))?.text).toBe('b'); expect(s.counters.fileWriteErrors).toBe(1);
+    expect(await s.read(f)).toMatchObject({ text: 'b', source: 'blob' }); expect(s.counters.mismatches).toBe(1);
+    const unreadable = new FakeFile('b'); unreadable.read = async () => { throw new Error('share down'); };
+    expect(await s.read(unreadable)).toMatchObject({ text: 'b', source: 'blob' });
+    expect(await codeOf(mk(SERVER_NOFB, 3, new FakePort()).read(new FakeFile('data')))).toBe(STATE_UNREADABLE);
   });
   it('a blob write failure writes the file alone for a store that may fall back (counted); a no-fallback store throws and writes nothing', async () => {
     const port = new FakePort(); const f = new FakeFile('a'); const s = mk(SERVER, 3, port);
@@ -310,23 +322,31 @@ describe('seed (phase 1, an operator copy of a server-written store)', () => {
 });
 
 describe('blob names and the Azure port', () => {
-  it('a name is site-state/<store>/<key>; a key that is not a plain name is refused', async () => {
+  it('a name is site-state/<store>/<key>; a key that is not a plain name (or is over 128 characters) is refused', async () => {
     const port = new FakePort(); const s = mk(SERVER, 4, port);
     await s.write('v', { text: null, source: 'blob', tag: null }, new FakeFile(null));
     expect([...port.blobs.keys()]).toEqual(['site-state/feature-flags/current.json']);
-    for (const bad of ['../x', 'a/b', '', 'a\\b', '.hidden']) expect(await codeOf(s.read(new FakeFile(null), bad)), bad).toBe(STATE_PHASE_INVALID);
+    for (const bad of ['../x', 'a/b', '', 'a\\b', '.hidden', 'k'.repeat(129)]) expect(await codeOf(s.read(new FakeFile(null), bad)), bad).toBe(STATE_PHASE_INVALID);
   });
-  const fakeContainer = (behaviour: { uploadErr?: number; downloadErr?: number }) => ({
+  const fakeContainer = (behaviour: { uploadErr?: number; downloadErr?: number; code?: string; contentLength?: number; bigBody?: boolean }) => ({
     getBlockBlobClient: () => ({
-      upload: async () => { if (behaviour.uploadErr) throw new RestError('x', { statusCode: behaviour.uploadErr }); return { etag: '"new"' }; },
-      download: async () => { if (behaviour.downloadErr) throw new RestError('x', { statusCode: behaviour.downloadErr }); return { etag: '"e"', readableStreamBody: (async function* () { yield Buffer.from('hello'); })() }; },
+      upload: async () => { if (behaviour.uploadErr) throw new RestError('x', { statusCode: behaviour.uploadErr, code: behaviour.code }); return { etag: '"new"' }; },
+      download: async () => { if (behaviour.downloadErr) throw new RestError('x', { statusCode: behaviour.downloadErr, code: behaviour.code }); return { etag: '"e"', contentLength: behaviour.contentLength, readableStreamBody: (async function* () { yield behaviour.bigBody ? Buffer.alloc(MAX_STATE_BYTES + 1) : Buffer.from('hello'); })() }; },
     }),
   });
   it('the Azure port maps 412 and 409 on a write to StateConflictError, 404 to absent, 304 to notModified, and rethrows anything else', async () => {
     await expect(azureStatePort(fakeContainer({ uploadErr: 412 }) as never).write('n', 't', '"e"')).rejects.toBeInstanceOf(StateConflictError);
-    await expect(azureStatePort(fakeContainer({ uploadErr: 409 }) as never).write('n', 't', null)).rejects.toBeInstanceOf(StateConflictError);
+    await expect(azureStatePort(fakeContainer({ uploadErr: 409, code: 'BlobAlreadyExists' }) as never).write('n', 't', null)).rejects.toBeInstanceOf(StateConflictError);
     await expect(azureStatePort(fakeContainer({ uploadErr: 500 }) as never).write('n', 't', null)).rejects.toBeInstanceOf(RestError);
-    expect(await azureStatePort(fakeContainer({ downloadErr: 404 }) as never).read('n')).toBeNull();
+    expect(await azureStatePort(fakeContainer({ downloadErr: 404, code: 'BlobNotFound' }) as never).read('n')).toBeNull();
+    // a missing CONTAINER (or any other 404) is a failure, never an absent blob
+    await expect(azureStatePort(fakeContainer({ downloadErr: 404, code: 'ContainerNotFound' }) as never).read('n')).rejects.toBeInstanceOf(RestError);
+    await expect(azureStatePort(fakeContainer({ downloadErr: 404 }) as never).read('n')).rejects.toBeInstanceOf(RestError);
+    // a 409 that is not BlobAlreadyExists (a lease, an immutability policy) is not a retryable conflict
+    await expect(azureStatePort(fakeContainer({ uploadErr: 409, code: 'LeaseIdMissing' }) as never).write('n', 't', null)).rejects.toBeInstanceOf(RestError);
+    // a blob over the cap is refused, by its declared length and by what actually streams
+    await expect(azureStatePort(fakeContainer({ contentLength: MAX_STATE_BYTES + 1 }) as never).read('n')).rejects.toBeInstanceOf(RangeError);
+    await expect(azureStatePort(fakeContainer({ bigBody: true }) as never).read('n')).rejects.toBeInstanceOf(RangeError);
     expect(await azureStatePort(fakeContainer({ downloadErr: 304 }) as never).readIfChanged('n', '"e"')).toEqual({ notModified: true });
     await expect(azureStatePort(fakeContainer({ downloadErr: 503 }) as never).read('n')).rejects.toBeInstanceOf(RestError);
     expect(await azureStatePort(fakeContainer({}) as never).read('n')).toEqual({ text: 'hello', etag: '"e"' });
