@@ -298,3 +298,23 @@
 /* The selected pill is the View control's raised pill; a firmer border so it reads as selected without keyboard focus (Design). */
 .syn-arg-tabs .debate-mode-seg-active { border-color: var(--text-secondary); }
 @media (max-width: 767px) { .syn-arg-tab { min-height: 44px; } }
+
+/* t/2526 (Design t/2526#2): Common ground meta line: camps, flags, 'Began as a disagreement'. Chips and badges are text; only the button is a control. */
+.syn-agree-body { min-width: 0; flex: 1; }
+.syn-cg-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); margin-top: var(--sp-1); font-size: var(--text-xs); }
+.syn-cg-chip { font-size: var(--text-xs); min-height: 24px; }
+.syn-cg-chip-all, .syn-cg-flag {
+  display: inline-flex; align-items: center; min-height: 24px; padding: 0 var(--sp-2);
+  border-radius: 999px; font-size: var(--text-xs); line-height: 1.6; color: var(--text-secondary);
+}
+.syn-cg-chip-all { border: 1px solid transparent; padding-left: 0; }
+.syn-cg-flag { border: 1px solid var(--border-color); background: none; }
+.syn-cg-began {
+  display: inline-flex; align-items: center; gap: var(--sp-1); min-height: 44px; padding: 0 var(--sp-2);
+  background: none; border: none; color: var(--text-primary); font-size: var(--text-xs); text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+}
+.syn-cg-quote {
+  margin: var(--sp-1) 0 0; padding: 0 0 0 var(--sp-3); border-left: 2px solid var(--border-color);
+  color: var(--text-secondary); font-size: var(--text-sm);
+}
+.syn-cg-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
