@@ -23,9 +23,9 @@ describe('InquiryHowSection (t/280)', () => {
   it('opens the Ask theory docs from the Methods links', async () => {
     render(<InquiryHowSection />);
     openHow();
-    fireEvent.click(screen.getByRole('button', { name: 'Theory of Success' }));
+    fireEvent.click(screen.getByRole('link', { name: /Theory of Success/ })); // t/2479: a DocLink (a link, not the ghost button)
     await waitFor(() => expect(mockOpenExternal).toHaveBeenCalledWith(expect.stringContaining('docs/ux/ask-a-question-theory-of-success.md')));
-    fireEvent.click(screen.getByRole('button', { name: 'Theory of Operations' }));
+    fireEvent.click(screen.getByRole('link', { name: /Theory of Operations/ }));
     await waitFor(() => expect(mockOpenExternal).toHaveBeenCalledWith(expect.stringContaining('docs/ux/ask-a-question-theory-of-operations.md')));
   });
 

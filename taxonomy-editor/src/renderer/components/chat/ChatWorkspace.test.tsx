@@ -229,8 +229,11 @@ describe('ChatWorkspace', () => {
     // Expand Methods section to show Chat's methods links
     await user.click(screen.getByRole('button', { name: /Methods/ }));
     // Methods section should render with the two Chat-specific links
-    expect(screen.getByRole('button', { name: /Theory of Success/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Theory of Operations/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^Theory of Success/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^Theory of Operations/ })).toBeInTheDocument();
+    // t/2478: both render through the shared DocLink, built from docPath (one doc-link look).
+    expect(screen.getByRole('link', { name: /^Theory of Success/ })).toHaveAttribute('data-theory-link');
+    expect(screen.getByRole('link', { name: /^Theory of Success/ }).getAttribute('href')).toMatch(/\/docs\/ux\/chat-tool-theory-of-success\.md$/);
   });
   it('an answer with no taxonomy refs says so under Why; a user message shows no such line (t/165)', () => {
     mockChatStoreState = {

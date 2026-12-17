@@ -1,0 +1,25 @@
+/* t/2450: divider row where the chat's mode changed. Same family as the debate's
+   .phase-hairline (DebateWorkspace.css); Design-specified. Uppercase is CSS only. */
+.chat-mode-change-marker {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin: var(--sp-4) 0;
+}
+.chat-mode-change-marker::before,
+.chat-mode-change-marker::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border-color);
+}
+.chat-mode-change-marker-text {
+  flex: 0 1 auto;
+  max-width: 80%;
+  text-align: center;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}

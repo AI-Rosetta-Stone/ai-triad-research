@@ -167,16 +167,14 @@ function getEditHistoryLength(node: PovNode): number | undefined {
 function NodeLastEditedLine({ node }: { node: PovNode }) {
   // t/4574 spec §2.6: shows in both Simple and Advanced now (History tab still has the full log).
   const latest = node._edit_history?.[node._edit_history.length - 1];
-  const user = node._edit_meta?.last_edited_by ?? latest?.user;
+  // t/2454 (PI, Design t/2454#2): the footer is the DATE only, no 'by <name>' (the History tab rows keep the who). Shown whenever a date exists, even with no user; nothing without a date.
   const when = node._edit_meta?.last_edited_at ?? latest?.timestamp;
-  if (!user || !when) return null;
-  const name = user === '_local' ? 'Local (Electron)' : user.includes('@') ? user.slice(0, user.indexOf('@')) : user;
+  if (!when) return null;
   const parsed = new Date(when);
   const date = Number.isNaN(parsed.getTime()) ? when : parsed.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
   return (
     <div className="nd-last-edited">
-      Last edited by <span className="nd-last-edited-user">{name}</span>
-      <span className="nd-last-edited-time"> · {date}</span>
+      Last edited <time dateTime={when}>{date}</time>
     </div>
   );
 }

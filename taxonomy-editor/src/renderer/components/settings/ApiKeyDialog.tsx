@@ -4,6 +4,7 @@
 import { useState } from 'react';
 import './ApiKeyDialog.css';
 import { api } from '@bridge';
+import { DocLink } from '../shared/TheoryLink'; // t/2479: one doc-link style
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useDialog } from '../shared/useDialog'; // t/4909
 
@@ -48,13 +49,7 @@ export function ApiKeyDialog({ onClose }: ApiKeyDialogProps) {
           Semantic search uses the Gemini gemini-embedding-001 model.
           Enter your Google Gemini API key below. Your key is stored securely — how it&apos;s
           protected depends on how you&apos;re running the app; see{' '}
-          <a
-            href="#"
-            onClick={(e) => { e.preventDefault(); void api.openExternal('https://github.com/AI-Rosetta-Stone/ai-triad-research/blob/main/docs/security/api-key-protection.md'); }}
-            className="api-key-dialog-protection-link"
-          >
-            how is my API key protected?
-          </a>
+          <DocLink docPath="docs/security/api-key-protection.md" text="how is my API key protected?" className="api-key-dialog-protection-link" />
         </p>
         <div className="form-group">
           <label>API Key</label>

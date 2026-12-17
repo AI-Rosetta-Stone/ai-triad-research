@@ -977,10 +977,6 @@
   font-size: var(--text-sm);
   color: var(--text-muted);
 }
-.nd-last-edited-user {
-  color: var(--text-secondary);
-  font-weight: 500;
-}
 
 /* ── Node detail meta line (t/4574 spec §2.1): "● DESIRES / id / ✓ status" ───────── */
 

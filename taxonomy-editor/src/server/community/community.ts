@@ -13,7 +13,7 @@ import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import path from 'path';
 import { getConfig } from '../runtimeConfig.js';
 import { mintCommunityOpedShare, getCommunityOpedShareEntry, revokeCommunityOpedShare } from './communityOpedShares.js';
-import { assertNotDuplicateSubmission, sourceIdOf } from './duplicateSubmission.js';
+import { assertNotDuplicateSubmission, assertNotCommunityReshare, sourceIdOf } from './duplicateSubmission.js'; // t/2469: the re-share check is re-exported from there
 import { communityPseudonym, communityItemOwnerKey, publicCommunityMetadata, keylessFallbackCount, warnIndexNotPersisted } from './submitterPseudonym.js';
 import { projectArgumentNetwork, projectDebateExtraKey, projectTopic, projectRoundTitles, narrowTranscriptMetadata } from './argumentNetworkProjection.js';
 import { loadPublishedTaxonomyIds } from './publishedTaxonomyIds.js';
@@ -657,7 +657,7 @@ export async function submitToCommunity(type: 'chat' | 'debate' | 'oped' | 'inqu
   const item = dataToStore as { id: string };
   const sourceId = sourceIdOf(type, dataToStore); // op-eds: set_id (an op-ed set has no `id`), else id (t/1743)
 
-  // t/1204: refuse a duplicate source (already a community item, or already submitted).
+  await assertNotCommunityReshare(type, dataToStore, userId); // t/2469: a copy of a published community debate is not shared again (409 already_published); t/1204 below: the same source twice
   const { dir: itemDir, prefix: itemPrefix } = submissionDirAndPrefix(type);
   await assertNotDuplicateSubmission(allSubmissions, type, sourceId, (id) => path.join(itemDir, `${itemPrefix}${id}.json`), (p) => backend.readFile(p), assertSafeId);
 
