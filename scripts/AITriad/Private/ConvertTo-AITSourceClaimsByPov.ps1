@@ -1,6 +1,21 @@
 # Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 # Licensed under the MIT License. See LICENSE file in the project root.
 
+function Get-AITSourceCampPropertyMap {
+    <#
+    .SYNOPSIS
+        The AI-named output surface of the source commands (t/1973 slice 24, PA ruling t/1973#47 item 2): camp key -> the fixed property name Get-AITSource's ClaimsByPov carries.
+    .DESCRIPTION
+        The public output does not change: ClaimsByPov stays { Accelerationist; Safetyist; Skeptic; Situations }. Inside, the commands count per camp key from the active topic's
+        manifest and fill these properties through this one table. A camp the table does not name has no property in this output. The topic-neutral map becomes the platform
+        command's output when the command moves (phase 7, t/2075#8 item 2).
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Collections.Specialized.OrderedDictionary])]
+    param()
+    [ordered]@{ accelerationist = 'Accelerationist'; safetyist = 'Safetyist'; skeptic = 'Skeptic'; situations = 'Situations' }
+}
+
 function ConvertTo-AITSourceClaimsByPov {
     <#
     .SYNOPSIS
@@ -25,10 +40,11 @@ function ConvertTo-AITSourceClaimsByPov {
     if ($CbpKey -and $Meta.$CbpKey) {
         $Cbp = $Meta.$CbpKey
         $CbpProps = $Cbp.PSObject.Properties
-        $ClaimsPov.Accelerationist = if ($CbpProps['accelerationist']) { [int]$Cbp.accelerationist } else { 0 }
-        $ClaimsPov.Safetyist       = if ($CbpProps['safetyist'])       { [int]$Cbp.safetyist }       else { 0 }
-        $ClaimsPov.Skeptic         = if ($CbpProps['skeptic'])         { [int]$Cbp.skeptic }         else { 0 }
-        $ClaimsPov.Situations      = if ($CbpProps['situations'])      { [int]$Cbp.situations }      else { 0 }
+        # The camp keys are the active topic's (manifest order), then situations; each fills its fixed property through the wrapper table.
+        $Shape = Get-AITSourceCampPropertyMap
+        foreach ($Key in (@((Get-TopicNodePrefixMap).CampKeys) + 'situations')) {
+            if ($Shape.Contains($Key) -and $CbpProps[$Key]) { $ClaimsPov.($Shape[$Key]) = [int]$Cbp.$Key }
+        }
     }
     return $ClaimsPov
 }
