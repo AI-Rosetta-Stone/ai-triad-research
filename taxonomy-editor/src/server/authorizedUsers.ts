@@ -23,6 +23,33 @@ export interface AuthorizedUsersFile {
   users: AuthorizedUser[];
 }
 
+/** The result of checking a store file's text (t/2456): its entry count, or a fixed refusal word. Never any of the file's content. */
+export type StoreFileCheck = { ok: true; entries: number } | { ok: false; code: string };
+
+/**
+ * authorized-users.json text, decoded exactly as loadAuthorizedUsers always has (t/2457): `JSON.parse`, then `users.length`.
+ * Throws what the loader catches: a SyntaxError for text that is not JSON, a TypeError for JSON without a non-null `users`.
+ */
+function decodeAuthorizedUsers(text: string): { data: AuthorizedUsersFile; count: number } {
+  const data = JSON.parse(text) as AuthorizedUsersFile;
+  return { data, count: data.users.length };
+}
+
+/**
+ * Pure check of an authorized-users.json text (t/2456: the operator validator runs the server's own parser). It is the decode
+ * loadAuthorizedUsers uses, so the text is `ok` exactly when the loader would accept the file. `entries` is the number of users
+ * (0 when `users` is not an array, which the loader also accepts). Refusal `code`: `not-json` or `shape`. No fs, no logging.
+ */
+export function parseAuthorizedUsers(text: string): StoreFileCheck {
+  try {
+    const { data } = decodeAuthorizedUsers(text);
+    return { ok: true, entries: Array.isArray(data.users) ? data.users.length : 0 };
+  } catch (err) {
+    /* telemetry — silent by design: a pure parser (t/2456) never logs; the caller reports the code */
+    return { ok: false, code: err instanceof SyntaxError ? 'not-json' : 'shape' };
+  }
+}
+
 export function loadAuthorizedUsers(): AuthorizedUsersFile | null {
   // Only load from the data volume — auth is opt-in per deployment.
   // Drop authorized-users.json into /data/ (Azure Files) to enable the gate.
@@ -36,8 +63,8 @@ export function loadAuthorizedUsers(): AuthorizedUsersFile | null {
       if (fs.existsSync(p)) {
         // The allowlist is mount-sourced BY DESIGN: routing it through readDataFile would flip the trust source from the
         // mount to the data-repo-via-API (auth surface — t/3093#3, ServerAPI route-b). t/625: the mount is the state root.
-        const data = JSON.parse(fs.readFileSync(p, 'utf-8')) as AuthorizedUsersFile;
-        log.auth.info({ count: data.users.length, path: p }, 'Loaded authorized users');
+        const { data, count } = decodeAuthorizedUsers(fs.readFileSync(p, 'utf-8'));
+        log.auth.info({ count, path: p }, 'Loaded authorized users');
         return data;
       }
     } catch (err) {
