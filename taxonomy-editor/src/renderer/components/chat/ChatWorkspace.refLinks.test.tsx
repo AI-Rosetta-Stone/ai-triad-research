@@ -54,7 +54,7 @@ vi.mock('../../hooks/useTaxonomyStore', () => ({
   ),
 }));
 vi.mock('../../hooks/useAuthStatus', () => ({ useUserProfile: () => null }));
-vi.mock('@bridge', () => ({ api: { submitToCommunity: vi.fn(), exportChatToFile: vi.fn() } }));
+vi.mock('@bridge', () => ({ isElectronMode: () => false, api: { submitToCommunity: vi.fn(), exportChatToFile: vi.fn() } }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
 vi.mock('../../types/debate', () => ({
   POVER_INFO: {
