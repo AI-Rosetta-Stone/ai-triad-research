@@ -253,6 +253,9 @@ function tallyPhrase(p: ImagePlan['phrase'], one: One): void {
   if (one.kind === 'entry') p.picked++;
 }
 
+/** True when a `--query-override` run does not look at this item. */
+function notSelected(onlyKeys: ReadonlySet<string> | undefined, key: string): boolean { return onlyKeys !== undefined && !onlyKeys.has(sha256(key)); }
+
 export async function dryRun(deps: DryRunDeps): Promise<ImagePlan> {
   const phrase: ImagePlan['phrase'] = { reached: 0, calls: 0, picked: 0 };
   const entries: ImagePlanEntry[] = [];
@@ -264,7 +267,7 @@ export async function dryRun(deps: DryRunDeps): Promise<ImagePlan> {
   let attempted = 0;
   let stoppedEarly: string | undefined;
   for await (const f of deps.files) {
-    if (deps.onlyKeys && !deps.onlyKeys.has(sha256(f.key))) { bump(skipCounts, 'not_selected'); continue; }
+    if (notSelected(deps.onlyKeys, f.key)) { bump(skipCounts, 'not_selected'); continue; }
     const c = classify(f.key, f.raw);
     if (c.kind === 'skip') { bump(skipCounts, c.reason); continue; }
     if (stoppedEarly !== undefined || (deps.limit !== undefined && attempted >= deps.limit)) { bump(skipCounts, 'not_attempted'); continue; }
