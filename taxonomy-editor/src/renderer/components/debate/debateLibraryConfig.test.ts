@@ -246,6 +246,16 @@ describe('the Debate list search says it takes an id (t/2053, Design p/25#1100)'
   });
 });
 
+describe('canSubmitToCommunity (t/2467)', () => {
+  const cfg = buildDebateLibraryConfig({ editModeActive: false, onEditModeEnter: vi.fn(), onEditModeExit: vi.fn(), editModeActions: [], selectedIds: new Set(), onToggleSelect: vi.fn(), rowActions: () => [], onRename: vi.fn(), renamingId: null, setRenamingId: vi.fn(), onExportMy: vi.fn(), onExportCommunity: vi.fn(), onShare: vi.fn(), onCopy: vi.fn(), showCopy: () => false, onBrief: vi.fn(), briefWebOnly: false });
+  const row = (extra: Partial<SessionRowData>): SessionRowData => ({ id: 'd', title: 'T', created_at: '', updated_at: '', phase: 'done', ...extra });
+  it('your own debate can be submitted; a copy of a community debate, or a community row, cannot', () => {
+    expect(cfg.canSubmitToCommunity?.(row({}) as never)).toBe(true);
+    expect(cfg.canSubmitToCommunity?.(row({ copied_from_community: 'c1' }) as never)).toBe(false);
+    expect(cfg.canSubmitToCommunity?.(row({ community: true }) as never)).toBe(false);
+  });
+});
+
 // t/2455 (Design t/2455#2): the Date cell is two lines (date over time), one line on phone.
 describe('debateDateParts and renderDebateDate (t/2455)', () => {
   const NOW = new Date('2026-12-17T12:00:00Z');

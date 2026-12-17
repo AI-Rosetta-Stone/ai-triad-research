@@ -248,6 +248,11 @@
   flex-shrink: 0;
 }
 
+/* t/2490: transparent to layout on desktop (the actions stay in the header row's flow); a unit on a phone. */
+.chat-header-actions {
+  display: contents;
+}
+
 .chat-header-camp-chip {
   font-size: var(--text-sm);
   font-weight: 600;
@@ -286,6 +291,24 @@
     order: 2;
     flex-basis: 100%;
     flex-wrap: wrap;
+  }
+
+  /* Download, Details and Share on their own line under the avatar, name and mode badge, in one row with one gap. */
+  .chat-header-actions {
+    display: flex;
+    align-items: center;
+    flex-basis: 100%;
+    gap: var(--sp-2);
+  }
+
+  /* Phone touch minimum: all three actions are 44px tall, so the row's heights match. */
+  .chat-header-actions .chat-export-btn,
+  .chat-header-actions .chat-details-btn,
+  .chat-header-actions .chat-share-btn {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
   }
 }
 
@@ -428,12 +451,39 @@
   cursor: pointer;
 }
 
+/* t/2490: the header's Details button only exists where the Session panel is closed (phone). */
+.chat-details-btn {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .chat-details-btn {
+    display: inline-flex;
+  }
+}
+
+/* The pressed look while the panel is open: the app's selected-toggle style (as .btn-ghost.active). */
+.chat-details-btn[aria-expanded="true"] {
+  background: var(--bg-panel);
+  color: var(--info-text);
+  border-color: var(--info-text);
+}
+
 /* t/4724: the Session panel collapses to a section under the header on phone — `order` puts it
    first in the now-vertical stack, matching the design intent without reordering the DOM. */
 @media (max-width: 767px) {
   .chat-reading-row {
     flex-direction: column;
     overflow-y: auto;
+  }
+
+  /* t/2490: closed by default on phone; the header's Details button opens it (the open panel was scrolled out of sight above the transcript). */
+  .chat-session-panel {
+    display: none;
+  }
+
+  .chat-session-panel.chat-session-panel-open {
+    display: flex;
   }
 
   .chat-session-panel {

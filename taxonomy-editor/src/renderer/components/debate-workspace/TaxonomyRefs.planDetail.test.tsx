@@ -84,14 +84,20 @@ function renderPlan() {
 describe('TaxonomyRefsSection — PLAN anchor → node popup (t/1724, t/1327)', () => {
   beforeEach(() => { vi.clearAllMocks(); });
 
-  // t/1327: the chip is named "<Category> <id>: <title>, show details" and opens the shared popup card.
-  const chip = () => screen.getByRole('button', { name: `Belief ${ANCHOR}: Test Node, show details` });
+  // t/2474: the chip reads the node's label, is named "Open node: <label> (<id>)", carries the id as its tooltip, and opens the shared popup card.
+  const chip = () => screen.getByRole('button', { name: `Open node: Test Node (${ANCHOR})` });
 
   it('renders the anchor as a keyboard-accessible button with a popup, no popup until clicked', () => {
     renderPlan();
     expect(chip().getAttribute('aria-haspopup')).toBe('dialog');
     expect(chip().getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('t/2474: the chip text is the node label, not the id; the id is the tooltip', () => {
+    renderPlan();
+    expect(chip().textContent).toBe('Test Node');
+    expect(chip().getAttribute('title')).toBe(ANCHOR);
   });
 
   it('clicking the anchor opens the popup card for that node id; nothing renders inline', () => {
