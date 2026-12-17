@@ -50,7 +50,6 @@ import './DebateTab.css';
 import { absolutePageAddress } from '../../lib/siteAddress';
 import { stripRestorePoint } from '@lib/debate/restorePoint'; // t/2473
 import { isCommunityDebate, isAlreadyCommunityError, ALREADY_COMMUNITY_MESSAGE } from '../../lib/isCommunityDebate'; // t/2467
-
 /** t/4563 starter-chip prefill; t/831 adds the source debate's audience for 'Debate this question'. */
 type DebatePrefill = { topic: string; povers?: readonly SpeakerId[]; audience?: DebateAudience; sourceType?: 'document' | 'url' };
 
