@@ -16,6 +16,7 @@ import { trackDebateComplete } from '../../../lib/analyticsEmitter';
 import { generateId, nowISO, stripCodeFences, parseAIJson, extractArraysFromPartialJson, formatRecentTranscript } from '@lib/debate/helpers';
 import { formatFactCheckContent } from '../shared/factCheckFormat';
 import { runLeadImagePick } from '../shared/leadImageRun';
+import { runFactCheckWithKeyFallback } from '../shared/factCheckModel';
 import { runRoundTitles } from '../shared/roundTitlesRun';
 import { runSynthesisPhases } from '@lib/debate/synthesisPhases';
 import { unreadableListLines } from '@lib/debate/synthesisOrder';
@@ -1232,13 +1233,13 @@ export const createSynthesisSlice: StateCreator<DebateStore, [], [], SynthesisSl
     const isStillValid = createDebateGuard(get);
     set({ debateError: null, debateWarnings: [], debateGenerating: 'system' as SpeakerId });
 
-    const model = getConfiguredModel();
-
-    const prepared = await prepareFactCheck(get, set, activeDebate, selectedText, entryId, model, isStillValid);
-    if (!prepared) return;
-
     try {
-      await analyzeFactCheck(get, set, selectedText, entryId, model, prepared, isStillValid);
+      // t/2447: the model comes from the fact check's registry usage (a Gemini model), falling back to the selected model with a WARN when the key for the first is missing.
+      await runFactCheckWithKeyFallback(getConfiguredModel(), async (model) => {
+        const prepared = await prepareFactCheck(get, set, activeDebate, selectedText, entryId, model, isStillValid);
+        if (!prepared) return;
+        await analyzeFactCheck(get, set, selectedText, entryId, model, prepared, isStillValid);
+      });
     } catch (err) {
       // User cancel / model switch (t/2508) — bail quietly (finally clears state); no toast.
       if (isCancellationError(err)) return;
