@@ -203,7 +203,7 @@ interface ListingIndex<T> {
 async function listIndexedFiles(dir: string, prefix: string): Promise<string[]> {
   const backend = getUserContentBackend();
   return (await backend.listDirectory(dir))
-    .filter(f => f.startsWith(prefix) && f.endsWith('.json') && !f.endsWith('-glossary.json')); // t/1534: the admin glossary file sits beside the item files and is not an item
+    .filter(f => f.startsWith(prefix) && f.endsWith('.json') && !f.endsWith('-glossary.json')); // t/1534: the admin glossary file sits beside the item files and is not an item; a bulk copy, export or mirror of this folder must skip it too (Security t/2161#26, debateItemFile.ts)
 }
 
 /** Full scan: read every item file, build the lean index, persist it (best-effort). */
