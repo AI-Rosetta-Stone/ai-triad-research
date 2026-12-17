@@ -5,7 +5,7 @@
  * t/2461 (PI UX t/2459; Design's table, t/2460#2, implemented verbatim): a debate entry that no camp and no person wrote stops saying "System" and says the
  * debate role it plays instead. Only the SPEAKER part of the `{Speaker} · {Kind}` header changes here; `kind` is the label after the dot.
  *
- *   system, statement, opening, reflection, clarification (system speaker) and any entry by the moderator -> Moderator   (`--color-moderator`)
+ *   system, statement, opening, reflection, clarification, question, probing, intervention, answer          -> Moderator   (`--color-moderator`)
  *   concluding, synthesis                                                                              -> Rapporteur  (`--text-secondary`)
  *   fact-check                                                                                         -> Fact-checker (`--text-secondary`)
  *   anything else                                                                                      -> Debate note (`--text-secondary`), kind = the humanised type, and ONE WARN per type
@@ -37,7 +37,11 @@ const RAPPORTEUR = (kind: string): DebateRoleLabel => ({ speaker: 'Rapporteur', 
 const BY_TYPE: Record<string, DebateRoleLabel> = {
   system: MODERATOR(''),
   statement: MODERATOR('Statement'),
-  opening: MODERATOR('Opening Statement'),
+  opening: MODERATOR('Opening statement'),
+  question: MODERATOR('Question'),
+  probing: MODERATOR('Probing questions'),
+  intervention: MODERATOR('Intervention'),
+  answer: MODERATOR('Answer'),
   reflection: MODERATOR('Reflection'),
   clarification: MODERATOR('Clarification'),
   concluding: RAPPORTEUR('Final positions'),

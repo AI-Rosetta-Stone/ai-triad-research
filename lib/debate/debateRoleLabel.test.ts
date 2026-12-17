@@ -16,7 +16,11 @@ describe('debateRoleLabel: Design\'s table, row by row', () => {
   it.each([
     ['system', 'system', 'Moderator', '', MOD],
     ['statement', 'system', 'Moderator', 'Statement', MOD],
-    ['opening', 'system', 'Moderator', 'Opening Statement', MOD],
+    ['opening', 'system', 'Moderator', 'Opening statement', MOD],
+    ['question', 'system', 'Moderator', 'Question', MOD],
+    ['probing', 'system', 'Moderator', 'Probing questions', MOD],
+    ['intervention', 'system', 'Moderator', 'Intervention', MOD],
+    ['answer', 'system', 'Moderator', 'Answer', MOD],
     ['reflection', 'system', 'Moderator', 'Reflection', MOD],
     ['clarification', 'system', 'Moderator', 'Clarification', MOD],
     ['concluding', 'system', 'Rapporteur', 'Final positions', SEC],
@@ -30,7 +34,8 @@ describe('debateRoleLabel: Design\'s table, row by row', () => {
     expect(INDEPENDENT_EVALUATOR).toEqual({ speaker: 'Independent evaluator', kind: 'Persona-free reading', colourToken: SEC });
   });
 
-  it('an entry by the moderator speaker is the Moderator; an unmapped type shows humanised as its kind, with no WARN', () => {
+  it('an entry by the moderator speaker is the Moderator; an unmapped type shows humanised as its kind, with no WARN, and a mapped type keeps its row', () => {
+    expect(debateRoleLabel({ speaker: 'moderator', type: 'odd_type' })).toEqual({ speaker: 'Moderator', kind: 'Odd type', colourToken: MOD });
     expect(debateRoleLabel({ speaker: 'moderator', type: 'question' })).toEqual({ speaker: 'Moderator', kind: 'Question', colourToken: MOD });
     expect(debateRoleLabel({ speaker: 'moderator', type: 'concluding' })?.speaker).toBe('Rapporteur');
   });
@@ -41,7 +46,7 @@ describe('debateRoleLabel: Design\'s table, row by row', () => {
   });
 
   it('never says System', () => {
-    for (const type of ['system', 'statement', 'opening', 'reflection', 'clarification', 'concluding', 'synthesis', 'fact-check', 'question', 'probing', 'weird']) {
+    for (const type of ['system', 'statement', 'opening', 'reflection', 'clarification', 'concluding', 'synthesis', 'fact-check', 'question', 'probing', 'intervention', 'answer', 'weird']) {
       for (const speaker of ['system', 'moderator']) expect(JSON.stringify(debateRoleLabel({ speaker, type }))).not.toMatch(/System/);
     }
   });
@@ -58,7 +63,7 @@ describe('the fallback', () => {
     debateRoleLabel({ speaker: 'system', type: 'peer_review' });
     expect(record).toHaveBeenCalledTimes(1);
     expect(record.mock.calls[0][0]).toMatchObject({ level: 'warn', component: 'debate-role-label', data: { entry_type: 'peer_review' } });
-    debateRoleLabel({ speaker: 'system', type: 'intervention' });
+    debateRoleLabel({ speaker: 'system', type: 'debate_aside' });
     expect(record).toHaveBeenCalledTimes(2);
   });
   it('humaniseType: separators become spaces, first letter capital, empty is Unknown', () => {
