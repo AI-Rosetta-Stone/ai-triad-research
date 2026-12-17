@@ -227,6 +227,19 @@ describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
     expect(screen.queryByRole('tab', { name: /research/i })).not.toBeInTheDocument();
   });
 
+  it('selecting a tab scrolls the tab row so the tab shows fully (t/2506, Design p/25#1241)', () => {
+    mockPrefsState.viewMode = 'advanced';
+    render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    const kg = screen.getByRole('tab', { name: /attributes/i }); // a tab whose panel renders here (Knowledge Graph's needs the edge browser)
+    const row = kg.parentElement as HTMLElement;
+    Object.defineProperty(row, 'clientWidth', { value: 100, configurable: true });
+    row.getBoundingClientRect = () => ({ left: 0, width: 100 }) as DOMRect;
+    kg.getBoundingClientRect = () => ({ left: 90, width: 60 }) as DOMRect; // 50 px of it is past the row's right edge
+    row.scrollLeft = 0;
+    fireEvent.click(kg);
+    expect(row.scrollLeft).toBe(50);
+  });
+
   it('Advanced adds Attributes to the What group (t/1197)', () => {
     mockPrefsState.viewMode = 'advanced';
     render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);

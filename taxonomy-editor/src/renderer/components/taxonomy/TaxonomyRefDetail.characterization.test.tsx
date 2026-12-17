@@ -22,6 +22,20 @@ function show(node: TaxRefNode | undefined, over: { nodeId?: string; pov?: strin
 }
 const tab = (name: string) => screen.getByRole('button', { name });
 
+describe('selecting a tab scrolls the tab row so the tab shows fully (t/2506, Design p/25#1241)', () => {
+  it('moves the tab row scroll to bring the clipped tab into view', () => {
+    show({ id: 'acc-beliefs-001', label: 'L', children: ['acc-beliefs-002'] });
+    const kg = tab('Knowledge Graph');
+    const row = kg.parentElement as HTMLElement;
+    Object.defineProperty(row, 'clientWidth', { value: 100, configurable: true });
+    row.getBoundingClientRect = () => ({ left: 0, width: 100 }) as DOMRect;
+    kg.getBoundingClientRect = () => ({ left: 90, width: 60 }) as DOMRect;
+    row.scrollLeft = 0;
+    fireEvent.click(kg);
+    expect(row.scrollLeft).toBe(50);
+  });
+});
+
 describe('the Related tab is enabled by any related-things field (computeHasRelated)', () => {
   const enabling: Array<[string, TaxRefNode]> = [
     ['children', { children: ['acc-beliefs-002'] }],
