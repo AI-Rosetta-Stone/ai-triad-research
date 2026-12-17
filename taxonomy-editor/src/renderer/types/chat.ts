@@ -66,6 +66,9 @@ export interface ChatSessionSummary {
   chat_model?: string;
 }
 
+/** t/2450 (t/2451): the `metadata.kind` of the system entry `changeMode` appends where a chat's mode changed mid-chat. The chat view renders it as a divider; it is NEVER sent to the model. */
+export const MODE_CHANGE_KIND = 'mode-change';
+
 export const CHAT_MODE_INFO: Record<ChatMode, {
   label: string;
   description: string;

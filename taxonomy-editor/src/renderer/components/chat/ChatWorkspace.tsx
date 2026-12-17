@@ -9,6 +9,7 @@ import { api } from '@bridge';
 import { POVER_INFO } from '../../types/debate';
 import type { TaxonomyRef } from '../../types/debate';
 import type { ChatEntry, ChatMode } from '../../types/chat';
+import { ModeChangeMarker, isModeChangeMarker } from './ModeChangeMarker';
 import { CHAT_MODE_INFO } from '../../types/chat';
 import { DetailPane } from '../shared/DetailPane';
 import { remarkLinkifyRefs, REF_LINK_CLASS } from '../shared/refLinkifyPlugin';
@@ -475,7 +476,9 @@ function ChatTranscript({ activeChat, chatGenerating, chatActivity, onSelectRef,
       ) : (
         <>
           {activeChat.transcript.map((entry) => (
-            <ChatMessage key={entry.id} entry={entry} onSelectRef={onSelectRef} />
+            isModeChangeMarker(entry)
+              ? <ModeChangeMarker key={entry.id} entry={entry} />
+              : <ChatMessage key={entry.id} entry={entry} onSelectRef={onSelectRef} />
           ))}
           {chatStreamingText != null ? (
             <div className="chat-message">
