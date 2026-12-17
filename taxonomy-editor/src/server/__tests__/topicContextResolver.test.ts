@@ -315,6 +315,7 @@ describe('the resolver imports nothing of the AI pack (t/1969#9 point A)', () =>
       }
     };
     walk(serverDir);
-    expect(offenders).toEqual(['server.ts']);
+    // storage/validateSiteStateCli.ts (t/2456) is a standalone operator CLI, never loaded by the server; it names the built-in topic id for its report. A request path file must not join this list.
+    expect(offenders).toEqual(['server.ts', 'storage/validateSiteStateCli.ts']);
   });
 });
