@@ -22,7 +22,7 @@ BeforeAll {
     $script:Tax  = Join-Path $script:Root 'taxonomy/Origin'
     New-Item -ItemType Directory -Path $script:Tax -Force | Out-Null
     $pad = 'a' * (11MB)
-    foreach ($n in 'entity_embeddings.json', 'zz-stray-large.json') {
+    foreach ($n in 'entity_embeddings.json', 'source_index.json', 'zz-stray-large.json') {
         [System.IO.File]::WriteAllText((Join-Path $script:Tax $n), ('{"vectors":{},"pad":"' + $pad + '"}'))
     }
     $cmd = "`$env:AI_TRIAD_DATA_ROOT = '$($script:Root.Replace("'", "''"))'; " +
@@ -37,6 +37,9 @@ AfterAll {
 Describe 'AITriad taxonomy load: size guard (t/1714)' {
     It 'does not warn about entity_embeddings.json being over 10 MB' {
         ($script:Warnings -join "`n") | Should -Not -Match 'skipping entity_embeddings\.json'
+    }
+    It 'does not warn about source_index.json being over 10 MB (t/2483)' {
+        ($script:Warnings -join "`n") | Should -Not -Match 'skipping source_index\.json'
     }
     It 'still warns about a stray non-POV file over 10 MB (the guard is not removed)' {
         ($script:Warnings -join "`n") | Should -Match 'skipping zz-stray-large\.json'

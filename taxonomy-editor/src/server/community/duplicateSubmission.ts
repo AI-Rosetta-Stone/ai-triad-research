@@ -11,6 +11,8 @@ import { ActionableError } from '../../../../lib/debate/errors.js';
 import { log } from '../logger.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 
+export { assertNotCommunityReshare } from './communityReshare.js'; // t/2469: community.ts imports its duplicate checks from this one module
+
 /** Longest source id, and longest error message, written to a log line or recorder event (submitter-controlled text). */
 const MAX_LOGGED_ID = 80;
 const MAX_LOGGED_MESSAGE = 200;

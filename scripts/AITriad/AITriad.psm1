@@ -1,4 +1,4 @@
-﻿# Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+# Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 # Licensed under the MIT License. See LICENSE file in the project root.
 
 #Requires -Version 7.0
@@ -787,7 +787,9 @@ if (Test-Path $TaxonomyDir) {
     $script:_TaxSkipNames = @(
         'embeddings.json', 'edges.json', 'policy_actions.json', '_archived_edges.json',
         'lineage_categories.json', 'interpretation_embeddings.json',
-        'source_evidence_index.json', 'similarity-cache.json'
+        'source_evidence_index.json', 'similarity-cache.json',
+        # t/2483: a source-document index, never a POV file; it passed 10 MB with the data build of 2026-12-17 and the size guard warned 'likely corrupted' on every import.
+        'source_index.json'
     )
     foreach ($File in Get-ChildItem -Path $TaxonomyDir -Filter '*.json' -File) {
         # Avoid break/continue inside the foreach body — Pester 6.1.0 wraps module init

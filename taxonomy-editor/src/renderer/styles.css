@@ -873,13 +873,16 @@ body {
 /* ─── Toolbar (left icon rail) ─────────────────────────── */
 
 .toolbar {
-  width: 64px;
+  /* t/2452 (Design p/25#1213): sized in rem and grows with its longest word (min-content: 'Ask a / Question' still breaks at its <br>), never a fixed px width: a larger root size, a raised minimum font size or OS text scaling widens the labels, so the rail widens with them. */
+  width: min-content;
+  min-width: 4rem;
+  box-sizing: border-box;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  align-items: center;
-  padding: 8px 0;
+  align-items: stretch; /* t/2452: every rail button takes the rail's width */
+  padding: 0.5rem 0.125rem;
   background: var(--bg-secondary);
   border-right: 1px solid var(--border-color);
   min-height: 0;
@@ -891,7 +894,7 @@ body {
 .toolbar-top {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch; /* t/2452: the buttons fill the rail */
   gap: 2px;
   min-height: 0;
   flex: 0 1 auto;
@@ -900,7 +903,7 @@ body {
 .toolbar-bottom {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch; /* t/2452: the buttons fill the rail */
   gap: 2px;
   flex-shrink: 0;
   padding-top: 4px;

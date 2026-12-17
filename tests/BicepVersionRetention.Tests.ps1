@@ -40,11 +40,11 @@ BeforeAll {
     }
 
     $script:Expected = @{
-        'prod/30'    = @('user-content/users/', 'community/', 'brief-exports/', 'user-content/support-cases/', 'user-content/preferences/')
-        'prod/7'     = @('user-content/_system/', 'user-content/public/', 'user-content/mnt/', 'user-content/admin/')
+        'prod/30'    = @('user-content/users/', 'community/', 'brief-exports/', 'user-content/support-cases/', 'user-content/preferences/', 'user-content/site-state/')
+        'prod/7'    = @('user-content/_system/', 'user-content/public/', 'user-content/mnt/', 'user-content/admin/')
         'prod/90'    = @('analytics/')
-        'staging/30' = @('staging-user-content/users/', 'staging-community/', 'staging-brief-exports/', 'staging-user-content/support-cases/', 'staging-user-content/preferences/')
-        'staging/7'  = @('staging-user-content/_system/', 'staging-user-content/public/', 'staging-user-content/mnt/', 'staging-user-content/admin/')
+        'staging/30' = @('staging-user-content/users/', 'staging-community/', 'staging-brief-exports/', 'staging-user-content/support-cases/', 'staging-user-content/preferences/', 'staging-user-content/site-state/')
+        'staging/7' = @('staging-user-content/_system/', 'staging-user-content/public/', 'staging-user-content/mnt/', 'staging-user-content/admin/')
         'staging/90' = @('staging-analytics/')
     }
     $script:FuncBody = [regex]::Match($script:Bicep, "(?s)func versionRetentionRules\(.*?\n\]").Value
@@ -97,6 +97,107 @@ Describe 'non-current version retention rules (t/838)' {
                 foreach ($p in $all) {
                     "$container/$kept".StartsWith($p, [StringComparison]::Ordinal) | Should -BeFalse -Because "$p must not match $container/$kept"
                 }
+            }
+        }
+    }
+
+    # t/2427 (PI D-195 option c, Security): site-state/ holds the site's only copies, so it gets the 30-day VERSION rule and no
+    # delete or age rule of any kind may reach it. A static parse of the template: every quoted prefix literal in main.bicep that
+    # could cover user-content/site-state/ must be a version-retention prefix, and the prefix itself appears exactly once per environment.
+    Context 'site-state/ (t/2427)' {
+        It 'is in the 30-day version rule of its own environment, once, and in no other rule call' {
+            foreach ($pair in @(@('prod', 'user-content/site-state/'), @('staging', 'staging-user-content/site-state/'))) {
+                $hits = @(Get-RetentionCalls | Where-Object { $_.Prefixes -contains $pair[1] })
+                $hits | Should -HaveCount 1
+                $hits[0].Env | Should -Be $pair[0]
+                $hits[0].Days | Should -Be 30
+            }
+            @([regex]::Matches($script:Bicep, "'(staging-)?user-content/site-state/'")).Count | Should -Be 2 -Because 'no delete, age or topic rule may name the prefix'
+        }
+
+        It 'no other lifecycle prefix literal in the template covers it (a delete or age rule on user-content/ or site-state/ would delete the only copy)' {
+            $retention = @((Get-RetentionCalls).Prefixes)
+            foreach ($container in 'user-content', 'staging-user-content') {
+                $blob = "$container/site-state/state.json"
+                $covering = @([regex]::Matches($script:Bicep, "'((?:staging-)?user-content/[a-z0-9_/-]*)'") | ForEach-Object { $_.Groups[1].Value } |
+                        Where-Object { $_.EndsWith('/') -and $blob.StartsWith($_, [StringComparison]::Ordinal) } | Sort-Object -Unique)
+                @($covering | Where-Object { $_ -notin $retention }) | Should -BeNullOrEmpty -Because "no non-version rule may cover $blob"
+            }
+        }
+
+        It 'failing arm: a delete-style prefix on the whole container would be caught by the same parse' {
+            $bad = $script:Bicep + "`nvar x = ['user-content/']`n"
+            $blob = 'user-content/site-state/state.json'
+            $covering = @([regex]::Matches($bad, "'((?:staging-)?user-content/[a-z0-9_/-]*)'") | ForEach-Object { $_.Groups[1].Value } |
+                    Where-Object { $_.EndsWith('/') -and $blob.StartsWith($_, [StringComparison]::Ordinal) })
+            @($covering | Where-Object { $_ -notin @((Get-RetentionCalls).Prefixes) }) | Should -Not -BeNullOrEmpty
+        }
+
+        # Platform Architect + Security on #7797 (t/2427#4, p/249#353): the delete rules build their prefix by INTERPOLATION
+        # ('user-content/${anonOpEdLifecyclePrefix}'), which the literal scan above cannot see. Resolve every interpolated
+        # prefixMatch with the template's own defaults and @allowed values, and judge the RESOLVED prefixes.
+        It 'every interpolated prefixMatch resolves (default and every @allowed value) to a non-empty, slash-ended prefix that cannot cover site-state/' {
+            function Resolve-Name([string]$Name) {
+                $allowed = [regex]::Match($script:Bicep, "(?s)@allowed\(\[([^\]]*)\]\)\s*param $Name string")
+                if ($allowed.Success) { return @([regex]::Matches($allowed.Groups[1].Value, "'([^']*)'") | ForEach-Object { $_.Groups[1].Value }) }
+                $p = [regex]::Match($script:Bicep, "(?m)^param $Name string = '([^']*)'")
+                if ($p.Success) { return @($p.Groups[1].Value) }
+                $v = [regex]::Match($script:Bicep, "(?m)^var $Name = '([^']*)'")
+                if ($v.Success) { return @($v.Groups[1].Value) }
+                if ($Name -eq 'prefix') {
+                    $arr = [regex]::Match($script:Bicep, "(?s)var glossaryDraftLifecyclePrefixes = \[(.*?)\]")
+                    return @([regex]::Matches($arr.Groups[1].Value, "'([^']*)'") | ForEach-Object { $_.Groups[1].Value })
+                }
+                throw "cannot resolve `${$Name} in a prefixMatch: add it to this test (a new interpolated prefix must be judged)"
+            }
+            $templates = @([regex]::Matches($script:Bicep, "(?m)^\s*prefixMatch: \['([^']*\$\{[^']*)'\]") | ForEach-Object { $_.Groups[1].Value })
+            $templates.Count | Should -BeGreaterThan 8 -Because 'the parse must see the interpolated delete rules (not vacuous)'
+            $resolvedAll = @()
+            foreach ($t in $templates) {
+                $names = @([regex]::Matches($t, '\$\{(\w+)\}') | ForEach-Object { $_.Groups[1].Value })
+                $options = @('')
+                $options = @($t)
+                foreach ($n in $names) {
+                    $vals = @(Resolve-Name $n)
+                    $options = @($options | ForEach-Object { $o = $_; $vals | ForEach-Object { $o.Replace('${' + $n + '}', $_) } })
+                }
+                $resolvedAll += $options
+            }
+            foreach ($r in $resolvedAll) {
+                $r | Should -Match '^[a-z0-9-]+/[a-z0-9_-]+/(?:[a-z0-9_-]+/)?$' -Because "resolved prefix '$r' must name a container and a non-empty slash-ended prefix"
+                foreach ($blob in 'user-content/site-state/x.json', 'staging-user-content/site-state/x.json') {
+                    $blob.StartsWith($r, [StringComparison]::Ordinal) | Should -BeFalse -Because "resolved prefix '$r' would cover $blob"
+                }
+            }
+        }
+
+        # Second Opinion on #7797 (p/299#131): the three anonymous-data DELETE rules take their prefix from a deploy parameter. Their
+        # ...PrefixSafe guards must also refuse anything under (or leading to) a protected state prefix, from ONE shared list.
+        It 'the three delete-rule prefix guards all refuse the shared protected list (site-state/), which names only site-state/' {
+            $script:Bicep | Should -Match "(?m)^var protectedStatePrefixes = \['site-state/'\]\s*$"
+            foreach ($n in 'anonOpEd', 'anonDebateCounter', 'anonDebateIpCounter') {
+                $line = [regex]::Match($script:Bicep, "(?m)^var ${n}PrefixSafe = .*$").Value
+                $line | Should -Not -BeNullOrEmpty
+                $line | Should -Match ([regex]::Escape("empty(filter(protectedStatePrefixes, p => startsWith(${n}LifecyclePrefix, p) || startsWith(p, ${n}LifecyclePrefix)))"))
+                $line | Should -Match ([regex]::Escape("!startsWith(${n}LifecyclePrefix, 'users/')")) -Because 'the original guards stay'
+            }
+        }
+
+        It 'each of those prefix parameters is also pinned by @allowed to one value that is not under the protected list' {
+            foreach ($n in 'anonOpEdLifecyclePrefix', 'anonDebateCounterLifecyclePrefix', 'anonDebateIpCounterLifecyclePrefix') {
+                $m = [regex]::Match($script:Bicep, "(?s)@allowed\(\[([^\]]*)\]\)\s*param $n string = '([^']*)'")
+                $m.Success | Should -BeTrue -Because $n
+                $vals = @([regex]::Matches($m.Groups[1].Value, "'([^']*)'") | ForEach-Object { $_.Groups[1].Value })
+                $vals | Should -HaveCount 1
+                $vals[0] | Should -Be $m.Groups[2].Value
+                $vals[0] | Should -Not -Match '^site-state/|^site-state$'
+            }
+        }
+
+        It 'failing arm: a resolved prefix that is empty or is site-state/ itself is caught' {
+            foreach ($bad in 'user-content/', 'user-content/site-state/', 'staging-user-content/site-state/') {
+                $caught = ($bad -notmatch '^[a-z0-9-]+/[a-z0-9_-]+/(?:[a-z0-9_-]+/)?$') -or ('user-content/site-state/x.json'.StartsWith($bad, [StringComparison]::Ordinal)) -or ('staging-user-content/site-state/x.json'.StartsWith($bad, [StringComparison]::Ordinal))
+                $caught | Should -BeTrue -Because $bad
             }
         }
     }

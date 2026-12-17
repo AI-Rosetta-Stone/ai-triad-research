@@ -863,7 +863,11 @@ resource stagingTopicsPublishedContainer 'Microsoft.Storage/storageAccounts/blob
 // prefix adds nothing. A silent skip here deletes nothing, which is the safe direction.
 // The prefix must end in '/' (t/500#43): Azure matches a literal prefix, so 'anon-oped' without
 // the slash would also match anon-oped-spend/ and delete the spend ledger.
-var anonOpEdPrefixSafe = !empty(anonOpEdLifecyclePrefix) && !startsWith(anonOpEdLifecyclePrefix, 'users/') && endsWith(anonOpEdLifecyclePrefix, '/')
+// t/2427 (Second Opinion, #7797): ONE shared list of prefixes no DELETE rule may ever target. site-state/ holds the site's only
+// copies (PI D-195 option c); a delete rule pointed at it would remove base blobs and versions. Each ...PrefixSafe below refuses
+// a prefix that starts with, or is the start of, any entry here.
+var protectedStatePrefixes = ['site-state/']
+var anonOpEdPrefixSafe = !empty(anonOpEdLifecyclePrefix) && !startsWith(anonOpEdLifecyclePrefix, 'users/') && endsWith(anonOpEdLifecyclePrefix, '/') && empty(filter(protectedStatePrefixes, p => startsWith(anonOpEdLifecyclePrefix, p) || startsWith(p, anonOpEdLifecyclePrefix)))
 var anonOpEdLifecycleRules = concat(
   (anonOpEdLifecycleStagingEnabled && anonOpEdPrefixSafe)
     ? [
@@ -906,7 +910,7 @@ var anonOpEdLifecycleRules = concat(
 )
 
 // t/817: same fail-safe as anonOpEdPrefixSafe: no users/ prefix, never empty, always a trailing slash.
-var anonDebateCounterPrefixSafe = !empty(anonDebateCounterLifecyclePrefix) && !startsWith(anonDebateCounterLifecyclePrefix, 'users/') && endsWith(anonDebateCounterLifecyclePrefix, '/')
+var anonDebateCounterPrefixSafe = !empty(anonDebateCounterLifecyclePrefix) && !startsWith(anonDebateCounterLifecyclePrefix, 'users/') && endsWith(anonDebateCounterLifecyclePrefix, '/') && empty(filter(protectedStatePrefixes, p => startsWith(anonDebateCounterLifecyclePrefix, p) || startsWith(p, anonDebateCounterLifecyclePrefix)))
 var anonDebateCounterLifecycleRules = concat(
   (anonDebateCounterLifecycleStagingEnabled && anonDebateCounterPrefixSafe)
     ? [
@@ -949,7 +953,7 @@ var anonDebateCounterLifecycleRules = concat(
 )
 
 // t/1501: same fail-safe as anonDebateCounterPrefixSafe.
-var anonDebateIpCounterPrefixSafe = !empty(anonDebateIpCounterLifecyclePrefix) && !startsWith(anonDebateIpCounterLifecyclePrefix, 'users/') && endsWith(anonDebateIpCounterLifecyclePrefix, '/')
+var anonDebateIpCounterPrefixSafe = !empty(anonDebateIpCounterLifecyclePrefix) && !startsWith(anonDebateIpCounterLifecyclePrefix, 'users/') && endsWith(anonDebateIpCounterLifecyclePrefix, '/') && empty(filter(protectedStatePrefixes, p => startsWith(anonDebateIpCounterLifecyclePrefix, p) || startsWith(p, anonDebateIpCounterLifecyclePrefix)))
 var anonDebateIpCounterLifecycleRules = concat(
   (anonDebateIpCounterLifecycleStagingEnabled && anonDebateIpCounterPrefixSafe)
     ? [
@@ -1104,6 +1108,9 @@ var communityDraftLifecycleRules = concat(
 // versions go through blob soft delete (30 days), so a version's real ceiling is its number plus 30 days.
 // Appended AFTER the existing rules so their array positions don't move (the what-if shows only these rules).
 // support-cases/ and preferences/ joined the 30-day rule on 2026-12-02 (PI decision C3, TL p/45#546, t/838#43 first-run read clean).
+// site-state/ (t/2427, PI D-195 option c): the hosted site's non-rebuildable configuration and audit records move off the state
+// file share into user-content/site-state/ (and staging's). It needs 30 days of versions, and it must NEVER match a delete or age
+// rule (a current blob there is the only copy); tests/BicepVersionRetention.Tests.ps1 pins both.
 // Not covered (not in the approved proposal): user-content/anon-oped-spend/ (counter-like, no content). oped-runs, oped-sets, inquiry-results and the oped-shares.json registry live under
 // users/{sid}/, so the 30-day users/ rule covers them. anon-oped/ and anon-debate-counter/ have their own rules.
 // An EMPTY prefix list means 'every blob in the account' to a lifecycle rule, so a group with no prefixes emits NO rule at all
@@ -1132,6 +1139,7 @@ var versionRetentionRulesStaging = versionRetentionStagingEnabled
         'staging-brief-exports/'
         'staging-user-content/support-cases/'
         'staging-user-content/preferences/'
+        'staging-user-content/site-state/'
       ]),
       versionRetentionRules('staging', 7, [
         'staging-user-content/_system/'
@@ -1152,6 +1160,7 @@ var versionRetentionRulesProd = versionRetentionProdEnabled
         'brief-exports/'
         'user-content/support-cases/'
         'user-content/preferences/'
+        'user-content/site-state/'
       ]),
       versionRetentionRules('prod', 7, [
         'user-content/_system/'

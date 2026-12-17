@@ -663,8 +663,8 @@ function GridHeaderRow<TMy extends { id: string }, TCommunity extends { id: stri
           />
         );
       })}
-      {/* eslint-disable-next-line local/no-inline-style -- fixed actions-column width, same value as every page's spec table */}
-      <div className="lib-cell lib-header-cell lib-align-right" role="columnheader" />
+      {/* t/2455 (PI): the trailing column holds the row actions (export, copy, share, edit, delete): its header says so, in the style of the other headers (uppercase via CSS, not sortable), and it is the column's accessible name. */}
+      <div className="lib-cell lib-header-cell lib-align-right" role="columnheader">Actions</div>
     </div>
   );
 }
