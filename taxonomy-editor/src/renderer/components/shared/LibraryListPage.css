@@ -345,6 +345,11 @@
   text-wrap: pretty;
 }
 
+/* t/2492#2: opt-in (config.titleOneLine): one line, so a short title arriving does not change the row height. */
+.lib-title-text.lib-title-text-one-line {
+  -webkit-line-clamp: 1;
+}
+
 .lib-title-webaddr {
   font-size: 0.875rem;
   line-height: 1.4;
