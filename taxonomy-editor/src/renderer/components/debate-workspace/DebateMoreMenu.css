@@ -30,6 +30,19 @@
 .debate-transcript-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin: 0 0 var(--sp-2); }
 .debate-transcript-title { margin: 0; font-size: var(--text-sm); font-weight: 700; color: var(--text-secondary); }
 
+/* t/2503 (Design t/2503#2): at 639px and below the menu is a bottom sheet: full width, above the composer and the chat button, a bounded scrolling list,
+   a dimmed backdrop that a tap closes. At 640px and above it stays a popover under More, kept inside the viewport by the component. */
+.debate-more-backdrop { display: none; }
+@media (max-width: 639px) {
+  .debate-more-backdrop { display: block; position: fixed; inset: 0; z-index: 1040; background: rgba(0, 0, 0, 0.4); }
+  .debate-more-menu {
+    position: fixed; left: 0; right: 0; top: auto; bottom: 0; z-index: 1050; max-width: none; min-width: 0;
+    max-height: min(70dvh, calc(100dvh - 120px)); overflow-y: auto; overscroll-behavior: contain;
+    padding-bottom: calc(var(--sp-1) + env(safe-area-inset-bottom, 0px));
+    border-radius: var(--radius-md) var(--radius-md) 0 0; border-left: 0; border-right: 0; border-bottom: 0;
+  }
+}
+
 /* t/1316: Export formats sit under a group label, Share under a separator. */
 .debate-more-separator { height: 1px; margin: var(--sp-1) 0; background: var(--border-color); }
 .debate-more-group-label { padding: var(--sp-1) var(--sp-3) 0; font-size: var(--text-xs); font-weight: 700; color: var(--text-secondary); }
