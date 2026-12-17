@@ -1,6 +1,6 @@
 # Functional spec: the New Topic flow, Topic Home and the pack switcher
 
-**Status:** Draft 7 (adds the PI's decision D-149: Design's spec and mockups accepted as drawn; stage 7 is the person's review, not an automatic check, D-156). Reviewed by the Tech Lead (t/1974#3), PowerShell (t/1974#5) and Design (t/1990#2); the PI approved the direction (D-142) and the mockups (D-149) on 2026-12-11. The UX spec is `docs/ux/new-topic-flow.md`. Nothing here is built until phases 1 to 4 of the separation have landed · **Author:** Platform Architect · **Date:** 2026-12-11 · **Ticket:** t/1974 (phase 5, t/1947)
+**Status:** Draft 7 (adds the PI's decision D-149: Design's spec and mockups accepted as drawn; stage 7 is the person's review, not an automatic check, D-156). Reviewed by the Tech Lead (t/1974#3), PowerShell (t/1974#5) and Design (t/1990#2); the PI approved the direction (D-142) and the mockups (D-149) on 2026-12-11. The UX spec is `docs/ux/new-topic-flow.md`. Nothing here is built until phases 1 to 4 of the separation have landed · **Author:** Platform Architect · **Date:** 2026-12-11 · **Last updated:** 2026-12-17 (the table "Conditions carried since draft 7" added; the flow is unchanged) · **Ticket:** t/1974 (phase 5, t/1947)
 
 This document says what the getting-started experience does. It does not say how it looks:
 the screens are Design's, and the direction is the PI's. It expands the section "Getting-started
