@@ -13,6 +13,7 @@ import {
   deleteChatSession,
 } from '../chatIO.js';
 import { chatToMarkdown, chatToText, chatToPrintHtml, chatToJson, chatExportFilename, type ChatExportEntry, type ChatExportOptions } from '../../../../lib/chat/chatExportFormatters.js';
+import { chatPrintToPdfOptions } from '../chatPdfFooter.js';
 import { trustedHandle } from './trustedHandle.js';
 
 export function registerChatHandlers(): void {
@@ -77,7 +78,7 @@ export function registerChatHandlers(): void {
         try {
           const html = chatToPrintHtml(entries, options);
           await pdfWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
-          const pdfBuffer = await pdfWindow.webContents.printToPDF({ printBackground: true, preferCSSPageSize: true });
+          const pdfBuffer = await pdfWindow.webContents.printToPDF(chatPrintToPdfOptions(options?.title));
           fs.writeFileSync(filePath, pdfBuffer);
         } finally {
           pdfWindow.destroy();
