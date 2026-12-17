@@ -40,11 +40,11 @@ BeforeAll {
     }
 
     $script:Expected = @{
-        'prod/30'    = @('user-content/users/', 'community/', 'brief-exports/', 'user-content/support-cases/', 'user-content/preferences/')
-        'prod/7'     = @('user-content/_system/', 'user-content/public/', 'user-content/mnt/', 'user-content/admin/')
+        'prod/30'    = @('user-content/users/', 'community/', 'brief-exports/', 'user-content/support-cases/', 'user-content/preferences/', 'user-content/site-state/')
+        'prod/7'    = @('user-content/_system/', 'user-content/public/', 'user-content/mnt/', 'user-content/admin/')
         'prod/90'    = @('analytics/')
-        'staging/30' = @('staging-user-content/users/', 'staging-community/', 'staging-brief-exports/', 'staging-user-content/support-cases/', 'staging-user-content/preferences/')
-        'staging/7'  = @('staging-user-content/_system/', 'staging-user-content/public/', 'staging-user-content/mnt/', 'staging-user-content/admin/')
+        'staging/30' = @('staging-user-content/users/', 'staging-community/', 'staging-brief-exports/', 'staging-user-content/support-cases/', 'staging-user-content/preferences/', 'staging-user-content/site-state/')
+        'staging/7' = @('staging-user-content/_system/', 'staging-user-content/public/', 'staging-user-content/mnt/', 'staging-user-content/admin/')
         'staging/90' = @('staging-analytics/')
     }
     $script:FuncBody = [regex]::Match($script:Bicep, "(?s)func versionRetentionRules\(.*?\n\]").Value
@@ -98,6 +98,39 @@ Describe 'non-current version retention rules (t/838)' {
                     "$container/$kept".StartsWith($p, [StringComparison]::Ordinal) | Should -BeFalse -Because "$p must not match $container/$kept"
                 }
             }
+        }
+    }
+
+    # t/2427 (PI D-195 option c, Security): site-state/ holds the site's only copies, so it gets the 30-day VERSION rule and no
+    # delete or age rule of any kind may reach it. A static parse of the template: every quoted prefix literal in main.bicep that
+    # could cover user-content/site-state/ must be a version-retention prefix, and the prefix itself appears exactly once per environment.
+    Context 'site-state/ (t/2427)' {
+        It 'is in the 30-day version rule of its own environment, once, and in no other rule call' {
+            foreach ($pair in @(@('prod', 'user-content/site-state/'), @('staging', 'staging-user-content/site-state/'))) {
+                $hits = @(Get-RetentionCalls | Where-Object { $_.Prefixes -contains $pair[1] })
+                $hits | Should -HaveCount 1
+                $hits[0].Env | Should -Be $pair[0]
+                $hits[0].Days | Should -Be 30
+            }
+            @([regex]::Matches($script:Bicep, "'(staging-)?user-content/site-state/'")).Count | Should -Be 2 -Because 'no delete, age or topic rule may name the prefix'
+        }
+
+        It 'no other lifecycle prefix literal in the template covers it (a delete or age rule on user-content/ or site-state/ would delete the only copy)' {
+            $retention = @((Get-RetentionCalls).Prefixes)
+            foreach ($container in 'user-content', 'staging-user-content') {
+                $blob = "$container/site-state/state.json"
+                $covering = @([regex]::Matches($script:Bicep, "'((?:staging-)?user-content/[a-z0-9_/-]*)'") | ForEach-Object { $_.Groups[1].Value } |
+                        Where-Object { $_.EndsWith('/') -and $blob.StartsWith($_, [StringComparison]::Ordinal) } | Sort-Object -Unique)
+                @($covering | Where-Object { $_ -notin $retention }) | Should -BeNullOrEmpty -Because "no non-version rule may cover $blob"
+            }
+        }
+
+        It 'failing arm: a delete-style prefix on the whole container would be caught by the same parse' {
+            $bad = $script:Bicep + "`nvar x = ['user-content/']`n"
+            $blob = 'user-content/site-state/state.json'
+            $covering = @([regex]::Matches($bad, "'((?:staging-)?user-content/[a-z0-9_/-]*)'") | ForEach-Object { $_.Groups[1].Value } |
+                    Where-Object { $_.EndsWith('/') -and $blob.StartsWith($_, [StringComparison]::Ordinal) })
+            @($covering | Where-Object { $_ -notin @((Get-RetentionCalls).Prefixes) }) | Should -Not -BeNullOrEmpty
         }
     }
 
