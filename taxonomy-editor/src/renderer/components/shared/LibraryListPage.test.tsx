@@ -278,6 +278,18 @@ describe('LibraryListPage — row interaction', () => {
     expect(rows.slice(1).every(r => r.classList.contains('lib-body-row'))).toBe(true);
   });
 
+  it('the title cell tooltip is the full title from getTitleTooltip, and the title itself stays the short one (t/2534)', () => {
+    renderPage({ getTitleTooltip: (row) => `Full topic of ${(row as { title: string }).title}` });
+    const cell = screen.getByText('Alpha topic');
+    expect(cell.getAttribute('title')).toBe('Full topic of Alpha topic');
+    expect(cell.textContent).toBe('Alpha topic');
+  });
+
+  it('without getTitleTooltip the tooltip is the title (t/2534)', () => {
+    renderPage();
+    expect(screen.getByText('Alpha topic').getAttribute('title')).toBe('Alpha topic');
+  });
+
   it('Enter on a focused row opens it', () => {
     const { onOpenMy } = renderPage();
     const rows = screen.getAllByRole('row');
