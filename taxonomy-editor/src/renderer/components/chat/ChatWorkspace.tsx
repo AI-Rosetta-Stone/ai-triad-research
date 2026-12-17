@@ -645,6 +645,7 @@ export function ChatWorkspace() {
   // so the ref is cleared before the trigger check runs in the same render.
   useEffect(() => {
     hasTriggeredOpening.current = false;
+    setDetailsOpen(false); // t/2490 (Design): the Details panel starts closed for each chat
   }, [activeChat?.id]);
 
   // Auto-trigger opening message

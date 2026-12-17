@@ -387,5 +387,15 @@ describe('ChatWorkspace', () => {
       expect(btn).toHaveAttribute('aria-expanded', 'false');
       expect(panel).not.toHaveClass('chat-session-panel-open');
     });
+
+    it('starts closed again when the active chat changes', async () => {
+      mockChatStoreState = { activeChat: makeChat({ id: 'chat-A' }) };
+      const { rerender } = render(<ChatWorkspace />);
+      await userEvent.click(screen.getByRole('button', { name: 'Details' }));
+      expect(screen.getByRole('button', { name: 'Details' })).toHaveAttribute('aria-expanded', 'true');
+      mockChatStoreState = { activeChat: makeChat({ id: 'chat-B' }) };
+      rerender(<ChatWorkspace />);
+      expect(screen.getByRole('button', { name: 'Details' })).toHaveAttribute('aria-expanded', 'false');
+    });
   });
 });
