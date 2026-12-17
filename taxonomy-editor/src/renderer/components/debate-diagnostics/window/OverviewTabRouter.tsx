@@ -10,6 +10,7 @@ import type { WeightHistoryEntry } from '../../../types/taxonomy';
 import { useTaxonomyStore } from '../../../hooks/useTaxonomyStore';
 import { triggerManualDump } from '../../../lib/flightRecorderInit';
 import { speakerLabel, Highlight } from './helpers';
+import { speakerFilterKey, roleOfFilterKey } from '../speakerRoleLabel';
 import { NoDiagnosticsNote } from './NoDiagnosticsNote';
 import type { OverviewTab, UtilitySnapshot } from './types';
 import { UTILITY_WEIGHTS } from './types';
@@ -807,9 +808,9 @@ function TranscriptSection({
   selectedEntry, setSelectedEntry, setLocalOverride,
 }: TranscriptSectionProps) {
   if (effectiveOverviewTab !== 'transcript') return null;
-  const speakers = Array.from(new Set(debate.transcript.map(e => e.speaker)));
+  const speakers = Array.from(new Set(debate.transcript.map(speakerFilterKey))); // chips in first-appearance order, debate-written entries by role
   const filteredTranscript = transcriptSpeakerFilter
-    ? debate.transcript.map((e, i) => ({ e, i })).filter(({ e }) => e.speaker === transcriptSpeakerFilter)
+    ? debate.transcript.map((e, i) => ({ e, i })).filter(({ e }) => speakerFilterKey(e) === transcriptSpeakerFilter)
     : debate.transcript.map((e, i) => ({ e, i }));
   return (
     <div className="ovr-transcript">
@@ -824,7 +825,7 @@ function TranscriptSection({
           }}
         >All ({debate.transcript.filter(e => e.type === 'statement' || e.type === 'opening').length} stmts / {debate.transcript.length})</button>
         {speakers.map(s => {
-          const count = debate.transcript.filter(e => e.speaker === s).length;
+          const count = debate.transcript.filter(e => speakerFilterKey(e) === s).length;
           const active = transcriptSpeakerFilter === s;
           return (
             <button
@@ -836,7 +837,7 @@ function TranscriptSection({
                 background: active ? 'var(--warning)' : 'transparent',
                 color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
               }}
-            >{speakerLabel(s)} ({count})</button>
+            >{roleOfFilterKey(s) ?? speakerLabel(s)} ({count})</button>
           );
         })}
       </div>
