@@ -46,7 +46,7 @@ export function VerdictNote({ verdict, cards }: { verdict: NonNullable<DebateSou
   );
 }
 
-function SourceRowView({ source, showCamps }: { source: DebateSource; showCamps: boolean }) {
+export function SourceRowView({ source, showCamps }: { source: DebateSource; showCamps: boolean }) {
   const topic = useTopic();
   const [open, setOpen] = useState(false);
   const cardId = useId();

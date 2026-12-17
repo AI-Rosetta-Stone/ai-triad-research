@@ -111,3 +111,17 @@ export function sourcesOfDebate(debate: DebateLike | null | undefined): DebateSo
   const cited = [...rows.values()].sort((a, b) => b.statements - a.statements || a.doc.title.localeCompare(b.doc.title));
   return { cited, offeredTotal: offeredIds.size };
 }
+
+/**
+ * t/2334 (Design t/2334#5, Comp-Linguist t/2334#3): the documents cited by ONE set of statements (the statements where the camps state a dispute), each with the camps that
+ * cited it in THOSE statements and the fact-check verdict of the cards on THOSE statements only (a verdict attaches to a citing statement, never to a crux).
+ * Order is first citation in the transcript, not the number of citing statements: no order may imply weight.
+ */
+export function sourcesOfEntries(debate: DebateLike | null | undefined, entryIds: readonly string[]): DebateSource[] {
+  if (!debate || entryIds.length === 0) return [];
+  const wanted = new Set(entryIds);
+  const rows: Rows = new Map();
+  for (const entry of debate.transcript ?? []) if (wanted.has(entry.id)) collectEntry(rows, debate, entry);
+  attachVerdicts(rows, debate);
+  return [...rows.values()];
+}

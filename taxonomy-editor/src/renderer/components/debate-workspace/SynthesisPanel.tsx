@@ -31,6 +31,8 @@ import { DisputeExtras } from './DisputeExtras';
 import { countOccurrences } from './utils';
 import { CommonGroundMeta } from './CommonGroundMeta';
 import { ResearchPlanBlock } from './ResearchPlanBlock';
+import { CruxSourcesBlock, CruxSourcesToggle, useCruxSources } from './CruxSources';
+import { DisputeEntriesContext, disputeEntryIds } from './disputeEntries';
 import type { ResearchBriefResult } from '@lib/debate/researchBrief';
 import { commonGroundIntro, warnFewCampsOnce } from './commonGroundPoints';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
@@ -452,22 +454,28 @@ function CommonGround({ agreements, id }: { agreements: SynthesisView['agreement
  *  control (caret, id, type, one 44px button); the question and "Debate this question" never move into the closed part. A card
  *  with neither line has a plain label row. A find match inside opens it. */
 /** The crux's buttons: Debate this question, and (t/2442) Research plan with its block under the row. Only an empirical crux with a plan has the second. */
-function CruxActions({ crux, planOpen, onTogglePlan }: { crux: SynthesisView['cruxes'][number]; planOpen: boolean; onTogglePlan: () => void }) {
+type CruxBlock = 'plan' | 'sources' | null;
+
+function CruxActions({ crux, block, onToggleBlock }: { crux: SynthesisView['cruxes'][number]; block: CruxBlock; onToggleBlock: (kind: 'plan' | 'sources') => void }) {
   const planId = useId();
+  const sourcesId = useId();
   const plan = useContext(ResearchPlansContext).get(crux.n);
+  const { sources, publicAudience } = useCruxSources(crux);
   const text = plan?.kind === 'brief' ? plan.text : null;
   return (
     <>
       <div className="syn-crux-actions">
         <DebateThisQuestion text={crux.question} />
-        {text !== null && <button type="button" className="btn btn-ghost btn-xs syn-plan" aria-expanded={planOpen} aria-controls={planOpen ? planId : undefined} onClick={onTogglePlan}>Research plan</button>}
+        {text !== null && <button type="button" className="btn btn-ghost btn-xs syn-plan" aria-expanded={block === 'plan'} aria-controls={block === 'plan' ? planId : undefined} onClick={() => onToggleBlock('plan')}>Research plan</button>}
+        {sources.length > 0 && <CruxSourcesToggle count={sources.length} open={block === 'sources'} controls={sourcesId} onToggle={() => onToggleBlock('sources')} />}
       </div>
-      {text !== null && planOpen && <ResearchPlanBlock id={planId} text={text} />}
+      {text !== null && block === 'plan' && <ResearchPlanBlock id={planId} text={text} />}
+      {sources.length > 0 && block === 'sources' && <CruxSourcesBlock id={sourcesId} sources={sources} publicAudience={publicAudience} />}
     </>
   );
 }
 
-function CruxCard({ crux, open, onToggle, planOpen, onTogglePlan }: { crux: SynthesisView['cruxes'][number]; open: boolean; onToggle: () => void; planOpen: boolean; onTogglePlan: () => void }) {
+function CruxCard({ crux, open, onToggle, block, onToggleBlock }: { crux: SynthesisView['cruxes'][number]; open: boolean; onToggle: () => void; block: CruxBlock; onToggleBlock: (kind: 'plan' | 'sources') => void }) {
   const findOpen = useFindOpen();
   const detailsId = useId();
   const hasDetails = !!(crux.ifYes || crux.ifNo);
@@ -491,7 +499,7 @@ function CruxCard({ crux, open, onToggle, planOpen, onTogglePlan }: { crux: Synt
           {crux.ifNo && <p><strong>If no:</strong> <Hl k={`${crux.n}.no`} text={crux.ifNo} /></p>}
         </div>
       )}
-      <CruxActions crux={crux} planOpen={planOpen} onTogglePlan={onTogglePlan} />
+      <CruxActions crux={crux} block={block} onToggleBlock={onToggleBlock} />
     </div>
   );
 }
@@ -500,14 +508,17 @@ function Cruxes({ cruxes: allCruxes, id }: { cruxes: SynthesisView['cruxes']; id
   const { filter, index } = useContext(DisputeFilterContext);
   const cruxes = filter ? allCruxes.filter(c => index.resolve(c) === filter) : allCruxes;
   const [openDetails, setOpenDetails] = useState<Set<string>>(new Set());
-  const [openPlans, setOpenPlans] = useState<Set<string>>(new Set());
-  const flip = (set: typeof setOpenDetails) => (n: string) => set(prev => {
+  // t/2442, t/2334: at most one block (Research plan, or the cited sources) is open on a crux; opening one closes the other.
+  const [openBlocks, setOpenBlocks] = useState<Readonly<Record<string, 'plan' | 'sources'>>>({});
+  const toggleBlock = (n: string, kind: 'plan' | 'sources') => setOpenBlocks(prev => {
+    const { [n]: current, ...rest } = prev;
+    return current === kind ? rest : { ...rest, [n]: kind };
+  });
+  const toggle = (n: string) => setOpenDetails(prev => {
     const next = new Set(prev);
     if (next.has(n)) next.delete(n); else next.add(n);
     return next;
   });
-  const toggle = flip(setOpenDetails);
-  const togglePlan = flip(setOpenPlans);
   return (
     <section aria-labelledby={id}>
       <SectionHead id={id} sectionKey="cruxes" text="Cruxes" intro="Answer one of these and a position should move." />
@@ -517,8 +528,8 @@ function Cruxes({ cruxes: allCruxes, id }: { cruxes: SynthesisView['cruxes']; id
         tag="div"
         listClass="syn-cruxes"
         showMore={n => `Show ${n} more cruxes`}
-        onShowFewer={() => { setOpenDetails(new Set()); setOpenPlans(new Set()); }}
-        render={c => <CruxCard key={c.n} crux={c} open={openDetails.has(c.n)} onToggle={() => toggle(c.n)} planOpen={openPlans.has(c.n)} onTogglePlan={() => togglePlan(c.n)} />}
+        onShowFewer={() => { setOpenDetails(new Set()); setOpenBlocks({}); }}
+        render={c => <CruxCard key={c.n} crux={c} open={openDetails.has(c.n)} onToggle={() => toggle(c.n)} block={openBlocks[c.n] ?? null} onToggleBlock={kind => toggleBlock(c.n, kind)} />}
       />
     </section>
   );
@@ -822,6 +833,7 @@ export function SynthesisPanelView({ view, debateId, transcript, find = null, on
   const why = whyIn ?? ownWhy;
   const { openDisputes, toggleDispute, setAllDisputes, disputeLinks, disputeFilter } = useSynthesisPanelState(view, find, rootRef);
   const drewOn = useDrewOn(transcript);
+  const disputeEntries = useMemo(() => disputeEntryIds(view.disputes), [view.disputes]);
   const hasBottomLine = !!(view.bottomLine.paragraph || view.strip || view.bottomLine.settle.length);
   return (
     <FindContext.Provider value={find}>
@@ -831,6 +843,7 @@ export function SynthesisPanelView({ view, debateId, transcript, find = null, on
      <DisputeFilterContext.Provider value={disputeFilter}>
      <DrewOnContext.Provider value={drewOn.api}>
      <WhyContext.Provider value={why}>
+     <DisputeEntriesContext.Provider value={disputeEntries}>
      <ResearchPlansContext.Provider value={plans ?? NO_PLANS}>
      <SettleRowsContext.Provider value={view.bottomLine.settleByLayer}>
       <div className="syn-panel" ref={rootRef} data-testid="synthesis-v2">
@@ -845,6 +858,7 @@ export function SynthesisPanelView({ view, debateId, transcript, find = null, on
       {drewOn.drawer}
      </SettleRowsContext.Provider>
      </ResearchPlansContext.Provider>
+     </DisputeEntriesContext.Provider>
      </WhyContext.Provider>
      </DrewOnContext.Provider>
      </DisputeFilterContext.Provider>
