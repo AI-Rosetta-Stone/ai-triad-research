@@ -24,6 +24,7 @@ export function buildStageInput(input: TurnPipelineInput): StagePromptInput {
       input.concessionHint,
     recentTranscript: input.recentTranscript,
     focusPoint: input.focusPoint,
+    leadInNodes: input.leadInNodes,
     addressing: input.addressing,
     phase: input.phase,
     priorMoves: input.priorMoves,

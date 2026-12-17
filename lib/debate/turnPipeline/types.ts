@@ -69,6 +69,8 @@ export interface TurnPipelineInput {
   taxonomyContext: string;
   commitmentContext: string;
   establishedPoints: string;
+  /** t/2342: nodes the plan may target, for the draft's lead-in block; absent unless the `statementLeadIn` option is on. */
+  leadInNodes?: import('../prompts/leadIn.js').LeadInNodes;
   edgeContext: string;
   concessionHint: string;
   recentTranscript: string;

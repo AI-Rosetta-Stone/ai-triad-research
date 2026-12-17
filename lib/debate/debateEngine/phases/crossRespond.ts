@@ -49,6 +49,7 @@ import {
   OVERGEN_TRANSCRIPT_WINDOW_TURNS,
 } from '../../debateConfig.js';
 import { injectPerturbation } from '../perturbation.js';
+import { leadInFields } from '../leadInContext.js';
 import { shouldTriggerDiversityRound, runDiversityRound } from './diversityInjection.js';
 import { runProbingQuestions } from './probingQuestions.js';
 import { updateNarrativeSimilarity } from './narrativeVoicing.js';
@@ -727,6 +728,7 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
     } : {}),
     lastOpponentStatement,
     ...opponentNodeFields(lastOpponentEntry),
+    ...leadInFields(engine),
     strategicHints: strategicHints?.length ? strategicHints : undefined,
     sourceEvidenceIndex: engine.sourceEvidenceIndex,
     docTitles: engine.docTitles as unknown as import('../../evidenceFromSummaries.js').DocTitleMap | undefined,

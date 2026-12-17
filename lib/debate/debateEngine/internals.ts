@@ -106,6 +106,8 @@ export interface DebateConfig {
   salienceBeacon?: boolean;
   /** Enable cross-camp node injection when camp insularity is critical (BEA RUE). Default: false. */
   enableInsularityIntervention?: boolean;
+  /** t/2342: the draft opens with a short sentence saying how it uses each earlier point its plan targets (adopt, refine, dispute), naming the point in words. Off by default. */
+  statementLeadIn?: boolean;
   /** Enable stagnation-gated diversity-injection round (t/1280). Off by default — experiment flag. */
   enableDiversityRound?: boolean;
   /** Exclude greatest-hits (retread) nodes from debate node selection (t/1438). Requires calibration/greatest-hits.json. */

@@ -83,6 +83,8 @@ interface CLIConfig {
   breadthAwareSituationSelection?: boolean;
   /** Moderator voices each camp's story before the openings (h3 experiment). */
   narrativeVoicing?: boolean;
+  /** t/2342: lead-in sentence on a statement that uses an earlier point (adopt/refine/dispute). Off by default. */
+  statementLeadIn?: boolean;
   /**
    * Per-seat POV-tag assignment for the tag pilot (t/3963).
    * Keys are speaker ids (accelerationist / safetyist / skeptic).
@@ -511,6 +513,7 @@ async function main(): Promise<void> {
     excludeGreatestHits: config.excludeGreatestHits,
     breadthAwareSituationSelection: config.breadthAwareSituationSelection,
     narrativeVoicing: config.narrativeVoicing,
+    statementLeadIn: config.statementLeadIn,
     seat_tags: resolvedSeatTags,
   };
 
