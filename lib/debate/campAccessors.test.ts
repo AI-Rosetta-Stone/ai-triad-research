@@ -45,7 +45,13 @@ describe('camp accessors (t/1967)', () => {
   it('a partial legacy double (a camp field missing) lists only the camps it has: never an error, never an invented empty camp', () => {
     const partial = { safetyist: { nodes: S } };
     expect(campEntries(partial as never).map(c => c.key)).toEqual(['safetyist']);
-    expect(allCampNodes({} as never)).toEqual([]);
+  });
+
+  it('a source with NO camps (neither shape, camps undefined, camps empty) throws instead of returning an empty list (PA t/1967#10)', () => {
+    for (const bad of [{}, { camps: undefined }, { camps: {} }, { situations: { nodes: [] } }]) {
+      expect(() => allCampNodes(bad as never)).toThrow(ActionableError);
+      expect(() => campEntries(bad as never)).toThrow(/no camps/);
+    }
   });
 
   it('does not copy the camps: the nodes are the taxonomy\'s own objects', () => {

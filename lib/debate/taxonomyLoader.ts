@@ -92,8 +92,8 @@ export interface LoadedTaxonomy {
 }
 
 /** The camp keys the legacy LoadedTaxonomy shape holds as named fields. LEGACY SHAPE: this constant and the LoadedTaxonomy interface go when the last caller has moved to TopicTaxonomy, which must happen before phase 4 (PA, t/2063#7). */
-const LEGACY_CAMP_KEYS = ['accelerationist', 'safetyist', 'skeptic'] as const;
-type LegacyCampKey = typeof LEGACY_CAMP_KEYS[number];
+export const LEGACY_CAMP_KEYS = ['accelerationist', 'safetyist', 'skeptic'] as const;
+export type LegacyCampKey = typeof LEGACY_CAMP_KEYS[number];
 
 /**
  * A taxonomy loaded for ANY topic (phase 2, t/2063; PA ruling t/2063#5): the same content as LoadedTaxonomy, but the camps are one ordinary enumerable map by camp key, in the
