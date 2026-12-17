@@ -123,6 +123,10 @@
     "max": 21,
     "countOver": 1
   },
+  "src/renderer/components/taxonomy/PovTab.tsx": {
+    "max": 25,
+    "countOver": 1
+  },
   "src/renderer/components/taxonomy/QbafOverlay.tsx": {
     "max": 17,
     "countOver": 1
@@ -142,6 +146,10 @@
   "src/renderer/hooks/useDebateStore/slices/explorationSlice.ts": {
     "max": 21,
     "countOver": 1
+  },
+  "src/renderer/hooks/useDebateStore/slices/sessionSlice.ts": {
+    "max": 43,
+    "countOver": 5
   },
   "src/renderer/hooks/useTaxonomyStore/slices/searchSlice.ts": {
     "max": 19,
@@ -167,7 +175,7 @@
     "max": 21,
     "countOver": 1
   },
-  "src/server/ai/aiBackends.embeddings.ts": {
+  "src/server/ai/aiBackends.ts": {
     "max": 19,
     "countOver": 1
   },
