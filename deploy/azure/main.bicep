@@ -1321,6 +1321,51 @@ resource envStorageProdState 'Microsoft.App/managedEnvironments/storages@2024-03
   dependsOn: [prodStateShare]
 }
 
+// ── Topic file shares (t/2418, t/2178 criterion 7, non-blob half) ──
+// ONE share per environment, created once, nothing per topic: `topics` (prod) and `staging-topics` (staging), 10 GiB
+// quota (billed on used size). Mounted at /mnt/topics in that environment's app ONLY. Per topic the server expects
+// /mnt/topics/<topicId>/data (dataRoot) and /mnt/topics/<topicId>/state (stateRoot); the roots come from SITE_TOPICS,
+// which stays UNSET here (the gate's last act, t/2182). Shares and mounts land empty; the AI topic's roots do not move.
+// Neither app references the other's share or registration (tests/BicepProdStateShareIsolation.Tests.ps1, both
+// directions). Registered with the account key like the other state shares; no script reads the key.
+resource topicsShare 'Microsoft.Storage/storageAccounts/fileServices/shares@2023-05-01' = {
+  name: '${storageAccount.name}/default/topics'
+  properties: { shareQuota: 10 } // GiB
+}
+
+resource stagingTopicsShare 'Microsoft.Storage/storageAccounts/fileServices/shares@2023-05-01' = {
+  name: '${storageAccount.name}/default/staging-topics'
+  properties: { shareQuota: 10 } // GiB
+}
+
+resource envStorageTopics 'Microsoft.App/managedEnvironments/storages@2024-03-01' = {
+  parent: containerAppEnv
+  name: 'topics'
+  properties: {
+    azureFile: {
+      accountName: storageAccount.name
+      accountKey: storageAccount.listKeys().keys[0].value
+      shareName: 'topics'
+      accessMode: 'ReadWrite'
+    }
+  }
+  dependsOn: [topicsShare]
+}
+
+resource envStorageStagingTopics 'Microsoft.App/managedEnvironments/storages@2024-03-01' = {
+  parent: containerAppEnv
+  name: 'staging-topics'
+  properties: {
+    azureFile: {
+      accountName: storageAccount.name
+      accountKey: storageAccount.listKeys().keys[0].value
+      shareName: 'staging-topics'
+      accessMode: 'ReadWrite'
+    }
+  }
+  dependsOn: [stagingTopicsShare]
+}
+
 // Read-only registration of the shared taxonomy-data share.
 // Always provisioned (the read-only registration staging mounts; t/749 retired the parameter that used to switch it).
 // Arm A verification: with staging referencing this, a write to /mnt/shared
@@ -1622,7 +1667,7 @@ resource containerApp 'Microsoft.App/containerApps@2025-01-01' = {
   // 'taxonomy-data' is not listed: that registration is managed outside this template
   // (see "Staging Azure Files" above), so there is no resource here to depend on.
   // tests/BicepProdStateShareIsolation.Tests.ps1 fails if a volume's in-template storage is missing here.
-  dependsOn: [envStorageProdState]
+  dependsOn: [envStorageProdState, envStorageTopics]
   properties: {
     managedEnvironmentId: containerAppEnv.id
     configuration: {
@@ -1726,6 +1771,11 @@ resource containerApp 'Microsoft.App/containerApps@2025-01-01' = {
               volumeName: 'prod-state'
               mountPath: '/mnt/prod-state'
             }
+            // t/2418: the per-topic share (empty until a non-default topic exists). PROD only.
+            {
+              volumeName: 'topics'
+              mountPath: '/mnt/topics'
+            }
           ]
         }
       ]
@@ -1742,6 +1792,12 @@ resource containerApp 'Microsoft.App/containerApps@2025-01-01' = {
           storageType: 'AzureFile'
           // t/624: prod-only. Never reference 'taxonomy-state-prod' from the staging app.
           storageName: 'taxonomy-state-prod'
+        }
+        {
+          // t/2418: prod-only. The staging app never references this storage, and this app never references staging's.
+          name: 'topics'
+          storageType: 'AzureFile'
+          storageName: 'topics'
         }
       ]
       scale: {
@@ -1801,7 +1857,7 @@ resource containerAppStaging 'Microsoft.App/containerApps@2025-01-01' = {
   }
   // storageName strings create no implicit dependency — explicit dependsOn ensures
   // both managed env storage registrations exist before the container app is deployed.
-  dependsOn: [envStorageStagingState, envStorageSharedRO]
+  dependsOn: [envStorageStagingState, envStorageSharedRO, envStorageStagingTopics]
   properties: {
     managedEnvironmentId: containerAppEnv.id
     configuration: {
@@ -1856,6 +1912,11 @@ resource containerAppStaging 'Microsoft.App/containerApps@2025-01-01' = {
               volumeName: 'staging-state'
               mountPath: '/mnt/staging-state'
             }
+            // t/2418: staging's own per-topic share (empty until a non-default topic exists). STAGING only.
+            {
+              volumeName: 'staging-topics'
+              mountPath: '/mnt/topics'
+            }
           ]
         }
       ]
@@ -1885,6 +1946,12 @@ resource containerAppStaging 'Microsoft.App/containerApps@2025-01-01' = {
           name: 'staging-state'
           storageType: 'AzureFile'
           storageName: 'taxonomy-data-staging'
+        }
+        {
+          // t/2418: staging-only. Never reference 'staging-topics' from the prod app, or 'topics' from this one.
+          name: 'staging-topics'
+          storageType: 'AzureFile'
+          storageName: 'staging-topics'
         }
       ]
       scale: {
