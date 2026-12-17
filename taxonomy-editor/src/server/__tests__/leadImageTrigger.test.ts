@@ -6,7 +6,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const logWarn = vi.hoisted(() => vi.fn());
-vi.mock('../logger.js', () => ({ log: { server: { warn: logWarn, info: vi.fn(), error: vi.fn(), debug: vi.fn() } } }));
+const logInfo = vi.hoisted(() => vi.fn());
+vi.mock('../logger.js', () => ({ log: { server: { warn: logWarn, info: logInfo, error: vi.fn(), debug: vi.fn() } } }));
 
 import { createLeadImageTrigger, leadImageFetchOver, savedBodyCarriesSynthesis, type LeadImageTriggerDeps } from '../leadImageTrigger.js';
 
@@ -37,7 +38,7 @@ function rig(over: Partial<LeadImageTriggerDeps> = {}): Rig {
   return { deps, saved, pick, stored, warns };
 }
 
-beforeEach(() => { logWarn.mockClear(); });
+beforeEach(() => { logWarn.mockClear(); logInfo.mockClear(); });
 
 describe('a due pick', () => {
   it('runs in the background, searches for the STORED title, and saves both fields at the stored version', async () => {
@@ -67,6 +68,35 @@ describe('a due pick', () => {
     createLeadImageTrigger(r.deps).after('d1'); await flush();
     expect(storeFor).toHaveBeenCalledWith('d1');
     expect((r.pick.mock.calls[0][0] as { fetch: unknown }).fetch).toBe(fetch);
+  });
+});
+
+describe('one log line per finished pick (t/2287 b)', () => {
+  const finished = () => logInfo.mock.calls.filter((c) => c[1] === 'Lead image: pick finished');
+
+  it('a stored pick logs its outcome, winning step and searches, and nothing that identifies the debate', async () => {
+    const r = rig(); r.pick.mockResolvedValue({ lead_image: IMAGE, attempt: { at: 't', outcome: 'stored', query: 'SECRET QUERY' }, step: 'two-terms', searches: 2 } as never);
+    createLeadImageTrigger(r.deps).after('d1'); await flush();
+    expect(finished()).toHaveLength(1);
+    expect(finished()[0][0]).toEqual({ component: 'lead-image', outcome: 'stored', step: 'two-terms', searches: 2 });
+    expect(JSON.stringify(finished())).not.toMatch(/SECRET QUERY|STORED TITLE|d1/);
+  });
+
+  it('a pick that reached the phrase call also logs the outcome and reason of that call', async () => {
+    const r = rig(); r.pick.mockResolvedValue({ attempt: { at: 't', outcome: 'no-match' }, searches: 3, phraseCall: { outcome: 'no-usable-phrase', reason: 'capital', phrases: ['SECRET PHRASE'] } } as never);
+    createLeadImageTrigger(r.deps).after('d1'); await flush();
+    expect(finished()[0][0]).toEqual({ component: 'lead-image', outcome: 'no-match', searches: 3, phraseOutcome: 'no-usable-phrase', phraseReason: 'capital' });
+    expect(JSON.stringify(finished())).not.toContain('SECRET PHRASE');
+  });
+
+  it('a pick with no step or counts logs only its outcome, and a pick that is not due logs nothing', async () => {
+    const r = rig(); r.pick.mockResolvedValue(FAILED_RESULT);
+    createLeadImageTrigger(r.deps).after('d1'); await flush();
+    expect(finished()[0][0]).toEqual({ component: 'lead-image', outcome: 'fetch-failed' });
+    logInfo.mockClear();
+    const r2 = rig({ loadStored: async () => dueDebate({ lead_image_attempt: { outcome: 'stored' } }) as never });
+    createLeadImageTrigger(r2.deps).after('d1'); await flush();
+    expect(finished()).toHaveLength(0);
   });
 });
 
@@ -306,11 +336,15 @@ describe('leadImageFetchOver', () => {
   it('an http redirect hop is refused by the guarded fetch and the refusal comes back as a failure with its reason (no bytes)', async () => {
     const binary = vi.fn(async () => ({ ok: false as const, reason: 'protocol-not-allowed', status: 301 }));
     const got = await leadImageFetchOver(binary as never)('https://api.openverse.org/x', { maxBytes: 1, timeoutMs: 1, httpsOnly: true, allowedPorts: [443], maxRedirects: 3 } as never);
-    expect(got).toEqual({ ok: false, reason: 'protocol-not-allowed' });
+    expect(got).toEqual({ ok: false, reason: 'protocol-not-allowed', status: 301 });
   });
 
-  it('a failure keeps its reason and drops its status', async () => {
-    const binary = vi.fn(async () => ({ ok: false as const, reason: 'ssrf-blocked', status: 403 }));
-    expect(await leadImageFetchOver(binary as never)('https://x', { maxBytes: 1, timeoutMs: 1 })).toEqual({ ok: false, reason: 'ssrf-blocked' });
+  it('a failure keeps its reason and its HTTP status, and nothing else the guarded fetch returned (t/2412)', async () => {
+    const binary = vi.fn(async () => ({ ok: false as const, reason: 'http-error', status: 403, url: 'https://x/secret?k=1', body: 'SECRET' }));
+    expect(await leadImageFetchOver(binary as never)('https://x', { maxBytes: 1, timeoutMs: 1 })).toEqual({ ok: false, reason: 'http-error', status: 403 });
+  });
+  it('a failure with no status carries none (a reason alone, as before)', async () => {
+    const binary = vi.fn(async () => ({ ok: false as const, reason: 'timeout' }));
+    expect(await leadImageFetchOver(binary as never)('https://x', { maxBytes: 1, timeoutMs: 1 })).toEqual({ ok: false, reason: 'timeout' });
   });
 });

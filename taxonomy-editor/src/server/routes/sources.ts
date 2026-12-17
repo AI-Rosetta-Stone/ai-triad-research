@@ -212,6 +212,27 @@ export function registerSourcesRoutes(r: Router, _ctx: ServerCtx): void {
     json(res, await fileIO.discoverSources());
   });
 
+  // t/2400 (DebateWorkspace, t/2384 item 3): the card of ONE source document for a debate Sources row that has a document id and no taxonomy node.
+  // Public metadata only (title, authors, date, url, type, one-liner: what /api/node-source-index/:nodeId already serves anonymously; PI t/574#13 keeps
+  // source metadata anonymous), never a path or text. A duplicate_of copy answers with its canonical document's card (`id` is the canonical id). An unknown,
+  // unreadable or path-shaped id is { available: false }, never an error: the panel shows a row without a card.
+  get('/api/source-card/:docId', async (req, res) => {
+    const docId = param(req, 'docId', '/api/source-card/:docId');
+    try {
+      const card = await fileIO.loadSourceCard(docId);
+      json(res, card === null ? { available: false } : { available: true, ...card });
+    } catch (err) {
+      const unsafe = (err as { statusCode?: unknown } | null)?.statusCode === 400;
+      if (!unsafe) {
+        getGlobalRecorder()?.record({
+          type: 'system.error', component: 'source-card', level: 'warn', message: 'Source card could not be read; answered unavailable',
+          error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+        });
+      }
+      json(res, { available: false });
+    }
+  });
+
   get('/api/summaries/:docId', async (req, res) => {
     const docId = param(req, 'docId', '/api/summaries/:docId');
     const data = await fileIO.loadSummary(docId);
