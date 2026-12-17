@@ -17,7 +17,10 @@ import { join, resolve, relative, sep } from 'path';
 
 const RENDERER = resolve(__dirname, '..');
 const HELPER = /^\s*(?:pageAddress|siteAddress|absolutePageAddress|historyAddress|wsAddress)\(/;
-const ADDRESS_LITERAL = /['"`]\/(?:(?:api|ws|\.auth|share|inquiries|community)\/|login\b)/;
+const ADDRESS_LITERAL = /['"`]\/(?:(?:api|ws|share|inquiries|community)\/|\.auth\/(?!login\/|logout)|login\b)/;
+/** t/2177 S3-1 (PA p/494#43): the hosting platform's Easy Auth addresses are at the ROOT, never prefixed: a literal of one is fine as it stands, and one passed THROUGH the helper fails. `/.auth/anonymous` is ours and goes through the helper. */
+const PLATFORM_AUTH = /^\s*['"`]\/\.auth\/(?:login\/|logout)/;
+const HELPER_ON_PLATFORM_AUTH = /^\s*(?:pageAddress|siteAddress|absolutePageAddress|historyAddress|wsAddress)\(\s*['"`]\/\.auth\/(?:login\/|logout)/;
 
 /** `file :: the first argument's text (trimmed, up to 60 chars)` -> why it is not built by the helper. */
 const ALLOWED: Record<string, string> = {
@@ -96,7 +99,7 @@ export function sinkCalls(src: string): Call[] {
 /** The `href=` attributes and `location.href =` assignments that hold an address literal directly (the helper form `href={pageAddress(...)}` does not match). */
 export function bareAddressAttributes(src: string): string[] {
   const out: string[] = [];
-  for (const m of src.matchAll(/(?:href|src|action|poster)=\{?\s*['"`]\/(?:(?:api|ws|\.auth|share|inquiries|community)\/|login\b)[^\s>}]{0,40}/g)) out.push(m[0]);
+  for (const m of src.matchAll(/(?:href|src|action|poster)=\{?\s*['"`]\/(?:(?:api|ws|share|inquiries|community)\/|\.auth\/(?!login\/|logout)|login\b)[^\s>}]{0,40}/g)) out.push(m[0]);
   for (const m of src.matchAll(/location\.href\s*=\s*[^;\n]{0,80}/g)) if (ADDRESS_LITERAL.test(m[0]) && !/=\s*(?:pageAddress|siteAddress)\(/.test(m[0])) out.push(m[0]);
   return out;
 }
@@ -113,7 +116,8 @@ function scan(): { address: string[]; header: string[]; used: Set<string>; sinks
       const label = call.kind === 'new WebSocket' || call.kind === 'new EventSource' ? `${call.kind} ${call.first}` : call.first;
       const k = key(rel, label);
       const blankWindow = call.kind === 'window.open' && /^(?:''|""|'about:blank')$/.test(call.first); // a new empty window, not an address
-      const ok = blankWindow || HELPER.test(call.first) || ((call.kind === 'window.open' || call.kind === 'loadDocument') && /\b(?:absolutePageAddress|pageAddress)\(/.test(call.first)) || call.kind === 'caches.open' && ALLOWED[`${rel} :: caches.open`] !== undefined;
+      if (HELPER_ON_PLATFORM_AUTH.test(call.first)) address.push(`${rel}: ${call.kind}(${call.first.slice(0, 60)}) puts a platform address (/.auth/login, /.auth/logout) through the helper`);
+      const ok = blankWindow || PLATFORM_AUTH.test(call.first) || HELPER.test(call.first) || ((call.kind === 'window.open' || call.kind === 'loadDocument') && /\b(?:absolutePageAddress|pageAddress)\(/.test(call.first)) || call.kind === 'caches.open' && ALLOWED[`${rel} :: caches.open`] !== undefined;
       if (!ok) {
         if (ALLOWED[k] !== undefined) used.add(k);
         else if (call.kind === 'caches.open') address.push(`${rel}: caches.open (unlisted)`);
@@ -217,6 +221,15 @@ describe('the scanner itself', () => {
     expect(bareAddressAttributes('<a href="/login">a</a>')).toHaveLength(1);
     expect(bareAddressAttributes("<a href={pageAddress('/share/oped/x')}>a</a>")).toEqual([]);
     expect(bareAddressAttributes('window.location.href = `/community/draft/${id}`;')).toHaveLength(1);
+  });
+
+  it('the platform\'s Easy Auth addresses stay at the root: a literal is fine, the helper on one fails, /.auth/anonymous is ours (t/2177 S3-1)', () => {
+    expect(bareAddressAttributes('<a href="/.auth/login/github">x</a>')).toEqual([]);
+    expect(bareAddressAttributes('window.location.href = `/.auth/logout`;')).toEqual([]);
+    expect(bareAddressAttributes('<a href="/.auth/anonymous">x</a>')).toHaveLength(1);
+    expect(PLATFORM_AUTH.test("'/.auth/login/google'")).toBe(true);
+    expect(HELPER_ON_PLATFORM_AUTH.test("pageAddress('/.auth/login/github')")).toBe(true);
+    expect(HELPER_ON_PLATFORM_AUTH.test("pageAddress('/.auth/anonymous')")).toBe(false);
   });
 
   it('assertion B fires on a bare /api fetch', () => {

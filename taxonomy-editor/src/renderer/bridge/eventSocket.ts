@@ -37,6 +37,8 @@ export interface EventBusDeps {
   /** WebSocket.OPEN and WebSocket.CONNECTING (1 and 0), injected so tests need no global WebSocket. */
   OPEN: number;
   CONNECTING: number;
+  /** t/2177 S3-1 (PA p/494#43): the topic this page belongs to (null: the unprefixed address). A message that names ANOTHER topic is dropped with one WARN; a message with no topic is delivered (tolerant until the server tags every message, K5 t/2164#11). */
+  pageTopic?: () => string | null;
 }
 
 /** The recorder entry for a bridge event; the record() call itself stays literal at each catch (ADR-003). */
@@ -49,6 +51,7 @@ function entry(level: 'debug' | 'warn' | 'error', message: string, err?: unknown
 
 export function createEventBus(deps: EventBusDeps) {
   const listeners = new Map<string, Set<EventCallback>>();
+  const droppedTopics = new Set<string>(); // one WARN per foreign topic, not one per message
   let ws: EventSocketLike | null = null;
   let starting = false;
   let reconnectAttempts = 0;
@@ -77,7 +80,12 @@ export function createEventBus(deps: EventBusDeps) {
 
     socket.onmessage = (event) => {
       try {
-        const msg = JSON.parse(String(event.data)) as { type: string; data: unknown };
+        const msg = JSON.parse(String(event.data)) as { type: string; data: unknown; topic?: unknown };
+        const mine = deps.pageTopic?.() ?? null;
+        if (mine !== null && typeof msg.topic === 'string' && msg.topic !== mine) {
+          if (!droppedTopics.has(msg.topic)) { droppedTopics.add(msg.topic); getGlobalRecorder()?.record(entry('warn', `Dropped a ${msg.type} event of topic ${msg.topic.slice(0, 40)} on a page of topic ${mine}`)); }
+          return;
+        }
         const set = listeners.get(msg.type);
         if (set) for (const cb of set) cb(msg.data);
       } catch (err) {

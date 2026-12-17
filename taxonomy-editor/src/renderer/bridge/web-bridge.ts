@@ -24,7 +24,7 @@ import { resilientFetch, categorizeEndpoint, registerConnectionPoolProvider, typ
 import { nextStepsForStatus } from './httpErrorSteps'; import { computeEmbeddingsChunked } from './embeddingsBatch';
 import { runChatStream, chatStreamBus } from './chatStream';
 import { checkAnonymousSessionForModelSelection } from './anonymousSessionCheck'; import { withClientBuild } from './clientBuild';
-import { absolutePageAddress, pageAddress, wsAddress } from '../lib/siteAddress'; // t/678
+import { absolutePageAddress, pageAddress, pageTopic, wsAddress } from '../lib/siteAddress'; // t/678
 import { runOpEdCreate, cancelActiveOpEdRun, opedProgressBus } from './opedStream';
 import { readByokKeys, maskByokKey } from './byokKeys'; import { anonMintOutcome, anonSessionUnavailableResponse, type AnonMintOutcome } from './anonSession'; // t/467
 import { pickBrowserDocument, extractDocumentText } from './webDocumentUpload'; import { snapshotOrSignIn } from './sourceAccess'; // t/276, t/678
@@ -602,6 +602,7 @@ const eventBus = createEventBus({
   clearTimer: (t) => clearTimeout(t),
   OPEN: WebSocket.OPEN,
   CONNECTING: WebSocket.CONNECTING,
+  pageTopic, // t/2177 S3-1: a message of another topic is dropped
 });
 const addEventListener = eventBus.addEventListener;
 
