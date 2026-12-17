@@ -176,6 +176,27 @@ describe('INodeRow', () => {
     expect(screen.getByText('AI development should be regulated')).toBeInTheDocument();
   });
 
+  it("a node extracted from a debate-written ('system') entry says Moderator in its tooltip, never System (t/2463)", async () => {
+    const INodeRow = await getINodeRow();
+    const node = makeNode({ speaker: 'system' as never });
+    const { container } = render(
+      <INodeRow
+        node={node}
+        attacks={[]}
+        supports={[]}
+        allNodes={[node]}
+        allEdges={[]}
+        isSource={false}
+        strengthMap={new Map()}
+        onUpdateSubScore={vi.fn()}
+        statementId="S2"
+      />,
+    );
+    const tip = [...container.querySelectorAll('[title]')].map(e => e.getAttribute('title')).find(t => t?.includes('Claim extracted from debate turn S2'));
+    expect(tip).toContain('by Moderator');
+    expect(tip).not.toContain('System');
+  });
+
   it('renders claim text when expanded', async () => {
     const INodeRow = await getINodeRow();
     render(

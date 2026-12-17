@@ -127,6 +127,14 @@ describe('EntryDetail in a plain div host', () => {
     expect(active?.textContent).toMatch(/^(Claims|Taxonomy Refs)/);
   });
 
+  it('the entry header names a debate-written entry by its role: Rapporteur for a synthesis, never System (t/2463)', async () => {
+    const d = bare();
+    d.transcript = [{ id: 'y1', timestamp: T, type: 'synthesis', speaker: 'system', content: 'Summary text', taxonomy_refs: [] }] as unknown as DebateSession['transcript'];
+    const { container } = await mount(<EntryDetail debate={d} entryId="y1" host="workspace" hosted={false} />);
+    expect(container.querySelector('.edr-speaker')?.textContent).toBe('Rapporteur');
+    expect(container.textContent).not.toContain('System');
+  });
+
   it('desktop: the same entry still shows the proxied moderator trace (the hosted rule is not global)', async () => {
     const { container } = await mount(<EntryDetail debate={systemWithTrace()} entryId="s1" host="workspace" hosted={false} />);
     expect(container.textContent).toContain('Moderator Deliberation');
@@ -190,6 +198,17 @@ describe('entryLabel and isEntryTab', () => {
     expect(entryLabel(bare(), 'e1')).toBe('S1 · Accelerationist');
     expect(entryLabel(bare(), 'e3')).toBe('S3 · Skeptic');
     expect(entryLabel(bare(), 'zz')).toBeNull();
+  });
+
+  it('a debate-written entry is labelled by its role, never System (t/2463)', () => {
+    const d = bare();
+    d.transcript = [
+      { id: 's1', timestamp: T, type: 'system', speaker: 'system', content: '', taxonomy_refs: [] },
+      { id: 's2', timestamp: T, type: 'synthesis', speaker: 'system', content: '', taxonomy_refs: [] },
+      { id: 's3', timestamp: T, type: 'fact-check', speaker: 'system', content: '', taxonomy_refs: [] },
+      { id: 's4', timestamp: T, type: 'statement', speaker: 'moderator', content: '', taxonomy_refs: [] },
+    ] as unknown as DebateSession['transcript'];
+    expect(['s1', 's2', 's3', 's4'].map(id => entryLabel(d, id))).toEqual(['S1 · Moderator', 'S2 · Rapporteur', 'S3 · Fact-checker', 'S4 · Moderator']);
   });
   it('isEntryTab accepts the 13 tabs and nothing else', () => {
     expect(ENTRY_TABS.every(isEntryTab)).toBe(true);

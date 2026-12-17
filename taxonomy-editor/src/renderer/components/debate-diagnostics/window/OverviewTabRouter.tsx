@@ -296,8 +296,8 @@ function computeVocabularyData(transcript: DebateSession['transcript']) {
     const meta = e.metadata as Record<string, unknown> | undefined;
     const res = meta?.vocabulary_resolutions as { colloquial: string; canonical: string; confidence: string }[] | undefined;
     const amb = meta?.vocabulary_ambiguities as { colloquial: string }[] | undefined;
-    if (res) for (const r of res) allResolved.push({ ...r, speaker: speakerLabel(e.speaker) });
-    if (amb) for (const a of amb) allAmbiguous.push({ colloquial: a.colloquial, speaker: speakerLabel(e.speaker) });
+    if (res) for (const r of res) allResolved.push({ ...r, speaker: speakerLabel(e.speaker, e.type) });
+    if (amb) for (const a of amb) allAmbiguous.push({ colloquial: a.colloquial, speaker: speakerLabel(e.speaker, e.type) });
   }
   // Group by colloquial term -> canonical form(s) with speakers
   const grouped = new Map<string, { canonical: string; confidence: string; speakers: Set<string>; count: number }>();
@@ -764,7 +764,7 @@ function TranscriptRow({ e, i, debate, selectedEntry, setSelectedEntry, setLocal
     <div
       role="button"
       tabIndex={0}
-      aria-label={`${stmtId}, ${speakerLabel(e.speaker)}, open details`}
+      aria-label={`${stmtId}, ${speakerLabel(e.speaker, e.type)}, open details`}
       aria-describedby={modT ? `${excerptId} ${modId}` : excerptId}
       onClick={() => select()}
       onKeyDown={rowKeyHandler(select)}
@@ -783,7 +783,7 @@ function TranscriptRow({ e, i, debate, selectedEntry, setSelectedEntry, setLocal
           }}
         >{pipelineError && <span className="ovr-mr-3">●</span>}{stmtId}</span>
         <span id={excerptId} className="ovr-stmt-content">
-          <strong>{speakerLabel(e.speaker)}</strong> [{e.type}] <Highlight text={e.content.slice(0, 80)} />...
+          <strong>{speakerLabel(e.speaker, e.type)}</strong> [{e.type}] <Highlight text={e.content.slice(0, 80)} />...
         </span>
         {hasStages && <span title="4-stage pipeline" className="ovr-pipeline-badge">B/P/D/C</span>}
       </div>

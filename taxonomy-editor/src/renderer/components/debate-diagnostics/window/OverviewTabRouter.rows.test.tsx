@@ -84,6 +84,16 @@ describe('Transcript rows are keyboard controls', () => {
   });
 });
 
+describe('a debate-written row is named by its role (t/2463)', () => {
+  it('a system synthesis row reads Rapporteur in its name and text, never System', () => {
+    const d = { ...debate, transcript: [{ id: 'y1', timestamp: T, type: 'synthesis', speaker: 'system', content: 'Summary text', taxonomy_refs: [] }, debate.transcript[0]] } as unknown as DebateSession;
+    const { container } = mount(vi.fn(), noop, d);
+    expect(screen.getByRole('button', { name: 'S1, Rapporteur, open details' })).toBeTruthy();
+    expect(container.querySelector('.ovr-stmt-content strong')?.textContent).toBe('Rapporteur');
+    expect(container.textContent).not.toContain('System');
+  });
+});
+
 describe('row description and key handling', () => {
   const withMod = {
     ...debate,
