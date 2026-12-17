@@ -11,6 +11,7 @@
  * public surface and the `server/fileIO.ts → …` diagnostic locations are unchanged.
  */
 
+import { chatTitleFields, type ChatTitleFields } from './chatSummaryTitle.js';
 import path from 'path';
 import { resolveDataPath } from '../config.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
@@ -911,7 +912,7 @@ export async function listChatSessions(): Promise<unknown[]> {
   const backend = getUserContentBackend();
   const dir = getChatsDir();
   const files = (await backend.listDirectory(dir)).filter(f => f.startsWith('chat-') && f.endsWith('.json'));
-  const summaries: { id: string; title: string; created_at: string; updated_at: string; mode: string; pover: string }[] = [];
+  const summaries: ({ id: string; title: string; created_at: string; updated_at: string; mode: string; pover: string } & ChatTitleFields)[] = [];
   for (const f of files) {
     try {
       const raw = await backend.readFile(path.join(dir, f));
@@ -924,6 +925,7 @@ export async function listChatSessions(): Promise<unknown[]> {
         updated_at: parsed.updated_at || parsed.created_at || '',
         mode: parsed.mode || '',
         pover: parsed.pover || '',
+        ...chatTitleFields(parsed),
       });
     } catch { /* telemetry — silent by design;  skip */ }
   }
