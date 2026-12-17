@@ -351,6 +351,6 @@ Describe 'Invoke-ContainerEnvSnapshot.ps1 (shim, az mocked)' {
         $late = Get-ContainerEnvDiffVerdict -Before (Snap $before) -After (Snap $after) -ExpectedChanges $cfg -Now ([datetime]::new(2026, 12, 24, 0, 0, 0, [System.DateTimeKind]::Utc))
         @($late.Undeclared | ForEach-Object { $_.Name } | Sort-Object) | Should -Be @($names | Sort-Object)
         # no raw value reached the verdict
-        ($v | ConvertTo-Json -Depth 6) | Should -Not -Match 'owner/sources-constant'
+        ($v | ConvertTo-Json -Depth 6) | Should -Not -Match 'owner/sources-constant|111111|222222|secret-name-x'
     }
 }
