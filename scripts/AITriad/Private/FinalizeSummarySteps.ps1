@@ -591,6 +591,17 @@ function Test-CampBridgeDocSubjectSentence {
     return [regex]::IsMatch($Sentence, $script:CampBridgeOpposeDocSubject, [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
 }
 
+function Test-CampBridgeDocAssertionSentence {
+    <#
+    .SYNOPSIS
+        True when a sentence has the document as its grammatical subject (document, author(s), report, paper, text, article, study, essay, piece; optional "The") and does not say "implicit" (t/2407).
+        A key point's clean sentences of this kind are what justify TRIMMING a camp-voice sentence off an opposing point instead of dropping the whole point.
+    #>
+    param([string]$Sentence)
+    if ($Sentence -match '(?i)\bimplicit') { return $false }
+    return [regex]::IsMatch($Sentence, '(?i)^\s*(the\s+)?(document|author|authors|report|paper|text|article|study|essay|piece)\b')
+}
+
 function Split-CampBridgeSentence {
     <#
     .SYNOPSIS
@@ -656,7 +667,7 @@ function Get-CampBridgeVerdict {
     foreach ($S in $Sentences) {
         $Hit = Get-CampBridgeSentenceMatch -Sentence $S -Opposing $Opposing
         if ($Hit) { $Hits += $S; if (-not $First) { $First = $Hit } } else { $Clean += $S }
-        if ($Opposing -and (Test-CampBridgeDocSubjectSentence -Sentence $S)) { $HasDocSubject = $true }
+        if ($Opposing -and ((Test-CampBridgeDocSubjectSentence -Sentence $S) -or ((-not $Hit) -and (Test-CampBridgeDocAssertionSentence -Sentence $S)))) { $HasDocSubject = $true }
     }
     if ($Hits.Count -eq 0) { return [pscustomobject]@{ Action = 'Keep'; Match = $null; Text = $Text } }
     if ($Opposing -and $HasDocSubject -and $Clean.Count -gt 0) {
