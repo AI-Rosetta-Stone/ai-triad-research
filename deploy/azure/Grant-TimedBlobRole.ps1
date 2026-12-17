@@ -45,11 +45,13 @@ function Invoke-GrantAz {
 }
 
 function Get-RowsAtScope {
-    # Returns the number of assignments for the signed-in user AT the container scope, or $null when it cannot be read.
-    param([string] $Scope, [string] $UserId, [string] $ContainerName)
-    $r = Invoke-GrantAz @('role', 'assignment', 'list', '--assignee', $UserId, '--scope', $Scope, '--query', '[].scope', '-o', 'tsv')
+    # Returns the number of assignments of THIS ROLE for the signed-in user AT the container scope, or $null when it cannot be read.
+    # Counting by role matters: the sign-in holds a standing Reader on some staging containers (D-34), which must not keep the
+    # removal loop spinning (found in the first staging rehearsal, 2026-12-17).
+    param([string] $Scope, [string] $UserId, [string] $ContainerName, [string] $RoleName)
+    $r = Invoke-GrantAz @('role', 'assignment', 'list', '--assignee', $UserId, '--scope', $Scope, '--query', '[].[roleDefinitionName,scope]', '-o', 'tsv')
     if ($r.ExitCode -ne 0) { return $null }
-    return @($r.Out | Where-Object { $_ -and $_ -like "*/containers/$ContainerName" }).Count
+    return @($r.Out | Where-Object { $_ -and $_ -like "$RoleName*/containers/$ContainerName" }).Count
 }
 
 function Remove-GrantUntilGone {
@@ -59,7 +61,7 @@ function Remove-GrantUntilGone {
     while ($true) {
         $attempt++
         $null = Invoke-GrantAz @('role', 'assignment', 'delete', '--assignee', $UserId, '--role', $RoleName, '--scope', $Scope)
-        $n = Get-RowsAtScope -Scope $Scope -UserId $UserId -ContainerName $ContainerName
+        $n = Get-RowsAtScope -Scope $Scope -UserId $UserId -ContainerName $ContainerName -RoleName $RoleName
         Write-Host ("REMOVE attempt {0} {1:HH:mm:ss} rows at scope: {2}" -f $attempt, (Get-Date), $(if ($null -eq $n) { 'unknown' } else { $n }))
         if ($n -eq 0) { return $attempt }
         if ($MaxAttempts -gt 0 -and $attempt -ge $MaxAttempts) { throw "grant still present or unreadable after $attempt attempts" }
@@ -107,7 +109,7 @@ if ($MyInvocation.InvocationName -ne '.') {
     $scope = "/subscriptions/$sub/resourceGroups/$ResourceGroup/providers/Microsoft.Storage/storageAccounts/$Account/blobServices/default/containers/$Container"
     if ($StopFile -and (Test-Path -LiteralPath $StopFile)) { Remove-Item -LiteralPath $StopFile -Force }
     $before = @((Invoke-GrantAz @('role', 'assignment', 'list', '--assignee', $me, '--all', '--query', '[].name', '-o', 'tsv')).Out | Where-Object { $_ }).Count
-    Write-Host "BEFORE total roles: $before rows at scope: $(Get-RowsAtScope -Scope $scope -UserId $me -ContainerName $Container)"
+    Write-Host "BEFORE total roles: $before rows of this role at scope: $(Get-RowsAtScope -Scope $scope -UserId $me -ContainerName $Container -RoleName $Role)"
     $made = $false
     try {
         $made = $true   # before the create: a create that errors after it exists must still be removed

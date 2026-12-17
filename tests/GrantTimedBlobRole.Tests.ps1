@@ -20,7 +20,7 @@ Describe 'Grant-TimedBlobRole.ps1' {
                 param([string[]] $AzArgs)
                 if ($AzArgs[2] -eq 'delete') { $script:calls++; return [pscustomobject]@{ ExitCode = $(if ($script:calls -lt 3) { 1 } else { 0 }); Out = @() } }
                 # the list read-back: the assignment is still there until the third delete worked
-                return [pscustomobject]@{ ExitCode = 0; Out = $(if ($script:calls -lt 3) { @("$($script:Scope)") } else { @() }) }
+                return [pscustomobject]@{ ExitCode = 0; Out = $(if ($script:calls -lt 3) { @("Storage Blob Data Reader`t$($script:Scope)") } else { @() }) }
             }
             $attempts = Remove-GrantUntilGone -Scope $script:Scope -UserId u -RoleName 'Storage Blob Data Reader' -ContainerName community -Sleep $script:NoSleep -MaxAttempts 10 6>$null
             $attempts | Should -Be 3
@@ -38,11 +38,21 @@ Describe 'Grant-TimedBlobRole.ps1' {
             (Remove-GrantUntilGone -Scope $script:Scope -UserId u -RoleName 'Storage Blob Data Reader' -ContainerName community -Sleep $script:NoSleep -MaxAttempts 10 6>$null) | Should -Be 3
         }
 
+        It 'a STANDING assignment of another role at the same scope does not keep the loop spinning (staging rehearsal, 2026-12-17)' {
+            function Invoke-GrantAz {
+                param([string[]] $AzArgs)
+                if ($AzArgs[2] -eq 'delete') { return [pscustomobject]@{ ExitCode = 0; Out = @() } }
+                # the Contributor is gone; the sign-in's standing Reader on the same container is still listed
+                return [pscustomobject]@{ ExitCode = 0; Out = @("Storage Blob Data Reader`t$($script:Scope)") }
+            }
+            (Remove-GrantUntilGone -Scope $script:Scope -UserId u -RoleName 'Storage Blob Data Contributor' -ContainerName community -Sleep $script:NoSleep -MaxAttempts 3 6>$null) | Should -Be 1
+        }
+
         It 'never reports success while the assignment stays: it throws after MaxAttempts' {
             function Invoke-GrantAz {
                 param([string[]] $AzArgs)
                 if ($AzArgs[2] -eq 'delete') { return [pscustomobject]@{ ExitCode = 1; Out = @() } }
-                return [pscustomobject]@{ ExitCode = 0; Out = @("$($script:Scope)") }
+                return [pscustomobject]@{ ExitCode = 0; Out = @("Storage Blob Data Reader`t$($script:Scope)") }
             }
             { Remove-GrantUntilGone -Scope $script:Scope -UserId u -RoleName 'Storage Blob Data Reader' -ContainerName community -Sleep $script:NoSleep -MaxAttempts 3 6>$null } | Should -Throw '*still present or unreadable*'
         }
