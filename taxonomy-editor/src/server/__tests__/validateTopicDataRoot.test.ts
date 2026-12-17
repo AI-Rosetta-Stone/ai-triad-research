@@ -10,7 +10,7 @@ import type { SiteTopic } from '../../../../lib/topic/siteTopics.js';
 
 let tmp: string;
 const topic = (id: string, dataRoot: string, over: Partial<SiteTopic> = {}): SiteTopic =>
-  ({ id, dataRoot, stateRoot: path.join(tmp, 'state-' + id), anonymousReading: false, embeddings: 'required', ...over }) as SiteTopic;
+  ({ id, dataRoot, stateRoot: path.join(tmp, 'state-' + id), anonymousReading: false, derived: 'required', ...over }) as SiteTopic;
 
 function populate(root: string, files = ['entities.json', 'organizations.json', 'organization_edges.json']) {
   const tax = path.join(root, loadDataConfig().taxonomy_dir);

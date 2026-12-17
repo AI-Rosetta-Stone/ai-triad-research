@@ -61,7 +61,6 @@ import { GroundingNotice, groundingOf, type GroundingKind } from './GroundingNot
 import { StatementSteelmans } from '../shared/Steelman';
 import { useCanEditDebate, useEditScope } from './useCanEditDebate';
 import { useDiagnoseEntry } from './useDiagnoseEntry';
-import { api } from '@bridge';
 import { anLabel } from './anLabel';
 import { ConcludingSections } from './SynthesisSections';
 import { rowClickToggles } from './rowToggle';
@@ -73,9 +72,6 @@ const SafeLink = ({ node: _, ...props }: AnchorHTMLAttributes<HTMLAnchorElement>
     : <a {...props} target="_blank" rel="noopener noreferrer" />
 );
 
-
-/** Taxonomy Vocabulary System spec — linked from the TERMS meta-view header (t/2471). */
-const VOCAB_SPEC_URL = 'https://github.com/AI-Rosetta-Stone/ai-triad-research/blob/main/docs/taxonomy-vocabulary-system-spec.md';
 
 const DISCREPANCY_DIMENSION_LABEL: Record<FactDiscrepancy['dimension'], string> = {
   magnitude: 'Magnitude', temporal: 'Timing', attribution: 'Attribution', scope: 'Scope', existence: 'Existence',
@@ -587,10 +583,6 @@ function MetaModeLabel({ entryId, displayedTier, hasVocab, setEntryDisplayTier, 
       {showWhyTabs
         ? <WhyTabs activeTier={activeWhyTab} hasVocab={hasVocab} lineageCount={lineageCount} onSelect={(t) => setEntryDisplayTier(entryId, t)} controlsId={`debate-statement-body-${entryId}`} />
         : TIER_LABELS[displayedTier]?.toUpperCase()}
-      {displayedTier === 'terms' && showWhyTabs && hasVocab && (
-        <a href="#" className="debate-meta-mode-spec-link" title="Open the Taxonomy Vocabulary System spec"
-          onClick={(e) => { e.preventDefault(); void api.openExternal(VOCAB_SPEC_URL); }}>🔖 spec</a>
-      )}
     </div>
   );
 }

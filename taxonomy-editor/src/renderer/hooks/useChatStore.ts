@@ -8,6 +8,7 @@ import type {
   ChatMode,
   ChatEntry,
 } from '../types/chat';
+import { CHAT_MODE_INFO, MODE_CHANGE_KIND } from '../types/chat';
 import type { SpeakerId, TaxonomyRef } from '../types/debate';
 import type { PovNode, CrossCuttingNode as SituationNode } from '../types/taxonomy';
 import { useTaxonomyStore, getStoredModel } from './useTaxonomyStore';
@@ -176,11 +177,15 @@ function getTaxonomyContext(pov: string, chat: Pick<ChatSession, 'id' | 'pov_tag
   return { povNodes, situationNodes };
 }
 
+/** t/2450: the in-chat 'Mode changed to X' marker is for the reader, not the model: it is kept out of every prompt and every prior-claims list. */
+const isModeChangeMarker = (e: ChatEntry): boolean => e.metadata?.kind === MODE_CHANGE_KIND;
+
 /** The taxonomy block for a chat turn (t/348): per-turn relevance selection, the 12-node and 4-situation
  *  caps, statements instead of descriptions, and the trace. See utils/chatTaxonomyTurn.ts. */
 /** The POVer's most recent turn text, for the selection query. */
 function lastPoverText(transcript: ChatEntry[]): string {
-  return [...transcript].reverse().find(e => e.speaker !== 'user')?.content ?? '';
+  // t/2450 (Quality on #7804): the mode-change marker is a system entry too: it must never be the 'POVer text' the per-turn selection query is built from.
+  return [...transcript].reverse().find(e => e.speaker !== 'user' && !isModeChangeMarker(e))?.content ?? '';
 }
 
 async function chatTaxonomyTurnFor(
@@ -457,6 +462,7 @@ function formatTranscriptForContext(transcript: ChatEntry[], poverLabel: string)
   if (transcript.length === 0) return '';
   const lines: string[] = [];
   for (const entry of transcript) {
+    if (isModeChangeMarker(entry)) continue;
     const speaker = entry.speaker === 'user' ? 'You' : entry.speaker === 'system' ? 'System' : poverLabel;
     lines.push(`${speaker}: ${entry.content}`);
   }
@@ -642,7 +648,12 @@ export const useChatStore = create<ChatStore>((set, get) => ({
   changeMode: async (mode) => {
     const { activeChat } = get();
     if (!activeChat) return;
-    const updated = { ...activeChat, mode, updated_at: nowISO() };
+    // t/2450: a mode change mid-chat leaves a marker in the transcript (saved with the chat, so it shows on reopening and in exports). Only when the mode really changes and
+    // there is a transcript: an empty chat has no turn the change could fall between, and generateOpening's `transcript.length > 0` check must not be tripped.
+    const marker: ChatEntry[] = mode !== activeChat.mode && activeChat.transcript.length > 0
+      ? [{ id: generateId(), timestamp: nowISO(), speaker: 'system', content: `Mode changed to ${CHAT_MODE_INFO[mode].label}`, taxonomy_refs: [], metadata: { kind: MODE_CHANGE_KIND, from: activeChat.mode, to: mode } }]
+      : [];
+    const updated = { ...activeChat, mode, transcript: [...activeChat.transcript, ...marker], updated_at: nowISO() };
     set({ activeChat: updated });
     await api.saveChatSession(updated);
     // Update session list
@@ -821,7 +832,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       );
       // PQ-7: Extract prior claims from POVer's responses for consistency tracking
       const priorClaims = withUserMsg.transcript
-        .filter(e => e.speaker !== 'user' && e.content.length > 20)
+        .filter(e => e.speaker !== 'user' && !isModeChangeMarker(e) && e.content.length > 20)
         .map(e => {
           // Take the first substantive sentence as a claim summary
           const firstSentence = e.content.match(/^[^.!?]+[.!?]/)?.[0] ?? e.content.slice(0, 120);

@@ -181,7 +181,7 @@ describe('an absent file is ready ONLY when the default topic is marked optional
   });
   it('server.ts hands the embeddings value of the DEFAULT topic to the holder', () => {
     const src = fs.readFileSync(path.resolve(__dirname, '../server.ts'), 'utf-8');
-    expect(src).toMatch(/createBootEmbeddingsReadiness\(\{ absentIsReady: topicRegistry\.forTopic\(topicRegistry\.defaultId\)\.embeddings === 'optional' \}\)/);
+    expect(src).toMatch(/createBootEmbeddingsReadiness\(\{ absentIsReady: topicRegistry\.forTopic\(topicRegistry\.defaultId\)\.derived === 'optional' \}\)/);
   });
 });
 

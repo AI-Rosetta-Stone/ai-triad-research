@@ -13,7 +13,7 @@ import {
 import { log } from '../logger.js';
 import type { SiteTopic } from '../../../../lib/topic/siteTopics.js';
 
-const topic = (id: string): SiteTopic => ({ id, dataRoot: `/data/${id}`, stateRoot: `/state/${id}`, anonymousReading: false, embeddings: 'required' });
+const topic = (id: string): SiteTopic => ({ id, dataRoot: `/data/${id}`, stateRoot: `/state/${id}`, anonymousReading: false, derived: 'required' });
 const TOPICS = [topic('ai-policy'), topic('energy'), topic('solar-power')];
 
 function make(overrides: Partial<Parameters<typeof createTopicReadiness>[0]> = {}) {

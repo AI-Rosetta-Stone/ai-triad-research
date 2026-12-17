@@ -20,19 +20,19 @@ const notDerived = () => { throw new Error('derived() must not be read when the 
 const make = (settingText: string | undefined, derived = notDerived as never, warn = vi.fn()) =>
   ({ warn, registry: createTopicRegistry({ settingText, derived, builtinTopicId: BUILTIN, warn }) });
 
-describe('the embeddings key of an entry (t/2357, t/2358)', () => {
+describe('the derived key of an entry (t/2357, t/2358)', () => {
   it('a DERIVED one-topic list is required, by construction (it goes through the parser)', () => {
     const { registry } = make(undefined, (() => ({ dataRoot: 'D:/data-a', stateRoot: 'D:/data-a' })) as never);
     expect(registry.derived).toBe(true);
-    expect(registry.forTopic(registry.defaultId).embeddings).toBe('required');
+    expect(registry.forTopic(registry.defaultId).derived).toBe('required');
   });
   it('an explicit entry with no key is required; an entry that says optional is optional', () => {
     const { registry } = make(JSON.stringify({ default: 'alpha-pack', topics: [
       { id: 'alpha-pack', dataRoot: 'D:/a', stateRoot: 'D:/sa' },
-      { id: 'beta-pack', dataRoot: 'D:/b', stateRoot: 'D:/sb', embeddings: 'optional' },
+      { id: 'beta-pack', dataRoot: 'D:/b', stateRoot: 'D:/sb', derived: 'optional' },
     ] }));
-    expect(registry.forTopic('alpha-pack').embeddings).toBe('required');
-    expect(registry.forTopic('beta-pack').embeddings).toBe('optional');
+    expect(registry.forTopic('alpha-pack').derived).toBe('required');
+    expect(registry.forTopic('beta-pack').derived).toBe('optional');
   });
 });
 

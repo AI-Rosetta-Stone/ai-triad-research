@@ -349,6 +349,13 @@ describe('LibraryListPage — actions column', () => {
 });
 
 describe('LibraryListPage — sort (t/3703#3 decision 1, t/3703#4 ARIA prerequisite)', () => {
+  it('t/2455: the trailing header cell is labelled Actions (not sortable, no aria-sort), so the row-actions column has a name', () => {
+    renderPage();
+    const header = screen.getByRole('columnheader', { name: 'Actions' });
+    expect(header).toHaveTextContent('Actions');
+    expect(header).not.toHaveAttribute('aria-sort');
+  });
+
   it('a sortable column header is a real columnheader with aria-sort, verified via role query', () => {
     renderPage({ columns: [{ key: 'date', header: 'Date', width: '110px', sortable: true, compare: (a, b) => (a as Row).date.localeCompare((b as Row).date), render: (r: Row) => r.date }] });
     const header = screen.getByRole('columnheader', { name: /Date/i });

@@ -168,13 +168,8 @@ function Show-GraphOverview {
 
     Write-Host '  Nodes:' -ForegroundColor Cyan
     foreach ($PovKey in $PovCounts.Keys) {
-        $PovColor = switch ($PovKey) {
-            'accelerationist' { 'Blue' }
-            'safetyist'       { 'Green' }
-            'skeptic'         { 'Yellow' }
-            'situations'      { 'Magenta' }
-        }
-        Write-Host "    $($PovKey.PadRight(18)) $($PovCounts[$PovKey])" -ForegroundColor $PovColor
+        $PovAnsi = Get-TopicCampAnsi -Key $PovKey   # t/1973 slice 26: the camp's manifest colour
+        Write-Host "    $PovAnsi$($PovKey.PadRight(18)) $($PovCounts[$PovKey])$($PSStyle.Reset)"
     }
     Write-Host "    $('Total'.PadRight(18)) $NodeCount" -ForegroundColor White
     Write-Host ''

@@ -6,7 +6,8 @@ import type { DebateSession, TurnValidationTrail } from '../../../../types/debat
 import { humanizeSpeakerIds } from '../../../../utils/humanizeSpeakers';
 import { Highlight } from '../helpers';
 import { classifyHintTarget, HINT_TARGET_STYLE, ArtifactBlock } from '../shared';
-import { TaxonomyRefDetail, type TaxRefNode, type TaxRefEdge } from '../../../taxonomy/TaxonomyRefDetail';
+import type { TaxRefEdge } from '../../../taxonomy/TaxonomyRefDetail';
+import { NodeAnchorRow, NodeAnchorButton, NodeAnchorBlock, useNodeAnchor, useOneOpenRow } from './NodeAnchorRow';
 import './BriefTab.css';
 
 // Shared turn-score color ramp (used in both the header and footer of the detailed validation box).
@@ -54,29 +55,30 @@ interface GroundingItemProps {
   entry: DebateSession['transcript'][number];
   nodeWeights: Map<string, { confidence?: number; priority?: number; operationality?: number; category?: string }>;
   taxNodeMap: Map<string, Record<string, unknown>>;
-  selectedTaxRefId: string | null;
-  setSelectedTaxRefId: (id: string | null) => void;
+  allEdges: TaxRefEdge[];
+  rowKey: string;
+  openKey: string | null;
+  onToggle: (rowKey: string, button: HTMLElement) => void;
 }
 
 // One POV grounding row — line 1: id + label + scores; line 2: justification/applicability.
-function GroundingItem({ g, baseColor, entry, nodeWeights, taxNodeMap, selectedTaxRefId, setSelectedTaxRefId }: GroundingItemProps) {
+function GroundingItem({ g, baseColor, entry, nodeWeights, taxNodeMap, allEdges, rowKey, openKey, onToggle }: GroundingItemProps) {
   const ref = entry.taxonomy_refs?.find(r => r.node_id === g.node_id);
   const sc = ref?.relevance_score;
   const tw = nodeWeights.get(g.node_id);
   const conf = (g as Record<string, unknown>).confidence as number | undefined ?? tw?.confidence;
   const prio = (g as Record<string, unknown>).priority as number | undefined ?? tw?.priority;
   const oper = (g as Record<string, unknown>).operationality as number | undefined ?? tw?.operationality;
-  const label = (taxNodeMap.get(g.node_id) as { label?: string } | undefined)?.label;
   return (
     // eslint-disable-next-line local/no-inline-style -- dynamic baseColor
     <li style={{ fontSize: 'var(--text-2xs)', color: baseColor, marginBottom: 3 }}>
       <div>
-        <button onClick={() => setSelectedTaxRefId(selectedTaxRefId === g.node_id ? null : g.node_id)} className="brief-taxref-btn">{g.node_id}</button>
-        {label && <span className="brief-grounding-label">{label}</span>}
-        <ScoreBadge sc={sc} />
-        <ConfBadge conf={conf} />
-        <PrioBadge prio={prio} />
-        <OperBadge oper={oper} />
+        <NodeAnchorRow rowKey={rowKey} nodeId={g.node_id} taxNodeMap={taxNodeMap} allEdges={allEdges} open={openKey === rowKey} onToggle={onToggle}>
+          <ScoreBadge sc={sc} />
+          <ConfBadge conf={conf} />
+          <PrioBadge prio={prio} />
+          <OperBadge oper={oper} />
+        </NodeAnchorRow>
       </div>
       {g.why && <div className="brief-grounding-why">{g.why}</div>}
     </li>
@@ -86,7 +88,7 @@ function GroundingItem({ g, baseColor, entry, nodeWeights, taxNodeMap, selectedT
 // --- Document Claims to Engage table ---
 function DocumentClaimsSection({ workProduct, renderGrounding }: {
   workProduct: Record<string, unknown>;
-  renderGrounding: (grounding: { node_id: string; why: string }[], baseColor: string) => React.ReactNode;
+  renderGrounding: (grounding: { node_id: string; why: string }[], baseColor: string, prefix: string) => React.ReactNode;
 }) {
   const claims = workProduct.document_claims_to_engage as { d_id: string; claim: string; stance: string; why: string; grounding?: { node_id: string; why: string }[] }[] | undefined;
   if (!(Array.isArray(claims) && claims.length > 0)) return null;
@@ -118,7 +120,7 @@ function DocumentClaimsSection({ workProduct, renderGrounding }: {
                 {Array.isArray(dc.grounding) && dc.grounding.length > 0 && (
                   <tr className="brief-tr-border">
                     <td colSpan={3} className="brief-td-grounding">
-                      {renderGrounding(dc.grounding, 'var(--text-muted)')}
+                      {renderGrounding(dc.grounding, 'var(--text-muted)', `doc-${i}`)}
                     </td>
                   </tr>
                 )}
@@ -263,7 +265,40 @@ function BriefAttemptsSection({ briefAttempts, turnValTrail }: {
   );
 }
 
-export interface BriefTabProps {
+export // One row of the old-schema 'Relevant Taxonomy Nodes' table; the node's block opens in a full-width row right under it.
+function RelevantNodeRows({ n, entry, rowKey, openKey, onToggle, taxNodeMap, allEdges }: {
+  n: { node_id: string; why: string };
+  entry: DebateSession['transcript'][number];
+  rowKey: string;
+  openKey: string | null;
+  onToggle: (rowKey: string, button: HTMLElement) => void;
+  taxNodeMap: Map<string, Record<string, unknown>>;
+  allEdges: TaxRefEdge[];
+}) {
+  const open = openKey === rowKey;
+  const a = useNodeAnchor({ rowKey, nodeId: n.node_id, taxNodeMap, open, onToggle });
+  const briefScore = entry.taxonomy_refs?.find(r => r.node_id === n.node_id)?.relevance_score;
+  const briefScoreColor = briefScore == null ? 'var(--text-muted)'
+    : briefScore >= 0.45 ? 'var(--success)'
+    : briefScore >= 0.30 ? 'var(--warning)'
+    : 'var(--danger)';
+  return (
+    <>
+      {/* eslint-disable-next-line local/no-inline-style -- dynamic open background */}
+      <tr style={{ borderBottom: '1px solid var(--border-color)', background: open ? 'color-mix(in srgb, var(--warning) 8%, transparent)' : 'transparent' }}>
+        <td className="brief-td-nowrap"><NodeAnchorButton a={a} /></td>
+        {/* eslint-disable-next-line local/no-inline-style -- dynamic briefScoreColor */}
+        <td style={{ padding: '3px 6px', verticalAlign: 'top', textAlign: 'center', fontWeight: 600, color: briefScoreColor, fontFamily: 'monospace', width: '40px' }}>
+          {briefScore != null ? briefScore.toFixed(2) : '—'}
+        </td>
+        <td className="brief-td"><Highlight text={n.why} /></td>
+      </tr>
+      {open && <tr><td colSpan={3}><NodeAnchorBlock a={a} taxNodeMap={taxNodeMap} allEdges={allEdges} /></td></tr>}
+    </>
+  );
+}
+
+interface BriefTabProps {
   entry: DebateSession['transcript'][number];
   briefStage: any;
   briefAttempts: any[];
@@ -271,14 +306,16 @@ export interface BriefTabProps {
   nodeWeights: Map<string, { confidence?: number; priority?: number; operationality?: number; category?: string }>;
   taxNodeMap: Map<string, Record<string, unknown>>;
   allEdges: TaxRefEdge[];
-  selectedTaxRefId: string | null;
-  setSelectedTaxRefId: (id: string | null) => void;
+  /** Kept so the router's props still fit; the Brief tab's anchors now open inline and track their own open row (t/2449). */
+  selectedTaxRefId?: string | null;
+  setSelectedTaxRefId?: (id: string | null) => void;
 }
 
 export function BriefTab(props: BriefTabProps) {
-  const { entry, briefStage, briefAttempts, turnValTrail, nodeWeights, taxNodeMap, allEdges, selectedTaxRefId, setSelectedTaxRefId } = props;
+  const { entry, briefStage, briefAttempts, turnValTrail, nodeWeights, taxNodeMap, allEdges } = props;
+  const { openKey, toggle } = useOneOpenRow();
   // Shared renderer for POV grounding items — line 1: id + label + scores; line 2: justification/applicability.
-  const renderGrounding = (grounding: { node_id: string; why: string }[], baseColor: string) => (
+  const renderGrounding = (grounding: { node_id: string; why: string }[], baseColor: string, prefix: string) => (
     <ul className="brief-grounding-list">
       {grounding.map((g, gi) => (
         <GroundingItem
@@ -288,8 +325,10 @@ export function BriefTab(props: BriefTabProps) {
           entry={entry}
           nodeWeights={nodeWeights}
           taxNodeMap={taxNodeMap}
-          selectedTaxRefId={selectedTaxRefId}
-          setSelectedTaxRefId={setSelectedTaxRefId}
+          allEdges={allEdges}
+          rowKey={`${prefix}-${gi}`}
+          openKey={openKey}
+          onToggle={toggle}
         />
       ))}
     </ul>
@@ -342,7 +381,7 @@ export function BriefTab(props: BriefTabProps) {
             {((briefStage.work_product as Record<string, unknown>).key_claims_to_address as { claim: string; speaker: string; an_id?: string; grounding?: { node_id: string; why: string }[] }[]).map((c, i) => (
               <li key={i}>
                 <strong>{c.speaker}</strong>{c.an_id ? ` (${c.an_id})` : ''}: <Highlight text={c.claim} />
-                {Array.isArray(c.grounding) && c.grounding.length > 0 && renderGrounding(c.grounding, 'var(--focus-ring)')}
+                {Array.isArray(c.grounding) && c.grounding.length > 0 && renderGrounding(c.grounding, 'var(--focus-ring)', `claim-${i}`)}
               </li>
             ))}
           </ul>
@@ -355,7 +394,7 @@ export function BriefTab(props: BriefTabProps) {
             {((briefStage.work_product as Record<string, unknown>).strongest_angles as { angle: string; why: string; grounding?: { node_id: string; why: string }[] }[]).map((a, i) => (
               <li key={i}>
                 <strong>{a.angle}</strong>: <Highlight text={a.why} />
-                {Array.isArray(a.grounding) && a.grounding.length > 0 && renderGrounding(a.grounding, 'var(--focus-ring)')}
+                {Array.isArray(a.grounding) && a.grounding.length > 0 && renderGrounding(a.grounding, 'var(--focus-ring)', `angle-${i}`)}
               </li>
             ))}
           </ul>
@@ -392,33 +431,9 @@ export function BriefTab(props: BriefTabProps) {
         <details open><summary className="brief-summary">Relevant Taxonomy Nodes</summary>
           <table className="brief-table">
             <tbody>
-              {((briefStage.work_product as Record<string, unknown>).relevant_taxonomy_nodes as { node_id: string; why: string }[]).map((n, i) => {
-                const isSelected = selectedTaxRefId === n.node_id;
-                const matchedRef = entry.taxonomy_refs?.find(r => r.node_id === n.node_id);
-                const briefScore = matchedRef?.relevance_score;
-                const briefScoreColor = briefScore == null ? 'var(--text-muted)'
-                  : briefScore >= 0.45 ? 'var(--success)'
-                  : briefScore >= 0.30 ? 'var(--warning)'
-                  : 'var(--danger)';
-                return (
-                  // eslint-disable-next-line local/no-inline-style -- dynamic selected background
-                  <tr key={i} style={{ borderBottom: '1px solid var(--border-color)', background: isSelected ? 'color-mix(in srgb, var(--warning) 8%, transparent)' : 'transparent' }}>
-                    <td className="brief-td-nowrap">
-                      <button
-                        onClick={() => setSelectedTaxRefId(isSelected ? null : n.node_id)}
-                        // eslint-disable-next-line local/no-inline-style -- dynamic fontWeight when selected
-                        style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--focus-ring)', fontWeight: isSelected ? 700 : 600, textDecoration: 'underline', fontFamily: 'monospace', fontSize: 'inherit', textAlign: 'left' }}
-                        title="Show node details"
-                      >{n.node_id}</button>
-                    </td>
-                    {/* eslint-disable-next-line local/no-inline-style -- dynamic briefScoreColor */}
-                    <td style={{ padding: '3px 6px', verticalAlign: 'top', textAlign: 'center', fontWeight: 600, color: briefScoreColor, fontFamily: 'monospace', width: '40px' }}>
-                      {briefScore != null ? briefScore.toFixed(2) : '—'}
-                    </td>
-                    <td className="brief-td"><Highlight text={n.why} /></td>
-                  </tr>
-                );
-              })}
+              {((briefStage.work_product as Record<string, unknown>).relevant_taxonomy_nodes as { node_id: string; why: string }[]).map((n, i) => (
+                <RelevantNodeRows key={i} n={n} entry={entry} rowKey={`node-${i}`} openKey={openKey} onToggle={toggle} taxNodeMap={taxNodeMap} allEdges={allEdges} />
+              ))}
             </tbody>
           </table>
         </details>
@@ -431,24 +446,6 @@ export function BriefTab(props: BriefTabProps) {
       )}
       {/* -- Per-turn sections -- */}
       <BriefAttemptsSection briefAttempts={briefAttempts} turnValTrail={turnValTrail} />
-      {/* TaxonomyRefDetail */}
-      {selectedTaxRefId && (() => {
-        const node = taxNodeMap.get(selectedTaxRefId) as TaxRefNode | undefined;
-        const povOfId = selectedTaxRefId.startsWith('acc-') ? 'accelerationist'
-          : selectedTaxRefId.startsWith('saf-') ? 'safetyist'
-          : selectedTaxRefId.startsWith('skp-') ? 'skeptic'
-          : selectedTaxRefId.startsWith('sit-') ? 'situations' : '';
-        const nodeEdges = allEdges.filter(e => e.source === selectedTaxRefId || e.target === selectedTaxRefId);
-        return (
-          <TaxonomyRefDetail
-            nodeId={selectedTaxRefId}
-            node={node}
-            pov={povOfId}
-            onClose={() => setSelectedTaxRefId(null)}
-            edges={nodeEdges}
-          />
-        );
-      })()}
     </div>
   );
 }

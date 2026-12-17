@@ -8,6 +8,8 @@ import {
   INTRO_QUESTION, INTRO_VOICES, INTRO_CODA, HOME_CODA_BDI, HOME_MORE_WAYS, HOME_PERSONAS,
 } from '@lib/electron-shared/introCopy';
 import { goToPath } from '../../navigation/restore';
+import { pageAddress } from '../../lib/siteAddress'; // t/2177: a copied or ctrl-clicked link keeps the page's topic prefix
+import { DocLink } from '../shared/TheoryLink'; // t/2479: the footer's docs-folder link (url form: DocLink's docPath builds a /blob/ address)
 import { useTopic } from '../../topic/TopicProvider';
 import { useChatStore } from '../../hooks/useChatStore';
 import { useSettingsDialog } from '../../hooks/useSettingsDialog';
@@ -32,7 +34,7 @@ type CampKey = keyof typeof CAMP_SHORT;
 function AppLink({ path, className = 'home-link', children, onGo }: { path: string; className?: string; children: React.ReactNode; onGo?: () => void }) {
   const topic = useTopic();
   return (
-    <a className={className} href={path} onClick={(e) => {
+    <a className={className} href={pageAddress(path)} onClick={(e) => {
       if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
       e.preventDefault();
       onGo?.();
@@ -214,7 +216,7 @@ export function HomeFooter() {
       <p className="home-footer-name">AI Triad Research · Berkman Klein Center for Internet &amp; Society</p>
       <p className="home-footer-links">
         <a className="home-link" href="https://jsnover.com/Survey" onClick={ext('https://jsnover.com/Survey')}>Tried it? Take the 3-minute survey</a>
-        <a className="home-link" href="https://github.com/AI-Rosetta-Stone/ai-triad-research/tree/main/docs" onClick={ext('https://github.com/AI-Rosetta-Stone/ai-triad-research/tree/main/docs')}>How it works</a>
+        <DocLink className="home-link" url="https://github.com/AI-Rosetta-Stone/ai-triad-research/tree/main/docs" text="Documentation" />
         <a className="home-link" href="https://github.com/AI-Rosetta-Stone/ai-triad-research" onClick={ext('https://github.com/AI-Rosetta-Stone/ai-triad-research')}>GitHub</a>
       </p>
     </footer>
