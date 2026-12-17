@@ -27,7 +27,7 @@ function Test-TopicManifest {
         Exception.Data['TopicCode'] is 'install_file_missing' or 'schema_unloadable' (never a pass).
         Codes: manifest_not_object, pack_format_missing, pack_format_invalid, pack_format_newer, schema_invalid,
         camp_key_duplicate, camp_prefix_duplicate, camp_label_duplicate, camp_file_duplicate, camp_key_reserved,
-        camp_prefix_reserved, taxonomy_file_reserved, path_duplicate, path_reserved_name, variant_id_duplicate.
+        camp_prefix_reserved, path_duplicate, path_reserved_name, variant_id_duplicate.
     .PARAMETER Manifest
         The parsed manifest: a hashtable from ConvertFrom-Json -AsHashtable (or anything, to be refused).
     .PARAMETER SchemaPath
@@ -45,11 +45,12 @@ function Test-TopicManifest {
 
 function Get-TopicSchemaListNote {
     # Test-Json reports every schema record from PowerShell 7.6 on; 7.4 and 7.5 may stop at the first, so a one-problem list there is not "only one problem" (TL t/2212, p/37#1333).
+    # Delegates to RosettaStone's Get-RSSchemaListNote to avoid duplication (t/2213).
+    # RosettaStone is loaded at AITriad import time via Import-AITriadPlatformModule, so this wrapper is safe (no fallback needed).
     [CmdletBinding()]
     [OutputType([string])]
     param([version]$Version = $PSVersionTable.PSVersion)
-    if ($Version -lt [version]'7.6') { return ' (PowerShell 7.4 and 7.5 may report only the first schema problem; 7.6 and later list them all)' }
-    ''
+    return Get-RSSchemaListNote -Version $Version
 }
 
 function Read-TopicManifest {
@@ -128,33 +129,6 @@ function Get-AITriadTopicManifest {
 
 $script:TopicManifestReadCache = @{}
 $script:TopicManifestReadWarned = [System.Collections.Generic.HashSet[string]]::new()
-# A camp-parameter generator (AITriadCampValues.cs) reads the manifest while PowerShell is BINDING a parameter, where a warning goes nowhere the person sees and would also spend the
-# once-per-process WARN. It sets TopicReadQuiet: the WARN is parked in TopicReadPending and written by the next ordinary read (t/1973 slice 7: Read-PovTaxonomyNodes binds one inside Finalize-Summary).
-# A WARN parked with no later read in the session is not written until the next read of the manifest (in a later command of the same session); it is never dropped.
-$script:TopicReadQuiet = $false
-$script:TopicReadPending = [System.Collections.Generic.List[object]]::new()
-
-function Write-TopicReadWarning {
-    [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Key, [Parameter(Mandatory)][string]$Message)
-    if ($script:TopicManifestReadWarned.Contains($Key)) { return }
-    if ($script:TopicReadQuiet) {
-        if (-not @($script:TopicReadPending | Where-Object { $_.Key -eq $Key })) { $script:TopicReadPending.Add(@{ Key = $Key; Message = $Message }) }
-        return
-    }
-    [void]$script:TopicManifestReadWarned.Add($Key)
-    Write-Warning $Message
-}
-
-function Send-TopicPendingWarning {
-    # Writes the warnings a quiet read parked, once, at the first ordinary read.
-    [CmdletBinding()]
-    param()
-    if ($script:TopicReadQuiet) { return }
-    $Parked = @($script:TopicReadPending)
-    $script:TopicReadPending.Clear()
-    foreach ($P in $Parked) { if ($script:TopicManifestReadWarned.Add($P.Key)) { Write-Warning $P.Message } }
-}
 
 function ConvertTo-TopicManifestCopy {
     # A deep copy (JSON round trip) so a caller that edits what it got cannot change what a later read returns.
@@ -216,7 +190,7 @@ function Get-TopicNodePrefixMap {
     .SYNOPSIS
         The id-prefix maps of the active topic, from its manifest (t/1973 slice 2): the camps in manifest order, then the situations.
     .DESCRIPTION
-        Returns @{ PovByGlob; PrefixByPov; CampKeys; CampPrefixes }. CampKeys is the camp keys in manifest order (t/1973 slice 4, the ValidateSet generator); CampPrefixes is their id prefixes in the same order, without the '-' (slice 8, New-OpEd's short ids). PovByGlob is an ordered map '<prefix>-*' -> bucket name (a camp's key, or 'situations'
+        Returns @{ PovByGlob; PrefixByPov; CampKeys }. CampKeys is the camp keys in manifest order (t/1973 slice 4, the ValidateSet generator). PovByGlob is an ordered map '<prefix>-*' -> bucket name (a camp's key, or 'situations'
         for the situations prefix), the form Get-ClaimNodePov and Get-POVSummaryNodePov match with -like. PrefixByPov maps a camp key
         to '<prefix>-' (camps only; the situations bucket is not a POV scope), case-insensitive like the literal hashtable it replaces.
         Built from Get-AITriadTopicManifestForRead (so an absent or invalid topic.json is the built-in AI pack) and cached per
@@ -225,7 +199,6 @@ function Get-TopicNodePrefixMap {
     [CmdletBinding()]
     [OutputType([hashtable])]
     param([string]$DataRoot)
-    Send-TopicPendingWarning
     if (-not $DataRoot) { $DataRoot = Get-DataRoot }
     $Path = Join-Path $DataRoot 'topic.json'
     $Stamp = Get-TopicManifestFileStamp -Path $Path
@@ -235,66 +208,17 @@ function Get-TopicNodePrefixMap {
     $PovByGlob = [ordered]@{}
     $PrefixByPov = @{}
     $CampKeys = [System.Collections.Generic.List[string]]::new()
-    $CampPrefixes = [System.Collections.Generic.List[string]]::new()
-    $CampFacts = [System.Collections.Generic.List[object]]::new()
     foreach ($Camp in @($Manifest['camps'])) {
         if (-not $Camp['prefix'] -or -not $Camp['key']) { continue }
-        # t/1973 slice 26 (PA t/1973#47 item 1): the camp's display facts, as the manifest has them (color is required by the schema; the rest may be absent).
-        $CampFacts.Add([pscustomobject]@{ Key = [string]$Camp['key']; Prefix = [string]$Camp['prefix']; Label = [string]$Camp['label']; ShortLabel = [string]$Camp['shortLabel']; Color = [string]$Camp['color']; Glyph = [string]$Camp['glyph']; PersonaPath = [string]$Camp['persona']; TaxonomyFile = [string]$Camp['taxonomyFile'] })
         $CampKeys.Add([string]$Camp['key'])
-        $CampPrefixes.Add([string]$Camp['prefix'])
         $PovByGlob["$($Camp['prefix'])-*"] = [string]$Camp['key']
         $PrefixByPov[[string]$Camp['key']] = "$($Camp['prefix'])-"
     }
     $Sit = $Manifest['situations']
     if ($Sit -and $Sit['prefix']) { $PovByGlob["$($Sit['prefix'])-*"] = 'situations' }
-    $Maps = @{ PovByGlob = $PovByGlob; PrefixByPov = $PrefixByPov; CampKeys = @($CampKeys); CampPrefixes = @($CampPrefixes); Camps = @($CampFacts) }
+    $Maps = @{ PovByGlob = $PovByGlob; PrefixByPov = $PrefixByPov; CampKeys = @($CampKeys) }
     $script:TopicNodePrefixCache[$Path] = @{ Stamp = $Stamp; Maps = $Maps }
     $Maps
-}
-
-function Get-TopicCampFact {
-    <#
-    .SYNOPSIS
-        The active topic's display facts for one camp key (Key, Prefix, Label, ShortLabel, Color, Glyph, PersonaPath, TaxonomyFile), or $null for a key that is not a camp (t/1973 slice 26).
-    #>
-    [CmdletBinding()]
-    param([Parameter(Mandatory)][AllowEmptyString()][string]$Key)
-    $Match = @((Get-TopicNodePrefixMap).Camps | Where-Object { $_.Key -ceq $Key })
-    if ($Match.Count -gt 0) { return $Match[0] }
-    return $null
-}
-
-function Get-CypherLabelSuffix {
-    <#
-    .SYNOPSIS
-        The Cypher node-label suffix for one graph label: a colon, then the label in backticks with any backtick inside it doubled (t/1973 slice 26).
-    .DESCRIPTION
-        A manifest label is free text (it may hold a space, a brace or a backtick), so it is always quoted; the AI pack's labels (Accelerationist, ...) give the same graph label as unquoted.
-    #>
-    [CmdletBinding()]
-    [OutputType([string])]
-    param([Parameter(Mandatory)][string]$Label)
-    return ":``$($Label -replace '`', '``')``"
-}
-
-function Get-TopicCampAnsi {
-    <#
-    .SYNOPSIS
-        The ANSI foreground escape for a camp's manifest colour (#rrggbb through $PSStyle.Foreground.FromRgb), for console output (t/1973 slice 26, PA t/1973#47 item 1).
-    .DESCRIPTION
-        The reserved bucket 'situations' is the platform's own word and has no manifest colour: magenta, as before. A key that is no camp, or a camp whose colour is not a
-        #rrggbb value, gets grey. A host that does not render ANSI shows plain text ($PSStyle.OutputRendering), so nothing breaks there. Pair with $PSStyle.Reset.
-    #>
-    [CmdletBinding()]
-    [OutputType([string])]
-    param([Parameter(Mandatory)][AllowEmptyString()][string]$Key)
-    if ($Key -ceq 'situations') { return $PSStyle.Foreground.Magenta }
-    $Camp = Get-TopicCampFact -Key $Key
-    if ($Camp -and $Camp.Color -match '^#([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})$') {
-        return $PSStyle.Foreground.FromRgb([Convert]::ToInt32($Matches[1], 16), [Convert]::ToInt32($Matches[2], 16), [Convert]::ToInt32($Matches[3], 16))
-    }
-    return $PSStyle.Foreground.BrightBlack
 }
 
 function Get-AITriadTopicManifestForRead {
@@ -312,7 +236,6 @@ function Get-AITriadTopicManifestForRead {
     [OutputType([hashtable])]
     # -DataRoot (and -Manifest on Get-TopicTaxonomyFileList) are an INTERIM, optional form: they become a required -TopicContext in phase 7 step 1 (PA t/1973#10).
     param([string]$DataRoot)
-    Send-TopicPendingWarning
     if (-not $DataRoot) { $DataRoot = Get-DataRoot }
     $Path = Join-Path $DataRoot 'topic.json'
     $Stamp = Get-TopicManifestFileStamp -Path $Path
@@ -326,7 +249,7 @@ function Get-AITriadTopicManifestForRead {
         $Warn = $null
         $Manifest = Get-AITriadTopicManifest -DataRoot $DataRoot -WarningVariable Warn -WarningAction SilentlyContinue
         # An ABSENT manifest falls back to the built-in AI pack: log it as a WARN, once per process and path (every fallback is logged, docs/error-handling.md).
-        foreach ($w in @($Warn)) { Write-TopicReadWarning -Key "$Key|$w" -Message ([string]$w) }
+        foreach ($w in @($Warn)) { if ($script:TopicManifestReadWarned.Add("$Key|$w")) { Write-Warning ([string]$w) } }
     }
     catch {
         $Msg = $_.Exception.Message
@@ -334,7 +257,9 @@ function Get-AITriadTopicManifestForRead {
         # A file this INSTALLATION should carry is missing (the topic schema, the built-in manifest): that is not the pack's fault, so it is not softened into "topic.json is invalid" (t/2124).
         # An unusable SCHEMA is the same kind of defect (t/2130, PA p/474#69): never softened into "topic.json is invalid".
         if ($Code -in @('install_file_missing', 'schema_unloadable') -or ($_.TargetObject -is [System.Collections.IDictionary] -and "$($_.TargetObject['ErrorType'])" -eq 'install_file_missing')) { throw }
-        Write-TopicReadWarning -Key "$Key|invalid" -Message "ERROR: topic.json at '$Path' is invalid [$Code]; this read uses the built-in AI topic manifest. $(($Msg -split "`n" | Where-Object { $_ -match 'Error:|Problem' } | Select-Object -First 1))".TrimEnd()
+        if ($script:TopicManifestReadWarned.Add("$Key|invalid")) {
+            Write-Warning "ERROR: topic.json at '$Path' is invalid [$Code]; this read uses the built-in AI topic manifest. $(($Msg -split "`n" | Where-Object { $_ -match 'Error:|Problem' } | Select-Object -First 1))".TrimEnd()
+        }
         $Manifest = Get-AITriadDefaultTopicManifest
     }
     $script:TopicManifestReadCache[$Path] = @{ Stamp = $Stamp; Manifest = $Manifest }
@@ -355,101 +280,4 @@ function Get-TopicTaxonomyFileList {
     $sit = $Manifest['situations']
     if ($sit -and $sit['file']) { $files.Add([string]$sit['file']) }
     $files.ToArray()
-}
-
-function Get-TopicFileByPrefix {
-    <#
-    .SYNOPSIS
-        For a command that WRITES taxonomy data and routes a node to its file by the node id's prefix: the active topic's prefix -> taxonomy file map (t/1973 slice 12).
-    .DESCRIPTION
-        Returns an ordered map: each camp's id prefix ('acc') -> its taxonomy file, in manifest order, then (unless -CampsOnly) the situations prefix -> the situations file.
-        Strict like Get-TopicPovFileMap, which it builds on: an invalid topic.json refuses (TL t/1973#3), an absent one is the built-in AI pack with one WARN.
-    .PARAMETER CampsOnly
-        Leave out the situations bucket (the commands that tag POV nodes only).
-    .PARAMETER DataRoot
-        The data root (default: Get-DataRoot).
-    #>
-    [CmdletBinding()]
-    [OutputType([System.Collections.Specialized.OrderedDictionary])]
-    param([switch]$CampsOnly, [string]$DataRoot)
-    if (-not $DataRoot) { $DataRoot = Get-DataRoot }
-    $Files = Get-TopicPovFileMap -DataRoot $DataRoot
-    $Maps = Get-TopicNodePrefixMap -DataRoot $DataRoot
-    $Out = [ordered]@{}
-    foreach ($Glob in $Maps.PovByGlob.Keys) {
-        $Bucket = $Maps.PovByGlob[$Glob]
-        if ($CampsOnly -and $Bucket -eq 'situations') { continue }
-        if ($Files.Contains($Bucket)) { $Out[$Glob.Substring(0, $Glob.Length - 2)] = $Files[$Bucket] }
-    }
-    $Out
-}
-
-function Get-TopicPovFileMapForRead {
-    <#
-    .SYNOPSIS
-        For a command that only READS taxonomy data: the active topic's camp key -> taxonomy file map, from the lenient manifest read (t/1973 slice 13).
-    .DESCRIPTION
-        The read-path twin of Get-TopicPovFileMap: the same ordered map (camp keys in manifest order, then 'situations' unless -CampsOnly), but built from
-        Get-AITriadTopicManifestForRead, so an absent or invalid topic.json serves the built-in AI pack (with the once-per-process ERROR/WARN record) instead of
-        refusing (TL t/1973#3: READ commands continue on the built-in). A command that WRITES must use Get-TopicPovFileMap, never this one.
-    .PARAMETER CampsOnly
-        Leave out the situations bucket.
-    .PARAMETER Manifest
-        A manifest already read (default: Get-AITriadTopicManifestForRead).
-    #>
-    [CmdletBinding()]
-    [OutputType([System.Collections.Specialized.OrderedDictionary])]
-    param([switch]$CampsOnly, [hashtable]$Manifest)
-    if (-not $Manifest) { $Manifest = Get-AITriadTopicManifestForRead }
-    $Map = [ordered]@{}
-    foreach ($Camp in @($Manifest['camps'])) {
-        if ($Camp['key'] -and $Camp['taxonomyFile']) { $Map[[string]$Camp['key']] = [string]$Camp['taxonomyFile'] }
-    }
-    $Sit = $Manifest['situations']
-    if (-not $CampsOnly -and $Sit -and $Sit['file']) { $Map['situations'] = [string]$Sit['file'] }
-    $Map
-}
-
-function Test-TaxonomyDataPresent {
-    <#
-    .SYNOPSIS
-        For the launchers' "is the data repo there?" check (t/1973 slice 17): true when the active topic's FIRST camp taxonomy file exists in a taxonomy directory.
-    .DESCRIPTION
-        Replaces the literal 'accelerationist.json' test. The file name comes from the lenient manifest read (Get-TopicPovFileMapForRead -CampsOnly), so an absent or
-        invalid topic.json serves the built-in AI pack (file accelerationist.json) and another topic checks its own first camp file. A topic with no camps is "no data".
-    .PARAMETER TaxonomyDir
-        The taxonomy directory to look in (a launcher may check a data root other than the active one).
-    #>
-    [CmdletBinding()]
-    [OutputType([bool])]
-    param([string]$TaxonomyDir)
-    if (-not $TaxonomyDir) { return $false }
-    $Files = @((Get-TopicPovFileMapForRead -CampsOnly).Values)
-    if ($Files.Count -eq 0 -or -not $Files[0]) { return $false }
-    $First = $Files[0]
-    return [bool](Test-Path -LiteralPath (Join-Path $TaxonomyDir $First) -ErrorAction SilentlyContinue)
-}
-
-function Get-TopicTaxonomyFileTitleMap {
-    <#
-    .SYNOPSIS
-        For a command that READS taxonomy files into a prompt: the active topic's taxonomy file -> section title map (t/1973 slice 15).
-    .DESCRIPTION
-        Returns an ordered map: each camp's taxonomy file -> the camp's label, in manifest order, then the situations file -> 'Situations' (the manifest names no
-        label for the situations bucket, so that title is the platform's own word). Built from Get-AITriadTopicManifestForRead, so an absent or invalid topic.json
-        serves the built-in AI pack (TL t/1973#3: reads continue on the built-in).
-    .PARAMETER Manifest
-        A manifest already read (default: Get-AITriadTopicManifestForRead).
-    #>
-    [CmdletBinding()]
-    [OutputType([System.Collections.Specialized.OrderedDictionary])]
-    param([hashtable]$Manifest)
-    if (-not $Manifest) { $Manifest = Get-AITriadTopicManifestForRead }
-    $Titles = [ordered]@{}
-    foreach ($Camp in @($Manifest['camps'])) {
-        if ($Camp['taxonomyFile']) { $Titles[[string]$Camp['taxonomyFile']] = [string]$Camp['label'] }
-    }
-    $Sit = $Manifest['situations']
-    if ($Sit -and $Sit['file']) { $Titles[[string]$Sit['file']] = 'Situations' }
-    $Titles
 }
