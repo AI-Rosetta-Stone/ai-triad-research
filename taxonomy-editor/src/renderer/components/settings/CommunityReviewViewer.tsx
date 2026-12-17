@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { useCallback, useEffect, useState } from 'react';
-import { POV_META, type PovMetaKey } from '@lib/electron-shared/povMeta';
+import { resolveEntrySpeaker, resolveSpeaker } from '../shared/SpeakerIdentity';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { api } from '@bridge';
 import './CommunityReviewViewer.css';
@@ -65,18 +65,6 @@ function formatDate(iso: string): string {
   }
 }
 
-const SPEAKER_COLORS: Record<string, string> = {
-  ...Object.fromEntries(Object.entries(POV_META).map(([k, v]) => [k, v.color])),
-  system: '#6b7280',
-  user: '#8b5cf6',
-};
-
-const SPEAKER_LABELS: Record<string, string> = {
-  ...Object.fromEntries(Object.entries(POV_META).map(([k, v]) => [k, v.label])),
-  system: 'System',
-  user: 'User',
-};
-
 const INITIAL_VISIBLE = 10;
 
 function TranscriptPreview({ entries }: { entries: TranscriptEntry[] }) {
@@ -86,21 +74,24 @@ function TranscriptPreview({ entries }: { entries: TranscriptEntry[] }) {
 
   return (
     <div className="crv-transcript">
-      {visible.map((entry, i) => (
+      {visible.map((entry, i) => {
+        const speaker = resolveEntrySpeaker(entry);
+        return (
         <div key={i} className="crv-transcript-entry">
           <span
             className="crv-transcript-speaker"
             // eslint-disable-next-line local/no-inline-style -- color keyed to debate speaker
-            style={{ color: SPEAKER_COLORS[entry.speaker] ?? 'var(--text-secondary)' }}
+            style={{ color: speaker.color ?? 'var(--text-secondary)' }}
           >
-            {SPEAKER_LABELS[entry.speaker] ?? entry.speaker}
+            {speaker.label}
           </span>
           {entry.type !== 'statement' && entry.type !== 'opening' && (
             <span className="crv-transcript-type">{entry.type}</span>
           )}
           <div className="crv-transcript-content">{entry.content}</div>
         </div>
-      ))}
+        );
+      })}
       {hasMore && (
         <button
           className="btn btn-sm btn-ghost crv-transcript-toggle"
@@ -152,7 +143,7 @@ function CommunityMetadata({ detail }: { detail: CommunityDetail }) {
       {metadata.activePovers && metadata.activePovers.length > 0 && (
         <div className="crv-meta-item">
           <span className="crv-meta-label">Participants:</span>{' '}
-          {metadata.activePovers.map(p => SPEAKER_LABELS[p] ?? p).join(', ')}
+          {metadata.activePovers.map(p => resolveSpeaker(p).label).join(', ')}
         </div>
       )}
       {metadata.taxonomyRefs && metadata.taxonomyRefs.length > 0 && (

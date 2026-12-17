@@ -14,10 +14,11 @@ import { lineageMarkdownComponents } from '../../utils/lineageMatcher';
 import { getDebateMarkdownComponents, type VocabResolution } from '../../utils/vocabularyAnnotations';
 import { useVocabMarks } from './useVocabMarks';
 import {
-  speakerLabel, speakerColor, pctFmt, focusMainWindowNode,
+  pctFmt, focusMainWindowNode,
   fixMarkdownLinks, stripLeadingHeadings,
   META_TIERS, WHY_TIERS, TIER_LABELS, modeOfTier, shownTier, lengthTier, kindLabel, splitTagline, countOccurrences,
 } from './utils';
+import { entrySpeakerLabel, entrySpeakerColor } from './speakerHelpers';
 import { ViewTierContext } from './viewTier';
 import { cardDefaultTier } from './debateViews';
 import type { AnchorHTMLAttributes, ComponentType, HTMLAttributes } from 'react';
@@ -403,7 +404,7 @@ function StatementCardHeader({
           <StatementLabel label={statementId} />
           {camp && <CampGlyph camp={camp} size={16} />}
           <span className="debate-statement-speaker" style={color ? { color } : undefined}>
-            {speakerLabel(entry.speaker)}
+            {entrySpeakerLabel(entry)}
           </span>
           {/* t/701 §5: "{Speaker} · {Kind}". The statement and argument-node ids are internal:
               they sit in the kind's title, and the stmt- anchor that cross-references and
@@ -808,7 +809,7 @@ function whySourceCountOf(entry: TranscriptEntry): number {
 export function StatementCard({ entry, statementId, findQuery = '', matchOffset = 0, findCurrentIndex = -1, entryIndex, totalEntries }: {
   entry: TranscriptEntry; statementId?: string; findQuery?: string; matchOffset?: number; findCurrentIndex?: number; entryIndex?: number; totalEntries?: number;
 }) {
-  const color = speakerColor(entry.speaker);
+  const color = entrySpeakerColor(entry);
   const isPover = entry.speaker !== 'system' && entry.speaker !== 'user';
   const camp = isPover ? povToCamp(entry.speaker) : undefined;
   const activeDebate = useDebateStore(s => s.activeDebate);
@@ -1175,7 +1176,7 @@ function factCheckTargetOf(activeDebate: ActiveDebateT, targetAnId: string | und
   const node = activeDebate.argument_network?.nodes?.find(n => n.id === targetAnId);
   const target = node ? activeDebate.transcript.find(e => e.id === node.source_entry_id) : undefined;
   if (!target) return null;
-  return { entryId: target.id, speaker: speakerLabel(target.speaker), kind: kindLabel(target.type), label: turnLabel(activeDebate.transcript.indexOf(target)) };
+  return { entryId: target.id, speaker: entrySpeakerLabel(target), kind: kindLabel(target.type), label: turnLabel(activeDebate.transcript.indexOf(target)) };
 }
 
 /** What the card shows, worked out once: the finding, points, target and the collapse state. */
