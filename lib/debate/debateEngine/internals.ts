@@ -116,6 +116,8 @@ export interface DebateConfig {
   planTargetNodes?: boolean;
   /** Enable stagnation-gated diversity-injection round (t/1280). Off by default — experiment flag. */
   enableDiversityRound?: boolean;
+  /** t/2430 (CL spec t/2314): the synthesis asks each crux which camps STATED a condition on it (`shared_condition`), validated afterwards. Off by default. */
+  sharedCondition?: boolean;
   /** Exclude greatest-hits (retread) nodes from debate node selection (t/1438). Requires calibration/greatest-hits.json. */
   excludeGreatestHits?: boolean;
   /** Moderator voices each camp's story before the openings; debaters affirm or amend their own (h3). Off by default — experiment flag. */

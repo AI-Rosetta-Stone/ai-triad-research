@@ -77,6 +77,7 @@ export class SynthesisPipeline {
         transcriptEntries: this.ctx.session.transcript,
         contextSummaries: this.ctx.session.context_summaries,
         registry: this.ctx.adapter.registry, // t/1902: each model's output ceiling
+        sharedCondition: this.ctx.config.sharedCondition, // t/2430
         evidenceBase: buildSynthesisEvidenceBase(this.ctx.session.transcript, this.ctx.session.diagnostics), // t/2332: the titles come with the cited docs in the diagnostics
       },
       (prompt, label) => this.ctx.generate(prompt, label),

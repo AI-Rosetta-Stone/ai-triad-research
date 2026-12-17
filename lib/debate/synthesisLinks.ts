@@ -139,7 +139,7 @@ function checkStatement(p: Item, transcript: readonly StatementRef[]): { id: str
   return { id: entry.id };
 }
 
-const STATEMENT_LABEL = /^\[?S(\d+)\]?$/i;
+export const STATEMENT_LABEL = /^\[?S(\d+)\]?$/i;
 
 /**
  * Turn each disagreement position's model-given `entry_id` (a statement label like `S12`: the 1-based index in

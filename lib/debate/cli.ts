@@ -85,6 +85,8 @@ interface CLIConfig {
   breadthAwareSituationSelection?: boolean;
   /** Moderator voices each camp's story before the openings (h3 experiment). */
   narrativeVoicing?: boolean;
+  /** t/2430: the synthesis asks each crux which camps STATED a condition on it (`shared_condition`, CL spec t/2314). Off by default; recorded in origin.config_summary. */
+  sharedCondition?: boolean;
   /** t/2331: ask the plan stage for `target_nodes` on the envelope path so the evidence stage can run. Off by default. */
   planTargetNodes?: boolean;
   /** t/2346: deliberation only; "midpoint" or N: one question to every camp, what would you still keep that the others reject. Off when unset. */
@@ -521,6 +523,7 @@ async function main(): Promise<void> {
     excludeGreatestHits: config.excludeGreatestHits,
     breadthAwareSituationSelection: config.breadthAwareSituationSelection,
     narrativeVoicing: config.narrativeVoicing,
+    sharedCondition: config.sharedCondition,
     planTargetNodes: config.planTargetNodes,
     differenceCheck: config.differenceCheck,
     evidenceBudget: config.evidenceBudget,
@@ -621,6 +624,7 @@ async function main(): Promise<void> {
       responseLength: config.responseLength ?? 'medium',
       ...(config.temperature != null ? { temperature: config.temperature } : {}),
       ...evidenceConfigFields(config), // t/2331: the saved debate says which budget it used
+      ...(config.sharedCondition ? { sharedCondition: true } : {}), // t/2430
       ...(config.useAdaptiveStaging ? { adaptiveStaging: true, pacing: config.pacing ?? 'moderate' } : { adaptiveStaging: false, rounds: config.rounds ?? 3 }),
     },
   };

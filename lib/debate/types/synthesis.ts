@@ -144,6 +144,28 @@ export interface SynthesisCrux {
   resolution_evidence?: string;
   /** Which debaters are involved in this crux. */
   speakers?: SpeakerId[];
+  /**
+   * t/2430 (double-crux, CL spec t/2314): whether two or more camps each STATED a condition that would change their view on this very question.
+   * Present only when the debate ran with the `sharedCondition` option; absent on older debates and when the option is off. Readers treat absent as `none`.
+   * `status` is `shared` only after the deterministic check (quotes verbatim, statements by those camps, distinct camps, at least two); a failing entry is downgraded to `none`.
+   */
+  shared_condition?: SharedCondition;
+}
+
+/** One camp's stated condition on a crux (t/2430). `entry_id` is the real transcript entry id once validated. */
+export interface SharedConditionCamp {
+  pov: string;
+  /** Which answer to the crux question would change that camp's view. */
+  needs: 'true' | 'false';
+  /** Verbatim from the entry named by `entry_id`. */
+  quote: string;
+  entry_id: string;
+}
+
+export interface SharedCondition {
+  status: 'shared' | 'one_sided' | 'none';
+  /** Two or three entries when `shared`, exactly one when `one_sided`, empty when `none`. */
+  camps: SharedConditionCamp[];
 }
 
 // ── Cross-debate crux aggregation types ──────────────

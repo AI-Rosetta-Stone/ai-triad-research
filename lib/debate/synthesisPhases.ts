@@ -23,6 +23,7 @@ import { assignDisagreementIds, linkDisagreementRefs, linkPositionsToStatements,
 import type { UsageCallDeps } from '../ai-client/usageRegistry.js';
 import type { ModelRegistry } from '../ai-client/registry.js';
 import { callByUsage, getUsage } from '../ai-client/usageRegistry.js';
+import { validateSharedConditions } from './synthesisSharedCondition.js';
 import { callWithTruncationRetry, synthesisBudgetFor, type PhaseReply } from './synthesisBudget.js';
 
 // ── Types ────────────────────────────────────────────────
@@ -50,6 +51,8 @@ export interface SynthesisInput {
   registry?: ModelRegistry;
   /** The debate's cited sources and fact-check verdicts (t/2332, buildSynthesisEvidenceBase). Phase 1 lists them under its transcript so a crux can name a real one. Absent or empty: Phase 1's prompt is unchanged. */
   evidenceBase?: SynthesisEvidenceBase;
+  /** t/2430 (double-crux, CL spec t/2314): Phase 1 also asks each crux for a `shared_condition`, checked here against `transcriptEntries` afterwards. Off by default; has no effect without `transcriptEntries` (the quotes name statements by label). */
+  sharedCondition?: boolean;
 }
 
 /** Verbatim window of the synthesis transcript; both callers build `transcript` with the same 50 (t/847). */
@@ -285,7 +288,7 @@ export async function runSynthesisPhases(
   onProgress?.(1, 'Phase 1/3: Extracting agreements and disagreements');
   const extractRaw = await synthGenerate(
     'synthesis.extract',
-    synthExtractPrompt(input.topic, extractTranscript, input.audience, cruxContext, labelled, formatSynthesisEvidenceBlock(input.evidenceBase)),
+    synthExtractPrompt(input.topic, extractTranscript, input.audience, cruxContext, labelled, formatSynthesisEvidenceBlock(input.evidenceBase), input.sharedCondition),
     'Synthesis Phase 1: Extract',
   );
   const extractData = parsePhaseResponse(extractRaw, 'Phase 1', PHASE_KEYS.extract, warn);
@@ -298,6 +301,7 @@ export async function runSynthesisPhases(
   linkDisagreementRefs(data, warn); // t/1155: before the split, which needs the question objects
   splitUnresolvedQuestions(data);
   linkStatementsWhenLabelled(data, input, warn);
+  validateSharedConditions(data.cruxes, input.transcriptEntries ?? [], !!input.sharedCondition && labelled, warn); // t/2430
   noteRecoveredPhase(degradedPhases, extractData, 'extract');
 
   if (maxPhase === 1) {
