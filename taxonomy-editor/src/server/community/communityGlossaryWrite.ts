@@ -27,6 +27,7 @@ import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { log } from '../logger.js';
 import { communityDirAndPrefix, readCommunityFileWithVersion } from './community.js';
 import { projectSessionGlossary } from './argumentNetworkProjection.js';
+import { communityDebateIdFromFile } from './debateItemFile.js';
 
 const CAS_MAX_ATTEMPTS = 3;
 
@@ -70,11 +71,6 @@ export interface CommunityGlossaryPlan {
   /** Files that could not be used, by community id (never content). */
   unreadable: { id: string; reason: 'not_json' | 'no_id' | 'read_error' }[];
   counts: { files: number; planned: number; withGlossary: number; withoutGlossary: number; unreadable: number; nonRoundTrip: number };
-}
-
-function communityDebateIdFromFile(file: string): string | null {
-  const m = /^debate-(.+)\.json$/.exec(file);
-  return m && !m[1].endsWith('-glossary') ? m[1] : null; // the admin glossary file sits beside the items and is not one
 }
 
 /** READ-ONLY. Lists the published community debates and returns, per item, what the backfill needs. Writes nothing. */
