@@ -8,7 +8,7 @@ import {
   classify, applyRoundTitles, onlyRoundTitlesChanged, dryRun, apply, summaryLines, titlesHashOf, assertEntryBindsTitles,
   type TitlesPlan,
 } from '../storage/roundTitlesBackfill.js';
-import { resolveUsage } from '../storage/roundTitlesBackfillCli.js';
+import { resolveUsage, makeGenerate, ONE_ATTEMPT } from '../storage/roundTitlesBackfillCli.js';
 import { BackupDir, rollback, sha256, planHashOf } from '../storage/dataMutationCore.js';
 import { SpendMeter } from '../storage/debateTitleBackfill.js';
 import { meteredGenerate } from '../storage/leadImageBackfill.js';
@@ -177,5 +177,46 @@ describe('resolveUsage', () => {
     expect(u.phrase.maxTokens).toBe(2048);
     expect(u.phrase.timeoutMs).toBe(30_000);
     expect(u.price.inputPer1M).toBeGreaterThan(0);
+  });
+});
+
+describe('makeGenerate: the real call path with a fake provider (t/2291: the first dry run never reached the provider)', () => {
+  const geminiReply = (text: string) => ({ candidates: [{ content: { parts: [{ text }] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 500, candidatesTokenCount: 40 }, modelVersion: 'gemini-test' });
+  const respond = (status: number, body: unknown) => ({ ok: status < 400, status, headers: new Headers(), text: async () => JSON.stringify(body) }) as unknown as Response;
+  const setup = (fetchFn: typeof fetch) => {
+    const { phrase, price } = resolveUsage();
+    const meter = new SpendMeter(0.6, price);
+    return { meter, generate: makeGenerate(meter, phrase, 'KEY-SECRET-123', fetchFn) };
+  };
+
+  it('ONE_ATTEMPT is one attempt: withRetry counts attempts in maxRetries, so 0 would never call the provider', () => {
+    expect(ONE_ATTEMPT.maxRetries).toBe(1);
+  });
+  it('reaches the provider exactly once, returns its text, and charges the reported usage (not the worst case)', async () => {
+    let calls = 0; let url = '';
+    const { generate, meter } = setup((async (u: string) => { calls++; url = u; return respond(200, geminiReply('{"titles":[]}')); }) as never);
+    const r = await generate('hello');
+    expect(calls).toBe(1);
+    expect(url).toContain('generateContent');
+    expect(r.text).toBe('{"titles":[]}');
+    expect(meter.callCount).toBe(1);
+    expect(meter.spent).toBeGreaterThan(0);
+    expect(meter.spent).toBeLessThan(0.001); // 500 in + 40 out tokens, far under the worst case of about $0.006
+  });
+  it('a failing provider is tried ONCE (no retry, no second charge) and the error reaches the caller', async () => {
+    let calls = 0;
+    const { generate, meter } = setup((async () => { calls++; return respond(503, { error: 'unavailable' }); }) as never);
+    await expect(generate('hello')).rejects.toThrow();
+    expect(calls).toBe(1);
+    expect(meter.callCount).toBe(1);
+  });
+  it('a full dry run through the real call path plans the stored titles (the stub-only tests could not catch the retry bug)', async () => {
+    const s = new Store();
+    s.files.set(KEY('d1'), text(item('d1')));
+    const { generate, meter } = setup((async () => respond(200, geminiReply(reply))) as never);
+    const plan = await dryRun({ files: s.list(), model: { model: 'gemini-3.5-flash-lite', pricing: PRICE, maxTokens: 2048 }, generate, meterStopped: () => meter.isStopped, meter, ticket: 't/2291', store: 'test' });
+    expect(plan.entries).toHaveLength(1);
+    expect(plan.entries[0].roundTitles.items).toHaveLength(2);
+    expect(plan.listed).toEqual([]);
   });
 });
