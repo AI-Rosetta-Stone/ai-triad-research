@@ -28,11 +28,12 @@ import { BlobServiceClient } from '@azure/storage-blob';
 import { AzureCliCredential } from '@azure/identity';
 import { callByUsage, getUsage } from '../../../../lib/ai-client/usageRegistry.js';
 import { loadModelRegistry, resolveModel } from '../../../../lib/ai-client/registry.js';
+import type { RetryConfig } from '../../../../lib/ai-client/retry.js';
 import { ROUND_TITLES_USAGE_ID } from '../../../../lib/debate/roundTitles.js';
 import { communityContainer } from './communityContainer.js';
 import { assertPrivateOutDir, assertExcludeHash } from './debateTitleBackfillGuards.js';
 import { SpendMeter, type Price } from './debateTitleBackfill.js';
-import { BackupDir, rollback, sha256, planHashOf, writeFrozenRecord } from './dataMutationCore.js';
+import { BackupDir, rollback, sha256, planHashOf, writeFrozenRecord, aiSpendLine } from './dataMutationCore.js';
 import { meteredGenerate, type PhraseModel } from './leadImageBackfill.js';
 import { parseArgs, communityStore, withRunLock, one, need, type Store } from './leadImageBackfillCli.js';
 import { dryRun, apply, summaryLines, type TitlesPlan } from './roundTitlesBackfill.js';
@@ -70,15 +71,33 @@ export function resolveUsage(repoRoot: string = REPO_ROOT): { phrase: PhraseMode
   return { phrase: { model: usage.model, pricing: price, maxTokens: usage.maxTokens ?? 2048, timeoutMs: usage.timeoutMs ?? 30_000 }, price };
 }
 
-/** The model call, behind the meter: the usage's own settings (callByUsage), one attempt (no retry, so no unmetered second call), the key from the shell. */
-function makeGenerate(meter: SpendMeter, phrase: PhraseModel): (prompt: string) => Promise<{ text: string; model?: string }> {
-  const key = process.env.GEMINI_API_KEY;
+/**
+ * ONE attempt per debate and no retry, so no unmetered second call. `withRetry` counts ATTEMPTS in `maxRetries` (its loop runs `attempt <= maxRetries`), so one attempt is 1:
+ * the first dry run used 0, which never reached the provider (every call 'failed' and was charged its worst case; t/2291).
+ */
+export const ONE_ATTEMPT: RetryConfig = { maxRetries: 1, strategy: 'fixed', fixedDelays: [0] };
+
+/** The first error text of a run, with the key removed, for the operator: the plan records only `call-failed`. */
+function reportFirstError(err: unknown, key: string, seen: { first: boolean }): void {
+  if (!seen.first) return;
+  seen.first = false;
+  console.error(`first model call error: ${String((err as Error)?.message ?? err).split(key).join('[key]').replace(/\s+/g, ' ').slice(0, 300)}`);
+}
+
+/** The model call, behind the meter: the usage's own settings (callByUsage), ONE_ATTEMPT, the key from the shell (injectable for the test). */
+export function makeGenerate(
+  meter: SpendMeter, phrase: PhraseModel, key: string | undefined = process.env.GEMINI_API_KEY, fetchFn: typeof fetch = fetch,
+): (prompt: string) => Promise<{ text: string; model?: string }> {
   if (!key) stop('GEMINI_API_KEY is not set in this shell: the dry run makes the model calls and cannot plan without it');
+  const seen = { first: true };
   return meteredGenerate(meter, phrase, async (prompt) => {
-    const res = await callByUsage(ROUND_TITLES_USAGE_ID, { prompt }, {
-      repoRoot: REPO_ROOT, fetch, resolveApiKey: () => key, retryConfig: { maxRetries: 0, strategy: 'fixed', fixedDelays: [0] },
-    });
-    return { text: res.text, ...(res.providerReportedModel ? { model: res.providerReportedModel } : {}), usage: res.usage };
+    try {
+      const res = await callByUsage(ROUND_TITLES_USAGE_ID, { prompt }, { repoRoot: REPO_ROOT, fetch: fetchFn, resolveApiKey: () => key, retryConfig: ONE_ATTEMPT });
+      return { text: res.text, ...(res.providerReportedModel ? { model: res.providerReportedModel } : {}), usage: res.usage };
+    } catch (err) { /* telemetry — silent by design: the first error is printed (key removed) and rethrown unchanged to the metered wrapper */
+      reportFirstError(err, key, seen);
+      throw err;
+    }
   }, 'round-titles');
 }
 
@@ -103,7 +122,7 @@ async function runDryRun(a: Record<string, string[]>, store: Store): Promise<voi
   const plan = await dryRun({
     files: store.list(), model: { model: phrase.model, pricing: phrase.pricing, maxTokens: phrase.maxTokens }, generate: makeGenerate(meter, phrase),
     meterStopped: () => meter.isStopped, meter, ticket: TICKET, store: 'prod', ...(limit !== undefined ? { limit: Number(limit) } : {}),
-  });
+  }).catch((err: unknown) => { console.error(`dry run FAILED after: ${aiSpendLine(meter)}`); throw err; });
   const { frozenSha256 } = writePlanFiles(outDir, plan);
   for (const l of summaryLines(plan, meter)) console.log(l);
   console.log(`frozen record sha256 ${frozenSha256}`);
