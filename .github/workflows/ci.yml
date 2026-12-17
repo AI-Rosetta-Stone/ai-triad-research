@@ -1689,6 +1689,25 @@ jobs:
         working-directory: taxonomy-editor
         run: pnpm run smoke:styled
 
+      # t/2177 S3-4 (TL t/2177#50): the topic-pages render smoke (smoke/topic-pages.smoke.mjs) is NON-BLOCKING first. The blocking step
+      # above skips it (playwright.config.mjs testIgnore unless SMOKE_TOPIC_PAGES is set); this step runs only that spec. A failure
+      # leaves the job and ci-gate green (continue-on-error) but shows as a red step plus the summary line below, which a reviewer reads.
+      # Promotion to blocking: after 10 consecutive green runs on main with 0 flakes, a T2 PR citing the run list (D-179). Same CLI path
+      # as smoke/run-smoke.mjs (not npx). Needs the data repo checked out above: with no data a welcome dialog hides the links.
+      - name: Render smoke — topic pages (NON-BLOCKING, t/2177 S3-4)
+        continue-on-error: true
+        working-directory: taxonomy-editor
+        env:
+          SMOKE_TOPIC_PAGES: '1'
+        run: |
+          rc=0
+          node node_modules/@playwright/test/cli.js test -c smoke/playwright.config.mjs topic-pages || rc=$?
+          if [ "$rc" -ne 0 ]; then
+            echo "::error title=Topic-pages smoke (non-blocking)::smoke/topic-pages.smoke.mjs failed (exit $rc); the job stays green by decision until it is promoted (t/2177)"
+            [ -z "$GITHUB_STEP_SUMMARY" ] || echo "topic-pages smoke FAILED (exit $rc), non-blocking until promotion (t/2177)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$rc"
+
   # ── renderer-tsc: renderer type-check gate (t/2252) ──
   # CI ran `tsc --noEmit -p tsconfig.main.json` for main-process code but NEVER
   # ran renderer tsc — a renderer import error / unresolved module passes all CI
