@@ -26,8 +26,14 @@ const storeOf = (bytes: Uint8Array | null, spy = vi.fn()): LeadImageStore => ({ 
 describe('validateLeadImage', () => {
   it('accepts a complete record, and one with only the required fields', () => {
     expect(validateLeadImage(image(), 'd1')).toEqual({ ok: true, value: image() });
-    const min = image({ title: undefined, creator: undefined, creator_url: undefined, license: 'cc0', license_version: undefined });
+    const min = image({ title: undefined, creator: undefined, creator_url: undefined, license: 'cc0', license_version: undefined, license_url: 'https://creativecommons.org/publicdomain/zero/1.0/' });
     expect(validateLeadImage(min, 'd1').ok).toBe(true);
+  });
+  it('refuses a license_url that is not the canonical deed for its licence (t/2285)', () => {
+    for (const license_url of ['https://creativecommons.org/licenses/by/4.0/', 'https://evil.example/licenses/by-sa/4.0/', 'https://creativecommons.org/licenses/by-sa/4.0']) {
+      expect(validateLeadImage(image({ license_url }), 'd1')).toEqual({ ok: false, problem: 'license_url is not the canonical deed address for its licence' });
+    }
+    expect(validateLeadImage(image({ license: 'by', license_version: '2.0', license_url: 'https://creativecommons.org/licenses/by/2.0/' }), 'd1').ok).toBe(true);
   });
   it.each<[string, Record<string, unknown>]>([
     ['a non-openverse source', { source: 'flickr' }],
