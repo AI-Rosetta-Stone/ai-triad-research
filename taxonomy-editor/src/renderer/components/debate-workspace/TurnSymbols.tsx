@@ -19,14 +19,24 @@ function TurnSymbolButton({ s, idx, open, onToggle, onClose }: { s: TurnSymbol; 
   const popRef = useRef<HTMLSpanElement | null>(null);
   const popId = useId();
   const [above, setAbove] = useState(false);
+  const [shift, setShift] = useState<{ x: number; maxWidth: number | null }>({ x: 0, maxWidth: null });
 
   useLayoutEffect(() => {
-    if (!open) { setAbove(false); return; }
+    if (!open) { setAbove(false); setShift({ x: 0, maxWidth: null }); return; }
     const pop = popRef.current;
     const btn = btnRef.current;
     if (!pop || !btn) return;
-    const room = window.innerHeight - btn.getBoundingClientRect().bottom;
-    setAbove(room < pop.offsetHeight + 8 && btn.getBoundingClientRect().top > pop.offsetHeight + 8);
+    const r = btn.getBoundingClientRect();
+    const room = window.innerHeight - r.bottom;
+    setAbove(room < pop.offsetHeight + 8 && r.top > pop.offsetHeight + 8);
+    // t/2516 (Design shot, 390): the popover is left-anchored to the symbol, so on a phone it ran past the pane's right edge and was clipped.
+    // Keep it inside the statement card (the viewport when there is none): narrow it to the card and shift it left as far as needed.
+    const box = btn.closest('.debate-statement')?.getBoundingClientRect();
+    const minX = (box?.left ?? 0) + 8;
+    const maxX = (box?.right ?? window.innerWidth) - 8;
+    const width = Math.min(pop.offsetWidth, maxX - minX);
+    const left = Math.max(minX, Math.min(r.left, maxX - width));
+    setShift({ x: left - r.left, maxWidth: pop.offsetWidth > width ? width : null });
   }, [open]);
 
   useEffect(() => {
@@ -67,6 +77,7 @@ function TurnSymbolButton({ s, idx, open, onToggle, onClose }: { s: TurnSymbol; 
           id={popId}
           ref={popRef}
           className={`debate-turn-symbol-pop${above ? ' debate-turn-symbol-pop--above' : ''}`}
+          style={shift.x || shift.maxWidth ? { left: shift.x, ...(shift.maxWidth ? { maxWidth: shift.maxWidth } : {}) } : undefined}
           onClick={(e) => e.stopPropagation()}
         >
           <span className="debate-turn-symbol-pop-glyph" aria-hidden="true">{s.symbol}</span>
