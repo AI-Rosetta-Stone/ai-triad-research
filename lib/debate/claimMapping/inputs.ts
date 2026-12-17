@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { RelationNode } from './relation.js';
 import { checkJudgeFamily } from './runner.js';
+import { allCampNodes } from '../campAccessors.js';
 
 /**
  * The extractor model ids the current run of each document records: the `provenance.model_resolved` (else `model_requested`) of
@@ -69,7 +70,7 @@ interface TaxonomyLike {
  * excludes fields: they sit inside the description, 'Encompasses: ... Excludes: ...'). A node without a label or description is left out.
  */
 export function relationNodesOf(taxonomy: TaxonomyLike): RelationNode[] {
-  const all = [...taxonomy.accelerationist.nodes, ...taxonomy.safetyist.nodes, ...taxonomy.skeptic.nodes, ...taxonomy.situations.nodes];
+  const all = [...allCampNodes(taxonomy), ...taxonomy.situations.nodes];
   return all.flatMap(n => (typeof n.label === 'string' && n.label !== '' && typeof n.description === 'string' && n.description !== '' ? [{ id: n.id, label: n.label, definition: n.description }] : []));
 }
 

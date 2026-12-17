@@ -87,6 +87,11 @@ describe('the two shapes (PA ruling t/2063#5: no hidden property, no fallback)',
     expect(Object.keys({ ...t })).toContain('camps');
     expect(JSON.parse(JSON.stringify({ camps: t.camps })).camps.pro.nodes).toHaveLength(1);
   });
+  it('a TopicTaxonomy carries the id of the topic it was loaded for (t/1967), after camps', () => {
+    put('pro-camp.json', { nodes: [] }); put('con-camp.json', { nodes: [] });
+    const ctx = otherTopic();
+    expect(loadTaxonomyIn(ctx, root).topicId).toBe(ctx.id);
+  });
   it('the legacy loadTaxonomy result has EXACTLY the keys it has today and no camps map or extra property', () => {
     put('accelerationist.json', { nodes: [node('acc-beliefs-001')] }); put('safetyist.json', { nodes: [] }); put('skeptic.json', { nodes: [] });
     const t = loadTaxonomy(root);
