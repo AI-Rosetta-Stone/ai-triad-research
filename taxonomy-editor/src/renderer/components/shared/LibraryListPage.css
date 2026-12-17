@@ -700,3 +700,7 @@
   font-size: 0.8125rem;
   margin-right: 8px;
 }
+/* On a phone the instruction takes its own line, so the buttons below it keep one row. */
+@media (max-width: 639px) {
+  .lib-edit-status { flex-basis: 100%; margin-right: 0; }
+}
