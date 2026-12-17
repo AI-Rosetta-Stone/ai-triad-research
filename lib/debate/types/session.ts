@@ -335,7 +335,16 @@ export interface SeatTag {
  *  pipeline never reads `seat_tags` directly — callers derive this from `session.seat_tags[speaker]`. */
 export type TagSelection = { tag: string; mode: TagMode };
 
+/** The debate as it was before the first delete, kept so "Restore original" can bring it back (t/2471, PI UX t/2470). NEVER exported: every export calls stripRestorePoint (restorePoint.ts). */
+export interface RestorePoint {
+  taken_at: string;
+  reason: 'delete';
+  session: Omit<DebateSession, 'restore_point'>;
+}
+
 export interface DebateSession {
+  /** The snapshot taken before the first delete; absent on a debate nothing was deleted from. Strip it from every export (stripRestorePoint). */
+  restore_point?: RestorePoint;
   id: string;
   /** Generated debate glossary: coined terms with definitions (t/1524). Written by the glossary pass and the backfill; the admin layer lives in debate-<id>-glossary.json. */
   glossary?: import('../debateGlossary.js').DebateGlossary;
