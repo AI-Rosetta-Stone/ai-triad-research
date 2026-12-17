@@ -732,4 +732,39 @@ describe('useChatStore', () => {
       expect(warned()).toBe(false);
     });
   });
+  describe('mode change marker (t/2450, t/2451)', () => {
+    const ENTRY = { id: 'e1', timestamp: '2026-01-01T00:00:00Z', speaker: 'accelerationist', content: 'An opening statement that is long enough to count as a claim.', taxonomy_refs: [] };
+    const markers = () => (useChatStore.getState().activeChat?.transcript ?? []).filter((e) => e.metadata?.kind === 'mode-change');
+
+    it('a mode change mid-chat appends a system marker (from, to, label), saves it with the chat', async () => {
+      useChatStore.setState({ activeChat: makeChatSession({ mode: 'brainstorm', transcript: [ENTRY] }) as never });
+      await useChatStore.getState().changeMode('decide');
+      const t = useChatStore.getState().activeChat!.transcript;
+      expect(t).toHaveLength(2);
+      expect(t[1]).toMatchObject({ speaker: 'system', content: 'Mode changed to Decide', metadata: { kind: 'mode-change', from: 'brainstorm', to: 'decide' } });
+      expect(useChatStore.getState().activeChat!.mode).toBe('decide');
+      const saved = mockApi.saveChatSession.mock.calls.at(-1)![0] as { transcript: unknown[] };
+      expect(saved.transcript).toHaveLength(2);
+    });
+
+    it('no marker when the mode does not change, or when the chat is still empty (generateOpening must not be tripped)', async () => {
+      useChatStore.setState({ activeChat: makeChatSession({ mode: 'brainstorm', transcript: [ENTRY] }) as never });
+      await useChatStore.getState().changeMode('brainstorm');
+      expect(markers()).toHaveLength(0);
+      useChatStore.setState({ activeChat: makeChatSession({ mode: 'brainstorm', transcript: [] }) as never });
+      await useChatStore.getState().changeMode('inform');
+      expect(useChatStore.getState().activeChat!.transcript).toHaveLength(0);
+      expect(useChatStore.getState().activeChat!.mode).toBe('inform');
+    });
+
+    it('the marker is kept out of the prompt text and out of the prior-claims list', async () => {
+      useChatStore.setState({ activeChat: makeChatSession({ mode: 'brainstorm', transcript: [ENTRY] }) as never });
+      await useChatStore.getState().changeMode('decide');
+      await useChatStore.getState().sendMessage('follow-up');
+      const call = vi.mocked((await import('../prompts/chat')).chatContinuationPrompt).mock.calls.at(-1)!;
+      expect(String(call[1])).not.toContain('Mode changed to');
+      expect(String(call[1])).toContain('An opening statement');
+      expect((call[2] as string[]).join(' ')).not.toContain('Mode changed to');
+    });
+  });
 });
