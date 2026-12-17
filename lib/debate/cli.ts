@@ -93,6 +93,8 @@ interface CLIConfig {
   evidenceBudget?: { facts: number; keyPoints: number };
   /** t/2331/t/2330: how many of the facts offered may be filed against the opponent's node (default 1; 0 = off). */
   contradictFacts?: number;
+  /** t/2342: lead-in sentence on a statement that uses an earlier point (adopt/refine/dispute). Off by default. */
+  statementLeadIn?: boolean;
   /**
    * Per-seat POV-tag assignment for the tag pilot (t/3963).
    * Keys are speaker ids (accelerationist / safetyist / skeptic).
@@ -525,6 +527,7 @@ async function main(): Promise<void> {
     differenceCheck: config.differenceCheck,
     evidenceBudget: config.evidenceBudget,
     contradictFacts: config.contradictFacts,
+    statementLeadIn: config.statementLeadIn,
     seat_tags: resolvedSeatTags,
   };
 

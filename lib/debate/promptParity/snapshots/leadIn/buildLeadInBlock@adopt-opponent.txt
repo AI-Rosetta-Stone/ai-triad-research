@@ -1,0 +1,4 @@
+
+=== LEAD-IN: HOW YOU USE EARLIER POINTS ===
+Your plan uses earlier points. Start your statement with one short sentence for each point below (two at most) that says how you use it and names the point in plain words. Never write an id such as AN-4. Then spend the rest of the statement on what you add; do not argue the point again.
+- Adopt the Skeptic's point "Independent audits catch planted flaws far more often than self-certification does in...": start "Adopting the Skeptic's point that ..."
