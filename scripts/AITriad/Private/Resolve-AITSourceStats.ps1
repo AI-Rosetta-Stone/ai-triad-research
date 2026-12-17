@@ -22,16 +22,23 @@ function Add-AITSourceClaimPovCounts {
     )
     Set-StrictMode -Version Latest
 
+    # t/1973 slice 24: a node id belongs to the first camp (manifest order, then situations) whose id prefix it matches (Get-TopicNodePrefixMap.PovByGlob); the
+    # counts are per camp key and fill the fixed AI-named properties through the wrapper table (a camp the table does not name has no property here).
+    $Globs = (Get-TopicNodePrefixMap).PovByGlob
+    $Shape = Get-AITSourceCampPropertyMap
+    $Counts = [ordered]@{}
     foreach ($Claim in $FactualClaims) {
         if (-not $Claim.PSObject.Properties['linked_taxonomy_nodes']) { continue }
         $Nodes = @($Claim.linked_taxonomy_nodes)
         if ($Nodes.Count -eq 0) { continue }
         foreach ($NodeId in $Nodes) {
-            if     ($NodeId -like 'acc-*') { $ClaimsPov.Accelerationist++ }
-            elseif ($NodeId -like 'saf-*') { $ClaimsPov.Safetyist++ }
-            elseif ($NodeId -like 'skp-*') { $ClaimsPov.Skeptic++ }
-            elseif ($NodeId -like 'sit-*') { $ClaimsPov.Situations++ }
+            foreach ($Glob in $Globs.Keys) {
+                if ($NodeId -like $Glob) { $Counts[$Globs[$Glob]] = [int]$Counts[$Globs[$Glob]] + 1; break }
+            }
         }
+    }
+    foreach ($Key in $Counts.Keys) {
+        if ($Shape.Contains($Key)) { $ClaimsPov.($Shape[$Key]) += $Counts[$Key] }
     }
 }
 
@@ -61,7 +68,7 @@ function Get-AITSourceSummaryTotalFacts {
 
     $TotalFacts   = 0
     $PovSummaries = if ($SummaryProps['pov_summaries']) { $Summary.pov_summaries } else { $null }
-    foreach ($Pov_ in @('accelerationist', 'safetyist', 'skeptic')) {
+    foreach ($Pov_ in @((Get-TopicNodePrefixMap).CampKeys)) {   # t/1973 slice 24: the topic's camps
         $PovData = if ($PovSummaries -and $PovSummaries.PSObject.Properties[$Pov_]) { $PovSummaries.$Pov_ } else { $null }
         if ($PovData -and $PovData.PSObject.Properties['key_points'] -and $PovData.key_points) {
             $TotalFacts += @($PovData.key_points).Count

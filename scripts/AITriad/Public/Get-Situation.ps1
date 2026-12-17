@@ -136,9 +136,13 @@ function Get-Situation {
         }
 
         # ── Per-camp evidence counts (by prefix — mirrors the UI's linkedByPov) ──
-        $AccN = @($Linked | Where-Object { $_ -like 'acc-*' }).Count
-        $SafN = @($Linked | Where-Object { $_ -like 'saf-*' }).Count
-        $SkpN = @($Linked | Where-Object { $_ -like 'skp-*' }).Count
+        # t/1973 slice 24 (PA t/1973#47 item 2): counted per camp of the active topic by its manifest prefix; the output keeps its three AI-named properties, filled from the
+        # camp keys below (0 for a topic without that camp). A topic-neutral per-camp map is the platform command's output when this one moves (phase 7).
+        $CampN = [ordered]@{}
+        foreach ($CampKey in $CampPrefix.Keys) { $CampN[$CampKey] = @($Linked | Where-Object { $_ -like "$($CampPrefix[$CampKey])*" }).Count }
+        $AccN = if ($CampN.Contains('accelerationist')) { $CampN['accelerationist'] } else { 0 }
+        $SafN = if ($CampN.Contains('safetyist')) { $CampN['safetyist'] } else { 0 }
+        $SkpN = if ($CampN.Contains('skeptic')) { $CampN['skeptic'] } else { 0 }
 
         # ── Machine-linked provenance (WS-B; field is optional/absent pre-apply) ──
         $MachineLinked = 0

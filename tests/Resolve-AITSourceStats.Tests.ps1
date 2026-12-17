@@ -11,6 +11,14 @@ BeforeAll {
     . (Join-Path $PrivateDir 'Resolve-AITSourceStats.ps1')
 
     function New-Obj { param([hashtable]$H) [PSCustomObject]$H }
+
+    # t/1973 slice 24: the camps and prefixes come from the topic manifest (Get-TopicNodePrefixMap); this race-safe suite stubs it with the built-in AI pack's values
+    # (the manifest-driven behaviour is pinned in Resolve-AITSourceStats.TopicPrefixes.Tests.ps1).
+    function Get-TopicNodePrefixMap {
+        @{ PovByGlob = [ordered]@{ 'acc-*' = 'accelerationist'; 'saf-*' = 'safetyist'; 'skp-*' = 'skeptic'; 'sit-*' = 'situations' }
+           PrefixByPov = @{ accelerationist = 'acc-'; safetyist = 'saf-'; skeptic = 'skp-' }
+           CampKeys = @('accelerationist', 'safetyist', 'skeptic'); CampPrefixes = @('acc', 'saf', 'skp') }
+    }
 }
 
 Describe 'Resolve-AITSourceStats' {
