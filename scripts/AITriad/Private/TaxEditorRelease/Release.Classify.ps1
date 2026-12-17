@@ -375,7 +375,7 @@ $script:ReleaseProdSignatures = @(
     # T4194 (t/2392): the t/4194 guard failed CLOSED on a failed read of the prod revision name. It is listed before P4 so a run that merely mentions IDENTITY_MAP (the t/1252 mask lines) is never read as P4.
     @{ RowId = 'T4194'; Class = 'GateRefused'; Pattern = 't/4194 guard: the older-than-running check was INCONCLUSIVE'; Reason = "the t/4194 older-than-running guard could not read prod's revision name and refused fail-closed (a failed read, not a finding about the commit)" }
     # P4 matches the gate's OWN message (t/2392): the bare token also appears in every run's t/1252 mask lines (MASK_IDENTITY_MAP, 'log masks registered for ADMIN_USERS and IDENTITY_MAP').
-    @{ RowId = 'P4'; Class = 'GateRefused'; Pattern = "Deploy production with a complete IDENTITY_MAP|t/4326 IDENTITY_MAP|required entry '[^']+=' is missing"; StepPattern = 'IDENTITY_MAP'; Reason = "IDENTITY_MAP is incomplete; this touches auth" }
+    @{ RowId = 'P4'; Class = 'GateRefused'; Pattern = "Deploy production with a complete IDENTITY_MAP|t/4326 IDENTITY_MAP|required entry '[^']+=' is missing|secrets\.IDENTITY_MAP contains a quote"; StepPattern = 'IDENTITY_MAP'; Reason = "IDENTITY_MAP is incomplete; this touches auth" }
     @{ RowId = 'P5'; Class = 'GateRefused'; Pattern = 'NOT a descendant of the commit already running in prod'; Reason = "the downgrade gate refused: the SHA is not a descendant of prod's" }
     @{ RowId = 'P6'; Class = 'GateRefused'; Pattern = 'what-if detected resource DELETIONS'; StepPattern = '^Preview Bicep changes'; Reason = "the Bicep what-if refused (a resource Delete)" }
 )

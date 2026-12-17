@@ -372,6 +372,7 @@ Describe 'Production run verdicts (P1-P8, P10, D4, mined A-rows)' -Tag 'unit' {
         @{ Row = 'P3'; Class = 'Precondition'; Text = 'No completed green CI run (test-container success from a trusted event' }
         @{ Row = 'P4'; Class = 'GateRefused'; Text = "##[error]required entry 'github:1=' is missing" }
         @{ Row = 'P4'; Class = 'GateRefused'; Text = 'Goal:     Deploy production with a complete IDENTITY_MAP' }
+        @{ Row = 'P4'; Class = 'GateRefused'; Text = '::error::secrets.IDENTITY_MAP contains a quote, backtick or $ — not supported (t/4326).' }
         @{ Row = 'P5'; Class = 'GateRefused'; Text = 'refusing to deploy abc — it is NOT a descendant of the commit already running in prod' }
         @{ Row = 'P6'; Class = 'GateRefused'; Text = '::error::Bicep what-if detected resource DELETIONS — review before deploying' }
         @{ Row = 'A11'; Class = 'Precondition'; Text = 'sha input is invalid — it must be a hex commit SHA' }
