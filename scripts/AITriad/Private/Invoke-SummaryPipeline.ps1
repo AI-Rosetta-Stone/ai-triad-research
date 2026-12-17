@@ -6,6 +6,50 @@
 # Called by Invoke-POVSummary (interactive) and Invoke-DocumentSummary (batch).
 # Dot-sourced by AITriad.psm1 — do NOT export.
 
+function Invoke-PipelineFireExtractionWithRetry {
+    <#
+    .SYNOPSIS
+        Invoke-IterativeExtraction, retried when its first reply is not valid JSON (t/2399, TL p/37#1516).
+    .DESCRIPTION
+        A document whose FIRE first reply is not parseable used to come back as a failed document at once, and a batch moved on to the next one
+        (1 of 20 papers in the D-202 pilot; the reply was 17,627 characters). The model is not deterministic, so one more try usually works. A parse failure
+        is retried up to -MaxAttempts times in all, each retry with a WARN that names the document and the reply length; any other outcome (a summary, or a
+        different termination reason) is returned as it is. If every attempt fails, the last result is returned unchanged, with FireStats.parse_attempts
+        and FireStats.parse_retries added so the failure can say how many tries it took. A first-time success carries no new key (the saved FireStats keep
+        their shape). Each attempt is a billed call: the cost of a failing document is at most MaxAttempts times its first call.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Prompt,
+        [Parameter(Mandatory)][string]$SystemInstruction,
+        [Parameter(Mandatory)][string]$Model,
+        [Parameter(Mandatory)][AllowEmptyString()][string]$ApiKey,
+        [double]$Temperature = 0.1,
+        [int]$MaxTokens = 32768,
+        [string]$DocId = '',
+        [ValidateRange(1, 5)][int]$MaxAttempts = 2
+    )
+    $Result = $null
+    for ($Attempt = 1; $Attempt -le $MaxAttempts; $Attempt++) {
+        $Result = Invoke-IterativeExtraction -Prompt $Prompt -SystemInstruction $SystemInstruction -Model $Model -ApiKey $ApiKey -Temperature $Temperature -MaxTokens $MaxTokens
+        $Stats = if ($Result -is [System.Collections.IDictionary] -and $Result.Contains('FireStats')) { $Result['FireStats'] } else { $null }
+        $Reason = if ($Stats -is [System.Collections.IDictionary] -and $Stats.Contains('termination_reason')) { [string]$Stats['termination_reason'] } else { '' }
+        $Failed = ($Result -is [System.Collections.IDictionary]) -and ($null -eq $Result['Summary']) -and ($Reason -eq 'parse_failed')
+        if (-not $Failed) { break }
+        $ReplyLength = if ($Result.Contains('RawText') -and $null -ne $Result['RawText']) { ([string]$Result['RawText']).Length } else { 0 }
+        if ($Attempt -lt $MaxAttempts) {
+            Write-Warning "Invoke-SummaryPipeline: FIRE first reply for '$DocId' was not valid JSON ($ReplyLength character(s)); retrying (attempt $($Attempt + 1) of $MaxAttempts) (t/2399)"
+        }
+        else {
+            Write-Warning "Invoke-SummaryPipeline: FIRE first reply for '$DocId' was not valid JSON after $MaxAttempts attempt(s) ($ReplyLength character(s) on the last); the document is reported failed (t/2399)"
+        }
+    }
+    if ($Attempt -gt 1 -or $Failed) {
+        $Tries = [Math]::Min($Attempt, $MaxAttempts)
+        if ($Stats -is [System.Collections.IDictionary]) { $Stats['parse_attempts'] = $Tries; $Stats['parse_retries'] = $Tries - 1 }
+    }
+    $Result
+}
 function Invoke-SummaryPipeline {
     <#
     .SYNOPSIS
@@ -150,9 +194,10 @@ $SnapshotText
 
     if ($IterativeExtraction) {
         Write-Verbose "Pipeline: using FIRE iterative extraction"
-        $FireResult = Invoke-IterativeExtraction `
+        # t/2399: a FIRE first reply that is not valid JSON is retried once before the document is reported failed, so a batch does not skip it silently.
+        $FireResult = Invoke-PipelineFireExtractionWithRetry `
             -Prompt $FullPrompt -SystemInstruction $SysInstruction `
-            -Model $Model -ApiKey $ApiKey -Temperature $Temperature -MaxTokens $ExtractionMaxTokens
+            -Model $Model -ApiKey $ApiKey -Temperature $Temperature -MaxTokens $ExtractionMaxTokens -DocId $DocId
 
         $SummaryObject = $FireResult.Summary
         $AiBackend = $FireResult.Backend
@@ -195,6 +240,7 @@ $SnapshotText
             Success = $false; DocId = $DocId
             Error = "No summary produced: FIRE initial extraction $Reason ($Kind, $($Reply.Length) character(s))"
             Stage = 'fire-initial-extraction'; TerminationReason = $Reason; ReplyLength = $Reply.Length
+            ParseAttempts = $(if ($FireStats -is [System.Collections.IDictionary] -and $FireStats.Contains('parse_attempts')) { [int]$FireStats['parse_attempts'] } else { 1 })
             ReplyHead = $Reply.Substring(0, [math]::Min(200, $Reply.Length))
         }
     }
