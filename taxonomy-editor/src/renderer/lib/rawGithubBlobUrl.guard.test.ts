@@ -17,7 +17,6 @@ const RAW_GITHUB_DOC = /github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/(?:blob|t
 const ALLOWED: Record<string, string> = {
   'components/shared/TheoryLink.tsx': 'the one place a doc address is BUILT (buildDocUrl), from docPath + anchor',
   'components/debate-workspace/howTheoryDoc.ts': 'DebateWorkspace\'s t/2480: REPO_BLOB_URL for the debate How view\'s own theory-doc links; converts to docPath there, then this entry goes',
-  'components/debate-workspace/StatementCard.tsx': 'DebateWorkspace\'s t/2480: VOCAB_SPEC_URL; converts to docPath there, then this entry goes',
   'components/home/HomeSections.tsx': 'the home footer\'s DocLink to the docs FOLDER (a tree URL, not a doc file) uses DocLink\'s `url` form, because docPath builds a /blob/ address (Design p/25#1228)',
 };
 

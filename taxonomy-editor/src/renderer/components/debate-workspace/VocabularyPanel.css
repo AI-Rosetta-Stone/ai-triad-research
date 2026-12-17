@@ -374,3 +374,6 @@ a.vocab-term,
 /* t/1605: the camp line in a vocabulary mark's card. */
 .vocab-card-camp { display: inline-flex; align-items: center; gap: 6px; }
 .vocab-card-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+
+/* t/2480: the vocabulary spec link, its own line under the term count. */
+.vocab-spec-link { margin: 0 0 var(--sp-2); font-size: var(--text-xs); }
