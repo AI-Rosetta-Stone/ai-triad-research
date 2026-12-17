@@ -14,11 +14,6 @@ import { CommonGroundSaid } from './CommonGroundSaid';
 const TIP_CONVERGED = 'The camps started apart and came to this point during the debate.';
 const TIP_CONCEDED = 'This camp gave up an earlier position to reach the point.';
 
-const campClass = (id: string): string => {
-  const k = id.trim().toLowerCase();
-  return k === 'accelerationist' ? 'syn-camp-acc' : k === 'safetyist' ? 'syn-camp-saf' : k === 'skeptic' ? 'syn-camp-skp' : 'syn-camp-other';
-};
-
 function Flag({ text, tip }: { text: string; tip: string }) {
   const tipId = useId();
   return (
@@ -29,7 +24,8 @@ function Flag({ text, tip }: { text: string; tip: string }) {
   );
 }
 
-export function CommonGroundMeta({ point }: { point: AgreementPointView }) {
+/** `campClass` is the panel's camp-id to colour-class mapping, passed in so the camp ids are spelled in one place. */
+export function CommonGroundMeta({ point, campClass }: { point: AgreementPointView; campClass: (id: string) => string }) {
   const [open, setOpen] = useState(false);
   const quoteId = useId();
   const shown = campsShown(point);

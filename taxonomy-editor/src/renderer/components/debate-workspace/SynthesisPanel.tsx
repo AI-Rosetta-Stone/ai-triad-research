@@ -432,7 +432,7 @@ function CommonGround({ agreements, id }: { agreements: SynthesisView['agreement
           render={(t, i) => (
             <li key={i} className="syn-agree-item">
               <Check size={16} aria-hidden="true" className="syn-check" />
-              <div className="syn-agree-body"><Hl k={`ag${i}`} text={t} />{points[i] && <CommonGroundMeta point={points[i]} />}</div>
+              <div className="syn-agree-body"><Hl k={`ag${i}`} text={t} />{points[i] && <CommonGroundMeta point={points[i]} campClass={campClass} />}</div>
             </li>
           )}
         />
