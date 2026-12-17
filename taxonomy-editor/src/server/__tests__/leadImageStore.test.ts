@@ -1,6 +1,7 @@
 // @vitest-environment node
 /** t/2248: the stored copy of a debate's lead image (shape: t/2243#4, #7). A fake backend; no network. The record checks live in lib/debate (readLeadImage). */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import { log } from '../logger.js';
 import {
   writeLeadImage, readStoredLeadImage, backendLeadImageStore, deleteLeadImages,
 } from '../storage/leadImageStore.js';
@@ -27,6 +28,17 @@ export const record = (debateId: string, b: Buffer, ct: LeadImage['content_type'
 });
 
 describe('writeLeadImage', () => {
+  it('a failed backend write is logged once (counts only) and rethrown unchanged (t/2285 c)', async () => {
+    const warn = vi.spyOn(log.server, 'warn').mockImplementation(() => undefined);
+    const boom = Object.assign(new Error('disk full at users/u1/debates/debate-d1.lead.png'), { name: 'IoError' });
+    const f = { ...fake(), writeBinaryFile: async () => { throw boom; } };
+    await expect(writeLeadImage(f, DIR, { debateId: 'd1', bytes: PNG, contentType: 'image/png' })).rejects.toBe(boom);
+    expect(warn).toHaveBeenCalledTimes(1);
+    const [fields] = warn.mock.calls[0] as [Record<string, unknown>, string];
+    expect(fields).toEqual({ component: 'lead-image', code: 'LEAD_IMAGE_STORE_WRITE_FAILED', cause: 'IoError' });
+    expect(JSON.stringify(warn.mock.calls[0])).not.toMatch(/d1|users\/u1|disk full/);
+    warn.mockRestore();
+  });
   it('stores the bytes under the validated name next to the debate and returns key, hash and size', async () => {
     const f = fake();
     const r = await writeLeadImage(f, `${DIR}/`, { debateId: 'd1', bytes: PNG, contentType: 'image/png', width: 1200, height: 800 });
