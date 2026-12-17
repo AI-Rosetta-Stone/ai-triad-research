@@ -310,7 +310,7 @@
 .syn-cg-chip-all { border: 1px solid transparent; padding-left: 0; }
 .syn-cg-flag { border: 1px solid var(--border-color); background: none; }
 .syn-cg-began {
-  display: inline-flex; align-items: center; gap: var(--sp-1); min-height: 44px; padding: 0 var(--sp-2);
+  display: inline-flex; align-items: center; gap: var(--sp-1); min-height: 44px; padding: 0 var(--sp-2) 0 0; /* no left padding: its text lines up with the badges above (Design p/14#689) */
   background: none; border: none; color: var(--text-primary); font-size: var(--text-xs); text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
 }
 .syn-cg-quote {
