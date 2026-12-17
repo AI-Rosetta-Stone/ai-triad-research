@@ -106,6 +106,23 @@ Describe 'no ToolsClone function takes a parameter that a wrapper variable can c
             foreach ($line in ($t -split "`r?`n" | Where-Object { $_ -match 'Initialize-ToolsClone|Get-ToolsCloneUrl' })) { $line | Should -Not -Match '\s-Log\s' -Because "$w.ps1 : $line" }
         }
     }
+    It 'durable (Lead p/233#1704): each wrapper Log function reads $script:log (lexical), and NO parameter of any function in ToolsClone.ps1 shares a name (case-insensitive) with a script-level variable or parameter of any wrapper, whatever the names are today' {
+        $dir = Join-Path $PSScriptRoot '../operations/devops/scheduled'
+        function Get-Ast([string]$file) { $t = $null; $e = $null; [System.Management.Automation.Language.Parser]::ParseFile($file, [ref]$t, [ref]$e) }
+        $toolsAst = Get-Ast (Join-Path $dir 'ToolsClone.ps1')
+        $toolsParams = @($toolsAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true) | ForEach-Object { if ($_.Parameters) { $_.Parameters } elseif ($_.Body.ParamBlock) { $_.Body.ParamBlock.Parameters } } | ForEach-Object { $_.Name.VariablePath.UserPath })
+        $toolsParams.Count | Should -BeGreaterThan 8 -Because 'the scan must see the parameters'
+        foreach ($w in 'pr-doctor', 'stuck-pr-ping', 'pr-budget-report') {
+            $ast = Get-Ast (Join-Path $dir "$w.ps1")
+            $scriptLevel = @(); if ($ast.ParamBlock) { $scriptLevel += $ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath } }
+            $scriptLevel += $ast.EndBlock.Statements | Where-Object { $_ -is [System.Management.Automation.Language.AssignmentStatementAst] -and $_.Left -is [System.Management.Automation.Language.VariableExpressionAst] } | ForEach-Object { $_.Left.VariablePath.UserPath }
+            $scriptLevel | Should -Contain 'log' -Because "$w.ps1 must still have a script-level log variable (the scan sees the assignments)"
+            $clash = @($toolsParams | Where-Object { $n = $_; $scriptLevel | Where-Object { $_ -ieq $n } })
+            $clash | Should -BeNullOrEmpty -Because "$w.ps1 and ToolsClone.ps1 share the name(s): $($clash -join ', ')"
+            $logFn = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Log' }, $true)
+            $logFn.Body.Extent.Text | Should -Match '\$script:log\b' -Because "$w.ps1 Log must read the file path lexically"
+        }
+    }
     It 'the same shape as the wrappers, with a fake git: a function whose log sink is passed in works when the caller has its own $log file path' {
         . (Join-Path $PSScriptRoot '../operations/devops/scheduled/ToolsClone.ps1')
         $l = Join-Path ([IO.Path]::GetTempPath()) ('t2386-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.log')

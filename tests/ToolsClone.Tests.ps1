@@ -76,12 +76,12 @@ Describe 'Initialize-ToolsClone' {
     AfterEach { Remove-Item -LiteralPath $script:L -Recurse -Force -ErrorAction SilentlyContinue }
     It 'a usable clone is left alone: no clone call, nothing logged' {
         New-Item -ItemType Directory -Path (Join-Path $script:P.Clone '.git') -Force | Out-Null
-        Initialize-ToolsClone -Paths $script:P -Url 'u' -Git $script:G -Log $script:Lg -Heal | Should -Be 'ok'
+        Initialize-ToolsClone -Paths $script:P -Url 'u' -Git $script:G -LogSink $script:Lg -Heal | Should -Be 'ok'
         ($script:S.Calls | Where-Object { $_ -like 'clone*' }).Count | Should -Be 0; $script:Logs.Count | Should -Be 0
     }
     It 'HEAL, clone missing: ONE clone with the lean flags, a WARN that names why, the tools folder wiped, the lock gone' {
         New-Item -ItemType Directory -Path $script:P.Worktree -Force | Out-Null   # an old wrapper worktree pointing into a clone that no longer exists
-        Initialize-ToolsClone -Paths $script:P -Url 'https://example.invalid/r.git' -Git $script:G -Log $script:Lg -Heal | Should -Be 'recloned'
+        Initialize-ToolsClone -Paths $script:P -Url 'https://example.invalid/r.git' -Git $script:G -LogSink $script:Lg -Heal | Should -Be 'recloned'
         $clones = @($script:S.Calls | Where-Object { $_ -like 'clone*' }); $clones.Count | Should -Be 1
         $clones[0] | Should -Match '--single-branch --branch main --no-tags --filter=blob:none --no-checkout https://example\.invalid/r\.git '
         ($script:Logs -join "`n") | Should -Match 'WARN: the tools clone is not usable \(missing: .*\); re-cloning it ONCE'
@@ -90,36 +90,36 @@ Describe 'Initialize-ToolsClone' {
     It 'HEAL, corrupt clone with a stale lock: re-cloned once and the old folder content is gone' {
         $gd = Join-Path $script:P.Clone '.git'; New-Item -ItemType Directory -Path $gd -Force | Out-Null
         $lk = Join-Path $gd 'index.lock'; New-Item -ItemType File -Path $lk | Out-Null; (Get-Item $lk).LastWriteTime = (Get-Date).AddHours(-2)
-        Initialize-ToolsClone -Paths $script:P -Url 'u' -Git $script:G -Log $script:Lg -Heal | Should -Be 'recloned'
+        Initialize-ToolsClone -Paths $script:P -Url 'u' -Git $script:G -LogSink $script:Lg -Heal | Should -Be 'recloned'
         Test-Path (Join-Path $gd 'index.lock') | Should -BeFalse; ($script:Logs -join "`n") | Should -Match 'stale lock'
     }
     It 'a FAILED re-clone throws the actionable error after exactly ONE attempt (never a loop, never a silent skip) and releases the lock' {
         $script:S.CloneCode = 128
-        { Initialize-ToolsClone -Paths $script:P -Url 'u' -Git $script:G -Log $script:Lg -Heal } | Should -Throw '*Problem:    git clone failed (exit 128)*'
+        { Initialize-ToolsClone -Paths $script:P -Url 'u' -Git $script:G -LogSink $script:Lg -Heal } | Should -Throw '*Problem:    git clone failed (exit 128)*'
         @($script:S.Calls | Where-Object { $_ -like 'clone*' }).Count | Should -Be 1; Test-Path $script:P.LockFile | Should -BeFalse
     }
     It 'a clone that is made but still unusable (no origin/main) throws, not returns' {
         $script:S.OriginCode = 1
-        { Initialize-ToolsClone -Paths $script:P -Url 'u' -Git $script:G -Log $script:Lg -Heal } | Should -Throw '*the new clone is still not usable*'
+        { Initialize-ToolsClone -Paths $script:P -Url 'u' -Git $script:G -LogSink $script:Lg -Heal } | Should -Throw '*the new clone is still not usable*'
     }
     It 'a FRESH lock from another wrapper stops this tick with no clone call; an OLD lock is removed with a WARN and the clone goes ahead' {
         New-Item -ItemType File -Path $script:P.LockFile | Out-Null
-        { Initialize-ToolsClone -Paths $script:P -Url 'u' -Git $script:G -Log $script:Lg -Heal } | Should -Throw '*another process is making the clone right now*'
+        { Initialize-ToolsClone -Paths $script:P -Url 'u' -Git $script:G -LogSink $script:Lg -Heal } | Should -Throw '*another process is making the clone right now*'
         @($script:S.Calls | Where-Object { $_ -like 'clone*' }).Count | Should -Be 0
         (Get-Item $script:P.LockFile).LastWriteTime = (Get-Date).AddMinutes(-40)
-        Initialize-ToolsClone -Paths $script:P -Url 'u' -Git $script:G -Log $script:Lg -Heal | Should -Be 'recloned'
+        Initialize-ToolsClone -Paths $script:P -Url 'u' -Git $script:G -LogSink $script:Lg -Heal | Should -Be 'recloned'
         ($script:Logs -join "`n") | Should -Match 'WARN: removed the stale clone lock'
     }
     It 'INSTALL mode (no -Heal) says cloned, logs the time and no WARN; -WhatIf clones nothing' {
-        Initialize-ToolsClone -Paths $script:P -Url 'u' -Git $script:G -Log $script:Lg -WhatIf | Should -Be 'would-clone'
+        Initialize-ToolsClone -Paths $script:P -Url 'u' -Git $script:G -LogSink $script:Lg -WhatIf | Should -Be 'would-clone'
         @($script:S.Calls | Where-Object { $_ -like 'clone*' }).Count | Should -Be 0; ($script:Logs -join "`n") | Should -Match 'would clone u into'
         $script:Logs.Clear()
-        Initialize-ToolsClone -Paths $script:P -Url 'u' -Git $script:G -Log $script:Lg | Should -Be 'cloned'
+        Initialize-ToolsClone -Paths $script:P -Url 'u' -Git $script:G -LogSink $script:Lg | Should -Be 'cloned'
         ($script:Logs -join "`n") | Should -Match 'tools clone: made .* in \d+([.,]\d+)? s'; ($script:Logs -join "`n") | Should -Not -Match 'WARN'
     }
     It 'refuses to delete anything that is not the exact tools-clone and tools folders' {
         $bad = [pscustomobject]@{ Root = $script:P.Root; Clone = (Join-Path $script:L 'important'); ToolsDir = $script:P.ToolsDir; Worktree = $script:P.Worktree; LockFile = $script:P.LockFile }
-        { Initialize-ToolsClone -Paths $bad -Url 'u' -Git $script:G -Log $script:Lg -Heal } | Should -Throw '*refusing to delete*'
+        { Initialize-ToolsClone -Paths $bad -Url 'u' -Git $script:G -LogSink $script:Lg -Heal } | Should -Throw '*refusing to delete*'
     }
 }
 
@@ -128,7 +128,7 @@ Describe 'Get-ToolsCloneUrl' {
         $s = New-State; $g = New-FakeGit $s
         Get-ToolsCloneUrl -SharedRepo 'C:\x' -Git $g | Should -Be 'https://example.invalid/r.git'
         $s.UrlCode = 128; $logs = [System.Collections.Generic.List[string]]::new()
-        Get-ToolsCloneUrl -SharedRepo 'C:\x' -Git $g -Log { param($m) $logs.Add($m) } | Should -Be 'https://github.com/AI-Rosetta-Stone/ai-triad-research.git'
+        Get-ToolsCloneUrl -SharedRepo 'C:\x' -Git $g -LogSink { param($m) $logs.Add($m) } | Should -Be 'https://github.com/AI-Rosetta-Stone/ai-triad-research.git'
         ($logs -join '') | Should -Match '^WARN: could not read the origin url'
     }
 }
