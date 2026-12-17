@@ -5,7 +5,7 @@
 // the checked mind-change quotes; a crux that is not an open empirical question gets a note and no plan.
 import { describe, it, expect, vi } from 'vitest';
 import {
-  buildResearchBrief, clipField, noteFor, BRIEF_FIELD_MAX_WORDS,
+  buildResearchBrief, clipField, noteFor, lowerFirst, BRIEF_FIELD_MAX_WORDS,
   NOTE_VALUES, NOTE_DEFINITIONAL, NOTE_NO_TYPE, NOTE_RESOLVED, NOTE_NO_DECISION_RULE, type BriefEntry,
 } from './researchBrief.js';
 import type { SynthesisCrux } from './types/synthesis.js';
@@ -58,16 +58,16 @@ describe('the brief text', () => {
     const at = ['You are helping me research', 'The question: Does licensing slow safety research?', 'Treat it as a yes/no question', 'Why it is disputed:', 'What turns on the answer:', 'How to search:', 'Pitfalls:', 'Output format:', 'This brief was generated from a debate'].map(s => text.indexOf(s));
     expect(at.every(i => i >= 0)).toBe(true);
     expect([...at].sort((x, y) => x - y)).toEqual(at);
-    expect(text).toContain('if yes, The accelerationist side weakens, since licensing then costs safety work;');
-    expect(text).toContain('if no, The safetyist side weakens, since licensing then costs nothing.');
+    expect(text).toContain('if yes, the accelerationist side weakens, since licensing then costs safety work;');
+    expect(text).toContain('if no, the safetyist side weakens, since licensing then costs nothing.');
     expect(text).toContain('Camps involved: accelerationist, safetyist.');
     expect(text.trimEnd().endsWith('they are not verified facts.')).toBe(true);
   });
 
   it('shows if_yes and if_no ONCE, framed as which position gains or loses, and asks for one measurable test each (v1.2)', () => {
     const { text } = brief();
-    expect(text.split('The accelerationist side weakens').length - 1).toBe(1);
-    expect(text.split('The safetyist side weakens').length - 1).toBe(1);
+    expect(text.split('ccelerationist side weakens').length - 1).toBe(1);
+    expect(text.split('afetyist side weakens').length - 1).toBe(1);
     expect(text).toContain("The debate's own framing of what each answer would mean for the positions:");
     expect(text).toContain('These describe which position gains or loses, not what the evidence would show.');
     expect(text).toContain('define ONE measurable test for yes and ONE for no');
@@ -145,5 +145,19 @@ describe('clipField', () => {
     const out = clipField(sentence(80));
     expect(out.endsWith(' …')).toBe(true);
     expect(out.split(' ').length).toBe(BRIEF_FIELD_MAX_WORDS + 1);
+  });
+});
+
+describe('lowerFirst (so a field reads on after "if yes,")', () => {
+  it('lower-cases an ordinary capitalised first word', () => {
+    expect(lowerFirst('If losing the case costs more')).toBe('if losing the case costs more');
+    expect(lowerFirst('The side weakens')).toBe('the side weakens');
+  });
+  it('leaves an acronym, a single capital, a mixed-case word, a quote and an empty field as written', () => {
+    expect(lowerFirst('AI labs would exit')).toBe('AI labs would exit');
+    expect(lowerFirst("I would change my view")).toBe("I would change my view");
+    expect(lowerFirst('OpenAI would exit')).toBe('OpenAI would exit');
+    expect(lowerFirst('"Quoted" opening')).toBe('"Quoted" opening');
+    expect(lowerFirst('')).toBe('');
   });
 });
