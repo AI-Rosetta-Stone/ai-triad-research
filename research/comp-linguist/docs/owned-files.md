@@ -32,6 +32,7 @@ Files the Computational Linguist holds **mandatory review authority** over. Chan
 | `lib/oped/readabilityMeasure.ts` | Op-ed readability edit-pass thresholds + banned-tell list (register §16, t/3707/t/3796) | Mandatory |
 | **Metric definitions & calibration** | | |
 | `lib/debate/calibrationLogger.ts` + `lib/debate/calibrationLogger/**` (barrel + sub-modules post-t/1686: `schema.ts`, `extract.ts`, `extract-metrics.ts` — incl. semantic crux matching t/1853 — `coverage.ts`, `history.ts`, `io.ts`, `replicationGate.ts`) | Metric extraction logic | Mandatory |
+| `lib/debate/restatementMetrics.ts` (t/2345: cross-camp restatement pairs and rates, refined mode; INDICATOR ONLY, never a gate) | Metric extraction logic | Mandatory |
 | `lib/debate/aif/**` (`types.ts`, `graph.ts`; AIF v1 node/edge shapes, SO-cleared t/3589) | AIF data-model substrate for crux/convergence metrics (B5) | Mandatory |
 | `lib/debate/beliefConfidence.ts` | Belief confidence formula | Mandatory |
 | `lib/debate/desirePriority.ts` | Desire priority assignment | Mandatory |
