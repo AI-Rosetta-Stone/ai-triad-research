@@ -28,6 +28,7 @@ import { GLOSSARY_MATCH_CLASS } from './glossary/remarkGlossary';
 import { GlossaryTermView } from './glossary/GlossaryTermView';
 import { turnLabel } from './glossary/editorLogic';
 import { StatementLabel, statementTitle } from './StatementLabel';
+import { debateRoleLabel } from '@lib/debate/debateRoleLabel';
 import { useGlossarySlicer, GlossaryText } from './glossary/glossarySlice';
 import { CampGlyph, povToCamp } from '../shared/CampGlyph';
 import { TheoryLink } from '../shared/TheoryLink';
@@ -1032,7 +1033,7 @@ export function ProbingCard({ entry, statementId }: { entry: TranscriptEntry; st
     <div className="debate-statement debate-type-probing debate-speaker-system">
       <div className="debate-statement-header">
         <StatementLabel label={statementId} anchor={statementId ? `stmt-${statementId}` : undefined} />
-        <span className="debate-statement-speaker">Facilitator</span>
+        <span className="debate-statement-speaker">{debateRoleLabel({ speaker: entry.speaker, type: entry.type })?.speaker ?? 'Moderator'}</span>
         <span className="debate-statement-type">probing questions</span>
       </div>
       <div className="debate-probing-questions">
