@@ -757,6 +757,15 @@ describe('useChatStore', () => {
       expect(useChatStore.getState().activeChat!.mode).toBe('inform');
     });
 
+    it('the marker is never the POVer text the taxonomy selection query of the first message is built from (Quality on #7804)', async () => {
+      useChatStore.setState({ activeChat: makeChatSession({ mode: 'brainstorm', transcript: [ENTRY] }) as never });
+      await useChatStore.getState().changeMode('decide');
+      await useChatStore.getState().sendMessage('follow-up');
+      const queried = mockApi.computeQueryEmbedding.mock.calls.map((c) => String(c[0])).join(' | ');
+      expect(queried).not.toContain('Mode changed to');
+      expect(queried).toContain('An opening statement');
+    });
+
     it('the marker is kept out of the prompt text and out of the prior-claims list', async () => {
       useChatStore.setState({ activeChat: makeChatSession({ mode: 'brainstorm', transcript: [ENTRY] }) as never });
       await useChatStore.getState().changeMode('decide');

@@ -177,11 +177,15 @@ function getTaxonomyContext(pov: string, chat: Pick<ChatSession, 'id' | 'pov_tag
   return { povNodes, situationNodes };
 }
 
+/** t/2450: the in-chat 'Mode changed to X' marker is for the reader, not the model: it is kept out of every prompt and every prior-claims list. */
+const isModeChangeMarker = (e: ChatEntry): boolean => e.metadata?.kind === MODE_CHANGE_KIND;
+
 /** The taxonomy block for a chat turn (t/348): per-turn relevance selection, the 12-node and 4-situation
  *  caps, statements instead of descriptions, and the trace. See utils/chatTaxonomyTurn.ts. */
 /** The POVer's most recent turn text, for the selection query. */
 function lastPoverText(transcript: ChatEntry[]): string {
-  return [...transcript].reverse().find(e => e.speaker !== 'user')?.content ?? '';
+  // t/2450 (Quality on #7804): the mode-change marker is a system entry too: it must never be the 'POVer text' the per-turn selection query is built from.
+  return [...transcript].reverse().find(e => e.speaker !== 'user' && !isModeChangeMarker(e))?.content ?? '';
 }
 
 async function chatTaxonomyTurnFor(
@@ -452,9 +456,6 @@ export function parseChatResponse(text: string, model?: string): { response: str
   if (stripped.startsWith('{')) return { response: 'The reply was cut off before the answer was complete.', taxonomyRefs: [] };
   return { response: stripped, taxonomyRefs: [] };
 }
-
-/** t/2450: the in-chat 'Mode changed to X' marker is for the reader, not the model: it is kept out of every prompt and every prior-claims list. */
-const isModeChangeMarker = (e: ChatEntry): boolean => e.metadata?.kind === MODE_CHANGE_KIND;
 
 /** Build transcript text for context window */
 function formatTranscriptForContext(transcript: ChatEntry[], poverLabel: string): string {
