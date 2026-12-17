@@ -130,7 +130,7 @@ export function DetailPane({ selectedRef, onSelectRef, onClose, className }: Det
       onKeyDown={onClose ? (e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } } : undefined}
     >
       <div className="detail-pane-header">
-        <span className="detail-pane-title">{titleFor(state)}</span>
+        <span className="detail-pane-title">{headerFor(state)}</span>
         {onClose && (
           <button type="button" className="detail-pane-close" onClick={onClose} title="Close detail">
             ✕
@@ -141,6 +141,20 @@ export function DetailPane({ selectedRef, onSelectRef, onClose, className }: Det
       <div className="detail-pane-body" aria-live="polite">{renderBody(state, onSelectRef)}</div>
     </div>
   );
+}
+
+/** t/2497 (PI; Design t/2497#2): the header names the KIND of thing, because every body below already shows the item's own title as its heading (a node's and a situation's
+ *  rich heading, a policy's action line, an organization's name); printing it in the header too made it appear twice. A kind without a name of its own reads 'Details'.
+ *  The pane's accessible name stays the title (`titleFor`, on the region's aria-label). */
+function headerFor(state: ResolveState): string {
+  if (state.status !== 'ready') return titleFor(state);
+  switch (state.detail.kind) {
+    case 'node': return 'Taxonomy node';
+    case 'situation': return 'Situation';
+    case 'policy': return 'Policy';
+    case 'organization': return 'Organization';
+    default: return 'Details';
+  }
 }
 
 function titleFor(state: ResolveState): string {
