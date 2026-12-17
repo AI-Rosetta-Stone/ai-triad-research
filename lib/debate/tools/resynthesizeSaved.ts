@@ -102,12 +102,18 @@ async function dryRun(plan: Plan): Promise<void> {
   console.log(JSON.stringify({ debates: plan.files.length, model: plan.model, phase3: 'not estimated (depends on the Phase 1 reply)', worstUsdPhases1And2: Number(total.toFixed(4)), rows }, null, 2));
 }
 
+/** The key this tool reads is the Gemini key, so a live run on any other backend is refused before the key is read: it would be sent to the wrong provider. */
+export function requireGeminiBackend(backend: string, model: string): void {
+  if (backend !== 'gemini') stop(`model ${model} resolves to the ${backend} backend, but this tool sends GEMINI_API_KEY and so runs Gemini models only`, ['Pass a Gemini model id from ai-models.json']);
+}
+
 async function live(plan: Plan): Promise<void> {
+  const registry = loadModelRegistry(REPO_ROOT);
+  const { apiModelId, backend } = resolveModel(registry, plan.model);
+  requireGeminiBackend(backend, plan.model);
   const apiKey: string = process.env.GEMINI_API_KEY ?? stop('GEMINI_API_KEY is not set in this shell (the key is never printed)', ['Set the key approved for this run, then rerun']);
   refuseDataRoot(plan.outDir as string, resolveDataRoot(REPO_ROOT));
   fs.mkdirSync(plan.outDir as string, { recursive: true });
-  const registry = loadModelRegistry(REPO_ROOT);
-  const { apiModelId, backend } = resolveModel(registry, plan.model);
   const all: CallUsage[] = [];          // every call of the run, for the run record and the cap
   let worstCaseTotal = 0;              // what the worst-case counter alone would have said (kept beside the metered total)
   const perDebate: Record<string, unknown>[] = [];

@@ -4,7 +4,7 @@
 // t/2430: the re-synthesis tool's guards. It must not spend without a numeric cap, write nothing inside the data root, and build the engine's Phase 1 input.
 import { describe, it, expect } from 'vitest';
 import path from 'node:path';
-import { argValues, readPlan, refuseDataRoot, inputOf } from './resynthesizeSaved.js';
+import { argValues, readPlan, refuseDataRoot, inputOf, requireGeminiBackend } from './resynthesizeSaved.js';
 
 describe('argValues', () => {
   it('collects every value of a repeated flag and skips a flag followed by another flag', () => {
@@ -42,6 +42,16 @@ describe('refuseDataRoot', () => {
   it('allows a sibling and a parent', () => {
     expect(() => refuseDataRoot(path.resolve('some', 'elsewhere'), root)).not.toThrow();
     expect(() => refuseDataRoot(path.resolve('some'), root)).not.toThrow();
+  });
+});
+
+describe('requireGeminiBackend', () => {
+  it('refuses any backend but gemini, naming the model and the backend, so the Gemini key is never sent elsewhere', () => {
+    expect(() => requireGeminiBackend('claude', 'claude-x')).toThrow(/claude-x.*claude backend/s);
+    expect(() => requireGeminiBackend('ollama', 'local-y')).toThrow();
+  });
+  it('allows gemini', () => {
+    expect(() => requireGeminiBackend('gemini', 'gemini-3.5-flash-lite')).not.toThrow();
   });
 });
 
