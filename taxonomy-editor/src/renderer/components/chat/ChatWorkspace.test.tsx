@@ -367,4 +367,25 @@ describe('ChatWorkspace', () => {
       expect(screen.queryByRole('menuitem')).not.toBeInTheDocument();
     });
   });
+
+  describe('Details button for the Session panel on a narrow screen (t/2490)', () => {
+    it('opens and closes the Session panel (Session ID and Copy), reporting aria-expanded', async () => {
+      mockChatStoreState = { activeChat: makeChat({ id: 'sess-abc' }) };
+      render(<ChatWorkspace />);
+      const btn = screen.getByRole('button', { name: 'Details' });
+      const panel = document.getElementById('chat-session-panel') as HTMLElement;
+      expect(btn).toHaveAttribute('aria-controls', 'chat-session-panel');
+      expect(btn).toHaveAttribute('aria-expanded', 'false');
+      expect(panel).not.toHaveClass('chat-session-panel-open');
+      // the owner's Session ID and Copy are in the panel the button controls
+      expect(panel).toHaveTextContent('sess-abc');
+      expect(panel.querySelector('button[aria-label="Copy session ID"]')).not.toBeNull();
+      await userEvent.click(btn);
+      expect(btn).toHaveAttribute('aria-expanded', 'true');
+      expect(panel).toHaveClass('chat-session-panel-open');
+      await userEvent.click(btn);
+      expect(btn).toHaveAttribute('aria-expanded', 'false');
+      expect(panel).not.toHaveClass('chat-session-panel-open');
+    });
+  });
 });

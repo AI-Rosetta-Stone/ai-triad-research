@@ -333,10 +333,14 @@ type ActiveChat = NonNullable<ReturnType<typeof useChatStore.getState>['activeCh
 type ShareState = 'idle' | 'sharing' | 'success' | 'error';
 type ResizePanel = ReturnType<typeof useResizableRightPanel>;
 
-function ChatHeader({ activeChat, shareState, onShare }: {
+const SESSION_PANEL_ID = 'chat-session-panel';
+
+function ChatHeader({ activeChat, shareState, onShare, detailsOpen, onToggleDetails }: {
   activeChat: ActiveChat;
   shareState: ShareState;
   onShare: () => void;
+  detailsOpen: boolean;
+  onToggleDetails: () => void;
 }) {
   const poverInfo = POVER_INFO[activeChat.pover as keyof typeof POVER_INFO];
   return (
@@ -353,6 +357,16 @@ function ChatHeader({ activeChat, shareState, onShare }: {
           {CHAT_MODE_INFO[activeChat.mode].label.toUpperCase()}
         </span>
         <ExportButton chat={activeChat} />
+        {/* t/2490: below 768px the Session panel (Session ID and Copy) is closed; this opens it. Hidden at desktop width, where the panel is a fixed column. */}
+        <button
+          type="button"
+          className="btn btn-sm chat-details-btn"
+          aria-expanded={detailsOpen}
+          aria-controls={SESSION_PANEL_ID}
+          onClick={onToggleDetails}
+        >
+          Details
+        </button>
         <button
           className="btn btn-sm chat-share-btn"
           onClick={onShare}
@@ -378,9 +392,12 @@ function QuestionCard({ topic }: { topic: string }) {
   );
 }
 
-function ChatSessionPanel({ activeChat }: { activeChat: ActiveChat }) {
+function ChatSessionPanel({ activeChat, open }: { activeChat: ActiveChat; open: boolean }) {
   const poverInfo = POVER_INFO[activeChat.pover as keyof typeof POVER_INFO];
   const [copied, setCopied] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
+  // t/2490: on a narrow screen the open panel sits first in the reading row, whose transcript is scrolled to its end, so scroll that row (only) back to the top.
+  useEffect(() => { if (open) panelRef.current?.parentElement?.scrollTo?.({ top: 0 }); }, [open]);
 
   const handleCopy = useCallback(() => {
     void navigator.clipboard.writeText(activeChat.id).then(() => {
@@ -390,7 +407,7 @@ function ChatSessionPanel({ activeChat }: { activeChat: ActiveChat }) {
   }, [activeChat.id]);
 
   return (
-    <div className="chat-session-panel">
+    <div ref={panelRef} id={SESSION_PANEL_ID} className={`chat-session-panel${open ? ' chat-session-panel-open' : ''}`}>
       <h2 className="chat-session-panel-title">Session</h2>
 
       <div className="chat-session-panel-section">
@@ -571,6 +588,7 @@ export function ChatWorkspace() {
   const [shareState, setShareState] = useState<'idle' | 'sharing' | 'success' | 'error'>('idle');
   const [shareError, setShareError] = useState<string | null>(null);
   const [selectedRef, setSelectedRef] = useState<EntityRef | null>(null);
+  const [detailsOpen, setDetailsOpen] = useState(false); // t/2490: the Session panel on a narrow screen
   const profile = useUserProfile();
   const { width: detailWidth, onMouseDown: onDetailResize, onTouchStart: onDetailTouchStart } = useResizableRightPanel({
     storageKey: 'taxonomy-editor-chat-detail-width',
@@ -674,7 +692,7 @@ export function ChatWorkspace() {
     <div className={`chat-workspace${selectedRef ? ' has-detail-pane' : ''}`}>
       <div className="chat-main-column">
         {/* Header */}
-        <ChatHeader activeChat={activeChat} shareState={shareState} onShare={handleShare} />
+        <ChatHeader activeChat={activeChat} shareState={shareState} onShare={handleShare} detailsOpen={detailsOpen} onToggleDetails={() => setDetailsOpen(v => !v)} />
 
         <div className="chat-reading-row">
           <div className="chat-reading-column">
@@ -718,7 +736,7 @@ export function ChatWorkspace() {
              a deliberate deviation from the design posted on t/4724#1, which proposed folding
              ref-detail into the reading column; keeping ChatDetailPane's existing mechanism
              unchanged was the much lower-risk option and loses nothing). */}
-          <ChatSessionPanel activeChat={activeChat} />
+          <ChatSessionPanel activeChat={activeChat} open={detailsOpen} />
         </div>
       </div>
 
