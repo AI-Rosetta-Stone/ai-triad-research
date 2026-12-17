@@ -304,8 +304,8 @@
 .syn-cg-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); margin-top: var(--sp-1); font-size: var(--text-xs); }
 .syn-cg-chip { font-size: var(--text-xs); min-height: 24px; }
 .syn-cg-chip-all, .syn-cg-flag {
-  display: inline-flex; align-items: center; min-height: 24px; padding: 0 var(--sp-2);
-  border-radius: 999px; font-size: var(--text-xs); line-height: 1.6; color: var(--text-secondary);
+  display: inline-flex; align-items: center; min-height: 24px; padding: 1px var(--sp-2);
+  border-radius: var(--radius-md); font-size: var(--text-xs); line-height: 1.6; color: var(--text-secondary); /* not a full pill: a badge that wraps at 390 stays a clean box */
 }
 .syn-cg-chip-all { border: 1px solid transparent; padding-left: 0; }
 .syn-cg-flag { border: 1px solid var(--border-color); background: none; }
