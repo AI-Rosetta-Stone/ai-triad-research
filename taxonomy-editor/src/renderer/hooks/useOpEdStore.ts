@@ -3,6 +3,7 @@
 
 import { create } from 'zustand';
 import { api } from '@bridge';
+import { withHumanTitle } from './opedTitleRun';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { OpEdSetSummary } from '../../../../lib/oped/types';
 
@@ -111,10 +112,10 @@ export const useOpEdStore = create<OpEdStore>((set, get) => ({
     // Optimistically patch the visible index row (topic is on the summary), but the
     // persisted doc is the FULL set — the index carries no body, so we load-then-save
     // the whole doc (a summary-only save would truncate opeds/params). t/2605.
-    set({ sets: prev.map(s => (s.set_id === id ? { ...s, topic } : s)) });
+    set({ sets: prev.map(s => (s.set_id === id ? withHumanTitle({ ...s, topic }, topic) : s)) }); // t/2494: a person's rename is the short title too ('human-edited' wins)
     try {
       const full = await api.loadOpEdSet(id);
-      await api.saveOpEdSet({ ...full, topic });
+      await api.saveOpEdSet(withHumanTitle({ ...full, topic }, topic));
     } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error', component: 'oped-store', level: 'error', message: 'Failed to rename op-ed set',

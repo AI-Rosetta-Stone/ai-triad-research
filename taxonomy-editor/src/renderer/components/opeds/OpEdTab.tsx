@@ -28,6 +28,7 @@ import { opedRoutePath } from '../../routing/appRoutes';
 import { replaceCurrentView } from '../../navigation';
 import './opedShareProvider'; // t/4786: side-effect registration for the location-bar ⧉ button
 import { PovShortLegend } from '../shared/PovShortLegend';
+import { runOpEdTitleDraft, hasShortTitle } from '../../hooks/opedTitleRun';
 import './OpEdTab.css';
 import { absolutePageAddress } from '../../lib/siteAddress';
 
@@ -37,6 +38,20 @@ type OpEdMyLibRow = OpEdSetSummary & { id: string };
 type OpEdCommunityLibRow = OpEdCommunityEntry;
 
 // Exported for unit testing (t/3703 LibraryListPage adoption).
+const isWebAddress = (s: string): boolean => /^https?:\/\//i.test(s.trim());
+
+/** t/2494: the row's title: the AI or human short title, else the headline, else the topic unless it is a link, else 'Untitled op-ed'. A raw URL is never a label. */
+export function opEdRowTitle(row: { short_title?: string; headline?: string; topic?: string }): string {
+  if (row.short_title) return row.short_title;
+  if (row.headline) return row.headline;
+  return row.topic && !isWebAddress(row.topic) ? row.topic : 'Untitled op-ed';
+}
+
+/** t/2494: the hover text: the full headline (never a link), else the same as the row title. */
+export function opEdRowTooltip(row: { short_title?: string; headline?: string; topic?: string }): string {
+  return row.headline || opEdRowTitle(row);
+}
+
 export function opEdLibDate(row: OpEdMyLibRow | OpEdCommunityLibRow, variant: LibraryVariant): string {
   return variant === 'my' ? row.created_at : ((row as OpEdCommunityLibRow).updated_at ?? row.created_at);
 }
@@ -416,11 +431,12 @@ export function OpEdTab() {
     if (pov) replaceCurrentView(opedRoutePath(id, pov), `opeds:${id}`);
     api.loadOpEdSet(id).then(set => {
       setReaderSet(set);
+      if (!hasShortTitle(set)) void runOpEdTitleDraft(id, () => { void loadSets(); }); // t/2494: an older set is titled lazily, on first open
     }).catch(err => {
       recordError('oped-tab', 'Failed to load op-ed', err);
       setReaderError('Could not load this op-ed — it may have been removed.');
     }).finally(() => setReaderLoading(false));
-  }, [selectSet, communityOpeds]);
+  }, [selectSet, communityOpeds, loadSets]);
 
   // t/3486: a deep-link route restore requests opening a set — bridges appRoutes.ts's pure
   // store action (`useOpEdStore.requestOpen`) to this component's local reader-open logic.
@@ -458,6 +474,8 @@ export function OpEdTab() {
   // back to My. Minor UX simplification, not covered by the redesign's own ACs.
   const handleCreated = useCallback(async (setId: string) => {
     await loadSets();
+    // t/2494: draft the short title in the background (never blocks, never fails); the list refreshes when it is stored.
+    void runOpEdTitleDraft(setId, () => { void loadSets(); });
     // loadSets returns index summaries (no body) — load the full doc for the reader.
     selectSet(setId);
     setReaderSource('my'); // t/2987: a freshly-created set is the user's own → shareable.
@@ -593,7 +611,9 @@ export function OpEdTab() {
         render: (row, variant) => <span className="lib-date">{formatLibDate(opEdLibDate(row, variant))}</span>,
       },
     ],
-    getTitle: row => row.topic || 'Untitled op-ed',
+    getTitle: row => opEdRowTitle(row),
+    getTitleTooltip: row => opEdRowTooltip(row),
+    titleOneLine: true, // t/2492#2: one line, so a short title arriving does not change the row height
     defaultSortKey: variant => (variant === 'my' && customOrder.length > 0 ? undefined : 'date'), // t/1741: newest first until a column sort is set; a saved My order stands
     submitToCommunity: true, // t/1741: the row action SUBMITS to the community: confirm, one toast, guest state (LibrarySubmitToCommunity.tsx)
     onRename: handleRename,
@@ -602,7 +622,7 @@ export function OpEdTab() {
     secondaryLine: () => null, // t/2520 (PI): no second line on an op-ed row ('N voices' and 'by <author>' both dropped)
     searchPlaceholderMy: 'Search op-eds…',
     searchPlaceholderCommunity: 'Search op-eds from the community…',
-    filter: (rows, q) => rows.filter(r => !q || (r.topic?.toLowerCase().includes(q) ?? false)),
+    filter: (rows, q) => rows.filter(r => !q || [r.topic, r.short_title, r.headline].some(t => t?.toLowerCase().includes(q))),
     exportFormats: [{ key: 'markdown', label: 'Markdown' }, { key: 'text', label: 'Plain text' }, { key: 'json', label: 'JSON' }],
     onExportMy: handleExportMy,
     onExportCommunity: handleExportCommunity,
