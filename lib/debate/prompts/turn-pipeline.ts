@@ -23,11 +23,14 @@ import {
   STATEMENT_PARAGRAPHS,
 } from './shared-instructions.js';
 import { _buildMoveHistoryBlock } from './opening.js';
+import { buildLeadInBlock, type LeadInNodes } from './leadIn.js';
 
 export interface StagePromptInput {
   [key: string]: unknown;
   /** t/2331: the envelope plan prompt also asks for `target_nodes` (the evidence stage needs them). Off by default. */
   planTargetNodes?: boolean;
+  /** t/2342: nodes the plan may target, for the lead-in block; absent = no lead-in. */
+  leadInNodes?: LeadInNodes;
   label: string;
   pov: string;
   personality: string;
@@ -429,7 +432,7 @@ ${brief}
 
 === YOUR ARGUMENT PLAN ===
 ${plan}
-${interventionBlock}${talmudicDirectiveSection}${buildTargetNodesBlock(plan, input.taxonomyContext)}${input.vocabularyExclusion ?? ''}${input.currentCruxContext ? `\n=== ACTIVE CRUXES ===\n${input.currentCruxContext}\n` : ''}${input.salienceBeacon && input.topicScope ? `
+${buildLeadInBlock(plan, input.leadInNodes, input.pov)}${interventionBlock}${talmudicDirectiveSection}${buildTargetNodesBlock(plan, input.taxonomyContext)}${input.vocabularyExclusion ?? ''}${input.currentCruxContext ? `\n=== ACTIVE CRUXES ===\n${input.currentCruxContext}\n` : ''}${input.salienceBeacon && input.topicScope ? `
 === SALIENCE BEACON ===
 ATTENTION: Monitor your argument's structural fidelity to the debate scope.
 - Domain: ${input.topicScope.domain}

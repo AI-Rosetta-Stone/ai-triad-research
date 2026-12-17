@@ -29,6 +29,7 @@ export const AUTO_SPLIT_MIN_WORDS = 120;
 import { DEFAULT_STAGE_TEMPERATURES } from './types.js';
 import type { TurnPipelineInput, StageGenerateFn, StageProgressFn, EnvelopeGenerateFn } from './types.js';
 import { runReadabilityEditPass } from './readabilityEditPass.js';
+import { keepLeadInThroughEdit } from './leadInEdit.js';
 
 /** Key-point text as a string: strings pass through, string arrays are joined, anything else is empty. */
 export function keyPointText(value: unknown): string | undefined {
@@ -653,7 +654,7 @@ export async function runTurnPipeline(
   // ── Post-draft readability edit pass ──
   onProgress?.('postDraft', `${input.label} post-processing draft...`, { step: ++step, total: totalStages });
   if (draft?.statement) {
-    const editResult = await runReadabilityEditPass(draft.statement, input.audience, generate, input.model, `${input.label}`);
+    const editResult = await runReadabilityEditPass(draft.statement, input.audience, generate, input.model, `${input.label}`, keepLeadInThroughEdit(input));
     (draft as Record<string, unknown>).statement = editResult.statement;
     editingMeta = editResult.editing_meta;
   }
