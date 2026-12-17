@@ -156,6 +156,23 @@ export function parseDenyHashes(values: readonly string[] | undefined): Set<stri
   return out;
 }
 
+/**
+ * `--query-override <keySha256>=<phrase>` (TL t/2244#74): one TL-reviewed photographable phrase (2+ words) for one debate, searched INSTEAD of the title cascade and the
+ * model call. Returns the map by full key hash; anything malformed stops the run before a search.
+ */
+export function parseQueryOverrides(values: readonly string[] | undefined): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const v of values ?? []) {
+    const m = /^([0-9a-f]{64})=(.+)$/.exec(v);
+    if (!m) fail('--query-override must be <full lowercase sha256 key hash>=<phrase>');
+    const phrase = m[2]!.trim().replace(/\s+/g, ' ');
+    if (phrase.length > 80 || phrase.split(' ').length < 2 || /[^\p{L}\p{N} '-]/u.test(phrase)) fail('--query-override phrase must be 2 or more plain words (letters, digits, space, hyphen), at most 80 characters');
+    if (out.has(m[1]!)) fail('--query-override names the same key twice');
+    out.set(m[1]!, phrase);
+  }
+  return out;
+}
+
 export interface PhraseModel { model: string; pricing: { inputPer1M: number; outputPer1M: number }; maxTokens: number; timeoutMs: number }
 export interface ModelReply { text: string; model?: string; usage?: { promptTokens?: number; completionTokens?: number } }
 
@@ -181,7 +198,7 @@ export function meteredGenerate(meter: SpendMeter, m: PhraseModel, call: (prompt
 export interface DryRunDeps {
   files: AsyncIterable<{ key: string; raw: string }>;
   /** One pick for a target; never throws (the pick's contract). Must not store anything: the CLI passes a capturing store. */
-  pick: (input: { debateId: string; title: string }) => Promise<PickOutcome>;
+  pick: (input: { debateId: string; title: string; keySha256: string }) => Promise<PickOutcome>;
   /** Keeps the picked bytes by sha256 in the private out-dir, for apply. */
   saveImage: (sha256Hex: string, bytes: Uint8Array) => void;
   meter: SpendReading;
@@ -194,6 +211,8 @@ export interface DryRunDeps {
   maxConsecutiveErrors?: number;
   /** Stop after this many targets (a trial run). */
   limit?: number;
+  /** Only these items (full key hashes) are looked at; every other item is counted as `not_selected` (a one-debate pick with a query override). */
+  onlyKeys?: ReadonlySet<string>;
 }
 
 const bump = (m: Record<string, number>, k: string): void => { m[k] = (m[k] ?? 0) + 1; };
@@ -211,7 +230,7 @@ function pickProblem(out: PickOutcome & { lead_image: LeadImage; bytes: Uint8Arr
 /** One target: pick, check, keep the bytes, and plan the one change; or list why there is none. */
 async function planOne(deps: DryRunDeps, f: { key: string; raw: string }, t: ImageTarget): Promise<One> {
   const keySha256 = sha256(f.key);
-  const out = await deps.pick({ debateId: t.communityId, title: t.title });
+  const out = await deps.pick({ debateId: t.communityId, title: t.title, keySha256 });
   if (!out.lead_image || !out.bytes) {
     return { kind: 'listed', phrase: out.phraseCall, listed: { keySha256, communityId: t.communityId, outcome: out.attempt.outcome === 'no-match' ? 'no-match' : 'error', reason: out.attempt.outcome } };
   }
@@ -245,6 +264,7 @@ export async function dryRun(deps: DryRunDeps): Promise<ImagePlan> {
   let attempted = 0;
   let stoppedEarly: string | undefined;
   for await (const f of deps.files) {
+    if (deps.onlyKeys && !deps.onlyKeys.has(sha256(f.key))) { bump(skipCounts, 'not_selected'); continue; }
     const c = classify(f.key, f.raw);
     if (c.kind === 'skip') { bump(skipCounts, c.reason); continue; }
     if (stoppedEarly !== undefined || (deps.limit !== undefined && attempted >= deps.limit)) { bump(skipCounts, 'not_attempted'); continue; }
