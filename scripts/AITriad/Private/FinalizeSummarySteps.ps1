@@ -599,7 +599,7 @@ function Test-CampBridgeDocAssertionSentence {
     #>
     param([string]$Sentence)
     if ($Sentence -match '(?i)\bimplicit') { return $false }
-    return [regex]::IsMatch($Sentence, '(?i)^\s*(the\s+)?(document|author|authors|report|paper|text|article|study|essay|piece)\b')
+    return [regex]::IsMatch($Sentence, '(?i)^\s*(the\s+)?(document|author|authors|report|paper|text|article|study|essay|piece)\b(?!\s+of\b)')
 }
 
 function Split-CampBridgeSentence {

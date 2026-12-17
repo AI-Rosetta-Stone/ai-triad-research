@@ -196,6 +196,28 @@ Describe 'Opposing key points with the document as subject are kept; a camp-voic
             (Get-CampBridgeVerdict -Text "Markets are better at this than courts, which is a broad claim with many parts that nobody has tested against real cases so far in any serious way. This directly opposes the safetyist intention." -Stance 'opposed').Action | Should -Be 'Drop'
         }
     }
+    It 't/2407 (Quality): the document-assertion sentence must be CLEAN: a bridge sentence that starts with a report subject cannot justify a trim' {
+        InModuleScope AITriad {
+            $filler = 'Markets are better at revealing the consequences of new technology than any single institutional verdict, which is a broad claim with many parts that nobody has tested against real cases in any serious way so far.'
+            $t = "The report says skeptics argue this is a significant gap. $filler"
+            (Get-CampBridgeVerdict -Text $t -Stance 'opposed').Action | Should -Be 'Drop'
+        }
+    }
+    It 't/2407 (Quality): a sentence that says implicit does not count as the document-assertion sentence' {
+        InModuleScope AITriad {
+            $a = 'The document implicitly treats strict liability as a tool of control that judges should resist because it requires them to feign omniscience about the unseen consequences of new technology.'
+            $t = "$a This directly opposes the safetyist intention to use strict liability."
+            (Get-CampBridgeVerdict -Text $t -Stance 'opposed').Action | Should -Be 'Drop'
+            $explicit = ($a -replace 'implicitly ', '') + ' This directly opposes the safetyist intention to use strict liability.'
+            (Get-CampBridgeVerdict -Text $explicit -Stance 'opposed').Action | Should -Be 'Trim'
+        }
+    }
+    It 't/2407 (Quality): "The text of the bill ..." is not a document-subject sentence (subject plus "of")' {
+        InModuleScope AITriad {
+            Test-CampBridgeDocAssertionSentence -Sentence 'The text of the bill runs to two hundred pages and covers every sector.' | Should -BeFalse
+            Test-CampBridgeDocAssertionSentence -Sentence 'The text argues that strict liability is the wrong tool.' | Should -BeTrue
+        }
+    }
     It 'the three bridge forms are dropped, for any stance' {
         InModuleScope AITriad -Parameters @{ B = @($script:Bridge1, $script:Bridge2, $script:Bridge3) } { param($B)
             foreach ($t in $B) {
