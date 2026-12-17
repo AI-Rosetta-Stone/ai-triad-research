@@ -248,6 +248,7 @@ export const VERDICT_SCRIPTS = [
 // checked by the gates, it does not change what the gates decide. Listed so the test can tell
 // "deliberately unprotected" from "forgotten". "Lead decision" marks a borderline call made deliberately (t/543#7); each is a stated limit.
 export const CODE_UNDER_TEST = [
+  'taxonomy-editor/smoke/playwright.config.mjs', // render-smoke's Playwright config; ci.yml's non-blocking topic-pages step names it (t/2177). BORDERLINE: its testIgnore decides which specs block, so the TL may protect it instead
   'taxonomy-editor/scripts/vite-asset-inline.ts', // t/943: font inlining only; decides no check verdict (loaded by vite.config.ts)
   'lib/extraction/packed-extract-check.cjs', // t/660: Shared Lib's test of product code, run by the never-gating packed-extract-check job; MOVE to the protected list in the change that adds the job to ci-gate's needs
   'operations/devops/refactorer/packets.test.mjs', // t/1074: tests of the refactorer packet tool, run by ci.yml gate-self-health; the tool decides no check verdict
