@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { parseArgs, COMMAND_SPECS, isItem, keepImageFile } from '../storage/leadImageBackfillCli.js';
 import {
-  classify, applyLeadImage, onlyLeadImageAdded, dryRun, apply, summaryLines, communityIdOfKey, uploadOrAcceptOrphan, meteredGenerate, deleteImageIfPlanned,
+  classify, applyLeadImage, onlyLeadImageAdded, dryRun, apply, summaryLines, communityIdOfKey, uploadOrAcceptOrphan, meteredGenerate, deleteImageIfPlanned, denyImagesByHash, parseDenyHashes,
   type PickOutcome, type ImagePlan,
 } from '../storage/leadImageBackfill.js';
 import { BackupDir, rollback, sha256, sha256Bytes, planHashOf, writeFrozenRecord, assertNoAiSpend, aiSpendLine, assertGoRef } from '../storage/dataMutationCore.js';
@@ -519,5 +519,44 @@ describe('keepImageFile (t/2244: two debates may pick the same bytes)', () => {
     expect(p.entries).toHaveLength(3);
     expect(new Set(p.entries.map(e => e.imageSha256)).size).toBe(1); // a1, b2, c3 all pick the same bytes
     expect(fs.readdirSync(tmp).filter(n => /^[0-9a-f]{64}$/.test(n))).toHaveLength(1);
+  });
+});
+
+describe('--deny-image (TL p/50#456): a refused image is skipped and the pick takes the next candidate', () => {
+  const refused = BYTES(11); const refusedSha = sha256Bytes(refused); const next = BYTES(12);
+  const innerFetch = (urls: string[]) => (async (url: string) => { urls.push(url); return { ok: true as const, bytes: url.endsWith('/1') ? refused : next, finalUrl: url }; });
+  const opts = { maxBytes: 2_000_000, timeoutMs: 1000, httpsOnly: true, allowedPorts: [443], maxRedirects: 3 } as never;
+
+  it('reports a download that hashes to a denied value as failed (so the pick moves on), counts it, and passes any other image through', async () => {
+    const urls: string[] = []; const counter = { hits: 0 };
+    const f = denyImagesByHash(innerFetch(urls) as never, new Set([refusedSha]), counter);
+    const a = await f('https://x/1', opts);
+    expect(a).toEqual({ ok: false, reason: expect.stringContaining('denied image') });
+    const b = await f('https://x/2', opts);
+    expect(b.ok && b.bytes).toEqual(next);
+    expect(counter.hits).toBe(1);
+  });
+  it('an empty deny list returns the same fetch, untouched', () => {
+    const inner = innerFetch([]) as never;
+    expect(denyImagesByHash(inner, new Set())).toBe(inner);
+  });
+  it('the pick through a real candidate loop: the refused image is skipped and the NEXT candidate is planned', async () => {
+    // The pick tries ranked candidates in order and keeps the first download that passes; here candidate 1 is the refused image, candidate 2 another.
+    const f = denyImagesByHash(innerFetch([]) as never, new Set([refusedSha]));
+    let planned: Uint8Array | undefined;
+    for (const url of ['https://x/1', 'https://x/2']) { const got = await f(url, opts); if (got.ok) { planned = got.bytes; break; } }
+    expect(planned && sha256Bytes(planned)).toBe(sha256Bytes(next));
+    expect(planned && sha256Bytes(planned)).not.toBe(refusedSha);
+  });
+  it('with only the refused image on offer nothing is planned (the debate is listed as an error)', async () => {
+    const f = denyImagesByHash((async (url: string) => ({ ok: true as const, bytes: refused, finalUrl: url })) as never, new Set([refusedSha]));
+    expect((await f('https://x/1', opts)).ok).toBe(false);
+  });
+  it('--deny-image is a repeatable dry-run flag; values must be full lowercase sha256 hashes; an unknown flag or a bad value stops the run', () => {
+    const a = parseArgs(['dry-run', '--out-dir', 'd', '--deny-image', refusedSha, '--deny-image', sha256Bytes(next)], COMMAND_SPECS['dry-run']);
+    expect(parseDenyHashes(a['deny-image']).size).toBe(2);
+    expect(parseDenyHashes(undefined).size).toBe(0);
+    for (const bad of ['abc', refusedSha.toUpperCase(), refusedSha.slice(1), `${refusedSha}0`, '']) expect(() => parseDenyHashes([bad])).toThrow(/sha256/);
+    expect(() => parseArgs(['apply', '--out-dir', 'd', '--deny-image', refusedSha], COMMAND_SPECS.apply)).toThrow(/unknown argument/);
   });
 });

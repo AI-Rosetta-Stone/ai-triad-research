@@ -14,7 +14,7 @@
  */
 
 import { ActionableError } from '../../../../lib/debate/errors.js';
-import { assertStorableLeadImage, type PickResult } from '../../../../lib/debate/leadImagePick.js';
+import { assertStorableLeadImage, type PickResult, type LeadImageFetch } from '../../../../lib/debate/leadImagePick.js';
 import { validateLeadImage, leadImageBlobKey, type LeadImage } from '../../../../lib/debate/leadImage.js';
 import {
   sha256, sha256Bytes, planHashOf, assertNoAiSpend, assertAiSpendWithinCap, aiSpendLine, applyEntries,
@@ -132,6 +132,30 @@ export interface PickOutcome extends PickResult {
 }
 
 /** What the metered phrase call needs of the model: its price and caps (the shape `PhraseCallDeps` of lib/debate/leadImagePickWithPhrases.ts takes). */
+/**
+ * `--deny-image <sha256>` (TL p/50#456): an image a person refused (a poor or sensitive pairing) is never planned again. The pick downloads each ranked candidate through
+ * `fetch` and takes the first that passes its checks, so a download that hashes to a denied value is reported as a failed download: the pick moves on to the NEXT
+ * candidate of its ranking (and, with none left, the debate is listed as an error, never planned with the refused image). `counter.hits` counts how many it refused.
+ */
+export function denyImagesByHash(inner: LeadImageFetch, denied: ReadonlySet<string>, counter: { hits: number } = { hits: 0 }): LeadImageFetch {
+  if (denied.size === 0) return inner;
+  return async (url, opts) => {
+    const got = await inner(url, opts);
+    if (got.ok && denied.has(sha256Bytes(got.bytes))) { counter.hits++; return { ok: false, reason: 'denied image (refused by --deny-image)' }; }
+    return got;
+  };
+}
+
+/** The `--deny-image` values: each a full 64-hex sha256, deduplicated; anything else stops the run before a search is made. */
+export function parseDenyHashes(values: readonly string[] | undefined): Set<string> {
+  const out = new Set<string>();
+  for (const v of values ?? []) {
+    if (!/^[0-9a-f]{64}$/.test(v)) fail(`--deny-image ${v.slice(0, 20)} is not a full lowercase sha256 (64 hex characters)`);
+    out.add(v);
+  }
+  return out;
+}
+
 export interface PhraseModel { model: string; pricing: { inputPer1M: number; outputPer1M: number }; maxTokens: number; timeoutMs: number }
 export interface ModelReply { text: string; model?: string; usage?: { promptTokens?: number; completionTokens?: number } }
 
