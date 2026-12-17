@@ -109,7 +109,17 @@ const withoutStop = (s: string): string => s.replace(/[.!?]+$/, '');
 
 /** Section 4, "What turns on the answer" (v1.2): the synthesis's yes/no framing, once, labelled as which position gains or loses. */
 function turnsOn(crux: SynthesisCrux): string {
-  return `What turns on the answer: ${TURNS_ON} if yes, ${withoutStop(clipField(crux.if_yes ?? ''))}; if no, ${endSentence(clipField(crux.if_no ?? ''))} ${MEASURABLE_TESTS}`;
+  const yes = withoutStop(lowerFirst(clipField(crux.if_yes ?? '')));
+  const no = endSentence(lowerFirst(clipField(crux.if_no ?? '')));
+  return `What turns on the answer: ${TURNS_ON} if yes, ${yes}; if no, ${no} ${MEASURABLE_TESTS}`;
+}
+
+/** The first letter of the first word in lower case, so the field reads on after "if yes,"; a word that is an acronym, a single capital such as "I", or has another capital inside is left as written. */
+export function lowerFirst(s: string): string {
+  const first = /^(\S+)/.exec(s)?.[1] ?? '';
+  const letters = first.replace(/[^A-Za-z]/g, '');
+  const plainCapital = /^[A-Z][a-z]+$/.test(letters);
+  return plainCapital ? first[0].toLowerCase() + s.slice(1) : s;
 }
 
 /**
