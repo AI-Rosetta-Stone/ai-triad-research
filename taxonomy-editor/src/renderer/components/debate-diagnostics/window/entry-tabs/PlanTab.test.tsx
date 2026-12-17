@@ -6,7 +6,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 const record = vi.hoisted(() => vi.fn());
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record }) }));
 vi.mock('../../../taxonomy/TaxonomyRefDetail', () => ({
-  TaxonomyRefDetail: ({ nodeId, onClose }: { nodeId: string; onClose: () => void }) => <div data-testid="detail"><span>detail of {nodeId}</span><button onClick={onClose}>close detail</button></div>,
+  TaxonomyRefDetail: ({ nodeId, pov, onClose }: { nodeId: string; pov: string; onClose: () => void }) => <div data-testid="detail" data-pov={pov}><span>detail of {nodeId}</span><button onClick={onClose}>close detail</button></div>,
 }));
 
 import { PlanTab } from './PlanTab';
@@ -99,5 +99,28 @@ describe('Plan tab anchors open inline (t/2449)', () => {
     fireEvent.click(screen.getByText('close detail'));
     expect(container.querySelector('.node-anchor-block')).toBeNull();
     expect(document.activeElement).toBe(btn);
+  });
+});
+
+describe('node anchor block details', () => {
+  const withIds = (ids: string[]) => ({ ...planStage, work_product: { argument_structure: ids.map((id, i) => ({ point: `P${i}`, evidence: 'E', taxonomy_anchor: id })) } });
+
+  it('maps every id prefix to its taxonomy file, cc- (cross-cutting) included with sit-', () => {
+    const want: Record<string, string> = { 'acc-beliefs-001': 'accelerationist', 'saf-beliefs-001': 'safetyist', 'skp-beliefs-001': 'skeptic', 'sit-001': 'situations', 'cc-001': 'situations', 'zzz-001': '' };
+    for (const [id, pov] of Object.entries(want)) {
+      const { unmount } = render(<PlanTab planStage={withIds([id])} planAttempts={[]} taxNodeMap={NODES} allEdges={[]} />);
+      fireEvent.click(screen.getAllByRole('button', { name: /^Open node:/ })[0]);
+      expect(screen.getByTestId('detail').getAttribute('data-pov')).toBe(pov);
+      unmount();
+    }
+  });
+
+  it("the opened region's accessible name is the node title, with the id as the fallback", () => {
+    const { container } = mount();
+    const [a, b] = anchors();
+    fireEvent.click(a);
+    expect(container.querySelector('[role="region"]')!.getAttribute('aria-label')).toBe('Node: Alignment is tractable');
+    fireEvent.click(b);
+    expect(container.querySelector('[role="region"]')!.getAttribute('aria-label')).toBe('Node: acc-beliefs-999');
   });
 });

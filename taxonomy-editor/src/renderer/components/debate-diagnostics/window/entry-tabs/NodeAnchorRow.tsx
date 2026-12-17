@@ -11,11 +11,14 @@ import { scrollerOf } from '../../../../utils/scrollWithin';
 import './NodeAnchorRow.css';
 import { TaxonomyRefDetail, type TaxRefNode, type TaxRefEdge } from '../../../taxonomy/TaxonomyRefDetail';
 
-const POV_OF_PREFIX: Record<string, string> = { 'acc-': 'accelerationist', 'saf-': 'safetyist', 'skp-': 'skeptic', 'sit-': 'situations' };
+// Prefix -> taxonomy file. Cross-cutting 'cc-' nodes live in the situations file with the 'sit-' ones (as in useChatStore and dolceCompliance).
+const POV_FILE_OF_PREFIX: readonly (readonly [string, string])[] = [
+  ['acc-', 'accelerationist'], ['saf-', 'safetyist'], ['skp-', 'skeptic'], ['sit-', 'situations'], ['cc-', 'situations'],
+];
 
 /** The taxonomy file a node id belongs to ('' for an unrecognised prefix). */
 export function povOfNodeId(id: string): string {
-  return POV_OF_PREFIX[id.slice(0, 4)] ?? '';
+  return POV_FILE_OF_PREFIX.find(([prefix]) => id.startsWith(prefix))?.[1] ?? '';
 }
 
 /** The node's title, or null when the taxonomy has no label for this id. */
@@ -95,7 +98,7 @@ export function NodeAnchorBlock({ a, taxNodeMap, allEdges }: { a: NodeAnchorStat
     <div
       id={a.regionId}
       role="region"
-      aria-label={`Node ${a.nodeId}`}
+      aria-label={`Node: ${a.label ?? a.nodeId}`}
       className="node-anchor-block"
       onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }}
     >
