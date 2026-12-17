@@ -188,6 +188,70 @@ describe('chatExportFormatters', () => {
     });
   });
 
+  describe('chatToPrintHtml: markdown, links, title, no first-page gap (t/2486)', () => {
+    const one = (content: string, refs: ChatExportEntry['taxonomy_refs'] = []): ChatExportEntry[] => [{ id: '1', timestamp: '2026-07-10T14:00:00Z', speaker: 'safetyist', content, taxonomy_refs: refs }];
+
+    it('renders markdown: a heading becomes <h*>, bold and a list render, and nothing of the raw syntax stays', () => {
+      const html = chatToPrintHtml(one('## Summary\n\n**Key** point\n\n- first\n- second'), OPTIONS);
+      expect(html).toMatch(/<h2>Summary<\/h2>/);
+      expect(html).toContain('<strong>Key</strong>');
+      expect(html).toMatch(/<ul><li>first<\/li>\s*<li>second<\/li>\s*<\/ul>/);
+      expect(html).not.toContain('## Summary');
+    });
+
+    it('markdown does not unescape HTML: an injected tag, an event handler and a javascript: link stay inert', () => {
+      const html = chatToPrintHtml(one('<img src=x onerror=alert(1)> **b** [x](javascript:alert(1)) <script>alert(1)</script>'), OPTIONS);
+      expect(html).not.toContain('<img');
+      expect(html).not.toContain('<script>');
+      expect(html).toContain('&lt;img');
+      expect(html).not.toMatch(/href="javascript/i);
+    });
+
+    const REFS = [{ node_id: 'saf-beliefs-217', label: 'Alignment is hard', relevance: 'high' }, { node_id: 'skp-desires-003', relevance: 'low' }, { node_id: 'cc-001', relevance: 'low' }];
+
+    it('with a baseUrl a ref is an anchor to {baseUrl}/taxonomy/{pov}/{nodeId}, with its label or the nodeTitle', () => {
+      const html = chatToPrintHtml(one('x', REFS), { ...OPTIONS, baseUrl: 'https://site.example/', nodeTitle: (id) => (id === 'skp-desires-003' ? 'Measure first' : undefined) });
+      expect(html).toContain('<a href="https://site.example/taxonomy/safetyist/saf-beliefs-217">saf-beliefs-217 "Alignment is hard"</a>');
+      expect(html).toContain('<a href="https://site.example/taxonomy/skeptic/skp-desires-003">skp-desires-003 "Measure first"</a>');
+      expect(html).toContain('cc-001'); // no camp prefix: plain text, no guessed link
+      expect(html).not.toContain('taxonomy/undefined');
+      expect(html).not.toMatch(/<a [^>]*cc-001/);
+    });
+
+    it('without a baseUrl, or with one that is not http(s), refs are plain text (but still titled)', () => {
+      for (const baseUrl of [undefined, '', 'javascript:alert(1)', 'file:///etc', 'not a url']) {
+        const html = chatToPrintHtml(one('x', REFS), { ...OPTIONS, baseUrl, nodeTitle: () => 'T' });
+        expect(html, String(baseUrl)).not.toContain('<a ');
+        expect(html).toContain('saf-beliefs-217');
+      }
+      expect(chatToPrintHtml(one('x', REFS), { ...OPTIONS, nodeTitle: () => 'T' })).toContain('skp-desires-003 "T"');
+    });
+
+    it('a node id or baseUrl with markup cannot break out of the href', () => {
+      const html = chatToPrintHtml(one('x', [{ node_id: 'saf-"><script>-1', relevance: 'low' }]), { ...OPTIONS, baseUrl: 'https://site.example/a"b' });
+      expect(html).not.toContain('<script>');
+      expect(html).not.toMatch(/href="[^"]*"[^>]*><script/);
+    });
+
+    it('sets <title> to the chat title (escaped)', () => {
+      expect(chatToPrintHtml(SAMPLE_ENTRIES, { ...OPTIONS, title: 'A & B <chat>' })).toContain('<title>A &amp; B &lt;chat&gt;</title>');
+    });
+
+    it('has no break rule that can push the first entry to page 2: entries may split, only the speaker line stays with its text', () => {
+      const html = chatToPrintHtml(SAMPLE_ENTRIES, OPTIONS);
+      expect(html).not.toMatch(/\.chat-entry\s*\{[^}]*break-inside:\s*avoid/);
+      expect(html).not.toMatch(/break-before|page-break-before/);
+      expect(html).toMatch(/\.chat-entry-speaker\s*\{[^}]*break-after:\s*avoid/);
+    });
+
+    it('uses a Unicode-safe font stack with ligatures off, and keeps non-Latin text as is', () => {
+      const html = chatToPrintHtml(one('Привет — 你好 — café — ﬁne'), OPTIONS);
+      expect(html).toMatch(/font-family:[^;]*'Segoe UI'[^;]*'Noto Sans'[^;]*'DejaVu Sans'[^;]*sans-serif/);
+      expect(html).toContain('font-variant-ligatures: none');
+      expect(html).toContain('Привет — 你好 — café');
+    });
+  });
+
   describe('chatExportFilename', () => {
     it('generates filename with chat prefix, slug, and date', () => {
       const name = chatExportFilename('Alignment Discussion', 'md');

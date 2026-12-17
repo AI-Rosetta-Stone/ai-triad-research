@@ -6,6 +6,8 @@
  * Used by both Electron (main process) and web (browser) builds.
  */
 
+import { markdownToHtml } from '../debate/debateExport.js';
+
 // ── Minimal types (avoids importing renderer types) ──
 
 interface TaxonomyRef {
@@ -30,6 +32,13 @@ export interface ChatExportOptions {
   title: string;
   mode: ChatExportMode;
   pov: ChatExportPov;
+  /**
+   * chatToPrintHtml only (t/2486): the origin the taxonomy pages live at (http or https, no trailing slash needed). A reference whose id has a camp prefix becomes a link to
+   * `{baseUrl}/taxonomy/{pov}/{nodeId}`; with no baseUrl, or one that is not http(s), every reference stays plain text.
+   */
+  baseUrl?: string;
+  /** chatToPrintHtml only: the node's title for a reference that carries no label of its own. */
+  nodeTitle?: (nodeId: string) => string | undefined;
 }
 
 const POV_LABELS: Record<ChatExportPov, string> = {
@@ -141,7 +150,9 @@ export function chatToText(entries: ChatExportEntry[], options: ChatExportOption
 const PRINT_STYLES = `
   @page { margin: 1in; }
   body {
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+    /* A Unicode-safe stack, with ligatures off so copied text keeps its letters (t/2486: 'fi' and 'fl' ligature glyphs copy as unreadable characters). */
+    font-family: 'Segoe UI', 'Noto Sans', 'DejaVu Sans', 'Helvetica Neue', Arial, 'Arial Unicode MS', sans-serif;
+    font-variant-ligatures: none;
     font-size: 11pt;
     line-height: 1.6;
     color: #222;
@@ -149,15 +160,24 @@ const PRINT_STYLES = `
   }
   h1 { font-size: 18pt; margin-top: 0; border-bottom: 2px solid #333; padding-bottom: 6px; }
   .chat-export-meta { color: #666; font-size: 10pt; margin-bottom: 16px; }
-  .chat-entry { break-inside: avoid; margin-bottom: 16px; }
+  .chat-entry { margin-bottom: 16px; }
   .chat-entry-speaker {
     font-size: 12pt;
     font-weight: bold;
     margin-top: 18px;
     margin-bottom: 4px;
+    break-inside: avoid;
+    break-after: avoid;
   }
   .chat-entry-time { font-weight: normal; color: #888; font-size: 10pt; margin-left: 8px; }
-  .chat-entry-content { margin: 4px 0; white-space: pre-wrap; }
+  .chat-entry-content { margin: 4px 0; }
+  .chat-entry-content p { margin: 6px 0; }
+  .chat-entry-content h1, .chat-entry-content h2, .chat-entry-content h3, .chat-entry-content h4 { font-size: 11.5pt; margin: 10px 0 4px; border: 0; padding: 0; break-after: avoid; }
+  .chat-entry-content ul { padding-left: 20px; margin: 4px 0; }
+  .chat-entry-content blockquote { margin: 6px 0; padding: 4px 10px; border-left: 3px solid #ccc; color: #555; }
+  .chat-entry-content code { background: #f0f0f0; padding: 1px 4px; border-radius: 3px; font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 0.9em; }
+  .chat-entry-refs a { color: #2563eb; text-decoration: none; }
+  .chat-entry-refs { break-inside: avoid; }
   .chat-entry-refs { font-size: 9pt; color: #888; margin-top: 4px; }
   .chat-entry-system .chat-entry-speaker { color: #6b7280; }
   .chat-entry-system .chat-entry-content { color: #6b7280; font-style: italic; }
@@ -172,7 +192,26 @@ function escapeHtml(str: string): string {
     .replace(/"/g, '&quot;');
 }
 
+const CAMP_BY_PREFIX: Record<string, ChatExportPov> = { acc: 'accelerationist', saf: 'safetyist', skp: 'skeptic' };
+
+/** The origin to link refs against, or undefined when none was given or it is not http(s). Credentials and a query or fragment are dropped. */
+function linkOrigin(baseUrl: string | undefined): string | undefined {
+  if (!baseUrl || !URL.canParse(baseUrl)) return undefined; // an unusable baseUrl means refs stay plain text
+  const u = new URL(baseUrl);
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return undefined;
+  return `${u.origin}${u.pathname.replace(/\/+$/, '')}`;
+}
+
+function refHtml(ref: TaxonomyRef, origin: string | undefined, nodeTitle: ChatExportOptions['nodeTitle']): string {
+  const title = ref.label || nodeTitle?.(ref.node_id);
+  const text = `${escapeHtml(ref.node_id)}${title ? ` "${escapeHtml(title)}"` : ''}`;
+  const pov = CAMP_BY_PREFIX[ref.node_id.split('-')[0]];
+  if (!origin || !pov) return text;
+  return `<a href="${escapeHtml(`${origin}/taxonomy/${pov}/${encodeURIComponent(ref.node_id)}`)}">${text}</a>`;
+}
+
 export function chatToPrintHtml(entries: ChatExportEntry[], options: ChatExportOptions): string {
+  const origin = linkOrigin(options.baseUrl);
   const entriesHtml = entries.map(entry => {
     const label = speakerLabel(entry.speaker);
     const time = formatDate(entry.timestamp);
@@ -181,17 +220,14 @@ export function chatToPrintHtml(entries: ChatExportEntry[], options: ChatExportO
 
     let refsHtml = '';
     if (entry.taxonomy_refs.length > 0) {
-      const refText = entry.taxonomy_refs
-        .map(r => `${escapeHtml(r.node_id)}${r.label ? ` "${escapeHtml(r.label)}"` : ''}`)
-        .join(', ');
-      refsHtml = `<div class="chat-entry-refs">refs: ${refText}</div>`;
+      refsHtml = `<div class="chat-entry-refs">refs: ${entry.taxonomy_refs.map(r => refHtml(r, origin, options.nodeTitle)).join(', ')}</div>`;
     }
 
     return `<div class="chat-entry${isSystem ? ' chat-entry-system' : ''}">
   <div class="chat-entry-speaker" style="color: ${color}">
     ${escapeHtml(label)}<span class="chat-entry-time">${escapeHtml(time)}</span>
   </div>
-  <div class="chat-entry-content">${escapeHtml(entry.content)}</div>
+  <div class="chat-entry-content">${markdownToHtml(entry.content)}</div>
   ${refsHtml}
 </div>`;
   }).join('\n');
