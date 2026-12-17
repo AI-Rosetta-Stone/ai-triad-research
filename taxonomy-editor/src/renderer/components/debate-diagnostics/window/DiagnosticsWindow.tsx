@@ -408,11 +408,11 @@ export function DiagnosticsWindow({ initialData }: { initialData?: Record<string
                               style={{
                                 background: selectedEntry === e.id ? 'color-mix(in srgb, var(--focus-ring, var(--color-acc)) 12%, transparent)' : 'transparent',
                               }}
-                              title={`${speakerLabel(e.speaker)} [${e.type}]: ${e.content.slice(0, 80)}`}
+                              title={`${speakerLabel(e.speaker, e.type)} [${e.type}]: ${e.content.slice(0, 80)}`}
                             >
                               <span className="diag-sidebar-stmt-id">{stmtId}</span>
                               {/* eslint-disable-next-line local/no-inline-style -- color is per-camp, derived from POV_META.cssVar */}
-                              <span className="diag-sidebar-speaker" style={{ color: `var(${POV_META[e.speaker as PovMetaKey]?.cssVar ?? '--text-primary'})` }}>{speakerLabel(e.speaker)}</span>
+                              <span className="diag-sidebar-speaker" style={{ color: `var(${POV_META[e.speaker as PovMetaKey]?.cssVar ?? '--text-primary'})` }}>{speakerLabel(e.speaker, e.type)}</span>
                               <span onClick={(ev) => ev.stopPropagation()} className="diag-sidebar-copylink">
                                 <CopyLinkButton hash={`#diagnostics-window?debateId=${debate.id}&entry=${i}&tab=${entryTab}`} title="Copy link to this entry" />
                               </span>

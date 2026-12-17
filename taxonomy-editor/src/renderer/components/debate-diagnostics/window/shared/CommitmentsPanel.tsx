@@ -5,6 +5,7 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import type { CommitmentStore, ArgumentNetworkNode, ArgumentNetworkEdge } from '../../../../types/debate';
 import { POVER_INFO } from '../../../../types/debate';
 import type { SpeakerId } from '../../../../types/debate';
+import { roleSpeakerLabel } from '../../speakerRoleLabel';
 import { bandColor, RISK_BANDS } from '../../../../lib/bandColor';
 import { POV_META, type PovMetaKey } from '@lib/electron-shared/povMeta';
 import { useLongPressContextMenu, type ContextMenuLikeEvent } from '../../../../hooks/useLongPressContextMenu';
@@ -14,8 +15,8 @@ import './CommitmentsPanel.css';
 // This component uses a local copy of speakerLabel to remain self-contained.
 
 function speakerLabel(speaker: string): string {
-  if (speaker === 'system') return 'System';
-  if (speaker === 'moderator') return 'Moderator';
+  const role = roleSpeakerLabel(speaker);
+  if (role) return role;
   if (speaker === 'user') return 'You';
   return POVER_INFO[speaker as Exclude<SpeakerId, 'user'>]?.label || speaker;
 }

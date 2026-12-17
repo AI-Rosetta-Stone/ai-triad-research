@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import type { SpeakerId } from '../../types/debate';
-import { resolveSpeaker } from '../shared/SpeakerIdentity';
+import { resolveSpeaker, resolveEntrySpeaker } from '../shared/SpeakerIdentity';
 
 // ── Speaker helpers ──────────────────────────────────────
 // Thin delegates to the single speaker resolver (t/2256). resolveSpeaker is the
@@ -27,4 +27,14 @@ export function speakerLabel(speaker: SpeakerId | 'system' | 'document' | 'moder
 
 export function speakerColor(speaker: SpeakerId | 'system' | 'document' | 'moderator'): string | undefined {
   return resolveSpeaker(speaker).color;
+}
+
+// t/2462: the speaker of a transcript ENTRY (a system entry says the debate role it plays, never "System"). Components import these from './speakerHelpers'
+// directly, not through './utils', so a sibling's vi.mock('./utils') cannot stub them.
+export function entrySpeakerLabel(entry: { speaker: string; type: string }): string {
+  return resolveEntrySpeaker(entry).label;
+}
+
+export function entrySpeakerColor(entry: { speaker: string; type: string }): string | undefined {
+  return resolveEntrySpeaker(entry).color;
 }

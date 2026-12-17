@@ -29,6 +29,13 @@ describe('NeutralEvaluationPanel (t/1025)', () => {
     expect(screen.getByText('Engaging real disagreement')).toBeInTheDocument();
   });
 
+  it("labels the panel with Design's role name, not 'Persona-free' (t/2464)", () => {
+    const { container } = render(<NeutralEvaluationPanel evaluations={evaluations} />);
+    expect(screen.getByText("Independent evaluator's reading of claims and cruxes")).toBeInTheDocument();
+    expect(container.textContent).not.toMatch(/persona-free/i);
+    expect(container.textContent).not.toMatch(/\bSystem\b/);
+  });
+
   it('filters claims to the selected assessment', () => {
     render(<NeutralEvaluationPanel evaluations={evaluations} />);
     fireEvent.change(screen.getByDisplayValue('All'), { target: { value: 'refuted' } });
