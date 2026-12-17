@@ -281,19 +281,22 @@ async function releaseFailedClaim(dataRoot: string, dumpId: string, scope: DumpT
   }
 }
 
+/** t/2347, t/2410: the dump id joins into a path and is an index key, so every function that does either refuses an id that is not path-safe itself, whatever the caller checked.
+ *  The id is never echoed (it is untrusted). */
+function assertValidDumpId(dumpId: unknown, goal: string, location: string): asserts dumpId is string {
+  if (isValidDumpId(dumpId)) return;
+  throw new ActionableError({
+    goal,
+    problem: 'the dumpId is not a path-safe string (1-128 characters of letters, digits, underscore or hyphen)',
+    location,
+    nextSteps: ['Use a UUID-safe dumpId.'],
+    code: 'dump_id_invalid',
+    httpStatus: 400,
+  });
+}
+
 export async function writeDump(dataRoot: string, kind: 'client' | 'server', dumpId: string, ndjson: string, owner: string | undefined, scope: DumpTopicScope): Promise<string> {
-  // t/2347: the one choke point where an index key is written and a path is joined, so an id that is not path-safe is refused
-  // here too, whatever the caller checked. The id is never echoed (it is untrusted).
-  if (!isValidDumpId(dumpId)) {
-    throw new ActionableError({
-      goal: 'Write a flight-recorder dump',
-      problem: 'the dumpId is not a path-safe string (1-128 characters of letters, digits, underscore or hyphen)',
-      location: 'flightRecorderDumps.writeDump',
-      nextSteps: ['Use a UUID-safe dumpId.'],
-      code: 'dump_id_invalid',
-      httpStatus: 400,
-    });
-  }
+  assertValidDumpId(dumpId, 'Write a flight-recorder dump', 'flightRecorderDumps.writeDump'); // t/2347
   const backend = getUserContentBackend();
   const filePath = path.join(dumpsDir(dataRoot), `${kind}-${dumpId}.jsonl`);
   const sizeBytes = Buffer.byteLength(ndjson, 'utf-8');
@@ -589,6 +592,7 @@ export async function readMergedDump(
   dumpId: string,
   opts: { includeServer?: boolean; serverOmissionReason?: string; requestedBy?: object } = {},
 ): Promise<string | null> {
+  assertValidDumpId(dumpId, 'Read a flight-recorder dump', 'flightRecorderDumps.readMergedDump'); // t/2410
   const includeServer = opts.includeServer !== false;
   const backend = getUserContentBackend();
   const dir = dumpsDir(dataRoot);

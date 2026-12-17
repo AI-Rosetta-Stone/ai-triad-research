@@ -20,7 +20,7 @@ vi.mock('../storage/fileIO.js', async (orig) => ({
 }));
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }), setGlobalRecorder: vi.fn() }));
 
-import { dumpTopicVisible, legacyDumpFilename, legacyDumpTopic, writeDump, dumpEntryOf, type DumpTopicScope } from '../flightRecorderDumps.js';
+import { dumpTopicVisible, legacyDumpFilename, legacyDumpTopic, writeDump, readMergedDump, dumpEntryOf, type DumpTopicScope } from '../flightRecorderDumps.js';
 
 const AI: DumpTopicScope = { topicId: 'ai-policy', defaultTopicId: 'ai-policy' };
 const ENERGY: DumpTopicScope = { topicId: 'energy', defaultTopicId: 'ai-policy' };
@@ -77,6 +77,21 @@ describe('writeDump refuses an id that is not path-safe (t/2347)', () => {
   it('a valid id still writes', async () => {
     await writeDump(ROOT, 'client', 'ok-id_1', '{"a":1}\n', 'owner-1', AI);
     expect((await dumpEntryOf(ROOT, 'ok-id_1'))?.topic).toBe('ai-policy');
+  });
+});
+
+describe('readMergedDump refuses an id that is not path-safe (t/2410)', () => {
+  it.each(['../etc/passwd', 'a/b', 'a\\b', '', 'a.b', '__proto__/x', 'a'.repeat(129)])('%j never reaches the backend', async (bad) => {
+    const reads = vi.spyOn(h.files, 'get');
+    await expect(readMergedDump(ROOT, bad)).rejects.toMatchObject({ code: 'dump_id_invalid', httpStatus: 400 });
+    expect(reads).not.toHaveBeenCalled();
+    reads.mockRestore();
+  });
+  it('the error does not echo the id, and a valid id still reads what was written', async () => {
+    const err = await readMergedDump(ROOT, '../secret-path').catch((e: Error) => e);
+    expect(String(err)).not.toContain('secret-path');
+    await writeDump(ROOT, 'client', 'rd-ok', '{"_type":"header","kind":"client"}\n', 'owner-1', AI);
+    expect(await readMergedDump(ROOT, 'rd-ok')).not.toBeNull();
   });
 });
 
