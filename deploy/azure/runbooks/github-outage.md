@@ -2,7 +2,7 @@
 
 **Trigger:** `alert-fallback-active` fires (a `storage.fallback` log line in the last 15 minutes), or users report that topic data is missing while GitHub is down.
 
-**There is no fallback copy and no banner.** The image's `fallback-data/` snapshot is copied in by the Dockerfile and nothing reads it, and no "offline mode" banner exists (t/2547#2, TL ruling p/471#270). Whether to build an outage fallback is a PI product decision, not yet made. `alert-fallback-active` does not mean "a fallback is serving".
+**There is no fallback copy and no banner.** The image's `fallback-data/` snapshot is copied in by the Dockerfile and nothing reads it, and no "offline mode" banner exists (t/2547#2, TL ruling p/471#270). There is none and none is planned (PI decision D-208, t/2548#7). `alert-fallback-active` does not mean "a fallback is serving".
 
 ## What users get today
 - **Warm replica** (its cache already holds the data): serves what the cache holds. A cache miss returns nothing, or an error for a strict read. Writes are refused. Nothing tells the user.
@@ -28,5 +28,5 @@
 ## Prevention and gaps
 - Daily image builds do NOT help an outage: the baked snapshot is unread. Do not rely on image freshness.
 - `alert-fallback-active` covers cases 2 and 3 but not case 1 (it logs `github.api.error`, which self-heals). An alert for case 1 is not built.
-- The gap (a GitHub outage plus a cold start leaves the site with no data) is a PI decision (Platform Architect, t/2547, t/2548).
+- A GitHub outage plus a cold start leaves the site with no data. That is accepted: no outage fallback will be built (PI decision D-208, t/2548#7).
 - `refreshRepoVisibility` cannot throw at start (it catches and logs at INFO, `githubAPIBackend.ts:3111-3140`; Platform Architect). A case 2 replica not recovering is being fixed (ServerStorage, t/2551#4); remove the restart requirement from case 2 only after that fix is deployed.
