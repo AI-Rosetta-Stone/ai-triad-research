@@ -29,6 +29,7 @@ import { runOpEdCreate, cancelActiveOpEdRun, opedProgressBus } from './opedStrea
 import { readByokKeys, maskByokKey } from './byokKeys'; import { anonMintOutcome, anonSessionUnavailableResponse, type AnonMintOutcome } from './anonSession'; // t/467
 import { pickBrowserDocument, extractDocumentText } from './webDocumentUpload'; import { snapshotOrSignIn } from './sourceAccess'; // t/276, t/678
 import { onQuotaMilestone } from '../hooks/useQuotaWarning'; import { shareChatRest, unshareChatRest } from './chatShare'; import { pacedAi, noteAiRpmHeaders } from './aiPacer'; // t/4922, t/972
+import { stripRestorePoint } from '@lib/debate/restorePoint'; // t/2473
 export { getResilienceState, subscribeResilience, resetResilience } from './resilience';
 export type { ResilienceStatus, CircuitState, ThrottleState, EndpointCategory } from './resilience';
 
@@ -1101,7 +1102,7 @@ const rawApi: AppAPI = {
         return { cancelled: false, filePath: filename };
       }
       default:
-        content = JSON.stringify(debate, null, 2);
+        content = JSON.stringify(stripRestorePoint(debate), null, 2); // t/2473: the restore point carries deleted text and never leaves in an export
         mimeType = 'application/json';
         ext = 'json';
         break;

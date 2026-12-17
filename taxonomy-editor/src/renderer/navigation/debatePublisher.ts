@@ -6,6 +6,7 @@
 // imports no debate-workspace component. A signed-in admin's submission is approved at once (published); everyone else's goes to review.
 
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
+import { stripRestorePoint } from '@lib/debate/restorePoint';
 import { useCommunityStore } from '../hooks/useCommunityStore';
 import { useDebateStore } from '../hooks/useDebateStore';
 import { useFeatureFlagStore } from '../hooks/useFeatureFlags';
@@ -30,7 +31,7 @@ async function publishDebate(debateId: string): Promise<string> {
   if (!debate || debate.id !== debateId) throw new Error('This debate is not open any more.');
   const community = useCommunityStore.getState();
   try {
-    const submissionId = await community.submitItem('debate', debate);
+    const submissionId = await community.submitItem('debate', stripRestorePoint(debate)); // t/2473: the restore point carries deleted text
     getGlobalRecorder()?.record({ type: 'lifecycle', component: 'location-bar', level: 'info', message: 'community.submit.ok', data: { debateId, submissionId } });
     const isAdmin = !isDesktop() && useFeatureFlagStore.getState().flags['permission-admin-features'] === true;
     if (!isAdmin) return 'Submitted for review';
