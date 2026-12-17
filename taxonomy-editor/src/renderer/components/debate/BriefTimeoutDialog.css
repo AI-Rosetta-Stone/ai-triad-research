@@ -22,14 +22,3 @@
   gap: 10px;
   margin-bottom: 20px;
 }
-
-.brief-timeout-dialog-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.brief-timeout-dialog-label {
-  font-size: 0.8rem;
-  color: var(--text-secondary);
-}
