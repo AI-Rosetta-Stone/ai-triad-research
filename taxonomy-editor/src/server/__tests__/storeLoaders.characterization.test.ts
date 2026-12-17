@@ -132,6 +132,29 @@ describe('proxy-tiers loader (through resolveTier): what it accepts', () => {
     expect(h.records).toEqual([]);
   });
 
+  it('after the cache TTL, an unchanged file is not re-read (the cached config is used, nothing logged); a changed file is', async () => {
+    const p = path.join(stateRoot, 'proxy-tiers.json');
+    writeRaw('proxy-tiers.json', JSON.stringify({ users: [{ name: 'alice', github: 'alice', tier: 'platform' }] }));
+    fs.utimesSync(p, new Date(1_700_000_000_000), new Date(1_700_000_000_000));
+    const now = vi.spyOn(Date, 'now').mockReturnValue(2_000_000_000_000);
+    try {
+      const { resolveTier } = await import('../ai/proxyTiers.js');
+      expect(resolveTier('alice', 'github').level).toBe('platform');
+      now.mockReturnValue(2_000_000_000_000 + 3_600_000);
+      expect(resolveTier('alice', 'github').level).toBe('platform');
+      expect(h.calls.filter((c) => c.msg === 'Loaded tier entries')).toHaveLength(1);
+      writeRaw('proxy-tiers.json', JSON.stringify({ users: [{ name: 'alice', github: 'alice', tier: 'byok' }, { name: 'bob', tier: 'platform' }] }));
+      fs.utimesSync(p, new Date(1_700_000_100_000), new Date(1_700_000_100_000));
+      now.mockReturnValue(2_000_000_000_000 + 7_200_000);
+      expect(resolveTier('alice', 'github').level).toBe('byok');
+      expect(h.calls.filter((c) => c.msg === 'Loaded tier entries').map((c) => c.fields.count)).toEqual([1, 2]);
+      expect(h.calls.filter((c) => c.level !== 'debug')).toEqual([]);
+      expect(h.records).toEqual([]);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
   it('no file: the built-in defaults, and nothing is logged or recorded', async () => {
     const { resolveTier } = await import('../ai/proxyTiers.js');
     expect(resolveTier('alice', 'github').level).toBe('byok');
