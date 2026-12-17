@@ -57,6 +57,20 @@ interface TierConfig {
   users: TierUserEntry[];
 }
 
+/**
+ * Parse the proxy-tiers.json file content into the internal structure.
+ * @param content - Raw JSON string from the file
+ * @returns Parsed TierConfig (with defaults merged from runtime config)
+ * @throws {Error} If JSON parsing fails
+ */
+export function parseProxyTiers(content: string): TierConfig {
+  const data = JSON.parse(content) as Partial<TierConfig>;
+  return {
+    defaults: { ...tierDefaults(), ...data.defaults },
+    users: data.users ?? [],
+  };
+}
+
 // t/929: default tier limits now come from runtime-config (getConfig().tiers).
 // proxy-tiers.json still supplies per-user entries + an optional `defaults` override.
 function tierDefaults(): TierDefaults {
@@ -87,11 +101,8 @@ function loadTierConfig(): TierConfig {
     try {
       const { content, mtimeMs } = readFileWithMtime(p, _cache ? _cacheMtime : undefined);
       if (content === null) return _cache ?? defaultTierConfig();
-      const data = JSON.parse(content) as Partial<TierConfig>;
-      _cache = {
-        defaults: { ...tierDefaults(), ...data.defaults },
-        users: data.users ?? [],
-      };
+      const data = parseProxyTiers(content);
+      _cache = data;
       _cacheMtime = mtimeMs;
       log.server.debug({ count: _cache.users.length, path: p }, 'Loaded tier entries');
       return _cache;
