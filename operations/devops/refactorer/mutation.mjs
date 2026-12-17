@@ -31,7 +31,8 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { actionableError, isPsFile, isTsFile, parseTs } from './measure.mjs';
 import { psSites, psParseErrorCounts } from './mutation-ps.mjs';
-import { assertSafeTarget, withMutant } from './safe-mutant-write.mjs';   // t/2362: EVERY write of a mutant and its restore goes through this module (t/2355: a mutant script overwrote the user-scope Pester.ps1)
+import { assertSafeTarget, withMutant } from './safe-mutant-write.mjs';
+import { journalDirOf, recoverMutants } from './mutant-journal.mjs';   // t/2362: EVERY write of a mutant and its restore goes through this module (t/2355: a mutant script overwrote the user-scope Pester.ps1)
 
 export const MIN_VALID_MUTANTS = 5;
 export const KILL_BAR = 0.8;
@@ -268,7 +269,10 @@ export async function runMutation(packet, { repoRoot, run, timeoutMs, capMs, mea
   }
   const abs = path.resolve(repoRoot, packet.file);
   const rel = packet.file.split(path.sep).join('/');
-  assertSafeTarget(repoRoot, packet.file, safeWrite);   // refuse an out-of-tree, PSModulePath, node_modules or hard-linked target BEFORE any test or write runs
+  const guarded = assertSafeTarget(repoRoot, packet.file, safeWrite);   // refuse an out-of-tree, PSModulePath, node_modules or hard-linked target BEFORE any test or write runs
+  // t/2406: FIRST restore what a killed earlier run left in this worktree (its journal is in the git dir), BEFORE the dirty check below: a leftover mutant would read as a dirty file and refuse this run.
+  const jdir = safeWrite.journalDir === undefined ? journalDirOf(guarded.root) : safeWrite.journalDir;
+  if (jdir) recoverMutants(jdir, guarded.root, { warn: safeWrite.warn ?? ((l) => console.warn(l)) });
   const ct = packet.characterizationTest;
   if (ct && !fs.existsSync(path.resolve(repoRoot, ct.path))) {
     return { pass: false, unknown: false, line: 'FAIL mutation=n/a (the packet\'s characterization test does not exist yet: the original code has no defending test)',
