@@ -83,6 +83,8 @@ describe('cleanRoundTitle', () => {
     expect(p).toContain('at most 45 characters');
     expect(p).toContain('sentence case');
     expect(p).toContain('never stop in the middle');
+    expect(p).toContain('"Who audits the auditors?" is a finished title');
+    expect(p).toContain("from the debate's topic");
   });
 });
 
@@ -118,6 +120,15 @@ describe('runRoundTitles', () => {
     const r = await runRoundTitles(input({ generate: async () => reply([{ round: 1, title: 'Early lever or lost lead' }, { round: 2, title: 'https://x.example' }]) }));
     expect(r.round_titles?.items.map(i => i.round)).toEqual([1]);
     expect(r.round_titles_attempt.outcome).toBe('stored');
+  });
+  it('WARNs with the count of rounds that lost their title, and only then (a hidden prompt regression, CL p/183#280)', async () => {
+    const warn = vi.fn();
+    await runRoundTitles(input({ warn, generate: async () => reply([{ round: 1, title: 'Early lever or lost lead' }, { round: 2, title: 'x'.repeat(70) }]) }));
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][1])).toContain('1 of 2 rounds have no usable title');
+    const quiet = vi.fn();
+    await runRoundTitles(input({ warn: quiet }));
+    expect(quiet).not.toHaveBeenCalled();
   });
   it('no resolved model is disabled, with one WARN and no call: no other model is used', async () => {
     const gen = vi.fn(); const warn = vi.fn();

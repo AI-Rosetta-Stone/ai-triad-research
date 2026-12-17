@@ -211,5 +211,9 @@ export async function runRoundTitles(rawInput: RoundTitlesInput): Promise<RoundT
     input.warn('Round titles', new Error(`no usable title in the reply (head: ${text.slice(0, 200)})`), 'failed: the debate keeps its plain round headings');
     return attempt('failed', 'no-usable-title');
   }
+  // A round that lost its title (dropped as over the cap, markup, a dangling end, or absent from the reply) shows its plain heading; counted at WARN so a prompt regression cannot hide there (Comp-Linguist p/183#280).
+  if (items.length < starts.length) {
+    input.warn('Round titles', new Error(`${starts.length - items.length} of ${starts.length} rounds have no usable title`), 'stored: those rounds keep their plain headings');
+  }
   return { round_titles: { model: model as string, generated_at: at, items }, round_titles_attempt: { at, outcome: 'stored' } };
 }
