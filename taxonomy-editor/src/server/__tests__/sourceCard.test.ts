@@ -1,10 +1,11 @@
 // @vitest-environment node
 /** t/2401: loadSourceCard(docId): the public card of one source document, main-pinned, one duplicate_of hop. Real files, the filesystem backend. */
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vitest';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { loadSourceCard } from '../storage/fileIO.js';
+import { loadSourceCard, getBackend } from '../storage/fileIO.js';
+import { MAX_SOURCE_ID_LENGTH } from '../storage/sourceCard.js';
 import { clearDuplicateOfMemoForTests } from '../storage/sourceDuplicateOf.js';
 
 let sourcesRoot: string;
@@ -67,7 +68,13 @@ describe('loadSourceCard (t/2401)', () => {
 
   it('refuses a path-shaped id before any read', async () => {
     for (const bad of ['../etc', 'a/b', 'a\\b', '..', '.', 'a b', 'a:b', '']) await expect(loadSourceCard(bad), bad).rejects.toThrow();
-    expect(await loadSourceCard('x'.repeat(300))).toBeNull(); // a plain id of any length is safe by assertSafeId and is simply absent
+    // A plain id is safe by assertSafeId; one longer than any real id is absent WITHOUT a read, so the answer is the same on Windows and Linux (a 300-character file name is an error on Linux).
+    const read = vi.spyOn(getBackend(), 'readFile');
+    try {
+      for (const n of [MAX_SOURCE_ID_LENGTH + 1, 300]) expect(await loadSourceCard('x'.repeat(n)), String(n)).toBeNull();
+      expect(read).not.toHaveBeenCalled(); // no read at all, so no platform-specific file-name error
+    } finally { read.mockRestore(); }
+    expect(await loadSourceCard('x'.repeat(MAX_SOURCE_ID_LENGTH))).toBeNull(); // the longest allowed id is read and simply absent
   });
 
   it('is null when sources are unavailable', async () => {

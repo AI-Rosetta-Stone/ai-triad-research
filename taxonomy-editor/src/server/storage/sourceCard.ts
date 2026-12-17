@@ -41,8 +41,12 @@ export function sourceCardOf(id: string, meta: Record<string, unknown>): SourceC
  * `assertSafeId` first (a path-shaped id throws), then one `duplicate_of` hop, then `<sourcesDir>/<canonical>/metadata.json`, main-pinned. Null when sources are unavailable or
  * the file is absent or unusable (an unparseable file WARNs with a code only, never its text).
  */
+/** No real document id is longer than this; a longer name can exceed a file name's limit (Linux: ENAMETOOLONG, which the backend reports as an escape), so it is simply absent. */
+export const MAX_SOURCE_ID_LENGTH = 200;
+
 export async function loadSourceCard(docId: string): Promise<SourceCardPublic | null> {
   assertSafeId(docId, 'document id');
+  if (docId.length > MAX_SOURCE_ID_LENGTH) return null;
   const sourcesDir = getSourcesDir();
   if (!sourcesDir) return null;
   const id = (await resolveDuplicateOf(docId)) ?? docId;
