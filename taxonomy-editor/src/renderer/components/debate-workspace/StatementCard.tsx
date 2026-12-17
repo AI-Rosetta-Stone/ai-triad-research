@@ -8,7 +8,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useFlag } from '../../hooks/useFeatureFlags';
 import { POVER_INFO } from '../../types/debate';
 import type { SpeakerId, TranscriptEntry, TaxonomyRef } from '../../types/debate';
-import Markdown from 'react-markdown';
+import Markdown, { type Components } from 'react-markdown';
 import { paragraphsForDisplay } from './statementParagraphs';
 import { lineageMarkdownComponents } from '../../utils/lineageMatcher';
 import { getDebateMarkdownComponents, type VocabResolution } from '../../utils/vocabularyAnnotations';
@@ -20,7 +20,7 @@ import {
 } from './utils';
 import { ViewTierContext } from './viewTier';
 import { cardDefaultTier } from './debateViews';
-import type { AnchorHTMLAttributes, HTMLAttributes } from 'react';
+import type { AnchorHTMLAttributes, ComponentType, HTMLAttributes } from 'react';
 import { parseEntityRef } from '@lib/entities/types';
 import type { FactVerdict, FactDiscrepancy } from '@lib/debate/types';
 import { REF_LINK_CLASS } from '../shared/refLinkifyPlugin';
@@ -48,7 +48,7 @@ import { goToClaim } from './claimJump';
 import { StatementTierPills, type SetEntryDisplayTier } from './StatementTierPills';
 import { CollapsedModeLine, CollapsedOverrideDot } from './CollapsedModeLine';
 import { StatementSourcesLine, useEntrySources } from './StatementSourcesLine';
-import { SourceTitleButton, isSourceHref } from './SourceTitleButton';
+import { SourceTitleButton, isSourceHref, withSourceCards } from './SourceTitleButton';
 import { linkTitlesInText } from './sourcesOfferedCited';
 import { StructuredBrief, ReadMoreLink, HeaderTurnSymbols, structuredBriefOf, structuredBriefText, collapsedClaimOf } from './StatementBrief';
 import { useTurnCollapsed } from './turnCollapse';
@@ -845,7 +845,10 @@ export function StatementCard({ entry, statementId, findQuery = '', matchOffset 
   const showLineage = useCallback(() => { setEntryDisplayTier(entry.id, 'lineage'); }, [entry.id, setEntryDisplayTier]);
   const remarkPlugins = useDebateRemarkPlugins();
   const mdComponents = useMemo(
-    () => ({ ...getDebateMarkdownComponents(vocabResolutions, vocabResolutions?.length ? showTerms : undefined, showLineage, renderVocabMark), a: SafeLink, span: RefLinkSpan }),
+    () => {
+      const base = getDebateMarkdownComponents(vocabResolutions, vocabResolutions?.length ? showTerms : undefined, showLineage, renderVocabMark);
+      return { ...base, a: SafeLink, span: RefLinkSpan, p: withSourceCards(base.p as ComponentType<Record<string, unknown>>) as unknown as Components['p'] }; // t/2333 2b: a source card opens as a block after its paragraph
+    },
     [vocabResolutions, showTerms, showLineage, renderVocabMark],
   );
 

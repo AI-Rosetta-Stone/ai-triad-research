@@ -77,3 +77,18 @@ describe('SourcesButton', () => {
     expect(onOpen).toHaveBeenCalled();
   });
 });
+
+describe('Sources item in More at zero (Design p/14#634)', () => {
+  it('shows its reason as visible text and is described by it; selecting does nothing', async () => {
+    const { DebateMoreMenu } = await import('./DebateMoreMenu');
+    const onSelect = vi.fn();
+    renderWithTopic(<DebateMoreMenu items={[{ key: 'sources', label: 'Sources (0)', ariaDisabled: true, reason: NO_SOURCES_REASON, onSelect }]} />);
+    fireEvent.click(screen.getByRole('button', { name: /More/ }));
+    const item = screen.getByRole('menuitem', { name: 'Sources (0)' });
+    expect(screen.getByText(NO_SOURCES_REASON)).toBeTruthy();
+    expect(item).toHaveAccessibleDescription(NO_SOURCES_REASON);
+    expect(item).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(item);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+});

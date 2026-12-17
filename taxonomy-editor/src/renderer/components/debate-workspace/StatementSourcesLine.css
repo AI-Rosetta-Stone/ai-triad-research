@@ -15,6 +15,7 @@
 }
 .sources-row-note { font-size: var(--text-xs); color: var(--text-secondary); }
 .sources-doc-card {
+  max-width: min(100%, 40rem); margin: var(--space-2, 8px) 0;
   flex-basis: 100%; background: var(--bg-tertiary); border: 1px solid var(--border-color, var(--border)); border-radius: var(--radius-sm, 4px);
   padding: var(--space-3, 12px); display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2, 8px);
 }

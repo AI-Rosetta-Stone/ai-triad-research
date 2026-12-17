@@ -27,7 +27,7 @@ export function useDebateSourcesControl(debate: DebateArg): { button: ReactNode;
   if (wide) return { button: <SourcesButton count={count} expanded={open} onOpen={show} />, moreItem: null, panel };
   return {
     button: null, panel,
-    moreItem: { key: 'sources', label: `Sources (${count})`, title: count === 0 ? NO_SOURCES_REASON : 'Sources cited in this debate', ariaDisabled: count === 0, onSelect: show },
+    moreItem: { key: 'sources', label: `Sources (${count})`, title: count === 0 ? NO_SOURCES_REASON : 'Sources cited in this debate', ariaDisabled: count === 0, reason: count === 0 ? NO_SOURCES_REASON : undefined, onSelect: show },
   };
 }
 

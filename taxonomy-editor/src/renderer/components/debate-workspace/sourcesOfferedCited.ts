@@ -162,7 +162,8 @@ const SOURCE_HREF = '#source-doc/';
 /** The href a linked title carries: the document id and URL travel in it, so the link renderer needs no other lookup. */
 export function sourceHref(doc: Pick<OfferedDoc, 'docId' | 'url' | 'title'>, label: string): string {
   // The full title travels too: the link's own children can be wrapped by other marks (a glossary term), so they are not a reliable title.
-  return SOURCE_HREF + encodeURIComponent(JSON.stringify({ d: doc.docId, u: doc.url, t: doc.title, l: label }));
+  // encodeURIComponent leaves ( and ) alone, and an unbalanced one ends the markdown link early (Quality, p/19#139): encode them too.
+  return SOURCE_HREF + encodeURIComponent(JSON.stringify({ d: doc.docId, u: doc.url, t: doc.title, l: label })).replace(/[()]/g, c => (c === '(' ? '%28' : '%29'));
 }
 
 export function parseSourceHref(href: string | undefined): { docId: string; url: string | null; title: string; label: string } | null {
