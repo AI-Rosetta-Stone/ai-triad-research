@@ -9,6 +9,7 @@ import { createPortal } from 'react-dom';
 import { useTopic } from '../../topic/TopicProvider';
 import { useMinWidth } from './useMinWidth';
 import { SourceDocCard } from './StatementSourcesLine';
+import { SourceOneLiner, useSourceCard, yearOf } from './SourceCardDetails';
 import { pillTextOf } from './factCheckView';
 import { useState } from 'react';
 import type { DebateSource, DebateSources } from './debateSources';
@@ -50,16 +51,20 @@ function SourceRowView({ source, showCamps }: { source: DebateSource; showCamps:
   const [open, setOpen] = useState(false);
   const cardId = useId();
   const { doc } = source;
+  const { state, retry } = useSourceCard(doc.docId);
+  const year = (state.status === 'ready' ? yearOf(state.card?.date_published) : null) ?? doc.year;
   return (
     <li className="dsp-row">
       <button type="button" className="dsp-row-title" aria-expanded={open} aria-controls={open ? cardId : undefined} onClick={() => setOpen(o => !o)}>{doc.title}</button>
       {doc.idLike && <span className="dsp-row-note">title not recorded</span>}
       <span className="dsp-row-meta">
+        {year && <span className="dsp-year">{year}</span>}
         {source.statements} statement{source.statements === 1 ? '' : 's'}
         {showCamps && source.verdict && <VerdictNote verdict={source.verdict} cards={source.verdictCards} />}
         {showCamps && source.camps.map(c => <span key={c} className="dsp-camp">{topic.campByKey(c)?.label ?? c}</span>)}
       </span>
-      {open && <SourceDocCard doc={doc} id={cardId} />}
+      <SourceOneLiner state={state} retry={retry} />
+      {open && <SourceDocCard doc={doc} id={cardId} showOneLiner={false} />}
     </li>
   );
 }

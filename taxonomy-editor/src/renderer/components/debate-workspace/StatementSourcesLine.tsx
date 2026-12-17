@@ -10,6 +10,7 @@ import { searchUrlFor, type FactSourceView } from '../analysis/factSourceCardMod
 import { useDebateStore } from '../../hooks/useDebateStore';
 import type { TranscriptEntry } from '@lib/debate/types';
 import { citedDocIds, countsOf, offeredDocsOf, sourcesLineText, type DocMetaLike, type OfferedDoc } from './sourcesOfferedCited';
+import { SourceCardFacts } from './SourceCardDetails';
 import './StatementSourcesLine.css';
 
 type StageList = Parameters<typeof offeredDocsOf>[0];
@@ -28,12 +29,13 @@ const view = (doc: OfferedDoc): FactSourceView => ({
   title: doc.title, titleIsSlug: doc.idLike, authors: [], date: '', type: '', summary: null, url: doc.url, urlRejected: false,
 });
 
-/** The card a row opens: the title, then one primary action chosen by the data (Open document when a URL is stored, else Search). */
-export function SourceDocCard({ doc, id }: { doc: OfferedDoc; id: string }) {
+/** The card a row opens: the title, the authors, date and one-liner from the public source card (t/2384), then one primary action chosen by the data (Open document when a URL is stored, else Search). */
+export function SourceDocCard({ doc, id, showOneLiner = true }: { doc: OfferedDoc; id: string; showOneLiner?: boolean }) {
   const v = view(doc);
   return (
     <span className="sources-doc-card" id={id}>
       <span className="sources-doc-card-title">{doc.title}</span>
+      <SourceCardFacts docId={doc.docId} showOneLiner={showOneLiner} />
       {doc.url
         ? <button type="button" className="sources-doc-btn" onClick={() => { void api.openExternal(doc.url!); }}>Open document <span aria-hidden="true">{'↗'}</span></button>
         : <button type="button" className="sources-doc-btn" onClick={() => { void api.openExternal(searchUrlFor(v)); }}>Search for it <span aria-hidden="true">{'↗'}</span></button>}
