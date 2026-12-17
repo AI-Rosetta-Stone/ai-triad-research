@@ -17,7 +17,7 @@ import {
   droppedText, formatExpiry, noticeText, submitFailureText,
 } from './draftCopy';
 import './CommunityDraftView.css';
-import { pageAddress } from '../../lib/siteAddress';
+import { pageAddress, pagePath } from '../../lib/siteAddress';
 
 /** The draft id in `/community/draft/<id>`, or null. The server decides whether it is a real id (404 either way). */
 export function draftIdFromPath(pathname: string): string | null {
@@ -69,7 +69,7 @@ function SignIn({ draftId }: { draftId: string }) {
 export function CommunityDraftView() {
   const [page, setPage] = useState<Page>({ kind: 'loading' });
   const successRef = useRef<HTMLParagraphElement>(null);
-  const draftId = draftIdFromPath(window.location.pathname);
+  const draftId = draftIdFromPath(pagePath());
 
   useEffect(() => { applyThemeToRoot(getStoredTheme()); }, []);
 

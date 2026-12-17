@@ -17,7 +17,7 @@ import { join, resolve, relative, sep } from 'path';
 
 const RENDERER = resolve(__dirname, '..');
 const HELPER = /^\s*(?:pageAddress|siteAddress|absolutePageAddress)\(/;
-const ADDRESS_LITERAL = /['"`]\/(?:api|ws|\.auth)\//;
+const ADDRESS_LITERAL = /['"`]\/(?:(?:api|ws|\.auth|share|inquiries|community)\/|login\b)/;
 
 /** `file :: the first argument's text (trimmed, up to 60 chars)` -> why it is not built by the helper. */
 const ALLOWED: Record<string, string> = {
@@ -31,6 +31,8 @@ const ALLOWED: Record<string, string> = {
   'components/settings/GeminiOnboardingModal.tsx :: AI_STUDIO_URL': 'an external https address, not ours',
   'bridge/web-bridge.ts :: url': 'an external https URL (the line above it tests for http(s) before opening)',
   'bridge/web-bridge.ts :: new WebSocket `${location.protocol === \'https:\' ? \'wss:\' : \'ws:\'}//${location.host}/ws/events`': 'S3: the events socket and its per-topic filtering move together',
+  'components/debate-diagnostics/window/useDiagnosticsState.ts :: newHash': 'a hash-only address (`#...`): it keeps the page\'s own path, prefix included',
+  'components/chat/ChatWorkspace.tsx :: next': 'a hash-only address (`#chat-window?id=...`): it keeps the page\'s own path, prefix included',
   'bridge/web-bridge.ts :: new WebSocket `${protocol}//${location.host}/ws/terminal`': 'S3: the terminal socket',
 };
 
@@ -50,24 +52,29 @@ export function stripComments(src: string): string {
 
 export interface Call { kind: string; text: string; first: string }
 
-/** The first argument of a call text `name(...)`: up to the first top-level comma. */
-function firstArg(call: string, open: number): string {
-  let depth = 0; let inStr: string | null = null;
+/** The `n`th (0-based) argument of a call text `name(...)`: between top-level commas. */
+function nthArg(call: string, open: number, n: number): string {
+  let depth = 0; let inStr: string | null = null; let seen = 0; let from = open + 1;
   for (let i = open; i < call.length; i++) {
     const c = call[i];
     if (inStr) { if (c === '\\') i++; else if (c === inStr) inStr = null; continue; }
     if (c === '"' || c === "'" || c === '`') { inStr = c; continue; }
     if (c === '(' || c === '[' || c === '{') depth++;
-    else if (c === ')' || c === ']' || c === '}') { depth--; if (depth === 0) return call.slice(open + 1, i); }
-    else if (c === ',' && depth === 1) return call.slice(open + 1, i);
+    else if (c === ')' || c === ']' || c === '}') { depth--; if (depth === 0) return seen === n ? call.slice(from, i) : ''; }
+    else if (c === ',' && depth === 1) { if (seen === n) return call.slice(from, i); seen++; from = i + 1; }
   }
-  return call.slice(open + 1);
+  return seen === n ? call.slice(from) : '';
+}
+
+/** The first argument of a call text `name(...)`: up to the first top-level comma. */
+function firstArg(call: string, open: number): string {
+  return nthArg(call, open, 0);
 }
 
 /** Each sink call in `src`: its kind, its whole text (to the matching paren) and its first argument. Exported for the self-checks. */
 export function sinkCalls(src: string): Call[] {
   const calls: Call[] = [];
-  const re = /(?<![\w.])(fetch|new WebSocket|new EventSource)\(|navigator\.sendBeacon\(|window\.open\(|(?<!function )loadDocument\(|(?:window\.)?location\.(?:assign|replace)\(|caches\.open\(/g;
+  const re = /(?<![\w.])(fetch|new WebSocket|new EventSource)\(|navigator\.sendBeacon\(|window\.open\(|(?<!function )loadDocument\(|(?:window\.)?location\.(?:assign|replace)\(|caches\.open\(|(?<![\w.])(?:window\.)?history\.(?:pushState|replaceState)\(/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(src))) {
     const open = m.index + m[0].length - 1;
@@ -80,7 +87,10 @@ export function sinkCalls(src: string): Call[] {
       else if (c === ')') { depth--; if (depth === 0) break; }
     }
     const text = src.slice(m.index, i + 1);
-    calls.push({ kind: m[1] ?? m[0].replace(/\($/, '').replace(/^window\.(?=location)/, ''), text, first: firstArg(text, text.indexOf('(')).trim() });
+    const kind = m[1] ?? m[0].replace(/\($/, '').replace(/^window\.(?=location|history)/, '');
+    // history.pushState(state, title, URL): the address is the THIRD argument (t/2177 S2-4).
+    const first = (kind.startsWith('history.') ? nthArg(text, text.indexOf('('), 2) : firstArg(text, text.indexOf('('))).trim();
+    calls.push({ kind, text, first });
   }
   return calls;
 }
@@ -88,7 +98,7 @@ export function sinkCalls(src: string): Call[] {
 /** The `href=` attributes and `location.href =` assignments that hold an address literal directly (the helper form `href={pageAddress(...)}` does not match). */
 export function bareAddressAttributes(src: string): string[] {
   const out: string[] = [];
-  for (const m of src.matchAll(/(?:href|src|action|poster)=\{?\s*['"`]\/(?:api|ws|\.auth)\/[^\s>}]{0,40}/g)) out.push(m[0]);
+  for (const m of src.matchAll(/(?:href|src|action|poster)=\{?\s*['"`]\/(?:(?:api|ws|\.auth|share|inquiries|community)\/|login\b)[^\s>}]{0,40}/g)) out.push(m[0]);
   for (const m of src.matchAll(/location\.href\s*=\s*[^;\n]{0,80}/g)) if (ADDRESS_LITERAL.test(m[0]) && !/=\s*(?:pageAddress|siteAddress)\(/.test(m[0])) out.push(m[0]);
   return out;
 }
@@ -143,7 +153,7 @@ describe('every renderer fetch to /api carries X-Client-Build (t/1987, assertion
 
 /** t/2177 S2-3 (Platform Architect p/494#30), the guard's second half: an address built from the page's origin by hand. `absolutePageAddress` (lib/siteAddress.ts) is the one
  *  place that reads `location.origin`; the other reads below are listed with the reason, and the list only shrinks. */
-const ORIGIN_READ = /\b(?:window\.)?location\.origin\b/g;
+const ORIGIN_READ = /\b(?:window\.)?location\.(?:origin|pathname)\b/g; // t/2177 S2-4: `pathname` too: routing reads the path through `pagePath()`
 const ORIGIN_ALLOWED: Record<string, string> = {
   'lib/siteAddress.ts': 'the helper itself',
   'bridge/communityAskSubmit.ts': 'resolves the SERVER\'s own relative review link against this origin and refuses any other origin (t/933); not an address the client builds',
@@ -193,6 +203,22 @@ describe('the scanner itself', () => {
     expect(bareAddressAttributes('window.location.href = `/api/flight-recorder/view/${f}`;')).toHaveLength(1);
     expect(bareAddressAttributes('window.location.href = pageAddress(`/api/flight-recorder/view/${f}`);')).toEqual([]);
     expect(bareAddressAttributes('<a href="https://example.org/api/x">x</a>')).toEqual([]);
+  });
+
+  it('history.pushState and replaceState are sinks whose address is the THIRD argument (t/2177 S2-4)', () => {
+    const calls = sinkCalls("history.pushState(s, '', e.path); window.history.replaceState(null, '', pageAddress(e.path)); history.pushState({ a: (1, 2) }, '', `/x`);");
+    expect(calls.map(c => c.kind)).toEqual(['history.pushState', 'history.replaceState', 'history.pushState']);
+    expect(calls.map(c => c.first)).toEqual(['e.path', 'pageAddress(e.path)', '`/x`']);
+    expect(calls.map(c => HELPER.test(c.first))).toEqual([false, true, false]);
+  });
+
+  it('the literal half reads /share/, /inquiries/, /community/ and /login like /api/', () => {
+    expect(bareAddressAttributes('<a href="/share/oped/x">a</a>')).toHaveLength(1);
+    expect(bareAddressAttributes('<a href={`/inquiries/${id}`}>a</a>')).toHaveLength(1);
+    expect(bareAddressAttributes('<a href="/community/draft/d1">a</a>')).toHaveLength(1);
+    expect(bareAddressAttributes('<a href="/login">a</a>')).toHaveLength(1);
+    expect(bareAddressAttributes("<a href={pageAddress('/share/oped/x')}>a</a>")).toEqual([]);
+    expect(bareAddressAttributes('window.location.href = `/community/draft/${id}`;')).toHaveLength(1);
   });
 
   it('assertion B fires on a bare /api fetch', () => {

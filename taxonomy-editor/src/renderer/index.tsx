@@ -20,6 +20,8 @@ import './BaseReset.css'; // t/4647: global [hidden] reset, loaded before styles
 import './LibraryTheme.css'; // loaded before styles.css, as its @import was (keeps styles.css under its LOC ceiling)
 import './styles.css';
 import './responsive.css';
+import { pagePath } from './lib/siteAddress';
+import { publicViewOf } from './routing/publicView';
 import './Tooltip.css';
 import './components/shared/ContextMenu.css';
 import './components/shared/DialogOverlay.css';
@@ -38,18 +40,9 @@ import './components/shared/DialogOverlay.css';
 // initFlightRecorder(), so getGlobalRecorder() is available to the handler.
 installVitePreloadRecovery();
 
-const path = window.location.pathname;
-const publicView = path.startsWith('/share/pov/')
-  ? <PublicPovView />
-  : path === '/share/opeds' || path === '/share/opeds/'
-    ? <PublicOpEdIndexView />
-    : path.startsWith('/share/oped/')
-      ? <PublicOpEdView />
-      : path.startsWith('/inquiries/')
-        ? <PublicInquiryView />
-        : path.startsWith('/community/draft/') // t/924: signed-in review page for a community draft
-          ? <CommunityDraftView />
-          : null;
+const PUBLIC_VIEWS = { pov: <PublicPovView />, opedIndex: <PublicOpEdIndexView />, oped: <PublicOpEdView />, inquiry: <PublicInquiryView />, communityDraft: <CommunityDraftView /> } as const; // t/2177 S2-4: publicViewOf (routing/publicView.ts) is tested
+const kind = publicViewOf(pagePath());
+const publicView = kind ? PUBLIC_VIEWS[kind] : null;
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
