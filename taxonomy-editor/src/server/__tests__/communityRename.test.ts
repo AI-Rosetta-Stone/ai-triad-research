@@ -116,7 +116,7 @@ describe('community item rename (t/4894)', () => {
     expect(audit.at).toBeTruthy();
   });
 
-  it('renames a debate and an inquiry using `title`, and an op-ed using `topic`', async () => {
+  it('renames a debate and an inquiry using `title`, and an op-ed using `short_title`', async () => {
     const debatePath = mem.normAbs(path.join(resolveDataPath('community/debates'), 'debate-d1.json'));
     await mem.writeFile(debatePath, JSON.stringify({ id: 'd1', title: 'Old Debate Title' }));
     await rename('debates', 'd1', 'New Debate Title');
@@ -131,7 +131,10 @@ describe('community item rename (t/4894)', () => {
     const opedPath = mem.normAbs(path.join(opedsDir(), 'oped-o1.json'));
     await mem.writeFile(opedPath, JSON.stringify({ id: 'o1', topic: 'Old Topic' }));
     await rename('opeds', 'o1', 'New Topic');
-    expect(JSON.parse(mem.files.get(opedPath)!).topic).toBe('New Topic');
+    const o = JSON.parse(mem.files.get(opedPath)!);
+    expect(o.short_title).toBe('New Topic'); // an op-ed's rename writes its short title (t/2546)
+    expect(o.title_provenance).toBe('human-edited');
+    expect(o.topic).toBe('Old Topic'); // never the topic
   });
 
   it('requires a non-empty `by` (no audit record without an actor)', async () => {
@@ -266,9 +269,9 @@ describe('renaming a community Op-Ed refreshes its existing public share (t/4894
 
     await rename('opeds', 'o1', 'New Topic');
 
-    expect(JSON.parse(mem.files.get(itemPath)!).topic).toBe('New Topic'); // the rename itself
+    expect(JSON.parse(mem.files.get(itemPath)!).short_title).toBe('New Topic'); // the rename itself (t/2546: short_title, not topic)
     const refreshed = JSON.parse(mem.files.get(publicPath('share-abc'))!);
-    expect(refreshed.topic).toBe('New Topic'); // the public copy, same link
+    expect(refreshed.topic).toBe('Old Topic'); // the public copy is rebuilt from the item, whose topic is untouched; same link
     expect(refreshed.shareId).toBe('share-abc'); // same shareId — never a new one
     expect(JSON.parse(mem.files.get(registryPath())!)).toEqual({ o1: { shareId: 'share-abc', submittedBy: 'alice' } }); // unchanged
   });
@@ -298,7 +301,7 @@ describe('renaming a community Op-Ed refreshes its existing public share (t/4894
     const warnSpy = vi.spyOn(log.server, 'warn').mockImplementation(() => undefined as never);
     try {
       await expect(rename('opeds', 'o3', 'New Topic')).resolves.toBeUndefined(); // does not throw
-      expect(JSON.parse(mem.files.get(itemPath)!).topic).toBe('New Topic'); // the rename still landed
+      expect(JSON.parse(mem.files.get(itemPath)!).short_title).toBe('New Topic'); // the rename still landed
       expect(warnSpy).toHaveBeenCalledWith(
         expect.objectContaining({ id: 'o3' }),
         expect.stringContaining('Failed to refresh'),

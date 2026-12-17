@@ -15,7 +15,7 @@ import { getConfig } from '../runtimeConfig.js';
 import { mintCommunityOpedShare, getCommunityOpedShareEntry, revokeCommunityOpedShare } from './communityOpedShares.js';
 import { assertNotDuplicateSubmission, assertNotCommunityReshare, sourceIdOf } from './duplicateSubmission.js'; // t/2469: the re-share check is re-exported from there
 import { communityPseudonym, communityItemOwnerKey, publicCommunityMetadata, keylessFallbackCount, warnIndexNotPersisted } from './submitterPseudonym.js';
-import { projectArgumentNetwork, projectDebateExtraKey, projectTopic, projectRoundTitles, narrowTranscriptMetadata, CHAT_TITLE_KEYS, projectChatTitleValue, chatShortTitleFields, applyRenameField } from './argumentNetworkProjection.js';
+import { projectArgumentNetwork, projectDebateExtraKey, projectTopic, projectRoundTitles, narrowTranscriptMetadata, CHAT_TITLE_KEYS, projectChatTitleValue, chatShortTitleFields, opEdListingTitleFields, applyRenameField } from './argumentNetworkProjection.js';
 import { loadPublishedTaxonomyIds } from './publishedTaxonomyIds.js';
 import { projectDebatePublicAdditions, projectDegradedMarker, applyDegradedMarker, warnDegradedApproval, PUBLIC_ADDITION_KEYS, type PublishedIds, type PublishedOrStored } from './debatePublicAdditions.js';
 import { writePublicCommunityOpEd, deletePublicCommunityOpEd, type CommunityOpEdItem } from '../storage/communityOpedShareStore.js';
@@ -183,7 +183,7 @@ const COMMUNITY_INDEX_FILE = '_index.json';
 // Bump when toEntry shape changes so stale caches are replaced on next list.
 const CHAT_INDEX_VERSION = 'chat-v5'; // v5: short_title, title_provenance, title_model (t/2539); v2: added model (t/2779); v3: added pover (t/4721); v4: pseudonym display (t/693)
 const DEBATE_INDEX_VERSION = 'debate-v4'; // v2: added model + turn_count (t/2362/t/2384); v3: pseudonym display (t/693); v4: camps (t/1313)
-const OPED_INDEX_VERSION = 'oped-v4'; // v2: added outlet (t/2993); v3: added tag (t/3991); v4: pseudonym display (t/693)
+const OPED_INDEX_VERSION = 'oped-v5'; // v5: short_title, title_provenance, title_model, headline (t/2546); v2: added outlet (t/2993); v3: added tag (t/3991); v4: pseudonym display (t/693)
 const INQUIRY_INDEX_VERSION = 'inquiry-v2'; // t/3621; v2: pseudonym display (t/693)
 
 interface ListingIndexSpec<T> {
@@ -406,7 +406,7 @@ export async function listCommunityOpEds(): Promise<unknown[]> {
           : [],
         voice_count: Array.isArray(parsed.opeds) ? (parsed.opeds as unknown[]).length : 0,
         outlet: typeof parsed.params?.outlet === 'string' ? parsed.params.outlet : undefined,
-        ...(tag ? { tag } : {}),
+        ...(tag ? { tag } : {}), ...opEdListingTitleFields(parsed), // t/2546
       };
     },
   });
@@ -465,7 +465,7 @@ function renameFieldFor(type: CommunityType): 'title' | 'topic' | 'short_title' 
     case 'chats': return 'short_title'; // t/2539: a chat's short title, never its `title`
     case 'debates': return 'title';
     case 'inquiries': return 'title';
-    case 'opeds': return 'topic';
+    case 'opeds': return 'short_title'; // t/2546: an op-ed's short title, never its topic or headline
     default: return assertNeverCommunityType(type);
   }
 }
@@ -867,7 +867,7 @@ const COMMUNITY_PROJECTION_ALLOWLIST: Record<Submission['type'], ReadonlySet<str
     'public_additions_degraded', // t/1837: server-set marker of a publish made while the taxonomy lookup was down (t/1838 re-derives those)
     ...PUBLIC_ADDITION_KEYS, // t/1832: built by projectDebatePublicAdditions, never copied from the input (the loop below skips them)
   ]),
-  oped: new Set(['id', 'topic', 'params', 'opeds', 'camps', 'voice_count', 'outlet', 'tag', 'created_at', 'updated_at', 'community_metadata', 'set_id', 'schema_version']),
+  oped: new Set(['id', 'topic', 'params', 'opeds', 'camps', 'voice_count', 'outlet', 'tag', 'created_at', 'updated_at', 'community_metadata', 'set_id', 'schema_version', ...CHAT_TITLE_KEYS]), // t/2546: projected by projectChatTitleValue
   inquiry: new Set(), // inquiry handled separately via fieldClassification
 };
 
@@ -893,7 +893,7 @@ function projectAllowedValue(type: Submission['type'], key: string, value: unkno
       : undefined;
   }
   if (key === 'topic') return projectTopic(value);
-  return type === 'chat' && CHAT_TITLE_KEYS.includes(key) ? projectChatTitleValue(key, value) : value;
+  return (type === 'chat' || type === 'oped') && CHAT_TITLE_KEYS.includes(key) ? projectChatTitleValue(key, value) : value;
 }
 
 /** t/196: allowlist-project a value onto a subset of community-safe fields, dropping unknowns.
