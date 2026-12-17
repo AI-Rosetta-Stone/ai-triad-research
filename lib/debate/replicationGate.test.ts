@@ -9,6 +9,9 @@
  */
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 const mockRecord = vi.fn();
 vi.mock('../flight-recorder/index.js', () => ({
   getGlobalRecorder: () => ({ record: mockRecord }),
@@ -25,6 +28,8 @@ import {
   quantileSorted,
   computeDistribution,
   replicationSet,
+  revisionCountsTowardN,
+  LEGACY_ABSENT_REVISION_COUNTS,
   evaluateReplicationGate,
   replicationGateByConfig,
   type CalibrationDataPoint,
@@ -45,6 +50,7 @@ function makeEntry(opts: {
   speaker_model_failovers?: Record<string, string>;
   failover_tracking?: 'tracked' | 'unavailable';
   working_tree_state?: 'clean' | 'dirty' | 'unknown';
+  behaviour_revision?: string;
   debate_id?: string;
   metric?: number | null;
 }): CalibrationDataPoint {
@@ -59,6 +65,7 @@ function makeEntry(opts: {
     ...(opts.model_api_id ? { model_api_id: opts.model_api_id } : {}),
     ...(opts.speaker_model_failovers ? { speaker_model_failovers: opts.speaker_model_failovers } : {}),
     ...(opts.failover_tracking !== undefined ? { failover_tracking: opts.failover_tracking } : {}),
+    ...(opts.behaviour_revision !== undefined ? { behaviour_revision: opts.behaviour_revision } : {}),
   } as unknown as CalibrationDataPoint;
 }
 
@@ -307,5 +314,44 @@ describe('replicationGateByConfig', () => {
 
   it('returns an empty array when there are no clean entries', () => {
     expect(replicationGateByConfig([makeEntry({ working_tree_state: 'unknown' })], metric)).toEqual([]);
+  });
+});
+
+describe('behaviour_revision counts toward n only when plain (t/2389, Second Opinion C4)', () => {
+  const PLAIN = 'abcdef012345';
+  it('revisionCountsTowardN: a plain 12 hex counts; +dirty, +nogit, unknown and any other shape never do', () => {
+    expect(revisionCountsTowardN(PLAIN)).toBe(true);
+    for (const v of [`${PLAIN}+dirty`, `${PLAIN}+nogit`, 'unknown', 'dev', 'ABCDEF012345', 'abcdef01234', 'abcdef0123456', '12345678901g', ' abcdef012345']) expect(revisionCountsTowardN(v), v).toBe(false);
+  });
+  it('an absent revision follows the one named policy constant (legacy rows), and the constant is what this PR asks Comp-Linguist to decide', () => {
+    for (const v of [undefined, null, '']) expect(revisionCountsTowardN(v as string | undefined | null)).toBe(LEGACY_ABSENT_REVISION_COUNTS);
+  });
+  it('replicationSet: a clean-tree row with +dirty, +nogit or unknown is OUT of the set; a plain one is IN; they are different keys, so they cannot pool by accident', () => {
+    const entries = [
+      makeEntry({ behaviour_revision: PLAIN }), makeEntry({ behaviour_revision: PLAIN }),
+      makeEntry({ behaviour_revision: `${PLAIN}+dirty` }), makeEntry({ behaviour_revision: `${PLAIN}+nogit` }), makeEntry({ behaviour_revision: 'unknown' }),
+    ];
+    expect(replicationSet(entries, fixedConfigKey(entries[0]))).toHaveLength(2);
+    expect(replicationSet(entries, fixedConfigKey(entries[2]))).toHaveLength(0);
+    expect(replicationSet(entries, fixedConfigKey(entries[4]))).toHaveLength(0);
+  });
+  it('the gate does NOT fire on suffixed or unknown rows however many there are, and fires on plain ones at the threshold', () => {
+    const many = (rev: string) => Array.from({ length: REPLICATION_GATE_MIN_N + 5 }, () => makeEntry({ behaviour_revision: rev }));
+    for (const rev of [`${PLAIN}+dirty`, `${PLAIN}+nogit`, 'unknown']) {
+      const e = many(rev);
+      const r = evaluateReplicationGate(e, fixedConfigKey(e[0]), (dp) => dp.crux_addressed_ratio);
+      expect(r.replication_count, rev).toBe(0); expect(r.fire_permitted, rev).toBe(false);
+    }
+    const ok = many(PLAIN);
+    expect(evaluateReplicationGate(ok, fixedConfigKey(ok[0]), (dp) => dp.crux_addressed_ratio).fire_permitted).toBe(true);
+  });
+  it('replicationGateByConfig lists only configs that have a counting row', () => {
+    const e = [makeEntry({ behaviour_revision: PLAIN }), makeEntry({ behaviour_revision: 'unknown', model: 'onlyUnknown' })];
+    expect(replicationGateByConfig(e, (dp) => dp.crux_addressed_ratio).map((r) => r.fixed_config_key)).toEqual([fixedConfigKey(e[0])]);
+  });
+  it('a committed constant is not evidence by itself: the module says so, and names where a trustworthy value comes from', () => {
+    const src = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'calibrationLogger', 'replicationGate.ts'), 'utf8') as string;
+    expect(src).toContain('A committed constant is not evidence by itself');
+    expect(src).toContain('plain does NOT mean byte-identical to the commit');
   });
 });

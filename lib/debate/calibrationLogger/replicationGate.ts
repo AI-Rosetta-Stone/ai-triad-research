@@ -11,6 +11,7 @@
 
 import type { CalibrationDataPoint } from './schema.js';
 import { getGlobalRecorder } from '../../flight-recorder/index.js';
+import { PLAIN_REVISION } from './revisionForm.js';
 
 // ── Replication gate + metric distributions (t/1668, R-1) ──────────────────
 //
@@ -117,6 +118,26 @@ export function computeDistribution(values: Array<number | null | undefined>): M
 }
 
 /**
+ * t/2389 (t/2377 design B v3, Second Opinion C4): does a row's behaviour_revision count toward n?
+ *   - a PLAIN 12 hex: yes (the hash of the normalised bytes of the hashed files; "plain" is judged AFTER normalisation, so a comment-only or line-ending-only edit carries its commit's value:
+ *     plain does NOT mean byte-identical to the commit);
+ *   - `<hex>+dirty`, `<hex>+nogit`, 'unknown', or anything else that is not a plain 12 hex: NEVER, however many such rows there are;
+ *   - ABSENT (a legacy row written before behaviour_revision existed, t/4166): per LEGACY_ABSENT_REVISION_COUNTS below.
+ * A committed constant is not evidence by itself: a bare `gen:behaviour-revision` run on a dirty tree writes a plain value for bytes no commit has (Debate Engine's commit-time choice), so what makes a
+ * plain value trustworthy is that CI and the image builds take it from `--expect`/`--stamp` (t/2390), never from the bare run.
+ */
+export function revisionCountsTowardN(revision: string | null | undefined): boolean {
+  if (revision === undefined || revision === null || revision === '') return LEGACY_ABSENT_REVISION_COUNTS;
+  return typeof revision === 'string' && PLAIN_REVISION.test(revision);
+}
+
+/**
+ * OPEN DECISION for Comp-Linguist (PR body): do legacy rows with NO behaviour_revision count toward n? They did before this change and still do (true = no change for them). Set to false for the
+ * literal "only plain 12 hex" reading of the design: on the data repo's calibration logs that drops 6,442 of the 8,494 clean-tree rows (76%) from every count, so it is the deciding line.
+ */
+export const LEGACY_ABSENT_REVISION_COUNTS = true;
+
+/**
  * The replication set for a fixed config: clean-tree runs only. A dirty/unknown
  * working tree is not a reproducible replication of the committed instrument, so
  * it must not count toward n (endorsed by CL, t/1668#2).
@@ -124,6 +145,7 @@ export function computeDistribution(values: Array<number | null | undefined>): M
 export function replicationSet(entries: CalibrationDataPoint[], key: string): CalibrationDataPoint[] {
   return entries.filter(e => {
     if (e.working_tree_state !== 'clean') return false;
+    if (!revisionCountsTowardN(e.behaviour_revision)) return false;   // t/2389: +dirty, +nogit, 'unknown' never count
     if (fixedConfigKey(e) !== key) return false;
     if (e.speaker_model_failovers) return false;
     // 'unavailable' is an explicit opt-out: the recording layer cannot observe
@@ -179,7 +201,7 @@ export function replicationGateByConfig(
 ): ReplicationGateResult[] {
   const keys = new Set<string>();
   for (const e of entries) {
-    if (e.working_tree_state === 'clean') keys.add(fixedConfigKey(e));
+    if (e.working_tree_state === 'clean' && revisionCountsTowardN(e.behaviour_revision)) keys.add(fixedConfigKey(e));
   }
   return [...keys]
     .map(key => evaluateReplicationGate(entries, key, metric))
