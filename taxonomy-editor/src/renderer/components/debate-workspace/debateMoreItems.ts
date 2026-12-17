@@ -24,6 +24,8 @@ export interface MoreItemInputs {
   onOpenFind?: () => void;
   /** t/1768: Manage terms (admin only: absent otherwise), with the debate's term count. */
   manageTerms?: { count: number; onSelect: () => void };
+  /** t/2472: Restore original; absent (the debate has no restore point) = no item. `reason` is the muted line under it. */
+  restoreOriginal?: { label: string; reason: string; onSelect: () => void };
   /** t/1316: Share; absent = no Share item. */
   share?: { label: string; title: string; disabled: boolean; onSelect: () => void };
 }
@@ -55,6 +57,7 @@ export function buildMoreItems(i: MoreItemInputs): MoreMenuItem[] {
   });
   // t/1322: the in-app find, last item above the separator. No shortcut hint: Ctrl/Cmd+F stays the browser's on the web.
   if (i.onOpenFind) items.push({ key: 'find', label: 'Find in debate', title: 'Search the text of this debate', onSelect: i.onOpenFind });
+  if (i.restoreOriginal) items.push({ key: 'restore-original', label: i.restoreOriginal.label, title: 'Bring the debate back to how it was before the first delete', reason: i.restoreOriginal.reason, onSelect: i.restoreOriginal.onSelect });
   if (i.onExport && i.exportFormats && i.exportFormats.length > 0) items.push(...exportItems(i.exportFormats, i.onExport));
   if (i.share) items.push({ key: 'share', label: i.share.label, title: i.share.title, disabled: i.share.disabled, separatorBefore: !(i.onExport && i.exportFormats?.length), onSelect: i.share.onSelect });
   return items;

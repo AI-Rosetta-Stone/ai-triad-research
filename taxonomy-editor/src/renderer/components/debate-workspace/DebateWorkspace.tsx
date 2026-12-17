@@ -54,6 +54,7 @@ import { StatementCard, ProbingCard, FactCheckCard, EntryDeleteControls, Highlig
 import { DebateActions } from './DebateActionBar';
 import { CoverageBadge } from './TaxonomyRefs';
 import { EXPORT_FORMATS_INLINE } from './ExportMenuButton';
+import { useDebateUndo } from './DebateUndo';
 import { useShareToCommunity, shareMenuItem, ShareStatus } from './useShareToCommunity';
 import { DebatePhaseIndicators } from './DebatePhaseIndicators';
 import { StatementProgressIndicator } from './StatementProgressIndicator';
@@ -295,10 +296,11 @@ function DebateToolbar({
   const glossaryActions = useGlossaryActions();
   const shareController = useShareToCommunity(activeDebate as unknown as { id: string; topic: string; transcript: unknown[] });
   const sourcesControl = useDebateSourcesControl(activeDebate as never);
+  const debateUndo = useDebateUndo(); // t/2472: the delete-undo toast, Restore original and its confirmation
   const moreItems = withSourcesItem(buildMoreItems({
     advanced, setupLabel, onShowSetup, comments: commentsFile?.comments?.length ?? 0,
     commentSidebarOpen, toggleCommentSidebar, diagnosticsEnabled, toggleDiagnostics,
-    exportFormats: EXPORT_FORMATS_INLINE, onExport, share: shareMenuItem(shareController), onOpenFind,
+    exportFormats: EXPORT_FORMATS_INLINE, onExport, share: shareMenuItem(shareController), onOpenFind, restoreOriginal: debateUndo.restoreItem,
     // t/1768: Manage terms moved here from the header; same admin-only rule as before.
     manageTerms: glossaryActions?.isAdmin ? { count: glossaryActions.count, onSelect: glossaryActions.openTerms } : undefined,
   }), sourcesControl.moreItem);
@@ -322,6 +324,7 @@ function DebateToolbar({
       {sourcesControl.button}
       <DebateMoreMenu items={moreItems} />
       {sourcesControl.panel}
+      {debateUndo.node}
     </div>
   );
 }

@@ -10,6 +10,7 @@ import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { useUserProfile } from '../../hooks/useAuthStatus';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { CommunityShareBanner } from '../shared/CommunityShareBanner';
+import { stripRestorePoint } from '@lib/debate/restorePoint';
 
 type ShareState = 'idle' | 'sharing' | 'success' | 'error';
 
@@ -36,7 +37,7 @@ export function useShareToCommunity(debate: { id: string; topic: string; transcr
     setState('sharing');
     setError(null);
     try {
-      const submissionId = await submitItem('debate', debate);
+      const submissionId = await submitItem('debate', stripRestorePoint(debate)); // t/2473: the restore point holds deleted content and is never submitted
       setState('success');
       getGlobalRecorder()?.record({
         type: 'lifecycle', component: 'debate-workspace', level: 'info', message: 'community.submit.ok',
