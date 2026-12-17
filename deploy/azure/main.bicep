@@ -863,7 +863,11 @@ resource stagingTopicsPublishedContainer 'Microsoft.Storage/storageAccounts/blob
 // prefix adds nothing. A silent skip here deletes nothing, which is the safe direction.
 // The prefix must end in '/' (t/500#43): Azure matches a literal prefix, so 'anon-oped' without
 // the slash would also match anon-oped-spend/ and delete the spend ledger.
-var anonOpEdPrefixSafe = !empty(anonOpEdLifecyclePrefix) && !startsWith(anonOpEdLifecyclePrefix, 'users/') && endsWith(anonOpEdLifecyclePrefix, '/')
+// t/2427 (Second Opinion, #7797): ONE shared list of prefixes no DELETE rule may ever target. site-state/ holds the site's only
+// copies (PI D-195 option c); a delete rule pointed at it would remove base blobs and versions. Each ...PrefixSafe below refuses
+// a prefix that starts with, or is the start of, any entry here.
+var protectedStatePrefixes = ['site-state/']
+var anonOpEdPrefixSafe = !empty(anonOpEdLifecyclePrefix) && !startsWith(anonOpEdLifecyclePrefix, 'users/') && endsWith(anonOpEdLifecyclePrefix, '/') && empty(filter(protectedStatePrefixes, p => startsWith(anonOpEdLifecyclePrefix, p) || startsWith(p, anonOpEdLifecyclePrefix)))
 var anonOpEdLifecycleRules = concat(
   (anonOpEdLifecycleStagingEnabled && anonOpEdPrefixSafe)
     ? [
@@ -906,7 +910,7 @@ var anonOpEdLifecycleRules = concat(
 )
 
 // t/817: same fail-safe as anonOpEdPrefixSafe: no users/ prefix, never empty, always a trailing slash.
-var anonDebateCounterPrefixSafe = !empty(anonDebateCounterLifecyclePrefix) && !startsWith(anonDebateCounterLifecyclePrefix, 'users/') && endsWith(anonDebateCounterLifecyclePrefix, '/')
+var anonDebateCounterPrefixSafe = !empty(anonDebateCounterLifecyclePrefix) && !startsWith(anonDebateCounterLifecyclePrefix, 'users/') && endsWith(anonDebateCounterLifecyclePrefix, '/') && empty(filter(protectedStatePrefixes, p => startsWith(anonDebateCounterLifecyclePrefix, p) || startsWith(p, anonDebateCounterLifecyclePrefix)))
 var anonDebateCounterLifecycleRules = concat(
   (anonDebateCounterLifecycleStagingEnabled && anonDebateCounterPrefixSafe)
     ? [
@@ -949,7 +953,7 @@ var anonDebateCounterLifecycleRules = concat(
 )
 
 // t/1501: same fail-safe as anonDebateCounterPrefixSafe.
-var anonDebateIpCounterPrefixSafe = !empty(anonDebateIpCounterLifecyclePrefix) && !startsWith(anonDebateIpCounterLifecyclePrefix, 'users/') && endsWith(anonDebateIpCounterLifecyclePrefix, '/')
+var anonDebateIpCounterPrefixSafe = !empty(anonDebateIpCounterLifecyclePrefix) && !startsWith(anonDebateIpCounterLifecyclePrefix, 'users/') && endsWith(anonDebateIpCounterLifecyclePrefix, '/') && empty(filter(protectedStatePrefixes, p => startsWith(anonDebateIpCounterLifecyclePrefix, p) || startsWith(p, anonDebateIpCounterLifecyclePrefix)))
 var anonDebateIpCounterLifecycleRules = concat(
   (anonDebateIpCounterLifecycleStagingEnabled && anonDebateIpCounterPrefixSafe)
     ? [
