@@ -937,9 +937,8 @@ export function PovTab({ pov }: PovTabProps) {
           </>
         ) : (
           <div className="detail-panel-collapse-row">
-            {/* doc link grouped left of the collapse chevron (t/2412, Design t/2412#2) */}
+            {/* t/2453 (PI, Design): the detail pane has no Collapse button (the open detail is the point of the page); the edge-detail auto-collapse and its 'Expand detail' stub stay. */}
             <span className="theory-link-row theory-link-row-flush"><TheoryLink docPath="research/comp-linguist/analyses/epistemic-infrastructure-framing.md" text="Epistemic infrastructure framing" /></span>
-            <button className="pane-collapse-btn" onClick={() => setDetailCollapsed(true)} title="Collapse">&lsaquo;</button>
           </div>
         )}
         {selectedNode ? (

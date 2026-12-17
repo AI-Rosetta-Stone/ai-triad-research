@@ -10,8 +10,31 @@
    Model can't drift between pages again (t/3702#11 F2). */
 
 .debate-lib-date {
+  display: flex;
+  flex-direction: column;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  line-height: 1.25;
+}
+
+/* t/2455 (Design t/2455#2): date over time, like the MOTION cell's title over 'by ...'; the time is muted --text-xs. */
+.debate-lib-date-time {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+/* Phone (the row's meta line, no column): one line, `Dec 10 · 7:53 PM`. */
+@media (max-width: 767px) {
+  .debate-lib-date {
+    display: inline;
+  }
+  .debate-lib-date-time {
+    font-size: inherit;
+    color: inherit;
+  }
+  .debate-lib-date-time::before {
+    content: ' · ';
+  }
 }
 
 /* t/4683: "Question" pill for a My-tab row from Ask a Question — a type tag, not a status, so
