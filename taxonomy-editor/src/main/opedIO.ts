@@ -98,6 +98,22 @@ export function deleteOpEdSet(setId: string): void {
   fs.unlinkSync(filePath);
 }
 
+/**
+ * t/2544 (t/2494): the AI short-title fields and the first complete member's headline for the list row, each only
+ * when present and well-typed (an old set's summary is unchanged). Mirrors chatIO.listChatSessions (t/2537).
+ * Spread, not named fields: the optional members land on OpEdSetSummary with Shared Lib's t/2543.
+ */
+function titleFieldsOf(set: OpEdSet): Record<string, string> {
+  const raw = set as unknown as Record<string, unknown>;
+  const out: Record<string, string> = {};
+  if (typeof raw.short_title === 'string' && raw.short_title !== '') out.short_title = raw.short_title;
+  if (raw.title_provenance === 'ai-drafted' || raw.title_provenance === 'human-edited' || raw.title_provenance === 'fallback') out.title_provenance = raw.title_provenance;
+  if (typeof raw.title_model === 'string' && raw.title_model !== '') out.title_model = raw.title_model;
+  const headline = set.opeds.find(o => o.status === 'complete' && typeof o.headline === 'string' && o.headline !== '')?.headline;
+  if (headline) out.headline = headline;
+  return out;
+}
+
 export function listOpEdSets(): OpEdSetSummary[] {
   ensureOpEdDir();
   const summaries: OpEdSetSummary[] = [];
@@ -111,6 +127,7 @@ export function listOpEdSets(): OpEdSetSummary[] {
         created_at: set.created_at,
         camps: [...new Set(set.opeds.map(o => o.pov))],
         voice_count: set.opeds.length,
+        ...titleFieldsOf(set),
       });
     } catch { /* telemetry — silent by design; skip unreadable/corrupt entries */ }
   }
