@@ -126,6 +126,28 @@ describe('ConflictRefRows: one open row per list (Quality #7837)', () => {
   });
 });
 
+describe('DebateRefRows: toggling and the warn dedupe (Quality #7837)', () => {
+  it('clicking an open debate row again closes it, and the other row stays closed', () => {
+    render(<DebateRefRows ids={[ID1, ID2]} />);
+    const first = screen.getByRole('button', { name: /Frontier labs and audits/ });
+    fireEvent.click(first);
+    expect(first.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(first);
+    expect(first.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryAllByRole('region')).toHaveLength(0);
+    expect(screen.getByRole('button', { name: /A community debate/ }).getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('an id already warned about is not warned about again when more missing ids join the list', () => {
+    const A = 'aaaaaaaa-0000-0000-0000-000000000000';
+    const B = 'bbbbbbbb-0000-0000-0000-000000000000';
+    const { rerender } = render(<DebateRefRows ids={[A]} />);
+    rerender(<DebateRefRows ids={[A, B]} />);
+    const warned = record.mock.calls.filter(c => c[0].level === 'warn').map(c => c[0].error.message);
+    expect(warned).toEqual([A, B]);
+  });
+});
+
 describe('ConflictRefRows (t/2476)', () => {
   it('shows the conflict title, then its description, status and Open conflict', () => {
     render(<ConflictRefRows ids={['c-1', 'c-2']} />);
