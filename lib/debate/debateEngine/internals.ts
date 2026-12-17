@@ -106,6 +106,8 @@ export interface DebateConfig {
   salienceBeacon?: boolean;
   /** Enable cross-camp node injection when camp insularity is critical (BEA RUE). Default: false. */
   enableInsularityIntervention?: boolean;
+  /** t/2346: consensus protocols only. One question to every camp (what would you still keep that the others reject): 'midpoint' = once after the middle round, N = after every Nth round. Answers are tagged `difference_check` and enter no argument-network edges. Off when unset. */
+  differenceCheck?: 'midpoint' | number;
   /** t/2331: the evidence stage's budget per turn (CLI `evidenceBudget`); absent = the stage defaults (3 facts, 2 key points). */
   evidenceBudget?: { facts: number; keyPoints: number };
   /** t/2331: facts that may be filed against the opponent's node (CLI `contradictFacts`); absent = the default (1), 0 = off. */

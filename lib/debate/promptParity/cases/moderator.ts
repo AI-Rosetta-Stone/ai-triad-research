@@ -6,7 +6,7 @@ import type { CaseMap } from '../harness.js';
 import type { DebateAudience, DebatePhase, InterventionMove } from '../../types.js';
 import { MOVE_TO_FAMILY } from '../../types.js';
 import {
-  decomposeResolutionPrompt, microFixAbstractClaims, microFixDirectiveCompliance, microFixInterventionResponse, moderatorInterventionPrompt,
+  decomposeResolutionPrompt, differenceCheckFocus, microFixAbstractClaims, microFixDirectiveCompliance, microFixInterventionResponse, moderatorInterventionPrompt,
   moderatorSelectionPrompt, newsReportPrompt,
 } from '../../prompts/moderator.js';
 import { ACTIVE_POVERS, SOURCE_CONTENT, STATEMENT, TOPIC, TRANSCRIPT } from '../scenario.js';
@@ -37,7 +37,8 @@ export const cases: CaseMap = {
   'moderator.moderatorSelectionPrompt@talmudic': () => moderatorSelectionPrompt(TRANSCRIPT, ACTIVE_POVERS, EDGE_CONTEXT, TRIGGERS, undefined, undefined, 'argumentation', 'policymakers', undefined, undefined, 'talmudic'),
   'moderator.moderatorSelectionPrompt@socratic': () => moderatorSelectionPrompt(TRANSCRIPT, ['Cassandra'], EDGE_CONTEXT, TRIGGERS, undefined, undefined, 'argumentation', 'policymakers', undefined, undefined, 'socratic'),
   'moderator.moderatorSelectionPrompt@scoped': () => withScope(SCOPE, () => moderatorSelectionPrompt(TRANSCRIPT, ACTIVE_POVERS, EDGE_CONTEXT, TRIGGERS, undefined, undefined, 'argumentation', 'policymakers')),
-  'moderator.decomposeResolutionPrompt': () => decomposeResolutionPrompt(RESOLUTION),
+  'moderator.differenceCheckFocus': () => differenceCheckFocus(),
+  'moderator.decomposeResolutionPrompt':() => decomposeResolutionPrompt(RESOLUTION),
   ...Object.fromEntries(MOVES.map(m => [`moderator.moderatorInterventionPrompt@${m}`, () => moderatorInterventionPrompt(...interventionArgs(m))])),
   ...Object.fromEntries(AUDIENCES.map(a => [`moderator.moderatorInterventionPrompt@CHALLENGE-${a}`, () => moderatorInterventionPrompt(...interventionArgs('CHALLENGE'), a)])),
   'moderator.moderatorInterventionPrompt@PIN-no-claim': () => moderatorInterventionPrompt('PIN', 'elicitation', 'Cassandra', 'No claim was named.', undefined, TRANSCRIPT, 'policymakers'),
