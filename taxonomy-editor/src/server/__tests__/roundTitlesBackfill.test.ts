@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   classify, applyRoundTitles, onlyRoundTitlesChanged, dryRun, apply, summaryLines, titlesHashOf, assertEntryBindsTitles,
-  type TitlesPlan,
+  LISTED_DETAIL_MAX, type TitlesPlan,
 } from '../storage/roundTitlesBackfill.js';
 import { resolveUsage, makeGenerate, ONE_ATTEMPT } from '../storage/roundTitlesBackfillCli.js';
 import { BackupDir, rollback, sha256, planHashOf } from '../storage/dataMutationCore.js';
@@ -48,7 +48,14 @@ describe('classify', () => {
   it('counts existing titles, a final attempt and a debate with no concluding entry as separate skips', () => {
     expect(classify(KEY('d1'), text(item('d1', { round_titles: { model: 'm', generated_at: 'x', items: [] } })))).toEqual({ kind: 'skip', reason: 'has_round_titles' });
     expect(classify(KEY('d1'), text(item('d1', { round_titles_attempt: { at: 'x', outcome: 'skipped' } })))).toEqual({ kind: 'skip', reason: 'attempt_final' });
-    expect(classify(KEY('d1'), text(item('d1', { transcript: [] })))).toEqual({ kind: 'skip', reason: 'no_concluding' });
+    expect(classify(KEY('d1'), text(item('d1', { transcript: [] })))).toEqual({ kind: 'skip', reason: 'no_rounds' });
+  });
+  it('a stored debate with rounds but NO concluding entry is a target (Debate Engine p/260#47); one with no debate entries stays skipped', () => {
+    const noConcluding = (transcript() as { type: string }[]).filter(e => e.type !== 'concluding');
+    const c = classify(KEY('d1'), text(item('d1', { transcript: noConcluding })));
+    expect(c.kind).toBe('target');
+    if (c.kind === 'target') expect(c.target.rounds).toBe(2);
+    expect(classify(KEY('d1'), text(item('d1', { transcript: [{ id: 'o1', type: 'opening', speaker: 'a' }, { id: 'c1', type: 'concluding', speaker: 'a' }] })))).toEqual({ kind: 'skip', reason: 'no_rounds' });
   });
   it('re-runs a failed attempt and says so', () => {
     const c = classify(KEY('d1'), text(item('d1', { round_titles_attempt: { at: 'x', outcome: 'failed', reason: 'timeout' } })));
@@ -101,7 +108,20 @@ describe('dry run', () => {
     const { d } = deps(s, 0.6, () => 'not json');
     const plan = await dryRun(d);
     expect(plan.entries).toHaveLength(0);
-    expect(plan.listed).toEqual([expect.objectContaining({ communityId: 'd1', outcome: 'failed', reason: 'no-usable-title' })]);
+    expect(plan.listed).toEqual([expect.objectContaining({ communityId: 'd1', outcome: 'failed', reason: 'no-usable-title', rounds: 2 })]); // the round count is listed, to tell truncation from a bad reply
+  });
+  it('keeps a scrubbed, capped head of the failed reply in the plan listing, never in the frozen entries or the plan hash', async () => {
+    const s = new Store();
+    s.files.set(KEY('d1'), text(item('d1')));
+    const long = 'x'.repeat(500);
+    const { d } = deps(s, 0.6, () => `{"oops": "AIzaSyA1234567890abcdefghijklmnopqrstuvwxyz ${long}`);
+    const plan = await dryRun(d);
+    const l = plan.listed[0];
+    expect(l.reason).toBe('no-usable-title');
+    expect(l.detail).toMatch(/no usable title in the reply \(head: \{"oops"/);
+    expect(l.detail!.length).toBeLessThanOrEqual(LISTED_DETAIL_MAX);
+    expect(l.detail).not.toContain('AIzaSyA1234567890');
+    expect(plan.planSha256).toBe(planHashOf([])); // an empty plan: the detail is not part of any hash
   });
   it('stops before a call that would pass the cap and lists the rest as not attempted', async () => {
     const s = new Store();

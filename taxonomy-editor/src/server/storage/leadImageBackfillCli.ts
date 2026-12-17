@@ -41,7 +41,7 @@ import { assertPrivateOutDir, assertExcludeHash } from './debateTitleBackfillGua
 import { SpendMeter, type Price } from './debateTitleBackfill.js';
 import { BackupDir, rollback, sha256, sha256Bytes, planHashOf, writeFrozenRecord, aiSpendLine, assertGoRef } from './dataMutationCore.js';
 import {
-  dryRun, apply, summaryLines, communityIdOfKey, uploadOrAcceptOrphan, classify, meteredGenerate, deleteImageIfPlanned,
+  dryRun, apply, summaryLines, communityIdOfKey, uploadOrAcceptOrphan, classify, meteredGenerate, deleteImageIfPlanned, denyImagesByHash, parseDenyHashes,
   type ImagePlan, type ImagePlanEntry, type PickOutcome, type PhraseModel,
 } from './leadImageBackfill.js';
 
@@ -66,7 +66,7 @@ function stop(problem: string, nextSteps: string[] = ['Read the message, fix the
 
 type ArgSpec = Record<string, { multi?: boolean }>;
 const SPECS: Record<string, ArgSpec> = {
-  'dry-run': { 'out-dir': {}, limit: {}, 'pacing-ms': {} },
+  'dry-run': { 'out-dir': {}, limit: {}, 'pacing-ms': {}, 'deny-image': { multi: true } },
   apply: {
     'out-dir': {}, 'backup-dir': {}, go: {}, 'expect-sha256': {}, 'expect-frozen-sha256': {}, 'expect-exclude-sha256': {},
     'exclude-key-sha256': { multi: true }, only: { multi: true },
@@ -227,8 +227,8 @@ function makePhrasing(meter: SpendMeter, key: string | undefined = process.env.G
 
 export const PHRASE_USAGE_ID = LEAD_IMAGE_QUERY_USAGE_ID;
 
-function makePick(meter: SpendMeter): (input: { debateId: string; title: string }) => Promise<PickOutcome> {
-  const fetch = leadImageFetchOver(fetchUrlForPromptBinary as never);
+function makePick(meter: SpendMeter, denied: ReadonlySet<string> = new Set(), counter: { hits: number } = { hits: 0 }): (input: { debateId: string; title: string }) => Promise<PickOutcome> {
+  const fetch = denyImagesByHash(leadImageFetchOver(fetchUrlForPromptBinary as never), denied, counter);
   const phrasing = makePhrasing(meter);
   if (!phrasing) console.log('phrase path OFF: GEMINI_API_KEY is not set in this shell, so no model call is made (title cascade only)');
   return async (input) => {
@@ -259,10 +259,12 @@ async function runDryRun(a: Record<string, string[]>, store: Store): Promise<voi
   const pacing = Number(one(a, 'pacing-ms') ?? '3000');
   if (!Number.isFinite(pacing) || pacing < 0) stop('--pacing-ms must be a number of milliseconds');
   if (limit !== undefined && !(Number(limit) >= 1)) stop('--limit must be a number of at least 1');
+  const denied = parseDenyHashes(a['deny-image']); // before any search: a malformed value stops the run
+  const denyCounter = { hits: 0 };
   const meter = new SpendMeter(AI_SHARE_CAP_USD, phrasePrice()); // counts the phrase calls (D-188) against D-183's $0.40 image share
   // A crash must still report what the run spent (the operator cannot read the meter afterwards): the line goes out before the error does.
   const plan = await dryRun({
-    files: store.list(), pick: makePick(meter), meter, ticket: TICKET, store: 'prod',
+    files: store.list(), pick: makePick(meter, denied, denyCounter), meter, ticket: TICKET, store: 'prod',
     saveImage: (sha, bytes) => { keepImageFile(imagePath(outDir, sha), sha, bytes); },
     sleep: ms => new Promise<void>(r => setTimeout(r, ms)), pacingMs: pacing,
     ...(limit !== undefined ? { limit: Number(limit) } : {}),
@@ -273,6 +275,7 @@ async function runDryRun(a: Record<string, string[]>, store: Store): Promise<voi
     throw err;
   }
   for (const l of summaryLines(plan, meter)) console.log(l);
+  if (denied.size > 0) console.log(`denied images: ${denied.size} on the list, ${denyCounter.hits} candidate download(s) refused`);
   console.log(`frozen record sha256 ${frozenSha256}`);
 }
 

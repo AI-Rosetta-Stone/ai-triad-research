@@ -15,6 +15,7 @@
 
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { roundCycles } from '../../../../lib/debate/roundCycles.js';
+import { redactFieldValue } from '../../../../lib/flight-recorder/redact.js';
 import { runRoundTitles, type RoundTitles, type RoundTitlesAttempt, type RoundTitleEntry, ROUND_TITLE_MAX_CHARS } from '../../../../lib/debate/roundTitles.js';
 import {
   sha256, planHashOf, assertNoAiSpend, assertAiSpendWithinCap, aiSpendLine, applyEntries,
@@ -26,9 +27,9 @@ function fail(problem: string): never {
   throw new ActionableError({ goal: 'Backfill community round titles', problem, location: 'server/storage/roundTitlesBackfill.ts', nextSteps: ['Nothing was written. Fix the input and run again.'] });
 }
 
-export type SkipReason = 'unparseable' | 'not_roundtrip' | 'not_a_debate' | 'id_mismatch' | 'has_round_titles' | 'attempt_final' | 'no_concluding';
+export type SkipReason = 'unparseable' | 'not_roundtrip' | 'not_a_debate' | 'id_mismatch' | 'has_round_titles' | 'attempt_final' | 'no_rounds';
 
-export interface TitleTarget { communityId: string; topic: string; transcript: RoundTitleEntry[]; sourceType: SourceType; retryOfFailed: boolean }
+export interface TitleTarget { communityId: string; topic: string; transcript: RoundTitleEntry[]; sourceType: SourceType; retryOfFailed: boolean; rounds: number }
 export type Classification = { kind: 'target'; target: TitleTarget } | { kind: 'skip'; reason: SkipReason };
 
 const asObject = (v: unknown): Record<string, unknown> | null => (v !== null && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : null);
@@ -42,13 +43,17 @@ export function classify(key: string, raw: string): Classification {
   return classifyParsed(communityIdOfKey(key), parsed.data);
 }
 
-/** The skip reason for an item that parsed: not this debate's own file, titles or a final attempt already there, or nothing concluded to title. */
+/**
+ * The skip reason for an item that parsed: not this debate's own file, titles or a final attempt already there, or no rounds to title. A stored public debate needs no `concluding`
+ * entry (Debate Engine, p/260#47: `roundCycles` does not need one, and a backfill target is a finished stored debate whose titles are written once); the LIVE rule
+ * (`roundTitlesDue`) is unchanged.
+ */
 function skipReasonOf(id: string | null, d: Record<string, unknown>, attempt: Record<string, unknown> | null, transcript: RoundTitleEntry[]): SkipReason | null {
   if (typeof d.id !== 'string' || d.id === '' || id === null) return 'not_a_debate';
   if (d.id !== id) return 'id_mismatch';
   if (d.round_titles) return 'has_round_titles';
   if (attempt && attempt.outcome !== 'failed') return 'attempt_final';
-  return transcript.some(e => (e as { type?: unknown }).type === 'concluding') ? null : 'no_concluding';
+  return roundCycles(transcript).length > 0 ? null : 'no_rounds';
 }
 
 function classifyParsed(id: string | null, d: Record<string, unknown>): Classification {
@@ -56,10 +61,11 @@ function classifyParsed(id: string | null, d: Record<string, unknown>): Classifi
   const transcript = Array.isArray(d.transcript) ? d.transcript as RoundTitleEntry[] : [];
   const reason = skipReasonOf(id, d, attempt, transcript);
   if (reason !== null || id === null) return { kind: 'skip', reason: reason ?? 'not_a_debate' };
+  const rounds = roundCycles(transcript).length;
   const st = d.source_type;
   const topic = asObject(d.topic);
   return { kind: 'target', target: {
-    communityId: id, transcript, retryOfFailed: attempt !== null,
+    communityId: id, transcript, retryOfFailed: attempt !== null, rounds,
     topic: typeof topic?.final === 'string' ? topic.final : '',
     sourceType: st === 'url' || st === 'document' || st === 'topic' ? st : 'other',
   } };
@@ -98,7 +104,17 @@ export interface TitlesPlanEntry extends CorePlanEntry {
   attempt: RoundTitlesAttempt;
 }
 
-export interface ListedEntry { keySha256: string; communityId: string; outcome: string; reason: string }
+/**
+ * `detail` (failed outcomes only) is what the generator warned: for a reply with no usable title, the first 200 characters of the reply. It is model output about a
+ * published debate, kept ONLY in the private plan file (never in the frozen record, a store or a log), scrubbed of key-like tokens and capped (t/2291, TL p/50#454).
+ */
+export interface ListedEntry { keySha256: string; communityId: string; outcome: string; reason: string; /** How many rounds the debate has (a count, to tell a long debate's truncated reply from a short one's). */ rounds: number; detail?: string }
+
+export const LISTED_DETAIL_MAX = 300;
+/** The warning's text, one line, key-like tokens redacted, at most LISTED_DETAIL_MAX characters. */
+export function scrubDetail(err: unknown): string {
+  return redactFieldValue('apiKey', String((err as Error)?.message ?? err)).replace(/\s+/g, ' ').trim().slice(0, LISTED_DETAIL_MAX);
+}
 
 export interface TitlesPlan {
   ticket: string;
@@ -144,16 +160,17 @@ type One = { kind: 'entry'; entry: TitlesPlanEntry } | { kind: 'listed'; listed:
 
 async function planOne(deps: DryRunDeps, f: { key: string; raw: string }, t: TitleTarget): Promise<One> {
   const keySha256 = sha256(f.key);
+  let detail: string | undefined;
   const res = await runRoundTitles({
     topic: t.topic, transcript: t.transcript, model: deps.model.model, pricing: deps.model.pricing, maxTokens: deps.model.maxTokens,
-    generate: deps.generate, warn: () => { /* the plan lists every outcome with its reason */ }, ...(deps.now ? { now: deps.now } : {}),
+    generate: deps.generate, warn: (_op, err) => { detail ??= scrubDetail(err); }, ...(deps.now ? { now: deps.now } : {}),
   });
   const attempt = res.round_titles_attempt;
   if (attempt.outcome !== 'stored' || !res.round_titles) {
-    return { kind: 'listed', listed: { keySha256, communityId: t.communityId, outcome: attempt.outcome, reason: attempt.reason ?? attempt.outcome } };
+    return { kind: 'listed', listed: { keySha256, communityId: t.communityId, outcome: attempt.outcome, reason: attempt.reason ?? attempt.outcome, rounds: t.rounds, ...(detail ? { detail } : {}) } };
   }
   const after = applyRoundTitles(f.raw, res.round_titles, attempt);
-  if (!onlyRoundTitlesChanged(f.raw, after)) return { kind: 'listed', listed: { keySha256, communityId: t.communityId, outcome: 'error', reason: 'the change is more than the round titles' } };
+  if (!onlyRoundTitlesChanged(f.raw, after)) return { kind: 'listed', listed: { keySha256, communityId: t.communityId, outcome: 'error', reason: 'the change is more than the round titles', rounds: t.rounds } };
   return { kind: 'entry', entry: {
     keySha256, sha256Before: sha256(f.raw), sha256After: sha256(after), bindingSha256: titlesHashOf(res.round_titles),
     communityId: t.communityId, sourceType: t.sourceType, retryOfFailed: t.retryOfFailed, roundTitles: res.round_titles, attempt,
