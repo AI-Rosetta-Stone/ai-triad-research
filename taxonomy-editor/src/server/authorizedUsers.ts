@@ -23,6 +23,20 @@ export interface AuthorizedUsersFile {
   users: AuthorizedUser[];
 }
 
+/**
+ * Parse the authorized-users.json file content into the internal structure.
+ * @param content - Raw JSON string from the file
+ * @returns Parsed AuthorizedUsersFile or null if parsing fails
+ */
+export function parseAuthorizedUsers(content: string): AuthorizedUsersFile | null {
+  try {
+    const data = JSON.parse(content) as AuthorizedUsersFile;
+    return data;
+  } catch (err) {
+    return null;
+  }
+}
+
 export function loadAuthorizedUsers(): AuthorizedUsersFile | null {
   // Only load from the data volume — auth is opt-in per deployment.
   // Drop authorized-users.json into /data/ (Azure Files) to enable the gate.
@@ -36,9 +50,21 @@ export function loadAuthorizedUsers(): AuthorizedUsersFile | null {
       if (fs.existsSync(p)) {
         // The allowlist is mount-sourced BY DESIGN: routing it through readDataFile would flip the trust source from the
         // mount to the data-repo-via-API (auth surface — t/3093#3, ServerAPI route-b). t/625: the mount is the state root.
-        const data = JSON.parse(fs.readFileSync(p, 'utf-8')) as AuthorizedUsersFile;
-        log.auth.info({ count: data.users.length, path: p }, 'Loaded authorized users');
-        return data;
+        const raw = fs.readFileSync(p, 'utf-8');
+        const data = parseAuthorizedUsers(raw);
+        if (data !== null) {
+          log.auth.info({ count: data.users.length, path: p }, 'Loaded authorized users');
+          return data;
+        }
+        getGlobalRecorder()?.record({
+          type: 'system.error',
+          component: 'server',
+          level: 'error',
+          message: 'Failed to parse authorized users file',
+          data: { path: p },
+          error: { name: 'ParseError', message: 'JSON parse failed', stack: '' },
+        });
+        log.auth.error({ path: p }, 'Failed to parse authorized users file');
       }
     } catch (err) {
       getGlobalRecorder()?.record({
@@ -48,7 +74,7 @@ export function loadAuthorizedUsers(): AuthorizedUsersFile | null {
         message: 'Operation failed',
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
-      log.auth.error({ path: p, err }, 'Failed to parse authorized users file');
+      log.auth.error({ path: p, err }, 'Failed to read authorized users file');
     }
   }
   return null; // No file found = no restriction
