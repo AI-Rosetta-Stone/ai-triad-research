@@ -15,7 +15,7 @@ import { getConfig } from '../runtimeConfig.js';
 import { mintCommunityOpedShare, getCommunityOpedShareEntry, revokeCommunityOpedShare } from './communityOpedShares.js';
 import { assertNotDuplicateSubmission, assertNotCommunityReshare, sourceIdOf } from './duplicateSubmission.js'; // t/2469: the re-share check is re-exported from there
 import { communityPseudonym, communityItemOwnerKey, publicCommunityMetadata, keylessFallbackCount, warnIndexNotPersisted } from './submitterPseudonym.js';
-import { projectArgumentNetwork, projectDebateExtraKey, projectTopic, projectRoundTitles, narrowTranscriptMetadata } from './argumentNetworkProjection.js';
+import { projectArgumentNetwork, projectDebateExtraKey, projectTopic, projectRoundTitles, narrowTranscriptMetadata, CHAT_TITLE_KEYS, projectChatTitleValue, chatShortTitleFields, applyRenameField } from './argumentNetworkProjection.js';
 import { loadPublishedTaxonomyIds } from './publishedTaxonomyIds.js';
 import { projectDebatePublicAdditions, projectDegradedMarker, applyDegradedMarker, warnDegradedApproval, PUBLIC_ADDITION_KEYS, type PublishedIds, type PublishedOrStored } from './debatePublicAdditions.js';
 import { writePublicCommunityOpEd, deletePublicCommunityOpEd, type CommunityOpEdItem } from '../storage/communityOpedShareStore.js';
@@ -181,7 +181,7 @@ export function pruneUnknownNodeRefs(result: InquiryResult, known: ReadonlySet<s
 const COMMUNITY_INDEX_FILE = '_index.json';
 
 // Bump when toEntry shape changes so stale caches are replaced on next list.
-const CHAT_INDEX_VERSION = 'chat-v4'; // v2: added model (t/2779); v3: added pover (t/4721); v4: pseudonym display (t/693)
+const CHAT_INDEX_VERSION = 'chat-v5'; // v5: short_title, title_provenance, title_model (t/2539); v2: added model (t/2779); v3: added pover (t/4721); v4: pseudonym display (t/693)
 const DEBATE_INDEX_VERSION = 'debate-v4'; // v2: added model + turn_count (t/2362/t/2384); v3: pseudonym display (t/693); v4: camps (t/1313)
 const OPED_INDEX_VERSION = 'oped-v4'; // v2: added outlet (t/2993); v3: added tag (t/3991); v4: pseudonym display (t/693)
 const INQUIRY_INDEX_VERSION = 'inquiry-v2'; // t/3621; v2: pseudonym display (t/693)
@@ -356,7 +356,7 @@ export async function listCommunityChats(): Promise<unknown[]> {
       updated_at: parsed.updated_at || parsed.created_at || '',
       mode: parsed.mode || '',
       community_metadata: stripOriginalId(parsed.community_metadata || null), // t/856
-      ...(typeof parsed.chat_model === 'string' ? { model: parsed.chat_model } : {}),
+      ...(typeof parsed.chat_model === 'string' ? { model: parsed.chat_model } : {}), ...chatShortTitleFields(parsed), // t/2539
       // Read-only projection: only a known AI camp id passes through; anything else is dropped.
       ...((AI_POVERS as readonly unknown[]).includes(parsed.pover) ? { pover: parsed.pover } : {}),
     }),
@@ -460,9 +460,9 @@ function assertNeverCommunityType(type: never): never {
 
 /** t/4894: the display field an admin rename writes, per type (TL-specified: chats/debates/inquiries
  *  use `title`; opeds use `topic`). Same exhaustive-switch guard as communityDirAndPrefix. */
-function renameFieldFor(type: CommunityType): 'title' | 'topic' {
+function renameFieldFor(type: CommunityType): 'title' | 'topic' | 'short_title' {
   switch (type) {
-    case 'chats': return 'title';
+    case 'chats': return 'short_title'; // t/2539: a chat's short title, never its `title`
     case 'debates': return 'title';
     case 'inquiries': return 'title';
     case 'opeds': return 'topic';
@@ -852,7 +852,7 @@ function projectAdaptiveStaging(value: unknown): Record<string, unknown> | undef
 const COMMUNITY_PROJECTION_ALLOWLIST: Record<Submission['type'], ReadonlySet<string>> = {
   chat: new Set([
     'id', 'title', 'created_at', 'updated_at', 'mode', 'topic', 'pover', 'transcript', 
-    'chat_model', 'temperature', 'pov_tag', 'tag_mode', 'community_metadata'
+    'chat_model', 'temperature', 'pov_tag', 'tag_mode', 'community_metadata', ...CHAT_TITLE_KEYS // t/2539: projected by projectChatTitleValue
   ]),
   // Debate: the 13 keys ruled in t/196#25 plus context_summaries (t/918). Transcript, neutral_evaluations,
   // adaptive_staging and argument_network are projected structurally (projectTranscriptEntry,
@@ -893,7 +893,7 @@ function projectAllowedValue(type: Submission['type'], key: string, value: unkno
       : undefined;
   }
   if (key === 'topic') return projectTopic(value);
-  return value;
+  return type === 'chat' && CHAT_TITLE_KEYS.includes(key) ? projectChatTitleValue(key, value) : value;
 }
 
 /** t/196: allowlist-project a value onto a subset of community-safe fields, dropping unknowns.
@@ -1374,13 +1374,13 @@ async function writeRenameAuditRecord(
  *  write lands, or `{ok: false, lastErr}` once retries are exhausted or a non-conflict error
  *  occurs — the caller decides what to do with a failure (write the follow-up audit record). */
 async function casRenameWrite(
-  backend: StorageBackend, filePath: string, field: 'title' | 'topic', newTitle: string,
+  backend: StorageBackend, filePath: string, field: 'title' | 'topic' | 'short_title', newTitle: string,
   initial: { content: string; version: string },
 ): Promise<{ ok: true } | { ok: false; lastErr: unknown }> {
   let current = initial;
   for (let attempt = 0; attempt < RENAME_CAS_MAX_ATTEMPTS; attempt++) {
     const item = JSON.parse(current.content) as Record<string, unknown>;
-    item[field] = newTitle;
+    applyRenameField(item, field, newTitle);
     try {
       await backend.writeFile(filePath, JSON.stringify(item, null, 2), { baseSha: current.version });
       return { ok: true };

@@ -101,14 +101,17 @@ describe('community item rename (t/4894)', () => {
 
     await rename('chats', 'c1', '  New Title  ', 'github:999', 'typo fix');
 
-    expect(JSON.parse(mem.files.get(filePath)!).title).toBe('New Title'); // trimmed
+    const stored = JSON.parse(mem.files.get(filePath)!);
+    expect(stored.short_title).toBe('New Title'); // trimmed; a chat's rename writes its short title (t/2539)
+    expect(stored.title_provenance).toBe('human-edited');
+    expect(stored.title).toBe('Old Title'); // `title` is never touched
     expect(mem.files.has(indexPath)).toBe(false); // listing invalidated
 
     const recs = mem.editRecords();
     expect(recs).toHaveLength(1);
     const audit = JSON.parse(mem.files.get(recs[0])!);
     expect(audit).toMatchObject({
-      id: 'c1', type: 'chats', by: 'github:999', from: 'Old Title', to: 'New Title', reason: 'typo fix',
+      id: 'c1', type: 'chats', by: 'github:999', from: null, to: 'New Title', reason: 'typo fix',
     });
     expect(audit.at).toBeTruthy();
   });
@@ -194,10 +197,12 @@ describe('community item rename (t/4894)', () => {
 
     await rename('chats', 'c5', 'Our Rename');
 
-    expect(JSON.parse(mem.files.get(filePath)!).title).toBe('Our Rename'); // last write wins
+    const after = JSON.parse(mem.files.get(filePath)!);
+    expect(after.short_title).toBe('Our Rename'); // last write wins
+    expect(after.title).toBe('Concurrent Editor Won'); // the other editor's `title` stays
     expect(mem.editRecords()).toHaveLength(1); // one audit record (the attempt, not one per retry)
     const audit = JSON.parse(mem.files.get(mem.editRecords()[0])!);
-    expect(audit.from).toBe('Original'); // captured at the first read, before the race
+    expect(audit.from).toBeNull(); // captured at the first read, before the race: the chat had no short title
   });
 
   it('after exhausting CAS retries, writes a second audit record with outcome "failed"', async () => {
