@@ -90,7 +90,7 @@ export function NodeAnchorButton({ a }: { a: NodeAnchorState }) {
 /** The inline block (nothing while closed). Esc, or its close button, closes it and returns focus to the anchor. */
 export function NodeAnchorBlock({ a, taxNodeMap, allEdges }: { a: NodeAnchorState; taxNodeMap: Map<string, Record<string, unknown>>; allEdges: TaxRefEdge[] }) {
   if (!a.open) return null;
-  const close = () => { a.toggle(); a.btn.current?.focus(); };
+  const close = () => { a.toggle(); a.btn.current?.focus({ preventScroll: true }); };
   return (
     <div
       id={a.regionId}
