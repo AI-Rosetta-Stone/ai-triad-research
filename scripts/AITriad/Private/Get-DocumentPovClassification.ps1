@@ -35,16 +35,20 @@ function Get-DocumentPovClassification {
 
     Set-StrictMode -Version Latest
 
+    # t/1973 slice 21: the camps are the active topic's (the built-in AI pack gives accelerationist, safetyist, skeptic); 'situations' is the always-included catch-all.
+    $CampKeys = @((Get-TopicNodePrefixMap).CampKeys)
+    $AllPovs  = @($CampKeys) + @('situations')
+
     # Presence is checked for the model's REGISTRY backend; no env key is resolved into $ApiKey, so a
     # caller's -ApiKey (or '') is all that is forwarded and Invoke-AIApi resolves the rest (t/4087).
     if (-not (Get-AIModelKeyStatus -Model $Model -ApiKey $ApiKey).HasKey) {
         Write-Verbose 'CHESS: No API key — returning all POVs'
-        return @('accelerationist', 'safetyist', 'skeptic', 'situations')
+        return $AllPovs
     }
 
     $Prompt = @"
 Classify which AI policy perspectives this document excerpt is relevant to.
-Return a JSON object with a "perspectives" array containing applicable values from: "accelerationist", "safetyist", "skeptic".
+Return a JSON object with a "perspectives" array containing applicable values from: $(($CampKeys | ForEach-Object { """$_""" }) -join ', ').
 
 Rules:
 - Include a perspective if the document discusses, supports, critiques, or is relevant to that camp
@@ -61,7 +65,7 @@ $($QueryText.Substring(0, [Math]::Min(2000, $QueryText.Length)))
         properties = @{
             perspectives = @{
                 type  = 'array'
-                items = @{ type = 'string'; enum = @('accelerationist', 'safetyist', 'skeptic') }
+                items = @{ type = 'string'; enum = $CampKeys }
             }
         }
         required   = @('perspectives')
@@ -75,13 +79,12 @@ $($QueryText.Substring(0, [Math]::Min(2000, $QueryText.Length)))
             $CleanText = $Result.Text -replace '(?s)^```json\s*', '' -replace '(?s)\s*```$', ''
             $Parsed = $CleanText.Trim() | ConvertFrom-Json
             $Povs = if ($Parsed.PSObject.Properties['perspectives']) { $Parsed.perspectives } else { @($Parsed) }
-            $ValidPovs = @($Povs | Where-Object { $_ -in @('accelerationist', 'safetyist', 'skeptic') })
+            $ValidPovs = @($Povs | Where-Object { $_ -in $CampKeys })
 
             if ($ValidPovs.Count -gt 0) {
                 # Always include situations as catch-all safety margin
-                $AllPovs = @($ValidPovs) + @('situations')
                 Write-Verbose "CHESS classified: $($ValidPovs -join ', ')"
-                return $AllPovs
+                return (@($ValidPovs) + @('situations'))
             }
         }
     }
@@ -90,5 +93,5 @@ $($QueryText.Substring(0, [Math]::Min(2000, $QueryText.Length)))
     }
 
     # Fallback: all POVs
-    return @('accelerationist', 'safetyist', 'skeptic', 'situations')
+    return $AllPovs
 }
