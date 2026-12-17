@@ -306,6 +306,28 @@ test('REFUSE: a manual dequeue with nothing pushed since holds the PR', () => {
   assert.match(skipReason(pr({ queueEvents })), /^WARN: manually dequeued/);
 });
 
+// t/2405 (TL p/9#2042): #7749 was disarmed by its owner on a hold and the sweep enqueued it 21 minutes later. EXACT sequence: armed, approved, green; disarm-pr; sweep -> stays out.
+const armedEv = (t, actor = 'jpsnover') => ({ type: 'AutoMergeEnabledEvent', createdAt: t, reason: null, actor });
+const disarmedEv = (t, actor = 'jpsnover', reason = 'Manually disabled by user') => ({ type: 'AutoMergeDisabledEvent', createdAt: t, reason, actor });
+test('t/2405 REFUSE: armed, approved, green, then disarmed by a person (disarm-pr or the button): the sweep leaves it out, with a WARN naming who and when, and posts nothing', () => {
+  const armed = pr({ autoMergeEvents: [armedEv('2026-11-09T10:40:00Z')], autoMergeRequest: { enabledAt: '2026-11-09T10:40:00Z' } });
+  assert.equal(only(armed).enqueue.length, 1, 'armed and approved: the PR is a candidate (nothing to hold yet)');
+  const disarmed = pr({ autoMergeEvents: [armedEv('2026-11-09T10:40:00Z'), disarmedEv('2026-11-09T10:50:00Z')] });
+  const r = skipReason(disarmed);
+  assert.match(r, /^WARN: auto-merge was disarmed by jpsnover at 2026-11-09T10:50:00Z \(Manually disabled by user\) and nothing pushed since/);
+  const again = only(disarmed);   // every later run: the same skip, still no enqueue; selection is pure, so no comment can be made per run
+  assert.deepEqual(again.enqueue, []); assert.equal(again.skip.length, 1);
+});
+test('t/2405 release: a re-arm after the disarm (enqueue-pr.mjs) or a push after it releases the hold; a BOT disarm (the sweeps\' own, the merge queue) never holds', () => {
+  assert.equal(only(pr({ autoMergeEvents: [disarmedEv('2026-11-09T10:50:00Z'), armedEv('2026-11-09T10:55:00Z')] })).enqueue.length, 1, 're-armed explicitly');
+  assert.equal(only(pr({ autoMergeEvents: [disarmedEv('2026-11-09T09:30:00Z')] })).enqueue.length, 1, 'the head was pushed (10:00) after the disarm (09:30)');
+  for (const bot of ['ai-triad-dependabot-merge', 'ai-triad-dependabot-merge[bot]', 'github-merge-queue', 'github-actions[bot]']) assert.equal(only(pr({ autoMergeEvents: [disarmedEv('2026-11-09T10:50:00Z', bot)] })).enqueue.length, 1, bot);
+});
+test('t/2405 fails closed: an unparsable disarm time holds; a PR without the field (older shape) behaves as before', () => {
+  assert.match(skipReason(pr({ autoMergeEvents: [disarmedEv('not a time')] })), /^WARN: auto-merge was disarmed/);
+  assert.equal(only(pr({})).enqueue.length, 1);
+});
+
 // ---- non-T1 paths untouched ----
 test('non-T1: T0, T2, no tier and Dependabot bodies are all skipped as not declared Tier: T1', () => {
   for (const body of ['Tier: T0\nx', 'Tier: T2\nx', 'no tier here', '']) {
