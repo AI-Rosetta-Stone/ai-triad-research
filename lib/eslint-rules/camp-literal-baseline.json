@@ -142,7 +142,7 @@
   "taxonomy-editor/src/renderer/components/debate-diagnostics/window/entry-tabs/CiteTab.tsx": 6,
   "taxonomy-editor/src/renderer/components/debate-diagnostics/window/entry-tabs/ClaimsTab.tsx": 13,
   "taxonomy-editor/src/renderer/components/debate-diagnostics/window/entry-tabs/DetailsTab.tsx": 6,
-  "taxonomy-editor/src/renderer/components/debate-diagnostics/window/entry-tabs/PlanTab.tsx": 6,
+  "taxonomy-editor/src/renderer/components/debate-diagnostics/window/entry-tabs/NodeAnchorRow.tsx": 6,
   "taxonomy-editor/src/renderer/components/debate-diagnostics/window/entry-tabs/TaxRefsTab.tsx": 6,
   "taxonomy-editor/src/renderer/components/debate-diagnostics/window/EntryDetailRouter.parts.tsx": 3,
   "taxonomy-editor/src/renderer/components/debate-diagnostics/window/loadTaxNodes.ts": 6,
