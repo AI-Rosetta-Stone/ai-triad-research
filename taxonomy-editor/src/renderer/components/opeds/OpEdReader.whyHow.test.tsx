@@ -124,7 +124,9 @@ describe('How: per-stage raw prompt and output (t/173)', () => {
     openHow();
     fireEvent.click(screen.getByRole('button', { name: 'Methods' }));
     const list = screen.getByRole('list');
-    expect(within(list).getAllByRole('button').map(b => b.textContent)).toEqual(['Theory of Success', 'Theory of Operations', 'Theory of Outlets']);
-    expect(OPED_HOW_METHODS_LINKS.every(l => /docs\/ux\/oped-tool-theory-of-(success|operations|outlets)\.md$/.test(l.url))).toBe(true);
+    // t/2479 (t/2477): the three are DocLinks (links with a repo doc address), not ghost buttons
+    expect(within(list).getAllByRole('link').map(a => a.textContent?.startsWith('Theory of'))).toEqual([true, true, true]);
+    expect(within(list).getAllByRole('link').map(a => a.textContent?.replace(/(Success|Operations|Outlets).*/, '$1'))).toEqual(['Theory of Success', 'Theory of Operations', 'Theory of Outlets']);
+    expect(OPED_HOW_METHODS_LINKS.every(l => 'docPath' in l && /docs\/ux\/oped-tool-theory-of-(success|operations|outlets)\.md$/.test(l.docPath as string))).toBe(true);
   });
 });

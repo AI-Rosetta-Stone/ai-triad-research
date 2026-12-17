@@ -5,6 +5,7 @@ import { OllamaServerRow } from './OllamaServerRow';
 import { SettingsModelRow } from './SettingsModelRow';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { api, isElectronMode } from '@bridge';
+import { DocLink } from '../shared/TheoryLink'; // t/2479: one doc-link style
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { RefreshResult, BackendResult, RefreshRefusal } from '@lib/electron-shared/modelDiscovery';
 import type { Proposal, ProposedChange, PinnedCandidate } from '@lib/electron-shared/refreshPolicy';
@@ -1009,13 +1010,7 @@ export function SettingsDialog({ onClose }: SettingsDialogProps) {
             </div>
 
             <div className="settings-dialog-provision-link-wrap">
-              <a
-                href="#"
-                onClick={(e) => { e.preventDefault(); void api.openExternal('https://github.com/AI-Rosetta-Stone/ai-triad-research/blob/main/docs/security/api-key-protection.md'); }}
-                className="settings-dialog-provision-link"
-              >
-                How is my API key protected?
-              </a>
+              <DocLink docPath="docs/security/api-key-protection.md" text="How is my API key protected?" className="settings-dialog-provision-link" />
             </div>
 
             {showKeySharing && (

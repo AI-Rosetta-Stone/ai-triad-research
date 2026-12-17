@@ -4,7 +4,7 @@
 // t/1812: the Theory and Mechanisms page split at its raw anchors, and its link rewrite.
 import { describe, it, expect } from 'vitest';
 import theoryMd from '../../../../../docs/debate-how-theory-and-mechanisms.md?raw';
-import { splitTheoryDoc, classifyTheoryLink, resolveRelative, REPO_BLOB_URL, theoryChunkDomId } from './howTheoryDoc';
+import { splitTheoryDoc, classifyTheoryLink, resolveRelative, theoryChunkDomId } from './howTheoryDoc';
 
 const DIAGNOSTICS_IDS = ['topic-scope', 'argument-network', 'arg-strength', 'commitments', 'steelmans', 'transcript', 'convergence', 'gaps', 'pov-progression', 'reflections',
   'extraction', 'grounding', 'lineage', 'utility', 'exclusion-overview', 'emotional-register', 'adaptive', 'prompt-diff', 'fr-context'];
@@ -40,10 +40,11 @@ describe('splitTheoryDoc', () => {
 
 describe('classifyTheoryLink', () => {
   it('resolves a link relative to docs/ (its own folder) into its public GitHub URL', () => {
-    expect(classifyTheoryLink('theory-of-success.md')).toEqual({ kind: 'external', href: `${REPO_BLOB_URL}docs/theory-of-success.md` });
-    expect(classifyTheoryLink('./a.md')).toEqual({ kind: 'external', href: `${REPO_BLOB_URL}docs/a.md` });
-    expect(classifyTheoryLink('../research/comp-linguist/docs/x.md')).toEqual({ kind: 'external', href: `${REPO_BLOB_URL}research/comp-linguist/docs/x.md` });
-    expect(classifyTheoryLink('sub/../b.md')).toEqual({ kind: 'external', href: `${REPO_BLOB_URL}docs/b.md` });
+    expect(classifyTheoryLink('theory-of-success.md')).toEqual({ kind: 'doc', docPath: 'docs/theory-of-success.md' });
+    expect(classifyTheoryLink('./a.md')).toEqual({ kind: 'doc', docPath: 'docs/a.md' });
+    expect(classifyTheoryLink('../research/comp-linguist/docs/x.md')).toEqual({ kind: 'doc', docPath: 'research/comp-linguist/docs/x.md' });
+    expect(classifyTheoryLink('x.md#sec')).toEqual({ kind: 'doc', docPath: 'docs/x.md', anchor: 'sec' });
+    expect(classifyTheoryLink('sub/../b.md')).toEqual({ kind: 'doc', docPath: 'docs/b.md' });
   });
   it('resolveRelative: a leading .. leaves docs/, and never climbs above the repo root', () => {
     expect(resolveRelative('docs', '../x.md')).toBe('x.md');
@@ -65,6 +66,7 @@ describe('classifyTheoryLink', () => {
     for (const h of hrefs) {
       const l = classifyTheoryLink(h);
       if (l.kind === 'external') expect(l.href.startsWith('https://')).toBe(true);
+      if (l.kind === 'doc') expect(l.docPath.startsWith('docs/') || l.docPath.startsWith('research/') || !l.docPath.includes('..')).toBe(true);
     }
   });
   it('chunk dom ids are prefixed', () => { expect(theoryChunkDomId('gaps')).toBe('how-gaps'); });
