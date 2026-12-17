@@ -39,6 +39,7 @@ import { registerRun } from '../navigation/runningSignal';
 import type { RunOutcome } from '../navigation/runningSignal';
 import { normalizeSession, type NormalizerContext } from '../utils/chatNormalizer';
 import { getNodeLabel } from '../components/debate-workspace/utils';
+import { runChatTitleDraft } from './chatTitleRun'; // t/2491
 
 function generateId(): string {
   return crypto.randomUUID();
@@ -46,6 +47,13 @@ function generateId(): string {
 
 function nowISO(): string {
   return new Date().toISOString();
+}
+
+/** t/2491: a person's rename. `title` changes as it always did (every reader of it keeps working) and the name is also stored as the chat's `short_title`,
+ *  marked 'human-edited', so the generator and the backfill never replace it with an AI title. The model that drafted the old short title no longer applies. */
+function renamed(chat: ChatSession, newTitle: string): ChatSession {
+  const { title_model: _drafter, ...rest } = chat;
+  return { ...rest, title: newTitle, short_title: newTitle, title_provenance: 'human-edited', updated_at: nowISO() };
 }
 
 function getConfiguredModel(): string {
@@ -517,6 +525,8 @@ interface ChatStore {
   loadChat: (id: string) => Promise<void>;
   deleteChat: (id: string) => Promise<void>;
   renameChat: (id: string, newTitle: string) => Promise<void>;
+  /** t/2491: update one chat by id without touching `updated_at`; `apply` returns the new chat or null to store nothing. */
+  applyChatUpdate: (id: string, apply: (current: ChatSession) => ChatSession | null) => Promise<void>;
   changeMode: (mode: ChatMode) => Promise<void>;
   saveChat: () => Promise<void>;
   appendStreamingText: (chunk: string) => void;
@@ -559,7 +569,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     const now = nowISO();
     const session: ChatSession = {
       id,
-      title: topic.length > 60 ? topic.slice(0, 57) + '...' : topic,
+      title: topic, // t/2491: the FULL topic (no hard cut); the AI short title lands in `short_title` below, and readers show short_title ?? title
       created_at: now,
       updated_at: now,
       mode,
@@ -575,7 +585,23 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     api.trackEvent('chat_start', 'chat', { mode, pover });
     const sessions = await api.listChatSessions();
     set({ sessions: sessions as ChatSessionSummary[] });
+    // t/2491: drafted after creation, never awaited: a failure (WARN) leaves short_title unset and never fails or delays the chat.
+    void runChatTitleDraft(session, chatModel || getStoredModel(), (chatId, apply) => get().applyChatUpdate(chatId, apply));
     return id;
+  },
+
+  // t/2491: read-modify-write of one chat by id; `apply` returns the changed chat, or null for "nothing to store". The active chat is the freshest copy (a
+  // message may have been added meanwhile), so it is the one updated and saved; another chat is loaded, updated and saved. `updated_at` is left alone: a title
+  // is not activity, so the list order does not move.
+  applyChatUpdate: async (id, apply) => {
+    const { activeChat } = get();
+    const current = activeChat && activeChat.id === id ? activeChat : (await api.loadChatSession(id)) as ChatSession;
+    const next = apply(current);
+    if (!next) return;
+    if (activeChat && activeChat.id === id) set({ activeChat: next });
+    await api.saveChatSession(next);
+    const sessions = await api.listChatSessions();
+    set({ sessions: sessions as ChatSessionSummary[] });
   },
 
   loadChat: async (id) => {
@@ -628,24 +654,21 @@ export const useChatStore = create<ChatStore>((set, get) => ({
   renameChat: async (id, newTitle) => {
     const { activeChat, sessions } = get();
     if (activeChat && activeChat.id === id) {
-      const updated = { ...activeChat, title: newTitle, updated_at: nowISO() };
+      const updated = renamed(activeChat, newTitle);
       set({ activeChat: updated });
       await api.saveChatSession(updated);
     } else {
       // Load, rename, save
       try {
         const raw = await api.loadChatSession(id);
-        const session = raw as ChatSession;
-        session.title = newTitle;
-        session.updated_at = nowISO();
-        await api.saveChatSession(session);
+        await api.saveChatSession(renamed(raw as ChatSession, newTitle));
       } catch (err) {
         getGlobalRecorder()?.record({ type: 'system.error', component: 'chat-store', level: 'error', message: 'Failed to rename chat session', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
       }
     }
     // Update session list
     set({
-      sessions: sessions.map(s => s.id === id ? { ...s, title: newTitle, updated_at: nowISO() } : s),
+      sessions: sessions.map(s => s.id === id ? { ...s, title: newTitle, short_title: newTitle, title_provenance: 'human-edited' as const, updated_at: nowISO() } : s),
     });
   },
 
