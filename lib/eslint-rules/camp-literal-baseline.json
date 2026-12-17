@@ -137,7 +137,6 @@
   "taxonomy-editor/src/renderer/components/debate-diagnostics/panel/OverviewView.tsx": 8,
   "taxonomy-editor/src/renderer/components/debate-diagnostics/window/DiagnosticsWindow.tsx": 8,
   "taxonomy-editor/src/renderer/components/debate-diagnostics/window/entry-tabs/AffectTab.tsx": 4,
-  "taxonomy-editor/src/renderer/components/debate-diagnostics/window/entry-tabs/BriefTab.tsx": 6,
   "taxonomy-editor/src/renderer/components/debate-diagnostics/window/entry-tabs/CitationsTab.tsx": 3,
   "taxonomy-editor/src/renderer/components/debate-diagnostics/window/entry-tabs/CiteTab.tsx": 6,
   "taxonomy-editor/src/renderer/components/debate-diagnostics/window/entry-tabs/ClaimsTab.tsx": 13,

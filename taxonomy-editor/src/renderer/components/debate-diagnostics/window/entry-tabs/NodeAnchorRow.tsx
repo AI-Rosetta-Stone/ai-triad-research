@@ -8,6 +8,7 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { scrollerOf } from '../../../../utils/scrollWithin';
+import './NodeAnchorRow.css';
 import { TaxonomyRefDetail, type TaxRefNode, type TaxRefEdge } from '../../../taxonomy/TaxonomyRefDetail';
 
 const POV_OF_PREFIX: Record<string, string> = { 'acc-': 'accelerationist', 'saf-': 'safetyist', 'skp-': 'skeptic', 'sit-': 'situations' };
@@ -43,57 +44,81 @@ export function useOneOpenRow() {
   return { openKey, toggle };
 }
 
-export interface NodeAnchorRowProps {
+export interface NodeAnchorProps {
   rowKey: string;
   nodeId: string;
   taxNodeMap: Map<string, Record<string, unknown>>;
-  allEdges: TaxRefEdge[];
   open: boolean;
   onToggle: (rowKey: string, button: HTMLElement) => void;
 }
 
-export function NodeAnchorRow({ rowKey, nodeId, taxNodeMap, allEdges, open, onToggle }: NodeAnchorRowProps) {
+/** The state one anchor's button and its block share (the block id, the button ref, the title, the unknown mark). Split from the JSX so a table can put the block in a different cell. */
+export function useNodeAnchor({ rowKey, nodeId, taxNodeMap, open, onToggle }: NodeAnchorProps) {
   const label = nodeLabel(taxNodeMap, nodeId);
   // An empty taxonomy map means it is still loading, so only a miss against a loaded taxonomy is "unknown" (and WARNed, once per id).
   const unknown = label === null && taxNodeMap.size > 0;
   useEffect(() => {
     if (!unknown) return;
-    getGlobalRecorder()?.record({ type: 'system.error', component: 'plan-tab', level: 'warn', message: `Anchor ${nodeId} has no taxonomy label; showing the id`, error: { name: 'UnknownTaxonomyNode', message: nodeId } });
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'node-anchor', level: 'warn', message: `Anchor ${nodeId} has no taxonomy label; showing the id`, error: { name: 'UnknownTaxonomyNode', message: nodeId } });
   }, [unknown, nodeId]);
   const regionId = useId();
   const btn = useRef<HTMLButtonElement>(null);
-  const close = () => { if (btn.current) onToggle(rowKey, btn.current); };
+  const toggle = () => { if (btn.current) onToggle(rowKey, btn.current); };
+  return { nodeId, label, unknown, open, regionId, btn, onToggle, rowKey, toggle };
+}
+export type NodeAnchorState = ReturnType<typeof useNodeAnchor>;
+
+/** The title-first anchor button (plus the visible 'unknown node' mark). */
+export function NodeAnchorButton({ a }: { a: NodeAnchorState }) {
   return (
     <>
       <button
-        ref={btn}
+        ref={a.btn}
         type="button"
-        onClick={e => onToggle(rowKey, e.currentTarget)}
-        className={label ? 'plan-anchor-btn' : 'plan-anchor-btn plan-anchor-btn--id'}
-        title={nodeId}
-        aria-expanded={open}
-        aria-controls={open ? regionId : undefined}
-        aria-label={`Open node: ${label ?? nodeId} (${nodeId})`}
-      >{label ?? nodeId}</button>
-      {unknown && <span className="plan-muted-2xs"> — unknown node</span>}
-      {open && (
-        <div
-          id={regionId}
-          role="region"
-          aria-label={`Node ${nodeId}`}
-          className="plan-anchor-block"
-          onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); close(); btn.current?.focus(); } }}
-        >
-          <div className="plan-anchor-block-id">Node ID: {nodeId}</div>
-          <TaxonomyRefDetail
-            nodeId={nodeId}
-            node={taxNodeMap.get(nodeId) as TaxRefNode | undefined}
-            pov={povOfNodeId(nodeId)}
-            onClose={() => { close(); btn.current?.focus(); }}
-            edges={allEdges.filter(e => e.source === nodeId || e.target === nodeId)}
-          />
-        </div>
-      )}
+        onClick={e => a.onToggle(a.rowKey, e.currentTarget)}
+        className={a.label ? 'node-anchor-btn' : 'node-anchor-btn node-anchor-btn--id'}
+        title={a.nodeId}
+        aria-expanded={a.open}
+        aria-controls={a.open ? a.regionId : undefined}
+        aria-label={`Open node: ${a.label ?? a.nodeId} (${a.nodeId})`}
+      >{a.label ?? a.nodeId}</button>
+      {a.unknown && <span className="node-anchor-muted"> — unknown node</span>}
+    </>
+  );
+}
+
+/** The inline block (nothing while closed). Esc, or its close button, closes it and returns focus to the anchor. */
+export function NodeAnchorBlock({ a, taxNodeMap, allEdges }: { a: NodeAnchorState; taxNodeMap: Map<string, Record<string, unknown>>; allEdges: TaxRefEdge[] }) {
+  if (!a.open) return null;
+  const close = () => { a.toggle(); a.btn.current?.focus(); };
+  return (
+    <div
+      id={a.regionId}
+      role="region"
+      aria-label={`Node ${a.nodeId}`}
+      className="node-anchor-block"
+      onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }}
+    >
+      <div className="node-anchor-block-id">Node ID: {a.nodeId}</div>
+      <TaxonomyRefDetail
+        nodeId={a.nodeId}
+        node={taxNodeMap.get(a.nodeId) as TaxRefNode | undefined}
+        pov={povOfNodeId(a.nodeId)}
+        onClose={close}
+        edges={allEdges.filter(e => e.source === a.nodeId || e.target === a.nodeId)}
+      />
+    </div>
+  );
+}
+
+/** Button, optional trailing inline content (scores), then the block, in one run. */
+export function NodeAnchorRow(props: NodeAnchorProps & { allEdges: TaxRefEdge[]; children?: React.ReactNode }) {
+  const a = useNodeAnchor(props);
+  return (
+    <>
+      <NodeAnchorButton a={a} />
+      {props.children}
+      <NodeAnchorBlock a={a} taxNodeMap={props.taxNodeMap} allEdges={props.allEdges} />
     </>
   );
 }

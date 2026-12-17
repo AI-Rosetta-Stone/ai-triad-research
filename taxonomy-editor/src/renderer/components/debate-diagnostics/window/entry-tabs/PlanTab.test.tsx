@@ -45,7 +45,7 @@ describe('Plan tab anchors (t/2448)', () => {
     expect(anchors()[1].textContent).toBe('acc-beliefs-999');
     expect(container.textContent).toContain('unknown node');
     expect(record).toHaveBeenCalledTimes(1);
-    expect(record.mock.calls[0][0]).toMatchObject({ level: 'warn', component: 'plan-tab' });
+    expect(record.mock.calls[0][0]).toMatchObject({ level: 'warn', component: 'node-anchor' });
     rerender(el(NODES));
     expect(record).toHaveBeenCalledTimes(1);
   });
@@ -62,16 +62,16 @@ describe('Plan tab anchors open inline (t/2449)', () => {
     const { container } = mount();
     const btn = anchors()[0];
     expect(btn.getAttribute('aria-expanded')).toBe('false');
-    expect(container.querySelector('.plan-anchor-block')).toBeNull();
+    expect(container.querySelector('.node-anchor-block')).toBeNull();
     fireEvent.click(btn);
     expect(btn.getAttribute('aria-expanded')).toBe('true');
-    const region = container.querySelector('.plan-anchor-block')!;
+    const region = container.querySelector('.node-anchor-block')!;
     expect(btn.getAttribute('aria-controls')).toBe(region.id);
     expect(region.firstElementChild?.textContent).toBe('Node ID: saf-beliefs-012');
     expect(btn.parentElement!.contains(region)).toBe(true); // inside the clicked anchor's own row, not a lower section
     expect(screen.getAllByTestId('detail')).toHaveLength(1);
     fireEvent.click(btn);
-    expect(container.querySelector('.plan-anchor-block')).toBeNull();
+    expect(container.querySelector('.node-anchor-block')).toBeNull();
     expect(btn.getAttribute('aria-expanded')).toBe('false');
   });
 
@@ -82,10 +82,10 @@ describe('Plan tab anchors open inline (t/2449)', () => {
     fireEvent.click(b);
     expect(a.getAttribute('aria-expanded')).toBe('false');
     expect(b.getAttribute('aria-expanded')).toBe('true');
-    expect(container.querySelectorAll('.plan-anchor-block')).toHaveLength(1);
+    expect(container.querySelectorAll('.node-anchor-block')).toHaveLength(1);
     fireEvent.click(a);
     expect(c.getAttribute('aria-expanded')).toBe('false'); // row 3 cites the same node as row 1 but is its own row
-    expect(container.querySelectorAll('.plan-anchor-block')).toHaveLength(1);
+    expect(container.querySelectorAll('.node-anchor-block')).toHaveLength(1);
   });
 
   it('Escape inside the block closes it and returns focus to the anchor; the old lower section is gone', () => {
@@ -93,12 +93,12 @@ describe('Plan tab anchors open inline (t/2449)', () => {
     const btn = anchors()[0];
     fireEvent.click(btn);
     fireEvent.keyDown(screen.getByText('close detail'), { key: 'Escape' });
-    expect(container.querySelector('.plan-anchor-block')).toBeNull();
+    expect(container.querySelector('.node-anchor-block')).toBeNull();
     expect(document.activeElement).toBe(btn);
     fireEvent.click(btn);
     expect(container.querySelectorAll('[data-testid="detail"]')).toHaveLength(1); // not also rendered at the bottom of the card
     fireEvent.click(screen.getByText('close detail'));
-    expect(container.querySelector('.plan-anchor-block')).toBeNull();
+    expect(container.querySelector('.node-anchor-block')).toBeNull();
     expect(document.activeElement).toBe(btn);
   });
 });

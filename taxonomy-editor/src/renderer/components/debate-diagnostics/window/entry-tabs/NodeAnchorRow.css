@@ -1,0 +1,38 @@
+/* t/2448, t/2449: the shared node anchor (title text, inline block). */
+.node-anchor-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  color: var(--focus-ring);
+  text-decoration: underline;
+  font-size: var(--text-xs);
+  text-align: left;
+}
+
+/* No title resolved: the id itself, in the monospace it always had. */
+.node-anchor-btn--id {
+  font-family: monospace;
+  font-size: var(--text-2xs);
+}
+
+
+.node-anchor-muted {
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+}
+
+/* t/2449: the node's information opens inline, right under its anchor. */
+.node-anchor-block {
+  margin: 4px 0 6px;
+  padding: 6px 8px;
+  border-left: 2px solid var(--border-color);
+}
+
+.node-anchor-block-id {
+  font-family: monospace;
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+  margin-bottom: 4px;
+  user-select: all;
+}

@@ -194,23 +194,6 @@
   color: var(--text-muted);
 }
 
-.plan-anchor-btn {
-  background: none;
-  border: none;
-  padding: 0;
-  cursor: pointer;
-  color: var(--focus-ring);
-  text-decoration: underline;
-  font-size: var(--text-xs);
-  text-align: left;
-}
-
-/* No title resolved: the id itself, in the monospace it always had. */
-.plan-anchor-btn--id {
-  font-family: monospace;
-  font-size: var(--text-2xs);
-}
-
 .plan-sketch {
   font-size: 0.72rem;
   padding: 6px;
@@ -303,19 +286,4 @@
 
 .plan-mb3 {
   margin-bottom: 3px;
-}
-
-/* t/2449: the node's information opens inline, right under its anchor. */
-.plan-anchor-block {
-  margin: 4px 0 6px;
-  padding: 6px 8px;
-  border-left: 2px solid var(--border-color);
-}
-
-.plan-anchor-block-id {
-  font-family: monospace;
-  font-size: var(--text-2xs);
-  color: var(--text-muted);
-  margin-bottom: 4px;
-  user-select: all;
 }
