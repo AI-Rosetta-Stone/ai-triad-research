@@ -10,10 +10,15 @@ import { flushSync } from 'react-dom';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { DEBATE_VIEWS, type DebateView } from './debateViews';
 
-interface ViewTransitionLike { finished: Promise<unknown> }
+interface ViewTransitionLike { finished: Promise<unknown>; skipTransition?: () => void }
 type StartViewTransition = (update: () => void) => ViewTransitionLike;
 
 let running = false;
+/** The transition now running, so a second switch can end it. */
+let current: ViewTransitionLike | null = null;
+/** Counts every switch. A transition's callback runs after the browser has captured the old view, so it can run after a LATER switch has already applied;
+ *  it applies only if no later switch happened (t/2522, TL review of #7837: otherwise it put the older view back). */
+let generation = 0;
 
 /** +1 when `to` sits after `from` in the view order (the new content comes in from the right), -1 when before. */
 export function viewDirection(from: DebateView, to: DebateView): 1 | -1 {
@@ -30,14 +35,20 @@ function prefersReducedMotion(): boolean {
  */
 export function runViewTransition(from: DebateView, to: DebateView, apply: () => void): void {
   const start = typeof document !== 'undefined' ? (document as unknown as { startViewTransition?: StartViewTransition }).startViewTransition : undefined;
-  if (from === to || !start || running || prefersReducedMotion()) { apply(); return; }
+  const mine = ++generation;
+  if (from === to || !start || running || prefersReducedMotion()) {
+    apply();
+    if (running) current?.skipTransition?.(); // a switch during a running transition ends it; its own callback is stale and will not apply
+    return;
+  }
   const root = document.documentElement;
   root.setAttribute('data-debate-vt', '');
   root.style.setProperty('--debate-vt-dir', String(viewDirection(from, to)));
   running = true;
-  const done = () => { running = false; root.removeAttribute('data-debate-vt'); root.style.removeProperty('--debate-vt-dir'); };
+  const done = () => { if (current && mine === generation) current = null; running = false; root.removeAttribute('data-debate-vt'); root.style.removeProperty('--debate-vt-dir'); };
   try {
-    const t = start.call(document, () => { flushSync(apply); });
+    const t = start.call(document, () => { if (mine === generation) flushSync(apply); });
+    current = t;
     void t.finished.then(done, done);
   } catch (err) {
     getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-view-transition', level: 'warn', message: 'View transition failed; switching the view without it', error: { name: (err as Error)?.name ?? 'Error', message: String(err), stack: (err as Error)?.stack } });

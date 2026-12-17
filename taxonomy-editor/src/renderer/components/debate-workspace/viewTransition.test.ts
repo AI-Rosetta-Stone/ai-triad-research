@@ -94,3 +94,38 @@ describe('runViewTransition', () => {
     await Promise.resolve(); await Promise.resolve();
   });
 });
+
+describe('a second switch during a running transition (TL review of #7837)', () => {
+  it('switch A, then switch B before A\'s deferred callback runs: B wins, A\'s late callback does not put the older view back', () => {
+    let aCallback: () => void = () => {};
+    let resolveFinished: () => void = () => {};
+    const skip = vi.fn();
+    doc.startViewTransition = vi.fn((cb: () => void) => {
+      aCallback = cb; // the browser runs this later, after it has captured the old view
+      return { finished: new Promise<void>(r => { resolveFinished = r; }), skipTransition: skip } as { finished: Promise<unknown> };
+    });
+    let shown = 'report';
+    runViewTransition('report', 'brief', () => { shown = 'brief'; });
+    expect(shown).toBe('report'); // A has not applied yet
+    runViewTransition('brief', 'transcript', () => { shown = 'transcript'; });
+    expect(shown).toBe('transcript'); // B applies at once, no animation
+    expect(skip).toHaveBeenCalledTimes(1); // and the running transition is ended
+    aCallback(); // A's callback finally runs
+    expect(shown).toBe('transcript'); // it must not undo B
+    resolveFinished();
+  });
+
+  it('the next switch after that one animates again (the state was cleared)', async () => {
+    let finishedResolve: () => void = () => {};
+    doc.startViewTransition = vi.fn((cb: () => void) => { cb(); return { finished: new Promise<void>(r => { finishedResolve = r; }) }; });
+    const apply = vi.fn();
+    runViewTransition('report', 'brief', apply);
+    finishedResolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    const apply2 = vi.fn();
+    runViewTransition('brief', 'how', apply2);
+    expect(doc.startViewTransition).toHaveBeenCalledTimes(2);
+    finishedResolve();
+  });
+});
