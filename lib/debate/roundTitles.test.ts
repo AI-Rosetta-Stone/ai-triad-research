@@ -74,9 +74,16 @@ describe('cleanRoundTitle', () => {
   ])('refuses %j', raw => { expect(cleanRoundTitle(raw)).toBeNull(); });
   it('drops an over-long title instead of cutting it (a cut can leave a dangling phrase, t/2396)', () => {
     expect(cleanRoundTitle('Whether a national regulator can tell a dangerous model from a useful one before release')).toBeNull();
-    expect(cleanRoundTitle('yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy')).not.toBeNull();
-    const sixtyOne = 'x'.repeat(61);
-    expect(cleanRoundTitle(sixtyOne)).toBeNull();
+    expect(cleanRoundTitle('y'.repeat(45))).not.toBeNull();
+    expect(cleanRoundTitle('y'.repeat(46))).toBeNull();
+    // the dangling titles of t/2291 dry run 3 were 54 to 58 characters: all dropped now
+    expect(cleanRoundTitle('Why the audit of upstream models fails for unpredictable')).toBeNull();
+  });
+  it('reads a reply that is a bare top-level array as well as {"titles": [...]} (3 of the 8 failures of dry run 3, t/2396)', async () => {
+    const arr = JSON.stringify([{ round: 1, title: 'Early lever or lost lead' }, { round: 2, title: 'Testing models, not labs' }]);
+    const r = await runRoundTitles(input({ generate: async () => arr }));
+    expect(r.round_titles?.items.map(i => i.title)).toEqual(['Early lever or lost lead', 'Testing models, not labs']);
+    expect(r.round_titles_attempt.outcome).toBe('stored');
   });
   it('the prompt asks for at most 45 characters, sentence case, and a phrase that is finished', () => {
     const p = roundTitlesPrompt('T', [{ round: 1, lines: ['A: x'] }]);

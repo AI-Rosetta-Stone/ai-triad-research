@@ -48,8 +48,8 @@ export interface RoundTitlesAttempt {
 export const ROUND_TITLES_MAX_COST_USD = 0.01;
 /** The call's own limit; past it the attempt is 'failed' ('timeout'). */
 export const ROUND_TITLES_TIMEOUT_MS = 30_000;
-/** A round title over this many characters is dropped, not cut (the prompt asks for 45, so an over-cap title is a model miss). */
-export const ROUND_TITLE_MAX_CHARS = 60;
+/** A round title over this many characters is dropped, not cut. It equals what the prompt asks for: the dangling titles of dry run 3 were all 54 to 58 characters, a model that ran past the ask and then stopped mid-phrase (t/2396). */
+export const ROUND_TITLE_MAX_CHARS = 45;
 /** The words of each statement that go to the model. */
 export const ROUND_DIGEST_STATEMENT_CHARS = 280;
 
@@ -136,9 +136,11 @@ export function estimateRoundTitlesCost(promptChars: number, maxTokens: number, 
 
 /** The items a reply gives, in round order: one per round the reply titled with a usable title. */
 function itemsFrom(reply: string, starts: ReturnType<typeof roundCycles>): RoundTitleItem[] {
-  let parsed: { titles?: unknown } | null = null;
-  try { parsed = parseJsonRobust(reply) as { titles?: unknown } | null; } catch { /* an unparsable reply has no titles: the caller records the reply head with the failed attempt */ }
-  const list = Array.isArray(parsed?.titles) ? parsed.titles as { round?: unknown; title?: unknown }[] : [];
+  let parsed: { titles?: unknown } | unknown[] | null = null;
+  try { parsed = parseJsonRobust(reply) as { titles?: unknown } | unknown[] | null; } catch { /* an unparsable reply has no titles: the caller records the reply head with the failed attempt */ }
+  // The reply is asked as {"titles": [...]}, but the model also answers a bare top-level array of the same entries (3 of the 8 'no-usable-title' debates of t/2291 dry run 3, t/2396): both are read.
+  const raw = Array.isArray(parsed) ? parsed : (parsed as { titles?: unknown } | null)?.titles;
+  const list = Array.isArray(raw) ? raw as { round?: unknown; title?: unknown }[] : [];
   const items: RoundTitleItem[] = [];
   for (const start of starts) {
     const hit = list.find(x => x && typeof x === 'object' && Number(x.round) === start.round);
