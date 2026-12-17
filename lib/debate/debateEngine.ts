@@ -181,6 +181,7 @@ import { _rescoreSituations } from './debateEngine/adaptiveStaging.js';
 export { modelTierRank } from './debateEngine/modelResolution.js';
 export type { DebateConfig, DebateProgress, LifecycleStage } from './debateEngine/internals.js';
 import { initTalmudicCorpusFromConfig } from './talmudicReferences.js';
+import { allCampNodes } from './campAccessors.js';
 
 // ── Engine ────────────────────────────────────────────────
 
@@ -717,11 +718,7 @@ export class DebateEngine {
         const an = this.session.argument_network;
         if (an && an.nodes.length > 0) {
           const proposals: ReflectionProposal[] = [];
-          const allPovNodes = [
-            ...this.taxonomy.accelerationist.nodes,
-            ...this.taxonomy.safetyist.nodes,
-            ...this.taxonomy.skeptic.nodes,
-          ];
+          const allPovNodes = allCampNodes(this.taxonomy);
           const beliefs = new Map<string, PovNode>();
           const desires = new Map<string, PovNode>();
           const intentions = new Map<string, PovNode>();

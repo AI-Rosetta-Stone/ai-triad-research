@@ -30,13 +30,12 @@ import { loadProvisionalWeights } from '../phaseTransitions.js';
 import { cosineSimilarity } from '../../embeddings/similarity.js';
 import { computePreDebateFreshness, computeBdiEntropy, weightedSituationScore, PRE_DEBATE_WEIGHTS } from '../situationScoring.js';
 import { type Category, type PovNode } from '../taxonomyTypes.js';
+import { allCampNodes } from '../campAccessors.js';
 
 export function getNodeLabelMap(engine: DebateEngineInternals): Map<string, string> {
   if (engine._nodeLabelMap) return engine._nodeLabelMap;
   const m = new Map<string, string>();
-  for (const pov of [engine.taxonomy.accelerationist, engine.taxonomy.safetyist, engine.taxonomy.skeptic]) {
-    for (const n of pov.nodes) m.set(n.id, n.label);
-  }
+  for (const n of allCampNodes(engine.taxonomy)) m.set(n.id, n.label);
   for (const n of engine.taxonomy.situations?.nodes ?? []) m.set(n.id, n.label);
   engine._nodeLabelMap = m;
   return m;

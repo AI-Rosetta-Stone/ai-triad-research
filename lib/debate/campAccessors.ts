@@ -1,0 +1,54 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// Phase 2 B (t/1967, PA t/1967#7): the camps of a taxonomy, read through three small functions over the taxonomy ALONE. A caller never names a camp and never
+// assumes there are three: `TopicTaxonomy.camps` already holds the camps by key in the topic's declared order, and a legacy `LoadedTaxonomy` (the three named
+// fields the deprecated `loadTaxonomy` returns) is read in the order accelerationist, safetyist, skeptic, which is also the built-in topic's declared order,
+// so the same call gives the same nodes on both shapes. There is no context argument: a second argument that names the topic could disagree with the taxonomy.
+
+import type { PovNode } from './taxonomyTypes.js';
+import { ActionableError } from './errors.js';
+
+/** A camp's nodes, read-only. */
+type Camp<N> = { readonly nodes: readonly N[] };
+
+/**
+ * A taxonomy in either shape: a topic's (`camps` by key) or the legacy three named fields. Generic in the node type so a structural view (readonly arrays, a
+ * test double) reads the same way as the real one.
+ */
+export type CampSource<N = PovNode> =
+  | { readonly camps: Readonly<Record<string, Camp<N>>> }
+  | { readonly accelerationist?: Camp<N>; readonly safetyist?: Camp<N>; readonly skeptic?: Camp<N> };
+
+// The built-in topic's camp keys, in its declared order, for reading the legacy shape only. Removed with the legacy shape (t/1967, last slice).
+const LEGACY_ORDER = ['accelerationist', 'safetyist', 'skeptic'] as const;
+
+const hasCamps = <N>(t: CampSource<N>): t is { readonly camps: Readonly<Record<string, Camp<N>>> } => 'camps' in t && t.camps !== undefined && t.camps !== null;
+
+/** Each camp's key and selectable nodes, camps in declared order. A legacy field that is absent is not listed (a partial test double has fewer camps, never an error). */
+export function campEntries<N = PovNode>(taxonomy: CampSource<N>): { key: string; nodes: readonly N[] }[] {
+  if (hasCamps(taxonomy)) return Object.entries(taxonomy.camps).map(([key, camp]) => ({ key, nodes: camp.nodes }));
+  const legacy = taxonomy as Partial<Record<(typeof LEGACY_ORDER)[number], Camp<N>>>;
+  return LEGACY_ORDER.flatMap(key => {
+    const camp = legacy[key];
+    return camp ? [{ key, nodes: camp.nodes ?? [] }] : [];
+  });
+}
+
+/** Every camp's selectable nodes in one array, camps in declared order. */
+export function allCampNodes<N = PovNode>(taxonomy: CampSource<N>): N[] {
+  return campEntries(taxonomy).flatMap(c => [...c.nodes]);
+}
+
+/** One camp's selectable nodes. A key the taxonomy does not have is an ActionableError, never an empty list, so no caller silently reads an empty camp. */
+export function campNodes<N = PovNode>(taxonomy: CampSource<N>, key: string): readonly N[] {
+  const entries = campEntries(taxonomy);
+  const entry = entries.find(c => c.key === key);
+  if (entry) return entry.nodes;
+  throw new ActionableError({
+    goal: 'Read the nodes of one camp of a taxonomy',
+    problem: `the taxonomy has no camp "${key}" (it has: ${entries.map(c => c.key).join(', ') || 'none'})`,
+    location: 'campAccessors.campNodes',
+    nextSteps: ['Take the key from campEntries(taxonomy) or from the topic context, not from a literal'],
+  });
+}

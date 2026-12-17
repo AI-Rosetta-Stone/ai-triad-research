@@ -54,6 +54,7 @@ import { runProbingQuestions } from './probingQuestions.js';
 import { updateNarrativeSimilarity } from './narrativeVoicing.js';
 import { retrieveTalmudicReference, formatTalmudicSourceDirective, validateTalmudicReferenceResponse } from '../../talmudicReferences.js';
 import type { TalmudicReferenceSelection } from '../../types.js';
+import { allCampNodes } from '../../campAccessors.js';
 
 // ── Phase: Cross-respond round ─────────────────────────────
 
@@ -211,9 +212,7 @@ export async function runAdaptiveCrossRespond(engine: DebateEngineInternals): Pr
     for (const e of engine.session.transcript.slice(-6)) {
       for (const ref of e.taxonomy_refs) referencedIds.add(ref.node_id);
     }
-    const relevantNodeCount = Math.max(1, (engine.taxonomy.accelerationist?.nodes?.length ?? 0) +
-      (engine.taxonomy.safetyist?.nodes?.length ?? 0) +
-      (engine.taxonomy.skeptic?.nodes?.length ?? 0));
+    const relevantNodeCount = Math.max(1, allCampNodes(engine.taxonomy).length);
     const healthScore = computeDebateHealthScore(recentHealthSignals, turnCounts, referencedIds.size, relevantNodeCount);
 
     // Evaluate phase transition predicate

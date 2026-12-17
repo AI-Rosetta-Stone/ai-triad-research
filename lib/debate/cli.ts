@@ -31,6 +31,7 @@ import { recordLockHolder } from './lockHolder.js';
 import { tryWarmup as onnxTryWarmup } from '../embeddings/onnxEmbedding.js';
 import { preflightProvider } from './goldenPreflight.js';
 import { computeQualityScore } from './qualityScore.js';
+import { campEntries } from './campAccessors.js';
 
 // ── CLI Config schema ────────────────────────────────────
 
@@ -302,7 +303,7 @@ async function main(): Promise<void> {
   // Load taxonomy
   log('Loading taxonomy...');
   const taxonomy = loadTaxonomy(repoRoot);
-  log(`Loaded: ${taxonomy.accelerationist.nodes.length} acc, ${taxonomy.safetyist.nodes.length} saf, ${taxonomy.skeptic.nodes.length} skp, ${taxonomy.situations.nodes.length} sit nodes`);
+  log(`Loaded: ${campEntries(taxonomy).map(c => `${c.nodes.length} ${c.key}`).join(', ')}, ${taxonomy.situations.nodes.length} sit nodes`);
 
   // Load vocabulary for standardized term enforcement
   const vocab = loadVocabulary(repoRoot);

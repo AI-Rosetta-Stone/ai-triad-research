@@ -101,6 +101,8 @@ type LegacyCampKey = typeof LEGACY_CAMP_KEYS[number];
  * from it only through legacyTaxonomy, and only for a topic whose camps are the three the legacy shape holds.
  */
 export type TopicTaxonomy = Omit<LoadedTaxonomy, LegacyCampKey> & {
+  /** The id of the topic this taxonomy was loaded for (t/1967): a function that takes a taxonomy and a context can check they are the same topic. Not recorded by the load baseline. */
+  topicId: string;
   /** Selectable nodes (no superseded_by) of each camp, by camp key. */
   camps: Record<string, { nodes: PovNode[] }>;
 };
@@ -523,6 +525,7 @@ function assembleTaxonomy(ctx: TopicContext, files: TaxonomyFiles): TopicTaxonom
   const selectable = (key: string): { nodes: PovNode[] } => ({ nodes: (campFiles[key]?.nodes ?? []).filter(n => !n.superseded_by) });
   return {
     camps: Object.fromEntries(ctx.camps.map(c => [c.key, selectable(c.key)])),
+    topicId: ctx.id,
     situations: { nodes: (sit.nodes ?? []).filter(n => !n.superseded_by) },
     edges,
     allEdges,
