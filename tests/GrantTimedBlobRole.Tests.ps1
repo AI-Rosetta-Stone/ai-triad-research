@@ -66,7 +66,29 @@ Describe 'Grant-TimedBlobRole.ps1' {
             Test-GrantCapability -RoleName 'Storage Blob Data Reader' -AccountName a -ContainerName community | Should -BeTrue
         }
 
-        It 'a Contributor probe is NOT passed by a successful list (the 2026-12-17 refusal): without a token it fails' {
+        It 'a Contributor probe is NOT passed by a successful LIST (Quality p/49#34): list answers 0, the token call fails, result false' {
+            function Invoke-GrantAz {
+                param([string[]] $AzArgs)
+                if ($AzArgs[0] -eq 'storage') { return [pscustomobject]@{ ExitCode = 0; Out = @() } }   # a list would pass here
+                return [pscustomobject]@{ ExitCode = 1; Out = @() }                                      # get-access-token fails
+            }
+            Test-GrantCapability -RoleName 'Storage Blob Data Contributor' -AccountName a -ContainerName community | Should -BeFalse
+        }
+
+        It 'the Contributor probe needs PUT 201 and DELETE 202: a refused write (403), a failed delete (500) or any other status is not live' {
+            function Invoke-GrantAz { param([string[]] $AzArgs) [pscustomobject]@{ ExitCode = 0; Out = @('tok') } }
+            $script:codes = @(201, 202)
+            function Invoke-GrantHttp { param([string] $Uri, [string] $Method, [hashtable] $Headers, [string] $Body) $c = $script:codes[0]; $script:codes = @($script:codes | Select-Object -Skip 1); [pscustomobject]@{ StatusCode = $c } }
+            Test-GrantCapability -RoleName 'Storage Blob Data Contributor' -AccountName a -ContainerName community | Should -BeTrue
+            $script:codes = @(403, 202)
+            Test-GrantCapability -RoleName 'Storage Blob Data Contributor' -AccountName a -ContainerName community | Should -BeFalse
+            $script:codes = @(201, 500)
+            Test-GrantCapability -RoleName 'Storage Blob Data Contributor' -AccountName a -ContainerName community | Should -BeFalse
+            $script:codes = @(200, 202)
+            Test-GrantCapability -RoleName 'Storage Blob Data Contributor' -AccountName a -ContainerName community | Should -BeFalse
+        }
+
+        It 'a Contributor probe with no token fails (stub fails every az call)' {
             function Invoke-GrantAz { param([string[]] $AzArgs) [pscustomobject]@{ ExitCode = 1; Out = @() } }
             Test-GrantCapability -RoleName 'Storage Blob Data Contributor' -AccountName a -ContainerName community | Should -BeFalse
         }

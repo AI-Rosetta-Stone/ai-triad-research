@@ -44,6 +44,14 @@ function Invoke-GrantAz {
     return [pscustomobject]@{ ExitCode = $LASTEXITCODE; Out = @($out) }
 }
 
+# The second seam: the probe's one HTTP call, so the tests can exercise the status rule (PUT must answer 201, DELETE 202).
+function Invoke-GrantHttp {
+    param([string] $Uri, [string] $Method, [hashtable] $Headers, [string] $Body)
+    $args2 = @{ Uri = $Uri; Method = $Method; Headers = $Headers; SkipHttpErrorCheck = $true }
+    if ($Body) { $args2.Body = $Body }
+    return Invoke-WebRequest @args2
+}
+
 function Get-RowsAtScope {
     # Returns the number of assignments of THIS ROLE for the signed-in user AT the container scope, or $null when it cannot be read.
     # Counting by role matters: the sign-in holds a standing Reader on some staging containers (D-34), which must not keep the
@@ -81,9 +89,9 @@ function Test-GrantCapability {
     $headers = @{ Authorization = "Bearer $($t.Out[0])"; 'x-ms-version' = '2023-11-03' }
     $uri = "https://$AccountName.blob.core.windows.net/$ContainerName/_grantwin-probe/$([guid]::NewGuid()).txt"
     try {
-        $put = Invoke-WebRequest -Uri $uri -Method Put -Headers ($headers + @{ 'x-ms-blob-type' = 'BlockBlob' }) -Body 'probe' -SkipHttpErrorCheck
+        $put = Invoke-GrantHttp -Uri $uri -Method Put -Headers ($headers + @{ 'x-ms-blob-type' = 'BlockBlob' }) -Body 'probe'
         if ([int]$put.StatusCode -ne 201) { return $false }
-        $del = Invoke-WebRequest -Uri $uri -Method Delete -Headers $headers -SkipHttpErrorCheck
+        $del = Invoke-GrantHttp -Uri $uri -Method Delete -Headers $headers
         return ([int]$del.StatusCode -eq 202)
     }
     catch { return $false }
