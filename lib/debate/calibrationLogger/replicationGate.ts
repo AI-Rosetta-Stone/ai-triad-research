@@ -69,8 +69,16 @@ export interface MetricDistribution {
 }
 
 /** Result of gating one metric on one fixed config's replication set. */
+export const LEGACY_NOT_PINNED_NOTE = 'behaviour not pinned: legacy rows with no behaviour_revision are replications of an UNKNOWN instrument';
+
 export interface ReplicationGateResult {
   fixed_config_key: string;
+  /** t/2389 (Comp-Linguist p/191#35): 'legacy' when the key has no behaviour_revision, otherwise the plain 12 hex. */
+  revision: string;
+  /** False for a legacy key: the behaviour files these rows ran are not pinned. Any report quoting this result must say 'behaviour not pinned'. */
+  behaviour_pinned: boolean;
+  /** Present (LEGACY_NOT_PINNED_NOTE) exactly when behaviour_pinned is false. */
+  note?: string;
   /** Number of clean-tree replications of this fixed config. */
   replication_count: number;
   /** True iff replication_count ≥ REPLICATION_GATE_MIN_N — the trigger may fire. */
@@ -132,8 +140,11 @@ export function revisionCountsTowardN(revision: string | null | undefined): bool
 }
 
 /**
- * OPEN DECISION for Comp-Linguist (PR body): do legacy rows with NO behaviour_revision count toward n? They did before this change and still do (true = no change for them). Set to false for the
- * literal "only plain 12 hex" reading of the design: on the data repo's calibration logs that drops 6,442 of the 8,494 clean-tree rows (76%) from every count, so it is the deciding line.
+ * DECIDED by Comp-Linguist (p/191#35): legacy rows with NO behaviour_revision keep counting (true). They sit in their OWN population (the key's 5th segment is empty), never mixed with a plain-revision row,
+ * and dropping them would silence 76% of the data repo's clean-tree rows (6,442 of 8,494) and flip fire_permitted for configs, for no gain in correctness. The design's 'only plain 12 hex' meant 'never a
+ * dirty/nogit/unknown value', not 'drop legacy'.
+ * THIS IS A DOCUMENTED CONCESSION: a legacy row is a replication of an UNKNOWN instrument (nothing pins the behaviour files it ran), so counting it is weaker evidence than counting a plain-revision row.
+ * Every result for a legacy key says so (`behaviour_pinned: false`, `revision: 'legacy'`, and the note below); revisit this constant when legacy rows age out.
  */
 export const LEGACY_ABSENT_REVISION_COUNTS = true;
 
@@ -182,8 +193,13 @@ export function evaluateReplicationGate(
   metric: MetricSelector,
 ): ReplicationGateResult {
   const set = replicationSet(entries, key);
+  const revision = key.slice(key.lastIndexOf('|') + 1) || 'legacy';   // the key's 5th (last) segment is behaviour_revision; empty = a legacy row
+  const pinned = revision !== 'legacy';
   return {
     fixed_config_key: key,
+    revision,
+    behaviour_pinned: pinned,
+    ...(pinned ? {} : { note: LEGACY_NOT_PINNED_NOTE }),
     replication_count: set.length,
     fire_permitted: set.length >= REPLICATION_GATE_MIN_N,
     distribution: computeDistribution(set.map(metric)),

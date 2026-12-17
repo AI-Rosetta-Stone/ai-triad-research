@@ -30,6 +30,7 @@ import {
   replicationSet,
   revisionCountsTowardN,
   LEGACY_ABSENT_REVISION_COUNTS,
+  LEGACY_NOT_PINNED_NOTE,
   evaluateReplicationGate,
   replicationGateByConfig,
   type CalibrationDataPoint,
@@ -353,5 +354,30 @@ describe('behaviour_revision counts toward n only when plain (t/2389, Second Opi
     const src = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'calibrationLogger', 'replicationGate.ts'), 'utf8') as string;
     expect(src).toContain('A committed constant is not evidence by itself');
     expect(src).toContain('plain does NOT mean byte-identical to the commit');
+  });
+});
+
+describe('legacy rows are their own, flagged population (t/2389, Comp-Linguist p/191#35)', () => {
+  const PLAIN = 'abcdef012345';
+  it('the decision stands: legacy rows count (LEGACY_ABSENT_REVISION_COUNTS is true) and the comment calls it a documented concession for an UNKNOWN instrument', () => {
+    expect(LEGACY_ABSENT_REVISION_COUNTS).toBe(true);
+    const src = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'calibrationLogger', 'replicationGate.ts'), 'utf8');
+    expect(src).toContain('DOCUMENTED CONCESSION'); expect(src).toContain('UNKNOWN instrument'); expect(src).toContain('revisit this constant when legacy rows age out');
+  });
+  it('a legacy row and a plain-revision row with every other segment equal have DIFFERENT keys and never count toward the same one', () => {
+    const legacy = makeEntry({}); const plain = makeEntry({ behaviour_revision: PLAIN });
+    expect(fixedConfigKey(legacy)).not.toBe(fixedConfigKey(plain));
+    const entries = [legacy, legacy, plain, plain, plain];
+    expect(replicationSet(entries, fixedConfigKey(legacy))).toHaveLength(2);
+    expect(replicationSet(entries, fixedConfigKey(plain))).toHaveLength(3);
+    const by = replicationGateByConfig(entries, (dp) => dp.crux_addressed_ratio);
+    expect(by.map((r) => [r.revision, r.replication_count])).toEqual([[PLAIN, 3], ['legacy', 2]]);
+  });
+  it("a legacy key's result is flagged (revision 'legacy', behaviour_pinned false, the note); a plain key's result carries its hex, pinned true, and no note", () => {
+    const legacy = makeEntry({}); const plain = makeEntry({ behaviour_revision: PLAIN });
+    const l = evaluateReplicationGate([legacy], fixedConfigKey(legacy), (dp) => dp.crux_addressed_ratio);
+    expect(l).toMatchObject({ revision: 'legacy', behaviour_pinned: false, note: LEGACY_NOT_PINNED_NOTE }); expect(LEGACY_NOT_PINNED_NOTE).toMatch(/^behaviour not pinned/);
+    const p = evaluateReplicationGate([plain], fixedConfigKey(plain), (dp) => dp.crux_addressed_ratio);
+    expect(p).toMatchObject({ revision: PLAIN, behaviour_pinned: true }); expect('note' in p).toBe(false);
   });
 });
