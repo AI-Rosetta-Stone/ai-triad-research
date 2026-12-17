@@ -13,8 +13,8 @@
  *
  * `--shared-condition` turns the option on (off without it, the baseline arm). `--dry-run` captures the exact Phase 1 prompt of each debate with no call and prints its
  * size and worst-case cost; Phase 2 sends the transcript again, so it is estimated at the transcript size; Phase 3 depends on Phase 1's reply and is NOT estimated.
- * The spend of a live run is counted per call at its WORST case (the full prompt and all of the output budget at the registry price), before the call; the run stops
- * before a call that would pass `--cap-usd`.
+ * The spend of a live run is METERED (resynthesizeMeter.ts): the tokens each call used, from the provider, at the registry price; a call with no usable usage is counted at its WORST case with a WARN. The cap is checked against the metered total plus the worst case of the call about to be made, so the run stops
+ * The cap is checked against the metered total plus the worst case of the call about to be made, so the run stops before a call that could pass `--cap-usd`. Each synthesis file carries a `usage` array; `run-summary.<on|off>.json` and the final line carry the totals and the price source.
  */
 
 import fs from 'node:fs';
@@ -28,6 +28,7 @@ import { runSynthesisPhases, SYNTHESIS_TRANSCRIPT_WINDOW, type SynthesisInput } 
 import { buildSynthesisEvidenceBase } from '../synthesisEvidenceBase.js';
 import { formatRecentTranscript } from '../helpers.js';
 import { synthesisBudgetFor } from '../synthesisBudget.js';
+import { meterCall, totalsOf, priceSource, type CallUsage } from './resynthesizeMeter.js';
 import { resolveDataRoot } from '../taxonomyLoader.js';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -109,24 +110,35 @@ async function live(plan: Plan): Promise<void> {
   fs.mkdirSync(plan.outDir as string, { recursive: true });
   const registry = loadModelRegistry(REPO_ROOT);
   const { apiModelId, backend } = resolveModel(registry, plan.model);
-  let spent = 0, calls = 0;
+  const arm = plan.sharedCondition ? 'on' : 'off';
+  const all: CallUsage[] = [];          // every call of the run, for the run record and the cap
+  let worstCaseTotal = 0;              // what the worst-case counter alone would have said (kept beside the metered total)
+  const perDebate: Record<string, unknown>[] = [];
   for (const file of plan.files) {
     const warnings: string[] = [];
+    const usage: CallUsage[] = [];
     const input = inputOf(JSON.parse(fs.readFileSync(file, 'utf8')), plan.model, plan.sharedCondition);
     input.registry = registry;
-    const generate = async (prompt: string, _label: string, maxTokens?: number) => {
+    const generate = async (prompt: string, label: string, maxTokens?: number) => {
       const worst = estimateCost(registry, plan.model, { promptTokens: tokens(prompt.length), completionTokens: maxTokens ?? DEFAULT_OUTPUT_TOKENS }) ?? Number.POSITIVE_INFINITY;
-      if (spent + worst > plan.capUsd) stop(`the $${plan.capUsd} cap would be passed by the next call (spent $${spent.toFixed(4)}); no call is made`, ['Nothing further is spent in this run; the files written so far are kept']);
-      spent += worst; calls++; // worst case, counted before the call: a call that is sent and fails may still be billed
+      // The cap is checked against the METERED running total plus the worst case of the call about to be made, so the run cannot pass it.
+      const spent = totalsOf(all).spentUsd;
+      if (spent + worst > plan.capUsd) stop(`the $${plan.capUsd} cap would be passed by the next call (metered spend so far $${spent.toFixed(4)}, this call at worst $${worst.toFixed(4)}); no call is made`, ['Nothing further is spent in this run; the files written so far are kept']);
+      worstCaseTotal += worst;
       const res = await callProvider(fetch, backend, prompt, apiModelId, apiKey, { maxTokens, temperature: 0.3, jsonMode: true, timeoutMs: 180_000, requestedModelId: plan.model });
+      const used = meterCall(registry, plan.model, label, res, worst, m => warnings.push(m));
+      usage.push(used); all.push(used);
       return { text: res.text, stopReason: res.stopReason };
     };
     const result = await runSynthesisPhases(input, generate, undefined, (ctx, problem, next) => warnings.push(`${ctx}: ${problem} (${next})`));
-    const name = `${path.basename(file, '.json')}.synthesis.${plan.sharedCondition ? 'on' : 'off'}.json`;
-    fs.writeFileSync(path.join(plan.outDir as string, name), JSON.stringify({ debate_id: input.debateId, option: plan.sharedCondition ? 'on' : 'off', model: plan.model, data: result.data, warnings, raw_responses: result.rawResponses }, null, 2));
-    console.log(`wrote ${name} (${warnings.length} warnings)`);
+    const name = `${path.basename(file, '.json')}.synthesis.${arm}.json`;
+    fs.writeFileSync(path.join(plan.outDir as string, name), JSON.stringify({ debate_id: input.debateId, option: arm, model: plan.model, data: result.data, warnings, usage, usage_totals: totalsOf(usage), raw_responses: result.rawResponses }, null, 2));
+    perDebate.push({ file: name, ...totalsOf(usage) });
+    console.log(`wrote ${name} (${warnings.length} warnings, ${usage.length} calls)`);
   }
-  console.log(JSON.stringify({ debates: plan.files.length, modelCalls: calls, worstCaseSpendUsd: Number(spent.toFixed(4)), capUsd: plan.capUsd }));
+  const summary = { debates: plan.files.length, option: arm, model: plan.model, ...totalsOf(all), worstCaseSpendUsd: Number(worstCaseTotal.toFixed(4)), capUsd: plan.capUsd, priceSource: priceSource(registry, plan.model) };
+  fs.writeFileSync(path.join(plan.outDir as string, `run-summary.${arm}.json`), JSON.stringify({ ...summary, perDebate }, null, 2));
+  console.log(JSON.stringify(summary));
 }
 
 async function main(): Promise<void> {
