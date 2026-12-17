@@ -356,25 +356,28 @@ function ChatHeader({ activeChat, shareState, onShare, detailsOpen, onToggleDeta
         <span className="chat-header-mode-pill" title={CHAT_MODE_INFO[activeChat.mode].description}>
           {CHAT_MODE_INFO[activeChat.mode].label.toUpperCase()}
         </span>
-        <ExportButton chat={activeChat} />
-        {/* t/2490: below 768px the Session panel (Session ID and Copy) is closed; this opens it. Hidden at desktop width, where the panel is a fixed column. */}
-        <button
-          type="button"
-          className="btn btn-sm chat-details-btn"
-          aria-expanded={detailsOpen}
-          aria-controls={SESSION_PANEL_ID}
-          onClick={onToggleDetails}
-        >
-          Details
-        </button>
-        <button
-          className="btn btn-sm chat-share-btn"
-          onClick={onShare}
-          disabled={shareState !== 'idle'}
-          title="Submit this chat for community review"
-        >
-          {shareState === 'sharing' ? 'Sharing...' : 'Share'}
-        </button>
+        {/* t/2490 (Design p/53#106): the three actions wrap as one unit on a phone, so Share is never orphaned on its own line. */}
+        <div className="chat-header-actions">
+          <ExportButton chat={activeChat} />
+          {/* t/2490: below 768px the Session panel (Session ID and Copy) is closed; this opens it. Hidden at desktop width, where the panel is a fixed column. */}
+          <button
+            type="button"
+            className="btn btn-sm chat-details-btn"
+            aria-expanded={detailsOpen}
+            aria-controls={SESSION_PANEL_ID}
+            onClick={onToggleDetails}
+          >
+            Details
+          </button>
+          <button
+            className="btn btn-sm chat-share-btn"
+            onClick={onShare}
+            disabled={shareState !== 'idle'}
+            title="Submit this chat for community review"
+          >
+            {shareState === 'sharing' ? 'Sharing...' : 'Share'}
+          </button>
+        </div>
       </div>
     </div>
   );

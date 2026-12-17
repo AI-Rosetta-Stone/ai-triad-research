@@ -248,6 +248,11 @@
   flex-shrink: 0;
 }
 
+/* t/2490: transparent to layout on desktop (the actions stay in the header row's flow); a unit on a phone. */
+.chat-header-actions {
+  display: contents;
+}
+
 .chat-header-camp-chip {
   font-size: var(--text-sm);
   font-weight: 600;
@@ -286,6 +291,24 @@
     order: 2;
     flex-basis: 100%;
     flex-wrap: wrap;
+  }
+
+  /* Download, Details and Share on their own line under the avatar, name and mode badge, in one row with one gap. */
+  .chat-header-actions {
+    display: flex;
+    align-items: center;
+    flex-basis: 100%;
+    gap: var(--sp-2);
+  }
+
+  /* Phone touch minimum: all three actions are 44px tall, so the row's heights match. */
+  .chat-header-actions .chat-export-btn,
+  .chat-header-actions .chat-details-btn,
+  .chat-header-actions .chat-share-btn {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
   }
 }
 
