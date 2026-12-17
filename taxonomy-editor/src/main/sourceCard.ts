@@ -18,7 +18,7 @@ const UNAVAILABLE: SourceCardAnswer = { available: false };
 
 /** A doc id is one folder name: no separators, no dot names, no drive or control characters. Anything else is unknown, never a path. */
 function isSafeDocId(docId: unknown): docId is string {
-  return typeof docId === 'string' && docId !== '' && docId !== '.' && docId !== '..' && docId === path.basename(docId) && !/[\/:\u0000-\u001f]/.test(docId);
+  return typeof docId === 'string' && docId !== '' && docId !== '.' && docId !== '..' && docId === path.basename(docId) && !/[\\\/:\u0000-\u001f]/.test(docId);
 }
 
 /** The card of `docId` under `sourcesDir` (null = no sources folder), or `{ available: false }`. Never throws. */

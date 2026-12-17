@@ -45,8 +45,11 @@ describe('readSourceCard', () => {
     expect(readSourceCard(null, 'doc-1')).toEqual({ available: false });
   });
 
-  it.each(['../secret', '..', '.', '', 'a/b', 'a\b', 'C:evil', 'x\u0000y', 42, null, undefined])('answers available:false for the unsafe id %j without reading anything', (id) => {
+  it.each(['../secret', '..', '.', '', 'a/b', 'a\\b', '..\\x', 'C:evil', 'x\u0000y', 42, null, undefined])('answers available:false for the unsafe id %j without reading anything', (id) => {
+    // targets that EXIST where a path-joining reader would look, so only the id check can answer available:false
     put('secret', { title: 'No' });
+    put(path.join('a', 'b'), { title: 'Nested' });
+    tfs.mkdirSync(path.join(base, 'x'), { recursive: true }); tfs.writeFileSync(path.join(base, 'x', 'metadata.json'), '{"title":"Outside"}');
     expect(readSourceCard(src, id)).toEqual({ available: false });
   });
 
