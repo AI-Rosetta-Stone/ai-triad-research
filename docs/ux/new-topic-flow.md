@@ -1,5 +1,7 @@
 # New Topic flow, Topic Home, topic switcher and the unsourced mark
 
+**Last updated:** 2026-12-17  **Author:** Design
+
 Status: UX spec, draft 4 (t/1990, phase 5 of t/1947). Author: Design. Input: `docs/design/FS-new-topic-flow.md` (draft 7). Direction approved by the PI (D-142). D-143 and D-148 (b): the mark is on everywhere for the AI topic at build time. D-147 (a): the mark has two levels, `No source` and `Cited, not yet evidenced` (section 8). Nothing here is built until phases 1 to 4 land.
 
 Mockups (static HTML in `docs/ux/mocks/new-topic/`, PNGs on t/1990): 01 switcher, 02 New topic dialog, 03 step 1, 04 step 3 with the teaching view, 05 step 4 review, 06 Topic Home of a new topic, 07 Topic Home of the AI topic (light and dark), 08 the two-level mark in a list and detail (light and dark), 09 the 175 nodes in two levels, 13 the hosted reader's view of the mark, 14 the page `What this mark means`, 15 the stage 7 camp review, 10 the palette, 11 states, 12 phone.
