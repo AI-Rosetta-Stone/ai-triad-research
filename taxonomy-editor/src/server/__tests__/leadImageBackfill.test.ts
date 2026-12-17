@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { parseArgs, COMMAND_SPECS, isItem, keepImageFile } from '../storage/leadImageBackfillCli.js';
 import {
-  classify, applyLeadImage, onlyLeadImageAdded, dryRun, apply, summaryLines, communityIdOfKey, uploadOrAcceptOrphan, meteredGenerate, deleteImageIfPlanned, denyImagesByHash, parseDenyHashes, parseQueryOverrides,
+  classify, applyLeadImage, onlyLeadImageAdded, dryRun, apply, summaryLines, communityIdOfKey, uploadOrAcceptOrphan, meteredGenerate, deleteImageIfPlanned, denyImagesByHash, parseDenyHashes, parseQueryOverrides, pickWithOverride,
   type PickOutcome, type ImagePlan,
 } from '../storage/leadImageBackfill.js';
 import { BackupDir, rollback, sha256, sha256Bytes, planHashOf, writeFrozenRecord, assertNoAiSpend, aiSpendLine, assertGoRef } from '../storage/dataMutationCore.js';
@@ -579,5 +579,22 @@ describe('--deny-image (TL p/50#456): a refused image is skipped and the pick ta
     expect(seen).toEqual([`b2:${sha256(KEY('b2'))}`]);
     expect(p.entries.map(e => e.communityId)).toEqual(['b2']);
     expect(p.skipCounts.not_selected).toBe(store.files.size - 1);
+  });
+
+  it('an override key that matches no stored debate stops the run instead of giving an empty plan (Quality, #7770)', async () => {
+    await expect(plan({}, { onlyKeys: new Set([sha256(KEY('b2')), sha256('community/debates/debate-nope.json')]) })).rejects.toThrow(/match no debate/);
+    await expect(plan({}, { onlyKeys: new Set([sha256(KEY('b2'))]) })).resolves.toBeDefined();
+  });
+
+  it('pickWithOverride searches ONLY the reviewed phrase: the search URL carries its words, never the title\'s, and exactly one search is made (Quality, #7770)', async () => {
+    const urls: string[] = [];
+    const fetch = async (url: string) => { urls.push(url); return { ok: false as const, reason: 'down' }; };
+    const out = await pickWithOverride(fetch as never, { debateId: 'x1', title: 'Nonconsensual deepfakes' }, 'theatre mask');
+    expect(out.lead_image).toBeUndefined();
+    expect(urls.length).toBe(1);
+    const q = decodeURIComponent(urls[0]!).toLowerCase();
+    expect(q).toContain('theatre');
+    expect(q).toContain('mask');
+    expect(q).not.toContain('deepfakes');
   });
 });
