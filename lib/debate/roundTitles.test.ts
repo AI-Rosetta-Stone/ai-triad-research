@@ -6,6 +6,7 @@ import {
   ROUND_TITLES_MAX_COST_USD, ROUND_TITLES_USAGE_ID, cleanRoundTitle, estimateRoundTitlesCost, roundDigests, roundTitlesDue, roundTitlesInput,
   roundTitlesTokenEstimate, runRoundTitles, type RoundTitleEntry, type RoundTitlesInput,
 } from './roundTitles.js';
+import { roundTitlesPrompt } from './prompts/roundTitles.js';
 
 const PRICE = { inputPer1M: 0.3, outputPer1M: 2.5 };
 const NOW = new Date('2026-12-16T01:02:03.000Z');
@@ -71,10 +72,26 @@ describe('cleanRoundTitle', () => {
   it.each([
     [42], [null], [''], ['ab'], ['**Bold** title'], ['See https://x.example/a'], ['<b>x</b> title'], ['Speed versus'], ['Cost of delay for'],
   ])('refuses %j', raw => { expect(cleanRoundTitle(raw)).toBeNull(); });
-  it('cuts an over-long title to a whole phrase of at most 60 characters', () => {
-    const t = cleanRoundTitle('Whether a national regulator can tell a dangerous model from a useful one before release');
-    expect(t).not.toBeNull();
-    expect(t!.length).toBeLessThanOrEqual(60);
+  it('drops an over-long title instead of cutting it (a cut can leave a dangling phrase, t/2396)', () => {
+    expect(cleanRoundTitle('Whether a national regulator can tell a dangerous model from a useful one before release')).toBeNull();
+    expect(cleanRoundTitle('y'.repeat(48))).not.toBeNull();
+    expect(cleanRoundTitle('y'.repeat(49))).toBeNull();
+    // the dangling titles of t/2291 dry run 3 were 54 to 58 characters: all dropped now
+    expect(cleanRoundTitle('Why the audit of upstream models fails for unpredictable')).toBeNull();
+  });
+  it('reads a reply that is a bare top-level array as well as {"titles": [...]} (3 of the 8 failures of dry run 3, t/2396)', async () => {
+    const arr = JSON.stringify([{ round: 1, title: 'Early lever or lost lead' }, { round: 2, title: 'Testing models, not labs' }]);
+    const r = await runRoundTitles(input({ generate: async () => arr }));
+    expect(r.round_titles?.items.map(i => i.title)).toEqual(['Early lever or lost lead', 'Testing models, not labs']);
+    expect(r.round_titles_attempt.outcome).toBe('stored');
+  });
+  it('the prompt asks for at most 45 characters, sentence case, and a phrase that is finished', () => {
+    const p = roundTitlesPrompt('T', [{ round: 1, lines: ['A: x'] }]);
+    expect(p).toContain('at most 45 characters');
+    expect(p).toContain('sentence case');
+    expect(p).toContain('never stop in the middle');
+    expect(p).toContain('"Who audits the auditors?" is a finished title');
+    expect(p).toContain("from the debate's topic");
   });
 });
 
@@ -110,6 +127,15 @@ describe('runRoundTitles', () => {
     const r = await runRoundTitles(input({ generate: async () => reply([{ round: 1, title: 'Early lever or lost lead' }, { round: 2, title: 'https://x.example' }]) }));
     expect(r.round_titles?.items.map(i => i.round)).toEqual([1]);
     expect(r.round_titles_attempt.outcome).toBe('stored');
+  });
+  it('WARNs with the count of rounds that lost their title, and only then (a hidden prompt regression, CL p/183#280)', async () => {
+    const warn = vi.fn();
+    await runRoundTitles(input({ warn, generate: async () => reply([{ round: 1, title: 'Early lever or lost lead' }, { round: 2, title: 'x'.repeat(70) }]) }));
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][1])).toContain('1 of 2 rounds have no usable title');
+    const quiet = vi.fn();
+    await runRoundTitles(input({ warn: quiet }));
+    expect(quiet).not.toHaveBeenCalled();
   });
   it('no resolved model is disabled, with one WARN and no call: no other model is used', async () => {
     const gen = vi.fn(); const warn = vi.fn();

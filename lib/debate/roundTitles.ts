@@ -16,7 +16,7 @@
 
 import { roundCycles, type RoundEntry } from './roundCycles.js';
 import { roundTitlesPrompt, type RoundDigest } from './prompts/roundTitles.js';
-import { cutTitle, endsOnConnective } from './debateTitle.js';
+import { endsOnConnective } from './debateTitle.js';
 import { parseJsonRobust } from './helpers.js';
 import { redactFieldValue } from '../flight-recorder/redact.js';
 
@@ -48,8 +48,8 @@ export interface RoundTitlesAttempt {
 export const ROUND_TITLES_MAX_COST_USD = 0.01;
 /** The call's own limit; past it the attempt is 'failed' ('timeout'). */
 export const ROUND_TITLES_TIMEOUT_MS = 30_000;
-/** A round title is cut to this many characters (the prompt asks for 55). */
-export const ROUND_TITLE_MAX_CHARS = 60;
+/** A round title over this many characters is dropped, not cut. The prompt ASKS for 45; the cap is 48 because the v2 measurement (t/2396: 23 rounds, the model wrote up to 50) loses 8.7% of rounds at 48 against 21.7% at 45, and TL's rule is the smallest cap that loses 10% or fewer. The dangling titles of dry run 3 were 54 to 58 characters. */
+export const ROUND_TITLE_MAX_CHARS = 48;
 /** The words of each statement that go to the model. */
 export const ROUND_DIGEST_STATEMENT_CHARS = 280;
 
@@ -103,12 +103,13 @@ export function roundTitlesDue(session: { transcript: readonly { type: string }[
 
 const PLAIN_PROBLEM = /<[^>]*>|[`*\r\n]|\bhttps?:\/\/|\bwww\./i;
 
-/** A reply title made fit to store: trimmed, cut to a whole phrase, plain. null when nothing usable is left. */
+/** A reply title made fit to store: trimmed, plain, within the cap. null when nothing usable is left (an over-long title is dropped, never cut). */
 export function cleanRoundTitle(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   let t = raw.replace(/\s+/g, ' ').trim().replace(/^["'“‘]+|["'”’]+$/g, '').replace(/^round\s+\d+\s*[:.\-–—]\s*/i, '').replace(/\.$/, '').trim();
   if (PLAIN_PROBLEM.test(t)) return null;
-  if (t.length > ROUND_TITLE_MAX_CHARS) t = cutTitle(t);
+  // A cut at the cap can leave a dangling phrase no word list can tell from a noun ('against open-ended', 'for Financial'): an over-long title is dropped, and the round shows none (t/2396).
+  if (t.length > ROUND_TITLE_MAX_CHARS) return null;
   if (t.length < 3 || endsOnConnective(t)) return null;
   return t;
 }
@@ -135,9 +136,11 @@ export function estimateRoundTitlesCost(promptChars: number, maxTokens: number, 
 
 /** The items a reply gives, in round order: one per round the reply titled with a usable title. */
 function itemsFrom(reply: string, starts: ReturnType<typeof roundCycles>): RoundTitleItem[] {
-  let parsed: { titles?: unknown } | null = null;
-  try { parsed = parseJsonRobust(reply) as { titles?: unknown } | null; } catch { /* an unparsable reply has no titles: the caller records the reply head with the failed attempt */ }
-  const list = Array.isArray(parsed?.titles) ? parsed.titles as { round?: unknown; title?: unknown }[] : [];
+  let parsed: { titles?: unknown } | unknown[] | null = null;
+  try { parsed = parseJsonRobust(reply) as { titles?: unknown } | unknown[] | null; } catch { /* an unparsable reply has no titles: the caller records the reply head with the failed attempt */ }
+  // The reply is asked as {"titles": [...]}, but the model also answers a bare top-level array of the same entries (3 of the 8 'no-usable-title' debates of t/2291 dry run 3, t/2396): both are read.
+  const raw = Array.isArray(parsed) ? parsed : (parsed as { titles?: unknown } | null)?.titles;
+  const list = Array.isArray(raw) ? raw as { round?: unknown; title?: unknown }[] : [];
   const items: RoundTitleItem[] = [];
   for (const start of starts) {
     const hit = list.find(x => x && typeof x === 'object' && Number(x.round) === start.round);
@@ -209,6 +212,10 @@ export async function runRoundTitles(rawInput: RoundTitlesInput): Promise<RoundT
   if (items.length === 0) {
     input.warn('Round titles', new Error(`no usable title in the reply (head: ${text.slice(0, 200)})`), 'failed: the debate keeps its plain round headings');
     return attempt('failed', 'no-usable-title');
+  }
+  // A round that lost its title (dropped as over the cap, markup, a dangling end, or absent from the reply) shows its plain heading; counted at WARN so a prompt regression cannot hide there (Comp-Linguist p/183#280).
+  if (items.length < starts.length) {
+    input.warn('Round titles', new Error(`${starts.length - items.length} of ${starts.length} rounds have no usable title`), 'stored: those rounds keep their plain headings');
   }
   return { round_titles: { model: model as string, generated_at: at, items }, round_titles_attempt: { at, outcome: 'stored' } };
 }
