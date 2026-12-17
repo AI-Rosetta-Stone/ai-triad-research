@@ -9,6 +9,9 @@
 
 const DIGEST = /@sha256:[0-9a-f]{64}\b/;
 export const isDigestPinned = (ref) => DIGEST.test(String(ref));
+// t/2381 P2: the ci-image-sources action pulls the buildkit image BY DIGEST from .github/ci/image-sources.json and outputs the ref it pulled; a workflow that passes that output on is pinned.
+const ACTION_OUTPUT = /^\$\{\{\s*steps\.[A-Za-z0-9_-]+\.outputs\.buildkit-image\s*\}\}$/;
+export const isPinnedRef = (ref) => isDigestPinned(ref) || ACTION_OUTPUT.test(String(ref));
 
 const clean = (s) => String(s).trim().replace(/^["']+|["';,]+$/g, '').replace(/[;&|)]+$/, '');
 
@@ -24,7 +27,7 @@ export function findPullSites(file, source) {
   if (!isDockerfile && !isWorkflow) return [];
   const sites = [];
   const stages = new Set();
-  const add = (kind, i, ref, text) => sites.push({ file: norm, line: i + 1, kind, ref, text, pinned: isDigestPinned(ref) });
+  const add = (kind, i, ref, text) => sites.push({ file: norm, line: i + 1, kind, ref, text, pinned: isPinnedRef(ref) });
   String(source).replace(/\r\n/g, '\n').split('\n').forEach((raw, i) => {
     const text = raw.trim();
     if (!text) return;
@@ -47,7 +50,7 @@ export function findPullSites(file, source) {
       if (arg) add('docker-pull', i, clean(arg), text);
       return;
     }
-    const drv = /\bdriver-opts:\s*(?:\S*\s+)?image=(\S+)/.exec(text) ?? /^image=(\S+)\s*$/.exec(text);
+    const drv = /\bdriver-opts:\s*(?:\S*\s+)?image=(\$\{\{[^}]*\}\}|\S+)/.exec(text) ?? /^image=(\$\{\{[^}]*\}\}|\S+)\s*$/.exec(text);
     if (drv) { add('driver-opts', i, clean(drv[1]), text); return; }
     const dk = /\buses:\s*['"]?docker:\/\/(\S+?)['"]?\s*$/.exec(text);
     if (dk) { add('docker-uses', i, clean(dk[1]), text); return; }
