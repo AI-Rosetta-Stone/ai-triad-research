@@ -154,3 +154,9 @@
   padding: 0.25rem 0.5rem;
   box-sizing: border-box;
 }
+
+/* t/2452 (Design on #7808): the rail's children stretch (the labelled buttons fill it), so the icon-only foot buttons (36px wide: Chat history, account, settings, ...) and their wrappers
+   are centred explicitly; before the rail stretched they were centred by align-items. */
+.toolbar-bottom > :not(.toolbar-icon-labelled) {
+  align-self: center;
+}

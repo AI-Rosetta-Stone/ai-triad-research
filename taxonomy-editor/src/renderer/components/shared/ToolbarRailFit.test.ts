@@ -46,6 +46,10 @@ describe('rail label fit (t/971, t/2452)', () => {
     expect(shortWindow).not.toMatch(/\.toolbar-nav-label\s*\{[^}]*display:\s*none/);
   });
 
+  it('the icon-only foot buttons stay centred in the rail (the rail stretches its children, so they centre themselves)', () => {
+    expect(toolbarCss).toMatch(/\.toolbar-bottom > :not\(\.toolbar-icon-labelled\) \{\s*align-self: center/);
+  });
+
   it("the labelled foot buttons (Advanced / Help) fill the rail too: the 36px of .toolbar-icon clipped 'Advanced'", () => {
     expect(toolbarCss).toMatch(/\.toolbar \.toolbar-icon\.toolbar-icon-labelled\s*\{[^}]*width:\s*auto[^}]*min-width:\s*3\.75rem/);
   });
