@@ -58,7 +58,7 @@ describe('Plan tab anchors (t/2448)', () => {
 });
 
 describe('Plan tab anchors open inline (t/2449)', () => {
-  it('clicking opens the node right after its anchor row, with aria-expanded/controls and the node id as the first line; clicking again closes', () => {
+  it('clicking opens the node right after its anchor row, with aria-expanded/controls; clicking again closes', () => {
     const { container } = mount();
     const btn = anchors()[0];
     expect(btn.getAttribute('aria-expanded')).toBe('false');
@@ -67,7 +67,6 @@ describe('Plan tab anchors open inline (t/2449)', () => {
     expect(btn.getAttribute('aria-expanded')).toBe('true');
     const region = container.querySelector('.node-anchor-block')!;
     expect(btn.getAttribute('aria-controls')).toBe(region.id);
-    expect(region.firstElementChild?.textContent).toBe('Node ID: saf-beliefs-012');
     expect(btn.parentElement!.contains(region)).toBe(true); // inside the clicked anchor's own row, not a lower section
     expect(screen.getAllByTestId('detail')).toHaveLength(1);
     fireEvent.click(btn);

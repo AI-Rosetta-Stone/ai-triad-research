@@ -27,12 +27,7 @@
   margin: 4px 0 6px;
   padding: 6px 8px;
   border-left: 2px solid var(--border-color);
-}
-
-.node-anchor-block-id {
-  font-family: monospace;
-  font-size: var(--text-2xs);
-  color: var(--text-muted);
-  margin-bottom: 4px;
-  user-select: all;
+  /* The block sits inside rows that colour their text (the Brief grounding list is link-blue); the card keeps its own colours. */
+  color: var(--text-primary);
+  font-weight: normal;
 }

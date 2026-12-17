@@ -34,12 +34,11 @@ describe('Brief tab grounding anchors', () => {
     expect(container.textContent).not.toContain('saf-beliefs-012');
   });
 
-  it('opens inline in its own row (with the id first), one open across the whole tab, and a node cited in two rows opens only once', () => {
+  it('opens inline in its own row, one open across the whole tab, and a node cited in two rows opens only once', () => {
     const { container } = mount(wp);
     const [a, b, c] = anchors();
     fireEvent.click(a);
     const block = container.querySelector('.node-anchor-block')!;
-    expect(block.firstElementChild?.textContent).toBe('Node ID: saf-beliefs-012');
     expect(a.closest('li')!.contains(block)).toBe(true);
     expect(a.getAttribute('aria-expanded')).toBe('true');
     fireEvent.click(c); // same node, other section
@@ -78,5 +77,14 @@ describe('Brief tab old-schema Relevant Taxonomy Nodes table', () => {
     fireEvent.click(b);
     expect(container.querySelectorAll('.node-anchor-block')).toHaveLength(1);
     expect(a.getAttribute('aria-expanded')).toBe('false');
+  });
+});
+
+describe('node anchor block colours', () => {
+  it('the block resets the colour a coloured row would pass down (Brief grounding rows are link-blue)', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const css = readFileSync(join(__dirname, 'NodeAnchorRow.css'), 'utf-8');
+    expect(css).toMatch(/\.node-anchor-block \{[^}]*color:\s*var\(--text-primary\)/);
   });
 });

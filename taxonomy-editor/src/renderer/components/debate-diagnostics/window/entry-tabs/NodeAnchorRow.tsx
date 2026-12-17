@@ -99,7 +99,6 @@ export function NodeAnchorBlock({ a, taxNodeMap, allEdges }: { a: NodeAnchorStat
       className="node-anchor-block"
       onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }}
     >
-      <div className="node-anchor-block-id">Node ID: {a.nodeId}</div>
       <TaxonomyRefDetail
         nodeId={a.nodeId}
         node={taxNodeMap.get(a.nodeId) as TaxRefNode | undefined}
