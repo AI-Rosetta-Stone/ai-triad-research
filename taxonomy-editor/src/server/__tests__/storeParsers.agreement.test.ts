@@ -91,6 +91,12 @@ describe('parseProxyTiers agrees with the proxy-tiers loader', () => {
   }
 });
 
+it('parseProxyTiers: a non-array `users` is accepted as the loader accepts it, and counted as 0 entries (documented)', async () => {
+  const { parseProxyTiers } = await import('../ai/proxyTiers.js');
+  expect(parseProxyTiers('{"users":"abc"}')).toEqual({ ok: true, entries: 0 });
+  expect(parseProxyTiers('{"users":[{"name":"a"},{"name":"b"},{"name":"c"}]}')).toEqual({ ok: true, entries: 3 });
+});
+
 describe('parseRoleRecords agrees with loadRoleRecords', () => {
   const TOPICS = ['ai-policy', 'climate'];
   const rec = (person: string, topic: string, role: string) => ({ person, topic, role });
@@ -137,6 +143,13 @@ describe('parseRoleRecords agrees with loadRoleRecords', () => {
     expect(loadRoleRecords({ stateRoot, topicIds: TOPICS, tierNames: ['gold'] }).records).toHaveLength(1);
     expect(parseRoleRecords(text, { topicIds: TOPICS, tierNames: ['gold'] })).toEqual({ ok: true, entries: 1, topicChecked: true });
     expect(parseRoleRecords(text, { topicIds: TOPICS })).toEqual({ ok: true, entries: 0, topicChecked: true });
+  });
+
+  it('a text of exactly the byte cap is read, one byte more is refused (the loader\'s cap)', async () => {
+    const { parseRoleRecords, ROLE_RECORDS_MAX_BYTES } = await import('../roleRecords.js');
+    const at = file([]).padEnd(ROLE_RECORDS_MAX_BYTES, ' ');
+    expect(parseRoleRecords(at)).toEqual({ ok: true, entries: 0, topicChecked: false });
+    expect(parseRoleRecords(`${at} `)).toEqual({ ok: false, code: 'too-large' });
   });
 
   it('a text whose bytes are over the cap is refused even when its character count is under it', async () => {
