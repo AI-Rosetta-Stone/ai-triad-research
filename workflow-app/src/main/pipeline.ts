@@ -46,7 +46,6 @@ export function campOptions(topic: TopicContext): { key: string; label: string }
 function summarizeWrites(topic: TopicContext): string[] {
   return [
     'summaries',
-    'qbaf-conflicts', // one analysis per summarized doc (Invoke-QbafConflictAnalysis)
     'calibration/core/extraction-metrics.jsonl',
     `${topic.taxonomyDir}/policy_actions.json`, // Update-PolicyRegistry -Fix
     ...povFiles(topic), // when unassigned policy actions get new policy_ids
@@ -84,7 +83,7 @@ export function getPipelineSteps(topic: TopicContext): StepDefinition[] {
     phase: 'Summarize',
     canSkip: true,
     requiresConfig: false,
-    writes: ['qbaf-conflicts'],
+    writes: [], // D-206 (t/2535): ingest no longer writes qbaf-conflicts
   },
   {
     id: 'health',

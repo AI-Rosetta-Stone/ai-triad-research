@@ -40,7 +40,7 @@ describe('the pipeline reads its taxonomy files from the topic context (t/2196)'
 
   it('AI pack: every step writes what it wrote before', () => {
     const w = (id: string) => getPipelineSteps(BUILTIN_AI_CONTEXT).find(s => s.id === id)!.writes;
-    expect(w('import')).toEqual(['.summarise-queue.json', 'summaries', 'qbaf-conflicts', 'calibration/core/extraction-metrics.jsonl', 'taxonomy/Origin/policy_actions.json', ...AI_FILES]);
+    expect(w('import')).toEqual(['.summarise-queue.json', 'summaries', 'calibration/core/extraction-metrics.jsonl', 'taxonomy/Origin/policy_actions.json', ...AI_FILES]);
     expect(w('steelman')).toEqual(AI_FILES.slice(0, 3));
     expect(w('embeddings')).toEqual(['taxonomy/Origin/embeddings.json']);
     expect(w('edges')).toEqual(['taxonomy/Origin/edges.json', 'taxonomy/Origin/edge_discovery_log.json']);
