@@ -678,13 +678,17 @@ resource blobService 'Microsoft.Storage/storageAccounts/blobServices@2023-05-01'
   }
 }
 
-// ── Blob service diagnostics: writes and deletes only (PI D-98, t/1748) ──
+// ── Blob service diagnostics: reads, writes and deletes (PI D-98 t/1748; reads added by PI D-190, t/2244) ──
 // Why: on 2026-12-09 the writer of 14 blob rewrites could not be read from storage, because the
-// account had no diagnostic setting (t/1744). This logs StorageWrite and StorageDelete to the
+// account had no diagnostic setting (t/1744). This logs StorageRead, StorageWrite and StorageDelete to the
 // workspace's StorageBlobLogs table (operation, auth type, requester object id, caller IP, user
-// agent). StorageRead is declared DISABLED on purpose: reads are most of the volume and cost, and
-// the PI accepted writes and deletes only. Diagnostic settings are written whole, so the disabled
-// entry keeps an apply from turning reads on. No key, SAS or secret is part of this setting; the
+// agent). StorageRead was declared disabled under D-98 (cost); the t/2244 grant overrun showed that
+// without it a read cannot be shown either way, and the PI decided D-190 (a): reads on for the BLOB
+// service only (never Azure Files), estimated at about $0.4 a month (t/2244#35; week-1 ingestion is
+// measured and reported there). Diagnostic settings are written whole, so every category is declared
+// explicitly. The setting's NAME keeps 'write-delete' so the existing setting is updated in place: a
+// new name would leave the old one running beside it and log every write twice
+// (tests/BicepBlobDiagnostics.Tests.ps1). No key, SAS or secret is part of this setting; the
 // destination is the workspace resource id. Metrics are not sent (none are live today).
 resource blobDiagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
   scope: blobService
@@ -693,7 +697,7 @@ resource blobDiagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-previ
     workspaceId: logAnalytics.id
     logAnalyticsDestinationType: 'Dedicated'
     logs: [
-      { category: 'StorageRead', enabled: false }
+      { category: 'StorageRead', enabled: true }
       { category: 'StorageWrite', enabled: true }
       { category: 'StorageDelete', enabled: true }
     ]
