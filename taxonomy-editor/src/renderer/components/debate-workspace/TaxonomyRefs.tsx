@@ -233,7 +233,7 @@ function ArgumentStructureBox({ wp }: {
           {s.taxonomy_anchor && (
             <div className="taxrefs-mt-2">
               <span className="taxrefs-anchor-label">Anchor: </span>
-              <NodePopupButton nodeId={s.taxonomy_anchor} className="taxrefs-anchor-btn" title="Show this POV node's details" />
+              <NodePopupButton nodeId={s.taxonomy_anchor} className="taxrefs-anchor-btn" />
             </div>
           )}
         </div>
