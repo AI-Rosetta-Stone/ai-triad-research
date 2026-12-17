@@ -12,7 +12,7 @@ import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { withMutant } from './safe-mutant-write.mjs';
-import { journalDirOf, recordMutant, clearMutant, recoverMutants, sha256, JOURNAL_DIR_NAME } from './mutant-journal.mjs';
+import { journalDirOf, recordMutant, clearMutant, recoverMutants, sha256, pidAlive, JOURNAL_DIR_NAME } from './mutant-journal.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const made = [];
@@ -148,4 +148,42 @@ test('journalDirOf: a git dir gives <gitdir>/aitriad-mutant-journal; git failing
 test('clearMutant is idempotent', () => {
   const t = tree(); const id = recordMutant(t.jdir, { real: '/x', original: Buffer.from('a'), mutant: Buffer.from('b') });
   clearMutant(t.jdir, id); clearMutant(t.jdir, id); assert.deepEqual(fs.readdirSync(t.jdir), []);
+});
+
+test('exact names and arguments: the journal folder name, the git command, and an id that sorts by time', () => {
+  assert.equal(JOURNAL_DIR_NAME, 'aitriad-mutant-journal');
+  let seen = null;
+  journalDirOf('/w', { run: (cmd, args, o) => { seen = { cmd, args, o }; return { status: 0, stdout: '/g\n' }; } });
+  assert.deepEqual(seen.args, ['-C', '/w', 'rev-parse', '--absolute-git-dir']); assert.equal(seen.cmd, 'git'); assert.equal(seen.o.encoding, 'utf8');
+  const t = tree(); const id = recordMutant(t.jdir, { real: '/x', original: null, mutant: Buffer.from('b'), pid: 77, now: () => 1234567 });
+  assert.match(id, /^1234567-77-[0-9a-f]{8}$/); assert.equal(fs.existsSync(path.join(t.jdir, `${id}.orig`)), false, 'no copy for a file that did not exist');
+  const e = JSON.parse(fs.readFileSync(path.join(t.jdir, `${id}.json`), 'utf8')); assert.equal(e.originalSha256, null); assert.equal(e.originalCopy, null); assert.equal(e.startedAt, new Date(1234567).toISOString());
+});
+test('pidAlive: this process is alive, an impossible pid is not, and EPERM counts as alive (a process of another user)', () => {
+  assert.equal(pidAlive(process.pid), true); assert.equal(pidAlive(2 ** 22 + 12345), false);
+  const real = process.kill; process.kill = () => { const e = new Error('perm'); e.code = 'EPERM'; throw e; };
+  try { assert.equal(pidAlive(1), true); } finally { process.kill = real; }
+});
+test('recovery errors that are not "missing" are thrown, never swallowed: an unreadable journal folder, and a target that cannot be read', () => {
+  const t = tree(); fs.writeFileSync(t.jdir, 'a file where the folder should be');
+  assert.throws(() => recoverMutants(t.jdir, t.root, { warn() {}, alive: gone }), (e) => e.code === 'ENOTDIR' || e.code === 'EEXIST' || e.code === 'ENOENT' || /ENOTDIR/.test(String(e)));
+  const u = tree(); killedRun(u); fs.rmSync(u.file, { force: true }); fs.mkdirSync(u.file);   // a DIRECTORY where the file was: reading it is EISDIR, not ENOENT
+  assert.throws(() => recoverMutants(u.jdir, fs.realpathSync.native(u.root), { warn() {}, alive: gone }), (e) => e.code === 'EISDIR');
+});
+test('the file was DELETED since the kill (missing now): not the original and not the mutant, so it is not touched and the entry stays, with the WARN', () => {
+  const t = tree(); killedRun(t); fs.rmSync(t.file);
+  const r = recoverMutants(t.jdir, fs.realpathSync.native(t.root), { warn: (l) => t.warns.push(l), alive: gone });
+  assert.deepEqual(r.map((x) => x.action), ['edited']); assert.equal(fs.existsSync(t.file), false); assert.equal(entries(t.jdir).length, 1);
+});
+test('the WARN texts say what, where and who, word for word', () => {
+  const t = tree(); const k = killedRun(t, { pid: 4321 });
+  const e = JSON.parse(fs.readFileSync(path.join(t.jdir, `${k.id}.json`), 'utf8'));
+  recoverMutants(t.jdir, fs.realpathSync.native(t.root), { warn: (l) => t.warns.push(l), alive: gone });
+  assert.equal(t.warns[0], `WARN: mutant-journal: a killed mutation run (pid 4321, started ${e.startedAt}) left its mutant in ${k.real}; restored the original (${e.originalSha256.slice(0, 12)})`);
+  const u = tree(); fs.mkdirSync(u.jdir, { recursive: true }); fs.writeFileSync(path.join(u.jdir, 'z.json'), '{x');
+  recoverMutants(u.jdir, u.root, { warn: (l) => u.warns.push(l), alive: gone });
+  assert.equal(u.warns[0], `WARN: mutant-journal: z.json in ${u.jdir} is unreadable; left for a person`);
+  const v = tree(); const real = fs.realpathSync.native(v.file); recordMutant(v.jdir, { real, original: Buffer.from('ORIGINAL\n'), mutant: Buffer.from('MUTANT\n'), pid: 5 });
+  recoverMutants(v.jdir, path.join(v.tmp, 'elsewhere'), { warn: (l) => v.warns.push(l), alive: gone });
+  assert.equal(v.warns[0], `WARN: mutant-journal: ${fs.readdirSync(v.jdir).find((n) => n.endsWith('.json')).slice(0, -5)} names ${real}, which is outside ${path.join(v.tmp, 'elsewhere')}; NOT touched, entry kept`);
 });

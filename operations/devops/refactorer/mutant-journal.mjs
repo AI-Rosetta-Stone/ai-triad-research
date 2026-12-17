@@ -51,7 +51,7 @@ export function clearMutant(dir, id) {
   fs.rmSync(path.join(dir, `${id}.orig`), { force: true });
 }
 
-const pidAlive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e?.code === 'EPERM'; } };
+export const pidAlive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e?.code === 'EPERM'; } };
 
 function readEntries(dir) {
   let names;
