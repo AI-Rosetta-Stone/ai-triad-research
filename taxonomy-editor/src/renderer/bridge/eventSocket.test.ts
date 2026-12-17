@@ -200,3 +200,38 @@ describe('a socket that opened', () => {
     expect(FakeSocket.instances).toHaveLength(1);
   });
 });
+
+describe('event socket topic drop (t/2177 S3-1, PA p/494#43)', () => {
+  function topicBus(mine: string | null) {
+    const bus = createEventBus({ ensureSession: async () => true, remintSession: async () => true, open: () => new FakeSocket(), setTimer: (f, ms) => setTimeout(f, ms), clearTimer: (t) => clearTimeout(t), OPEN: 1, CONNECTING: 0, pageTopic: () => mine });
+    const got: unknown[] = [];
+    bus.addEventListener('taxonomy:updated', (d) => got.push(d));
+    return { got };
+  }
+  async function connect(): Promise<FakeSocket> { await flush(); const s = FakeSocket.instances[0]; s.open(); return s; }
+
+  it('delivers a message of this page\'s topic and one with no topic (tolerant until the server tags)', async () => {
+    const { got } = topicBus('energy');
+    const s = await connect();
+    s.message({ type: 'taxonomy:updated', data: 1, topic: 'energy' });
+    s.message({ type: 'taxonomy:updated', data: 2 });
+    expect(got).toEqual([1, 2]);
+  });
+
+  it('drops a message of another topic, with one WARN per foreign topic', async () => {
+    const { got } = topicBus('energy');
+    const s = await connect();
+    s.message({ type: 'taxonomy:updated', data: 1, topic: 'health' });
+    s.message({ type: 'taxonomy:updated', data: 2, topic: 'health' });
+    s.message({ type: 'taxonomy:updated', data: 3, topic: 'ai' });
+    expect(got).toEqual([]);
+    expect(logged('warn').filter((m) => m.startsWith('Dropped'))).toHaveLength(2);
+  });
+
+  it('on an unprefixed page (topic unknown to the client) nothing is dropped', async () => {
+    const { got } = topicBus(null);
+    const s = await connect();
+    s.message({ type: 'taxonomy:updated', data: 1, topic: 'health' });
+    expect(got).toEqual([1]);
+  });
+});
