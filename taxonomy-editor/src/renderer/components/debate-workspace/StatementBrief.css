@@ -65,16 +65,9 @@
   border-radius: var(--radius-sm);
 }
 
-/* §6: turn symbols are decoration in the header, at body size. */
 .debate-turn-symbols {
   display: inline-flex;
   gap: 2px;
-}
-
-.debate-turn-symbol {
-  font-size: var(--text-md);
-  line-height: 1;
-  cursor: default;
 }
 
 /* §8 (amended by t/761): a collapsed turn is two lines. Line 1 is caret, symbol, speaker and

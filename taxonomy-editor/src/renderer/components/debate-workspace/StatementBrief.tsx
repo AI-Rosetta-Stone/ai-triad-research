@@ -11,6 +11,7 @@
 import type { TranscriptEntry } from '../../types/debate';
 import { leadSentences, roundedWordCount, splitTagline } from './utils';
 import { GlossaryText } from './glossary/glossarySlice';
+import { TurnSymbols } from './TurnSymbols';
 import './StatementBrief.css';
 
 /** The structured Brief fields t/700 adds to `entry.summaries`. Optional: debates generated
@@ -77,16 +78,10 @@ export function ReadMoreLink({ showingFull, content, controlsId, onToggle }: {
   );
 }
 
-/** §6: decoration, not a control. Each symbol is an image whose name is the analogy it stands for. */
+/** §6 (reversed by t/2465): the turn symbols are buttons with a hint card and a click popover; see TurnSymbols.tsx. */
 export function HeaderTurnSymbols({ turnSymbols }: { turnSymbols: { symbol: string; tooltip: string }[] | undefined }) {
-  if (!(turnSymbols && turnSymbols.length > 0)) return null;
-  return (
-    <span className="debate-turn-symbols">
-      {turnSymbols.map((s, i) => (
-        <span key={i} className="debate-turn-symbol" role="img" aria-label={s.tooltip} title={s.tooltip}>
-          {s.symbol}
-        </span>
-      ))}
-    </span>
-  );
+  // No tooltip text, no control: a symbol without its analogy is not a button (Design t/2465#2).
+  const withText = (turnSymbols ?? []).filter((s) => s.tooltip && s.tooltip.trim());
+  if (withText.length === 0) return null;
+  return <TurnSymbols turnSymbols={withText} />;
 }
