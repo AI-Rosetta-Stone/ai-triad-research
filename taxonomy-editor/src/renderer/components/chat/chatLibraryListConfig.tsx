@@ -146,11 +146,9 @@ export function buildChatLibraryListConfig(
     renamingId: deps.renamingId,
     setRenamingId: deps.setRenamingId,
 
-    // Chats has no Op-Eds-style "N voices" line; only the Community authorship line applies.
-    secondaryLine: (row, variant) =>
-      variant === 'community' && (row as CommunityChat).community_metadata
-        ? `by ${(row as CommunityChat).community_metadata!.submitted_by_display}`
-        : null,
+    // t/2521 (PI, t/2520): no second line. The Community list's "by <contributor>" is gone (contributor data stays on the item and the detail page),
+    // and Chats has no Op-Eds-style "N voices" line either. LibraryListPage leaves no gap for a row with no second line.
+    secondaryLine: () => null,
 
     searchPlaceholderMy: 'Search chats…',
     searchPlaceholderCommunity: 'Search chats from the community…',

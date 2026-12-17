@@ -599,15 +599,7 @@ export function OpEdTab() {
     onRename: handleRename,
     renamingId,
     setRenamingId,
-    secondaryLine: (row, variant) => {
-      const parts: string[] = [];
-      if (row.voice_count > 0) parts.push(opEdVoicesLabel(row.voice_count));
-      if (variant === 'community') {
-        const author = opEdCommunityAuthor(row as OpEdCommunityLibRow);
-        if (author) parts.push(`by ${author}`);
-      }
-      return parts.length > 0 ? parts.join(' · ') : null;
-    },
+    secondaryLine: () => null, // t/2520 (PI): no second line on an op-ed row ('N voices' and 'by <author>' both dropped)
     searchPlaceholderMy: 'Search op-eds…',
     searchPlaceholderCommunity: 'Search op-eds from the community…',
     filter: (rows, q) => rows.filter(r => !q || (r.topic?.toLowerCase().includes(q) ?? false)),

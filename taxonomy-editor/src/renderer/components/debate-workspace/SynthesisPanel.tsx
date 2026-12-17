@@ -17,10 +17,9 @@ import type { TranscriptEntry } from '@lib/debate/types';
 import { refsForStatement } from './synthesisSourceRefs';
 import { SynthesisSourcesDrawer } from './SynthesisSourcesDrawer';
 import { drewOnLinkText, drewOnLinkLabel } from './synthesisSourcesText';
-import { setTurnCollapsed } from './turnCollapse';
 import { scrollWithin } from '../../utils/scrollWithin';
 import { usePreferencesStore } from '../../store/preferencesStore';
-import { whenEntryMounted } from './viewSwitcher';
+import { revealInTranscript } from './revealInTranscript';
 import { PERSPECTIVE_ORDER, type PerspectiveCamp } from '@lib/electron-shared/perspectiveProfiles';
 import { PerspectiveChip } from './PerspectiveCard';
 import { DisputeSentence, SettleRowsContext } from './DisputeSentence';
@@ -492,25 +491,13 @@ function Cruxes({ cruxes: allCruxes, id }: { cruxes: SynthesisView['cruxes']; id
   );
 }
 
-/** t/825 (spec §13.3): "Show in transcript" scrolls to the statement and flashes it. t/848 (§13.9): a statement
- *  collapsed under the t/783 rule is opened first (recorded as the user's own choice, like the caret). */
-function showInTranscript(entryId: string, debateId: string | null): void {
-  if (debateId) setTurnCollapsed(debateId, entryId, false);
-  // t/1789: the Report holds no cards, so this switches to the Transcript first and waits for the card (one frame at least, for an opened card to lay out).
-  whenEntryMounted(entryId, el => {
-    scrollWithin(el, { block: 'center' });
-    el.classList.add('syn-flash');
-    window.setTimeout(() => el.classList.remove('syn-flash'), 2000);
-  });
-}
-
 /** The muted "Show in transcript" link; its aria-label starts with the first words of the text it belongs to. */
 function TranscriptLink({ entryId, text }: { entryId: string; text: string }) {
   const debateId = useContext(DebateIdContext);
   return (
     <a href={`#debate-entry-${entryId}`} className="syn-arg-link"
       aria-label={`Show in transcript: ${text.split(/\s+/).slice(0, 6).join(' ')}`}
-      onClick={e => { e.preventDefault(); showInTranscript(entryId, debateId); }}>
+      onClick={e => { e.preventDefault(); revealInTranscript({ entryId, passage: text, debateId }); }}>
       Show in transcript
     </a>
   );

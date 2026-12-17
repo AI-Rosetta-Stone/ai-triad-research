@@ -1,0 +1,11 @@
+/* t/2523 (Design t/2523#2): the passage a reveal landed on. The tint is only a hint; the 2px underline carries the contrast (>= 3:1 on the card) and the
+   body text on the tint keeps 4.5:1 (measured in the four themes, see t/2523). The card keeps the .stmt-landed outline while the mark is on. */
+::highlight(debate-reveal) {
+  background-color: color-mix(in srgb, var(--focus-ring) 24%, transparent);
+  text-decoration-line: underline;
+  text-decoration-thickness: 2px;
+  text-decoration-color: var(--focus-ring);
+}
+.debate-reveal-note {
+  margin: 0 0 var(--sp-2); padding: var(--sp-1) var(--sp-3); font-size: var(--text-xs); color: var(--text-secondary);
+}

@@ -115,3 +115,12 @@ describe('the Chats row action submits to the community (t/1745)', () => {
     expect(config.onShare).toBe(onShare);
   });
 });
+
+describe('no contributor second line (t/2521, PI via t/2520)', () => {
+  it('returns no second line for a Community row that has a contributor, and none for My', () => {
+    const config = buildChatLibraryListConfig({} as unknown as ChatLibraryListDeps);
+    const withContributor = communityRow({ community_metadata: { submitted_by_display: 'Contributor-017abd68' } } as Partial<CommunityChat>);
+    expect(config.secondaryLine(withContributor, 'community')).toBeNull();
+    expect(config.secondaryLine(myRow(), 'my')).toBeNull();
+  });
+});

@@ -67,8 +67,9 @@ describe('Show in transcript on dispute positions (spec 13.9, t/848)', () => {
     vi.spyOn(window, 'requestAnimationFrame').mockImplementation(cb => { cb(0); return 0; });
     fireEvent.click(screen.getByRole('link', { name: /^Show in transcript: Held-out/ }));
     expect(isTurnCollapsed('d848', turns, 'e1')).toBe(false);
-    expect(scrollWithin).toHaveBeenCalledWith(target, { block: 'center' });
-    expect(target.classList.contains('syn-flash')).toBe(true);
+    // t/2523: the test card has no text to match, so the whole card is shown and outlined, with the note.
+    expect(target.classList.contains('stmt-landed')).toBe(true);
+    expect(target.querySelector('.debate-reveal-note')).not.toBeNull();
     target.remove();
   });
 
@@ -86,8 +87,10 @@ describe('Show in transcript on dispute positions (spec 13.9, t/848)', () => {
     target.id = 'debate-entry-e1';
     document.body.appendChild(target);
     frames.shift()?.(0);
-    expect(scrollWithin).toHaveBeenCalledWith(target, { block: 'center' });
-    expect(target.classList.contains('syn-flash')).toBe(true);
+    frames.shift()?.(0);
+    // t/2523: the test card has no text to match, so the whole card is shown and outlined, with the note.
+    expect(target.classList.contains('stmt-landed')).toBe(true);
+    expect(target.querySelector('.debate-reveal-note')).not.toBeNull();
     target.remove();
     off();
   });

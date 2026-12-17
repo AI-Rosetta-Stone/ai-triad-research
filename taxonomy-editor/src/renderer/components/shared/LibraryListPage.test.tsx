@@ -270,6 +270,14 @@ describe('LibraryListPage — row interaction', () => {
     expect(onOpenMy).toHaveBeenCalledWith('m2');
   });
 
+  it('the header row and every body row carry the subgrid row classes the band and divider rest on (t/2518)', () => {
+    renderPage();
+    const rows = screen.getAllByRole('row');
+    expect(rows[0].classList.contains('lib-header-row')).toBe(true);
+    expect(rows[0].classList.contains('lib-body-row')).toBe(false);
+    expect(rows.slice(1).every(r => r.classList.contains('lib-body-row'))).toBe(true);
+  });
+
   it('Enter on a focused row opens it', () => {
     const { onOpenMy } = renderPage();
     const rows = screen.getAllByRole('row');

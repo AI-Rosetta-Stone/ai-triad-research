@@ -121,8 +121,9 @@ describe('Strongest arguments (spec 13.3, t/825)', () => {
     const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(cb => { cb(0); return 0; }); // t/848: scrolls after a frame
     fireEvent.click(screen.getByRole('link', { name: 'Show in transcript: Accelerationist claim one' }));
     raf.mockRestore();
-    expect(scrollWithin).toHaveBeenCalledWith(target, { block: 'center' });
-    expect(target.classList.contains('syn-flash')).toBe(true);
+    // t/2523: the test card has no text to match, so the whole card is shown and outlined, with the note.
+    expect(target.classList.contains('stmt-landed')).toBe(true);
+    expect(target.querySelector('.debate-reveal-note')).not.toBeNull();
     target.remove();
   });
 

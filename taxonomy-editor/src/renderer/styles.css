@@ -10,6 +10,8 @@
   --color-acc: #b84e13;
   --color-saf: #2b5fad;
   --color-skp: #7b4fa6;
+  --color-user: #5B6B80;  /* t/2498 (Design): a soft slate for 'You', not a camp hue */
+  --color-on-user: #ffffff;  /* text and glyph on --color-user: white on the darker themes' fill, near-black on the lifted ones (>= 4.5:1) */
   --color-sit: #0f766e;
   --color-conflicts: #64748b;
   --tint-acc: rgba(184, 78, 19, 0.10);
@@ -111,6 +113,8 @@
   --color-acc: #e89450;
   --color-saf: #7da3d6;
   --color-skp: #b69bd1;  /* t/48: was #a888c8 (4.06 on hover); same hue, lifted */
+  --color-user: #9AA6B8;  /* t/2498 (Design): a soft slate for 'You', not a camp hue */
+  --color-on-user: #1a1a1a;  /* text and glyph on --color-user: white on the darker themes' fill, near-black on the lifted ones (>= 4.5:1) */
   --color-sit: #2dd4bf;
   --color-conflicts: #95a5a6;
   --tint-acc: rgba(232, 148, 80, 0.12);
@@ -213,6 +217,8 @@
   --color-acc: #cc7e45;
   --color-saf: #6d94c2;
   --color-skp: #b18fc5;  /* t/48: was #a882be (4.13 on hover); same hue, lifted (Design p/25#47) */
+  --color-user: #98A3B5;  /* t/2498 (Design): a soft slate for 'You', not a camp hue */
+  --color-on-user: #1a1a1a;  /* text and glyph on --color-user: white on the darker themes' fill, near-black on the lifted ones (>= 4.5:1) */
   --color-sit: #2bb8a4;
   --color-conflicts: #a196a7; /* t/198#8 ruling 6: was #7a6a82 (3.19 on secondary) */
   --tint-acc: rgba(204, 126, 69, 0.12);
@@ -313,6 +319,8 @@
   --color-acc: #a35012;
   --color-saf: #275498;
   --color-skp: #6d4595;
+  --color-user: #6B645B;  /* t/2498 (Design): a soft slate for 'You', not a camp hue */
+  --color-on-user: #ffffff;  /* text and glyph on --color-user: white on the darker themes' fill, near-black on the lifted ones (>= 4.5:1) */
   --color-sit: #0f766e;
   --color-conflicts: #6B705C;
   --tint-acc: rgba(163, 80, 18, 0.10);
