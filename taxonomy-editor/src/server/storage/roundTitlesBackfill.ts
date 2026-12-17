@@ -15,6 +15,7 @@
 
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { roundCycles } from '../../../../lib/debate/roundCycles.js';
+import { redactFieldValue } from '../../../../lib/flight-recorder/redact.js';
 import { runRoundTitles, type RoundTitles, type RoundTitlesAttempt, type RoundTitleEntry, ROUND_TITLE_MAX_CHARS } from '../../../../lib/debate/roundTitles.js';
 import {
   sha256, planHashOf, assertNoAiSpend, assertAiSpendWithinCap, aiSpendLine, applyEntries,
@@ -98,7 +99,17 @@ export interface TitlesPlanEntry extends CorePlanEntry {
   attempt: RoundTitlesAttempt;
 }
 
-export interface ListedEntry { keySha256: string; communityId: string; outcome: string; reason: string }
+/**
+ * `detail` (failed outcomes only) is what the generator warned: for a reply with no usable title, the first 200 characters of the reply. It is model output about a
+ * published debate, kept ONLY in the private plan file (never in the frozen record, a store or a log), scrubbed of key-like tokens and capped (t/2291, TL p/50#454).
+ */
+export interface ListedEntry { keySha256: string; communityId: string; outcome: string; reason: string; detail?: string }
+
+export const LISTED_DETAIL_MAX = 300;
+/** The warning's text, one line, key-like tokens redacted, at most LISTED_DETAIL_MAX characters. */
+export function scrubDetail(err: unknown): string {
+  return redactFieldValue('apiKey', String((err as Error)?.message ?? err)).replace(/\s+/g, ' ').trim().slice(0, LISTED_DETAIL_MAX);
+}
 
 export interface TitlesPlan {
   ticket: string;
@@ -144,13 +155,14 @@ type One = { kind: 'entry'; entry: TitlesPlanEntry } | { kind: 'listed'; listed:
 
 async function planOne(deps: DryRunDeps, f: { key: string; raw: string }, t: TitleTarget): Promise<One> {
   const keySha256 = sha256(f.key);
+  let detail: string | undefined;
   const res = await runRoundTitles({
     topic: t.topic, transcript: t.transcript, model: deps.model.model, pricing: deps.model.pricing, maxTokens: deps.model.maxTokens,
-    generate: deps.generate, warn: () => { /* the plan lists every outcome with its reason */ }, ...(deps.now ? { now: deps.now } : {}),
+    generate: deps.generate, warn: (_op, err) => { detail ??= scrubDetail(err); }, ...(deps.now ? { now: deps.now } : {}),
   });
   const attempt = res.round_titles_attempt;
   if (attempt.outcome !== 'stored' || !res.round_titles) {
-    return { kind: 'listed', listed: { keySha256, communityId: t.communityId, outcome: attempt.outcome, reason: attempt.reason ?? attempt.outcome } };
+    return { kind: 'listed', listed: { keySha256, communityId: t.communityId, outcome: attempt.outcome, reason: attempt.reason ?? attempt.outcome, ...(detail ? { detail } : {}) } };
   }
   const after = applyRoundTitles(f.raw, res.round_titles, attempt);
   if (!onlyRoundTitlesChanged(f.raw, after)) return { kind: 'listed', listed: { keySha256, communityId: t.communityId, outcome: 'error', reason: 'the change is more than the round titles' } };
