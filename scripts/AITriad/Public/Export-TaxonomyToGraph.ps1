@@ -151,11 +151,11 @@ function Export-TaxonomyToGraph {
     # ── Step 4: Load and export taxonomy nodes ──
     Write-Step 'Exporting taxonomy nodes'
     $TaxDir = Get-TaxonomyDir
-    $PovFiles = @('accelerationist', 'safetyist', 'skeptic', 'situations')
+    $PovFileMap = Get-TopicPovFileMapForRead   # t/1973 slice 23: the active topic's buckets and files (the built-in AI pack gives the same four)
     $NodeCount = 0
 
-    foreach ($PovKey in $PovFiles) {
-        $FilePath = Join-Path $TaxDir "$PovKey.json"
+    foreach ($PovKey in $PovFileMap.Keys) {
+        $FilePath = Join-Path $TaxDir $PovFileMap[$PovKey]
         if (-not (Test-Path $FilePath)) { continue }
 
         $FileData = Get-Content -Raw -Path $FilePath | ConvertFrom-Json

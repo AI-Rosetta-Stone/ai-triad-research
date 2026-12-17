@@ -64,14 +64,15 @@ function Get-GraphNode {
     # Load all nodes
     $AllNodes = @{}
     $NodePovMap = @{}
-    foreach ($PovKey in @('accelerationist', 'safetyist', 'skeptic', 'situations')) {
-        $FilePath = Join-Path $TaxDir "$PovKey.json"
+    $PovFileMap = Get-TopicPovFileMapForRead   # t/1973 slice 23: the active topic's buckets and files (the built-in AI pack gives the same four)
+    foreach ($PovKey in $PovFileMap.Keys) {
+        $FilePath = Join-Path $TaxDir $PovFileMap[$PovKey]
         if (-not (Test-Path $FilePath)) { continue }
         try {
             $FileData = Get-Content -Raw -Path $FilePath | ConvertFrom-Json
         }
         catch {
-            Write-Warn "Failed to load $PovKey.json — $($_.Exception.Message)"
+            Write-Warn "Failed to load $($PovFileMap[$PovKey]) — $($_.Exception.Message)"
             continue
         }
         foreach ($Node in $FileData.nodes) {

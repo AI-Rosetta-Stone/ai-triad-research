@@ -95,12 +95,12 @@ function Invoke-GraphQuery {
     # ── Step 2: Load full graph ──
     Write-Step 'Loading taxonomy graph'
 
-    $PovFiles = @('accelerationist', 'safetyist', 'skeptic', 'situations')
+    $PovFileMap = Get-TopicPovFileMapForRead   # t/1973 slice 23: the active topic's buckets and files (the built-in AI pack gives the same four)
     $GraphNodes = [System.Collections.Generic.List[PSObject]]::new()
     $NodePovMap = @{}
 
-    foreach ($PovKey in $PovFiles) {
-        $FilePath = Join-Path $TaxDir "$PovKey.json"
+    foreach ($PovKey in $PovFileMap.Keys) {
+        $FilePath = Join-Path $TaxDir $PovFileMap[$PovKey]
         if (-not (Test-Path $FilePath)) { continue }
 
         $FileData = Get-Content -Raw -Path $FilePath | ConvertFrom-Json
