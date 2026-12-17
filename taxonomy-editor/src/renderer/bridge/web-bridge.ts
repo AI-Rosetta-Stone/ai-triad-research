@@ -8,7 +8,7 @@
 import { webGlossaryMethods } from './webGlossary';
 import { webRoundTitles } from './webRoundTitles';
 import { guardedReport } from './errorReportGuard';
-import type { AppAPI, SourceDocumentResolution, DebateDelta, UserPreferences, BriefExportJobView, BriefExportRecord, StartInquiryRequest, InquiryStatusResponse, InquiryResultSummary, InquiryResult, RefreshModelsResponse, DebateGlossary } from './types';
+import type { AppAPI, SourceDocumentResolution, SourceCardAnswer, DebateDelta, UserPreferences, BriefExportJobView, BriefExportRecord, StartInquiryRequest, InquiryStatusResponse, InquiryResultSummary, InquiryResult, RefreshModelsResponse, DebateGlossary } from './types';
 import { pullDataUpdatesRest } from './dataUpdatesPull'; import { sessionForUpload, deltaForUpload } from './anonUpload'; // t/725
 import { submitAskToCommunityRest } from './communityAskSubmit';
 import { createTaxonomyVersions } from './taxonomyVersions';
@@ -763,6 +763,7 @@ const rawApi: AppAPI = {
   loadSnapshot: (sourceId) => snapshotOrSignIn(get(`/api/snapshots/${encodeURIComponent(sourceId)}`), bridgeWarn('loadSnapshot failed', null)), // t/678: sign-in refusal → prompt
   // t/1513: the hosted server never fetches a user-supplied URL (HLD 2.6 option a): no Ollama server selection on the web build.
   listOllamaModels: async () => ({ models: [], error: 'Choosing an Ollama server is available in the desktop app only.' }),
+  getSourceCard: (docId) => get(`/api/source-card/${encodeURIComponent(docId)}`).then(r => r as SourceCardAnswer).catch(bridgeWarn('getSourceCard failed', { available: false } as SourceCardAnswer)), // t/2402
   resolveSourceDocument: (docId) => get(`/api/source-documents/${encodeURIComponent(docId)}`).then(r => r as SourceDocumentResolution).catch(bridgeWarn('resolveSourceDocument failed', { available: false, type: null })),
 
   // Data management
