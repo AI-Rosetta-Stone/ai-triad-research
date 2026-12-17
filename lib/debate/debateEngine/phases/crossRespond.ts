@@ -51,6 +51,7 @@ import {
 import { injectPerturbation } from '../perturbation.js';
 import { shouldTriggerDiversityRound, runDiversityRound, maybeRunDifferenceCheck } from './diversityInjection.js';
 import { leadInFields } from '../leadInContext.js';
+import { getDefinedTermsContext } from '../definedTerms.js';
 import { runProbingQuestions } from './probingQuestions.js';
 import { updateNarrativeSimilarity } from './narrativeVoicing.js';
 import { retrieveTalmudicReference, formatTalmudicSourceDirective, validateTalmudicReferenceResponse } from '../../talmudicReferences.js';
@@ -512,7 +513,7 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
 
   const taxonomyContext = await getRelevantTaxonomyContext(engine, info.pov, priorRefsEarly);
   const commitmentContext = getCommitmentContext(engine, responder);
-  const establishedPoints = getEstablishedPointsContext(engine, responder);
+  const establishedPoints = getEstablishedPointsContext(engine, responder) + getDefinedTermsContext(engine);
   const { text: debaterEdgeContext, edges_used: responderEdgesUsed } = formatDebaterEdgeContext(engine, info.pov);
 
   // QBAF-grounded concession hint: surface strong opposing claims this debater

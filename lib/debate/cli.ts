@@ -95,6 +95,8 @@ interface CLIConfig {
   contradictFacts?: number;
   /** t/2342: lead-in sentence on a statement that uses an earlier point (adopt/refine/dispute). Off by default. */
   statementLeadIn?: boolean;
+  /** t/2344: list the terms already defined in this debate in each draft prompt (define each term once). Off by default. */
+  defineOnce?: boolean;
   /**
    * Per-seat POV-tag assignment for the tag pilot (t/3963).
    * Keys are speaker ids (accelerationist / safetyist / skeptic).
@@ -528,6 +530,7 @@ async function main(): Promise<void> {
     evidenceBudget: config.evidenceBudget,
     contradictFacts: config.contradictFacts,
     statementLeadIn: config.statementLeadIn,
+    defineOnce: config.defineOnce,
     seat_tags: resolvedSeatTags,
   };
 
