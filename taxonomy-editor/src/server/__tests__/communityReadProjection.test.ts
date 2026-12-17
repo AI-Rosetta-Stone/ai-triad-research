@@ -86,6 +86,33 @@ describe('read-time projection of stored community items (t/940)', () => {
     expect(JSON.stringify(item)).not.toMatch(/PRIVATE_/);
   });
 
+  it('round_titles: a stored item serves only items {entry_id, round, title}; model, generated_at, extra keys and round_titles_attempt never reach the public JSON (t/2291)', async () => {
+    put('debates', 'debate-', 'd6', {
+      id: 'd6', title: 'T', created_at: 'a', updated_at: 'b', phase: 'complete', transcript: [],
+      round_titles: {
+        model: 'PRIVATE_MODEL', generated_at: 'PRIVATE_AT', extra: 'PRIVATE_EXTRA',
+        items: [
+          { entry_id: 's1', round: 1, title: 'Early lever', model: 'PRIVATE_ITEM_MODEL' },
+          { entry_id: 's3', round: 2, title: `  ${'x'.repeat(90)}  ` },
+          { entry_id: '../bad', round: 3, title: 'bad id' }, { entry_id: 's4', round: 'two', title: 'bad round' },
+          { entry_id: 's5', round: 4, title: 7 }, { entry_id: 's6', round: 5, title: '   ' }, null, 'str',
+        ],
+      },
+      round_titles_attempt: { outcome: 'stored', reason: 'PRIVATE_ATTEMPT' }, round_titles_x: 'PRIVATE_X',
+      community_metadata: META,
+    });
+    const item = await loadCommunityItem('debates', 'd6') as { round_titles: unknown };
+    expect(item.round_titles).toEqual({ items: [{ entry_id: 's1', round: 1, title: 'Early lever' }, { entry_id: 's3', round: 2, title: 'x'.repeat(60) }] });
+    expect(JSON.stringify(item)).not.toMatch(/PRIVATE_/);
+  });
+
+  it('round_titles of a bad shape is omitted whole (t/2291)', async () => {
+    for (const [i, bad] of [['a', 'text'], ['b', ['x']], ['c', { items: 'nope' }], ['d', { items: [{ entry_id: 'ok', round: 1 }] }]] as const) {
+      put('debates', 'debate-', `d7${i}`, { id: `d7${i}`, title: 'T', created_at: 'a', updated_at: 'b', phase: 'complete', transcript: [], round_titles: bad, community_metadata: META });
+      expect('round_titles' in (await loadCommunityItem('debates', `d7${i}`) as object)).toBe(false);
+    }
+  });
+
   it('a blob with synthesis keeps the projected synthesis (not the taxonomy keys or nested model)', async () => {
     put('debates', 'debate-', 'd2', {
       id: 'd2', title: 'T', created_at: 'a', updated_at: 'b', phase: 'complete',
