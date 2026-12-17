@@ -268,6 +268,21 @@ export async function uploadOrAcceptOrphan(
   }
 }
 
+/**
+ * Rollback's image delete (t/2244#19): the blob is deleted ONLY if it still holds the planned bytes, and only if it is still the version just read (`etag`).
+ * A missing blob is fine (nothing to delete). Other bytes (someone replaced the image) are left alone and the call throws, so the key is listed as a failed
+ * image delete. `read` returns the blob's bytes and etag, or null when it is not there.
+ */
+export async function deleteImageIfPlanned(
+  read: () => Promise<{ bytes: Uint8Array; etag?: string } | null>, remove: (etag?: string) => Promise<void>, plannedSha256: string,
+): Promise<'deleted' | 'absent'> {
+  const cur = await read();
+  if (cur === null) return 'absent';
+  if (sha256Bytes(cur.bytes) !== plannedSha256) return fail('the image blob does not hold the planned bytes (it was replaced): not deleted, left for a person to look at');
+  await remove(cur.etag);
+  return 'deleted';
+}
+
 export interface ApplyDeps {
   plan: ImagePlan;
   expectSha256: string;

@@ -166,6 +166,11 @@ export async function rollback(deps: RollbackDeps): Promise<RollbackResult> {
 
 // ── Apply ──
 
+/** The go's reference must be a ticket comment id (`t/2244#43`): an empty or free-text value is refused before anything is read or written (t/2244#19). */
+export function assertGoRef(go: string): void {
+  if (!/^t\/[0-9]+#[0-9]+$/.test(go)) fail(`--go must be the ticket comment ref of the TL's go, like t/2244#43 (got "${go.slice(0, 40)}")`, ['Use the ref of the go comment; nothing was written']);
+}
+
 export interface CoreApplyDeps<E extends CorePlanEntry> {
   entries: readonly E[];
   planSha256: string;
@@ -219,7 +224,7 @@ export async function applyEntries<E extends CorePlanEntry>(deps: CoreApplyDeps<
   if (deps.expectSha256 !== deps.frozenSha256 || deps.expectSha256 !== deps.planSha256) {
     fail('--expect-sha256 does not equal the frozen record and the plan hash: the go was bound to a different plan', ['Use the sha256 named in the hash-bound go; nothing was written']);
   }
-  if (deps.go.trim() === '') fail('apply: --go <ref> is required (the TL\'s go, a ticket comment id)');
+  assertGoRef(deps.go);
   const excluded = exclusionOf(deps.entries, deps.exclude);
   const only = onlySetOf(deps.entries, deps.only);
   const byKey = new Map(deps.entries.filter(e => !excluded.has(e.keySha256) && (only === undefined || only.has(e.keySha256))).map(e => [e.keySha256, e]));
