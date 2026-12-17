@@ -16,7 +16,7 @@ vi.mock('../../hooks/useDebateStore', () => ({
 }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
 
-import { useDebateUndo, UndoToast, deletedMessage, restoreDateLabel, DELETE_TOAST_MS } from './DebateUndo';
+import { useDebateUndo, UNDO_SLOT_ID, UndoToast, deletedMessage, restoreDateLabel, DELETE_TOAST_MS } from './DebateUndo';
 
 const entries = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `e${i}` }));
 function Harness() {
@@ -79,6 +79,15 @@ describe('the delete toast', () => {
     expect(screen.getByRole('status').textContent).toContain('Entries restored');
     act(() => { vi.advanceTimersByTime(4_100); });
     expect(screen.queryByRole('status')).toBeNull();
+  });
+  it('renders into the bottom-stack slot when DebateWorkspace provides one (Design p/14#674), not over the content', () => {
+    const slot = document.createElement('div');
+    slot.id = UNDO_SLOT_ID;
+    document.body.appendChild(slot);
+    store.deleteUndo = { id: 'd1', transcript: entries(6), updated_at: 'y' };
+    render(<Harness />);
+    expect(slot.querySelector('.debate-undo-toast')?.textContent).toContain('Deleted 1 entry');
+    slot.remove();
   });
   it('does not take the focus when it appears', () => {
     store.deleteUndo = { id: 'd1', transcript: entries(6), updated_at: 'y' };

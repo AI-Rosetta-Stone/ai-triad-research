@@ -1,9 +1,11 @@
-/* t/2472: the delete-undo toast and the notices after Undo and Restore original. Fixed above the composer; tokens only. */
+/* t/2472: the delete-undo toast and the notices after Undo and Restore original: a row of the bottom stack, above the composer or notice. Tokens only. */
+.debate-undo-slot { flex: 0 0 auto; }
+.debate-undo-slot:empty { display: none; }
+/* A row of the bottom stack: full width, left-aligned, wraps rather than clips; the stack grows by this row while it shows. */
 .debate-undo-toast {
-  position: fixed; left: var(--sp-4); right: var(--sp-4); margin-inline: auto; width: fit-content; bottom: calc(var(--sp-6, 24px) + 96px); z-index: 1100;
-  display: flex; align-items: center; gap: var(--sp-3); max-width: calc(100vw - 2 * var(--sp-4)); box-sizing: border-box;
-  padding: var(--sp-2) var(--sp-4); border: 1px solid var(--border-color); border-radius: var(--radius-md);
-  background: var(--bg-primary); color: var(--text-primary); box-shadow: var(--shadow-2); font-size: var(--text-sm);
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); box-sizing: border-box; width: 100%;
+  padding: var(--sp-2) var(--sp-4); border-top: 1px solid var(--border-color);
+  background: var(--bg-secondary, var(--bg-primary)); color: var(--text-primary); font-size: var(--text-sm); text-align: left;
 }
 .debate-undo-toast-action {
   min-height: 32px; padding: 0 var(--sp-2); border: 0; background: none; color: var(--focus-ring); font: inherit; font-weight: 700;

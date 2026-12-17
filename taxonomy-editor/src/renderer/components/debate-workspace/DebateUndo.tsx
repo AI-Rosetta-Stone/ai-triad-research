@@ -8,10 +8,14 @@
 //     dialog (focus starts on Cancel, Esc cancels, the confirm button is the danger style); then `Original debate restored` and the transcript scrolls to the top.
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useDebateStore } from '../../hooks/useDebateStore';
 import { useDialog } from '../shared/useDialog';
 import './DebateUndo.css';
+
+/** Where the toast renders: a row in the bottom stack, between the transcript and the composer or notice (Design p/14#674). DebateWorkspace owns the slot. */
+export const UNDO_SLOT_ID = 'debate-undo-slot';
 
 export const DELETE_TOAST_MS = 10_000;
 export const NOTICE_TOAST_MS = 4_000;
@@ -148,7 +152,7 @@ export function useDebateUndo(): DebateUndo {
     }
   };
 
-  const node = (
+  const toasts = (
     <>
       {pending && removed > 0 && !notice && (
         <UndoToast
@@ -158,6 +162,12 @@ export function useDebateUndo(): DebateUndo {
         />
       )}
       {notice && <UndoToast key={`n-${notice.key}`} message={notice.text} durationMs={NOTICE_TOAST_MS} onDone={() => setNotice(null)} />}
+    </>
+  );
+  const slot = typeof document !== 'undefined' ? document.getElementById(UNDO_SLOT_ID) : null;
+  const node = (
+    <>
+      {slot ? createPortal(toasts, slot) : toasts}
       {confirming && <RestoreOriginalDialog onConfirm={() => { void restore(); }} onCancel={() => setConfirming(false)} />}
     </>
   );
