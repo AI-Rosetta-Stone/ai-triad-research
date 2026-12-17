@@ -40,7 +40,7 @@ export function runViewTransition(from: DebateView, to: DebateView, apply: () =>
     const t = start.call(document, () => { flushSync(apply); });
     void t.finished.then(done, done);
   } catch (err) {
-    getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-view-transition', level: 'error', message: 'View transition failed; switching the view without it', error: { name: (err as Error)?.name ?? 'Error', message: String(err), stack: (err as Error)?.stack } });
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-view-transition', level: 'warn', message: 'View transition failed; switching the view without it', error: { name: (err as Error)?.name ?? 'Error', message: String(err), stack: (err as Error)?.stack } });
     done();
     apply();
   }

@@ -4,6 +4,9 @@
 // t/2522 (Design t/2522): when a view switch animates, and when it is an instant swap.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+const { record } = vi.hoisted(() => ({ record: vi.fn() }));
+vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record }) }));
+
 import { runViewTransition, viewDirection } from './viewTransition';
 
 type Doc = { startViewTransition?: (cb: () => void) => { finished: Promise<unknown> } };
@@ -32,6 +35,22 @@ describe('viewDirection', () => {
 });
 
 describe('runViewTransition', () => {
+  it('when startViewTransition throws, the switch still happens, once, the state is cleared and a WARN is recorded', () => {
+    record.mockClear();
+    doc.startViewTransition = vi.fn(() => { throw new Error('InvalidStateError'); });
+    const apply = vi.fn();
+    expect(() => runViewTransition('report', 'brief', apply)).not.toThrow();
+    expect(apply).toHaveBeenCalledTimes(1);
+    expect(document.documentElement.hasAttribute('data-debate-vt')).toBe(false);
+    expect(record).toHaveBeenCalledWith(expect.objectContaining({ type: 'system.error', level: 'warn', component: 'debate-view-transition' }));
+    // and the next switch is not stuck behind a transition that never ran
+    const apply2 = vi.fn();
+    installApi();
+    runViewTransition('brief', 'transcript', apply2);
+    expect(apply2).toHaveBeenCalledTimes(1);
+    expect(doc.startViewTransition).toHaveBeenCalledTimes(1);
+    finish();
+  });
   it('without the API the swap is instant', () => {
     const apply = vi.fn();
     runViewTransition('report', 'brief', apply);
