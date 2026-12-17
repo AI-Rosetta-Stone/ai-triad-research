@@ -38,6 +38,9 @@ runs:
         out="$RUNNER_TEMP/ci-image-sources"
         mkdir -p "$out"
         node operations/devops/ci-image-config.mjs --mirror https://mirror.gcr.io --daemon-in /etc/docker/daemon.json --daemon-out "$out/daemon.json" --toml-out "$out/buildkitd.toml" | tee "$out/config.log"
+        rc=${PIPESTATUS[0]}
+        if [ "$rc" -ne 0 ]; then echo "::error::ci-image-sources: ci-image-config.mjs exited $rc"; exit "$rc"; fi
+        test -s "$out/buildkitd.toml" || { echo "::error::ci-image-sources: the buildkit config file was not written"; exit 1; }
         echo "toml=$out/buildkitd.toml" >> "$GITHUB_OUTPUT"
         if grep -qx 'changed=true' "$out/config.log"; then echo "changed=true" >> "$GITHUB_OUTPUT"; else echo "changed=false" >> "$GITHUB_OUTPUT"; fi
 

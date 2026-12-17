@@ -69,9 +69,9 @@ test('main: the mirror already there means NO restart, and the INFO line says so
 });
 test('main: an unreadable or invalid daemon.json is a WARN and changed=false (the job goes on without a daemon mirror, the toml is still not needed to fail)', () => {
   const bad = configHarness('{ nope');
-  assert.equal(bad.run(ARGS), 0); assert.deepEqual(bad.out, ['changed=false']); assert.match(bad.errs.join('\n'), /^WARN: ci-image-config: Goal: Merge the registry mirror into daemon\.json[\s\S]*NO daemon mirror this job$/);
+  assert.equal(bad.run(ARGS), 0); assert.equal(bad.files['/tmp/b.toml'], '[registry."docker.io"]\n  mirrors = ["mirror.gcr.io"]\n', 'the buildkit config is written even when daemon.json is invalid'); assert.equal(bad.files['/tmp/d.json'], undefined, 'no daemon file is written'); assert.deepEqual(bad.out, ['changed=false']); assert.match(bad.errs.join('\n'), /^WARN: ci-image-config: Goal: Merge the registry mirror into daemon\.json[\s\S]*NO daemon mirror this job$/);
   const denied = configHarness(Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' }));
-  assert.equal(denied.run(ARGS), 0); assert.deepEqual(denied.out, ['changed=false']); assert.match(denied.errs.join('\n'), /^WARN: ci-image-config: could not read \/etc\/docker\/daemon\.json \(EACCES: permission denied\); NO daemon mirror this job$/);
+  assert.equal(denied.run(ARGS), 0); assert.ok(denied.files['/tmp/b.toml'], 'the buildkit config is written even when daemon.json cannot be read'); assert.deepEqual(denied.out, ['changed=false']); assert.match(denied.errs.join('\n'), /^WARN: ci-image-config: could not read \/etc\/docker\/daemon\.json \(EACCES: permission denied\); NO daemon mirror this job$/);
 });
 test('configArgs: bad or missing arguments exit 2', () => {
   assert.ok(configArgs([]).bad.length); assert.ok(configArgs([...ARGS, '--nope']).bad.some((b) => b.includes('unknown argument "--nope"')));
@@ -155,6 +155,15 @@ test('ci.yml: the two jobs that used the pre-pull loop now call the action right
     assert.ok(co > 0 && !before.slice(co).slice(1).includes('      - name: Free disk space') && before.slice(co).split('\n- ').length <= 2, 'right after the checkout of its job');
   }
   assert.equal((y.match(/- name: Pre-pull buildkit image by digest \+ mirror config \(ci-image-sources, t\/2381 P2\)/g) ?? []).length, 2, 'the step name still matches the release classifier (^Pre-pull buildkit image)');
+});
+test('the action\'s first step fails the job when the config script fails (PIPESTATUS), and checks the toml exists', () => {
+  const y = read('.github/actions/ci-image-sources/action.yml');
+  assert.ok(y.includes('rc=${PIPESTATUS[0]}')); assert.ok(y.includes('exit "$rc"')); assert.ok(y.includes('test -s "$out/buildkitd.toml"'));
+});
+test('the pin test trusts only the image_sources step output, not any step', async () => {
+  const { findPullSites } = await import('./ci-image-pins.mjs');
+  const mk = (id) => findPullSites('.github/workflows/x.yml', `          driver-opts: image=\${{ steps.${id}.outputs.buildkit-image }}`)[0];
+  assert.equal(mk('image_sources').pinned, true); assert.equal(mk('other_action').pinned, false);
 });
 test('the other workflows are NOT touched by P2 (P3 does them): container.yml and base-image.yml keep their own pre-pull', () => {
   for (const f of ['.github/workflows/container.yml', '.github/workflows/base-image.yml']) assert.ok(!read(f).includes('ci-image-sources'), f);

@@ -66,11 +66,12 @@ export function main(argv, { log = console.log, err = console.error, readFile = 
   const { o, bad } = parseArgs(argv);
   if (bad.length) { err(`ci-image-config: ${bad.join('; ')}`); return 2; }
   const mirrors = o.mirror.map((m) => (/^https:\/\//.test(m) ? norm(m) : `https://${norm(m)}`));
+  // The buildkit config does not depend on daemon.json: write it FIRST, so a daemon.json problem never takes the buildkit mirror config (and setup-buildx's input file) with it.
+  writeFile(o.tomlOut, buildkitdToml(mirrors.map(hostOf)));
   let before = '';
   try { before = readFile(o.daemonIn); } catch (e) { if (e.code !== 'ENOENT') { err(`WARN: ci-image-config: could not read ${o.daemonIn} (${e.message}); NO daemon mirror this job`); log('changed=false'); return 0; } }
   let r;
   try { r = mergeDaemonJson(before, mirrors); } catch (e) { err(`WARN: ci-image-config: ${e.actionable ? e.message : e.stack}\nNO daemon mirror this job`); log('changed=false'); return 0; }
-  writeFile(o.tomlOut, buildkitdToml(mirrors.map(hostOf)));
   writeFile(o.daemonOut, r.text);
   log(`INFO ci-image-config: daemon.json ${r.changed ? `now lists ${mirrors.join(', ')}: dockerd will be restarted once` : 'already lists the mirror: dockerd is NOT restarted'}; buildkit config written to ${o.tomlOut}`);
   log(`changed=${r.changed}`);
