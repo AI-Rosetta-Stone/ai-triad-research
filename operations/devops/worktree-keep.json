@@ -111,6 +111,31 @@
       "path": "C:/Users/jsnov/repos/ai-triad-data-t2247",
       "owner": "TaxonomyServer",
       "why": "data-repo worktree for the pre-push hook (another repo; listed so no future sweep of it touches it); p/261#34"
+    },
+    {
+      "path": ".worktrees/cl-t2342",
+      "owner": "Comp-Linguist",
+      "why": "in use by the running t/2342 pilot (detached at 5a76ee198, not landed); they remove it themselves; p/191#42"
+    },
+    {
+      "path": ".worktrees/t1868",
+      "owner": "Shared Lib",
+      "why": "reusable worktree; p/312#42"
+    },
+    {
+      "path": ".worktrees/enq-lib",
+      "owner": "Shared Lib",
+      "why": "detached worktree they enqueue PRs from; p/312#42"
+    },
+    {
+      "path": ".worktrees/security-t2041",
+      "owner": "Security",
+      "why": "their worktree; p/275#229"
+    },
+    {
+      "path": ".worktrees/design-t1600",
+      "owner": "Design",
+      "why": "their worktree; p/310#48"
     }
   ]
 }
