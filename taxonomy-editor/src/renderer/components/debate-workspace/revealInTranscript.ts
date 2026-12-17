@@ -1,0 +1,164 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/2523 (Design t/2523#2, p/14#678): 'Show in transcript' says WHERE in the statement. revealInTranscript({ entryId, passage? }) opens the card, switches to the
+// Transcript, finds the best-matching span of what the card shows (passageMatch.ts), scrolls that span into view and marks it with the CSS Custom Highlight API
+// (no DOM change; a browser without it shows the card outline only). The card keeps a 2px --focus-ring outline for as long as the mark is on. With no match
+// the whole card is shown, with one muted line saying so. There is no timer: the mark clears on Esc, a click, a scroll of 400px away from it, the next
+// reveal, or when the card leaves the page. Focus goes to the card header and one polite message says what is shown. Reduced motion: an instant scroll.
+
+import { setTurnCollapsed } from './turnCollapse';
+import { scrollWithin } from '../../utils/scrollWithin';
+import { whenEntryMounted } from './viewSwitcher';
+import { bestPassage } from './passageMatch';
+import { LANDED_CLASS } from './landOnStatement';
+import './revealInTranscript.css';
+
+export const HIGHLIGHT_NAME = 'debate-reveal';
+export const SCROLL_DISMISS_PX = 400;
+const SETTLE_QUIET_MS = 150;
+const SETTLE_MAX_MS = 400;
+const LIVE_ID = 'debate-reveal-live';
+export const NOT_FOUND = 'The exact passage was not found; showing the whole statement.';
+export const NOT_FOUND_IN_VIEW = 'The exact passage was not found in this view; showing the whole statement.';
+
+interface HighlightRegistryLike { set(name: string, h: unknown): void; delete(name: string): void }
+const registry = (): HighlightRegistryLike | null => (typeof CSS !== 'undefined' ? (CSS as unknown as { highlights?: HighlightRegistryLike }).highlights ?? null : null);
+const highlightCtor = (): (new (...r: Range[]) => unknown) | null => (window as unknown as { Highlight?: new (...r: Range[]) => unknown }).Highlight ?? null;
+
+let active: { dismiss: () => void } | null = null;
+
+/** Clears the current reveal (the mark, the outline, the note, the listeners). Safe to call when there is none. */
+export function clearReveal(): void { active?.dismiss(); }
+
+function textNodesOf(root: Element): { node: Text; start: number }[] {
+  const out: { node: Text; start: number }[] = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let pos = 0;
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const t = n as Text;
+    out.push({ node: t, start: pos });
+    pos += t.data.length;
+  }
+  return out;
+}
+
+function rangeFor(nodes: { node: Text; start: number }[], start: number, end: number): Range | null {
+  const at = (off: number, isEnd: boolean): { node: Text; offset: number } | null => {
+    for (const n of nodes) {
+      const len = n.node.data.length;
+      if (off < n.start + len || (isEnd && off === n.start + len)) return { node: n.node, offset: off - n.start };
+    }
+    return null;
+  };
+  const a = at(start, false);
+  const b = at(end, true);
+  if (!a || !b) return null;
+  const r = document.createRange();
+  r.setStart(a.node, a.offset);
+  r.setEnd(b.node, b.offset);
+  return r;
+}
+
+function announce(text: string): void {
+  let live = document.getElementById(LIVE_ID);
+  if (!live) {
+    live = document.createElement('div');
+    live.id = LIVE_ID;
+    live.className = 'sr-only';
+    live.setAttribute('aria-live', 'polite');
+    live.setAttribute('aria-atomic', 'true');
+    document.body.appendChild(live);
+  }
+  live.textContent = '';
+  window.setTimeout(() => { if (live) live.textContent = text; }, 30); // a changed text node is what a live region announces
+}
+
+const statementLabel = (el: HTMLElement): string => (el.querySelector('.stmt-label')?.textContent ?? '').replace(/^Statement\s*/, '').trim();
+
+/** The range of the card text that best matches `passage`, or null (no passage, no match). */
+function matchRange(body: HTMLElement, passage: string | undefined): Range | null {
+  if (!passage) return null;
+  const nodes = textNodesOf(body);
+  const m = bestPassage(nodes.map(n => n.node.data).join(''), passage);
+  return m ? rangeFor(nodes, m.start, m.end) : null;
+}
+
+/** Paints `range` with the Custom Highlight API; false when the browser has none. */
+function paint(range: Range | null): boolean {
+  const reg = registry();
+  const Hl = highlightCtor();
+  if (!range || !reg || !Hl) return false;
+  reg.set(HIGHLIGHT_NAME, new Hl(range));
+  return true;
+}
+
+function announcement(label: string, marked: boolean, found: boolean, passage: string | undefined): string {
+  if (marked) return `Showing the passage in statement ${label}`;
+  return passage && !found ? `Showing statement ${label}. The exact passage was not found.` : `Showing statement ${label}`;
+}
+
+/** Dismissal: Esc, a click, a scroll of 400px from where the landing scroll settled, the card leaving the page. Returns the dismiss function. */
+function armDismissal(el: HTMLElement, note: HTMLElement | null): () => void {
+  const scroller = el.closest<HTMLElement>('.debate-scroll-content');
+  let baseline = scroller?.scrollTop ?? 0;
+  let settled = false;
+  let quiet: number | undefined;
+  // The landing scroll must not dismiss: scroll is measured from where it settles.
+  const maxTimer = window.setTimeout(() => { settled = true; baseline = scroller?.scrollTop ?? 0; }, SETTLE_MAX_MS);
+  const onScroll = () => {
+    if (!scroller) return;
+    if (!settled) {
+      baseline = scroller.scrollTop;
+      window.clearTimeout(quiet);
+      quiet = window.setTimeout(() => { settled = true; }, SETTLE_QUIET_MS);
+    } else if (Math.abs(scroller.scrollTop - baseline) > SCROLL_DISMISS_PX) dismiss();
+  };
+  const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') dismiss(); };
+  const onDown = () => dismiss();
+  const gone = new MutationObserver(() => { if (!el.isConnected) dismiss(); });
+  function dismiss(): void {
+    window.clearTimeout(maxTimer);
+    window.clearTimeout(quiet);
+    scroller?.removeEventListener('scroll', onScroll);
+    document.removeEventListener('keydown', onKey, true);
+    document.removeEventListener('pointerdown', onDown, true);
+    gone.disconnect();
+    registry()?.delete(HIGHLIGHT_NAME);
+    note?.remove();
+    el.classList.remove(LANDED_CLASS);
+    if (active?.dismiss === dismiss) active = null;
+  }
+  scroller?.addEventListener('scroll', onScroll, { passive: true });
+  document.addEventListener('keydown', onKey, true);
+  window.setTimeout(() => document.addEventListener('pointerdown', onDown, true), 0); // not the click that started this reveal
+  gone.observe(document.body, { childList: true, subtree: true });
+  return dismiss;
+}
+
+function land(el: HTMLElement, passage: string | undefined): void {
+  clearReveal();
+  document.querySelectorAll(`.${LANDED_CLASS}`).forEach(other => other.classList.remove(LANDED_CLASS));
+  const range = matchRange(el.querySelector<HTMLElement>('.debate-statement-content') ?? el, passage);
+  const marked = paint(range);
+  let note: HTMLElement | null = null;
+  if (passage && !range) {
+    note = document.createElement('p');
+    note.className = 'debate-reveal-note';
+    note.textContent = el.querySelector('.debate-read-more button[aria-expanded="false"]') ? NOT_FOUND_IN_VIEW : NOT_FOUND;
+    el.prepend(note);
+  }
+  el.classList.add(LANDED_CLASS);
+  scrollWithin(marked && range?.startContainer.parentElement ? range.startContainer.parentElement : el, { block: marked ? 'center' : 'start' });
+  const header = el.querySelector<HTMLElement>('.debate-statement-header');
+  if (header) { header.tabIndex = -1; header.focus({ preventScroll: true }); }
+  announce(announcement(statementLabel(el), marked, !!range, passage));
+  active = { dismiss: armDismissal(el, note) };
+}
+
+/** Show a statement, and the passage of it an item came from, in the Transcript. `passage` is the item's own text (a position, an argument, a claim). */
+export function revealInTranscript({ entryId, passage, debateId }: { entryId: string; passage?: string; debateId?: string | null }): void {
+  if (debateId) setTurnCollapsed(debateId, entryId, false);
+  // From the Report this switches to the Transcript first; a frame later the opened card has laid out and its text can be measured.
+  whenEntryMounted(entryId, el => window.requestAnimationFrame(() => land(el, passage?.trim() || undefined)));
+}
