@@ -370,7 +370,8 @@ Describe 'Production run verdicts (P1-P8, P10, D4, mined A-rows)' -Tag 'unit' {
         @{ Row = 'P2'; Class = 'RateLimited'; Text = '::error::cannot verify CI (rate limit, resets at 2026-11-26T02:00:00Z)' }
         @{ Row = 'P2'; Class = 'RateLimited'; Text = 'failed to get run: HTTP 403: API rate limit exceeded for installation ID 1 ... CI run 1 failed' }
         @{ Row = 'P3'; Class = 'Precondition'; Text = 'No completed green CI run (test-container success from a trusted event' }
-        @{ Row = 'P4'; Class = 'GateRefused'; Text = 'secrets.IDENTITY_MAP is missing entries' }
+        @{ Row = 'P4'; Class = 'GateRefused'; Text = "##[error]required entry 'github:1=' is missing" }
+        @{ Row = 'P4'; Class = 'GateRefused'; Text = 'Goal:     Deploy production with a complete IDENTITY_MAP' }
         @{ Row = 'P5'; Class = 'GateRefused'; Text = 'refusing to deploy abc — it is NOT a descendant of the commit already running in prod' }
         @{ Row = 'P6'; Class = 'GateRefused'; Text = '::error::Bicep what-if detected resource DELETIONS — review before deploying' }
         @{ Row = 'A11'; Class = 'Precondition'; Text = 'sha input is invalid — it must be a hex commit SHA' }
@@ -385,6 +386,30 @@ Describe 'Production run verdicts (P1-P8, P10, D4, mined A-rows)' -Tag 'unit' {
             $v = Get-ReleaseProdRunVerdict -Jobs $jobs -Log $Text -RunConclusion 'failure'
             $v.Class | Should -Be $Class
             $v.RowId | Should -Be $Row
+        }
+    }
+    It 't/2392: a run that only MENTIONS IDENTITY_MAP (the t/1252 mask lines) and fails at the t/4194 guard is T4194, not P4' {
+        InModuleScope AITriad {
+            $jobs = @([pscustomobject]@{ id = 8; name = 'deploy'; conclusion = 'failure'; steps = @([pscustomobject]@{ name = 'Refuse deploying an older commit'; conclusion = 'failure' }) })
+            # The failing log of deploy-azure.yml run 49936453173 (release AP): the mask lines, then the guard's own refusal.
+            $log = @(
+                '  MASK_ADMIN_USERS: ***',
+                '  MASK_IDENTITY_MAP: ***',
+                't/1252: log masks registered for ADMIN_USERS and IDENTITY_MAP elements (values not printed).',
+                "##[error]t/4194 guard: the older-than-running check was INCONCLUSIVE (unparseable-revision-name), so it could not show that c07d3009 is not older than what prod runs (revision 'taxonomy-editor--sources-prod'), and the deploy is refused (fail-closed, t/1004).",
+                '##[error]Process completed with exit code 1.') -join "`n"
+            $v = Get-ReleaseProdRunVerdict -Jobs $jobs -Log $log -RunConclusion 'failure'
+            $v.RowId | Should -BeExactly 'T4194'
+            $v.Class | Should -Be 'GateRefused'
+            $v.Reason | Should -Not -Match 'IDENTITY_MAP'
+            $v.Reason | Should -Match 'older-than-running'
+        }
+    }
+    It 't/2392: the mask lines alone are NOT any gate (no P4)' {
+        InModuleScope AITriad {
+            $jobs = @([pscustomobject]@{ id = 9; name = 'deploy'; conclusion = 'failure'; steps = @([pscustomobject]@{ name = 'Something else'; conclusion = 'failure' }) })
+            $log = "  MASK_IDENTITY_MAP: ***`nt/1252: log masks registered for ADMIN_USERS and IDENTITY_MAP elements (values not printed).`n##[error]something unrelated"
+            (Get-ReleaseProdRunVerdict -Jobs $jobs -Log $log -RunConclusion 'failure').RowId | Should -Not -BeExactly 'P4'
         }
     }
     It 'P10 failure arm: ARM Succeeded but the step failed on BCP warnings is a false red (WorkflowBug), not a deploy failure' {
