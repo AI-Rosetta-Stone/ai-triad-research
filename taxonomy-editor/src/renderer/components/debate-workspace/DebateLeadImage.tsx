@@ -10,7 +10,10 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { LeadImage } from '@lib/debate/leadImageCredit';
 import { LeadImageFigure } from './LeadImageFigure';
 
-export function DebateLeadImage({ debateId, leadImage }: { debateId: string; leadImage: LeadImage | null | undefined }) {
+/** t/2244: a published community debate carries `community_metadata`; its image bytes are read from the community route, not the signed-in user's own. */
+export const leadImageSourceOf = (debate: object | null | undefined): 'community' | undefined => ((debate as { community_metadata?: unknown } | null | undefined)?.community_metadata ? 'community' : undefined);
+
+export function DebateLeadImage({ debateId, leadImage, source }: { debateId: string; leadImage: LeadImage | null | undefined; source?: 'community' }) {
   // undefined = loading, null = nothing to show.
   const [src, setSrc] = useState<string | null | undefined>(undefined);
   const hasImage = !!leadImage;
@@ -19,7 +22,7 @@ export function DebateLeadImage({ debateId, leadImage }: { debateId: string; lea
     let live = true;
     setSrc(undefined);
     if (!hasImage) return undefined;
-    api.getDebateLeadImage(debateId)
+    (source ? api.getDebateLeadImage(debateId, source) : api.getDebateLeadImage(debateId))
       .then(r => { if (live) setSrc(r?.image ?? null); })
       .catch((err: unknown) => {
         if (live) setSrc(null);
@@ -27,6 +30,6 @@ export function DebateLeadImage({ debateId, leadImage }: { debateId: string; lea
         getGlobalRecorder()?.record({ type: 'system.error', component: 'DebateLeadImage', level: 'warn', message: 'Lead image read refused or failed; showing none', error: { name: e?.name ?? 'Error', message: String(e?.message ?? err), stack: e?.stack } });
       });
     return () => { live = false; };
-  }, [debateId, hasImage, key]);
+  }, [debateId, hasImage, key, source]);
   return <LeadImageFigure leadImage={leadImage} src={src} />;
 }

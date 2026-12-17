@@ -61,7 +61,7 @@ import { OpeningActions } from './OpeningPanel';
 import { ExplorationSummaryCard } from './ExplorationSummaryCard';
 import { EmptyState } from '../shared/EmptyState';
 import { TranscriptOutline } from './TranscriptOutline';
-import { DebateLeadImage } from './DebateLeadImage';
+import { DebateLeadImage, leadImageSourceOf } from './DebateLeadImage';
 import { roundTitleMap, type RoundTitlesLike } from './roundTitleMap';
 import { RoundHeading, useRoundHeadings } from './RoundHeading';
 import { SynthesisTop, useSynthesisTop, type SynthesisTopData } from './SynthesisTop';
@@ -1204,7 +1204,7 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
         ) : (
           <ViewTierContext.Provider value={tierOfView(view)}>
             <DebateHeader activeDebate={activeDebate} onShowSetup={openSetup} actions={toolbar(true)} />
-            <DebateLeadImage debateId={activeDebate.id} leadImage={activeDebate.lead_image} />
+            <DebateLeadImage debateId={activeDebate.id} leadImage={activeDebate.lead_image} source={leadImageSourceOf(activeDebate)} />
             <DebatePhaseHeader activeDebate={activeDebate} isDebatePhase={isDebatePhase} />
             <DebateTranscriptColumn
               roundHeadings={roundHeadings}

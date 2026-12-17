@@ -10,7 +10,7 @@ vi.mock('@bridge', () => ({ api: { getDebateLeadImage: (...a: unknown[]) => getD
 const record = vi.fn();
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record }) }));
 
-import { DebateLeadImage } from './DebateLeadImage';
+import { DebateLeadImage, leadImageSourceOf } from './DebateLeadImage';
 
 const li: LeadImage = {
   source: 'openverse', openverse_id: 'x1', title: 'T', creator: 'C', license: 'cc0', license_url: 'https://creativecommons.org/publicdomain/zero/1.0/',
@@ -26,6 +26,16 @@ describe('DebateLeadImage (t/2276)', () => {
     render(<DebateLeadImage debateId="d1" leadImage={li} />);
     expect(await screen.findByRole('img', { name: 'An alt' })).toHaveAttribute('src', 'data:image/jpeg;base64,AAAA');
     expect(getDebateLeadImage).toHaveBeenCalledWith('d1');
+  });
+
+  it('asks the community route for a community debate and the own route otherwise (t/2244)', async () => {
+    getDebateLeadImage.mockResolvedValue({ image: 'data:image/jpeg;base64,AAAA' });
+    render(<DebateLeadImage debateId="c1" leadImage={li} source="community" />);
+    await screen.findByRole('img', { name: 'An alt' });
+    expect(getDebateLeadImage).toHaveBeenCalledWith('c1', 'community');
+    expect(leadImageSourceOf({ id: 'c1', community_metadata: { submitted_by_display: 'x' } })).toBe('community');
+    expect(leadImageSourceOf({ id: 'd1' })).toBeUndefined();
+    expect(leadImageSourceOf(null)).toBeUndefined();
   });
 
   it('reserves the frame while the bytes load, then shows the image', async () => {

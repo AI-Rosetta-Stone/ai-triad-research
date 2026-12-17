@@ -973,10 +973,11 @@ const rawApi: AppAPI = {
   saveDebateSession: async (session, _caller) => { await put('/api/debates', await sessionForUpload(session), { timeoutMs: DEBATE_SAVE_TIMEOUT_MS }); }, // t/725: an anonymous save drops what the server drops
   saveDebateDelta: async (delta) => patchDebateDelta(await deltaForUpload(delta)),
   deleteDebateSession: (id) => del(`/api/debates/${encodeURIComponent(id)}`).then(() => {}),
-  getDebateLeadImage: async (id) => {
+  getDebateLeadImage: async (id, source) => {
     // t/2249: the same-origin read of the stored copy (TaxonomyServer's route); 404 = the debate has no lead image.
     // t/2177 ruling (TL p/10#1333): this literal is the +1 in siteAddress.baseline.json for #7492; S2 converts it and brings the count back down.
-    const res = await resilientFetch(`/api/debates/${encodeURIComponent(id)}/lead-image`, {}, { timeoutMs: 15_000, maxRetries: 1, critical: false, category: 'read' as EndpointCategory });
+    // t/2244: a published community debate reads the community route (the own-debate route answers 404 for it).
+    const res = await resilientFetch(`/api/${source === 'community' ? 'community/debates' : 'debates'}/${encodeURIComponent(id)}/lead-image`, {}, { timeoutMs: 15_000, maxRetries: 1, critical: false, category: 'read' as EndpointCategory });
     if (res.status === 404) return null;
     if (!res.ok) throw new Error(`Lead image read failed: ${res.status}`);
     const blob = await res.blob();
