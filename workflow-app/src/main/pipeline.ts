@@ -77,15 +77,6 @@ export function getPipelineSteps(topic: TopicContext): StepDefinition[] {
     writes: SUMMARIZE_WRITES,
   },
   {
-    id: 'conflicts',
-    name: 'Detect Conflicts',
-    description: 'Find cross-POV disagreements on factual claims',
-    phase: 'Summarize',
-    canSkip: true,
-    requiresConfig: false,
-    writes: [], // D-206 (t/2535): ingest no longer writes qbaf-conflicts
-  },
-  {
     id: 'health',
     name: 'Taxonomy Health Check',
     description: 'Analyze orphan nodes, coverage balance, and unmapped concepts',
@@ -341,7 +332,7 @@ export function buildCommitMessage(p: CommitProvenance): string {
   ].join('\n');
 }
 
-function buildPsCommand(stepId: string, config: Record<string, unknown>): string {
+export function buildPsCommand(stepId: string, config: Record<string, unknown>): string {
   const projectRoot = getProjectRoot().replace(/\\/g, '/');
   const moduleImport = `Import-Module '${projectRoot}/scripts/AITriad/AITriad.psm1' -Force -ErrorAction Stop`;
 
@@ -371,12 +362,10 @@ function buildPsCommand(stepId: string, config: Record<string, unknown>): string
       return `${moduleImport}; ${commands.join('; ')}`;
     }
     case 'summarize': {
-      let cmd = `${moduleImport}; Invoke-BatchSummary -Verbose`;
+      let cmd = `${moduleImport}; Invoke-BatchSummary -SkipConflictDetection -Verbose`; // D-206 (t/2535): the qbaf-conflicts folder is retired
       if (config.importedToday) cmd += ' -ImportedToday';
       return cmd;
     }
-    case 'conflicts':
-      return `${moduleImport}; Invoke-QbafConflictAnalysis -Verbose`;
     case 'health':
       return `${moduleImport}; Get-TaxonomyHealth`;
     case 'proposals':

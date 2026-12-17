@@ -11,7 +11,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { BUILTIN_AI_CONTEXT, createTopicContext } from '../../../lib/topic/index.js';
-import { buildCommitMessage, campOptions, getDataRoot, getPipelineSteps, PIPELINE_STEPS, planPush, markEmbeddingsWrittenForTest, povFiles, resetDataRootWarnings, restoreEmbeddingsFile, restoreEmbeddingsIfAbandoned, recordDataStep, resetPipelineState, runGitCommit, runGitPush } from './pipeline';
+import { buildCommitMessage, buildPsCommand, campOptions, getDataRoot, getPipelineSteps, PIPELINE_STEPS, planPush, markEmbeddingsWrittenForTest, povFiles, resetDataRootWarnings, restoreEmbeddingsFile, restoreEmbeddingsIfAbandoned, recordDataStep, resetPipelineState, runGitCommit, runGitPush } from './pipeline';
 
 const BASE = { surfaces: ['summaries'], runId: 'r1', commitSummary: 'did it', baselineAt: '2026-10-04T00:00:00.000Z' };
 
@@ -449,5 +449,18 @@ describe('runGitPush — real repo with an upstream (t/683)', () => {
     const r = runGitPush(BUILTIN_AI_CONTEXT, repo, t => { out += t; }, t => { err += t; });
     expect(r.exitCode).toBe(1);
     expect(err).toMatch(/no upstream/);
+  });
+});
+
+describe('qbaf-conflicts is retired (t/2535, PI D-206 a)', () => {
+  it('the summarize command passes -SkipConflictDetection, with and without -ImportedToday', () => {
+    expect(buildPsCommand('summarize', {})).toMatch(/Invoke-BatchSummary -SkipConflictDetection -Verbose$/);
+    expect(buildPsCommand('summarize', { importedToday: true })).toMatch(/Invoke-BatchSummary -SkipConflictDetection -Verbose -ImportedToday$/);
+  });
+  it('there is no Detect Conflicts step, and no step writes or runs the qbaf analysis', () => {
+    const steps = getPipelineSteps(BUILTIN_AI_CONTEXT);
+    expect(steps.map(s => s.id)).not.toContain('conflicts');
+    expect(steps.flatMap(s => s.writes)).not.toContain('qbaf-conflicts');
+    expect(() => buildPsCommand('conflicts', {})).toThrow();
   });
 });
