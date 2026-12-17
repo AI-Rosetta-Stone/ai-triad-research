@@ -259,23 +259,52 @@ describe('§5 plain header', () => {
   });
 });
 
-describe('§6 turn symbols', () => {
+describe('§6 turn symbols (t/2465: buttons again)', () => {
   const metadata = { turn_symbols: [{ symbol: '🔁', tooltip: 'Swap the default.' }, { symbol: '📊', tooltip: 'Evidence decides.' }] };
 
-  it('sit in the header as named images, with the analogy as the title', () => {
+  it('are buttons in the header named by the analogy', () => {
     const { container } = render(<StatementCard entry={makeEntry({ metadata })} />);
-    const symbols = container.querySelectorAll('.debate-statement-header .debate-turn-symbol');
-    expect(symbols).toHaveLength(2);
-    expect(screen.getByRole('img', { name: 'Swap the default.' }).textContent).toBe('🔁');
-    expect(symbols[1].getAttribute('title')).toBe('Evidence decides.');
+    expect(container.querySelectorAll('.debate-statement-header button.debate-turn-symbol')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Swap the default.' }).textContent).toContain('🔁');
   });
 
-  it('are not a control: a click opens no list', async () => {
+  it('a click opens a popover with the analogy, and does not toggle the card', async () => {
     const user = userEvent.setup();
     const { container } = render(<StatementCard entry={makeEntry({ metadata })} />);
-    await user.click(screen.getByRole('img', { name: 'Swap the default.' }));
-    expect(container.querySelector('.debate-turn-symbol-tooltips')).toBeNull();
-    expect(screen.queryByText(/🔁 — /)).toBeNull();
+    const before = container.innerHTML.length;
+    const btn = screen.getByRole('button', { name: 'Swap the default.' });
+    await user.click(btn);
+    expect(btn.getAttribute('aria-expanded')).toBe('true');
+    const pop = container.querySelector('.debate-turn-symbol-pop');
+    expect(pop?.textContent).toContain('Swap the default.');
+    expect(container.innerHTML.length).toBeGreaterThan(before);
+  });
+
+  it('opening a second symbol closes the first; Escape closes and returns focus', async () => {
+    const user = userEvent.setup();
+    const { container } = render(<StatementCard entry={makeEntry({ metadata })} />);
+    const a = screen.getByRole('button', { name: 'Swap the default.' });
+    const b = screen.getByRole('button', { name: 'Evidence decides.' });
+    await user.click(a);
+    await user.click(b);
+    expect(a.getAttribute('aria-expanded')).toBe('false');
+    expect(container.querySelectorAll('.debate-turn-symbol-pop')).toHaveLength(1);
+    await user.keyboard('{Escape}');
+    expect(container.querySelector('.debate-turn-symbol-pop')).toBeNull();
+    expect(document.activeElement).toBe(b);
+  });
+
+  it('an outside click closes the popover', async () => {
+    const user = userEvent.setup();
+    const { container } = render(<StatementCard entry={makeEntry({ metadata })} />);
+    await user.click(screen.getByRole('button', { name: 'Swap the default.' }));
+    await user.click(document.body);
+    expect(container.querySelector('.debate-turn-symbol-pop')).toBeNull();
+  });
+
+  it('a symbol with no tooltip text gets no button', () => {
+    const { container } = render(<StatementCard entry={makeEntry({ metadata: { turn_symbols: [{ symbol: '🔁', tooltip: '' }] } })} />);
+    expect(container.querySelector('.debate-turn-symbol')).toBeNull();
   });
 });
 
