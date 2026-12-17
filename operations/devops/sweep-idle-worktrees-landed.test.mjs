@@ -276,3 +276,42 @@ test('idle rule (Lead p/233#1721): a CLEAN branch worktree with a local-only com
     assert.equal(r.report, 'unpushed', why);
   }
 });
+
+// ---- mutation survivors of the first PR-diff run (t/2409): the wip list and --only-landed with a real prunable branch ----
+test('wip list: a recorded owner is printed instead of the last committer; a non-wip tree and the main checkout are never listed; a REMOVED tree is not listed', async () => {
+  const old = { bornMs: ago(10), newestMs: ago(10), tipMs: ago(10) };
+  const s = scripted([
+    { name: 't1999-w', head: SHA('1'), branch: null },                     // wip folder, detached
+    { name: 'plain', head: SHA('2'), branch: 'train/x' },                  // not wip, not removed (young)
+    { name: 'gone-wip', head: SHA('3'), branch: 'wip/gone' },              // wip branch, idle: the idle rule removes it, so it is NOT listed
+  ], { factsOver: { 'gone-wip': old } });
+  s.opts.ownerOf = (wt) => (wt.path.endsWith('t1999-w') ? 'owner-id-1' : '');
+  const r = await sweep(s.opts);
+  assert.deepEqual(r.wip.map((w) => [w.path.split('/').pop(), w.owner]), [['t1999-w', 'owner-id-1']]);
+  assert.deepEqual(r.wouldRemove, ['C:/x/.worktrees/gone-wip']);
+  assert.doesNotMatch(text(r), /WIP C:\/x\/main/);
+  assert.match(text(r), /WIP C:\/x\/\.worktrees\/t1999-w \(detached\): owner owner-id-1;/);
+});
+
+test('--only-landed with a real prunable branch: it is not a candidate (not hashed, not deleted); without the flag it is', async () => {
+  const wts = [{ name: 'qtl-1', head: SHA('1'), branch: null }];
+  const mk = () => {
+    const s = scripted(wts);
+    const g = s.opts.git;
+    const old = String(Math.floor(ago(10) / 1000));
+    s.opts.git = (args) => {
+      if (args[0] === 'for-each-ref' && args.join(' ').includes('--merged')) return 'train/old\n';
+      if (args[0] === 'for-each-ref') return `train/old\t${SHA('9')}\t\torigin/train/old\t${old}\n`;
+      if (args[0] === 'reflog') return `train/old@{${old}}\n`;
+      return g(args);
+    };
+    return s;
+  };
+  const wide = await sweep(mk().opts);
+  assert.deepEqual(wide.wouldPrune, ['train/old']);
+  const narrowOpts = mk().opts; narrowOpts.onlyLanded = true;
+  const narrow = await sweep(narrowOpts);
+  assert.deepEqual(narrow.wouldPrune, [], 'no branch candidate under --only-landed');
+  assert.equal(narrow.candidates, 1, 'only the landed worktree is hashed');
+  assert.equal(wide.candidates, 2);
+});
