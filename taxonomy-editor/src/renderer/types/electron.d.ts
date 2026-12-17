@@ -13,6 +13,7 @@ import type { StopReason } from '@lib/ai-client/types';
 import type { OpEdSet, OpEdSetSummary } from '@lib/oped/types';
 import type { SourceReference, SourceCardMeta } from '@lib/sourceIndex/types';
 import type { DocumentEvidence, EvidenceOptions } from '@lib/claims/documentEvidenceTypes';
+import type { AlignedRow } from '@lib/taxonomy/aligned';
 
 export interface ElectronAPI {
   // Inquiry — desktop parity (t/3579). idempotencyKey accepted for signature parity with the
@@ -100,6 +101,8 @@ export interface ElectronAPI {
   // hasn't landed yet (child ticket filed); electron-bridge.ts falls back when absent.
   getSourceCard: (docId: string) => Promise<import('../bridge/types').SourceCardAnswer>;
   getNodeSources?: (nodeId: string) => Promise<{ sources: SourceReference[]; cards: Record<string, SourceCardMeta>; indexVersion: number }>;
+  /** t/2512 (t/2509): rows for the 'Aligned' tab; unknown id -> []. Exactly AlignedRow[] from lib/taxonomy/aligned.ts. */
+  getAlignedItems?: (nodeId: string) => Promise<AlignedRow[]>;
   getDocumentEvidence?: (docId: string, opts?: Pick<EvidenceOptions, 'includeRejected'>) => Promise<DocumentEvidence>; // t/1423, preload t/1426
 
   // Conflict CRUD

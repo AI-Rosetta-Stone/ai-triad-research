@@ -14,11 +14,11 @@ import { createAlignedItemsProvider } from '../alignedItemsProvider.js';
 import { alignedItems } from '../../../../lib/taxonomy/aligned.js';
 
 const nodes = [
-  { id: 'acc-goals-001', label: 'Accel goal', category: 'Goals' },
-  { id: 'saf-goals-001', label: 'Safety goal', category: 'Goals' },
+  { id: 'acc-beliefs-001', label: 'Accel goal', category: 'Beliefs' },
+  { id: 'saf-beliefs-001', label: 'Safety goal', category: 'Beliefs' },
 ];
 const edges = [
-  { source: 'acc-goals-001', target: 'saf-goals-001', type: 'SUPPORTS', confidence: 0.9, rationale: 'r', status: 'approved' },
+  { source: 'acc-beliefs-001', target: 'saf-beliefs-001', type: 'SUPPORTS', confidence: 0.9, rationale: 'r', status: 'approved' },
 ];
 
 function setup(sig = { v: 'a' }) {
@@ -33,18 +33,18 @@ describe('createAlignedItemsProvider (t/2512)', () => {
 
   it('returns exactly alignedItems() with the defaults', () => {
     const { fn } = setup();
-    const expected = alignedItems('acc-goals-001', edges, new Map(nodes.map(n => [n.id, { label: n.label, category: n.category }])));
-    expect(fn('acc-goals-001')).toEqual(expected);
+    const expected = alignedItems('acc-beliefs-001', edges, new Map(nodes.map(n => [n.id, { label: n.label, category: n.category }])));
+    expect(fn('acc-beliefs-001')).toEqual(expected);
     expect(expected.length).toBe(1);
   });
 
   it('does not re-read edges or nodes while the signature is unchanged, and re-reads when it changes', () => {
     const { fn, readEdges, readCampNodes, sig } = setup();
-    fn('acc-goals-001'); fn('saf-goals-001'); fn('acc-goals-001');
+    fn('acc-beliefs-001'); fn('saf-beliefs-001'); fn('acc-beliefs-001');
     expect(readEdges).toHaveBeenCalledTimes(1);
     expect(readCampNodes).toHaveBeenCalledTimes(1);
     sig.v = 'b';
-    fn('acc-goals-001');
+    fn('acc-beliefs-001');
     expect(readEdges).toHaveBeenCalledTimes(2);
   });
 
@@ -62,6 +62,6 @@ describe('createAlignedItemsProvider (t/2512)', () => {
 
   it('copes with a missing edges file', () => {
     const fn = createAlignedItemsProvider({ signature: () => 'x', readEdges: () => null, readCampNodes: () => nodes });
-    expect(fn('acc-goals-001')).toEqual([]);
+    expect(fn('acc-beliefs-001')).toEqual([]);
   });
 });
