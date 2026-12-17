@@ -113,13 +113,24 @@ describe('the generator command line', () => {
     return { code, out, errs, writes };
   };
 
-  it('no flag (a local run): writes the plain value on a clean tree, the +dirty or +nogit form otherwise', () => {
+  it('NO FLAG is the commit-time run: it writes the PLAIN 12 hex even from a dirty tree, with or without git (what everyone runs before committing a hashed file, and during a merge-conflict resolution)', () => {
     const clean = run([]);
     expect(clean.code).toBe(0); expect(clean.writes).toHaveLength(1);
     expect(clean.writes[0][0].replace(/\\/g, '/')).toMatch(/calibrationLogger\/behaviourRevision\.generated\.ts$/);
     expect(clean.writes[0][1]).toBe(generatedFileText(hexOf, 2)); expect(clean.out[0]).toBe(`behaviour_revision: ${hexOf}`);
+    const edited = store({ [A]: SRC_A.replace('= 1', '= 2'), [B]: SRC_B });
+    const dirty = run([], { read: edited });
+    expect(dirty.code).toBe(0); expect(dirty.writes[0][1]).toBe(generatedFileText(computeBehaviourRevision(files, edited), 2)); expect(dirty.writes[0][1]).not.toContain('+');
     const nogit = run([], { git: fakeGit(null) });
+    expect(nogit.writes[0][1]).toBe(generatedFileText(hexOf, 2)); expect(nogit.out[0]).toBe(`behaviour_revision: ${hexOf}`);
+  });
+  it('--stamp (a local BUILD) writes the plain value on a clean tree and the +dirty or +nogit form otherwise', () => {
+    const clean = run(['--stamp']);
+    expect(clean.code).toBe(0); expect(clean.writes[0][1]).toBe(generatedFileText(hexOf, 2)); expect(clean.out[0]).toBe(`behaviour_revision: ${hexOf}`);
+    const nogit = run(['--stamp'], { git: fakeGit(null) });
     expect(nogit.code).toBe(0); expect(nogit.writes[0][1]).toContain(`'${hexOf}+nogit'`); expect(nogit.out[0]).toContain('a local run, never a CI or prod value');
+    const edited = store({ [A]: SRC_A.replace('= 1', '= 2'), [B]: SRC_B });
+    expect(run(['--stamp'], { read: edited }).writes[0][1]).toContain('+dirty');
   });
   it('--print prints the 12 hex of a clean tree and writes nothing; a dirty or git-less tree is exit 1', () => {
     const ok = run(['--print']);
@@ -241,7 +252,7 @@ describe('the generator refusal texts (t/2388): each says what to do', () => {
   };
   it('an unknown argument names the three valid forms', () => {
     const r = run(['--nope']); expect(r.code).toBe(1);
-    expect(r.errs).toContain('Problem: unknown argument "--nope"'); expect(r.errs).toContain('  - Use no flag, --print, or --expect <12 hex>');
+    expect(r.errs).toContain('Problem: unknown argument "--nope"'); expect(r.errs).toContain('  - Use no flag, --stamp, --print, or --expect <12 hex>');
   });
   it('a missing --expect value says how CI gets one; a malformed one says only plain revisions ship; a mismatch says rebuild from the clean checkout', () => {
     expect(run(['--expect']).errs).toContain('  - CI computes it on its clean checkout (`gen:behaviour-revision -- --print`) and passes --build-arg BEHAVIOUR_REVISION=<12 hex>');

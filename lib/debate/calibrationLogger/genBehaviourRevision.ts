@@ -189,7 +189,9 @@ export function generatedFileText(revision: string, fileCount: number): string {
 
 /**
  * The generator's command line (t/2377 v4). Returns the exit code.
- *   (no flags)      local developer run: writes the generated file with the plain, +dirty or +nogit form.
+ *   (no flags)      the commit-time run (`npm run gen:behaviour-revision`, UNCHANGED from before t/2388): writes the PLAIN 12 hex of the working-tree bytes, whatever git says, so the committed
+ *                   constant is never suffixed and `behaviourRevision.test.ts` keeps comparing plain to plain. A dirty tree is the normal state at commit time and during a merge-conflict resolution.
+ *   --stamp         a local BUILD (t/2390's build:main/build:server for a developer): writes the plain, +dirty or +nogit form, so a build from an uncommitted tree can never pass for a commit's.
  *   --print         prints the 12 hex of a CLEAN tree and writes nothing; exit 1 when the tree is dirty or git is missing. CI runs this on its clean checkout and passes the value as a build arg.
  *   --expect <hex>  the image / installer build: recomputes from the bytes (no git is used or needed), REFUSES (exit 1, nothing written) when the argument is missing, is not 12 hex, or differs from the
  *                   recomputed value; otherwise writes the plain value. It never records +dirty or +nogit.
@@ -199,12 +201,14 @@ type Fail = (problem: string, next: string[]) => number;
 type Emit = { log: (s: string) => void; write: (file: string, text: string) => void; fail: Fail };
 const GENERATED_PATH = () => path.join(thisDir, 'behaviourRevision.generated.ts');
 
-function parseGeneratorArgs(argv: string[]): { mode: 'write' | 'print' | 'expect'; expected?: string; bad?: string } {
-  let mode: 'write' | 'print' | 'expect' = 'write';
+type Mode = 'write' | 'stamp' | 'print' | 'expect';
+function parseGeneratorArgs(argv: string[]): { mode: Mode; expected?: string; bad?: string } {
+  let mode: Mode = 'write';
   let expected: string | undefined;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--print') mode = 'print';
+    else if (a === '--stamp') mode = 'stamp';
     else if (a === '--expect') { mode = 'expect'; expected = argv[i + 1]; i++; }
     else return { mode, bad: a };
   }
@@ -221,10 +225,15 @@ function runExpect(files: string[], expected: string | undefined, read: ReadText
   return 0;
 }
 
-function runPrintOrWrite(mode: 'write' | 'print', files: string[], r: RevisionResult, e: Emit): number {
+function runPrintOrWrite(mode: 'write' | 'stamp' | 'print', files: string[], r: RevisionResult, e: Emit): number {
   if (mode === 'print') {
     if (r.state !== 'clean') return e.fail(`the tree is ${r.state}${r.dirtyFiles.length ? ` (${r.dirtyFiles.join(', ')})` : ''}: ${r.revision}`, ['Run this on a clean checkout of the commit being built']);
     e.log(r.hex);
+    return 0;
+  }
+  if (mode === 'write') {
+    e.write(GENERATED_PATH(), generatedFileText(r.hex, files.length));
+    e.log(`behaviour_revision: ${r.hex}`);
     return 0;
   }
   e.write(GENERATED_PATH(), generatedFileText(r.revision, files.length));
@@ -240,7 +249,7 @@ export function runGenerator(argv: string[], deps: CliDeps = {}): number {
   };
   const emit: Emit = { log: deps.log ?? console.log, write: deps.write ?? ((f, t) => writeFileSync(f, t, 'utf-8')), fail };
   const { mode, expected, bad } = parseGeneratorArgs(argv);
-  if (bad !== undefined) return fail(`unknown argument ${JSON.stringify(bad)}`, ['Use no flag, --print, or --expect <12 hex>']);
+  if (bad !== undefined) return fail(`unknown argument ${JSON.stringify(bad)}`, ['Use no flag, --stamp, --print, or --expect <12 hex>']);
   try {
     const files = deps.files ?? getBehaviourFiles();
     if (mode === 'expect') return runExpect(files, expected, deps.read, emit);
