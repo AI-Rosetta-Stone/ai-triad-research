@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "comment": "t/2409 (TL p/9#2053): worktrees the sweep NEVER removes or reports for removal, whatever their idle time. Paths are relative to the shared tree, or absolute. A tree may also carry a `.keep-worktree` marker file in its root; EITHER keeps it (the union). Owners add their line here by PR.",
+  "keep": [
+    {
+      "path": ".worktrees/main-tools",
+      "owner": "DevOps Lead",
+      "why": "the scheduled sweep's own running worktree"
+    },
+    {
+      "path": ".worktrees/lead-tools",
+      "owner": "DevOps Lead",
+      "why": "the Lead's tools worktree"
+    },
+    {
+      "path": ".worktrees/lead-review",
+      "owner": "DevOps Lead",
+      "why": "the Lead's review worktree"
+    },
+    {
+      "path": ".worktrees/tech-lead",
+      "owner": "Tech Lead",
+      "why": "the TL's reusable worktree"
+    },
+    {
+      "path": ".worktrees/qtl-review",
+      "owner": "Quality",
+      "why": "Quality's one reusable review worktree"
+    },
+    {
+      "path": ".worktrees/dvw-enq2",
+      "owner": "DevOps Worker",
+      "why": "my reusable working worktree"
+    },
+    {
+      "path": ".worktrees/dvw-t2376",
+      "owner": "DevOps Worker",
+      "why": "my detached enqueue/installer worktree"
+    },
+    {
+      "path": ".worktrees/debate-work",
+      "owner": "Debate Engine",
+      "why": "reusable worktree (edits and enqueue); p/319#52"
+    },
+    {
+      "path": ".worktrees/debate-t1525",
+      "owner": "Debate Engine",
+      "why": "push-only tree used by push-hl2.sh; p/319#52"
+    },
+    {
+      "path": ".worktrees/ps-lin",
+      "owner": "PowerShell",
+      "why": "working-branch tree; p/274#80"
+    },
+    {
+      "path": ".worktrees/ps-base",
+      "owner": "PowerShell",
+      "why": "detached enqueue/PR-script tree; p/274#80"
+    },
+    {
+      "path": "C:/tmp/powershell/t2394/data",
+      "owner": "PowerShell",
+      "why": "scratch data worktree for the t/2394 re-summarise PR until ai-triad-data #196 merges (New-ScratchDataWorktree); p/274#80"
+    },
+    {
+      "path": ".worktrees/t2150",
+      "owner": "ServerStorage",
+      "why": "reusable; holds UNPUSHED work on storage/t2161-pr1b and a local-only commit on storage/t2244-fixes; p/233#1721"
+    },
+    {
+      "path": ".worktrees/rc-t1128",
+      "owner": "RefactorerComplex",
+      "why": "reusable branch worktree; p/437#26"
+    },
+    {
+      "path": ".worktrees/rc-gate",
+      "owner": "RefactorerComplex",
+      "why": "gate worktree; refactorer-complex/gate/gate-slice.mjs hard-codes it; p/437#26"
+    },
+    {
+      "path": ".worktrees/t2186b",
+      "owner": "DeployAzure",
+      "why": "holds PR #7766 (open); p/272#32"
+    }
+  ]
+}
