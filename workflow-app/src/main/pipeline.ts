@@ -46,7 +46,6 @@ export function campOptions(topic: TopicContext): { key: string; label: string }
 function summarizeWrites(topic: TopicContext): string[] {
   return [
     'summaries',
-    'qbaf-conflicts', // one analysis per summarized doc (Invoke-QbafConflictAnalysis)
     'calibration/core/extraction-metrics.jsonl',
     `${topic.taxonomyDir}/policy_actions.json`, // Update-PolicyRegistry -Fix
     ...povFiles(topic), // when unassigned policy actions get new policy_ids
@@ -76,15 +75,6 @@ export function getPipelineSteps(topic: TopicContext): StepDefinition[] {
     canSkip: false,
     requiresConfig: false,
     writes: SUMMARIZE_WRITES,
-  },
-  {
-    id: 'conflicts',
-    name: 'Detect Conflicts',
-    description: 'Find cross-POV disagreements on factual claims',
-    phase: 'Summarize',
-    canSkip: true,
-    requiresConfig: false,
-    writes: ['qbaf-conflicts'],
   },
   {
     id: 'health',
@@ -342,7 +332,7 @@ export function buildCommitMessage(p: CommitProvenance): string {
   ].join('\n');
 }
 
-function buildPsCommand(stepId: string, config: Record<string, unknown>): string {
+export function buildPsCommand(stepId: string, config: Record<string, unknown>): string {
   const projectRoot = getProjectRoot().replace(/\\/g, '/');
   const moduleImport = `Import-Module '${projectRoot}/scripts/AITriad/AITriad.psm1' -Force -ErrorAction Stop`;
 
@@ -372,12 +362,10 @@ function buildPsCommand(stepId: string, config: Record<string, unknown>): string
       return `${moduleImport}; ${commands.join('; ')}`;
     }
     case 'summarize': {
-      let cmd = `${moduleImport}; Invoke-BatchSummary -Verbose`;
+      let cmd = `${moduleImport}; Invoke-BatchSummary -SkipConflictDetection -Verbose`; // D-206 (t/2535): the qbaf-conflicts folder is retired
       if (config.importedToday) cmd += ' -ImportedToday';
       return cmd;
     }
-    case 'conflicts':
-      return `${moduleImport}; Invoke-QbafConflictAnalysis -Verbose`;
     case 'health':
       return `${moduleImport}; Get-TaxonomyHealth`;
     case 'proposals':

@@ -8,7 +8,7 @@
  */
 
 import type { DocumentAnalysis, ContextRotStage } from './types.js';
-import { POV_KEYS } from './types.js';
+import { campEntries } from './campAccessors.js';
 import { DOC_TRUNCATION_LIMIT } from './constants.js';
 import type { PovNode, SituationNode } from './taxonomyTypes.js';
 import type { PolicyRef } from './taxonomyContext.js';
@@ -38,8 +38,8 @@ export function buildTaxonomySample(
   const SIT_LIMIT = 15;
   const POLICY_LIMIT = 15;
 
-  for (const pov of POV_KEYS) {
-    let nodes = taxonomy[pov].nodes;
+  for (const { key: pov, nodes: campNodeList } of campEntries(taxonomy)) {
+    let nodes = [...campNodeList];
     if (nodes.length === 0) continue;
 
     // Rank by score and cap when scores available

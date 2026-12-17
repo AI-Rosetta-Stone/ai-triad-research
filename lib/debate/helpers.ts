@@ -510,6 +510,8 @@ export interface MoveAnnotation {
 /** Extended metadata from enriched debate prompts */
 export interface PoverResponseMeta {
   move_types?: (string | MoveAnnotation)[];
+  /** t/2342: how this statement uses each prior point (adopt, refine, dispute) or declares a new one; absent = untagged. Derived from the planned moves. */
+  relations?: import('./moveRelations.js').StatementRelation[];
   disagreement_type?: string;
   key_assumptions?: { assumption: string; if_wrong: string }[];
   /** t/1628: an opening records its plan under the same keys a statement uses, so the Plan tab has something to show. */

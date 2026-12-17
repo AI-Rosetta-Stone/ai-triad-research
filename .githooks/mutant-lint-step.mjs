@@ -6,9 +6,9 @@
 // The scripts that overwrote the user-scope Pester.ps1 (t/2231, t/2355) were never committed, so the lint
 // has to look at untracked files, and it has to run where they are: on the pusher's machine.
 //
-//   node .githooks/mutant-lint-step.mjs          exit 0 pass, exit 1 blocked
+//   node .githooks/mutant-lint-step.mjs          exit 0 pass, exit 4 blocked (a real flag); any other code is the step itself failing: WARN and pass
 //
-// Exit 1 only for a real flag. Every other trouble (no lint script yet, node fine but the lint exiting 3 or
+// Exit 4 only for a real flag. Every other trouble (no lint script yet, node fine but the lint exiting 3 or
 // crashing) is a visible WARN and a pass, like the other pre-push steps (a failed read is never "clean": it says so).
 // Override: AITRIAD_MUTANT_LINT=skip. It is its own switch, not tied to AITRIAD_PREPUSH=skip, and says so on the push output.
 
@@ -17,6 +17,8 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+// A real flag exits BLOCK_EXIT, a code nothing else produces: a syntax or import crash (node exits 1) must not read as a flag (TL p/7#999).
+export const BLOCK_EXIT = 4;
 export const LINT_REL = 'operations/devops/refactorer/lint-mutant-writes.mjs';
 
 /** PURE. The FLAGGED file names in the lint's stderr (`FLAGGED <path> mentions mutant ...`). */
@@ -41,7 +43,7 @@ export function blockMessage(files) {
 
 /**
  * IMPURE. Run the step. io: { env, root, exists(p), run(cmd, args, cwd) -> {status, stdout, stderr, error?}, out(line), err(line) }.
- * Returns the exit code (0 pass, 1 blocked).
+ * Returns the exit code (0 pass, BLOCK_EXIT blocked).
  */
 export function step(io) {
   const { env, root, exists, run, out, err } = io;
@@ -62,10 +64,10 @@ export function step(io) {
   if (r.status === 0) return 0;
   if (r.status === 1) {
     const files = flaggedFiles(r.stderr);
-    if (files.length) { err(blockMessage(files)); return 1; }
-    // Exit 1 with no parseable FLAGGED line: still a block, with the raw output so the pusher can act.
-    err(`pre-push: BLOCKED by the mutant-write lint (exit 1); its output:\n${String(r.stderr).trim()}\n  Override for one push: AITRIAD_MUTANT_LINT=skip git push ...`);
-    return 1;
+    if (files.length) { err(blockMessage(files)); return BLOCK_EXIT; }
+    // Exit 1 with no FLAGGED line is the lint itself crashing (node exits 1 on an uncaught error): never clean, but not a flag.
+    err(`pre-push: WARN mutant-write lint exited 1 with no FLAGGED line (it crashed?); NOT clean, not blocking. ${String(r.stderr).trim().slice(0, 300)}`);
+    return 0;
   }
   err(`pre-push: WARN mutant-write lint exited ${r.status} (a usage or git error; a failed read is NEVER clean); not blocking this push. ${String(r.stderr).trim().slice(0, 300)}`);
   return 0;

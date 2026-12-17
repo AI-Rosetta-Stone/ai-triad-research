@@ -13,6 +13,7 @@ import type {
 } from '../types.js';
 import { POVER_INFO, POV_KEYS, normalizeVerdict } from '../types.js';
 import type { PovKey } from '../types.js';
+import { allCampNodes, campEntries } from '../campAccessors.js';
 import type { UnengagedNode } from '../gapCheck.js';
 
 import { parseJsonRobust, formatRecentTranscript } from '../helpers.js';
@@ -61,10 +62,8 @@ export async function runGapInjection(
     const transcriptText = formatRecentTranscript(ctx.session.transcript, 20, ctx.session.context_summaries);
 
     const summaryLines: string[] = [];
-    for (const povKey of POV_KEYS) {
-      const povData = ctx.taxonomy[povKey];
-      if (!povData?.nodes) continue;
-      for (const node of povData.nodes) {
+    for (const { key: povKey, nodes } of campEntries(ctx.taxonomy)) {
+      for (const node of nodes) {
         const cat = node.category ?? 'unknown';
         summaryLines.push(`[${node.id}] ${node.label} (${cat}) — ${povKey}`);
       }
@@ -150,12 +149,8 @@ export function computeResponsiveGap(
   const engagedIds = collectEngagedNodeIds(anNodes as unknown as ReadonlyArray<{ taxonomy_refs: ReadonlyArray<{ node_id: string }> }>, ctx.session.transcript);
 
   const allTaxNodes: Array<{ id: string; label: string; description: string }> = [];
-  for (const povKey of POV_KEYS) {
-    const povData = ctx.taxonomy[povKey];
-    if (!povData?.nodes) continue;
-    for (const node of povData.nodes) {
-      allTaxNodes.push({ id: node.id, label: node.label, description: node.description });
-    }
+  for (const node of allCampNodes(ctx.taxonomy)) {
+    allTaxNodes.push({ id: node.id, label: node.label, description: node.description });
   }
 
   const recentText = formatRecentTranscript(ctx.session.transcript, 8, ctx.session.context_summaries);
@@ -212,8 +207,8 @@ export async function runCrossCuttingProposalPass(ctx: ClaimExtractionContext): 
 export function runTaxonomyGapAnalysisPass(ctx: ClaimExtractionContext): void {
   try {
     const taxonomyNodes: Record<string, { id: string; label: string; category: string; description?: string }[]> = {};
-    for (const pov of POV_KEYS) {
-      taxonomyNodes[pov] = (ctx.taxonomy[pov]?.nodes || []).map(n => ({
+    for (const { key: pov, nodes } of campEntries(ctx.taxonomy)) {
+      taxonomyNodes[pov] = nodes.map(n => ({
         id: n.id, label: n.label, category: n.category, description: n.description,
       }));
     }

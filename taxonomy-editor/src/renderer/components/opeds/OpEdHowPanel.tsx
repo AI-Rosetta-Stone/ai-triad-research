@@ -9,11 +9,11 @@ import type { OpEdStage } from '../../../../../lib/oped/types';
 import { HowPanel, HowSection, HowRawContent, HowNote } from '../shared/HowPanel';
 import type { HowMethodsLink } from '../shared/HowPanel';
 
-const DOCS = 'https://github.com/AI-Rosetta-Stone/ai-triad-research/blob/main/docs/ux';
+// t/2479 (t/2477): repo docs by `docPath`, rendered as the shared DocLink.
 export const OPED_HOW_METHODS_LINKS: HowMethodsLink[] = [
-  { label: 'Theory of Success', url: `${DOCS}/oped-tool-theory-of-success.md` },
-  { label: 'Theory of Operations', url: `${DOCS}/oped-tool-theory-of-operations.md` },
-  { label: 'Theory of Outlets', url: `${DOCS}/oped-tool-theory-of-outlets.md` },
+  { label: 'Theory of Success', docPath: 'docs/ux/oped-tool-theory-of-success.md' },
+  { label: 'Theory of Operations', docPath: 'docs/ux/oped-tool-theory-of-operations.md' },
+  { label: 'Theory of Outlets', docPath: 'docs/ux/oped-tool-theory-of-outlets.md' },
 ];
 
 const STAGE_LABELS: Record<string, string> = {

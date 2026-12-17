@@ -541,4 +541,14 @@ describe('VocabTermsView collapse (t/1317)', () => {
     expect(head.textContent).toContain('2 terms resolved');
     expect(head.querySelector('.vocab-expand-all')?.textContent).toBe('Expand all');
   });
+
+  it('t/2480: the spec is one DocLink on its own line under the count, no emoji', () => {
+    const { container } = render(<VocabTermsView resolutions={resolutions} />);
+    const link = container.querySelector('.vocab-spec-link a') as HTMLAnchorElement;
+    expect(link.textContent).toContain('Taxonomy vocabulary system (technical)');
+    expect(link.getAttribute('href')).toMatch(/\/blob\/main\/docs\/taxonomy-vocabulary-system-spec\.md$/);
+    expect(link.hasAttribute('data-theory-link')).toBe(true);
+    expect(link.textContent).not.toContain('🔖');
+    expect(container.querySelector('.vocab-count')?.contains(link)).toBe(false);
+  });
 });

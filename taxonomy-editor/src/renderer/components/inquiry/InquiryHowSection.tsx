@@ -9,8 +9,9 @@ import { HowPanel, type HowMethodsLink } from '../shared/HowPanel';
 import './InquiryHowSection.css';
 
 const INQUIRY_HOW_METHODS_LINKS: HowMethodsLink[] = [
-  { label: 'Theory of Success', url: 'https://github.com/AI-Rosetta-Stone/ai-triad-research/blob/main/docs/ux/ask-a-question-theory-of-success.md' },
-  { label: 'Theory of Operations', url: 'https://github.com/AI-Rosetta-Stone/ai-triad-research/blob/main/docs/ux/ask-a-question-theory-of-operations.md' },
+  // t/2479 (t/2477, one doc-link style): repo docs by `docPath`, rendered as the shared DocLink (never a raw GitHub blob URL).
+  { label: 'Theory of Success', docPath: 'docs/ux/ask-a-question-theory-of-success.md' },
+  { label: 'Theory of Operations', docPath: 'docs/ux/ask-a-question-theory-of-operations.md' },
 ];
 
 interface InquiryHowSectionProps {

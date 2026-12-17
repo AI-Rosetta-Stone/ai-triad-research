@@ -59,4 +59,23 @@ describe('CommunityReviewViewer', () => {
     await waitFor(() => expect(screen.getByText(/Error:/)).toBeInTheDocument());
     expect(screen.queryByText(/Already promoted/)).not.toBeInTheDocument();
   });
+
+  // t/2462: a system entry says the debate role it plays, never "System"; a camp keeps its name.
+  it('labels a transcript by debate role: no "System" anywhere, camps keep their names', async () => {
+    vi.mocked(api.adminReviewDetail).mockResolvedValue({
+      ...MOCK_DETAIL,
+      transcriptPreview: [
+        { speaker: 'system', type: 'opening', content: 'o' },
+        { speaker: 'system', type: 'synthesis', content: 's' },
+        { speaker: 'system', type: 'fact-check', content: 'f' },
+        { speaker: 'system', type: 'mystery_kind', content: 'm' },
+        { speaker: 'safetyist', type: 'statement', content: 'c' },
+      ],
+    });
+    render(<CommunityReviewViewer groupId="group-1" />);
+    await screen.findByText(/Transcript \(5 entries\)/);
+    const speakers = Array.from(document.querySelectorAll('.crv-transcript-speaker')).map((e) => e.textContent);
+    expect(speakers).toEqual(['Moderator', 'Rapporteur', 'Fact-checker', 'Debate note', 'Safetyist']);
+    expect(screen.queryByText('System')).not.toBeInTheDocument();
+  });
 });

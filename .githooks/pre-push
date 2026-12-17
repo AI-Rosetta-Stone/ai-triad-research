@@ -36,7 +36,11 @@ status=0
 # AITRIAD_MUTANT_LINT=skip (not AITRIAD_PREPUSH=skip) and the push output says when it was used. Node or the script missing: WARN and pass.
 MUTANT_STEP="$ROOT/.githooks/mutant-lint-step.mjs"
 if [ -f "$MUTANT_STEP" ] && command -v node >/dev/null 2>&1; then
-  node "$MUTANT_STEP" >&2 || status=1
+  # Exit 4 is a real flag and blocks. Any other non-zero exit (a syntax or import crash exits 1) is the step failing: WARN and pass (TL p/7#999).
+  node "$MUTANT_STEP" >&2
+  mrc=$?
+  if [ "$mrc" = "4" ]; then status=1
+  elif [ "$mrc" != "0" ]; then echo "pre-push: WARN mutant-write step failed to run (exit $mrc); NOT clean, not blocking." >&2; fi
 elif [ "${AITRIAD_MUTANT_LINT:-}" != "skip" ]; then
   echo "pre-push: WARN mutant-write lint unavailable (no node or no $MUTANT_STEP); not checked." >&2
 fi

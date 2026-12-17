@@ -7,6 +7,7 @@
  */
 
 import type { DebateSession, SpeakerId, TranscriptEntry } from './types.js';
+import { debateRoleLabel } from './debateRoleLabel.js';
 import { POVER_INFO, normalizeVerdict } from './types.js';
 import { orderSynthesisLists } from './synthesisOrder.js';
 import { stripRestorePoint } from './restorePoint.js';
@@ -56,9 +57,14 @@ export function generateSlug(text: string, maxLength: number = 60): string {
 
 function speakerLabel(speaker: string): string {
   if (speaker === 'user') return 'Moderator';
-  if (speaker === 'system') return 'System';
+  if (speaker === 'system') return 'Moderator'; // t/2461: a debate-written entry says its role, never 'System' (the entry's own role is debateRoleLabel's)
   const info = POVER_INFO[speaker as Exclude<SpeakerId, 'user'>];
   return info ? `${info.label} (${info.pov})` : speaker;
+}
+
+/** The heading name of an entry: the debate role (Design t/2460#2) for an entry no camp and no person wrote, else the speaker's label. */
+function entryHeadingLabel(entry: { speaker: string; type: string }): string {
+  return debateRoleLabel(entry)?.speaker ?? speakerLabel(entry.speaker);
 }
 
 export function formatDebateMarkdown(input: DebateSession): string {
@@ -96,7 +102,7 @@ export function formatDebateMarkdown(input: DebateSession): string {
     lines.push('## Opening Statements');
     lines.push('');
     for (const entry of openings) {
-      lines.push(`### ${speakerLabel(entry.speaker)}`);
+      lines.push(`### ${entryHeadingLabel(entry)}`);
       lines.push('');
       lines.push(entry.content);
       lines.push('');
@@ -122,7 +128,7 @@ export function formatDebateMarkdown(input: DebateSession): string {
         lines.push('### Probing Questions');
       } else {
         const target = addressing ? ` → ${speakerLabel(addressing as string)}` : '';
-        lines.push(`### ${speakerLabel(entry.speaker)}${target}`);
+        lines.push(`### ${entryHeadingLabel(entry)}${target}`);
       }
 
       if (focusPoint) {

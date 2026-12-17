@@ -15,6 +15,7 @@ import type { DebateSession } from '@lib/debate/types';
 import { getDiagnosticsSection } from '../debate-diagnostics/diagnosticsRegistry';
 import type { DiagnosticsSectionId } from '../debate-diagnostics/diagnosticsRegistry';
 import { scrollWithin } from '../../utils/scrollWithin';
+import { DocLink } from '../shared/TheoryLink';
 import { classifyTheoryLink, splitTheoryDoc, theoryChunkDomId } from './howTheoryDoc';
 import { THEORY_ID, THEORY_LABEL } from './howModel';
 import './HowDetails.css';
@@ -37,6 +38,14 @@ interface Props {
   onTab?: (tab: string) => void;
 }
 
+/** The visible label of a markdown link: its children flattened to text (a DocLink needs a plain string label). */
+function plainText(node: ReactNode): string {
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(plainText).join('');
+  if (node && typeof node === 'object' && 'props' in node) return plainText((node as { props: { children?: ReactNode } }).props.children);
+  return '';
+}
+
 function Markdown({ text, onJump }: { text: string; onJump: (id: string) => void }) {
   return (
     <ReactMarkdown
@@ -46,6 +55,7 @@ function Markdown({ text, onJump }: { text: string; onJump: (id: string) => void
           const link = classifyTheoryLink(href);
           if (link.kind === 'blocked') return <>{children}</>; // only https and mailto links are live
           if (link.kind === 'page') return <button type="button" className="how-link" onClick={() => onJump(link.id)}>{children}</button>;
+          if (link.kind === 'doc') return <DocLink docPath={link.docPath} anchor={link.anchor} text={plainText(children) || link.docPath} />;
           return <a href={link.href} className="how-link" target="_blank" rel="noopener noreferrer">{children}</a>;
         },
       }}

@@ -30,7 +30,7 @@ import { loadProvisionalWeights } from '../phaseTransitions.js';
 import { cosineSimilarity } from '../../embeddings/similarity.js';
 import { computePreDebateFreshness, computeBdiEntropy, weightedSituationScore, PRE_DEBATE_WEIGHTS } from '../situationScoring.js';
 import { type Category, type PovNode } from '../taxonomyTypes.js';
-import { allCampNodes } from '../campAccessors.js';
+import { allCampNodes, campEntries, speakerCampNodes } from '../campAccessors.js';
 
 export function getNodeLabelMap(engine: DebateEngineInternals): Map<string, string> {
   if (engine._nodeLabelMap) return engine._nodeLabelMap;
@@ -69,8 +69,8 @@ export function enrichTaxonomyRefs(engine: DebateEngineInternals, refs: Taxonomy
 
 /** Find node label + pov from the loaded taxonomy, or undefined if not present. */
 export function findNodeMeta(engine: DebateEngineInternals, nodeId: string): { label: string; pov: string; description: string } | undefined {
-  for (const pov of POV_KEYS) {
-    const n = engine.taxonomy[pov]?.nodes.find(x => x.id === nodeId);
+  for (const { key: pov, nodes } of campEntries(engine.taxonomy)) {
+    const n = nodes.find(x => x.id === nodeId);
     if (n) return { label: n.label, pov, description: n.description };
   }
   const sit = engine.taxonomy.situations?.nodes.find(x => x.id === nodeId);
@@ -145,9 +145,8 @@ export function routeTurnValidatorHints(engine: DebateEngineInternals, validatio
 // ── Taxonomy context ───────────────────────────────────────
 
 export function getTaxonomyContext(engine: DebateEngineInternals, pov: string): TaxonomyContext {
-  const povFile = engine.taxonomy[pov as PovKey];
   return {
-    povNodes: povFile?.nodes ?? [],
+    povNodes: [...speakerCampNodes(engine.taxonomy, pov)],
     situationNodes: engine.taxonomy.situations.nodes,
     policyRegistry: engine.taxonomy.policyRegistry,
   };
@@ -282,13 +281,11 @@ export async function getRelevantTaxonomyContext(engine: DebateEngineInternals, 
   const lc = engine.taxonomy.lineageCategories;
   if (lineageFrame && lineageFrame.length > 0 && lc) {
     const lineageByNode: Record<string, string[]> = {};
-    for (const povKey of ['accelerationist', 'safetyist', 'skeptic'] as const) {
-      for (const node of engine.taxonomy[povKey]?.nodes ?? []) {
-        const ga = (node as { graph_attributes?: { intellectual_lineage?: (string | { name: string })[] } }).graph_attributes;
-        const lineage = ga?.intellectual_lineage;
-        if (lineage && lineage.length > 0) {
-          lineageByNode[node.id] = lineage.map(v => typeof v === 'string' ? v : v.name);
-        }
+    for (const node of allCampNodes(engine.taxonomy)) {
+      const ga = (node as { graph_attributes?: { intellectual_lineage?: (string | { name: string })[] } }).graph_attributes;
+      const lineage = ga?.intellectual_lineage;
+      if (lineage && lineage.length > 0) {
+        lineageByNode[node.id] = lineage.map(v => typeof v === 'string' ? v : v.name);
       }
     }
     const nameToCluster: Record<string, string> = {};
@@ -420,11 +417,7 @@ export async function getRelevantTaxonomyContext(engine: DebateEngineInternals, 
 
   if (engine.config.breadthAwareSituationSelection) {
     const nodeCategoryLookup = new Map<string, Category>();
-    for (const pov of ['accelerationist', 'safetyist', 'skeptic'] as const) {
-      for (const node of engine.taxonomy[pov].nodes) {
-        nodeCategoryLookup.set(node.id, node.category);
-      }
-    }
+    for (const node of allCampNodes(engine.taxonomy)) nodeCategoryLookup.set(node.id, node.category);
     const maxDebateCount = Math.max(0, ...ctx.situationNodes.map(s => s.debate_refs?.length ?? 0));
     for (const sit of ctx.situationNodes) {
       const components = {

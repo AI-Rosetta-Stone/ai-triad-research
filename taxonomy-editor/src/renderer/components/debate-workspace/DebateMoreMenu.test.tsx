@@ -85,4 +85,29 @@ describe('DebateMoreMenu', () => {
     expect(onSelect).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('menu')).toBeNull();
   });
+
+  // t/2503: on a phone the menu is a bottom sheet over a backdrop; a tap on the backdrop closes it and focus returns to More.
+  it('renders a backdrop while open; a tap on it closes the menu and returns focus to More', () => {
+    const { container } = render(<DebateMoreMenu items={items()} />);
+    expect(container.querySelector('.debate-more-backdrop')).toBeNull();
+    open();
+    const backdrop = container.querySelector('.debate-more-backdrop') as HTMLElement;
+    expect(backdrop).not.toBeNull();
+    fireEvent.mouseDown(backdrop);
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(container.querySelector('.debate-more-backdrop')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /^More/ }));
+  });
+
+  it('popover collision guard: a menu that runs past the right edge is shifted back inside the viewport', () => {
+    const rect = (l: number, r: number): DOMRect => ({ left: l, right: r, top: 100, bottom: 200, width: r - l, height: 100, x: l, y: 100, toJSON: () => ({}) });
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(1000);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute('role') === 'menu' ? rect(900, 1100) : rect(0, 10);
+    });
+    render(<DebateMoreMenu items={items()} />);
+    open();
+    expect(screen.getByRole('menu').style.transform).toBe('translateX(-108px)');
+    vi.restoreAllMocks();
+  });
 });

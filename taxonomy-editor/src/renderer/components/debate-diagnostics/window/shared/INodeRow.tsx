@@ -8,6 +8,7 @@ import { resolveSpeaker } from '../../../shared/SpeakerIdentity';
 import type { ArgumentNetworkNode, ArgumentNetworkEdge } from '../../../../types/debate';
 import { POVER_INFO } from '../../../../types/debate';
 import type { SpeakerId } from '../../../../types/debate';
+import { roleSpeakerLabel } from '../../speakerRoleLabel';
 import { explainNodeStrength } from '../../../../utils/qbafExplain';
 import { SUB_SCORE_TIPS, BELIEF_KEYS } from './constants';
 import { ScoreBadge } from './ScoreBadge';
@@ -21,8 +22,8 @@ import { TheoryLink } from '../../../shared/TheoryLink';
 // provided here. When integrating, thread the search query via props or context.
 
 function speakerLabel(speaker: string): string {
-  if (speaker === 'system') return 'System';
-  if (speaker === 'moderator') return 'Moderator';
+  const role = roleSpeakerLabel(speaker);
+  if (role) return role;
   if (speaker === 'user') return 'You';
   return POVER_INFO[speaker as Exclude<SpeakerId, 'user'>]?.label || speaker;
 }

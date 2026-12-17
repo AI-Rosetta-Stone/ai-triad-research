@@ -8,6 +8,7 @@
 
 import { orderSynthesisLists } from './synthesisOrder.js';
 import { stripRestorePoint } from './restorePoint.js';
+import { debateRoleLabel } from './debateRoleLabel.js';
 import { cleanLegacySynthesis } from './synthesisReaderText.js';
 import { synthesisBrief, hasStructuredSynthesis } from './synthesisBrief.js';
 import { factCheckExportLines } from './factCheckExport.js';
@@ -76,7 +77,6 @@ const SPEAKER_LABELS: Record<string, string> = {
   safetyist: 'Safetyist',
   skeptic: 'Skeptic',
   user: 'User',
-  system: 'System',
 };
 
 function speakerName(speaker: string): string {
@@ -118,6 +118,13 @@ function markdownEntryBody(entry: TranscriptEntry, session: ExportableDebateSess
   return [`**${speakerName(entry.speaker)}:**`, '', entry.content];
 }
 
+/** The `[Speaker — Kind]` heading of a text-export entry: a debate role (t/2461, never 'System') for an entry no camp and no person wrote, else the speaker and the type's label. */
+function entryHeading(entry: TranscriptEntry): string {
+  const role = debateRoleLabel(entry);
+  if (!role) return `${speakerName(entry.speaker)} — ${entryTypeLabel(entry.type)}`;
+  return role.kind ? `${role.speaker} — ${role.kind}` : role.speaker;
+}
+
 function entryTypeLabel(type: string): string {
   const map: Record<string, string> = {
     opening: 'Opening Statement',
@@ -129,7 +136,6 @@ function entryTypeLabel(type: string): string {
     concluding: 'Synthesis',
     probing: 'Probing Questions',
     'fact-check': 'Fact Check',
-    system: 'System',
   };
   return map[type] || type;
 }
@@ -160,7 +166,7 @@ export function debateToText(input: ExportableDebateSession, options?: DebateExp
 
   for (const entry of session.transcript) {
     lines.push('');
-    lines.push(`[${speakerName(entry.speaker)} — ${entryTypeLabel(entry.type)}]`);
+    lines.push(`[${entryHeading(entry)}]`);
     lines.push('');
     lines.push(...textEntryBody(entry, session));
 

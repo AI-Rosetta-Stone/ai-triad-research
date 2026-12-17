@@ -1,0 +1,46 @@
+/* t/2465: turn symbols are buttons at full opacity; a fixed-width slot so the header does not shift. */
+.debate-turn-symbol-wrap { position: relative; display: inline-flex; }
+.debate-turn-symbol {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.5em;
+  min-height: 1.5em;
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-md);
+  line-height: 1;
+  color: inherit;
+  opacity: 1;
+  cursor: pointer;
+}
+.debate-turn-symbol:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+@media (max-width: 639px) {
+  .debate-turn-symbol { min-width: 44px; min-height: 44px; }
+}
+.debate-turn-symbol-pop {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin-top: var(--sp-1);
+  padding: var(--sp-3);
+  width: max-content;
+  max-width: min(20rem, calc(100vw - 2rem));
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-2);
+  text-align: left;
+  cursor: default;
+}
+.debate-turn-symbol-pop--above { top: auto; bottom: 100%; margin-top: 0; margin-bottom: var(--sp-1); }
+.debate-turn-symbol-pop-glyph { font-size: var(--text-2xl); line-height: 1; }
+.debate-turn-symbol-pop-text { font-size: var(--text-sm); line-height: 1.4; white-space: normal; }

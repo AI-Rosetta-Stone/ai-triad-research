@@ -9,6 +9,7 @@ import { api } from '@bridge';
 import { POVER_INFO } from '../../types/debate';
 import type { TaxonomyRef } from '../../types/debate';
 import type { ChatEntry, ChatMode } from '../../types/chat';
+import { ModeChangeMarker, isModeChangeMarker } from './ModeChangeMarker';
 import { CHAT_MODE_INFO } from '../../types/chat';
 import { DetailPane } from '../shared/DetailPane';
 import { remarkLinkifyRefs, REF_LINK_CLASS } from '../shared/refLinkifyPlugin';
@@ -27,11 +28,11 @@ import { GeminiOnboardingModal } from '../settings/GeminiOnboardingModal';
 import { CampGlyph, povToCamp } from '../shared/CampGlyph';
 import { SpeakerIdentity } from '../shared/SpeakerIdentity';
 import { EmptyState } from '../shared/EmptyState';
-import { ThinkingIndicator, MessageBubble, StreamingBubble } from '../shared/ChatBubble';
+import { ThinkingIndicator, MessageBubble } from '../shared/ChatBubble';
 import { useFlag } from '../../hooks/useFeatureFlags';
 import { UrlContextChip } from './UrlContextChip';
 import { MarkdownOl, MarkdownP, MarkdownHeading } from './markdownBlocks';
-import { HowPanel } from '../shared/HowPanel';
+import { HowPanel, type HowMethodsLink } from '../shared/HowPanel';
 import { BdiGroundingView } from '../debate-workspace/TaxonomyRefs';
 import './ChatWorkspace.css';
 
@@ -45,9 +46,9 @@ function speakerLabel(speaker: string): string {
 }
 
 // t/4824: links to the Chat tool's methods docs (t/4825 — placeholder content, PR #4461, merged).
-export const CHAT_HOW_METHODS_LINKS = [
-  { label: 'Theory of Success', url: 'https://github.com/AI-Rosetta-Stone/ai-triad-research/blob/main/docs/ux/chat-tool-theory-of-success.md' },
-  { label: 'Theory of Operations', url: 'https://github.com/AI-Rosetta-Stone/ai-triad-research/blob/main/docs/ux/chat-tool-theory-of-operations.md' },
+export const CHAT_HOW_METHODS_LINKS: HowMethodsLink[] = [
+  { label: 'Theory of Success', docPath: 'docs/ux/chat-tool-theory-of-success.md' },
+  { label: 'Theory of Operations', docPath: 'docs/ux/chat-tool-theory-of-operations.md' },
 ];
 
 // ── Taxonomy ref pills ───────────────────────────────────
@@ -132,13 +133,40 @@ function ChatMessageHeader({ isUser, chatRedesign, speaker, camp }: {
   );
 }
 
-function ChatMessage({ entry, onSelectRef }: { entry: ChatEntry; onSelectRef: (ref: EntityRef | null) => void }) {
-  const isUser = entry.speaker === 'user';
-  const camp = povToCamp(entry.speaker);
-  const mdComponents = useMemo(() => ({
+/** The markdown components of a chat answer: ref-link spans, ordered lists, paragraphs and headings. Shared by the final reply and the one still streaming (t/2517), so nothing re-renders differently at the end. */
+function useChatMarkdownComponents(onSelectRef: (ref: EntityRef | null) => void) {
+  return useMemo(() => ({
     span: makeRefLinkSpan(onSelectRef), ol: MarkdownOl, p: MarkdownP,
     h1: MarkdownHeading, h2: MarkdownHeading, h3: MarkdownHeading, h4: MarkdownHeading, h5: MarkdownHeading, h6: MarkdownHeading,
   }), [onSelectRef]);
+}
+
+const CHAT_ANSWER_REMARK_PLUGINS = [remarkGfm, remarkColorizePov, remarkLinkifyRefs];
+
+/** t/2517 (Design, t/2484): the reply in flight renders in the same frame as the final one (avatar, Why eyebrow, bubble, same markdown), so only the extras (grounding, How) appear at the end.
+ *  `aria-busy` while it streams, and not a live region: assistive tech reads the finished reply once. */
+function StreamingChatMessage({ speaker, content, onSelectRef }: { speaker: string; content: string; onSelectRef: (ref: EntityRef | null) => void }) {
+  const camp = povToCamp(speaker);
+  const mdComponents = useChatMarkdownComponents(onSelectRef);
+  const chatRedesign = useFlag('DEBATE_CHAT_REDESIGN');
+  return (
+    <div className={`chat-message chat-speaker-${speaker}`} aria-busy="true" data-streaming="true">
+      <ChatMessageAvatar isUser={false} chatRedesign={chatRedesign} speaker={speaker} camp={camp} />
+      <div className="chat-message-body">
+        <ChatMessageHeader isUser={false} chatRedesign={chatRedesign} speaker={speaker} camp={camp} />
+        <span className="chat-message-why-eyebrow">Why</span>
+        <MessageBubble role="assistant" className="chat-message-content markdown-body prose">
+          <Markdown remarkPlugins={CHAT_ANSWER_REMARK_PLUGINS} components={mdComponents}>{content}</Markdown>
+        </MessageBubble>
+      </div>
+    </div>
+  );
+}
+
+function ChatMessage({ entry, onSelectRef }: { entry: ChatEntry; onSelectRef: (ref: EntityRef | null) => void }) {
+  const isUser = entry.speaker === 'user';
+  const camp = povToCamp(entry.speaker);
+  const mdComponents = useChatMarkdownComponents(onSelectRef);
   const chatRedesign = useFlag('DEBATE_CHAT_REDESIGN');
 
   return (
@@ -149,7 +177,7 @@ function ChatMessage({ entry, onSelectRef }: { entry: ChatEntry; onSelectRef: (r
         {/* t/4824: "Why" labels the POV's answer content, matching The Question's own eyebrow. */}
         {!isUser && <span className="chat-message-why-eyebrow">Why</span>}
         <MessageBubble role={isUser ? 'user' : 'assistant'} className="chat-message-content markdown-body prose">
-          <Markdown remarkPlugins={[remarkGfm, remarkColorizePov, remarkLinkifyRefs]} components={mdComponents}>{entry.content}</Markdown>
+          <Markdown remarkPlugins={CHAT_ANSWER_REMARK_PLUGINS} components={mdComponents}>{entry.content}</Markdown>
         </MessageBubble>
         <TaxonomyRefsSection refs={entry.taxonomy_refs} emptyText={isUser ? undefined : 'No taxonomy grounding recorded for this answer.'} />
         {!isUser && entry.url_context_metadata && (
@@ -332,10 +360,14 @@ type ActiveChat = NonNullable<ReturnType<typeof useChatStore.getState>['activeCh
 type ShareState = 'idle' | 'sharing' | 'success' | 'error';
 type ResizePanel = ReturnType<typeof useResizableRightPanel>;
 
-function ChatHeader({ activeChat, shareState, onShare }: {
+const SESSION_PANEL_ID = 'chat-session-panel';
+
+function ChatHeader({ activeChat, shareState, onShare, detailsOpen, onToggleDetails }: {
   activeChat: ActiveChat;
   shareState: ShareState;
   onShare: () => void;
+  detailsOpen: boolean;
+  onToggleDetails: () => void;
 }) {
   const poverInfo = POVER_INFO[activeChat.pover as keyof typeof POVER_INFO];
   return (
@@ -351,15 +383,28 @@ function ChatHeader({ activeChat, shareState, onShare }: {
         <span className="chat-header-mode-pill" title={CHAT_MODE_INFO[activeChat.mode].description}>
           {CHAT_MODE_INFO[activeChat.mode].label.toUpperCase()}
         </span>
-        <ExportButton chat={activeChat} />
-        <button
-          className="btn btn-sm chat-share-btn"
-          onClick={onShare}
-          disabled={shareState !== 'idle'}
-          title="Submit this chat for community review"
-        >
-          {shareState === 'sharing' ? 'Sharing...' : 'Share'}
-        </button>
+        {/* t/2490 (Design p/53#106): the three actions wrap as one unit on a phone, so Share is never orphaned on its own line. */}
+        <div className="chat-header-actions">
+          <ExportButton chat={activeChat} />
+          {/* t/2490: below 768px the Session panel (Session ID and Copy) is closed; this opens it. Hidden at desktop width, where the panel is a fixed column. */}
+          <button
+            type="button"
+            className="btn btn-sm chat-details-btn"
+            aria-expanded={detailsOpen}
+            aria-controls={SESSION_PANEL_ID}
+            onClick={onToggleDetails}
+          >
+            Details
+          </button>
+          <button
+            className="btn btn-sm chat-share-btn"
+            onClick={onShare}
+            disabled={shareState !== 'idle'}
+            title="Submit this chat for community review"
+          >
+            {shareState === 'sharing' ? 'Sharing...' : 'Share'}
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -377,9 +422,12 @@ function QuestionCard({ topic }: { topic: string }) {
   );
 }
 
-function ChatSessionPanel({ activeChat }: { activeChat: ActiveChat }) {
+function ChatSessionPanel({ activeChat, open }: { activeChat: ActiveChat; open: boolean }) {
   const poverInfo = POVER_INFO[activeChat.pover as keyof typeof POVER_INFO];
   const [copied, setCopied] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
+  // t/2490: on a narrow screen the open panel sits first in the reading row, whose transcript is scrolled to its end, so scroll that row (only) back to the top.
+  useEffect(() => { if (open) panelRef.current?.parentElement?.scrollTo?.({ top: 0 }); }, [open]);
 
   const handleCopy = useCallback(() => {
     void navigator.clipboard.writeText(activeChat.id).then(() => {
@@ -389,7 +437,7 @@ function ChatSessionPanel({ activeChat }: { activeChat: ActiveChat }) {
   }, [activeChat.id]);
 
   return (
-    <div className="chat-session-panel">
+    <div ref={panelRef} id={SESSION_PANEL_ID} className={`chat-session-panel${open ? ' chat-session-panel-open' : ''}`}>
       <h2 className="chat-session-panel-title">Session</h2>
 
       <div className="chat-session-panel-section">
@@ -475,14 +523,12 @@ function ChatTranscript({ activeChat, chatGenerating, chatActivity, onSelectRef,
       ) : (
         <>
           {activeChat.transcript.map((entry) => (
-            <ChatMessage key={entry.id} entry={entry} onSelectRef={onSelectRef} />
+            isModeChangeMarker(entry)
+              ? <ModeChangeMarker key={entry.id} entry={entry} />
+              : <ChatMessage key={entry.id} entry={entry} onSelectRef={onSelectRef} />
           ))}
           {chatStreamingText != null ? (
-            <div className="chat-message">
-              <div className="chat-message-body">
-                <StreamingBubble content={chatStreamingText} className="chat-message-content markdown-body prose" />
-              </div>
-            </div>
+            <StreamingChatMessage speaker={activeChat.pover} content={chatStreamingText} onSelectRef={onSelectRef} />
           ) : (
             <ProgressIndicator />
           )}
@@ -568,6 +614,7 @@ export function ChatWorkspace() {
   const [shareState, setShareState] = useState<'idle' | 'sharing' | 'success' | 'error'>('idle');
   const [shareError, setShareError] = useState<string | null>(null);
   const [selectedRef, setSelectedRef] = useState<EntityRef | null>(null);
+  const [detailsOpen, setDetailsOpen] = useState(false); // t/2490: the Session panel on a narrow screen
   const profile = useUserProfile();
   const { width: detailWidth, onMouseDown: onDetailResize, onTouchStart: onDetailTouchStart } = useResizableRightPanel({
     storageKey: 'taxonomy-editor-chat-detail-width',
@@ -624,6 +671,7 @@ export function ChatWorkspace() {
   // so the ref is cleared before the trigger check runs in the same render.
   useEffect(() => {
     hasTriggeredOpening.current = false;
+    setDetailsOpen(false); // t/2490 (Design): the Details panel starts closed for each chat
   }, [activeChat?.id]);
 
   // Auto-trigger opening message
@@ -671,7 +719,7 @@ export function ChatWorkspace() {
     <div className={`chat-workspace${selectedRef ? ' has-detail-pane' : ''}`}>
       <div className="chat-main-column">
         {/* Header */}
-        <ChatHeader activeChat={activeChat} shareState={shareState} onShare={handleShare} />
+        <ChatHeader activeChat={activeChat} shareState={shareState} onShare={handleShare} detailsOpen={detailsOpen} onToggleDetails={() => setDetailsOpen(v => !v)} />
 
         <div className="chat-reading-row">
           <div className="chat-reading-column">
@@ -715,7 +763,7 @@ export function ChatWorkspace() {
              a deliberate deviation from the design posted on t/4724#1, which proposed folding
              ref-detail into the reading column; keeping ChatDetailPane's existing mechanism
              unchanged was the much lower-risk option and loses nothing). */}
-          <ChatSessionPanel activeChat={activeChat} />
+          <ChatSessionPanel activeChat={activeChat} open={detailsOpen} />
         </div>
       </div>
 

@@ -685,13 +685,13 @@ $script:FscNliDisplay = @{
     contradiction = @{ Name = 'contested'; Color = 'Red' }
     neutral       = @{ Name = 'unclear';   Color = 'Yellow' }
 }
-$script:FscPovColors = @{ accelerationist = 'Blue'; safetyist = 'Green'; skeptic = 'Yellow' }
+# t/2424: camp colours come from the manifest (Get-TopicCampAnsi), no per-file table.
 
 function Write-FscMemberLine {
     param($Members)
     foreach ($M in $Members) {
-        $PovColor = if ($M.pov -and $script:FscPovColors.ContainsKey([string]$M.pov)) { $script:FscPovColors[[string]$M.pov] } else { 'Gray' }
-        Write-Host "      [$($M.pov)]" -NoNewline -ForegroundColor $PovColor
+        $PovAnsi = if ($M.pov) { Get-TopicCampAnsi -Key ([string]$M.pov) } else { $PSStyle.Foreground.White }
+        Write-Host "$PovAnsi      [$($M.pov)]$($PSStyle.Reset)" -NoNewline
         Write-Host " $($M.id) — $($M.label)" -ForegroundColor DarkGray
     }
 }

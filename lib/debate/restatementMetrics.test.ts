@@ -1,0 +1,101 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/2345: the restatement measure (a port of Comp-Linguist's dup.py): crude and stipulated, pinned rule by rule.
+import { describe, it, expect } from 'vitest';
+import { restatementMetrics, restatementPairs, restatementSentences, RESTATEMENT_COSINE } from './restatementMetrics.js';
+
+const S1 = 'An independent body with the power to stop the clock protects every camp from rushed deployment.';
+const entry = (speaker: string, content: string, type = 'statement') => ({ speaker, type, content });
+
+describe('restatementSentences', () => {
+  it('keeps sentences of 6 or more words and reduces markdown links to their text', () => {
+    expect(restatementSentences('Too short. This sentence has more than six words in it. See [the report on audits](http://x.example/a) for how audits help.'))
+      .toEqual(['This sentence has more than six words in it.', 'See the report on audits for how audits help.']);
+  });
+});
+
+describe('restatementMetrics', () => {
+  it('the cut is 0.6', () => { expect(RESTATEMENT_COSINE).toBe(0.6); });
+  it('counts a later other-camp sentence that restates an earlier one, per 100 sentences, unattributed when it names nobody', () => {
+    const m = restatementMetrics([entry('safetyist', S1), entry('skeptic', 'Every camp is protected from rushed deployment by an independent body that can stop the clock.')]);
+    expect(m).toMatchObject({ sentences: 2, pairs: 1, unattributedPairs: 1 });
+    expect(m.cross_camp_restatement_rate).toBe(50);
+    expect(m.unattributed_restatement_rate).toBe(50);
+  });
+  it('a marker (a camp name, already, as X said, agree) in the later sentence or the one before it makes the pair attributed', () => {
+    const later = 'Every camp is protected from rushed deployment by an independent body that can stop the clock.';
+    expect(restatementMetrics([entry('safetyist', S1), entry('skeptic', `As the Safetyist said, ${later.toLowerCase()}`)]).unattributedPairs).toBe(0);
+    expect(restatementMetrics([entry('safetyist', S1), entry('skeptic', `We agree with that point entirely today. ${later}`)]).unattributedPairs).toBe(0);
+  });
+  it('not a pair: the same camp, an earlier turn after a later one, unrelated words, or a sentence under 6 words', () => {
+    const later = 'Every camp is protected from rushed deployment by an independent body that can stop the clock.';
+    expect(restatementMetrics([entry('safetyist', S1), entry('safetyist', later)]).pairs).toBe(0);
+    expect(restatementMetrics([entry('skeptic', later), entry('safetyist', S1)]).pairs).toBe(1);   // the order is by turn: skeptic first, so safetyist is the later one
+    expect(restatementMetrics([entry('safetyist', S1), entry('skeptic', 'Compute thresholds ought to track measured capability growth over several quarters.')]).pairs).toBe(0);
+    expect(restatementMetrics([entry('safetyist', S1), entry('skeptic', 'Stop the clock now.')]).pairs).toBe(0);
+  });
+  it('reads statements and openings of camps only', () => {
+    const later = 'Every camp is protected from rushed deployment by an independent body that can stop the clock.';
+    expect(restatementMetrics([entry('safetyist', S1, 'opening'), entry('skeptic', later, 'statement')]).pairs).toBe(1);
+    expect(restatementMetrics([entry('moderator', S1), entry('skeptic', later)]).pairs).toBe(0);
+    expect(restatementMetrics([entry('safetyist', S1, 'fact-check'), entry('skeptic', later)]).pairs).toBe(0);
+  });
+  it('skips the answers to the difference check (metadata.difference_check), which restate by design (t/2346)', () => {
+    const later = 'Every camp is protected from rushed deployment by an independent body that can stop the clock.';
+    const tagged = { ...entry('skeptic', later), metadata: { difference_check: true } };
+    expect(restatementMetrics([entry('safetyist', S1), tagged]).sentences).toBe(1);
+    expect(restatementMetrics([entry('safetyist', S1), tagged]).pairs).toBe(0);
+    // the same entry untagged still counts
+    expect(restatementMetrics([entry('safetyist', S1), entry('skeptic', later)]).pairs).toBe(1);
+  });
+  it('an empty transcript is zero', () => {
+    expect(restatementMetrics([])).toEqual({ sentences: 0, pairs: 0, unattributedPairs: 0, cross_camp_restatement_rate: 0, unattributed_restatement_rate: 0 });
+  });
+});
+
+// Comp-Linguist's cheap improvement (p/183#283): the refined measure, still an indicator only. The default measure must not move.
+describe('the refined measure (t/2345, p/183#283)', () => {
+  const later = 'Every camp is protected from rushed deployment by an independent body that can stop the clock.';
+
+  it('the default is unchanged: the same pair counts with refined off', () => {
+    expect(restatementMetrics([entry('safetyist', S1), entry('skeptic', later)]).pairs).toBe(1);
+    expect(restatementMetrics([entry('safetyist', S1), entry('skeptic', later)], { refined: false }).pairs).toBe(1);
+    expect(restatementMetrics([entry('safetyist', S1), entry('skeptic', later)], { refined: true }).pairs).toBe(1);
+  });
+
+  it('does not split a sentence after a citation abbreviation, in refined mode only', () => {
+    const text = 'The court in Authors Guild v. Anthropic held that training on novels needs a licence from every holder. Second sentence here has enough words to count.';
+    expect(restatementSentences(text)).toHaveLength(3);
+    expect(restatementSentences(text, true)).toHaveLength(2);
+    expect(restatementSentences(text, true)[0]).toContain('Authors Guild v. Anthropic held');
+  });
+
+  it('skips a close pair whose sentences share a number, a web address or a case citation (two camps citing the same source are not restating)', () => {
+    const a = 'Independent audits found 47 of the 52 planted flaws in the 2024 trial of the review body.';
+    const b = 'The review body audit in the 2024 trial found 47 of the 52 planted flaws that were hidden.';
+    expect(restatementMetrics([entry('safetyist', a), entry('skeptic', b)]).pairs).toBe(1);
+    expect(restatementMetrics([entry('safetyist', a), entry('skeptic', b)], { refined: true }).pairs).toBe(0);
+    const c1 = 'Licensing every training set follows Authors Guild v. Anthropic and protects every working author fully.';
+    const c2 = 'Under Authors Guild v. Anthropic every working author is protected when training sets are licensed fully.';
+    expect(restatementMetrics([entry('safetyist', c1), entry('skeptic', c2)]).pairs).toBe(1);
+    expect(restatementMetrics([entry('safetyist', c1), entry('skeptic', c2)], { refined: true }).pairs).toBe(0);
+  });
+
+  it('skips a close pair when exactly one side carries a negation (an opposite claim sharing words), keeps it when both or neither do', () => {
+    const yes = 'This design is a stronger lock against rushed deployment than any current review period offers.';
+    const no = 'This design is not a stronger lock against rushed deployment than any current review period offers.';
+    expect(restatementMetrics([entry('safetyist', yes), entry('skeptic', no)]).pairs).toBe(1);
+    expect(restatementMetrics([entry('safetyist', yes), entry('skeptic', no)], { refined: true }).pairs).toBe(0);
+    expect(restatementMetrics([entry('safetyist', no), entry('skeptic', no)], { refined: true }).pairs).toBe(1);   // both sides negated: kept
+    expect(restatementMetrics([entry('safetyist', yes), entry('skeptic', yes)], { refined: true }).pairs).toBe(1);
+  });
+
+  it('restatementPairs lists the pairs behind the rate, in the same refined or default mode', () => {
+    const pairs = restatementPairs([entry('safetyist', S1), entry('skeptic', later)]);
+    expect(pairs).toHaveLength(1);
+    expect(pairs[0]).toMatchObject({ earlier: S1, later, earlierCamp: 'safetyist', laterCamp: 'skeptic' });
+    expect(pairs[0].cosine).toBeGreaterThanOrEqual(RESTATEMENT_COSINE);
+    expect(restatementPairs([entry('safetyist', S1), entry('skeptic', later)], { refined: true })).toHaveLength(1);
+  });
+});

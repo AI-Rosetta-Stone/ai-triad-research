@@ -3,7 +3,7 @@
 
 // t/1967 slice 1: the camp accessors read a topic taxonomy and a legacy three-field taxonomy the same way, in declared order, and refuse an unknown camp.
 import { describe, it, expect } from 'vitest';
-import { allCampNodes, campEntries, campNodes } from './campAccessors.js';
+import { allCampNodes, campEntries, campNodes, speakerCampNodes } from './campAccessors.js';
 import { ActionableError } from './errors.js';
 
 const n = (id: string) => ({ id, label: id });
@@ -83,6 +83,15 @@ describe('camp accessors (t/1967)', () => {
       location: 'campAccessors.campNodes',
       nextSteps: ['Take the key from campEntries(taxonomy) or from the topic context, not from a literal'],
     });
+  });
+
+  it('speakerCampNodes: empty for a reserved id (user, situations), the camp for a camp, a throw for anything else (PA t/1967#14)', () => {
+    for (const tax of [topicShape, legacyShape]) {
+      expect(speakerCampNodes(tax as never, 'user')).toEqual([]);
+      expect(speakerCampNodes(tax as never, 'situations')).toEqual([]);
+      expect(speakerCampNodes(tax as never, 'safetyist').map(x => x.id)).toEqual(['saf-beliefs-001']);
+      expect(() => speakerCampNodes(tax as never, 'moderator')).toThrow(ActionableError);
+    }
   });
 
   it('does not copy the camps: the nodes are the taxonomy\'s own objects', () => {

@@ -11,6 +11,7 @@ import { useUserProfile } from '../../hooks/useAuthStatus';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { CommunityShareBanner } from '../shared/CommunityShareBanner';
 import { stripRestorePoint } from '@lib/debate/restorePoint';
+import { isCommunityDebate } from '../../lib/isCommunityDebate';
 
 type ShareState = 'idle' | 'sharing' | 'success' | 'error';
 
@@ -70,6 +71,11 @@ export function shareMenuItem(c: ShareController): { label: string; title: strin
     disabled: c.state !== 'idle' || !c.configured,
     onSelect: () => { void c.share(); },
   };
+}
+
+/** t/2468 (Design t/2466#2): a community debate, or a copy of one, has no Share with Community item at all (removed, not disabled: the server refuses a re-share). */
+export function shareItemFor(debate: object | null | undefined, c: ShareController): ReturnType<typeof shareMenuItem> | undefined {
+  return isCommunityDebate(debate) ? undefined : shareMenuItem(c);
 }
 
 /** The success banner or the failure line, shown beside the More button. Renders nothing while idle. */

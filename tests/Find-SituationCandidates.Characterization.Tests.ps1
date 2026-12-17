@@ -330,7 +330,9 @@ BeforeAll {
             $d = [datetime]::new(2026, 1, 2, 3, 4, 5, [System.DateTimeKind]::Utc)
             if (-not [string]::IsNullOrEmpty($Format)) { $d.ToString($Format, [cultureinfo]::InvariantCulture) } else { $d }
         }
-        Mock Get-TaxonomyDir -ModuleName AITriad { $script:FscTaxDir }
+        . (Join-Path $PSScriptRoot 'HostCapture.ps1')
+    Register-HostCaptureMock
+    Mock Get-TaxonomyDir -ModuleName AITriad { $script:FscTaxDir }
         Mock Get-AITierModel -ModuleName AITriad {
             $global:FscCalls.Add([ordered]@{ call = 'tierModel'; tier = $Tier })
             'gemini-3.6-flash'
@@ -389,8 +391,10 @@ BeforeAll {
         foreach ($r in $records) {
             if ($r -isnot [System.Management.Automation.InformationRecord]) { $result = $r; $script:FscRawResult = $r; continue }
             $m = $r.MessageData
-            $text = if ($m -is [System.Management.Automation.HostInformationMessage]) { "[$($m.ForegroundColor)] $($m.Message)" } else { "[info] $m" }
-            if ($m -is [System.Management.Automation.HostInformationMessage] -and $m.NoNewLine) { $pending += $text + ' + '; continue }
+            # t/2424: the host default colour is Gray on Windows and -1 on Linux, so the colour comes from the HostCapture mock (t/4081): 'default' when none was bound.
+            $h = Get-HostCaptureParts $m
+            $text = if ($h) { "[$($h.Color)] $($h.Message)" } else { "[info] $m" }
+            if ($h -and $h.NoNewLine) { $pending += $text + ' + '; continue }
             foreach ($l in (($pending + $text) -replace "`r`n", "`n") -split "`n") { $hostLines.Add($l) }
             $pending = ''
         }

@@ -29,7 +29,6 @@ import { BlobServiceClient, type ContainerClient } from '@azure/storage-blob';
 import { AzureCliCredential } from '@azure/identity';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { pickLeadImageWithPhrases } from '../../../../lib/debate/leadImagePickWithPhrases.js';
-import { pickAndStoreLeadImage } from '../../../../lib/debate/leadImagePick.js';
 import { LEAD_IMAGE_QUERY_USAGE_ID } from '../../../../lib/debate/leadImagePhrases.js';
 import { callProvider } from '../../../../lib/ai-client/client.js';
 import { loadModelRegistry, resolveModel } from '../../../../lib/ai-client/registry.js';
@@ -42,7 +41,7 @@ import { assertPrivateOutDir, assertExcludeHash } from './debateTitleBackfillGua
 import { SpendMeter, type Price } from './debateTitleBackfill.js';
 import { BackupDir, rollback, sha256, sha256Bytes, planHashOf, writeFrozenRecord, aiSpendLine, assertGoRef } from './dataMutationCore.js';
 import {
-  dryRun, apply, summaryLines, communityIdOfKey, uploadOrAcceptOrphan, classify, meteredGenerate, deleteImageIfPlanned, denyImagesByHash, parseDenyHashes, parseQueryOverrides,
+  dryRun, apply, summaryLines, communityIdOfKey, uploadOrAcceptOrphan, classify, meteredGenerate, deleteImageIfPlanned, denyImagesByHash, parseDenyHashes, parseQueryOverrides, pickWithOverride,
   type ImagePlan, type ImagePlanEntry, type PickOutcome, type PhraseModel,
 } from './leadImageBackfill.js';
 
@@ -235,12 +234,7 @@ function makePick(meter: SpendMeter, denied: ReadonlySet<string> = new Set(), co
   return async (input) => {
     let captured: Uint8Array | undefined;
     const override = overrides.get(input.keySha256);
-    if (override !== undefined) { // a TL-reviewed phrase: searched alone, no title cascade and no model call (no spend)
-      const picked = await pickAndStoreLeadImage({
-        fetch, store: { write: async (_key, bytes) => { captured = bytes; } }, warn: () => { /* listed in the plan */ },
-      }, { debateId: input.debateId, title: input.title, phrases: [override] });
-      return captured ? { ...picked, bytes: captured } : picked;
-    }
+    if (override !== undefined) return pickWithOverride(fetch, input, override); // a TL-reviewed phrase: searched alone, no model call (no spend)
     const res = await pickLeadImageWithPhrases({
       fetch,
       store: { write: async (_key, bytes) => { captured = bytes; } }, // the dry run keeps the bytes; nothing is stored

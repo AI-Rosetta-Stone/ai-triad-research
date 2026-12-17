@@ -489,6 +489,34 @@ describe('useChatStore', () => {
   });
 
   describe('streaming (t/2251)', () => {
+    // t/2484 (Quality #7829): the raw buffer belongs to one reply; the next turn must not stream with the previous reply's text in front.
+    it('a second turn starts from an empty raw buffer, not from the previous reply', async () => {
+      let chunkCb: ((chunk: string) => void) | null = null;
+      const turn = (chunks: string[], seen: Array<{ raw: string; text: string | null }>) => {
+        mockApi.onChatStreamChunk.mockImplementationOnce((cb: (chunk: string) => void) => { chunkCb = cb; return () => { chunkCb = null; }; });
+        mockApi.startChatStream.mockImplementationOnce(async () => {
+          for (const c of chunks) { chunkCb?.(c); seen.push({ raw: useChatStore.getState().chatStreamingRaw, text: useChatStore.getState().chatStreamingText }); }
+          return chunks.join('');
+        });
+      };
+      const first: Array<{ raw: string; text: string | null }> = [];
+      const second: Array<{ raw: string; text: string | null }> = [];
+      turn(['{"response":"First ', 'reply","taxonomy_refs":[]}'], first);
+      turn(['{"response":"Second ', 'reply","taxonomy_refs":[]}'], second);
+      mockApi.listChatSessions.mockResolvedValue([]);
+      useChatStore.setState({
+        activeChat: makeChatSession({ transcript: [{ id: 'e1', timestamp: '2026-01-01T00:00:00Z', speaker: 'accelerationist', content: 'Opening', taxonomy_refs: [] }] }) as never,
+      });
+
+      await useChatStore.getState().sendMessage('one');
+      expect(first[1].text).toBe('First reply');
+      await useChatStore.getState().sendMessage('two');
+      expect(second[0].raw).toBe('{"response":"Second '); // only the new chunk
+      expect(second[1].text).toBe('Second reply');
+      expect(second[1].text).not.toContain('First');
+      expect(useChatStore.getState().chatStreamingRaw).toBe(''); // and it is cleared when the stream ends
+    });
+
     it('transcript entry content equals concatenated stream chunks', async () => {
       const chunks = ['Hello', ', ', 'world', '!'];
       let chunkCb: ((chunk: string) => void) | null = null;
@@ -731,5 +759,74 @@ describe('useChatStore', () => {
       await useChatStore.getState().generateOpening();
       expect(warned()).toBe(false);
     });
+  });
+  describe('mode change marker (t/2450, t/2451)', () => {
+    const ENTRY = { id: 'e1', timestamp: '2026-01-01T00:00:00Z', speaker: 'accelerationist', content: 'An opening statement that is long enough to count as a claim.', taxonomy_refs: [] };
+    const markers = () => (useChatStore.getState().activeChat?.transcript ?? []).filter((e) => e.metadata?.kind === 'mode-change');
+
+    it('a mode change mid-chat appends a system marker (from, to, label), saves it with the chat', async () => {
+      useChatStore.setState({ activeChat: makeChatSession({ mode: 'brainstorm', transcript: [ENTRY] }) as never });
+      await useChatStore.getState().changeMode('decide');
+      const t = useChatStore.getState().activeChat!.transcript;
+      expect(t).toHaveLength(2);
+      expect(t[1]).toMatchObject({ speaker: 'system', content: 'Mode changed to Decide', metadata: { kind: 'mode-change', from: 'brainstorm', to: 'decide' } });
+      expect(useChatStore.getState().activeChat!.mode).toBe('decide');
+      const saved = mockApi.saveChatSession.mock.calls.at(-1)![0] as { transcript: unknown[] };
+      expect(saved.transcript).toHaveLength(2);
+    });
+
+    it('no marker when the mode does not change, or when the chat is still empty (generateOpening must not be tripped)', async () => {
+      useChatStore.setState({ activeChat: makeChatSession({ mode: 'brainstorm', transcript: [ENTRY] }) as never });
+      await useChatStore.getState().changeMode('brainstorm');
+      expect(markers()).toHaveLength(0);
+      useChatStore.setState({ activeChat: makeChatSession({ mode: 'brainstorm', transcript: [] }) as never });
+      await useChatStore.getState().changeMode('inform');
+      expect(useChatStore.getState().activeChat!.transcript).toHaveLength(0);
+      expect(useChatStore.getState().activeChat!.mode).toBe('inform');
+    });
+
+    it('the marker is never the POVer text the taxonomy selection query of the first message is built from (Quality on #7804)', async () => {
+      useChatStore.setState({ activeChat: makeChatSession({ mode: 'brainstorm', transcript: [ENTRY] }) as never });
+      await useChatStore.getState().changeMode('decide');
+      await useChatStore.getState().sendMessage('follow-up');
+      const queried = mockApi.computeQueryEmbedding.mock.calls.map((c) => String(c[0])).join(' | ');
+      expect(queried).not.toContain('Mode changed to');
+      expect(queried).toContain('An opening statement');
+    });
+
+    it('the marker is kept out of the prompt text and out of the prior-claims list', async () => {
+      useChatStore.setState({ activeChat: makeChatSession({ mode: 'brainstorm', transcript: [ENTRY] }) as never });
+      await useChatStore.getState().changeMode('decide');
+      await useChatStore.getState().sendMessage('follow-up');
+      const call = vi.mocked((await import('../prompts/chat')).chatContinuationPrompt).mock.calls.at(-1)!;
+      expect(String(call[1])).not.toContain('Mode changed to');
+      expect(String(call[1])).toContain('An opening statement');
+      expect((call[2] as string[]).join(' ')).not.toContain('Mode changed to');
+    });
+  });
+});
+
+// t/2484: the reply streams as prose, not as the JSON envelope; the raw buffer is kept for the final parse.
+describe('appendStreamingText derives the prose to display (t/2484)', () => {
+  const REPLY = '{"response":"To study this:\n1. Start small.","taxonomy_refs":[{"node_id":"acc-beliefs-001","relevance":"high"}]}';
+
+  it('shows no text (the typing indicator) until the response string starts, then the decoded prose, never braces', () => {
+    useChatStore.setState({ chatStreamingText: null, chatStreamingRaw: '' });
+    const seen: Array<string | null> = [];
+    for (let i = 0; i < REPLY.length; i += 7) {
+      useChatStore.getState().appendStreamingText(REPLY.slice(i, i + 7));
+      seen.push(useChatStore.getState().chatStreamingText);
+    }
+    expect(seen[0]).toBeNull();
+    expect(seen.every(s => s === null || !/[{}]|"response"|taxonomy_refs/.test(s))).toBe(true);
+    expect(useChatStore.getState().chatStreamingText).toBe(parseChatResponse(REPLY).response);
+    expect(useChatStore.getState().chatStreamingRaw).toBe(REPLY);
+  });
+
+  it('shows a plain-text reply as it is', () => {
+    useChatStore.setState({ chatStreamingText: null, chatStreamingRaw: '' });
+    useChatStore.getState().appendStreamingText('Plain ');
+    useChatStore.getState().appendStreamingText('answer');
+    expect(useChatStore.getState().chatStreamingText).toBe('Plain answer');
   });
 });

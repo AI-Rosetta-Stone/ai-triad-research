@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { useState, useEffect, useRef, useCallback, useMemo, type ReactNode } from 'react';
+import { useActiveTabInView } from './useActiveTabInView';
 import { POV_META } from '@lib/electron-shared/povMeta';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { Pov, PovNode, Category, TabId, PovTaxonomyFile, SituationsFile, EdgesFile } from '../../types/taxonomy';
@@ -167,16 +168,14 @@ function getEditHistoryLength(node: PovNode): number | undefined {
 function NodeLastEditedLine({ node }: { node: PovNode }) {
   // t/4574 spec §2.6: shows in both Simple and Advanced now (History tab still has the full log).
   const latest = node._edit_history?.[node._edit_history.length - 1];
-  const user = node._edit_meta?.last_edited_by ?? latest?.user;
+  // t/2454 (PI, Design t/2454#2): the footer is the DATE only, no 'by <name>' (the History tab rows keep the who). Shown whenever a date exists, even with no user; nothing without a date.
   const when = node._edit_meta?.last_edited_at ?? latest?.timestamp;
-  if (!user || !when) return null;
-  const name = user === '_local' ? 'Local (Electron)' : user.includes('@') ? user.slice(0, user.indexOf('@')) : user;
+  if (!when) return null;
   const parsed = new Date(when);
   const date = Number.isNaN(parsed.getTime()) ? when : parsed.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
   return (
     <div className="nd-last-edited">
-      Last edited by <span className="nd-last-edited-user">{name}</span>
-      <span className="nd-last-edited-time"> · {date}</span>
+      Last edited <time dateTime={when}>{date}</time>
     </div>
   );
 }
@@ -940,10 +939,11 @@ function TabCountPill({ count, isConflicts }: { count: number; isConflicts?: boo
 // t/4826 (Design spec §2): tabs are filtered and ordered by the active tab group.
 // t/1197: Attributes, Phrases, History and Research show only in the Advanced view.
 function NodeDetailTabBar({ activeTab, setActiveTab, conflictCount, cruxCount, factCount, editHistoryLength, tabGroup, mode }: NodeDetailTabBarProps) {
+  const rowRef = useActiveTabInView<HTMLDivElement>(activeTab); // t/2506
   const tabMeta: Record<NodeDetailTabId, { label: string; count?: number; danger?: boolean }> = {
     steelman: { label: 'Strongest objection' },
     lineage: { label: 'Intellectual Lineage' },
-    related: { label: 'Related' },
+    related: { label: 'Knowledge Graph' },
     attributes: { label: 'Attributes' },
     conflicts: { label: 'Conflicts', count: conflictCount, danger: true },
     cruxes: { label: 'Cruxes', count: cruxCount },
@@ -954,7 +954,7 @@ function NodeDetailTabBar({ activeTab, setActiveTab, conflictCount, cruxCount, f
     history: { label: 'History', count: editHistoryLength },
   };
   return (
-    <div className="node-detail-tabs" role="tablist">
+    <div ref={rowRef} className="node-detail-tabs" role="tablist">
       {visibleTabs(tabGroup, mode).map(id => {
         const meta = tabMeta[id];
         return (

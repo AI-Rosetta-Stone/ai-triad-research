@@ -19,6 +19,7 @@ import {
   speakerLabel, speakerColor, nodeIdToTab, focusMainWindowNode, countOccurrences, renderedOffsetOf,
   shownTier, lengthTier, copyPromptForGemini,
 } from './utils';
+import { entrySpeakerLabel, entrySpeakerColor } from './speakerHelpers';
 import { GlobalModeControl, TurnCollapseButton } from './GlobalModeControl';
 import { useDebateViewModel, isHiddenTranscriptType, type TermsAvailability } from './useDebateViewModel';
 import { tierOfView, VIEW_LABEL, type DebateView } from './debateViews';
@@ -55,7 +56,7 @@ import { DebateActions } from './DebateActionBar';
 import { CoverageBadge } from './TaxonomyRefs';
 import { EXPORT_FORMATS_INLINE } from './ExportMenuButton';
 import { useDebateUndo, UNDO_SLOT_ID } from './DebateUndo';
-import { useShareToCommunity, shareMenuItem, ShareStatus } from './useShareToCommunity';
+import { useShareToCommunity, shareItemFor, ShareStatus } from './useShareToCommunity';
 import { DebatePhaseIndicators } from './DebatePhaseIndicators';
 import { StatementProgressIndicator } from './StatementProgressIndicator';
 import { ClarificationActions, ClaimsEditor, RefinedTopicEditor, TopicScoreComparison } from './ClarificationPanel';
@@ -300,7 +301,7 @@ function DebateToolbar({
   const moreItems = withSourcesItem(buildMoreItems({
     advanced, setupLabel, onShowSetup, comments: commentsFile?.comments?.length ?? 0,
     commentSidebarOpen, toggleCommentSidebar, diagnosticsEnabled, toggleDiagnostics,
-    exportFormats: EXPORT_FORMATS_INLINE, onExport, share: shareMenuItem(shareController), onOpenFind, restoreOriginal: debateUndo.restoreItem,
+    exportFormats: EXPORT_FORMATS_INLINE, onExport, share: shareItemFor(activeDebate, shareController), onOpenFind, restoreOriginal: debateUndo.restoreItem,
     // t/1768: Manage terms moved here from the header; same admin-only rule as before.
     manageTerms: glossaryActions?.isAdmin ? { count: glossaryActions.count, onSelect: glossaryActions.openTerms } : undefined,
   }), sourcesControl.moreItem);
@@ -426,8 +427,8 @@ function TranscriptEntryRow({
           <div className={`debate-statement debate-generating${isError ? ' debate-slot-error' : ''}`}>
             <div className="debate-statement-header">
               <StatementLabel label={statementId} anchor={`stmt-${statementId}`} />
-              <span className="debate-statement-speaker" style={{ color: speakerColor(entry.speaker) || undefined }}>
-                {speakerLabel(entry.speaker)}
+              <span className="debate-statement-speaker" style={{ color: entrySpeakerColor(entry) || undefined }}>
+                {entrySpeakerLabel(entry)}
               </span>
               <span className="debate-statement-type">{typeLabel}</span>
             </div>

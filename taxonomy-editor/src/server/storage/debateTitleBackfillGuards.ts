@@ -113,6 +113,18 @@ export function parseExcludeKeys(argv: readonly string[]): string[] {
   return out;
 }
 
+/** `--only <64-hex key hash>` (repeatable): a canary's entries. Undefined when the flag is absent; a flag with no value stops the run (the apply core checks each is in the plan). */
+export function parseOnlyKeys(argv: readonly string[]): string[] | undefined {
+  const out: string[] = [];
+  argv.forEach((a, i) => {
+    if (a !== '--only') return;
+    const v = argv[i + 1];
+    if (v === undefined || v.startsWith('--')) refuse('--only needs a full key hash after it', ['Pass --only <64-hex key hash> for each entry the canary writes; nothing was written.']);
+    out.push(v);
+  });
+  return out.length === 0 ? undefined : out;
+}
+
 /** sha256 of the sorted, de-duplicated excluded key hashes joined by LF. The empty set hashes the empty string. The TL's go names this hash. */
 export function excludeSetHash(excluded: readonly string[]): string {
   return sha256([...new Set(excluded)].sort().join('\n'));

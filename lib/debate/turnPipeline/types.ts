@@ -71,6 +71,8 @@ export interface TurnPipelineInput {
   establishedPoints: string;
   /** t/2331: ask the plan stage for `target_nodes` on the envelope path (CLI/config `planTargetNodes`). */
   planTargetNodes?: boolean;
+  /** t/2342: nodes the plan may target, for the draft's lead-in block; absent unless the `statementLeadIn` option is on. */
+  leadInNodes?: import('../prompts/leadIn.js').LeadInNodes;
   edgeContext: string;
   concessionHint: string;
   recentTranscript: string;

@@ -129,6 +129,7 @@ import { communityReviewHandler } from './community/admin/communityReviewHandler
 import { serveStatic } from './staticServe.js';
 import { normalizePrincipalNameHeader, getIdentityMapKey, getRequestStableId } from './principalName.js';
 import { broadcastTaxonomyUpdate } from './taxonomyBroadcast.js';
+import { createEventHub } from './eventHub.js'; // t/2164 K5
 
 // Register review domain handlers at startup so the unified admin endpoints
 // (queue/stats/action/detail) can delegate to them (t/646, t/647, t/650).
@@ -915,14 +916,19 @@ async function dispatchMatchedRoute(req: http.IncomingMessage, res: http.ServerR
 // M8: cap WebSocket frames at 1 MB (chat/debate messages are far smaller); the
 // ws default is 100 MB, an easy memory-exhaustion vector.
 const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
-const eventClients = new Set<WebSocket>();
-const userEventClients = new Map<string, Set<WebSocket>>();
+// t/2164 K5, t/2177 S3-2: the events sockets are kept per topic (eventHub.ts); an event goes to the sockets of ITS topic and every message carries `topic`.
+// The ctx functions below are bound to the REQUEST's topic here, in the dispatch, which is the one place allowed to read it (ADR-0004); a handler never names a topic.
+const eventHub = createEventHub<WebSocket>();
+
+/** An event that cannot say which topic it is for is dropped with one WARN (never sent to every topic by accident, never thrown into the request it came from). */
+function sendEvent(send: (topicId: string) => void, type: string): void {
+  try { send(getRequestTopicId()); } catch (err) {
+    log.server.warn({ component: 'events', type, code: (err as { code?: unknown } | null)?.code }, 'Event dropped: no topic for the request that raised it');
+  }
+}
 
 function broadcastEvent(type: string, data: unknown) {
-  const msg = JSON.stringify({ type, data });
-  for (const ws of eventClients) {
-    if (ws.readyState === WebSocket.OPEN) ws.send(msg);
-  }
+  sendEvent((topicId) => eventHub.broadcast(topicId, type, data), type);
 }
 
 // t/2443: NOTE: revisit registration rule if anonymous generation ever enabled (anon = read-only now).
@@ -931,8 +937,7 @@ function getWebSocketUserId(req: http.IncomingMessage): string | null {
   return (AZURE_AUTH_ENABLED ? (req.headers['x-ms-client-principal-name'] as string) || '' : '') || null;
 }
 function emitToUser(userId: string, type: string, data: unknown): void {
-  const msg = JSON.stringify({ type, data });
-  userEventClients.get(userId)?.forEach(ws => { if (ws.readyState === WebSocket.OPEN) ws.send(msg); });
+  sendEvent((topicId) => eventHub.emitToUser(topicId, userId, type, data), type);
 }
 
 // broadcastTaxonomyUpdate (Phase 5F, t/652) lives in ./taxonomyBroadcast.ts since t/1969 S2; it is bound to the topic resolver and broadcastEvent in serverCtx below.
@@ -1009,10 +1014,8 @@ server.on('upgrade', (req, socket, head) => {
     });
   } else if (url.pathname === '/ws/events') {
     wss.handleUpgrade(req, socket, head, (ws) => {
-      const userId = getWebSocketUserId(req); eventClients.add(ws);
-      if (userId) { const s = userEventClients.get(userId) ?? new Set<WebSocket>(); userEventClients.set(userId, s); s.add(ws); }
-      const c = () => { eventClients.delete(ws); if (userId) { const s = userEventClients.get(userId); if (s) { s.delete(ws); if (!s.size) userEventClients.delete(userId); } } };
-      ws.on('close', c); ws.on('error', c);
+      const remove = eventHub.add(ws, topicIdForRequest(wsPrefix, topicRegistry.defaultId), getWebSocketUserId(req)); // the topic the upgrade resolved to (t/2160 F2): the prefix's, or the default
+      ws.on('close', remove); ws.on('error', remove);
     });
   } else {
     socket.destroy();
@@ -1134,10 +1137,7 @@ function shutdown(signal: string) {
   }
 
   // 2. Close all WebSocket connections
-  for (const ws of eventClients) {
-    try { ws.close(1001, 'Server shutting down'); } catch { /* telemetry — silent by design;  ignore */ }
-  }
-  eventClients.clear();
+  eventHub.closeAll(1001, 'Server shutting down');
 
   // 3. Stop accepting new connections and wait for in-flight requests
   const closeDone = new Promise<void>((resolve) => {

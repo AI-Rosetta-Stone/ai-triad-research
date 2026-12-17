@@ -75,6 +75,24 @@ describe('HowPanel', () => {
     }
   });
 
+  // t/2478 (t/2477, one doc-link style): a methods link with a docPath renders the shared DocLink (an <a>, not the ghost button); a raw url keeps the button until Inquiry and Op-Ed convert.
+  it('a methodsLinks entry with docPath renders as a DocLink (link, repo doc address), and one with url stays a button', async () => {
+    const links = [
+      { label: 'Chat method', docPath: 'docs/ux/chat.md', anchor: 'mode' },
+      { label: 'Raw url link', url: 'https://example.com/raw' },
+    ];
+    render(<HowPanel rawPrompt="test" rawResponse="test" methodsLinks={links} />);
+    await userEvent.click(screen.getByText('How'));
+    const methodsToggle = Array.from(screen.getAllByRole('button')).find(btn => btn.textContent?.includes('Methods'));
+    if (methodsToggle) await userEvent.click(methodsToggle);
+    const doc = screen.getByRole('link', { name: /Chat method/i });
+    expect(doc).toHaveAttribute('href', expect.stringContaining('docs/ux/chat.md'));
+    expect(doc.getAttribute('href')).toContain('#mode');
+    expect(doc.hasAttribute('data-theory-link')).toBe(true);
+    expect(screen.getByRole('button', { name: /Raw url link/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Chat method/i })).toBeNull();
+  });
+
   it('does not display Methods section when methodsLinks prop is empty array', async () => {
     render(<HowPanel rawPrompt="test" rawResponse="test" methodsLinks={[]} />);
     await userEvent.click(screen.getByText('How'));

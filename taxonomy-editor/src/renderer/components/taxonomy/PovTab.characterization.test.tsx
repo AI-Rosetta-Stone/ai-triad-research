@@ -364,14 +364,23 @@ describe('the lists, sorting and filters (desktop)', () => {
 });
 
 describe('the detail pane', () => {
-  it('no selection: empty message and a collapse chevron; collapsing shows a Detail strip', () => {
-    show();
+  // t/2453 (PI, Design): the detail pane has NO Collapse button; the only Collapse left is the LIST pane's. The 'Expand detail' stub stays, reachable only through the edge-detail auto-collapse.
+  it('no selection: the empty message and no Collapse button on the detail pane (only the list has one)', () => {
+    const { container } = show();
     expect(screen.getByText('Select a node to edit')).toBeTruthy();
-    expect(screen.getAllByTitle('Collapse')).toHaveLength(2);
-    fireEvent.click(screen.getAllByTitle('Collapse')[1]);
-    expect(screen.queryByText('Select a node to edit')).toBeNull();
-    fireEvent.click(screen.getByTitle('Expand detail'));
-    expect(screen.getByText('Select a node to edit')).toBeTruthy();
+    expect(screen.getAllByTitle('Collapse')).toHaveLength(1);
+    expect(container.querySelector('.detail-panel-collapse-row .pane-collapse-btn')).toBeNull();
+  });
+
+  it('t/2453: with a node selected the detail pane still has no Collapse button, and nothing else collapses it (the list collapse leaves the detail open)', () => {
+    H.state.selectedNodeId = 'n2';
+    const { container } = show();
+    expect(screen.getAllByTitle('Collapse')).toHaveLength(1);
+    expect(container.querySelector('.detail-panel-collapse-row .pane-collapse-btn')).toBeNull();
+    fireEvent.click(screen.getByTitle('Collapse')); // the list's
+    expect(screen.queryByTestId('node-tree')).toBeNull();
+    expect(screen.queryByTitle('Expand detail')).toBeNull(); // the detail pane did not collapse
+    expect(screen.getByRole('link', { name: 'Epistemic infrastructure framing' })).toBeTruthy();
   });
 
   // t/2153 (Quality p/418#44): the Epistemic infrastructure framing link is a text link in a text row, never in an action control.
@@ -655,11 +664,11 @@ describe('extra panes and container classes', () => {
     expect(H.state.setSelectedNodeId).toHaveBeenCalledWith(null);
   });
 
-  it('phone without a selection keeps the collapse row; the list never collapses on phone', () => {
+  it('phone without a selection keeps the collapse row (no detail Collapse button, t/2453); the list never collapses on phone', () => {
     H.state.bp = 'phone';
     show();
     expect(screen.getByText('Select a node to edit')).toBeTruthy();
-    expect(screen.getAllByTitle('Collapse')).toHaveLength(2);
+    expect(screen.getAllByTitle('Collapse')).toHaveLength(1);
     fireEvent.click(screen.getAllByTitle('Collapse')[0]);
     expect(screen.getByTestId('node-tree')).toBeTruthy();
   });

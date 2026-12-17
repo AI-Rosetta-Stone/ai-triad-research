@@ -13,7 +13,7 @@ vi.mock('../../hooks/useAuthStatus', () => ({ useUserProfile: () => null }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
 vi.mock('../shared/CommunityShareBanner', () => ({ CommunityShareBanner: ({ onDismiss }: { onDismiss: () => void }) => <button onClick={onDismiss}>banner</button> }));
 
-import { useShareToCommunity, shareMenuItem, ShareStatus } from './useShareToCommunity';
+import { useShareToCommunity, shareMenuItem, shareItemFor, ShareStatus } from './useShareToCommunity';
 
 const DEBATE = { id: 'd1', topic: 't', transcript: [] };
 
@@ -78,5 +78,20 @@ describe('Share never submits the restore point (t/2473)', () => {
     const sent = submitItem.mock.calls[0][1] as Record<string, unknown>;
     expect('restore_point' in sent).toBe(false);
     expect(sent.id).toBe('d1');
+  });
+});
+
+describe('shareItemFor (t/2468)', () => {
+  beforeEach(() => { tax.communityServerUrl = 'https://c'; });
+
+  it('offers Share with Community for the viewer\'s own debate', () => {
+    const { result } = renderHook(() => useShareToCommunity(DEBATE));
+    expect(shareItemFor(DEBATE, result.current)).toMatchObject({ label: 'Share with Community' });
+  });
+
+  it('removes the item, not disables it, for a published community debate and for a copy of one', () => {
+    const { result } = renderHook(() => useShareToCommunity(DEBATE));
+    expect(shareItemFor({ ...DEBATE, community_metadata: { id: 'c1' } }, result.current)).toBeUndefined();
+    expect(shareItemFor({ ...DEBATE, copied_from_community: 'c1' }, result.current)).toBeUndefined();
   });
 });
