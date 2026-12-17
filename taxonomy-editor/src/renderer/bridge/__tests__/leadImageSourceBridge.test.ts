@@ -35,6 +35,13 @@ describe('web-bridge getDebateLeadImage source (t/2244)', () => {
     expect(resilientFetch.mock.calls[0][0]).toBe('/api/debates/d1/lead-image');
   });
 
+  it('loadCommunityDebateSession reads /api/community/debates/<id> with the id encoded (t/2404)', async () => {
+    resilientFetch.mockResolvedValue({ ok: true, status: 200, headers: new Headers({ 'content-type': 'application/json' }), json: () => Promise.resolve({ id: 'x' }), text: () => Promise.resolve('{"id":"x"}'), clone() { return this; } } as unknown as Response);
+    const { api } = await import('../web-bridge');
+    await api.loadCommunityDebateSession('a b/c');
+    expect(resilientFetch.mock.calls[0][0]).toBe('/api/community/debates/a%20b%2Fc');
+  });
+
   it('a 404 from the community route is no image, not an error', async () => {
     resilientFetch.mockResolvedValue({ ok: false, status: 404 } as unknown as Response);
     const { api } = await import('../web-bridge');
