@@ -107,7 +107,8 @@ Describe 'Write-SiteStateStore.ps1' {
             foreach ($p in 'dual', 'file-only') { foreach ($e in 'prod', 'staging') { { Assert-PhaseAllowed -PhaseName $p -EnvironmentName $e } | Should -Throw '*FILE side*' } }
         }
 
-        It 'the content file must sit in the private state-change folder, never in the repo, a worktree or C:\tmp' {
+        # The script is run by the operator on Windows (%LOCALAPPDATA%, backslash paths); CI's Linux shards cannot exercise the path check.
+        It 'the content file must sit in the private state-change folder, never in the repo, a worktree or C:\tmp' -Skip:(-not $IsWindows) {
             $allowed = Join-Path $TestDrive 'aitriad\state-change'
             $repo = Join-Path $TestDrive 'repo'
             { Assert-ContentFileLocation -FilePath (Join-Path $allowed 'x.json') -AllowedRoot $allowed -RepoRoot $repo } | Should -Not -Throw
