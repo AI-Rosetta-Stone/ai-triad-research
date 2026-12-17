@@ -54,6 +54,21 @@ describe('camp accessors (t/1967)', () => {
     }
   });
 
+  it('camps undefined or null next to the legacy fields reads the legacy fields (the topic arm is not taken)', () => {
+    for (const camps of [undefined, null]) {
+      expect(allCampNodes({ ...legacyShape, camps } as never).map(x => x.id)).toEqual(allCampNodes(legacyShape as never).map(x => x.id));
+    }
+  });
+
+  it('the unknown-key error names the missing key and every key the taxonomy has', () => {
+    let message = '';
+    try { campNodes(legacyShape as never, 'nope'); } catch (e) { message = (e as ActionableError).problem; }
+    expect(message).toBe('the taxonomy has no camp "nope" (it has: accelerationist, safetyist, skeptic)');
+    message = '';
+    try { campNodes(topicShape as never, 'x'); } catch (e) { message = (e as ActionableError).problem; }
+    expect(message).toBe('the taxonomy has no camp "x" (it has: accelerationist, safetyist, skeptic)');
+  });
+
   it('does not copy the camps: the nodes are the taxonomy\'s own objects', () => {
     expect(allCampNodes(topicShape as never)[0]).toBe(A[0]);
   });
