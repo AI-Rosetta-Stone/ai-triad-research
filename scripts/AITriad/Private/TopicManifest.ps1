@@ -297,6 +297,20 @@ function Get-TopicCampAnsi {
     return $PSStyle.Foreground.BrightBlack
 }
 
+function Format-TopicCampText {
+    <#
+    .SYNOPSIS
+        Text in a camp's manifest colour, ending in the ANSI reset (t/2424). A key that is no camp gets dark grey ($PSStyle.Foreground.BrightBlack), also reset at the end.
+    .DESCRIPTION
+        For console lines that name a speaker or a camp by key (a debate speaker, a Resume-AITDebate progress line). Get-TopicCampAnsi alone answers grey for an unknown key
+        as well; this adds the known-camp test so a non-camp speaker (a moderator, say) is dimmed the same way whatever the manifest holds.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Key, [Parameter(Mandatory)][AllowEmptyString()][string]$Text)
+    $Ansi = if (Get-TopicCampFact -Key $Key) { Get-TopicCampAnsi -Key $Key } else { $PSStyle.Foreground.BrightBlack }
+    return "$Ansi$Text$($PSStyle.Reset)"
+}
 function Get-AITriadTopicManifestForRead {
     <#
     .SYNOPSIS

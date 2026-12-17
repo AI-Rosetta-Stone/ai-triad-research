@@ -194,9 +194,7 @@ function Resume-AITDebate {
                 $Phase = $Matches[1]; $Speaker = $Matches[2]; $Message = $Matches[3].Trim()
                 if ($Speaker -and $Message) {
                     # t/2424: the speaker's camp colour comes from the manifest (Get-TopicCampAnsi); a speaker that is no camp stays dark grey.
-                    $SpeakerKey = $Speaker.ToLower()
-                    $SpeakerAnsi = if (Get-TopicCampFact -Key $SpeakerKey) { Get-TopicCampAnsi -Key $SpeakerKey } else { $PSStyle.Foreground.BrightBlack }
-                    Write-Host "$SpeakerAnsi  [$Phase] $Speaker`: $Message$($PSStyle.Reset)"
+                    Write-Host (Format-TopicCampText -Key $Speaker.ToLower() -Text "  [$Phase] $Speaker`: $Message")
                     if ($ProgressActive) {
                         $CurrentTurn++
                         Update-DebateProgress -Path $ProgressFile -DebateName $EffectiveDebateName -Fields @{
