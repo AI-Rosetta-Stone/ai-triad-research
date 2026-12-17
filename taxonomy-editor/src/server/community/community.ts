@@ -13,7 +13,7 @@ import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import path from 'path';
 import { getConfig } from '../runtimeConfig.js';
 import { mintCommunityOpedShare, getCommunityOpedShareEntry, revokeCommunityOpedShare } from './communityOpedShares.js';
-import { assertNotDuplicateSubmission, sourceIdOf } from './duplicateSubmission.js'; import { assertNotCommunityReshare } from './communityReshare.js';
+import { assertNotDuplicateSubmission, assertNotCommunityReshare, sourceIdOf } from './duplicateSubmission.js'; // t/2469: the re-share check is re-exported from there
 import { communityPseudonym, communityItemOwnerKey, publicCommunityMetadata, keylessFallbackCount, warnIndexNotPersisted } from './submitterPseudonym.js';
 import { projectArgumentNetwork, projectDebateExtraKey, projectTopic, projectRoundTitles, narrowTranscriptMetadata } from './argumentNetworkProjection.js';
 import { loadPublishedTaxonomyIds } from './publishedTaxonomyIds.js';
