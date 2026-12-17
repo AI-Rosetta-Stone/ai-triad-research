@@ -87,6 +87,9 @@ export function totalsOf(usage: readonly CallUsage[]): UsageTotals {
   };
 }
 
+/** The cap test of a live run: true when the metered spend so far plus the worst case of the call about to be made would pass `--cap-usd` (equal does not pass), so no call is made. */
+export const wouldPassCap = (spentUsd: number, worstCaseUsd: number, capUsd: number): boolean => spentUsd + worstCaseUsd > capUsd;
+
 /** Says which prices were used (the registry key and rates), for the run record. */
 export function priceSource(registry: ModelRegistry, model: string): string {
   const key = resolvePricingKey(registry, model);

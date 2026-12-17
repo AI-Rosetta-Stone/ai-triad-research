@@ -83,6 +83,8 @@ export interface StrongestArgument {
   engages: number;
   sourceEntryId: string;
 }
+/** One agreement point with the camps that share it and the flags Phase 1 wrote on it (t/2528). `povers` are the stored camp ids, distinct, `user` removed. */
+export interface AgreementPointView { text: string; povers: string[]; converged: boolean; concededBy: string | null; originalDisagreement?: string }
 export interface StrongestArgumentsCamp { camp: CampRef; items: StrongestArgument[] }
 
 export interface SettleRow { key: DisputeTypeKey; type: string; action: string; ids: string[] }
@@ -133,7 +135,8 @@ export interface SynthesisView {
     pending: boolean;
   } | null;
   nextMoves: NextMoveView[];
-  agreements: { items: string[]; unreadable: boolean };
+  /** `items` is the point texts (unchanged); `points` is the same list with each point's camps and flags (t/2528), in the same order. */
+  agreements: { items: string[]; points: AgreementPointView[]; unreadable: boolean };
   disputes: DisputeCardView[];
   /** Strongest arguments (spec §13.3, t/827): one entry per debater camp in the fixed order accelerationist, safetyist,
    *  skeptic, each with its top engaged arguments (`items: []` when the camp has none). `[]` when there is no
@@ -646,7 +649,8 @@ export function buildSynthesisView(input: BuildSynthesisInput): SynthesisView {
   const statements = new Map<string, number>();
   (input.transcriptIds ?? []).forEach((id, i) => { if (typeof id === 'string' && !statements.has(id)) statements.set(id, i + 1); });
   const disputes = buildDisputes(s, claimCamps(s.argument_map), debaters, statements);
-  const agreementItems = arr(s.areas_of_agreement).map(textOf2).filter((x): x is string => !!x);
+  const agreementPoints = arr(s.areas_of_agreement).map(agreementPointOf).filter((x): x is AgreementPointView => !!x);
+  const agreementItems = agreementPoints.map(p => p.text);
   const agreementsUnreadable = agreementItems.length === 0 && arr(s.unreadable_lists).includes('areas_of_agreement');
   const cruxes = buildCruxes(s, disputes);
   const strongestArguments = buildStrongestArguments(input.argumentNetwork, debaters);
@@ -662,7 +666,7 @@ export function buildSynthesisView(input: BuildSynthesisInput): SynthesisView {
     bottomLine: buildBottomLine(tr, disputes),
     strip: buildStrip(disputes, debaters, input.pending === true),
     nextMoves: buildNextMoves(disputes),
-    agreements: { items: agreementItems, unreadable: agreementsUnreadable },
+    agreements: { items: agreementItems, points: agreementPoints, unreadable: agreementsUnreadable },
     disputes,
     strongestArguments,
     cruxes,
@@ -677,4 +681,14 @@ export function buildSynthesisView(input: BuildSynthesisInput): SynthesisView {
 
 function textOf2(a: unknown): string | null {
   return isRec(a) ? str(a.point) : str(a);
+}
+
+/** An agreement point as the view shows it: its text, the distinct camps that share it (`user` removed), and the converged / conceded / original-disagreement flags (t/2528). A bare string is a point with no camps or flags. */
+function agreementPointOf(a: unknown): AgreementPointView | null {
+  const text = textOf2(a);
+  if (!text) return null;
+  const r: Rec = isRec(a) ? a : {};
+  const povers = [...new Set(arr(r.povers).filter((p): p is string => typeof p === 'string' && p !== 'user'))];
+  const original = str(r.original_disagreement);
+  return { text, povers, converged: r.converged === true, concededBy: str(r.conceded_by), ...(original ? { originalDisagreement: original } : {}) };
 }

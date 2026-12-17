@@ -27,7 +27,7 @@ import { runSynthesisPhases, SYNTHESIS_TRANSCRIPT_WINDOW, type SynthesisInput } 
 import { buildSynthesisEvidenceBase } from '../synthesisEvidenceBase.js';
 import { formatRecentTranscript } from '../helpers.js';
 import { synthesisBudgetFor } from '../synthesisBudget.js';
-import { meterCall, totalsOf, priceSource, type CallUsage } from './resynthesizeMeter.js';
+import { meterCall, totalsOf, priceSource, wouldPassCap, type CallUsage } from './resynthesizeMeter.js';
 import { resolveDataRoot } from '../taxonomyLoader.js';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -126,7 +126,7 @@ async function live(plan: Plan): Promise<void> {
       const worst = estimateCost(registry, plan.model, { promptTokens: tokens(prompt.length), completionTokens: maxTokens ?? DEFAULT_OUTPUT_TOKENS }) ?? Number.POSITIVE_INFINITY;
       // The cap is checked against the METERED running total plus the worst case of the call about to be made, so the run cannot pass it.
       const spent = totalsOf(all).spentUsd;
-      if (spent + worst > plan.capUsd) stop(`the $${plan.capUsd} cap would be passed by the next call (metered spend so far $${spent.toFixed(4)}, this call at worst $${worst.toFixed(4)}); no call is made`, ['Nothing further is spent in this run; the files written so far are kept']);
+      if (wouldPassCap(spent, worst, plan.capUsd)) stop(`the $${plan.capUsd} cap would be passed by the next call (metered spend so far $${spent.toFixed(4)}, this call at worst $${worst.toFixed(4)}); no call is made`, ['Nothing further is spent in this run; the files written so far are kept']);
       worstCaseTotal += worst;
       const res = await callProvider(fetch, backend, prompt, apiModelId, apiKey, { maxTokens, temperature: 0.3, jsonMode: true, timeoutMs: 180_000, requestedModelId: plan.model });
       const used = meterCall(registry, plan.model, label, res, worst, m => warnings.push(m));

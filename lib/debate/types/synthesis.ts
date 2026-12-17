@@ -94,7 +94,16 @@ export interface ArgumentClaim {
 }
 
 export interface SynthesisResult {
-  areas_of_agreement: { point: string; povers: SpeakerId[] }[];
+  areas_of_agreement: {
+    point: string;
+    povers: SpeakerId[];
+    /** t/2528: the flags Phase 1 already writes on each agreement point (read from the stored debates; absent on older ones). */
+    converged?: boolean;
+    /** Who conceded to reach it; null or absent when nobody did. */
+    conceded_by?: string | null;
+    /** The disagreement this point grew out of, in the model's words; null or absent when none. */
+    original_disagreement?: string | null;
+  }[];
   areas_of_disagreement: {
     /** Stable id within this synthesis (`d1`, `d2`, ...), assigned in code (t/808). Absent in debates saved before t/808. */
     id?: string;
