@@ -10,12 +10,13 @@ Why this exists (two incidents, 2026-12-16/17):
    read-back is "not zero", and the loop keeps trying.
  * t/2291#58: a Contributor was reported live after a LIST (a read) and the runner's first write was refused 7 of 7, because
    RBAC had not propagated. LIVE is therefore reported only after a CAPABILITY PROBE passes: a Reader grant lists the container;
-   a Contributor grant writes a tiny probe blob under `_grantwin-probe/` and deletes it (one non-current version stays for the
+   a Contributor grant writes a tiny probe blob at the CONTAINER ROOT under `_grantwin-probe/` (never under `community/`, the
+   prefix every community listing, backfill tool and public list uses) and deletes it (one non-current version stays for the
    account's 30-day soft-delete window; nothing else is touched). The wait is capped at -ProbeWaitMinutes (default 5); on
    timeout it prints PROBE-TIMEOUT and does NOT report live.
 
-Roles: Storage Blob Data Reader, or Storage Blob Data Contributor, on `community` only for a Contributor (the guard refuses any
-other container for a write role). The principal is always the signed-in user; the grant is created at the container scope only.
+Roles: Storage Blob Data Reader, or Storage Blob Data Contributor, on `community` (prod) or `staging-community` (the staging rehearsal
+of this script) only for a Contributor (the guard refuses any other container for a write role). The principal is always the signed-in user; the grant is created at the container scope only.
 The assignment is set as "made" BEFORE the create, so a create that errors after it exists is still removed. The stop file ends
 the window early (the runner's 'done'); the cap ends it otherwise.
 
@@ -98,7 +99,7 @@ function Wait-GrantLive {
 }
 
 if ($MyInvocation.InvocationName -ne '.') {
-    if ($Role -eq 'Storage Blob Data Contributor' -and $Container -ne 'community') { throw 'a write grant is allowed on the community container only' }
+    if ($Role -eq 'Storage Blob Data Contributor' -and $Container -notin @('community', 'staging-community')) { throw 'a write grant is allowed on community (prod) or staging-community (the staging rehearsal) only' }
     if ($Container -match '[^a-z0-9-]') { throw 'container name is not a plain container name' }
     $sub = (Invoke-GrantAz @('account', 'show', '--query', 'id', '-o', 'tsv')).Out[0]
     $me = (Invoke-GrantAz @('ad', 'signed-in-user', 'show', '--query', 'id', '-o', 'tsv')).Out[0]

@@ -74,8 +74,14 @@ Describe 'Grant-TimedBlobRole.ps1' {
     Context 'the guards in the script text' {
         BeforeAll { $script:Text = Get-Content -LiteralPath $script:ScriptPath -Raw }
 
-        It 'refuses a write role on any container but community, and marks the grant made BEFORE the create' {
-            $script:Text | Should -Match "Role -eq 'Storage Blob Data Contributor' -and \`$Container -ne 'community'"
+        It 'puts the probe blob at the container ROOT, never under the community/ prefix that listings, backfill tools and the public list use (TL p/45#1379)' {
+            $script:Text | Should -Match '/\$ContainerName/_grantwin-probe/'
+            $script:Text | Should -Not -Match '/\$ContainerName/community/'
+            $script:Text | Should -Not -Match '_grantwin-probe/\.\./'
+        }
+
+        It 'refuses a write role on any container but community or staging-community, and marks the grant made BEFORE the create' {
+            $script:Text | Should -Match "Role -eq 'Storage Blob Data Contributor' -and \`$Container -notin @\('community', 'staging-community'\)"
             $script:Text | Should -Match '(?s)\$made = \$true[^\n]*\n\s*\$c = Invoke-GrantAz @\(''role'', ''assignment'', ''create'''
         }
 
