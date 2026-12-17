@@ -4,9 +4,9 @@
 // and (2) put the prefix on every same-origin address it renders: `a[href]`, `form[action]`, `img[src]`, `link[href]` (an address held in a variable and then put
 // into a link is invisible to any text pattern, so the rendered document is checked, not the source).
 //
-// WARN-FIRST (TL ruling on t/2177, p/10#1380): this file is `*.topics.mjs`, NOT `*.smoke.mjs`, so the blocking render-smoke job does not run it; `node smoke/run-topics.mjs` does (config:
-// playwright.topics.config.mjs). DevOps & Release picks how CI runs it (a separate job outside ci-gate's needs, or a soft mode). After 10 consecutive green runs on main with no flakes, a
-// small T2 PR renames it to `*.smoke.mjs` and it becomes blocking.
+// WARN-FIRST (TL ruling on t/2177, p/10#1380): this spec is NOT in the blocking render-smoke step. playwright.config.mjs ignores it unless SMOKE_TOPIC_PAGES is set
+// (`testIgnore`), and DevOps & Release's separate continue-on-error step sets SMOKE_TOPIC_PAGES=1 and runs only this file (p/26#15). After 10 consecutive green runs on main with no
+// flakes, a small T2 PR drops the `testIgnore` line and it becomes blocking.
 //
 // Topic under test: SMOKE_TOPIC, default `ai-policy`: the DEFAULT topic addressed by its own id (`/t/ai-policy/...`). It parses as a topic prefix and is ready through the
 // data-root singleton, so it needs no second topic.
