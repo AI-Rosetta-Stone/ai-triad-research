@@ -895,6 +895,20 @@ function resolveSourceDocumentById(docId: string): SourceDocumentResolution {
   return { available: false, type: null };
 }
 
+/**
+ * t/2512: a change signature (mtime + size) of edges.json and every camp file in the active taxonomy dir,
+ * so the Aligned-tab cache rebuilds only when one of them is rewritten. A missing file contributes 'absent'.
+ */
+export function taxonomyChangeSignature(ctx: TopicContext): string {
+  const files = ['edges.json', ...ctx.campKeys.map(pov => taxonomyFileMapOf(ctx)[pov]).filter((f): f is string => !!f)];
+  return files.map(f => {
+    try {
+      const st = fs.statSync(path.join(activeTaxonomyDir, f));
+      return `${f}:${st.mtimeMs}:${st.size}`;
+    } catch { return `${f}:absent`; /* telemetry — silent by design; absent file is part of the signature */ }
+  }).join('|') + `|${activeTaxonomyDir}`;
+}
+
 export function readEdgesFile(): unknown | null {
   const edgesPath = path.join(activeTaxonomyDir, 'edges.json');
   if (!fs.existsSync(edgesPath)) return null;

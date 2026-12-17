@@ -21,6 +21,7 @@ import {
   createConflictFile,
   deleteConflictFile,
   readEdgesFile,
+  taxonomyChangeSignature,
   writeEdgesFile,
   getTaxonomyDirs,
   getActiveTaxonomyDirName,
@@ -79,6 +80,8 @@ import {
   type RecountPolicyMembersResult,
 } from '../../../../lib/policy/registryRecount.js';
 import { trustedHandle } from './trustedHandle.js';
+import type { AlignedEdge } from '../../../../lib/taxonomy/aligned.js';
+import { createAlignedItemsProvider } from '../alignedItemsProvider.js';
 
 // Recorder-backed sink for the rationale re-merge's "baseline twin matched no incoming edge"
 // case: a real rationale isn't written, logged so a systematic tie-break mismatch is
@@ -567,6 +570,19 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
   trustedHandle('get-node-sources', (_event, nodeId: string) => {
     return getNodeSources(nodeId);
   });
+
+  // t/2512 (t/2509): per-item 'Aligned' rows, computed from the cached edges + camp nodes (never re-read per call).
+  // Electron leg of GET /api/nodes/:id/aligned; unknown id -> [] with a WARN.
+  const alignedFor = createAlignedItemsProvider({
+    signature: () => taxonomyChangeSignature(ctx),
+    readEdges: () => readEdgesFile() as { edges?: AlignedEdge[] } | null,
+    readCampNodes: () => ctx.campKeys.flatMap(pov => {
+      try {
+        return ((readTaxonomyFileFor(ctx, pov) as { nodes?: Array<{ id: string; label?: string; category?: string }> } | null)?.nodes) ?? [];
+      } catch { return []; /* telemetry — silent by design; parseJsonFile already logged the failure */ }
+    }),
+  });
+  trustedHandle('get-aligned-items', (_event, nodeId: string) => alignedFor(nodeId));
 
   trustedHandle('load-edges', () => {
     // t/2949 defense-in-depth: return the FULL edges (rationale included) so the renderer's

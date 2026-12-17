@@ -587,6 +587,10 @@ function buildElectronApi() {
   getNodeSources: (nodeId: string): Promise<{ sources: SourceReference[]; cards: Record<string, SourceCardMeta>; indexVersion: number }> =>
     ipcRenderer.invoke('get-node-sources', nodeId),
 
+  // t/2512 (t/2509): rows for the 'Aligned' tab — exactly AlignedRow[] from lib/taxonomy/aligned.ts; unknown id -> [].
+  getAlignedItems: (nodeId: string): Promise<unknown[]> =>
+    ipcRenderer.invoke('get-aligned-items', nodeId),
+
   // Edges
   loadEdges: (): Promise<unknown> =>
     ipcRenderer.invoke('load-edges'),
