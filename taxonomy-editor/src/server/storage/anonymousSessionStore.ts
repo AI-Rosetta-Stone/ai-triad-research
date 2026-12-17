@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { chatTitleFields } from './chatSummaryTitle.js';
 import fs from 'fs';
 import fsp from 'fs/promises';
 import os from 'os';
@@ -374,6 +375,7 @@ export class AnonymousSessionStore {
       updated_at: c.updated_at || c.created_at || '',
       mode: c.mode || '',
       pover: c.pover || '',
+      ...chatTitleFields(c),
     })).sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
   }
 
