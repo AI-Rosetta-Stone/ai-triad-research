@@ -18,6 +18,7 @@
   text-decoration: underline; overflow-wrap: anywhere;
 }
 .dsp-row-note, .dsp-row-meta { font-size: var(--text-xs); color: var(--text-secondary); display: inline-flex; flex-wrap: wrap; gap: var(--sp-2); }
+.dsp-verdict { font-weight: 600; letter-spacing: 0.02em; color: var(--text-primary); }
 .dsp-camp { background: var(--bg-tertiary); border-radius: var(--radius-sm, 4px); padding: 0 var(--sp-2); color: var(--text-primary); }
 @media (pointer: coarse), (max-width: 480px) {
   .dsp-close, .dsp-row-title, .dsp-btn { min-height: 44px; display: inline-flex; align-items: center; }

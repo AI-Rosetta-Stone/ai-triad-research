@@ -9,6 +9,7 @@ import { createPortal } from 'react-dom';
 import { useTopic } from '../../topic/TopicProvider';
 import { useMinWidth } from './useMinWidth';
 import { SourceDocCard } from './StatementSourcesLine';
+import { pillTextOf } from './factCheckView';
 import { useState } from 'react';
 import type { DebateSource, DebateSources } from './debateSources';
 import { RESIZABLE_FROM } from './useDrawerWidth';
@@ -44,6 +45,10 @@ function SourceRowView({ source, showCamps }: { source: DebateSource; showCamps:
       {doc.idLike && <span className="dsp-row-note">title not recorded</span>}
       <span className="dsp-row-meta">
         {source.statements} statement{source.statements === 1 ? '' : 's'}
+        {showCamps && source.verdict && (
+          // The card's own word (pillTextOf), never a second vocabulary. A card covers a claim of a statement that cites the source, not the source itself, so the title says so.
+          <span className="dsp-verdict" data-verdict={source.verdict} title={`${source.verdictCards === 1 ? 'The fact-check' : `Worst of ${source.verdictCards} fact-checks`} on the statements citing this source`}>{pillTextOf(source.verdict === 'pending' ? undefined : source.verdict)}</span>
+        )}
         {showCamps && source.camps.map(c => <span key={c} className="dsp-camp">{topic.campByKey(c)?.label ?? c}</span>)}
       </span>
       {open && <SourceDocCard doc={doc} id={cardId} />}
