@@ -9,6 +9,8 @@ import { assertSafeId } from '../../../lib/electron-shared/safeId.js';
 
 const CHATS_DIR = resolveDataPath('chats');
 
+const TITLE_PROVENANCES: ReadonlySet<unknown> = new Set(['ai-drafted', 'human-edited', 'fallback']);
+
 export interface ChatSessionSummary {
   id: string;
   title: string;
@@ -17,6 +19,10 @@ export interface ChatSessionSummary {
   mode: string;
   pover: string;
   chat_model?: string;
+  /** t/2537 (t/2491): AI-written short title; `title` stays the full topic. Absent on old chats. */
+  short_title?: string;
+  title_provenance?: 'ai-drafted' | 'human-edited' | 'fallback';
+  title_model?: string;
 }
 
 function ensureChatsDir(): void {
@@ -46,6 +52,9 @@ export function listChatSessions(): ChatSessionSummary[] {
         mode: data.mode,
         pover: data.pover,
         ...(typeof data.chat_model === 'string' ? { chat_model: data.chat_model } : {}),
+        ...(typeof data.short_title === 'string' ? { short_title: data.short_title } : {}),
+        ...(TITLE_PROVENANCES.has(data.title_provenance) ? { title_provenance: data.title_provenance } : {}),
+        ...(typeof data.title_model === 'string' ? { title_model: data.title_model } : {}),
       });
     } catch {
       /* telemetry — silent by design */
