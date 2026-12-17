@@ -10,6 +10,7 @@
  * What it quotes (section 2): the question; `if_yes` and `if_no` labelled as the synthesis's words; the camps; the mind-change quotes of t/2430
  * (`shared_condition`), each re-checked here against its transcript entry (a failing quote is DROPPED with a WARN, never kept); `resolution_evidence` for a
  * crux that is irreducible or active. Each quoted field is whitespace-normalised and cut to 60 words at a sentence end, with an ellipsis, when longer.
+ * v1.2 (CL, 2026-12-17): section 4 is "What turns on the answer" (if_yes and if_no say which POSITION gains or loses, not what evidence shows; shown once, not in section 3).
  * What it never includes: ids, model names, diagnostics, the source document, taxonomy text, fact-check entries (a fact check is keyed to a statement, not a crux).
  */
 
@@ -31,8 +32,10 @@ export const NOTE_RESOLVED = 'The debate resolved this question.';
 export const NOTE_NO_DECISION_RULE = 'This question does not have both a yes outcome and a no outcome recorded, so no research brief is offered.';
 
 const TASK = 'You are helping me research one factual disagreement that came out of a debate between AI-policy positions. Work only on the question below. Do not argue a side.';
-const YES_NO = 'Treat it as a yes/no question. If it is not exactly yes/no, restate it first as one yes/no proposition and show me your restatement before you continue.';
-const EVIDENCE_FIRST = 'Before searching, list the kinds of evidence that would settle the question and, for each, say what result would count as yes and what result as no. Write these down first.';
+const YES_NO = 'Treat it as a yes/no question. If it is not exactly yes/no, restate it first as one yes/no proposition (if the question is either/or, restate it as yes/no for the first option) and show me your restatement before you continue.';
+// v1.2: if_yes and if_no say which POSITION gains or loses, not what the evidence shows, so they are framed as that and the researcher is asked for the measurable tests.
+const TURNS_ON = "The debate's own framing of what each answer would mean for the positions:";
+const MEASURABLE_TESTS = 'These describe which position gains or loses, not what the evidence would show. So, before searching, define ONE measurable test for yes and ONE for no, say what data would count, and write them down first.';
 const HOW_TO_SEARCH = 'Prefer primary sources: original studies, datasets, official statistics, court filings, the text of the law. For each source give author or body, year, what it measured, and a link. Search for evidence on BOTH sides. Say when a source is a press release, a blog or an advocacy paper.';
 const PITFALLS = 'Watch for: a different definition of the key terms than the one in the question; a result from a different population, country or time; correlation presented as cause; one study doing the work of many; numbers quoted without their denominator.';
 const OUTPUT_FORMAT = 'Reply with: (1) your restatement of the question; (2) findings, one block per source; (3) the strongest case for yes and the strongest case for no, each in at most 3 sentences; (4) your verdict: yes, no, or cannot tell, with a confidence of high, medium or low; (5) what is still unknown and what would change your verdict. If you cannot find evidence, say so. Do not guess, and do not invent sources.';
@@ -94,11 +97,19 @@ function whyDisputed(crux: SynthesisCrux, mind: string[]): string {
   const parts: string[] = [];
   const camps = (crux.speakers ?? []).filter(s => s !== 'user');
   if (camps.length > 0) parts.push(`Camps involved: ${camps.join(', ')}.`);
-  parts.push(`The debate synthesis summarised this as: if the answer is yes, ${clipField(crux.if_yes ?? '')}; if the answer is no, ${clipField(crux.if_no ?? '')}`);
+  // v1.2: if_yes and if_no are shown once, in section 4 (turnsOn), not here.
   if (mind.length > 0) parts.push(`What debaters said would change their view:\n${mind.join('\n')}`);
   const note = text(crux.resolution_evidence);
   if (note && (crux.resolution_status === 'irreducible' || crux.resolution_status === 'active')) parts.push(`The synthesis also noted: ${clipField(note)}`);
   return parts.join('\n');
+}
+
+/** A clipped field without its closing full stop, so it can sit before a semicolon (an ellipsis cut keeps its mark). */
+const withoutStop = (s: string): string => s.replace(/[.!?]+$/, '');
+
+/** Section 4, "What turns on the answer" (v1.2): the synthesis's yes/no framing, once, labelled as which position gains or loses. */
+function turnsOn(crux: SynthesisCrux): string {
+  return `What turns on the answer: ${TURNS_ON} if yes, ${withoutStop(clipField(crux.if_yes ?? ''))}; if no, ${endSentence(clipField(crux.if_no ?? ''))} ${MEASURABLE_TESTS}`;
 }
 
 /**
@@ -107,11 +118,12 @@ function whyDisputed(crux: SynthesisCrux, mind: string[]): string {
 export function buildResearchBrief(crux: SynthesisCrux, entries: readonly BriefEntry[], warn?: Warn): ResearchBriefResult {
   const note = noteFor(crux);
   if (note !== null) return { kind: 'note', text: note };
+  const why = whyDisputed(crux, checkedMindChanges(crux, entries, warn));
   const brief = [
     TASK,
     `The question: ${clipField(crux.question)}\n${YES_NO}`,
-    `Why it is disputed:\n${whyDisputed(crux, checkedMindChanges(crux, entries, warn))}`,
-    `What counts as an answer: If the answer is yes: ${endSentence(clipField(crux.if_yes ?? ''))} If the answer is no: ${endSentence(clipField(crux.if_no ?? ''))} ${EVIDENCE_FIRST}`,
+    ...(why === '' ? [] : [`Why it is disputed:\n${why}`]),
+    turnsOn(crux),
     `How to search: ${HOW_TO_SEARCH}`,
     `Pitfalls: ${PITFALLS}`,
     `Output format: ${OUTPUT_FORMAT}`,

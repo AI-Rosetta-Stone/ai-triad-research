@@ -55,16 +55,34 @@ describe('the brief text', () => {
 
   it('has the eight sections in order, fixed text plus the crux fields', () => {
     const { text } = brief();
-    const at = ['You are helping me research', 'The question: Does licensing slow safety research?', 'Treat it as a yes/no question', 'Why it is disputed:', 'What counts as an answer:', 'How to search:', 'Pitfalls:', 'Output format:', 'This brief was generated from a debate'].map(s => text.indexOf(s));
+    const at = ['You are helping me research', 'The question: Does licensing slow safety research?', 'Treat it as a yes/no question', 'Why it is disputed:', 'What turns on the answer:', 'How to search:', 'Pitfalls:', 'Output format:', 'This brief was generated from a debate'].map(s => text.indexOf(s));
     expect(at.every(i => i >= 0)).toBe(true);
     expect([...at].sort((x, y) => x - y)).toEqual(at);
-    expect(text).toContain('If the answer is yes: The accelerationist side weakens');
+    expect(text).toContain('if yes, The accelerationist side weakens, since licensing then costs safety work;');
+    expect(text).toContain('if no, The safetyist side weakens, since licensing then costs nothing.');
     expect(text).toContain('Camps involved: accelerationist, safetyist.');
     expect(text.trimEnd().endsWith('they are not verified facts.')).toBe(true);
   });
 
-  it('labels if_yes and if_no as the synthesis\'s words', () => {
-    expect(brief().text).toContain('The debate synthesis summarised this as: if the answer is yes,');
+  it('shows if_yes and if_no ONCE, framed as which position gains or loses, and asks for one measurable test each (v1.2)', () => {
+    const { text } = brief();
+    expect(text.split('The accelerationist side weakens').length - 1).toBe(1);
+    expect(text.split('The safetyist side weakens').length - 1).toBe(1);
+    expect(text).toContain("The debate's own framing of what each answer would mean for the positions:");
+    expect(text).toContain('These describe which position gains or loses, not what the evidence would show.');
+    expect(text).toContain('define ONE measurable test for yes and ONE for no');
+    expect(text).not.toContain('What counts as an answer');
+    expect(text).not.toContain('summarised this as');
+  });
+
+  it('tells an either/or question to be restated as yes/no for the first option (v1.2)', () => {
+    expect(brief().text).toContain('(if the question is either/or, restate it as yes/no for the first option)');
+  });
+
+  it('leaves out the whole Why-it-is-disputed section when the crux has no camps, quotes or note', () => {
+    const { text } = brief({ speakers: undefined, resolution_status: 'undecided' });
+    expect(text).not.toContain('Why it is disputed');
+    expect(text.indexOf('The question:')).toBeLessThan(text.indexOf('What turns on the answer:'));
   });
 
   it('adds the checked mind-change quotes with the camp and the yes/no it needs; an absent part is omitted, not padded', () => {
