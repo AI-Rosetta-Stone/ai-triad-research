@@ -91,9 +91,9 @@ export interface LoadedTaxonomy {
   resolveNode: (id: string) => PovNode | SituationNode | undefined;
 }
 
-/** The camp keys the legacy LoadedTaxonomy shape holds as named fields. LEGACY SHAPE: this constant and the LoadedTaxonomy interface go when the last caller has moved to TopicTaxonomy, which must happen before phase 4 (PA, t/2063#7). */
-export const LEGACY_CAMP_KEYS = ['accelerationist', 'safetyist', 'skeptic'] as const;
-export type LegacyCampKey = typeof LEGACY_CAMP_KEYS[number];
+// The legacy camp keys live in legacyCampKeys.ts (import-free, so the renderer-reachable campAccessors.ts need not import this file); re-exported here.
+export { LEGACY_CAMP_KEYS, type LegacyCampKey } from './legacyCampKeys.js';
+import { LEGACY_CAMP_KEYS, type LegacyCampKey } from './legacyCampKeys.js';
 
 /**
  * A taxonomy loaded for ANY topic (phase 2, t/2063; PA ruling t/2063#5): the same content as LoadedTaxonomy, but the camps are one ordinary enumerable map by camp key, in the

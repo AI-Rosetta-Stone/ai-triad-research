@@ -8,7 +8,7 @@
 
 import type { PovNode } from './taxonomyTypes.js';
 import { ActionableError } from './errors.js';
-import { LEGACY_CAMP_KEYS, type LegacyCampKey } from './taxonomyLoader.js';
+import { LEGACY_CAMP_KEYS, type LegacyCampKey } from './legacyCampKeys.js';
 import { RESERVED_CAMP_KEYS } from '../topic/browser.js';
 
 /** A camp's nodes, read-only. */
