@@ -4,6 +4,7 @@
 import type { StageDiagnostics, BriefWorkProduct, PlanWorkProduct, DraftWorkProduct, CiteWorkProduct, TurnPipelineResult, PromptComponentChars, DraftQualityGateResult, EditingMeta } from '../types.js';
 import { ActionableError } from '../errors.js';
 import { getGlobalRecorder } from '../../flight-recorder/index.js';
+import { sanitizePlanTargetNodes } from './planTargetNodes.js';
 
 import { validateDraftStage, validateCiteStage, validatePlanStage, isFillerRelevance, parseDraftQualityResult, resolveMoveName } from '../turnValidator.js';
 import { wordOverlap, getMoveName } from '../helpers.js';
@@ -324,19 +325,7 @@ export async function runTurnPipeline(
 
   // ── Stage 2.1: PLAN target_nodes sanitization ──
   // Same as BRIEF — validate target_nodes against knownNodeIds before DRAFT/CITE.
-  if (knownNodeIds.size > 0 && plan.target_nodes?.length) {
-    const planIdResult = sanitizeNodeIds(plan.target_nodes, knownNodeIds);
-    if (planIdResult.corrections.length > 0 || planIdResult.removed.length > 0) {
-      for (const c of planIdResult.corrections) {
-        console.log(`[pipeline] Plan target_nodes correction: ${c.from} → ${c.to}`);
-      }
-      for (const r of planIdResult.removed) {
-        console.log(`[pipeline] Plan target_nodes removed (unknown): ${r}`);
-      }
-      plan.target_nodes = planIdResult.sanitized;
-      planJson = toPromptJson(plan);
-    }
-  }
+  if (sanitizePlanTargetNodes(plan, knownNodeIds, input.label, (input as { debate_id?: string }).debate_id)) planJson = toPromptJson(plan);
 
   // ── Stages 2.5–3.5: EVIDENCE → DRAFT → PRE-CHECK ──
   // When frozenDraft is provided, skip evidence retrieval, draft generation,

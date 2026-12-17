@@ -361,8 +361,9 @@ export async function runAdaptiveCrossRespond(engine: DebateEngineInternals): Pr
 }
 
 /** t/2331: the CLI's evidence-stage keys, passed on only when set (kept out of runCrossRespondRound's complexity budget). */
-export function evidenceConfigFields(config: Pick<DebateEngineInternals['config'], 'evidenceBudget' | 'contradictFacts'>): { evidenceBudget?: { facts: number; keyPoints: number }; contradictFacts?: number } {
+export function evidenceConfigFields(config: Pick<DebateEngineInternals['config'], 'evidenceBudget' | 'contradictFacts' | 'planTargetNodes'>): { evidenceBudget?: { facts: number; keyPoints: number }; contradictFacts?: number; planTargetNodes?: true } {
   return {
+    ...(config.planTargetNodes ? { planTargetNodes: true as const } : {}),
     ...(config.evidenceBudget ? { evidenceBudget: config.evidenceBudget } : {}),
     ...(config.contradictFacts !== undefined ? { contradictFacts: config.contradictFacts } : {}),
   };

@@ -84,6 +84,8 @@ interface CLIConfig {
   breadthAwareSituationSelection?: boolean;
   /** Moderator voices each camp's story before the openings (h3 experiment). */
   narrativeVoicing?: boolean;
+  /** t/2331: ask the plan stage for `target_nodes` on the envelope path so the evidence stage can run. Off by default. */
+  planTargetNodes?: boolean;
   /** t/2346: deliberation only; "midpoint" or N: one question to every camp, what would you still keep that the others reject. Off when unset. */
   differenceCheck?: "midpoint" | number;
   /** t/2331: how many facts and key points each turn's evidence stage offers (default 3 and 2). */
@@ -518,6 +520,7 @@ async function main(): Promise<void> {
     excludeGreatestHits: config.excludeGreatestHits,
     breadthAwareSituationSelection: config.breadthAwareSituationSelection,
     narrativeVoicing: config.narrativeVoicing,
+    planTargetNodes: config.planTargetNodes,
     differenceCheck: config.differenceCheck,
     evidenceBudget: config.evidenceBudget,
     contradictFacts: config.contradictFacts,

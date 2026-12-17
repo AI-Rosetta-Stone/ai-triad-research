@@ -18,7 +18,11 @@ import { runTurnPipeline } from '../turnPipeline.js';
 import type { TurnPipelineInput, StageGenerateFn } from '../turnPipeline.js';
 import { retrieveSourceEvidence, type SourceEvidenceIndex, type DocMetaMap } from '../evidenceFromSummaries.js';
 import { buildCitationBank, buildScopedCitationBank, formatCitationBank } from '../citationResolution.js';
-import { makeBaseInput, makeGenerate, VALID_PLAN } from './__tests__/testHarness.js';
+import { makeBaseInput as harnessBaseInput, makeGenerate, VALID_PLAN } from './__tests__/testHarness.js';
+
+/** The harness input with the ids this file's plans target marked known: with none known the plan's target_nodes are dropped (fail closed, t/2331). */
+const makeBaseInput = (overrides?: Partial<TurnPipelineInput>): TurnPipelineInput => harnessBaseInput({ availablePovNodeIds: ['acc-beliefs-001', 'acc-desires-002'], ...overrides });
+
 import { planArgumentText } from './stage-evidence.js';
 
 /** The retrieval ranks by the plan's argument (t/2329): the expected blocks are built with the same text the stage passes. */

@@ -69,6 +69,8 @@ export interface TurnPipelineInput {
   taxonomyContext: string;
   commitmentContext: string;
   establishedPoints: string;
+  /** t/2331: ask the plan stage for `target_nodes` on the envelope path (CLI/config `planTargetNodes`). */
+  planTargetNodes?: boolean;
   edgeContext: string;
   concessionHint: string;
   recentTranscript: string;

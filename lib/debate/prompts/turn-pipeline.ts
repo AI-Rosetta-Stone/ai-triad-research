@@ -26,6 +26,8 @@ import { _buildMoveHistoryBlock } from './opening.js';
 
 export interface StagePromptInput {
   [key: string]: unknown;
+  /** t/2331: the envelope plan prompt also asks for `target_nodes` (the evidence stage needs them). Off by default. */
+  planTargetNodes?: boolean;
   label: string;
   pov: string;
   personality: string;
