@@ -28,7 +28,7 @@ import { GeminiOnboardingModal } from '../settings/GeminiOnboardingModal';
 import { CampGlyph, povToCamp } from '../shared/CampGlyph';
 import { SpeakerIdentity } from '../shared/SpeakerIdentity';
 import { EmptyState } from '../shared/EmptyState';
-import { ThinkingIndicator, MessageBubble, StreamingBubble } from '../shared/ChatBubble';
+import { ThinkingIndicator, MessageBubble } from '../shared/ChatBubble';
 import { useFlag } from '../../hooks/useFeatureFlags';
 import { UrlContextChip } from './UrlContextChip';
 import { MarkdownOl, MarkdownP, MarkdownHeading } from './markdownBlocks';
@@ -133,13 +133,40 @@ function ChatMessageHeader({ isUser, chatRedesign, speaker, camp }: {
   );
 }
 
-function ChatMessage({ entry, onSelectRef }: { entry: ChatEntry; onSelectRef: (ref: EntityRef | null) => void }) {
-  const isUser = entry.speaker === 'user';
-  const camp = povToCamp(entry.speaker);
-  const mdComponents = useMemo(() => ({
+/** The markdown components of a chat answer: ref-link spans, ordered lists, paragraphs and headings. Shared by the final reply and the one still streaming (t/2517), so nothing re-renders differently at the end. */
+function useChatMarkdownComponents(onSelectRef: (ref: EntityRef | null) => void) {
+  return useMemo(() => ({
     span: makeRefLinkSpan(onSelectRef), ol: MarkdownOl, p: MarkdownP,
     h1: MarkdownHeading, h2: MarkdownHeading, h3: MarkdownHeading, h4: MarkdownHeading, h5: MarkdownHeading, h6: MarkdownHeading,
   }), [onSelectRef]);
+}
+
+const CHAT_ANSWER_REMARK_PLUGINS = [remarkGfm, remarkColorizePov, remarkLinkifyRefs];
+
+/** t/2517 (Design, t/2484): the reply in flight renders in the same frame as the final one (avatar, Why eyebrow, bubble, same markdown), so only the extras (grounding, How) appear at the end.
+ *  `aria-busy` while it streams, and not a live region: assistive tech reads the finished reply once. */
+function StreamingChatMessage({ speaker, content, onSelectRef }: { speaker: string; content: string; onSelectRef: (ref: EntityRef | null) => void }) {
+  const camp = povToCamp(speaker);
+  const mdComponents = useChatMarkdownComponents(onSelectRef);
+  const chatRedesign = useFlag('DEBATE_CHAT_REDESIGN');
+  return (
+    <div className={`chat-message chat-speaker-${speaker}`} aria-busy="true" data-streaming="true">
+      <ChatMessageAvatar isUser={false} chatRedesign={chatRedesign} speaker={speaker} camp={camp} />
+      <div className="chat-message-body">
+        <ChatMessageHeader isUser={false} chatRedesign={chatRedesign} speaker={speaker} camp={camp} />
+        <span className="chat-message-why-eyebrow">Why</span>
+        <MessageBubble role="assistant" className="chat-message-content markdown-body prose">
+          <Markdown remarkPlugins={CHAT_ANSWER_REMARK_PLUGINS} components={mdComponents}>{content}</Markdown>
+        </MessageBubble>
+      </div>
+    </div>
+  );
+}
+
+function ChatMessage({ entry, onSelectRef }: { entry: ChatEntry; onSelectRef: (ref: EntityRef | null) => void }) {
+  const isUser = entry.speaker === 'user';
+  const camp = povToCamp(entry.speaker);
+  const mdComponents = useChatMarkdownComponents(onSelectRef);
   const chatRedesign = useFlag('DEBATE_CHAT_REDESIGN');
 
   return (
@@ -150,7 +177,7 @@ function ChatMessage({ entry, onSelectRef }: { entry: ChatEntry; onSelectRef: (r
         {/* t/4824: "Why" labels the POV's answer content, matching The Question's own eyebrow. */}
         {!isUser && <span className="chat-message-why-eyebrow">Why</span>}
         <MessageBubble role={isUser ? 'user' : 'assistant'} className="chat-message-content markdown-body prose">
-          <Markdown remarkPlugins={[remarkGfm, remarkColorizePov, remarkLinkifyRefs]} components={mdComponents}>{entry.content}</Markdown>
+          <Markdown remarkPlugins={CHAT_ANSWER_REMARK_PLUGINS} components={mdComponents}>{entry.content}</Markdown>
         </MessageBubble>
         <TaxonomyRefsSection refs={entry.taxonomy_refs} emptyText={isUser ? undefined : 'No taxonomy grounding recorded for this answer.'} />
         {!isUser && entry.url_context_metadata && (
@@ -481,11 +508,7 @@ function ChatTranscript({ activeChat, chatGenerating, chatActivity, onSelectRef,
               : <ChatMessage key={entry.id} entry={entry} onSelectRef={onSelectRef} />
           ))}
           {chatStreamingText != null ? (
-            <div className="chat-message">
-              <div className="chat-message-body">
-                <StreamingBubble content={chatStreamingText} className="chat-message-content markdown-body prose" />
-              </div>
-            </div>
+            <StreamingChatMessage speaker={activeChat.pover} content={chatStreamingText} onSelectRef={onSelectRef} />
           ) : (
             <ProgressIndicator />
           )}
