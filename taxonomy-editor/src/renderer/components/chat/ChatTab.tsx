@@ -9,6 +9,7 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useChatStore } from '../../hooks/useChatStore';
 import { expectReplace } from '../../navigation';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
+import { useFlag } from '../../hooks/useFeatureFlags';
 import { useCommunityStore } from '../../hooks/useCommunityStore';
 import type { CommunityChat } from '../../hooks/useCommunityStore';
 import { useResizablePanel } from '../../hooks/useResizablePanel';
@@ -1171,6 +1172,8 @@ function CommunityChatTranscript({ full }: { full: ChatSession | null }) {
 // Exported so the community chat deep-link popout (ChatWindow, t/2879) can render the same
 // read-only detail view as the in-tab community browser — no duplicated transcript logic.
 export function CommunityChatDetail({ chat }: { chat: CommunityChat }) {
+  // t/2482 (Design): the raw chat id under the title is for admins (support, moderation) only.
+  const adminFeatures = useFlag('permission-admin-features');
   const [full, setFull] = useState<ChatSession | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1210,7 +1213,7 @@ export function CommunityChatDetail({ chat }: { chat: CommunityChat }) {
       <div className="debate-detail-header">
         <div>
           <h2 className="debate-detail-title">{chat.title}</h2>
-          <span className="community-chat-id">{chat.id}</span>
+          {adminFeatures && <span className="community-chat-id">{chat.id}</span>}
         </div>
         {chat.mode && (
           <span className={`chat-mode-badge mode-${chat.mode}`}>
