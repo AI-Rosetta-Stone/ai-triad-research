@@ -7,6 +7,7 @@
  */
 
 import { markdownToHtml } from '../debate/debateExport.js';
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 
 // ── Minimal types (avoids importing renderer types) ──
 
@@ -192,8 +193,6 @@ function escapeHtml(str: string): string {
     .replace(/"/g, '&quot;');
 }
 
-const CAMP_BY_PREFIX: Record<string, ChatExportPov> = { acc: 'accelerationist', saf: 'safetyist', skp: 'skeptic' };
-
 /** The origin to link refs against, or undefined when none was given or it is not http(s). Credentials and a query or fragment are dropped. */
 function linkOrigin(baseUrl: string | undefined): string | undefined {
   if (!baseUrl || !URL.canParse(baseUrl)) return undefined; // an unusable baseUrl means refs stay plain text
@@ -205,7 +204,7 @@ function linkOrigin(baseUrl: string | undefined): string | undefined {
 function refHtml(ref: TaxonomyRef, origin: string | undefined, nodeTitle: ChatExportOptions['nodeTitle']): string {
   const title = ref.label || nodeTitle?.(ref.node_id);
   const text = `${escapeHtml(ref.node_id)}${title ? ` "${escapeHtml(title)}"` : ''}`;
-  const pov = CAMP_BY_PREFIX[ref.node_id.split('-')[0]];
+  const pov = BUILTIN_AI_CONTEXT.campByPrefix(ref.node_id.split('-')[0])?.key; // the camp's own key; a prefix that is not a camp (cc, pol, sit) gets no link
   if (!origin || !pov) return text;
   return `<a href="${escapeHtml(`${origin}/taxonomy/${pov}/${encodeURIComponent(ref.node_id)}`)}">${text}</a>`;
 }
