@@ -230,8 +230,8 @@ Describe 'Opposing key points with the document as subject are kept; a camp-voic
     }
     It 'model_info carries camp_bridge_trimmed (default 0)' {
         InModuleScope AITriad {
-            (New-SummaryModelInfo -Model 'm' -Temperature 0.1 -TaxonomyJson '[]' -ChunkCount 0 -FireStats $null)['camp_bridge_trimmed'] | Should -Be 0
-            (New-SummaryModelInfo -Model 'm' -Temperature 0.1 -TaxonomyJson '[]' -ChunkCount 0 -FireStats $null -CampBridgeTrimmed 4)['camp_bridge_trimmed'] | Should -Be 4
+            (New-SummaryModelInfo -Model 'gemini-3.5-flash-lite' -Temperature 0.1 -TaxonomyJson '[]' -ChunkCount 0 -FireStats $null)['camp_bridge_trimmed'] | Should -Be 0
+            (New-SummaryModelInfo -Model 'gemini-3.5-flash-lite' -Temperature 0.1 -TaxonomyJson '[]' -ChunkCount 0 -FireStats $null -CampBridgeTrimmed 4)['camp_bridge_trimmed'] | Should -Be 4
         }
     }
 }
