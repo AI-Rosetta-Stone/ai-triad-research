@@ -27,6 +27,13 @@ import { leadImagePickInput, type LeadImageFetch, type PickDeps, type PickResult
 
 type Stored = Record<string, unknown> & { _saveVersion?: number };
 
+/** What a finished pick can also say (lib's PickOutcome and PickWithPhrasesOutcome): the winning query step, the searches made, and the phrase call when one was made. */
+export interface PickOutcomeFacts {
+  step?: string;
+  searches?: number;
+  phraseCall?: { outcome?: string; reason?: string };
+}
+
 export interface LeadImageTriggerDeps {
   /** False on a local deployment: the desktop app has its own trigger. */
   enabled: () => boolean;
@@ -40,7 +47,7 @@ export interface LeadImageTriggerDeps {
   fetch: LeadImageFetch;
   /** Stores the image beside the debate (ServerStorage's storeOwnDebateLeadImage). */
   storeFor: (debateId: string) => PickDeps['store'];
-  pick: (deps: PickDeps, input: { debateId: string; title: string }) => Promise<PickResult>;
+  pick: (deps: PickDeps, input: { debateId: string; title: string }) => Promise<PickResult & PickOutcomeFacts>;
   /** The trusted write of the server-owned fields only (ServerStorage's saveServerOwnedFields), at the version the debate was read at. Rejects with `version_conflict` (409) on a lost race. */
   saveFields: (debateId: string, fields: Record<string, unknown>, expectedVersion: number) => Promise<unknown>;
   warn: (message: string) => void;
@@ -80,6 +87,22 @@ function fieldsOf(result: PickResult): Record<string, unknown> {
   return { ...(result.lead_image ? { lead_image: result.lead_image } : {}), lead_image_attempt: result.attempt };
 }
 
+/**
+ * t/2287 (b), Debate Engine p/245#97: ONE line per finished pick, so the first day can be read by counting (the phrase stage's hit rate, phrases refused for a
+ * capital). Codes and counts only: the attempt outcome, the winning step, the searches made and, when the phrase call was reached, its outcome and reason.
+ * Never the title, a phrase, a query, a debate id, a url or bytes.
+ */
+function logFinishedPick(result: PickResult & PickOutcomeFacts): void {
+  const call = result.phraseCall;
+  log.server.info({
+    component: 'lead-image',
+    outcome: result.attempt.outcome,
+    ...(result.step !== undefined ? { step: result.step } : {}),
+    ...(result.searches !== undefined ? { searches: result.searches } : {}),
+    ...(call ? { phraseOutcome: call.outcome, ...(call.reason !== undefined ? { phraseReason: call.reason } : {}) } : {}),
+  }, 'Lead image: pick finished');
+}
+
 export function createLeadImageTrigger(deps: LeadImageTriggerDeps): LeadImageTrigger {
   const running = new Set<string>();
 
@@ -102,6 +125,7 @@ export function createLeadImageTrigger(deps: LeadImageTriggerDeps): LeadImageTri
     if (input === null) return;                       // not due: nothing to charge
     if (!deps.allow(userId)) { deps.warn('Lead image: the per-user pick limit was reached; this debate is not searched now'); return; }
     const result = await deps.pick({ fetch: deps.fetch, store: deps.storeFor(debateId), ...(deps.now ? { now: deps.now } : {}), warn: deps.warn }, input);
+    logFinishedPick(result);
     await write(debateId, result);
   }
 
