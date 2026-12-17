@@ -51,31 +51,42 @@ function lineFor(relation: Exclude<MoveRelation, 'new'>, own: boolean, node: Lea
   return `- Dispute the ${camp}'s point ${q}: start "Disputing the ${camp}'s point that ..., because ..." (say why)`;
 }
 
-/** Every qualifying move of the plan, in the order they are kept: dispute, refine, adopt; the more recent target first within a relation. */
-export function leadInLines(planJson: string, nodes: LeadInNodes | undefined, speaker: string): LeadInLine[] {
-  if (!nodes) return [];
-  let moves: PlannedMove[];
+/** The plan's `planned_moves`, or none when the plan is not JSON. */
+function plannedMoves(planJson: string): PlannedMove[] {
   try {
     const parsed = JSON.parse(planJson) as { planned_moves?: unknown };
-    moves = Array.isArray(parsed?.planned_moves) ? (parsed.planned_moves as PlannedMove[]) : [];
+    return Array.isArray(parsed?.planned_moves) ? (parsed.planned_moves as PlannedMove[]) : [];
   } catch {
     return [];
   }
+}
+
+/** The lines one move yields: one per non-'new' relation of the move, when its target is a known node. */
+function linesOfMove(m: PlannedMove, nodes: LeadInNodes, speaker: string): (LeadInLine & { order: number })[] {
+  const target = m.target?.trim();
+  const node = target ? nodes[target] : undefined;
+  if (!m.move || !target || !node) return [];
+  const out: (LeadInLine & { order: number })[] = [];
+  for (const relation of MOVE_RELATION_MAP[resolveMoveName(m.move)] ?? []) {
+    if (relation === 'new') continue;
+    const own = node.speaker === speaker;
+    const line = lineFor(relation, own, node);
+    if (line) out.push({ relation, target, own, line, order: node.order });
+  }
+  return out;
+}
+
+/** Every qualifying move of the plan, in the order they are kept: dispute, refine, adopt; the more recent target first within a relation. */
+export function leadInLines(planJson: string, nodes: LeadInNodes | undefined, speaker: string): LeadInLine[] {
+  if (!nodes) return [];
   const found: (LeadInLine & { order: number })[] = [];
   const seen = new Set<string>();
-  for (const m of moves) {
-    const target = m.target?.trim();
-    const node = target ? nodes[target] : undefined;
-    if (!m.move || !target || !node) continue;
-    for (const relation of MOVE_RELATION_MAP[resolveMoveName(m.move)] ?? []) {
-      if (relation === 'new') continue;
-      const key = `${relation}:${target}`;
+  for (const m of plannedMoves(planJson)) {
+    for (const candidate of linesOfMove(m, nodes, speaker)) {
+      const key = `${candidate.relation}:${candidate.target}`;
       if (seen.has(key)) continue;
-      const own = node.speaker === speaker;
-      const line = lineFor(relation, own, node);
-      if (!line) continue;
       seen.add(key);
-      found.push({ relation, target, own, line, order: node.order });
+      found.push(candidate);
     }
   }
   return found
