@@ -11,8 +11,10 @@
  * Pure: the sockets are anything with `send`, `close` and `readyState`, so the routing is tested with fakes and no server.
  */
 
-/** The `topic` of an event that is for every topic. A topic id is lowercase letters, digits and hyphens, so this can never be one, and it is a value, not an absence. */
-export const SITE_WIDE = '*';
+import { SITE_WIDE_TOPIC } from '../../../lib/topic/topicId.js';
+
+/** The `topic` of an event that is for every topic: the ONE definition, Shared Lib's (t/2177 S3-2, #7780). It can never be a topic id, and it is a value, not an absence. */
+export const SITE_WIDE = SITE_WIDE_TOPIC;
 
 const OPEN = 1; // WebSocket.OPEN
 
