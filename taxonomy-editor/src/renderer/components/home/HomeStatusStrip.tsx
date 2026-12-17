@@ -77,7 +77,7 @@ export function HomeStatusStrip({ onDebate }: { onDebate: () => void }) {
         <button type="button" className="home-strip-link" onClick={onDebate}>Debate</button>
         <button type="button" className="home-strip-link" onClick={() => document.getElementById(HOME_PERSPECTIVES_ID)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>Perspectives</button>
         {NAV.map(n => (
-          <a key={n.label} className="home-strip-link" href={n.path} onClick={(e) => {
+          <a key={n.label} className="home-strip-link" href={pageAddress(n.path)} onClick={(e) => {
             if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
             e.preventDefault();
             goToPath(topic, n.path);

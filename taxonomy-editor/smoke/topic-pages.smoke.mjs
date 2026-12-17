@@ -40,6 +40,14 @@ async function renderedAddresses(page) {
   });
 }
 
+/** Every same-origin REQUEST and every WebSocket the page opens (criterion 3: not only /api/): `/health`, `/debug/events`, `/ws/events` and the rest are checked like any other. */
+function recordRequests(page) {
+  const seen = [];
+  page.on('request', (r) => { const u = new URL(r.url()); if (u.origin === new URL(BASE).origin) seen.push({ kind: r.method(), path: u.pathname }); });
+  page.on('websocket', (ws) => { const u = new URL(ws.url()); if (u.host === new URL(BASE).host) seen.push({ kind: 'WebSocket', path: u.pathname }); });
+  return seen;
+}
+
 const offenders = (addrs) => addrs.filter((a) => !(a.path === PREFIX || a.path.startsWith(`${PREFIX}/`) || ALLOW.some((re) => re.test(a.path))));
 
 const PAGES = [
@@ -54,11 +62,7 @@ const PAGES = [
 
 for (const pg of PAGES) {
   test(`${PREFIX}${pg.path}: renders ${pg.what}, every same-origin address carries the prefix`, async ({ page }) => {
-    const failedApi = [];
-    page.on('response', (r) => {
-      const u = new URL(r.url());
-      if (u.pathname.includes('/api/') && !u.pathname.startsWith(`${PREFIX}/api/`)) failedApi.push(`${r.status()} ${u.pathname}`);
-    });
+    const requests = recordRequests(page);
     await page.goto(`${BASE}${PREFIX}${pg.path}`, { waitUntil: 'domcontentloaded' });
     await pg.ready(page);
     await page.waitForLoadState('networkidle').catch(() => {});
@@ -66,10 +70,25 @@ for (const pg of PAGES) {
     const addrs = await renderedAddresses(page);
     expect(addrs.length, 'the check saw no address at all (a pattern that matches nothing proves nothing)').toBeGreaterThan(0);
     expect(offenders(addrs), 'same-origin addresses without the prefix (and not on the allow-list)').toEqual([]);
-    // Every API request the page made went to the prefixed address (the server strips it): none to an unprefixed /api/.
-    expect(failedApi, 'API requests that did not carry the prefix').toEqual([]);
+    // Criterion 3: EVERY same-origin request and WebSocket the page made is under the prefix or on the allow-list (the server strips the prefix).
+    expect(requests.length, 'the page made no request at all').toBeGreaterThan(0);
+    expect(offenders(requests), 'same-origin requests or WebSockets that did not carry the prefix (and are not on the allow-list)').toEqual([]);
   });
 }
+
+test(`${PREFIX}/: one in-app navigation keeps the prefix in the address bar, and so does going back`, async ({ page }) => {
+  const requests = recordRequests(page);
+  await page.goto(`${BASE}${PREFIX}/`, { waitUntil: 'domcontentloaded' });
+  await page.locator('nav[aria-label="Primary"]').first().waitFor({ timeout: 30_000 });
+  const home = new URL(page.url()).pathname;
+  await page.locator('button[aria-label="Taxonomy"]').first().click();
+  await page.waitForFunction((before) => location.pathname !== before, home, { timeout: 30_000 });
+  expect(new URL(page.url()).pathname.startsWith(`${PREFIX}/`), 'after one in-app navigation the address still starts with the prefix').toBe(true);
+  await page.goBack();
+  await page.waitForFunction((before) => location.pathname === before, home, { timeout: 30_000 });
+  expect(new URL(page.url()).pathname.startsWith(PREFIX), 'after back the address still starts with the prefix').toBe(true);
+  expect(offenders(requests), 'requests made during the navigation that did not carry the prefix').toEqual([]);
+});
 
 test('the address check itself: flags an unprefixed address, passes a prefixed one and the allow-list', () => {
   expect(offenders([{ path: '/debate' }, { path: '/api/x' }, { path: '/t/other/debate' }]).map((a) => a.path)).toEqual(['/debate', '/api/x', '/t/other/debate']);
