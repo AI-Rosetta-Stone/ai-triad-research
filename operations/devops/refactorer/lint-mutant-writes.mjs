@@ -32,7 +32,7 @@ export const WRITE_PS = /\b(?:Set-Content|Add-Content|Out-File|Remove-Item|Copy-
 // `mutant` only (the incident scripts were t2120-mutants.mjs, ps-mutants, "mutant runner"): `mutation` and `mutate` also name ordinary data-mutation code (storage stores, lead-image backfill) and flagged 24 of those.
 export const MUTANT_WORD = /mutants?\b|\bmutant/i;
 export const HELPER_USE = /safe-mutant-write|safeMutantWrite|withMutant|restoreOriginal/;
-const OK_MARK = /lint:mutant-write-ok[ \t]+(\S.*)$/m;
+const OK_MARK = /^[ \t]*(?:\/\/+|#+)[ \t]*lint:mutant-write-ok[ \t]+(\S.*)$/m;   // t/2374: on a COMMENT line (// or #), not inside a string or code
 
 /** PURE. The code lines of `text` (whole-line comments removed; trailing comments are kept, which can only add a match). */
 export function codeOf(text, ps) {
@@ -88,15 +88,16 @@ export function filesToScan({ root, base = null, all = false, untracked = false,
 }
 
 export function lintFiles({ root, files, read = (f) => fs.readFileSync(path.join(root, f), 'utf8') }) {
-  const flagged = []; const exempt = []; let scanned = 0;
+  const flagged = []; const exempt = []; const unreadable = []; let scanned = 0;
   for (const f of files) {
     let text;
-    try { text = read(f); } catch { continue; }   // a deleted or unreadable file is not a script to lint
+    // A DELETED file (ENOENT) is not a script to lint; any other read failure is counted and printed (t/2374), never a flag and never silent.
+    try { text = read(f); } catch (e) { if (!/ENOENT/.test(String(e?.code ?? e?.message ?? ''))) unreadable.push({ file: f, reason: String(e?.message ?? e).split('\n')[0].slice(0, 120) }); continue; }
     scanned += 1;
     const r = lintFile(f, text);
     if (r.flagged) flagged.push({ file: f, reason: r.reason }); else if (r.exempt && r.exempt.startsWith('lint:')) exempt.push({ file: f, reason: r.exempt });
   }
-  return { scanned, flagged, exempt };
+  return { scanned, flagged, exempt, unreadable };
 }
 
 export function main(argv, { log = console.log, err = console.error, run = git, read = null } = {}) {
@@ -113,7 +114,8 @@ export function main(argv, { log = console.log, err = console.error, run = git, 
   const r = lintFiles({ root: o.root, files, ...(read ? { read } : {}) });
   for (const e of r.exempt) log(`exempt ${e.file}: ${e.reason}`);
   for (const f of r.flagged) err(`FLAGGED ${f.reason}\n  Next: write and restore the mutant with withMutant() from operations/devops/refactorer/safe-mutant-write.mjs, or run the check through verify.mjs --mutation or pr-diff-mutation.mjs.`);
-  log(`lint-mutant-writes: ${r.scanned} script(s) scanned, ${r.flagged.length} flagged, ${r.exempt.length} exempt (a heuristic: it only sees scripts that say "mutant")`);
+  for (const u of r.unreadable) err(`WARN: lint-mutant-writes could not read ${u.file} (${u.reason}); it was NOT linted`);
+  log(`lint-mutant-writes: ${r.scanned} script(s) scanned, ${r.flagged.length} flagged, ${r.exempt.length} exempt, ${r.unreadable.length} unreadable (a heuristic: it only sees scripts that say "mutant")`);
   return r.flagged.length ? 1 : 0;
 }
 
