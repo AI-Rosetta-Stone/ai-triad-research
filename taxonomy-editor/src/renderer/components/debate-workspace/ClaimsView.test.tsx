@@ -141,6 +141,50 @@ describe('ClaimsView', () => {
   });
 });
 
+// ── Formal | Plain toggle (t/2481) ───────────────────────────
+
+describe('ClaimsView Formal | Plain toggle (t/2481)', () => {
+  const withFormal = () => ({
+    argument_network: { nodes: [makeNode({ attribution_text_genus: 'FORMAL genus text' })], edges: [] },
+    transcript: [],
+  });
+
+  beforeEach(() => { localStorage.clear(); });
+
+  it('shows the shared two-segment toggle, Plain by default', () => {
+    render(<ClaimsView debate={withFormal()} />);
+    expect(screen.getByRole('radio', { name: 'Plain' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { name: 'Formal' })).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByText('AI will bring enormous benefits.')).toBeInTheDocument();
+  });
+
+  it('Formal shows the formal text and shares the app-wide preference', async () => {
+    const user = userEvent.setup();
+    render(<ClaimsView debate={withFormal()} />);
+    await user.click(screen.getByRole('radio', { name: 'Formal' }));
+    expect(screen.getByText('FORMAL genus text')).toBeInTheDocument();
+    expect(localStorage.getItem('taxonomy-editor-description-mode')).toBe('formal');
+  });
+
+  it('starts on Formal when Taxonomy already chose Formal', () => {
+    localStorage.setItem('taxonomy-editor-description-mode', 'formal');
+    render(<ClaimsView debate={withFormal()} />);
+    expect(screen.getByRole('radio', { name: 'Formal' })).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('has no toggle when no claim has formal text', () => {
+    render(<ClaimsView debate={{ argument_network: { nodes: [makeNode()], edges: [] }, transcript: [] }} />);
+    expect(screen.queryByRole('radio', { name: 'Formal' })).toBeNull();
+  });
+
+  it('binds no Alt+P hotkey of its own', async () => {
+    const user = userEvent.setup();
+    render(<ClaimsView debate={withFormal()} />);
+    await user.keyboard('{Alt>}p{/Alt}');
+    expect(screen.getByRole('radio', { name: 'Plain' })).toHaveAttribute('aria-checked', 'true');
+  });
+});
+
 // ── ClaimNodeRow ─────────────────────────────────────────────
 
 describe('ClaimNodeRow', () => {

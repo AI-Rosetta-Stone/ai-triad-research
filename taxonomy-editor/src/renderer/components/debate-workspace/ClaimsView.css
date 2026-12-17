@@ -201,16 +201,6 @@
   justify-content: space-between;
 }
 
-.claims-style-toggle {
-  background: none;
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-sm);
-  padding: 1px 6px;
-  font-size: var(--text-2xs);
-  color: var(--text-muted);
-  cursor: pointer;
-}
-
 .claims-salience-row {
   font-size: 0.72rem;
   color: var(--text-muted);

@@ -9,6 +9,7 @@ import { speakerLabel, STRENGTH_BAND, getNodeLabel } from './utils';
 import { bandColor as computeBandColor, CONFIDENCE_BANDS } from '../../lib/bandColor';
 // Direct import, not via the '../shared' barrel — the barrel crashes at test module-eval (t/2420).
 import { TheoryLink } from '../shared/TheoryLink';
+import { DescriptionToggle, useDescriptionMode } from '../shared/DescriptionToggle';
 import { anLabel } from './anLabel';
 import './ClaimsView.css';
 
@@ -235,17 +236,10 @@ export function ClaimNodeRow({ node, attacks, supports, allNodes, strengthMap, s
   );
 }
 
-const CLAIMS_STYLE_KEY = 'debate-claims-style';
-
 export function ClaimsView({ entryId, debate }: { entryId?: string; debate: { argument_network?: { nodes: ArgumentNetworkNode[]; edges: ArgumentNetworkEdge[] }; transcript: TranscriptEntry[] } }) {
-  const [showFormal, setShowFormal] = useState(() => {
-    try { return sessionStorage.getItem(CLAIMS_STYLE_KEY) === 'formal'; } catch { /* telemetry — silent by design */ return false; }
-  });
-  const toggleStyle = () => {
-    const next = !showFormal;
-    setShowFormal(next);
-    try { sessionStorage.setItem(CLAIMS_STYLE_KEY, next ? 'formal' : 'plain'); } catch { /* telemetry — silent by design */ }
-  };
+  // t/2481: the app-wide Formal | Plain preference (shared with Taxonomy), not a Claims-only flip.
+  const [descMode, setDescMode] = useDescriptionMode();
+  const showFormal = descMode === 'formal';
 
   const an = debate.argument_network;
   if (!an || an.nodes.length === 0) return <div className="claims-empty">No argument network yet</div>;
@@ -280,13 +274,7 @@ export function ClaimsView({ entryId, debate }: { entryId?: string; debate: { ar
         <span>{entryNodes.length} claim{entryNodes.length !== 1 ? 's' : ''} · {caCount} attack{caCount !== 1 ? 's' : ''} · {raCount} support{raCount !== 1 ? 's' : ''}</span>
         {/* t/2153 pattern C: one link above the rows, not one in every row */}
         <TheoryLink docPath="research/comp-linguist/docs/debate-claim-scoring.md" text="How claim strength is scored" compact />
-        {hasFormalText && (
-          <button
-            onClick={toggleStyle}
-            className="claims-style-toggle"
-            title={showFormal ? 'Show plain text' : 'Show formal/DOLCE text'}
-          >{showFormal ? 'Formal' : 'Plain'}</button>
-        )}
+        {hasFormalText && <DescriptionToggle mode={descMode} onToggle={setDescMode} hasPlainDescription globalShortcut={false} />}
       </div>
       {salienceCounts && (
         <div className="claims-salience-row">
