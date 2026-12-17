@@ -489,6 +489,34 @@ describe('useChatStore', () => {
   });
 
   describe('streaming (t/2251)', () => {
+    // t/2484 (Quality #7829): the raw buffer belongs to one reply; the next turn must not stream with the previous reply's text in front.
+    it('a second turn starts from an empty raw buffer, not from the previous reply', async () => {
+      let chunkCb: ((chunk: string) => void) | null = null;
+      const turn = (chunks: string[], seen: Array<{ raw: string; text: string | null }>) => {
+        mockApi.onChatStreamChunk.mockImplementationOnce((cb: (chunk: string) => void) => { chunkCb = cb; return () => { chunkCb = null; }; });
+        mockApi.startChatStream.mockImplementationOnce(async () => {
+          for (const c of chunks) { chunkCb?.(c); seen.push({ raw: useChatStore.getState().chatStreamingRaw, text: useChatStore.getState().chatStreamingText }); }
+          return chunks.join('');
+        });
+      };
+      const first: Array<{ raw: string; text: string | null }> = [];
+      const second: Array<{ raw: string; text: string | null }> = [];
+      turn(['{"response":"First ', 'reply","taxonomy_refs":[]}'], first);
+      turn(['{"response":"Second ', 'reply","taxonomy_refs":[]}'], second);
+      mockApi.listChatSessions.mockResolvedValue([]);
+      useChatStore.setState({
+        activeChat: makeChatSession({ transcript: [{ id: 'e1', timestamp: '2026-01-01T00:00:00Z', speaker: 'accelerationist', content: 'Opening', taxonomy_refs: [] }] }) as never,
+      });
+
+      await useChatStore.getState().sendMessage('one');
+      expect(first[1].text).toBe('First reply');
+      await useChatStore.getState().sendMessage('two');
+      expect(second[0].raw).toBe('{"response":"Second '); // only the new chunk
+      expect(second[1].text).toBe('Second reply');
+      expect(second[1].text).not.toContain('First');
+      expect(useChatStore.getState().chatStreamingRaw).toBe(''); // and it is cleared when the stream ends
+    });
+
     it('transcript entry content equals concatenated stream chunks', async () => {
       const chunks = ['Hello', ', ', 'world', '!'];
       let chunkCb: ((chunk: string) => void) | null = null;
