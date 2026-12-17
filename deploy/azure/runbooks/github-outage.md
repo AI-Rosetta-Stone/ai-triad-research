@@ -8,21 +8,22 @@
 - **Warm replica** (its cache already holds the data): serves what the cache holds. A cache miss returns nothing, or an error for a strict read. Writes are refused. Nothing tells the user.
 - **Cold replica** (new revision, scale-from-zero, restart; the production cache lives in the container and is empty on a new replica, about one cold start an hour): serves no topic data until GitHub returns.
 
-## Two different start failures (t/2548#2): tell them apart by the log line
-1. **`github.api.error: initialize data load failed`** (the ordinary outage: GitHub answers with a failure, nothing throws). The replica **retries the full load every 60 seconds by itself**, logs `storage.init.recovered` when it works, and `/healthz` reports 503 until then. **Wait. Do not restart: a restart does not help.** This line does not fire `alert-fallback-active`.
-2. **`storage.fallback: GitHubAPIBackend initialization failed`** (`initialize` THREW, or no GitHub credentials). This replica does NO retry and stays failed until restarted. This is the line `alert-fallback-active` matches. **Once GitHub is reachable again, restart that revision once** and confirm `/healthz`.
+## Three start failures (t/2548#2, t/2551): tell them apart by the log line
+1. **`github.api.error: initialize data load failed`**: a GitHub token WAS available and GitHub answered with a failure (nothing threw). The replica **retries the full load every 60 seconds by itself**, logs `storage.init.recovered` when it works, and `/healthz` reports 503 until then. **Wait. A restart does not help.** This line does not fire `alert-fallback-active`.
+2. **`storage.fallback: no GitHub credentials available — running in fallback mode`**: the start returned before the load and before polling began (`githubAPIBackend.ts:441-454`; polling starts only at `:494`). **This is the likely line when a cold replica starts while GitHub's API is fully unreachable**: in hosted mode a failed GitHub App token mint is absorbed into "no credentials" (`githubAppAuth.ts:579`). Neither production nor staging has a `GITHUB_TOKEN` fallback deployed (env names read 12-17: only the GitHub App settings are set), so there is no second path. **What this replica does once GitHub is back is NOT established** (t/2551, ServerStorage): it may serve a head that never moves. The safe action is **one restart once GitHub is reachable**, then confirm `/healthz` and `/health`. This line fires `alert-fallback-active`.
+3. **`storage.fallback: GitHubAPIBackend initialization failed`**: `initialize` THREW. No retry; stays failed until restarted. **Restart that revision once, after GitHub is reachable.** This line also fires `alert-fallback-active`.
 
 ## Steps
 
 1. **Verify GitHub status:** https://www.githubstatus.com/
-2. **Which case is it?** Read the revision's console logs for the two lines above, and `curl .../health | jq '.storage, .github.circuitState'`. `storage.fallbackActive: true` only means the GitHub circuit breaker is open (`routes/meta.ts:354`); it is not a fallback serving.
+2. **Which case is it?** Read the revision's console logs for the three lines above, and `curl .../health | jq '.storage, .github.circuitState'`. `storage.fallbackActive: true` only means the GitHub circuit breaker is open (`routes/meta.ts:354`); it is not a fallback serving.
 3. **Never restart or redeploy a SERVING replica during the outage, in either environment.** In production the cache is in the container, so a restart empties it and turns a warm replica into one that serves nothing. On staging the cache sits on a share and survives, but the start still fails: the head commit cannot be read and the cached manifest is not accepted (`githubAPIBackend.ts:458-460`). Do not cut a release until GitHub is back.
-4. **Recovery:** the circuit breaker probes every 30 s growing to 5 min (exponential backoff) and closes when GitHub answers. Case 1 replicas become ready by themselves within about a minute of that; case 2 replicas need the one restart in the list above.
+4. **Recovery:** the circuit breaker probes every 30 s growing to 5 min (exponential backoff) and closes when GitHub answers. Case 1 replicas become ready by themselves within about a minute of that; case 2 and 3 replicas need the one restart, after GitHub is reachable.
 5. **If prolonged (over 1 hour):** tell users there is an outage and that topic data is unavailable or read-only. There is no automatic banner.
 6. **After recovery:** check that `github.api.response` events resume, `/health` shows `circuitState: closed`, `/healthz` is 200 on every replica, and a topic page loads.
 
 ## Prevention and gaps
 - Daily image builds do NOT help an outage: the baked snapshot is unread. Do not rely on image freshness.
-- `alert-fallback-active` misses the ordinary outage (case 1 logs `github.api.error`, not `storage.fallback`). An alert for it is not built.
+- `alert-fallback-active` covers cases 2 and 3 but not case 1 (it logs `github.api.error`, which self-heals). An alert for case 1 is not built.
 - The gap (a GitHub outage plus a cold start leaves the site with no data) is a PI decision (Platform Architect, t/2547, t/2548).
-- Not yet read: whether `refreshRepoVisibility` at start can throw during an outage; if it can, an ordinary outage lands on the no-retry path (case 2). Asked of ServerStorage.
+- `refreshRepoVisibility` cannot throw at start (it catches and logs at INFO, `githubAPIBackend.ts:3111-3140`; Platform Architect). Recovery of a case 2 replica is open on t/2551.
