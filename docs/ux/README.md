@@ -8,6 +8,7 @@ Active UX specs in `docs/ux/`. Design owns these; coding agents reference them d
 | Spec | Purpose |
 |---|---|
 | `onboarding.md` | *Superseded:* first-time user tour (t/664, t/665), replaced by the Rosetta Stone home page (t/4542) |
+| `aligned-tab.md` | Aligned tab: the first and default WHAT tab on a BDI item, ID / Label / Alignment table (score as a number only), inline BDI card, How row for the edge rationale, collapsed same-camp group, empty/loading/error states, 390px stacked rows, reserved shared-statement slot (t/2509, t/2514) |
 | `admin-community-removal.md` | Admin removal of community items (t/748) |
 | `delete-api-keys.md` | Per-key deletion from Settings (t/774) |
 | `share-review-notice.md` | Review/approval notice after sharing (t/775) |
