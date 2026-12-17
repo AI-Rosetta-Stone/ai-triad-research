@@ -40,6 +40,12 @@ function exportItems(formats: { id: string; label: string }[], onExport: (format
   }));
 }
 
+/** t/2472: Restore original, with its muted date line; nothing while the debate has no restore point. */
+function restoreItems(r: MoreItemInputs['restoreOriginal']): MoreMenuItem[] {
+  if (!r) return [];
+  return [{ key: 'restore-original', label: r.label, title: 'Bring the debate back to how it was before the first delete', reason: r.reason, onSelect: r.onSelect }];
+}
+
 export function buildMoreItems(i: MoreItemInputs): MoreMenuItem[] {
   const items: MoreMenuItem[] = [];
   if (i.onShowSetup) items.push({ key: 'setup', label: i.setupLabel, title: 'View full topic, source, and debate configuration', onSelect: i.onShowSetup });
@@ -57,7 +63,7 @@ export function buildMoreItems(i: MoreItemInputs): MoreMenuItem[] {
   });
   // t/1322: the in-app find, last item above the separator. No shortcut hint: Ctrl/Cmd+F stays the browser's on the web.
   if (i.onOpenFind) items.push({ key: 'find', label: 'Find in debate', title: 'Search the text of this debate', onSelect: i.onOpenFind });
-  if (i.restoreOriginal) items.push({ key: 'restore-original', label: i.restoreOriginal.label, title: 'Bring the debate back to how it was before the first delete', reason: i.restoreOriginal.reason, onSelect: i.restoreOriginal.onSelect });
+  items.push(...restoreItems(i.restoreOriginal));
   if (i.onExport && i.exportFormats && i.exportFormats.length > 0) items.push(...exportItems(i.exportFormats, i.onExport));
   if (i.share) items.push({ key: 'share', label: i.share.label, title: i.share.title, disabled: i.share.disabled, separatorBefore: !(i.onExport && i.exportFormats?.length), onSelect: i.share.onSelect });
   return items;
