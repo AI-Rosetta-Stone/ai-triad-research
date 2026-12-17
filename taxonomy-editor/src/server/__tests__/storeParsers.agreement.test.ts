@@ -130,8 +130,9 @@ describe('parseRoleRecords agrees with loadRoleRecords', () => {
         expect(without).toEqual({ ok: false, code });
       } else {
         expect(loaded.records).toHaveLength(expected.kept);
-        expect(withTopics).toEqual({ ok: true, entries: expected.kept, topicChecked: true });
-        expect(without).toEqual({ ok: true, entries: expected.upper, topicChecked: false });
+        // dropped and duplicates (Security p/382#13) are the loader's own counts; without topics, nothing is dropped for its topic.
+        expect(withTopics).toEqual({ ok: true, entries: expected.kept, topicChecked: true, dropped: loaded.dropped, duplicates: loaded.duplicates });
+        expect(without).toEqual({ ok: true, entries: expected.upper, topicChecked: false, dropped: { ...loaded.dropped, topic: 0 }, duplicates: loaded.duplicates });
       }
     });
   }
@@ -141,14 +142,14 @@ describe('parseRoleRecords agrees with loadRoleRecords', () => {
     writeRaw('role-records.json', text);
     const { loadRoleRecords, parseRoleRecords } = await import('../roleRecords.js');
     expect(loadRoleRecords({ stateRoot, topicIds: TOPICS, tierNames: ['gold'] }).records).toHaveLength(1);
-    expect(parseRoleRecords(text, { topicIds: TOPICS, tierNames: ['gold'] })).toEqual({ ok: true, entries: 1, topicChecked: true });
-    expect(parseRoleRecords(text, { topicIds: TOPICS })).toEqual({ ok: true, entries: 0, topicChecked: true });
+    expect(parseRoleRecords(text, { topicIds: TOPICS, tierNames: ['gold'] })).toMatchObject({ ok: true, entries: 1, topicChecked: true, dropped: { tier: 0 } });
+    expect(parseRoleRecords(text, { topicIds: TOPICS })).toMatchObject({ ok: true, entries: 0, topicChecked: true, dropped: { tier: 1 } });
   });
 
   it('a text of exactly the byte cap is read, one byte more is refused (the loader\'s cap)', async () => {
     const { parseRoleRecords, ROLE_RECORDS_MAX_BYTES } = await import('../roleRecords.js');
     const at = file([]).padEnd(ROLE_RECORDS_MAX_BYTES, ' ');
-    expect(parseRoleRecords(at)).toEqual({ ok: true, entries: 0, topicChecked: false });
+    expect(parseRoleRecords(at)).toMatchObject({ ok: true, entries: 0, topicChecked: false });
     expect(parseRoleRecords(`${at} `)).toEqual({ ok: false, code: 'too-large' });
   });
 

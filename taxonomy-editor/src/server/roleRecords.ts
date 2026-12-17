@@ -190,7 +190,7 @@ function validateRecords(raws: readonly unknown[], topics: ReadonlySet<string> |
 }
 
 export type RoleRecordsCheck =
-  | { ok: true; entries: number; topicChecked: boolean }
+  | { ok: true; entries: number; topicChecked: boolean; dropped: Readonly<Record<RoleRecordDropReason, number>>; duplicates: number }
   | { ok: false; code: 'too-large' | 'not-json' | 'shape' | 'too-many' };
 
 /**
@@ -201,6 +201,9 @@ export type RoleRecordsCheck =
  * `topicIds` are the registry's ids. Without them the topic check is skipped and `topicChecked` is false: `entries` is then an
  * UPPER BOUND on what the server keeps (a record with an unknown topic is counted), and must not be reported as the kept count.
  *
+ * `dropped` (counts by reason) and `duplicates` are the loader's own counts for the same text (Security p/382#13, t/2456): a
+ * record the loader drops grants nothing and only shows in a count-only log line, so a validator refuses a file with any.
+ *
  * The size cap is checked on the text's UTF-8 byte length. The loader checks the raw file bytes; a decoded text never re-encodes
  * to fewer bytes than the file it came from, so any file the loader refuses for size is refused here too. No fs, no logging.
  */
@@ -209,8 +212,8 @@ export function parseRoleRecords(text: string, opts: { topicIds?: readonly strin
   const checked = checkRecordsText(text);
   if (!checked.ok) return { ok: false, code: checked.code };
   const topics = opts.topicIds ? new Set(opts.topicIds) : null;
-  const { records } = validateRecords(checked.records, topics, new Set(opts.tierNames ?? ASSIGNABLE_TIER_NAMES));
-  return { ok: true, entries: records.length, topicChecked: topics !== null };
+  const { records, dropped, duplicates } = validateRecords(checked.records, topics, new Set(opts.tierNames ?? ASSIGNABLE_TIER_NAMES));
+  return { ok: true, entries: records.length, topicChecked: topics !== null, dropped, duplicates };
 }
 
 /** Load and validate the file, once. Never throws; every failure is zero records plus a counts-only log line. */
