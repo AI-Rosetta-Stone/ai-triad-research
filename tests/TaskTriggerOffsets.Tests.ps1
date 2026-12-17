@@ -62,6 +62,8 @@ Describe 'Install-ScheduledTaskScripts.ps1 trigger step' {
         try {
             $out = & pwsh -NoProfile -File (Join-Path $script:Dir 'Install-ScheduledTaskScripts.ps1') -Destination $d | Out-String
             $out | Should -Match 'task triggers: skipped'
+            $out | Should -Match 'tools clone: skipped'   # t/2386: a trial copy never creates the tools clone
+            Test-Path (Join-Path $d 'ToolsClone.ps1') | Should -BeTrue -Because 'the wrappers dot-source it from the folder they run in'
             $out | Should -Not -Match 'trigger changed|trigger unchanged|trigger would change'
         } finally { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue }
         # The CI runner is Linux, where LOCALAPPDATA is not set: the installer must skip the trigger step, not throw (this failed test-powershell (2) on #7702's first head).
@@ -72,7 +74,7 @@ Describe 'Install-ScheduledTaskScripts.ps1 trigger step' {
             $noLocal = & pwsh -NoProfile -Command "Remove-Item Env:LOCALAPPDATA -ErrorAction SilentlyContinue; & '$inst' -Destination '$d2'; exit `$LASTEXITCODE" 2>&1 | Out-String
             $noLocal | Should -Match 'task triggers: skipped'
             $noLocal | Should -Not -Match 'Cannot bind|null|Exception'
-            @(Get-ChildItem $d2 -Filter *.ps1).Count | Should -Be 10
+            @(Get-ChildItem $d2 -Filter *.ps1).Count | Should -Be @(Get-ChildItem $script:Dir -Filter *.ps1 | Where-Object { $_.Name -notin 'Install-ScheduledTaskScripts.ps1', 'TaskTriggerOffsets.ps1' }).Count
         } finally { Remove-Item -LiteralPath $d2 -Recurse -Force -ErrorAction SilentlyContinue }
         $src = Get-Content -Raw -LiteralPath (Join-Path $script:Dir 'Install-ScheduledTaskScripts.ps1')
         $src | Should -Match "TaskTriggerOffsets\.ps1"

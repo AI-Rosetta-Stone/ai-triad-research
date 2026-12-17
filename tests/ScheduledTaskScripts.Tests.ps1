@@ -37,7 +37,7 @@ Describe 'shared-checkout-drift.ps1 (t/1383)' {
         $drift = Get-Content -LiteralPath (Join-Path $dir 'shared-checkout-drift.ps1') -Raw
         $budget = Get-Content -LiteralPath (Join-Path $dir 'pr-budget-report.ps1') -Raw
         $drift | Should -Match "\[string\]\`$WorktreeName = 'drift-check'"
-        $budget | Should -Match "'\.worktrees\\budget-report'"
+        $budget | Should -Match "-Name 'budget-report'"   # t/2386: its worktree is tools\budget-report under the lean clone, still its own name
         $drift | Should -Not -Match "\`$WorktreeName = 'budget-report'"
     }
 
@@ -96,7 +96,7 @@ Describe 'the other scheduled scripts carry the same worktree guard (t/1383)' {
 }
 
 Describe 'Install-ScheduledTaskScripts.ps1 (t/1383)' {
-    It 'copies the ten scripts (the nine tasks and Clear-StaleGitLocks) to a destination, reports unchanged on the second run, and -WhatIf copies nothing' {
+    It 'copies every task script and the helpers the wrappers dot-source (every scheduled/*.ps1 but the installer and TaskTriggerOffsets.ps1) to a destination, reports unchanged on the second run, and -WhatIf copies nothing' {
         $d = Join-Path ([IO.Path]::GetTempPath()) ('t1383-inst-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
         New-Item -ItemType Directory -Path $d | Out-Null
         try {
@@ -104,7 +104,7 @@ Describe 'Install-ScheduledTaskScripts.ps1 (t/1383)' {
             (& pwsh -NoProfile -File $i -Destination $d -WhatIf | Out-String) | Should -Match 'would copy'
             @(Get-ChildItem $d).Count | Should -Be 0
             (& pwsh -NoProfile -File $i -Destination $d | Out-String) | Should -Match 'copied'
-            @(Get-ChildItem $d -Filter *.ps1).Count | Should -Be 10
+            @(Get-ChildItem $d -Filter *.ps1).Count | Should -Be @(Get-ChildItem $script:Dir -Filter *.ps1 | Where-Object { $_.Name -notin 'Install-ScheduledTaskScripts.ps1', 'TaskTriggerOffsets.ps1' }).Count
             (& pwsh -NoProfile -File $i -Destination $d | Out-String) | Should -Not -Match 'copied'
         } finally { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue }
     }
