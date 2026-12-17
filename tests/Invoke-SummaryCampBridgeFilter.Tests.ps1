@@ -172,7 +172,7 @@ Describe 'Opposing key points with the document as subject are kept; a camp-voic
     }
     It 't/2407: a stance-verb sentence with the document as subject plus a later camp-voice or deictic bridge sentence is TRIMMED, not dropped' {
         InModuleScope AITriad {
-            $a = 'The document argues against strict liability schemes because they require judges to feign omniscience about the unseen, and it holds that iterative engineering and markets reveal the consequences of AI better than a single institutional verdict.'
+            $a = 'The document argues against the safetyist push for strict liability schemes because they require judges to feign omniscience about the unseen, and it holds that iterative engineering and markets reveal the consequences of AI better than a single institutional verdict.'
             $t0 = "$a This directly opposes the safetyist intention to use strict liability as a tool for ensuring human control."
             $v0 = Get-CampBridgeVerdict -Text $t0 -Stance 'opposed'
             $v0.Action | Should -Be 'Trim'
@@ -194,8 +194,12 @@ Describe 'Opposing key points with the document as subject are kept; a camp-voic
                 Test-CampBridgeDocAssertionSentence -Sentence $t | Should -BeFalse -Because $t
                 (Get-CampBridgeVerdict -Text "$t This directly opposes the safetyist intention to use strict liability." -Stance 'opposed').Action | Should -Be 'Drop' -Because $t
             }
-            foreach ($t in 'The document rejects strict liability.', 'The author sharply disputes the premise.', 'The report critiques the proposal.', 'The study warns against this approach.', 'The essay dismisses those concerns.', 'The text argues against the plan.') {
+            foreach ($t in 'The document rejects the accelerationist view.', 'The author sharply disputes the safetyist premise.', 'The report critiques the skeptic dismissal of tail risk.', 'The study warns against the accelerationist approach.', 'The essay dismisses the safety concerns.', 'The text argues against the accelerationist plan.') {
                 Test-CampBridgeDocAssertionSentence -Sentence $t | Should -BeTrue -Because $t
+            }
+            # CL read of seed 2402: a real stance verb whose object is NOT the camp's position (a policy, a model, an institution) does not qualify
+            foreach ($t in "The document critiques the EU's pivot away from a liability-first approach.", "The document criticizes the strategy of expanding copyright law to make scraping illegal.", "The document critiques the 'New Deficit Model' of regulation.") {
+                Test-CampBridgeDocAssertionSentence -Sentence $t | Should -BeFalse -Because $t
             }
         }
     }
@@ -219,7 +223,7 @@ Describe 'Opposing key points with the document as subject are kept; a camp-voic
     }
     It 't/2407 (Quality): a sentence that says implicit does not count as the document-assertion sentence' {
         InModuleScope AITriad {
-            $a = 'The document implicitly rejects strict liability as a tool of control that judges should resist because it requires them to feign omniscience about the unseen consequences of new technology.'
+            $a = 'The document implicitly rejects the safetyist view of strict liability as a tool of control that judges should resist because it requires them to feign omniscience about the unseen consequences of new technology.'
             $t = "$a This directly opposes the safetyist intention to use strict liability."
             (Get-CampBridgeVerdict -Text $t -Stance 'opposed').Action | Should -Be 'Drop'
             $explicit = ($a -replace 'implicitly ', '') + ' This directly opposes the safetyist intention to use strict liability.'
@@ -229,7 +233,7 @@ Describe 'Opposing key points with the document as subject are kept; a camp-voic
     It 't/2407 (Quality): "The text of the bill ..." is not a document-subject sentence (subject plus "of")' {
         InModuleScope AITriad {
             Test-CampBridgeDocAssertionSentence -Sentence 'The text of the bill runs to two hundred pages and covers every sector.' | Should -BeFalse
-            Test-CampBridgeDocAssertionSentence -Sentence 'The text argues against strict liability as the wrong tool.' | Should -BeTrue
+            Test-CampBridgeDocAssertionSentence -Sentence 'The text argues against the safetyist position on strict liability.' | Should -BeTrue
         }
     }
     It 'the three bridge forms are dropped, for any stance' {
