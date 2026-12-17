@@ -61,6 +61,7 @@ vi.mock('../community/submitterPseudonym.js', async (orig) => ({
 }));
 
 import { createRouter, type Handler } from '../httpKit.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 import { registerCommunityDraftRoutes, _resetDraftNodeMapForTest, DRAFT_BODY_MAX_BYTES, DRAFT_POSTS_PER_IP_PER_MINUTE, DRAFT_REVIEW_LINK_PREFIX } from '../routes/communityDraft.js';
 import { isDraftId, getDraftStore, startDraftSweeper, DRAFT_GLOBAL_PENDING_CAP, DRAFT_PER_CLIENT_CAP, DRAFT_TTL_MS } from '../community/draftStore.js';
 import { runWithUser } from '../security/userContext.js';
@@ -72,7 +73,7 @@ import { serveStatic } from '../staticServe.js';
 import { makeValidResult } from '../../../../lib/inquiry/__fixtures__/validResult.js';
 
 const routes: Array<{ method: string; path: string; handler: Handler }> = [];
-registerCommunityDraftRoutes(createRouter(routes), {} as never);
+registerCommunityDraftRoutes(createRouter(routes), { topic: { current: async () => BUILTIN_AI_CONTEXT } } as never);
 const find = (method: string, p: string): Handler => routes.find(r => r.method === method && r.path === p)!.handler;
 const createH = find('POST', '/api/community/submit/draft');
 const readH = find('GET', '/api/community/submit/draft/:draftId');
