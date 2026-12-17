@@ -259,7 +259,45 @@ export function validateCacheDirDisjoint(): void {
  * A topic that names a `repo` (github-api) has no per-topic backend yet, so it is refused (fail closed) instead of being checked against
  * the wrong root. The curated files sit under `<root>/<taxonomy_dir of the data config>`, the layout every topic shares.
  */
-export async function validateTopicDataRoot(topic: SiteTopic): Promise<void> {
+/**
+ * What one topic must have before it is ready (t/2300 slice 1b; Platform Architect t/2300#7, TL t/2418#5). The CALLER builds it from the topic's own loaded manifest, so this file
+ * never reads the process-wide data config for a topic that passes one:
+ *  - `taxonomyDir`: the topic's taxonomy directory, relative to its data root (the manifest's, never the process-wide `taxonomy_dir`);
+ *  - `requiredFiles`: files relative to the data root that the manifest names (`topic.json`, each camp's taxonomy file, the situations file); always required, non-blank;
+ *  - `derived`: `required` also needs today's derived data (`taxonomy/` and `dictionary/` non-empty; `entities.json`, `organizations.json`, `organization_edges.json` non-blank in
+ *    `taxonomyDir`); `optional` skips all of it. The site entry's field of the same name (t/2420) says which.
+ * With NO context the check is the AI pack's, byte for byte: the process-wide `taxonomy_dir`, no manifest files, `derived: 'required'`.
+ */
+export interface TopicReadinessContext {
+  readonly taxonomyDir: string;
+  readonly requiredFiles: readonly string[];
+  readonly derived: 'required' | 'optional';
+}
+
+/** A relative path of plain segments only: no '..', '.', absolute path, backslash, colon, NUL or empty segment. A context that breaks this is refused before any read. */
+function assertPlainRelative(rel: unknown, what: string): string {
+  const bad = typeof rel !== 'string' || rel === '' || rel.startsWith('/') || /[\\:\0]/.test(rel) || rel.split('/').some(seg => seg === '' || seg === '.' || seg === '..');
+  if (bad) {
+    throw new ActionableError({
+      goal: "Check a topic's data root",
+      problem: `${what} is not a plain relative path (got ${typeof rel === 'string' ? JSON.stringify(rel.slice(0, 60)) : typeof rel})`,
+      location: 'server/storage/dataRootValidator.ts → validateTopicDataRoot',
+      nextSteps: ["Build the context from the topic's manifest: relative paths with plain segments only."],
+    });
+  }
+  return rel as string;
+}
+
+function topicContext(ctx: TopicReadinessContext | undefined): TopicReadinessContext {
+  if (ctx === undefined) return { taxonomyDir: loadDataConfig().taxonomy_dir, requiredFiles: [], derived: 'required' }; // the AI pack's check, unchanged (the process-wide value is trusted config, not validated here)
+  assertPlainRelative(ctx.taxonomyDir, 'taxonomyDir');
+  for (const f of ctx.requiredFiles) assertPlainRelative(f, 'a required file');
+  if (ctx.derived !== 'required' && ctx.derived !== 'optional') assertPlainRelative('', 'derived (must be required or optional)');
+  return ctx;
+}
+
+export async function validateTopicDataRoot(topic: SiteTopic, readiness?: TopicReadinessContext): Promise<void> {
+  const ctx = topicContext(readiness);
   const where = 'server/storage/dataRootValidator.ts → validateTopicDataRoot';
   if (topic.repo !== undefined) {
     log.server.warn({ topicId: topic.id }, 'Topic data root not validated: a github-api topic has no per-topic backend yet (t/2300)');
@@ -281,12 +319,12 @@ export async function validateTopicDataRoot(topic: SiteTopic): Promise<void> {
       nextSteps: ['Check the topic list entry for this topic', 'Check that the data volume for this topic is attached'],
     });
   }
-  const taxonomyDir = path.join(realRoot, loadDataConfig().taxonomy_dir);
+  const taxonomyDir = path.join(realRoot, ctx.taxonomyDir);
   const budgetMs = envMs('DATA_ROOT_MOUNT_WAIT_MS', MOUNT_WAIT_BUDGET_MS);
   const delayMs = envMs('DATA_ROOT_MOUNT_RETRY_DELAY_MS', MOUNT_RETRY_DELAY_MS);
   const start = Date.now();
   for (let attempt = 1; ; attempt++) {
-    const missing = await missingTopicSentinel(realRoot, taxonomyDir);
+    const missing = await missingTopicSentinel(realRoot, taxonomyDir, ctx);
     const elapsedMs = Date.now() - start;
     if (missing === null) {
       log.server.info({ topicId: topic.id, mountReadyMs: elapsedMs, attempts: attempt }, 'Topic data root readable (mount ready)');
@@ -300,7 +338,7 @@ export async function validateTopicDataRoot(topic: SiteTopic): Promise<void> {
         location: where,
         nextSteps: [
           'Verify the data of this topic is present at its dataRoot, or that its mount is attached',
-          'Check that taxonomy/, dictionary/ and the entities.json, organizations.json and organization_edges.json exist',
+          "Check that the files the topic's manifest names exist, and (when its derived data is required) taxonomy/, dictionary/ and the entities.json, organizations.json and organization_edges.json",
           'If the mount is just slow, raise DATA_ROOT_MOUNT_WAIT_MS',
         ],
       });
@@ -310,7 +348,14 @@ export async function validateTopicDataRoot(topic: SiteTopic): Promise<void> {
   }
 }
 
-async function missingTopicSentinel(root: string, taxonomyDir: string): Promise<MissingSentinel | null> {
+async function missingTopicSentinel(root: string, taxonomyDir: string, ctx: TopicReadinessContext): Promise<MissingSentinel | null> {
+  for (const rel of ctx.requiredFiles) { // what the topic's manifest names: always required, never skipped by `derived`
+    try {
+      const raw = await fsp.readFile(path.join(root, rel), 'utf8');
+      if (raw.trim().length === 0) return { name: rel };
+    } catch (err) { log.server.warn({ sentinel: rel, err: String(err) }, 'Topic required file not readable yet'); return { name: rel, err }; }
+  }
+  if (ctx.derived === 'optional') return null; // the derived data (dictionary, curated files) is not a sentinel for this topic
   for (const dir of SENTINEL_DIRS) {
     try {
       if ((await fsp.readdir(path.join(root, dir))).length === 0) return { name: `${dir}/` };
