@@ -90,11 +90,11 @@ export async function pullImage(entry, { exec = realExec, sleep = (ms) => new Pr
 }
 
 export function parseArgs(argv) {
-  const o = { image: null, data: DEFAULT_DATA, retries: 3, delayMs: 3000 }; const bad = [];
+  const o = { image: null, data: DEFAULT_DATA, retries: 3, delayMs: 3000, githubOutput: null }; const bad = [];
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i]; const v = argv[i + 1];
     if (k === '--image') { o.image = v; i++; } else if (k === '--data') { o.data = v; i++; }
-    else if (k === '--retries') { o.retries = Number(v); i++; } else if (k === '--delay-ms') { o.delayMs = Number(v); i++; }
+    else if (k === '--github-output') { o.githubOutput = v; i++; } else if (k === '--retries') { o.retries = Number(v); i++; } else if (k === '--delay-ms') { o.delayMs = Number(v); i++; }
     else bad.push(`unknown argument ${JSON.stringify(k)}`);
   }
   if (!o.image || !/^[a-z0-9][a-z0-9-]*$/.test(String(o.image))) bad.push('--image <id> is required (an id from the data file)');
@@ -104,7 +104,7 @@ export function parseArgs(argv) {
 }
 
 export async function main(argv, deps = {}) {
-  const { log = console.log, err = console.error, readFile = (p) => fs.readFileSync(p, 'utf8') } = deps;
+  const { log = console.log, err = console.error, readFile = (p) => fs.readFileSync(p, 'utf8'), append = (p, t) => fs.appendFileSync(p, t) } = deps;
   const { o, bad } = parseArgs(argv);
   if (bad.length) { err(`ci-pull-image: ${bad.join('; ')}`); return 2; }
   let data;
@@ -113,7 +113,12 @@ export async function main(argv, deps = {}) {
   if (problems.length) { err(`ci-pull-image: ${o.data} is not valid:\n  ${problems.join('\n  ')}`); return 2; }
   const entry = data.images.find((x) => x.id === o.image);
   if (!entry) { err(`ci-pull-image: no image "${o.image}" in ${o.data} (known: ${data.images.map((x) => x.id).join(', ')})`); return 2; }
-  try { await pullImage(entry, { ...deps, log, retries: o.retries, delayMs: o.delayMs }); return 0; }
+  try {
+    const r = await pullImage(entry, { ...deps, log, retries: o.retries, delayMs: o.delayMs });
+    // t/2381 P2: the action reads the ref that was ACTUALLY pulled (the local image the buildx driver then finds, as the old pre-pull did), the source and whether it was a fallback.
+    if (o.githubOutput) append(o.githubOutput, `image=${r.ref}\nsource=${r.source}\nfallback=${r.fallback}\n`);
+    return 0;
+  }
   catch (e) { err(e.actionable ? e.message : `ci-pull-image: ${e.stack ?? e.message}`); return 1; }
 }
 

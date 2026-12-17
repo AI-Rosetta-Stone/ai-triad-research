@@ -2806,6 +2806,10 @@ jobs:
         with:
           fetch-depth: 0  # t/4902: the lockfile-PR diff check below needs base-ref history
 
+      - name: Pre-pull buildkit image by digest + mirror config (ci-image-sources, t/2381 P2)
+        id: image_sources
+        uses: ./.github/actions/ci-image-sources
+
       - name: Free disk space
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
@@ -2828,31 +2832,13 @@ jobs:
           mkdir -p taxonomy-snapshot
           echo '{"generated":"none","commit":"none","empty":true}' > taxonomy-snapshot/snapshot-meta.json
 
-      # Best-effort pre-pull with retry: the docker-container driver bootstraps
-      # from moby/buildkit pulled off Docker Hub, which intermittently fails
-      # "deadline exceeded" at BOOT → false-red before any build runs (t/2065).
-      # Pre-pulling into the host image cache means the driver bootstrap reuses
-      # the cached image (no re-pull); the retry absorbs transient Hub timeouts.
-      # Non-fatal — if all retries fail, setup-buildx still attempts its own pull.
-      - name: Pre-pull buildkit image with retry (t/2065)
-        run: |
-          for i in 1 2 3; do
-            if docker pull mirror.gcr.io/moby/buildkit@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c; then break; fi
-            if [ "$i" -lt 3 ]; then
-              echo "buildkit pull attempt $i failed; retry in $((i * 10))s"; sleep $((i * 10))
-            else
-              echo "buildkit pre-pull failed after $i attempts; setup-buildx will attempt its own pull"
-            fi
-          done
-
+      # t/2381 P2: the buildkit image is pulled by digest from the ordered sources (mirror, Docker Hub, our GHCR copy) by the ci-image-sources action above, and every
+      # docker.io pull inside buildkit goes through the mirror config file it wrote (replaces the pre-pull loop and the inline config of t/2065 and t/2379).
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4
         with:
-          driver-opts: image=mirror.gcr.io/moby/buildkit@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
-          # t/2379: every Docker Hub pull inside buildkit (the Dockerfile frontend, the FROM images) goes to Google's public mirror first and falls back to Docker Hub itself.
-          buildkitd-config-inline: |
-            [registry."docker.io"]
-              mirrors = ["mirror.gcr.io"]
+          driver-opts: image=${{ steps.image_sources.outputs.buildkit-image }}
+          buildkitd-config: ${{ steps.image_sources.outputs.buildkitd-config }}
 
       - name: Extract base image tag from Dockerfile
         id: base_tag
@@ -4357,6 +4343,10 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Pre-pull buildkit image by digest + mirror config (ci-image-sources, t/2381 P2)
+        id: image_sources
+        uses: ./.github/actions/ci-image-sources
+
       - name: Log in to GitHub Container Registry
         id: ghcr
         continue-on-error: true
@@ -4370,26 +4360,13 @@ jobs:
         run: |
           echo "::warning::WARN: dockerfile-trivy: GHCR login failed (fork PR token?); continuing with anonymous pulls, which work while ai-triad-base is public."
 
-      # Pre-pull buildkit with retry - see t/2065 (Docker Hub boot flake).
-      - name: Pre-pull buildkit image with retry (t/2065)
-        run: |
-          for i in 1 2 3; do
-            if docker pull mirror.gcr.io/moby/buildkit@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c; then break; fi
-            if [ "$i" -lt 3 ]; then
-              echo "buildkit pull attempt $i failed; retry in $((i * 10))s"; sleep $((i * 10))
-            else
-              echo "::warning::WARN: buildkit pre-pull failed after $i attempts; setup-buildx will attempt its own pull"
-            fi
-          done
-
+      # t/2381 P2: the buildkit image is pulled by digest from the ordered sources (mirror, Docker Hub, our GHCR copy) by the ci-image-sources action above, and every
+      # docker.io pull inside buildkit goes through the mirror config file it wrote (replaces the pre-pull loop and the inline config of t/2065 and t/2379).
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4
         with:
-          driver-opts: image=mirror.gcr.io/moby/buildkit@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
-          # t/2379: every Docker Hub pull inside buildkit (the Dockerfile frontend, the FROM images) goes to Google's public mirror first and falls back to Docker Hub itself.
-          buildkitd-config-inline: |
-            [registry."docker.io"]
-              mirrors = ["mirror.gcr.io"]
+          driver-opts: image=${{ steps.image_sources.outputs.buildkit-image }}
+          buildkitd-config: ${{ steps.image_sources.outputs.buildkitd-config }}
 
       - name: Build ${{ matrix.file }}
         id: build

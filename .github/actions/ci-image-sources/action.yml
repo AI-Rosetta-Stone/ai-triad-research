@@ -1,0 +1,78 @@
+name: CI image sources (mirror config, pull by digest, probe)
+description: >
+  t/2381 P2 (INCIDENT t/2379). Run it as the first step after checkout of a job that builds with Docker. It (1) merges Google's public mirror into the
+  daemon's registry-mirrors (never an overwrite; dockerd is restarted only when the file changed, and one INFO line says what happened either way),
+  (2) writes the buildkit config file whose path the caller gives to setup-buildx (buildkitd-config) so every docker.io pull inside buildkit goes to the
+  mirror first and falls back to Docker Hub, (3) pulls the buildx driver image BY DIGEST from the ordered sources of .github/ci/image-sources.json and
+  prints CI-IMAGE-FALLBACK when a source after the first was used, and (4) probes the preferred source and prints the same line when it is unhealthy.
+  LIMIT, said once: buildkit's own mirror fallback and the Docker-based actions' own pulls are silent; the probe reports the preferred source's health
+  before the build, only the pull step in (3) knows which source it used. The probe cannot fail the job. Needs no secrets and no inputs that carry
+  expressions; Linux runners only (bash, sudo, systemctl). The logic lives in operations/devops/ci-image-config.mjs, ci-pull-image.mjs and
+  ci-image-probe.mjs, which have tests.
+
+inputs:
+  dockerfiles:
+    description: Comma-separated Dockerfiles whose syntax directive line is probed (the frontend is a floating tag until t/2381 P2b).
+    required: false
+    default: taxonomy-editor/Dockerfile,deploy/azure/Dockerfile.base
+
+outputs:
+  buildkitd-config:
+    description: Path of the buildkit config file for setup-buildx (buildkitd-config).
+    value: ${{ steps.config.outputs.toml }}
+  buildkit-image:
+    description: The buildkit image reference that was pulled by digest (driver-opts image=).
+    value: ${{ steps.pull.outputs.image }}
+  fallback:
+    description: true when the buildkit image came from a source after the first.
+    value: ${{ steps.pull.outputs.fallback }}
+
+runs:
+  using: composite
+  steps:
+    - name: Merge the registry mirror into the Docker daemon config
+      id: config
+      shell: bash
+      run: |
+        set -uo pipefail
+        out="$(mktemp -d "$RUNNER_TEMP/ci-image-sources.XXXXXX")"   # a fresh directory, mode 0700, so the files below are not guessable or pre-creatable
+        echo "dir=$out" >> "$GITHUB_OUTPUT"
+        node operations/devops/ci-image-config.mjs --mirror https://mirror.gcr.io --daemon-in /etc/docker/daemon.json --daemon-out "$out/daemon.json" --toml-out "$out/buildkitd.toml" | tee "$out/config.log"
+        rc=${PIPESTATUS[0]}
+        if [ "$rc" -ne 0 ]; then echo "::error::ci-image-sources: ci-image-config.mjs exited $rc"; exit "$rc"; fi
+        test -s "$out/buildkitd.toml" || { echo "::error::ci-image-sources: the buildkit config file was not written"; exit 1; }
+        echo "toml=$out/buildkitd.toml" >> "$GITHUB_OUTPUT"
+        if grep -qx 'changed=true' "$out/config.log"; then echo "changed=true" >> "$GITHUB_OUTPUT"; else echo "changed=false" >> "$GITHUB_OUTPUT"; fi
+
+    - name: Install the merged daemon config and restart dockerd (only when it changed)
+      if: steps.config.outputs.changed == 'true'
+      shell: bash
+      env:
+        OUT_DIR: ${{ steps.config.outputs.dir }}
+      run: |
+        set -uo pipefail
+        out="$OUT_DIR"
+        if [ -f /etc/docker/daemon.json ]; then sudo cp /etc/docker/daemon.json "$out/daemon.json.before"; fi
+        sudo cp "$out/daemon.json" /etc/docker/daemon.json
+        if sudo systemctl restart docker && docker info > /dev/null 2>&1; then
+          echo "INFO ci-image-sources: dockerd restarted once with the mirror (no container was running yet)"
+        else
+          echo "::warning::WARN: ci-image-sources: dockerd did not come back with the mirror config; restoring the previous daemon.json and continuing WITHOUT a daemon mirror"
+          if [ -f "$out/daemon.json.before" ]; then sudo cp "$out/daemon.json.before" /etc/docker/daemon.json; else sudo rm -f /etc/docker/daemon.json; fi
+          sudo systemctl restart docker
+          docker info > /dev/null 2>&1 || { echo "::error::ci-image-sources: dockerd is down after restoring its config"; exit 1; }
+        fi
+
+    - name: Pull the buildkit image by digest from the ordered sources
+      id: pull
+      shell: bash
+      run: |
+        set -uo pipefail
+        node operations/devops/ci-pull-image.mjs --image buildkit --github-output "$GITHUB_OUTPUT"
+
+    - name: Probe the preferred sources (advisory)
+      shell: bash
+      env:
+        DOCKERFILES: ${{ inputs.dockerfiles }}
+      run: |
+        node operations/devops/ci-image-probe.mjs --dockerfile "$DOCKERFILES" --summary "$GITHUB_STEP_SUMMARY" || true
