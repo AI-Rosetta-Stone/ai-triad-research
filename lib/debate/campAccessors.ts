@@ -9,6 +9,7 @@
 import type { PovNode } from './taxonomyTypes.js';
 import { ActionableError } from './errors.js';
 import { LEGACY_CAMP_KEYS, type LegacyCampKey } from './taxonomyLoader.js';
+import { RESERVED_CAMP_KEYS } from '../topic/browser.js';
 
 /** A camp's nodes, read-only. */
 type Camp<N> = { readonly nodes: readonly N[] };
@@ -60,4 +61,13 @@ export function campNodes<N = PovNode>(taxonomy: CampSource<N>, key: string): re
     location: 'campAccessors.campNodes',
     nextSteps: ['Take the key from campEntries(taxonomy) or from the topic context, not from a literal'],
   });
+}
+
+/**
+ * The nodes of one SPEAKER's camp (t/1967 slice 2a, PA t/1967#14): empty for a reserved id that is a speaker but never a camp (`user`, or `situations`), the camp's
+ * nodes for a camp, and an ActionableError for anything else. It replaces `taxonomy[pov]?.nodes ?? []`, which hid both a reserved id AND a wrong key.
+ */
+export function speakerCampNodes<N = PovNode>(taxonomy: CampSource<N>, speakerId: string): readonly N[] {
+  if (RESERVED_CAMP_KEYS.includes(speakerId)) return [];
+  return campNodes(taxonomy, speakerId);
 }

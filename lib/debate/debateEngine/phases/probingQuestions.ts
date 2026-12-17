@@ -3,7 +3,7 @@
 
 import type { DebateEngineInternals } from '../internals.js';
 import { PROBING_UNREFERENCED_NODES_CAP, PROBING_TRANSCRIPT_WINDOW_TURNS, PROBING_UNCOVERED_CLAIMS_LIMIT } from '../../debateConfig.js';
-import { POV_KEYS } from '../../types.js';
+import { allCampNodes } from '../../campAccessors.js';
 import { probingQuestionsPrompt } from '../../prompts.js';
 import { parseJsonRobust, formatRecentTranscript } from '../../helpers.js';
 import { computeCoverageMap, computeStrengthWeightedCoverage } from '../../coverageTracker.js';
@@ -21,12 +21,9 @@ export async function runProbingQuestions(engine: DebateEngineInternals, round: 
   }
 
   const unreferencedNodes: string[] = [];
-  for (const pov of POV_KEYS) {
-    const nodes = engine.taxonomy[pov]?.nodes ?? [];
-    for (const n of nodes) {
-      if (!referencedIds.has(n.id) && unreferencedNodes.length < PROBING_UNREFERENCED_NODES_CAP) {
-        unreferencedNodes.push(`[${n.id}] ${n.label}: ${n.description.slice(0, 100)}`);
-      }
+  for (const n of allCampNodes(engine.taxonomy)) {
+    if (!referencedIds.has(n.id) && unreferencedNodes.length < PROBING_UNREFERENCED_NODES_CAP) {
+      unreferencedNodes.push(`[${n.id}] ${n.label}: ${n.description.slice(0, 100)}`);
     }
   }
 

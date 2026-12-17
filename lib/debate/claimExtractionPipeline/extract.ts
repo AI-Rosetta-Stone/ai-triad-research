@@ -11,6 +11,7 @@ import type {
 } from '../types.js';
 import { POVER_INFO, POV_KEYS } from '../types.js';
 import type { PovKey } from '../types.js';
+import { allCampNodes, speakerCampNodes } from '../campAccessors.js';
 
 import { generateId, nowISO, parseJsonRobust, wordOverlap } from '../helpers.js';
 import {
@@ -230,14 +231,10 @@ export async function extractClaims(
   if (claimsResult.newNodes.length > 0) {
     const speakerPov = POVER_INFO[speaker as Exclude<SpeakerId, 'user'>]?.pov;
     if (speakerPov) {
-      const povNodes = ctx.taxonomy[speakerPov as PovKey]?.nodes ?? [];
+      const povNodes = speakerCampNodes(ctx.taxonomy, speakerPov);
       // Include all-POV node IDs so steelman nodes can be attributed to the steelmanned camp.
       const allCandidateNodeIds = new Set<string>();
-      for (const pov of POV_KEYS) {
-        for (const n of ctx.taxonomy[pov as PovKey]?.nodes ?? []) {
-          allCandidateNodeIds.add(n.id);
-        }
-      }
+      for (const n of allCampNodes(ctx.taxonomy)) allCandidateNodeIds.add(n.id);
       const attrResult = computeClaimTaxonomyAttribution(
         claimsResult.newNodes, speakerPov, ctx.taxonomy.embeddings, allCandidateNodeIds,
         3, ctx.taxonomy.syntheticStatements ?? {},

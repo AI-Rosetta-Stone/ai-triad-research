@@ -31,7 +31,7 @@ import { recordLockHolder } from './lockHolder.js';
 import { tryWarmup as onnxTryWarmup } from '../embeddings/onnxEmbedding.js';
 import { preflightProvider } from './goldenPreflight.js';
 import { computeQualityScore } from './qualityScore.js';
-import { campEntries } from './campAccessors.js';
+import { allCampNodes, campEntries } from './campAccessors.js';
 
 // ── CLI Config schema ────────────────────────────────────
 
@@ -351,10 +351,8 @@ async function main(): Promise<void> {
 
     const linkedNodeDescriptions: string[] = [];
     for (const linkedId of (sitNode.linked_nodes ?? []).slice(0, 10)) {
-      for (const pov of POV_KEYS) {
-        const node = taxonomy[pov].nodes.find(n => n.id === linkedId);
-        if (node) linkedNodeDescriptions.push(`[${node.id}] ${node.label}: ${node.description.slice(0, 150)}`);
-      }
+      const node = allCampNodes(taxonomy).find(n => n.id === linkedId);
+      if (node) linkedNodeDescriptions.push(`[${node.id}] ${node.label}: ${node.description.slice(0, 150)}`);
     }
 
     sourceContent = formatSituationDebateContext({
@@ -695,9 +693,7 @@ async function main(): Promise<void> {
   // Write harvest
   const allNodeIds = new Set<string>();
   const nodeLabels = new Map<string, string>();
-  for (const pov of POV_KEYS) {
-    for (const n of taxonomy[pov].nodes) { allNodeIds.add(n.id); nodeLabels.set(n.id, n.label); }
-  }
+  for (const n of allCampNodes(taxonomy)) { allNodeIds.add(n.id); nodeLabels.set(n.id, n.label); }
   for (const n of taxonomy.situations.nodes) { allNodeIds.add(n.id); nodeLabels.set(n.id, n.label); }
   const getNodeLabel = (id: string) => nodeLabels.get(id) ?? null;
 

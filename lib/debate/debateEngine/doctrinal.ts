@@ -3,7 +3,7 @@
 
 import type { DebateEngineInternals } from './internals.js';
 import { type ExtendedAIAdapter } from '../aiAdapter.js';
-import { type PovKey } from '../types.js';
+import { speakerCampNodes } from '../campAccessors.js';
 import { embedDoctrinalBoundaries, computeDoctrinalAnchoring, checkThresholdAnomalies } from '../doctrinalAnchoring.js';
 import { getGlobalRecorder } from '../../flight-recorder/index.js';
 import { DOCTRINAL_HARDCODED_BOUNDARY_WEIGHT, DOCTRINAL_SOFTCODED_BOUNDARY_WEIGHT } from '../debateConfig.js';
@@ -47,7 +47,7 @@ export async function setupDoctrinalAnchoring(engine: DebateEngineInternals): Pr
   // Run anchoring against each POV's Belief nodes
   for (const [pov, entry] of Object.entries(engine._boundaryEmbeddings)) {
     if (entry.vectors.length === 0) continue;
-    const povNodes = engine.taxonomy[pov as PovKey]?.nodes ?? [];
+    const povNodes = speakerCampNodes(engine.taxonomy, pov);
     const beliefs = povNodes.filter(n => n.category === 'Beliefs');
     if (beliefs.length === 0) continue;
 
