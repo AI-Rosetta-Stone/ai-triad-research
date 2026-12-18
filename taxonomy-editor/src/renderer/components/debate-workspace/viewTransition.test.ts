@@ -115,6 +115,26 @@ describe('a second switch during a running transition (TL review of #7837)', () 
     resolveFinished();
   });
 
+  it('a skipped transition rejects ready; that rejection is handled (no unhandled AbortError)', async () => {
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      let rejectReady: (e: unknown) => void = () => {};
+      let endFirst: () => void = () => {};
+      doc.startViewTransition = vi.fn(() => ({
+        finished: new Promise<void>(r => { endFirst = r; }),
+        ready: new Promise<void>((_, rej) => { rejectReady = rej; }),
+        skipTransition: () => rejectReady(new DOMException('Transition was skipped', 'AbortError')),
+      }) as { finished: Promise<unknown> });
+      runViewTransition('report', 'brief', vi.fn());
+      runViewTransition('brief', 'transcript', vi.fn()); // ends the running one: its ready rejects
+      await new Promise(r => setTimeout(r, 20));
+      expect(unhandled).not.toHaveBeenCalled();
+      endFirst(); // let the module's running flag clear for the next test
+      await new Promise(r => setTimeout(r, 0));
+    } finally { process.off('unhandledRejection', unhandled); }
+  });
+
   it('the next switch after that one animates again (the state was cleared)', async () => {
     let finishedResolve: () => void = () => {};
     doc.startViewTransition = vi.fn((cb: () => void) => { cb(); return { finished: new Promise<void>(r => { finishedResolve = r; }) }; });
