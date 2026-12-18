@@ -7,6 +7,15 @@
 # Pings the DevOps Lead over the local Interweave daemon when the sweep prints WARN lines or fails.
 # Remove: schtasks /Delete /TN "AITriad worktree sweep daily" /F   then delete this file.
 $ErrorActionPreference = 'Stop'
+# t/2385 step 1: start-of-run marker - a run that dies before its first real log line still leaves a trace.
+# Null-safe (t/1593, CI test-powershell #6330): $env:LOCALAPPDATA is null on a Linux CI runner that dot-sources this script; skip the marker then, never throw.
+if ($env:LOCALAPPDATA) {
+    try {
+        $t2385Dir = Join-Path $env:LOCALAPPDATA 'aitriad'
+        if (-not (Test-Path $t2385Dir)) { New-Item -ItemType Directory -Path $t2385Dir -Force | Out-Null }
+        Add-Content -Path (Join-Path $t2385Dir 'worktree-sweep.log') -Value ("{0} run start (t/2385)" -f (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'))
+    } catch { Write-Warning "t/2385: could not write the start-of-run marker for worktree-sweep.ps1: $_" }
+}
 $repo = 'C:\Users\jsnov\repos\ai-triad-research'
 $wt = Join-Path $repo '.worktrees\main-tools'
 $log = Join-Path $env:LOCALAPPDATA 'aitriad\worktree-sweep.log'
