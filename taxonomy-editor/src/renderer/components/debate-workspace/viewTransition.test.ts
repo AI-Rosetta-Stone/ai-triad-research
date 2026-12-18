@@ -146,12 +146,30 @@ describe('a second switch during a running transition (TL review of #7837)', () 
         return { finished: new Promise<void>(r => { endIt = r; }), ready: Promise.reject(err()), updateCallbackDone: Promise.reject(err()) } as { finished: Promise<unknown> };
       });
       const apply = vi.fn();
+      record.mockClear();
       runViewTransition('report', 'brief', apply);
       await new Promise(r => setTimeout(r, 20));
       expect(apply).toHaveBeenCalledTimes(1);
       expect(unhandled).not.toHaveBeenCalled();
+      expect(record).not.toHaveBeenCalled(); // an expected abort is not logged (t/2608)
       endIt();
       await new Promise(r => setTimeout(r, 0));
+    } finally { process.off('unhandledRejection', unhandled); }
+  });
+
+  it('t/2608: any other rejection of updateCallbackDone means the view update failed: a WARN naming the error is recorded, and it is not an unhandled rejection', async () => {
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      record.mockClear();
+      doc.startViewTransition = vi.fn((cb: () => void) => {
+        cb();
+        return { finished: new Promise<void>(r => r()), ready: Promise.resolve(), updateCallbackDone: Promise.reject(new TypeError('apply blew up')) } as { finished: Promise<unknown> };
+      });
+      runViewTransition('report', 'brief', vi.fn());
+      await new Promise(r => setTimeout(r, 20));
+      expect(record).toHaveBeenCalledWith(expect.objectContaining({ type: 'system.error', level: 'warn', component: 'debate-view-transition', error: expect.objectContaining({ name: 'TypeError', message: expect.stringContaining('apply blew up') }) }));
+      expect(unhandled).not.toHaveBeenCalled();
     } finally { process.off('unhandledRejection', unhandled); }
   });
 
