@@ -673,11 +673,8 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
   loadAll: async (force = false, options) => {
     const state = get();
     if (state.loading) return;
-    // t/1970 S2a: the camps to load come from the document's topic (read here, at call time). The first camp loads alone and shows at once; the others follow
-    // together with situations and the policy registry. For the built-in AI topic this is exactly the old order: accelerationist, then safetyist + skeptic + situations + registry.
-    const camps = documentTopic().camps;
-    const first = camps[0];
-    const firstLoaded = campFile(state, first.key);
+    const camps = documentTopic().camps; // t/1970 S2a: read at call time; the first camp loads alone, the rest with situations and the registry (the old order for the AI topic)
+    const first = camps[0], firstLoaded = campFile(state, first.key);
     if (!force && firstLoaded) return;
     const steps = [...camps.map(c => c.label), 'Situations', 'Policy Registry'];
     set({ loading: !(options?.quiet && firstLoaded), backgroundLoading: false, loadError: null, loadingProgress: { completed: [], total: steps.length } });
@@ -699,8 +696,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
         track(steps[camps.length + 1], api.loadPolicyRegistry()),
       ]);
       startDeferredLoads(set);
-      const restFiles = loaded.slice(0, rest.length) as PovTaxonomyFile[];
-      applyRemainingLoaded(set, get, rest.map((camp, i) => ({ key: camp.key, file: restFiles[i] })), loaded[rest.length], loaded[rest.length + 1]);
+      applyRemainingLoaded(set, get, rest.map((camp, i) => ({ key: camp.key, file: loaded[i] as PovTaxonomyFile })), loaded[rest.length], loaded[rest.length + 1]);
     } catch (err) {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'error', message: 'Failed to load taxonomy data', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
       const msg = mapErrorToUserMessage(err);
@@ -1386,16 +1382,14 @@ function startDeferredLoads(set: SliceSet): void {
 }
 
 function applyRemainingLoaded(set: SliceSet, get: SliceGet, rest: Array<{ key: string; file: PovTaxonomyFile }>, cc: unknown, polReg: unknown): void {
-  const regData = polReg as { policies: PolicyRegistryEntry[] } | null;
-  const restFiles = rest.map(r => r.file);
-  for (const povFile of restFiles) normalizeLoadedPovFile(povFile, povFile?.pov);
+  const restFiles = rest.map(r => { normalizeLoadedPovFile(r.file, r.file?.pov); return r.file; });
   const situationsFile = coerceSituationDivergence(cc) as SituationsFile; // t/3002: guard interpretation_divergence type at load
   set({
     ...splitForState(get(), Object.assign({}, ...rest.map(r => campPatch(r.key, r.file)))),
     situations: situationsFile,
     situationsBaseline: buildSituationBaseline(situationsFile?.nodes ?? []),
     povTagsBaseline: remainingPovTags(get, restFiles), policyIdsBaseline: remainingPolicyIds(get, restFiles, situationsFile),
-    policyRegistry: regData?.policies ?? null,
+    policyRegistry: (polReg as { policies: PolicyRegistryEntry[] } | null)?.policies ?? null,
     backgroundLoading: false,
     embeddingDirty: true,
   });
