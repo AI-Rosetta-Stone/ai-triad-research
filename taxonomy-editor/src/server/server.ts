@@ -52,7 +52,7 @@ import { initAzureBlobBackends } from './storage/blobBackendInit.js';
 import { bootSourcesReader } from './sourcesBoot.js';
 import { flushOverlaysWithDeadline, shutdownGates, FORCE_EXIT_TIMEOUT_MS } from './shutdownOverlayFlush.js';
 import { logRequestMetrics, REQUEST_METRICS_LOG_DELAY_MS } from './requestMetricsLog.js';
-import { runWithUser, getCurrentUserId, getSessionBranchName, setSessionBranchName, deriveStorageUserId, type UserContext } from './security/userContext.js';
+import { runWithUser, getCurrentUserId, getSessionBranchName, setSessionBranchName, deriveStorageUserId, isAnonymousUser, type UserContext } from './security/userContext.js';
 import { sanitizeClientBuild } from './security/anonGetAllowlist.js';
 import { isAuthDisabledAllowed, isPathWithinDir, isTerminalAccessAllowed, isAnonAllowedRoute, invalidRouteParam, missingApiKeyError, resolveTestPersonaOverride } from './security/accessControl.js';
 import { sanitizeUserText } from './security/contentSanitizer.js';
@@ -113,6 +113,7 @@ import { createTopicReadiness, topicIsReadyForRequest, refuseTopicUnavailable } 
 import { createTopicReadinessReporter } from './topicReadinessReporter.js'; // t/2437
 import { getDataRootReadyState } from './routes/dataRootReadiness.js';
 import { parseTopicPrefix, topicIdForRequest, UNKNOWN_TOPIC_BODY } from './topicPrefix.js'; // t/2160 F2
+import { classifyRoute, topicRouteGate, NOT_AVAILABLE_BODY } from './routeTopicClasses.js'; // t/2170 B0
 import { loadRoleRecordsAtBoot } from './roleRecords.js'; // t/2174 R1: role records name their topic; loaded once, compared with the env lists, read by nothing yet
 import { logTopicWarning } from './topicWarn.js';
 import { BUILTIN_AI_MANIFEST } from '../../../lib/topic/builtinAi.js';
@@ -674,6 +675,21 @@ async function handleRequestInner(
       return;
     }
 
+    // t/2170 B0: the ONE gate for a non-default topic's request, after the readiness gate: a gated topic is invisible to an anonymous caller (the unknown-topic 404), and a route that
+    // still reads the process-wide data (`default-only`, or one with no class: fail closed) is not available under another topic's address. The default topic passes untouched.
+    const topicVerdict = topicRouteGate({
+      topicId: getRequestTopicId(), defaultTopicId: topicRegistry.defaultId, routeClass: route ? classifyRoute(req.method!, route.routePath) : null,
+      anonymous: isAnonymousUser(), allowsAnonymousReading: topicRegistry.has(getRequestTopicId()) && topicRegistry.forTopic(getRequestTopicId()).anonymousReading,
+    });
+    if (topicVerdict !== 'pass') {
+      // `unknown-topic` is EXACTLY what the prefix step answers for an unknown id (same status, headers and body), so a gated topic cannot be told from an absent one. `not-available` is a 403
+      // with a code and no-store (Platform Architect p/475#61): a 404 would read as 'no such thing' in the web client and show an empty taxonomy without saying why.
+      if (topicVerdict === 'unknown-topic') res.writeHead(404, { 'Content-Type': 'application/json' });
+      else res.writeHead(403, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify(topicVerdict === 'unknown-topic' ? UNKNOWN_TOPIC_BODY : NOT_AVAILABLE_BODY));
+      return;
+    }
+
     if (route) {
       await dispatchMatchedRoute(req, res, route, reqPath);
       return;
@@ -1013,6 +1029,12 @@ server.on('upgrade', (req, socket, head) => {
   const url = new URL(req.url!, 'http://localhost');
 
   if (url.pathname === '/ws/terminal') {
+    // t/2170 B0: the terminal is a default-only surface (a process-wide shell); under another topic's prefix it is refused before the upgrade, like an unknown topic's upgrade.
+    if (topicIdForRequest(wsPrefix, topicRegistry.defaultId) !== topicRegistry.defaultId) {
+      socket.write('HTTP/1.1 404 Not Found\r\n\r\n');
+      socket.destroy();
+      return;
+    }
     if (!isTerminalWebSocketAllowed(req)) {
       log.security.warn('Blocked non-admin terminal WebSocket upgrade');
       socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');

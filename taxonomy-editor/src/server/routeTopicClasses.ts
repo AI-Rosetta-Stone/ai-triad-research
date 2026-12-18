@@ -1,0 +1,145 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/2170 step B0 (Platform Architect p/475#59, TL p/16#1323): every registered route has exactly ONE topic class, declared HERE (one reviewable table), and ONE gate decides what a
+// request for a NON-default topic may reach. Until a route reads a topic's own data it is `default-only`: the day a non-default topic can be ready, a route that still reads the
+// process-wide fileIO must not serve the default topic's data under that topic's address.
+//
+//  - `topic`        answers from the request's topic's own data (reads through the topic-aware readers);
+//  - `site`         the same for every topic (health, auth, keys, admin, flight recorder, support, runtime config);
+//  - `default-only` reads the process-wide fileIO: correct only for the default topic.
+//
+// Nothing is classed by omission: `__tests__/routeTopicClasses.test.ts` fails on a registered route with no class, on a rule that matches no route, and on a `topic` route whose
+// source does not use the request-topic accessor. PURE: no I/O, no environment, no module state beyond the frozen tables.
+
+export type RouteTopicClass = 'topic' | 'site' | 'default-only';
+
+export interface ClassRow { readonly class: RouteTopicClass; readonly reason: string }
+const topic = (reason: string): ClassRow => ({ class: 'topic', reason });
+const site = (reason: string): ClassRow => ({ class: 'site', reason });
+
+/**
+ * Exact `METHOD /pattern` rows (the pattern as registered, `:id` and all); they win over a prefix. EVERY `site` and `topic` row is explicit and carries its reason (Platform Architect
+ * p/475#61): a wrong `site` is the failure B0 exists to stop, and a route that uses the request's topic in any way is not `site` (the flight-recorder dump routes and the admin dump
+ * route are `default-only` until they are converted, then `topic`).
+ */
+export const EXACT_ROUTE_ROWS: Readonly<Record<string, ClassRow>> = Object.freeze({
+  'GET /api/config/client': topic('answers with the request topic id (t/2303)'),
+  // 'GET /api/nodes/:id/aligned' stays `default-only` (via '/api/nodes') until step B: its handler asks `ctx.topic.current()`, which is still the DEFAULT topic's context; it becomes `topic` in the change that adds `ctx.topic.forRequest()` (t/2170 B).
+  "GET /third-party-notices": site("static site text"),
+  "GET /healthz": site("health probe, the same for every topic"),
+  "GET /readyz": site("health probe, one answer for the site"),
+  "GET /health": site("public health summary, the same for every topic"),
+  "GET /llms.txt": site("static site text"),
+  "GET /api/flags": site("feature flags, site level"),
+  "GET /api/admin/allowlist": site("the site admin allow-list"),
+  "POST /api/admin/allowlist": site("the site admin allow-list"),
+  "DELETE /api/admin/allowlist/:userId": site("the site admin allow-list"),
+  "GET /api/admin/flags": site("site feature flags"),
+  "PUT /api/admin/flags/:name": site("site feature flags"),
+  "DELETE /api/admin/flags/:name": site("site feature flags"),
+  "POST /api/admin/rotate-keys": site("site key rotation"),
+  "GET /api/admin/config": site("site runtime config"),
+  "PUT /api/admin/config": site("site runtime config"),
+  "POST /api/admin/config/reload": site("site runtime config"),
+  "GET /api/admin/config/diff": site("site runtime config"),
+  "GET /api/admin/paid-fallback-key": site("the site paid-fallback key"),
+  "POST /api/admin/paid-fallback-key": site("the site paid-fallback key"),
+  "DELETE /api/admin/paid-fallback-key": site("the site paid-fallback key"),
+  "POST /api/admin/feedback": site("site feedback and error log"),
+  "GET /api/admin/feedback": site("site feedback and error log"),
+  "POST /api/admin/errors": site("site feedback and error log"),
+  "GET /api/admin/health": site("site health view (per-topic detail is inside it)"),
+  "GET /api/admin/errors": site("site feedback and error log"),
+  "GET /api/admin/errors/summary": site("site feedback and error log"),
+  "GET /api/admin/errors/:id": site("site feedback and error log"),
+  "GET /api/admin/rollback/status": site("site rollback status"),
+  "POST /api/admin/telemetry": site("site usage telemetry"),
+  "GET /api/admin/usages": site("site usage telemetry"),
+  "GET /api/admin/telemetry/summary": site("site usage telemetry"),
+  "GET /api/models": site("model list, site level"),
+  "POST /api/models/refresh": site("model list, site level"),
+  "GET /api/keys/has": site("the caller's API keys"),
+  "POST /api/keys": site("the caller's API keys"),
+  "POST /api/keys/validate": site("the caller's API keys"),
+  "POST /api/keys/verify-stored": site("the caller's API keys"),
+  "POST /api/keys/delete": site("the caller's API keys"),
+  "POST /api/keys/delete-all": site("the caller's API keys"),
+  "GET /api/keys/:backend": site("the caller's API keys"),
+  "POST /api/keys/:backend/add": site("the caller's API keys"),
+  "DELETE /api/keys/:backend/:index": site("the caller's API keys"),
+  "GET /api/auth/logout": site("sign-in state, the same for every topic"),
+  "GET /api/auth/fresh-login/:provider": site("sign-in state, the same for every topic"),
+  "POST /api/ai/generate": site("AI backend settings, site level"),
+  "POST /api/ai/search": site("AI backend settings, site level"),
+  "GET /api/backends/available": site("storage backend status, site level"),
+  "GET /api/proxy/tier": site("AI proxy, the caller's quota"),
+  "GET /api/proxy/usage": site("AI proxy, the caller's quota"),
+  "POST /api/ai/temperature": site("AI backend settings, site level"),
+  "POST /api/ai/chat-stream": site("AI backend settings, site level"),
+  "GET /api/health/oped-files": site("health check, the same for every topic"),
+  "GET /api/health/embeddings": site("health check, the same for every topic"),
+  "GET /api/ps-prompts": site("prompt files, site level"),
+  "GET /api/ps-prompts/:name": site("prompt files, site level"),
+  "GET /api/auth/me": site("sign-in state, the same for every topic"),
+  "GET /api/user/profile": site("the caller, not a topic"),
+  "GET /api/analytics/internal": site("usage analytics, one stream across topics"),
+  "POST /api/analytics/event": site("usage analytics, one stream across topics"),
+  "POST /api/diagnostics/sw-state": site("diagnostic log pings, site level"),
+  "GET /api/analytics/query": site("usage analytics, one stream across topics"),
+  "GET /api/analytics/engagement": site("usage analytics, one stream across topics"),
+  "POST /focus-node": site("desktop focus bridge"),
+  "POST /debug/events": site("event stream debug page"),
+  "GET /api/preferences": site("the caller's preferences"),
+  "PUT /api/preferences": site("the caller's preferences"),
+  "POST /internal/canary/loop-sampler/start": site("deploy canary, site level"),
+  "POST /internal/canary/loop-sampler/report": site("deploy canary, site level"),
+  "GET /api/diag/forwarded-headers": site("diagnostic log pings, site level"),
+});
+
+const DEFAULT_ONLY_PREFIXES = [
+  '/api/admin', '/api/flight-recorder', '/api/support', '/api/argument-network', '/api/brief-exports', '/api/calibration', '/api/chat', '/api/chats', '/api/community', '/api/conflicts', '/api/container-mentions', '/api/corpus', '/api/cruxes',
+  '/api/data', '/api/debate', '/api/debates', '/api/dictionary', '/api/doc-titles', '/api/documents', '/api/edges', '/api/embeddings', '/api/entities', '/api/entity', '/api/evidence-qbaf',
+  '/api/export-jobs', '/api/exports', '/api/fetch-url', '/api/greatest-hits', '/api/harvest', '/api/inquiry', '/api/lineage-categories', '/api/lineage-info', '/api/link-targets', '/api/nli',
+  '/api/node-delete-log', '/api/node-source-index', '/api/nodes', '/api/oped-runs', '/api/oped-sets', '/api/organizations', '/api/policy-registry', '/api/policy-source-index',
+  '/api/pov-tag-proposals', '/api/proposals', '/api/public', '/api/snapshots', '/api/source-card', '/api/source-documents', '/api/source-evidence', '/api/source-evidence-index', '/api/sources',
+  '/api/summaries', '/api/sync', '/api/taxonomy', '/api/taxonomy-dir', '/api/taxonomy-dirs', '/api/templates', '/api/upload-document',
+] as const;
+
+/** A prefix matches a pattern equal to it or continuing it at a segment boundary ('/api/taxonomy' matches '/api/taxonomy/x' and '/api/taxonomy', never '/api/taxonomy-dir'). */
+function underPrefix(pattern: string, prefix: string): boolean {
+  return pattern === prefix || pattern.startsWith(prefix + '/');
+}
+
+/** The class of a registered route, or undefined when no rule names it (the guard test fails on that; the gate treats it as `default-only`). */
+export function classifyRoute(method: string, pattern: string): RouteTopicClass | undefined {
+  const exact = EXACT_ROUTE_ROWS[`${method} ${pattern}`];
+  if (exact !== undefined) return exact.class;
+  if (DEFAULT_ONLY_PREFIXES.some((p) => underPrefix(pattern, p))) return 'default-only';
+  return undefined;
+}
+
+/** Every prefix the tables hold, for the guard test's 'a rule that matches no route' check. */
+export const ROUTE_CLASS_PREFIXES: readonly string[] = Object.freeze([...DEFAULT_ONLY_PREFIXES]);
+
+export type TopicGateVerdict = 'pass' | 'unknown-topic' | 'not-available';
+
+/** The fixed body (403, no-store) for a default-only route asked under a non-default topic: a code the client can act on, no route name, no topic echoed. */
+export const NOT_AVAILABLE_BODY = { error: 'Not available for this topic', code: 'topic_route_unavailable' } as const;
+
+/**
+ * The ONE gate for a request whose topic is not the default (t/2170 B0). The default topic always passes, byte for byte as before.
+ *  1. an anonymous caller and a topic whose entry does not say `anonymousReading`: `unknown-topic` (the same 404 as an unknown topic, so a gated topic is not probeable), whatever the route;
+ *  2. a route of class `default-only`, or one with no class at all (fail closed): `not-available`;
+ *  3. `topic` and `site` routes, and a request that matches no route (the static shell): `pass`.
+ * Which signed-in users may read a gated topic (D-211, an allow-list) is decided HERE and nowhere else.
+ */
+export function topicRouteGate(input: {
+  topicId: string; defaultTopicId: string; routeClass: RouteTopicClass | undefined | null; anonymous: boolean; allowsAnonymousReading: boolean;
+}): TopicGateVerdict {
+  if (input.topicId === input.defaultTopicId) return 'pass';
+  if (input.anonymous && !input.allowsAnonymousReading) return 'unknown-topic';
+  if (input.routeClass === null) return 'pass'; // no route matched: the static shell and the SPA fallback
+  if (input.routeClass === undefined || input.routeClass === 'default-only') return 'not-available';
+  return 'pass';
+}
