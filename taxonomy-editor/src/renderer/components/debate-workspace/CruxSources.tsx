@@ -5,13 +5,15 @@
 // statements where the camps state the crux's dispute (crux -> dispute -> those statements -> their citations). The block says, first and always, that the
 // camps cited them and the synthesis did not choose them for this question; a fact-check shows only as the check of the statement that cites the document.
 
-import { useContext, useMemo, useState } from 'react';
+import { useContext, useEffect, useId, useMemo, useState } from 'react';
+import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import type { SynthesisView } from '@lib/debate/synthesisView';
 import { useDebateStore } from '../../hooks/useDebateStore';
 import { sourcesOfEntries, type DebateSource } from './debateSources';
 import { DisputeEntriesContext } from './disputeEntries';
 import { SourceRowView } from './DebateSourcesPanel';
+import { SourceDocCard } from './StatementSourcesLine';
 import './CruxSources.css';
 
 export const CRUX_SOURCES_LABEL = 'Sources cited in this dispute';
@@ -41,9 +43,28 @@ export function CruxSourcesToggle({ count, open, controls, onToggle }: { count: 
   );
 }
 
-function PublicLine({ source }: { source: DebateSource }) {
-  const year = source.doc.year;
-  return <li className="csb-public">{`Source: ${source.doc.title}${year ? ` (${year})` : ''}`}</li>;
+/** t/2559 (PI): a general_public line is a link-like button that opens the same source card as the Sources panel rows (Open document, or Search for it). A document
+ *  with no recorded title (only its id) cannot be named to a general reader: it stays plain text and one WARN says so. */
+export function PublicLine({ source }: { source: DebateSource }) {
+  const [open, setOpen] = useState(false);
+  const cardId = useId();
+  const { doc } = source;
+  const resolved = !doc.idLike && doc.title.trim() !== '';
+  useEffect(() => {
+    if (resolved) return;
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'crux-sources', level: 'warn', message: `Crux sources: document ${doc.docId} has no recorded title; shown as text, not a link`,
+      error: { name: 'UnresolvedSource', message: 'source has no title', stack: '' },
+    });
+  }, [resolved, doc.docId]);
+  const text = `Source: ${doc.title}${doc.year ? ` (${doc.year})` : ''}`;
+  if (!resolved) return <li className="csb-public">{text}</li>;
+  return (
+    <li className="csb-public">
+      <button type="button" className="csb-public-btn" aria-expanded={open} aria-controls={open ? cardId : undefined} onClick={() => setOpen(o => !o)}>{text}</button>
+      {open && <SourceDocCard doc={doc} id={cardId} />}
+    </li>
+  );
 }
 
 export function CruxSourcesBlock({ id, sources, publicAudience }: { id: string; sources: DebateSource[]; publicAudience: boolean }) {

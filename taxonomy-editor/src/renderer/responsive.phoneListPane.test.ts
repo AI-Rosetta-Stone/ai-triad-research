@@ -31,6 +31,19 @@ describe('the phone list overlay (t/2519)', () => {
     expect(open).toContain('translateX(0)');
   });
 
+  it('the closed overlay hides after it has slid out, and the open one shows at once (visibility transition, t/2519)', () => {
+    const closed = rule('.two-column.phone-mode.has-selection .list-panel,\n  .two-column.phone-mode.has-selection .pane-collapsed-list');
+    const open = rule('.two-column.phone-mode.has-selection.phone-list-open .list-panel,\n  .two-column.phone-mode.has-selection.phone-list-open .pane-collapsed-list');
+    expect(closed).toContain('transition: transform 0.25s ease, visibility 0s linear 0.25s');
+    expect(open).toContain('transition: transform 0.25s ease, visibility 0s;');
+  });
+
+  it('the Sort select stays inside its panel (max-width: 100%, min-width: 0)', () => {
+    const sort = rule('.two-column.phone-mode .list-panel .sort-select');
+    expect(sort).toContain('max-width: 100%');
+    expect(sort).toContain('min-width: 0');
+  });
+
   it('the list toolbar wraps inside its panel instead of running past the edge', () => {
     const actions = rule('.two-column.phone-mode .list-panel .list-panel-header-actions');
     expect(actions).toContain('flex-wrap: wrap');
