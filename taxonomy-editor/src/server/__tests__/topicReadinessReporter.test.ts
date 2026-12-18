@@ -126,4 +126,37 @@ describe('the topic readiness reporter (t/2437)', () => {
     const reporter = fs.readFileSync(path.join(__dirname, '..', 'topicReadinessReporter.ts'), 'utf8');
     expect(reporter).not.toMatch(/from '[^']*(dataRootReadiness|readiness)\.js'|getDataRootReadyState|setDataRootReady/);
   });
+
+  it('topic_recovered is emitted ONCE on leaving failed, never on later ready ticks (the alert reads this edge; Quality p/17#361)', async () => {
+    let fail = true;
+    const r = rig(async (t) => { if (t.id === 'bad' && fail) throw new Error('boom'); });
+    await r.reporter.tick();
+    fail = false;
+    r.advance(5 * 60_000); await r.reporter.tick();
+    for (let i = 0; i < 4; i++) { r.advance(60_000); await r.reporter.tick(); }
+    expect(r.lines.filter((l) => l.f.event === 'topic_recovered' && l.f.topic === 'bad')).toHaveLength(1);
+    expect(r.lines.filter((l) => l.f.event === 'topic_recovered' && l.f.topic === 'good')).toHaveLength(0);
+  });
+
+  it('a reason appears only on a failed state, and unreadySeconds only when not ready', async () => {
+    const r = rig(async (t) => { if (t.id === 'bad') throw new Error('boom'); });
+    await r.reporter.tick();
+    for (const l of r.lines) {
+      expect('reason' in l.f).toBe(l.f.state === 'failed');
+      expect('unreadySeconds' in l.f).toBe(l.f.state !== 'ready');
+    }
+  });
+
+  it('a topic still validating after the boot grace counts its unreadySeconds', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((res) => { release = res; });
+    const r = rig(async (t) => { if (t.id === 'good') await gate; });
+    await r.reporter.tick();
+    r.advance(200_000);
+    await r.reporter.tick();
+    const goodLines = r.lines.filter((l) => l.f.topic === 'good' && l.f.event === 'topic_state');
+    expect(goodLines[0].f.unreadySeconds).toBe(0);
+    expect(goodLines[goodLines.length - 1].f.unreadySeconds).toBe(200);
+    release();
+  });
 });

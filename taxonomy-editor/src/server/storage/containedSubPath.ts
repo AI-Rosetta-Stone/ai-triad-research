@@ -13,6 +13,10 @@
  *    backends used to map it INTO the repo or container with the leading slash stripped (residual b).
  * The comparison is case-insensitive on win32 and darwin (the filesystems are), exact elsewhere.
  *
+ * LIMITS (Security, t/2158): the check is LEXICAL, not `realpath`. A symlink inside the root that points out of it is not caught. Trailing-dot and 8.3 short names on the desktop
+ * (`PROGRA~1`, `x.`) are out of scope: the desktop app is single-user and reads local data. A caller that asks for the ROOT itself gets a refusal here; `config.ts` allows it before
+ * calling this (it lists and validates the root).
+ *
  * `findCaseTwin(id, existing)` is residual (d): the existing id that differs from `id` only by case, or undefined. On a case-insensitive filesystem two such ids are ONE file.
  */
 

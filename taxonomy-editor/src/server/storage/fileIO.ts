@@ -164,7 +164,8 @@ export function isSafeFilename(value: string): boolean {
 }
 
 export function assertSafeFilename(value: string, label: string): void {
-  if (!value || !SAFE_FILENAME_RE.test(value) || value.includes('..'))
+  // t/2553 (Security p/228#82): the same rule as isSafeFilename plus no '..' anywhere; a lone '.' used to pass here and path.join(dir, '.') is the directory itself.
+  if (!isSafeFilename(value) || value.includes('..'))
     throw Object.assign(new ActionableError({
       goal: 'Validate input parameter',
       problem: `Invalid ${label}: must be alphanumeric/hyphens/underscores/dots, got "${value}"`,
