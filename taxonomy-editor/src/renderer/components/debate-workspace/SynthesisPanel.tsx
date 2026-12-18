@@ -142,11 +142,6 @@ function WithDisputeRefs({ text }: { text: string }) {
   return <>{text.split(/(D\d+)/).map((part, i) => (/^D\d+$/.test(part) ? <DisputeRef key={i} n={part} /> : part))}</>;
 }
 
-/** Under 480px every dispute row starts collapsed (the first would push the tab bar two screens down); wider, the first starts open. Read once, when the panel mounts. */
-function isPhone(): boolean {
-  return typeof window !== 'undefined' && window.matchMedia?.('(max-width: 480px)').matches === true;
-}
-
 const campClass = (id: string): string =>
   id === 'accelerationist' ? 'syn-camp-acc' : id === 'safetyist' ? 'syn-camp-saf' : id === 'skeptic' ? 'syn-camp-skp' : 'syn-camp-other';
 
@@ -383,7 +378,6 @@ function ClampedText({ className, label, children, deps }: { className: string; 
     if (el) watch?.observe(el);
     window.addEventListener('resize', measure);
     return () => { watch?.disconnect(); window.removeEventListener('resize', measure); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown, ...deps]);
   return (
     <>
