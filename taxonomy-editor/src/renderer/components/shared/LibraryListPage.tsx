@@ -135,6 +135,7 @@ function TitleCell<TMy extends { id: string }, TCommunity extends { id: string }
 }) {
   const [renameDraft, setRenameDraft] = useState('');
   const title = config.getTitle(row, variant);
+  const tooltip = config.getTitleTooltip?.(row, variant) ?? title; // t/2534
   const isRenaming = config.renamingId === row.id;
   const isWebAddress = (config.isWebAddressTitle ?? ((r: TMy | TCommunity) => /^https?:\/\//i.test(config.getTitle(r, variant))))(row, variant);
   const secondary = config.secondaryLine(row, variant);
@@ -194,12 +195,12 @@ function TitleCell<TMy extends { id: string }, TCommunity extends { id: string }
     <>
       <div className="lib-title-line">
         {isWebAddress ? (
-          <span className="lib-title-webaddr" title={title} onDoubleClick={canRename ? startRename : undefined}>
+          <span className="lib-title-webaddr" title={tooltip} onDoubleClick={canRename ? startRename : undefined}>
             <span className="lib-title-site">{stripWebAddress(title).site}</span>
             <span className="lib-title-rest">{stripWebAddress(title).rest}</span>
           </span>
         ) : (
-          <div className="lib-title-text" title={title} onDoubleClick={canRename ? startRename : undefined}>
+          <div className="lib-title-text" title={tooltip} onDoubleClick={canRename ? startRename : undefined}>
             {title}
           </div>
         )}

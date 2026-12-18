@@ -412,7 +412,7 @@ function StatementCardHeader({
             data-an-id={anNodeId ?? undefined}
             title={[statementTitle(statementId, kindLabel(entry.type)), anNodeId && `argument node ${anLabel(anNodeId, entry.speaker)}`].filter(Boolean).join(' · ') || undefined}
           >
-            <span aria-hidden="true">· </span>{kindLabel(entry.type)}
+            <span className="debate-statement-kind-dot" aria-hidden="true">· </span>{kindLabel(entry.type)}
           </span>
         </>
       ));

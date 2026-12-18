@@ -141,6 +141,8 @@ export interface LibraryListPageConfig<TMy extends { id: string }, TCommunity ex
    *  weight 600, remainder #8a8079, one line + ellipsis) — this is spec-generic logic, not
    *  per-page, even though only Op-Eds hits the web-address branch today. */
   getTitle: (row: TMy | TCommunity, variant: LibraryVariant) => string;
+  /** t/2534: the title cell's tooltip, for a page whose row title is a short form of something longer (Chats: the short title, the full topic on hover). Default: `getTitle`. */
+  getTitleTooltip?: (row: TMy | TCommunity, variant: LibraryVariant) => string;
   /** Default: `/^https?:\/\//i.test(title)`. Override only if a page's "title" needs different
    *  web-address detection than the default regex. */
   isWebAddressTitle?: (row: TMy | TCommunity, variant: LibraryVariant) => boolean;

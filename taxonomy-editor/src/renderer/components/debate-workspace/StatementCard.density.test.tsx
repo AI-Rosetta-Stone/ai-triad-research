@@ -294,6 +294,23 @@ describe('§6 turn symbols (t/2465: buttons again)', () => {
     expect(document.activeElement).toBe(b);
   });
 
+  it('a popover wider than the room in its card is narrowed to the card and shifted left to stay inside it (t/2516)', async () => {
+    const user = userEvent.setup();
+    const ow = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(354);
+    const box = (left: number, right: number) => ({ left, right, top: 285, bottom: 329, width: right - left, height: 44, x: left, y: 285, toJSON: () => ({}) });
+    const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return this.classList.contains('debate-statement') ? box(95, 374) : box(247, 291);
+    });
+    try {
+      const { container } = render(<StatementCard entry={makeEntry({ metadata })} />);
+      await user.click(screen.getByRole('button', { name: 'Swap the default.' }));
+      const pop = container.querySelector<HTMLElement>('.debate-turn-symbol-pop');
+      // The card allows 103..366 = 263px: the popover is narrowed to 263 and its left edge moves from 247 to 103.
+      expect(pop?.style.maxWidth).toBe('263px');
+      expect(pop?.style.left).toBe('-144px');
+    } finally { ow.mockRestore(); rect.mockRestore(); }
+  });
+
   it('an outside click closes the popover', async () => {
     const user = userEvent.setup();
     const { container } = render(<StatementCard entry={makeEntry({ metadata })} />);
@@ -319,5 +336,22 @@ describe('§7 tagline (as corrected in t/701#4)', () => {
     const content = 'A statement. Tagline: this stays as written.';
     render(<StatementCard entry={makeEntry({ display_tier: 'detailed', content })} />);
     expect(screen.getByTestId('markdown').textContent).toBe(content);
+  });
+});
+
+describe('t/2516: the narrow header', () => {
+  const metadata = { turn_symbols: [{ symbol: '🔁', tooltip: 'Swap the default.' }] };
+  it('the kind label\'s leading separator carries a class the narrow-card rule hides, and stays out of the reading order', () => {
+    const { container } = render(<StatementCard entry={makeEntry({ metadata })} />);
+    const dot = container.querySelector('.debate-statement-kind-dot');
+    expect(dot?.textContent).toBe('· ');
+    expect(dot?.getAttribute('aria-hidden')).toBe('true');
+  });
+  it('a symbol button holds only its glyph: the hint card is not inside it', async () => {
+    const user = userEvent.setup();
+    const { container } = render(<StatementCard entry={makeEntry({ metadata })} />);
+    const btn = container.querySelector('button.debate-turn-symbol') as HTMLElement;
+    await user.hover(btn);
+    expect(btn.textContent).toBe('🔁');
   });
 });

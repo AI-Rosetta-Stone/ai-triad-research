@@ -14,6 +14,7 @@ import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { trackDebateComplete } from '../../../lib/analyticsEmitter';
 import { generateId, nowISO, stripCodeFences, parseAIJson, extractArraysFromPartialJson, formatRecentTranscript } from '@lib/debate/helpers';
+import { buildSynthesisEvidenceBase } from '@lib/debate/synthesisEvidenceBase';
 import { formatFactCheckContent } from '../shared/factCheckFormat';
 import { runLeadImagePick } from '../shared/leadImageRun';
 import { runFactCheckWithKeyFallback } from '../shared/factCheckModel';
@@ -1067,6 +1068,7 @@ export function buildSynthesisInput(activeDebate: DebateSession, finalCruxTracke
     // t/851 (t/847): the entries let Phase 1 show statement labels and each dispute side record the
     // statement it came from (entry_id); the CLI path already passes them (synthesisPipeline.ts).
     transcriptEntries: activeDebate.transcript,
+    evidenceBase: buildSynthesisEvidenceBase(activeDebate.transcript, activeDebate.diagnostics), // t/2366 (t/2332): the cited sources and fact-check verdicts, as the CLI path passes them (the titles ride in the diagnostics)
     model, // t/1895: the output budget is looked up from the model
     registry: getModelRegistry(), // t/1902: ... in the registry's maxOutputTokens
   };
