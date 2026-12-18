@@ -227,3 +227,13 @@ describe('Crux details (spec 13.7, t/829)', () => {
     expect(screen.getAllByRole('button', { name: / details$/ })[0].getAttribute('aria-expanded')).toBe('false');
   });
 });
+
+describe('t/2598 meta line separator (Design p/14#726, CSS)', () => {
+  it('the middle dot trails the relations text, so a wrapped line never begins with it', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const css = readFileSync(resolve(__dirname, 'SynthesisPanel.css'), 'utf8');
+    expect(/\.syn-arg-meta-text::after\s*\{[^}]*content:\s*" \\00b7"/.test(css)).toBe(true);
+    expect(/\.syn-arg-link::before/.test(css)).toBe(false);
+  });
+});
