@@ -36,7 +36,7 @@ export interface TopicBackends {
   readonly sessionManager: SessionBranchManager;
 }
 
-export type TopicBackendHealth = 'unbuilt' | 'ready' | 'no_credentials';
+export type TopicBackendHealth = 'unbuilt' | 'ready' | 'unavailable';
 
 export interface TopicBackendRegistryOptions {
   topics: Pick<TopicRegistry, 'forTopic' | 'ids'>;
@@ -44,7 +44,7 @@ export interface TopicBackendRegistryOptions {
   cacheRoot: string;
   recorder?: FlightRecorder;
   /** Settings every topic's backend shares (poll interval, lease account, shared overlay). The per-topic fields are set by the registry. */
-  baseConfig?: Omit<GitHubAPIBackendConfig, 'cacheDir' | 'credentials' | 'baseBranch'>;
+  baseConfig?: Omit<GitHubAPIBackendConfig, 'cacheDir' | 'credentials' | 'baseBranch' | 'sharedOverlayState'>;
   /** Test seams. */
   credentialsFor?: (topic: TopicCredentialSource) => Promise<SyncCredentials | null>;
   makeBackend?: (config: GitHubAPIBackendConfig) => GitHubAPIBackend;
@@ -73,17 +73,19 @@ export function createTopicBackendRegistry(opts: TopicBackendRegistryOptions): T
   const makeBackend = opts.makeBackend ?? ((c: GitHubAPIBackendConfig) => new GitHubAPIBackend(c));
   const now = opts.now ?? Date.now;
   const built = new Map<string, Promise<TopicBackends>>();
-  const denied = new Map<string, number>(); // topic id -> time until which the "no credentials" answer stands
+  const denied = new Map<string, { until: number; error: Error }>(); // topic id -> the failure that stands until that time (any build failure, not only missing credentials)
 
   async function build(topic: SiteTopic): Promise<TopicBackends> {
     // Probe once so a topic without credentials is refused before anything is built or polled.
     const probe = await credentialsFor(topic);
     if (!probe) {
-      denied.set(topic.id, now() + NEGATIVE_TTL_MS);
       throw missingCredentials(topic.id);
     }
     const key = topicKey(topic.id);
-    const base = opts.baseConfig ?? {};
+    // The shared overlay store is keyed by user and path with no topic (overlay-state/{userId}/{pathKey}), so a topic backend never gets it
+    // (Security, t/2173#18): the type refuses it, and this strips it from a caller that passes one anyway.
+    const { sharedOverlayState: _stripped, ...base } = (opts.baseConfig ?? {}) as GitHubAPIBackendConfig;
+    void _stripped;
     const config: GitHubAPIBackendConfig = {
       ...base,
       ...(opts.recorder ? { recorder: opts.recorder } : {}),
@@ -99,9 +101,9 @@ export function createTopicBackendRegistry(opts: TopicBackendRegistryOptions): T
   return {
     async get(topicId: string): Promise<TopicBackends> {
       const topic = opts.topics.forTopic(topicId); // throws unknown_topic for an id not in the list
-      const until = denied.get(topic.id);
-      if (until !== undefined) {
-        if (now() < until) throw missingCredentials(topic.id);
+      const standing = denied.get(topic.id);
+      if (standing) {
+        if (now() < standing.until) throw standing.error;
         denied.delete(topic.id);
       }
       let entry = built.get(topic.id);
@@ -113,6 +115,7 @@ export function createTopicBackendRegistry(opts: TopicBackendRegistryOptions): T
         return await entry;
       } catch (err) {
         built.delete(topic.id); // a failed build is retried after the negative window, never cached as a success
+        denied.set(topic.id, { until: now() + NEGATIVE_TTL_MS, error: err as Error });
         getGlobalRecorder()?.record({ type: 'system.error', component: 'topic-backends', level: 'error', message: `topic backend for '${topic.id}' unavailable`, error: { name: (err as Error).name, message: (err as Error).message, stack: (err as Error).stack } });
         log.storage.warn({ topic: topic.id, code: (err as { code?: string }).code }, 'topic backend unavailable');
         throw err;
@@ -121,8 +124,8 @@ export function createTopicBackendRegistry(opts: TopicBackendRegistryOptions): T
     health(): Record<string, TopicBackendHealth> {
       const out: Record<string, TopicBackendHealth> = {};
       for (const id of opts.topics.ids()) {
-        const until = denied.get(id);
-        out[id] = until !== undefined && now() < until ? 'no_credentials' : built.has(id) ? 'ready' : 'unbuilt';
+        const standing = denied.get(id);
+        out[id] = standing && now() < standing.until ? 'unavailable' : built.has(id) ? 'ready' : 'unbuilt';
       }
       return out;
     },

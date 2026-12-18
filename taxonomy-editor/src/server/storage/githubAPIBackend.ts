@@ -4157,11 +4157,11 @@ export class GitHubAPIBackend implements StorageBackend {
   private noCredsError(method: string): ActionableError {
     return new ActionableError({
       goal: `Execute ${method}`,
-      problem: 'No GitHub credentials configured. Set GITHUB_APP_ID + PEM or GITHUB_TOKEN.',
+      problem: 'No GitHub credentials configured for this backend.',
       location: `GitHubAPIBackend.${method}`,
       nextSteps: [
-        'Set GITHUB_APP_ID + GITHUB_APP_INSTALLATION_ID + GITHUB_APP_PRIVATE_KEY_SECRET_NAME',
-        'Or set GITHUB_TOKEN for dev/test',
+        'Single-topic site: set GITHUB_APP_ID + GITHUB_APP_INSTALLATION_ID + GITHUB_APP_PRIVATE_KEY_SECRET_NAME, or GITHUB_TOKEN for dev/test',
+        'Topic backend: check the topic entry repo and installationId (see the error logged by getCredentialsFor)',
       ],
     });
   }

@@ -60,7 +60,7 @@ describe('topicBackendRegistry (t/2173 PR6)', () => {
     await expect(h.reg.get('beta')).rejects.toMatchObject({ code: 'topic_credentials_missing' });
     await expect(h.reg.get('beta')).rejects.toMatchObject({ code: 'topic_credentials_missing' });
     expect(h.credentialsFor).toHaveBeenCalledTimes(1);
-    expect(h.reg.health().beta).toBe('no_credentials');
+    expect(h.reg.health().beta).toBe('unavailable');
     h.advance(NEGATIVE_TTL_MS + 1);
     await expect(h.reg.get('beta')).rejects.toMatchObject({ code: 'topic_credentials_missing' });
     expect(h.credentialsFor).toHaveBeenCalledTimes(2);
@@ -81,5 +81,34 @@ describe('topicBackendRegistry (t/2173 PR6)', () => {
     expect(h.reg.health()).toEqual({ alpha: 'unbuilt', beta: 'unbuilt', gamma: 'unbuilt' });
     expect(h.credentialsFor).not.toHaveBeenCalled();
     await expect(h.reg.get('nope')).rejects.toMatchObject({ code: 'unknown_topic' });
+  });
+
+  it('never hands the shared overlay store to a topic backend, even when the base config carries one', async () => {
+    const configs: GitHubAPIBackendConfig[] = [];
+    const reg = createTopicBackendRegistry({
+      topics, cacheRoot: path.join(root, 'cache'), credentialsFor: async (t) => ({ repo: t.repo as string, token: 'x', mode: 'app' as const }),
+      baseConfig: { sharedOverlayState: { store: {} } as never, pollIntervalMs: 1234 } as never,
+      makeBackend: (c) => { configs.push(c); return {} as unknown as GitHubAPIBackend; },
+    });
+    await reg.get('alpha');
+    await reg.get('beta');
+    expect(configs).toHaveLength(2);
+    for (const c of configs) { expect(c.sharedOverlayState).toBeUndefined(); expect(c.pollIntervalMs).toBe(1234); }
+  });
+
+  it('caches a failed build (the constructor throws) for the same window, with the same error', async () => {
+    let builds = 0;
+    let t = 5_000;
+    const reg = createTopicBackendRegistry({
+      topics, cacheRoot: path.join(root, 'cache'), now: () => t, credentialsFor: async (x) => ({ repo: x.repo as string, token: 'x', mode: 'app' as const }),
+      makeBackend: () => { builds++; throw new Error('boom'); },
+    });
+    await expect(reg.get('alpha')).rejects.toThrow('boom');
+    await expect(reg.get('alpha')).rejects.toThrow('boom');
+    expect(builds).toBe(1);
+    expect(reg.health().alpha).toBe('unavailable');
+    t += NEGATIVE_TTL_MS + 1;
+    await expect(reg.get('alpha')).rejects.toThrow('boom');
+    expect(builds).toBe(2);
   });
 });
