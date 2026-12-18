@@ -27,7 +27,14 @@ export const TOPIC_ROOT_NOT_BLOB = 'TOPIC_ROOT_NOT_BLOB';
 /** Where a root goes for a non-default topic: a blob kind and the parts after `<kind>/<topicId>/`, or not a blob at all (the reason is the ruling). */
 export type TopicRootRoute =
   | { route: 'blob'; kind: TopicBlobKind; parts: string[] }
-  | { route: 'not-blob'; why: string };
+  | { route: 'not-blob'; why: string }
+  | { route: 'site'; why: string };
+
+/** Roots that belong to the SITE, not to a topic: the one operator inbox of the deployment. A non-default topic's address resolves to the same place as the default topic's (t/2170, ServerStorage answer). */
+export const SITE_LEVEL_ROOTS: Readonly<Record<string, string>> = Object.freeze({
+  'admin/feedback': 'site level: the operators read one feedback inbox for the whole deployment; a save under any topic address lands in it',
+  'admin/errors': 'site level: error reports are about the running server, not a topic; one list for the operators',
+});
 
 /** Roots that are NOT topic blob kinds, with the reason (the golden test pins each). */
 export const NOT_A_TOPIC_BLOB_KIND: Readonly<Record<string, string>> = Object.freeze({
@@ -56,6 +63,7 @@ function user(uid: string | undefined, root: string): string {
 interface RootRule { when: (seg: string[]) => boolean; route: (seg: string[]) => TopicRootRoute }
 
 const blob = (kind: TopicBlobKind, parts: string[]): TopicRootRoute => ({ route: 'blob', kind, parts });
+const site = (key: string): TopicRootRoute => ({ route: 'site', why: SITE_LEVEL_ROOTS[key]! });
 const notBlob = (key: string): TopicRootRoute => ({ route: 'not-blob', why: NOT_A_TOPIC_BLOB_KIND[key]! });
 const at = (seg: string[], i: number, v: string): boolean => seg[i] === v;
 const oneOf = (v: string | undefined, list: readonly string[]): boolean => v !== undefined && list.includes(v);
@@ -66,6 +74,8 @@ const RULES: readonly RootRule[] = [
   { when: s => at(s, 0, 'calibration') && at(s, 1, 'users'), route: s => blob('users', [user(s[2], 'calibration/users'), 'calibration', ...s.slice(3)]) },
   { when: s => at(s, 0, 'calibration') && at(s, 1, 'core'), route: () => notBlob('calibration/core') },
   { when: s => at(s, 0, 'calibration') && at(s, 1, 'integration-log.jsonl') && s.length === 2, route: () => notBlob('calibration/integration-log.jsonl') },
+  { when: s => at(s, 0, 'admin') && at(s, 1, 'feedback'), route: () => site('admin/feedback') },
+  { when: s => at(s, 0, 'admin') && at(s, 1, 'errors'), route: () => site('admin/errors') },
   { when: s => at(s, 0, 'users'), route: s => blob('users', [user(s[1], 'users'), ...s.slice(2)]) },
   // `preferences/<userId>.json` or `preferences/<userId>/...`: the id is checked without the suffix, the name keeps it.
   { when: s => at(s, 0, 'preferences'), route: s => { user(s[1]?.replace(/\.json$/, ''), 'preferences'); return blob('preferences', s.slice(1)); } },

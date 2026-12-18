@@ -23,6 +23,8 @@ import { TOPIC_BLOB_KIND_CLASS, type TopicBlobClass, type TopicBlobKind } from '
 
 export type TopicTarget =
   | { route: 'default'; path: string }
+  /** A SITE-level root (the admin feedback inbox, the error list): every topic's address is the site's one location. */
+  | { route: 'site'; path: string }
   | { route: 'blob'; kind: TopicBlobKind; blobClass: TopicBlobClass; name: string };
 
 function resolveFor(topicId: string, defaultTopicId: string, rel: string, defaultPath: (rel: string) => string): TopicTarget {
@@ -39,6 +41,7 @@ function resolveFor(topicId: string, defaultTopicId: string, rel: string, defaul
       code: TOPIC_ROOT_NOT_BLOB,
     });
   }
+  if (r.route === 'site') return { route: 'site', path: defaultPath(rel) };
   return { route: 'blob', kind: r.kind, blobClass: TOPIC_BLOB_KIND_CLASS[r.kind], name: topicBlobName(r.kind, topicId, ...r.parts) };
 }
 

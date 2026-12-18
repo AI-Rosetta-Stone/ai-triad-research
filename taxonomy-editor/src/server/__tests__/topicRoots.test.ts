@@ -5,7 +5,7 @@
 
 import { describe, it, expect } from 'vitest';
 import {
-  classifyTopicRoot, NOT_A_TOPIC_BLOB_KIND, TOPIC_ROOT_UNCLASSIFIED, TOPIC_LOCAL_REFUSED,
+  classifyTopicRoot, NOT_A_TOPIC_BLOB_KIND, SITE_LEVEL_ROOTS, TOPIC_ROOT_UNCLASSIFIED, TOPIC_LOCAL_REFUSED,
 } from '../storage/topicRoots.js';
 import { TOPIC_BLOB_KIND_CLASS } from '../storage/topicBlobKinds.js';
 import { topicBlobName, TOPIC_PATH_ESCAPE } from '../storage/topicPaths.js';
@@ -54,6 +54,13 @@ describe('classifyTopicRoot: the golden list of the AI topic\'s roots', () => {
 
   it('every not-a-blob entry has a reason naming the rule, and none of them is also a kind', () => {
     for (const [k, why] of Object.entries(NOT_A_TOPIC_BLOB_KIND)) { expect(why.length).toBeGreaterThan(20); expect(k in TOPIC_BLOB_KIND_CLASS).toBe(false); }
+  });
+
+  it('the admin feedback inbox and the error list are SITE-level roots, with a reason; no other admin path is', () => {
+    expect(classifyTopicRoot('admin/feedback/feedback-1-abc.json')).toMatchObject({ route: 'site' });
+    expect(classifyTopicRoot('admin/errors/error-1-abc.json')).toMatchObject({ route: 'site' });
+    for (const why of Object.values(SITE_LEVEL_ROOTS)) expect(why.length).toBeGreaterThan(20);
+    expect(Object.keys(SITE_LEVEL_ROOTS).sort()).toEqual(['admin/errors', 'admin/feedback']);
   });
 
   it('an unclassified root is REFUSED, never resolved against the default topic (condition 1)', () => {
