@@ -20,7 +20,7 @@ export function retryTrigger(isOuterRetry: boolean, attempt: number): 'orchestra
 export const UNKNOWN_ROUND_DEFAULT = 3;
 
 /**
- * The round DRAFT validation (alidateDraftStage) is run at, for every turn. It used to be read from a stageInput.round that was never set, so it was always 3: rounds 1 and 2 are held to the round-3 rules and the
+ * The round DRAFT validation (`validateDraftStage`) is run at, for every turn. It used to be read from a `stageInput.round` that was never set, so it was always 3: rounds 1 and 2 are held to the round-3 rules and the
  * stricter round 4+ and round 6+ rules never apply. Kept as it was, named, until the real round goes into validation as its own change with its own calibration (t/2575, TL ruling option 1).
  */
 export const DRAFT_VALIDATION_ROUND = 3;
