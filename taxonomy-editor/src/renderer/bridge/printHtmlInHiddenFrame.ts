@@ -36,6 +36,8 @@ export function printHtmlInHiddenFrame(html: string, title: string): void {
   win.addEventListener('afterprint', cleanup);
   // afterprint is not fired by every browser (and a blocked print never reaches it): put the page back after a minute at the latest.
   setTimeout(cleanup, 60_000);
+  // Security (t/2487, #7815): this iframe is same-origin, so it is safe only because chatToPrintHtml's markdownToHtml escapes & < > first and emits attribute-free tags,
+  // with no links and no raw HTML. If markdownToHtml ever gains links or raw HTML, give this frame `sandbox` before it prints chat text.
   // Let the frame lay out its content before the dialog opens.
   setTimeout(() => { try { win.focus(); win.print(); } catch (err) {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'chat-export', level: 'warn', message: 'Chat PDF: the print dialog could not be opened', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
