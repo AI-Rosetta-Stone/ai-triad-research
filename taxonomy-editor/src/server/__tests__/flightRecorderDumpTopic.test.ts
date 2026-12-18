@@ -14,7 +14,15 @@ vi.mock('../storage/fileIO.js', async (orig) => ({
   ...(await orig<typeof import('../storage/fileIO.js')>()),
   getUserContentBackend: () => ({
     readFile: async (p: string) => h.files.get(p.replace(/\\/g, '/')) ?? null,
-    writeFile: async (p: string, c: string) => { h.files.set(p.replace(/\\/g, '/'), c); },
+    readFileWithVersion: async (p: string) => { const c = h.files.get(p.replace(/\\/g, '/')); return c === undefined ? null : { content: c, version: `v${c.length}` }; }, // t/2319: the index is updated conditionally
+    writeFile: async (p: string, c: string, opts?: { baseSha?: string }) => {
+      const key = p.replace(/\\/g, '/');
+      if (opts?.baseSha !== undefined) { // a conditional write, as the real backends do it: refused when the file is no longer at the version the writer read
+        const cur = h.files.get(key);
+        if ((cur === undefined ? '' : `v${cur.length}`) !== opts.baseSha) throw Object.assign(new Error('write conflict'), { code: 'WRITE_CONFLICT' });
+      }
+      h.files.set(key, c);
+    },
     deleteFile: async (p: string) => { h.files.delete(p.replace(/\\/g, '/')); },
   }),
 }));
@@ -121,6 +129,10 @@ describe('writeDump: the topic of a dump is immutable', () => {
     expect(file?.[1]).toContain(winner === 'energy' ? 'energy' : '"ai"');
     const lost = results.find(r => r.status === 'rejected') as PromiseRejectedResult;
     expect(lost.reason).toMatchObject({ code: 'dump_topic_mismatch' });
+  });
+  it('t/2319 item 2: concurrent writes of DIFFERENT dumpIds each keep their index entry (no lost update)', async () => {
+    await Promise.all(Array.from({ length: 6 }, (_, i) => writeDump(ROOT, 'client', `many-${i}`, `{"n":${i}}\n`, 'owner-1', AI)));
+    for (let i = 0; i < 6; i++) expect((await dumpEntryOf(ROOT, `many-${i}`))?.client).toBeGreaterThan(0);
   });
   it('the topic is claimed in the index BEFORE the file is written', async () => {
     let indexTopicAtFileWrite: string | undefined;

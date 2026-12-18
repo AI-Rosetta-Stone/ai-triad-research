@@ -21,6 +21,7 @@ vi.mock('../storage/fileIO.js', async (orig) => ({
   getUserContentBackend: () => ({
     // a seeded file is found by its file name, wherever the route puts the dump directory
     readFile: async (p: string) => { const k = [...h.files.keys()].find(key => norm(p) === key || norm(p).endsWith('/' + key)); return k === undefined ? null : h.files.get(k)!; },
+    readFileWithVersion: async (p: string) => { const k = [...h.files.keys()].find(key => norm(p) === key || norm(p).endsWith('/' + key)); return k === undefined ? null : { content: h.files.get(k)!, version: `v${h.files.get(k)!.length}` }; }, // t/2319: the index is updated conditionally
     writeFile: async (p: string, data: string) => { h.files.set(norm(p), data); },
     deleteFile: async (p: string) => { h.files.delete(norm(p)); },
     listDirectory: async () => [],

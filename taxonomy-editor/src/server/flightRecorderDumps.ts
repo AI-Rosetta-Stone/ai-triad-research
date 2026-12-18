@@ -18,6 +18,7 @@ import { createHash } from 'crypto';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import { getConfig } from './runtimeConfig.js';
 import { getUserContentBackend } from './storage/fileIO.js';
+import { updateFileConditionally } from './storage/conditionalUpdate.js';
 import { ActionableError } from '../../../lib/debate/errors.js';
 import { isTopicId } from '../../../lib/topic/topicId.js';
 
@@ -109,8 +110,28 @@ async function readDumpIndex(dataRoot: string): Promise<DumpIndex> {
   }
 }
 
-async function writeDumpIndex(dataRoot: string, index: DumpIndex): Promise<void> {
-  await getUserContentBackend().writeFile(indexPath(dataRoot), JSON.stringify(index));
+/** The index is one small file every dump write touches, so a burst of writers loses races to each other: allow more retries than the helper's default of 5 (each retry is one cheap read). */
+const INDEX_UPDATE_ATTEMPTS = 20;
+/** t/2319 item 2 (K3b part 2): every index change is a conditional read-modify-write (storage/conditionalUpdate.ts, ServerStorage t/2540), so two writers (two replicas,
+ *  or two requests) cannot lose each other's entry. `mutate` gets the CURRENT index (a fresh copy on every attempt, so it may run more than once and must not keep state
+ *  between runs) and edits it in place; it returns false to leave the file as it is. An unreadable index starts fresh, as `readDumpIndex` does. */
+async function updateDumpIndex(dataRoot: string, mutate: (index: DumpIndex) => boolean | void): Promise<void> {
+  await updateFileConditionally(getUserContentBackend(), indexPath(dataRoot), (current) => {
+    let index: DumpIndex = {};
+    if (current) {
+      try {
+        const parsed = JSON.parse(current) as unknown;
+        if (parsed && typeof parsed === 'object') index = parsed as DumpIndex;
+      } catch (err) {
+        getGlobalRecorder()?.record({
+          type: 'system.error', component: 'flight-recorder-dumps', level: 'warn',
+          message: 'Dump retention index unreadable — starting fresh',
+          error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+        });
+      }
+    }
+    return mutate(index) === false ? null : JSON.stringify(index);
+  }, { maxAttempts: INDEX_UPDATE_ATTEMPTS });
 }
 
 /** dumpIds are client-generated UUIDs; constrain to a safe filename segment. */
@@ -160,12 +181,12 @@ export function selectExpiredDumps(files: DumpFileInfo[], maxGroups = MAX_DUMP_G
 /** t/2326 (Second Opinion p/252#270): a stale size-less claim may still have a file behind it (the file landed, the index update after it failed). Dropping only
  *  the entry would leave a dump with no topic and no owner, readable under the default topic by its dumpId. So the named files are deleted FIRST (a missing one is a
  *  no-op in every backend), and the entry goes only when both deletes succeeded: a failed delete keeps the claim for the next sweep. */
-async function dropStaleClaims(dataRoot: string, idx: DumpIndex, staleIds: string[]): Promise<void> {
+async function dropStaleClaims(dataRoot: string, removed: Set<string>, staleIds: string[]): Promise<void> {
   const backend = getUserContentBackend();
   for (const dumpId of staleIds) {
     try {
       for (const kind of ['client', 'server'] as const) await backend.deleteFile(path.join(dumpsDir(dataRoot), `${kind}-${dumpId}.jsonl`));
-      delete idx[dumpId];
+      removed.add(dumpId);
     } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error', component: 'flight-recorder-dumps', level: 'warn',
@@ -177,13 +198,15 @@ async function dropStaleClaims(dataRoot: string, idx: DumpIndex, staleIds: strin
 }
 
 /** Apply retention against the durable backend using the sidecar index
- *  (best-effort). Evicts whole expired dumpId groups oldest-first and persists
- *  the updated index. Accepts an in-memory `index` from writeDump to avoid a
- *  redundant read; otherwise loads it. */
-export async function pruneDumps(dataRoot: string, index?: DumpIndex): Promise<void> {
+ *  (best-effort). Evicts whole expired dumpId groups oldest-first and removes
+ *  them from the index. The decision is made from one read; the removal is a
+ *  conditional update (t/2319 item 2) that deletes only those ids from the
+ *  CURRENT index, so a concurrent writer's entry is never lost. */
+export async function pruneDumps(dataRoot: string): Promise<void> {
   const backend = getUserContentBackend();
   try {
-    const idx = index ?? await readDumpIndex(dataRoot);
+    const idx = await readDumpIndex(dataRoot);
+    const removed = new Set<string>();
     const files: DumpFileInfo[] = [];
     const now = Date.now();
     const stale: string[] = [];
@@ -193,7 +216,7 @@ export async function pruneDumps(dataRoot: string, index?: DumpIndex): Promise<v
       if (typeof e.client === 'number') files.push({ name: `client-${dumpId}.jsonl`, dumpId, mtime: e.ts, size: e.client });
       if (typeof e.server === 'number') files.push({ name: `server-${dumpId}.jsonl`, dumpId, mtime: e.ts, size: e.server });
     }
-    await dropStaleClaims(dataRoot, idx, stale);
+    await dropStaleClaims(dataRoot, removed, stale);
     const toDelete = selectExpiredDumps(files, getConfig().flightRecorder.maxRetainedDumps, getConfig().flightRecorder.maxTotalDumpSizeBytes);
     for (const name of toDelete) {
       try { await backend.deleteFile(path.join(dumpsDir(dataRoot), name)); } catch { /* telemetry — silent by design */ }
@@ -202,9 +225,13 @@ export async function pruneDumps(dataRoot: string, index?: DumpIndex): Promise<v
     // dumpId from the index.
     for (const name of toDelete) {
       const id = DUMP_RE.exec(name)?.[2];
-      if (id) delete idx[id];
+      if (id) removed.add(id);
     }
-    await writeDumpIndex(dataRoot, idx);
+    if (removed.size > 0) await updateDumpIndex(dataRoot, (current) => {
+      let changed = false;
+      for (const id of removed) if (Object.prototype.hasOwnProperty.call(current, id)) { delete current[id]; changed = true; }
+      return changed;
+    });
   } catch (err) {
     getGlobalRecorder()?.record({
       type: 'system.error', component: 'flight-recorder-dumps', level: 'warn',
@@ -234,8 +261,8 @@ function storageBackendLabel(backend: object): string {
 /** t/2164 K3b, t/2312: the dump's topic is claimed in the index BEFORE the file is written, then confirmed, so two first writes of the same dumpId from two
  *  topics at the same instant cannot both leave their bytes under the first topic's entry: the loser sees the other topic on the re-read and is refused before it
  *  writes. A write under another topic is refused even for the same owner; an entry with no stored topic is claimed only under the default topic.
- *  Residual (documented, t/2312): the index has no conditional write, so a writer that re-reads between the other's claim and its own overwrite can still
- *  pass; closing that needs a conditional write in the storage backend. dumpIds are random UUIDs. */
+ *  The check and the claim are one conditional update (t/2319 item 2, ServerStorage's `updateFileConditionally`), which closes the residual t/2312 documented: a claim made
+ *  between our read and our write is seen on the retry. dumpIds are random UUIDs. */
 async function claimDumpTopic(dataRoot: string, dumpId: string, scope: DumpTopicScope): Promise<boolean> {
   const refuse = (): never => {
     throw new ActionableError({
@@ -247,31 +274,38 @@ async function claimDumpTopic(dataRoot: string, dumpId: string, scope: DumpTopic
       httpStatus: 409,
     });
   };
-  const index = await readDumpIndex(dataRoot);
-  const existing = Object.prototype.hasOwnProperty.call(index, dumpId) ? index[dumpId] : undefined;
-  if (existing && !dumpTopicVisible(existing.topic, scope)) refuse();
-  // t/2326 (Second Opinion p/252#272): a claim being (re)used is a write in flight NOW. A size-less entry keeps no old `ts`, or a sweep during this write would see a stale claim
-  // and delete the file being written.
-  const fresh = existing !== undefined && isStaleClaim(existing, Date.now()) ? { ...existing, ts: Date.now() } : existing;
-  if (existing?.topic === scope.topicId) {
-    if (fresh !== existing) { index[dumpId] = fresh as DumpIndexEntry; await writeDumpIndex(dataRoot, index); } // refresh the age of a reused, size-less claim
-    return false; // already ours: nothing more to claim
-  }
-  index[dumpId] = { ...(fresh ?? { ts: Date.now() }), topic: scope.topicId };
-  await writeDumpIndex(dataRoot, index);
-  if ((await dumpEntryOf(dataRoot, dumpId))?.topic !== scope.topicId) refuse(); // lost the race to another topic's claim
-  return existing === undefined; // true only when THIS call created the entry (so a failed write may take it back)
+  // t/2319 item 2: the check and the claim are ONE conditional update against the CURRENT index, so a claim another writer made between our read and our write is seen on
+  // the retry and refused here (a throw from `mutate` is rethrown unretried). No separate re-read is needed any more.
+  let created = false;
+  await updateDumpIndex(dataRoot, (index) => {
+    created = false;
+    const existing = Object.prototype.hasOwnProperty.call(index, dumpId) ? index[dumpId] : undefined;
+    if (existing && !dumpTopicVisible(existing.topic, scope)) refuse();
+    // t/2326 (Second Opinion p/252#272): a claim being (re)used is a write in flight NOW. A size-less entry keeps no old `ts`, or a sweep during this write would see a stale claim
+    // and delete the file being written.
+    const fresh = existing !== undefined && isStaleClaim(existing, Date.now()) ? { ...existing, ts: Date.now() } : existing;
+    if (existing?.topic === scope.topicId) {
+      if (fresh === existing) return false; // already ours and current: nothing to write
+      index[dumpId] = fresh as DumpIndexEntry; // refresh the age of a reused, size-less claim
+      return true;
+    }
+    index[dumpId] = { ...(fresh ?? { ts: Date.now() }), topic: scope.topicId };
+    created = existing === undefined; // true only when THIS call created the entry (so a failed write may take it back)
+    return true;
+  });
+  return created;
 }
 
 /** t/2319: a write that failed after this call created the claim takes the claim back, so the dumpId is not pinned to a topic by a dump that never landed.
  *  Only an entry that this call created and that still has no sizes is removed. Best effort: a failure here is recorded, never thrown over the write's error. */
 async function releaseFailedClaim(dataRoot: string, dumpId: string, scope: DumpTopicScope): Promise<void> {
   try {
-    const index = await readDumpIndex(dataRoot);
-    const e = Object.prototype.hasOwnProperty.call(index, dumpId) ? index[dumpId] : undefined;
-    if (!e || e.topic !== scope.topicId || typeof e.client === 'number' || typeof e.server === 'number') return;
-    delete index[dumpId];
-    await writeDumpIndex(dataRoot, index);
+    await updateDumpIndex(dataRoot, (index) => {
+      const e = Object.prototype.hasOwnProperty.call(index, dumpId) ? index[dumpId] : undefined;
+      if (!e || e.topic !== scope.topicId || typeof e.client === 'number' || typeof e.server === 'number') return false;
+      delete index[dumpId];
+      return true;
+    });
   } catch (err) {
     getGlobalRecorder()?.record({
       type: 'system.error', component: 'flight-recorder-dumps', level: 'warn',
@@ -324,14 +358,15 @@ export async function writeDump(dataRoot: string, kind: 'client' | 'server', dum
     data: { storageBackend: storageBackendLabel(backend), dumpId, path: filePath, sizeBytes, kind },
   });
 
-  const index = await readDumpIndex(dataRoot);
-  const entry = index[dumpId] ?? { ts: Date.now() };
-  entry.ts = Date.now();
-  entry[kind] = sizeBytes;
-  if (kind === 'client' && owner && !entry.owner) entry.owner = owner; // t/677 item 3: first uploader owns the dumpId
-  entry.topic ??= scope.topicId; // t/2164 K3b: the claim above already fixed it; this keeps the entry whole if the index was rewritten meanwhile
-  index[dumpId] = entry;
-  await pruneDumps(dataRoot, index); // prunes + persists the updated index
+  await updateDumpIndex(dataRoot, (index) => { // t/2319 item 2: the size, owner and topic go in against the CURRENT index
+    const entry = index[dumpId] ?? { ts: Date.now() };
+    entry.ts = Date.now();
+    entry[kind] = sizeBytes;
+    if (kind === 'client' && owner && !entry.owner) entry.owner = owner; // t/677 item 3: first uploader owns the dumpId
+    entry.topic ??= scope.topicId; // t/2164 K3b: the claim above already fixed it; this keeps the entry whole if the index was rewritten meanwhile
+    index[dumpId] = entry;
+  });
+  await pruneDumps(dataRoot); // retention, from a fresh read of the index
   return filePath;
 }
 
