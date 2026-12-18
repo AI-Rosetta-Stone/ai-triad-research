@@ -182,7 +182,7 @@ describe('readers and tools (t/2589, t/2592)', () => {
   });
 
   it('a reader id over the 128-character bound is refused, and a junk-prefixed one is refused (Quality, p/40#257)', () => {
-    expect(ok({ default: 'aa1', topics: [topic('aa1', { readers: [`github:${'a'.repeat(128)}`] })] })).toBe(true);
+    expect(parseSiteTopicListResult({ default: 'aa1', topics: [topic('aa1', { readers: [`github:${'a'.repeat(128)}`] })] }).ok).toBe(true);
     expect(codes({ default: 'aa1', topics: [topic('aa1', { readers: [`github:${'a'.repeat(129)}`] })] })).toEqual(['site_topics_invalid']);
     expect(codes({ default: 'aa1', topics: [topic('aa1', { readers: ['xgithub:12'] })] })).toEqual(['site_topics_invalid']);
   });
