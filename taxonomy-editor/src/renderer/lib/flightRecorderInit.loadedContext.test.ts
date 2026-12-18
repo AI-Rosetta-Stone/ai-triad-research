@@ -39,14 +39,19 @@ describe('buildLoadedTaxonomyContext (t/1970 S2a item 4)', () => {
     resetDocumentTopicForTests();
     bindDocumentTopic(createTopicContext(manifest, { packRoot: '<test>' }));
     record.mockClear();
-    expect(buildLoadedTaxonomyContext(state)).toEqual({ situations: 5 });
+    const out = buildLoadedTaxonomyContext(state);
+    expect(out).toMatchObject({ situations: 5 });
+    expect(String(out.error)).toContain('camp counts unavailable');
+    expect(Object.keys(out).filter(k => k !== 'situations' && k !== 'error')).toEqual([]);
     expect(record).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', component: 'flight-recorder' }));
   });
 
   it('an unbound topic is the same: situations counted, one WARN, no throw', () => {
     resetDocumentTopicForTests();
     record.mockClear();
-    expect(buildLoadedTaxonomyContext(state)).toEqual({ situations: 5 });
+    const out = buildLoadedTaxonomyContext(state);
+    expect(out).toMatchObject({ situations: 5 });
+    expect(String(out.error)).toContain('camp counts unavailable');
     expect(record).toHaveBeenCalledTimes(1);
   });
 });
