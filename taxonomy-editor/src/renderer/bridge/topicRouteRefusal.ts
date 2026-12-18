@@ -22,7 +22,7 @@ export function withTopicRefusal(status: number, err: ActionableError): Actionab
   try {
     const body = JSON.parse(err.problem.slice(at + 'HTTP 403: '.length)) as Record<string, unknown>;
     if (body.code !== TOPIC_ROUTE_UNAVAILABLE) return err;
-  } catch { /* not JSON: an ordinary 403, left as built */ return err; }
+  } catch { /* telemetry — silent by design: a 403 whose body is not JSON is an ordinary 403, left as built */ return err; }
   return new ActionableError({
     goal: err.goal,
     problem: 'This topic does not offer that part of the site.',
