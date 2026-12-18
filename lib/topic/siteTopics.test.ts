@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { ActionableError } from '../debate/errors.js';
-import { SITE_TOPICS_ERROR_CODES, parseSiteTopicList, parseSiteTopicListResult, siteTopicsById } from './siteTopics.js';
+import { SITE_TOPICS_ERROR_CODES, parseSiteTopicList, parseSiteTopicListResult, siteTopicsById, topicOffers } from './siteTopics.js';
 
 const topic = (id: string, extra: Record<string, unknown> = {}) => ({ id, dataRoot: `/data/${id}`, stateRoot: `/state/${id}`, ...extra });
 const list = (extra: Record<string, unknown> = {}) => ({ default: 'ai-policy', topics: [topic('ai-policy'), topic('energy-policy')], ...extra });
@@ -16,7 +16,7 @@ describe('parseSiteTopicList', () => {
     const full = { default: 'ai-policy', topics: [topic('ai-policy', { repo: 'AI-Rosetta-Stone/ai-triad-data', branch: 'main', installationId: '12345', anonymousReading: true }), topic('energy-policy')] };
     const r = parseSiteTopicListResult(full);
     expect(r.ok).toBe(true);
-    const withDefaults = { ...full, topics: [{ ...full.topics[0], derived: 'required' }, { ...full.topics[1], anonymousReading: false, derived: 'required' }] }; // absent anonymousReading and derived are filled in
+    const withDefaults = { ...full, topics: [{ ...full.topics[0], derived: 'required', readers: [], tools: [] }, { ...full.topics[1], anonymousReading: false, derived: 'required', readers: [], tools: [] }] }; // absent anonymousReading, derived, readers and tools are filled in
     expect(parseSiteTopicList(JSON.stringify(full))).toEqual(withDefaults);
     expect(parseSiteTopicList(list()).topics.map((t) => t.id)).toEqual(['ai-policy', 'energy-policy']);
   });
@@ -155,6 +155,46 @@ describe('parseSiteTopicList', () => {
 
   it('every code is used by some refusal above', () => {
     expect([...SITE_TOPICS_ERROR_CODES].sort()).toEqual(['site_topic_default_missing', 'site_topic_id_duplicate', 'site_topic_root_overlap', 'site_topics_invalid', 'site_topics_not_json']);
+  });
+});
+
+describe('readers and tools (t/2589, t/2592)', () => {
+  it('an absent readers is [], and an absent tools is [], applied by the parser, so no consumer picks its own default', () => {
+    const l = parseSiteTopicList(list());
+    expect(l.topics.map((t) => t.readers)).toEqual([[], []]);
+    expect(l.topics.map((t) => t.tools)).toEqual([[], []]);
+  });
+
+  it('a reader entry is trimmed and case-folded by the parser', () => {
+    const l = parseSiteTopicList({ default: 'aa1', topics: [topic('aa1', { readers: [' GitHub:123 ', 'AAD:ABC123-DEF456', 'google:99'] })] });
+    expect(l.topics[0].readers).toEqual(['github:123', 'aad:abc123-def456', 'google:99']);
+  });
+
+  it('a reader that is not idp-qualified is refused, and so is a readers that is not an array of strings', () => {
+    for (const bad of ['bare-name', 'github:', 'aad:nodouble', 'okta:x', 'github:1 2', '']) expect(codes({ default: 'aa1', topics: [topic('aa1', { readers: [bad] })] }), bad).toEqual(['site_topics_invalid']);
+    for (const bad of ['x', 3, null, [1], [{ id: 'github:1' }], [null]]) expect(codes({ default: 'aa1', topics: [topic('aa1', { readers: bad })] }), String(bad)).toEqual(['site_topics_invalid']);
+  });
+
+  it('a readers list of more than 64 entries is refused, 64 accepted', () => {
+    const many = (n: number) => ({ default: 'aa1', topics: [topic('aa1', { readers: Array.from({ length: n }, (_, i) => `github:${i}`) })] });
+    expect(parseSiteTopicListResult(many(64)).ok).toBe(true);
+    expect(codes(many(65))).toEqual(['site_topics_invalid']);
+  });
+
+  it('tools: the word all, or a list of tool ids; an unknown id, a duplicate and any other text are refused', () => {
+    expect(parseSiteTopicList({ default: 'aa1', topics: [topic('aa1', { tools: 'all' })] }).topics[0].tools).toBe('all');
+    expect(parseSiteTopicList({ default: 'aa1', topics: [topic('aa1', { tools: ['debate', 'vocabulary'] })] }).topics[0].tools).toEqual(['debate', 'vocabulary']);
+    expect(codes({ default: 'aa1', topics: [topic('aa1', { tools: ['not-a-tool'] })] })).toEqual(['site_topics_invalid']);
+    expect(codes({ default: 'aa1', topics: [topic('aa1', { tools: ['debate', 'debate'] })] })).toEqual(['site_topics_invalid']);
+    for (const bad of ['ALL', 'reading', 'all debate', ['reading'], '']) expect(codes({ default: 'aa1', topics: [topic('aa1', { tools: bad })] }), String(bad)).toEqual(['site_topics_invalid']);
+  });
+
+  it('the four pilot ids are tool ids, and topicOffers asks the same question the same way', () => {
+    expect(parseSiteTopicList({ default: 'aa1', topics: [topic('aa1', { tools: ['edge_browser', 'policy_dashboard', 'vocabulary', 'lineage'] })] }).topics[0].tools).toEqual(['edge_browser', 'policy_dashboard', 'vocabulary', 'lineage']);
+    expect(topicOffers({ tools: 'all' }, 'anything')).toBe(true);
+    expect(topicOffers({ tools: ['debate'] }, 'debate')).toBe(true);
+    expect(topicOffers({ tools: ['debate'] }, 'chat')).toBe(false);
+    expect(topicOffers({ tools: [] }, 'debate')).toBe(false);
   });
 });
 

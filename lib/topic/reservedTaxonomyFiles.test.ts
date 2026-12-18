@@ -60,7 +60,7 @@ describe('the list against the Python embedder\'s SKIP_FILES (scripts/embed_taxo
   /** Reserved and NOT in the embedder's list: the embedder never reads or writes them, so it has no reason to skip them. */
   const IN_LIST_ONLY = [
     'edge_discovery_log.json', 'entity_embeddings.json', 'synthetic', 'entities.json', 'entity_mentions.json', 'organizations.json', 'organization_edges.json',
-    'organization_stance_claims.json', 'source_index.json', 'similarity-cache.json', 'source_evidence_index.json', 'pov-tag-proposals.json', 'aggregated-cruxes.json', 'cc-to-sit-mapping.json',
+    'organization_stance_claims.json', 'source_index.json', 'sources-index.json', 'similarity-cache.json', 'source_evidence_index.json', 'pov-tag-proposals.json', 'aggregated-cruxes.json', 'cc-to-sit-mapping.json',
   ];
 
   it('the embedder\'s SKIP_FILES was found', () => { expect(skip.length).toBeGreaterThanOrEqual(7); });
