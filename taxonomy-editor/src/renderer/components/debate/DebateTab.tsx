@@ -48,8 +48,8 @@ import { loadDocument } from '../../utils/loadDocument';
 import { HomeExampleBar } from './HomeExampleBar';
 import './DebateTab.css';
 import { absolutePageAddress } from '../../lib/siteAddress';
+import { stripRestorePoint } from '@lib/debate/restorePoint'; // t/2473
 import { isCommunityDebate, isAlreadyCommunityError, ALREADY_COMMUNITY_MESSAGE } from '../../lib/isCommunityDebate'; // t/2467
-
 /** t/4563 starter-chip prefill; t/831 adds the source debate's audience for 'Debate this question'. */
 type DebatePrefill = { topic: string; povers?: readonly SpeakerId[]; audience?: DebateAudience; sourceType?: 'document' | 'url' };
 
@@ -411,7 +411,7 @@ export function DebateTab() {
   // Per-row share (My tab) — loads full session, then submits to community.
   const handleRowShare = useCallback(async (session: SessionRowData): Promise<void> => {
     const full = await api.loadDebateSession(session.id);
-    await api.submitToCommunity('debate', full);
+    await api.submitToCommunity('debate', stripRestorePoint(full as object)); // t/2473
   }, []);
 
   // Per-row export for community debates.
@@ -961,7 +961,7 @@ function DebateDetailSummary({
   const handleShare = useCallback(async () => {
     try {
       setShareStatus('Submitting...');
-      const { submissionId } = await api.submitToCommunity('debate', debate);
+      const { submissionId } = await api.submitToCommunity('debate', stripRestorePoint(debate)); // t/2473
       setShareStatus(`Shared! (${submissionId.slice(0, 8)})`);
       setTimeout(() => setShareStatus(null), 4000);
     } catch (err: unknown) {

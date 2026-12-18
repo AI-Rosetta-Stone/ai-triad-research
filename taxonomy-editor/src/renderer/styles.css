@@ -71,7 +71,7 @@
   --accent-bg: #E8F0FE;
   --accent-text: #1A56DB;
   --accent-rgb: 59,130,246; /* MUST equal --focus-ring RGB — for rgba(var(--accent-rgb),α) accent tints */
-  --color-moderator: #8B5CF6;
+  --color-moderator: #7C3AED;
   /* t/2569 error family — Design-blessed (t/2569#6); final class-(b) batch → baseline zero */
   --error-color: var(--danger); /* generic error red — alias, single source like --error */
   --error-text: #B42318; /* foreground; AA on --bg-primary (paired w/ --success-text) AND on --error-bg */

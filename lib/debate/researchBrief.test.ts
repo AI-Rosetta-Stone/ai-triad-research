@@ -61,11 +61,43 @@ describe('the brief text', () => {
     const { text } = brief();
     expect(text.split('ccelerationist side weakens').length - 1).toBe(1);
     expect(text.split('afetyist side weakens').length - 1).toBe(1);
-    expect(text).toContain("The debate's own framing of what each answer would mean for the positions:");
-    expect(text).toContain('These describe which position gains or loses, not what the evidence would show.');
+    expect(text).toContain("The debate's own framing of what each answer would mean for the positions, given as context only:");
+    expect(text).toContain('These describe which position gains or loses, not what the evidence would show, so do not weigh them.');
     expect(text).toContain('define ONE measurable test for yes and ONE for no');
     expect(text).not.toContain('What counts as an answer');
     expect(text).not.toContain('summarised this as');
+  });
+
+  // v1.4 (t/2561, CL's exact strings, analyses/t2440/research-brief-template-v1.4-draft.md section 3): fixed text only.
+  it('v1.4: asks for operational definitions and a time framing before any search', () => {
+    const { text } = brief();
+    expect(text).toContain('Then, before any search, write operational definitions of the key terms in the question: what would count as an instance of the phenomenon and what would not.');
+    expect(text).toContain('Say whether you are treating the question as a historical claim, a present-tense claim or a forward-looking prediction.');
+  });
+
+  it('v1.4: the empirical implication of yes and no is asked for without naming a camp, and each test carries its six parts', () => {
+    const { text } = brief();
+    expect(text).toContain('State the empirical implication of a yes and of a no without naming any camp.');
+    expect(text).toContain('Each test gives: the outcome metric; the comparison or counterfactual; a decision rule fixed in advance (a threshold or a criterion); the time window; and whether data that already exists could settle it.');
+    expect(text).toContain('If only analogous evidence is available, mark the test analogical and list the main disanalogies.');
+  });
+
+  it('v1.4: AI primary sources, a dated leaderboard and a direct/analogous/theoretical label per source', () => {
+    const { text } = brief();
+    expect(text).toContain('model cards, technical reports with reproducible evaluations, dated leaderboard snapshots (give the date) and official regulatory or legislative texts also count as primary.');
+    expect(text).toContain('whether it is direct, analogous or theoretical evidence for the question as you framed it.');
+    expect(text).toContain('a press release, a company announcement, a blog or an advocacy paper.');
+  });
+
+  it('v1.4: the output has a scope line (1b) and a guarded not-tractable verdict', () => {
+    const { text } = brief();
+    expect(text).toContain('(1b) the scope, definitions and time framing you used, in 2 to 4 sentences;');
+    expect(text).toContain("(use 'cannot tell: not yet empirically tractable' only when the question is purely about the future, no relevant analogy exists, and no type of source (a study, dataset, pilot, working prototype or legal text) could settle it; then say which analogies and source types you searched for and why none applies)");
+  });
+
+  it('v1.4: the instructions to the researcher name no camp (camps appear only in the camps line and the quoted fields)', () => {
+    const { text } = brief({ speakers: undefined, if_yes: 'Costs rise.', if_no: 'Costs stay flat.', resolution_status: 'undecided' });
+    expect(text).not.toMatch(/accelerationist|safetyist|skeptic/i);
   });
 
   it('tells an either/or question to be restated as yes/no for the first option (v1.2)', () => {
@@ -99,10 +131,19 @@ describe('the brief text', () => {
     expect(text).not.toContain('user');
   });
 
-  it('is 600 words or fewer for a typical crux with every optional part, and reports its word count', () => {
+  it('is 760 words or fewer for a typical crux with every optional part, and reports its word count (v1.4; v1.3 was 600)', () => {
     const r = brief({ resolution_status: 'irreducible', resolution_evidence: 'The two camps rely on different audits.' });
     expect(r.words).toBe(r.text.replace(/\s+/g, ' ').trim().split(' ').length);
-    expect(r.words).toBeLessThanOrEqual(600);
+    expect(r.words).toBeLessThanOrEqual(760);
+  });
+});
+
+describe('worst-case length (v1.4.1, t/2562)', () => {
+  it('every optional part at the 60-word cap, three camps: 820 words or fewer (CL\'s worst-case bar)', () => {
+    const f = `${Array.from({ length: 59 }, (_, i) => `w${i}`).join(' ')}.`;
+    const r = buildResearchBrief(crux({ question: f, if_yes: f, if_no: f, resolution_status: 'irreducible', resolution_evidence: f, speakers: ['accelerationist', 'safetyist', 'skeptic'] }));
+    if (r.kind !== 'brief') throw new Error('expected a brief');
+    expect(r.words).toBeLessThanOrEqual(820);
   });
 });
 

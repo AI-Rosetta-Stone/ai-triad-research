@@ -4,9 +4,10 @@
     "scan": [
       "src/renderer"
     ],
-    "total": 140,
-    "files": 78
+    "total": 141,
+    "files": 79
   },
+  "src/renderer/bridge/printHtmlInHiddenFrame.ts": 1,
   "src/renderer/bridge/web-bridge.ts": 2,
   "src/renderer/components/PublicOpEdView.tsx": 1,
   "src/renderer/components/RosettaStoneTab.tsx": 1,

@@ -6,7 +6,7 @@
 - [ ] Verify GitHub App credentials work: `curl .../health` shows `github.rateLimit.remaining > 0`
 - [ ] Check for unsynced changes: `curl .../api/sync/status` → `unsynced_count` should be 0
 - [ ] Notify users to create PRs for any pending work
-- [ ] Verify baked fallback data is fresh: check `snapshot-meta.json` generation date in container image
+- [x] ~~Verify baked fallback data is fresh~~ — dropped: the image's `fallback-data/` snapshot is not read by any code, so its age protects nothing (t/2547#2). If GitHub is unreachable at start, a cold replica serves no topic data; see `github-outage.md`
 - [ ] Run rollback rehearsal in staging (see below)
 
 ## Rollback Rehearsal (Staging)

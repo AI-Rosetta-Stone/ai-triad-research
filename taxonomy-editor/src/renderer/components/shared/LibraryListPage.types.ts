@@ -142,9 +142,9 @@ export interface LibraryListPageConfig<TMy extends { id: string }, TCommunity ex
    *  per-page, even though only Op-Eds hits the web-address branch today. */
   getTitle: (row: TMy | TCommunity, variant: LibraryVariant) => string;
   /** t/2534: the title cell's tooltip, for a page whose row title is a short form of something longer (Chats: the short title, the full topic on hover). Default: `getTitle`. */
-  /** t/2492#2 (Design): clamp the title cell to ONE line instead of the shared two, so the row height does not change when a short title arrives. Opt-in; the default is the 2-line clamp. */
-  titleOneLine?: boolean;
   getTitleTooltip?: (row: TMy | TCommunity, variant: LibraryVariant) => string;
+  /** t/2492#2 (Design): clamp the title cell to ONE line instead of the shared two (two on a phone), so the row height does not change when a short title arrives. Opt-in; the default is the 2-line clamp. */
+  titleOneLine?: boolean;
   /** Default: `/^https?:\/\//i.test(title)`. Override only if a page's "title" needs different
    *  web-address detection than the default regex. */
   isWebAddressTitle?: (row: TMy | TCommunity, variant: LibraryVariant) => boolean;

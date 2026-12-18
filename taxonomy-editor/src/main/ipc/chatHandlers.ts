@@ -13,7 +13,30 @@ import {
   deleteChatSession,
 } from '../chatIO.js';
 import { chatToMarkdown, chatToText, chatToPrintHtml, chatToJson, chatExportFilename, type ChatExportEntry, type ChatExportOptions } from '../../../../lib/chat/chatExportFormatters.js';
+import { chatPrintToPdfOptions } from '../chatPdfFooter.js';
+import { createNodeTitleLookup } from '../chatNodeTitles.js';
+import { readTaxonomyFileFor } from '../fileIO.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
+import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { trustedHandle } from './trustedHandle.js';
+
+let warnedNoBaseUrl = false;
+
+/**
+ * The options chatToPrintHtml gets in the desktop PDF (t/2488, TL p/112#286): the renderer's `communityServerUrl` arrives as `options.baseUrl` and is passed on as
+ * it is (the lib refuses anything that is not http(s)); main reads no config and has no constant. With none, refs stay plain titles and one WARN is recorded per
+ * run of the app. `nodeTitle` is built here from the active taxonomy, since a function cannot cross IPC.
+ */
+export function chatPrintOptions(options: ChatExportOptions): ChatExportOptions {
+  const baseUrl = typeof options?.baseUrl === 'string' && options.baseUrl.trim() !== '' ? options.baseUrl.trim() : undefined;
+  if (!baseUrl && !warnedNoBaseUrl) {
+    warnedNoBaseUrl = true;
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'chat-export', level: 'warn', message: 'Chat PDF: no communityServerUrl was given, so taxonomy references are plain text, not links' });
+  }
+  const { baseUrl: _ignored, nodeTitle: _fn, ...rest } = options;
+  const campKeys = BUILTIN_AI_CONTEXT.camps.map(c => c.key);
+  return { ...rest, ...(baseUrl ? { baseUrl } : {}), nodeTitle: createNodeTitleLookup(campKeys, (key) => readTaxonomyFileFor(BUILTIN_AI_CONTEXT, key)) };
+}
 
 export function registerChatHandlers(): void {
   trustedHandle('list-chat-sessions', () => {
@@ -75,9 +98,9 @@ export function registerChatHandlers(): void {
         // Print-to-PDF via an offscreen window, mirroring debateToPdf.
         const pdfWindow = new BrowserWindow({ show: false, width: 800, height: 600, webPreferences: { offscreen: true } });
         try {
-          const html = chatToPrintHtml(entries, options);
+          const html = chatToPrintHtml(entries, chatPrintOptions(options));
           await pdfWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
-          const pdfBuffer = await pdfWindow.webContents.printToPDF({ printBackground: true, preferCSSPageSize: true });
+          const pdfBuffer = await pdfWindow.webContents.printToPDF(chatPrintToPdfOptions(options?.title));
           fs.writeFileSync(filePath, pdfBuffer);
         } finally {
           pdfWindow.destroy();

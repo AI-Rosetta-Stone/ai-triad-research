@@ -6,16 +6,42 @@
 
 import { useState } from 'react';
 import { useCommunityStore } from '../../hooks/useCommunityStore';
+import { useDebateStore } from '../../hooks/useDebateStore';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { useUserProfile } from '../../hooks/useAuthStatus';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { CommunityShareBanner } from '../shared/CommunityShareBanner';
+import { stripRestorePoint } from '@lib/debate/restorePoint';
 import { isCommunityDebate } from '../../lib/isCommunityDebate';
 
 type ShareState = 'idle' | 'sharing' | 'success' | 'error';
 
 function isElectronLike(): boolean {
   return typeof window !== 'undefined' && 'electronAPI' in window;
+}
+
+/** t/2504: the server refuses a re-share with 409 (`already-community-item` or `already-submitted`, duplicateSubmission.ts). The web bridge
+ *  keeps the status as `httpStatus` and the body in `problem`; the desktop IPC keeps only the message text, so the codes and the server's
+ *  wording are matched too. */
+export function isAlreadyPublishedError(err: unknown): boolean {
+  const e = err as { httpStatus?: number; message?: unknown; problem?: unknown } | null;
+  const text = `${String(e?.problem ?? '')} ${String(e?.message ?? '')}`;
+  if (/already[-_ ](community[-_ ]item|submitted|published)|already a community item|already has a pending or approved/i.test(text)) return true;
+  return e?.httpStatus === 409 && /communit|submission/i.test(text);
+}
+
+/** After a 409 the My-row and the location bar still offer Share until the list is re-read: reload the debate list and the community list. */
+function refreshAfterAlreadyPublished(debateId: string): void {
+  const reload = (what: string, run: () => Promise<void>) => {
+    run().catch((err: unknown) => {
+      getGlobalRecorder()?.record({
+        type: 'system.error', component: 'debate-workspace', level: 'warn', message: `Could not refresh ${what} after already-published (${debateId})`,
+        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+      });
+    });
+  };
+  reload('the debate list', () => useDebateStore.getState().loadSessions());
+  reload('the community list', () => useCommunityStore.getState().fetchDebates());
 }
 
 export interface ShareController {
@@ -37,7 +63,7 @@ export function useShareToCommunity(debate: { id: string; topic: string; transcr
     setState('sharing');
     setError(null);
     try {
-      const submissionId = await submitItem('debate', debate);
+      const submissionId = await submitItem('debate', stripRestorePoint(debate)); // t/2473: the restore point holds deleted content and is never submitted
       setState('success');
       getGlobalRecorder()?.record({
         type: 'lifecycle', component: 'debate-workspace', level: 'info', message: 'community.submit.ok',
@@ -48,6 +74,7 @@ export function useShareToCommunity(debate: { id: string; topic: string; transcr
         type: 'system.error', component: 'debate-workspace', level: 'error', message: 'Failed to submit debate to community',
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
+      if (isAlreadyPublishedError(err)) refreshAfterAlreadyPublished(debate.id);
       const raw = (err as Error).message;
       const reason = raw.replace(/^(Error:\s*)+/i, '').replace(/^Error invoking remote method '[^']+': /i, '');
       setError(reason || 'Unknown error');

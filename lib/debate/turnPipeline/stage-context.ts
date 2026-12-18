@@ -29,6 +29,8 @@ export interface StageRun {
   totalStages: number;
   /** The next progress step number. Called only inside `onProgress?.(...)`, so the step advances only when progress is reported. */
   nextStep: () => number;
+  /** The current progress step, without advancing it (a sub-step such as a micro-fix reports under its stage's step). */
+  currentStep: () => number;
   /** Written: each stage appends one diagnostic per attempt. */
   stageDiags: StageDiagnostics[];
 }

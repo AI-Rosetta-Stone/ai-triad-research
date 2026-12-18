@@ -47,6 +47,10 @@ describe("the 'You' chip (t/2498)", () => {
     expect(rule).not.toContain('--text-secondary');
   });
 
+  it("the User glyph in both 'You' chips is hidden from assistive tech, so a screen reader says 'You' once (t/2519 pin)", () => {
+    expect(dialogTsx.match(/ndd-debater-chip--user[^\n]*<span className="ndd-debater-chip-icon" aria-hidden="true"><User size=\{12\} \/><\/span>You/g)).toHaveLength(2);
+  });
+
   it("both 'You' chips use the User glyph, not the emoji", () => {
     expect(dialogTsx).not.toContain('\u{1F464}');
     expect(dialogTsx.match(/ndd-debater-chip--user[^\n]*<User size=\{12\} \/>/g)).toHaveLength(2);

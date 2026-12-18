@@ -177,10 +177,10 @@ describe('SpeakerIdentity — filled-badge contrast override (t/2263)', () => {
 // t/2462: a transcript ENTRY's speaker. A system entry says its debate role (Design's table), never "System".
 describe('resolveEntrySpeaker (t/2462)', () => {
   it.each([
-    ['system', 'statement', 'Moderator', 'var(--color-moderator, #8b5cf6)'],
-    ['system', 'opening', 'Moderator', 'var(--color-moderator, #8b5cf6)'],
-    ['system', 'probing', 'Moderator', 'var(--color-moderator, #8b5cf6)'],
-    ['moderator', 'question', 'Moderator', 'var(--color-moderator, #8b5cf6)'],
+    ['system', 'statement', 'Moderator', 'var(--color-moderator, #7c3aed)'],
+    ['system', 'opening', 'Moderator', 'var(--color-moderator, #7c3aed)'],
+    ['system', 'probing', 'Moderator', 'var(--color-moderator, #7c3aed)'],
+    ['moderator', 'question', 'Moderator', 'var(--color-moderator, #7c3aed)'],
     ['system', 'concluding', 'Rapporteur', 'var(--text-secondary)'],
     ['system', 'synthesis', 'Rapporteur', 'var(--text-secondary)'],
     ['system', 'fact-check', 'Fact-checker', 'var(--text-secondary)'],

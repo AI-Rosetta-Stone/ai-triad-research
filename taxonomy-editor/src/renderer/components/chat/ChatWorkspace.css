@@ -1027,6 +1027,19 @@
   background: var(--bg-hover);
 }
 
+/* t/2487: the web PDF's print-dialog hint. Wraps inside the menu (never wider than the viewport allows), muted, not interactive. */
+.chat-export-menu-help {
+  margin: 0;
+  padding: var(--sp-1) var(--sp-3) var(--sp-2);
+  width: 240px;
+  max-width: calc(100vw - 2 * var(--sp-4));
+  box-sizing: border-box;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  white-space: normal;
+}
+
 /* ── Camp speaker colors ─────────────────────────────── */
 
 .camp-speaker-acc { color: var(--color-acc); }

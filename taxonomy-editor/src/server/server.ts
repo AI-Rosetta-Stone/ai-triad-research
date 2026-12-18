@@ -109,6 +109,7 @@ import { createBootEmbeddingsReadiness, runBootEmbeddingsProbe, topicCanaryIds }
 import { validateTopicDataRoot } from './storage/dataRootValidator.js'; // t/2300 slice 1 (ServerStorage)
 import { createHostedLeadImageTrigger } from './leadImageTriggerHosted.js';
 import { createTopicReadiness, topicIsReadyForRequest, refuseTopicUnavailable } from './topicReadiness.js'; // t/2163 D2
+import { createTopicReadinessReporter } from './topicReadinessReporter.js'; // t/2437
 import { getDataRootReadyState } from './routes/dataRootReadiness.js';
 import { parseTopicPrefix, topicIdForRequest, UNKNOWN_TOPIC_BODY } from './topicPrefix.js'; // t/2160 F2
 import { loadRoleRecordsAtBoot } from './roleRecords.js'; // t/2174 R1: role records name their topic; loaded once, compared with the env lists, read by nothing yet
@@ -416,6 +417,8 @@ const topicReadiness = createTopicReadiness({
   defaultId: topicRegistry.defaultId,
   readDefault: () => getDataRootReadyState(),
 });
+// t/2437: the per-topic readiness reporter (topic_state every 60 s, topic_unready and topic_recovered edges) for DeployAzure's topic-availability alert (t/2419). It reports non-default topics only and never feeds /readyz or the warm-gate; with one topic it writes nothing.
+if (topicRegistry.list.topics.length > 1) createTopicReadinessReporter({ registry: topicReadiness, log: { warn: (f, m) => log.server.warn(f, m), info: (f, m) => log.server.info(f, m) } }).start();
 
 const bootEmbeddings = createBootEmbeddingsReadiness({ absentIsReady: topicRegistry.forTopic(topicRegistry.defaultId).derived === 'optional' }); // t/2163 D2c part 2 + t/2357: stays 'unset' for a derived list; only an entry marked optional makes an absent file ready
 let markEmbeddingsPrewarmSettled: () => void = () => undefined; // the probe waits for the process-wide prewarm so the two parses of a large file never overlap

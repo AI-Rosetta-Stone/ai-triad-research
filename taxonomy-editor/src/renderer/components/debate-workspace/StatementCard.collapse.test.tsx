@@ -349,6 +349,7 @@ describe('every card header starts with its statement label (t/1678)', () => {
     const { container } = render(<ProbingCard entry={probe} statementId="S1" />);
     const who = container.querySelector('.debate-statement-speaker');
     expect(who?.textContent).toBe('Moderator');
+    expect((who as HTMLElement).getAttribute('style')).toContain('--color-moderator'); // t/2552: the moderator colour
     expect(container.textContent).not.toMatch(/Facilitator|System/);
   });
 

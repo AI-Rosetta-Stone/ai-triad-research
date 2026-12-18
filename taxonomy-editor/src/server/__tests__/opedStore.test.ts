@@ -158,6 +158,38 @@ describe('partial-set (t/2572)', () => {
   });
 });
 
+// t/2545 (t/2494): the list summary carries the short title fields and the first complete member's headline; the stored set keeps the trio; an old set's summary is unchanged.
+describe('short title fields on the summary (t/2545)', () => {
+  it('a set with short_title, title_provenance and title_model: the summary carries them plus the first COMPLETE member headline, and the stored set keeps them', async () => {
+    const set = makeSet('set-t1', {
+      short_title: 'Short form', title_provenance: 'ai-drafted', title_model: 'gemini-2.5-flash-lite',
+      opeds: [
+        { pov: 'accelerationist', status: 'failed', headline: 'FAILED HEADLINE', subtitle: '', body: '', wordCount: 0, grounding: [] },
+        { pov: 'safetyist', status: 'complete', headline: 'The real headline', subtitle: 'S', body: 'B', wordCount: 700, grounding: [] },
+        { pov: 'skeptic', status: 'complete', headline: 'Second complete', subtitle: 'S', body: 'B', wordCount: 700, grounding: [] },
+      ],
+    });
+    await finalizeOpedSet(set);
+    const entry = (await listOpedSets()).find(e => e.set_id === 'set-t1')!;
+    expect(entry).toMatchObject({ short_title: 'Short form', title_provenance: 'ai-drafted', title_model: 'gemini-2.5-flash-lite', headline: 'The real headline' });
+    expect(await loadOpedSet('set-t1')).toMatchObject({ short_title: 'Short form', title_provenance: 'ai-drafted', title_model: 'gemini-2.5-flash-lite' });
+  });
+  it('an old set (no title fields) gets a summary with only the headline added: no short_title, provenance or model keys', async () => {
+    await finalizeOpedSet(makeSet('set-old2'));
+    const entry = (await listOpedSets()).find(e => e.set_id === 'set-old2')!;
+    expect(Object.keys(entry)).not.toContain('short_title');
+    expect(Object.keys(entry)).not.toContain('title_provenance');
+    expect(Object.keys(entry)).not.toContain('title_model');
+    expect(entry.headline).toBe('H1');
+  });
+  it('no complete member with a headline: no headline key; an empty short_title is left out', async () => {
+    await finalizeOpedSet(makeSet('set-none', { short_title: '  ', opeds: [{ pov: 'safetyist', status: 'failed', headline: 'x', subtitle: '', body: '', wordCount: 0, grounding: [] }] }));
+    const entry = (await listOpedSets()).find(e => e.set_id === 'set-none')!;
+    expect(Object.keys(entry)).not.toContain('headline');
+    expect(Object.keys(entry)).not.toContain('short_title');
+  });
+});
+
 // ── 3. List does not load individual docs ─────────────────────────────────────
 
 describe('list without full-doc load (t/2572)', () => {

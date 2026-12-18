@@ -3,7 +3,7 @@
 
 // t/2342 (Comp-Linguist p/183#230): the relation each move declares, pinned row by row; invalid refs are dropped with a WARN, never guessed.
 import { describe, it, expect, vi } from 'vitest';
-import { MOVE_RELATION_MAP, deriveStatementRelations } from './moveRelations.js';
+import { MOVE_RELATION_MAP, deriveStatementRelations, relationsWithOneWarn } from './moveRelations.js';
 import { MOVE_EDGE_MAP } from './helpers.js';
 import { assemblePipelineResult } from './turnPipeline/assemble.js';
 import type { TurnPipelineResult } from './types.js';
@@ -75,5 +75,23 @@ describe('assemblePipelineResult carries the relations', () => {
 describe('move names are resolved first', () => {
   it("a bare 'concede' is the canonical CONCEDE AND PIVOT, so it adopts and declares a new point", () => {
     expect(deriveStatementRelations([move('concede', 'AN-1', 'Grants it.')], REFS)?.map(r => r.relation)).toEqual(['adopt', 'new']);
+  });
+});
+
+describe('relationsWithOneWarn (t/2436)', () => {
+  it('derives the same relations as deriveStatementRelations', () => {
+    const moves = [move('EXTEND'), move('UNDERCUT', 'AN-2')];
+    expect(relationsWithOneWarn(moves, REFS, vi.fn())).toEqual(deriveStatementRelations(moves, REFS));
+  });
+  it('logs nothing when nothing is dropped, one line for one drop, and ONE line for several drops', () => {
+    const log = vi.fn();
+    relationsWithOneWarn([move('EXTEND')], REFS, log);
+    expect(log).not.toHaveBeenCalled();
+    relationsWithOneWarn([move('EXTEND', 'AN-99')], REFS, log);
+    expect(log).toHaveBeenCalledTimes(1);
+    const many = vi.fn();
+    relationsWithOneWarn([move('EXTEND', 'AN-91'), move('UNDERCUT', 'AN-92'), move('CONCEDE', '')], REFS, many);
+    expect(many).toHaveBeenCalledTimes(1);
+    expect(String(many.mock.calls[0][0])).toContain('and 2 more relations dropped on this statement');
   });
 });

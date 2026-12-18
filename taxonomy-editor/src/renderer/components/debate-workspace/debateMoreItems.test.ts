@@ -83,3 +83,15 @@ describe('buildMoreItems — Export and Share (t/1316)', () => {
     expect(onSelect).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('Restore original (t/2472)', () => {
+  const restore = { label: 'Restore original', reason: 'Before the first delete, Dec 17, 10:42 AM', onSelect: vi.fn() };
+  it('is absent without a restore point and present, with its muted line, with one', () => {
+    expect(keys(base())).not.toContain('restore-original');
+    const item = buildMoreItems(base({ restoreOriginal: restore })).find(x => x.key === 'restore-original')!;
+    expect(item.label).toBe('Restore original');
+    expect(item.reason).toBe(restore.reason);
+    item.onSelect();
+    expect(restore.onSelect).toHaveBeenCalledTimes(1);
+  });
+});

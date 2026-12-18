@@ -15,5 +15,5 @@ export function isCommunityDebate(debate: object | null | undefined): boolean {
 /** The server's two codes for a refused re-share (`already-community-item` from the submit path, `already_published` from t/2469); both read the same. */
 export const ALREADY_COMMUNITY_MESSAGE = 'This debate is already in the community.';
 export function isAlreadyCommunityError(err: unknown): boolean {
-  return /already[-_](?:community[-_]item|published)/i.test(String((err as { message?: unknown } | null)?.message ?? err));
+  return /already[-_ ](?:community[-_ ]item|published|submitted)/i.test(String((err as { message?: unknown } | null)?.message ?? err));
 }

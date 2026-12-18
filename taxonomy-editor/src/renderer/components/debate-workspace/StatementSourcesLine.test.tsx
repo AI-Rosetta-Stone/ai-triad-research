@@ -12,7 +12,7 @@ vi.mock('../../hooks/useDebateStore', () => ({
   useDebateStore: (selector: (s: Record<string, unknown>) => unknown) => selector({ activeDebate: state.debate }),
 }));
 const openExternal = vi.hoisted(() => vi.fn());
-vi.mock('@bridge', () => ({ api: { openExternal } }));
+vi.mock('@bridge', () => ({ api: { openExternal, getSourceCard: vi.fn(() => Promise.resolve({ available: false })) } }));
 
 import { StatementSourcesLine } from './StatementSourcesLine';
 
