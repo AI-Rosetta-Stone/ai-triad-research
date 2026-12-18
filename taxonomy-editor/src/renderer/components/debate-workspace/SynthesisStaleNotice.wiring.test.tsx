@@ -83,12 +83,12 @@ describe('Go to fact checks, busy and focus', () => {
     render(<SynthesisTop top={top} debateId="d1" findQuery="" findCurrentIndex={0} debate={debate()} />);
     expect((screen.getByRole('button', { name: 'Regenerate synthesis' }) as HTMLButtonElement).disabled).toBe(true);
   });
-  it('after a successful regenerate focus moves to the Conclusions heading (the first of the Report)', async () => {
+  it('after a successful regenerate focus moves to the At a glance heading (the first of the Report)', async () => {
     mockStore.activeDebate = debate();
     mockStore.requestSynthesis = vi.fn(async () => { mockStore.activeDebate = debate(0); });
     render(<SynthesisTop top={top} debateId="d1" findQuery="" findCurrentIndex={0} debate={debate()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Regenerate synthesis' }));
     await waitFor(() => expect(document.activeElement?.tagName).toBe('H3'));
-    expect(document.activeElement?.textContent).toBe('Conclusions');
+    expect(document.activeElement?.textContent).toBe('At a glance');
   });
 });

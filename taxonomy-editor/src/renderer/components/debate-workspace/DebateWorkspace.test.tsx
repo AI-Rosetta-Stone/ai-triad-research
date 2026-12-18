@@ -617,7 +617,7 @@ describe('the page follows the view: Report when a synthesis exists, else Brief 
     mockStore.activeDebate = makeDebate({ transcript: [entry('o1', 'opening'), entry('d1', 'statement'), entry('c1', 'concluding', { metadata: { synthesis } })] });
     render(<DebateWorkspace />);
     expect(activeView()).toContain('Report');
-    expect(outlineLabels()[0]).toBe('Conclusions');
+    expect(outlineLabels()[0]).toBe('At a glance');
     expect(screen.queryByTestId('statement-d1')).toBeNull(); // the Report shows no statements
   });
 

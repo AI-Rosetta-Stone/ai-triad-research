@@ -203,32 +203,6 @@ function Capped<T>({ items, render, listClass, showAll, showMore, tag = 'ul', on
 }
 
 /** t/1816 (docs/ux/debate-dispute-tiles.md): one card per dispute, a camp-coloured header and the whole question below. No tooltip, no link, no tab stop. */
-function OutcomeStrip({ strip }: { strip: NonNullable<SynthesisView['strip']> }) {
-  const ctx = useContext(DisputeLinksContext);
-  const headingId = useId();
-  const verdictText = (s: StripSegment): string => (s.outcome === 'camp' && s.camp ? `${s.camp.label} stronger` : s.noVerdict ? 'no verdict' : 'unresolved');
-  const card = (s: StripSegment) => (
-    <li key={s.n} className={`syn-tile ${s.outcome === 'camp' && s.camp ? `syn-tile-camp ${campClass(s.camp.id)}` : 'syn-tile-unresolved'}`} data-no-verdict={s.noVerdict || undefined}>
-      <div className="syn-tile-head">{`Dispute ${s.n}`}<span className="sr-only">, {verdictText(s)}</span></div>
-      {/* t/1823: the tile's question is visible prose: its terms are marked and a find counts it (key `tile.D1`, synthesisFind). */}
-      <p className="syn-tile-body"><Hl k={`tile.${s.n}`} text={ctx?.points.get(s.n) ?? ''} /></p>
-    </li>
-  );
-  const dot = (l: StripLegendItem) => (
-    <li key={l.key} className="syn-legend-item">
-      <span className={`syn-legend-swatch ${l.key === 'unresolved' || l.key === 'none' ? 'syn-seg-unresolved' : `syn-seg-camp ${campClass(l.key)}`}`} aria-hidden="true" />
-      <CampText text={l.label} /> <strong>{l.count}</strong>
-    </li>
-  );
-  return (
-    <div className="syn-strip">
-      <h4 id={headingId} className="syn-strip-heading">{strip.heading}</h4>
-      <ol className="syn-tiles" aria-labelledby={headingId}>{strip.segments.map(card)}</ol>
-      {!strip.pending && <ul className="syn-legend">{strip.legend.map(dot)}</ul>}
-    </div>
-  );
-}
-
 /** t/1679, t/1806: the verdict chip of a row's header, when the row is not showing the verdict on the winning badge. The type chip and its qualifier are gone: the D line's sentence carries them. */
 function DisputeHeaderChips({ d, chipInHeader }: { d: DisputeCardView; chipInHeader: boolean }) {
   const v = d.verdict;
@@ -367,41 +341,70 @@ function SectionHead({ id, sectionKey, text, intro }: { id: string; sectionKey: 
   );
 }
 
-/** t/1813 (human request): the open card shows the whole bottom line, with no Read more. */
-function BottomLineText({ view, collapsed }: { view: SynthesisView; collapsed: boolean }) {
+/** t/2596 (docs/ux/debate-report-calmer.md §3): the conclusions text, clamped to 3 lines, with `Read the full conclusions` / `Show less`. No clamp and no button when the text fits.
+ *  A find opens it in full, so a counted match is on screen. */
+function GlanceText({ view }: { view: SynthesisView }) {
   const bl = view.bottomLine;
+  const [expanded, setExpanded] = useState(false);
+  const [overflows, setOverflows] = useState(false);
+  const ref = useRef<HTMLParagraphElement>(null);
+  const textId = useId();
+  const findOpen = useFindOpen();
+  const shown = expanded || findOpen;
+  useEffect(() => {
+    const measure = () => { const el = ref.current; if (el && !shown) setOverflows(el.scrollHeight > el.clientHeight + 1); };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [shown, bl.paragraph, bl.more]);
   if (!bl.paragraph) return null;
   return (
-    <p className="syn-bottom">
-      <Hl k="bl" text={bl.paragraph} />
-      {!collapsed && bl.more && <> <Hl k="blmore" text={bl.more} /></>}
-    </p>
+    <>
+      <p id={textId} ref={ref} className={`syn-bottom syn-glance-text${shown ? '' : ' syn-glance-clamped'}`}>
+        <Hl k="bl" text={bl.paragraph} />
+        {bl.more && <> <Hl k="blmore" text={bl.more} /></>}
+      </p>
+      {(overflows || expanded) && !findOpen && (
+        <button type="button" className="syn-glance-more" aria-expanded={expanded} aria-controls={textId} onClick={() => setExpanded(e => !e)}>
+          {expanded ? 'Show less' : 'Read the full conclusions'}
+        </button>
+      )}
+    </>
   );
 }
 
-function BottomLineCard({ view, collapsed }: { view: SynthesisView; collapsed: boolean }) {
+/** The one tally strip: `Stronger case, by dispute:` and the four counts. Each swatch has the written name beside it; the Unresolved swatch is dashed. */
+function GlanceTally({ strip }: { strip: NonNullable<SynthesisView['strip']> }) {
+  if (strip.pending) return null;
+  return (
+    <div className="syn-tally">
+      <span className="syn-tally-label">Stronger case, by dispute:</span>
+      <ul className="syn-legend">
+        {strip.legend.map(l => (
+          <li key={l.key} className="syn-legend-item">
+            <span className={`syn-legend-swatch ${l.key === 'unresolved' || l.key === 'none' ? 'syn-seg-unresolved' : `syn-seg-camp ${campClass(l.key)}`}`} aria-hidden="true" />
+            <CampText text={l.label} /> <strong>{l.count}</strong>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** t/2596: At a glance replaces Conclusions and the dispute tiles: the text, the decisive crux on one labelled line, the tally. The kind of each dispute is on its card. */
+function AtAGlance({ view }: { view: SynthesisView }) {
   const bl = view.bottomLine;
   return (
-    <section className="syn-card" aria-label="Conclusions">
-      <h3 className="syn-h" data-syn-heading="conclusions" tabIndex={-1}>Conclusions</h3>
-      <BottomLineText view={view} collapsed={collapsed} />
-      {!collapsed && bl.decisiveCrux && <p className="syn-crux-line"><strong>Decisive crux.</strong> <Hl k="crux" text={bl.decisiveCrux} /></p>}
-      {!collapsed && view.strip && <OutcomeStrip strip={view.strip} />}
-      {!collapsed && bl.settleByLayer.length > 0 && (
-        <div className="syn-settle">
-          <ul>
-            {bl.settleByLayer.map(r => {
-              // The words come from the lib (the Brief export writes the same sentence); the card adds its own links and bold.
-              const p = settleSentenceParts(r);
-              return (
-                <li key={r.layer}>
-                  <span>(<WithDisputeRefs text={p.ids.join(', ')} />) {p.verb} about <strong>{p.layer}</strong> which can be resolved via {p.resolution}</span>
-                </li>
-              );
-            })}
-          </ul>
+    <section className="syn-card syn-glance" aria-label="At a glance">
+      <h3 className="syn-h" data-syn-heading="conclusions" tabIndex={-1}>At a glance</h3>
+      <GlanceText view={view} />
+      {bl.decisiveCrux && (
+        <div className="syn-glance-crux">
+          <span className="syn-glance-label">Decisive crux</span>
+          <span className="syn-glance-crux-text"><Hl k="crux" text={bl.decisiveCrux} /></span>
         </div>
       )}
+      {view.strip && <GlanceTally strip={view.strip} />}
     </section>
   );
 }
@@ -872,7 +875,7 @@ export function SynthesisPanelView({ view, debateId, transcript, find = null, on
         {notice}
         {lead}
         <div className="syn-body">
-          {hasBottomLine && <BottomLineCard view={view} collapsed={false} />}
+          {hasBottomLine && <AtAGlance view={view} />}
           <ExpandedSections view={view} ids={ids} debateId={debateId}
             openDisputes={openDisputes} onToggleDispute={toggleDispute} onSetAllDisputes={setAllDisputes} />
         </div>

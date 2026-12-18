@@ -217,7 +217,6 @@ const SURFACES: {
   { name: 'FactCheckPoints points', specRow: 'Fact checks: the verdict text (points)', render: () => <FactCheckPoints points={['We keep the merged design.', 'Because the merger holds.']} limit={null} /> },
   { name: 'FactCheckPoints limit', specRow: 'Fact checks: the verdict text (limit)', render: () => <FactCheckPoints points={[]} limit={TEXT} /> },
   { name: 'Report: dispute question (What is disputed)', specRow: 'What is disputed: the dispute question', within: '.syn-dispute-text', render: () => synthPanel(TEXT) },
-  { name: "Report: dispute tile's question (Conclusions)", specRow: "Conclusions: the dispute tiles' questions", within: '.syn-tile-body', render: () => synthPanel(TEXT) },
   { name: 'Report: open question text', specRow: 'Open questions (the question text)', within: '.syn-question-text', render: () => synthPanel(undefined, TEXT),
     open: async (user) => { await user.click(screen.getByRole('button', { name: /^Open questions/ })); } }, // t/2595: the section starts closed
   { name: 'FactCheckCard collapsed finding line',specRow: 'Fact checks: the verdict text (collapsed card)', render: () => collapsedFactCheck(TEXT) },
@@ -377,19 +376,6 @@ describe('t/1823 §6: the dispute row delegates its toggle', () => {
     window.getSelection()?.removeAllRanges();
     await userEvent.setup().click(text); // a plain click, with no selection, still toggles
     expect(isOpen(container)).toBe(!was);
-  });
-});
-
-describe('t/1823 (DW main p/408#25): a find counts and highlights the dispute tile question', () => {
-  it('the tile counts right after the crux line and before the dispute row, and its match is highlighted inside the tile', () => {
-    const view = synthView(TEXT);
-    const { offsets } = synthesisFindOffsets(view, 'merged design');
-    expect(offsets.get('tile.D1')).toBe(0);
-    expect(offsets.get('D1.point')).toBe(1);
-    const find: PanelFind = { query: 'merged design', current: 0, offsets };
-    const { container } = render(<Wrap>{synthPanel(TEXT, undefined, find)}</Wrap>);
-    expect(container.querySelector('.syn-tile-body mark[data-find-index="0"]')?.textContent?.toLowerCase()).toBe('merged design');
-    expect(container.querySelector('.syn-dispute-text mark[data-find-index="1"]')).not.toBeNull();
   });
 });
 
