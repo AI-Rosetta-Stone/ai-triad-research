@@ -1427,6 +1427,10 @@ var baseEnv = [
   // MUST equal the container app's maxReplicas below, and deploy-azure.yml ExpectedEnvVars. (PROD; staging overrides it in
   // stagingEnvOverrides, t/510.)
   { name: 'MAX_REPLICAS', value: '1' }
+  // t/2429 ruling (c), t/2425: EVERY site-state store's phase, ONE comma-separated list, one entry per store, ALL listed (a store left out is phase 0 and the module does not refuse it).
+  // A flip changes exactly one entry by one step, here, in the template (state-store-phase-flip.md); tests/BicepSiteStatePhases.Tests.ps1 pins this exact text, so changing it is a deliberate edit of that test in the same PR.
+  // A direct update that changes it is undone by the next release unless this line says the same. PROD (staging has its own entry in stagingEnvOverrides, so a flip can go to staging first).
+  { name: 'SITE_STATE_PHASES', value: 'authorized-users=0,admin-allowlist=0,role-records=0,feature-flags=0,runtime-config=0,provider-bindings=0,proxy-tiers=0' }
   // PROD's origin. Staging overrides it with its own FQDN in stagingEnvOverrides (t/4406).
   { name: 'ALLOWED_ORIGINS', value: 'https://taxonomy-editor.${containerAppEnvDefaultDomain}' }
   { name: 'HOME', value: '/home/aitriad' }
@@ -1581,6 +1585,10 @@ var stagingEnvOverrides = [
   // t/510: staging may run 2 replicas (maxReplicas above); the server splits per-replica AI RPM and rate limits by this
   // (t/4177, t/4178), so it MUST equal staging's maxReplicas in ordinary mode. Prod keeps '1' in baseEnv.
   { name: 'MAX_REPLICAS',          value: '2' }
+  // t/2429 ruling (c), t/2425: EVERY site-state store's phase, ONE comma-separated list, one entry per store, ALL listed (a store left out is phase 0 and the module does not refuse it).
+  // A flip changes exactly one entry by one step, here, in the template (state-store-phase-flip.md); tests/BicepSiteStatePhases.Tests.ps1 pins this exact text, so changing it is a deliberate edit of that test in the same PR.
+  // A direct update that changes it is undone by the next release unless this line says the same. STAGING.
+  { name: 'SITE_STATE_PHASES', value: 'authorized-users=0,admin-allowlist=0,role-records=0,feature-flags=0,runtime-config=0,provider-bindings=0,proxy-tiers=0' }
   // t/4587: staging's own GitHub App installation -- separate rate-limit quota from prod,
   // so a staging cold-boot storm can no longer drain prod's /api/entities, /api/organizations
   // quota (t/4584). Falls back to prod's App values if the staging App isn't provisioned yet.
