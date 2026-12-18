@@ -5,7 +5,8 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { BackupDir, rollback } from '../storage/dataMutationCore.js';
+import { BackupDir, rollback, sha256, planHashOf } from '../storage/dataMutationCore.js';
+import { reportFatal } from '../storage/communityMyClaimsReprojectionCli.js';
 import {
   classify, buildSourceIndex, dryRun, apply, applyMyClaims, onlyMyClaimsChanged, summaryLines, assertEntryBindsAdditions, additionsHashOf,
   type SourceIndex, type ClaimAddition,
@@ -192,5 +193,98 @@ describe('the one projection', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'storage', 'communityMyClaimsReprojection.ts'), 'utf8');
     expect(src).toMatch(/import \{ projectMyClaims \} from '\.\.\/community\/argumentNetworkProjection\.js'/);
     expect(src).not.toMatch(/MY_CLAIM(S)?_MAX|\.slice\(0, ?(20|600)\)|\b600\b/);
+  });
+});
+
+describe('Quality p/17#391 pins (t/2615 tool)', () => {
+  const entry2 = (id: string, extra: object = {}) => ({ id, speaker: 'a', content: `text ${id}`, ...extra });
+  const base = text(item('d1', 'o1', [entry2('e1'), entry2('e2', { metadata: { round: 1 } })]));
+  const adds: ClaimAddition[] = [{ entryId: 'e1', claims: [{ claim: 'c1' }] }];
+  const after = applyMyClaims(base, adds);
+
+  it('group 2: onlyMyClaimsChanged is true for a clean addition and false for a changed existing value, an added or removed entry, a changed other field, a no-op and a file that does not round-trip', () => {
+    expect(onlyMyClaimsChanged(base, after)).toBe(true);
+    const had = applyMyClaims(base, adds);
+    expect(onlyMyClaimsChanged(had, had.replace('"c1"', '"changed"'))).toBe(false); // an existing value must stay
+    expect(onlyMyClaimsChanged(had, applyMyClaims(had.replace('"c1"', '"c1"'), [{ entryId: 'e2', claims: [{ claim: 'c2' }] }]))).toBe(true); // an existing value kept, another entry gained
+    const both = applyMyClaims(had.replace('"c1"', '"changed"'), [{ entryId: 'e2', claims: [{ claim: 'c2' }] }]);
+    expect(onlyMyClaimsChanged(had, both)).toBe(false); // e2 gained, but e1's existing value changed in the same write
+    const t = JSON.parse(after); t.transcript.push(entry2('e3'));
+    expect(onlyMyClaimsChanged(base, text(t))).toBe(false); // an added entry
+    const r = JSON.parse(after); r.transcript.pop();
+    expect(onlyMyClaimsChanged(base, text(r))).toBe(false); // a removed entry
+    expect(onlyMyClaimsChanged(base, after.replace('text e2', 'text changed'))).toBe(false);
+    expect(onlyMyClaimsChanged(base, base)).toBe(false);
+    expect(onlyMyClaimsChanged(base, JSON.stringify(JSON.parse(after)))).toBe(false); // not the standard serialisation
+    expect(onlyMyClaimsChanged('{nope', after)).toBe(false);
+  });
+
+  it('group 2: an item whose change would be more than my_claims (an entry with an empty metadata object) is listed more_than_my_claims by the dry run, and apply refuses it', async () => {
+    const odd = text(item('d1', 'o1', [entry2('e1', { metadata: {} })]));
+    const s = new Store();
+    s.files.set(KEY('d1'), odd);
+    const src = sub('o1', [entry2('e1', { metadata: { my_claims: claims('c') } })]);
+    const p = await dryRun({ files: s.list(), loadSources: loader(src), ticket: 't/2615', store: 'prod' });
+    expect(p.entries).toHaveLength(0);
+    expect(p.skipCounts.more_than_my_claims).toBe(1);
+    expect(p.listed[0]!.reason).toMatch(/more than my_claims/);
+    // a hand-built plan for the same item: apply's own check refuses it before any write
+    const a: ClaimAddition[] = [{ entryId: 'e1', claims: [{ claim: 'c' }] }];
+    const next = applyMyClaims(odd, a);
+    const e = { keySha256: sha256(KEY('d1')), sha256Before: sha256(odd), sha256After: sha256(next), bindingSha256: additionsHashOf(a), communityId: 'd1', additions: a, entries: 1, claims: 1 };
+    const plan = { ...p, entries: [e], planSha256: planHashOf([e]) };
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't2615q-'));
+    const r = await apply({ plan, expectSha256: plan.planSha256, frozenSha256: plan.planSha256, go: 't/2615#99', files: s.list(), write: s.write, backups: new BackupDir(dir) });
+    expect(r.written).toBe(0);
+    expect(r.failures.map(f => f.reason).join()).toMatch(/more than my_claims/);
+    expect(s.files.get(KEY('d1'))).toBe(odd);
+  });
+
+  it('group 3: applyMyClaims keeps the item\'s own BOM and trailing newline byte for byte, and adds neither', () => {
+    const bom = '\uFEFF' + base + '\n';
+    const a = applyMyClaims(bom, adds);
+    expect(a.startsWith('\uFEFF{')).toBe(true);
+    expect(a.endsWith('}\n')).toBe(true);
+    expect(a).toBe('\uFEFF' + after + '\n');
+    expect(onlyMyClaimsChanged(bom, a)).toBe(true);
+    const plain = applyMyClaims(base, adds);
+    expect(plain.startsWith('{')).toBe(true);
+    expect(plain.endsWith('\n')).toBe(false);
+    expect(applyMyClaims(base + '\n', adds).endsWith('}\n')).toBe(true);
+  });
+
+  it('group 4: the claims and entries counts print, and an item whose source gives no claims is no_additions and listed', async () => {
+    const s = new Store();
+    s.files.set(KEY('d1'), text(item('d1', 'o1', [entry2('e1'), entry2('e2')])));
+    s.files.set(KEY('d2'), text(item('d2', 'o2', [entry2('e1')])));
+    const p = await dryRun({
+      files: s.list(), ticket: 't/2615', store: 'prod',
+      loadSources: loader(sub('o1', [entry2('e1', { metadata: { my_claims: claims('a', 'b') } }), entry2('e2', { metadata: { my_claims: claims('c') } })]), sub('o2', [entry2('e1')])),
+    });
+    const out = summaryLines(p);
+    expect(out).toContain('claims 3');
+    expect(out).toContain('entries to gain my_claims 2');
+    expect(out).toContain('writes 1');
+    expect(out).toContain('items with no write 1');
+    expect(out).toContain('skipped no_additions 1');
+    expect(p.listed).toEqual([{ keySha256: sha256(KEY('d2')), communityId: 'd2', reason: 'no_additions' }]);
+  });
+
+  it('a submission file with a BOM is read (the digest is kept)', async () => {
+    const idx = await buildSourceIndex(subs('\uFEFF' + sub('o1', [entry2('e1', { metadata: { my_claims: claims('x') } })])), new Set(['o1']));
+    expect(idx.byOriginal.get('o1')).toHaveLength(1);
+    expect(idx.unreadable).toBe(0);
+  });
+
+  it('defect 1: the CLI prints only describeFailure: an Azure-style error prints its class and HTTP status, never the URL or request id; its main guard calls reportFatal', () => {
+    class RestError extends Error { statusCode = 403; }
+    const lines: string[] = []; let code = -1;
+    reportFatal(new RestError('GET https://acct.blob.core.windows.net/community?sig=SECRET request id 1234'), (l) => lines.push(l), (c) => { code = c; });
+    expect(lines.join('\n')).toBe('RestError (HTTP 403): the run stopped on an unexpected error; the details are not printed');
+    expect(lines.join()).not.toMatch(/blob\.core|SECRET|1234/);
+    expect(code).toBe(1);
+    const cli = fs.readFileSync(path.join(__dirname, '..', 'storage', 'communityMyClaimsReprojectionCli.ts'), 'utf8');
+    expect(cli).toMatch(/main\(\)\.catch\(\(err: unknown\) => reportFatal\(err\)\)/);
+    expect(cli).not.toMatch(/console\.error\(err instanceof Error/);
   });
 });

@@ -31,6 +31,9 @@ import { BackupDir, rollback, sha256, planHashOf, writeFrozenRecord } from './da
 import { parseArgs, communityStore, withRunLock, need, type Store } from './leadImageBackfillCli.js';
 import { dryRun, apply, summaryLines, buildSourceIndex, type ReprojectionPlan } from './communityMyClaimsReprojection.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
+import { reportFatal } from './chatTitleBackfillCli.js';
+
+export { reportFatal };
 
 const TICKET = 't/2615';
 const ACCOUNT_URL = 'https://staitriadkvwl3nywge4iw.blob.core.windows.net';
@@ -136,4 +139,4 @@ async function main(): Promise<void> {
   else await runRollback(a, store);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main().catch((err: unknown) => { console.error(err instanceof Error ? err.message.split('\n').slice(0, 8).join('\n') : String(err)); process.exit(1); });
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main().catch((err: unknown) => reportFatal(err)); // only an ActionableError's message prints; anything else prints its class and HTTP status (Security p/228#97)

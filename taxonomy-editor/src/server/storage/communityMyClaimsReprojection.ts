@@ -153,7 +153,6 @@ export function onlyMyClaimsChanged(before: string, after: string): boolean {
   if (!a || !b) return false;
   const ta = Array.isArray(a.data.transcript) ? a.data.transcript : [];
   const tb = Array.isArray(b.data.transcript) ? b.data.transcript : [];
-  if (ta.length !== tb.length) return false;
   const claimsOf = (e: unknown): unknown => (isRec(e) && isRec(e.metadata) ? e.metadata.my_claims : undefined);
   let gained = 0;
   for (let i = 0; i < ta.length; i++) {
