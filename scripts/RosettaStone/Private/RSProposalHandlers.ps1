@@ -17,12 +17,17 @@
 # -----------------------------------------------------------------------------------------
 
 # The aphorism step through the caller's -Aphorism callback (criteria 2 and 3): it receives the camp KEY and the context, never a Pov. With no
-# callback the step is skipped, and the first skip of a run logs ONE WARN that names the step. Fail-open, as Set-NodeAphorism is.
+# callback the step is skipped, and the first skip of a run logs ONE WARN that names the step. Fail-open, as Set-NodeAphorism is: a callback
+# that throws is caught here, with one WARN naming the node and the message, and the apply goes on (PA t/2619#6 item 3).
 function Invoke-RSAphorismStep {
     param($Run, $Node, [string]$Reason)
 
     if ($Run.Aphorism) {
-        $null = & $Run.Aphorism -Node $Node -CampKey $Run.CampKey -Reason $Reason -TopicContext $Run.TopicContext
+        try {
+            $null = & $Run.Aphorism -Node $Node -CampKey $Run.CampKey -Reason $Reason -TopicContext $Run.TopicContext
+        } catch {
+            Write-Warning "Invoke-RSProposalApply: the -Aphorism callback failed for node '$($Node.id)' ($Reason), so it has no new aphorism: $($_.Exception.Message)"
+        }
         return
     }
     if (-not $Run.AphorismSkipWarned) {

@@ -158,6 +158,45 @@ Describe 'Invoke-RSProposalApply with a non-AI context (t/2619)' -Tag 'unit' {
         @($r.PolicyPriorIds).Count | Should -Be 0
     }
 
+    It 'with the policy module absent (<Name>), no policy ids are returned: the schema''s default is off (PA t/2619#6 item 1)' -ForEach @(
+        @{ Name = 'no modules'; Strip = { param($M) $M.Remove('modules') } }
+        @{ Name = 'modules without policyActions'; Strip = { param($M) $M['modules'].Remove('policyActions') } }
+        # (policyActions without enabled cannot reach here: the schema requires enabled, so New-RSTopicContext refuses that manifest.)
+    ) {
+        $m = script:Get-ZooManifest
+        $null = & $Strip $m
+        $ctx = New-RSTopicContext -Manifest $m -DataRoot ([System.IO.Path]::GetTempPath())
+        $r = Invoke-RSProposalApply -TopicContext $ctx -Document (script:New-Doc) -Now $script:Now -Aphorism {} -ValidatePovTags $script:AnyValidator `
+            -Proposal (script:P '{ "pov": "lions", "action": "MERGE", "surviving_node_id": "lio-beliefs-001", "merge_node_ids": ["lio-beliefs-002"], "label": null, "description": null }') -WarningAction SilentlyContinue
+        $r.Success | Should -BeTrue
+        @($r.PolicyRecountNodeIds).Count | Should -Be 0
+        @($r.PolicyPriorIds).Count | Should -Be 0
+    }
+
+    It 'refuses a context that is not valid for writes, before touching the document (PA t/2619#6 item 2)' {
+        $bad = New-RSTopicContext -Manifest (script:Get-ZooManifest) -DataRoot ([System.IO.Path]::GetTempPath()) -ValidityProblem 'topic.json could not be read'
+        $doc = script:New-Doc
+        $before = $doc | ConvertTo-Json -Depth 10 -Compress
+        { Invoke-RSProposalApply -TopicContext $bad -Document $doc -Now $script:Now -Aphorism {} -Proposal (script:P '{ "pov": "lions", "action": "RELABEL", "target_node_id": "lio-beliefs-001", "label": "X", "description": null }') } |
+            Should -Throw '*topic.json could not be read*'
+        ($doc | ConvertTo-Json -Depth 10 -Compress) | Should -BeExactly $before
+    }
+
+    It 'a throwing -Aphorism is one warning per node, naming it and the message, and the apply goes on (PA t/2619#6 item 3)' {
+        $wv = $null
+        $doc = script:New-Doc
+        $r = Invoke-RSProposalApply -TopicContext $script:Zoo -Document $doc -Now $script:Now -ValidatePovTags $script:AnyValidator -Aphorism { throw 'model unavailable' } `
+            -Proposal (script:P '{ "pov": "lions", "action": "SPLIT", "target_node_id": "lio-desires-003", "children": [ { "suggested_id": "lio-desires-020", "label": "a", "description": null }, { "suggested_id": "lio-desires-021", "label": "b", "description": null } ] }') `
+            -WarningVariable wv -WarningAction SilentlyContinue
+        $r.Success | Should -BeTrue
+        @($doc.nodes | Where-Object { $_.id -in 'lio-desires-020', 'lio-desires-021' }).Count | Should -Be 2
+        $fails = @($wv | ForEach-Object { "$_" } | Where-Object { $_ -like '*-Aphorism callback failed*' })
+        $fails | Should -Be @(
+            "Invoke-RSProposalApply: the -Aphorism callback failed for node 'lio-desires-020' (proposal-SPLIT-child), so it has no new aphorism: model unavailable"
+            "Invoke-RSProposalApply: the -Aphorism callback failed for node 'lio-desires-021' (proposal-SPLIT-child), so it has no new aphorism: model unavailable"
+        )
+    }
+
     It 'reads the clock nowhere: every date in the result is from -Now (PA item 5)' {
         Mock -ModuleName RosettaStone Get-Date { throw 'the clock was read' }
         $doc = script:New-Doc

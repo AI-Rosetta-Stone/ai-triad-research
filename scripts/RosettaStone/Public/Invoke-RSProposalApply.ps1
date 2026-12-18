@@ -16,7 +16,10 @@ function Invoke-RSProposalApply {
         after the handlers ran and before the document is marked modified. No callback defaults to a silent no-op: with no -Aphorism
         callback the aphorism step is skipped, with ONE warning per apply that names it.
 
-        Every other refusal is data, as before: Success = $false and the handler's Error text, and the caller writes nothing.
+        Every other refusal is data, as before: Success = $false and the handler's Error text, and the caller writes nothing. After
+        Success = $false or a throw, the handlers may already have changed -Document: the caller discards it and does not write it.
+
+        A context that is not valid for writes (IsValid = $false) is refused with an ActionableError, as for any command that writes.
     .PARAMETER TopicContext
         The topic context (New-RSTopicContext); resolved by Resolve-RSTopicContext when omitted. Its manifest gives the camps, their id
         prefixes, and whether the policy module is on.
@@ -32,7 +35,7 @@ function Invoke-RSProposalApply {
         -TopicContext, when the proposal carries pov_tags forward. It throws to refuse the apply; the refusal becomes Error.
     .PARAMETER Aphorism
         Scriptblock called with -Node, -CampKey, -Reason and -TopicContext for each node whose text is new or changed. Fail-open: its
-        output is discarded.
+        output is discarded, and a throw is a warning naming the node, after which the apply goes on.
     .PARAMETER NewSituationNode
         Scriptblock called with -Id, -Label, -Description and -TopicContext for a situations NEW; it returns the new node (exactly one
         object, whose id is -Id). A throw refuses the apply (fail-closed); the refusal becomes Error.
@@ -70,6 +73,8 @@ function Invoke-RSProposalApply {
     Set-StrictMode -Version Latest
 
     $TopicContext = Resolve-RSTopicContext -TopicContext $TopicContext
+    # The result exists to be written, so an invalid context is refused here, as the original refuses an invalid topic.json (PA t/2619#6 item 2).
+    Assert-RSTopicContextValid -TopicContext $TopicContext -Command 'Invoke-RSProposalApply'
     $Manifest = (Get-RSTopicContextFact -TopicContext $TopicContext -Command 'Invoke-RSProposalApply').Manifest
     $TopicId = $TopicContext.TopicId
 

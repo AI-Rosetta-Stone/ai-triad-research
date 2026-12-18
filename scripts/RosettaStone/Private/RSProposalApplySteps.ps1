@@ -51,12 +51,14 @@ function Invoke-RSPovTagsValidationStep {
     return $null
 }
 
-# Criterion 4 (t/2541#3): false only when the manifest turns the policy module off (modules.policyActions.enabled = false).
+# Criterion 4 (t/2541#3): true only when the manifest turns the policy module on (modules.policyActions.enabled = $true). The schema's
+# default is off, so an absent module or an absent enabled is off, as the other readers here (TopicManifestRules, Get-RSEmbeddingFileArgument)
+# read it (PA t/2619#6 item 1).
 function Test-RSPolicyModuleOn {
     param($Manifest)
     $modules = if ($Manifest.Contains('modules')) { $Manifest['modules'] }
     $policy = if ($modules -is [System.Collections.IDictionary] -and $modules.Contains('policyActions')) { $modules['policyActions'] }
-    return -not ($policy -is [System.Collections.IDictionary] -and $policy.Contains('enabled') -and $policy['enabled'] -eq $false)
+    return ($policy -is [System.Collections.IDictionary] -and $policy.Contains('enabled') -and $policy['enabled'] -eq $true)
 }
 
 # Each node's label by id, in document order ('' when a node has no label).
