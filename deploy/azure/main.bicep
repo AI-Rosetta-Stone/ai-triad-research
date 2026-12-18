@@ -1178,6 +1178,31 @@ var versionRetentionRulesProd = versionRetentionProdEnabled
     )
   : []
 
+// t/2427 criterion 7 (staging append-blob test, 2026-12-18) and the TL's ruling (p/45#1491): append blobs under site-state/ ARE versioned (an
+// overwrite keeps the prior version; a delete turns the current blob into a non-current version), but versionRetentionRules above filters
+// blobTypes ['blockBlob'], so it never selected them and their versions would never expire. This adds the SAME 30-day VERSION delete for
+// append blobs on the site-state/ prefix ONLY, as its own rule: the lifecycle docs list delete as the only action an appendBlob supports, and
+// this is a version-only delete (no baseBlob action, so a current append blob is never deleted, no tiering). The prefix literal is the same
+// protected one; tests/BicepVersionRetention.Tests.ps1 pins the shape.
+func siteStateAppendVersionRules(env string, enabled bool, prefix string) object[] => !enabled ? [] : [
+  {
+    name: 'expire-append-versions-30d-${env}'
+    enabled: true
+    type: 'Lifecycle'
+    definition: {
+      actions: {
+        version: { delete: { daysAfterCreationGreaterThan: 30 } }
+      }
+      filters: {
+        blobTypes: ['appendBlob']
+        prefixMatch: [prefix]
+      }
+    }
+  }
+]
+var siteStateAppendRulesStaging = siteStateAppendVersionRules('staging', versionRetentionStagingEnabled, 'staging-user-content/site-state/')
+var siteStateAppendRulesProd = siteStateAppendVersionRules('prod', versionRetentionProdEnabled, 'user-content/site-state/')
+
 // ── Topic storage lifecycle (t/2178 criterion 7): ONE array drives every rule ──
 // Twelve kinds (ServerStorage, t/2161#16-#18), each with its access class ('private' -> topics, 'published' ->
 // topics-published) and its age. versionRetentionDays: non-current versions only (never the current blob). deleteAfterDays:
@@ -1262,7 +1287,7 @@ resource briefExportsLifecyclePolicy 'Microsoft.Storage/storageAccounts/manageme
             }
           }
         }
-      ], anonOpEdLifecycleRules, anonDebateCounterLifecycleRules, versionRetentionRulesStaging, versionRetentionRulesProd, anonDebateIpCounterLifecycleRules, glossaryDraftLifecycleRules, communityDraftLifecycleRules, topicLifecycleRules)
+      ], anonOpEdLifecycleRules, anonDebateCounterLifecycleRules, versionRetentionRulesStaging, versionRetentionRulesProd, anonDebateIpCounterLifecycleRules, glossaryDraftLifecycleRules, communityDraftLifecycleRules, topicLifecycleRules, siteStateAppendRulesStaging, siteStateAppendRulesProd)
     }
   }
 }
