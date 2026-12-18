@@ -20,7 +20,7 @@ function fail(problem: string): never {
 /** The short title's cap for a chat in the list (TL, t/2491: about 48 characters); a topic of this many characters or fewer is its own title. */
 export const CHAT_SHORT_TITLE_MAX_CHARS = 48;
 
-export type ChatSkipReason = 'has_short_title' | 'human_edited' | 'topic_within_cap' | 'not_a_chat' | 'not_roundtrip' | 'unparseable';
+export type ChatSkipReason = 'has_short_title' | 'human_edited' | 'title_edited' | 'topic_within_cap' | 'not_a_chat' | 'not_roundtrip' | 'unparseable';
 
 const ADDED = ['short_title', 'title_provenance', 'title_model'] as const;
 
@@ -55,6 +55,8 @@ export function classifyChat(raw: string, maxChars = CHAT_SHORT_TITLE_MAX_CHARS)
   if (d.title_provenance === 'human-edited') return { kind: 'skip', reason: 'human_edited' }; // checked first: an admin's rename is never touched
   if (nonEmpty(d.short_title)) return { kind: 'skip', reason: 'has_short_title' };
   if (collapse(d.topic).length <= maxChars) return { kind: 'skip', reason: 'topic_within_cap' };
+  // Rosetta Stone 2 (t/2538#3): an OLD rename overwrote `title` with no provenance, so a `title` that is not the creation default (the topic, or the topic cut to 57 characters plus '...') was typed by a person: never shadow it.
+  if (nonEmpty(d.title) && d.title !== d.topic && d.title !== `${d.topic.slice(0, 57)}...`) return { kind: 'skip', reason: 'title_edited' };
   return { kind: 'target', target: { chatId: d.id, topicText: d.topic } };
 }
 

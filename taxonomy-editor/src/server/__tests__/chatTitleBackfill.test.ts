@@ -23,6 +23,7 @@ describe('classifyChat', () => {
     ['has_short_title', chat({ short_title: 'Already there' })],
     ['human_edited', chat({ short_title: 'Admin title', title_provenance: 'human-edited' })],
     ['human_edited', chat({ title_provenance: 'human-edited' })], // human-edited wins even with no short title
+    ['title_edited', chat({ title: 'Grid and water rules' })], // an old user rename: a typed title is never shadowed
     ['topic_within_cap', chat({ topic: 'x'.repeat(CHAT_SHORT_TITLE_MAX_CHARS) })],
     ['not_a_chat', chat({ topic: '' })],
     ['not_a_chat', chat({ id: undefined })],
