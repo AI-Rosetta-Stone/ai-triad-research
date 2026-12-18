@@ -20,6 +20,7 @@ import { drewOnLinkText, drewOnLinkLabel } from './synthesisSourcesText';
 import { scrollWithin } from '../../utils/scrollWithin';
 import { usePreferencesStore } from '../../store/preferencesStore';
 import { revealInTranscript } from './revealInTranscript';
+import { useKeepTabInView } from './useKeepTabInView';
 import { PERSPECTIVE_ORDER, type PerspectiveCamp } from '@lib/electron-shared/perspectiveProfiles';
 import { PerspectiveChip } from './PerspectiveCard';
 import { DisputeKindLine, SettleRowsContext } from './DisputeSentence';
@@ -645,6 +646,7 @@ function StrongestArguments({ camps, id }: { camps: SynthesisView['strongestArgu
     if (camp && withItems.some(c => c.camp.id === camp)) setPicked(camp);
   }
   const selected = withItems.find(c => c.camp.id === picked) ?? withItems[0];
+  useKeepTabInView(base, selected);
   const select = (idx: number) => { setPicked(withItems[idx].camp.id); tabRefs.current[idx]?.focus(); };
   const onKey = (e: React.KeyboardEvent, idx: number) => {
     const n = withItems.length;
