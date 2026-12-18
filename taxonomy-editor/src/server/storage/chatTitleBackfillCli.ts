@@ -79,7 +79,7 @@ export function chatBlobStore(container: ContainerClient): Store {
   };
 }
 
-function openStore(argv: string[]): { store: Store; container: string } {
+export function openStore(argv: string[]): { store: Store; container: string } {
   if (arg('store', argv) !== 'prod') stop('--store prod is required (the Community chats live only in the blob container)');
   const container = communityContainer();
   console.log(`community container: ${container} (blobs community/chats/chat-<id>.json); confirm it is the one you mean`);
