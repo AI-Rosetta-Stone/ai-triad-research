@@ -333,3 +333,14 @@
 .syn-tier3-toggle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .syn-tier3-body[hidden] { display: none; }
 @media (max-width: 639px) { .syn-dispute-q { grid-template-columns: auto 1fr; } .syn-link-chip { min-height: 44px; } }
+
+/* t/2616 (Design t/2616#2): under 640px the camp tabs of Strongest arguments and Why share the row equally, each whole, the label wrapping onto a second line with its count (never truncated), 44px tall. */
+@media (max-width: 639px) {
+  .syn-arg-tabs { flex-wrap: nowrap; width: 100%; }
+  .syn-arg-tabs .syn-arg-tab { flex: 1 1 0; min-width: 0; justify-content: center; text-align: center; white-space: normal; min-height: 44px; overflow-wrap: break-word; padding-left: 4px; padding-right: 4px; font-size: 11px; }
+}
+/* Below 360px the longest camp name (Accelerationist) no longer fits an equal third, so the strip scrolls: the selected tab is kept in view (the tabs do it) and a shadow at each edge shows there is more (Design's allowed alternative). */
+@media (max-width: 359px) {
+  .syn-arg-tabs { overflow-x: auto; background: linear-gradient(to right, var(--bg-secondary) 30%, transparent) 0 0 / 24px 100% no-repeat local, linear-gradient(to left, var(--bg-secondary) 30%, transparent) 100% 0 / 24px 100% no-repeat local, radial-gradient(farthest-side at 0 50%, rgba(0, 0, 0, 0.3), transparent) 0 0 / 10px 100% no-repeat scroll, radial-gradient(farthest-side at 100% 50%, rgba(0, 0, 0, 0.3), transparent) 100% 0 / 10px 100% no-repeat scroll, var(--bg-secondary); }
+  .syn-arg-tabs .syn-arg-tab { flex: 0 0 auto; white-space: nowrap; }
+}

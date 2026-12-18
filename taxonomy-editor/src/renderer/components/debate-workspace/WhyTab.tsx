@@ -6,6 +6,7 @@
 // lands on its labelled card.
 
 import { createContext, useCallback, useContext, useId, useRef, useState } from 'react';
+import { useKeepTabInView } from './useKeepTabInView';
 import { turnLabel } from './glossary/editorLogic';
 import { landOnStatement } from './landOnStatement';
 import { CampText } from './campText';
@@ -125,6 +126,7 @@ function CampPane({ c, open, onToggle, debateId, showLabels, foundRows, grown, o
 
 function CampTabs({ camps, selected, baseId, onSelect }: { camps: CampWhy[]; selected: string; baseId: string; onSelect: (id: string) => void }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  useKeepTabInView(baseId, { camp: { id: selected } });
   const onKey = (e: React.KeyboardEvent, idx: number) => {
     const n = camps.length;
     const next = e.key === 'ArrowRight' ? (idx + 1) % n : e.key === 'ArrowLeft' ? (idx - 1 + n) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1;
