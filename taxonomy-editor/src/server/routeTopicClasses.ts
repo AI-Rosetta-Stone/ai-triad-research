@@ -25,6 +25,14 @@ const site = (reason: string): ClassRow => ({ class: 'site', reason });
  */
 export const EXACT_ROUTE_ROWS: Readonly<Record<string, ClassRow>> = Object.freeze({
   'GET /api/config/client': topic('answers with the request topic id (t/2303)'),
+  // The feedback inbox and the error list are SITE-level roots (ServerStorage t/2170#25, `60712b9d5`): `admin/feedback` and `admin/errors` resolve to the same path under any topic's address.
+  "POST /api/admin/feedback": site("site feedback inbox: a site-level root under every topic's address"),
+  "GET /api/admin/feedback": site("site feedback inbox: a site-level root under every topic's address"),
+  "POST /api/admin/errors": site("site error list: a site-level root under every topic's address"),
+  "GET /api/admin/errors": site("site error list: a site-level root under every topic's address"),
+  "GET /api/admin/errors/summary": site("site error list summary: a site-level root"),
+  // 'GET /api/admin/errors/:id' stays `default-only`: it also calls `fileIO.listFlightRecorderDumpIds`, and flight-recorder dumps are per topic since K3b (Platform Architect p/475#67).
+  "GET /api/admin/health": site("site health view: reads the site feedback and error lists, the admin allow-list, the per-topic readiness snapshot (admin-only, lists every topic by design) and the state-store counters; it reads no topic's data"),
   // 'GET /api/nodes/:id/aligned' stays `default-only` (via '/api/nodes') until step B: its handler asks `ctx.topic.current()`, which is still the DEFAULT topic's context; it becomes `topic` in the change that adds `ctx.topic.forRequest()` (t/2170 B).
   "GET /third-party-notices": site("static site text"),
   "GET /healthz": site("health probe, the same for every topic"),
