@@ -82,3 +82,18 @@ describe('topicResolve: a non-default topic', () => {
     expect(codeOf(() => requestTopicTarget('ai', 'users/u1/chats'))).toBe('request_topic_unresolved');
   });
 });
+
+describe('topicResolve: site-level roots (the admin feedback inbox and the error list; t/2170)', () => {
+  it('a non-default topic address of a site-level root is the one site location, the same as the default topic has', () => {
+    for (const rel of ['admin/feedback/feedback-1-abc.json', 'admin/feedback', 'admin/errors/error-1-abc.json']) {
+      const forTopic = resolveTopicDataTarget('energy', 'ai-policy', rel);
+      expect(forTopic).toEqual({ route: 'site', path: resolveDataPath(rel) });
+      expect(forTopic.route === 'site' && forTopic.path).toBe((resolveTopicDataTarget('ai-policy', 'ai-policy', rel) as { path: string }).path);
+    }
+  });
+  it('the rest of admin stays refused: only the two named roots are site-level', () => {
+    for (const rel of ['admin/x.json', 'admin/feature-flags.json', 'admin/quotas.json', 'admin/flight-recorder-dumps/d.json']) {
+      expect(codeOf(() => resolveTopicDataTarget('energy', 'ai-policy', rel)), rel).toBe(TOPIC_ROOT_UNCLASSIFIED);
+    }
+  });
+});
