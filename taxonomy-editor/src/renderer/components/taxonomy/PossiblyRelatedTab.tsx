@@ -3,7 +3,7 @@
 
 // t/2513 (t/2509; Design t/2558#2, #5 (v2.1) and TL ruling t/2558#6): the "Possibly related" tab: items in other camps the matcher links to this BDI item, labelled as machine-matched and
 // unverified. First in WHAT, the default only when the item has cross-camp rows (NodeDetail decides). A caption sits above the rows. A table: ID | Label, plus a How cell; rows are in score
-// order and there is NO strength column or number in the row (the score is only in the How row). The Label opens the BDI card, as before. The Label opens the item's BDI card inline under its row (the NodeAnchorRow pattern; never navigates);
+// order and there is NO strength column or number in the row (the score is only in the How row). The ID and the Label open the item's pop-out BDI card (t/2579; WhyNodePopover, anchored to the clicked element).
 // How opens the stored rationale above it. Same-camp rows sit in a collapsed group at the bottom. Below 640px the rows stack, keeping explicit table roles.
 
 import { useId, useRef, useState, type ReactNode } from 'react';
@@ -11,8 +11,7 @@ import { POV_META } from '@lib/electron-shared/povMeta';
 import { ALIGNED_DEFAULTS } from '../../../../../lib/taxonomy/aligned';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { allNodesById } from '../../hooks/useTaxonomyStore/superseded';
-import { NodeAnchorBlock, useNodeAnchor } from '../debate-diagnostics/window/entry-tabs/NodeAnchorRow';
-import type { TaxRefEdge } from './TaxonomyRefDetail';
+import { WhyNodePopover } from '../debate-workspace/WhyNodePopover'; // t/2579: the pop-out node card a taxonomy reference opens in a debate; reused, not rebuilt
 import type { AlignedRow } from '../../bridge/types';
 import type { PossiblyRelated } from './usePossiblyRelated';
 import './PossiblyRelatedTab.css';
@@ -34,19 +33,14 @@ function linkNote(row: AlignedRow): string {
   return `${direction}. Matched automatically, score ${row.score.toFixed(2)}`; // Design p/25#1298: not 'Approved link': that claims a check the caption denies
 }
 
-/** The edge behind a row, in the shape the BDI card reads, so the card's Knowledge Graph tab has something to show. */
-function edgeOf(nodeId: string, row: AlignedRow): TaxRefEdge {
-  const inbound = row.direction === 'in';
-  return { source: inbound ? row.id : nodeId, target: inbound ? nodeId : row.id, type: 'SUPPORTS', bidirectional: row.mutual, confidence: row.score, rationale: row.rationale ?? '', status: '' /* no status: the card's '✓ Approved' badge would sit beside the caption that says unchecked (Second Opinion, p/367#6) */ };
-}
+interface RowProps { row: AlignedRow; taxNodeMap: Map<string, Record<string, unknown>> }
 
-interface RowProps { nodeId: string; row: AlignedRow; taxNodeMap: Map<string, Record<string, unknown>> }
-
-/** One data row plus its two optional disclosure rows (How above, the node card below). */
-function PossiblyRelatedRowView({ nodeId, row, taxNodeMap }: RowProps) {
-  const [cardOpen, setCardOpen] = useState(false);
+/** One data row plus its optional How row. The ID and the Label open the item's pop-out node card (t/2579, PI): the same card a taxonomy reference opens in a debate. */
+function PossiblyRelatedRowView({ row, taxNodeMap }: RowProps) {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null); // the element that opened the card (the card is anchored to it and returns focus to it)
   const [howOpen, setHowOpen] = useState(false);
-  const a = useNodeAnchor({ rowKey: row.id, nodeId: row.id, taxNodeMap, open: cardOpen, onToggle: () => setCardOpen(o => !o) });
+  const unknown = !taxNodeMap.has(row.id); // an id the taxonomy no longer has stays plain text
+  const toggleCard = (el: HTMLElement) => setAnchor(cur => (cur === el ? null : el));
   const howId = useId();
   const howBtn = useRef<HTMLButtonElement>(null);
   const hasHow = !!row.rationale && row.rationale.trim() !== '';
@@ -54,22 +48,18 @@ function PossiblyRelatedRowView({ nodeId, row, taxNodeMap }: RowProps) {
   return (
     <>
       <tr role="row" className="prel-row">
-        <td role="cell" className="prel-cell prel-cell-id" onClick={() => { if (!a.unknown) a.toggle(); }}>{row.id}</td>
+        <td role="cell" className="prel-cell prel-cell-id">
+          {unknown ? row.id : (
+            <button type="button" className="prel-id-btn" aria-haspopup="dialog" aria-expanded={anchor?.classList.contains('prel-id-btn') ?? false} aria-label={`Open node: ${row.label} (${row.id})`} onClick={e => toggleCard(e.currentTarget)}>{row.id}</button>
+          )}
+        </td>
         <td role="cell" className="prel-cell prel-cell-label">
-          {a.unknown ? (
+          {unknown ? (
             <span className="prel-unknown">{row.id} (unknown node)</span>
           ) : (
-            <button
-              ref={a.btn}
-              type="button"
-              className="prel-label-btn"
-              aria-expanded={cardOpen}
-              aria-controls={cardOpen ? a.regionId : undefined}
-              aria-label={`Open node: ${row.label} (${row.id})`}
-              onClick={a.toggle}
-              onKeyDown={e => { if (e.key === 'Escape' && cardOpen) { e.stopPropagation(); setCardOpen(false); } }} /* Esc closes the card from the Label too (focus stays on it) */
-            >{row.label}</button>
+            <button type="button" className="prel-label-btn" aria-haspopup="dialog" aria-expanded={anchor?.classList.contains('prel-label-btn') ?? false} aria-label={`Open node: ${row.label} (${row.id})`} onClick={e => toggleCard(e.currentTarget)}>{row.label}</button>
           )}
+          {anchor && <WhyNodePopover nodeId={row.id} anchor={anchor} onClose={() => setAnchor(null)} />}
           <span className="prel-sub">{campLabel(row.pov)} · {row.category}</span>
         </td>
         <td role="cell" className="prel-cell prel-cell-how">
@@ -97,13 +87,6 @@ function PossiblyRelatedRowView({ nodeId, row, taxNodeMap }: RowProps) {
           </td>
         </tr>
       )}
-      {cardOpen && (
-        <tr role="row" className="prel-panel-row">
-          <td role="cell" colSpan={3} className="prel-panel-cell">
-            <NodeAnchorBlock a={a} taxNodeMap={taxNodeMap} allEdges={[edgeOf(nodeId, row)]} />
-          </td>
-        </tr>
-      )}
     </>
   );
 }
@@ -120,7 +103,7 @@ function PossiblyRelatedTable({ nodeId, nodeLabel, rows, taxNodeMap, caption }: 
         </tr>
       </thead>
       <tbody role="rowgroup">
-        {rows.map(row => <PossiblyRelatedRowView key={row.id} nodeId={nodeId} row={row} taxNodeMap={taxNodeMap} />)}
+        {rows.map(row => <PossiblyRelatedRowView key={row.id} row={row} taxNodeMap={taxNodeMap} />)}
       </tbody>
     </table>
   );

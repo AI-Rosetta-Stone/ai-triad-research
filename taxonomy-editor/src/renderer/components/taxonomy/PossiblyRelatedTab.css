@@ -48,6 +48,7 @@
 }
 
 .prel-label-btn,
+.prel-id-btn,
 .prel-how-btn,
 .prel-text-btn,
 .prel-same-btn {
@@ -60,6 +61,15 @@
   text-align: left;
 }
 
+.prel-id-btn {
+  /* t/2579 (PI): the ID opens the same pop-out card as the Label; it keeps the ID's monospace look, underlined like the Label so it reads as clickable. */
+  color: var(--text-primary);
+  font-family: monospace;
+  font-size: var(--text-sm);
+  text-decoration: underline;
+  white-space: nowrap;
+}
+
 .prel-label-btn {
   color: var(--text-primary);
   display: block;
@@ -69,6 +79,7 @@
 }
 
 .prel-label-btn:focus-visible,
+.prel-id-btn:focus-visible,
 .prel-how-btn:focus-visible,
 .prel-text-btn:focus-visible,
 .prel-same-btn:focus-visible {
@@ -199,6 +210,7 @@
   .prel-cell-how { grid-area: how; }
 
   .prel-label-btn,
+  .prel-id-btn,
   .prel-how-btn,
   .prel-same-btn {
     min-height: 44px;
