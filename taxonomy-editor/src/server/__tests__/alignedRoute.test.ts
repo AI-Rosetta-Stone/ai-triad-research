@@ -38,7 +38,7 @@ beforeEach(() => {
 type Out = { status: number; body: unknown };
 async function get(id: string, ctx?: Partial<ServerCtx>): Promise<Out> {
   const routes: { method: string; path: string; handler: Handler }[] = [];
-  registerAlignedRoutes(createRouter(routes), { topic: { current: async () => BUILTIN_AI_CONTEXT }, ...ctx } as ServerCtx);
+  registerAlignedRoutes(createRouter(routes), { topic: { current: async () => BUILTIN_AI_CONTEXT }, defaultTopicId: BUILTIN_AI_CONTEXT.id, ...ctx } as ServerCtx);
   const route = routes.find(r => r.method === 'GET' && r.path === '/api/nodes/:id/aligned')!;
   const out: Out = { status: 200, body: null };
   const res = {
@@ -49,6 +49,29 @@ async function get(id: string, ctx?: Partial<ServerCtx>): Promise<Out> {
   await route.handler({ url: `/api/nodes/${id}/aligned`, headers: {}, method: 'GET' } as unknown as IncomingMessage, res, { id });
   return out;
 }
+
+describe('GET /api/nodes/:id/aligned: another topic, and the rationale cap (t/2511)', () => {
+  const OTHER = { ...BUILTIN_AI_CONTEXT, id: 'energy' } as unknown as typeof BUILTIN_AI_CONTEXT;
+
+  it('a topic that is not the default topic of the site is 404 and no reader is called: the readers read the default data until t/2173', async () => {
+    const r = await get('acc-beliefs-001', { topic: { current: async () => OTHER } as never });
+    expect(r.status).toBe(404);
+    expect(h.edgesReads).toBe(0);
+    expect(h.campReads).toBe(0);
+  });
+
+  it('the default topic still gets its rows (the guard compares with ctx.defaultTopicId)', async () => {
+    expect((await get('acc-beliefs-001')).status).toBe(200);
+  });
+
+  it('a long rationale is cut to ALIGNED_RATIONALE_MAX, a short one is untouched', async () => {
+    const { ALIGNED_RATIONALE_MAX } = await import('../routes/aligned.js');
+    h.edges = [edge('acc-beliefs-001', 'saf-beliefs-001', 0.95, { rationale: 'x'.repeat(ALIGNED_RATIONALE_MAX + 200) }), edge('skp-beliefs-001', 'acc-beliefs-001', 0.92, { rationale: 'short' })];
+    const rows = (await get('acc-beliefs-001')).body as { id: string; rationale: string }[];
+    expect(rows.find(x => x.id === 'saf-beliefs-001')!.rationale).toHaveLength(ALIGNED_RATIONALE_MAX);
+    expect(rows.find(x => x.id === 'skp-beliefs-001')!.rationale).toBe('short');
+  });
+});
 
 describe('GET /api/nodes/:id/aligned', () => {
   it('200 with the rows of the other camps this item agrees with, best first', async () => {

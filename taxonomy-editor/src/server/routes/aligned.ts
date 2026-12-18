@@ -16,6 +16,11 @@ import { createAlignedSource } from '../alignedSource.js';
 import * as fileIO from '../storage/fileIO.js';
 
 const SAFE_NODE_ID = /^[A-Za-z0-9_-]{1,128}$/;
+/** A row's rationale is edge text the server did not write: cap what one response carries (Security p/246#104, non-blocking). */
+export const ALIGNED_RATIONALE_MAX = 500;
+function capRationale<T extends { rationale: string | null }>(row: T): T {
+  return row.rationale !== null && row.rationale.length > ALIGNED_RATIONALE_MAX ? { ...row, rationale: row.rationale.slice(0, ALIGNED_RATIONALE_MAX) } : row;
+}
 
 export function registerAlignedRoutes(r: Router, ctx: ServerCtx): void {
   const { get } = r;
@@ -29,9 +34,13 @@ export function registerAlignedRoutes(r: Router, ctx: ServerCtx): void {
     const id = param(req, 'id', '/api/nodes/:id/aligned');
     if (!SAFE_NODE_ID.test(id)) { error(res, 'Invalid node id', 400); return; }
     try {
-      const rows = await source.rowsFor(await ctx.topic.current(), id); // one resolution per request (ADR-0004)
+      const topic = await ctx.topic.current(); // one resolution per request (ADR-0004)
+      // The readers above (`fileIO.readEdgesFileWithVersion`, `readTaxonomyFile`) are NOT topic-aware yet (t/2173): they read the DEFAULT topic's data root, while the source caches by
+      // topic id. Serving them for another topic would show the default topic's edges under that topic's id (Security p/246#104, Second Opinion p/367#6). So: 404 for any other topic.
+      if (topic.id !== ctx.defaultTopicId) { error(res, 'Node not found', 404); return; }
+      const rows = await source.rowsFor(topic, id);
       if (rows === null) { error(res, 'Node not found', 404); return; }
-      json(res, rows);
+      json(res, rows.map(capRationale));
     } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error', component: 'aligned', level: 'error', message: 'Aligned rows could not be computed',
