@@ -9,10 +9,28 @@ import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { extractRoutes } from '../../server/__tests__/extractRoutes';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const routes = extractRoutes(path.join(here, '..', '..', 'server', 'server.ts'));
+const serverDir = path.join(here, '..', '..', 'server');
+
+/** Route registrations read from the server's SOURCE (no import: the renderer must not import server code, depcruise `renderer-not-to-server`): every `get|post|put|patch|del('/path'` at the start of a line,
+ *  as `server/__tests__/extractRoutes.ts` matches them. A superset of the live table (it also sees a file no one registers), which only makes this guard more lenient, never wrongly strict. */
+function serverRoutes(dir: string): Array<{ method: string; path: string }> {
+  const out: Array<{ method: string; path: string }> = [];
+  const METHOD: Record<string, string> = { get: 'GET', post: 'POST', put: 'PUT', patch: 'PATCH', del: 'DELETE' };
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === '__tests__' || entry.name === 'node_modules') continue;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) { out.push(...serverRoutes(full)); continue; }
+    if (!entry.name.endsWith('.ts')) continue;
+    for (const line of fs.readFileSync(full, 'utf8').split(/\r?\n/)) {
+      const m = /^\s*(get|post|put|patch|del)\(\s*['"]([^'"]+)['"]/.exec(line);
+      if (m) out.push({ method: METHOD[m[1]], path: m[2] });
+    }
+  }
+  return out;
+}
+const routes = serverRoutes(serverDir);
 
 /** `METHOD /api/path` (template holes as `X`) calls the web bridge makes that the server has no route for, each with why that is acceptable. */
 const DESKTOP_ONLY_GAPS: Readonly<Record<string, string>> = Object.freeze({
