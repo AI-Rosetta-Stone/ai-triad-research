@@ -32,6 +32,8 @@ export const PACK_FIXED_PATHS = Object.freeze({
   organizations: { under: 'taxonomy', path: 'organizations.json' }, // pipeline-curated; read strictly (a transient failure is not 'absent')
   organizationEdges: { under: 'taxonomy', path: 'organization_edges.json' }, // pipeline-curated; strict
   entities: { under: 'taxonomy', path: 'entities.json' }, // pipeline-curated; strict
+  sourceIndex: { under: 'taxonomy', path: 'source_index.json' }, // node id to source entries; written by Build-NodeSourceIndex
+  sourcesIndex: { under: 'taxonomy', path: 'sources-index.json' }, // the precomputed index of the pack's sources (cards, duplicate_of); the hosted site cannot reach a sources repository
   sourceEvidenceIndex: { under: 'taxonomy', path: 'source_evidence_index.json' }, // the per-node source evidence index; pipeline-generated
   entityMentions: { under: 'taxonomy', path: 'entity_mentions.json' }, // where each entity or container is mentioned; pipeline-generated
   syntheticCorpus: { under: 'taxonomy', path: 'synthetic/corpus_{prefix}.json' }, // a TEMPLATE: {prefix} is a camp's node-id prefix; pipeline-generated
@@ -81,6 +83,9 @@ async function readJsonAt(scope: TopicReadScope, what: string, filePath: string,
 }
 
 const readKey = (scope: TopicReadScope, key: PackFileKey, opts?: { ref?: string; optional?: boolean; strict?: boolean }): Promise<Versioned | null> => readJsonAt(scope, key, pathOf(scope, key), opts);
+
+/** One fixed-path pack file of a topic, parsed, with its version; null when absent; unreadable is `pack_file_unreadable`. For readers that cache (topicNodeSources.ts). */
+export const readPackFileFor = readKey;
 
 /** `readAllConflictFilesWithVersion` for a topic: the wrapper's `conflicts` array and the file's version; an absent file (or a wrapper with no array) is an empty list with the empty version. */
 export async function readConflictsWithVersionFor(scope: TopicReadScope): Promise<{ conflicts: unknown[]; version: string }> {

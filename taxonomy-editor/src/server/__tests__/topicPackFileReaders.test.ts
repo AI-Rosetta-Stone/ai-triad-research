@@ -14,7 +14,7 @@ import { clearDuplicateOfMemoForTests } from '../storage/sourceDuplicateOf.js';
 import type { TopicReadScope } from '../storage/topicPackReaders.js';
 import {
   readConflictsWithVersionFor, readConflictClustersWithVersionFor, readAggregatedCruxesWithVersionFor, readLineageCategoriesFor,
-  readPolicyRegistryFor, readLineageEnrichmentsFor, isDataAvailableFor, PACK_FIXED_PATHS, loadSyntheticCorpusFor, loadDictionaryFor, resolveSourceDocumentFor, readSourceEvidenceIndexFor, readContainerMentionsFor, readOrganizationsFor, readOrganizationEdgesFor, readEntitiesFor,
+  readPolicyRegistryFor, readLineageEnrichmentsFor, isDataAvailableFor, PACK_FIXED_PATHS, loadSyntheticCorpusFor, loadDictionaryFor, readPackFileFor, resolveSourceDocumentFor, readSourceEvidenceIndexFor, readContainerMentionsFor, readOrganizationsFor, readOrganizationEdgesFor, readEntitiesFor,
 } from '../storage/topicPackFileReaders.js';
 
 const M = BUILTIN_AI_MANIFEST as TopicManifest;
@@ -117,11 +117,11 @@ describe('topic pack file readers (t/2172 PR4b-1)', () => {
   });
 
   it('the fixed paths are ONE exported table (a line each), and every read of a fixed file goes to exactly the path in the table', async () => {
-    expect(Object.keys(PACK_FIXED_PATHS).sort()).toEqual(['aggregatedCruxes', 'conflictClusters', 'conflicts', 'dictionaryColloquial', 'dictionaryStandardized', 'entities', 'entityMentions', 'lineageCategories', 'lineageEnrichments', 'organizationEdges', 'organizations', 'sourceEvidenceIndex', 'sourcesFolder', 'syntheticCorpus']);
+    expect(Object.keys(PACK_FIXED_PATHS).sort()).toEqual(['aggregatedCruxes', 'conflictClusters', 'conflicts', 'dictionaryColloquial', 'dictionaryStandardized', 'entities', 'entityMentions', 'lineageCategories', 'lineageEnrichments', 'organizationEdges', 'organizations', 'sourceEvidenceIndex', 'sourceIndex', 'sourcesFolder', 'sourcesIndex', 'syntheticCorpus']);
     const be = backendOf(files(A, 'taxonomy/Origin', 'alpha'));
     const s: TopicReadScope = { backend: be, ctx: a };
     await readConflictsWithVersionFor(s); await readConflictClustersWithVersionFor(s); await readAggregatedCruxesWithVersionFor(s); await readLineageCategoriesFor(s); await readLineageEnrichmentsFor(s);
-    await readOrganizationsFor(s); await readOrganizationEdgesFor(s); await readEntitiesFor(s); await readSourceEvidenceIndexFor(s); await readContainerMentionsFor(s, 'c1');
+    await readOrganizationsFor(s); await readOrganizationEdgesFor(s); await readEntitiesFor(s); await readSourceEvidenceIndexFor(s); await readContainerMentionsFor(s, 'c1'); await readPackFileFor(s, 'sourceIndex'); await readPackFileFor(s, 'sourcesIndex');
     const expected = Object.values(PACK_FIXED_PATHS).filter((f) => !f.path.includes('{prefix}') && !f.path.startsWith('dictionary/') && f.path !== 'sources').map((f) => (f.under === 'taxonomy' ? `${A}/taxonomy/Origin/${f.path}` : `${A}/${f.path}`)).sort();
     expect(be.reads.map((r) => r.p).sort()).toEqual(expected);
   });
