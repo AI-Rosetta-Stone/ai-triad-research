@@ -6,6 +6,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import { SynthesisPanelView } from './SynthesisPanel';
+import { expandAllSections } from './expandAllSections.test-util';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 import { synthesisFindOffsets } from './synthesisFind';
 vi.mock('../../utils/scrollWithin', async (orig) => {
@@ -46,7 +47,7 @@ const viewWith = (argumentNetwork: unknown, s: unknown = synthesis()) =>
   buildSynthesisView({ synthesis: s, debaters: CAMPS, argumentNetwork: argumentNetwork as never });
 /** t/1154: the strongest arguments sit in a tab; pick it when there is one. */
 const withNetwork = (argumentNetwork: unknown) => {
-  const r = render(<SynthesisPanelView debateId="d1" view={viewWith(argumentNetwork)} />);
+  const r = render(<SynthesisPanelView debateId="d1" view={viewWith(argumentNetwork)} />); expandAllSections();
   const tab = screen.queryByRole('tab', { name: /^Strongest arguments/ });
   if (tab) fireEvent.click(tab);
   return r;
@@ -157,7 +158,7 @@ describe('Crux details (spec 13.7, t/829)', () => {
     { question: 'Neither?', type: 'VALUES' },
   ];
   const mountCruxes = (list: unknown[]) => {
-    const r = render(<SynthesisPanelView debateId="d1" view={viewWith(undefined, synthesis({ cruxes: list }))} />);
+    const r = render(<SynthesisPanelView debateId="d1" view={viewWith(undefined, synthesis({ cruxes: list }))} />); expandAllSections();
     return r;
   };
 

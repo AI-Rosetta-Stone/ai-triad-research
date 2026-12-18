@@ -8,6 +8,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import { SynthesisPanelView } from './SynthesisPanel';
+import { expandAllSections } from './expandAllSections.test-util';
 import { buildSynthesisView, type SynthesisView } from '@lib/debate/synthesisView';
 import { synthesisFindOffsets } from './synthesisFind';
 import { buildDisputeLinkIndex, cruxChipText, questionChipText } from './synthesisDisputeLinks';
@@ -41,7 +42,7 @@ function linkedView(over?: (v: SynthesisView) => void): SynthesisView {
   return v;
 }
 const plainView = () => buildSynthesisView({ synthesis: synthesis(), debaters: CAMPS });
-const mount = (view: SynthesisView, props: Partial<React.ComponentProps<typeof SynthesisPanelView>> = {}) => render(<SynthesisPanelView debateId="d1" view={view} {...props} />);
+const mount = (view: SynthesisView, props: Partial<React.ComponentProps<typeof SynthesisPanelView>> = {}) => { const r = render(<SynthesisPanelView debateId="d1" view={view} {...props} />); expandAllSections(); return r; };
 const row = (n: string) => document.querySelector(`[data-dispute="${n}"]`) as HTMLElement;
 const chips = (n: string) => [...row(n).querySelectorAll('.syn-link-chip')].map(c => c.textContent);
 const bars = () => screen.queryAllByRole('status').map(b => b.textContent ?? '');

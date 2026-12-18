@@ -115,6 +115,26 @@ describe('a second switch during a running transition (TL review of #7837)', () 
     resolveFinished();
   });
 
+  it('a skipped transition rejects ready; that rejection is handled (no unhandled AbortError)', async () => {
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      let rejectReady: (e: unknown) => void = () => {};
+      let endFirst: () => void = () => {};
+      doc.startViewTransition = vi.fn(() => ({
+        finished: new Promise<void>(r => { endFirst = r; }),
+        ready: new Promise<void>((_, rej) => { rejectReady = rej; }),
+        skipTransition: () => rejectReady(new DOMException('Transition was skipped', 'AbortError')),
+      }) as { finished: Promise<unknown> });
+      runViewTransition('report', 'brief', vi.fn());
+      runViewTransition('brief', 'transcript', vi.fn()); // ends the running one: its ready rejects
+      await new Promise(r => setTimeout(r, 20));
+      expect(unhandled).not.toHaveBeenCalled();
+      endFirst(); // let the module's running flag clear for the next test
+      await new Promise(r => setTimeout(r, 0));
+    } finally { process.off('unhandledRejection', unhandled); }
+  });
+
   it('the next switch after that one animates again (the state was cleared)', async () => {
     let finishedResolve: () => void = () => {};
     doc.startViewTransition = vi.fn((cb: () => void) => { cb(); return { finished: new Promise<void>(r => { finishedResolve = r; }) }; });
@@ -127,5 +147,33 @@ describe('a second switch during a running transition (TL review of #7837)', () 
     runViewTransition('brief', 'how', apply2);
     expect(doc.startViewTransition).toHaveBeenCalledTimes(2);
     finishedResolve();
+  });
+});
+
+// t/2582 (PI): the L1 view switch is the statement panel's flip (StatementCard.css card-flip-h, 350 ms), not the old 24px slide.
+import { readFileSync } from 'fs';
+import { join } from 'path';
+// The CSS text is read from disk: a `?raw` import of a .css file is processed (and empty) under vitest.
+const css = readFileSync(join(__dirname, 'viewTransition.css'), 'utf-8');
+const statementCss = readFileSync(join(__dirname, 'StatementCard.css'), 'utf-8');
+
+describe('the flip keyframes and the reduced-motion path (t/2582)', () => {
+  it('the old view turns out over the first half and the new one turns in over the second, 350 ms in all, like card-flip-h', () => {
+    expect(css).toMatch(/::view-transition-old\(debate-main\) \{ animation: debate-vt-flip-out 175ms ease-in-out both; \}/);
+    expect(css).toMatch(/::view-transition-new\(debate-main\) \{ animation: debate-vt-flip-in 175ms ease-in-out 175ms both; \}/);
+    expect(css).toMatch(/@keyframes debate-vt-flip-out \{ from \{ transform: rotateY\(0deg\); opacity: 1; \} to \{ transform: rotateY\(90deg\); opacity: 0; \} \}/);
+    expect(css).toMatch(/@keyframes debate-vt-flip-in \{ from \{ transform: rotateY\(-90deg\); opacity: 0; \} to \{ transform: rotateY\(0deg\); opacity: 1; \} \}/);
+    // the statement panel's own flip is 350 ms ease-in-out rotating 0 -> 90 -> -90 -> 0, so the two match
+    expect(statementCss).toMatch(/animation: card-flip-h 350ms ease-in-out/);
+    expect(statementCss).toMatch(/49%\s*\{ transform: rotateY\(90deg\)/);
+  });
+  it('the old slide is gone', () => {
+    expect(css).not.toMatch(/translateX|debate-vt-slide-out|debate-vt-in\b/);
+  });
+  it('reduced motion removes both animations', () => {
+    const block = /@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
+    expect(block).toMatch(/view-transition-old\(debate-main\)/);
+    expect(block).toMatch(/view-transition-new\(debate-main\)/);
+    expect(block).toMatch(/animation: none/);
   });
 });

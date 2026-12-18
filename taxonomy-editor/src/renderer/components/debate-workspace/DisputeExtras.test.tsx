@@ -7,6 +7,7 @@ import { describe, it, expect } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { DisputeExtras, MAP_DERIVED_NOTE } from './DisputeExtras';
 import { SynthesisPanelView } from './SynthesisPanel';
+import { expandAllSections } from './expandAllSections.test-util';
 import { buildSynthesisView, type DisputeCardView } from '@lib/debate/synthesisView';
 
 const base = { n: 'D1', point: 'P', type: null, about: null, verdict: { kind: 'none' }, why: null, rationale: null, whatWouldChange: null, resolvability: null, positions: [], unmatched: false } as unknown as DisputeCardView;
@@ -15,9 +16,9 @@ describe('DisputeExtras (t/1893)', () => {
   it('renders each present line with its label and none when empty', () => {
     const { container, rerender } = render(<DisputeExtras d={base} whyInPill={false} />);
     expect(container.innerHTML).toBe('');
-    rerender(<DisputeExtras d={{ ...base, rationale: 'Because.', whatWouldChange: 'New data.', resolvability: 'Empirical' }} whyInPill={false} />);
-    expect([...container.querySelectorAll('dt')].map(e => e.textContent)).toEqual(['Rationale', 'What would change it', 'Resolvability']);
-    expect([...container.querySelectorAll('dd')].map(e => e.textContent)).toEqual(['Because.', 'New data.', 'Empirical']);
+    rerender(<DisputeExtras d={{ ...base, rationale: 'Because.', whatWouldChange: 'New data.', resolvability: 'Empirical' }} whyInPill={false} />); // resolvability is data only: no line
+    expect([...container.querySelectorAll('dt')].map(e => e.textContent)).toEqual(['Rationale', 'What would change it']);
+    expect([...container.querySelectorAll('dd')].map(e => e.textContent)).toEqual(['Because.', 'New data.']);
   });
 
   it('shows Why unless the winning pill already carries it', () => {
@@ -50,12 +51,11 @@ describe('a dispute row in the panel (t/1893)', () => {
     debaters: ['accelerationist', 'safetyist', 'skeptic'],
   });
   it('a row with no positions shows its extra lines when open', () => {
-    render(<SynthesisPanelView debateId="d1" view={view} />);
+    render(<SynthesisPanelView debateId="d1" view={view} />); expandAllSections();
     const toggles = [...document.querySelectorAll('.syn-dispute-toggle')];
     expect(toggles).toHaveLength(2);
     if (toggles[0].getAttribute('aria-expanded') !== 'true') fireEvent.click(toggles[0]);
-    expect(screen.getByText('Empirical')).toBeVisible();
-    expect(screen.getByText('Resolvability')).toBeVisible();
+    expect(screen.queryByText('Resolvability')).toBeNull(); expect(screen.queryByText('Empirical')).toBeNull(); // the top sentence says it
   });
 });
 
@@ -71,13 +71,13 @@ describe('whyInPill comes from the winning position (Quality p/19#112)', () => {
   const extraLabels = (): (string | null)[] => [...document.querySelectorAll('.syn-dispute-extra dt')].map(e => e.textContent);
 
   it('with a position for the winner, its pill carries the reason and the extras do not repeat Why', () => {
-    render(<SynthesisPanelView debateId="d1" view={viewWith([{ pover: 'safetyist', stance: 'Yes.' }, { pover: 'skeptic', stance: 'No.' }])} />);
+    render(<SynthesisPanelView debateId="d1" view={viewWith([{ pover: 'safetyist', stance: 'Yes.' }, { pover: 'skeptic', stance: 'No.' }])} />); expandAllSections();
     expect(extraLabels()).toContain('Rationale');
     expect(extraLabels()).not.toContain('Why');
   });
 
   it('with no position for the winner, the extras show Why', () => {
-    render(<SynthesisPanelView debateId="d1" view={viewWith([])} />);
+    render(<SynthesisPanelView debateId="d1" view={viewWith([])} />); expandAllSections();
     expect(extraLabels()).toContain('Why');
   });
 });

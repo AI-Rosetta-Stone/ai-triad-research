@@ -177,7 +177,7 @@ export function WhyTab({ id, debateId }: { id: string; debateId: string }) {
   })();
   return (
     <section aria-labelledby={id} className="why-tab">
-      <h3 id={id} className="syn-h" data-syn-heading="why" tabIndex={-1}>Why</h3>
+      <h3 id={id} className="syn-h rs-inner-heading">Why</h3>
       <p className="why-intro">{INTRO}</p>
       {body}
     </section>

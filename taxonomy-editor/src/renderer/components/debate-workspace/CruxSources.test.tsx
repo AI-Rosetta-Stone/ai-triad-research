@@ -19,6 +19,7 @@ vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ recor
 
 import { useDebateStore } from '../../hooks/useDebateStore';
 import { SynthesisPanelView } from './SynthesisPanel';
+import { expandAllSections } from './expandAllSections.test-util';
 import { researchPlansOf } from './researchPlan';
 import { CRUX_SOURCES_LABEL, CRUX_SOURCES_LIMIT, PublicLine } from './CruxSources';
 import { disputeEntryIds } from './disputeEntries';
@@ -70,7 +71,7 @@ function mount(cruxes: Record<string, unknown>[], debate: ReturnType<typeof deba
   const ids = ['e1', 'e2'];
   const view = { ...built, disputes: built.disputes.map(d => ({ ...d, positions: d.positions.map((p, i) => ({ ...p, sourceEntryId: ids[i] })) })) };
   useDebateStore.setState({ activeDebate: debate as never });
-  return renderWithTopic(<SynthesisPanelView debateId="deb1" view={view} plans={researchPlansOf(s, view.cruxes.length)} />);
+  const rendered = renderWithTopic(<SynthesisPanelView debateId="deb1" view={view} plans={researchPlansOf(s, view.cruxes.length)} />); expandAllSections(); return rendered;
 }
 const toggle = (n: number | RegExp = /^Sources cited \(/) => screen.getByRole('button', { name: n });
 

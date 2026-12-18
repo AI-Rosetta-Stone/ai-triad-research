@@ -30,6 +30,7 @@ import { DisputeExtras } from './DisputeExtras';
 import { countOccurrences } from './utils';
 import { CommonGroundMeta } from './CommonGroundMeta';
 import { ResearchPlanBlock } from './ResearchPlanBlock';
+import { ReportSection, ReportSectionsContext, ExpandAllSections, defaultOpenSections, type ReportSectionKey, type ReportSectionsApi } from './ReportSection';
 import { CruxSourcesBlock, CruxSourcesToggle, useCruxSources } from './CruxSources';
 import { DisputeEntriesContext, disputeEntryIds } from './disputeEntries';
 import type { ResearchBriefResult } from '@lib/debate/researchBrief';
@@ -315,8 +316,8 @@ function ContestedRows({ disputes, id, open, onToggle, onSetAll }: {
   return (
     <section aria-labelledby={id}>
       <div className="syn-contested-head">
-        <h3 id={id} data-syn-heading="disputes" tabIndex={-1} className="syn-h">What is disputed ({disputes.length})</h3>
-        <button type="button" className="btn btn-ghost syn-inline" onClick={() => onSetAll(!allOpen)}>{allOpen ? 'Collapse all' : 'Expand all'}</button>
+        <h3 id={id} className="syn-h rs-inner-heading">What is disputed ({disputes.length})</h3>
+        <button type="button" className="btn btn-ghost syn-inline" onClick={() => onSetAll(!allOpen)}>{allOpen ? 'Close all disputes' : 'Open all disputes'}</button>
       </div>
       <div className="syn-disputes">{disputes.map(d => <DisputeRow key={d.n} d={d} open={open.has(d.n)} onToggle={() => onToggle(d.n)} />)}</div>
     </section>
@@ -360,7 +361,7 @@ export type SectionKey = 'common-ground' | 'disputes' | 'strongest-arguments' | 
 function SectionHead({ id, sectionKey, text, intro }: { id: string; sectionKey: SectionKey; text: string; intro: string | null }) {
   return (
     <>
-      <h3 id={id} data-syn-heading={sectionKey} tabIndex={-1} className="syn-h">{text}</h3>
+      <h3 id={id} data-syn-section-heading={sectionKey} className="syn-h rs-inner-heading">{text}</h3>
       {intro && <p className="syn-intro">{intro}</p>}
     </>
   );
@@ -408,7 +409,7 @@ function BottomLineCard({ view, collapsed }: { view: SynthesisView; collapsed: b
 function NextMoves({ moves, id }: { moves: SynthesisView['nextMoves']; id: string }) {
   return (
     <section aria-labelledby={id}>
-      <h3 id={id} data-syn-heading="next-moves" tabIndex={-1} className="syn-h">Next moves</h3>
+      <h3 id={id} className="syn-h rs-inner-heading">Next moves</h3>
       <div className="syn-moves">
         {moves.map((m, i) => (
           <div key={m.kind} className="syn-move">
@@ -710,13 +711,27 @@ function TabPane({ tab, view, ids, debateId }: { tab: SynthesisTab; view: Synthe
 }
 
 /** t/1768: the Report's sections, one after another in TAB_ORDER (each omitted when empty). The former tabs are plain sections now. */
-function FlatSections({ view, ids, debateId }: { view: SynthesisView; ids: Record<SectionKey, string>; debateId: string }) {
-  const { filter, index } = useContext(DisputeFilterContext);
-  const why = useContext(WhyContext);
-  const tabs = useMemo(() => tabsOf(view, filter, index, why), [view, filter, index, why]);
+/** The teaser of a section row: the first item's own text, cut to one line by CSS. No generated text. */
+const firstOf = <T,>(items: readonly T[] | undefined, text: (t: T) => string | undefined): string | null => (items?.length ? (text(items[0]) ?? null) : null);
+const TEASER: Record<ReportSectionKey, (v: SynthesisView) => string | null> = {
+  disputes: v => firstOf(v.disputes, d => d.point),
+  'common-ground': v => firstOf(v.agreements.items, t => t),
+  'strongest-arguments': v => firstOf(v.strongestArguments.find(c => c.items.length > 0)?.items, i => i.text),
+  why: () => null,
+  cruxes: v => firstOf(v.cruxes, c => c.question),
+  'open-questions': v => firstOf(v.openQuestions, q => q.text),
+  'next-moves': v => firstOf(v.nextMoves, m => m.title),
+};
+const teaserOf = (view: SynthesisView, k: ReportSectionKey): string | null => TEASER[k](view);
+
+function FlatSections({ view, ids, debateId, tabs }: { view: SynthesisView; ids: Record<SectionKey, string>; debateId: string; tabs: TabInfo[] }) {
   return (
     <>
-      {tabs.map(t => <div key={t.key} className="syn-flat-section" data-syn-section={t.key}><TabPane tab={t.key} view={view} ids={ids} debateId={debateId} /></div>)}
+      {tabs.map(t => (
+        <div key={t.key} className="syn-flat-section" data-syn-section={t.key}>
+          <ReportSection k={t.key} count={t.count} teaser={teaserOf(view, t.key)}><TabPane tab={t.key} view={view} ids={ids} debateId={debateId} /></ReportSection>
+        </div>
+      ))}
     </>
   );
 }
@@ -725,10 +740,21 @@ function ExpandedSections({ view, ids, debateId, openDisputes, onToggleDispute, 
   view: SynthesisView; ids: Record<SectionKey, string>; debateId: string;
   openDisputes: Set<string>; onToggleDispute: (n: string) => void; onSetAllDisputes: (all: boolean) => void;
 }) {
+  const { filter, index } = useContext(DisputeFilterContext);
+  const why = useContext(WhyContext);
+  const tabs = useMemo(() => tabsOf(view, filter, index, why), [view, filter, index, why]);
+  const keys: ReportSectionKey[] = [...(view.disputes.length > 0 ? ['disputes' as const] : []), ...tabs.map(t => t.key)];
   return (
     <>
-      {view.disputes.length > 0 && <ContestedRows disputes={view.disputes} id={ids.disputes} open={openDisputes} onToggle={onToggleDispute} onSetAll={onSetAllDisputes} />}
-      <FlatSections view={view} ids={ids} debateId={debateId} />
+      <ExpandAllSections keys={keys} />
+      <div className="rs-list">
+        {view.disputes.length > 0 && (
+          <ReportSection k="disputes" count={view.disputes.length} teaser={teaserOf(view, 'disputes')}>
+            <ContestedRows disputes={view.disputes} id={ids.disputes} open={openDisputes} onToggle={onToggleDispute} onSetAll={onSetAllDisputes} />
+          </ReportSection>
+        )}
+        <FlatSections view={view} ids={ids} debateId={debateId} tabs={tabs} />
+      </div>
     </>
   );
 }
@@ -755,6 +781,14 @@ export interface SynthesisPanelViewProps {
 function useSynthesisPanelState(view: SynthesisView, find: PanelFind | null, rootRef: React.RefObject<HTMLDivElement | null>) {
   // Which dispute rows are open (the first, to start).
   const [openDisputes, setOpenDisputes] = useState<Set<string>>(() => new Set(isPhone() ? [] : view.disputes.slice(0, 1).map(d => d.n)));
+  // t/2595: which Report sections are open (a find opens them all, so every counted match has an element on the page).
+  const [openSections, setOpenSections] = useState<Set<ReportSectionKey>>(() => defaultOpenSections(typeof window !== 'undefined' && window.matchMedia?.('(max-width: 639px)').matches === true));
+  const findActive = !!find?.query;
+  const sectionsApi = useMemo<ReportSectionsApi>(() => ({
+    isOpen: k => findActive || openSections.has(k),
+    toggle: k => setOpenSections(prev => { const next = new Set(prev); if (next.has(k)) next.delete(k); else next.add(k); return next; }),
+    open: k => setOpenSections(prev => (prev.has(k) ? prev : new Set(prev).add(k))),
+  }), [findActive, openSections]);
   const index = useMemo(() => buildDisputeLinkIndex(view), [view]);
   const [filterN, setFilterN] = useState<string | null>(null);
   // While a find is active nothing is filtered, so every counted match has an element.
@@ -762,7 +796,7 @@ function useSynthesisPanelState(view: SynthesisView, find: PanelFind | null, roo
     filter: find?.query ? null : filterN,
     index,
     show: (n, tab) => {
-      flushSync(() => { setFilterN(n); });
+      flushSync(() => { setFilterN(n); setOpenSections(prev => new Set(prev).add(tab)); });
       const h = rootRef.current?.querySelector<HTMLElement>(`[data-syn-heading="${tab}"]`);
       scrollWithin(h, { block: 'start' });
       h?.focus({ preventScroll: true });
@@ -779,14 +813,14 @@ function useSynthesisPanelState(view: SynthesisView, find: PanelFind | null, roo
   const disputeLinks = useMemo<DisputeLinks>(() => ({
     points: new Map(view.disputes.map(d => [d.n, d.point])),
     jump: (n: string) => {
-      flushSync(() => setOpenDisputes(prev => new Set(prev).add(n)));
+      flushSync(() => { setOpenDisputes(prev => new Set(prev).add(n)); setOpenSections(prev => new Set(prev).add('disputes')); });
       const h = rootRef.current?.querySelector<HTMLElement>(`[data-dispute-heading="${n}"]`);
       if (!h) return;
       scrollWithin(h, { block: 'start' });
       h.focus({ preventScroll: true });
     },
   }), [view.disputes]);
-  return { openDisputes, toggleDispute, setAllDisputes, disputeLinks, disputeFilter };
+  return { openDisputes, toggleDispute, setAllDisputes, disputeLinks, disputeFilter, sectionsApi };
 }
 
 /** t/1201: the drawer's state: which statement is open, and the opener that gets focus back on close. */
@@ -818,7 +852,7 @@ export function SynthesisPanelView({ view, debateId, transcript, find = null, on
   };
   const ownWhy = useWhyGrounding(whyIn ? undefined : transcript);
   const why = whyIn ?? ownWhy;
-  const { openDisputes, toggleDispute, setAllDisputes, disputeLinks, disputeFilter } = useSynthesisPanelState(view, find, rootRef);
+  const { openDisputes, toggleDispute, setAllDisputes, disputeLinks, disputeFilter, sectionsApi } = useSynthesisPanelState(view, find, rootRef);
   const drewOn = useDrewOn(transcript);
   const disputeEntries = useMemo(() => disputeEntryIds(view.disputes), [view.disputes]);
   const hasBottomLine = !!(view.bottomLine.paragraph || view.strip || view.bottomLine.settle.length);
@@ -833,6 +867,7 @@ export function SynthesisPanelView({ view, debateId, transcript, find = null, on
      <DisputeEntriesContext.Provider value={disputeEntries}>
      <ResearchPlansContext.Provider value={plans ?? NO_PLANS}>
      <SettleRowsContext.Provider value={view.bottomLine.settleByLayer}>
+     <ReportSectionsContext.Provider value={sectionsApi}>
       <div className="syn-panel" ref={rootRef} data-testid="synthesis-v2">
         {notice}
         {lead}
@@ -843,6 +878,7 @@ export function SynthesisPanelView({ view, debateId, transcript, find = null, on
         </div>
       </div>
       {drewOn.drawer}
+     </ReportSectionsContext.Provider>
      </SettleRowsContext.Provider>
      </ResearchPlansContext.Provider>
      </DisputeEntriesContext.Provider>
