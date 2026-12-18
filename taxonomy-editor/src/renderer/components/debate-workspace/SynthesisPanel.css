@@ -153,6 +153,11 @@
 .syn-arg-list { display: flex; flex-direction: column; gap: var(--sp-3); padding-left: var(--sp-5) !important; list-style: decimal !important; }
 .syn-arg { font-size: var(--text-md); }
 .syn-arg-meta, .syn-arg-none { font-size: var(--text-sm); color: var(--text-secondary); }
+/* t/2598: the one meta line; the link follows the relations after a middle dot, and the line wraps at 390. */
+.syn-arg-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 4px 0 0; }
+.syn-arg-meta-text { white-space: nowrap; }
+/* The dot trails the relations (Design p/14#726), so a wrapped line never begins with it. */
+.syn-arg-meta-text::after { content: " \00b7"; }
 .syn-arg-link { font-size: var(--text-sm); color: var(--text-primary); text-decoration: underline; text-underline-offset: 2px; }
 .syn-arg-link:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
 /* the statement an argument links to flashes briefly; plain outline, no hue */

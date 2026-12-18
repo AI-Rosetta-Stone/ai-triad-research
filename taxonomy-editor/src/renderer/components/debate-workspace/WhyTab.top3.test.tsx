@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/1731 (docs/ux/debate-why-tab.md §2a): a group shows its top three nodes until asked for more, and each node opens its card from its own button.
+// t/1731, t/2599 (docs/ux/debate-why-tab.md §2a): a group shows its first five nodes until asked for more (Show all N), the groups are subheaders (Beliefs open), and a node title opens its card.
 import { expandAllSections } from './expandAllSections.test-util';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, fireEvent, within, waitFor } from '@testing-library/react';
@@ -61,79 +61,83 @@ beforeEach(() => {
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1000 });
 });
 
-describe('Why tab: top three per group', () => {
-  it('shows three rows of a six-node group with the heading note and a Show 3 more button; the counts stay whole', async () => {
+const headText = (el: HTMLElement) => (el.textContent ?? '').replace(/^[▾▸]/, '');
+
+describe('Why tab: first five per group (t/2599)', () => {
+  it('shows five rows of a six-node group and a Show all 6 button; the counts stay whole; no top-N note', async () => {
     mount(); await openWhy();
-    expect(rowIds()).toEqual(['skp-beliefs-001', 'skp-beliefs-002', 'skp-beliefs-003']);
-    expect(within(beliefs()).getByRole('heading').textContent).toBe('Beliefs (6) · top 3 shown');
-    expect(within(beliefs()).getByRole('button', { name: 'Show 3 more' }).getAttribute('aria-expanded')).toBe('false');
+    expect(rowIds()).toEqual(['skp-beliefs-001', 'skp-beliefs-002', 'skp-beliefs-003', 'skp-beliefs-004', 'skp-beliefs-005']);
+    expect(headText(within(beliefs()).getByRole('heading'))).toBe('Beliefs (6)');
+    expect(within(beliefs()).getByRole('button', { name: 'Show all 6' }).getAttribute('aria-expanded')).toBe('false');
     expect(screen.getByRole('tab', { name: /^Skeptic/ }).textContent).toContain('(7)');
-    // the desire group has one node: no button, no note
-    const desires = screen.getByRole('region', { name: 'Desires: Skeptic' });
-    expect(within(desires).queryByRole('button', { name: /Show/ })).toBeNull();
-    expect(within(desires).getByRole('heading').textContent).toBe('Desires (1)');
   });
-  it('Show N more shows the whole group in place and becomes Show fewer, keeping focus on the button', async () => {
+  it('Beliefs is open and Desires closed by default; the Desires subheader opens its one node, with no Show button', async () => {
     mount(); await openWhy();
-    const more = within(beliefs()).getByRole('button', { name: 'Show 3 more' });
+    const head = (name: RegExp) => screen.getByRole('button', { name });
+    expect(head(/^Beliefs/)).toHaveAttribute('aria-expanded', 'true');
+    expect(head(/^Desires/)).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('skp-desires-001')).toBeNull();
+    fireEvent.click(head(/^Desires/));
+    const desires = screen.getByRole('region', { name: 'Desires: Skeptic' });
+    expect(within(desires).getByText('skp-desires-001')).toBeTruthy();
+    expect(within(desires).queryByRole('button', { name: /^Show/ })).toBeNull();
+    expect(headText(within(desires).getByRole('heading'))).toBe('Desires (1)');
+  });
+  it('Show all N shows the whole group in place and becomes Show fewer, keeping focus on the button', async () => {
+    mount(); await openWhy();
+    const more = within(beliefs()).getByRole('button', { name: 'Show all 6' });
     more.focus();
     fireEvent.click(more);
     expect(rowIds()).toHaveLength(6);
-    expect(within(beliefs()).getByRole('heading').textContent).toBe('Beliefs (6)');
     const fewer = within(beliefs()).getByRole('button', { name: 'Show fewer' });
     expect(fewer.getAttribute('aria-expanded')).toBe('true');
     expect(fewer).toHaveFocus();
     fireEvent.click(fewer);
-    expect(rowIds()).toHaveLength(3);
+    expect(rowIds()).toHaveLength(5);
   });
-  it('Expand all shows the hidden rows too and Collapse all puts the group back to three', async () => {
+  it('there is no Expand all or Collapse all in the camp pane', async () => {
     mount(); await openWhy();
-    fireEvent.click(within(screen.getByRole('region', { name: 'Why' })).getByRole('button', { name: 'Expand all' }));
-    expect(rowIds()).toHaveLength(6);
-    fireEvent.click(within(screen.getByRole('region', { name: 'Why' })).getByRole('button', { name: 'Collapse all' }));
-    expect(rowIds()).toHaveLength(3);
+    expect(within(screen.getByRole('region', { name: 'Why' })).queryByRole('button', { name: /^(Expand|Collapse) all/ })).toBeNull();
   });
   it('a find match inside a hidden row shows its group in full and opens the row', async () => {
-    mount({ query: 'fourth reason', current: 0 });
+    mount({ query: 'unlisted', current: 0 });
     await screen.findByRole('tablist', { name: 'Why by camp' });
     await waitFor(() => expect(rowIds()).toHaveLength(6));
-    expect(within(beliefs()).getByRole('button', { name: /skp-beliefs-004/ }).getAttribute('aria-expanded')).toBe('true');
-    expect(document.querySelector('[data-find-index="0"]')?.textContent).toBe('fourth reason');
+    expect(within(beliefs()).getByRole('button', { name: /skp-beliefs-999/ }).getAttribute('aria-expanded')).toBe('true');
+    expect(document.querySelector('[data-find-index="0"]')?.textContent).toBe('unlisted');
     // the find holds the group open, so Show fewer is disabled rather than a button that visibly does nothing
     const fewer = within(beliefs()).getByRole('button', { name: 'Show fewer' });
     expect(fewer).toBeDisabled();
     expect(fewer.getAttribute('aria-expanded')).toBe('true');
   });
+  it('a find match inside a closed group opens that group (and holds it open)', async () => {
+    mount({ query: 'a desire', current: 0 });
+    await screen.findByRole('tablist', { name: 'Why by camp' });
+    const head = screen.getByRole('button', { name: /^Desires/ });
+    await waitFor(() => expect(head).toHaveAttribute('aria-expanded', 'true'));
+    expect(head).toBeDisabled();
+    expect(document.querySelector('[data-find-index="0"]')?.textContent).toBe('a desire');
+  });
+  it('a closed group stays closed when the find has no match in it', async () => {
+    mount({ query: 'first reason', current: 0 });
+    await screen.findByRole('tablist', { name: 'Why by camp' });
+    expect(screen.getByRole('button', { name: /^Desires/ })).toHaveAttribute('aria-expanded', 'false');
+  });
 });
 
-describe('Why tab: group of exactly three and the Expand all label', () => {
-  it('a group of exactly three nodes has no Show button and no top-3 note', async () => {
-    const t3 = [entry('e0', [['skp-beliefs-001', 'a'], ['skp-beliefs-002', 'b'], ['skp-beliefs-003', 'c']])];
-    renderWithTopic(<SynthesisPanelView debateId="d1" view={view} transcript={t3} />);
+describe('Why tab: group of exactly five', () => {
+  it('a group of exactly five nodes has no Show button', async () => {
+    const t5 = [entry('e0', [['skp-beliefs-001', 'a'], ['skp-beliefs-002', 'b'], ['skp-beliefs-003', 'c'], ['skp-beliefs-004', 'd'], ['skp-beliefs-005', 'e']])];
+    renderWithTopic(<SynthesisPanelView debateId="d1" view={view} transcript={t5} />);
     expandAllSections();
     await openWhy();
-    expect(rowIds()).toHaveLength(3);
-    expect(within(beliefs()).queryByRole('button', { name: /Show/ })).toBeNull();
-    expect(within(beliefs()).getByRole('heading').textContent).toBe('Beliefs (3)');
-  });
-  it('the label stays Expand all while hidden rows remain, even with every shown row open', async () => {
-    mount(); await openWhy();
-    for (const b of within(beliefs()).getAllByRole('button', { name: /skp-beliefs-00[123]/ })) fireEvent.click(b);
-    expect(screen.getByRole('button', { name: 'Expand all' })).toBeTruthy();
+    expect(rowIds()).toHaveLength(5);
+    expect(within(beliefs()).queryByRole('button', { name: /^Show/ })).toBeNull();
+    expect(headText(within(beliefs()).getByRole('heading'))).toBe('Beliefs (5)');
   });
 });
 
-describe('Why tab: Expand all with hidden rows', () => {
-  it('reads Expand all again once Show fewer hides rows that Expand all had opened', async () => {
-    mount(); await openWhy();
-    fireEvent.click(within(screen.getByRole('region', { name: 'Why' })).getByRole('button', { name: 'Expand all' }));
-    expect(within(screen.getByRole('region', { name: 'Why' })).getAllByRole('button', { name: 'Collapse all' })).toHaveLength(1);
-    fireEvent.click(within(beliefs()).getByRole('button', { name: 'Show fewer' }));
-    expect(within(screen.getByRole('region', { name: 'Why' })).getByRole('button', { name: 'Expand all' })).toBeTruthy();
-  });
-});
-
-describe('Why tab: the node card', () => {
+describe('Why tab: the node card (the title is the link)', () => {
   it('opens the card of the row it sits on, not the first row\'s', async () => {
     mount(); await openWhy();
     fireEvent.click(within(beliefs()).getByRole('button', { name: 'Open card for Belief two' }));
@@ -141,41 +145,48 @@ describe('Why tab: the node card', () => {
     expect(card.textContent).toContain('skp-beliefs-002');
     expect(card.textContent).not.toContain('skp-beliefs-001');
   });
-  it('opens from its own Card button, a sibling of the toggle with the name Open card for {label}', async () => {
+  it('the title is a button named Open card for {label}, a sibling of the toggle, and there is no Card button', async () => {
     mount(); await openWhy();
-    const card = within(beliefs()).getByRole('button', { name: 'Open card for Belief one' });
-    expect(card.textContent).toBe('Card');
+    const title = within(beliefs()).getByRole('button', { name: 'Open card for Belief one' });
+    expect(title.textContent).toBe('Belief one');
+    expect(within(beliefs()).queryByRole('button', { name: 'Card' })).toBeNull();
     const toggle = within(beliefs()).getByRole('button', { name: /skp-beliefs-001/ });
-    expect(toggle.contains(card)).toBe(false);
-    expect(card.parentElement).toBe(toggle.parentElement);
-    expect(card.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy(); // toggle first in tab order
-    fireEvent.click(card);
+    expect(toggle.contains(title)).toBe(false);
+    expect(title.parentElement).toBe(toggle.parentElement);
+    expect(title.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy(); // toggle first in tab order
+    fireEvent.click(title);
     expect(await screen.findByTestId('why-node-card')).toBeTruthy();
     expect(toggle.getAttribute('aria-expanded')).toBe('false'); // the card did not toggle the references
   });
-  it('pressing the toggle (the id or label) does not open the card', async () => {
+  it('pressing the toggle (the caret and id) does not open the card', async () => {
     mount(); await openWhy();
     fireEvent.click(within(beliefs()).getByRole('button', { name: /skp-beliefs-001/ }));
     expect(screen.queryByTestId('why-node-card')).toBeNull();
   });
-  it('a node the taxonomy cannot find has no Card button', async () => {
+  it('a node the taxonomy cannot find has no title button', async () => {
     mount(); await openWhy();
-    fireEvent.click(within(beliefs()).getByRole('button', { name: 'Show 3 more' }));
+    fireEvent.click(within(beliefs()).getByRole('button', { name: 'Show all 6' }));
     expect(within(beliefs()).getByText('unknown node')).toBeTruthy();
     expect(within(beliefs()).getAllByRole('button', { name: /^Open card for/ })).toHaveLength(5);
   });
-  it('the Card button is at least 44 px high (CSS)', async () => {
+  it('is compact (Design p/14#726, CSS): the 390 row has its id, chip and count on one line with the title directly under it, and the subheader is not a tall block', async () => {
     const { readFileSync } = await import('node:fs');
     const { resolve } = await import('node:path');
     const css = readFileSync(resolve(__dirname, 'WhyTab.css'), 'utf8');
-    expect(/\.why-node-card-btn\s*\{[^}]*min-height:\s*44px/.test(css)).toBe(true);
+    const narrow = css.slice(css.indexOf('@media (max-width: 480px)'), css.indexOf('@media (min-width: 640px)'));
+    expect(/\.why-node-title\s*\{[^}]*order:\s*2[^}]*min-height:\s*0[^}]*padding:\s*0 0 var\(--sp-2\)/.test(narrow)).toBe(true);
+    expect(/\.why-node-toggle\s*\{[^}]*min-height:\s*0/.test(narrow)).toBe(true);
+    expect(/\.why-group-toggle\s*\{[^}]*min-height:\s*32px/.test(css)).toBe(true);
+    expect(/\.why-group-toggle\s*\{[^}]*min-height:\s*44px/.test(narrow)).toBe(true); // a tap target at 390 (Design p/14#728)
   });
-  it('puts Card, the chip and the count in fixed right-aligned columns at 640 px and wider (CSS)', async () => {
+  it('puts the toggle, title, chip and count in columns at 640 px and wider, with no Card column (CSS)', async () => {
     const { readFileSync } = await import('node:fs');
     const { resolve } = await import('node:path');
     const css = readFileSync(resolve(__dirname, 'WhyTab.css'), 'utf8');
     const wide = css.slice(css.indexOf('@media (min-width: 640px)'));
-    expect(wide).toMatch(/\.why-node-line\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) 3rem 6\.5rem 7\.5rem/);
-    for (const col of ['why-node-card-btn', 'why-tier', 'why-node-count']) expect(wide).toContain(`.why-node-line > .${col}`);
+    expect(wide).toMatch(/\.why-node-line\s*\{[^}]*grid-template-columns:\s*auto minmax\(0, 1fr\) 6\.5rem 7\.5rem/);
+    for (const col of ['why-node-title', 'why-tier', 'why-node-count']) expect(wide).toContain(`.why-node-line > .${col}`);
+    expect(css).not.toContain('why-node-card-btn');
+    expect(css).not.toMatch(/why-tier-(well-tested|cited)/);
   });
 });
