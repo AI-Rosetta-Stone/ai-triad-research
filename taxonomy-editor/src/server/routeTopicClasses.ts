@@ -78,7 +78,7 @@ export const EXACT_ROUTE_ROWS: Readonly<Record<string, ClassRow>> = Object.freez
   "GET /api/proxy/usage": site("AI proxy, the caller's quota"),
   "POST /api/ai/temperature": site("AI backend settings, site level"),
   "POST /api/ai/chat-stream": site("AI backend settings, site level"),
-  "GET /api/health/oped-files": site("health check, the same for every topic"),
+  "GET /api/health/oped-files": site("health check of the shipped op-ed assets; the soul docs it lists are the request topic camp keys (t/1969 S4), so the answer can differ under another topic address; deploy probes use the un-prefixed path"),
   "GET /api/health/embeddings": site("health check, the same for every topic"),
   "GET /api/auth/me": site("sign-in state, the same for every topic"),
   "GET /api/user/profile": site("the caller, not a topic"),
