@@ -47,6 +47,9 @@ $script:KnownCauses = @(
     @{ Pattern = 'GitHub App credentials are missing or not configured'
        Cause   = 'github-app-credentials'
        Message = 'The server reports missing GitHub App credentials (GITHUB_APP_ID, the private-key secret name, or GITHUB_REPO). Check the SYNC_GITHUB_* repo variables and the Key Vault secret.' }
+    @{ Pattern = 'SecretNotFound'
+       Cause   = 'github-app-secret-not-found'
+       Message = 'The GitHub App private-key secret was not found in Key Vault. Check the configured secret name and verify it exists in the staging or production vault.' }
     @{ Pattern = 'manifest unknown|failed to pull|ImagePullBackOff|unauthorized: authentication required'
        Cause   = 'image-pull'
        Message = 'The revision could not pull its image. Check the package exists and is public at the digest being deployed.' }
@@ -94,8 +97,8 @@ function Get-RevisionActivationVerdict {
         return [pscustomobject]@{ Verdict = 'failed'; Cause = 'activation'; Message = "Revision is $RunningState (health: $HealthState) and will not start. See the revision's container log for the cause."; LastRefusal = $refusal }
     }
     # A known fatal cause in the log fails the revision even before Azure flips the state: a 404/401 mint
-    # repeats on every request and never recovers on its own.
-    if ($cause -and $cause.Cause -in @('github-app-installation', 'github-app-credentials')) {
+    # repeats on every request, and a missing named Key Vault secret cannot recover without config repair.
+    if ($cause -and $cause.Cause -in @('github-app-installation', 'github-app-credentials', 'github-app-secret-not-found')) {
         return [pscustomobject]@{ Verdict = 'failed'; Cause = $cause.Cause; Message = $cause.Message; LastRefusal = $refusal }
     }
     return [pscustomobject]@{ Verdict = 'waiting'; Cause = $null; Message = "Revision is $RunningState (health: $HealthState); still waiting."; LastRefusal = $refusal }
