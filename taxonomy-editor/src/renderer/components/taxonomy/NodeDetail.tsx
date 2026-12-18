@@ -93,7 +93,7 @@ type NodeDetailTabId = 'possiblyRelated' | 'steelman' | 'lineage' | 'related' | 
 // t/4826 (Design spec §2): the What/Why/How filter.
 // t/1197: one Sources tab, under Why (it was in Why and How, and the two counts could disagree).
 const TAB_GROUPS: Record<NodeDetailTabGroup, NodeDetailTabId[]> = {
-  what: ['possiblyRelated', 'steelman', 'related', 'attributes'], // t/2513: Possibly related is first, and the default only when the item has cross-camp rows (D-210 b)
+  what: ['steelman', 'possiblyRelated', 'related', 'attributes'], // t/2581 (PI): Strongest objection, then Possibly Aligned (the default only when the item has cross-camp rows, D-210 b), then Knowledge Graph
   why: ['lineage', 'sources', 'conflicts', 'cruxes'],
   how: ['facts', 'phrases', 'history', 'research'],
 };
@@ -141,13 +141,13 @@ function NodeDetailAccentRow({ nodeDetailMode, node, pov, readOnly, descMode, se
 
 /** t/4826 (Design spec §2): when the tab group changes, keep the active tab if it's in the new
  *  group; otherwise open the new group's first tab. */
-function useTabGroupSwitch(tabGroup: NodeDetailTabGroup, mode: 'simple' | 'advanced', activeTab: NodeDetailTabId, setActiveTab: (tab: NodeDetailTabId) => void, skip: NodeDetailTabId | null) {
+function useTabGroupSwitch(tabGroup: NodeDetailTabGroup, mode: 'simple' | 'advanced', activeTab: NodeDetailTabId, setActiveTab: (tab: NodeDetailTabId) => void, prefer: NodeDetailTabId | null) {
   useEffect(() => {
     const tabs = visibleTabs(tabGroup, mode);
     if (!tabs.includes(activeTab)) {
-      setActiveTab(tabs.find(t => t !== skip) ?? tabs[0]); // `skip`: the Possibly related tab is not opened by a group switch when it has no rows (t/2513)
+      setActiveTab(prefer && tabs.includes(prefer) ? prefer : tabs[0]); // `prefer`: the group's default: Possibly Aligned when the item has cross-camp rows (D-210 b), else the group's first tab
     }
-  }, [tabGroup, mode, activeTab, setActiveTab, skip]);
+  }, [tabGroup, mode, activeTab, setActiveTab, prefer]);
 }
 
 /** Edit-history entry count for the History tab badge (extracted so the optional-chain access doesn't add to NodeDetail's own complexity count). */
@@ -206,7 +206,7 @@ export function NodeDetail({ pov, node, readOnly: readOnlyProp, onPin, onSimilar
   // it after the user has collapsed/picked a different chip for the current node.
   const [expandedLineage, setExpandedLineage] = useState<string | null>(() => firstLineageLabel(node));
 
-  useTabGroupSwitch(nodeDetailTabGroup, nodeDetailMode, activeTab, setActiveTabRaw, possiblyRelatedIsDefault(aligned) ? null : 'possiblyRelated');
+  useTabGroupSwitch(nodeDetailTabGroup, nodeDetailMode, activeTab, setActiveTabRaw, possiblyRelatedIsDefault(aligned) ? 'possiblyRelated' : null);
   const [showDtDrilldown, setShowDtDrilldown] = useState(false);
   const [relatedSplitPct, setRelatedSplitPct] = useState(40);
   const splitContainerRef = useRef<HTMLDivElement>(null);

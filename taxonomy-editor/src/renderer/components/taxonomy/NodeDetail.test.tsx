@@ -235,12 +235,14 @@ describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
     expect(screen.queryByRole('tab', { name: /research/i })).not.toBeInTheDocument();
   });
 
-  it('Possibly Aligned is the first WHAT tab; with NO cross-camp rows the item still opens on the next tab (D-210 b, Design t/2558#5)', async () => {
+  it('the WHAT tabs are Strongest objection, then Possibly Aligned, then Knowledge Graph (PI, t/2581); with NO cross-camp rows the item opens on Strongest objection (D-210 b)', async () => {
     mockPrefsState.viewMode = 'simple';
     (api.getAlignedItems as ReturnType<typeof vi.fn>).mockResolvedValue([]);
     render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     const tabs = screen.getAllByRole('tab').map(t => t.textContent ?? '');
-    expect(tabs[0]).toMatch(/^Possibly Aligned/);
+    expect(tabs[0]).toMatch(/^Strongest objection/);
+    expect(tabs[1]).toMatch(/^Possibly Aligned$/); // no count while it has none
+    expect(tabs[2]).toMatch(/^Knowledge Graph/);
     await waitFor(() => expect((api.getAlignedItems as ReturnType<typeof vi.fn>)).toHaveBeenCalled());
     await new Promise(r => setTimeout(r, 20));
     expect(screen.getByRole('tab', { name: /strongest objection/i })).toHaveAttribute('aria-selected', 'true');
@@ -297,6 +299,33 @@ describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
     rerender(<NodeDetail {...props} node={{ ...mockNode, id: 'acc-beliefs-099', label: 'Another item' } as never} />);
     await waitFor(() => expect(screen.getByTestId('possibly-related-content').getAttribute('data-node')).toBe('acc-beliefs-099'));
     expect(screen.getByTestId('possibly-related-content').getAttribute('data-mount')).not.toBe(mountA); // a new instance: its state started empty
+  });
+
+  it('with cross-camp rows the order is the same and Possibly Aligned (second) is the selected default, with its count badge (PI t/2581, D-210 b)', async () => {
+    mockPrefsState.viewMode = 'simple';
+    (api.getAlignedItems as ReturnType<typeof vi.fn>).mockResolvedValue([
+      { id: 'saf-beliefs-002', label: 'Evaluate before release', pov: 'safetyist', category: 'Beliefs', score: 0.93, mutual: false, direction: 'out', rationale: 'r', sameCamp: false },
+    ]);
+    render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    await waitFor(() => expect(screen.getByRole('tab', { name: /possibly aligned\s*1/i })).toHaveAttribute('aria-selected', 'true'));
+    const tabs = screen.getAllByRole('tab').map(t => t.textContent ?? '');
+    expect(tabs.map(t => t.replace(/\d+$/, ''))).toEqual(['Strongest objection', 'Possibly Aligned', 'Knowledge Graph']);
+  });
+
+  it('switching to the WHAT group from another group opens Possibly Aligned when the item has cross-camp rows, else the first tab (Strongest objection)', async () => {
+    mockPrefsState.viewMode = 'simple';
+    (api.getAlignedItems as ReturnType<typeof vi.fn>).mockResolvedValue([
+      { id: 'saf-beliefs-002', label: 'Evaluate before release', pov: 'safetyist', category: 'Beliefs', score: 0.93, mutual: false, direction: 'out', rationale: 'r', sameCamp: false },
+    ]);
+    mockPrefsState.nodeDetailTabGroup = 'why';
+    const props = { pov: 'acc', readOnly: false, onPin: vi.fn(), onSimilarSearch: vi.fn(), onRelated: vi.fn() } as const;
+    const { rerender } = render(<NodeDetail {...props} node={mockNode} />);
+    await waitFor(() => expect(api.getAlignedItems).toHaveBeenCalled());
+    await new Promise(r => setTimeout(r, 20)); // the rows have loaded
+    mockPrefsState.nodeDetailTabGroup = 'what';
+    rerender(<NodeDetail {...props} node={mockNode} />);
+    await waitFor(() => expect(screen.getByRole('tab', { name: /possibly aligned\s*1/i })).toHaveAttribute('aria-selected', 'true'));
+    mockPrefsState.nodeDetailTabGroup = 'what';
   });
 
   it('selecting a tab scrolls the tab row so the tab shows fully (t/2506, Design p/25#1241)', () => {
