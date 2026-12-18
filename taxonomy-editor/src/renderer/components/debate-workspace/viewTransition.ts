@@ -30,10 +30,20 @@ function documentHidden(): boolean {
   return typeof document !== 'undefined' && document.visibilityState === 'hidden';
 }
 
-/** A skip (a second switch during this one) or an abort (the document was hidden) rejects `ready` and `updateCallbackDone`; nothing else handles them, so an expected abort is not an error (t/2606). */
+/** The rejections a skip (a second switch during this one) or an abort (the document was hidden) produce: expected, not errors (t/2606). */
+function isExpectedAbort(err: unknown): boolean {
+  const name = (err as { name?: string } | null)?.name;
+  return name === 'AbortError' || name === 'InvalidStateError';
+}
+
+/** A skip or an abort rejects `ready` and `updateCallbackDone`; nothing else handles them, so those are silent (t/2606). Any other rejection of `updateCallbackDone` means the view update itself
+ *  failed (t/2608): a WARN naming the error is recorded, and the view is not left half-switched silently. */
 function expectAbort(t: ViewTransitionLike): void {
   void t.ready?.catch(() => { /* aborted or skipped: silent by design */ });
-  void t.updateCallbackDone?.catch(() => { /* the same abort rejects this one too: silent by design */ });
+  void t.updateCallbackDone?.catch((err: unknown) => {
+    if (isExpectedAbort(err)) return; // the same abort rejects this one too: silent by design
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-view-transition', level: 'warn', message: 'The view update inside a view transition failed', error: { name: (err as Error)?.name ?? 'Error', message: String(err), stack: (err as Error)?.stack } });
+  });
 }
 
 /** Whether a transition may run now: motion is allowed and the document is showing. */
