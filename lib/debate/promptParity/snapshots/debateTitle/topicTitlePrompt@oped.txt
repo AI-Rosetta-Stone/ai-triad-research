@@ -8,7 +8,7 @@ Licensing frontier models will not make anyone safer. It will hand the largest f
 </source>
 === END OF THE ARTICLE ===
 
-Write "title": a title of at most 75 characters for this article, a complete phrase that does not end on a connective (such as vs, or, and, for, of, in, to, with), on one line, as the article's own subject. Do not answer the question or take a side.
+Write "title": a title of at most 75 characters for this article, a complete phrase that does not end on a connective (such as vs, or, and, for, of, in, to, with), on one line, as the article's own thesis, in its own words where you can. Keep the position it takes: do not soften it, reverse it, or turn it into a neutral topic label, and do not swap its subject for another. Shorten by cutting its least important words, and keep its main noun and verb together so the phrase still makes sense.
 
 Rules:
 - Use only what the article says. Add no claim, number, name or judgement.

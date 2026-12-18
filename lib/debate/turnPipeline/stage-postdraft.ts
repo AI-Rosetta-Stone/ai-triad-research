@@ -199,7 +199,7 @@ function citedTraceFields(cited: CitedDoc | undefined, linkificationApplied: boo
   return {
     cited: !!cited,
     match_type: cited?.match_type ?? null,
-    linkified: linkificationApplied && cited?.match_type !== null,
+    linkified: linkificationApplied && cited !== undefined, // t/2299: an uncited doc is never linkified (was cited?.match_type !== null, true for undefined)
   };
 }
 
