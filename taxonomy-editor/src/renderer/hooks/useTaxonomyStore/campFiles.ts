@@ -54,3 +54,9 @@ export function campPatch(key: string, file: PovTaxonomyFile): Partial<CampFileS
   if (!hasCampField(key)) throw missingField(key);
   return { [key]: file };
 }
+
+/** Throws for the FIRST camp of `topic` the state has no field for. Returns the topic's camps. Call it BEFORE the first bridge call of an action, so a later camp without a field cannot throw after the first file is already in the state. */
+export function requireCampFields(topic: TopicContext): TopicContext['camps'] {
+  for (const camp of topic.camps) if (!hasCampField(camp.key)) throw missingField(camp.key);
+  return topic.camps;
+}

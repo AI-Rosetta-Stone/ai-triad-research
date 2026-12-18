@@ -31,11 +31,14 @@ function makeSlice(): S {
 }
 const file = (pov: string, id: string) => ({ pov, nodes: [{ id, category: 'Beliefs', label: id, description: 'd', parent_id: null, children: [], situation_refs: [] }] });
 
+function createTopicContextStems(): string[] { return contextOf(['safetyist', 'accelerationist']).camps.map(c => c.fileStem); }
+
 /** The AI context with its camps cut and reordered: safetyist first, then accelerationist (skeptic dropped). */
 function contextOf(keys: string[]): TopicContext {
   const manifest = JSON.parse(JSON.stringify(BUILTIN_AI_MANIFEST)) as TopicManifest;
   manifest.topic = { ...manifest.topic, id: 'variant-topic' };
-  manifest.camps = keys.map(k => manifest.camps.find(c => c.key === k)!);
+  // The file stems DIFFER from the keys (e.g. 'safetyist-file'): the bridge's contract is the camp KEY (main/fileIO.ts readTaxonomyFileFor, GET /api/taxonomy/:pov), never the stem (PA p/494#71).
+  manifest.camps = keys.map(k => ({ ...manifest.camps.find(c => c.key === k)!, taxonomyFile: `${k}-file.json` }));
   return createTopicContext(manifest, { packRoot: '<test>' });
 }
 
@@ -92,6 +95,26 @@ describe('loadAll reads its camps from the document topic (t/1970 S2a)', () => {
     const slice = makeSlice();
     await expect(slice.loadAll(true)).rejects.toMatchObject({ code: 'taxonomy_store_no_camp_field' });
     expect(h.api.loadTaxonomyFileForEdit).not.toHaveBeenCalled();
+  });
+
+  it('the bridge gets the camp KEY, not the file stem, even when they differ', async () => {
+    bindDocumentTopic(contextOf(['safetyist', 'accelerationist']));
+    expect(createTopicContextStems()).toEqual(['safetyist-file', 'accelerationist-file']); // the fixture really has different stems
+    await makeSlice().loadAll(true);
+    expect(h.api.loadTaxonomyFileForEdit.mock.calls.map(c => c[0])).not.toContain('safetyist-file');
+  });
+
+  it('a LATER camp without a store field throws BEFORE any bridge call: nothing is loaded and the state is untouched', async () => {
+    const manifest = JSON.parse(JSON.stringify(BUILTIN_AI_MANIFEST)) as TopicManifest;
+    manifest.topic = { ...manifest.topic, id: 'late-strange-topic' };
+    manifest.camps = [manifest.camps[0], { ...manifest.camps[1], key: 'mystery', prefix: 'mys', taxonomyFile: 'mystery.json' }];
+    bindDocumentTopic(createTopicContext(manifest, { packRoot: '<test>' }));
+    const slice = makeSlice();
+    await expect(slice.loadAll(true)).rejects.toMatchObject({ code: 'taxonomy_store_no_camp_field' });
+    expect(h.api.loadTaxonomyFileForEdit).not.toHaveBeenCalled();
+    expect(slice.accelerationist).toBeNull(); // the first camp, which DOES have a field, was not loaded either
+    await expect(slice.reloadKeepingEdits()).rejects.toMatchObject({ code: 'taxonomy_store_no_camp_field' });
+    expect(h.api.loadTaxonomyFilesForEdit).not.toHaveBeenCalled();
   });
 
   it('unbound, the action refuses: it never falls back to the built-in topic', async () => {

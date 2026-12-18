@@ -29,7 +29,7 @@ import { EMPTY_HELD, allNodesById, allPovNodeIds, povOfNode, refuseSupersededEdi
 import { cascadeRename } from './renameCascade';
 import { normalizeLoadedPovFile } from './loadNormalize'; // t/4439
 import { runReloadKeepingEdits, type ReloadReport } from './reloadKeepingEdits'; // t/4439
-import { campFile, campPatch } from '../campFiles'; // t/1970 S2a: the camp accessors
+import { campFile, campPatch, requireCampFields } from '../campFiles'; // t/1970 S2a: the camp accessors
 import { documentTopic } from '../../../topic/documentTopic'; // t/1970 S2a: the document's topic, read at call time inside the action
 import { assessValidationFailure, branchEventData, errorKeyNodeId, integrityFailureMessage, markFilesAsBaseline, readBranchContext, schemaFailureMessage, type StaleBranchHint } from './staleBranchHint'; // t/4325
 import { buildPolicyIdBaseline, affectedPolicyIds, runPolicyRecount, mergePolicyCounts, type PolicyRecountNotice } from '../../../utils/policyRecount';
@@ -673,7 +673,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
   loadAll: async (force = false, options) => {
     const state = get();
     if (state.loading) return;
-    const camps = documentTopic().camps; // t/1970 S2a: read at call time; the first camp loads alone, the rest with situations and the registry (the old order for the AI topic)
+    const camps = requireCampFields(documentTopic()); // t/1970 S2a: read at call time; checked before any bridge call (a later camp without a store field must not throw after the first file is in the state); the first camp loads alone, the rest with situations and the registry
     const first = camps[0], firstLoaded = campFile(state, first.key);
     if (!force && firstLoaded) return;
     const steps = [...camps.map(c => c.label), 'Situations', 'Policy Registry'];
@@ -685,13 +685,13 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
       // t/4187: an editor load — sets the bridge's version cell so save() can carry If-Match.
       // The pre-save re-read in reattachStrippedLogicalForms below must stay on plain
       // loadTaxonomyFile (never touch the cell) or the precondition would always pass.
-      const firstRaw = await track(steps[0], api.loadTaxonomyFileForEdit(first.fileStem));
+      const firstRaw = await track(steps[0], api.loadTaxonomyFileForEdit(first.key));
       const firstFile = normalizeLoadedPovFile(firstRaw as PovTaxonomyFile, first.key) as PovTaxonomyFile;
       applyFirstFileLoaded(set, get, first.key, firstFile);
 
       const rest = camps.slice(1);
       const loaded = await Promise.all([
-        ...rest.map((camp, i) => track(steps[i + 1], api.loadTaxonomyFileForEdit(camp.fileStem))),
+        ...rest.map((camp, i) => track(steps[i + 1], api.loadTaxonomyFileForEdit(camp.key))),
         track(steps[camps.length], api.loadTaxonomyFileForEdit('situations')),
         track(steps[camps.length + 1], api.loadPolicyRegistry()),
       ]);

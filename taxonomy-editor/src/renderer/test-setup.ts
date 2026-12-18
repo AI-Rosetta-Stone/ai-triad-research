@@ -6,7 +6,7 @@ import { cleanup } from '@testing-library/react';
 import { afterEach } from 'vitest';
 import { installDataRootGuard } from '../../../lib/test-support/dataRootGuard';
 import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
-import { bindDocumentTopic } from './topic/documentTopic';
+import { bindDocumentTopic, resetDocumentTopicForTests } from './topic/documentTopic';
 
 // t/4462 (t/4454 Phase 1): WARN (DATA-ROOT-TEST-WRITE) on any test write under the real ai-triad-data.
 // This config also runs most lib/** suites. Idempotent across the per-file setup runs.
@@ -19,4 +19,7 @@ bindDocumentTopic(BUILTIN_AI_CONTEXT);
 
 afterEach(() => {
   cleanup();
+  // PA p/494#71: a test that rebound the document topic cannot leak into the next test: restore the built-in binding (the binding tests reset first themselves).
+  resetDocumentTopicForTests();
+  bindDocumentTopic(BUILTIN_AI_CONTEXT);
 });

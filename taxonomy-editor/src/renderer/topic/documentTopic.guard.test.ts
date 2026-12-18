@@ -73,8 +73,8 @@ describe('who may use the document topic (t/1970 S2a)', () => {
     expect(importers).toEqual(Object.keys(MAY_IMPORT_BINDING).sort());
   }, 60_000);
 
-  it('no non-test file names resetDocumentTopicForTests (it is for tests only; the module itself defines it)', () => {
-    const users = files.filter(f => /resetDocumentTopicForTests/.test(f.text) && f.path !== 'topic/documentTopic.ts').map(f => f.path);
+  it('no non-test file names resetDocumentTopicForTests (it is for tests only; the module defines it and test-setup.ts restores the binding with it)', () => {
+    const users = files.filter(f => /resetDocumentTopicForTests/.test(f.text) && f.path !== 'topic/documentTopic.ts' && f.path !== 'test-setup.ts').map(f => f.path); // test-setup.ts restores the built-in binding after each test (PA p/494#71)
     expect(users).toEqual([]);
   }, 60_000);
 
