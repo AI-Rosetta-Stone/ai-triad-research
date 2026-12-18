@@ -53,6 +53,17 @@ describe('projectMyClaims (Security t/2615#8)', () => {
     expect(projectMyClaims([{ claim: 'x'.repeat(MY_CLAIM_MAX_CHARS + 400) }])![0].claim).toHaveLength(MY_CLAIM_MAX_CHARS);
   });
 
+  it('a cut never ends on half of a surrogate pair (an emoji straddling the limit)', () => {
+    const emoji = '\u{1F600}'; // two UTF-16 units
+    const straddle = 'x'.repeat(MY_CLAIM_MAX_CHARS - 1) + emoji + 'tail';
+    const [out] = projectMyClaims([{ claim: straddle }])!;
+    expect(out.claim).toBe('x'.repeat(MY_CLAIM_MAX_CHARS - 1)); // the half pair is dropped
+    expect(out.claim.length).toBeLessThanOrEqual(MY_CLAIM_MAX_CHARS);
+    expect(out.claim.isWellFormed()).toBe(true);
+    const fits = 'x'.repeat(MY_CLAIM_MAX_CHARS - 2) + emoji;
+    expect(projectMyClaims([{ claim: fits }])![0].claim).toBe(fits); // a pair that fits whole is kept
+  });
+
   it('at most MY_CLAIMS_MAX claims are kept, the first ones', () => {
     const many = Array.from({ length: MY_CLAIMS_MAX + 8 }, (_, i) => ({ claim: `c${i}` }));
     const out = projectMyClaims(many)!;

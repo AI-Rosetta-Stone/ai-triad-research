@@ -196,6 +196,12 @@ export function projectSynthesis(value: unknown): Record<string, unknown> | unde
  *  Exported: the re-projection of the published debates (ServerStorage, t/2615 step 2) calls this same function. */
 export const MY_CLAIMS_MAX = 20; // measured max is 17 on one statement, 21 statements have more than 12 (Comp-Linguist, p/181#3)
 export const MY_CLAIM_MAX_CHARS = 600;
+/** `text` cut to at most `max` UTF-16 units without ending on half of a surrogate pair (a lone high surrogate at the cut is dropped; Security p/238#172). */
+function cutAtCharBoundary(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const last = text.charCodeAt(max - 1);
+  return text.slice(0, last >= 0xd800 && last <= 0xdbff ? max - 1 : max);
+}
 export function projectMyClaims(value: unknown): { claim: string }[] | undefined {
   if (!Array.isArray(value)) return undefined;
   const out: { claim: string }[] = [];
@@ -204,7 +210,7 @@ export function projectMyClaims(value: unknown): { claim: string }[] | undefined
     if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
     const raw = (item as Record<string, unknown>).claim;
     if (typeof raw !== 'string') continue;
-    const claim = raw.replace(/\s+/g, ' ').trim().slice(0, MY_CLAIM_MAX_CHARS).trim();
+    const claim = cutAtCharBoundary(raw.replace(/\s+/g, ' ').trim(), MY_CLAIM_MAX_CHARS).trim();
     if (claim !== '') out.push({ claim });
   }
   return out.length > 0 ? out : undefined;
