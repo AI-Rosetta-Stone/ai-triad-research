@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterAll } from 'vitest';
+import fs from 'node:fs';
 import path from 'path';
 import os from 'os';
 import { createTopicRegistry } from '../topicRegistry.js';
@@ -114,5 +115,34 @@ describe('topicBackendRegistry (t/2173 PR6)', () => {
     t += NEGATIVE_TTL_MS + 1;
     await expect(reg.get('alpha')).rejects.toMatchObject({ code: 'topic_backend_unavailable' });
     expect(builds).toBe(2);
+  });
+
+  describe('a topic with no repo is a filesystem topic', () => {
+    const fsRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'tbr-fs-'));
+    const noRepo = (id: string, extra: object = {}) => ({ id, dataRoot: path.join(fsRoot, id), stateRoot: path.join(fsRoot, `${id}-state`), ...extra });
+    const fsTopics = createTopicRegistry({
+      settingText: JSON.stringify({ default: 'local', topics: [noRepo('local'), entry('remote', 'o/remote-data', '44'), noRepo('mixed', { installationId: '55' })] }),
+      derived: () => ({ dataRoot: root, stateRoot: root }), builtinTopicId: 'local', warn: () => {},
+    });
+    afterAll(() => fs.rmSync(fsRoot, { recursive: true, force: true }));
+
+    it('gets a FilesystemBackend rooted at its own dataRoot, no session manager, and never asks for credentials', async () => {
+      fs.mkdirSync(path.join(fsRoot, 'local'), { recursive: true });
+      fs.writeFileSync(path.join(fsRoot, 'local', 'x.json'), '{"a":1}');
+      const credentialsFor = vi.fn(async () => null);
+      const reg = createTopicBackendRegistry({ topics: fsTopics, cacheRoot: path.join(root, 'cache'), credentialsFor });
+      const got = await reg.get('local');
+      expect(got.kind).toBe('filesystem');
+      expect(got.sessionManager).toBeNull();
+      expect(await got.backend.readFile(path.join(fsRoot, 'local', 'x.json'))).toBe('{"a":1}');
+      await expect(got.backend.readFile(path.join(fsRoot, 'mixed', 'x.json'))).rejects.toBeTruthy(); // another topic's root is outside this backend
+      expect(credentialsFor).not.toHaveBeenCalled();
+      expect(reg.health().local).toBe('ready');
+    });
+
+    it('a topic that names a repo never falls back to the filesystem: null credentials stay the fixed error', async () => {
+      const reg = createTopicBackendRegistry({ topics: fsTopics, cacheRoot: path.join(root, 'cache'), credentialsFor: async () => null, makeBackend: () => { throw new Error('must not build'); } });
+      await expect(reg.get('remote')).rejects.toMatchObject({ code: 'topic_credentials_missing' });
+    });
   });
 });
