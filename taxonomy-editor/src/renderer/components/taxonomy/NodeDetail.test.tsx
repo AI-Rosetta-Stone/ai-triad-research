@@ -7,7 +7,8 @@
 // the per-node Simple/Advanced toggle and the old Analysis/Content tab.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { api } from '@bridge';
 import type { PovNode } from '../../types/taxonomy';
 
 // ── Store mocks ──────────────────────────────────────────────────────────────
@@ -67,9 +68,11 @@ vi.mock('../../store/preferencesStore', () => ({
 
 // ── Bridge / lib mocks ───────────────────────────────────────────────────────
 
+vi.mock('./PossiblyRelatedTab', () => ({ PossiblyRelatedTab: () => <div data-testid="possibly-related-content" /> })); // its own tests live in PossiblyRelatedTab.test.tsx
 vi.mock('@bridge', () => ({
   api: {
     clipboardWriteText: vi.fn(),
+    getAlignedItems: vi.fn().mockResolvedValue([]), // t/2513: the Possibly related tab's rows are fetched when an item opens
     resolveSourceDocument: vi.fn().mockResolvedValue({ available: false, type: null }),
     openExternal: vi.fn(),
     getSourceEvidence: vi.fn().mockResolvedValue({ facts: [], keyPoints: [], formattedBlock: '', nodesCovered: [], totalCandidates: 0 }),
@@ -225,6 +228,54 @@ describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
     expect(screen.queryByRole('tab', { name: /attributes/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: /intellectual lineage/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: /research/i })).not.toBeInTheDocument();
+  });
+
+  it('Possibly related is the first WHAT tab; with NO cross-camp rows the item still opens on the next tab (D-210 b, Design t/2558#5)', async () => {
+    mockPrefsState.viewMode = 'simple';
+    (api.getAlignedItems as ReturnType<typeof vi.fn>).mockResolvedValue([]);
+    render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    const tabs = screen.getAllByRole('tab').map(t => t.textContent ?? '');
+    expect(tabs[0]).toMatch(/^Possibly related/);
+    await waitFor(() => expect((api.getAlignedItems as ReturnType<typeof vi.fn>)).toHaveBeenCalled());
+    await new Promise(r => setTimeout(r, 20));
+    expect(screen.getByRole('tab', { name: /strongest objection/i })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: /possibly related/i })).toHaveAttribute('aria-selected', 'false');
+  });
+
+  it('with at least one cross-camp row the item opens on Possibly related, and a later choice of the reader is never undone (D-210 b)', async () => {
+    mockPrefsState.viewMode = 'simple';
+    (api.getAlignedItems as ReturnType<typeof vi.fn>).mockResolvedValue([
+      { id: 'saf-beliefs-002', label: 'Evaluate before release', pov: 'safetyist', category: 'Beliefs', score: 0.93, mutual: false, direction: 'out', rationale: null, sameCamp: false },
+    ]);
+    render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    await waitFor(() => expect(screen.getByRole('tab', { name: /possibly related/i })).toHaveAttribute('aria-selected', 'true'));
+    expect(screen.getByRole('tab', { name: /possibly related\s*1/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: /strongest objection/i }));
+    await new Promise(r => setTimeout(r, 20));
+    expect(screen.getByRole('tab', { name: /strongest objection/i })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('a tab the reader chose BEFORE the rows loaded is not overridden when they arrive (D-210 b: the reader always wins)', async () => {
+    mockPrefsState.viewMode = 'simple';
+    let resolveRows: (rows: unknown[]) => void = () => {};
+    (api.getAlignedItems as ReturnType<typeof vi.fn>).mockReturnValue(new Promise(res => { resolveRows = res; }));
+    render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    fireEvent.click(screen.getByRole('tab', { name: /^strongest objection/i }));
+    resolveRows([{ id: 'saf-beliefs-002', label: 'Evaluate before release', pov: 'safetyist', category: 'Beliefs', score: 0.93, mutual: false, direction: 'out', rationale: null, sameCamp: false }]);
+    await waitFor(() => expect(screen.getByRole('tab', { name: /possibly related\s*1/i })).toBeInTheDocument());
+    await new Promise(r => setTimeout(r, 20));
+    expect(screen.getByRole('tab', { name: /^strongest objection/i })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('only same-camp rows count as no rows: the item opens on the next tab (Design t/2558#5 d)', async () => {
+    mockPrefsState.viewMode = 'simple';
+    (api.getAlignedItems as ReturnType<typeof vi.fn>).mockResolvedValue([
+      { id: 'acc-beliefs-007', label: 'Same camp item', pov: 'accelerationist', category: 'Beliefs', score: 0.95, mutual: true, direction: 'both', rationale: null, sameCamp: true },
+    ]);
+    render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    await waitFor(() => expect(api.getAlignedItems).toHaveBeenCalled());
+    await new Promise(r => setTimeout(r, 20));
+    expect(screen.getByRole('tab', { name: /strongest objection/i })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('selecting a tab scrolls the tab row so the tab shows fully (t/2506, Design p/25#1241)', () => {
@@ -654,14 +705,16 @@ describe('NodeDetail — Steelman Vulnerability and Intellectual Lineage tabs (t
     vi.clearAllMocks();
   });
 
-  it('Steelman Vulnerability is the default tab in the What group and renders expanded with no disclosure control', () => {
+  it('Strongest objection renders expanded with no disclosure control once selected (Aligned is the default tab, t/2513)', () => {
     render(<NodeDetail pov="acc" node={nodeWithBoth} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    fireEvent.click(screen.getByRole('tab', { name: /strongest objection/i })); // t/2513: Aligned is now the default tab
     expect(screen.getByRole('tab', { name: /strongest objection/i }).className).toContain('node-detail-tab-active');
     expect(screen.getByDisplayValue('A real vulnerability.')).toBeInTheDocument();
   });
 
   it('editing the Steelman Vulnerability textarea writes through updatePovNode', () => {
     render(<NodeDetail pov="acc" node={nodeWithBoth} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    fireEvent.click(screen.getByRole('tab', { name: /strongest objection/i })); // t/2513: Aligned is now the default tab
     const textarea = screen.getByDisplayValue('A real vulnerability.');
     fireEvent.change(textarea, { target: { value: 'An updated vulnerability.' } });
     expect(mockTaxonomyStore.updatePovNode).toHaveBeenCalledWith(
@@ -673,12 +726,14 @@ describe('NodeDetail — Steelman Vulnerability and Intellectual Lineage tabs (t
   it('shows the empty state with an Add Vulnerability affordance when the node has graph_attributes but no vulnerability', () => {
     const nodeWithEmptyAttrs: PovNode = { ...mockNode, graph_attributes: {} as never };
     render(<NodeDetail pov="acc" node={nodeWithEmptyAttrs} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    fireEvent.click(screen.getByRole('tab', { name: /strongest objection/i })); // t/2513: Aligned is now the default tab
     expect(screen.getByText('No steelman analysis yet')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '+ Add Vulnerability' })).toBeInTheDocument();
   });
 
   it('shows the empty state with no Add affordance when the node has no graph_attributes at all', () => {
     render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    fireEvent.click(screen.getByRole('tab', { name: /strongest objection/i })); // t/2513: Aligned is now the default tab
     expect(screen.getByText('No steelman analysis yet')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '+ Add Vulnerability' })).not.toBeInTheDocument();
   });

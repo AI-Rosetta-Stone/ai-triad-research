@@ -2,6 +2,9 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { useState, useEffect, useRef, useCallback, useMemo, type ReactNode } from 'react';
+import { PossiblyRelatedTab } from './PossiblyRelatedTab'; // t/2513
+import { usePossiblyRelated, type PossiblyRelated } from './usePossiblyRelated';
+import { useDefaultToPossiblyRelated, possiblyRelatedIsDefault } from './usePossiblyRelatedDefault';
 import { useActiveTabInView } from './useActiveTabInView';
 import { POV_META } from '@lib/electron-shared/povMeta';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
@@ -85,12 +88,12 @@ const POV_LABELS: Record<Pov, string> = {
   skeptic: POV_META.skeptic.label,
 };
 
-type NodeDetailTabId = 'steelman' | 'lineage' | 'related' | 'attributes' | 'conflicts' | 'phrases' | 'sources' | 'facts' | 'cruxes' | 'research' | 'history';
+type NodeDetailTabId = 'possiblyRelated' | 'steelman' | 'lineage' | 'related' | 'attributes' | 'conflicts' | 'phrases' | 'sources' | 'facts' | 'cruxes' | 'research' | 'history';
 
 // t/4826 (Design spec §2): the What/Why/How filter.
 // t/1197: one Sources tab, under Why (it was in Why and How, and the two counts could disagree).
 const TAB_GROUPS: Record<NodeDetailTabGroup, NodeDetailTabId[]> = {
-  what: ['steelman', 'related', 'attributes'],
+  what: ['possiblyRelated', 'steelman', 'related', 'attributes'], // t/2513: Possibly related is first, and the default only when the item has cross-camp rows (D-210 b)
   why: ['lineage', 'sources', 'conflicts', 'cruxes'],
   how: ['facts', 'phrases', 'history', 'research'],
 };
@@ -138,13 +141,13 @@ function NodeDetailAccentRow({ nodeDetailMode, node, pov, readOnly, descMode, se
 
 /** t/4826 (Design spec §2): when the tab group changes, keep the active tab if it's in the new
  *  group; otherwise open the new group's first tab. */
-function useTabGroupSwitch(tabGroup: NodeDetailTabGroup, mode: 'simple' | 'advanced', activeTab: NodeDetailTabId, setActiveTab: (tab: NodeDetailTabId) => void) {
+function useTabGroupSwitch(tabGroup: NodeDetailTabGroup, mode: 'simple' | 'advanced', activeTab: NodeDetailTabId, setActiveTab: (tab: NodeDetailTabId) => void, skip: NodeDetailTabId | null) {
   useEffect(() => {
     const tabs = visibleTabs(tabGroup, mode);
     if (!tabs.includes(activeTab)) {
-      setActiveTab(tabs[0]);
+      setActiveTab(tabs.find(t => t !== skip) ?? tabs[0]); // `skip`: the Possibly related tab is not opened by a group switch when it has no rows (t/2513)
     }
-  }, [tabGroup, mode, activeTab, setActiveTab]);
+  }, [tabGroup, mode, activeTab, setActiveTab, skip]);
 }
 
 /** Edit-history entry count for the History tab badge (extracted so the optional-chain access doesn't add to NodeDetail's own complexity count). */
@@ -194,13 +197,16 @@ export function NodeDetail({ pov, node, readOnly: readOnlyProp, onPin, onSimilar
   const [descMode, setDescMode] = useDescriptionMode('formal'); // t/4574 spec §2.4: Advanced defaults to Formal
   const [showDelete, setShowDelete] = useState(false);
   const [isEditing, setIsEditing] = useState(false); // t/4641: description edit state, lifted from DescriptionSection
-  const [activeTab, setActiveTab] = useState<NodeDetailTabId>('steelman');
+  const [activeTab, setActiveTabRaw] = useState<NodeDetailTabId>('steelman'); // t/2513: the existing default; Possibly related takes over once its rows load, only if there are any
+  const aligned = usePossiblyRelated(node.id); // t/2513: fetched when the item opens, so the tab label can carry the cross-camp count
+  const openPossiblyRelated = useCallback(() => setActiveTabRaw('possiblyRelated'), []);
+  const setActiveTab = useDefaultToPossiblyRelated<NodeDetailTabId>(node.id, aligned, openPossiblyRelated, setActiveTabRaw); // a reader's own choice always wins
   // t/4919: lazy-seed to the first lineage entry so mount doesn't flash collapsed; the reset
   // effect below (keyed on node.id) re-applies the default on node change without re-forcing
   // it after the user has collapsed/picked a different chip for the current node.
   const [expandedLineage, setExpandedLineage] = useState<string | null>(() => firstLineageLabel(node));
 
-  useTabGroupSwitch(nodeDetailTabGroup, nodeDetailMode, activeTab, setActiveTab);
+  useTabGroupSwitch(nodeDetailTabGroup, nodeDetailMode, activeTab, setActiveTabRaw, possiblyRelatedIsDefault(aligned) ? null : 'possiblyRelated');
   const [showDtDrilldown, setShowDtDrilldown] = useState(false);
   const [relatedSplitPct, setRelatedSplitPct] = useState(40);
   const splitContainerRef = useRef<HTMLDivElement>(null);
@@ -519,10 +525,13 @@ export function NodeDetail({ pov, node, readOnly: readOnlyProp, onPin, onSimilar
         editHistoryLength={getEditHistoryLength(node)}
         tabGroup={nodeDetailTabGroup}
         mode={nodeDetailMode}
+        alignedCount={aligned.crossCount}
       />
 
       {/* Tab content */}
       <NodeDetailTabContent
+        aligned={aligned}
+        openKnowledgeGraph={() => setActiveTab('related')}
         activeTab={activeTab}
         pov={pov}
         node={node}
@@ -576,6 +585,8 @@ export function NodeDetail({ pov, node, readOnly: readOnlyProp, onPin, onSimilar
 // ── Tab content switch (extracted from NodeDetail for complexity) ──
 
 interface NodeDetailTabContentProps {
+  aligned: PossiblyRelated;
+  openKnowledgeGraph: () => void;
   activeTab: NodeDetailTabId;
   pov: Pov;
   node: PovNode;
@@ -608,6 +619,7 @@ interface NodeDetailTabContentProps {
 function NodeDetailTabContent(props: NodeDetailTabContentProps) {
   const { activeTab, pov, node, readOnly, err, update, updatePovNode, runAttributeFilter, showAttributeInfo, expandedLineage, setExpandedLineage, selectedEdge, relatedSplitPct, handleSplitMouseDown, splitContainerRef, selectedFact, setSelectedFact, sourceDoc, sourceDocLoading, factSplitPct, handleFactSplitMouseDown, factSplitRef, researchText, setResearchText, researchCopied, handleResearchCopy, researchTextareaRef } = props;
   const content: Record<NodeDetailTabId, () => ReactNode> = {
+    possiblyRelated: () => <PossiblyRelatedTab nodeId={node.id} nodeLabel={node.label} pov={pov} aligned={props.aligned} onOpenKnowledgeGraph={props.openKnowledgeGraph} />,
     steelman: () => <NodeDetailSteelmanTab node={node} readOnly={readOnly} update={update} />,
     lineage: () => <NodeDetailLineageTab node={node} expandedLineage={expandedLineage} setExpandedLineage={setExpandedLineage} showAttributeInfo={showAttributeInfo} />,
     related: () => <NodeDetailRelatedTab selectedEdge={selectedEdge} relatedSplitPct={relatedSplitPct} handleSplitMouseDown={handleSplitMouseDown} splitContainerRef={splitContainerRef} />,
@@ -928,6 +940,8 @@ interface NodeDetailTabBarProps {
   editHistoryLength: number | undefined;
   tabGroup: NodeDetailTabGroup;
   mode: 'simple' | 'advanced';
+  /** t/2513: cross-camp rows once loaded; null until then (the label shows no count). */
+  alignedCount: number | null;
 }
 
 /** Count pill (t/4574 spec §2.5) — neutral grey, except Conflicts above 0, which is red-tinted. */
@@ -938,9 +952,10 @@ function TabCountPill({ count, isConflicts }: { count: number; isConflicts?: boo
 
 // t/4826 (Design spec §2): tabs are filtered and ordered by the active tab group.
 // t/1197: Attributes, Phrases, History and Research show only in the Advanced view.
-function NodeDetailTabBar({ activeTab, setActiveTab, conflictCount, cruxCount, factCount, editHistoryLength, tabGroup, mode }: NodeDetailTabBarProps) {
+function NodeDetailTabBar({ activeTab, setActiveTab, conflictCount, cruxCount, factCount, editHistoryLength, tabGroup, mode, alignedCount }: NodeDetailTabBarProps) {
   const rowRef = useActiveTabInView<HTMLDivElement>(activeTab); // t/2506
   const tabMeta: Record<NodeDetailTabId, { label: string; count?: number; danger?: boolean }> = {
+    possiblyRelated: { label: 'Possibly related', count: alignedCount ?? undefined },
     steelman: { label: 'Strongest objection' },
     lineage: { label: 'Intellectual Lineage' },
     related: { label: 'Knowledge Graph' },

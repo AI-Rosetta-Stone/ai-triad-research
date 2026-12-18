@@ -98,6 +98,12 @@ const briefExhaustedCbs = new Set<(e: BriefExhaustedPayload) => void>();
 export function emitBriefTimeout(e: BriefTimeoutPayload): void { briefTimeoutCbs.forEach(cb => cb(e)); }
 export function emitBriefRetriesExhausted(e: BriefExhaustedPayload): void { briefExhaustedCbs.forEach(cb => cb(e)); }
 
+/** t/2513: a build whose preload has no get-aligned-items yet shows the Aligned tab as empty, and says so. */
+function warnNoAlignedIpc(): Promise<never[]> {
+  getGlobalRecorder()?.record({ type: 'system.error', component: 'aligned-tab', level: 'warn', message: 'Aligned items: this build has no get-aligned-items IPC, showing none' });
+  return Promise.resolve([]);
+}
+
 export const api: AppAPI = {
   // User preferences — delegates to IPC (get-preferences / set-preferences) once
   // ElectronMain handler lands (t/2118). Graceful-degrade until then.
@@ -141,6 +147,7 @@ export const api: AppAPI = {
   },
   loadLineageInfo: () => window.electronAPI.loadLineageInfo(),
   loadEdges: () => window.electronAPI.loadEdges(),
+  getAlignedItems: (nodeId) => window.electronAPI.getAlignedItems?.(nodeId) ?? warnNoAlignedIpc(), // t/2513: IPC get-aligned-items (ElectronMain, t/2512)
   getEdgeDetail: (index) => window.electronAPI.getEdgeDetail(index),
   updateEdgeStatus: (i, s) => window.electronAPI.updateEdgeStatus(i, s),
   swapEdgeDirection: (i) => window.electronAPI.swapEdgeDirection(i),

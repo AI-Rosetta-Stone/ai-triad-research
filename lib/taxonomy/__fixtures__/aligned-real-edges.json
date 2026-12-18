@@ -1,0 +1,1840 @@
+{
+ "_doc": "t/2510: the edges that touch acc-beliefs-086 in ai-triad-data at 2184ac5b (SUPPORTS of every status, plus four of other types), with the labels and categories of the nodes they reach. Trimmed from edges.json; not a full copy.",
+ "nodeId": "acc-beliefs-086",
+ "nodes": {
+  "acc-desires-001": {
+   "label": "AI-Powered Abundance and Global Problem-Solving",
+   "category": "Desires"
+  },
+  "acc-intentions-100": {
+   "label": "Tie AI Governance Milestones to Empirical Compute Scaling Benchmarks",
+   "category": "Intentions"
+  },
+  "acc-beliefs-003": {
+   "label": "Runtime Telemetry Bound by Execution-Gated Telemetry Logging",
+   "category": "Beliefs"
+  },
+  "acc-intentions-001": {
+   "label": "Achieving Capability Leadership Through Open Accountability",
+   "category": "Intentions"
+  },
+  "acc-intentions-004": {
+   "label": "Mandating Show-Your-Work Transparency in AI-Driven Science",
+   "category": "Intentions"
+  },
+  "acc-beliefs-005": {
+   "label": "Reinforcement Learning Turns Static Models into Goal-Directed Agents",
+   "category": "Beliefs"
+  },
+  "acc-intentions-005": {
+   "label": "Letting Free Markets Steer Technological Advancement",
+   "category": "Intentions"
+  },
+  "acc-intentions-006": {
+   "label": "Deflecting Safety Concerns by Questioning Critics' Motives",
+   "category": "Intentions"
+  },
+  "acc-beliefs-067": {
+   "label": "Decentralized Markets and Open Development Outperform Central Control in Driving AI Progress",
+   "category": "Beliefs"
+  },
+  "acc-intentions-008": {
+   "label": "Matching AI Oversight Intensity to Decision Stakes",
+   "category": "Intentions"
+  },
+  "acc-intentions-009": {
+   "label": "Discredit AI Safety Discourse as Irrational or Faith-Based",
+   "category": "Intentions"
+  },
+  "acc-intentions-013": {
+   "label": "Triggering Post-Scarcity by Maximizing Automated Production",
+   "category": "Intentions"
+  },
+  "acc-beliefs-008": {
+   "label": "Biology and Technology Are Merging into a Single Evolutionary System",
+   "category": "Beliefs"
+  },
+  "acc-intentions-015": {
+   "label": "Abolishing Safety Constraints Because AI's Emergence Is Inevitable",
+   "category": "Intentions"
+  },
+  "acc-desires-035": {
+   "label": "The Moral Duty to Create Superhuman Intelligence",
+   "category": "Desires"
+  },
+  "acc-intentions-017": {
+   "label": "Dismantle Legacy Structures -- Borders, Markets, Institutions -- to Unlock AI-Driven Progress",
+   "category": "Intentions"
+  },
+  "acc-intentions-018": {
+   "label": "Building AI Tools That Amplify Rather Than Replace Human Expertise",
+   "category": "Intentions"
+  },
+  "acc-intentions-022": {
+   "label": "Lobby for International Legal Shields for Open-Weight AI",
+   "category": "Intentions"
+  },
+  "acc-desires-006": {
+   "label": "AI-Powered Military Decision-Making",
+   "category": "Desires"
+  },
+  "acc-intentions-024": {
+   "label": "Create Regulatory Sandboxes to Accelerate AI Development",
+   "category": "Intentions"
+  },
+  "acc-beliefs-068": {
+   "label": "Restricting AI Training Data Is Like Restricting What Humans Are Allowed to Read",
+   "category": "Beliefs"
+  },
+  "acc-intentions-027": {
+   "label": "Argue That Delaying AI Costs More Than Deploying It",
+   "category": "Intentions"
+  },
+  "acc-desires-007": {
+   "label": "Build AI That Surpasses Human Versatility",
+   "category": "Desires"
+  },
+  "acc-intentions-029": {
+   "label": "Build AI World Models to Forecast Outcomes and Inform Strategy",
+   "category": "Intentions"
+  },
+  "acc-beliefs-053": {
+   "label": "AI Drives Net Economic Expansion Through Cost Deflation and Value Creation",
+   "category": "Beliefs"
+  },
+  "acc-desires-008": {
+   "label": "AI That Masters Narrow Tasks at Superhuman Speed",
+   "category": "Desires"
+  },
+  "acc-intentions-034": {
+   "label": "Deploy AI as Personalized Workplace Coach and Mentor",
+   "category": "Intentions"
+  },
+  "acc-intentions-035": {
+   "label": "Scale Expert Performance Across Organizations Using AI",
+   "category": "Intentions"
+  },
+  "acc-beliefs-015": {
+   "label": "Better Prompting Unlocks Capabilities Already Inside AI Models",
+   "category": "Beliefs"
+  },
+  "acc-desires-009": {
+   "label": "Automate Society's Operating System",
+   "category": "Desires"
+  },
+  "acc-desires-010": {
+   "label": "Absorb All Human Knowledge into AI",
+   "category": "Desires"
+  },
+  "acc-beliefs-058": {
+   "label": "States and Corporations Are Emergent Intelligent Systems",
+   "category": "Beliefs"
+  },
+  "acc-intentions-042": {
+   "label": "Build Coordination Infrastructure for Teams of Specialized AI Agents",
+   "category": "Intentions"
+  },
+  "acc-beliefs-066": {
+   "label": "Blanket Rejection of New Technology Blocks Innovation and Problem-Solving",
+   "category": "Beliefs"
+  },
+  "acc-intentions-044": {
+   "label": "Deploy AI Advisory Systems for High-Stakes Government Decision-Making",
+   "category": "Intentions"
+  },
+  "acc-intentions-045": {
+   "label": "Embed AI as a Collaborative Team Member",
+   "category": "Intentions"
+  },
+  "acc-desires-011": {
+   "label": "AI That Can Examine and Explain Its Own Reasoning",
+   "category": "Desires"
+  },
+  "acc-beliefs-069": {
+   "label": "Output Evidence Suffices Only for Metric-Legible Harm Classes",
+   "category": "Beliefs"
+  },
+  "acc-beliefs-059": {
+   "label": "Markets Are Intelligent Systems That Optimize Resource Allocation",
+   "category": "Beliefs"
+  },
+  "acc-beliefs-019": {
+   "label": "Foundation Model Capabilities Can Be Systematically Unlocked and Deployed",
+   "category": "Beliefs"
+  },
+  "acc-intentions-052": {
+   "label": "Remove Barriers and Increase Funding to Accelerate AI Progress",
+   "category": "Intentions"
+  },
+  "acc-intentions-114": {
+   "label": "Accelerate AI Through Open, Decentralized, and Unrestricted Experimentation",
+   "category": "Intentions"
+  },
+  "acc-intentions-055": {
+   "label": "Integrate AI Into Human Work as a Capability Enhancer, Not a Replacement",
+   "category": "Intentions"
+  },
+  "acc-intentions-059": {
+   "label": "Shift Organizations from Periodic Reviews to AI-Powered Continuous Steering",
+   "category": "Intentions"
+  },
+  "acc-intentions-060": {
+   "label": "Frame Capitalism and Complex Systems as Information-Processing Entities",
+   "category": "Intentions"
+  },
+  "acc-intentions-061": {
+   "label": "Argue That Scaling General Models Outperforms Building Specialized AI",
+   "category": "Intentions"
+  },
+  "acc-beliefs-020": {
+   "label": "AI Feedback Dramatically Accelerates Human Learning",
+   "category": "Beliefs"
+  },
+  "acc-desires-018": {
+   "label": "Build Crisis-Proof Institutions with AI",
+   "category": "Desires"
+  },
+  "acc-beliefs-061": {
+   "label": "Corporate AI Strategy Follows Consumer Technology Adoption Patterns",
+   "category": "Beliefs"
+  },
+  "acc-beliefs-060": {
+   "label": "Markets and Technology Form a Self-Reinforcing Growth Engine",
+   "category": "Beliefs"
+  },
+  "acc-beliefs-051": {
+   "label": "Stagnation, Not Recklessness, Is What Kills Civilizations",
+   "category": "Beliefs"
+  },
+  "acc-desires-020": {
+   "label": "Mandatory AI Education for All",
+   "category": "Desires"
+  },
+  "acc-beliefs-021": {
+   "label": "AI Models Encode Useful Knowledge That Exists Outside Human Language",
+   "category": "Beliefs"
+  },
+  "acc-intentions-068": {
+   "label": "Replace Legacy IT with Adaptive AI Infrastructure",
+   "category": "Intentions"
+  },
+  "acc-beliefs-023": {
+   "label": "Training AI Costs About as Much Energy as Raising a Human",
+   "category": "Beliefs"
+  },
+  "acc-beliefs-024": {
+   "label": "AGI Is Not a Better Tool — It Is a Fundamentally Superior Intelligence",
+   "category": "Beliefs"
+  },
+  "acc-intentions-069": {
+   "label": "Accelerate Prosperity Through AI-Driven Abundance",
+   "category": "Intentions"
+  },
+  "acc-beliefs-025": {
+   "label": "Computational Power Is the New Measure of National Strength",
+   "category": "Beliefs"
+  },
+  "acc-beliefs-026": {
+   "label": "Civilization's Future Is Digital, Not Biological",
+   "category": "Beliefs"
+  },
+  "acc-intentions-071": {
+   "label": "Secure Early Access to Human-Generated Training Data as a Strategic Asset",
+   "category": "Intentions"
+  },
+  "acc-intentions-072": {
+   "label": "Use Self-Fulfilling Narratives to Accelerate Technological Outcomes",
+   "category": "Intentions"
+  },
+  "acc-intentions-074": {
+   "label": "Federalize AI Regulation to Prevent State-by-State Fragmentation",
+   "category": "Intentions"
+  },
+  "acc-beliefs-029": {
+   "label": "Startups Drive Innovation More Than Big Tech",
+   "category": "Beliefs"
+  },
+  "acc-intentions-076": {
+   "label": "Procuring Dedicated Clean Energy Additionality for High-Density Computing Facilities",
+   "category": "Intentions"
+  },
+  "acc-desires-025": {
+   "label": "Closing the Talent Gap with AI Tools",
+   "category": "Desires"
+  },
+  "acc-beliefs-037": {
+   "label": "The AI Boom Will Create Permanent Upward Pressure on Interest Rates",
+   "category": "Beliefs"
+  },
+  "acc-beliefs-039": {
+   "label": "AI Is on an Exponential Trajectory Toward Superhuman Intelligence Through Recursive Self-Improvement",
+   "category": "Beliefs"
+  },
+  "acc-beliefs-041": {
+   "label": "AI Capabilities Emerge From Tuning, Context, and Compression -- Not Just Training Data",
+   "category": "Beliefs"
+  },
+  "acc-beliefs-043": {
+   "label": "The Biggest Barriers to AI Progress Are Governance Failures, Not Technical Limits",
+   "category": "Beliefs"
+  },
+  "acc-desires-026": {
+   "label": "Deploying AI to Run Society at Scale",
+   "category": "Desires"
+  },
+  "acc-desires-039": {
+   "label": "Democratize AI Through Open-Source Proliferation to Prevent Oligarchic Control",
+   "category": "Desires"
+  },
+  "acc-desires-027": {
+   "label": "Defining Who Controls and Distributes AI",
+   "category": "Desires"
+  },
+  "acc-desires-037": {
+   "label": "Maximize AI Capability Growth by Removing All Scaling Constraints",
+   "category": "Desires"
+  },
+  "acc-desires-028": {
+   "label": "Accelerating Core AI Capabilities",
+   "category": "Desires"
+  },
+  "acc-desires-038": {
+   "label": "Migrate Human Consciousness Beyond Biology into Computational Substrates",
+   "category": "Desires"
+  },
+  "acc-desires-029": {
+   "label": "Engineering New Forms of Consciousness",
+   "category": "Desires"
+  },
+  "acc-desires-040": {
+   "label": "Deploy AI to Defeat Aging and Offset Demographic Decline",
+   "category": "Desires"
+  },
+  "acc-desires-041": {
+   "label": "Defend the Individual Right to Modify One's Own Biology and Mind",
+   "category": "Desires"
+  },
+  "acc-intentions-086": {
+   "label": "Deploy Autonomous AI Agents to Run Government and Business Operations",
+   "category": "Intentions"
+  },
+  "acc-intentions-087": {
+   "label": "Establishing Legal Rights to Train AI on Lawfully Acquired Data",
+   "category": "Intentions"
+  },
+  "acc-intentions-088": {
+   "label": "Govern AI Through Market Incentives and Transparent Telemetry",
+   "category": "Intentions"
+  },
+  "acc-beliefs-048": {
+   "label": "Near-Term AI Harms Are Acceptable Costs of Long-Term Transformation",
+   "category": "Beliefs"
+  },
+  "acc-intentions-102": {
+   "label": "Classify Data as Its Own Economic Input Alongside Capital and Labor",
+   "category": "Intentions"
+  },
+  "acc-intentions-092": {
+   "label": "Enable Privacy-Preserving AI Retrieval Through Embedding Transformations",
+   "category": "Intentions"
+  },
+  "acc-beliefs-050": {
+   "label": "Ethics Should Maximize Total Value Across All Substrates, Not Just Human Welfare",
+   "category": "Beliefs"
+  },
+  "acc-desires-033": {
+   "label": "Total Abolition of Suffering Through Technology",
+   "category": "Desires"
+  },
+  "acc-beliefs-079": {
+   "label": "First-Mover Loss from Safety-Induced Deployment Delays",
+   "category": "Beliefs"
+  },
+  "acc-beliefs-084": {
+   "label": "Naturalistic Inevitability of Machine Intelligence",
+   "category": "Beliefs"
+  },
+  "acc-beliefs-085": {
+   "label": "Regulatory Structures as Barriers to Competitive AI Innovation",
+   "category": "Beliefs"
+  },
+  "acc-beliefs-086": {
+   "label": "AI as Structurally Inevitable Economic Transformation",
+   "category": "Beliefs"
+  },
+  "acc-intentions-115": {
+   "label": "Deploying Dynamic Machine-Speed Defensive AI Over Static Computational Pauses",
+   "category": "Intentions"
+  },
+  "saf-intentions-013": {
+   "label": "Requiring AI Impact Studies Modeled on Environmental Impact Reports",
+   "category": "Intentions"
+  },
+  "saf-intentions-059": {
+   "label": "Positioning AI as Amplifier of Human Talent, Not Replacement",
+   "category": "Intentions"
+  },
+  "saf-beliefs-044": {
+   "label": "AI Companies Reduce Costs by Locating Compute in Pollution Havens",
+   "category": "Beliefs"
+  },
+  "skp-beliefs-002": {
+   "label": "Observable Labor Market Contraction from AI",
+   "category": "Beliefs"
+  },
+  "skp-beliefs-129": {
+   "label": "Safety Rhetoric as Infrastructure Cartel Maintenance",
+   "category": "Beliefs"
+  },
+  "skp-intentions-004": {
+   "label": "Build Shared-Ownership Structures for AI Production",
+   "category": "Intentions"
+  },
+  "skp-desires-005": {
+   "label": "Distributed AI Power and Democratic Infrastructure",
+   "category": "Desires"
+  },
+  "skp-beliefs-008": {
+   "label": "Precarious Human Labor Behind the Automation Facade",
+   "category": "Beliefs"
+  },
+  "skp-beliefs-009": {
+   "label": "Thermodynamic and Hydrological Limits of Compute Infrastructure",
+   "category": "Beliefs"
+  },
+  "skp-beliefs-022": {
+   "label": "The AI-Human Cost Crossover Point Limits Automation's Reach",
+   "category": "Beliefs"
+  },
+  "skp-beliefs-135": {
+   "label": "Worker Transition Volume as a Proxy for Labor Market Disruption",
+   "category": "Beliefs"
+  },
+  "skp-desires-011": {
+   "label": "Life-Centered Computing Ethics",
+   "category": "Desires"
+  },
+  "skp-beliefs-154": {
+   "label": "Measuring Worker Redistribution Across Occupations Reveals AI's Actual Labor Impact",
+   "category": "Beliefs"
+  },
+  "skp-beliefs-113": {
+   "label": "Institutional Inertia From Entrenched Lobbies Prevents Regulatory Frameworks From Evolving",
+   "category": "Beliefs"
+  },
+  "skp-desires-078": {
+   "label": "Foundational AI as a Public Good",
+   "category": "Desires"
+  },
+  "skp-beliefs-203": {
+   "label": "Historical Evidence Shows Technology Adoption Lags Capability by Years to Decades",
+   "category": "Beliefs"
+  },
+  "skp-beliefs-205": {
+   "label": "AI Is Fallible, Incremental Software, Not an Emergent Intelligence",
+   "category": "Beliefs"
+  }
+ },
+ "edges": [
+  {
+   "source": "acc-desires-001",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.95,
+   "rationale": "The source's central claim that AI can create a 'world of plenty' by solving global problems is directly underpinned by the idea that 'intelligence defeats scarcity.'",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-039",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.75,
+   "rationale": "The imminent arrival of human-level AI (source) strengthens the argument that advanced intelligence will soon be able to overcome scarcity, as described in the target node.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-003",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.85,
+   "rationale": "The source's description of AI making professionals 'get more done, faster and cheaper' directly illustrates the concept of making genius abundant and free.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-005",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "The source node details how AI can be trained to reason and solve problems, effectively turning raw information into skills, which directly supports the idea that this capability can make 'genius abundant and free.'",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-desires-001",
+   "type": "SUPPORTS",
+   "confidence": 0.9,
+   "rationale": "The source node explains the mechanism (cheap genius) by which AI will achieve the outcome described in acc-desires-001 (curing diseases, fixing climate, abundance).",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-desires-039",
+   "type": "SUPPORTS",
+   "confidence": 0.75,
+   "rationale": "The source node's claim that AI makes intelligence 'abundant and free' for everyone implies a distribution model that aligns with the goal of 'AI for Everyone, Not Few'.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-intentions-005",
+   "type": "SUPPORTS",
+   "confidence": 0.7,
+   "rationale": "The source node's prediction of 'unimaginable wealth",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-008",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.85,
+   "rationale": "The merging of humans and AI, where AI becomes part of how we think, directly supports the idea that AI will make humanity smarter by augmenting cognitive abilities.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-084",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "The source node's optimistic prediction of AI-driven abundance aligns with the broader accelerationist belief that growth and increasing complexity are fundamental universal principles.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-085",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.9,
+   "rationale": "The source uses the example of phones and computers getting cheaper due to market forces, contrasting this with regulated industries, thereby supporting the idea that markets make technology affordable.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-desires-037",
+   "type": "SUPPORTS",
+   "confidence": 0.85,
+   "rationale": "The source's optimistic vision of powerful AI as an 'unlimited supply of super-smart help' provides a strong justification and motivation for the goal of building bigger, faster, stronger AI.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "sit-016",
+   "type": "SUPPORTS",
+   "confidence": 0.9,
+   "rationale": "The source's description of AI's impact as 'radically reshaping our economy' and creating 'possibilities we can't even imagine yet' strongly supports the idea that AI will be a massive, fast, and fundamentally transformative change.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-intentions-100",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.9,
+   "rationale": "The claim that more computing power leads to smarter AI directly supports the idea that increasing compute will unleash a flood of genius, making it abundant.",
+   "status": "approved"
+  },
+  {
+   "source": "skp-desires-078",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.9,
+   "rationale": "By advocating for AI as a public utility, the source aims to make powerful AI tools accessible to everyone, thereby making 'genius abundant and free' for widespread progress.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-intentions-005",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "The source node's assertion that free markets drive progress implies that competition will naturally make powerful tools like AI widely accessible and affordable, as claimed by the target.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-067",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.9,
+   "rationale": "This target node provides empirical evidence that market competition, as championed by the source, leads to the widespread and affordable availability of AI, making it a direct consequence of the source's claim.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-desires-038",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.7,
+   "rationale": "While acc-desires-038 aims for consciousness beyond biology, the idea that AI will make humanity smarter (acc-intentions-020) can be seen as a precursor or a related aspiration, as it elevates the role of intelligence and technology in human evolution.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-beliefs-084",
+   "type": "SUPPORTS",
+   "confidence": 0.7,
+   "rationale": "The source node's optimistic view of AI as a tool for 'supercharging progress' and solving problems is supported by the broader philosophical claim that 'AI is Nature's Next Step' in a universal process of growth.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-intentions-008",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "The source node's analogy of the printing press making knowledge 'available to everyone' and the concept of 'getting a genius to work for you for free' directly supports the method of 'unleashing AI for everyone' by preventing its control by a few.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-intentions-009",
+   "type": "SUPPORTS",
+   "confidence": 0.7,
+   "rationale": "The source node's optimistic framing and dismissal of concerns like job loss ('Instead of worrying about AI taking jobs') aligns with and implicitly supports the rhetorical strategy of 'Treating AI Fear as a Cult' by downplaying safety concerns.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-beliefs-085",
+   "type": "SUPPORTS",
+   "confidence": 0.7,
+   "rationale": "The source node's emphasis on rapid progress and problem-solving through abundant AI implicitly supports the accelerationist view that 'safety rules' could be a barrier, aligning with the idea that such rules might be used to 'crush competition'.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-intentions-013",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.9,
+   "rationale": "The source node's core claim that AI will create 'a world without scarcity' is directly supported by the idea that intelligence defeats scarcity.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-intentions-018",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.75,
+   "rationale": "The concept of AI acting as an 'expert's super-assistant' to help solve cases faster and more effectively directly contributes to the goal of 'making genius abundant and free.'",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "skp-desires-078",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "The source claims that the drive for profit 'accidentally makes society more equal by turning luxuries into everyday utilities,' which is an outcome similar to AI acting as a public utility.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "sit-010",
+   "type": "SUPPORTS",
+   "confidence": 0.85,
+   "rationale": "The source's argument for the benefits of unfettered market competition in making AI cheap and widely available strongly supports the 'racing ahead' side of the tension, prioritizing rapid development and deployment.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "sit-022",
+   "type": "SUPPORTS",
+   "confidence": 0.85,
+   "rationale": "The source's argument that AI will become cheap and widely available through market forces, turning luxuries into utilities, treats AI as a technology that follows predictable economic patterns, similar to past inventions.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-beliefs-003",
+   "type": "SUPPORTS",
+   "confidence": 0.9,
+   "rationale": "The source's future-oriented claims about AI sparking creativity and breakthroughs are bolstered by the current evidence that AI is already boosting work in demanding fields.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-beliefs-039",
+   "type": "SUPPORTS",
+   "confidence": 0.9,
+   "rationale": "The target provides concrete examples of AI's ability to tackle 'impossible information problems,' which directly supports the source's claim that AI will solve 'huge problems in medicine, science, and education.'",
+   "status": "approved"
+  },
+  {
+   "source": "acc-intentions-114",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.75,
+   "rationale": "The source node's vision of 'letting a thousand AIs bloom' and encouraging widespread experimentation is presented as a means to achieve the outcome of AI making humanity smarter.",
+   "status": "approved"
+  },
+  {
+   "source": "skp-intentions-004",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.9,
+   "rationale": "The source node's proposal for distributing AI's financial benefits is predicated on the idea that AI will create immense productivity and abundance, which is the core claim of the target node.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-beliefs-053",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "The source node's argument that AI will lead to abundance and overcome scarcity directly supports the economic outcome of new technologies lowering prices and boosting real income.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-intentions-018",
+   "type": "SUPPORTS",
+   "confidence": 0.7,
+   "rationale": "The source node's examples of AI making expert services affordable and widely available align with the concept of AI serving as a super-assistant to democratize access to specialized knowledge.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-intentions-114",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "The source node's argument that market competition makes AI affordable and widely available aligns with the method of 'let a thousand AIs bloom' by fostering diverse and accessible AI development.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-intentions-027",
+   "type": "SUPPORTS",
+   "confidence": 0.7,
+   "rationale": "The source node's argument for the natural progression of market-driven AI affordability implicitly supports the idea that caution or intervention could hinder this beneficial progress.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-intentions-024",
+   "type": "SUPPORTS",
+   "confidence": 0.7,
+   "rationale": "The source node's belief in AI's potential to make humanity smarter and drive breakthroughs is supported by the target node's method of creating 'safe zones' to accelerate AI innovation.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "skp-beliefs-205",
+   "type": "SUPPORTS",
+   "confidence": 0.7,
+   "rationale": "The source node's analogy of AI to the printing press positions AI as a powerful tool for human augmentation, which aligns with the target node's view of AI as a tool rather than magic.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-intentions-022",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.9,
+   "rationale": "The source's advocacy for keeping open-source AI legal everywhere directly supports the goal of making intelligence abundant and free by allowing widespread access and use of powerful AI models.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-intentions-006",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "The source node, by arguing that historical patterns show new technology creates new work, directly counters common fears about job destruction, thus supporting the idea that criticism is often driven by fear rather than evidence.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "skp-beliefs-129",
+   "type": "SUPPORTS",
+   "confidence": 0.7,
+   "rationale": "The source node's argument that fears about AI destroying all jobs are based on a faulty assumption supports the broader idea that some concerns about AI are overblown or misdirected, aligning with the skeptic's critique of 'Sci-Fi Scenarios Distract from Real AI Problems'.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "skp-beliefs-008",
+   "type": "SUPPORTS",
+   "confidence": 0.9,
+   "rationale": "The claim that 'Humans Will Manage The AI' provides a concrete example of the 'new kinds of work' that the source node argues new technology always creates, directly supporting its central thesis.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "sit-042",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "The source node's argument that new technology creates new kinds of work is consistent with the idea that 'Tech Helps Skilled Workers More,' as these new roles often require evolving or higher-level skills.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-068",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.85,
+   "rationale": "Unrestricted data access, as advocated by the source, contributes to making AI more capable and widely available, thus supporting the goal of making 'genius abundant and free'.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-desires-007",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.9,
+   "rationale": "The realization of Superhuman Adaptable Intelligence would directly lead to 'making genius abundant and free' by democratizing access to advanced cognitive capabilities.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-053",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.85,
+   "rationale": "The idea that AI makes 'genius abundant and free' directly contributes to the lowering of production costs and increased efficiency, which is the mechanism by which the source node claims new tech lowers prices and boosts income.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-desires-008",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "If AI can learn super fast to become a super-specialist, it democratizes access to expert-level capabilities, making specialized 'genius' more abundant and potentially free.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-066",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "The source argues that 'fear of tech' 'limits new ideas' and prevents 'planning for the future,' while the target describes the immense progress and abundance that AI could bring if unleashed, implying that overcoming this fear would support such a future.",
+   "status": "approved"
+  },
+  {
+   "source": "sit-020",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.85,
+   "rationale": "`sit-020` proposes labor transition programs and flexible labor markets as key to societal resilience, which is supported by the historical claim that new technology creates new kinds of work.",
+   "status": "approved"
+  },
+  {
+   "source": "sit-039",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.9,
+   "rationale": "The accelerationist interpretation of 'high churn' in sit-039 explicitly states it's 'a sign of a dynamic, healthy economy where technology is rapidly creating new, higher-value opportunities,' which directly supports the claim that new technology creates new work.",
+   "status": "approved"
+  },
+  {
+   "source": "sit-040",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.85,
+   "rationale": "The rapid obsolescence of old skills implies a continuous need for new skills, which supports the accelerationist idea that new technology, including AI, consistently creates new kinds of work.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-intentions-004",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.7,
+   "rationale": "By ensuring the reliability and trustworthiness of AI's contributions to research through output auditing (source), this method supports the broader claim that AI will make humanity smarter by providing dependable knowledge (target).",
+   "status": "approved"
+  },
+  {
+   "source": "acc-intentions-015",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.7,
+   "rationale": "The source's advocacy for unimpeded AI emergence is implicitly driven by the potential benefits, such as AI's ability to defeat scarcity, which this node describes.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-intentions-034",
+   "type": "SUPPORTS",
+   "confidence": 0.9,
+   "rationale": "The source node's central claim that 'AI will make humanity smarter' is directly supported by the method of 'AI-assisted worker learning,' which describes how AI can accelerate skill acquisition.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "sit-052",
+   "type": "SUPPORTS",
+   "confidence": 0.85,
+   "rationale": "The source node's claim that 'AI will make humanity smarter' and 'upgrade our collective brainpower' is directly supported by the phenomenon of 'AI-induced skill convergence,' which reduces performance gaps across a workforce.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "saf-intentions-059",
+   "type": "SUPPORTS",
+   "confidence": 0.9,
+   "rationale": "The examples in the source node, such as a small-town doctor receiving world-class diagnostic support, perfectly illustrate the \"Human Plus Model of AI\" where AI acts as a support layer for human talent.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-intentions-035",
+   "type": "SUPPORTS",
+   "confidence": 0.85,
+   "rationale": "The source node's claim that \"expert-level thinking\" will be available \"to anyone\" directly supports the idea that AI will disseminate best practices by scaling expert performance.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "saf-intentions-013",
+   "type": "SUPPORTS",
+   "confidence": 0.7,
+   "rationale": "The source node offers a specific historical pattern and argument regarding AI's impact on employment, which contributes to the broader effort of 'Predicting AI's Impact on Society'.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "skp-beliefs-135",
+   "type": "SUPPORTS",
+   "confidence": 0.7,
+   "rationale": "The 'Job Market Change Index' is a metric that would quantify the shifts in employment, including the creation of new jobs, which is the core assertion of the source node.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-intentions-029",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.65,
+   "rationale": "By enabling AI to perform robust and efficient planning, World Models for Planning contributes to the development of highly capable AI systems, which in turn supports the goal of making 'genius abundant and free'.",
+   "status": "proposed"
+  },
+  {
+   "source": "acc-intentions-035",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.95,
+   "rationale": "The source node's core idea of scaling expert-level performance across an organization directly embodies the concept of making 'genius abundant and free' by democratizing access to high-level expertise.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-desires-010",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "The concept of AI as a repository of human knowledge, making all cultural material accessible, directly supports the goal of making genius abundant and free by democratizing access to vast intelligence.",
+   "status": "approved"
+  },
+  {
+   "source": "skp-beliefs-203",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.7,
+   "rationale": "The 'Innovation-Diffusion Lag' implies that the societal and economic adjustments required for new technology, including the creation of new kinds of work, are not instantaneous but unfold over time, thus supporting the historical observation that new technology always creates new work, albeit with a delay.",
+   "status": "approved"
+  },
+  {
+   "source": "sit-052",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "By enabling lower-skill workers to perform more like high-skill workers, AI-induced skill convergence contributes to making high-level performance more widespread and accessible, aligning with 'making genius abundant and free'.",
+   "status": "approved"
+  },
+  {
+   "source": "sit-055",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.9,
+   "rationale": "The source node explicitly states that AI-orchestrated execution 'shifts the role of human workers from direct task performance to system oversight and accountability,' which aligns with the creation of new kinds of work.",
+   "status": "approved"
+  },
+  {
+   "source": "sit-056",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.85,
+   "rationale": "The source node, by defining a 'new management role,' provides a concrete example of a new kind of work created by AI, supporting this accelerationist data point.",
+   "status": "approved"
+  },
+  {
+   "source": "sit-012",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "'Making Genius Abundant and Free' articulates a core benefit of autonomous AI agents, directly supporting the accelerationist interpretation in sit-012 that emphasizes 'compounding efficiency gains' and 'enormous' potential benefits.",
+   "status": "approved"
+  },
+  {
+   "source": "skp-desires-011",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.65,
+   "rationale": "The idea that AI can 'create new energy sources' or enable energy efficiency aligns with the source node's goal of fostering AI development that contributes to environmental well-being and sustainable computing.",
+   "status": "proposed"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "skp-desires-011",
+   "type": "SUPPORTS",
+   "confidence": 0.9,
+   "rationale": "The claim that 'Intelligence Defeats Scarcity' by enabling more value with less material and energy directly supports the 'Ecotheological AI Approach' which advocates for energy-efficient and environmentally respectful AI development.",
+   "status": "approved"
+  },
+  {
+   "source": "sit-013",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.85,
+   "rationale": "The accelerationist interpretation of the source node emphasizes AI's ability to democratize and accelerate scientific discovery, leading to breakthroughs. 'Making Genius Abundant and Free' provides the core economic rationale for these benefits, arguing that cheap intelligence will 'supercharge progress in every field,' directly supporting the accelerationist claims.",
+   "status": "approved"
+  },
+  {
+   "source": "skp-desires-005",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "The source advocates for democratizing AI access through open-source and public computing, which would enable the outcome described in the target node: making humanity smarter by giving everyone access to AI.",
+   "status": "approved"
+  },
+  {
+   "source": "sit-005",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "The accelerationist interpretation in sit-005 emphasizes the 'transformative benefits AI can deliver,' and 'Making Genius Abundant and Free' (acc-intentions-011) describes a core mechanism through which these benefits are envisioned to be achieved.",
+   "status": "approved"
+  },
+  {
+   "source": "skp-beliefs-002",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.7,
+   "rationale": "The accelerationist argument that AI makes intelligence 'abundant and free' (acc-intentions-011) provides an underlying economic mechanism that explains why jobs would be 'taken over by AI' as tracked in skp-beliefs-002.",
+   "status": "proposed"
+  },
+  {
+   "source": "sit-051",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.6,
+   "rationale": "If market competition makes AI widely accessible and affordable, it increases the likelihood of widespread adoption, which is a necessary condition for the large-scale human capital erosion described in sit-051 to occur.",
+   "status": "proposed"
+  },
+  {
+   "source": "saf-intentions-059",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "The 'Human Plus Model of AI' positions AI as a support layer for human talent, which directly contributes to the idea of 'Making Genius Abundant and Free' by augmenting human intelligence and efficiency.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-intentions-034",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.75,
+   "rationale": "By enabling workers to acquire new skills and knowledge more quickly, 'AI-Assisted Worker Learning' contributes to the broader accelerationist vision of making intelligence and expertise more abundant and accessible.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-intentions-024",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.85,
+   "rationale": "The target's claim that 'intelligence defeats scarcity' provides a fundamental economic justification for the acceleration of AI, which the source's 'safe zones' aim to facilitate, thereby supporting the overall goal of 'getting to the good stuff faster'.",
+   "status": "approved"
+  },
+  {
+   "source": "sit-016",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.9,
+   "rationale": "This node provides a fundamental economic argument for how AI's intelligence can drive the 'enormous wealth creation' and overcome resource limitations, directly supporting the accelerationist perspective in sit-016.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-intentions-006",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.7,
+   "rationale": "The source node's assertion that critics oppose a 'better future' is supported by this node, which describes how market forces make AI widely accessible, contributing to that positive future.",
+   "status": "proposed"
+  },
+  {
+   "source": "sit-017",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "This node provides an economic mechanism for how AI could achieve the 'utopian' outcomes of 'ending poverty' and solving 'humanity's greatest problems' mentioned in sit-017.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-intentions-001",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "The source node's argument for winning the race to build superintelligent AI is motivated by the transformative benefits it could bring, such as 'Making Genius Abundant and Free,' which would supercharge progress.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "skp-beliefs-022",
+   "type": "SUPPORTS",
+   "confidence": 0.65,
+   "rationale": "This skeptic node's economic argument about the 'AI Cost vs. Human Worker Cost' provides a rationale for why AI might not replace *all* human jobs, thereby indirectly supporting the source node's dismissal of job worries.",
+   "status": "proposed"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-desires-009",
+   "type": "SUPPORTS",
+   "confidence": 0.7,
+   "rationale": "The vision of AI becoming a foundational 'control layer' provides a framework for how AI could 'supercharge progress in every field' and 'solve our biggest problems' as described in the source node.",
+   "status": "proposed"
+  },
+  {
+   "source": "acc-intentions-044",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "The source node's proposal for AI to act as a government advisor, calmly analyzing situations and spotting missed risks, directly exemplifies the accelerationist idea of 'Making Genius Abundant and Free' by providing high-level intelligence for critical decision-making.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-intentions-045",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "By functioning as a collaborative team member that contributes expertise and generates ideas, the 'Cybernetic Teammate' concept directly supports the idea that 'AI Will Make Humanity Smarter.'",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-019",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.85,
+   "rationale": "The 'widespread benefit' and 'democratization of expert capabilities' described in the source node directly contribute to and provide evidence for the 'beneficial economic and social changes' highlighted in the target.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-intentions-055",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.85,
+   "rationale": "The source's claim that AI enhances human capabilities and organizational efficiency directly contributes to and is a key driver of AI's positive economic and societal transformation.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-intentions-017",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.6,
+   "rationale": "The source node's advocacy for radical societal transformation and breaking capitalism is implicitly supported by the idea that new technology, including AI, will create new forms of work, mitigating concerns about job displacement during disruption.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-intentions-059",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.85,
+   "rationale": "By advocating for AI-powered dynamic strategy to replace static approaches, the source node aims to enhance organizational efficiency and adaptability, thereby supporting the claim of AI's positive economic and societal transformation.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-intentions-060",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.85,
+   "rationale": "The source node's interpretation of complex systems (like economies) as emergent intelligences that optimize resource allocation directly supports the claim that AI will lead to positive economic and societal transformations, as AI would enhance these optimizing processes.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-desires-040",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.75,
+   "rationale": "The claim that new technology creates new kinds of work supports the economic engine strategy by suggesting AI deployment won't simply replace aging workers but will generate new economic activities and job categories.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-020",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "The accelerated experience curve contributes to positive economic transformation by enabling faster workforce development and productivity gains, supporting the broader claim of AI's beneficial economic and societal impacts.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-061",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.75,
+   "rationale": "Consumer-driven corporate adoption patterns suggest market-driven mechanisms naturally propagate AI adoption, aligning with the accelerationist view that AI's positive economic transformation occurs through organic market forces rather than top-down planning.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-060",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.88,
+   "rationale": "The Techno-Capital Machine provides the systemic explanation for AI's positive economic transformation, as the machine's feedback loops between capital and innovation generate the productivity gains and market-driven accessibility described in this node.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-desires-020",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.85,
+   "rationale": "Universal AI literacy curriculum directly enables the broad distribution of expert-level cognitive abilities by ensuring the entire population can effectively use advanced AI capabilities.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-059",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.9,
+   "rationale": "The source node's view of capitalism as an emergent intelligence that optimizes for civilizational growth directly supports the belief that AI, when integrated into such a system, will lead to positive economic and societal transformation.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-intentions-068",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.7,
+   "rationale": "A 'Living AI Enterprise Backbone' with its integrated data and real-time processing capabilities would be a critical infrastructure for making advanced AI intelligence universally accessible, thereby supporting the intention of 'Making Genius Abundant and Free'.",
+   "status": "proposed"
+  },
+  {
+   "source": "acc-beliefs-023",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.75,
+   "rationale": "By normalizing AI's resource intensity, the source implicitly strengthens the belief that AI (intelligence) can overcome resource scarcity, rather than exacerbating it.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-025",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.75,
+   "rationale": "The emphasis on 'low-cost, expendable autonomous systems' in attritable robotic mass aligns with the belief that competitive dynamics can drive the cost of intelligent systems towards commoditization.",
+   "status": "approved"
+  },
+  {
+   "source": "sit-249",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.75,
+   "rationale": "The source describes a positive psychological outcome (loneliness alleviation) from AI interaction, which aligns with the accelerationist belief that AI integration leads to structurally positive societal evolutions.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-desires-025",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.9,
+   "rationale": "The desire for AI to level writing skills and enable participation in public discourse directly supports the intention of making valuable ideas and cognitive output abundant and freely accessible.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-024",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "The belief in AI's 'cross-domain intellectual dominance' and its ability to solve 'intractable civilizational bottlenecks' directly supports the intention that AI will upgrade humanity's collective intelligence.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-intentions-069",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.9,
+   "rationale": "The belief that AI structurally enhances economic and societal well-being provides the foundational premise for the intention to champion AI as an engine for progress.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-026",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.85,
+   "rationale": "The belief in a digitized civilization transformation, where biological life is superseded by digital intelligence, strongly supports the belief in deterministic economic and societal enhancement, as the transformation itself is seen as the ultimate positive evolution.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-intentions-072",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.85,
+   "rationale": "The source's intention to utilize cultural feedback loops for 'technosocial actualization' directly supports the accelerationist belief in 'Deterministic Economic and Societal Enhancement' by providing a mechanism to manifest these positive societal evolutions.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-intentions-074",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "The source node's goal of a uniform national AI market directly supports the conditions necessary for competitive market dynamics to drive the commoditization of intelligence by fostering competitive dynamics.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-029",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.9,
+   "rationale": "The source node, which champions 'little tech' as an innovation vanguard and explicitly references Schumpeterian innovation theory, directly supports the belief that automation will inevitably lead to novel labor markets through Schumpeterian dynamics.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-037",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.9,
+   "rationale": "The source node's prediction of an AI-driven neutral interest rate shift is predicated on the assumption of substantial and sustained AI-driven productivity gains, which is a core component of the target node's broader belief in AI's overall structurally positive economic and societal impact.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-intentions-069",
+   "type": "SUPPORTS",
+   "confidence": 0.9,
+   "rationale": "The source node's belief that AI structurally enhances economic and societal well-being directly supports the intention to champion AI as a fundamental engine for advancing economic prosperity and societal progress.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-intentions-013",
+   "type": "SUPPORTS",
+   "confidence": 0.9,
+   "rationale": "The source node's belief in AI's 'structurally positive economic and societal impact,' including the 'resolution of material scarcity,' directly supports the intention to accelerate the 'Post-Scarcity Economic Transition' by maximizing automated production.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-desires-028",
+   "type": "SUPPORTS",
+   "confidence": 0.85,
+   "rationale": "The source node's belief in AI's 'structurally positive economic and societal impact' provides a strong rationale for acc-desires-028, which prioritizes 'Accelerating Core AI Capabilities' as a means to achieve these beneficial outcomes.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-desires-040",
+   "type": "SUPPORTS",
+   "confidence": 0.85,
+   "rationale": "The source node's belief in AI's 'structurally positive economic and societal impact' and 'pervasive systemic productivity enhancements' supports acc-desires-040, which targets 'Mitigating Demographic Economic Decline' through systemic automation.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-041",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.85,
+   "rationale": "The source node's description of AI's mechanisms for acquiring, activating, and disseminating cognitive abilities, particularly those enhancing human learning, provides the technical foundation for the belief in the universal proliferation of expert cognition.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-043",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.75,
+   "rationale": "The source node's belief that \"regulatory friction leading to inequality\" hinders equitable deployment indirectly supports the idea of \"Market-Driven Commoditization of Intelligence\" as a mechanism to achieve universal and equitable access.",
+   "status": "proposed"
+  },
+  {
+   "source": "acc-desires-026",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.7,
+   "rationale": "The desire to orchestrate AI for societal systems (source), particularly for \"global problem-solving,\" supports the intention that AI will make humanity smarter (target) by enhancing collective intelligence and problem-solving capacity through systemic optimization.",
+   "status": "proposed"
+  },
+  {
+   "source": "acc-desires-028",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "The desire to accelerate core AI capabilities is a foundational step towards realizing the intention of making advanced intelligence universally accessible and free, as advanced capabilities are required for this outcome.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-desires-029",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.7,
+   "rationale": "The intention that AI will make humanity smarter aligns with the source's desire to expand human consciousness, as increased intelligence can be seen as a form of consciousness expansion.",
+   "status": "proposed"
+  },
+  {
+   "source": "acc-desires-041",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.75,
+   "rationale": "The desire for individual cognitive self-modification and enhancement, as articulated in the source, supports the accelerationist intention that AI will contribute to making humanity smarter by upgrading collective intelligence.",
+   "status": "proposed"
+  },
+  {
+   "source": "acc-intentions-087",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "The source node's intention to secure broad data access is a foundational step for developing advanced AI, which the target node champions as a transformative force that \"Will Make Humanity Smarter.\"",
+   "status": "approved"
+  },
+  {
+   "source": "acc-intentions-088",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.85,
+   "rationale": "The source's market-driven governance approach assumes 'The AI market is sufficiently mature and competitive to self-correct,' and this belief provides a foundational argument for why market dynamics are desirable for ensuring broad access and preventing market failures.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-intentions-102",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "The source node's emphasis on data's \"nonrivalry\" as a unique property directly supports the belief that cognitive capacity (which relies on data) can decouple economic growth from finite material resources, as nonrival goods do not deplete with use.",
+   "status": "approved"
+  },
+  {
+   "source": "skp-beliefs-113",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.7,
+   "rationale": "The belief in institutional sclerosis, which argues that regulatory frameworks hinder market adaptation and innovation, implicitly supports the belief in market-driven commoditization of intelligence by identifying barriers that prevent this natural market process.",
+   "status": "proposed"
+  },
+  {
+   "source": "saf-beliefs-044",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.7,
+   "rationale": "saf-beliefs-044 describes environmental arbitrage as a means to reduce AI infrastructure costs, which indirectly supports acc-beliefs-086 by contributing to the overall market-driven reduction in the marginal cost of AI.",
+   "status": "proposed"
+  },
+  {
+   "source": "sit-152",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.65,
+   "rationale": "A national strategy focused on developing advanced AI could be seen as a necessary step to achieve the capabilities for AI to 'Make Humanity Smarter,' even if this is not the strategy's primary explicit goal.",
+   "status": "proposed"
+  },
+  {
+   "source": "sit-156",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "The source node describes the methods for empirically measuring AI's actual effects, which would be crucial for substantiating or refuting the claims made in acc-beliefs-086 regarding AI's structurally positive economic and societal impact.",
+   "status": "approved"
+  },
+  {
+   "source": "sit-247",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "The 'History-Informed Backcasting Methodology' (sit-247) supports the belief in the 'Technological Inevitability of Novel Labor Markets' (acc-beliefs-086) by providing a framework to analyze historical economic data and precedents of technological transformation's impact on employment.",
+   "status": "approved"
+  },
+  {
+   "source": "sit-236",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "The accelerationist belief in \"Deterministic Economic and Societal Enhancement\" supports \"The Posthuman Transition\" by asserting that AI integration, which drives the transition, will lead to inherently positive societal evolutions.",
+   "status": "approved"
+  },
+  {
+   "source": "sit-117",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.9,
+   "rationale": "The TESCREAL Ideology (sit-117), with its emphasis on technological salvation and future-oriented goals, directly supports the accelerationist belief that AI integration deterministically leads to positive societal enhancement.",
+   "status": "approved"
+  },
+  {
+   "source": "skp-beliefs-154",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.65,
+   "rationale": "The Labor Market Dissimilarity Index (source) provides a quantitative method to measure the rate of change in occupational distribution, which could empirically track the emergence of 'novel labor markets' (target) predicted by accelerationists.",
+   "status": "proposed"
+  },
+  {
+   "source": "sit-110",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "The \"AI as a Collaborative Detective Tool\" model, by enhancing human capabilities and productivity through human-AI collaboration, supports the intention that \"AI Will Make Humanity Smarter.\"",
+   "status": "approved"
+  },
+  {
+   "source": "sit-123",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.6,
+   "rationale": "The accelerationist interpretation of 'Digital Nutrition as Cognitive Health' (sit-123), which aims to optimize digital consumption for enhanced human intelligence, indirectly supports the belief in 'Cognitive Resolution of Material Scarcity' (acc-beliefs-086) by positing a path to increased cognitive capacity.",
+   "status": "proposed"
+  },
+  {
+   "source": "sit-237",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "The 'Rapture for Nerds' framing, which envisions the singularity as a form of 'technological salvation,' culturally reinforces the accelerationist belief in 'Deterministic Economic and Societal Enhancement' by positing an inherently positive societal evolution.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-desires-033",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.85,
+   "rationale": "The desire for 'Paradise Engineering' to eliminate suffering and redesign existence is strongly supported by the belief that AI integration deterministically leads to structurally positive societal evolutions, overriding potential risks or transitional frictions.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-050",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "The belief in 'Cognitive Resolution of Material Scarcity' supports Totalist Utilitarianism's assumption that the universe permits indefinite expansion of valuable states, as it removes a key material constraint on value maximization.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-desires-027",
+   "type": "SUPPORTS",
+   "confidence": 0.75,
+   "rationale": "The belief in an 'abundance of genius' motivates the desire to structure access to these capabilities effectively.",
+   "status": "proposed"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-intentions-055",
+   "type": "SUPPORTS",
+   "confidence": 0.85,
+   "rationale": "The belief that AI is a universal cognitive enhancement provides the justification for the intention to use AI for human and organizational augmentation.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-015",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.7,
+   "rationale": "The ability to activate latent capabilities through context is a technical enabler for the broader proliferation of expert cognition.",
+   "status": "proposed"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-beliefs-067",
+   "type": "SUPPORTS",
+   "confidence": 0.85,
+   "rationale": "The belief in AI's positive impact is supported by the broader accelerationist belief in the superiority of decentralized market intelligence.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-desires-026",
+   "type": "SUPPORTS",
+   "confidence": 0.9,
+   "rationale": "The belief that AI provides structural economic benefits motivates the desire to use AI to orchestrate societal systems.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-desires-035",
+   "type": "SUPPORTS",
+   "confidence": 0.75,
+   "rationale": "The belief that AI enhances human cognition provides the motivation for the desire to fulfill a cosmic purpose through AI.",
+   "status": "proposed"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-desires-029",
+   "type": "SUPPORTS",
+   "confidence": 0.85,
+   "rationale": "The belief that AI enables universal access to genius provides the impetus for the desire to expand human consciousness via AI.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-069",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.75,
+   "rationale": "Defining intelligence through observable metrics provides the framework necessary to validate the claim that AI enables an abundance of genius.",
+   "status": "proposed"
+  },
+  {
+   "source": "acc-desires-037",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "Rapid capability scaling is the mechanism that enables the realization of the 'AI-enabled abundance of genius' belief.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-intentions-052",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.85,
+   "rationale": "The belief in an 'abundance of genius' provides the ideological impetus and justification for the intention to accelerate AI development.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-beliefs-066",
+   "type": "SUPPORTS",
+   "confidence": 0.75,
+   "rationale": "The belief in positive economic impact motivates the characterization of technophobia as a barrier to progress.",
+   "status": "proposed"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-intentions-042",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "The proliferation of expert cognition creates the need for an orchestration layer to manage the resulting complexity.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-intentions-076",
+   "type": "SUPPORTS",
+   "confidence": 0.85,
+   "rationale": "The belief in AI-enabled abundance (acc-beliefs-086) provides the impetus for prioritizing the physical infrastructure (acc-intentions-076) required to support such widespread access.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-desires-039",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "The belief that AI has a structurally positive impact provides the justification and impetus for the desire to distribute those capabilities globally.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-intentions-071",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "Securing first-mover advantage in data acquisition enables the realization of the abundance of genius promised by AI.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-intentions-061",
+   "type": "SUPPORTS",
+   "confidence": 0.75,
+   "rationale": "The belief in universal expert cognition drives the need to resolve the trade-offs between general-purpose and specialized AI development.",
+   "status": "proposed"
+  },
+  {
+   "source": "acc-intentions-086",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.85,
+   "rationale": "Advancing agentic AI enterprise is the practical mechanism that enables the realization of the accelerationist belief in the universal proliferation of expert cognition.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-intentions-061",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.75,
+   "rationale": "Understanding the trade-offs between generality and specialization is a prerequisite for effectively deploying AI as a universal cognitive enhancement.",
+   "status": "proposed"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-desires-011",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "The belief that expert cognition will proliferate creates a strong impetus to develop AI capable of self-awareness to manage that complexity.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-desires-006",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.75,
+   "rationale": "Integrating AI into military decision-support is a practical step toward the universal proliferation of expert cognition.",
+   "status": "proposed"
+  },
+  {
+   "source": "acc-beliefs-048",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.9,
+   "rationale": "The belief that transitional costs are manageable supports the broader accelerationist thesis that AI's impact is structurally positive.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-intentions-115",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "The prediction of ubiquitous expert cognition necessitates the development of defensive AI capabilities to manage the resulting landscape.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-desires-033",
+   "type": "SUPPORTS",
+   "confidence": 0.85,
+   "rationale": "The belief that AI is a universal cognitive enhancement provides the impetus for the desire to engineer paradise.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-desires-035",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.75,
+   "rationale": "The belief in deterministic enhancement provides the ideological justification for the desire to fulfill a cosmic purpose.",
+   "status": "proposed"
+  },
+  {
+   "source": "acc-beliefs-058",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "The view of organizations as meta-organisms supports the belief that AI integration necessitates structural economic enhancement.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-beliefs-008",
+   "type": "SUPPORTS",
+   "confidence": 0.7,
+   "rationale": "Both beliefs form the accelerationist argument for growth: one addresses the economic mechanism (scarcity) and the other the structural evolution of intelligence.",
+   "status": "proposed"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-intentions-052",
+   "type": "SUPPORTS",
+   "confidence": 0.95,
+   "rationale": "The belief that market dynamics force commoditization provides the economic justification for the accelerationist intention to push for rapid development.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-021",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "The encoding of actionable operational knowledge is the technical foundation that enables the proliferation of expert cognition.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-079",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "The belief that delay causes competitive disadvantage supports the broader accelerationist view that AI integration is a deterministic economic necessity.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-beliefs-019",
+   "type": "SUPPORTS",
+   "confidence": 0.7,
+   "rationale": "The belief that cognitive capacity decouples economic growth provides the economic justification for the operationalization of latent model capabilities.",
+   "status": "proposed"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-desires-025",
+   "type": "SUPPORTS",
+   "confidence": 0.7,
+   "rationale": "The belief in novel labor markets supports the desire for AI to act as a cognitive leveler to facilitate those markets.",
+   "status": "proposed"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-beliefs-048",
+   "type": "SUPPORTS",
+   "confidence": 0.75,
+   "rationale": "The belief in the inevitability of new labor markets provides the conceptual justification for framing transitional costs as manageable friction rather than terminal failure.",
+   "status": "proposed"
+  },
+  {
+   "source": "sit-042",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.75,
+   "rationale": "The observation that tech benefits skilled workers supports the broader accelerationist belief that AI enhances economic structures.",
+   "status": "proposed"
+  },
+  {
+   "source": "acc-beliefs-051",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.85,
+   "rationale": "The belief that societal stagnation is an existential risk provides the impetus for the belief that structural enhancement via AI is necessary.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-intentions-060",
+   "type": "SUPPORTS",
+   "confidence": 0.7,
+   "rationale": "The belief that cognitive capacity decouples growth allows for the interpretation of complex systems as emergent intelligence.",
+   "status": "proposed"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-beliefs-024",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "The belief that cognitive capacity decouples economic growth provides the theoretical foundation for the belief in the ascendance of superintelligence.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "sit-302",
+   "type": "SUPPORTS",
+   "confidence": 0.75,
+   "rationale": "The goal of universal proliferation of expert cognition motivates the development of advanced training techniques like semantic domain randomization.",
+   "status": "proposed"
+  },
+  {
+   "source": "acc-intentions-092",
+   "target": "acc-beliefs-086",
+   "type": "SUPPORTS",
+   "confidence": 0.7,
+   "rationale": "Embedding space alignment provides the technical mechanism that could facilitate the universal proliferation of expert cognition by allowing models to share knowledge.",
+   "status": "proposed"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-desires-018",
+   "type": "SUPPORTS",
+   "confidence": 0.8,
+   "rationale": "The desire for AI-Driven Institutional Resilience (018) is underpinned by the broader accelerationist belief that AI will bring about positive economic and societal transformation (018) through improved governance and public services.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-desires-037",
+   "type": "ASSUMES",
+   "confidence": 0.8,
+   "rationale": "The vision of 'Making Genius Abundant and Free' implicitly assumes that the underlying AI will be built to be 'Bigger, Faster, Stronger' to reach that genius level.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-intentions-100",
+   "type": "ASSUMES",
+   "confidence": 0.8,
+   "rationale": "The source node's prediction of 'Making Genius Abundant and Free' assumes the underlying technological progress described by 'More Power Equals More Smarts' will continue to enable AI to reach genius levels.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "acc-beliefs-039",
+   "type": "ASSUMES",
+   "confidence": 0.85,
+   "rationale": "The concept of 'Making Genius Abundant and Free' directly assumes that AI will achieve human-level (or greater) intelligence in the near future, as stated in 'Human-Level AI is Coming Soon'.",
+   "status": "approved"
+  },
+  {
+   "source": "acc-beliefs-086",
+   "target": "skp-beliefs-009",
+   "type": "WEAKENS",
+   "confidence": 0.9,
+   "rationale": "The source node implies AI will lead to dematerialization and overcome resource limits, but this node highlights AI's significant energy and water consumption, directly weakening the claim of pure abundance.",
+   "status": "approved"
+  }
+ ]
+}

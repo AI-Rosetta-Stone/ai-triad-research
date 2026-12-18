@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron';
+import type { AlignedRow } from '../../../lib/taxonomy/aligned.js';
 import type { OpEdSet, OpEdSetSummary } from '../../../lib/oped/types.js';
 import type { StopReason, ProviderCallDiagnostics } from '../../../lib/ai-client/index.js';
 import type { ExportJobState, ExportErrorCode, BriefPreset, BriefArtifactName } from '../../../lib/brief/types.js';
@@ -586,6 +587,10 @@ function buildElectronApi() {
     ipcRenderer.invoke('get-source-card', docId),
   getNodeSources: (nodeId: string): Promise<{ sources: SourceReference[]; cards: Record<string, SourceCardMeta>; indexVersion: number }> =>
     ipcRenderer.invoke('get-node-sources', nodeId),
+
+  // t/2512 (t/2509): rows for the 'Aligned' tab — exactly AlignedRow[] from lib/taxonomy/aligned.ts; unknown id -> [].
+  getAlignedItems: (nodeId: string): Promise<AlignedRow[]> =>
+    ipcRenderer.invoke('get-aligned-items', nodeId),
 
   // Edges
   loadEdges: (): Promise<unknown> =>

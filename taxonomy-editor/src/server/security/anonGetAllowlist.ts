@@ -52,6 +52,7 @@ export const ANON_GET_ROUTES: Readonly<Record<string, AnonGetEntry>> = {
   '/api/greatest-hits': { class: 'shared', why: 'debate seeding node list' },
   '/api/lineage-categories': { class: 'shared', why: 'lineage panel' },
   '/api/lineage-info': { class: 'shared', why: 'lineage lookup' },
+  '/api/nodes/:id/aligned': { class: 'shared', why: 'the Aligned tab: the items of other camps that one BDI item agrees with, from the public edges (t/2509)' },
   '/api/node-source-index/:nodeId': { class: 'shared', why: 'per-node sources panel' },
   '/api/organizations': { class: 'shared', why: 'organization registry' },
   '/api/organizations/:id': { class: 'shared', why: 'organization detail' },
