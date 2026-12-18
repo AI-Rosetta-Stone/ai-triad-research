@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/1970 S2a (TL ruling p/471#283 conditions 2 and 3; PA t/1970#23 rules 3, 5 and 6): who may touch the document topic.
+// t/1970 S2a (TL ruling p/471#284 conditions 2 and 3; PA t/1970#23 rules 3, 5 and 6): who may touch the document topic.
 //  - bindDocumentTopic is called by the entry point (renderer/index.tsx) and by nothing else.
 //  - documentTopic() is called only by the files listed below (store actions and other non-React code no caller can hand a topic to).
 //    The list can only be argued, not grown silently: adding a file means editing this test in the same change, where the reviewer sees it.
@@ -17,17 +17,23 @@ const RENDERER = resolve(__dirname, '..');
 /** Non-test renderer files that may call documentTopic(). Keep each with its reason. */
 const MAY_READ_DOCUMENT_TOPIC: Record<string, string> = {
   'topic/documentTopic.ts': 'the module itself',
+  'hooks/useTaxonomyStore/slices/taxonomyDataSlice.ts': 'the store action loadAll reads the camps to load at call time (S2a; no caller can hand it a topic: five callers are inside other stores)',
+  'hooks/useTaxonomyStore/slices/reloadKeepingEdits.ts': 'the store action reloadKeepingEdits reads the camps to reload at call time (S2a)',
 };
 
 /** Non-test renderer files that may import ANYTHING from the binding module (PA, p/494#67: an alias or a passed reference is caught by the import, not only by a `documentTopic(` call). */
 const MAY_IMPORT_BINDING: Record<string, string> = {
   'index.tsx': 'the entry point binds (bindDocumentTopic)',
+  'test-setup.ts': 'the test environment stands for the entry point: it binds the built-in topic once per test file',
+  'hooks/useTaxonomyStore/slices/taxonomyDataSlice.ts': 'reads documentTopic() inside loadAll',
+  'hooks/useTaxonomyStore/slices/reloadKeepingEdits.ts': 'reads documentTopic() inside the reload action',
 };
 
 /** Non-test renderer files that may import BUILTIN_AI_CONTEXT. */
 const MAY_NAME_BUILTIN: Record<string, string> = {
   'index.tsx': 'the entry point fills the provider and binds the document',
   'topic/testing.tsx': 'the test helper that stands for the entry point',
+  'test-setup.ts': 'the test environment binds the built-in topic as the entry point does',
 };
 
 function sourceFiles(dir: string, out: string[] = []): string[] {
@@ -49,12 +55,17 @@ const files = sourceFiles(RENDERER).map(f => ({ path: rel(f), text: code(readFil
 describe('who may use the document topic (t/1970 S2a)', () => {
   it('only the entry point binds it', () => {
     const binders = files.filter(f => /\bbindDocumentTopic\s*\(/.test(f.text) && f.path !== 'topic/documentTopic.ts').map(f => f.path);
-    expect(binders).toEqual(['index.tsx']);
+    expect(binders).toEqual(['index.tsx', 'test-setup.ts']);
   }, 60_000);
 
   it('documentTopic() is called only by the listed files', () => {
     const readers = files.filter(f => /\bdocumentTopic\s*\(/.test(f.text)).map(f => f.path).sort();
     expect(readers).toEqual(Object.keys(MAY_READ_DOCUMENT_TOPIC).sort());
+  }, 60_000);
+
+  it('no file reaches the binding module by a dynamic import() or a require (PA p/494#69: the import test above would not see it)', () => {
+    const dynamic = files.filter(f => /(?:import|require)\s*\(\s*['"][^'"]*documentTopic['"]/.test(f.text)).map(f => f.path);
+    expect(dynamic).toEqual([]);
   }, 60_000);
 
   it('only the listed files import from the binding module (an alias or a passed reference would still need the import)', () => {

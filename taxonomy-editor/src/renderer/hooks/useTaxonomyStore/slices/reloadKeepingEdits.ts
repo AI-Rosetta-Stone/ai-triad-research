@@ -17,7 +17,9 @@
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { baselineNodeFor, isBaselineNode, markFilesAsBaseline } from './staleBranchHint';
 import { api } from '@bridge';
-import { POV_KEYS } from '@lib/debate/types';
+import type { PovKey } from '@lib/debate/types';
+import { campPatch } from '../campFiles'; // t/1970 S2a
+import { documentTopic } from '../../../topic/documentTopic'; // t/1970 S2a: the camps to reload, read at call time
 import { mapErrorToUserMessage } from '../../../utils/errorMessages';
 import { coerceSituationDivergence } from '../../../bridge/coerceSituationDivergence';
 import { buildPovTagBaseline } from '../../../utils/povTagGate';
@@ -145,7 +147,11 @@ export interface ReloadState {
   supersededNodes: HeldByPov;
 }
 
-const FILES = ['accelerationist', 'safetyist', 'skeptic', 'situations'] as const;
+/** The files a reload reads, in order: the document topic's camps (their file stems), then situations. Read at call time (t/1970 S2a). */
+function reloadFiles(): { camps: readonly { key: string; fileStem: string }[]; files: string[] } {
+  const camps = documentTopic().camps;
+  return { camps, files: [...camps.map(c => c.fileStem), 'situations'] };
+}
 
 /**
  * Re-read all four files from the current branch and merge them into the store, keeping every unsaved edit.
@@ -155,6 +161,7 @@ const FILES = ['accelerationist', 'safetyist', 'skeptic', 'situations'] as const
 export async function runReloadKeepingEdits<S extends ReloadState>(
   get: () => S, set: (patch: Partial<S>) => void,
 ): Promise<ReloadReport> {
+  const { camps, files: FILES } = reloadFiles();
   let raw: unknown[];
   try {
     raw = await api.loadTaxonomyFilesForEdit(FILES);
@@ -172,25 +179,19 @@ export async function runReloadKeepingEdits<S extends ReloadState>(
     return { ok: false, message: `Couldn't reload from the updated branch: ${missing.join(', ')} came back empty.`, counts: ZERO_COUNTS, conflicts: [] };
   }
 
+  const freshCamps = camps.map((camp, i) => ({ key: camp.key, file: normalizeLoadedPovFile(raw[i] as PovTaxonomyFile, camp.key) as PovTaxonomyFile }));
   const fresh = {
-    accelerationist: normalizeLoadedPovFile(raw[0] as PovTaxonomyFile, 'accelerationist') as PovTaxonomyFile,
-    safetyist: normalizeLoadedPovFile(raw[1] as PovTaxonomyFile, 'safetyist') as PovTaxonomyFile,
-    skeptic: normalizeLoadedPovFile(raw[2] as PovTaxonomyFile, 'skeptic') as PovTaxonomyFile,
-    situations: coerceSituationDivergence(raw[3]) as SituationsFile, // t/3002, as in loadAll
+    situations: coerceSituationDivergence(raw[camps.length]) as SituationsFile, // t/3002, as in loadAll
   };
   const state = get();
   const { merged, report } = mergeFiles([
     // POV files merge over the full set (superseded included, t/4355), then split again below.
-    ...POV_KEYS.map(pov => ({ key: pov, local: allPovNodes(state, pov), fresh: fresh[pov] as { nodes: { id: string }[] } })),
+    ...freshCamps.map(c => ({ key: c.key, local: allPovNodes(state, c.key as PovKey), fresh: c.file as { nodes: { id: string }[] } })),
     { key: 'situations', local: state.situations?.nodes ?? [], fresh: fresh.situations as unknown as { nodes: { id: string }[] } },
   ]);
-  const povNodes = [...fresh.accelerationist.nodes, ...fresh.safetyist.nodes, ...fresh.skeptic.nodes];
+  const povNodes = freshCamps.flatMap(c => c.file.nodes);
   set({
-    ...splitForState(state, {
-      accelerationist: merged.get('accelerationist') as unknown as PovTaxonomyFile,
-      safetyist: merged.get('safetyist') as unknown as PovTaxonomyFile,
-      skeptic: merged.get('skeptic') as unknown as PovTaxonomyFile,
-    }),
+    ...splitForState(state, Object.assign({}, ...freshCamps.map(c => campPatch(c.key, merged.get(c.key) as unknown as PovTaxonomyFile)))),
     situations: merged.get('situations') as unknown as SituationsFile,
     // The save gates compare against what the server now holds.
     situationsBaseline: buildSituationBaseline(fresh.situations.nodes),

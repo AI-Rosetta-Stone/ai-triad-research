@@ -1,9 +1,9 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/1970 S2a (TL ruling p/471#283 conditions 1 and 4): the document's topic binding. Unbound throws, rebind-different throws, rebind-same is
+// t/1970 S2a (TL ruling p/471#284 conditions 1 and 4): the document's topic binding. Unbound throws, rebind-different throws, rebind-same is
 // fine, and a binding never comes from a provider.
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { ActionableError } from '@lib/debate/errors';
 import { BUILTIN_AI_CONTEXT, BUILTIN_AI_MANIFEST, createTopicContext, type TopicContext, type TopicManifest } from '@lib/topic/browser';
@@ -23,6 +23,7 @@ function caught(fn: () => unknown): ActionableError {
 }
 
 describe('the document topic binding (t/1970 S2a)', () => {
+  beforeEach(() => resetDocumentTopicForTests()); // the test environment binds the built-in topic (test-setup.ts); these tests start unbound
   afterEach(() => resetDocumentTopicForTests());
 
   it('reading before a bind throws an ActionableError that names the entry point, and never returns the built-in topic', () => {
