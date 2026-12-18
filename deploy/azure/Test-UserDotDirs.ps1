@@ -35,9 +35,8 @@ function Get-PrefixCount {
         if ($marker) { $uri += '&marker=' + [uri]::EscapeDataString($marker) }
         $resp = Invoke-WebRequest -Uri $uri -Headers $headers -Method Get -UseBasicParsing
         $xml = [xml]($resp.Content -replace '^﻿', '')
-        $names = @($xml.EnumerationResults.Blobs.Blob)
-        if ($names.Count -eq 1 -and $null -eq $names[0]) { $names = @() }
-        $count += $names.Count
+        # SelectNodes, not property access: with no blobs the <Blobs/> element is empty and `.Blob` on it throws under StrictMode (found on the first run, 2026-12-18; nothing was printed).
+        $count += $xml.SelectNodes('//Blobs/Blob').Count
         $marker = [string]$xml.EnumerationResults.NextMarker
         if (-not $marker) { return [pscustomobject]@{ Count = $count; Complete = $true } }
     }
