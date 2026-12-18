@@ -94,11 +94,18 @@
   padding: 0 var(--sp-3) var(--sp-2);
 }
 
+/* Design p/25#1298: a small muted line above the quote, so the rationale is not read as a person's reasoning. */
+.prel-quote-label {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  margin: var(--sp-2) 0 0;
+}
+
 .prel-quote {
   border-left: 2px solid var(--border-color);
   color: var(--text-secondary);
   font-size: var(--text-sm);
-  margin: var(--sp-2) 0 var(--sp-1);
+  margin: var(--sp-1) 0 var(--sp-1);
   padding-left: var(--sp-3);
 }
 

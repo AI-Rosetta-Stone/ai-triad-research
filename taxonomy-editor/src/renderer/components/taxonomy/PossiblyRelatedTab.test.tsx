@@ -55,7 +55,8 @@ describe('PossiblyRelatedTab (t/2513)', () => {
     show(items([row({})]));
     expect(screen.queryByText(/0\.92/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /How/ }));
-    expect(screen.getByText(/Approved link, score 0\.92/)).toBeTruthy();
+    expect(screen.getByText(/Matched automatically, score 0\.92/)).toBeTruthy();
+    expect(screen.getByText('Written by the matcher')).toBeTruthy();
   });
 
   it('the How, Retry and Knowledge Graph buttons use --accent-text, not --focus-ring (Design p/25#1296: --focus-ring was 3.3:1 in bkc)', () => {
@@ -128,7 +129,7 @@ describe('PossiblyRelatedTab (t/2513)', () => {
     expect(hows).toHaveLength(1);
     fireEvent.click(hows[0]);
     expect(screen.getByText('Both camps want testing before deployment.')).toBeTruthy();
-    expect(screen.getByText(/Linked in both directions\. Approved link, score 0\.92/)).toBeTruthy();
+    expect(screen.getByText(/Linked in both directions\. Matched automatically, score 0\.92/)).toBeTruthy();
     fireEvent.keyDown(screen.getByRole('region', { name: /How saf-beliefs-002/ }), { key: 'Escape' });
     expect(screen.queryByText('Both camps want testing before deployment.')).toBeNull();
     expect(document.activeElement).toBe(hows[0]);

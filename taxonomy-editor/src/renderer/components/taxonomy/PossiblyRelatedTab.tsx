@@ -31,7 +31,7 @@ export function PossiblyRelatedSharedStatement(_props: { nodeId: string }): null
 /** How the stored link relates to this item, in words. */
 function linkNote(row: AlignedRow): string {
   const direction = row.mutual || row.direction === 'both' ? 'Linked in both directions' : row.direction === 'out' ? 'Link from this item' : 'Link to this item';
-  return `${direction}. Approved link, score ${row.score.toFixed(2)}`;
+  return `${direction}. Matched automatically, score ${row.score.toFixed(2)}`; // Design p/25#1298: not 'Approved link': that claims a check the caption denies
 }
 
 /** The edge behind a row, in the shape the BDI card reads, so the card's Knowledge Graph tab has something to show. */
@@ -90,6 +90,7 @@ function PossiblyRelatedRowView({ nodeId, row, taxNodeMap }: RowProps) {
         <tr role="row" className="prel-panel-row">
           <td role="cell" colSpan={3} className="prel-panel-cell">
             <div id={howId} role="region" aria-label={`How ${row.id} is linked`} className="prel-how" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); closeHow(); } }}>
+              <p className="prel-quote-label">Written by the matcher</p>
               <blockquote className="prel-quote">{row.rationale}</blockquote>
               <p className="prel-link-note">{linkNote(row)}</p>
             </div>
