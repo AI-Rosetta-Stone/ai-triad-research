@@ -7,6 +7,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import { SynthesisPanelView, type PanelFind } from './SynthesisPanel';
+import { expandAllSections } from './expandAllSections.test-util';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 import { synthesisFindOffsets, synthesisFindTexts } from './synthesisFind';
 
@@ -28,8 +29,11 @@ function synthesis(over: Record<string, unknown> = {}) {
 }
 
 const viewOf = (s: unknown = synthesis()) => buildSynthesisView({ synthesis: s, debaters: CAMPS });
-const mount = (s: unknown = synthesis(), props: Partial<React.ComponentProps<typeof SynthesisPanelView>> = {}) =>
-  render(<SynthesisPanelView debateId="d1" view={viewOf(s)} {...props} />);
+const mount = (s: unknown = synthesis(), props: Partial<React.ComponentProps<typeof SynthesisPanelView>> = {}) => {
+  const r = render(<SynthesisPanelView debateId="d1" view={viewOf(s)} {...props} />);
+  expandAllSections();
+  return r;
+};
 
 beforeEach(() => { localStorage.clear(); HTMLElement.prototype.scrollIntoView = vi.fn(); });
 
@@ -102,10 +106,10 @@ describe('dispute rows on a phone (t/1154, Design p/14#244)', () => {
 });
 
 describe('a synthesis with no disputes (t/1768)', () => {
-  it('shows the Conclusions and the sections, with no disputed section and no Expand all', () => {
+  it('shows the Conclusions and the sections, with no disputed section and no Open all disputes', () => {
     mount(synthesis({ areas_of_disagreement: [], preferences: [] }));
     expect(screen.queryByText(/What is disputed/)).toBeNull();
-    expect(screen.queryByRole('button', { name: /Expand all|Collapse all/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Open all disputes|Close all disputes/ })).toBeNull();
     expect(sectionKeys()).toContain('common-ground');
     expect(screen.getByRole('region', { name: 'Conclusions' })).toBeTruthy();
   });

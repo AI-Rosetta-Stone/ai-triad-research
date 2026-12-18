@@ -1,0 +1,22 @@
+/* t/2595 (docs/ux/debate-report-calmer.md §4): the Report's sections as rows. No card boxes: 1px rules between rows. No animation (a chevron only switches icon). */
+.rs-section { border-top: 1px solid var(--border-color); }
+.rs-section:last-child { border-bottom: 1px solid var(--border-color); }
+.rs-row {
+  display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: 44px; padding: var(--sp-2) 0;
+  background: none; border: 0; color: var(--text-primary); font: inherit; text-align: left; cursor: pointer;
+}
+.rs-row:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.rs-chevron { flex: none; }
+.rs-name { font-size: var(--text-md); font-weight: 600; flex: none; }
+.rs-count { font-size: var(--text-md); color: var(--text-secondary); flex: none; font-variant-numeric: tabular-nums; }
+.rs-teaser { flex: 1; min-width: 0; font-size: var(--text-sm); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rs-teaser::after { content: attr(data-teaser); }
+.rs-body { padding: var(--sp-2) 0 var(--sp-4); }
+.rs-expand-all { display: flex; justify-content: flex-end; }
+.rs-expand-btn { background: none; border: 0; padding: var(--sp-2) 0; min-height: 44px; font: inherit; font-size: var(--text-sm); color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.rs-expand-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+/* The inner heading of a section is kept for the page's heading outline and for aria-labelledby; the row says the name. */
+.rs-body .rs-inner-heading { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+@media (max-width: 639px) { .rs-teaser { display: none; } }
+/* Print opens every section. */
+@media print { .rs-body[hidden] { display: block !important; } .rs-expand-all { display: none; } }
