@@ -32,7 +32,7 @@ function debateWith(diagnostics: unknown, summary: unknown): DebateSession {
 }
 
 describe('ExtractionTimelinePanel (t/1025)', () => {
-  afterEach(() => { vi.restoreAllMocks(); vi.mocked(revealInTranscript).mockClear(); });
+  afterEach(() => { vi.restoreAllMocks(); vi.mocked(revealInTranscript).mockClear(); window.location.hash = ''; });
 
   it('shows an empty state when there are no extraction traces', () => {
     render(<ExtractionTimelinePanel debate={debateWith(undefined, undefined)} />);
@@ -64,5 +64,20 @@ describe('ExtractionTimelinePanel (t/1025)', () => {
     fireEvent.click(screen.getByText('OK'));
     fireEvent.click(screen.getByText('↗ Show in transcript'));
     expect(revealInTranscript).toHaveBeenCalledWith({ entryId: 'e1', passage: undefined, debateId: 'd1' });
+  });
+
+  it('t/2524: disables the reveal button in the diagnostics pop-out window — there is no Transcript view to reveal into', () => {
+    window.location.hash = '#diagnostics-window';
+    render(<ExtractionTimelinePanel debate={debateWith({ entries: { e1: { extraction_trace: TRACE } } }, SUMMARY)} />);
+    fireEvent.click(screen.getByText('OK'));
+    const button = screen.getByText('↗ Show in transcript').closest('button');
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('title', expect.stringContaining('main window'));
+  });
+
+  it('t/2524: keeps the reveal button enabled in the main window (no diagnostics-popout hash)', () => {
+    render(<ExtractionTimelinePanel debate={debateWith({ entries: { e1: { extraction_trace: TRACE } } }, SUMMARY)} />);
+    fireEvent.click(screen.getByText('OK'));
+    expect(screen.getByText('↗ Show in transcript')).toBeEnabled();
   });
 });

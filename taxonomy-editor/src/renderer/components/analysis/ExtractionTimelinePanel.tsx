@@ -38,6 +38,14 @@ function speakerLabel(speaker: SpeakerId): string {
   return POVER_INFO[speaker as Exclude<SpeakerId, 'user'>]?.label || speaker;
 }
 
+// t/2524: the diagnostics pop-out window (App.tsx routes the '#diagnostics-window' hash here) renders no
+// DebateWorkspace, so its document has no debate-entry card for revealInTranscript to land on — a reveal there
+// would give up with a WARN and do nothing visible. The button is disabled in that window rather than promising
+// a reveal that cannot happen. In the main window (including the inline diagnostics drawer) the reveal works.
+function inDiagnosticsPopout(): boolean {
+  return window.location.hash.startsWith('#diagnostics-window');
+}
+
 function StatusBadge({ status }: { status: ClaimExtractionTrace['status'] }) {
   const c = STATUS_COLORS[status];
   return (
@@ -401,6 +409,7 @@ function SelectedDetail({ selected, selectedIdx, traces, goToIdx, onReveal }: {
   onReveal: () => void;
 }) {
   if (!selected) return null;
+  const popout = inDiagnosticsPopout(); // t/2524: no Transcript view to reveal into in the pop-out window
   return (
     <div className="etl-detail-panel">
       <div className="etl-detail-header">
@@ -427,9 +436,12 @@ function SelectedDetail({ selected, selectedIdx, traces, goToIdx, onReveal }: {
         </span>
         <button
           onClick={onReveal}
-          title="Reveal this statement in the Transcript view and highlight the claim it came from"
+          disabled={popout}
+          title={popout
+            ? 'The Transcript view is in the main window; reveal is not available in the diagnostics pop-out'
+            : 'Reveal this statement in the Transcript view and highlight the claim it came from'}
           /* eslint-disable-next-line local/no-inline-style -- dynamic: disabled-state styling + margin */
-          style={{ ...navBtn(false), marginLeft: 'auto' }}
+          style={{ ...navBtn(popout), marginLeft: 'auto' }}
         >↗ Show in transcript</button>
       </div>
       {selected.error_message && (
