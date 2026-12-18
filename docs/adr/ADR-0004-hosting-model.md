@@ -1,7 +1,7 @@
 # ADR-0004: Hosting model for topics
 
-**Status:** Accepted 2026-12-11 (TL review t/1940#3). Amended 2026-12-14 for the PI's decision D-158, which replaces D-124 (TL review t/2155).
-**Deciders:** PI (D-158, t/1931#27, replacing D-124; also D-125, D-131, D-132). Tech Lead for the conditions on the shared site (t/1931#26, p/471#144, t/2155#3 and #7) and for the resources of a separate deployment (t/1940#3).
+**Status:** Accepted 2026-12-11 (TL review t/1940#3). Amended 2026-12-14 for the PI's decision D-158, which replaces D-124 (TL review t/2155). Amended 2026-12-21 for the decisions and rulings of the week of 2026-12-14 (t/2184).
+**Deciders:** PI (D-158, t/1931#27, replacing D-124; also D-125, D-131, D-132, D-160, D-161, D-195, D-208). Tech Lead for the conditions on the shared site (t/1931#26, p/471#144, t/2155#3 and #7), for the storage layout (t/1951#8 and #10) and for the resources of a separate deployment (t/1940#3).
 **Context ticket:** t/1931 · **Design:** `docs/design/HLD-platform-topic-separation.md`
 
 ## Context
@@ -34,7 +34,21 @@ A site learns its topics from configuration, as a list in which each entry has a
 location of its pack (see the repository-layout ADR). A list with one entry is valid. The site
 serves the AI topic alone until a second entry is added, and energy policy is the second.
 
-A topic's own settings, such as whether it can be read without signing in, live in its entry.
+The list is one environment setting on the deployed revision, `SITE_TOPICS`, written by the
+deployment template. Adding or removing a topic is therefore a reviewed deploy that goes to
+staging first. While the setting is absent, the server derives a list of one entry from today's
+settings and logs a `WARN` (`taxonomy-editor/src/server/topicRegistry.ts`). An absent setting can
+only ever mean one topic. The change that first adds a second topic also sets
+`SITE_TOPICS_REQUIRED`, and from then on a start without the list fails. A dropped setting or an
+older template then cannot bring the site up serving the AI topic alone (TL, p/471#151).
+
+A topic's own settings live in its entry (`lib/topic/siteTopics.ts`). Two of them have a default
+chosen so that a forgotten field is the safe case. `anonymousReading` says whether the topic can
+be read without signing in, and absent means no. `derived` says whether the topic's derived
+files (its embeddings, dictionary, entities, organizations and edges) must exist for the topic to
+report ready. It is `required` or `optional`, and absent means required. An operator marks a new
+pack `optional` until it has produced those files (t/2420).
+
 Some state belongs to the site or to a person and has no topic. That is the feature flags, the
 runtime configuration, the quota configuration, stored keys, the anonymous-session secret and
 the sign-in allowlist (TL, t/2155#7).
@@ -50,11 +64,18 @@ layer when the PI approves the first one, and not before.
 
 ### 3. The image holds no topic
 
-An image that serves every topic cannot contain one topic's content. Today the image bakes in a
-snapshot of the AI data as a fallback for GitHub outages (`taxonomy-editor/Dockerfile:305-309`).
-That snapshot moves to the site's state share, which holds one snapshot per topic. DeployAzure
-adds the share mount and its refresh first, and Rosetta Stone then removes the snapshot from the
-Dockerfile (TL, t/1940#3).
+An image that serves every topic cannot contain one topic's content. Today the image copies in a
+snapshot of the AI data (`taxonomy-editor/Dockerfile:305-309`). The comment on that layer calls it
+a fallback for GitHub outages, but no code reads it. The layer is removed (t/2179), and nothing
+replaces it.
+
+**Amended 2026-12-17.** The first version of this section said that the snapshot was a working
+fallback and that it would move to the site's state share, one snapshot per topic. I wrote that
+from the Dockerfile's comment without checking that anything read the copy. TaxonomyServer found
+the gap while preparing the site for a second topic (t/2547). The Tech Lead amended his ruling on
+t/1940#3: the unread copy leaves the image and no per-topic snapshot is built (p/471#271). The PI
+then decided that no fallback for a GitHub outage is built (D-208, option (a)). The site has none
+today and none is planned.
 
 ### 4. Conditions on the shared site
 
@@ -72,8 +93,16 @@ the Tech Lead set (t/1931#26).
    request path that finds no topic there throws, and never assumes a default. Code outside a
    request, such as start-up, pollers and command-line tools, passes the topic explicitly.
    Handlers still receive a topic context and pass it down (TL, t/2155#7).
-2. **Each topic's data and credentials are kept apart.** A topic's blobs and state live under a
-   prefix of its own inside the existing containers. The AI topic keeps its current layout (for
+2. **Each topic's data and credentials are kept apart.** Other topics are stored beside the AI
+   topic, never inside it. On the file share each has its own root under `/mnt/topics/<id>/`. In
+   blob storage there are two containers for all topics other than the default, split by who may
+   read: one for data private to a person and one for data already published. A kind of data is
+   published only if it can be read without signing in today. Blob names are
+   `<kind>/<topicId>/...`, kind first, so that one deletion rule per kind covers every topic.
+   One helper builds the name, and the containment check asserts both segments. Production and
+   staging each have their own share and containers, created once and not per topic (TL,
+   t/1951#8 and #10; Security, t/2178#13). No topic's root is inside another's, and the site's
+   list is refused if one is. The AI topic keeps its current layout (for
    example `users/{id}/debates`, and its sources and claims), which the resolver treats as the AI
    topic's, so no stored AI data moves. A topic's data repository and the credentials for it are
    named by that topic's entry, and a topic whose credentials are missing fails closed. Every
@@ -111,6 +140,13 @@ Conditions 1 to 4 and 6 are met before a second topic is served in production. C
 wait even though every topic on the site is the PI's. Its purpose there is integrity: a routing
 mistake could write energy policy data into the AI topic's store.
 
+**What a topic keeps on the site can be rebuilt.** A pack's source is always a git repository,
+and nothing that cannot be rebuilt is kept in a topic's state directory. Losing a topic's root on
+the share then loses no work: the pack is synced again from its repository. This is the recovery
+rule of the phase 6 gate (t/2182, precondition 14). The site's own state that cannot be rebuilt,
+such as the list of authorized users and the feature flags, belongs to no topic. It moves from
+the file share to versioned blobs (D-195, `docs/design/site-state-to-blob.md`).
+
 **Topics on one site share an origin, and so share trust.** They have one cookie, one browser
 storage and one screen for stored keys. A script injected through one topic's text would run
 against every topic and against that screen. The content sanitizer is therefore a boundary
@@ -146,9 +182,11 @@ Naming a topic by hostname was the alternative. It needs a custom domain, which 
 decision that has not been asked for, and it would add an address to the sign-in providers for
 each topic.
 
-What a visitor sees at the site's root is a product decision for the PI. It could stay the AI
-topic, or become a list of topics. It is raised as a decision item with the phase 6 design, and
-until then the root shows the AI topic.
+What a visitor sees at the site's root is decided (D-160, 2026-12-14). The root stays the AI
+topic, exactly as today, while energy policy is a pilot. The PI accepted two later steps, each a
+new decision when its time comes: a section on the AI Home that lists the other topics, when the
+pilot should be shown to AI visitors, and a list of topics as the front page, at about four
+topics. The canonical address of the default topic is the one without a prefix (TL, p/471#156).
 
 ### 6. One person, one sign-in, one stored key
 
@@ -163,8 +201,10 @@ sign-in and its own vault, so its users and their keys are not reachable from ou
 ### 7. Tests that hold the line
 
 - **Two packs in one process, at the library level.** The platform's CI loads two small fixture
-  packs and checks that neither sees the other's camps, taxonomy or personas. It was planned for
-  phase 4 and is now a precondition of the server work.
+  packs and checks that neither sees the other's camps, prefixes, file map or loaded taxonomy.
+  This is phase 4 A (t/2202), which needs nothing from phase 3, and it is the precondition of the
+  server work. Personas join the test in phase 4 B, after phase 3 has moved them into the pack
+  (TL, p/471#181).
 - **Two topics in one server.** A server test starts with two fixture topics and writes through
   each of them in turn. It shows, in both directions, that a request for one topic cannot read or
   write the other's blobs, caches or data repository (condition 2). Staging serves the AI staging
@@ -175,16 +215,20 @@ sign-in and its own vault, so its users and their keys are not reachable from ou
 
 ## Consequences
 
-- **A topic on the shared site adds no deployment.** Its Azure cost is its storage. The
+- **A topic on the shared site adds no deployment.** Its Azure cost is its storage. The storage
+  for topics other than the default is created once: one file share, two blob containers and one
+  alert rule that fires when such a topic is down, for production, and the same share and
+  containers for staging. The PI approved that at about $1 to $2 a month (D-161). The figure is
+  DeployAzure's estimate from December's bill lines, and most of it is the alert rule. The
   per-deployment figures from DeployAzure (t/1975#2) now describe a partner's separate deployment
   only: about $0.20 to $0.70 a month idle, $2 to $10 with light use, and $40 to $118 if a replica
   stays up all day.
 - **The site's own bill is a separate matter.** The budget in the template is $30 a month
   (`monthlyBudgetUsd`, `main.bicep:2075`), and the actual bill was $191, $169 and $143 for
   September to November 2026, 93% of it compute, because the production app stays running most
-  of the day. A second topic also holds its taxonomy and embeddings in memory. That cost has not
-  been measured, and DeployAzure estimates the replica size for two topics before energy policy
-  is added.
+  of the day. A second topic also holds its taxonomy and embeddings in memory. DeployAzure's
+  estimate is that a second topic of the AI topic's size needs no more memory. A topic about four
+  times larger would need an increase of roughly $3 a month, asked for separately (D-161).
 - **Topics are kept apart by code.** Separate deployments isolated a topic by construction. On
   the shared site the isolation is the server's to get right, which is why the change is T2 and
   why condition 2 has a test.
@@ -204,7 +248,8 @@ sign-in and its own vault, so its users and their keys are not reachable from ou
 - **A place to browse all topics becomes possible.** Whether one is built is the PI's decision.
 - **Moving a topic changes its address.** A topic that later leaves the shared site for its own
   deployment gets a new hostname, unless a custom domain exists by then. Its stored data moves as
-  a copy of its prefix (condition 2), and its pack is already in its own repository.
+  a copy of its root on the share and of its blobs (condition 2), and its pack is already in its
+  own repository.
 
 ## Who provisions a topic (D-125, decided 2026-12-11)
 

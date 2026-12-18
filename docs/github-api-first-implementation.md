@@ -981,6 +981,8 @@ COPY --chown=aitriad:aitriad taxonomy-snapshot/ ./fallback-data/
 
 > **Notes (from Docker review):** Place the snapshot COPY as the last layer to avoid busting cached layers above it. Use `gh api` with auth (not unauthenticated `curl`) in case the data repo goes private. `continue-on-error: true` ensures a failed fetch doesn't block the image build. Image size impact: ~15 MB (taxonomy + conflict index) — well within budget.
 
+> **Correction (2026-12-17):** the fallback this section describes was never built. The image carried the snapshot, but no code served from `/app/fallback-data/` and the banner does not exist. The copy is removed under t/2179, and no fallback for a GitHub outage is built (D-208). See `docs/adr/ADR-0004-hosting-model.md`, section 3.
+
 If GitHub API is unreachable at startup, serve from `/app/fallback-data/` (read-only mode, banner: "Running in offline mode — data from [build date]. Edits disabled.").
 
 **Fallback data scope** — what is baked vs what shows as empty:

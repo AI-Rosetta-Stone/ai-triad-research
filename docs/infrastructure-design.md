@@ -326,7 +326,7 @@ Rate limit: 5,000 requests/hour per installation. Estimated usage: ~145/hour (97
 
 | Feature | Detail |
 |---|---|
-| **Baked fallback data** | Container image includes a last-known-good taxonomy snapshot (`/app/fallback-data/`). If GitHub is unreachable at startup, serves read-only with a banner showing data age. |
+| **Baked fallback data** | Designed and never built. The image copied a taxonomy snapshot to `/app/fallback-data/`, but no code read it and the banner does not exist. The copy is removed under t/2179, and no fallback for a GitHub outage is built (D-208). See `docs/adr/ADR-0004-hosting-model.md`, section 3. |
 | **Adaptive circuit breaker** | After 5 consecutive GitHub API failures → open (fallback mode, writes disabled). Probe on exponential schedule (30s→1m→2m→5m cap). On success → immediately closed. |
 | **Rate limit degradation** | Below 1,000 remaining: warning logged. Below 500: polling disabled, serve from cache only, `degraded` health status. |
 | **SIGUSR2 emergency dump** | When the event loop is blocked, `kill -SIGUSR2 $(pgrep node)` triggers a flight recorder dump to stderr (bypasses Express). |
