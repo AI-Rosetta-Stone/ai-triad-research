@@ -385,7 +385,8 @@ const ANON_SAFE_POST_PATHS = [
   '/api/admin/errors',
   '/api/data/check-updates',
   '/api/community/submit',
-  '/focus-node',
+  // t/2623: '/focus-node' removed. Its handler broadcasts to every socket of the topic, so an anonymous caller could steer every
+  // connected client's screen. The web bridge posts /api/focus-node (own sockets only); the desktop app uses its own local server.
   '/debug/events',
 ];
 
