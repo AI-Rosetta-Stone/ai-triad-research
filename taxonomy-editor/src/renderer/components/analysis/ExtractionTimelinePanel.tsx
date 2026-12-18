@@ -9,7 +9,7 @@
  */
 
 import { useState, useMemo } from 'react';
-import { getGlobalRecorder } from '@lib/flight-recorder/index';
+import { revealInTranscript } from '../debate-workspace/revealInTranscript';
 import type {
   DebateSession,
   ClaimExtractionTrace,
@@ -393,12 +393,12 @@ function SummaryRow({ summary }: { summary: ExtractionSummary | undefined }) {
   );
 }
 
-function SelectedDetail({ selected, selectedIdx, traces, goToIdx, jumpToTranscript }: {
+function SelectedDetail({ selected, selectedIdx, traces, goToIdx, onReveal }: {
   selected: ClaimExtractionTrace | null;
   selectedIdx: number;
   traces: ClaimExtractionTrace[];
   goToIdx: (i: number) => void;
-  jumpToTranscript: (stmtId: string) => void;
+  onReveal: () => void;
 }) {
   if (!selected) return null;
   return (
@@ -426,8 +426,8 @@ function SelectedDetail({ selected, selectedIdx, traces, goToIdx, jumpToTranscri
           {' — '}{speakerLabel(selected.speaker)} · <StatusBadge status={selected.status} />
         </span>
         <button
-          onClick={() => jumpToTranscript(`S${selected.round}`)}
-          title="Scroll to this statement in the main transcript"
+          onClick={onReveal}
+          title="Reveal this statement in the Transcript view and highlight the claim it came from"
           /* eslint-disable-next-line local/no-inline-style -- dynamic: disabled-state styling + margin */
           style={{ ...navBtn(false), marginLeft: 'auto' }}
         >↗ Show in transcript</button>
@@ -531,24 +531,16 @@ export function ExtractionTimelinePanel({ debate }: Props) {
     if (i < 0 || i >= traces.length) return;
     setSelectedId(traces[i].entry_id);
   };
-  const jumpToTranscript = (stmtId: string) => {
-    // Opens the statement in the main window by scrolling — id="stmt-S12".
-    try {
-      const el = window.opener?.document.getElementById(`stmt-${stmtId}`)
-        ?? document.getElementById(`stmt-${stmtId}`);
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        if (window.opener) window.opener.focus();
-      }
-    } catch (err) {
-      getGlobalRecorder()?.record({
-        type: 'system.error',
-        component: 'extraction-timeline',
-        level: 'debug',
-        message: 'Cross-window DOM access failed during transcript scroll',
-        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-      });
-    }
+  // t/2524: the passage is the claim text this entry's extraction accepted (the claims the turn
+  // contributed); with none, the shared helper reveals the whole card.
+  const claimPassage = (trace: ClaimExtractionTrace): string | undefined => {
+    const accepted = debate.diagnostics?.entries?.[trace.entry_id]?.extracted_claims?.accepted;
+    if (!accepted || accepted.length === 0) return undefined;
+    return accepted.map(c => c.text).filter(Boolean).join(' ');
+  };
+  const revealSelected = (): void => {
+    if (!selected) return;
+    revealInTranscript({ entryId: selected.entry_id, passage: claimPassage(selected), debateId: debate.id });
   };
 
   if (traces.length === 0) {
@@ -610,7 +602,7 @@ export function ExtractionTimelinePanel({ debate }: Props) {
         selectedIdx={selectedIdx}
         traces={traces}
         goToIdx={goToIdx}
-        jumpToTranscript={jumpToTranscript}
+        onReveal={revealSelected}
       />
     </div>
   );
