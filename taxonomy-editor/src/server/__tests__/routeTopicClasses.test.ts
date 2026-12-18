@@ -121,3 +121,23 @@ describe('the unknown-topic refusal of the gate equals the prefix refusal (p/475
     expect(src.slice(prefixWrite, prefixWrite + 200)).toContain('JSON.stringify(UNKNOWN_TOPIC_BODY)');
   });
 });
+
+describe('rows moved to default-only (Platform Architect p/475#63, t/2170#23)', () => {
+  const MOVED = [
+    'GET /api/preferences', 'PUT /api/preferences', // storage classes preferences/<userId> as a per-topic kind: a save under another topic would write the DEFAULT topic's preferences
+    'POST /api/admin/feedback', 'GET /api/admin/feedback', 'POST /api/admin/errors', 'GET /api/admin/errors', 'GET /api/admin/errors/summary', 'GET /api/admin/errors/:id', 'GET /api/admin/health', // stored under <data root>/admin/, unclassified by storage (back to `site` when ServerStorage classes it site-level)
+    'GET /api/ps-prompts', 'GET /api/ps-prompts/:name', // the AI topic's prompt files from the image
+  ];
+  it('each of the 11 is a registered route and is default-only; none has an explicit site row', () => {
+    for (const key of MOVED) {
+      expect(routes.some((r) => `${r.method} ${r.path}` === key), key).toBe(true);
+      const [method, pattern] = [key.slice(0, key.indexOf(' ')), key.slice(key.indexOf(' ') + 1)];
+      expect(classifyRoute(method, pattern), key).toBe('default-only');
+      expect(EXACT_ROUTE_ROWS[key], key).toBeUndefined();
+    }
+    expect(MOVED).toHaveLength(11);
+  });
+  it('preferences cannot be written under another topic: the gate answers a non-default topic with the unavailable refusal', () => {
+    expect(topicRouteGate({ topicId: 'energy', defaultTopicId: 'ai-policy', routeClass: classifyRoute('PUT', '/api/preferences'), anonymous: false, allowsAnonymousReading: false })).toBe('not-available');
+  });
+});
