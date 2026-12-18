@@ -19,7 +19,10 @@ const SAFE_NODE_ID = /^[A-Za-z0-9_-]{1,128}$/;
 /** A row's rationale is edge text the server did not write: cap what one response carries (Security p/246#104, non-blocking). */
 export const ALIGNED_RATIONALE_MAX = 500;
 function capRationale<T extends { rationale: string | null }>(row: T): T {
-  return row.rationale !== null && row.rationale.length > ALIGNED_RATIONALE_MAX ? { ...row, rationale: row.rationale.slice(0, ALIGNED_RATIONALE_MAX) } : row;
+  if (row.rationale === null || row.rationale.length <= ALIGNED_RATIONALE_MAX) return row;
+  const cut = row.rationale.slice(0, ALIGNED_RATIONALE_MAX);
+  const last = cut.charCodeAt(cut.length - 1);
+  return { ...row, rationale: last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut }; // never end on half of a surrogate pair (t/2570)
 }
 
 export function registerAlignedRoutes(r: Router, ctx: ServerCtx): void {

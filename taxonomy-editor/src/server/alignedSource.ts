@@ -67,6 +67,12 @@ async function buildNodeIndex(context: TopicContext, deps: AlignedSourceDeps): P
   return index;
 }
 
+function sameNodeIndex(a: ReadonlyMap<string, AlignedNode>, b: ReadonlyMap<string, AlignedNode>): boolean {
+  if (a.size !== b.size) return false;
+  for (const [id, n] of a) { const m = b.get(id); if (!m || m.label !== n.label || m.category !== n.category) return false; }
+  return true;
+}
+
 export function createAlignedSource(deps: AlignedSourceDeps): AlignedSource {
   const now = deps.now ?? Date.now;
   const ttlMs = deps.ttlMs ?? ALIGNED_SOURCE_TTL_MS;
@@ -76,10 +82,10 @@ export function createAlignedSource(deps: AlignedSourceDeps): AlignedSource {
   async function load(context: TopicContext, previous: Loaded | undefined): Promise<Loaded> {
     const loaded = await deps.readEdges();
     const version = loaded?.version ?? '';
-    // Same version: nothing the rows depend on changed, so keep the node index and the row cache and only renew the clock.
+    const nodeIndex = await buildNodeIndex(context, deps); // rebuilt on EVERY reload: a relabelled or new camp node must show within one ttl, whatever the edges version (t/2570)
+    // Same edges version AND the same node index: nothing the rows depend on changed, so keep the edges and the row cache and only renew the clock.
     // An empty version means 'no version carried' (a path that cannot say), never 'unchanged': it always rebuilds.
-    if (previous && version !== '' && previous.version === version) return { ...previous, at: now() };
-    const nodeIndex = await buildNodeIndex(context, deps);
+    if (previous && version !== '' && previous.version === version && sameNodeIndex(previous.nodeIndex, nodeIndex)) return { ...previous, at: now() };
     return { at: now(), version, edges: edgesOf(loaded?.data), nodeIndex, rows: new Map() };
   }
 
