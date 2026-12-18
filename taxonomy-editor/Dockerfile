@@ -302,11 +302,7 @@ COPY --chown=aitriad:aitriad research/comp-linguist/scripts/reconcile_grounding.
 # The selftest loads its synthetic test data from fixtures/ (t/2071; 1.5 KB, no data-repo reads), so the contract step needs it in the image.
 COPY --chown=aitriad:aitriad research/comp-linguist/scripts/fixtures/reconcile_grounding_fixtures.py ./research/comp-linguist/scripts/fixtures/reconcile_grounding_fixtures.py
 
-# 6. Fallback taxonomy snapshot — baked last-known-good data for GitHub outages.
-#    CI fetches from ai-triad-data HEAD; changes on every build — LAST layer.
-#    Contains snapshot-meta.json with generation timestamp for stale-data banner.
-#    For local builds: mkdir -p taxonomy-snapshot && echo '{}' > taxonomy-snapshot/snapshot-meta.json
-COPY --chown=aitriad:aitriad taxonomy-snapshot/ ./fallback-data/
+# 6. (removed, t/2179) The baked fallback taxonomy snapshot: nothing read it (no code path ever used ./fallback-data). The image carries no topic content.
 
 # 7. PowerShell Core — required for the web console ("Console (pwsh + AITriad)") (t/2824)
 # curl is installed here (a no-op while the base still ships it, needed once DeployAzure's base drops it, t/1732) and purged again in 7a.
