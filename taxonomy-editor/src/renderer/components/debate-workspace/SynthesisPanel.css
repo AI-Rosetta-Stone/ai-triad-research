@@ -155,6 +155,7 @@
 .syn-arg-meta, .syn-arg-none { font-size: var(--text-sm); color: var(--text-secondary); }
 /* t/2598: the one meta line; the link follows the relations after a middle dot, and the line wraps at 390. */
 .syn-arg-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 4px 0 0; }
+.syn-arg-meta-text { white-space: nowrap; }
 .syn-arg-meta-text + .syn-arg-link::before { content: "\00b7"; display: inline-block; margin-right: 8px; color: var(--text-secondary); text-decoration: none; }
 .syn-arg-link { font-size: var(--text-sm); color: var(--text-primary); text-decoration: underline; text-underline-offset: 2px; }
 .syn-arg-link:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
