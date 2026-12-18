@@ -120,6 +120,9 @@ Describe 'main.bicep topic storage (t/2178 criterion 7)' {
             $tbl = [regex]::Match($ts, 'TOPIC_BLOB_KIND_CLASS = \{(?<b>.*?)\n\}', 'Singleline')
             $tbl.Success | Should -BeTrue -Because 'the TOPIC_BLOB_KIND_CLASS table was not found in topicBlobKinds.ts'
             $tsKinds = @([regex]::Matches($tbl.Groups['b'].Value, "(?m)^\s*'?(?<n>[a-z-]+)'?:\s*'(?<c>private|published)'") | ForEach-Object { "$($_.Groups['n'].Value)=$($_.Groups['c'].Value)" } | Sort-Object)
+            # An entry the name pattern does not recognise (a digit, an underscore) must fail, never be dropped silently (PA, t/2182#27): every non-blank, non-comment line of the table is an entry.
+            $entryLines = @($tbl.Groups['b'].Value -split "`r?`n" | Where-Object { $_.Trim() -ne '' -and $_.Trim() -notmatch '^(//|/\*|\*)' })
+            $tsKinds.Count | Should -Be $entryLines.Count -Because "the table has $($entryLines.Count) entry lines but only $($tsKinds.Count) matched the kind pattern: an entry name or class this test does not recognise would be dropped"
             $bicepKinds = @($script:Kinds | ForEach-Object { "$($_.Name)=$($_.Class)" } | Sort-Object)
             $tsKinds.Count | Should -BeGreaterThan 0
             @($tsKinds | Where-Object { $_ -notin $bicepKinds }) | Should -BeNullOrEmpty -Because 'a kind (or class) in topicBlobKinds.ts that main.bicep does not have'
