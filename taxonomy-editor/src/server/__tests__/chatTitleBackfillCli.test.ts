@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import type { ContainerClient } from '@azure/storage-blob';
-import { chatBlobStore, describeFailure, makeChatDraft, readableList, writePlanFiles, runApply, runRollback } from '../storage/chatTitleBackfillCli.js';
+import { chatBlobStore, describeFailure, openStore, makeChatDraft, readableList, writePlanFiles, runApply, runRollback } from '../storage/chatTitleBackfillCli.js';
 import { chatDryRun, type ChatPlan } from '../storage/chatTitleBackfill.js';
 import { SpendMeter, sha256 } from '../storage/debateTitleBackfill.js';
 import { excludeSetHash } from '../storage/debateTitleBackfillGuards.js';
@@ -149,5 +149,12 @@ describe('describeFailure', () => {
     expect(out).toContain('Error (HTTP 403)');
     expect(out).not.toMatch(/SECRET|blob\.core|request-id/);
     expect(describeFailure('a string')).not.toContain('a string');
+  });
+});
+
+describe('openStore', () => {
+  it('refuses anything but --store prod before it touches Azure', () => {
+    expect(() => openStore(['dry-run'])).toThrow(/--store prod is required/);
+    expect(() => openStore(['dry-run', '--store', 'desktop'])).toThrow(/--store prod is required/);
   });
 });
