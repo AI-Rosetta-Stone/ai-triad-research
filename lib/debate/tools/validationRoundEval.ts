@@ -6,7 +6,7 @@
  * it reads saved debates and runs the deterministic `validateDraftStage` twice per debater turn, once with round 3 and once with the entry's own round.
  *
  * An approximation, and it says so: the inputs are the SAVED entry (final statement, `metadata.my_claims`, `metadata.move_types`), not the model's first draft,
- * so a turn that was retried and repaired is seen in its repaired form. The phase comes from the entry's round against the debate's last round.
+ * so a turn that was retried and repaired is seen in its repaired form. The phase comes from the entry's round against the debate's last round (the fixed-round getDebatePhase; a debate that used adaptive staging may have been in another phase, which only moves the hedge threshold and the constructive-move rule).
  * Counts only: no statement text leaves the tool.
  *
  *   npx tsx lib/debate/tools/validationRoundEval.ts --dir <debates folder> [--limit 100]
@@ -15,12 +15,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { validateDraftStage } from '../turnValidator.js';
+import { ActionableError } from '../errors.js';
 import { getDebatePhase } from '../types/phase.js';
 import { POVER_INFO } from '../poverInfo.js';
 import type { TranscriptEntry, SpeakerId } from '../types.js';
 
-type Counts = { turns: number; wouldRetryFirst: number; errors: number; warnings: number; errorTurns: number };
-const zero = (): Counts => ({ turns: 0, wouldRetryFirst: 0, errors: 0, warnings: 0, errorTurns: 0 });
+export type Counts = { turns: number; wouldRetryFirst: number; errors: number; warnings: number; errorTurns: number };
+export const zero = (): Counts => ({ turns: 0, wouldRetryFirst: 0, errors: 0, warnings: 0, errorTurns: 0 });
 
 export interface EvalRow { round: number; atThree: ReturnType<typeof validateDraftStage>; atReal: ReturnType<typeof validateDraftStage> }
 
@@ -41,7 +42,7 @@ export function evalEntry(entry: TranscriptEntry, prior: readonly TranscriptEntr
   return { round, atThree: validateDraftStage({ ...common, round: 3 }), atReal: validateDraftStage({ ...common, round }) };
 }
 
-function add(c: Counts, r: ReturnType<typeof validateDraftStage>): void {
+export function add(c: Counts, r: ReturnType<typeof validateDraftStage>): void {
   c.turns++;
   if (r.repairHints.length > 0) c.wouldRetryFirst++;
   c.errors += r.errorHints.length;
@@ -49,11 +50,13 @@ function add(c: Counts, r: ReturnType<typeof validateDraftStage>): void {
   if (r.errorHints.length > 0) c.errorTurns++;
 }
 
-function main(): void {
-  const argv = process.argv.slice(2);
+/** The whole report for the saved debates in --dir (JSON text, counts only). Exported so a test can run it on a temp folder. */
+export function run(argv: readonly string[]): string {
   const dir = argv[argv.indexOf('--dir') + 1];
   const limit = argv.includes('--limit') ? Number(argv[argv.indexOf('--limit') + 1]) : 100;
-  if (!dir || !fs.existsSync(dir)) throw new Error('pass --dir <debates folder>');
+  if (!dir || !fs.existsSync(dir)) {
+    throw new ActionableError({ goal: 'Compare DRAFT validation at round 3 and at the real round', problem: '--dir is missing or is not a folder', location: 'lib/debate/tools/validationRoundEval.ts', nextSteps: ['Pass --dir <the debates folder>, optionally --limit <n>'] });
+  }
   const files = fs.readdirSync(dir).filter(f => f.endsWith('.json') && !f.startsWith('.')).sort().slice(0, limit);
   const byRound = new Map<number, { three: Counts; real: Counts; flipsToError: number; flipsFromError: number }>();
   let debates = 0;
@@ -77,7 +80,7 @@ function main(): void {
     });
   }
   const rows = [...byRound.entries()].sort((a, b) => a[0] - b[0]).map(([round, s]) => ({ round, turns: s.three.turns, atRound3: s.three, atRealRound: s.real, newErrorTurns: s.flipsToError, errorTurnsCleared: s.flipsFromError }));
-  console.log(JSON.stringify({ debatesRead: debates, skipped, note: 'saved entries, not first drafts; counts only', rows }, null, 2));
+  return JSON.stringify({ debatesRead: debates, skipped, note: 'saved entries, not first drafts; counts only', rows }, null, 2);
 }
 
-if (process.argv[1] && process.argv[1].endsWith('validationRoundEval.ts')) main();
+if (process.argv[1] && process.argv[1].endsWith('validationRoundEval.ts')) console.log(run(process.argv.slice(2)));
