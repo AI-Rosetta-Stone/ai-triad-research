@@ -1391,7 +1391,14 @@ const rawApi: AppAPI = {
   isMaximized: async () => false,
   // t/1746: noopener,noreferrer so a page opened from a metadata URL gets no window.opener. A refusal is a logged WARN, not silent.
   openExternal: async (url) => {
-    if (/^https?:\/\//i.test(url)) { window.open(url, '_blank', 'noopener,noreferrer'); return; }
+    if (/^https?:\/\//i.test(url)) {
+      // t/2442 (TL review of #7840): `noopener` makes window.open return null on success too, so a blocked tab could not be told apart. Open plainly, clear the opener
+      // here, and reject on null so the caller can show the link to open by hand.
+      const w = window.open(url, '_blank');
+      if (!w) throw new Error('The browser blocked opening a new tab');
+      w.opener = null;
+      return;
+    }
     getGlobalRecorder()?.record({
       type: 'system.error', component: 'web-bridge', level: 'warn',
       message: 'openExternal refused a URL that is not http(s)',

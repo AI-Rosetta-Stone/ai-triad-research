@@ -13,11 +13,12 @@ import './ResearchPlanBlock.css';
 
 export const PLAN_NOTICE = "This plan quotes this debate. If you paste it into Gemini or Claude, that text leaves this site and is handled under that service's terms. Nothing is sent until you paste it and send it yourself.";
 export const COPY_FAILED = 'Copy failed. Select the text below and copy it yourself.';
+export const openFailedLine = (site: string): string => `Copied. Couldn't open ${site}; open it yourself and paste.`;
 export const copiedLine = (site: string | null): string => (site
   ? `Copied. ${site} opened in a new tab: paste it into the message box and send it yourself.`
   : 'Copied. Paste it into the message box and send it yourself.');
 
-type Status = { kind: 'idle' } | { kind: 'copied'; site: string | null } | { kind: 'failed' };
+type Status = { kind: 'idle' } | { kind: 'copied'; site: string | null } | { kind: 'failed' } | { kind: 'open-failed'; site: string; url: string };
 
 async function copy(text: string): Promise<boolean> {
   try {
@@ -32,35 +33,62 @@ async function copy(text: string): Promise<boolean> {
   }
 }
 
+/** A plain open link (no copy). A refusal is recorded; the person can still use the address of the site themselves. */
+async function openPlain(url: string): Promise<void> {
+  try { await api.openExternal(url); } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'research-plan', level: 'warn', message: 'Research plan: the plain open link could not open a tab',
+      error: { name: (err as Error)?.name ?? 'Error', message: String(err), stack: (err as Error)?.stack },
+    });
+  }
+}
+
 export function ResearchPlanBlock({ id, text }: { id: string; text: string }) {
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
+  const [pending, setPending] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
   const noticeId = `${id}-notice`;
   useEffect(() => { if (status.kind === 'failed') area.current?.select(); }, [status]);
   const run = async (site: { name: string; url: string } | null) => {
-    if (!(await copy(text))) { setStatus({ kind: 'failed' }); return; }
-    setStatus({ kind: 'copied', site: site?.name ?? null });
-    if (site) void api.openExternal(site.url);
+    if (pending) return;
+    setPending(true);
+    try {
+      if (!(await copy(text))) { setStatus({ kind: 'failed' }); return; }
+      if (!site) { setStatus({ kind: 'copied', site: null }); return; }
+      try {
+        await api.openExternal(site.url);
+        setStatus({ kind: 'copied', site: site.name });
+      } catch (err) {
+        getGlobalRecorder()?.record({
+          type: 'system.error', component: 'research-plan', level: 'warn', message: `Research plan: copied, but could not open ${site.name}; showing its link`,
+          error: { name: (err as Error)?.name ?? 'Error', message: String(err), stack: (err as Error)?.stack },
+        });
+        setStatus({ kind: 'open-failed', site: site.name, url: site.url });
+      }
+    } finally {
+      setPending(false);
+    }
   };
   return (
     <div id={id} className="rpl-block">
       <h5 className="rpl-title">Research plan</h5>
       <p id={noticeId} className="rpl-notice">{PLAN_NOTICE}</p>
       <div className="rpl-actions">
-        <button type="button" className="btn btn-xs rpl-primary" aria-describedby={noticeId} onClick={() => { void run(null); }}>Copy plan</button>
-        <button type="button" className="btn btn-ghost btn-xs" aria-describedby={noticeId} onClick={() => { void run({ name: 'Gemini', url: GEMINI_URL }); }}>Copy and open Gemini <span aria-hidden="true">{'↗'}</span></button>
-        <button type="button" className="btn btn-ghost btn-xs" aria-describedby={noticeId} onClick={() => { void run({ name: 'Claude', url: CLAUDE_URL }); }}>Copy and open Claude <span aria-hidden="true">{'↗'}</span></button>
+        <button type="button" className="btn btn-xs rpl-primary" aria-describedby={noticeId} disabled={pending} onClick={() => { void run(null); }}>Copy plan</button>
+        <button type="button" className="btn btn-ghost btn-xs" aria-describedby={noticeId} disabled={pending} onClick={() => { void run({ name: 'Gemini', url: GEMINI_URL }); }}>Copy and open Gemini <span aria-hidden="true">{'↗'}</span></button>
+        <button type="button" className="btn btn-ghost btn-xs" aria-describedby={noticeId} disabled={pending} onClick={() => { void run({ name: 'Claude', url: CLAUDE_URL }); }}>Copy and open Claude <span aria-hidden="true">{'↗'}</span></button>
       </div>
       <div role="status" aria-live="polite" className="rpl-status">
         {status.kind === 'copied' && copiedLine(status.site)}
         {status.kind === 'failed' && COPY_FAILED}
+        {status.kind === 'open-failed' && <>{openFailedLine(status.site)} <a href={status.url} target="_blank" rel="noopener noreferrer">{`Open ${status.site}`} <span aria-hidden="true">{'↗'}</span></a></>}
       </div>
       {status.kind === 'failed' && (
         <>
           <textarea ref={area} className="rpl-text" readOnly value={text} rows={8} aria-label="Research plan text" />
           <div className="rpl-links">
-            <button type="button" className="btn btn-ghost btn-xs" onClick={() => { void api.openExternal(GEMINI_URL); }}>Open Gemini <span aria-hidden="true">{'↗'}</span></button>
-            <button type="button" className="btn btn-ghost btn-xs" onClick={() => { void api.openExternal(CLAUDE_URL); }}>Open Claude <span aria-hidden="true">{'↗'}</span></button>
+            <button type="button" className="btn btn-ghost btn-xs" onClick={() => { void openPlain(GEMINI_URL); }}>Open Gemini <span aria-hidden="true">{'↗'}</span></button>
+            <button type="button" className="btn btn-ghost btn-xs" onClick={() => { void openPlain(CLAUDE_URL); }}>Open Claude <span aria-hidden="true">{'↗'}</span></button>
           </div>
         </>
       )}

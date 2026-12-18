@@ -12,11 +12,18 @@ import { api } from './web-bridge';
 describe('web-bridge openExternal (t/1746)', () => {
   afterEach(() => { vi.unstubAllGlobals(); record.mockClear(); });
 
-  it('opens an https URL in a new tab with noopener,noreferrer', async () => {
-    const open = vi.fn();
+  it('opens an https URL in a new tab and clears its opener', async () => {
+    const tab = { opener: 'x' as unknown };
+    const open = vi.fn(() => tab);
     vi.stubGlobal('open', open);
     await api.openExternal('https://example.com/a?b=c');
-    expect(open).toHaveBeenCalledWith('https://example.com/a?b=c', '_blank', 'noopener,noreferrer');
+    expect(open).toHaveBeenCalledWith('https://example.com/a?b=c', '_blank');
+    expect(tab.opener).toBeNull();
+  });
+
+  it('a blocked new tab (window.open returns null) rejects, so the caller can show the link', async () => {
+    vi.stubGlobal('open', vi.fn(() => null));
+    await expect(api.openExternal('https://example.com/')).rejects.toThrow(/blocked/);
   });
 
   it('refuses javascript:, ftp: and a malformed scheme, and logs a WARN naming the scheme only', async () => {

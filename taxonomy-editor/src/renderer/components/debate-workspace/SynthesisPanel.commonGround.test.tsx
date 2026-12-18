@@ -67,6 +67,7 @@ describe('Common ground meta line (t/2526)', () => {
     mount([{ point: 'P1', povers: THREE, original_disagreement: 'They first split on cost.' }]);
     const btn = screen.getByRole('button', { name: 'Began as a disagreement' });
     expect(btn.getAttribute('aria-expanded')).toBe('false');
+    expect(btn.hasAttribute('aria-controls')).toBe(false); // no reference to a block that is not in the page
     expect(screen.queryByText('They first split on cost.')).toBeNull();
     fireEvent.click(btn);
     expect(btn.getAttribute('aria-expanded')).toBe('true');

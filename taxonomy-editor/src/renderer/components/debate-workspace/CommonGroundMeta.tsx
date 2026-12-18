@@ -43,7 +43,7 @@ export function CommonGroundMeta({ point, campClass }: { point: AgreementPointVi
           {point.converged && <Flag text="Converged" tip={TIP_CONVERGED} />}
           {conceded && <Flag text={conceded} tip={TIP_CONCEDED} />}
           {began && (
-            <button type="button" className="syn-cg-began" aria-expanded={open} aria-controls={quoteId} onClick={() => setOpen(o => !o)}>
+            <button type="button" className="syn-cg-began" aria-expanded={open} aria-controls={open ? quoteId : undefined} onClick={() => setOpen(o => !o)}>
               Began as a disagreement
               {open ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
             </button>

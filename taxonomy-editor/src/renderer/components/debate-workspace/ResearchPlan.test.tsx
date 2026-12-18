@@ -18,7 +18,7 @@ vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ recor
 
 import { SynthesisPanelView } from './SynthesisPanel';
 import { researchPlansOf, GEMINI_URL, CLAUDE_URL } from './researchPlan';
-import { PLAN_NOTICE, COPY_FAILED, copiedLine } from './ResearchPlanBlock';
+import { PLAN_NOTICE, COPY_FAILED, copiedLine, openFailedLine } from './ResearchPlanBlock';
 
 const CAMPS = ['accelerationist', 'safetyist', 'skeptic'];
 const crux = (over: Partial<SynthesisCrux> = {}): SynthesisCrux => ({
@@ -116,6 +116,46 @@ describe('the Research plan button on a crux', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Open Claude/ }));
     expect(openExternal).toHaveBeenCalledWith(CLAUDE_URL);
     expect(clipboardWriteText).not.toHaveBeenCalled(); // the plain links do not copy
+  });
+
+  it('when the site cannot be opened the plan is still copied, one WARN is recorded, and the status says so with a link to open by hand', async () => {
+    openExternal.mockRejectedValue(new Error('The browser blocked opening a new tab'));
+    mount([crux()]);
+    fireEvent.click(planBtn());
+    fireEvent.click(screen.getByRole('button', { name: /Copy and open Gemini/ }));
+    const status = await screen.findByRole('status');
+    await waitFor(() => expect(status).toHaveTextContent(openFailedLine('Gemini')));
+    expect(clipboardWriteText).toHaveBeenCalledWith(planText);
+    const link = within(status).getByRole('link', { name: /Open Gemini/ });
+    expect(link.getAttribute('href')).toBe(GEMINI_URL);
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(record.mock.calls.filter(c => c[0].level === 'warn' && c[0].component === 'research-plan')).toHaveLength(1);
+    expect(status).not.toHaveTextContent(copiedLine('Gemini'));
+  });
+
+  it('the three buttons are disabled while a copy is pending, so a double click copies and opens once', async () => {
+    let release!: () => void;
+    clipboardWriteText.mockReturnValue(new Promise<void>(r => { release = r; }));
+    mount([crux()]);
+    fireEvent.click(planBtn());
+    const gemini = screen.getByRole('button', { name: /Copy and open Gemini/ });
+    fireEvent.click(gemini);
+    fireEvent.click(gemini);
+    for (const name of [/^Copy plan/, /Copy and open Gemini/, /Copy and open Claude/]) expect(screen.getByRole('button', { name })).toBeDisabled();
+    release();
+    await waitFor(() => expect(openExternal).toHaveBeenCalledTimes(1));
+    expect(clipboardWriteText).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Copy plan/ })).not.toBeDisabled());
+  });
+
+  it('a plain open link whose tab is refused does not throw an unhandled rejection', async () => {
+    clipboardWriteText.mockRejectedValue(new Error('denied'));
+    openExternal.mockRejectedValue(new Error('blocked'));
+    mount([crux()]);
+    fireEvent.click(planBtn());
+    fireEvent.click(screen.getByRole('button', { name: /Copy and open Gemini/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Open Claude/ }));
+    await waitFor(() => expect(record.mock.calls.filter(c => /plain open link/.test(c[0].message))).toHaveLength(1));
   });
 
   it('Show fewer closes every open plan', () => {
