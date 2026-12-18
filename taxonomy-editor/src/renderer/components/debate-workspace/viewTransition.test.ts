@@ -173,6 +173,22 @@ describe('a second switch during a running transition (TL review of #7837)', () 
     } finally { process.off('unhandledRejection', unhandled); }
   });
 
+  it.each(['InvalidStateError', 'AbortError'])('t/2628: a %s rejection of updateCallbackDone alone is an expected abort: silent, no WARN, no unhandled rejection', async (name) => {
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      record.mockClear();
+      doc.startViewTransition = vi.fn((cb: () => void) => {
+        cb();
+        return { finished: new Promise<void>(r => r()), ready: Promise.resolve(), updateCallbackDone: Promise.reject(new DOMException('aborted', name)) } as { finished: Promise<unknown> };
+      });
+      runViewTransition('report', 'brief', vi.fn());
+      await new Promise(r => setTimeout(r, 20));
+      expect(record).not.toHaveBeenCalled();
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally { process.off('unhandledRejection', unhandled); }
+  });
+
   it('a hidden document gets the switch without a transition at all (t/2606)', () => {
     installApi();
     const vis = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
