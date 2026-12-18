@@ -46,7 +46,7 @@ export interface TopicBackendRegistryOptions {
   cacheRoot: string;
   recorder?: FlightRecorder;
   /** Settings every topic's backend shares (poll interval, lease account, shared overlay). The per-topic fields are set by the registry. */
-  baseConfig?: Omit<GitHubAPIBackendConfig, 'cacheDir' | 'credentials' | 'baseBranch' | 'sharedOverlayState'>;
+  baseConfig?: Omit<GitHubAPIBackendConfig, 'cacheDir' | 'credentials' | 'baseBranch' | 'dataRoot' | 'sharedOverlayState'>;
   /** Test seams. */
   credentialsFor?: (topic: TopicCredentialSource) => Promise<SyncCredentials | null>;
   makeBackend?: (config: GitHubAPIBackendConfig) => GitHubAPIBackend;
@@ -103,6 +103,7 @@ export function createTopicBackendRegistry(opts: TopicBackendRegistryOptions): T
       ...(opts.recorder ? { recorder: opts.recorder } : {}),
       cacheDir: path.join(opts.cacheRoot, ...key.split('/').filter(Boolean)),
       credentials: () => credentialsFor(topic),
+      dataRoot: topic.dataRoot,
       ...(topic.branch ? { baseBranch: topic.branch } : {}),
       ...(base.pollLease ? { pollLease: { ...base.pollLease, blobName: `${key}poll-state` } } : {}),
     };

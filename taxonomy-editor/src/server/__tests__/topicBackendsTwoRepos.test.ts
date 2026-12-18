@@ -111,3 +111,16 @@ describe.skipIf(!UNDICI_ALIGNED)('one-topic site without the seams (t/2173 PR7 c
     expect(calls.every((c) => c.auth === 'Bearer process-wide-token' || c.auth === 'token process-wide-token')).toBe(true);
   });
 });
+
+describe.skipIf(!UNDICI_ALIGNED)('a topic backend resolves absolute pack paths against ITS data root (t/2172 PR4)', () => {
+  it('reads <topic dataRoot>/taxonomy/x.json from that topic\'s repository as the repository path taxonomy/x.json', async () => {
+    const { GitHubAPIBackend } = await import('../storage/githubAPIBackend.js');
+    const dataRoot = path.join(root, 'beta-data-root');
+    const backend = new GitHubAPIBackend({ cacheDir: path.join(root, 'bc'), dataRoot, credentials: async () => ({ repo: 'o/beta-data', token: 'tok-beta', mode: 'app' as const }) });
+    await backend.readFile(path.join(dataRoot, 'taxonomy', 'x.json'), { optional: true }).catch(() => null);
+    const urls = calls.map((c) => c.url);
+    expect(urls.some((u) => u.includes('/repos/o/beta-data/'))).toBe(true);
+    expect(urls.some((u) => u.includes('taxonomy/x.json'))).toBe(true);
+    expect(urls.some((u) => u.includes('beta-data-root'))).toBe(false); // the root prefix was stripped, never sent as a repository path
+  });
+});

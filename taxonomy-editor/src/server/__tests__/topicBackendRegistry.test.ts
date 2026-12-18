@@ -40,6 +40,8 @@ describe('topicBackendRegistry (t/2173 PR6)', () => {
     expect(ca.pollLease?.blobName).toBe('alpha/poll-state');
     expect(cb.pollLease?.blobName).toBe('beta/poll-state');
     expect(ca.baseBranch).toBeUndefined();
+    expect(ca.dataRoot).toBe(path.join(root, 'alpha', 'd'));
+    expect(cb.dataRoot).toBe(path.join(root, 'beta', 'd'));
     expect(cb.baseBranch).toBe('beta-main');
     // each backend's credentials seam answers for its own repository only
     expect((await ca.credentials!())?.repo).toBe('o/alpha-data');
