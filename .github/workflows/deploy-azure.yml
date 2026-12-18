@@ -1410,6 +1410,7 @@ jobs:
               TAXONOMY_CACHE_DIR                 = '/home/aitriad/.cache/taxonomy-github-api'  # t/4298/t/4299/t/4300 — deliberately NOT /mnt/shared, see main.bicep baseEnv comment
               NLI_CLASSIFY_SCRIPT                = ''  # t/4596 — explicit disable of the NLI gate on hosted (CL, t/4596#7)
               MAX_REPLICAS                       = '1'  # t/4176 — must equal main.bicep maxReplicas (AI RPM + rate limits divide by it)
+              SITE_STATE_PHASES                  = 'authorized-users=0,admin-allowlist=0,role-records=0,feature-flags=0,runtime-config=0,provider-bindings=0,proxy-tiers=0'  # t/2429 — every store's phase, one list; must match main.bicep baseEnv and tests/BicepSiteStatePhases.Tests.ps1
               AUTH_OPTIONAL                      = '${{ inputs.auth_mode == 'optional' && '1' || '' }}'
               AUTH_DISABLED                      = '${{ inputs.auth_mode == 'disabled' && '1' || '' }}'
               ADMIN_USERS                        = '${{ secrets.ADMIN_USERS }}'
