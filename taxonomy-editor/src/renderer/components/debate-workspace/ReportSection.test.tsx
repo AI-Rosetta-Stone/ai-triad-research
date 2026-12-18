@@ -123,3 +123,51 @@ describe('print', () => {
     expect(css).toMatch(/@media print \{[^}]*\.rs-body\[hidden\] \{ display: block !important; \}/);
   });
 });
+
+// Quality p/57#1036, mutants 2, 3 and 4: the phone query, a D# jump opening its section, and the teaser of every section.
+describe('the phone query (spec §4: under 640px)', () => {
+  it('asks exactly (max-width: 639px)', () => {
+    const spy = vi.spyOn(window, 'matchMedia').mockImplementation(() => ({ matches: false }) as MediaQueryList);
+    mount();
+    expect(spy.mock.calls.map(c => c[0])).toContain('(max-width: 639px)');
+  });
+  it('a phone (the query matches) opens What is disputed and nothing else', () => {
+    vi.spyOn(window, 'matchMedia').mockImplementation(q => ({ matches: q === '(max-width: 639px)' }) as MediaQueryList);
+    mount();
+    expect(Object.entries(stateOf()).filter(([, v]) => v === 'true').map(([k]) => k)).toEqual(['disputes']);
+  });
+});
+
+describe('a D# link jumps to its dispute and opens the disputes section', () => {
+  it('clicking a D# link while What is disputed is closed opens it', () => {
+    mount();
+    const disputes = rows().find(x => x.getAttribute('data-syn-heading') === 'disputes') as HTMLButtonElement;
+    fireEvent.click(disputes); // close it
+    expect(disputes.getAttribute('aria-expanded')).toBe('false');
+    // the next-move chip `Answers D1` is a D# link; its section is closed too, so open it first (a rail would)
+    const moves = rows().find(x => x.getAttribute('data-syn-heading') === 'next-moves') as HTMLButtonElement;
+    fireEvent.click(moves);
+    fireEvent.click(screen.getAllByRole('link', { name: 'D1' })[0]);
+    expect(disputes.getAttribute('aria-expanded')).toBe('true');
+  });
+});
+
+describe('the teaser of each section is its first item\'s text', () => {
+  it('names the first dispute, agreement, strongest argument, open question and next move; Why has none', () => {
+    const synth = synthesis({
+      areas_of_agreement: [{ point: 'first agreement', povers: ['skeptic', 'safetyist'] }, { point: 'second agreement', povers: ['skeptic', 'safetyist'] }],
+    });
+    mount({}, synth);
+    const teaser = (k: string) => rows().find(x => x.getAttribute('data-syn-heading') === k)?.querySelector('.rs-teaser')?.getAttribute('data-teaser') ?? null;
+    expect(teaser('disputes')).toBe('Does it work?');
+    expect(teaser('common-ground')).toBe('first agreement');
+    expect(teaser('cruxes')).toBe('crux alpha');
+    expect(teaser('open-questions')).toBe('Who pays?');
+    expect(teaser('next-moves')).toBeTruthy(); // the first move's title
+    const view = viewOf(synth);
+    expect(teaser('next-moves')).toBe(view.nextMoves[0].title);
+    const strongest = view.strongestArguments.find(c => c.items.length > 0)?.items[0]?.text ?? null;
+    expect(teaser('strongest-arguments')).toBe(strongest);
+    expect(teaser('why')).toBeNull();
+  });
+});
