@@ -114,6 +114,24 @@ describe('PhrasesPanel default-expand (t/4919)', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
+  it('t/2602: on the web the legacy corpus is desktop-only: the panel says so (not "no phrases") and records a WARN', async () => {
+    const { desktopOnlyError } = await import('../../bridge/desktopOnly');
+    loadSyntheticCorpus.mockResolvedValue({ pov: 'acc', entries: [] });
+    readResearchFile.mockRejectedValue(desktopOnlyError('readResearchFile'));
+    render(<PhrasesPanel nodeId="acc-B-001" />);
+    await screen.findByText('The older phrase corpus is available in the desktop app only.');
+    expect(screen.queryByText('No synthetic phrases for this node.')).toBeNull();
+    expect(mockRecord).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', component: 'phrases-panel' }));
+  });
+
+  it('t/2602: any other failure of the legacy corpus keeps the ordinary empty state and the error level', async () => {
+    loadSyntheticCorpus.mockResolvedValue({ pov: 'acc', entries: [] });
+    readResearchFile.mockRejectedValue(new Error('boom'));
+    render(<PhrasesPanel nodeId="acc-B-001" />);
+    await screen.findByText('No synthetic phrases for this node.');
+    expect(mockRecord).toHaveBeenCalledWith(expect.objectContaining({ level: 'error' }));
+  });
+
   it('an empty node renders the empty state without throwing (nothing to default-expand)', async () => {
     loadSyntheticCorpus.mockResolvedValue({ pov: 'acc', entries: [] });
     readResearchFile.mockResolvedValue({ pairs: [] });

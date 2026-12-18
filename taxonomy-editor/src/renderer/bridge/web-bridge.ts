@@ -15,6 +15,7 @@ import { createTaxonomyVersions } from './taxonomyVersions';
 import { exportInquiryToFileWeb } from './inquiryExportWeb';
 import { instrumentBridge } from './instrumentBridge'; import { makeCancellationError } from './cancellation';
 import { ActionableError } from '@lib/debate/errors';
+import { desktopOnlyError } from './desktopOnly';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { ALL_API_KEY_BACKENDS } from '@lib/ai-client/types';
 import type { OpEdSet, OpEdSetSummary } from '../../../../lib/oped/types';
@@ -1209,8 +1210,8 @@ const rawApi: AppAPI = {
   trackEvent: (type, view, metadata) => { void post('/api/admin/telemetry', { type, view, metadata }).catch(bridgeWarn('Telemetry event failed', undefined)); },
 
   // Research file access
-  readResearchFile: (relativePath) => get(`/api/research/${encodeURIComponent(relativePath)}`).catch(bridgeWarn('readResearchFile failed', null)),
-  writeResearchFile: (relativePath, data) => put(`/api/research/${encodeURIComponent(relativePath)}`, data).then(() => {}),
+  readResearchFile: async () => { throw desktopOnlyError('readResearchFile'); }, // t/2602: the server serves no /api/research route; no request is made
+  writeResearchFile: async () => { throw desktopOnlyError('writeResearchFile'); },
 
   // Synthetic corpus
   loadSyntheticCorpus: (pov) => get(`/api/taxonomy/synthetic/${encodeURIComponent(pov)}`).catch(bridgeWarn('loadSyntheticCorpus failed', null)),

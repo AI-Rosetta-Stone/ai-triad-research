@@ -46,6 +46,24 @@ const SAMPLE_CLAIMS: GoldenClaim[] = [
   makeClaim({ claim_id: 'AN-5', speaker: 'accelerationist', similarity_score: 0.45, attributed_node: 'acc-beliefs-022' }),
 ];
 
+describe('loadGoldenSet on the web (t/2602)', () => {
+  it('a desktop-only read marks the tool unavailable (loaded, no claims) and records a WARN, not an error', async () => {
+    const { desktopOnlyError } = await import('../bridge/desktopOnly');
+    mockApi.readResearchFile.mockRejectedValue(desktopOnlyError('readResearchFile'));
+    useValidationStore.setState({ loaded: false, loading: false, unavailable: false, claims: [] });
+    await useValidationStore.getState().loadGoldenSet();
+    expect(useValidationStore.getState()).toMatchObject({ unavailable: true, loaded: true, loading: false });
+  });
+
+  it('any other failure leaves it not unavailable', async () => {
+    mockApi.readResearchFile.mockRejectedValue(new Error('boom'));
+    useValidationStore.setState({ loaded: false, loading: false, unavailable: false, claims: [] });
+    await useValidationStore.getState().loadGoldenSet();
+    expect(useValidationStore.getState()).toMatchObject({ unavailable: false, loaded: false });
+    mockApi.readResearchFile.mockResolvedValue(null);
+  });
+});
+
 describe('useValidationStore', () => {
   beforeEach(() => {
     vi.clearAllMocks();
