@@ -119,7 +119,7 @@ describe('PhrasesPanel default-expand (t/4919)', () => {
     loadSyntheticCorpus.mockResolvedValue({ pov: 'acc', entries: [] });
     readResearchFile.mockRejectedValue(desktopOnlyError('readResearchFile'));
     render(<PhrasesPanel nodeId="acc-B-001" />);
-    await screen.findByText('The older phrase corpus is available in the desktop app only.');
+    await screen.findByText('Phrases for this node are available in the desktop app only.');
     expect(screen.queryByText('No synthetic phrases for this node.')).toBeNull();
     expect(mockRecord).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', component: 'phrases-panel' }));
   });
