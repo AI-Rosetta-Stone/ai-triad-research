@@ -68,11 +68,16 @@ vi.mock('../../store/preferencesStore', () => ({
 
 // ── Bridge / lib mocks ───────────────────────────────────────────────────────
 
-vi.mock('./PossiblyRelatedTab', () => ({ PossiblyRelatedTab: () => <div data-testid="possibly-related-content" /> })); // its own tests live in PossiblyRelatedTab.test.tsx
+// Its own tests live in PossiblyRelatedTab.test.tsx. The stub counts MOUNTS, so a test can tell a remount (a keyed change of node) from a re-render (state kept: the TL's #7914 defect).
+const possiblyAlignedMounts = { n: 0 };
+vi.mock('./PossiblyRelatedTab', async () => {
+  const { useState } = await import('react');
+  return { PossiblyRelatedTab: ({ nodeId }: { nodeId: string }) => { const [mount] = useState(() => ++possiblyAlignedMounts.n); return <div data-testid="possibly-related-content" data-node={nodeId} data-mount={mount} />; } };
+});
 vi.mock('@bridge', () => ({
   api: {
     clipboardWriteText: vi.fn(),
-    getAlignedItems: vi.fn().mockResolvedValue([]), // t/2513: the Possibly related tab's rows are fetched when an item opens
+    getAlignedItems: vi.fn().mockResolvedValue([]), // t/2513: the Possibly Aligned tab's rows are fetched when an item opens
     resolveSourceDocument: vi.fn().mockResolvedValue({ available: false, type: null }),
     openExternal: vi.fn(),
     getSourceEvidence: vi.fn().mockResolvedValue({ facts: [], keyPoints: [], formattedBlock: '', nodesCovered: [], totalCandidates: 0 }),
@@ -230,26 +235,28 @@ describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
     expect(screen.queryByRole('tab', { name: /research/i })).not.toBeInTheDocument();
   });
 
-  it('Possibly related is the first WHAT tab; with NO cross-camp rows the item still opens on the next tab (D-210 b, Design t/2558#5)', async () => {
+  it('the WHAT tabs are Strongest objection, then Possibly Aligned, then Knowledge Graph (PI, t/2581); with NO cross-camp rows the item opens on Strongest objection (D-210 b)', async () => {
     mockPrefsState.viewMode = 'simple';
     (api.getAlignedItems as ReturnType<typeof vi.fn>).mockResolvedValue([]);
     render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     const tabs = screen.getAllByRole('tab').map(t => t.textContent ?? '');
-    expect(tabs[0]).toMatch(/^Possibly related/);
+    expect(tabs[0]).toMatch(/^Strongest objection/);
+    expect(tabs[1]).toMatch(/^Possibly Aligned$/); // no count while it has none
+    expect(tabs[2]).toMatch(/^Knowledge Graph/);
     await waitFor(() => expect((api.getAlignedItems as ReturnType<typeof vi.fn>)).toHaveBeenCalled());
     await new Promise(r => setTimeout(r, 20));
     expect(screen.getByRole('tab', { name: /strongest objection/i })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: /possibly related/i })).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByRole('tab', { name: /possibly aligned/i })).toHaveAttribute('aria-selected', 'false');
   });
 
-  it('with at least one cross-camp row the item opens on Possibly related, and a later choice of the reader is never undone (D-210 b)', async () => {
+  it('with at least one cross-camp row the item opens on Possibly Aligned, and a later choice of the reader is never undone (D-210 b)', async () => {
     mockPrefsState.viewMode = 'simple';
     (api.getAlignedItems as ReturnType<typeof vi.fn>).mockResolvedValue([
       { id: 'saf-beliefs-002', label: 'Evaluate before release', pov: 'safetyist', category: 'Beliefs', score: 0.93, mutual: false, direction: 'out', rationale: null, sameCamp: false },
     ]);
     render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
-    await waitFor(() => expect(screen.getByRole('tab', { name: /possibly related/i })).toHaveAttribute('aria-selected', 'true'));
-    expect(screen.getByRole('tab', { name: /possibly related\s*1/i })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('tab', { name: /possibly aligned/i })).toHaveAttribute('aria-selected', 'true'));
+    expect(screen.getByRole('tab', { name: /possibly aligned\s*1/i })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: /strongest objection/i }));
     await new Promise(r => setTimeout(r, 20));
     expect(screen.getByRole('tab', { name: /strongest objection/i })).toHaveAttribute('aria-selected', 'true');
@@ -262,7 +269,7 @@ describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
     render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     fireEvent.click(screen.getByRole('tab', { name: /^strongest objection/i }));
     resolveRows([{ id: 'saf-beliefs-002', label: 'Evaluate before release', pov: 'safetyist', category: 'Beliefs', score: 0.93, mutual: false, direction: 'out', rationale: null, sameCamp: false }]);
-    await waitFor(() => expect(screen.getByRole('tab', { name: /possibly related\s*1/i })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('tab', { name: /possibly aligned\s*1/i })).toBeInTheDocument());
     await new Promise(r => setTimeout(r, 20));
     expect(screen.getByRole('tab', { name: /^strongest objection/i })).toHaveAttribute('aria-selected', 'true');
   });
@@ -276,6 +283,79 @@ describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
     await waitFor(() => expect(api.getAlignedItems).toHaveBeenCalled());
     await new Promise(r => setTimeout(r, 20));
     expect(screen.getByRole('tab', { name: /strongest objection/i })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('the Possibly Aligned tab is REMOUNTED for another item, so its open rationales and same-camp group never carry over (TL #7914)', async () => {
+    mockPrefsState.viewMode = 'simple';
+    (api.getAlignedItems as ReturnType<typeof vi.fn>).mockResolvedValue([
+      { id: 'saf-beliefs-002', label: 'Evaluate before release', pov: 'safetyist', category: 'Beliefs', score: 0.93, mutual: false, direction: 'out', rationale: 'r', sameCamp: false },
+    ]);
+    const props = { pov: 'acc', readOnly: false, onPin: vi.fn(), onSimilarSearch: vi.fn(), onRelated: vi.fn() } as const;
+    const { rerender } = render(<NodeDetail {...props} node={mockNode} />);
+    await waitFor(() => expect(screen.getByTestId('possibly-related-content')).toBeInTheDocument());
+    const first = screen.getByTestId('possibly-related-content');
+    expect(first.getAttribute('data-node')).toBe(mockNode.id);
+    const mountA = first.getAttribute('data-mount');
+    rerender(<NodeDetail {...props} node={{ ...mockNode, id: 'acc-beliefs-099', label: 'Another item' } as never} />);
+    await waitFor(() => expect(screen.getByTestId('possibly-related-content').getAttribute('data-node')).toBe('acc-beliefs-099'));
+    expect(screen.getByTestId('possibly-related-content').getAttribute('data-mount')).not.toBe(mountA); // a new instance: its state started empty
+  });
+
+  it('with cross-camp rows the order is the same and Possibly Aligned (second) is the selected default, with its count badge (PI t/2581, D-210 b)', async () => {
+    mockPrefsState.viewMode = 'simple';
+    (api.getAlignedItems as ReturnType<typeof vi.fn>).mockResolvedValue([
+      { id: 'saf-beliefs-002', label: 'Evaluate before release', pov: 'safetyist', category: 'Beliefs', score: 0.93, mutual: false, direction: 'out', rationale: 'r', sameCamp: false },
+    ]);
+    render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    await waitFor(() => expect(screen.getByRole('tab', { name: /possibly aligned\s*1/i })).toHaveAttribute('aria-selected', 'true'));
+    const tabs = screen.getAllByRole('tab').map(t => t.textContent ?? '');
+    expect(tabs.map(t => t.replace(/\d+$/, ''))).toEqual(['Strongest objection', 'Possibly Aligned', 'Knowledge Graph']);
+  });
+
+  it('switching to the WHAT group from another group opens Possibly Aligned when the item has cross-camp rows, else the first tab (Strongest objection)', async () => {
+    mockPrefsState.viewMode = 'simple';
+    (api.getAlignedItems as ReturnType<typeof vi.fn>).mockResolvedValue([
+      { id: 'saf-beliefs-002', label: 'Evaluate before release', pov: 'safetyist', category: 'Beliefs', score: 0.93, mutual: false, direction: 'out', rationale: 'r', sameCamp: false },
+    ]);
+    mockPrefsState.nodeDetailTabGroup = 'why';
+    const props = { pov: 'acc', readOnly: false, onPin: vi.fn(), onSimilarSearch: vi.fn(), onRelated: vi.fn() } as const;
+    const { rerender } = render(<NodeDetail {...props} node={mockNode} />);
+    await waitFor(() => expect(api.getAlignedItems).toHaveBeenCalled());
+    await new Promise(r => setTimeout(r, 20)); // the rows have loaded
+    mockPrefsState.nodeDetailTabGroup = 'what';
+    rerender(<NodeDetail {...props} node={mockNode} />);
+    await waitFor(() => expect(screen.getByRole('tab', { name: /possibly aligned\s*1/i })).toHaveAttribute('aria-selected', 'true'));
+    mockPrefsState.nodeDetailTabGroup = 'what';
+  });
+
+  it('switching INTO the WHAT group with NO cross-camp rows opens Strongest objection, never the empty Possibly Aligned tab (Quality p/57#1031)', async () => {
+    mockPrefsState.viewMode = 'simple';
+    (api.getAlignedItems as ReturnType<typeof vi.fn>).mockResolvedValue([]);
+    mockPrefsState.nodeDetailTabGroup = 'why';
+    const props = { pov: 'acc', readOnly: false, onPin: vi.fn(), onSimilarSearch: vi.fn(), onRelated: vi.fn() } as const;
+    const { rerender } = render(<NodeDetail {...props} node={mockNode} />);
+    await waitFor(() => expect(api.getAlignedItems).toHaveBeenCalled());
+    await new Promise(r => setTimeout(r, 20)); // the (empty) rows have loaded
+    mockPrefsState.nodeDetailTabGroup = 'what';
+    rerender(<NodeDetail {...props} node={mockNode} />);
+    await waitFor(() => expect(screen.getByRole('tab', { name: /strongest objection/i })).toHaveAttribute('aria-selected', 'true'));
+    expect(screen.getByRole('tab', { name: /possibly aligned/i })).toHaveAttribute('aria-selected', 'false');
+  });
+
+  it('switching to a group that does NOT contain Possibly Aligned (WHY) with cross-camp rows still opens the first tab of that group, never a tab outside the group (Quality p/57#1031)', async () => {
+    mockPrefsState.viewMode = 'simple';
+    (api.getAlignedItems as ReturnType<typeof vi.fn>).mockResolvedValue([
+      { id: 'saf-beliefs-002', label: 'Evaluate before release', pov: 'safetyist', category: 'Beliefs', score: 0.93, mutual: false, direction: 'out', rationale: 'r', sameCamp: false },
+    ]);
+    mockPrefsState.nodeDetailTabGroup = 'what';
+    const props = { pov: 'acc', readOnly: false, onPin: vi.fn(), onSimilarSearch: vi.fn(), onRelated: vi.fn() } as const;
+    const { rerender } = render(<NodeDetail {...props} node={mockNode} />);
+    await waitFor(() => expect(screen.getByRole('tab', { name: /possibly aligned\s*1/i })).toHaveAttribute('aria-selected', 'true'));
+    mockPrefsState.nodeDetailTabGroup = 'why';
+    rerender(<NodeDetail {...props} node={mockNode} />);
+    await waitFor(() => expect(screen.getByRole('tab', { name: /intellectual lineage/i })).toHaveAttribute('aria-selected', 'true'));
+    expect(screen.queryByRole('tab', { name: /possibly aligned/i })).toBeNull(); // not in this group's strip
+    mockPrefsState.nodeDetailTabGroup = 'what';
   });
 
   it('selecting a tab scrolls the tab row so the tab shows fully (t/2506, Design p/25#1241)', () => {
