@@ -31,6 +31,7 @@ import type { GlossaryDraftRequest, SaveGlossaryRequestOptions } from '../debate
 import { glossaryLinkCapabilities, loadGlossaryWithCards, saveGlossaryWithRegistry, searchLinkTargetsIpc, warnIfLinkKindsOff } from '../glossaryLinkIpc.js';
 import { getMainRegistry } from '../modelConfigCache.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
+import { stripRestorePoint } from '../../../../lib/debate/restorePoint.js';
 import { renameSyncWithRetry } from '../../../../lib/debate/persistence.js';
 import { recordLockHolder } from '../../../../lib/debate/lockHolder.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
@@ -44,6 +45,11 @@ import type * as PromptsModule from '../../../../lib/debate/prompts.js';
 import { VALID_POV, NodeId } from '../ipcSchemas.js';
 import { assertSafeId } from '../../../../lib/electron-shared/safeId.js';
 import { trustedHandle } from './trustedHandle.js';
+
+/** t/2471: `stripRestorePoint` for a value that may not be an object (a bad payload is the handler's own problem, not a throw here). */
+function withoutRestorePoint(session: unknown): unknown {
+  return session !== null && typeof session === 'object' ? stripRestorePoint(session) : session;
+}
 
 export function registerDebateHandlers(): void {
   // ── Debate session handlers ────────────────────────────
@@ -180,9 +186,11 @@ export function registerDebateHandlers(): void {
     }
   });
 
-  trustedHandle('export-debate-to-file', async (event, session: unknown, format?: string, exportOptions?: { includeTaxonomyRefs?: boolean; includeReasoning?: boolean }) => {
+  trustedHandle('export-debate-to-file', async (event, sessionIn: unknown, format?: string, exportOptions?: { includeTaxonomyRefs?: boolean; includeReasoning?: boolean }) => {
     const win = BrowserWindow.fromWebContents(event.sender);
     if (!win) return { cancelled: true };
+    // t/2471: the restore point holds the DELETED text and never leaves in an export, in any format: strip it once, before any format reads the session.
+    const session = withoutRestorePoint(sessionIn);
 
     const data = session as { title?: string };
     const defaultName = (data.title || 'debate')

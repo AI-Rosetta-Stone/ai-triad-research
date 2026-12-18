@@ -7,6 +7,7 @@
  */
 
 import { orderSynthesisLists } from './synthesisOrder.js';
+import { stripRestorePoint } from './restorePoint.js';
 import { debateRoleLabel } from './debateRoleLabel.js';
 import { cleanLegacySynthesis } from './synthesisReaderText.js';
 import { synthesisBrief, hasStructuredSynthesis } from './synthesisBrief.js';
@@ -31,6 +32,8 @@ interface TranscriptEntry {
 }
 
 export interface ExportableDebateSession {
+  /** A snapshot of the debate before the first delete (t/2471). May be on a session passed in; every export strips it and prints none of it. */
+  restore_point?: unknown;
   id: string;
   title: string;
   created_at: string;
@@ -141,7 +144,8 @@ function entryTypeLabel(type: string): string {
 // Plain Text
 // ═══════════════════════════════════════════════════════════════════════════════
 
-export function debateToText(session: ExportableDebateSession, options?: DebateExportOptions): string {
+export function debateToText(input: ExportableDebateSession, options?: DebateExportOptions): string {
+  const session = stripRestorePoint(input);
   const opts = resolveOptions(options);
   const lines: string[] = [];
   const sep = '='.repeat(72);
@@ -227,7 +231,8 @@ export function debateToText(session: ExportableDebateSession, options?: DebateE
 // Markdown
 // ═══════════════════════════════════════════════════════════════════════════════
 
-export function debateToMarkdown(session: ExportableDebateSession, options?: DebateExportOptions): string {
+export function debateToMarkdown(input: ExportableDebateSession, options?: DebateExportOptions): string {
+  const session = stripRestorePoint(input);
   const opts = resolveOptions(options);
   const lines: string[] = [];
 
@@ -437,7 +442,7 @@ export async function debateToPackage(
   const slug = debateExportFilename(session.title, '').replace(/\.$/, '');
 
   // JSON — full session data
-  zip.file(`${slug}.json`, JSON.stringify(session, null, 2) + '\n');
+  zip.file(`${slug}.json`, JSON.stringify(stripRestorePoint(session), null, 2) + '\n'); // t/2471: the restore point carries deleted text and never leaves in an export
 
   // Markdown
   zip.file(`${slug}.md`, debateToMarkdown(session, options));

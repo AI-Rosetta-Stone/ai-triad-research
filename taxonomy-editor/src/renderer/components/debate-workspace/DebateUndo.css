@@ -1,0 +1,17 @@
+/* t/2472: the delete-undo toast and the notices after Undo and Restore original: a row of the bottom stack, above the composer or notice. Tokens only. */
+.debate-undo-slot { flex: 0 0 auto; }
+.debate-undo-slot:empty { display: none; }
+/* A row of the bottom stack: full width, left-aligned, wraps rather than clips; the stack grows by this row while it shows. */
+.debate-undo-toast {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); box-sizing: border-box; width: 100%;
+  padding: var(--sp-2) var(--sp-4); border-top: 1px solid var(--border-color);
+  background: var(--bg-secondary, var(--bg-primary)); color: var(--text-primary); font-size: var(--text-sm); text-align: left;
+}
+.debate-undo-toast-action {
+  min-height: 32px; padding: 0 var(--sp-2); border: 0; background: none; color: var(--focus-ring); font: inherit; font-weight: 700;
+  text-decoration: underline; cursor: pointer; border-radius: var(--radius-sm);
+}
+.debate-undo-toast-action:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+@media (max-width: 639px) {
+  .debate-undo-toast-action { min-height: 44px; min-width: 44px; }
+}

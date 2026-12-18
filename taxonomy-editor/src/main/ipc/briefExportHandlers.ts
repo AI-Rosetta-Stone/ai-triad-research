@@ -32,6 +32,7 @@ import type { DebateSession } from '../../../../lib/debate/types.js';
 import { ActionableError, errorMessage } from '../../../../lib/debate/errors.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { makeElectronAIAdapter } from '../electronAIAdapter.js';
+import { stripRestorePoint } from '../../../../lib/debate/restorePoint.js';
 import { loadDebateSession } from '../debateIO.js';
 import { trustedHandle } from './trustedHandle.js';
 
@@ -200,7 +201,7 @@ async function runJob(job: BriefJob, body: BriefExportRequestBody): Promise<void
     // Desktop has no entitlement gate — use the requested model directly (or the app default).
     const result = await runBriefPipeline(
       {
-        session,
+        session: stripRestorePoint(session), // t/2500: the restore point holds deleted text; the brief never reads or ships it
         preset: body.preset,
         skipNarration: body.options?.skipNarration === true,
         modelId: body.model || DEFAULT_MODEL,

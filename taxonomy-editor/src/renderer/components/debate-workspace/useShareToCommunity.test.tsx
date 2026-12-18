@@ -73,6 +73,18 @@ describe('useShareToCommunity (t/1316)', () => {
   });
 });
 
+describe('Share never submits the restore point (t/2473)', () => {
+  it('passes the debate without restore_point to submitItem', async () => {
+    submitItem.mockResolvedValue('s1');
+    const withPoint = { ...DEBATE, restore_point: { taken_at: 't', session: { secret: 'deleted text' } } };
+    const { result } = renderHook(() => useShareToCommunity(withPoint as never));
+    await act(async () => { await result.current.share(); });
+    const sent = submitItem.mock.calls[0][1] as Record<string, unknown>;
+    expect('restore_point' in sent).toBe(false);
+    expect(sent.id).toBe('d1');
+  });
+});
+
 describe('shareItemFor (t/2468)', () => {
   beforeEach(() => { tax.communityServerUrl = 'https://c'; });
 

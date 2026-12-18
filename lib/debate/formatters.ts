@@ -10,6 +10,7 @@ import type { DebateSession, SpeakerId, TranscriptEntry } from './types.js';
 import { debateRoleLabel } from './debateRoleLabel.js';
 import { POVER_INFO, normalizeVerdict } from './types.js';
 import { orderSynthesisLists } from './synthesisOrder.js';
+import { stripRestorePoint } from './restorePoint.js';
 import { synthesisBrief, hasStructuredSynthesis } from './synthesisBrief.js';
 import { factCheckExportView, factCheckSummaryText } from './factCheckExport.js';
 import {
@@ -66,7 +67,8 @@ function entryHeadingLabel(entry: { speaker: string; type: string }): string {
   return debateRoleLabel(entry)?.speaker ?? speakerLabel(entry.speaker);
 }
 
-export function formatDebateMarkdown(session: DebateSession): string {
+export function formatDebateMarkdown(input: DebateSession): string {
+  const session = stripRestorePoint(input); // t/2471: a restore point carries deleted text and is never exported
   const lines: string[] = [];
 
   // Header
