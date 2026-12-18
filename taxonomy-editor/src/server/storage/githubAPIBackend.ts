@@ -57,7 +57,7 @@ import { createPartialTreeRetry } from './partialTreeRetry.js';
 
 /** t/2173 PR6: the per-topic seams with today's defaults (GITHUB_BRANCH, the process-wide credential ladder). */
 function topicSeams(config: GitHubAPIBackendConfig): { baseBranch: string; credentials: () => Promise<SyncCredentials | null> } {
-  return { baseBranch: config.baseBranch ?? process.env.GITHUB_BRANCH ?? 'main', credentials: config.credentials ?? getCredentials };
+  return { baseBranch: config.baseBranch ?? process.env.GITHUB_BRANCH ?? 'main', credentials: config.credentials ?? (() => getCredentials()) };
 }
 
 export class GitHubAPIBackend implements StorageBackend {
