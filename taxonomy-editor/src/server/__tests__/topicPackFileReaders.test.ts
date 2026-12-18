@@ -5,15 +5,16 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const recorded = vi.hoisted(() => [] as Array<Record<string, unknown>>);
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: (r: Record<string, unknown>) => { recorded.push(r); } }) }));
-beforeEach(() => { recorded.length = 0; });
+beforeEach(() => { recorded.length = 0; clearDuplicateOfMemoForTests(); });
 import { createTopicContext } from '../../../../lib/topic/context.js';
 import { BUILTIN_AI_MANIFEST } from '../../../../lib/topic/builtinAi.js';
 import type { TopicManifest } from '../../../../lib/topic/schema.js';
 import { BASE_BRANCH_REF } from '../storage/baseBranchRef.js';
+import { clearDuplicateOfMemoForTests } from '../storage/sourceDuplicateOf.js';
 import type { TopicReadScope } from '../storage/topicPackReaders.js';
 import {
   readConflictsWithVersionFor, readConflictClustersWithVersionFor, readAggregatedCruxesWithVersionFor, readLineageCategoriesFor,
-  readPolicyRegistryFor, readLineageEnrichmentsFor, isDataAvailableFor, PACK_FIXED_PATHS, loadSyntheticCorpusFor, loadDictionaryFor, readSourceEvidenceIndexFor, readContainerMentionsFor, readOrganizationsFor, readOrganizationEdgesFor, readEntitiesFor,
+  readPolicyRegistryFor, readLineageEnrichmentsFor, isDataAvailableFor, PACK_FIXED_PATHS, loadSyntheticCorpusFor, loadDictionaryFor, resolveSourceDocumentFor, readSourceEvidenceIndexFor, readContainerMentionsFor, readOrganizationsFor, readOrganizationEdgesFor, readEntitiesFor,
 } from '../storage/topicPackFileReaders.js';
 
 const M = BUILTIN_AI_MANIFEST as TopicManifest;
@@ -116,12 +117,12 @@ describe('topic pack file readers (t/2172 PR4b-1)', () => {
   });
 
   it('the fixed paths are ONE exported table (a line each), and every read of a fixed file goes to exactly the path in the table', async () => {
-    expect(Object.keys(PACK_FIXED_PATHS).sort()).toEqual(['aggregatedCruxes', 'conflictClusters', 'conflicts', 'dictionaryColloquial', 'dictionaryStandardized', 'entities', 'entityMentions', 'lineageCategories', 'lineageEnrichments', 'organizationEdges', 'organizations', 'sourceEvidenceIndex', 'syntheticCorpus']);
+    expect(Object.keys(PACK_FIXED_PATHS).sort()).toEqual(['aggregatedCruxes', 'conflictClusters', 'conflicts', 'dictionaryColloquial', 'dictionaryStandardized', 'entities', 'entityMentions', 'lineageCategories', 'lineageEnrichments', 'organizationEdges', 'organizations', 'sourceEvidenceIndex', 'sourcesFolder', 'syntheticCorpus']);
     const be = backendOf(files(A, 'taxonomy/Origin', 'alpha'));
     const s: TopicReadScope = { backend: be, ctx: a };
     await readConflictsWithVersionFor(s); await readConflictClustersWithVersionFor(s); await readAggregatedCruxesWithVersionFor(s); await readLineageCategoriesFor(s); await readLineageEnrichmentsFor(s);
     await readOrganizationsFor(s); await readOrganizationEdgesFor(s); await readEntitiesFor(s); await readSourceEvidenceIndexFor(s); await readContainerMentionsFor(s, 'c1');
-    const expected = Object.values(PACK_FIXED_PATHS).filter((f) => !f.path.includes('{prefix}') && !f.path.startsWith('dictionary/')).map((f) => (f.under === 'taxonomy' ? `${A}/taxonomy/Origin/${f.path}` : `${A}/${f.path}`)).sort();
+    const expected = Object.values(PACK_FIXED_PATHS).filter((f) => !f.path.includes('{prefix}') && !f.path.startsWith('dictionary/') && f.path !== 'sources').map((f) => (f.under === 'taxonomy' ? `${A}/taxonomy/Origin/${f.path}` : `${A}/${f.path}`)).sort();
     expect(be.reads.map((r) => r.p).sort()).toEqual(expected);
   });
 
@@ -266,5 +267,37 @@ describe('the source-evidence index and the container mentions (t/2172 PR4b-3a)'
     const bad = (name: string): TopicReadScope => ({ backend: backendOf({ [`${A}/taxonomy/Origin/${name}`]: '{nope' }), ctx: a });
     await expect(readSourceEvidenceIndexFor(bad('source_evidence_index.json'))).rejects.toMatchObject({ code: 'pack_file_unreadable' });
     await expect(readContainerMentionsFor(bad('entity_mentions.json'), 'c1')).rejects.toMatchObject({ code: 'pack_file_unreadable' });
+  });
+});
+
+describe('resolveSourceDocumentFor (t/2172 PR4b-3b)', () => {
+  const S = `${A}/sources`;
+  const meta = (extra: object = {}) => JSON.stringify({ source_type: 'html', ...extra });
+  it('the markdown snapshot wins over a PDF; a PDF alone is a pdf with the route URL; neither is unavailable; every read is pinned to the base branch', async () => {
+    const be = backendOf({ [`${S}/d1/snapshot.md`]: 'Title body', [`${S}/d1/raw/x.pdf`]: 'pdf', [`${S}/d2/raw/Y.PDF`]: 'pdf' });
+    const s: TopicReadScope = { backend: be, ctx: a };
+    expect(await resolveSourceDocumentFor(s, 'd1')).toEqual({ available: true, type: 'markdown', content: 'Title body' });
+    expect(await resolveSourceDocumentFor(s, 'd2')).toEqual({ available: true, type: 'pdf', path: '/api/source-documents/d2/file' });
+    expect(await resolveSourceDocumentFor(s, 'd3')).toEqual({ available: false, type: null });
+    expect(be.reads.every((r) => r.opts?.ref === BASE_BRANCH_REF)).toBe(true);
+    expect(be.reads.every((r) => r.p.startsWith(`${S}/`))).toBe(true);
+  });
+  it('a copy resolves ONE hop to the canonical document and says so', async () => {
+    const be = backendOf({ [`${S}/copy/metadata.json`]: meta({ duplicate_of: 'canon' }), [`${S}/canon/metadata.json`]: meta(), [`${S}/canon/snapshot.md`]: 'canonical text' });
+    expect(await resolveSourceDocumentFor({ backend: be, ctx: a }, 'copy')).toEqual({ available: true, type: 'markdown', content: 'canonical text', duplicateOf: { requestedId: 'copy', canonicalId: 'canon' } });
+  });
+  it('two topics with the SAME document id never share the duplicate_of memo', async () => {
+    const withMark = backendOf({ [`${S}/doc1/metadata.json`]: meta({ duplicate_of: 'canon' }), [`${S}/canon/metadata.json`]: meta(), [`${S}/canon/snapshot.md`]: 'alpha canonical' });
+    const noMark = backendOf({ [`${B}/sources/doc1/metadata.json`]: meta(), [`${B}/sources/doc1/snapshot.md`]: 'beta own text' });
+    expect((await resolveSourceDocumentFor({ backend: withMark, ctx: a }, 'doc1')).duplicateOf).toBeDefined();
+    expect(await resolveSourceDocumentFor({ backend: noMark, ctx: b }, 'doc1')).toEqual({ available: true, type: 'markdown', content: 'beta own text' }); // not alpha's mark
+  });
+  it('an unsafe id is a 400; a missing raw folder is unavailable; a raw folder that cannot be listed is pack_file_unreadable', async () => {
+    const s: TopicReadScope = { backend: backendOf({}), ctx: a };
+    for (const id of ['../x', 'a/b', '..', '.', '']) await expect(resolveSourceDocumentFor(s, id), id).rejects.toMatchObject({ statusCode: 400 });
+    const enoent: TopicReadScope = { backend: { readFile: vi.fn(async () => null), listDirectory: vi.fn(async () => { throw Object.assign(new Error('x'), { code: 'ENOENT' }); }) }, ctx: a };
+    expect(await resolveSourceDocumentFor(enoent, 'd1')).toEqual({ available: false, type: null });
+    const eio: TopicReadScope = { backend: { readFile: vi.fn(async () => null), listDirectory: vi.fn(async () => { throw Object.assign(new Error('x'), { code: 'EIO' }); }) }, ctx: a };
+    await expect(resolveSourceDocumentFor(eio, 'd1')).rejects.toMatchObject({ code: 'pack_file_unreadable' });
   });
 });
