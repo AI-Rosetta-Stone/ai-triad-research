@@ -36,19 +36,21 @@ export function clearDuplicateOfMemoForTests(): void {
   metadataMemo.clear();
 }
 
-async function readMetadataMemoized(id: string, read: ReadSourceMetadata): Promise<string | null> {
+async function readMetadataMemoized(id: string, read: ReadSourceMetadata, namespace = ''): Promise<string | null> {
   const now = Date.now();
-  const hit = metadataMemo.get(id);
+  const key = namespace === '' ? id : `${namespace}\u0000${id}`; // a topic reads its OWN pack's metadata: the same id in another topic is another document (t/2172)
+  const hit = metadataMemo.get(key);
   if (hit && hit.expiresAt > now) return hit.raw;
   const raw = await read(id); // a throw is not memoized; it propagates as before
   if (metadataMemo.size >= METADATA_MAX_ENTRIES) metadataMemo.clear();
-  metadataMemo.set(id, { raw, expiresAt: now + METADATA_TTL_MS });
+  metadataMemo.set(key, { raw, expiresAt: now + METADATA_TTL_MS });
   return raw;
 }
 
-export async function followDuplicateOf(docId: string, readMetadata: ReadSourceMetadata): Promise<string | null> {
+/** `namespace` keys the in-process metadata memo per topic: the default topic passes none (as before); a topic passes its id, so two topics never see each other's memoized metadata for the same source id. */
+export async function followDuplicateOf(docId: string, readMetadata: ReadSourceMetadata, namespace = ''): Promise<string | null> {
   const readMark = async (id: string): Promise<{ present: boolean; mark: unknown }> => {
-    const raw = await readMetadataMemoized(id, readMetadata);
+    const raw = await readMetadataMemoized(id, readMetadata, namespace);
     if (raw === null) return { present: false, mark: null };
     try { return { present: true, mark: (JSON.parse(raw) as { duplicate_of?: unknown }).duplicate_of }; } catch (err) {
       log.server.warn({ docId: id, err: String(err) }, 'Source metadata unreadable while resolving duplicate_of; treating as no mark (t/1118)');
