@@ -35,17 +35,16 @@ Orca config lives in the overlay repo `.orca-git/`, so it stays private while th
 ## Working Rules
 
 - **Claim before you implement:** first check for a peer's claim, an open PR or a recent commit. Ticket → **In Progress** when you start, and **Done** when it merges.
-- **Refactoring is Refactorer's** (PI decision). Refactorer (`c6d57a8d-7f49-4f1a-a53f-6685e12ebee0`) and RefactorerComplex (`74fecdc3-2583-4d60-8a58-1fa7c5599cd7`, for complexity-budget refactors) do every behaviour-preserving refactor and edit the owner's files to do it; the owner reviews. Don't refactor beyond what your own change needs: file a ticket for Refactorer. See `docs/ownership-exceptions.md`.
-- **Times are local** (PI). Anything a person reads gives times in US Eastern, labelled `EST`/`EDT` (`2026-12-02 19:06 EST`). Machine fields (JSON, logs, code) stay UTC. Train closes are 01:00 and 13:00 EST.
-- **Find your PRs** with `node operations/devops/my-prs.mjs --agent <your collaborator id>`. Every PR's GitHub author is the one shared login, so `gh pr list --author @me` lists everyone's.
+- **Refactoring is Refactorer's** (PI decision). Refactorer (`c6d57a8d-7f49-4f1a-a53f-6685e12ebee0`) and RefactorerComplex (`74fecdc3-2583-4d60-8a58-1fa7c5599cd7`, for complexity-budget refactors) do every behaviour-preserving refactor and edit the owner's files to do it; the owner reviews. Don't refactor beyond what your own change needs: file a ticket for Refactorer. See `docs/ownership-exceptions.md`. Refactoring is low priority, as time allows (PI, 2026-12-18): feature work never waits on a refactor unless a gate blocks its own PR, and a refactor that conflicts with feature work yields.
+- **Times are local** (PI). Anything a person reads gives times in US Eastern, labelled `EST`/`EDT`. Machine fields (JSON, logs, code) stay UTC.
+- **Find your PRs** with `node operations/devops/my-prs.mjs --agent <your collaborator id>`. `gh pr list --author @me` lists everyone's (one shared login).
 - **Verify against the authoritative source:** `origin/main` (not the shared checkout), the cloud API (not the workflow YAML), and the failing arm of a gate. A file that *configures* Y is not evidence that Y happens.
 - **Errors:** use `New-ActionableError` / `ActionableError` (Goal / Problem / Location / Next Steps), never a bare `throw`. **Log every fallback with a `WARN`**. See `docs/error-handling.md`.
 - **Heavy runs:** full test suites, mutation runs and tsc run through `node operations/devops/heavy-lock.mjs run -- <command>` (one heavy run machine-wide; it waits and releases for you). Never hold `C:/tmp/c/locks/heavy-run` by hand. Single-file and related-file runs don't need it.
 - **Tokens:** keep pings short (name the ticket or comment instead of pasting it), reference entities (`t/KEY`) instead of inlining them, read files in ranges, pipe long output through head/tail/grep, quote test summaries not runs, and read CI via `gh run view --log-failed`.
 - **Waiting tickets:** name what a ticket waits on in a `Waits-on:` line (`pr#N merged`, `t/N done`, `D-N decided`, `at <EST time>`, `decision <collaborator>`); ticket-nudge checks it every 15 minutes and pings. Answer a decision with a comment starting `Decision:` or `Ruling:`. A free-text `WAITING:` title with no such line is nudged. See `docs/ticket-waits.md`.
 - **Landing closes tickets** (t/2349): a ticket named by a merged PR is set Done. A ticket that needs several PRs keeps a `Waits-on:` or `Done-when:` line (or an open child) until its last PR lands.
-- **Tickets:** read and write tickets through the `tix` app; use `tickets` only for what `tix` lacks (create, hover, a whole thread). `tix cheatsheet {app}` lists commands.
-- **Playbooks:** `/name` in these docs is the skill `interweave:name` (t/366).
+- **Tickets:** read and write tickets through the `tix` app; use `tickets` only for what `tix` lacks (create, hover, a whole thread).
 - **Browser checks:** every session has the `chrome-devtools` MCP server. Use it to verify UI and hosted behaviour instead of ad-hoc Playwright. For the desktop app, use `/electron-capture`, with the TL's go per session. Never point it at prod with a request that writes or spends without the TL's go.
 
 ## Situational Rules (read the doc first)
