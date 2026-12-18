@@ -35,6 +35,7 @@ vi.mock('../storage/fileIO.js', () => ({
 
 import { createRouter, type Handler } from '../httpKit.js';
 import { registerDebatesRoutes } from '../routes/debates.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 
 const STORED_IMAGE = { source: 'openverse', sha256: 'a'.repeat(64), blob_key: 'debate-d1.lead.jpg' };
 const FORGED_IMAGE = { source: 'openverse', sha256: 'f'.repeat(64), blob_key: 'debate-other.lead.png' };
@@ -119,7 +120,7 @@ const req = (url: string, method: string) => ({ url, method, headers: {}, socket
 const after = vi.fn();
 function handler(method: string, path: string): Handler {
   const routes: { method: string; path: string; handler: Handler }[] = [];
-  registerDebatesRoutes(createRouter(routes as never) as never, { leadImage: { after, inFlight: () => 0 } } as never);
+  registerDebatesRoutes(createRouter(routes as never) as never, { leadImage: { after, inFlight: () => 0 }, topic: { current: async () => BUILTIN_AI_CONTEXT } } as never);
   return routes.find(r => r.method === method && r.path === path)!.handler;
 }
 

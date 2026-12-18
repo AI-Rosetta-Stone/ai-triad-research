@@ -73,6 +73,7 @@ vi.mock('../routes/freePoolSearchBlock.js', () => {
 import { runWithUser, type UserContext } from '../security/userContext.js';
 import { createRouter } from '../httpKit.js';
 import { registerAiRoutes } from '../routes/ai.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 
 type CloseCb = () => void;
 function mockReq(headers: Record<string, string> = {}): http.IncomingMessage {
@@ -92,7 +93,7 @@ function mockRes() {
 }
 function handler() {
   const routes: Array<{ method: string; path: string; handler: (req: unknown, res: unknown, body: unknown) => unknown }> = [];
-  registerAiRoutes(createRouter(routes as never) as never, { emitToUser: (...a: unknown[]) => (S.emit as any)(...a) } as never);
+  registerAiRoutes(createRouter(routes as never) as never, { emitToUser: (...a: unknown[]) => (S.emit as any)(...a), topic: { current: async () => BUILTIN_AI_CONTEXT } } as never);
   return routes.find(r => r.method === 'POST' && r.path === '/api/ai/generate')!.handler;
 }
 function asUser<T>(fn: () => T): T {

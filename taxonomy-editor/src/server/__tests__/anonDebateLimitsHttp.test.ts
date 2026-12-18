@@ -32,6 +32,7 @@ import {
   _resetAnonDebateShapeCacheForTest,
 } from '../routes/anonDebateLimits.js';
 import type { DebateDelta } from '../../../../lib/debate/types/session.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 
 const DEPS: AuthGateDeps = { getAuthorizedUsers: () => null, isUserAuthorized: () => true };
 const ENV = ['AUTH_OPTIONAL', 'AUTH_DISABLED', 'FREE_TIER_GEMINI_KEY'];
@@ -57,22 +58,22 @@ async function dispatch(req: http.IncomingMessage, res: http.ServerResponse, url
   if (req.method === 'PUT' && urlPath === '/api/debates') {
     redactAnonDiagnosticKeys(body, 'PUT /api/debates');
     stripAnonEmbeddings(body, 'PUT /api/debates');
-    if (refuseAnonDebateSave(res, body)) return;
+    if (refuseAnonDebateSave(res, body, BUILTIN_AI_CONTEXT)) return;
     const mine = store.get(getStorageUserId()) ?? new Map<string, Record<string, unknown>>();
     store.set(getStorageUserId(), mine);
     mine.set(String(body.id), body);
-    invalidateAnonDebateShape(String(body.id));
+    invalidateAnonDebateShape(String(body.id), BUILTIN_AI_CONTEXT);
     return reached();
   }
   if (req.method === 'PATCH' && urlPath.startsWith('/api/debates/')) {
     redactAnonDiagnosticKeys(body, 'PATCH /api/debates/:id');
     stripAnonEmbeddings(body, 'PATCH /api/debates/:id');
     lastPatch = body;
-    if (anonDebateLimitsApply() && await refuseAnonDebatePatch(res, body as unknown as DebateDelta, loadOwn)) return;
+    if (anonDebateLimitsApply() && await refuseAnonDebatePatch(res, body as unknown as DebateDelta, loadOwn, BUILTIN_AI_CONTEXT)) return;
     return reached();
   }
   if (req.method === 'POST' && urlPath === '/api/ai/generate') {
-    if (anonDebateLimitsApply() && await refuseAnonDebateCall(res, typeof body.debateId === 'string' ? body.debateId : undefined, loadOwn)) return;
+    if (anonDebateLimitsApply() && await refuseAnonDebateCall(res, typeof body.debateId === 'string' ? body.debateId : undefined, loadOwn, BUILTIN_AI_CONTEXT)) return;
     return reached();
   }
   res.writeHead(404); res.end();

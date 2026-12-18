@@ -25,13 +25,15 @@ import { admitAnonDebateCall, admitAnonIpDebate } from '../storage/anonDebateCou
 import { getConfig } from '../runtimeConfig.js';
 import { applyDebateDelta } from '../../../../lib/debate/applyDebateDelta.js';
 import type { DebateDelta, DebateSession } from '../../../../lib/debate/types/session.js';
+import type { TopicContext } from '../../../../lib/topic/context.js';
+import { isCampKey } from '../topicCamps.js';
 
 /** The only protocol a Quick Take uses (NewDebateDialog PRESET_DEFAULTS.quick). */
 export const ANON_DEBATE_PROTOCOL = 'structured';
 /** Rounds per phase a Quick Take may ask for (confrontation / argumentation / concluding). */
 export const ANON_DEBATE_MAX_ROUNDS_PER_PHASE = 1;
-/** The AI debaters. The visitor may also take a seat ('user' in active_povers); their own entries are not AI turns. */
-const AI_DEBATERS: ReadonlySet<string> = new Set(['accelerationist', 'safetyist', 'skeptic']);
+// The AI debaters are the camps of the request's TOPIC (t/1969 S4), passed in, never a list here. The visitor may also take a
+// seat ('user' in active_povers); their own entries are not AI turns.
 /** Every transcript entry type the debate code writes (lib/debate/types/session.ts TranscriptEntry.type). */
 const KNOWN_ENTRY_TYPES: ReadonlySet<string> = new Set([
   'clarification', 'answer', 'opening', 'statement', 'question', 'concluding', 'probing', 'fact-check', 'reflection',
@@ -108,12 +110,12 @@ function roundsViolation(session: Record<string, unknown>): AnonDebateViolation 
 
 /** The AI debaters named in active_povers, or null when the list is malformed, repeats a seat, names an unknown
  *  speaker, or has no AI debater at all. */
-function debatersOf(session: Record<string, unknown>): string[] | null {
+function debatersOf(session: Record<string, unknown>, topic: TopicContext): string[] | null {
   const povers = session.active_povers;
   if (!Array.isArray(povers) || povers.length === 0) return null;
   const seen = new Set<string>();
   for (const p of povers) {
-    if (typeof p !== 'string' || !(AI_DEBATERS.has(p) || p === 'user') || seen.has(p)) return null;
+    if (typeof p !== 'string' || !(isCampKey(topic, p) || p === 'user') || seen.has(p)) return null;
     seen.add(p);
   }
   seen.delete('user');
@@ -140,14 +142,14 @@ function transcriptViolation(session: Record<string, unknown>, debaters: string[
 }
 
 /** Check A, pure: why `session` is not a Quick Take an anonymous visitor may save or continue, or null when it is. */
-export function anonDebateShapeViolation(session: unknown): AnonDebateViolation | null {
+export function anonDebateShapeViolation(session: unknown, topic: TopicContext): AnonDebateViolation | null {
   if (!session || typeof session !== 'object') return kind('not_object');
   const s = session as Record<string, unknown>;
   if (s.protocol_id !== ANON_DEBATE_PROTOCOL) return kind('protocol');
   // Security p/93#142: the Talmudic and Socratic moderators are a moderator MODE, not a protocol, so a client could pair
   // protocol 'structured' with moderator_mode 'talmudic'. The renderer writes 'standard' (debateEngine.ts:974) or nothing.
   if (s.moderator_mode !== undefined && s.moderator_mode !== 'standard') return kind('moderator_mode');
-  const debaters = debatersOf(s);
+  const debaters = debatersOf(s, topic);
   if (!debaters) return kind('debaters');
   return roundsViolation(s) ?? transcriptViolation(s, debaters);
 }
@@ -221,11 +223,11 @@ const NEGATIVE_TTL_MS = 2_000;
 const MAX_CACHE_ENTRIES = 5_000;
 const shapeCache = new Map<string, CacheEntry>();
 
-function cacheKey(debateId: string): string { return `${getStorageUserId()}\u0000${debateId}`; }
+function cacheKey(debateId: string, topicId: string): string { return `${getStorageUserId()}\u0000${topicId}\u0000${debateId}`; }
 
 /** Drop the caller's cached verdict for `debateId`. Call after every PUT, PATCH and DELETE of it. */
-export function invalidateAnonDebateShape(debateId: string | undefined): void {
-  if (debateId) shapeCache.delete(cacheKey(debateId));
+export function invalidateAnonDebateShape(debateId: string | undefined, topic: TopicContext): void {
+  if (debateId) shapeCache.delete(cacheKey(debateId, topic.id));
 }
 
 /** Test seam. */
@@ -243,10 +245,10 @@ const UNSAVED: AnonDebateViolation = { code: 'anon_debate_unsaved', detail: 'no_
 export type LoadOwnDebate = (debateId: string) => Promise<unknown>;
 
 /** Check A on a full save (PUT /api/debates). True when the response was written; nothing may be stored then. */
-export function refuseAnonDebateSave(res: ServerResponse, session: unknown): boolean {
+export function refuseAnonDebateSave(res: ServerResponse, session: unknown, topic: TopicContext): boolean {
   if (!isHostedAnonymousRequest()) return false;
   if (refuseUnkeyedAnonDebate(res, 'PUT /api/debates')) return true;
-  const v = anonDebateShapeViolation(session) ?? saveSizeViolation(session);
+  const v = anonDebateShapeViolation(session, topic) ?? saveSizeViolation(session);
   return v ? refuseAnonLimit(res, 'PUT /api/debates', v) : false;
 }
 
@@ -273,7 +275,7 @@ function isTitleOnlyDelta(delta: DebateDelta): boolean {
 /** Check A on a delta save (PATCH /api/debates/:id): the check runs on the server's own merge of the caller's stored
  *  session and the delta, before the write. A missing session or a stale base version is left to the storage layer,
  *  which answers 409 version_conflict as before. True when the response was written. */
-export async function refuseAnonDebatePatch(res: ServerResponse, delta: DebateDelta, loadOwn: LoadOwnDebate): Promise<boolean> {
+export async function refuseAnonDebatePatch(res: ServerResponse, delta: DebateDelta, loadOwn: LoadOwnDebate, topic: TopicContext): Promise<boolean> {
   if (!isHostedAnonymousRequest()) return false;
   const route = 'PATCH /api/debates/:id';
   if (refuseUnkeyedAnonDebate(res, route)) return true;
@@ -282,7 +284,7 @@ export async function refuseAnonDebatePatch(res: ServerResponse, delta: DebateDe
   if ((existing._saveVersion ?? 0) !== delta.baseVersion) return false;
   if (isTitleOnlyDelta(delta)) return false;
   const merged = applyDebateDelta(existing, delta);
-  const v = anonDebateShapeViolation(merged) ?? saveSizeViolation(merged);
+  const v = anonDebateShapeViolation(merged, topic) ?? saveSizeViolation(merged);
   return v ? refuseAnonLimit(res, route, v) : false;
 }
 
@@ -310,8 +312,8 @@ async function loadOwnWithRecheck(debateId: string, loadOwn: LoadOwnDebate, rout
 
 /** The shape verdict for a debate AI call: the caller's OWN saved session checked by check A, with the short-lived cache keyed
  *  by storage id + debate id. A missing session, an unsafe id or a storage failure all read as 'unsaved' (fail closed). */
-async function callShapeVerdict(debateId: string, loadOwn: LoadOwnDebate, now: number, route: string): Promise<ShapeVerdict> {
-  const key = cacheKey(debateId);
+async function callShapeVerdict(debateId: string, loadOwn: LoadOwnDebate, now: number, route: string, topic: TopicContext): Promise<ShapeVerdict> {
+  const key = cacheKey(debateId, topic.id);
   const cached = shapeCache.get(key);
   if (cached && cached.expiresAt > now) return cached.verdict;
   let own: unknown = null;
@@ -325,7 +327,7 @@ async function callShapeVerdict(debateId: string, loadOwn: LoadOwnDebate, now: n
       error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
     });
   }
-  const verdict = own ? anonDebateShapeViolation(own) : UNSAVED;
+  const verdict = own ? anonDebateShapeViolation(own, topic) : UNSAVED;
   remember(key, verdict, now);
   return verdict;
 }
@@ -361,11 +363,11 @@ async function refuseOverCounter(res: ServerResponse, route: string, debateId: s
 
 /** Checks B1 and B on a debate AI call (POST /api/ai/generate with a debateId). True when the response was written;
  *  nothing may be reserved, counted or sent then. */
-export async function refuseAnonDebateCall(res: ServerResponse, debateId: string | undefined, loadOwn: LoadOwnDebate, now: number = Date.now(), ipKey?: string): Promise<boolean> {
+export async function refuseAnonDebateCall(res: ServerResponse, debateId: string | undefined, loadOwn: LoadOwnDebate, topic: TopicContext, now: number = Date.now(), ipKey?: string): Promise<boolean> {
   if (!debateId || !isHostedAnonymousRequest()) return false;
   const route = 'POST /api/ai/generate';
   if (refuseUnkeyedAnonDebate(res, route)) return true;
-  const verdict = await callShapeVerdict(debateId, loadOwn, now, route);
+  const verdict = await callShapeVerdict(debateId, loadOwn, now, route, topic);
   if (verdict) return refuseAnonLimit(res, route, verdict);
   // The counter runs AFTER the flag, B1, ownership and shape checks, so a call refused earlier creates no record.
   return refuseOverCounter(res, route, debateId, ipKey);

@@ -16,6 +16,7 @@ vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: 
 
 import { runWithUser } from '../security/userContext.js';
 import { stripAnonEmbeddings, anonDebateShapeViolation } from '../routes/anonDebateLimits.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 
 const vec = (n = 384) => Array.from({ length: n }, (_, i) => i / n);
 const node = (id: string) => ({
@@ -76,6 +77,6 @@ describe('t/1018: anonymous saves carry no node embeddings', () => {
   it('a stripped Quick Take still passes the shape check (the strip cannot make a save refusable)', () => {
     const s = session();
     as(ANON, () => stripAnonEmbeddings(s, 'PUT /api/debates'));
-    expect(anonDebateShapeViolation({ ...s, adaptive_staging: { enabled: true, step_mode: false, phase_bounds_override: { maxConfrontationRounds: 1, maxArgumentationRounds: 1, maxConcludingRounds: 1 } } })).toBeNull();
+    expect(anonDebateShapeViolation({ ...s, adaptive_staging: { enabled: true, step_mode: false, phase_bounds_override: { maxConfrontationRounds: 1, maxArgumentationRounds: 1, maxConcludingRounds: 1 } } }, BUILTIN_AI_CONTEXT)).toBeNull();
   });
 });

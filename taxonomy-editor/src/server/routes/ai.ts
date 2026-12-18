@@ -16,6 +16,7 @@
 import http from 'http';
 import type { Router } from '../httpKit.js';
 import type { ServerCtx } from './context.js';
+import type { TopicContext } from '../../../../lib/topic/context.js';
 import { json, error, param, limiterKeyIp, withEndpointTimeout } from '../httpKit.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { callerTierIdentity, missingApiKeyError, expiredAuthCookies } from '../security/accessControl.js';
@@ -744,6 +745,8 @@ interface GenerateInput { prompt: string; model: string | undefined; timeout: nu
 interface GenerateDeps {
   applyGeminiAllowlistFallback: (backend: AIBackend, explicitKey: string | string[] | undefined, effectiveModel: string | undefined) => Promise<string | string[] | undefined>;
   recordGenerateRequest: (backend: AIBackend, effectiveModel: string | undefined, prompt: string, tier: ResolvedTier, debateId: string | undefined) => string;
+  /** The request's topic: the debaters an anonymous Quick Take may name are its camps (t/1969 S4). */
+  topic: () => Promise<TopicContext>;
 }
 
 /** POST /api/ai/generate: stamp the client's debateId onto the request context (t/966), cut to 64 characters. */
@@ -755,7 +758,7 @@ function stampRequestDebateId(debateId: unknown): void {
 }
 
 /** POST /api/ai/generate: the access gates (backend allowlist, rate limits, anonymous debate rules). Null after writing a refusal. */
-async function admitGenerateAccess(req: http.IncomingMessage, res: http.ServerResponse, input: GenerateInput): Promise<ReturnType<typeof resolveGenerationContext> | null> {
+async function admitGenerateAccess(req: http.IncomingMessage, res: http.ServerResponse, input: GenerateInput, deps: GenerateDeps): Promise<ReturnType<typeof resolveGenerationContext> | null> {
   const { model, clientKey, search, debateId } = input;
   // Free-tier cost is bounded by tokensPerDay + per-IP rate limits; the redundant
   // per-prompt char cap was removed in t/812 (broke long debate prompts).
@@ -768,7 +771,7 @@ async function admitGenerateAccess(req: http.IncomingMessage, res: http.ServerRe
   if (enforceGenerateAccess(res, rateTier, backend, debateId, isFree, limitKey, search)) return null;
   // t/723: a hosted anonymous debate call must belong to the caller's own saved Quick Take (401 on the shared
   // '_local' arm, else 403 anon_limit), after the flag and rate limits and before any key, reserve or provider call.
-  if (anonDebateLimitsApply() && await refuseAnonDebateCall(res, typeof debateId === 'string' ? debateId : undefined, (id) => fileIO.loadDebateSession(id), Date.now(), limiterKeyIp(req))) return null;
+  if (anonDebateLimitsApply() && await refuseAnonDebateCall(res, typeof debateId === 'string' ? debateId : undefined, (id) => fileIO.loadDebateSession(id), await deps.topic(), Date.now(), limiterKeyIp(req))) return null;
   return generation;
 }
 
@@ -809,7 +812,7 @@ async function reserveGenerateDailyBudget(res: http.ServerResponse, generation: 
 /** POST /api/ai/generate: all the gates, in order, and then the request record. The resolved call, or null after a refusal was written. */
 async function admitGenerateCall(req: http.IncomingMessage, res: http.ServerResponse, input: GenerateInput, run: GenerateRun, deps: GenerateDeps): Promise<GenerateCall | null> {
   const { prompt, timeout, debateId, maxTokens } = input;
-  const generation = await admitGenerateAccess(req, res, input);
+  const generation = await admitGenerateAccess(req, res, input, deps);
   if (!generation) return null;
   const keyed = await admitGenerateKey(req, res, input, generation, run, deps);
   if (!keyed) return null;
@@ -984,7 +987,7 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
     const run = newGenerateRun();
     res.on('close', () => { if (shouldAbortOnClientClose(run.finished, res.writableEnded)) abort.abort(); });
     try {
-      const call = await admitGenerateCall(req, res, { prompt, model, timeout, clientKey, search: search === true, debateId, maxTokens }, run, { applyGeminiAllowlistFallback, recordGenerateRequest });
+      const call = await admitGenerateCall(req, res, { prompt, model, timeout, clientKey, search: search === true, debateId, maxTokens }, run, { applyGeminiAllowlistFallback, recordGenerateRequest, topic: () => ctx.topic.current() });
       if (!call) return;
       if (search) await generateSearchResponse(res, call, run, t0);
       else await generateChatResponse(res, call, run, t0, { onRetry: (p) => ctx.emitToUser(userId, 'generate-text-progress', p), signal: abort.signal /* t/2510: client disconnect → abort the provider fetch */ });

@@ -29,6 +29,7 @@ vi.mock('../storage/fileIO.js', () => ({
 vi.mock('../ai/aiBackends.js', () => ({}));
 
 import { registerDebatesRoutes } from '../routes/debates.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 
 type Handler = (req: IncomingMessage, res: ServerResponse, body: unknown) => Promise<void> | void;
 
@@ -60,7 +61,7 @@ describe('PATCH /api/debates/:id delta save (t/1636)', () => {
   beforeEach(() => {
     applyResolvers.length = 0; applyRejecters.length = 0;
     const { router, handlers } = makeRouter();
-    registerDebatesRoutes(router as never, { leadImage: { after: () => undefined, inFlight: () => 0 } } as never); // t/2279: the ctx carries the lead image trigger
+    registerDebatesRoutes(router as never, { leadImage: { after: () => undefined, inFlight: () => 0 }, topic: { current: async () => BUILTIN_AI_CONTEXT } } as never); // t/2279: the ctx carries the lead image trigger
     patch = handlers['PATCH /api/debates/:id'];
   });
 

@@ -72,6 +72,7 @@ vi.mock('../storage/fileIO.js', async () => {
 });
 
 import { registerAiRoutes } from '../routes/ai.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 import { registerDebatesRoutes } from '../routes/debates.js';
 import { runWithUser } from '../security/userContext.js';
 import { setAnonDebateCounterStore, setAnonDebateIpCounterStore } from '../storage/anonDebateCounter.js';
@@ -82,7 +83,7 @@ type Handler = (req: IncomingMessage, res: ServerResponse, body?: unknown) => Pr
 const handlers: Record<string, Handler> = {};
 const reg = (m: string) => (p: string, fn: Handler) => { handlers[`${m} ${p}`] = fn; };
 const router = { get: reg('GET'), post: reg('POST'), put: reg('PUT'), patch: reg('PATCH'), del: reg('DELETE') } as never;
-const ctx = { emitToUser: vi.fn(), broadcastEvent: vi.fn(), getGithubBackend: () => null, getSessionManager: () => null, leadImage: { after: () => undefined, inFlight: () => 0 } } as never;
+const ctx = { emitToUser: vi.fn(), broadcastEvent: vi.fn(), getGithubBackend: () => null, getSessionManager: () => null, leadImage: { after: () => undefined, inFlight: () => 0 }, topic: { current: async () => BUILTIN_AI_CONTEXT } } as never;
 registerAiRoutes(router, ctx);
 registerDebatesRoutes(router, ctx);
 const generate = handlers['POST /api/ai/generate'];
