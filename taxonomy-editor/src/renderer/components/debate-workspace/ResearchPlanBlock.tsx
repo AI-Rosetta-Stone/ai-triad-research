@@ -15,10 +15,8 @@ export const PLAN_NOTICE = "This plan quotes this debate. If you paste it into G
 export const COPY_FAILED = 'Copy failed. Select the text below and copy it yourself.';
 export const openFailedLine = (site: string): string => `Copied. Couldn't open ${site}; open it yourself and paste.`;
 export const copiedLine = (site: string | null): string => (site
-  ? `Copied. ${site} opened in a new tab: paste it into the message box and send it yourself.`
+  ? `Copied. If ${site} didn't open, use the link.`
   : 'Copied. Paste it into the message box and send it yourself.');
-
-export const IF_NOT_OPENED = 'If it did not open:';
 
 /** The link under the status line: the browser may block a new tab, and the app cannot tell, so the person always has the site's address (a real link, which sends no referrer). */
 function fallbackLink(site: { name: string; url: string }, lead: string) {
@@ -86,7 +84,7 @@ export function ResearchPlanBlock({ id, text }: { id: string; text: string }) {
         <button type="button" className="btn btn-ghost btn-xs" aria-describedby={noticeId} disabled={pending} onClick={() => { void run({ name: 'Claude', url: CLAUDE_URL }); }}>Copy and open Claude <span aria-hidden="true">{'↗'}</span></button>
       </div>
       <div role="status" aria-live="polite" className="rpl-status">
-        {status.kind === 'copied' && <>{copiedLine(status.site?.name ?? null)}{status.site && <> {fallbackLink(status.site, IF_NOT_OPENED)}</>}</>}
+        {status.kind === 'copied' && <>{copiedLine(status.site?.name ?? null)}{status.site && <> {fallbackLink(status.site, '')}</>}</>}
         {status.kind === 'failed' && COPY_FAILED}
         {status.kind === 'open-failed' && <>{openFailedLine(status.site)} {fallbackLink({ name: status.site, url: status.url }, '')}</>}
       </div>

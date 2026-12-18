@@ -18,7 +18,7 @@ vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ recor
 
 import { SynthesisPanelView } from './SynthesisPanel';
 import { researchPlansOf, GEMINI_URL, CLAUDE_URL } from './researchPlan';
-import { PLAN_NOTICE, COPY_FAILED, copiedLine, openFailedLine, IF_NOT_OPENED } from './ResearchPlanBlock';
+import { PLAN_NOTICE, COPY_FAILED, copiedLine, openFailedLine } from './ResearchPlanBlock';
 
 const CAMPS = ['accelerationist', 'safetyist', 'skeptic'];
 const crux = (over: Partial<SynthesisCrux> = {}): SynthesisCrux => ({
@@ -102,7 +102,6 @@ describe('the Research plan button on a crux', () => {
     const link = within(screen.getByRole('status')).getByRole('link', { name: new RegExp(`Open ${name}`) });
     expect(link.getAttribute('href')).toBe(url);
     expect(link.getAttribute('rel')).toBe('noopener noreferrer');
-    expect(screen.getByRole('status')).toHaveTextContent(IF_NOT_OPENED);
   });
 
   it('a blocked clipboard opens no tab, shows the plan in a read-only selected text area with the failure line, and keeps two plain open links', async () => {
