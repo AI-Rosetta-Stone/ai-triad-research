@@ -170,8 +170,8 @@ function CampChip({ camp }: { camp: CampRef }) {
   );
 }
 
-/** First 3 items, then a button. */
-function Capped<T>({ items, render, listClass, showAll, showMore, tag = 'ul', onShowFewer }: {
+/** First `cap` (3) items, then a button. */
+function Capped<T>({ items, render, listClass, showAll, showMore, tag = 'ul', onShowFewer, cap = 3 }: {
   items: T[];
   render: (item: T, i: number) => React.ReactNode;
   listClass: string;
@@ -179,7 +179,9 @@ function Capped<T>({ items, render, listClass, showAll, showMore, tag = 'ul', on
   showAll?: (total: number) => string;
   /** Button text when collapsed: "Show N more cruxes" (gets the hidden count). */
   showMore?: (hidden: number) => string;
-  tag?: 'ul' | 'div';
+  tag?: 'ul' | 'ol' | 'div';
+  /** How many items show before the button (t/2598: Strongest arguments shows 2 per camp). */
+  cap?: number;
   /** Called when "Show fewer" is pressed (a parent may reset its own per-row state). */
   onShowFewer?: () => void;
 }) {
@@ -187,8 +189,8 @@ function Capped<T>({ items, render, listClass, showAll, showMore, tag = 'ul', on
   const findOpen = useFindOpen();
   const open = picked || findOpen;
   const listId = useId();
-  const hidden = items.length - 3;
-  const shown = open || hidden <= 0 ? items : items.slice(0, 3);
+  const hidden = items.length - cap;
+  const shown = open || hidden <= 0 ? items : items.slice(0, cap);
   const Tag = tag;
   return (
     <>
@@ -602,21 +604,25 @@ function NoStrongestNote({ camps }: { camps: { camp: { label: string }; items: u
   );
 }
 
+/** t/2598 (spec s6): each argument is its text and one meta line (the non-zero relations, Show in transcript, and in Advanced What this drew on); a camp shows its first 2, then Show N more. */
 function ArgumentList({ c }: { c: StrongestArgumentsCamp }) {
   return (
-    <ol className="syn-arg-list">
-      {c.items.map(a => {
+    <Capped
+      items={c.items} tag="ol" listClass="syn-arg-list" cap={2}
+      render={a => {
         const line = argumentLine(a);
         return (
           <li key={a.id} className="syn-arg">
             <p><Hl k={`arg.${c.camp.id}.${a.id}`} text={a.text} /></p>
-            {line && <p className="syn-arg-meta">{line}</p>}
-            <TranscriptLink entryId={a.sourceEntryId} text={a.text} />
-            <DrewOnLink entryId={a.sourceEntryId} camp={c.camp.label} />
+            <p className="syn-arg-meta">
+              {line && <span className="syn-arg-meta-text">{line}</span>}
+              <TranscriptLink entryId={a.sourceEntryId} text={a.text} />
+              <DrewOnLink entryId={a.sourceEntryId} camp={c.camp.label} />
+            </p>
           </li>
         );
-      })}
-    </ol>
+      }}
+    />
   );
 }
 

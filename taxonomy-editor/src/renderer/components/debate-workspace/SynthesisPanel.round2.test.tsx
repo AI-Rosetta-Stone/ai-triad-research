@@ -113,6 +113,27 @@ describe('Strongest arguments (spec 13.3, t/825)', () => {
     expect(screen.getByText('Engages 2 other arguments')).toBeTruthy(); // S2 is only a source
   });
 
+  it('t/2598: Show in transcript sits inside the one meta line, after the relations; with no relations the line is just the link', () => {
+    withNetwork({ nodes, edges });
+    const meta = [...document.querySelectorAll('.syn-arg-meta')];
+    expect(meta).toHaveLength(1); // A1, the only Accelerationist argument
+    expect(meta[0].querySelector('.syn-arg-meta-text')?.textContent).toBe('Supported by 1 · Challenged by 1');
+    expect(meta[0].querySelector('a.syn-arg-link')?.textContent).toBe('Show in transcript');
+    expect(document.querySelectorAll('.syn-arg > a')).toHaveLength(0); // nothing outside the line
+  });
+
+  it('t/2598: a camp shows its first 2 arguments, then Show 1 more; Show fewer folds back', () => {
+    const many = [0, 1, 2].map(i => ({ id: `B${i}`, text: `Safetyist argument ${i}`, speaker: 'safetyist', source_entry_id: `eb${i}`, computed_strength: 0.9 - i / 10 }));
+    withNetwork({ nodes: [...many, nodes[0]], edges: [{ source: 'B0', target: 'A1', type: 'attacks' }, { source: 'B1', target: 'B2', type: 'supports' }, { source: 'B2', target: 'B0', type: 'supports' }] });
+    fireEvent.click(campTab(/^Safetyist/));
+    const panel = screen.getByRole('tabpanel', { name: /^Safetyist/ });
+    expect(within(panel).getAllByRole('listitem')).toHaveLength(2);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Show 1 more' }));
+    expect(within(panel).getAllByRole('listitem')).toHaveLength(3);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Show fewer' }));
+    expect(within(panel).getAllByRole('listitem')).toHaveLength(2);
+  });
+
   it('Show in transcript scrolls to the source statement and its link names the claim', () => {
     withNetwork({ nodes, edges });
     const target = document.createElement('div');
