@@ -51,4 +51,24 @@ describe('topic pack readers (t/2172 PR4)', () => {
     expect(await readTaxonomyFileFor(sb, 'situations')).toEqual({ sit: 'fallback' });
     await expect(readTaxonomyFileFor(sa, 'situations')).rejects.toMatchObject({ code: 'TAXONOMY_FILE_NOT_FOUND' });
   });
+
+  it('situations fallback: the manifest file wins when it exists, even if the fallback exists too; when neither exists the manifest path is the 404', async () => {
+    const both = backendOf({ [`${rootB}/taxonomy/data/situations.json`]: '{"sit":"primary"}', [`${rootB}/taxonomy/data/cross-cutting.json`]: '{"sit":"fallback"}' });
+    expect(await readTaxonomyFileFor({ backend: both, ctx: b }, 'situations')).toEqual({ sit: 'primary' });
+    const neither = backendOf({});
+    await expect(readTaxonomyFileFor({ backend: neither, ctx: b }, 'situations')).rejects.toMatchObject({ code: 'TAXONOMY_FILE_NOT_FOUND', problem: expect.stringContaining('situations.json') });
+  });
+
+  it('situations with a backend that cannot answer fileExists reads the manifest path', async () => {
+    const reads: string[] = [];
+    const bare = { readFile: vi.fn(async (p: string) => { reads.push(p); return '{"sit":"x"}'; }) };
+    expect(await readTaxonomyFileFor({ backend: bare, ctx: b }, 'situations')).toEqual({ sit: 'x' });
+    expect(reads).toEqual([`${rootB}/taxonomy/data/situations.json`]);
+  });
+
+  it('a backend with no readFileWithVersion still reads the edges file, with the empty version (never stale)', async () => {
+    const bare = { readFile: vi.fn(async (p: string) => (p === `${rootA}/taxonomy/Origin/edges.json` ? '{"edges":[1]}' : null)) };
+    expect(await readEdgesFileWithVersionFor({ backend: bare, ctx: a })).toEqual({ data: { edges: [1] }, version: '' });
+    expect(await readEdgesFileWithVersionFor({ backend: { readFile: vi.fn(async () => null) }, ctx: a })).toBeNull();
+  });
 });
