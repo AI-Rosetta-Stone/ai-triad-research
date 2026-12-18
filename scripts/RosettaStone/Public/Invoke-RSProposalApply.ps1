@@ -73,25 +73,9 @@ function Invoke-RSProposalApply {
     $Manifest = (Get-RSTopicContextFact -TopicContext $TopicContext -Command 'Invoke-RSProposalApply').Manifest
     $TopicId = $TopicContext.TopicId
 
-    # Criterion 6: the proposal's camp is one of the context's camp keys, or its situations bucket, before any handler runs.
-    $CampKeys = @(@($Manifest['camps']) | ForEach-Object { [string]$_['key'] })
-    $Buckets = @($CampKeys) + @(if ($Manifest.Contains('situations') -and $Manifest['situations']) { 'situations' })
-    if ($Proposal.pov -notin $Buckets) {
-        throw (New-RSActionableError -Goal "Apply a $($Proposal.action) proposal to topic '$TopicId'" `
-            -Problem "The proposal's camp '$($Proposal.pov)' is not one of this topic's camps ($($Buckets -join ', '))." `
-            -Location 'Invoke-RSProposalApply' `
-            -NextSteps @("Set the proposal's pov to one of: $($Buckets -join ', ')", 'Or apply it with the context of the topic it was made for'))
-    }
+    Assert-RSProposalApplyInputs -Manifest $Manifest -Proposal $Proposal -TopicId $TopicId -NewSituationNode $NewSituationNode
 
     $IsCrossCutting = $Proposal.pov -eq 'situations'
-
-    # PA t/2541#17 item 1: a situations NEW with no situation-node callback is refused before any handler touches the document.
-    if ($IsCrossCutting -and $Proposal.action -eq 'NEW' -and -not $NewSituationNode) {
-        throw (New-RSActionableError -Goal "Apply a NEW proposal to topic '$TopicId''s situations" `
-            -Problem 'A situations NEW needs its node from the -NewSituationNode callback, and none was given.' `
-            -Location 'Invoke-RSProposalApply' `
-            -NextSteps @('Pass -NewSituationNode: a scriptblock that takes -Id, -Label, -Description and -TopicContext and returns the new situation node'))
-    }
 
     # t/3971 (CL t/3955#5): pov_tags carry-forward rule for MERGE/SPLIT/DEPTH_EXPAND, validated
     # as one batch against the registry before anything is written. Situations never carry
@@ -118,8 +102,7 @@ function Invoke-RSProposalApply {
     }
 
     $Raw = $Document
-    $Before = [ordered]@{}
-    foreach ($Node in @($Raw.nodes)) { $Before[[string]$Node.id] = [string]$(if ($Node.PSObject.Properties['label']) { $Node.label }) }
+    $Before = Get-RSNodeLabelMap -Raw $Raw
 
     # What the handlers share for one apply: the context, the instant, the callbacks, and whether the aphorism skip has warned yet.
     $Run = @{
@@ -136,23 +119,9 @@ function Invoke-RSProposalApply {
         return (New-RSProposalApplyRefusal -TopicId $TopicId -Message $ActionResult.Error)
     }
 
-    # t/3971: validate every pov_tags change this apply is about to make (MERGE's union,
-    # SPLIT/DEPTH_EXPAND's inheritance) in ONE call to the registry gate, BEFORE the write
-    # below. An invalid carry-forward refuses the whole apply — nothing is written.
-    # (The write is the caller's, after this returns; the gate is the -ValidatePovTags callback, and with none the apply is refused.)
-    if ($TagValidationEntries.Count -gt 0) {
-        if (-not $ValidatePovTags) {
-            throw (New-RSActionableError -Goal "Apply a $($Proposal.action) proposal to '$($Proposal.pov)'" `
-                -Problem "The proposal carries pov_tags forward ($($TagValidationEntries.Count) node(s)), and no -ValidatePovTags callback was given to check them." `
-                -Location 'Invoke-RSProposalApply' `
-                -NextSteps @('Pass -ValidatePovTags: a scriptblock that takes -Entries, -Goal, -CampKey and -TopicContext and throws when a tag is not valid'))
-        }
-        try {
-            $null = & $ValidatePovTags -Entries $TagValidationEntries.ToArray() `
-                -Goal "Validate pov_tags carried forward by $($Proposal.action) on '$($Proposal.pov)'" -CampKey $Run.CampKey -TopicContext $TopicContext
-        } catch {
-            return (New-RSProposalApplyRefusal -TopicId $TopicId -Message $_.Exception.Message)
-        }
+    $TagRefusal = Invoke-RSPovTagsValidationStep -TagValidationEntries $TagValidationEntries -Proposal $Proposal -ValidatePovTags $ValidatePovTags -Run $Run
+    if ($null -ne $TagRefusal) {
+        return (New-RSProposalApplyRefusal -TopicId $TopicId -Message $TagRefusal)
     }
 
     $Raw.last_modified = $Now.ToString('yyyy-MM-dd')
@@ -160,19 +129,11 @@ function Invoke-RSProposalApply {
     # t/4035: MERGE deletes nodes, and their graph_attributes.policy_actions with them. The MERGE
     # handler surfaces the ids to recount; every other action returns empty.
     # Criterion 4 (t/2541#3): none are returned when the context's policy module is off.
-    $PolicyOn = -not ($Manifest.Contains('modules') -and $Manifest['modules'] -is [System.Collections.IDictionary] -and
-        $Manifest['modules'].Contains('policyActions') -and $Manifest['modules']['policyActions'] -is [System.Collections.IDictionary] -and
-        $Manifest['modules']['policyActions'].Contains('enabled') -and $Manifest['modules']['policyActions']['enabled'] -eq $false)
+    $PolicyOn = Test-RSPolicyModuleOn -Manifest $Manifest
     $PolicyRecountNodeIds = if ($PolicyOn) { @($ActionResult.PolicyRecountNodeIds) } else { @() }
     $PolicyPriorIds       = if ($PolicyOn) { @($ActionResult.PolicyPriorIds) } else { @() }
 
-    $After = [ordered]@{}
-    foreach ($Node in @($Raw.nodes)) { $After[[string]$Node.id] = [string]$(if ($Node.PSObject.Properties['label']) { $Node.label }) }
-    $Changes = [pscustomobject]@{
-        Added   = @($After.Keys | Where-Object { -not $Before.Contains($_) })
-        Removed = @($Before.Keys | Where-Object { -not $After.Contains($_) })
-        Renamed = @($After.Keys | Where-Object { $Before.Contains($_) -and $Before[$_] -cne $After[$_] })
-    }
+    $Changes = Get-RSProposalChanges -Before $Before -After (Get-RSNodeLabelMap -Raw $Raw)
 
     $result = [pscustomobject]@{
         Success              = $true
