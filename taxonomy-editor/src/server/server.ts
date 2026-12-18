@@ -112,8 +112,8 @@ import { createHostedLeadImageTrigger } from './leadImageTriggerHosted.js';
 import { createTopicReadiness, topicIsReadyForRequest, refuseTopicUnavailable } from './topicReadiness.js'; // t/2163 D2
 import { createTopicReadinessReporter } from './topicReadinessReporter.js'; // t/2437
 import { getDataRootReadyState } from './routes/dataRootReadiness.js';
-import { parseTopicPrefix, topicIdForRequest, UNKNOWN_TOPIC_BODY } from './topicPrefix.js'; // t/2160 F2
-import { classifyRoute, topicRouteGate, NOT_AVAILABLE_BODY } from './routeTopicClasses.js'; // t/2170 B0
+import { parseTopicPrefix, topicIdForRequest, writeUnknownTopic } from './topicPrefix.js'; // t/2160 F2
+import { classifyRoute, topicRouteGate, topicGatedForCaller, NOT_AVAILABLE_BODY } from './routeTopicClasses.js'; // t/2170 B0
 import { loadRoleRecordsAtBoot } from './roleRecords.js'; // t/2174 R1: role records name their topic; loaded once, compared with the env lists, read by nothing yet
 import { logTopicWarning } from './topicWarn.js';
 import { BUILTIN_AI_MANIFEST } from '../../../lib/topic/builtinAi.js';
@@ -597,8 +597,7 @@ async function handleRequestInner(
   // t/2160 F2: a malformed or unknown topic id is a 404 with a fixed body, never the default topic. The id goes to the log only, escaped and cut.
   if (refusedTopic !== undefined) {
     log.server.warn({ component: 'topic-prefix', topic: refusedTopic }, 'Refused a request for an unknown or malformed topic id');
-    res.writeHead(404, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify(UNKNOWN_TOPIC_BODY));
+    writeUnknownTopic(res);
     return;
   }
 
@@ -608,6 +607,14 @@ async function handleRequestInner(
   const identity = resolvePrincipalIdentity(req, res);
   if (!identity) return;
   const { principalName, idp } = identity;
+
+  // t/2170 B0 (Platform Architect t/2170#31): a GATED topic (its entry does not say `anonymousReading`) is invisible to a caller with no principal, decided HERE, where the
+  // unknown-topic refusal is decided: BEFORE the anonymous-session mint and the auth gate, so a gated id cannot be told from an absent one by what the mint or the gate answers. The
+  // answer is the same writer as the unknown-topic refusal above (same status, headers, body).
+  if (topicGatedForCaller({ topicId: getRequestTopicId(), defaultTopicId: topicRegistry.defaultId, hasPrincipal: principalName !== '' || process.env.AUTH_DISABLED === '1' /* single-operator local mode: no principal needed, nothing is hidden (Security t/2170#32 point 4) */, allowsAnonymousReading: topicRegistry.has(getRequestTopicId()) && topicRegistry.forTopic(getRequestTopicId()).anonymousReading })) {
+    writeUnknownTopic(res);
+    return;
+  }
 
   // Auth gate — only enforced when authorized-users.json exists
   // t/2019 (js/user-controlled-bypass): derive the gate path from the SAME normalized
@@ -679,14 +686,14 @@ async function handleRequestInner(
     // still reads the process-wide data (`default-only`, or one with no class: fail closed) is not available under another topic's address. The default topic passes untouched.
     const topicVerdict = topicRouteGate({
       topicId: getRequestTopicId(), defaultTopicId: topicRegistry.defaultId, routeClass: route ? classifyRoute(req.method!, route.routePath) : null,
-      anonymous: isAnonymousUser(), allowsAnonymousReading: topicRegistry.has(getRequestTopicId()) && topicRegistry.forTopic(getRequestTopicId()).anonymousReading,
+      anonymous: isAnonymousUser() && process.env.AUTH_DISABLED !== '1', allowsAnonymousReading: topicRegistry.has(getRequestTopicId()) && topicRegistry.forTopic(getRequestTopicId()).anonymousReading,
     });
     if (topicVerdict !== 'pass') {
       // `unknown-topic` is EXACTLY what the prefix step answers for an unknown id (same status, headers and body), so a gated topic cannot be told from an absent one. `not-available` is a 403
       // with a code and no-store (Platform Architect p/475#61): a 404 would read as 'no such thing' in the web client and show an empty taxonomy without saying why.
-      if (topicVerdict === 'unknown-topic') res.writeHead(404, { 'Content-Type': 'application/json' });
-      else res.writeHead(403, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-      res.end(JSON.stringify(topicVerdict === 'unknown-topic' ? UNKNOWN_TOPIC_BODY : NOT_AVAILABLE_BODY));
+      if (topicVerdict === 'unknown-topic') { writeUnknownTopic(res); return; }
+      res.writeHead(403, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify(NOT_AVAILABLE_BODY));
       return;
     }
 
@@ -1019,6 +1026,17 @@ server.on('upgrade', (req, socket, head) => {
     return;
   }
   req.url = wsPrefix.url;
+
+  // t/2170 B0 (t/2170#31, #32 point 3), t/2530: the upgrade has its own order (prefix step, then isWebSocketAuthorized's 401, then the route), so the gated-topic check runs HERE, by the
+  // same function as the HTTP path, BEFORE the 401: a gated prefix answers an unauthenticated upgrade exactly as an unknown prefix does (404), and holds no event stream open for it.
+  {
+    const wsTopicId = topicIdForRequest(wsPrefix, topicRegistry.defaultId);
+    if (topicGatedForCaller({ topicId: wsTopicId, defaultTopicId: topicRegistry.defaultId, hasPrincipal: getWebSocketUserId(req) !== null, allowsAnonymousReading: topicRegistry.has(wsTopicId) && topicRegistry.forTopic(wsTopicId).anonymousReading })) {
+      socket.write('HTTP/1.1 404 Not Found\r\n\r\n');
+      socket.destroy();
+      return;
+    }
+  }
 
   if (!isWebSocketAuthorized(req)) {
     socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');

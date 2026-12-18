@@ -74,14 +74,14 @@ describe('topicRouteGate (t/2170 B0)', () => {
 
 describe('server.ts wiring (a source pin: a fake context would not see it)', () => {
   const src = fs.readFileSync(path.join(here, '..', 'server.ts'), 'utf8');
-  it('the gate runs AFTER the readiness gate and BEFORE the router dispatch, and answers the two fixed 404 bodies', () => {
+  it('the gate runs AFTER the readiness gate and BEFORE the router dispatch, and writes the unknown-topic answer through the one writer', () => {
     const ready = src.indexOf('refuseTopicUnavailable(res)');
     const gate = src.indexOf('topicRouteGate({');
     const dispatch = src.indexOf('await dispatchMatchedRoute(req, res, route, reqPath);');
     expect(ready).toBeGreaterThan(-1);
     expect(gate).toBeGreaterThan(ready);
     expect(dispatch).toBeGreaterThan(gate);
-    expect(src).toMatch(/topicVerdict === 'unknown-topic' \? UNKNOWN_TOPIC_BODY : NOT_AVAILABLE_BODY/);
+    expect(src).toMatch(/if \(topicVerdict === 'unknown-topic'\) \{ writeUnknownTopic\(res\); return; \}/);
   });
   it('the terminal upgrade is refused under a non-default topic prefix before it is allowed', () => {
     const terminal = src.indexOf("url.pathname === '/ws/terminal'");
@@ -111,14 +111,13 @@ describe('the table rules (Platform Architect p/475#61)', () => {
 
 describe('the unknown-topic refusal of the gate equals the prefix refusal (p/475#61 change 3)', () => {
   const src = fs.readFileSync(path.join(here, '..', 'server.ts'), 'utf8');
-  it('both answer 404 with the same headers and the same body constant; the unavailable refusal is 403 with no-store and a code', () => {
+  it('the prefix step and the gate write it through the same writer; the unavailable refusal is 403 with no-store and a code', () => {
     const prefixStep = src.indexOf("Refused a request for an unknown or malformed topic id");
-    const prefixWrite = src.indexOf("res.writeHead(404, { 'Content-Type': 'application/json' });", prefixStep);
-    const gate = src.indexOf("if (topicVerdict === 'unknown-topic') res.writeHead(404, { 'Content-Type': 'application/json' });");
-    expect(prefixWrite).toBeGreaterThan(prefixStep);
-    expect(gate).toBeGreaterThan(-1);
-    expect(src).toContain("else res.writeHead(403, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });");
-    expect(src.slice(prefixWrite, prefixWrite + 200)).toContain('JSON.stringify(UNKNOWN_TOPIC_BODY)');
+    expect(src.slice(prefixStep, prefixStep + 200)).toContain('writeUnknownTopic(res)');
+    expect(src).toContain("res.writeHead(403, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });");
+    const writer = fs.readFileSync(path.join(here, '..', 'topicPrefix.ts'), 'utf8');
+    expect(writer).toContain("res.writeHead(404, { 'Content-Type': 'application/json' });");
+    expect(writer).toContain('JSON.stringify(UNKNOWN_TOPIC_BODY)');
   });
 });
 
