@@ -277,6 +277,72 @@ describe('PRE-CHECK: the post-repair re-check (t/2277 pins)', () => {
   });
 });
 
+describe('PRE-CHECK: second-round pins from the gate (t/2277)', () => {
+  const FAIL = qc({ grounded: false, falsifiable: true, engages: true, weaknesses: ['too vague', 'no numbers'] });
+  const occurrences = (hay: string, needle: string) => hay.split(needle).length - 1;
+  const MARKED = (b: string) => b.includes('CORRECTIONS REQUIRED') || b.includes('MANDATORY CORRECTION');
+
+  it('every timing is an elapsed time, not a sum of clock readings', async () => {
+    const r = await runTurnPipeline(makeInput(), genWith(FAIL, PASS));
+    const timed = [...diags(r, 'draft_quality'), diags(r, 'draft').at(-1)!];
+    expect(timed).toHaveLength(3);
+    for (const d of timed) expect(d.response_time_ms as number).toBeLessThan(60_000);
+  });
+
+  it('the retried draft carries quality-retry provenance (first run, attempt 1, the turn model)', async () => {
+    const r = await runTurnPipeline(makeInput(), genWith(FAIL, PASS));
+    expect((r.draft as Record<string, unknown>)._provenance).toEqual({ pipeline_run: 0, stage: 'draft', attempt: 1, model: 'test-model', timestamp: expect.any(String) });
+  });
+
+  it('an unparseable retry reply is a draft-stage parse error, recorded once', async () => {
+    const r = await runTurnPipeline(makeInput(), genWith(FAIL, PASS, 'not json at all'));
+    expect(String(diags(r, 'draft').at(-1)!.parse_error)).toMatch(/^draft stage parse error: /);
+    expect(h.records.filter((x) => x.message === 'draft stage JSON parse failed')).toHaveLength(1);
+  });
+
+  it('a parseable retry with an empty statement keeps the first draft', async () => {
+    const r = await runTurnPipeline(makeInput(), genWith(FAIL, PASS, JSON.stringify({ ...SPECIFIC_DRAFT, statement: '' })));
+    expect(r.draft.statement).toBe(STMT);
+    expect(logs()).not.toContain('[pipeline] Draft quality retry produced new draft');
+  });
+
+  it('the repair block is placed once before the JSON instruction, and appended again only when it carries no correction marker (prompt path)', async () => {
+    const gen = genWith(FAIL);
+    await runTurnPipeline(makeInput(), gen);
+    const prompt = String(callsFor(gen, ' draft (quality retry)')[0][0]);
+    const block = buildRepairBlock(['too vague', 'no numbers'], STMT);
+    expect(occurrences(prompt, block)).toBe(MARKED(block) ? 1 : 2);
+  });
+
+  it('the same on the envelope path', async () => {
+    const gen = genWith(FAIL);
+    const seen: string[] = [];
+    const envGen = vi.fn(async (req: { envelope: { layer4_variable: string }; model: string; options: unknown }, label: string) => {
+      if (label.endsWith(' draft (quality retry)')) seen.push(req.envelope.layer4_variable);
+      const text = await (gen as unknown as (...a: unknown[]) => Promise<string>)('', req.model, req.options, label);
+      return { text, usage: undefined };
+    }) as unknown as EnvelopeGenerateFn;
+    await runTurnPipeline(makeInput(), gen, undefined, envGen);
+    const block = buildRepairBlock(['too vague', 'no numbers'], STMT);
+    expect(seen).toHaveLength(1);
+    expect(occurrences(seen[0], block)).toBe(MARKED(block) ? 1 : 2);
+  });
+
+  it('the re-check needs every answer: failing engages alone is not fixed', async () => {
+    const pre = qc({ grounded: false, falsifiable: false, engages: false, topic_aligned: true, weaknesses: ['w1'] });
+    const r = await runTurnPipeline(makeInput(), genWith(pre, qc({ grounded: true, falsifiable: true, engages: false, topic_aligned: true })));
+    expect(r.qualityGateResult?.post_repair).toMatchObject({ pass: false });
+    expect(r.qualityGateResult?.repair_outcome).toBe('partial');
+  });
+
+  it('the re-check needs every answer: failing grounded alone is not fixed', async () => {
+    const pre = qc({ grounded: false, falsifiable: false, engages: false, topic_aligned: true, weaknesses: ['w1'] });
+    const r = await runTurnPipeline(makeInput(), genWith(pre, qc({ grounded: false, falsifiable: true, engages: true, topic_aligned: true })));
+    expect(r.qualityGateResult?.post_repair).toMatchObject({ pass: false });
+    expect(r.qualityGateResult?.repair_outcome).toBe('partial');
+  });
+});
+
 describe('PRE-CHECK: a failing check (t/2277 pins)', () => {
   it('records one ai.error WARN, warns with the first 100 characters, and the turn goes on', async () => {
     const long = 'x'.repeat(150);
