@@ -1,7 +1,11 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+const recorded = vi.hoisted(() => [] as Array<Record<string, unknown>>);
+vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: (r: Record<string, unknown>) => { recorded.push(r); } }) }));
+beforeEach(() => { recorded.length = 0; });
 import { createTopicContext } from '../../../../lib/topic/context.js';
 import { BUILTIN_AI_MANIFEST } from '../../../../lib/topic/builtinAi.js';
 import type { TopicManifest } from '../../../../lib/topic/schema.js';
@@ -159,5 +163,48 @@ describe('the strict registry readers (organizations, organization edges, entiti
     }
     const bad: TopicReadScope = { backend: { readFile: vi.fn(), readFileStrict: async () => '{nope' }, ctx: a };
     await expect(readEntitiesFor(bad)).rejects.toMatchObject({ code: 'pack_file_unreadable', httpStatus: 500 });
+  });
+});
+
+describe('what a broken file leaves behind, and four guards Quality pinned (#7917)', () => {
+  it('a present but unreadable or unparsable file records ONE system.error at level error with no file path in its message (condition 2), for the readers and for the folder listing', async () => {
+    const bad: TopicReadScope = { backend: backendOf({ [`${A}/conflicts/_conflict-clusters.json`]: '{nope' }), ctx: a };
+    await expect(readConflictClustersWithVersionFor(bad)).rejects.toMatchObject({ code: 'pack_file_unreadable' });
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0]).toMatchObject({ type: 'system.error', level: 'error' });
+    expect(String(recorded[0]?.message)).not.toContain(A);
+    recorded.length = 0;
+    const cannotList: TopicReadScope = { backend: { readFile: vi.fn(), listDirectory: vi.fn(async () => { throw new Error('EIO'); }) }, ctx: a };
+    await expect(isDataAvailableFor(cannotList)).rejects.toMatchObject({ code: 'pack_file_unreadable' });
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0]).toMatchObject({ type: 'system.error', level: 'error' });
+    expect(String(recorded[0]?.message)).not.toContain(A);
+  });
+
+  it('an absent file records nothing', async () => {
+    await readConflictClustersWithVersionFor({ backend: backendOf({}), ctx: a });
+    expect(recorded).toEqual([]);
+  });
+
+  it('a folder with only non-JSON files (a README, a .gitkeep) is not data', async () => {
+    const onlyOther: TopicReadScope = { backend: backendOf({ [`${A}/taxonomy/Origin/README.md`]: 'x', [`${A}/taxonomy/Origin/.gitkeep`]: '', [`${A}/taxonomy/Origin/embeddings.json`]: '{}' }), ctx: a };
+    expect(await isDataAvailableFor(onlyOther)).toBe(false);
+  });
+
+  it('a backend with no versions still gets the base-branch pin and the optional flag', async () => {
+    const be = backendOf(files(A, 'taxonomy/Origin', 'alpha'), false);
+    const s: TopicReadScope = { backend: be, ctx: a };
+    await readConflictClustersWithVersionFor(s); await readLineageCategoriesFor(s); await readLineageEnrichmentsFor(s);
+    const opts = (name: string) => be.reads.find((r) => r.p.endsWith(name))?.opts;
+    expect(opts('_conflict-clusters.json')).toEqual({ ref: BASE_BRANCH_REF });
+    expect(opts('lineage_categories.json')).toEqual({ ref: BASE_BRANCH_REF });
+    expect(opts('lineage-enrichments.json')).toEqual({ optional: true });
+  });
+
+  it('a topic with no policy module is never read: the backend is not asked for any file', async () => {
+    const be = backendOf(files(A, 'taxonomy/Origin', 'alpha'));
+    expect(await readPolicyRegistryFor({ backend: be, ctx: ctxOf('alpha', A, 'taxonomy/Origin', false) })).toBeNull();
+    expect(be.readFile).not.toHaveBeenCalled();
+    expect(be.readFileWithVersion).not.toHaveBeenCalled(); // the versioned read is the one a real backend would be handed `undefined` through
   });
 });
