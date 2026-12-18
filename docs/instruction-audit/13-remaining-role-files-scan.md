@@ -55,3 +55,7 @@ For F-3, the diff is the deletion of `lib/flags/AGENTS.md`, `lib/storage/AGENTS.
 ## What I did not do
 
 I did not read the 42 files line by line; the scan finds named stale terms, not wrong facts. It cannot see a file that is wrong in its own words (a stale path, a retired procedure with no Orca name). The word budgets in `docs/agent-instruction-budgets.json` cover only two files, so none of these is gated. A fuller read would start with the largest of the remainder: `research/comp-linguist` (1,318 words), `management/project-manager`, `operations/sage`, `refactorer` and `agent-devops` (751 words; `agent-devops` and `agent-powershell` are folder names that look like retired role folders, not checked). The three structural questions at the end of the plan, and the apply step, are the last items of t/2234.
+
+## Correction (2026-12-17, t/2234#82)
+
+F-3 says the roles behind `lib/flags`, `lib/storage` and `lib/shared-types` are not in the org chart. They are (Flags, Storage, Shared Types). The three files were replaced by a 3-line dormant-role stub (overlay commit 1df5219) instead of deleted; archiving the roles is the PI's call (D-177 decided to keep them).

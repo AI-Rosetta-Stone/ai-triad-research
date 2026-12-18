@@ -108,3 +108,7 @@ Role-level skills are where the Orca vocabulary survived longest, because each i
 ## What I did not do
 
 I did not check the calibration metric names in the CL skills (C-2), whether a Sprint Progress Monitor reminder exists (M-3), or the Sage step (T-7); those are marked low or medium. I did not draft diffs for the `pm-*`, `docs-onboarding` and `tl-onboarding` rows. Remaining in t/2234: the other ~25 role files (group 9 covered six), the three structural questions at the end of the last report, and the apply step.
+
+## Correction (2026-12-17, t/2234#82)
+
+K-D, M-4 and D-3 say four `*-onboarding` skills tell the agent to update its own AGENTS.md. At the overlay HEAD only `tl-onboarding` and `pm-onboarding` do. `docs-onboarding` never had the line (Documentation was right, p/276#40), and `devops-onboarding` no longer has it (DevOps Lead applied D-3). Read K-D as covering those two skills.
