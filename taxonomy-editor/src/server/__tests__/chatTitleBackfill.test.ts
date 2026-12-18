@@ -59,6 +59,16 @@ describe('chatDryRun', () => {
     expect(plan.skipCounts).toEqual({ has_short_title: 1, human_edited: 1, topic_within_cap: 1 });
     expect(plan.planSha256).toBe(chatPlanHash(plan.entries));
   });
+  it('once the spend cap has stopped the meter, every remaining chat is listed as not attempted and no draft is called', async () => {
+    const m = new SpendMeter(0.000001, { inputPer1M: 1000, outputPer1M: 1000 });
+    expect(m.permit(1000, 1000)).toBe(false); // the worst case passes the cap: the meter stays stopped
+    let called = 0;
+    const plan = await chatDryRun({ files: files({ a: chat({ id: 'a' }), b: chat({ id: 'b' }) }), draft: async () => { called++; return null; }, meter: m, ticket: 't', store: 's', model: 'm' });
+    expect(called).toBe(0);
+    expect(plan.entries).toEqual([]);
+    expect(plan.listed.map((l) => l.reason)).toEqual(['not_attempted_spend_cap', 'not_attempted_spend_cap']);
+    expect(plan.capReached).toBe(true);
+  });
   it('a fallback or failed draft is listed, never written', async () => {
     const fb = await chatDryRun({ files: files({ a: chat() }), draft: drafts('cut text', 'fallback'), meter: meter(), ticket: 't', store: 's', model: 'm' });
     expect(fb.entries).toEqual([]); expect(fb.listed).toMatchObject([{ reason: 'fallback_not_written' }]);

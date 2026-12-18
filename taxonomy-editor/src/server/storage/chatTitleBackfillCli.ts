@@ -79,7 +79,7 @@ export function chatBlobStore(container: ContainerClient): Store {
   };
 }
 
-function openStore(argv: string[]): { store: Store; container: string } {
+export function openStore(argv: string[]): { store: Store; container: string } {
   if (arg('store', argv) !== 'prod') stop('--store prod is required (the Community chats live only in the blob container)');
   const container = communityContainer();
   console.log(`community container: ${container} (blobs community/chats/chat-<id>.json); confirm it is the one you mean`);
@@ -187,4 +187,12 @@ async function main(): Promise<void> {
   if (cmd === 'apply') await runApply(argv, store); else await runRollback(argv, store);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main().catch((err: unknown) => { console.error(err instanceof Error ? err.message.split('\n').slice(0, 8).join('\n') : String(err)); process.exit(1); });
+/** What the CLI prints for a failure. Our own ActionableError keeps its message (we wrote it); anything else (an Azure or provider error can carry a URL, a request id or a header) prints only its class and HTTP status (Security p/228#97). */
+export function describeFailure(err: unknown): string {
+  if (err instanceof ActionableError) return err.message.split('\n').slice(0, 8).join('\n');
+  const status = (err as { statusCode?: unknown; status?: unknown } | null)?.statusCode ?? (err as { status?: unknown } | null)?.status;
+  const name = err instanceof Error ? err.constructor.name : typeof err;
+  return `${name}${typeof status === 'number' ? ` (HTTP ${status})` : ''}: the run stopped on an unexpected error; the details are not printed`;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main().catch((err: unknown) => { console.error(describeFailure(err)); process.exit(1); });

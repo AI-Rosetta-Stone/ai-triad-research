@@ -164,4 +164,22 @@ describe('topicBackendRegistry (t/2173 PR6)', () => {
     expect(made[1]?.calls).toEqual({ initialize: 1, shutdown: 1 });
     expect(reg.health().beta).toBe('unavailable');
   });
+
+  it('concurrent first requests for one topic share ONE build: one backend, one initialize, one credential probe (Second Opinion, #7899)', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const made: Array<ReturnType<typeof fakeBackend>> = [];
+    const credentialsFor = vi.fn(async (t: { repo?: string }) => ({ repo: t.repo as string, token: 'x', mode: 'app' as const }));
+    const reg = createTopicBackendRegistry({
+      topics, cacheRoot: path.join(root, 'cache'), credentialsFor,
+      makeBackend: () => { const b = fakeBackend(); const init = b.initialize; b.initialize = async () => { await gate; await init(); }; made.push(b); return b as unknown as GitHubAPIBackend; },
+    });
+    const pending = Array.from({ length: 8 }, () => reg.get('alpha')); // all start before the first build can finish
+    release();
+    const got = await Promise.all(pending);
+    expect(new Set(got.map((g) => g.backend)).size).toBe(1);
+    expect(made).toHaveLength(1);
+    expect(made[0]?.calls.initialize).toBe(1);
+    expect(credentialsFor).toHaveBeenCalledTimes(1);
+  });
 });
