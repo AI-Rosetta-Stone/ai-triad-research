@@ -5,6 +5,7 @@
 // and focus the claim) and the `Claims in this statement (N)` disclosure, with the claims not located in the text under their own subheading.
 
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { scrollWithin } from '../../utils/scrollWithin';
 import { claimTextsOf, type ClaimItem, type ClaimModel } from './claimHighlight';
 import { setShowClaims, useShowClaims, type ClaimsView } from './claimsToggle';
 import './ClaimsInStatement.css';
@@ -23,7 +24,9 @@ export function ClaimsProvider({ entryId, items, children }: { entryId: string; 
   const focusClaim = useCallback((n: number) => { setOpen(true); setWant(n); }, []);
   useEffect(() => {
     if (want == null || !open) return;
-    document.getElementById(`${listId}-claim-${want}`)?.focus();
+    const claim = document.getElementById(`${listId}-claim-${want}`);
+    claim?.focus({ preventScroll: true });
+    scrollWithin(claim, { block: 'nearest' });
     setWant(null);
   }, [want, open, listId]);
   const value = useMemo(() => ({ entryId, items, open, setOpen, focusClaim, listId }), [entryId, items, open, focusClaim, listId]);

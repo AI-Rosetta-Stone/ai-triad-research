@@ -337,7 +337,7 @@
 /* t/2616 (Design t/2616#2): under 640px the camp tabs of Strongest arguments and Why share the row equally, each whole, the label wrapping onto a second line with its count (never truncated), 44px tall. */
 @media (max-width: 639px) {
   .syn-arg-tabs { flex-wrap: nowrap; width: 100%; }
-  .syn-arg-tabs .syn-arg-tab { flex: 1 1 0; min-width: 0; justify-content: center; text-align: center; white-space: normal; min-height: 44px; overflow-wrap: break-word; padding-left: 4px; padding-right: 4px; font-size: 11px; }
+  .syn-arg-tabs .syn-arg-tab { flex: 1 1 0; min-width: 0; justify-content: center; text-align: center; white-space: normal; min-height: 44px; overflow-wrap: break-word; padding-left: 4px; padding-right: 4px; font-size: var(--text-2xs); }
 }
 /* Below 360px the longest camp name (Accelerationist) no longer fits an equal third, so the strip scrolls: the selected tab is kept in view (the tabs do it) and a shadow at each edge shows there is more (Design's allowed alternative). */
 @media (max-width: 359px) {

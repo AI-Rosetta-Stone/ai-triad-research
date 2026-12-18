@@ -6,5 +6,14 @@ import { useEffect } from 'react';
 
 export function useKeepTabInView(baseId: string, selected: { camp: { id: string } } | undefined): void {
   const id = selected?.camp.id;
-  useEffect(() => { document.getElementById(`${baseId}-tab-${id}`)?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' }); }, [baseId, id]);
+  useEffect(() => {
+    const tab = document.getElementById(`${baseId}-tab-${id}`);
+    const strip = tab?.parentElement;
+    if (!tab || !strip || strip.scrollWidth <= strip.clientWidth) return;
+    const left = strip.getBoundingClientRect().left + strip.clientLeft;
+    const right = left + strip.clientWidth;
+    const rect = tab.getBoundingClientRect();
+    if (rect.left < left) strip.scrollLeft += rect.left - left;
+    else if (rect.right > right) strip.scrollLeft += rect.right - right;
+  }, [baseId, id]);
 }

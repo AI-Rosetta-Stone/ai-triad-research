@@ -2,13 +2,14 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/2614 (t/2611, Design spec t/2611#2): the claim model, the tint and the numbered markers in rendered Markdown, the disclosure, and the toggle.
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { buildClaimModel, claimTextsOf, remarkClaimSentences } from './claimHighlight';
 import { ClaimMark, ClaimsSection, ShowClaimsButton } from './ClaimsInStatement';
 import { setShowClaims } from './claimsToggle';
+import * as scrolling from '../../utils/scrollWithin';
 
 const SRC = 'Open models speed up research a great deal. Some of it is [linked](https://example.com/a.b) and *italic* text here. Nothing else follows this one.';
 const CLAIMS = ['Open models speed up research a great deal.', 'Linked and italic text here is some of it', 'A claim that is nowhere in the text at all'];
@@ -84,9 +85,16 @@ describe('the Claims in this statement disclosure', () => {
   });
   it('a marker opens the list and moves focus to its claim', () => {
     mount(SRC, CLAIMS);
+    const claim = document.querySelector<HTMLElement>('ol.claims-list li')!;
+    const focus = vi.spyOn(claim, 'focus');
+    const scroll = vi.spyOn(scrolling, 'scrollWithin');
     fireEvent.click(screen.getAllByRole('button', { name: /^Claim 1 of/ })[0]);
     expect(screen.getByRole('button', { name: /Claims in this statement/ }).getAttribute('aria-expanded')).toBe('true');
     expect(document.activeElement?.textContent).toContain('Open models speed up research a great deal.');
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(scroll).toHaveBeenCalledWith(claim, { block: 'nearest' });
+    focus.mockRestore();
+    scroll.mockRestore();
   });
   it('with no mapped sentence everything is under Not located; with no claims there is no disclosure; the Brief lists plainly with no subheading', () => {
     const { unmount } = mount('Short unrelated words only here.', [CLAIMS[2]]);
