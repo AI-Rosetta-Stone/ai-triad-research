@@ -1,0 +1,73 @@
+<!doctype html><meta charset="utf-8"><title>pilot front page 390 light</title><style>
+:root{--bg:#fff;--bg2:#f8fafc;--bg3:#edf1f6;--bd:#d6dde6;--tx:#1d2433;--tx2:#4b5567;--mut:#5f6e84;--acc:#1a56db;--accbg:#e8f0fe;--ring:#2563eb;
+--c1:#b84e13;--c1bg:#faf3ee;--c2:#2b5fad;--c2bg:#f0f4f9;--c3:#7b4fa6;--c3bg:#f6f3f9}
+[data-theme=dark]{--bg:#111827;--bg2:#1f2937;--bg3:#2b3544;--bd:#3a4556;--tx:#e6eaf2;--tx2:#b8c0cf;--mut:#a0a7b3;--acc:#93c5fd;--accbg:#1c2a44;--ring:#60a5fa;
+--c1:#e89450;--c1bg:#332c2e;--c2:#7da3d6;--c2bg:#222e43;--c3:#b69bd1;--c3bg:#292a41}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.5 Inter,"Segoe UI",system-ui,sans-serif}
+.app{display:flex;height:940px;width:1280px;overflow:hidden;position:relative}
+.app.phone{width:390px;height:1500px}
+.rail{width:64px;background:var(--bg2);border-right:1px solid var(--bd);display:flex;flex-direction:column;align-items:center;padding:8px 0;gap:2px;flex:none}
+.phone .rail{width:88px}
+.rail div{width:56px;padding:6px 0;text-align:center;font-size:11px;color:var(--tx2);border-radius:6px;line-height:1.2}
+.phone .rail div{width:80px}
+.rail div.on{background:var(--accbg);color:var(--acc);font-weight:600}.rail i{display:block;font-style:normal;font-size:18px;margin-bottom:2px}
+.rail .gap{flex:1;width:auto;padding:0}
+.rail .tile{background:none;padding:2px 0 8px;border-bottom:1px solid var(--bd);margin-bottom:6px;color:var(--tx);font-weight:600}
+.rail .tile b{display:flex;width:34px;height:34px;margin:0 auto 2px;border:1.5px solid var(--tx);border-radius:8px;align-items:center;justify-content:center;font-size:16px}
+.rail .dim{opacity:.45}
+.main{flex:1;display:flex;flex-direction:column;min-width:0}
+.bar{height:40px;border-bottom:1px solid var(--bd);display:flex;align-items:center;gap:8px;padding:0 12px;background:var(--bg2);flex:none}
+.bar .cur{font-weight:600}.sp{flex:1}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--bd);border-radius:999px;padding:3px 12px;background:var(--bg);font-size:13px;font-weight:600;min-height:32px}
+.pane{flex:1;overflow:hidden;padding:24px 28px}.phone .pane{padding:18px 16px}
+.col{max-width:880px;margin:0 auto}
+h1{font-size:26px;margin:0 0 4px}h2{font-size:17px;margin:26px 0 8px}h3{font-size:15px;margin:0 0 2px}
+.muted{color:var(--tx2)}.small{font-size:12px}
+.eyebrow{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--tx2)}
+.card{border:1px solid var(--bd);border-radius:10px;background:var(--bg2);padding:16px 18px}
+.search{display:flex;gap:8px;margin-top:8px}.phone .search{flex-direction:column}
+.input{flex:1;border:1px solid var(--bd);border-radius:6px;padding:9px 12px;background:var(--bg);min-height:44px;color:var(--mut)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);border-radius:6px;padding:8px 16px;min-height:44px;font:inherit}
+.btn.pri{background:var(--acc);color:#fff;border-color:var(--acc)}[data-theme=dark] .btn.pri{color:#0b1220}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.phone .cards{grid-template-columns:1fr}
+.camp{border:1px solid var(--bd);border-left:4px solid var(--c);border-radius:8px;padding:12px 14px;background:var(--bg);min-height:44px}
+.camp .nm{font-weight:600;color:var(--c)}.camp .ct{font-size:12px;color:var(--tx2);margin:2px 0 6px}
+.camp a{color:var(--acc);text-decoration:underline}
+.start{list-style:none;margin:0;padding:0}.start li{display:flex;gap:12px;align-items:baseline;padding:10px 0;border-top:1px solid var(--bd);min-height:44px}
+.start .id{font:12px Consolas,monospace;color:var(--tx2);width:130px;flex:none}.phone .start li{flex-direction:column;gap:0}
+.start a{color:var(--acc);text-decoration:underline}
+.steps{display:flex;gap:10px}.phone .steps{flex-direction:column}
+.step{flex:1;border:1px dashed var(--bd);border-radius:8px;padding:10px 12px;background:var(--bg)}
+.step b{display:block}.step span{font-size:13px;color:var(--tx2)}
+.note{margin-top:26px;border-top:1px solid var(--bd);padding-top:12px;color:var(--tx2);font-size:13px}
+.note a{color:var(--acc);text-decoration:underline}
+.tag-label{position:fixed;right:6px;bottom:4px;max-width:340px;background:#fff8c5;border:1px solid #d4c26a;color:#222;font:11px monospace;padding:2px 6px}
+.cmp{display:flex;gap:40px;padding:24px;background:var(--bg)}.cmp .col2{width:330px}.cmp h3{margin-bottom:8px}
+.cmp .r{width:150px;background:var(--bg2);border:1px solid var(--bd);border-radius:8px;padding:8px 0;display:flex;flex-direction:column;align-items:center;gap:2px}
+.cmp .r div{width:130px;padding:6px 0;text-align:center;font-size:11px;color:var(--tx2);border-radius:6px}
+.cmp .r div.on{background:var(--accbg);color:var(--acc);font-weight:600}.cmp .r i{display:block;font-style:normal;font-size:18px}
+.cmp .r div.off{opacity:.4}.cmp ul{margin:10px 0 0;padding-left:18px;font-size:13px;color:var(--tx2)}
+</style>
+<body data-theme="light"><div class="app phone"><div class="rail"><div class="tile"><b>EP</b>Energy policy</div><div class="on"><i>☆</i>Rosetta Stone</div><div><i>▦</i>Taxonomy</div><div class="gap"></div><div><i>?</i>Help</div><div><i>○</i>Sign in</div><div><i>⚙</i>Settings</div></div><div class="main"><div class="bar"><span>←</span><span class="cur">Energy policy</span><span class="sp"></span><span>⧉</span></div><div class="pane"><div class="col">
+<div class="eyebrow">Topic</div><h1>Energy policy</h1>
+<p class="muted" style="margin:0 0 14px">How to supply, price and decarbonize energy, and who bears the cost.</p>
+<div class="card"><label for="q" style="font-weight:600">Search this topic</label>
+<div class="search"><div class="input" id="q">Search perspectives, beliefs, desires and intentions</div><button class="btn pri">Search</button></div>
+<div class="small muted" style="margin-top:6px">Finds items in the Energy policy taxonomy. Open one to see the sources behind it.</div></div>
+<h2>Browse by perspective</h2>
+<div class="cards">
+<div class="camp" style="--c:var(--c1)"><div class="nm">Market-led</div><div class="ct">52 beliefs · 31 desires · 28 intentions</div><a>Browse</a></div>
+<div class="camp" style="--c:var(--c2)"><div class="nm">Climate-first</div><div class="ct">61 beliefs · 36 desires · 30 intentions</div><a>Browse</a></div>
+<div class="camp" style="--c:var(--c3)"><div class="nm">Security-first</div><div class="ct">44 beliefs · 25 desires · 22 intentions</div><a>Browse</a></div></div>
+<h2>Start with</h2>
+<ul class="start">
+<li><span class="id">mkt-beliefs-004</span><a>Price signals allocate scarce capacity better than central plans</a></li>
+<li><span class="id">clm-desires-011</span><a>A grid that reaches net zero without shifting costs onto households</a></li>
+<li><span class="id">sec-intentions-007</span><a>Hold strategic fuel reserves against supply shocks</a></li></ul>
+<h2>How to read an item</h2>
+<div class="steps"><div class="step"><b>1. Pick a perspective</b><span>Each one holds beliefs, desires and intentions.</span></div>
+<div class="step"><b>2. Open an item</b><span>Read what it claims and how it connects.</span></div>
+<div class="step"><b>3. Follow its sources</b><span>Every item lists the documents it comes from.</span></div></div>
+<div class="note">In this topic you can browse the taxonomy, open an item with its sources, and search. Debates, op-eds and chat are not available here. <a>Switch topic</a></div>
+</div></div></div></div>
+<div class="tag-label">illustrative: camp names, counts and starting points come from the topic's own data</div>

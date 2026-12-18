@@ -1,0 +1,66 @@
+# A topic that offers reading only: its front page, and a tool it does not offer
+
+Status: UX spec, draft 1, 2026-12-18. Owner: Design. Ticket t/2588 (parent t/2584; client build t/2587, Rosetta Stone). Decision: D-212 (a), the PI, t/2584#7: on the hosted site the energy policy pilot offers browsing the taxonomy, opening an item with its sources, and search; debates, op-eds, chat, community sharing and editing are added later, one at a time, each by its own decision. Builds on `multi-topic-site.md` (the topic cue and switcher are unchanged).
+
+Mockups (static HTML in `docs/ux/mocks/pilot-topic/`, all illustrative; camp names, counts and starting points stand in for the topic's own data): pt-01 the front page at 1280 (pt-01d dark), pt-02 at 390 (pt-02d dark), pt-03 a tool the topic does not offer, pt-04 hidden compared with disabled.
+
+## 1. The rule: a tool a topic does not offer is hidden, not disabled
+
+**Decision (Design recommendation; the TL or PI may overrule): hide it everywhere it would be offered.** Compare in pt-04.
+
+- **Hidden:** the rail shows only what works (Rosetta Stone and Taxonomy), nothing needs a reason read aloud, and the page has no hole where a tool used to be. A tool appears later by being added to the topic's list, with no redesign.
+- **Disabled with a reason:** on this topic four of six rail entries would be inert and each needs a reason, so the rail reads as broken; it invites "when?", which each later tool answers by its own decision; and a disabled control is poor for a keyboard and screen-reader user.
+
+**One source of truth: the topic's list of offered tools.** The rail, the bottom navigation and More menu, the hamburger menu, Home's sections, and every in-page entry point to a tool read the same list. The tool ids are the ones in `navConfig` (`taxonomy`, `debate`, `chat`, `opeds`, `community`, `inquiry`, edit). Adding an id to a topic's list is the whole change that makes a tool appear.
+
+**Hidden means all of these, not only the rail:**
+
+- Rail and bottom entries; the Advanced drawer when none of its entries is offered.
+- Home sections that belong to a tool: the debate hero (topic box and starter chips), community debates, featured debates, `Meet the perspectives` chat links (`Chat with this camp`).
+- Entry points inside pages: `Debate this question`, `Chat about this`, share, copy to My, edit and add buttons.
+- The daily AI quota banner and sign-in prompts that exist for a tool ("This debate can't be continued without signing in"). A topic that offers no AI tool shows no quota line.
+
+**A direct address to a tool the topic does not offer** (a pasted or old link such as `/t/energy-policy/debate/…`) shows the page in pt-03, never a blank or error screen:
+
+- Heading `{Tool} aren't available in this topic` (`Debates`, `Op-eds`, `Chats`, `Community pages`).
+- One line: `{Topic name} offers {list of what it offers}.` The list is built from the topic's offered tools in words: `browsing the taxonomy, opening an item with its sources, and search`.
+- Primary button `Go to {Topic name} home`; and a link `Open {Tool} in {default topic name}` only when that tool exists there. No promise, no `yet`, no `coming soon`: each later tool is its own decision.
+- Page title `{Tool} · not offered here · {Topic name} · Rosetta Stone`. Focus goes to the heading; the topic cue and rail are as on any page of the topic.
+
+## 2. The front page (pt-01, pt-02)
+
+The topic's Home, replacing today's Home for a topic that offers reading only. Same 880 px column as Home. Top to bottom:
+
+1. **Eyebrow and title.** `Topic` (small, upper case) and the topic's name as the one `h1`. Under it the manifest's issue, as the one description line (the same line the switcher shows; no text hard-coded per topic).
+2. **Search** (the tool's own entry, a card): label `Search this topic`, a single field, a primary `Search` button (44 px), and one muted line: `Finds items in the {Topic name} taxonomy. Open one to see the sources behind it.` The field submits to the taxonomy search. At 390 the button is full width under the field.
+3. **Browse by perspective.** One card per camp, three across at 1280 and stacked at 390: the camp's name in its colour with a left rule (the name is written, so colour is never the only cue), a muted line `N beliefs · N desires · N intentions` from the data, and a `Browse` link to that camp's taxonomy. Names and colours come from the manifest.
+4. **Start with.** Optional: three to five of the topic's starting points (its seed items), each an ID in mono and the item's label as a link that opens it. If the topic has no starting points, the section is omitted, not shown empty.
+5. **How to read an item.** Three small steps in a row (stacked at 390): `1. Pick a perspective`, `2. Open an item`, `3. Follow its sources`, each with one line. This is the only explanatory content; it is what a first-time reader needs and no more.
+6. **One closing line**, muted, under a rule: `In this topic you can {what it offers}. {Not offered tools, in words} are not available here.` plus a `Switch topic` link. The sentence is generated from the topic's offered tools (section 1), so it changes by itself when a tool is added. It is the only place the page mentions what is missing; the page does not apologise or explain.
+
+**What the page does not show:** the debate hero, community debates, featured debates, the free-tier line, the quota banner, `Chat with this camp`, any edit or share control.
+
+**When a tool is added later,** its Home content returns under the same list rule (a topic that offers debates gets the hero above `Browse by perspective`, and so on), and the closing line's sentence changes. Nothing on this page is rebuilt.
+
+**States:** loading shows three skeleton cards for the perspectives and no search field flash; an empty topic (no camps yet) shows the title, the search card and the line `This topic has no content yet.`; a failed load shows the topic's existing error page (`multi-topic-site.md` section 4).
+
+## 3. Saved preferences and the quota
+
+- **Preferences:** a person's saved preferences are not available under another topic until the user stores are per topic, so the topic starts from defaults. **Nothing on the front page says so.** The Settings dialog, in a topic that is not the default one, shows one muted line at its top: `Settings you saved in other topics don't apply here yet.` It is not a banner and not repeated anywhere else.
+- **Quota and API key:** the site-level quota banner and the key prompts are tool features (section 1), so they do not appear in a topic that offers no AI tool. The key and the quota remain per person and per site in Settings, unchanged.
+
+## 4. Accessibility and phone
+
+- One `h1`, then `h2` for each section. The search field has its visible label. The perspective cards and starting points are real links with the camp's or item's name as the link text (`Browse` alone is not enough: its accessible name is `Browse {camp name}`).
+- 390: every control and link is at least 44 px tall, the cards and steps stack, the rail is the 88 px rail with the topic tile (`multi-topic-site.md` section 2), no horizontal scroll.
+- The closing line and the topic cue are the only places the page tells the reader what the topic offers and where it is; colour is never the only cue.
+- All text meets 4.5:1 in light, dark, bkc and Harvard; the mockups show light and dark only.
+
+## 5. Evidence for the stamp (Rosetta Stone, t/2587)
+
+The front page at 1280 and 390, light and dark; a topic with no starting points; the pt-03 page for a pasted `/debate` address, at 1280; the rail showing only Rosetta Stone and Taxonomy; keyboard: Tab order through search, perspective links and starting points; a DOM line showing the Settings line only in the non-default topic; and a check that the default (AI) topic's Home and rail are unchanged.
+
+## 6. Open points
+
+- The closing line, the `Start with` section and the `Browse` card counts need the topic's data to supply the starting points and the per-camp counts. If the counts are not cheap to compute, the card shows the camp's name and `Browse` only.
+- Whether the Advanced drawer is hidden or kept when it still holds an offered entry is a build detail: keep it if it holds one.
