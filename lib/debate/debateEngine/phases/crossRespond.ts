@@ -698,6 +698,7 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
     focusPoint,
     addressing,
     phase,
+    round, // t/2575, t/2577: the real round, shown in the draft-quality check prompts
     priorMoves,
     turnsSinceLastConcession,
     priorRefs,
