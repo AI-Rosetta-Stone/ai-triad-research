@@ -15,7 +15,8 @@ const asked = new Set<string>();
 /** Test hook. */
 export function __resetLeadImageAskedForTests(): void { asked.clear(); }
 
-const hasSynthesis = (debate: any): boolean => Array.isArray(debate?.transcript) && debate.transcript.some((e: any) => e?.type === 'synthesis' && e.metadata?.synthesis);
+// t/2610: lib's rule (`leadImagePickInput`/the pick trigger): ANY entry with an object `metadata.synthesis`. Debates carry it on the `concluding` entry, not only on a `synthesis` one.
+const hasSynthesis = (debate: any): boolean => Array.isArray(debate?.transcript) && debate.transcript.some((e: any) => typeof e?.metadata?.synthesis === 'object' && e.metadata.synthesis !== null);
 
 /** t/2365: a `fetch-failed` attempt is worth one more try after this long (an outage, not a verdict). `no-match` and `stored` are never re-asked. */
 export const FETCH_FAILED_RETRY_AFTER_MS = 24 * 60 * 60 * 1000;

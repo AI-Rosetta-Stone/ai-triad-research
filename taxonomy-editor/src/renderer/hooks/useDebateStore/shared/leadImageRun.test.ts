@@ -35,6 +35,22 @@ describe('runLeadImagePick (t/2284)', () => {
     expect(s.state.activeDebate.transcript).toHaveLength(1);
   });
 
+  it('t/2610: a debate whose synthesis is on the `concluding` entry is asked for (as real debates carry it)', async () => {
+    pick.mockResolvedValue({ lead_image: LI, lead_image_attempt: ATTEMPT });
+    const s = store({ id: 'd1', transcript: [{ id: 'e1', type: 'concluding', metadata: { synthesis: { ok: true } } }] });
+    await runLeadImagePick(s.get, s.set, 'd1');
+    expect(pick).toHaveBeenCalledWith('d1');
+  });
+
+  it('t/2610: an entry with no synthesis object (missing, null, or a string) does not count, whatever its type', async () => {
+    for (const metadata of [undefined, { synthesis: null }, { synthesis: 'text' }, {}]) {
+      __resetLeadImageAskedForTests();
+      const s = store({ id: 'd1', transcript: [{ id: 'e1', type: 'concluding', metadata }] });
+      await runLeadImagePick(s.get, s.set, 'd1');
+    }
+    expect(pick).not.toHaveBeenCalled();
+  });
+
   it('a no-match answer stores the attempt only', async () => {
     pick.mockResolvedValue({ lead_image_attempt: { at: ATTEMPT.at, outcome: 'no-match' } });
     const s = store();
