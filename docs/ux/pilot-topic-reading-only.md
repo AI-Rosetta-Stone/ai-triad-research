@@ -51,6 +51,30 @@ The topic's Home, replacing today's Home for a topic that offers reading only. S
 - **Preferences:** a person's saved preferences are not available under another topic until the user stores are per topic, so the topic starts from defaults. **Nothing on the front page says so.** The Settings dialog, in a topic that is not the default one, shows one muted line at its top: `Settings you saved in other topics don't apply here yet.` It is not a banner and not repeated anywhere else.
 - **Quota and API key:** the site-level quota banner and the key prompts are tool features (section 1), so they do not appear in a topic that offers no AI tool. The key and the quota remain per person and per site in Settings, unchanged.
 
+## 3b. Sources whose fields are missing (TL ruling t/2584#15; fields per Platform Architect, t/2584#18)
+
+Under a pilot topic a node's sources are read from the index the pack carries, which lacks some fields. A missing field arrives as an explicit null and is **never a blank**: it gets the wording below. Two cases are told apart, because a label repeated on every row is noise: a field that is null for **every** row is said once, at the top; a field that is null for **some** rows is said on those rows.
+
+**What is null.** The quote is always there. The **point line** is always null for now. The card's **title, address and authors** are null when the pack has no sources index or the document is not in it; the Sources tab then has only the source id.
+
+**The Sources tab** (a node's sources list):
+
+- When the title, address or authors are null for every row: one muted line at the top of the tab, `--text-secondary`, `--text-sm`: `This topic's sources show the quoted passage only. Titles, authors and links are not recorded.` Each row then shows the source id (mono, `--text-sm`) and the quote, and nothing else; no per-row `not recorded`.
+- When the point line is null for every row (today, always): the same top line gains a second sentence: `The point each source makes is not recorded.` There is no `Point` label on any row.
+- When a field is null for some rows only: that row shows `Title not recorded` (the existing wording of `DebateSourcesPanel`), `Authors not recorded` or `No link recorded` as a muted line in the place the value would be. A row with a null title still shows its id.
+
+**The fact's source card** (and any card that opens from a source):
+
+- **Title null:** the title line shows the source id (mono) with a muted line under it, `Title not recorded`. The existing slug fallback and its single WARN stay.
+- **Authors null:** the meta line reads `Authors not recorded` in `--text-muted`, in the place of the authors, followed by the date and type when present (`Authors not recorded · 2024 · Report`).
+- **Address null:** the existing `No link is stored for this document.` note stays, and the action is `Search for it` **only when the title is recorded**. With no title the id is not a search term, so no button is offered and the note reads `No title or link is recorded for this document in this topic.`
+- **Point line null:** the point row is not rendered, and one muted line under the quote says `The point this passage makes is not recorded.` The quote is shown as today.
+- Nothing is an error: no red, no icon, no `Details could not be loaded` for a field that is null by design. That message stays for a failed load only.
+
+**Same on a phone.** The notes wrap at 390; the Search button, when offered, is 44px tall. All of it is text, so it is read in order by a screen reader (no tooltips, no live region).
+
+**Evidence (Rosetta Stone, t/2587):** a Sources tab with every field missing (top note, id and quote only); a tab with some rows lacking a title; a source card with a null title, null authors and null address; one with a title but no address (the Search button and note); at 1280 and 390, light, with one in dark.
+
 ## 4. Accessibility and phone
 
 - One `h1`, then `h2` for each section. The search field has its visible label. The perspective cards and starting points are real links with the camp's or item's name as the link text (`Browse` alone is not enough: its accessible name is `Browse {camp name}`).
@@ -60,7 +84,7 @@ The topic's Home, replacing today's Home for a topic that offers reading only. S
 
 ## 5. Evidence for the stamp (Rosetta Stone, t/2587)
 
-The front page at 1280 and 390, light and dark; a topic with no starting points; the pt-03 page for a pasted `/debate` address, at 1280; the rail showing only Rosetta Stone and Taxonomy; keyboard: Tab order through search, perspective links and starting points; a DOM line showing the Settings line only in the non-default topic; and a check that the default (AI) topic's Home and rail are unchanged.
+The sources evidence is listed in section 3b. For the rest: the front page at 1280 and 390, light and dark; a topic with no starting points; the pt-03 page for a pasted `/debate` address, at 1280; the rail showing only Rosetta Stone and Taxonomy; keyboard: Tab order through search, perspective links and starting points; a DOM line showing the Settings line only in the non-default topic; and a check that the default (AI) topic's Home and rail are unchanged.
 
 ## 6. Open points
 
