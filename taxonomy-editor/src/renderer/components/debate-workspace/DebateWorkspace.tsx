@@ -24,6 +24,7 @@ import { GlobalModeControl, TurnCollapseButton } from './GlobalModeControl';
 import { useDebateViewModel, isHiddenTranscriptType, type TermsAvailability } from './useDebateViewModel';
 import { tierOfView, VIEW_LABEL, type DebateView } from './debateViews';
 import { ViewTierContext } from './viewTier';
+import { ShowClaimsButton } from './ClaimsInStatement';
 import { useCanEditDebate } from './useCanEditDebate';
 import { DebateMoreMenu } from './DebateMoreMenu';
 import { useDebateSourcesControl, withSourcesItem } from './useDebateSourcesControl';
@@ -496,6 +497,7 @@ function DebateTranscriptColumn({
         <div className="debate-transcript-head">
           <h3 id="debate-transcript-heading" tabIndex={-1} className="debate-transcript-title">{VIEW_LABEL[view]}</h3>
           <TurnCollapseButton debateId={activeDebate.id} transcript={activeDebate.transcript} />
+          {(view === 'brief' || view === 'transcript') && <ShowClaimsButton view={view} transcript={activeDebate.transcript} />}
         </div>
       )}
       {activeDebate.transcript.length === 0 && !debateGenerating && (
