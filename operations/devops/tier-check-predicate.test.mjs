@@ -18,6 +18,7 @@ import {
   checkApiVersion,
   TIER_CHECK_API,
   evaluateR1Only,
+  consultHoldLabelAction,
 } from './tier-check-predicate.mjs';
 
 const CONFIG = {
@@ -506,4 +507,44 @@ test('t/116(b) arm 4: changes-requested stays sticky across a push -- an approva
     { state: 'CHANGES_REQUESTED', commitId: OLD, login: 'some-human', body: '', submittedAt: '2026-10-19T11:30:00Z' },
   ];
   assert.equal(checkR6(true, [], [SO_MARK], reviews, HEAD, APP_LOGIN, PUSH_AT), true);
+});
+
+// ── t/2578: the consult-hold label lifecycle ─────────────────────────────────────────────
+
+const OLD_HEAD = '0000000000000000000000000000000000000000';
+const LABEL_INPUT = { forcedT2: false, labels: [], headSha: HEAD, reviewerAppLogin: APP_LOGIN, lastPushAt: PUSH_AT };
+
+test('consultHoldLabelAction: a declared T2 with no TL approval at head gets the label', () => {
+  const a = consultHoldLabelAction({ ...LABEL_INPUT, tier: 'T2', reviews: [] });
+  assert.equal(a.action, 'add');
+  assert.match(a.reason, /no Tech Lead approval at the head/);
+});
+
+test('consultHoldLabelAction: a forced-T2 PR (R1 floor hit, tier not T2) gets the label too', () => {
+  const a = consultHoldLabelAction({ ...LABEL_INPUT, tier: null, forcedT2: true, reviews: [] });
+  assert.equal(a.action, 'add');
+});
+
+test('consultHoldLabelAction: a reviewer-App Tech Lead approval AT THE HEAD removes the label', () => {
+  const a = consultHoldLabelAction({ ...LABEL_INPUT, tier: 'T2', labels: [{ name: 'consult-hold' }], reviews: [TL_AT_HEAD] });
+  assert.equal(a.action, 'remove');
+  // ...and with no label to remove, it is a no-op rather than an error.
+  const b = consultHoldLabelAction({ ...LABEL_INPUT, tier: 'T2', reviews: [TL_AT_HEAD] });
+  assert.equal(b.action, 'none');
+});
+
+test('consultHoldLabelAction: an old-head TL approval, another login, a changes-request, or an SO approval never removes the label', () => {
+  const base = { ...LABEL_INPUT, tier: 'T2', labels: [{ name: 'consult-hold' }] };
+  assert.equal(consultHoldLabelAction({ ...base, reviews: [{ ...TL_AT_HEAD, commitId: OLD_HEAD }] }).action, 'none');
+  assert.equal(consultHoldLabelAction({ ...base, reviews: [{ ...TL_AT_HEAD, login: 'some-human' }] }).action, 'none');
+  assert.equal(consultHoldLabelAction({ ...base, reviews: [{ ...TL_AT_HEAD, state: 'CHANGES_REQUESTED', body: 'Changes requested (Tech Lead): no' }] }).action, 'none');
+  // Only the TL clears the label -- a Second Opinion approval does not.
+  assert.equal(consultHoldLabelAction({ ...base, reviews: [{ ...TL_AT_HEAD, body: 'Approved (Second Opinion): SO ok' }] }).action, 'none');
+});
+
+test('consultHoldLabelAction: a non-T2 PR is never touched, label or no label', () => {
+  assert.equal(consultHoldLabelAction({ ...LABEL_INPUT, tier: 'T1', reviews: [] }).action, 'none');
+  assert.equal(consultHoldLabelAction({ ...LABEL_INPUT, tier: null, reviews: [] }).action, 'none');
+  // A label some other flow put on a T1 PR is left alone, even with a TL approval at head.
+  assert.equal(consultHoldLabelAction({ ...LABEL_INPUT, tier: 'T1', labels: [{ name: 'consult-hold' }], reviews: [TL_AT_HEAD] }).action, 'none');
 });

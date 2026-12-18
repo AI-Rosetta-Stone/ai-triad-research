@@ -18,6 +18,11 @@
 //   B. T1/T2 approval. A PR declaring `Tier: T1` or `Tier: T2` (parseTier) must pass evaluateT1ApprovalGuard.
 //   B (t/751). A body with no `Tier:` line is T1, unless it is a Dependabot PR with every commit verified
 //      and from an allowlisted bot (dependabotExemption). Only a declared T0 needs no approval.
+//   B (t/2578). A DECLARED T2 PR additionally needs an SO-slot approval -- a Second Opinion approval,
+//      or the documented PI-via-ticket form (`Approved (PI via ticket): <sha> t/N#M`, which
+//      consult-hold-guard accepts at head; change-tiers.md "Silence never approves" sends a
+//      time-boxed or dissenting T2 to the T2 human approver) -- AND a Tech Lead approval at the head
+//      (#7888 merged on a Security approval alone); T1/T0 still need any one T1 role.
 //   D (t/752). Design gate: a user-facing change needs Design's reviewer-App verdict at the head (design-gate.mjs).
 //   C. tier honesty. tier-check's R1 path floor (evaluateR1Only) and R3's breaking-schema floor,
 //      from main's .github/ci/tier-paths.json, must not require a higher tier than declared.
@@ -64,6 +69,10 @@ const FAR_FUTURE_PUSH = '9999-12-31T23:59:59Z';
 
 const SHA_RE = /^[0-9a-f]{40}$/;
 const GATE_APPROVAL_RE = /^Approved \((Tech Lead|Security)\):/;
+// The documented PI path for a T2: change-tiers.md "Silence never approves" sends a time-boxed or
+// dissenting T2 to the T2 human approver, and consult-hold-guard accepts this review form at head
+// (t/439#6, t/962). Rule B's SO slot accepts it, head-bound like every other approval (SO p/136#296).
+const PI_VIA_TICKET_ROLE_RE = /^PI via ticket$/i;
 
 const short = (sha) => String(sha ?? '').slice(0, 9);
 const pass = (detail) => ({ ok: true, detail });
@@ -206,6 +215,36 @@ export function ruleT1Approval(pr, { reviewerLogin = REVIEWER_APP_REST_LOGIN } =
     return pass(`no Tier line: Dependabot PR, exempt (${r.exemption.commitCount} verified commit${r.exemption.commitCount === 1 ? '' : 's'})`);
   }
   if (r.pass) {
+    // t/2578: a DECLARED T2 PR needs BOTH a Second Opinion and a Tech Lead approval at the head
+    // (docs/change-tiers.md). Rule B alone accepts any one T1 role -- Security satisfied it for
+    // #7888, which merged 2026-12-18 with no TL approval and no consult-hold label. The SO/TL
+    // roles are read through the one canonical grammar (latestRoleVerdicts, mode 'gate'), so an
+    // approval at an old head, from another login, or a comment never counts.
+    if (declared === 'T2') {
+      const slots = latestRoleVerdicts({
+        reviews: predicateReviews(pr.reviews, reviewerLogin),
+        comments: [],
+        reviewerAppLogin: reviewerLogin,
+        headSha: pr.headSha,
+        lastPushAt: FAR_FUTURE_PUSH,
+        mode: 'gate',
+      });
+      const approvedAtHead = new Set();
+      let piViaTicketAtHead = false;
+      for (const v of slots.values()) {
+        if (v.kind === 'approved' && v.atHead) {
+          approvedAtHead.add(normalizeRole(v.role));
+          if (PI_VIA_TICKET_ROLE_RE.test(v.role)) piViaTicketAtHead = true;
+        }
+      }
+      const missing = [];
+      // The SO slot accepts the documented PI-via-ticket form at head too (SO p/136#296); the TL slot does not.
+      if (!approvedAtHead.has(normalizeRole('Second Opinion')) && !piViaTicketAtHead) missing.push('Second Opinion');
+      if (!approvedAtHead.has(normalizeRole('Tech Lead'))) missing.push('Tech Lead');
+      if (missing.length) {
+        return fail(`T2, needs a Second Opinion AND a Tech Lead approval at ${short(pr.headSha)} (docs/change-tiers.md); missing at head: ${missing.join(' and ')} (t/2578)`);
+      }
+    }
     // t/739 (decision 6): say WHICH review was counted. The slot carries the review's time, so the
     // id is read back from the reviewer App's reviews at the head with that time.
     // t/2079: a `Requires: <role>` line in a Tech Lead approval at the head makes that role's own approval at the SAME head a condition (closed grammar in role-review-verdicts.mjs).

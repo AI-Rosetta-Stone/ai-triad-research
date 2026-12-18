@@ -1,7 +1,11 @@
 name: tier-check
 
 # Advisory tier-declaration check (t/4103, t/4092 SO dissent 2). Never blocks a merge, never
-# touches labels or merge state — comment-only. Promotion to required is a separate T2 PR.
+# touches merge state — comment-only. Promotion to required is a separate T2 PR. The one
+# exception, t/2578: it maintains the `consult-hold` LABEL lifecycle for T2 PRs (add when a T2 PR
+# -- declared or forced -- has no reviewer-App Tech Lead approval at head; remove once one does).
+# That is a label, not a gate: consult-hold-guard.yml is still what blocks, and rule B in
+# merge-approval-verdict.mjs is what refuses.
 #
 # t/4266 P1 (TL p/331#2585): runs as `pull_request_target` so GitHub sources THIS FILE from
 # `main`, never the PR's own copy -- a PR can no longer disable or weaken evaluation by editing
@@ -49,6 +53,7 @@ on:
 permissions:
   pull-requests: write
   contents: read
+  issues: write  # t/2578: the consult-hold label lifecycle for T2 PRs (addLabels/removeLabel)
   # t/544 (Lead p/233#207): a relay (workflow_run) run's job row lands on the default branch's head, so
   # it writes its result as an explicit `tier-check` check run on the PR head instead (as the guard does).
   checks: write
@@ -499,7 +504,7 @@ jobs:
               return;
             }
 
-            const { evaluateTierCheck, factsFromListFiles } = baseModule;
+            const { evaluateTierCheck, factsFromListFiles, consultHoldLabelAction } = baseModule;
 
             const files = await retry('pulls.listFiles', () => github.paginate(github.rest.pulls.listFiles, { owner, repo, pull_number: prNumber, per_page: 100 }));
             const { paths } = factsFromListFiles(files);
@@ -589,7 +594,35 @@ jobs:
               lastPushAt,
             });
 
-            core.info(`tier-check verdict: pass=${result.pass} tier=${result.tier} comments=${JSON.stringify(result.comments)}`);
+            core.info(`tier-check verdict: pass=${result.pass} tier=${result.tier} forcedT2=${result.forcedT2} comments=${JSON.stringify(result.comments)}`);
+
+            // t/2578: the consult-hold label lifecycle for T2 PRs. The decision is PURE in the base
+            // predicate (consultHoldLabelAction); this step only carries it out. Add when a T2 PR
+            // -- declared `Tier: T2` or forced there by R1/R2/R3 -- has no reviewer-App Tech Lead
+            // approval at the head; remove once one does. Never blocks: a label-API failure warns
+            // and moves on (the advisory comment below still posts).
+            try {
+              const labelAction = consultHoldLabelAction({
+                tier: result.tier,
+                forcedT2: result.forcedT2,
+                labels: pr.labels || [],
+                reviews,
+                headSha,
+                reviewerAppLogin: REVIEWER_APP_LOGIN,
+                lastPushAt,
+              });
+              if (labelAction.action === 'add') {
+                await retry('issues.addLabels', () => github.rest.issues.addLabels({ owner, repo, issue_number: prNumber, labels: ['consult-hold'] }));
+                core.info(`tier-check: added the consult-hold label (${labelAction.reason}).`);
+              } else if (labelAction.action === 'remove') {
+                await retry('issues.removeLabel', () => github.rest.issues.removeLabel({ owner, repo, issue_number: prNumber, name: 'consult-hold' }));
+                core.info(`tier-check: removed the consult-hold label (${labelAction.reason}).`);
+              } else {
+                core.info(`tier-check: consult-hold label untouched (${labelAction.reason}).`);
+              }
+            } catch (e) {
+              core.warning(`tier-check: consult-hold label action failed (t/2578, non-blocking): ${e && e.message ? e.message : e}`);
+            }
 
             // BEGIN requirements-note (t/4343): early, cheap visibility into what a declared
             // tier still needs before merge -- surfaced the moment the PR opens, not only once

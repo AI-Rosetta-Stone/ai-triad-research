@@ -47,7 +47,9 @@ import { latestRoleVerdicts } from './role-review-verdicts.mjs';
  * first adds TIER_CHECK_API, simply absent. A mismatch or a missing predicate is a known,
  * EXPECTED state (skew or bootstrap) -- it must read as a neutral "skipped", never as a crash.
  */
-export const TIER_CHECK_API = 1;
+// 2 (t/2578): evaluateTierCheck's return gains `forcedT2`, and consultHoldLabelAction is a new
+// export the tier-check workflow calls to apply/remove the `consult-hold` label on T2 PRs.
+export const TIER_CHECK_API = 2;
 
 /**
  * @param {number|undefined} actualVersion the base module's own TIER_CHECK_API, if any
@@ -340,6 +342,55 @@ function isFreshAfterPush(c, lastPushAt) {
 }
 
 /**
+ * t/2578: the consult-hold label decision for one PR. PURE.
+ *
+ * A T2 PR -- declared `Tier: T2` on its first body line, or FORCED to T2 by a tier-honesty floor
+ * (an R1 path, an R2a/R2b/R2c hit, or an R3 breaking schema change) -- carries the `consult-hold`
+ * label until a reviewer-App Tech Lead APPROVED review is bound to the head SHA (commit_id ===
+ * headSha). This is the label half of t/2578: rule B (merge-approval-verdict.mjs) now requires a
+ * Second Opinion AND a Tech Lead approval at head for a declared T2 (it used to accept any single
+ * T1 role, which let #7888 merge on a Security approval alone), and the consult-hold flow needs
+ * the label present while that approval is outstanding.
+ *
+ * Non-T2 PRs are never touched here: a label some other flow put on one is left alone. Removal
+ * needs the TL approval AT THE HEAD -- an old-head approval does not clear a new push (the same
+ * head-binding the reviews already have).
+ *
+ * @param {object} input
+ * @param {string|null} input.tier declared tier from the first body line (extractTier's output)
+ * @param {boolean} input.forcedT2 whether a tier-honesty floor forced this PR to T2
+ * @param {Array<{name?: string}|string>} input.labels the PR's current labels
+ * @param {Array<{state: string, commitId: string|null, login: string, body: string}>} input.reviews
+ * @param {string|null} input.headSha the head commit SHA to bind the TL approval to
+ * @param {string} input.reviewerAppLogin the reviewer-App login whose reviews count
+ * @param {string} input.lastPushAt head commit date (unused for reviews -- they bind by SHA)
+ * @returns {{ action: 'add' | 'remove' | 'none', reason: string }}
+ */
+export function consultHoldLabelAction(input) {
+  const { tier, forcedT2, labels, reviews, headSha, reviewerAppLogin, lastPushAt } = input;
+  const isT2 = tier === 'T2' || forcedT2 === true;
+  const hasLabel = (labels ?? []).some((l) => String(l?.name ?? l) === CONSULT_HOLD_LABEL);
+  if (!isT2) {
+    return { action: 'none', reason: 'not a T2 PR (declared or forced); consult-hold is left untouched' };
+  }
+  const slots = latestRoleVerdicts({ reviews, comments: [], reviewerAppLogin, headSha, lastPushAt, mode: 'gate' });
+  const tlApprovedAtHead = [...slots.values()].some((v) => v.kind === 'approved' && v.atHead && TL_LABEL_ROLE_RE.test(v.role));
+  if (tlApprovedAtHead) {
+    return hasLabel
+      ? { action: 'remove', reason: 'a reviewer-App Tech Lead approval is at the head' }
+      : { action: 'none', reason: 'T2 with a Tech Lead approval at the head; no consult-hold label to remove' };
+  }
+  return hasLabel
+    ? { action: 'none', reason: 'T2 without a Tech Lead approval at the head; the label stays' }
+    : { action: 'add', reason: 'T2 (declared or forced) with no Tech Lead approval at the head' };
+}
+
+const CONSULT_HOLD_LABEL = 'consult-hold';
+// normalizeRole('Tech Lead') === 'techlead'; the verdict grammar keeps the role as written, so
+// match both spellings (the t/311 alias table does not cover this pair).
+const TL_LABEL_ROLE_RE = /^tech\s?lead$/i;
+
+/**
  * Combine R1-R5 into one verdict. `pass` reflects R1-R4 only (R5 is advisory and never fails
  * the check). `comments` lists human-readable advisory text for any hit, including R5.
  */
@@ -381,5 +432,10 @@ export function evaluateTierCheck(input) {
   if (r5) comments.push('R5 (advisory): declared Tier: T2 but the consult-hold label is missing');
   if (r6) comments.push('R6 (advisory, t/4266): T2/R1 change with no consult-hold and no fresh SO+PI clearing evidence for this head');
 
-  return { tier, pass: failures.length === 0, failures, r5Advisory: r5, r6Advisory: r6, comments };
+  // t/2578: a PR whose tier was FORCED to T2 by a tier-honesty floor (R1 path, R2a/b/c hit, or R3
+  // breaking schema change) -- not one that declared T2 itself. consultHoldLabelAction uses it so a
+  // forced-T2 PR gets the consult-hold label too.
+  const forcedT2 = ((r1 && tier !== 'T2') || (r2a && tier !== 'T2') || (r2b && tier !== 'T2') || (r2c && tier !== 'T2') || r3?.kind === 'breaking_no_t2');
+
+  return { tier, pass: failures.length === 0, failures, r5Advisory: r5, r6Advisory: r6, comments, forcedT2 };
 }
