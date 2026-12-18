@@ -132,6 +132,20 @@ describe('briefExportHandlers — Electron parity (t/2840)', () => {
     expect(list).toHaveLength(0);
   });
 
+  // t/2500 (Quality carry-over, privacy): the restore point holds text the user deleted; the brief pipeline must
+  // never receive it, so a regression cannot put deleted debate text into a brief.
+  it('strips restore_point before the session reaches the brief pipeline (the rest of the session is kept)', async () => {
+    loadDebateSession.mockResolvedValue({ id: 'deb-1', phase: 'closed', topic: { final: 'T' }, restore_point: { deleted: 'DELETED-DEBATE-TEXT' } });
+    let seen: Record<string, unknown> | undefined;
+    runBriefPipeline.mockImplementation(async (input: { session: Record<string, unknown> }) => { seen = input.session; return result(); });
+    const { job } = await createAndWait(handlers());
+    expect(job.status).toBe('done');
+    expect(seen).toBeDefined();
+    expect(seen).not.toHaveProperty('restore_point');
+    expect(JSON.stringify(seen)).not.toContain('DELETED-DEBATE-TEXT');
+    expect(seen).toMatchObject({ id: 'deb-1', phase: 'closed', topic: { final: 'T' } });
+  });
+
   it('missing debate → job fails (loud, not silent)', async () => {
     loadDebateSession.mockResolvedValue(null);
     const h = handlers();
