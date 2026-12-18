@@ -2,13 +2,13 @@
 
 Status: DRAFT for Platform Architect and Security to read. Nothing in this runbook has been run. It holds the rules Platform Architect passed on (p/478#40, TL ruling t/2426#9 item 3; criteria on t/2429#6, #7 and #10 for the server-written stores and t/2431#2 for the operator-written stores) and the flip procedure the TL set (p/478#30, t/2429#2). The state-share copy itself is in `prod-state-share-migration.md`.
 
-**The setting.** One environment value on the revision holds every store's phase: `SITE_STATE_PHASES`, a comma-separated list (`feature-flags=2,runtime-config=0`). A store that is not in the list is at phase 0. The module (`siteStateStore.ts`) refuses an unknown store name, a duplicate and a phase above 5. **It does not refuse a missing store or a jump of several phases**, so a list retyped with one entry dropped sends that store back to phase 0 on a revision that starts cleanly, and its reads go back to a file that may be stale (for the authorized-users list that can give back revoked access).
+**The setting.** One environment value on the revision holds every store's phase: `SITE_STATE_PHASES`, a comma-separated list (`feature-flags=2,runtime-config=0`). A store that is not in the list is at phase 0. The module (`siteStateStore.ts`) refuses an unknown store name, a duplicate and a phase above 5. **It does not refuse a missing store or a jump of several phases** (the refusal of a wired store that is not named arrives with ServerStorage's first wiring change, t/2565; until then nothing refuses it), so a list retyped with one entry dropped sends that store back to phase 0 on a revision that starts cleanly, and its reads go back to a file that may be stale (for the authorized-users list that can give back revoked access).
 
 **What a flip is.** A change of exactly ONE entry of `SITE_STATE_PHASES`, by one phase step, as a config-only change: no code in the same deploy (TL, t/2429#2).
 
 ## The value lives in the template
 
-`SITE_STATE_PHASES` must be in `main.bicep` for each environment, and a flip is a change to it there. A direct `az containerapp update` is allowed only when the same value is merged to the template before the next release; otherwise the next release, built from the template, deploys a revision without the value and every store silently returns to phase 0. A template test that pins the list, so that changing it is a deliberate edit of the test in the same change, would hold this (to be decided with the Tech Lead; today the value is not in `main.bicep`).
+`SITE_STATE_PHASES` must be in `main.bicep` for each environment, and a flip is a change to it there. A direct `az containerapp update` is allowed only when the same value is merged to the template before the next release; otherwise the next release, built from the template, deploys a revision without the value and every store silently returns to phase 0. The template test `tests/BicepSiteStatePhases.Tests.ps1` pins the exact list for prod and staging, so that changing a phase is a deliberate edit of the test in the same PR (required by the TL, t/2429#11; the template change is t/2565, PR #7861). The value is released and read back on staging and production before the release that carries ServerStorage's first wiring change, because that change makes the module refuse a wired store that is not named.
 
 ## Before any flip
 
@@ -17,7 +17,7 @@ Status: DRAFT for Platform Architect and Security to read. Nothing in this runbo
 3. **The condition for leaving the current phase is met, posted on the store's ticket with the log query used** (Platform Architect, t/2429#10):
    - phase 1 to 2: the seed is done and the compare of rule 2 says `identical: yes`;
    - phase 2 to 3: seven days with `mismatches` at zero and at least three `dualWrites` (a canary write counts as one; t/2429#7);
-   - phase 3 to 4: seven days with `fallbacks` at zero.
+   - phase 3 to 4: seven days with `fallbacks` at zero; **for the three authorization stores** (authorized-users, admin-allowlist, role-records) phase 3 never falls back, so the condition is seven days with `blobErrors` and `mismatches` at zero (Platform Architect, t/2429#13).
    The seven-day clock (it starts at the flip) serves exactly this condition.
 4. The current `SITE_STATE_PHASES` is read from the running revision and posted as the before list.
 
