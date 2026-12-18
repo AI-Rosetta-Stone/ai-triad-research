@@ -19,6 +19,7 @@ const MAY_READ_DOCUMENT_TOPIC: Record<string, string> = {
   'topic/documentTopic.ts': 'the module itself',
   'hooks/useTaxonomyStore/slices/taxonomyDataSlice.ts': 'the store action loadAll reads the camps to load at call time (S2a; no caller can hand it a topic: five callers are inside other stores)',
   'hooks/useTaxonomyStore/slices/reloadKeepingEdits.ts': 'the store action reloadKeepingEdits reads the camps to reload at call time (S2a)',
+  'lib/flightRecorderInit.ts': 'the dump context counts the loaded nodes per camp of the document topic, at dump time (S2a item 4; wrapped in the context provider try, so an unbound topic cannot break a dump)',
 };
 
 /** Non-test renderer files that may import ANYTHING from the binding module (PA, p/494#67: an alias or a passed reference is caught by the import, not only by a `documentTopic(` call). */
@@ -27,6 +28,7 @@ const MAY_IMPORT_BINDING: Record<string, string> = {
   'test-setup.ts': 'the test environment stands for the entry point: it binds the built-in topic once per test file',
   'hooks/useTaxonomyStore/slices/taxonomyDataSlice.ts': 'reads documentTopic() inside loadAll',
   'hooks/useTaxonomyStore/slices/reloadKeepingEdits.ts': 'reads documentTopic() inside the reload action',
+  'lib/flightRecorderInit.ts': 'reads documentTopic() when the dump context is built',
 };
 
 /** Non-test renderer files that may import BUILTIN_AI_CONTEXT. */

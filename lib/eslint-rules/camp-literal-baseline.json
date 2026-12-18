@@ -250,7 +250,7 @@
   "taxonomy-editor/src/renderer/hooks/useTaxonomyStore/slices/taxonomyDataSlice.ts": 36,
   "taxonomy-editor/src/renderer/hooks/useTaxonomyStore/superseded.ts": 6,
   "taxonomy-editor/src/renderer/lib/dwellTracker.ts": 6,
-  "taxonomy-editor/src/renderer/lib/flightRecorderInit.ts": 12,
+  "taxonomy-editor/src/renderer/lib/flightRecorderInit.ts": 6,
   "taxonomy-editor/src/renderer/navigation/activateTool.ts": 1,
   "taxonomy-editor/src/renderer/navigation/povShareProvider.ts": 1,
   "taxonomy-editor/src/renderer/navigation/types.ts": 3,
