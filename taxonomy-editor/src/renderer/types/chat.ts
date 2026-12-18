@@ -4,6 +4,7 @@
 import type { SpeakerId, TaxonomyRef } from './debate.js';
 import type { UrlContextMetadata } from '@lib/ai-client/index';
 import type { TagMode } from '@lib/debate/types/session';
+import type { TitleProvenance } from '@lib/debate/debateTitle';
 
 export type ChatMode = 'brainstorm' | 'inform' | 'decide';
 
@@ -54,6 +55,10 @@ export interface ChatSession {
   /** POV tag the chat is set to (t/3995, spec §2). Both fields are set together; absent = untagged. */
   pov_tag?: string;
   tag_mode?: TagMode;
+  /** t/2491: the AI-drafted list title (`title` stays the full topic); same three optional fields as ChatSessionSummary. */
+  short_title?: string;
+  title_provenance?: TitleProvenance;
+  title_model?: string;
 }
 
 export interface ChatSessionSummary {
@@ -64,6 +69,10 @@ export interface ChatSessionSummary {
   mode: ChatMode;
   pover: Exclude<SpeakerId, 'user'>;
   chat_model?: string;
+  /** t/2534 (t/2491): the AI-drafted list title; `title` stays the full topic. All three optional: old records lack them. */
+  short_title?: string;
+  title_provenance?: TitleProvenance;
+  title_model?: string;
 }
 
 /** t/2450 (t/2451): the `metadata.kind` of the system entry `changeMode` appends where a chat's mode changed mid-chat. The chat view renders it as a divider; it is NEVER sent to the model. */

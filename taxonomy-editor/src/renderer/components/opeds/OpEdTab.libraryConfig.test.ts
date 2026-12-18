@@ -7,7 +7,7 @@
 // cover the per-page glue functions that don't need a component render to verify.
 
 import { describe, it, expect } from 'vitest';
-import { opEdLibDate, formatLibDate, opEdCommunityAuthor } from './OpEdTab';
+import { opEdLibDate, formatLibDate, opEdCommunityAuthor, opEdRowTitle, opEdRowTooltip } from './OpEdTab';
 
 describe('opEdLibDate (t/3703)', () => {
   it('reads created_at on the My variant', () => {
@@ -41,5 +41,26 @@ describe('opEdCommunityAuthor (t/3703)', () => {
 
   it('returns undefined when community_metadata is absent, not a crash', () => {
     expect(opEdCommunityAuthor({} as never)).toBeUndefined();
+  });
+});
+
+// t/2494: the Headline column shows the short title, else the headline, else the topic unless it is a link; the full headline is the hover.
+describe('opEdRowTitle / opEdRowTooltip (t/2494)', () => {
+  const LONG = 'Why the containment failure at a closed lab should drive regulation, not open-weight release';
+  it('prefers the short title, then the headline, then a non-link topic', () => {
+    expect(opEdRowTitle({ short_title: 'Containment, not open weights', headline: LONG, topic: 't' })).toBe('Containment, not open weights');
+    expect(opEdRowTitle({ headline: LONG, topic: 't' })).toBe(LONG);
+    expect(opEdRowTitle({ topic: 'AI and jobs' })).toBe('AI and jobs');
+  });
+  it('never shows a link as the label: a URL topic with no headline reads Untitled op-ed', () => {
+    expect(opEdRowTitle({ topic: 'https://example.com/a/very/long/article' })).toBe('Untitled op-ed');
+    expect(opEdRowTitle({ topic: 'HTTP://EXAMPLE.COM' })).toBe('Untitled op-ed');
+    expect(opEdRowTitle({ short_title: 'Jobs and AI', topic: 'https://example.com/x' })).toBe('Jobs and AI');
+    expect(opEdRowTitle({ headline: LONG, topic: 'https://example.com/x' })).toBe(LONG);
+  });
+  it('the tooltip is the full headline when there is one, else the row title', () => {
+    expect(opEdRowTooltip({ short_title: 'Short', headline: LONG })).toBe(LONG);
+    expect(opEdRowTooltip({ short_title: 'Short' })).toBe('Short');
+    expect(opEdRowTooltip({ topic: 'https://example.com/x' })).toBe('Untitled op-ed');
   });
 });

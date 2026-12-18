@@ -9,6 +9,7 @@ import { useTaxonomyStore } from './useTaxonomyStore';
 import { mapErrorToUserMessage } from '../utils/errorMessages';
 import type { OpEdCommunityEntry } from '../../../../lib/oped/types';
 import type { SpeakerId } from '../../../../lib/debate/types';
+import type { TitleProvenance } from '@lib/debate/debateTitle';
 import type { DebateCamp } from '../../../../lib/debate/debateCamps';
 
 export interface CommunityItem {
@@ -28,6 +29,10 @@ export interface CommunityChat extends CommunityItem {
   mode?: string;
   model?: string;
   pover?: Exclude<SpeakerId, 'user'>;
+  /** t/2534 (t/2491): the AI-drafted list title; `title` stays the full topic. */
+  short_title?: string;
+  title_provenance?: TitleProvenance;
+  title_model?: string;
 }
 
 export interface CommunityDebate extends CommunityItem {

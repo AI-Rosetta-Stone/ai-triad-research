@@ -200,7 +200,7 @@ function TitleCell<TMy extends { id: string }, TCommunity extends { id: string }
             <span className="lib-title-rest">{stripWebAddress(title).rest}</span>
           </span>
         ) : (
-          <div className="lib-title-text" title={tooltip} onDoubleClick={canRename ? startRename : undefined}>
+          <div className={config.titleOneLine ? 'lib-title-text lib-title-text-one-line' : 'lib-title-text'} title={tooltip} onDoubleClick={canRename ? startRename : undefined}>
             {title}
           </div>
         )}

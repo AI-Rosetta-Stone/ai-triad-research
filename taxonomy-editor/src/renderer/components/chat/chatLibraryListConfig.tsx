@@ -139,7 +139,11 @@ export function buildChatLibraryListConfig(
 
     titleHeader: 'Title',
     titleSortable: true,
-    getTitle: (row) => row.title,
+    titleOneLine: true, // t/2534, t/2492#2: one line, so a short title arriving does not change the row height (same opt-in as Op-Eds, OpEdTab.tsx)
+    // t/2534: the row shows the short title; until it lands (or on old rows) today's text, which the cell cuts to one line.
+    // The full topic (`title`) is the cell tooltip. No badge for ai-drafted / fallback (Design, t/2492#2).
+    getTitle: (row) => row.short_title || row.title,
+    getTitleTooltip: (row) => row.title,
     defaultSortKey: () => 'updated', // t/1741: newest first until a column sort is set
 
     onRename: deps.onRename,
@@ -155,7 +159,7 @@ export function buildChatLibraryListConfig(
     filter: (rows, query, _variant) => {
       const q = query.trim().toLowerCase();
       if (!q) return rows;
-      return rows.filter((r) => (r.title ?? '').toLowerCase().includes(q));
+      return rows.filter((r) => (r.title ?? '').toLowerCase().includes(q) || (r.short_title ?? '').toLowerCase().includes(q));
     },
 
     // Chat export already supports pdf/json/markdown/text (ChatExportDropdown) — spec says

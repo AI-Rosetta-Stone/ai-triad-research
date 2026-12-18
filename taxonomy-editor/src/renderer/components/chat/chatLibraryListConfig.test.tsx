@@ -124,3 +124,34 @@ describe('no contributor second line (t/2521, PI via t/2520)', () => {
     expect(config.secondaryLine(myRow(), 'my')).toBeNull();
   });
 });
+
+// t/2534: the row shows the short title; the full topic is the tooltip; no short title yet = today's text.
+describe('Chat list short title (t/2534)', () => {
+  const config = buildChatLibraryListConfig({} as unknown as ChatLibraryListDeps);
+  const full = 'What requirements should communities place on datacenters before approving them?';
+
+  it('shows short_title, with the full topic as the tooltip, on My and Community rows', () => {
+    const my = myRow({ title: full, short_title: 'Datacenter requirements', title_provenance: 'ai-drafted' });
+    const com = communityRow({ title: full, short_title: 'Datacenter requirements', title_provenance: 'fallback' });
+    expect(config.getTitle(my, 'my')).toBe('Datacenter requirements');
+    expect(config.getTitle(com, 'community')).toBe('Datacenter requirements');
+    expect(config.getTitleTooltip!(my, 'my')).toBe(full);
+    expect(config.getTitleTooltip!(com, 'community')).toBe(full);
+  });
+
+  it('shows the original title when there is no short_title (pending, failed or an old record)', () => {
+    expect(config.getTitle(myRow({ title: full }), 'my')).toBe(full);
+    expect(config.getTitle(myRow({ title: full, short_title: '' }), 'my')).toBe(full);
+    expect(config.getTitleTooltip!(myRow({ title: full }), 'my')).toBe(full);
+  });
+
+  it('search matches both the short title and the full topic', () => {
+    const rows = [myRow({ id: 'a', title: full, short_title: 'Datacenter requirements' }), myRow({ id: 'b', title: 'Other' })];
+    expect(config.filter(rows, 'datacenter', 'my').map((r) => r.id)).toEqual(['a']);
+    expect(config.filter(rows, 'approving', 'my').map((r) => r.id)).toEqual(['a']);
+  });
+
+  it('opts into the one-line title clamp, so a short title arriving does not change the row height (t/2492#2)', () => {
+    expect(config.titleOneLine).toBe(true);
+  });
+});

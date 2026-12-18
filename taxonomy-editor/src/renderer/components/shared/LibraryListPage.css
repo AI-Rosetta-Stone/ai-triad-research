@@ -345,6 +345,11 @@
   text-wrap: pretty;
 }
 
+/* t/2492#2: opt-in (config.titleOneLine): one line, so a short title arriving does not change the row height. */
+.lib-title-text.lib-title-text-one-line {
+  -webkit-line-clamp: 1;
+}
+
 .lib-title-webaddr {
   font-size: 0.875rem;
   line-height: 1.4;
@@ -587,6 +592,11 @@
   .lib-phone-checkbox {
     align-self: flex-start;
     margin-right: var(--sp-2);
+  }
+
+  /* t/2492 (Design p/485#37): the opt-in one-line title is for the wide list; on a phone the row has two lines for its title, so a short title is not cut mid-word. */
+  .lib-title-text.lib-title-text-one-line {
+    -webkit-line-clamp: 2;
   }
 
   /* Phone title row: 2-line clamp with flex for inline edit */
