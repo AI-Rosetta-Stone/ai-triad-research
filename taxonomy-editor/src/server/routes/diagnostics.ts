@@ -377,8 +377,9 @@ document.addEventListener('DOMContentLoaded', function() {
   // No-auth endpoint: asserts all disk-read runtime data assets are present in the
   // container image — soul-docs (three named .soul.json files) and lib/oped/prompts
   // (directory + all files). Returns 200 { ok, assets } or 500 { ok, missing, present }.
-  get('/api/health/oped-files', (_req, res) => {
+  get('/api/health/oped-files', async (_req, res) => {
     try {
+      const topic = await ctx.topic.current();
       const root = getProjectRoot();
       const soulDocsDir = path.join(root, 'lib', 'debate', 'soul-docs');
       const promptsDir  = path.join(root, 'lib', 'oped', 'prompts');
@@ -386,7 +387,8 @@ document.addEventListener('DOMContentLoaded', function() {
       const missing: string[] = [];
       const present: string[] = [];
 
-      const BASE_POVS = ['accelerationist', 'safetyist', 'skeptic'] as const;
+      // t/1969 S4: the camps whose soul docs must ship come from the topic context, not a literal.
+      const BASE_POVS = topic.campKeys;
       for (const pov of BASE_POVS) {
         const rel = `lib/debate/soul-docs/${pov}.soul.json`;
         if (fs.existsSync(path.join(soulDocsDir, `${pov}.soul.json`))) { present.push(rel); }

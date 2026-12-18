@@ -29,6 +29,7 @@ import { communityPseudonym } from '../community/submitterPseudonym.js';
 import { inquiryPayloadSchema } from '../../../../lib/inquiry/index.js';
 import { readTaxonomyFile } from '../storage/fileIO.js';
 import { log } from '../logger.js';
+import type { TopicContext } from '../../../../lib/topic/context.js';
 
 /** The raw request body cap for the anonymous create (the store also caps the payload at 1 MB after parsing). */
 export const DRAFT_BODY_MAX_BYTES = 512 * 1024;
@@ -44,33 +45,37 @@ const FINALIZE_PATH = '/api/community/submit/draft/:draftId/finalize';
 
 // ── The canonical node map the store re-derives every ref's label and camp from (client strings are never stored) ──
 
-const CAMP_BY_PREFIX: Readonly<Record<string, 'acc' | 'saf' | 'skp' | 'cc'>> = { acc: 'acc', saf: 'saf', skp: 'skp', cc: 'cc' };
-const TAXONOMY_FILES = ['accelerationist', 'safetyist', 'skeptic', 'situations'] as const;
+/** `cc` stays a reserved prefix whatever a topic declares (t/1969#2); the topic's own camp prefixes come from its context. */
+const RESERVED_PREFIXES: readonly string[] = ['cc'];
 const NODE_MAP_TTL_MS = 60_000;
-let nodeMapCache: { at: number; map: ReadonlyMap<string, CanonicalNodeRef> } | null = null;
+/** t/1969 S4: keyed by TOPIC id (ADR-0004 rule 6), so one topic's map is never served for another's. */
+const nodeMapCache = new Map<string, { at: number; map: ReadonlyMap<string, CanonicalNodeRef> }>();
 
-/** Test seam: drop the cached node map. */
-export function _resetDraftNodeMapForTest(): void { nodeMapCache = null; }
+/** Test seam: drop the cached node maps. */
+export function _resetDraftNodeMapForTest(): void { nodeMapCache.clear(); }
 
-/** Taxonomy node id → canonical label and camp, from the POV files plus situations (no camp). Cached for a minute so an
- *  anonymous flood doesn't re-read four large files per request. A file that can't be read is skipped with a WARN. */
-async function loadNodesById(): Promise<ReadonlyMap<string, CanonicalNodeRef>> {
+/** Taxonomy node id → canonical label and camp, from the topic's camp files plus situations (no camp). Cached for a minute so an
+ *  anonymous flood doesn't re-read the large files per request. A file that can't be read is skipped with a WARN. */
+export async function loadNodesById(topic: TopicContext): Promise<ReadonlyMap<string, CanonicalNodeRef>> {
   const now = Date.now();
-  if (nodeMapCache && now - nodeMapCache.at < NODE_MAP_TTL_MS) return nodeMapCache.map;
+  const hit = nodeMapCache.get(topic.id);
+  if (hit && now - hit.at < NODE_MAP_TTL_MS) return hit.map;
+  const prefixes = new Set<string>([...topic.camps.map((c) => c.prefix), ...RESERVED_PREFIXES]);
   const map = new Map<string, CanonicalNodeRef>();
-  for (const file of TAXONOMY_FILES) {
+  for (const file of [...topic.camps.map((c) => c.fileStem), 'situations']) {
     try {
       const data = await readTaxonomyFile(file) as { nodes?: Array<{ id?: unknown; label?: unknown }> };
       for (const n of Array.isArray(data?.nodes) ? data.nodes : []) {
         if (typeof n?.id !== 'string' || typeof n.label !== 'string') continue;
-        const camp = file === 'situations' ? undefined : CAMP_BY_PREFIX[n.id.split('-')[0]];
+        const prefix = n.id.split('-')[0];
+        const camp = file === 'situations' || !prefixes.has(prefix) ? undefined : prefix;
         map.set(n.id, camp ? { label: n.label, camp } : { label: n.label });
       }
     } catch (err) {
       log.server.warn({ component: 'community-draft', file, err: (err as Error).name }, 'taxonomy file unreadable; its nodes are unknown to draft creation (t/184)');
     }
   }
-  nodeMapCache = { at: now, map };
+  nodeMapCache.set(topic.id, { at: now, map });
   return map;
 }
 
@@ -123,14 +128,14 @@ function isJsonContentType(req: http.IncomingMessage): boolean {
   return type === 'application/json';
 }
 
-async function createDraft(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+async function createDraft(req: http.IncomingMessage, res: http.ServerResponse, topic: TopicContext): Promise<void> {
   if (!isJsonContentType(req)) { error(res, 'Content-Type must be application/json', 415); return; }
   const ip = limiterKeyIp(req);
   const rate = checkRate(`community-draft:${ip}`, DRAFT_POSTS_PER_IP_PER_MINUTE, 60_000); // BEFORE the body is read
   if (!rate.allowed) { rateLimited(res, rate.retryAfterMs); return; }
   const payload = await parseCreateBody(req, res);
   if (payload === null) return;
-  const created = await getDraftStore().createDraft(payload, { nodesById: await loadNodesById(), clientId: ip });
+  const created = await getDraftStore().createDraft(payload, { nodesById: await loadNodesById(topic), clientId: ip });
   if (created.ok) { json(res, { draftId: created.draftId, link: `${DRAFT_REVIEW_LINK_PREFIX}${created.draftId}` }); return; }
   if (created.reason === 'cap_reached') { error(res, 'Too many drafts are waiting for review; try again later.', 429); return; }
   error(res, 'Invalid draft payload', 400); // the store's detail names a rule, never the input; not echoed either
@@ -205,9 +210,9 @@ function guarded(name: string, fn: (req: http.IncomingMessage, res: http.ServerR
 // The paths are string LITERALS passed to bare get()/post(), not the constants above: the route-table and anonymous-GET
 // drift tests find routes by scanning for a line starting `get('...')` / `post('...')` (extractRoutes), as in every
 // other routes/*.ts.
-export function registerCommunityDraftRoutes(r: Router, _ctx: ServerCtx): void {
+export function registerCommunityDraftRoutes(r: Router, ctx: ServerCtx): void {
   const { get, post } = r;
-  post('/api/community/submit/draft', guarded('create', createDraft));
+  post('/api/community/submit/draft', guarded('create', async (req, res) => createDraft(req, res, await ctx.topic.current())));
   get('/api/community/submit/draft/:draftId', guarded('read', readDraft));
   post('/api/community/submit/draft/:draftId/finalize', guarded('finalize', finalizeDraft));
 }

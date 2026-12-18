@@ -96,6 +96,8 @@ vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: 
 
 import { createRouter, type Handler } from '../httpKit.js';
 import { registerDebateShareRoutes } from '../routes/debateShare.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
+import { nonAiTopicContext } from './nonAiTopicContext.js';
 import { isMutatingApiRoute } from '../readOnlyGuard.js';
 
 type Res = ServerResponse & { statusCode: number; body: string; headers: Record<string, string> };
@@ -111,7 +113,7 @@ function req(url: string, method: string): IncomingMessage {
 }
 function handler(method: string, path: string): Handler {
   const routes: { method: string; path: string; handler: Handler }[] = [];
-  registerDebateShareRoutes(createRouter(routes as never) as never, {} as never);
+  registerDebateShareRoutes(createRouter(routes as never) as never, { topic: { current: async () => BUILTIN_AI_CONTEXT } } as never);
   return routes.find(r => r.method === method && r.path === path)!.handler;
 }
 
@@ -437,7 +439,7 @@ describe('t/2150: the share snapshot never carries the private topic fields', ()
   it('createShare keeps only topic.final, as a string, in the share and the stored blob', async () => {
     h.session = privateTopicSession();
     const { createShare } = await import('../debateShareStore.js');
-    const share = await createShare('debate-1', 'alice');
+    const share = await createShare('debate-1', 'alice', BUILTIN_AI_CONTEXT);
     expect(share.snapshot.topic).toBe('Q');
     expect(JSON.stringify(share)).not.toMatch(PRIVATE);
     const stored = [...(globalThis as any).__debateShareFileVersions.values()] as { content: string }[];
@@ -448,7 +450,7 @@ describe('t/2150: the share snapshot never carries the private topic fields', ()
   it('toPublicView and the public read route carry no private topic field', async () => {
     h.session = privateTopicSession();
     const { createShare, toPublicView } = await import('../debateShareStore.js');
-    const share = await createShare('debate-1', 'alice');
+    const share = await createShare('debate-1', 'alice', BUILTIN_AI_CONTEXT);
     const view = toPublicView(share);
     expect(view.snapshot.topic).toBe('Q');
     expect(JSON.stringify(view)).not.toMatch(PRIVATE);
@@ -498,5 +500,21 @@ describe('t/2243: the share snapshot carries the lead image record without where
   it('a debate with no lead_image shares without one', async () => {
     const id = JSON.parse((await create()).body).id;
     expect(JSON.parse((await read(id)).body).snapshot).not.toHaveProperty('lead_image');
+  });
+});
+
+describe('t/1969 S4: the speakers a share accepts come from the topic context', () => {
+  it('a non-AI topic accepts its own camp and the non-camp tags, and refuses an AI camp', async () => {
+    const { createShare } = await import('../debateShareStore.js');
+    const ctx = nonAiTopicContext();
+    h.session = makeSession({ transcript: [
+      { speaker: 'utilities', type: 'opening', content: 'Build more.', timestamp: 't1' },
+      { speaker: 'moderator', type: 'statement', content: 'Go on.', timestamp: 't2' },
+    ] });
+    const share = await createShare('debate-1', 'alice', ctx);
+    expect(share.snapshot.transcript.map((e: { speaker: string }) => e.speaker)).toEqual(['utilities', 'moderator']);
+    h.session = makeSession({ transcript: [{ speaker: 'accelerationist', type: 'opening', content: 'x', timestamp: 't1' }] });
+    (globalThis as any).__debateShareFileVersions?.clear();
+    await expect(createShare('debate-2', 'alice', ctx)).rejects.toThrow(/Invalid speaker 'accelerationist'/);
   });
 });

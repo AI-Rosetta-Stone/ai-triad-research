@@ -36,7 +36,6 @@ const routes = serverRoutes(serverDir);
 const DESKTOP_ONLY_GAPS: Readonly<Record<string, string>> = Object.freeze({
   'POST /api/data/changed-files': 'git working-tree status is a desktop feature; the bridge catches the 404, WARNs and returns [] (Platform Architect t/2584#10)',
   'POST /api/data/file-diff': 'git diff of a working file is a desktop feature; the bridge catches the 404, WARNs and returns an empty diff',
-  'POST /api/focus-node': 'inter-app focus: the server registers `/focus-node` (no /api prefix, session.ts) and the web fire-and-forget post is a no-op on 404; owner: TaxonomyServer to align the prefix or drop the call',
   'POST /api/taxonomy/synthetic-embeddings': 'the server serves the GET only; updating synthetic embeddings is desktop-only (the hosted corpus is read-only)',
 });
 

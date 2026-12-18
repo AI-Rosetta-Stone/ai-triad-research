@@ -88,6 +88,7 @@ export const EXACT_ROUTE_ROWS: Readonly<Record<string, ClassRow>> = Object.freez
   "GET /api/analytics/query": site("usage analytics, one stream across topics"),
   "GET /api/analytics/engagement": site("usage analytics, one stream across topics"),
   "POST /focus-node": site("desktop focus bridge"),
+  "POST /api/focus-node": site("the web bridge's focus call, same handler"),
   "POST /debug/events": site("event stream debug page"),
   "POST /internal/canary/loop-sampler/start": site("deploy canary, site level"),
   "POST /internal/canary/loop-sampler/report": site("deploy canary, site level"),
