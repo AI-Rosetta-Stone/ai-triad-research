@@ -221,7 +221,7 @@ export function PhrasesPanel({ nodeId }: { nodeId: string }) {
   }
 
   if (totalCount === 0) {
-    return <div className="phrases-panel-empty">{_legacyUnavailable && !usingSynthetic ? 'Phrases for this node are available in the desktop app only.' : 'No synthetic phrases for this node.'}</div>; // t/2602
+    return <div className="phrases-panel-empty">{_legacyUnavailable ? 'Phrases for this node are available in the desktop app only.' : 'No synthetic phrases for this node.'}</div>; // t/2602
   }
 
   if (!usingSynthetic) {

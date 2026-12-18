@@ -13,3 +13,12 @@ describe('desktopOnlyError (t/2602)', () => {
     expect(isDesktopOnly(null)).toBe(false);
   });
 });
+
+describe('isDesktopOnly rejects other ActionableErrors (t/2602)', () => {
+  it('an ActionableError with another code, or none, is not a desktop-only error', async () => {
+    const { ActionableError } = await import('@lib/debate/errors');
+    const base = { goal: 'g', problem: 'p', location: 'l', nextSteps: ['n'] };
+    expect(isDesktopOnly(new ActionableError({ ...base, code: 'topic_route_unavailable' }))).toBe(false);
+    expect(isDesktopOnly(new ActionableError(base))).toBe(false);
+  });
+});

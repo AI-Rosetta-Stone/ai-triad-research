@@ -13,8 +13,9 @@ const { mockApi } = vi.hoisted(() => {
 });
 
 vi.mock('@bridge', () => ({ api: mockApi }));
+const { record } = vi.hoisted(() => ({ record: vi.fn() }));
 vi.mock('@lib/flight-recorder/index', () => ({
-  getGlobalRecorder: () => ({ record: vi.fn() }),
+  getGlobalRecorder: () => ({ record }),
 }));
 
 import { useValidationStore, claimUid } from './useValidationStore';
@@ -47,12 +48,19 @@ const SAMPLE_CLAIMS: GoldenClaim[] = [
 ];
 
 describe('loadGoldenSet on the web (t/2602)', () => {
+  it('a fresh store is not unavailable', () => {
+    expect(useValidationStore.getInitialState().unavailable).toBe(false);
+  });
+
+
   it('a desktop-only read marks the tool unavailable (loaded, no claims) and records a WARN, not an error', async () => {
     const { desktopOnlyError } = await import('../bridge/desktopOnly');
     mockApi.readResearchFile.mockRejectedValue(desktopOnlyError('readResearchFile'));
     useValidationStore.setState({ loaded: false, loading: false, unavailable: false, claims: [] });
     await useValidationStore.getState().loadGoldenSet();
     expect(useValidationStore.getState()).toMatchObject({ unavailable: true, loaded: true, loading: false });
+    expect(record).toHaveBeenCalledWith(expect.objectContaining({ component: 'validation-store', level: 'warn' }));
+    expect(record).not.toHaveBeenCalledWith(expect.objectContaining({ level: 'error' }));
   });
 
   it('any other failure leaves it not unavailable', async () => {
@@ -60,6 +68,7 @@ describe('loadGoldenSet on the web (t/2602)', () => {
     useValidationStore.setState({ loaded: false, loading: false, unavailable: false, claims: [] });
     await useValidationStore.getState().loadGoldenSet();
     expect(useValidationStore.getState()).toMatchObject({ unavailable: false, loaded: false });
+    expect(record).toHaveBeenCalledWith(expect.objectContaining({ component: 'validation-store', level: 'error' }));
     mockApi.readResearchFile.mockResolvedValue(null);
   });
 });

@@ -124,6 +124,15 @@ describe('PhrasesPanel default-expand (t/4919)', () => {
     expect(mockRecord).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', component: 'phrases-panel' }));
   });
 
+  it('t/2602: a desktop-only legacy corpus does not hide a node that HAS synthetic phrases (the note is only for the empty legacy fallback)', async () => {
+    const { desktopOnlyError } = await import('../../bridge/desktopOnly');
+    readResearchFile.mockRejectedValue(desktopOnlyError('readResearchFile'));
+    loadSyntheticCorpus.mockResolvedValue({ pov: 'acc', entries: [syntheticEntry()] });
+    render(<PhrasesPanel nodeId="acc-B-001" />);
+    await screen.findByText('Default statement');
+    expect(screen.queryByText(/available in the desktop app only/)).toBeNull();
+  });
+
   it('t/2602: any other failure of the legacy corpus keeps the ordinary empty state and the error level', async () => {
     loadSyntheticCorpus.mockResolvedValue({ pov: 'acc', entries: [] });
     readResearchFile.mockRejectedValue(new Error('boom'));
