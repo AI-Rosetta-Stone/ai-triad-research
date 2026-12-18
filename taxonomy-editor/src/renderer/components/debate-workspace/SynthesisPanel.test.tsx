@@ -47,11 +47,11 @@ const mount = (s: unknown = synthesis(), props: Partial<React.ComponentProps<typ
 beforeEach(() => localStorage.clear());
 
 describe('SynthesisPanelView lead slot (t/2276)', () => {
-  it('puts the lead image after the stale notice and before Conclusions (Design, t/2276#1)', () => {
+  it('puts the lead image after the stale notice and before At a glance (Design, t/2276#1)', () => {
     mount(synthesis(), { notice: <div data-testid="notice">stale</div>, lead: <figure data-testid="lead">img</figure> });
     const notice = screen.getByTestId('notice');
     const lead = screen.getByTestId('lead');
-    const conclusions = screen.getByRole('region', { name: 'Conclusions' });
+    const conclusions = screen.getByRole('region', { name: 'At a glance' });
     expect(notice.compareDocumentPosition(lead) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(lead.compareDocumentPosition(conclusions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
@@ -73,15 +73,9 @@ describe('SynthesisPanelView', () => {
     expect(container.querySelector('.syn-stronger-reason')?.textContent).toBe('Stronger: its argument cited more or better evidence.');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.querySelector('.syn-why')).toBeNull();
-    expect(screen.getAllByText(/^A dispute about/)[0].textContent).toBe("A dispute about beliefs (what is true), resolved via new evidence."); // the D line's sentence replaces the type chip and the qualifier
+    expect(document.querySelector('.syn-dispute-kind')?.textContent).toBe('Beliefs: a question about what is true'); // the quiet kind line replaces the type chip, the qualifier and the sentence (t/2597)
+    expect(screen.queryByText(/^A dispute about/)).toBeNull();
     expect(container.textContent).not.toMatch(/\[EMPIRICAL\]|\{belief\}|D2-skeptic/);
-  });
-
-  it('the outcome strip names the heading as a model assessment and spells out each outcome', () => {
-    mount();
-    expect(screen.getByText(/Which camp made the stronger case \(model.s assessment\)/)).toBeTruthy();
-    const verdicts = [...document.querySelectorAll('.syn-tile-head .sr-only')].map(e => e.textContent);
-    expect(verdicts).toEqual([', Skeptic stronger', ', no verdict']);
   });
 
   it('the strip legend colours each camp name and leaves the other outcomes plain (t/873)', () => {
@@ -192,18 +186,12 @@ describe('SynthesisPanelView', () => {
     const find: PanelFind = { query: 'fair', current: 0, offsets: synthesisFindOffsets(view, 'fair').offsets };
     render(<SynthesisPanelView debateId="d1" view={view} collapsed onToggleCollapsed={vi.fn()} find={find} />);
     expect(screen.getByRole('heading', { name: /Is it fair/ })).toBeTruthy();
-    expect(document.querySelectorAll('mark[data-find-index]')).toHaveLength(3); // the dispute tile's question (t/1823), the dispute and its next-move title
+    expect(document.querySelectorAll('mark[data-find-index]')).toHaveLength(2); // the dispute and its next-move title (the dispute tiles are gone, t/2596)
   });
 
 });
 
 describe('D# links (spec §13.1, t/823)', () => {
-  it('the strip cards are not links: the D# links are the settle sentences and the chips (t/1816)', () => {
-    mount();
-    expect(document.querySelector('.syn-tile a, .syn-tile [role="tooltip"]')).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Dispute D1' })).toBeNull();
-  });
-
   it('clicking a D# scrolls to the dispute card and focuses its heading', () => {
     mount();
     vi.mocked(scrollWithin).mockClear();
@@ -214,10 +202,10 @@ describe('D# links (spec §13.1, t/823)', () => {
     expect(scrollWithin).toHaveBeenCalledWith(document.activeElement, { block: 'start' });
   });
 
-  it('the D# references in settle rows and next-move chips are links too', () => {
+  it('the D# references in next-move chips are links too', () => {
     mount();
-    expect(screen.getAllByRole('link', { name: 'D1' }).length).toBeGreaterThanOrEqual(2); // settle row, Answers D1
-    expect(screen.getAllByRole('link', { name: 'D2' }).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByRole('link', { name: 'D1' }).length).toBeGreaterThanOrEqual(1); // Answers D1
+    expect(screen.getAllByRole('link', { name: 'D2' }).length).toBeGreaterThanOrEqual(1);
   });
 });
 
@@ -269,34 +257,24 @@ describe('SynthesisTop placement (spec §12)', () => {
 
   it('find offsets: the panel counts first and a missing panel counts nothing', () => {
     const top = { entry: entry('concluding') as never, view: viewOf() };
-    expect(panelFindOffsets(top, 'fair').total).toBe(3); // the tile's question (t/1823), the dispute, the next-move title
+    expect(panelFindOffsets(top, 'fair').total).toBe(2); // the dispute, the next-move title (the tiles are gone, t/2596)
     expect(panelFindOffsets(null, 'fair').total).toBe(0);
     expect(findSynthesisEntry([entry('concluding') as never])).toBeNull();
   });
 });
 
 describe('synthesis card wording (t/1759, PI request t/1757)', () => {
-  it('the card is Conclusions; the Disputes label is gone and the lead line heads the cards (t/1816)', () => {
+  it('the card is At a glance: the text, the decisive crux on a labelled line and one tally strip; no tiles, no strip heading, no settle footnote (t/2596)', () => {
     mount();
-    expect(screen.getByRole('region', { name: 'Conclusions' })).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Conclusions' }).tagName).toBe('H3');
+    expect(screen.getByRole('region', { name: 'At a glance' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'At a glance' }).tagName).toBe('H3');
     expect(screen.queryByText('Bottom line')).toBeNull();
-    expect(screen.queryByRole('heading', { name: 'Disputes' })).toBeNull();
-    const lead = document.querySelector('.syn-strip-heading') as HTMLElement;
-    expect(lead.textContent).toMatch(/^Which camp made the stronger case/);
-    const list = screen.getByRole('list', { name: lead.textContent as string });
-    expect(list.tagName).toBe('OL');
-    expect([...list.querySelectorAll('.syn-tile-head')].map(h => h.firstChild?.textContent)).toEqual(['Dispute D1', 'Dispute D2']);
-  });
-  it('each card shows its whole question as plain text, with the verdict as hidden header text, and adds no tab stop, tooltip or title', () => {
-    mount();
-    const cards = [...document.querySelectorAll('.syn-tile')] as HTMLElement[];
-    expect(cards).toHaveLength(2);
-    for (const c of cards) {
-      expect(c.querySelector('a, button, [tabindex], [title], [role="tooltip"]')).toBeNull();
-      expect(c.querySelector('.syn-tile-head .sr-only')?.textContent).toMatch(/^, (.+ stronger|unresolved|no verdict)$/);
-      expect((c.querySelector('.syn-tile-body')?.textContent ?? '').length).toBeGreaterThan(0);
-    }
+    expect(screen.queryByRole('heading', { name: 'Conclusions' })).toBeNull();
+    expect(document.querySelector('.syn-tile, .syn-tiles, .syn-strip-heading')).toBeNull();
+    expect(screen.queryByText(/Which camp made the stronger case/)).toBeNull();
+    expect(document.querySelector('.syn-settle')).toBeNull();
+    expect(screen.queryByText(/is a dispute about|are disputes about/)).toBeNull(); // the kind is on each card now
+    expect(document.querySelector('.syn-tally-label')?.textContent).toBe('Stronger case, by dispute:');
   });
   it('the dispute section is What is disputed (N) and the dispute rows keep D1', () => {
     mount();
@@ -308,57 +286,8 @@ describe('synthesis card wording (t/1759, PI request t/1757)', () => {
 
 describe('the settle box as BDI sentences (t/1759, settleByLayer from t/1758)', () => {
   const rowsOf = () => [...document.querySelectorAll('.syn-settle li')].map(li => { const c = li.cloneNode(true) as HTMLElement; c.querySelectorAll('[role="tooltip"]').forEach(t => t.remove()); return c.textContent?.replace(/\s+/g, ' ').trim(); });
-  it('one sentence per layer: singular for one dispute, plural for several, the layer in bold, no heading, chip or arrow', () => {
-    const s = synthesis({
-      areas_of_disagreement: [
-        { point: 'Does it work?', type: 'EMPIRICAL', bdi_layer: 'belief', positions: [] },
-        { point: 'Is it fair?', type: 'VALUES', positions: [] },
-        { point: 'Is it safe?', type: 'EMPIRICAL', positions: [] },
-      ],
-    });
-    const { container } = mount(s);
-    expect(rowsOf()).toEqual([
-      '(D1, D3) are disputes about beliefs which can be resolved via new evidence',
-      '(D2) is a dispute about desires which can be resolved via a judgment call or a trade-off',
-    ]);
-    expect([...container.querySelectorAll('.syn-settle strong')].map(b => b.textContent)).toEqual(['beliefs', 'desires']);
-    expect(screen.queryByText('What it takes to settle them')).toBeNull();
-    expect(container.querySelector('.syn-settle .syn-type-chip')).toBeNull();
-    expect(container.querySelector('.syn-settle')?.textContent).not.toContain('→');
-  });
-  it('the dispute ids in a sentence are links that jump to the dispute', () => {
-    mount();
-    vi.mocked(scrollWithin).mockClear();
-    const link = within(document.querySelector('.syn-settle') as HTMLElement).getByRole('link', { name: 'D2' });
-    fireEvent.click(link);
-    expect(document.activeElement?.id).toBe('syn-dispute-D2');
-  });
   it('shows no settle box when no dispute has a layer or type', () => {
     const { container } = mount(synthesis({ areas_of_disagreement: [{ point: 'Odd?', positions: [] }] }));
     expect(container.querySelector('.syn-settle')).toBeNull();
-  });
-});
-
-describe('dispute cards and settle sentences (t/1816, was t/1759 follow-ups)', () => {
-  const dispute = (point: string, extra: Record<string, unknown> = {}) => ({ point, type: 'EMPIRICAL', positions: [], ...extra });
-  const withN = (n: number) => synthesis({ areas_of_disagreement: Array.from({ length: n }, (_, i) => dispute(`Q${i}?`)), preferences: [] });
-  it('every card reads Dispute D1.. at any width and any count, with the question under it', () => {
-    window.matchMedia = ((q: string) => ({ matches: q.includes('max-width'), media: q, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, onchange: null, dispatchEvent: () => false })) as never;
-    mount(withN(5));
-    const heads = [...document.querySelectorAll('.syn-tile-head')].map(h => h.firstChild?.textContent);
-    expect(heads).toEqual(['Dispute D1', 'Dispute D2', 'Dispute D3', 'Dispute D4', 'Dispute D5']);
-    expect([...document.querySelectorAll('.syn-tile-body')].map(b => b.textContent)).toEqual(['Q0?', 'Q1?', 'Q2?', 'Q3?', 'Q4?']);
-  });
-  it('a long question is shown whole: no clamp class, no Read more', () => {
-    const long = 'Whether '.concat('a very long dispute question keeps running on '.repeat(12), 'to its end?');
-    mount(synthesis({ areas_of_disagreement: [dispute(long)], preferences: [] }));
-    expect(document.querySelector('.syn-tile-body')?.textContent).toBe(long);
-    expect(document.querySelector('.syn-tile .syn-more, .syn-tile button')).toBeNull();
-  });
-  it('a dispute with a bdi_layer but no type is in the settle sentences, under its layer', () => {
-    mount(synthesis({ areas_of_disagreement: [{ point: 'Layered?', bdi_layer: 'intention', positions: [] }], preferences: [] }));
-    const sentence = document.querySelector('.syn-settle li')?.textContent ?? '';
-    expect(sentence).toContain('is a dispute about intentions');
-    expect(sentence).toContain("which can be resolved via a comparison of the plans' costs and risks");
   });
 });

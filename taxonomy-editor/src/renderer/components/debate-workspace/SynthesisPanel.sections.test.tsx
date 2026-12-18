@@ -40,11 +40,11 @@ beforeEach(() => { localStorage.clear(); HTMLElement.prototype.scrollIntoView = 
 const sectionKeys = () => [...document.querySelectorAll('[data-syn-section]')].map(e => e.getAttribute('data-syn-section'));
 
 describe('the flat sections (t/1768)', () => {
-  it('shows the former tabs as sections in order, each with a heading, and the Conclusions and Disputes above them', () => {
+  it('shows the former tabs as sections in order, each with a heading, and the At a glance card and Disputes above them', () => {
     mount();
     expect(sectionKeys()).toEqual(['common-ground', 'cruxes', 'open-questions', 'next-moves']); // no argument network: no Strongest arguments; no taxonomy refs: no Why
     const headings = screen.getAllByRole('heading').map(h => h.textContent);
-    expect(headings.indexOf('Conclusions')).toBeLessThan(headings.findIndex(t => /^What is disputed/.test(t ?? '')));
+    expect(headings.indexOf('At a glance')).toBeLessThan(headings.findIndex(t => /^What is disputed/.test(t ?? '')));
     expect(headings.findIndex(t => /^What is disputed/.test(t ?? ''))).toBeLessThan(headings.indexOf('Common ground'));
     expect(headings.indexOf('Common ground')).toBeLessThan(headings.indexOf('Cruxes'));
     expect(headings.indexOf('Cruxes')).toBeLessThan(headings.indexOf('Open questions'));
@@ -91,27 +91,33 @@ describe('CSS contracts (t/1154, Design p/14#242)', () => {
 describe('dispute rows on a phone (t/1154, Design p/14#244)', () => {
   const expanded = () => [...document.querySelectorAll('.syn-dispute-toggle')].map(b => b.getAttribute('aria-expanded'));
   const phone = (matches: boolean) => vi.stubGlobal('matchMedia', (q: string) => ({ matches: matches && q.includes('480px'), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
-  it('starts every row collapsed under 480px', () => {
+  const disputes = (n: number) => synthesis({ areas_of_disagreement: Array.from({ length: n }, (_, i) => ({ point: `Q${i}?`, positions: [] })), preferences: [] });
+  it('opens the first dispute when there are at most two, at any width (t/2597)', () => {
+    phone(false);
+    mount(disputes(2));
+    expect(expanded()).toEqual(['true', 'false']);
+    vi.unstubAllGlobals();
+    document.body.innerHTML = '';
     phone(true);
-    mount(synthesis({ areas_of_disagreement: [{ point: 'A?', positions: [] }, { point: 'B?', positions: [] }], preferences: [] }));
-    expect(expanded()).toEqual(['false', 'false']);
+    mount(disputes(1));
+    expect(expanded()).toEqual(['true']);
     vi.unstubAllGlobals();
   });
-  it('starts the first row open at wider widths', () => {
+  it('starts every card closed when there are three or more disputes (t/2597)', () => {
     phone(false);
-    mount(synthesis({ areas_of_disagreement: [{ point: 'A?', positions: [] }, { point: 'B?', positions: [] }], preferences: [] }));
-    expect(expanded()).toEqual(['true', 'false']);
+    mount(disputes(3));
+    expect(expanded()).toEqual(['false', 'false', 'false']);
     vi.unstubAllGlobals();
   });
 });
 
 describe('a synthesis with no disputes (t/1768)', () => {
-  it('shows the Conclusions and the sections, with no disputed section and no Open all disputes', () => {
+  it('shows At a glance and the sections, with no disputed section and no Open all disputes', () => {
     mount(synthesis({ areas_of_disagreement: [], preferences: [] }));
     expect(screen.queryByText(/What is disputed/)).toBeNull();
     expect(screen.queryByRole('button', { name: /Open all disputes|Close all disputes/ })).toBeNull();
     expect(sectionKeys()).toContain('common-ground');
-    expect(screen.getByRole('region', { name: 'Conclusions' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'At a glance' })).toBeTruthy();
   });
 });
 

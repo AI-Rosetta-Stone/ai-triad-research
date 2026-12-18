@@ -22,7 +22,7 @@ import { usePreferencesStore } from '../../store/preferencesStore';
 import { revealInTranscript } from './revealInTranscript';
 import { PERSPECTIVE_ORDER, type PerspectiveCamp } from '@lib/electron-shared/perspectiveProfiles';
 import { PerspectiveChip } from './PerspectiveCard';
-import { DisputeSentence, SettleRowsContext } from './DisputeSentence';
+import { DisputeKindLine, SettleRowsContext } from './DisputeSentence';
 import { WhyContext, WhyTab } from './WhyTab';
 import { useWhyGrounding, type WhyState } from './whyGrounding';
 import { strongerLine } from './disputeReasonText';
@@ -142,11 +142,6 @@ function WithDisputeRefs({ text }: { text: string }) {
   return <>{text.split(/(D\d+)/).map((part, i) => (/^D\d+$/.test(part) ? <DisputeRef key={i} n={part} /> : part))}</>;
 }
 
-/** Under 480px every dispute row starts collapsed (the first would push the tab bar two screens down); wider, the first starts open. Read once, when the panel mounts. */
-function isPhone(): boolean {
-  return typeof window !== 'undefined' && window.matchMedia?.('(max-width: 480px)').matches === true;
-}
-
 const campClass = (id: string): string =>
   id === 'accelerationist' ? 'syn-camp-acc' : id === 'safetyist' ? 'syn-camp-saf' : id === 'skeptic' ? 'syn-camp-skp' : 'syn-camp-other';
 
@@ -203,32 +198,6 @@ function Capped<T>({ items, render, listClass, showAll, showMore, tag = 'ul', on
 }
 
 /** t/1816 (docs/ux/debate-dispute-tiles.md): one card per dispute, a camp-coloured header and the whole question below. No tooltip, no link, no tab stop. */
-function OutcomeStrip({ strip }: { strip: NonNullable<SynthesisView['strip']> }) {
-  const ctx = useContext(DisputeLinksContext);
-  const headingId = useId();
-  const verdictText = (s: StripSegment): string => (s.outcome === 'camp' && s.camp ? `${s.camp.label} stronger` : s.noVerdict ? 'no verdict' : 'unresolved');
-  const card = (s: StripSegment) => (
-    <li key={s.n} className={`syn-tile ${s.outcome === 'camp' && s.camp ? `syn-tile-camp ${campClass(s.camp.id)}` : 'syn-tile-unresolved'}`} data-no-verdict={s.noVerdict || undefined}>
-      <div className="syn-tile-head">{`Dispute ${s.n}`}<span className="sr-only">, {verdictText(s)}</span></div>
-      {/* t/1823: the tile's question is visible prose: its terms are marked and a find counts it (key `tile.D1`, synthesisFind). */}
-      <p className="syn-tile-body"><Hl k={`tile.${s.n}`} text={ctx?.points.get(s.n) ?? ''} /></p>
-    </li>
-  );
-  const dot = (l: StripLegendItem) => (
-    <li key={l.key} className="syn-legend-item">
-      <span className={`syn-legend-swatch ${l.key === 'unresolved' || l.key === 'none' ? 'syn-seg-unresolved' : `syn-seg-camp ${campClass(l.key)}`}`} aria-hidden="true" />
-      <CampText text={l.label} /> <strong>{l.count}</strong>
-    </li>
-  );
-  return (
-    <div className="syn-strip">
-      <h4 id={headingId} className="syn-strip-heading">{strip.heading}</h4>
-      <ol className="syn-tiles" aria-labelledby={headingId}>{strip.segments.map(card)}</ol>
-      {!strip.pending && <ul className="syn-legend">{strip.legend.map(dot)}</ul>}
-    </div>
-  );
-}
-
 /** t/1679, t/1806: the verdict chip of a row's header, when the row is not showing the verdict on the winning badge. The type chip and its qualifier are gone: the D line's sentence carries them. */
 function DisputeHeaderChips({ d, chipInHeader }: { d: DisputeCardView; chipInHeader: boolean }) {
   const v = d.verdict;
@@ -264,16 +233,15 @@ function DisputeRow({ d, open, onToggle }: { d: DisputeCardView; open: boolean; 
           <span className="syn-dispute-caret" aria-hidden="true">{shown ? '▾' : '▸'}</span>
           <span className="syn-dispute-n">{d.n}</span>
         </button>
-        <DisputeSentence n={d.n} />
         <span className="syn-dispute-text"><Hl k={`${d.n}.point`} text={d.point} /></span>
+        <DisputeKindLine n={d.n} />
         <DisputeHeaderChips d={d} chipInHeader={chipInHeader} />
       </h4>
-      <DisputeLinkChips n={d.n} />
       <div id={bodyId} className="syn-dispute-body" hidden={!shown}>
         {d.positions.length > 0 && (
           <div className="syn-positions">
             {d.positions.map((p, i) => (
-              <div key={i} className="syn-position">
+              <div key={i} className={`syn-position ${campClass(p.camp.id)}`}>
                 {i === winner
                   ? <><span className={`syn-camp-chip syn-stronger-pill ${campClass(p.camp.id)}`}>{p.camp.label} · Stronger</span>{d.why && <p className="syn-stronger-reason"><Hl k={`${d.n}.why`} text={strongerLine(d.why)} /></p>}</>
                   : <CampChip camp={p.camp} />}
@@ -284,9 +252,34 @@ function DisputeRow({ d, open, onToggle }: { d: DisputeCardView; open: boolean; 
             ))}
           </div>
         )}
-        <DisputeExtras d={d} whyInPill={winner >= 0} />
+        <DisputeTier3 d={d} whyInPill={winner >= 0} />
       </div>
     </article>
+  );
+}
+
+/** t/2597 (§5): the label of the third tier follows the status pill: `Why it is unresolved`, `Why {camp} made the stronger case`, or `Rationale`. */
+export function tier3Label(v: DisputeCardView['verdict']): string {
+  if (v.kind === 'camp' && v.camp) return `Why ${v.camp.label} made the stronger case`;
+  return v.kind === 'unresolved' ? 'Why it is unresolved' : 'Rationale';
+}
+
+/** t/2597: tier 3 of the dispute card: one disclosure under the positions that opens the rationale in place, with the Crux and open-question chips beside it. A card with nothing to
+ *  disclose has only the chips. A find opens it, so a counted match is on screen. */
+function DisputeTier3({ d, whyInPill }: { d: DisputeCardView; whyInPill: boolean }) {
+  const [open, setOpen] = useState(false);
+  const bodyId = useId();
+  const findOpen = useFindOpen();
+  const hasMore = !!(d.rationale || d.whatWouldChange || (d.why && !whyInPill) || d.derivedFrom === 'argument_map');
+  const shown = open || findOpen;
+  return (
+    <>
+      <div className="syn-dispute-tier3">
+        {hasMore && <button type="button" className="syn-tier3-toggle" aria-expanded={shown} aria-controls={bodyId} onClick={() => setOpen(o => !o)}>{tier3Label(d.verdict)}</button>}
+        <DisputeLinkChips n={d.n} />
+      </div>
+      {hasMore && <div id={bodyId} className="syn-tier3-body" hidden={!shown}><DisputeExtras d={d} whyInPill={whyInPill} /></div>}
+    </>
   );
 }
 
@@ -367,41 +360,80 @@ function SectionHead({ id, sectionKey, text, intro }: { id: string; sectionKey: 
   );
 }
 
-/** t/1813 (human request): the open card shows the whole bottom line, with no Read more. */
-function BottomLineText({ view, collapsed }: { view: SynthesisView; collapsed: boolean }) {
-  const bl = view.bottomLine;
-  if (!bl.paragraph) return null;
+/** t/2596 (docs/ux/debate-report-calmer.md §3): text clamped to 3 lines with a button that opens it in place (`Read the full conclusions` / `Show less`); no clamp and no button when it
+ *  fits. A find opens it in full, so a counted match is on screen. Used for the conclusions and (Design, t/2596#2) the decisive crux. */
+function ClampedText({ className, label, children, deps }: { className: string; label: string; children: React.ReactNode; deps: readonly unknown[] }) {
+  const [expanded, setExpanded] = useState(false);
+  const [overflows, setOverflows] = useState(false);
+  const ref = useRef<HTMLElement>(null);
+  const textId = useId();
+  const findOpen = useFindOpen();
+  const shown = expanded || findOpen;
+  useEffect(() => {
+    const el = ref.current;
+    const measure = () => { if (el && !shown) setOverflows(el.scrollHeight > el.clientHeight + 1); };
+    measure();
+    // The card can be laid out after mount (a pane that was hidden, a late font): its box changes then, so watch the box as well as the window.
+    const watch = el && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    if (el) watch?.observe(el);
+    window.addEventListener('resize', measure);
+    return () => { watch?.disconnect(); window.removeEventListener('resize', measure); };
+  }, [shown, ...deps]);
   return (
-    <p className="syn-bottom">
-      <Hl k="bl" text={bl.paragraph} />
-      {!collapsed && bl.more && <> <Hl k="blmore" text={bl.more} /></>}
-    </p>
+    <>
+      <p id={textId} ref={ref as React.RefObject<HTMLParagraphElement>} className={`${className}${shown ? '' : ' syn-glance-clamped'}`}>{children}</p>
+      {(overflows || expanded) && !findOpen && (
+        <button type="button" className="syn-glance-more" aria-expanded={expanded} aria-controls={textId} onClick={() => setExpanded(e => !e)}>
+          {expanded ? 'Show less' : label}
+        </button>
+      )}
+    </>
   );
 }
 
-function BottomLineCard({ view, collapsed }: { view: SynthesisView; collapsed: boolean }) {
+function GlanceText({ view }: { view: SynthesisView }) {
+  const bl = view.bottomLine;
+  if (!bl.paragraph) return null;
+  return (
+    <ClampedText className="syn-bottom syn-glance-text" label="Read the full conclusions" deps={[bl.paragraph, bl.more]}>
+      <Hl k="bl" text={bl.paragraph} />
+      {bl.more && <> <Hl k="blmore" text={bl.more} /></>}
+    </ClampedText>
+  );
+}
+
+/** The one tally strip: `Stronger case, by dispute:` and the four counts. Each swatch has the written name beside it; the Unresolved swatch is dashed. */
+function GlanceTally({ strip }: { strip: NonNullable<SynthesisView['strip']> }) {
+  if (strip.pending) return null;
+  return (
+    <div className="syn-tally">
+      <span className="syn-tally-label">Stronger case, by dispute:</span>
+      <ul className="syn-legend">
+        {strip.legend.map(l => (
+          <li key={l.key} className="syn-legend-item">
+            <span className={`syn-legend-swatch ${l.key === 'unresolved' || l.key === 'none' ? 'syn-seg-unresolved' : `syn-seg-camp ${campClass(l.key)}`}`} aria-hidden="true" />
+            <CampText text={l.label} /> <strong>{l.count}</strong>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** t/2596: At a glance replaces Conclusions and the dispute tiles: the text, the decisive crux on one labelled line, the tally. The kind of each dispute is on its card. */
+function AtAGlance({ view }: { view: SynthesisView }) {
   const bl = view.bottomLine;
   return (
-    <section className="syn-card" aria-label="Conclusions">
-      <h3 className="syn-h" data-syn-heading="conclusions" tabIndex={-1}>Conclusions</h3>
-      <BottomLineText view={view} collapsed={collapsed} />
-      {!collapsed && bl.decisiveCrux && <p className="syn-crux-line"><strong>Decisive crux.</strong> <Hl k="crux" text={bl.decisiveCrux} /></p>}
-      {!collapsed && view.strip && <OutcomeStrip strip={view.strip} />}
-      {!collapsed && bl.settleByLayer.length > 0 && (
-        <div className="syn-settle">
-          <ul>
-            {bl.settleByLayer.map(r => {
-              // The words come from the lib (the Brief export writes the same sentence); the card adds its own links and bold.
-              const p = settleSentenceParts(r);
-              return (
-                <li key={r.layer}>
-                  <span>(<WithDisputeRefs text={p.ids.join(', ')} />) {p.verb} about <strong>{p.layer}</strong> which can be resolved via {p.resolution}</span>
-                </li>
-              );
-            })}
-          </ul>
+    <section className="syn-card syn-glance" aria-label="At a glance">
+      <h3 className="syn-h" data-syn-heading="conclusions" tabIndex={-1}>At a glance</h3>
+      <GlanceText view={view} />
+      {bl.decisiveCrux && (
+        <div className="syn-glance-crux">
+          <span className="syn-glance-label">Decisive crux</span>
+          <div className="syn-glance-crux-body"><ClampedText className="syn-glance-crux-text syn-bottom" label="Read the full crux" deps={[bl.decisiveCrux]}><Hl k="crux" text={bl.decisiveCrux} /></ClampedText></div>
         </div>
       )}
+      {view.strip && <GlanceTally strip={view.strip} />}
     </section>
   );
 }
@@ -780,7 +812,7 @@ export interface SynthesisPanelViewProps {
 /** t/1154: the panel's own state: the tab shown, the open dispute rows, and the jumps (skip links, D# links, find). */
 function useSynthesisPanelState(view: SynthesisView, find: PanelFind | null, rootRef: React.RefObject<HTMLDivElement | null>) {
   // Which dispute rows are open (the first, to start).
-  const [openDisputes, setOpenDisputes] = useState<Set<string>>(() => new Set(isPhone() ? [] : view.disputes.slice(0, 1).map(d => d.n)));
+  const [openDisputes, setOpenDisputes] = useState<Set<string>>(() => new Set(view.disputes.length <= 2 ? view.disputes.slice(0, 1).map(d => d.n) : []));
   // t/2595: which Report sections are open (a find opens them all, so every counted match has an element on the page).
   const [openSections, setOpenSections] = useState<Set<ReportSectionKey>>(() => defaultOpenSections(typeof window !== 'undefined' && window.matchMedia?.('(max-width: 639px)').matches === true));
   const findActive = !!find?.query;
@@ -872,7 +904,7 @@ export function SynthesisPanelView({ view, debateId, transcript, find = null, on
         {notice}
         {lead}
         <div className="syn-body">
-          {hasBottomLine && <BottomLineCard view={view} collapsed={false} />}
+          {hasBottomLine && <AtAGlance view={view} />}
           <ExpandedSections view={view} ids={ids} debateId={debateId}
             openDisputes={openDisputes} onToggleDispute={toggleDispute} onSetAllDisputes={setAllDisputes} />
         </div>
