@@ -9,8 +9,9 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { ActionableError } from '../../../../lib/debate/errors.js';
 import type { ContainerClient } from '@azure/storage-blob';
-import { chatBlobStore, makeChatDraft, readableList, writePlanFiles, runApply, runRollback } from '../storage/chatTitleBackfillCli.js';
+import { chatBlobStore, describeFailure, makeChatDraft, readableList, writePlanFiles, runApply, runRollback } from '../storage/chatTitleBackfillCli.js';
 import { chatDryRun, type ChatPlan } from '../storage/chatTitleBackfill.js';
 import { SpendMeter, sha256 } from '../storage/debateTitleBackfill.js';
 import { excludeSetHash } from '../storage/debateTitleBackfillGuards.js';
@@ -137,5 +138,16 @@ describe('runApply and runRollback with a fake store', () => {
     const { store, argv, writes } = await setup();
     await expect(runApply(argv().map((a) => (/^[0-9a-f]{64}$/.test(a) && a !== excludeSetHash([]) ? 'f'.repeat(64) : a)), store)).rejects.toBeTruthy();
     expect(writes).toEqual([]);
+  });
+});
+
+describe('describeFailure', () => {
+  it('prints an ActionableError message, but only the class and HTTP status of any other error', () => {
+    expect(describeFailure(new ActionableError({ goal: 'g', problem: 'our own words', location: 'l', nextSteps: ['n'] }))).toContain('our own words');
+    const azure = Object.assign(new Error('GET https://acct.blob.core.windows.net/community?sig=SECRET request-id 123'), { statusCode: 403 });
+    const out = describeFailure(azure);
+    expect(out).toContain('Error (HTTP 403)');
+    expect(out).not.toMatch(/SECRET|blob\.core|request-id/);
+    expect(describeFailure('a string')).not.toContain('a string');
   });
 });
