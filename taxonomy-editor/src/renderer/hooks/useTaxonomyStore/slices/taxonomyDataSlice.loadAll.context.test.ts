@@ -17,6 +17,8 @@ vi.mock('@bridge', () => ({ api: h.api }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: () => {} }) }));
 vi.mock('../../../data/lineageCategories', () => ({ loadLineageCategoriesData: vi.fn() }));
 vi.mock('../../../data/lineageLookup', () => ({ loadLineageInfoData: vi.fn() }));
+const baselineSpy = vi.hoisted(() => vi.fn());
+vi.mock('./staleBranchHint', async (orig) => ({ ...(await orig<typeof import('./staleBranchHint')>()), markFilesAsBaseline: (files: never) => { baselineSpy(files); } }));
 
 import { BUILTIN_AI_MANIFEST, createTopicContext, type TopicContext, type TopicManifest } from '@lib/topic/browser';
 import { bindDocumentTopic, resetDocumentTopicForTests } from '../../../topic/documentTopic';
@@ -134,5 +136,39 @@ describe('reloadKeepingEdits reads its camps from the document topic (t/1970 S2a
     const report = await slice.reloadKeepingEdits();
     expect(h.api.loadTaxonomyFilesForEdit).toHaveBeenCalledWith(['safetyist', 'accelerationist', 'situations']);
     expect(report.ok).toBe(true);
+  });
+});
+
+describe('loadAll details after the staged load (t/1970 S2a, Quality p/57#1054 group 3)', () => {
+  const policyNode = (id: string, policyId: string) => ({ ...file('x', id).nodes[0], graph_attributes: { policy_actions: [{ policy_id: policyId }] } });
+
+  it('every camp after the first is normalised (cross_cutting_refs becomes situation_refs)', async () => {
+    bindDocumentTopic(contextOf(['safetyist', 'accelerationist']));
+    const legacy = (n: string) => (n === 'situations' ? { nodes: [] } : { pov: n, nodes: [(({ situation_refs: _drop, ...node }) => ({ ...node, cross_cutting_refs: ['sit-001'] }))(file(n, `${n.slice(0, 3)}-beliefs-001`).nodes[0])] });
+    h.api.loadTaxonomyFileForEdit.mockImplementation(async (n: string) => legacy(n));
+    h.api.loadTaxonomyFilesForEdit.mockImplementation(async (names: string[]) => names.map(legacy));
+    const slice = makeSlice();
+    await slice.loadAll(true);
+    expect(slice.accelerationist.nodes[0].situation_refs).toEqual(['sit-001']);
+  });
+
+  it('the baselines are taken: the first file at the first load, then the rest files AND situations', async () => {
+    bindDocumentTopic(contextOf(['safetyist', 'accelerationist']));
+    const slice = makeSlice();
+    baselineSpy.mockClear();
+    await slice.loadAll(true);
+    const calls = baselineSpy.mock.calls.map(c => c[0] as Array<{ pov?: string; nodes?: unknown[] } | null>);
+    expect(calls).toHaveLength(2);
+    expect(calls[0]).toEqual([slice.safetyist]);
+    expect(calls[1]).toEqual([slice.accelerationist, slice.situations]);
+  });
+
+  it('the policy-id baseline includes an id that only the situations file carries', async () => {
+    bindDocumentTopic(contextOf(['safetyist', 'accelerationist']));
+    h.api.loadTaxonomyFileForEdit.mockImplementation(async (name: string) => (name === 'situations' ? { nodes: [policyNode('sit-001', 'pol-only-here')] } : file(name, `${name.slice(0, 3)}-beliefs-001`)));
+    h.api.loadTaxonomyFilesForEdit.mockImplementation(async (names: string[]) => names.map(n => (n === 'situations' ? { nodes: [policyNode('sit-001', 'pol-only-here')] } : file(n, `${n.slice(0, 3)}-beliefs-001`))));
+    const slice = makeSlice();
+    await slice.loadAll(true);
+    expect(Object.keys(slice.policyIdsBaseline)).toContain('sit-001');
   });
 });
