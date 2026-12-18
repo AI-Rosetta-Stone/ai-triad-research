@@ -47,7 +47,7 @@ $script:KnownCauses = @(
     @{ Pattern = 'GitHub App credentials are missing or not configured'
        Cause   = 'github-app-credentials'
        Message = 'The server reports missing GitHub App credentials (GITHUB_APP_ID, the private-key secret name, or GITHUB_REPO). Check the SYNC_GITHUB_* repo variables and the Key Vault secret.' }
-    @{ Pattern = 'SecretNotFound'
+    @{ Pattern = '(?im)^(?=.*SecretNotFound)(?=.*Installation token mint failed).*$'
        Cause   = 'github-app-secret-not-found'
        Message = 'The GitHub App private-key secret was not found in Key Vault. Check the configured secret name and verify it exists in the staging or production vault.' }
     @{ Pattern = 'manifest unknown|failed to pull|ImagePullBackOff|unauthorized: authentication required'

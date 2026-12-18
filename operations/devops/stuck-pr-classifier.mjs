@@ -91,6 +91,7 @@ export const SO_TIMEBOX_HOURS = 2;
 export const IDLE_DETECT_HOURS = 1;    // no PR activity for this long, with no other named blocker, names "idle".
 export const OWNER_SLA_HOURS = 2;      // blocker episode age at which the owning role is pinged.
 export const TL_SLA_HOURS = 6;         // blocker episode age at which the TL is pinged (never the PI).
+export const APPROVED_NOT_ARMED_SLA_HOURS = 1; // t/2566: follow up with the resolved owner (train conductor for area trains).
 export const SWEEP_WINDOW_SECONDS = 15;  // ready_for_review -> auto_*_enabled within this = the sweep signature.
 export const SWEEP_BURST_SECONDS = 120;  // 2+ PRs showing the signature within this window = the sweep shape.
 // t/4131 (t/4123 follow-up): ready_for_review -> merged, with NO arm event in between, within
@@ -399,8 +400,8 @@ export function classifyBlocker(pr, nowMs) {
 
   // 6. approved-not-armed (t/4557, TL p/702#93/#95) -- checked BEFORE idle so a PR that is
   //    genuinely ready to merge but simply never got armed is never mistaken for generic
-  //    staleness. Distinct from (and lower-severity than) a real blocker: escalates to the
-  //    owner immediately (see escalationLevel), since the PI decided NOT to make
+  //    staleness. Distinct from (and lower-severity than) a real blocker: the doctor sends the
+  //    initial owner ping immediately, then follows up with the owner/conductor after one hour.
   //    t1-approval-guard a required context (t/4091), so this sweep is now the primary
   //    mechanism that catches "ready but not armed" at all.
   //    "Ready" means every required context green, AND EITHER a real APPROVED review exists
@@ -500,27 +501,21 @@ export function classifyHealLiveness(pr) {
 /**
  * PURE. Given a named blocker and how long its episode has been open, decides who to ping.
  * 'held' never escalates, regardless of age — holds are deliberate (t/4115 design).
- * 'consult-hold-aged' (t/4533) and 'approved-not-armed' (t/4557) escalate to the owner
- * IMMEDIATELY on the episode's first scan (episodeAgeHours can be ~0 here) -- both only exist
- * once their own condition is already true (the 2h SO time-box lapsed; every required context
- * is already green and approved), so there is nothing left to wait on before notifying the
- * owner. Both still escalate to the TL at the normal TL_SLA_HOURS if the owner ping itself goes
- * unaddressed -- 'approved-not-armed' is now the PRIMARY mechanism for this class of miss since
- * the PI decided not to make t1-approval-guard a required context (t/4091), so it must not go
- * silent past its own owner ping.
- * @returns {'none'|'owner'|'tl'}
+ * 'consult-hold-aged' escalates to the owner immediately after its time-box; 'approved-not-armed'
+ * gets its initial owner ping when first detected, then a conductor/owner follow-up after one hour.
+ * All other classes keep the standard OWNER_SLA_HOURS and TL_SLA_HOURS thresholds.
+ * @returns {'none'|'owner'|'conductor'|'tl'}
  */
 export function escalationLevel(blockerClass, episodeAgeHours) {
   if (blockerClass === 'held') return 'none';
   // t/4137 item 5: a heal failure has no "owner" to ping at all -- Dependabot (the PR author)
-  // can't fix DevOps's own workflow. Escalate straight to the TL on first sight, same immediate
-  // pattern as consult-hold-aged/approved-not-armed below, just one level further since there's
-  // no owner step that makes sense here.
+  // can't fix DevOps's own workflow. Escalate straight to the TL on first sight.
   if (blockerClass === 'heal-failed') return 'tl';
+  if (blockerClass === 'approved-not-armed') return episodeAgeHours >= APPROVED_NOT_ARMED_SLA_HOURS ? 'conductor' : 'none';
   if (episodeAgeHours >= TL_SLA_HOURS) return 'tl';
   // t/308: changes-requested-stale already waited CHANGES_REQUESTED_STALE_HOURS before it can
   // fire at all, so it pings the owner on first sight, like the two classes it sits beside.
-  if (blockerClass === 'consult-hold-aged' || blockerClass === 'approved-not-armed' || blockerClass === 'changes-requested-stale' || blockerClass === 'awaiting-design') return 'owner';
+  if (blockerClass === 'consult-hold-aged' || blockerClass === 'changes-requested-stale' || blockerClass === 'awaiting-design') return 'owner';
   if (episodeAgeHours >= OWNER_SLA_HOURS) return 'owner';
   return 'none';
 }

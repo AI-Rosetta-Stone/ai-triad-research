@@ -8,11 +8,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { checkPrVehicle, runCheck } from './check-pr-vehicle.mjs';
+import { checkPrVehicle, readOpenPullRequests, runCheck } from './check-pr-vehicle.mjs';
 import { classifyBranch, vehicleRefusalMessage, vehicleVerdict } from './landing-vehicle.mjs';
 
 const NOW = '2026-12-04T15:00:00Z'; // after the grandfather window, so a bad name is refused
-const run = (head, over = {}) => runCheck({ PR_HEAD_REF: head, PR_AUTHOR: 'someone', PR_NUMBER: '5874', PR_CREATED_AT: NOW, GITHUB_REPOSITORY: 'o/r', ...over }, NOW);
+const run = (head, over = {}) => runCheck({ PR_HEAD_REF: head, PR_AUTHOR: 'someone', PR_NUMBER: '5874', PR_CREATED_AT: NOW, GITHUB_REPOSITORY: 'o/r', PR_IS_DRAFT: 'true', ...over }, NOW, { readPullRequests: () => ({ ok: true, pullRequests: [] }) });
+const activeRun = (head, over = {}, pullRequests = []) => runCheck({ PR_HEAD_REF: head, PR_AUTHOR: 'someone', PR_NUMBER: '7000', PR_CREATED_AT: NOW, GITHUB_REPOSITORY: 'o/r', PR_IS_DRAFT: 'false', ...over }, NOW, { readPullRequests: () => ({ ok: true, pullRequests }) });
 
 test('valid vehicles pass: area trains with and without ONE letter suffix, weekly docs, feat/, incident/, re-pin', () => {
   for (const b of ['train/devops-20261204', 'train/devops-20261204b', 'train/debate-20261204', 'train/powershell-20261204a', 'train/security-20261204z',
@@ -62,6 +63,64 @@ test('the head ref is data: a branch name with shell metacharacters is just refu
   assert.equal(fs.existsSync('pwned'), false);
 });
 
+test('one non-draft open train per area: a second train fails with the existing PR and a fold-or-draft remedy', () => {
+  const r = activeRun('train/devops-20261204b', { PR_NUMBER: '7000' }, [
+    { number: 5874, isDraft: false, headRefName: 'train/devops-20261204' },
+    { number: 7000, isDraft: false, headRefName: 'train/devops-20261204b' },
+  ]);
+  assert.equal(r.code, 1);
+  assert.match(r.lines.join('\n'), /second open devops train \(other open train #5874\)/);
+  assert.match(r.lines.join('\n'), /Fold this PR into #5874, or mark this PR draft/);
+});
+
+test('draft trains, the current PR, and trains in another area do not collide', () => {
+  const r = activeRun('train/devops-20261204b', { PR_NUMBER: '7000' }, [
+    { number: 5874, isDraft: true, headRefName: 'train/devops-20261204' },
+    { number: 7000, isDraft: false, headRefName: 'train/devops-20261204b' },
+    { number: 7111, isDraft: false, headRefName: 'train/renderer-20261204' },
+  ]);
+  assert.equal(r.code, 0);
+  assert.match(r.lines[0], /allowed \(train\)/);
+});
+
+test('parallel-train requires a non-empty line and passes only with the TL-reporting exception', () => {
+  const pullRequests = [{ number: 5874, isDraft: false, headRefName: 'train/devops-20261204' }];
+  for (const body of ['parallel-train:', 'parallel-train:   ', 'parallel-train:   \n']) {
+    assert.equal(activeRun('train/devops-20261204b', { PR_BODY: body }, pullRequests).code, 1, JSON.stringify(body));
+  }
+  const r = activeRun('train/devops-20261204b', { PR_BODY: 'parallel-train: release-blocking deployment' }, pullRequests);
+  assert.equal(r.code, 0);
+  assert.match(r.lines[0], /PR Doctor will report it to the Tech Lead/);
+});
+
+test('an unreadable open-PR list is exit 2 and never a pass', () => {
+  const r = runCheck({ PR_HEAD_REF: 'train/devops-20261204', PR_NUMBER: '7', PR_IS_DRAFT: 'false', GITHUB_REPOSITORY: 'o/r' }, NOW, { readPullRequests: () => ({ ok: false, error: 'API unavailable' }) });
+  assert.equal(r.code, 2);
+  assert.match(r.lines[0], /API unavailable.*Refusing to pass/);
+  assert.equal(runCheck({ PR_HEAD_REF: 'train/devops-20261204', PR_NUMBER: '7', GITHUB_REPOSITORY: 'o/r' }, NOW).code, 2, 'missing draft state is not assumed');
+});
+
+test('the open-PR reader validates response shape and refuses a capped list', () => {
+  const ok = readOpenPullRequests('o/r', (cmd, args, options) => {
+    assert.equal(cmd, 'gh');
+    assert.ok(args.includes('--state') && args.includes('open'));
+    assert.equal(options.encoding, 'utf8');
+    return JSON.stringify([{ number: 7, isDraft: false, headRefName: 'train/devops-20261204' }]);
+  });
+  assert.deepEqual(ok, { ok: true, pullRequests: [{ number: 7, isDraft: false, headRefName: 'train/devops-20261204' }] });
+  assert.equal(readOpenPullRequests('o/r', () => 'not-json').ok, false);
+  assert.equal(readOpenPullRequests('o/r', () => '[{"number":7,"headRefName":"train/devops-20261204"}]').ok, false);
+  assert.equal(readOpenPullRequests('o/r', () => JSON.stringify(Array.from({ length: 1000 }, (_, i) => ({ number: i + 1, isDraft: false, headRefName: 'main' })))).ok, false);
+  assert.equal(readOpenPullRequests('', () => '[]').ok, false);
+});
+
+test('drafts and non-train branches do not query the open-PR API', () => {
+  let reads = 0;
+  const reader = () => { reads++; return { ok: true, pullRequests: [] }; };
+  assert.equal(runCheck({ PR_HEAD_REF: 'train/devops-20261204', PR_IS_DRAFT: 'true', PR_NUMBER: '7' }, NOW, { readPullRequests: reader }).code, 0);
+  assert.equal(runCheck({ PR_HEAD_REF: 'feat/t5-change', PR_IS_DRAFT: 'false', PR_NUMBER: '7' }, NOW, { readPullRequests: reader }).code, 0);
+  assert.equal(reads, 0);
+});
 test('checkPrVehicle without a PR number still names the vehicles', () => {
   const r = checkPrVehicle({ pr: { headRefName: 'oops', author: 'x', createdAt: NOW }, nowIso: NOW });
   assert.equal(r.ok, false);
@@ -73,7 +132,7 @@ test('the CLI reads the env, prints the message to stderr and exits 1 on a bad n
   const bad = spawnSync(process.execPath, [script], { encoding: 'utf8', env: { ...process.env, PR_HEAD_REF: 'train/debate-20261204-pm', PR_AUTHOR: 'x', PR_NUMBER: '7', PR_CREATED_AT: NOW, GITHUB_REPOSITORY: 'o/r' } });
   assert.equal(bad.status, 1);
   assert.match(bad.stderr, /refusing to arm\/enqueue #7 on o\/r \(not_a_vehicle\)/);
-  const good = spawnSync(process.execPath, [script], { encoding: 'utf8', env: { ...process.env, PR_HEAD_REF: 'train/debate-20261204b', PR_AUTHOR: 'x', PR_NUMBER: '7', PR_CREATED_AT: NOW } });
+  const good = spawnSync(process.execPath, [script], { encoding: 'utf8', env: { ...process.env, PR_HEAD_REF: 'train/debate-20261204b', PR_AUTHOR: 'x', PR_NUMBER: '7', PR_CREATED_AT: NOW, PR_IS_DRAFT: 'true', GITHUB_REPOSITORY: 'o/r' } });
   assert.equal(good.status, 0);
   assert.match(good.stdout, /allowed \(train\)/);
 });

@@ -35,6 +35,16 @@ Describe 'Get-RevisionActivationVerdict' {
         $v.Cause   | Should -Be 'github-app-secret-not-found'
         $v.Message | Should -Match 'secret name'
         $v.Message | Should -Match 'Key Vault'
+        $v.LastRefusal | Should -Be 'GitHub App token mint refused (status not logged)'
+    }
+    It 'does not combine a non-mint SecretNotFound line with a separate mint-failure line' {
+        $log = @(
+            '{"level":40,"component":"auth","err":{"code":"SecretNotFound"},"statusCode":404,"msg":"Anonymous session key lookup failed"}'
+            '{"level":40,"component":"auth","msg":"Installation token mint failed"}'
+        ) -join "`n"
+        $v = Get-RevisionActivationVerdict -RunningState 'Running' -HealthState 'Unhealthy' -LogTail $log
+        $v.Verdict | Should -Be 'waiting'
+        $v.Cause   | Should -BeNullOrEmpty
     }
 
     It 'a terminal state with no recognised log cause still fails, as a generic activation failure' {

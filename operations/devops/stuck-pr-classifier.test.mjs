@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import {
   classifyBlocker, escalationLevel, detectSweepSignature, classifySweepHits, ARM_EVENT_RE, designGatePending,
   REQUIRED_CONTEXTS, REQUIRED_CONTEXT_PATHS, QUEUED_STUCK_MINUTES, IN_PROGRESS_STUCK_MINUTES,
-  OWNER_SLA_HOURS, TL_SLA_HOURS, SWEEP_WINDOW_SECONDS, SWEEP_BURST_SECONDS,
+  OWNER_SLA_HOURS, TL_SLA_HOURS, APPROVED_NOT_ARMED_SLA_HOURS, SWEEP_WINDOW_SECONDS, SWEEP_BURST_SECONDS,
   MERGE_EQUIVALENT_WINDOW_SECONDS, SO_TIMEBOX_HOURS, MERGE_QUEUE_STUCK_MINUTES,
   classifyHealLiveness, HEAL_WORKFLOW_PATH, findStaleChangesRequest, CHANGES_REQUESTED_STALE_HOURS, ENQUEUE_REMEDY,
 } from './stuck-pr-classifier.mjs';
@@ -309,11 +309,12 @@ test('armed-not-queued escalation: escalates to owner at exactly the OWNER_SLA_H
 });
 
 // ── approved-not-armed (t/4557) ──
-test('approved-not-armed: approved, every required context green, NOT armed -> fires, escalates to owner immediately', () => {
+test('approved-not-armed: approved, every required context green, NOT armed -> fires; follow-up starts after one hour', () => {
   const pr = basePr({ hasApproval: true, autoMergeEnabled: false, lastActivityAt: hoursAgo(5) /* would otherwise be idle */ });
   const v = classifyBlocker(pr, NOW);
   assert.equal(v.class, 'approved-not-armed');
-  assert.equal(escalationLevel(v.class, 0), 'owner');
+  assert.equal(escalationLevel(v.class, 0), 'none');
+  assert.equal(escalationLevel(v.class, APPROVED_NOT_ARMED_SLA_HOURS), 'conductor');
 });
 test('NOT approved-not-armed: approved and green, but ALREADY armed -> falls through (not this class)', () => {
   const pr = basePr({ hasApproval: true, autoMergeEnabled: true, lastActivityAt: minsAgo(5) });
@@ -480,6 +481,10 @@ test('escalation: at 2h -> owner', () => {
 });
 test('escalation: at 6h -> tl', () => {
   assert.equal(escalationLevel('stuck-required-run', TL_SLA_HOURS), 'tl');
+});test('approved-not-armed follow-up: at one hour route to conductor and never to TL', () => {
+  assert.equal(escalationLevel('approved-not-armed', APPROVED_NOT_ARMED_SLA_HOURS - 0.01), 'none');
+  assert.equal(escalationLevel('approved-not-armed', APPROVED_NOT_ARMED_SLA_HOURS), 'conductor');
+  assert.equal(escalationLevel('approved-not-armed', TL_SLA_HOURS), 'conductor');
 });
 test('escalation: held never escalates regardless of age', () => {
   assert.equal(escalationLevel('held', 1000), 'none');

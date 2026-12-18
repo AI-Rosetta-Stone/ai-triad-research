@@ -61,7 +61,7 @@ on:
     # own lightweight required workflow (.github/workflows/joint-gv-guard.yml)
     # subscribed to those events. Keeping them on ci.yml re-ran the full matrix on
     # every label/auto-merge toggle, re-opening a transient BLOCKED window on an
-    # already-green PR (t/3605/t/3607). Code CI only needs code-change events.
+    # already-green PR (t/3605/t/3607). Code CI needs code-change events; lifecycle-only events below refresh the non-required landing signal.
     # lint:gated-events: opened,synchronize,reopened,edited
     # ^ machine-readable declaration (t/3646): every event that can change what ci-gate
     #   aggregates. workflow-lint asserts pull_request.types ⊇ this set for the required context.
@@ -70,7 +70,8 @@ on:
     # own job just re-aggregates its `needs:` jobs' pass/fail for the SAME commit SHA on an
     # edited-only event (no code changes), so this is a harmless re-aggregation, not a re-run of
     # the full test matrix.
-    types: [opened, synchronize, reopened, edited]
+    # ready_for_review/converted_to_draft refresh the non-required train signal when draft state changes.
+    types: [opened, synchronize, reopened, edited, ready_for_review, converted_to_draft]
   # Nightly FULL-suite backstop (cost fix). Pushes to main/epic/** are now path-filtered
   # by `changes` exactly like PRs, so an unfiltered run no longer happens on every merge
   # (~35 merges/day x ~36 jobs was the bulk of Actions minutes). This scheduled run keeps
@@ -4929,16 +4930,12 @@ jobs:
         if: always() && (steps.install.outcome == 'failure' || steps.report.outcome != 'success')
         run: echo "::warning::t/1956 camp-literal report did not run (install=${{ steps.install.outcome }}, report=${{ steps.report.outcome }}). Counting mode, the build is not failed."
 
-  # ── landing-vehicle-check: fail fast on a bad head-branch name (t/1126) ──
-  # NOT in ci-gate's needs and not a required context: it is a signal at PR open, so a `-pm`-style suffix is caught
-  # before review instead of at enqueue (renaming a head branch closes the PR; #5865 and #5874). It runs the SAME
-  # vehicleVerdict and refusal message enqueue-pr uses (operations/devops/check-pr-vehicle.mjs); feat/ and incident/
-  # branches pass here (their ticket rules stay at enqueue). Making it required would be a separate T2 change.
-  # The head ref is untrusted: it reaches the script only through `env:`, never interpolated into the `run:` script.
-  # pull_request only (opened, synchronize, reopened, edited come from the workflow's `types`); it skips on push,
-  # merge_group, schedule and workflow_dispatch, where there is no head ref to check.
-  # It emits NO gate, verdict or reason of its own (no check-run output, no status description, no label, no comment): the job's
-  # pass/fail and its log are the whole signal, so nothing may read it as a gate input (gate-signal-integrity.md).
+  # ── landing-vehicle-check: early landing-vehicle and one-open-train signal (t/1126, t/2566) ──
+  # NOT in ci-gate's needs and not a required context. A second open, non-draft train for the same area fails this signal;
+  # a non-empty `parallel-train:` line is an exception that PR Doctor reports to the TL. Making this required is a separate T2 change.
+  # For an active area train, the check reads the open PR list with pull-requests: read and fails closed if incomplete.
+  # Head, body and draft state are untrusted event values and reach the script only through env, never shell interpolation.
+  # `ready_for_review` and `converted_to_draft` refresh the signal on draft-state changes. It emits no gate output; the job status/log only.
   landing-vehicle-check:
     name: landing-vehicle-check
     if: github.event_name == 'pull_request'
@@ -4946,6 +4943,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+      pull-requests: read
     steps:
       - id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
@@ -4955,13 +4953,17 @@ jobs:
         with:
           node-version: '26'
 
-      - name: Check the head branch is a landing vehicle (t/1126)
+      - name: Check the landing vehicle and open-train limit (t/1126, t/2566)
         id: landing-vehicle
         env:
           PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_CREATED_AT: ${{ github.event.pull_request.created_at }}
+          PR_IS_DRAFT: ${{ github.event.pull_request.draft }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
         run: node operations/devops/check-pr-vehicle.mjs
 
   ci-gate:

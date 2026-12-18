@@ -89,16 +89,52 @@ test('replay #6205 (green, waiting on a review for over 2 h): the reviewer is pi
   assert.equal(decide([await itemOf('pr-6205-waiting-on-review', Date.parse('2026-12-07T12:17:50Z'))], EMPTY(), Date.parse('2026-12-07T12:17:50Z')).actions.length, 0);
 });
 
+test('t/2566: a declared parallel-train exception is reported to the Tech Lead only when another non-draft train in that area is open', () => {
+  const makeTrain = (number, branch, body = '', isDraft = false) => ({
+    number, ok: true, blocker: null,
+    facts: { isDraft, labels: [], body, runs: [], roleReview: {} },
+    meta: { headSha: number.toString(16).padStart(40, '0'), headRef: branch },
+    owner: { to: 'conductor-id', why: 'train owner', fallback: false },
+  });
+  const first = makeTrain(8801, 'train/devops-20261218a');
+  const exception = makeTrain(8802, 'train/devops-20261218b', 'parallel-train: urgent operational reason');
+  const result = decide([first, exception], EMPTY(), T6196);
+  assert.deepEqual(result.actions.map((a) => [a.pr, a.to, a.template]), [[8802, TL, 'ping-parallel-train']]);
+  assert.match(TEMPLATES['ping-parallel-train'](result.actions[0]), /Tech Lead: review the stated reason/);
+  const ledger = recordResults(EMPTY(), { done: result.actions }, T6196);
+  assert.deepEqual(decide([first, exception], ledger, T6196 + 3600000).actions, [], 'once per PR head');
+  assert.deepEqual(decide([first, makeTrain(8803, 'train/devops-20261218b')], EMPTY(), T6196).actions, [], 'without the override there is no exception ping');
+  assert.deepEqual(decide([first, makeTrain(8803, 'train/devops-20261218b', 'parallel-train: reason', true)], EMPTY(), T6196).actions, [], 'draft trains do not count');
+});
 // ---------------- the never-list, each with a failing arm ----------------
 
-test('NEVER: a PR labelled consult-hold, joint-gv, awaiting-pi or no-auto-enqueue (even approved, green, enqueueable): no action at all', async () => {
-  for (const label of ['consult-hold', 'joint-gv', 'awaiting-pi', 'no-auto-enqueue']) {
+test('NEVER: consult-hold, joint-gv and awaiting-pi suppress normal actions; t/2566 flags invalid no-auto-enqueue only', async () => {
+  for (const label of ['consult-hold', 'joint-gv', 'awaiting-pi']) {
     const it = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);
     it.facts.labels = [label];
     const r = decide([it], EMPTY(), T6196, { actClasses: ACT_ALL });
     assert.deepEqual(r.actions, [], label);
     assert.match(r.skipped[0].reason, /hold label/);
   }
+  const bad = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);
+  bad.facts.labels = ['no-auto-enqueue'];
+  const flagged = decide([bad], EMPTY(), T6196, { actClasses: ACT_ALL });
+  assert.deepEqual(flagged.actions.map((a) => [a.action, a.acting, a.template]), [['ping', false, 'ping-invalid-no-auto-enqueue']]);
+  assert.match(TEMPLATES[flagged.actions[0].template](flagged.actions[0]), /Children still to push: t\/<N>/);
+  assert.match(flagged.skipped[0].reason, /invalid no-auto-enqueue/);
+  const flaggedLedger = recordResults(EMPTY(), { done: flagged.actions }, T6196);
+  assert.deepEqual(decide([bad], flaggedLedger, T6196 + 1800000).actions, [], 'the warning is once per head');
+
+  const validTrain = structuredClone(bad);
+  validTrain.facts.body = 'Children still to push: t/2634';
+  assert.deepEqual(decide([validTrain], EMPTY(), T6196).actions, [], 'an area train with a listed child remains intentionally held');
+  const nonTrain = structuredClone(validTrain);
+  nonTrain.meta.headRef = 'feat/t2566-multi-owner';
+  assert.equal(decide([nonTrain], EMPTY(), T6196).actions[0].template, 'ping-invalid-no-auto-enqueue', 'the same line does not excuse a feature PR');
+  const validDraft = structuredClone(bad);
+  validDraft.facts.isDraft = true;
+  assert.deepEqual(decide([validDraft], EMPTY(), T6196).actions, [], 'drafts remain a never-list item');
+
   const ok = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);   // failing arm: without the label it pings
   assert.equal(approvedPings(decide([ok], EMPTY(), T6196, { actClasses: ACT_ALL })).length, 1);
   const aged = await itemOf('pr-consult-hold-aged', Date.parse('2026-12-07T12:17:50Z'));
@@ -832,19 +868,19 @@ test('t/1673: every owner-directed ping carries the why line (owner, lead, TL es
   assert.doesNotMatch(TEMPLATES['ping-approved']({ pr: 1, sha7: 'abcdef1', need: '' }), /Why this owner/, 'no why recorded: no line');
 });
 
-test('t/1673: the Tech Lead copy after 6 h unqueued: once per head, through the class (f) escalation; a PR queued before 6 h gets none', async () => {
-  const it = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196, { owner: { to: 'owner-id', why: 'train owner for train/devops-* (t/567)', fallback: false } });
+test('t/2566: the one-hour approved-not-armed follow-up goes to the train conductor, once per head', async () => {
+  const it = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196, { owner: { to: 'conductor-id', why: 'train owner for train/devops-* (t/567)', fallback: false } });
   const first = decide([it], EMPTY(), T6196, { actClasses: ACT_ALL });
-  assert.deepEqual(first.actions.map((a) => a.to), ['owner-id'], 'at first: the owner only');
+  assert.deepEqual(first.actions.map((a) => a.to), ['conductor-id'], 'at first sight: owner only');
   const ledger = recordResults(EMPTY(), { done: first.actions, seen: episodesToSee([it]) }, T6196);
-  assert.deepEqual(decide([it], ledger, T6196 + 5 * 3600000, { actClasses: ACT_ALL }).actions, [], 'before 6 h: nothing, and no TL copy');
-  const later = decide([it], ledger, T6196 + 7 * 3600000, { actClasses: ACT_ALL });
-  assert.deepEqual(later.actions.map((a) => [a.to, a.template]), [[TL, 'ping-tl']], 'after 6 h unqueued: the TL copy');
-  assert.match(TEMPLATES['ping-tl'](later.actions[0]), / Why this owner: train owner for train\/devops-\* \(t\/567\)\.$/);
-  const l2 = recordResults(ledger, { done: later.actions }, T6196 + 7 * 3600000);
-  assert.deepEqual(decide([it], l2, T6196 + 9 * 3600000, { actClasses: ACT_ALL }).actions, [], 'once per head');
-  const queued = structuredClone(it); queued.blocker = null;   // armed and queued before 6 h: the classifier no longer raises the class
-  assert.deepEqual(decide([queued], ledger, T6196 + 7 * 3600000, { actClasses: ACT_ALL }).actions, [], 'a PR that is queued gets no TL copy');
+  assert.deepEqual(decide([it], ledger, T6196 + 3599000, { actClasses: ACT_ALL }).actions, [], 'before one hour: no follow-up');
+  const later = decide([it], ledger, T6196 + 3600000, { actClasses: ACT_ALL });
+  assert.deepEqual(later.actions.map((a) => [a.to, a.template]), [['conductor-id', 'ping-conductor']]);
+  assert.match(TEMPLATES['ping-conductor'](later.actions[0]), / Why this owner: train owner for train\/devops-\* \(t\/567\)\.$/);
+  const l2 = recordResults(ledger, { done: later.actions }, T6196 + 3600000);
+  assert.deepEqual(decide([it], l2, T6196 + 7 * 3600000, { actClasses: ACT_ALL }).actions, [], 'never escalates this class to the TL and the conductor follow-up is once');
+  const queued = structuredClone(it); queued.blocker = null;
+  assert.deepEqual(decide([queued], ledger, T6196 + 3600000, { actClasses: ACT_ALL }).actions, [], 'a queued PR gets no follow-up');
 });
 
 test('t/1673: the valve takes a PAIR (the fallback owner + TL copy) whole or not at all, and counts a single ready ping as one action', () => {
@@ -1000,7 +1036,7 @@ test('t/1723 (2): raising the cap changes no class: ACTING_CLASSES stays exactly
   assert.ok(Object.isFrozen(ACTING_CLASSES), 'frozen: nothing can push an acting class in at run time');
   assert.throws(() => { 'use strict'; ACTING_CLASSES.push('enqueue'); }, TypeError);
   assert.deepEqual([...ALLOWED_KINDS].sort(), ['comment', 'rerun'], 'the writer allowlist: comment and rerun only');
-  assert.ok(!Object.keys(TEMPLATES).some((k) => /enqueue/i.test(k)), 'no enqueue template');
+  assert.ok(!Object.keys(TEMPLATES).some((k) => k === 'enqueue' || k.startsWith('enqueue-')), 'no enqueue action template');
   const it = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);
   const r = decide([it], EMPTY(), T6196, { actClasses: new Set(['enqueue', 'rerun']) });
   assert.ok(r.actions.every((a) => a.action === 'ping' || a.action === 'rerun'), 'every action is a ping or a rerun');
