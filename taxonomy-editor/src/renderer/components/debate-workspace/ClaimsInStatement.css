@@ -1,0 +1,21 @@
+/* t/2614 (Design spec t/2611#2): the claim sentence is a soft tint (no padding, no reflow, no weight change); the marker is a small superscript number, the non-colour cue. */
+.claim-sent { background: var(--bg-tertiary); box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.claim-marks { user-select: none; font-size: var(--text-xs); color: var(--text-secondary); margin-left: 2px; white-space: nowrap; }
+.claim-mark {
+  position: relative; padding: 0 1px; border: 0; background: none; color: var(--text-secondary); font: inherit; cursor: pointer; text-decoration: underline; touch-action: manipulation;
+}
+/* 390: the tap target reaches 44px of height without changing the line spacing. */
+.claim-mark::after { content: ""; position: absolute; left: -10px; right: -10px; top: -20px; bottom: -20px; }
+.claim-mark:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
+.claims-in-statement { margin-top: var(--sp-2); }
+.claims-toggle { min-height: 44px; padding: 0; border: 0; background: none; color: var(--text-primary); font: inherit; font-size: var(--text-sm); text-align: left; cursor: pointer; }
+.claims-toggle:focus-visible, .claims-list li:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
+.claims-list { margin: 0 0 var(--sp-2); padding-left: var(--sp-5); font-size: var(--text-sm); }
+.claims-list li + li { margin-top: var(--sp-1); }
+.claims-list-plain { list-style: disc; }
+.claims-approx { color: var(--text-secondary); }
+.claims-unlocated { margin: var(--sp-2) 0 var(--sp-1); font-size: var(--text-xs); font-weight: 600; color: var(--text-secondary); }
+.claims-toggle-btn { min-height: 44px; }
+@media print { .claim-sent { background: none; } .claim-marks, .claims-in-statement { display: none; } }
+/* Under 640px the toggle is on its own 44px line under the view header (Design spec §2). */
+@media (max-width: 639px) { .debate-transcript-head { flex-wrap: wrap; } .debate-transcript-head .claims-toggle-btn { flex: 0 0 100%; text-align: left; } }

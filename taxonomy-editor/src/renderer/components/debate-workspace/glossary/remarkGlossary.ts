@@ -12,7 +12,7 @@ import { findGlossaryMatches, type GlossaryMatch } from './matcher';
 import type { DebateGlossaryEntry } from './types';
 
 export const GLOSSARY_MATCH_CLASS = 'glossary-match';
-const MARKABLE_PARENTS = new Set(['paragraph', 'emphasis', 'strong', 'delete', 'tableCell', 'listItem', 'blockquote']);
+const MARKABLE_PARENTS = new Set(['claimSentence', 'paragraph', 'emphasis', 'strong', 'delete', 'tableCell', 'listItem', 'blockquote']);
 
 export const remarkGlossary: Plugin<[{ entries: DebateGlossaryEntry[]; markMatches?: (text: string) => GlossaryMatch[] }], Root> = (opts) => (tree) => {
   const entries = opts?.entries ?? [];

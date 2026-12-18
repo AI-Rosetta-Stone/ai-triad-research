@@ -9,6 +9,8 @@ import { useFlag } from '../../hooks/useFeatureFlags';
 import { POVER_INFO } from '../../types/debate';
 import type { SpeakerId, TranscriptEntry, TaxonomyRef } from '../../types/debate';
 import Markdown, { type Components } from 'react-markdown';
+import { useClaimHighlight } from './useClaimHighlight';
+import { ClaimMark, ClaimsSection } from './ClaimsInStatement';
 import { paragraphsForDisplay } from './statementParagraphs';
 import { lineageMarkdownComponents } from '../../utils/lineageMatcher';
 import { getDebateMarkdownComponents, type VocabResolution } from '../../utils/vocabularyAnnotations';
@@ -841,7 +843,7 @@ export function StatementCard({ entry, statementId, findQuery = '', matchOffset 
   const mdComponents = useMemo(
     () => {
       const base = getDebateMarkdownComponents(vocabResolutions, vocabResolutions?.length ? showTerms : undefined, showLineage, renderVocabMark);
-      return { ...base, a: SafeLink, span: RefLinkSpan, p: withSourceCards(base.p as ComponentType<Record<string, unknown>>) as unknown as Components['p'] }; // t/2333 2b: a source card opens as a block after its paragraph
+      return { ...base, 'claim-mark': ClaimMark as unknown as ComponentType<Record<string, unknown>>, a: SafeLink, span: RefLinkSpan, p: withSourceCards(base.p as ComponentType<Record<string, unknown>>) as unknown as Components['p'] }; // t/2333 2b: a source card opens as a block after its paragraph
     },
     [vocabResolutions, showTerms, showLineage, renderVocabMark],
   );
@@ -921,6 +923,12 @@ export function StatementCard({ entry, statementId, findQuery = '', matchOffset 
   // t/1889: a long one-block statement is shown as paragraphs (render time only, never written back).
   const paragraphed = useMemo(() => paragraphsForDisplay(displayContent), [displayContent]);
   const offeredSources = useEntrySources(entry).offered; // t/2333 §2b: cited titles in the body become source buttons
+  // t/2614: the Markdown source the card renders, so the claim sentences' offsets line up with the rendered nodes; the claims are tinted only where the text shown is the statement itself.
+  const mdSource = useMemo(() => linkTitlesInText(fixMarkdownLinks(paragraphed), offeredSources), [paragraphed, offeredSources]);
+  const { claimModel, bodyPlugins } = useClaimHighlight({
+    metadata: entry.metadata, entryType: entry.type, content: entry.content, displayContent, structured: !!structured, textMode: modeOfTier(displayedTier) === 'text',
+    substantive: isSubstantive, mdSource, findQuery, remarkPlugins,
+  });
   const renderedStatementBody = useMemo(() => {
     if (findQuery) {
       return <HighlightedText text={displayContent} query={findQuery} matchOffset={matchOffset} currentIndex={findCurrentIndex} glossary />;
@@ -929,8 +937,8 @@ export function StatementCard({ entry, statementId, findQuery = '', matchOffset 
       return <ConcludingSections content={displayContent} mdComponents={mdComponents} />;
     }
     if (structured) return <StructuredBrief claim={structured.claim} points={structured.points} />;
-    return <Markdown remarkPlugins={remarkPlugins} components={mdComponents}>{linkTitlesInText(fixMarkdownLinks(paragraphed), offeredSources)}</Markdown>;
-  }, [findQuery, matchOffset, findCurrentIndex, entry.type, displayContent, paragraphed, displayedTier, mdComponents, remarkPlugins, structured?.claim, offeredSources]);
+    return <Markdown remarkPlugins={bodyPlugins} components={mdComponents}>{mdSource}</Markdown>;
+  }, [bodyPlugins, mdSource, findQuery, matchOffset, findCurrentIndex, entry.type, displayContent, paragraphed, displayedTier, mdComponents, remarkPlugins, structured?.claim, offeredSources]);
 
   return (
     <div
@@ -978,24 +986,26 @@ export function StatementCard({ entry, statementId, findQuery = '', matchOffset 
             totalEntries={deleteTotal}
           />
           <StatementSourcesLine entry={entry} />
-          <StatementBody
-            entry={entry}
-            activeDebate={activeDebate}
-            displayedTier={displayedTier}
-            isMetaView={isMetaView}
-            flipKey={flipKey}
-            flipping={flipping}
-            handleFlipEnd={handleFlipEnd}
-            bodyRef={bodyRef}
-            innerRef={innerRef}
-            contentRef={contentRef}
-            vocabResolutions={vocabResolutions}
-            meta={meta}
-            renderedStatementBody={renderedStatementBody}
-            vocabFocus={vocabFocus}
-            readMore={readMore}
-            setEntryDisplayTier={setEntryDisplayTier}
-          />
+          <ClaimsSection entryId={entry.id} model={claimModel}>
+            <StatementBody
+              entry={entry}
+              activeDebate={activeDebate}
+              displayedTier={displayedTier}
+              isMetaView={isMetaView}
+              flipKey={flipKey}
+              flipping={flipping}
+              handleFlipEnd={handleFlipEnd}
+              bodyRef={bodyRef}
+              innerRef={innerRef}
+              contentRef={contentRef}
+              vocabResolutions={vocabResolutions}
+              meta={meta}
+              renderedStatementBody={renderedStatementBody}
+              vocabFocus={vocabFocus}
+              readMore={readMore}
+              setEntryDisplayTier={setEntryDisplayTier}
+            />
+          </ClaimsSection>
           <ElapsedTimer since={entry.timestamp} active={statementId === 'S1' && !!debateGenerating} />
           <StatementSteelmans entryId={entry.id} debate={activeDebate} />
           <StatementFooter entry={entry} activeDebate={activeDebate} activeTier={activeTier} debateGenerating={debateGenerating} askQuestion={askQuestion} canEdit={canEdit} />
