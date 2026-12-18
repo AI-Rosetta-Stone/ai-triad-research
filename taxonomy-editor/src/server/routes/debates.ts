@@ -25,6 +25,7 @@ import { ActionableError } from '../../../../lib/debate/errors.js';
 import { redactAnonDiagnosticKeys } from './anonDiagnosticsRedact.js';
 import { keepStoredServerOwnedFields, dropServerOwnedFromDelta } from '../serverOwnedFields.js';
 import { savedBodyCarriesSynthesis } from '../leadImageTrigger.js';
+import { stripRestorePoint } from '../../../../lib/debate/restorePoint.js';
 import { anonDebateLimitsApply, stripAnonEmbeddings, refuseAnonDebateSave, refuseAnonDebatePatch, invalidateAnonDebateShape } from './anonDebateLimits.js';
 // t/2626: this static `import type` forces tsc to emit lib/debate/newsReport.js into the
 // build (rootDir=../ → dist/server/lib/debate/newsReport.js). newsReport is otherwise
@@ -310,7 +311,8 @@ export function registerDebatesRoutes(r: Router, ctx: ServerCtx): void {
 
   post('/api/debates/export', (_req, res, body) => {
     // In web mode, return the formatted content for browser download
-    const session = body as Record<string, unknown>;
+    // t/2473 (Rosetta Stone p/74#132): a `restore_point` is a snapshot of deleted debate text and never leaves in an export, whatever the client sent.
+    const session = stripRestorePoint(body as Record<string, unknown>);
     json(res, { content: JSON.stringify(session, null, 2), filename: `debate-${session.id || 'export'}.json` });
   });
 
