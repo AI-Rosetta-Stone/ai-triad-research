@@ -121,7 +121,9 @@ The circuit breaker is the right pattern, but the probe schedule is relatively a
 
 ### 1. Warm Cache from Fallback Data Instead of API (High Impact)
 
-The Docker image already copies `taxonomy-snapshot/` into `/app/fallback-data/` (visible in the Dockerfile). If the disk cache were pre-seeded from this snapshot at startup, the conflict warm-up would find ~1,242 cache hits instead of ~1,242 cache misses, eliminating the largest API consumer entirely.
+> **Superseded (t/2179, t/2639, 2026-12-18):** the image no longer carries `taxonomy-snapshot/` or `/app/fallback-data/` (removed from the image in #7939; the workflow step goes in t/2549; it was never read by code), so this strategy has nothing to warm from. Kept as the original analysis.
+
+The Docker image copied `taxonomy-snapshot/` into `/app/fallback-data/` when this was written. If the disk cache were pre-seeded from this snapshot at startup, the conflict warm-up would find ~1,242 cache hits instead of ~1,242 cache misses, eliminating the largest API consumer entirely.
 
 **Implementation:** On first boot (empty cache dir), copy files from `fallback-data/` into the cache directory structure and build the initial manifest from them. Subsequent polling would incrementally invalidate stale entries.
 
@@ -166,7 +168,7 @@ When the circuit opens due to a 403 rate limit response, read the `X-RateLimit-R
 
 ## Recommended Priority
 
-1. **Warm from fallback data** — eliminates the #1 problem with zero runtime cost
+1. **Warm from fallback data** (no longer possible, t/2179) — would eliminate the #1 problem with zero runtime cost
 2. **Real hit/miss metric** — gives you actual data to make future decisions
 3. **Rate-limit-aware throttling** — graceful degradation instead of hard failure
 4. **Smarter circuit breaker** — small change, prevents wasted probes

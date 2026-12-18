@@ -2,6 +2,8 @@
 
 This document provides the full context needed to evaluate the GitHub API-First implementation plan (`docs/github-api-first-implementation.md`). It is written for reviewers who have no prior knowledge of the system.
 
+> **Superseded (t/2179, t/2639, 2026-12-18):** Section "6. Baked Fallback Data" and every fallback reference below describe a plan that was not built as written. The image's `fallback-data/` snapshot was never read by any code, and no read-only outage mode or banner was built (D-208). The snapshot is removed from the image (#7939) and from the image (#7939); the workflow step goes in t/2549. What the system does in a GitHub outage is in `deploy/azure/runbooks/github-outage.md`. The text below is kept as the original design record.
+
 ---
 
 ## What Is This Project?
@@ -175,7 +177,7 @@ const backend = process.env.STORAGE_MODE === 'github-api'
 - Individual files remain source of truth; index is a read-only optimization
 - Writes still target individual files (so clustering workflow continues to work)
 
-#### 6. Baked Fallback Data
+#### 6. Baked Fallback Data (never built as designed; removed, t/2179)
 
 - Container image build fetches current taxonomy snapshot from GitHub
 - Baked into image at `/app/fallback-data/`
@@ -298,7 +300,7 @@ The system operates well within GitHub API limits today (~2,000 files, ~145 API 
 
 | # | Risk | Severity | Mitigation |
 |---|------|----------|------------|
-| 1 | Cache loss on container restart during GitHub outage → stale fallback data | HIGH | Banner with data age, consider persistent cache volume ($0.06/mo), daily image builds |
+| 1 | Cache loss on container restart during GitHub outage → no fallback copy exists (the baked snapshot was never read and is removed) | HIGH | Not mitigated by the image; see `deploy/azure/runbooks/github-outage.md` |
 | 2 | Shared rate limit across container instances (5,000/hr shared) | MEDIUM | Structured logging, degrade at 500 remaining, cap replicas at 1 |
 | 3 | Missing conflict index → fallback reads 1,244 files (25% of rate budget) | MEDIUM | Hard cap: return empty conflicts if index missing, never enumerate |
 | 4 | In-flight edits lost during cutover from filesystem to API mode | MEDIUM | 7-day soak period, cutover checklist, user notification |
@@ -323,7 +325,7 @@ The system operates well within GitHub API limits today (~2,000 files, ~145 API 
 | 5 | t/468 | Wire STORAGE_MODE switch in server.ts | Taxonomy Editor | t/464, t/465 |
 | 6 | t/469 | Sync UI in API mode (Compare API for diffs/unsynced) | Taxonomy Editor | t/467, t/468 |
 | 7 | t/470 | Remove legacy git sync infrastructure | Taxonomy Editor | t/468, t/469 |
-| 8 | t/471 | Bake taxonomy snapshot into container image (fallback) | Docker | t/465 |
+| 8 | t/471 | Bake taxonomy snapshot into container image (fallback): removed, t/2179 | Docker | t/465 |
 | 9 | t/472 | Remove Azure Files from Bicep, simplify Dockerfile | Docker | t/468, t/470 |
 | 10 | t/473 | Update deploy workflow, delete Azure Files, update docs | DevOps | t/472 |
 
