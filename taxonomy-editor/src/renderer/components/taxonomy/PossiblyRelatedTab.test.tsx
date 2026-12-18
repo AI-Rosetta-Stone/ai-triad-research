@@ -36,6 +36,8 @@ describe('PossiblyRelatedTab (t/2513)', () => {
   it('lays out ID | Label | chevron with explicit table roles, NO strength column and no number in the row (Design t/2558#2, TL t/2558#6)', () => {
     show(items([row({}), row({ id: 'skp-beliefs-009', label: 'Measure harms first', pov: 'skeptic', score: 0.9, rationale: null })]));
     expect(screen.getAllByRole('columnheader').map(h => h.childNodes[0].textContent)).toEqual(['ID', 'Label', 'Rationale']);
+    // Design p/25#1311: the chevron column's header cell must be a visible cell (only its text is screen-reader only), or its bottom border is clipped and the header rule stops short.
+    expect(screen.getAllByRole('columnheader')[2].className).not.toContain('prel-sr-only');
     const rows = screen.getAllByRole('row').slice(1);
     expect(within(rows[0]).queryByText('0.92')).toBeNull();
     expect(within(rows[1]).queryByText('0.90')).toBeNull();

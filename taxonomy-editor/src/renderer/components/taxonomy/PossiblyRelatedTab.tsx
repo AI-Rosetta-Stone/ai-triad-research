@@ -97,7 +97,7 @@ function PossiblyRelatedTable({ nodeLabel, rows, taxNodeMap, caption, openIds, t
         <tr role="row">
           <th role="columnheader" scope="col" className="prel-th">ID</th>
           <th role="columnheader" scope="col" className="prel-th">Label</th>
-          <th role="columnheader" scope="col" className="prel-th prel-sr-only">Rationale</th>
+          <th role="columnheader" scope="col" className="prel-th prel-th-chevron"><span className="prel-sr-only">Rationale</span></th>
         </tr>
       </thead>
       <tbody role="rowgroup">

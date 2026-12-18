@@ -29,6 +29,11 @@
   text-align: left;
 }
 
+/* Design p/25#1311: the chevron column's header cell is a real (empty-looking) cell so the header's bottom rule runs to the right edge like the row rules; its text is screen-reader only. */
+.prel-th-chevron {
+  width: 44px;
+}
+
 .prel-cell {
   border-bottom: 1px solid var(--border-color);
   padding: var(--sp-2) var(--sp-3);
