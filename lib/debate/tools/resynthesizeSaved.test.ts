@@ -2,9 +2,14 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/2430: the re-synthesis tool's guards. It must not spend without a numeric cap, write nothing inside the data root, and build the engine's Phase 1 input.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { argValues, readPlan, refuseDataRoot, inputOf, requireGeminiBackend } from './resynthesizeSaved.js';
+import { argValues, readPlan, refuseDataRoot, inputOf, requireGeminiBackend, live } from './resynthesizeSaved.js';
+import { callProvider } from '../../ai-client/client.js';
+
+vi.mock('../../ai-client/client.js', () => ({ callProvider: vi.fn() }));
 
 describe('argValues', () => {
   it('collects every value of a repeated flag and skips a flag followed by another flag', () => {
@@ -62,5 +67,34 @@ describe('inputOf', () => {
     expect(on).toMatchObject({ topic: 'Final topic?', debateId: 'd1', hasSourceDoc: true, model: 'm', audience: 'policymakers' });
     expect(on.transcriptEntries).toHaveLength(1);
     expect(inputOf({ ...debate, topic: { original: 'Original?' } }, 'm').topic).toBe('Original?');
+  });
+});
+
+// t/2532: the cap call site in live() (wouldPassCap before every provider call) was unpinned. A fake provider shows the run stops BEFORE a call that could pass the cap, and does call when the cap allows it.
+describe('live: the cap stops the run before the call that would pass it', () => {
+  let dir: string;
+  let prevKey: string | undefined;
+  beforeEach(() => {
+    prevKey = process.env.GEMINI_API_KEY;
+    process.env.GEMINI_API_KEY = 'test-key-not-real';
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'resynth-cap-'));
+    fs.writeFileSync(path.join(dir, 'd.json'), JSON.stringify({ id: 'd1', topic: { final: 'Final topic?' }, source_type: 'topic', crux_tracker: [], transcript: [{ id: 'e1', speaker: 'a', type: 'statement', content: 'Hello', taxonomy_refs: [] }] }));
+    vi.mocked(callProvider).mockReset();
+  });
+  afterEach(() => {
+    if (prevKey === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = prevKey;
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const plan = (capUsd: number) => ({ files: [path.join(dir, 'd.json')], model: 'gemini-3.5-flash-lite', outDir: path.join(dir, 'out'), dryRun: false, capUsd });
+
+  it('a cap below the first call worst case: refused with the cap in the message, and no provider call is made', async () => {
+    await expect(live(plan(1e-9))).rejects.toThrow(/cap would be passed by the next call/);
+    expect(callProvider).not.toHaveBeenCalled();
+  });
+
+  it('a cap that allows the first call: the provider is called (so the guard is not simply always on)', async () => {
+    vi.mocked(callProvider).mockRejectedValue(new Error('provider reached'));
+    await expect(live(plan(5))).rejects.toThrow(/provider reached/);
+    expect(callProvider).toHaveBeenCalledTimes(1);
   });
 });

@@ -80,6 +80,20 @@ interface Sent { turn: number; camp: string; text: string; prev: string; v: Map<
 
 export interface RestatementPair { earlier: string; later: string; earlierCamp: string; laterCamp: string; cosine: number; attributed: boolean }
 
+/** Sentence positions by content word (t/2436): a pair with cosine above 0 shares at least one word, so only sentences that share one are ever compared. */
+function wordIndex(all: readonly Sent[]): Map<string, number[]> {
+  const index = new Map<string, number[]>();
+  all.forEach((s, i) => { for (const w of s.v.keys()) { const at = index.get(w); if (at) at.push(i); else index.set(w, [i]); } });
+  return index;
+}
+
+/** The positions after `i` of the sentences that share a content word with sentence `s`, in ascending order (the order the full scan visited them). */
+function laterSharing(s: Sent, i: number, index: ReadonlyMap<string, number[]>): number[] {
+  const later = new Set<number>();
+  for (const w of s.v.keys()) for (const j of index.get(w) ?? []) if (j > i) later.add(j);
+  return [...later].sort((x, y) => x - y);
+}
+
 function counted(transcript: readonly RestatementEntry[], refined: boolean): { sentences: number; found: RestatementPair[] } {
   const all: Sent[] = [];
   transcript.forEach((e, turn) => {
@@ -88,8 +102,9 @@ function counted(transcript: readonly RestatementEntry[], refined: boolean): { s
     ss.forEach((text, k) => all.push({ turn, camp: e.speaker, text, prev: k > 0 ? ss[k - 1] : '', v: vec(text) }));
   });
   const found: RestatementPair[] = [];
+  const index = wordIndex(all);
   for (let i = 0; i < all.length; i++) {
-    for (let j = i + 1; j < all.length; j++) {
+    for (const j of laterSharing(all[i], i, index)) {
       const a = all[i], b = all[j];
       if (a.camp === b.camp || b.turn <= a.turn) continue;
       const cos = cosine(a.v, b.v);

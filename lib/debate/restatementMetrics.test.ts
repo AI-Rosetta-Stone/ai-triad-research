@@ -99,3 +99,41 @@ describe('the refined measure (t/2345, p/183#283)', () => {
     expect(restatementPairs([entry('safetyist', S1), entry('skeptic', later)], { refined: true })).toHaveLength(1);
   });
 });
+
+describe('the word index changes no number (t/2436)', () => {
+  const WORDS = ['licensing', 'audit', 'model', 'frontier', 'release', 'safety', 'evidence', 'liability', 'insurance', 'compute', 'threshold', 'disclosure', 'enforcement', 'incident', 'reporting', 'standard'];
+  const STOPPY = 'because therefore however this that with from have been will would should could might';
+  // A deterministic pseudo-random transcript: 3 camps, 24 turns, 3 sentences of 8-10 words drawn from a small vocabulary so that many pairs are close.
+  const transcript = (() => {
+    let seed = 2436;
+    const next = (n: number): number => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+    const camps = ['accelerationist', 'safetyist', 'skeptic'];
+    return Array.from({ length: 24 }, (_, t) => ({
+      id: `e${t}`, speaker: camps[next(3)], type: 'statement',
+      content: Array.from({ length: 3 }, () => `${Array.from({ length: 9 }, () => WORDS[next(WORDS.length)]).join(' ')} ${STOPPY.split(' ')[next(10)]}.`).join(' '),
+    }));
+  })();
+
+  // The reference: every pair compared, no index (what the measure did before t/2436).
+  const naive = (refined: boolean) => {
+    const vec = (s: string) => { const v = new Map<string, number>(); for (const w of s.toLowerCase().match(/[a-z']+/g) ?? []) if (w.length > 2) v.set(w, (v.get(w) ?? 0) + 1); return v; };
+    const all = transcript.flatMap((e, turn) => restatementSentences(e.content, refined).map(text => ({ turn, camp: e.speaker, text, v: vec(text) })));
+    const stop = new Set(['because', 'therefore', 'however', 'this', 'that', 'with', 'from', 'have', 'been', 'will', 'would', 'should', 'could', 'might']);
+    for (const s of all) for (const w of [...s.v.keys()]) if (stop.has(w)) s.v.delete(w);
+    const cos = (a: Map<string, number>, b: Map<string, number>) => { let n = 0, x = 0, y = 0; for (const [k, v] of a) { n += v * (b.get(k) ?? 0); x += v * v; } for (const v of b.values()) y += v * v; return x === 0 || y === 0 ? 0 : n / (Math.sqrt(x) * Math.sqrt(y)); };
+    const keys: string[] = [];
+    for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) if (all[i].camp !== all[j].camp && all[j].turn > all[i].turn && cos(all[i].v, all[j].v) >= RESTATEMENT_COSINE) keys.push(`${all[i].text}|${all[j].text}`);
+    return { sentences: all.length, pairs: keys.length, keys };
+  };
+
+  it('finds exactly the pairs a comparison of every pair finds, on a transcript with many close pairs', () => {
+    const m = restatementMetrics(transcript);
+    const ref = naive(false);
+    expect(ref.pairs).toBeGreaterThan(20); // the fixture really has close pairs
+    expect({ sentences: m.sentences, pairs: m.pairs }).toEqual({ sentences: ref.sentences, pairs: ref.pairs });
+  });
+
+  it('returns the pairs in the order of the full scan (earlier sentence first, then later)', () => {
+    expect(restatementPairs(transcript).map(p => `${p.earlier}|${p.later}`)).toEqual(naive(false).keys);
+  });
+});

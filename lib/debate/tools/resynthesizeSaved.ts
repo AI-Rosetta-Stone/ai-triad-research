@@ -107,7 +107,7 @@ export function requireGeminiBackend(backend: string, model: string): void {
   if (backend !== 'gemini') stop(`model ${model} resolves to the ${backend} backend, but this tool sends GEMINI_API_KEY and so runs Gemini models only`, ['Pass a Gemini model id from ai-models.json']);
 }
 
-async function live(plan: Plan): Promise<void> {
+export async function live(plan: Plan): Promise<void> {
   const registry = loadModelRegistry(REPO_ROOT);
   const { apiModelId, backend } = resolveModel(registry, plan.model);
   requireGeminiBackend(backend, plan.model);

@@ -65,6 +65,29 @@ describe('draftShortTitle', () => {
     expect(String(warn.mock.calls[0][2])).toContain('article cut to');
   });
 
+  // t/2532: the op-ed cap is 80 (above the default 60). No test used a cap over 60, so edits that fall back to the default cap survived.
+  it('op-ed path at cap 80: a 70-character reply is kept, whole, and the prompt asks for the 80-cap length', async () => {
+    const title = 'Why licensing the largest AI models will not make them any safer for all';
+    expect(title.length).toBeGreaterThan(60);
+    expect(title.length).toBeLessThanOrEqual(80);
+    const r = run({ kind: 'oped', maxChars: 80, replies: [reply(title)] });
+    expect(await r.promise).toEqual({ title, provenance: 'ai-drafted', model: 'm' });
+    expect(r.generate).toHaveBeenCalledTimes(1);
+    expect(r.prompts[0]).toBe(topicTitlePrompt(LONG, 'oped', 80));
+    expect(r.prompts[0]).not.toBe(topicTitlePrompt(LONG, 'oped', TITLE_MAX_CHARS));
+  });
+
+  it('op-ed path at cap 80: a reply over 80 is rewritten once with the 80 cap, and a text of 61-80 characters is already a title', async () => {
+    const over = 'Why licensing the largest AI models will not make them any safer for anyone at all, ever';
+    expect(over.length).toBeGreaterThan(80);
+    const r = run({ kind: 'oped', maxChars: 80, replies: [reply(over), reply('Licensing will not make large AI models safer')] });
+    expect(await r.promise).toMatchObject({ title: 'Licensing will not make large AI models safer', provenance: 'ai-drafted' });
+    expect(r.prompts[1]).toBe(titleRewritePrompt(over, 'oped', 80));
+    const seventy = 'x'.repeat(10).split('').map(() => 'wordy').join(' ').padEnd(70, 'y');
+    const short = run({ kind: 'oped', maxChars: 80, text: seventy });
+    expect(await short.promise).toBeNull();
+    expect(short.generate).not.toHaveBeenCalled();
+  });
   it('a title that exists already is never redrafted', async () => {
     const r = run({ existing: { title: 'Mine' } });
     expect(await r.promise).toBeNull();

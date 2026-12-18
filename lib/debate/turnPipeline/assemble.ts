@@ -7,7 +7,7 @@ import { validateDraftStage } from '../turnValidator.js';
 import { wordOverlap, sanitizeTurnSymbols } from '../helpers.js';
 import type { PoverResponseMeta, MoveAnnotation } from '../helpers.js';
 import { sanitizeNodeIds } from '../nodeIdUtils.js';
-import { deriveStatementRelations } from '../moveRelations.js';
+import { relationsWithOneWarn } from '../moveRelations.js';
 import { normalizeDisagreementType } from './types.js';
 
 /** Extract PoverResponseMeta-compatible object from DraftWorkProduct for validation. */
@@ -182,7 +182,7 @@ export function assemblePipelineResult(
     taxonomyRefs,
     meta: {
       move_types: moveAnnotations.length > 0 ? moveAnnotations : undefined,
-      relations: deriveStatementRelations(moveAnnotations, validRefIds, message => console.warn(`[pipeline] ${message}`)),
+      relations: relationsWithOneWarn(moveAnnotations, validRefIds),
       disagreement_type: normalizeDisagreementType(result.draft.disagreement_type),
       key_assumptions: result.draft.key_assumptions?.length ? result.draft.key_assumptions : undefined,
       my_claims: groundedClaims?.length ? groundedClaims : undefined,
