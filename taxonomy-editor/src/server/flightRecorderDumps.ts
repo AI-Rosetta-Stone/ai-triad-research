@@ -116,6 +116,8 @@ const INDEX_UPDATE_ATTEMPTS = 20;
  *  or two requests) cannot lose each other's entry. `mutate` gets the CURRENT index (a fresh copy on every attempt, so it may run more than once and must not keep state
  *  between runs) and edits it in place; it returns false to leave the file as it is. An unreadable index starts fresh, as `readDumpIndex` does. */
 async function updateDumpIndex(dataRoot: string, mutate: (index: DumpIndex) => boolean | void): Promise<void> {
+  // The callback may run up to INDEX_UPDATE_ATTEMPTS times; the (ADR-003) record stays literally in the catch, but a flag keeps it to ONE per update (ServerStorage p/52#346).
+  let recorded = false;
   await updateFileConditionally(getUserContentBackend(), indexPath(dataRoot), (current) => {
     let index: DumpIndex = {};
     if (current) {
@@ -123,11 +125,14 @@ async function updateDumpIndex(dataRoot: string, mutate: (index: DumpIndex) => b
         const parsed = JSON.parse(current) as unknown;
         if (parsed && typeof parsed === 'object') index = parsed as DumpIndex;
       } catch (err) {
-        getGlobalRecorder()?.record({
-          type: 'system.error', component: 'flight-recorder-dumps', level: 'warn',
-          message: 'Dump retention index unreadable — starting fresh',
-          error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-        });
+        if (!recorded) {
+          recorded = true;
+          getGlobalRecorder()?.record({
+            type: 'system.error', component: 'flight-recorder-dumps', level: 'warn',
+            message: 'Dump retention index unreadable — starting fresh',
+            error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+          });
+        }
       }
     }
     return mutate(index) === false ? null : JSON.stringify(index);

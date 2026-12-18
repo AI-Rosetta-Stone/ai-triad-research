@@ -124,7 +124,8 @@ export function getDataRoot(): string {
 /** t/2553: a sub path resolves INSIDE its root (storage/containedSubPath.ts), or throws PATH_NOT_CONTAINED (400). The ROOT itself ('' , '.', 'a/..') stays valid, as callers
  *  list or validate the root; an absolute path outside the root, a drive or UNC path, a NUL byte and a `..` escape are refused. */
 function resolveUnderRoot(root: string, subPath: string): string {
-  if (typeof subPath === 'string' && !path.isAbsolute(subPath) && !subPath.includes('\u0000') && path.resolve(root, subPath) === path.resolve(root)) return path.resolve(root, subPath);
+  // The root itself, spelled relative ('', '.', 'a/..') or as the absolute root path, is what these functions have always returned for it.
+  if (typeof subPath === 'string' && !subPath.includes('\u0000') && path.resolve(root, subPath) === path.resolve(root)) return path.resolve(root);
   return containedSubPath(root, subPath);
 }
 

@@ -40,6 +40,7 @@ describe.each(CASES)('%s (t/2553)', (_name, resolve, root) => {
     expect(resolve('.')).toBe(path.resolve(root()));
     expect(resolve('a/..')).toBe(path.resolve(root()));
     expect(resolve('')).toBe(path.resolve(root()));
+    expect(resolve(root())).toBe(path.resolve(root())); // the absolute spelling of the root (ServerStorage p/52#350)
   });
   it('an escape, an absolute path outside the root, a drive or UNC path and a NUL byte throw PATH_NOT_CONTAINED (400)', () => {
     for (const bad of ['../x', 'a/../../x', path.resolve(os.tmpdir(), 'elsewhere', 'f.json'), 'C:\\Windows\\x', '\\\\srv\\share\\x', 'a\u0000b']) {
