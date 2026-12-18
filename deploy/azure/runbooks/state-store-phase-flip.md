@@ -2,7 +2,7 @@
 
 Status: DRAFT for Platform Architect and Security to read. Nothing in this runbook has been run. It holds the rules Platform Architect passed on (p/478#40, TL ruling t/2426#9 item 3; criteria on t/2429#6, #7 and #10 for the server-written stores and t/2431#2 for the operator-written stores) and the flip procedure the TL set (p/478#30, t/2429#2). The state-share copy itself is in `prod-state-share-migration.md`.
 
-**The setting.** One environment value on the revision holds every store's phase: `SITE_STATE_PHASES`, a comma-separated list (`feature-flags=2,runtime-config=0`). A store that is not in the list is at phase 0. The module (`siteStateStore.ts`) refuses an unknown store name, a duplicate and a phase above 5. **It does not refuse a missing store or a jump of several phases** (the refusal of a wired store that is not named arrives with ServerStorage's first wiring change, t/2565; until then nothing refuses it), so a list retyped with one entry dropped sends that store back to phase 0 on a revision that starts cleanly, and its reads go back to a file that may be stale (for the authorized-users list that can give back revoked access).
+**The setting.** One environment value on the revision holds every store's phase: `SITE_STATE_PHASES`, a comma-separated list (`feature-flags=2,runtime-config=0`). A store that is not in the list is at phase 0. The module (`siteStateStore.ts`) refuses an unknown store name, a duplicate and a phase above 5. **It does not refuse a missing store or a jump of several phases** (the refusal of a wired store that is not named arrives with ServerStorage's first wiring change, t/2429; until then nothing refuses it), so a list retyped with one entry dropped sends that store back to phase 0 on a revision that starts cleanly, and its reads go back to a file that may be stale (for the authorized-users list that can give back revoked access).
 
 **What a flip is.** A change of exactly ONE entry of `SITE_STATE_PHASES`, by one phase step, as a config-only change: no code in the same deploy (TL, t/2429#2).
 
@@ -33,12 +33,18 @@ Status: DRAFT for Platform Architect and Security to read. Nothing in this runbo
 
 ## The flip, in order
 
-1. Staging: change the one entry in the template (and the pinning test if there is one), deploy as a config-only change, and read the revision's env back.
+1. Staging: change the one entry in **three places in one PR**: the value in `deploy/azure/main.bicep` (`stagingEnvOverrides` for staging, `baseEnv` for production), the expected list in `tests/BicepSiteStatePhases.Tests.ps1`, and, for a production flip, the `SITE_STATE_PHASES` entry of `ExpectedEnvVars` in `.github/workflows/deploy-azure.yml` (a workflow file with its own review). Then apply it as a config-only change (see "Which run applies it") and read the revision's env back.
 2. **Compare the lists entry by entry** and post both lists: every entry other than the flipped one is identical, and the flipped one differs by exactly one step. A missing entry, an extra entry or a larger jump is a stop.
 3. Production, after the Tech Lead's go: the same, as a config-only revision with a rollback target; the revision named `deploy-<sha7>-<tag>` for a direct update (with the template change already merged, see above), or through the release tool when it rides a release; never in the same change as a code deploy.
 4. During the rollout apply rule 1. When the old revision has no replicas, apply rule 2.
 5. Read back on the new revision: the WHOLE `SITE_STATE_PHASES` list equals the intended after list; `/health` is healthy; a read through the store returns the same content as before the flip (compare by hash or count, not by printing records).
 6. Note the date on the store's ticket: the seven-day clock for the NEXT exit condition starts now.
+
+## Which run applies it
+
+- **A staging-only flip:** `deploy-azure.yml` is production-only, so it is not that. `deploy-staging.yml` runs on a Container Image build and its `Sync-StagingEnv.ps1` step reconciles the staging app's env to the staging values in `main.bicep` (the template apply), then deploys the new revision at 0% traffic behind its smoke gate. So a staging flip merges to main and rides a staging deploy of a main SHA (dispatch the Container Image workflow for that SHA, as for any staging build). Read the env back on the staging serving revision afterwards. This path is read from the workflows, not yet run for a flip.
+- **A production flip:** the production deploy (`deploy-azure.yml`, the TL's go) applies the template to both apps, so the production value and, in the same apply, staging's value move together; that is why the staging flip is merged and read back first and the production go asks for a template whose staging value has already been proved.
+- A direct `az containerapp update` is only for a TL-approved config-only change, with the same value merged to the template before the next release.
 
 ## Rolling a flip back, and the one-way step
 
