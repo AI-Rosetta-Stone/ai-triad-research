@@ -13,7 +13,7 @@ import { BASE_BRANCH_REF } from '../storage/baseBranchRef.js';
 import type { TopicReadScope } from '../storage/topicPackReaders.js';
 import {
   readConflictsWithVersionFor, readConflictClustersWithVersionFor, readAggregatedCruxesWithVersionFor, readLineageCategoriesFor,
-  readPolicyRegistryFor, readLineageEnrichmentsFor, isDataAvailableFor, PACK_FIXED_PATHS, readOrganizationsFor, readOrganizationEdgesFor, readEntitiesFor,
+  readPolicyRegistryFor, readLineageEnrichmentsFor, isDataAvailableFor, PACK_FIXED_PATHS, loadSyntheticCorpusFor, loadDictionaryFor, readOrganizationsFor, readOrganizationEdgesFor, readEntitiesFor,
 } from '../storage/topicPackFileReaders.js';
 
 const M = BUILTIN_AI_MANIFEST as TopicManifest;
@@ -116,12 +116,12 @@ describe('topic pack file readers (t/2172 PR4b-1)', () => {
   });
 
   it('the fixed paths are ONE exported table (a line each), and every read of a fixed file goes to exactly the path in the table', async () => {
-    expect(Object.keys(PACK_FIXED_PATHS).sort()).toEqual(['aggregatedCruxes', 'conflictClusters', 'conflicts', 'entities', 'lineageCategories', 'lineageEnrichments', 'organizationEdges', 'organizations']);
+    expect(Object.keys(PACK_FIXED_PATHS).sort()).toEqual(['aggregatedCruxes', 'conflictClusters', 'conflicts', 'dictionaryColloquial', 'dictionaryStandardized', 'entities', 'lineageCategories', 'lineageEnrichments', 'organizationEdges', 'organizations', 'syntheticCorpus']);
     const be = backendOf(files(A, 'taxonomy/Origin', 'alpha'));
     const s: TopicReadScope = { backend: be, ctx: a };
     await readConflictsWithVersionFor(s); await readConflictClustersWithVersionFor(s); await readAggregatedCruxesWithVersionFor(s); await readLineageCategoriesFor(s); await readLineageEnrichmentsFor(s);
     await readOrganizationsFor(s); await readOrganizationEdgesFor(s); await readEntitiesFor(s);
-    const expected = Object.values(PACK_FIXED_PATHS).map((f) => (f.under === 'taxonomy' ? `${A}/taxonomy/Origin/${f.path}` : `${A}/${f.path}`)).sort();
+    const expected = Object.values(PACK_FIXED_PATHS).filter((f) => !f.path.includes('{prefix}') && !f.path.startsWith('dictionary/')).map((f) => (f.under === 'taxonomy' ? `${A}/taxonomy/Origin/${f.path}` : `${A}/${f.path}`)).sort();
     expect(be.reads.map((r) => r.p).sort()).toEqual(expected);
   });
 
@@ -206,5 +206,41 @@ describe('what a broken file leaves behind, and four guards Quality pinned (#791
     expect(await readPolicyRegistryFor({ backend: be, ctx: ctxOf('alpha', A, 'taxonomy/Origin', false) })).toBeNull();
     expect(be.readFile).not.toHaveBeenCalled();
     expect(be.readFileWithVersion).not.toHaveBeenCalled(); // the versioned read is the one a real backend would be handed `undefined` through
+  });
+});
+
+describe('the synthetic corpus and the dictionary (t/2172 PR4b-2b)', () => {
+  const CORPUS = `${A}/taxonomy/Origin/synthetic/corpus_acc.json`;
+  const camp = a.camps[0] as { prefix: string };
+  it('the corpus is read for a prefix of THIS topic only, pinned to the base branch, BOM stripped; another prefix and an absent file are null', async () => {
+    const be = backendOf({ [CORPUS.replace('corpus_acc', `corpus_${camp.prefix}`)]: '﻿{"nodes":[1]}' });
+    const s: TopicReadScope = { backend: be, ctx: a };
+    expect(await loadSyntheticCorpusFor(s, camp.prefix)).toEqual({ nodes: [1] });
+    expect(be.reads[0]?.opts).toEqual({ ref: BASE_BRANCH_REF });
+    expect(await loadSyntheticCorpusFor(s, 'zzz')).toBeNull();
+    expect(be.reads).toHaveLength(1); // a prefix that is not a camp of this topic is never read
+    expect(await loadSyntheticCorpusFor({ backend: backendOf({}), ctx: a }, camp.prefix)).toBeNull();
+  });
+  it('a corpus that exists but cannot be parsed is pack_file_unreadable', async () => {
+    const be = backendOf({ [`${A}/taxonomy/Origin/synthetic/corpus_${camp.prefix}.json`]: '{nope' });
+    await expect(loadSyntheticCorpusFor({ backend: be, ctx: a }, camp.prefix)).rejects.toMatchObject({ code: 'pack_file_unreadable' });
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0]).toMatchObject({ level: 'error' });
+  });
+  it('the dictionary is the .json term files of the two folders of THIS pack; a missing folder is empty; a README is not a term', async () => {
+    const be = backendOf({
+      [`${A}/dictionary/standardized/t1.json`]: '{"term":"one"}', [`${A}/dictionary/standardized/README.md`]: 'x',
+      [`${A}/dictionary/colloquial/c1.json`]: '{"term":"c"}', [`${B}/dictionary/standardized/other.json`]: '{"term":"beta"}',
+    });
+    expect(await loadDictionaryFor({ backend: be, ctx: a })).toEqual({ standardized: [{ term: 'one' }], colloquial: [{ term: 'c' }], lintViolations: [] });
+    expect(await loadDictionaryFor({ backend: backendOf({}), ctx: a })).toEqual({ standardized: [], colloquial: [], lintViolations: [] });
+    const enoent: TopicReadScope = { backend: { readFile: vi.fn(), listDirectory: vi.fn(async () => { throw Object.assign(new Error('x'), { code: 'ENOENT' }); }) }, ctx: a };
+    expect(await loadDictionaryFor(enoent)).toEqual({ standardized: [], colloquial: [], lintViolations: [] });
+  });
+  it('a term file that cannot be parsed, or a folder that cannot be listed, is pack_file_unreadable', async () => {
+    const badTerm = backendOf({ [`${A}/dictionary/standardized/t1.json`]: '{nope' });
+    await expect(loadDictionaryFor({ backend: badTerm, ctx: a })).rejects.toMatchObject({ code: 'pack_file_unreadable' });
+    const noList: TopicReadScope = { backend: { readFile: vi.fn(), listDirectory: vi.fn(async () => { throw Object.assign(new Error('EIO'), { code: 'EIO' }); }) }, ctx: a };
+    await expect(loadDictionaryFor(noList)).rejects.toMatchObject({ code: 'pack_file_unreadable' });
   });
 });
