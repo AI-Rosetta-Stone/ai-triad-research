@@ -27,6 +27,7 @@
 
 ## Prevention and gaps
 - Daily image builds do NOT help an outage: the baked snapshot is unread. Do not rely on image freshness.
+- **`alert-fallback-active` also fires on lines that are NOT an outage:** `storage.fallback: writeFile(<path>) had no baseSha — using the cache-derived SHA` and `storage.fallback: writeFile(<path>) overlay write had no baseSha — no precondition` (`githubAPIBackend.ts:1364`, `:4795`) are writes made without a known base version. Read the line before treating the alert as a GitHub outage: a `writeFile` line with GitHub healthy is not cases 1 to 3 (check `/health` `github.circuitState` and the revision's `github.api.error` lines first). The other `storage.fallback` events in that file (disk cache write-through failed, `:2928`, `:2975`) go to the flight recorder with a different log text and are not what the alert query matches; that is read from the code, not observed.
 - `alert-fallback-active` covers cases 2 and 3 but not case 1 (it logs `github.api.error`, which self-heals). An alert for case 1 is not built.
 - A GitHub outage plus a cold start leaves the site with no data. That is accepted: no outage fallback will be built (PI decision D-208, t/2548#7).
 - `refreshRepoVisibility` cannot throw at start (it catches and logs at INFO, `githubAPIBackend.ts:3111-3140`; Platform Architect). A case 2 replica not recovering is being fixed (ServerStorage, t/2551#4); remove the restart requirement from case 2 only after that fix is deployed.
