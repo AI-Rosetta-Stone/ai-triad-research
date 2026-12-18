@@ -25,6 +25,7 @@ import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { checkRate } from '../security/rateLimiter.js';
 import { invalidRouteParam } from '../security/accessControl.js';
 import * as fileIO from '../storage/fileIO.js';
+import { topicKey } from '../../../../lib/topic/topicId.js';
 
 const ROUTE = '/api/public/pov/:pov/node/:nodeId';
 
@@ -77,15 +78,16 @@ const povCache = new Map<string, PovCacheEntry>();
  * Failures are never cached (the entry is dropped on rejection) so a transient
  * read error doesn't poison the whole TTL window with a cached 500.
  */
-function readPovCached(pov: string): Promise<PovFile> {
+function readPovCached(topicId: string, pov: string): Promise<PovFile> {
+  const key = topicKey(topicId, pov); // t/2164 K2: the topic id is the first segment, so one topic's POV file is never served for another
   const now = Date.now();
-  const hit = povCache.get(pov);
+  const hit = povCache.get(key);
   if (hit && hit.expires > now) return hit.promise;
 
   const promise = fileIO.readTaxonomyFile(pov) as Promise<PovFile>;
   // Drop this entry if the read rejects (only if it's still the live entry) so
   // the next request retries rather than serving a cached failure.
-  promise.catch(() => { if (povCache.get(pov)?.promise === promise) povCache.delete(pov); });
+  promise.catch(() => { if (povCache.get(key)?.promise === promise) povCache.delete(key); });
 
   // Bound the map: purge expired first, then evict the oldest insertion if the
   // cap is still hit (Map preserves insertion order → keys().next() is oldest).
@@ -96,14 +98,14 @@ function readPovCached(pov: string): Promise<PovFile> {
       if (oldest !== undefined) povCache.delete(oldest);
     }
   }
-  povCache.set(pov, { promise, expires: now + POV_CACHE_TTL_MS });
+  povCache.set(key, { promise, expires: now + POV_CACHE_TTL_MS });
   return promise;
 }
 
 /** Test-only: clear the module-level per-POV cache so cases don't leak state. */
 export function _resetPublicPovCache(): void { povCache.clear(); }
 
-export function registerPublicShareRoutes(r: Router, _ctx: ServerCtx): void {
+export function registerPublicShareRoutes(r: Router, ctx: ServerCtx): void {
   const { get } = r;
 
   // GET /api/public/pov/:pov/node/:nodeId — public, no-login, read-only.
@@ -134,7 +136,7 @@ export function registerPublicShareRoutes(r: Router, _ctx: ServerCtx): void {
       // 3. Read + find — served through the short-TTL per-POV cache (t/1793).
       //    A fresh hit does NO re-read and NO re-parse; that decoupling of
       //    request volume from parse work is the DoS-amplification bound.
-      const data = await readPovCached(pov);
+      const data = await readPovCached((await ctx.topic.current()).id, pov);
       const node = (data.nodes ?? []).find(n => n.id === nodeId);
       if (!node) { error(res, 'not_found', 404); return; }
 

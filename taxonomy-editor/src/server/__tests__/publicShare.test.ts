@@ -52,9 +52,9 @@ interface InvokeResult { status: number; body: unknown; headers: Record<string, 
 
 // `pov`/`nodeId` are inserted verbatim (caller controls encoding) so a test can
 // send an encoded-traversal segment. `ip` seeds x-forwarded-for → the rate key.
-async function invoke(pov: string, nodeId: string, ip = `1.2.${Math.floor(Math.random() * 256)}.${Math.floor(Math.random() * 256)}`): Promise<InvokeResult> {
+async function invoke(pov: string, nodeId: string, ip = `1.2.${Math.floor(Math.random() * 256)}.${Math.floor(Math.random() * 256)}`, topicId = 'ai-policy'): Promise<InvokeResult> {
   const routes: { method: string; path: string; handler: Handler }[] = [];
-  registerPublicShareRoutes(createRouter(routes), {} as ServerCtx);
+  registerPublicShareRoutes(createRouter(routes), { topic: { current: async () => ({ id: topicId }) } } as unknown as ServerCtx);
   const route = routes.find(r => r.path === ROUTE);
   if (!route) throw new Error('public share route not registered');
 
@@ -329,5 +329,19 @@ describe('GET /api/public/pov/:pov/node/:nodeId (t/1788)', () => {
     const { status } = await invoke('accelerationist', 'acc-beliefs-001');
     expect(status).toBe(500);
     expect(recordMock).toHaveBeenCalledWith(expect.objectContaining({ level: 'error', type: 'system.error' }));
+  });
+});
+
+describe('t/2164 K2: the per-POV cache is keyed by the topic id', () => {
+  beforeEach(() => { readTaxonomyFileMock.mockReset(); _resetPublicPovCache(); });
+  const file = { nodes: [{ id: 'acc-beliefs-001', category: 'Beliefs', label: 'L', description: 'D' }] };
+
+  it('the same topic and POV is read once inside the window, another topic reads on its own', async () => {
+    readTaxonomyFileMock.mockResolvedValue(file);
+    await invoke('accelerationist', 'acc-beliefs-001', '9.9.9.1', 'ai-policy');
+    await invoke('accelerationist', 'acc-beliefs-001', '9.9.9.2', 'ai-policy');
+    expect(readTaxonomyFileMock).toHaveBeenCalledTimes(1);
+    await invoke('accelerationist', 'acc-beliefs-001', '9.9.9.3', 'energy-policy');
+    expect(readTaxonomyFileMock).toHaveBeenCalledTimes(2);
   });
 });
