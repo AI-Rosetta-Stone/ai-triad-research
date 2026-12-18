@@ -26,6 +26,12 @@ export type TopicPrefixResult =
 
 export const UNKNOWN_TOPIC_BODY = { error: 'Unknown topic' } as const;
 
+/** The ONE writer of the unknown-topic answer (status, headers, body): the prefix step and the gated-topic check both call it, so a gated topic cannot be told from an absent one (t/2170 #31). */
+export function writeUnknownTopic(res: { writeHead(status: number, headers: Record<string, string>): unknown; end(body: string): unknown }): void {
+  res.writeHead(404, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify(UNKNOWN_TOPIC_BODY));
+}
+
 const PREFIX = '/t/';
 const SHOWN_MAX = 40;
 

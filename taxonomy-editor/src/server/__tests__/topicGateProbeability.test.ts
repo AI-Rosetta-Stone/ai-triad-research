@@ -1,0 +1,172 @@
+// @vitest-environment node
+// t/2170 #31-33 (Platform Architect, Security, TL), t/2530: a GATED topic (a non-default topic whose entry does not say `anonymousReading`) must look EXACTLY like an absent one to a
+// caller with no principal: the full response (status, headers including Set-Cookie and Cache-Control, body) for a request with no cookie, with a guest session, to the guest-mint
+// endpoint, to an API path, to a page, to a static file and to a socket upgrade. A signed-in caller of the gated topic still reaches the route.
+//
+// server.ts is a script, so this composes the REAL units in the order handleRequestInner and the upgrade handler run them (prefix step, identity, the gated-topic check, THEN the mint and
+// the auth gate): parseTopicPrefix, writeUnknownTopic, topicGatedForCaller, the real handleAnonAuthEndpoints and enforceAuthGate, over real HTTP and a real WebSocket. A source pin
+// proves server.ts uses that order.
+
+import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
+import fs from 'fs';
+import path from 'path';
+import http from 'http';
+import type { AddressInfo } from 'net';
+import { WebSocketServer, WebSocket } from 'ws';
+
+vi.mock('../logger.js', () => {
+  const l = () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() });
+  return { log: { server: l(), api: l(), ai: l(), security: l(), storage: l() } };
+});
+vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
+
+import { parseTopicPrefix, topicIdForRequest, writeUnknownTopic } from '../topicPrefix.js';
+import { topicGatedForCaller } from '../routeTopicClasses.js';
+import { enforceAuthGate, enforceAnonRouteGuard, type AuthGateCtx, type AuthGateDeps } from '../authGates.js';
+import { handleAnonAuthEndpoints } from '../anonAuthEndpoints.js';
+import { normalizedRequestPath } from '../httpKit.js';
+import { computeIsPublicPath } from '../publicPaths.js';
+
+const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+const DEFAULT_ID = 'ai-policy';
+// 'gated' is on the list and does NOT allow anonymous reading; 'open' allows it; 'ghost' is not on the list.
+const TOPICS = new Map<string, { anonymousReading: boolean }>([[DEFAULT_ID, { anonymousReading: false }], ['gated', { anonymousReading: false }], ['open', { anonymousReading: true }]]);
+const DEPS: AuthGateDeps = { getAuthorizedUsers: () => null, isUserAuthorized: () => true };
+const principalOf = (req: http.IncomingMessage): string => String(req.headers['x-test-principal'] ?? '');
+
+let server: http.Server;
+let wss: WebSocketServer;
+let routeReached = 0;
+let mintReached = 0;
+
+beforeAll(async () => {
+  process.env.AUTH_OPTIONAL = '1';
+  process.env.AUTH_DISABLED = '0';
+  server = http.createServer((req, res) => {
+    // the order of handleRequestInner: the prefix step, identity, the gated-topic check, the mint, the auth gate, the route / static
+    const prefix = parseTopicPrefix(req.url ?? '/', { has: (id) => TOPICS.has(id) });
+    if (prefix.kind === 'refused') { writeUnknownTopic(res); return; }
+    const topicId = topicIdForRequest(prefix, DEFAULT_ID);
+    const principalName = principalOf(req);
+    if (topicGatedForCaller({ topicId, defaultTopicId: DEFAULT_ID, hasPrincipal: principalName !== '', allowsAnonymousReading: TOPICS.get(topicId)?.anonymousReading === true })) { writeUnknownTopic(res); return; }
+    req.url = prefix.url;
+    const urlPath = normalizedRequestPath(req);
+    if (urlPath === '/api/auth/anonymous' || urlPath === '/.auth/anonymous') mintReached += 1;
+    if (handleAnonAuthEndpoints(req, res, urlPath, true)) return;
+    const ctx: AuthGateCtx = { urlPath, isPublicPath: computeIsPublicPath(urlPath), authDisabled: false, authOptional: false, principalName, idp: principalName ? 'github' : '' };
+    if (enforceAuthGate(req, res, ctx, DEPS)) return;
+    if (enforceAnonRouteGuard(req, res, ctx)) return;
+    routeReached += 1;
+    res.writeHead(200, { 'Content-Type': 'text/plain' });
+    res.end(`reached:${topicId}:${urlPath}`);
+  });
+  wss = new WebSocketServer({ noServer: true });
+  server.on('upgrade', (req, socket, head) => {
+    const prefix = parseTopicPrefix(req.url ?? '/', { has: (id) => TOPICS.has(id) });
+    if (prefix.kind === 'refused') { socket.write('HTTP/1.1 404 Not Found\r\n\r\n'); socket.destroy(); return; }
+    const topicId = topicIdForRequest(prefix, DEFAULT_ID);
+    // the gated-topic check runs BEFORE the 401, by the same function
+    if (topicGatedForCaller({ topicId, defaultTopicId: DEFAULT_ID, hasPrincipal: principalOf(req) !== '', allowsAnonymousReading: TOPICS.get(topicId)?.anonymousReading === true })) { socket.write('HTTP/1.1 404 Not Found\r\n\r\n'); socket.destroy(); return; }
+    if (principalOf(req) === '' && topicId !== DEFAULT_ID && !TOPICS.get(topicId)?.anonymousReading) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); socket.destroy(); return; }
+    wss.handleUpgrade(req, socket, head, () => undefined);
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+});
+afterAll(async () => {
+  for (const c of wss.clients) c.terminate();
+  await new Promise<void>((r) => wss.close(() => r()));
+  await new Promise<void>((r) => server.close(() => r()));
+});
+
+interface Full { status: number; headers: Record<string, string>; body: string }
+function call(method: string, p: string, headers: Record<string, string> = {}): Promise<Full> {
+  return new Promise((resolve, reject) => {
+    const port = (server.address() as AddressInfo).port;
+    const req = http.request({ host: '127.0.0.1', port, path: p, method, headers }, (res) => {
+      let body = '';
+      res.on('data', (c: Buffer) => { body += c.toString(); });
+      res.on('end', () => {
+        const h: Record<string, string> = {};
+        for (const [k, v] of Object.entries(res.headers)) if (k !== 'date' && k !== 'connection' && k !== 'keep-alive' && k !== 'transfer-encoding' && k !== 'content-length') h[k] = String(v);
+        resolve({ status: res.statusCode ?? 0, headers: h, body });
+      });
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+function upgrade(p: string, headers: Record<string, string> = {}): Promise<string> {
+  return new Promise((resolve) => {
+    const ws = new WebSocket(`ws://127.0.0.1:${(server.address() as AddressInfo).port}${p}`, { headers });
+    ws.on('unexpected-response', (_req, res) => resolve(`HTTP ${res.statusCode}`));
+    ws.on('error', (e) => resolve(`error:${String(e.message)}`));
+    ws.on('open', () => { ws.close(); resolve('open'); });
+  });
+}
+
+const GUEST = { cookie: 'anon_session_id=00000000-0000-4000-8000-000000000000.deadbeef' };
+
+describe('a gated topic is indistinguishable from an absent one to a caller with no principal (t/2170#31-33)', () => {
+  const REQUESTS: Array<[string, string, string, Record<string, string>]> = [
+    ['an API request with no cookie', 'GET', '/api/data/available', {}],
+    ['an API request with a guest session', 'GET', '/api/data/available', GUEST],
+    ['the guest-mint endpoint (POST)', 'POST', '/api/auth/anonymous', {}],
+    ['the guest-mint endpoint (GET)', 'GET', '/.auth/anonymous', {}],
+    ['a page', 'GET', '/debate', {}],
+    ['a static file', 'GET', '/assets/app.js', {}],
+    ['a health path', 'GET', '/healthz', {}],
+  ];
+  for (const [label, method, rest, headers] of REQUESTS) {
+    it(`${label}: the FULL response of /t/gated${rest} equals /t/ghost${rest}, and no guest session is minted`, async () => {
+      const mintBefore = mintReached;
+      const gated = await call(method, `/t/gated${rest}`, headers);
+      const ghost = await call(method, `/t/ghost${rest}`, headers);
+      expect(gated).toEqual(ghost);
+      expect(gated.status).toBe(404);
+      expect(JSON.parse(gated.body)).toEqual({ error: 'Unknown topic' });
+      expect(gated.headers['set-cookie']).toBeUndefined();
+      expect(mintReached).toBe(mintBefore);
+    });
+  }
+
+  it('a socket upgrade: /t/gated/ws/events answers exactly as /t/ghost/ws/events (404), with no cookie and with a guest session', async () => {
+    expect(await upgrade('/t/gated/ws/events')).toBe(await upgrade('/t/ghost/ws/events'));
+    expect(await upgrade('/t/gated/ws/events', GUEST)).toBe(await upgrade('/t/ghost/ws/events', GUEST));
+    expect(await upgrade('/t/gated/ws/events')).toBe('HTTP 404');
+  });
+
+  it('a signed-in caller of the gated topic still reaches the route (and the socket); an OPEN topic and the default topic are reachable with no principal', async () => {
+    const signedIn = await call('GET', '/t/gated/api/data/available', { 'x-test-principal': 'someone' });
+    expect(signedIn.status).toBe(200);
+    expect(signedIn.body).toContain('reached:gated:/api/data/available');
+    expect(await upgrade('/t/gated/ws/events', { 'x-test-principal': 'someone' })).toBe('open');
+    expect((await call('GET', '/t/open/api/data/available')).status).toBe(200);
+    expect((await call('GET', '/api/data/available')).status).toBe(200);
+    expect(routeReached).toBeGreaterThan(0);
+  });
+});
+
+describe('server.ts runs the check in that order (a source pin: a fake context would not see it)', () => {
+  const src = fs.readFileSync(path.join(here, '..', 'server.ts'), 'utf8');
+  it('HTTP: after the identity, BEFORE the mint and the auth gate, using the one writer', () => {
+    const identity = src.indexOf('const { principalName, idp } = identity;');
+    const gate = src.indexOf('topicGatedForCaller({ topicId: getRequestTopicId()');
+    const mint = src.indexOf('handleAnonAuthEndpoints(req, res, urlPath, authOptional)');
+    const authGate = src.indexOf('enforceAuthGate(req, res, authGateCtx, AUTH_GATE_DEPS)');
+    expect(identity).toBeGreaterThan(-1);
+    expect(gate).toBeGreaterThan(identity);
+    expect(mint).toBeGreaterThan(gate);
+    expect(authGate).toBeGreaterThan(gate);
+    expect(src.slice(gate, gate + 700)).toContain('writeUnknownTopic(res)');
+  });
+  it('the upgrade: after the prefix step, BEFORE isWebSocketAuthorized (the 401), by the same function', () => {
+    const prefixStep = src.indexOf('const wsPrefix = parseTopicPrefix(');
+    const gate = src.indexOf('topicGatedForCaller({ topicId: wsTopicId', prefixStep);
+    const auth401 = src.indexOf('if (!isWebSocketAuthorized(req))', prefixStep);
+    expect(gate).toBeGreaterThan(prefixStep);
+    expect(auth401).toBeGreaterThan(gate);
+  });
+  it('local single-operator mode hides nothing: AUTH_DISABLED counts as a principal (Security t/2170#32 point 4)', () => {
+    expect(src).toMatch(/hasPrincipal: principalName !== '' \|\| process\.env\.AUTH_DISABLED === '1'/);
+  });
+});

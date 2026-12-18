@@ -119,6 +119,15 @@ export function classifyRoute(method: string, pattern: string): RouteTopicClass 
 /** Every prefix the tables hold, for the guard test's 'a rule that matches no route' check. */
 export const ROUTE_CLASS_PREFIXES: readonly string[] = Object.freeze([...DEFAULT_ONLY_PREFIXES]);
 
+/**
+ * Is this request's topic invisible to this caller? True for a NON-default topic whose entry does not say `anonymousReading` when the caller has no principal (not signed in; a guest
+ * session is no principal). Decided with the caller's identity only, so it can run BEFORE the anonymous-session mint and the auth gate (t/2170#31): the caller is then refused with the
+ * unknown-topic answer, whatever the route, and a gated id cannot be told from an absent one. The default topic is never gated.
+ */
+export function topicGatedForCaller(input: { topicId: string; defaultTopicId: string; hasPrincipal: boolean; allowsAnonymousReading: boolean }): boolean {
+  return input.topicId !== input.defaultTopicId && !input.hasPrincipal && !input.allowsAnonymousReading;
+}
+
 export type TopicGateVerdict = 'pass' | 'unknown-topic' | 'not-available';
 
 /** The fixed body (403, no-store) for a default-only route asked under a non-default topic: a code the client can act on, no route name, no topic echoed. */
