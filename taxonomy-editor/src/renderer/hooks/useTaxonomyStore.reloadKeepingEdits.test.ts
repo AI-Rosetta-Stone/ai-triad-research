@@ -217,6 +217,22 @@ describe('store.reloadKeepingEdits', () => {
     expect(mockApi.loadTaxonomyFilesForEdit).toHaveBeenCalledWith(['accelerationist', 'safetyist', 'skeptic', 'situations']);
   });
 
+  it('the baselines after a reload are built from the nodes of EVERY camp (t/1970 S2a, Quality group 4), not just the first', async () => {
+    loadState([node('acc-beliefs-001')]);
+    const withPolicy = (id: string, pov: string, policyId: string) => ({ ...node(id), graph_attributes: { policy_actions: [{ policy_id: policyId }] } } as unknown as PovNode);
+    const file = (pov: string, nodes: PovNode[]) => ({ pov, last_modified: '2026-01-01', nodes }) as unknown as PovTaxonomyFile;
+    mockApi.loadTaxonomyFilesForEdit.mockResolvedValue([
+      file('accelerationist', [withPolicy('acc-beliefs-001', 'accelerationist', 'pol-a')]),
+      file('safetyist', [withPolicy('saf-beliefs-001', 'safetyist', 'pol-s')]),
+      file('skeptic', [withPolicy('skp-beliefs-001', 'skeptic', 'pol-k')]),
+      empty,
+    ]);
+    await useTaxonomyStore.getState().reloadKeepingEdits();
+    const s = useTaxonomyStore.getState();
+    expect(Object.keys(s.policyIdsBaseline).sort()).toEqual(['acc-beliefs-001', 'saf-beliefs-001', 'skp-beliefs-001']);
+    expect(Object.keys(s.povTagsBaseline).sort()).toEqual(['acc-beliefs-001', 'saf-beliefs-001', 'skp-beliefs-001']);
+  });
+
   it('a read failure changes nothing and returns a message', async () => {
     const loaded = loadState([node('acc-beliefs-001')]);
     mockApi.loadTaxonomyFilesForEdit.mockRejectedValue(new Error('offline'));

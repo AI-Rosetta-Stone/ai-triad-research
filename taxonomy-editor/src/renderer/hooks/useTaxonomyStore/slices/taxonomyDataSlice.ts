@@ -29,6 +29,8 @@ import { EMPTY_HELD, allNodesById, allPovNodeIds, povOfNode, refuseSupersededEdi
 import { cascadeRename } from './renameCascade';
 import { normalizeLoadedPovFile } from './loadNormalize'; // t/4439
 import { runReloadKeepingEdits, type ReloadReport } from './reloadKeepingEdits'; // t/4439
+import { campFile, campPatch, requireCampFields } from '../campFiles'; // t/1970 S2a: the camp accessors
+import { documentTopic } from '../../../topic/documentTopic'; // t/1970 S2a: the document's topic, read at call time inside the action
 import { assessValidationFailure, branchEventData, errorKeyNodeId, integrityFailureMessage, markFilesAsBaseline, readBranchContext, schemaFailureMessage, type StaleBranchHint } from './staleBranchHint'; // t/4325
 import { buildPolicyIdBaseline, affectedPolicyIds, runPolicyRecount, mergePolicyCounts, type PolicyRecountNotice } from '../../../utils/policyRecount';
 import {
@@ -671,12 +673,11 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
   loadAll: async (force = false, options) => {
     const state = get();
     if (state.loading) return;
-    if (!force && state.accelerationist) return;
-    const steps = [
-      'Accelerationist', 'Safetyist', 'Skeptic', 'Situations',
-      'Policy Registry',
-    ];
-    set({ loading: !(options?.quiet && state.accelerationist), backgroundLoading: false, loadError: null, loadingProgress: { completed: [], total: steps.length } });
+    const camps = requireCampFields(documentTopic()); // t/1970 S2a: read at call time; checked before any bridge call (a later camp without a store field must not throw after the first file is in the state); the first camp loads alone, the rest with situations and the registry
+    const first = camps[0], firstLoaded = campFile(state, first.key);
+    if (!force && firstLoaded) return;
+    const steps = [...camps.map(c => c.label), 'Situations', 'Policy Registry'];
+    set({ loading: !(options?.quiet && firstLoaded), backgroundLoading: false, loadError: null, loadingProgress: { completed: [], total: steps.length } });
 
     const track = makeLoadTracker(set);
 
@@ -684,18 +685,18 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
       // t/4187: an editor load — sets the bridge's version cell so save() can carry If-Match.
       // The pre-save re-read in reattachStrippedLogicalForms below must stay on plain
       // loadTaxonomyFile (never touch the cell) or the precondition would always pass.
-      const acc = await track(steps[0], api.loadTaxonomyFileForEdit('accelerationist'));
-      const accFile = normalizeLoadedPovFile(acc as PovTaxonomyFile, 'accelerationist') as PovTaxonomyFile;
-      applyFirstFileLoaded(set, get, accFile);
+      const firstRaw = await track(steps[0], api.loadTaxonomyFileForEdit(first.key));
+      const firstFile = normalizeLoadedPovFile(firstRaw as PovTaxonomyFile, first.key) as PovTaxonomyFile;
+      applyFirstFileLoaded(set, get, first.key, firstFile);
 
-      const [saf, skp, cc, polReg] = await Promise.all([
-        track(steps[1], api.loadTaxonomyFileForEdit('safetyist')),
-        track(steps[2], api.loadTaxonomyFileForEdit('skeptic')),
-        track(steps[3], api.loadTaxonomyFileForEdit('situations')),
-        track(steps[4], api.loadPolicyRegistry()),
+      const rest = camps.slice(1);
+      const loaded = await Promise.all([
+        ...rest.map((camp, i) => track(steps[i + 1], api.loadTaxonomyFileForEdit(camp.key))),
+        track(steps[camps.length], api.loadTaxonomyFileForEdit('situations')),
+        track(steps[camps.length + 1], api.loadPolicyRegistry()),
       ]);
       startDeferredLoads(set);
-      applyRemainingLoaded(set, get, saf as PovTaxonomyFile, skp as PovTaxonomyFile, cc, polReg);
+      applyRemainingLoaded(set, get, rest.map((camp, i) => ({ key: camp.key, file: loaded[i] as PovTaxonomyFile })), loaded[rest.length], loaded[rest.length + 1]);
     } catch (err) {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'error', message: 'Failed to load taxonomy data', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
       const msg = mapErrorToUserMessage(err);
@@ -1345,18 +1346,18 @@ function makeLoadTracker(set: SliceSet) {
     });
 }
 
-function applyFirstFileLoaded(set: SliceSet, get: SliceGet, accFile: PovTaxonomyFile): void {
+function applyFirstFileLoaded(set: SliceSet, get: SliceGet, key: string, firstFile: PovTaxonomyFile): void {
   set({
-    ...splitForState(get(), { accelerationist: accFile }), // t/4355: superseded nodes held out of selection
-    povTagsBaseline: buildPovTagBaseline((accFile as PovTaxonomyFile | null)?.nodes ?? []),
-    policyIdsBaseline: buildPolicyIdBaseline((accFile as PovTaxonomyFile | null)?.nodes ?? []),
+    ...splitForState(get(), campPatch(key, firstFile)), // t/4355: superseded nodes held out of selection
+    povTagsBaseline: buildPovTagBaseline((firstFile as PovTaxonomyFile | null)?.nodes ?? []),
+    policyIdsBaseline: buildPolicyIdBaseline((firstFile as PovTaxonomyFile | null)?.nodes ?? []),
     loading: false,
     backgroundLoading: true,
     dirty: new Set(),
     embeddingCache: new Map(),
     embeddingDirty: true,
   });
-  markFilesAsBaseline([accFile]);
+  markFilesAsBaseline([firstFile]);
 }
 
 function startDeferredLoads(set: SliceSet): void {
@@ -1380,28 +1381,27 @@ function startDeferredLoads(set: SliceSet): void {
   void loadLineageInfoData();
 }
 
-function applyRemainingLoaded(set: SliceSet, get: SliceGet, saf: PovTaxonomyFile, skp: PovTaxonomyFile, cc: unknown, polReg: unknown): void {
-  const regData = polReg as { policies: PolicyRegistryEntry[] } | null;
-  for (const povFile of [saf, skp] as PovTaxonomyFile[]) normalizeLoadedPovFile(povFile, povFile?.pov);
+function applyRemainingLoaded(set: SliceSet, get: SliceGet, rest: Array<{ key: string; file: PovTaxonomyFile }>, cc: unknown, polReg: unknown): void {
+  const restFiles = rest.map(r => { normalizeLoadedPovFile(r.file, r.file?.pov); return r.file; });
   const situationsFile = coerceSituationDivergence(cc) as SituationsFile; // t/3002: guard interpretation_divergence type at load
   set({
-    ...splitForState(get(), { safetyist: saf as PovTaxonomyFile, skeptic: skp as PovTaxonomyFile }),
+    ...splitForState(get(), Object.assign({}, ...rest.map(r => campPatch(r.key, r.file)))),
     situations: situationsFile,
     situationsBaseline: buildSituationBaseline(situationsFile?.nodes ?? []),
-    povTagsBaseline: remainingPovTags(get, saf, skp), policyIdsBaseline: remainingPolicyIds(get, saf, skp, situationsFile),
-    policyRegistry: regData?.policies ?? null,
+    povTagsBaseline: remainingPovTags(get, restFiles), policyIdsBaseline: remainingPolicyIds(get, restFiles, situationsFile),
+    policyRegistry: (polReg as { policies: PolicyRegistryEntry[] } | null)?.policies ?? null,
     backgroundLoading: false,
     embeddingDirty: true,
   });
-  markFilesAsBaseline([saf as PovTaxonomyFile, skp as PovTaxonomyFile, situationsFile]);
+  markFilesAsBaseline([...restFiles, situationsFile]);
 }
 
-function remainingPovTags(get: SliceGet, saf: PovTaxonomyFile, skp: PovTaxonomyFile) {
-  return { ...get().povTagsBaseline, ...buildPovTagBaseline([...((saf as PovTaxonomyFile | null)?.nodes ?? []), ...((skp as PovTaxonomyFile | null)?.nodes ?? [])]) };
+function remainingPovTags(get: SliceGet, files: PovTaxonomyFile[]) {
+  return { ...get().povTagsBaseline, ...buildPovTagBaseline(files.flatMap(f => (f as PovTaxonomyFile | null)?.nodes ?? [])) };
 }
 
-function remainingPolicyIds(get: SliceGet, saf: PovTaxonomyFile, skp: PovTaxonomyFile, situationsFile: SituationsFile) {
-  return { ...get().policyIdsBaseline, ...buildPolicyIdBaseline([...((saf as PovTaxonomyFile | null)?.nodes ?? []), ...((skp as PovTaxonomyFile | null)?.nodes ?? []), ...(situationsFile?.nodes ?? [])]) };
+function remainingPolicyIds(get: SliceGet, files: PovTaxonomyFile[], situationsFile: SituationsFile) {
+  return { ...get().policyIdsBaseline, ...buildPolicyIdBaseline([...files.flatMap(f => (f as PovTaxonomyFile | null)?.nodes ?? []), ...(situationsFile?.nodes ?? [])]) };
 }
 
 async function failSchemaValidation(set: SliceSet, state: SaveState, errors: ValidationErrors, bdi: SituationBdiRefusal, saveStart: number): Promise<void> {

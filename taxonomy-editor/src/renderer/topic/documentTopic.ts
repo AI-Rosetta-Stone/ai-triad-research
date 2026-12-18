@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/1970 S2a (TL ruling p/471#283, PA t/1970#23): the topic of THIS renderer document, bound once at the entry point.
+// t/1970 S2a (TL ruling p/471#284, PA t/1970#23): the topic of THIS renderer document, bound once at the entry point.
 //
 // WHY MODULE-LEVEL STATE IS OK HERE (and nowhere else): one renderer document serves one topic for its whole life. A topic switch is a full
 // page load (siteAddress.ts pageTopic), and on the desktop a pack switch restarts the app. The rule against module-level topic state

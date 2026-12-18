@@ -45,7 +45,7 @@ const PUBLIC_VIEWS = { pov: <PublicPovView />, opedIndex: <PublicOpEdIndexView /
 const kind = publicViewOf(pagePath());
 const publicView = kind ? PUBLIC_VIEWS[kind] : null;
 
-// t/1970 S2a (TL p/471#283): this document serves ONE topic for its whole life, so it is bound here, once, before the first render and so before any store
+// t/1970 S2a (TL p/471#284): this document serves ONE topic for its whole life, so it is bound here, once, before the first render and so before any store
 // action runs. Store actions and other non-React code read it with documentTopic(); components keep useTopic(). The provider below gets the SAME object.
 bindDocumentTopic(BUILTIN_AI_CONTEXT);
 
