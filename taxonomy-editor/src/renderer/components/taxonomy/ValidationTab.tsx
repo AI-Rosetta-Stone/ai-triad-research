@@ -545,7 +545,7 @@ function AttributionPanel({
 
 export function ValidationTab() {
   const {
-    loaded, loading, loadGoldenSet, currentClaimIndex,
+    loaded, loading, unavailable, loadGoldenSet, currentClaimIndex,
     claims: allClaims, results, speakerFilter, scoreRange, verdictFilter,
   } = useValidationStore();
   const { width: leftWidth, onMouseDown: onLeftResize } = useResizablePanel();
@@ -619,6 +619,8 @@ export function ValidationTab() {
       </div>
     );
   }
+
+  if (unavailable) return <p className="validation-loading">Validation is available in the desktop app only.</p>; // t/2602
 
   return (
     <div className="validation-tab">

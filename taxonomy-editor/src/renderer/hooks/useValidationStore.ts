@@ -4,6 +4,7 @@
 import { create } from 'zustand';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { api } from '@bridge';
+import { isDesktopOnly } from '../bridge/desktopOnly';
 import type {
   GoldenClaim,
   ValidationResult,
@@ -20,6 +21,8 @@ interface ValidationStore {
   results: Map<string, ValidationResult>;
   loaded: boolean;
   loading: boolean;
+  /** t/2602: the golden set can only be read by the desktop app; the web build says so instead of showing an empty set. */
+  unavailable: boolean;
 
   // Navigation
   currentClaimIndex: number;
@@ -108,6 +111,7 @@ export const useValidationStore = create<ValidationStore>((set, get) => ({
   results: new Map(),
   loaded: false,
   loading: false,
+  unavailable: false,
 
   currentClaimIndex: 0,
 
@@ -141,14 +145,15 @@ export const useValidationStore = create<ValidationStore>((set, get) => ({
       }
       set({ claims, results: restoredResults, loaded: true, loading: false, currentClaimIndex: 0 });
     } catch (err) {
+      const desktopOnly = isDesktopOnly(err);
       getGlobalRecorder()?.record({
         type: 'system.error',
         component: 'validation-store',
-        level: 'error',
+        level: desktopOnly ? 'warn' : 'error',
         message: 'Failed to load golden set',
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
-      set({ loading: false });
+      set(desktopOnly ? { loading: false, loaded: true, unavailable: true } : { loading: false });
     }
   },
 

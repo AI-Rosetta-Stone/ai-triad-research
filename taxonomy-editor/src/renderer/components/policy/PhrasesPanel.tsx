@@ -6,6 +6,7 @@ import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { TheoryLink } from '../shared/TheoryLink';
+import { isDesktopOnly } from '../../bridge/desktopOnly';
 
 // ── Types ──
 
@@ -58,6 +59,7 @@ const AUDIENCE_LABELS: Record<string, string> = {
 
 const _syntheticCache = new Map<string, SyntheticEntry[]>();
 let _legacyCache: LegacyClaim[] | null = null;
+let _legacyUnavailable = false; // t/2602: the web build cannot read the legacy corpus (no /api/research route)
 let _legacyLoading = false;
 const _legacyListeners: Array<() => void> = [];
 
@@ -65,6 +67,7 @@ const _legacyListeners: Array<() => void> = [];
 export function __resetPhrasesCacheForTests(): void {
   _syntheticCache.clear();
   _legacyCache = null;
+  _legacyUnavailable = false;
   _legacyLoading = false;
   _legacyListeners.length = 0;
 }
@@ -107,10 +110,11 @@ async function loadLegacyCorpus(): Promise<LegacyClaim[]> {
     const data = await api.readResearchFile('comp-linguist/debate_claims_corpus.json') as LegacyCorpusFile | null;
     _legacyCache = data?.pairs ?? [];
   } catch (err) {
+    _legacyUnavailable = isDesktopOnly(err);
     getGlobalRecorder()?.record({
       type: 'system.error',
       component: 'phrases-panel',
-      level: 'error',
+      level: _legacyUnavailable ? 'warn' : 'error',
       message: 'Failed to load legacy phrases corpus',
       error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
     });
@@ -217,7 +221,7 @@ export function PhrasesPanel({ nodeId }: { nodeId: string }) {
   }
 
   if (totalCount === 0) {
-    return <div className="phrases-panel-empty">No synthetic phrases for this node.</div>;
+    return <div className="phrases-panel-empty">{_legacyUnavailable ? 'Phrases for this node are available in the desktop app only.' : 'No synthetic phrases for this node.'}</div>; // t/2602
   }
 
   if (!usingSynthetic) {
