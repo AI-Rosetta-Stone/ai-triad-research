@@ -452,6 +452,7 @@ const serverCtx: ServerCtx = {
   topicReadiness,
   bootEmbeddings,
   topicBackends,
+  topicAllowsAnonymousReading: (id) => topicRegistry.forTopic(id).anonymousReading,
   broadcastEvent,
   emitToUser,
   topic: topicResolver,

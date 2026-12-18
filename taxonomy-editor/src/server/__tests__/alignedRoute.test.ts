@@ -20,6 +20,7 @@ import { createRouter, type Handler } from '../httpKit.js';
 import type { ServerCtx } from '../routes/context.js';
 import { registerAlignedRoutes } from '../routes/aligned.js';
 import { createAlignedSource } from '../alignedSource.js';
+import { runWithUser } from '../security/userContext.js';
 import { ANON_GET_ROUTES, isAnonGetAllowlisted } from '../security/anonGetAllowlist.js';
 
 const node = (id: string, label: string, category = 'Beliefs') => ({ id, label, category });
@@ -36,9 +37,9 @@ beforeEach(() => {
 });
 
 type Out = { status: number; body: unknown };
-async function get(id: string, ctx?: Partial<ServerCtx>): Promise<Out> {
+async function get(id: string, ctx?: Partial<ServerCtx>, signedIn = false): Promise<Out> {
   const routes: { method: string; path: string; handler: Handler }[] = [];
-  registerAlignedRoutes(createRouter(routes), { topic: { current: async () => BUILTIN_AI_CONTEXT }, defaultTopicId: BUILTIN_AI_CONTEXT.id, ...ctx } as ServerCtx);
+  registerAlignedRoutes(createRouter(routes), { topic: { current: async () => BUILTIN_AI_CONTEXT }, defaultTopicId: BUILTIN_AI_CONTEXT.id, topicAllowsAnonymousReading: () => true, ...ctx } as ServerCtx);
   const route = routes.find(r => r.method === 'GET' && r.path === '/api/nodes/:id/aligned')!;
   const out: Out = { status: 200, body: null };
   const res = {
@@ -46,7 +47,8 @@ async function get(id: string, ctx?: Partial<ServerCtx>): Promise<Out> {
     writeHead(s: number) { out.status = s; this.headersSent = true; return this; },
     end(b?: Buffer | string) { out.body = b === undefined ? null : JSON.parse(String(b)); this.writableEnded = true; },
   } as unknown as ServerResponse;
-  await route.handler({ url: `/api/nodes/${id}/aligned`, headers: {}, method: 'GET' } as unknown as IncomingMessage, res, { id });
+  const call = (): unknown => route.handler({ url: `/api/nodes/${id}/aligned`, headers: {}, method: 'GET' } as unknown as IncomingMessage, res, { id });
+  await (signedIn ? runWithUser({ principalName: 'u', idp: 'github', storageUserId: 'u', isAnonymous: false }, call) : call());
   return out;
 }
 
@@ -80,6 +82,25 @@ describe('GET /api/nodes/:id/aligned: another topic, and the rationale cap (t/25
     expect(get2).toHaveBeenCalledTimes(4); // edges + 3 camp files, all for energy, none for the default
     expect(get2.mock.calls.every(c => c[0] === 'energy')).toBe(true);
     expect(h.edgesReads).toBe(1); // only the default topic read fileIO
+  });
+
+  it('t/2569 (Security p/93#532): a GATED non-default topic (anonymousReading false) is 404 "Unknown topic" for an anonymous caller, 200 for a signed-in one; an OPEN one is 200 for both; no reader is called for the refused caller', async () => {
+    const backend = packBackend(OTHER, { accelerationist: { nodes: [node('acc-beliefs-001', 'E acc')] }, safetyist: { nodes: [node('saf-beliefs-001', 'E saf')] }, skeptic: { nodes: [] } }, [edge('acc-beliefs-001', 'saf-beliefs-001')], 'v');
+    const get2 = vi.fn(async (id: string) => ({ kind: 'filesystem', topicId: id, backend, sessionManager: null }));
+    const base = { topic: { current: async () => OTHER } as never, topicBackends: { get: get2 } as never };
+    const gated = { ...base, topicAllowsAnonymousReading: () => false };
+    const open = { ...base, topicAllowsAnonymousReading: () => true };
+    const anonGated = await get('acc-beliefs-001', gated);
+    expect(anonGated.status).toBe(404);
+    expect(anonGated.body).toEqual({ error: 'Unknown topic' });
+    expect(get2).not.toHaveBeenCalled();
+    expect((await get('acc-beliefs-001', gated, true)).status).toBe(200);
+    expect((await get('acc-beliefs-001', open)).status).toBe(200);
+    expect((await get('acc-beliefs-001', open, true)).status).toBe(200);
+  });
+
+  it('the DEFAULT topic is served to an anonymous caller whatever the gate says', async () => {
+    expect((await get('acc-beliefs-001', { topicAllowsAnonymousReading: () => false })).status).toBe(200);
   });
 
   it('t/2569: a non-default topic whose backend cannot be had answers 500 fixed, never the default topic data', async () => {
