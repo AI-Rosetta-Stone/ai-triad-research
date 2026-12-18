@@ -17,6 +17,7 @@ vi.mock('@bridge', async (orig) => {
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record }) }));
 
 import { SynthesisPanelView } from './SynthesisPanel';
+import { expandAllSections } from './expandAllSections.test-util';
 import { researchPlansOf, GEMINI_URL, CLAUDE_URL } from './researchPlan';
 import { PLAN_NOTICE, COPY_FAILED, copiedLine, openFailedLine } from './ResearchPlanBlock';
 
@@ -33,7 +34,7 @@ function synthesis(cruxes: SynthesisCrux[]) {
 function mount(cruxes: SynthesisCrux[]) {
   const s = synthesis(cruxes);
   const view = buildSynthesisView({ synthesis: s, debaters: CAMPS });
-  return render(<SynthesisPanelView debateId="d1" view={view} plans={researchPlansOf(s, view.cruxes.length)} />);
+  const rendered = render(<SynthesisPanelView debateId="d1" view={view} plans={researchPlansOf(s, view.cruxes.length)} />); expandAllSections(); return rendered;
 }
 const planText = buildResearchBrief(crux()).kind === 'brief' ? (buildResearchBrief(crux()) as { text: string }).text : '';
 const planBtn = () => screen.getByRole('button', { name: 'Research plan' });
@@ -174,7 +175,7 @@ describe('the Research plan button on a crux', () => {
 
   it('without plans (an older caller) no crux shows the button', () => {
     const s = synthesis([crux()]);
-    render(<SynthesisPanelView debateId="d1" view={buildSynthesisView({ synthesis: s, debaters: CAMPS })} />);
+    render(<SynthesisPanelView debateId="d1" view={buildSynthesisView({ synthesis: s, debaters: CAMPS })} />); expandAllSections();
     expect(screen.queryByRole('button', { name: 'Research plan' })).toBeNull();
   });
 });

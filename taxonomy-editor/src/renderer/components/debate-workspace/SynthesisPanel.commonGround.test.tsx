@@ -7,6 +7,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import { SynthesisPanelView } from './SynthesisPanel';
+import { expandAllSections } from './expandAllSections.test-util';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 import { CommonGroundSaid } from './CommonGroundSaid';
 import { campsShown, commonGroundIntro, concededLabel, warnFewCampsOnce, INTRO_ALL_THREE, INTRO_MIXED } from './commonGroundPoints';
@@ -22,7 +23,7 @@ function mount(points: unknown[]) {
     topic_resolution: { restated_question: 'Q?', where_it_landed: 'Landed.', what_would_resolve_it: 'Data.' },
     argument_map: [], areas_of_agreement: points, areas_of_disagreement: [], preferences: [], cruxes: [], unresolved_questions: [],
   };
-  return render(<SynthesisPanelView debateId="d1" view={buildSynthesisView({ synthesis, debaters: CAMPS })} />);
+  const rendered = render(<SynthesisPanelView debateId="d1" view={buildSynthesisView({ synthesis, debaters: CAMPS })} />); expandAllSections(); return rendered;
 }
 const section = () => screen.getByRole('region', { name: 'Common ground' });
 
@@ -97,7 +98,7 @@ describe('Common ground meta line (t/2526)', () => {
       topic_resolution: { where_it_landed: 'L.' }, argument_map: [], areas_of_agreement: [], unreadable_lists: ['areas_of_agreement'],
       areas_of_disagreement: [], preferences: [], cruxes: [], unresolved_questions: [],
     };
-    render(<SynthesisPanelView debateId="d1" view={buildSynthesisView({ synthesis, debaters: CAMPS })} />);
+    render(<SynthesisPanelView debateId="d1" view={buildSynthesisView({ synthesis, debaters: CAMPS })} />); expandAllSections();
     expect(section().querySelector('.syn-intro')).toBeNull();
     expect(within(section()).getByText("Agreements couldn't be read for this synthesis.")).toBeTruthy();
   });

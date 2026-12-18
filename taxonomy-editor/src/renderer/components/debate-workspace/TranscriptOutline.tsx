@@ -14,6 +14,7 @@ import { warnFallback } from './fallbackWarn';
 import { HowOutlineList, howCrumbs, type HowOutlineModel } from './HowOutline';
 import { roundCycles } from '@lib/debate/roundCycles';
 import { READING_LINE, JUMP_SETTLE_MS, currentOutlineIndex, groupIndexOf, isAtBottom } from './outlineSpy';
+import { openSectionAt } from './ReportSection';
 
 /**
  * Minimal structural shape of a transcript entry the outline needs. Kept local
@@ -401,7 +402,7 @@ export function TranscriptOutline({ transcript, view = 'brief', onSelectView = (
   const listShown = !narrow || open;
   useFollowInOutline(navRef, current, listShown);
   // The outline position extends the breadcrumb (silently; a click on the view crumb goes to the top of the view, no history entry).
-  const goTo = useCallback((i: number) => { const item = items[i]; if (!item) return; jumpTo(i); scrollWithin(anchorOf(item), { block: 'start' }); }, [items, jumpTo]);
+  const goTo = useCallback((i: number) => { const item = items[i]; if (!item) return; jumpTo(i); const anchor = anchorOf(item); openSectionAt(anchor); scrollWithin(anchor, { block: 'start' }); }, [items, jumpTo]);
   // t/1853: the debate title crumb goes to the top of the debate's default view (the Report when one is written, else the Brief): a view switch is a push, as everywhere; when that view is already showing it only scrolls to the top (no history).
   const titleSelect = () => { const home: DebateView = reportState.available ? 'report' : 'brief'; if (view !== home) onSelectView(home); else scrollTopOfView(); };
   useSubCrumbs(useMemo(() => subCrumbsOf(view, items, current, how, goTo), [view, items, current, how, goTo]), { titleSelect });
@@ -411,7 +412,7 @@ export function TranscriptOutline({ transcript, view = 'brief', onSelectView = (
   const pickView = (v: DebateView) => pickViewRow(v, view, reportState.available, onSelectView);
   const itemList = view === 'how' && how ? <HowOutlineList model={how} onPicked={() => { if (narrow) setOpen(false); }} /> : (
     <ItemList items={items} current={current} group={groupIndexOf(items.map(i => i.kind), current)}
-      onPick={(i, item) => { jumpTo(i); scrollWithin(anchorOf(item), { block: 'start' }); if (narrow) setOpen(false); }} />
+      onPick={(i, item) => { jumpTo(i); const anchor = anchorOf(item); openSectionAt(anchor); scrollWithin(anchor, { block: 'start' }); if (narrow) setOpen(false); }} />
   );
 
   const tree = <ViewTree views={views} view={view} labelOf={labelOf} reportState={reportState} onPick={pickView}>{itemList}</ViewTree>;

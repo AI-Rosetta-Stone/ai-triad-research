@@ -6,6 +6,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, renderHook } from '@testing-library/react';
 import { SynthesisPanelView } from './SynthesisPanel';
+import { expandAllSections } from './expandAllSections.test-util';
 import { useSynthesisTop } from './SynthesisTop';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 import { synthesisFindOffsets } from './synthesisFind';
@@ -61,7 +62,7 @@ describe('find matches the crux If yes / If no text', () => {
 
 describe('Show in transcript', () => {
   it('prevents the anchor default (the in-page scroll replaces the hash navigation)', () => {
-    render(<SynthesisPanelView debateId="d1" view={buildSynthesisView({ synthesis, debaters: CAMPS, argumentNetwork: network as never })} />);
+    render(<SynthesisPanelView debateId="d1" view={buildSynthesisView({ synthesis, debaters: CAMPS, argumentNetwork: network as never })} />); expandAllSections();
     HTMLElement.prototype.scrollIntoView = vi.fn();
     const link = screen.getAllByRole('link', { name: /^Show in transcript/ })[0];
     // fireEvent returns false when the event's default was prevented

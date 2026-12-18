@@ -8,6 +8,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within, renderHook, cleanup } from '@testing-library/react';
 import { SynthesisPanelView, type PanelFind } from './SynthesisPanel';
+import { expandAllSections } from './expandAllSections.test-util';
 import { SynthesisTop, useSynthesisTop, findSynthesisEntry, panelFindOffsets } from './SynthesisTop';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 import { synthesisFindOffsets } from './synthesisFind';
@@ -37,8 +38,11 @@ function synthesis(over: Record<string, unknown> = {}) {
 }
 
 const viewOf = (s: unknown = synthesis()) => buildSynthesisView({ synthesis: s, debaters: CAMPS });
-const mount = (s: unknown = synthesis(), props: Partial<React.ComponentProps<typeof SynthesisPanelView>> = {}) =>
-  render(<SynthesisPanelView debateId="d1" view={viewOf(s)} {...props} />);
+const mount = (s: unknown = synthesis(), props: Partial<React.ComponentProps<typeof SynthesisPanelView>> = {}) => {
+  const r = render(<SynthesisPanelView debateId="d1" view={viewOf(s)} {...props} />);
+  expandAllSections();
+  return r;
+};
 
 beforeEach(() => localStorage.clear());
 
@@ -148,11 +152,11 @@ describe('SynthesisPanelView', () => {
     expect(screen.getByText('Yes.')).toBeVisible();
   });
 
-  it('Expand all / Collapse all open and close every dispute row', () => {
+  it('Open all disputes / Close all disputes open and close every dispute row', () => {
     mount();
-    fireEvent.click(screen.getByRole('button', { name: 'Expand all' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open all disputes' }));
     expect(document.querySelectorAll('.syn-dispute-toggle[aria-expanded="true"]')).toHaveLength(2);
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close all disputes' }));
     expect(document.querySelectorAll('.syn-dispute-toggle[aria-expanded="true"]')).toHaveLength(0);
   });
 
