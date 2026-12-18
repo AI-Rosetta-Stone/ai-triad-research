@@ -2,7 +2,7 @@
 // Playwright's teardown kills it), but the site hosts TWO topics: the built-in AI topic (the default, served at `/`) and a fixture topic `fixture-b`
 // (served at `/t/fixture-b/`). SITE_TOPICS is the one setting the server reads its topic list from (topicRegistry.ts); it is set BEFORE server.js is imported.
 //
-// The fixture topic has no data of its own (an empty data root, `embeddings: 'optional'`), so it only proves ROUTING and ADDRESSING: until F3 a second
+// The fixture topic has no data of its own (an empty data root, `derived: 'optional'`), so it only proves ROUTING and ADDRESSING: until F3 a second
 // topic's address serves the default topic's data, and this smoke asserts nothing about data differing.
 import { existsSync, lstatSync, rmSync, symlinkSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -36,9 +36,9 @@ process.env.SITE_TOPICS = JSON.stringify({
   default: 'ai-policy',
   topics: [
     { id: 'ai-policy', dataRoot: process.env.SMOKE_DEFAULT_DATA_ROOT ?? defaultData, stateRoot: base.stateRoot },
-    { id: 'fixture-b', ...fixture, embeddings: 'optional' },
+    { id: 'fixture-b', ...fixture, derived: 'optional' },
   ],
 });
-console.log(`[serve-topics] SITE_TOPICS set: ai-policy (default, data ${process.env.SMOKE_DEFAULT_DATA_ROOT ?? defaultData}), fixture-b (empty, embeddings optional)`);
+console.log(`[serve-topics] SITE_TOPICS set: ai-policy (default, data ${process.env.SMOKE_DEFAULT_DATA_ROOT ?? defaultData}), fixture-b (empty, derived files optional)`);
 
 await import(`file://${serverJs.replace(/\\/g, '/')}`);
