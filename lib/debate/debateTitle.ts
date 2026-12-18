@@ -25,7 +25,9 @@ export const DESCRIPTION_MAX_SENTENCES = 4;
 /** The first section of the source that goes to the model. */
 export const FIRST_SECTION_MAX_CHARS = 4000;
 
-export type TitleProvenance = 'ai-drafted' | 'human-edited' | 'fallback';
+/** Where a title came from. One list, so the type and the persisted-schema enum (lib/oped/schemas.ts) cannot drift (t/2556). */
+export const TITLE_PROVENANCES = ['ai-drafted', 'human-edited', 'fallback'] as const;
+export type TitleProvenance = (typeof TITLE_PROVENANCES)[number];
 
 export interface DraftedTitle {
   title: string;
