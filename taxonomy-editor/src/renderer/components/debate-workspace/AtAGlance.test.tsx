@@ -70,6 +70,7 @@ describe('the decisive crux and the tally', () => {
     const { unmount } = render(<SynthesisPanelView debateId="d1" view={viewOf()} />);
     expect(card().querySelector('.syn-glance-label')?.textContent).toBe('Decisive crux');
     expect(card().querySelector('.syn-glance-crux-text')?.textContent).toBe('Data on retention.');
+    expect(card().querySelector('.syn-glance-crux-text')?.classList.contains('syn-glance-clamped')).toBe(true); // clamped to 3 lines at every width
     unmount();
     render(<SynthesisPanelView debateId="d1" view={viewOf(synthesis({ topic_resolution: { restated_question: 'Q?', where_it_landed: LONG } }))} />);
     expect(card().querySelector('.syn-glance-crux')).toBeNull();
@@ -87,5 +88,31 @@ describe('the decisive crux and the tally', () => {
     expect(document.querySelector('.syn-tile, .syn-tiles, .syn-strip-heading, .syn-settle')).toBeNull();
     expect(screen.queryByText(/Which camp made the stronger case/)).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Conclusions' })).toBeNull();
+  });
+});
+
+describe('the decisive crux is clamped like the conclusions (Design, t/2596#2)', () => {
+  it('has its own Read the full crux / Show less button when it overflows, and none when it fits', () => {
+    overflow(true);
+    const { unmount } = render(<SynthesisPanelView debateId="d1" view={viewOf()} />);
+    const btn = within(card()).getByRole('button', { name: 'Read the full crux' });
+    const crux = card().querySelector('.syn-glance-crux-text') as HTMLElement;
+    expect(btn.getAttribute('aria-controls')).toBe(crux.id);
+    fireEvent.click(btn);
+    expect(crux.classList.contains('syn-glance-clamped')).toBe(false);
+    expect(within(card()).getByRole('button', { name: 'Show less' }).getAttribute('aria-expanded')).toBe('true');
+    unmount();
+    vi.restoreAllMocks();
+    overflow(false);
+    render(<SynthesisPanelView debateId="d1" view={viewOf()} />);
+    expect(within(card()).queryByRole('button', { name: 'Read the full crux' })).toBeNull();
+  });
+  it('a find hit inside the crux shows it in full and hides its button', () => {
+    overflow(true);
+    const view = viewOf();
+    render(<SynthesisPanelView debateId="d1" view={view} find={{ query: 'retention', current: 0, offsets: synthesisFindOffsets(view, 'retention').offsets }} />);
+    expect((card().querySelector('.syn-glance-crux-text') as HTMLElement).classList.contains('syn-glance-clamped')).toBe(false);
+    expect(within(card()).queryByRole('button', { name: /Read the full crux|Show less/ })).toBeNull();
+    expect(card().querySelector('.syn-glance-crux-text mark[data-find-index]')).toBeTruthy();
   });
 });
