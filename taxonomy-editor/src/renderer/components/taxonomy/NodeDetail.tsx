@@ -619,7 +619,7 @@ interface NodeDetailTabContentProps {
 function NodeDetailTabContent(props: NodeDetailTabContentProps) {
   const { activeTab, pov, node, readOnly, err, update, updatePovNode, runAttributeFilter, showAttributeInfo, expandedLineage, setExpandedLineage, selectedEdge, relatedSplitPct, handleSplitMouseDown, splitContainerRef, selectedFact, setSelectedFact, sourceDoc, sourceDocLoading, factSplitPct, handleFactSplitMouseDown, factSplitRef, researchText, setResearchText, researchCopied, handleResearchCopy, researchTextareaRef } = props;
   const content: Record<NodeDetailTabId, () => ReactNode> = {
-    possiblyRelated: () => <PossiblyRelatedTab nodeId={node.id} nodeLabel={node.label} pov={pov} aligned={props.aligned} onOpenKnowledgeGraph={props.openKnowledgeGraph} />,
+    possiblyRelated: () => <PossiblyRelatedTab key={node.id} nodeId={node.id} nodeLabel={node.label} pov={pov} aligned={props.aligned} onOpenKnowledgeGraph={props.openKnowledgeGraph} />,
     steelman: () => <NodeDetailSteelmanTab node={node} readOnly={readOnly} update={update} />,
     lineage: () => <NodeDetailLineageTab node={node} expandedLineage={expandedLineage} setExpandedLineage={setExpandedLineage} showAttributeInfo={showAttributeInfo} />,
     related: () => <NodeDetailRelatedTab selectedEdge={selectedEdge} relatedSplitPct={relatedSplitPct} handleSplitMouseDown={handleSplitMouseDown} splitContainerRef={splitContainerRef} />,

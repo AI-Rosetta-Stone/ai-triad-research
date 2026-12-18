@@ -68,7 +68,12 @@ vi.mock('../../store/preferencesStore', () => ({
 
 // ── Bridge / lib mocks ───────────────────────────────────────────────────────
 
-vi.mock('./PossiblyRelatedTab', () => ({ PossiblyRelatedTab: () => <div data-testid="possibly-related-content" /> })); // its own tests live in PossiblyRelatedTab.test.tsx
+// Its own tests live in PossiblyRelatedTab.test.tsx. The stub counts MOUNTS, so a test can tell a remount (a keyed change of node) from a re-render (state kept: the TL's #7914 defect).
+const possiblyAlignedMounts = { n: 0 };
+vi.mock('./PossiblyRelatedTab', async () => {
+  const { useState } = await import('react');
+  return { PossiblyRelatedTab: ({ nodeId }: { nodeId: string }) => { const [mount] = useState(() => ++possiblyAlignedMounts.n); return <div data-testid="possibly-related-content" data-node={nodeId} data-mount={mount} />; } };
+});
 vi.mock('@bridge', () => ({
   api: {
     clipboardWriteText: vi.fn(),
@@ -276,6 +281,22 @@ describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
     await waitFor(() => expect(api.getAlignedItems).toHaveBeenCalled());
     await new Promise(r => setTimeout(r, 20));
     expect(screen.getByRole('tab', { name: /strongest objection/i })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('the Possibly Aligned tab is REMOUNTED for another item, so its open rationales and same-camp group never carry over (TL #7914)', async () => {
+    mockPrefsState.viewMode = 'simple';
+    (api.getAlignedItems as ReturnType<typeof vi.fn>).mockResolvedValue([
+      { id: 'saf-beliefs-002', label: 'Evaluate before release', pov: 'safetyist', category: 'Beliefs', score: 0.93, mutual: false, direction: 'out', rationale: 'r', sameCamp: false },
+    ]);
+    const props = { pov: 'acc', readOnly: false, onPin: vi.fn(), onSimilarSearch: vi.fn(), onRelated: vi.fn() } as const;
+    const { rerender } = render(<NodeDetail {...props} node={mockNode} />);
+    await waitFor(() => expect(screen.getByTestId('possibly-related-content')).toBeInTheDocument());
+    const first = screen.getByTestId('possibly-related-content');
+    expect(first.getAttribute('data-node')).toBe(mockNode.id);
+    const mountA = first.getAttribute('data-mount');
+    rerender(<NodeDetail {...props} node={{ ...mockNode, id: 'acc-beliefs-099', label: 'Another item' } as never} />);
+    await waitFor(() => expect(screen.getByTestId('possibly-related-content').getAttribute('data-node')).toBe('acc-beliefs-099'));
+    expect(screen.getByTestId('possibly-related-content').getAttribute('data-mount')).not.toBe(mountA); // a new instance: its state started empty
   });
 
   it('selecting a tab scrolls the tab row so the tab shows fully (t/2506, Design p/25#1241)', () => {

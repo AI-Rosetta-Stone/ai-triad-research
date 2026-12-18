@@ -172,6 +172,23 @@ describe('PossiblyRelatedTab (t/2513)', () => {
     expect(rows[1].className).not.toContain('prel-row-toggle');
   });
 
+  it('clicking the SAME ID or Label button a second time closes the card; moving from one to the other re-anchors it (Quality p/57#1026)', () => {
+    show(items([row({})]));
+    const label = screen.getByText('Evaluate before release', { selector: 'button' });
+    const id = screen.getByText('saf-beliefs-002', { selector: 'button' });
+    fireEvent.click(label);
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    fireEvent.click(label);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(label);
+    fireEvent.click(id); // another trigger of the same row: one card, now anchored to the ID
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(id.getAttribute('aria-expanded')).toBe('true');
+    expect(label.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(id);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('there is no inline card: opening one never adds a row to the table', () => {
     show(items([row({})]));
     const before = screen.getAllByRole('row').length;
