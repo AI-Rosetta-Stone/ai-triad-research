@@ -440,10 +440,6 @@
     "max": 20,
     "countOver": 1
   },
-  "debate/turnPipeline/runTurn.ts": {
-    "max": 418,
-    "countOver": 1
-  },
   "debate/turnValidator/core.ts": {
     "max": 66,
     "countOver": 3

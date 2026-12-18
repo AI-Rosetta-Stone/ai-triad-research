@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import type { StageDiagnostics, PlanWorkProduct, DraftWorkProduct, TurnPipelineResult, PromptComponentChars, DraftQualityGateResult, EditingMeta } from '../types.js';
+import type { BriefWorkProduct, StageDiagnostics, PlanWorkProduct, DraftWorkProduct, TurnPipelineResult, PromptComponentChars, DraftQualityGateResult, EditingMeta } from '../types.js';
 import { ActionableError } from '../errors.js';
 import { sanitizePlanTargetNodes } from './planTargetNodes.js';
 
@@ -20,6 +20,75 @@ export { AUTO_SPLIT_MIN_WORDS, keyPointText } from './stage-postdraft.js';
 import { DEFAULT_STAGE_TEMPERATURES } from './types.js';
 import type { TurnPipelineInput, StageGenerateFn, StageProgressFn, EnvelopeGenerateFn } from './types.js';
 
+/** Each stage's model: the stage's own override, else the turn's model. */
+function stageModels(input: TurnPipelineInput): { briefModel: string; planModel: string; draftModel: string; citeModel: string } {
+  const briefModel = input.briefModel ?? input.model;
+  const planModel = input.planModel ?? input.model;
+  const draftModel = input.draftModel ?? input.model;
+  const citeModel = input.citeModel ?? input.model;
+  return { briefModel, planModel, draftModel, citeModel };
+}
+
+/** The retry budget (none on an outer retry, which already carries repair hints) and the number of progress steps. */
+function stageBudget(input: TurnPipelineInput): { isOuterRetry: boolean; MAX_STAGE_RETRIES: number; totalStages: number } {
+  const isOuterRetry = (input.repairHints?.length ?? 0) > 0;
+  const MAX_STAGE_RETRIES = isOuterRetry ? 0 : 3;
+  const totalStages =
+    6  // always: brief, plan, evidence, draft, postDraft, cite
+    + ((!isOuterRetry && !input.skipPreCheck && input.preCheckModel) ? 1 : 0); // draft_quality
+  return { isOuterRetry, MAX_STAGE_RETRIES, totalStages };
+}
+
+/** The summed length of the concession, strategic and prior-flagged hints. */
+function countHintsChars(input: TurnPipelineInput): number {
+  const hintsChars =
+    (input.concessionHint?.length ?? 0) +
+    (input.strategicHints?.reduce((sum, h) => sum + h.length, 0) ?? 0) +
+    (input.priorFlaggedHints?.reduce((sum, h) => sum + h.length, 0) ?? 0);
+  return hintsChars;
+}
+
+/** The prompt's size per component, recorded on every stage's diagnostic. */
+function countPromptComponentChars(input: TurnPipelineInput): PromptComponentChars {
+  // Per-component char counts for prompt growth forensics (t/221)
+  const hintsChars = countHintsChars(input);
+  const promptComponentChars: PromptComponentChars = {
+    taxonomy_chars: input.taxonomyContext?.length ?? 0,
+    transcript_chars: input.recentTranscript?.length ?? 0,
+    hints_chars: hintsChars,
+    edge_chars: input.edgeContext?.length ?? 0,
+    commitment_chars: input.commitmentContext?.length ?? 0,
+    an_summary_chars: input.establishedPoints?.length ?? 0,
+  };
+  return promptComponentChars;
+}
+
+/** Stage 1.5: the BRIEF's node IDs corrected in place; its JSON is re-serialized only when one changed. */
+function sanitizeBriefJson(brief: BriefWorkProduct, briefJson: string, knownNodeIds: Set<string>): string {
+  if (sanitizeBriefNodeIds(brief, knownNodeIds)) {
+    // Re-serialize so downstream stages (PLAN/DRAFT) see the corrected IDs
+    briefJson = toPromptJson(brief);
+  }
+  return briefJson;
+}
+
+/** PLAN's work product, or an empty plan (`{}`) when the stage gave none. */
+function planOrEmpty(planOut: { plan: PlanWorkProduct | undefined; planJson: string }): { plan: PlanWorkProduct; planJson: string } {
+  let plan: PlanWorkProduct | undefined = planOut.plan;
+  let planJson = planOut.planJson;
+  if (!plan) {
+    plan = {} as PlanWorkProduct;
+    planJson = '{}';
+  }
+  return { plan, planJson };
+}
+
+/** Stage 2.1: the PLAN's target_nodes checked against the known node IDs; its JSON is re-serialized only when one changed. */
+function sanitizePlanJson(plan: PlanWorkProduct, planJson: string, knownNodeIds: Set<string>, input: TurnPipelineInput): string {
+  if (sanitizePlanTargetNodes(plan, knownNodeIds, input.label, (input as { debate_id?: string }).debate_id)) planJson = toPromptJson(plan);
+  return planJson;
+}
+
 export async function runTurnPipeline(
   input: TurnPipelineInput,
   generate: StageGenerateFn,
@@ -35,34 +104,15 @@ export async function runTurnPipeline(
     ...DEFAULT_STAGE_TEMPERATURES,
     ...input.stageTemperatures,
   };
-  const briefModel = input.briefModel ?? input.model;
-  const planModel = input.planModel ?? input.model;
-  const draftModel = input.draftModel ?? input.model;
-  const citeModel = input.citeModel ?? input.model;
+  const { briefModel, planModel, draftModel, citeModel } = stageModels(input);
   const stageInput = buildStageInput(input);
   const stageDiags: StageDiagnostics[] = [];
   const pipelineStart = Date.now();
-  const isOuterRetry = (input.repairHints?.length ?? 0) > 0;
-  const MAX_STAGE_RETRIES = isOuterRetry ? 0 : 3;
+  const { isOuterRetry, MAX_STAGE_RETRIES, totalStages } = stageBudget(input);
   let degradedTurn = false;
   let step = 0;
-  const totalStages =
-    6  // always: brief, plan, evidence, draft, postDraft, cite
-    + ((!isOuterRetry && !input.skipPreCheck && input.preCheckModel) ? 1 : 0); // draft_quality
 
-  // Per-component char counts for prompt growth forensics (t/221)
-  const hintsChars =
-    (input.concessionHint?.length ?? 0) +
-    (input.strategicHints?.reduce((sum, h) => sum + h.length, 0) ?? 0) +
-    (input.priorFlaggedHints?.reduce((sum, h) => sum + h.length, 0) ?? 0);
-  const promptComponentChars: PromptComponentChars = {
-    taxonomy_chars: input.taxonomyContext?.length ?? 0,
-    transcript_chars: input.recentTranscript?.length ?? 0,
-    hints_chars: hintsChars,
-    edge_chars: input.edgeContext?.length ?? 0,
-    commitment_chars: input.commitmentContext?.length ?? 0,
-    an_summary_chars: input.establishedPoints?.length ?? 0,
-  };
+  const promptComponentChars = countPromptComponentChars(input);
 
   // ── Stage 1: BRIEF ──
   const run: StageRun = {
@@ -78,24 +128,18 @@ export async function runTurnPipeline(
   // LLMs sometimes hallucinate node ID prefixes (e.g., sit-cc-040 instead of cc-040).
   // Validate and correct all node IDs in the BRIEF output BEFORE they cascade into PLAN/DRAFT/CITE.
   const knownNodeIds = new Set(input.availablePovNodeIds ?? []);
-  if (sanitizeBriefNodeIds(brief, knownNodeIds)) {
-    // Re-serialize so downstream stages (PLAN/DRAFT) see the corrected IDs
-    briefJson = toPromptJson(brief);
-  }
+  briefJson = sanitizeBriefJson(brief, briefJson, knownNodeIds);
 
   // ── Stage 2: PLAN (with per-stage validation + retry) ──
   const planOut = await planStage(run, briefJson, planModel, temps);
-  let plan: PlanWorkProduct | undefined = planOut.plan;
-  let planJson = planOut.planJson;
   if (planOut.degraded) degradedTurn = true;
-  if (!plan) {
-    plan = {} as PlanWorkProduct;
-    planJson = '{}';
-  }
+  const planned = planOrEmpty(planOut);
+  const plan = planned.plan;
+  let planJson = planned.planJson;
 
   // ── Stage 2.1: PLAN target_nodes sanitization ──
   // Same as BRIEF — validate target_nodes against knownNodeIds before DRAFT/CITE.
-  if (sanitizePlanTargetNodes(plan, knownNodeIds, input.label, (input as { debate_id?: string }).debate_id)) planJson = toPromptJson(plan);
+  planJson = sanitizePlanJson(plan, planJson, knownNodeIds, input);
 
   // ── Stages 2.5–3.5: EVIDENCE → DRAFT → PRE-CHECK ──
   // When frozenDraft is provided, skip evidence retrieval, draft generation,
