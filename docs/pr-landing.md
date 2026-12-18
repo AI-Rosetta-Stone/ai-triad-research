@@ -35,6 +35,7 @@ Batch your work into a vehicle: every change lands in one of three. We measure t
   - `train/server-YYYYMMDD`: `taxonomy-editor/src/server`, including `taxonomy-editor/src/server/community` (Community has no train of its own: `train/community-*` is not a vehicle, t/1568). Owner: TaxonomyServer.
   - `train/renderer-YYYYMMDD`: `taxonomy-editor/src/renderer` and the web build. Owner: Rosetta Stone.
     - `taxonomy-editor/src/main` (Electron main) also rides `train/renderer`, owner Rosetta Stone (TL ruling, t/735). It has no train of its own.
+    - `workflow-app/` also rides `train/renderer`, owner AI Rosetta Stone (TL ruling, p/471#175). It has no train of its own.
   - `train/debate-YYYYMMDD`: `lib/debate` and `lib/ai-client`. Owner: Debate Engine.
   - `train/research-YYYYMMDD`: `research/**` (Comp-Linguist's scripts and analyses). Owner: Comp-Linguist.
   - `train/config-YYYYMMDD`: `ai-models.json` and the model-registry gate. Owner: AI Rosetta Stone.
