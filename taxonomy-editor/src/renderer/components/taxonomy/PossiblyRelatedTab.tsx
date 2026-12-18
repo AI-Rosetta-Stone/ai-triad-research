@@ -71,7 +71,7 @@ function PossiblyRelatedRowView({ row, taxNodeMap, open, onToggle }: RowProps) {
               aria-controls={open ? panelId : undefined}
               aria-label={`${open ? 'Hide' : 'Show'} rationale for ${row.label}`}
               onClick={onToggle}
-            ><span className="prel-chevron" aria-hidden="true">▸</span></button>
+            ><svg className="prel-chevron" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg></button>
           )}
         </td>
       </tr>
