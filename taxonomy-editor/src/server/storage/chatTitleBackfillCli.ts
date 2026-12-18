@@ -195,4 +195,10 @@ export function describeFailure(err: unknown): string {
   return `${name}${typeof status === 'number' ? ` (HTTP ${status})` : ''}: the run stopped on an unexpected error; the details are not printed`;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main().catch((err: unknown) => { console.error(describeFailure(err)); process.exit(1); });
+/** The top-level handler: prints ONLY `describeFailure(err)` and exits 1. Exported with its sinks so a test can prove nothing else is printed. */
+export function reportFatal(err: unknown, print: (line: string) => void = console.error, exit: (code: number) => void = (c) => process.exit(c)): void {
+  print(describeFailure(err));
+  exit(1);
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main().catch((err: unknown) => reportFatal(err));
