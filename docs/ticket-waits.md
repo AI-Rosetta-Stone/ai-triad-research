@@ -43,7 +43,7 @@ Waits-on: pr#7492 merged, t/2300 done
 ## Closing tickets
 
 - **`Done-when:`** takes the same conditions. When all hold and the ticket has no open child, the app comments `Done (auto)` and sets it Done. Use it for a close that follows an event, for example `Done-when: pr#7500 merged`.
-- **Landing.** For each merged PR, every `t/N` in its title or a ticket-table row gets one comment, `landed in #PR as <sha>`. A ticket is set Done **only** when the PR title or body says `closes t/N` (the word `closes`, then the ticket; `close t/N` and `closes the gap in t/N` do not count) and the ticket has no open child.
+- **Landing.** For each merged PR, every `t/N` in its title or a ticket-table row gets one comment, `landed in #PR as <sha>`. A ticket is set Done when it has no open child and no `Waits-on:` or `Done-when:` line (a `Waits-on:` line means "this step waits on that", so the merge that satisfies it is no evidence the ticket is finished; a `Done-when:` line closes through its own condition). An explicit `closes t/N` in the PR title or body (the word `closes`, then the ticket; `close t/N` and `closes the gap in t/N` do not count) also closes it, still never over an open child. Otherwise the ticket gets only the comment and its owner closes it; a daily list goes to the Tech Lead of tickets with a `landed in` comment still open after 24 hours. A multi-PR ticket keeps a `Waits-on:` line until its last PR, or uses `Done-when:` (TL t/2349#28).
 
 ## Seeing what you owe
 
