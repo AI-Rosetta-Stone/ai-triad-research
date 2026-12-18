@@ -79,6 +79,8 @@ export interface TurnPipelineInput {
   focusPoint: string;
   addressing: string;
   phase: DebatePhase;
+  /** The debate round this turn belongs to, shown in the draft-quality check prompts (t/2575). Optional: a caller that has none gets round 3 there. DRAFT validation does not use it. */
+  round?: number;
   priorMoves: string[];
   turnsSinceLastConcession: number;
   priorRefs: string[];

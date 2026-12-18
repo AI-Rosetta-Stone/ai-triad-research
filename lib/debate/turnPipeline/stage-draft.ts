@@ -18,7 +18,7 @@ import { classifyDraftHintFields, buildFieldFreezeBlock, mergeFrozenDraftFields,
 import type { DraftField } from './repair.js';
 import { buildRepairBlock, trySpecificityMicroFix, tryInterventionMicroFix, tryDirectiveMicroFix } from './microFix.js';
 import { extractDraftMeta } from './assemble.js';
-import type { StageRun, StageTemperatures } from './stage-context.js';
+import { DRAFT_VALIDATION_ROUND, type StageRun, type StageTemperatures } from './stage-context.js';
 
 /** What DRAFT reads besides the StageRun: the brief and plan JSON, the plan, the evidence and citation-bank blocks, the model and temperatures. */
 export interface DraftStageInputs {
@@ -286,7 +286,7 @@ function validateDraftAttempt(run: StageRun, draft: DraftWorkProduct): ReturnTyp
     statement: draft.statement ?? '',
     meta,
     phase: stageInput.phase ?? 'argumentation',
-    round: typeof (stageInput as Record<string, unknown>).round === 'number' ? (stageInput as Record<string, unknown>).round as number : 3,
+    round: DRAFT_VALIDATION_ROUND,
     priorTurns: (input as Record<string, unknown>).priorTurns as import('../types.js').TranscriptEntry[] ?? [],
     audience: stageInput.audience,
     pendingIntervention: stageInput.pendingIntervention as import('../types.js').ModeratorIntervention | undefined,

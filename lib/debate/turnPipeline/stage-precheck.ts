@@ -15,7 +15,7 @@ import { draftStageEnvelope } from '../envelopes.js';
 import { parseStageResponse, tagProvenance, toPromptJson } from './runTurn-stages.js';
 import { buildRepairBlock } from './microFix.js';
 import type { StageGenerateFn } from './types.js';
-import type { StageRun, StageTemperatures } from './stage-context.js';
+import { UNKNOWN_ROUND_DEFAULT, type StageRun, type StageTemperatures } from './stage-context.js';
 
 /** What PRE-CHECK reads besides the StageRun: the brief and plan JSON, the plan, the citation-bank block, the draft model and
  *  temperatures, and the generator for the check (the caller's pre-check generator, or the main one, t/317). */
@@ -45,7 +45,7 @@ type RetryCall = { retryDraftPrompt: string; retryDraftRaw: string; retryDraftUs
 
 /** The progress event (the step advances) and the check prompt for the draft. */
 function announceQualityCheck(run: CheckRun, draft: DraftWorkProduct, plan: PlanWorkProduct): string {
-  const { input, stageInput, onProgress, totalStages } = run;
+  const { input, onProgress, totalStages } = run;
   onProgress?.('draft_quality', `${input.label} is quality-checking draft...`, { step: run.nextStep(), total: totalStages });
   const preCheckPromptText = draftQualityCheckPrompt(
     draft.statement,
@@ -53,9 +53,7 @@ function announceQualityCheck(run: CheckRun, draft: DraftWorkProduct, plan: Plan
     input.label,
     input.pov,
     input.phase,
-    typeof (stageInput as Record<string, unknown>).round === 'number'
-      ? (stageInput as Record<string, unknown>).round as number
-      : 3,
+    input.round ?? UNKNOWN_ROUND_DEFAULT,
     plan?.planned_moves,
   );
   return preCheckPromptText;
@@ -293,7 +291,7 @@ function recordRepairGate(input: StageRun['input'], postAllPass: boolean, repair
 
 /** The post-repair re-check (t/393): its gate and outcome, or nothing new when the re-check call fails. */
 async function postRepairRecheck(run: CheckRun, d: PreCheckInputs, draft: DraftWorkProduct, preRepairGate: DraftQualityGateResult): Promise<Pick<PreCheckState, 'qualityGateResult' | 'topicAlignmentResult'>> {
-  const { input, stageInput } = run;
+  const { input } = run;
   const { plan } = d;
   let qualityGateResult: PreCheckState['qualityGateResult'];
   let topicAlignmentResult: PreCheckState['topicAlignmentResult'];
@@ -303,9 +301,7 @@ async function postRepairRecheck(run: CheckRun, d: PreCheckInputs, draft: DraftW
     input.label,
     input.pov,
     input.phase,
-    typeof (stageInput as Record<string, unknown>).round === 'number'
-      ? (stageInput as Record<string, unknown>).round as number
-      : 3,
+    input.round ?? UNKNOWN_ROUND_DEFAULT,
     plan?.planned_moves,
   );
   const postCheckT0 = Date.now();
