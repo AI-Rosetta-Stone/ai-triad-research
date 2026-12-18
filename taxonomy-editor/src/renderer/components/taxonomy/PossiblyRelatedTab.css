@@ -36,22 +36,23 @@
 }
 
 .prel-cell-id {
-  cursor: pointer;
   font-family: monospace;
   font-size: var(--text-sm);
   white-space: nowrap;
 }
 
-.prel-cell-how {
+.prel-cell-chevron {
   text-align: right;
   white-space: nowrap;
+  width: 44px;
 }
 
 .prel-label-btn,
 .prel-id-btn,
-.prel-how-btn,
+.prel-chevron-btn,
 .prel-text-btn,
-.prel-same-btn {
+.prel-same-btn,
+.prel-expand-all {
   background: none;
   border: none;
   color: var(--accent-text); /* Design p/25#1296: --focus-ring was 3.3:1 in bkc; --accent-text is the app's link-text token (4.5:1 or more in every theme, measured on the page) */
@@ -80,50 +81,72 @@
 
 .prel-label-btn:focus-visible,
 .prel-id-btn:focus-visible,
-.prel-how-btn:focus-visible,
+.prel-chevron-btn:focus-visible,
 .prel-text-btn:focus-visible,
-.prel-same-btn:focus-visible {
+.prel-same-btn:focus-visible,
+.prel-expand-all:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
-}
-
-.prel-sub {
-  color: var(--text-secondary);
-  display: block;
-  font-size: var(--text-xs);
 }
 
 .prel-unknown {
   color: var(--text-secondary);
 }
 
+/* Design t/2581#3: the chevron button is a 44x44 target with a ~16px glyph; closed points right, open points down: ROTATION only, no animation (so nothing to turn off under reduced motion). */
+.prel-chevron-btn {
+  align-items: center;
+  color: var(--text-secondary);
+  display: inline-flex;
+  height: 44px;
+  justify-content: center;
+  width: 44px;
+}
+
+.prel-chevron-btn:hover,
+.prel-chevron-btn:focus-visible {
+  color: var(--text-primary);
+}
+
 .prel-chevron {
+  display: inline-block;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.prel-chevron-btn[aria-expanded='true'] .prel-chevron {
+  transform: rotate(90deg);
+}
+
+.prel-group-chevron {
   margin-left: var(--sp-1);
 }
 
-.prel-panel-cell {
-  padding: 0 var(--sp-3) var(--sp-2);
+/* Whole-row click is a mouse/touch convenience on the rows that have a rationale (the chevron is the keyboard toggle): a hover tint and a pointer on the row's own areas only. */
+.prel-row-toggle .prel-cell {
+  cursor: pointer;
 }
 
-/* Design p/25#1298: a small muted line above the quote, so the rationale is not read as a person's reasoning. */
-.prel-quote-label {
-  color: var(--text-secondary);
-  font-size: var(--text-xs);
-  margin: var(--sp-2) 0 0;
+.prel-row-toggle:hover .prel-cell {
+  background: var(--bg-hover);
+}
+
+.prel-panel-pad {
+  padding: 0;
+}
+
+/* Design p/25#1309: a full-width row under the row; the quote's left rule lines up with the Label's text (the empty first cell is the ID column); --sp-2 above, --sp-3 below. */
+.prel-panel-cell {
+  border-bottom: 1px solid var(--border-color);
+  padding: var(--sp-2) var(--sp-3) var(--sp-3);
 }
 
 .prel-quote {
   border-left: 2px solid var(--border-color);
   color: var(--text-secondary);
   font-size: var(--text-sm);
-  margin: var(--sp-1) 0 var(--sp-1);
+  margin: 0;
   padding-left: var(--sp-3);
-}
-
-.prel-link-note {
-  color: var(--text-secondary);
-  font-size: var(--text-xs);
-  margin: 0 0 var(--sp-2);
 }
 
 .prel-same {
@@ -193,7 +216,7 @@
     border-bottom: 1px solid var(--border-color);
     display: grid;
     gap: 0 var(--sp-3);
-    grid-template-areas: 'label label' 'id how';
+    grid-template-areas: 'label label' 'id chevron';
     grid-template-columns: 1fr auto;
     align-items: center;
     padding: var(--sp-2) 0;
@@ -207,11 +230,11 @@
   .prel-cell-label { grid-area: label; min-height: 44px; }
   /* Design p/25#1247: line 2 is the ID, with How centred in its 44px target on the same row (the score is no longer in the row, t/2558#6). */
   .prel-cell-id { grid-area: id; text-align: left; font-size: var(--text-sm); line-height: 1.4; }
-  .prel-cell-how { grid-area: how; }
+  .prel-cell-chevron { grid-area: chevron; justify-self: end; width: auto; }
+  .prel-panel-pad { display: none; } /* the quote indents to the row's own padding at this width (Design p/25#1309) */
 
   .prel-label-btn,
   .prel-id-btn,
-  .prel-how-btn,
   .prel-same-btn {
     min-height: 44px;
   }
@@ -221,6 +244,44 @@
   .prel-panel-row,
   .prel-panel-cell {
     display: block;
+  }
+}
+
+/* Design t/2581#3: the caption and the one Expand all / Collapse all control share a line at 1280 (caption left, control right, one baseline); at 390 the control sits under the caption, left-aligned, 44px tall. */
+.prel-caption-row {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-4);
+  justify-content: space-between;
+  margin: 0 0 var(--sp-2);
+}
+
+.prel-caption-row .prel-caption {
+  flex: 1 1 24rem;
+  margin: 0;
+}
+
+.prel-expand-all {
+  color: var(--accent-text);
+  font-size: var(--text-sm);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.prel-expand-all:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 639px) {
+  .prel-caption-row {
+    display: block;
+  }
+
+  .prel-expand-all {
+    display: block;
+    margin-top: var(--sp-2);
+    min-height: 44px;
   }
 }
 

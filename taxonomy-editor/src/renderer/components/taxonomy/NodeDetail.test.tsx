@@ -72,7 +72,7 @@ vi.mock('./PossiblyRelatedTab', () => ({ PossiblyRelatedTab: () => <div data-tes
 vi.mock('@bridge', () => ({
   api: {
     clipboardWriteText: vi.fn(),
-    getAlignedItems: vi.fn().mockResolvedValue([]), // t/2513: the Possibly related tab's rows are fetched when an item opens
+    getAlignedItems: vi.fn().mockResolvedValue([]), // t/2513: the Possibly Aligned tab's rows are fetched when an item opens
     resolveSourceDocument: vi.fn().mockResolvedValue({ available: false, type: null }),
     openExternal: vi.fn(),
     getSourceEvidence: vi.fn().mockResolvedValue({ facts: [], keyPoints: [], formattedBlock: '', nodesCovered: [], totalCandidates: 0 }),
@@ -230,26 +230,26 @@ describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
     expect(screen.queryByRole('tab', { name: /research/i })).not.toBeInTheDocument();
   });
 
-  it('Possibly related is the first WHAT tab; with NO cross-camp rows the item still opens on the next tab (D-210 b, Design t/2558#5)', async () => {
+  it('Possibly Aligned is the first WHAT tab; with NO cross-camp rows the item still opens on the next tab (D-210 b, Design t/2558#5)', async () => {
     mockPrefsState.viewMode = 'simple';
     (api.getAlignedItems as ReturnType<typeof vi.fn>).mockResolvedValue([]);
     render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     const tabs = screen.getAllByRole('tab').map(t => t.textContent ?? '');
-    expect(tabs[0]).toMatch(/^Possibly related/);
+    expect(tabs[0]).toMatch(/^Possibly Aligned/);
     await waitFor(() => expect((api.getAlignedItems as ReturnType<typeof vi.fn>)).toHaveBeenCalled());
     await new Promise(r => setTimeout(r, 20));
     expect(screen.getByRole('tab', { name: /strongest objection/i })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: /possibly related/i })).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByRole('tab', { name: /possibly aligned/i })).toHaveAttribute('aria-selected', 'false');
   });
 
-  it('with at least one cross-camp row the item opens on Possibly related, and a later choice of the reader is never undone (D-210 b)', async () => {
+  it('with at least one cross-camp row the item opens on Possibly Aligned, and a later choice of the reader is never undone (D-210 b)', async () => {
     mockPrefsState.viewMode = 'simple';
     (api.getAlignedItems as ReturnType<typeof vi.fn>).mockResolvedValue([
       { id: 'saf-beliefs-002', label: 'Evaluate before release', pov: 'safetyist', category: 'Beliefs', score: 0.93, mutual: false, direction: 'out', rationale: null, sameCamp: false },
     ]);
     render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
-    await waitFor(() => expect(screen.getByRole('tab', { name: /possibly related/i })).toHaveAttribute('aria-selected', 'true'));
-    expect(screen.getByRole('tab', { name: /possibly related\s*1/i })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('tab', { name: /possibly aligned/i })).toHaveAttribute('aria-selected', 'true'));
+    expect(screen.getByRole('tab', { name: /possibly aligned\s*1/i })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: /strongest objection/i }));
     await new Promise(r => setTimeout(r, 20));
     expect(screen.getByRole('tab', { name: /strongest objection/i })).toHaveAttribute('aria-selected', 'true');
@@ -262,7 +262,7 @@ describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
     render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     fireEvent.click(screen.getByRole('tab', { name: /^strongest objection/i }));
     resolveRows([{ id: 'saf-beliefs-002', label: 'Evaluate before release', pov: 'safetyist', category: 'Beliefs', score: 0.93, mutual: false, direction: 'out', rationale: null, sameCamp: false }]);
-    await waitFor(() => expect(screen.getByRole('tab', { name: /possibly related\s*1/i })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('tab', { name: /possibly aligned\s*1/i })).toBeInTheDocument());
     await new Promise(r => setTimeout(r, 20));
     expect(screen.getByRole('tab', { name: /^strongest objection/i })).toHaveAttribute('aria-selected', 'true');
   });

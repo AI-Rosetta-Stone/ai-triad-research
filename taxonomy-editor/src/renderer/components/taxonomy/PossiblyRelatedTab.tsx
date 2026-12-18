@@ -1,12 +1,13 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/2513 (t/2509; Design t/2558#2, #5 (v2.1) and TL ruling t/2558#6): the "Possibly related" tab: items in other camps the matcher links to this BDI item, labelled as machine-matched and
-// unverified. First in WHAT, the default only when the item has cross-camp rows (NodeDetail decides). A caption sits above the rows. A table: ID | Label, plus a How cell; rows are in score
-// order and there is NO strength column or number in the row (the score is only in the How row). The ID and the Label open the item's pop-out BDI card (t/2579; WhyNodePopover, anchored to the clicked element).
-// How opens the stored rationale above it. Same-camp rows sit in a collapsed group at the bottom. Below 640px the rows stack, keeping explicit table roles.
+// t/2513, t/2579, t/2581 (PI; Design t/2558, t/2581#3): the "Possibly Aligned" tab: items in other camps the matcher links to this BDI item. The caption above the rows is the ONE unverified
+// notice. A table: ID | Label | chevron; rows are in score order and carry no strength, camp or provenance line. The ID and the Label open the item's pop-out BDI card (WhyNodePopover, anchored
+// to the clicked element). A row with a rationale expands to show it, under the row: the chevron button is the one keyboard toggle (aria-expanded), and a click anywhere else on the row
+// (except the ID and Label) toggles it for mouse and touch. ONE "Expand all / Collapse all" control sits on the caption's line, shown with two or more rationales. Same-camp rows sit in a
+// collapsed group at the bottom. Below 640px the rows stack, keeping explicit table roles.
 
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { POV_META } from '@lib/electron-shared/povMeta';
 import { ALIGNED_DEFAULTS } from '../../../../../lib/taxonomy/aligned';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
@@ -27,27 +28,27 @@ export function PossiblyRelatedSharedStatement(_props: { nodeId: string }): null
   return null;
 }
 
-/** How the stored link relates to this item, in words. */
-function linkNote(row: AlignedRow): string {
-  const direction = row.mutual || row.direction === 'both' ? 'Linked in both directions' : row.direction === 'out' ? 'Link from this item' : 'Link to this item';
-  return `${direction}. Matched automatically, score ${row.score.toFixed(2)}`; // Design p/25#1298: not 'Approved link': that claims a check the caption denies
-}
+const hasRationale = (row: AlignedRow): boolean => !!row.rationale && row.rationale.trim() !== '';
 
-interface RowProps { row: AlignedRow; taxNodeMap: Map<string, Record<string, unknown>> }
+interface RowProps { row: AlignedRow; taxNodeMap: Map<string, Record<string, unknown>>; open: boolean; onToggle: () => void }
 
-/** One data row plus its optional How row. The ID and the Label open the item's pop-out node card (t/2579, PI): the same card a taxonomy reference opens in a debate. */
-function PossiblyRelatedRowView({ row, taxNodeMap }: RowProps) {
+/** One data row plus its rationale row. The ID and the Label open the item's pop-out node card (t/2579); the chevron is the one keyboard toggle for the rationale (t/2581). */
+function PossiblyRelatedRowView({ row, taxNodeMap, open, onToggle }: RowProps) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null); // the element that opened the card (the card is anchored to it and returns focus to it)
-  const [howOpen, setHowOpen] = useState(false);
   const unknown = !taxNodeMap.has(row.id); // an id the taxonomy no longer has stays plain text
   const toggleCard = (el: HTMLElement) => setAnchor(cur => (cur === el ? null : el));
-  const howId = useId();
-  const howBtn = useRef<HTMLButtonElement>(null);
-  const hasHow = !!row.rationale && row.rationale.trim() !== '';
-  const closeHow = () => { setHowOpen(false); howBtn.current?.focus({ preventScroll: true }); };
+  const panelId = useId();
+  const expandable = hasRationale(row);
+  // Whole-row click (mouse and touch only): everything except the ID and Label buttons and the chevron, which act for themselves. The card is portaled but React events bubble through
+  // it, so a click inside the card is not a click on the row: only a target that is really inside this row counts.
+  const onRowClick = (e: React.MouseEvent<HTMLTableRowElement>) => {
+    const t = e.target as HTMLElement;
+    if (!e.currentTarget.contains(t) || t.closest('.prel-id-btn, .prel-label-btn, .prel-chevron-btn')) return;
+    onToggle();
+  };
   return (
     <>
-      <tr role="row" className="prel-row">
+      <tr role="row" className={`prel-row${expandable ? ' prel-row-toggle' : ''}`} onClick={expandable ? onRowClick : undefined}>
         <td role="cell" className="prel-cell prel-cell-id">
           {unknown ? row.id : (
             <button type="button" className="prel-id-btn" aria-haspopup="dialog" aria-expanded={anchor?.classList.contains('prel-id-btn') ?? false} aria-label={`Open node: ${row.label} (${row.id})`} onClick={e => toggleCard(e.currentTarget)}>{row.id}</button>
@@ -60,30 +61,25 @@ function PossiblyRelatedRowView({ row, taxNodeMap }: RowProps) {
             <button type="button" className="prel-label-btn" aria-haspopup="dialog" aria-expanded={anchor?.classList.contains('prel-label-btn') ?? false} aria-label={`Open node: ${row.label} (${row.id})`} onClick={e => toggleCard(e.currentTarget)}>{row.label}</button>
           )}
           {anchor && <WhyNodePopover nodeId={row.id} anchor={anchor} onClose={() => setAnchor(null)} />}
-          <span className="prel-sub">{campLabel(row.pov)} · {row.category}</span>
         </td>
-        <td role="cell" className="prel-cell prel-cell-how">
-          {hasHow && (
+        <td role="cell" className="prel-cell prel-cell-chevron">
+          {expandable && (
             <button
-              ref={howBtn}
               type="button"
-              className="prel-how-btn"
-              aria-expanded={howOpen}
-              aria-controls={howOpen ? howId : undefined}
-              onClick={() => setHowOpen(o => !o)}
-              onKeyDown={e => { if (e.key === 'Escape' && howOpen) { e.stopPropagation(); setHowOpen(false); } }}
-            >How<span className="prel-chevron" aria-hidden="true">{howOpen ? '▴' : '▾'}</span></button>
+              className="prel-chevron-btn"
+              aria-expanded={open}
+              aria-controls={open ? panelId : undefined}
+              aria-label={`${open ? 'Hide' : 'Show'} rationale for ${row.label}`}
+              onClick={onToggle}
+            ><span className="prel-chevron" aria-hidden="true">▸</span></button>
           )}
         </td>
       </tr>
-      {howOpen && hasHow && (
-        <tr role="row" className="prel-panel-row">
-          <td role="cell" colSpan={3} className="prel-panel-cell">
-            <div id={howId} role="region" aria-label={`How ${row.id} is linked`} className="prel-how" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); closeHow(); } }}>
-              <p className="prel-quote-label">Written by the matcher</p>
-              <blockquote className="prel-quote">{row.rationale}</blockquote>
-              <p className="prel-link-note">{linkNote(row)}</p>
-            </div>
+      {open && expandable && (
+        <tr role="row" className="prel-panel-row" id={panelId}>
+          <td role="cell" className="prel-panel-pad" aria-hidden="true" />
+          <td role="cell" colSpan={2} className="prel-panel-cell">
+            <blockquote className="prel-quote">{row.rationale}</blockquote>
           </td>
         </tr>
       )}
@@ -91,7 +87,9 @@ function PossiblyRelatedRowView({ row, taxNodeMap }: RowProps) {
   );
 }
 
-function PossiblyRelatedTable({ nodeId, nodeLabel, rows, taxNodeMap, caption }: { nodeId: string; nodeLabel: string; rows: AlignedRow[]; taxNodeMap: Map<string, Record<string, unknown>>; caption: string }) {
+interface TableProps { nodeLabel: string; rows: AlignedRow[]; taxNodeMap: Map<string, Record<string, unknown>>; caption: string; openIds: ReadonlySet<string>; toggle: (id: string) => void }
+
+function PossiblyRelatedTable({ nodeLabel, rows, taxNodeMap, caption, openIds, toggle }: TableProps) {
   return (
     <table role="table" className="prel-table">
       <caption className="prel-sr-only">{caption} {nodeLabel}</caption>
@@ -99,11 +97,11 @@ function PossiblyRelatedTable({ nodeId, nodeLabel, rows, taxNodeMap, caption }: 
         <tr role="row">
           <th role="columnheader" scope="col" className="prel-th">ID</th>
           <th role="columnheader" scope="col" className="prel-th">Label</th>
-          <th role="columnheader" scope="col" className="prel-th prel-sr-only">How</th>
+          <th role="columnheader" scope="col" className="prel-th prel-sr-only">Rationale</th>
         </tr>
       </thead>
       <tbody role="rowgroup">
-        {rows.map(row => <PossiblyRelatedRowView key={row.id} row={row} taxNodeMap={taxNodeMap} />)}
+        {rows.map(row => <PossiblyRelatedRowView key={row.id} row={row} taxNodeMap={taxNodeMap} open={openIds.has(row.id)} onToggle={() => toggle(row.id)} />)}
       </tbody>
     </table>
   );
@@ -117,18 +115,19 @@ function Skeleton() {
   );
 }
 
-function SameCampGroup({ nodeId, nodeLabel, rows, taxNodeMap, camp }: { nodeId: string; nodeLabel: string; rows: AlignedRow[]; taxNodeMap: Map<string, Record<string, unknown>>; camp: string }) {
-  const [open, setOpen] = useState(false);
+interface SameProps extends Omit<TableProps, 'caption'> { camp: string; open: boolean; onOpenChange: (open: boolean) => void }
+
+function SameCampGroup({ nodeLabel, rows, taxNodeMap, camp, open, onOpenChange, openIds, toggle }: SameProps) {
   const regionId = useId();
   return (
     <section className="prel-same">
-      <button type="button" className="prel-same-btn" aria-expanded={open} aria-controls={regionId} onClick={() => setOpen(o => !o)}>
-        Same camp ({rows.length})<span className="prel-chevron" aria-hidden="true">{open ? '▴' : '▾'}</span>
+      <button type="button" className="prel-same-btn" aria-expanded={open} aria-controls={regionId} onClick={() => onOpenChange(!open)}>
+        Same camp ({rows.length})<span className="prel-group-chevron" aria-hidden="true">{open ? '▴' : '▾'}</span>
       </button>
       {open && (
         <div id={regionId} className="prel-same-body">
           <p className="prel-same-note">Matched within {camp}, not across camps.</p>
-          <PossiblyRelatedTable nodeId={nodeId} nodeLabel={nodeLabel} rows={rows} taxNodeMap={taxNodeMap} caption="Items in the same camp that the matcher links to" />
+          <PossiblyRelatedTable nodeLabel={nodeLabel} rows={rows} taxNodeMap={taxNodeMap} caption="Items in the same camp that the matcher links to" openIds={openIds} toggle={toggle} />
         </div>
       )}
     </section>
@@ -147,16 +146,27 @@ export interface PossiblyRelatedTabProps {
 
 export function PossiblyRelatedTab({ nodeId, nodeLabel, pov, aligned, onOpenKnowledgeGraph }: PossiblyRelatedTabProps): ReactNode {
   const taxNodeMap = useTaxonomyStore(s => allNodesById(s)) as unknown as Map<string, Record<string, unknown>>;
+  const [openIds, setOpenIds] = useState<ReadonlySet<string>>(new Set()); // the rows whose rationale is shown (lifted so Expand all can act on them)
+  const [sameOpen, setSameOpen] = useState(false);
+  const [announce, setAnnounce] = useState('');
   const { status, rows } = aligned;
   const cross = rows.filter(r => !r.sameCamp);
   const same = rows.filter(r => r.sameCamp);
+  const toggle = (id: string) => setOpenIds(cur => { const next = new Set(cur); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+  // Expand all / Collapse all acts on the rows CURRENTLY SHOWN: the cross-camp rows, and the same-camp rows only while that group is open (a closed group is untouched).
+  const shown = (sameOpen ? [...cross, ...same] : cross).filter(hasRationale);
+  const allOpen = shown.length > 0 && shown.every(r => openIds.has(r.id));
+  const onExpandAll = () => {
+    setOpenIds(cur => { const next = new Set(cur); for (const r of shown) { if (allOpen) next.delete(r.id); else next.add(r.id); } return next; });
+    setAnnounce(allOpen ? 'All rationales hidden.' : 'All rationales shown.');
+  };
   return (
     <div className="prel-tab" aria-busy={status === 'loading'}>
       <PossiblyRelatedSharedStatement nodeId={nodeId} />
       {status === 'loading' && <Skeleton />}
       {status === 'error' && (
         <div className="prel-state" role="alert">
-          <p className="prel-state-main">Could not load the possibly related items.</p>
+          <p className="prel-state-main">Could not load the possibly aligned items.</p>
           <button type="button" className="prel-text-btn" onClick={aligned.reload}>Retry</button>
         </div>
       )}
@@ -169,11 +179,19 @@ export function PossiblyRelatedTab({ nodeId, nodeLabel, pov, aligned, onOpenKnow
           </p>
         </div>
       )}
-      {status === 'ready' && cross.length > 0 && <p className="prel-caption">{POSSIBLY_RELATED_CAPTION}</p>}
       {status === 'ready' && cross.length > 0 && (
-        <PossiblyRelatedTable nodeId={nodeId} nodeLabel={nodeLabel} rows={cross} taxNodeMap={taxNodeMap} caption="Items in other camps that the matcher links to" />
+        <div className="prel-caption-row">
+          <p className="prel-caption">{POSSIBLY_RELATED_CAPTION}</p>
+          {shown.length >= 2 && <button type="button" className="prel-expand-all" onClick={onExpandAll}>{allOpen ? 'Collapse all' : 'Expand all'}</button>}
+          <span className="prel-sr-only" role="status" aria-live="polite">{announce}</span>
+        </div>
       )}
-      {status === 'ready' && same.length > 0 && <SameCampGroup nodeId={nodeId} nodeLabel={nodeLabel} rows={same} taxNodeMap={taxNodeMap} camp={campLabel(pov)} />}
+      {status === 'ready' && cross.length > 0 && (
+        <PossiblyRelatedTable nodeLabel={nodeLabel} rows={cross} taxNodeMap={taxNodeMap} caption="Items in other camps that the matcher links to" openIds={openIds} toggle={toggle} />
+      )}
+      {status === 'ready' && same.length > 0 && (
+        <SameCampGroup nodeLabel={nodeLabel} rows={same} taxNodeMap={taxNodeMap} camp={campLabel(pov)} open={sameOpen} onOpenChange={setSameOpen} openIds={openIds} toggle={toggle} />
+      )}
     </div>
   );
 }

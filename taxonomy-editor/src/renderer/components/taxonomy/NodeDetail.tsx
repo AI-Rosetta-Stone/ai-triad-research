@@ -955,7 +955,7 @@ function TabCountPill({ count, isConflicts }: { count: number; isConflicts?: boo
 function NodeDetailTabBar({ activeTab, setActiveTab, conflictCount, cruxCount, factCount, editHistoryLength, tabGroup, mode, alignedCount }: NodeDetailTabBarProps) {
   const rowRef = useActiveTabInView<HTMLDivElement>(activeTab); // t/2506
   const tabMeta: Record<NodeDetailTabId, { label: string; count?: number; danger?: boolean }> = {
-    possiblyRelated: { label: 'Possibly related', count: alignedCount ?? undefined },
+    possiblyRelated: { label: 'Possibly Aligned', count: alignedCount ?? undefined },
     steelman: { label: 'Strongest objection' },
     lineage: { label: 'Intellectual Lineage' },
     related: { label: 'Knowledge Graph' },

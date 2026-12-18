@@ -19,7 +19,7 @@ vi.mock('../../hooks/useTaxonomyStore/superseded', () => ({ allNodesById: () => 
 
 import fs from 'fs';
 import path from 'path';
-import { PossiblyRelatedTab } from './PossiblyRelatedTab';
+import { PossiblyRelatedTab, POSSIBLY_RELATED_CAPTION } from './PossiblyRelatedTab';
 import { TopicProvider } from '../../topic/TopicProvider';
 import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
 import type { PossiblyRelated } from './usePossiblyRelated';
@@ -33,9 +33,9 @@ const items = (rows: AlignedRow[], status: PossiblyRelated['status'] = 'ready', 
 const show = (aligned: PossiblyRelated, onKg = vi.fn()) => render(<TopicProvider topic={BUILTIN_AI_CONTEXT}><PossiblyRelatedTab nodeId="acc-beliefs-001" nodeLabel="Progress is good" pov="accelerationist" aligned={aligned} onOpenKnowledgeGraph={onKg} /></TopicProvider>);
 
 describe('PossiblyRelatedTab (t/2513)', () => {
-  it('lays out ID | Label | How with explicit table roles, NO strength column and no number in the row (Design t/2558#2, TL t/2558#6)', () => {
+  it('lays out ID | Label | chevron with explicit table roles, NO strength column and no number in the row (Design t/2558#2, TL t/2558#6)', () => {
     show(items([row({}), row({ id: 'skp-beliefs-009', label: 'Measure harms first', pov: 'skeptic', score: 0.9, rationale: null })]));
-    expect(screen.getAllByRole('columnheader').map(h => h.childNodes[0].textContent)).toEqual(['ID', 'Label', 'How']);
+    expect(screen.getAllByRole('columnheader').map(h => h.childNodes[0].textContent)).toEqual(['ID', 'Label', 'Rationale']);
     const rows = screen.getAllByRole('row').slice(1);
     expect(within(rows[0]).queryByText('0.92')).toBeNull();
     expect(within(rows[1]).queryByText('0.90')).toBeNull();
@@ -54,27 +54,27 @@ describe('PossiblyRelatedTab (t/2513)', () => {
     expect(loading.container.textContent).not.toMatch(/Matched automatically/);
   });
 
-  it('the raw score is only in the How row, not the table row (rows are in the order the data gives)', () => {
-    show(items([row({})]));
-    expect(screen.queryByText(/0\.92/)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /How/ }));
-    expect(screen.getByText(/Matched automatically, score 0\.92/)).toBeTruthy();
-    expect(screen.getByText('Written by the matcher')).toBeTruthy();
+  it('a row carries NO camp/category line, no provenance or score line and no heading: the expanded row is just the quote (PI, Design t/2581#3)', () => {
+    show(items([row({ mutual: true, direction: 'both' })]));
+    expect(screen.queryByText(/Safetyist · Beliefs/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^Show rationale for/ }));
+    expect(screen.getByText('Both camps want testing before deployment.')).toBeTruthy();
+    for (const gone of [/Written by the matcher/, /Matched automatically, score/, /Linked in both directions/, /Link from this item/, /score 0\.92/]) expect(screen.queryByText(gone)).toBeNull();
+    expect(screen.queryByRole('button', { name: /^How/ })).toBeNull();
   });
 
-  it('the How, Retry and Knowledge Graph buttons use --accent-text, not --focus-ring (Design p/25#1296: --focus-ring was 3.3:1 in bkc)', () => {
+  it('the Retry, Knowledge Graph, chevron and Expand all buttons use --accent-text or the secondary token, never --focus-ring as a colour (Design p/25#1296)', () => {
     const css = fs.readFileSync(path.join(__dirname, 'PossiblyRelatedTab.css'), 'utf8').split(String.fromCharCode(13, 10)).join(String.fromCharCode(10));
-    const start = css.indexOf('.prel-how-btn,');
+    const start = css.indexOf('.prel-label-btn,');
     const body = css.slice(css.indexOf('{', start) + 1, css.indexOf('}', start));
     expect(css.slice(start, css.indexOf('{', start))).toContain('.prel-text-btn');
     expect(body).toContain('color: var(--accent-text)');
     expect(body).not.toMatch(/color: var\(--focus-ring\)/);
   });
 
-  it('names the label button as Design specified and shows the camp and category in words', () => {
+  it('the ID and the Label share one accessible name, "Open node: <label> (<id>)"', () => {
     show(items([row({})]));
     expect(screen.getAllByRole('button', { name: 'Open node: Evaluate before release (saf-beliefs-002)' })).toHaveLength(2); // the ID and the Label open the same card
-    expect(screen.getByText(/Safetyist · Beliefs/)).toBeTruthy();
   });
 
   it('clicking the LABEL opens the pop-out node card (the one a debate reference opens), anchored to it; Esc closes it and returns focus to the label (t/2579)', () => {
@@ -114,16 +114,60 @@ describe('PossiblyRelatedTab (t/2513)', () => {
     }
   });
 
-  it('How keeps working beside the card: Esc on How closes What it opened and keeps focus there', () => {
+  it('the chevron is the ONE keyboard toggle: a real button named Show/Hide rationale for <label>, aria-expanded, aria-controls the rationale row; Enter and Space are the native button keys (Design t/2581#3)', () => {
     show(items([row({})]));
-    const how = screen.getByRole('button', { name: /^How/ });
-    how.focus();
-    fireEvent.click(how);
-    expect(how.getAttribute('aria-expanded')).toBe('true');
-    expect(screen.queryByRole('dialog')).toBeNull(); // How is the rationale row, not the card
-    fireEvent.keyDown(how, { key: 'Escape' });
-    expect(how.getAttribute('aria-expanded')).toBe('false');
-    expect(document.activeElement).toBe(how);
+    const chev = screen.getByRole('button', { name: 'Show rationale for Evaluate before release' });
+    expect(chev.tagName).toBe('BUTTON');
+    expect(chev.getAttribute('aria-expanded')).toBe('false');
+    expect(chev.getAttribute('aria-controls')).toBeNull();
+    fireEvent.click(chev);
+    const open = screen.getByRole('button', { name: 'Hide rationale for Evaluate before release' });
+    expect(open.getAttribute('aria-expanded')).toBe('true');
+    const panel = document.getElementById(open.getAttribute('aria-controls') as string);
+    expect(panel?.textContent).toBe('Both camps want testing before deployment.');
+    fireEvent.click(open);
+    expect(screen.queryByText('Both camps want testing before deployment.')).toBeNull();
+    // no second tab stop: nothing else in the row is focusable besides the ID, the Label and the chevron
+    const row0 = screen.getAllByRole('row')[1];
+    expect(row0.querySelectorAll('[tabindex]')).toHaveLength(0);
+    expect(row0.querySelectorAll('button')).toHaveLength(3);
+  });
+
+  it('a click anywhere on the row except the ID, the Label and the chevron toggles it (mouse and touch); the ID and Label open the card instead (Design t/2581#3)', () => {
+    show(items([row({})]));
+    const rowEl = screen.getAllByRole('row')[1];
+    fireEvent.click(rowEl.querySelector('.prel-cell-label') as HTMLElement); // the cell's empty area, not the button
+    expect(screen.getByText('Both camps want testing before deployment.')).toBeTruthy();
+    fireEvent.click(rowEl.querySelector('.prel-cell-chevron') as HTMLElement);
+    expect(screen.queryByText('Both camps want testing before deployment.')).toBeNull();
+    fireEvent.click(screen.getByText('Evaluate before release', { selector: 'button' })); // the Label: the card, NOT the toggle
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(screen.queryByText('Both camps want testing before deployment.')).toBeNull();
+    fireEvent.click(screen.getByText('saf-beliefs-002', { selector: 'button' }));
+    expect(screen.queryByText('Both camps want testing before deployment.')).toBeNull();
+  });
+
+  it('a click INSIDE the pop-out card does not toggle the row (the card is portaled but React events bubble through it)', () => {
+    show(items([row({})]));
+    fireEvent.click(screen.getByText('Evaluate before release', { selector: 'button' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByText('saf-beliefs-002'));
+    expect(screen.queryByText('Both camps want testing before deployment.')).toBeNull();
+  });
+
+  it('a row with no rationale has no chevron and is not clickable', () => {
+    show(items([row({ id: 'skp-beliefs-009', label: 'Measure harms first', pov: 'skeptic', rationale: null })]));
+    expect(screen.queryByRole('button', { name: /rationale for/ })).toBeNull();
+    const rowEl = screen.getAllByRole('row')[1];
+    expect(rowEl.className).not.toContain('prel-row-toggle');
+    fireEvent.click(rowEl.querySelector('.prel-cell-label') as HTMLElement);
+    expect(screen.getAllByRole('row')).toHaveLength(2);
+  });
+
+  it('only a row that has a rationale gets the pointer and the hover tint (the class that carries them)', () => {
+    show(items([row({}), row({ id: 'skp-beliefs-009', label: 'Measure harms first', pov: 'skeptic', rationale: null })]));
+    const rows = screen.getAllByRole('row').slice(1);
+    expect(rows[0].className).toContain('prel-row-toggle');
+    expect(rows[1].className).not.toContain('prel-row-toggle');
   });
 
   it('there is no inline card: opening one never adds a row to the table', () => {
@@ -133,22 +177,51 @@ describe('PossiblyRelatedTab (t/2513)', () => {
     expect(screen.getAllByRole('row').length).toBe(before);
   });
 
-  it('How shows the rationale verbatim and the link direction; a row with no rationale has no How button', () => {
-    show(items([row({ mutual: true, direction: 'both' }), row({ id: 'skp-beliefs-009', label: 'Measure harms first', pov: 'skeptic', rationale: null })]));
-    const hows = screen.getAllByRole('button', { name: /^How/ });
-    expect(hows).toHaveLength(1);
-    fireEvent.click(hows[0]);
+  const two = () => [row({}), row({ id: 'skp-beliefs-009', label: 'Measure harms first', pov: 'skeptic', rationale: 'A second rationale.' })];
+
+  it('ONE Expand all button on the caption line: "Expand all" while any is closed (also with none open), "Collapse all" when every one is open; it acts on all rows and announces it', () => {
+    show(items(two()));
+    const ctl = screen.getByRole('button', { name: 'Expand all' });
+    expect(screen.getAllByRole('button', { name: /Collapse all|Expand all/ })).toHaveLength(1);
+    expect(ctl.closest('.prel-caption-row')).toBe(screen.getByText(POSSIBLY_RELATED_CAPTION).closest('.prel-caption-row'));
+    fireEvent.click(ctl);
     expect(screen.getByText('Both camps want testing before deployment.')).toBeTruthy();
-    expect(screen.getByText(/Linked in both directions\. Matched automatically, score 0\.92/)).toBeTruthy();
-    fireEvent.keyDown(screen.getByRole('region', { name: /How saf-beliefs-002/ }), { key: 'Escape' });
-    expect(screen.queryByText('Both camps want testing before deployment.')).toBeNull();
-    expect(document.activeElement).toBe(hows[0]);
+    expect(screen.getByText('A second rationale.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Collapse all' })).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toBe('All rationales shown.');
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
+    expect(screen.queryByText('A second rationale.')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Expand all' })).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toBe('All rationales hidden.');
   });
 
-  it('a link from or to this item says which way', () => {
-    show(items([row({ direction: 'in' })]));
-    fireEvent.click(screen.getByRole('button', { name: /^How/ }));
-    expect(screen.getByText(/Link to this item\./)).toBeTruthy();
+  it('with one row open the control still says Expand all (not every rationale is open); it is not a toggle state (no aria-pressed)', () => {
+    show(items(two()));
+    fireEvent.click(screen.getAllByRole('button', { name: /^Show rationale for/ })[0]);
+    const ctl = screen.getByRole('button', { name: 'Expand all' });
+    expect(ctl.getAttribute('aria-pressed')).toBeNull();
+    fireEvent.click(ctl);
+    expect(screen.getByRole('button', { name: 'Collapse all' })).toBeTruthy();
+  });
+
+  it('the control is hidden with fewer than two rationales (one row, or one rationale among several rows)', () => {
+    const { unmount } = show(items([row({})]));
+    expect(screen.queryByRole('button', { name: /Expand all|Collapse all/ })).toBeNull();
+    unmount();
+    show(items([row({}), row({ id: 'skp-beliefs-009', label: 'Measure harms first', pov: 'skeptic', rationale: null })]));
+    expect(screen.queryByRole('button', { name: /Expand all|Collapse all/ })).toBeNull();
+  });
+
+  it('Expand all acts on the rows shown: same-camp rows only while their group is open (a closed group is untouched)', () => {
+    show(items([...two(), row({ id: 'acc-beliefs-007', label: 'Same camp item', pov: 'accelerationist', sameCamp: true, rationale: 'Same camp rationale.' })]));
+    fireEvent.click(screen.getByRole('button', { name: 'Expand all' }));
+    expect(screen.getByText('A second rationale.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Same camp \(1\)/ })); // opening the group: its row is closed, so the control offers Expand all again
+    expect(screen.queryByText('Same camp rationale.')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Expand all' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Expand all' }));
+    expect(screen.getByText('Same camp rationale.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Collapse all' })).toBeTruthy();
   });
 
   it('the same-camp group is collapsed under a labelled disclosure, with the count and its note when opened', () => {
@@ -186,7 +259,7 @@ describe('PossiblyRelatedTab (t/2513)', () => {
   it('on error it says so with a Retry and shows no table', () => {
     const reload = vi.fn();
     show(items([], 'error', reload));
-    expect(screen.getByText('Could not load the possibly related items.')).toBeTruthy();
+    expect(screen.getByText('Could not load the possibly aligned items.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(reload).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('table')).toBeNull();
