@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterAll } from 'vitest';
+import fs from 'node:fs';
 import path from 'path';
 import os from 'os';
 import { createTopicRegistry } from '../topicRegistry.js';
@@ -14,6 +15,12 @@ const entry = (id: string, repo: string, installationId: string, extra: object =
 const list = JSON.stringify({ default: 'alpha', topics: [entry('alpha', 'o/alpha-data', '11'), entry('beta', 'o/beta-data', '22', { branch: 'beta-main' }), entry('gamma', 'o/gamma-data', '33')] });
 const topics = createTopicRegistry({ settingText: list, derived: () => ({ dataRoot: root, stateRoot: root }), builtinTopicId: 'alpha', warn: () => {} });
 
+/** What the registry calls on a built backend: initialize, the load status, shutdown. */
+function fakeBackend(status: 'ready' | 'failed' = 'ready') {
+  const calls = { initialize: 0, shutdown: 0 };
+  return { calls, initialize: async () => { calls.initialize++; }, getDataLoadStatus: () => ({ status }), shutdown: () => { calls.shutdown++; } };
+}
+
 function harness(creds: Record<string, string | null>) {
   const configs: GitHubAPIBackendConfig[] = [];
   const credentialsFor = vi.fn(async (t: { id: string; repo?: string }) => (creds[t.id] ? { repo: t.repo as string, token: creds[t.id] as string, mode: 'app' as const } : null));
@@ -21,7 +28,7 @@ function harness(creds: Record<string, string | null>) {
   const reg = createTopicBackendRegistry({
     topics, cacheRoot: path.join(root, 'cache'), credentialsFor, now: () => t,
     baseConfig: { pollLease: { accountUrl: 'https://x', maxReplicas: 2 } },
-    makeBackend: (c) => { configs.push(c); return { getBaseBranch: () => c.baseBranch ?? 'main' } as unknown as GitHubAPIBackend; },
+    makeBackend: (c) => { configs.push(c); return { ...fakeBackend(), getBaseBranch: () => c.baseBranch ?? 'main' } as unknown as GitHubAPIBackend; },
   });
   return { reg, configs, credentialsFor, advance: (ms: number) => { t += ms; } };
 }
@@ -90,7 +97,7 @@ describe('topicBackendRegistry (t/2173 PR6)', () => {
     const reg = createTopicBackendRegistry({
       topics, cacheRoot: path.join(root, 'cache'), credentialsFor: async (t) => ({ repo: t.repo as string, token: 'x', mode: 'app' as const }),
       baseConfig: { sharedOverlayState: { store: {} } as never, pollIntervalMs: 1234 } as never,
-      makeBackend: (c) => { configs.push(c); return {} as unknown as GitHubAPIBackend; },
+      makeBackend: (c) => { configs.push(c); return fakeBackend() as unknown as GitHubAPIBackend; },
     });
     await reg.get('alpha');
     await reg.get('beta');
@@ -114,5 +121,47 @@ describe('topicBackendRegistry (t/2173 PR6)', () => {
     t += NEGATIVE_TTL_MS + 1;
     await expect(reg.get('alpha')).rejects.toMatchObject({ code: 'topic_backend_unavailable' });
     expect(builds).toBe(2);
+  });
+
+  describe('a topic with no repo is a filesystem topic', () => {
+    const fsRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'tbr-fs-'));
+    const noRepo = (id: string, extra: object = {}) => ({ id, dataRoot: path.join(fsRoot, id), stateRoot: path.join(fsRoot, `${id}-state`), ...extra });
+    const fsTopics = createTopicRegistry({
+      settingText: JSON.stringify({ default: 'local', topics: [noRepo('local'), entry('remote', 'o/remote-data', '44'), noRepo('mixed', { installationId: '55' })] }),
+      derived: () => ({ dataRoot: root, stateRoot: root }), builtinTopicId: 'local', warn: () => {},
+    });
+    afterAll(() => fs.rmSync(fsRoot, { recursive: true, force: true }));
+
+    it('gets a FilesystemBackend rooted at its own dataRoot, no session manager, and never asks for credentials', async () => {
+      fs.mkdirSync(path.join(fsRoot, 'local'), { recursive: true });
+      fs.writeFileSync(path.join(fsRoot, 'local', 'x.json'), '{"a":1}');
+      const credentialsFor = vi.fn(async () => null);
+      const reg = createTopicBackendRegistry({ topics: fsTopics, cacheRoot: path.join(root, 'cache'), credentialsFor });
+      const got = await reg.get('local');
+      expect(got.kind).toBe('filesystem');
+      expect(got.sessionManager).toBeNull();
+      expect(await got.backend.readFile(path.join(fsRoot, 'local', 'x.json'))).toBe('{"a":1}');
+      await expect(got.backend.readFile(path.join(fsRoot, 'mixed', 'x.json'))).rejects.toBeTruthy(); // another topic's root is outside this backend
+      expect(credentialsFor).not.toHaveBeenCalled();
+      expect(reg.health().local).toBe('ready');
+    });
+
+    it('a topic that names a repo never falls back to the filesystem: null credentials stay the fixed error', async () => {
+      const reg = createTopicBackendRegistry({ topics: fsTopics, cacheRoot: path.join(root, 'cache'), credentialsFor: async () => null, makeBackend: () => { throw new Error('must not build'); } });
+      await expect(reg.get('remote')).rejects.toMatchObject({ code: 'topic_credentials_missing' });
+    });
+  });
+
+  it('initialises each GitHub backend before it is handed out, and a backend whose load failed is shut down and refused with the fixed error', async () => {
+    const made: Array<ReturnType<typeof fakeBackend>> = [];
+    const reg = createTopicBackendRegistry({
+      topics, cacheRoot: path.join(root, 'cache'), credentialsFor: async (t) => ({ repo: t.repo as string, token: 'x', mode: 'app' as const }),
+      makeBackend: () => { const b = fakeBackend(made.length === 0 ? 'ready' : 'failed'); made.push(b); return b as unknown as GitHubAPIBackend; },
+    });
+    await reg.get('alpha');
+    expect(made[0]?.calls).toEqual({ initialize: 1, shutdown: 0 });
+    await expect(reg.get('beta')).rejects.toMatchObject({ code: 'topic_backend_unavailable' });
+    expect(made[1]?.calls).toEqual({ initialize: 1, shutdown: 1 });
+    expect(reg.health().beta).toBe('unavailable');
   });
 });

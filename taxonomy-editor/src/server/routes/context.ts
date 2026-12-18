@@ -38,6 +38,10 @@ export interface ServerCtx {
   readonly serverStartTime: string;
   /** The site-state module's counters (t/2432), for the admin-only store view. Absent until the module is wired on this site. */
   readonly siteState?: import('../stateStoresView.js').StateCountersSource;
+  /** Whether a topic may be read by an anonymous caller (the site list's `anonymousReading`, default false): a route that serves a non-default topic's data checks it (Security p/93#532). */
+  readonly topicAllowsAnonymousReading: (topicId: string) => boolean;
+  /** The per-topic storage backends (t/2173 registry; t/2170 slice 2 A): a topic's own backend, a filesystem one for a topic with no repo. The default topic still reads through fileIO's process-wide backend. */
+  readonly topicBackends: Pick<import('../storage/topicBackendRegistry.js').TopicBackendRegistry, 'get'>;
   /** Per-topic readiness (t/2163 D2), for the admin-only per-topic view. */
   readonly topicReadiness: Pick<import('../topicReadiness.js').TopicReadinessRegistry, 'snapshot'>;
   /** The boot probe of an explicit topic list's default topic's own embeddings file (t/2163 D2c part 2); `unset` for a derived list. Absent on contexts that do not run /readyz. */

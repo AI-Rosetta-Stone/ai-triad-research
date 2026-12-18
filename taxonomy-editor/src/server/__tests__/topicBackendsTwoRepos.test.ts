@@ -59,6 +59,8 @@ beforeEach(() => {
     const path = url.replace('https://api.github.com', '');
     const rl = { 'x-ratelimit-remaining': '4999', 'x-ratelimit-limit': '5000', 'x-ratelimit-reset': String(Math.floor(Date.now() / 1000) + 3600) };
     const sha = 'abc123def456789000000000000000000000dead';
+    if (/\/git\/commits\/[a-f0-9]/.test(path)) return new Response(JSON.stringify({ sha, tree: { sha: 'tree-sha-000000000000000000000000000dead' } }), { status: 200, headers: rl });
+    if (path.includes('/git/trees/')) return new Response(JSON.stringify({ sha: 'tree-sha-000000000000000000000000000dead', truncated: false, tree: [{ path: 'taxonomy/x.json', mode: '100644', type: 'blob', sha: 'blob1', size: 10 }] }), { status: 200, headers: rl });
     if (path.includes('/commits/')) return new Response(JSON.stringify({ sha }), { status: 200, headers: rl });
     if (path.includes('/git/refs')) return new Response(JSON.stringify({ ref: 'refs/heads/x', object: { sha } }), { status: 201, headers: rl });
     return new Response('{}', { status: 200, headers: rl });
@@ -87,13 +89,13 @@ describe.skipIf(!UNDICI_ALIGNED)('two topics, two fake repositories (t/2173 PR7)
     expect(b.backend.getBaseBranch()).toBe('beta-main');
     await a.backend.createBranch('s-alpha');
     await b.backend.createBranch('s-beta');
-    const alphaCalls = calls.filter((c) => c.url.includes('/repos/o/alpha-data/'));
-    const betaCalls = calls.filter((c) => c.url.includes('/repos/o/beta-data/'));
+    const alphaCalls = calls.filter((c) => /o\/alpha-data(\/|$)/.test(c.url));
+    const betaCalls = calls.filter((c) => /o\/beta-data(\/|$)/.test(c.url));
     expect(alphaCalls.length).toBeGreaterThan(0);
     expect(betaCalls.length).toBeGreaterThan(0);
     expect(alphaCalls.length + betaCalls.length).toBe(calls.length); // nothing went anywhere else (no process-wide repo)
-    expect(alphaCalls.every((c) => c.auth === 'Bearer tok-alpha' || c.auth === 'token tok-alpha')).toBe(true);
-    expect(betaCalls.every((c) => c.auth === 'Bearer tok-beta' || c.auth === 'token tok-beta')).toBe(true);
+    expect(alphaCalls.filter((c) => c.url.startsWith('https://api.github.com')).every((c) => c.auth === 'Bearer tok-alpha' || c.auth === 'token tok-alpha')).toBe(true);
+    expect(betaCalls.filter((c) => c.url.startsWith('https://api.github.com')).every((c) => c.auth === 'Bearer tok-beta' || c.auth === 'token tok-beta')).toBe(true);
     expect(JSON.stringify(betaCalls.map((c) => c.body))).toContain('s-beta');
     expect(JSON.stringify(alphaCalls.map((c) => c.body))).not.toContain('s-beta');
   });

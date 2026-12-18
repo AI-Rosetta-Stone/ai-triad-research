@@ -26,17 +26,21 @@ import type { TopicRegistry } from '../topicRegistry.js';
 import { GitHubAPIBackend } from './githubAPIBackend.js';
 import type { GitHubAPIBackendConfig } from './githubBackendSupport.js';
 import { SessionBranchManager } from './sessionBranchManager.js';
+import { FilesystemBackend } from './filesystemBackend.js';
 
 export const TOPIC_BACKEND_UNAVAILABLE_CODE = 'topic_backend_unavailable';
 
 /** How long a "no credentials" answer is remembered. Inside the 30-60 s Security asked for (t/2173#2). */
 export const NEGATIVE_TTL_MS = 45_000;
 
-export interface TopicBackends {
-  readonly topicId: string;
-  readonly backend: GitHubAPIBackend;
-  readonly sessionManager: SessionBranchManager;
-}
+/**
+ * A topic WITH a `repo` gets a GitHub backend and a session-branch manager (credentials from `getCredentialsFor`, fail closed). A topic with NO `repo` is a
+ * filesystem topic (a dataRoot-only deployment, the CI fixture packs): it gets a `FilesystemBackend` rooted at its own `dataRoot` (and `stateRoot`) and no
+ * session manager, and never touches credentials. A topic that names a repo never falls back to the filesystem: a null credential stays the fixed 503 (TaxonomyServer p/52#383).
+ */
+export type TopicBackends =
+  | { readonly kind: 'github'; readonly topicId: string; readonly backend: GitHubAPIBackend; readonly sessionManager: SessionBranchManager }
+  | { readonly kind: 'filesystem'; readonly topicId: string; readonly backend: FilesystemBackend; readonly sessionManager: null };
 
 export type TopicBackendHealth = 'unbuilt' | 'ready' | 'unavailable';
 
@@ -87,7 +91,12 @@ export function createTopicBackendRegistry(opts: TopicBackendRegistryOptions): T
   const built = new Map<string, Promise<TopicBackends>>();
   const denied = new Map<string, { until: number; error: Error }>(); // topic id -> the failure that stands until that time (any build failure, not only missing credentials)
 
+  function buildFilesystem(topic: SiteTopic): TopicBackends {
+    return { kind: 'filesystem', topicId: topic.id, backend: new FilesystemBackend({ root: topic.dataRoot, extraRoots: [topic.stateRoot] }), sessionManager: null };
+  }
+
   async function build(topic: SiteTopic): Promise<TopicBackends> {
+    if (!topic.repo) return buildFilesystem(topic); // no repository named: a filesystem topic, no credentials involved
     // Probe once so a topic without credentials is refused before anything is built or polled.
     const probe = await credentialsFor(topic);
     if (!probe) {
@@ -108,7 +117,14 @@ export function createTopicBackendRegistry(opts: TopicBackendRegistryOptions): T
       ...(base.pollLease ? { pollLease: { ...base.pollLease, blobName: `${key}poll-state` } } : {}),
     };
     const backend = makeBackend(config);
-    return { topicId: topic.id, backend, sessionManager: new SessionBranchManager(backend, opts.recorder) };
+    // Load the topic's repository tree (and start its poll) before anything reads: an uninitialised backend has no tree. A load that failed is not served: stop the backend
+    // (no orphan timers) and refuse with the fixed error, which is remembered for the negative window like any other build failure.
+    await backend.initialize();
+    if (backend.getDataLoadStatus().status === 'failed') {
+      backend.shutdown();
+      throw unavailable(topic.id);
+    }
+    return { kind: 'github', topicId: topic.id, backend, sessionManager: new SessionBranchManager(backend, opts.recorder) };
   }
 
   return {

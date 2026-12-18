@@ -20,9 +20,9 @@ export const ALIGNED_SOURCE_TTL_MS = 60_000;
 
 export interface AlignedSourceDeps {
   /** The edges file as the server loads it, with its version; null when there is none. */
-  readEdges: () => Promise<{ data: unknown; version: string } | null>;
+  readEdges: (context: TopicContext) => Promise<{ data: unknown; version: string } | null>;
   /** One camp's taxonomy file (by the camp's file stem), parsed. A file that cannot be read throws. */
-  readCampNodes: (fileStem: string) => Promise<unknown>;
+  readCampNodes: (context: TopicContext, camp: { key: string; fileStem: string }) => Promise<unknown>;
   warn: (message: string) => void;
   now?: () => number;
   ttlMs?: number;
@@ -50,7 +50,7 @@ async function buildNodeIndex(context: TopicContext, deps: AlignedSourceDeps): P
   const index = new Map<string, AlignedNode>();
   for (const camp of context.camps) {
     try {
-      const file = await deps.readCampNodes(camp.fileStem);
+      const file = await deps.readCampNodes(context, { key: camp.key, fileStem: camp.fileStem });
       const nodes = (file as { nodes?: unknown } | null)?.nodes;
       for (const n of Array.isArray(nodes) ? nodes : []) {
         const node = n as { id?: unknown; label?: unknown; category?: unknown };
@@ -80,7 +80,7 @@ export function createAlignedSource(deps: AlignedSourceDeps): AlignedSource {
   const inflight = new Map<string, Promise<Loaded>>();
 
   async function load(context: TopicContext, previous: Loaded | undefined): Promise<Loaded> {
-    const loaded = await deps.readEdges();
+    const loaded = await deps.readEdges(context);
     const version = loaded?.version ?? '';
     const nodeIndex = await buildNodeIndex(context, deps); // rebuilt on EVERY reload: a relabelled or new camp node must show within one ttl, whatever the edges version (t/2570)
     // Same edges version AND the same node index: nothing the rows depend on changed, so keep the edges and the row cache and only renew the clock.

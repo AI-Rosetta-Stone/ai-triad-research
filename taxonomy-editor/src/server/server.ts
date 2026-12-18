@@ -104,6 +104,7 @@ import { INQUIRY_BOOT_ID } from './inquiryJobs.js';
 import { log, runWithRequestContext, generateRequestId, getRequestId, getRequestContext, getRequestTopicId } from './logger.js';
 import { createTopicContextResolver } from './topicContextResolver.js';
 import { createTopicRegistry } from './topicRegistry.js';
+import { createTopicBackendRegistry } from './storage/topicBackendRegistry.js'; // t/2170 slice 2 A
 import { runBootDataRootCheck } from './bootDataRootCheck.js'; // t/2163 D2c part 1
 import { createBootEmbeddingsReadiness, runBootEmbeddingsProbe, topicCanaryIds } from './topicEmbeddingsReadiness.js'; // t/2163 D2c part 2
 import { validateTopicDataRoot } from './storage/dataRootValidator.js'; // t/2300 slice 1 (ServerStorage)
@@ -410,6 +411,10 @@ const topicRegistry = createTopicRegistry({
   warn: (message) => log.server.warn({ component: 'topic' }, message),
 });
 
+// t/2170 slice 2 A (t/2173): one storage backend per NON-default topic, built lazily from the site list (a repo topic: its own GitHub backend and credentials; a topic with no repo: a filesystem
+// backend at its dataRoot). The default topic does not use it: fileIO's process-wide backend stays its backend, byte for byte.
+const topicBackends = createTopicBackendRegistry({ topics: topicRegistry, cacheRoot: path.join(CACHE_DIR, 'topics'), recorder: serverRecorder });
+
 // t/2163 D2: per-topic readiness. The default topic is today's data-root singleton; a non-default topic is built lazily and never fatal. The
 // topic-bound validator is ServerStorage's (t/2300); until it is passed here a non-default topic is never ready (fixed 503, fail closed).
 const topicReadiness = createTopicReadiness({
@@ -446,6 +451,8 @@ const serverCtx: ServerCtx = {
   serverStartTime: SERVER_START_TIME,
   topicReadiness,
   bootEmbeddings,
+  topicBackends,
+  topicAllowsAnonymousReading: (id) => topicRegistry.forTopic(id).anonymousReading,
   broadcastEvent,
   emitToUser,
   topic: topicResolver,
