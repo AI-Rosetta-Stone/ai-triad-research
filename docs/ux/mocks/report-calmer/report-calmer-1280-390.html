@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en" data-theme="harvard">
+<head>
+<meta charset="utf-8">
+<title>Mockup: the debate Report, calmer (Design)</title>
+<style>
+  :root { --bg:#f8f6f2; --card:#f2efe9; --panel:#fbfaf7; --border:#d9d3c7; --text:#1f1f1f; --text-2:#55504a; --link:#2a5d9f; --accent:#a51c30; --chip:#e7e2d8; --ok:#2d6a4f; --acc:#b4530a; --saf:#1f4e8c; --skp:#6b3fa0; font-family:"Segoe UI",system-ui,sans-serif; }
+  * { box-sizing:border-box; }
+  body { background:var(--bg); color:var(--text); margin:0; padding:24px; }
+  h1 { font-size:1.2rem; margin:0 0 4px; }
+  h2 { font-size:1.05rem; margin:30px 0 4px; padding-top:14px; border-top:2px solid var(--border); }
+  .note { color:var(--text-2); font-size:.85rem; margin:0 0 12px; max-width:110ch; line-height:1.45; }
+  .row { display:flex; gap:28px; align-items:flex-start; flex-wrap:wrap; }
+  .lab { font-size:.72rem; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--text-2); margin:0 0 5px; }
+  .page { width:880px; background:#fff; border:1px solid var(--border); border-radius:8px; padding:18px 22px 26px; font-size:.9rem; line-height:1.45; }
+  .phone { width:390px; background:#fff; border:1px solid var(--border); border-radius:8px; padding:14px; font-size:.9rem; line-height:1.45; }
+  .ttl { display:flex; gap:10px; align-items:baseline; flex-wrap:wrap; }
+  .ttl b { font-size:1.15rem; }
+  .tag { font-size:.7rem; background:var(--chip); border:1px solid var(--border); border-radius:4px; padding:0 6px; }
+  .btn { background:var(--chip); border:1px solid var(--border); border-radius:5px; padding:3px 10px; font:inherit; font-size:.8rem; }
+  .meta { color:var(--text-2); margin:4px 0 0; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  a, .lnk { color:var(--link); text-decoration:underline; cursor:pointer; }
+  /* at a glance */
+  .glance { background:var(--card); border:1px solid var(--border); border-radius:8px; padding:14px 16px; margin:16px 0 10px; }
+  .glance h3 { margin:0 0 6px; font-size:1.05rem; }
+  .clamp3 { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; margin:0 0 6px; }
+  .kv { display:flex; gap:8px; margin:6px 0 0; color:var(--text-2); font-size:.85rem; }
+  .kv b { color:var(--text); min-width:112px; font-weight:600; }
+  .strip { display:flex; gap:14px; flex-wrap:wrap; margin:10px 0 0; font-size:.85rem; }
+  .strip span::before { content:""; display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:5px; background:var(--c); }
+  .strip .a { --c:var(--acc); } .strip .s { --c:var(--saf); } .strip .k { --c:var(--skp); } .strip .u { --c:transparent; } .strip .u::before { border:1px dashed var(--text-2); }
+  /* section rows */
+  .sec { border-top:1px solid var(--border); }
+  .sec:last-child { border-bottom:1px solid var(--border); }
+  .sec > .hd { display:flex; align-items:baseline; gap:10px; padding:11px 2px; min-height:44px; }
+  .sec .chev { width:14px; color:var(--text-2); }
+  .sec .name { font-weight:600; font-size:1rem; }
+  .sec .cnt { color:var(--text-2); }
+  .sec .tease { color:var(--text-2); font-size:.85rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:1; min-width:0; }
+  .sec .act { margin-left:auto; font-size:.8rem; }
+  .sec .bd { padding:0 2px 14px 24px; }
+  .ctl { display:flex; justify-content:flex-end; margin:6px 0 2px; font-size:.82rem; }
+  /* dispute */
+  .dsp { border:1px solid var(--border); border-radius:8px; margin:8px 0; background:var(--panel); }
+  .dsp .top { display:flex; gap:10px; align-items:flex-start; padding:10px 12px; min-height:44px; }
+  .dsp .id { font-family:Consolas,monospace; font-weight:700; padding-top:1px; }
+  .dsp .q { flex:1; font-weight:600; }
+  .pill { white-space:nowrap; font-size:.75rem; border:1px dashed var(--text-2); border-radius:12px; padding:1px 9px; background:#fff; }
+  .kind { font-size:.7rem; color:var(--text-2); margin-top:2px; font-weight:400; }
+  .pos { display:grid; grid-template-columns:1fr 1fr; gap:14px; padding:2px 12px 8px 40px; }
+  .pos .cp { border-left:4px solid var(--c); padding-left:10px; }
+  .pos .a { --c:var(--acc); } .pos .s { --c:var(--saf); }
+  .pos .who { font-weight:600; font-size:.85rem; color:var(--c); }
+  .pos p { margin:2px 0 3px; font-size:.88rem; }
+  .foot { display:flex; gap:16px; flex-wrap:wrap; padding:2px 12px 10px 40px; font-size:.85rem; }
+  .why { padding:2px 12px 10px 40px; font-size:.88rem; color:var(--text-2); border-top:1px dashed var(--border); margin-top:2px; padding-top:8px; }
+  /* tabs and list */
+  .tabs { display:flex; gap:6px; margin:8px 0; }
+  .tabs span { border:1px solid var(--border); border-radius:6px; padding:3px 10px; font-size:.82rem; background:#fff; }
+  .tabs .on { border:2px solid var(--text); font-weight:600; }
+  .nl { margin:0; padding:0; list-style:none; }
+  .nl li { display:flex; gap:10px; align-items:baseline; padding:8px 0; border-top:1px solid var(--border); min-height:44px; }
+  .nl .id { font-family:Consolas,monospace; font-size:.78rem; color:var(--text-2); width:128px; flex:none; }
+  .nl .l { flex:1; }
+  .nl .r { color:var(--text-2); font-size:.82rem; white-space:nowrap; }
+  .bdg { font-size:.7rem; border-radius:10px; padding:0 8px; margin-right:6px; }
+  .con { color:#8a1c2c; border:1px solid #8a1c2c; background:#fdf0f1; }
+  /* callouts */
+  .why-box { max-width:1000px; margin:6px 0 16px; padding:10px 14px; background:#fff8d6; border:1px dashed #c9b458; border-radius:6px; font-size:.84rem; line-height:1.5; }
+  .why-box ul { margin:4px 0 0; padding-left:20px; }
+  .cmp { border-collapse:collapse; font-size:.82rem; margin:8px 0; }
+  .cmp th, .cmp td { border:1px solid var(--border); padding:4px 10px; text-align:left; vertical-align:top; }
+  .cmp th { background:var(--card); }
+  button { cursor:pointer; } :focus-visible { outline:3px solid var(--link); outline-offset:2px; }
+</style>
+</head>
+<body>
+<h1>The debate Report, calmer: "summary first, depth on request" (Design mockup)</h1>
+<p class="note">Mockup only, Harvard theme, light. It redraws the Report for the debate in the PI's screenshots (t51, t52, t3: the TRACE Act open letter). The text in the cards is copied from those screenshots; the "Common ground", "Cruxes" and later section counts, and the one-line teasers, are illustrative. Every number in the "At a glance" band already exists in today's Report (the tallies, the decisive crux and the conclusions text): this design needs no new model output.</p>
+
+<div class="why-box"><b>What makes today's Report overwhelming (from the three screenshots):</b>
+<ul>
+<li><b>Everything is open at once.</b> Eight sections stack into one long scroll; nothing says which part to read first. The Conclusions are a six-line paragraph followed by a second block (the dispute tiles) that repeats the dispute text again below under "What is disputed".</li>
+<li><b>One dispute card carries eight layers:</b> a type sentence, the bold question, a status pill, two link buttons, two camp positions, two "Show in transcript" links, a Rationale paragraph, then Resolvability with a raw value (<code>resolvable_by_evidence</code>). The type sentence ("resolved via new evidence") and the Resolvability line say the same thing twice (your red boxes).</li>
+<li><b>Repeated controls and badges:</b> two "Expand all" buttons, "Card" on every row, a status badge on every row, "n references", camp tabs inside a section inside a view.</li>
+<li><b>Every item gets the same weight.</b> The decisive crux, the 33 Why rows and the strongest arguments all use the same type size, so the eye has no entry point.</li>
+</ul></div>
+
+<div class="row">
+<div>
+<div class="lab">Proposed, desktop (the Report column at 880px)</div>
+<div class="page">
+  <div class="ttl"><b>Open Letter on the TRACE Act and Open Source AI</b><span class="tag">AI-drafted</span><span style="margin-left:auto"><button class="btn">Sources (9)</button> <button class="btn">More ▾</button></span></div>
+  <p class="meta">This source is an open letter and public petition addressed to the United States Congress by the Open Intelligence Foundation. The author argues that proposed artificial intelligence legislation, particularly the TRACE Act, threatens constitutional freedoms, scientific freedom, and technological independence. The text makes the case that AI models constitute protected expression under the First Amendment.</p>
+  <a class="lnk" style="font-size:.82rem">Show more</a>
+
+  <div class="glance">
+    <h3>At a glance</h3>
+    <p class="clamp3">The debate concluded that while safety advocates demand strict pre-market oversight to prevent irreversible risks, open-source proponents warn that such rules crush independent developers and slow vital medical software innovations. All sides agree that technology security matters, but they remain split on whether administrative gatekeeping or decentralized technical checks offer the best path forward.</p>
+    <a class="lnk" style="font-size:.85rem">Read the full conclusions</a>
+    <div class="kv"><b>Decisive crux</b><span>Definitive long-term security data showing whether decentralized technical checks can reliably stop high-risk model misuse without harming open-source innovation.</span></div>
+    <div class="strip"><span class="a">Accelerationist 0</span><span class="s">Safetyist 0</span><span class="k">Skeptic 0</span><span class="u">Unresolved 2</span><span style="color:var(--text-2)">stronger case, by dispute</span></div>
+  </div>
+
+  <div class="sec">
+    <div class="hd"><span class="chev">▾</span><span class="name">What is disputed</span><span class="cnt">(2)</span><span class="act lnk">Expand all</span></div>
+    <div class="bd">
+      <div class="dsp">
+        <div class="top"><span class="id">D1</span><span class="q">Whether pre-market licensing requirements and restrictions on open-source model distribution cause significant net societal harm by delaying beneficial technologies.<div class="kind">Beliefs: a question about what is true</div></span><span class="pill">Unresolved</span><span class="chev">▾</span></div>
+        <div class="pos">
+          <div class="cp a"><div class="who">Accelerationist</div><p>Argues that pre-market restrictions delay life-saving medical software and prevent decentralized innovation, causing net harm that outweighs potential risks.</p><a class="lnk" style="font-size:.82rem">Show in transcript</a></div>
+          <div class="cp s"><div class="who">Safetyist</div><p>Argues that the risks of unvetted frontier artificial intelligence models are irreversible and require strict oversight regardless of potential deployment delays.</p><a class="lnk" style="font-size:.82rem">Show in transcript</a></div>
+        </div>
+        <div class="foot"><a class="lnk">Why it is unresolved ▸</a><a class="lnk">Crux C2 ›</a><a class="lnk">1 open question ›</a></div>
+      </div>
+      <div class="dsp">
+        <div class="top"><span class="id">D2</span><span class="q">Whether decentralized technical methods such as weight-based fingerprinting can effectively replace pre-market licensing without imposing heavy burdens on developers.<div class="kind">Beliefs: a question about what is true</div></span><span class="pill">Unresolved</span><span class="chev">▸</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sec"><div class="hd"><span class="chev">▸</span><span class="name">Common ground</span><span class="cnt">(6)</span><span class="tease">Heavy administrative fees and compliance rules create financial barriers that help large technology companies…</span></div></div>
+  <div class="sec">
+    <div class="hd"><span class="chev">▾</span><span class="name">Strongest arguments</span><span class="tease">The best-engaged argument from each camp. Strength is the model's estimate.</span></div>
+    <div class="bd">
+      <div class="tabs"><span class="on">Accelerationist (3)</span><span>Safetyist (3)</span><span>Skeptic (3)</span></div>
+      <ol class="nl" style="list-style:none">
+        <li><span class="l">Mandatory identity verification and licensing laws for AI models create protective regulatory moats for wealthy technology firms while driving independent developers out of the market.<br><span class="r">Supported by 1 · <a class="lnk">Show in transcript</a></span></span></li>
+        <li><span class="l">Federal precedents including Lamont v. Postmaster General and Bernstein v. U.S. Department of State establish that sharing instructions and software code is protected speech.<br><span class="r">Supported by 2 · <a class="lnk">Show in transcript</a></span></span></li>
+      </ol>
+      <a class="lnk" style="font-size:.85rem">Show 1 more</a>
+    </div>
+  </div>
+  <div class="sec">
+    <div class="hd"><span class="chev">▾</span><span class="name">Why</span><span class="cnt">(33)</span><span class="tease">What each camp's case rests on, from the taxonomy</span></div>
+    <div class="bd">
+      <div class="tabs"><span class="on">Accelerationist (9)</span><span>Safetyist (14)</span><span>Skeptic (10)</span></div>
+      <div style="font-weight:600;margin:6px 0 0">Beliefs <span class="cnt" style="font-weight:400;color:var(--text-2)">(3)</span></div>
+      <ul class="nl">
+        <li><span class="id">acc-beliefs-085</span><span class="l"><a class="lnk">Regulatory Structures as Barriers to Competitive AI Innovation</a></span><span class="r">3 references</span></li>
+        <li><span class="id">acc-beliefs-043</span><span class="l"><a class="lnk">The Biggest Barriers to AI Progress Are Governance Failures, Not Technical Limits</a></span><span class="r">1 reference</span></li>
+        <li><span class="id">acc-beliefs-068</span><span class="l"><a class="lnk">Restricting AI Training Data Is Like Restricting What Humans Are Allowed to Read</a></span><span class="r"><span class="bdg con">Contested</span>1 reference</span></li>
+      </ul>
+      <a class="lnk" style="font-size:.85rem">Show Desires (2) and Intentions (4)</a>
+    </div>
+  </div>
+  <div class="sec"><div class="hd"><span class="chev">▸</span><span class="name">Cruxes</span><span class="cnt">(8)</span><span class="tease">Questions the camps would have to settle to resolve the disputes</span></div></div>
+  <div class="sec"><div class="hd"><span class="chev">▸</span><span class="name">Open questions</span><span class="cnt">(5)</span><span class="tease">Nobody answered these</span></div></div>
+  <div class="sec"><div class="hd"><span class="chev">▸</span><span class="name">Next moves</span><span class="cnt">(2)</span></div></div>
+</div>
+</div>
+
+<div>
+<div class="lab">Proposed, phone (390px): one dispute, collapsed and open</div>
+<div class="phone">
+  <div class="glance" style="margin-top:0">
+    <h3>At a glance</h3>
+    <p class="clamp3">The debate concluded that while safety advocates demand strict pre-market oversight to prevent irreversible risks, open-source proponents warn that such rules crush independent developers and slow vital medical software innovations.</p>
+    <a class="lnk" style="font-size:.85rem">Read the full conclusions</a>
+    <div class="kv" style="flex-direction:column;gap:0"><b>Decisive crux</b><span>Definitive long-term security data showing whether decentralized technical checks can reliably stop high-risk model misuse…</span></div>
+    <div class="strip"><span class="a">Accel. 0</span><span class="s">Safety 0</span><span class="k">Skeptic 0</span><span class="u">Unresolved 2</span></div>
+  </div>
+  <div class="sec"><div class="hd"><span class="chev">▾</span><span class="name">What is disputed</span><span class="cnt">(2)</span><span class="act lnk">Expand all</span></div>
+    <div class="dsp"><div class="top" style="flex-wrap:wrap"><span class="id">D1</span><span class="pill">Unresolved</span><span class="chev" style="margin-left:auto">▾</span><span class="q" style="flex-basis:100%">Whether pre-market licensing requirements and restrictions on open-source model distribution cause significant net societal harm by delaying beneficial technologies.<div class="kind">Beliefs: a question about what is true</div></span></div>
+      <div class="pos" style="grid-template-columns:1fr;padding-left:12px">
+        <div class="cp a"><div class="who">Accelerationist</div><p>Argues that pre-market restrictions delay life-saving medical software and prevent decentralized innovation…</p><a class="lnk" style="font-size:.82rem">Show in transcript</a></div>
+        <div class="cp s"><div class="who">Safetyist</div><p>Argues that the risks of unvetted frontier AI models are irreversible and require strict oversight…</p><a class="lnk" style="font-size:.82rem">Show in transcript</a></div>
+      </div>
+      <div class="foot" style="padding-left:12px"><a class="lnk">Why it is unresolved ▸</a><a class="lnk">Crux C2 ›</a><a class="lnk">1 open question ›</a></div>
+    </div>
+    <div class="dsp"><div class="top" style="flex-wrap:wrap"><span class="id">D2</span><span class="pill">Unresolved</span><span class="chev" style="margin-left:auto">▸</span><span class="q" style="flex-basis:100%">Whether decentralized technical methods such as weight-based fingerprinting can effectively replace pre-market licensing…</span></div></div>
+  </div>
+  <div class="sec"><div class="hd"><span class="chev">▸</span><span class="name">Common ground</span><span class="cnt">(6)</span></div></div>
+  <div class="sec"><div class="hd"><span class="chev">▸</span><span class="name">Strongest arguments</span></div></div>
+  <div class="sec"><div class="hd"><span class="chev">▸</span><span class="name">Why</span><span class="cnt">(33)</span></div></div>
+</div>
+</div>
+</div>
+
+<h2>What changed, and why</h2>
+<table class="cmp">
+<tr><th>#</th><th>Change</th><th>Why it is calmer</th><th>Data needed</th></tr>
+<tr><td>1</td><td><b>"At a glance" replaces the Conclusions wall and the tile block.</b> Conclusions text clamped to 3 lines with "Read the full conclusions"; the decisive crux on one labelled line; one tally strip.</td><td>One entry point. The report opens on the answer instead of on a paragraph and a second block that repeats the disputes.</td><td>None: same conclusions text, decisive crux, and tallies as today.</td></tr>
+<tr><td>2</td><td><b>Sections are rows, closed by default</b> except What is disputed and Strongest arguments; each row has a name, a count and a one-line teaser. The outline rail already lists them, so the row list is the same map in the page.</td><td>The page is a table of contents you can open, not eight open sections. "Expand all" stays at the top of the list.</td><td>Teaser: the first item's text, clamped to one line (no new generation).</td></tr>
+<tr><td>3</td><td><b>The dispute card has three tiers, not eight.</b> Always: ID, the question, one status pill. Open: the two camp positions. Further: "Why it is unresolved" (the Rationale) and the Crux / open-question links.</td><td>A closed card is one line of text plus a pill. An open card shows only what a reader came for, the two sides.</td><td>None.</td></tr>
+<tr><td>4</td><td><b>Remove the sentence "A dispute about beliefs (what is true), resolved via new evidence." and the Resolvability block</b> (your red boxes). Keep a small quiet kind line ("Beliefs: a question about what is true") so the type is not lost.</td><td>Removes the repeated sentence and the raw value <code>resolvable_by_evidence</code> that leaked from the data. "Resolved via new evidence" stays in the Rationale for people who ask why.</td><td>None. The data fields stay; they are just not shown.</td></tr>
+<tr><td>5</td><td><b>Strongest arguments: one meta line</b> (<i>Supported by 2 · Show in transcript</i>) and the first 2 shown with "Show 1 more".</td><td>Three lines per argument become two; the page ends sooner.</td><td>None.</td></tr>
+<tr><td>6</td><td><b>Why: the title is the link</b> (no "Card" column), the "Well-tested" badge is dropped as the default and only <b>Contested</b> is marked, and each camp shows Beliefs first with the other types behind one link.</td><td>33 rows become about 3 to start. The badge that appears on nearly every row stops competing with the one that matters.</td><td>None. It does hide Well-tested/Cited, so this one needs the PI's yes (a research-presentation choice).</td></tr>
+</table>
+
+<h2>Spec notes for whoever builds it</h2>
+<ul class="note" style="line-height:1.6">
+<li>All of it is presentational: no data, prompt or schema change. The Report's section order, ids and the outline rail are unchanged; each section row is the existing anchor with a disclosure added.</li>
+<li><b>Section row:</b> a real <code>&lt;button&gt;</code> over the whole header line (<code>aria-expanded</code>, <code>aria-controls</code>), at least 44px tall, name + count + teaser (teaser hidden below 640px). The outline rail click opens its section if closed, then scrolls, and the open state is remembered per section for the page visit.</li>
+<li><b>Defaults (the desktop mockup also opens Why only to show its rows; by default it is closed):</b> At a glance, What is disputed (cards closed except D1), Strongest arguments open; the others closed. Deep links and "Show in transcript" back-links open the section they target. Under 640px, only At a glance and the disputes list are open.</li>
+<li><b>Dispute card:</b> the whole top line is the toggle (one button, <code>aria-expanded</code>); the status pill stays inside it; the Rationale is a nested disclosure ("Why it is unresolved"). The kind line is <code>--text-muted</code>, <code>--text-xs</code>. The pill keeps today's four states (camp won, Unresolved, ...).</li>
+<li><b>Colours and type:</b> existing tokens only (<code>--bg-secondary</code> for the glance card, <code>--border-color</code> rules, <code>--accent-text</code> links, camp colours for the position rule and the tally squares, with a text label so colour is never the only cue). Check all four themes; this mockup shows Harvard only.</li>
+<li><b>Not shown:</b> dark, bkc, light; the Cruxes, Open questions and Next moves bodies (unchanged inside their rows); the Brief and Transcript views (unchanged).</li>
+</ul>
+</body>
+</html>
