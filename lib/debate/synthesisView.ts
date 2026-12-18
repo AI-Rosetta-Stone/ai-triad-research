@@ -447,7 +447,7 @@ const TYPE_GROUP: Record<DisputeTypeKey, SettleLayer> = { empirical: 'beliefs', 
 const LAYER_ORDER: SettleLayer[] = ['beliefs', 'desires', 'intentions', 'definitions'];
 const LAYER_RESOLUTION: Record<SettleLayer, string> = {
   beliefs: 'new evidence',
-  desires: 'a judgment call',
+  desires: 'a judgment call or a trade-off',
   intentions: "a comparison of the plans' costs and risks",
   definitions: 'clearer terms',
 };
