@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/2522 (Design t/2522): the debate's main content slides 24px and crossfades when the person switches between the top-level views (Report, Brief,
+// t/2522 (Design t/2522), t/2582: the debate's main content flips (the statement panel's card-flip-h, 350 ms) when the person switches between the top-level views (Report, Brief,
 // Transcript, Terms, How), toward the view's side in DEBATE_VIEWS order. The View Transitions API does the work; where it is missing, or the person asks
 // for reduced motion, or a transition is already running, the swap is instant. Only a user-initiated switch goes through here: a first render, a restore
 // (Back, Forward, a pasted URL) and an outline or scroll-spy jump inside a view call `setView` directly and never animate.

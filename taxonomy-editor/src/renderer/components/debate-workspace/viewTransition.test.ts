@@ -129,3 +129,31 @@ describe('a second switch during a running transition (TL review of #7837)', () 
     finishedResolve();
   });
 });
+
+// t/2582 (PI): the L1 view switch is the statement panel's flip (StatementCard.css card-flip-h, 350 ms), not the old 24px slide.
+import { readFileSync } from 'fs';
+import { join } from 'path';
+// The CSS text is read from disk: a `?raw` import of a .css file is processed (and empty) under vitest.
+const css = readFileSync(join(__dirname, 'viewTransition.css'), 'utf-8');
+const statementCss = readFileSync(join(__dirname, 'StatementCard.css'), 'utf-8');
+
+describe('the flip keyframes and the reduced-motion path (t/2582)', () => {
+  it('the old view turns out over the first half and the new one turns in over the second, 350 ms in all, like card-flip-h', () => {
+    expect(css).toMatch(/::view-transition-old\(debate-main\) \{ animation: debate-vt-flip-out 175ms ease-in-out both; \}/);
+    expect(css).toMatch(/::view-transition-new\(debate-main\) \{ animation: debate-vt-flip-in 175ms ease-in-out 175ms both; \}/);
+    expect(css).toMatch(/@keyframes debate-vt-flip-out \{ from \{ transform: rotateY\(0deg\); opacity: 1; \} to \{ transform: rotateY\(90deg\); opacity: 0; \} \}/);
+    expect(css).toMatch(/@keyframes debate-vt-flip-in \{ from \{ transform: rotateY\(-90deg\); opacity: 0; \} to \{ transform: rotateY\(0deg\); opacity: 1; \} \}/);
+    // the statement panel's own flip is 350 ms ease-in-out rotating 0 -> 90 -> -90 -> 0, so the two match
+    expect(statementCss).toMatch(/animation: card-flip-h 350ms ease-in-out/);
+    expect(statementCss).toMatch(/49%\s*\{ transform: rotateY\(90deg\)/);
+  });
+  it('the old slide is gone', () => {
+    expect(css).not.toMatch(/translateX|debate-vt-slide-out|debate-vt-in\b/);
+  });
+  it('reduced motion removes both animations', () => {
+    const block = /@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
+    expect(block).toMatch(/view-transition-old\(debate-main\)/);
+    expect(block).toMatch(/view-transition-new\(debate-main\)/);
+    expect(block).toMatch(/animation: none/);
+  });
+});
