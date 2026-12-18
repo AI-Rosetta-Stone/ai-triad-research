@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/2513 (t/2509; Design t/2514#2/#3): the Aligned tab: table and columns, the number alone, the inline BDI card, How, the same-camp group, and the loading/empty/error states.
+// t/2513 (t/2509; Design t/2514#2/#3): the Possibly related tab: table and columns, the pop-out BDI card (t/2579), How, the same-camp group, and the loading/empty/error states.
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 
@@ -11,14 +11,17 @@ const NODES = new Map<string, Record<string, unknown>>([
   ['skp-beliefs-009', { id: 'skp-beliefs-009', label: 'Measure harms first' }],
   ['acc-beliefs-007', { id: 'acc-beliefs-007', label: 'Same camp item' }],
 ]);
-vi.mock('../../hooks/useTaxonomyStore', () => ({ useTaxonomyStore: (sel: (s: unknown) => unknown) => sel({}) }));
+const PINNED: Record<string, unknown> = {
+  'saf-beliefs-002': { type: 'pov', pov: 'safetyist', node: { id: 'saf-beliefs-002', label: 'Evaluate before release', category: 'Beliefs', description: 'Test before deploying.' } },
+};
+vi.mock('../../hooks/useTaxonomyStore', () => ({ useTaxonomyStore: (sel: (s: unknown) => unknown) => sel({ lookupPinnedData: (id: string) => PINNED[id] ?? null }) }));
 vi.mock('../../hooks/useTaxonomyStore/superseded', () => ({ allNodesById: () => NODES }));
-const cardEdges: Array<{ status: string }> = [];
-vi.mock('./TaxonomyRefDetail', () => ({ TaxonomyRefDetail: ({ nodeId, edges }: { nodeId: string; edges?: Array<{ status: string }> }) => { cardEdges.splice(0, cardEdges.length, ...(edges ?? [])); return <div data-testid="card">card for {nodeId}</div>; } }));
 
 import fs from 'fs';
 import path from 'path';
 import { PossiblyRelatedTab } from './PossiblyRelatedTab';
+import { TopicProvider } from '../../topic/TopicProvider';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
 import type { PossiblyRelated } from './usePossiblyRelated';
 import type { AlignedRow } from '../../bridge/types';
 
@@ -27,7 +30,7 @@ const row = (over: Partial<AlignedRow>): AlignedRow => ({
   rationale: 'Both camps want testing before deployment.', sameCamp: false, ...over,
 });
 const items = (rows: AlignedRow[], status: PossiblyRelated['status'] = 'ready', reload = vi.fn()): PossiblyRelated => ({ status, rows, crossCount: status === 'ready' ? rows.filter(r => !r.sameCamp).length : null, reload });
-const show = (aligned: PossiblyRelated, onKg = vi.fn()) => render(<PossiblyRelatedTab nodeId="acc-beliefs-001" nodeLabel="Progress is good" pov="accelerationist" aligned={aligned} onOpenKnowledgeGraph={onKg} />);
+const show = (aligned: PossiblyRelated, onKg = vi.fn()) => render(<TopicProvider topic={BUILTIN_AI_CONTEXT}><PossiblyRelatedTab nodeId="acc-beliefs-001" nodeLabel="Progress is good" pov="accelerationist" aligned={aligned} onOpenKnowledgeGraph={onKg} /></TopicProvider>);
 
 describe('PossiblyRelatedTab (t/2513)', () => {
   it('lays out ID | Label | How with explicit table roles, NO strength column and no number in the row (Design t/2558#2, TL t/2558#6)', () => {
@@ -68,59 +71,66 @@ describe('PossiblyRelatedTab (t/2513)', () => {
     expect(body).not.toMatch(/color: var\(--focus-ring\)/);
   });
 
-  it('the card is given an edge with NO status, so it shows no "Approved" badge beside a caption that says unchecked (Second Opinion p/367#6)', () => {
-    show(items([row({})]));
-    fireEvent.click(screen.getByRole('button', { name: 'Open node: Evaluate before release (saf-beliefs-002)' }));
-    expect(cardEdges).toHaveLength(1);
-    expect(cardEdges[0].status).toBe('');
-  });
-
   it('names the label button as Design specified and shows the camp and category in words', () => {
     show(items([row({})]));
-    expect(screen.getByRole('button', { name: 'Open node: Evaluate before release (saf-beliefs-002)' }).getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getAllByRole('button', { name: 'Open node: Evaluate before release (saf-beliefs-002)' })).toHaveLength(2); // the ID and the Label open the same card
     expect(screen.getByText(/Safetyist · Beliefs/)).toBeTruthy();
   });
 
-  it('opens the BDI card inline under the row on the label, never navigating; Esc closes it and returns focus to the label', () => {
+  it('clicking the LABEL opens the pop-out node card (the one a debate reference opens), anchored to it; Esc closes it and returns focus to the label (t/2579)', () => {
     show(items([row({})]));
-    const btn = screen.getByRole('button', { name: /Open node: Evaluate before release/ });
-    fireEvent.click(btn);
-    expect(btn.getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getByTestId('card').textContent).toContain('saf-beliefs-002');
-    fireEvent.keyDown(screen.getByTestId('card'), { key: 'Escape' });
-    expect(screen.queryByTestId('card')).toBeNull();
-    expect(document.activeElement).toBe(btn);
-  });
-
-  it('Esc on the Label or the How button closes what it opened and keeps focus there (live keyboard walk, Design p/25#1249)', () => {
-    show(items([row({})]));
-    const label = screen.getByRole('button', { name: /Open node: Evaluate before release/ });
+    const label = screen.getByText('Evaluate before release', { selector: 'button' });
     label.focus();
     fireEvent.click(label);
-    fireEvent.keyDown(label, { key: 'Escape' });
-    expect(screen.queryByTestId('card')).toBeNull();
+    expect(label.getAttribute('aria-expanded')).toBe('true');
+    const card = screen.getByRole('dialog');
+    expect(card.textContent).toContain('saf-beliefs-002');
+    expect(card.textContent).toContain('Test before deploying.');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(label.getAttribute('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(label);
+  });
+
+  it('clicking the ID opens the same card, and Esc returns focus to the ID (t/2579)', () => {
+    show(items([row({})]));
+    const id = screen.getByText('saf-beliefs-002', { selector: 'button' });
+    id.focus();
+    fireEvent.click(id);
+    expect(id.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('dialog').textContent).toContain('Evaluate before release');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(id);
+  });
+
+  it('the ID and the Label are real buttons: Enter and Space open the card (native button behaviour)', () => {
+    show(items([row({})]));
+    for (const t of ['saf-beliefs-002', 'Evaluate before release']) {
+      const btn = screen.getByText(t, { selector: 'button' });
+      expect(btn.tagName).toBe('BUTTON');
+      expect(btn.getAttribute('type')).toBe('button');
+      expect(btn.getAttribute('aria-haspopup')).toBe('dialog');
+    }
+  });
+
+  it('How keeps working beside the card: Esc on How closes What it opened and keeps focus there', () => {
+    show(items([row({})]));
     const how = screen.getByRole('button', { name: /^How/ });
     how.focus();
     fireEvent.click(how);
     expect(how.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.queryByRole('dialog')).toBeNull(); // How is the rationale row, not the card
     fireEvent.keyDown(how, { key: 'Escape' });
     expect(how.getAttribute('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(how);
   });
 
-  it('the ID cell opens the same card as a mouse convenience (not a button)', () => {
+  it('there is no inline card: opening one never adds a row to the table', () => {
     show(items([row({})]));
-    fireEvent.click(screen.getByText('saf-beliefs-002', { selector: 'td' }));
-    expect(screen.getByTestId('card')).toBeTruthy();
-    expect(screen.getByText('saf-beliefs-002', { selector: 'td' }).closest('button')).toBeNull();
-  });
-
-  it('each row is its own disclosure: opening a second card keeps the first', () => {
-    show(items([row({}), row({ id: 'skp-beliefs-009', label: 'Measure harms first', pov: 'skeptic' })]));
-    fireEvent.click(screen.getByRole('button', { name: /Open node: Evaluate before release/ }));
-    fireEvent.click(screen.getByRole('button', { name: /Open node: Measure harms first/ }));
-    expect(screen.getAllByTestId('card')).toHaveLength(2);
+    const before = screen.getAllByRole('row').length;
+    fireEvent.click(screen.getByText('Evaluate before release', { selector: 'button' }));
+    expect(screen.getAllByRole('row').length).toBe(before);
   });
 
   it('How shows the rationale verbatim and the link direction; a row with no rationale has no How button', () => {
