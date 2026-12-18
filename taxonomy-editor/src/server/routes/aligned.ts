@@ -14,6 +14,7 @@ import { json, error, param } from '../httpKit.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { createAlignedSource } from '../alignedSource.js';
 import * as fileIO from '../storage/fileIO.js';
+import { readTaxonomyFileFor, readEdgesFileWithVersionFor, type TopicReadScope } from '../storage/topicPackReaders.js';
 
 const SAFE_NODE_ID = /^[A-Za-z0-9_-]{1,128}$/;
 /** A row's rationale is edge text the server did not write: cap what one response carries (Security p/246#104, non-blocking). */
@@ -27,9 +28,14 @@ function capRationale<T extends { rationale: string | null }>(row: T): T {
 
 export function registerAlignedRoutes(r: Router, ctx: ServerCtx): void {
   const { get } = r;
+  // t/2569 (t/2170 slice 2 A): the DEFAULT topic keeps reading through fileIO's process-wide backend, byte for byte as before; any other topic reads through ITS OWN
+  // backend from the registry (a repo-less topic: a filesystem backend at its dataRoot; a repo topic: its own GitHub backend) with the topic-aware pack readers, so a topic
+  // never sees another topic's edges or camp files.
+  const isDefault = (context: { id: string }): boolean => context.id === ctx.defaultTopicId;
+  const scopeOf = async (context: TopicReadScope['ctx']): Promise<TopicReadScope> => ({ backend: (await ctx.topicBackends.get(context.id)).backend, ctx: context });
   const source = createAlignedSource({
-    readEdges: () => fileIO.readEdgesFileWithVersion(),
-    readCampNodes: (fileStem) => fileIO.readTaxonomyFile(fileStem),
+    readEdges: async (context) => (isDefault(context) ? fileIO.readEdgesFileWithVersion() : readEdgesFileWithVersionFor(await scopeOf(context))),
+    readCampNodes: async (context, camp) => (isDefault(context) ? fileIO.readTaxonomyFile(camp.fileStem) : readTaxonomyFileFor(await scopeOf(context), camp.key)),
     warn: (message) => { getGlobalRecorder()?.record({ type: 'system.error', component: 'aligned', level: 'warn', message }); },
   });
 
@@ -38,9 +44,6 @@ export function registerAlignedRoutes(r: Router, ctx: ServerCtx): void {
     if (!SAFE_NODE_ID.test(id)) { error(res, 'Invalid node id', 400); return; }
     try {
       const topic = await ctx.topic.current(); // one resolution per request (ADR-0004)
-      // The readers above (`fileIO.readEdgesFileWithVersion`, `readTaxonomyFile`) are NOT topic-aware yet (t/2173): they read the DEFAULT topic's data root, while the source caches by
-      // topic id. Serving them for another topic would show the default topic's edges under that topic's id (Security p/246#104, Second Opinion p/367#6). So: 404 for any other topic.
-      if (topic.id !== ctx.defaultTopicId) { error(res, 'Node not found', 404); return; }
       const rows = await source.rowsFor(topic, id);
       if (rows === null) { error(res, 'Node not found', 404); return; }
       json(res, rows.map(capRationale));
