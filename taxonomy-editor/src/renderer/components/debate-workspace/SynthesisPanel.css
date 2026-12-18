@@ -60,21 +60,8 @@
 .syn-inline { min-height: 0; padding: 0 var(--sp-1); text-decoration: underline; }
 
 /* Outcome strip: t/1816, one card per dispute (docs/ux/debate-dispute-tiles.md). */
-.syn-strip-heading { margin: var(--sp-3) 0 var(--sp-2); font-size: var(--text-md); font-weight: 600; }
-.syn-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
-@media (max-width: 639px) { .syn-tiles { grid-template-columns: 1fr; } }
-.syn-tile { display: flex; flex-direction: column; min-width: 0; background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: var(--radius-md); overflow: hidden; }
-.syn-tile-head { padding: 7px 12px; font-family: var(--font-mono, monospace); font-size: var(--text-sm); font-weight: 700; }
-.syn-tile-body { flex: 1; margin: 0; padding: 10px 12px 12px; font-size: var(--text-sm); font-weight: 400; line-height: 1.45; color: var(--text-primary); overflow-wrap: anywhere; }
 /* The fill is spelled out per camp (not through --syn-camp) so the token-contrast gate can resolve it in every theme (t/2264). */
-.syn-tile-camp .syn-tile-head { color: var(--bg-primary); }
-.syn-tile-camp.syn-camp-acc .syn-tile-head { background: var(--color-acc); }
-.syn-tile-camp.syn-camp-saf .syn-tile-head { background: var(--color-saf); }
-.syn-tile-camp.syn-camp-skp .syn-tile-head { background: var(--color-skp); }
-.syn-tile-camp.syn-camp-other .syn-tile-head { background: var(--text-secondary); }
 /* Unresolved / no verdict: a dashed border all round and an unfilled header with a dashed rule. */
-.syn-tile-unresolved { border: 1px dashed var(--text-secondary); }
-.syn-tile-unresolved .syn-tile-head { background: transparent; color: var(--text-primary); border-bottom: 1px dashed var(--text-secondary); }
 /* The legend swatches keep the camp fills. */
 .syn-seg-camp { color: var(--bg-primary); border: 1px solid transparent; }
 .syn-seg-camp.syn-camp-acc { background: var(--color-acc); border-color: var(--color-acc); }
@@ -319,3 +306,15 @@
 .syn-cg-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .syn-crux .syn-plan { margin-left: 0; }
 @media (max-width: 639px) { .syn-crux .syn-plan, .syn-crux .syn-debate { min-height: 44px; } }
+
+/* t/2596 (docs/ux/debate-report-calmer.md §3): At a glance. */
+.syn-glance { background: var(--bg-secondary); padding: var(--sp-4); }
+.syn-glance-clamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+.syn-glance-more { background: none; border: 0; padding: var(--sp-1) 0; min-height: 24px; font: inherit; font-size: var(--text-sm); color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.syn-glance-more:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.syn-glance-crux { display: grid; grid-template-columns: 112px 1fr; gap: var(--sp-3); margin-top: var(--sp-3); }
+.syn-glance-label { color: var(--text-secondary); font-size: var(--text-sm); font-weight: 600; }
+.syn-tally { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); margin-top: var(--sp-3); font-size: var(--text-sm); }
+.syn-tally-label { color: var(--text-secondary); }
+.syn-tally .syn-legend { margin: 0 !important; padding: 0; }
+@media (max-width: 639px) { .syn-glance-crux { grid-template-columns: 1fr; gap: var(--sp-1); } .syn-glance-more { min-height: 44px; } }
