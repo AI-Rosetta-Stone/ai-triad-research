@@ -218,7 +218,8 @@ const SURFACES: {
   { name: 'FactCheckPoints limit', specRow: 'Fact checks: the verdict text (limit)', render: () => <FactCheckPoints points={[]} limit={TEXT} /> },
   { name: 'Report: dispute question (What is disputed)', specRow: 'What is disputed: the dispute question', within: '.syn-dispute-text', render: () => synthPanel(TEXT) },
   { name: "Report: dispute tile's question (Conclusions)", specRow: "Conclusions: the dispute tiles' questions", within: '.syn-tile-body', render: () => synthPanel(TEXT) },
-  { name: 'Report: open question text', specRow: 'Open questions (the question text)', within: '.syn-question-text', render: () => synthPanel(undefined, TEXT) },
+  { name: 'Report: open question text', specRow: 'Open questions (the question text)', within: '.syn-question-text', render: () => synthPanel(undefined, TEXT),
+    open: async (user) => { await user.click(screen.getByRole('button', { name: /^Open questions/ })); } }, // t/2595: the section starts closed
   { name: 'FactCheckCard collapsed finding line',specRow: 'Fact checks: the verdict text (collapsed card)', render: () => collapsedFactCheck(TEXT) },
   { name: 'FactCheckCard finding',specRow: 'Fact checks: the verdict text (finding)', render: () => <FactCheckCard entry={factCheckEntry({ ...FC_BASE, finding: TEXT })} /> },
   {
