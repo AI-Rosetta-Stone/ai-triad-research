@@ -1,0 +1,90 @@
+// @vitest-environment node
+
+// t/2617 (t/2615 step 1; Security's field list, t/2615#8): the public `metadata.my_claims` is `{ claim }[]` and nothing else. The contract test feeds a claim object with
+// every stored sub-field and invented extras and asserts the output is exactly `{ claim }`, so a new sub-field cannot be published unclassified. The end-to-end test
+// reads a stored debate through loadCommunityItem (the path the public route serves).
+
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+const files = new Map<string, string>();
+const norm = (p: string) => p.split('\\').join('/');
+
+vi.mock('../storage/fileIO.js', () => ({
+  getUserContentBackend: () => ({
+    readFile: vi.fn(async (p: string) => files.get(norm(p)) ?? null),
+    writeFile: vi.fn(async (p: string, c: string) => { files.set(norm(p), c); }),
+    listDirectory: vi.fn(async () => []),
+  }),
+  assertSafeId: (id: string) => { if (!id || id.includes('..') || id.includes('/')) throw new Error(`Unsafe id: ${id}`); },
+}));
+vi.mock('../config.js', () => ({ resolveDataPath: (p: string) => `/data/${p}` }));
+vi.mock('../logger.js', () => ({ log: { server: { warn: vi.fn(), info: vi.fn(), debug: vi.fn() } } }));
+
+import { projectMyClaims, narrowTranscriptMetadata, MY_CLAIMS_MAX, MY_CLAIM_MAX_CHARS } from '../community/argumentNetworkProjection.js';
+import { loadCommunityItem } from '../community/community.js';
+
+/** Every sub-field a stored claim can carry, and whether a public reader sees it. A new engine sub-field is added to `STORED_CLAIM` below and fails the test until classified. */
+const CLAIM_FIELDS: Record<string, 'public' | 'never-public'> = { claim: 'public', targets: 'never-public', steelman_of: 'never-public', relationship: 'never-public' };
+const STORED_CLAIM = { claim: 'Open models shift the burden to deployers.', targets: ['AN-3', 'D-12'], steelman_of: 'safetyist', relationship: 'explains' };
+
+describe('projectMyClaims (Security t/2615#8)', () => {
+  it('every stored claim sub-field is classified, and exactly the public ones are published', () => {
+    expect(Object.keys(STORED_CLAIM).sort()).toEqual(Object.keys(CLAIM_FIELDS).sort());
+    const [out] = projectMyClaims([STORED_CLAIM])!;
+    expect(Object.keys(out)).toEqual(Object.keys(CLAIM_FIELDS).filter(k => CLAIM_FIELDS[k] === 'public'));
+  });
+
+  it('a claim with extra keys comes out as exactly { claim }, a fresh object', () => {
+    const stored = { ...STORED_CLAIM, provider_model: 'PRIVATE_MODEL', submitted_by: 'PRIVATE_USER', __proto__: { polluted: true } };
+    const out = projectMyClaims([stored])!;
+    expect(out).toEqual([{ claim: STORED_CLAIM.claim }]);
+    expect(out[0]).not.toBe(stored);
+    expect(JSON.stringify(out)).not.toMatch(/PRIVATE_|AN-3|D-12|safetyist|explains|polluted/);
+  });
+
+  it('a non-array is omitted; an entry without a string claim, a non-object, a blank claim are dropped, not coerced', () => {
+    for (const bad of [undefined, null, 'text', 5, {}, { claim: 'x' }]) expect(projectMyClaims(bad)).toBeUndefined();
+    expect(projectMyClaims([null, 'x', 7, [], { claim: 5 }, { claim: '   ' }, { targets: ['AN-1'] }, { claim: ['a'] }])).toBeUndefined();
+    expect(projectMyClaims([null, { claim: 'kept' }, { claim: 5 }])).toEqual([{ claim: 'kept' }]);
+  });
+
+  it('whitespace is collapsed and an over-length claim is cut', () => {
+    expect(projectMyClaims([{ claim: '  a \n  b\t c ' }])).toEqual([{ claim: 'a b c' }]);
+    expect(projectMyClaims([{ claim: 'x'.repeat(MY_CLAIM_MAX_CHARS + 400) }])![0].claim).toHaveLength(MY_CLAIM_MAX_CHARS);
+  });
+
+  it('at most MY_CLAIMS_MAX claims are kept, the first ones', () => {
+    const many = Array.from({ length: MY_CLAIMS_MAX + 8 }, (_, i) => ({ claim: `c${i}` }));
+    const out = projectMyClaims(many)!;
+    expect(out).toHaveLength(MY_CLAIMS_MAX);
+    expect(out[0].claim).toBe('c0');
+    expect(out[MY_CLAIMS_MAX - 1].claim).toBe(`c${MY_CLAIMS_MAX - 1}`);
+  });
+});
+
+describe('narrowTranscriptMetadata keeps my_claims through its own projection', () => {
+  it('my_claims is projected, key_assumptions and unknown keys still dropped', () => {
+    const out = narrowTranscriptMetadata({ my_claims: [STORED_CLAIM], key_assumptions: ['PRIVATE_ASSUMPTION'], moderator_trace: 'PRIVATE_TRACE', turn_symbols: [1] })!;
+    expect(out).toEqual({ turn_symbols: [1], my_claims: [{ claim: STORED_CLAIM.claim }] });
+  });
+
+  it('a my_claims value with no usable claim leaves no key', () => {
+    expect(narrowTranscriptMetadata({ my_claims: [{ claim: 5 }] })).not.toHaveProperty('my_claims');
+  });
+});
+
+describe('a stored debate read through loadCommunityItem (what the public route serves)', () => {
+  beforeEach(() => { files.clear(); });
+
+  it('serves each statement\'s claims as { claim }[] and nothing private from them', async () => {
+    files.set('/data/community/debates/debate-d1.json', JSON.stringify({
+      id: 'd1', title: 'T', created_at: 'a', updated_at: 'b', phase: 'complete', topic: { original: 'Q', final: 'Q' },
+      transcript: [{ id: 'e1', timestamp: 't', type: 'opening', speaker: 'skeptic', content: 'Hi there. Second sentence.', taxonomy_refs: [],
+        metadata: { my_claims: [STORED_CLAIM, { ...STORED_CLAIM, claim: 'Second claim.', provider_model: 'PRIVATE_MODEL' }], key_assumptions: ['PRIVATE_ASSUMPTION'] } }],
+      community_metadata: { submitted_by_display: 'Contributor-abcd1234', approved_at: 'x', original_id: 'private-uuid' },
+    }));
+    const item = await loadCommunityItem('debates', 'd1') as { transcript: { metadata: Record<string, unknown> }[] };
+    expect(item.transcript[0].metadata.my_claims).toEqual([{ claim: STORED_CLAIM.claim }, { claim: 'Second claim.' }]);
+    expect(JSON.stringify(item)).not.toMatch(/PRIVATE_|AN-3|steelman_of|safetyist|private-uuid/);
+  });
+});

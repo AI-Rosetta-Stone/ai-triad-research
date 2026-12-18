@@ -189,6 +189,27 @@ export function projectSynthesis(value: unknown): Record<string, unknown> | unde
   return out;
 }
 
+/** t/2617 (t/2615 step 1, Security's field list t/2615#8): the public `metadata.my_claims`, an entry's claim sketches, as `{ claim }[]` and nothing else.
+ *  `targets` (argument-network and document claim ids), `steelman_of`, `relationship`, and every other key are never copied: each claim is built fresh, naming the one
+ *  key it takes. A claim is a plain object with a non-empty string `claim`, whitespace-collapsed and cut at MY_CLAIM_MAX_CHARS; any other entry is dropped, not coerced.
+ *  At most MY_CLAIMS_MAX entries are kept (the first ones). The key is omitted (undefined) when the value is not an array or no claim survives.
+ *  Exported: the re-projection of the published debates (ServerStorage, t/2615 step 2) calls this same function. */
+export const MY_CLAIMS_MAX = 20; // measured max is 17 on one statement, 21 statements have more than 12 (Comp-Linguist, p/181#3)
+export const MY_CLAIM_MAX_CHARS = 600;
+export function projectMyClaims(value: unknown): { claim: string }[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const out: { claim: string }[] = [];
+  for (const item of value) {
+    if (out.length >= MY_CLAIMS_MAX) break;
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const raw = (item as Record<string, unknown>).claim;
+    if (typeof raw !== 'string') continue;
+    const claim = raw.replace(/\s+/g, ' ').trim().slice(0, MY_CLAIM_MAX_CHARS).trim();
+    if (claim !== '') out.push({ claim });
+  }
+  return out.length > 0 ? out : undefined;
+}
+
 /** An entry's `metadata` narrowed to what a community viewer may see (t/196#25 item 3; t/940). */
 export function narrowTranscriptMetadata(meta: Record<string, unknown> | undefined, published?: PublishedOrStored): Record<string, unknown> | undefined {
   if (!meta) return undefined;
@@ -196,6 +217,8 @@ export function narrowTranscriptMetadata(meta: Record<string, unknown> | undefin
   if (typeof meta.round === 'number' && Number.isFinite(meta.round)) out.round = meta.round; // t/1832: a finite number only
   const manifest = projectInjectionManifest(meta.injection_manifest, published); // t/1832, Security t/1832#8: nested allowlist, published ids only
   if (manifest !== undefined) out.injection_manifest = manifest;
+  const myClaims = projectMyClaims(meta.my_claims); // t/2617: its own projection, never a pass-through
+  if (myClaims !== undefined) out.my_claims = myClaims;
   const synthesis = projectSynthesis(meta.synthesis);
   if (synthesis !== undefined) out.synthesis = synthesis;
   return out;
