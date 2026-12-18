@@ -17,6 +17,7 @@ const h = vi.hoisted(() => ({
   isFullWidthPanel: vi.fn(),
   setActiveTab: vi.fn(),
   listProps: null as Record<string, unknown> | null,
+  dialogProps: null as Record<string, unknown> | null,
 }));
 
 vi.mock('../../hooks/useTaxonomyStore', () => ({ useTaxonomyStore: { getState: () => ({ setActiveTab: h.setActiveTab }) } }));
@@ -25,7 +26,7 @@ vi.mock('../shared/ToolbarPaneRenderer', () => ({
   ToolbarPaneRenderer: ({ panel }: { panel: string | null }) => <div data-testid="pane">{panel}</div>,
   PhoneToolClose: () => <div data-testid="phone-close" />,
 }));
-vi.mock('./NewDebateDialog', () => ({ NewDebateDialog: () => null }));
+vi.mock('./NewDebateDialog', () => ({ NewDebateDialog: (p: Record<string, unknown>) => { h.dialogProps = p; return null; } }));
 vi.mock('../debate-workspace', () => ({ DebateWorkspace: () => <div data-testid="workspace" /> }));
 vi.mock('../shared/TheoryLink', () => ({ TheoryLink: ({ docPath, text }: { docPath: string; text: string }) => <a data-testid="theory" data-doc={docPath}>{text}</a> }));
 vi.mock('../shared/LibraryListPage', () => ({
@@ -34,7 +35,7 @@ vi.mock('../shared/LibraryListPage', () => ({
 vi.mock('./HomeExampleBar', () => ({ HomeExampleBar: ({ onAsk }: { onAsk: () => void }) => <button type="button" data-testid="example-bar" onClick={onAsk}>ask</button> }));
 vi.mock('./CommunityDebateDetail', () => ({ CommunityDebateDetail: ({ debate }: { debate: { id: string } }) => <div data-testid="community-detail">{debate.id}</div> }));
 
-import { ToolbarLeftPanel, DebateTableMode } from './DebateLibraryPanel';
+import { ToolbarLeftPanel, DebateTableMode, NewDebateDialogHost } from './DebateLibraryPanel';
 
 const noop = vi.fn();
 
@@ -177,5 +178,19 @@ describe('DebateLibraryPanel chrome (t/2568 pins)', () => {
     expect(link.textContent).toBe('Debate system overview');
     expect(link.parentElement!.className).toBe('theory-link-row theory-link-row-flush');
     expect(link.parentElement!.nextElementSibling).toBe(screen.getByTestId('intro'));
+  });
+});
+
+describe('NewDebateDialogHost (t/2568 pins)', () => {
+  it('hands the prefill topic, POVers, audience and source type to the dialog', () => {
+    const onClose = vi.fn();
+    render(<NewDebateDialogHost prefill={{ topic: 'T', povers: ['safetyist'], audience: 'policymakers' as never, sourceType: 'url' }} onClose={onClose} />);
+    expect(h.dialogProps).toEqual({ onClose, initialTopic: 'T', initialPovers: ['safetyist'], initialAudience: 'policymakers', initialSourceType: 'url' });
+  });
+
+  it('with no prefill, every initial value is undefined', () => {
+    const onClose = vi.fn();
+    render(<NewDebateDialogHost prefill={null} onClose={onClose} />);
+    expect(h.dialogProps).toEqual({ onClose, initialTopic: undefined, initialPovers: undefined, initialAudience: undefined, initialSourceType: undefined });
   });
 });
