@@ -352,10 +352,14 @@ function GlanceText({ view }: { view: SynthesisView }) {
   const findOpen = useFindOpen();
   const shown = expanded || findOpen;
   useEffect(() => {
-    const measure = () => { const el = ref.current; if (el && !shown) setOverflows(el.scrollHeight > el.clientHeight + 1); };
+    const el = ref.current;
+    const measure = () => { if (el && !shown) setOverflows(el.scrollHeight > el.clientHeight + 1); };
     measure();
+    // The card can be laid out after mount (a pane that was hidden, a late font): its box changes then, so watch the box as well as the window.
+    const watch = el && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    if (el) watch?.observe(el);
     window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
+    return () => { watch?.disconnect(); window.removeEventListener('resize', measure); };
   }, [shown, bl.paragraph, bl.more]);
   if (!bl.paragraph) return null;
   return (
@@ -401,7 +405,7 @@ function AtAGlance({ view }: { view: SynthesisView }) {
       {bl.decisiveCrux && (
         <div className="syn-glance-crux">
           <span className="syn-glance-label">Decisive crux</span>
-          <span className="syn-glance-crux-text"><Hl k="crux" text={bl.decisiveCrux} /></span>
+          <span className="syn-glance-crux-text syn-bottom"><Hl k="crux" text={bl.decisiveCrux} /></span>
         </div>
       )}
       {view.strip && <GlanceTally strip={view.strip} />}
