@@ -74,6 +74,7 @@ vi.mock('../../hooks/useAuthStatus', () => ({
 }));
 
 vi.mock('@bridge', () => ({
+  isElectronMode: () => false,
   api: {
     submitToCommunity: vi.fn().mockResolvedValue(undefined),
   },

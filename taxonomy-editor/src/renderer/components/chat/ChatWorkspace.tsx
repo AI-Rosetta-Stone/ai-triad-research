@@ -1,11 +1,11 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { Fragment, useState, useRef, useEffect, useCallback, useMemo, useId } from 'react';
 import type { HTMLAttributes } from 'react';
 import { useChatStore } from '../../hooks/useChatStore';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
-import { api } from '@bridge';
+import { api, isElectronMode } from '@bridge';
 import { POVER_INFO } from '../../types/debate';
 import type { TaxonomyRef } from '../../types/debate';
 import type { ChatEntry, ChatMode } from '../../types/chat';
@@ -259,6 +259,8 @@ function ExportButton({ chat }: { chat: { topic: string; mode: ChatMode; pover: 
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const isEmpty = chat.transcript.length === 0;
+  const pdfHelpId = useId();
+  const showPdfHelp = !isElectronMode(); // desktop prints its own footer
 
   useEffect(() => {
     if (!showMenu) return;
@@ -283,7 +285,9 @@ function ExportButton({ chat }: { chat: { topic: string; mode: ChatMode; pover: 
       await api.exportChatToFile(
         chat.transcript,
         format,
-        { title: chat.topic, mode: chat.mode as 'brainstorm' | 'inform' | 'decide', pov: chat.pover as 'accelerationist' | 'safetyist' | 'skeptic' },
+        { title: chat.topic, mode: chat.mode as 'brainstorm' | 'inform' | 'decide', pov: chat.pover as 'accelerationist' | 'safetyist' | 'skeptic',
+          // t/2502: the desktop PDF turns taxonomy references into links under this base (main WARNs once when it is absent).
+          baseUrl: useTaxonomyStore.getState().communityServerUrl || undefined },
       );
     } catch (err) {
       getGlobalRecorder()?.record({
@@ -338,15 +342,24 @@ function ExportButton({ chat }: { chat: { topic: string; mode: ChatMode; pover: 
       {showMenu && (
         <div ref={menuRef} className="chat-export-menu" role="menu" onKeyDown={handleMenuKeyDown}>
           {EXPORT_FORMATS.map(f => (
-            <button
-              key={f.id}
-              className="chat-export-menu-item"
-              role="menuitem"
-              tabIndex={-1}
-              onClick={() => void handleExport(f.id)}
-            >
-              {f.label}
-            </button>
+            <Fragment key={f.id}>
+              <button
+                className="chat-export-menu-item"
+                role="menuitem"
+                tabIndex={-1}
+                aria-describedby={f.id === 'pdf' && showPdfHelp ? pdfHelpId : undefined}
+                onClick={() => void handleExport(f.id)}
+              >
+                {f.label}
+              </button>
+              {/* t/2487 (Design): the web PDF is the browser's print dialog, which adds its own page title and address unless
+                  Headers and footers is off. Static text, not a menuitem, so arrow keys skip it; the PDF item describes itself with it. */}
+              {f.id === 'pdf' && showPdfHelp && (
+                <p id={pdfHelpId} className="chat-export-menu-help">
+                  To remove the page title and address from the printout, turn off Headers and footers in the print dialog.
+                </p>
+              )}
+            </Fragment>
           ))}
         </div>
       )}
