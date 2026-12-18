@@ -318,3 +318,4 @@
 .syn-tally-label { color: var(--text-secondary); }
 .syn-tally .syn-legend { margin: 0 !important; padding: 0; }
 @media (max-width: 639px) { .syn-glance-crux { grid-template-columns: 1fr; gap: var(--sp-1); } .syn-glance-more { min-height: 44px; } }
+.syn-glance-crux-body { display: flex; flex-direction: column; min-width: 0; }

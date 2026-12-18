@@ -341,13 +341,12 @@ function SectionHead({ id, sectionKey, text, intro }: { id: string; sectionKey: 
   );
 }
 
-/** t/2596 (docs/ux/debate-report-calmer.md §3): the conclusions text, clamped to 3 lines, with `Read the full conclusions` / `Show less`. No clamp and no button when the text fits.
- *  A find opens it in full, so a counted match is on screen. */
-function GlanceText({ view }: { view: SynthesisView }) {
-  const bl = view.bottomLine;
+/** t/2596 (docs/ux/debate-report-calmer.md §3): text clamped to 3 lines with a button that opens it in place (`Read the full conclusions` / `Show less`); no clamp and no button when it
+ *  fits. A find opens it in full, so a counted match is on screen. Used for the conclusions and (Design, t/2596#2) the decisive crux. */
+function ClampedText({ className, label, children, deps }: { className: string; label: string; children: React.ReactNode; deps: readonly unknown[] }) {
   const [expanded, setExpanded] = useState(false);
   const [overflows, setOverflows] = useState(false);
-  const ref = useRef<HTMLParagraphElement>(null);
+  const ref = useRef<HTMLElement>(null);
   const textId = useId();
   const findOpen = useFindOpen();
   const shown = expanded || findOpen;
@@ -360,20 +359,28 @@ function GlanceText({ view }: { view: SynthesisView }) {
     if (el) watch?.observe(el);
     window.addEventListener('resize', measure);
     return () => { watch?.disconnect(); window.removeEventListener('resize', measure); };
-  }, [shown, bl.paragraph, bl.more]);
-  if (!bl.paragraph) return null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown, ...deps]);
   return (
     <>
-      <p id={textId} ref={ref} className={`syn-bottom syn-glance-text${shown ? '' : ' syn-glance-clamped'}`}>
-        <Hl k="bl" text={bl.paragraph} />
-        {bl.more && <> <Hl k="blmore" text={bl.more} /></>}
-      </p>
+      <p id={textId} ref={ref as React.RefObject<HTMLParagraphElement>} className={`${className}${shown ? '' : ' syn-glance-clamped'}`}>{children}</p>
       {(overflows || expanded) && !findOpen && (
         <button type="button" className="syn-glance-more" aria-expanded={expanded} aria-controls={textId} onClick={() => setExpanded(e => !e)}>
-          {expanded ? 'Show less' : 'Read the full conclusions'}
+          {expanded ? 'Show less' : label}
         </button>
       )}
     </>
+  );
+}
+
+function GlanceText({ view }: { view: SynthesisView }) {
+  const bl = view.bottomLine;
+  if (!bl.paragraph) return null;
+  return (
+    <ClampedText className="syn-bottom syn-glance-text" label="Read the full conclusions" deps={[bl.paragraph, bl.more]}>
+      <Hl k="bl" text={bl.paragraph} />
+      {bl.more && <> <Hl k="blmore" text={bl.more} /></>}
+    </ClampedText>
   );
 }
 
@@ -405,7 +412,7 @@ function AtAGlance({ view }: { view: SynthesisView }) {
       {bl.decisiveCrux && (
         <div className="syn-glance-crux">
           <span className="syn-glance-label">Decisive crux</span>
-          <span className="syn-glance-crux-text syn-bottom"><Hl k="crux" text={bl.decisiveCrux} /></span>
+          <div className="syn-glance-crux-body"><ClampedText className="syn-glance-crux-text syn-bottom" label="Read the full crux" deps={[bl.decisiveCrux]}><Hl k="crux" text={bl.decisiveCrux} /></ClampedText></div>
         </div>
       )}
       {view.strip && <GlanceTally strip={view.strip} />}
