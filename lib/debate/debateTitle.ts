@@ -12,6 +12,7 @@
  */
 
 import type { DebateSourceType } from './types/session.js';
+import type { TitleProvenance } from './types/titleProvenance.js';
 import { documentTitlePrompt, topicTitlePrompt, titleRewritePrompt } from './prompts/debateTitle.js';
 import { parseJsonRobust } from './helpers.js';
 import { ActionableError } from './errors.js';
@@ -25,9 +26,14 @@ export const DESCRIPTION_MAX_SENTENCES = 4;
 /** The first section of the source that goes to the model. */
 export const FIRST_SECTION_MAX_CHARS = 4000;
 
-/** Where a title came from. One list, so the type and the persisted-schema enum (lib/oped/schemas.ts) cannot drift (t/2556). */
-export const TITLE_PROVENANCES = ['ai-drafted', 'human-edited', 'fallback'] as const;
-export type TitleProvenance = (typeof TITLE_PROVENANCES)[number];
+/** Runtime list for the persisted-schema enum (lib/oped/schemas.ts); the type lives in the leaf (t/2556, t/2591). */
+export const TITLE_PROVENANCES = ['ai-drafted', 'human-edited', 'fallback'] as const satisfies readonly TitleProvenance[];
+export type { TitleProvenance };
+
+// Fails to compile if a TitleProvenance member is missing from TITLE_PROVENANCES.
+type MissingProvenance = Exclude<TitleProvenance, (typeof TITLE_PROVENANCES)[number]>;
+const _provenanceListIsComplete: [MissingProvenance] extends [never] ? true : never = true;
+void _provenanceListIsComplete;
 
 export interface DraftedTitle {
   title: string;
