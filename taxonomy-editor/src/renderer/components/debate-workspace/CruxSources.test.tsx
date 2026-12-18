@@ -4,7 +4,7 @@
 // t/2334 (Design t/2334#5, Comp-Linguist t/2334#3): `Sources cited (N)` on an empirical crux: crux -> dispute -> the statements that state it -> the documents they cite.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { renderWithTopic } from '../../topic/testing';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 import type { TranscriptEntry } from '@lib/debate/types';
@@ -14,10 +14,13 @@ vi.mock('@bridge', async (orig) => {
   return { ...actual, api: { ...actual.api, getSourceCard: vi.fn(() => Promise.resolve({ available: false })), openExternal: vi.fn(), clipboardWriteText: vi.fn(() => Promise.resolve()) } };
 });
 
+const { record } = vi.hoisted(() => ({ record: vi.fn() }));
+vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record }) }));
+
 import { useDebateStore } from '../../hooks/useDebateStore';
 import { SynthesisPanelView } from './SynthesisPanel';
 import { researchPlansOf } from './researchPlan';
-import { CRUX_SOURCES_LABEL, CRUX_SOURCES_LIMIT } from './CruxSources';
+import { CRUX_SOURCES_LABEL, CRUX_SOURCES_LIMIT, PublicLine } from './CruxSources';
 import { disputeEntryIds } from './disputeEntries';
 import { sourcesOfEntries } from './debateSources';
 import { resetSourceCardCache } from './SourceCardDetails';
@@ -150,8 +153,30 @@ describe('Sources cited (N) on a crux (t/2334)', () => {
     const region = screen.getByRole('region', { name: CRUX_SOURCES_LABEL });
     expect(region.firstElementChild?.textContent).toBe(CRUX_SOURCES_LIMIT);
     expect([...region.querySelectorAll('li')].map(l => l.textContent)).toEqual([`Source: ${TITLES[0]} (2020)`, `Source: ${TITLES[1]} (2021)`]);
+    expect(within(region).getAllByRole('button', { name: /^Source: / })).toHaveLength(2); // each line is a button that opens the card
     expect(within(region).queryByText('Skeptic')).toBeNull();
     expect(region.querySelector('.dsp-verdict')).toBeNull();
+  });
+
+  it('general_public: a source line opens the same card as the Sources panel, with Search for it when no URL is stored', () => {
+    mount([crux()], debateOf({ audience: 'general_public' }));
+    fireEvent.click(toggle());
+    const btn = screen.getByRole('button', { name: new RegExp('^Source: ' + TITLES[0]) });
+    expect(btn.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(btn);
+    expect(btn.getAttribute('aria-expanded')).toBe('true');
+    const card = document.getElementById(btn.getAttribute('aria-controls') as string) as HTMLElement;
+    expect(within(card).getByText(TITLES[0])).toBeTruthy();
+    expect(within(card).getByRole('button', { name: /Search for it/ })).toBeTruthy();
+  });
+
+  it('general_public: a source with no recorded title stays plain text and records one WARN', () => {
+    record.mockClear();
+    const source = { doc: { docId: 'doc-9', title: 'doc-9', titleSource: 'id', idLike: true, url: null, year: null }, camps: [], statements: 1, entryIds: ['e1'], verdict: null, verdictCards: 0 } as never;
+    const { container } = render(<ul><PublicLine source={source} /></ul>);
+    expect(container.querySelector('button')).toBeNull();
+    expect(container.textContent).toBe('Source: doc-9');
+    expect(record.mock.calls.filter(c => c[0].level === 'warn' && c[0].component === 'crux-sources')).toHaveLength(1);
   });
 
   it('the Research plan block and the sources block close each other', () => {

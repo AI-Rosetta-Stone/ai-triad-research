@@ -8,3 +8,5 @@
 @media (max-width: 639px) {
   .csb-toggle, .csb-all { min-height: 44px; }
 }
+.csb-public-btn { font: inherit; color: var(--accent-text); background: none; border: 0; padding: 0; cursor: pointer; text-align: left; text-decoration: underline; overflow-wrap: anywhere; }
+@media (max-width: 639px) { .csb-public-btn { min-height: 44px; } }
