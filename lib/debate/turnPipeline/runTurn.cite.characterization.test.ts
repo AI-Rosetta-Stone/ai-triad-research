@@ -214,6 +214,37 @@ describe('CITE: the weak-ref retry (t/2277 pins)', () => {
   });
 });
 
+describe('CITE: second-round pins from the gate (t/2277)', () => {
+  it('envelope path: a first attempt with no hints gets no repair-hints block at all', async () => {
+    const gen = genWith([GOOD]);
+    const seen: string[] = [];
+    const envGen = vi.fn(async (req: { envelope: { layer4_variable: string }; model: string; options: unknown }, label: string) => {
+      if (label.endsWith(' cite')) seen.push(req.envelope.layer4_variable);
+      const text = await (gen as unknown as (...a: unknown[]) => Promise<string>)('', req.model, req.options, label);
+      return { text, usage: undefined };
+    }) as unknown as EnvelopeGenerateFn;
+    await runTurnPipeline(makeInput(), gen, undefined, envGen);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).not.toContain('CITATION REPAIR HINTS');
+  });
+
+  it('an unparseable cite reply is a cite-stage parse error on its diagnostic', async () => {
+    const r = await runTurnPipeline(makeInput(), genWith(['not json']));
+    expect(String(diags(r, 'cite')[0].parse_error)).toMatch(/^cite stage parse error: /);
+  });
+
+  it('a relevance of exactly 40 characters that is not filler is not weak; 39 is', async () => {
+    const forty = 'Proportionate regulation accelerates AIs';
+    expect(forty.length).toBe(40);
+    const g40 = genWith([cite([ref(NODE, STRONG), ref(NODE2, forty)])]);
+    await runTurnPipeline(makeInput(), g40);
+    expect(callsFor(g40, ' cite-retry')).toEqual([]);
+    const g39 = genWith([cite([ref(NODE, STRONG), ref(NODE2, forty.slice(0, 39))])]);
+    await runTurnPipeline(makeInput(), g39);
+    expect(callsFor(g39, ' cite-retry')).toHaveLength(1);
+  });
+});
+
 describe('CITE: the cite_quality event (t/2277 pins)', () => {
   it('counts refs, novel refs (not in priorRefs), filler refs, and the weak refs strengthened', async () => {
     const gen = genWith([cite([ref(NODE, STRONG), ref(NODE2, 'short')])], cite([ref(NODE2, 'relevant')]));
