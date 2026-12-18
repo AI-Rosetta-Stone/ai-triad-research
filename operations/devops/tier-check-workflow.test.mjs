@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { consultHoldLabelAction } from './tier-check-predicate.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..', '..');
@@ -423,4 +424,57 @@ test('t/674 item 4: a module the base cannot show is an R1 fallback, never a cra
   assert.equal(r, 'fallback');
   assert.match(fallbacks[0], /new-dep\.mjs not yet on the base branch's tip/);
   assert.deepEqual(written, {});
+});
+
+
+const HEAD_7929 = '185908194c1da1c1868572d289f287313d7312fb';
+const REVIEWER_APP_LOGIN = 'ai-triad-reviewer-jpsnover[bot]';
+const REVIEWS_7929 = [
+  { id: 6416038631, state: 'APPROVED', submitted_at: '2026-12-18T18:31:48Z', commit_id: '9733171509b17ea620335a482578212262be45b6', user: { login: REVIEWER_APP_LOGIN }, body: 'Approved (Community): #7929 at 973317150, read for community behaviour (no file under server/community/ is touched)' },
+  { id: 6416057763, state: 'CHANGES_REQUESTED', submitted_at: '2026-12-18T18:33:14Z', commit_id: '9733171509b17ea620335a482578212262be45b6', user: { login: REVIEWER_APP_LOGIN }, body: 'Changes requested (Security): [design] #7929 at 9733171509b17ea620335a482578212262be45b6: POST /api/focus-node would move every connected user\'s view, not the caller\'s.' },
+  { id: 6416088519, state: 'APPROVED', submitted_at: '2026-12-18T18:35:23Z', commit_id: '81b13dd90c68d3155a69466e69c4092e4285675a', user: { login: REVIEWER_APP_LOGIN }, body: 'Approved (Community): #7929 at 81b13dd90 (delta re-stamp from 973317150)' },
+  { id: 6416089551, state: 'APPROVED', submitted_at: '2026-12-18T18:35:27Z', commit_id: '81b13dd90c68d3155a69466e69c4092e4285675a', user: { login: REVIEWER_APP_LOGIN }, body: 'Approved (Security): #7929 at 81b13dd90c68d3155a69466e69c4092e4285675a' },
+  { id: 6416100048, state: 'CHANGES_REQUESTED', submitted_at: '2026-12-18T18:36:03Z', commit_id: '81b13dd90c68d3155a69466e69c4092e4285675a', user: { login: REVIEWER_APP_LOGIN }, body: 'Changes requested (Quality): [defect] [test-gap] #7929 at 973317150: one error-output defect in the new CLI and a set of unpinned safety nets in the re-projection tool and the topic-keyed node-map cache.' },
+  { id: 6416183746, state: 'APPROVED', submitted_at: '2026-12-18T18:42:10Z', commit_id: 'd25f5935638186ffcabaeddf2ccb07e09acd8e40', user: { login: REVIEWER_APP_LOGIN }, body: 'Approved (Security): #7929 at d25f5935638186ffcabaeddf2ccb07e09acd8e40' },
+  { id: 6416184313, state: 'APPROVED', submitted_at: '2026-12-18T18:42:13Z', commit_id: 'd25f5935638186ffcabaeddf2ccb07e09acd8e40', user: { login: REVIEWER_APP_LOGIN }, body: 'Approved (Community): #7929 at d25f59356 (delta re-stamp from 81b13dd90)' },
+  { id: 6416208196, state: 'APPROVED', submitted_at: '2026-12-18T18:43:57Z', commit_id: 'd25f5935638186ffcabaeddf2ccb07e09acd8e40', user: { login: REVIEWER_APP_LOGIN }, body: 'Approved (Quality): #7929 at d25f59356' },
+  { id: 6416767051, state: 'APPROVED', submitted_at: '2026-12-18T19:23:12Z', commit_id: HEAD_7929, user: { login: REVIEWER_APP_LOGIN }, body: 'Approved (Security): #7929 at ' + HEAD_7929 },
+  { id: 6416767433, state: 'APPROVED', submitted_at: '2026-12-18T19:23:14Z', commit_id: HEAD_7929, user: { login: REVIEWER_APP_LOGIN }, body: 'Approved (Community): #7929 at 185908194 (carry-over by patch-id, rebased head)' },
+  { id: 6416767876, state: 'APPROVED', submitted_at: '2026-12-18T19:23:16Z', commit_id: HEAD_7929, user: { login: REVIEWER_APP_LOGIN }, body: 'Approved (Quality): #7929 at 185908194' },
+  { id: 6416827624, state: 'APPROVED', submitted_at: '2026-12-18T19:27:23Z', commit_id: HEAD_7929, user: { login: REVIEWER_APP_LOGIN }, body: 'Approved (Second Opinion): ' + HEAD_7929 },
+  { id: 6416946821, state: 'APPROVED', submitted_at: '2026-12-18T19:35:03Z', commit_id: HEAD_7929, user: { login: REVIEWER_APP_LOGIN }, body: 'Approved (Tech Lead): T2 at ' + HEAD_7929 },
+];
+
+function workflowReviewMapper() {
+  const match = /const reviews = rawReviews\.map\(\(r\) => \(\{([\s\S]*?)\}\)\);/.exec(workflow);
+  assert.ok(match, 'the workflow review mapper is present');
+  return new Function('rawReviews', 'return rawReviews.map((r) => ({' + match[1] + '}));');
+}
+
+test('t/2629: replay #7929 real reviewer-App reviews through the tier-check mapper and label predicate', () => {
+  const reviews = workflowReviewMapper()(REVIEWS_7929);
+  const action = consultHoldLabelAction({
+    tier: 'T2', forcedT2: false, labels: [{ name: 'consult-hold' }], reviews,
+    headSha: HEAD_7929, reviewerAppLogin: REVIEWER_APP_LOGIN, lastPushAt: '2026-12-18T19:20:00Z',
+  });
+  assert.deepEqual(action, { action: 'remove', reason: 'a reviewer-App Tech Lead approval is at the head' });
+});
+
+test('t/2629: the workflow no longer invokes GitHub addLabels for the temporary containment add case', async () => {
+  const match = /^ {14}async function applyConsultHoldLabelAction\(labelAction\) \{[\s\S]*?^ {14}\}/m.exec(workflow);
+  assert.ok(match, 'the shipped label action handler is present');
+  const warnings = []; const calls = [];
+  const fn = new Function('inputAction', 'retry', 'github', 'owner', 'repo', 'prNumber', 'core', match[0] + '\nreturn applyConsultHoldLabelAction(inputAction);');
+  const github = { rest: { issues: {
+    addLabels: async (input) => calls.push(['add', input]),
+    removeLabel: async (input) => calls.push(['remove', input]),
+  } } };
+  const retry = async (_label, action) => action();
+  const core = { warning: (text) => warnings.push(text), info: () => {} };
+  await fn({ action: 'add', reason: 'no TL review' }, retry, github, 'owner', 'repo', 7929, core);
+  assert.deepEqual(calls, []);
+  assert.match(warnings[0], /add suppressed under INCIDENT t\/2629/);
+  await fn({ action: 'remove', reason: 'TL approval is at head' }, retry, github, 'owner', 'repo', 7929, core);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][0], 'remove');
 });
