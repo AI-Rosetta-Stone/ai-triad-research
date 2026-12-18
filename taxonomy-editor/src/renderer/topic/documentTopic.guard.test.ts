@@ -19,6 +19,11 @@ const MAY_READ_DOCUMENT_TOPIC: Record<string, string> = {
   'topic/documentTopic.ts': 'the module itself',
 };
 
+/** Non-test renderer files that may import ANYTHING from the binding module (PA, p/494#67: an alias or a passed reference is caught by the import, not only by a `documentTopic(` call). */
+const MAY_IMPORT_BINDING: Record<string, string> = {
+  'index.tsx': 'the entry point binds (bindDocumentTopic)',
+};
+
 /** Non-test renderer files that may import BUILTIN_AI_CONTEXT. */
 const MAY_NAME_BUILTIN: Record<string, string> = {
   'index.tsx': 'the entry point fills the provider and binds the document',
@@ -52,6 +57,16 @@ describe('who may use the document topic (t/1970 S2a)', () => {
     expect(readers).toEqual(Object.keys(MAY_READ_DOCUMENT_TOPIC).sort());
   }, 60_000);
 
+  it('only the listed files import from the binding module (an alias or a passed reference would still need the import)', () => {
+    const importers = files.filter(f => /from\s+['"][^'"]*documentTopic['"]/.test(f.text)).map(f => f.path).sort();
+    expect(importers).toEqual(Object.keys(MAY_IMPORT_BINDING).sort());
+  }, 60_000);
+
+  it('no non-test file names resetDocumentTopicForTests (it is for tests only; the module itself defines it)', () => {
+    const users = files.filter(f => /resetDocumentTopicForTests/.test(f.text) && f.path !== 'topic/documentTopic.ts').map(f => f.path);
+    expect(users).toEqual([]);
+  }, 60_000);
+
   it('no component reads the document topic: a .tsx file other than the entry point never calls documentTopic()', () => {
     const components = files.filter(f => f.path.endsWith('.tsx') && /\bdocumentTopic\s*\(/.test(f.text)).map(f => f.path);
     expect(components).toEqual([]);
@@ -71,6 +86,6 @@ describe('who may use the document topic (t/1970 S2a)', () => {
 
   it('the list entries all exist (a stale entry would hide a removed file)', () => {
     const present = new Set(files.map(f => f.path));
-    for (const p of [...Object.keys(MAY_READ_DOCUMENT_TOPIC), ...Object.keys(MAY_NAME_BUILTIN)]) expect(present.has(p), p).toBe(true);
+    for (const p of [...Object.keys(MAY_READ_DOCUMENT_TOPIC), ...Object.keys(MAY_NAME_BUILTIN), ...Object.keys(MAY_IMPORT_BINDING)]) expect(present.has(p), p).toBe(true);
   });
 });

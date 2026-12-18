@@ -13,7 +13,7 @@
 //
 // THE RULES (each one tested in documentTopic.test.ts):
 //  1. No default. `documentTopic()` before a bind throws; it never returns the built-in topic.
-//  2. Bound once. A second bind with a different topic id throws; the same id is a no-op.
+//  2. Bound once. A second bind throws unless it is the identical object (compared by object, not by id: two contexts can share an id).
 //  3. Bound by the entry point (`renderer/index.tsx`) only, never by `<TopicProvider>`: tests mount nested and sibling providers with
 //     different topics, and a provider that bound would make the last one win.
 //  4. Read at call time, inside a store action, never at module top level.
@@ -26,10 +26,10 @@ let bound: TopicContext | null = null;
 /** Binds the topic of this document. Call once, at the entry point, before the first store action. */
 export function bindDocumentTopic(topic: TopicContext): void {
   if (bound) {
-    if (bound.id === topic.id) return;
+    if (bound === topic) return; // the identical object: a no-op. Compared by OBJECT, not by id (two contexts can share an id: a test fixture, a reloaded pack)
     throw new ActionableError({
       goal: 'Bind the topic of this renderer document',
-      problem: `The document is already bound to topic '${bound.id}'; a second bind with topic '${topic.id}' is refused (one document serves one topic)`,
+      problem: `The document is already bound to a topic context (id '${bound.id}'); a second bind with a different context object (id '${topic.id}') is refused (one document serves one topic, bound once)`,
       location: 'src/renderer/topic/documentTopic.ts bindDocumentTopic',
       nextSteps: [
         'Bind once, in src/renderer/index.tsx, before the first render.',

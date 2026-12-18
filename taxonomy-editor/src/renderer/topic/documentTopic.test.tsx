@@ -38,14 +38,21 @@ describe('the document topic binding (t/1970 S2a)', () => {
     expect(documentTopic()).toBe(BUILTIN_AI_CONTEXT);
   });
 
-  it('binding the same topic id again is a no-op: the first object stays bound', () => {
+  it('binding the IDENTICAL object again is a no-op', () => {
+    bindDocumentTopic(BUILTIN_AI_CONTEXT);
+    expect(() => bindDocumentTopic(BUILTIN_AI_CONTEXT)).not.toThrow();
+    expect(documentTopic()).toBe(BUILTIN_AI_CONTEXT);
+  });
+
+  it('a DIFFERENT object with the SAME id throws too (compared by object, not by id), and the first stays bound', () => {
     const first = variantContext();
     bindDocumentTopic(first);
-    expect(() => bindDocumentTopic(variantContext())).not.toThrow();
+    const err = caught(() => bindDocumentTopic(variantContext()));
+    expect(err.code).toBe('document_topic_rebound');
     expect(documentTopic()).toBe(first);
   });
 
-  it('binding a different topic id throws, names both ids, and leaves the first binding alone', () => {
+  it('binding a context with a different id throws, names both ids, and leaves the first binding alone', () => {
     bindDocumentTopic(BUILTIN_AI_CONTEXT);
     const err = caught(() => bindDocumentTopic(variantContext()));
     expect(err).toBeInstanceOf(ActionableError);
@@ -68,4 +75,10 @@ describe('the document topic binding (t/1970 S2a)', () => {
     bindDocumentTopic(variantContext());
     expect(documentTopic().id).toBe('variant-topic');
   });
+
+  it('the app module graph loads UNBOUND with no read: nothing reads the document topic at import time', async () => {
+    resetDocumentTopicForTests();
+    await expect(import('../App')).resolves.toBeTruthy();
+    expect(caught(() => documentTopic()).code).toBe('document_topic_unbound');
+  }, 120_000);
 });
