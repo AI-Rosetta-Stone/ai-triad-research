@@ -134,7 +134,7 @@ const POVER_LABELS: Record<string, { label: string; color: string }> = {
   accelerationist: { label: POVER_INFO.accelerationist.label, color: POVER_INFO.accelerationist.color },
   safetyist: { label: POVER_INFO.safetyist.label, color: POVER_INFO.safetyist.color },
   skeptic: { label: POVER_INFO.skeptic.label, color: POVER_INFO.skeptic.color },
-  user: { label: 'You', color: 'var(--text-muted)' },
+  user: { label: 'You', color: 'var(--color-user)' }, // t/2498: the one 'You' colour
 };
 
 function formatDateLong(iso: string): string {

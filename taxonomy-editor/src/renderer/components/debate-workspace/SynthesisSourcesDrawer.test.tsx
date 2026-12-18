@@ -38,7 +38,7 @@ function mount(refs: unknown[], withTranscript = true) {
   const view = buildSynthesisView({
     synthesis: {
       topic_resolution: { restated_question: 'Q?', where_it_landed: 'Landed.', what_would_resolve_it: 'Data.' },
-      areas_of_agreement: [{ point: 'agree', povers: ['skeptic'] }],
+      areas_of_agreement: [{ point: 'agree', povers: ['safetyist', 'skeptic'] }],
       areas_of_disagreement: [{ point: 'A dispute?', type: 'EMPIRICAL', positions: [{ pover: 'safetyist', stance: 'Pause now.', entry_id: 'e1' }] }],
       preferences: [], cruxes: [], unresolved_questions: [],
     },
@@ -385,7 +385,7 @@ describe('the link at panel level (t/1210)', () => {
     const view = buildSynthesisView({
       synthesis: {
         topic_resolution: { restated_question: 'Q?', where_it_landed: 'Landed.', what_would_resolve_it: 'Data.' },
-        areas_of_agreement: [{ point: 'agree', povers: ['skeptic'] }],
+        areas_of_agreement: [{ point: 'agree', povers: ['safetyist', 'skeptic'] }],
         areas_of_disagreement: [{ point: 'A dispute?', type: 'EMPIRICAL', positions: [{ pover: 'safetyist', stance: 'Pause now.', entry_id: 'e1' }] }],
         preferences: [], cruxes: [], unresolved_questions: [],
       },

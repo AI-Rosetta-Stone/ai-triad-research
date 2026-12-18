@@ -412,7 +412,7 @@ function StatementCardHeader({
             data-an-id={anNodeId ?? undefined}
             title={[statementTitle(statementId, kindLabel(entry.type)), anNodeId && `argument node ${anLabel(anNodeId, entry.speaker)}`].filter(Boolean).join(' · ') || undefined}
           >
-            <span aria-hidden="true">· </span>{kindLabel(entry.type)}
+            <span className="debate-statement-kind-dot" aria-hidden="true">· </span>{kindLabel(entry.type)}
           </span>
         </>
       ));
@@ -1009,6 +1009,7 @@ export function ProbingCard({ entry, statementId }: { entry: TranscriptEntry; st
   const { askQuestion, debateGenerating } = useDebateStore(
     useShallow(s => ({ askQuestion: s.askQuestion, debateGenerating: s.debateGenerating }))
   );
+  const moderatorColor = entrySpeakerColor(entry);
   const questions = (entry.metadata?.probing_questions as { text: string; targets: string[]; threatens?: string; type?: string }[]) || [];
 
   const handleAsk = async (q: { text: string; targets: string[] }) => {
@@ -1026,7 +1027,8 @@ export function ProbingCard({ entry, statementId }: { entry: TranscriptEntry; st
     <div className="debate-statement debate-type-probing debate-speaker-system">
       <div className="debate-statement-header">
         <StatementLabel label={statementId} anchor={statementId ? `stmt-${statementId}` : undefined} />
-        <span className="debate-statement-speaker">{debateRoleLabel({ speaker: entry.speaker, type: entry.type })?.speaker ?? 'Moderator'}</span>
+        {/* t/2552 (Design t/2460): the Moderator label wears the moderator colour, as every other role label does (entrySpeakerColor). */}
+        <span className="debate-statement-speaker" style={moderatorColor ? { color: moderatorColor } : undefined}>{debateRoleLabel({ speaker: entry.speaker, type: entry.type })?.speaker ?? 'Moderator'}</span>
         <span className="debate-statement-type">probing questions</span>
       </div>
       <div className="debate-probing-questions">

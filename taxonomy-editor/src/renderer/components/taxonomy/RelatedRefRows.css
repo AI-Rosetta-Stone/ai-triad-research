@@ -1,0 +1,78 @@
+/* t/2476 (PI; Design t/2476#2): the Debate Refs and Conflicts rows in a node's Related tab. */
+.rrr-row {
+  margin: 2px 0;
+}
+
+.rrr-toggle {
+  align-items: baseline;
+  background: none;
+  border: none;
+  color: var(--accent-text, var(--focus-ring));
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  gap: 6px;
+  min-height: 24px;
+  padding: 2px 0;
+  text-align: left;
+}
+
+.rrr-title {
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+
+.rrr-toggle:focus-visible,
+.rrr-action:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.rrr-summary {
+  border-left: 2px solid var(--border-color);
+  margin: 2px 0 6px 6px;
+  padding: 2px 0 2px 10px;
+}
+
+.rrr-line {
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  margin: 0 0 4px;
+}
+
+.rrr-muted {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+
+.rrr-clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.rrr-action {
+  background: none;
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--text-sm);
+  padding: 4px 10px;
+}
+
+.rrr-unavailable {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.rrr-short-id {
+  font-family: monospace;
+}
+
+@media (max-width: 639px) {
+  .rrr-toggle { min-height: 44px; }
+  .rrr-action { min-height: 44px; width: 100%; }
+}

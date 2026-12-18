@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -38,13 +38,14 @@ vi.mock('../../hooks/useChatStore', () => ({
   },
 }));
 
+const mockTaxonomyState: { communityServerUrl: string } = { communityServerUrl: '' };
 vi.mock('../../hooks/useTaxonomyStore', () => ({
-  useTaxonomyStore: () => ({
+  useTaxonomyStore: Object.assign(() => ({
     accelerationist: { nodes: [] },
     safetyist: { nodes: [] },
     skeptic: { nodes: [] },
     situations: { nodes: [] },
-  }),
+  }), { getState: () => mockTaxonomyState }),
 }));
 
 vi.mock('../../hooks/useAuthStatus', () => ({
@@ -53,7 +54,9 @@ vi.mock('../../hooks/useAuthStatus', () => ({
 
 const mockExportChatToFile = vi.fn().mockResolvedValue({ cancelled: false, filePath: '/tmp/chat.md' });
 
+let mockIsElectron = false;
 vi.mock('@bridge', () => ({
+  isElectronMode: () => mockIsElectron,
   api: {
     submitToCommunity: vi.fn().mockResolvedValue(undefined),
     exportChatToFile: (...args: unknown[]) => mockExportChatToFile(...args),
@@ -350,8 +353,54 @@ describe('ChatWorkspace', () => {
       expect(mockExportChatToFile).toHaveBeenCalledWith(
         transcript,
         'markdown',
-        { title: 'AI Safety', mode: 'brainstorm', pov: 'accelerationist' },
+        { title: 'AI Safety', mode: 'brainstorm', pov: 'accelerationist', baseUrl: undefined },
       );
+    });
+
+    it('sends the communityServerUrl setting as baseUrl so desktop PDF references become links (t/2502)', async () => {
+      mockTaxonomyState.communityServerUrl = 'https://hosted.example';
+      try {
+        const transcript = [
+          { id: 'm1', speaker: 'accelerationist', content: 'Hello', taxonomy_refs: [], timestamp: '2026-01-01T00:00:00Z' },
+        ];
+        mockChatStoreState = { activeChat: makeChat({ transcript }) };
+        render(<ChatWorkspace />);
+        await userEvent.click(screen.getByRole('button', { name: 'Export chat' }));
+        await userEvent.click(screen.getByRole('menuitem', { name: 'PDF' }));
+        expect(mockExportChatToFile).toHaveBeenCalledWith(
+          transcript,
+          'pdf',
+          { title: 'AI Safety', mode: 'brainstorm', pov: 'accelerationist', baseUrl: 'https://hosted.example' },
+        );
+      } finally {
+        mockTaxonomyState.communityServerUrl = '';
+      }
+    });
+
+    describe('PDF print-dialog hint (t/2487)', () => {
+      const openMenu = async () => {
+        mockChatStoreState = { activeChat: makeChat({ transcript: [
+          { id: 'm1', speaker: 'accelerationist', content: 'Hello', taxonomy_refs: [], timestamp: '2026-01-01T00:00:00Z' },
+        ] }) };
+        render(<ChatWorkspace />);
+        await userEvent.click(screen.getByRole('button', { name: 'Export chat' }));
+      };
+      afterEach(() => { mockIsElectron = false; });
+
+      it('on web the help line shows, is not a menuitem, and the PDF item is described by it', async () => {
+        await openMenu();
+        const help = screen.getByText(/turn off Headers and footers in the print dialog/);
+        expect(screen.getAllByRole('menuitem')).toHaveLength(3);
+        expect(screen.getByRole('menuitem', { name: 'PDF' })).toHaveAttribute('aria-describedby', help.id);
+        expect(screen.getByRole('menuitem', { name: 'Markdown' })).not.toHaveAttribute('aria-describedby');
+      });
+
+      it('on desktop (which prints its own footer) there is no help line and no aria-describedby', async () => {
+        mockIsElectron = true;
+        await openMenu();
+        expect(screen.queryByText(/Headers and footers/)).toBeNull();
+        expect(screen.getByRole('menuitem', { name: 'PDF' })).not.toHaveAttribute('aria-describedby');
+      });
     });
 
     it('closes menu on Escape and returns focus to button', async () => {
@@ -435,5 +484,20 @@ describe('ChatWorkspace', () => {
       rerender(<ChatWorkspace />);
       expect(screen.getByRole('button', { name: 'Details' })).toHaveAttribute('aria-expanded', 'false');
     });
+  });
+});
+
+// t/2505 (Design): the phone export menu must not run off the screen. jsdom has no layout, so this pins the rule that moves it:
+// below 768px the menu is anchored to the Export button's LEFT edge (the button leads the header's action row) and capped to the viewport.
+describe('phone export menu anchoring (t/2505)', () => {
+  it('has a max-width 767px rule that left-anchors .chat-export-menu and caps its width', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const css = readFileSync(resolve(process.cwd(), 'src/renderer/components/chat/ChatWorkspace.css'), 'utf-8');
+    const phoneBlock = css.match(/@media \(max-width: 767px\) \{\s*\.chat-export-menu \{([^}]*)\}/);
+    expect(phoneBlock, 'a phone block for .chat-export-menu').not.toBeNull();
+    expect(phoneBlock![1]).toMatch(/left:\s*0/);
+    expect(phoneBlock![1]).toMatch(/right:\s*auto/);
+    expect(phoneBlock![1]).toMatch(/max-width:\s*calc\(100vw/);
   });
 });

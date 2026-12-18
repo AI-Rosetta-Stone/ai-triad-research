@@ -91,3 +91,17 @@
   font-size: var(--text-2xs);
   color: var(--text-muted);
 }
+
+/* t/2505 (rule from t/2503): at 639px and below the menu is a bottom sheet: full width, a bounded scrolling list, 44px rows, a dimmed backdrop a tap closes.
+   At 640px and above it stays a popover under the trigger, kept inside the viewport by the component. */
+.overflow-menu__backdrop { display: none; }
+@media (max-width: 639px) {
+  .overflow-menu__backdrop { display: block; position: fixed; inset: 0; z-index: 1040; background: rgba(0, 0, 0, 0.4); }
+  .overflow-menu__dropdown {
+    position: fixed; left: 0; right: 0; top: auto; bottom: 0; z-index: 1050; min-width: 0;
+    max-height: min(70dvh, calc(100dvh - 120px)); overflow-y: auto; overscroll-behavior: contain;
+    padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px));
+    border-radius: var(--radius-md) var(--radius-md) 0 0; border-left: 0; border-right: 0; border-bottom: 0;
+  }
+  .overflow-menu__item { min-height: 44px; font-size: var(--text-sm); }
+}

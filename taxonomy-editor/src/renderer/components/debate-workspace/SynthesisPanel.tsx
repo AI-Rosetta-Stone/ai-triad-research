@@ -17,10 +17,9 @@ import type { TranscriptEntry } from '@lib/debate/types';
 import { refsForStatement } from './synthesisSourceRefs';
 import { SynthesisSourcesDrawer } from './SynthesisSourcesDrawer';
 import { drewOnLinkText, drewOnLinkLabel } from './synthesisSourcesText';
-import { setTurnCollapsed } from './turnCollapse';
 import { scrollWithin } from '../../utils/scrollWithin';
 import { usePreferencesStore } from '../../store/preferencesStore';
-import { whenEntryMounted } from './viewSwitcher';
+import { revealInTranscript } from './revealInTranscript';
 import { PERSPECTIVE_ORDER, type PerspectiveCamp } from '@lib/electron-shared/perspectiveProfiles';
 import { PerspectiveChip } from './PerspectiveCard';
 import { DisputeSentence, SettleRowsContext } from './DisputeSentence';
@@ -29,6 +28,12 @@ import { useWhyGrounding, type WhyState } from './whyGrounding';
 import { strongerLine } from './disputeReasonText';
 import { DisputeExtras } from './DisputeExtras';
 import { countOccurrences } from './utils';
+import { CommonGroundMeta } from './CommonGroundMeta';
+import { ResearchPlanBlock } from './ResearchPlanBlock';
+import { CruxSourcesBlock, CruxSourcesToggle, useCruxSources } from './CruxSources';
+import { DisputeEntriesContext, disputeEntryIds } from './disputeEntries';
+import type { ResearchBriefResult } from '@lib/debate/researchBrief';
+import { commonGroundIntro, warnFewCampsOnce } from './commonGroundPoints';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { FindContext, type PanelFind } from './panelFindContext';
 import { rowClickToggles } from './rowToggle';
@@ -71,6 +76,9 @@ function DrewOnLink({ entryId, camp, statementLabel }: { entryId: string; camp: 
 
 /** The debate the panel belongs to, so Show in transcript can open a collapsed statement (t/848). */
 const DebateIdContext = createContext<string | null>(null);
+/** t/2442: the research plan of each crux by its number (C1...); a crux with no plan, or a note instead, has no Research plan button. */
+const NO_PLANS: ReadonlyMap<string, ResearchBriefResult> = new Map();
+const ResearchPlansContext = createContext<ReadonlyMap<string, ResearchBriefResult>>(NO_PLANS);
 
 function DebateThisQuestion({ text }: { text: string }) {
   const open = useContext(DebateTopicContext);
@@ -349,11 +357,11 @@ function OpenQuestions({ groups: allGroups }: { groups: SynthesisView['openQuest
 
 export type SectionKey = 'common-ground' | 'disputes' | 'strongest-arguments' | 'why' | 'cruxes' | 'open-questions' | 'next-moves';
 
-function SectionHead({ id, sectionKey, text, intro }: { id: string; sectionKey: SectionKey; text: string; intro: string }) {
+function SectionHead({ id, sectionKey, text, intro }: { id: string; sectionKey: SectionKey; text: string; intro: string | null }) {
   return (
     <>
       <h3 id={id} data-syn-heading={sectionKey} tabIndex={-1} className="syn-h">{text}</h3>
-      <p className="syn-intro">{intro}</p>
+      {intro && <p className="syn-intro">{intro}</p>}
     </>
   );
 }
@@ -415,17 +423,23 @@ function NextMoves({ moves, id }: { moves: SynthesisView['nextMoves']; id: strin
   );
 }
 
+/** t/2526: each point's text (find-highlighted as before) with its camps and flags under it; the intro comes from the same data. */
 function CommonGround({ agreements, id }: { agreements: SynthesisView['agreements']; id: string }) {
+  const points = agreements.points;
+  useEffect(() => { warnFewCampsOnce(points); }, [points]);
   return (
     <section aria-labelledby={id}>
-      <SectionHead id={id} sectionKey="common-ground" text="Common ground" intro="Points all camps accept." />
+      <SectionHead id={id} sectionKey="common-ground" text="Common ground" intro={commonGroundIntro(points)} />
       {agreements.items.length > 0 ? (
         <Capped
           items={agreements.items}
           listClass="syn-agree"
           showAll={n => `Show all ${n} points`}
           render={(t, i) => (
-            <li key={i} className="syn-agree-item"><Check size={16} aria-hidden="true" className="syn-check" /><span><Hl k={`ag${i}`} text={t} /></span></li>
+            <li key={i} className="syn-agree-item">
+              <Check size={16} aria-hidden="true" className="syn-check" />
+              <div className="syn-agree-body"><Hl k={`ag${i}`} text={t} />{points[i] && <CommonGroundMeta point={points[i]} campClass={campClass} />}</div>
+            </li>
           )}
         />
       ) : (
@@ -438,7 +452,29 @@ function CommonGround({ agreements, id }: { agreements: SynthesisView['agreement
 /** t/829 (spec §13.7), t/1366: one crux card. "If yes / If no" sit behind the label row ("C1 Empirical"), which is the expand
  *  control (caret, id, type, one 44px button); the question and "Debate this question" never move into the closed part. A card
  *  with neither line has a plain label row. A find match inside opens it. */
-function CruxCard({ crux, open, onToggle }: { crux: SynthesisView['cruxes'][number]; open: boolean; onToggle: () => void }) {
+/** The crux's buttons: Debate this question, and (t/2442) Research plan with its block under the row. Only an empirical crux with a plan has the second. */
+type CruxBlock = 'plan' | 'sources' | null;
+
+function CruxActions({ crux, block, onToggleBlock }: { crux: SynthesisView['cruxes'][number]; block: CruxBlock; onToggleBlock: (kind: 'plan' | 'sources') => void }) {
+  const planId = useId();
+  const sourcesId = useId();
+  const plan = useContext(ResearchPlansContext).get(crux.n);
+  const { sources, publicAudience } = useCruxSources(crux);
+  const text = plan?.kind === 'brief' ? plan.text : null;
+  return (
+    <>
+      <div className="syn-crux-actions">
+        <DebateThisQuestion text={crux.question} />
+        {text !== null && <button type="button" className="btn btn-ghost btn-xs syn-plan" aria-expanded={block === 'plan'} aria-controls={block === 'plan' ? planId : undefined} onClick={() => onToggleBlock('plan')}>Research plan</button>}
+        {sources.length > 0 && <CruxSourcesToggle count={sources.length} open={block === 'sources'} controls={sourcesId} onToggle={() => onToggleBlock('sources')} />}
+      </div>
+      {text !== null && block === 'plan' && <ResearchPlanBlock id={planId} text={text} />}
+      {sources.length > 0 && block === 'sources' && <CruxSourcesBlock id={sourcesId} sources={sources} publicAudience={publicAudience} />}
+    </>
+  );
+}
+
+function CruxCard({ crux, open, onToggle, block, onToggleBlock }: { crux: SynthesisView['cruxes'][number]; open: boolean; onToggle: () => void; block: CruxBlock; onToggleBlock: (kind: 'plan' | 'sources') => void }) {
   const findOpen = useFindOpen();
   const detailsId = useId();
   const hasDetails = !!(crux.ifYes || crux.ifNo);
@@ -462,7 +498,7 @@ function CruxCard({ crux, open, onToggle }: { crux: SynthesisView['cruxes'][numb
           {crux.ifNo && <p><strong>If no:</strong> <Hl k={`${crux.n}.no`} text={crux.ifNo} /></p>}
         </div>
       )}
-      <div className="syn-crux-actions"><DebateThisQuestion text={crux.question} /></div>
+      <CruxActions crux={crux} block={block} onToggleBlock={onToggleBlock} />
     </div>
   );
 }
@@ -471,6 +507,12 @@ function Cruxes({ cruxes: allCruxes, id }: { cruxes: SynthesisView['cruxes']; id
   const { filter, index } = useContext(DisputeFilterContext);
   const cruxes = filter ? allCruxes.filter(c => index.resolve(c) === filter) : allCruxes;
   const [openDetails, setOpenDetails] = useState<Set<string>>(new Set());
+  // t/2442, t/2334: at most one block (Research plan, or the cited sources) is open on a crux; opening one closes the other.
+  const [openBlocks, setOpenBlocks] = useState<Readonly<Record<string, 'plan' | 'sources'>>>({});
+  const toggleBlock = (n: string, kind: 'plan' | 'sources') => setOpenBlocks(prev => {
+    const { [n]: current, ...rest } = prev;
+    return current === kind ? rest : { ...rest, [n]: kind };
+  });
   const toggle = (n: string) => setOpenDetails(prev => {
     const next = new Set(prev);
     if (next.has(n)) next.delete(n); else next.add(n);
@@ -485,23 +527,11 @@ function Cruxes({ cruxes: allCruxes, id }: { cruxes: SynthesisView['cruxes']; id
         tag="div"
         listClass="syn-cruxes"
         showMore={n => `Show ${n} more cruxes`}
-        onShowFewer={() => setOpenDetails(new Set())}
-        render={c => <CruxCard key={c.n} crux={c} open={openDetails.has(c.n)} onToggle={() => toggle(c.n)} />}
+        onShowFewer={() => { setOpenDetails(new Set()); setOpenBlocks({}); }}
+        render={c => <CruxCard key={c.n} crux={c} open={openDetails.has(c.n)} onToggle={() => toggle(c.n)} block={openBlocks[c.n] ?? null} onToggleBlock={kind => toggleBlock(c.n, kind)} />}
       />
     </section>
   );
-}
-
-/** t/825 (spec §13.3): "Show in transcript" scrolls to the statement and flashes it. t/848 (§13.9): a statement
- *  collapsed under the t/783 rule is opened first (recorded as the user's own choice, like the caret). */
-function showInTranscript(entryId: string, debateId: string | null): void {
-  if (debateId) setTurnCollapsed(debateId, entryId, false);
-  // t/1789: the Report holds no cards, so this switches to the Transcript first and waits for the card (one frame at least, for an opened card to lay out).
-  whenEntryMounted(entryId, el => {
-    scrollWithin(el, { block: 'center' });
-    el.classList.add('syn-flash');
-    window.setTimeout(() => el.classList.remove('syn-flash'), 2000);
-  });
 }
 
 /** The muted "Show in transcript" link; its aria-label starts with the first words of the text it belongs to. */
@@ -510,7 +540,7 @@ function TranscriptLink({ entryId, text }: { entryId: string; text: string }) {
   return (
     <a href={`#debate-entry-${entryId}`} className="syn-arg-link"
       aria-label={`Show in transcript: ${text.split(/\s+/).slice(0, 6).join(' ')}`}
-      onClick={e => { e.preventDefault(); showInTranscript(entryId, debateId); }}>
+      onClick={e => { e.preventDefault(); revealInTranscript({ entryId, passage: text, debateId }); }}>
       Show in transcript
     </a>
   );
@@ -717,6 +747,8 @@ export interface SynthesisPanelViewProps {
   lead?: React.ReactNode;
   /** The Why state, when the caller already has it (the outline reads the same one); otherwise the panel reads it. */
   why?: WhyState;
+  /** t/2442: the research plan of each crux by its number; absent means no Research plan buttons. */
+  plans?: ReadonlyMap<string, ResearchBriefResult>;
 }
 
 /** t/1154: the panel's own state: the tab shown, the open dispute rows, and the jumps (skip links, D# links, find). */
@@ -779,7 +811,7 @@ function useDrewOn(transcript: readonly TranscriptEntry[] | undefined): { api: D
   return { api, drawer: refs ? <SynthesisSourcesDrawer key={refs.entryId} refs={refs} onClose={close} onCloseForProfile={closeForProfile} /> : null };
 }
 
-export function SynthesisPanelView({ view, debateId, transcript, find = null, onDebateTopic, notice, lead, why: whyIn }: SynthesisPanelViewProps) {
+export function SynthesisPanelView({ view, debateId, transcript, find = null, onDebateTopic, notice, lead, why: whyIn, plans }: SynthesisPanelViewProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const ids: Record<SectionKey, string> = {
     'common-ground': useId(), disputes: useId(), 'strongest-arguments': useId(), why: useId(), cruxes: useId(), 'open-questions': useId(), 'next-moves': useId(),
@@ -788,6 +820,7 @@ export function SynthesisPanelView({ view, debateId, transcript, find = null, on
   const why = whyIn ?? ownWhy;
   const { openDisputes, toggleDispute, setAllDisputes, disputeLinks, disputeFilter } = useSynthesisPanelState(view, find, rootRef);
   const drewOn = useDrewOn(transcript);
+  const disputeEntries = useMemo(() => disputeEntryIds(view.disputes), [view.disputes]);
   const hasBottomLine = !!(view.bottomLine.paragraph || view.strip || view.bottomLine.settle.length);
   return (
     <FindContext.Provider value={find}>
@@ -797,6 +830,8 @@ export function SynthesisPanelView({ view, debateId, transcript, find = null, on
      <DisputeFilterContext.Provider value={disputeFilter}>
      <DrewOnContext.Provider value={drewOn.api}>
      <WhyContext.Provider value={why}>
+     <DisputeEntriesContext.Provider value={disputeEntries}>
+     <ResearchPlansContext.Provider value={plans ?? NO_PLANS}>
      <SettleRowsContext.Provider value={view.bottomLine.settleByLayer}>
       <div className="syn-panel" ref={rootRef} data-testid="synthesis-v2">
         {notice}
@@ -809,6 +844,8 @@ export function SynthesisPanelView({ view, debateId, transcript, find = null, on
       </div>
       {drewOn.drawer}
      </SettleRowsContext.Provider>
+     </ResearchPlansContext.Provider>
+     </DisputeEntriesContext.Provider>
      </WhyContext.Provider>
      </DrewOnContext.Provider>
      </DisputeFilterContext.Provider>

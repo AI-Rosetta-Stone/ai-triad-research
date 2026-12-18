@@ -238,7 +238,7 @@ export interface ElectronAPI {
   exportChatToFile: (
     entries: { id: string; timestamp: string; speaker: string; content: string; taxonomy_refs: { node_id: string; label?: string; relevance: string }[] }[],
     format: 'markdown' | 'text' | 'pdf' | 'json',
-    options: { title: string; mode: 'brainstorm' | 'inform' | 'decide'; pov: 'accelerationist' | 'safetyist' | 'skeptic' },
+    options: { title: string; mode: 'brainstorm' | 'inform' | 'decide'; pov: 'accelerationist' | 'safetyist' | 'skeptic'; baseUrl?: string /* t/2487: http(s) origin the PDF's taxonomy refs link to; absent = plain text */ },
   ) => Promise<{ cancelled: boolean; filePath?: string }>;
 
   // Op-Ed Studio (t/2575, t/2576, t/2591) — declared t/3532; preload.cts implemented these

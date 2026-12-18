@@ -5,6 +5,8 @@
 // three camps, and absent for any other Taxonomy tab.
 
 import { describe, it, expect, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, render, screen, fireEvent } from '@testing-library/react';
 import { getPerspectiveProfile } from '@lib/electron-shared/perspectiveProfiles/index';
 import { PerspectiveProfileHost } from '../perspectiveProfile/PerspectiveProfileHost';
@@ -43,5 +45,18 @@ describe('PovAboutCard (t/1395)', () => {
     render(<><PovAboutCard pov="safetyist" /><PerspectiveProfileHost /></>);
     fireEvent.click(screen.getByRole('button', { name: 'Read the profile: Safetyist' }));
     expect(screen.getByRole('dialog', { name: 'Safetyist perspective profile' })).toBeTruthy();
+  });
+});
+
+// t/2533: the card sat flush against the list panel's right edge at phone widths (no side margin; the header and toolbar above it have 12px).
+// jsdom has no layout, so the rule itself is pinned; the measured result (390 and 500 wide, all three camps) is on the ticket.
+describe('PovAboutCard gutters (t/2533)', () => {
+  it('the card has a side margin of at least 12px, matching the list header and toolbar', () => {
+    const cardCss = readFileSync(join(import.meta.dirname, 'PovAboutCard.css'), 'utf8');
+    const rule = cardCss.match(/\.pov-about-card\s*\{([^}]*)\}/)![1];
+    const margin = rule.match(/margin:\s*([^;]+);/)![1].trim().split(/\s+/);          // top [right [bottom [left]]]
+    const [right, left] = [margin[1] ?? margin[0], margin[3] ?? margin[1] ?? margin[0]];
+    expect(parseFloat(right)).toBeGreaterThanOrEqual(12);
+    expect(parseFloat(left)).toBeGreaterThanOrEqual(12);
   });
 });

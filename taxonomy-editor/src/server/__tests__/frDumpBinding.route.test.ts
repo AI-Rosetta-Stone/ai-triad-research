@@ -16,6 +16,7 @@ vi.mock('../storage/fileIO.js', async (orig) => ({
   ...(await orig<typeof import('../storage/fileIO.js')>()),
   getUserContentBackend: () => ({
     readFile: async (p: string) => h.files.get(p.replace(/\\/g, '/')) ?? null,
+    readFileWithVersion: async (p: string) => { const c = h.files.get(p.replace(/\\/g, '/')); return c === undefined ? null : { content: c, version: `v${c.length}` }; }, // t/2319: the dump index is updated conditionally
     writeFile: async (p: string, c: string) => { h.files.set(p.replace(/\\/g, '/'), c); },
     deleteFile: async (p: string) => { h.files.delete(p.replace(/\\/g, '/')); },
   }),

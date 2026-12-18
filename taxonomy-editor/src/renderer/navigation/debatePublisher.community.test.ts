@@ -8,9 +8,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
 vi.mock('@bridge', () => ({ isElectronMode: () => false, api: {} }));
 const submitItem = vi.fn();
-vi.mock('../hooks/useCommunityStore', () => ({ useCommunityStore: { getState: () => ({ submitItem, approveSubmission: vi.fn() }) } }));
+const fetchDebates = vi.fn().mockResolvedValue(undefined);
+const loadSessions = vi.fn().mockResolvedValue(undefined);
+vi.mock('../hooks/useCommunityStore', () => ({ useCommunityStore: { getState: () => ({ submitItem, approveSubmission: vi.fn(), fetchDebates }) } }));
 let active: Record<string, unknown> | null = null;
-vi.mock('../hooks/useDebateStore', () => ({ useDebateStore: { getState: () => ({ activeDebate: active }) } }));
+vi.mock('../hooks/useDebateStore', () => ({ useDebateStore: { getState: () => ({ activeDebate: active, loadSessions }) } }));
 vi.mock('../hooks/useFeatureFlags', () => ({ useFeatureFlagStore: { getState: () => ({ flags: {} }) } }));
 vi.mock('../hooks/useTaxonomyStore', () => ({ useTaxonomyStore: { getState: () => ({ communityServerUrl: 'https://c' }) } }));
 vi.mock('../bridge/sessionAnonymity', () => ({ isSessionAnonymous: () => false }));
@@ -23,7 +25,7 @@ import type { PlaceInfo } from './types';
 
 const place: PlaceInfo = { tool: 'debate', placeKey: 'debate:d1', path: '/debate/d1', label: 'L', crumbs: [] };
 
-beforeEach(() => { submitItem.mockReset(); active = null; });
+beforeEach(() => { submitItem.mockReset(); fetchDebates.mockClear(); loadSessions.mockClear(); active = null; });
 
 describe('isCommunityDebate', () => {
   it('is true for a published community debate and for a copy of one, false for your own', () => {
@@ -52,6 +54,22 @@ describe('the location bar share action', () => {
       expect(shareActionFor(place, { desktop: false })).toEqual({ kind: 'address', label: 'Copy link' });
     }
   });
+  it('a refused re-share reloads the debate list and the community list so the stale Share goes away (t/2504)', async () => {
+    active = { id: 'd1' };
+    submitItem.mockRejectedValue(new Error('409 already-submitted'));
+    await expect(getPlacePublisher(place)!.publish()).rejects.toThrow(ALREADY_COMMUNITY_MESSAGE);
+    expect(loadSessions).toHaveBeenCalledTimes(1);
+    expect(fetchDebates).toHaveBeenCalledTimes(1);
+  });
+
+  it('any other failure does not reload the lists', async () => {
+    active = { id: 'd1' };
+    submitItem.mockRejectedValue(new Error('boom'));
+    await expect(getPlacePublisher(place)!.publish()).rejects.toThrow('boom');
+    expect(loadSessions).not.toHaveBeenCalled();
+    expect(fetchDebates).not.toHaveBeenCalled();
+  });
+
   it('a refused re-share shows the one sentence', async () => {
     active = { id: 'd1' };
     submitItem.mockRejectedValue(new Error("Error invoking remote method 'x': already_published"));

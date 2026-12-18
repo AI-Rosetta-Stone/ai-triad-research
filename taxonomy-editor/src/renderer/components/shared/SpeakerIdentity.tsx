@@ -62,7 +62,7 @@ const NON_POV_LABELS: Record<'system' | 'document' | 'moderator' | 'user', strin
   user: 'You',
 };
 
-const MODERATOR_COLOR = 'var(--color-moderator, #8b5cf6)';
+const MODERATOR_COLOR = 'var(--color-moderator, #7c3aed)';
 
 /**
  * Resolve any speaker reference — canonical id, display label, or persona alias,
