@@ -494,6 +494,77 @@ resource fallbackActive 'Microsoft.Insights/scheduledQueryRules@2023-03-15-previ
   }
 }
 
+// ── Topic availability: one rule for every non-default topic (D-161, t/2419, t/2178 criterion 5) ──
+// Source: the `Topic readiness` lines topicReadinessReporter.ts writes (#7856): component 'topic-readiness', event
+// topic_state (every 60 s and at boot, per non-default topic, per replica) plus the edge events topic_unready and
+// topic_recovered; fields topic, state (ready|failed|validating), reason (closed code), attempts, unreadySeconds
+// (only while not ready: seconds in the CURRENT outage, 0 during the 180 s boot grace). The rule never reads `detail`.
+// MATCH-TOKEN IS A CONTRACT: component 'topic-readiness' and the event/state/unreadySeconds names; the reporter's
+// own test pins them, since a renamed field would blind this rule without failing anything.
+// Two conditions, one rule, fires when any row comes back; rows are per APP (prod and staging page independently,
+// as the AADSTS rules do) and per TOPIC, never per line or per replica:
+//   A unready: a topic_state/topic_unready line with state != ready and unreadySeconds >= 300 in the last 10 minutes,
+//     from ANY replica (two replicas may disagree for a while; any one saying 'unready' for 5 minutes counts).
+//   B silent: a topic that reported topic_state in the last 24 h but not in the last 10 minutes, while the SAME app
+//     logged anything in the last 10 minutes (so a scaled-to-zero app, which logs nothing, does not fire). It sees a
+//     dead reporter; it is blind to a topic that never reported (the reporter logs once at boot for every topic).
+//     A topic REMOVED from the list keeps firing B for up to 24 h; that is expected and the runbook says so.
+// It never reads /readyz and a down topic never fails a deploy (t/2178 criterion 5). Cost: D-161 priced one rule at
+// $0.40/month (15-min evaluation) to $1.30 (5-min); 10 minutes is in between, and the billed amount is read back after
+// a week. With no non-default topic the query returns nothing.
+resource topicAvailability 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
+  name: 'alert-topic-availability'
+  location: location
+  tags: tags
+  properties: {
+    displayName: 'Topic Unavailable (a non-default topic not ready 5+ min, or its reporter silent 10+ min)'
+    description: 'A non-default topic reported not ready for 5 minutes or more (any replica), or stopped reporting for 10 minutes while its app is running. One rule for all topics (D-161). It does not affect the site readiness or a deploy.'
+    severity: 2
+    enabled: true
+    scopes: [ logAnalyticsWorkspaceId ]
+    evaluationFrequency: 'PT10M'
+    windowSize: 'P1D'
+    criteria: {
+      allOf: [
+        {
+          query: '''
+            let appsRunning = ContainerAppConsoleLogs_CL
+              | where TimeGenerated > ago(10m)
+              | summarize by ContainerAppName_s;
+            let lines = ContainerAppConsoleLogs_CL
+              | where TimeGenerated > ago(24h)
+              | where Log_s has "topic-readiness"
+              | extend j = parse_json(Log_s)
+              | where tostring(j.component) == "topic-readiness"
+              | project TimeGenerated, ContainerAppName_s,
+                  ev = tostring(j.event), topic = tostring(j.topic),
+                  st = tostring(j.state), unready = toint(j.unreadySeconds);
+            let unreadyTopics = lines
+              | where TimeGenerated > ago(10m)
+              | where ev in ("topic_state", "topic_unready") and st != "ready" and unready >= 300
+              | summarize by ContainerAppName_s, topic
+              | extend Condition = "unready";
+            let silentTopics = lines
+              | where ev == "topic_state"
+              | summarize LastReport = max(TimeGenerated) by ContainerAppName_s, topic
+              | where LastReport < ago(10m)
+              | join kind=inner appsRunning on ContainerAppName_s
+              | project ContainerAppName_s, topic
+              | extend Condition = "silent";
+            union unreadyTopics, silentTopics
+          '''
+          timeAggregation: 'Count'
+          operator: 'GreaterThan'
+          threshold: 0
+        }
+      ]
+    }
+    actions: {
+      actionGroups: [ restartAlertActionGroup.id ]
+    }
+  }
+}
+
 // ── Arm-2 Worker-Queue Saturation Alert (t/3372; trigger for the K=2/Dedicated migration, t/3211) ──
 // Fires on SUSTAINED novel-embed load-shed: the K-slot embedding pool rejected enqueues past its
 // dynamic MAX_QUEUE_DEPTH×liveSlotCount cap (16 at K=1). Sustained sheds = organic demand crossed the
