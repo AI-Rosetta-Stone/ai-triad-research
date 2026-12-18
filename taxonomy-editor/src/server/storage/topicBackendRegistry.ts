@@ -27,6 +27,8 @@ import { GitHubAPIBackend } from './githubAPIBackend.js';
 import type { GitHubAPIBackendConfig } from './githubBackendSupport.js';
 import { SessionBranchManager } from './sessionBranchManager.js';
 
+export const TOPIC_BACKEND_UNAVAILABLE_CODE = 'topic_backend_unavailable';
+
 /** How long a "no credentials" answer is remembered. Inside the 30-60 s Security asked for (t/2173#2). */
 export const NEGATIVE_TTL_MS = 45_000;
 
@@ -65,6 +67,16 @@ function missingCredentials(topicId: string): ActionableError {
     location: 'storage/topicBackendRegistry.ts',
     nextSteps: ['Check the topic entry has a valid repo and installationId, and that the installation can be minted a token (see the ERROR logged by getCredentialsFor).'],
     code: TOPIC_CREDENTIALS_MISSING_CODE,
+  });
+}
+
+function unavailable(topicId: string): ActionableError {
+  return new ActionableError({
+    goal: `Open the repository of topic '${topicId}'`,
+    problem: `the storage of topic '${topicId}' could not be started`,
+    location: 'storage/topicBackendRegistry.ts',
+    nextSteps: ['See the topic-backends error in the server log for the cause.'],
+    code: TOPIC_BACKEND_UNAVAILABLE_CODE,
   });
 }
 
@@ -115,10 +127,12 @@ export function createTopicBackendRegistry(opts: TopicBackendRegistryOptions): T
         return await entry;
       } catch (err) {
         built.delete(topic.id); // a failed build is retried after the negative window, never cached as a success
-        denied.set(topic.id, { until: now() + NEGATIVE_TTL_MS, error: err as Error });
+        // The caller (and so the client) gets a fixed error: a constructor's own message can carry a path or a setting. The original goes to the recorder below.
+        const outward = (err as { code?: string }).code === TOPIC_CREDENTIALS_MISSING_CODE ? (err as Error) : unavailable(topic.id);
+        denied.set(topic.id, { until: now() + NEGATIVE_TTL_MS, error: outward });
         getGlobalRecorder()?.record({ type: 'system.error', component: 'topic-backends', level: 'error', message: `topic backend for '${topic.id}' unavailable`, error: { name: (err as Error).name, message: (err as Error).message, stack: (err as Error).stack } });
         log.storage.warn({ topic: topic.id, code: (err as { code?: string }).code }, 'topic backend unavailable');
-        throw err;
+        throw outward;
       }
     },
     health(): Record<string, TopicBackendHealth> {

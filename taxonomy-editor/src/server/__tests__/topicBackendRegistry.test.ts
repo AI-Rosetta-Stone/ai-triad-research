@@ -101,14 +101,16 @@ describe('topicBackendRegistry (t/2173 PR6)', () => {
     let t = 5_000;
     const reg = createTopicBackendRegistry({
       topics, cacheRoot: path.join(root, 'cache'), now: () => t, credentialsFor: async (x) => ({ repo: x.repo as string, token: 'x', mode: 'app' as const }),
-      makeBackend: () => { builds++; throw new Error('boom'); },
+      makeBackend: () => { builds++; throw new Error('boom at C:\secret\path'); },
     });
-    await expect(reg.get('alpha')).rejects.toThrow('boom');
-    await expect(reg.get('alpha')).rejects.toThrow('boom');
+    await expect(reg.get('alpha')).rejects.toMatchObject({ code: 'topic_backend_unavailable' });
+    await expect(reg.get('alpha')).rejects.toMatchObject({ code: 'topic_backend_unavailable' });
     expect(builds).toBe(1);
+    const e = await reg.get('alpha').catch((x: Error) => x);
+    expect(JSON.stringify([(e as Error).message, (e as { problem?: string }).problem, (e as { nextSteps?: string[] }).nextSteps])).not.toMatch(/secret|boom/);
     expect(reg.health().alpha).toBe('unavailable');
     t += NEGATIVE_TTL_MS + 1;
-    await expect(reg.get('alpha')).rejects.toThrow('boom');
+    await expect(reg.get('alpha')).rejects.toMatchObject({ code: 'topic_backend_unavailable' });
     expect(builds).toBe(2);
   });
 });
