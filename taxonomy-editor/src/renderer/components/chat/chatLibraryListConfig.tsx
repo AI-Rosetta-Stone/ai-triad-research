@@ -139,6 +139,7 @@ export function buildChatLibraryListConfig(
 
     titleHeader: 'Title',
     titleSortable: true,
+    titleOneLine: true, // t/2534, t/2492#2: one line, so a short title arriving does not change the row height (same opt-in as Op-Eds, OpEdTab.tsx)
     // t/2534: the row shows the short title; until it lands (or on old rows) today's text, which the cell cuts to one line.
     // The full topic (`title`) is the cell tooltip. No badge for ai-drafted / fallback (Design, t/2492#2).
     getTitle: (row) => row.short_title || row.title,

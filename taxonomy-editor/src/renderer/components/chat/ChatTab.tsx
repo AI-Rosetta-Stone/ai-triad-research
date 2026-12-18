@@ -44,6 +44,21 @@ const MODE_LABELS: Record<ChatMode, string> = {
   decide: 'Decide',
 };
 
+// t/2534 (t/2492#2): the phone chat list (this file) and the desktop Chats list
+// (chatLibraryListConfig.tsx) show the AI short title, with the full topic as the cell tooltip.
+// A short title replaces the text in place; until it lands (or on an old record) the row shows
+// today's text. No badge for ai-drafted / fallback. These two helpers are the single place the
+// rule lives, so the two lists cannot drift.
+export function chatListTitle(row: { title: string; short_title?: string }): string {
+  return row.short_title || row.title;
+}
+
+/** The full topic as the tooltip, but only when the row's text is not already the full topic;
+ *  otherwise the caller's fallback hint (e.g. the My list's rename hint). */
+export function chatListTooltip(row: { title: string; short_title?: string }, fallback: string | undefined): string | undefined {
+  return row.short_title && row.short_title !== row.title ? row.title : fallback;
+}
+
 // t/4802 (Design): the hint's closing phrase differs by target, matching the ⧉ button's own label
 // (LocationBarHost.tsx) — "a separate window" in Electron, "a new tab" on web.
 const isElectron = import.meta.env.VITE_TARGET !== 'web';
@@ -236,9 +251,9 @@ function MyChatsList({
             <div
               className="chat-session-item-title"
               onDoubleClick={(e) => { e.stopPropagation(); setRenamingId(s.id); setRenameValue(s.title); }}
-              title="Double-click to rename"
+              title={chatListTooltip(s, 'Double-click to rename')}
             >
-              {s.title}
+              {chatListTitle(s)}
             </div>
           )}
           <div className="chat-session-item-meta">
@@ -310,7 +325,7 @@ function CommunityChatsList({
           className={`chat-session-item${selectedCommunityChat?.id === cc.id ? ' selected' : ''}`}
           onClick={() => setSelectedCommunityChat(cc)}
         >
-          <div className="chat-session-item-title">{cc.title}</div>
+          <div className="chat-session-item-title" title={chatListTooltip(cc, undefined)}>{chatListTitle(cc)}</div>
           <div className="chat-session-item-meta">
             {cc.mode && (
               <span className={`chat-mode-badge mode-${cc.mode}`}>

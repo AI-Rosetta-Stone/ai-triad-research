@@ -150,4 +150,8 @@ describe('Chat list short title (t/2534)', () => {
     expect(config.filter(rows, 'datacenter', 'my').map((r) => r.id)).toEqual(['a']);
     expect(config.filter(rows, 'approving', 'my').map((r) => r.id)).toEqual(['a']);
   });
+
+  it('opts into the one-line title clamp, so a short title arriving does not change the row height (t/2492#2)', () => {
+    expect(config.titleOneLine).toBe(true);
+  });
 });
