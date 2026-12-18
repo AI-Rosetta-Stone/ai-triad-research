@@ -168,6 +168,11 @@ export function classifyHintKey(hint: string): string {
   return 'other';
 }
 
+/** The abstract-claims warning, or none for an early round (t/2576). A function so validateDraftStage's complexity does not grow. */
+function abstractClaimsWarning(skip: boolean | undefined): string[] {
+  return skip ? [] : ['my_claims are all abstract — include a number, named entity, or timeline. Use the source evidence if provided.'];
+}
+
 /**
  * Validate the draft stage output. Checks statement content, moves, claims,
  * intervention compliance, and structural rules (Rules 1,2,6,8,9,10,11,12).
@@ -185,8 +190,8 @@ export function validateDraftStage(p: {
   speaker?: SpeakerId;
   /** Resolved soul for this speaker (t/3988). */
   soul: PovInfo;
-  /** Skip Rule 9 (claim specificity): the turn is in an early round (t/2576, TL ruling c). The caller decides; round still drives every other rule. */
-  skipClaimSpecificity?: boolean;
+  /** Leave out the abstract-claims WARNING (Rule 9) for an early round (t/2576, TL ruling c, narrowed). Empty claims stay an error. The caller decides; round still drives every rule. */
+  skipAbstractClaimsWarning?: boolean;
 }): StageValidationResult {
   const errors: string[] = [];
   const suppressed: string[] = [];
@@ -244,8 +249,8 @@ export function validateDraftStage(p: {
     }
   }
 
-  // Rule 9: claim specificity (not for an early round: a first or second turn has little to be specific about yet)
-  if (round >= 3 && !p.skipClaimSpecificity) {
+  // Rule 9: claim specificity (an early round does not get the abstract-claims warning; empty claims stay an error)
+  if (round >= 3) {
     const claims = meta.my_claims ?? [];
     const specific = claims.some(c =>
       /\d|[A-Z][a-z]+\s[A-Z][a-z]+|[A-Z]{2,}|within|by\s\d{4}|percent|%|per year|Act\b|Treaty\b|Directive\b|Section\s/.test(c.claim),
@@ -260,7 +265,7 @@ export function validateDraftStage(p: {
     } else if (!specific && round >= 4) {
       errors.push('my_claims are all abstract — each claim needs at least one of: a number/percentage, a named entity (institution, person, regulation), or a timeline/date. Use the source evidence provided — cite specific statistics and findings.');
     } else if (!specific) {
-      warnings.push('my_claims are all abstract — include a number, named entity, or timeline. Use the source evidence if provided.');
+      warnings.push(...abstractClaimsWarning(p.skipAbstractClaimsWarning));
     }
   }
 

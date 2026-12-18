@@ -18,7 +18,7 @@ import { classifyDraftHintFields, buildFieldFreezeBlock, mergeFrozenDraftFields,
 import type { DraftField } from './repair.js';
 import { buildRepairBlock, trySpecificityMicroFix, tryInterventionMicroFix, tryDirectiveMicroFix } from './microFix.js';
 import { extractDraftMeta } from './assemble.js';
-import { CLAIM_SPECIFICITY_EXEMPT_THROUGH_ROUND, DRAFT_VALIDATION_ROUND, type StageRun, type StageTemperatures } from './stage-context.js';
+import { ABSTRACT_CLAIMS_WARNING_EXEMPT_THROUGH_ROUND, DRAFT_VALIDATION_ROUND, type StageRun, type StageTemperatures } from './stage-context.js';
 
 /** What DRAFT reads besides the StageRun: the brief and plan JSON, the plan, the evidence and citation-bank blocks, the model and temperatures. */
 export interface DraftStageInputs {
@@ -287,7 +287,7 @@ function validateDraftAttempt(run: StageRun, draft: DraftWorkProduct): ReturnTyp
     meta,
     phase: stageInput.phase ?? 'argumentation',
     round: DRAFT_VALIDATION_ROUND,
-    skipClaimSpecificity: input.round !== undefined && input.round <= CLAIM_SPECIFICITY_EXEMPT_THROUGH_ROUND,
+    skipAbstractClaimsWarning: input.round !== undefined && input.round <= ABSTRACT_CLAIMS_WARNING_EXEMPT_THROUGH_ROUND,
     priorTurns: (input as Record<string, unknown>).priorTurns as import('../types.js').TranscriptEntry[] ?? [],
     audience: stageInput.audience,
     pendingIntervention: stageInput.pendingIntervention as import('../types.js').ModeratorIntervention | undefined,
