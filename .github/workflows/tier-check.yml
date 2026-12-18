@@ -570,7 +570,7 @@ jobs:
             // trusts): the TL's T2 approval is a reviewer-App review, not a PI comment alone.
             const REVIEWER_APP_LOGIN = 'ai-triad-reviewer-jpsnover[bot]';
             const rawReviews = await retry('pulls.listReviews', () => github.paginate(github.rest.pulls.listReviews, { owner, repo, pull_number: prNumber, per_page: 100 }));
-            const reviews = rawReviews.map((r) => ({ state: r.state, commitId: r.commit_id, login: r.user?.login, body: r.body }));
+            const reviews = rawReviews.map((r) => ({ state: r.state, submittedAt: r.submitted_at, login: r.user?.login, body: r.body, commitId: r.commit_id }));
             const commits = await retry('pulls.listCommits', () => github.paginate(github.rest.pulls.listCommits, { owner, repo, pull_number: prNumber, per_page: 100 }));
             const lastCommit = commits[commits.length - 1];
             const lastPushAt = lastCommit ? (lastCommit.commit.committer?.date || lastCommit.commit.author?.date) : pr.created_at;
@@ -602,6 +602,18 @@ jobs:
             // approval at the head; remove once one does. Never blocks: a label-API failure warns
             // and moves on (the advisory comment below still posts).
             try {
+              async function applyConsultHoldLabelAction(labelAction) {
+                if (labelAction.action === 'add') {
+                  // INCIDENT t/2629: suppress automatic adds until the reviewer-data mismatch is fully resolved.
+                  // merge-approval rule B remains the required gate for T1/T2 reviewer approvals.
+                  core.warning('tier-check: consult-hold add suppressed under INCIDENT t/2629; merge-approval rule B remains the blocking authority.');
+                } else if (labelAction.action === 'remove') {
+                  await retry('issues.removeLabel', () => github.rest.issues.removeLabel({ owner, repo, issue_number: prNumber, name: 'consult-hold' }));
+                  core.info('tier-check: removed the consult-hold label (' + labelAction.reason + ').');
+                } else {
+                  core.info('tier-check: consult-hold label untouched (' + labelAction.reason + ').');
+                }
+              }
               const labelAction = consultHoldLabelAction({
                 tier: result.tier,
                 forcedT2: result.forcedT2,
@@ -611,15 +623,7 @@ jobs:
                 reviewerAppLogin: REVIEWER_APP_LOGIN,
                 lastPushAt,
               });
-              if (labelAction.action === 'add') {
-                await retry('issues.addLabels', () => github.rest.issues.addLabels({ owner, repo, issue_number: prNumber, labels: ['consult-hold'] }));
-                core.info(`tier-check: added the consult-hold label (${labelAction.reason}).`);
-              } else if (labelAction.action === 'remove') {
-                await retry('issues.removeLabel', () => github.rest.issues.removeLabel({ owner, repo, issue_number: prNumber, name: 'consult-hold' }));
-                core.info(`tier-check: removed the consult-hold label (${labelAction.reason}).`);
-              } else {
-                core.info(`tier-check: consult-hold label untouched (${labelAction.reason}).`);
-              }
+              await applyConsultHoldLabelAction(labelAction);
             } catch (e) {
               core.warning(`tier-check: consult-hold label action failed (t/2578, non-blocking): ${e && e.message ? e.message : e}`);
             }
