@@ -40,8 +40,22 @@ describe('speakerLabel', () => {
     expect(speakerLabel('accelerationist')).toBe('Accelerationist');
   });
 
-  it("returns 'System' for 'system'", () => {
-    expect(speakerLabel('system')).toBe('System');
+  it("a 'system' speaker with no entry reads as the Moderator, never 'System' (t/2463)", () => {
+    expect(speakerLabel('system')).toBe('Moderator');
+    expect(speakerLabel('system')).not.toBe('System');
+  });
+
+  it("a debate-written entry says its own role when its type is passed (Design's table, t/2460#2)", () => {
+    expect(speakerLabel('system', 'statement')).toBe('Moderator');
+    expect(speakerLabel('system', 'synthesis')).toBe('Rapporteur');
+    expect(speakerLabel('system', 'concluding')).toBe('Rapporteur');
+    expect(speakerLabel('system', 'fact-check')).toBe('Fact-checker');
+    expect(speakerLabel('system', 'peer_review')).toBe('Debate note');
+    expect(speakerLabel('moderator', 'question')).toBe('Moderator');
+  });
+
+  it('a camp keeps its own label whatever the entry type is', () => {
+    expect(speakerLabel('safetyist', 'synthesis')).toBe('Safetyist');
   });
 
   it("returns 'Moderator' for 'moderator'", () => {

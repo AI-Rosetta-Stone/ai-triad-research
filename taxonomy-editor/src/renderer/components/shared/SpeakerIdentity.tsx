@@ -19,6 +19,7 @@
  * `@lib/debate/types`.
  */
 
+import { debateRoleLabel } from '@lib/debate/debateRoleLabel';
 import { POVER_INFO } from '../../types/debate';
 import type { SpeakerId } from '../../types/debate';
 import { CampGlyph, povToCamp } from './CampGlyph';
@@ -61,7 +62,7 @@ const NON_POV_LABELS: Record<'system' | 'document' | 'moderator' | 'user', strin
   user: 'You',
 };
 
-const MODERATOR_COLOR = 'var(--color-moderator, #8b5cf6)';
+const MODERATOR_COLOR = 'var(--color-moderator, #7c3aed)';
 
 /**
  * Resolve any speaker reference — canonical id, display label, or persona alias,
@@ -87,6 +88,18 @@ export function resolveSpeaker(nameOrId: string): ResolvedSpeaker {
   }
 
   return { id, label: nameOrId.charAt(0).toUpperCase() + nameOrId.slice(1) };
+}
+
+/**
+ * t/2462 (PI UX t/2459): the speaker of a TRANSCRIPT ENTRY. An entry no camp and no person wrote (speaker `system` or `moderator`) says the debate role it plays
+ * (Moderator, Rapporteur, Fact-checker, Debate note: `debateRoleLabel`, Design's table) with Design's colour, never "System". A camp's or the user's entry resolves as
+ * `resolveSpeaker` does. `resolveSpeaker` alone is for a speaker with no entry (a "…is responding" line, a chip), which keeps its label.
+ */
+export function resolveEntrySpeaker(entry: { speaker: string; type: string }): ResolvedSpeaker {
+  const role = debateRoleLabel(entry);
+  if (!role) return resolveSpeaker(entry.speaker);
+  const color = role.colourToken === '--color-moderator' ? MODERATOR_COLOR : `var(${role.colourToken})`;
+  return { id: entry.speaker.trim().toLowerCase() as AnySpeaker, label: role.speaker, color };
 }
 
 /**

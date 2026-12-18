@@ -450,6 +450,14 @@ export class GitHubAPIBackend implements StorageBackend {
       // t/4258/t/4281: AGENTS.md mandates a console WARN on every fallback path;
       // recordEvent() alone never reached one. Also feeds alert-fallback-active.
       log.github.warn({}, 'storage.fallback: no GitHub credentials available — running in fallback mode');
+      // t/2551: a start with no credentials (a failed token mint is absorbed into "none", githubAppAuth.ts) is a KNOWN load failure, not a terminal state. It used to return here: no
+      // load, no polling, no poll lease and a status stuck on 'loading', so the replica never recovered once GitHub was back. Now it is failed/known and polling starts, so pollTick's
+      // attemptLoadRecovery (t/482) re-mints and runs the same full load a clean start runs, every poll interval, and the lease loop starts with it.
+      this._dataLoadStatus = 'failed';
+      this._dataLoadFailure = 'known';
+      this._dataLoadFailedAt = Date.now();
+      this._dataLoadError = 'No GitHub credentials available at start (token mint failed or none configured) — will retry on the next poll';
+      this.startPolling();
       return;
     }
 

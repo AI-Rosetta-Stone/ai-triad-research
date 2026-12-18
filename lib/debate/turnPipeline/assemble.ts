@@ -7,6 +7,7 @@ import { validateDraftStage } from '../turnValidator.js';
 import { wordOverlap, sanitizeTurnSymbols } from '../helpers.js';
 import type { PoverResponseMeta, MoveAnnotation } from '../helpers.js';
 import { sanitizeNodeIds } from '../nodeIdUtils.js';
+import { relationsWithOneWarn } from '../moveRelations.js';
 import { normalizeDisagreementType } from './types.js';
 
 /** Extract PoverResponseMeta-compatible object from DraftWorkProduct for validation. */
@@ -126,6 +127,8 @@ function extractFallbackClaims(
 export function assemblePipelineResult(
   result: TurnPipelineResult,
   validNodeIds?: Set<string>,
+  /** t/2342: the argument-network node ids a move's target may name; without them no relation that points at a prior point is kept. */
+  validRefIds?: ReadonlySet<string>,
 ): { statement: string; taxonomyRefs: TaxonomyRef[]; meta: PoverResponseMeta } {
   // Moves come from the plan (source of truth), not from draft/cite LLM output.
   // The plan's planned_moves are already validated against the canonical move list.
@@ -179,6 +182,7 @@ export function assemblePipelineResult(
     taxonomyRefs,
     meta: {
       move_types: moveAnnotations.length > 0 ? moveAnnotations : undefined,
+      relations: relationsWithOneWarn(moveAnnotations, validRefIds),
       disagreement_type: normalizeDisagreementType(result.draft.disagreement_type),
       key_assumptions: result.draft.key_assumptions?.length ? result.draft.key_assumptions : undefined,
       my_claims: groundedClaims?.length ? groundedClaims : undefined,

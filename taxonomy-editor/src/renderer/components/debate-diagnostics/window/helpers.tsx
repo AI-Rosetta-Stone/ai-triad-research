@@ -4,15 +4,17 @@
 import { useState, useEffect, useCallback, useContext, createContext, type RefObject } from 'react';
 import { api } from '@bridge';
 import { POVER_INFO } from '../../../types/debate';
+import { roleSpeakerLabel } from '../speakerRoleLabel';
 import { AIF_TOOLTIPS } from './shared/constants';
 
 export const DiagSearchContext = createContext('');
 
-export function speakerLabel(speaker: string): string {
+/** `entryType` (the entry's type) picks a debate-written entry's role; without it a 'system' or 'moderator' speaker reads as the Moderator (t/2463). */
+export function speakerLabel(speaker: string, entryType?: string): string {
   const info = Object.values(POVER_INFO).find(p => p.pov === speaker);
   if (info) return info.label;
-  if (speaker === 'system') return 'System';
-  if (speaker === 'moderator') return 'Moderator';
+  const role = roleSpeakerLabel(speaker, entryType);
+  if (role) return role;
   if (speaker === 'user') return 'User';
   return speaker;
 }

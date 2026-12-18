@@ -13,6 +13,7 @@ import { fileURLToPath } from 'url';
 import { log } from './logger.js';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import { ActionableError } from '../../../lib/debate/errors.js';
+import { containedSubPath } from './storage/containedSubPath.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -120,9 +121,16 @@ export function getDataRoot(): string {
     : path.resolve(PROJECT_ROOT, config.data_root);
 }
 
+/** t/2553: a sub path resolves INSIDE its root (storage/containedSubPath.ts), or throws PATH_NOT_CONTAINED (400). The ROOT itself ('' , '.', 'a/..') stays valid, as callers
+ *  list or validate the root; an absolute path outside the root, a drive or UNC path, a NUL byte and a `..` escape are refused. */
+function resolveUnderRoot(root: string, subPath: string): string {
+  // The root itself, spelled relative ('', '.', 'a/..') or as the absolute root path, is what these functions have always returned for it.
+  if (typeof subPath === 'string' && !subPath.includes('\u0000') && path.resolve(root, subPath) === path.resolve(root)) return path.resolve(root);
+  return containedSubPath(root, subPath);
+}
+
 export function resolveDataPath(subPath: string): string {
-  const dataRoot = getDataRoot();
-  return path.isAbsolute(subPath) ? subPath : path.resolve(dataRoot, subPath);
+  return resolveUnderRoot(getDataRoot(), subPath);
 }
 
 /**
@@ -147,8 +155,7 @@ export function getStateRoot(): string {
 
 /** `resolveDataPath` for the writable state root (t/2643). Use for class-A WRITE paths. */
 export function resolveStatePath(subPath: string): string {
-  const stateRoot = getStateRoot();
-  return path.isAbsolute(subPath) ? subPath : path.resolve(stateRoot, subPath);
+  return resolveUnderRoot(getStateRoot(), subPath);
 }
 
 /**

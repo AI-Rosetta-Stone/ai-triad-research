@@ -295,11 +295,7 @@ export function InquiryTab() {
     secondaryLine: (row, variant) => {
       if (variant !== 'community') return null;
       const entry = row as InquiryCommunityLibRow;
-      const parts: string[] = [];
-      if (entry.verdict_count > 0) parts.push(`${entry.verdict_count} verdicts`);
-      const author = inquiryCommunityAuthor(entry);
-      if (author) parts.push(`by ${author}`);
-      return parts.length > 0 ? parts.join(' · ') : null;
+      return entry.verdict_count > 0 ? `${entry.verdict_count} verdicts` : null; // t/2520 (PI): no 'by <contributor>'
     },
     searchPlaceholderMy: 'Search my questions…',
     searchPlaceholderCommunity: 'Search questions from the community…',

@@ -1,0 +1,19 @@
+/* t/2384 item 3 (docs/ux/debate-evidence-line.md §2): the one-liner, authors and date of a source, the skeleton and the failure line. */
+.scd-one-liner {
+  flex-basis: 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden;
+  font-size: var(--text-xs); color: var(--text-secondary); line-height: 1.45; overflow-wrap: anywhere;
+}
+/* In the opened card the one-liner is whole: the 3/4-line clamp is for panel rows only. */
+.scd-one-liner--card { flex-basis: auto; max-width: 100%; display: block; -webkit-line-clamp: unset; line-clamp: unset; overflow: visible; }
+.scd-facts { font-size: var(--text-xs); color: var(--text-secondary); overflow-wrap: anywhere; }
+.scd-skeleton { flex-basis: 100%; display: block; height: 1em; max-width: 24rem; border-radius: var(--radius-sm, 4px); background: var(--bg-tertiary); }
+.scd-failed { flex-basis: 100%; display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); font-size: var(--text-xs); color: var(--text-secondary); }
+.scd-retry { font: inherit; font-size: var(--text-xs); min-height: 24px; padding: 0 var(--sp-2); cursor: pointer; }
+@media (max-width: 639px) {
+  .scd-one-liner:not(.scd-one-liner--card) { -webkit-line-clamp: 4; line-clamp: 4; }
+  .scd-retry { min-height: 44px; min-width: 44px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .scd-skeleton { animation: scd-pulse 1.4s ease-in-out infinite; }
+}
+@keyframes scd-pulse { 50% { opacity: 0.55; } }

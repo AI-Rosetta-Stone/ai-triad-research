@@ -3,6 +3,7 @@
 
 import { useState, useMemo, useEffect, useRef, useLayoutEffect } from 'react';
 import type { TextareaHTMLAttributes, Dispatch, SetStateAction, ReactNode } from 'react';
+import { User } from 'lucide-react'; // t/2498: the icon set's user glyph (currentColor) replaces the emoji
 import { useFocusTrap, useMediaQuery } from './NewDebateDialog.hooks';
 import { useDebateStore } from '../../hooks/useDebateStore';
 import { useShallow } from 'zustand/react/shallow';
@@ -196,6 +197,7 @@ function AutoGrowTextarea({
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
+    el.style.resize = 'none'; // t/2495: it sizes itself (up to maxHeight, then scrolls); a manual grip would fight that
     el.style.height = 'auto';
     el.style.height = `${Math.min(el.scrollHeight, maxHeight)}px`;
     el.style.overflowY = el.scrollHeight > maxHeight ? 'auto' : 'hidden';
@@ -503,7 +505,7 @@ function VoicesAudienceSection({ isSocratic, localSelected, setLocalSelected, to
         })}
         <label className="ndd-settings-debater-row">
           <input type="checkbox" checked={localUserIsPover} disabled={isSocratic} onChange={() => setLocalUserIsPover(v => !v)} />
-          <span className="ndd-debater-chip ndd-debater-chip--user">👤 You</span>
+          <span className="ndd-debater-chip ndd-debater-chip--user"><span className="ndd-debater-chip-icon" aria-hidden="true"><User size={12} /></span>You</span>
           <span className="ndd-step-help" style={{ margin: 0 }}>Argue a position yourself</span>
         </label>
       </div>
@@ -930,7 +932,7 @@ function DebateBodyContent({ anonDebatesOff, topic, setTopic, activeAdder, setAc
               </span>
             );
           })}
-          {userIsPover && <span className="ndd-debater-chip ndd-debater-chip--user" role="listitem">👤 You</span>}
+          {userIsPover && <span className="ndd-debater-chip ndd-debater-chip--user" role="listitem"><span className="ndd-debater-chip-icon" aria-hidden="true"><User size={12} /></span>You</span>}
         </div>
         <button type="button" className="ndd-change-voices-btn" onClick={() => openSettings('voices')}>Change voices</button>
       </div>

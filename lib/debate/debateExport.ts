@@ -7,6 +7,8 @@
  */
 
 import { orderSynthesisLists } from './synthesisOrder.js';
+import { stripRestorePoint } from './restorePoint.js';
+import { debateRoleLabel } from './debateRoleLabel.js';
 import { cleanLegacySynthesis } from './synthesisReaderText.js';
 import { synthesisBrief, hasStructuredSynthesis } from './synthesisBrief.js';
 import { factCheckExportLines } from './factCheckExport.js';
@@ -30,6 +32,8 @@ interface TranscriptEntry {
 }
 
 export interface ExportableDebateSession {
+  /** A snapshot of the debate before the first delete (t/2471). May be on a session passed in; every export strips it and prints none of it. */
+  restore_point?: unknown;
   id: string;
   title: string;
   created_at: string;
@@ -73,7 +77,6 @@ const SPEAKER_LABELS: Record<string, string> = {
   safetyist: 'Safetyist',
   skeptic: 'Skeptic',
   user: 'User',
-  system: 'System',
 };
 
 function speakerName(speaker: string): string {
@@ -115,6 +118,13 @@ function markdownEntryBody(entry: TranscriptEntry, session: ExportableDebateSess
   return [`**${speakerName(entry.speaker)}:**`, '', entry.content];
 }
 
+/** The `[Speaker — Kind]` heading of a text-export entry: a debate role (t/2461, never 'System') for an entry no camp and no person wrote, else the speaker and the type's label. */
+function entryHeading(entry: TranscriptEntry): string {
+  const role = debateRoleLabel(entry);
+  if (!role) return `${speakerName(entry.speaker)} — ${entryTypeLabel(entry.type)}`;
+  return role.kind ? `${role.speaker} — ${role.kind}` : role.speaker;
+}
+
 function entryTypeLabel(type: string): string {
   const map: Record<string, string> = {
     opening: 'Opening Statement',
@@ -126,7 +136,6 @@ function entryTypeLabel(type: string): string {
     concluding: 'Synthesis',
     probing: 'Probing Questions',
     'fact-check': 'Fact Check',
-    system: 'System',
   };
   return map[type] || type;
 }
@@ -135,7 +144,8 @@ function entryTypeLabel(type: string): string {
 // Plain Text
 // ═══════════════════════════════════════════════════════════════════════════════
 
-export function debateToText(session: ExportableDebateSession, options?: DebateExportOptions): string {
+export function debateToText(input: ExportableDebateSession, options?: DebateExportOptions): string {
+  const session = stripRestorePoint(input);
   const opts = resolveOptions(options);
   const lines: string[] = [];
   const sep = '='.repeat(72);
@@ -156,7 +166,7 @@ export function debateToText(session: ExportableDebateSession, options?: DebateE
 
   for (const entry of session.transcript) {
     lines.push('');
-    lines.push(`[${speakerName(entry.speaker)} — ${entryTypeLabel(entry.type)}]`);
+    lines.push(`[${entryHeading(entry)}]`);
     lines.push('');
     lines.push(...textEntryBody(entry, session));
 
@@ -221,7 +231,8 @@ export function debateToText(session: ExportableDebateSession, options?: DebateE
 // Markdown
 // ═══════════════════════════════════════════════════════════════════════════════
 
-export function debateToMarkdown(session: ExportableDebateSession, options?: DebateExportOptions): string {
+export function debateToMarkdown(input: ExportableDebateSession, options?: DebateExportOptions): string {
+  const session = stripRestorePoint(input);
   const opts = resolveOptions(options);
   const lines: string[] = [];
 
@@ -431,7 +442,7 @@ export async function debateToPackage(
   const slug = debateExportFilename(session.title, '').replace(/\.$/, '');
 
   // JSON — full session data
-  zip.file(`${slug}.json`, JSON.stringify(session, null, 2) + '\n');
+  zip.file(`${slug}.json`, JSON.stringify(stripRestorePoint(session), null, 2) + '\n'); // t/2471: the restore point carries deleted text and never leaves in an export
 
   // Markdown
   zip.file(`${slug}.md`, debateToMarkdown(session, options));

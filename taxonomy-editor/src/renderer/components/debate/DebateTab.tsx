@@ -48,7 +48,8 @@ import { loadDocument } from '../../utils/loadDocument';
 import { HomeExampleBar } from './HomeExampleBar';
 import './DebateTab.css';
 import { absolutePageAddress } from '../../lib/siteAddress';
-
+import { stripRestorePoint } from '@lib/debate/restorePoint'; // t/2473
+import { isCommunityDebate, isAlreadyCommunityError, ALREADY_COMMUNITY_MESSAGE } from '../../lib/isCommunityDebate'; // t/2467
 /** t/4563 starter-chip prefill; t/831 adds the source debate's audience for 'Debate this question'. */
 type DebatePrefill = { topic: string; povers?: readonly SpeakerId[]; audience?: DebateAudience; sourceType?: 'document' | 'url' };
 
@@ -133,7 +134,7 @@ const POVER_LABELS: Record<string, { label: string; color: string }> = {
   accelerationist: { label: POVER_INFO.accelerationist.label, color: POVER_INFO.accelerationist.color },
   safetyist: { label: POVER_INFO.safetyist.label, color: POVER_INFO.safetyist.color },
   skeptic: { label: POVER_INFO.skeptic.label, color: POVER_INFO.skeptic.color },
-  user: { label: 'You', color: 'var(--text-muted)' },
+  user: { label: 'You', color: 'var(--color-user)' }, // t/2498: the one 'You' colour
 };
 
 function formatDateLong(iso: string): string {
@@ -410,7 +411,7 @@ export function DebateTab() {
   // Per-row share (My tab) — loads full session, then submits to community.
   const handleRowShare = useCallback(async (session: SessionRowData): Promise<void> => {
     const full = await api.loadDebateSession(session.id);
-    await api.submitToCommunity('debate', full);
+    await api.submitToCommunity('debate', stripRestorePoint(full as object)); // t/2473
   }, []);
 
   // Per-row export for community debates.
@@ -960,7 +961,7 @@ function DebateDetailSummary({
   const handleShare = useCallback(async () => {
     try {
       setShareStatus('Submitting...');
-      const { submissionId } = await api.submitToCommunity('debate', debate);
+      const { submissionId } = await api.submitToCommunity('debate', stripRestorePoint(debate)); // t/2473
       setShareStatus(`Shared! (${submissionId.slice(0, 8)})`);
       setTimeout(() => setShareStatus(null), 4000);
     } catch (err: unknown) {
@@ -971,7 +972,7 @@ function DebateDetailSummary({
         message: 'Failed to share debate to community',
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = isAlreadyCommunityError(err) ? ALREADY_COMMUNITY_MESSAGE : err instanceof Error ? err.message : String(err);
       setShareStatus(`Failed: ${msg}`);
       setTimeout(() => setShareStatus(null), 4000);
     }
@@ -1011,9 +1012,11 @@ function DebateDetailSummary({
             Calibration
           </button>
         )}
-        <button className="btn" onClick={handleShare} disabled={!!shareStatus}>
-          {shareStatus || 'Share to Community'}
-        </button>
+        {!isCommunityDebate(debate) && (
+          <button className="btn" onClick={handleShare} disabled={!!shareStatus}>
+            {shareStatus || 'Share to Community'}
+          </button>
+        )}
         {exportStatus && <span className="debate-detail-export-status">{exportStatus}</span>}
       </div>
 

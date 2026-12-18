@@ -9,7 +9,7 @@ import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
 const openExternal = vi.hoisted(() => vi.fn());
-vi.mock('@bridge', () => ({ api: { openExternal } }));
+vi.mock('@bridge', () => ({ api: { openExternal, getSourceCard: vi.fn(() => Promise.resolve({ available: false })) } }));
 vi.mock('../../hooks/useDebateStore', () => ({ useDebateStore: () => undefined }));
 
 import { SourceTitleButton, isSourceHref } from './SourceTitleButton';

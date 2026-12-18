@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { allCampNodes } from '../campAccessors.js';
 import type { DebateEngineInternals } from './internals.js';
 import { PROCESS_REWARD_SIGNAL_HISTORY_DEPTH } from '../debateConfig.js';
 import { type ArgumentNetworkEdge, type SignalContext } from '../types.js';
@@ -25,11 +26,7 @@ export function _rescoreSituations(engine: DebateEngineInternals): void {
   );
 
   const nodeCategoryLookup = new Map<string, Category>();
-  for (const pov of ['accelerationist', 'safetyist', 'skeptic'] as const) {
-    for (const node of engine.taxonomy[pov].nodes) {
-      nodeCategoryLookup.set(node.id, node.category);
-    }
-  }
+  for (const node of allCampNodes(engine.taxonomy)) nodeCategoryLookup.set(node.id, node.category);
 
   const rescoreResult = reScoreSituationsForCruxesDetailed({
     situationNodes: sitNodes,

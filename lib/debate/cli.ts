@@ -31,7 +31,7 @@ import { recordLockHolder } from './lockHolder.js';
 import { tryWarmup as onnxTryWarmup } from '../embeddings/onnxEmbedding.js';
 import { preflightProvider } from './goldenPreflight.js';
 import { computeQualityScore } from './qualityScore.js';
-import { campEntries } from './campAccessors.js';
+import { harvestNodeIndex, linkedNodeDescriptions, loadedSummary } from './campSummaries.js';
 
 // ── CLI Config schema ────────────────────────────────────
 
@@ -93,6 +93,10 @@ interface CLIConfig {
   evidenceBudget?: { facts: number; keyPoints: number };
   /** t/2331/t/2330: how many of the facts offered may be filed against the opponent's node (default 1; 0 = off). */
   contradictFacts?: number;
+  /** t/2342: lead-in sentence on a statement that uses an earlier point (adopt/refine/dispute). Off by default. */
+  statementLeadIn?: boolean;
+  /** t/2344: list the terms already defined in this debate in each draft prompt (define each term once). Off by default. */
+  defineOnce?: boolean;
   /**
    * Per-seat POV-tag assignment for the tag pilot (t/3963).
    * Keys are speaker ids (accelerationist / safetyist / skeptic).
@@ -303,7 +307,7 @@ async function main(): Promise<void> {
   // Load taxonomy
   log('Loading taxonomy...');
   const taxonomy = loadTaxonomy(repoRoot);
-  log(`Loaded: ${campEntries(taxonomy).map(c => `${c.nodes.length} ${c.key}`).join(', ')}, ${taxonomy.situations.nodes.length} sit nodes`);
+  log(loadedSummary(taxonomy));
 
   // Load vocabulary for standardized term enforcement
   const vocab = loadVocabulary(repoRoot);
@@ -349,13 +353,7 @@ async function main(): Promise<void> {
       .map(c => `${c.claim_label}: ${c.description}`)
       .slice(0, 5);
 
-    const linkedNodeDescriptions: string[] = [];
-    for (const linkedId of (sitNode.linked_nodes ?? []).slice(0, 10)) {
-      for (const pov of POV_KEYS) {
-        const node = taxonomy[pov].nodes.find(n => n.id === linkedId);
-        if (node) linkedNodeDescriptions.push(`[${node.id}] ${node.label}: ${node.description.slice(0, 150)}`);
-      }
-    }
+    const linkedDescriptions = linkedNodeDescriptions(taxonomy, (sitNode.linked_nodes ?? []).slice(0, 10));
 
     sourceContent = formatSituationDebateContext({
       id: sitNode.id,
@@ -365,7 +363,7 @@ async function main(): Promise<void> {
       assumes: sitNode.graph_attributes?.assumes,
       steelmanVulnerability: typeof sitNode.graph_attributes?.steelman_vulnerability === 'string'
         ? sitNode.graph_attributes.steelman_vulnerability : undefined,
-      linkedNodeDescriptions,
+      linkedNodeDescriptions: linkedDescriptions,
       conflictSummaries,
     });
 
@@ -525,6 +523,8 @@ async function main(): Promise<void> {
     differenceCheck: config.differenceCheck,
     evidenceBudget: config.evidenceBudget,
     contradictFacts: config.contradictFacts,
+    statementLeadIn: config.statementLeadIn,
+    defineOnce: config.defineOnce,
     seat_tags: resolvedSeatTags,
   };
 
@@ -693,12 +693,7 @@ async function main(): Promise<void> {
   writeOutput(diagPath, JSON.stringify(buildDiagnosticsOutput(session), null, 2), 'diagnostics');
 
   // Write harvest
-  const allNodeIds = new Set<string>();
-  const nodeLabels = new Map<string, string>();
-  for (const pov of POV_KEYS) {
-    for (const n of taxonomy[pov].nodes) { allNodeIds.add(n.id); nodeLabels.set(n.id, n.label); }
-  }
-  for (const n of taxonomy.situations.nodes) { allNodeIds.add(n.id); nodeLabels.set(n.id, n.label); }
+  const { allNodeIds, nodeLabels } = harvestNodeIndex(taxonomy);
   const getNodeLabel = (id: string) => nodeLabels.get(id) ?? null;
 
   const harvestPath = path.join(outputDir, `${slug}-harvest.json`);

@@ -1,4 +1,6 @@
 import { useState, useMemo, useCallback } from 'react';
+import { useActiveTabInView } from './useActiveTabInView';
+import { ConflictRefRows, DebateRefRows } from './RelatedRefRows'; // t/2476
 import { POV_META, povKeyFromNodeId, type PovMetaKey } from '@lib/electron-shared/povMeta';
 import { POV_KEYS } from '@lib/debate/types';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
@@ -156,8 +158,9 @@ function NodeTabBar({ tab, setTab, hasRelated, hasAttributes, isSituation, hasAc
   hasSafInterp: boolean;
   hasSkpInterp: boolean;
 }) {
+  const rowRef = useActiveTabInView<HTMLDivElement>(tab); // t/2506
   return (
-    <div className="node-detail-tabs">
+    <div ref={rowRef} className="node-detail-tabs">
       <button
         className={`node-detail-tab ${tab === 'content' ? 'node-detail-tab-active' : ''}`}
         onClick={() => setTab('content')}
@@ -166,7 +169,7 @@ function NodeTabBar({ tab, setTab, hasRelated, hasAttributes, isSituation, hasAc
         className={`node-detail-tab ${tab === 'related' ? 'node-detail-tab-active' : ''}${hasRelated ? '' : ' taxref-tab-disabled'}`}
         onClick={() => setTab('related')}
         disabled={!hasRelated}
-      >Related</button>
+      >Knowledge Graph</button>
       <button
         className={`node-detail-tab ${tab === 'attributes' ? 'node-detail-tab-active' : ''}${hasAttributes ? '' : ' taxref-tab-disabled'}`}
         onClick={() => setTab('attributes')}
@@ -680,13 +683,13 @@ function NodeRelationChips({ node, hasEdges }: { node: TaxRefNode; hasEdges: boo
       {node.conflict_ids && node.conflict_ids.length > 0 && (
         <>
           <div className="taxref-section-header">Conflicts ({node.conflict_ids.length})</div>
-          <div>{node.conflict_ids.map(c => <span key={c} className="taxref-chip">{c}</span>)}</div>
+          <ConflictRefRows ids={node.conflict_ids} />
         </>
       )}
       {node.debate_refs && node.debate_refs.length > 0 && (
         <>
           <div className="taxref-section-header">Debate Refs ({node.debate_refs.length})</div>
-          <div>{node.debate_refs.map(d => <span key={d} className="taxref-chip">{d}</span>)}</div>
+          <DebateRefRows ids={node.debate_refs} />
         </>
       )}
     </>

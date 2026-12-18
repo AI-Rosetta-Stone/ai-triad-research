@@ -3116,7 +3116,7 @@
       ],
       "error_types": [],
       "default_parameter_set": "",
-      "help_sha256": "4174704291e1d08b3c0a05d881dc5230a4ece327d30c35d31f0af9abd880f637"
+      "help_sha256": "f6d663b10749c260d41ddcbb7947d9fa071811455b5b5557d7db76989b17ed00"
     },
     "Invoke-BDIWeightAssignment": {
       "syntax": [

@@ -150,3 +150,47 @@ describe('DetailPane — keyboard a11y (t/1925)', () => {
     expect(document.activeElement).toBe(invoker); // focus restored to the invoker
   });
 });
+
+
+// t/2497 (PI; Design t/2497#2): the header names the kind; the item's title is printed once (in the body) and stays the pane's accessible name.
+describe('DetailPane — header shows the kind, the title appears once (t/2497)', () => {
+  const header = () => document.querySelector('.detail-pane-title')?.textContent;
+
+  it('a node: header "Taxonomy node", the region is named by the node label, the label is not in the header', async () => {
+    ready({ kind: 'node', ref: { kind: 'node', id: 'acc-desires-001' }, record: { id: 'acc-desires-001', label: 'Humans Must Always Hold the Off Switch' } });
+    render(<DetailPane selectedRef={{ kind: 'node', id: 'acc-desires-001' }} />);
+    await screen.findByTestId('node-detail');
+    expect(header()).toBe('Taxonomy node');
+    expect(screen.getByRole('region', { name: 'Humans Must Always Hold the Off Switch' })).toBeInTheDocument();
+    expect(screen.queryByText('Humans Must Always Hold the Off Switch')).toBeNull(); // the real NodeDetail prints it once as its own heading
+  });
+
+  it('a situation reads "Situation" and an organization "Organization", each named by its title', async () => {
+    ready({ kind: 'situation', ref: { kind: 'situation', id: 'sit-003' }, record: { id: 'sit-003', label: 'Compute race' } });
+    const { unmount } = render(<DetailPane selectedRef={{ kind: 'situation', id: 'sit-003' }} />);
+    await screen.findByTestId('situation-detail');
+    expect(header()).toBe('Situation');
+    expect(screen.getByRole('region', { name: 'Compute race' })).toBeInTheDocument();
+    unmount();
+    ready({ kind: 'organization', ref: { kind: 'organization', id: 'org-001' }, record: { name: 'Future of Life' } });
+    render(<DetailPane selectedRef={{ kind: 'organization', id: 'org-001' }} />);
+    await screen.findByTestId('org-detail');
+    expect(header()).toBe('Organization');
+    expect(screen.getByRole('region', { name: 'Future of Life' })).toBeInTheDocument();
+  });
+
+  it('a policy reads "Policy" and its action text occurs once (the body line)', async () => {
+    ready({ kind: 'policy', ref: { kind: 'policy', id: 'pol-010' }, record: { id: 'pol-010', action: 'Pause training' } });
+    render(<DetailPane selectedRef={{ kind: 'policy', id: 'pol-010' }} />);
+    await screen.findByText('pol-010');
+    expect(header()).toBe('Policy');
+    expect(screen.getAllByText('Pause training')).toHaveLength(1);
+  });
+
+  it('a kind without a name of its own reads "Details"', async () => {
+    ready({ kind: 'entity', ref: { kind: 'entity', id: 'ent-042' }, record: { name: 'OpenAI' } });
+    render(<DetailPane selectedRef={{ kind: 'entity', id: 'ent-042' }} />);
+    await screen.findByTestId('entity-detail');
+    expect(header()).toBe('Details');
+  });
+});

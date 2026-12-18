@@ -22,7 +22,7 @@ function Invoke-BatchSummary {
     .PARAMETER MaxConcurrent
         Number of documents to process in parallel. Default: 1.
     .PARAMETER SkipConflictDetection
-        Do not call Invoke-QbafConflictAnalysis after each summary.
+        No effect since D-206 (t/2535): the batch no longer runs Invoke-QbafConflictAnalysis after each summary, with or without this switch. Kept so existing callers and scripts keep working.
     .PARAMETER IterativeExtraction
         Use FIRE iterative extraction for all documents. Routes each document
         through Invoke-POVSummary with -IterativeExtraction. Incompatible with
@@ -240,8 +240,8 @@ function Invoke-BatchSummary {
     Invoke-BatchDocumentSet -Doc $DocsToProcess -SharedParams $SharedParams -DebateContext $DebateContext -Results $Results `
         -MaxConcurrent $MaxConcurrent -IterativeExtraction:$IterativeExtraction -AutoFire:$AutoFire
 
-    # -- STEP 7 — Conflict detection for successful summaries -----------------
-    if (-not $SkipConflictDetection) { Invoke-BatchConflictDetection -Result @($Results) }
+    # -- STEP 7 — (removed, D-206 / t/2535) The per-document QBAF conflict analysis wrote qbaf-conflicts/ files with no document id and no cross-document edges, read by nothing
+    #    but an optional line of Get-TaxonomyHealth. Invoke-QbafConflictAnalysis stays as a manual, corpus-wide command; -SkipConflictDetection is kept so callers do not break.
 
     # -- STEP 8 — Final report ------------------------------------------------
     $Succeeded = @($Results | Where-Object { $_.Success })

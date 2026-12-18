@@ -1,11 +1,11 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { Fragment, useState, useRef, useEffect, useCallback, useMemo, useId } from 'react';
 import type { HTMLAttributes } from 'react';
 import { useChatStore } from '../../hooks/useChatStore';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
-import { api } from '@bridge';
+import { api, isElectronMode } from '@bridge';
 import { POVER_INFO } from '../../types/debate';
 import type { TaxonomyRef } from '../../types/debate';
 import type { ChatEntry, ChatMode } from '../../types/chat';
@@ -28,7 +28,7 @@ import { GeminiOnboardingModal } from '../settings/GeminiOnboardingModal';
 import { CampGlyph, povToCamp } from '../shared/CampGlyph';
 import { SpeakerIdentity } from '../shared/SpeakerIdentity';
 import { EmptyState } from '../shared/EmptyState';
-import { ThinkingIndicator, MessageBubble, StreamingBubble } from '../shared/ChatBubble';
+import { ThinkingIndicator, MessageBubble } from '../shared/ChatBubble';
 import { useFlag } from '../../hooks/useFeatureFlags';
 import { UrlContextChip } from './UrlContextChip';
 import { MarkdownOl, MarkdownP, MarkdownHeading } from './markdownBlocks';
@@ -133,13 +133,40 @@ function ChatMessageHeader({ isUser, chatRedesign, speaker, camp }: {
   );
 }
 
-function ChatMessage({ entry, onSelectRef }: { entry: ChatEntry; onSelectRef: (ref: EntityRef | null) => void }) {
-  const isUser = entry.speaker === 'user';
-  const camp = povToCamp(entry.speaker);
-  const mdComponents = useMemo(() => ({
+/** The markdown components of a chat answer: ref-link spans, ordered lists, paragraphs and headings. Shared by the final reply and the one still streaming (t/2517), so nothing re-renders differently at the end. */
+function useChatMarkdownComponents(onSelectRef: (ref: EntityRef | null) => void) {
+  return useMemo(() => ({
     span: makeRefLinkSpan(onSelectRef), ol: MarkdownOl, p: MarkdownP,
     h1: MarkdownHeading, h2: MarkdownHeading, h3: MarkdownHeading, h4: MarkdownHeading, h5: MarkdownHeading, h6: MarkdownHeading,
   }), [onSelectRef]);
+}
+
+const CHAT_ANSWER_REMARK_PLUGINS = [remarkGfm, remarkColorizePov, remarkLinkifyRefs];
+
+/** t/2517 (Design, t/2484): the reply in flight renders in the same frame as the final one (avatar, Why eyebrow, bubble, same markdown), so only the extras (grounding, How) appear at the end.
+ *  `aria-busy` while it streams, and not a live region: assistive tech reads the finished reply once. */
+function StreamingChatMessage({ speaker, content, onSelectRef }: { speaker: string; content: string; onSelectRef: (ref: EntityRef | null) => void }) {
+  const camp = povToCamp(speaker);
+  const mdComponents = useChatMarkdownComponents(onSelectRef);
+  const chatRedesign = useFlag('DEBATE_CHAT_REDESIGN');
+  return (
+    <div className={`chat-message chat-speaker-${speaker}`} aria-busy="true" data-streaming="true">
+      <ChatMessageAvatar isUser={false} chatRedesign={chatRedesign} speaker={speaker} camp={camp} />
+      <div className="chat-message-body">
+        <ChatMessageHeader isUser={false} chatRedesign={chatRedesign} speaker={speaker} camp={camp} />
+        <span className="chat-message-why-eyebrow">Why</span>
+        <MessageBubble role="assistant" className="chat-message-content markdown-body prose">
+          <Markdown remarkPlugins={CHAT_ANSWER_REMARK_PLUGINS} components={mdComponents}>{content}</Markdown>
+        </MessageBubble>
+      </div>
+    </div>
+  );
+}
+
+function ChatMessage({ entry, onSelectRef }: { entry: ChatEntry; onSelectRef: (ref: EntityRef | null) => void }) {
+  const isUser = entry.speaker === 'user';
+  const camp = povToCamp(entry.speaker);
+  const mdComponents = useChatMarkdownComponents(onSelectRef);
   const chatRedesign = useFlag('DEBATE_CHAT_REDESIGN');
 
   return (
@@ -150,7 +177,7 @@ function ChatMessage({ entry, onSelectRef }: { entry: ChatEntry; onSelectRef: (r
         {/* t/4824: "Why" labels the POV's answer content, matching The Question's own eyebrow. */}
         {!isUser && <span className="chat-message-why-eyebrow">Why</span>}
         <MessageBubble role={isUser ? 'user' : 'assistant'} className="chat-message-content markdown-body prose">
-          <Markdown remarkPlugins={[remarkGfm, remarkColorizePov, remarkLinkifyRefs]} components={mdComponents}>{entry.content}</Markdown>
+          <Markdown remarkPlugins={CHAT_ANSWER_REMARK_PLUGINS} components={mdComponents}>{entry.content}</Markdown>
         </MessageBubble>
         <TaxonomyRefsSection refs={entry.taxonomy_refs} emptyText={isUser ? undefined : 'No taxonomy grounding recorded for this answer.'} />
         {!isUser && entry.url_context_metadata && (
@@ -232,6 +259,8 @@ function ExportButton({ chat }: { chat: { topic: string; mode: ChatMode; pover: 
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const isEmpty = chat.transcript.length === 0;
+  const pdfHelpId = useId();
+  const showPdfHelp = !isElectronMode(); // desktop prints its own footer
 
   useEffect(() => {
     if (!showMenu) return;
@@ -256,7 +285,9 @@ function ExportButton({ chat }: { chat: { topic: string; mode: ChatMode; pover: 
       await api.exportChatToFile(
         chat.transcript,
         format,
-        { title: chat.topic, mode: chat.mode as 'brainstorm' | 'inform' | 'decide', pov: chat.pover as 'accelerationist' | 'safetyist' | 'skeptic' },
+        { title: chat.topic, mode: chat.mode as 'brainstorm' | 'inform' | 'decide', pov: chat.pover as 'accelerationist' | 'safetyist' | 'skeptic',
+          // t/2502: the desktop PDF turns taxonomy references into links under this base (main WARNs once when it is absent).
+          baseUrl: useTaxonomyStore.getState().communityServerUrl || undefined },
       );
     } catch (err) {
       getGlobalRecorder()?.record({
@@ -311,15 +342,24 @@ function ExportButton({ chat }: { chat: { topic: string; mode: ChatMode; pover: 
       {showMenu && (
         <div ref={menuRef} className="chat-export-menu" role="menu" onKeyDown={handleMenuKeyDown}>
           {EXPORT_FORMATS.map(f => (
-            <button
-              key={f.id}
-              className="chat-export-menu-item"
-              role="menuitem"
-              tabIndex={-1}
-              onClick={() => void handleExport(f.id)}
-            >
-              {f.label}
-            </button>
+            <Fragment key={f.id}>
+              <button
+                className="chat-export-menu-item"
+                role="menuitem"
+                tabIndex={-1}
+                aria-describedby={f.id === 'pdf' && showPdfHelp ? pdfHelpId : undefined}
+                onClick={() => void handleExport(f.id)}
+              >
+                {f.label}
+              </button>
+              {/* t/2487 (Design): the web PDF is the browser's print dialog, which adds its own page title and address unless
+                  Headers and footers is off. Static text, not a menuitem, so arrow keys skip it; the PDF item describes itself with it. */}
+              {f.id === 'pdf' && showPdfHelp && (
+                <p id={pdfHelpId} className="chat-export-menu-help">
+                  To remove the page title and address from the printout, turn off Headers and footers in the print dialog.
+                </p>
+              )}
+            </Fragment>
           ))}
         </div>
       )}
@@ -501,11 +541,7 @@ function ChatTranscript({ activeChat, chatGenerating, chatActivity, onSelectRef,
               : <ChatMessage key={entry.id} entry={entry} onSelectRef={onSelectRef} />
           ))}
           {chatStreamingText != null ? (
-            <div className="chat-message">
-              <div className="chat-message-body">
-                <StreamingBubble content={chatStreamingText} className="chat-message-content markdown-body prose" />
-              </div>
-            </div>
+            <StreamingChatMessage speaker={activeChat.pover} content={chatStreamingText} onSelectRef={onSelectRef} />
           ) : (
             <ProgressIndicator />
           )}

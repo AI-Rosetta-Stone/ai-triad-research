@@ -6,19 +6,23 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act, render, screen, fireEvent } from '@testing-library/react';
 
-const { submitItem, tax } = vi.hoisted(() => ({ submitItem: vi.fn(), tax: { communityServerUrl: 'https://c' } }));
-vi.mock('../../hooks/useCommunityStore', () => ({ useCommunityStore: (sel: (s: unknown) => unknown) => sel({ submitItem }) }));
+const { submitItem, fetchDebates, loadSessions, tax } = vi.hoisted(() => ({ submitItem: vi.fn(), fetchDebates: vi.fn(), loadSessions: vi.fn(), tax: { communityServerUrl: 'https://c' } }));
+vi.mock('../../hooks/useCommunityStore', () => {
+  const state = { submitItem, fetchDebates };
+  return { useCommunityStore: Object.assign((sel: (s: unknown) => unknown) => sel(state), { getState: () => state }) };
+});
+vi.mock('../../hooks/useDebateStore', () => ({ useDebateStore: { getState: () => ({ loadSessions }) } }));
 vi.mock('../../hooks/useTaxonomyStore', () => ({ useTaxonomyStore: (sel: (s: unknown) => unknown) => sel(tax) }));
 vi.mock('../../hooks/useAuthStatus', () => ({ useUserProfile: () => null }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
 vi.mock('../shared/CommunityShareBanner', () => ({ CommunityShareBanner: ({ onDismiss }: { onDismiss: () => void }) => <button onClick={onDismiss}>banner</button> }));
 
-import { useShareToCommunity, shareMenuItem, ShareStatus } from './useShareToCommunity';
+import { useShareToCommunity, shareMenuItem, shareItemFor, ShareStatus, isAlreadyPublishedError } from './useShareToCommunity';
 
 const DEBATE = { id: 'd1', topic: 't', transcript: [] };
 
 describe('useShareToCommunity (t/1316)', () => {
-  beforeEach(() => { vi.clearAllMocks(); tax.communityServerUrl = 'https://c'; });
+  beforeEach(() => { vi.clearAllMocks(); tax.communityServerUrl = 'https://c'; fetchDebates.mockResolvedValue(undefined); loadSessions.mockResolvedValue(undefined); });
 
   it('submits the debate, goes sharing then success, and the menu item reads Sharing... meanwhile', async () => {
     let resolve!: (v: string) => void;
@@ -66,5 +70,72 @@ describe('useShareToCommunity (t/1316)', () => {
     rerender(<ShareStatus controller={result.current} />);
     expect(screen.getByText('Failed: boom', { exact: false })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss error' }));
+  });
+});
+
+describe('Share never submits the restore point (t/2473)', () => {
+  it('passes the debate without restore_point to submitItem', async () => {
+    submitItem.mockResolvedValue('s1');
+    const withPoint = { ...DEBATE, restore_point: { taken_at: 't', session: { secret: 'deleted text' } } };
+    const { result } = renderHook(() => useShareToCommunity(withPoint as never));
+    await act(async () => { await result.current.share(); });
+    const sent = submitItem.mock.calls[0][1] as Record<string, unknown>;
+    expect('restore_point' in sent).toBe(false);
+    expect(sent.id).toBe('d1');
+  });
+});
+
+describe('shareItemFor (t/2468)', () => {
+  beforeEach(() => { tax.communityServerUrl = 'https://c'; });
+
+  it('offers Share with Community for the viewer\'s own debate', () => {
+    const { result } = renderHook(() => useShareToCommunity(DEBATE));
+    expect(shareItemFor(DEBATE, result.current)).toMatchObject({ label: 'Share with Community' });
+  });
+
+  it('removes the item, not disables it, for a published community debate and for a copy of one', () => {
+    const { result } = renderHook(() => useShareToCommunity(DEBATE));
+    expect(shareItemFor({ ...DEBATE, community_metadata: { id: 'c1' } }, result.current)).toBeUndefined();
+    expect(shareItemFor({ ...DEBATE, copied_from_community: 'c1' }, result.current)).toBeUndefined();
+  });
+
+  // t/2504: a 409 on re-share means the debate is already a community item; the stale Share offers go away once the lists are re-read.
+  it('a 409 already-community-item refreshes the debate list and the community list, and still shows the failure', async () => {
+    submitItem.mockRejectedValue(Object.assign(new Error('This debate is already a community item'), { httpStatus: 409 }));
+    const { result } = renderHook(() => useShareToCommunity(DEBATE));
+    await act(async () => { await result.current.share(); });
+    expect(loadSessions).toHaveBeenCalledTimes(1);
+    expect(fetchDebates).toHaveBeenCalledTimes(1);
+    expect(result.current.state).toBe('error');
+  });
+
+  it('a 409 carrying only the web bridge status and the code in its problem text also refreshes', async () => {
+    submitItem.mockRejectedValue(Object.assign(new Error('Submit failed'), { httpStatus: 409, problem: '{"code":"already-submitted"}' }));
+    const { result } = renderHook(() => useShareToCommunity(DEBATE));
+    await act(async () => { await result.current.share(); });
+    expect(loadSessions).toHaveBeenCalledTimes(1);
+  });
+
+  it('any other failure does not refresh the lists', async () => {
+    submitItem.mockRejectedValue(new Error('Server said no'));
+    const { result } = renderHook(() => useShareToCommunity(DEBATE));
+    await act(async () => { await result.current.share(); });
+    expect(loadSessions).not.toHaveBeenCalled();
+    expect(fetchDebates).not.toHaveBeenCalled();
+  });
+
+  it('a refresh that itself fails does not break the share failure state', async () => {
+    submitItem.mockRejectedValue(new Error('This debate is already a community item'));
+    loadSessions.mockRejectedValue(new Error('offline'));
+    const { result } = renderHook(() => useShareToCommunity(DEBATE));
+    await act(async () => { await result.current.share(); });
+    expect(result.current.state).toBe('error');
+  });
+
+  it('isAlreadyPublishedError tells a duplicate refusal from an unrelated 409 or error', () => {
+    expect(isAlreadyPublishedError(new Error('already-community-item'))).toBe(true);
+    expect(isAlreadyPublishedError({ httpStatus: 409, message: 'Submission already approved by community' })).toBe(true);
+    expect(isAlreadyPublishedError({ httpStatus: 409, message: 'save_in_progress' })).toBe(false);
+    expect(isAlreadyPublishedError(null)).toBe(false);
   });
 });

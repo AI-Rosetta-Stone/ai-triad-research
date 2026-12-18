@@ -141,6 +141,56 @@ describe.skipIf(!isUndiciMajorAlignedWithRuntime())('a known failed load recover
     }
   });
 
+  it('t/2551: a start with NO credentials (the token mint failed) is a known failure with polling started, and the replica becomes ready when the mint works', async () => {
+    const b = await makeBackend();
+    const creds = { repo: 'testowner/testrepo', token: 't', mode: 'pat' as const };
+    let mint: typeof creds | null = null; // the mint fails: getCredentials() answers null
+    b.getCredsCached = async () => mint;
+    try {
+      await b.initialize();
+      // Not stuck on 'loading' with nothing running: failed for a known reason, and the poll timer is on.
+      expect(b.getDataLoadStatus().status).toBe('failed');
+      expect(b.getDataLoadStatus().error).toMatch(/No GitHub credentials/);
+      expect((b as unknown as { pollTimer: unknown }).pollTimer).not.toBeNull();
+      expect(headCalls).toBe(0);
+
+      // Still no credentials: a tick tries, stays failed, and does not throw.
+      await b.pollTick();
+      expect(b.getDataLoadStatus().status).toBe('failed');
+
+      // The mint works: ONE poll tick runs the full load a clean start runs.
+      mint = creds;
+      await b.pollTick();
+      expect(b.getDataLoadStatus()).toEqual({ status: 'ready' });
+      expect(b.manifest?.lastCommitSha).toBe(NEW);
+      expect(b.repoTree.has(STALE)).toBe(true);
+      expect((b.repoTree.get(STALE) as { sha: string }).sha).toBe('NEWBLOB'); // the head's blob, never the cached OLDBLOB: the retry does not serve stale data
+      expect(headCalls).toBeGreaterThan(0);
+    } finally {
+      b.shutdown();
+    }
+  });
+
+  it('t/2551: the mint works but GitHub cannot serve the new tree: the replica stays failed (never ready on the cached OLD commit) and the old cache is untouched', async () => {
+    const b = await makeBackend();
+    let mint: { repo: string; token: string; mode: 'pat' } | null = null;
+    b.getCredsCached = async () => mint;
+    try {
+      await b.initialize();
+      mint = { repo: 'testowner/testrepo', token: 't', mode: 'pat' };
+      treeMode = 'commit-fails';
+      await b.pollTick();
+      expect(b.getDataLoadStatus().status).toBe('failed');
+      expect(b.manifest?.lastCommitSha).toBe(OLD);
+      expect((await manifestOnDisk()).lastCommitSha).toBe(OLD);
+      treeMode = 'ok';
+      await b.pollTick();
+      expect(b.getDataLoadStatus().status).toBe('ready');
+    } finally {
+      b.shutdown();
+    }
+  });
+
   const STILL_BAD: Array<[string, TreeMode]> = [
     ['GitHub still cannot serve the commit', 'commit-fails'],
     ['the tree has zero blobs', 'zero-blobs'],

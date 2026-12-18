@@ -42,6 +42,7 @@ import { usePromptConfigStore } from '../../usePromptConfigStore';
 import { mapErrorToUserMessage } from '../../../utils/errorMessages';
 import { normalizeBdiLayer } from '@lib/debate';
 import { generateId, nowISO } from '@lib/debate/helpers';
+import { stripRestorePoint } from '@lib/debate/restorePoint';
 import type { MoveAnnotation } from '@lib/debate/helpers';
 import { getMoveName } from '@lib/debate/helpers';
 import { disambiguateTerms } from '@lib/debate/vocabularyDisambiguation';
@@ -69,6 +70,8 @@ export interface SessionSlice {
   sessionsLoading: boolean;
   activeDebateId: string | null;
   activeDebate: DebateSession | null;
+  /** t/2473 (PI UX t/2470): the debate as it was just before the last delete, kept in memory only so `undoLastDelete` can put it back. Never saved or exported. */
+  deleteUndo: DebateSession | null;
   debateLoading: boolean;
   /** t/4888: DebateTab's Community selection, lifted from local state into the store so
    *  placeOf.ts (store-only visibility) can give an open community debate an up-crumb. Inert
@@ -133,6 +136,10 @@ export interface SessionSlice {
   upsertTranscriptEntry: (entry: Omit<TranscriptEntry, 'id' | 'timestamp'>) => string;
   updateTranscriptEntry: (id: string, patch: Partial<TranscriptEntry>) => void;
   deleteTranscriptEntries: (entryIds: string[]) => Promise<void>;
+  /** t/2473: puts back the debate as it was before the last delete (and only that one); a no-op when there is nothing to undo. Valid for as long as the debate stays open and nothing else replaced it. */
+  undoLastDelete: () => Promise<void>;
+  /** t/2473: replaces the debate with its `restore_point` (the debate before the FIRST delete), clears the restore point and saves; a no-op when there is none. */
+  restoreOriginal: () => Promise<void>;
   togglePover: (poverId: SpeakerId) => Promise<void>;
   updatePhase: (phase: DebateSession['phase']) => void;
   updateTopic: (topic: Partial<DebateSession['topic']>) => void;
@@ -537,13 +544,14 @@ function applyLoadedSessionSetup(get: SessionGet, set: SessionSet, session: Deba
  *  sets it), or the user's own debate stays read-only and its saves are silently dropped. Spread it
  *  in the same set() as the session swap, never earlier: clearing it while a community debate is
  *  still shown would make that debate saveable. */
-export const PERSONAL_SESSION_RESET = { communityReadOnly: false } as const;
+export const PERSONAL_SESSION_RESET = { communityReadOnly: false, deleteUndo: null } as const; // t/2473: the undo copy belongs to the debate it was taken from
 
 export const createSessionSlice: StateCreator<DebateStore, [], [], SessionSlice> = (set, get) => ({
   sessions: [],
   sessionsLoading: false,
   activeDebateId: null,
   activeDebate: null,
+  deleteUndo: null,
   debateLoading: false,
   activeCommunityDebate: null,
   setActiveCommunityDebate: (debate) => set({ activeCommunityDebate: debate }),
@@ -932,15 +940,34 @@ export const createSessionSlice: StateCreator<DebateStore, [], [], SessionSlice>
     }
 
     const freshDebate = get().activeDebate ?? activeDebate;
+    const removedSomething = filtered.length !== freshDebate.transcript.length;
+    // t/2473: the first delete takes the restore point (the debate before it, minus any restore point), in the same save; a later delete keeps the first one.
+    const restore_point = freshDebate.restore_point ?? (removedSomething ? { taken_at: nowISO(), reason: 'delete' as const, session: stripRestorePoint(structuredClone(freshDebate)) } : undefined); // cloned: a save recomputes fields on the live session in place, and the snapshot must stay as it was
     const updated: DebateSession = {
       ...freshDebate,
       updated_at: nowISO(),
       transcript: filtered,
       ...(diagnostics ? { diagnostics } : {}),
       ...(an ? { argument_network: an } : {}),
+      ...(restore_point ? { restore_point } : {}),
     };
-    set({ activeDebate: updated });
+    set({ activeDebate: updated, ...(removedSomething ? { deleteUndo: structuredClone(freshDebate) } : {}) });
     await saveDebate('deleteTranscriptEntries');
+  },
+
+  undoLastDelete: async () => {
+    const { activeDebate, deleteUndo, saveDebate } = get();
+    if (!activeDebate || !deleteUndo || deleteUndo.id !== activeDebate.id) return;
+    set({ activeDebate: { ...deleteUndo, updated_at: nowISO() }, deleteUndo: null });
+    await saveDebate('undoLastDelete');
+  },
+
+  restoreOriginal: async () => {
+    const { activeDebate, saveDebate } = get();
+    const point = activeDebate?.restore_point;
+    if (!activeDebate || !point) return;
+    set({ activeDebate: { ...point.session, updated_at: nowISO() } as DebateSession, deleteUndo: null });
+    await saveDebate('restoreOriginal');
   },
 
   togglePover: async (poverId) => {

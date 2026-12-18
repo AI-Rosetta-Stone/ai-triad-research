@@ -1,0 +1,12 @@
+/* t/2334 (Design t/2334#5): the Sources cited (N) disclosure on a crux. The block reuses the Sources panel rows (.dsp-*). */
+.csb-toggle { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.csb-block { grid-column: 1 / -1; display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); }
+.csb-limit { margin: 0; font-size: var(--text-sm); color: var(--text-secondary); }
+.csb-public { font-size: var(--text-sm); overflow-wrap: anywhere; }
+.csb-block .dsp-list { gap: var(--sp-3); }
+.csb-all { align-self: flex-start; }
+@media (max-width: 639px) {
+  .csb-toggle, .csb-all { min-height: 44px; }
+}
+.csb-public-btn { font: inherit; color: var(--accent-text); background: none; border: 0; padding: 0; cursor: pointer; text-align: left; text-decoration: underline; overflow-wrap: anywhere; }
+@media (max-width: 639px) { .csb-public-btn { min-height: 44px; } }

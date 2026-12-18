@@ -23,6 +23,7 @@ import type { PhaseState, PhaseTransitionConfig, SignalContext, Signal } from '@
 import type { ProcessRewardEntry, GapArgument } from '@lib/debate/types';
 import type { ModeratorSelectionCallbacks, ModeratorSelectionInput, TurnRetryCallbacks, TurnRetryInput } from '@lib/debate/orchestration';
 import type { TurnPipelineInput } from '@lib/debate/turnPipeline';
+import { opponentNodeFields } from '@lib/debate/turnPipeline/stage-evidence';
 import type { TurnAttempt, TurnValidation, TurnValidationTrail, TaxonomySuggestion } from '../../../types/debate';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
@@ -1168,7 +1169,7 @@ function resolveSourceContent(crDocAnalysis: DebateSession['document_analysis'],
   return crDocAnalysis ? undefined : (activeDebate.source_content || undefined);
 }
 
-async function buildTurnPipelineContext(responderPover: _ModResult['responder'], activeDebate: DebateSession, topic: string, model: string, intervention: _ModResult['intervention'], interventionBriefInjection: _ModResult['interventionBriefInjection'], focusPoint: _ModResult['focusPoint'], addressingLabel: _ModResult['addressing'], phase: DebatePhase, get: _Get, set: _Set) {
+export async function buildTurnPipelineContext(responderPover: _ModResult['responder'], activeDebate: DebateSession, topic: string, model: string, intervention: _ModResult['intervention'], interventionBriefInjection: _ModResult['interventionBriefInjection'], focusPoint: _ModResult['focusPoint'], addressingLabel: _ModResult['addressing'], phase: DebatePhase, get: _Get, set: _Set) {
   set({ debateGenerating: responderPover, debateActivity: `${POVER_INFO[responderPover].label} is preparing...`, debateStepStartedAt: Date.now() });
 
   const crSouls = seatSouls(activeDebate, responderPover); // t/3975
@@ -1275,6 +1276,7 @@ async function buildTurnPipelineContext(responderPover: _ModResult['responder'],
     topicScope,
     preCheckModel: resolveTurnValidationConfig(undefined).preCheckModel,
     lastOpponentStatement,
+    ...opponentNodeFields(lastOpponentEntry), // t/2360 (t/2330): the nodes the opponent's last statement rests on, so the desktop app reads the same metric the engine does
   };
 
   const stageGenerate = makeStageGenerate(set as (partial: Record<string, unknown>) => void, getSpeakerModel(activeDebate, responderPover, model), servedTurnRecorder(get, set, responderPover));

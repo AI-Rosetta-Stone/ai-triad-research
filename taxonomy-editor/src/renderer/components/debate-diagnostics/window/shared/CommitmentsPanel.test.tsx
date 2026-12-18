@@ -73,7 +73,7 @@ describe('CommitmentsPanel — speaker labels', () => {
     expect(screen.getByText('unknown_agent')).toBeInTheDocument();
   });
 
-  it('renders "System" for the system speaker', () => {
+  it('renders "Moderator", not "System", for the system speaker (t/2463)', () => {
     render(
       <CommitmentsPanel
         commitments={{ system: makeStore() }}
@@ -82,7 +82,8 @@ describe('CommitmentsPanel — speaker labels', () => {
         onGoToNode={vi.fn()}
       />,
     );
-    expect(screen.getByText('System')).toBeInTheDocument();
+    expect(screen.getByText('Moderator')).toBeInTheDocument();
+    expect(screen.queryByText('System')).toBeNull();
   });
 });
 

@@ -10,6 +10,7 @@ import type { WeightHistoryEntry } from '../../../types/taxonomy';
 import { useTaxonomyStore } from '../../../hooks/useTaxonomyStore';
 import { triggerManualDump } from '../../../lib/flightRecorderInit';
 import { speakerLabel, Highlight } from './helpers';
+import { speakerFilterKey, roleOfFilterKey } from '../speakerRoleLabel';
 import { NoDiagnosticsNote } from './NoDiagnosticsNote';
 import type { OverviewTab, UtilitySnapshot } from './types';
 import { UTILITY_WEIGHTS } from './types';
@@ -296,8 +297,8 @@ function computeVocabularyData(transcript: DebateSession['transcript']) {
     const meta = e.metadata as Record<string, unknown> | undefined;
     const res = meta?.vocabulary_resolutions as { colloquial: string; canonical: string; confidence: string }[] | undefined;
     const amb = meta?.vocabulary_ambiguities as { colloquial: string }[] | undefined;
-    if (res) for (const r of res) allResolved.push({ ...r, speaker: speakerLabel(e.speaker) });
-    if (amb) for (const a of amb) allAmbiguous.push({ colloquial: a.colloquial, speaker: speakerLabel(e.speaker) });
+    if (res) for (const r of res) allResolved.push({ ...r, speaker: speakerLabel(e.speaker, e.type) });
+    if (amb) for (const a of amb) allAmbiguous.push({ colloquial: a.colloquial, speaker: speakerLabel(e.speaker, e.type) });
   }
   // Group by colloquial term -> canonical form(s) with speakers
   const grouped = new Map<string, { canonical: string; confidence: string; speakers: Set<string>; count: number }>();
@@ -764,7 +765,7 @@ function TranscriptRow({ e, i, debate, selectedEntry, setSelectedEntry, setLocal
     <div
       role="button"
       tabIndex={0}
-      aria-label={`${stmtId}, ${speakerLabel(e.speaker)}, open details`}
+      aria-label={`${stmtId}, ${speakerLabel(e.speaker, e.type)}, open details`}
       aria-describedby={modT ? `${excerptId} ${modId}` : excerptId}
       onClick={() => select()}
       onKeyDown={rowKeyHandler(select)}
@@ -783,7 +784,7 @@ function TranscriptRow({ e, i, debate, selectedEntry, setSelectedEntry, setLocal
           }}
         >{pipelineError && <span className="ovr-mr-3">●</span>}{stmtId}</span>
         <span id={excerptId} className="ovr-stmt-content">
-          <strong>{speakerLabel(e.speaker)}</strong> [{e.type}] <Highlight text={e.content.slice(0, 80)} />...
+          <strong>{speakerLabel(e.speaker, e.type)}</strong> [{e.type}] <Highlight text={e.content.slice(0, 80)} />...
         </span>
         {hasStages && <span title="4-stage pipeline" className="ovr-pipeline-badge">B/P/D/C</span>}
       </div>
@@ -807,9 +808,9 @@ function TranscriptSection({
   selectedEntry, setSelectedEntry, setLocalOverride,
 }: TranscriptSectionProps) {
   if (effectiveOverviewTab !== 'transcript') return null;
-  const speakers = Array.from(new Set(debate.transcript.map(e => e.speaker)));
+  const speakers = Array.from(new Set(debate.transcript.map(speakerFilterKey))); // chips in first-appearance order, debate-written entries by role
   const filteredTranscript = transcriptSpeakerFilter
-    ? debate.transcript.map((e, i) => ({ e, i })).filter(({ e }) => e.speaker === transcriptSpeakerFilter)
+    ? debate.transcript.map((e, i) => ({ e, i })).filter(({ e }) => speakerFilterKey(e) === transcriptSpeakerFilter)
     : debate.transcript.map((e, i) => ({ e, i }));
   return (
     <div className="ovr-transcript">
@@ -824,7 +825,7 @@ function TranscriptSection({
           }}
         >All ({debate.transcript.filter(e => e.type === 'statement' || e.type === 'opening').length} stmts / {debate.transcript.length})</button>
         {speakers.map(s => {
-          const count = debate.transcript.filter(e => e.speaker === s).length;
+          const count = debate.transcript.filter(e => speakerFilterKey(e) === s).length;
           const active = transcriptSpeakerFilter === s;
           return (
             <button
@@ -836,7 +837,7 @@ function TranscriptSection({
                 background: active ? 'var(--warning)' : 'transparent',
                 color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
               }}
-            >{speakerLabel(s)} ({count})</button>
+            >{roleOfFilterKey(s) ?? speakerLabel(s)} ({count})</button>
           );
         })}
       </div>

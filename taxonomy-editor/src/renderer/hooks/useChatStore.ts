@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { streamingProse } from './streamingProse'; // t/2484
 import { create } from 'zustand';
 import type {
   ChatSession,
@@ -97,7 +98,7 @@ export async function streamChatWithProgress(
   urlContext?: boolean,
   chatSessionId?: string,
 ): Promise<{ text: string; urlContextMetadata?: UrlContextMetadata; rawFields: Pick<ChatEntry, 'raw_prompt' | 'raw_response'> }> {
-  set({ chatActivity: activity, chatStreamingText: null });
+  set({ chatActivity: activity, chatStreamingText: null, chatStreamingRaw: '' });
   let urlContextMetadata: UrlContextMetadata | undefined;
   // t/4848: only non-empty raw fields, so the entry spreads them without adding empty keys.
   const rawFields: Pick<ChatEntry, 'raw_prompt' | 'raw_response'> = {};
@@ -135,7 +136,7 @@ export async function streamChatWithProgress(
     unsubChunk();
     unsubMeta?.();
     unsubGenContext?.();
-    set({ chatStreamingText: null, chatActivity: null });
+    set({ chatStreamingText: null, chatStreamingRaw: '', chatActivity: null });
   }
 }
 
@@ -498,6 +499,8 @@ interface ChatStore {
   chatGenerating: boolean;
   chatError: string | null;
   chatStreamingText: string | null;
+  /** t/2484: every raw chunk of the reply in flight (the JSON envelope included); `chatStreamingText` is the prose derived from it. */
+  chatStreamingRaw: string;
   chatActivity: string | null;
   chatModel: string | null;
 
@@ -533,6 +536,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
   chatGenerating: false,
   chatError: null,
   chatStreamingText: null,
+  chatStreamingRaw: '',
   chatActivity: null,
   activeCommunityChat: null,
   setActiveCommunityChat: (chat) => set({ activeCommunityChat: chat }),
@@ -670,7 +674,8 @@ export const useChatStore = create<ChatStore>((set, get) => ({
   },
 
   appendStreamingText: (chunk) => {
-    set((state) => ({ chatStreamingText: (state.chatStreamingText ?? '') + chunk }));
+    // t/2484: keep every raw chunk (the final parse reads the whole reply) and show only the prose derived from it
+    set((state) => { const raw = state.chatStreamingRaw + chunk; return { chatStreamingRaw: raw, chatStreamingText: streamingProse(raw) || null }; }); // null (no words yet) keeps the typing indicator showing
   },
 
   generateOpening: async () => {
@@ -678,7 +683,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     if (!activeChat || activeChat.transcript.length > 0 || chatGenerating) return;
 
     const isStillValid = createChatGuard(get);
-    set({ chatGenerating: true, chatError: null, chatStreamingText: null });
+    set({ chatGenerating: true, chatError: null, chatStreamingText: null, chatStreamingRaw: '' });
 
     const finishRun = registerRun('chat', activeChat.id, activeChat.topic);
     // Default 'aborted': every isStillValid() early-return below exits through finally before
@@ -742,7 +747,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     } catch (err) {
       outcome = 'error';
       getGlobalRecorder()?.record({ type: 'system.error', component: 'chat-store', level: 'error', message: 'Failed to generate opening message', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-      set({ chatError: chatErrorText(err, 'Failed to start conversation'), chatStreamingText: null });
+      set({ chatError: chatErrorText(err, 'Failed to start conversation'), chatStreamingText: null, chatStreamingRaw: '' });
       // createChat pre-saved an empty session before generation; the opening never landed, so remove
       // it from storage + the sidebar list rather than leaving a stale empty chat (t/2491). Cleanup
       // failures must not mask the original error, so they're swallowed after being recorded.
@@ -764,7 +769,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     if (!activeChat || !message.trim() || chatGenerating) return;
 
     const isStillValid = createChatGuard(get);
-    set({ chatGenerating: true, chatError: null, chatStreamingText: null });
+    set({ chatGenerating: true, chatError: null, chatStreamingText: null, chatStreamingRaw: '' });
 
     const finishRun = registerRun('chat', activeChat.id, activeChat.topic);
     // Default 'aborted' — see generateOpening's identical isStillValid()-early-return rationale.
@@ -886,7 +891,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       if (!isStillValid()) return;
       outcome = 'error';
       getGlobalRecorder()?.record({ type: 'system.error', component: 'chat-store', level: 'error', message: 'Failed to send chat message', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-      set({ chatError: chatErrorText(err, 'Response failed'), chatStreamingText: null });
+      set({ chatError: chatErrorText(err, 'Response failed'), chatStreamingText: null, chatStreamingRaw: '' });
     } finally {
       finishRun(outcome);
       set({ chatGenerating: false });

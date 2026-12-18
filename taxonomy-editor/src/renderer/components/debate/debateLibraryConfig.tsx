@@ -17,6 +17,7 @@ import type {
   LibraryVariant,
 } from '../shared/LibraryListPage.types';
 import type { SessionRowData } from './debateSessionTypes';
+import { isCommunityDebate } from '../../lib/isCommunityDebate';
 import type { PovKey } from '../../../../../lib/oped/types';
 import type { CommunityDebate } from '../../hooks/useCommunityStore';
 import { filterCommunityDebates } from './communityFilter';
@@ -157,10 +158,7 @@ export function filterDebateRows(
 // ──────────────────────────────────────────────
 
 export function debateSecondaryLine(row: DebateRow, variant: LibraryVariant): string | null {
-  if (variant === 'community') {
-    const author = (row as CommunityDebate).community_metadata?.submitted_by_display;
-    return author ? `by ${author}` : null;
-  }
+  if (variant === 'community') return null; // t/2520 (PI): no 'by <contributor>' line on a list row
   return isInquiryRow(row) ? 'From Ask a Question' : null;
 }
 
@@ -314,6 +312,7 @@ export function buildDebateLibraryConfig(deps: DebateLibraryConfigDeps): Library
     onShare: deps.onShare,
     submitToCommunity: true, // t/1745: the row action SUBMITS to the community: confirm, one toast, guest state (LibrarySubmitToCommunity.tsx)
     submitNoun: 'debate',
+    canSubmitToCommunity: row => !isCommunityDebate({ community_metadata: row.community, copied_from_community: row.copied_from_community }), // t/2467
     onCopy: deps.onCopy,
     showCopy: deps.showCopy,
     adminRename: deps.adminRename,

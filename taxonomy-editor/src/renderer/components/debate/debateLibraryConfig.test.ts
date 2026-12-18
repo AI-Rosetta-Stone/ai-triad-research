@@ -83,12 +83,12 @@ describe('debateSecondaryLine', () => {
     expect(debateSecondaryLine(row, 'my')).toBe('From Ask a Question');
   });
 
-  it('returns "by <author>" on the Community tab when metadata is present', () => {
+  it('has no second line on the Community tab, even with an author (t/2520: no "by <contributor>")', () => {
     const cd = {
       id: '1', title: 't', created_at: '', updated_at: '',
       community_metadata: { submitted_by_display: 'Jane Doe', submitted_at: '', approved_at: '', original_id: '' },
     } as CommunityDebate;
-    expect(debateSecondaryLine(cd, 'community')).toBe('by Jane Doe');
+    expect(debateSecondaryLine(cd, 'community')).toBeNull();
   });
 
   it('returns null on Community when metadata is absent', () => {
@@ -243,6 +243,16 @@ describe('the Debate list search says it takes an id (t/2053, Design p/25#1100)'
   });
   it('the empty My list still completes "No debates yet." (the label no longer comes from the placeholder)', () => {
     expect(cfg.myEmptyLabel).toBe('debates');
+  });
+});
+
+describe('canSubmitToCommunity (t/2467)', () => {
+  const cfg = buildDebateLibraryConfig({ editModeActive: false, onEditModeEnter: vi.fn(), onEditModeExit: vi.fn(), editModeActions: [], selectedIds: new Set(), onToggleSelect: vi.fn(), rowActions: () => [], onRename: vi.fn(), renamingId: null, setRenamingId: vi.fn(), onExportMy: vi.fn(), onExportCommunity: vi.fn(), onShare: vi.fn(), onCopy: vi.fn(), showCopy: () => false, onBrief: vi.fn(), briefWebOnly: false });
+  const row = (extra: Partial<SessionRowData>): SessionRowData => ({ id: 'd', title: 'T', created_at: '', updated_at: '', phase: 'done', ...extra });
+  it('your own debate can be submitted; a copy of a community debate, or a community row, cannot', () => {
+    expect(cfg.canSubmitToCommunity?.(row({}) as never)).toBe(true);
+    expect(cfg.canSubmitToCommunity?.(row({ copied_from_community: 'c1' }) as never)).toBe(false);
+    expect(cfg.canSubmitToCommunity?.(row({ community: true }) as never)).toBe(false);
   });
 });
 

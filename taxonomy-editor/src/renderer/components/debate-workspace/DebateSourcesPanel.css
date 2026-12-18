@@ -25,3 +25,4 @@
   .dsp-close, .dsp-row-title, .dsp-btn { min-height: 44px; display: inline-flex; align-items: center; }
   .dsp-row { min-height: 44px; }
 }
+.dsp-year { color: var(--text-primary); font-variant-numeric: tabular-nums; }

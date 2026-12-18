@@ -4,6 +4,8 @@
 .debate-statement { container-type: inline-size; container-name: stmt; }
 
 @container stmt (max-width: 360px) {
+  /* t/2516: the header wraps here, so the kind label can start a line; its leading '· ' would be an orphan (Design p/14#653). */
+  .debate-statement-header .debate-statement-kind-dot { display: none; }
   .debate-statement-header { flex-wrap: wrap; row-gap: var(--sp-1); }
   .debate-statement-header .debate-tier-pills { order: 10; flex: 1 0 100%; margin-left: 0; max-width: 100%; }
   .debate-statement-header .debate-mode-group { display: flex; width: 100%; max-width: 100%; }

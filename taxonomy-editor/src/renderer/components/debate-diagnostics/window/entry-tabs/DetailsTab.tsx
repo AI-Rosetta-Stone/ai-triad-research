@@ -304,7 +304,7 @@ function InterventionTargetBadge({ targetLabel, speakerIsTarget, entry }: {
   return (
     // eslint-disable-next-line local/no-inline-style -- dynamic color/weight from speakerIsTarget
     <span style={{ fontSize: 'var(--text-2xs)', color: !speakerIsTarget ? 'var(--text-secondary)' : 'var(--text-muted)', fontWeight: !speakerIsTarget ? 600 : 400 }}>
-      directed at {targetLabel}{!speakerIsTarget ? ` (not ${speakerLabel(entry.speaker)})` : ''}
+      directed at {targetLabel}{!speakerIsTarget ? ` (not ${speakerLabel(entry.speaker, entry.type)})` : ''}
     </span>
   );
 }
@@ -360,7 +360,7 @@ function InterventionComplianceBox({
               {complianceIcon} Not targeted
             </span>
             <div className="det-muted-2xs-mt2">
-              This directive was aimed at {targetLabel}, but {speakerLabel(entry.speaker)} was selected to speak. {speakerLabel(entry.speaker)} was not required to respond.
+              This directive was aimed at {targetLabel}, but {speakerLabel(entry.speaker, entry.type)} was selected to speak. {speakerLabel(entry.speaker, entry.type)} was not required to respond.
             </div>
           </>
         )}
@@ -395,7 +395,7 @@ function PrecedingInterventionSection({ precedingIntervention, entry, interventi
     ? (POVER_INFO[targetSpeakerId as Exclude<SpeakerId, 'user'>]?.label ?? targetSpeakerId)
     : null;
   const speakerIsTarget = targetLabel
-    ? targetLabel === speakerLabel(entry.speaker)
+    ? targetLabel === speakerLabel(entry.speaker, entry.type)
     : true;
   const moveLabel = intMeta?.move ?? 'directive';
   const familyLabel = intMeta?.family ?? '';

@@ -1,0 +1,18 @@
+/* t/2522 (Design t/2522#2): only the main content moves: 24px and a crossfade, 180 ms ease-out in, a 90 ms linear fade out, toward the view's side
+   (--debate-vt-dir is +1 when the new view is later in the order). The page root keeps no animation. */
+html[data-debate-vt] .debate-scroll-content { view-transition-name: debate-main; }
+html[data-debate-vt]::view-transition-group(root),
+html[data-debate-vt]::view-transition-group(debate-main),
+html[data-debate-vt]::view-transition-old(root),
+html[data-debate-vt]::view-transition-new(root) { animation: none; mix-blend-mode: normal; } /* the browser's own 250 ms group morph would outlast the 180 ms motion */
+html[data-debate-vt]::view-transition-old(debate-main) {
+  animation: debate-vt-fade-out 90ms linear both, debate-vt-slide-out 180ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+html[data-debate-vt]::view-transition-new(debate-main) { animation: debate-vt-in 180ms cubic-bezier(0.2, 0, 0, 1) both; }
+@keyframes debate-vt-fade-out { to { opacity: 0; } }
+@keyframes debate-vt-slide-out { to { transform: translateX(calc(var(--debate-vt-dir, 1) * -24px)); } }
+@keyframes debate-vt-in { from { opacity: 0; transform: translateX(calc(var(--debate-vt-dir, 1) * 24px)); } }
+@media (prefers-reduced-motion: reduce) {
+  html[data-debate-vt]::view-transition-old(debate-main),
+  html[data-debate-vt]::view-transition-new(debate-main) { animation: none; }
+}

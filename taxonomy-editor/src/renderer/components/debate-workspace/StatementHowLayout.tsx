@@ -9,7 +9,7 @@ import { anLabel } from './anLabel';
 import { GlossaryText } from './glossary/glossarySlice';
 import { ExplainedChip } from './AttackStatusPill';
 import { moveExplanation } from './moveGlossary';
-import { speakerLabel } from './utils';
+import { entrySpeakerLabel } from './speakerHelpers';
 import './TaxonomyRefs.css';
 import './StatementHowLayout.css';
 
@@ -85,7 +85,7 @@ function PlanHeader({ entry, model, counts, nodes }: { entry: TranscriptEntry; m
   if (!counts && !model.focus && model.moves.length === 0) return null;
   return (
     <header className="sh-header">
-      <div className="claim-map-eyebrow">{speakerLabel(entry.speaker).toUpperCase()} · STATEMENT</div>
+      <div className="claim-map-eyebrow">{entrySpeakerLabel(entry).toUpperCase()} · STATEMENT</div>
       {counts && <div className="claim-map-counts">{counts}</div>}
       {model.focus && <div className="sh-focus"><strong>Focus:</strong> <GlossaryText text={model.focus} /></div>}
       {model.moves.length > 0 && <HowMoves moves={model.moves} nodes={nodes} />}

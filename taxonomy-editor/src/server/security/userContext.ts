@@ -145,5 +145,8 @@ export function deriveStorageUserId(principalName: string, idp: string): string 
   // (users/${id}/...). Easy Auth injects real usernames/emails that can't
   // contain separators, but never trust that alone — strip path separators,
   // traversal, and null bytes. Falls back to '_local' if sanitizing empties it.
-  return raw.replace(/[/\\\0]/g, '').replace(/\.\.+/g, '') || '_local';
+  const cleaned = raw.replace(/[/\\\0]/g, '').replace(/\.\.+/g, '');
+  // t/2564 (t/2158 residual c): a LONE '.' survives the strip above and would make `users/.` alias `users/`; a name the strip empties ('..', '/') would have
+  // aliased '_local', the single-owner store. Both map to a fixed id that no identity provider can issue (GitHub names have no underscore).
+  return cleaned === '' || cleaned === '.' ? '_dot' : cleaned;
 }

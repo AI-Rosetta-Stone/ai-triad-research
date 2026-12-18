@@ -18,6 +18,7 @@
  * refused as before: it never reaches `anon-oped/`, `oped-sets/` or `users/`. Signed-in users are unchanged.
  */
 
+import { opedSummaryTitleFields } from './opedSummaryTitle.js';
 import path from 'path';
 import { resolveDataPath } from '../config.js';
 import type { OpEdSet, OpEdSetSummary, PovKey } from '../../../../lib/oped/types.js';
@@ -316,6 +317,7 @@ export async function finalizeOpedSet(set: OpEdSet): Promise<void> {
     created_at: set.created_at,
     updated_at: now,
     outlet: set.params.outlet,
+    ...opedSummaryTitleFields(validated),
     ...stamp,
   } as OpEdSetSummary;
   await upsertOpedSetIndex(dir, summary).catch((err) => {

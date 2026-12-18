@@ -999,6 +999,16 @@
   padding: var(--sp-1) 0;
 }
 
+/* t/2505 (Design): no phone menu is clipped. On a phone the Export button is the leftmost of the header's action row, so a menu anchored to its right edge ran off the left of the screen;
+   anchor it to the button's left edge instead and cap its width to the viewport. */
+@media (max-width: 767px) {
+  .chat-export-menu {
+    right: auto;
+    left: 0;
+    max-width: calc(100vw - 2 * var(--sp-4));
+  }
+}
+
 .chat-export-menu-item {
   display: block;
   width: 100%;
@@ -1015,6 +1025,19 @@
 .chat-export-menu-item:hover,
 .chat-export-menu-item:focus {
   background: var(--bg-hover);
+}
+
+/* t/2487: the web PDF's print-dialog hint. Wraps inside the menu (never wider than the viewport allows), muted, not interactive. */
+.chat-export-menu-help {
+  margin: 0;
+  padding: var(--sp-1) var(--sp-3) var(--sp-2);
+  width: 240px;
+  max-width: calc(100vw - 2 * var(--sp-4));
+  box-sizing: border-box;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  white-space: normal;
 }
 
 /* ── Camp speaker colors ─────────────────────────────── */

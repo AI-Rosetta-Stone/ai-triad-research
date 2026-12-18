@@ -23,10 +23,6 @@ function extractSummary(stepId: string, log: string): string {
       if (skipped.length) parts.push(`${skipped.length} skipped`);
       return parts.join(', ') || 'Summaries updated';
     }
-    case 'conflicts': {
-      const found = lines.filter(l => /conflict|contradiction|dispute/i.test(l));
-      return found.length > 0 ? `${found.length} conflicts` : 'No new conflicts';
-    }
     case 'health': {
       const orphans = lines.find(l => /orphan/i.test(l));
       const unmapped = lines.find(l => /unmapped/i.test(l));

@@ -209,7 +209,7 @@ describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
     ).not.toThrow();
   });
 
-  it('the What group shows Strongest objection and Related, and Attributes only in Advanced (t/1197)', () => {
+  it('the What group shows Strongest objection and Knowledge Graph (t/2506), and Attributes only in Advanced (t/1197)', () => {
     mockPrefsState.viewMode = 'simple';
     render(
       <NodeDetail
@@ -222,10 +222,23 @@ describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
       />,
     );
     expect(screen.getByRole('tab', { name: /strongest objection/i })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /related/i })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /knowledge graph/i })).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: /attributes/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: /intellectual lineage/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: /research/i })).not.toBeInTheDocument();
+  });
+
+  it('selecting a tab scrolls the tab row so the tab shows fully (t/2506, Design p/25#1241)', () => {
+    mockPrefsState.viewMode = 'advanced';
+    render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    const kg = screen.getByRole('tab', { name: /attributes/i }); // a tab whose panel renders here (Knowledge Graph's needs the edge browser)
+    const row = kg.parentElement as HTMLElement;
+    Object.defineProperty(row, 'clientWidth', { value: 100, configurable: true });
+    row.getBoundingClientRect = () => ({ left: 0, width: 100 }) as DOMRect;
+    kg.getBoundingClientRect = () => ({ left: 90, width: 60 }) as DOMRect; // 50 px of it is past the row's right edge
+    row.scrollLeft = 0;
+    fireEvent.click(kg);
+    expect(row.scrollLeft).toBe(50);
   });
 
   it('Advanced adds Attributes to the What group (t/1197)', () => {

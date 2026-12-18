@@ -199,9 +199,35 @@ describe('buildSynthesisView', () => {
     expect(mk('safetyist', 'skeptic')).toEqual(['one', 'two']);
   });
 
+  it('points carry each agreement\'s camps and flags in the same order as items (t/2528)', () => {
+    const v = buildSynthesisView({
+      debaters: CAMPS,
+      synthesis: {
+        areas_of_agreement: [
+          { point: 'Audit big models', povers: ['safetyist', 'skeptic', 'safetyist', 'user'], converged: true, conceded_by: 'skeptic', original_disagreement: 'Whether audits slow release' },
+          { point: 'Publish results', povers: ['accelerationist'] },
+          'A bare string point',
+          { point: '   ' },
+        ],
+      },
+    });
+    expect(v.agreements.items).toEqual(['Audit big models', 'Publish results', 'A bare string point']);
+    expect(v.agreements.points).toEqual([
+      { text: 'Audit big models', povers: ['safetyist', 'skeptic'], converged: true, concededBy: 'skeptic', originalDisagreement: 'Whether audits slow release' },
+      { text: 'Publish results', povers: ['accelerationist'], converged: false, concededBy: null },
+      { text: 'A bare string point', povers: [], converged: false, concededBy: null },
+    ]);
+    expect(v.agreements.points.map(p => p.text)).toEqual(v.agreements.items);
+  });
+
+  it('points treat null flags and a non-boolean converged as absent (t/2528)', () => {
+    const v = buildSynthesisView({ debaters: CAMPS, synthesis: { areas_of_agreement: [{ point: 'p', povers: ['safetyist'], converged: 'yes', conceded_by: null, original_disagreement: null }] } });
+    expect(v.agreements.points).toEqual([{ text: 'p', povers: ['safetyist'], converged: false, concededBy: null }]);
+  });
+
   it('an unreadable agreements list keeps its section and nav entry (t/774)', () => {
     const v = buildSynthesisView({ debaters: CAMPS, synthesis: { unreadable_lists: ['areas_of_agreement'] } });
-    expect(v.agreements).toEqual({ items: [], unreadable: true });
+    expect(v.agreements).toEqual({ items: [], points: [], unreadable: true });
     expect(v.nav[0]).toMatchObject({ key: 'common-ground', count: 0 });
   });
 

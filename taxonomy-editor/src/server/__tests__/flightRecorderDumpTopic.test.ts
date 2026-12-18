@@ -14,13 +14,21 @@ vi.mock('../storage/fileIO.js', async (orig) => ({
   ...(await orig<typeof import('../storage/fileIO.js')>()),
   getUserContentBackend: () => ({
     readFile: async (p: string) => h.files.get(p.replace(/\\/g, '/')) ?? null,
-    writeFile: async (p: string, c: string) => { h.files.set(p.replace(/\\/g, '/'), c); },
+    readFileWithVersion: async (p: string) => { const c = h.files.get(p.replace(/\\/g, '/')); return c === undefined ? null : { content: c, version: `v${c.length}` }; }, // t/2319: the index is updated conditionally
+    writeFile: async (p: string, c: string, opts?: { baseSha?: string }) => {
+      const key = p.replace(/\\/g, '/');
+      if (opts?.baseSha !== undefined) { // a conditional write, as the real backends do it: refused when the file is no longer at the version the writer read
+        const cur = h.files.get(key);
+        if ((cur === undefined ? '' : `v${cur.length}`) !== opts.baseSha) throw Object.assign(new Error('write conflict'), { code: 'WRITE_CONFLICT' });
+      }
+      h.files.set(key, c);
+    },
     deleteFile: async (p: string) => { h.files.delete(p.replace(/\\/g, '/')); },
   }),
 }));
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }), setGlobalRecorder: vi.fn() }));
 
-import { dumpTopicVisible, legacyDumpFilename, legacyDumpTopic, writeDump, dumpEntryOf, type DumpTopicScope } from '../flightRecorderDumps.js';
+import { dumpTopicVisible, legacyDumpFilename, legacyDumpTopic, writeDump, readMergedDump, dumpEntryOf, type DumpTopicScope } from '../flightRecorderDumps.js';
 
 const AI: DumpTopicScope = { topicId: 'ai-policy', defaultTopicId: 'ai-policy' };
 const ENERGY: DumpTopicScope = { topicId: 'energy', defaultTopicId: 'ai-policy' };
@@ -65,6 +73,36 @@ describe('legacy file dump names', () => {
   });
 });
 
+describe('writeDump refuses an id that is not path-safe (t/2347)', () => {
+  it.each(['../etc/passwd', 'a/b', 'a\\b', '', 'a.b', '__proto__/x', 'a'.repeat(129)])('%j never reaches the backend or the index', async (bad) => {
+    await expect(writeDump(ROOT, 'client', bad, '{"a":1}\n', 'owner-1', AI)).rejects.toMatchObject({ code: 'dump_id_invalid', httpStatus: 400 });
+    expect(h.files.size).toBe(0);
+  });
+  it('a refused id is not echoed in the error', async () => {
+    const err = await writeDump(ROOT, 'server', '../secret-path', '{}\n', undefined, AI).catch((e: Error) => e);
+    expect(String(err)).not.toContain('secret-path');
+  });
+  it('a valid id still writes', async () => {
+    await writeDump(ROOT, 'client', 'ok-id_1', '{"a":1}\n', 'owner-1', AI);
+    expect((await dumpEntryOf(ROOT, 'ok-id_1'))?.topic).toBe('ai-policy');
+  });
+});
+
+describe('readMergedDump refuses an id that is not path-safe (t/2410)', () => {
+  it.each(['../etc/passwd', 'a/b', 'a\\b', '', 'a.b', '__proto__/x', 'a'.repeat(129)])('%j never reaches the backend', async (bad) => {
+    const reads = vi.spyOn(h.files, 'get');
+    await expect(readMergedDump(ROOT, bad)).rejects.toMatchObject({ code: 'dump_id_invalid', httpStatus: 400 });
+    expect(reads).not.toHaveBeenCalled();
+    reads.mockRestore();
+  });
+  it('the error does not echo the id, and a valid id still reads what was written', async () => {
+    const err = await readMergedDump(ROOT, '../secret-path').catch((e: Error) => e);
+    expect(String(err)).not.toContain('secret-path');
+    await writeDump(ROOT, 'client', 'rd-ok', '{"_type":"header","kind":"client"}\n', 'owner-1', AI);
+    expect(await readMergedDump(ROOT, 'rd-ok')).not.toBeNull();
+  });
+});
+
 describe('writeDump: the topic of a dump is immutable', () => {
   it('the first write fixes the topic in the index', async () => {
     await writeDump(ROOT, 'client', 'imm-1', '{"a":1}\n', 'owner-1', ENERGY);
@@ -91,6 +129,10 @@ describe('writeDump: the topic of a dump is immutable', () => {
     expect(file?.[1]).toContain(winner === 'energy' ? 'energy' : '"ai"');
     const lost = results.find(r => r.status === 'rejected') as PromiseRejectedResult;
     expect(lost.reason).toMatchObject({ code: 'dump_topic_mismatch' });
+  });
+  it('t/2319 item 2: concurrent writes of DIFFERENT dumpIds each keep their index entry (no lost update)', async () => {
+    await Promise.all(Array.from({ length: 6 }, (_, i) => writeDump(ROOT, 'client', `many-${i}`, `{"n":${i}}\n`, 'owner-1', AI)));
+    for (let i = 0; i < 6; i++) expect((await dumpEntryOf(ROOT, `many-${i}`))?.client).toBeGreaterThan(0);
   });
   it('the topic is claimed in the index BEFORE the file is written', async () => {
     let indexTopicAtFileWrite: string | undefined;

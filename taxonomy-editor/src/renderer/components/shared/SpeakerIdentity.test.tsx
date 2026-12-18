@@ -20,7 +20,7 @@ vi.mock('../../types/debate', () => ({
   },
 }));
 
-import { SpeakerIdentity, resolveSpeaker } from './SpeakerIdentity';
+import { SpeakerIdentity, resolveSpeaker, resolveEntrySpeaker } from './SpeakerIdentity';
 
 describe('resolveSpeaker — POV speakers', () => {
   it.each([
@@ -171,5 +171,33 @@ describe('SpeakerIdentity — filled-badge contrast override (t/2263)', () => {
     // The unconditional `#fff` rule (no [data-theme] prefix) still governs the
     // dark-fill themes; only dark + bkc override it.
     expect(css).toMatch(/\.speaker-identity-badge-filled \.speaker-identity-label,\n\s*\.speaker-identity-badge-filled \.speaker-identity-glyph \{\n\s*color: #fff;/);
+  });
+});
+
+// t/2462: a transcript ENTRY's speaker. A system entry says its debate role (Design's table), never "System".
+describe('resolveEntrySpeaker (t/2462)', () => {
+  it.each([
+    ['system', 'statement', 'Moderator', 'var(--color-moderator, #7c3aed)'],
+    ['system', 'opening', 'Moderator', 'var(--color-moderator, #7c3aed)'],
+    ['system', 'probing', 'Moderator', 'var(--color-moderator, #7c3aed)'],
+    ['moderator', 'question', 'Moderator', 'var(--color-moderator, #7c3aed)'],
+    ['system', 'concluding', 'Rapporteur', 'var(--text-secondary)'],
+    ['system', 'synthesis', 'Rapporteur', 'var(--text-secondary)'],
+    ['system', 'fact-check', 'Fact-checker', 'var(--text-secondary)'],
+    ['system', 'peer_review', 'Debate note', 'var(--text-secondary)'],
+  ])('%s / %s reads %s', (speaker, type, label, color) => {
+    const r = resolveEntrySpeaker({ speaker, type });
+    expect(r.label).toBe(label);
+    expect(r.color).toBe(color);
+    expect(r.camp).toBeUndefined();
+  });
+
+  it('a camp or the user keeps the resolveSpeaker identity, whatever the type', () => {
+    expect(resolveEntrySpeaker({ speaker: 'safetyist', type: 'statement' })).toEqual(resolveSpeaker('safetyist'));
+    expect(resolveEntrySpeaker({ speaker: 'user', type: 'statement' }).label).toBe('You');
+  });
+
+  it('resolveSpeaker alone still says System (a speaker with no entry keeps its label)', () => {
+    expect(resolveSpeaker('system').label).toBe('System');
   });
 });

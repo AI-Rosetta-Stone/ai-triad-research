@@ -86,6 +86,36 @@ test('ALERT cannot-verify when the fetch fails -- never OK, and nothing else is 
   assert.deepEqual(git.calls, ['fetch -q origin']);
 });
 
+const lockErr = "error: cannot lock ref 'refs/remotes/origin/incident/t2483-x': Unable to create 'C:/r/.git/refs/remotes/origin/incident/t2483-x.lock': File exists.";
+
+test('a lock on the fetch is retried, and a lock that clears gives a normal verdict (no alert)', () => {
+  let n = 0;
+  const base = fakeGit({});
+  const git = (args) => { if (args[0] === 'fetch' && ++n < 3) throw Object.assign(new Error(lockErr), { stderr: lockErr }); return base(args); };
+  const sleeps = [];
+  const r = driftVerdict(collectDrift(git, { sleepMs: (ms) => sleeps.push(ms) }), NOW);
+  assert.equal(r.verdict, 'OK');
+  assert.equal(n, 3);
+  assert.equal(sleeps.length, 2);
+});
+
+test('a lock that never clears is ALERT lock-held (not cannot-verify) after 3 tries, with the lock text in detail', () => {
+  let n = 0;
+  const git = () => { n++; throw Object.assign(new Error(lockErr), { stderr: lockErr }); };
+  const r = driftVerdict(collectDrift(git, { sleepMs: () => {} }), NOW);
+  assert.deepEqual(r.reasons, ['lock-held']);
+  assert.match(r.detail, /t2483-x\.lock/);
+  assert.equal(n, 3);
+});
+
+test('a non-lock fetch failure is NOT retried and stays cannot-verify', () => {
+  let n = 0;
+  const git = () => { n++; throw Object.assign(new Error('fatal: unable to access origin'), { stderr: 'fatal: unable to access origin\n' }); };
+  const r = driftVerdict(collectDrift(git, { sleepMs: () => { throw new Error('slept'); } }), NOW);
+  assert.deepEqual(r.reasons, ['cannot-verify']);
+  assert.equal(n, 1);
+});
+
 test('ALERT cannot-verify on unreadable rev-list output, or behind with no commit times', () => {
   const bad = (args) => (args[0] === 'rev-list' ? 'garbage' : args[0] === 'rev-parse' ? 'main' : '');
   assert.deepEqual(driftVerdict(collectDrift(bad), NOW).reasons, ['cannot-verify']);

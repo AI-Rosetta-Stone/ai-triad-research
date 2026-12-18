@@ -343,6 +343,16 @@ describe('every card header starts with its statement label (t/1678)', () => {
     expect(labelOf(open)).toBe('Statement S5');
   });
 
+  it('t/2499: the probing card names its speaker Moderator, never Facilitator or System', () => {
+    const probe = makeEntry({ id: 'p1', type: 'probing', speaker: 'system', content: '', metadata: { probing_questions: [] } });
+    debateState.activeDebate = { id: 'd1', transcript: [probe], speaker_models: {}, argument_network: { nodes: [] } };
+    const { container } = render(<ProbingCard entry={probe} statementId="S1" />);
+    const who = container.querySelector('.debate-statement-speaker');
+    expect(who?.textContent).toBe('Moderator');
+    expect((who as HTMLElement).getAttribute('style')).toContain('--color-moderator'); // t/2552: the moderator colour
+    expect(container.textContent).not.toMatch(/Facilitator|System/);
+  });
+
   it('a fact check, open and collapsed, and a probing card carry it too; the Synthesis card keeps its own name', () => {
     const turns = setTranscript(4);
     const fc = makeEntry({ id: 'f1', type: 'fact-check', speaker: 'system', content: 'b', metadata: { fact_check: { verdict: 'disputed', checked_text: 'c', finding: 'F.', target_an_id: 'AN-1' } } });

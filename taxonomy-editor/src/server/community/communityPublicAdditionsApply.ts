@@ -32,6 +32,7 @@ import { projectStoredForRead, readCommunityFileWithVersion } from './community.
 import { restoreCommunityDebateRaw } from './communityGlossaryWrite.js';
 import type { PublishedIds } from './debatePublicAdditions.js';
 import { classifyWithAdditions, loadSources } from './communityPublicAdditionsPlan.js';
+import { communityDebateIdFromFile } from './debateItemFile.js';
 
 type Rec = Record<string, unknown>;
 const LOCATION = 'communityPublicAdditionsApply';
@@ -74,7 +75,7 @@ async function loadOne(backend: StorageBackend, id: string, byOriginal: Map<stri
 const addedPart = (l: Loaded): Rec => Object.fromEntries(l.wouldAdd.map(k => [k, l.additions[k]]));
 
 async function listIds(backend: StorageBackend): Promise<string[]> {
-  return (await backend.listDirectory(DEBATES_DIR)).map(n => /^debate-(.+)\.json$/.exec(path.basename(n))?.[1]).filter((x): x is string => !!x).sort();
+  return (await backend.listDirectory(DEBATES_DIR)).map(n => communityDebateIdFromFile(n)).filter((x): x is string => !!x).sort();
 }
 
 /** READ-ONLY. The frozen record of every debate that is `recoverable` and round-trips; others are listed as `excluded` with a reason. */

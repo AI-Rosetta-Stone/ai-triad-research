@@ -75,6 +75,35 @@ function defaultTierConfig(): TierConfig {
   return { defaults: tierDefaults(), users: [] };
 }
 
+/**
+ * proxy-tiers.json text, decoded exactly as the loader always has (t/2457): `JSON.parse`, then the file's `defaults` spread over
+ * `baseDefaults()` (called first, as before) and `users` or []. Throws what the loader catches: a SyntaxError for text that is not
+ * JSON, a TypeError for JSON `null`.
+ */
+function decodeTierConfig(text: string, baseDefaults: () => TierDefaults): TierConfig {
+  const data = JSON.parse(text) as Partial<TierConfig>;
+  return {
+    defaults: { ...baseDefaults(), ...data.defaults },
+    users: data.users ?? [],
+  };
+}
+
+/**
+ * Pure check of a proxy-tiers.json text (t/2456: the operator validator runs the server's own parser). It is the decode the loader
+ * uses, with no runtime-config defaults, so the text is `ok` exactly when the loader would accept the file. `entries` is the number
+ * of user entries (0 when `users` is absent or not an array, which the loader also accepts). Refusal `code`: `not-json` or `shape`.
+ * No fs, no logging.
+ */
+export function parseProxyTiers(text: string): { ok: true; entries: number } | { ok: false; code: string } {
+  try {
+    const { users } = decodeTierConfig(text, () => ({}) as TierDefaults);
+    return { ok: true, entries: Array.isArray(users) ? users.length : 0 };
+  } catch (err) {
+    /* telemetry — silent by design: a pure parser (t/2456) never logs; the caller reports the code */
+    return { ok: false, code: err instanceof SyntaxError ? 'not-json' : 'shape' };
+  }
+}
+
 // ── Config loading with cache ──
 
 let _cache: TierConfig | null = null;
@@ -90,11 +119,7 @@ function loadTierConfig(): TierConfig {
     try {
       const { content, mtimeMs } = readFileWithMtime(p, _cache ? _cacheMtime : undefined);
       if (content === null) return _cache ?? defaultTierConfig();
-      const data = JSON.parse(content) as Partial<TierConfig>;
-      _cache = {
-        defaults: { ...tierDefaults(), ...data.defaults },
-        users: data.users ?? [],
-      };
+      _cache = decodeTierConfig(content, tierDefaults);
       _cacheMtime = mtimeMs;
       log.server.debug({ count: _cache.users.length, path: p }, 'Loaded tier entries');
       return _cache;

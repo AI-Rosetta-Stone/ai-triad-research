@@ -109,6 +109,7 @@ import { createBootEmbeddingsReadiness, runBootEmbeddingsProbe, topicCanaryIds }
 import { validateTopicDataRoot } from './storage/dataRootValidator.js'; // t/2300 slice 1 (ServerStorage)
 import { createHostedLeadImageTrigger } from './leadImageTriggerHosted.js';
 import { createTopicReadiness, topicIsReadyForRequest, refuseTopicUnavailable } from './topicReadiness.js'; // t/2163 D2
+import { createTopicReadinessReporter } from './topicReadinessReporter.js'; // t/2437
 import { getDataRootReadyState } from './routes/dataRootReadiness.js';
 import { parseTopicPrefix, topicIdForRequest, UNKNOWN_TOPIC_BODY } from './topicPrefix.js'; // t/2160 F2
 import { loadRoleRecordsAtBoot } from './roleRecords.js'; // t/2174 R1: role records name their topic; loaded once, compared with the env lists, read by nothing yet
@@ -129,6 +130,7 @@ import { communityReviewHandler } from './community/admin/communityReviewHandler
 import { serveStatic } from './staticServe.js';
 import { normalizePrincipalNameHeader, getIdentityMapKey, getRequestStableId } from './principalName.js';
 import { broadcastTaxonomyUpdate } from './taxonomyBroadcast.js';
+import { createEventHub } from './eventHub.js'; // t/2164 K5
 
 // Register review domain handlers at startup so the unified admin endpoints
 // (queue/stats/action/detail) can delegate to them (t/646, t/647, t/650).
@@ -415,6 +417,8 @@ const topicReadiness = createTopicReadiness({
   defaultId: topicRegistry.defaultId,
   readDefault: () => getDataRootReadyState(),
 });
+// t/2437: the per-topic readiness reporter (topic_state every 60 s, topic_unready and topic_recovered edges) for DeployAzure's topic-availability alert (t/2419). It reports non-default topics only and never feeds /readyz or the warm-gate; with one topic it writes nothing.
+if (topicRegistry.list.topics.length > 1) createTopicReadinessReporter({ registry: topicReadiness, log: { warn: (f, m) => log.server.warn(f, m), info: (f, m) => log.server.info(f, m) } }).start();
 
 const bootEmbeddings = createBootEmbeddingsReadiness({ absentIsReady: topicRegistry.forTopic(topicRegistry.defaultId).derived === 'optional' }); // t/2163 D2c part 2 + t/2357: stays 'unset' for a derived list; only an entry marked optional makes an absent file ready
 let markEmbeddingsPrewarmSettled: () => void = () => undefined; // the probe waits for the process-wide prewarm so the two parses of a large file never overlap
@@ -915,14 +919,19 @@ async function dispatchMatchedRoute(req: http.IncomingMessage, res: http.ServerR
 // M8: cap WebSocket frames at 1 MB (chat/debate messages are far smaller); the
 // ws default is 100 MB, an easy memory-exhaustion vector.
 const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
-const eventClients = new Set<WebSocket>();
-const userEventClients = new Map<string, Set<WebSocket>>();
+// t/2164 K5, t/2177 S3-2: the events sockets are kept per topic (eventHub.ts); an event goes to the sockets of ITS topic and every message carries `topic`.
+// The ctx functions below are bound to the REQUEST's topic here, in the dispatch, which is the one place allowed to read it (ADR-0004); a handler never names a topic.
+const eventHub = createEventHub<WebSocket>();
+
+/** An event that cannot say which topic it is for is dropped with one WARN (never sent to every topic by accident, never thrown into the request it came from). */
+function sendEvent(send: (topicId: string) => void, type: string): void {
+  try { send(getRequestTopicId()); } catch (err) {
+    log.server.warn({ component: 'events', type, code: (err as { code?: unknown } | null)?.code }, 'Event dropped: no topic for the request that raised it');
+  }
+}
 
 function broadcastEvent(type: string, data: unknown) {
-  const msg = JSON.stringify({ type, data });
-  for (const ws of eventClients) {
-    if (ws.readyState === WebSocket.OPEN) ws.send(msg);
-  }
+  sendEvent((topicId) => eventHub.broadcast(topicId, type, data), type);
 }
 
 // t/2443: NOTE: revisit registration rule if anonymous generation ever enabled (anon = read-only now).
@@ -931,8 +940,7 @@ function getWebSocketUserId(req: http.IncomingMessage): string | null {
   return (AZURE_AUTH_ENABLED ? (req.headers['x-ms-client-principal-name'] as string) || '' : '') || null;
 }
 function emitToUser(userId: string, type: string, data: unknown): void {
-  const msg = JSON.stringify({ type, data });
-  userEventClients.get(userId)?.forEach(ws => { if (ws.readyState === WebSocket.OPEN) ws.send(msg); });
+  sendEvent((topicId) => eventHub.emitToUser(topicId, userId, type, data), type);
 }
 
 // broadcastTaxonomyUpdate (Phase 5F, t/652) lives in ./taxonomyBroadcast.ts since t/1969 S2; it is bound to the topic resolver and broadcastEvent in serverCtx below.
@@ -1009,10 +1017,8 @@ server.on('upgrade', (req, socket, head) => {
     });
   } else if (url.pathname === '/ws/events') {
     wss.handleUpgrade(req, socket, head, (ws) => {
-      const userId = getWebSocketUserId(req); eventClients.add(ws);
-      if (userId) { const s = userEventClients.get(userId) ?? new Set<WebSocket>(); userEventClients.set(userId, s); s.add(ws); }
-      const c = () => { eventClients.delete(ws); if (userId) { const s = userEventClients.get(userId); if (s) { s.delete(ws); if (!s.size) userEventClients.delete(userId); } } };
-      ws.on('close', c); ws.on('error', c);
+      const remove = eventHub.add(ws, topicIdForRequest(wsPrefix, topicRegistry.defaultId), getWebSocketUserId(req)); // the topic the upgrade resolved to (t/2160 F2): the prefix's, or the default
+      ws.on('close', remove); ws.on('error', remove);
     });
   } else {
     socket.destroy();
@@ -1134,10 +1140,7 @@ function shutdown(signal: string) {
   }
 
   // 2. Close all WebSocket connections
-  for (const ws of eventClients) {
-    try { ws.close(1001, 'Server shutting down'); } catch { /* telemetry — silent by design;  ignore */ }
-  }
-  eventClients.clear();
+  eventHub.closeAll(1001, 'Server shutting down');
 
   // 3. Stop accepting new connections and wait for in-flight requests
   const closeDone = new Promise<void>((resolve) => {

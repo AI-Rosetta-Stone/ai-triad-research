@@ -14,6 +14,7 @@
 import type { DebateSourceType } from './types/session.js';
 import { documentTitlePrompt, topicTitlePrompt, titleRewritePrompt } from './prompts/debateTitle.js';
 import { parseJsonRobust } from './helpers.js';
+import { ActionableError } from './errors.js';
 
 export const TITLE_MAX_CHARS = 60;
 /** A title trimmed to a word boundary that leaves fewer characters than this is not used (t/2154). */
@@ -24,7 +25,9 @@ export const DESCRIPTION_MAX_SENTENCES = 4;
 /** The first section of the source that goes to the model. */
 export const FIRST_SECTION_MAX_CHARS = 4000;
 
-export type TitleProvenance = 'ai-drafted' | 'human-edited' | 'fallback';
+/** Where a title came from. One list, so the type and the persisted-schema enum (lib/oped/schemas.ts) cannot drift (t/2556). */
+export const TITLE_PROVENANCES = ['ai-drafted', 'human-edited', 'fallback'] as const;
+export type TitleProvenance = (typeof TITLE_PROVENANCES)[number];
 
 export interface DraftedTitle {
   title: string;
@@ -101,15 +104,15 @@ function stripTitleEnd(text: string): string {
  * and in both cases trailing connectives (vs, or, and, for, of, in, ...) and punctuation are stripped. With no boundary before the cap
  * (one long word) the result is '' so the caller falls back, unless `hard`, which cuts at the cap.
  */
-export function cutTitle(title: string, hard = false): string {
-  if (title.length <= TITLE_MAX_CHARS) return title;
-  const head = title.slice(0, TITLE_MAX_CHARS);
+export function cutTitle(title: string, hard = false, maxChars = TITLE_MAX_CHARS): string {
+  if (title.length <= maxChars) return title;
+  const head = title.slice(0, maxChars);
   const clauseEnds = [...head.matchAll(/:|,|\s[-\u2013\u2014]\s/g)].map(m => m.index ?? 0);
   for (let i = clauseEnds.length - 1; i >= 0; i--) {
     const clause = stripTitleEnd(head.slice(0, clauseEnds[i]));
     if (clause.length >= TITLE_MIN_CLAUSE_CHARS) return clause;
   }
-  const atBoundary = /\s/.test(title.charAt(TITLE_MAX_CHARS));
+  const atBoundary = /\s/.test(title.charAt(maxChars));
   const lastSpace = head.search(/\s\S*$/);
   const cut = atBoundary ? head : lastSpace > 0 ? head.slice(0, lastSpace) : hard ? head : '';
   return hard && lastSpace <= 0 && !atBoundary ? cut.replace(/[\s.,:;\-\u2013\u2014]+$/, '') : stripTitleEnd(cut);
@@ -143,7 +146,7 @@ export function countSentences(text: string): number {
 }
 
 /** The validated, cut title of a topic reply (`{"title"}` only), or the reason it is not accepted (t/2189). Same checks and cut as validateDraft. */
-export function validateTopicTitle(raw: unknown): { ok: true; title: string; full: string } | { ok: false; problem: string } {
+export function validateTopicTitle(raw: unknown, maxChars = TITLE_MAX_CHARS): { ok: true; title: string; full: string } | { ok: false; problem: string } {
   const r = (raw ?? {}) as { title?: unknown };
   if (typeof r.title !== 'string') return { ok: false, problem: 'the reply has no string "title"' };
   const full = r.title.trim().replace(/\.$/, '').trim();
@@ -151,9 +154,9 @@ export function validateTopicTitle(raw: unknown): { ok: true; title: string; ful
   if (/[\r\n]/.test(r.title.trim())) return { ok: false, problem: 'the title has a line break' };
   if (URL_PATTERN.test(full)) return { ok: false, problem: 'the reply contains a web address' };
   if (MARKUP_PATTERN.test(full)) return { ok: false, problem: 'the reply contains markup' };
-  const title = cutTitle(full);
-  if (full.length > TITLE_MAX_CHARS && title.length < TITLE_MIN_TRIMMED_CHARS) {
-    return { ok: false, problem: `the title is ${full.length} characters and a word-boundary cut at ${TITLE_MAX_CHARS} leaves ${title.length} (need ${TITLE_MIN_TRIMMED_CHARS})` };
+  const title = cutTitle(full, false, maxChars);
+  if (full.length > maxChars && title.length < TITLE_MIN_TRIMMED_CHARS) {
+    return { ok: false, problem: `the title is ${full.length} characters and a word-boundary cut at ${maxChars} leaves ${title.length} (need ${TITLE_MIN_TRIMMED_CHARS})` };
   }
   return { ok: true, title, full };
 }
@@ -183,22 +186,22 @@ export function validateDraft(raw: unknown): { ok: true; title: string; descript
  * A draft over TITLE_MAX_CHARS gets ONE more call that asks for a shorter, complete rewrite (t/2218). Only when that is not usable (not JSON, still over
  * the cap, too short, ends on a connective, markup, a web address, a thrown call) does the cut stand, with a WARN naming why. Never throws.
  */
-async function shortenTitle(input: DebateTitleInput, longTitle: string, cut: string): Promise<{ title: string; model?: string }> {
+async function shortenTitle(input: TitleCall, longTitle: string, cut: string, maxChars = TITLE_MAX_CHARS, kind: ShortTitleKind = 'debate'): Promise<{ title: string; model?: string }> {
   let problem: string;
   try {
-    const out = await input.generate(titleRewritePrompt(longTitle));
+    const out = await input.generate(titleRewritePrompt(longTitle, kind, maxChars));
     const text = typeof out === 'string' ? out : out.text;
     const servedBy = typeof out === 'string' ? undefined : out.model;
-    const r = validateTopicTitle(parseJsonRobust(text));
+    const r = validateTopicTitle(parseJsonRobust(text), maxChars);
     if (!r.ok) problem = `the rewrite is not usable: ${r.problem}`;
-    else if (r.full.length > TITLE_MAX_CHARS) problem = `the rewrite is ${r.full.length} characters, over ${TITLE_MAX_CHARS}`;
+    else if (r.full.length > maxChars) problem = `the rewrite is ${r.full.length} characters, over ${maxChars}`;
     else if (r.full.length < TITLE_MIN_TRIMMED_CHARS) problem = `the rewrite is ${r.full.length} characters, under ${TITLE_MIN_TRIMMED_CHARS}`;
     else if (endsOnConnective(r.full)) problem = 'the rewrite ends on a connective';
     else return { title: r.full, model: servedBy ?? input.model };
   } catch (err) {
     problem = `the rewrite call failed: ${err instanceof Error ? err.message : String(err)}`;
   }
-  input.warn('Debate title', problem, `Using the draft cut to "${cut}" instead of a rewrite`);
+  input.warn(TITLE_WARN_LABEL[kind], problem, `Using the draft cut to "${cut}" instead of a rewrite`);
   return { title: cut };
 }
 
@@ -206,41 +209,78 @@ async function shortenTitle(input: DebateTitleInput, longTitle: string, cut: str
  * A draft that needs the rewrite call (t/2218, t/2219): over TITLE_MAX_CHARS, or short enough but ending on a connective ('... speed vs').
  * The cut it falls back to is the draft with its dangling words stripped (when that still leaves a usable title), else the draft as it is.
  */
-async function settleTitle(input: DebateTitleInput, v: { full: string; title: string }, draftModel: string | undefined): Promise<{ title: string; model: string }> {
-  const dangling = v.full.length <= TITLE_MAX_CHARS && endsOnConnective(v.full);
-  if (v.full.length <= TITLE_MAX_CHARS && !dangling) return { title: v.title, model: draftModel ?? input.model };
+async function settleTitle(input: TitleCall, v: { full: string; title: string }, draftModel: string | undefined, maxChars = TITLE_MAX_CHARS, kind: ShortTitleKind = 'debate'): Promise<{ title: string; model: string }> {
+  const dangling = v.full.length <= maxChars && endsOnConnective(v.full);
+  if (v.full.length <= maxChars && !dangling) return { title: v.title, model: draftModel ?? input.model };
   const stripped = dangling ? stripTitleEnd(v.full) : v.title;
   const cut = stripped.length >= TITLE_MIN_TRIMMED_CHARS ? stripped : v.title;
-  const r = await shortenTitle(input, v.full, cut);
+  const r = await shortenTitle(input, v.full, cut, maxChars, kind);
   return { title: r.title, model: r.model ?? draftModel ?? input.model };
 }
 
+/** What the model call needs: the one injected call, the named model and the WARN. */
+type TitleCall = Pick<DebateTitleInput, 'model' | 'generate' | 'warn'>;
+
+/** What a short title is for: it only changes the noun in the prompt and the label of the WARN (t/2493, PI UX t/2492). */
+export type ShortTitleKind = 'debate' | 'chat' | 'oped';
+
+const TITLE_WARN_LABEL: Record<ShortTitleKind, string> = { debate: 'Debate title', chat: 'Chat title', oped: 'Op-ed title' };
+/** What each kind calls its source text in the WARN ("Using the topic cut to ..."). */
+const TITLE_SOURCE_WORD: Record<ShortTitleKind, string> = { debate: 'topic', chat: 'message', oped: 'article' };
+
+/** The smallest cap that still lets the clause and trimming rules work (TITLE_MIN_CLAUSE_CHARS and TITLE_MIN_TRIMMED_CHARS fit inside it). */
+export const SHORT_TITLE_MIN_CAP = 30;
+export const SHORT_TITLE_MAX_CAP = 120;
+
+export interface ShortTitleInput extends TitleCall {
+  kind: ShortTitleKind;
+  /** The text to title: the typed topic, the first message of a chat, or the start of an op-ed. */
+  text: string;
+  /** The title cap in characters (default {@link TITLE_MAX_CHARS}). */
+  maxChars?: number;
+  /** When a title is there already (any provenance) nothing is drafted. */
+  existing?: { title?: string };
+}
+
 /**
- * The topic path (t/2189, PI D-159): `sourceType: 'topic'`, `sourceContent` = the typed topic (topic.final). A topic of 60 characters or
- * fewer, after whitespace is collapsed, is already a good title: no call, null. A longer one is drafted from the topic text alone and
- * cut like any title; on failure the fallback is the topic cut at 60 (never blank) with a WARN. No description: the topic is its own.
+ * The shared short-title generator (t/2493; the debate topic path of t/2189, PI D-159, is its first user). `text`, after whitespace is collapsed, of `maxChars`
+ * characters or fewer is already a good title: no call, null. A longer one is drafted from the text alone (fenced as data), cut at a clause or word boundary and,
+ * when still over the cap or ending on a connective, shortened by ONE more call; on any failure the fallback is the text cut at the cap (never blank) with a WARN.
+ * Drop-not-cut: a title that cannot be cut cleanly is never used as a fragment. No description. `kind` only changes the noun in the prompt and the WARN label.
  */
-async function draftTopicTitle(input: DebateTitleInput): Promise<DraftedTitle | null> {
+export async function draftShortTitle(input: ShortTitleInput): Promise<DraftedTitle | null> {
+  const maxChars = input.maxChars ?? TITLE_MAX_CHARS;
+  if (!Number.isInteger(maxChars) || maxChars < SHORT_TITLE_MIN_CAP || maxChars > SHORT_TITLE_MAX_CAP) {
+    throw new ActionableError({
+      goal: 'Draft a short title', problem: `maxChars must be a whole number from ${SHORT_TITLE_MIN_CAP} to ${SHORT_TITLE_MAX_CAP}, got ${String(maxChars)}`,
+      location: 'lib/debate/debateTitle.ts draftShortTitle', nextSteps: [`Pass maxChars between ${SHORT_TITLE_MIN_CAP} and ${SHORT_TITLE_MAX_CAP}, or leave it out for ${TITLE_MAX_CHARS}`],
+    });
+  }
   if (input.existing?.title) return null;
-  const topic = input.sourceContent.replace(/\s+/g, ' ').trim();
-  if (topic.length <= TITLE_MAX_CHARS) return null;
+  const text = input.text.replace(/\s+/g, ' ').trim();
+  if (text.length <= maxChars) return null;
   const fall = (problem: unknown): DraftedTitle => {
-    const title = cutTitle(topic, true);
-    input.warn('Debate title', problem, `Using the topic cut to "${title}" instead of a drafted title`);
+    const title = cutTitle(text, true, maxChars);
+    input.warn(TITLE_WARN_LABEL[input.kind], problem, `Using the ${TITLE_SOURCE_WORD[input.kind]} cut to "${title}" instead of a drafted title`);
     return { title, provenance: 'fallback' };
   };
   try {
-    const out = await input.generate(topicTitlePrompt(topic));
-    const { text, model } = typeof out === 'string' ? { text: out, model: undefined } : out;
+    const out = await input.generate(topicTitlePrompt(text, input.kind, maxChars));
+    const { text: reply, model } = typeof out === 'string' ? { text: out, model: undefined } : out;
     let parsed: unknown;
-    try { parsed = parseJsonRobust(text); } catch { return fall(`the reply is not JSON (head: ${text.slice(0, 120).replace(/\s+/g, ' ')})`); }
-    const v = validateTopicTitle(parsed);
-    if (!v.ok) return fall(`${v.problem} (head: ${text.slice(0, 120).replace(/\s+/g, ' ')})`);
-    const { title, model: servedBy } = await settleTitle(input, v, model);
+    try { parsed = parseJsonRobust(reply); } catch { return fall(`the reply is not JSON (head: ${reply.slice(0, 120).replace(/\s+/g, ' ')})`); }
+    const v = validateTopicTitle(parsed, maxChars);
+    if (!v.ok) return fall(`${v.problem} (head: ${reply.slice(0, 120).replace(/\s+/g, ' ')})`);
+    const { title, model: servedBy } = await settleTitle(input, v, model, maxChars, input.kind);
     return { title, provenance: 'ai-drafted', model: servedBy };
   } catch (err) {
     return fall(err);
   }
+}
+
+/** The topic path (t/2189): the typed topic (topic.final) drafted by the shared generator, as a debate. */
+function draftTopicTitle(input: DebateTitleInput): Promise<DraftedTitle | null> {
+  return draftShortTitle({ kind: 'debate', text: input.sourceContent, model: input.model, existing: input.existing, generate: input.generate, warn: input.warn });
 }
 
 /**

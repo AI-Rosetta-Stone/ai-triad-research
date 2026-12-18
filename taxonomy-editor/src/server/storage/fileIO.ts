@@ -33,6 +33,7 @@ import { buildNodeSourceIndex } from './nodeSourceIndex.js';
 import { repairSnapshotMojibake } from '../../../../lib/sanitize/repairSnapshotMojibake.js';
 import { BASE_BRANCH_REF, baseBranchForLogs } from './baseBranchRef.js';
 import { followDuplicateOf } from './sourceDuplicateOf.js';
+export { loadSourceCard, type SourceCardPublic } from './sourceCard.js'; // t/2401: the implementation is in sourceCard.ts (this file is at its line limit)
 import { FailClosedUserContentBackend, isPositivelyLocalBackend, isHostedProfile } from './failClosedUserContentBackend.js';
 
 // ── Extracted sub-modules (ADR-007, t/1688) — cohesion splits behind a stable
@@ -163,7 +164,8 @@ export function isSafeFilename(value: string): boolean {
 }
 
 export function assertSafeFilename(value: string, label: string): void {
-  if (!value || !SAFE_FILENAME_RE.test(value) || value.includes('..'))
+  // t/2553 (Security p/228#82): the same rule as isSafeFilename plus no '..' anywhere; a lone '.' used to pass here and path.join(dir, '.') is the directory itself.
+  if (!isSafeFilename(value) || value.includes('..'))
     throw Object.assign(new ActionableError({
       goal: 'Validate input parameter',
       problem: `Invalid ${label}: must be alphanumeric/hyphens/underscores/dots, got "${value}"`,

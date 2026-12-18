@@ -678,13 +678,17 @@ resource blobService 'Microsoft.Storage/storageAccounts/blobServices@2023-05-01'
   }
 }
 
-// ── Blob service diagnostics: writes and deletes only (PI D-98, t/1748) ──
+// ── Blob service diagnostics: reads, writes and deletes (PI D-98 t/1748; reads added by PI D-190, t/2244) ──
 // Why: on 2026-12-09 the writer of 14 blob rewrites could not be read from storage, because the
-// account had no diagnostic setting (t/1744). This logs StorageWrite and StorageDelete to the
+// account had no diagnostic setting (t/1744). This logs StorageRead, StorageWrite and StorageDelete to the
 // workspace's StorageBlobLogs table (operation, auth type, requester object id, caller IP, user
-// agent). StorageRead is declared DISABLED on purpose: reads are most of the volume and cost, and
-// the PI accepted writes and deletes only. Diagnostic settings are written whole, so the disabled
-// entry keeps an apply from turning reads on. No key, SAS or secret is part of this setting; the
+// agent). StorageRead was declared disabled under D-98 (cost); the t/2244 grant overrun showed that
+// without it a read cannot be shown either way, and the PI decided D-190 (a): reads on for the BLOB
+// service only (never Azure Files), estimated at about $0.4 a month (t/2244#35; week-1 ingestion is
+// measured and reported there). Diagnostic settings are written whole, so every category is declared
+// explicitly. The setting's NAME keeps 'write-delete' so the existing setting is updated in place: a
+// new name would leave the old one running beside it and log every write twice
+// (tests/BicepBlobDiagnostics.Tests.ps1). No key, SAS or secret is part of this setting; the
 // destination is the workspace resource id. Metrics are not sent (none are live today).
 resource blobDiagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
   scope: blobService
@@ -693,7 +697,7 @@ resource blobDiagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-previ
     workspaceId: logAnalytics.id
     logAnalyticsDestinationType: 'Dedicated'
     logs: [
-      { category: 'StorageRead', enabled: false }
+      { category: 'StorageRead', enabled: true }
       { category: 'StorageWrite', enabled: true }
       { category: 'StorageDelete', enabled: true }
     ]
@@ -1423,6 +1427,10 @@ var baseEnv = [
   // MUST equal the container app's maxReplicas below, and deploy-azure.yml ExpectedEnvVars. (PROD; staging overrides it in
   // stagingEnvOverrides, t/510.)
   { name: 'MAX_REPLICAS', value: '1' }
+  // t/2429 ruling (c), t/2425: EVERY site-state store's phase, ONE comma-separated list, one entry per store, ALL listed (a store left out is phase 0 and the module does not refuse it).
+  // A flip changes exactly one entry by one step, here, in the template (state-store-phase-flip.md); tests/BicepSiteStatePhases.Tests.ps1 pins this exact text, so changing it is a deliberate edit of that test in the same PR.
+  // A direct update that changes it is undone by the next release unless this line says the same. PROD (staging has its own entry in stagingEnvOverrides, so a flip can go to staging first).
+  { name: 'SITE_STATE_PHASES', value: 'authorized-users=0,admin-allowlist=0,role-records=0,feature-flags=0,runtime-config=0,provider-bindings=0,proxy-tiers=0' }
   // PROD's origin. Staging overrides it with its own FQDN in stagingEnvOverrides (t/4406).
   { name: 'ALLOWED_ORIGINS', value: 'https://taxonomy-editor.${containerAppEnvDefaultDomain}' }
   { name: 'HOME', value: '/home/aitriad' }
@@ -1577,6 +1585,10 @@ var stagingEnvOverrides = [
   // t/510: staging may run 2 replicas (maxReplicas above); the server splits per-replica AI RPM and rate limits by this
   // (t/4177, t/4178), so it MUST equal staging's maxReplicas in ordinary mode. Prod keeps '1' in baseEnv.
   { name: 'MAX_REPLICAS',          value: '2' }
+  // t/2429 ruling (c), t/2425: EVERY site-state store's phase, ONE comma-separated list, one entry per store, ALL listed (a store left out is phase 0 and the module does not refuse it).
+  // A flip changes exactly one entry by one step, here, in the template (state-store-phase-flip.md); tests/BicepSiteStatePhases.Tests.ps1 pins this exact text, so changing it is a deliberate edit of that test in the same PR.
+  // A direct update that changes it is undone by the next release unless this line says the same. STAGING.
+  { name: 'SITE_STATE_PHASES', value: 'authorized-users=0,admin-allowlist=0,role-records=0,feature-flags=0,runtime-config=0,provider-bindings=0,proxy-tiers=0' }
   // t/4587: staging's own GitHub App installation -- separate rate-limit quota from prod,
   // so a staging cold-boot storm can no longer drain prod's /api/entities, /api/organizations
   // quota (t/4584). Falls back to prod's App values if the staging App isn't provisioned yet.

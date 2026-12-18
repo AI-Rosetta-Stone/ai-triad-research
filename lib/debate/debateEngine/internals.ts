@@ -114,6 +114,10 @@ export interface DebateConfig {
   contradictFacts?: number;
   /** t/2331: the plan stage is asked for `target_nodes` on the envelope path, which switches the evidence stage on (it needs them). Off by default; recorded in the saved debate's origin.config_summary. */
   planTargetNodes?: boolean;
+  /** t/2342: the draft opens with a short sentence saying how it uses each earlier point its plan targets (adopt, refine, dispute), naming the point in words. Off by default. */
+  statementLeadIn?: boolean;
+  /** t/2344: list the terms earlier statements already defined (with who defined them and the first 12 words) in each draft prompt, so a term is defined once per debate. Off by default. */
+  defineOnce?: boolean;
   /** Enable stagnation-gated diversity-injection round (t/1280). Off by default — experiment flag. */
   enableDiversityRound?: boolean;
   /** Exclude greatest-hits (retread) nodes from debate node selection (t/1438). Requires calibration/greatest-hits.json. */

@@ -8,7 +8,7 @@ import { screen, fireEvent } from '@testing-library/react';
 import { renderWithTopic } from '../../topic/testing';
 import type { TranscriptEntry } from '@lib/debate/types';
 
-vi.mock('@bridge', () => ({ api: { openExternal: vi.fn() } }));
+vi.mock('@bridge', () => ({ api: { openExternal: vi.fn(), getSourceCard: vi.fn(() => Promise.resolve({ available: false })) } }));
 const wide = vi.hoisted(() => ({ value: true }));
 vi.mock('./useMinWidth', () => ({ useMinWidth: () => wide.value }));
 

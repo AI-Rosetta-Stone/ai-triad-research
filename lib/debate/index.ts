@@ -32,6 +32,7 @@ export * from './strategicHints.js';
 export * from './networkGc.js';
 export * from './coverageTracker.js';
 export * from './debateExport.js';
+export * from './restorePoint.js';
 export * from './turnPipeline.js';
 export {
   SEMANTIC_RECYCLING_THRESHOLD,

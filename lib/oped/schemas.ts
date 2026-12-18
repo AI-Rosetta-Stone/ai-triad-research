@@ -6,6 +6,7 @@ import { z } from 'zod';
 // z.enum([...POV_KEYS]) therefore rejects 'acc'/'saf'/'skp' at parse time.
 import { POV_KEYS } from '../debate/types.js';
 import { ActionableError } from '../debate/errors.js';
+import { TITLE_PROVENANCES } from '../debate/debateTitle.js';
 import { TagSelectionSchema, AppliedTagSchema, validatePovTagSelection } from '../schema/povTags.js';
 import type { OpEdSet } from './types.js';
 
@@ -120,6 +121,12 @@ export const OpEdSetSchema = z.object({
   source_url: z.string().optional(),
   source_name: z.string().optional(),
   source_key_claims_count: z.number().int().optional(),
+  // t/2543: the AI short title trio. Declared optional/additive so the strip class can't drop them at
+  // the persist sites (parseOpEdSet), same as source_* above. `title_provenance` mirrors TitleProvenance
+  // (lib/debate/debateTitle.ts); absent on legacy sets.
+  short_title: z.string().optional(),
+  title_provenance: z.enum(TITLE_PROVENANCES).optional(),
+  title_model: z.string().optional(),
 });
 
 /**
