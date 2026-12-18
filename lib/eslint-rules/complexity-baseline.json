@@ -35,9 +35,13 @@
     "max": 16,
     "countOver": 1
   },
+  "src/renderer/components/debate/DebateDetailPane.tsx": {
+    "max": 18,
+    "countOver": 2
+  },
   "src/renderer/components/debate/DebateTab.tsx": {
     "max": 20,
-    "countOver": 3
+    "countOver": 1
   },
   "src/renderer/components/debate/NewDebateDialog.tsx": {
     "max": 25,

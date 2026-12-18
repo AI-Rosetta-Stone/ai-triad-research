@@ -6,7 +6,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it, expect } from 'vitest';
 
-const src = fs.readFileSync(path.join(__dirname, 'DebateTab.tsx'), 'utf8').split(String.fromCharCode(13, 10)).join(String.fromCharCode(10));
+// t/2555: POVER_LABELS moved verbatim from DebateTab.tsx to debateDetailShared.ts (DebateTab split by concern).
+const src = fs.readFileSync(path.join(__dirname, 'debateDetailShared.ts'), 'utf8').split(String.fromCharCode(13, 10)).join(String.fromCharCode(10));
 const start = src.indexOf('const POVER_LABELS');
 const block = src.slice(start, src.indexOf('};', start));
 
