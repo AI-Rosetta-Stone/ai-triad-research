@@ -9,6 +9,7 @@
 // the TL read-mostly condition; no ctx member is reassigned). Catches are moved
 // verbatim per TL t/1323#9; their flight-recorder annotation is a follow-up.
 
+import { buildStateStoresView } from '../stateStoresView.js';
 import fs from 'fs';
 import path from 'path';
 import type { Router } from '../httpKit.js';
@@ -711,6 +712,8 @@ export function registerAdminRoutes(r: Router, ctx: ServerCtx): void {
         identityAllowlistUnreachable: unreachableIdentityAllowlistEntries.length,
         identityAllowlistUnreachableEntries: unreachableIdentityAllowlistEntries,
         // t/2163 D3: per-topic readiness for admins and operators: a reason CODE and a fixed sentence, never raw error text (Security, p/93#463). The public /readyz stays one up or down.
+        // t/2432: each site-state store's phase and counters, counts only; per process (the replica and its counting-since are in it).
+        stateStores: buildStateStoresView(ctx.siteState, process.env.CONTAINER_APP_REPLICA_NAME ?? 'unknown', ctx.serverStartTime),
         topics: ctx.topicReadiness.snapshot().map(t => ({
           topicId: t.topicId,
           isDefault: t.isDefault,

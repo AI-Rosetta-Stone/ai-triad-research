@@ -10,7 +10,7 @@
 
 # Node-id prefix -> POV bucket for the metadata reference counts: Get-TopicNodePrefixMap (the topic manifest).
 
-$script:POVSummaryCampColors = @{ accelerationist = 'Green'; safetyist = 'Red'; skeptic = 'Yellow' }
+# t/2424: camp colours come from the manifest (Get-TopicCampAnsi), no per-file table.
 
 # ── ReExtract ────────────────────────────────────────────────────────────────
 
@@ -712,7 +712,7 @@ function Write-POVSummaryWrittenFileList {
 
 function Write-POVSummaryCampKeyPoint {
     param([string]$Camp, $CampData)
-    Write-Host "`n  [$($Camp.ToUpper())]" -ForegroundColor $script:POVSummaryCampColors[$Camp]
+    Write-Host "`n$(Get-TopicCampAnsi -Key $Camp)  [$($Camp.ToUpper())]$($PSStyle.Reset)"
 
     if (-not ($CampData.PSObject.Properties['key_points'] -and $CampData.key_points)) {
         Write-Host "    (no key points extracted)" -ForegroundColor DarkGray

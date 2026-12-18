@@ -103,6 +103,34 @@ function Repair-SummaryFactualClaims {
     if ($SummaryObject -is [System.Collections.IDictionary]) { $SummaryObject['factual_claims'] = $FC }
     else { $SummaryObject.factual_claims = $FC }
     Repair-SummaryClaimDuplicateNodeIds -Claims $FC
+    Repair-SummaryClaimDocPosition -Claims $FC
+}
+
+function Repair-SummaryClaimDocPosition {
+    # t/2399 (TL t/2394#36 item 2, Comp-Linguist p/140#782): a claim's doc_position is exactly one of the four schema words.
+    # On data main 15 of 8,466 claims held another value ('historical' and 'timeless' are temporal_scope words, 'qualified' is a
+    # specificity word, which the prompt's neighbouring fields invite). Case and padding are normalised and 'qualified' becomes
+    # 'qualifies' (the ruling); any other value is NOT mapped silently: it WARNs, the claim keeps 'neutral' (what the conflict log
+    # used to use without saying so) and the model's raw value is kept in doc_position_raw so the claim can be found and re-read.
+    param([object[]]$Claims)
+    $Allowed = @('supports', 'disputes', 'neutral', 'qualifies')
+    for ($i = 0; $i -lt $Claims.Count; $i++) {
+        $Claim = $Claims[$i]
+        if ($null -eq $Claim -or -not (Test-SummaryField $Claim 'doc_position')) { continue }
+        $Raw = Get-SummaryField $Claim 'doc_position'
+        if ($null -eq $Raw) { continue }
+        $Norm = ([string]$Raw).Trim().ToLowerInvariant()
+        if ($Norm -ceq 'qualified') { $Norm = 'qualifies' }
+        if ($Norm -cin $Allowed) {
+            if ($Norm -cne [string]$Raw) {
+                if ($Claim -is [System.Collections.IDictionary]) { $Claim['doc_position'] = $Norm } else { $Claim.doc_position = $Norm }
+            }
+            continue
+        }
+        Write-Warning "Finalize-Summary: factual_claims[$i] has doc_position '$Raw', which is not one of supports | disputes | neutral | qualifies; kept as 'neutral' and the raw value saved in doc_position_raw (t/2399)"
+        if ($Claim -is [System.Collections.IDictionary]) { $Claim['doc_position'] = 'neutral'; $Claim['doc_position_raw'] = [string]$Raw }
+        else { $Claim.doc_position = 'neutral'; $Claim | Add-Member -NotePropertyName 'doc_position_raw' -NotePropertyValue ([string]$Raw) -Force }
+    }
 }
 
 function Repair-SummaryClaimDuplicateNodeIds {

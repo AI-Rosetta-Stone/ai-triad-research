@@ -176,12 +176,22 @@
   letter-spacing: 0.07em;
   color: var(--lib-text-faded);
   padding: 10px 0 8px;
-  border-bottom: 1px solid var(--lib-border-header);
   display: flex;
   align-items: center;
   position: relative;
 }
 .lib-header-cell.lib-align-right { justify-content: flex-end; }
+
+/* t/2518 (Design p/25#1254): the header is one box too (a subgrid), with the one continuous 1px divider on it and the same 8px inset as the body rows, so the header text lines up with the row text. */
+/* Two classes on purpose: a lone .lib-header-row has the same specificity as .lib-row (display: contents) below it and would lose, drawing no border. */
+.lib-row.lib-header-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  border-bottom: 1px solid var(--lib-border-header);
+}
+.lib-row.lib-header-row .lib-header-cell:first-child { padding-left: 8px; }
+.lib-row.lib-header-row .lib-header-cell:last-child { padding-right: 8px; }
 
 /* t/4830: opt-in drag-to-resize handle, anchored to the resizable column's right edge. */
 .lib-header-cell-resizable { padding-right: 10px; }
@@ -259,35 +269,45 @@
   display: contents;
 }
 
+/* t/2518 (PI; Design t/2455): a body row is a real box spanning every column (a subgrid of .lib-grid, so the columns and the column gap are the table's own) and the hover and
+   keyboard-focus band is painted on the ROW, rounded once. Per-cell backgrounds left the column gaps bare and let overflowing text sit outside the band. The row's
+   1px top border is the divider; the cells stay transparent. */
 .lib-body-row {
-  display: contents;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  min-height: 3.5rem; /* t/2520: one minimum height for every row, whether or not it has a second line */
+  border-top: 1px solid var(--lib-border-row);
+  border-radius: 6px;
   cursor: pointer;
 }
 
 .lib-cell {
   padding: 12px 0;
-  border-top: 1px solid var(--lib-border-row);
   font-size: 0.8125rem;
   color: var(--lib-text-secondary);
   display: flex;
-  align-items: flex-start;
+  align-items: center; /* t/2520: every row has one minimum height, with the cell content centred in it */
   min-width: 0;
 }
 .lib-cell.lib-align-right { justify-content: flex-end; }
-.lib-cell.lib-col-title { flex-direction: column; align-items: flex-start; }
+.lib-cell.lib-col-title { flex-direction: column; align-items: flex-start; justify-content: center; }
 
-.lib-body-row:hover .lib-cell,
-.lib-body-row:focus-visible .lib-cell {
+.lib-body-row:hover,
+.lib-body-row:focus-visible {
   background: var(--lib-row-hover);
+}
+.lib-body-row:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
 }
 .lib-body-row:hover .lib-title-text,
 .lib-body-row:focus-visible .lib-title-text {
-  color: var(--lib-accent);
+  color: var(--accent-text); /* t/2518: the band is now painted on the row, so the title is checked against it: --accent-text clears 4.5:1 on --lib-row-hover in every theme (the list's own accent did not) */
 }
-/* First/last cell get rounded outer corners + left/right padding so the hover background
-   reads as one rounded row, not a strip per cell. */
-.lib-body-row .lib-cell:first-child { border-radius: 6px 0 0 6px; padding-left: 4px; }
-.lib-body-row .lib-cell:last-child { border-radius: 0 6px 6px 0; padding-right: 4px; }
+/* The first and last cell are inset 8px from the band's edge (the band is the row's own box now). */
+.lib-body-row .lib-cell:first-child { padding-left: 8px; }
+.lib-body-row .lib-cell:last-child { padding-right: 8px; }
 
 .lib-empty-value { color: var(--lib-dash); }
 
@@ -673,3 +693,15 @@
 /* t/1741: the guest state of Submit to Community. aria-disabled (not the disabled attribute) keeps it focusable, so it can say why on activation. */
 .lib-action-btn[aria-disabled='true'], .lib-phone-menu-item[aria-disabled='true'] { opacity: 0.6; cursor: not-allowed; }
 .lib-phone-menu-sub { display: block; font-size: var(--text-xs); color: var(--text-secondary); }
+
+/* t/2489: the community bulk line beside the edit-mode buttons. */
+.lib-edit-status {
+  align-self: center;
+  color: var(--lib-text-secondary);
+  font-size: 0.8125rem;
+  margin-right: 8px;
+}
+/* On a phone the instruction takes its own line, so the buttons below it keep one row. */
+@media (max-width: 639px) {
+  .lib-edit-status { flex-basis: 100%; margin-right: 0; }
+}

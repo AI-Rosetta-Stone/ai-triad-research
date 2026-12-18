@@ -78,7 +78,7 @@
     {
       "claim": "<a specific empirical or factual claim made in the document. 2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences). Must follow SELF-CONTAINED FACTUAL CLAIMS in the system prompt.>",
       "claim_label": "<5-10 word short title, e.g. 'AGI Timeline Estimates'>",
-      "doc_position": "<supports | disputes | neutral | qualifies>",
+      "doc_position": "<one of exactly these four words: supports | disputes | neutral | qualifies. This is the document's stance toward the claim, not the claim's time scope (historical, timeless) or its specificity (qualified, precise)>",
       "temporal_scope": "<current_state | predictive | historical | timeless>",
       "temporal_bound": "<specific date, date range, or null if timeless. e.g. 'by 2030', '2023-2025', null>",
       "extraction_confidence": "<0.0-1.0: how faithfully this claim represents the source document>",

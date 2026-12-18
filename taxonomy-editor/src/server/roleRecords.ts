@@ -120,44 +120,58 @@ function readRecordsArray(file: string): { present: boolean; records: unknown[] 
     recordError('Role records file over the size cap');
     return { present: true, records: null };
   }
+  const checked = checkRecordsText(text);
+  if (!checked.ok) {
+    if (checked.code === 'not-json') {
+      log.auth.error({ component: 'role-records' }, 'Role records file is not valid JSON; zero records');
+      recordError('Role records file is not valid JSON', checked.err);
+    } else if (checked.code === 'shape') {
+      log.auth.error({ component: 'role-records' }, 'Role records file has the wrong shape or version; zero records');
+      recordError('Role records file has the wrong shape or version');
+    } else {
+      log.auth.error({ component: 'role-records', records: checked.count, maxRecords: ROLE_RECORDS_MAX_RECORDS }, 'Role records file is over the record cap; zero records');
+      recordError('Role records file over the record cap');
+    }
+    return { present: true, records: null };
+  }
+  return { present: true, records: checked.records };
+}
+
+type RecordsTextCheck =
+  | { ok: true; records: unknown[] }
+  | { ok: false; code: 'not-json'; err: unknown }
+  | { ok: false; code: 'shape' }
+  | { ok: false; code: 'too-many'; count: number };
+
+/** The whole-file checks after the size cap (t/2457: shared by the loader and parseRoleRecords): valid JSON, the top-level shape and version, the record cap. Pure. */
+function checkRecordsText(text: string): RecordsTextCheck {
   let top: unknown;
   try {
     top = JSON.parse(text);
   } catch (err) {
-    log.auth.error({ component: 'role-records' }, 'Role records file is not valid JSON; zero records');
-    recordError('Role records file is not valid JSON', err);
-    return { present: true, records: null };
+    /* telemetry — silent by design: pure (t/2457); readRecordsArray logs and records this error, parseRoleRecords returns the code */
+    return { ok: false, code: 'not-json', err };
   }
   const t = top as { version?: unknown; records?: unknown } | null;
   if (typeof top !== 'object' || top === null || Array.isArray(top) || t?.version !== ROLE_RECORDS_VERSION || !Array.isArray(t.records)) {
-    log.auth.error({ component: 'role-records' }, 'Role records file has the wrong shape or version; zero records');
-    recordError('Role records file has the wrong shape or version');
-    return { present: true, records: null };
+    return { ok: false, code: 'shape' };
   }
   if (t.records.length > ROLE_RECORDS_MAX_RECORDS) {
-    log.auth.error({ component: 'role-records', records: t.records.length, maxRecords: ROLE_RECORDS_MAX_RECORDS }, 'Role records file is over the record cap; zero records');
-    recordError('Role records file over the record cap');
-    return { present: true, records: null };
+    return { ok: false, code: 'too-many', count: t.records.length };
   }
-  return { present: true, records: t.records as unknown[] };
+  return { ok: true, records: t.records as unknown[] };
 }
 
 /** The drop reason for one parsed record, or null when it is valid. */
-function dropReason(rec: RoleRecord, topics: ReadonlySet<string>, tiers: ReadonlySet<string>): RoleRecordDropReason | null {
+function dropReason(rec: RoleRecord, topics: ReadonlySet<string> | null, tiers: ReadonlySet<string>): RoleRecordDropReason | null {
   if (!PERSON_PATTERN.test(rec.person)) return 'person';
-  if (!topics.has(rec.topic)) return 'topic';
+  if (topics !== null && !topics.has(rec.topic)) return 'topic';
   if (rec.role.startsWith('tier:')) return tiers.has(rec.role.slice('tier:'.length)) ? null : 'tier';
   return (BASE_ROLE_KINDS as readonly string[]).includes(rec.role) ? null : 'role';
 }
 
-/** Load and validate the file, once. Never throws; every failure is zero records plus a counts-only log line. */
-export function loadRoleRecords(opts: LoadRoleRecordsOptions): RoleRecordSet {
-  const { present, records: raws } = readRecordsArray(path.join(opts.stateRoot, ROLE_RECORDS_FILE));
-  if (raws === null) {
-    return makeSet({ present, records: [], dropped: emptyDropped(), duplicates: 0, refused: present });
-  }
-  const topics = new Set(opts.topicIds);
-  const tiers = new Set(opts.tierNames ?? ASSIGNABLE_TIER_NAMES);
+/** The per-record checks (t/2457: shared by the loader and parseRoleRecords). `topics` null skips the topic check. Pure. */
+function validateRecords(raws: readonly unknown[], topics: ReadonlySet<string> | null, tiers: ReadonlySet<string>): { records: RoleRecord[]; dropped: Record<RoleRecordDropReason, number>; duplicates: number } {
   const dropped = emptyDropped();
   const seen = new Set<string>();
   const records: RoleRecord[] = [];
@@ -172,6 +186,43 @@ export function loadRoleRecords(opts: LoadRoleRecordsOptions): RoleRecordSet {
     seen.add(key);
     records.push(parsed.data);
   }
+  return { records, dropped, duplicates };
+}
+
+export type RoleRecordsCheck =
+  | { ok: true; entries: number; topicChecked: boolean; dropped: Readonly<Record<RoleRecordDropReason, number>>; duplicates: number }
+  | { ok: false; code: 'too-large' | 'not-json' | 'shape' | 'too-many' };
+
+/**
+ * Pure check of a role-records.json text (t/2456: the operator validator runs the server's own parser). The same whole-file and
+ * per-record checks loadRoleRecords applies, so a text the loader would refuse is refused here with a fixed `code` (`too-large`,
+ * `not-json`, `shape`, `too-many`), and `entries` is the number of records the loader would KEEP.
+ *
+ * `topicIds` are the registry's ids. Without them the topic check is skipped and `topicChecked` is false: `entries` is then an
+ * UPPER BOUND on what the server keeps (a record with an unknown topic is counted), and must not be reported as the kept count.
+ *
+ * `dropped` (counts by reason) and `duplicates` are the loader's own counts for the same text (Security p/382#13, t/2456): a
+ * record the loader drops grants nothing and only shows in a count-only log line, so a validator refuses a file with any.
+ *
+ * The size cap is checked on the text's UTF-8 byte length. The loader checks the raw file bytes; a decoded text never re-encodes
+ * to fewer bytes than the file it came from, so any file the loader refuses for size is refused here too. No fs, no logging.
+ */
+export function parseRoleRecords(text: string, opts: { topicIds?: readonly string[]; tierNames?: readonly string[] } = {}): RoleRecordsCheck {
+  if (Buffer.byteLength(text, 'utf-8') > ROLE_RECORDS_MAX_BYTES) return { ok: false, code: 'too-large' };
+  const checked = checkRecordsText(text);
+  if (!checked.ok) return { ok: false, code: checked.code };
+  const topics = opts.topicIds ? new Set(opts.topicIds) : null;
+  const { records, dropped, duplicates } = validateRecords(checked.records, topics, new Set(opts.tierNames ?? ASSIGNABLE_TIER_NAMES));
+  return { ok: true, entries: records.length, topicChecked: topics !== null, dropped, duplicates };
+}
+
+/** Load and validate the file, once. Never throws; every failure is zero records plus a counts-only log line. */
+export function loadRoleRecords(opts: LoadRoleRecordsOptions): RoleRecordSet {
+  const { present, records: raws } = readRecordsArray(path.join(opts.stateRoot, ROLE_RECORDS_FILE));
+  if (raws === null) {
+    return makeSet({ present, records: [], dropped: emptyDropped(), duplicates: 0, refused: present });
+  }
+  const { records, dropped, duplicates } = validateRecords(raws, new Set(opts.topicIds), new Set(opts.tierNames ?? ASSIGNABLE_TIER_NAMES));
   const droppedTotal = dropped.shape + dropped.person + dropped.topic + dropped.role + dropped.tier;
   if (droppedTotal > 0 || duplicates > 0) {
     log.auth.warn({ component: 'role-records', kept: records.length, dropped, duplicates }, 'Role records: some records were dropped and grant nothing');

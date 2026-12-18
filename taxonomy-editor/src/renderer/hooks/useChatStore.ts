@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { streamingProse } from './streamingProse'; // t/2484
 import { create } from 'zustand';
 import type {
   ChatSession,
@@ -8,6 +9,7 @@ import type {
   ChatMode,
   ChatEntry,
 } from '../types/chat';
+import { CHAT_MODE_INFO, MODE_CHANGE_KIND } from '../types/chat';
 import type { SpeakerId, TaxonomyRef } from '../types/debate';
 import type { PovNode, CrossCuttingNode as SituationNode } from '../types/taxonomy';
 import { useTaxonomyStore, getStoredModel } from './useTaxonomyStore';
@@ -96,7 +98,7 @@ export async function streamChatWithProgress(
   urlContext?: boolean,
   chatSessionId?: string,
 ): Promise<{ text: string; urlContextMetadata?: UrlContextMetadata; rawFields: Pick<ChatEntry, 'raw_prompt' | 'raw_response'> }> {
-  set({ chatActivity: activity, chatStreamingText: null });
+  set({ chatActivity: activity, chatStreamingText: null, chatStreamingRaw: '' });
   let urlContextMetadata: UrlContextMetadata | undefined;
   // t/4848: only non-empty raw fields, so the entry spreads them without adding empty keys.
   const rawFields: Pick<ChatEntry, 'raw_prompt' | 'raw_response'> = {};
@@ -134,7 +136,7 @@ export async function streamChatWithProgress(
     unsubChunk();
     unsubMeta?.();
     unsubGenContext?.();
-    set({ chatStreamingText: null, chatActivity: null });
+    set({ chatStreamingText: null, chatStreamingRaw: '', chatActivity: null });
   }
 }
 
@@ -176,11 +178,15 @@ function getTaxonomyContext(pov: string, chat: Pick<ChatSession, 'id' | 'pov_tag
   return { povNodes, situationNodes };
 }
 
+/** t/2450: the in-chat 'Mode changed to X' marker is for the reader, not the model: it is kept out of every prompt and every prior-claims list. */
+const isModeChangeMarker = (e: ChatEntry): boolean => e.metadata?.kind === MODE_CHANGE_KIND;
+
 /** The taxonomy block for a chat turn (t/348): per-turn relevance selection, the 12-node and 4-situation
  *  caps, statements instead of descriptions, and the trace. See utils/chatTaxonomyTurn.ts. */
 /** The POVer's most recent turn text, for the selection query. */
 function lastPoverText(transcript: ChatEntry[]): string {
-  return [...transcript].reverse().find(e => e.speaker !== 'user')?.content ?? '';
+  // t/2450 (Quality on #7804): the mode-change marker is a system entry too: it must never be the 'POVer text' the per-turn selection query is built from.
+  return [...transcript].reverse().find(e => e.speaker !== 'user' && !isModeChangeMarker(e))?.content ?? '';
 }
 
 async function chatTaxonomyTurnFor(
@@ -457,6 +463,7 @@ function formatTranscriptForContext(transcript: ChatEntry[], poverLabel: string)
   if (transcript.length === 0) return '';
   const lines: string[] = [];
   for (const entry of transcript) {
+    if (isModeChangeMarker(entry)) continue;
     const speaker = entry.speaker === 'user' ? 'You' : entry.speaker === 'system' ? 'System' : poverLabel;
     lines.push(`${speaker}: ${entry.content}`);
   }
@@ -492,6 +499,8 @@ interface ChatStore {
   chatGenerating: boolean;
   chatError: string | null;
   chatStreamingText: string | null;
+  /** t/2484: every raw chunk of the reply in flight (the JSON envelope included); `chatStreamingText` is the prose derived from it. */
+  chatStreamingRaw: string;
   chatActivity: string | null;
   chatModel: string | null;
 
@@ -527,6 +536,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
   chatGenerating: false,
   chatError: null,
   chatStreamingText: null,
+  chatStreamingRaw: '',
   chatActivity: null,
   activeCommunityChat: null,
   setActiveCommunityChat: (chat) => set({ activeCommunityChat: chat }),
@@ -642,7 +652,12 @@ export const useChatStore = create<ChatStore>((set, get) => ({
   changeMode: async (mode) => {
     const { activeChat } = get();
     if (!activeChat) return;
-    const updated = { ...activeChat, mode, updated_at: nowISO() };
+    // t/2450: a mode change mid-chat leaves a marker in the transcript (saved with the chat, so it shows on reopening and in exports). Only when the mode really changes and
+    // there is a transcript: an empty chat has no turn the change could fall between, and generateOpening's `transcript.length > 0` check must not be tripped.
+    const marker: ChatEntry[] = mode !== activeChat.mode && activeChat.transcript.length > 0
+      ? [{ id: generateId(), timestamp: nowISO(), speaker: 'system', content: `Mode changed to ${CHAT_MODE_INFO[mode].label}`, taxonomy_refs: [], metadata: { kind: MODE_CHANGE_KIND, from: activeChat.mode, to: mode } }]
+      : [];
+    const updated = { ...activeChat, mode, transcript: [...activeChat.transcript, ...marker], updated_at: nowISO() };
     set({ activeChat: updated });
     await api.saveChatSession(updated);
     // Update session list
@@ -659,7 +674,8 @@ export const useChatStore = create<ChatStore>((set, get) => ({
   },
 
   appendStreamingText: (chunk) => {
-    set((state) => ({ chatStreamingText: (state.chatStreamingText ?? '') + chunk }));
+    // t/2484: keep every raw chunk (the final parse reads the whole reply) and show only the prose derived from it
+    set((state) => { const raw = state.chatStreamingRaw + chunk; return { chatStreamingRaw: raw, chatStreamingText: streamingProse(raw) || null }; }); // null (no words yet) keeps the typing indicator showing
   },
 
   generateOpening: async () => {
@@ -667,7 +683,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     if (!activeChat || activeChat.transcript.length > 0 || chatGenerating) return;
 
     const isStillValid = createChatGuard(get);
-    set({ chatGenerating: true, chatError: null, chatStreamingText: null });
+    set({ chatGenerating: true, chatError: null, chatStreamingText: null, chatStreamingRaw: '' });
 
     const finishRun = registerRun('chat', activeChat.id, activeChat.topic);
     // Default 'aborted': every isStillValid() early-return below exits through finally before
@@ -731,7 +747,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     } catch (err) {
       outcome = 'error';
       getGlobalRecorder()?.record({ type: 'system.error', component: 'chat-store', level: 'error', message: 'Failed to generate opening message', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-      set({ chatError: chatErrorText(err, 'Failed to start conversation'), chatStreamingText: null });
+      set({ chatError: chatErrorText(err, 'Failed to start conversation'), chatStreamingText: null, chatStreamingRaw: '' });
       // createChat pre-saved an empty session before generation; the opening never landed, so remove
       // it from storage + the sidebar list rather than leaving a stale empty chat (t/2491). Cleanup
       // failures must not mask the original error, so they're swallowed after being recorded.
@@ -753,7 +769,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     if (!activeChat || !message.trim() || chatGenerating) return;
 
     const isStillValid = createChatGuard(get);
-    set({ chatGenerating: true, chatError: null, chatStreamingText: null });
+    set({ chatGenerating: true, chatError: null, chatStreamingText: null, chatStreamingRaw: '' });
 
     const finishRun = registerRun('chat', activeChat.id, activeChat.topic);
     // Default 'aborted' — see generateOpening's identical isStillValid()-early-return rationale.
@@ -821,7 +837,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       );
       // PQ-7: Extract prior claims from POVer's responses for consistency tracking
       const priorClaims = withUserMsg.transcript
-        .filter(e => e.speaker !== 'user' && e.content.length > 20)
+        .filter(e => e.speaker !== 'user' && !isModeChangeMarker(e) && e.content.length > 20)
         .map(e => {
           // Take the first substantive sentence as a claim summary
           const firstSentence = e.content.match(/^[^.!?]+[.!?]/)?.[0] ?? e.content.slice(0, 120);
@@ -875,7 +891,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       if (!isStillValid()) return;
       outcome = 'error';
       getGlobalRecorder()?.record({ type: 'system.error', component: 'chat-store', level: 'error', message: 'Failed to send chat message', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-      set({ chatError: chatErrorText(err, 'Response failed'), chatStreamingText: null });
+      set({ chatError: chatErrorText(err, 'Response failed'), chatStreamingText: null, chatStreamingRaw: '' });
     } finally {
       finishRun(outcome);
       set({ chatGenerating: false });

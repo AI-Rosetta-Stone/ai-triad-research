@@ -11,6 +11,7 @@ import type { VocabResolution } from '../../utils/vocabularyAnnotations';
 import { POV_COLOR_VAR } from './utils';
 import { scrollWithin } from '../../utils/scrollWithin';
 import { buildDefLookup, buildDictLookup, splitSenses, type VocabDefLookup, type VocabSense } from './vocabLookups';
+import { DocLink } from '../shared/TheoryLink';
 import './VocabularyPanel.css';
 
 function extractSentence(text: string, term: string, offset?: number): string | undefined {
@@ -342,6 +343,10 @@ export function VocabTermsView({ resolutions, ambiguities, statementText, speake
             {allOpen ? 'Collapse all' : 'Expand all'}
           </button>
         )}
+      </div>
+      {/* t/2480 (Design t/2477#2): the spec link, one line under the count, the shared doc-link style. */}
+      <div className="vocab-spec-link">
+        <DocLink docPath="docs/taxonomy-vocabulary-system-spec.md" text="Taxonomy vocabulary system (technical)" compact />
       </div>
       {entries.map((e, i) => (
         <VocabTermCard

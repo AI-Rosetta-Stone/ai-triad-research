@@ -10,6 +10,7 @@
 // closure over ctx. No new collision pairs — community route literals are all
 // distinct (see routeTable.test.ts).
 
+import type { IncomingMessage, ServerResponse } from 'http';
 import type { Router } from '../httpKit.js';
 import type { ServerCtx } from './context.js';
 import { json, error, param } from '../httpKit.js';
@@ -65,6 +66,20 @@ export function withoutOpEdStages(type: string, data: unknown): unknown {
   });
   if (stripped > 0) log.server.info({ component: 'community', stripped }, 'Dropped op-ed stages from a community submission (owner-only, t/172)');
   return { ...set, opeds };
+}
+
+/** t/2415 (Security, t/2411): a cookie-less hosted caller runs as storage id `_local`, so every such caller would share one pending cap and one rate bucket. Refuse before any of that is
+ *  charged. `reason: 'no_session'` is what the web client's fetchWithSessionRecovery answers by minting an anonymous cookie and retrying. The local AUTH_DISABLED server is `_local` by design
+ *  and stays allowed (the desktop app submits over IPC, not this route). A wrapper, so the handler's own complexity budget is untouched. */
+function requireSession<A extends unknown[]>(handler: (req: IncomingMessage, res: ServerResponse, ...rest: A) => Promise<void> | void) {
+  return async (req: IncomingMessage, res: ServerResponse, ...rest: A): Promise<void> => {
+    if (getStorageUserId() === '_local' && !isAuthDisabledMode()) {
+      res.setHeader('X-Auth-Reason', 'no_session');
+      json(res, { error: 'Anonymous session required', reason: 'no_session' }, 401);
+      return;
+    }
+    await handler(req, res, ...rest);
+  };
 }
 
 export function registerCommunityRoutes(r: Router, ctx: ServerCtx): void {
@@ -387,7 +402,7 @@ export function registerCommunityRoutes(r: Router, ctx: ServerCtx): void {
     }
   });
 
-  post('/api/community/submit', async (_req, res, body) => {
+  post('/api/community/submit', requireSession(async (_req, res, body: unknown) => {
     try {
       const { type, data, note } = body as { type: 'chat' | 'debate' | 'oped' | 'inquiry'; data: unknown; note?: string };
       if (!type || !data) { json(res, { error: 'type and data required' }, 400); return; }
@@ -431,7 +446,7 @@ export function registerCommunityRoutes(r: Router, ctx: ServerCtx): void {
       const code = (err as { code?: unknown }).code;
       json(res, typeof code === 'string' ? { error: String(err), code } : { error: String(err) }, status ?? 500);
     }
-  });
+  }));
 
   post('/api/community/copy', async (_req, res, body) => {
     try {

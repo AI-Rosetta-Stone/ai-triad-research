@@ -17,6 +17,7 @@ import type {
   LibraryVariant,
 } from '../shared/LibraryListPage.types';
 import type { SessionRowData } from './debateSessionTypes';
+import { isCommunityDebate } from '../../lib/isCommunityDebate';
 import type { PovKey } from '../../../../../lib/oped/types';
 import type { CommunityDebate } from '../../hooks/useCommunityStore';
 import { filterCommunityDebates } from './communityFilter';
@@ -89,14 +90,33 @@ export function renderDebateBadges(row: DebateRow): import('react').ReactNode {
 // Date formatting — MMM DD, HH:mm, tabular numerals, nowrap (spec "Details easy to miss")
 // ──────────────────────────────────────────────
 
-export function formatDebateDate(iso: string): string {
+/** t/2455 (Design t/2455#2): the Date cell is two lines, date over time. `day` is `Dec 10`, with the year only when it is not the current year (`Dec 10, 2025`: a year-less date is ambiguous in an old list); `time` is the locale's short time with no leading zero (`7:53 PM`); `full` is the whole local date and time, for the cell's title. */
+export function debateDateParts(iso: string, now: Date = new Date()): { day: string; time: string; full: string } {
   const d = new Date(iso);
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const sameYear = d.getFullYear() === now.getFullYear();
+  return {
+    day: d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) }),
+    time: d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }),
+    full: d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }),
+  };
 }
 
+/** The one-line form (`Dec 10, 7:53 PM`), for places that cannot show two lines. */
+export function formatDebateDate(iso: string): string {
+  const { day, time } = debateDateParts(iso);
+  return `${day}, ${time}`;
+}
+
+/** Two lines on desktop (CSS stacks them); on phone the CSS puts them on one line as `Dec 10 · 7:53 PM` (the same markup). */
 export function renderDebateDate(iso: string | undefined): import('react').ReactNode {
   if (!iso) return <span className="lib-empty-value">—</span>;
-  return <span className="debate-lib-date" title={iso}>{formatDebateDate(iso)}</span>;
+  const { day, time, full } = debateDateParts(iso);
+  return (
+    <span className="debate-lib-date" title={full}>
+      <span className="debate-lib-date-day">{day}</span>
+      <span className="debate-lib-date-time">{time}</span>
+    </span>
+  );
 }
 
 // ──────────────────────────────────────────────
@@ -138,10 +158,7 @@ export function filterDebateRows(
 // ──────────────────────────────────────────────
 
 export function debateSecondaryLine(row: DebateRow, variant: LibraryVariant): string | null {
-  if (variant === 'community') {
-    const author = (row as CommunityDebate).community_metadata?.submitted_by_display;
-    return author ? `by ${author}` : null;
-  }
+  if (variant === 'community') return null; // t/2520 (PI): no 'by <contributor>' line on a list row
   return isInquiryRow(row) ? 'From Ask a Question' : null;
 }
 
@@ -201,7 +218,7 @@ export const DEBATE_COLUMNS: LibraryColumn<SessionRowData, CommunityDebate>[] = 
   {
     key: 'date',
     header: 'Date',
-    width: '110px',
+    width: '7rem', // t/2455 (Design said 5.5rem; 'Dec 10, 2025' with the year is 105px at 16px: 6.5rem still overflowed by a pixel, found in the capture): two lines (date over time) in rem, so it scales with the text size; the old 110px held 'Dec 10, 07:53 PM' on one line and overflowed
     sortable: true,
     phone: 'meta',
     compare: (a, b) => new Date(a.updated_at).getTime() - new Date(b.updated_at).getTime(),
@@ -295,6 +312,7 @@ export function buildDebateLibraryConfig(deps: DebateLibraryConfigDeps): Library
     onShare: deps.onShare,
     submitToCommunity: true, // t/1745: the row action SUBMITS to the community: confirm, one toast, guest state (LibrarySubmitToCommunity.tsx)
     submitNoun: 'debate',
+    canSubmitToCommunity: row => !isCommunityDebate({ community_metadata: row.community, copied_from_community: row.copied_from_community }), // t/2467
     onCopy: deps.onCopy,
     showCopy: deps.showCopy,
     adminRename: deps.adminRename,

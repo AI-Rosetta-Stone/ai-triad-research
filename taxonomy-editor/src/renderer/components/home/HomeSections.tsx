@@ -9,6 +9,7 @@ import {
 } from '@lib/electron-shared/introCopy';
 import { goToPath } from '../../navigation/restore';
 import { pageAddress } from '../../lib/siteAddress'; // t/2177: a copied or ctrl-clicked link keeps the page's topic prefix
+import { DocLink } from '../shared/TheoryLink'; // t/2479: the footer's docs-folder link (url form: DocLink's docPath builds a /blob/ address)
 import { useTopic } from '../../topic/TopicProvider';
 import { useChatStore } from '../../hooks/useChatStore';
 import { useSettingsDialog } from '../../hooks/useSettingsDialog';
@@ -215,7 +216,7 @@ export function HomeFooter() {
       <p className="home-footer-name">AI Triad Research · Berkman Klein Center for Internet &amp; Society</p>
       <p className="home-footer-links">
         <a className="home-link" href="https://jsnover.com/Survey" onClick={ext('https://jsnover.com/Survey')}>Tried it? Take the 3-minute survey</a>
-        <a className="home-link" href="https://github.com/AI-Rosetta-Stone/ai-triad-research/tree/main/docs" onClick={ext('https://github.com/AI-Rosetta-Stone/ai-triad-research/tree/main/docs')}>How it works</a>
+        <DocLink className="home-link" url="https://github.com/AI-Rosetta-Stone/ai-triad-research/tree/main/docs" text="Documentation" />
         <a className="home-link" href="https://github.com/AI-Rosetta-Stone/ai-triad-research" onClick={ext('https://github.com/AI-Rosetta-Stone/ai-triad-research')}>GitHub</a>
       </p>
     </footer>

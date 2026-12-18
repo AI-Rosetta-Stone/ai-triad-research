@@ -88,7 +88,7 @@ describe('runTurnPipeline post-draft: the readability edit (LLM step 1)', () => 
     const gen = genWith([withStatement(stmt)]);
     const onProgress = vi.fn();
     const result = await runTurnPipeline(makeBaseInput({ audience: 'policymakers' } as Partial<TurnPipelineInput>), gen, onProgress);
-    expect(vi.mocked(runReadabilityEditPass).mock.calls).toEqual([[stmt, 'policymakers', gen, 'test-model', 'Accelerationist']]);
+    expect(vi.mocked(runReadabilityEditPass).mock.calls).toEqual([[stmt, 'policymakers', gen, 'test-model', 'Accelerationist', false]]); // t/2342: the sixth argument: keep a lead-in (false: no lead-in nodes)
     expect(result.draft.statement).toBe(`EDITED: ${stmt}`);
     expect(result.editing_meta).toEqual({ edited: true, fk_before: 12, fk_after: 9 });
     expect(onProgress).toHaveBeenCalledWith('postDraft', 'Accelerationist post-processing draft...', expect.objectContaining({ step: expect.any(Number), total: expect.any(Number) }));

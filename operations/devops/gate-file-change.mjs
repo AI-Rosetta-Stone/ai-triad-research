@@ -241,6 +241,7 @@ export const VERDICT_SCRIPTS = [
   'taxonomy-editor/eslint.config.mjs', // ci.yml lint matrix (matrix.app)
   'summary-viewer/vitest.config.ts', // test include/exclude for the summary-viewer vitest run
   'workflow-app/vitest.config.mts', // test include/exclude for the workflow-app vitest run
+  'taxonomy-editor/smoke/playwright.config.mjs', // render-smoke's Playwright config: its testIgnore decides which specs BLOCK ci-gate (t/2177 S3-4: topic-pages is ignored there until promoted), so a change can flip a check verdict without product code changing (t/543 rule; DevOps Lead decision p/233#1747)
 ];
 
 // t/543: repo files the required-check workflows name, or protected scripts load, that are product
@@ -302,6 +303,7 @@ export const CODE_UNDER_TEST = [
   'taxonomy-editor/src/renderer/hooks/useDebateStore/shared/modelConfig.ts', // product code; debate filter
   'research/comp-linguist/scripts/reconcile_grounding.py', // product reconciler, run with its own --selftest
   'deploy/azure/smoke-healthz.sh', // readiness smoke test of the product image
+  'taxonomy-editor/smoke/topic-pages.smoke.mjs', // t/2177 S3-4: a Playwright spec of the product's topic pages, run by a non-blocking ci.yml step; whether it blocks is decided by playwright.config.mjs (protected), not by this file
   'scripts/build-lessons-index.mjs', // doc generator; its output is diffed by a warn-only step
   // Tests of product code (named in the verify-config filter or run directly).
   'scripts/build-lessons-index.test.mjs', // test of the lessons-index generator

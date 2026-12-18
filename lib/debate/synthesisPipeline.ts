@@ -18,7 +18,8 @@ import type { DebateSession, TranscriptEntry, SpeakerId, MissingArgument } from 
 import type { LoadedTaxonomy } from './taxonomyLoader.js';
 import type { EntryDiagnostics } from './types.js';
 import type { SpeakerMapping, NeutralEvaluation } from './neutralEvaluator.js';
-import { POVER_INFO, POV_KEYS } from './types.js';
+import { POVER_INFO } from './types.js';
+import { campEntries } from './campAccessors.js';
 import { formatRecentTranscript, parseJsonRobust } from './helpers.js';
 import { runSynthesisPhases, SYNTHESIS_TRANSCRIPT_WINDOW } from './synthesisPhases.js';
 import { buildSynthesisEvidenceBase } from './synthesisEvidenceBase.js';
@@ -214,10 +215,8 @@ export class SynthesisPipeline {
       if (!concludingText) return;
 
       const summaryLines: string[] = [];
-      for (const povKey of POV_KEYS) {
-        const povData = this.ctx.taxonomy[povKey];
-        if (!povData?.nodes) continue;
-        for (const node of povData.nodes) {
+      for (const { key: povKey, nodes } of campEntries(this.ctx.taxonomy)) {
+        for (const node of nodes) {
           const cat = node.category ?? 'unknown';
           summaryLines.push(`[${node.id}] ${node.label} (${cat}) — ${povKey}`);
         }
@@ -283,10 +282,8 @@ export class SynthesisPipeline {
       if (refIds.size === 0) return;
 
       const referencedNodes: { id: string; label: string; pov: string; category: string; description: string }[] = [];
-      for (const povKey of POV_KEYS) {
-        const povData = this.ctx.taxonomy[povKey];
-        if (!povData?.nodes) continue;
-        for (const node of povData.nodes) {
+      for (const { key: povKey, nodes } of campEntries(this.ctx.taxonomy)) {
+        for (const node of nodes) {
           if (refIds.has(node.id)) {
             referencedNodes.push({
               id: node.id,

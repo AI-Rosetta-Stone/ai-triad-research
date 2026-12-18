@@ -242,7 +242,7 @@ export interface LeadImageFetchOptions { maxBytes: number; timeoutMs: number; ht
 export const IMAGE_MAX_REDIRECTS = 3;
 export const SEARCH_MAX_REDIRECTS = 0;
 
-export type LeadImageFetch = (url: string, opts: LeadImageFetchOptions) => Promise<{ ok: true; bytes: Uint8Array; finalUrl: string } | { ok: false; reason: string }>;
+export type LeadImageFetch = (url: string, opts: LeadImageFetchOptions) => Promise<{ ok: true; bytes: Uint8Array; finalUrl: string } | { ok: false; reason: string; status?: number }>;
 
 export interface LeadImageStoreWrite {
   /** Stores the copy under `blobKey` next to the debate (desktop file, hosted blob). Throws on its own refusals. */
@@ -261,12 +261,23 @@ export interface PickDeps {
 
 export interface PickResult { lead_image?: LeadImage; attempt: LeadImageAttempt }
 
-type Downloaded = { ok: true; bytes: Uint8Array; contentType: LeadImageContentType; size: { width: number; height: number } } | { ok: false; problem: string };
+/**
+ * Why a fetch failed, for the warn and the log (t/2412): the reason, the HTTP status when the fetch gave one, and the HOST asked.
+ * The host only, never the path or query (they carry the candidate's URL and the search terms).
+ */
+export function describeFetchFailure(got: { reason: string; status?: number }, url: string): string {
+  let host = 'unknown host';
+  try { host = new URL(url).hostname; } catch { /* a malformed URL is named as unknown; the reason still says why */ }
+  const status = typeof got.status === 'number' && Number.isInteger(got.status) ? ` HTTP ${got.status},` : '';
+  return `${got.reason},${status} ${host}`;
+}
+
+type Downloaded ={ ok: true; bytes: Uint8Array; contentType: LeadImageContentType; size: { width: number; height: number } } | { ok: false; problem: string };
 
 /** Downloads one candidate through the guarded fetch and checks it: signature type, byte cap, header size within the caps. Nothing is decoded. */
 async function download(deps: PickDeps, c: Candidate): Promise<Downloaded> {
   const got = await deps.fetch(c.result.url, { maxBytes: LEAD_IMAGE_MAX_BYTES, timeoutMs: 10000, httpsOnly: true, allowedPorts: [443], maxRedirects: IMAGE_MAX_REDIRECTS });
-  if (!got.ok) return { ok: false, problem: `the image download failed (${got.reason})` };
+  if (!got.ok) return { ok: false, problem: `the image download failed (${describeFetchFailure(got, c.result.url)})` };
   const checked = checkImageBytes(got.bytes);
   if (!checked.ok) return { ok: false, problem: checked.problem };
   const { contentType, size } = checked;
@@ -294,7 +305,7 @@ function recordOf(c: Candidate, d: Extract<Downloaded, { ok: true }>, input: { d
 /** The ranked candidates of one search, or the attempt outcome that ends the pick. The search must END on the pinned host after redirects. */
 async function search(deps: PickDeps, terms: string[]): Promise<{ candidates: Candidate[] } | { problem: string } | { none: true }> {
   const searched = await deps.fetch(openverseSearchUrl(terms), { maxBytes: SEARCH_MAX_BYTES, timeoutMs: 5000, httpsOnly: true, allowedPorts: [443], maxRedirects: SEARCH_MAX_REDIRECTS });
-  if (!searched.ok) return { problem: `the search failed (${searched.reason})` };
+  if (!searched.ok) return { problem: `the search failed (${describeFetchFailure(searched, 'https://api.openverse.org/')})` };
   const host = new URL(searched.finalUrl).hostname;
   if (host !== OPENVERSE_HOST) return { problem: `the search ended on ${host}, not ${OPENVERSE_HOST}` };
   const rejects: RankRejects = { screened: 0, irrelevant: 0 };

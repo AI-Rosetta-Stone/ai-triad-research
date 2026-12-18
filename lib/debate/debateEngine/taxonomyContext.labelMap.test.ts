@@ -3,7 +3,7 @@
 
 // t/1967 slice 1 (RefactorerComplex gate): getNodeLabelMap maps every camp node and every situation node id to its label, and builds the map once.
 import { describe, it, expect } from 'vitest';
-import { getNodeLabelMap } from './taxonomyContext.js';
+import { getNodeLabelMap, findNodeMeta, getTaxonomyContext } from './taxonomyContext.js';
 import type { DebateEngineInternals } from './internals.js';
 
 const camp = (...ids: string[]) => ({ nodes: ids.map(id => ({ id, label: `label of ${id}` })) });
@@ -40,5 +40,39 @@ describe('getNodeLabelMap', () => {
   it('a taxonomy without situations still maps the camps', () => {
     const map = getNodeLabelMap(engineWith({ accelerationist: camp('acc-1') }));
     expect([...map.keys()]).toEqual(['acc-1']);
+  });
+});
+
+describe('findNodeMeta and getTaxonomyContext (t/1967 slice 2a, RefactorerComplex gate p/396#130)', () => {
+  const withMeta = (...ids: string[]) => ({ nodes: ids.map(id => ({ id, label: `label of ${id}`, description: `about ${id}`, category: 'Beliefs' })) });
+  const legacy = {
+    accelerationist: withMeta('acc-beliefs-001'), safetyist: withMeta('saf-beliefs-001'), skeptic: withMeta('skp-beliefs-001'),
+    situations: withMeta('sit-001'), policyRegistry: [{ id: 'pol-1' }],
+  };
+
+  it('findNodeMeta names the camp the node is in, finds a situation, and is undefined for an unknown id', () => {
+    const engine = engineWith(legacy);
+    expect(findNodeMeta(engine, 'saf-beliefs-001')).toEqual({ label: 'label of saf-beliefs-001', pov: 'safetyist', description: 'about saf-beliefs-001' });
+    expect(findNodeMeta(engine, 'sit-001')?.label).toBe('label of sit-001');
+    expect(findNodeMeta(engine, 'nope')).toBeUndefined();
+  });
+
+  it('findNodeMeta reports the topic-shaped camp key as the pov', () => {
+    const topic = { camps: { pro: withMeta('pro-1'), con: withMeta('con-1') }, situations: withMeta('sit-9') };
+    expect(findNodeMeta(engineWith(topic), 'con-1')?.pov).toBe('con');
+  });
+
+  it('getTaxonomyContext gives the speaker\'s own camp nodes, empty for user, and throws for an id that is not a camp', () => {
+    const engine = engineWith(legacy);
+    expect(getTaxonomyContext(engine, 'skeptic').povNodes.map(n => n.id)).toEqual(['skp-beliefs-001']);
+    expect(getTaxonomyContext(engine, 'user').povNodes).toEqual([]);
+    expect(() => getTaxonomyContext(engine, 'moderator')).toThrow(/no camp "moderator"/);
+    expect(getTaxonomyContext(engine, 'safetyist').policyRegistry).toEqual([{ id: 'pol-1' }]);
+  });
+
+  it('getTaxonomyContext returns a copy: changing povNodes does not change the taxonomy', () => {
+    const engine = engineWith(legacy);
+    getTaxonomyContext(engine, 'safetyist').povNodes.pop();
+    expect(legacy.safetyist.nodes).toHaveLength(1);
   });
 });

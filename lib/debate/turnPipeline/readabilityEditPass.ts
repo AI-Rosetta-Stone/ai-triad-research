@@ -47,6 +47,8 @@ export async function runReadabilityEditPass(
   generate: StageGenerateFn,
   model: string,
   label: string,
+  /** t/2342: the draft opens with a lead-in sentence; the edit is told to keep its form. */
+  keepLeadIn?: boolean,
 ): Promise<{ statement: string; editing_meta: EditingMeta }> {
   const effectiveAudience: DebateAudience = audience ?? DEFAULT_AUDIENCE;
   const { target, ceiling } = AUDIENCE_GRADE_TARGET[effectiveAudience];
@@ -63,7 +65,7 @@ export async function runReadabilityEditPass(
   }
 
   const violations = buildDebateViolationsText(before.fkGrade, before.maxSentWords, before.maxParaWords, target, ceiling);
-  const prompt = readabilityEditPassPrompt(statement, effectiveAudience, violations);
+  const prompt = readabilityEditPassPrompt(statement, effectiveAudience, violations, keepLeadIn);
 
   let best = statement;
   let bestFk = fkBefore;
@@ -156,3 +158,4 @@ export async function runReadabilityEditPass(
     },
   };
 }
+

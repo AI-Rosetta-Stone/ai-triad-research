@@ -72,18 +72,6 @@
       "kind": "docker-pull",
       "text": "run: docker pull \"$IMAGE\"",
       "reason": "the reference is the workflow input inputs.image, supplied by the caller, so it cannot be judged statically; P3 of t/2381 wires or pins it"
-    },
-    {
-      "file": "deploy/azure/Dockerfile.base",
-      "kind": "syntax",
-      "text": "# syntax=docker/dockerfile:1.7",
-      "reason": "the Dockerfile frontend is a floating tag that buildkit pulls from Docker Hub itself (path 2 of t/2381#2); #7703 added the mirror to the buildkit config; pinning it is P2 of t/2381"
-    },
-    {
-      "file": "taxonomy-editor/Dockerfile",
-      "kind": "syntax",
-      "text": "# syntax=docker/dockerfile:1.7",
-      "reason": "the Dockerfile frontend is a floating tag that buildkit pulls from Docker Hub itself (path 2 of t/2381#2); #7703 added the mirror to the buildkit config; pinning it is P2 of t/2381"
     }
   ]
 }

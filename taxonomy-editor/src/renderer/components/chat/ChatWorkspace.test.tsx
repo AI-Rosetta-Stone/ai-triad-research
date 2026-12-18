@@ -232,8 +232,11 @@ describe('ChatWorkspace', () => {
     // Expand Methods section to show Chat's methods links
     await user.click(screen.getByRole('button', { name: /Methods/ }));
     // Methods section should render with the two Chat-specific links
-    expect(screen.getByRole('button', { name: /Theory of Success/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Theory of Operations/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^Theory of Success/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^Theory of Operations/ })).toBeInTheDocument();
+    // t/2478: both render through the shared DocLink, built from docPath (one doc-link look).
+    expect(screen.getByRole('link', { name: /^Theory of Success/ })).toHaveAttribute('data-theory-link');
+    expect(screen.getByRole('link', { name: /^Theory of Success/ }).getAttribute('href')).toMatch(/\/docs\/ux\/chat-tool-theory-of-success\.md$/);
   });
   it('an answer with no taxonomy refs says so under Why; a user message shows no such line (t/165)', () => {
     mockChatStoreState = {
@@ -415,5 +418,86 @@ describe('ChatWorkspace', () => {
       await userEvent.keyboard('{Escape}');
       expect(screen.queryByRole('menuitem')).not.toBeInTheDocument();
     });
+  });
+
+  describe('a reply that is still streaming (t/2517)', () => {
+    const chat = () => makeChat({ transcript: [
+      { id: 'u1', speaker: 'user', content: 'Why?', taxonomy_refs: [], timestamp: '2026-01-01T00:00:00Z' },
+    ] });
+
+    it('shows the typing indicator, and no reply frame or braces, until the first prose arrives', () => {
+      mockChatStoreState = { activeChat: chat(), chatGenerating: true, chatActivity: 'Thinking it over', chatStreamingText: null };
+      const { container } = render(<ChatWorkspace />);
+      expect(screen.getByText('Thinking it over')).toBeInTheDocument();
+      expect(container.querySelector('[data-streaming]')).toBeNull();
+      expect(container.textContent).not.toContain('{');
+    });
+
+    it('then shows the prose in the final reply frame (Why eyebrow, same bubble), aria-busy, not a live region, no raw JSON', () => {
+      mockChatStoreState = { activeChat: chat(), chatGenerating: true, chatActivity: 'Thinking it over', chatStreamingText: 'To rigorously assess' };
+      const { container } = render(<ChatWorkspace />);
+      const msg = container.querySelector('[data-streaming]') as HTMLElement;
+      expect(msg).toHaveAttribute('aria-busy', 'true');
+      expect(msg).toHaveClass('chat-speaker-accelerationist');
+      expect(msg.querySelector('.chat-message-why-eyebrow')).not.toBeNull();
+      expect(msg.querySelector('.chat-message-content.markdown-body.prose')).toHaveTextContent('To rigorously assess');
+      expect(msg.querySelector('[aria-live], [role="status"]')).toBeNull();
+      expect(screen.queryByText('Thinking it over')).toBeNull(); // the indicator gives way to the prose
+      expect(container.textContent).not.toContain('{');
+    });
+
+    it('a finished reply is not aria-busy', () => {
+      mockChatStoreState = { activeChat: makeChat({ transcript: [
+        { id: 'm1', speaker: 'accelerationist', content: 'Done.', taxonomy_refs: [], timestamp: '2026-01-01T00:00:01Z' },
+      ] }) };
+      const { container } = render(<ChatWorkspace />);
+      expect(container.querySelector('[aria-busy="true"]')).toBeNull();
+    });
+  });
+
+  describe('Details button for the Session panel on a narrow screen (t/2490)', () => {
+    it('opens and closes the Session panel (Session ID and Copy), reporting aria-expanded', async () => {
+      mockChatStoreState = { activeChat: makeChat({ id: 'sess-abc' }) };
+      render(<ChatWorkspace />);
+      const btn = screen.getByRole('button', { name: 'Details' });
+      const panel = document.getElementById('chat-session-panel') as HTMLElement;
+      expect(btn).toHaveAttribute('aria-controls', 'chat-session-panel');
+      expect(btn).toHaveAttribute('aria-expanded', 'false');
+      expect(panel).not.toHaveClass('chat-session-panel-open');
+      // the owner's Session ID and Copy are in the panel the button controls
+      expect(panel).toHaveTextContent('sess-abc');
+      expect(panel.querySelector('button[aria-label="Copy session ID"]')).not.toBeNull();
+      await userEvent.click(btn);
+      expect(btn).toHaveAttribute('aria-expanded', 'true');
+      expect(panel).toHaveClass('chat-session-panel-open');
+      await userEvent.click(btn);
+      expect(btn).toHaveAttribute('aria-expanded', 'false');
+      expect(panel).not.toHaveClass('chat-session-panel-open');
+    });
+
+    it('starts closed again when the active chat changes', async () => {
+      mockChatStoreState = { activeChat: makeChat({ id: 'chat-A' }) };
+      const { rerender } = render(<ChatWorkspace />);
+      await userEvent.click(screen.getByRole('button', { name: 'Details' }));
+      expect(screen.getByRole('button', { name: 'Details' })).toHaveAttribute('aria-expanded', 'true');
+      mockChatStoreState = { activeChat: makeChat({ id: 'chat-B' }) };
+      rerender(<ChatWorkspace />);
+      expect(screen.getByRole('button', { name: 'Details' })).toHaveAttribute('aria-expanded', 'false');
+    });
+  });
+});
+
+// t/2505 (Design): the phone export menu must not run off the screen. jsdom has no layout, so this pins the rule that moves it:
+// below 768px the menu is anchored to the Export button's LEFT edge (the button leads the header's action row) and capped to the viewport.
+describe('phone export menu anchoring (t/2505)', () => {
+  it('has a max-width 767px rule that left-anchors .chat-export-menu and caps its width', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const css = readFileSync(resolve(process.cwd(), 'src/renderer/components/chat/ChatWorkspace.css'), 'utf-8');
+    const phoneBlock = css.match(/@media \(max-width: 767px\) \{\s*\.chat-export-menu \{([^}]*)\}/);
+    expect(phoneBlock, 'a phone block for .chat-export-menu').not.toBeNull();
+    expect(phoneBlock![1]).toMatch(/left:\s*0/);
+    expect(phoneBlock![1]).toMatch(/right:\s*auto/);
+    expect(phoneBlock![1]).toMatch(/max-width:\s*calc\(100vw/);
   });
 });

@@ -50,11 +50,14 @@ import {
 } from '../../debateConfig.js';
 import { injectPerturbation } from '../perturbation.js';
 import { shouldTriggerDiversityRound, runDiversityRound, maybeRunDifferenceCheck } from './diversityInjection.js';
+import { leadInFields } from '../leadInContext.js';
+import { getDefinedTermsContext } from '../definedTerms.js';
 import { runProbingQuestions } from './probingQuestions.js';
 import { updateNarrativeSimilarity } from './narrativeVoicing.js';
 import { retrieveTalmudicReference, formatTalmudicSourceDirective, validateTalmudicReferenceResponse } from '../../talmudicReferences.js';
 import type { TalmudicReferenceSelection } from '../../types.js';
-import { allCampNodes } from '../../campAccessors.js';
+import { campEntries, speakerCampNodes } from '../../campAccessors.js';
+import { relevantNodeCount } from '../../campSummaries.js';
 
 // ── Phase: Cross-respond round ─────────────────────────────
 
@@ -212,8 +215,7 @@ export async function runAdaptiveCrossRespond(engine: DebateEngineInternals): Pr
     for (const e of engine.session.transcript.slice(-6)) {
       for (const ref of e.taxonomy_refs) referencedIds.add(ref.node_id);
     }
-    const relevantNodeCount = Math.max(1, allCampNodes(engine.taxonomy).length);
-    const healthScore = computeDebateHealthScore(recentHealthSignals, turnCounts, referencedIds.size, relevantNodeCount);
+    const healthScore = computeDebateHealthScore(recentHealthSignals, turnCounts, referencedIds.size, relevantNodeCount(engine.taxonomy));
 
     // Evaluate phase transition predicate
     const result = evaluatePhaseTransition(state, ctx, signals, config, healthScore);
@@ -511,7 +513,7 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
 
   const taxonomyContext = await getRelevantTaxonomyContext(engine, info.pov, priorRefsEarly);
   const commitmentContext = getCommitmentContext(engine, responder);
-  const establishedPoints = getEstablishedPointsContext(engine, responder);
+  const establishedPoints = getEstablishedPointsContext(engine, responder) + getDefinedTermsContext(engine);
   const { text: debaterEdgeContext, edges_used: responderEdgesUsed } = formatDebaterEdgeContext(engine, info.pov);
 
   // QBAF-grounded concession hint: surface strong opposing claims this debater
@@ -555,18 +557,15 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
 
   // Reuse priorRefsEarly (computed before retrieval) for prompt-side rotation guidance.
   const priorRefs = priorRefsEarly;
-  const taxMap = engine.taxonomy as unknown as Record<string, { nodes?: { id: string }[] } | undefined>;
-  const povFile = taxMap[info.pov];
   const availablePovNodeIds = [
-    ...(povFile?.nodes?.map(n => n.id) ?? []),
-    ...(taxMap.situations?.nodes?.map(n => n.id) ?? []),
+    ...speakerCampNodes(engine.taxonomy, info.pov).map(n => n.id),
+    ...(engine.taxonomy.situations?.nodes?.map(n => n.id) ?? []),
   ];
 
   // Gather cross-POV node IDs for late-round citation diversity (Rec 3)
   const crossPovNodeIds = round >= CROSS_POV_CITATION_ACTIVATION_ROUND
-    ? Object.entries(taxMap)
-        .filter(([key]) => key !== info.pov && key !== 'policyRegistry')
-        .flatMap(([, file]) => file?.nodes?.map(n => n.id) ?? [])
+    ? [...campEntries(engine.taxonomy).filter(c => c.key !== info.pov).flatMap(c => c.nodes), ...(engine.taxonomy.situations?.nodes ?? [])]
+        .map(n => n.id)
         .filter(id => !priorRefsEarly.includes(id))
         .sort(() => Math.random() - 0.5)
         .slice(0, CROSS_POV_NODE_DIVERSITY_LIMIT)
@@ -738,6 +737,7 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
     lastOpponentStatement,
     ...opponentNodeFields(lastOpponentEntry),
     ...evidenceConfigFields(engine.config),
+    ...leadInFields(engine),
     strategicHints: strategicHints?.length ? strategicHints : undefined,
     sourceEvidenceIndex: engine.sourceEvidenceIndex,
     docTitles: engine.docTitles as unknown as import('../../evidenceFromSummaries.js').DocTitleMap | undefined,
@@ -834,7 +834,7 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
       envelopeGenerate,
       preCheckGenerate,
     ),
-    assembleResult: (result) => assemblePipelineResult(result, knownIds),
+    assembleResult: (result) => assemblePipelineResult(result, knownIds, new Set((engine.session.argument_network?.nodes ?? []).map(n => n.id))),
     callJudge: (p, l) => engine.generateWithModel(p, l, vConfig.judgeModel, JUDGE_TIMEOUT_MS),
     callJudgeFallback: engine.config.model !== vConfig.judgeModel
       ? (p, l) => engine.generateWithModel(p, l, engine.config.model, JUDGE_TIMEOUT_MS)
@@ -1020,6 +1020,7 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
       focus_point: focusPoint,
       addressing_label: addressing,
       move_types: meta.move_types,
+      relations: meta.relations,
       disagreement_type: meta.disagreement_type,
       my_claims: meta.my_claims,
       key_assumptions: meta.key_assumptions?.length ? meta.key_assumptions : undefined,

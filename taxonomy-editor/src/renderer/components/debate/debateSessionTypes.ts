@@ -19,6 +19,8 @@ export interface SessionRowData {
   turn_count?: number;
   /** True when this row represents a community debate — drives onConfirm to call loadCommunityDebateSession (t/2400). */
   community?: boolean;
+  /** t/2467: the community debate this one was copied from; the row offers no Submit. Absent on an index entry that predates the field (the server still refuses the re-share, t/2469). */
+  copied_from_community?: string;
   /** t/4678/t/4679: set when this debate came from Ask a Question — mirrors debateIndex.ts's
    *  DebateSessionSummary. Deliberately narrower than the full origin union: the list only needs
    *  to flag inquiry debates for the "Question" badge, not distinguish cli/gui. */

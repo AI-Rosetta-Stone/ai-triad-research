@@ -1,24 +1,26 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import type { StageDiagnostics, BriefWorkProduct, PlanWorkProduct, DraftWorkProduct, CiteWorkProduct, TurnPipelineResult, PromptComponentChars, DraftQualityGateResult, EditingMeta } from '../types.js';
+import type { StageDiagnostics, PlanWorkProduct, DraftWorkProduct, CiteWorkProduct, TurnPipelineResult, PromptComponentChars, DraftQualityGateResult, EditingMeta } from '../types.js';
 import { ActionableError } from '../errors.js';
 import { getGlobalRecorder } from '../../flight-recorder/index.js';
 import { sanitizePlanTargetNodes } from './planTargetNodes.js';
 
-import { validateDraftStage, validateCiteStage, validatePlanStage, isFillerRelevance, parseDraftQualityResult, resolveMoveName } from '../turnValidator.js';
+import { validateDraftStage, validateCiteStage, isFillerRelevance, parseDraftQualityResult, resolveMoveName } from '../turnValidator.js';
 import { wordOverlap, getMoveName } from '../helpers.js';
 import type { MoveAnnotation } from '../helpers.js';
-import { briefStagePrompt, briefStagePromptV2, planStagePrompt, draftStagePrompt, citeStagePrompt, citeRetryPrompt, draftQualityCheckPrompt, assumptionsExtractionPrompt, classifyOffScopeDrift, offScopeRepairHint } from '../prompts.js';
+import { draftStagePrompt, citeStagePrompt, citeRetryPrompt, draftQualityCheckPrompt, assumptionsExtractionPrompt, classifyOffScopeDrift, offScopeRepairHint } from '../prompts.js';
 import { flattenEnvelope } from '../cacheTypes.js';
-import { briefStageEnvelope, planStageEnvelope, draftStageEnvelope, citeStageEnvelope } from '../envelopes.js';
+import { draftStageEnvelope, citeStageEnvelope } from '../envelopes.js';
 import { scrubCitations, validateCitationsAgainstBank, extractCitationMatches } from '../citationResolution.js';
 import type { CitationResolutionDiagnostics } from '../citationResolution.js';
 import type { DocMetaMap } from '../evidenceFromSummaries.js';
-import { sanitizeNodeIds } from '../nodeIdUtils.js';
 import { classifyUrl } from '../urlClassify.js';
 import { buildStageInput, parseStageResponse, tagProvenance, toPromptJson } from './runTurn-stages.js';
 import { evidenceStage, buildCitationBankStage } from './stage-evidence.js';
+import { briefStage, sanitizeBriefNodeIds } from './stage-brief.js';
+import { planStage } from './stage-plan.js';
+import type { StageRun } from './stage-context.js';
 import { splitIntoParagraphs, classifyDraftHintFields, buildFieldFreezeBlock, mergeFrozenDraftFields, ALL_DRAFT_FIELDS } from './repair.js';
 import type { DraftField } from './repair.js';
 import { buildRepairBlock, trySpecificityMicroFix, tryInterventionMicroFix, tryDirectiveMicroFix } from './microFix.js';
@@ -29,6 +31,7 @@ export const AUTO_SPLIT_MIN_WORDS = 120;
 import { DEFAULT_STAGE_TEMPERATURES } from './types.js';
 import type { TurnPipelineInput, StageGenerateFn, StageProgressFn, EnvelopeGenerateFn } from './types.js';
 import { runReadabilityEditPass } from './readabilityEditPass.js';
+import { keepLeadInThroughEdit } from './leadInEdit.js';
 
 /** Key-point text as a string: strings pass through, string arrays are joined, anything else is empty. */
 export function keyPointText(value: unknown): string | undefined {
@@ -82,242 +85,31 @@ export async function runTurnPipeline(
   };
 
   // ── Stage 1: BRIEF ──
-  let brief!: BriefWorkProduct;
-  let briefJson!: string;
   let t0: number;
   let elapsed: number;
-
-  if (input.frozenBrief) {
-    // Frozen from prior pipeline run — skip generation, reuse output
-    brief = input.frozenBrief;
-    briefJson = toPromptJson(brief);
-    console.log(`[pipeline] Brief stage FROZEN — reusing prior output`);
-  } else {
-    for (let briefAttempt = 0; briefAttempt <= MAX_STAGE_RETRIES; briefAttempt++) {
-      onProgress?.('brief', `${input.label} is briefing${briefAttempt > 0 ? ` (retry ${briefAttempt})` : ''}...`, briefAttempt === 0 ? { step: ++step, total: totalStages } : undefined);
-      getGlobalRecorder()?.record({
-        type: 'turn.stage', component: 'turn-pipeline', level: 'info',
-        speaker: input.label, debate_id: (input as any).debate_id, turn_id: (input as any).turn_id,
-        message: `${input.label} entering BRIEF stage (attempt ${briefAttempt})`,
-        data: { stage: 'brief', action: 'enter', attempt: briefAttempt },
-      });
-      let briefPrompt: string;
-      let briefRaw: string;
-      let briefUsage: { inputTokens: number; outputTokens: number } | undefined;
-      t0 = Date.now();
-      if (envelopeGenerate) {
-        const env = briefStageEnvelope(stageInput);
-        briefPrompt = flattenEnvelope(env);
-        const resp = await envelopeGenerate({ envelope: env, model: briefModel, options: { temperature: temps.brief_temperature } }, `${input.label} brief`);
-        briefRaw = resp.text;
-        briefUsage = resp.usage;
-      } else {
-        briefPrompt = stageInput.useBackgroundPrompt ? briefStagePromptV2(stageInput) : briefStagePrompt(stageInput);
-        briefRaw = await generate(briefPrompt, briefModel, { temperature: temps.brief_temperature }, `${input.label} brief`);
-      }
-      elapsed = Date.now() - t0;
-      const briefParsed = parseStageResponse<BriefWorkProduct>(briefRaw, 'brief');
-      stageDiags.push({
-        stage: 'brief', prompt: briefPrompt, raw_response: briefRaw,
-        model: briefModel, temperature: temps.brief_temperature,
-        response_time_ms: elapsed, work_product: briefParsed.product as unknown as Record<string, unknown>,
-        parse_error: briefParsed.error,
-        retry_trigger: isOuterRetry ? 'orchestration-rerun' : briefAttempt > 0 ? 'stage-retry' : 'initial',
-        prompt_component_chars: promptComponentChars,
-        input_tokens: briefUsage?.inputTokens,
-        output_tokens: briefUsage?.outputTokens,
-      });
-      if (briefParsed.error) {
-        if (briefAttempt < MAX_STAGE_RETRIES) {
-          getGlobalRecorder()?.record({
-            type: 'turn.repair', component: 'turn-pipeline', level: 'warn',
-            speaker: input.label,
-            message: `BRIEF parse failed (attempt ${briefAttempt}), retrying`,
-            data: { stage: 'brief', attempt: briefAttempt, error: briefParsed.error },
-          });
-          console.log(`[pipeline] Brief parse failed (attempt ${briefAttempt}), retrying: ${briefParsed.error}`);
-          continue;
-        }
-        // Retries exhausted — degrade the turn rather than aborting the debate (t/2229).
-        getGlobalRecorder()?.record({
-          type: 'turn.repair', component: 'turn-pipeline', level: 'warn',
-          speaker: input.label,
-          message: `BRIEF exhausted after ${briefAttempt + 1} attempt(s) — degrading turn`,
-          data: { stage: 'brief', attempt: briefAttempt, error: briefParsed.error },
-        });
-        console.log(`[pipeline] Brief stage exhausted after ${briefAttempt + 1} attempt(s) — degrading turn`);
-        const lastBriefDiag = stageDiags[stageDiags.length - 1];
-        (lastBriefDiag as Record<string, unknown>).degraded = true;
-        brief = briefParsed.product;
-        briefJson = '{}';
-        degradedTurn = true;
-        break;
-      }
-      brief = tagProvenance(briefParsed.product, {
-        pipeline_run: isOuterRetry ? 1 : 0,
-        stage: 'brief', attempt: briefAttempt,
-        model: briefModel, timestamp: new Date().toISOString(),
-      });
-      briefJson = toPromptJson(brief);
-      getGlobalRecorder()?.record({
-        type: 'turn.stage', component: 'turn-pipeline', level: 'info',
-        speaker: input.label, duration_ms: elapsed,
-        message: `${input.label} completed BRIEF stage (attempt ${briefAttempt})`,
-        data: { stage: 'brief', action: 'exit', attempt: briefAttempt, duration_ms: elapsed },
-      });
-      break;
-    }
-  }
+  const run: StageRun = {
+    input, stageInput, generate, envelopeGenerate, onProgress, isOuterRetry, maxStageRetries: MAX_STAGE_RETRIES,
+    promptComponentChars, totalStages, nextStep: () => ++step, stageDiags,
+  };
+  const briefOut = await briefStage(run, briefModel, temps);
+  const brief = briefOut.brief;
+  let briefJson = briefOut.briefJson;
+  if (briefOut.degraded) degradedTurn = true;
 
   // ── Stage 1.5: BRIEF node ID sanitization ──
   // LLMs sometimes hallucinate node ID prefixes (e.g., sit-cc-040 instead of cc-040).
   // Validate and correct all node IDs in the BRIEF output BEFORE they cascade into PLAN/DRAFT/CITE.
   const knownNodeIds = new Set(input.availablePovNodeIds ?? []);
-  if (knownNodeIds.size > 0 && brief.key_claims_to_address) {
-    let briefCorrected = false;
-    for (const claim of brief.key_claims_to_address) {
-      if (!claim.grounding?.length) continue;
-      const groundingIds = claim.grounding.map(g => g.node_id);
-      const result = sanitizeNodeIds(groundingIds, knownNodeIds);
-      if (result.corrections.length > 0 || result.removed.length > 0) {
-        briefCorrected = true;
-        for (const c of result.corrections) {
-          console.log(`[pipeline] Brief ID correction: ${c.from} → ${c.to}`);
-        }
-        for (const r of result.removed) {
-          console.log(`[pipeline] Brief ID removed (unknown): ${r}`);
-        }
-        // Rebuild grounding with corrected IDs only
-        claim.grounding = claim.grounding
-          .map(g => {
-            const correction = result.corrections.find(c => c.from === g.node_id);
-            if (correction) return { ...g, node_id: correction.to };
-            if (result.removed.includes(g.node_id)) return null;
-            return g;
-          })
-          .filter((g): g is NonNullable<typeof g> => g !== null);
-      }
-    }
-    if (briefCorrected) {
-      // Re-serialize so downstream stages (PLAN/DRAFT) see the corrected IDs
-      briefJson = toPromptJson(brief);
-    }
+  if (sanitizeBriefNodeIds(brief, knownNodeIds)) {
+    // Re-serialize so downstream stages (PLAN/DRAFT) see the corrected IDs
+    briefJson = toPromptJson(brief);
   }
 
   // ── Stage 2: PLAN (with per-stage validation + retry) ──
-  const isFirstRound = (input.priorMoves ?? []).length === 0;
-  let plan: PlanWorkProduct | undefined;
-  let planJson = '';
-
-  if (input.frozenPlan) {
-    // Frozen from prior pipeline run — skip generation, reuse output
-    plan = input.frozenPlan;
-    planJson = toPromptJson(plan);
-    console.log(`[pipeline] Plan stage FROZEN — reusing prior output`);
-  } else {
-    let planRepairHints: string[] = [];
-    for (let planAttempt = 0; planAttempt <= MAX_STAGE_RETRIES; planAttempt++) {
-      onProgress?.('plan', `${input.label} is planning${planAttempt > 0 ? ` (retry ${planAttempt})` : ''}...`, planAttempt === 0 ? { step: ++step, total: totalStages } : undefined);
-      getGlobalRecorder()?.record({
-        type: 'turn.stage', component: 'turn-pipeline', level: 'info',
-        speaker: input.label,
-        message: `${input.label} entering PLAN stage (attempt ${planAttempt})`,
-        data: { stage: 'plan', action: 'enter', attempt: planAttempt },
-      });
-      let planPromptText: string;
-      let planRaw: string;
-      let planUsage: { inputTokens: number; outputTokens: number } | undefined;
-      t0 = Date.now();
-      if (envelopeGenerate) {
-        const env = planStageEnvelope(stageInput, briefJson);
-        if (planRepairHints.length > 0) {
-          env.layer4_variable += `\n\n=== REPAIR HINTS (from prior failed attempt) ===\n${planRepairHints.map(h => '- ' + h).join('\n')}\nAddress these issues in your revised plan.`;
-        }
-        planPromptText = flattenEnvelope(env);
-        const resp = await envelopeGenerate({ envelope: env, model: planModel, options: { temperature: temps.plan_temperature } }, `${input.label} plan`);
-        planRaw = resp.text;
-        planUsage = resp.usage;
-      } else {
-        planPromptText = planStagePrompt(stageInput, briefJson);
-        if (planRepairHints.length > 0) {
-          planPromptText += `\n\n=== REPAIR HINTS (from prior failed attempt) ===\n${planRepairHints.map(h => '- ' + h).join('\n')}\nAddress these issues in your revised plan.`;
-        }
-        planRaw = await generate(planPromptText, planModel, { temperature: temps.plan_temperature }, `${input.label} plan`);
-      }
-      elapsed = Date.now() - t0;
-      const planParsed = parseStageResponse<PlanWorkProduct>(planRaw, 'plan');
-      stageDiags.push({
-        stage: 'plan', prompt: planPromptText, raw_response: planRaw,
-        model: planModel, temperature: temps.plan_temperature,
-        response_time_ms: elapsed, work_product: planParsed.product as unknown as Record<string, unknown>,
-        parse_error: planParsed.error,
-        retry_trigger: isOuterRetry ? 'orchestration-rerun' : planAttempt > 0 ? 'stage-retry' : 'initial',
-        repair_hints_in: planRepairHints.length > 0 ? planRepairHints : undefined,
-        prompt_component_chars: promptComponentChars,
-        input_tokens: planUsage?.inputTokens,
-        output_tokens: planUsage?.outputTokens,
-      });
-      if (planParsed.error) {
-        if (planAttempt < MAX_STAGE_RETRIES) {
-          getGlobalRecorder()?.record({
-            type: 'turn.repair', component: 'turn-pipeline', level: 'warn',
-            speaker: input.label,
-            message: `PLAN parse failed (attempt ${planAttempt}), retrying`,
-            data: { stage: 'plan', attempt: planAttempt, error: planParsed.error },
-          });
-          console.log(`[pipeline] Plan parse failed (attempt ${planAttempt}), retrying: ${planParsed.error}`);
-          continue;
-        }
-        // Retries exhausted — degrade the turn rather than aborting the debate (t/2229).
-        getGlobalRecorder()?.record({
-          type: 'turn.repair', component: 'turn-pipeline', level: 'warn',
-          speaker: input.label,
-          message: `PLAN exhausted after ${planAttempt + 1} attempt(s) — degrading turn`,
-          data: { stage: 'plan', attempt: planAttempt, error: planParsed.error },
-        });
-        console.log(`[pipeline] Plan stage exhausted after ${planAttempt + 1} attempt(s) — degrading turn`);
-        const lastPlanDiag = stageDiags[stageDiags.length - 1];
-        (lastPlanDiag as Record<string, unknown>).degraded = true;
-        plan = planParsed.product;
-        planJson = '{}';
-        degradedTurn = true;
-        break;
-      }
-
-      // Validate plan
-      const planVal = validatePlanStage({ plan: planParsed.product, isFirstRound });
-      const lastPlanDiag = stageDiags[stageDiags.length - 1];
-      (lastPlanDiag as Record<string, unknown>).stage_validation = { pass: planVal.pass, hints: planVal.repairHints, details: planVal.details };
-
-      if (planVal.errorHints.length > 0 && planAttempt < MAX_STAGE_RETRIES) {
-        planRepairHints = planVal.errorHints;
-        (lastPlanDiag as Record<string, unknown>).validation_failed = true;
-        (lastPlanDiag as Record<string, unknown>).validation_errors = [...planVal.errorHints];
-        getGlobalRecorder()?.record({
-          type: 'turn.repair', component: 'turn-pipeline', level: 'warn',
-          speaker: input.label,
-          message: `PLAN repair attempt ${planAttempt}: ${planVal.errorHints.length} error(s)`,
-          data: { stage: 'plan', attempt: planAttempt, hints: planVal.errorHints },
-        });
-        console.log(`[pipeline] Plan validation errors (attempt ${planAttempt}), retrying: ${planVal.errorHints.join('; ')}`);
-        continue;
-      }
-
-      plan = tagProvenance(planParsed.product, {
-        pipeline_run: isOuterRetry ? 1 : 0,
-        stage: 'plan', attempt: planAttempt,
-        model: planModel, timestamp: new Date().toISOString(),
-      });
-      planJson = toPromptJson(plan);
-      getGlobalRecorder()?.record({
-        type: 'turn.stage', component: 'turn-pipeline', level: 'info',
-        speaker: input.label, duration_ms: elapsed,
-        message: `${input.label} completed PLAN stage (attempt ${planAttempt})`,
-        data: { stage: 'plan', action: 'exit', attempt: planAttempt, duration_ms: elapsed },
-      });
-      break;
-    }
-  }
+  const planOut = await planStage(run, briefJson, planModel, temps);
+  let plan: PlanWorkProduct | undefined = planOut.plan;
+  let planJson = planOut.planJson;
+  if (planOut.degraded) degradedTurn = true;
   if (!plan) {
     plan = {} as PlanWorkProduct;
     planJson = '{}';
@@ -653,7 +445,7 @@ export async function runTurnPipeline(
   // ── Post-draft readability edit pass ──
   onProgress?.('postDraft', `${input.label} post-processing draft...`, { step: ++step, total: totalStages });
   if (draft?.statement) {
-    const editResult = await runReadabilityEditPass(draft.statement, input.audience, generate, input.model, `${input.label}`);
+    const editResult = await runReadabilityEditPass(draft.statement, input.audience, generate, input.model, `${input.label}`, keepLeadInThroughEdit(input));
     (draft as Record<string, unknown>).statement = editResult.statement;
     editingMeta = editResult.editing_meta;
   }

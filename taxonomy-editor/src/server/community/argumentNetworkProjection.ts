@@ -105,6 +105,8 @@ export function projectRoundTitles(value: unknown): { items: RoundTitleItem[] } 
   return out.length > 0 ? { items: out } : undefined;
 }
 
+export { CHAT_TITLE_KEYS, projectChatTitleValue, chatShortTitleFields, opEdListingTitleFields, applyRenameField, mayOverwriteShortTitle } from './chatShortTitle.js'; // t/2539: community.ts imports its projections from this one module
+
 const CONTEXT_SUMMARY_TIERS: ReadonlySet<string> = new Set(['recent', 'medium', 'distant']);
 
 /** Structural projection of context_summaries (t/918, Security ruling t/917#3): exactly

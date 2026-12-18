@@ -51,6 +51,7 @@ const isPublicCommunityPath = (path: string) => /[?&]community=1(?:&|$)/.test(pa
 function shareForDebate(place: PlaceInfo): ShareAction {
   if (isPublicCommunityPath(place.path)) return { kind: 'address', label: 'Copy public link' };
   const publisher = getPlacePublisher(place);
+  if (publisher?.fromCommunity?.()) return { kind: 'address', label: 'Copy link' }; // t/2467: a community debate (or a copy of one) is not published again
   const reason = publisher ? publisher.unavailableReason() : REASON_SIGN_IN_TO_SHARE;
   return publisher && !reason ? { kind: 'publish', publisher } : { kind: 'disabled', reason: reason ?? REASON_SIGN_IN_TO_SHARE };
 }

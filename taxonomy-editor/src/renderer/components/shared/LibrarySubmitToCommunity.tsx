@@ -81,9 +81,10 @@ export function SubmitToCommunityProvider<T>({ enabled, isAdmin, anonymous, noun
 }
 
 /** The action. `menu` is the phone menu item. Renders nothing when the page did not opt in. */
-export function SubmitToCommunityControl({ row, variant, onDone }: { row: unknown; variant: 'row' | 'menu'; onDone?: () => void }) {
+/** `canSubmit` (t/2467): a row it refuses shows no action at all (a debate copied from the community is never submitted again). */
+export function SubmitToCommunityControl({ row, variant, onDone, canSubmit }: { row: unknown; variant: 'row' | 'menu'; onDone?: () => void; canSubmit?: (row: unknown) => boolean }) {
   const ctx = useContext(SubmitCtx);
-  if (!ctx) return null;
+  if (!ctx || canSubmit?.(row) === false) return null;
   const act = () => { onDone?.(); if (ctx.guest) ctx.toast(GUEST_TOAST); else ctx.request(row); };
   if (variant === 'menu') {
     return (

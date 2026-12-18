@@ -14,7 +14,7 @@
  */
 
 import { ActionableError } from '../../../../lib/debate/errors.js';
-import { assertStorableLeadImage, type PickResult, type LeadImageFetch } from '../../../../lib/debate/leadImagePick.js';
+import { assertStorableLeadImage, pickAndStoreLeadImage, type PickResult, type LeadImageFetch, type PickDeps } from '../../../../lib/debate/leadImagePick.js';
 import { validateLeadImage, leadImageBlobKey, type LeadImage } from '../../../../lib/debate/leadImage.js';
 import {
   sha256, sha256Bytes, planHashOf, assertNoAiSpend, assertAiSpendWithinCap, aiSpendLine, applyEntries,
@@ -173,6 +173,19 @@ export function parseQueryOverrides(values: readonly string[] | undefined): Map<
   return out;
 }
 
+/** A `--query-override` key that matches no stored debate is a typo or a removed debate: stop, never an empty plan with no warning (Quality, #7770). */
+export function assertAllSelectedSeen(unseen: ReadonlySet<string>): void {
+  if (unseen.size > 0) fail(`${unseen.size} --query-override key hash(es) match no debate in the store (a typo, or a debate that was removed): nothing was planned`);
+}
+
+/** The pick for a debate with a `--query-override`: the reviewed phrase is searched ALONE (no title cascade, no model call, no spend); the bytes are captured for the plan. */
+export async function pickWithOverride(fetch: LeadImageFetch, input: { debateId: string; title: string }, phrase: string): Promise<PickOutcome> {
+  let captured: Uint8Array | undefined;
+  const deps: PickDeps = { fetch, store: { write: async (_key, bytes) => { captured = bytes; } }, warn: () => { /* listed in the plan */ } };
+  const picked = await pickAndStoreLeadImage(deps, { debateId: input.debateId, title: input.title, phrases: [phrase] });
+  return captured ? { ...picked, bytes: captured } : picked;
+}
+
 export interface PhraseModel { model: string; pricing: { inputPer1M: number; outputPer1M: number }; maxTokens: number; timeoutMs: number }
 export interface ModelReply { text: string; model?: string; usage?: { promptTokens?: number; completionTokens?: number } }
 
@@ -265,8 +278,10 @@ export async function dryRun(deps: DryRunDeps): Promise<ImagePlan> {
   const maxErrors = deps.maxConsecutiveErrors ?? 3;
   let consecutiveErrors = 0;
   let attempted = 0;
+  const unseen = new Set(deps.onlyKeys);
   let stoppedEarly: string | undefined;
   for await (const f of deps.files) {
+    unseen.delete(sha256(f.key));
     if (notSelected(deps.onlyKeys, f.key)) { bump(skipCounts, 'not_selected'); continue; }
     const c = classify(f.key, f.raw);
     if (c.kind === 'skip') { bump(skipCounts, c.reason); continue; }
@@ -281,6 +296,7 @@ export async function dryRun(deps: DryRunDeps): Promise<ImagePlan> {
     consecutiveErrors = one.listed.outcome === 'error' ? consecutiveErrors + 1 : 0;
     if (consecutiveErrors >= maxErrors) stoppedEarly = `${consecutiveErrors} failed fetches in a row (rate limit or outage): the rest were not attempted`;
   }
+  assertAllSelectedSeen(unseen);
   assertAiSpendWithinCap(deps.meter, 'lead image dry run');
   return {
     ticket: deps.ticket, store: deps.store, phrase, entries, listed, skipCounts, counts, aiCalls: deps.meter.callCount, aiSpendUsd: deps.meter.spent,

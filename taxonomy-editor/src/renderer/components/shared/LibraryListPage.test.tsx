@@ -270,6 +270,14 @@ describe('LibraryListPage — row interaction', () => {
     expect(onOpenMy).toHaveBeenCalledWith('m2');
   });
 
+  it('the header row and every body row carry the subgrid row classes the band and divider rest on (t/2518)', () => {
+    renderPage();
+    const rows = screen.getAllByRole('row');
+    expect(rows[0].classList.contains('lib-header-row')).toBe(true);
+    expect(rows[0].classList.contains('lib-body-row')).toBe(false);
+    expect(rows.slice(1).every(r => r.classList.contains('lib-body-row'))).toBe(true);
+  });
+
   it('Enter on a focused row opens it', () => {
     const { onOpenMy } = renderPage();
     const rows = screen.getAllByRole('row');
@@ -349,6 +357,13 @@ describe('LibraryListPage — actions column', () => {
 });
 
 describe('LibraryListPage — sort (t/3703#3 decision 1, t/3703#4 ARIA prerequisite)', () => {
+  it('t/2455: the trailing header cell is labelled Actions (not sortable, no aria-sort), so the row-actions column has a name', () => {
+    renderPage();
+    const header = screen.getByRole('columnheader', { name: 'Actions' });
+    expect(header).toHaveTextContent('Actions');
+    expect(header).not.toHaveAttribute('aria-sort');
+  });
+
   it('a sortable column header is a real columnheader with aria-sort, verified via role query', () => {
     renderPage({ columns: [{ key: 'date', header: 'Date', width: '110px', sortable: true, compare: (a, b) => (a as Row).date.localeCompare((b as Row).date), render: (r: Row) => r.date }] });
     const header = screen.getByRole('columnheader', { name: /Date/i });

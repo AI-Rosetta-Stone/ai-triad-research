@@ -22,6 +22,7 @@ export interface ModuleCases {
 export const MODULES: Record<string, { load: () => Promise<Record<string, unknown>>; cases: () => Promise<ModuleCases> }> = {
   debateTitle: { load: () => import('../prompts/debateTitle.js'), cases: () => import('./cases/debateTitle.js') },
   editPass: { load: () => import('../prompts/editPass.js'), cases: () => import('./cases/editPass.js') },
+  leadIn: { load: () => import('../prompts/leadIn.js'), cases: () => import('./cases/leadIn.js') },
   glossary: { load: () => import('../prompts/glossary.js'), cases: () => import('./cases/glossary.js') },
   inquiry: { load: () => import('../prompts/inquiry.js'), cases: () => import('./cases/inquiry.js') },
   moderator: { load: () => import('../prompts/moderator.js'), cases: () => import('./cases/moderator.js') },

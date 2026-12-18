@@ -62,6 +62,14 @@ describe('AnonymousSessionStore (file-backed, t/683)', () => {
       expect((list[0] as { id: string }).id).toBe('c2');
     });
 
+    it('a chat summary carries the title fields only when the chat has them (t/2538)', async () => {
+      await store.saveChat('s1', { id: 'c1', title: 'Old', created_at: '2026-01-01', updated_at: '2026-01-02' });
+      await store.saveChat('s1', { id: 'c2', title: 'A long full topic', short_title: 'Short', title_provenance: 'human-edited', title_model: 'm', created_at: '2026-01-03', updated_at: '2026-01-04' });
+      const list = await store.listChats('s1') as Record<string, unknown>[];
+      expect(Object.keys(list.find(c => c.id === 'c1')!).sort()).toEqual(['created_at', 'id', 'mode', 'pover', 'title', 'updated_at']);
+      expect(list.find(c => c.id === 'c2')).toMatchObject({ short_title: 'Short', title_provenance: 'human-edited', title_model: 'm' });
+    });
+
     it('deletes a chat', async () => {
       await store.saveChat('s1', { id: 'c1', title: 'Test' });
       await store.deleteChat('s1', 'c1');

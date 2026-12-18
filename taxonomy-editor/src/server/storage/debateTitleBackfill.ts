@@ -336,9 +336,13 @@ export interface ApplyDeps {
   write: (key: string, expectedRaw: string, next: string) => Promise<boolean>;
   /** Full keySha256 values to leave out of THIS plan (TL ruling t/2150, p/50#400): nothing is written for them. Each must be in the plan. */
   exclude?: readonly string[];
+  /** A CANARY (TL t/2150#58): write only these entries (full key hashes, each in the plan and not excluded). The plan and exclude hashes still bind; every other entry is counted as `notSelected` and nothing is written for it. */
+  only?: readonly string[];
+  /** Saves the file's CURRENT bytes before each write (TL t/2150#58): `BackupDir` of dataMutationCore.ts. A save that throws stops the run before that write. */
+  backups?: { save(keySha256: string, before: string, sha256After: string): void };
 }
 
-export interface ApplyResult { written: number; alreadyTitled: number; conflicts: string[]; missing: string[]; /** keySha256 of every entry left out on purpose. */ excluded: string[] }
+export interface ApplyResult { written: number; alreadyTitled: number; conflicts: string[]; missing: string[]; /** keySha256 of every entry left out on purpose. */ excluded: string[]; /** Entries of the plan not written because `only` named others (0 when `only` is not used). */ notSelected: number }
 
 /** The keys to leave out of this plan: each must be a full 64-hex key hash that the plan holds, or the apply refuses before any write. */
 function exclusionSet(plan: Plan, exclude: readonly string[] | undefined): Set<string> {
@@ -348,13 +352,29 @@ function exclusionSet(plan: Plan, exclude: readonly string[] | undefined): Set<s
   return excluded;
 }
 
+/** The keys a canary may write: each must be a full 64-hex key hash that the plan holds and that is not excluded, or the apply refuses before any write. */
+function onlySet(plan: Plan, excluded: ReadonlySet<string>, only: readonly string[] | undefined): Set<string> | null {
+  if (only === undefined) return null;
+  if (only.length === 0) fail('apply: --only was given with no key hash; refusing to write');
+  const inPlan = new Set(plan.entries.map(e => e.keySha256));
+  const out = new Set(only);
+  for (const x of out) {
+    if (!/^[0-9a-f]{64}$/.test(x) || !inPlan.has(x)) fail(`apply: --only ${x.slice(0, 16)} is not a full key hash in this plan; refusing to write`);
+    if (excluded.has(x)) fail(`apply: --only ${x.slice(0, 16)} is also excluded; refusing to write`);
+  }
+  return out;
+}
+
 /** Writes exactly the plan's titles. No AI call. Idempotent: a file that already carries the plan's title is counted, not rewritten. */
 export async function apply(deps: ApplyDeps): Promise<ApplyResult> {
   if (planHash(deps.plan.entries) !== deps.plan.planSha256) fail('apply: the plan does not match its own hash');
   const excluded = exclusionSet(deps.plan, deps.exclude);
-  const byKey = new Map(deps.plan.entries.filter(e => !excluded.has(e.keySha256)).map(e => [e.keySha256, e]));
+  const only = onlySet(deps.plan, excluded, deps.only);
+  const wanted = deps.plan.entries.filter(e => !excluded.has(e.keySha256));
+  const selected = only === null ? wanted : wanted.filter(e => only.has(e.keySha256));
+  const byKey = new Map(selected.map(e => [e.keySha256, e]));
   const seen = new Set<string>();
-  const out: ApplyResult = { written: 0, alreadyTitled: 0, conflicts: [], missing: [], excluded: [...excluded].sort() };
+  const out: ApplyResult = { written: 0, alreadyTitled: 0, conflicts: [], missing: [], excluded: [...excluded].sort(), notSelected: wanted.length - selected.length };
   for await (const f of deps.files) {
     const e = byKey.get(sha256(f.key));
     if (!e) continue;
@@ -363,8 +383,9 @@ export async function apply(deps: ApplyDeps): Promise<ApplyResult> {
     if (sha256(f.raw) !== e.sha256Before) { out.conflicts.push(e.debateId); continue; }
     const next = applyTitle(f.raw, { title: e.title, provenance: e.provenance, ...(e.model !== undefined ? { model: e.model } : {}) });
     if (sha256(next) !== e.sha256After) { out.conflicts.push(e.debateId); continue; }
+    deps.backups?.save(e.keySha256, f.raw, e.sha256After); // the original bytes are on disk BEFORE the write
     if (await deps.write(f.key, f.raw, next)) out.written++; else out.conflicts.push(e.debateId);
   }
-  for (const e of deps.plan.entries) if (!excluded.has(e.keySha256) && !seen.has(e.keySha256)) out.missing.push(e.debateId);
+  for (const e of selected) if (!seen.has(e.keySha256)) out.missing.push(e.debateId);
   return out;
 }

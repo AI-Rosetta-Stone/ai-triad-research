@@ -19,6 +19,7 @@ import {
 } from '../../../../lib/debate/leadImage.js';
 import { assertStorableLeadImage } from '../../../../lib/debate/leadImagePick.js';
 import type { StorageBackend } from './storageBackend.js';
+import { log } from '../logger.js';
 
 function fail(code: string, problem: string, nextSteps: string[]): never {
   throw new ActionableError({ goal: 'Store or read a debate lead image', problem, location: 'server/storage/leadImageStore.ts', nextSteps, code });
@@ -65,7 +66,11 @@ export async function writeLeadImage(
   // The shared check (lib/debate/leadImagePick.ts): key pattern, JPEG/PNG/WebP signature, the 2 MB cap, the 2400 px side, and the key's extension against the bytes.
   assertStorableLeadImage(blobKey, input.bytes);
   const buf = Buffer.from(input.bytes);
-  await backend.writeBinaryFile(pathOf(debateDir, blobKey), buf);
+  try { await backend.writeBinaryFile(pathOf(debateDir, blobKey), buf); } catch (err) {
+    // t/2285 (c): the pick's lib cannot see a store failure, so the store owner counts it: one WARN per failed write, no debate id, no path, no bytes.
+    log.server.warn({ component: 'lead-image', code: 'LEAD_IMAGE_STORE_WRITE_FAILED', cause: (err as { name?: string })?.name ?? 'Error' }, 'Lead image: the image was fetched but the stored copy could not be written');
+    throw err;
+  }
   return { blob_key: blobKey, sha256: sha256Hex(buf), bytes: buf.length };
 }
 

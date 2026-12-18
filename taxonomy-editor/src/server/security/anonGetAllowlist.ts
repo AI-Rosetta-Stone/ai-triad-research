@@ -63,6 +63,7 @@ export const ANON_GET_ROUTES: Readonly<Record<string, AnonGetEntry>> = {
   '/api/policy-source-index': { class: 'shared', why: 'policy sources panel' },
   // PI t/574#13: anonymous callers get { available, type, signInRequired } only, never the snapshot text (t/677).
   '/api/source-documents/:docId': { class: 'metadata', why: 'metadata only for anonymous callers (t/677); adding content needs Security review' },
+  '/api/source-card/:docId': { class: 'shared', why: 'one source document card: public metadata only, no path or text (t/2400; PI t/574#13 keeps source metadata anonymous)' },
   '/api/source-evidence-index': { class: 'shared', why: 'evidence index' },
   '/api/sources': { class: 'shared', why: 'source list' },
   '/api/summaries/:docId': { class: 'shared', why: 'summaries tab' },

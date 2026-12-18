@@ -11,7 +11,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { BUILTIN_AI_CONTEXT, createTopicContext } from '../../../lib/topic/index.js';
-import { buildCommitMessage, campOptions, getDataRoot, getPipelineSteps, PIPELINE_STEPS, planPush, markEmbeddingsWrittenForTest, povFiles, resetDataRootWarnings, restoreEmbeddingsFile, restoreEmbeddingsIfAbandoned, recordDataStep, resetPipelineState, runGitCommit, runGitPush } from './pipeline';
+import { buildCommitMessage, buildPsCommand, campOptions, getDataRoot, getPipelineSteps, PIPELINE_STEPS, planPush, markEmbeddingsWrittenForTest, povFiles, resetDataRootWarnings, restoreEmbeddingsFile, restoreEmbeddingsIfAbandoned, recordDataStep, resetPipelineState, runGitCommit, runGitPush } from './pipeline';
 
 const BASE = { surfaces: ['summaries'], runId: 'r1', commitSummary: 'did it', baselineAt: '2026-10-04T00:00:00.000Z' };
 
@@ -40,7 +40,7 @@ describe('the pipeline reads its taxonomy files from the topic context (t/2196)'
 
   it('AI pack: every step writes what it wrote before', () => {
     const w = (id: string) => getPipelineSteps(BUILTIN_AI_CONTEXT).find(s => s.id === id)!.writes;
-    expect(w('import')).toEqual(['.summarise-queue.json', 'summaries', 'qbaf-conflicts', 'calibration/core/extraction-metrics.jsonl', 'taxonomy/Origin/policy_actions.json', ...AI_FILES]);
+    expect(w('import')).toEqual(['.summarise-queue.json', 'summaries', 'calibration/core/extraction-metrics.jsonl', 'taxonomy/Origin/policy_actions.json', ...AI_FILES]);
     expect(w('steelman')).toEqual(AI_FILES.slice(0, 3));
     expect(w('embeddings')).toEqual(['taxonomy/Origin/embeddings.json']);
     expect(w('edges')).toEqual(['taxonomy/Origin/edges.json', 'taxonomy/Origin/edge_discovery_log.json']);
@@ -449,5 +449,18 @@ describe('runGitPush — real repo with an upstream (t/683)', () => {
     const r = runGitPush(BUILTIN_AI_CONTEXT, repo, t => { out += t; }, t => { err += t; });
     expect(r.exitCode).toBe(1);
     expect(err).toMatch(/no upstream/);
+  });
+});
+
+describe('qbaf-conflicts is retired (t/2535, PI D-206 a)', () => {
+  it('the summarize command passes -SkipConflictDetection, with and without -ImportedToday', () => {
+    expect(buildPsCommand('summarize', {})).toMatch(/Invoke-BatchSummary -SkipConflictDetection -Verbose$/);
+    expect(buildPsCommand('summarize', { importedToday: true })).toMatch(/Invoke-BatchSummary -SkipConflictDetection -Verbose -ImportedToday$/);
+  });
+  it('there is no Detect Conflicts step, and no step writes or runs the qbaf analysis', () => {
+    const steps = getPipelineSteps(BUILTIN_AI_CONTEXT);
+    expect(steps.map(s => s.id)).not.toContain('conflicts');
+    expect(steps.flatMap(s => s.writes)).not.toContain('qbaf-conflicts');
+    expect(() => buildPsCommand('conflicts', {})).toThrow();
   });
 });

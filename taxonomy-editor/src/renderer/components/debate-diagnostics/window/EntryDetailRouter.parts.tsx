@@ -127,7 +127,7 @@ export function EntryHeader({ p, m }: PartProps) {
         >{stmtId}</span>
       )}
       {/* eslint-disable-next-line local/no-inline-style -- color is per-camp, derived from POV_META.cssVar */}
-      <strong className="edr-speaker" style={{ color: `var(${POV_META[entry.speaker as PovMetaKey]?.cssVar ?? '--text-primary'})` }}>{speakerLabel(entry.speaker)}</strong>
+      <strong className="edr-speaker" style={{ color: `var(${POV_META[entry.speaker as PovMetaKey]?.cssVar ?? '--text-primary'})` }}>{speakerLabel(entry.speaker, entry.type)}</strong>
       <span className="edr-entry-type">{entry.type}</span>
       <button
         onClick={() => { void api.clipboardWriteText(entry.id); }}

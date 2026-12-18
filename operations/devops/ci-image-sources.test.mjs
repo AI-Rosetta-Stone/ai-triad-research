@@ -96,7 +96,7 @@ test('probe: the Dockerfile frontend is probed on the mirror once per distinct t
   const calls = [];
   const lines = probe({ data: { images: [] }, frontends: ['docker/dockerfile:1.7', 'docker/dockerfile:1.7'], exec: (c, a) => { calls.push(a.join(' ')); return { status: 1, stderr: 'no such host', stdout: '' }; }, log: () => {} });
   assert.deepEqual(calls, ['manifest inspect mirror.gcr.io/docker/dockerfile:1.7']);
-  assert.equal(lines.length, 1); assert.match(lines[0], /^CI-IMAGE-FALLBACK dockerfile-frontend preferred mirror\.gcr\.io\/docker\/dockerfile failed \(network failure\); the build will use the next source \(this is a FLOATING tag, docker\/dockerfile:1\.7: unpinned until t\/2381 P2b; buildkit's own fallback is silent\)$/);
+  assert.equal(lines.length, 1); assert.match(lines[0], /^CI-IMAGE-FALLBACK dockerfile-frontend preferred mirror\.gcr\.io\/docker\/dockerfile failed \(network failure\); the build will use the next source \(this is a FLOATING tag, docker\/dockerfile:1\.7: unpinned; buildkit's own fallback is silent\)$/);
 });
 test('probe: an image whose every source is planned is skipped, never a failure', () => {
   const lines = probe({ data: { images: [{ id: 'x', digest: `sha256:${'b'.repeat(64)}`, sources: [{ registry: 'r.io', repository: 'a', status: 'planned' }] }] }, exec: () => { throw new Error('must not run'); }, log: () => {} });
@@ -211,4 +211,17 @@ test('config main with the REAL file writer: files are created exclusively (a se
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   const y = read('.github/actions/ci-image-sources/action.yml');
   assert.ok(y.includes('mktemp -d "$RUNNER_TEMP/ci-image-sources.XXXXXX"') && y.includes('OUT_DIR: ${{ steps.config.outputs.dir }}'));
+});
+
+test('t/2414 (P2b): a frontend PINNED by digest is probed as name@digest on the mirror (the tag is only a label) and its line says pinned, not floating', () => {
+  const D = `sha256:${'a'.repeat(64)}`;
+  const calls = [];
+  const lines = probe({ data: { images: [] }, frontends: [`docker/dockerfile:1.7@${D}`, `docker/dockerfile:1.7@${D}`], exec: (c, a) => { calls.push(a.join(' ')); return { status: 1, stderr: 'no such host', stdout: '' }; }, log: () => {} });
+  assert.deepEqual(calls, [`manifest inspect mirror.gcr.io/docker/dockerfile@${D}`], 'the tag is dropped, one probe per distinct ref');
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /^CI-IMAGE-FALLBACK dockerfile-frontend preferred mirror\.gcr\.io\/docker\/dockerfile failed \(network failure\); the build will use the next source \(pinned by digest; buildkit's own fallback is silent\)$/);
+  assert.doesNotMatch(lines[0], /FLOATING/);
+  const ok = probe({ data: { images: [] }, frontends: [`docker/dockerfile:1.7@${D}`], exec: () => ({ status: 0, stderr: '', stdout: '' }), log: () => {} });
+  assert.deepEqual(ok, []);
+  assert.equal(frontendOf(`# syntax=docker/dockerfile:1.7@${D}\nFROM x`), `docker/dockerfile:1.7@${D}`, 'frontendOf keeps the whole ref');
 });

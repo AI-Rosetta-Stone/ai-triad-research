@@ -3,7 +3,8 @@
 
 // t/1327 (Design, p/14#307): a taxonomy-id chip in the How/Plan views is a button that opens the same node popup as the
 // Why view (WhyNodePopover, t/1308) instead of rendering the node's detail inline, so the layout never shifts.
-// Name: "Belief saf-beliefs-111: <title>, show details". One popup per button; opening another closes this one (an
+// t/2474 (Design t/2449#2): the button reads the node's LABEL, not its id; the id is the tooltip and the first line of the popup (its code). A node with no
+// label shows the id plus a visible "unknown node". Name: "Open node: <label> (<id>)". One popup per button; opening another closes this one (an
 // outside press closes the open popup, see WhyNodePopover).
 
 import { useCallback, useRef, useState } from 'react';
@@ -11,17 +12,20 @@ import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { WhyNodePopover } from './WhyNodePopover';
 import { whyNodeCardModel } from './whyNodeCard';
 
-export function NodePopupButton({ nodeId, className, title }: { nodeId: string; className: string; title?: string }) {
+export function NodePopupButton({ nodeId, className }: { nodeId: string; className: string }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLButtonElement>(null);
   const lookupPinnedData = useTaxonomyStore(s => s.lookupPinnedData);
   const model = whyNodeCardModel(nodeId, lookupPinnedData(nodeId));
   const close = useCallback(() => setOpen(false), []);
-  const label = `${model.category && !model.missing ? `${model.category} ` : ''}${nodeId}${model.missing ? '' : `: ${model.title}`}, show details`;
+  const unknown = model.missing || !model.title.trim();
+  const text = unknown ? `${nodeId} (unknown node)` : model.title;
+  // Design t/2474 (p/14#670), as #7806's NodeAnchorRow: the name carries the id a researcher cites; an unknown node's text already has it, so it is not repeated.
+  const name = unknown ? `Open node: ${text}` : `Open node: ${text} (${nodeId})`;
   return (
     <>
-      <button ref={ref} type="button" className={className} title={title} aria-haspopup="dialog" aria-expanded={open} aria-label={label} onClick={() => setOpen(o => !o)}>
-        {nodeId}
+      <button ref={ref} type="button" className={className} title={nodeId} aria-haspopup="dialog" aria-expanded={open} aria-label={name} onClick={() => setOpen(o => !o)}>
+        {text}
       </button>
       {open && ref.current && <WhyNodePopover nodeId={nodeId} anchor={ref.current} onClose={close} />}
     </>

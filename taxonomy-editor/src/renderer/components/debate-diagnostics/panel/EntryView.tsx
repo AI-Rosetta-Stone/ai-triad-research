@@ -258,7 +258,7 @@ function EntailmentRepairsChip({ diag }: { diag: EntryDiagnostics | undefined })
 function EntryHeader({ entry, diag, meta, entryId }: { entry: Entry; diag: EntryDiagnostics | undefined; meta: Record<string, unknown> | undefined; entryId: string }) {
   return (
     <div className="diag-entry-header">
-      <span className="diag-entry-speaker">{speakerLabel(entry.speaker)}</span>
+      <span className="diag-entry-speaker">{speakerLabel(entry.speaker, entry.type)}</span>
       <span className="diag-entry-type">{entry.type}</span>
       <button
         onClick={() => { void api.clipboardWriteText(entryId); }}

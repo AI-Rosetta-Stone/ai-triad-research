@@ -304,7 +304,7 @@ Describe 'Invoke-BatchSummary characterization (t/3910)' -Tag 'ingestion' {
             }
         }
 
-        It 'a failed doc is reported, excluded from conflict detection, and fails the batch at the end' {
+        It 'a failed doc is reported and fails the batch at the end' {
             Mock Invoke-DocSummaryWithCapture -ModuleName AITriad {
                 if ($Doc.DocId -eq 'bad') { return [PSCustomObject]@{ Success = $false; DocId = 'bad'; Error = 'boom' } }
                 [PSCustomObject]@{ Success = $true; DocId = $Doc.DocId; TotalPoints = 1; NullNodes = 0; FactualCount = 0; UnmappedCount = 0; ElapsedSecs = 2; ChunkCount = 0 }
@@ -313,7 +313,6 @@ Describe 'Invoke-BatchSummary characterization (t/3910)' -Tag 'ingestion' {
             New-Doc -Id 'good' -PovTags 'safetyist'
             $script:captured = ''
             { $script:captured = Invoke-Batch @{ ForceAll = $true } } | Should -Throw '1 document(s) failed during batch summarization.'
-            Should -Invoke Invoke-QbafConflictAnalysis -ModuleName AITriad -Times 1 -Exactly -ParameterFilter { $DocId -eq 'good' }
             Should -Invoke Update-AITSourceIndex -ModuleName AITriad -Times 1 -Exactly
             Should -Invoke Get-UnregisteredPolicyActionNodeIds -ModuleName AITriad -Times 1 -Exactly
             $m = @(Get-MetricsLines)
@@ -332,19 +331,20 @@ Describe 'Invoke-BatchSummary characterization (t/3910)' -Tag 'ingestion' {
             $text | Should -Match "Invoke-BatchSummary -DocId 'bad'"
         }
 
-        It '-SkipConflictDetection skips QBAF' {
+        It 'the batch never calls Invoke-QbafConflictAnalysis, with or without -SkipConflictDetection (D-206, t/2535)' {
             New-Doc -Id 'd1' -PovTags 'safetyist'
+            Invoke-Batch @{ ForceAll = $true } | Out-Null
+            Should -Invoke Invoke-QbafConflictAnalysis -ModuleName AITriad -Times 0 -Exactly
             Invoke-Batch @{ ForceAll = $true; SkipConflictDetection = $true } | Out-Null
             Should -Invoke Invoke-QbafConflictAnalysis -ModuleName AITriad -Times 0 -Exactly
         }
 
-        It 'a QBAF failure only warns' {
-            Mock Invoke-QbafConflictAnalysis -ModuleName AITriad { throw 'qbaf down' }
+        It 'the batch has no conflict-detection step: no QBAF step line, and Invoke-BatchConflictDetection is gone' {
             New-Doc -Id 'd1' -PovTags 'safetyist'
             $out = Invoke-Batch @{ ForceAll = $true }
-            $out | Should -Match 'Invoke-QbafConflictAnalysis failed for d1: qbaf down'
+            $out | Should -Not -Match 'Running conflict detection \(QBAF\)'
+            Get-Command Invoke-BatchConflictDetection -ErrorAction SilentlyContinue | Should -BeNullOrEmpty
         }
-
         It '-IterativeExtraction routes through Invoke-POVSummary and reads stats back from the summary file' {
             New-Item -ItemType Directory -Path $summariesDir -Force | Out-Null
             Mock Invoke-POVSummary -ModuleName AITriad {
