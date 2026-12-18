@@ -169,12 +169,15 @@ describe('Why tab: the node card (the title is the link)', () => {
     expect(within(beliefs()).getByText('unknown node')).toBeTruthy();
     expect(within(beliefs()).getAllByRole('button', { name: /^Open card for/ })).toHaveLength(5);
   });
-  it('the title is at least 44 px high (CSS)', async () => {
+  it('is compact (Design p/14#726, CSS): the 390 row has its id, chip and count on one line with the title directly under it, and the subheader is not a tall block', async () => {
     const { readFileSync } = await import('node:fs');
     const { resolve } = await import('node:path');
     const css = readFileSync(resolve(__dirname, 'WhyTab.css'), 'utf8');
-    expect(/\.why-node-title\s*\{[^}]*min-height:\s*44px/.test(css)).toBe(true);
-    expect(/\.why-group-toggle\s*\{[^}]*min-height:\s*44px/.test(css)).toBe(true);
+    const narrow = css.slice(css.indexOf('@media (max-width: 480px)'), css.indexOf('@media (min-width: 640px)'));
+    expect(/\.why-node-title\s*\{[^}]*order:\s*2[^}]*min-height:\s*0[^}]*padding:\s*0 0 var\(--sp-2\)/.test(narrow)).toBe(true);
+    expect(/\.why-node-toggle\s*\{[^}]*min-height:\s*0/.test(narrow)).toBe(true);
+    expect(/\.why-group-toggle\s*\{[^}]*min-height:\s*32px/.test(css)).toBe(true);
+    expect(/\.why-group-toggle\s*\{[^}]*min-height:\s*44px/.test(css)).toBe(false);
   });
   it('puts the toggle, title, chip and count in columns at 640 px and wider, with no Card column (CSS)', async () => {
     const { readFileSync } = await import('node:fs');

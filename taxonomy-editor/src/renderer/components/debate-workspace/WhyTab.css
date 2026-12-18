@@ -10,7 +10,7 @@
 .why-group { margin-top: var(--sp-3); }
 .why-group-title { margin: 0; font-size: var(--text-sm); font-weight: 600; }
 /* t/2599: the subheader is a disclosure button (Beliefs open, the rest closed). */
-.why-group-toggle { display: inline-flex; align-items: baseline; gap: var(--sp-1); min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.why-group-toggle { display: inline-flex; align-items: baseline; gap: var(--sp-1); min-height: 32px; padding: var(--sp-1) 0 var(--sp-2); border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .why-group-toggle:disabled { cursor: default; color: inherit; }
 .why-count { color: var(--text-secondary); font-weight: 400; }
 .why-nodes, .why-refs { list-style: none; margin: var(--sp-1) 0 0; padding: 0; }
@@ -37,8 +37,9 @@
 /* 390: a node row stacks (id and chip, then the label, then the count); the reasoning goes full width under its S link. */
 @media (max-width: 480px) {
   /* t/2599: the id, the Contested chip and the count share the first line; the title is the line below. */
-  .why-node-toggle { flex: 1 1 auto; }
-  .why-node-title { flex-basis: 100%; order: 2; }
+  .why-node-toggle { flex: 1 1 auto; min-height: 0; padding: var(--sp-2) 0 0; }
+  .why-node-count, .why-tier { padding-top: var(--sp-2); }
+  .why-node-title { flex-basis: 100%; order: 2; min-height: 0; padding: 0 0 var(--sp-2); }
   .why-node-count { margin-left: 0; }
   .why-ref { flex-direction: column; gap: 0; }
   .why-ref-link { min-height: 44px; }
