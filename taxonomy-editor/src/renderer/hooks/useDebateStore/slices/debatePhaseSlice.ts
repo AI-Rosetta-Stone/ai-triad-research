@@ -186,7 +186,7 @@ export const createDebatePhaseSlice: StateCreator<DebateStore, [], [], DebatePha
     const moderatorTrace = buildModeratorTrace(activeDebate, aiPovers, responderPover, focusPoint, modResult, modState, engineValidation, selectionResult, healthScore);
 
     // Step 2: Generate the cross-response
-    const turn = await buildTurnPipelineContext(responderPover, activeDebate, topic, model, intervention, interventionBriefInjection, focusPoint, addressingLabel, phase, get, set);
+    const turn = await buildTurnPipelineContext(responderPover, activeDebate, topic, model, intervention, interventionBriefInjection, focusPoint, addressingLabel, phase, get, set, crossRespondRound);
     const { info } = turn;
 
     try {
@@ -1005,6 +1005,7 @@ async function buildPostTerminationPipelineInput(
   focusPoint: string,
   addressingLabel: string,
   get: _Get,
+  round: number,
 ): Promise<{ pipelineInput: TurnPipelineInput; taxonomyBlock: string; commitBlock: string }> {
   const { commitBlock, establishedBlock, edgeBlock, concessionHint, taxonomyBlock } = buildPostTerminationContextBlocks(activeDebate, responderPover, info, ctx, get);
   const crDocAnalysis = activeDebate.document_analysis;
@@ -1040,6 +1041,7 @@ async function buildPostTerminationPipelineInput(
     focusPoint,
     addressing: addressingLabel,
     phase,
+    round, // t/2577: as in buildTurnPipelineContext
     priorMoves,
     priorRefs,
     availablePovNodeIds,
@@ -1112,7 +1114,7 @@ async function runPostTerminationTurn(activeDebate: DebateSession, aiPovers: _Ai
   const info = seatSouls(activeDebate, responderPover).soul; // t/3975
   const currentTranscript = formatRecentTranscript(get().activeDebate!.transcript, 8, get().activeDebate!.context_summaries);
   const ctx = await getRelevantTaxonomyContext(info.pov, topic, currentTranscript);
-  const { pipelineInput, taxonomyBlock, commitBlock } = await buildPostTerminationPipelineInput(activeDebate, responderPover, info, topic, model, currentTranscript, ctx, phase, focusPoint, addressingLabel, get);
+  const { pipelineInput, taxonomyBlock, commitBlock } = await buildPostTerminationPipelineInput(activeDebate, responderPover, info, topic, model, currentTranscript, ctx, phase, focusPoint, addressingLabel, get, crossRespondRound);
 
   const stageGenerate = makeStageGenerate(set as (partial: Record<string, unknown>) => void, getSpeakerModel(activeDebate, responderPover, model), servedTurnRecorder(get, set, responderPover));
   const pipelineResult = await runTurnPipeline(pipelineInput, stageGenerate);
@@ -1169,7 +1171,7 @@ function resolveSourceContent(crDocAnalysis: DebateSession['document_analysis'],
   return crDocAnalysis ? undefined : (activeDebate.source_content || undefined);
 }
 
-export async function buildTurnPipelineContext(responderPover: _ModResult['responder'], activeDebate: DebateSession, topic: string, model: string, intervention: _ModResult['intervention'], interventionBriefInjection: _ModResult['interventionBriefInjection'], focusPoint: _ModResult['focusPoint'], addressingLabel: _ModResult['addressing'], phase: DebatePhase, get: _Get, set: _Set) {
+export async function buildTurnPipelineContext(responderPover: _ModResult['responder'], activeDebate: DebateSession, topic: string, model: string, intervention: _ModResult['intervention'], interventionBriefInjection: _ModResult['interventionBriefInjection'], focusPoint: _ModResult['focusPoint'], addressingLabel: _ModResult['addressing'], phase: DebatePhase, get: _Get, set: _Set, round?: number) {
   set({ debateGenerating: responderPover, debateActivity: `${POVER_INFO[responderPover].label} is preparing...`, debateStepStartedAt: Date.now() });
 
   const crSouls = seatSouls(activeDebate, responderPover); // t/3975
@@ -1260,6 +1262,7 @@ export async function buildTurnPipelineContext(responderPover: _ModResult['respo
     focusPoint,
     addressing: addressingLabel,
     phase,
+    round, // t/2577: the draft-quality check prompts show the real round (t/2575), not the default 3
     priorMoves,
     priorRefs,
     availablePovNodeIds,
