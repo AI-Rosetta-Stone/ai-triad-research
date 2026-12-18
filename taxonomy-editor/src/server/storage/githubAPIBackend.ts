@@ -56,8 +56,8 @@ import { createPartialTreeRetry } from './partialTreeRetry.js';
 // ── GitHubAPIBackend ─────────────────────────────────────────────────────
 
 /** t/2173 PR6: the per-topic seams with today's defaults (GITHUB_BRANCH, the process-wide credential ladder). */
-function topicSeams(config: GitHubAPIBackendConfig): { baseBranch: string; credentials: () => Promise<SyncCredentials | null> } {
-  return { baseBranch: config.baseBranch ?? process.env.GITHUB_BRANCH ?? 'main', credentials: config.credentials ?? (() => getCredentials()) };
+function topicSeams(config: GitHubAPIBackendConfig): { baseBranch: string; credentials: () => Promise<SyncCredentials | null>; dataRoot: string | undefined } {
+  return { dataRoot: config.dataRoot, baseBranch: config.baseBranch ?? process.env.GITHUB_BRANCH ?? 'main', credentials: config.credentials ?? (() => getCredentials()) };
 }
 
 export class GitHubAPIBackend implements StorageBackend {
@@ -72,6 +72,7 @@ export class GitHubAPIBackend implements StorageBackend {
   // Default 'main' keeps prod/local/Electron unchanged when unset.
   private readonly baseBranch: string;
   private readonly credentialsSource: () => Promise<SyncCredentials | null>;
+  private readonly topicDataRoot: string | undefined;
 
   // Session context — legacy instance field used only by tests that call
   // setSessionContext() directly. Production reads from AsyncLocalStorage
@@ -247,7 +248,7 @@ export class GitHubAPIBackend implements StorageBackend {
 
   constructor(config: GitHubAPIBackendConfig) {
     this.cacheDir = config.cacheDir;
-    ({ baseBranch: this.baseBranch, credentials: this.credentialsSource } = topicSeams(config));
+    ({ baseBranch: this.baseBranch, credentials: this.credentialsSource, dataRoot: this.topicDataRoot } = topicSeams(config));
     this.recorder = config.recorder ?? null;
     this.pollIntervalMs = config.pollIntervalMs ?? POLL_INTERVAL_MS;
     this.coherencyProbeRate = config.coherencyProbeRate ?? 0.01;
@@ -2717,7 +2718,7 @@ export class GitHubAPIBackend implements StorageBackend {
     // which caused staging github-api reads to 404 (t/2670).
     // t/434: match on a path-segment boundary (`<root>-evil/x` is not inside the root),
     // case-insensitively on win32, and refuse absolute, drive-letter and UNC paths outside it.
-    const dataRoot = getDataRoot().replace(/\\/g, '/').replace(/\/+$/, '');
+    const dataRoot = (this.topicDataRoot ?? getDataRoot()).replace(/\\/g, '/').replace(/\/+$/, '');
     const ci = process.platform === 'win32';
     const head = ci ? p.toLowerCase() : p;
     const rootCmp = ci ? dataRoot.toLowerCase() : dataRoot;
