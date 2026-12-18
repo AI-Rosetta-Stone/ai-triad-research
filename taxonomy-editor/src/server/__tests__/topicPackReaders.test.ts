@@ -71,4 +71,12 @@ describe('topic pack readers (t/2172 PR4)', () => {
     expect(await readEdgesFileWithVersionFor({ backend: bare, ctx: a })).toEqual({ data: { edges: [1] }, version: '' });
     expect(await readEdgesFileWithVersionFor({ backend: { readFile: vi.fn(async () => null) }, ctx: a })).toBeNull();
   });
+
+  it('resolves a camp by its KEY through the manifest, so a key that differs from the file name works (PA t/2172#10)', async () => {
+    const m = BUILTIN_AI_MANIFEST as TopicManifest;
+    const renamed = createTopicContext({ ...m, topic: { ...m.topic, id: 'gamma', taxonomyDir: 'taxonomy/g' }, camps: m.camps.map((c) => (c.key === 'skeptic' ? { ...c, taxonomyFile: 'doubters.json' } : c)) }, { packRoot: '/data/gamma' });
+    const bg = backendOf({ '/data/gamma/taxonomy/g/doubters.json': '{"who":"gamma"}', '/data/gamma/taxonomy/g/skeptic.json': '{"who":"wrong stem"}' });
+    expect(await readTaxonomyFileFor({ backend: bg, ctx: renamed }, 'skeptic')).toEqual({ who: 'gamma' });
+    expect(bg.reads).toEqual(['/data/gamma/taxonomy/g/doubters.json']);
+  });
 });
