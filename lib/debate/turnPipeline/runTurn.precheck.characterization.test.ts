@@ -343,6 +343,37 @@ describe('PRE-CHECK: second-round pins from the gate (t/2277)', () => {
   });
 });
 
+describe('PRE-CHECK: seam pins from the #7885 review (Quality p/375#155)', () => {
+  const FAIL = qc({ grounded: false, falsifiable: true, engages: true, weaknesses: ['too vague'] });
+  const FIRST = STMT.split('\n')[0];
+
+  it.each([
+    ['an unparseable reply', 'not json at all'],
+    ['a reply with no statement', JSON.stringify({ ...SPECIFIC_DRAFT, statement: '' })],
+  ])('after %s to the quality retry, CITE still gets the first draft\'s JSON', async (_n, reply) => {
+    const gen = genWith(FAIL, PASS, reply);
+    const r = await runTurnPipeline(makeInput(), gen);
+    expect(r.draft.statement).toBe(STMT);
+    const citePrompt = String(callsFor(gen, ' cite')[0][0]);
+    expect(citePrompt).toContain(FIRST);
+    expect(citePrompt).not.toContain(RETRY_STMT.split('\n')[0]);
+  });
+
+  it('a draft with no statement never reaches the check: no call, no diagnostic, no results', async () => {
+    const base = makeGenerate([['plan', JSON.stringify({ ...VALID_PLAN, target_nodes: [NODE] })]]);
+    const gen = vi.fn(async (prompt: string, model: string, options: unknown, label: string) => {
+      if (label.endsWith(' draft-quality-check')) return PASS;
+      if (label.endsWith(' draft')) return JSON.stringify({ ...SPECIFIC_DRAFT, statement: '' });
+      return (base as unknown as (...a: unknown[]) => Promise<string>)(prompt, model, options, label);
+    }) as unknown as StageGenerateFn;
+    const r = await runTurnPipeline(makeInput(), gen);
+    expect(callsFor(gen, ' draft-quality-check')).toEqual([]);
+    expect(diags(r, 'draft_quality')).toEqual([]);
+    expect(r.qualityGateResult).toBeUndefined();
+    expect(r.topicAlignmentResult).toBeUndefined();
+  });
+});
+
 describe('PRE-CHECK: a failing check (t/2277 pins)', () => {
   it('records one ai.error WARN, warns with the first 100 characters, and the turn goes on', async () => {
     const long = 'x'.repeat(150);
