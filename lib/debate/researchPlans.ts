@@ -22,6 +22,8 @@ export type ResearchPlanResult = ResearchBriefResult;
 
 export const NOTE_OQ_UNLINKED = 'This question is not tied to a disagreement in the debate, so it is not clear whether data can settle it. No research plan is offered.';
 
+export const NOTE_OQ_UNTYPED = 'The disagreement this question belongs to has no recorded type, so it is not clear whether data can settle it. No research plan is offered.';
+
 /** At most this many words of a topic label are quoted. */
 export const THEME_MAX_WORDS = 12;
 /** At most this many disagreements are quoted in a next-move plan. */
@@ -36,9 +38,10 @@ const OQ_QUESTION_NOTE = 'This is an open question, not necessarily a yes/no que
 const OQ_NEEDS = 'Say first what a good answer would consist of: the quantity, comparison or finding that would settle the disagreement above, and what result would count as an answer. Write that down before searching.';
 const OQ_OUTPUT = "Reply with: (1) your restatement and the scope, definitions and time framing you used, in 2 to 4 sentences; (2) what is already known: findings, one block per source; (3) what is not known, and why the evidence stops there; (4) what evidence would answer it: the data or study, the comparison, a decision rule fixed in advance, and whether data that already exists could do it; (5) the best current answer in one or two sentences, with a confidence of high, medium or low, or 'cannot tell: not yet empirically tractable' under the same guard as before (use it only when the question is purely about the future, no relevant analogy exists, and no type of source could settle it; then say which analogies and source types you searched for); (6) what would change your answer. If you cannot find evidence, say so. Do not guess, and do not invent sources.";
 
-function oqNote(type: DisputeTypeKey | null | undefined): string {
+function oqNote(type: DisputeTypeKey | 'untyped' | null): string {
   if (type === 'values') return NOTE_VALUES;
   if (type === 'definitional') return NOTE_DEFINITIONAL;
+  if (type === 'untyped') return NOTE_OQ_UNTYPED;
   return NOTE_OQ_UNLINKED;
 }
 
@@ -58,7 +61,7 @@ export function buildOpenQuestionPlan(view: SynthesisView, question: OpenQuestio
   const dispute = question.disputeN ? view.disputes.find(d => d.n === question.disputeN) : undefined;
   if (text === '') return { kind: 'note', text: NOTE_OQ_UNLINKED };
   const type = dispute?.type?.key ?? null;
-  if (!dispute || type !== 'empirical') return { kind: 'note', text: oqNote(dispute ? type : null) };
+  if (!dispute || type !== 'empirical') return { kind: 'note', text: oqNote(dispute ? (type ?? 'untyped') : null) };
   const theme = themeOf(view, question);
   const where = [`The disagreement this question belongs to, in the debate's words: ${clipField(dispute.point)}`, ...(theme ? [`Topic label: ${theme}.`] : [])].join('\n');
   const plan = [
