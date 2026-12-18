@@ -13,7 +13,7 @@ import type { StopReason } from '@lib/ai-client/types';
 import type { OpEdSet, OpEdSetSummary } from '@lib/oped/types';
 import type { SourceReference, SourceCardMeta } from '@lib/sourceIndex/types';
 import type { DocumentEvidence, EvidenceOptions } from '@lib/claims/documentEvidenceTypes';
-import type { AlignedRow } from '@lib/taxonomy/aligned';
+import type { AlignedRow } from '../../../../lib/taxonomy/aligned'; // relative: '@lib/taxonomy/aligned' is not a declared tsconfig path, so depcruise could not resolve it (t/3982 ceiling 0);
 
 export interface ElectronAPI {
   // Inquiry — desktop parity (t/3579). idempotencyKey accepted for signature parity with the
