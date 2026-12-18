@@ -52,10 +52,10 @@ describe('reason text', () => {
 
 describe('the D line: a sentence in BDI terms, the question below (t/1806 section 1)', () => {
   const sentence = (q: string) => row(q).querySelector('.syn-dispute-sentence')?.textContent;
-  it('desire: about what matters more, via a judgment call; the Values chip and the about text are gone', () => {
+  it('desire: about what matters more, via a judgment call or a trade-off; the Values chip and the about text are gone', () => {
     mount();
     const r = row('Won row\\?');
-    expect(sentence('Won row\\?')).toBe('A dispute about desires (what matters more), resolved via a judgment call.');
+    expect(sentence('Won row\\?')).toBe('A dispute about desires (what matters more), resolved via a judgment call or a trade-off.');
     expect(r.querySelector('.syn-dispute-sentence strong')?.textContent).toBe('desires');
     expect(r.querySelector('.syn-type-chip')).toBeNull();
     expect(r.querySelector('.syn-about-inline')).toBeNull();

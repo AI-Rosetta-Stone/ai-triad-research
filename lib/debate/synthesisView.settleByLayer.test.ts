@@ -20,7 +20,7 @@ describe('bottomLine.settleByLayer', () => {
       dis('b', { bdi_layer: 'belief' }),
     ])).toEqual([
       ['beliefs', 'new evidence', ['D4']],
-      ['desires', 'a judgment call', ['D3']],
+      ['desires', 'a judgment call or a trade-off', ['D3']],
       ['intentions', "a comparison of the plans' costs and risks", ['D2']],
       ['definitions', 'clearer terms', ['D1']],
     ]);
@@ -29,7 +29,7 @@ describe('bottomLine.settleByLayer', () => {
   it('falls back to the type when there is no layer: empirical to beliefs, values to desires, definitional to definitions', () => {
     expect(rows([dis('a', { type: 'EMPIRICAL' }), dis('b', { type: 'VALUES' }), dis('c', { type: 'DEFINITIONAL' })])).toEqual([
       ['beliefs', 'new evidence', ['D1']],
-      ['desires', 'a judgment call', ['D2']],
+      ['desires', 'a judgment call or a trade-off', ['D2']],
       ['definitions', 'clearer terms', ['D3']],
     ]);
   });
@@ -39,7 +39,7 @@ describe('bottomLine.settleByLayer', () => {
   });
 
   it('an unknown layer is ignored and the type decides; an unknown layer with an unknown type is left out', () => {
-    expect(rows([dis('a', { type: 'VALUES', bdi_layer: 'wish' })])).toEqual([['desires', 'a judgment call', ['D1']]]);
+    expect(rows([dis('a', { type: 'VALUES', bdi_layer: 'wish' })])).toEqual([['desires', 'a judgment call or a trade-off', ['D1']]]);
     expect(rows([dis('a', { type: 'OTHER', bdi_layer: 'wish' })])).toEqual([]);
   });
 
@@ -56,7 +56,7 @@ describe('bottomLine.settleByLayer', () => {
       dis('5', { bdi_layer: 'belief', type: 'DEFINITIONAL' }),
     ])).toEqual([
       ['beliefs', 'new evidence', ['D1', 'D3', 'D5']],
-      ['desires', 'a judgment call', ['D2', 'D4']],
+      ['desires', 'a judgment call or a trade-off', ['D2', 'D4']],
     ]);
   });
 
@@ -80,27 +80,27 @@ describe('settleSentenceParts and settleSentence (t/1768): the card and the expo
     expect(settleSentenceParts(row(['D1', 'D2', 'D3'])).verb).toBe('are disputes');
   });
   it('carries the ids in order, the layer and the resolution, and does not share the input array', () => {
-    const r = row(['D2', 'D3'], 'desires', 'a judgment call');
+    const r = row(['D2', 'D3'], 'desires', 'a judgment call or a trade-off');
     const p = settleSentenceParts(r);
-    expect(p).toEqual({ ids: ['D2', 'D3'], verb: 'are disputes', layer: 'desires', resolution: 'a judgment call' });
+    expect(p).toEqual({ ids: ['D2', 'D3'], verb: 'are disputes', layer: 'desires', resolution: 'a judgment call or a trade-off' });
     p.ids.push('D9');
     expect(r.ids).toEqual(['D2', 'D3']);
   });
   it('writes the sentence the PI asked for, with the layer word wrapped by the caller', () => {
     expect(settleSentence(row(['D2', 'D3']), w => `**${w}**`)).toBe('(D2, D3) are disputes about **beliefs** which can be resolved via new evidence');
-    expect(settleSentence(row(['D1'], 'desires', 'a judgment call'), w => `**${w}**`)).toBe('(D1) is a dispute about **desires** which can be resolved via a judgment call');
+    expect(settleSentence(row(['D1'], 'desires', 'a judgment call or a trade-off'), w => `**${w}**`)).toBe('(D1) is a dispute about **desires** which can be resolved via a judgment call or a trade-off');
     expect(settleSentence(row(['D4'], 'intentions', "a comparison of the plans' costs and risks"))).toBe("(D4) is a dispute about intentions which can be resolved via a comparison of the plans' costs and risks");
     expect(settleSentence(row(['D5'], 'definitions', 'clearer terms'))).toBe('(D5) is a dispute about definitions which can be resolved via clearer terms');
   });
   it('names every id of a long row in order, separated by a comma and a space', () => {
     expect(settleSentence(row(['D1', 'D2', 'D3']))).toBe('(D1, D2, D3) are disputes about beliefs which can be resolved via new evidence');
-    expect(settleSentence(row(['D1', 'D2', 'D3', 'D4', 'D5'], 'desires', 'a judgment call'))).toBe('(D1, D2, D3, D4, D5) are disputes about desires which can be resolved via a judgment call');
+    expect(settleSentence(row(['D1', 'D2', 'D3', 'D4', 'D5'], 'desires', 'a judgment call or a trade-off'))).toBe('(D1, D2, D3, D4, D5) are disputes about desires which can be resolved via a judgment call or a trade-off');
   });
   it('is built from the same rows buildSynthesisView returns', () => {
     const v = view([dis('a', { bdi_layer: 'belief' }), dis('b', { bdi_layer: 'belief' }), dis('c', { bdi_layer: 'desire' })]);
     expect(v.bottomLine.settleByLayer.map(r => settleSentence(r))).toEqual([
       '(D1, D2) are disputes about beliefs which can be resolved via new evidence',
-      '(D3) is a dispute about desires which can be resolved via a judgment call',
+      '(D3) is a dispute about desires which can be resolved via a judgment call or a trade-off',
     ]);
   });
 });

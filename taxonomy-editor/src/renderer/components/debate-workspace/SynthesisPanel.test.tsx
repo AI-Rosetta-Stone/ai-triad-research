@@ -315,7 +315,7 @@ describe('the settle box as BDI sentences (t/1759, settleByLayer from t/1758)', 
     const { container } = mount(s);
     expect(rowsOf()).toEqual([
       '(D1, D3) are disputes about beliefs which can be resolved via new evidence',
-      '(D2) is a dispute about desires which can be resolved via a judgment call',
+      '(D2) is a dispute about desires which can be resolved via a judgment call or a trade-off',
     ]);
     expect([...container.querySelectorAll('.syn-settle strong')].map(b => b.textContent)).toEqual(['beliefs', 'desires']);
     expect(screen.queryByText('What it takes to settle them')).toBeNull();
