@@ -300,6 +300,8 @@ export const CODE_UNDER_TEST = [
   'lib/topic/browser.ts', // t/1968, Shared Lib p/312#24: product code, the topic checks scripts/validate-schemas.mjs (a gate file) imports via lib/topic/documentCheck.ts; unprotected, the gates judge a change to it. documentCheck.ts itself is protected (VERDICT_SCRIPTS, t/2132)
   'evals/run.mjs', // structural evals of product output (continue-on-error)
   'taxonomy-editor/src/server/briefExportJobs.ts', // product server code; powershell filter
+  'taxonomy-editor/src/server/storage/topicBlobKinds.ts', // product server code; powershell filter (t/2182)
+  'taxonomy-editor/src/server/storage/siteStateStore.ts', // product server code; powershell filter (t/2565)
   'taxonomy-editor/src/renderer/hooks/useDebateStore/shared/modelConfig.ts', // product code; debate filter
   'research/comp-linguist/scripts/reconcile_grounding.py', // product reconciler, run with its own --selftest
   'deploy/azure/smoke-healthz.sh', // readiness smoke test of the product image

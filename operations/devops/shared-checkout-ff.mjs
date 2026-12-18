@@ -47,7 +47,7 @@ export const TICKET = 't/557';
 // t/1903: .githooks/reference-transaction (the TL's git-level layer, #6751) refuses any HEAD or refs/heads/main update in the shared checkout unless this variable is set;
 // this tool's own fast-forward is the one legitimate update, so ONLY the merge call carries it (never the fetch or the status reads).
 export const FF_ENV = Object.freeze({ AITRIAD_SHARED_CHECKOUT_FF: '1' });
-export const NOTICE_TEXT = "DevOps fast-forwarding the shared checkout in 5 min (t/557); reply hold to stop.";
+export const NOTICE_TEXT = "DevOps fast-forwarding the shared checkout in 5 min (t/557); reply STOP to halt.";
 const DAEMON_MCP = 'http://127.0.0.1:7420/api/mcp';
 
 /**
@@ -198,19 +198,31 @@ export function recentWrites(root, { git, fsx }) {
 /**
  * PURE. Holds among the replies: a ping from one of `recipients` (ids) whose body says 'hold'.
  * `replies`: [{ sender: { id }, body }].
- * t/2147: a NOTICE is not a reply. Our notice text itself contains the word 'hold' ('reply hold to stop'), so a notice sent by a recipient (the 12-13 ~21:00 EST case: the Worker announced
- * its own ff while the Lead's 5-minute wait ran) read as a hold and stopped the run. Any ping whose body starts with the notice sentence is skipped, whoever sent it. A real reply says hold
- * in its own words, and it is a LATER ping (the reader asks only for pings after our notice, `after: n.seq`).
+ * t/2147: a NOTICE is not a reply. The notice text used to contain the word 'hold' ('reply hold to stop'), so a notice sent by a recipient (the 12-13 ~21:00 EST case: the Worker announced
+ * its own ff while the Lead's 5-minute wait ran) read as a hold and stopped the run; since t/2457 the notice asks for STOP ('reply STOP to halt').
+ * Any ping whose body starts with the notice sentence is skipped, whoever sent it. A real stop is a LATER ping that IS a stop word (the reader asks only for pings after our notice, `after: n.seq`).
  */
 export const NOTICE_START = /^\s*DevOps fast-forwarding the shared checkout\b/i;
 /**
  * Security p/131#420: a ping that merely STARTS with the notice sentence is not always a notice: a real hold can open by pasting it ('<notice text> hold, I am mid-edit'). So a ping is a notice only when,
- * after removing the notice's own phrase 'reply hold to stop', no whole word 'hold' is left in it. Anything else that says hold is a hold.
+ * after removing the notice's own phrase 'reply hold to stop', no whole word 'hold' is left in it. The strip is kept because notices sent before t/2457 still carry that phrase.
+ * t/2457 (TL p/9#2110) made the hold rule strict (only a standalone stop word counts), which supersedes the p/131#420 fail-closed containment: a pasted-notice body is a clearance under isStopReply either way.
  */
 export const isNotice = (body) => NOTICE_START.test(String(body ?? '')) && !/\bhold\b/i.test(String(body ?? '').replace(/reply hold to stop/gi, ''));
+/**
+ * t/2457 (TL p/9#2110): a stop is counted only when the reply IS a stop word - trimmed, case-insensitive, optionally followed by a reason after a colon
+ * ("hold", "hold: mid-commit", "STOP", "stop: reason"). Any other reply - a negation ("no hold", "no h-o-l-d, go ahead"), an approval ("go", "proceed", "ok"),
+ * or a sentence that merely contains a stop word - is a clearance. This is fail-OPEN toward running: only a deliberate, standalone stop word halts the run, so a
+ * chatty "no hold"/"go ahead" can never again wedge the loop (t/2457). Stop words: 'hold' (the historical signal) and 'stop' (what the notice now asks for).
+ */
+const STOP_WORDS = ['hold', 'stop'];
+const isStopReply = (body) => {
+  const norm = String(body ?? '').trim().toLowerCase().replace(/[\s.,;:!?]+$/, '');
+  return STOP_WORDS.some((w) => norm === w || norm.startsWith(w + ':'));
+};
 export function findHolds(replies, recipients) {
   const ids = new Set(recipients);
-  return replies.filter((p) => ids.has(p?.sender?.id) && !isNotice(p?.body) && /\bhold\b/i.test(String(p?.body ?? '')));
+  return replies.filter((p) => ids.has(p?.sender?.id) && !isNotice(p?.body) && isStopReply(p?.body));
 }
 
 /**
@@ -384,6 +396,9 @@ async function runUnlocked({ root, sender, lead, noticeMinutes = NOTICE_MINUTES,
   // t/2022: the FULL moved list never goes into a message (a chat call with 147 long paths failed with spawn ENAMETOOLONG); it goes to a file next to the quarantine folder and the file's path is quoted.
   const saveMovedList = (list) => { try { return deps.saveList ? deps.saveList(list.map((m) => `${m.path}\t${m.dest}`)) : '(not saved: no list writer)'; } catch (e) { return `(could not be saved: ${e.message})`; } };
   const pingLead = async (body) => {
+    // t/2457 (TL p/9#2110): when the sender IS the lead, every lead ping is a send-to-self, which the chat app refuses
+    // ("to is the sender; there is no conversation with yourself"). Skip it instead of logging a spurious WARN.
+    if (sender === lead) return;
     try { await app('chat', 'send', { sender, to: lead, body }); } catch (err) { console.warn(`WARN: could not ping the Lead: ${err.message}`); }
   };
 

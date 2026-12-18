@@ -68,7 +68,7 @@ export async function mutatePrDiff({ repoRoot, base, testCommand, files = null, 
     const ranges = changedRangesOf(git(root, ['diff', '-U0', `${base}...HEAD`, '--', file]));
     if (!ranges.length) { lines.push(`SKIP ${file}: no added or changed lines between ${base} and HEAD`); continue; }
     for (const packet of packetsFor(file, ranges, testCommand)) {
-      const r = await mutate(packet, { repoRoot: root, run, timeoutMs, capMs, measureOpts, safeWrite });
+      const r = await mutate(packet, { repoRoot: root, run, timeoutMs, capMs, measureOpts, safeWrite, log });
       ran += 1;
       lines.push(`${file} lines ${packet.startLine}-${packet.endLine}: ${r.line}`);
       for (const d of r.detail ?? []) lines.push(`  ${d}`);
