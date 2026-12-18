@@ -13,6 +13,7 @@ import { ActionableError } from '../../../../lib/debate/errors.js';
 import type { FlightRecorder } from '../../../../lib/flight-recorder/index.js';
 import { gitBlobSha } from './gitBlobSha.js';
 import { log } from '../logger.js';
+import type { SyncCredentials } from '../security/githubAppAuth.js';
 import { type SharedOverlayStore } from './sharedOverlayStore.js';
 import { BlobServiceClient, RestError } from '@azure/storage-blob';
 
@@ -57,6 +58,11 @@ export interface CacheManifest {
 
 export interface GitHubAPIBackendConfig {
   cacheDir: string;
+  /** t/2173 PR6: where this backend gets its repository credentials. Omitted keeps today's process-wide ladder (getCredentials()),
+   *  so a one-topic site is unchanged. A per-topic backend passes `() => getCredentialsFor(entry)`; null stays "no credentials" (fail closed). */
+  credentials?: () => Promise<SyncCredentials | null>;
+  /** t/2173 PR6: this backend's base branch. Omitted keeps GITHUB_BRANCH (default 'main'). */
+  baseBranch?: string;
   recorder?: FlightRecorder;
   pollIntervalMs?: number;
   coherencyProbeRate?: number;   // 0.0–1.0, default 0.01
@@ -67,6 +73,8 @@ export interface GitHubAPIBackendConfig {
   pollLease?: {
     accountUrl: string;
     container?: string; // default 'poll-coordination'
+    /** t/2173 PR6: a per-topic lease blob (`<topicKey>/poll-state`); omitted keeps the one process-wide POLL_STATE_BLOB. */
+    blobName?: string;
     maxReplicas: number;
     serviceClient?: BlobServiceClient; // test seam (Azurite)
   };
