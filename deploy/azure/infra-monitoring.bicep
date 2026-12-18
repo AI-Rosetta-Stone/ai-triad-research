@@ -466,7 +466,7 @@ resource fallbackActive 'Microsoft.Insights/scheduledQueryRules@2023-03-15-previ
   tags: tags
   properties: {
     displayName: 'Fallback Data Active'
-    description: 'App served from baked fallback data within the last 15 minutes. GitHub API is likely unreachable.'
+    description: 'A replica logged storage.fallback in the last 15 minutes: the GitHub backend failed to initialise (no credentials, or initialize threw) and does not retry the way an ordinary outage start does. No fallback copy is served. Runbook: runbooks/github-outage.md.'
     severity: 1
     enabled: true
     scopes: [ logAnalyticsWorkspaceId ]
