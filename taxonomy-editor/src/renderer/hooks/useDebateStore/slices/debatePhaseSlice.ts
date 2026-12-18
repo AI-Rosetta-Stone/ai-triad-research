@@ -993,7 +993,7 @@ function buildPostTerminationContextBlocks(
 }
 
 /** Assemble the TurnPipelineInput for a responder's post-termination final statement. */
-async function buildPostTerminationPipelineInput(
+export async function buildPostTerminationPipelineInput(
   activeDebate: DebateSession,
   responderPover: _AiPover,
   info: typeof POVER_INFO[_AiPover],
