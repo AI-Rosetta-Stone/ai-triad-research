@@ -6,7 +6,7 @@
 
 $script:RSTopicReservedPrefixes = @('sit', 'pol', 'ent', 'org', 'cc', 'term')
 # Mirrors RESERVED_CAMP_KEYS in lib/topic/schema.ts (t/2206): situations, user and the ids of the tool tabs (TOOL_TAB_IDS).
-$script:RSTopicReservedCampKeys = @('situations', 'user', 'debate', 'chat', 'opeds', 'inquiry', 'taxonomy', 'conflicts', 'cruxes', 'summaries', 'validation', 'organizations')
+$script:RSTopicReservedCampKeys = @('situations', 'user', 'debate', 'chat', 'opeds', 'inquiry', 'taxonomy', 'conflicts', 'cruxes', 'summaries', 'validation', 'organizations', 'edge_browser', 'policy_dashboard', 'vocabulary', 'lineage')
 
 # Mirrors RESERVED_TAXONOMY_FILES in lib/topic/schema.ts (t/2222): the fixed names of the platform's own files in a taxonomy directory ('synthetic' is a directory). Compared without case.
 $script:RSTopicReservedTaxonomyFiles = @(
@@ -26,6 +26,7 @@ $script:RSTopicReservedTaxonomyFiles = @(
     'organization_stance_claims.json',
     'source_evidence_index.json',
     'source_index.json',
+    'sources-index.json',
     'similarity-cache.json',
     'pov-tag-proposals.json',
     'aggregated-cruxes.json',

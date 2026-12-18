@@ -181,6 +181,12 @@ describe('readers and tools (t/2589, t/2592)', () => {
     expect(codes(many(65))).toEqual(['site_topics_invalid']);
   });
 
+  it('a reader id over the 128-character bound is refused, and a junk-prefixed one is refused (Quality, p/40#257)', () => {
+    expect(ok({ default: 'aa1', topics: [topic('aa1', { readers: [`github:${'a'.repeat(128)}`] })] })).toBe(true);
+    expect(codes({ default: 'aa1', topics: [topic('aa1', { readers: [`github:${'a'.repeat(129)}`] })] })).toEqual(['site_topics_invalid']);
+    expect(codes({ default: 'aa1', topics: [topic('aa1', { readers: ['xgithub:12'] })] })).toEqual(['site_topics_invalid']);
+  });
+
   it('tools: the word all, or a list of tool ids; an unknown id, a duplicate and any other text are refused', () => {
     expect(parseSiteTopicList({ default: 'aa1', topics: [topic('aa1', { tools: 'all' })] }).topics[0].tools).toBe('all');
     expect(parseSiteTopicList({ default: 'aa1', topics: [topic('aa1', { tools: ['debate', 'vocabulary'] })] }).topics[0].tools).toEqual(['debate', 'vocabulary']);
