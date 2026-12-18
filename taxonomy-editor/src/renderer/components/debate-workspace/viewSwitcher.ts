@@ -7,6 +7,7 @@
 
 import type { DebateView } from './debateViews';
 import { warnFallback } from './fallbackWarn';
+import { afterViewTransition } from './viewTransition';
 
 let switcher: ((view: DebateView) => void) | null = null;
 
@@ -26,7 +27,7 @@ export function goToReport(scroll: (el: HTMLElement) => void): void {
   let frames = 0;
   const tick = (): void => {
     const el = find();
-    if (el) { scroll(el); return; }
+    if (el) { afterViewTransition(() => scroll(el)); return; }
     if (++frames < MAX_FRAMES) window.requestAnimationFrame(tick);
     else warnFallback('viewSwitcher', 'ReportTopMissing', `gave up after ${MAX_FRAMES} frames: the Report top never appeared${switcher ? '' : ' (no workspace registered to switch the view)'}`);
   };
@@ -44,7 +45,7 @@ export function whenEntryMounted(entryId: string, then: (el: HTMLElement) => voi
   let frames = 0;
   const tick = (): void => {
     const el = find();
-    if (el) { then(el); return; }
+    if (el) { afterViewTransition(() => then(el)); return; }
     if (++frames < MAX_FRAMES) window.requestAnimationFrame(tick);
     else warnFallback('viewSwitcher', 'EntryCardMissing', `gave up after ${MAX_FRAMES} frames: no card for statement ${entryId}${switcher ? '' : ' (no workspace registered to switch the view)'}`);
   };

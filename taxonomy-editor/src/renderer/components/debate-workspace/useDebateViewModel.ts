@@ -40,7 +40,8 @@ export function useDebateViewModel(activeDebate: DWStore['activeDebate'], synthT
   const termsCount = terms?.count ?? 0;
   const { view, setView, how, setHow, normaliseHow, openEntry, setEntryTab, normaliseEntry } = useDebateView(activeDebate?.id ?? '', !!synthTop, terms ? terms.available : true);
   // A link that names a statement (Show in transcript, an S link, Go to fact checks) switches to the Transcript when the Report is showing (§3).
-  useEffect(() => registerViewSwitcher(setView), [setView]);
+  // t/2609: the link's switch flips like a tab switch (runViewTransition); the landing waits for the flip to finish (viewSwitcher).
+  useEffect(() => registerViewSwitcher(next => runViewTransition(view, next, () => setView(next))), [view, setView]);
   // t/1795: the announcement belongs to the view it was made for; Back or Forward to another view leaves it stale, so it is dropped (a live region cleared announces nothing).
   const [announced, setAnnounced] = useState<{ view: DebateView; text: string }>({ view, text: '' });
   const announcement = announced.view === view ? announced.text : '';
