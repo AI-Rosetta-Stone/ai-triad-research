@@ -10,7 +10,7 @@ import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { AlignedRow } from '../../bridge/types';
 
-export interface AlignedItems {
+export interface PossiblyRelated {
   status: 'loading' | 'ready' | 'error';
   rows: AlignedRow[];
   /** Rows in other camps; null until they have loaded (the tab label shows no count then). */
@@ -20,7 +20,7 @@ export interface AlignedItems {
 
 type Loaded = { nodeId: string; status: 'ready' | 'error'; rows: AlignedRow[] };
 
-export function useAlignedItems(nodeId: string): AlignedItems {
+export function usePossiblyRelated(nodeId: string): PossiblyRelated {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [attempt, setAttempt] = useState(0);
 
@@ -30,7 +30,7 @@ export function useAlignedItems(nodeId: string): AlignedItems {
       rows => { if (!cancelled) setLoaded({ nodeId, status: 'ready', rows }); },
       err => {
         getGlobalRecorder()?.record({
-          type: 'system.error', component: 'aligned-tab', level: 'error', message: 'Failed to load the aligned items', data: { nodeId },
+          type: 'system.error', component: 'prel-tab', level: 'error', message: 'Failed to load the aligned items', data: { nodeId },
           error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
         });
         if (!cancelled) setLoaded({ nodeId, status: 'error', rows: [] });

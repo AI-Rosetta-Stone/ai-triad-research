@@ -10,7 +10,7 @@ vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ recor
 const getAlignedItems = vi.fn();
 vi.mock('@bridge', () => ({ api: { getAlignedItems: (id: string) => getAlignedItems(id) } }));
 
-import { useAlignedItems } from './useAlignedItems';
+import { usePossiblyRelated } from './usePossiblyRelated';
 import type { AlignedRow } from '../../bridge/types';
 
 const r = (id: string, sameCamp = false): AlignedRow => ({ id, label: id, pov: 'safetyist', category: 'Beliefs', score: 0.95, mutual: false, direction: 'out', rationale: null, sameCamp });
@@ -18,11 +18,11 @@ const deferred = <T,>() => { let resolve!: (v: T) => void; let reject!: (e: unkn
 
 beforeEach(() => { getAlignedItems.mockReset(); record.mockClear(); });
 
-describe('useAlignedItems (t/2513)', () => {
+describe('usePossiblyRelated (t/2513)', () => {
   it('starts loading with no count, then reports the cross-camp rows only in the count', async () => {
     const d = deferred<AlignedRow[]>();
     getAlignedItems.mockReturnValue(d.promise);
-    const { result } = renderHook(() => useAlignedItems('acc-beliefs-001'));
+    const { result } = renderHook(() => usePossiblyRelated('acc-beliefs-001'));
     expect(result.current.status).toBe('loading');
     expect(result.current.crossCount).toBeNull();
     await act(async () => { d.resolve([r('a'), r('b'), r('c', true)]); });
@@ -34,7 +34,7 @@ describe('useAlignedItems (t/2513)', () => {
   it('moving to another item goes back to loading, not to the previous item\'s rows', async () => {
     const second = deferred<AlignedRow[]>();
     getAlignedItems.mockResolvedValueOnce([r('a')]).mockReturnValueOnce(second.promise);
-    const { result, rerender } = renderHook(({ id }) => useAlignedItems(id), { initialProps: { id: 'n1' } });
+    const { result, rerender } = renderHook(({ id }) => usePossiblyRelated(id), { initialProps: { id: 'n1' } });
     await waitFor(() => expect(result.current.status).toBe('ready'));
     rerender({ id: 'n2' });
     expect(result.current.status).toBe('loading');
@@ -47,7 +47,7 @@ describe('useAlignedItems (t/2513)', () => {
   it('drops a result that arrives after the reader has moved on', async () => {
     const first = deferred<AlignedRow[]>();
     getAlignedItems.mockReturnValueOnce(first.promise).mockResolvedValueOnce([r('z')]);
-    const { result, rerender } = renderHook(({ id }) => useAlignedItems(id), { initialProps: { id: 'n1' } });
+    const { result, rerender } = renderHook(({ id }) => usePossiblyRelated(id), { initialProps: { id: 'n1' } });
     rerender({ id: 'n2' });
     await waitFor(() => expect(result.current.rows.map(x => x.id)).toEqual(['z']));
     await act(async () => { first.resolve([r('stale')]); });
@@ -56,9 +56,9 @@ describe('useAlignedItems (t/2513)', () => {
 
   it('records a failure, shows the error state and retries on reload', async () => {
     getAlignedItems.mockRejectedValueOnce(new Error('boom')).mockResolvedValueOnce([r('a')]);
-    const { result } = renderHook(() => useAlignedItems('n1'));
+    const { result } = renderHook(() => usePossiblyRelated('n1'));
     await waitFor(() => expect(result.current.status).toBe('error'));
-    expect(record).toHaveBeenCalledWith(expect.objectContaining({ type: 'system.error', component: 'aligned-tab' }));
+    expect(record).toHaveBeenCalledWith(expect.objectContaining({ type: 'system.error', component: 'prel-tab' }));
     expect(result.current.crossCount).toBeNull();
     act(() => result.current.reload());
     expect(result.current.status).toBe('loading');

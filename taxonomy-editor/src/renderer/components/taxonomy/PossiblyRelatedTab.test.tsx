@@ -15,26 +15,44 @@ vi.mock('../../hooks/useTaxonomyStore', () => ({ useTaxonomyStore: (sel: (s: unk
 vi.mock('../../hooks/useTaxonomyStore/superseded', () => ({ allNodesById: () => NODES }));
 vi.mock('./TaxonomyRefDetail', () => ({ TaxonomyRefDetail: ({ nodeId }: { nodeId: string }) => <div data-testid="card">card for {nodeId}</div> }));
 
-import { AlignedTab } from './AlignedTab';
-import type { AlignedItems } from './useAlignedItems';
+import { PossiblyRelatedTab } from './PossiblyRelatedTab';
+import type { PossiblyRelated } from './usePossiblyRelated';
 import type { AlignedRow } from '../../bridge/types';
 
 const row = (over: Partial<AlignedRow>): AlignedRow => ({
   id: 'saf-beliefs-002', label: 'Evaluate before release', pov: 'safetyist', category: 'Beliefs', score: 0.9234, mutual: false, direction: 'out',
   rationale: 'Both camps want testing before deployment.', sameCamp: false, ...over,
 });
-const items = (rows: AlignedRow[], status: AlignedItems['status'] = 'ready', reload = vi.fn()): AlignedItems => ({ status, rows, crossCount: status === 'ready' ? rows.filter(r => !r.sameCamp).length : null, reload });
-const show = (aligned: AlignedItems, onKg = vi.fn()) => render(<AlignedTab nodeId="acc-beliefs-001" nodeLabel="Progress is good" pov="accelerationist" aligned={aligned} onOpenKnowledgeGraph={onKg} />);
+const items = (rows: AlignedRow[], status: PossiblyRelated['status'] = 'ready', reload = vi.fn()): PossiblyRelated => ({ status, rows, crossCount: status === 'ready' ? rows.filter(r => !r.sameCamp).length : null, reload });
+const show = (aligned: PossiblyRelated, onKg = vi.fn()) => render(<PossiblyRelatedTab nodeId="acc-beliefs-001" nodeLabel="Progress is good" pov="accelerationist" aligned={aligned} onOpenKnowledgeGraph={onKg} />);
 
-describe('AlignedTab (t/2513)', () => {
-  it('lays out ID | Label | Alignment with explicit table roles, the number to two decimals and no bar or word', () => {
+describe('PossiblyRelatedTab (t/2513)', () => {
+  it('lays out ID | Label | How with explicit table roles, NO strength column and no number in the row (Design t/2558#2, TL t/2558#6)', () => {
     show(items([row({}), row({ id: 'skp-beliefs-009', label: 'Measure harms first', pov: 'skeptic', score: 0.9, rationale: null })]));
-    expect(screen.getAllByRole('columnheader').map(h => h.childNodes[0].textContent)).toEqual(['ID', 'Label', 'Alignment', 'How']);
+    expect(screen.getAllByRole('columnheader').map(h => h.childNodes[0].textContent)).toEqual(['ID', 'Label', 'How']);
     const rows = screen.getAllByRole('row').slice(1);
-    expect(within(rows[0]).getByText('0.92')).toBeTruthy();
-    expect(within(rows[1]).getByText('0.90')).toBeTruthy();
-    expect(screen.getByRole('table').textContent).not.toMatch(/strong|weak/i);
-    expect(screen.getByRole('table').querySelector('caption')?.textContent).toBe('Items in other camps that agree with Progress is good');
+    expect(within(rows[0]).queryByText('0.92')).toBeNull();
+    expect(within(rows[1]).queryByText('0.90')).toBeNull();
+    expect(screen.getByRole('table').textContent).not.toMatch(/strong|weak|closer|0\.9/i);
+    expect(screen.getByRole('table').querySelector('caption')?.textContent).toBe('Items in other camps that the matcher links to Progress is good');
+  });
+
+  it('shows the caption above the rows when there are cross-camp rows, and not in the empty or loading state (Design t/2558#2)', () => {
+    const { unmount } = show(items([row({})]));
+    expect(screen.getByText('Matched automatically by similarity. Not checked by a person; some of these are not real matches.')).toBeTruthy();
+    unmount();
+    const empty = show(items([]));
+    expect(empty.container.textContent).not.toMatch(/Matched automatically/);
+    empty.unmount();
+    const loading = show(items([], 'loading'));
+    expect(loading.container.textContent).not.toMatch(/Matched automatically/);
+  });
+
+  it('the raw score is only in the How row, not the table row (rows are in the order the data gives)', () => {
+    show(items([row({})]));
+    expect(screen.queryByText(/0\.92/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /How/ }));
+    expect(screen.getByText(/Approved link, score 0\.92/)).toBeTruthy();
   });
 
   it('names the label button as Design specified and shows the camp and category in words', () => {
@@ -109,41 +127,36 @@ describe('AlignedTab (t/2513)', () => {
     expect(group.getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByText('Same camp item')).toBeNull();
     fireEvent.click(group);
-    expect(screen.getByText('Agreement within Accelerationist, not across the divide.')).toBeTruthy();
+    expect(screen.getByText('Matched within Accelerationist, not across camps.')).toBeTruthy();
     expect(screen.getByText('Same camp item')).toBeTruthy();
   });
 
   it('with only same-camp rows it shows the empty state and keeps the group collapsed beneath it', () => {
     show(items([row({ id: 'acc-beliefs-007', label: 'Same camp item', pov: 'accelerationist', sameCamp: true })]));
-    expect(screen.getByText('No close agreement with another camp is recorded for this item.')).toBeTruthy();
+    expect(screen.getByText('No possible match with another camp is recorded for this item.')).toBeTruthy();
     expect(screen.getByRole('button', { name: /^Same camp \(1\)/ }).getAttribute('aria-expanded')).toBe('false');
   });
 
   it('the empty state reads the floor from the selection constant and points to Knowledge Graph', () => {
     const onKg = vi.fn();
     show(items([]), onKg);
-    expect(screen.getByText(/Only approved links scoring 0\.90 or higher count as agreement\. Other connections are under/)).toBeTruthy();
+    expect(screen.getByText(/Only links the matcher scored 0\.90 or higher are listed\. Other connections are under/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Knowledge Graph' }));
     expect(onKg).toHaveBeenCalledTimes(1);
   });
 
-  it('the info tooltip states the floor and that it is not a probability', () => {
-    show(items([row({})]));
-    expect(screen.getByRole('tooltip').textContent).toBe('Confidence of the approved link between the two items, from 0.90 to 1. It is not the probability that people agree.');
-  });
-
   it('while loading it shows skeleton rows (aria-busy) and no empty frame, error text or table', () => {
     const { container } = show(items([], 'loading'));
-    expect(container.querySelector('.aligned-tab')?.getAttribute('aria-busy')).toBe('true');
-    expect(container.querySelectorAll('.aligned-skeleton-row')).toHaveLength(3);
-    expect(screen.queryByText(/No close agreement/)).toBeNull();
+    expect(container.querySelector('.prel-tab')?.getAttribute('aria-busy')).toBe('true');
+    expect(container.querySelectorAll('.prel-skeleton-row')).toHaveLength(3);
+    expect(screen.queryByText(/No possible match/)).toBeNull();
     expect(screen.queryByRole('table')).toBeNull();
   });
 
   it('on error it says so with a Retry and shows no table', () => {
     const reload = vi.fn();
     show(items([], 'error', reload));
-    expect(screen.getByText('Could not load the aligned items.')).toBeTruthy();
+    expect(screen.getByText('Could not load the possibly related items.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(reload).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('table')).toBeNull();
