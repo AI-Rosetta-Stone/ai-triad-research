@@ -1,35 +1,51 @@
 # Runbook: flipping a state store's phase (t/2425, t/2426, t/2428)
 
-Status: DRAFT for Platform Architect and Security to read. Nothing in this runbook has been run. It holds the three rules Platform Architect passed on (p/478#40, TL ruling t/2426#9 item 3; criteria on t/2429#6 for the server-written stores and t/2431#2 for the operator-written stores) and the flip procedure the TL set (p/478#30). The store names and the phase values are defined by t/2426 and the server module's list; this runbook does not repeat them, so read them there. The state-share copy itself is in `prod-state-share-migration.md`.
+Status: DRAFT for Platform Architect and Security to read. Nothing in this runbook has been run. It holds the rules Platform Architect passed on (p/478#40, TL ruling t/2426#9 item 3; criteria on t/2429#6, #7 and #10 for the server-written stores and t/2431#2 for the operator-written stores) and the flip procedure the TL set (p/478#30, t/2429#2). The state-share copy itself is in `prod-state-share-migration.md`.
 
-**What a flip is.** The phase of one store is one environment value on the production revision (t/2426 defines its name and values). A flip is a config-only change of that value: no code in the same deploy, one store and one phase step per flip. An unknown store or phase value fails the start, so a typo shows up as a revision that will not start, not as a silent wrong phase.
+**The setting.** One environment value on the revision holds every store's phase: `SITE_STATE_PHASES`, a comma-separated list (`feature-flags=2,runtime-config=0`). A store that is not in the list is at phase 0. The module (`siteStateStore.ts`) refuses an unknown store name, a duplicate and a phase above 5. **It does not refuse a missing store or a jump of several phases**, so a list retyped with one entry dropped sends that store back to phase 0 on a revision that starts cleanly, and its reads go back to a file that may be stale (for the authorized-users list that can give back revoked access).
+
+**What a flip is.** A change of exactly ONE entry of `SITE_STATE_PHASES`, by one phase step, as a config-only change: no code in the same deploy (TL, t/2429#2).
+
+## The value lives in the template
+
+`SITE_STATE_PHASES` must be in `main.bicep` for each environment, and a flip is a change to it there. A direct `az containerapp update` is allowed only when the same value is merged to the template before the next release; otherwise the next release, built from the template, deploys a revision without the value and every store silently returns to phase 0. A template test that pins the list, so that changing it is a deliberate edit of the test in the same change, would hold this (to be decided with the Tech Lead; today the value is not in `main.bicep`).
 
 ## Before any flip
 
-1. The code release that makes both adjacent phases safe (ServerStorage's) has been deployed AND watched.
+1. The code release that is correct in both the current and the next phase (ServerStorage's) has been deployed and watched. Only adjacent phases are safe together while two revisions overlap.
 2. The flip is under the Tech Lead's production go. Staging takes each flip first, and its result is posted on the store's ticket before the production go is asked for.
-3. Read the store's current value and the two copies' state (see rule 2) and post them on the store's ticket.
+3. **The condition for leaving the current phase is met, posted on the store's ticket with the log query used** (Platform Architect, t/2429#10):
+   - phase 1 to 2: the seed is done and the compare of rule 2 says `identical: yes`;
+   - phase 2 to 3: seven days with `mismatches` at zero and at least three `dualWrites` (a canary write counts as one; t/2429#7);
+   - phase 3 to 4: seven days with `fallbacks` at zero.
+   The seven-day clock (it starts at the flip) serves exactly this condition.
+4. The current `SITE_STATE_PHASES` is read from the running revision and posted as the before list.
 
-## The three rules
+## The rules
 
-**Rule 1: nothing else touches the store while its flip rolls out.** No admin change to the store (flags, runtime config, allowlist, authorized users, role records, proxy tiers, whichever store it is) and no provisioning-script run for it, from the moment the flip revision is created until traffic is on it and the old revision is retired. A change made in that window can land on one copy only, and the flip then leaves the two copies different with nobody having noticed.
+**Rule 1: nothing else touches the store while its flip rolls out.** The flip is announced before it starts. No admin change to the store (flags, runtime config, allowlist, authorized users, role records, proxy tiers, whichever store it is) and no provisioning-script run for it, from the moment the flip revision is created until the old revision has no replicas. With phases 2 and 3 running together, a phase 2 replica that reads between a phase 3 replica's blob write and its file write repairs the blob back to the old text.
 
-**Rule 2: compare the two copies once, when the old revision has no replicas, and record it.** At that moment nothing is writing to the old side. Hash both copies and post exactly this: the two hashes, and `identical: yes` or `identical: no`. Hashes only; never file content (the operator-written stores hold user records). If `no`, rule 3 applies. Reading a hash needs read access to the share and the blob; use a named grant under the storage-access rule (post it on the ticket first, one container or share, removed the same day).
+**Rule 2: compare the two copies once, when the old revision has no replicas, and record it.** At that moment nothing is writing to the old side. Hash both copies and post exactly this: the two hashes and `identical: yes` or `identical: no`. Hashes only, never content (the operator-written stores hold user records). Reading a hash needs read access to the share and the blob: use a named grant under the storage-access rule (posted first, one container or share, removed the same day). **If `identical: no`, STOP.** Post the two hashes and each copy's last-modified time. The store's owner and the Tech Lead decide which copy is right (with Security for the three authorization stores). Age does not decide it: with phases 2 and 3 running together the FILE can be right (a phase 2 replica repaired the blob to old text), and after a failed file write in phase 3 or 4 the BLOB can be right.
+   - **Operator-written stores** (authorized users, role records, proxy tiers): nothing is ever copied by hand. The file is brought in step by the provisioning script of t/2428, the one writer Security allowed.
+   - **Server-written stores:** a copy is made only after the decision above, under a named grant and the Tech Lead's go, and the compare is then repeated.
 
-**Rule 3: no step back into phase 2 while the copies differ.** First bring the file into step (copy the newer side over the older, by name, then repeat the compare of rule 2 and post the new hashes). Only then step back. This matters most for the operator-written stores: phase 2 reads the file, so a revocation that exists only in the blob would be undone by stepping back to it.
+**Rule 3: no step back into phase 2 while the copies differ, and never on an old compare.** The compare of rule 2 is made once, at the flip, and the copies can drift afterwards (a failed file write is counted and the blob keeps serving). Immediately before any step back into phase 2: repeat the compare, and read the store's `mismatches` and `fileWriteErrors` WARN lines since the flip (counters reset at a restart, so read the logs, t/2429#6 item 3). If the copies differ or either count is above zero, stop and follow rule 2's `identical: no` path first. This matters most for the operator-written stores: phase 2 reads the file, so a revocation that exists only in the blob would be undone by stepping back.
 
 ## The flip, in order
 
-1. Staging: set the one value (one store, one phase step), deploy it as a config-only revision, read the revision's env back, and watch the store's behaviour. Post the before and after values and what you saw.
-2. Production, after the Tech Lead's go: the same, with the revision named `deploy-<sha7>-<tag>` (direct update) or through the release tool when it is part of a release; never in the same change as a code deploy.
-3. During the rollout apply rule 1. When the old revision has no replicas, apply rule 2.
-4. Read back on the new revision: the value is what was intended; `/health` is healthy; a read through the store returns the same content as before the flip (compare by hash or count, not by printing records).
-5. A flip starts the seven-day clock the TL set; note the date on the ticket.
+1. Staging: change the one entry in the template (and the pinning test if there is one), deploy as a config-only change, and read the revision's env back.
+2. **Compare the lists entry by entry** and post both lists: every entry other than the flipped one is identical, and the flipped one differs by exactly one step. A missing entry, an extra entry or a larger jump is a stop.
+3. Production, after the Tech Lead's go: the same, as a config-only revision with a rollback target; the revision named `deploy-<sha7>-<tag>` for a direct update (with the template change already merged, see above), or through the release tool when it rides a release; never in the same change as a code deploy.
+4. During the rollout apply rule 1. When the old revision has no replicas, apply rule 2.
+5. Read back on the new revision: the WHOLE `SITE_STATE_PHASES` list equals the intended after list; `/health` is healthy; a read through the store returns the same content as before the flip (compare by hash or count, not by printing records).
+6. Note the date on the store's ticket: the seven-day clock for the NEXT exit condition starts now.
 
-## Rolling a flip back
+## Rolling a flip back, and the one-way step
 
-A flip rolls back without the code: set the value back one step on a new revision, again as a config-only change. Apply rule 3 first if the target is phase 2.
+A flip to phases 1 to 4 rolls back without the code: set the entry back one step on a new revision as a config-only change, applying rule 3 first if the target is phase 2.
+
+**Phase 5 is one-way.** From phase 5 the file is no longer written, so there is no step back below 4 without a copy decided under rule 2. The flip to 5 needs its own Tech Lead go and says so in the go request.
 
 ## Not covered here
 
-The exact value names and what each phase reads and writes (t/2426 and the module). The operator provisioning steps for the three operator-written stores (t/2428). The state-share copy and delete (prod-state-share-migration.md).
+What each phase reads and writes (t/2426 and the module). The operator provisioning steps for the three operator-written stores (t/2428). The state-share copy and delete (`prod-state-share-migration.md`). The revision naming and release-tool wording in step 3 are DeployAzure's and not yet checked against a real flip.
