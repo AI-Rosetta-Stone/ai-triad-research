@@ -10,6 +10,15 @@
 # Manual check without sending:  pwsh -NoProfile -File "$env:LOCALAPPDATA\aitriad\stuck-pr-ping.ps1" -DryRun
 param([switch]$DryRun)
 $ErrorActionPreference = 'Stop'
+# t/2385 step 1: start-of-run marker - a run that dies before its first real log line still leaves a trace.
+# Null-safe (t/1593, CI test-powershell #6330): $env:LOCALAPPDATA is null on a Linux CI runner that dot-sources this script; skip the marker then, never throw.
+if ($env:LOCALAPPDATA) {
+    try {
+        $t2385Dir = Join-Path $env:LOCALAPPDATA 'aitriad'
+        if (-not (Test-Path $t2385Dir)) { New-Item -ItemType Directory -Path $t2385Dir -Force | Out-Null }
+        Add-Content -Path (Join-Path $t2385Dir 'stuck-pr-ping.log') -Value ("{0} run start (t/2385)" -f (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'))
+    } catch { Write-Warning "t/2385: could not write the start-of-run marker for stuck-pr-ping.ps1: $_" }
+}
 $repo = 'C:\Users\jsnov\repos\ai-triad-research'
 $wt = Join-Path $repo '.worktrees\stuck-pr-ping'
 # t/2386: the task fetches into, and adds its worktree from, the lean tools clone (ToolsClone.ps1), not the shared checkout ($repo above stays the shared one: the clone's URL is read from it).

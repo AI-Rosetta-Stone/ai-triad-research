@@ -25,6 +25,15 @@ param(
     [string]$StatePath = ''
 )
 $ErrorActionPreference = 'Stop'
+# t/2385 step 1: start-of-run marker - a run that dies before its first real log line still leaves a trace.
+# Null-safe (t/1593, CI test-powershell #6330): $env:LOCALAPPDATA is null on a Linux CI runner that dot-sources this script; skip the marker then, never throw.
+if ($env:LOCALAPPDATA) {
+    try {
+        $t2385Dir = Join-Path $env:LOCALAPPDATA 'aitriad'
+        if (-not (Test-Path $t2385Dir)) { New-Item -ItemType Directory -Path $t2385Dir -Force | Out-Null }
+        Add-Content -Path (Join-Path $t2385Dir 'scratch-expiry.log') -Value ("{0} run start (t/2385)" -f (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'))
+    } catch { Write-Warning "t/2385: could not write the start-of-run marker for scratch-expiry.ps1: $_" }
+}
 $script:TechLead = 'ad4e628f-977f-474e-ae78-f0600f1b1066'
 $script:Sender = 'd6bbb177-724b-466d-8382-67dd16bb3bb9'   # DevOps Worker (chat refuses a send to yourself)
 $script:KeepNames = @('KEEP', 'KEEP.txt', 'KEEP.md', 'KEEP.json')

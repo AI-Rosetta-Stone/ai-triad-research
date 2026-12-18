@@ -29,7 +29,7 @@ import { checkBudget, readRateLimit, refusalError } from './gh-budget.mjs';
 import { sweepFacts, DEFAULT_REPO } from './pr-facts.mjs';
 import { isGateFile, gateFileChangeVerdict } from './gate-file-change.mjs';
 import { PLATFORM_RE } from './infra-rearm-sweep.mjs';
-import { resolveOwner, citedTickets, makeAppRun, SENDER, DEVOPS_LEAD } from './stuck-pr-ping.mjs';
+import { resolveOwner, citedTickets, makeAppRun, SENDER, DEVOPS_LEAD, trainArea, TRAIN_OWNERS } from './stuck-pr-ping.mjs';
 import {
   decideActions, applyValve, validateDailyCap, valveAlreadySent, MAX_ACTIONS_PER_DAY, ledgerProblem, recordResults, episodesToSee, valveNeedText, MONITOR_OVER_CAP, TEMPLATES, ACTING_CLASSES, COLLABORATORS, keyOf,
 } from './pr-doctor-decide.mjs';
@@ -236,7 +236,8 @@ export async function run(o, deps = {}) {
         try { const tk = await appRun('tickets', 'get', { id: `t/${t}` }); cache.set(t, ticketFactsOf(tk)); } catch { /* missing: undefined */ }
       }
       const area = () => resolveOwner({ number: it.number, title: '', body: it.facts.body, branch: it.meta.headRef, author: it.meta.authorLogin ?? '', labels: it.facts.labels }, { ticketAssignee, fileOwners: null, known: knownRef.set });
-      // t/2191 (TL p/9#1843): a PR that cites a ticket goes to THAT ticket's assignee, not to the train's area owner (#7181 cited t/2157, DebateWorkspace's, and pinged Rosetta Stone).
+      // t/2369#14 (DevOps Lead ruling): a train/<area> branch ALWAYS goes to the area conductor; a non-train branch goes to the ticket named in the
+      // BRANCH first, then the title/body citations (t/2191's cited-ticket rule, kept for non-train branches only).
       return routeByCitedTicket({ number: it.number, title: it.meta.title ?? '', body: it.facts.body, branch: it.meta.headRef }, { ticketAssignee, known: knownRef.set, area, warn: (m) => append(m) });
     } catch { return { to: DEVOPS_LEAD, why: 'owner lookup failed', fallback: true }; }
   });
@@ -339,12 +340,17 @@ export async function run(o, deps = {}) {
 
 /** The live collaborators of the sender's local team, as stuck-pr-ping does. */
 /**
- * PURE (t/2191, TL p/9#1843; order t/2369). Who a doctor ping about a PR goes to. A PR that CITES a ticket (TITLE first, then branch, then body; citedTickets) goes to that ticket's
- * assignee: the first cited ticket, lowest number within the title citations, then the branch ones, then the body ones, that has an assignee who is a live agent and NO open child
- * (a parent is never the work: #7676 was routed to the holder of the phase parent t/1951);
- * when several are cited the reason says which one decided. Otherwise it FALLS BACK to `area()` (the area-train / existing rule), and the fallback is
- * never silent: a WARN line names why (no ticket cited, no assignee, assigned to the human, not a live collaborator, unreadable) and the reason on the
- * ping says it too. Dependabot PRs keep their own rule. `ticketAssignee(n)`: { id, kind } | null (no assignee) | undefined (unreadable / not found).
+ * PURE (t/2369, DevOps Lead ruling t/2369#14; supersedes the t/2191 title-first order). Who a doctor ping about a PR goes to:
+ * (1) A `train/<area>-…` branch ALWAYS goes to that area's conductor (TRAIN_OWNERS): the conductor owns the train and the merge queue, and
+ *     forwarding to a cited ticket's owner is the conductor's call, not the router's. No title exception, no cited-ticket exception — under the
+ *     old t/2191 order a cited ticket's assignee beat the branch owner (#7776 went to TaxonomyServer by a cited ticket, #7794 to Rosetta Stone
+ *     by a title citation; both are train branches whose conductor was never consulted).
+ * (2) A non-train branch: the ticket named in the BRANCH first (`feat/t<N>-<slug>` → its assignee), then the title and body citations
+ *     (lowest number within each tier), each guarded as before: a finished ticket (Done/Cancelled), a parent with open children, the human and
+ *     a non-collaborator are never the work. The ruling's "body parent" tier has no body convention to read — bodies cite tickets inline — so
+ *     the body citations are that tier.
+ * (3) Nothing left: FALL BACK to `area()` (the area-train / existing rule), never silent: a WARN line names why and the ping reason says it too.
+ * Dependabot PRs keep their own rule. `ticketAssignee(n)`: { id, kind, status, openChildren } | null (no assignee) | undefined (unreadable / not found).
  */
 /** PURE. What the router needs from a `tickets get` answer: { id, kind, status, openChildren } of the assignee, or null when unassigned. A child that is Done or Cancelled is not open. */
 export function ticketFactsOf(tk) {
@@ -353,14 +359,28 @@ export function ticketFactsOf(tk) {
 }
 
 export function routeByCitedTicket(pr, { ticketAssignee, known, area, warn = () => {} }) {
-  if (/^dependabot\//.test(String(pr.branch ?? ''))) return area();
-  // t/2369 (Lead p/233#1595; #7676 went to Platform Architect because t/1951, the phase's PARENT cited in the body, was "the first with an assignee"). The order:
-  // (1) tickets named in the PR TITLE, (2) branch then body citations, lowest number first within each; a ticket with an OPEN CHILD is a parent, never the work, and is
-  // skipped in every tier; (3) nothing left: the area (train) owner via fall(), never a parent's assignee.
+  const branch = String(pr.branch ?? '');
+  if (/^dependabot\//.test(branch)) return area();
+  // t/2369#14 rule 1: a train branch goes to its area conductor, ALWAYS — the conductor owns the train and the merge queue; forwarding to a
+  // cited ticket's owner is the conductor's call, not the router's. No title exception, no cited-ticket exception (the old t/2191 order let a
+  // cited ticket's assignee beat the branch owner: #7776, #7794).
+  const train = trainArea(branch);
+  if (train) {
+    const conductor = TRAIN_OWNERS[train];
+    if (conductor && known.has(conductor)) return { to: conductor, why: `${train} train branch: the area conductor owns the train and the merge queue (t/2369#14 rule 1)`, fallback: false };
+    // Unlisted area, or a conductor who is not a live collaborator: the area rule's ticket logic decides, with a WARN so it is never silent.
+    warn(`WARN: #${pr.number} is a train/${train} branch but its conductor ${conductor ?? '(area not in TRAIN_OWNERS)'} is not a live collaborator; the area rule decides.`);
+    const r = area();
+    return { ...r, why: `train/${train} branch; conductor not routable: ${r.why}`, fallback: true };
+  }
+  // t/2369#14 rule 2: a non-train branch — the ticket named in the BRANCH first, never a cited ticket's assignee over the branch's own ticket;
+  // then the title and body citations (lowest number within each tier), guarded as before (a finished ticket, a parent, the human, a
+  // non-collaborator are never the work).
+  const branchRefs = citedTickets({ title: '', body: '', branch }).primary;
   const titleRefs = citedTickets({ title: pr.title ?? '', body: '', branch: '' }).primary;
-  const refs = citedTickets({ title: '', body: pr.body, branch: pr.branch });
+  const bodyRefs = citedTickets({ title: '', body: pr.body ?? '', branch: '' }).body;
   const asc = (set) => [...set].sort((a, b) => a - b);
-  const list = [...new Set([...asc(titleRefs), ...asc(refs.primary), ...asc(refs.body)])];
+  const list = [...new Set([...asc(branchRefs), ...asc(titleRefs), ...asc(bodyRefs)])];
   const skippedParents = [];
   const fall = (why) => {
     const r = area();
@@ -378,10 +398,10 @@ export function routeByCitedTicket(pr, { ticketAssignee, known, area, warn = () 
     if (a.openChildren > 0) { notes.push(`t/${n} has ${a.openChildren} open child ticket(s): a parent is never the work`); skippedParents.push(n); continue; }
     if (a.kind !== 'agent' || a.id === 'human') { notes.push(`t/${n} is assigned to ${a.id === 'human' ? 'the human (never pinged)' : a.id}`); continue; }
     if (!known.has(a.id)) { notes.push(`t/${n}'s assignee is not a live collaborator`); continue; }
-    // The reason names the ticket it routed by (and that it came from the title, and any parent skipped), so a wrong route is visible.
-    const inTitle = titleRefs.has(n) ? ' (in the PR title)' : '';
+    // The reason names the ticket it routed by, where it was cited (branch name / PR title), and any parent skipped, so a wrong route is visible.
+    const where = branchRefs.has(n) ? ' (in the branch name)' : titleRefs.has(n) ? ' (in the PR title)' : '';
     const skipped = skippedParents.length ? `; skipped as a parent: ${skippedParents.map((x) => `t/${x}`).join(', ')}` : '';
-    return { to: a.id, why: (list.length > 1 ? `cites ${list.map((x) => `t/${x}`).join(', ')}: t/${n}${inTitle} is the first with an assignee` : `cites t/${n}${inTitle}`) + skipped, fallback: false };
+    return { to: a.id, why: (list.length > 1 ? `cites ${list.map((x) => `t/${x}`).join(', ')}: t/${n}${where} is the first with an assignee` : `cites t/${n}${where}`) + skipped, fallback: false };
   }
   return fall(notes.join('; '));
 }
