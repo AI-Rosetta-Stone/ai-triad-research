@@ -2,8 +2,11 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/1970 S2a item 4: the dump's `taxonomy.loaded` counts are keyed by the document topic's camps (plus `situations`). For the built-in topic the keys and values are exactly what
-// the three named fields produced before. A camp the store has no field for is a thrown ActionableError, never a zero.
-import { describe, it, expect, afterEach } from 'vitest';
+// the three named fields produced before. A camp the store has no field for loses the camp counts (one WARN), never the rest of the dump context, and is never counted as zero.
+import { describe, it, expect, afterEach, vi } from 'vitest';
+
+const record = vi.hoisted(() => vi.fn());
+vi.mock('@lib/flight-recorder/index', async (orig) => ({ ...(await orig<typeof import('@lib/flight-recorder/index')>()), getGlobalRecorder: () => ({ record }) }));
 import { BUILTIN_AI_MANIFEST, createTopicContext, type TopicManifest } from '@lib/topic/browser';
 import { bindDocumentTopic, resetDocumentTopicForTests } from '../topic/documentTopic';
 import { buildLoadedTaxonomyContext } from './flightRecorderInit';
@@ -27,5 +30,23 @@ describe('buildLoadedTaxonomyContext (t/1970 S2a item 4)', () => {
     const out = buildLoadedTaxonomyContext(state);
     expect(Object.keys(out)).toEqual(['safetyist', 'accelerationist', 'situations']);
     expect(out).toEqual({ safetyist: 2, accelerationist: 3, situations: 5 });
+  });
+
+  it('a topic with a camp the store has no field for: only the camp counts are lost (situations still counted) and one WARN is recorded', () => {
+    const manifest = JSON.parse(JSON.stringify(BUILTIN_AI_MANIFEST)) as TopicManifest;
+    manifest.topic = { ...manifest.topic, id: 'odd-camp' };
+    manifest.camps = [{ ...manifest.camps[0], key: 'fourth_camp' }];
+    resetDocumentTopicForTests();
+    bindDocumentTopic(createTopicContext(manifest, { packRoot: '<test>' }));
+    record.mockClear();
+    expect(buildLoadedTaxonomyContext(state)).toEqual({ situations: 5 });
+    expect(record).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', component: 'flight-recorder' }));
+  });
+
+  it('an unbound topic is the same: situations counted, one WARN, no throw', () => {
+    resetDocumentTopicForTests();
+    record.mockClear();
+    expect(buildLoadedTaxonomyContext(state)).toEqual({ situations: 5 });
+    expect(record).toHaveBeenCalledTimes(1);
   });
 });
