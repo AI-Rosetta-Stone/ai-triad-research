@@ -10,7 +10,7 @@ import { flushSync } from 'react-dom';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { DEBATE_VIEWS, type DebateView } from './debateViews';
 
-interface ViewTransitionLike { finished: Promise<unknown>; skipTransition?: () => void }
+interface ViewTransitionLike { finished: Promise<unknown>; ready?: Promise<unknown>; skipTransition?: () => void }
 type StartViewTransition = (update: () => void) => ViewTransitionLike;
 
 let running = false;
@@ -50,6 +50,8 @@ export function runViewTransition(from: DebateView, to: DebateView, apply: () =>
     const t = start.call(document, () => { if (mine === generation) flushSync(apply); });
     current = t;
     void t.finished.then(done, done);
+    // skipTransition() (a second switch during this one) rejects `ready` with an AbortError, which nothing else handles; it is expected, not an error.
+    void t.ready?.catch(() => { /* skipped by a later switch: silent by design */ });
   } catch (err) {
     getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-view-transition', level: 'warn', message: 'View transition failed; switching the view without it', error: { name: (err as Error)?.name ?? 'Error', message: String(err), stack: (err as Error)?.stack } });
     done();
