@@ -69,6 +69,20 @@ describe('chatDryRun', () => {
     expect(plan.listed.map((l) => l.reason)).toEqual(['not_attempted_spend_cap', 'not_attempted_spend_cap']);
     expect(plan.capReached).toBe(true);
   });
+  it('a meter that stops DURING the draft call turns a fallback result into not-attempted, and an ai-drafted result is still planned (the check after the draft)', async () => {
+    const stopsDuring = (provenance: ChatDraft['provenance']) => {
+      const m = new SpendMeter(0.000001, { inputPer1M: 1000, outputPer1M: 1000 });
+      return { m, draft: async (): Promise<ChatDraft | null> => { m.permit(1000, 1000); return { title: 'Datacenter rules for local communities', provenance, model: 'm' }; } };
+    };
+    const fb = stopsDuring('fallback');
+    const planFb = await chatDryRun({ files: files({ a: chat({ id: 'a' }) }), draft: fb.draft, meter: fb.m, ticket: 't', store: 's', model: 'm' });
+    expect(planFb.entries).toEqual([]);
+    expect(planFb.listed).toMatchObject([{ reason: 'not_attempted_spend_cap' }]); // not 'fallback_not_written': the cap is the reason
+    const ok = stopsDuring('ai-drafted');
+    const planOk = await chatDryRun({ files: files({ a: chat({ id: 'a' }) }), draft: ok.draft, meter: ok.m, ticket: 't', store: 's', model: 'm' });
+    expect(planOk.entries).toHaveLength(1); // a title that WAS drafted is kept even though the meter stopped
+    expect(planOk.capReached).toBe(true);
+  });
   it('a fallback or failed draft is listed, never written', async () => {
     const fb = await chatDryRun({ files: files({ a: chat() }), draft: drafts('cut text', 'fallback'), meter: meter(), ticket: 't', store: 's', model: 'm' });
     expect(fb.entries).toEqual([]); expect(fb.listed).toMatchObject([{ reason: 'fallback_not_written' }]);
