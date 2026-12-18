@@ -626,8 +626,10 @@ test('t/871: tier-check reads exactly one label (consult-hold) and t1-approval-g
   assert.ok(tierLabels.length >= 2, 'the predicate tests labels (R5 and R6)');
   assert.deepEqual([...new Set(tierLabels)], ['consult-hold']);
   // The workflow script passes the PR's labels to the predicate and reads no label by name itself.
+  // (t/2578: two hand-offs now -- evaluateTierCheck and consultHoldLabelAction -- both receive the
+  // same list; the script still never compares a label name.)
   const refs = tierYml.replace(/^\s*#.*$/gm, '').match(/\.labels\b/g) ?? [];
-  assert.equal(refs.length, 1, 'the only label read in the script is the PR label list handed to the predicate');
+  assert.equal(refs.length, 2, 'the only label reads in the script are the PR label list handed to the predicates');
   // t1-approval-guard's predicate and verdict code read no PR label at all.
   for (const f of ['t1-approval-guard-predicate.mjs', 'role-review-verdicts.mjs']) assert.doesNotMatch(read(f).replace(/^\s*(\/\/|\*).*$/gm, ''), /\.labels\b|\blabels\./, f);
   assert.doesNotMatch(guardYml.replace(/^\s*#.*$/gm, ''), /\.labels\b|pull_request\.labels|event\.label\.name\s*==/, 'the guard workflow script reads no label');

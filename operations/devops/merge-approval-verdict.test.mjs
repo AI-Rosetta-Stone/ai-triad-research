@@ -133,9 +133,52 @@ test('B: T2 needs the same approval at the head as T1; declaring T2 never skips 
   assert.equal(ruleT1Approval(pr({ body: 'Tier: T2\n\nbig change' })).ok, false);
   assert.match(ruleT1Approval(pr({ body: 'Tier: T2\n' })).detail, /^T2, no reviewer-App approval/);
   assert.equal(ruleT1Approval(pr({ body: 'Tier: T2\n', reviews: [review({ commit: OLD })] })).ok, false);
-  const ok = ruleT1Approval(pr({ body: 'Tier: T2\n', reviews: [review({ body: 'Approved (Tech Lead): T2 ok' })] }));
+});
+
+test('B: a declared T2 needs BOTH a Second Opinion and a Tech Lead approval at the head (t/2578)', () => {
+  const PR_7888_HEAD = '55a27e45e39f0949229d7b7337889c05529b59ef';
+  const so = review({ body: 'Approved (Second Opinion): SO round ok' });
+  const tl = review({ body: 'Approved (Tech Lead): T2 ok' });
+  const sec = review({ body: 'Approved (Security): ok' });
+  // Replay of #7888's exact head and approval shape (t/2578): SO + Security, no TL. Rule B alone
+  // used to pass this on the Security approval; t/2578 refuses and names the missing role.
+  const r = ruleT1Approval(pr({ headSha: PR_7888_HEAD, body: 'Tier: T2\n', reviews: [
+    review({ commit: PR_7888_HEAD, body: 'Approved (Second Opinion): SO round ok' }),
+    review({ commit: PR_7888_HEAD, body: 'Approved (Security): ok' }),
+  ] }));
+  assert.equal(r.ok, false);
+  assert.match(r.detail, /missing at head: Tech Lead/);
+  // TL alone is not enough either -- the SO round is required.
+  const r2 = ruleT1Approval(pr({ body: 'Tier: T2\n', reviews: [tl] }));
+  assert.equal(r2.ok, false);
+  assert.match(r2.detail, /missing at head: Second Opinion/);
+  // SO + TL passes; all three approvals pass (ticket replay item).
+  const ok = ruleT1Approval(pr({ body: 'Tier: T2\n', reviews: [so, tl] }));
   assert.equal(ok.ok, true);
-  assert.match(ok.detail, /^T2, approved by/);
+  assert.equal(ruleT1Approval(pr({ body: 'Tier: T2\n', reviews: [so, tl, sec] })).ok, true);
+  // An SO/TL approval at an OLD head does not count (the guard's head-binding still applies first).
+  assert.equal(ruleT1Approval(pr({ body: 'Tier: T2\n', reviews: [so, review({ commit: OLD, body: 'Approved (Tech Lead): T2 ok' })] })).ok, false);
+  // T1/T0 are unchanged: any one T1 role suffices (the rewrite keeps that path).
+  assert.equal(ruleT1Approval(pr({ body: T1, reviews: [sec] })).ok, true);
+});
+
+test('B: the documented PI-via-ticket form satisfies the T2 SO slot at the head (t/2578, SO p/136#296)', () => {
+  // change-tiers.md "Silence never approves": after the 2-hour SO time-box the T2 human approver
+  // decides knowingly, and consult-hold-guard accepts `Approved (PI via ticket): <sha> t/N#M` at
+  // head as the SO clearance (t/439#6, t/962). Rule B's SO slot accepts that form too; the TL slot does not.
+  const pi = review({ body: 'Approved (PI via ticket): ' + HEAD + ' t/2578#1' });
+  const tl = review({ body: 'Approved (Tech Lead): T2 ok' });
+  // PI-via-ticket + TL at the head passes (the documented PI path).
+  assert.equal(ruleT1Approval(pr({ body: 'Tier: T2\n', reviews: [pi, tl] })).ok, true);
+  // PI-via-ticket with no TL fails (no T1-role approval at all, so the base guard refuses first).
+  assert.equal(ruleT1Approval(pr({ body: 'Tier: T2\n', reviews: [pi] })).ok, false);
+  // A PI-via-ticket approval at an OLD head does not count; the refusal names the missing role.
+  const oldPi = review({ commit: OLD, body: 'Approved (PI via ticket): ' + OLD + ' t/2578#1' });
+  const r = ruleT1Approval(pr({ body: 'Tier: T2\n', reviews: [oldPi, tl] }));
+  assert.equal(r.ok, false);
+  assert.match(r.detail, /missing at head: Second Opinion/);
+  // A PI-via-ticket COMMENT never satisfies (comments are not head-bound and never approve).
+  assert.equal(ruleT1Approval(pr({ body: 'Tier: T2\n', comments: [comment({ body: 'Approved (PI via ticket): ' + HEAD + ' t/2578#1' })] })).ok, false);
 });
 
 test('B: T1 with a reviewer-App approval review at the head passes', () => {

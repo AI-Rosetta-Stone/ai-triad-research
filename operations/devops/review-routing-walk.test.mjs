@@ -131,7 +131,8 @@ export const RULES = {
     roles: ['Quality', 'Tech Lead', 'Security'],
     scenarios: [
       ...['Quality', 'Tech Lead', 'Security'].map((role) => S(`T1 approved by ${role} passes B`, pr({ reviews: [approve(role)] }), { B: true })),
-      S('T2 approved by Quality passes B', pr({ tier: 'T2', reviews: [approve('Quality')] }), { B: true }),
+      S('T2 approved by Quality alone fails B (t/2578)', pr({ tier: 'T2', reviews: [approve('Quality')] }), { B: false }),
+      S('T2 approved by Second Opinion and Tech Lead passes B (t/2578)', pr({ tier: 'T2', reviews: [approve('Second Opinion'), approve('Tech Lead')] }), { B: true }),
       S('T2 with no approval fails B', pr({ tier: 'T2' }), { B: false }),
       S('T1 approved by Design alone fails B (#5553)', pr({ reviews: [approve('Design')] }), { B: false }),
       S('T1 approved by another role (Sage) fails B', pr({ reviews: [approve('Sage')] }), { B: false }),

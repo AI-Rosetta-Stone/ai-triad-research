@@ -402,9 +402,12 @@ test('isolation: an SO or PI-form review is NOT the T1 approval (real t1-approva
     }
   }
 });
-test('isolation control: a Quality approval at the head IS an approval for the same predicates (the test is not vacuous)', async () => {
-  const r = restReview({ id: 2, body: `Approved (Quality): ${HEAD}` });
-  assert.equal(ruleT1Approval(maPr('Tier: T2\n\nx', [r]), { reviewerLogin: APP }).ok, true);
+test('isolation control: the predicates are not vacuous -- a T1-role approval passes rule B for T1, and SO+TL at the head passes for T2 (t/2578)', async () => {
+  const q = restReview({ id: 2, body: `Approved (Quality): ${HEAD}` });
+  assert.equal(ruleT1Approval(maPr('Tier: T1\n\nx', [q]), { reviewerLogin: APP }).ok, true, 'T1 + a T1-role approval at the head passes');
+  const so = restReview({ id: 3, body: soBody() });
+  const tl = restReview({ id: 4, body: `Approved (Tech Lead): ${HEAD}` });
+  assert.equal(ruleT1Approval(maPr('Tier: T2\n\nx', [so, tl]), { reviewerLogin: APP }).ok, true, 'T2 + SO + TL at the head passes');
 });
 test('isolation (observed, pinned): an SO CHANGES_REQUESTED review DOES register as a block in merge-approval rule B (any reviewer-App changes-request blocks)', async () => {
   const ok = restReview({ id: 2, body: `Approved (Quality): ${HEAD}`, at: '2026-12-04T01:00:00Z' });
