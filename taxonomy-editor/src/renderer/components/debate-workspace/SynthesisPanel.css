@@ -310,11 +310,11 @@
 /* t/2596 (docs/ux/debate-report-calmer.md §3): At a glance. */
 .syn-glance { background: var(--bg-secondary); padding: var(--sp-4); }
 .syn-glance-clamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
-.syn-glance-more { background: none; border: 0; padding: var(--sp-1) 0; min-height: 24px; font: inherit; font-size: var(--text-sm); color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.syn-glance-more { align-self: flex-start; background: none; border: 0; padding: var(--sp-1) 0; min-height: 24px; font: inherit; font-size: var(--text-sm); color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .syn-glance-more:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-.syn-glance-crux { display: grid; grid-template-columns: 112px 1fr; gap: var(--sp-3); margin-top: var(--sp-3); }
+.syn-glance-crux { display: grid; grid-template-columns: 112px 1fr; gap: var(--sp-3); }
 .syn-glance-label { color: var(--text-secondary); font-size: var(--text-sm); font-weight: 600; }
-.syn-tally { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); margin-top: var(--sp-3); font-size: var(--text-sm); }
+.syn-tally { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); font-size: var(--text-sm); }
 .syn-tally-label { color: var(--text-secondary); }
 .syn-tally .syn-legend { margin: 0 !important; padding: 0; }
 @media (max-width: 639px) { .syn-glance-crux { grid-template-columns: 1fr; gap: var(--sp-1); } .syn-glance-more { min-height: 44px; } }
