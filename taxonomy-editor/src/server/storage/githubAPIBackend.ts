@@ -55,6 +55,11 @@ import { createPartialTreeRetry } from './partialTreeRetry.js';
 
 // ── GitHubAPIBackend ─────────────────────────────────────────────────────
 
+/** t/2173 PR6: the per-topic seams with today's defaults (GITHUB_BRANCH, the process-wide credential ladder). */
+function topicSeams(config: GitHubAPIBackendConfig): { baseBranch: string; credentials: () => Promise<SyncCredentials | null> } {
+  return { baseBranch: config.baseBranch ?? process.env.GITHUB_BRANCH ?? 'main', credentials: config.credentials ?? (() => getCredentials()) };
+}
+
 export class GitHubAPIBackend implements StorageBackend {
   readonly backendName = 'github-api';
 
@@ -65,7 +70,8 @@ export class GitHubAPIBackend implements StorageBackend {
 
   // Base branch for this deployment — read from GITHUB_BRANCH env var.
   // Default 'main' keeps prod/local/Electron unchanged when unset.
-  private readonly baseBranch: string = process.env.GITHUB_BRANCH ?? 'main';
+  private readonly baseBranch: string;
+  private readonly credentialsSource: () => Promise<SyncCredentials | null>;
 
   // Session context — legacy instance field used only by tests that call
   // setSessionContext() directly. Production reads from AsyncLocalStorage
@@ -241,6 +247,7 @@ export class GitHubAPIBackend implements StorageBackend {
 
   constructor(config: GitHubAPIBackendConfig) {
     this.cacheDir = config.cacheDir;
+    ({ baseBranch: this.baseBranch, credentials: this.credentialsSource } = topicSeams(config));
     this.recorder = config.recorder ?? null;
     this.pollIntervalMs = config.pollIntervalMs ?? POLL_INTERVAL_MS;
     this.coherencyProbeRate = config.coherencyProbeRate ?? 0.01;
@@ -255,7 +262,7 @@ export class GitHubAPIBackend implements StorageBackend {
       this.blobLease = new BlobLease({
         accountUrl: config.pollLease.accountUrl,
         container: this.pollLeaseContainer,
-        blobName: POLL_STATE_BLOB,
+        blobName: config.pollLease.blobName ?? POLL_STATE_BLOB,
         durationSeconds: this.pollLeaseDurationSeconds,
         serviceClient: config.pollLease.serviceClient,
       });
@@ -4141,7 +4148,7 @@ export class GitHubAPIBackend implements StorageBackend {
     if (this.cachedCreds && Date.now() < this.credsExpiresAt) {
       return this.cachedCreds;
     }
-    this.cachedCreds = await getCredentials();
+    this.cachedCreds = await this.credentialsSource();
     // Cache for 5 minutes
     this.credsExpiresAt = Date.now() + 5 * 60 * 1000;
     return this.cachedCreds;
@@ -4150,11 +4157,11 @@ export class GitHubAPIBackend implements StorageBackend {
   private noCredsError(method: string): ActionableError {
     return new ActionableError({
       goal: `Execute ${method}`,
-      problem: 'No GitHub credentials configured. Set GITHUB_APP_ID + PEM or GITHUB_TOKEN.',
+      problem: 'No GitHub credentials configured for this backend.',
       location: `GitHubAPIBackend.${method}`,
       nextSteps: [
-        'Set GITHUB_APP_ID + GITHUB_APP_INSTALLATION_ID + GITHUB_APP_PRIVATE_KEY_SECRET_NAME',
-        'Or set GITHUB_TOKEN for dev/test',
+        'Single-topic site: set GITHUB_APP_ID + GITHUB_APP_INSTALLATION_ID + GITHUB_APP_PRIVATE_KEY_SECRET_NAME, or GITHUB_TOKEN for dev/test',
+        'Topic backend: check the topic entry repo and installationId (see the error logged by getCredentialsFor)',
       ],
     });
   }

@@ -64,6 +64,13 @@ describe('GET /api/nodes/:id/aligned: another topic, and the rationale cap (t/25
     expect((await get('acc-beliefs-001')).status).toBe(200);
   });
 
+  it('t/2570: the cut never ends on half of a surrogate pair', async () => {
+    const { ALIGNED_RATIONALE_MAX } = await import('../routes/aligned.js');
+    h.edges = [edge('acc-beliefs-001', 'saf-beliefs-001', 0.95, { rationale: 'x'.repeat(ALIGNED_RATIONALE_MAX - 1) + '\u{1F600}tail' })];
+    const rows = (await get('acc-beliefs-001')).body as { rationale: string }[];
+    expect(rows[0].rationale).toBe('x'.repeat(ALIGNED_RATIONALE_MAX - 1));
+  });
+
   it('a long rationale is cut to ALIGNED_RATIONALE_MAX, a short one is untouched', async () => {
     const { ALIGNED_RATIONALE_MAX } = await import('../routes/aligned.js');
     h.edges = [edge('acc-beliefs-001', 'saf-beliefs-001', 0.95, { rationale: 'x'.repeat(ALIGNED_RATIONALE_MAX + 200) }), edge('skp-beliefs-001', 'acc-beliefs-001', 0.92, { rationale: 'short' })];
@@ -124,15 +131,30 @@ describe('the source holds the edges per topic and does not parse the file per r
     expect(h.campReads).toBe(3);
   });
 
-  it('after the window it re-reads the edges, but with the same version keeps the camp files and the rows', async () => {
+  it('after the window it re-reads the edges and the camp files; with the same version and the same nodes it keeps the rows', async () => {
     let t = 0;
     const s = createAlignedSource({ ...deps(), now: () => t, ttlMs: 60_000 });
     const first = await s.rowsFor(BUILTIN_AI_CONTEXT, 'acc-beliefs-001');
     t = 61_000;
     const second = await s.rowsFor(BUILTIN_AI_CONTEXT, 'acc-beliefs-001');
     expect(h.edgesReads).toBe(2);
-    expect(h.campReads).toBe(3);
+    expect(h.campReads).toBe(6);
     expect(second).toBe(first);
+  });
+
+  it('t/2570: a relabelled node and a new node show after the window with the edges version UNCHANGED', async () => {
+    let t = 0;
+    const s = createAlignedSource({ ...deps(), now: () => t, ttlMs: 60_000 });
+    const before = (await s.rowsFor(BUILTIN_AI_CONTEXT, 'acc-beliefs-001')) as { id: string; label: string }[];
+    expect(before.find(x => x.id === 'saf-beliefs-001')!.label).toBe('Saf one');
+    expect(await s.rowsFor(BUILTIN_AI_CONTEXT, 'saf-beliefs-009')).toBeNull();
+    h.campFiles.safetyist = { nodes: [node('saf-beliefs-001', 'Saf one RELABELLED'), node('saf-beliefs-002', 'Saf two'), node('saf-beliefs-009', 'Saf nine')] };
+    h.edges = [...h.edges, edge('saf-beliefs-009', 'acc-beliefs-002', 0.9)];
+    h.edgesVersion = 'v1'; // unchanged on purpose
+    t = 61_000;
+    const after = (await s.rowsFor(BUILTIN_AI_CONTEXT, 'acc-beliefs-001')) as { id: string; label: string }[];
+    expect(after.find(x => x.id === 'saf-beliefs-001')!.label).toBe('Saf one RELABELLED');
+    expect(await s.rowsFor(BUILTIN_AI_CONTEXT, 'saf-beliefs-009')).not.toBeNull();
   });
 
   it('a new edges version drops the cached rows and shows the edited edges', async () => {
