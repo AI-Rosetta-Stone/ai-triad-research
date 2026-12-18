@@ -25,6 +25,9 @@ export const UNKNOWN_ROUND_DEFAULT = 3;
  */
 export const DRAFT_VALIDATION_ROUND = 3;
 
+/** Rounds 1 to this one are exempt from the claim-specificity rule (t/2576, TL ruling c; eval: 3 error turns at round 1 and about 60% fewer first-attempt retries at rounds 1 to 2). Every other rule still runs at DRAFT_VALIDATION_ROUND. */
+export const CLAIM_SPECIFICITY_EXEMPT_THROUGH_ROUND = 2;
+
 export interface StageRun {
   input: TurnPipelineInput;
   stageInput: StagePromptInput;

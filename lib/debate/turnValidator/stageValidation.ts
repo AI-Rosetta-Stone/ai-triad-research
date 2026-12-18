@@ -185,6 +185,8 @@ export function validateDraftStage(p: {
   speaker?: SpeakerId;
   /** Resolved soul for this speaker (t/3988). */
   soul: PovInfo;
+  /** Skip Rule 9 (claim specificity): the turn is in an early round (t/2576, TL ruling c). The caller decides; round still drives every other rule. */
+  skipClaimSpecificity?: boolean;
 }): StageValidationResult {
   const errors: string[] = [];
   const suppressed: string[] = [];
@@ -242,8 +244,8 @@ export function validateDraftStage(p: {
     }
   }
 
-  // Rule 9: claim specificity
-  if (round >= 3) {
+  // Rule 9: claim specificity (not for an early round: a first or second turn has little to be specific about yet)
+  if (round >= 3 && !p.skipClaimSpecificity) {
     const claims = meta.my_claims ?? [];
     const specific = claims.some(c =>
       /\d|[A-Z][a-z]+\s[A-Z][a-z]+|[A-Z]{2,}|within|by\s\d{4}|percent|%|per year|Act\b|Treaty\b|Directive\b|Section\s/.test(c.claim),
