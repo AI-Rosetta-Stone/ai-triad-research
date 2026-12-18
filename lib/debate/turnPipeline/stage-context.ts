@@ -25,6 +25,9 @@ export const UNKNOWN_ROUND_DEFAULT = 3;
  */
 export const DRAFT_VALIDATION_ROUND = 3;
 
+/** Rounds 1 to this one do not get the abstract-claims warning (t/2576, TL ruling c narrowed by Comp-Linguist's read). Empty claims are still an error at every round, and every other rule runs at DRAFT_VALIDATION_ROUND. */
+export const ABSTRACT_CLAIMS_WARNING_EXEMPT_THROUGH_ROUND = 2;
+
 export interface StageRun {
   input: TurnPipelineInput;
   stageInput: StagePromptInput;

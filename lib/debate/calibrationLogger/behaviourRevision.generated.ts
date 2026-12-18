@@ -3,4 +3,4 @@
 // Source: lib/debate/calibrationLogger/genBehaviourRevision.ts
 
 // Files hashed: 51 (see behaviourRevisionFiles.ts)
-export const BEHAVIOUR_REVISION = '7c3f42982a0e';
+export const BEHAVIOUR_REVISION = '879cf50dc02c';
