@@ -15,9 +15,9 @@ describe('DisputeExtras (t/1893)', () => {
   it('renders each present line with its label and none when empty', () => {
     const { container, rerender } = render(<DisputeExtras d={base} whyInPill={false} />);
     expect(container.innerHTML).toBe('');
-    rerender(<DisputeExtras d={{ ...base, rationale: 'Because.', whatWouldChange: 'New data.', resolvability: 'Empirical' }} whyInPill={false} />);
-    expect([...container.querySelectorAll('dt')].map(e => e.textContent)).toEqual(['Rationale', 'What would change it', 'Resolvability']);
-    expect([...container.querySelectorAll('dd')].map(e => e.textContent)).toEqual(['Because.', 'New data.', 'Empirical']);
+    rerender(<DisputeExtras d={{ ...base, rationale: 'Because.', whatWouldChange: 'New data.', resolvability: 'Empirical' }} whyInPill={false} />); // resolvability is data only: no line
+    expect([...container.querySelectorAll('dt')].map(e => e.textContent)).toEqual(['Rationale', 'What would change it']);
+    expect([...container.querySelectorAll('dd')].map(e => e.textContent)).toEqual(['Because.', 'New data.']);
   });
 
   it('shows Why unless the winning pill already carries it', () => {
@@ -54,8 +54,7 @@ describe('a dispute row in the panel (t/1893)', () => {
     const toggles = [...document.querySelectorAll('.syn-dispute-toggle')];
     expect(toggles).toHaveLength(2);
     if (toggles[0].getAttribute('aria-expanded') !== 'true') fireEvent.click(toggles[0]);
-    expect(screen.getByText('Empirical')).toBeVisible();
-    expect(screen.getByText('Resolvability')).toBeVisible();
+    expect(screen.queryByText('Resolvability')).toBeNull(); expect(screen.queryByText('Empirical')).toBeNull(); // the top sentence says it
   });
 });
 
