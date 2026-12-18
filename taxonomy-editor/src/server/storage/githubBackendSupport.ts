@@ -61,6 +61,9 @@ export interface GitHubAPIBackendConfig {
   /** t/2173 PR6: where this backend gets its repository credentials. Omitted keeps today's process-wide ladder (getCredentials()),
    *  so a one-topic site is unchanged. A per-topic backend passes `() => getCredentialsFor(entry)`; null stays "no credentials" (fail closed). */
   credentials?: () => Promise<SyncCredentials | null>;
+  /** t/2172 PR4: the absolute data root whose prefix `toRepoPath` strips from an incoming path. Omitted keeps the process-wide getDataRoot(), so a one-topic site is unchanged;
+   *  a topic backend passes its entry's `dataRoot`, so absolute paths a topic context built resolve inside THAT topic's repository. */
+  dataRoot?: string;
   /** t/2173 PR6: this backend's base branch. Omitted keeps GITHUB_BRANCH (default 'main'). */
   baseBranch?: string;
   recorder?: FlightRecorder;

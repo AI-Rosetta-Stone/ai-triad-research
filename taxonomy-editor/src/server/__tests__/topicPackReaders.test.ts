@@ -1,0 +1,54 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+import { describe, it, expect, vi } from 'vitest';
+import { createTopicContext } from '../../../../lib/topic/context.js';
+import { BUILTIN_AI_MANIFEST } from '../../../../lib/topic/builtinAi.js';
+import type { TopicManifest } from '../../../../lib/topic/schema.js';
+import { readTaxonomyFileFor, readEdgesFileWithVersionFor, type TopicReadScope } from '../storage/topicPackReaders.js';
+
+const ctxOf = (id: string, root: string, taxonomyDir: string) =>
+  createTopicContext({ ...(BUILTIN_AI_MANIFEST as TopicManifest), topic: { ...(BUILTIN_AI_MANIFEST as TopicManifest).topic, id, taxonomyDir } }, { packRoot: root });
+
+function backendOf(files: Record<string, string>) {
+  const reads: string[] = [];
+  return {
+    reads,
+    readFile: vi.fn(async (p: string) => { reads.push(p); return p in files ? files[p] as string : null; }),
+    readFileWithVersion: vi.fn(async (p: string) => { reads.push(p); return p in files ? { content: files[p] as string, version: `v:${p}` } : null; }),
+    fileExists: vi.fn(async (p: string) => p in files),
+  };
+}
+
+const rootA = '/data/alpha';
+const rootB = '/data/beta';
+const a = ctxOf('alpha', rootA, 'taxonomy/Origin');
+const b = ctxOf('beta', rootB, 'taxonomy/data');
+
+describe('topic pack readers (t/2172 PR4)', () => {
+  const ba = backendOf({ [`${rootA}/taxonomy/Origin/skeptic.json`]: '﻿{"who":"alpha"}', [`${rootA}/taxonomy/Origin/edges.json`]: '{"edges":["a"]}' });
+  const bb = backendOf({ [`${rootB}/taxonomy/data/skeptic.json`]: '{"who":"beta"}', [`${rootB}/taxonomy/data/edges.json`]: '{"edges":["b"]}', [`${rootB}/taxonomy/data/cross-cutting.json`]: '{"sit":"fallback"}' });
+  const sa: TopicReadScope = { backend: ba, ctx: a };
+  const sb: TopicReadScope = { backend: bb, ctx: b };
+
+  it('each topic reads its own pack directory through its own backend', async () => {
+    expect(await readTaxonomyFileFor(sa, 'skeptic')).toEqual({ who: 'alpha' }); // BOM stripped
+    expect(await readTaxonomyFileFor(sb, 'skeptic')).toEqual({ who: 'beta' });
+    expect(await readEdgesFileWithVersionFor(sa)).toEqual({ data: { edges: ['a'] }, version: `v:${rootA}/taxonomy/Origin/edges.json` });
+    expect(await readEdgesFileWithVersionFor(sb)).toEqual({ data: { edges: ['b'] }, version: `v:${rootB}/taxonomy/data/edges.json` });
+    expect(ba.reads.every((p) => p.startsWith(rootA + '/'))).toBe(true);
+    expect(bb.reads.every((p) => p.startsWith(rootB + '/'))).toBe(true);
+  });
+
+  it('a missing camp file is the 404 error; a missing or unparsable edges file is null; a foreign camp is refused', async () => {
+    await expect(readTaxonomyFileFor(sa, 'safetyist')).rejects.toMatchObject({ code: 'TAXONOMY_FILE_NOT_FOUND', httpStatus: 404 });
+    expect(await readEdgesFileWithVersionFor({ backend: backendOf({}), ctx: a })).toBeNull();
+    expect(await readEdgesFileWithVersionFor({ backend: backendOf({ [`${rootA}/taxonomy/Origin/edges.json`]: '{nope' }), ctx: a })).toBeNull();
+    await expect(readTaxonomyFileFor(sa, 'not-a-camp')).rejects.toMatchObject({ code: 'camp_unknown' });
+  });
+
+  it('situations: the manifest file, else its fallback when only that exists', async () => {
+    expect(await readTaxonomyFileFor(sb, 'situations')).toEqual({ sit: 'fallback' });
+    await expect(readTaxonomyFileFor(sa, 'situations')).rejects.toMatchObject({ code: 'TAXONOMY_FILE_NOT_FOUND' });
+  });
+});
