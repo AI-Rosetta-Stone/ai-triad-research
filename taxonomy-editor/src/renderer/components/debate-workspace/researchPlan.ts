@@ -3,8 +3,12 @@
 
 // t/2442 (Design t/2442#2, t/2439 C): the research plan for one crux. The text is built by code (lib/debate/researchBrief, t/2441), from the raw synthesis
 // crux the panel's view model does not carry, so it is built here, once per synthesis, and keyed by the crux number the panel shows (C1, C2, ...).
+// t/2586 (Design t/2586#2): the plans of the Open questions and Next moves rows; the builders (lib/debate/researchPlans) work from the view the panel
+// already has, so these wrap them and key the result the way the panel keys its rows.
 
 import { buildResearchBrief, type ResearchBriefResult } from '@lib/debate/researchBrief';
+import { buildOpenQuestionPlan, buildNextMovePlan } from '@lib/debate/researchPlans';
+import type { NextMoveView, OpenQuestionView, SynthesisView } from '@lib/debate/synthesisView';
 import type { SynthesisCrux } from '@lib/debate/types/synthesis';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 
@@ -30,5 +34,19 @@ export function researchPlansOf(synthesis: unknown, shown: number): Map<string, 
     return plans;
   }
   list.forEach((c, i) => { plans.set(`C${i + 1}`, buildResearchBrief(c as unknown as SynthesisCrux)); });
+  return plans;
+}
+
+/** t/2586: the plan (or the note that says why there is none) for each open question, keyed by the id the panel shows (Q1, Q2, ...). */
+export function openQuestionPlansOf(view: SynthesisView): Map<string, ResearchBriefResult> {
+  const plans = new Map<string, ResearchBriefResult>();
+  for (const q of view.openQuestions) plans.set(q.id, buildOpenQuestionPlan(view, q));
+  return plans;
+}
+
+/** t/2586: the plan for each next move, keyed by the move's kind (the panel keys its cards by it). */
+export function nextMovePlansOf(view: SynthesisView): Map<string, ResearchBriefResult> {
+  const plans = new Map<string, ResearchBriefResult>();
+  for (const m of view.nextMoves) plans.set(m.kind, buildNextMovePlan(view, m));
   return plans;
 }

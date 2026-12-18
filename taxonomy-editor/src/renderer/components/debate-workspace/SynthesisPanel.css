@@ -86,6 +86,8 @@
 }
 .syn-move p { font-size: var(--text-sm); color: var(--text-secondary); }
 @container (min-width: 640px) { .syn-moves { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); } }
+/* t/2586 (Design t/2586#2 §2): the action row under a move's body — one left-aligned Research plan button, --sp-3 above it. */
+.syn-move-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-top: var(--sp-3); }
 
 /* Common ground */
 .syn-agree { border: 1px solid var(--border-color); border-radius: var(--radius-md); }
@@ -140,6 +142,8 @@
 .syn-debate { margin-left: auto; align-self: flex-start; }
 .syn-question { flex-wrap: wrap; }
 .syn-question-text { flex: 1 1 14rem; }
+/* t/2586 (Design t/2586#2 §1): the Research plan block opens inside the row, full width under the question. */
+.syn-question .rpl-block { flex-basis: 100%; }
 .syn-crux .syn-crux-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .syn-crux .syn-debate { margin-left: 0; }
 .syn-crux-details { grid-column: 1 / -1; display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--text-sm); color: var(--text-secondary); }
@@ -310,7 +314,7 @@
 }
 .syn-cg-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .syn-crux .syn-plan { margin-left: 0; }
-@media (max-width: 639px) { .syn-crux .syn-plan, .syn-crux .syn-debate { min-height: 44px; } }
+@media (max-width: 639px) { .syn-crux .syn-plan, .syn-crux .syn-debate, .syn-question .syn-plan, .syn-question .syn-debate, .syn-move-actions .syn-plan { min-height: 44px; } }
 
 /* t/2596 (docs/ux/debate-report-calmer.md §3): At a glance. */
 .syn-glance { background: var(--bg-secondary); padding: var(--sp-4); }

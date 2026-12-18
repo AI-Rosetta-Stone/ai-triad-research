@@ -31,6 +31,7 @@ import { DisputeExtras } from './DisputeExtras';
 import { countOccurrences } from './utils';
 import { CommonGroundMeta } from './CommonGroundMeta';
 import { ResearchPlanBlock } from './ResearchPlanBlock';
+import { openQuestionPlansOf, nextMovePlansOf } from './researchPlan';
 import { ReportSection, ReportSectionsContext, ExpandAllSections, defaultOpenSections, type ReportSectionKey, type ReportSectionsApi } from './ReportSection';
 import { CruxSourcesBlock, CruxSourcesToggle, useCruxSources } from './CruxSources';
 import { DisputeEntriesContext, disputeEntryIds } from './disputeEntries';
@@ -81,6 +82,15 @@ const DebateIdContext = createContext<string | null>(null);
 /** t/2442: the research plan of each crux by its number (C1...); a crux with no plan, or a note instead, has no Research plan button. */
 const NO_PLANS: ReadonlyMap<string, ResearchBriefResult> = new Map();
 const ResearchPlansContext = createContext<ReadonlyMap<string, ResearchBriefResult>>(NO_PLANS);
+
+/** t/2586 (Design t/2586#2): the research plan of each open question (keyed by its id, Q1...) and of each next move (keyed by its kind);
+ *  a question or move with no plan, or a note instead, gets no Research plan button. Both maps are built from the view the panel shows. */
+const OpenQuestionPlansContext = createContext<ReadonlyMap<string, ResearchBriefResult>>(NO_PLANS);
+const NextMovePlansContext = createContext<ReadonlyMap<string, ResearchBriefResult>>(NO_PLANS);
+
+/** t/2586 (Design t/2586#2 §4; CL owns the final wording): the one purpose line above the notice — what the copied text asks for. */
+export const PURPOSE_OPEN_QUESTION = 'A plan to find what is already known about this question and what would answer it.';
+export const PURPOSE_NEXT_MOVE = 'A plan to carry out this move: the steps, the evidence it needs, who would act and what it would change.';
 
 function DebateThisQuestion({ text }: { text: string }) {
   const open = useContext(DebateTopicContext);
@@ -325,20 +335,38 @@ function OpenQuestionsFilter() {
   return filter ? <FilterBar n={filter} note="Linked by the model; some links may be missing or wrong." /> : null;
 }
 
+/** t/2586 (Design t/2586#2 §1): one open question row: its text, its tags, and (when the question is tied to an empirical dispute, so the builder
+ *  offers a plan) the Research plan trigger. The block opens inside the row, full width under it; Esc closes it and returns focus to the trigger.
+ *  Rows are independent: opening one does not close another. */
+function OpenQuestionRow({ q }: { q: SynthesisView['openQuestions'][number] }) {
+  const plan = useContext(OpenQuestionPlansContext).get(q.id);
+  const text = plan?.kind === 'brief' ? plan.text : null;
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const textId = useId();
+  const blockId = `${textId}-block`;
+  const close = () => { setOpen(false); triggerRef.current?.focus(); };
+  return (
+    <li className="syn-question" onKeyDown={e => { if (e.key === 'Escape' && open) close(); }}>
+      <span className="syn-question-text" id={textId}><Hl k={q.id} text={q.text} /></span>
+      <NoDisputeTag item={q} />
+      <DebateThisQuestion text={q.text} />
+      {text !== null && (
+        <>
+          <button type="button" ref={triggerRef} className="btn btn-ghost btn-xs syn-plan" aria-expanded={open} aria-controls={open ? blockId : undefined} aria-describedby={textId} onClick={() => setOpen(o => !o)}>Research plan</button>
+          {open && <ResearchPlanBlock id={blockId} text={text} purpose={PURPOSE_OPEN_QUESTION} />}
+        </>
+      )}
+    </li>
+  );
+}
+
 function OpenQuestions({ groups: allGroups }: { groups: SynthesisView['openQuestionGroups'] }) {
   const { filter, index } = useContext(DisputeFilterContext);
   const groups = filter ? allGroups.map(g => ({ ...g, questions: g.questions.filter(q => index.resolve(q) === filter) })).filter(g => g.questions.length > 0) : allGroups;
-  const list = (qs: { id: string; text: string }[]) => (
+  const list = (qs: SynthesisView['openQuestionGroups'][number]['questions']) => (
     <ul className="syn-questions">
-      {qs.map(q => {
-        return (
-          <li key={q.id} className="syn-question">
-            <span className="syn-question-text"><Hl k={q.id} text={q.text} /></span>
-            <NoDisputeTag item={q} />
-            <DebateThisQuestion text={q.text} />
-          </li>
-        );
-      })}
+      {qs.map(q => <OpenQuestionRow key={q.id} q={q} />)}
     </ul>
   );
   if (groups.length === 0) return null;
@@ -442,19 +470,40 @@ function AtAGlance({ view }: { view: SynthesisView }) {
   );
 }
 
+/** t/2586 (Design t/2586#2 §2): one next-move card, with its Research plan trigger and block. The trigger sits in an action row after the body;
+ *  the block opens inside the card. Esc closes it and returns focus to the trigger. Cards are independent. */
+function NextMoveCard({ m, i }: { m: SynthesisView['nextMoves'][number]; i: number }) {
+  const plan = useContext(NextMovePlansContext).get(m.kind);
+  const text = plan?.kind === 'brief' ? plan.text : null;
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
+  const blockId = `${titleId}-block`;
+  const close = () => { setOpen(false); triggerRef.current?.focus(); };
+  return (
+    <div className="syn-move" onKeyDown={e => { if (e.key === 'Escape' && open) close(); }}>
+      <div className="syn-move-title" id={titleId}><Hl k={`move${i}.title`} text={m.title} /></div>
+      <span className="syn-move-chip"><WithDisputeRefs text={m.chip} /></span>
+      {m.context && <p className="syn-move-ctx"><Hl k={`move${i}.ctx`} text={m.context} /></p>}
+      {m.body && <p><Hl k={`move${i}.body`} text={m.body} /></p>}
+      {text !== null && (
+        <>
+          <div className="syn-move-actions">
+            <button type="button" ref={triggerRef} className="btn btn-ghost btn-xs syn-plan" aria-expanded={open} aria-controls={open ? blockId : undefined} aria-describedby={titleId} onClick={() => setOpen(o => !o)}>Research plan</button>
+          </div>
+          {open && <ResearchPlanBlock id={blockId} text={text} purpose={PURPOSE_NEXT_MOVE} />}
+        </>
+      )}
+    </div>
+  );
+}
+
 function NextMoves({ moves, id }: { moves: SynthesisView['nextMoves']; id: string }) {
   return (
     <section aria-labelledby={id}>
       <h3 id={id} className="syn-h rs-inner-heading">Next moves</h3>
       <div className="syn-moves">
-        {moves.map((m, i) => (
-          <div key={m.kind} className="syn-move">
-            <div className="syn-move-title"><Hl k={`move${i}.title`} text={m.title} /></div>
-            <span className="syn-move-chip"><WithDisputeRefs text={m.chip} /></span>
-            {m.context && <p className="syn-move-ctx"><Hl k={`move${i}.ctx`} text={m.context} /></p>}
-            {m.body && <p><Hl k={`move${i}.body`} text={m.body} /></p>}
-          </div>
-        ))}
+        {moves.map((m, i) => <NextMoveCard key={m.kind} m={m} i={i} />)}
       </div>
     </section>
   );
@@ -893,6 +942,9 @@ export function SynthesisPanelView({ view, debateId, transcript, find = null, on
   };
   const ownWhy = useWhyGrounding(whyIn ? undefined : transcript);
   const why = whyIn ?? ownWhy;
+  // t/2586: the plans of the Open questions and Next moves rows, built from the view the panel shows (the builders work from it directly).
+  const oqPlans = useMemo(() => openQuestionPlansOf(view), [view]);
+  const nmPlans = useMemo(() => nextMovePlansOf(view), [view]);
   const { openDisputes, toggleDispute, setAllDisputes, disputeLinks, disputeFilter, sectionsApi } = useSynthesisPanelState(view, find, rootRef);
   const drewOn = useDrewOn(transcript);
   const disputeEntries = useMemo(() => disputeEntryIds(view.disputes), [view.disputes]);
@@ -907,6 +959,8 @@ export function SynthesisPanelView({ view, debateId, transcript, find = null, on
      <WhyContext.Provider value={why}>
      <DisputeEntriesContext.Provider value={disputeEntries}>
      <ResearchPlansContext.Provider value={plans ?? NO_PLANS}>
+     <OpenQuestionPlansContext.Provider value={oqPlans}>
+     <NextMovePlansContext.Provider value={nmPlans}>
      <SettleRowsContext.Provider value={view.bottomLine.settleByLayer}>
      <ReportSectionsContext.Provider value={sectionsApi}>
       <div className="syn-panel" ref={rootRef} data-testid="synthesis-v2">
@@ -921,6 +975,8 @@ export function SynthesisPanelView({ view, debateId, transcript, find = null, on
       {drewOn.drawer}
      </ReportSectionsContext.Provider>
      </SettleRowsContext.Provider>
+     </NextMovePlansContext.Provider>
+     </OpenQuestionPlansContext.Provider>
      </ResearchPlansContext.Provider>
      </DisputeEntriesContext.Provider>
      </WhyContext.Provider>
