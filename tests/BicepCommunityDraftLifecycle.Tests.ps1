@@ -62,6 +62,6 @@ Describe 'community draft lifecycle rules (t/515)' {
         }
     }
     It 'is appended after all existing rules (array positions do not move)' {
-        $script:Bicep | Should -Match 'glossaryDraftLifecycleRules, communityDraftLifecycleRules(, topicLifecycleRules)?\)'
+        $script:Bicep | Should -Match 'glossaryDraftLifecycleRules, communityDraftLifecycleRules(, topicLifecycleRules)?(, siteStateAppendRulesStaging, siteStateAppendRulesProd)?\)'
     }
 }

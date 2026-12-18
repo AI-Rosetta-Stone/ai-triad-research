@@ -139,7 +139,7 @@ Describe 'main.bicep topic storage (t/2178 criterion 7)' {
 
         It 'never selects a bare container (no rule may reach every kind), and the policy includes the generated rules' {
             $script:Bicep | Should -Not -Match "prefixMatch: \['(staging-)?topics(-published)?/?'\]"
-            $script:Bicep | Should -Match 'communityDraftLifecycleRules, topicLifecycleRules\)'
+            $script:Bicep | Should -Match 'communityDraftLifecycleRules, topicLifecycleRules(, siteStateAppendRulesStaging, siteStateAppendRulesProd)?\)'
         }
 
         It 'deletes versions together with the base blob for the two delete ages, and base blobs never for the version-retention rules' {

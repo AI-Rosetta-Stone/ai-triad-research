@@ -112,7 +112,21 @@ Describe 'non-current version retention rules (t/838)' {
                 $hits[0].Env | Should -Be $pair[0]
                 $hits[0].Days | Should -Be 30
             }
-            @([regex]::Matches($script:Bicep, "'(staging-)?user-content/site-state/'")).Count | Should -Be 2 -Because 'no delete, age or topic rule may name the prefix'
+            # 4 literals: the two 30-day block-blob version-rule entries and the two siteStateAppendVersionRules calls (t/2427 criterion 7); nothing else may name the prefix.
+            @([regex]::Matches($script:Bicep, "'(staging-)?user-content/site-state/'")).Count | Should -Be 4 -Because 'no delete, age or topic rule may name the prefix'
+        }
+
+        It 'append blobs under site-state/ get the same 30-day VERSION delete as their own rule: appendBlob only, version action only, no baseBlob action, prefix only site-state/ (t/2427 criterion 7, TL p/45#1491)' {
+            $fn = [regex]::Match($script:Bicep, "(?s)func siteStateAppendVersionRules\(.*?\n\]").Value
+            $fn | Should -Not -BeNullOrEmpty
+            $fn | Should -Match "blobTypes: \['appendBlob'\]"
+            $fn | Should -Match 'version: \{ delete: \{ daysAfterCreationGreaterThan: 30 \} \}'
+            $fn | Should -Not -Match 'baseBlob'
+            $fn | Should -Not -Match 'tierTo'
+            $fn | Should -Not -Match 'snapshot'
+            $fn | Should -Match 'prefixMatch: \[prefix\]'
+            $script:Bicep | Should -Match "(?m)^var siteStateAppendRulesStaging = siteStateAppendVersionRules\('staging', versionRetentionStagingEnabled, 'staging-user-content/site-state/'\)\s*$"
+            $script:Bicep | Should -Match "(?m)^var siteStateAppendRulesProd = siteStateAppendVersionRules\('prod', versionRetentionProdEnabled, 'user-content/site-state/'\)\s*$"
         }
 
         It 'no other lifecycle prefix literal in the template covers it (a delete or age rule on user-content/ or site-state/ would delete the only copy)' {
@@ -203,7 +217,7 @@ Describe 'non-current version retention rules (t/838)' {
     }
 
     It 'the rules are appended after the existing rules, so existing rule positions do not move' {
-        $script:Bicep | Should -Match '\], anonOpEdLifecycleRules, anonDebateCounterLifecycleRules, versionRetentionRulesStaging, versionRetentionRulesProd(, anonDebateIpCounterLifecycleRules)?(, glossaryDraftLifecycleRules)?(, communityDraftLifecycleRules)?(, topicLifecycleRules)?\)'
+        $script:Bicep | Should -Match '\], anonOpEdLifecycleRules, anonDebateCounterLifecycleRules, versionRetentionRulesStaging, versionRetentionRulesProd(, anonDebateIpCounterLifecycleRules)?(, glossaryDraftLifecycleRules)?(, communityDraftLifecycleRules)?(, topicLifecycleRules)?(, siteStateAppendRulesStaging, siteStateAppendRulesProd)?\)'
     }
 
     Context 'failing arm: the checks catch a wrong rule' {
