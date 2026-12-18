@@ -209,6 +209,14 @@ describe('chatExportFormatters', () => {
 
     const REFS = [{ node_id: 'saf-beliefs-217', label: 'Alignment is hard', relevance: 'high' }, { node_id: 'skp-desires-003', relevance: 'low' }, { node_id: 'cc-001', relevance: 'low' }];
 
+    it('a ref label wins over nodeTitle: with both set the output shows the label and the callback is never used for that ref (t/2486 carry-over)', () => {
+      const nodeTitle = vi.fn(() => 'from-nodeTitle');
+      const html = chatToPrintHtml(one('x', [{ node_id: 'saf-beliefs-217', label: 'Alignment is hard', relevance: 'high' }]), { ...OPTIONS, baseUrl: 'https://site.example/', nodeTitle });
+      expect(html).toContain('saf-beliefs-217 "Alignment is hard"');
+      expect(html).not.toContain('from-nodeTitle');
+      expect(nodeTitle).not.toHaveBeenCalled();
+    });
+
     it('with a baseUrl a ref is an anchor to {baseUrl}/taxonomy/{pov}/{nodeId}, with its label or the nodeTitle', () => {
       const html = chatToPrintHtml(one('x', REFS), { ...OPTIONS, baseUrl: 'https://site.example/', nodeTitle: (id) => (id === 'skp-desires-003' ? 'Measure first' : undefined) });
       expect(html).toContain('<a href="https://site.example/taxonomy/safetyist/saf-beliefs-217">saf-beliefs-217 "Alignment is hard"</a>');
