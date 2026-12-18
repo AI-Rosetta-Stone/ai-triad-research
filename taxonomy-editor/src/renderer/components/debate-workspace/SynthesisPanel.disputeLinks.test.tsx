@@ -137,6 +137,7 @@ describe('with the data', () => {
   it('a find shows every item, filtered or not, so every match has an element', () => {
     const view = linkedView();
     const { rerender } = render(<SynthesisPanelView debateId="d1" view={view} />);
+    expandAllSections(); // the Report's sections start closed (t/2624)
     fireEvent.click(within(row('D1')).getByRole('button', { name: /Crux C1/ }));
     expect(screen.queryByText('crux beta')).toBeNull();
     rerender(<SynthesisPanelView debateId="d1" view={view} find={{ query: 'crux', current: 0, offsets: synthesisFindOffsets(view, 'crux').offsets }} />);

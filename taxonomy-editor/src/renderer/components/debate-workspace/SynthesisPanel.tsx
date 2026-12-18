@@ -394,14 +394,15 @@ function ClampedText({ className, label, children, deps }: { className: string; 
   );
 }
 
+/** t/2624 (PI): the conclusions are always shown in full, with no clamp and no Read more / Show less (the decisive crux keeps its own clamp, t/2596#2). */
 function GlanceText({ view }: { view: SynthesisView }) {
   const bl = view.bottomLine;
   if (!bl.paragraph) return null;
   return (
-    <ClampedText className="syn-bottom syn-glance-text" label="Read the full conclusions" deps={[bl.paragraph, bl.more]}>
+    <p className="syn-bottom syn-glance-text">
       <Hl k="bl" text={bl.paragraph} />
       {bl.more && <> <Hl k="blmore" text={bl.more} /></>}
-    </ClampedText>
+    </p>
   );
 }
 
@@ -822,7 +823,7 @@ function useSynthesisPanelState(view: SynthesisView, find: PanelFind | null, roo
   // Which dispute rows are open (the first, to start).
   const [openDisputes, setOpenDisputes] = useState<Set<string>>(() => new Set(view.disputes.length <= 2 ? view.disputes.slice(0, 1).map(d => d.n) : []));
   // t/2595: which Report sections are open (a find opens them all, so every counted match has an element on the page).
-  const [openSections, setOpenSections] = useState<Set<ReportSectionKey>>(() => defaultOpenSections(typeof window !== 'undefined' && window.matchMedia?.('(max-width: 639px)').matches === true));
+  const [openSections, setOpenSections] = useState<Set<ReportSectionKey>>(() => defaultOpenSections());
   const findActive = !!find?.query;
   const sectionsApi = useMemo<ReportSectionsApi>(() => ({
     isOpen: k => findActive || openSections.has(k),

@@ -96,6 +96,7 @@ import { buildSynthesisView } from '@lib/debate/synthesisView';
 import type { WhyState } from './whyGrounding';
 import type { TranscriptEntry } from '@lib/debate/types';
 import { topicWrapper } from '../../topic/testing';
+import { expandAllSections } from './expandAllSections.test-util';
 const TopicWrapper = topicWrapper();
 
 // ── The glossary ─────────────────────────────────────────────
@@ -216,7 +217,8 @@ const SURFACES: {
   { name: 'FactCheckChecked claim', specRow: 'Fact checks: the claim', render: () => <FactCheckChecked text={TEXT} /> },
   { name: 'FactCheckPoints points', specRow: 'Fact checks: the verdict text (points)', render: () => <FactCheckPoints points={['We keep the merged design.', 'Because the merger holds.']} limit={null} /> },
   { name: 'FactCheckPoints limit', specRow: 'Fact checks: the verdict text (limit)', render: () => <FactCheckPoints points={[]} limit={TEXT} /> },
-  { name: 'Report: dispute question (What is disputed)', specRow: 'What is disputed: the dispute question', within: '.syn-dispute-text', render: () => synthPanel(TEXT) },
+  { name: 'Report: dispute question (What is disputed)', specRow: 'What is disputed: the dispute question', within: '.syn-dispute-text', render: () => synthPanel(TEXT),
+    open: async (user) => { await user.click(screen.getByRole('button', { name: /^What is disputed/ })); } }, // t/2624: the section starts closed
   { name: 'Report: open question text', specRow: 'Open questions (the question text)', within: '.syn-question-text', render: () => synthPanel(undefined, TEXT),
     open: async (user) => { await user.click(screen.getByRole('button', { name: /^Open questions/ })); } }, // t/2595: the section starts closed
   { name: 'FactCheckCard collapsed finding line',specRow: 'Fact checks: the verdict text (collapsed card)', render: () => collapsedFactCheck(TEXT) },
@@ -342,6 +344,7 @@ describe('t/1823 §6: the dispute row delegates its toggle', () => {
   it('the caret button is the control: named Expand D1 / Collapse D1 by state, aria-expanded, and the question is not inside it', async () => {
     const user = userEvent.setup();
     const { container } = render(<Wrap>{synthPanel(TEXT)}</Wrap>);
+    expandAllSections(); // the Report's sections start closed (t/2624)
     const was = isOpen(container);
     const btn = caret(container);
     expect(btn).toHaveAccessibleName(was ? 'Collapse D1' : 'Expand D1');
@@ -355,6 +358,7 @@ describe('t/1823 §6: the dispute row delegates its toggle', () => {
   it('a click on a mark in the question opens the card and does not toggle; a click on the question text toggles', async () => {
     const user = userEvent.setup();
     const { container } = render(<Wrap>{synthPanel(TEXT)}</Wrap>);
+    expandAllSections(); // the Report's sections start closed (t/2624)
     const was = isOpen(container);
     const text = article(container).querySelector('.syn-dispute-text') as HTMLElement;
     await user.click(within(text).getAllByRole('button', { name: /merged design/i })[0]);
@@ -366,6 +370,7 @@ describe('t/1823 §6: the dispute row delegates its toggle', () => {
   });
   it('a click that ends a text selection in the question does not toggle (TL amendment, t/1822#4)', async () => {
     const { container } = render(<Wrap>{synthPanel(TEXT)}</Wrap>);
+    expandAllSections(); // the Report's sections start closed (t/2624)
     const was = isOpen(container);
     const text = article(container).querySelector('.syn-dispute-text') as HTMLElement;
     const range = document.createRange();
@@ -393,6 +398,7 @@ describe('t/1823 (TL p/407#65): a click inside a pinned term card, drawn in a po
   it('the dispute row stays as it was', async () => {
     const user = userEvent.setup();
     const { container } = render(<Wrap>{synthPanel(TEXT)}</Wrap>);
+    expandAllSections(); // the Report's sections start closed (t/2624)
     const article = () => container.querySelector('article[data-dispute="D1"]') as HTMLElement;
     const was = article().hasAttribute('data-open');
     await user.click(within(article().querySelector('.syn-dispute-text') as HTMLElement).getAllByRole('button', { name: /merged design/i })[0]);

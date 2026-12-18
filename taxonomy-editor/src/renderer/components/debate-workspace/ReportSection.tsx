@@ -20,9 +20,9 @@ export const REPORT_SECTION_LABEL: Record<ReportSectionKey, string> = {
 /** The event an outline jump sends to a section row's heading so the section opens before the scroll (the row listens for it). */
 export const OPEN_SECTION_EVENT = 'report-open-section';
 
-/** Open at the start: What is disputed and Strongest arguments on a desktop; only What is disputed on a phone (spec §4). */
-export function defaultOpenSections(phone: boolean): Set<ReportSectionKey> {
-  return new Set<ReportSectionKey>(phone ? ['disputes'] : ['disputes', 'strongest-arguments']);
+/** Open at the start: none, on a desktop and on a phone (PI, t/2624; was What is disputed and Strongest arguments, spec §4). At a glance is not a section row, so it stays showing. */
+export function defaultOpenSections(): Set<ReportSectionKey> {
+  return new Set<ReportSectionKey>();
 }
 
 export interface ReportSectionsApi {
