@@ -48,4 +48,11 @@ describe('runChatTitleDraft', () => {
     expect(generateText).not.toHaveBeenCalled();
     expect(store).not.toHaveBeenCalled();
   });
+
+  it('never throws, even when the store callback rejects (it is void-called by createChat)', async () => {
+    generateText.mockResolvedValue({ text: JSON.stringify({ title: 'Datacenter community rules' }) });
+    const store = vi.fn().mockRejectedValue(new Error('disk full'));
+    await expect(runChatTitleDraft({ id: 'c', topic: 'What requirements should communities place on datacenters, and who decides what counts as enough?', title: 't' }, 'm', store)).resolves.toBeUndefined();
+    expect(store).toHaveBeenCalled();
+  });
 });

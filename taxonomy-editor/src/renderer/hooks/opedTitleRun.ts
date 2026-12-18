@@ -27,7 +27,8 @@ export function firstCompleteMember(set: Pick<OpEdSet, 'opeds'>): OpEdMember | u
 export function titleSourceText(set: Pick<OpEdSet, 'opeds'>): string {
   const m = firstCompleteMember(set);
   if (!m) return '';
-  const lede = m.body.split(/\n\s*\n/).map((p) => p.trim()).find((p) => p !== '') ?? '';
+  // A markdown heading is not prose (a real op-ed opened with '## The 3 a.m. Question'): the lede is the first paragraph that is not one.
+  const lede = m.body.split(/\n\s*\n/).map((p) => p.trim()).find((p) => p !== '' && !p.startsWith('#')) ?? '';
   return `${m.headline.trim()}\n\n${lede.slice(0, LEDE_MAX_CHARS)}`.trim();
 }
 
@@ -76,11 +77,18 @@ async function draftFor(set: OpEdSet, setId: string): Promise<DraftedTitle | nul
   });
 }
 
+/** Sets already tried this session: a failed or refused draft is not retried on every open of an older set (one AI call each on hosted). A reload tries again. */
+const attempted = new Set<string>();
+/** For tests: forget which sets were tried. */
+export function resetOpEdTitleAttempts(): void { attempted.clear(); }
+
 /**
  * Draft the short title of a finished set and save it. Loads the CURRENT document before saving so a rename or a later edit that landed while the call was out
  * is kept (a human edit wins). The call uses the backend's cheap tier for the set's own model. Resolves true when a title was stored. Never throws.
  */
 export async function runOpEdTitleDraft(setId: string, onStored?: () => void): Promise<boolean> {
+  if (attempted.has(setId)) return false;
+  attempted.add(setId);
   try {
     const drafted = await draftFor(await api.loadOpEdSet(setId), setId);
     if (drafted?.provenance !== 'ai-drafted') return false;

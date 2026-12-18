@@ -12,7 +12,7 @@ vi.mock('@bridge', () => ({ api: mockApi }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: mockRecord }) }));
 vi.mock('./useDebateStore/shared/modelConfig', () => ({ getCritiqueModel: (m: string) => m }));
 
-import { firstCompleteMember, titleSourceText, hasShortTitle, withOpEdShortTitle, withHumanTitle, runOpEdTitleDraft } from './opedTitleRun';
+import { firstCompleteMember, titleSourceText, hasShortTitle, withOpEdShortTitle, withHumanTitle, runOpEdTitleDraft, resetOpEdTitleAttempts } from './opedTitleRun';
 
 const LONG = 'Why the containment failure at a closed lab should drive regulation, not open-weight release';
 const member = (over: Record<string, unknown> = {}) => ({ pov: 'safetyist', status: 'complete', headline: LONG, subtitle: '', body: 'First paragraph.\n\nSecond paragraph.', ...over });
@@ -22,6 +22,10 @@ describe('title source', () => {
   it('uses the first complete voice with a headline, skipping failed ones', () => {
     const set = setOf({ opeds: [member({ status: 'failed', headline: 'X' }), member({ headline: 'Second voice' })] }) as never;
     expect(firstCompleteMember(set)?.headline).toBe('Second voice');
+  });
+  it('skips a markdown heading: the lede is the first paragraph of prose (a real op-ed opened with "## The 3 a.m. Question")', () => {
+    const set = setOf({ opeds: [member({ body: '## The 3 a.m. Question\n\nThe real first paragraph.\n\nSecond.' })] }) as never;
+    expect(titleSourceText(set)).toBe(`${LONG}\n\nThe real first paragraph.`);
   });
   it('is the headline plus the first paragraph of the body; empty when no voice finished', () => {
     expect(titleSourceText(setOf() as never)).toBe(`${LONG}\n\nFirst paragraph.`);
@@ -49,7 +53,7 @@ describe('what is stored', () => {
 });
 
 describe('runOpEdTitleDraft', () => {
-  beforeEach(() => { vi.clearAllMocks(); mockApi.saveOpEdSet.mockResolvedValue(undefined); });
+  beforeEach(() => { vi.clearAllMocks(); resetOpEdTitleAttempts(); mockApi.saveOpEdSet.mockResolvedValue(undefined); });
 
   it('drafts and saves a short title for a long headline', async () => {
     mockApi.loadOpEdSet.mockResolvedValue(setOf());
@@ -90,5 +94,28 @@ describe('runOpEdTitleDraft', () => {
     mockApi.generateText.mockResolvedValue({ text: JSON.stringify({ title: 'Containment, not open weights' }) });
     expect(await runOpEdTitleDraft('s1')).toBe(false);
     expect(mockApi.saveOpEdSet).not.toHaveBeenCalled();
+  });
+
+  it('a set whose draft failed is not tried again in the same session (no AI call on every open); a reload tries again', async () => {
+    mockApi.loadOpEdSet.mockResolvedValue(setOf());
+    mockApi.generateText.mockRejectedValue(new Error('429'));
+    expect(await runOpEdTitleDraft('s1')).toBe(false);
+    const callsAfterFirst = mockApi.generateText.mock.calls.length;
+    expect(callsAfterFirst).toBeGreaterThan(0);
+    expect(await runOpEdTitleDraft('s1')).toBe(false);
+    expect(await runOpEdTitleDraft('s1')).toBe(false);
+    expect(mockApi.generateText.mock.calls.length).toBe(callsAfterFirst);
+    resetOpEdTitleAttempts();
+    await runOpEdTitleDraft('s1');
+    expect(mockApi.generateText.mock.calls.length).toBeGreaterThan(callsAfterFirst);
+  });
+
+  it('a different set is tried independently', async () => {
+    mockApi.loadOpEdSet.mockResolvedValue(setOf());
+    mockApi.generateText.mockRejectedValue(new Error('429'));
+    await runOpEdTitleDraft('s1');
+    const n = mockApi.generateText.mock.calls.length;
+    await runOpEdTitleDraft('s2');
+    expect(mockApi.generateText.mock.calls.length).toBeGreaterThan(n);
   });
 });
