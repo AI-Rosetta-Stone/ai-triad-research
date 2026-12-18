@@ -54,7 +54,6 @@ const ANON_ALLOWED_ROUTES: Array<{ method: string; path: string; desc: string }>
   { method: 'POST', path: '/api/debates/export', desc: 'export debate' },
   { method: 'POST', path: '/api/flight-recorder/dump', desc: 'flight recorder dump' },
   { method: 'POST', path: '/api/analytics/event', desc: 'analytics event' },
-  { method: 'POST', path: '/focus-node', desc: 'set focused node' },
 ];
 
 // Routes NOT in isAnonAllowedRoute — they're behind the freeTierRoute bypass
@@ -72,6 +71,7 @@ const INTENTIONALLY_BLOCKED_ROUTES: Array<{ method: string; path: string; desc: 
   { method: 'POST', path: '/api/evidence-qbaf', desc: 'QBAF evidence scoring (explicitly blocked)' },
   { method: 'POST', path: '/api/embeddings/query', desc: 'semantic search queries (AI route)' },
   { method: 'POST', path: '/api/flight-recorder/server-dump', desc: 'server flight-recorder dump (t/579 incident: anonymous callers may not dump server logs)' },
+  { method: 'POST', path: '/focus-node', desc: 't/2623: broadcasts to every client of the topic, so an anonymous caller could steer other users screens' },
 ];
 
 describe('debate pipeline anonymous route allowlist (t/1110)', () => {
