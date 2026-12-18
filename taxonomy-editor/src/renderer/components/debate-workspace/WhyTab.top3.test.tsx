@@ -177,7 +177,7 @@ describe('Why tab: the node card (the title is the link)', () => {
     expect(/\.why-node-title\s*\{[^}]*order:\s*2[^}]*min-height:\s*0[^}]*padding:\s*0 0 var\(--sp-2\)/.test(narrow)).toBe(true);
     expect(/\.why-node-toggle\s*\{[^}]*min-height:\s*0/.test(narrow)).toBe(true);
     expect(/\.why-group-toggle\s*\{[^}]*min-height:\s*32px/.test(css)).toBe(true);
-    expect(/\.why-group-toggle\s*\{[^}]*min-height:\s*44px/.test(css)).toBe(false);
+    expect(/\.why-group-toggle\s*\{[^}]*min-height:\s*44px/.test(narrow)).toBe(true); // a tap target at 390 (Design p/14#728)
   });
   it('puts the toggle, title, chip and count in columns at 640 px and wider, with no Card column (CSS)', async () => {
     const { readFileSync } = await import('node:fs');

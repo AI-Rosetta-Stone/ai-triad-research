@@ -39,6 +39,7 @@
   /* t/2599: the id, the Contested chip and the count share the first line; the title is the line below. */
   .why-node-toggle { flex: 1 1 auto; min-height: 0; padding: var(--sp-2) 0 0; }
   .why-node-count, .why-tier { padding-top: var(--sp-2); }
+  .why-group-toggle { min-height: 44px; } /* a tap target (Design p/14#728) */
   .why-node-title { flex-basis: 100%; order: 2; min-height: 0; padding: 0 0 var(--sp-2); }
   .why-node-count { margin-left: 0; }
   .why-ref { flex-direction: column; gap: 0; }
