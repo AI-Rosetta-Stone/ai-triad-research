@@ -25,6 +25,7 @@ vi.mock('../policy/SourcesPanel', () => ({
 }));
 
 import { SynthesisPanelView } from './SynthesisPanel';
+import { expandAllSections } from './expandAllSections.test-util';
 import * as T from './synthesisSourcesText';
 import { PerspectiveProfileHost } from '../perspectiveProfile/PerspectiveProfileHost';
 import { usePreferencesStore } from '../../store/preferencesStore';
@@ -44,7 +45,9 @@ function mount(refs: unknown[], withTranscript = true) {
     },
     debaters: ['accelerationist', 'safetyist', 'skeptic'], transcriptIds: ['e1'],
   });
-  return render(<SynthesisPanelView debateId="d1" view={view} transcript={withTranscript ? transcriptWith(refs) : undefined} />);
+  const r = render(<SynthesisPanelView debateId="d1" view={view} transcript={withTranscript ? transcriptWith(refs) : undefined} />);
+  expandAllSections(); // the sections start closed (t/2624)
+  return r;
 }
 const openLink = () => screen.getByRole('button', { name: /drew on/ });
 

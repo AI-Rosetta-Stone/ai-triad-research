@@ -30,16 +30,18 @@ const phone = (on: boolean) => vi.spyOn(window, 'matchMedia').mockImplementation
 beforeEach(() => { localStorage.clear(); HTMLElement.prototype.scrollIntoView = vi.fn(); });
 afterEach(() => vi.restoreAllMocks());
 
-describe('defaults (spec §4)', () => {
-  it('on a desktop What is disputed and Strongest arguments are open; the rest are closed', () => {
+describe('defaults (PI, t/2624)', () => {
+  it('on a desktop every section starts closed, and At a glance is still showing', () => {
     mount();
-    expect(stateOf()).toMatchObject({ disputes: 'true', 'common-ground': 'false', cruxes: 'false', 'open-questions': 'false' });
-    expect([...defaultOpenSections(false)]).toEqual(['disputes', 'strongest-arguments']);
+    expect(new Set(Object.values(stateOf()))).toEqual(new Set(['false']));
+    expect([...defaultOpenSections()]).toEqual([]);
+    expect(screen.getByRole('region', { name: 'At a glance' })).toBeTruthy();
   });
-  it('under 640px only What is disputed is open', () => {
+  it('on a phone (under 640px) every section starts closed too', () => {
     phone(true);
     mount();
-    expect(Object.entries(stateOf()).filter(([, v]) => v === 'true').map(([k]) => k)).toEqual(['disputes']);
+    expect(new Set(Object.values(stateOf()))).toEqual(new Set(['false']));
+    expect(screen.getByRole('region', { name: 'At a glance' })).toBeTruthy();
   });
 });
 
@@ -83,7 +85,9 @@ describe('Expand all / Collapse all (one button, sections only)', () => {
   it('the disputes list has its own differently named button, so the page has one Expand all', () => {
     mount();
     expect(screen.getAllByRole('button', { name: 'Expand all' })).toHaveLength(1);
-    expect(screen.getByRole('button', { name: 'Close all disputes' })).toBeTruthy(); // the one dispute is open by default
+    expect(screen.queryByRole('button', { name: /all disputes/ })).toBeNull(); // the disputes section starts closed, and its list is not shown
+    fireEvent.click(rows().find(x => x.getAttribute('data-syn-heading') === 'disputes') as HTMLButtonElement);
+    expect(screen.getByRole('button', { name: 'Close all disputes' })).toBeTruthy(); // the one dispute is open when there are at most two
   });
 });
 
@@ -102,6 +106,7 @@ describe('opening a section by a jump', () => {
     mount();
     const cruxes = rows().find(x => x.getAttribute('data-syn-heading') === 'cruxes') as HTMLButtonElement;
     expect(cruxes.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(rows().find(x => x.getAttribute('data-syn-heading') === 'disputes') as HTMLButtonElement); // the chip is in the disputes section, closed at the start
     fireEvent.click(screen.getByRole('button', { name: /show it in the Cruxes section/ }));
     expect(cruxes.getAttribute('aria-expanded')).toBe('true');
   });
@@ -124,26 +129,12 @@ describe('print', () => {
   });
 });
 
-// Quality p/57#1036, mutants 2, 3 and 4: the phone query, a D# jump opening its section, and the teaser of every section.
-describe('the phone query (spec §4: under 640px)', () => {
-  it('asks exactly (max-width: 639px)', () => {
-    const spy = vi.spyOn(window, 'matchMedia').mockImplementation(() => ({ matches: false }) as MediaQueryList);
-    mount();
-    expect(spy.mock.calls.map(c => c[0])).toContain('(max-width: 639px)');
-  });
-  it('a phone (the query matches) opens What is disputed and nothing else', () => {
-    vi.spyOn(window, 'matchMedia').mockImplementation(q => ({ matches: q === '(max-width: 639px)' }) as MediaQueryList);
-    mount();
-    expect(Object.entries(stateOf()).filter(([, v]) => v === 'true').map(([k]) => k)).toEqual(['disputes']);
-  });
-});
-
+// Quality p/57#1036, mutants 3 and 4: a D# jump opening its section, and the teaser of every section (the phone query is gone, t/2624).
 describe('a D# link jumps to its dispute and opens the disputes section', () => {
   it('clicking a D# link while What is disputed is closed opens it', () => {
     mount();
     const disputes = rows().find(x => x.getAttribute('data-syn-heading') === 'disputes') as HTMLButtonElement;
-    fireEvent.click(disputes); // close it
-    expect(disputes.getAttribute('aria-expanded')).toBe('false');
+    expect(disputes.getAttribute('aria-expanded')).toBe('false'); // closed at the start
     // the next-move chip `Answers D1` is a D# link; its section is closed too, so open it first (a rail would)
     const moves = rows().find(x => x.getAttribute('data-syn-heading') === 'next-moves') as HTMLButtonElement;
     fireEvent.click(moves);

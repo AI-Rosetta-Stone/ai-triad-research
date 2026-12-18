@@ -9,7 +9,8 @@ import path from 'path';
 import { draftQualityCheckPrompt } from '@lib/debate/prompts';
 import { makeSession } from './storeTestHarness';
 import { useDebateStore } from '../../useDebateStore';
-import { buildTurnPipelineContext } from '../slices/debatePhaseSlice';
+import { buildTurnPipelineContext, buildPostTerminationPipelineInput } from '../slices/debatePhaseSlice';
+import { POVER_INFO } from '../../../types/debate';
 
 const entry = (id: string, speaker: string, refs: string[]) => ({ id, timestamp: 't', type: 'statement', speaker, content: `${speaker} says ${id}`, taxonomy_refs: refs.map(node_id => ({ node_id, relevance: 'high' })) });
 
@@ -53,6 +54,14 @@ describe('the renderer passes the debate round into the turn input (t/2577)', ()
 
   it('a caller with no round leaves the input without one (the check prompt then defaults to round 3, as before)', async () => {
     expect((await inputFor([entry('e1', 'accelerationist', [])])).round).toBeUndefined();
+  });
+
+  // t/2583 (Quality's surviving mutant on #7897): the post-termination builder is exercised directly, so a dropped `round` in ITS input fails here, not only its call site.
+  it.each([1, 4, 6])('the post-termination input carries round %i', async (round) => {
+    const debate = makeSession({ transcript: [entry('e1', 'accelerationist', ['acc-beliefs-001'])], active_povers: ['accelerationist', 'safetyist'] });
+    useDebateStore.setState({ activeDebate: debate as never });
+    const out = await buildPostTerminationPipelineInput(debate as never, 'safetyist' as never, POVER_INFO.safetyist as never, 'topic', 'm', 'recent', '' as never, 'debate' as never, 'focus', 'addr', useDebateStore.getState as never, round);
+    expect(out.pipelineInput.round).toBe(round);
   });
 
   // Source pin (as eventHub.test.ts does for its wiring): the two call sites that have the round in scope must pass it. The builders cannot know it themselves.

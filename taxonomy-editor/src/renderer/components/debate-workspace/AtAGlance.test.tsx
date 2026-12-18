@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/2596 (t/2594 Report calmer 2/5, docs/ux/debate-report-calmer.md §3): the At a glance card: the conclusions text clamped to 3 lines with a Read the full conclusions button,
+// t/2596 (t/2594 Report calmer 2/5, docs/ux/debate-report-calmer.md §3): the At a glance card: the conclusions text (always in full since t/2624),
 // the decisive crux on a labelled line, one tally strip, and none of the old tiles, strip heading or settle footnote.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -33,35 +33,19 @@ const overflow = (on: boolean) => {
 beforeEach(() => { localStorage.clear(); HTMLElement.prototype.scrollIntoView = vi.fn(); });
 afterEach(() => vi.restoreAllMocks());
 
-describe('the conclusions text', () => {
-  it('is clamped to 3 lines and offers Read the full conclusions when it overflows; the button expands in place and reads Show less', () => {
+describe('the conclusions text (PI, t/2624: always in full)', () => {
+  it('is shown in full with no clamp and no Read the full conclusions / Show less button, even when the browser would overflow 3 lines', () => {
     overflow(true);
     render(<SynthesisPanelView debateId="d1" view={viewOf()} />);
     const text = card().querySelector('.syn-glance-text') as HTMLElement;
-    expect(text.classList.contains('syn-glance-clamped')).toBe(true);
-    const btn = within(card()).getByRole('button', { name: 'Read the full conclusions' });
-    expect(btn.getAttribute('aria-expanded')).toBe('false');
-    expect(btn.getAttribute('aria-controls')).toBe(text.id);
-    fireEvent.click(btn);
     expect(text.classList.contains('syn-glance-clamped')).toBe(false);
     expect(text.textContent).toContain('A fifth sentence closes it.');
-    const less = within(card()).getByRole('button', { name: 'Show less' });
-    expect(less.getAttribute('aria-expanded')).toBe('true');
-    fireEvent.click(less);
-    expect(text.classList.contains('syn-glance-clamped')).toBe(true);
-  });
-  it('has no button when the text already fits', () => {
-    overflow(false);
-    render(<SynthesisPanelView debateId="d1" view={viewOf(synthesis({ topic_resolution: { restated_question: 'Q?', where_it_landed: 'Short.' } }))} />);
     expect(within(card()).queryByRole('button', { name: /Read the full conclusions|Show less/ })).toBeNull();
   });
-  it('a find shows it in full, so every counted match is on screen, and hides the button', () => {
-    overflow(true);
+  it('a find still marks its match inside the text', () => {
     const view = viewOf();
     render(<SynthesisPanelView debateId="d1" view={view} find={{ query: 'fifth', current: 0, offsets: synthesisFindOffsets(view, 'fifth').offsets }} />);
-    expect((card().querySelector('.syn-glance-text') as HTMLElement).classList.contains('syn-glance-clamped')).toBe(false);
     expect(card().querySelector('mark[data-find-index="0"]')?.textContent?.toLowerCase()).toBe('fifth');
-    expect(within(card()).queryByRole('button', { name: /Read the full conclusions|Show less/ })).toBeNull();
   });
 });
 

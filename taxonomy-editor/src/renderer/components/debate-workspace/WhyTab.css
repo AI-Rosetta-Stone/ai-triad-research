@@ -55,3 +55,13 @@
   .why-node-line > .why-tier { grid-column: 3; justify-self: end; }
   .why-node-line > .why-node-count { grid-column: 4; margin-left: 0; text-align: right; }
 }
+
+/* t/2616: the same equal-width, wrapping camp tabs as Strongest arguments (the rules above scroll the strip and keep each tab on one line). */
+@media (max-width: 639px) {
+  .debate-mode-group.why-camp-tabs { overflow-x: visible; }
+  .why-camp-tab { white-space: normal; flex: 1 1 0; }
+}
+@media (max-width: 359px) {
+  .debate-mode-group.why-camp-tabs { overflow-x: auto; }
+  .why-camp-tab { white-space: nowrap; flex: 0 0 auto; }
+}
