@@ -6,7 +6,6 @@
  * through only when present and well-typed; an old chat's summary is unchanged.
  */
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
-import fs from 'fs';
 import path from 'path';
 
 const tmpDir = vi.hoisted(() => {
@@ -24,19 +23,22 @@ vi.mock('../fileIO.js', () => ({
 }));
 
 import { listChatSessions } from '../chatIO.js';
+import { guardedFs } from '../../../../lib/electron-shared/__tests__/tempRootGuard.js';
+
+const tfs = guardedFs(tmpDir); // t/2240: every write and delete is checked against the temp root
 
 const CHATS_DIR = path.join(tmpDir, 'chats');
 
 function writeSession(id: string, extra: Record<string, unknown>): void {
-  fs.writeFileSync(
+  tfs.writeFileSync(
     path.join(CHATS_DIR, `chat-${id}.json`),
     JSON.stringify({ id, title: `Topic ${id}`, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-02T00:00:00Z', mode: 'chat', pover: 'acc', ...extra }),
     'utf-8',
   );
 }
 
-beforeAll(() => { fs.mkdirSync(CHATS_DIR, { recursive: true }); });
-afterAll(() => { fs.rmSync(tmpDir, { recursive: true, force: true }); });
+beforeAll(() => { tfs.mkdirSync(CHATS_DIR, { recursive: true }); });
+afterAll(() => { tfs.rmSync(tmpDir, { recursive: true, force: true }); });
 
 describe('listChatSessions — short title fields (t/2537)', () => {
   it('passes short_title, title_provenance, title_model and chat_model through', () => {
