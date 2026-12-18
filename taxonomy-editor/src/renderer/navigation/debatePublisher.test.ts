@@ -48,6 +48,14 @@ describe('the debate publisher', () => {
     expect(approveSubmission).not.toHaveBeenCalled();
   });
 
+  it('never submits the restore point: it holds deleted debate text (t/2473, Quality carry-over on #7813)', async () => {
+    (active as Record<string, unknown>).restore_point = { taken_at: 't', session: { secret: 'deleted text' } };
+    await publisher().publish();
+    const sent = submitItem.mock.calls[0][1] as Record<string, unknown>;
+    expect('restore_point' in sent).toBe(false);
+    expect(sent.id).toBe('d1');
+  });
+
   it('admin: the submission is approved at once and the toast says published', async () => {
     flags = { 'permission-admin-features': true };
     await expect(publisher().publish()).resolves.toBe('Published to the community');
