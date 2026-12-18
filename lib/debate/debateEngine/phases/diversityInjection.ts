@@ -166,7 +166,6 @@ async function runExtraRound(engine: DebateEngineInternals, round: number, spec:
       focusPoint: spec.focusPoint,
       addressing: 'general',
       phase,
-      round, // t/2575: the real round, shown in the draft-quality check prompts
       priorMoves,
       turnsSinceLastConcession,
       priorRefs,
