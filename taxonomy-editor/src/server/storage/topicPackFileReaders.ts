@@ -1,0 +1,154 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+/**
+ * t/2172 PR4b-1: topic-aware readers for the pack files the reading pages load WHOLE (read only): conflicts and their clusters, the aggregated cruxes, the policy registry, the
+ * lineage categories and enrichments, and the "is there data" listing. Each is the `...For` form of a fileIO reader over a `TopicReadScope` (topicPackReaders.ts): the topic's
+ * backend and its loaded context. Platform Architect's three conditions (t/2172#18):
+ *   1. A topic-aware reader never takes a pack's layout from the machine's `.aitriad.json`: every path here is the context's or an entry of PACK_FIXED_PATHS.
+ *   2. An ABSENT file is an empty answer for that topic (never the default topic's file, never an error); a file that is PRESENT but cannot be read or parsed is an ERROR
+ *      (`pack_file_unreadable`, 500, recorded at error level, no path in the message). This differs from the fileIO readers, which degrade a failure to empty: for a topic
+ *      the page must not show "no conflicts" for a pack whose conflicts file is broken.
+ *   3. The fixed paths are ONE table below, a line each. It moves to lib/topic when the desktop's readers are converted.
+ * No module-level cache here: a caller caches PER TOPIC.
+ */
+
+import { ActionableError } from '../../../../lib/debate/errors.js';
+import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
+import { BASE_BRANCH_REF } from './baseBranchRef.js';
+import type { TopicReadScope } from './topicPackReaders.js';
+
+export const PACK_FILE_UNREADABLE = 'pack_file_unreadable';
+
+/** The files a pack keeps at FIXED paths (the manifest does not name them). `under: 'pack'` is relative to the pack root; `under: 'taxonomy'` to the manifest's taxonomy folder. */
+export const PACK_FIXED_PATHS = Object.freeze({
+  conflicts: { under: 'pack', path: 'conflicts/conflicts.json' }, // the conflicts wrapper file
+  conflictClusters: { under: 'pack', path: 'conflicts/_conflict-clusters.json' }, // pipeline-generated clusters of the conflicts
+  lineageEnrichments: { under: 'pack', path: 'calibration/core/lineage-enrichments.json' }, // written by the admin promote
+  aggregatedCruxes: { under: 'taxonomy', path: 'aggregated-cruxes.json' },
+  lineageCategories: { under: 'taxonomy', path: 'lineage_categories.json' }, // pipeline-generated
+  organizations: { under: 'taxonomy', path: 'organizations.json' }, // pipeline-curated; read strictly (a transient failure is not 'absent')
+  organizationEdges: { under: 'taxonomy', path: 'organization_edges.json' }, // pipeline-curated; strict
+  entities: { under: 'taxonomy', path: 'entities.json' }, // pipeline-curated; strict
+} as const);
+type PackFileKey = keyof typeof PACK_FIXED_PATHS;
+
+type Versioned = { data: unknown; version: string };
+
+function unreadable(scope: TopicReadScope, what: string, transient = false): ActionableError {
+  return new ActionableError({
+    goal: `Read ${what} of topic '${scope.ctx.id}'`,
+    problem: `the ${what} file of topic '${scope.ctx.id}' exists but cannot be read or parsed`,
+    location: 'server/storage/topicPackFileReaders.ts',
+    nextSteps: ['See the system.error record for the cause; fix or restore the file in the topic\'s pack.'],
+    code: PACK_FILE_UNREADABLE,
+    httpStatus: transient ? 503 : 500, // the backend could not serve it NOW (rate limit, open circuit, no credentials): a retry later may work
+  });
+}
+
+function pathOf(scope: TopicReadScope, key: PackFileKey): string {
+  const f = PACK_FIXED_PATHS[key];
+  return scope.ctx.resolve(f.under === 'taxonomy' ? `${scope.ctx.taxonomyDir}/${f.path}` : f.path);
+}
+
+/** The ONE read-and-parse: null when absent; the parsed data with the file's version (empty for a backend with no versions); a read or parse failure is recorded and thrown. */
+async function readJsonAt(scope: TopicReadScope, what: string, filePath: string, opts?: { ref?: string; optional?: boolean; strict?: boolean }): Promise<Versioned | null> {
+  try {
+    if (opts?.strict) {
+      // The base-branch read that tells "absent" from "the backend cannot serve it now" (a transient failure throws, like fileIO's readFileMainStrict, t/4584).
+      const content = scope.backend.readFileStrict ? await scope.backend.readFileStrict(filePath) : await scope.backend.readFile(filePath, { ref: BASE_BRANCH_REF });
+      return content === null ? null : { data: JSON.parse(content), version: '' };
+    }
+    if (scope.backend.readFileWithVersion) {
+      const r = await scope.backend.readFileWithVersion(filePath, opts);
+      return r === null ? null : { data: JSON.parse(r.content), version: r.version };
+    }
+    const content = await scope.backend.readFile(filePath, opts);
+    return content === null ? null : { data: JSON.parse(content), version: '' };
+  } catch (err: unknown) {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'file-io', level: 'error', message: `${what}(${scope.ctx.id}): the file is present but cannot be read or parsed`, error: { name: (err as Error)?.name ?? 'Error', message: String(err), stack: (err as Error)?.stack } });
+    throw unreadable(scope, what, (err as { kind?: unknown } | null)?.kind === 'transient');
+  }
+}
+
+const readKey = (scope: TopicReadScope, key: PackFileKey, opts?: { ref?: string; optional?: boolean; strict?: boolean }): Promise<Versioned | null> => readJsonAt(scope, key, pathOf(scope, key), opts);
+
+/** `readAllConflictFilesWithVersion` for a topic: the wrapper's `conflicts` array and the file's version; an absent file (or a wrapper with no array) is an empty list with the empty version. */
+export async function readConflictsWithVersionFor(scope: TopicReadScope): Promise<{ conflicts: unknown[]; version: string }> {
+  const r = await readKey(scope, 'conflicts');
+  if (r === null) return { conflicts: [], version: '' };
+  const conflicts = (r.data as { conflicts?: unknown } | null)?.conflicts;
+  return { conflicts: Array.isArray(conflicts) ? conflicts : [], version: r.version };
+}
+
+/** `readConflictClustersWithVersion`: pipeline-generated, pinned to the base branch. Null when absent. */
+export function readConflictClustersWithVersionFor(scope: TopicReadScope): Promise<Versioned | null> {
+  return readKey(scope, 'conflictClusters', { ref: BASE_BRANCH_REF });
+}
+
+/** `readAggregatedCruxesWithVersion`. Null when absent. */
+export function readAggregatedCruxesWithVersionFor(scope: TopicReadScope): Promise<Versioned | null> {
+  return readKey(scope, 'aggregatedCruxes');
+}
+
+/** `readLineageCategories`: pipeline-generated, pinned to the base branch. Null when absent. */
+export async function readLineageCategoriesFor(scope: TopicReadScope): Promise<unknown | null> {
+  return (await readKey(scope, 'lineageCategories', { ref: BASE_BRANCH_REF }))?.data ?? null;
+}
+
+/** `readPolicyRegistry`: the manifest's policy-actions file (not a fixed path); null when the topic has no policy module or the file is absent. */
+export async function readPolicyRegistryFor(scope: TopicReadScope): Promise<unknown | null> {
+  const filePath = scope.ctx.policyActionsFile();
+  if (filePath === undefined) return null;
+  return (await readJsonAt(scope, 'policyActions', filePath))?.data ?? null;
+}
+
+/** `readLineageEnrichments`, reshaped as fileIO does; `{}` when absent. Not pinned: a promote writes this file through the session backend (t/4391). No cache here. */
+export async function readLineageEnrichmentsFor(scope: TopicReadScope): Promise<Record<string, unknown>> {
+  const r = await readKey(scope, 'lineageEnrichments', { optional: true });
+  if (r === null) return {};
+  const data = (r.data ?? {}) as Record<string, { category?: string; description?: string; url?: string | null }>;
+  const result: Record<string, unknown> = {};
+  for (const [key, entry] of Object.entries(data)) {
+    result[key] = {
+      label: key,
+      summary: entry?.description ?? '',
+      example: '',
+      frequency: entry?.category ? `Category: ${entry.category}` : '',
+      links: entry?.url ? [{ label: 'Reference', url: entry.url }] : [],
+    };
+  }
+  return result;
+}
+
+/** `isDataAvailable`: the topic's taxonomy folder holds a JSON file other than the embeddings and edges files. A folder that cannot be listed is an error, not "no data". */
+export async function isDataAvailableFor(scope: TopicReadScope): Promise<boolean> {
+  try {
+    const files = await scope.backend.listDirectory?.(scope.ctx.resolve(scope.ctx.taxonomyDir));
+    return (files ?? []).some((f) => f.endsWith('.json') && f !== 'embeddings.json' && f !== 'edges.json');
+  } catch (err: unknown) {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'file-io', level: 'error', message: `isDataAvailable(${scope.ctx.id}): the taxonomy folder cannot be listed`, error: { name: (err as Error)?.name ?? 'Error', message: String(err), stack: (err as Error)?.stack } });
+    throw unreadable(scope, 'taxonomy folder');
+  }
+}
+
+/** `readOrganizations` for a topic: the whole organizations file, read strictly from the base branch. Null when absent. A transient backend failure is a 503 error, never "no organizations" (t/4584). */
+export async function readOrganizationsFor(scope: TopicReadScope): Promise<unknown | null> {
+  return (await readKey(scope, 'organizations', { strict: true }))?.data ?? null;
+}
+
+/** `readOrganizationEdges` for a topic: the file's `edges` array (`[]` for a file without one). Null when absent. Strict, as above. */
+export async function readOrganizationEdgesFor(scope: TopicReadScope): Promise<unknown[] | null> {
+  const r = await readKey(scope, 'organizationEdges', { strict: true });
+  if (r === null) return null;
+  const edges = (r.data as { edges?: unknown } | null)?.edges;
+  return Array.isArray(edges) ? edges : [];
+}
+
+/** `readEntities` for a topic: the `entities` array of the entity file (`[]` for a file without one). Null when absent. Strict, as above. No cache here: the caller caches PER TOPIC. */
+export async function readEntitiesFor(scope: TopicReadScope): Promise<unknown[] | null> {
+  const r = await readKey(scope, 'entities', { strict: true });
+  if (r === null) return null;
+  const entities = (r.data as { entities?: unknown } | null)?.entities;
+  return Array.isArray(entities) ? entities : [];
+}
