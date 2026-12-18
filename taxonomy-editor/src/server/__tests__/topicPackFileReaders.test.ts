@@ -5,15 +5,16 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const recorded = vi.hoisted(() => [] as Array<Record<string, unknown>>);
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: (r: Record<string, unknown>) => { recorded.push(r); } }) }));
-beforeEach(() => { recorded.length = 0; });
+beforeEach(() => { recorded.length = 0; clearDuplicateOfMemoForTests(); });
 import { createTopicContext } from '../../../../lib/topic/context.js';
 import { BUILTIN_AI_MANIFEST } from '../../../../lib/topic/builtinAi.js';
 import type { TopicManifest } from '../../../../lib/topic/schema.js';
 import { BASE_BRANCH_REF } from '../storage/baseBranchRef.js';
+import { clearDuplicateOfMemoForTests } from '../storage/sourceDuplicateOf.js';
 import type { TopicReadScope } from '../storage/topicPackReaders.js';
 import {
   readConflictsWithVersionFor, readConflictClustersWithVersionFor, readAggregatedCruxesWithVersionFor, readLineageCategoriesFor,
-  readPolicyRegistryFor, readLineageEnrichmentsFor, isDataAvailableFor, PACK_FIXED_PATHS, readOrganizationsFor, readOrganizationEdgesFor, readEntitiesFor,
+  readPolicyRegistryFor, readLineageEnrichmentsFor, isDataAvailableFor, PACK_FIXED_PATHS, loadSyntheticCorpusFor, loadDictionaryFor, readPackFileFor, resolveSourceDocumentFor, readSourceEvidenceIndexFor, readContainerMentionsFor, readOrganizationsFor, readOrganizationEdgesFor, readEntitiesFor,
 } from '../storage/topicPackFileReaders.js';
 
 const M = BUILTIN_AI_MANIFEST as TopicManifest;
@@ -116,12 +117,12 @@ describe('topic pack file readers (t/2172 PR4b-1)', () => {
   });
 
   it('the fixed paths are ONE exported table (a line each), and every read of a fixed file goes to exactly the path in the table', async () => {
-    expect(Object.keys(PACK_FIXED_PATHS).sort()).toEqual(['aggregatedCruxes', 'conflictClusters', 'conflicts', 'entities', 'lineageCategories', 'lineageEnrichments', 'organizationEdges', 'organizations']);
+    expect(Object.keys(PACK_FIXED_PATHS).sort()).toEqual(['aggregatedCruxes', 'conflictClusters', 'conflicts', 'dictionaryColloquial', 'dictionaryStandardized', 'entities', 'entityMentions', 'lineageCategories', 'lineageEnrichments', 'organizationEdges', 'organizations', 'sourceEvidenceIndex', 'sourceIndex', 'sourcesFolder', 'sourcesIndex', 'syntheticCorpus']);
     const be = backendOf(files(A, 'taxonomy/Origin', 'alpha'));
     const s: TopicReadScope = { backend: be, ctx: a };
     await readConflictsWithVersionFor(s); await readConflictClustersWithVersionFor(s); await readAggregatedCruxesWithVersionFor(s); await readLineageCategoriesFor(s); await readLineageEnrichmentsFor(s);
-    await readOrganizationsFor(s); await readOrganizationEdgesFor(s); await readEntitiesFor(s);
-    const expected = Object.values(PACK_FIXED_PATHS).map((f) => (f.under === 'taxonomy' ? `${A}/taxonomy/Origin/${f.path}` : `${A}/${f.path}`)).sort();
+    await readOrganizationsFor(s); await readOrganizationEdgesFor(s); await readEntitiesFor(s); await readSourceEvidenceIndexFor(s); await readContainerMentionsFor(s, 'c1'); await readPackFileFor(s, 'sourceIndex'); await readPackFileFor(s, 'sourcesIndex');
+    const expected = Object.values(PACK_FIXED_PATHS).filter((f) => !f.path.includes('{prefix}') && !f.path.startsWith('dictionary/') && f.path !== 'sources').map((f) => (f.under === 'taxonomy' ? `${A}/taxonomy/Origin/${f.path}` : `${A}/${f.path}`)).sort();
     expect(be.reads.map((r) => r.p).sort()).toEqual(expected);
   });
 
@@ -206,5 +207,97 @@ describe('what a broken file leaves behind, and four guards Quality pinned (#791
     expect(await readPolicyRegistryFor({ backend: be, ctx: ctxOf('alpha', A, 'taxonomy/Origin', false) })).toBeNull();
     expect(be.readFile).not.toHaveBeenCalled();
     expect(be.readFileWithVersion).not.toHaveBeenCalled(); // the versioned read is the one a real backend would be handed `undefined` through
+  });
+});
+
+describe('the synthetic corpus and the dictionary (t/2172 PR4b-2b)', () => {
+  const CORPUS = `${A}/taxonomy/Origin/synthetic/corpus_acc.json`;
+  const camp = a.camps[0] as { prefix: string };
+  it('the corpus is read for a prefix of THIS topic only, pinned to the base branch, BOM stripped; another prefix and an absent file are null', async () => {
+    const be = backendOf({ [CORPUS.replace('corpus_acc', `corpus_${camp.prefix}`)]: '﻿{"nodes":[1]}' });
+    const s: TopicReadScope = { backend: be, ctx: a };
+    expect(await loadSyntheticCorpusFor(s, camp.prefix)).toEqual({ nodes: [1] });
+    expect(be.reads[0]?.opts).toEqual({ ref: BASE_BRANCH_REF });
+    expect(await loadSyntheticCorpusFor(s, 'zzz')).toBeNull();
+    expect(be.reads).toHaveLength(1); // a prefix that is not a camp of this topic is never read
+    expect(await loadSyntheticCorpusFor({ backend: backendOf({}), ctx: a }, camp.prefix)).toBeNull();
+  });
+  it('a corpus that exists but cannot be parsed is pack_file_unreadable', async () => {
+    const be = backendOf({ [`${A}/taxonomy/Origin/synthetic/corpus_${camp.prefix}.json`]: '{nope' });
+    await expect(loadSyntheticCorpusFor({ backend: be, ctx: a }, camp.prefix)).rejects.toMatchObject({ code: 'pack_file_unreadable' });
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0]).toMatchObject({ level: 'error' });
+  });
+  it('the dictionary is the .json term files of the two folders of THIS pack; a missing folder is empty; a README is not a term', async () => {
+    const be = backendOf({
+      [`${A}/dictionary/standardized/t1.json`]: '{"term":"one"}', [`${A}/dictionary/standardized/README.md`]: 'x',
+      [`${A}/dictionary/colloquial/c1.json`]: '{"term":"c"}', [`${B}/dictionary/standardized/other.json`]: '{"term":"beta"}',
+    });
+    expect(await loadDictionaryFor({ backend: be, ctx: a })).toEqual({ standardized: [{ term: 'one' }], colloquial: [{ term: 'c' }], lintViolations: [] });
+    expect(await loadDictionaryFor({ backend: backendOf({}), ctx: a })).toEqual({ standardized: [], colloquial: [], lintViolations: [] });
+    const enoent: TopicReadScope = { backend: { readFile: vi.fn(), listDirectory: vi.fn(async () => { throw Object.assign(new Error('x'), { code: 'ENOENT' }); }) }, ctx: a };
+    expect(await loadDictionaryFor(enoent)).toEqual({ standardized: [], colloquial: [], lintViolations: [] });
+  });
+  it('a term file that cannot be parsed, or a folder that cannot be listed, is pack_file_unreadable', async () => {
+    const badTerm = backendOf({ [`${A}/dictionary/standardized/t1.json`]: '{nope' });
+    await expect(loadDictionaryFor({ backend: badTerm, ctx: a })).rejects.toMatchObject({ code: 'pack_file_unreadable' });
+    const noList: TopicReadScope = { backend: { readFile: vi.fn(), listDirectory: vi.fn(async () => { throw Object.assign(new Error('EIO'), { code: 'EIO' }); }) }, ctx: a };
+    await expect(loadDictionaryFor(noList)).rejects.toMatchObject({ code: 'pack_file_unreadable' });
+  });
+});
+
+describe('the source-evidence index and the container mentions (t/2172 PR4b-3a)', () => {
+  const mk = (root: string, dir: string, who: string) => backendOf({
+    [`${root}/${dir}/source_evidence_index.json`]: JSON.stringify({ who }),
+    [`${root}/${dir}/entity_mentions.json`]: JSON.stringify({ containers: { c1: { who } } }),
+  });
+  it('each topic reads its own index and its own container mentions; absent is null', async () => {
+    expect(await readSourceEvidenceIndexFor({ backend: mk(A, 'taxonomy/Origin', 'alpha'), ctx: a })).toEqual({ who: 'alpha' });
+    expect(await readSourceEvidenceIndexFor({ backend: mk(B, 'taxonomy/data', 'beta'), ctx: b })).toEqual({ who: 'beta' });
+    expect(await readContainerMentionsFor({ backend: mk(B, 'taxonomy/data', 'beta'), ctx: b }, 'c1')).toEqual({ who: 'beta' });
+    expect(await readContainerMentionsFor({ backend: mk(A, 'taxonomy/Origin', 'alpha'), ctx: a }, 'nope')).toBeNull();
+    expect(await readSourceEvidenceIndexFor({ backend: backendOf({}), ctx: a })).toBeNull();
+    expect(await readContainerMentionsFor({ backend: backendOf({}), ctx: a }, 'c1')).toBeNull();
+  });
+  it('a container id is an OWN key only: constructor and __proto__ find nothing', async () => {
+    const s: TopicReadScope = { backend: mk(A, 'taxonomy/Origin', 'alpha'), ctx: a };
+    for (const id of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) expect(await readContainerMentionsFor(s, id)).toBeNull();
+  });
+  it('an index or mentions file that exists but cannot be parsed is pack_file_unreadable', async () => {
+    const bad = (name: string): TopicReadScope => ({ backend: backendOf({ [`${A}/taxonomy/Origin/${name}`]: '{nope' }), ctx: a });
+    await expect(readSourceEvidenceIndexFor(bad('source_evidence_index.json'))).rejects.toMatchObject({ code: 'pack_file_unreadable' });
+    await expect(readContainerMentionsFor(bad('entity_mentions.json'), 'c1')).rejects.toMatchObject({ code: 'pack_file_unreadable' });
+  });
+});
+
+describe('resolveSourceDocumentFor (t/2172 PR4b-3b)', () => {
+  const S = `${A}/sources`;
+  const meta = (extra: object = {}) => JSON.stringify({ source_type: 'html', ...extra });
+  it('the markdown snapshot wins over a PDF; a PDF alone is a pdf with the route URL; neither is unavailable; every read is pinned to the base branch', async () => {
+    const be = backendOf({ [`${S}/d1/snapshot.md`]: 'Title body', [`${S}/d1/raw/x.pdf`]: 'pdf', [`${S}/d2/raw/Y.PDF`]: 'pdf' });
+    const s: TopicReadScope = { backend: be, ctx: a };
+    expect(await resolveSourceDocumentFor(s, 'd1')).toEqual({ available: true, type: 'markdown', content: 'Title body' });
+    expect(await resolveSourceDocumentFor(s, 'd2')).toEqual({ available: true, type: 'pdf', path: '/api/source-documents/d2/file' });
+    expect(await resolveSourceDocumentFor(s, 'd3')).toEqual({ available: false, type: null });
+    expect(be.reads.every((r) => r.opts?.ref === BASE_BRANCH_REF)).toBe(true);
+    expect(be.reads.every((r) => r.p.startsWith(`${S}/`))).toBe(true);
+  });
+  it('a copy resolves ONE hop to the canonical document and says so', async () => {
+    const be = backendOf({ [`${S}/copy/metadata.json`]: meta({ duplicate_of: 'canon' }), [`${S}/canon/metadata.json`]: meta(), [`${S}/canon/snapshot.md`]: 'canonical text' });
+    expect(await resolveSourceDocumentFor({ backend: be, ctx: a }, 'copy')).toEqual({ available: true, type: 'markdown', content: 'canonical text', duplicateOf: { requestedId: 'copy', canonicalId: 'canon' } });
+  });
+  it('two topics with the SAME document id never share the duplicate_of memo', async () => {
+    const withMark = backendOf({ [`${S}/doc1/metadata.json`]: meta({ duplicate_of: 'canon' }), [`${S}/canon/metadata.json`]: meta(), [`${S}/canon/snapshot.md`]: 'alpha canonical' });
+    const noMark = backendOf({ [`${B}/sources/doc1/metadata.json`]: meta(), [`${B}/sources/doc1/snapshot.md`]: 'beta own text' });
+    expect((await resolveSourceDocumentFor({ backend: withMark, ctx: a }, 'doc1')).duplicateOf).toBeDefined();
+    expect(await resolveSourceDocumentFor({ backend: noMark, ctx: b }, 'doc1')).toEqual({ available: true, type: 'markdown', content: 'beta own text' }); // not alpha's mark
+  });
+  it('an unsafe id is a 400; a missing raw folder is unavailable; a raw folder that cannot be listed is pack_file_unreadable', async () => {
+    const s: TopicReadScope = { backend: backendOf({}), ctx: a };
+    for (const id of ['../x', 'a/b', '..', '.', '']) await expect(resolveSourceDocumentFor(s, id), id).rejects.toMatchObject({ statusCode: 400 });
+    const enoent: TopicReadScope = { backend: { readFile: vi.fn(async () => null), listDirectory: vi.fn(async () => { throw Object.assign(new Error('x'), { code: 'ENOENT' }); }) }, ctx: a };
+    expect(await resolveSourceDocumentFor(enoent, 'd1')).toEqual({ available: false, type: null });
+    const eio: TopicReadScope = { backend: { readFile: vi.fn(async () => null), listDirectory: vi.fn(async () => { throw Object.assign(new Error('x'), { code: 'EIO' }); }) }, ctx: a };
+    await expect(resolveSourceDocumentFor(eio, 'd1')).rejects.toMatchObject({ code: 'pack_file_unreadable' });
   });
 });

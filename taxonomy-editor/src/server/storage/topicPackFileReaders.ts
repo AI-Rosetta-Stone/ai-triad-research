@@ -15,7 +15,9 @@
 
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
+import { repairSnapshotMojibake } from '../../../../lib/sanitize/repairSnapshotMojibake.js';
 import { BASE_BRANCH_REF } from './baseBranchRef.js';
+import { followDuplicateOf } from './sourceDuplicateOf.js';
 import type { TopicReadScope } from './topicPackReaders.js';
 
 export const PACK_FILE_UNREADABLE = 'pack_file_unreadable';
@@ -30,6 +32,14 @@ export const PACK_FIXED_PATHS = Object.freeze({
   organizations: { under: 'taxonomy', path: 'organizations.json' }, // pipeline-curated; read strictly (a transient failure is not 'absent')
   organizationEdges: { under: 'taxonomy', path: 'organization_edges.json' }, // pipeline-curated; strict
   entities: { under: 'taxonomy', path: 'entities.json' }, // pipeline-curated; strict
+  sourceIndex: { under: 'taxonomy', path: 'source_index.json' }, // node id to source entries; written by Build-NodeSourceIndex
+  sourcesIndex: { under: 'taxonomy', path: 'sources-index.json' }, // the precomputed index of the pack's sources (cards, duplicate_of); the hosted site cannot reach a sources repository
+  sourceEvidenceIndex: { under: 'taxonomy', path: 'source_evidence_index.json' }, // the per-node source evidence index; pipeline-generated
+  entityMentions: { under: 'taxonomy', path: 'entity_mentions.json' }, // where each entity or container is mentioned; pipeline-generated
+  syntheticCorpus: { under: 'taxonomy', path: 'synthetic/corpus_{prefix}.json' }, // a TEMPLATE: {prefix} is a camp's node-id prefix; pipeline-generated
+  sourcesFolder: { under: 'pack', path: 'sources' }, // a FOLDER per source document: <id>/metadata.json, snapshot.md, raw/*.pdf
+  dictionaryStandardized: { under: 'pack', path: 'dictionary/standardized' }, // a FOLDER of one term file each
+  dictionaryColloquial: { under: 'pack', path: 'dictionary/colloquial' }, // a FOLDER of one term file each
 } as const);
 type PackFileKey = keyof typeof PACK_FIXED_PATHS;
 
@@ -46,9 +56,10 @@ function unreadable(scope: TopicReadScope, what: string, transient = false): Act
   });
 }
 
-function pathOf(scope: TopicReadScope, key: PackFileKey): string {
+function pathOf(scope: TopicReadScope, key: PackFileKey, prefix?: string): string {
   const f = PACK_FIXED_PATHS[key];
-  return scope.ctx.resolve(f.under === 'taxonomy' ? `${scope.ctx.taxonomyDir}/${f.path}` : f.path);
+  const rel = prefix === undefined ? f.path : f.path.replace('{prefix}', prefix);
+  return scope.ctx.resolve(f.under === 'taxonomy' ? `${scope.ctx.taxonomyDir}/${rel}` : rel);
 }
 
 /** The ONE read-and-parse: null when absent; the parsed data with the file's version (empty for a backend with no versions); a read or parse failure is recorded and thrown. */
@@ -72,6 +83,9 @@ async function readJsonAt(scope: TopicReadScope, what: string, filePath: string,
 }
 
 const readKey = (scope: TopicReadScope, key: PackFileKey, opts?: { ref?: string; optional?: boolean; strict?: boolean }): Promise<Versioned | null> => readJsonAt(scope, key, pathOf(scope, key), opts);
+
+/** One fixed-path pack file of a topic, parsed, with its version; null when absent; unreadable is `pack_file_unreadable`. For readers that cache (topicNodeSources.ts). */
+export const readPackFileFor = readKey;
 
 /** `readAllConflictFilesWithVersion` for a topic: the wrapper's `conflicts` array and the file's version; an absent file (or a wrapper with no array) is an empty list with the empty version. */
 export async function readConflictsWithVersionFor(scope: TopicReadScope): Promise<{ conflicts: unknown[]; version: string }> {
@@ -151,4 +165,86 @@ export async function readEntitiesFor(scope: TopicReadScope): Promise<unknown[] 
   if (r === null) return null;
   const entities = (r.data as { entities?: unknown } | null)?.entities;
   return Array.isArray(entities) ? entities : [];
+}
+
+/** `loadSyntheticCorpus` for a topic: `synthetic/corpus_<prefix>.json` in its taxonomy folder, for a prefix that is one of THIS topic's camps (any other is null, as fileIO answers a prefix it does not know).
+ *  Pinned to the base branch; a UTF-8 BOM is stripped; null when absent. The graph-attribute type check fileIO runs (warn only) is not repeated here. */
+export async function loadSyntheticCorpusFor(scope: TopicReadScope, prefix: string): Promise<unknown | null> {
+  if (scope.ctx.campByPrefix(prefix) === undefined) return null;
+  const filePath = pathOf(scope, 'syntheticCorpus', prefix);
+  try {
+    const raw = await scope.backend.readFile(filePath, { ref: BASE_BRANCH_REF });
+    return raw === null ? null : JSON.parse(raw.replace(/^\uFEFF/, ''));
+  } catch (err: unknown) {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'file-io', level: 'error', message: `loadSyntheticCorpus(${scope.ctx.id}): the file is present but cannot be read or parsed`, error: { name: (err as Error)?.name ?? 'Error', message: String(err), stack: (err as Error)?.stack } });
+    throw unreadable(scope, 'synthetic corpus');
+  }
+}
+
+/** One dictionary folder: every `.json` file in it, parsed, in listing order. A folder that is missing is empty; a folder that cannot be listed, or a term file that cannot be read or parsed, is an error. */
+async function termsIn(scope: TopicReadScope, key: 'dictionaryStandardized' | 'dictionaryColloquial'): Promise<unknown[]> {
+  const dir = pathOf(scope, key);
+  let names: string[];
+  try {
+    names = (await scope.backend.listDirectory?.(dir)) ?? [];
+  } catch (err: unknown) {
+    if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') return []; // no folder: no terms
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'file-io', level: 'error', message: `loadDictionary(${scope.ctx.id}): the ${key} folder cannot be listed`, error: { name: (err as Error)?.name ?? 'Error', message: String(err), stack: (err as Error)?.stack } });
+    throw unreadable(scope, 'dictionary folder');
+  }
+  const out: unknown[] = [];
+  for (const name of names.filter((n) => n.endsWith('.json'))) {
+    const r = await readJsonAt(scope, 'dictionary term', `${dir}/${name}`);
+    if (r !== null) out.push(r.data);
+  }
+  return out;
+}
+
+/** `loadDictionary` for a topic: the standardized and colloquial terms of its `dictionary/` folder (`lintViolations` is always empty, as in fileIO). */
+export async function loadDictionaryFor(scope: TopicReadScope): Promise<{ standardized: unknown[]; colloquial: unknown[]; lintViolations: unknown[] }> {
+  return { standardized: await termsIn(scope, 'dictionaryStandardized'), colloquial: await termsIn(scope, 'dictionaryColloquial'), lintViolations: [] };
+}
+
+/** The source-evidence index of a topic (`source_evidence_index.json`): null when absent. Unparsable is `pack_file_unreadable`. No cache here: a caller caches PER TOPIC. */
+export async function readSourceEvidenceIndexFor(scope: TopicReadScope): Promise<unknown | null> {
+  return (await readKey(scope, 'sourceEvidenceIndex'))?.data ?? null;
+}
+
+/** `readContainerMentions` for a topic: the mentions recorded for ONE container in the topic's `entity_mentions.json`, or null when the file or the container is absent. The id is looked up as an OWN key
+ *  only (an id such as `constructor` or `__proto__` finds nothing). */
+export async function readContainerMentionsFor(scope: TopicReadScope, containerId: string): Promise<unknown | null> {
+  const containers = ((await readKey(scope, 'entityMentions'))?.data as { containers?: Record<string, unknown> } | null | undefined)?.containers;
+  return containers && Object.prototype.hasOwnProperty.call(containers, containerId) ? (containers[containerId] ?? null) : null;
+}
+
+/** A folder's names; a folder that does not exist is empty; one that cannot be listed is `pack_file_unreadable` (recorded). */
+async function listFolder(scope: TopicReadScope, what: string, dir: string, opts?: { ref?: string }): Promise<string[]> {
+  try {
+    return (await scope.backend.listDirectory?.(dir, opts)) ?? [];
+  } catch (err: unknown) {
+    if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') return [];
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'file-io', level: 'error', message: `${what}(${scope.ctx.id}): the folder cannot be listed`, error: { name: (err as Error)?.name ?? 'Error', message: String(err), stack: (err as Error)?.stack } });
+    throw unreadable(scope, what);
+  }
+}
+
+export interface TopicSourceDocument { available: boolean; type: 'markdown' | 'pdf' | null; content?: string; path?: string; duplicateOf?: { requestedId: string; canonicalId: string } }
+
+const SAFE_DOC_ID = /^[A-Za-z0-9._-]+$/;
+
+/** `resolveSourceDocument` for a topic: the document folder under the pack's `sources/`. A copy (a `duplicate_of` mark in its metadata) resolves ONE hop to the canonical document; the markdown snapshot
+ *  (mojibake repaired, as fileIO does) wins over a raw PDF; neither is `{available:false}`. The metadata memo is namespaced per topic. An unsafe id is a 400. The PDF `path` is the route's URL, as in fileIO. */
+export async function resolveSourceDocumentFor(scope: TopicReadScope, docId: string, opts: { fileUrl?: (id: string) => string } = {}): Promise<TopicSourceDocument> {
+  if (!SAFE_DOC_ID.test(docId) || docId === '.' || docId === '..') {
+    throw Object.assign(new ActionableError({ goal: 'Validate input parameter', problem: 'Invalid document id: letters, digits, dots, hyphens and underscores only', location: 'server/storage/topicPackFileReaders.ts', nextSteps: ['Check the document id'] }), { statusCode: 400 });
+  }
+  const sources = pathOf(scope, 'sourcesFolder');
+  const canonicalId = await followDuplicateOf(docId, (id) => scope.backend.readFile(`${sources}/${id}/metadata.json`, { ref: BASE_BRANCH_REF }), scope.ctx.id);
+  if (canonicalId !== null) return { ...(await resolveSourceDocumentFor(scope, canonicalId, opts)), duplicateOf: { requestedId: docId, canonicalId } };
+  const snapshot = await scope.backend.readFile(`${sources}/${docId}/snapshot.md`, { ref: BASE_BRANCH_REF });
+  if (snapshot !== null) return { available: true, type: 'markdown', content: repairSnapshotMojibake(snapshot).text };
+  const rawDir = `${sources}/${docId}/raw`;
+  const entries = await listFolder(scope, 'source folder', rawDir, { ref: BASE_BRANCH_REF });
+  if (entries.some((e) => e.toLowerCase().endsWith('.pdf'))) return { available: true, type: 'pdf', path: (opts.fileUrl ?? ((id) => `/api/source-documents/${encodeURIComponent(id)}/file`))(docId) };
+  return { available: false, type: null };
 }
