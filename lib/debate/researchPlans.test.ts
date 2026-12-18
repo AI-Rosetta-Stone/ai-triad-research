@@ -143,4 +143,42 @@ describe('next move plan', () => {
       expect(plan(v, move(kind, { body: f })).words).toBeLessThanOrEqual(600);
     }
   });
+
+  // Quality's three pins on #7912 (p/132#476).
+  it("a plan quotes only the disagreements of its OWN type: the values plan never quotes an empirical or definitional point, and so on", () => {
+    const others: Record<string, string[]> = {
+      empirical: ['Should safety outrank speed of deployment?', 'What counts as a frontier model?'],
+      definitional: ['Does mandatory auditing slow frontier model releases?', 'Should safety outrank speed of deployment?'],
+      values: ['Does mandatory auditing slow frontier model releases?', 'What counts as a frontier model?'],
+    };
+    for (const kind of ['empirical', 'definitional', 'values'] as const) {
+      const r = plan(view(), move(kind));
+      for (const other of others[kind]) expect(r.text).not.toContain(other);
+    }
+  });
+
+  it('every quoted field is clipped to 60 words at a sentence end, with an ellipsis (the question, the disagreement, the body)', () => {
+    const sentence = (tag: string, n: number) => `${Array.from({ length: n }, (_, i) => `${tag}${i}`).join(' ')}.`;
+    const long = `${sentence('a', 30)} ${sentence('b', 40)}`; // 70 words: the cut is after the first sentence (30 words)
+    const clipped = `${sentence('a', 30)} …`;
+    const v = view({ disputes: [dispute('D1', 'empirical', long)] });
+    const oq = buildOpenQuestionPlan(v, q({ text: long }));
+    if (oq.kind !== 'brief') throw new Error('expected a plan');
+    expect(oq.text).toContain(`The question: ${clipped}`);
+    expect(oq.text).toContain(`in the debate's words: ${clipped}`);
+    expect(oq.text).not.toContain('b0');
+    const nm = plan(v, move('empirical', { body: long }));
+    expect(nm.text).toContain(`A disagreement this move bears on, in the debate's words: ${clipped}`);
+    expect(nm.text).toContain(`The synthesis suggested: ${clipped}`);
+    expect(nm.text).not.toContain('b0');
+  });
+
+  it("the definitional and values plans carry exactly the first two sentences of the search line", () => {
+    const firstTwo = 'Prefer primary sources: original studies, datasets, official statistics, court filings, the text of the law. For claims about AI systems, model cards, technical reports with reproducible evaluations, dated leaderboard snapshots (give the date) and official regulatory or legislative texts also count as primary.';
+    expect(HOW_TO_SEARCH.startsWith(firstTwo)).toBe(true);
+    for (const kind of ['definitional', 'values'] as const) {
+      const text = plan(view(), move(kind)).text;
+      expect(text).toContain(`How to search: ${firstTwo}\n\n${PROVENANCE}`);
+    }
+  });
 });
