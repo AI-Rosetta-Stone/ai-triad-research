@@ -27,19 +27,22 @@ export const PACK_FIXED_PATHS = Object.freeze({
   lineageEnrichments: { under: 'pack', path: 'calibration/core/lineage-enrichments.json' }, // written by the admin promote
   aggregatedCruxes: { under: 'taxonomy', path: 'aggregated-cruxes.json' },
   lineageCategories: { under: 'taxonomy', path: 'lineage_categories.json' }, // pipeline-generated
+  organizations: { under: 'taxonomy', path: 'organizations.json' }, // pipeline-curated; read strictly (a transient failure is not 'absent')
+  organizationEdges: { under: 'taxonomy', path: 'organization_edges.json' }, // pipeline-curated; strict
+  entities: { under: 'taxonomy', path: 'entities.json' }, // pipeline-curated; strict
 } as const);
 type PackFileKey = keyof typeof PACK_FIXED_PATHS;
 
 type Versioned = { data: unknown; version: string };
 
-function unreadable(scope: TopicReadScope, what: string): ActionableError {
+function unreadable(scope: TopicReadScope, what: string, transient = false): ActionableError {
   return new ActionableError({
     goal: `Read ${what} of topic '${scope.ctx.id}'`,
     problem: `the ${what} file of topic '${scope.ctx.id}' exists but cannot be read or parsed`,
     location: 'server/storage/topicPackFileReaders.ts',
     nextSteps: ['See the system.error record for the cause; fix or restore the file in the topic\'s pack.'],
     code: PACK_FILE_UNREADABLE,
-    httpStatus: 500,
+    httpStatus: transient ? 503 : 500, // the backend could not serve it NOW (rate limit, open circuit, no credentials): a retry later may work
   });
 }
 
@@ -49,8 +52,13 @@ function pathOf(scope: TopicReadScope, key: PackFileKey): string {
 }
 
 /** The ONE read-and-parse: null when absent; the parsed data with the file's version (empty for a backend with no versions); a read or parse failure is recorded and thrown. */
-async function readJsonAt(scope: TopicReadScope, what: string, filePath: string, opts?: { ref?: string; optional?: boolean }): Promise<Versioned | null> {
+async function readJsonAt(scope: TopicReadScope, what: string, filePath: string, opts?: { ref?: string; optional?: boolean; strict?: boolean }): Promise<Versioned | null> {
   try {
+    if (opts?.strict) {
+      // The base-branch read that tells "absent" from "the backend cannot serve it now" (a transient failure throws, like fileIO's readFileMainStrict, t/4584).
+      const content = scope.backend.readFileStrict ? await scope.backend.readFileStrict(filePath) : await scope.backend.readFile(filePath, { ref: BASE_BRANCH_REF });
+      return content === null ? null : { data: JSON.parse(content), version: '' };
+    }
     if (scope.backend.readFileWithVersion) {
       const r = await scope.backend.readFileWithVersion(filePath, opts);
       return r === null ? null : { data: JSON.parse(r.content), version: r.version };
@@ -59,11 +67,11 @@ async function readJsonAt(scope: TopicReadScope, what: string, filePath: string,
     return content === null ? null : { data: JSON.parse(content), version: '' };
   } catch (err: unknown) {
     getGlobalRecorder()?.record({ type: 'system.error', component: 'file-io', level: 'error', message: `${what}(${scope.ctx.id}): the file is present but cannot be read or parsed`, error: { name: (err as Error)?.name ?? 'Error', message: String(err), stack: (err as Error)?.stack } });
-    throw unreadable(scope, what);
+    throw unreadable(scope, what, (err as { kind?: unknown } | null)?.kind === 'transient');
   }
 }
 
-const readKey = (scope: TopicReadScope, key: PackFileKey, opts?: { ref?: string; optional?: boolean }): Promise<Versioned | null> => readJsonAt(scope, key, pathOf(scope, key), opts);
+const readKey = (scope: TopicReadScope, key: PackFileKey, opts?: { ref?: string; optional?: boolean; strict?: boolean }): Promise<Versioned | null> => readJsonAt(scope, key, pathOf(scope, key), opts);
 
 /** `readAllConflictFilesWithVersion` for a topic: the wrapper's `conflicts` array and the file's version; an absent file (or a wrapper with no array) is an empty list with the empty version. */
 export async function readConflictsWithVersionFor(scope: TopicReadScope): Promise<{ conflicts: unknown[]; version: string }> {
@@ -122,4 +130,25 @@ export async function isDataAvailableFor(scope: TopicReadScope): Promise<boolean
     getGlobalRecorder()?.record({ type: 'system.error', component: 'file-io', level: 'error', message: `isDataAvailable(${scope.ctx.id}): the taxonomy folder cannot be listed`, error: { name: (err as Error)?.name ?? 'Error', message: String(err), stack: (err as Error)?.stack } });
     throw unreadable(scope, 'taxonomy folder');
   }
+}
+
+/** `readOrganizations` for a topic: the whole organizations file, read strictly from the base branch. Null when absent. A transient backend failure is a 503 error, never "no organizations" (t/4584). */
+export async function readOrganizationsFor(scope: TopicReadScope): Promise<unknown | null> {
+  return (await readKey(scope, 'organizations', { strict: true }))?.data ?? null;
+}
+
+/** `readOrganizationEdges` for a topic: the file's `edges` array (`[]` for a file without one). Null when absent. Strict, as above. */
+export async function readOrganizationEdgesFor(scope: TopicReadScope): Promise<unknown[] | null> {
+  const r = await readKey(scope, 'organizationEdges', { strict: true });
+  if (r === null) return null;
+  const edges = (r.data as { edges?: unknown } | null)?.edges;
+  return Array.isArray(edges) ? edges : [];
+}
+
+/** `readEntities` for a topic: the `entities` array of the entity file (`[]` for a file without one). Null when absent. Strict, as above. No cache here: the caller caches PER TOPIC. */
+export async function readEntitiesFor(scope: TopicReadScope): Promise<unknown[] | null> {
+  const r = await readKey(scope, 'entities', { strict: true });
+  if (r === null) return null;
+  const entities = (r.data as { entities?: unknown } | null)?.entities;
+  return Array.isArray(entities) ? entities : [];
 }

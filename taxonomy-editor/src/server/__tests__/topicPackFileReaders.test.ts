@@ -9,7 +9,7 @@ import { BASE_BRANCH_REF } from '../storage/baseBranchRef.js';
 import type { TopicReadScope } from '../storage/topicPackReaders.js';
 import {
   readConflictsWithVersionFor, readConflictClustersWithVersionFor, readAggregatedCruxesWithVersionFor, readLineageCategoriesFor,
-  readPolicyRegistryFor, readLineageEnrichmentsFor, isDataAvailableFor, PACK_FIXED_PATHS,
+  readPolicyRegistryFor, readLineageEnrichmentsFor, isDataAvailableFor, PACK_FIXED_PATHS, readOrganizationsFor, readOrganizationEdgesFor, readEntitiesFor,
 } from '../storage/topicPackFileReaders.js';
 
 const M = BUILTIN_AI_MANIFEST as TopicManifest;
@@ -38,6 +38,9 @@ const files = (root: string, dir: string, who: string): Record<string, string> =
   [`${root}/${dir}/policy_actions.json`]: JSON.stringify({ policies: [{ who }] }),
   [`${root}/${dir}/accelerationist.json`]: '{}',
   [`${root}/${dir}/embeddings.json`]: '{}',
+  [`${root}/${dir}/organizations.json`]: JSON.stringify({ organizations: [{ who }] }),
+  [`${root}/${dir}/organization_edges.json`]: JSON.stringify({ edges: [{ who }] }),
+  [`${root}/${dir}/entities.json`]: JSON.stringify({ entities: [{ who }] }),
   [`${root}/calibration/core/lineage-enrichments.json`]: JSON.stringify({ L1: { category: 'cat', description: `desc-${who}`, url: 'https://x.example/' } }),
 });
 const sa: TopicReadScope = { backend: backendOf(files(A, 'taxonomy/Origin', 'alpha')), ctx: a };
@@ -109,10 +112,11 @@ describe('topic pack file readers (t/2172 PR4b-1)', () => {
   });
 
   it('the fixed paths are ONE exported table (a line each), and every read of a fixed file goes to exactly the path in the table', async () => {
-    expect(Object.keys(PACK_FIXED_PATHS).sort()).toEqual(['aggregatedCruxes', 'conflictClusters', 'conflicts', 'lineageCategories', 'lineageEnrichments']);
+    expect(Object.keys(PACK_FIXED_PATHS).sort()).toEqual(['aggregatedCruxes', 'conflictClusters', 'conflicts', 'entities', 'lineageCategories', 'lineageEnrichments', 'organizationEdges', 'organizations']);
     const be = backendOf(files(A, 'taxonomy/Origin', 'alpha'));
     const s: TopicReadScope = { backend: be, ctx: a };
     await readConflictsWithVersionFor(s); await readConflictClustersWithVersionFor(s); await readAggregatedCruxesWithVersionFor(s); await readLineageCategoriesFor(s); await readLineageEnrichmentsFor(s);
+    await readOrganizationsFor(s); await readOrganizationEdgesFor(s); await readEntitiesFor(s);
     const expected = Object.values(PACK_FIXED_PATHS).map((f) => (f.under === 'taxonomy' ? `${A}/taxonomy/Origin/${f.path}` : `${A}/${f.path}`)).sort();
     expect(be.reads.map((r) => r.p).sort()).toEqual(expected);
   });
@@ -124,5 +128,36 @@ describe('topic pack file readers (t/2172 PR4b-1)', () => {
     expect(await isDataAvailableFor(onlyDerived)).toBe(false);
     const thrower: TopicReadScope = { backend: { readFile: vi.fn(), listDirectory: vi.fn(async () => { throw new Error('boom'); }) }, ctx: a };
     await expect(isDataAvailableFor(thrower)).rejects.toMatchObject({ code: 'pack_file_unreadable' }); // a folder that cannot be listed is not 'no data'
+  });
+});
+
+describe('the strict registry readers (organizations, organization edges, entities)', () => {
+  it('read their own topic files through readFileStrict, in the file shape, and answer null when absent', async () => {
+    const strict = vi.fn(async (p: string) => (p in files(A, 'taxonomy/Origin', 'alpha') ? files(A, 'taxonomy/Origin', 'alpha')[p] as string : null));
+    const s: TopicReadScope = { backend: { readFile: vi.fn(async () => { throw new Error('the lenient read must not be used'); }), readFileStrict: strict }, ctx: a };
+    expect(await readOrganizationsFor(s)).toEqual({ organizations: [{ who: 'alpha' }] });
+    expect(await readOrganizationEdgesFor(s)).toEqual([{ who: 'alpha' }]);
+    expect(await readEntitiesFor(s)).toEqual([{ who: 'alpha' }]);
+    expect(strict.mock.calls.every((c) => (c[0] as string).startsWith(`${A}/taxonomy/Origin/`))).toBe(true);
+    const none: TopicReadScope = { backend: { readFile: vi.fn(), readFileStrict: async () => null }, ctx: a };
+    expect(await readOrganizationsFor(none)).toBeNull();
+    expect(await readOrganizationEdgesFor(none)).toBeNull();
+    expect(await readEntitiesFor(none)).toBeNull();
+  });
+  it('a backend with no readFileStrict is read from the base branch; a file without the array is an empty list', async () => {
+    const readFile = vi.fn(async () => '{}');
+    const s: TopicReadScope = { backend: { readFile }, ctx: a };
+    expect(await readOrganizationEdgesFor(s)).toEqual([]);
+    expect(await readEntitiesFor(s)).toEqual([]);
+    expect(readFile).toHaveBeenCalledWith(expect.stringContaining('organization_edges.json'), { ref: BASE_BRANCH_REF });
+  });
+  it('a transient backend failure is a 503 pack_file_unreadable (never "no organizations"); a parse failure is a 500', async () => {
+    const transient = { kind: 'transient', reason: 'rate_limited' };
+    const t: TopicReadScope = { backend: { readFile: vi.fn(), readFileStrict: async () => { throw transient; } }, ctx: a };
+    for (const read of [readOrganizationsFor, readOrganizationEdgesFor, readEntitiesFor]) {
+      await expect(read(t)).rejects.toMatchObject({ code: 'pack_file_unreadable', httpStatus: 503 });
+    }
+    const bad: TopicReadScope = { backend: { readFile: vi.fn(), readFileStrict: async () => '{nope' }, ctx: a };
+    await expect(readEntitiesFor(bad)).rejects.toMatchObject({ code: 'pack_file_unreadable', httpStatus: 500 });
   });
 });

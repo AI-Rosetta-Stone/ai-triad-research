@@ -16,7 +16,7 @@ import type { TopicContext } from '../../../../lib/topic/context.js';
 import type { StorageBackend } from './storageBackend.js';
 
 export interface TopicReadScope {
-  readonly backend: Pick<StorageBackend, 'readFile'> & Partial<Pick<StorageBackend, 'readFileWithVersion' | 'fileExists' | 'listDirectory'>>;
+  readonly backend: Pick<StorageBackend, 'readFile'> & Partial<Pick<StorageBackend, 'readFileWithVersion' | 'fileExists' | 'listDirectory' | 'readFileStrict'>>;
   readonly ctx: TopicContext;
 }
 
