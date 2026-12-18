@@ -245,6 +245,46 @@ describe('CITE: second-round pins from the gate (t/2277)', () => {
   });
 });
 
+describe('CITE: seam pins from the #7893 review (Quality p/375#159)', () => {
+  // The plan JSON reaches the cite prompt as its planned-moves block (extractCitePlanContext): VALID_PLAN's move and the plan target.
+  const PLANNED = `Planned moves: ASSERT → safetyist\nTarget nodes: ${NODE}`;
+
+  it('the cite prompt carries the plan JSON (prompt path)', async () => {
+    const gen = genWith([GOOD]);
+    await runTurnPipeline(makeInput(), gen);
+    expect(String(callsFor(gen, ' cite')[0][0])).toContain(PLANNED);
+  });
+
+  it('the cite envelope carries the plan JSON (envelope path)', async () => {
+    const gen = genWith([GOOD]);
+    const seen: string[] = [];
+    const envGen = vi.fn(async (req: { envelope: Record<string, unknown>; model: string; options: unknown }, label: string) => {
+      if (label.endsWith(' cite')) seen.push(Object.values(req.envelope).filter((v) => typeof v === 'string').join('\n'));
+      const text = await (gen as unknown as (...a: unknown[]) => Promise<string>)('', req.model, req.options, label);
+      return { text, usage: undefined };
+    }) as unknown as EnvelopeGenerateFn;
+    await runTurnPipeline(makeInput(), gen, undefined, envGen);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toContain(PLANNED);
+  });
+
+  it('a cite that omits a plan target gets the target-nodes warning on its diagnostic, which alone does not retry', async () => {
+    const gen = genWith([cite([ref(NODE2, STRONG2)])]); // the plan targets NODE; this cite names only NODE2
+    const r = await runTurnPipeline(makeInput(), gen);
+    const warning = `Planned target_nodes missing from taxonomy_refs: ${NODE}. The plan committed to engaging these nodes.`;
+    expect(diags(r, 'cite')[0].stage_validation).toEqual({ pass: true, hints: [warning] });
+    expect(callsFor(gen, ' cite')).toHaveLength(1);
+  });
+
+  it('with an error as well, the retry carries only the error, not the target-nodes warning', async () => {
+    const gen = genWith([cite([ref('zz-unknown-9', STRONG)]), GOOD]);
+    await runTurnPipeline(makeInput(), gen);
+    const retryPrompt = String(callsFor(gen, ' cite')[1][0]);
+    expect(retryPrompt.endsWith(SUFFIX([HINT]))).toBe(true);
+    expect(retryPrompt).not.toContain('Planned target_nodes missing');
+  });
+});
+
 describe('CITE: the cite_quality event (t/2277 pins)', () => {
   it('counts refs, novel refs (not in priorRefs), filler refs, and the weak refs strengthened', async () => {
     const gen = genWith([cite([ref(NODE, STRONG), ref(NODE2, 'short')])], cite([ref(NODE2, 'relevant')]));
