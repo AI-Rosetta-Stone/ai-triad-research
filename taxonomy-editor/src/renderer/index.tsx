@@ -9,6 +9,7 @@ import '@fontsource/source-serif-4/600.css';
 import '@fontsource-variable/jetbrains-mono';
 import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
 import { TopicProvider } from './topic/TopicProvider';
+import { bindDocumentTopic } from './topic/documentTopic';
 import { App } from './App';
 import { PublicPovView } from './components/PublicPovView';
 import { PublicOpEdView } from './components/PublicOpEdView';
@@ -43,6 +44,10 @@ installVitePreloadRecovery();
 const PUBLIC_VIEWS = { pov: <PublicPovView />, opedIndex: <PublicOpEdIndexView />, oped: <PublicOpEdView />, inquiry: <PublicInquiryView />, communityDraft: <CommunityDraftView /> } as const; // t/2177 S2-4: publicViewOf (routing/publicView.ts) is tested
 const kind = publicViewOf(pagePath());
 const publicView = kind ? PUBLIC_VIEWS[kind] : null;
+
+// t/1970 S2a (TL p/471#283): this document serves ONE topic for its whole life, so it is bound here, once, before the first render and so before any store
+// action runs. Store actions and other non-React code read it with documentTopic(); components keep useTopic(). The provider below gets the SAME object.
+bindDocumentTopic(BUILTIN_AI_CONTEXT);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
