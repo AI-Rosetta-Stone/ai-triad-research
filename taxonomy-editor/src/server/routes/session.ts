@@ -20,7 +20,7 @@ import type { ServerCtx } from './context.js';
 import { json, error, getClientIp, query } from '../httpKit.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { log } from '../logger.js';
-import { deriveStorageUserId, getStorageUserId, getStableId, isAuthDisabledMode } from '../security/userContext.js';
+import { getCurrentUserId, deriveStorageUserId, getStorageUserId, getStableId, isAuthDisabledMode } from '../security/userContext.js';
 import { isSafeId } from '../storage/fileIO.js';
 import { getQuotaLimits } from '../security/quotas.js';
 import { resolveReadOnlyFlag } from '../readOnlyGuard.js';
@@ -115,6 +115,11 @@ function engagementAccess(callerId: string, user: string | undefined, session: s
 function ownStableIdField(isAnon: boolean): { stableId?: string } {
   const stableId = isAnon ? undefined : getStableId();
   return stableId ? { stableId } : {};
+}
+
+/** A node id the /api/focus-node route accepts: a string of at most 128 characters in the safe-id pattern. */
+export function isFocusNodeId(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= 128 && isSafeId(value);
 }
 
 export function registerSessionRoutes(r: Router, ctx: ServerCtx): void {
@@ -341,16 +346,21 @@ export function registerSessionRoutes(r: Router, ctx: ServerCtx): void {
 
   // ── Focus node (inter-app communication) ──
 
-  const focusNode: Parameters<typeof post>[1] = (_req, res, body) => {
+  post('/focus-node', (_req, res, body) => {
     const { nodeId } = body as { nodeId: string };
     // Broadcast to connected WebSocket clients
     broadcastEvent('focus-node', { nodeId });
     json(res, { ok: true });
-  };
-  post('/focus-node', focusNode);
-  // t/2618: the web bridge POSTs /api/focus-node; the bare path stays for the desktop and external callers.
-  // Not added to the anonymous-safe list: the /api form needs a signed-in caller.
-  post('/api/focus-node', focusNode);
+  });
+  // t/2618: the web bridge POSTs /api/focus-node. Unlike the desktop's bare path (a broadcast to the topic's sockets), this
+  // goes only to the CALLER's own sockets, so one user's click never moves another user's client (Security p/93#559). Not in
+  // the anonymous-safe list: the /api form needs a signed-in caller.
+  post('/api/focus-node', (_req, res, body) => {
+    const nodeId = (body as { nodeId?: unknown } | null)?.nodeId;
+    if (!isFocusNodeId(nodeId)) { error(res, 'nodeId must be a safe id of at most 128 characters', 400); return; }
+    ctx.emitToUser(getCurrentUserId(), 'focus-node', { nodeId });
+    json(res, { ok: true });
+  });
 
   // ── Trace channel (observability) ──
   //
