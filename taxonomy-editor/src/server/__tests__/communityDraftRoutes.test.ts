@@ -14,7 +14,7 @@ import os from 'os';
 import path from 'path';
 import type { IncomingMessage, ServerResponse } from 'http';
 
-const h = vi.hoisted(() => ({ files: new Map<string, string>(), logs: [] as unknown[], taxonomyEmpty: false, taxonomyThrows: [] as string[] }));
+const h = vi.hoisted(() => ({ files: new Map<string, string>(), logs: [] as unknown[], taxonomyEmpty: false, taxonomyThrows: [] as string[], reads: [] as string[] }));
 const norm = (p: string): string => p.replace(/\\/g, '/');
 
 vi.mock('../logger.js', async (orig) => {
@@ -32,7 +32,7 @@ vi.mock('../storage/fileIO.js', async (orig) => {
     accelerationist: { nodes: [{ id: 'acc-beliefs-004', label: 'Regulatory process' }] },
     skeptic: { nodes: [{ id: 'skp-beliefs-029', label: 'Precaution under uncertainty' }] },
     safetyist: { nodes: [] }, situations: { nodes: [] },
-    utilities: { nodes: [{ id: 'utl-beliefs-001', label: 'Build capacity' }] }, regulators: { nodes: [] },
+    utilities: { nodes: [{ id: 'utl-beliefs-001', label: 'Build capacity' }, { id: 'cc-beliefs-001', label: 'Cross' }, { id: 'zzz-beliefs-001', label: 'Stray' }] }, regulators: { nodes: [] },
   };
   const backend = {
     readFile: async (p: string) => h.files.get(norm(p)) ?? null,
@@ -48,6 +48,7 @@ vi.mock('../storage/fileIO.js', async (orig) => {
     ...real,
     getUserContentBackend: () => backend,
     readTaxonomyFile: async (f: string) => {
+      h.reads.push(f);
       if (h.taxonomyThrows.includes(f)) throw new Error(`cannot read ${f}`);
       return h.taxonomyEmpty ? { nodes: [] } : (TAXONOMY[f] ?? { nodes: [] });
     },
@@ -64,7 +65,7 @@ vi.mock('../community/submitterPseudonym.js', async (orig) => ({
 import { createRouter, type Handler } from '../httpKit.js';
 import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 import { nonAiTopicContext } from './nonAiTopicContext.js';
-import { registerCommunityDraftRoutes, _resetDraftNodeMapForTest, DRAFT_BODY_MAX_BYTES, DRAFT_POSTS_PER_IP_PER_MINUTE, DRAFT_REVIEW_LINK_PREFIX } from '../routes/communityDraft.js';
+import { registerCommunityDraftRoutes, _resetDraftNodeMapForTest, loadNodesById, DRAFT_BODY_MAX_BYTES, DRAFT_POSTS_PER_IP_PER_MINUTE, DRAFT_REVIEW_LINK_PREFIX } from '../routes/communityDraft.js';
 import { isDraftId, getDraftStore, startDraftSweeper, DRAFT_GLOBAL_PENDING_CAP, DRAFT_PER_CLIENT_CAP, DRAFT_TTL_MS } from '../community/draftStore.js';
 import { runWithUser } from '../security/userContext.js';
 import { getConfig } from '../runtimeConfig.js';
@@ -148,7 +149,7 @@ async function createOk(ip = nextIp()): Promise<string> {
 }
 
 const savedCommunity = { ...getConfig().community };
-beforeEach(() => { h.files.clear(); h.logs.length = 0; h.taxonomyEmpty = false; h.taxonomyThrows = []; _resetDraftNodeMapForTest(); });
+beforeEach(() => { h.files.clear(); h.logs.length = 0; h.taxonomyEmpty = false; h.taxonomyThrows = []; h.reads.length = 0; _resetDraftNodeMapForTest(); });
 afterEach(() => { Object.assign(getConfig().community, savedCommunity); vi.useRealTimers(); });
 
 describe('t/184: POST /api/community/submit/draft (anonymous create)', () => {
@@ -467,5 +468,43 @@ describe('t/1969 S4: the node map comes from the topic context and is cached per
     expect(await createOther(payloadJson())).toBe(400);
     _resetDraftNodeMapForTest();
     expect((await create(payloadJson())).status).toBe(200);
+  });
+});
+
+describe('t/1969 S4: the node map camps, the cache key and the TTL (Quality p/17#391)', () => {
+  it('a node gets the camp of its declared prefix, cc stays a reserved camp, an undeclared prefix and a situation get none', async () => {
+    const map = await loadNodesById(nonAiTopicContext());
+    expect(map.get('utl-beliefs-001')).toEqual({ label: 'Build capacity', camp: 'utl' });
+    expect(map.get('cc-beliefs-001')).toEqual({ label: 'Cross', camp: 'cc' });
+    expect(map.get('zzz-beliefs-001')).toEqual({ label: 'Stray' });
+    const ai = await loadNodesById(BUILTIN_AI_CONTEXT);
+    expect(ai.get('acc-beliefs-004')).toEqual({ label: 'Regulatory process', camp: 'acc' });
+    expect(ai.has('utl-beliefs-001')).toBe(false);
+  });
+
+  it('the cache is keyed by topic id: the same topic is read once, another topic is read on its own', async () => {
+    const energy = nonAiTopicContext();
+    await loadNodesById(energy);
+    const first = h.reads.length;
+    expect(first).toBe(energy.camps.length + 1); // the camp files plus situations
+    await loadNodesById(energy);
+    expect(h.reads.length).toBe(first); // a hit
+    await loadNodesById(BUILTIN_AI_CONTEXT);
+    expect(h.reads.length).toBeGreaterThan(first); // another topic is not served the first topic map
+  });
+
+  it('the cache lives 60 seconds: a hit just inside, a re-read at the limit', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const energy = nonAiTopicContext();
+      await loadNodesById(energy);
+      const first = h.reads.length;
+      vi.setSystemTime(Date.now() + 59_999);
+      await loadNodesById(energy);
+      expect(h.reads.length).toBe(first);
+      vi.setSystemTime(Date.now() + 1);
+      await loadNodesById(energy);
+      expect(h.reads.length).toBe(first * 2);
+    } finally { vi.useRealTimers(); }
   });
 });

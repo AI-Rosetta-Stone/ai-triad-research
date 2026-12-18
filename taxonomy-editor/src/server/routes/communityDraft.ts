@@ -56,7 +56,7 @@ export function _resetDraftNodeMapForTest(): void { nodeMapCache.clear(); }
 
 /** Taxonomy node id → canonical label and camp, from the topic's camp files plus situations (no camp). Cached for a minute so an
  *  anonymous flood doesn't re-read the large files per request. A file that can't be read is skipped with a WARN. */
-async function loadNodesById(topic: TopicContext): Promise<ReadonlyMap<string, CanonicalNodeRef>> {
+export async function loadNodesById(topic: TopicContext): Promise<ReadonlyMap<string, CanonicalNodeRef>> {
   const now = Date.now();
   const hit = nodeMapCache.get(topic.id);
   if (hit && now - hit.at < NODE_MAP_TTL_MS) return hit.map;
