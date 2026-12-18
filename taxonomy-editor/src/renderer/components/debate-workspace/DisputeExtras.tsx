@@ -14,21 +14,21 @@ export const MAP_DERIVED_NOTE = 'Worked out from which arguments attack which; n
 export function DisputeExtras({ d, whyInPill }: { d: DisputeCardView; whyInPill: boolean }) {
   const lines: [string, string][] = [];
   if (d.why && !whyInPill) lines.push(['Why', strongerLine(d.why)]);
-  if (d.rationale) lines.push(['Rationale', d.rationale]);
   if (d.whatWouldChange) lines.push(['What would change it', d.whatWouldChange]);
   const note = d.derivedFrom === 'argument_map' ? <p className="syn-dispute-note">{MAP_DERIVED_NOTE}</p> : null;
-  if (lines.length === 0) return note;
+  if (lines.length === 0 && !d.rationale) return note;
   return (
     <>
       {note}
-      <dl className="syn-dispute-extras">
+      {d.rationale && <p className="syn-dispute-rationale">{d.rationale}</p>}
+      {lines.length > 0 && <dl className="syn-dispute-extras">
         {lines.map(([k, v]) => (
           <div key={k} className="syn-dispute-extra">
             <dt>{k}</dt>
             <dd>{v}</dd>
           </div>
         ))}
-      </dl>
+      </dl>}
     </>
   );
 }

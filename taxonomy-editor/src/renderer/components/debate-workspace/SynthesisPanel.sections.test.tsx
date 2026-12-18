@@ -91,16 +91,22 @@ describe('CSS contracts (t/1154, Design p/14#242)', () => {
 describe('dispute rows on a phone (t/1154, Design p/14#244)', () => {
   const expanded = () => [...document.querySelectorAll('.syn-dispute-toggle')].map(b => b.getAttribute('aria-expanded'));
   const phone = (matches: boolean) => vi.stubGlobal('matchMedia', (q: string) => ({ matches: matches && q.includes('480px'), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
-  it('starts every row collapsed under 480px', () => {
+  const disputes = (n: number) => synthesis({ areas_of_disagreement: Array.from({ length: n }, (_, i) => ({ point: `Q${i}?`, positions: [] })), preferences: [] });
+  it('opens the first dispute when there are at most two, at any width (t/2597)', () => {
+    phone(false);
+    mount(disputes(2));
+    expect(expanded()).toEqual(['true', 'false']);
+    vi.unstubAllGlobals();
+    document.body.innerHTML = '';
     phone(true);
-    mount(synthesis({ areas_of_disagreement: [{ point: 'A?', positions: [] }, { point: 'B?', positions: [] }], preferences: [] }));
-    expect(expanded()).toEqual(['false', 'false']);
+    mount(disputes(1));
+    expect(expanded()).toEqual(['true']);
     vi.unstubAllGlobals();
   });
-  it('starts the first row open at wider widths', () => {
+  it('starts every card closed when there are three or more disputes (t/2597)', () => {
     phone(false);
-    mount(synthesis({ areas_of_disagreement: [{ point: 'A?', positions: [] }, { point: 'B?', positions: [] }], preferences: [] }));
-    expect(expanded()).toEqual(['true', 'false']);
+    mount(disputes(3));
+    expect(expanded()).toEqual(['false', 'false', 'false']);
     vi.unstubAllGlobals();
   });
 });

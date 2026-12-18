@@ -22,7 +22,7 @@ import { usePreferencesStore } from '../../store/preferencesStore';
 import { revealInTranscript } from './revealInTranscript';
 import { PERSPECTIVE_ORDER, type PerspectiveCamp } from '@lib/electron-shared/perspectiveProfiles';
 import { PerspectiveChip } from './PerspectiveCard';
-import { DisputeSentence, SettleRowsContext } from './DisputeSentence';
+import { DisputeKindLine, SettleRowsContext } from './DisputeSentence';
 import { WhyContext, WhyTab } from './WhyTab';
 import { useWhyGrounding, type WhyState } from './whyGrounding';
 import { strongerLine } from './disputeReasonText';
@@ -238,16 +238,15 @@ function DisputeRow({ d, open, onToggle }: { d: DisputeCardView; open: boolean; 
           <span className="syn-dispute-caret" aria-hidden="true">{shown ? '▾' : '▸'}</span>
           <span className="syn-dispute-n">{d.n}</span>
         </button>
-        <DisputeSentence n={d.n} />
         <span className="syn-dispute-text"><Hl k={`${d.n}.point`} text={d.point} /></span>
+        <DisputeKindLine n={d.n} />
         <DisputeHeaderChips d={d} chipInHeader={chipInHeader} />
       </h4>
-      <DisputeLinkChips n={d.n} />
       <div id={bodyId} className="syn-dispute-body" hidden={!shown}>
         {d.positions.length > 0 && (
           <div className="syn-positions">
             {d.positions.map((p, i) => (
-              <div key={i} className="syn-position">
+              <div key={i} className={`syn-position ${campClass(p.camp.id)}`}>
                 {i === winner
                   ? <><span className={`syn-camp-chip syn-stronger-pill ${campClass(p.camp.id)}`}>{p.camp.label} · Stronger</span>{d.why && <p className="syn-stronger-reason"><Hl k={`${d.n}.why`} text={strongerLine(d.why)} /></p>}</>
                   : <CampChip camp={p.camp} />}
@@ -258,9 +257,34 @@ function DisputeRow({ d, open, onToggle }: { d: DisputeCardView; open: boolean; 
             ))}
           </div>
         )}
-        <DisputeExtras d={d} whyInPill={winner >= 0} />
+        <DisputeTier3 d={d} whyInPill={winner >= 0} />
       </div>
     </article>
+  );
+}
+
+/** t/2597 (§5): the label of the third tier follows the status pill: `Why it is unresolved`, `Why {camp} made the stronger case`, or `Rationale`. */
+export function tier3Label(v: DisputeCardView['verdict']): string {
+  if (v.kind === 'camp' && v.camp) return `Why ${v.camp.label} made the stronger case`;
+  return v.kind === 'unresolved' ? 'Why it is unresolved' : 'Rationale';
+}
+
+/** t/2597: tier 3 of the dispute card: one disclosure under the positions that opens the rationale in place, with the Crux and open-question chips beside it. A card with nothing to
+ *  disclose has only the chips. A find opens it, so a counted match is on screen. */
+function DisputeTier3({ d, whyInPill }: { d: DisputeCardView; whyInPill: boolean }) {
+  const [open, setOpen] = useState(false);
+  const bodyId = useId();
+  const findOpen = useFindOpen();
+  const hasMore = !!(d.rationale || d.whatWouldChange || (d.why && !whyInPill) || d.derivedFrom === 'argument_map');
+  const shown = open || findOpen;
+  return (
+    <>
+      <div className="syn-dispute-tier3">
+        {hasMore && <button type="button" className="syn-tier3-toggle" aria-expanded={shown} aria-controls={bodyId} onClick={() => setOpen(o => !o)}>{tier3Label(d.verdict)}</button>}
+        <DisputeLinkChips n={d.n} />
+      </div>
+      {hasMore && <div id={bodyId} className="syn-tier3-body" hidden={!shown}><DisputeExtras d={d} whyInPill={whyInPill} /></div>}
+    </>
   );
 }
 
@@ -794,7 +818,7 @@ export interface SynthesisPanelViewProps {
 /** t/1154: the panel's own state: the tab shown, the open dispute rows, and the jumps (skip links, D# links, find). */
 function useSynthesisPanelState(view: SynthesisView, find: PanelFind | null, rootRef: React.RefObject<HTMLDivElement | null>) {
   // Which dispute rows are open (the first, to start).
-  const [openDisputes, setOpenDisputes] = useState<Set<string>>(() => new Set(isPhone() ? [] : view.disputes.slice(0, 1).map(d => d.n)));
+  const [openDisputes, setOpenDisputes] = useState<Set<string>>(() => new Set(view.disputes.length <= 2 ? view.disputes.slice(0, 1).map(d => d.n) : []));
   // t/2595: which Report sections are open (a find opens them all, so every counted match has an element on the page).
   const [openSections, setOpenSections] = useState<Set<ReportSectionKey>>(() => defaultOpenSections(typeof window !== 'undefined' && window.matchMedia?.('(max-width: 639px)').matches === true));
   const findActive = !!find?.query;

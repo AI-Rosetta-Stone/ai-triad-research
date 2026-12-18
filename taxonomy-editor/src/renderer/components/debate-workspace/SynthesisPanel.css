@@ -205,7 +205,7 @@
 .syn-dispute-caret { color: var(--text-secondary); }
 .syn-dispute-text { min-width: 0; grid-column: 2; cursor: text; }
 /* t/1806 (Design docs/ux/debate-dispute-card-round2.md §1, §2): the D line is a sentence in BDI terms with the question under it; the winning camp's badge is plain, with its reason line below it, always visible. */
-.syn-dispute-sentence { grid-column: 2; min-width: 0; font-size: var(--text-sm); font-weight: 400; }
+.syn-dispute-kind { grid-column: 2; min-width: 0; font-size: var(--text-xs); font-weight: 400; color: var(--text-muted, var(--text-secondary)); }
 .syn-stronger-pill { background: var(--syn-bg); font-weight: 600; }
 .syn-stronger-pill.syn-camp-acc { --syn-bg: var(--color-acc-bg); }
 .syn-stronger-pill.syn-camp-saf { --syn-bg: var(--color-saf-bg); }
@@ -319,3 +319,12 @@
 .syn-tally .syn-legend { margin: 0 !important; padding: 0; }
 @media (max-width: 639px) { .syn-glance-crux { grid-template-columns: 1fr; gap: var(--sp-1); } .syn-glance-more { min-height: 44px; } }
 .syn-glance-crux-body { display: flex; flex-direction: column; min-width: 0; }
+
+/* t/2597 (docs/ux/debate-report-calmer.md §5): tier 2 positions with a 4px rule in the camp colour; tier 3 the rationale disclosure beside the Crux and question chips. */
+.syn-position { border-left: 4px solid var(--syn-camp, var(--border-color)); padding-left: var(--sp-3); }
+.syn-dispute-tier3 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); margin-top: var(--sp-2); }
+.syn-dispute-tier3 .syn-dispute-links { margin: 0; }
+.syn-tier3-toggle { background: none; border: 0; padding: 0; min-height: 44px; font: inherit; font-size: var(--text-sm); color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; text-align: left; }
+.syn-tier3-toggle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.syn-tier3-body[hidden] { display: none; }
+@media (max-width: 639px) { .syn-dispute-q { grid-template-columns: auto 1fr; } .syn-link-chip { min-height: 44px; } }
