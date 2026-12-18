@@ -135,6 +135,37 @@ describe('a second switch during a running transition (TL review of #7837)', () 
     } finally { process.off('unhandledRejection', unhandled); }
   });
 
+  it('a transition aborted because the document went hidden rejects ready and updateCallbackDone with InvalidStateError: no unhandled rejection, and the view still changes (t/2606)', async () => {
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      const err = () => new DOMException('Transition was aborted because of invalid state. Document hidden', 'InvalidStateError');
+      let endIt: () => void = () => {};
+      doc.startViewTransition = vi.fn((cb: () => void) => {
+        cb();
+        return { finished: new Promise<void>(r => { endIt = r; }), ready: Promise.reject(err()), updateCallbackDone: Promise.reject(err()) } as { finished: Promise<unknown> };
+      });
+      const apply = vi.fn();
+      runViewTransition('report', 'brief', apply);
+      await new Promise(r => setTimeout(r, 20));
+      expect(apply).toHaveBeenCalledTimes(1);
+      expect(unhandled).not.toHaveBeenCalled();
+      endIt();
+      await new Promise(r => setTimeout(r, 0));
+    } finally { process.off('unhandledRejection', unhandled); }
+  });
+
+  it('a hidden document gets the switch without a transition at all (t/2606)', () => {
+    installApi();
+    const vis = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    const apply = vi.fn();
+    runViewTransition('report', 'brief', apply);
+    expect(apply).toHaveBeenCalledTimes(1);
+    expect(doc.startViewTransition).not.toHaveBeenCalled();
+    expect(document.documentElement.hasAttribute('data-debate-vt')).toBe(false);
+    vis.mockRestore();
+  });
+
   it('the next switch after that one animates again (the state was cleared)', async () => {
     let finishedResolve: () => void = () => {};
     doc.startViewTransition = vi.fn((cb: () => void) => { cb(); return { finished: new Promise<void>(r => { finishedResolve = r; }) }; });

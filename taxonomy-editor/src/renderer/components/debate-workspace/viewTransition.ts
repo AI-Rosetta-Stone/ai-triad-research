@@ -10,7 +10,7 @@ import { flushSync } from 'react-dom';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { DEBATE_VIEWS, type DebateView } from './debateViews';
 
-interface ViewTransitionLike { finished: Promise<unknown>; ready?: Promise<unknown>; skipTransition?: () => void }
+interface ViewTransitionLike { finished: Promise<unknown>; ready?: Promise<unknown>; updateCallbackDone?: Promise<unknown>; skipTransition?: () => void }
 type StartViewTransition = (update: () => void) => ViewTransitionLike;
 
 let running = false;
@@ -25,6 +25,22 @@ export function viewDirection(from: DebateView, to: DebateView): 1 | -1 {
   return DEBATE_VIEWS.indexOf(to) >= DEBATE_VIEWS.indexOf(from) ? 1 : -1;
 }
 
+/** t/2606: a hidden document (a minimised or backgrounded window) aborts a view transition with an InvalidStateError, so the switch is made without one. */
+function documentHidden(): boolean {
+  return typeof document !== 'undefined' && document.visibilityState === 'hidden';
+}
+
+/** A skip (a second switch during this one) or an abort (the document was hidden) rejects `ready` and `updateCallbackDone`; nothing else handles them, so an expected abort is not an error (t/2606). */
+function expectAbort(t: ViewTransitionLike): void {
+  void t.ready?.catch(() => { /* aborted or skipped: silent by design */ });
+  void t.updateCallbackDone?.catch(() => { /* the same abort rejects this one too: silent by design */ });
+}
+
+/** Whether a transition may run now: motion is allowed and the document is showing. */
+function canAnimate(): boolean {
+  return !prefersReducedMotion() && !documentHidden();
+}
+
 function prefersReducedMotion(): boolean {
   return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
@@ -36,7 +52,7 @@ function prefersReducedMotion(): boolean {
 export function runViewTransition(from: DebateView, to: DebateView, apply: () => void): void {
   const start = typeof document !== 'undefined' ? (document as unknown as { startViewTransition?: StartViewTransition }).startViewTransition : undefined;
   const mine = ++generation;
-  if (from === to || !start || running || prefersReducedMotion()) {
+  if (from === to || !start || running || !canAnimate()) {
     apply();
     if (running) current?.skipTransition?.(); // a switch during a running transition ends it; its own callback is stale and will not apply
     return;
@@ -50,8 +66,7 @@ export function runViewTransition(from: DebateView, to: DebateView, apply: () =>
     const t = start.call(document, () => { if (mine === generation) flushSync(apply); });
     current = t;
     void t.finished.then(done, done);
-    // skipTransition() (a second switch during this one) rejects `ready` with an AbortError, which nothing else handles; it is expected, not an error.
-    void t.ready?.catch(() => { /* skipped by a later switch: silent by design */ });
+    expectAbort(t);
   } catch (err) {
     getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-view-transition', level: 'warn', message: 'View transition failed; switching the view without it', error: { name: (err as Error)?.name ?? 'Error', message: String(err), stack: (err as Error)?.stack } });
     done();
