@@ -341,12 +341,16 @@ export function registerSessionRoutes(r: Router, ctx: ServerCtx): void {
 
   // ── Focus node (inter-app communication) ──
 
-  post('/focus-node', (_req, res, body) => {
+  const focusNode: Parameters<typeof post>[1] = (_req, res, body) => {
     const { nodeId } = body as { nodeId: string };
     // Broadcast to connected WebSocket clients
     broadcastEvent('focus-node', { nodeId });
     json(res, { ok: true });
-  });
+  };
+  post('/focus-node', focusNode);
+  // t/2618: the web bridge POSTs /api/focus-node; the bare path stays for the desktop and external callers.
+  // Not added to the anonymous-safe list: the /api form needs a signed-in caller.
+  post('/api/focus-node', focusNode);
 
   // ── Trace channel (observability) ──
   //
