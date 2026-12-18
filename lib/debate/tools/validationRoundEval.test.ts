@@ -82,4 +82,42 @@ describe('run', () => {
   it('refuses a missing --dir with an actionable error', () => {
     expect(() => run([])).toThrow(/--dir is missing/);
   });
+
+  // The numbers the t/2576 ruling asks about: turns that start to error at the real round, and turns whose error clears.
+  it('counts a turn that is clean at round 3 but errors at its real round (newErrorTurns), and the other way (errorTurnsCleared)', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'val-flip-'));
+    try {
+      // Round 6, abstract claims: a warning at round 3, an error at round 6. Round 1, no claims: an error at round 3, nothing at round 1.
+      const abstract6 = entry({ id: 'a' }, { round: 6, my_claims: [{ claim: 'something general happens' }] });
+      const empty1 = entry({ id: 'b' }, { round: 1, my_claims: [] });
+      fs.writeFileSync(path.join(dir, 'a.json'), JSON.stringify({ transcript: [abstract6, empty1] }));
+      const rows = JSON.parse(run(['--dir', dir])).rows as Array<{ round: number; newErrorTurns: number; errorTurnsCleared: number; atRound3: { errorTurns: number }; atRealRound: { errorTurns: number } }>;
+      const at = (round: number) => rows.find(r => r.round === round)!;
+      expect(at(6)).toMatchObject({ newErrorTurns: 1, errorTurnsCleared: 0 });
+      expect(at(6).atRound3.errorTurns).toBe(0);
+      expect(at(6).atRealRound.errorTurns).toBe(1);
+      expect(at(1)).toMatchObject({ newErrorTurns: 0, errorTurnsCleared: 1 });
+      expect(at(1).atRound3.errorTurns).toBe(1);
+      expect(at(1).atRealRound.errorTurns).toBe(0);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('lists the rounds in order whatever order the debates have them, and judges a turn against the earlier STATEMENTS only (a fact-check between is skipped)', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'val-order-'));
+    try {
+      const claims = [{ claim: 'GPT-4 scored 86% in 2023' }];
+      const stmt = (id: string, round: number, moves: string[]) => entry({ id }, { round, my_claims: claims, move_types: moves });
+      const factCheck = entry({ id: 'fc', type: 'fact-check', speaker: 'system' }, { round: 2 });
+      // Out of round order; round 2 repeats round 1's REFRAME move, with a fact-check entry between them.
+      fs.writeFileSync(path.join(dir, 'a.json'), JSON.stringify({ transcript: [stmt('s3', 3, ['EXTEND']), stmt('s1', 1, ['REFRAME']), factCheck, stmt('s2', 2, ['REFRAME'])] }));
+      const report = JSON.parse(run(['--dir', dir]));
+      expect(report.rows.map((r: { round: number }) => r.round)).toEqual([1, 2, 3]);
+      const warnings = (round: number) => report.rows.find((r: { round: number }) => r.round === round).atRound3.warnings;
+      expect(warnings(2)).toBeGreaterThan(warnings(1)); // round 2 repeats round 1's move across the fact-check; round 1's only earlier statement used another move
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
