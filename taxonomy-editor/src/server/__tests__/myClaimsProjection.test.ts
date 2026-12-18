@@ -73,6 +73,62 @@ describe('projectMyClaims (Security t/2615#8)', () => {
   });
 });
 
+describe('projectMyClaims at its limits (Quality p/17#387)', () => {
+  const claims = (n: number) => Array.from({ length: n }, (_, i) => ({ claim: `c${i}` }));
+
+  it('the cap: exactly MY_CLAIMS_MAX claims are all kept, the next one is dropped', () => {
+    expect(projectMyClaims(claims(MY_CLAIMS_MAX))).toHaveLength(MY_CLAIMS_MAX);
+    const out = projectMyClaims(claims(MY_CLAIMS_MAX + 1))!;
+    expect(out).toHaveLength(MY_CLAIMS_MAX);
+    expect(out.map(c => c.claim)).not.toContain(`c${MY_CLAIMS_MAX}`);
+  });
+
+  it('the cap counts kept claims, not input entries: bad entries before the limit do not use it up', () => {
+    const input = [null, { claim: 5 }, { claim: '   ' }, 'x', ...claims(MY_CLAIMS_MAX + 3)];
+    const out = projectMyClaims(input)!;
+    expect(out).toHaveLength(MY_CLAIMS_MAX);
+    expect(out[0].claim).toBe('c0');
+  });
+
+  it('the cut: a claim of exactly MY_CLAIM_MAX_CHARS is kept whole, one more is cut', () => {
+    const whole = 'a'.repeat(MY_CLAIM_MAX_CHARS);
+    expect(projectMyClaims([{ claim: whole }])![0].claim).toBe(whole);
+    expect(projectMyClaims([{ claim: whole + 'b' }])![0].claim).toBe(whole);
+  });
+
+  it('the cut counts the collapsed, trimmed text: leading and inner extra whitespace does not use the limit up', () => {
+    const collapsed = 'a'.repeat(MY_CLAIM_MAX_CHARS - 2) + ' z'; // exactly MY_CLAIM_MAX_CHARS once collapsed
+    const spaced = '   ' + 'a'.repeat(MY_CLAIM_MAX_CHARS - 2) + '  \n  ' + 'z' + '   ';
+    expect(projectMyClaims([{ claim: spaced }])![0].claim).toBe(collapsed); // the last word survives: the whitespace was collapsed before the cut
+  });
+
+  it('the re-trim: a cut that lands after a space does not leave the space', () => {
+    const claim = 'a'.repeat(MY_CLAIM_MAX_CHARS - 1) + ' tail';
+    expect(projectMyClaims([{ claim }])![0].claim).toBe('a'.repeat(MY_CLAIM_MAX_CHARS - 1));
+  });
+
+  it('the re-trim after the surrogate edge: dropping half a pair that follows a space leaves no space either', () => {
+    const emoji = '\u{1F600}';
+    const claim = 'a'.repeat(MY_CLAIM_MAX_CHARS - 2) + ' ' + emoji + 'tail'; // the pair starts at the last allowed unit
+    const out = projectMyClaims([{ claim }])![0].claim;
+    expect(out).toBe('a'.repeat(MY_CLAIM_MAX_CHARS - 2));
+    expect(out.isWellFormed()).toBe(true);
+  });
+
+  it('the array guard: only a real array is read; array-likes and other containers give nothing', () => {
+    expect(projectMyClaims({ length: 1, 0: { claim: 'x' } })).toBeUndefined();
+    expect(projectMyClaims(new Set([{ claim: 'x' }]))).toBeUndefined();
+    expect(projectMyClaims(new Map([['a', { claim: 'x' }]]))).toBeUndefined();
+    expect(projectMyClaims('claim')).toBeUndefined();
+    expect(projectMyClaims(new Uint8Array(2))).toBeUndefined();
+    expect(projectMyClaims([])).toBeUndefined();
+  });
+
+  it('an entry that is an array or a function is not a claim object', () => {
+    expect(projectMyClaims([[{ claim: 'x' }], () => ({ claim: 'x' })])).toBeUndefined();
+  });
+});
+
 describe('narrowTranscriptMetadata keeps my_claims through its own projection', () => {
   it('my_claims is projected, key_assumptions and unknown keys still dropped', () => {
     const out = narrowTranscriptMetadata({ my_claims: [STORED_CLAIM], key_assumptions: ['PRIVATE_ASSUMPTION'], moderator_trace: 'PRIVATE_TRACE', turn_symbols: [1] })!;
