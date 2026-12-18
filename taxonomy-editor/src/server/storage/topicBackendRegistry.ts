@@ -117,6 +117,13 @@ export function createTopicBackendRegistry(opts: TopicBackendRegistryOptions): T
       ...(base.pollLease ? { pollLease: { ...base.pollLease, blobName: `${key}poll-state` } } : {}),
     };
     const backend = makeBackend(config);
+    // Load the topic's repository tree (and start its poll) before anything reads: an uninitialised backend has no tree. A load that failed is not served: stop the backend
+    // (no orphan timers) and refuse with the fixed error, which is remembered for the negative window like any other build failure.
+    await backend.initialize();
+    if (backend.getDataLoadStatus().status === 'failed') {
+      backend.shutdown();
+      throw unavailable(topic.id);
+    }
     return { kind: 'github', topicId: topic.id, backend, sessionManager: new SessionBranchManager(backend, opts.recorder) };
   }
 

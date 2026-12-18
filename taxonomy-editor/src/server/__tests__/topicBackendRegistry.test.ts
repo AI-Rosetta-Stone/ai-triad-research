@@ -15,6 +15,12 @@ const entry = (id: string, repo: string, installationId: string, extra: object =
 const list = JSON.stringify({ default: 'alpha', topics: [entry('alpha', 'o/alpha-data', '11'), entry('beta', 'o/beta-data', '22', { branch: 'beta-main' }), entry('gamma', 'o/gamma-data', '33')] });
 const topics = createTopicRegistry({ settingText: list, derived: () => ({ dataRoot: root, stateRoot: root }), builtinTopicId: 'alpha', warn: () => {} });
 
+/** What the registry calls on a built backend: initialize, the load status, shutdown. */
+function fakeBackend(status: 'ready' | 'failed' = 'ready') {
+  const calls = { initialize: 0, shutdown: 0 };
+  return { calls, initialize: async () => { calls.initialize++; }, getDataLoadStatus: () => ({ status }), shutdown: () => { calls.shutdown++; } };
+}
+
 function harness(creds: Record<string, string | null>) {
   const configs: GitHubAPIBackendConfig[] = [];
   const credentialsFor = vi.fn(async (t: { id: string; repo?: string }) => (creds[t.id] ? { repo: t.repo as string, token: creds[t.id] as string, mode: 'app' as const } : null));
@@ -22,7 +28,7 @@ function harness(creds: Record<string, string | null>) {
   const reg = createTopicBackendRegistry({
     topics, cacheRoot: path.join(root, 'cache'), credentialsFor, now: () => t,
     baseConfig: { pollLease: { accountUrl: 'https://x', maxReplicas: 2 } },
-    makeBackend: (c) => { configs.push(c); return { getBaseBranch: () => c.baseBranch ?? 'main' } as unknown as GitHubAPIBackend; },
+    makeBackend: (c) => { configs.push(c); return { ...fakeBackend(), getBaseBranch: () => c.baseBranch ?? 'main' } as unknown as GitHubAPIBackend; },
   });
   return { reg, configs, credentialsFor, advance: (ms: number) => { t += ms; } };
 }
@@ -91,7 +97,7 @@ describe('topicBackendRegistry (t/2173 PR6)', () => {
     const reg = createTopicBackendRegistry({
       topics, cacheRoot: path.join(root, 'cache'), credentialsFor: async (t) => ({ repo: t.repo as string, token: 'x', mode: 'app' as const }),
       baseConfig: { sharedOverlayState: { store: {} } as never, pollIntervalMs: 1234 } as never,
-      makeBackend: (c) => { configs.push(c); return {} as unknown as GitHubAPIBackend; },
+      makeBackend: (c) => { configs.push(c); return fakeBackend() as unknown as GitHubAPIBackend; },
     });
     await reg.get('alpha');
     await reg.get('beta');
@@ -144,5 +150,18 @@ describe('topicBackendRegistry (t/2173 PR6)', () => {
       const reg = createTopicBackendRegistry({ topics: fsTopics, cacheRoot: path.join(root, 'cache'), credentialsFor: async () => null, makeBackend: () => { throw new Error('must not build'); } });
       await expect(reg.get('remote')).rejects.toMatchObject({ code: 'topic_credentials_missing' });
     });
+  });
+
+  it('initialises each GitHub backend before it is handed out, and a backend whose load failed is shut down and refused with the fixed error', async () => {
+    const made: Array<ReturnType<typeof fakeBackend>> = [];
+    const reg = createTopicBackendRegistry({
+      topics, cacheRoot: path.join(root, 'cache'), credentialsFor: async (t) => ({ repo: t.repo as string, token: 'x', mode: 'app' as const }),
+      makeBackend: () => { const b = fakeBackend(made.length === 0 ? 'ready' : 'failed'); made.push(b); return b as unknown as GitHubAPIBackend; },
+    });
+    await reg.get('alpha');
+    expect(made[0]?.calls).toEqual({ initialize: 1, shutdown: 0 });
+    await expect(reg.get('beta')).rejects.toMatchObject({ code: 'topic_backend_unavailable' });
+    expect(made[1]?.calls).toEqual({ initialize: 1, shutdown: 1 });
+    expect(reg.health().beta).toBe('unavailable');
   });
 });
