@@ -9,6 +9,7 @@ import { SynthesisPanelView } from './SynthesisPanel';
 import { expandAllSections } from './expandAllSections.test-util';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 import { synthesisFindOffsets } from './synthesisFind';
+import { usePreferencesStore } from '../../store/preferencesStore';
 vi.mock('../../utils/scrollWithin', async (orig) => {
   const actual = await orig<typeof import('../../utils/scrollWithin')>();
   return { ...actual, scrollWithin: vi.fn(actual.scrollWithin) };
@@ -235,5 +236,23 @@ describe('t/2598 meta line separator (Design p/14#726, CSS)', () => {
     const css = readFileSync(resolve(__dirname, 'SynthesisPanel.css'), 'utf8');
     expect(/\.syn-arg-meta-text::after\s*\{[^}]*content:\s*" \\00b7"/.test(css)).toBe(true);
     expect(/\.syn-arg-link::before/.test(css)).toBe(false);
+  });
+});
+
+describe('t/2598 What this drew on sits in the meta line (Quality on #7923)', () => {
+  const transcript = [{ id: 'e1', timestamp: 't', type: 'statement', speaker: 'accelerationist', content: 'x', taxonomy_refs: [{ node_id: 'n1', label: 'Node 1', relevance: 'why', relevance_score: 1 }] }];
+  const mountWith = (mode: 'advanced' | 'simple') => {
+    usePreferencesStore.setState({ viewMode: mode });
+    const r = render(<SynthesisPanelView debateId="d1" view={viewWith({ nodes, edges })} transcript={transcript as never} />);
+    expandAllSections();
+    return r;
+  };
+  it('Advanced: the link is inside .syn-arg-meta; Simple: it is absent', () => {
+    const adv = mountWith('advanced');
+    expect(adv.container.querySelector('.syn-arg-meta .syn-drew-link')).not.toBeNull();
+    adv.unmount();
+    const simple = mountWith('simple');
+    expect(simple.container.querySelector('.syn-drew-link')).toBeNull();
+    usePreferencesStore.setState({ viewMode: 'advanced' });
   });
 });
