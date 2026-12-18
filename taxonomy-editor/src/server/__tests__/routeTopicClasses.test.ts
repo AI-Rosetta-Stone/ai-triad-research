@@ -122,20 +122,30 @@ describe('the unknown-topic refusal of the gate equals the prefix refusal (p/475
   });
 });
 
-describe('rows moved to default-only (Platform Architect p/475#63, t/2170#23)', () => {
-  const MOVED = [
+describe('rows moved to default-only, and the six that came back to site (Platform Architect p/475#63, t/2170#23-26)', () => {
+  const STILL_DEFAULT_ONLY = [
     'GET /api/preferences', 'PUT /api/preferences', // storage classes preferences/<userId> as a per-topic kind: a save under another topic would write the DEFAULT topic's preferences
-    'POST /api/admin/feedback', 'GET /api/admin/feedback', 'POST /api/admin/errors', 'GET /api/admin/errors', 'GET /api/admin/errors/summary', 'GET /api/admin/errors/:id', 'GET /api/admin/health', // stored under <data root>/admin/, unclassified by storage (back to `site` when ServerStorage classes it site-level)
+    'GET /api/admin/errors/:id', // also lists flight-recorder dump ids, which are per topic since K3b (Platform Architect p/475#67)
     'GET /api/ps-prompts', 'GET /api/ps-prompts/:name', // the AI topic's prompt files from the image
   ];
-  it('each of the 11 is a registered route and is default-only; none has an explicit site row', () => {
-    for (const key of MOVED) {
+  const BACK_TO_SITE = [ // ServerStorage ruled the feedback inbox and the error list site-level roots (t/2170#25, `60712b9d5`, on main in #7904)
+    'POST /api/admin/feedback', 'GET /api/admin/feedback', 'POST /api/admin/errors', 'GET /api/admin/errors', 'GET /api/admin/errors/summary',
+    'GET /api/admin/health', // reads the two site lists, the admin list, the readiness snapshot and the counters; no topic's data (its reason says so)
+  ];
+  it('the five that stay (preferences x2, error detail, ps-prompts x2) are registered, default-only, and have no explicit site row', () => {
+    for (const key of STILL_DEFAULT_ONLY) {
       expect(routes.some((r) => `${r.method} ${r.path}` === key), key).toBe(true);
       const [method, pattern] = [key.slice(0, key.indexOf(' ')), key.slice(key.indexOf(' ') + 1)];
       expect(classifyRoute(method, pattern), key).toBe('default-only');
       expect(EXACT_ROUTE_ROWS[key], key).toBeUndefined();
     }
-    expect(MOVED).toHaveLength(11);
+  });
+  it('the six (five feedback and error rows, and admin health) are explicit site rows again, each with its reason', () => {
+    for (const key of BACK_TO_SITE) {
+      expect(routes.some((r) => `${r.method} ${r.path}` === key), key).toBe(true);
+      expect(EXACT_ROUTE_ROWS[key]?.class, key).toBe('site');
+      expect(EXACT_ROUTE_ROWS[key]?.reason, key).toMatch(/site-level|site health view/);
+    }
   });
   it('preferences cannot be written under another topic: the gate answers a non-default topic with the unavailable refusal', () => {
     expect(topicRouteGate({ topicId: 'energy', defaultTopicId: 'ai-policy', routeClass: classifyRoute('PUT', '/api/preferences'), anonymous: false, allowsAnonymousReading: false })).toBe('not-available');
