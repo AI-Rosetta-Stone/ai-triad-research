@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import type { ContainerClient } from '@azure/storage-blob';
-import { chatBlobStore, describeFailure, openStore, makeChatDraft, readableList, writePlanFiles, runApply, runRollback } from '../storage/chatTitleBackfillCli.js';
+import { chatBlobStore, describeFailure, openStore, reportFatal, makeChatDraft, readableList, writePlanFiles, runApply, runRollback } from '../storage/chatTitleBackfillCli.js';
 import { chatDryRun, type ChatPlan } from '../storage/chatTitleBackfill.js';
 import { SpendMeter, sha256 } from '../storage/debateTitleBackfill.js';
 import { excludeSetHash } from '../storage/debateTitleBackfillGuards.js';
@@ -156,5 +156,27 @@ describe('openStore', () => {
   it('refuses anything but --store prod before it touches Azure', () => {
     expect(() => openStore(['dry-run'])).toThrow(/--store prod is required/);
     expect(() => openStore(['dry-run', '--store', 'desktop'])).toThrow(/--store prod is required/);
+  });
+});
+
+describe('describeFailure and reportFatal: the gaps Quality named on #7901', () => {
+  it('reads the HTTP status from `statusCode` (Azure) or from `status` (a provider), and omits it when it is not a number', () => {
+    expect(describeFailure(Object.assign(new Error('x'), { status: 429 }))).toContain('(HTTP 429)');
+    expect(describeFailure(Object.assign(new Error('x'), { statusCode: 403, status: 500 }))).toContain('(HTTP 403)'); // statusCode wins
+    expect(describeFailure(Object.assign(new Error('x'), { status: '503' }))).not.toContain('HTTP');
+    expect(describeFailure(new Error('x'))).not.toContain('HTTP');
+  });
+  it('prints the error class name (a subclass keeps its own), and the type of a non-error', () => {
+    class RestError extends Error {}
+    expect(describeFailure(new RestError('secret'))).toMatch(/^RestError:/);
+    expect(describeFailure(new TypeError('secret'))).toMatch(/^TypeError:/);
+    expect(describeFailure(42)).toMatch(/^number:/);
+    expect(describeFailure(null)).toMatch(/^object:/);
+  });
+  it('the top-level handler prints exactly one line, describeFailure of the error, and exits 1', () => {
+    const printed: string[] = []; const codes: number[] = [];
+    reportFatal(Object.assign(new Error('GET https://acct.blob.core.windows.net/x?sig=SECRET'), { statusCode: 500 }), (l) => printed.push(l), (c) => codes.push(c));
+    expect(printed).toEqual(['Error (HTTP 500): the run stopped on an unexpected error; the details are not printed']);
+    expect(codes).toEqual([1]);
   });
 });
