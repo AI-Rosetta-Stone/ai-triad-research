@@ -92,7 +92,7 @@ describe('the brief text', () => {
   it('v1.4: the output has a scope line (1b) and a guarded not-tractable verdict', () => {
     const { text } = brief();
     expect(text).toContain('(1b) the scope, definitions and time framing you used, in 2 to 4 sentences;');
-    expect(text).toContain("(use 'cannot tell: not yet empirically tractable' only when the question is purely about the future and no relevant analogy exists; then say which analogies you searched for and why none applies)");
+    expect(text).toContain("(use 'cannot tell: not yet empirically tractable' only when the question is purely about the future, no relevant analogy exists, and no type of source (a study, dataset, pilot, working prototype or legal text) could settle it; then say which analogies and source types you searched for and why none applies)");
   });
 
   it('v1.4: the instructions to the researcher name no camp (camps appear only in the camps line and the quoted fields)', () => {
@@ -135,6 +135,15 @@ describe('the brief text', () => {
     const r = brief({ resolution_status: 'irreducible', resolution_evidence: 'The two camps rely on different audits.' });
     expect(r.words).toBe(r.text.replace(/\s+/g, ' ').trim().split(' ').length);
     expect(r.words).toBeLessThanOrEqual(760);
+  });
+});
+
+describe('worst-case length (v1.4.1, t/2562)', () => {
+  it('every optional part at the 60-word cap, three camps: 820 words or fewer (CL\'s worst-case bar)', () => {
+    const f = `${Array.from({ length: 59 }, (_, i) => `w${i}`).join(' ')}.`;
+    const r = buildResearchBrief(crux({ question: f, if_yes: f, if_no: f, resolution_status: 'irreducible', resolution_evidence: f, speakers: ['accelerationist', 'safetyist', 'skeptic'] }));
+    if (r.kind !== 'brief') throw new Error('expected a brief');
+    expect(r.words).toBeLessThanOrEqual(820);
   });
 });
 
