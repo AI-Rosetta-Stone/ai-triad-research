@@ -13,7 +13,7 @@ import { BASE_BRANCH_REF } from '../storage/baseBranchRef.js';
 import type { TopicReadScope } from '../storage/topicPackReaders.js';
 import {
   readConflictsWithVersionFor, readConflictClustersWithVersionFor, readAggregatedCruxesWithVersionFor, readLineageCategoriesFor,
-  readPolicyRegistryFor, readLineageEnrichmentsFor, isDataAvailableFor, PACK_FIXED_PATHS, loadSyntheticCorpusFor, loadDictionaryFor, readOrganizationsFor, readOrganizationEdgesFor, readEntitiesFor,
+  readPolicyRegistryFor, readLineageEnrichmentsFor, isDataAvailableFor, PACK_FIXED_PATHS, loadSyntheticCorpusFor, loadDictionaryFor, readSourceEvidenceIndexFor, readContainerMentionsFor, readOrganizationsFor, readOrganizationEdgesFor, readEntitiesFor,
 } from '../storage/topicPackFileReaders.js';
 
 const M = BUILTIN_AI_MANIFEST as TopicManifest;
@@ -116,11 +116,11 @@ describe('topic pack file readers (t/2172 PR4b-1)', () => {
   });
 
   it('the fixed paths are ONE exported table (a line each), and every read of a fixed file goes to exactly the path in the table', async () => {
-    expect(Object.keys(PACK_FIXED_PATHS).sort()).toEqual(['aggregatedCruxes', 'conflictClusters', 'conflicts', 'dictionaryColloquial', 'dictionaryStandardized', 'entities', 'lineageCategories', 'lineageEnrichments', 'organizationEdges', 'organizations', 'syntheticCorpus']);
+    expect(Object.keys(PACK_FIXED_PATHS).sort()).toEqual(['aggregatedCruxes', 'conflictClusters', 'conflicts', 'dictionaryColloquial', 'dictionaryStandardized', 'entities', 'entityMentions', 'lineageCategories', 'lineageEnrichments', 'organizationEdges', 'organizations', 'sourceEvidenceIndex', 'syntheticCorpus']);
     const be = backendOf(files(A, 'taxonomy/Origin', 'alpha'));
     const s: TopicReadScope = { backend: be, ctx: a };
     await readConflictsWithVersionFor(s); await readConflictClustersWithVersionFor(s); await readAggregatedCruxesWithVersionFor(s); await readLineageCategoriesFor(s); await readLineageEnrichmentsFor(s);
-    await readOrganizationsFor(s); await readOrganizationEdgesFor(s); await readEntitiesFor(s);
+    await readOrganizationsFor(s); await readOrganizationEdgesFor(s); await readEntitiesFor(s); await readSourceEvidenceIndexFor(s); await readContainerMentionsFor(s, 'c1');
     const expected = Object.values(PACK_FIXED_PATHS).filter((f) => !f.path.includes('{prefix}') && !f.path.startsWith('dictionary/')).map((f) => (f.under === 'taxonomy' ? `${A}/taxonomy/Origin/${f.path}` : `${A}/${f.path}`)).sort();
     expect(be.reads.map((r) => r.p).sort()).toEqual(expected);
   });
@@ -242,5 +242,29 @@ describe('the synthetic corpus and the dictionary (t/2172 PR4b-2b)', () => {
     await expect(loadDictionaryFor({ backend: badTerm, ctx: a })).rejects.toMatchObject({ code: 'pack_file_unreadable' });
     const noList: TopicReadScope = { backend: { readFile: vi.fn(), listDirectory: vi.fn(async () => { throw Object.assign(new Error('EIO'), { code: 'EIO' }); }) }, ctx: a };
     await expect(loadDictionaryFor(noList)).rejects.toMatchObject({ code: 'pack_file_unreadable' });
+  });
+});
+
+describe('the source-evidence index and the container mentions (t/2172 PR4b-3a)', () => {
+  const mk = (root: string, dir: string, who: string) => backendOf({
+    [`${root}/${dir}/source_evidence_index.json`]: JSON.stringify({ who }),
+    [`${root}/${dir}/entity_mentions.json`]: JSON.stringify({ containers: { c1: { who } } }),
+  });
+  it('each topic reads its own index and its own container mentions; absent is null', async () => {
+    expect(await readSourceEvidenceIndexFor({ backend: mk(A, 'taxonomy/Origin', 'alpha'), ctx: a })).toEqual({ who: 'alpha' });
+    expect(await readSourceEvidenceIndexFor({ backend: mk(B, 'taxonomy/data', 'beta'), ctx: b })).toEqual({ who: 'beta' });
+    expect(await readContainerMentionsFor({ backend: mk(B, 'taxonomy/data', 'beta'), ctx: b }, 'c1')).toEqual({ who: 'beta' });
+    expect(await readContainerMentionsFor({ backend: mk(A, 'taxonomy/Origin', 'alpha'), ctx: a }, 'nope')).toBeNull();
+    expect(await readSourceEvidenceIndexFor({ backend: backendOf({}), ctx: a })).toBeNull();
+    expect(await readContainerMentionsFor({ backend: backendOf({}), ctx: a }, 'c1')).toBeNull();
+  });
+  it('a container id is an OWN key only: constructor and __proto__ find nothing', async () => {
+    const s: TopicReadScope = { backend: mk(A, 'taxonomy/Origin', 'alpha'), ctx: a };
+    for (const id of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) expect(await readContainerMentionsFor(s, id)).toBeNull();
+  });
+  it('an index or mentions file that exists but cannot be parsed is pack_file_unreadable', async () => {
+    const bad = (name: string): TopicReadScope => ({ backend: backendOf({ [`${A}/taxonomy/Origin/${name}`]: '{nope' }), ctx: a });
+    await expect(readSourceEvidenceIndexFor(bad('source_evidence_index.json'))).rejects.toMatchObject({ code: 'pack_file_unreadable' });
+    await expect(readContainerMentionsFor(bad('entity_mentions.json'), 'c1')).rejects.toMatchObject({ code: 'pack_file_unreadable' });
   });
 });

@@ -30,6 +30,8 @@ export const PACK_FIXED_PATHS = Object.freeze({
   organizations: { under: 'taxonomy', path: 'organizations.json' }, // pipeline-curated; read strictly (a transient failure is not 'absent')
   organizationEdges: { under: 'taxonomy', path: 'organization_edges.json' }, // pipeline-curated; strict
   entities: { under: 'taxonomy', path: 'entities.json' }, // pipeline-curated; strict
+  sourceEvidenceIndex: { under: 'taxonomy', path: 'source_evidence_index.json' }, // the per-node source evidence index; pipeline-generated
+  entityMentions: { under: 'taxonomy', path: 'entity_mentions.json' }, // where each entity or container is mentioned; pipeline-generated
   syntheticCorpus: { under: 'taxonomy', path: 'synthetic/corpus_{prefix}.json' }, // a TEMPLATE: {prefix} is a camp's node-id prefix; pipeline-generated
   dictionaryStandardized: { under: 'pack', path: 'dictionary/standardized' }, // a FOLDER of one term file each
   dictionaryColloquial: { under: 'pack', path: 'dictionary/colloquial' }, // a FOLDER of one term file each
@@ -193,4 +195,16 @@ async function termsIn(scope: TopicReadScope, key: 'dictionaryStandardized' | 'd
 /** `loadDictionary` for a topic: the standardized and colloquial terms of its `dictionary/` folder (`lintViolations` is always empty, as in fileIO). */
 export async function loadDictionaryFor(scope: TopicReadScope): Promise<{ standardized: unknown[]; colloquial: unknown[]; lintViolations: unknown[] }> {
   return { standardized: await termsIn(scope, 'dictionaryStandardized'), colloquial: await termsIn(scope, 'dictionaryColloquial'), lintViolations: [] };
+}
+
+/** The source-evidence index of a topic (`source_evidence_index.json`): null when absent. Unparsable is `pack_file_unreadable`. No cache here: a caller caches PER TOPIC. */
+export async function readSourceEvidenceIndexFor(scope: TopicReadScope): Promise<unknown | null> {
+  return (await readKey(scope, 'sourceEvidenceIndex'))?.data ?? null;
+}
+
+/** `readContainerMentions` for a topic: the mentions recorded for ONE container in the topic's `entity_mentions.json`, or null when the file or the container is absent. The id is looked up as an OWN key
+ *  only (an id such as `constructor` or `__proto__` finds nothing). */
+export async function readContainerMentionsFor(scope: TopicReadScope, containerId: string): Promise<unknown | null> {
+  const containers = ((await readKey(scope, 'entityMentions'))?.data as { containers?: Record<string, unknown> } | null | undefined)?.containers;
+  return containers && Object.prototype.hasOwnProperty.call(containers, containerId) ? (containers[containerId] ?? null) : null;
 }
