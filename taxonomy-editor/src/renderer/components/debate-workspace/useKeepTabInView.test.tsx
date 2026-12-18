@@ -45,4 +45,21 @@ describe('useKeepTabInView', () => {
     rerender({ id: 'missing' });
     expect(strip.scrollLeft).toBe(10);
   });
+
+  it('a new selected id that has its tab on the page moves the strip again (the effect depends on the id)', () => {
+    const strip = document.createElement('div');
+    const one = document.createElement('button'); one.id = 'camp-tab-one';
+    const two = document.createElement('button'); two.id = 'camp-tab-two';
+    strip.append(one, two); document.body.append(strip);
+    Object.defineProperties(strip, { clientWidth: { value: 100 }, scrollWidth: { value: 300 } });
+    strip.scrollLeft = 50;
+    strip.getBoundingClientRect = () => ({ left: 0 }) as DOMRect;
+    one.getBoundingClientRect = () => ({ left: 10, right: 60 }) as DOMRect; // in view
+    two.getBoundingClientRect = () => ({ left: 130, right: 190 }) as DOMRect; // 90 past the right edge
+
+    const { rerender } = renderHook(({ id }) => useKeepTabInView('camp', { camp: { id } }), { initialProps: { id: 'one' } });
+    expect(strip.scrollLeft).toBe(50);
+    rerender({ id: 'two' });
+    expect(strip.scrollLeft).toBe(140);
+  });
 });
