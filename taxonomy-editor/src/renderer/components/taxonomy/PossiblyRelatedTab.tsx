@@ -37,7 +37,7 @@ function linkNote(row: AlignedRow): string {
 /** The edge behind a row, in the shape the BDI card reads, so the card's Knowledge Graph tab has something to show. */
 function edgeOf(nodeId: string, row: AlignedRow): TaxRefEdge {
   const inbound = row.direction === 'in';
-  return { source: inbound ? row.id : nodeId, target: inbound ? nodeId : row.id, type: 'SUPPORTS', bidirectional: row.mutual, confidence: row.score, rationale: row.rationale ?? '', status: 'approved' };
+  return { source: inbound ? row.id : nodeId, target: inbound ? nodeId : row.id, type: 'SUPPORTS', bidirectional: row.mutual, confidence: row.score, rationale: row.rationale ?? '', status: '' /* no status: the card's '✓ Approved' badge would sit beside the caption that says unchecked (Second Opinion, p/367#6) */ };
 }
 
 interface RowProps { nodeId: string; row: AlignedRow; taxNodeMap: Map<string, Record<string, unknown>> }

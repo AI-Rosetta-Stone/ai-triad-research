@@ -13,8 +13,11 @@ const NODES = new Map<string, Record<string, unknown>>([
 ]);
 vi.mock('../../hooks/useTaxonomyStore', () => ({ useTaxonomyStore: (sel: (s: unknown) => unknown) => sel({}) }));
 vi.mock('../../hooks/useTaxonomyStore/superseded', () => ({ allNodesById: () => NODES }));
-vi.mock('./TaxonomyRefDetail', () => ({ TaxonomyRefDetail: ({ nodeId }: { nodeId: string }) => <div data-testid="card">card for {nodeId}</div> }));
+const cardEdges: Array<{ status: string }> = [];
+vi.mock('./TaxonomyRefDetail', () => ({ TaxonomyRefDetail: ({ nodeId, edges }: { nodeId: string; edges?: Array<{ status: string }> }) => { cardEdges.splice(0, cardEdges.length, ...(edges ?? [])); return <div data-testid="card">card for {nodeId}</div>; } }));
 
+import fs from 'fs';
+import path from 'path';
 import { PossiblyRelatedTab } from './PossiblyRelatedTab';
 import type { PossiblyRelated } from './usePossiblyRelated';
 import type { AlignedRow } from '../../bridge/types';
@@ -53,6 +56,22 @@ describe('PossiblyRelatedTab (t/2513)', () => {
     expect(screen.queryByText(/0\.92/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /How/ }));
     expect(screen.getByText(/Approved link, score 0\.92/)).toBeTruthy();
+  });
+
+  it('the How, Retry and Knowledge Graph buttons use --accent-text, not --focus-ring (Design p/25#1296: --focus-ring was 3.3:1 in bkc)', () => {
+    const css = fs.readFileSync(path.join(__dirname, 'PossiblyRelatedTab.css'), 'utf8').split(String.fromCharCode(13, 10)).join(String.fromCharCode(10));
+    const start = css.indexOf('.prel-how-btn,');
+    const body = css.slice(css.indexOf('{', start) + 1, css.indexOf('}', start));
+    expect(css.slice(start, css.indexOf('{', start))).toContain('.prel-text-btn');
+    expect(body).toContain('color: var(--accent-text)');
+    expect(body).not.toMatch(/color: var\(--focus-ring\)/);
+  });
+
+  it('the card is given an edge with NO status, so it shows no "Approved" badge beside a caption that says unchecked (Second Opinion p/367#6)', () => {
+    show(items([row({})]));
+    fireEvent.click(screen.getByRole('button', { name: 'Open node: Evaluate before release (saf-beliefs-002)' }));
+    expect(cardEdges).toHaveLength(1);
+    expect(cardEdges[0].status).toBe('');
   });
 
   it('names the label button as Design specified and shows the camp and category in words', () => {

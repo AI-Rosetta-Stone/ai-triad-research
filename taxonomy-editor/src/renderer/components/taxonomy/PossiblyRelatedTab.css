@@ -53,7 +53,7 @@
 .prel-same-btn {
   background: none;
   border: none;
-  color: var(--focus-ring);
+  color: var(--accent-text); /* Design p/25#1296: --focus-ring was 3.3:1 in bkc; --accent-text is the app's link-text token (4.5:1 or more in every theme, measured on the page) */
   cursor: pointer;
   font: inherit;
   padding: 0;
