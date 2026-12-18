@@ -54,9 +54,24 @@ describe('deriveStorageUserId', () => {
   it('strips path separators, traversal, and null bytes (t/850)', () => {
     expect(deriveStorageUserId('a/b', 'github')).toBe('ab');
     expect(deriveStorageUserId('a\\b', 'github')).toBe('ab');
-    expect(deriveStorageUserId('..', 'github')).toBe('_local');     // emptied → fallback
+    expect(deriveStorageUserId('..', 'github')).toBe('_dot');       // emptied → a fixed id, never the single-owner '_local' (t/2564)
     expect(deriveStorageUserId('../../etc', 'github')).toBe('etc'); // traversal stripped
     expect(deriveStorageUserId('a\x00b', 'github')).toBe('ab');     // null byte
     expect(deriveStorageUserId('e/../v@x.com', 'google')).not.toMatch(/[/\\]/);
+  });
+
+  // t/2564 (t/2158 residual c): '.' and anything the strip empties never become a directory alias or the single-owner store.
+  it('maps a lone dot, and a name the strip empties, to _dot, never to . or _local', () => {
+    for (const name of ['.', '..', '...', '/', '\\', '\0', './', '/.']) {
+      expect(deriveStorageUserId(name, 'github'), JSON.stringify(name)).toBe('_dot');
+    }
+    // Google and AAD turn every dot into '-' first, so a dot name is a plain dash name there; none of them can be '.', '..' or '_local'.
+    for (const idp of ['google', 'aad']) {
+      for (const name of ['.', '..', '/', '\\', '\0', './', '/.']) {
+        expect(['.', '..', '_local'], `${idp} ${JSON.stringify(name)}`).not.toContain(deriveStorageUserId(name, idp));
+      }
+    }
+    expect(deriveStorageUserId('', 'github')).toBe('_local'); // an empty principal is still the local owner
+    expect(deriveStorageUserId('.a', 'github')).toBe('.a');   // a name that merely starts with a dot is unchanged
   });
 });
