@@ -6,6 +6,7 @@
 // shows the plan in a read-only text area, selected, with the two sites as plain links.
 
 import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { CLAUDE_URL, GEMINI_URL } from './researchPlan';
@@ -48,7 +49,7 @@ async function openPlain(url: string): Promise<void> {
   }
 }
 
-export function ResearchPlanBlock({ id, text }: { id: string; text: string }) {
+export function ResearchPlanBlock({ id, text, purpose }: { id: string; text: string; purpose?: ReactNode }) {
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
   const [pending, setPending] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
@@ -77,6 +78,7 @@ export function ResearchPlanBlock({ id, text }: { id: string; text: string }) {
   return (
     <div id={id} className="rpl-block">
       <h5 className="rpl-title">Research plan</h5>
+      {purpose != null && <p className="rpl-purpose">{purpose}</p>}
       <p id={noticeId} className="rpl-notice">{PLAN_NOTICE}</p>
       <div className="rpl-actions">
         <button type="button" className="btn btn-xs rpl-primary" aria-describedby={noticeId} disabled={pending} onClick={() => { void run(null); }}>Copy plan</button>
