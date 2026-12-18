@@ -34,7 +34,8 @@ vi.mock('@bridge', () => ({ api: { loadCommunityDebateSession: h.load } }));
 vi.mock('../../utils/loadDocument', () => ({ loadDocument: h.loadDocument }));
 vi.mock('../debate-workspace', () => ({ DebateWorkspace: () => <div data-testid="workspace" /> }));
 
-import { CommunityDebateDetail } from './CommunityDebateDetail';
+import { CommunityDebateDetail, CommunityConfigSection } from './CommunityDebateDetail';
+import type { DebateSession } from '../../types/debate';
 import type { CommunityDebate } from '../../hooks/useCommunityStore';
 
 const DEBATE = { id: 'cd-1', title: 'A community debate' } as unknown as CommunityDebate;
@@ -133,5 +134,32 @@ describe('CommunityDebateDetail: "Open in a new window now" on a Macintosh user 
     await userEvent.setup().click(screen.getByRole('button', { name: 'Open in a new window now' }));
     expect(open).toHaveBeenCalledWith(POPOUT, '_blank');
     expect(h.loadDocument).not.toHaveBeenCalled();
+  });
+});
+
+describe('CommunityConfigSection (t/2568 pins)', () => {
+  const session = (o: Record<string, unknown>) => ({ id: 'd', ...o }) as unknown as DebateSession;
+
+  it.each([
+    ['no session', null],
+    ['a session with no audience', session({ debate_model: 'm', protocol_id: 'p' })],
+    ['a session with an empty audience', session({ audience: '' })],
+  ])('renders nothing for %s', (_n, full) => {
+    const { container } = render(<CommunityConfigSection full={full} />);
+    expect(container.childElementCount).toBe(0);
+  });
+
+  it('with an audience: the Configuration section and one Audience row, underscores read as spaces', () => {
+    const { container } = render(<CommunityConfigSection full={session({ audience: 'policy_makers_and_public' })} />);
+    const section = container.firstElementChild!;
+    expect(section.className).toBe('debate-detail-section');
+    expect(section.querySelector('h3')!.textContent).toBe('Configuration');
+    const rows = section.querySelectorAll(':scope > div');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].className).toBe('debate-detail-meta-row');
+    const [label, value] = Array.from(rows[0].children);
+    expect(label.className).toBe('debate-detail-label');
+    expect(label.textContent).toBe('Audience:');
+    expect(value.textContent).toBe('policy makers and public');
   });
 });
