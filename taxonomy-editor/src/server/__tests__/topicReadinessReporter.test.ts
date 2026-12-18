@@ -124,6 +124,6 @@ describe('the topic readiness reporter (t/2437)', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'server.ts'), 'utf8');
     expect(src).toMatch(/if \(topicRegistry\.list\.topics\.length > 1\) createTopicReadinessReporter\(\{ registry: topicReadiness,/);
     const reporter = fs.readFileSync(path.join(__dirname, '..', 'topicReadinessReporter.ts'), 'utf8');
-    expect(reporter).not.toMatch(/dataRootReadiness|readyz|getDataRootReadyState/);
+    expect(reporter).not.toMatch(/from '[^']*(dataRootReadiness|readiness)\.js'|getDataRootReadyState|setDataRootReady/);
   });
 });
