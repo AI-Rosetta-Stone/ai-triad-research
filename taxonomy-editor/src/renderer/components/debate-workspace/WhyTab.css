@@ -8,16 +8,18 @@
 .why-dot-safetyist { background: var(--color-saf); }
 .why-dot-skeptic { background: var(--color-skp); }
 .why-group { margin-top: var(--sp-3); }
-.why-group-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); }
 .why-group-title { margin: 0; font-size: var(--text-sm); font-weight: 600; }
+/* t/2599: the subheader is a disclosure button (Beliefs open, the rest closed). */
+.why-group-toggle { display: inline-flex; align-items: baseline; gap: var(--sp-1); min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.why-group-toggle:disabled { cursor: default; color: inherit; }
 .why-count { color: var(--text-secondary); font-weight: 400; }
 .why-nodes, .why-refs { list-style: none; margin: var(--sp-1) 0 0; padding: 0; }
 .why-node { border-top: 1px solid var(--border-color); }
 .why-node-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); }
-.why-node-card-btn { flex: 0 0 auto; font-size: var(--text-sm); min-height: 44px; padding: 0 var(--sp-1); }
+.why-node-title { flex: 1 1 14rem; min-width: 0; min-height: 44px; padding: var(--sp-1) 0; text-align: left; }
 .why-more { margin-top: var(--sp-1); min-height: 44px; }
 .why-node-toggle {
-  display: flex; flex: 1 1 16rem; min-width: 0; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); min-height: 44px; padding: var(--sp-1) 0;
+  display: flex; flex: 0 1 auto; min-width: 0; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); min-height: 44px; padding: var(--sp-1) 0;
   border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
 }
 .why-caret { color: var(--text-secondary); }
@@ -26,8 +28,6 @@
 .why-node-count { margin-left: auto; font-size: var(--text-sm); color: var(--text-secondary); white-space: nowrap; }
 .why-tier { display: inline-block; padding: 1px 6px; border-radius: 999px; font-size: var(--text-2xs); font-weight: 600; white-space: nowrap; }
 .why-tier-contested { background: var(--error-bg); color: var(--error-text); border: 1px solid var(--error-border); }
-.why-tier-well-tested { background: var(--success-bg); color: var(--success-text); border: 1px solid var(--success-text); }
-.why-tier-cited { background: rgba(148, 163, 184, 0.12); color: var(--text-secondary); border: 1px solid var(--border-subtle); }
 .why-refs[hidden] { display: none; }
 .why-refs { padding: 0 0 var(--sp-2) var(--sp-5, 24px); }
 .why-ref { display: flex; gap: var(--sp-3); align-items: baseline; padding: var(--sp-1) 0; font-size: var(--text-sm); }
@@ -36,18 +36,20 @@
 
 /* 390: a node row stacks (id and chip, then the label, then the count); the reasoning goes full width under its S link. */
 @media (max-width: 480px) {
-  .why-node-toggle { flex-basis: 100%; }
+  /* t/2599: the id, the Contested chip and the count share the first line; the title is the line below. */
+  .why-node-toggle { flex: 1 1 auto; }
+  .why-node-title { flex-basis: 100%; order: 2; }
   .why-node-count { margin-left: 0; }
   .why-ref { flex-direction: column; gap: 0; }
   .why-ref-link { min-height: 44px; }
 }
 
-/* 640 and wider (Design p/14#471): Card, the testing chip and the count sit in fixed right-aligned columns so the chips line up down the page. A missing
+/* 640 and wider (Design p/14#471; t/2599: no Card column): the toggle, the title, the Contested chip and the count sit in columns so the chips line up down the page. A missing
    one leaves its cell empty (grid-column is set per item). */
 @media (min-width: 640px) {
-  .why-node-line { display: grid; grid-template-columns: minmax(0, 1fr) 3rem 6.5rem 7.5rem; align-items: baseline; column-gap: var(--sp-2); }
+  .why-node-line { display: grid; grid-template-columns: auto minmax(0, 1fr) 6.5rem 7.5rem; align-items: baseline; column-gap: var(--sp-2); }
   .why-node-line > .why-node-toggle { grid-column: 1; }
-  .why-node-line > .why-node-card-btn { grid-column: 2; justify-self: end; }
+  .why-node-line > .why-node-title { grid-column: 2; }
   .why-node-line > .why-tier { grid-column: 3; justify-self: end; }
   .why-node-line > .why-node-count { grid-column: 4; margin-left: 0; text-align: right; }
 }
