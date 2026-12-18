@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import type { StageDiagnostics, PlanWorkProduct, DraftWorkProduct, TurnPipelineResult, PromptComponentChars, DraftQualityGateResult, EditingMeta } from '../types.js';
+import type { BriefWorkProduct, StageDiagnostics, PlanWorkProduct, DraftWorkProduct, TurnPipelineResult, PromptComponentChars, DraftQualityGateResult, EditingMeta } from '../types.js';
 import { ActionableError } from '../errors.js';
 import { sanitizePlanTargetNodes } from './planTargetNodes.js';
 
@@ -64,7 +64,7 @@ function countPromptComponentChars(input: TurnPipelineInput): PromptComponentCha
 }
 
 /** Stage 1.5: the BRIEF's node IDs corrected in place; its JSON is re-serialized only when one changed. */
-function sanitizeBriefJson(brief: TurnPipelineResult['brief'], briefJson: string, knownNodeIds: Set<string>): string {
+function sanitizeBriefJson(brief: BriefWorkProduct, briefJson: string, knownNodeIds: Set<string>): string {
   if (sanitizeBriefNodeIds(brief, knownNodeIds)) {
     // Re-serialize so downstream stages (PLAN/DRAFT) see the corrected IDs
     briefJson = toPromptJson(brief);
@@ -87,41 +87,6 @@ function planOrEmpty(planOut: { plan: PlanWorkProduct | undefined; planJson: str
 function sanitizePlanJson(plan: PlanWorkProduct, planJson: string, knownNodeIds: Set<string>, input: TurnPipelineInput): string {
   if (sanitizePlanTargetNodes(plan, knownNodeIds, input.label, (input as { debate_id?: string }).debate_id)) planJson = toPromptJson(plan);
   return planJson;
-}
-
-/** What the turn hands back: the four work products, the evidence, the diagnostics and the gate results. */
-interface TurnResultParts {
-  brief: TurnPipelineResult['brief'];
-  plan: PlanWorkProduct;
-  draft: DraftWorkProduct | undefined;
-  cite: TurnPipelineResult['cite'];
-  evidenceBlock: string;
-  ignoredEvidenceDocIds: string[];
-  stageDiags: StageDiagnostics[];
-  pipelineStart: number;
-  editingMeta: TurnPipelineResult['editing_meta'];
-  topicAlignmentResult: TurnPipelineResult['topicAlignmentResult'];
-  qualityGateResult: TurnPipelineResult['qualityGateResult'];
-  degradedTurn: boolean;
-}
-
-/** The turn's result; the total time is taken here, after CITE. */
-function assembleTurnResult(parts: TurnResultParts): TurnPipelineResult {
-  const { brief, plan, draft, cite, evidenceBlock, ignoredEvidenceDocIds, stageDiags, pipelineStart, editingMeta, topicAlignmentResult, qualityGateResult, degradedTurn } = parts;
-  return {
-    brief,
-    plan,
-    draft: draft!,
-    cite,
-    evidenceBlock,
-    ignoredEvidenceDocIds: ignoredEvidenceDocIds.length > 0 ? ignoredEvidenceDocIds : undefined,
-    stage_diagnostics: stageDiags,
-    total_time_ms: Date.now() - pipelineStart,
-    editing_meta: editingMeta,
-    topicAlignmentResult,
-    qualityGateResult,
-    degraded_turn: degradedTurn || undefined,
-  };
 }
 
 export async function runTurnPipeline(
@@ -221,5 +186,18 @@ export async function runTurnPipeline(
   // ── Stage 4: CITE (with per-stage validation + retry) ──
   const cite = await citeStage(run, { planJson, draftJson, plan, citeModel, temps });
 
-  return assembleTurnResult({ brief, plan, draft, cite, evidenceBlock, ignoredEvidenceDocIds, stageDiags, pipelineStart, editingMeta, topicAlignmentResult, qualityGateResult, degradedTurn });
+  return {
+    brief,
+    plan,
+    draft: draft!,
+    cite,
+    evidenceBlock,
+    ignoredEvidenceDocIds: ignoredEvidenceDocIds.length > 0 ? ignoredEvidenceDocIds : undefined,
+    stage_diagnostics: stageDiags,
+    total_time_ms: Date.now() - pipelineStart,
+    editing_meta: editingMeta,
+    topicAlignmentResult,
+    qualityGateResult,
+    degraded_turn: degradedTurn || undefined,
+  };
 }
