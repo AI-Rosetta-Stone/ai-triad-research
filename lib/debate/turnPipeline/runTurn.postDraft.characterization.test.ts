@@ -302,11 +302,11 @@ describe('runTurnPipeline post-draft: evidence citation verification', () => {
     });
   });
 
-  it('an uncited document traces as not cited; once anything was linkified it still reads linkified (undefined !== null)', async () => {
+  it('an uncited document traces as not cited and not linkified, even when another document was linkified (t/2299)', async () => {
     const s = 'The Beta Study On Compute Markets agrees, and nothing else is named here.';
     const result = await runTurnPipeline(makeBaseInput({ sourceEvidenceIndex: FIVE, docTitles: FIVE_TITLES }), genWith([withStatement(s)]));
     const trace = evidenceWp(result).citation_pipeline as Array<Record<string, unknown>>;
-    expect(trace.find((t) => t.doc_id === 'doc-c')).toMatchObject({ cited: false, match_type: null, linkified: true });
+    expect(trace.find((t) => t.doc_id === 'doc-c')).toMatchObject({ cited: false, match_type: null, linkified: false });
     expect((evidenceWp(result).evidence_utilization as { utilization_rate: number }).utilization_rate).toBe(20);
     expect(logs()).toContain('[pipeline] Evidence utilization: 1/5 source docs cited (20%)');
   });
