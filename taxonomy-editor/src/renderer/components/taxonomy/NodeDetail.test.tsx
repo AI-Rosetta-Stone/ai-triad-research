@@ -328,6 +328,36 @@ describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
     mockPrefsState.nodeDetailTabGroup = 'what';
   });
 
+  it('switching INTO the WHAT group with NO cross-camp rows opens Strongest objection, never the empty Possibly Aligned tab (Quality p/57#1031)', async () => {
+    mockPrefsState.viewMode = 'simple';
+    (api.getAlignedItems as ReturnType<typeof vi.fn>).mockResolvedValue([]);
+    mockPrefsState.nodeDetailTabGroup = 'why';
+    const props = { pov: 'acc', readOnly: false, onPin: vi.fn(), onSimilarSearch: vi.fn(), onRelated: vi.fn() } as const;
+    const { rerender } = render(<NodeDetail {...props} node={mockNode} />);
+    await waitFor(() => expect(api.getAlignedItems).toHaveBeenCalled());
+    await new Promise(r => setTimeout(r, 20)); // the (empty) rows have loaded
+    mockPrefsState.nodeDetailTabGroup = 'what';
+    rerender(<NodeDetail {...props} node={mockNode} />);
+    await waitFor(() => expect(screen.getByRole('tab', { name: /strongest objection/i })).toHaveAttribute('aria-selected', 'true'));
+    expect(screen.getByRole('tab', { name: /possibly aligned/i })).toHaveAttribute('aria-selected', 'false');
+  });
+
+  it('switching to a group that does NOT contain Possibly Aligned (WHY) with cross-camp rows still opens the first tab of that group, never a tab outside the group (Quality p/57#1031)', async () => {
+    mockPrefsState.viewMode = 'simple';
+    (api.getAlignedItems as ReturnType<typeof vi.fn>).mockResolvedValue([
+      { id: 'saf-beliefs-002', label: 'Evaluate before release', pov: 'safetyist', category: 'Beliefs', score: 0.93, mutual: false, direction: 'out', rationale: 'r', sameCamp: false },
+    ]);
+    mockPrefsState.nodeDetailTabGroup = 'what';
+    const props = { pov: 'acc', readOnly: false, onPin: vi.fn(), onSimilarSearch: vi.fn(), onRelated: vi.fn() } as const;
+    const { rerender } = render(<NodeDetail {...props} node={mockNode} />);
+    await waitFor(() => expect(screen.getByRole('tab', { name: /possibly aligned\s*1/i })).toHaveAttribute('aria-selected', 'true'));
+    mockPrefsState.nodeDetailTabGroup = 'why';
+    rerender(<NodeDetail {...props} node={mockNode} />);
+    await waitFor(() => expect(screen.getByRole('tab', { name: /intellectual lineage/i })).toHaveAttribute('aria-selected', 'true'));
+    expect(screen.queryByRole('tab', { name: /possibly aligned/i })).toBeNull(); // not in this group's strip
+    mockPrefsState.nodeDetailTabGroup = 'what';
+  });
+
   it('selecting a tab scrolls the tab row so the tab shows fully (t/2506, Design p/25#1241)', () => {
     mockPrefsState.viewMode = 'advanced';
     render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);

@@ -47,7 +47,7 @@ describe('PossiblyRelatedTab (t/2513)', () => {
 
   it('shows the caption above the rows when there are cross-camp rows, and not in the empty or loading state (Design t/2558#2)', () => {
     const { unmount } = show(items([row({})]));
-    expect(screen.getByText('Matched automatically by similarity. Not checked by a person; some of these are not real matches.')).toBeTruthy();
+    expect(screen.getByText('An AI model judged one item to support the other. Not checked by a person; some of these are not real matches.')).toBeTruthy(); // Design t/2580#2
     unmount();
     const empty = show(items([]));
     expect(empty.container.textContent).not.toMatch(/Matched automatically/);

@@ -19,8 +19,8 @@ import './PossiblyRelatedTab.css';
 
 const FLOOR = ALIGNED_DEFAULTS.minScore.toFixed(2);
 
-/** The one label above the rows (Design t/2558#2): visible, not a tooltip, not dismissible. */
-export const POSSIBLY_RELATED_CAPTION = 'Matched automatically by similarity. Not checked by a person; some of these are not real matches.';
+/** The one label above the rows (Design t/2558#2; the wording is t/2580#2: it says what did the matching): visible, not a tooltip, not dismissible. */
+export const POSSIBLY_RELATED_CAPTION = 'An AI model judged one item to support the other. Not checked by a person; some of these are not real matches.';
 const campLabel = (pov: string): string => (POV_META as Record<string, { label: string } | undefined>)[pov]?.label ?? pov;
 
 /** The reserved phase-2 seam (a synthesised shared statement, Design t/2514#2 section 7): renders nothing and takes no space until a statement exists. */
