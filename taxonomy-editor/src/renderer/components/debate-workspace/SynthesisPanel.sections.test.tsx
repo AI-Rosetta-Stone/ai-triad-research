@@ -40,11 +40,11 @@ beforeEach(() => { localStorage.clear(); HTMLElement.prototype.scrollIntoView = 
 const sectionKeys = () => [...document.querySelectorAll('[data-syn-section]')].map(e => e.getAttribute('data-syn-section'));
 
 describe('the flat sections (t/1768)', () => {
-  it('shows the former tabs as sections in order, each with a heading, and the Conclusions and Disputes above them', () => {
+  it('shows the former tabs as sections in order, each with a heading, and the At a glance card and Disputes above them', () => {
     mount();
     expect(sectionKeys()).toEqual(['common-ground', 'cruxes', 'open-questions', 'next-moves']); // no argument network: no Strongest arguments; no taxonomy refs: no Why
     const headings = screen.getAllByRole('heading').map(h => h.textContent);
-    expect(headings.indexOf('Conclusions')).toBeLessThan(headings.findIndex(t => /^What is disputed/.test(t ?? '')));
+    expect(headings.indexOf('At a glance')).toBeLessThan(headings.findIndex(t => /^What is disputed/.test(t ?? '')));
     expect(headings.findIndex(t => /^What is disputed/.test(t ?? ''))).toBeLessThan(headings.indexOf('Common ground'));
     expect(headings.indexOf('Common ground')).toBeLessThan(headings.indexOf('Cruxes'));
     expect(headings.indexOf('Cruxes')).toBeLessThan(headings.indexOf('Open questions'));
@@ -106,12 +106,12 @@ describe('dispute rows on a phone (t/1154, Design p/14#244)', () => {
 });
 
 describe('a synthesis with no disputes (t/1768)', () => {
-  it('shows the Conclusions and the sections, with no disputed section and no Open all disputes', () => {
+  it('shows At a glance and the sections, with no disputed section and no Open all disputes', () => {
     mount(synthesis({ areas_of_disagreement: [], preferences: [] }));
     expect(screen.queryByText(/What is disputed/)).toBeNull();
     expect(screen.queryByRole('button', { name: /Open all disputes|Close all disputes/ })).toBeNull();
     expect(sectionKeys()).toContain('common-ground');
-    expect(screen.getByRole('region', { name: 'Conclusions' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'At a glance' })).toBeTruthy();
   });
 });
 

@@ -21,7 +21,7 @@ export function reportSections(view: SynthesisView, why: WhyState): ReportSectio
   const navCount = view.nav.find(n => n.key === 'strongest-arguments')?.count ?? null;
   // [shown?, section] in page order; a section that is not shown is left out.
   const candidates: [boolean, ReportSection][] = [
-    [!!(bl.paragraph || view.strip) || bl.settleByLayer.length > 0, { key: 'conclusions', label: 'Conclusions', count: null }],
+    [!!(bl.paragraph || view.strip) || bl.settleByLayer.length > 0, { key: 'conclusions', label: 'At a glance', count: null }],
     [view.disputes.length > 0, { key: 'disputes', label: 'Disputes', count: view.disputes.length }],
     [agreements > 0 || view.agreements.unreadable, { key: 'common-ground', label: 'Common ground', count: agreements || null }],
     [view.strongestArguments.length > 0, { key: 'strongest-arguments', label: 'Strongest arguments', count: navCount }],
