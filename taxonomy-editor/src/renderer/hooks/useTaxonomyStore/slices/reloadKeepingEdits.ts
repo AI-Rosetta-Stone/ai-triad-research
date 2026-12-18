@@ -150,7 +150,7 @@ export interface ReloadState {
 /** The files a reload reads, in order: the document topic's camps (by camp key), then situations. Read at call time (t/1970 S2a). */
 function reloadFiles(): { camps: readonly { key: string }[]; files: string[] } {
   const camps = requireCampFields(documentTopic()); // before the bridge call: a camp without a store field throws before anything is read
-  return { camps, files: [...camps.map(c => c.key), 'situations'] }; // the bridge's contract is the camp KEY (main/fileIO.ts readTaxonomyFileFor; GET /api/taxonomy/:pov)
+  return { camps, files: [...camps.map(c => c.key), 'situations'] }; // the bridge's argument is the camp KEY: the desktop resolves it through its key-to-file map (main/fileIO.ts readTaxonomyFileFor); the server today reads <taxonomy dir>/<pov>.json, i.e. treats it as the file stem (server/storage/fileIO.ts resolveTaxonomyFilePath), so the two agree only while key equals stem (ServerStorage's side: t/2172#10).
 }
 
 /**

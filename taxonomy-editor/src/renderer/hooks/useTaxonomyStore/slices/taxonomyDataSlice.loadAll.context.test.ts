@@ -37,7 +37,7 @@ function createTopicContextStems(): string[] { return contextOf(['safetyist', 'a
 function contextOf(keys: string[]): TopicContext {
   const manifest = JSON.parse(JSON.stringify(BUILTIN_AI_MANIFEST)) as TopicManifest;
   manifest.topic = { ...manifest.topic, id: 'variant-topic' };
-  // The file stems DIFFER from the keys (e.g. 'safetyist-file'): the bridge's contract is the camp KEY (main/fileIO.ts readTaxonomyFileFor, GET /api/taxonomy/:pov), never the stem (PA p/494#71).
+  // The file stems DIFFER from the keys (e.g. 'safetyist-file'): the bridge's argument is the camp KEY: the desktop resolves it through its key-to-file map (main/fileIO.ts readTaxonomyFileFor); the server today reads <taxonomy dir>/<pov>.json, i.e. treats it as the file stem (server/storage/fileIO.ts resolveTaxonomyFilePath), so the two agree only while key equals stem (ServerStorage's side: t/2172#10).
   manifest.camps = keys.map(k => ({ ...manifest.camps.find(c => c.key === k)!, taxonomyFile: `${k}-file.json` }));
   return createTopicContext(manifest, { packRoot: '<test>' });
 }
