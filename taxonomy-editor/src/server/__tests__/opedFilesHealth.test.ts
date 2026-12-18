@@ -22,6 +22,7 @@ vi.mock('../config.js', async (importOriginal) => {
 import { createRouter } from '../httpKit.js';
 import { registerDiagnosticsRoutes } from '../routes/diagnostics.js';
 import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
+import { nonAiTopicContext } from './nonAiTopicContext.js';
 
 interface CapturedRes { statusCode: number; body: string }
 function mockRes(): CapturedRes {
@@ -35,9 +36,9 @@ function mockRes(): CapturedRes {
   return r as unknown as CapturedRes;
 }
 
-function opedFilesHandler(): (req: unknown, res: unknown, body: unknown) => unknown {
+function opedFilesHandler(topic: typeof BUILTIN_AI_CONTEXT = BUILTIN_AI_CONTEXT): (req: unknown, res: unknown, body: unknown) => unknown {
   const routes: Array<{ method: string; path: string; handler: (req: unknown, res: unknown, body: unknown) => unknown }> = [];
-  registerDiagnosticsRoutes(createRouter(routes as never), { serverRecorder: null, topic: { current: async () => BUILTIN_AI_CONTEXT } } as never);
+  registerDiagnosticsRoutes(createRouter(routes as never), { serverRecorder: null, topic: { current: async () => topic } } as never);
   return routes.find(r => r.method === 'GET' && r.path === '/api/health/oped-files')!.handler;
 }
 
@@ -179,5 +180,28 @@ describe('GET /api/health/oped-files — both-arms gate verification (t/2689 AC3
     expect(body.ok).toBe(false);
     expect(body.missing.some((m: string) => m.includes('skeptic.orphan.soul.json') && m.includes('stray'))).toBe(true);
     fs.rmSync(r, { recursive: true, force: true });
+  });
+});
+
+describe('t/1969 S4: the soul docs that must ship are the ones the topic declares', () => {
+  it('a non-AI topic needs its own camp soul docs, not the AI three', async () => {
+    const own = makeRoot(['utilities', 'regulators'], ['op-ed-generation-system.prompt']);
+    const aiOnly = makeRoot(['accelerationist', 'safetyist', 'skeptic'], ['op-ed-generation-system.prompt']);
+    try {
+      h.root = own;
+      const ok = mockRes();
+      await opedFilesHandler(nonAiTopicContext())({}, ok, {});
+      expect(ok.statusCode).toBe(200);
+      expect(JSON.parse(ok.body).assets).toContain('lib/debate/soul-docs/utilities.soul.json');
+      expect(JSON.parse(ok.body).assets).not.toContain('lib/debate/soul-docs/skeptic.soul.json');
+      h.root = aiOnly;
+      const bad = mockRes();
+      await opedFilesHandler(nonAiTopicContext())({}, bad, {});
+      expect(bad.statusCode).toBe(500);
+      expect(JSON.parse(bad.body).missing).toContain('lib/debate/soul-docs/utilities.soul.json');
+    } finally {
+      fs.rmSync(own, { recursive: true, force: true });
+      fs.rmSync(aiOnly, { recursive: true, force: true });
+    }
   });
 });

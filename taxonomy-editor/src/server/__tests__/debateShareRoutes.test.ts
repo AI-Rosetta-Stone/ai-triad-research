@@ -97,6 +97,7 @@ vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: 
 import { createRouter, type Handler } from '../httpKit.js';
 import { registerDebateShareRoutes } from '../routes/debateShare.js';
 import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
+import { nonAiTopicContext } from './nonAiTopicContext.js';
 import { isMutatingApiRoute } from '../readOnlyGuard.js';
 
 type Res = ServerResponse & { statusCode: number; body: string; headers: Record<string, string> };
@@ -499,5 +500,21 @@ describe('t/2243: the share snapshot carries the lead image record without where
   it('a debate with no lead_image shares without one', async () => {
     const id = JSON.parse((await create()).body).id;
     expect(JSON.parse((await read(id)).body).snapshot).not.toHaveProperty('lead_image');
+  });
+});
+
+describe('t/1969 S4: the speakers a share accepts come from the topic context', () => {
+  it('a non-AI topic accepts its own camp and the non-camp tags, and refuses an AI camp', async () => {
+    const { createShare } = await import('../debateShareStore.js');
+    const ctx = nonAiTopicContext();
+    h.session = makeSession({ transcript: [
+      { speaker: 'utilities', type: 'opening', content: 'Build more.', timestamp: 't1' },
+      { speaker: 'moderator', type: 'statement', content: 'Go on.', timestamp: 't2' },
+    ] });
+    const share = await createShare('debate-1', 'alice', ctx);
+    expect(share.snapshot.transcript.map((e: { speaker: string }) => e.speaker)).toEqual(['utilities', 'moderator']);
+    h.session = makeSession({ transcript: [{ speaker: 'accelerationist', type: 'opening', content: 'x', timestamp: 't1' }] });
+    (globalThis as any).__debateShareFileVersions?.clear();
+    await expect(createShare('debate-2', 'alice', ctx)).rejects.toThrow(/Invalid speaker 'accelerationist'/);
   });
 });

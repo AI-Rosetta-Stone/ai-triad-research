@@ -32,6 +32,7 @@ vi.mock('../storage/fileIO.js', async (orig) => {
     accelerationist: { nodes: [{ id: 'acc-beliefs-004', label: 'Regulatory process' }] },
     skeptic: { nodes: [{ id: 'skp-beliefs-029', label: 'Precaution under uncertainty' }] },
     safetyist: { nodes: [] }, situations: { nodes: [] },
+    utilities: { nodes: [{ id: 'utl-beliefs-001', label: 'Build capacity' }] }, regulators: { nodes: [] },
   };
   const backend = {
     readFile: async (p: string) => h.files.get(norm(p)) ?? null,
@@ -62,6 +63,7 @@ vi.mock('../community/submitterPseudonym.js', async (orig) => ({
 
 import { createRouter, type Handler } from '../httpKit.js';
 import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
+import { nonAiTopicContext } from './nonAiTopicContext.js';
 import { registerCommunityDraftRoutes, _resetDraftNodeMapForTest, DRAFT_BODY_MAX_BYTES, DRAFT_POSTS_PER_IP_PER_MINUTE, DRAFT_REVIEW_LINK_PREFIX } from '../routes/communityDraft.js';
 import { isDraftId, getDraftStore, startDraftSweeper, DRAFT_GLOBAL_PENDING_CAP, DRAFT_PER_CLIENT_CAP, DRAFT_TTL_MS } from '../community/draftStore.js';
 import { runWithUser } from '../security/userContext.js';
@@ -442,5 +444,28 @@ describe('t/184: a hard load of the review link gets the SPA shell (Rosetta Ston
       expect(out.headers['Content-Type']).toBe('text/html');
       expect(out.body).toContain('<title>app</title>');
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+});
+
+describe('t/1969 S4: the node map comes from the topic context and is cached per topic', () => {
+  const otherRoutes: Array<{ method: string; path: string; handler: Handler }> = [];
+  registerCommunityDraftRoutes(createRouter(otherRoutes), { topic: { current: async () => nonAiTopicContext() } } as never);
+  const otherCreate = otherRoutes.find(r => r.method === 'POST' && r.path === '/api/community/submit/draft')!.handler;
+  async function createOther(body: string) {
+    const { res, out } = mkRes();
+    await otherCreate(mkReq({ method: 'POST', url: '/api/community/submit/draft', ip: nextIp(), body, headers: { 'content-type': 'application/json' } }), res, null);
+    return out.status;
+  }
+
+  it('a non-AI topic does not read the AI camp files: a payload citing AI nodes is 400 there and 200 on the AI topic, in either order', async () => {
+    expect(await createOther(payloadJson())).toBe(400);
+    expect((await create(payloadJson())).status).toBe(200);
+    expect(await createOther(payloadJson())).toBe(400); // the AI topic's cached map is never served for another topic
+  });
+
+  it('the AI topic is not served the map of the non-AI topic either', async () => {
+    expect(await createOther(payloadJson())).toBe(400);
+    _resetDraftNodeMapForTest();
+    expect((await create(payloadJson())).status).toBe(200);
   });
 });
