@@ -3,7 +3,7 @@
 
 // t/2586 (CL's templates v1.0): the research plans of an open question and of a next move, assembled by code from the view the report shows.
 import { describe, it, expect } from 'vitest';
-import { buildOpenQuestionPlan, buildNextMovePlan, NOTE_OQ_UNLINKED, THEME_MAX_WORDS } from './researchPlans.js';
+import { buildOpenQuestionPlan, buildNextMovePlan, NOTE_OQ_UNLINKED, NOTE_OQ_UNTYPED, THEME_MAX_WORDS } from './researchPlans.js';
 import { NOTE_VALUES, NOTE_DEFINITIONAL, HOW_TO_SEARCH, PITFALLS, PROVENANCE } from './researchBrief.js';
 import type { SynthesisView, DisputeCardView, NextMoveView, OpenQuestionView } from './synthesisView.js';
 
@@ -54,8 +54,10 @@ describe('open question plan', () => {
     expect(buildOpenQuestionPlan(view(), q(over))).toEqual({ kind: 'note', text: note });
   });
 
-  it('a dispute with no recorded type gets the unlinked note', () => {
-    expect(buildOpenQuestionPlan(view({ disputes: [dispute('D1', null, 'Something?')] }), q())).toEqual({ kind: 'note', text: NOTE_OQ_UNLINKED });
+  it('a question tied to a dispute with no recorded type gets its own note, not the unlinked one (t/2600)', () => {
+    expect(buildOpenQuestionPlan(view({ disputes: [dispute('D1', null, 'Something?')] }), q())).toEqual({ kind: 'note', text: NOTE_OQ_UNTYPED });
+    expect(NOTE_OQ_UNTYPED).not.toBe(NOTE_OQ_UNLINKED);
+    expect(NOTE_OQ_UNTYPED).toContain('has no recorded type');
   });
 
   it('a long topic label is cut to 12 words; no label means no label line', () => {
