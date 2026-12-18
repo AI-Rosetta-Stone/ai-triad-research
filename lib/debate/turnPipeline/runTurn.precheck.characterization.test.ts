@@ -107,6 +107,32 @@ describe('PRE-CHECK: when it runs (t/2277 pins)', () => {
   });
 });
 
+describe('PRE-CHECK: the round in the check prompts (t/2575)', () => {
+  const promptWithRound = (statement: string, round: number) => draftQualityCheckPrompt(statement, 'Safetyist: pause everything.', 'Accelerationist', 'accelerationist', 'argumentation', round, VALID_PLAN.planned_moves);
+
+  it('the check prompt shows the round the caller passes', async () => {
+    const gen = genWith(PASS);
+    await runTurnPipeline(makeInput({ round: 5 }), gen);
+    const [call] = callsFor(gen, ' draft-quality-check');
+    expect(call[0]).toBe(promptWithRound(STMT, 5));
+    expect(String(call[0])).toContain('Round: 5');
+  });
+
+  it('a caller that passes no round gets round 3 (UNKNOWN_ROUND_DEFAULT)', async () => {
+    const gen = genWith(PASS);
+    await runTurnPipeline(makeInput(), gen);
+    expect(String(callsFor(gen, ' draft-quality-check')[0][0])).toContain('Round: 3');
+  });
+
+  it('the post-repair re-check shows the same round', async () => {
+    const gen = genWith(qc({ grounded: false, falsifiable: true, engages: true, weaknesses: ['Vague claim'] }), PASS);
+    await runTurnPipeline(makeInput({ round: 4 }), gen);
+    const [call] = callsFor(gen, ' draft-quality-recheck');
+    expect(String(call[0])).toContain('Round: 4');
+    expect(call[0]).toBe(promptWithRound(RETRY_STMT, 4));
+  });
+});
+
 describe('PRE-CHECK: the gate (t/2277 pins)', () => {
   it('all pass: no retry, the gate and topic results, and an info quality_gate event', async () => {
     const gen = genWith(PASS);
