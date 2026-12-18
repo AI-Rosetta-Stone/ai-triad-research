@@ -28,6 +28,7 @@ import type {
   DialecticalDiagnosticRecord,
 } from './moderator.js';
 import type { PovKey } from './synthesis.js';
+import type { TitleProvenance } from './titleProvenance.js';
 import type { CanonicalEdgeType, Category } from '../taxonomyTypes.js';
 import type { DocMetaMap } from '../evidenceFromSummaries.js';
 
@@ -394,7 +395,7 @@ export interface DebateSession {
     /** 2 to 4 neutral sentences about the source, plain text. Absent on a fallback title and on every other debate. */
     description?: string;
     /** Where `title` came from: 'ai-drafted' (show the AI-drafted chip), 'human-edited' (a later edit; nothing regenerates), 'fallback' (the source's own title or its address; no chip). */
-    title_provenance?: 'ai-drafted' | 'human-edited' | 'fallback';
+    title_provenance?: TitleProvenance;
     /** The model that drafted `title` and `description`; only with 'ai-drafted'. */
     title_model?: string;
     /** Decomposition of `final` into N atomic clauses. Set by runClarification.
