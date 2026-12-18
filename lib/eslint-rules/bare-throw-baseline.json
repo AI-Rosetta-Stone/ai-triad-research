@@ -35,7 +35,7 @@
   "lib/search/tavily.ts": 1,
   "lib/translation/llmFallback.ts": 1,
   "taxonomy-editor/src/server/canaryLoopSampler.ts": 1,
-  "taxonomy-editor/src/server/community/community.ts": 1,
+  "taxonomy-editor/src/server/community/communityRead.ts": 1,
   "taxonomy-editor/src/server/config.ts": 1,
   "taxonomy-editor/src/server/featureFlags.ts": 1,
   "taxonomy-editor/src/server/routes/entity.ts": 1,
