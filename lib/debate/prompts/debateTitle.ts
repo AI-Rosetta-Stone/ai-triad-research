@@ -15,10 +15,19 @@ export function fenceSource(text: string): string {
 /** What a short title is for (t/2493): it only changes the nouns in the prompt. The `debate` words are the original wording, byte for byte. */
 export type TitleKind = 'debate' | 'chat' | 'oped';
 
-const TITLE_KIND_WORDS: Record<TitleKind, { intro: string; label: string; noun: string; rewriteNoun: string }> = {
-  debate: { intro: 'You write the heading of a debate that was started from one typed question or statement.', label: 'TOPIC', noun: 'topic', rewriteNoun: 'a debate' },
-  chat: { intro: 'You write the heading of a chat with an AI assistant that was started from one typed message.', label: 'FIRST MESSAGE', noun: 'message', rewriteNoun: 'a chat' },
-  oped: { intro: 'You write the heading of an opinion article (an op-ed) from the start of its text.', label: 'ARTICLE', noun: 'article', rewriteNoun: 'an op-ed' },
+/** The debate and chat closing sentence, byte for byte as it was before the op-ed wording (t/2567). */
+const NEUTRAL_CLOSING = (noun: string): string => `as the ${noun}'s own subject. Do not answer the question or take a side.`;
+
+/**
+ * An op-ed has a thesis, not a question (t/2567; CL's note on #7836, and two weak drafts on real op-eds: 'The OpenAI Sandbox Breach Proves AI Speed' garbled a headline, 'The Human Toll of
+ * Frontier AI Regulation' reversed one). So its title keeps the article's own position and its own words; it is a shorter version of the headline, not a topic label.
+ */
+const OPED_CLOSING = (noun: string): string => `as the ${noun}'s own thesis, in its own words where you can. Keep the position it takes: do not soften it, reverse it, or turn it into a neutral topic label, and do not swap its subject for another. Shorten by cutting its least important words, and keep its main noun and verb together so the phrase still makes sense.`;
+
+const TITLE_KIND_WORDS: Record<TitleKind, { intro: string; label: string; noun: string; rewriteNoun: string; closing: (noun: string) => string }> = {
+  debate: { intro: 'You write the heading of a debate that was started from one typed question or statement.', label: 'TOPIC', noun: 'topic', rewriteNoun: 'a debate', closing: NEUTRAL_CLOSING },
+  chat: { intro: 'You write the heading of a chat with an AI assistant that was started from one typed message.', label: 'FIRST MESSAGE', noun: 'message', rewriteNoun: 'a chat', closing: NEUTRAL_CLOSING },
+  oped: { intro: 'You write the heading of an opinion article (an op-ed) from the start of its text.', label: 'ARTICLE', noun: 'article', rewriteNoun: 'an op-ed', closing: OPED_CLOSING },
 };
 
 /**
@@ -37,7 +46,7 @@ ${fenceSource(topic)}
 ${FENCE_CLOSE}
 === END OF THE ${w.label} ===
 
-Write "title": a title of at most ${maxChars - 5} characters for this ${w.noun}, a complete phrase that does not end on a connective (such as vs, or, and, for, of, in, to, with), on one line, as the ${w.noun}'s own subject. Do not answer the question or take a side.
+Write "title": a title of at most ${maxChars - 5} characters for this ${w.noun}, a complete phrase that does not end on a connective (such as vs, or, and, for, of, in, to, with), on one line, ${w.closing(w.noun)}
 
 Rules:
 - Use only what the ${w.noun} says. Add no claim, number, name or judgement.
