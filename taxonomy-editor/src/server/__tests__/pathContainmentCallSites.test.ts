@@ -29,10 +29,13 @@ const GOOD_ID = ['debate-123', 'abc_DEF-9', 'A'];
 
 describe('1. the id validators refuse every hostile input', () => {
   it.each(HOSTILE)('assertSafeId refuses %j', (v) => { expect(() => assertSafeId(v, 'id')).toThrow(); expect(isSafeId(v)).toBe(false); });
-  it.each(HOSTILE.filter(v => v !== '.' ))('assertSafeFilename refuses %j (a lone dot is refused by isSafeFilename)', (v) => {
+  it.each(HOSTILE)('assertSafeFilename and isSafeFilename both refuse %j (a lone dot included: it is the directory itself)', (v) => {
     expect(isSafeFilename(v)).toBe(false);
-    if (v !== '..' && !v.includes('..')) return; // assertSafeFilename's own rule is checked for the dotted inputs below
     expect(() => assertSafeFilename(v, 'file')).toThrow();
+  });
+  it('assertSafeFilename accepts plain file names and refuses a dotted escape inside one', () => {
+    for (const ok of ['taxonomy-1.json', 'a.b.c', '.hidden', 'x']) expect(() => assertSafeFilename(ok, 'file'), ok).not.toThrow();
+    for (const bad of ['a..b', 'x..', '..x']) expect(() => assertSafeFilename(bad, 'file'), bad).toThrow();
   });
   it('isSafeFilename refuses "." and ".." and path characters, and accepts a plain file name', () => {
     for (const v of ['.', '..', '', 'a/b', 'a\\b', 'a\0b']) expect(isSafeFilename(v), v).toBe(false);
@@ -138,10 +141,15 @@ describe('4. resolveDataPath / resolveStatePath keep every id inside the root', 
   it('a validated id joined under a root stays inside it; a hostile one never resolves outside', () => {
     const root = path.resolve(os.tmpdir(), 'callsite-root');
     for (const id of GOOD_ID) expect(containedSubPath(root, `users/${id}/debates`).startsWith(root + path.sep)).toBe(true);
-    for (const bad of HOSTILE.filter(v => v !== '' && !v.includes('\0'))) {
-      let resolved: string | null = null;
-      try { resolved = containedSubPath(root, `users/${bad}/debates`); } catch { /* telemetry — silent by design: a refusal is the expected outcome for a hostile id */ }
-      if (resolved !== null) expect(resolved.startsWith(root + path.sep), bad).toBe(true); // if it resolved at all, it is inside
+    // An oracle independent of the helper: a path that `path.resolve` puts outside the root MUST be refused; one it keeps inside must resolve to exactly that.
+    let refused = 0;
+    for (const bad of HOSTILE.filter(v => !v.includes('\0'))) {
+      const rel = `users/${bad}/debates`;
+      const expected = path.resolve(root, rel);
+      const outside = !(expected === root || expected.startsWith(root + path.sep));
+      if (outside) { expect(() => containedSubPath(root, rel), bad).toThrow(); refused++; } else expect(containedSubPath(root, rel), bad).toBe(expected);
     }
+    expect(refused).toBeGreaterThanOrEqual(1); // '../../etc' does leave the root (`users/../x` does not): the loop really exercised a refusal
+    expect(() => containedSubPath(root, 'users/a\0b/debates')).toThrow();
   });
 });
