@@ -17,8 +17,9 @@ describe('DisputeExtras (t/1893)', () => {
     const { container, rerender } = render(<DisputeExtras d={base} whyInPill={false} />);
     expect(container.innerHTML).toBe('');
     rerender(<DisputeExtras d={{ ...base, rationale: 'Because.', whatWouldChange: 'New data.', resolvability: 'Empirical' }} whyInPill={false} />); // resolvability is data only: no line
-    expect([...container.querySelectorAll('dt')].map(e => e.textContent)).toEqual(['Rationale', 'What would change it']);
-    expect([...container.querySelectorAll('dd')].map(e => e.textContent)).toEqual(['Because.', 'New data.']);
+    expect(container.querySelector('.syn-dispute-rationale')?.textContent).toBe('Because.'); // the rationale is a paragraph (the tier-3 disclosure's label names it)
+    expect([...container.querySelectorAll('dt')].map(e => e.textContent)).toEqual(['What would change it']);
+    expect([...container.querySelectorAll('dd')].map(e => e.textContent)).toEqual(['New data.']);
   });
 
   it('shows Why unless the winning pill already carries it', () => {
@@ -36,7 +37,7 @@ describe('the map-derived note (t/1895)', () => {
     expect(container.querySelector('.syn-dispute-note')?.textContent).toBe(MAP_DERIVED_NOTE);
     rerender(<DisputeExtras d={{ ...base, derivedFrom: 'argument_map', rationale: 'R.' }} whyInPill={false} />);
     expect(container.querySelector('.syn-dispute-note')).not.toBeNull();
-    expect(container.querySelector('dd')?.textContent).toBe('R.');
+    expect(container.querySelector('.syn-dispute-rationale')?.textContent).toBe('R.');
     rerender(<DisputeExtras d={{ ...base, rationale: 'R.' }} whyInPill={false} />);
     expect(container.querySelector('.syn-dispute-note')).toBeNull();
   });
@@ -72,7 +73,7 @@ describe('whyInPill comes from the winning position (Quality p/19#112)', () => {
 
   it('with a position for the winner, its pill carries the reason and the extras do not repeat Why', () => {
     render(<SynthesisPanelView debateId="d1" view={viewWith([{ pover: 'safetyist', stance: 'Yes.' }, { pover: 'skeptic', stance: 'No.' }])} />); expandAllSections();
-    expect(extraLabels()).toContain('Rationale');
+    expect(document.querySelector('.syn-dispute-rationale')).not.toBeNull(); // the rationale is a paragraph now; its disclosure's label names it
     expect(extraLabels()).not.toContain('Why');
   });
 

@@ -54,25 +54,26 @@ describe('reason text', () => {
   });
 });
 
-describe('the D line: a sentence in BDI terms, the question below (t/1806 section 1)', () => {
-  const sentence = (q: string) => row(q).querySelector('.syn-dispute-sentence')?.textContent;
-  it('desire: about what matters more, via a judgment call or a trade-off; the Values chip and the about text are gone', () => {
+describe('the quiet kind line under the question (t/2597, spec section 5; was the t/1806 sentence)', () => {
+  const sentence = (q: string) => row(q).querySelector('.syn-dispute-kind')?.textContent;
+  it('desire: `Desires: a question about what matters more`; no sentence, no resolution words, no Values chip', () => {
     mount();
     const r = row('Won row\\?');
-    expect(sentence('Won row\\?')).toBe('A dispute about desires (what matters more), resolved via a judgment call or a trade-off.');
-    expect(r.querySelector('.syn-dispute-sentence strong')?.textContent).toBe('desires');
+    expect(sentence('Won row\\?')).toBe('Desires: a question about what matters more');
+    expect(r.querySelector('.syn-dispute-sentence')).toBeNull();
+    expect(r.textContent).not.toMatch(/resolved via|A dispute about/);
     expect(r.querySelector('.syn-type-chip')).toBeNull();
     expect(r.querySelector('.syn-about-inline')).toBeNull();
     expect(r.querySelector('.syn-dispute-qual')).toBeNull();
   });
-  it('the question is its own element after the sentence, in the heading but outside the caret button (t/1823 delegated toggle)', () => {
+  it('the question is its own element, then the kind line, in the heading but outside the caret button (t/1823 delegated toggle)', () => {
     mount();
     const heading = row('Won row\\?').querySelector('.syn-dispute-q') as HTMLElement;
     const kids = [...heading.children].map(c => c.className);
     expect(kids[0]).toBe('syn-dispute-toggle');
-    expect(kids.indexOf('syn-dispute-sentence')).toBeGreaterThan(0);
-    expect(kids.indexOf('syn-dispute-text')).toBe(kids.indexOf('syn-dispute-sentence') + 1);
-    expect(heading.querySelector('.syn-dispute-toggle .syn-dispute-text, .syn-dispute-toggle .syn-dispute-sentence')).toBeNull();
+    expect(kids.indexOf('syn-dispute-text')).toBeGreaterThan(0);
+    expect(kids.indexOf('syn-dispute-kind')).toBe(kids.indexOf('syn-dispute-text') + 1);
+    expect(heading.querySelector('.syn-dispute-toggle .syn-dispute-text, .syn-dispute-toggle .syn-dispute-kind')).toBeNull();
   });
   it('belief by type (no layer), intention by layer, definitional by type', () => {
     mount({}, synthesis({
@@ -83,13 +84,13 @@ describe('the D line: a sentence in BDI terms, the question below (t/1806 sectio
       ],
       preferences: [],
     }));
-    expect(sentence('Belief by type\\?')).toBe('A dispute about beliefs (what is true), resolved via new evidence.');
-    expect(sentence('Intention by layer\\?')).toBe("A dispute about intentions (what the plan should be), resolved via a comparison of the plans' costs and risks.");
-    expect(sentence('Definition by type\\?')).toBe('A dispute about terms (what a word means), resolved via clearer terms.');
+    expect(sentence('Belief by type\\?')).toBe('Beliefs: a question about what is true');
+    expect(sentence('Intention by layer\\?')).toBe('Intentions: a question about what the plan should be');
+    expect(sentence('Definition by type\\?')).toBe('Terms: a question about what a word means');
   });
   it('a card with no layer and no known type has no sentence: the id and the question, as before', () => {
     mount({}, synthesis({ areas_of_disagreement: [{ point: 'Neither?', positions: [] }], preferences: [] }));
-    expect(row('Neither\\?').querySelector('.syn-dispute-sentence')).toBeNull();
+    expect(row('Neither\\?').querySelector('.syn-dispute-kind')).toBeNull();
     expect(row('Neither\\?').querySelector('.syn-dispute-text')?.textContent).toBe('Neither?');
   });
 });
@@ -173,5 +174,52 @@ describe('find in the debate (section 2: plain text, nothing to open)', () => {
     const r = row('Won row\\?');
     expect(r.querySelector('.syn-stronger-reason mark, .syn-stronger-reason .find-match, .syn-stronger-reason [data-find-current]')).not.toBeNull();
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+// t/2597 (docs/ux/debate-report-calmer.md §5): tier 3 (the disclosure whose label follows the pill, with the chips beside it) and the default-open rule.
+import { tier3Label } from './SynthesisPanel';
+describe('tier 3: the rationale disclosure (t/2597)', () => {
+  it('the label follows the pill: Why it is unresolved, Why {camp} made the stronger case, otherwise Rationale', () => {
+    expect(tier3Label({ kind: 'unresolved' } as never)).toBe('Why it is unresolved');
+    expect(tier3Label({ kind: 'camp', camp: { id: 'safetyist', label: 'Safetyist' } } as never)).toBe('Why Safetyist made the stronger case');
+    expect(tier3Label({ kind: 'none' } as never)).toBe('Rationale');
+  });
+  it('a card with a rationale has the disclosure closed; pressing it opens the rationale in place (aria-expanded, aria-controls)', () => {
+    const s = synthesis({ areas_of_disagreement: [synthesis().areas_of_disagreement[0]], preferences: [synthesis().preferences[0]] });
+    mount({}, s);
+    const r = row('Won row\\?');
+    const btn = within(r).getByRole('button', { name: 'Why Safetyist made the stronger case' });
+    expect(btn.getAttribute('aria-expanded')).toBe('false');
+    const body = document.getElementById(btn.getAttribute('aria-controls') as string) as HTMLElement;
+    expect(body.hidden).toBe(true);
+    expect(body.querySelector('.syn-dispute-rationale')?.textContent).toBe('r');
+    fireEvent.click(btn);
+    expect(btn.getAttribute('aria-expanded')).toBe('true');
+    expect(body.hidden).toBe(false);
+  });
+  it('an unresolved card says Why it is unresolved', () => {
+    mount({}, synthesis());
+    expect(within(openRow('Unresolved row\\?')).getByRole('button', { name: 'Why it is unresolved' })).toBeTruthy();
+  });
+  it('a card with nothing to disclose has no disclosure button', () => {
+    mount({}, synthesis({ areas_of_disagreement: [{ point: 'Bare?', type: 'EMPIRICAL', positions: [] }], preferences: [] }));
+    expect(within(row('Bare\\?')).queryByRole('button', { name: /Why |Rationale/ })).toBeNull();
+  });
+  it('the Crux and question chips sit in the tier-3 row, inside the card body', () => {
+    const s = synthesis({
+      areas_of_disagreement: [{ id: 'd1', point: 'Linked?', type: 'EMPIRICAL', positions: [] }], preferences: [],
+      cruxes: [{ question: 'crux q', type: 'EMPIRICAL', disagreement_id: 'd1' }], unresolved_questions: ['one question'],
+    });
+    mount({}, s);
+    const chips = within(row('Linked\\?')).getAllByRole('button').filter(b => b.classList.contains('syn-link-chip'));
+    expect(chips.length).toBeGreaterThan(0);
+    for (const c of chips) expect(c.closest('.syn-dispute-tier3')).not.toBeNull();
+    expect(chips[0].closest('.syn-dispute-body')).not.toBeNull();
+  });
+  it('a find opens the rationale so a counted match is on screen', () => {
+    const view = buildSynthesisView({ synthesis: synthesis({ areas_of_disagreement: [{ point: 'Q1?', type: 'EMPIRICAL', positions: [{ pover: 'skeptic', stance: 'S.' }] }], preferences: [{ conflict: 'Q1?', prevails: 'C2', criterion: 'empirical_evidence', rationale: 'xyzzy reasoning' }] }), debaters: CAMPS });
+    render(<SynthesisPanelView debateId="d1" view={view} find={{ query: 'xyzzy', current: 0, offsets: synthesisFindOffsets(view, 'xyzzy').offsets }} />);
+    expect(screen.getByText('xyzzy reasoning').closest('[hidden]')).toBeNull();
   });
 });

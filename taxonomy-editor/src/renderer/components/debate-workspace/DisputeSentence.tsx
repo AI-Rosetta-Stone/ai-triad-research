@@ -10,7 +10,6 @@ import { settleSentenceParts, type SettleByLayerRow, type SettleLayer } from '@l
 /** The settle rows of the synthesis, by layer; the panel provides them. */
 export const SettleRowsContext = createContext<readonly SettleByLayerRow[]>([]);
 
-const LAYER_WORD: Record<SettleLayer, string> = { beliefs: 'beliefs', desires: 'desires', intentions: 'intentions', definitions: 'terms' };
 const LAYER_ABOUT: Record<SettleLayer, string> = {
   beliefs: 'what is true', desires: 'what matters more', intentions: 'what the plan should be', definitions: 'what a word means',
 };
@@ -20,11 +19,12 @@ export function settleRowOf(rows: readonly SettleByLayerRow[], n: string): Settl
   return rows.find(r => r.ids.includes(n)) ?? null;
 }
 
-export function DisputeSentence({ n }: { n: string }) {
+/** t/2597 (docs/ux/debate-report-calmer.md §5): the one quiet line under a dispute's question, `{Kind}: {gloss}`, built from the same kind and gloss strings the card used for its sentence
+ *  (`Beliefs: a question about what is true`). The sentence `A dispute about ... resolved via ...` is gone from the card. A dispute in no settle row has no line. */
+const KIND_WORD: Record<SettleLayer, string> = { beliefs: 'Beliefs', desires: 'Desires', intentions: 'Intentions', definitions: 'Terms' };
+export function DisputeKindLine({ n }: { n: string }) {
   const row = settleRowOf(useContext(SettleRowsContext), n);
   if (!row) return null;
   const p = settleSentenceParts(row);
-  return (
-    <span className="syn-dispute-sentence">A dispute about <strong>{LAYER_WORD[p.layer]}</strong> ({LAYER_ABOUT[p.layer]}), resolved via {p.resolution}.</span>
-  );
+  return <span className="syn-dispute-kind">{KIND_WORD[p.layer]}: a question about {LAYER_ABOUT[p.layer]}</span>;
 }

@@ -73,7 +73,8 @@ describe('SynthesisPanelView', () => {
     expect(container.querySelector('.syn-stronger-reason')?.textContent).toBe('Stronger: its argument cited more or better evidence.');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.querySelector('.syn-why')).toBeNull();
-    expect(screen.getAllByText(/^A dispute about/)[0].textContent).toBe("A dispute about beliefs (what is true), resolved via new evidence."); // the D line's sentence replaces the type chip and the qualifier
+    expect(document.querySelector('.syn-dispute-kind')?.textContent).toBe('Beliefs: a question about what is true'); // the quiet kind line replaces the type chip, the qualifier and the sentence (t/2597)
+    expect(screen.queryByText(/^A dispute about/)).toBeNull();
     expect(container.textContent).not.toMatch(/\[EMPIRICAL\]|\{belief\}|D2-skeptic/);
   });
 
