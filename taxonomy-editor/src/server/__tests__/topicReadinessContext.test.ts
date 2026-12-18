@@ -35,6 +35,8 @@ describe('buildTopicReadinessContext (t/2421)', () => {
 
   it('is accepted by validateTopicDataRoot: a pack with only its own files is ready when derived is optional, and refused when a named file is missing', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ready-ctx-'));
+    const saved = [process.env.DATA_ROOT_MOUNT_WAIT_MS, process.env.DATA_ROOT_MOUNT_RETRY_DELAY_MS]; // the refused arm must not wait out the real 180 s mount budget
+    process.env.DATA_ROOT_MOUNT_WAIT_MS = '200'; process.env.DATA_ROOT_MOUNT_RETRY_DELAY_MS = '50';
     try {
       fs.mkdirSync(path.join(root, dir), { recursive: true });
       for (const f of ctx.requiredFiles) fs.writeFileSync(path.join(root, f), '{}\n');
@@ -43,6 +45,10 @@ describe('buildTopicReadinessContext (t/2421)', () => {
       await expect(validateTopicDataRoot(topic, optional)).resolves.toBeUndefined();
       fs.rmSync(path.join(root, ctx.requiredFiles[1]));
       await expect(validateTopicDataRoot(topic, optional)).rejects.toThrow(new RegExp(BUILTIN_AI_CONTEXT.camps[0].taxonomyFile.replace('.', '\\.')));
-    } finally { fs.rmSync(root, { recursive: true, force: true }); }
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+      if (saved[0] === undefined) delete process.env.DATA_ROOT_MOUNT_WAIT_MS; else process.env.DATA_ROOT_MOUNT_WAIT_MS = saved[0];
+      if (saved[1] === undefined) delete process.env.DATA_ROOT_MOUNT_RETRY_DELAY_MS; else process.env.DATA_ROOT_MOUNT_RETRY_DELAY_MS = saved[1];
+    }
   }, 20000);
 });
