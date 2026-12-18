@@ -6,19 +6,19 @@ import { ActionableError } from '../errors.js';
 import { getGlobalRecorder } from '../../flight-recorder/index.js';
 import { sanitizePlanTargetNodes } from './planTargetNodes.js';
 
-import { validateCiteStage, isFillerRelevance, parseDraftQualityResult } from '../turnValidator.js';
-import { draftStagePrompt, citeStagePrompt, citeRetryPrompt, draftQualityCheckPrompt, classifyOffScopeDrift, offScopeRepairHint } from '../prompts.js';
+import { validateCiteStage, isFillerRelevance } from '../turnValidator.js';
+import { citeStagePrompt, citeRetryPrompt } from '../prompts.js';
 import { flattenEnvelope } from '../cacheTypes.js';
-import { draftStageEnvelope, citeStageEnvelope } from '../envelopes.js';
+import { citeStageEnvelope } from '../envelopes.js';
 import type { DocMetaMap } from '../evidenceFromSummaries.js';
-import { buildStageInput, parseStageResponse, tagProvenance, toPromptJson } from './runTurn-stages.js';
+import { buildStageInput, parseStageResponse, toPromptJson } from './runTurn-stages.js';
 import { evidenceStage, buildCitationBankStage } from './stage-evidence.js';
 import { briefStage, sanitizeBriefNodeIds } from './stage-brief.js';
 import { planStage } from './stage-plan.js';
 import { draftStage } from './stage-draft.js';
+import { preCheckStage } from './stage-precheck.js';
 import { postDraftStage } from './stage-postdraft.js';
 import type { StageRun } from './stage-context.js';
-import { buildRepairBlock } from './microFix.js';
 
 export { AUTO_SPLIT_MIN_WORDS, keyPointText } from './stage-postdraft.js';
 import { DEFAULT_STAGE_TEMPERATURES } from './types.js';
@@ -131,238 +131,17 @@ export async function runTurnPipeline(
   const { citationBank, citationBankBlock, citationBankBuildTime, citationPathUsed } = buildCitationBankStage(input, plan, evidenceDocIds);
 
   // ── Stage 3: DRAFT (with per-stage validation + retry) ──
-  let draftRepairHints: string[] = [];
   draft = await draftStage(run, { briefJson, planJson, plan, evidenceBlock, citationBankBlock, draftModel, temps });
 
   const postDraftOut = await postDraftStage(run, draft, { evidenceBlock, evidenceDocIds, citationBank, citationBankBuildTime, citationPathUsed, ignoredEvidenceDocIds });
   draftJson = postDraftOut.draftJson;
   editingMeta = postDraftOut.editingMeta;
 
-  // ── Stage 3.5: DRAFT QUALITY PRE-CHECK ──
-  // Lightweight 3-question LLM evaluation: grounded, falsifiable, engages.
-  // Only on first draft attempt within the per-stage loop, non-outer-retry, when pre-check is enabled.
-  if (
-    !isOuterRetry &&
-    !input.skipPreCheck &&
-    effectivePreCheckGenerate &&
-    input.preCheckModel &&
-    draft?.statement
-  ) {
-    onProgress?.('draft_quality', `${input.label} is quality-checking draft...`, { step: ++step, total: totalStages });
-    const preCheckPromptText = draftQualityCheckPrompt(
-      draft.statement,
-      input.lastOpponentStatement,
-      input.label,
-      input.pov,
-      input.phase,
-      typeof (stageInput as Record<string, unknown>).round === 'number'
-        ? (stageInput as Record<string, unknown>).round as number
-        : 3,
-      plan?.planned_moves,
-    );
-    const preCheckT0 = Date.now();
-    try {
-      const preCheckRaw = await effectivePreCheckGenerate(
-        preCheckPromptText,
-        input.preCheckModel,
-        { temperature: 0.1 },
-        `${input.label} draft-quality-check`,
-      );
-      const preCheckElapsed = Date.now() - preCheckT0;
-      const preCheckResult = parseDraftQualityResult(preCheckRaw);
-      stageDiags.push({
-        stage: 'draft_quality',
-        prompt: preCheckPromptText,
-        raw_response: preCheckRaw,
-        model: input.preCheckModel,
-        temperature: 0.1,
-        response_time_ms: preCheckElapsed,
-        work_product: preCheckResult as unknown as Record<string, unknown>,
-        prompt_component_chars: promptComponentChars,
-      });
-
-      const topicAligned = preCheckResult.topic_aligned !== false;
-      const engages = preCheckResult.engages ?? true; // No opponent on opening turn — auto-pass
-      const allPass = preCheckResult.grounded && preCheckResult.falsifiable && engages && topicAligned;
-      const topicRepairHint = !topicAligned && input.topicScope
-        ? offScopeRepairHint(classifyOffScopeDrift(preCheckResult.weaknesses, input.topicScope), input.topicScope)
-        : undefined;
-      const allWeaknesses = topicRepairHint
-        ? [...preCheckResult.weaknesses, topicRepairHint]
-        : preCheckResult.weaknesses;
-      const triggeredRegen = !allPass && allWeaknesses.length > 0;
-      topicAlignmentResult = { topic_aligned: topicAligned, repaired: triggeredRegen, draft_attempt: 1 };
-      const preRepairGate: DraftQualityGateResult = {
-        grounded: preCheckResult.grounded,
-        falsifiable: preCheckResult.falsifiable,
-        engages,
-        topic_aligned: topicAligned,
-        pass: allPass,
-        weaknesses: allWeaknesses,
-      };
-      qualityGateResult = { pre_repair: preRepairGate };
-      getGlobalRecorder()?.record({
-        type: 'turn.quality_gate', component: 'turn-pipeline', level: allPass ? 'info' : 'warn',
-        speaker: input.label,
-        message: `Draft quality gate ${allPass ? 'passed' : 'failed'}`,
-        data: {
-          ...preRepairGate,
-          triggered_regen: triggeredRegen,
-        },
-      });
-      if (triggeredRegen) {
-        console.log(`[pipeline] Draft quality pre-check failed: ${allWeaknesses.join('; ')}`);
-        // Re-run just the draft with quality weaknesses as repair hints
-        draftRepairHints = allWeaknesses;
-        const repairBlock = buildRepairBlock(draftRepairHints, draft.statement);
-        let retryDraftPrompt: string;
-        let retryDraftRaw: string;
-        let retryDraftUsage: { inputTokens: number; outputTokens: number } | undefined;
-        const retryT0 = Date.now();
-        if (envelopeGenerate) {
-          const env = draftStageEnvelope(stageInput, briefJson, planJson);
-          if (repairBlock) {
-            env.layer4_variable = env.layer4_variable.replace(
-              /Respond ONLY with a JSON/,
-              `${repairBlock}\nRespond ONLY with a JSON`,
-            );
-            if (!env.layer4_variable.includes('CORRECTIONS REQUIRED') && !env.layer4_variable.includes('MANDATORY CORRECTION')) {
-              env.layer4_variable += repairBlock;
-            }
-          }
-          // Inject citation bank in quality retry
-          if (citationBankBlock) {
-            env.layer4_variable = env.layer4_variable.replace(
-              /Respond ONLY with a JSON/,
-              `${citationBankBlock}\n\nRespond ONLY with a JSON`,
-            );
-          }
-          retryDraftPrompt = flattenEnvelope(env);
-          const resp = await envelopeGenerate({ envelope: env, model: draftModel, options: { temperature: temps.draft_temperature } }, `${input.label} draft (quality retry)`);
-          retryDraftRaw = resp.text;
-          retryDraftUsage = resp.usage;
-        } else {
-          retryDraftPrompt = draftStagePrompt(stageInput, briefJson, planJson);
-          if (repairBlock) {
-            retryDraftPrompt = retryDraftPrompt.replace(
-              /Respond ONLY with a JSON/,
-              `${repairBlock}\nRespond ONLY with a JSON`,
-            );
-            if (!retryDraftPrompt.includes('CORRECTIONS REQUIRED') && !retryDraftPrompt.includes('MANDATORY CORRECTION')) {
-              retryDraftPrompt += repairBlock;
-            }
-          }
-          // Inject citation bank in quality retry
-          if (citationBankBlock) {
-            retryDraftPrompt = retryDraftPrompt.replace(
-              /Respond ONLY with a JSON/,
-              `${citationBankBlock}\n\nRespond ONLY with a JSON`,
-            );
-          }
-          retryDraftRaw = await generate(retryDraftPrompt, draftModel, { temperature: temps.draft_temperature }, `${input.label} draft (quality retry)`);
-        }
-        const retryElapsed = Date.now() - retryT0;
-        const retryDraftParsed = parseStageResponse<DraftWorkProduct>(retryDraftRaw, 'draft');
-        stageDiags.push({
-          stage: 'draft', prompt: retryDraftPrompt, raw_response: retryDraftRaw,
-          model: draftModel, temperature: temps.draft_temperature,
-          response_time_ms: retryElapsed, work_product: retryDraftParsed.product as unknown as Record<string, unknown>,
-          parse_error: retryDraftParsed.error,
-          prompt_component_chars: promptComponentChars,
-          input_tokens: retryDraftUsage?.inputTokens,
-          output_tokens: retryDraftUsage?.outputTokens,
-        });
-        if (!retryDraftParsed.error && retryDraftParsed.product?.statement) {
-          draft = tagProvenance(retryDraftParsed.product, {
-            pipeline_run: isOuterRetry ? 1 : 0,
-            stage: 'draft', attempt: 1, // quality retry is always attempt 1
-            model: input.model, timestamp: new Date().toISOString(),
-          });
-          draftJson = toPromptJson(draft);
-          console.log(`[pipeline] Draft quality retry produced new draft`);
-        }
-
-        // ── Post-repair quality re-check (t/393) ──
-        // Re-run quality gate on the regenerated draft to verify repair effectiveness.
-        if (draft?.statement) {
-          const postCheckPrompt = draftQualityCheckPrompt(
-            draft.statement,
-            input.lastOpponentStatement!,
-            input.label,
-            input.pov,
-            input.phase,
-            typeof (stageInput as Record<string, unknown>).round === 'number'
-              ? (stageInput as Record<string, unknown>).round as number
-              : 3,
-            plan?.planned_moves,
-          );
-          const postCheckT0 = Date.now();
-          try {
-            const postCheckRaw = await effectivePreCheckGenerate(
-              postCheckPrompt,
-              input.preCheckModel!,
-              { temperature: 0.1 },
-              `${input.label} draft-quality-recheck`,
-            );
-            const postCheckElapsed = Date.now() - postCheckT0;
-            const postCheckParsed = parseDraftQualityResult(postCheckRaw);
-            stageDiags.push({
-              stage: 'draft_quality',
-              prompt: postCheckPrompt,
-              raw_response: postCheckRaw,
-              model: input.preCheckModel!,
-              temperature: 0.1,
-              response_time_ms: postCheckElapsed,
-              work_product: postCheckParsed as unknown as Record<string, unknown>,
-              prompt_component_chars: promptComponentChars,
-            });
-
-            const postTopicAligned = postCheckParsed.topic_aligned !== false;
-            const postEngages = postCheckParsed.engages ?? true;
-            const postAllPass = postCheckParsed.grounded && postCheckParsed.falsifiable && postEngages && postTopicAligned;
-            const postRepairGate: DraftQualityGateResult = {
-              grounded: postCheckParsed.grounded,
-              falsifiable: postCheckParsed.falsifiable,
-              engages: postEngages,
-              topic_aligned: postTopicAligned,
-              pass: postAllPass,
-              weaknesses: postCheckParsed.weaknesses,
-            };
-
-            const prePassCount = [preRepairGate.grounded, preRepairGate.falsifiable, preRepairGate.engages, preRepairGate.topic_aligned].filter(Boolean).length;
-            const postPassCount = [postAllPass ? 4 : [postCheckParsed.grounded, postCheckParsed.falsifiable, postEngages, postTopicAligned].filter(Boolean).length][0];
-            const repairOutcome: 'fixed' | 'partial' | 'unchanged' =
-              postAllPass ? 'fixed' :
-              postPassCount > prePassCount ? 'partial' :
-              'unchanged';
-
-            qualityGateResult = { pre_repair: preRepairGate, post_repair: postRepairGate, repair_outcome: repairOutcome };
-            if (postTopicAligned) {
-              topicAlignmentResult = { topic_aligned: true, repaired: true, draft_attempt: 2 };
-            }
-
-            getGlobalRecorder()?.record({
-              type: 'turn.quality_gate_repair', component: 'turn-pipeline',
-              level: postAllPass ? 'info' : 'warn',
-              speaker: input.label,
-              message: `Post-repair quality gate: ${repairOutcome}`,
-              data: {
-                repair_outcome: repairOutcome,
-                pre: preRepairGate,
-                post: postRepairGate,
-              },
-            });
-          } catch (err) {
-            getGlobalRecorder()?.record({ type: 'ai.error', component: 'turn-pipeline', level: 'warn', debate_id: (input as any).debate_id, message: 'Post-repair quality re-check failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-          }
-        }
-      }
-    } catch (err) {
-      // Pre-check failure is non-fatal — proceed to cite
-      getGlobalRecorder()?.record({ type: 'ai.error', component: 'turn-pipeline', level: 'warn', debate_id: (input as any).debate_id, message: 'Draft quality pre-check failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-      console.warn(`[pipeline] Draft quality pre-check failed: ${err instanceof Error ? err.message.slice(0, 100) : err}`);
-    }
-  }
+  const preCheckOut = await preCheckStage(run, { briefJson, planJson, plan, citationBankBlock, draftModel, temps, preCheckGenerate: effectivePreCheckGenerate }, { draft, draftJson, topicAlignmentResult, qualityGateResult });
+  draft = preCheckOut.draft;
+  draftJson = preCheckOut.draftJson;
+  topicAlignmentResult = preCheckOut.topicAlignmentResult;
+  qualityGateResult = preCheckOut.qualityGateResult;
 
   } // end frozenDraft else
 
