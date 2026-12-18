@@ -174,13 +174,57 @@ test('writersSince: directories with writes in the window, deduped; older writes
   ], since), ['/repo/engineering/tech-lead/decisions']);
 });
 
-test('findHolds: only a recipient saying hold counts (any case, whole word)', () => {
+test('findHolds (t/2457, TL p/9#2110): only a reply that IS a stop word halts the run (any case, trailing punctuation trimmed, optional ": reason")', () => {
   const p = (id, body, ref = 'p/1#2') => ({ ref, sender: { id }, body });
-  assert.equal(findHolds([p(TL, 'HOLD please')], [TL]).length, 1);
-  assert.equal(findHolds([p(TL, 'hold.')], [TL]).length, 1);
+  // a standalone stop word is a hold: any case, with or without trailing punctuation or a ": reason"
+  assert.equal(findHolds([p(TL, 'hold')], [TL]).length, 1);
+  assert.equal(findHolds([p(TL, 'HOLD')], [TL]).length, 1);
+  assert.equal(findHolds([p(TL, 'Hold.')], [TL]).length, 1, 'trailing punctuation is trimmed');
+  assert.equal(findHolds([p(TL, 'hold: mid-commit')], [TL]).length, 1, 'a stop word with a ": reason" is a stop');
+  assert.equal(findHolds([p(TL, 'stop')], [TL]).length, 1, 'the notice now asks for STOP');
+  assert.equal(findHolds([p(TL, 'stop: editing')], [TL]).length, 1);
+  // anything that merely CONTAINS a stop word, wrapped in other words, is a clearance
+  assert.equal(findHolds([p(TL, 'HOLD please')], [TL]).length, 0, 'a sentence containing the word is not a standalone stop');
   assert.equal(findHolds([p(TL, 'go ahead, no objection')], [TL]).length, 0);
   assert.equal(findHolds([p(TL, 'household')], [TL]).length, 0);
-  assert.equal(findHolds([p(SENDER, 'reply hold to stop')], [TL]).length, 0, "our own notice text is not a hold");
+  assert.equal(findHolds([p(SENDER, NOTICE_TEXT)], [TL]).length, 0, 'our own notice text is not a hold');
+  // a non-recipient is still ignored even when they say hold
+  assert.equal(findHolds([p('someone-else', 'hold')], [TL]).length, 0);
+});
+
+test('findHolds (t/2457, TL p/9#2110): a chatty clearance is never a hold; only a standalone stop word is', () => {
+  const p = (id, body, ref = 'p/1#2') => ({ ref, sender: { id }, body });
+  // the natural clearance replies the notice provokes - none of these stop the ff
+  assert.equal(findHolds([p(TL, 'No hold')], [TL]).length, 0);
+  assert.equal(findHolds([p(TL, 'no h-o-l-d, go ahead')], [TL]).length, 0);
+  assert.equal(findHolds([p(TL, 'No hold - fast-forward away.')], [TL]).length, 0);
+  assert.equal(findHolds([p(TL, 'Still no hold from Comp-Linguist. Go ahead.')], [TL]).length, 0);
+  assert.equal(findHolds([p(TL, 'NOT a hold')], [TL]).length, 0);
+  assert.equal(findHolds([p(TL, 'no a hold')], [TL]).length, 0);
+  // a sentence that merely contains a stop word is a clearance too (fail-OPEN toward running)
+  assert.equal(findHolds([p(TL, 'hold, I am mid-edit')], [TL]).length, 0);
+  assert.equal(findHolds([p(TL, 'no objection, but hold')], [TL]).length, 0);
+  assert.equal(findHolds([p(TL, 'no, hold: I am editing')], [TL]).length, 0, 'a comma is not the ":" separator');
+  assert.equal(findHolds([p(TL, 'no hold, and also hold')], [TL]).length, 0);
+  // a deliberate standalone stop word still stops the run
+  assert.equal(findHolds([p(TL, 'Hold.')], [TL]).length, 1);
+  assert.equal(findHolds([p(TL, 'hold: mid-commit')], [TL]).length, 1);
+  assert.equal(findHolds([p(TL, 'STOP')], [TL]).length, 1);
+  // a non-recipient is still ignored even when they say hold
+  assert.equal(findHolds([p('someone-else', 'No hold')], [TL]).length, 0);
+});
+
+test('t/2457 (TL p/9#2110): the notice names the stop word the reader must reply ("reply STOP to halt")', () => {
+  assert.match(NOTICE_TEXT, /reply STOP to halt\.$/, 'the notice asks for STOP, not hold');
+});
+
+test('t/2457 (TL p/9#2110): when the sender IS the Lead, the lead ping is skipped (the chat app refuses a send-to-self); the writer notices still go out', async () => {
+  const w = world({ others: ['engineering/tech-lead/decisions/d.md'], files: { 'engineering/tech-lead/decisions/d.md': { mtimeMs: NOW - 1000 } } });
+  const app = fakeApp({ owners: { 'engineering/tech-lead/decisions': TL } });
+  const { out } = await go(w, app, { sender: LEAD });
+  assert.equal(out.exit, 0, JSON.stringify(out));
+  assert.ok(sends(app).some((s) => s.input.to === TL), 'the recent writer is still noticed');
+  assert.ok(sends(app).every((s) => s.input.to !== LEAD), 'no send-to-self ping to the Lead');
 });
 
 // ---- the run ----
@@ -214,9 +258,9 @@ test('not safe -> exit 2, nothing sent, nothing merged (the caller alerts as tod
   assert.equal(merged(w), false);
 });
 
-test('HOLD: a recipient replies hold -> no ff, the Lead is told', async () => {
+test('HOLD (t/2457): a recipient replies with a standalone stop word ("hold: mid-commit") -> no ff, the Lead is told', async () => {
   const w = world({ others: ['engineering/tech-lead/decisions/d.md'], files: { 'engineering/tech-lead/decisions/d.md': { mtimeMs: NOW - 1000 } } });
-  const app = fakeApp({ owners: { 'engineering/tech-lead/decisions': TL }, replies: { [TL]: [{ ref: 'p/9#600', sender: { id: TL }, body: 'hold, mid-edit' }] } });
+  const app = fakeApp({ owners: { 'engineering/tech-lead/decisions': TL }, replies: { [TL]: [{ ref: 'p/9#600', sender: { id: TL }, body: 'hold: mid-commit' }] } });
   const { out } = await go(w, app);
   assert.equal(out.exit, 3);
   assert.equal(out.action, 'held');
@@ -1038,14 +1082,14 @@ test('Quality #319 should-pin: a 121-character allowlisted value becomes ?, a 12
 });
 
 // ---- t/2147: a notice is not a hold; one ff run at a time ----
-test('t/2147 findHolds: a NOTICE sent by a recipient (it contains "reply hold to stop") is not a hold, whoever sent it; a real later reply that says hold still is', () => {
+test('t/2147 findHolds: a NOTICE sent by a recipient is not a hold, whoever sent it; a real later standalone stop word still is (t/2457)', () => {
   const p = (id, body, ref = 'p/1#2') => ({ ref, sender: { id }, body });
   const notice = `${NOTICE_TEXT} Shared checkout a4b0cfefa → origin/main 62f852fef (43 behind).`;
   assert.equal(findHolds([p(TL, notice)], [TL]).length, 0, 'a recipient announcing its own ff');
   assert.equal(findHolds([p(TL, `  ${notice}`)], [TL]).length, 0, 'leading whitespace');
   assert.equal(findHolds([p(TL, 'devops fast-forwarding the shared checkout in 10 min; reply hold to stop.')], [TL]).length, 0, 'another wording of the same notice, any case');
-  assert.equal(findHolds([p(TL, notice), p(TL, 'hold, I am mid-edit', 'p/1#9')], [TL]).map((x) => x.ref).join(), 'p/1#9', 'the real reply after the notice still holds');
-  assert.equal(findHolds([p(TL, 'Re: DevOps fast-forwarding the shared checkout: hold please')], [TL]).length, 1, 'a reply that merely quotes the notice mid-body is a reply: fail closed');
+  assert.equal(findHolds([p(TL, notice), p(TL, 'hold: mid-commit', 'p/1#9')], [TL]).map((x) => x.ref).join(), 'p/1#9', 'the real standalone stop word after the notice still holds');
+  assert.equal(findHolds([p(TL, 'Re: DevOps fast-forwarding the shared checkout: hold please')], [TL]).length, 0, 'a reply that merely contains a stop word is a clearance (t/2457 fail-open)');
   assert.equal(findHolds([p(TL, 'hold')], [TL]).length, 1);
 });
 
@@ -1131,12 +1175,17 @@ test('t/2147 run: a SECOND overlapping run is refused with "another ff run is wa
 });
 
 // ---- Security p/131#420 on #7169: the five changes ----
-test('p/131#420 (1) findHolds: a REAL hold that opens by pasting the notice is a hold; the plain notice and its other wordings are not', () => {
+test('p/131#420 (1) findHolds (containment superseded by t/2457, TL p/9#2110): a body that merely CONTAINS a stop word is a clearance; only a standalone stop word halts, whoever sent it', () => {
   const p = (body, ref = 'p/1#2') => ({ ref, sender: { id: TL }, body });
   const notice = `${NOTICE_TEXT} Shared checkout a4b0cfefa → origin/main 62f852fef (43 behind).`;
-  assert.equal(findHolds([p(notice + ' hold, I am mid-edit')], [TL]).length, 1, 'the notice text then a real hold in ONE body');
-  assert.equal(findHolds([p('HOLD. ' + notice)], [TL]).length, 1, 'a hold before the pasted notice');
-  assert.equal(findHolds([p(notice + ' Please hold off until 5.')], [TL]).length, 1, 'hold used in a sentence after the notice');
+  // t/2457 replaced the p/131#420 fail-closed containment with the strict stop-word rule:
+  // these chatty bodies are clearances now, by the TL's ruling (p/9#2110).
+  assert.equal(findHolds([p(notice + ' hold, I am mid-edit')], [TL]).length, 0, 'the notice text then "hold" in ONE body is not a standalone stop word');
+  assert.equal(findHolds([p('HOLD. ' + notice)], [TL]).length, 0, 'a stop word inside a longer body is not standalone');
+  assert.equal(findHolds([p(notice + ' Please hold off until 5.')], [TL]).length, 0, 'hold used in a sentence after the notice');
+  // a standalone stop word is still a hold, whoever sent it
+  assert.equal(findHolds([p('hold')], [TL]).length, 1);
+  assert.equal(findHolds([p('STOP')], [TL]).length, 1);
   assert.equal(findHolds([p(notice)], [TL]).length, 0, 'the plain notice');
   assert.equal(findHolds([p('DevOps fast-forwarding the shared checkout in 10 min (t/557); reply hold to stop. Shared checkout a1 → origin/main b2 (3 behind).')], [TL]).length, 0, 'the same notice with "in 10 min"');
   assert.equal(findHolds([p('devops FAST-FORWARDING the shared checkout in 7 min; REPLY HOLD TO STOP.')], [TL]).length, 0, 'any case');

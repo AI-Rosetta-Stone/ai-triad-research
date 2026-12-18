@@ -373,6 +373,14 @@ jobs:
               # (BicepStuckReplicaAlerts, ProdOnlyLogAlerts, ProbePathsQuietForStuckAlert) read it.
               - 'deploy/azure/infra-monitoring.bicep'
               - 'taxonomy-editor/src/server/briefExportJobs.ts'
+              # t/2182: the topic blob-kind registry is read by the Pester both-ways test
+              # (tests/BicepTopicsContainers.Tests.ps1); a server-only change that adds a blob kind
+              # matched no filter and ran no Pester, so it merged green unvalidated (DeployAzure, t/2182#27).
+              - 'taxonomy-editor/src/server/storage/topicBlobKinds.ts'
+              # t/2565: tests/BicepSiteStatePhases.Tests.ps1 (DeployAzure, PR #7861) pins the SITE_STATE_PHASES
+              # lists against the store table in this file; a server-only change that adds a store matched no
+              # filter and ran no Pester, so it merged green unvalidated (DeployAzure p/227#333).
+              - 'taxonomy-editor/src/server/storage/siteStateStore.ts'
               # .github/workflows/** (t/4058) — the scheduled-workflow list lint reads every workflow
               # file; a PR that only ADDS a scheduled workflow must still run it (skip-reads-as-pass).
               - '.github/workflows/**'
