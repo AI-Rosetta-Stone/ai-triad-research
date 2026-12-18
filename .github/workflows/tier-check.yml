@@ -596,11 +596,10 @@ jobs:
 
             core.info(`tier-check verdict: pass=${result.pass} tier=${result.tier} forcedT2=${result.forcedT2} comments=${JSON.stringify(result.comments)}`);
 
-            // t/2578: the consult-hold label lifecycle for T2 PRs. The decision is PURE in the base
-            // predicate (consultHoldLabelAction); this step only carries it out. Add when a T2 PR
-            // -- declared `Tier: T2` or forced there by R1/R2/R3 -- has no reviewer-App Tech Lead
-            // approval at the head; remove once one does. Never blocks: a label-API failure warns
-            // and moves on (the advisory comment below still posts).
+            // t/2578: the consult-hold decision is pure in the base predicate; this step carries it out.
+            // Normally it adds when a T2 PR has no reviewer-App Tech Lead approval at the head and
+            // removes once one does. INCIDENT t/2629 suppresses automatic adds while preserving
+            // removals; consult-hold-guard and merge-approval rule B remain the blocking authorities.
             try {
               async function applyConsultHoldLabelAction(labelAction) {
                 if (labelAction.action === 'add') {
