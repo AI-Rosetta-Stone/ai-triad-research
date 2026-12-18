@@ -18,7 +18,7 @@ vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ recor
 
 import { SynthesisPanelView } from './SynthesisPanel';
 import { researchPlansOf, GEMINI_URL, CLAUDE_URL } from './researchPlan';
-import { PLAN_NOTICE, COPY_FAILED, copiedLine, openFailedLine } from './ResearchPlanBlock';
+import { PLAN_NOTICE, COPY_FAILED, copiedLine, openFailedLine, IF_NOT_OPENED } from './ResearchPlanBlock';
 
 const CAMPS = ['accelerationist', 'safetyist', 'skeptic'];
 const crux = (over: Partial<SynthesisCrux> = {}): SynthesisCrux => ({
@@ -86,6 +86,7 @@ describe('the Research plan button on a crux', () => {
     expect(await screen.findByRole('status')).toHaveTextContent(copiedLine(null));
     expect(clipboardWriteText).toHaveBeenCalledWith(planText);
     expect(openExternal).not.toHaveBeenCalled();
+    expect(within(screen.getByRole('status')).queryByRole('link')).toBeNull(); // plain Copy opens nothing, so no link
   });
 
   it.each([['Gemini', GEMINI_URL], ['Claude', CLAUDE_URL]])('Copy and open %s copies first, then opens that site with no prefilled text, and names it in the status line', async (name, url) => {
@@ -97,6 +98,11 @@ describe('the Research plan button on a crux', () => {
     expect(openExternal).toHaveBeenCalledWith(url);
     expect(clipboardWriteText.mock.invocationCallOrder[0]).toBeLessThan(openExternal.mock.invocationCallOrder[0]);
     expect(screen.getByRole('status')).toHaveTextContent(copiedLine(name));
+    // the person always has the site's address, since the app cannot tell whether the browser blocked the tab
+    const link = within(screen.getByRole('status')).getByRole('link', { name: new RegExp(`Open ${name}`) });
+    expect(link.getAttribute('href')).toBe(url);
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(screen.getByRole('status')).toHaveTextContent(IF_NOT_OPENED);
   });
 
   it('a blocked clipboard opens no tab, shows the plan in a read-only selected text area with the failure line, and keeps two plain open links', async () => {

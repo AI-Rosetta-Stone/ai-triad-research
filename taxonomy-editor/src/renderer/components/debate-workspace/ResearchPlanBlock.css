@@ -9,3 +9,5 @@
   .rpl-actions, .rpl-links { flex-direction: column; align-items: stretch; }
   .rpl-actions .btn, .rpl-links .btn { min-height: 44px; width: 100%; }
 }
+/* the inline fallback link: a 44px target on a phone (Design p/14#700) */
+@media (max-width: 639px) { .rpl-open-link { display: inline-flex; align-items: center; min-height: 44px; } }

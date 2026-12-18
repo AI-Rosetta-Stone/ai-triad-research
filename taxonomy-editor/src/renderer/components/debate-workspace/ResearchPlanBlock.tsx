@@ -18,7 +18,14 @@ export const copiedLine = (site: string | null): string => (site
   ? `Copied. ${site} opened in a new tab: paste it into the message box and send it yourself.`
   : 'Copied. Paste it into the message box and send it yourself.');
 
-type Status = { kind: 'idle' } | { kind: 'copied'; site: string | null } | { kind: 'failed' } | { kind: 'open-failed'; site: string; url: string };
+export const IF_NOT_OPENED = 'If it did not open:';
+
+/** The link under the status line: the browser may block a new tab, and the app cannot tell, so the person always has the site's address (a real link, which sends no referrer). */
+function fallbackLink(site: { name: string; url: string }, lead: string) {
+  return <>{lead}{lead ? ' ' : ''}<a className="rpl-open-link" href={site.url} target="_blank" rel="noopener noreferrer">{`Open ${site.name}`} <span aria-hidden="true">{'↗'}</span></a></>;
+}
+
+type Status = { kind: 'idle' } | { kind: 'copied'; site: { name: string; url: string } | null } | { kind: 'failed' } | { kind: 'open-failed'; site: string; url: string };
 
 async function copy(text: string): Promise<boolean> {
   try {
@@ -57,7 +64,7 @@ export function ResearchPlanBlock({ id, text }: { id: string; text: string }) {
       if (!site) { setStatus({ kind: 'copied', site: null }); return; }
       try {
         await api.openExternal(site.url);
-        setStatus({ kind: 'copied', site: site.name });
+        setStatus({ kind: 'copied', site });
       } catch (err) {
         getGlobalRecorder()?.record({
           type: 'system.error', component: 'research-plan', level: 'warn', message: `Research plan: copied, but could not open ${site.name}; showing its link`,
@@ -79,9 +86,9 @@ export function ResearchPlanBlock({ id, text }: { id: string; text: string }) {
         <button type="button" className="btn btn-ghost btn-xs" aria-describedby={noticeId} disabled={pending} onClick={() => { void run({ name: 'Claude', url: CLAUDE_URL }); }}>Copy and open Claude <span aria-hidden="true">{'↗'}</span></button>
       </div>
       <div role="status" aria-live="polite" className="rpl-status">
-        {status.kind === 'copied' && copiedLine(status.site)}
+        {status.kind === 'copied' && <>{copiedLine(status.site?.name ?? null)}{status.site && <> {fallbackLink(status.site, IF_NOT_OPENED)}</>}</>}
         {status.kind === 'failed' && COPY_FAILED}
-        {status.kind === 'open-failed' && <>{openFailedLine(status.site)} <a href={status.url} target="_blank" rel="noopener noreferrer">{`Open ${status.site}`} <span aria-hidden="true">{'↗'}</span></a></>}
+        {status.kind === 'open-failed' && <>{openFailedLine(status.site)} {fallbackLink({ name: status.site, url: status.url }, '')}</>}
       </div>
       {status.kind === 'failed' && (
         <>
