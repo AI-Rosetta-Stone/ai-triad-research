@@ -127,3 +127,85 @@ describe('claimSentences', () => {
     expect(claimSentences('One sentence here.', [undefined as never, { claim: undefined as never }]).unmapped).toEqual([0, 1]);
   });
 });
+
+// Quality's pins on #7925 (p/132#483): the thresholds and the splitter's edges.
+describe('claimSentences thresholds', () => {
+  const quick = 'The quick brown fox jumps over the lazy dog today.';
+
+  it('the claim floor is exactly 20 normalised characters: 19 is not matched, 20 is', () => {
+    expect('quick brown fox jum'.length).toBe(19);
+    expect('quick brown fox jump'.length).toBe(MIN_CLAIM_CHARS);
+    expect(claimSentences(quick, ['quick brown fox jum']).unmapped).toEqual([0]);
+    expect(claimSentences(quick, ['quick brown fox jump']).matches).toEqual([{ claimIndex: 0, sentenceIndex: 0, kind: 'exact', score: 1 }]);
+  });
+
+  const claim10 = 'alpha bravo charlie delta echo foxtrot golf hotel india juliet';
+  const unrelated = 'Unrelated words appear in the other sentence.';
+
+  it('fuzzy needs a share of exactly 0.7 or more: 7 of 10 words match, 6 of 10 do not', () => {
+    const seven = claimSentences(`Alpha bravo charlie delta echo foxtrot golf were noted. ${unrelated}`, [claim10]);
+    expect(seven.matches).toEqual([{ claimIndex: 0, sentenceIndex: 0, kind: 'fuzzy', score: 0.7 }]);
+    const six = claimSentences(`Alpha bravo charlie delta echo foxtrot were noted. ${unrelated}`, [claim10]);
+    expect(six.matches).toEqual([]);
+    expect(six.unmapped).toEqual([0]);
+  });
+
+  it('the lead over the second best sentence: 0.8 against 0.7 maps to the leader, 0.8 against 0.75 (a 20-word claim) does not', () => {
+    const eight = 'Alpha bravo charlie delta echo foxtrot golf hotel were noted.';
+    const sevenOther = 'Alpha bravo charlie delta echo foxtrot golf were also noted.';
+    const lead = claimSentences(`${eight} ${sevenOther}`, [claim10]);
+    expect(lead.matches).toEqual([{ claimIndex: 0, sentenceIndex: 0, kind: 'fuzzy', score: 0.8 }]);
+    const words20 = Array.from({ length: 20 }, (_, i) => `w${i}x`);
+    const a = `Start ${words20.slice(0, 16).join(' ')} end.`; // 16 of 20 = 0.8
+    const b = `Start ${words20.slice(0, 15).join(' ')} end.`; // 15 of 20 = 0.75
+    const close = claimSentences(`${a} ${b}`, [words20.join(' ')]);
+    expect(close.matches).toEqual([]);
+    expect(close.unmapped).toEqual([0]);
+  });
+
+  it('the fuzzy score is rounded to two places (7 of 9 words is 0.78, 5 of 7 is 0.71)', () => {
+    const nine = 'one two three four five six seven eight nine';
+    const r = claimSentences('One two three four five six seven were found. Other text sits here.', [nine]);
+    expect(r.matches[0].score).toBe(0.78);
+    const seven = 'one two three four five six seven';
+    const r2 = claimSentences('One two three four five were found. Other text sits here.', [seven]);
+    expect(r2.matches[0].score).toBe(0.71);
+  });
+
+  it('a claim found in two sentences maps to the first', () => {
+    const r = claimSentences('The quick brown fox jumps over. The quick brown fox jumps over again.', ['quick brown fox jumps']);
+    expect(r.matches).toEqual([{ claimIndex: 0, sentenceIndex: 0, kind: 'exact', score: 1 }]);
+  });
+
+  it('words are letters and digits in any script: a digit-heavy claim separates two sentences that only the numbers tell apart', () => {
+    const s = 'Totals for 2024 2025 2026 2027 2028 rose. Totals for 2019 2020 2021 2022 2023 fell.';
+    const r = claimSentences(s, ['totals 2024 2025 2026 2027 2028']);
+    expect(r.matches).toEqual([{ claimIndex: 0, sentenceIndex: 0, kind: 'fuzzy', score: 1 }]);
+  });
+});
+
+describe('splitSentences edges', () => {
+  it.each([
+    ['vs.', 'Compare A vs. The other plan works. Next.', 2],
+    ['Inc.', 'Acme Inc. Then expanded abroad. Next.', 2],
+    ['Mr.', 'Mr. Jones objected strongly. Next.', 2],
+    ['Ms.', 'Ms. Lee agreed with them. Next.', 2],
+    ['i.e.', 'The rule binds, i.e. The firm complies. Next.', 2],
+    ['e.g.', 'Rules apply, e.g. Congress may act. Next.', 2],
+    ['Sec.', 'Under Sec. The statute says so. Next.', 2],
+    ['No.', 'Resolution No. The vote failed. Next.', 2],
+  ])('does not split after %s, and does split after the sentence that follows it', (_a, s, count) => {
+    expect(splitSentences(s)).toHaveLength(count);
+  });
+
+  it('a bare web address carries its final full stop, so no split falls inside it', () => {
+    expect(texts('See https://example.org/page. Then act. End.')).toEqual(['See https://example.org/page. Then act.', 'End.']);
+  });
+
+  it('offsets point at the trimmed sentence even after leading blank space', () => {
+    const s = '  \n First one.\n\n   Second one.   Third one.';
+    const parts = splitSentences(s);
+    expect(parts.map(x => x.text)).toEqual(['First one.', 'Second one.', 'Third one.']);
+    for (const x of parts) expect(s.slice(x.start, x.end)).toBe(x.text);
+  });
+});
