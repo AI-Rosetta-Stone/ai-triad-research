@@ -35,6 +35,17 @@
   cursor: text;
 }
 
+/* t/2534 (Design p/485#48): on a phone the Chats list row shows two lines of title,
+   like the library list (LibraryListPage.css phone block); the wide list keeps one line. */
+@media (max-width: 767px) {
+  .chat-session-item-title {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+}
+
 .chat-session-item-rename {
   font-size: var(--text-md);
   width: 100%;
