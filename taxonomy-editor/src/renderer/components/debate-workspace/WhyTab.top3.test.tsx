@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/1731 (docs/ux/debate-why-tab.md §2a): a group shows its top three nodes until asked for more, and each node opens its card from its own button.
+import { expandAllSections } from './expandAllSections.test-util';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, fireEvent, within, waitFor } from '@testing-library/react';
 import { renderWithTopic } from '../../topic/testing';
@@ -45,7 +46,9 @@ const mount = (find?: { query: string; current: number }) => {
     const why: WhyState = { status: 'ready', taxonomyLoaded: true, total: 7, camps: WHY_CAMPS.map(camp => ({ camp, nodes: groundingFor(transcript, lookup, { speakers: [camp.id] }).nodes })).filter(c => c.nodes.length > 0) };
     f = { ...find, offsets: synthesisFindOffsets(view, find.query, why).offsets };
   }
-  return renderWithTopic(<SynthesisPanelView debateId="d1" view={view} transcript={transcript} find={f} />);
+  const r = renderWithTopic(<SynthesisPanelView debateId="d1" view={view} transcript={transcript} find={f} />);
+  expandAllSections();
+  return r;
 };
 const openWhy = async () => { await screen.findByRole('tablist', { name: 'Why by camp' }); };
 const beliefs = () => screen.getByRole('region', { name: 'Beliefs: Skeptic' });
@@ -85,9 +88,9 @@ describe('Why tab: top three per group', () => {
   });
   it('Expand all shows the hidden rows too and Collapse all puts the group back to three', async () => {
     mount(); await openWhy();
-    fireEvent.click(screen.getByRole('button', { name: 'Expand all' }));
+    fireEvent.click(within(screen.getByRole('region', { name: 'Why' })).getByRole('button', { name: 'Expand all' }));
     expect(rowIds()).toHaveLength(6);
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
+    fireEvent.click(within(screen.getByRole('region', { name: 'Why' })).getByRole('button', { name: 'Collapse all' }));
     expect(rowIds()).toHaveLength(3);
   });
   it('a find match inside a hidden row shows its group in full and opens the row', async () => {
@@ -107,6 +110,7 @@ describe('Why tab: group of exactly three and the Expand all label', () => {
   it('a group of exactly three nodes has no Show button and no top-3 note', async () => {
     const t3 = [entry('e0', [['skp-beliefs-001', 'a'], ['skp-beliefs-002', 'b'], ['skp-beliefs-003', 'c']])];
     renderWithTopic(<SynthesisPanelView debateId="d1" view={view} transcript={t3} />);
+    expandAllSections();
     await openWhy();
     expect(rowIds()).toHaveLength(3);
     expect(within(beliefs()).queryByRole('button', { name: /Show/ })).toBeNull();
@@ -122,10 +126,10 @@ describe('Why tab: group of exactly three and the Expand all label', () => {
 describe('Why tab: Expand all with hidden rows', () => {
   it('reads Expand all again once Show fewer hides rows that Expand all had opened', async () => {
     mount(); await openWhy();
-    fireEvent.click(screen.getByRole('button', { name: 'Expand all' }));
-    expect(screen.getAllByRole('button', { name: 'Collapse all' })).toHaveLength(1);
+    fireEvent.click(within(screen.getByRole('region', { name: 'Why' })).getByRole('button', { name: 'Expand all' }));
+    expect(within(screen.getByRole('region', { name: 'Why' })).getAllByRole('button', { name: 'Collapse all' })).toHaveLength(1);
     fireEvent.click(within(beliefs()).getByRole('button', { name: 'Show fewer' }));
-    expect(screen.getByRole('button', { name: 'Expand all' })).toBeTruthy();
+    expect(within(screen.getByRole('region', { name: 'Why' })).getByRole('button', { name: 'Expand all' })).toBeTruthy();
   });
 });
 

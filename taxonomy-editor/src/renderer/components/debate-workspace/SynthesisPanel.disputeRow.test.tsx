@@ -6,6 +6,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import { SynthesisPanelView, type PanelFind } from './SynthesisPanel';
+import { expandAllSections } from './expandAllSections.test-util';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 import { synthesisFindOffsets } from './synthesisFind';
 import { reasonBody, strongerLine } from './disputeReasonText';
@@ -31,8 +32,11 @@ const synthesis = (over: Record<string, unknown> = {}) => ({
   cruxes: [], unresolved_questions: [],
   ...over,
 });
-const mount = (props: Partial<React.ComponentProps<typeof SynthesisPanelView>> = {}, s = synthesis()) =>
-  render(<SynthesisPanelView debateId="d1" view={buildSynthesisView({ synthesis: s, debaters: CAMPS })} {...props} />);
+const mount = (props: Partial<React.ComponentProps<typeof SynthesisPanelView>> = {}, s = synthesis()) => {
+  const r = render(<SynthesisPanelView debateId="d1" view={buildSynthesisView({ synthesis: s, debaters: CAMPS })} {...props} />);
+  expandAllSections();
+  return r;
+};
 const row = (q: string) => screen.getByRole('heading', { name: new RegExp(q) }).closest('article') as HTMLElement;
 const openRow = (q: string) => { const r = row(q); if (!r.hasAttribute('data-open')) fireEvent.click(within(r).getAllByRole('button')[0]); return row(q); };
 const setNarrow = (narrow: boolean) => { window.matchMedia = vi.fn().mockImplementation((q: string) => ({ matches: narrow && q.includes('639'), addEventListener: vi.fn(), removeEventListener: vi.fn() })) as never; };

@@ -7,6 +7,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { SynthesisPanelView } from './SynthesisPanel';
+import { expandAllSections } from './expandAllSections.test-util';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 import { isTurnCollapsed, resetTurnCollapse } from './turnCollapse';
 import { registerViewSwitcher } from './viewSwitcher';
@@ -38,7 +39,7 @@ const turns = ['e0', 'e1', 'e2', 'e3', 'e4'].map(id => ({ id, type: 'statement' 
 
 function renderPanel(transcriptIds: string[] | undefined) {
   const view = buildSynthesisView({ synthesis, debaters: CAMPS, transcriptIds });
-  render(<SynthesisPanelView debateId="d848" view={view} />);
+  render(<SynthesisPanelView debateId="d848" view={view} />); expandAllSections();
   // t/1154: the dispute rows replace Read both sides; the first (here the only) row starts open.
 }
 

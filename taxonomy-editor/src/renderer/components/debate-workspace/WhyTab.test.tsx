@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/1683 (docs/ux/debate-why-tab.md): the synthesis Why tab, BDI grounding by camp.
+import { expandAllSections } from './expandAllSections.test-util';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within, waitFor, cleanup } from '@testing-library/react';
 import type { TranscriptEntry } from '@lib/debate/types';
@@ -87,7 +88,7 @@ const view = buildSynthesisView({
   },
   debaters: ['accelerationist', 'safetyist', 'skeptic'],
 });
-const mount = (t: TranscriptEntry[] | null = transcript) => render(<SynthesisPanelView debateId="d1" view={view} transcript={t ?? undefined} />);
+const mount = (t: TranscriptEntry[] | null = transcript) => { const r = render(<SynthesisPanelView debateId="d1" view={view} transcript={t ?? undefined} />); expandAllSections(); return r; };
 const whyTab = () => screen.getByRole('heading', { name: 'Why' });
 /** t/1768: the Report is flat sections now (no tabs): the sections on the page, in order. */
 const tabNames = () => [...document.querySelectorAll('[data-syn-section]')].map(e => e.getAttribute('data-syn-section'));
@@ -129,7 +130,7 @@ describe('the Why tab', () => {
       },
       debaters: ['accelerationist', 'safetyist', 'skeptic'],
     });
-    render(<SynthesisPanelView debateId="d1" view={withCruxes} transcript={transcript} />);
+    render(<SynthesisPanelView debateId="d1" view={withCruxes} transcript={transcript} />); expandAllSections();
     await screen.findByRole('tablist', { name: 'Why by camp' });
     expect(tabNames()).toEqual(['common-ground', 'why', 'cruxes', 'open-questions']);
   });
@@ -181,9 +182,9 @@ describe('the Why tab', () => {
     fireEvent.click(screen.getByRole('tab', { name: /^Safetyist/ }));
     fireEvent.click(screen.getByRole('tab', { name: /^Accelerationist/ }));
     expect(screen.getByText('acc-beliefs-001').closest('button')).toHaveAttribute('aria-expanded', 'true');
-    fireEvent.click(screen.getByRole('button', { name: 'Expand all' }));
+    fireEvent.click(within(screen.getByRole('region', { name: 'Why' })).getByRole('button', { name: 'Expand all' })); // the Why section's own button (the section list has one too)
     expect(screen.getByText('sit-026').closest('button')).toHaveAttribute('aria-expanded', 'true');
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
+    fireEvent.click(within(screen.getByRole('region', { name: 'Why' })).getByRole('button', { name: 'Collapse all' }));
     expect(screen.getByText('acc-beliefs-001').closest('button')).toHaveAttribute('aria-expanded', 'false');
   });
   it('sub-tabs move with the arrow keys', async () => {
@@ -253,7 +254,7 @@ describe('survivors pinned (t/1683, Quality on #6438)', () => {
         edges: [{ source: 'S1', target: 'A1', type: 'attacks' }],
       } as never,
     });
-    render(<SynthesisPanelView debateId="d1" view={withArgs} transcript={transcript} />);
+    render(<SynthesisPanelView debateId="d1" view={withArgs} transcript={transcript} />); expandAllSections();
     await screen.findByRole('tablist', { name: 'Why by camp' });
     expect(tabNames()).toEqual(['common-ground', 'strongest-arguments', 'why', 'cruxes']);
   });
