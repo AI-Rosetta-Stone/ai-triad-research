@@ -45,4 +45,19 @@ describe('selectView and the view transition (t/2522)', () => {
     expect(runViewTransition).toHaveBeenCalledWith('brief', 'transcript', expect.any(Function));
     expect(result.current.view).toBe('transcript');
   });
+  it('t/2648: following a link twice flips from the view showing at each follow (the registered switcher does not keep a stale `from`)', () => {
+    const { result } = renderHook(() => useDebateViewModel(activeDebate, null, 'standard'));
+    act(() => whenEntryMounted('e1', () => undefined));
+    expect(runViewTransition).toHaveBeenLastCalledWith('brief', 'transcript', expect.any(Function));
+    act(() => result.current.selectView('how'));
+    act(() => result.current.selectView('brief'));
+    runViewTransition.mockClear();
+    act(() => whenEntryMounted('e2', () => undefined));
+    expect(runViewTransition).toHaveBeenCalledTimes(1);
+    expect(runViewTransition).toHaveBeenCalledWith('brief', 'transcript', expect.any(Function));
+    act(() => result.current.selectView('terms'));
+    runViewTransition.mockClear();
+    act(() => whenEntryMounted('e3', () => undefined));
+    expect(runViewTransition).toHaveBeenCalledWith('terms', 'transcript', expect.any(Function));
+  });
 });
