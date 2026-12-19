@@ -31,7 +31,12 @@ vi.mock('../community/analytics.js', () => ({
   querySubjectBreakdown: (...a: unknown[]) => querySubjectBreakdown(...a),
 }));
 
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 import { registerSessionRoutes } from '../routes/session.js';
+import { engagementCampSet } from '../topicCamps.js';
+
+/** The camp set the route builds from the topic: the AI topic prefixes plus cc. */
+const CAMPS = engagementCampSet(BUILTIN_AI_CONTEXT);
 import { runWithUser } from '../security/userContext.js';
 
 type Handler = (req: IncomingMessage, res: ServerResponse, body: unknown) => Promise<void> | void;
@@ -73,7 +78,7 @@ describe('GET /api/analytics/engagement — route layer (t/2559)', () => {
     querySubjectBreakdown.mockReset().mockResolvedValue({ rows: [{ user: 'alice', engagedMs: 100, visits: 2 }] });
     const { router, handlers } = makeRouter();
     // ctx only needs broadcastEvent for /focus-node; engagement handler ignores it.
-    registerSessionRoutes(router as never, { broadcastEvent: vi.fn() } as never);
+    registerSessionRoutes(router as never, { broadcastEvent: vi.fn(), topic: { current: async () => BUILTIN_AI_CONTEXT } } as never);
     engagement = handlers['GET /api/analytics/engagement'];
   });
 
@@ -132,7 +137,7 @@ describe('GET /api/analytics/engagement — route layer (t/2559)', () => {
     const res = fakeRes();
     await engagement(fakeReq('?session=s1'), res, undefined);
     expect(res._status ?? 200).toBe(200);
-    expect(queryEngagement).toHaveBeenCalledWith(expect.any(String), expect.any(String), { user: undefined, session: 's1', includeSessions: true });
+    expect(queryEngagement).toHaveBeenCalledWith(expect.any(String), expect.any(String), CAMPS, { user: undefined, session: 's1', includeSessions: true });
   });
 
   // ── Response shaping / gating of users + sessions (§7.2) ──
@@ -147,7 +152,7 @@ describe('GET /api/analytics/engagement — route layer (t/2559)', () => {
     adminState = true;
     const res = fakeRes();
     await engagement(fakeReq(''), res, undefined);
-    expect(queryEngagement).toHaveBeenCalledWith(expect.any(String), expect.any(String), { user: undefined, session: undefined, includeSessions: true });
+    expect(queryEngagement).toHaveBeenCalledWith(expect.any(String), expect.any(String), CAMPS, { user: undefined, session: undefined, includeSessions: true });
     const body = JSON.parse(res._body!);
     expect(body.users).toEqual(ENGAGE_RESULT.users);
     expect(body.sessions).toEqual(ENGAGE_RESULT.sessions);
@@ -168,7 +173,7 @@ describe('GET /api/analytics/engagement — route layer (t/2559)', () => {
     const res = fakeRes();
     await runWithUser(persona, () => engagement(fakeReq('?user=persona-ana'), res, undefined));
     expect(res._status).toBe(200);
-    expect(queryEngagement).toHaveBeenCalledWith(expect.any(String), expect.any(String), expect.objectContaining({ user: 'persona-ana', includeSessions: false }));
+    expect(queryEngagement).toHaveBeenCalledWith(expect.any(String), expect.any(String), CAMPS, expect.objectContaining({ user: 'persona-ana', includeSessions: false }));
     const body = JSON.parse(res._body!);
     expect(body.users).toBeUndefined();
   });

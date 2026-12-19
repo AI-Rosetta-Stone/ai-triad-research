@@ -19,7 +19,7 @@ vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: 
 vi.mock('../community/analytics.js', () => ({
   queryAggregated: vi.fn(async () => { h.reads.push('analytics.aggregate'); return { total: 1 }; }),
   queryRawEvents: vi.fn(async () => { h.reads.push('analytics.raw'); return []; }),
-  queryEngagement: vi.fn(async (_f: string, _t: string, o: { user?: string }) => { h.reads.push(`analytics.engagement:${o.user ?? '-'}`); return { tree: [], users: ['u'], sessions: [] }; }),
+  queryEngagement: vi.fn(async (_f: string, _t: string, _c: unknown, o: { user?: string }) => { h.reads.push(`analytics.engagement:${o.user ?? '-'}`); return { tree: [], users: ['u'], sessions: [] }; }),
   recordEvent: vi.fn(), recordEvents: vi.fn(),
 }));
 vi.mock('../storage/fileIO.js', async (orig) => ({
@@ -28,6 +28,7 @@ vi.mock('../storage/fileIO.js', async (orig) => ({
   listFeedbackEntries: vi.fn(async () => { h.reads.push('fileIO.feedback'); return { items: [] }; }),
 }));
 
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 import { runWithUser, deriveStorageUserId } from '../security/userContext.js';
 import { registerAdminRoutes } from '../routes/admin.js';
 import { REASON_MESSAGES } from '../reasonScrub.js';
@@ -73,6 +74,7 @@ function routes(): Record<string, Handler> {
     topicReadiness: { snapshot: () => h.topics },
     serverStartTime: '2026-12-17T10:00:00.000Z',
     siteState: { counters: () => h.counters },
+    topic: { current: async () => BUILTIN_AI_CONTEXT },
   } as never;
   registerAdminRoutes(router, ctx);
   registerSessionRoutes(router, ctx);

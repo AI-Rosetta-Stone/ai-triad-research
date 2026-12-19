@@ -30,12 +30,13 @@ vi.mock('../community/analytics.js', () => ({
 
 import { parseExclusionParams } from '../routes/analyticsExclusionParams.js';
 import { registerSessionRoutes } from '../routes/session.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 
 type Handler = (req: IncomingMessage, res: ServerResponse, body: unknown) => Promise<void> | void;
 function handler(path: string): Handler {
   const handlers: Record<string, Handler> = {};
   const reg = (m: string) => (p: string, h: Handler) => { handlers[`${m} ${p}`] = h; };
-  registerSessionRoutes({ get: reg('GET'), post: reg('POST'), put: reg('PUT'), patch: reg('PATCH'), del: reg('DELETE') } as never, { broadcastEvent: () => {} } as never);
+  registerSessionRoutes({ get: reg('GET'), post: reg('POST'), put: reg('PUT'), patch: reg('PATCH'), del: reg('DELETE') } as never, { broadcastEvent: () => {}, topic: { current: async () => BUILTIN_AI_CONTEXT } } as never);
   return handlers[`GET ${path}`];
 }
 type Res = ServerResponse & { _status?: number; _body?: string };
@@ -116,7 +117,7 @@ describe('GET /api/analytics/engagement passes exclusion options through', () =>
   it('merges options into queryEngagement opts', async () => {
     adminState = true; // t/592: the route is admin-only; this test checks option pass-through
     await get('/api/analytics/engagement', '&includeListed=true&excludeAmbiguous=1');
-    expect(queryEngagement).toHaveBeenCalledWith('2026-11-01', '2026-11-09', expect.objectContaining({ includeListed: true, excludeAmbiguous: true }));
+    expect(queryEngagement).toHaveBeenCalledWith('2026-11-01', '2026-11-09', expect.anything(), expect.objectContaining({ includeListed: true, excludeAmbiguous: true }));
   });
 
   it('passes options to the admin subject breakdown', async () => {

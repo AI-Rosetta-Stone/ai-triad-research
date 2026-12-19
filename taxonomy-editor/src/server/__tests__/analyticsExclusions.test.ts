@@ -15,7 +15,10 @@ import {
   initAnalytics, appendEvents, queryAggregated, queryRawEvents, queryEngagement, querySubjectBreakdown,
   type AnalyticsEvent,
 } from '../community/analytics.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
+import { engagementCampSet } from '../topicCamps.js';
 import { ANALYTICS_EXCLUDED_SESSIONS, ANALYTICS_AMBIGUOUS_SESSIONS } from '../community/analyticsExclusions.js';
+const CAMPS = engagementCampSet(BUILTIN_AI_CONTEXT);
 
 let dataRoot: string;
 const D = '2026-06-20';
@@ -136,13 +139,13 @@ describe('analytics exclusion mechanism (t/4960)', () => {
     // Default: excluded everywhere.
     expect((await queryAggregated(D, D)).summary.totalEvents).toBe(0);
     expect(await queryRawEvents(D, D)).toHaveLength(0);
-    expect((await queryEngagement(D, D)).aggregate.tool.visits).toBe(0);
+    expect((await queryEngagement(D, D, CAMPS)).aggregate.tool.visits).toBe(0);
     expect((await querySubjectBreakdown(D, D, 'node-1', 'session')).rows).toHaveLength(0);
 
     // With includeListed: counted everywhere.
     expect((await queryAggregated(D, D, { includeListed: true })).summary.totalEvents).toBe(1);
     expect(await queryRawEvents(D, D, undefined, undefined, { includeListed: true })).toHaveLength(1);
-    expect((await queryEngagement(D, D, { includeListed: true })).aggregate.tool.visits).toBe(1);
+    expect((await queryEngagement(D, D, CAMPS, { includeListed: true })).aggregate.tool.visits).toBe(1);
     expect((await querySubjectBreakdown(D, D, 'node-1', 'session', undefined, { includeListed: true })).rows).toHaveLength(1);
   });
 });

@@ -11,3 +11,9 @@ import type { TopicContext } from '../../../lib/topic/context.js';
 export function isCampKey(topic: TopicContext, value: unknown): value is string {
   return typeof value === 'string' && topic.campByKey(value) !== undefined;
 }
+
+/** The camp prefixes an engagement event may name, built PER REQUEST from the topic (t/1969 S5): its declared prefixes plus the reserved `cc`
+ *  (cross-cutting), whatever a topic declares. An unknown `pov` stays out of the camp tree and lands in tabs['other'], as before. */
+export function engagementCampSet(topic: TopicContext): ReadonlySet<string> {
+  return new Set<string>([...topic.camps.map((c) => c.prefix), 'cc']);
+}

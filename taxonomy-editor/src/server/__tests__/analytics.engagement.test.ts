@@ -8,7 +8,13 @@ vi.mock('../runtimeConfig.js', () => ({
 }));
 
 import * as analytics from '../community/analytics.js';
+import { engagementCampSet } from '../topicCamps.js';
 import type { AnalyticsEvent } from '../community/analytics.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
+import { nonAiTopicContext } from './nonAiTopicContext.js';
+
+/** The camp prefixes of the built-in AI topic (acc, saf, skp) plus the reserved cc, built the way a request builds them. */
+const CAMPS = engagementCampSet(BUILTIN_AI_CONTEXT);
 
 // ── Helpers ──
 
@@ -86,7 +92,7 @@ describe('queryEngagement — rollup math', () => {
       nodeEvent('skp-bel-005', 'skp', 'bel', { duration_ms: 3000, engaged: false }),
       nodeEvent('acc-des-001', 'acc', 'des', { duration_ms: 10000, engaged: true }),
     ], async () => {
-      const result = await analytics.queryEngagement('2026-08-10', '2026-08-10');
+      const result = await analytics.queryEngagement('2026-08-10', '2026-08-10', CAMPS);
       const agg = result.aggregate;
 
       // Tool-level totals
@@ -116,7 +122,7 @@ describe('queryEngagement — rollup math', () => {
       tabEvent('debate', { duration_ms: 20000 }),
       tabEvent('situations', { duration_ms: 5000, engaged: false }),
     ], async () => {
-      const agg = (await analytics.queryEngagement('2026-08-10', '2026-08-10')).aggregate;
+      const agg = (await analytics.queryEngagement('2026-08-10', '2026-08-10', CAMPS)).aggregate;
       expect(agg.tabs['debate'].visits).toBe(1);
       expect(agg.tabs['debate'].engagedMs).toBe(20000);
       expect(agg.tabs['situations'].engagedVisits).toBe(0);
@@ -130,7 +136,7 @@ describe('queryEngagement — rollup math', () => {
       nodeEvent('acc-bel-002', 'acc', 'bel', { capped: false }),
       nodeEvent('acc-bel-003', 'acc', 'bel', { capped: true }),
     ], async () => {
-      const agg = (await analytics.queryEngagement('2026-08-10', '2026-08-10')).aggregate;
+      const agg = (await analytics.queryEngagement('2026-08-10', '2026-08-10', CAMPS)).aggregate;
       expect(agg.camps['acc'].cappedRate).toBeCloseTo(2 / 3, 4);
       expect(agg.tool.cappedRate).toBeCloseTo(2 / 3, 4);
     });
@@ -141,7 +147,7 @@ describe('queryEngagement — rollup math', () => {
       nodeEvent('saf-bel-001', 'saf', 'bel', { user: 'alice' }),
       nodeEvent('saf-bel-001', 'saf', 'bel', { user: 'bob' }),
     ], async () => {
-      const result = await analytics.queryEngagement('2026-08-10', '2026-08-10', { user: 'alice' });
+      const result = await analytics.queryEngagement('2026-08-10', '2026-08-10', CAMPS, { user: 'alice' });
       expect(result.aggregate.tool.uniqueUsers).toBe(2);
       expect(result.user!.tool.uniqueUsers).toBeUndefined();
     });
@@ -152,7 +158,7 @@ describe('queryEngagement — rollup math', () => {
       nodeEvent('skp-bel-001', 'skp', 'bel', { user: 'alice', duration_ms: 10000 }),
       nodeEvent('skp-bel-002', 'skp', 'bel', { user: 'bob', duration_ms: 5000 }),
     ], async () => {
-      const result = await analytics.queryEngagement('2026-08-10', '2026-08-10', { user: 'alice' });
+      const result = await analytics.queryEngagement('2026-08-10', '2026-08-10', CAMPS, { user: 'alice' });
       // aggregate sees both
       expect(result.aggregate.tool.visits).toBe(2);
       // user subtree sees only alice
@@ -163,7 +169,7 @@ describe('queryEngagement — rollup math', () => {
 
   it('returns no user subtree when user param is omitted', async () => {
     await withEvents([nodeEvent('skp-bel-001', 'skp', 'bel')], async () => {
-      const result = await analytics.queryEngagement('2026-08-10', '2026-08-10');
+      const result = await analytics.queryEngagement('2026-08-10', '2026-08-10', CAMPS);
       expect(result.user).toBeUndefined();
     });
   });
@@ -173,7 +179,7 @@ describe('queryEngagement — rollup math', () => {
       { ...nodeEvent('skp-bel-001', 'skp', 'bel'), event_type: 'node.select' },
       nodeEvent('skp-bel-001', 'skp', 'bel'),
     ], async () => {
-      const agg = (await analytics.queryEngagement('2026-08-10', '2026-08-10')).aggregate;
+      const agg = (await analytics.queryEngagement('2026-08-10', '2026-08-10', CAMPS)).aggregate;
       expect(agg.tool.visits).toBe(1);
     });
   });
@@ -183,7 +189,7 @@ describe('queryEngagement — rollup math', () => {
       dwell({ detail: { subject_type: 'unknown_future', subject_id: 'x' } }),
       nodeEvent('skp-bel-001', 'skp', 'bel'),
     ], async () => {
-      const agg = (await analytics.queryEngagement('2026-08-10', '2026-08-10')).aggregate;
+      const agg = (await analytics.queryEngagement('2026-08-10', '2026-08-10', CAMPS)).aggregate;
       expect(agg.tool.visits).toBe(1);
     });
   });
@@ -192,7 +198,7 @@ describe('queryEngagement — rollup math', () => {
     await withEvents([
       dwell({ detail: { subject_type: 'node', subject_id: 'xyz-foo-001', pov: 'xyz', cat: 'foo', engaged: false, capped: false } }),
     ], async () => {
-      const agg = (await analytics.queryEngagement('2026-08-10', '2026-08-10')).aggregate;
+      const agg = (await analytics.queryEngagement('2026-08-10', '2026-08-10', CAMPS)).aggregate;
       expect(agg.camps).toEqual({});
       expect(agg.tabs['other'].visits).toBe(1);
     });
@@ -200,7 +206,7 @@ describe('queryEngagement — rollup math', () => {
 
   it('returns empty tree when no view.dwell events exist', async () => {
     await withEvents([], async () => {
-      const agg = (await analytics.queryEngagement('2026-08-10', '2026-08-10')).aggregate;
+      const agg = (await analytics.queryEngagement('2026-08-10', '2026-08-10', CAMPS)).aggregate;
       expect(agg.tool.visits).toBe(0);
       expect(agg.camps).toEqual({});
       expect(agg.tabs).toEqual({});
@@ -214,7 +220,7 @@ describe('queryEngagement — rollup math', () => {
       nodeEvent('skp-int-001', 'skp', 'int'),
       nodeEvent('cc-bel-001', 'cc', 'bel'),
     ], async () => {
-      const agg = (await analytics.queryEngagement('2026-08-10', '2026-08-10')).aggregate;
+      const agg = (await analytics.queryEngagement('2026-08-10', '2026-08-10', CAMPS)).aggregate;
       expect(Object.keys(agg.camps).sort()).toEqual(['acc', 'cc', 'saf', 'skp']);
     });
   });
@@ -226,7 +232,7 @@ describe('queryEngagement — rollup math', () => {
       dwell({ user: 'alice', session_id: 's1', duration_ms: 8000, detail: { subject_type: 'node', subject_id: 'acc-bel-001', pov: 'acc', cat: 'bel', engaged: true, capped: false } }),
       dwell({ user: 'bob',   session_id: 's2', duration_ms: 3000, detail: { subject_type: 'node', subject_id: 'saf-bel-001', pov: 'saf', cat: 'bel', engaged: true, capped: false } }),
     ], async () => {
-      const result = await analytics.queryEngagement('2026-08-10', '2026-08-10', { session: 's1' });
+      const result = await analytics.queryEngagement('2026-08-10', '2026-08-10', CAMPS, { session: 's1' });
       // aggregate uses sourceState = sessionState: only s1's event
       expect(result.aggregate.tool.visits).toBe(1);
       expect(result.aggregate.tool.engagedMs).toBe(8000);
@@ -243,7 +249,7 @@ describe('queryEngagement — rollup math', () => {
       dwell({ session_id: 's1', timestamp: '2026-08-10T11:00:00Z', duration_ms: 1000, detail: { subject_type: 'node', subject_id: 'acc-bel-001', pov: 'acc', cat: 'bel', engaged: false, capped: false } }),
       dwell({ session_id: 's2', timestamp: '2026-08-10T12:00:00Z', duration_ms: 9000, detail: { subject_type: 'node', subject_id: 'saf-des-001', pov: 'saf', cat: 'des', engaged: true, capped: false } }),
     ], async () => {
-      const result = await analytics.queryEngagement('2026-08-10', '2026-08-10', { includeSessions: true });
+      const result = await analytics.queryEngagement('2026-08-10', '2026-08-10', CAMPS, { includeSessions: true });
       expect(result.sessions).toBeDefined();
       const s1 = result.sessions!.find(s => s.session === 's1')!;
       expect(s1).toBeDefined();
@@ -261,7 +267,7 @@ describe('queryEngagement — rollup math', () => {
       dwell({ user: 'alice', session_id: 'sa1', timestamp: '2026-08-10T08:00:00Z', duration_ms: 4000, detail: { subject_type: 'node', subject_id: 'acc-bel-001', pov: 'acc', cat: 'bel', engaged: true, capped: false } }),
       dwell({ user: 'bob',   session_id: 'sb1', timestamp: '2026-08-10T09:00:00Z', duration_ms: 6000, detail: { subject_type: 'node', subject_id: 'saf-bel-001', pov: 'saf', cat: 'bel', engaged: true, capped: false } }),
     ], async () => {
-      const result = await analytics.queryEngagement('2026-08-10', '2026-08-10', { user: 'alice', includeSessions: true });
+      const result = await analytics.queryEngagement('2026-08-10', '2026-08-10', CAMPS, { user: 'alice', includeSessions: true });
       expect(result.sessions).toBeDefined();
       const sessionIds = result.sessions!.map(s => s.session);
       expect(sessionIds).toContain('sa1');
@@ -315,7 +321,7 @@ describe('queryEngagement — rollup math', () => {
       nodeEvent('acc-bel-001', 'acc', 'bel', { duration_ms: 5000 }),
       nodeEvent('saf-des-001', 'saf', 'des', { duration_ms: 3000 }),
     ], async () => {
-      const result = await analytics.queryEngagement('2026-08-10', '2026-08-10');
+      const result = await analytics.queryEngagement('2026-08-10', '2026-08-10', CAMPS);
       expect(result.user).toBeUndefined();
       expect(result.sessions).toBeUndefined();
       // Verify the key is truly absent (not just undefined-valued)
@@ -329,7 +335,7 @@ describe('queryEngagement — rollup math', () => {
       dwell({ user: 'alice', session_id: 'sa', timestamp: '2026-08-10T10:00:00Z', duration_ms: 6000, detail: { subject_type: 'node', subject_id: 'acc-bel-001', pov: 'acc', cat: 'bel', engaged: true, capped: false } }),
       dwell({ user: 'bob',   session_id: 'sb', timestamp: '2026-08-10T11:00:00Z', duration_ms: 4000, detail: { subject_type: 'node', subject_id: 'saf-bel-001', pov: 'saf', cat: 'bel', engaged: true, capped: false } }),
     ], async () => {
-      const result = await analytics.queryEngagement('2026-08-10', '2026-08-10', { session: 'sa', includeSessions: true });
+      const result = await analytics.queryEngagement('2026-08-10', '2026-08-10', CAMPS, { session: 'sa', includeSessions: true });
       // aggregate (sourceState = sessionState for 'sa') sees only sa's event
       expect(result.aggregate.tool.visits).toBe(1);
       expect(result.aggregate.tool.engagedMs).toBe(6000);
@@ -363,7 +369,7 @@ describe('queryEngagement — rollup math', () => {
       // 4h05m idle-inflated visit — mirrors the PI-reported acc-desires-010 case
       nodeEvent('acc-des-010', 'acc', 'des', { duration_ms: 4 * 60 * 60 * 1000 + 5 * 60 * 1000 }),
     ], async () => {
-      const agg = (await analytics.queryEngagement('2026-08-10', '2026-08-10')).aggregate;
+      const agg = (await analytics.queryEngagement('2026-08-10', '2026-08-10', CAMPS)).aggregate;
       const capped = 10 * 60 * 1000;
       expect(agg.tool.engagedMs).toBe(capped);
       expect(agg.camps['acc'].engagedMs).toBe(capped);
@@ -376,7 +382,7 @@ describe('queryEngagement — rollup math', () => {
     await withEvents([
       nodeEvent('acc-des-010', 'acc', 'des', { duration_ms: 5 * 60 * 1000 }),
     ], async () => {
-      const agg = (await analytics.queryEngagement('2026-08-10', '2026-08-10')).aggregate;
+      const agg = (await analytics.queryEngagement('2026-08-10', '2026-08-10', CAMPS)).aggregate;
       expect(agg.tool.engagedMs).toBe(5 * 60 * 1000);
     });
   });
@@ -386,7 +392,7 @@ describe('queryEngagement — rollup math', () => {
       nodeEvent('acc-des-010', 'acc', 'des', { duration_ms: 30 * 60 * 1000 }), // winsorized to 10min
       nodeEvent('acc-des-010', 'acc', 'des', { duration_ms: 2 * 60 * 1000 }),  // untouched
     ], async () => {
-      const agg = (await analytics.queryEngagement('2026-08-10', '2026-08-10')).aggregate;
+      const agg = (await analytics.queryEngagement('2026-08-10', '2026-08-10', CAMPS)).aggregate;
       const expected = 10 * 60 * 1000 + 2 * 60 * 1000;
       expect(agg.camps['acc'].categories['acc-des'].nodes['acc-des-010'].engagedMs).toBe(expected);
     });
@@ -396,7 +402,7 @@ describe('queryEngagement — rollup math', () => {
     await withEvents([
       nodeEvent('acc-des-010', 'acc', 'des', { duration_ms: 45 * 60 * 1000 }),
     ], async () => {
-      const result = await analytics.queryEngagement('2026-08-10', '2026-08-10');
+      const result = await analytics.queryEngagement('2026-08-10', '2026-08-10', CAMPS);
       expect(result.daily[0].engagedMs).toBe(10 * 60 * 1000);
     });
   });
@@ -405,7 +411,7 @@ describe('queryEngagement — rollup math', () => {
     await withEvents([
       nodeEvent('acc-des-010', 'acc', 'des', { user: 'alice', duration_ms: 45 * 60 * 1000 }),
     ], async () => {
-      const result = await analytics.queryEngagement('2026-08-10', '2026-08-10');
+      const result = await analytics.queryEngagement('2026-08-10', '2026-08-10', CAMPS);
       expect(result.users.find(u => u.user === 'alice')!.engagedMs).toBe(10 * 60 * 1000);
     });
   });
@@ -414,7 +420,7 @@ describe('queryEngagement — rollup math', () => {
     await withEvents([
       dwell({ session_id: 's1', duration_ms: 45 * 60 * 1000, detail: { subject_type: 'node', subject_id: 'acc-bel-001', pov: 'acc', cat: 'bel', engaged: true, capped: false } }),
     ], async () => {
-      const result = await analytics.queryEngagement('2026-08-10', '2026-08-10', { includeSessions: true });
+      const result = await analytics.queryEngagement('2026-08-10', '2026-08-10', CAMPS, { includeSessions: true });
       expect(result.sessions!.find(s => s.session === 's1')!.engagedMs).toBe(10 * 60 * 1000);
     });
   });
@@ -438,7 +444,7 @@ describe('queryEngagement — rollup math', () => {
       nodeEvent('acc-des-010', 'acc', 'des', { user: 'alice', duration_ms: 9 * 60 * 1000 }), // 27min so far
       nodeEvent('acc-des-010', 'acc', 'des', { user: 'alice', duration_ms: 9 * 60 * 1000 }), // would be 36min — clipped to 30
     ], async () => {
-      const agg = (await analytics.queryEngagement('2026-08-10', '2026-08-10')).aggregate;
+      const agg = (await analytics.queryEngagement('2026-08-10', '2026-08-10', CAMPS)).aggregate;
       expect(agg.camps['acc'].categories['acc-des'].nodes['acc-des-010'].engagedMs).toBe(30 * 60 * 1000);
     });
   });
@@ -452,7 +458,7 @@ describe('queryEngagement — rollup math', () => {
       nodeEvent('acc-des-010', 'acc', 'des', { user: 'alice', timestamp: '2026-08-10T12:00:00Z', duration_ms: 10 * 60 * 1000 }),
       nodeEvent('acc-des-010', 'acc', 'des', { user: 'alice', timestamp: '2026-08-10T13:00:00Z', duration_ms: 9 * 60 * 1000 }),
     ], async () => {
-      const agg = (await analytics.queryEngagement('2026-08-10', '2026-08-10')).aggregate;
+      const agg = (await analytics.queryEngagement('2026-08-10', '2026-08-10', CAMPS)).aggregate;
       const node = agg.camps['acc'].categories['acc-des'].nodes['acc-des-010'];
       expect(node.engagedMs).toBe(30 * 60 * 1000);
       expect(node.visits).toBe(4); // the 4th visit still COUNTS as a visit, just contributes 0 engaged_ms
@@ -470,7 +476,7 @@ describe('queryEngagement — rollup math', () => {
       nodeEvent('acc-des-010', 'acc', 'des', { user: 'alice', timestamp: '2026-08-11T01:00:00Z', duration_ms: 9 * 60 * 1000 }),
       nodeEvent('acc-des-010', 'acc', 'des', { user: 'alice', timestamp: '2026-08-11T02:00:00Z', duration_ms: 9 * 60 * 1000 }),
     ], async () => {
-      const agg = (await analytics.queryEngagement('2026-08-10', '2026-08-11')).aggregate;
+      const agg = (await analytics.queryEngagement('2026-08-10', '2026-08-11', CAMPS)).aggregate;
       expect(agg.camps['acc'].categories['acc-des'].nodes['acc-des-010'].engagedMs).toBe(54 * 60 * 1000);
     });
   });
@@ -485,7 +491,7 @@ describe('queryEngagement — rollup math', () => {
       nodeEvent('acc-des-010', 'acc', 'des', { user: 'bob', duration_ms: 9 * 60 * 1000 }),
       nodeEvent('acc-des-010', 'acc', 'des', { user: 'bob', duration_ms: 9 * 60 * 1000 }),
     ], async () => {
-      const agg = (await analytics.queryEngagement('2026-08-10', '2026-08-10')).aggregate;
+      const agg = (await analytics.queryEngagement('2026-08-10', '2026-08-10', CAMPS)).aggregate;
       expect(agg.camps['acc'].categories['acc-des'].nodes['acc-des-010'].engagedMs).toBe(54 * 60 * 1000);
     });
   });
@@ -499,7 +505,7 @@ describe('queryEngagement — rollup math', () => {
       nodeEvent('acc-des-011', 'acc', 'des', { user: 'alice', duration_ms: 9 * 60 * 1000 }),
       nodeEvent('acc-des-011', 'acc', 'des', { user: 'alice', duration_ms: 9 * 60 * 1000 }),
     ], async () => {
-      const agg = (await analytics.queryEngagement('2026-08-10', '2026-08-10')).aggregate;
+      const agg = (await analytics.queryEngagement('2026-08-10', '2026-08-10', CAMPS)).aggregate;
       expect(agg.camps['acc'].categories['acc-des'].nodes['acc-des-010'].engagedMs).toBe(27 * 60 * 1000);
       expect(agg.camps['acc'].categories['acc-des'].nodes['acc-des-011'].engagedMs).toBe(27 * 60 * 1000);
     });
@@ -518,7 +524,7 @@ describe('queryEngagement — rollup math', () => {
       anonEvent('anon-s2', '2026-08-10T11:05:00Z'),
       anonEvent('anon-s2', '2026-08-10T11:10:00Z'),
     ], async () => {
-      const agg = (await analytics.queryEngagement('2026-08-10', '2026-08-10')).aggregate;
+      const agg = (await analytics.queryEngagement('2026-08-10', '2026-08-10', CAMPS)).aggregate;
       // If both anon events shared ONE budget keyed on empty-string user, this would clip to 30min.
       // Session-keyed fallback keeps them independent: 27 + 27 = 54min.
       expect(agg.camps['acc'].categories['acc-des'].nodes['acc-des-010'].engagedMs).toBe(54 * 60 * 1000);
@@ -536,7 +542,7 @@ describe('queryEngagement — rollup math', () => {
       // 8min, under winsorize, but only 4 remaining — the CEILING clips this one to 4.
       nodeEvent('acc-des-010', 'acc', 'des', { user: 'alice', timestamp: '2026-08-10T13:00:00Z', duration_ms: 8 * 60 * 1000 }),
     ], async () => {
-      const agg = (await analytics.queryEngagement('2026-08-10', '2026-08-10')).aggregate;
+      const agg = (await analytics.queryEngagement('2026-08-10', '2026-08-10', CAMPS)).aggregate;
       // 10 + 8 + 8 + 4 = 30min exactly — winsorize bounded the first visit, the ceiling bounded the day.
       expect(agg.camps['acc'].categories['acc-des'].nodes['acc-des-010'].engagedMs).toBe(30 * 60 * 1000);
     });
@@ -550,8 +556,44 @@ describe('queryEngagement — rollup math', () => {
       nodeEvent('acc-des-010', 'acc', 'des', { user: 'alice', timestamp: '2026-08-10T11:00:00Z', duration_ms: 9 * 60 * 1000 }),
       nodeEvent('acc-des-010', 'acc', 'des', { user: 'alice', timestamp: '2026-08-10T13:00:00Z', duration_ms: 9 * 60 * 1000 }),
     ], async () => {
-      const agg = (await analytics.queryEngagement('2026-08-10', '2026-08-10')).aggregate;
+      const agg = (await analytics.queryEngagement('2026-08-10', '2026-08-10', CAMPS)).aggregate;
       expect(agg.camps['acc'].categories['acc-des'].nodes['acc-des-010'].engagedMs).toBe(30 * 60 * 1000);
     });
+  });
+});
+
+describe('t/1969 S5: the camps an engagement event may name come from the topic (built per request)', () => {
+  it('the set is the topic prefixes plus the reserved cc, and nothing else', () => {
+    expect([...engagementCampSet(BUILTIN_AI_CONTEXT)].sort()).toEqual(['acc', 'cc', 'saf', 'skp']);
+    expect([...engagementCampSet(nonAiTopicContext())].sort()).toEqual(['cc', 'reg', 'utl']);
+  });
+
+  it('under a non-AI topic its own prefix is a camp, the AI prefixes are not, cc stays reserved, and an unknown pov lands in tabs other', async () => {
+    const energy = engagementCampSet(nonAiTopicContext());
+    await withEvents([
+      nodeEvent('utl-bel-001', 'utl', 'bel', { duration_ms: 10000, engaged: true }),
+      nodeEvent('acc-des-001', 'acc', 'des', { duration_ms: 10000, engaged: true }),
+      nodeEvent('cc-bel-001', 'cc', 'bel', { duration_ms: 10000, engaged: true }),
+      nodeEvent('zzz-bel-001', 'zzz', 'bel', { duration_ms: 10000, engaged: true }),
+    ], async () => {
+      const agg = (await analytics.queryEngagement('2026-08-10', '2026-08-10', energy)).aggregate;
+      expect(Object.keys(agg.camps).sort()).toEqual(['cc', 'utl']);
+      expect(agg.tabs['other'].visits).toBe(2); // acc and zzz are not camps of this topic
+    });
+  });
+
+  it('under the AI topic the same events keep acc and drop utl, as before', async () => {
+    await withEvents([
+      nodeEvent('utl-bel-001', 'utl', 'bel', { duration_ms: 10000, engaged: true }),
+      nodeEvent('acc-des-001', 'acc', 'des', { duration_ms: 10000, engaged: true }),
+    ], async () => {
+      const agg = (await analytics.queryEngagement('2026-08-10', '2026-08-10', CAMPS)).aggregate;
+      expect(Object.keys(agg.camps)).toEqual(['acc']);
+      expect(agg.tabs['other'].visits).toBe(1);
+    });
+  });
+
+  it('the set is built fresh per call, so one topic set is never shared with another', () => {
+    expect(engagementCampSet(BUILTIN_AI_CONTEXT)).not.toBe(engagementCampSet(BUILTIN_AI_CONTEXT));
   });
 });
