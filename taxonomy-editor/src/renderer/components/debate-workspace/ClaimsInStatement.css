@@ -17,7 +17,8 @@
 .claims-list-plain { list-style: disc; }
 .claims-approx { color: var(--text-secondary); }
 .claims-unlocated { margin: var(--sp-2) 0 var(--sp-1); font-size: var(--text-xs); font-weight: 600; color: var(--text-secondary); }
-.claims-toggle-btn { min-height: 44px; }
+/* Merged from the deleted ClaimsView.css (t/2501): base rule + min-height in one place. */
+.claims-toggle-btn { min-height: 44px; background: none; border: none; color: var(--text-muted); cursor: pointer; padding: 0; line-height: 1; margin-top: 2px; flex-shrink: 0; }
 /* Design p/14#734: the pressed state is the selected-toggle look (a firmer border and the tint, bold), not the text alone. */
 .claims-toggle-btn[aria-pressed="true"] { background: var(--bg-tertiary); border: 1px solid var(--text-secondary); border-radius: var(--radius-sm); font-weight: 600; padding: 0 var(--sp-2); }
 @media print { .claim-sent { background: none; } .claim-marks, .claims-in-statement { display: none; } }

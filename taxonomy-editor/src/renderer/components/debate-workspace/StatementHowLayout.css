@@ -241,3 +241,10 @@
   font-size: var(--text-xs);
   color: var(--text-secondary);
 }
+
+/* Moved here from the deleted ClaimsView.css (t/2501): bare .claims-empty is used by StatementHowLayout.tsx. */
+.claims-empty {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  padding: 4px 0;
+}

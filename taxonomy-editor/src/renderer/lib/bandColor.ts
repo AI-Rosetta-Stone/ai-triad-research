@@ -11,14 +11,6 @@ export function bandColor(value: number, bands: readonly BandEntry[]): string {
   return bands.at(-1)?.color ?? '';
 }
 
-/** Claim / argument strength (ClaimsView primary banding). */
-export const CONFIDENCE_BANDS: readonly BandEntry[] = [
-  { threshold: 0.8, color: '#22c55e' },
-  { threshold: 0.5, color: '#3b82f6' },
-  { threshold: 0.3, color: '#f59e0b' },
-  { threshold: 0,   color: '#ef4444' },
-];
-
 /** Concession-asymmetry magnitude; returns CSS variable tokens. */
 export const RISK_BANDS: readonly BandEntry[] = [
   { threshold: 0.3,  color: 'var(--danger)' },

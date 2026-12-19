@@ -63,7 +63,6 @@ vi.mock('@bridge', () => ({
   api: { focusNodeInMainWindow: vi.fn(), clipboardWriteText: vi.fn(), openExternal: vi.fn(), loadTaxonomyFile: vi.fn(), getNodeSources: vi.fn() },
 }));
 vi.mock('./landOnStatement', () => ({ landOnStatement: vi.fn() }));
-vi.mock('./ClaimsView', () => ({ ClaimsView: () => <div data-testid="claims-view" /> }));
 vi.mock('./VocabularyPanel', () => ({ LineageTermsView: () => null, VocabTermsView: () => null }));
 vi.mock('../../utils/vocabularyAnnotations', () => ({ getDebateMarkdownComponents: () => ({}) }));
 // The lineage tab lists one item, named with the term and its alias, wherever the statement says it.
