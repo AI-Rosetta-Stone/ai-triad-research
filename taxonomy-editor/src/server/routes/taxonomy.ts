@@ -33,6 +33,7 @@ import { sendTaxonomyBuffer } from './taxonomyConditional.js';
 const gzipAsync = promisify(gzip);
 import { bestMatchingSyntheticStatement } from '../../../../lib/debate/syntheticStatementLookup.js';
 import { cosineSimilarity } from '../../../../lib/embeddings/similarity.js';
+import { topicKey } from '../../../../lib/topic/topicId.js';
 
 // ── t/3165: serialize-once cache for /api/taxonomy/synthetic-embeddings ───────────────────────────
 // The synthetic corpus (~4144 vectors, ~400MB) is STATIC, but loadSyntheticEmbeddings() rebuilds it on
@@ -320,15 +321,15 @@ async function prepareTaxonomyNodeWrite(
 // message (the same argmax as claim attribution, bestMatchingSyntheticStatement). Null means the renderer keeps
 // the node's description for that turn. The query embed is ai.computeQueryEmbedding, the same embed
 // relevant-nodes gives selectRelevantTaxonomy. Output carries only { text, index } or null per node: no vectors, no corpus.
-const CHAT_SYNTH_POV_KEYS: Record<string, string> = { accelerationist: 'acc', safetyist: 'saf', skeptic: 'skp' };
 const CHAT_SYNTH_MAX_NODES = 12;
 const CHAT_SYNTH_QUERY_MAX_CHARS = 1000;
 
 /** Usable (non-pruned) statement texts per node, in file order: the rows the sidecar vectors are aligned to.
  *  Memoized per POV, like the corpus, since the main-branch corpus is immutable at runtime. */
 const chatStatementsMemo = new Map<string, Promise<Record<string, string[]>>>();
-function chatStatementsByNode(synthKey: string): Promise<Record<string, string[]>> {
-  const cached = chatStatementsMemo.get(synthKey);
+function chatStatementsByNode(topicId: string, synthKey: string): Promise<Record<string, string[]>> {
+  const memoKey = topicKey(topicId, synthKey); // t/1969 S5: one topic's statements are never served for another
+  const cached = chatStatementsMemo.get(memoKey);
   if (cached) return cached;
   const built = (async () => {
     const corpus = await fileIO.loadSyntheticCorpus(synthKey) as { entries?: { node_id: string; statement: string; pruned?: boolean }[] } | null;
@@ -339,10 +340,10 @@ function chatStatementsByNode(synthKey: string): Promise<Record<string, string[]
     }
     return byNode;
   })().catch((err) => {
-    chatStatementsMemo.delete(synthKey); // a transient read error must not poison the memo for the process's life
+    chatStatementsMemo.delete(memoKey); // a transient read error must not poison the memo for the process's life
     throw err;
   });
-  chatStatementsMemo.set(synthKey, built);
+  chatStatementsMemo.set(memoKey, built);
   return built;
 }
 
@@ -533,8 +534,9 @@ export function registerTaxonomyRoutes(r: Router, ctx: ServerCtx): void {
   // ── t/348: chat synthetic statements (read-only) ──
   post('/api/taxonomy/chat-synthetic-statements', async (_req, res, body) => {
     const b = (body ?? {}) as { pov?: unknown; queryText?: unknown; nodeIds?: unknown };
-    const synthKey = typeof b.pov === 'string' ? CHAT_SYNTH_POV_KEYS[b.pov] : undefined;
-    if (!synthKey) { error(res, 'Invalid or missing pov (expected accelerationist|safetyist|skeptic)', 400); return; }
+    const topic = await ctx.topic.current(); // t/1969 S5: the camps a chat statement may name are the topic's
+    const synthKey = typeof b.pov === 'string' ? topic.campByKey(b.pov)?.prefix : undefined;
+    if (!synthKey) { error(res, `Invalid or missing pov (expected ${topic.campKeyList('|')})`, 400); return; }
     if (typeof b.queryText !== 'string') { error(res, 'Missing queryText', 400); return; }
     if (!Array.isArray(b.nodeIds) || !b.nodeIds.every(id => typeof id === 'string')) { error(res, 'nodeIds must be an array of strings', 400); return; }
     if (b.nodeIds.length > CHAT_SYNTH_MAX_NODES) { error(res, `nodeIds may hold at most ${CHAT_SYNTH_MAX_NODES} nodes`, 400); return; }
@@ -552,7 +554,7 @@ export function registerTaxonomyRoutes(r: Router, ctx: ServerCtx): void {
     let nodeEmbeddings: Awaited<ReturnType<typeof getAssembledCorpus>>['nodeEmbeddings'];
     let statements: Record<string, string[]>;
     try {
-      [{ nodeEmbeddings }, statements] = await Promise.all([getAssembledCorpus(pov), chatStatementsByNode(synthKey)]);
+      [{ nodeEmbeddings }, statements] = await Promise.all([getAssembledCorpus(pov), chatStatementsByNode(topic.id, synthKey)]);
     } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error', component: 'taxonomy', level: 'error', message: 'Chat synthetic corpus failed to load — description fallback',

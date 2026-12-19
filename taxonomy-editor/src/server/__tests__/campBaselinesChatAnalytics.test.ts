@@ -42,7 +42,7 @@ import * as analytics from '../community/analytics.js';
 import type { AnalyticsEvent } from '../community/analytics.js';
 
 const routes: Array<{ method: string; path: string; handler: Handler }> = [];
-registerTaxonomyRoutes(createRouter(routes), {} as never);
+registerTaxonomyRoutes(createRouter(routes), { topic: { current: async () => BUILTIN_AI_CONTEXT } } as never);
 const handler = routes.find((r) => r.method === 'POST' && r.path === '/api/taxonomy/chat-synthetic-statements')!.handler;
 
 async function post(body: unknown): Promise<{ status: number; body: any }> {
