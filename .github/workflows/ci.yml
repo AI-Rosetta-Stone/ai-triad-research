@@ -517,7 +517,6 @@ jobs:
             #   scripts/**          — COPY scripts/ into the runtime image
             #   deploy/azure/Dockerfile.base — pulled-or-built + hadolint'd here
             #   deploy/azure/smoke-healthz.sh — the readiness smoke this job runs
-            # (taxonomy-snapshot/ is STUBBED in-job, so it is NOT a repo input.)
             # '.dockerignore' governs what every COPY actually copies from the
             # root build context (context: .), so a .dockerignore-only edit can
             # change the image — it must trigger the build (t/2094 review, TL2).
@@ -2856,11 +2855,6 @@ jobs:
         with:
           dockerfile: deploy/azure/Dockerfile.base
           failure-threshold: error
-
-      - name: Create taxonomy-snapshot stub for Dockerfile COPY layer
-        run: |
-          mkdir -p taxonomy-snapshot
-          echo '{"generated":"none","commit":"none","empty":true}' > taxonomy-snapshot/snapshot-meta.json
 
       # t/2381 P2: the buildkit image is pulled by digest from the ordered sources (mirror, Docker Hub, our GHCR copy) by the ci-image-sources action above, and every
       # docker.io pull inside buildkit goes through the mirror config file it wrote (replaces the pre-pull loop and the inline config of t/2065 and t/2379).
