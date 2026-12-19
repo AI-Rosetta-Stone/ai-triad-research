@@ -6,13 +6,9 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { bridgeGet } from '../../bridge/web-bridge';
 import { DocLink } from './TheoryLink';
 import type { StandardizedTerm, ColloquialTerm, LintViolation, CampOrigin, CoinageStatus } from '@lib/dictionary';
+import { useTopic } from '../../topic/TopicProvider';
+import { CampOptions, campColorVar } from './campOptions';
 import './VocabularyPanel.css'; // t/3287 — readability styles, namespaced under .vocab-shared
-
-const POV_COLORS: Record<string, string> = {
-  accelerationist: 'var(--color-acc)',
-  safetyist: 'var(--color-saf)',
-  skeptic: 'var(--color-skp)',
-};
 
 const STATUS_ICONS: Record<string, string> = {
   accepted: '●',
@@ -24,6 +20,7 @@ const STATUS_ICONS: Record<string, string> = {
 type Tab = 'dictionary' | 'colloquial' | 'lint';
 
 export function VocabularyPanel() {
+  const topic = useTopic();
   const [activeTab, setActiveTab] = useState<Tab>('dictionary');
   const [standardized, setStandardized] = useState<StandardizedTerm[]>([]);
   const [colloquial, setColloquial] = useState<ColloquialTerm[]>([]);
@@ -163,9 +160,7 @@ export function VocabularyPanel() {
           <div className="vocab-filter-row">
             <select value={campFilter} onChange={e => setCampFilter(e.target.value as CampOrigin | 'all')}>
               <option value="all">All perspectives</option>
-              <option value="accelerationist">Accelerationist</option>
-              <option value="safetyist">Safetyist</option>
-              <option value="skeptic">Skeptic</option>
+              <CampOptions />
             </select>
             <select value={statusFilter} onChange={e => setStatusFilter(e.target.value as CoinageStatus | 'all')}>
               <option value="all">All statuses</option>
@@ -209,8 +204,8 @@ export function VocabularyPanel() {
                 <div className="vocab-entry-header">
                   <span
                     className="camp-dot"
-                    /* eslint-disable-next-line local/no-inline-style -- color is computed per-term from POV_COLORS lookup */
-                    style={{ color: POV_COLORS[term.primary_camp_origin] }}
+                    /* eslint-disable-next-line local/no-inline-style -- color is computed per-term from the topic's camp colours */
+                    style={{ color: campColorVar(topic, term.primary_camp_origin) }}
                     title={term.primary_camp_origin}
                   >
                     {STATUS_ICONS[term.coinage_status] ?? '●'}
@@ -324,8 +319,8 @@ export function VocabularyPanel() {
                       {r.default_for_camp && (
                         <span
                           className="camp-tag"
-                          /* eslint-disable-next-line local/no-inline-style -- color is computed per-camp from POV_COLORS lookup */
-                          style={{ color: POV_COLORS[r.default_for_camp] }}
+                          /* eslint-disable-next-line local/no-inline-style -- color is computed per-camp from the topic's camp colours */
+                          style={{ color: campColorVar(topic, r.default_for_camp) }}
                         >
                           {r.default_for_camp}
                         </span>

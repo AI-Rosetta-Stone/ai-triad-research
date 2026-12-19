@@ -9,7 +9,8 @@
 
 import { StrictMode } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, waitFor } from '@testing-library/react';
+import { waitFor } from '@testing-library/react';
+import { renderWithTopic } from '../../topic/testing';
 import { VocabularyPanel } from './VocabularyPanel';
 
 // ── Mocks ────────────────────────────────────────────────────
@@ -32,7 +33,7 @@ afterEach(() => { vi.clearAllMocks(); });
 
 describe('VocabularyPanel — mount load guard (t/2300)', () => {
   it('loads the dictionary exactly once under Strict Mode double-invoke', async () => {
-    render(
+    renderWithTopic(
       <StrictMode>
         <VocabularyPanel />
       </StrictMode>

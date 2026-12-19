@@ -10,6 +10,7 @@
 import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import { renderWithTopic } from '../../topic/testing';
 import userEvent from '@testing-library/user-event';
 import { TabBar } from './TabBar';
 import { useAutoSelectFirstNode } from '../taxonomy/useAutoSelectFirstNode';
@@ -52,7 +53,7 @@ describe('camp-tab switch and its auto-select replace the entry (t/4640 AC2)', (
   afterEach(() => uninstall());
 
   it('a real camp-tab click adds no history entry; the entry follows to the new camp\'s node', async () => {
-    render(<CampHarness />);
+    renderWithTopic(<CampHarness />);
     const before = history.entries().length;
     expect(history.current()?.placeKey).toBe('taxonomy:saf-1');
 
@@ -64,7 +65,7 @@ describe('camp-tab switch and its auto-select replace the entry (t/4640 AC2)', (
   });
 
   it('after a camp switch, the user\'s own node click still pushes', async () => {
-    render(<CampHarness />);
+    renderWithTopic(<CampHarness />);
     await userEvent.click(screen.getByRole('tab', { name: /Skeptic/ }));
     const before = history.entries().length;
 

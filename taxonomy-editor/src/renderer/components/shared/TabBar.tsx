@@ -2,20 +2,16 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import './TabBar.css';
-import { POV_META } from '@lib/electron-shared/povMeta';
+import { useTopic } from '../../topic/TopicProvider';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { expectReplace } from '../../navigation';
 import type { TabId } from '../../types/taxonomy';
 import { CampGlyph, povToCamp } from './CampGlyph';
 
-const TABS: { id: TabId; label: string }[] = [
-  { id: 'accelerationist', label: POV_META.accelerationist.label },
-  { id: 'safetyist', label: POV_META.safetyist.label },
-  { id: 'skeptic', label: POV_META.skeptic.label },
-];
-
 export function TabBar() {
   const { activeTab, setActiveTab } = useTaxonomyStore();
+  const topic = useTopic();
+  const TABS = topic.camps.map(c => ({ id: c.key as TabId, label: c.label })); // the topic's camps, in its order (t/1970 S2b-1)
 
   // A camp tab is a VIEW of Taxonomy, not a new place (t/4640 spec: "replace on a POV/camp tab
   // switch"). Switching clears the node, then the camp auto-selects its first node
