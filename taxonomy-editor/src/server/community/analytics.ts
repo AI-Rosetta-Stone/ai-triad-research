@@ -439,8 +439,6 @@ export async function queryRawEvents(from: string, to: string, user?: string, se
 
 // ── Engagement aggregation (t/2467) ──
 
-const KNOWN_CAMPS = new Set(['acc', 'saf', 'skp', 'cc']);
-
 // t/3420/t/3421: client-side idle-inflation (renewable per-visit cap + idle tail counted as
 // engaged) let a single visit's engaged_ms grow unbounded. Winsorize at aggregation so the
 // CURRENT dashboard view is robust immediately, independent of the client-side dwellTracker
@@ -609,7 +607,7 @@ function getOrMake(m: Map<string, EngAccum>, key: string): EngAccum {
 }
 
 /** Place one view.dwell event into all accumulators (tree + daily + userSummaries). Malformed ids go to tabs['other']. billableMs is the pre-winsorized, pre-ceiling-clipped engaged_ms for this event (t/3421 + t/3423). */
-function placeEvent(state: EngState, evt: AnalyticsEvent, billableMs: number): void {
+function placeEvent(state: EngState, evt: AnalyticsEvent, billableMs: number, camps: ReadonlySet<string>): void {
   const d = evt.detail;
   const subjectType = typeof d.subject_type === 'string' ? d.subject_type : '';
   if (subjectType !== 'node' && subjectType !== 'tab' && subjectType !== 'panel') return;
@@ -637,7 +635,7 @@ function placeEvent(state: EngState, evt: AnalyticsEvent, billableMs: number): v
     const pov = typeof d.pov === 'string' ? d.pov : '';
     const cat = typeof d.cat === 'string' ? d.cat : '';
     const subjectId = typeof d.subject_id === 'string' ? d.subject_id.slice(0, 100) : '';
-    if (pov && KNOWN_CAMPS.has(pov)) {
+    if (pov && camps.has(pov)) {
       addToAccum(getOrMake(state.camps, pov), evt, billableMs);
       if (u) u.campCounts.set(pov, (u.campCounts.get(pov) ?? 0) + 1);
       if (cat) {
@@ -696,6 +694,7 @@ function buildTree(state: EngState, withUsers: boolean): EngagementTree {
 export async function queryEngagement(
   from: string,
   to: string,
+  camps: ReadonlySet<string>,
   opts?: { user?: string; session?: string; includeSessions?: boolean } & AnalyticsExclusionOptions,
 ): Promise<EngagementQueryResult> {
   const events = await readEvents(from, to, opts);
@@ -707,9 +706,9 @@ export async function queryEngagement(
 
   for (const evt of dwellEvents) {
     const billableMs = billable.get(evt) ?? 0;
-    placeEvent(aggState, evt, billableMs);
-    if (userState && evt.user === opts!.user) placeEvent(userState, evt, billableMs);
-    if (sessionState && evt.session_id === opts!.session) placeEvent(sessionState, evt, billableMs);
+    placeEvent(aggState, evt, billableMs, camps);
+    if (userState && evt.user === opts!.user) placeEvent(userState, evt, billableMs, camps);
+    if (sessionState && evt.session_id === opts!.session) placeEvent(sessionState, evt, billableMs, camps);
   }
 
   const sourceState = sessionState ?? aggState;

@@ -28,6 +28,7 @@ import { requireAdmin } from '../community/admin/reviewRegistry.js';
 import { isAdmin } from '../community/community.js';
 import { requireAdminOrOperator, isOwnSignedInId, forbid } from './adminGate.js';
 import * as analytics from '../community/analytics.js';
+import { engagementCampSet } from '../topicCamps.js';
 import { parseCookies } from '../httpCookies.js';
 import { anonSessionCreatedCookie, readValidCreatedMs } from './anonSessionCreated.js';
 import { internalTesterCookie, isInternalTester, internalTesterPage, unintendedToggleReason } from './internalTester.js';
@@ -94,10 +95,11 @@ async function serveEngagementTree(
   user: string | undefined, session: string | undefined,
   currentUserId: string, admin: boolean,
   exclusion: analytics.AnalyticsExclusionOptions,
+  camps: ReadonlySet<string>,
 ): Promise<void> {
   const needsAdmin = session !== undefined || (user !== undefined && user !== currentUserId);
   if (needsAdmin && !requireAdmin(res)) return;
-  const { users, sessions, ...rest } = await analytics.queryEngagement(from, to, { user, session, includeSessions: admin, ...exclusion });
+  const { users, sessions, ...rest } = await analytics.queryEngagement(from, to, camps, { user, session, includeSessions: admin, ...exclusion });
   json(res, admin ? { ...rest, users, ...(sessions ? { sessions } : {}) } : rest);
 }
 
@@ -341,7 +343,7 @@ export function registerSessionRoutes(r: Router, ctx: ServerCtx): void {
     const admin = engagementAccess(currentUserId, user, session, subject);
     if (admin === null) { forbid(res); return; }
     if (subject !== undefined) { await serveSubjectBreakdown(res, from, to, subject, groupBy, user, exclusion); return; }
-    await serveEngagementTree(res, from, to, user, session, currentUserId, admin, exclusion);
+    await serveEngagementTree(res, from, to, user, session, currentUserId, admin, exclusion, engagementCampSet(await ctx.topic.current()));
   });
 
   // ── Focus node (inter-app communication) ──

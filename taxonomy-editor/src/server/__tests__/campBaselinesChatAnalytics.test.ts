@@ -36,6 +36,8 @@ vi.mock('../../../../lib/flight-recorder/index.js', async (orig) => ({
 
 import { createRouter, type Handler } from '../httpKit.js';
 import { registerTaxonomyRoutes } from '../routes/taxonomy.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
+import { engagementCampSet } from '../topicCamps.js';
 import * as analytics from '../community/analytics.js';
 import type { AnalyticsEvent } from '../community/analytics.js';
 
@@ -84,7 +86,7 @@ async function engagement(pov: string) {
   try {
     await analytics.initAnalytics(dir);
     await analytics.appendEvents([nodeEvent(pov)]);
-    return (await analytics.queryEngagement('2026-08-10', '2026-08-10')).aggregate;
+    return (await analytics.queryEngagement('2026-08-10', '2026-08-10', engagementCampSet(BUILTIN_AI_CONTEXT))).aggregate;
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
