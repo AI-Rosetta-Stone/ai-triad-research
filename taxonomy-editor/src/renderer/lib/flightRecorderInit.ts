@@ -22,6 +22,8 @@ import { getCurrentPhase } from '@lib/debate/phaseTransitions';
 import { localRunContext } from './flightRecorderAppContext';
 import { pageAddress } from './siteAddress';
 import { redactDumpForSharing } from './dumpRedaction';
+import { campFiles, type CampFileState } from '../hooks/useTaxonomyStore/campFiles';
+import { documentTopic } from '../topic/documentTopic';
 
 declare const __APP_VERSION__: string;
 declare const __BUILD_DATE__: string;
@@ -905,13 +907,19 @@ function countLoadedTaxonomyNodes(camp: { nodes?: unknown[] | null } | null | un
   return camp?.nodes?.length ?? 0;
 }
 
-function buildLoadedTaxonomyContext(taxState: ContextTaxonomyState) {
-  return {
-    accelerationist: countLoadedTaxonomyNodes(taxState.accelerationist),
-    safetyist: countLoadedTaxonomyNodes(taxState.safetyist),
-    skeptic: countLoadedTaxonomyNodes(taxState.skeptic),
-    situations: countLoadedTaxonomyNodes(taxState.situations),
-  };
+/** Node counts per camp, keyed by the document topic's camp keys (t/1970 S2a), plus `situations`. For the built-in topic the keys are `accelerationist`, `safetyist`, `skeptic`, `situations`, as before.
+ *  Nothing reads these keys by name (searched taxonomy-editor/src, lib, summary-viewer, operations, docs, the skills: no reader of `loaded.<camp>`); the record is for a person reading a dump. */
+export function buildLoadedTaxonomyContext(taxState: ContextTaxonomyState) {
+  const counts: Record<string, number | string> = {};
+  try {
+    for (const { key, file } of campFiles(taxState as unknown as CampFileState, documentTopic())) counts[key] = countLoadedTaxonomyNodes(file);
+  } catch (err) {
+    // Quality and TL, #7943: a camp the store has no field for (or an unbound topic) loses only the camp counts, not the whole dump context; the record says so (`error`).
+    counts.error = `camp counts unavailable: ${(err as Error).message ?? String(err)}`;
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'flight-recorder', level: 'warn', message: 'Dump context: the loaded camp counts are unavailable', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+  }
+  counts.situations = countLoadedTaxonomyNodes(taxState.situations);
+  return counts;
 }
 
 function buildTaxonomyContext(taxState: ContextTaxonomyState) {

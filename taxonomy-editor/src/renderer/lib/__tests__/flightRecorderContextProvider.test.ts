@@ -80,6 +80,10 @@ function installElectronAPI(): void {
 }
 
 async function startRecorder() {
+  // t/1970 S2a: `vi.resetModules()` above gives this test a fresh `documentTopic` module, unbound; the entry point binds it once in production, so stand for it here (the dump's loaded counts read the document topic).
+  const { bindDocumentTopic } = await import('../../topic/documentTopic.js');
+  const { BUILTIN_AI_CONTEXT } = await import('@lib/topic/browser');
+  bindDocumentTopic(BUILTIN_AI_CONTEXT);
   const { initFlightRecorder } = await import('../flightRecorderInit.js');
   return initFlightRecorder();
 }
