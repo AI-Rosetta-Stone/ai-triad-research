@@ -120,3 +120,19 @@ describe('the claim tint: inline, multi-paragraph and multi-sentence statements 
     expect(tint.textContent).toBe('Costs rise * sharply when markets fail badly at scale. Another sentence ends here.');
   });
 });
+
+describe('claim sentences in two paragraphs (Quality on #7942)', () => {
+  it('each paragraph tints its own claim sentence and ends it with its own marker; nothing leaks across the paragraph break', () => {
+    const src = 'The first paragraph makes one clear claim here. Another plain sentence follows it.\n\nThe second paragraph makes a different claim there. A closing plain sentence ends it.';
+    const { container } = mount(src, ['The first paragraph makes one clear claim here.', 'The second paragraph makes a different claim there.']);
+    const paras = [...container.querySelectorAll('p')];
+    expect(paras).toHaveLength(2);
+    const tint = (p: Element) => [...p.querySelectorAll('.claim-sent')].map(t => t.textContent);
+    expect(tint(paras[0])).toEqual(['The first paragraph makes one clear claim here.']);
+    expect(tint(paras[1])).toEqual(['The second paragraph makes a different claim there.']);
+    expect([...paras[0].querySelectorAll('.claim-mark')].map(b => b.textContent)).toEqual(['1']);
+    expect([...paras[1].querySelectorAll('.claim-mark')].map(b => b.textContent)).toEqual(['2']);
+    expect(paras[1].textContent).toContain('A closing plain sentence ends it.');
+    expect(tint(paras[1]).join('')).not.toContain('closing');
+  });
+});
