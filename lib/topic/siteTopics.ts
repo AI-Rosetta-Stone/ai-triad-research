@@ -18,6 +18,7 @@
  */
 
 import { z } from 'zod';
+import { normalizeStableId } from '../allowlist/identity.js';
 import { ActionableError } from '../debate/errors.js';
 import { PLAIN_TEXT, TOOL_TAB_IDS } from './schema.js';
 import { isTopicId } from './topicId.js';
@@ -45,8 +46,6 @@ const INSTALLATION_ID = /^[0-9]{1,20}$/;
 /** A reader id: an idp-qualified stable id, the admin allow-list's identity form (github:<id>, aad:<tid>-<oid>, google:<sub>; t/4328, t/4706, t/1171).
  *  The schema checks the FORM; whether a sign-in can produce an entry is the server's reachability check (taxonomy-editor principalName.ts). */
 const READER_ID = /^(github:[A-Za-z0-9_-]{1,128}|aad:[A-Za-z0-9_-]{1,128}-[A-Za-z0-9_-]{1,128}|google:[A-Za-z0-9_-]{1,128})$/;
-/** A reader entry is trimmed and case-folded here, once, so every consumer compares what the server compared (t/2589). */
-const normalizeReader = (s: string): string => s.trim().toLowerCase();
 
 export const SiteTopicSchema = z.strictObject({
   id: topicId,
@@ -69,8 +68,8 @@ export const SiteTopicSchema = z.strictObject({
    * consumer picks its own default; every entry is trimmed and case-folded here. The server enforces the rule: anonymousReading true makes the topic
    * public and readers is ignored; otherwise a signed-in caller reads only if admin or listed. An empty list means admins only (D-211 fallback).
    */
-  readers: z.array(z.string().refine((s) => READER_ID.test(normalizeReader(s)), 'a reader id: github:<id>, aad:<tid>-<oid> or google:<sub>'))
-    .max(64).default([]).transform((rs) => rs.map(normalizeReader)),
+  readers: z.array(z.string().refine((s) => READER_ID.test(normalizeStableId(s)), 'a reader id: github:<id>, aad:<tid>-<oid> or google:<sub>'))
+    .max(64).default([]).transform((rs) => rs.map(normalizeStableId)),
   /**
    * Which tools a hosted topic offers (t/2592, D-212): the word 'all', or a list of tool ids (TOOL_TAB_IDS) with no duplicates. Reading is always
    * offered and is not an id, so [] is a reading-only topic. Absent means [], applied here, so a forgotten field never offers a tool; the entry derived
