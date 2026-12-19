@@ -46,9 +46,6 @@ vi.mock('../../hooks/useTaxonomyStore', () => ({
   }),
 }));
 
-vi.mock('./ClaimsView', () => ({
-  ClaimsView: () => <div data-testid="claims-view" />,
-}));
 vi.mock('./VocabularyPanel', () => ({
   LineageTermsView: () => null,
   VocabTermsView: () => null,

@@ -71,7 +71,6 @@ vi.mock('@bridge', () => ({
   api: { focusNodeInMainWindow: vi.fn(), clipboardWriteText: vi.fn(), openExternal: vi.fn() },
 }));
 
-vi.mock('./ClaimsView', () => ({ ClaimsView: () => <div data-testid="claims-view" /> }));
 const vocabViewProps: Array<Record<string, unknown>> = [];
 vi.mock('./VocabularyPanel', () => ({ LineageTermsView: () => null, VocabTermsView: (p: Record<string, unknown>) => { vocabViewProps.push(p); return <div data-testid="vocab-terms-view" />; } }));
 vi.mock('./TaxonomyRefs', () => ({

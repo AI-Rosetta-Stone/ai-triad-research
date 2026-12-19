@@ -14,7 +14,6 @@ Reference inventory for the DebateWorkspace scope. Behavioral norms live in `AGE
 | `turnCollapse.ts` | Session-only collapse state for older turns (t/701 §8) |
 | `ClarificationPanel.tsx` | Topic refinement UI — clarification questions, refined topic editor, score comparison |
 | `OpeningPanel.tsx` | Opening statement controls — depth selection, error/retry bar |
-| `ClaimsView.tsx` | Claims display and interaction during debates |
 | `TaxonomyRefs.tsx` | Taxonomy node reference chips and coverage badges |
 | `VocabularyPanel.tsx` | Domain vocabulary panel for debate context |
 | `TopicCritique/` | Topic critique sub-component — radar chart, critique columns, scoring |
