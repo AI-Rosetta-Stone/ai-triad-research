@@ -345,7 +345,7 @@ function OpenQuestionRow({ q }: { q: SynthesisView['openQuestions'][number] }) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const textId = useId();
   const blockId = `${textId}-block`;
-  const close = () => { setOpen(false); triggerRef.current?.focus(); };
+  const close = () => { setOpen(false); triggerRef.current?.focus({ preventScroll: true }); };
   return (
     <li className="syn-question" onKeyDown={e => { if (e.key === 'Escape' && open) close(); }}>
       <span className="syn-question-text" id={textId}><Hl k={q.id} text={q.text} /></span>
@@ -479,7 +479,7 @@ function NextMoveCard({ m, i }: { m: SynthesisView['nextMoves'][number]; i: numb
   const triggerRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const blockId = `${titleId}-block`;
-  const close = () => { setOpen(false); triggerRef.current?.focus(); };
+  const close = () => { setOpen(false); triggerRef.current?.focus({ preventScroll: true }); };
   return (
     <div className="syn-move" onKeyDown={e => { if (e.key === 'Escape' && open) close(); }}>
       <div className="syn-move-title" id={titleId}><Hl k={`move${i}.title`} text={m.title} /></div>
