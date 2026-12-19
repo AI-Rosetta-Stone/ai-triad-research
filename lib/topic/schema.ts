@@ -43,9 +43,11 @@ export const RESERVED_PREFIXES: readonly string[] = ['sit', 'pol', 'ent', 'org',
 /**
  * Tab ids of the app's tools and non-camp views (renderer `ToolId` and `TabId`; 'rosetta-stone' has a hyphen, so it can never be a camp key). A camp
  * whose key equals one would shadow the tool in placeOf, campTabs and activateTool, which read the topic's camp keys and treat any key they find as a
- * camp (t/2206, TL review of #7289). Adding a tool or a tab means adding its id here.
+ * camp (t/2206, TL review of #7289). Adding a tool or a tab means adding its id here. The four the hosted energy policy pilot adds (t/2592, D-212:
+ * Edge Browser, Policy Dashboard, Vocabulary, Intellectual Lineage) are underscored because CAMP_KEY forbids a hyphen, and a reserved key that cannot
+ * be a camp key reserves nothing (reservedCampKeys.test.ts refuses it).
  */
-export const TOOL_TAB_IDS: readonly string[] = ['debate', 'chat', 'opeds', 'inquiry', 'taxonomy', 'conflicts', 'cruxes', 'summaries', 'validation', 'organizations'];
+export const TOOL_TAB_IDS: readonly string[] = ['debate', 'chat', 'opeds', 'inquiry', 'taxonomy', 'conflicts', 'cruxes', 'summaries', 'validation', 'organizations', 'edge_browser', 'policy_dashboard', 'vocabulary', 'lineage'];
 /** Camp keys the platform owns ('situations' is the situations layer's own key in the renderer, 'user' a speaker id) and every tool tab id. */
 export const RESERVED_CAMP_KEYS: readonly string[] = ['situations', 'user', ...TOOL_TAB_IDS];
 const COLOR = /^#[0-9a-fA-F]{6}$/;
@@ -87,6 +89,7 @@ export const RESERVED_TAXONOMY_FILES: readonly { readonly name: string; readonly
   { name: 'organization_stance_claims.json', what: 'stage-1 organization stance claims' },
   { name: 'source_evidence_index.json', what: 'the index of source evidence per node' },
   { name: 'source_index.json', what: 'the node-to-source index (Build-NodeSourceIndex)' },
+  { name: 'sources-index.json', what: 'the sources index a per-topic reader reads; written by the source-index store (t/2592#3, PA)' },
   { name: 'similarity-cache.json', what: 'the cache of pairwise node similarities' },
   { name: 'pov-tag-proposals.json', what: 'proposed camp tags awaiting review (the pov-tags check)' },
   { name: 'aggregated-cruxes.json', what: 'the cruxes aggregated across debates' },

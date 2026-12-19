@@ -19,7 +19,7 @@
 
 import { z } from 'zod';
 import { ActionableError } from '../debate/errors.js';
-import { PLAIN_TEXT } from './schema.js';
+import { PLAIN_TEXT, TOOL_TAB_IDS } from './schema.js';
 import { isTopicId } from './topicId.js';
 
 /** The list's own codes, asserted instead of English text. */
@@ -42,6 +42,11 @@ const REPO = /^[A-Za-z0-9][A-Za-z0-9-]{0,99}\/(?!\.{1,2}$)[A-Za-z0-9_.-]{1,100}$
 const BRANCH = /^(?!.*\.\.)(?!.*\/\/)(?!.*(\.lock|[./])$)[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$/;
 /** A GitHub App installation id: digits only. */
 const INSTALLATION_ID = /^[0-9]{1,20}$/;
+/** A reader id: an idp-qualified stable id, the admin allow-list's identity form (github:<id>, aad:<tid>-<oid>, google:<sub>; t/4328, t/4706, t/1171).
+ *  The schema checks the FORM; whether a sign-in can produce an entry is the server's reachability check (taxonomy-editor principalName.ts). */
+const READER_ID = /^(github:[A-Za-z0-9_-]{1,128}|aad:[A-Za-z0-9_-]{1,128}-[A-Za-z0-9_-]{1,128}|google:[A-Za-z0-9_-]{1,128})$/;
+/** A reader entry is trimmed and case-folded here, once, so every consumer compares what the server compared (t/2589). */
+const normalizeReader = (s: string): string => s.trim().toLowerCase();
 
 export const SiteTopicSchema = z.strictObject({
   id: topicId,
@@ -59,8 +64,26 @@ export const SiteTopicSchema = z.strictObject({
    * 'optional' by the operator, in this deployment list: the server cannot tell the two cases apart from the pack, and the pack manifest has no field for it (it is deployment configuration).
    */
   derived: z.enum(['required', 'optional']).default('required'),
+  /**
+   * Who may read a non-public topic (D-211 (b), t/2589): idp-qualified stable ids in the admin allow-list's form. Absent means [], applied here so no
+   * consumer picks its own default; every entry is trimmed and case-folded here. The server enforces the rule: anonymousReading true makes the topic
+   * public and readers is ignored; otherwise a signed-in caller reads only if admin or listed. An empty list means admins only (D-211 fallback).
+   */
+  readers: z.array(z.string().refine((s) => READER_ID.test(normalizeReader(s)), 'a reader id: github:<id>, aad:<tid>-<oid> or google:<sub>'))
+    .max(64).default([]).transform((rs) => rs.map(normalizeReader)),
+  /**
+   * Which tools a hosted topic offers (t/2592, D-212): the word 'all', or a list of tool ids (TOOL_TAB_IDS) with no duplicates. Reading is always
+   * offered and is not an id, so [] is a reading-only topic. Absent means [], applied here, so a forgotten field never offers a tool; the entry derived
+   * from today's settings is the server's to derive as 'all' (t/2593).
+   */
+  tools: z.union([
+    z.literal('all'),
+    z.array(z.string().refine((id) => TOOL_TAB_IDS.includes(id), `a tool id: ${TOOL_TAB_IDS.join(', ')}`)).refine((ids) => new Set(ids).size === ids.length, 'no duplicate tool ids'),
+  ]).default([]),
 });
 export type SiteTopic = z.infer<typeof SiteTopicSchema>;
+/** The tools field's shape: the word 'all', or a list of tool ids (t/2592). Exported for the server and the client. */
+export type SiteTopicTools = SiteTopic['tools'];
 
 export const SiteTopicListSchema = z.strictObject({
   default: topicId,
@@ -137,4 +160,9 @@ export function parseSiteTopicList(input: unknown, source = 'the site topic list
 /** The topics by id, as a Map (never a plain object: an id such as "constructor" must not reach an inherited member). */
 export function siteTopicsById(list: SiteTopicList): ReadonlyMap<string, SiteTopic> {
   return new Map(list.topics.map((t) => [t.id, t]));
+}
+
+/** Whether a topic offers a tool (t/2592#5): 'all' offers everything; a reading-only topic offers nothing but reading, and reading is not an id. Server and client ask it the same way. */
+export function topicOffers(topic: Pick<SiteTopic, 'tools'>, toolId: string): boolean {
+  return topic.tools === 'all' || topic.tools.includes(toolId);
 }
