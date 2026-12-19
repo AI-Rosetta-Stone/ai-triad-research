@@ -7,7 +7,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 const { record } = vi.hoisted(() => ({ record: vi.fn() }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record }) }));
 
-import { runViewTransition, viewDirection } from './viewTransition';
+import { runViewTransition, viewDirection, afterViewTransition } from './viewTransition';
 
 type Doc = { startViewTransition?: (cb: () => void) => { finished: Promise<unknown> } };
 const doc = document as unknown as Doc;
@@ -240,5 +240,21 @@ describe('the flip keyframes and the reduced-motion path (t/2582)', () => {
     expect(block).toMatch(/view-transition-old\(debate-main\)/);
     expect(block).toMatch(/view-transition-new\(debate-main\)/);
     expect(block).toMatch(/animation: none/);
+  });
+});
+
+describe('afterViewTransition (t/2609)', () => {
+  it('runs now when no transition is running, and after the running one has finished otherwise', async () => {
+    const now = vi.fn();
+    afterViewTransition(now);
+    expect(now).toHaveBeenCalledTimes(1);
+    installApi();
+    runViewTransition('report', 'transcript', () => undefined);
+    const later = vi.fn();
+    afterViewTransition(later);
+    expect(later).not.toHaveBeenCalled();
+    finish();
+    await new Promise(r => setTimeout(r, 0));
+    expect(later).toHaveBeenCalledTimes(1);
   });
 });

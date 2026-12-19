@@ -6,10 +6,11 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 
 const { runViewTransition } = vi.hoisted(() => ({ runViewTransition: vi.fn((_from: string, _to: string, apply: () => void) => apply()) }));
-vi.mock('./viewTransition', () => ({ runViewTransition }));
+vi.mock('./viewTransition', () => ({ runViewTransition, afterViewTransition: (fn: () => void) => fn() }));
 
 import { navHistory } from '../../navigation';
 import { useDebateViewModel } from './useDebateViewModel';
+import { whenEntryMounted } from './viewSwitcher';
 
 const activeDebate = { id: 'd1', phase: 'closed', transcript: [{ id: 'a', type: 'statement' }, { id: 'b', type: 'statement' }] } as never;
 
@@ -36,5 +37,12 @@ describe('selectView and the view transition (t/2522)', () => {
     act(() => navHistory.back());
     expect(result.current.view).toBe('brief');
     expect(runViewTransition).not.toHaveBeenCalled();
+  });
+  it('t/2609: a link that names a statement (Show in transcript) switches the view through runViewTransition too', () => {
+    const { result } = renderHook(() => useDebateViewModel(activeDebate, null, 'standard'));
+    runViewTransition.mockClear();
+    act(() => whenEntryMounted('e1', () => undefined));
+    expect(runViewTransition).toHaveBeenCalledWith('brief', 'transcript', expect.any(Function));
+    expect(result.current.view).toBe('transcript');
   });
 });

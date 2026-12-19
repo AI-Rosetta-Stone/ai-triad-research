@@ -83,3 +83,10 @@ export function runViewTransition(from: DebateView, to: DebateView, apply: () =>
     apply();
   }
 }
+
+/** t/2609: runs `fn` once the view transition now running (if any) has finished, so a link that switched the view lands on its item after the flip, not during it. With none running, now. */
+export function afterViewTransition(fn: () => void): void {
+  const t = running ? current : null;
+  if (!t) { fn(); return; }
+  void t.finished.then(fn, fn);
+}
