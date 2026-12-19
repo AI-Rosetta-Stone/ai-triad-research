@@ -19,12 +19,13 @@ vi.mock('../ai/aiBackends.js', () => ({}));
 const gate = vi.hoisted(() => ({ real: false }));
 vi.mock('../routes/anonDebateLimits.js', async (orig) => {
   const actual = await orig<typeof import('../routes/anonDebateLimits.js')>();
-  return { ...actual, refuseAnonDebateSave: (res: never, body: unknown) => (gate.real ? actual.refuseAnonDebateSave(res, body as never) : false) };
+  return { ...actual, refuseAnonDebateSave: (res: never, body: unknown, topic: never) => (gate.real ? actual.refuseAnonDebateSave(res, body as never, topic) : false) };
 });
 
 import { log } from '../logger.js';
 import { runWithUser } from '../security/userContext.js';
 import { registerDebatesRoutes } from '../routes/debates.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 
 type Handler = (req: IncomingMessage, res: ServerResponse, body: unknown) => Promise<void> | void;
 
@@ -57,7 +58,7 @@ describe('PUT /api/debates community guard and anonymous save log (t/927)', () =
     warn = vi.spyOn(log.server, 'warn').mockImplementation(() => undefined as never);
     info = vi.spyOn(log.server, 'info').mockImplementation(() => undefined as never);
     const { router, handlers } = makeRouter();
-    registerDebatesRoutes(router as never, { leadImage: { after: () => undefined, inFlight: () => 0 } } as never); // t/2279: the ctx carries the lead image trigger
+    registerDebatesRoutes(router as never, { leadImage: { after: () => undefined, inFlight: () => 0 }, topic: { current: async () => BUILTIN_AI_CONTEXT } } as never); // t/2279: the ctx carries the lead image trigger
     put = handlers['PUT /api/debates'];
   });
   afterEach(() => { vi.restoreAllMocks(); });

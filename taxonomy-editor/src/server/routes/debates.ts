@@ -153,7 +153,7 @@ export function registerDebatesRoutes(r: Router, ctx: ServerCtx): void {
     // t/723: a hosted anonymous visitor may save Quick Take shaped debates only (403 before anything is stored).
     redactAnonDiagnosticKeys(body, 'PUT /api/debates'); // t/1331: key-shaped strings in the kept diagnostics, before the size check
     stripAnonEmbeddings(body, 'PUT /api/debates'); // t/1018 node embeddings only; diagnostics are kept (D-26, t/1331)
-    if (refuseAnonDebateSave(res, body)) return;
+    if (refuseAnonDebateSave(res, body, await ctx.topic.current())) return;
     const debateId = (body as { id?: string })?.id;
     // t/927 (t/925): a community debate being viewed is never written into the viewer's own store.
     if (isCommunityDebateInPersonalPut(body)) { refuseCommunityDebatePut(res, debateId); return; }
@@ -172,7 +172,7 @@ export function registerDebatesRoutes(r: Router, ctx: ServerCtx): void {
       // t/2247: the four server-owned fields (lead image, round titles) are never the client's: what it sent is dropped here, and saveDebateSession carries
       // the STORED ones over under the versioned write (one read of the stored copy, where the write is made; it refuses on any load error but not-found).
       await fileIO.saveDebateSession(keepStoredServerOwnedFields(body, undefined), 'PUT /api/debates');
-      invalidateAnonDebateShape(debateId);
+      invalidateAnonDebateShape(debateId, await ctx.topic.current());
       if (debateId) ctx.leadImage.after(debateId, savedBodyCarriesSynthesis(body)); // t/2279, t/2296 item 2: after the save has succeeded; fire and forget, never blocks it
       logAnonDebateSave(req, debateId); // t/927: the anonymous path has no save line of its own
 
@@ -231,9 +231,9 @@ export function registerDebatesRoutes(r: Router, ctx: ServerCtx): void {
       stripAnonEmbeddings(delta, 'PATCH /api/debates/:id'); // t/1018 node embeddings only; diagnostics are kept (D-26, t/1331)
       // t/723: the same Quick Take check, on the server's own merge of the stored session and this delta. Both the
       // check and the write key on delta.debateId, so they always see the same debate.
-      if (anonDebateLimitsApply() && await refuseAnonDebatePatch(res, delta, (id) => fileIO.loadDebateSession(id))) return;
+      if (anonDebateLimitsApply() && await refuseAnonDebatePatch(res, delta, (id) => fileIO.loadDebateSession(id), await ctx.topic.current())) return;
       const { newVersion } = await fileIO.applyDebateDeltaToStorage(delta);
-      invalidateAnonDebateShape(delta.debateId);
+      invalidateAnonDebateShape(delta.debateId, await ctx.topic.current());
       ctx.leadImage.after(delta.debateId, savedBodyCarriesSynthesis(delta)); // t/2279, t/2296 item 2: after the save has succeeded; fire and forget, never blocks it
 
       // t/1461: slow-save diagnostic — same >5s payload-size probe as PUT, so the
@@ -276,7 +276,7 @@ export function registerDebatesRoutes(r: Router, ctx: ServerCtx): void {
     try {
       const id = param(req, 'id', '/api/debates/:id');
       await fileIO.deleteDebateSession(id);
-      invalidateAnonDebateShape(id);
+      invalidateAnonDebateShape(id, await ctx.topic.current());
       json(res, { ok: true });
     } catch (err) {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'debates', level: 'error', message: 'Failed to delete debate session', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });

@@ -18,6 +18,7 @@ vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: 
 
 import { runWithUser } from '../security/userContext.js';
 import { refuseAnonDebateSave, ANON_DEBATE_MAX_TOTAL_ENTRIES, anonDebateLimitsConfig } from '../routes/anonDebateLimits.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 
 const DEBATERS = ['accelerationist', 'safetyist', 'skeptic'];
 const entry = (type: string, speaker: string, content = 'x') => ({ id: `${type}-${Math.random()}`, type, speaker, content, taxonomy_refs: [] });
@@ -43,7 +44,7 @@ describe('t/723: the refusal log line carries limit and measured', () => {
     const max = anonDebateLimitsConfig().saveMaxBytes;
     const session = quick({ transcript: [...DEBATERS.map(d => entry('opening', d)), entry('statement', 'skeptic', 'y'.repeat(max))] });
     const { r, out } = res();
-    expect(runWithUser(ANON as never, () => refuseAnonDebateSave(r, session))).toBe(true);
+    expect(runWithUser(ANON as never, () => refuseAnonDebateSave(r, session, BUILTIN_AI_CONTEXT))).toBe(true);
     const line = refusal();
     expect(line).toMatchObject({ code: 'anon_debate_turns', detail: 'bytes', limit: max });
     expect(line?.measured).toBe(Buffer.byteLength(JSON.stringify(session), 'utf8'));
@@ -55,11 +56,11 @@ describe('t/723: the refusal log line carries limit and measured', () => {
   it('total entries: measured = the transcript length', () => {
     const n = ANON_DEBATE_MAX_TOTAL_ENTRIES + 3;
     const session = quick({ transcript: Array.from({ length: n }, () => entry('system', 'system')) });
-    runWithUser(ANON as never, () => refuseAnonDebateSave(res().r, session));
+    runWithUser(ANON as never, () => refuseAnonDebateSave(res().r, session, BUILTIN_AI_CONTEXT));
     expect(refusal()).toMatchObject({ detail: 'total_entries', limit: ANON_DEBATE_MAX_TOTAL_ENTRIES, measured: n });
   });
   it('a shape refusal has no limit and no measured figure (null, not missing)', () => {
-    runWithUser(ANON as never, () => refuseAnonDebateSave(res().r, quick({ protocol_id: 'deliberation' })));
+    runWithUser(ANON as never, () => refuseAnonDebateSave(res().r, quick({ protocol_id: 'deliberation' }), BUILTIN_AI_CONTEXT));
     expect(refusal()).toMatchObject({ code: 'anon_debate_kind', detail: 'protocol', limit: null, measured: null });
   });
 });

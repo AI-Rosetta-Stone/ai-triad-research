@@ -25,6 +25,7 @@ vi.mock('../storage/fileIO.js', () => ({ loadDebateSession: (...a: unknown[]) =>
 vi.mock('../ai/aiBackends.js', () => ({ generateTextByUsage: vi.fn() }));
 
 import { registerDebatesRoutes } from '../routes/debates.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 
 type Handler = (req: IncomingMessage, res: ServerResponse, body: unknown) => Promise<void> | void;
 
@@ -56,7 +57,7 @@ describe('POST /api/debates/:id/news-report — missing debate → 404 (t/2554)'
   beforeEach(() => {
     loadDebateSession.mockReset();
     const { router, handlers } = makeRouter();
-    registerDebatesRoutes(router as never, { leadImage: { after: () => undefined, inFlight: () => 0 } } as never); // t/2279: the ctx carries the lead image trigger
+    registerDebatesRoutes(router as never, { leadImage: { after: () => undefined, inFlight: () => 0 }, topic: { current: async () => BUILTIN_AI_CONTEXT } } as never); // t/2279: the ctx carries the lead image trigger
     newsReport = handlers['POST /api/debates/:id/news-report'];
   });
 

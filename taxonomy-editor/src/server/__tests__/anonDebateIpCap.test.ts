@@ -31,6 +31,7 @@ import {
 } from '../storage/anonDebateCounter.js';
 import { InMemoryJsonDocStore } from '../storage/jsonDocStore.js';
 import { getDefaults } from '../runtimeConfig.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 
 type Res = ServerResponse & { status: number; body: string; headers: Record<string, string> };
 function fakeRes(): Res {
@@ -116,7 +117,7 @@ const quick = (id: string) => ({
 });
 async function callAs(n: number, debateId: string, ipKey: string | undefined): Promise<Res> {
   const res = fakeRes();
-  await runWithUser(guest(n) as never, () => refuseAnonDebateCall(res, debateId, async (id) => quick(id), Date.now() + n * 70_000, ipKey)); // distinct 'now' defeats the shape cache
+  await runWithUser(guest(n) as never, () => refuseAnonDebateCall(res, debateId, async (id) => quick(id), BUILTIN_AI_CONTEXT, Date.now() + n * 70_000, ipKey)); // distinct 'now' defeats the shape cache
   return res;
 }
 

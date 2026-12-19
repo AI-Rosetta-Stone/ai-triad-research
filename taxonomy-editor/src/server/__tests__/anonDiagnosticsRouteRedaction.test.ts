@@ -39,6 +39,7 @@ vi.mock('../storage/fileIO.js', async () => {
   };
 });
 
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 import { registerDebatesRoutes } from '../routes/debates.js';
 import { registerCommunityRoutes } from '../routes/community.js';
 import type { ServerCtx } from '../routes/context.js';
@@ -71,7 +72,7 @@ async function readJson(req: http.IncomingMessage): Promise<unknown> {
 
 beforeAll(async () => {
   setAnonSessionSecret(crypto.randomBytes(32));
-  const ctx = { getGithubBackend: () => null, leadImage: { after: () => undefined, inFlight: () => 0 } } as unknown as ServerCtx;
+  const ctx = { getGithubBackend: () => null, leadImage: { after: () => undefined, inFlight: () => 0 }, topic: { current: async () => BUILTIN_AI_CONTEXT } } as unknown as ServerCtx;
   registerDebatesRoutes(router as never, ctx);
   registerCommunityRoutes(router as never, ctx);
   const sid = crypto.randomUUID();
