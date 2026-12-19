@@ -593,6 +593,21 @@ describe('t/1969 S5: the camps an engagement event may name come from the topic 
     });
   });
 
+  it('the user and session accumulators use the same set: a { user } and a { session } query under a non-AI topic keep its camp and drop acc', async () => {
+    const energy = engagementCampSet(nonAiTopicContext());
+    await withEvents([
+      nodeEvent('utl-bel-001', 'utl', 'bel', { user: 'alice', duration_ms: 10000, engaged: true }),
+      nodeEvent('acc-des-001', 'acc', 'des', { user: 'alice', duration_ms: 10000, engaged: true }),
+    ], async () => {
+      const byUser = await analytics.queryEngagement('2026-08-10', '2026-08-10', energy, { user: 'alice' });
+      expect(Object.keys(byUser.user!.camps)).toEqual(['utl']);
+      expect(byUser.user!.tabs['other'].visits).toBe(1);
+      const bySession = await analytics.queryEngagement('2026-08-10', '2026-08-10', energy, { session: 's1' });
+      expect(Object.keys(bySession.aggregate.camps)).toEqual(['utl']);
+      expect(bySession.aggregate.tabs['other'].visits).toBe(1);
+    });
+  });
+
   it('the set is built fresh per call, so one topic set is never shared with another', () => {
     expect(engagementCampSet(BUILTIN_AI_CONTEXT)).not.toBe(engagementCampSet(BUILTIN_AI_CONTEXT));
   });

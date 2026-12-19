@@ -34,6 +34,7 @@ vi.mock('../community/analytics.js', () => ({
 import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 import { registerSessionRoutes } from '../routes/session.js';
 import { engagementCampSet } from '../topicCamps.js';
+import { nonAiTopicContext } from './nonAiTopicContext.js';
 
 /** The camp set the route builds from the topic: the AI topic prefixes plus cc. */
 const CAMPS = engagementCampSet(BUILTIN_AI_CONTEXT);
@@ -194,5 +195,18 @@ describe('GET /api/analytics/engagement — route layer (t/2559)', () => {
     await engagement(fakeReq('?user=_local'), res2, undefined);
     expect(res2._status).toBe(403);
     expect(queryEngagement).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /api/analytics/engagement under a non-AI topic (t/1969 S5)', () => {
+  it('builds the camp set from the request topic, not the AI list', async () => {
+    adminState = true;
+    queryEngagement.mockReset().mockResolvedValue(ENGAGE_RESULT);
+    const { router, handlers } = makeRouter();
+    registerSessionRoutes(router as never, { broadcastEvent: vi.fn(), topic: { current: async () => nonAiTopicContext() } } as never);
+    await handlers['GET /api/analytics/engagement'](fakeReq(''), fakeRes(), undefined);
+    const camps = queryEngagement.mock.calls[0][2] as ReadonlySet<string>;
+    expect([...camps].sort()).toEqual(['cc', 'reg', 'utl']);
+    expect(camps.has('acc')).toBe(false);
   });
 });
