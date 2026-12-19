@@ -31,6 +31,7 @@ import {
 } from './harvestCandidates';
 import { useHarvestGeneration } from './useHarvestGeneration';
 import { HarvestActions, HarvestFrame, HarvestResult } from './HarvestDialogParts';
+import { CampOptions } from './campOptions';
 
 // --- Pure helpers ---
 
@@ -415,10 +416,7 @@ function ConceptSection({ concepts, setConcepts }: ConceptSectionProps) {
                   /></label>
                   <label>Perspective:
                     <select value={item.suggestedPov} onChange={e => setConcepts(prev => prev.map(c => c.id === item.id ? { ...c, suggestedPov: e.target.value } : c))}>
-                      <option value="accelerationist">Accelerationist</option>
-                      <option value="safetyist">Safetyist</option>
-                      <option value="skeptic">Skeptic</option>
-                      <option value="situations">Situations</option>
+                      <CampOptions withSituations />
                     </select>
                   </label>
                   <label>Category:
@@ -478,10 +476,7 @@ function ProposalSection({ proposals, setProposals }: ProposalSectionProps) {
                 <label>Label: <input value={item.label} onChange={e => setProposals(prev => prev.map((p, j) => j === i ? { ...p, label: e.target.value } : p))} /></label>
                 <label>Description: <textarea value={item.description} rows={3} onChange={e => setProposals(prev => prev.map((p, j) => j === i ? { ...p, description: e.target.value } : p))} /></label>
                 <label>Perspective: <select value={item.pov} onChange={e => setProposals(prev => prev.map((p, j) => j === i ? { ...p, pov: e.target.value } : p))}>
-                  <option value="accelerationist">Accelerationist</option>
-                  <option value="safetyist">Safetyist</option>
-                  <option value="skeptic">Skeptic</option>
-                  <option value="situations">Situations</option>
+                  <CampOptions withSituations />
                 </select></label>
                 <label>Category: <select value={item.category} onChange={e => setProposals(prev => prev.map((p, j) => j === i ? { ...p, category: e.target.value } : p))}>
                   <option value="Beliefs">Beliefs</option>

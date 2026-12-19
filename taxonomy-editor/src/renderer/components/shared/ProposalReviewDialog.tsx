@@ -11,6 +11,8 @@ import { useState, useEffect } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { api } from '@bridge';
 import { useDialog } from './useDialog'; // t/4909
+import { useTopic } from '../../topic/TopicProvider';
+import { campColorVar } from './campOptions';
 import './ProposalReviewDialog.css';
 
 interface Proposal {
@@ -51,14 +53,8 @@ const ACTION_COLORS: Record<string, string> = {
   WIDTH_EXPAND: '#be185d',
 };
 
-const POV_COLORS: Record<string, string> = {
-  accelerationist: 'var(--color-acc)',
-  safetyist: 'var(--color-saf)',
-  skeptic: 'var(--color-skp)',
-  situations: 'var(--color-sit)',
-};
-
 export function ProposalReviewDialog({ onClose }: ProposalReviewDialogProps) {
+  const topic = useTopic();
   const [files, setFiles] = useState<ProposalFile[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedFileIdx, setSelectedFileIdx] = useState(0);
@@ -182,8 +178,8 @@ export function ProposalReviewDialog({ onClose }: ProposalReviewDialogProps) {
                     </span>
                     <span
                       className="proposal-pov-badge"
-                      /* eslint-disable-next-line local/no-inline-style -- color is computed per-pov from POV_COLORS lookup */
-                      style={{ color: POV_COLORS[p.pov] ?? 'var(--text-muted)' }}
+                      /* eslint-disable-next-line local/no-inline-style -- color is computed per-pov from the topic's camp colours */
+                      style={{ color: campColorVar(topic, p.pov) ?? 'var(--text-muted)' }}
                     >
                       {p.pov}
                     </span>

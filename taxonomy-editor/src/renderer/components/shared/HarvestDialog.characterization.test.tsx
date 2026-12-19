@@ -7,7 +7,8 @@
 // the three AI generators (prompts, parsing, fallbacks) and the apply sequence.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
+import { screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
+import { renderWithTopic } from '../../topic/testing';
 
 const h = vi.hoisted(() => ({
   api: {
@@ -91,7 +92,7 @@ function extract(o: { conflicts?: unknown[]; steelmans?: unknown[]; verdicts?: u
   h.ext.verdicts.mockReturnValue(o.verdicts ?? []);
   h.ext.concepts.mockReturnValue(o.concepts ?? []);
 }
-const mount = (props: Record<string, unknown> = {}) => render(<HarvestDialog onClose={onClose} {...props} />);
+const mount = (props: Record<string, unknown> = {}) => renderWithTopic(<HarvestDialog onClose={onClose} {...props} />);
 const mountDebate = (o: Parameters<typeof extract>[0] = {}, debate: Record<string, unknown> = {}) => { setDebate(debate); extract(o); return mount(); };
 const headings = () => screen.getAllByRole('heading', { level: 3 }).map(e => e.textContent);
 const applyBtn = () => screen.getByRole('button', { name: /^(Apply \d+ items|Applying\.\.\.)$/ });
