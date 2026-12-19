@@ -73,6 +73,13 @@ describe('projectMyClaims (Security t/2615#8)', () => {
   });
 });
 
+describe('the published limits are pinned (Quality, #7928)', () => {
+  it('MY_CLAIMS_MAX is 20 and MY_CLAIM_MAX_CHARS is 600: a change is a decision, not an accident', () => {
+    expect(MY_CLAIMS_MAX).toBe(20); // Comp-Linguist measured 17 on one statement (p/181#3)
+    expect(MY_CLAIM_MAX_CHARS).toBe(600); // Security's field list, t/2615#8
+  });
+});
+
 describe('projectMyClaims at its limits (Quality p/17#387)', () => {
   const claims = (n: number) => Array.from({ length: n }, (_, i) => ({ claim: `c${i}` }));
 

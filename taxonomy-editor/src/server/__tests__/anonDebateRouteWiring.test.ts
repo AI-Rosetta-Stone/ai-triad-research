@@ -68,6 +68,8 @@ vi.mock('../storage/fileIO.js', async () => {
       mine.set(body.id, body);
       h.sessions.set(getStorageUserId(), mine);
     }),
+    applyDebateDeltaToStorage: vi.fn(async () => ({ newVersion: 2 })),
+    deleteDebateSession: vi.fn(async (id: string) => { h.sessions.get(getStorageUserId())?.delete(id); }),
   };
 });
 
@@ -88,6 +90,8 @@ registerAiRoutes(router, ctx);
 registerDebatesRoutes(router, ctx);
 const generate = handlers['POST /api/ai/generate'];
 const putDebate = handlers['PUT /api/debates'];
+const patchDebate = handlers['PATCH /api/debates/:id'];
+const deleteDebate = handlers['DELETE /api/debates/:id'];
 
 const DEBATERS = ['accelerationist', 'safetyist', 'skeptic'];
 const entry = (type: string, speaker: string) => ({ id: `${type}-${speaker}`, type, speaker, content: 'x', taxonomy_refs: [] });
@@ -235,5 +239,35 @@ describe('t/723 wiring: PUT /api/debates invalidates the shape cache, so the fir
     const status = await callPut(ANON, quickTake('deep-save', { protocol_id: 'socratic' }));
     expect(status).toBe(403);
     expect(h.sessions.get(ANON.storageUserId)?.has('deep-save') ?? false).toBe(false);
+  });
+});
+
+describe('t/1969 S4 (Quality p/17#401): PATCH and DELETE of /api/debates/:id drop the shape verdict of that debate', () => {
+  const titleDelta = (id: string) => ({ debateId: id, baseVersion: 1, meta: { title: 'Renamed' } });
+  async function callPatch(who: object, id: string): Promise<number> {
+    const { res, out } = makeRes();
+    const req = { url: `/api/debates/${id}`, method: 'PATCH', headers: {}, socket: { remoteAddress: '203.0.113.9' }, on: vi.fn() } as unknown as IncomingMessage;
+    await runWithUser(who as never, () => patchDebate(req, res, titleDelta(id)));
+    return out.status;
+  }
+  async function callDelete(who: object, id: string): Promise<number> {
+    const { res, out } = makeRes();
+    const req = { url: `/api/debates/${id}`, method: 'DELETE', headers: {}, socket: { remoteAddress: '203.0.113.9' }, on: vi.fn() } as unknown as IncomingMessage;
+    await runWithUser(who as never, () => deleteDebate(req, res, undefined));
+    return out.status;
+  }
+
+  it('after an unsaved refusal, a PATCH of the now saved debate lets the very next call through', async () => {
+    expect(await callGenerate(ANON, 'patched')).toMatchObject({ status: 403, code: 'anon_debate_unsaved' }); // caches the negative verdict (2 s)
+    saveFor(ANON, quickTake('patched')); // the debate appears in storage by another path
+    expect(await callPatch(ANON, 'patched')).toBe(200);
+    expect((await callGenerate(ANON, 'patched')).status).toBe(200); // only the invalidate lets this through inside the 2 s window
+  });
+
+  it('after a Quick Take was admitted (positive verdict cached), a DELETE makes the next call unsaved again', async () => {
+    saveFor(ANON, quickTake('gone'));
+    expect((await callGenerate(ANON, 'gone')).status).toBe(200); // caches the positive verdict (60 s)
+    expect(await callDelete(ANON, 'gone')).toBe(200);
+    expect(await callGenerate(ANON, 'gone')).toMatchObject({ status: 403, code: 'anon_debate_unsaved' });
   });
 });
