@@ -281,6 +281,113 @@ for_batches() {
   _call_batch "$_fb_fn" "$_fb_batch"
 }
 
+# t/2656: `pwsh` missing from PATH on Windows (Git Bash) blocks the push with an environment
+# gap, not a code defect: the three TS/PS live-parity tests in
+# lib/debate/findSituationBdiViolations.test.ts hard-throw when they cannot resolve `pwsh`
+# (t/2643). When pwsh is absent on Windows, the hook looks for a PowerShell 7 install at the
+# ONE trusted location — $PROGRAMFILES\PowerShell\7 — and, if it verifies, APPENDS that install
+# directory to PATH inside run_vitest_batches' subshell: the vitest child processes alone see it.
+# Appending cannot shadow or reorder any existing resolution, and no other step of this push
+# sees the change. The exposure unit is the whole install directory, not a single file: pwsh.exe
+# is an apphost that requires its co-located runtime DLLs (pwsh.dll, hostfxr.dll, coreclr.dll,
+# …), so a lone executable cannot run; the directory also makes createdump.exe resolvable, which
+# is harmless (a real Microsoft tool nothing in the check chain invokes) and unavoidable.
+# Fail closed: an executable that cannot be verified keeps the current failure, with an actionable
+# diagnostic. Existing resolution (pwsh already on PATH) and non-Windows behavior are unchanged.
+# Discovery never skips a test, lowers a gate, relaxes the vitest lock, or touches lock ownership.
+#
+# Trust boundary (Lead, t/2656#3): the only candidate location is the standard install root
+# ($PROGRAMFILES\PowerShell\7), which only an elevated process or the installer can write to.
+# Trust comes from that location, BEFORE the candidate is executed; verification (run it, require
+# major version 7) confirms the install is usable, it does not confer trust. No environment-
+# provided path is ever a candidate: the earlier AITRIAD_PREPUSH_PWSH_HOME seam was removed for
+# exactly this reason — an env-set root would let an untrusted executable become a candidate, and
+# verification executes candidates.
+# Test seam (tests/PrePushPwshDiscovery.Tests.ps1):
+#   AITRIAD_PREPUSH_PWSH_DISCOVERY=off   never discover (exactly the pre-t/2656 behavior)
+PWSH_DISCOVERY_MODE=${AITRIAD_PREPUSH_PWSH_DISCOVERY:-auto}
+PWSH_FOR_VITEST_DIR=""
+PWSH_DISCOVERY_DONE=""
+# t/2656 (Lead, t/2656#3): bound the candidate probe so a hung executable cannot hold the vitest
+# lock indefinitely. Seconds; AITRIAD_PREPUSH_PWSH_PROBE_TIMEOUT overrides; a non-positive-integer
+# value falls back to the default with a WARN (same discipline as the vitest timeout knobs below).
+PWSH_PROBE_TIMEOUT_DEFAULT=20
+PWSH_PROBE_TIMEOUT=$PWSH_PROBE_TIMEOUT_DEFAULT
+if [ -n "${AITRIAD_PREPUSH_PWSH_PROBE_TIMEOUT:-}" ]; then
+  case "$AITRIAD_PREPUSH_PWSH_PROBE_TIMEOUT" in
+    ''|*[!0-9]*) echo "pre-push: WARN t/2656: AITRIAD_PREPUSH_PWSH_PROBE_TIMEOUT='$AITRIAD_PREPUSH_PWSH_PROBE_TIMEOUT' is not a positive integer; using ${PWSH_PROBE_TIMEOUT_DEFAULT}s." >&2 ;;
+    *) if [ "$AITRIAD_PREPUSH_PWSH_PROBE_TIMEOUT" -gt 0 ] 2>/dev/null; then PWSH_PROBE_TIMEOUT=$AITRIAD_PREPUSH_PWSH_PROBE_TIMEOUT
+       else echo "pre-push: WARN t/2656: AITRIAD_PREPUSH_PWSH_PROBE_TIMEOUT='$AITRIAD_PREPUSH_PWSH_PROBE_TIMEOUT' is not a positive integer; using ${PWSH_PROBE_TIMEOUT_DEFAULT}s." >&2; fi ;;
+  esac
+fi
+# Bounded execution of the probe. `timeout` (coreutils) is present in Git Bash and Linux CI; checked
+# ONCE here, at top level, so the fallback WARN goes to the real stderr and can never contaminate the
+# version capture inside _2656_verify_pwsh's command substitution. If it is ever absent the probe runs
+# unbounded (the pre-t/2656 risk) and the WARN above says so.
+_2656_have_timeout=0
+if command -v timeout >/dev/null 2>&1; then _2656_have_timeout=1; else
+  echo "pre-push: WARN t/2656: coreutils 'timeout' not found; the pwsh candidate probe is unbounded (a hung executable could hold the vitest lock)." >&2
+fi
+_2656_bounded() {
+  _2656_b_secs=$1; shift
+  if [ "$_2656_have_timeout" = 1 ]; then timeout "$_2656_b_secs" "$@"; else "$@"; fi
+}
+# Verify a candidate is a working PowerShell 7: it exists, it is executable, and it runs (BOUNDED by
+# PWSH_PROBE_TIMEOUT seconds) and reports major version 7. An unverified executable is never used
+# (fail closed); a timed-out probe (rc 124) fails closed like any other bad candidate.
+_2656_verify_pwsh() {
+  _vp_cand=$1
+  [ -f "$_vp_cand" ] || return 1
+  [ -x "$_vp_cand" ] || return 1
+  _vp_out=$( _2656_bounded "$PWSH_PROBE_TIMEOUT" "$_vp_cand" -NoProfile -NonInteractive -Command 'Write-Output $PSVersionTable.PSVersion.Major' 2>&1 )
+  _vp_rc=$?
+  [ "$_vp_rc" -eq 0 ] && [ "$(printf '%s' "$_vp_out" | tr -d '[:space:]')" = "7" ]
+}
+# The exposure unit is the verified install directory itself (not a single file): pwsh.exe is an
+# apphost that needs its co-located runtime DLLs, so a lone executable cannot run. The directory
+# is APPENDED to PATH inside the vitest step's subshell — never prepended — so no existing
+# resolution can be shadowed or reordered; the only newly resolvable names are those of the
+# install directory itself (pwsh.exe, createdump.exe — both real Microsoft tools).
+discover_pwsh_for_vitest() {
+  [ -n "$PWSH_DISCOVERY_DONE" ] && return 0
+  PWSH_DISCOVERY_DONE=1
+  [ "$PWSH_DISCOVERY_MODE" = off ] && return 0
+  command -v pwsh >/dev/null 2>&1 && return 0   # existing resolution preserved
+  case "$OSTYPE" in msys*|cygwin*) ;; *) return 0 ;; esac  # non-Windows behavior unchanged
+  # The only candidate: the trusted install root (see trust boundary above). No environment-
+  # provided root is ever scanned.
+  _2656_checked=""
+  if [ -n "$PROGRAMFILES" ]; then
+    _2656_pf=$(printf '%s' "$PROGRAMFILES" | sed 's|^\([A-Za-z]\):|/\1|; s|\\|/|g')
+    [ -n "$_2656_pf" ] && _2656_checked="$_2656_pf/PowerShell/7/pwsh.exe"
+  fi
+  if [ -n "$_2656_checked" ]; then
+    _2656_cand="$_2656_checked"
+    if _2656_verify_pwsh "$_2656_cand"; then
+      PWSH_FOR_VITEST_DIR=$(dirname "$_2656_cand")
+      echo "pre-push: t/2656: pwsh is not on PATH; discovered PowerShell 7 at $_2656_cand and scoped it to the vitest child processes only." >&2
+      return 0
+    else
+      if [ -f "$_2656_cand" ]; then
+        _2656_reason="present, failed verification"
+      else
+        _2656_reason="not present"
+      fi
+      _2656_checked="$_2656_cand ($_2656_reason)"
+    fi
+  fi
+  echo "pre-push: WARN t/2656: pwsh is not on PATH and no verified PowerShell 7 installation was found (checked: ${_2656_checked:-none}). The TS/PS parity tests will fail until PowerShell 7 is installed (winget install Microsoft.PowerShell) or its directory is added to PATH. Failing closed, as before." >&2
+}
+# t/2656: run the vitest batches, with a discovered pwsh scoped to these child processes only.
+run_vitest_batches() {
+  discover_pwsh_for_vitest
+  if [ -n "$PWSH_FOR_VITEST_DIR" ]; then
+    ( export PATH="$PATH:$PWSH_FOR_VITEST_DIR"; for_batches vitest_batch "$@" )
+  else
+    for_batches vitest_batch "$@"
+  fi
+}
+
 # Batch bodies (t/1009). They read $pkg, $tmp, $pybin, $CHECKYAML and $VITEST_WORKERS from the step loop.
 eslint_batch() { ( cd "$ROOT/$pkg" && run_clean pnpm exec eslint --no-warn-ignored "$@" ); }
 vitest_batch() {
@@ -619,7 +726,7 @@ for step in $PLAN; do
 '
             continue
           fi
-          for_batches vitest_batch "$@"
+          run_vitest_batches "$@"
           rc=$?
           release_vitest_lock
           [ $rc -eq 0 ] && echo "pre-push: delta run: $dn files, $(vitest_test_count) tests" >&2
@@ -631,7 +738,7 @@ for step in $PLAN; do
           continue
         fi
         # t/1009: the machine-wide lock is held across ALL batches, released once after the last.
-        for_batches vitest_batch "$@"
+        run_vitest_batches "$@"
         rc=$?
         release_vitest_lock
       fi
