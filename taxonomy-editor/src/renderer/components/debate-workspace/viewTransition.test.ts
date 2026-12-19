@@ -257,4 +257,15 @@ describe('afterViewTransition (t/2609)', () => {
     await new Promise(r => setTimeout(r, 0));
     expect(later).toHaveBeenCalledTimes(1);
   });
+  it('t/2648: runs even when the transition\'s finished promise rejects (a skip or an abort)', async () => {
+    let reject: (e: unknown) => void = () => undefined;
+    doc.startViewTransition = vi.fn((cb: () => void) => { cb(); return { finished: new Promise<void>((_, rej) => { reject = rej; }) }; });
+    runViewTransition('report', 'transcript', () => undefined);
+    const later = vi.fn();
+    afterViewTransition(later);
+    expect(later).not.toHaveBeenCalled();
+    reject(Object.assign(new Error('skipped'), { name: 'AbortError' }));
+    await new Promise(r => setTimeout(r, 0));
+    expect(later).toHaveBeenCalledTimes(1);
+  });
 });
