@@ -216,6 +216,30 @@ export function trainArea(branch) {
   return m ? m[1] : null;
 }
 
+/** PURE. A non-empty `parallel-train: <reason>` line in a PR body, or null. */
+export function parallelTrainReason(body) {
+  const m = /^[ \t]*parallel-train:[ \t]*(\S.*)$/im.exec(String(body ?? ''));
+  return m ? m[1].trim() : null;
+}
+
+/** PURE. Whether an area train may proceed given the other open PRs. */
+export function secondOpenTrainVerdict({ branch, prNumber, isDraft, body, openPullRequests }) {
+  const area = trainArea(branch);
+  if (!area || isDraft) return { allow: true, reason: 'not_an_active_area_train', area };
+  if (!Array.isArray(openPullRequests)) return { allow: false, reason: 'open_train_list_unreadable', area };
+  const conflicts = openPullRequests
+    .filter((pr) => pr.number !== prNumber && pr.isDraft === false && trainArea(pr.headRefName) === area)
+    .sort((a, b) => a.number - b.number);
+  if (!conflicts.length) return { allow: true, reason: 'single_open_train', area, conflicts };
+  if (parallelTrainReason(body)) return { allow: true, reason: 'parallel_train_exception', area, conflicts };
+  return { allow: false, reason: 'second_open_train', area, conflicts };
+}
+
+/** PURE. Explicit PR-body record for a child ticket that remains to be pushed. */
+export function hasChildStillToPush(body) {
+  return String(body ?? '').split(/\r?\n/).some((line) => /^\s*(?:[-*]\s*)?child(?:ren)?\s+still\s+to\s+push\s*:\s*.*\bt\/\d+\b.*$/i.test(line));
+}
+
 /** PURE. The urgency line of a PR body ("Urgency: <reason>"). The reason must cite a ticket (t/N: an open INCIDENT or a run-blocking one) or a TL go (p/N#M). The reason, or null. */
 export function urgencyReason(body) {
   const m = /^[ \t]*Urgency:[ \t]*(\S.*)$/im.exec(String(body ?? ''));

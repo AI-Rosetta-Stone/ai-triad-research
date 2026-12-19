@@ -49,6 +49,12 @@ import { latestRoleVerdicts } from './role-review-verdicts.mjs';
  */
 // 2 (t/2578): evaluateTierCheck's return gains `forcedT2`, and consultHoldLabelAction is a new
 // export the tier-check workflow calls to apply/remove the `consult-hold` label on T2 PRs.
+// RULE (t/2647#5): an additive export is compatible without a bump ONLY when every new consumer
+// treats it as optional and handles its absence; an unguarded, newly required export changes the
+// workflow's contract and must bump. consultHoldLabelDiagnostics (t/2647) is guarded-optional (the
+// workflow's typeof check), so TIER_CHECK_API stays at 2: a bump would make every un-rebased PR
+// head skew against the new base (checkApiVersion mismatch -> early r1FallbackCheck return) until
+// they rebase.
 export const TIER_CHECK_API = 2;
 
 /**
@@ -389,6 +395,52 @@ const CONSULT_HOLD_LABEL = 'consult-hold';
 // normalizeRole('Tech Lead') === 'techlead'; the verdict grammar keeps the role as written, so
 // match both spellings (the t/311 alias table does not cover this pair).
 const TL_LABEL_ROLE_RE = /^tech\s?lead$/i;
+
+/**
+ * t/2647: safe diagnostics for the consult-hold label decision -- the same input
+ * consultHoldLabelAction takes, answered with counts, booleans and the decision's own
+ * fixed strings only. Never review bodies, tokens or third-party logins (t/2647#1):
+ * `decision`/`decisionReason` are computed by calling consultHoldLabelAction on the
+ * same input, so the diagnostics can never disagree with the action actually taken.
+ *
+ * The rejection categories, as counts: `appApprovedAtOldHead` (an App approval not at
+ * the head), `appChangesRequested`, `appOtherState` (any other App review state) and
+ * `tlApprovedAtHead` for the qualifying case. `fromReviewerApp`/`otherLogins` split
+ * the raw review list without naming any login.
+ *
+ * @param {{ tier: string|null, forcedT2: boolean|undefined, labels: Array<{name?: string}|string>, reviews: Array<any>, headSha: string|null, reviewerAppLogin: string, lastPushAt: string|null }} input the same input consultHoldLabelAction takes
+ * @returns {object} frozen, JSON-serializable diagnostics
+ */
+export function consultHoldLabelDiagnostics(input) {
+  const { tier, forcedT2, labels, reviews, headSha, reviewerAppLogin, lastPushAt } = input;
+  const isT2 = tier === 'T2' || forcedT2 === true;
+  const labelPresent = (labels ?? []).some((l) => String(l?.name ?? l) === CONSULT_HOLD_LABEL);
+  // Same classification the decision uses, so tlApprovedAtHead cannot disagree with it.
+  const slots = latestRoleVerdicts({ reviews, comments: [], reviewerAppLogin, headSha, lastPushAt, mode: 'gate' });
+  const tlApprovedAtHead = [...slots.values()].some((v) => v.kind === 'approved' && v.atHead && TL_LABEL_ROLE_RE.test(v.role));
+  const decision = consultHoldLabelAction(input);
+  const list = reviews ?? [];
+  const app = list.filter((r) => r?.login === reviewerAppLogin);
+  const stateOf = (r) => String(r?.state ?? '').toUpperCase();
+  return Object.freeze({
+    tier: tier ?? null,
+    forcedT2: forcedT2 === true,
+    isT2,
+    labelPresent,
+    tlApprovedAtHead,
+    decision: decision.action,
+    decisionReason: decision.reason,
+    reviewCounts: Object.freeze({
+      total: list.length,
+      fromReviewerApp: app.length,
+      otherLogins: list.length - app.length,
+      appApprovedAtHead: app.filter((r) => stateOf(r) === 'APPROVED' && r?.commitId === headSha).length,
+      appApprovedAtOldHead: app.filter((r) => stateOf(r) === 'APPROVED' && r?.commitId !== headSha).length,
+      appChangesRequested: app.filter((r) => stateOf(r) === 'CHANGES_REQUESTED').length,
+      appOtherState: app.filter((r) => { const s = stateOf(r); return s !== 'APPROVED' && s !== 'CHANGES_REQUESTED'; }).length,
+    }),
+  });
+}
 
 /**
  * Combine R1-R5 into one verdict. `pass` reflects R1-R4 only (R5 is advisory and never fails

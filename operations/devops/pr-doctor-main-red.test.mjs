@@ -22,12 +22,12 @@ const MAIN = (over = {}) => ({
 const EMPTY = () => ({ version: 1, keys: {}, episodes: {}, days: {} });
 
 /** A required-check-failed item whose failed ci.yml run is run 900+n. */
-function item(n, { failedJobs = ['test-electron-vitest (3)'], head = `${String(n).padStart(2, '0')}`.repeat(20), labels = [] } = {}) {
+function item(n, { failedJobs = ['test-electron-vitest (3)'], head = `${String(n).padStart(2, '0')}`.repeat(20), labels = [], headRef = `feat/t${n}-x`, body = 'Tier: T1' } = {}) {
   return {
     ok: true, number: n, failedJobs,
     blocker: { class: 'required-check-failed', detail: { context: 'ci-gate', conclusion: 'failure', runId: 900 + n } },
-    facts: { isDraft: false, labels, body: 'Tier: T1', runs: [{ id: 900 + n, path: '.github/workflows/ci.yml', status: 'completed', conclusion: 'failure' }] },
-    meta: { headSha: head, headRef: `feat/t${n}-x` },
+    facts: { isDraft: false, labels, body, runs: [{ id: 900 + n, path: '.github/workflows/ci.yml', status: 'completed', conclusion: 'failure' }] },
+    meta: { headSha: head, headRef },
     owner: { to: `owner-${n}`, why: 't' }, infra: { [900 + n]: false },
   };
 }
@@ -86,7 +86,8 @@ test('decideActions: once per main head sha (ledger key); a NEW red head pings a
   assert.deepEqual(decideActions([item(1)], ledger, NOW, { main: MAIN() }).actions, [], 'the same red head is not pinged twice');
   const next = decideActions([item(1)], ledger, NOW, { main: MAIN({ headSha: 'c'.repeat(40) }) }).actions;
   assert.equal(next.length, 1); assert.equal(next[0].key, `main-red@${'c'.repeat(9)}`);
-  const held = decideActions([item(1, { labels: ['no-auto-enqueue'] })], EMPTY(), NOW, { main: MAIN() });
+  // t/2641: a VALID no-auto-enqueue hold (an area train whose body lists a child still to push) is skipped as a hold label; the invalid use is flagged (covered in pr-doctor.test.mjs).
+  const held = decideActions([item(1, { labels: ['no-auto-enqueue'], headRef: 'train/devops-20261218d', body: 'Children still to push: t/2634' })], EMPTY(), NOW, { main: MAIN() });
   assert.deepEqual(held.actions, []); assert.match(held.skipped[0].reason, /hold label/);
 });
 

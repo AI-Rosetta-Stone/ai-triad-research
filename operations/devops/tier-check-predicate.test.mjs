@@ -19,6 +19,7 @@ import {
   TIER_CHECK_API,
   evaluateR1Only,
   consultHoldLabelAction,
+  consultHoldLabelDiagnostics,
 } from './tier-check-predicate.mjs';
 
 const CONFIG = {
@@ -116,6 +117,16 @@ test('checkApiVersion: a real but mismatched version number is incompatible', ()
   const result = checkApiVersion(TIER_CHECK_API - 1, TIER_CHECK_API);
   assert.equal(result.compatible, false);
   assert.match(result.reason, /does not match/);
+});
+
+test('t/2647#5: TIER_CHECK_API stays 2 -- a guarded-optional additive export does not bump the contract version', () => {
+  // Narrowed rule (t/2647#5, Lead re-review): an additive export is compatible without a bump ONLY
+  // when every new consumer treats it as optional and handles its absence. consultHoldLabelDiagnostics
+  // is guarded-optional (the workflow's typeof check), so no bump: a bump would make every
+  // un-rebased PR head skew against the new base (checkApiVersion mismatch -> early r1FallbackCheck
+  // return before the label action and diagnostics run). An unguarded, newly required export changes
+  // the workflow's contract and must bump.
+  assert.equal(TIER_CHECK_API, 2);
 });
 
 // ── evaluateR1Only (t/4103, PR #3172 review: close the self-exemption-by-skew path) ───────
@@ -547,4 +558,90 @@ test('consultHoldLabelAction: a non-T2 PR is never touched, label or no label', 
   assert.equal(consultHoldLabelAction({ ...LABEL_INPUT, tier: null, reviews: [] }).action, 'none');
   // A label some other flow put on a T1 PR is left alone, even with a TL approval at head.
   assert.equal(consultHoldLabelAction({ ...LABEL_INPUT, tier: 'T1', labels: [{ name: 'consult-hold' }], reviews: [TL_AT_HEAD] }).action, 'none');
+});
+
+// ── t/2647: safe consult-hold label-decision diagnostics ────────────────────
+
+test('consultHoldLabelDiagnostics: a declared T2 with no reviews reports the add decision, zero counts, and a frozen tree', () => {
+  const d = consultHoldLabelDiagnostics({ ...LABEL_INPUT, tier: 'T2', reviews: [] });
+  assert.deepEqual(d, {
+    tier: 'T2',
+    forcedT2: false,
+    isT2: true,
+    labelPresent: false,
+    tlApprovedAtHead: false,
+    decision: 'add',
+    decisionReason: 'T2 (declared or forced) with no Tech Lead approval at the head',
+    reviewCounts: { total: 0, fromReviewerApp: 0, otherLogins: 0, appApprovedAtHead: 0, appApprovedAtOldHead: 0, appChangesRequested: 0, appOtherState: 0 },
+  });
+  // Frozen: neither the top level nor the counts can be mutated by a caller.
+  assert.throws(() => { d.decision = 'remove'; }, TypeError);
+  assert.throws(() => { d.reviewCounts.total = 1; }, TypeError);
+});
+
+test('consultHoldLabelDiagnostics: a reviewer-App Tech Lead approval at the head clears the label, and the counts say so', () => {
+  const d = consultHoldLabelDiagnostics({ ...LABEL_INPUT, tier: 'T2', labels: [{ name: 'consult-hold' }], reviews: [TL_AT_HEAD] });
+  assert.equal(d.tlApprovedAtHead, true);
+  assert.equal(d.labelPresent, true);
+  assert.equal(d.decision, 'remove');
+  assert.equal(d.decisionReason, 'a reviewer-App Tech Lead approval is at the head');
+  assert.deepEqual(d.reviewCounts, { total: 1, fromReviewerApp: 1, otherLogins: 0, appApprovedAtHead: 1, appApprovedAtOldHead: 0, appChangesRequested: 0, appOtherState: 0 });
+});
+
+test('consultHoldLabelDiagnostics: rejection categories are counts -- old-head approval, changes-request, other state, another login', () => {
+  const OLD = '0000000000000000000000000000000000000000';
+  const reviews = [
+    { ...TL_AT_HEAD, commitId: OLD }, // an App approval, but not at the head
+    { ...TL_AT_HEAD, state: 'CHANGES_REQUESTED', body: 'Changes requested (Tech Lead): no' },
+    { state: 'DISMISSED', commitId: HEAD, login: APP_LOGIN, body: '', submittedAt: '2026-10-19T12:07:00Z' },
+    { state: 'APPROVED', commitId: HEAD, login: 'some-human', body: 'Approved (Tech Lead): nope', submittedAt: '2026-10-19T12:08:00Z' },
+  ];
+  const d = consultHoldLabelDiagnostics({ ...LABEL_INPUT, tier: 'T2', reviews });
+  assert.equal(d.tlApprovedAtHead, false);
+  assert.equal(d.decision, 'add');
+  assert.deepEqual(d.reviewCounts, { total: 4, fromReviewerApp: 3, otherLogins: 1, appApprovedAtHead: 0, appApprovedAtOldHead: 1, appChangesRequested: 1, appOtherState: 1 });
+});
+
+test('consultHoldLabelDiagnostics: a non-T2 PR reports isT2 false; a forced-T2 PR is T2 for label purposes', () => {
+  const d = consultHoldLabelDiagnostics({ ...LABEL_INPUT, tier: 'T1', reviews: [] });
+  assert.equal(d.isT2, false);
+  assert.equal(d.decision, 'none');
+  assert.equal(d.decisionReason, 'not a T2 PR (declared or forced); consult-hold is left untouched');
+  const f = consultHoldLabelDiagnostics({ ...LABEL_INPUT, tier: null, forcedT2: true, reviews: [] });
+  assert.equal(f.isT2, true);
+  assert.equal(f.decision, 'add');
+  assert.equal(f.tier, null);
+});
+
+test('consultHoldLabelDiagnostics: labelPresent mirrors the decision for object and string labels', () => {
+  const obj = consultHoldLabelDiagnostics({ ...LABEL_INPUT, tier: 'T2', labels: [{ name: 'consult-hold' }], reviews: [] });
+  const str = consultHoldLabelDiagnostics({ ...LABEL_INPUT, tier: 'T2', labels: ['consult-hold'], reviews: [] });
+  assert.equal(obj.labelPresent, true);
+  assert.equal(str.labelPresent, true);
+  // Both mirror consultHoldLabelAction's action exactly on the same input.
+  const objAction = consultHoldLabelAction({ ...LABEL_INPUT, tier: 'T2', labels: [{ name: 'consult-hold' }], reviews: [] });
+  const strAction = consultHoldLabelAction({ ...LABEL_INPUT, tier: 'T2', labels: ['consult-hold'], reviews: [] });
+  assert.equal(obj.decision, objAction.action);
+  assert.equal(str.decision, strAction.action);
+});
+
+test('t/2647 privacy: the diagnostics never carry review bodies, tokens or third-party logins', () => {
+  const SECRET_BODY = 'Approved (Tech Lead): ghp_SECRETtokenVALUE1234567890';
+  const reviews = [
+    { state: 'APPROVED', commitId: HEAD, login: APP_LOGIN, body: SECRET_BODY, submittedAt: '2026-10-19T12:06:00Z' },
+    { state: 'APPROVED', commitId: HEAD, login: 'some-human', body: 'a private note only humans read', submittedAt: '2026-10-19T12:09:00Z' },
+  ];
+  const d = consultHoldLabelDiagnostics({ ...LABEL_INPUT, tier: 'T2', reviews });
+  const serialized = JSON.stringify(d);
+  assert.doesNotMatch(serialized, /ghp_SECRETtokenVALUE/);
+  assert.doesNotMatch(serialized, /private note only humans read/);
+  assert.doesNotMatch(serialized, /some-human/);
+  assert.doesNotMatch(serialized, /ai-triad-reviewer-jpsnover/);
+  // No key named body/token/secret/authorization anywhere in the diagnostics tree.
+  const keys = [];
+  const walk = (o) => { if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) { keys.push(k); walk(v); } };
+  walk(d);
+  assert.deepEqual(keys.filter((k) => /^(body|token|secret|authorization)/i.test(k)), []);
+  // And the decision still agrees with consultHoldLabelAction on the same input.
+  assert.equal(d.decision, consultHoldLabelAction({ ...LABEL_INPUT, tier: 'T2', reviews }).action);
 });

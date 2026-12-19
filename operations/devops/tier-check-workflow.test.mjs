@@ -11,7 +11,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { consultHoldLabelAction } from './tier-check-predicate.mjs';
+import { consultHoldLabelAction, checkApiVersion, TIER_CHECK_API } from './tier-check-predicate.mjs';
+// t/2647#5: the combined-route test reaches the exports by property access, so a base tip that
+// predates an export reads as undefined (a clean per-test failure) instead of a load-time error.
+import * as predicateModule from './tier-check-predicate.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..', '..');
@@ -477,4 +480,206 @@ test('t/2629: the workflow no longer invokes GitHub addLabels for the temporary 
   await fn({ action: 'remove', reason: 'TL approval is at head' }, retry, github, 'owner', 'repo', 7929, core);
   assert.equal(calls.length, 1);
   assert.equal(calls[0][0], 'remove');
+});
+
+// ── t/2647: safe consult-hold label-decision diagnostics ────────────────────
+
+test('t/2647: the diagnostics guard logs JSON with a modern predicate, WARNs without one, and never crashes', () => {
+  const begin = workflow.indexOf('// BEGIN t/2647 diagnostics');
+  const end = workflow.indexOf('// END t/2647 diagnostics');
+  assert.ok(begin >= 0 && end > begin, 'the t/2647 diagnostics block is present and delimited');
+  const block = workflow.slice(begin, end);
+  const runGuard = (baseModule, labelInput, labelOutcome) => {
+    const infos = []; const warnings = [];
+    const core = { info: (t) => infos.push(t), warning: (t) => warnings.push(t) };
+    new Function('baseModule', 'core', 'labelInput', 'labelOutcome', block)(baseModule, core, labelInput, labelOutcome);
+    return { infos, warnings };
+  };
+  // A base-tip predicate with the export: exactly one info line, valid JSON; the record carries the
+  // predicate diagnostics plus the workflow's bounded effective outcome (t/2647#3 (1)).
+  const diag = { tier: 'T2', isT2: true, labelPresent: false, tlApprovedAtHead: false, decision: 'add', decisionReason: 'r', reviewCounts: { total: 0, fromReviewerApp: 0, otherLogins: 0, appApprovedAtHead: 0, appApprovedAtOldHead: 0, appChangesRequested: 0, appOtherState: 0 } };
+  for (const outcome of ['suppressed', 'removed', 'unchanged', 'action-failed']) {
+    const good = runGuard({ consultHoldLabelDiagnostics: () => diag }, { tier: 'T2' }, outcome);
+    assert.equal(good.infos.length, 1);
+    assert.equal(good.warnings.length, 0);
+    assert.ok(good.infos[0].startsWith('tier-check: consult-hold diagnostics: '));
+    assert.deepEqual(JSON.parse(good.infos[0].slice('tier-check: consult-hold diagnostics: '.length)), { ...diag, effectiveOutcome: outcome });
+  }
+  // A base-tip predicate predating the export: a WARN, never a crash, and no info line.
+  const stale = runGuard({}, { tier: 'T2' }, 'unchanged');
+  assert.equal(stale.infos.length, 0);
+  assert.equal(stale.warnings.length, 1);
+  assert.match(stale.warnings[0], /WARN tier-check: consult-hold diagnostics unavailable/);
+  // A throwing diagnostics function (t/2647#3 (3): the thrown error carries a secret): the WARN is
+  // a FIXED string -- exception content never reaches the log.
+  const SECRET = 'ghp_TOKENBEARER0123456789';
+  const boom = runGuard({ consultHoldLabelDiagnostics: () => { throw new Error('GITHUB_TOKEN=' + SECRET); } }, { tier: 'T2' }, 'unchanged');
+  assert.equal(boom.infos.length, 0);
+  assert.equal(boom.warnings.length, 1);
+  assert.match(boom.warnings[0], /tier-check: consult-hold diagnostics failed \(t\/2647, non-blocking\)/);
+  assert.ok(!boom.warnings[0].includes(SECRET), 'the exception content must not reach the log');
+  assert.ok(!boom.warnings[0].includes('GITHUB_TOKEN'), 'the exception content must not reach the log');
+});
+
+test('t/2647: the workflow builds the decision input once and shares it with the diagnostics', () => {
+  assert.match(workflow, /const labelInput = \{\r?\n {14}tier: result\.tier,/);
+  assert.match(workflow, /consultHoldLabelAction\(labelInput\)/);
+  assert.match(workflow, /baseModule\.consultHoldLabelDiagnostics\(labelInput\)/);
+});
+
+// ── t/2647#3 (1): the effective outcome of carrying the label action out ──────────────────
+// The pure predicate's `decision` is the REQUESTED action; the workflow suppresses adds under
+// INCIDENT t/2629 and a removal can fail. The shipped wiring must record a bounded outcome
+// (suppressed | removed | unchanged | action-failed) at the moment it happens, never recomputed
+// afterwards. These tests run the shipped declaration + try/catch + handler verbatim.
+
+function extractLabelOutcomeWiring() {
+  const m = /^ {12}let labelOutcome = 'action-failed';[\s\S]*?\n {12}\} catch \(e\) \{\n[\s\S]*?\n {12}\}/m.exec(workflow);
+  assert.ok(m, 'the shipped label-outcome wiring (declaration + try/catch) is present');
+  return m[0];
+}
+
+test('t/2647#3 (1): the shipped wiring reports the bounded effective outcome for all four states, including failure', async () => {
+  const wiring = extractLabelOutcomeWiring();
+  const runWiring = async (action, removeLabelImpl) => {
+    const warnings = []; const infos = []; const calls = [];
+    const github = { rest: { issues: { removeLabel: async (input) => { calls.push(input); return removeLabelImpl(input); } } } };
+    const retry = async (_label, f) => f();
+    const core = { warning: (t) => warnings.push(t), info: (t) => infos.push(t) };
+    const fn = new AsyncFunction('consultHoldLabelAction', 'labelInput', 'github', 'retry', 'core', 'owner', 'repo', 'prNumber', wiring + '\nreturn labelOutcome;');
+    const outcome = await fn(() => action, {}, github, retry, core, 'owner', 'repo', 7929);
+    return { outcome, warnings, infos, calls };
+  };
+  // add -> suppressed by INCIDENT t/2629; no GitHub call; the existing warning stays.
+  const sup = await runWiring({ action: 'add', reason: 'no TL review' }, async () => {});
+  assert.equal(sup.outcome, 'suppressed');
+  assert.deepEqual(sup.calls, []);
+  assert.match(sup.warnings[0], /add suppressed under INCIDENT t\/2629/);
+  // remove succeeds -> removed; exactly one removeLabel call.
+  const rem = await runWiring({ action: 'remove', reason: 'TL approval is at head' }, async () => {});
+  assert.equal(rem.outcome, 'removed');
+  assert.equal(rem.calls.length, 1);
+  assert.match(rem.infos.join('\n'), /removed the consult-hold label/);
+  // untouched -> unchanged; no GitHub call.
+  const unchanged = await runWiring({ action: 'none', reason: 'not a T2 PR' }, async () => {});
+  assert.equal(unchanged.outcome, 'unchanged');
+  assert.deepEqual(unchanged.calls, []);
+  // removal fails -> action-failed; the existing t/2578 warning stays.
+  const failed = await runWiring({ action: 'remove', reason: 'x' }, async () => { throw new Error('404 Not Found'); });
+  assert.equal(failed.outcome, 'action-failed');
+  assert.equal(failed.warnings.length, 1);
+  assert.match(failed.warnings[0], /consult-hold label action failed \(t\/2578, non-blocking\)/);
+});
+
+// ── t/2647#3 (2) / t/2647#5: API version skew rollout ─────────────────────────────────────
+// Narrowed rule (t/2647#5): an additive export is compatible without a bump ONLY when every new
+// consumer treats it as optional and handles its absence. TIER_CHECK_API stays at 2 because
+// consultHoldLabelDiagnostics is guarded-optional; a bump would make every un-rebased PR head
+// skew against the new base (checkApiVersion mismatch -> early r1FallbackCheck return). These
+// tests run the shipped version-check wiring against base/head version combinations.
+
+function extractApiCheckWiring() {
+  const m = / {12}const apiCheck = baseModule\.checkApiVersion\(baseModule\.TIER_CHECK_API, headApi\);\n {12}if \(!apiCheck\.compatible\) \{\n {12}  await r1FallbackCheck\(config, apiCheck\.reason\);\n {12}  return;\n {12}\}/.exec(workflow);
+  assert.ok(m, 'the shipped apiCheck wiring is present');
+  return m[0];
+}
+
+test('t/2647#3 (2): the shipped version-check wiring routes base/head combinations; TIER_CHECK_API stays 2', async () => {
+  assert.equal(TIER_CHECK_API, 2, 'a guarded-optional additive export does not bump TIER_CHECK_API (t/2647#5); an unguarded newly required export does; a bump skews every un-rebased head');
+  const wiring = extractApiCheckWiring();
+  const baseModule = { checkApiVersion, TIER_CHECK_API };
+  const run = async (headApi) => {
+    const fallbacks = [];
+    const fn = new AsyncFunction('baseModule', 'headApi', 'r1FallbackCheck', 'config', wiring + '\nreturn { fellThrough: true };');
+    const result = await fn(baseModule, headApi, async (_config, reason) => { fallbacks.push(reason); }, {});
+    return { fellThrough: result !== undefined, fallbacks };
+  };
+  // head matches the shipped base version -> compatible -> the full path continues.
+  const same = await run(TIER_CHECK_API);
+  assert.equal(same.fellThrough, true);
+  assert.deepEqual(same.fallbacks, []);
+  // head one version ahead (a future bumper) -> mismatch -> R1 fallback, early return.
+  const ahead = await run(TIER_CHECK_API + 1);
+  assert.equal(ahead.fellThrough, false);
+  assert.equal(ahead.fallbacks.length, 1);
+  assert.match(ahead.fallbacks[0], /does not match/);
+  // head declares no version (pre-versioning) -> mismatch -> R1 fallback.
+  const none = await run(null);
+  assert.equal(none.fellThrough, false);
+  assert.equal(none.fallbacks.length, 1);
+  assert.match(none.fallbacks[0], /does not match/);
+});
+
+// ── t/2647#5: the combined real-predicate -> shipped-handler -> logged-diagnostics route ─────
+// The wiring tests above stub the predicate exports; this test runs the SHIPPED route with both
+// real exports (consultHoldLabelAction + consultHoldLabelDiagnostics), mocking only external
+// GitHub/log I/O: actual TL-head approval/removal, add suppression, no-op, failed removal, and
+// the old-base missing-export behavior. No deployed behavior is established by this test.
+
+const COMBINED_HEAD = 'c81d7dd8ec596f458dbd199b7e0a697df77ec3dd';
+const COMBINED_APP_LOGIN = 'ai-triad-reviewer-jpsnover';
+const COMBINED_PUSH_AT = '2026-10-19T12:00:00Z';
+const COMBINED_TL_REVIEW = { state: 'APPROVED', commitId: COMBINED_HEAD, login: COMBINED_APP_LOGIN, body: 'Approved (Tech Lead): ok.', submittedAt: '2026-10-19T12:06:00Z' };
+
+test('t/2647#5: the combined route runs real predicate exports through the shipped handler and logs the record, for every outcome including failure and a missing export', async () => {
+  // Extract the shipped region verbatim: labelInput construction + the labelOutcome declaration +
+  // the try/catch handler + the diagnostics block, exactly as tier-check.yml runs it.
+  const m = /const labelInput = \{\r?\n[\s\S]*?\/\/ END t\/2647 diagnostics/.exec(workflow);
+  assert.ok(m, 'the shipped combined route (labelInput + handler + diagnostics) is present');
+  const region = m[0];
+  const runRoute = async (opts) => {
+    const infos = []; const warnings = []; const calls = [];
+    const github = { rest: { issues: { removeLabel: async (input) => { calls.push(input); if (opts.removeLabelThrows) throw new Error('404 Not Found'); } } } };
+    const retry = async (_label, f) => f();
+    const core = { info: (t) => infos.push(t), warning: (t) => warnings.push(t) };
+    // staleBase models an old base tip whose predicate predates the t/2647 export.
+    const baseModule = opts.staleBase ? { TIER_CHECK_API: 2, consultHoldLabelAction: predicateModule.consultHoldLabelAction } : predicateModule;
+    const fn = new AsyncFunction('result', 'pr', 'reviews', 'headSha', 'REVIEWER_APP_LOGIN', 'lastPushAt', 'github', 'retry', 'core', 'owner', 'repo', 'prNumber', 'consultHoldLabelAction', 'baseModule', region + '\nreturn labelOutcome;');
+    const outcome = await fn(opts.result, opts.pr, opts.reviews, COMBINED_HEAD, COMBINED_APP_LOGIN, COMBINED_PUSH_AT, github, retry, core, 'owner', 'repo', 7929, predicateModule.consultHoldLabelAction, baseModule);
+    const diagLine = infos.find((t) => t.startsWith('tier-check: consult-hold diagnostics: '));
+    return { outcome, infos, warnings, calls, record: diagLine ? JSON.parse(diagLine.slice('tier-check: consult-hold diagnostics: '.length)) : null };
+  };
+  const t2 = { tier: 'T2', forcedT2: false };
+  const t1 = { tier: 'T1', forcedT2: false };
+  const labelled = { labels: [{ name: 'consult-hold' }] };
+  // (1) Actual TL-head approval removes the label: the real predicate requests 'remove', the
+  // shipped handler carries it out, and the logged record shows requested 'remove' + effective 'removed'.
+  const rem = await runRoute({ result: t2, pr: labelled, reviews: [COMBINED_TL_REVIEW] });
+  assert.equal(rem.outcome, 'removed');
+  assert.equal(rem.calls.length, 1);
+  assert.deepEqual(rem.calls[0], { owner: 'owner', repo: 'repo', issue_number: 7929, name: 'consult-hold' });
+  assert.equal(rem.record.decision, 'remove');
+  assert.equal(rem.record.effectiveOutcome, 'removed');
+  assert.equal(rem.record.tlApprovedAtHead, true);
+  assert.equal(rem.record.labelPresent, true);
+  assert.deepEqual(rem.record.reviewCounts, { total: 1, fromReviewerApp: 1, otherLogins: 0, appApprovedAtHead: 1, appApprovedAtOldHead: 0, appChangesRequested: 0, appOtherState: 0 });
+  // (2) Add suppression: no TL approval at head -> the real predicate requests 'add'; INCIDENT
+  // t/2629 suppresses it; no GitHub call.
+  const sup = await runRoute({ result: t2, pr: { labels: [] }, reviews: [] });
+  assert.equal(sup.outcome, 'suppressed');
+  assert.deepEqual(sup.calls, []);
+  assert.match(sup.warnings.join('\n'), /add suppressed under INCIDENT t\/2629/);
+  assert.equal(sup.record.decision, 'add');
+  assert.equal(sup.record.effectiveOutcome, 'suppressed');
+  // (3) No-op: a non-T2 PR is never touched, even with a TL approval at head.
+  const noop = await runRoute({ result: t1, pr: labelled, reviews: [COMBINED_TL_REVIEW] });
+  assert.equal(noop.outcome, 'unchanged');
+  assert.deepEqual(noop.calls, []);
+  assert.equal(noop.record.decision, 'none');
+  assert.equal(noop.record.effectiveOutcome, 'unchanged');
+  assert.equal(noop.record.isT2, false);
+  // (4) Failed removal: the requested decision stays 'remove' while the effective outcome is
+  // 'action-failed' -- the requested-vs-effective distinction t/2647#3 (1) requires.
+  const failed = await runRoute({ result: t2, pr: labelled, reviews: [COMBINED_TL_REVIEW], removeLabelThrows: true });
+  assert.equal(failed.outcome, 'action-failed');
+  assert.equal(failed.record.decision, 'remove');
+  assert.equal(failed.record.effectiveOutcome, 'action-failed');
+  assert.match(failed.warnings.join('\n'), /consult-hold label action failed \(t\/2578, non-blocking\)/);
+  // (5) Old-base missing export: a base tip predating consultHoldLabelDiagnostics WARNs, never
+  // crashes; the label action still runs (real predicate, no diagnostics).
+  const stale = await runRoute({ result: t2, pr: labelled, reviews: [COMBINED_TL_REVIEW], staleBase: true });
+  assert.equal(stale.outcome, 'removed');
+  assert.equal(stale.record, null);
+  assert.equal(stale.infos.filter((t) => t.startsWith('tier-check: consult-hold diagnostics: ')).length, 0);
+  assert.match(stale.warnings.join('\n'), /WARN tier-check: consult-hold diagnostics unavailable/);
 });

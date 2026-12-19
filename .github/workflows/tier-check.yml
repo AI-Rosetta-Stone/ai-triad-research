@@ -600,32 +600,62 @@ jobs:
             // Normally it adds when a T2 PR has no reviewer-App Tech Lead approval at the head and
             // removes once one does. INCIDENT t/2629 suppresses automatic adds while preserving
             // removals; consult-hold-guard and merge-approval rule B remain the blocking authorities.
+            // t/2647: the decision input is built once and shared with the diagnostics block
+            // below, so this script's label-list reads stay at exactly two (comment-filter pins
+            // that count). t/2647#3 (1): the effective outcome of carrying the action out is a
+            // bounded enum -- suppressed | removed | unchanged | action-failed -- recorded at the
+            // moment it happens (the handler's return value / the catch below), never recomputed.
+            const labelInput = {
+              tier: result.tier,
+              forcedT2: result.forcedT2,
+              labels: pr.labels || [],
+              reviews,
+              headSha,
+              reviewerAppLogin: REVIEWER_APP_LOGIN,
+              lastPushAt,
+            };
+            let labelOutcome = 'action-failed'; // t/2647#3 (1): fail-safe default; the real path overwrites it
             try {
               async function applyConsultHoldLabelAction(labelAction) {
                 if (labelAction.action === 'add') {
                   // INCIDENT t/2629: suppress automatic adds until the reviewer-data mismatch is fully resolved.
                   // merge-approval rule B remains the required gate for T1/T2 reviewer approvals.
                   core.warning('tier-check: consult-hold add suppressed under INCIDENT t/2629; merge-approval rule B remains the blocking authority.');
+                  return 'suppressed';
                 } else if (labelAction.action === 'remove') {
                   await retry('issues.removeLabel', () => github.rest.issues.removeLabel({ owner, repo, issue_number: prNumber, name: 'consult-hold' }));
                   core.info('tier-check: removed the consult-hold label (' + labelAction.reason + ').');
+                  return 'removed';
                 } else {
                   core.info('tier-check: consult-hold label untouched (' + labelAction.reason + ').');
+                  return 'unchanged';
                 }
               }
-              const labelAction = consultHoldLabelAction({
-                tier: result.tier,
-                forcedT2: result.forcedT2,
-                labels: pr.labels || [],
-                reviews,
-                headSha,
-                reviewerAppLogin: REVIEWER_APP_LOGIN,
-                lastPushAt,
-              });
-              await applyConsultHoldLabelAction(labelAction);
+              const labelAction = consultHoldLabelAction(labelInput);
+              labelOutcome = await applyConsultHoldLabelAction(labelAction);
             } catch (e) {
+              labelOutcome = 'action-failed';
               core.warning(`tier-check: consult-hold label action failed (t/2578, non-blocking): ${e && e.message ? e.message : e}`);
             }
+
+            // BEGIN t/2647 diagnostics (safe label-decision diagnostics: counts, booleans and
+            // the decision's own fixed strings only -- never review bodies, tokens or third-party
+            // logins, per t/2647#1). Its own try: the decision is pure, so it is logged even when
+            // carrying the label out failed above. The base-tip predicate may predate the export
+            // (bootstrap or a reverted predicate); a missing export is a WARN, never a crash.
+            // t/2647#3 (3): a diagnostics failure logs a FIXED string only -- exception content is
+            // withheld, because an exception message can carry anything.
+            try {
+              if (typeof baseModule.consultHoldLabelDiagnostics === 'function') {
+                const record = Object.assign({}, baseModule.consultHoldLabelDiagnostics(labelInput), { effectiveOutcome: labelOutcome });
+                core.info('tier-check: consult-hold diagnostics: ' + JSON.stringify(record));
+              } else {
+                core.warning('WARN tier-check: consult-hold diagnostics unavailable (base-tip predicate predates the t/2647 export); the label-action lines above remain the record.');
+              }
+            } catch (e) {
+              core.warning('tier-check: consult-hold diagnostics failed (t/2647, non-blocking); exception content withheld per the t/2647#3 privacy rule.');
+            }
+            // END t/2647 diagnostics
 
             // BEGIN requirements-note (t/4343): early, cheap visibility into what a declared
             // tier still needs before merge -- surfaced the moment the PR opens, not only once

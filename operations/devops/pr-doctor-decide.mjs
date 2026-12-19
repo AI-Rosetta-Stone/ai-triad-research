@@ -7,21 +7,22 @@
 // through pr-doctor-gh-write.mjs (a fixed allowlist).
 //
 // Per class (t/1495#2 B.3):
-//  (a) approved-not-armed / armed-not-queued, an approval AT THE CURRENT HEAD, every required context green, not queued -> a PING to the PR's
-//      owner AND the Tech Lead, 'approved, green, not queued at head <sha7>', once per head (t/1611, TL ruling t/1495#11: the doctor NEVER enqueues,
-//      with or without a grace period: a hold kept in chat is invisible to it, and a timer would merge on silence). A gate-file PR carries its
-//      TL-review note in the same message. An approval only at an OLDER head is the stale-approval ping (d).
+//  (a) approved-not-armed / armed-not-queued, approval at the current head, every required context green, not queued -> ping the owner once per head.
+//      The doctor never enqueues (t/1611, TL ruling t/1495#11); a hold kept in chat is invisible, and a timer must not merge on silence. A gate-file
+//      PR carries its TL-review note. An approval only at an older head is the stale-approval ping (d).
 //  (b) required-check-failed with an infra/rate-limit signature, on an allowlisted (non-deploy) workflow -> `rerun` once per head (ACTING).
 //  (c) stuck-required-run over 90 min -> `rerun` once per head (ACTING), then a ping to the DevOps Lead.
 //  (d) awaiting a reviewer over 2 h at the head, or approvals stale after a push -> ping that role once per head, again after 8 h.
 //  (e) merge-conflict, a real check failure, changes-requested -> ping the owner (no repair).
-//  (f) escalation: the classifier's own escalationLevel (TL_SLA, 6 h) -> ping the Tech Lead once.
-// NEVER (each pinned by a test): a draft; a PR labelled consult-hold, joint-gv, awaiting-pi or no-auto-enqueue (a hold is deliberate, the
-// sweep does nothing); an incident/* PR gets pings only; an acting class not named in config.actClasses is reported as 'would act'.
+//  (f) approved-not-armed gets a one-hour follow-up to the resolved owner (the area conductor for trains); other classes keep their TL SLA escalation.
+//  (g) a parallel-train exception with another open train is reported to the Tech Lead; an invalid non-draft no-auto-enqueue label is reported to its owner.
+// NEVER: a draft; consult-hold, joint-gv and awaiting-pi suppress normal actions; valid no-auto-enqueue use also holds. Drafts are excluded from train counts.
+//      An incident/* PR gets pings only; an acting class not named in config.actClasses is reported as 'would act'.
 // Valve: at most 5 actions per run and 40 per UTC day (applyValve; t/1723, Security p/131#291), a cap that is validated, never free; hitting it pings the DevOps Lead AND Security, once per UTC day per cause.
 
 import { escalationLevel, REQUIRED_CONTEXTS, REQUIRED_CONTEXT_PATHS } from './stuck-pr-classifier.mjs';
 import { monitorsProblem } from './pr-doctor-monitor.mjs';
+import { hasChildStillToPush, parallelTrainReason, trainArea } from './landing-vehicle.mjs';
 
 export const STUCK_RERUN_MINUTES = 90;      // a required run queued/in-flight this long is re-run once (t/1495#2 c)
 export const REVIEW_WAIT_HOURS = 2;         // awaiting a reviewer at the current head (d)
@@ -71,6 +72,9 @@ const whyLine = (a) => (a.ownerWhy ? ` Why this owner: ${a.ownerWhy}.` : '');
 export const TEMPLATES = Object.freeze({
   'comment-rerun': (a) => `**PR doctor** (automated, t/1495): a required check at head \`${a.sha7}\` (class \`${a.class}\`) was re-run once (failed jobs only).\n${DOCTOR_MARKER}${a.key} -->`,
   'ping-approved': (a) => `PR doctor (automated, t/1611): #${a.pr} is approved, green, not queued at head \`${a.sha7}\`.${a.need ? ` ${a.need}` : ''} Enqueue it (pinned to that head) when it is ready; the doctor never enqueues.${whyLine(a)}`,
+  'ping-conductor': (a) => `PR doctor (automated, t/2566): #${a.pr} is still approved, green and not queued at head \`${a.sha7}\` after the one-hour follow-up threshold. Please check why it is not queued and enqueue it if ready; the doctor never enqueues.${whyLine(a)}`,
+  'ping-parallel-train': (a) => `PR doctor (automated, t/2566): #${a.pr} at head \`${a.sha7}\` uses a \`parallel-train:\` exception while another non-draft train in that area is open. Tech Lead: review the stated reason before treating this exception as intentional.`,
+  'ping-invalid-no-auto-enqueue': (a) => `PR doctor (automated, t/2566): #${a.pr} at head \`${a.sha7}\` has \`no-auto-enqueue\` on a non-draft PR without an allowed pending-child record. Remove the label, make the PR a draft, or add \`Children still to push: t/<N>\` to an area train's body.${whyLine(a)}`,
   'ping-owner': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` is \`${a.class}\`. It needs its owner: ${a.need}${whyLine(a)}`,
   'ping-reviewer': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` is waiting for your review (${a.need}).`,
   'ping-lead': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` is \`${a.class}\`: ${a.need}${whyLine(a)}`,
@@ -271,8 +275,15 @@ export function decideActions(items, ledger, nowMs, config = {}) {
     const sha7 = shortSha(head);
     const isIncident = /^incident\//.test(meta.headRef ?? '');
 
-    // ---- the never-list, before anything else ----
+    // ---- draft and holds ----
     if (facts.isDraft) { skipped.push({ pr, reason: 'draft' }); continue; }
+    if (labels.includes('no-auto-enqueue') && !(trainArea(meta.headRef) && hasChildStillToPush(facts.body))) {
+      const to = item.owner?.to ?? COLLABORATORS['DevOps Lead'];
+      const key = keyOf(pr, head, 'invalid-no-auto-enqueue', `ping-ping-invalid-no-auto-enqueue-${to}`);
+      if (!keys[key]) actions.push({ pr, head, class: 'invalid-no-auto-enqueue', action: 'ping', key, reason: 'no-auto-enqueue used outside a draft or train with a pending child', acting: false, mode: 'ping', to, template: 'ping-invalid-no-auto-enqueue', need: 'use the label only for a draft or an area train with a pending child', sha7, ownerWhy: ownerWhyOf(item.owner) });
+      skipped.push({ pr, reason: 'invalid no-auto-enqueue use reported; regular doctor actions remain held' });
+      continue;
+    }
     const hold = labels.find((l) => HOLD_LABELS.includes(l));
     if (hold) { skipped.push({ pr, reason: `hold label ${hold}` }); continue; }
     if (!cls) continue;
@@ -385,13 +396,32 @@ export function decideActions(items, ledger, nowMs, config = {}) {
     skipped.push({ pr, reason: `class ${cls} has no doctor action` });
   }
 
+  // t/2566: report only explicit parallel-train exceptions while another non-draft train for that area is open.
+  const activeTrainsByArea = new Map();
+  for (const item of items) {
+    if (!item.ok || !item.meta || !item.facts || item.facts.isDraft) continue;
+    const area = trainArea(item.meta.headRef);
+    if (!area) continue;
+    const group = activeTrainsByArea.get(area) ?? [];
+    group.push(item);
+    activeTrainsByArea.set(area, group);
+  }
+  for (const [area, trains] of activeTrainsByArea) {
+    if (trains.length < 2) continue;
+    for (const item of trains) {
+      if (!parallelTrainReason(item.facts.body)) continue;
+      const key = keyOf(item.number, item.meta.headSha, 'parallel-train-override', `ping-ping-parallel-train-${COLLABORATORS['Tech Lead']}`);
+      if (keys[key]) continue;
+      actions.push({ pr: item.number, head: item.meta.headSha, class: 'parallel-train-override', action: 'ping', key, reason: `parallel-train exception while ${trains.length - 1} other ${area} train(s) are open`, acting: false, mode: 'ping', to: COLLABORATORS['Tech Lead'], template: 'ping-parallel-train', sha7: shortSha(item.meta.headSha) });
+    }
+  }
   // t/1927 rule 1: ONE ping to the DevOps Lead per main head sha (ledger key main-red@<sha>), when at least one PR was held back for it.
   if (mainRedPrs.length && config.main?.ok === true) {
     const key = mainRedKeyOf(config.main.headSha);
     if (!keys[key]) actions.push({ pr: null, head: config.main.headSha, class: 'main-red', action: 'ping', key, reason: `main's newest ci.yml run is red; ${mainRedPrs.length} PR(s) fail the same job(s)`, acting: false, mode: 'ping', to: COLLABORATORS['DevOps Lead'], template: 'ping-main-red', need: mainRedNeed(config.main, mainRedPrs), sha7: shortSha(config.main.headSha) });
   }
 
-  // (f) escalation: any unresolved ping class past the classifier's TL SLA goes to the Tech Lead once.
+  // (f) approved-not-armed follow-up: one hour to the resolved owner/conductor; other classes keep their TL SLA escalation.
   for (const item of items) {
     if (!item.ok || !item.blocker || !item.meta) continue;
     const cls = item.blocker.class;
@@ -400,7 +430,17 @@ export function decideActions(items, ledger, nowMs, config = {}) {
     const first = episodes[ek];
     if (!first) continue;
     const ageH = (nowMs - Date.parse(first)) / 3600000;
-    if (escalationLevel(cls, ageH) !== 'tl') continue;
+    const level = escalationLevel(cls, ageH);
+    if (level === 'conductor') {
+      if (actions.some((a) => a.pr === item.number && a.class === cls)) continue;
+      if (!Object.keys(keys).some((k) => k.startsWith(`${ek}:`))) continue; // the initial owner ping must have been recorded
+      const to = item.owner?.to ?? COLLABORATORS['DevOps Lead'];
+      const key = keyOf(item.number, item.meta.headSha, cls, 'ping-ping-conductor-escalation');
+      if (keys[key]) continue;
+      actions.push({ pr: item.number, head: item.meta.headSha, class: cls, action: 'ping', key, reason: 'approved-not-armed remained unresolved for at least one hour', acting: false, mode: 'ping', to, template: 'ping-conductor', ownerWhy: ownerWhyOf(item.owner), need: 'still approved, green and not queued after one hour', sha7: shortSha(item.meta.headSha) });
+      continue;
+    }
+    if (level !== 'tl') continue;
     if (!actions.some((a) => a.pr === item.number && a.class === cls) && !Object.keys(keys).some((k) => k.startsWith(`${ek}:`))) continue; // nothing was ever raised for it
     const key = keyOf(item.number, item.meta.headSha, cls, 'ping-ping-tl-escalation');
     if (keys[key]) continue;
