@@ -8,7 +8,7 @@
 //
 // Signal (TL-ruled A/B, t/2834#5):
 //   • .prompt files  → referenced ⟺ basename ∈ some entry.promptFiles[]
-//   • TS builders    → referenced ⟺ imported-and-used in promptCatalog.ts ∪ some entry.builders[]
+//   • TS builders    → referenced ⟺ imported-and-used in a catalog module ∪ some entry.builders[]
 //   • plus a no-dead-import arm (every imported *Prompt is actually used) and bidirectional
 //     reverse checks (every promptFiles/source/builders reference resolves to a real file/export).
 
@@ -39,7 +39,13 @@ function findRepoRoot(start: string): string {
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = findRepoRoot(HERE);
-const CATALOG_PATH = 'taxonomy-editor/src/renderer/data/promptCatalog.ts';
+// t/2370: the catalog is split across per-group modules; the lint scans every catalog module
+// (promptCatalog*.ts, minus tests) so the invariants hold across the split.
+const CATALOG_DIR = 'taxonomy-editor/src/renderer/data';
+const CATALOG_FILES = fs
+  .readdirSync(path.join(ROOT, CATALOG_DIR))
+  .filter((f) => /^promptCatalog.*\.ts$/.test(f) && !f.endsWith('.test.ts'))
+  .sort();
 
 // Discovered universe (TL-approved mechanism, t/2834#1): the two `.prompt` dirs + the two
 // builder-fn trees. `.prompt` basenames drop the extension; builders are declaration-site exports.
@@ -73,14 +79,13 @@ function discoveredBuilders(): Set<string> {
   return set;
 }
 
-// ── promptCatalog.ts source-text analysis: imported *Prompt identifiers + a body with the
+// ── catalog-module source-text analysis: imported *Prompt identifiers + a body with the
 //    import statements stripped (so "is this import used?" is a search over the rest of the file). ──
-const CATALOG_SRC = fs.readFileSync(path.join(ROOT, CATALOG_PATH), 'utf8');
 const IMPORT_BLOCK_RE = /import\s*(?:type\s*)?\{([^}]*)\}\s*from\s*['"][^'"]*['"];?/g;
 
-function importedBuilders(): string[] {
+function importedBuildersIn(src: string): string[] {
   const names = new Set<string>();
-  for (const block of CATALOG_SRC.matchAll(IMPORT_BLOCK_RE)) {
+  for (const block of src.matchAll(IMPORT_BLOCK_RE)) {
     for (const raw of block[1].split(',')) {
       const name = raw.trim().split(/\s+as\s+/)[0].trim();
       if (/^\w+Prompt$/.test(name)) names.add(name);
@@ -88,7 +93,14 @@ function importedBuilders(): string[] {
   }
   return [...names];
 }
-const CATALOG_BODY_NO_IMPORTS = CATALOG_SRC.replace(IMPORT_BLOCK_RE, '');
+
+function importedBuilders(): string[] {
+  const names = new Set<string>();
+  for (const f of CATALOG_FILES) {
+    for (const name of importedBuildersIn(fs.readFileSync(path.join(ROOT, CATALOG_DIR, f), 'utf8'))) names.add(name);
+  }
+  return [...names];
+}
 
 function sourceResolves(src: string): boolean {
   // `source` is a display path with one of three roots: repo-root-relative (`lib/...`,
@@ -162,9 +174,16 @@ describe('promptCatalog registry lint (t/2834)', () => {
     expect(bad, `Catalog entries whose source path does not resolve:\n  ${bad.join('\n  ')}`).toEqual([]);
   });
 
-  it('no dead prompt imports: every imported *Prompt is used in promptCatalog.ts', () => {
-    const dead = imported.filter((name) => !new RegExp(`\\b${name}\\b`).test(CATALOG_BODY_NO_IMPORTS)).sort();
-    expect(dead, `Imported but never used — remove the import or reference it (dead imports):\n  ${dead.join('\n  ')}`).toEqual([]);
+  it('no dead prompt imports: every imported *Prompt is used in its catalog module', () => {
+    const dead: string[] = [];
+    for (const f of CATALOG_FILES) {
+      const src = fs.readFileSync(path.join(ROOT, CATALOG_DIR, f), 'utf8');
+      const body = src.replace(IMPORT_BLOCK_RE, '');
+      for (const name of importedBuildersIn(src)) {
+        if (!new RegExp(`\\b${name}\\b`).test(body)) dead.push(`${f}: ${name}`);
+      }
+    }
+    expect(dead.sort(), `Imported but never used — remove the import or reference it (dead imports):\n  ${dead.join('\n  ')}`).toEqual([]);
   });
 
   it('every exclusion carries a non-empty reason (allowlist hygiene)', () => {
