@@ -18,6 +18,7 @@ import { POV_KEYS } from '@lib/debate/types';
 import { buildSupersessionIndex, type WarnFn } from '@lib/debate/supersession';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { PovNode, PovTaxonomyFile } from '../../types/taxonomy';
+import { campFile, campPatch, type CampFileState } from './campFiles'; // t/2674 PR1: the camp files are read and written through the accessors
 
 export type PovKey = typeof POV_KEYS[number];
 /** A superseded node and its position in the file as loaded, so save can put it back where it was. */
@@ -45,13 +46,16 @@ export function mergeHeld(nodes: readonly PovNode[], held: readonly HeldNode[]):
   return out;
 }
 
-type StateWithPovs = { supersededNodes: HeldByPov } & { [K in PovKey]: PovTaxonomyFile | null };
+// t/2674 PR1: the state these helpers take is anything carrying the held map; the camp files are read through campFile. `camps` is the one place the store is viewed as its camp storage.
+type StateWithPovs = { supersededNodes: HeldByPov };
+type PatchWithPovs = Partial<CampFileState> & { supersededNodes?: HeldByPov };
+const camps = (state: StateWithPovs): CampFileState => state as unknown as CampFileState;
 
 /** Load-time state patch: the selectable files, plus the held nodes for the POVs being loaded. */
 export function splitForState<S extends StateWithPovs>(
   current: S, files: Partial<Record<PovKey, PovTaxonomyFile | null>>,
-): Partial<StateWithPovs> {
-  const patch: Partial<StateWithPovs> = {};
+): PatchWithPovs {
+  const patch: PatchWithPovs = {};
   const supersededNodes = { ...current.supersededNodes };
   let total = 0;
   for (const pov of Object.keys(files) as PovKey[]) {
@@ -75,7 +79,7 @@ export function splitForState<S extends StateWithPovs>(
 /** The full node list for one POV: selectable plus superseded, in file order. */
 export function allPovNodes(state: StateWithPovs, pov: PovKey): PovNode[] {
   // A store without the held map (older mocks, pre-load) has no superseded nodes.
-  return mergeHeld(state[pov]?.nodes ?? [], state.supersededNodes?.[pov] ?? []);
+  return mergeHeld(campFile(camps(state), pov)?.nodes ?? [], state.supersededNodes?.[pov] ?? []);
 }
 
 /** Every POV node id, superseded included. Use for "does this id exist?" and new-id uniqueness. */
@@ -90,10 +94,10 @@ export function withSupersededForSave<S extends StateWithPovs>(state: S): S {
   let out = state;
   for (const pov of POV_KEYS) {
     const held = state.supersededNodes?.[pov] ?? [];
-    const file = state[pov];
+    const file = campFile(camps(state), pov);
     if (!file || held.length === 0) continue;
     if (out === state) out = { ...state };
-    (out as StateWithPovs)[pov] = { ...file, nodes: mergeHeld(file.nodes, held) };
+    Object.assign(out, campPatch(pov, { ...file, nodes: mergeHeld(file.nodes, held) }));
   }
   return out;
 }
@@ -114,7 +118,7 @@ const recordSupersessionWarn: WarnFn = (message) => getGlobalRecorder()?.record(
 });
 
 function index(state: StateWithPovs) {
-  const key = [state.accelerationist, state.safetyist, state.skeptic, state.supersededNodes];
+  const key = [...POV_KEYS.map(pov => campFile(camps(state), pov)), state.supersededNodes];
   if (indexCache && indexCache.key.every((k, i) => k === key[i])) return indexCache;
   const byId = new Map<string, PovNode>();
   const povById = new Map<string, PovKey>();

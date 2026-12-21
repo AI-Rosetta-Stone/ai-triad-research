@@ -182,13 +182,13 @@ describe('runNodeCritique: the prompt inputs', () => {
     expect((await run({}, NODE())).policyRegistryJson).toBe('(policy registry not loaded)');
   });
 
-  it('the node itself, and the POV name (its label, or the raw key when unknown)', async () => {
+  it('the node itself, and the POV name (its label)', async () => {
     const node = NODE({ description: 'The description' });
     const ctx = await run({}, node);
     expect(ctx.nodeJson).toBe(JSON.stringify(node, null, 2));
     expect(ctx.povName).toBe('Accelerationist');
     critiqueCtx.mockClear();
-    expect((await run({}, node, 'unknown-pov')).povName).toBe('unknown-pov');
+    await expect(run({}, node, 'unknown-pov')).rejects.toMatchObject({ code: 'taxonomy_store_no_camp_field' }); // t/2674 PR1: the camp file is read through campFile, which throws for a key the store has no field for
   });
 });
 

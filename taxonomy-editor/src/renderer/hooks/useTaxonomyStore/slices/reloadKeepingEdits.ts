@@ -140,9 +140,6 @@ export function mergeFiles<F extends { nodes: { id: string }[] }>(
 
 /** The slice of store state this action reads and writes. */
 export interface ReloadState {
-  accelerationist: PovTaxonomyFile | null;
-  safetyist: PovTaxonomyFile | null;
-  skeptic: PovTaxonomyFile | null;
   situations: SituationsFile | null;
   supersededNodes: HeldByPov;
 }
