@@ -116,7 +116,7 @@ describe('the unknown-topic refusal of the gate equals the prefix refusal (p/475
     expect(src.slice(prefixStep, prefixStep + 200)).toContain('refuseUnknownTopic(req, res, STATIC_DIR)');
     expect(src).toContain("res.writeHead(403, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });");
     const writer = fs.readFileSync(path.join(here, '..', 'topicPrefix.ts'), 'utf8');
-    expect(writer).toContain("res.writeHead(404, { 'Content-Type': 'application/json' });");
+    expect(writer).toContain("res.writeHead(404, { 'Content-Type': 'application/json', Vary: 'Accept' });");
     expect(writer).toContain('JSON.stringify(UNKNOWN_TOPIC_BODY)');
   });
 });
