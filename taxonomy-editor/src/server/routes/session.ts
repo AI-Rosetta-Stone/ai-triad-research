@@ -185,7 +185,7 @@ export function registerSessionRoutes(r: Router, ctx: ServerCtx): void {
     });
   });
 
-  get('/api/user/profile', (req, res) => {
+  get('/api/user/profile', async (req, res) => {
     const azureAuth = process.env.WEBSITE_AUTH_ENABLED === 'True'
       || process.env.WEBSITE_AUTH_ENABLED === 'true';
     const principalName = azureAuth
@@ -205,7 +205,7 @@ export function registerSessionRoutes(r: Router, ctx: ServerCtx): void {
     // layer against any other unexpected throw.
     let geminiAllowlisted = false;
     if (!isAnon) {
-      try { geminiAllowlisted = allowlistStore.isAllowlisted(userId); }
+      try { geminiAllowlisted = await allowlistStore.isAllowlisted(userId); }
       catch (err) {
         geminiAllowlisted = false;
         log.server.warn({ err, userId, cause: 'allowlist-check-unexpected-throw' },
