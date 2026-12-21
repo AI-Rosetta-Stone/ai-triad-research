@@ -107,6 +107,6 @@ describe('watchSocketLiveness (t/2659)', () => {
   it('the /ws/events upgrade in server.ts watches every socket it accepts', () => {
     const src = fs.readFileSync(path.resolve(__dirname, '..', 'server.ts'), 'utf-8');
     const block = src.slice(src.indexOf("url.pathname === '/ws/events'"), src.indexOf('// ── Terminal WebSocket handler'));
-    expect(block).toContain('watchSocketLiveness(ws)');
+    expect(block).toContain('watchSocketLiveness(ws, ');
   });
 });
