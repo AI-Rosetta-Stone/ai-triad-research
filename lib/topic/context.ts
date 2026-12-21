@@ -39,6 +39,18 @@ export interface PersonaFile {
 
 export interface TopicContext {
   readonly id: TopicId;
+  /**
+   * True for a context built from a whole manifest (it has a pack layout); false for a page's context (createPageTopicContext), where every
+   * path member (`manifest`, `packRoot`, `taxonomyDir`, `resolve`, the file members, a camp's `fileStem`/`taxonomyFile`/`persona`) throws
+   * `page_context_no_pack_layout`. Ask first; no `try` needed (t/2673#4 amendment 3).
+   */
+  readonly hasPackLayout: boolean;
+  /** The topic's display name, readable from both kinds of context (t/2673 criterion 4). */
+  readonly name: string;
+  readonly issue: string;
+  /** `topic.framing.domainPhrase`. */
+  readonly domainPhrase: string;
+  readonly subtopics: readonly string[];
   readonly manifest: Readonly<TopicManifest>;
   readonly packRoot: string;
   /** Declared order = debate seat order. */
@@ -94,9 +106,9 @@ export function assertPackDir(dir: string): string {
   return dir;
 }
 
-const capitalise = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+export const capitalise =(s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
-function deepFreeze<T>(v: T): T {
+export function deepFreeze<T>(v: T): T {
   if (v && typeof v === 'object' && !Object.isFrozen(v)) {
     Object.freeze(v);
     for (const k of Object.keys(v as object)) deepFreeze((v as Record<string, unknown>)[k]);
@@ -126,6 +138,11 @@ export function createTopicContext(manifest: TopicManifest, opts: { packRoot: st
 
   const ctx: TopicContext = {
     id: frozen.topic.id,
+    hasPackLayout: true,
+    name: frozen.topic.name,
+    issue: frozen.topic.issue,
+    domainPhrase: frozen.topic.framing.domainPhrase,
+    subtopics: frozen.topic.subtopics,
     manifest: frozen,
     packRoot: root,
     camps,

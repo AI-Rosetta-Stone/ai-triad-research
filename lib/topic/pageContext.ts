@@ -1,0 +1,188 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+/**
+ * A page's topic context (t/2673; ruling t/2673#4). A web page never holds a topic's whole manifest: the server answers
+ * `GET /api/topic` with an allow-listed projection (the PUBLIC FORM, no file names), and the page builds its context from that
+ * plus the topic id. This file is the one definition of the public form (strict: an unknown key is refused, the opposite of the
+ * manifest's loose objects), the builder (`createPageTopicContext`) and the projection (`toPublicTopic`, context to public form),
+ * so the server and the page cannot drift.
+ *
+ * BROWSER-SAFE and PURE: no I/O, no node: import, no module state. A page's context has NO pack layout, so every member that
+ * would return a pack path (or the manifest, or a file-name-derived value) throws an ActionableError with code
+ * `page_context_no_pack_layout`. No guessed path is ever returned. Every throwing member is NON-ENUMERABLE, so `{ ...ctx }`,
+ * `Object.keys`, `JSON.stringify` and a deep-equality helper never trip it. `ctx.hasPackLayout` says which kind a context is.
+ */
+
+import { z } from 'zod';
+import { ActionableError } from '../debate/errors.js';
+import {
+  BDI_CATEGORIES, capitalise, deepFreeze,
+  type CampInfo, type TopicContext,
+} from './context.js';
+import { BUILTIN_GLYPHS, CAMP_COLOR_PATTERN, CAMP_KEY, CAMP_PREFIX, GLYPH_PATH_PATTERN, PLAIN_TEXT, type CampVariant, type TopicId } from './schema.js';
+import { assertTopicId } from './topicId.js';
+
+const text = (max: number) => z.string().trim().min(1).max(max).regex(PLAIN_TEXT, 'plain text only (no markup, no control characters)');
+
+const PublicGlyphSchema = z.union([
+  z.enum(BUILTIN_GLYPHS),
+  z.strictObject({ paths: z.array(z.string().regex(GLYPH_PATH_PATTERN)).min(1).max(6) }),
+]);
+
+const PublicVariantSchema = z.strictObject({ id: z.string().regex(CAMP_KEY), label: text(40), description: text(600) });
+
+const PublicCampSchema = z.strictObject({
+  key: z.string().regex(CAMP_KEY),
+  prefix: z.string().regex(CAMP_PREFIX),
+  label: text(40),
+  /** The RESOLVED short label (the manifest's, else the capitalised prefix). Optional on input: the builder resolves a missing one. */
+  shortLabel: text(8).optional(),
+  role: z.enum(['for', 'against', 'skeptic', 'other']),
+  description: text(600),
+  color: z.string().regex(CAMP_COLOR_PATTERN),
+  glyph: PublicGlyphSchema,
+  variants: z.array(PublicVariantSchema).max(10),
+});
+
+/** The public form of a topic, as `GET /api/topic` answers it (the topic id travels beside it). STRICT. */
+export const PublicTopicSchema = z.strictObject({
+  name: text(80),
+  issue: text(300),
+  domainPhrase: text(60),
+  subtopics: z.array(text(80)).max(50),
+  modules: z.strictObject({ policyActions: z.boolean(), empiricalFactCheck: z.boolean() }),
+  camps: z.array(PublicCampSchema).min(2).max(5),
+});
+
+export type PublicTopic = z.infer<typeof PublicTopicSchema>;
+export type PublicCamp = PublicTopic['camps'][number];
+
+export const PAGE_CONTEXT_NO_PACK_LAYOUT = 'page_context_no_pack_layout';
+
+/** A page camp variant: the public fields; `persona` throws. */
+export interface PageCampVariant extends CampVariant {
+  readonly persona: never;
+}
+
+/** A page camp: the public fields plus cssVar and nodePrefix; `taxonomyFile`, `persona` and `fileStem` throw. */
+export interface PageCampInfo extends CampInfo {
+  readonly variants: PageCampVariant[];
+  readonly taxonomyFile: never;
+  readonly persona: never;
+  readonly fileStem: never;
+}
+
+/** A page's context: a TopicContext whose pack-layout members throw (see the file header). */
+export interface PageTopicContext extends TopicContext {
+  readonly hasPackLayout: false;
+  readonly manifest: never;
+  readonly packRoot: never;
+  readonly taxonomyDir: never;
+  readonly camps: readonly PageCampInfo[];
+  campByKey(key: string): PageCampInfo | undefined;
+  campByPrefix(prefix: string): PageCampInfo | undefined;
+  campOfNodeId(nodeId: string): PageCampInfo | 'situations' | undefined;
+  resolve(packPath: string): never;
+  taxonomyFile(campKey: string, dir?: string): never;
+  situationsFile(dir?: string): never;
+  situationsFallbackFile(dir?: string): never;
+  policyActionsFile(dir?: string): never;
+  personaFiles(): never;
+}
+
+const PAGE_USE =
+  'id, name, issue, domainPhrase, subtopics, modules, camps (key, prefix, label, shortLabel, role, description, color, glyph, cssVar, nodePrefix, variants with id, label and description), ' +
+  'campKeys, campByKey, campByPrefix, campOfNodeId, isNodeId, nodeIdPattern, campKeyList';
+
+function noPackLayout(member: string): ActionableError {
+  return new ActionableError({
+    goal: 'Read a pack path from a topic context',
+    problem: `"${member}" was read on a page's topic context, which is built from the server's public topic form and has no pack layout`,
+    location: 'lib/topic/pageContext.ts',
+    nextSteps: [
+      `Check ctx.hasPackLayout before reading "${member}"; only the server, the desktop app and the default topic's whole-manifest context have it.`,
+      `A page may use: ${PAGE_USE}.`,
+    ],
+    code: PAGE_CONTEXT_NO_PACK_LAYOUT,
+  });
+}
+
+/** Define `names` on `target` as non-enumerable members that throw: a getter for a value, a function for a method. */
+function defineThrowing(target: object, getters: readonly string[], methods: readonly string[], prefix = ''): void {
+  for (const n of getters) Object.defineProperty(target, n, { enumerable: false, configurable: false, get: () => { throw noPackLayout(prefix + n); } });
+  for (const n of methods) Object.defineProperty(target, n, { enumerable: false, configurable: false, value: () => { throw noPackLayout(`${prefix}${n}()`); } });
+}
+
+function pageVariant(v: PublicTopic['camps'][number]['variants'][number]): PageCampVariant {
+  const out = { id: v.id, label: v.label, description: v.description };
+  defineThrowing(out, ['persona'], [], 'camp variant ');
+  return Object.freeze(out) as PageCampVariant;
+}
+
+function pageCamp(c: PublicCamp): PageCampInfo {
+  const out = {
+    key: c.key, prefix: c.prefix, label: c.label, shortLabel: c.shortLabel ?? capitalise(c.prefix),
+    role: c.role, description: c.description, color: c.color, glyph: c.glyph,
+    variants: Object.freeze(c.variants.map(pageVariant)),
+    cssVar: `--color-${c.prefix}`, nodePrefix: `${c.prefix}-`,
+  };
+  defineThrowing(out, ['taxonomyFile', 'persona', 'fileStem'], [], 'camp ');
+  return Object.freeze(out) as unknown as PageCampInfo;
+}
+
+/**
+ * Build a page's context from a topic id and the public form. The form is parsed with the STRICT schema (an unknown key or a bad
+ * value throws; the parse error is the schema's), and the id with `assertTopicId`. Pure.
+ */
+export function createPageTopicContext(topicId: string, publicTopic: unknown): PageTopicContext {
+  const id = assertTopicId(topicId) as TopicId;
+  const form = deepFreeze(PublicTopicSchema.parse(publicTopic));
+  const camps = Object.freeze(form.camps.map(pageCamp));
+  const byKey = new Map(camps.map((c) => [c.key, c]));
+  const byPrefix = new Map(camps.map((c) => [c.prefix, c]));
+  const nodeIdPattern = new RegExp(`^(${camps.map((c) => c.prefix).join('|')})-(${BDI_CATEGORIES.join('|')})-[0-9]{3}$`);
+  const situationId = /^sit-[0-9]{3}$/;
+  const nodeParts = new RegExp(`^([a-z]+)-(${BDI_CATEGORIES.join('|')})-[0-9]{3}$`);
+
+  const ctx = {
+    id,
+    hasPackLayout: false as const,
+    name: form.name,
+    issue: form.issue,
+    domainPhrase: form.domainPhrase,
+    subtopics: form.subtopics,
+    camps,
+    campKeys: Object.freeze(camps.map((c) => c.key)),
+    nodeIdPattern,
+    modules: Object.freeze({ policyActions: form.modules.policyActions, empiricalFactCheck: form.modules.empiricalFactCheck }),
+    campByKey: (key: string) => byKey.get(key),
+    campByPrefix: (prefix: string) => byPrefix.get(prefix),
+    campOfNodeId(nodeId: string): PageCampInfo | 'situations' | undefined {
+      if (situationId.test(nodeId)) return 'situations';
+      const m = nodeParts.exec(nodeId);
+      return m ? byPrefix.get(m[1]) : undefined;
+    },
+    isNodeId: (nodeId: string) => nodeIdPattern.test(nodeId) || situationId.test(nodeId),
+    campKeyList: (separator = '|') => camps.map((c) => c.key).join(separator),
+  };
+  defineThrowing(ctx, ['manifest', 'packRoot', 'taxonomyDir'], ['resolve', 'taxonomyFile', 'situationsFile', 'situationsFallbackFile', 'policyActionsFile', 'personaFiles']);
+  return Object.freeze(ctx) as unknown as PageTopicContext;
+}
+
+/** The public form of a context's topic: what `GET /api/topic` answers. Works on either kind of context, so the server and a test share it. */
+export function toPublicTopic(ctx: TopicContext): PublicTopic {
+  return PublicTopicSchema.parse({
+    name: ctx.name,
+    issue: ctx.issue,
+    domainPhrase: ctx.domainPhrase,
+    subtopics: [...ctx.subtopics],
+    modules: { policyActions: ctx.modules.policyActions, empiricalFactCheck: ctx.modules.empiricalFactCheck },
+    camps: ctx.camps.map((c) => ({
+      key: c.key, prefix: c.prefix, label: c.label, shortLabel: c.shortLabel, role: c.role, description: c.description, color: c.color,
+      glyph: typeof c.glyph === 'string' ? c.glyph : { paths: [...c.glyph.paths] },
+      variants: c.variants.map((v) => ({ id: v.id, label: v.label, description: v.description })),
+    })),
+  });
+}
+

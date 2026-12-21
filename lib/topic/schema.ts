@@ -50,8 +50,10 @@ export const RESERVED_PREFIXES: readonly string[] = ['sit', 'pol', 'ent', 'org',
 export const TOOL_TAB_IDS: readonly string[] = ['debate', 'chat', 'opeds', 'inquiry', 'taxonomy', 'conflicts', 'cruxes', 'summaries', 'validation', 'organizations', 'edge_browser', 'policy_dashboard', 'vocabulary', 'lineage'];
 /** Camp keys the platform owns ('situations' is the situations layer's own key in the renderer, 'user' a speaker id) and every tool tab id. */
 export const RESERVED_CAMP_KEYS: readonly string[] = ['situations', 'user', ...TOOL_TAB_IDS];
-const COLOR = /^#[0-9a-fA-F]{6}$/;
-const SVG_PATH_D = /^[MmLlHhVvCcSsQqTtAaZz0-9eE.,+ -]{1,400}$/;
+export const CAMP_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
+const COLOR = CAMP_COLOR_PATTERN;
+export const GLYPH_PATH_PATTERN = /^[MmLlHhVvCcSsQqTtAaZz0-9eE.,+ -]{1,400}$/;
+const SVG_PATH_D = GLYPH_PATH_PATTERN;
 /** A directory inside the pack (the taxonomy directory): 1 to 6 segments, no dot, no separator but '/', no segment starting with '-' (t/2144). */
 export const PACK_DIR = /^([A-Za-z0-9_][A-Za-z0-9_-]{0,59}[/]){0,5}[A-Za-z0-9_][A-Za-z0-9_-]{0,59}$/;
 /** A file inside the pack: a PACK_DIR-style path whose last segment may carry up to three extensions. */
