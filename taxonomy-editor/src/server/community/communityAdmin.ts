@@ -3,6 +3,7 @@
 
 // t/2446: moved verbatim from community.ts (split by concern; community.ts re-exports the public names).
 
+import { normalizeStableId } from '../../../../lib/allowlist/identity.js';
 import { getStorageUserId, getStableId } from '../security/userContext.js';
 import { log } from '../logger.js';
 
@@ -12,7 +13,7 @@ import { log } from '../logger.js';
 /** Get configured admin entries from env var (required — no defaults). Lowercased for matching.
  *  Silent: it runs on every quota check; the unset/bare warnings live in validateAdminEntries() at boot. */
 export function getAdminUsers(): string[] {
-  return (process.env.ADMIN_USERS ?? '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+  return (process.env.ADMIN_USERS ?? '').split(',').map(normalizeStableId).filter(Boolean);
 }
 
 /** An entry is idp-qualified (`github:<id>`, `aad:<tid>-<oid>`) iff it contains ':'. Bare entries never match (C1). */
@@ -25,7 +26,8 @@ function isQualifiedEntry(entry: string): boolean {
  *  upgrade), which derive the stableId from the request headers. */
 export function isAdminStableId(stableId: string | undefined): boolean {
   if (!stableId || !isQualifiedEntry(stableId)) return false; // undefined/unqualified stableId is never admin (C1)
-  const sid = stableId.toLowerCase();
+  const sid = normalizeStableId(stableId);
+  if (sid !== stableId.toLowerCase()) return false;
   return getAdminUsers().some(e => isQualifiedEntry(e) && e === sid);
 }
 
