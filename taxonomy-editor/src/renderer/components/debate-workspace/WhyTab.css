@@ -34,7 +34,8 @@
 
 /* 390: the id column narrows and the label wraps; the reasoning goes full width under its S link. */
 @media (max-width: 480px) {
-  .why-th-id, .why-node-idcell { width: 8.75rem; }
+  .why-th-id, .why-node-idcell { width: 6.5rem; }
+  .why-node-id { font-size: var(--text-2xs); overflow-wrap: anywhere; }
   .why-ref { flex-direction: column; gap: 0; }
   .why-ref-link { min-height: 44px; }
 }
