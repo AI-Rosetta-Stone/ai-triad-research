@@ -89,7 +89,7 @@ describe('GET /api/topic (t/2603)', () => {
   it('the body carries no readers, root, repo, pack path or persona file, even when the manifest has them', () => {
     const raw = JSON.parse(JSON.stringify(BUILTIN_AI_CONTEXT.manifest)) as { topic: Record<string, unknown>; camps: Array<Record<string, unknown>> };
     raw.topic.readers = ['secret@example.com']; raw.topic.repo = 'owner/private'; raw.topic.dataRoot = 'D:/secret-root'; raw.camps[0].readers = ['x'];
-    const projected = JSON.stringify(projectManifest({ ...BUILTIN_AI_CONTEXT, manifest: raw } as unknown as TopicContext));
+    const projected = JSON.stringify(projectManifest({ ...BUILTIN_AI_CONTEXT, manifest: raw, camps: raw.camps } as unknown as TopicContext));
     for (const leak of ['secret@example.com', 'owner/private', 'D:/secret-root', 'readers', 'repo', 'dataRoot', 'taxonomyFile', 'persona', '.soul.json', 'taxonomyDir', 'taxonomy/Origin']) expect(projected, leak).not.toContain(leak);
   });
 });
@@ -98,7 +98,7 @@ describe('the projection pins (Quality p/17#433)', () => {
   const project = (patch: (m: { topic: Record<string, unknown>; camps: Array<Record<string, unknown>> }) => void): { domainPhrase: string; subtopics: unknown[]; camps: Array<{ variants: Array<Record<string, unknown>> }> } => {
     const raw = JSON.parse(JSON.stringify(BUILTIN_AI_CONTEXT.manifest)) as { topic: Record<string, unknown>; camps: Array<Record<string, unknown>> };
     patch(raw);
-    return projectManifest({ ...BUILTIN_AI_CONTEXT, manifest: raw } as unknown as TopicContext) as never;
+    return projectManifest({ ...BUILTIN_AI_CONTEXT, manifest: raw, camps: raw.camps } as unknown as TopicContext) as never;
   };
   it('a variant carries only id, label and description, whatever else the pack puts on it', () => {
     const out = project((m) => { m.camps[0].variants = [{ id: 'v1', label: 'V', description: 'd', personaFile: 'personas/x.soul.json', persona: 'p', secret: 1 }]; });
@@ -107,6 +107,17 @@ describe('the projection pins (Quality p/17#433)', () => {
   it('subtopics keep only strings', () => {
     const out = project((m) => { m.topic.subtopics = ['a', 3, null, { x: 1 }, 'b']; });
     expect(out.subtopics).toEqual(['a', 'b']);
+  });
+  it('a camp glyph is copied whole: a platform name or the paths of a stroke icon (Shared Lib p/76#92)', () => {
+    const out = project((m) => { m.camps[0].glyph = { paths: ['M2 2L22 22', 'M4 4h4'], extra: 'x' }; m.camps[1].glyph = 'shield'; });
+    expect((out.camps[0] as unknown as { glyph: unknown }).glyph).toEqual({ paths: ['M2 2L22 22', 'M4 4h4'] });
+    expect((out.camps[1] as unknown as { glyph: unknown }).glyph).toBe('shield');
+  });
+  it('the camps come from the context, so shortLabel is the RESOLVED one (the manifest has none to copy)', () => {
+    const energy = nonAiTopicContext();
+    const camps = (projectManifest(energy) as { camps: Array<{ key: string; shortLabel: string }> }).camps;
+    expect(camps.map((c) => c.shortLabel)).toEqual(energy.camps.map((c) => c.shortLabel));
+    expect(camps.every((c) => typeof c.shortLabel === 'string' && c.shortLabel.length > 0)).toBe(true);
   });
   it('a missing domain phrase is an empty string, never undefined or the AI phrase', () => {
     const out = project((m) => { m.topic.framing = {}; });

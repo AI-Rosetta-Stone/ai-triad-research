@@ -21,24 +21,31 @@ const pick = (src: Rec, keys: readonly string[]): Rec => {
   return out;
 };
 
-const CAMP_FIELDS = ['key', 'prefix', 'label', 'shortLabel', 'role', 'description', 'color', 'glyph'] as const;
+const CAMP_FIELDS = ['key', 'prefix', 'label', 'shortLabel', 'role', 'description', 'color'] as const;
 const VARIANT_FIELDS = ['id', 'label', 'description'] as const;
 
 /** The public projection of a manifest's camp: display fields and variants only (no taxonomy file, no persona path). */
 function projectCamp(camp: Rec): Rec {
   const variants = Array.isArray(camp.variants) ? (camp.variants as Rec[]).map((v) => pick(v, VARIANT_FIELDS)) : [];
-  return { ...pick(camp, CAMP_FIELDS), variants };
+  return { ...pick(camp, CAMP_FIELDS), glyph: projectGlyph(camp.glyph), variants };
+}
+
+/** A glyph is a platform glyph NAME or the inner paths of a 24x24 stroke icon (`{ paths: string[] }`, Shared Lib p/76#92): both are copied, anything else is dropped. */
+function projectGlyph(glyph: unknown): string | { paths: string[] } | undefined {
+  if (typeof glyph === 'string') return glyph;
+  const paths = (glyph as { paths?: unknown } | null | undefined)?.paths;
+  return Array.isArray(paths) ? { paths: paths.filter((p): p is string => typeof p === 'string') } : undefined;
 }
 
 /** The allow-listed manifest body: the keys of the top level are exactly name, issue, domainPhrase, subtopics, camps, modules. `modules` are the two booleans of the topic context (PA t/2603#7: a page must not guess whether its topic has policy actions). */
 export function projectManifest(topic: TopicContext): Rec {
-  const m = topic.manifest as unknown as { topic: Rec & { framing?: Rec; subtopics?: unknown }; camps: Rec[] };
+  const m = topic.manifest as unknown as { topic: Rec & { framing?: Rec; subtopics?: unknown } };
   return {
     name: str(m.topic.name) ?? '',
     issue: str(m.topic.issue) ?? '',
     domainPhrase: str(m.topic.framing?.domainPhrase) ?? '',
     subtopics: Array.isArray(m.topic.subtopics) ? (m.topic.subtopics as unknown[]).filter((s): s is string => typeof s === 'string') : [],
-    camps: m.camps.map(projectCamp),
+    camps: (topic.camps as unknown as Rec[]).map(projectCamp), // the context's camps: `shortLabel` is RESOLVED (the manifest's, else the capitalised prefix)
     modules: { policyActions: topic.modules.policyActions === true, empiricalFactCheck: topic.modules.empiricalFactCheck === true },
   };
 }
