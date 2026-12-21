@@ -38,6 +38,9 @@ import { getDataRoot } from '../config.js';
 import { readDataFile } from '../storage/readDataFile.js';
 import { greatestHitsPath } from '../../../../lib/debate/corpusCoverage.js';
 import * as fileIO from '../storage/fileIO.js';
+import { topicReaders } from './topicReaders.js';
+import { readSourceEvidenceIndexFor } from '../storage/topicPackFileReaders.js';
+import { createTopicEvidenceIndexCache } from './topicEvidenceIndexCache.js';
 import { requireAdminOrOperator } from './adminGate.js';
 import { validateProposalFile } from './proposalSchema.js';
 import { assertProposalFilename } from './proposalFilename.js';
@@ -203,7 +206,7 @@ export async function loadGreatestHitsNodeIds(): Promise<{ node_ids: string[] } 
   }
 }
 
-export function registerSourcesRoutes(r: Router, _ctx: ServerCtx): void {
+export function registerSourcesRoutes(r: Router, ctx: ServerCtx): void {
   const { get, post, put } = r;
 
   // ── Summaries & Sources ──
@@ -317,8 +320,17 @@ export function registerSourcesRoutes(r: Router, _ctx: ServerCtx): void {
 
   // ── Source evidence ──
 
+  // t/2170 B2 group 3b: the request topic's index. The default topic keeps loadEvidenceIndex() (its own module-local cache); another topic reads its own file through its own backend, cached PER TOPIC.
+  const { isDefault, scopeOf } = topicReaders(ctx);
+  const topicEvidenceIndexes = createTopicEvidenceIndexCache();
   get('/api/source-evidence-index', async (_req, res) => {
-    json(res, await loadEvidenceIndex());
+    try {
+      const topic = await ctx.topic.forRequest();
+      json(res, isDefault(topic) ? await loadEvidenceIndex() : await topicEvidenceIndexes.get(topic.id, async () => readSourceEvidenceIndexFor(await scopeOf(topic))));
+    } catch (err) {
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'server', level: 'error', message: 'Failed to read source evidence index', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+      error(res, 'The source evidence index could not be read', statusForError(err), err);
+    }
   });
 
   get('/api/doc-titles', async (_req, res) => {
