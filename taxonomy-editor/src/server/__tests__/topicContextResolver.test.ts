@@ -37,6 +37,7 @@ function rig(): Rig {
     fallback: BUILTIN_AI_MANIFEST,
     mainRef: 'main',
     warn: (level, message) => warns.push({ level, message }),
+    requestTopicId: () => BUILTIN_AI_MANIFEST.topic.id,
     now: () => clock.t,
     ...extra,
   });
@@ -154,7 +155,7 @@ describe('createTopicContextResolver (t/1969 S1b)', () => {
       registry: createTopicRegistry({ settingText: undefined, derived: () => ({ dataRoot: 'D:/data-a', stateRoot: 'D:/data-a' }), builtinTopicId: BUILTIN_AI_MANIFEST.topic.id, warn: () => undefined }),
       builtinTopicId: BUILTIN_AI_MANIFEST.topic.id,
       getDataRoot: () => 'D:/data-a', readFile: vi.fn(async () => { throw new Error('GitHub 503'); }),
-      fallback: BUILTIN_AI_MANIFEST, mainRef: 'main', warn: (_l, m) => warns.push(m),
+      fallback: BUILTIN_AI_MANIFEST, mainRef: 'main', warn: (_l, m) => warns.push(m), requestTopicId: () => BUILTIN_AI_MANIFEST.topic.id,
     });
     expect((await resolver.current()).campKeys).toHaveLength(3);
     expect(warns).toHaveLength(1);
@@ -180,14 +181,46 @@ function twoTopicRig() {
   const warns: { level: string; message: string }[] = [];
   const clock = { t: 5_000_000 };
   const registry = createTopicRegistry({ settingText: TWO_TOPICS, derived: () => { throw new Error('not derived'); }, builtinTopicId: BUILTIN_AI_MANIFEST.topic.id, warn: () => undefined });
+  // The request's topic, as the app edge supplies it: unset throws like getRequestTopicId does outside a resolved request.
+  const request: { id: string | undefined } = { id: undefined };
   const resolver = createTopicContextResolver({
     registry, builtinTopicId: BUILTIN_AI_MANIFEST.topic.id,
     getDataRoot: () => 'D:/data-a',
     readFile: async (p) => store.get(p) ?? null,
     fallback: BUILTIN_AI_MANIFEST, mainRef: 'main', warn: (level, message) => warns.push({ level, message }), now: () => clock.t,
+    requestTopicId: () => { if (request.id === undefined) throw Object.assign(new Error('no topic in scope'), { code: 'request_topic_unresolved' }); return request.id; },
   });
-  return { store, warns, resolver, clock };
+  return { store, warns, resolver, clock, request };
 }
+
+describe('forRequest (t/2170 step B1)', () => {
+  it('answers the context of the REQUEST topic, and current() stays the default topic whatever the request is', async () => {
+    const r = twoTopicRig(); r.store.set('D:/data-a/topic.json', AI_PACK); r.store.set('D:/topics/energy/topic.json', energyManifest());
+    r.request.id = 'energy-policy';
+    const req = await r.resolver.forRequest();
+    expect(req.packRoot).toBe('D:/topics/energy');
+    expect(req.campKeys).toHaveLength(2);
+    expect((await r.resolver.current()).packRoot).toBe('D:/data-a');
+    r.request.id = 'ai-policy';
+    expect(await r.resolver.forRequest()).toBe(await r.resolver.current()); // the default topic's request is current()'s own object
+  });
+
+  it('with no request topic in scope it rejects and never answers with the default', async () => {
+    const r = twoTopicRig(); r.store.set('D:/data-a/topic.json', AI_PACK);
+    await expect(r.resolver.forRequest()).rejects.toMatchObject({ code: 'request_topic_unresolved' });
+  });
+
+  it('a request topic that cannot be loaded rejects with the 503 and never the built-in context', async () => {
+    const r = twoTopicRig(); r.store.set('D:/data-a/topic.json', AI_PACK); r.store.set('D:/topics/energy/topic.json', '{ not json');
+    r.request.id = 'energy-policy';
+    await expect(r.resolver.forRequest()).rejects.toMatchObject({ code: 'topic_unavailable', httpStatus: 503 });
+  });
+
+  it('a request topic that is not listed rejects with unknown_topic', async () => {
+    const r = twoTopicRig(); r.request.id = 'missing-topic';
+    await expect(r.resolver.forRequest()).rejects.toMatchObject({ code: 'unknown_topic' });
+  });
+});
 
 describe('forTopic (t/2159 F1)', () => {
   it('each listed topic resolves from its OWN root, and the default one is current()', async () => {
