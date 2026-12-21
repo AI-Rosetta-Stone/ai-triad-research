@@ -33,6 +33,7 @@ export const PUBLIC_EXACT_PATHS: ReadonlySet<string> = new Set<string>([
   '/api/diagnostics/sw-state', // t/1128: pre-auth SW-state beacon from the login page
   '/llms.txt',              // t/1143: public llms.txt discovery file
   '/api/config/client',     // t/927: public client config subset (no secrets)
+  '/api/topic',             // t/2603: the request topic's allow-listed manifest (a gated topic never reaches the route for an anonymous caller: B0)
   '/api/user/profile',
   '/api/sync/webhook/github', // GitHub POSTs unauthenticated; handler does its own HMAC verify
   '/api/community/submit',
