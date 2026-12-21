@@ -2,7 +2,8 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import type { ConceptLinkRef, EntityLinkRef } from '@lib/entities/types';
 import type { LogicalForm } from '@lib/entities/logicalForm';
 
@@ -34,6 +35,10 @@ const mockStore = useTaxonomyStore as unknown as ReturnType<typeof vi.fn>;
 // accessors) — our mock is a plain vi.fn() with no selector support, so getState() just
 // returns the same configured state as a plain useTaxonomyStore() call would.
 (mockStore as unknown as { getState: typeof mockStore }).getState = mockStore;
+
+function mockStoreWith(state: ReturnType<typeof makeStore>) {
+  mockStore.mockImplementation((selector?: (s: ReturnType<typeof makeStore>) => unknown) => selector ? selector(state) : state);
+}
 
 const { BdiGroundingPanel } = await import('./BdiGroundingPanel');
 
@@ -89,13 +94,13 @@ describe('BdiGroundingPanel (t/3292)', () => {
   beforeEach(() => { vi.clearAllMocks(); });
 
   it('shows the no-node-selected empty state when selectedNodeId is null', () => {
-    mockStore.mockReturnValue(makeStore());
+    mockStoreWith(makeStore());
     render(<BdiGroundingPanel />);
     expect(screen.getByText(/Select a BDI node/)).toBeInTheDocument();
   });
 
   it('shows the no-node-selected empty state when the node is not found in any POV file', () => {
-    mockStore.mockReturnValue(makeStore({
+    mockStoreWith(makeStore({
       selectedNodeId: 'acc-beliefs-999',
       accelerationist: { nodes: [] },
     }));
@@ -104,7 +109,7 @@ describe('BdiGroundingPanel (t/3292)', () => {
   });
 
   it('renders Concepts and Entities section headers for a node with no refs', () => {
-    mockStore.mockReturnValue(makeStore({
+    mockStoreWith(makeStore({
       selectedNodeId: 'acc-beliefs-001',
       accelerationist: { nodes: [makeNode()] },
     }));
@@ -114,7 +119,7 @@ describe('BdiGroundingPanel (t/3292)', () => {
   });
 
   it('renders DOLCE badges: "universal · kind" for concepts, "particular" for entities', () => {
-    mockStore.mockReturnValue(makeStore({
+    mockStoreWith(makeStore({
       selectedNodeId: 'acc-beliefs-001',
       accelerationist: { nodes: [makeNode()] },
     }));
@@ -124,7 +129,7 @@ describe('BdiGroundingPanel (t/3292)', () => {
   });
 
   it('renders concept rows with surface, method, status, and confidence', () => {
-    mockStore.mockReturnValue(makeStore({
+    mockStoreWith(makeStore({
       selectedNodeId: 'acc-beliefs-001',
       accelerationist: { nodes: [makeNode({ concept_refs: [CONCEPT_LINKED] })] },
     }));
@@ -136,7 +141,7 @@ describe('BdiGroundingPanel (t/3292)', () => {
   });
 
   it('applies --proposed class to proposed concept rows', () => {
-    mockStore.mockReturnValue(makeStore({
+    mockStoreWith(makeStore({
       selectedNodeId: 'acc-beliefs-001',
       accelerationist: { nodes: [makeNode({ concept_refs: [CONCEPT_PROPOSED] })] },
     }));
@@ -148,7 +153,7 @@ describe('BdiGroundingPanel (t/3292)', () => {
   });
 
   it('renders entity rows with surface, ref id, method, status, and confidence', () => {
-    mockStore.mockReturnValue(makeStore({
+    mockStoreWith(makeStore({
       selectedNodeId: 'acc-beliefs-001',
       accelerationist: { nodes: [makeNode({ entity_refs: [ENTITY_LINKED] })] },
     }));
@@ -159,7 +164,7 @@ describe('BdiGroundingPanel (t/3292)', () => {
   });
 
   it('shows the normal "No entity links" empty state when entity_refs is absent', () => {
-    mockStore.mockReturnValue(makeStore({
+    mockStoreWith(makeStore({
       selectedNodeId: 'acc-beliefs-001',
       accelerationist: { nodes: [makeNode({ concept_refs: [CONCEPT_LINKED] })] },
     }));
@@ -168,7 +173,7 @@ describe('BdiGroundingPanel (t/3292)', () => {
   });
 
   it('shows "No concept links" when concept_refs is absent', () => {
-    mockStore.mockReturnValue(makeStore({
+    mockStoreWith(makeStore({
       selectedNodeId: 'acc-beliefs-001',
       accelerationist: { nodes: [makeNode()] },
     }));
@@ -177,7 +182,7 @@ describe('BdiGroundingPanel (t/3292)', () => {
   });
 
   it('calls setToolbarPanel("vocabulary") when a concept row is clicked', () => {
-    mockStore.mockReturnValue(makeStore({
+    mockStoreWith(makeStore({
       selectedNodeId: 'acc-beliefs-001',
       accelerationist: { nodes: [makeNode({ concept_refs: [CONCEPT_LINKED] })] },
     }));
@@ -187,7 +192,7 @@ describe('BdiGroundingPanel (t/3292)', () => {
   });
 
   it('calls setToolbarPanel("entities") when an entity row is clicked', () => {
-    mockStore.mockReturnValue(makeStore({
+    mockStoreWith(makeStore({
       selectedNodeId: 'acc-beliefs-001',
       accelerationist: { nodes: [makeNode({ entity_refs: [ENTITY_LINKED] })] },
     }));
@@ -197,7 +202,7 @@ describe('BdiGroundingPanel (t/3292)', () => {
   });
 
   it('searches safetyist and skeptic files when node is not in accelerationist', () => {
-    mockStore.mockReturnValue(makeStore({
+    mockStoreWith(makeStore({
       selectedNodeId: 'saf-beliefs-001',
       accelerationist: { nodes: [] },
       safetyist: { nodes: [{ id: 'saf-beliefs-001', label: 'Safety node', concept_refs: [CONCEPT_LINKED] }] },
@@ -208,7 +213,7 @@ describe('BdiGroundingPanel (t/3292)', () => {
 
   describe('superseded nodes (t/4358)', () => {
     it('resolves a superseded node by id and shows it, read-only, with the banner', () => {
-      mockStore.mockReturnValue(makeStore({
+      mockStoreWith(makeStore({
         selectedNodeId: 'acc-beliefs-002',
         accelerationist: {
           nodes: [
@@ -224,7 +229,7 @@ describe('BdiGroundingPanel (t/3292)', () => {
     });
 
     it('does not show the banner for a live (non-superseded) node', () => {
-      mockStore.mockReturnValue(makeStore({
+      mockStoreWith(makeStore({
         selectedNodeId: 'acc-beliefs-001',
         accelerationist: { nodes: [makeNode()] },
       }));
@@ -235,7 +240,7 @@ describe('BdiGroundingPanel (t/3292)', () => {
 
   describe('Formalization section (t/3397)', () => {
     it('renders nothing when the node has no logical_form', () => {
-      mockStore.mockReturnValue(makeStore({
+      mockStoreWith(makeStore({
         selectedNodeId: 'acc-beliefs-001',
         accelerationist: { nodes: [makeNode()] },
       }));
@@ -244,7 +249,7 @@ describe('BdiGroundingPanel (t/3292)', () => {
     });
 
     it('renders the collapsed header with an experimental badge when logical_form is present', () => {
-      mockStore.mockReturnValue(makeStore({
+      mockStoreWith(makeStore({
         selectedNodeId: 'acc-beliefs-001',
         accelerationist: { nodes: [makeNode({ logical_form: LOGICAL_FORM })] },
       }));
@@ -256,7 +261,7 @@ describe('BdiGroundingPanel (t/3292)', () => {
     });
 
     it('expands on click and shows predicate/polarity/modality/temporal', () => {
-      mockStore.mockReturnValue(makeStore({
+      mockStoreWith(makeStore({
         selectedNodeId: 'acc-beliefs-001',
         accelerationist: { nodes: [makeNode({ logical_form: LOGICAL_FORM })] },
       }));
@@ -269,7 +274,7 @@ describe('BdiGroundingPanel (t/3292)', () => {
     });
 
     it('shows the weak-axes note INSIDE the expanded section, not only on the header', () => {
-      mockStore.mockReturnValue(makeStore({
+      mockStoreWith(makeStore({
         selectedNodeId: 'acc-beliefs-001',
         accelerationist: { nodes: [makeNode({ logical_form: LOGICAL_FORM })] },
       }));
@@ -281,7 +286,7 @@ describe('BdiGroundingPanel (t/3292)', () => {
     });
 
     it('renders participant rows with role, ref, sort, and match_level', () => {
-      mockStore.mockReturnValue(makeStore({
+      mockStoreWith(makeStore({
         selectedNodeId: 'acc-beliefs-001',
         accelerationist: { nodes: [makeNode({ logical_form: LOGICAL_FORM })] },
       }));
@@ -294,7 +299,7 @@ describe('BdiGroundingPanel (t/3292)', () => {
     });
 
     it('renders about[] refs with the existing proposed-style treatment', () => {
-      mockStore.mockReturnValue(makeStore({
+      mockStoreWith(makeStore({
         selectedNodeId: 'acc-beliefs-001',
         accelerationist: { nodes: [makeNode({ logical_form: LOGICAL_FORM })] },
       }));
@@ -305,7 +310,7 @@ describe('BdiGroundingPanel (t/3292)', () => {
     });
 
     it('renders formalization_confidence with a self-rated caveat', () => {
-      mockStore.mockReturnValue(makeStore({
+      mockStoreWith(makeStore({
         selectedNodeId: 'acc-beliefs-001',
         accelerationist: { nodes: [makeNode({ logical_form: LOGICAL_FORM })] },
       }));
@@ -315,7 +320,7 @@ describe('BdiGroundingPanel (t/3292)', () => {
     });
 
     it('keeps raw JSON hidden until the debug toggle is clicked', () => {
-      mockStore.mockReturnValue(makeStore({
+      mockStoreWith(makeStore({
         selectedNodeId: 'acc-beliefs-001',
         accelerationist: { nodes: [makeNode({ logical_form: LOGICAL_FORM })] },
       }));
@@ -329,7 +334,7 @@ describe('BdiGroundingPanel (t/3292)', () => {
 
   describe('Debate Grounding section (t/3466)', () => {
     it('shows the header, first-person badge, quoted text, and caption when debate_grounding is present', () => {
-      mockStore.mockReturnValue(makeStore({
+      mockStoreWith(makeStore({
         selectedNodeId: 'acc-beliefs-001',
         accelerationist: { nodes: [makeNode({
           graph_attributes: { debate_grounding: 'I believe AI progress should accelerate.' },
@@ -343,7 +348,7 @@ describe('BdiGroundingPanel (t/3292)', () => {
     });
 
     it('shows the plain-language absent state when debate_grounding is missing, with no description fallback', () => {
-      mockStore.mockReturnValue(makeStore({
+      mockStoreWith(makeStore({
         selectedNodeId: 'acc-beliefs-001',
         accelerationist: { nodes: [makeNode({ description: 'Editorial description text.' })] },
       }));
@@ -353,7 +358,7 @@ describe('BdiGroundingPanel (t/3292)', () => {
     });
 
     it('shows the absent state when graph_attributes itself is missing (no crash)', () => {
-      mockStore.mockReturnValue(makeStore({
+      mockStoreWith(makeStore({
         selectedNodeId: 'acc-beliefs-001',
         accelerationist: { nodes: [makeNode()] },
       }));
@@ -362,7 +367,7 @@ describe('BdiGroundingPanel (t/3292)', () => {
     });
 
     it('never renders "backfilled" or other internal pipeline jargon in the absent copy', () => {
-      mockStore.mockReturnValue(makeStore({
+      mockStoreWith(makeStore({
         selectedNodeId: 'acc-beliefs-001',
         accelerationist: { nodes: [makeNode()] },
       }));

@@ -10,6 +10,7 @@ import { mapErrorToUserMessage } from '../../../utils/errorMessages';
 import { api } from '@bridge';
 import { buildNodeCritiqueInputs, conflictMaxClusters, cleanLabelJson, assembleConflictClusters, labelPovClusters, buildNliPairs, misfitsFromNli, orderPovClusters } from './analysisInputs';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
+import { campFile } from '../campFiles'; // t/2674 PR1
 
 // ── Exported types ──
 
@@ -343,7 +344,7 @@ export const createAnalysisSlice: StateCreator<TaxonomyStore, [], [], AnalysisSl
 
   runClusterView: async (pov) => {
     const state = get();
-    const file = state[pov];
+    const file = campFile(state, pov);
     if (!file) return;
 
     set({ clusterLoading: true, clusterError: null });

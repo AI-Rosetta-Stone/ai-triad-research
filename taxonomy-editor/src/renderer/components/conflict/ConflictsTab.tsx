@@ -21,6 +21,7 @@ import { POV_KEYS } from '@lib/debate/types';
 import { api } from '@bridge';
 import type { PromptCatalogEntry } from '../../data/promptCatalog';
 import { PROMPT_CATALOG } from '../../data/promptCatalog';
+import { campFile } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 
 const COLLAPSE_STORAGE_KEY = 'taxonomy-editor-conflict-collapsed';
 const COLLAPSE_VERSION_KEY = 'taxonomy-editor-conflict-collapsed-version';
@@ -161,7 +162,7 @@ export function ConflictsTab() {
     const referencingNodes: { id: string; label: string; pov: string; category?: string }[] = [];
     const storeState = useTaxonomyStore.getState();
     for (const p of POV_KEYS) {
-      const povFile = storeState[p];
+      const povFile = campFile(storeState, p);
       if (!povFile) continue;
       for (const node of povFile.nodes) {
         if (node.graph_attributes?.intellectual_lineage?.some(v => { const s = typeof v === 'string' ? v : (v as { name?: string })?.name; return s?.toLowerCase() === normalizedValue; })) {

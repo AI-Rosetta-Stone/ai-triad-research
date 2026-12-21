@@ -20,7 +20,7 @@ import type {
   GapInjection,
   CrossCuttingProposal,
 } from '../../../types/debate';
-import { POVER_INFO, AI_POVERS } from '../../../types/debate';
+import { POVER_INFO, AI_POVERS, POV_KEYS } from '../../../types/debate';
 import type { PovNode, CrossCuttingNode as SituationNode, GraphAttributes, Category, Pov, Edge } from '../../../types/taxonomy';
 import type { ModeratorState, SelectionResult, ModeratorIntervention, InterventionMetadata, DebatePhase } from '@lib/debate/types';
 import type { PoverResponseMeta, MoveAnnotation } from '@lib/debate/helpers';
@@ -106,6 +106,7 @@ import { seatSouls } from '../shared/seatSouls';
 import { enrichPolicyRefs, serializeNodeSourceMap, formatEdgeContext, formatDebaterEdgeContext, getRelevantTaxonomyContext, getAllKnownNodeIds, getAllPolicyIds, findNodeMetaInStore, getTaxonomyContext } from '../shared/taxonomyContext';
 import { extractClaimsAndUpdateAN, commitAnNodes, detectZeroClaims } from '../shared/argumentNetwork';
 import { debateGenerateText } from '../shared/rateLimitRetry'; // t/916: short-429 retry
+import { campFile } from '../../useTaxonomyStore/campFiles'; // t/2674 PR1
 
 export interface DebateReflectionSlice {
   /** `fullTaxonomySweep` (t/3512) additionally offers the camp's never-engaged nodes — opt-in,
@@ -146,7 +147,7 @@ export function assignProvisionalWeight(povKey: Pov, nodeId: string, category: C
   // Belief stays empty (shown as '?') instead of getting a formula value.
   if (category === 'Beliefs') return;
   const taxStore = useTaxonomyStore.getState();
-  const createdNode = taxStore[povKey]?.nodes.find(n => n.id === nodeId);
+  const createdNode = campFile(taxStore, povKey)?.nodes.find(n => n.id === nodeId);
   if (!createdNode) return;
   const today = new Date().toISOString().slice(0, 10);
   if (category === 'Desires') {
@@ -189,7 +190,7 @@ function buildEnrichedGraphAttributes(currentAttrs: GraphAttributes | undefined,
  * persisted, then save. No-op if the flag is already gone. Shared by both enrichment paths.
  */
 async function clearPhraseRegenPending(povKey: Pov, nodeId: string): Promise<void> {
-  const finalNode = useTaxonomyStore.getState()[povKey]?.nodes.find(n => n.id === nodeId);
+  const finalNode = campFile(useTaxonomyStore.getState(), povKey)?.nodes.find(n => n.id === nodeId);
   if (finalNode?.graph_attributes?._phrase_regen_pending) {
     const finalAttrs = { ...finalNode.graph_attributes };
     delete finalAttrs._phrase_regen_pending;
@@ -249,7 +250,7 @@ async function recordEditApplied(pover: string, editIndex: number, edit: Reflect
 
 /** A node's live `pov_tags` from the taxonomy store. */
 function liveNodeTags(pov: string, nodeId: string): string[] | undefined {
-  const file = useTaxonomyStore.getState()[pov as Pov] as { nodes?: { id: string; pov_tags?: string[] }[] } | undefined;
+  const file = campFile(useTaxonomyStore.getState(), pov) as { nodes?: { id: string; pov_tags?: string[] }[] } | undefined;
   return file?.nodes?.find(n => n.id === nodeId)?.pov_tags;
 }
 
@@ -393,8 +394,8 @@ type AddNodeResult = { ok: true; nodeId: string } | { ok: false; error: string }
 /** t/1564 backstop: every id in the three POV files, snapshotted before a node is created, to detect a colliding new id. */
 function snapshotPovNodeIds(): Set<string> {
   const ids = new Set<string>();
-  for (const p of ['accelerationist', 'safetyist', 'skeptic'] as const) {
-    for (const n of (useTaxonomyStore.getState()[p]?.nodes ?? []) as { id: string }[]) ids.add(n.id);
+  for (const p of POV_KEYS) {
+    for (const n of (campFile(useTaxonomyStore.getState(), p)?.nodes ?? []) as { id: string }[]) ids.add(n.id);
   }
   return ids;
 }
@@ -402,7 +403,7 @@ function snapshotPovNodeIds(): Set<string> {
 /** createPovNode, retried once after a loadAll when the POV file isn't resident. Returns the new id, or an empty value. */
 async function createPovNodeWithRetry(taxStore: TaxStore, povKey: Pov, category: Category): Promise<string> {
   let newId = taxStore.createPovNode(povKey, category);
-  if (!newId && !useTaxonomyStore.getState()[povKey]) {
+  if (!newId && !campFile(useTaxonomyStore.getState(), povKey)) {
     await taxStore.loadAll(true);
     newId = taxStore.createPovNode(povKey, category);
   }
@@ -432,7 +433,7 @@ async function createReflectionAddNode(
   const newId = await createPovNodeWithRetry(taxStore, povKey, edit.category);
   if (!newId) {
     const duration = Math.round(performance.now() - startTime);
-    getGlobalRecorder()?.record({ type: 'state.error', component: 'reflection-edit', level: 'error', message: 'applyReflectionEdit.result', data: { ok: false, error: 'createPovNode returned empty', pover, editIndex, pov_loaded: !!useTaxonomyStore.getState()[povKey], duration_ms: duration } });
+    getGlobalRecorder()?.record({ type: 'state.error', component: 'reflection-edit', level: 'error', message: 'applyReflectionEdit.result', data: { ok: false, error: 'createPovNode returned empty', pover, editIndex, pov_loaded: !!campFile(useTaxonomyStore.getState(), povKey), duration_ms: duration } });
     return { ok: false, error: 'Failed to create taxonomy node. Taxonomy data may not be loaded.' };
   }
   if (preExistingIds.has(newId)) return recordCollidingNodeId('reflection-edit', newId, pover);
@@ -557,7 +558,7 @@ async function startReflectionNodeEnrichment(
 ): Promise<void> {
   const { povKey, nodeId, label, description, category, editType, regeneratePhrases } = opts;
   // Set dirty flag before starting enrichment
-  const preNode = useTaxonomyStore.getState()[povKey]?.nodes.find(n => n.id === nodeId);
+  const preNode = campFile(useTaxonomyStore.getState(), povKey)?.nodes.find(n => n.id === nodeId);
   if (preNode) {
     useTaxonomyStore.getState().updatePovNode(povKey, nodeId, {
       graph_attributes: { ...preNode.graph_attributes, _phrase_regen_pending: true },
@@ -582,7 +583,7 @@ async function startReflectionNodeEnrichment(
       const { text } = await debateGenerateText('reflection enrichment', enrichPrompt, enrichModel);
       const enriched = JSON.parse(stripCodeFences(text));
       const currentTaxStore = useTaxonomyStore.getState();
-      const currentNode = currentTaxStore[povKey]?.nodes.find(n => n.id === nodeId);
+      const currentNode = campFile(currentTaxStore, povKey)?.nodes.find(n => n.id === nodeId);
       if (!currentNode) return;
       // Keep dirty flag until embeddings are also done
       currentTaxStore.updatePovNode(povKey, nodeId, { graph_attributes: buildEnrichedGraphAttributes(currentNode.graph_attributes, enriched) });
@@ -1010,7 +1011,7 @@ function buildCampReflectionPrompt(
   // camp (207-361), so it edited nodes the debate never touched.
   const { nodes, unengaged, engagementById } = buildReflectionNodes(
     activeDebate,
-    useTaxonomyStore.getState()[povKey]?.nodes ?? [],
+    campFile(useTaxonomyStore.getState(), povKey)?.nodes ?? [],
     POV_PREFIX_BY_KEY[povKey],
     run.fullTaxonomySweep,
   );
@@ -1376,7 +1377,7 @@ export const createDebateReflectionSlice: StateCreator<DebateStore, [], [], Deba
 
   retryEnrichment: async (nodeId: string, pov: 'accelerationist' | 'safetyist' | 'skeptic') => {
     const taxStore = useTaxonomyStore.getState();
-    const node = taxStore[pov]?.nodes.find(n => n.id === nodeId);
+    const node = campFile(taxStore, pov)?.nodes.find(n => n.id === nodeId);
     if (!node) return;
 
     // Ensure dirty flag is set before starting so a crash mid-retry is detectable
@@ -1401,7 +1402,7 @@ export const createDebateReflectionSlice: StateCreator<DebateStore, [], [], Deba
       const enrichModel = getConfiguredModel();
       const { text } = await debateGenerateText('reflection enrichment', enrichPrompt, enrichModel);
       const enriched = JSON.parse(stripCodeFences(text));
-      const currentNode = useTaxonomyStore.getState()[pov]?.nodes.find(n => n.id === nodeId);
+      const currentNode = campFile(useTaxonomyStore.getState(), pov)?.nodes.find(n => n.id === nodeId);
       if (!currentNode) return;
       // Keep dirty flag until embeddings are also done
       useTaxonomyStore.getState().updatePovNode(pov, nodeId, { graph_attributes: buildEnrichedGraphAttributes(currentNode.graph_attributes, enriched) });

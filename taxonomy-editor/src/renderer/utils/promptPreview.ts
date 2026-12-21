@@ -32,6 +32,7 @@ import {
 } from '../prompts/debate';
 import { formatLineageContext } from '@lib/debate/topicCritique';
 import { POVER_INFO } from '../types/debate';
+import { campFile } from '../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 
 function estimateTokens(text: string): number {
   return Math.ceil(text.length / 4);
@@ -43,7 +44,7 @@ function section(name: string, text: string): { name: string; charCount: number;
 
 function getTaxCtx(pov: string): TaxonomyContext {
   const state = useTaxonomyStore.getState();
-  const povFile = state[pov as 'accelerationist' | 'safetyist' | 'skeptic'];
+  const povFile = campFile(state, pov);
   const povNodes: PovNode[] = povFile?.nodes ?? [];
   const situationNodes: SituationNode[] = state.situations?.nodes ?? [];
   const policyRegistry = (state.policyRegistry ?? []).map(p => ({ id: p.id, action: p.action, source_povs: p.source_povs }));

@@ -23,6 +23,7 @@ import { useDialog } from '../shared/useDialog'; // t/4901
 import { PerspectiveChip } from '../debate-workspace/PerspectiveCard';
 import { povToCamp } from '../shared/CampGlyph';
 import './NewChatDialog.css';
+import { campFile } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 
 interface NewChatDialogProps {
   onClose: () => void;
@@ -87,7 +88,7 @@ export function NewChatDialog({ onClose, onCreated, initialMode, initialTopic, i
       .catch((err) => { getGlobalRecorder()?.record({ type: 'system.error', component: 'new-chat-dialog', level: 'warn', message: 'Failed to load available backends', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } }); });
   }, []);
 
-  const povNodes = useTaxonomyStore.getState()[pover]?.nodes ?? [];
+  const povNodes = campFile(useTaxonomyStore.getState(), pover)?.nodes ?? [];
   const tagScope = chatTag ? checkTagScope(povNodes, { tag: chatTag.pov_tag, mode: chatTag.tag_mode }) : null;
   const tagBlocked = !!tagBlockedReason(tagScope, chatTag?.tag_mode);
   const canStart = topic.trim().length > 0 && !tagBlocked;

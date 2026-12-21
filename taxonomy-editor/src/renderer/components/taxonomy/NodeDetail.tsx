@@ -178,7 +178,8 @@ function NodeLastEditedLine({ node }: { node: PovNode }) {
 }
 
 export function NodeDetail({ pov, node, readOnly: readOnlyProp, onPin, onSimilarSearch, onRelated, onOpenSoulDoc, chipDepth = 0, conflict, resolveUrl }: NodeDetailProps) {
-  const { updatePovNode, deletePovNode, movePovNodeCategory, movePovNode, validationErrors, getAllNodeIds, getAllConflictIds, runAttributeFilter, showAttributeInfo, navigateToLineage, setToolbarPanel, selectedEdge, relatedNodeId, loadEdges, edgesFile, setSelectedNodeId, getLabelForId, aggregatedCruxes, showCruxDetail, conflicts, accelerationist, safetyist, skeptic, situations } = useTaxonomyStore();
+  const taxStore = useTaxonomyStore();
+  const { updatePovNode, deletePovNode, movePovNodeCategory, movePovNode, validationErrors, getAllNodeIds, getAllConflictIds, runAttributeFilter, showAttributeInfo, navigateToLineage, setToolbarPanel, selectedEdge, relatedNodeId, loadEdges, edgesFile, setSelectedNodeId, getLabelForId, aggregatedCruxes, showCruxDetail, conflicts, situations } = taxStore;
   const authInfo = useAuthStatus();
   const isAdmin = useIsAdmin();
   // t/1172: a reader who cannot write (anonymous, or a read-only principal) gets the reading view, not Edit, Regenerate and Remove.
@@ -565,7 +566,7 @@ export function NodeDetail({ pov, node, readOnly: readOnlyProp, onPin, onSimilar
           node={node}
           pov={pov}
           authInfo={authInfo}
-          campFilesList={campFiles({ accelerationist, safetyist, skeptic }, topic).map(c => c.file)}
+          campFilesList={campFiles(taxStore, topic).map(c => c.file)}
           situations={situations}
           edgesFile={edgesFile}
           deletePovNode={deletePovNode}

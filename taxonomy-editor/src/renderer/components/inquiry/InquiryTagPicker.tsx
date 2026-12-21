@@ -12,6 +12,7 @@ import { loadPovTagRegistry, type PovName, type TagMode, type TagSelection } fro
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { tagBlockedReason } from '../chat/ChatTagPicker';
 import './InquiryTagPicker.css';
+import { campFile } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 
 const POV_LABELS: Record<PovName, string> = { accelerationist: 'Accelerationist', safetyist: 'Safetyist', skeptic: 'Skeptic' };
 
@@ -35,7 +36,7 @@ export function tagSummaryLabel(sel: TagSelection): string {
 
 /** The scope a selection would have, or null when the camp's nodes aren't loaded (nothing to count). */
 function scopeOf(sel: TagSelection) {
-  const nodes = useTaxonomyStore.getState()[sel.pov]?.nodes ?? [];
+  const nodes = campFile(useTaxonomyStore.getState(), sel.pov)?.nodes ?? [];
   return nodes.length > 0 ? checkTagScope(nodes, { tag: sel.tag, mode: sel.mode }) : null;
 }
 

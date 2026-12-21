@@ -6,12 +6,16 @@ import { nodePovFromId, nodeTypeFromId } from '@lib/debate/nodeIdUtils';
 import { POV_KEYS } from '@lib/debate/types';
 import { useTaxonomyStore, type SearchMode } from '../../hooks/useTaxonomyStore';
 import { allNodesById } from '../../hooks/useTaxonomyStore/superseded';
-import type { TabId, Category, PovNode, SituationNode, ConflictFile } from '../../types/taxonomy';
+import type { TabId, Category, PovTaxonomyFile, PovNode, SituationNode, ConflictFile } from '../../types/taxonomy';
 import { interpretationText } from '../../types/taxonomy';
 import { buildSearchRegex } from '../../utils/searchRegex';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import './SearchPanel.css';
+import { useShallow } from 'zustand/react/shallow';
+import { campFile, campFiles } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
+import { useTopic } from '../../topic/TopicProvider';
+import type { TopicContext } from '@lib/topic/browser';
 
 type SearchPanelMode =
   | 'taxonomy'
@@ -158,6 +162,8 @@ function dedupe(results: TaxResult[]): TaxResult[] {
 type PovFilter = 'all' | 'accelerationist' | 'safetyist' | 'skeptic' | 'situations' | 'conflicts';
 type BdiFilter = 'all' | 'Beliefs' | 'Desires' | 'Intentions';
 type StoreState = ReturnType<typeof useTaxonomyStore.getState>;
+/** Each camp's loaded file, in the topic's camp order (t/2674 PR1). */
+type CampFiles = Array<PovTaxonomyFile | null>;
 
 // ─── Intellectual lineage value collection ──────────────
 function addLineageValues(entries: unknown[], vals: Set<string>): void {
@@ -167,7 +173,7 @@ function addLineageValues(entries: unknown[], vals: Set<string>): void {
 function computeLineageValues(state: StoreState): string[] {
   const vals = new Set<string>();
   for (const pov of POV_KEYS) {
-    const file = state[pov];
+    const file = campFile(state, pov);
     if (file) for (const n of file.nodes) addLineageValues(n.graph_attributes?.intellectual_lineage ?? [], vals);
   }
   if (state.situations) {
@@ -189,13 +195,11 @@ function computeIncludeFlags(
 
 // ─── Gather POV-node taxonomy matches ───────────────────
 function gatherPovResults(
-  files: { accelerationist: StoreState['accelerationist']; safetyist: StoreState['safetyist']; skeptic: StoreState['skeptic'] },
+  files: CampFiles, topic: TopicContext,
   regex: RegExp, searchPov: boolean, povFilter: PovFilter, bdiFilter: BdiFilter,
 ): TaxResult[] {
   const all: TaxResult[] = [];
-  for (const [pov, file] of [
-    ['accelerationist', files.accelerationist], ['safetyist', files.safetyist], ['skeptic', files.skeptic],
-  ] as const) {
+  for (const [pov, file] of topic.camps.map((camp, i) => [camp.key as TabId, files[i]] as const)) {
     if (searchPov && pov !== povFilter) continue;
     if (file) {
       const nodes = bdiFilter === 'all' ? file.nodes : file.nodes.filter(n => n.category === bdiFilter);
@@ -211,13 +215,13 @@ function computeTaxResults(args: {
   findQuery: string; findMode: SearchMode; findCaseSensitive: boolean;
   povFilter: PovFilter; showAllTypes: boolean;
   isPovTab: boolean; isSituationsTab: boolean; isConflictsTab: boolean;
-  accelerationist: StoreState['accelerationist']; safetyist: StoreState['safetyist']; skeptic: StoreState['skeptic'];
+  files: CampFiles; topic: TopicContext;
   situations: StoreState['situations']; conflicts: StoreState['conflicts'];
   bdiFilter: BdiFilter;
 }): TaxResult[] {
   const {
     mode, isSemantic, findQuery, findMode, findCaseSensitive, povFilter, showAllTypes,
-    isPovTab, isSituationsTab, isConflictsTab, accelerationist, safetyist, skeptic, situations, conflicts, bdiFilter,
+    isPovTab, isSituationsTab, isConflictsTab, files, topic, situations, conflicts, bdiFilter,
   } = args;
   if (mode !== 'taxonomy' || isSemantic) return [];
   const regex = buildSearchRegex(findQuery, findMode, findCaseSensitive);
@@ -228,7 +232,7 @@ function computeTaxResults(args: {
     searchPov, povFilter, showAllTypes, isPovTab, isSituationsTab, isConflictsTab,
   );
   if (includePovNodes) {
-    all.push(...gatherPovResults({ accelerationist, safetyist, skeptic }, regex, searchPov, povFilter, bdiFilter));
+    all.push(...gatherPovResults(files, topic, regex, searchPov, povFilter, bdiFilter));
   }
   if (includeSituations) {
     if (situations) for (const node of situations.nodes) all.push(...searchCCNode(node, regex));
@@ -636,7 +640,7 @@ interface SearchPanelProps {
 
 export function SearchPanel({ onAnalyze, onSelectResult }: SearchPanelProps) {
   const {
-    accelerationist, safetyist, skeptic, situations, conflicts,
+    situations, conflicts,
     activeTab,
     getLabelForId,
     findQuery, findMode, findCaseSensitive,
@@ -647,6 +651,8 @@ export function SearchPanel({ onAnalyze, onSelectResult }: SearchPanelProps) {
     clearSimilarSearch, setToolbarPanel,
     pendingSearchRelatedId,
   } = useTaxonomyStore();
+  const topic = useTopic();
+  const campNodeFiles = useTaxonomyStore(useShallow(s => campFiles(s, topic).map(c => c.file))); // each camp's loaded file, in the topic's order
 
   const isOnline = useOnlineStatus();
   const [mode, setMode] = useState<SearchPanelMode>(_lastSearchMode);
@@ -716,18 +722,18 @@ export function SearchPanel({ onAnalyze, onSelectResult }: SearchPanelProps) {
   const allNodeIds = useMemo(() => {
     const ids: string[] = [];
     for (const pov of POV_KEYS) {
-      const file = useTaxonomyStore.getState()[pov];
+      const file = campFile(useTaxonomyStore.getState(), pov);
       if (file) for (const n of file.nodes) ids.push(n.id);
     }
     const sit = useTaxonomyStore.getState().situations;
     if (sit) for (const n of sit.nodes) ids.push(n.id);
     return ids;
-  }, [accelerationist, safetyist, skeptic, situations]);
+  }, [campNodeFiles, situations]);
 
   // ─── Collect unique intellectual lineage values ────────
   const lineageValues = useMemo(
     () => computeLineageValues(useTaxonomyStore.getState()),
-    [accelerationist, safetyist, skeptic, situations],
+    [campNodeFiles, situations],
   );
 
   // ─── Collect unique possible fallacy values ─────────
@@ -745,14 +751,14 @@ export function SearchPanel({ onAnalyze, onSelectResult }: SearchPanelProps) {
       }
     };
     for (const pov of POV_KEYS) {
-      const file = state[pov];
+      const file = campFile(state, pov);
       if (file) for (const n of file.nodes) collectFallacies(n.graph_attributes as unknown as Record<string, unknown>);
     }
     if (state.situations) {
       for (const n of state.situations.nodes) collectFallacies(n.graph_attributes as unknown as Record<string, unknown>);
     }
     return [...vals].sort();
-  }, [accelerationist, safetyist, skeptic, situations]);
+  }, [campNodeFiles, situations]);
 
   // ─── Related mode filtered options ────────────────────
   const relatedFilteredIds = useMemo(() => {
@@ -773,8 +779,8 @@ export function SearchPanel({ onAnalyze, onSelectResult }: SearchPanelProps) {
   // ─── Taxonomy text results ────────────────────────────
   const taxResults = useMemo(() => computeTaxResults({
     mode, isSemantic, findQuery, findMode, findCaseSensitive, povFilter, showAllTypes,
-    isPovTab, isSituationsTab, isConflictsTab, accelerationist, safetyist, skeptic, situations, conflicts, bdiFilter,
-  }), [mode, findQuery, findMode, findCaseSensitive, accelerationist, safetyist, skeptic, situations, conflicts, isSemantic, showAllTypes, isPovTab, isSituationsTab, isConflictsTab, povFilter, bdiFilter]);
+    isPovTab, isSituationsTab, isConflictsTab, files: campNodeFiles, topic, situations, conflicts, bdiFilter,
+  }), [mode, findQuery, findMode, findCaseSensitive, campNodeFiles, topic, situations, conflicts, isSemantic, showAllTypes, isPovTab, isSituationsTab, isConflictsTab, povFilter, bdiFilter]);
 
   // Semantic results mapped + filtered by active tab / POV + BDI filter
   const semResults: TaxResult[] = useMemo(() => {
@@ -854,7 +860,7 @@ export function SearchPanel({ onAnalyze, onSelectResult }: SearchPanelProps) {
     try {
       for (const pov of POV_KEYS) {
         currentPov = pov;
-        const file = state[pov];
+        const file = campFile(state, pov);
         if (file) for (const node of file.nodes) { currentNodeId = node.id; matchAttr(node.graph_attributes as unknown as Record<string, unknown>, node.id, node.label, pov); }
       }
       if (state.situations) {
@@ -870,7 +876,7 @@ export function SearchPanel({ onAnalyze, onSelectResult }: SearchPanelProps) {
       });
     }
     return results;
-  }, [mode, attrValue, accelerationist, safetyist, skeptic, situations]);
+  }, [mode, attrValue, campNodeFiles, situations]);
 
   // ─── Unified flat results list for keyboard nav ───────
   const flatResults: SearchResult[] = useMemo(() => {

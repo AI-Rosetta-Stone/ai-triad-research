@@ -40,6 +40,9 @@ import type { RunOutcome } from '../navigation/runningSignal';
 import { normalizeSession, type NormalizerContext } from '../utils/chatNormalizer';
 import { getNodeLabel } from '../components/debate-workspace/utils';
 import { runChatTitleDraft } from './chatTitleRun'; // t/2491
+import { campFile } from './useTaxonomyStore/campFiles'; // t/2674 PR1
+import { POV_KEYS } from '@lib/debate/types';
+import { nodePovFromId } from '@lib/debate/nodeIdUtils';
 
 function generateId(): string {
   return crypto.randomUUID();
@@ -73,8 +76,7 @@ function resolveChatTemperature(chat: Pick<ChatSession, 'temperature' | 'mode'>)
  *  superseded nodes resolve too; a taxonomy still loading yields no backfill (see chatNormalizer). */
 function buildNormalizerContext(): NormalizerContext {
   const taxState = useTaxonomyStore.getState();
-  const taxonomyLoaded = taxState.accelerationist !== null && taxState.safetyist !== null
-    && taxState.skeptic !== null && taxState.situations !== null;
+  const taxonomyLoaded = POV_KEYS.every(k => campFile(taxState, k) !== null) && taxState.situations !== null;
   return {
     taxonomyLoaded,
     lookupLabel: (nodeId: string) => {
@@ -166,7 +168,7 @@ export function chatTagSelection(chat: Pick<ChatSession, 'pov_tag' | 'tag_mode'>
  *  applied by the chat turn builder (t/3996). */
 function getTaxonomyContext(pov: string, chat: Pick<ChatSession, 'id' | 'pov_tag' | 'tag_mode'>): TaxonomyContext {
   const state = useTaxonomyStore.getState();
-  const povFile = state[pov as 'accelerationist' | 'safetyist' | 'skeptic'];
+  const povFile = campFile(state, pov);
   const povNodes: PovNode[] = povFile?.nodes ?? [];
   const situationNodes: SituationNode[] = state.situations?.nodes ?? [];
   const tagSelection = chatTagSelection(chat);
@@ -241,7 +243,7 @@ function stripThinkingBlocks(text: string): string {
  *  registry it can cite (t/490). A chat prompt built before these have loaded drops ids it could have cited. */
 function taxonomyPartsLoaded(): boolean {
   const state = useTaxonomyStore.getState();
-  return state.accelerationist !== null && state.safetyist !== null && state.skeptic !== null
+  return POV_KEYS.every(k => campFile(state, k) !== null)
     && state.situations !== null && state.policyRegistry !== null;
 }
 
@@ -404,9 +406,8 @@ function readReply(stripped: string): { path: ChatParsePath; object: Record<stri
  *  whether that part has loaded, or null for an id whose prefix is not one of the known kinds. */
 function holderLoaded(id: string): boolean | null {
   const state = useTaxonomyStore.getState();
-  if (id.startsWith('acc-')) return state.accelerationist !== null;
-  if (id.startsWith('saf-')) return state.safetyist !== null;
-  if (id.startsWith('skp-')) return state.skeptic !== null;
+  const holder = nodePovFromId(id);
+  if (holder !== null && (POV_KEYS as readonly string[]).includes(holder)) return campFile(state, holder) !== null;
   if (id.startsWith('sit-') || id.startsWith('cc-')) return state.situations !== null;
   if (id.startsWith('pol-')) return state.policyRegistry !== null;
   return null;

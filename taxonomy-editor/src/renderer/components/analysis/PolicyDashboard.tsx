@@ -12,6 +12,9 @@ import { StakeholderSection } from '../organizations/StakeholderSection';
 import { useEdgeWording } from '../shared/edgeWording';
 import { PolicyAlignmentSection, buildSharedPolicies, POLICY_ALIGNMENT_SECTION_ID } from './PolicyAlignmentSection';
 import './PolicyDashboard.css';
+import { useShallow } from 'zustand/react/shallow';
+import { campFile, campFiles } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
+import { useTopic } from '../../topic/TopicProvider';
 
 const POV_COLORS: Record<string, string> = {
   accelerationist: 'var(--color-acc)',
@@ -31,7 +34,7 @@ function buildNodeToPolicies(): Map<string, string[]> {
   const nodeToPolicies = new Map<string, string[]>();
 
   for (const povKey of [...POV_KEYS, 'situations'] as const) {
-    const file = povKey === 'situations' ? state.situations : state[povKey];
+    const file = povKey === 'situations' ? state.situations : campFile(state, povKey);
     if (!file?.nodes) continue;
     for (const node of file.nodes) {
       const ga = (node as { graph_attributes?: { policy_actions?: { policy_id?: string }[] } }).graph_attributes;
@@ -92,7 +95,9 @@ interface PolicyDashboardProps {
 
 export function PolicyDashboard({ section }: PolicyDashboardProps = {}) {
   const edgeWords = useEdgeWording();
-  const { policyRegistry, edgesFile, setToolbarPanel, accelerationist, safetyist, skeptic, situations } = useTaxonomyStore();
+  const { policyRegistry, edgesFile, setToolbarPanel, situations } = useTaxonomyStore();
+  const topic = useTopic();
+  const campNodeFiles = useTaxonomyStore(useShallow(s => campFiles(s, topic).map(c => c.file))); // stable file references in topic order
   const alignmentHeadingRef = useRef<HTMLHeadingElement>(null);
   const [selectedPolicyId, setSelectedPolicyId] = useState<string | null>(null);
   const [policySourceIndex, setPolicySourceIndex] = useState<PolicySourceIndex | null>(null);
@@ -152,8 +157,8 @@ export function PolicyDashboard({ section }: PolicyDashboardProps = {}) {
 
   // The one usage map for the Alignment section, built from the same store data this dashboard reads.
   const sharedPolicies = useMemo(
-    () => buildSharedPolicies({ accelerationist, safetyist, skeptic, situations }, policyRegistry),
-    [accelerationist, safetyist, skeptic, situations, policyRegistry],
+    () => buildSharedPolicies({ ...Object.fromEntries(topic.camps.map((c, i) => [c.key, campNodeFiles[i]])), situations }, policyRegistry),
+    [campNodeFiles, topic, situations, policyRegistry],
   );
 
   const hasRegistry = !!policyRegistry && policyRegistry.length > 0;

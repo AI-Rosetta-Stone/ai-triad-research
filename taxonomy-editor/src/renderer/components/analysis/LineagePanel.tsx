@@ -11,6 +11,9 @@ import {
 import { getAllLineages, getLineageInfo, lookupLineage } from '../../data/lineageLookup';
 import { SearchWithHistory } from '../shared/SearchWithHistory';
 import './LineagePanel.css';
+import { useShallow } from 'zustand/react/shallow';
+import { campFiles } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
+import { useTopic } from '../../topic/TopicProvider';
 
 interface LineagePanelProps {
   onSelectValue?: (value: string) => void;
@@ -32,7 +35,9 @@ function addLineageKeys(
 }
 
 export function LineagePanel({ onSelectValue }: LineagePanelProps) {
-  const { pendingLineageValue, accelerationist, safetyist, skeptic, situations } = useTaxonomyStore();
+  const { pendingLineageValue, situations } = useTaxonomyStore();
+  const topic = useTopic();
+  const campNodeFiles = useTaxonomyStore(useShallow(s => campFiles(s, topic).map(c => c.file))); // stable file references in topic order
   const [query, setQuery] = useState('');
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [collapsedL1, setCollapsedL1] = useState<Set<string>>(new Set(CATEGORY_ORDER));
@@ -44,12 +49,12 @@ export function LineagePanel({ onSelectValue }: LineagePanelProps) {
   // Merge catalog keys with actual taxonomy lineage values
   const allKeys = useMemo(() => {
     const keys = new Set(Object.keys(getAllLineages()));
-    for (const pov of [accelerationist, safetyist, skeptic] as const) {
+    for (const pov of campNodeFiles) {
       if (pov) addLineageKeys(pov.nodes, keys);
     }
     if (situations) addLineageKeys(situations.nodes, keys);
     return [...keys].sort();
-  }, [accelerationist, safetyist, skeptic, situations]);
+  }, [campNodeFiles, situations]);
 
   const findKey = useCallback((value: string): string | undefined => {
     const lower = value.toLowerCase();

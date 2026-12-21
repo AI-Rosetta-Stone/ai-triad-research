@@ -11,6 +11,10 @@ import { ApiKeyDialog } from '../settings/ApiKeyDialog';
 import { ApiKeyErrorMessage } from '../settings/ApiKeyErrorMessage';
 import './SearchBar.css';
 import { PovShortLegend } from '../shared/PovShortLegend';
+import { useShallow } from 'zustand/react/shallow';
+import { campFiles } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
+import { useTopic } from '../../topic/TopicProvider';
+import type { TopicContext } from '@lib/topic/browser';
 
 interface SearchResult {
   id: string;
@@ -161,9 +165,8 @@ interface TextResultsArgs {
   findQuery: string;
   findMode: SearchMode;
   findCaseSensitive: boolean;
-  accelerationist: PovTaxonomyFile | null;
-  safetyist: PovTaxonomyFile | null;
-  skeptic: PovTaxonomyFile | null;
+  campNodeFiles: Array<PovTaxonomyFile | null>; // each camp's file, in the topic's camp order
+  topic: TopicContext;
   situations: SituationsFile | null;
   conflicts: ConflictFile[];
   povScopes: Set<TabId>;
@@ -173,7 +176,7 @@ interface TextResultsArgs {
 function computeTextResults(args: TextResultsArgs): SearchResult[] {
   const {
     findQuery, findMode, findCaseSensitive,
-    accelerationist, safetyist, skeptic, situations, conflicts,
+    campNodeFiles, topic, situations, conflicts,
     povScopes, aspectScopes,
   } = args;
   const regex = buildSearchRegex(findQuery, findMode, findCaseSensitive);
@@ -181,11 +184,7 @@ function computeTextResults(args: TextResultsArgs): SearchResult[] {
 
   const all: SearchResult[] = [
     ...collectPovResults(
-      [
-        ['accelerationist', accelerationist],
-        ['safetyist', safetyist],
-        ['skeptic', skeptic],
-      ] as const,
+      topic.camps.map((camp, i) => [camp.key as TabId, campNodeFiles[i]] as const),
       regex, povScopes, aspectScopes,
     ),
     ...collectSituationResults(situations, regex, povScopes, aspectScopes),
@@ -426,7 +425,7 @@ export function SearchBar() {
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const {
-    accelerationist, safetyist, skeptic, situations, conflicts,
+    situations, conflicts,
     navigateToNode,
     findQuery, findMode, findCaseSensitive,
     setFindQuery, setFindMode,
@@ -434,6 +433,8 @@ export function SearchBar() {
     semanticResults, embeddingLoading, embeddingError,
     getLabelForId,
   } = useTaxonomyStore();
+  const topic = useTopic();
+  const campNodeFiles = useTaxonomyStore(useShallow(s => campFiles(s, topic).map(c => c.file))); // each camp's loaded file, in the topic's order
 
   const isSemantic = findMode === 'semantic';
 
@@ -502,10 +503,10 @@ export function SearchBar() {
     if (isSemantic) return [];
     return computeTextResults({
       findQuery, findMode, findCaseSensitive,
-      accelerationist, safetyist, skeptic, situations, conflicts,
+      campNodeFiles, topic, situations, conflicts,
       povScopes, aspectScopes,
     });
-  }, [findQuery, findMode, findCaseSensitive, accelerationist, safetyist, skeptic, situations, conflicts, povScopes, aspectScopes, isSemantic]);
+  }, [findQuery, findMode, findCaseSensitive, campNodeFiles, topic, situations, conflicts, povScopes, aspectScopes, isSemantic]);
 
   // Semantic results mapped to SearchResult shape for display
   const semResults: SearchResult[] = useMemo(() => {

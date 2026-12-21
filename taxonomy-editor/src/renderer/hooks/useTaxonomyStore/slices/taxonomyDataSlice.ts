@@ -420,7 +420,7 @@ type SaveState = TaxonomyDataSlice;
 function validatePovKey(
   key: string, state: SaveState, errors: ValidationErrors, orphanedTagNodeIds: string[],
 ): void {
-  const file = state[key as typeof POV_KEYS[number]];
+  const file = campFile(state, key);
   if (!file) return;
   const result = povTaxonomyFileSchema.safeParse(file);
   if (!result.success) Object.assign(errors, extractPovErrors(result.error, file.nodes));
@@ -466,9 +466,10 @@ function validateDirtyFiles(
 }
 
 function getRequiredTaxonomyFiles(state: SaveState) {
-  const { accelerationist, safetyist, skeptic, situations } = state;
-  if (!accelerationist || !safetyist || !skeptic || !situations) return null;
-  return { accelerationist, safetyist, skeptic, situations };
+  const povFiles = POV_KEYS.map(k => campFile(state, k));
+  const { situations } = state;
+  if (povFiles.some(f => !f) || !situations) return null;
+  return { povFiles: povFiles as PovTaxonomyFile[], situations };
 }
 
 function buildIntegrityErrorSummary(integrityErrors: ValidationIssue[]): string {
@@ -492,7 +493,7 @@ function buildIntegrityErrorSummary(integrityErrors: ValidationIssue[]): string 
 }
 
 function appendPovSavePromise(key: string, state: SaveState, promises: Promise<void>[]): void {
-  const file = state[key as typeof POV_KEYS[number]];
+  const file = campFile(state, key);
   if (!file) return;
   const povKey = key as typeof POV_KEYS[number];
   promises.push(reattachStrippedLogicalForms(povKey, file).then((f) => api.saveTaxonomyFile(povKey, f)));
@@ -539,7 +540,7 @@ function buildEmbeddingBatch(
   const nodesToEmbed: { id: string; text: string; pov: string; exclusionText?: string }[] = [];
   for (const key of dirtyKeys) {
     if ((POV_KEYS as readonly string[]).includes(key)) {
-      const file = state[key as typeof POV_KEYS[number]];
+      const file = campFile(state, key);
       if (file) {
         for (const node of file.nodes) {
           nodesToEmbed.push({ id: node.id, text: node.description, pov: key, exclusionText: extractExcludesText(node.description) });
@@ -569,7 +570,7 @@ function findPolicyPinData(id: string, state: SaveState): PinnedData | null {
   if (!policy) return null;
   const referencingNodes: PolicyReferencingNode[] = [];
   for (const pov of POV_KEYS) {
-    const file = state[pov];
+    const file = campFile(state, pov);
     if (!file?.nodes) continue;
     for (const n of file.nodes) {
       const match = n.graph_attributes?.policy_actions?.find(p => p.policy_id === id);
@@ -720,7 +721,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
     // exist, so an edge or reference to one is not dangling and must not be removed.
     const { validNodeIds, sitIds } = collectValidNodeIds(state);
 
-    const povFiles = { accelerationist: state.accelerationist, safetyist: state.safetyist, skeptic: state.skeptic };
+    const povFiles = Object.fromEntries(POV_KEYS.map(k => [k, campFile(state, k)]));
     const dirtyPovs = applyNodeFixes(issues, povFiles, validNodeIds, sitIds);
 
     const hasEdgeIssues = issues.some(i => isEdgeDanglingIssue(i));
@@ -781,7 +782,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
       }
     }
     set((state) => {
-      const file = state[pov];
+      const file = campFile(state, pov);
       if (!file) return state;
       const date = todayISO();
       const source = editSource?.source ?? 'interactive';
@@ -799,13 +800,13 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
       };
       const newDirty = new Set(state.dirty);
       newDirty.add(pov);
-      return { [pov]: newFile, dirty: newDirty, embeddingDirty: true };
+      return { ...campPatch(pov, newFile), dirty: newDirty, embeddingDirty: true };
     });
   },
 
   createPovNode: (pov, category) => {
     const state = get();
-    const file = state[pov];
+    const file = campFile(state, pov);
     if (!file) {
       getGlobalRecorder()?.record({ type: 'state.error', component: 'taxonomy-store', level: 'warn', message: 'createPovNode: POV file not loaded', data: { pov, category } });
       return '';
@@ -833,7 +834,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
     };
     const newDirty = new Set(state.dirty);
     newDirty.add(pov);
-    set({ [pov]: newFile, dirty: newDirty, selectedNodeId: newId, embeddingDirty: true });
+    set({ ...campPatch(pov, newFile), dirty: newDirty, selectedNodeId: newId, embeddingDirty: true });
     trackNodeMutation('create', pov, newId);
     return newId;
   },
@@ -842,7 +843,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
     if (refuseSupersededEdit(get(), nodeId, 'deletePovNode')) return; // t/4355: superseded nodes are read-only
     trackNodeMutation('delete', pov, nodeId);
     set((state) => {
-      const file = state[pov];
+      const file = campFile(state, pov);
       if (!file) return state;
       const newNodes = file.nodes.filter(n => n.id !== nodeId);
       const newFile: PovTaxonomyFile = {
@@ -853,7 +854,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
       const newDirty = new Set(state.dirty);
       newDirty.add(pov);
       return {
-        [pov]: newFile,
+        ...campPatch(pov, newFile),
         dirty: newDirty,
         embeddingDirty: true,
         selectedNodeId: state.selectedNodeId === nodeId ? null : state.selectedNodeId,
@@ -865,7 +866,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
     let resultId: string | null = null;
     if (refuseSupersededEdit(get(), nodeId, 'movePovNodeCategory')) return null; // t/4355: cited ids never rename
     set((state) => {
-      const file = state[pov];
+      const file = campFile(state, pov);
       if (!file) return state;
       const oldNode = file.nodes.find(n => n.id === nodeId);
       if (!oldNode) return state;
@@ -910,7 +911,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
       const newDirty = new Set(state.dirty);
       newDirty.add(pov);
       // t/4355: situations, conflicts, edges and held superseded nodes (renameCascade.ts).
-      return { [pov]: newFile, ...cascadeRename(state, oldId, newId, newDirty), dirty: newDirty, selectedNodeId: newId, embeddingDirty: true };
+      return { ...campPatch(pov, newFile), ...cascadeRename(state, oldId, newId, newDirty), dirty: newDirty, selectedNodeId: newId, embeddingDirty: true };
     });
     return resultId;
   },
@@ -925,8 +926,8 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
     if (refuseSupersededEdit(get(), nodeId, 'movePovNode')) return; // t/4355: cited ids never move
 
     set((state) => {
-      const sourceFile = state[sourcePov];
-      const targetFile = state[targetPov];
+      const sourceFile = campFile(state, sourcePov);
+      const targetFile = campFile(state, targetPov);
       if (!sourceFile || !targetFile) return state;
 
       const oldNode = sourceFile.nodes.find(n => n.id === nodeId);
@@ -966,8 +967,8 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
 
       return {
         lastPovMoveReport,
-        [sourcePov]: { ...sourceFile, last_modified: todayISO(), nodes: newSourceNodes },
-        [targetPov]: { ...targetFile, last_modified: todayISO(), nodes: newTargetNodes },
+        ...campPatch(sourcePov, { ...sourceFile, last_modified: todayISO(), nodes: newSourceNodes }),
+        ...campPatch(targetPov, { ...targetFile, last_modified: todayISO(), nodes: newTargetNodes }),
         ...cascadeRename(state, oldId, newId, newDirty), // t/4355: situations, conflicts, edges, held superseded nodes
         dirty: newDirty,
         selectedNodeId: newId,
@@ -1195,7 +1196,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
     const state = get();
     const ids: string[] = [];
     for (const pov of POV_KEYS) {
-      const file = state[pov];
+      const file = campFile(state, pov);
       if (file) ids.push(...file.nodes.map(n => n.id));
     }
     if (state.situations) {
@@ -1405,7 +1406,7 @@ function remainingPolicyIds(get: SliceGet, files: PovTaxonomyFile[], situationsF
 }
 
 async function failSchemaValidation(set: SliceSet, state: SaveState, errors: ValidationErrors, bdi: SituationBdiRefusal, saveStart: number): Promise<void> {
-  const v = await assessValidationFailure(Object.keys(errors).map(errorKeyNodeId), [state.accelerationist, state.safetyist, state.skeptic, state.situations]);
+  const v = await assessValidationFailure(Object.keys(errors).map(errorKeyNodeId), [...POV_KEYS.map(k => campFile(state, k)), state.situations]);
   getGlobalRecorder()?.record({ type: 'state.error', component: 'taxonomy-store', level: 'error', message: 'save.validation', data: { stage: 'schema', error_count: Object.keys(errors).length, situation_bdi_error_count: Object.keys(bdi.errors).length, errors, ...branchEventData(v), duration_ms: Math.round(performance.now() - saveStart) } });
   set({ validationErrors: errors, staleBranchHint: v.hint, saveError: schemaFailureMessage(v, bdi, Object.keys(errors).length) });
 }
@@ -1414,9 +1415,7 @@ async function failIntegrityValidation(set: SliceSet, state: SaveState, errors: 
   const allFiles = getRequiredTaxonomyFiles(state);
   if (allFiles) {
     const taxData = {
-      accelerationist: { nodes: allFiles.accelerationist.nodes },
-      safetyist: { nodes: allFiles.safetyist.nodes },
-      skeptic: { nodes: allFiles.skeptic.nodes },
+      ...(Object.fromEntries(POV_KEYS.map((k, i) => [k, { nodes: allFiles.povFiles[i].nodes }])) as Record<typeof POV_KEYS[number], { nodes: PovTaxonomyFile['nodes'] }>),
       situations: { nodes: allFiles.situations.nodes },
       edges: state.edgesFile?.edges ?? [],
     };
@@ -1424,7 +1423,7 @@ async function failIntegrityValidation(set: SliceSet, state: SaveState, errors: 
     const integrityErrors = integrity.issues.filter(i => i.severity === 'error');
     if (integrityErrors.length > 0) {
       const errorSummary = buildIntegrityErrorSummary(integrityErrors);
-      const v = await assessValidationFailure(integrityErrors.map(i => i.entityId), [allFiles.accelerationist, allFiles.safetyist, allFiles.skeptic, allFiles.situations]);
+      const v = await assessValidationFailure(integrityErrors.map(i => i.entityId), [...allFiles.povFiles, allFiles.situations]);
       getGlobalRecorder()?.record({ type: 'state.error', component: 'taxonomy-store', level: 'error', message: 'save.validation', data: { stage: 'integrity', error_count: integrityErrors.length, entities: integrityErrors.slice(0, 10).map(i => `${i.code}: ${i.entityId}`), ...branchEventData(v), duration_ms: Math.round(performance.now() - saveStart) } });
       set({ validationErrors: errors, integrityIssues: integrityErrors, staleBranchHint: v.hint,
         saveError: integrityFailureMessage(v, `Integrity check failed (${integrityErrors.length} error${integrityErrors.length > 1 ? 's' : ''}):\n${errorSummary}`) });
@@ -1455,7 +1454,7 @@ async function persistSave(set: SliceSet, get: SliceGet, state: SaveState, dirty
   getGlobalRecorder()?.record({ type: 'state.change', component: 'taxonomy-store', level: 'info', message: 'save.completed', data: { files_written: promises.length, duration_ms: Math.round(performance.now() - saveStart), commitSha: commitResult.commitSha, filesCommitted: commitResult.filesCommitted } });
   api.trackEvent('taxonomy_save', 'taxonomy', { files: promises.length });
   // t/3888: the saved snapshot is now what's on disk, so it becomes the gate's baseline.
-  markFilesAsBaseline([state.accelerationist, state.safetyist, state.skeptic, state.situations]); // t/4325: the saved nodes are the new baseline
+  markFilesAsBaseline([...POV_KEYS.map(k => campFile(state, k)), state.situations]); // t/4325: the saved nodes are the new baseline
   set({ dirty: new Set(), orphanedTagNodeIds, ...baselineAfterSave(dirtyKeys, state), policyRegistry: mergePolicyCounts(get().policyRegistry, policyRecount.updates), policyRecountNotice: policyRecount.notice });
   refreshEmbeddingsAfterSave(set, get, state, dirtyKeys);
 }

@@ -14,6 +14,7 @@ import { mapErrorToUserMessage } from '../../../utils/errorMessages';
 import { POV_KEYS } from '@lib/debate/types';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
+import { campFile } from '../campFiles'; // t/2674 PR1
 
 export type SearchMode = 'raw' | 'wildcard' | 'regex' | 'semantic';
 
@@ -110,7 +111,7 @@ export const createSearchSlice: StateCreator<TaxonomyStore, [], [], SearchSlice>
 
     for (const pov of POV_KEYS) {
       if (hasPovFilter && !povScopes.has(pov)) continue;
-      const file = state[pov];
+      const file = campFile(state, pov);
       if (!file) continue;
       for (const node of file.nodes) {
         if (hasAspectFilter && !aspectScopes.has(node.category)) continue;
@@ -264,7 +265,7 @@ export const createSearchSlice: StateCreator<TaxonomyStore, [], [], SearchSlice>
     };
 
     for (const pov of POV_KEYS) {
-      const file = state[pov];
+      const file = campFile(state, pov);
       if (!file) continue;
       for (const node of file.nodes) {
         matchAttr(node.graph_attributes, node.id, node.label, pov);

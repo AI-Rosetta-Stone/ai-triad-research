@@ -2,7 +2,8 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { screen, fireEvent, within } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let policyRegistry: any;
@@ -10,7 +11,10 @@ let policyRegistry: any;
 let povNodes: any = {};
 const setToolbarPanel = vi.fn();
 vi.mock('../../hooks/useTaxonomyStore', () => {
-  const hook = () => ({ policyRegistry, edgesFile: null, setToolbarPanel, ...povNodes });
+  const hook = (selector?: (state: Record<string, unknown>) => unknown) => {
+    const state = { policyRegistry, edgesFile: null, setToolbarPanel, ...povNodes };
+    return selector ? selector(state) : state;
+  };
   // getState is only reached when edgesFile is set (not in these tests).
   hook.getState = () => ({});
   hook.setState = () => {};

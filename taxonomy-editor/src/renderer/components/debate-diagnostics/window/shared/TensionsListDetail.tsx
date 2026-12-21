@@ -4,30 +4,35 @@
 import { useState, useMemo } from 'react';
 import { useTaxonomyStore } from '../../../../hooks/useTaxonomyStore';
 import { nodeIdColor } from './constants';
+import { useShallow } from 'zustand/react/shallow';
+import { campFiles } from '../../../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
+import { useTopic } from '../../../../topic/TopicProvider';
 
 export function TensionsListDetail({ content }: { content: string }) {
   const [selected, setSelected] = useState<number | null>(null);
   const [rationaleExpanded, setRationaleExpanded] = useState(false);
 
-  const { accelerationist, safetyist, skeptic, edgesFile } = useTaxonomyStore();
+  const { edgesFile } = useTaxonomyStore();
+  const topic = useTopic();
+  const campNodeFiles = useTaxonomyStore(useShallow(s => campFiles(s, topic).map(c => c.file))); // each camp's loaded file, in the topic's order
 
   const nodeLabel = useMemo(() => {
     const map = new Map<string, string>();
-    for (const pov of [accelerationist, safetyist, skeptic]) {
+    for (const pov of campNodeFiles) {
       if (!pov?.nodes) continue;
       for (const n of pov.nodes) map.set(n.id, n.label);
     }
     return map;
-  }, [accelerationist, safetyist, skeptic]);
+  }, [campNodeFiles]);
 
   const nodeWeights = useMemo(() => {
     const map = new Map<string, { confidence?: number; priority?: number; operationality?: number; category?: string }>();
-    for (const pov of [accelerationist, safetyist, skeptic]) {
+    for (const pov of campNodeFiles) {
       if (!pov?.nodes) continue;
       for (const n of pov.nodes) map.set(n.id, { confidence: n.confidence, priority: n.priority, operationality: n.operationality, category: n.category });
     }
     return map;
-  }, [accelerationist, safetyist, skeptic]);
+  }, [campNodeFiles]);
 
   const edgeRationale = useMemo(() => {
     const map = new Map<string, string>();

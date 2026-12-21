@@ -99,6 +99,7 @@ import { enrichPolicyRefs, serializeNodeSourceMap, formatEdgeContext, formatDeba
 import { extractClaimsAndUpdateAN, commitAnNodes, detectZeroClaims } from '../shared/argumentNetwork';
 import { fixOpeningPhaseTransition, ensureEdgesLoaded, persistModeratorStateUpdate, enrichTaxonomyRefScores, buildCaveatsFromValidation, buildCrossRespondEntryMetadata, persistValidationTrail, recordLastEntryDiagnosticsAndDrift, checkNeutralMidpointCheckpoint, handleTurnPipelineError, buildInterventionTrace } from './debatePhaseSlice.helpers';
 import { debateGenerateText } from '../shared/rateLimitRetry'; // t/916: short-429 retry
+import { campFile } from '../../useTaxonomyStore/campFiles'; // t/2674 PR1
 
 export interface DebatePhaseSlice {
   _crossRespondLeased: () => Promise<void>; // the unguarded turn body; call `crossRespond` (runLeaseSlice, t/3917), never this
@@ -517,9 +518,7 @@ function buildPhaseSignalContext(
 }
 
 function sumPovNodeCounts(taxState: ReturnType<typeof useTaxonomyStore.getState>): number {
-  return (taxState.accelerationist?.nodes?.length ?? 0) +
-    (taxState.safetyist?.nodes?.length ?? 0) +
-    (taxState.skeptic?.nodes?.length ?? 0);
+  return POV_KEYS.reduce((sum, k) => sum + (campFile(taxState, k)?.nodes?.length ?? 0), 0);
 }
 
 /** Sum POV taxonomy nodes across camps (floored at 1) for the health-score denominator. */

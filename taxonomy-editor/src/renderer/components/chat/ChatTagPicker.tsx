@@ -7,6 +7,7 @@ import { loadPovTagRegistry, type PovTagRegistry } from '@lib/schema/povTags';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import type { SpeakerId } from '../../types/debate';
 import './ChatTagPicker.css';
+import { campFile } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 
 type ChatPov = Exclude<SpeakerId, 'user'>;
 type TagScope = ReturnType<typeof checkTagScope>;
@@ -45,7 +46,7 @@ export function ChatTagPicker({ pov, seatTag, onChange }: ChatTagPickerProps) {
   const entries = loadPovTagRegistry().povs[pov] ?? [];
   if (entries.length === 0) return null;
 
-  const povNodes = useTaxonomyStore.getState()[pov]?.nodes ?? [];
+  const povNodes = campFile(useTaxonomyStore.getState(), pov)?.nodes ?? [];
   const scope = seatTag ? checkTagScope(povNodes, { tag: seatTag.pov_tag, mode: seatTag.tag_mode }) : null;
 
   const handleTagChange = (tagId: string) => {

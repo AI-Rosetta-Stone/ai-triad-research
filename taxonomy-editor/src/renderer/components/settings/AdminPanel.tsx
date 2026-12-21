@@ -13,6 +13,7 @@ import { AdminErrorsTab } from './AdminErrorsTab';
 import { UsageBrowserTab } from './UsageBrowserTab';
 import { TOAST_DURATION_SUCCESS, TOAST_DURATION_INFO } from '../../constants';
 import './AdminPanel.css';
+import { campFile } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 
 type AdminTab = 'submissions' | 'enrichment' | 'errors' | 'usages';
 
@@ -69,11 +70,7 @@ function SubmissionRow({ sub, onApprove, onReject }: {
 const POV_KEYS = ['accelerationist', 'safetyist', 'skeptic'] as const;
 
 function EnrichmentRepairSection() {
-  const taxState = useTaxonomyStore(useShallow(s => ({
-    accelerationist: s.accelerationist,
-    safetyist: s.safetyist,
-    skeptic: s.skeptic,
-  })));
+  const taxState = useTaxonomyStore(useShallow(s => Object.fromEntries(POV_KEYS.map(k => [k, campFile(s, k)])) as Record<typeof POV_KEYS[number], ReturnType<typeof campFile>>));
   const { retryEnrichment, enrichmentStatus } = useDebateStore(
     useShallow(s => ({ retryEnrichment: s.retryEnrichment, enrichmentStatus: s.enrichmentStatus })),
   );

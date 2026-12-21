@@ -5,8 +5,9 @@
 // No store access, no I/O: they take the slice of state they need and return plain values. Behaviour is pinned by analysisSlice.characterization.test.ts.
 
 import type { TaxonomyStore } from '../types';
-import type { PovNode, Pov } from '../../../types/taxonomy';
+import type { PovNode, Pov, PovTaxonomyFile } from '../../../types/taxonomy';
 import { POV_META } from '@lib/electron-shared/povMeta';
+import { campFile } from '../campFiles'; // t/2674 PR1
 
 type Edge = NonNullable<TaxonomyStore['edgesFile']>['edges'][number];
 
@@ -47,7 +48,7 @@ function situationsJsonOf(situations: TaxonomyStore['situations'], node: PovNode
 }
 
 /** The node's neighbours, plus its siblings (same parent) when it has a parent. */
-function povJsonOf(povFile: TaxonomyStore[Pov], node: PovNode, neighborIds: Set<string>): string {
+function povJsonOf(povFile: PovTaxonomyFile | null, node: PovNode, neighborIds: Set<string>): string {
   if (!povFile) return '(POV file not loaded)';
   const hierarchyIds = new Set(neighborIds);
   if (node.parent_id) {
@@ -88,7 +89,7 @@ export function buildNodeCritiqueInputs(state: TaxonomyStore, pov: Pov, node: Po
   return {
     edgesJson: edgesJsonOf(relevantEdges),
     situationsJson: situationsJsonOf(state.situations, node),
-    povJson: povJsonOf(state[pov], node, neighborIds),
+    povJson: povJsonOf(campFile(state, pov), node, neighborIds),
     policyRegistryJson: policyRegistryJsonOf(state.policyRegistry, node, relevantEdges),
     nodeJson: JSON.stringify(node, null, 2),
     povName: povLabels[pov] || pov,

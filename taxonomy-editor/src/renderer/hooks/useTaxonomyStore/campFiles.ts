@@ -39,18 +39,18 @@ function missingField(key: string): ActionableError {
 }
 
 /** The taxonomy file of one camp, or null when it is not loaded yet. Throws for a key the state has no field for. */
-export function campFile(state: CampFileState, key: string): PovTaxonomyFile | null {
+export function campFile(state: object, key: string): PovTaxonomyFile | null {
   if (!hasCampField(key)) throw missingField(key);
-  return state[key];
+  return (state as CampFileState)[key]; // t/2674 PR1: takes any store state (the camp fields are storage, not part of the store's type contract, so readers need no cast)
 }
 
 /** Every camp's file in the topic's camp order (a not-yet-loaded camp is null). Throws for a camp the state has no field for. */
-export function campFiles(state: CampFileState, topic: TopicContext): Array<{ key: string; file: PovTaxonomyFile | null }> {
+export function campFiles(state: object, topic: TopicContext): Array<{ key: string; file: PovTaxonomyFile | null }> {
   return topic.camps.map(camp => ({ key: camp.key, file: campFile(state, camp.key) }));
 }
 
 /** A partial state patch `{ [key]: file }` for one camp, for the setters that take a keyed object (splitForState). Throws for a key the state has no field for. */
-export function campPatch(key: string, file: PovTaxonomyFile): Partial<CampFileState> {
+export function campPatch(key: string, file: PovTaxonomyFile | null): Partial<CampFileState> {
   if (!hasCampField(key)) throw missingField(key);
   return { [key]: file };
 }

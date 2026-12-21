@@ -38,6 +38,8 @@ import { bandColor, DIVERGENCE_BANDS } from '../../lib/bandColor';
 import { Term } from '../shared/Term';
 import { AiGeneratedNote } from '../shared/AiGeneratedNote';
 import './SituationDetail.css';
+import { campFiles } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
+import { useTopic } from '../../topic/TopicProvider';
 
 interface SituationDetailProps {
   node: SituationNode;
@@ -622,7 +624,9 @@ function SitPovTab({
 }
 
 export function SituationDetail({ node, readOnly: readOnlyProp, onPin, onRelated, onDebate, chipDepth = 0 }: SituationDetailProps) {
-  const { updateSituationNode, deleteSituationNode, validationErrors, getAllNodeIds, getAllConflictIds, runAttributeFilter, showAttributeInfo, getLabelForId, edgesFile, accelerationist, safetyist, skeptic, situations } = useTaxonomyStore();
+  const taxStore = useTaxonomyStore();
+  const { updateSituationNode, deleteSituationNode, validationErrors, getAllNodeIds, getAllConflictIds, runAttributeFilter, showAttributeInfo, getLabelForId, edgesFile, situations } = taxStore;
+  const topic = useTopic();
   const authInfo = useAuthStatus();
   // t/1172: a reader who cannot write (anonymous, or a read-only principal) gets the reading view.
   const readOnly = useReadOnlyUnlessCanWrite(readOnlyProp);
@@ -810,7 +814,7 @@ export function SituationDetail({ node, readOnly: readOnlyProp, onPin, onRelated
       {showDelete && !readOnly && (() => {
         // t/3852: exhaustive, not sampled — computed fresh at dialog-open time so a stale
         // closure can't under-report after the user has been editing edges/situations.
-        const danglingCounts = countDanglingReferences(node.id, [accelerationist, safetyist, skeptic], situations, edgesFile);
+        const danglingCounts = countDanglingReferences(node.id, campFiles(taxStore, topic).map(c => c.file), situations, edgesFile);
         return (
         <DeleteConfirmDialog
           itemLabel={node.label}
