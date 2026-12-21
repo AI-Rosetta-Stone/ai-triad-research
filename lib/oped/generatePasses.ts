@@ -304,14 +304,16 @@ async function judgeCoherenceFlags(
   return normalizeJudgeResult(judgeResult);
 }
 
-function flaggedCoherenceMeta(ctx: VoicePassContext, body: string, flags: CoherenceJudgeCheck[]): CoherenceMeta {
+/** Flagged-judge base meta WITHOUT `rewritten`: each caller adds `rewritten` in the exact
+ *  key order the pre-refactor literals had it (Quality p/122#12) — a spread base would
+ *  otherwise pin `rewritten` before `body_length_after` and change the persisted JSON bytes. */
+function flaggedCoherenceMeta(ctx: VoicePassContext, body: string, flags: CoherenceJudgeCheck[]): Omit<CoherenceMeta, 'rewritten'> {
   return {
     any_flagged: true,
     checks_fired: flags.map(f => f.check_id),
     flags: flags.map(f => ({ check_id: f.check_id, span_a: f.span_a, span_b: f.span_b, why: f.why })),
     judge_model: ctx.request.params.model,
     body_length_before: body.length,
-    rewritten: false,
   };
 }
 
@@ -352,6 +354,7 @@ async function applyCoherenceRewrite(
       body,
       meta: {
         ...flaggedCoherenceMeta(ctx, body, flags),
+        rewritten: false,
         reverted_reason: 'rewrite-returned-empty',
       },
     };
@@ -380,6 +383,7 @@ async function applyCoherenceRewrite(
       meta: {
         ...flaggedCoherenceMeta(ctx, body, flags),
         body_length_after: candidate.length,
+        rewritten: false,
         checks_still_flagged_after: stillFlagged.map(c => c.check_id),
         reverted_reason: `rewrite-did-not-resolve: ${stillFlagged.map(c => c.check_id).join(', ')}`,
       },
@@ -470,7 +474,7 @@ function makeEditAttempter(
 }
 
 async function chooseRetryBody(
-  attempt: EditAttempter,
+  attemptEdit: EditAttempter,
   body: string,
   firstCandidate: string,
   beforeFk: number,
@@ -479,7 +483,7 @@ async function chooseRetryBody(
   const firstChecks = measureReadability(firstCandidate);
   if (firstChecks.fkGrade > beforeFk) {
     try {
-      const retryCandidate = await attempt(0.2);
+      const retryCandidate = await attemptEdit(0.2);
       if (retryCandidate !== null) {
         const retryTells = findIntroducedTells(body, retryCandidate);
         const retryChecks = measureReadability(retryCandidate);
@@ -504,14 +508,19 @@ export async function runReadabilityPass(
   const beforeChecks = measureReadability(body);
   if (!needsEdit(beforeChecks, targets)) return { body };
   const origWordCount = (body.match(/\b\S+\b/g) ?? []).length;
-  const attempt = makeEditAttempter(ctx, beforeChecks, targets, style, origWordCount, body);
+  const attemptEdit = makeEditAttempter(ctx, beforeChecks, targets, style, origWordCount, body);
+  // The edited body lives in a holder object so the catch path sees exactly what the
+  // pre-refactor outer `finalBody` held at throw time: the edit is committed to the holder
+  // before the still-misses-target WARN is recorded, so a recorder that throws there leaves
+  // the edited body on the completed member (Shared Lib review 6441835765).
+  const edited: { finalBody: string } = { finalBody: body };
   try {
-    return await applyEditOutcome(ctx, attempt, body, beforeChecks, targets);
+    return await applyEditOutcome(ctx, attemptEdit, body, edited, beforeChecks, targets);
   } catch (err) {
-    // Non-fatal fallback — degrade to original body (mirrors the reflection pass)
+    // Non-fatal fallback — degrade to the body the holder reached (mirrors the reflection pass)
     recordPassWarn(ctx, `Op-ed edit pass failed for pov=${ctx.pov} set=${ctx.request.set_id}: ${String(err)} — using original body`);
     return {
-      body,
+      body: edited.finalBody,
       meta: revertedReadabilityMeta(beforeChecks, `error: ${String(err).slice(0, 120)}`),
     };
   }
@@ -521,12 +530,13 @@ export async function runReadabilityPass(
  *  paragraph-split backstop → miss-target WARN. */
 async function applyEditOutcome(
   ctx: VoicePassContext,
-  attempt: EditAttempter,
+  attemptEdit: EditAttempter,
   body: string,
+  edited: { finalBody: string },
   beforeChecks: ReadabilityChecks,
   targets: ReadabilityTargets,
 ): Promise<ReadabilityPassResult> {
-  const firstCandidate = await attempt(0.3);
+  const firstCandidate = await attemptEdit(0.3);
   if (firstCandidate === null) {
     // Collapsed — fallback to original
     recordPassWarn(ctx, `Op-ed edit pass discarded (word-count collapse) for pov=${ctx.pov} set=${ctx.request.set_id} — using original body`);
@@ -539,21 +549,21 @@ async function applyEditOutcome(
     return { body, meta: revertedReadabilityMeta(beforeChecks, `introduced-banned-tells: ${introducedTells.join(', ')}`) };
   }
   // Retry if first attempt made FK strictly worse — keep the better of the two
-  let finalBody = await chooseRetryBody(attempt, body, firstCandidate, beforeChecks.fkGrade);
-  let afterChecks = measureReadability(finalBody);
+  edited.finalBody = await chooseRetryBody(attemptEdit, body, firstCandidate, beforeChecks.fkGrade);
+  let afterChecks = measureReadability(edited.finalBody);
   let failedChecks = collectReadabilityFailures(afterChecks, targets);
   // Deterministic post-split backstop (t/3710): if the LLM edit pass still leaves an
   // over-long paragraph, split it at sentence boundaries and re-measure.
   if (afterChecks.maxParaWords > targets.maxParaWords) {
-    finalBody = splitLongParagraphs(finalBody, targets.maxParaWords);
-    afterChecks = measureReadability(finalBody);
+    edited.finalBody = splitLongParagraphs(edited.finalBody, targets.maxParaWords);
+    afterChecks = measureReadability(edited.finalBody);
     failedChecks = collectReadabilityFailures(afterChecks, targets);
   }
   if (failedChecks.length > 0) {
     recordPassWarn(ctx, `Op-ed edit pass still misses target for pov=${ctx.pov} set=${ctx.request.set_id}: ${failedChecks.join(', ')} (FK before=${beforeChecks.fkGrade.toFixed(1)} after=${afterChecks.fkGrade.toFixed(1)})`);
   }
   return {
-    body: finalBody,
+    body: edited.finalBody,
     meta: {
       edited: true,
       fk_before: parseFloat(beforeChecks.fkGrade.toFixed(2)),
@@ -679,10 +689,10 @@ export async function runReflectionPass(
   const resolveClaims = makeDocumentClaimResolver(keyClaims);
   const reflPrompt = assembleReflectionPrompt(ctx.deps.promptsDir, finalBody, groundingList, numberedClaimsText(keyClaims));
   const reflMaxTokens = Math.max(4000, allGroundingRefs.length * 150 + 3000);
-  const runOnce = (temperature: number) =>
+  const runReflection = (temperature: number) =>
     runReflectionOnce(ctx, reflPrompt, reflMaxTokens, allGroundingRefs, resolveClaims, temperature);
 
-  const reflClaims = await runReflectionWithRetry(ctx, await runOnce(0.2), keyClaims.length, runOnce);
+  const reflClaims = await runReflectionWithRetry(ctx, await runReflection(0.2), keyClaims.length, runReflection);
   return reflClaims ? { reflClaims } : {};
 }
 
@@ -705,11 +715,11 @@ async function runReflectionWithRetry(
   ctx: VoicePassContext,
   reflClaims: ReflClaim[] | undefined,
   keyClaimsCount: number,
-  runOnce: (temperature: number) => Promise<ReflClaim[] | undefined>,
+  runReflection: (temperature: number) => Promise<ReflClaim[] | undefined>,
 ): Promise<ReflClaim[] | undefined> {
   if (reflClaims || keyClaimsCount === 0) return reflClaims;
   recordPassInfo(ctx, `Op-ed reflection returned no claims despite ${keyClaimsCount} source key_claims (pov=${ctx.pov} set=${ctx.request.set_id}) — retrying once (t/2919)`, { reason: 'reflection-retry', pov: ctx.pov, set_id: ctx.request.set_id, key_claims: keyClaimsCount });
-  const retried = await runOnce(0);
+  const retried = await runReflection(0);
   recordPassInfo(ctx, `Op-ed reflection retry ${retried ? 'succeeded' : 'still empty'} (pov=${ctx.pov} set=${ctx.request.set_id}) (t/2919)`, { reason: 'reflection-retry-outcome', pov: ctx.pov, set_id: ctx.request.set_id, succeeded: !!retried });
   return retried;
 }
