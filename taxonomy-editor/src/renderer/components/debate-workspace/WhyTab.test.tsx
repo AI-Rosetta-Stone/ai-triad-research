@@ -89,8 +89,6 @@ const view = buildSynthesisView({
   debaters: ['accelerationist', 'safetyist', 'skeptic'],
 });
 const mount = (t: TranscriptEntry[] | null = transcript) => { const r = render(<SynthesisPanelView debateId="d1" view={view} transcript={t ?? undefined} />); expandAllSections(); return r; };
-/** t/2599: Beliefs starts open, every other group closed; a group opens by its subheader button. */
-const openGroup = (name: string) => fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${name}`) }));
 const whyTab = () => screen.getByRole('heading', { name: 'Why' });
 /** t/1768: the Report is flat sections now (no tabs): the sections on the page, in order. */
 const tabNames = () => [...document.querySelectorAll('[data-syn-section]')].map(e => e.getAttribute('data-syn-section'));
@@ -143,12 +141,10 @@ describe('the Why tab', () => {
     expect(camps).toEqual(['Accelerationist (2)', 'Safetyist (3)', 'Skeptic (2)']);
     // Accelerationist is first: sit-026 with one reference
     const open = (id: string) => fireEvent.click(screen.getByText(id).closest('button') as HTMLElement);
-    openGroup('Situations');
     open('sit-026');
     expect(screen.getByText('acc on the situation')).toBeTruthy();
     expect(screen.queryByText('saf on the situation')).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: /^Safetyist/ }));
-    openGroup('Situations');
     open('sit-026');
     expect(screen.getByText('saf on the situation')).toBeTruthy();
   });
@@ -156,8 +152,7 @@ describe('the Why tab', () => {
     mount();
     await screen.findByRole('tablist', { name: 'Why by camp' });
     fireEvent.click(screen.getByRole('tab', { name: /^Safetyist/ }));
-    openGroup('Desires');
-    const row = screen.getByText('saf-desires-026').closest('li') as HTMLElement;
+    const row = screen.getByText('saf-desires-026').closest('tbody') as HTMLElement;
     expect(within(row).getByText('Uniform disclosure')).toBeTruthy();
     expect(within(row).queryByText('Well-tested')).toBeNull(); // t/2599: hidden (PI-approved)
     expect(within(row).getByText('2 references')).toBeTruthy();
@@ -175,11 +170,9 @@ describe('the Why tab', () => {
     fireEvent.click(screen.getByRole('tab', { name: /^Skeptic/ }));
     expect(screen.getByText('skp-beliefs-035')).toBeTruthy(); // a cited node: its row is there, with no Cited chip
     expect(screen.queryByText('Cited')).toBeNull();
-    openGroup('Intentions');
-    const untested = screen.getByText('skp-intentions-107').closest('li') as HTMLElement;
+    const untested = screen.getByText('skp-intentions-107').closest('tbody') as HTMLElement;
     expect(within(untested).queryByText(/Contested|Well-tested|Cited/)).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: /^Safetyist/ }));
-    openGroup('Desires');
     expect(screen.queryByText('Well-tested')).toBeNull();
     expect(screen.getByText('unknown node')).toBeTruthy();
     expect(record.mock.calls.some(c => c[0].level === 'warn' && /saf-beliefs-099/.test(c[0].message))).toBe(true);
@@ -193,23 +186,25 @@ describe('the Why tab', () => {
     expect(screen.getByText('acc-beliefs-001').closest('button')).toHaveAttribute('aria-expanded', 'true');
     expect(within(screen.getByRole('region', { name: 'Why' })).queryByRole('button', { name: /^(Expand|Collapse) all/ })).toBeNull();
   });
-  it('t/2599: each camp has Beliefs open and the other groups closed, each subheader a disclosure button with its count', async () => {
+  it('t/2708: each camp is one table with every node row, no group subheaders and no show-all or show-fewer button', async () => {
     mount();
     await screen.findByRole('tablist', { name: 'Why by camp' });
-    const heads = () => within(screen.getByRole('region', { name: 'Why' })).getAllByRole('button', { name: /\(\d+\)$/ }).filter(b => b.classList.contains('why-group-toggle'));
-    expect(heads().map(b => [b.textContent?.replace(/^[▾▸]/, ''), b.getAttribute('aria-expanded')])).toEqual([['Beliefs (1)', 'true'], ['Situations (1)', 'false']]);
-    expect(screen.queryByText('sit-026')).toBeNull(); // closed: no rows
-    openGroup('Situations');
-    expect(screen.getByText('sit-026')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /^Beliefs/ }));
-    expect(screen.queryByText('acc-beliefs-001')).toBeNull();
-    // open state is per camp: Safetyist still has its own defaults
+    const region = screen.getByRole('region', { name: 'Why' });
+    const table = within(region).getByRole('table', { name: /Accelerationist/ });
+    expect(within(table).getAllByRole('columnheader').map(h => h.textContent)).toEqual(['Node', 'Label']);
+    expect(within(table).getByText('acc-beliefs-001')).toBeTruthy();
+    expect(within(table).getByText('sit-026')).toBeTruthy(); // Situations is no longer closed away behind a subheader
+    expect(region.querySelector('.why-group, .why-group-toggle, .why-more')).toBeNull();
+    expect(within(region).queryByRole('button', { name: /Show all|Show fewer|^Beliefs|^Situations/ })).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: /^Safetyist/ }));
-    expect(screen.getByRole('button', { name: /^Beliefs/ })).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('button', { name: /^Situations/ })).toHaveAttribute('aria-expanded', 'false');
-    fireEvent.click(screen.getByRole('tab', { name: /^Accelerationist/ }));
-    expect(screen.getByRole('button', { name: /^Beliefs/ })).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.getByRole('button', { name: /^Situations/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(within(within(region).getByRole('table', { name: /Safetyist/ })).getAllByRole('rowgroup').filter(g => g.tagName === 'TBODY')).toHaveLength(3);
+  });
+  it('t/2708: a camp with more than five nodes in one category shows every row, in the old group order', async () => {
+    const many = Array.from({ length: 7 }, (_, i) => entry(`m${i}`, 'skeptic', [[`skp-beliefs-${String(i + 1).padStart(3, '0')}`, 'r']]));
+    mount([...many, entry('d0', 'skeptic', [['skp-desires-001', 'r']]), entry('i0', 'skeptic', [['skp-intentions-001', 'r']])]);
+    await screen.findByRole('tablist', { name: 'Why by camp' });
+    const ids = [...document.querySelectorAll('.why-table .why-node-id')].map(e => e.textContent);
+    expect(ids).toEqual(['skp-beliefs-001', 'skp-beliefs-002', 'skp-beliefs-003', 'skp-beliefs-004', 'skp-beliefs-005', 'skp-beliefs-006', 'skp-beliefs-007', 'skp-desires-001', 'skp-intentions-001']);
   });
   it('t/2599: the intro says what a Contested badge means and that no badge is not a clean record', async () => {
     mount();
@@ -265,17 +260,14 @@ describe('survivors pinned (t/1683, Quality on #6438)', () => {
   it('the S link reads S5 as visible text, not only in its name (a raw index would read 4)', async () => {
     mount(); await ready();
     fireEvent.click(screen.getByRole('tab', { name: /^Safetyist/ }));
-    openGroup('Desires');
-    const row = screen.getByText('saf-desires-026').closest('li') as HTMLElement;
+    const row = screen.getByText('saf-desires-026').closest('tbody') as HTMLElement;
     fireEvent.click(within(row).getByRole('button', { name: /saf-desires-026/ }));
     expect(within(row).getAllByRole('button', { name: /^Go to statement/ }).map(b => b.textContent)).toEqual(['S2', 'S5']);
   });
   it('open rows are per camp: opening a shared node in one camp leaves it closed in another', async () => {
     mount(); await ready();
-    openGroup('Situations');
     fireEvent.click(screen.getByText('sit-026').closest('button') as HTMLElement); // Accelerationist
     fireEvent.click(screen.getByRole('tab', { name: /^Safetyist/ }));
-    openGroup('Situations');
     expect(screen.getByText('sit-026').closest('button')).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(screen.getByRole('tab', { name: /^Accelerationist/ }));
     expect(screen.getByText('sit-026').closest('button')).toHaveAttribute('aria-expanded', 'true');
@@ -302,8 +294,7 @@ describe('survivors pinned (t/1683, Quality on #6438)', () => {
   it('says 1 reference in the singular, and shows no chip for an untested node', async () => {
     mount(); await ready();
     fireEvent.click(screen.getByRole('tab', { name: /^Skeptic/ }));
-    openGroup('Intentions');
-    const untested = screen.getByText('skp-intentions-107').closest('li') as HTMLElement;
+    const untested = screen.getByText('skp-intentions-107').closest('tbody') as HTMLElement;
     expect(within(untested).getByText('1 reference')).toBeTruthy();
     expect(untested.querySelector('.why-tier')).toBeNull();
   });
@@ -343,7 +334,6 @@ describe('more survivors (t/1683, Quality on #6438)', () => {
     mount(); await ready();
     fireEvent.click(screen.getByText('acc-beliefs-001').closest('button') as HTMLElement); // A
     fireEvent.click(screen.getByRole('tab', { name: /^Safetyist/ }));
-    openGroup('Desires');
     fireEvent.click(screen.getByText('saf-desires-026').closest('button') as HTMLElement); // B
     fireEvent.click(screen.getByRole('tab', { name: /^Accelerationist/ }));
     expect(screen.getByText('acc-beliefs-001').closest('button')).toHaveAttribute('aria-expanded', 'true');

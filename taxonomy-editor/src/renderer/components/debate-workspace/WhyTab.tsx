@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/1683 (docs/ux/debate-why-tab.md): the synthesis 'Why' tab. One sub-tab per camp (the Strongest arguments pattern), each listing the taxonomy nodes the camp's own
-// statements rely on, grouped Beliefs / Desires / Intentions / Situations, a row opening to the camp's per-statement reasoning, each reference an S link that
+// statements rely on in one table (t/2708), a row opening to the camp's per-statement reasoning, each reference an S link that
 // lands on its labelled card.
 
 import { createContext, useCallback, useContext, useId, useRef, useState } from 'react';
@@ -13,7 +13,7 @@ import { CampText } from './campText';
 import { WhyNodePopover } from './WhyNodePopover';
 import { FindContext } from './panelFindContext';
 import { whyCampAt, whyLabelKey, whyRefKey, whyRowsWithMatch } from './whyFind';
-import { CATEGORY_LABEL, UNKNOWN_NODE_LABEL, groupsOf, type CampWhy, type GroundingNode, type GroundingTier, type WhyState } from './whyGrounding';
+import { UNKNOWN_NODE_LABEL, groupsOf, type CampWhy, type GroundingNode, type GroundingTier, type WhyState } from './whyGrounding';
 import './WhyTab.css';
 
 /** The panel provides the Why state to its tab bar and pane. */
@@ -52,74 +52,53 @@ function NodeRow({ node, camp, open, onToggle, debateId, showLabels }: {
   const tier = node.tier ? TIER_LABEL[node.tier] : undefined;
   const n = node.refs.length;
   return (
-    <li className="why-node" data-open={open || undefined}>
-      <div className="why-node-line">
-        <button type="button" className="why-node-toggle" aria-expanded={open} aria-controls={bodyId} onClick={onToggle}>
-          <span className="why-caret" aria-hidden="true">{open ? '▾' : '▸'}</span>
-          <span className="why-node-id">{node.id}</span>
+    <tbody className="why-node" data-open={open || undefined}>
+      <tr className="why-node-line">
+        <td className="why-node-idcell">
+          <button type="button" className="why-node-toggle" aria-expanded={open} aria-controls={bodyId} onClick={onToggle}>
+            <span className="why-caret" aria-hidden="true">{open ? '▾' : '▸'}</span>
+            <span className="why-node-id">{node.id}</span>
+          </button>
+        </td>
+        <td className="why-node-main">
           {showLabels && !node.labelKnown && <span className="why-node-label">{UNKNOWN_NODE_LABEL}</span>}
-        </button>
-        {showLabels && node.labelKnown && <TitleButton node={node}><span className="why-node-label"><Hl k={whyLabelKey(camp.id, node.id)} text={node.label} /></span></TitleButton>}
-        {showLabels && tier && node.tier && <span className={`why-tier why-tier-${TIER_CLASS[node.tier]}`}>{tier}</span>}
-        <span className="why-node-count">{n} {n === 1 ? 'reference' : 'references'}</span>
-      </div>
-      <ul id={bodyId} className="why-refs" hidden={!open} aria-label={`${node.id} in ${camp.label} statements`}>
-        {node.refs.map((r, i) => (
-          <li key={`${r.entryId}-${i}`} className="why-ref">
-            <button type="button" className="glossary-link why-ref-link" aria-label={`Go to statement ${turnLabel(r.index)}`} onClick={() => landOnStatement(debateId, r.entryId)}>{turnLabel(r.index)}</button>
-            <span className="why-ref-text"><Hl k={whyRefKey(camp.id, node.id, i)} text={r.relevance} glossary /></span>
-          </li>
-        ))}
-      </ul>
-    </li>
+          {showLabels && node.labelKnown && <TitleButton node={node}><span className="why-node-label"><Hl k={whyLabelKey(camp.id, node.id)} text={node.label} /></span></TitleButton>}
+          {showLabels && tier && node.tier && <span className={`why-tier why-tier-${TIER_CLASS[node.tier]}`}>{tier}</span>}
+          <span className="why-node-count">{n} {n === 1 ? 'reference' : 'references'}</span>
+        </td>
+      </tr>
+      <tr id={bodyId} className="why-refs-row" hidden={!open}>
+        <td colSpan={2}>
+          <ul className="why-refs" aria-label={`${node.id} in ${camp.label} statements`}>
+            {node.refs.map((r, i) => (
+              <li key={`${r.entryId}-${i}`} className="why-ref">
+                <button type="button" className="glossary-link why-ref-link" aria-label={`Go to statement ${turnLabel(r.index)}`} onClick={() => landOnStatement(debateId, r.entryId)}>{turnLabel(r.index)}</button>
+                <span className="why-ref-text"><Hl k={whyRefKey(camp.id, node.id, i)} text={r.relevance} glossary /></span>
+              </li>
+            ))}
+          </ul>
+        </td>
+      </tr>
+    </tbody>
   );
 }
 
-/** The most nodes a group shows until the reader asks for the rest (§2a; t/2599: 5). */
-export const GROUP_SHOWN = 5;
-/** The group open when a camp is first shown (t/2599); the others start closed. */
-const DEFAULT_OPEN_GROUPS: ReadonlySet<string> = new Set(['beliefs']);
-
-function CampPane({ c, open, onToggle, debateId, showLabels, foundRows, grown, onToggleGroup, openGroups, onToggleOpenGroup }: {
+/** t/2708 (PI): a camp's nodes are one table with every row, no category groups and no cap; the id's prefix says what each node is. Rows keep the order the groups had
+ *  (the groups in their order, each in its own), so nothing reorders. */
+function CampPane({ c, open, onToggle, debateId, showLabels, foundRows }: {
   c: CampWhy; open: ReadonlySet<string>; onToggle: (id: string) => void; debateId: string; showLabels: boolean;
   /** Rows holding a find match: open while the find is active, so each counted match has an element. */
   foundRows: ReadonlySet<string>;
-  /** Groups shown in full (the reader pressed Show all N). */
-  grown: ReadonlySet<string>; onToggleGroup: (category: string) => void;
-  /** t/2599: the subheaders that are open; Beliefs starts open, the others closed. */
-  openGroups: ReadonlySet<string>; onToggleOpenGroup: (category: string) => void;
 }) {
-  const groups = groupsOf(c.nodes);
-  const base = useId();
+  const nodes = groupsOf(c.nodes).flatMap(g => g.nodes);
   return (
     <div className="why-camp">
-      {groups.map(g => {
-        // A find match inside a closed or capped group opens it in full, so a found match is never hidden.
-        const heldOpen = g.nodes.some(n => foundRows.has(n.id));
-        const groupOpen = openGroups.has(g.category) || heldOpen;
-        const capped = g.nodes.length > GROUP_SHOWN;
-        const full = !capped || grown.has(g.category) || heldOpen;
-        const shown = full ? g.nodes : g.nodes.slice(0, GROUP_SHOWN);
-        const bodyId = `${base}-${g.category}`;
-        return (
-          <section key={g.category} className="why-group" aria-label={`${CATEGORY_LABEL[g.category]}: ${c.camp.label}`}>
-            <h4 className="why-group-title">
-              <button type="button" className="why-group-toggle" aria-expanded={groupOpen} aria-controls={bodyId} disabled={heldOpen} onClick={() => onToggleOpenGroup(g.category)}>
-                <span className="why-caret" aria-hidden="true">{groupOpen ? '▾' : '▸'}</span>
-                {CATEGORY_LABEL[g.category]} <span className="why-count">({g.nodes.length})</span>
-              </button>
-            </h4>
-            {groupOpen && (
-              <div id={bodyId}>
-                <ul className="why-nodes">
-                  {shown.map(node => <NodeRow key={node.id} node={node} camp={c.camp} open={open.has(node.id) || foundRows.has(node.id)} onToggle={() => onToggle(node.id)} debateId={debateId} showLabels={showLabels} />)}
-                </ul>
-                {capped && <button type="button" className="btn btn-ghost syn-inline why-more" aria-expanded={full} disabled={heldOpen} onClick={() => onToggleGroup(g.category)}>{full ? 'Show fewer' : `Show all ${g.nodes.length}`}</button>}
-              </div>
-            )}
-          </section>
-        );
-      })}
+      <table className="why-table" aria-label={`Nodes in ${c.camp.label} statements`}>
+        <thead>
+          <tr><th scope="col" className="why-th-id">Node</th><th scope="col">Label</th></tr>
+        </thead>
+        {nodes.map(node => <NodeRow key={node.id} node={node} camp={c.camp} open={open.has(node.id) || foundRows.has(node.id)} onToggle={() => onToggle(node.id)} debateId={debateId} showLabels={showLabels} />)}
+      </table>
     </div>
   );
 }
@@ -159,10 +138,6 @@ export function WhyTab({ id, debateId }: { id: string; debateId: string }) {
   const [picked, setPicked] = useState<string | null>(null);
   // Open rows are kept per camp, so switching sub-tab and back leaves them as they were.
   const [openByCamp, setOpenByCamp] = useState<Record<string, ReadonlySet<string>>>({});
-  // Groups shown in full are kept per camp, like the open rows.
-  const [grownByCamp, setGrownByCamp] = useState<Record<string, ReadonlySet<string>>>({});
-  // Open subheaders per camp (t/2599); a camp not in the map has the default (Beliefs open).
-  const [openGroupsByCamp, setOpenGroupsByCamp] = useState<Record<string, ReadonlySet<string>>>({});
   const find = useContext(FindContext);
   // A match in another camp selects that camp (adjusted while rendering, so the match has an element in the same commit); the reader can still pick another.
   const findKey = find?.query ? `${find.query}|${find.current}|${why.status}` : null;
@@ -179,17 +154,12 @@ export function WhyTab({ id, debateId }: { id: string; debateId: string }) {
     const foundRows = find?.query ? whyRowsWithMatch(why, find.query, selected.camp.id) : new Set<string>();
     const open = openByCamp[selected.camp.id] ?? new Set<string>();
     const setOpen = (next: ReadonlySet<string>) => setOpenByCamp(prev => ({ ...prev, [selected.camp.id]: next }));
-    const grown = grownByCamp[selected.camp.id] ?? new Set<string>();
-    const setGrown = (next: ReadonlySet<string>) => setGrownByCamp(prev => ({ ...prev, [selected.camp.id]: next }));
-    const toggleGroup = (cat: string) => { const next = new Set(grown); if (next.has(cat)) next.delete(cat); else next.add(cat); setGrown(next); };
-    const openGroups = openGroupsByCamp[selected.camp.id] ?? DEFAULT_OPEN_GROUPS;
-    const toggleOpenGroup = (cat: string) => { const next = new Set(openGroups); if (next.has(cat)) next.delete(cat); else next.add(cat); setOpenGroupsByCamp(prev => ({ ...prev, [selected.camp.id]: next })); };
     const toggle = (nid: string) => { const next = new Set(open); if (next.has(nid)) next.delete(nid); else next.add(nid); setOpen(next); };
     return (
       <>
         <CampTabs camps={why.camps} selected={selected.camp.id} baseId={baseId} onSelect={setPicked} />
         <div role="tabpanel" id={`${baseId}-panel`} aria-labelledby={`${baseId}-tab-${selected.camp.id}`}>
-          <CampPane c={selected} open={open} onToggle={toggle} debateId={debateId} showLabels={why.taxonomyLoaded} foundRows={foundRows} grown={grown} onToggleGroup={toggleGroup} openGroups={openGroups} onToggleOpenGroup={toggleOpenGroup} />
+          <CampPane c={selected} open={open} onToggle={toggle} debateId={debateId} showLabels={why.taxonomyLoaded} foundRows={foundRows} />
         </div>
       </>
     );

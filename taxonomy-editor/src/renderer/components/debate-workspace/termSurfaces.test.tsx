@@ -211,7 +211,7 @@ const SURFACES: {
   { name: 'ClaimRow support text', specRow: "A statement's How tab: claims", render: () => <HowClaims support={TEXT} /> },
   {
     name: 'WhyTab reference text', specRow: 'Report > Why (the reference text)', render: () => whyTab('A plain label', TEXT),
-    open: async (user) => { await user.click(screen.getByRole('button', { name: /^Desires/ })); await user.click(screen.getByRole('button', { name: /saf-desires-026/ })); }, // t/2599: Desires starts closed
+    open: async (user) => { await user.click(screen.getByRole('button', { name: /saf-desires-026/ })); }, // t/2708: the rows are in one table
   },
   { name: 'FactCheckChecked claim', specRow: 'Fact checks: the claim', render: () => <FactCheckChecked text={TEXT} /> },
   { name: 'FactCheckPoints points', specRow: 'Fact checks: the verdict text (points)', render: () => <FactCheckPoints points={['We keep the merged design.', 'Because the merger holds.']} limit={null} /> },
@@ -240,7 +240,6 @@ const NOT_MARKED: { name: string; specRow: string; render: () => ReactElement; o
   {
     name: 'WhyTab node label in the toggle button', specRow: 'Any text inside a <button>', selector: '.why-node-title .why-node-label',
     render: () => whyTab('merged design', 'A plain reason.'),
-    open: async (user) => { await user.click(screen.getByRole('button', { name: /^Desires/ })); }, // t/2599: Desires starts closed; the title is a button that opens the card
   },
   {
     name: 'fact-check verdict pill', specRow: 'Chips and verdict pills', selector: '.debate-fact-check-verdict',

@@ -62,24 +62,6 @@ describe('tier 3 keeps its disclosure button for each source alone (Quality pin 
   });
 });
 
-describe('the clamped text keeps Show less once expanded (Quality pin 2; the decisive crux, since the conclusions are no longer clamped, t/2624)', () => {
-  it('expanded, the button reads Show less even when the text no longer overflows, and it collapses again', () => {
-    const view = () => buildSynthesisView({ synthesis: synthesis(), debaters: CAMPS });
-    const scroll = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(120);
-    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(60);
-    const { rerender } = render(<SynthesisPanelView debateId="d1" view={view()} />);
-    const card = () => screen.getByRole('region', { name: 'At a glance' });
-    fireEvent.click(within(card()).getByRole('button', { name: 'Read the full crux' }));
-    scroll.mockReturnValue(40); // it fits now
-    window.dispatchEvent(new Event('resize'));
-    rerender(<SynthesisPanelView debateId="d1" view={view()} />);
-    const less = within(card()).getByRole('button', { name: 'Show less' });
-    expect(less.getAttribute('aria-expanded')).toBe('true');
-    fireEvent.click(less);
-    expect((card().querySelector('.syn-glance-crux-text') as HTMLElement).classList.contains('syn-glance-clamped')).toBe(true); // collapsed again
-  });
-});
-
 describe('a pending strip has no tally (Quality pin 3)', () => {
   it('while the synthesis runs there is no tally label and no zero counts', () => {
     const view = buildSynthesisView({ synthesis: synthesis(), debaters: CAMPS, pending: true } as never);

@@ -7,7 +7,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { GlossaryProvider } from './GlossaryContext';
 import { TermsRowsProvider, TermsAvailabilityReporter, resetTermsCaches } from './TermsRowsContext';
-import { DebateTermsSection } from './DebateTermsSection';
+import { DebateTermsSection, capitalizeFirst } from './DebateTermsSection';
 import { GROUP_HELP, GROUP_LABEL } from './termsSection';
 import { TranscriptOutline } from '../TranscriptOutline';
 import type { DebateGlossaryEntry } from './types';
@@ -49,11 +49,31 @@ describe('DebateTermsSection', () => {
     const section = screen.getByRole('region', { name: /^Terms/ });
     const rows = within(section).getAllByRole('listitem').filter(li => li.className.includes('terms-row') && !li.className.includes('terms-header'));
     expect(rows).toHaveLength(2);
-    expect(within(rows[0]).getByText('alpha')).toBeInTheDocument();
+    expect(within(rows[0]).getByText('Alpha')).toBeInTheDocument();
     expect(within(rows[0]).getByText('3 mentions')).toBeInTheDocument();
     expect(within(rows[0]).getAllByRole('button', { name: 'Go to statement S1' }).length).toBeGreaterThan(0);
     expect(within(rows[1]).getByText('1 mention')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: /Coined terms/ })).toBeInTheDocument();
+  });
+
+  it('t/2709: the first letter of a term is shown as a capital; DeepSeek, AATMF, a digit and an allow-listed coinage are unchanged', async () => {
+    render(view(['the shield', 'DeepSeek', 'AATMF', '3 pillars', 'iOS'].map((t, i) => E(`g-${i}`, t))));
+    await settle();
+    const names = [...document.querySelectorAll('.terms-row:not(.terms-header) .terms-name')].map(el => el.textContent);
+    expect(names).toEqual(expect.arrayContaining(['The shield', 'DeepSeek', 'AATMF', '3 pillars', 'iOS']));
+    expect(names).not.toContain('the shield');
+  });
+  it('t/2709: the filter still matches the stored lower-case term', async () => {
+    render(view([E('g-s', 'the shield'), ...Array.from({ length: 12 }, (_, i) => E(`g-${i}`, `term${i}`))]));
+    await settle();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Filter terms' }), { target: { value: 'shield' } });
+    expect(screen.getByText('The shield')).toBeInTheDocument();
+  });
+  it('capitalizeFirst changes only the first character', () => {
+    expect(capitalizeFirst('the shield')).toBe('The shield');
+    expect(capitalizeFirst('éclair')).toBe('Éclair');
+    expect(capitalizeFirst('pH level')).toBe('pH level');
+    expect(capitalizeFirst('')).toBe('');
   });
 
   it('adds Terms (N) as a view row after Transcript, not as a section of Brief or Transcript (t/1809)', async () => {
@@ -144,9 +164,9 @@ describe('DebateTermsSection', () => {
       render(view(names.map((t, i) => E(`g-${i}`, t))));
       await settle();
       const shownNames = () => [...document.querySelectorAll('.terms-row:not(.terms-header) .terms-name')].map(el => el.textContent);
-      expect(shownNames()).toEqual(['apple', 'banana', 'cherry', 'date', 'fig', 'grape', 'kiwi', 'lime', 'mango', 'pear']);
+      expect(shownNames()).toEqual(['Apple', 'Banana', 'Cherry', 'Date', 'Fig', 'Grape', 'Kiwi', 'Lime', 'Mango', 'Pear']);
       fireEvent.click(screen.getByRole('button', { name: 'Show all 12' }));
-      expect(shownNames().slice(-2)).toEqual(['Quince', 'zebra']);
+      expect(shownNames().slice(-2)).toEqual(['Quince', 'Zebra']);
     });
     it('a group over 10 rows shows ten and Show all', async () => {
       render(view(many));
@@ -208,7 +228,7 @@ describe('registry entities the debate mentions (t/1601)', () => {
     render(viewWith([E('g-a', 'alpha')]));
     await settle();
     expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t look up organizations and people for this debate.');
-    expect(screen.getByText('alpha')).toBeInTheDocument();
+    expect(screen.getByText('Alpha')).toBeInTheDocument();
     bridge.listEntityRegistry.mockResolvedValue(registry);
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await settle(); await settle();
