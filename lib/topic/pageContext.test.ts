@@ -141,3 +141,49 @@ describe('page context has no pack layout', () => {
     expect(p.situationsPrefix).toBe(BUILTIN_AI_CONTEXT.situationsPrefix);
   });
 });
+
+// t/2673 follow-up: the survivors of Quality's mutation run (p/40#269) and the Tech Lead's request (p/35#610).
+describe('public form: pins for the surviving mutants', () => {
+  const withVariant = (c: (typeof form.camps)[number]) => ({ ...c, variants: [{ id: 'v_one', label: 'One', description: 'A variant.' }] });
+  const withGlyphObject = (c: (typeof form.camps)[number]) => ({ ...c, glyph: { paths: ['M0 0 L10 10'] } });
+  const withCamp0 = (c: unknown) => ({ ...form, camps: [c, ...form.camps.slice(1)] });
+
+  it('refuses an unknown key inside a variant', () => {
+    const c = withVariant(form.camps[0]);
+    expect(PublicTopicSchema.safeParse(withCamp0(c)).success).toBe(true);
+    const bad = { ...c, variants: [{ ...c.variants[0], persona: 'x.soul.json' }] };
+    expect(PublicTopicSchema.safeParse(withCamp0(bad)).success).toBe(false);
+  });
+  it('refuses an unknown key inside a glyph object', () => {
+    const c = withGlyphObject(form.camps[0]);
+    expect(PublicTopicSchema.safeParse(withCamp0(c)).success).toBe(true);
+    expect(PublicTopicSchema.safeParse(withCamp0({ ...c, glyph: { ...c.glyph, extra: 1 } })).success).toBe(false);
+  });
+  it('every throwing member is non-enumerable on the context, a camp and a variant, and Object.keys and JSON.stringify do not throw', () => {
+    const f = withCamp0(withVariant(form.camps[0]));
+    const c = createPageTopicContext('ai-policy', f);
+    const enumerable = (o: object, n: string) => Object.getOwnPropertyDescriptor(o, n)?.enumerable;
+    for (const n of ['manifest', 'packRoot', 'taxonomyDir', 'resolve', 'taxonomyFile', 'situationsFile', 'situationsFallbackFile', 'policyActionsFile', 'personaFiles']) {
+      expect(enumerable(c, n)).toBe(false);
+    }
+    for (const n of ['taxonomyFile', 'persona', 'fileStem']) expect(enumerable(c.camps[0], n)).toBe(false);
+    expect(enumerable(c.camps[0].variants[0], 'persona')).toBe(false);
+    expect(() => Object.keys(c)).not.toThrow();
+    expect(() => JSON.stringify(c)).not.toThrow();
+    expect(() => JSON.stringify(c.camps[0].variants)).not.toThrow();
+  });
+  it('modules.policyActions: false survives the round trip, and true too', () => {
+    for (const policyActions of [false, true]) {
+      const f = { ...form, modules: { ...form.modules, policyActions } };
+      const c = createPageTopicContext('ai-policy', f);
+      expect(c.modules.policyActions).toBe(policyActions);
+      expect(toPublicTopic(c).modules.policyActions).toBe(policyActions);
+    }
+  });
+  it('empty subtopics round-trips', () => {
+    const f = { ...form, subtopics: [] };
+    const c = createPageTopicContext('ai-policy', f);
+    expect(c.subtopics).toEqual([]);
+    expect(toPublicTopic(c).subtopics).toEqual([]);
+  });
+});
