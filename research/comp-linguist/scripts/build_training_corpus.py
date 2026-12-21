@@ -505,7 +505,7 @@ def load_golden_set(research_dir: Path) -> list[dict]:
 
 def main():
     parser = argparse.ArgumentParser(description="Build training corpus for contrastive fine-tuning")
-    parser.add_argument("--output", "-o", default=str(resolve_corpus_output("training_corpus.json")),
+    parser.add_argument("--output", "-o", default=None,
                         help="Output path for training corpus JSON")
     parser.add_argument("--skip-passages", action="store_true",
                         help="Skip Phase 1 (passage extraction) for faster iteration")
@@ -517,6 +517,8 @@ def main():
     parser.add_argument("--max-prop-per-pair", type=int, default=2,
                         help="Max edge-propagated targets per source pair")
     args = parser.parse_args()
+    if args.output is None:
+        args.output = str(resolve_corpus_output("training_corpus.json"))
 
     config = load_config()
     data_root = Path(config["data_root"])

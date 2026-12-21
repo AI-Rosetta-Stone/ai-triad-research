@@ -187,7 +187,7 @@ def build_cross_encoder_examples(corpus, node_descriptions, neg_per_pos=3):
 
 def main():
     parser = argparse.ArgumentParser(description="Train cross-encoder reranker for claim matching")
-    parser.add_argument("--corpus", default=str(resolve_corpus_path("training_corpus.json")))
+    parser.add_argument("--corpus", default=None)
     parser.add_argument("--output-dir", default=str(LOCAL_MODEL_ROOT / "cross_encoder"),
                         help="Output directory for the model. The default is gitignored; weights are published "
                              "as a release asset, never committed (t/4154)")
@@ -204,6 +204,8 @@ def main():
     parser.add_argument("--eval-only", action="store_true",
                         help="Just evaluate pretrained cross-encoder, no training")
     args = parser.parse_args()
+    if args.corpus is None:
+        args.corpus = str(resolve_corpus_path("training_corpus.json"))
 
     random.seed(args.seed)
     np.random.seed(args.seed)

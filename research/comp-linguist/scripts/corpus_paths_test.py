@@ -5,6 +5,8 @@ Run: python -m pytest research/comp-linguist/scripts/corpus_paths_test.py
 import os
 import sys
 
+import pytest
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import corpus_paths as cp  # noqa: E402
 
@@ -25,8 +27,12 @@ def test_read_prefers_sources_copy(tmp_path, monkeypatch, capsys):
 
 def test_read_falls_back_to_data_repo_with_warn(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv(cp.SOURCES_ENV, str(tmp_path))
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "training_corpus.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(cp, "DATA_ARTIFACTS_DIR", data)
     got = cp.resolve_corpus_path("training_corpus.json")
-    assert got == cp.DATA_ARTIFACTS_DIR / "training_corpus.json"
+    assert got == data / "training_corpus.json"
     err = capsys.readouterr().err
     assert "WARN" in err and "falling back to the data repo" in err
 
@@ -37,10 +43,20 @@ def test_output_goes_to_sources_when_root_exists(tmp_path, monkeypatch, capsys):
     assert "WARN" not in capsys.readouterr().err
 
 
-def test_output_warns_when_sources_root_missing(tmp_path, monkeypatch, capsys):
+def test_output_refuses_when_sources_root_missing(tmp_path, monkeypatch):
     monkeypatch.setenv(cp.SOURCES_ENV, str(tmp_path / "absent"))
-    assert cp.resolve_corpus_output("training_corpus.json") == cp.DATA_ARTIFACTS_DIR / "training_corpus.json"
-    assert "WARN" in capsys.readouterr().err
+    with pytest.raises(FileNotFoundError, match="Next Steps"):
+        cp.resolve_corpus_output("training_corpus.json")
+
+
+def test_read_missing_in_both_raises_actionable_error(tmp_path, monkeypatch):
+    monkeypatch.setenv(cp.SOURCES_ENV, str(tmp_path))
+    monkeypatch.setattr(cp, "DATA_ARTIFACTS_DIR", tmp_path / "no-data")
+    with pytest.raises(FileNotFoundError) as e:
+        cp.resolve_corpus_path("training_corpus.json")
+    msg = str(e.value)
+    assert all(k in msg for k in ("Goal:", "Problem:", "Location:", "Next Steps:"))
+    assert str(tmp_path / cp.SOURCES_SUBDIR) in msg and str(tmp_path / "no-data") in msg
 
 
 def test_default_root_is_sibling_checkout(monkeypatch):

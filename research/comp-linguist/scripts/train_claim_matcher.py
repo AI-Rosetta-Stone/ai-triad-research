@@ -245,7 +245,7 @@ def train(model: SentenceTransformer, examples: list[InputExample],
 
 def main():
     parser = argparse.ArgumentParser(description="Train claim matcher via contrastive fine-tuning")
-    parser.add_argument("--corpus", default=str(resolve_corpus_path("training_corpus.json")),
+    parser.add_argument("--corpus", default=None,
                         help="Path to training corpus JSON")
     parser.add_argument("--output-dir", default=str(LOCAL_MODEL_ROOT / "claim_matcher"),
                         help="Output directory for the fine-tuned model. The default is gitignored; weights are "
@@ -260,6 +260,8 @@ def main():
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--max-hard-negatives", type=int, default=3)
     args = parser.parse_args()
+    if args.corpus is None:
+        args.corpus = str(resolve_corpus_path("training_corpus.json"))
 
     random.seed(args.seed)
     np.random.seed(args.seed)
