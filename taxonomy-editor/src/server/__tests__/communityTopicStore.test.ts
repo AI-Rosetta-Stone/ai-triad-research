@@ -53,6 +53,18 @@ describe('communityStoreScope', () => {
     expect(await mod.backend.listDirectory(mod.dir)).toEqual([]);
   });
 
+  it.each([
+    ['chats', 'community-published'], ['debates', 'community-published'], ['opeds', 'community-published'], ['inquiries', 'community-published'],
+    ['_submissions', 'community-moderation'], ['_removals', 'community-moderation'], ['_edits', 'community-moderation'],
+  ] as const)('%s lives in kind %s, in its own directory under it, on disk under that kind', async (collection, kind) => {
+    const s = communityStoreScope('energy', collection);
+    expect(s.dir).toBe(`${kind}/energy/${collection}`);
+    expect(s.file('x.json')).toBe(`${kind}/energy/${collection}/x.json`);
+    await s.backend.writeFile(s.file('x.json'), collection);
+    expect(await s.backend.readFile(s.file('x.json'))).toBe(collection);
+    expect(fs.existsSync(path.join(root, 'energy', 'state', 'topic-blobs', kind, 'energy', collection, 'x.json'))).toBe(true);
+  });
+
   it('topics never see each other (an id that is a prefix of another included)', async () => {
     const a = communityStoreScope('energy', 'chats');
     const b = communityStoreScope('energy-policy', 'chats');
