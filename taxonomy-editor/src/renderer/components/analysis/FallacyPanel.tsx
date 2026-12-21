@@ -7,7 +7,7 @@ import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { POV_KEYS } from '@lib/debate/types';
 import { api } from '@bridge';
 import './FallacyPanel.css';
-import { campFile } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
+import { campFile, campKeysOf } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 
 const CATEGORY_LABELS: Record<string, string> = {
   informal: 'Informal',
@@ -42,7 +42,7 @@ function getNodesWithFallacy(fallacyKey: string): { id: string; label: string; p
     }
   };
 
-  for (const pov of POV_KEYS) {
+  for (const pov of campKeysOf(state)) {
     const file = campFile(state, pov);
     if (file) for (const n of file.nodes) check(n.graph_attributes as unknown as Record<string, unknown>, n.id, n.label, pov);
   }
@@ -79,7 +79,7 @@ function getFallacyCounts(): Map<string, number> {
     }
   };
 
-  for (const pov of POV_KEYS) {
+  for (const pov of campKeysOf(state)) {
     const file = campFile(state, pov);
     if (file) for (const n of file.nodes) tally(n.graph_attributes as unknown as Record<string, unknown>);
   }

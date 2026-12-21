@@ -14,7 +14,7 @@ import { useDescriptionMode, resolveDescription, DescriptionToggle } from './Des
 import { Term } from './Term';
 import { AiGeneratedNote } from './AiGeneratedNote';
 import './LineageDetailView.css';
-import { campFile } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
+import { campFile, campKeysOf } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 
 // ── See Also helpers ──
 
@@ -125,7 +125,7 @@ export function LineageDetailView({ value, onSelectValue, onOpenLink }: LineageD
   const normalizedValue = value.toLowerCase();
   const referencingNodes: { id: string; label: string; pov: string; category?: string }[] = [];
   const state = useTaxonomyStore.getState();
-  for (const p of POV_KEYS) {
+  for (const p of campKeysOf(state)) {
     const povFile = campFile(state, p);
     if (!povFile) continue;
     for (const node of povFile.nodes) {

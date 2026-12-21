@@ -23,7 +23,7 @@ import type {
 import type {
   AnNodes, ConcessionUpdate, HarvestCandidates, NodeLabelFn, TaxState, TaxonomyModification, TaxonomyProposal,
 } from './harvestDialogTypes';
-import { campFile } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
+import { campFile, campKeysOf } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 
 export const CONCESSION_THRESHOLD = 3.0;
 const CONCESSION_MIN_DEBATES = 2;
@@ -51,7 +51,7 @@ export function collectAllNodeIds(taxState: TaxState): Set<string> {
 /** Lower-cased labels of every node, for the "already exists" check on proposed concepts. */
 export function collectExistingLabels(taxState: TaxState): Set<string> {
   const labels = new Set<string>();
-  for (const pov of POV_KEYS) {
+  for (const pov of campKeysOf(taxState)) {
     for (const n of campFile(taxState, pov)?.nodes || []) labels.add(n.label.toLowerCase());
   }
   for (const n of taxState.situations?.nodes || []) labels.add(n.label.toLowerCase());
@@ -61,7 +61,7 @@ export function collectExistingLabels(taxState: TaxState): Set<string> {
 // --- Concession candidates ---
 
 function* nodesWithHistory(taxState: TaxState): Generator<{ node: PovNode; history: History }> {
-  for (const pov of POV_KEYS) {
+  for (const pov of campKeysOf(taxState)) {
     const file = campFile(taxState, pov);
     if (!file?.nodes) continue;
     for (const node of file.nodes) {

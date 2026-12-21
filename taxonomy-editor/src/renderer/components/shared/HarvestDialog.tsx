@@ -32,7 +32,7 @@ import {
 import { useHarvestGeneration } from './useHarvestGeneration';
 import { HarvestActions, HarvestFrame, HarvestResult } from './HarvestDialogParts';
 import { CampOptions } from './campOptions';
-import { campFile } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
+import { campFile, campKeysOf } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 
 // --- Pure helpers ---
 
@@ -188,7 +188,7 @@ async function applyConceptItem(
 /** Writes the suggested description onto the first POV node with that id, then asks for a fresh plain description. */
 function applyDescriptionChange(item: TaxonomyModification, debateId: string): void {
   const store = useTaxonomyStore.getState();
-  const pov: Pov | undefined = POV_KEYS.find(p => campFile(store, p)?.nodes?.find(n => n.id === item.nodeId));
+  const pov = campKeysOf(store).find(p => campFile(store, p)?.nodes?.find(n => n.id === item.nodeId)) as Pov | undefined;
   if (!pov) return;
   store.updatePovNode(pov, item.nodeId, { description: item.suggestedChange }, { source: 'debate_reflection', debateId, reason: item.rationale });
   triggerPovNodeRegeneration(pov, item.nodeId, item.suggestedChange, store.updatePovNode);
@@ -638,7 +638,7 @@ export function HarvestDialog({ onClose, fileData }: HarvestDialogProps) {
   // Fill in current steelman text from taxonomy store
   useEffect(() => {
     setSteelmans(prev => prev.map(s => {
-      for (const pov of POV_KEYS) {
+      for (const pov of campKeysOf(taxState)) {
         const node = campFile(taxState, pov)?.nodes?.find(n => n.id === s.targetNodeId);
         if (node) {
           const sv = node.graph_attributes?.steelman_vulnerability;

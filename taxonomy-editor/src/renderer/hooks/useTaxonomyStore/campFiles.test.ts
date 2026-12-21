@@ -10,7 +10,7 @@ import { campFile, campFiles, campPatch, type CampFileState } from './campFiles'
 import type { PovTaxonomyFile } from '../../types/taxonomy';
 
 const f = (pov: string): PovTaxonomyFile => ({ pov, nodes: [] } as unknown as PovTaxonomyFile);
-const state: CampFileState = { accelerationist: f('accelerationist'), safetyist: f('safetyist'), skeptic: null };
+const state: CampFileState = { campKeys: ['accelerationist', 'safetyist', 'skeptic'], accelerationist: f('accelerationist'), safetyist: f('safetyist'), skeptic: null };
 
 describe('campFile and campPatch refuse an unknown camp (t/1970 S2a)', () => {
   it('campFile throws an ActionableError with the no-field code, never null', () => {

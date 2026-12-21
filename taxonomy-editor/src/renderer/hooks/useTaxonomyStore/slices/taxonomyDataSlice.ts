@@ -29,7 +29,7 @@ import { EMPTY_HELD, allNodesById, allPovNodeIds, povOfNode, refuseSupersededEdi
 import { cascadeRename } from './renameCascade';
 import { normalizeLoadedPovFile } from './loadNormalize'; // t/4439
 import { runReloadKeepingEdits, type ReloadReport } from './reloadKeepingEdits'; // t/4439
-import { campFile, campPatch, requireCampFields } from '../campFiles'; // t/1970 S2a: the camp accessors
+import { campFile, campKeysOf, campPatch, requireCampFields } from '../campFiles'; // t/1970 S2a: the camp accessors
 import { documentTopic } from '../../../topic/documentTopic'; // t/1970 S2a: the document's topic, read at call time inside the action
 import { assessValidationFailure, branchEventData, errorKeyNodeId, integrityFailureMessage, markFilesAsBaseline, readBranchContext, schemaFailureMessage, type StaleBranchHint } from './staleBranchHint'; // t/4325
 import { buildPolicyIdBaseline, affectedPolicyIds, runPolicyRecount, mergePolicyCounts, type PolicyRecountNotice } from '../../../utils/policyRecount';
@@ -49,10 +49,10 @@ import {
 } from '../../../utils/idGenerator';
 import { mapErrorToUserMessage } from '../../../utils/errorMessages';
 import { nodeTypeFromId, nodePovFromId } from '@lib/debate/nodeIdUtils';
-import { POV_KEYS } from '@lib/debate/types';
 import { validateTaxonomy } from '@lib/debate/validators';
 import type { ValidationResult, ValidationIssue } from '@lib/debate/validators';
 import { validatePovNodeId } from '@lib/debate/validateNodeId';
+import { ActionableError } from '@lib/debate/errors';
 import type { AggregatedCrux as LibAggregatedCrux, CruxSource } from '@lib/debate/types/synthesis';
 import { api } from '@bridge';
 import { saveFailureRecord, saveErrorText } from './saveFailure';
@@ -81,7 +81,7 @@ import { trackNodeMutation } from '../../../lib/analyticsEmitter';
  * read and the write — whole-file save semantics (last-writer-wins) are otherwise unchanged.
  */
 async function reattachStrippedLogicalForms(
-  pov: typeof POV_KEYS[number],
+  pov: string,
   file: PovTaxonomyFile,
 ): Promise<PovTaxonomyFile> {
   let onDisk: PovTaxonomyFile | null;
@@ -227,9 +227,9 @@ function stripPovTagsForMove(node: PovNode, toId: string, sourcePov: Pov, target
 }
 
 export interface TaxonomyDataSlice {
-  accelerationist: PovTaxonomyFile | null;
-  safetyist: PovTaxonomyFile | null;
-  skeptic: PovTaxonomyFile | null;
+  /** The bound topic's camp keys, set once by the entry point after topic binding (t/2674). */
+  readonly campKeys: readonly string[];
+  setCampKeys: (campKeys: readonly string[]) => void;
   situations: SituationsFile | null;
   /** t/3888: interpretations as last loaded/saved (id → key), so the save gate checks only
    *  situations whose interpretations changed. See utils/situationBdiGate.ts. */
@@ -454,7 +454,7 @@ function validateDirtyFiles(
   const orphanedTagNodeIds: string[] = [];
   let bdi = NO_BDI_REFUSAL;
   for (const key of dirtyKeys) {
-    if ((POV_KEYS as readonly string[]).includes(key)) {
+    if (campKeysOf(state).includes(key)) {
       validatePovKey(key, state, errors, orphanedTagNodeIds);
     } else if (key === 'situations') {
       bdi = validateSituationsKey(state, errors);
@@ -466,7 +466,7 @@ function validateDirtyFiles(
 }
 
 function getRequiredTaxonomyFiles(state: SaveState) {
-  const povFiles = POV_KEYS.map(k => campFile(state, k));
+  const povFiles = campKeysOf(state).map(k => campFile(state, k));
   const { situations } = state;
   if (povFiles.some(f => !f) || !situations) return null;
   return { povFiles: povFiles as PovTaxonomyFile[], situations };
@@ -495,7 +495,7 @@ function buildIntegrityErrorSummary(integrityErrors: ValidationIssue[]): string 
 function appendPovSavePromise(key: string, state: SaveState, promises: Promise<void>[]): void {
   const file = campFile(state, key);
   if (!file) return;
-  const povKey = key as typeof POV_KEYS[number];
+  const povKey = key;
   promises.push(reattachStrippedLogicalForms(povKey, file).then((f) => api.saveTaxonomyFile(povKey, f)));
 }
 
@@ -515,7 +515,7 @@ function appendEdgesSavePromise(state: SaveState, promises: Promise<void>[]): vo
 function buildSavePromises(dirtyKeys: Set<string>, state: SaveState): Promise<void>[] {
   const promises: Promise<void>[] = [];
   for (const key of dirtyKeys) {
-    if ((POV_KEYS as readonly string[]).includes(key)) {
+    if (campKeysOf(state).includes(key)) {
       appendPovSavePromise(key, state, promises);
     } else if (key === 'situations') {
       appendSituationsSavePromise(state, promises);
@@ -539,7 +539,7 @@ function buildEmbeddingBatch(
   };
   const nodesToEmbed: { id: string; text: string; pov: string; exclusionText?: string }[] = [];
   for (const key of dirtyKeys) {
-    if ((POV_KEYS as readonly string[]).includes(key)) {
+    if (campKeysOf(state).includes(key)) {
       const file = campFile(state, key);
       if (file) {
         for (const node of file.nodes) {
@@ -569,12 +569,12 @@ function findPolicyPinData(id: string, state: SaveState): PinnedData | null {
   const policy = state.policyRegistry?.find(p => p.id === id);
   if (!policy) return null;
   const referencingNodes: PolicyReferencingNode[] = [];
-  for (const pov of POV_KEYS) {
+  for (const pov of campKeysOf(state)) {
     const file = campFile(state, pov);
     if (!file?.nodes) continue;
     for (const n of file.nodes) {
       const match = n.graph_attributes?.policy_actions?.find(p => p.policy_id === id);
-      if (match) referencingNodes.push({ id: n.id, label: n.label, pov, action: match.action, framing: match.framing });
+      if (match) referencingNodes.push({ id: n.id, label: n.label, pov: pov as Pov, action: match.action, framing: match.framing });
     }
   }
   return { type: 'policy', policy: structuredClone(policy), referencingNodes: structuredClone(referencingNodes) };
@@ -608,9 +608,33 @@ function situationDescriptionForId(state: TaxonomyDataSlice, id: string): string
 }
 
 export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], TaxonomyDataSlice> = (set, get) => ({
-  accelerationist: null,
-  safetyist: null,
-  skeptic: null,
+  campKeys: [],
+  setCampKeys: (campKeys) => {
+    const expected = documentTopic().campKeys;
+    if (campKeys.length !== expected.length || campKeys.some((key, i) => key !== expected[i])) {
+      throw new ActionableError({
+        goal: 'Initialize the taxonomy store camps',
+        problem: `The camp keys supplied to setCampKeys do not match the bound document topic (supplied: ${campKeys.join(', ')}; bound: ${expected.join(', ')})`,
+        location: 'src/renderer/hooks/useTaxonomyStore/slices/taxonomyDataSlice.ts setCampKeys',
+        nextSteps: ['Call setCampKeys with documentTopic().campKeys immediately after bindDocumentTopic.'],
+        code: 'taxonomy_store_topic_mismatch',
+      });
+    }
+    const state = get();
+    if (state.campKeys.length === campKeys.length && state.campKeys.every((key, i) => key === campKeys[i])) return; // idempotent test/app setup, never a collision with loaded camp entries
+    for (const key of campKeys) {
+      if (key in state) {
+        throw new ActionableError({
+          goal: 'Initialize the taxonomy store camps without overwriting store members',
+          problem: `Camp key '${key}' collides with an existing taxonomy-store property`,
+          location: 'src/renderer/hooks/useTaxonomyStore/slices/taxonomyDataSlice.ts setCampKeys',
+          nextSteps: ['Rename the camp key in the topic manifest before loading this topic. No camp entry was written.'],
+          code: 'taxonomy_store_camp_key_collision',
+        });
+      }
+    }
+    set({ campKeys: [...campKeys] });
+  },
   situations: null,
   situationsBaseline: {},
   povTagsBaseline: {},
@@ -674,7 +698,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
   loadAll: async (force = false, options) => {
     const state = get();
     if (state.loading) return;
-    const camps = requireCampFields(documentTopic()); // t/1970 S2a: read at call time; checked before any bridge call (a later camp without a store field must not throw after the first file is in the state); the first camp loads alone, the rest with situations and the registry
+    const camps = requireCampFields(state, documentTopic()); // t/2674: the initialized store's camps, checked before any bridge call
     const first = camps[0], firstLoaded = campFile(state, first.key);
     if (!force && firstLoaded) return;
     const steps = [...camps.map(c => c.label), 'Situations', 'Policy Registry'];
@@ -721,7 +745,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
     // exist, so an edge or reference to one is not dangling and must not be removed.
     const { validNodeIds, sitIds } = collectValidNodeIds(state);
 
-    const povFiles = Object.fromEntries(POV_KEYS.map(k => [k, campFile(state, k)]));
+    const povFiles = Object.fromEntries(campKeysOf(state).map(k => [k, campFile(state, k)]));
     const dirtyPovs = applyNodeFixes(issues, povFiles, validNodeIds, sitIds);
 
     const hasEdgeIssues = issues.some(i => isEdgeDanglingIssue(i));
@@ -1195,7 +1219,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
   getAllNodeIds: () => {
     const state = get();
     const ids: string[] = [];
-    for (const pov of POV_KEYS) {
+    for (const pov of campKeysOf(state)) {
       const file = campFile(state, pov);
       if (file) ids.push(...file.nodes.map(n => n.id));
     }
@@ -1243,7 +1267,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
     // t/4355: a pinned id may be cited history, so look it up over the exact-node index (superseded included).
     const node = allNodesById(state).get(id);
     const pov = povOfNode(state, id);
-    return node && pov ? { type: 'pov', pov, node: structuredClone(node) } : null;
+    return node && pov ? { type: 'pov', pov: pov as Pov, node: structuredClone(node) } : null;
   },
 
   edgesFile: null,
@@ -1406,7 +1430,7 @@ function remainingPolicyIds(get: SliceGet, files: PovTaxonomyFile[], situationsF
 }
 
 async function failSchemaValidation(set: SliceSet, state: SaveState, errors: ValidationErrors, bdi: SituationBdiRefusal, saveStart: number): Promise<void> {
-  const v = await assessValidationFailure(Object.keys(errors).map(errorKeyNodeId), [...POV_KEYS.map(k => campFile(state, k)), state.situations]);
+  const v = await assessValidationFailure(Object.keys(errors).map(errorKeyNodeId), [...campKeysOf(state).map(k => campFile(state, k)), state.situations]);
   getGlobalRecorder()?.record({ type: 'state.error', component: 'taxonomy-store', level: 'error', message: 'save.validation', data: { stage: 'schema', error_count: Object.keys(errors).length, situation_bdi_error_count: Object.keys(bdi.errors).length, errors, ...branchEventData(v), duration_ms: Math.round(performance.now() - saveStart) } });
   set({ validationErrors: errors, staleBranchHint: v.hint, saveError: schemaFailureMessage(v, bdi, Object.keys(errors).length) });
 }
@@ -1415,11 +1439,11 @@ async function failIntegrityValidation(set: SliceSet, state: SaveState, errors: 
   const allFiles = getRequiredTaxonomyFiles(state);
   if (allFiles) {
     const taxData = {
-      ...(Object.fromEntries(POV_KEYS.map((k, i) => [k, { nodes: allFiles.povFiles[i].nodes }])) as Record<typeof POV_KEYS[number], { nodes: PovTaxonomyFile['nodes'] }>),
+      ...(Object.fromEntries(campKeysOf(state).map((k, i) => [k, { nodes: allFiles.povFiles[i].nodes }])) as Record<string, { nodes: PovTaxonomyFile['nodes'] }>),
       situations: { nodes: allFiles.situations.nodes },
       edges: state.edgesFile?.edges ?? [],
     };
-    const integrity: ValidationResult = validateTaxonomy(taxData);
+    const integrity: ValidationResult = validateTaxonomy(taxData as Parameters<typeof validateTaxonomy>[0]);
     const integrityErrors = integrity.issues.filter(i => i.severity === 'error');
     if (integrityErrors.length > 0) {
       const errorSummary = buildIntegrityErrorSummary(integrityErrors);
@@ -1454,7 +1478,7 @@ async function persistSave(set: SliceSet, get: SliceGet, state: SaveState, dirty
   getGlobalRecorder()?.record({ type: 'state.change', component: 'taxonomy-store', level: 'info', message: 'save.completed', data: { files_written: promises.length, duration_ms: Math.round(performance.now() - saveStart), commitSha: commitResult.commitSha, filesCommitted: commitResult.filesCommitted } });
   api.trackEvent('taxonomy_save', 'taxonomy', { files: promises.length });
   // t/3888: the saved snapshot is now what's on disk, so it becomes the gate's baseline.
-  markFilesAsBaseline([...POV_KEYS.map(k => campFile(state, k)), state.situations]); // t/4325: the saved nodes are the new baseline
+  markFilesAsBaseline([...campKeysOf(state).map(k => campFile(state, k)), state.situations]); // t/4325: the saved nodes are the new baseline
   set({ dirty: new Set(), orphanedTagNodeIds, ...baselineAfterSave(dirtyKeys, state), policyRegistry: mergePolicyCounts(get().policyRegistry, policyRecount.updates), policyRecountNotice: policyRecount.notice });
   refreshEmbeddingsAfterSave(set, get, state, dirtyKeys);
 }

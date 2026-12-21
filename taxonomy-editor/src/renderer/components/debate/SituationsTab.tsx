@@ -33,7 +33,7 @@ import { subscribeToSituationDebateStart } from './waitForSituationDebateStart';
 import { Term } from '../shared/Term';
 import { useEdgeWording } from '../shared/edgeWording';
 import './SituationsTab.css';
-import { campFile } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
+import { campFile, campKeysOf } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 
 // --- Presentational sub-components (props in → JSX out, NO hooks) ---------
 // Extracted from SituationsTab's render to keep each function's cyclomatic
@@ -628,7 +628,7 @@ export function SituationsTab() {
     const normalizedValue = lineagePreviewValue.toLowerCase();
     const referencingNodes: { id: string; label: string; pov: string; category?: string }[] = [];
     const state = useTaxonomyStore.getState();
-    for (const p of POV_KEYS) {
+    for (const p of campKeysOf(state)) {
       const povFile = campFile(state, p);
       if (!povFile) continue;
       for (const node of povFile.nodes) {

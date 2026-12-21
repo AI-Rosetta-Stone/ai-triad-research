@@ -19,6 +19,7 @@ import { formatFactCheckContent } from '../shared/factCheckFormat';
 import { runLeadImagePick } from '../shared/leadImageRun';
 import { runFactCheckWithKeyFallback } from '../shared/factCheckModel';
 import { runRoundTitles } from '../shared/roundTitlesRun';
+import { campKeysOf } from '../../useTaxonomyStore/campFiles';
 import { runSynthesisPhases } from '@lib/debate/synthesisPhases';
 import { unreadableListLines } from '@lib/debate/synthesisOrder';
 import type { SynthesisInput } from '@lib/debate/synthesisPhases';
@@ -395,7 +396,7 @@ function runTaxonomyGapAnalysis(get: () => DebateStore, set: (partial: any) => v
       try {
         const gapDebate = get().activeDebate;
         if (gapDebate) {
-          const taxonomyNodes = gapTaxonomyNodes(useTaxonomyStore.getState() as never);
+          const taxonomyNodes = gapTaxonomyNodes(useTaxonomyStore.getState());
 
           const gapAnalysis = computeTaxonomyGapAnalysis(
             gapDebate.transcript,
@@ -546,7 +547,7 @@ function gatherFactCheckNodes(sourceEntry: { taxonomy_refs?: TaxonomyRef[] } | u
     }
   }
   // Also include some general taxonomy context
-  for (const pov of POV_KEYS) {
+  for (const pov of campKeysOf(useTaxonomyStore.getState())) {
     const ctx = getTaxonomyContext(pov);
     for (const n of ctx.povNodes.slice(0, 5)) {
       if (!allNodes.some((l) => l.includes(n.id))) {

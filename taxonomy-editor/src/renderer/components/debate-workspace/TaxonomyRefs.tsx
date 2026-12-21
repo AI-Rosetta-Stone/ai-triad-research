@@ -644,7 +644,7 @@ function useCompactLabel(taxRef: TaxonomyRef): { text: string; missing: boolean 
   const isMissing = !taxRef.label && resolved === taxRef.node_id;
   // The topic's own camps decide when the taxonomy has loaded (t/2187), not a hard-coded list of the three AI camps.
   const { campKeys } = useTopic();
-  const taxonomyLoaded = useTaxonomyStore(s => taxonomyLoadedFor(s as unknown as Record<string, unknown>, campKeys));
+  const taxonomyLoaded = useTaxonomyStore(s => taxonomyLoadedFor(s, campKeys));
   if (!isMissing) return { text: taxRef.label || resolved, missing: false };
   return { text: taxonomyLoaded ? 'No longer in the taxonomy' : 'Why this node', missing: taxonomyLoaded };
 }

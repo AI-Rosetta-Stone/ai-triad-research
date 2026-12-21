@@ -106,7 +106,7 @@ import { seatSouls } from '../shared/seatSouls';
 import { enrichPolicyRefs, serializeNodeSourceMap, formatEdgeContext, formatDebaterEdgeContext, getRelevantTaxonomyContext, getAllKnownNodeIds, getAllPolicyIds, findNodeMetaInStore, getTaxonomyContext } from '../shared/taxonomyContext';
 import { extractClaimsAndUpdateAN, commitAnNodes, detectZeroClaims } from '../shared/argumentNetwork';
 import { debateGenerateText } from '../shared/rateLimitRetry'; // t/916: short-429 retry
-import { campFile } from '../../useTaxonomyStore/campFiles'; // t/2674 PR1
+import { campFile, campKeysOf } from '../../useTaxonomyStore/campFiles'; // t/2674 PR1
 
 export interface DebateReflectionSlice {
   /** `fullTaxonomySweep` (t/3512) additionally offers the camp's never-engaged nodes — opt-in,
@@ -394,7 +394,7 @@ type AddNodeResult = { ok: true; nodeId: string } | { ok: false; error: string }
 /** t/1564 backstop: every id in the three POV files, snapshotted before a node is created, to detect a colliding new id. */
 function snapshotPovNodeIds(): Set<string> {
   const ids = new Set<string>();
-  for (const p of POV_KEYS) {
+  for (const p of campKeysOf(useTaxonomyStore.getState())) {
     for (const n of (campFile(useTaxonomyStore.getState(), p)?.nodes ?? []) as { id: string }[]) ids.add(n.id);
   }
   return ids;

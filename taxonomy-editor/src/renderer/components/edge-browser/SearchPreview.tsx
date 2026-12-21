@@ -7,6 +7,7 @@ import { nodeTypeFromId } from '@lib/debate/nodeIdUtils';
 import { NodeDetail } from '../taxonomy/NodeDetail';
 import { SituationDetail } from '../debate/SituationDetail';
 import { ConflictDetail } from '../conflict/ConflictDetail';
+import type { Pov } from '../../types/taxonomy';
 
 interface SearchPreviewProps {
   searchPreviewId: string | null;
@@ -37,12 +38,12 @@ export function SearchPreview({ searchPreviewId, onClear }: SearchPreviewProps) 
       <>
         <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '4px 8px 0', gap: 6 }}>
           <button
-            onClick={() => openInTree(pov, node.id)}
+            onClick={() => openInTree(pov as Pov, node.id)}
             title="Open this node in the tree view for full editing context"
             style={{ padding: '2px 10px', fontSize: '0.7rem', fontWeight: 600, borderRadius: 4, border: '1px solid var(--focus-ring)', background: 'none', color: 'var(--focus-ring)', cursor: 'pointer' }}
           >Open in Tree</button>
         </div>
-        <NodeDetail pov={pov} node={node} chipDepth={0} />
+        <NodeDetail pov={pov as Pov} node={node} chipDepth={0} />
       </>
     );
   }

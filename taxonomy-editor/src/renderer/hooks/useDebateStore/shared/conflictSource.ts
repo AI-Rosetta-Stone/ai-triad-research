@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { POV_KEYS } from '../../../types/debate';
 import type { ConflictFile } from '../../../types/taxonomy';
+import { campFile, campKeysOf, type CampFileState } from '../../useTaxonomyStore/campFiles';
 
 // t/1590 step 4: the text createConflictDebate hands to createDebate as the debate's source, built from one conflict and the
 // loaded taxonomy. Pure: reads its arguments only. A leaf: slices/sessionSlice.ts imports it, never the reverse (dependency-cruiser
@@ -11,16 +11,16 @@ import type { ConflictFile } from '../../../types/taxonomy';
 
 type TaxNode = { id: string; label: string; description: string };
 type NodeFile = { nodes: TaxNode[] } | null | undefined;
-/** The part of the taxonomy store the source text reads: one node file per POV, plus the situations file. */
-export type ConflictTaxonomy = { [K in (typeof POV_KEYS)[number]]?: NodeFile } & { situations?: NodeFile };
+/** The part of the taxonomy store the source text reads: its camp keys and files, plus the situations file. */
+export type ConflictTaxonomy = CampFileState & { situations?: NodeFile };
 
 const nodeLine = (n: TaxNode): string => `[${n.id}] ${n.label}: ${n.description}`;
 
 /** The lines for one linked taxonomy id: the first POV file holding it, then the situations file when it holds it too. */
 function linkedNodeLines(linkedId: string, taxState: ConflictTaxonomy): string[] {
   const lines: string[] = [];
-  for (const pov of POV_KEYS) {
-    const node = taxState[pov]?.nodes.find(n => n.id === linkedId);
+  for (const pov of campKeysOf(taxState)) {
+    const node = campFile(taxState, pov)?.nodes.find(n => n.id === linkedId);
     if (node) {
       lines.push(nodeLine(node));
       break;
