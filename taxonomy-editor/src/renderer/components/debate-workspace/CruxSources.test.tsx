@@ -182,12 +182,14 @@ describe('Sources cited (N) on a crux (t/2334)', () => {
 
   it('the Research plan block and the sources block close each other', () => {
     mount([crux()], debateOf());
-    fireEvent.click(screen.getByRole('button', { name: 'Research plan' }));
+    // t/2586: the Next move cards now carry their own Research plan buttons, so the crux's is found inside the cruxes section.
+    const cruxPlan = () => within(document.querySelector('[data-syn-section="cruxes"]') as HTMLElement).getByRole('button', { name: 'Research plan' });
+    fireEvent.click(cruxPlan());
     expect(screen.getByText(/This plan quotes this debate/)).toBeTruthy();
     fireEvent.click(toggle());
     expect(screen.queryByText(/This plan quotes this debate/)).toBeNull();
     expect(screen.getByRole('region', { name: CRUX_SOURCES_LABEL })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Research plan' }));
+    fireEvent.click(cruxPlan());
     expect(screen.queryByRole('region', { name: CRUX_SOURCES_LABEL })).toBeNull();
     expect(screen.getByText(/This plan quotes this debate/)).toBeTruthy();
   });
