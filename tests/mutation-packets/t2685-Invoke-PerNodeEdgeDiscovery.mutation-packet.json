@@ -1,0 +1,15 @@
+{
+  "id": "g2685-invokepernodeedgediscovery",
+  "file": "scripts/AITriad/Private/Invoke-PerNodeEdgeDiscovery.ps1",
+  "function": "range",
+  "qname": "range",
+  "startLine": 25,
+  "endLine": 701,
+  "cc": 10,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/2685",
+  "issue": 1,
+  "fileBaseline": [],
+  "testCommand": "pwsh -NoProfile -NonInteractive -Command \"Import-Module Pester -RequiredVersion 5.7.1; Invoke-Pester -Path tests/Invoke-PerNodeEdgeDiscovery.Characterization.Tests.ps1,tests/Invoke-EdgeDiscovery.Tests.ps1 -Output Normal -CI\""
+}
