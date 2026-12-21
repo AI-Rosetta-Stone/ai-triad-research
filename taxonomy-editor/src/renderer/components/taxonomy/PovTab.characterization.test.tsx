@@ -5,7 +5,8 @@
 // component renders and wires today, quirks included. Heavy children are stubs that record the props they are given.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
+import { screen, fireEvent, act, waitFor } from '@testing-library/react';
+import { renderWithTopic } from '../../topic/testing';
 
 const H = vi.hoisted(() => {
   const noop = () => {};
@@ -126,7 +127,7 @@ const resetState = () => {
 beforeEach(resetState);
 afterEach(() => { vi.useRealTimers(); });
 
-const show = (pov = 'accelerationist') => render(<PovTab pov={pov as any} />);
+const show = (pov = 'accelerationist') => renderWithTopic(<PovTab pov={pov as any} />);
 const rerenderWith = (r: ReturnType<typeof show>, pov = 'accelerationist') => r.rerender(<PovTab pov={pov as any} />);
 const treeIds = () => screen.getByTestId('node-tree').textContent;
 
@@ -832,6 +833,20 @@ describe('touch gestures', () => {
     expect(H.state.setActiveTab).not.toHaveBeenCalled();
   });
 
+  it('phone list under another topic: the swipe order is the camps of that topic (skeptic then safetyist), and the built-in order does not apply', async () => {
+    const { BUILTIN_AI_MANIFEST, createTopicContext } = await import('@lib/topic/browser');
+    const manifest = JSON.parse(JSON.stringify(BUILTIN_AI_MANIFEST));
+    manifest.topic = { ...manifest.topic, id: 'two-camp' };
+    manifest.camps = ['skeptic', 'safetyist'].map((k: string) => manifest.camps.find((c: { key: string }) => c.key === k));
+    H.state.skeptic = { nodes: [node('s1')] };
+    H.state.bp = 'phone';
+    const { container } = renderWithTopic(<PovTab pov={'skeptic' as any} />, createTopicContext(manifest, { packRoot: '<test>' }));
+    const list = container.querySelector('.list-panel')!;
+    touch(list, 'touchstart', 200, 100);
+    touch(list, 'touchend', 100, 100);
+    expect(H.state.setActiveTab).toHaveBeenCalledWith('safetyist'); // the next camp of THIS topic (the built-in order ends at skeptic)
+  });
+
   it('phone list on the last POV: swipe right goes back, swipe left stays', () => {
     H.state.skeptic = { nodes: [node('s1')] };
     H.state.bp = 'phone';
@@ -870,7 +885,7 @@ describe('touch gestures', () => {
     fireEvent.click(container.querySelector('.phone-list-backdrop')!);
     // open it via a selection then the toggle
     H.state.selectedNodeId = 'n1';
-    const r = render(<PovTab pov={'accelerationist' as any} />);
+    const r = renderWithTopic(<PovTab pov={'accelerationist' as any} />);
     fireEvent.click(r.getByTitle('Show node list'));
     expect(r.container.firstElementChild!.className).toContain('phone-list-open');
     const list = r.container.querySelector('.list-panel')!;

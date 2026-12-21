@@ -7,7 +7,8 @@
 // the per-node Simple/Advanced toggle and the old Analysis/Content tab.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { screen, fireEvent, waitFor } from '@testing-library/react';
+import { renderWithTopic } from '../../topic/testing';
 import { api } from '@bridge';
 import type { PovNode } from '../../types/taxonomy';
 
@@ -187,7 +188,7 @@ describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
     // Pre-fix: inline `{ viewMode }` object selector created new ref each render
     // → Zustand re-subscribed → re-render → "Maximum update depth exceeded"
     expect(() =>
-      render(
+      renderWithTopic(
         <NodeDetail
           pov="acc"
           node={mockNode}
@@ -203,7 +204,7 @@ describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
   it('renders without infinite loop in the How group', () => {
     mockPrefsState.nodeDetailTabGroup = 'how';
     expect(() =>
-      render(
+      renderWithTopic(
         <NodeDetail
           pov="acc"
           node={mockNode}
@@ -218,7 +219,7 @@ describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
 
   it('the What group shows Strongest objection and Knowledge Graph (t/2506), and Attributes only in Advanced (t/1197)', () => {
     mockPrefsState.viewMode = 'simple';
-    render(
+    renderWithTopic(
       <NodeDetail
         pov="acc"
         node={mockNode}
@@ -238,7 +239,7 @@ describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
   it('the WHAT tabs are Strongest objection, then Possibly Aligned, then Knowledge Graph (PI, t/2581); with NO cross-camp rows the item opens on Strongest objection (D-210 b)', async () => {
     mockPrefsState.viewMode = 'simple';
     (api.getAlignedItems as ReturnType<typeof vi.fn>).mockResolvedValue([]);
-    render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    renderWithTopic(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     const tabs = screen.getAllByRole('tab').map(t => t.textContent ?? '');
     expect(tabs[0]).toMatch(/^Strongest objection/);
     expect(tabs[1]).toMatch(/^Possibly Aligned$/); // no count while it has none
@@ -254,7 +255,7 @@ describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
     (api.getAlignedItems as ReturnType<typeof vi.fn>).mockResolvedValue([
       { id: 'saf-beliefs-002', label: 'Evaluate before release', pov: 'safetyist', category: 'Beliefs', score: 0.93, mutual: false, direction: 'out', rationale: null, sameCamp: false },
     ]);
-    render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    renderWithTopic(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     await waitFor(() => expect(screen.getByRole('tab', { name: /possibly aligned/i })).toHaveAttribute('aria-selected', 'true'));
     expect(screen.getByRole('tab', { name: /possibly aligned\s*1/i })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: /strongest objection/i }));
@@ -266,7 +267,7 @@ describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
     mockPrefsState.viewMode = 'simple';
     let resolveRows: (rows: unknown[]) => void = () => {};
     (api.getAlignedItems as ReturnType<typeof vi.fn>).mockReturnValue(new Promise(res => { resolveRows = res; }));
-    render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    renderWithTopic(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     fireEvent.click(screen.getByRole('tab', { name: /^strongest objection/i }));
     resolveRows([{ id: 'saf-beliefs-002', label: 'Evaluate before release', pov: 'safetyist', category: 'Beliefs', score: 0.93, mutual: false, direction: 'out', rationale: null, sameCamp: false }]);
     await waitFor(() => expect(screen.getByRole('tab', { name: /possibly aligned\s*1/i })).toBeInTheDocument());
@@ -279,7 +280,7 @@ describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
     (api.getAlignedItems as ReturnType<typeof vi.fn>).mockResolvedValue([
       { id: 'acc-beliefs-007', label: 'Same camp item', pov: 'accelerationist', category: 'Beliefs', score: 0.95, mutual: true, direction: 'both', rationale: null, sameCamp: true },
     ]);
-    render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    renderWithTopic(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     await waitFor(() => expect(api.getAlignedItems).toHaveBeenCalled());
     await new Promise(r => setTimeout(r, 20));
     expect(screen.getByRole('tab', { name: /strongest objection/i })).toHaveAttribute('aria-selected', 'true');
@@ -291,7 +292,7 @@ describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
       { id: 'saf-beliefs-002', label: 'Evaluate before release', pov: 'safetyist', category: 'Beliefs', score: 0.93, mutual: false, direction: 'out', rationale: 'r', sameCamp: false },
     ]);
     const props = { pov: 'acc', readOnly: false, onPin: vi.fn(), onSimilarSearch: vi.fn(), onRelated: vi.fn() } as const;
-    const { rerender } = render(<NodeDetail {...props} node={mockNode} />);
+    const { rerender } = renderWithTopic(<NodeDetail {...props} node={mockNode} />);
     await waitFor(() => expect(screen.getByTestId('possibly-related-content')).toBeInTheDocument());
     const first = screen.getByTestId('possibly-related-content');
     expect(first.getAttribute('data-node')).toBe(mockNode.id);
@@ -306,7 +307,7 @@ describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
     (api.getAlignedItems as ReturnType<typeof vi.fn>).mockResolvedValue([
       { id: 'saf-beliefs-002', label: 'Evaluate before release', pov: 'safetyist', category: 'Beliefs', score: 0.93, mutual: false, direction: 'out', rationale: 'r', sameCamp: false },
     ]);
-    render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    renderWithTopic(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     await waitFor(() => expect(screen.getByRole('tab', { name: /possibly aligned\s*1/i })).toHaveAttribute('aria-selected', 'true'));
     const tabs = screen.getAllByRole('tab').map(t => t.textContent ?? '');
     expect(tabs.map(t => t.replace(/\d+$/, ''))).toEqual(['Strongest objection', 'Possibly Aligned', 'Knowledge Graph']);
@@ -319,7 +320,7 @@ describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
     ]);
     mockPrefsState.nodeDetailTabGroup = 'why';
     const props = { pov: 'acc', readOnly: false, onPin: vi.fn(), onSimilarSearch: vi.fn(), onRelated: vi.fn() } as const;
-    const { rerender } = render(<NodeDetail {...props} node={mockNode} />);
+    const { rerender } = renderWithTopic(<NodeDetail {...props} node={mockNode} />);
     await waitFor(() => expect(api.getAlignedItems).toHaveBeenCalled());
     await new Promise(r => setTimeout(r, 20)); // the rows have loaded
     mockPrefsState.nodeDetailTabGroup = 'what';
@@ -333,7 +334,7 @@ describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
     (api.getAlignedItems as ReturnType<typeof vi.fn>).mockResolvedValue([]);
     mockPrefsState.nodeDetailTabGroup = 'why';
     const props = { pov: 'acc', readOnly: false, onPin: vi.fn(), onSimilarSearch: vi.fn(), onRelated: vi.fn() } as const;
-    const { rerender } = render(<NodeDetail {...props} node={mockNode} />);
+    const { rerender } = renderWithTopic(<NodeDetail {...props} node={mockNode} />);
     await waitFor(() => expect(api.getAlignedItems).toHaveBeenCalled());
     await new Promise(r => setTimeout(r, 20)); // the (empty) rows have loaded
     mockPrefsState.nodeDetailTabGroup = 'what';
@@ -349,7 +350,7 @@ describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
     ]);
     mockPrefsState.nodeDetailTabGroup = 'what';
     const props = { pov: 'acc', readOnly: false, onPin: vi.fn(), onSimilarSearch: vi.fn(), onRelated: vi.fn() } as const;
-    const { rerender } = render(<NodeDetail {...props} node={mockNode} />);
+    const { rerender } = renderWithTopic(<NodeDetail {...props} node={mockNode} />);
     await waitFor(() => expect(screen.getByRole('tab', { name: /possibly aligned\s*1/i })).toHaveAttribute('aria-selected', 'true'));
     mockPrefsState.nodeDetailTabGroup = 'why';
     rerender(<NodeDetail {...props} node={mockNode} />);
@@ -360,7 +361,7 @@ describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
 
   it('selecting a tab scrolls the tab row so the tab shows fully (t/2506, Design p/25#1241)', () => {
     mockPrefsState.viewMode = 'advanced';
-    render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    renderWithTopic(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     const kg = screen.getByRole('tab', { name: /attributes/i }); // a tab whose panel renders here (Knowledge Graph's needs the edge browser)
     const row = kg.parentElement as HTMLElement;
     Object.defineProperty(row, 'clientWidth', { value: 100, configurable: true });
@@ -373,13 +374,13 @@ describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
 
   it('Advanced adds Attributes to the What group (t/1197)', () => {
     mockPrefsState.viewMode = 'advanced';
-    render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    renderWithTopic(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     expect(screen.getByRole('tab', { name: /attributes/i })).toBeInTheDocument();
   });
 
   it('the Why group shows Intellectual Lineage, Sources, Conflicts and Cruxes only', () => {
     mockPrefsState.nodeDetailTabGroup = 'why';
-    render(
+    renderWithTopic(
       <NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />,
     );
     expect(screen.getByRole('tab', { name: /intellectual lineage/i })).toBeInTheDocument();
@@ -393,7 +394,7 @@ describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
   it('the How group shows only Facts in Simple, with no Sources tab (t/1197)', () => {
     mockPrefsState.nodeDetailTabGroup = 'how';
     mockPrefsState.viewMode = 'simple';
-    render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    renderWithTopic(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     expect(screen.getByRole('tab', { name: /facts/i })).toBeInTheDocument();
     for (const name of [/^sources$/i, /phrases/i, /history/i, /research/i, /conflicts/i]) {
       expect(screen.queryByRole('tab', { name })).not.toBeInTheDocument();
@@ -403,7 +404,7 @@ describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
   it('the How group adds Phrases, History and Research in Advanced, still with no Sources tab (t/1197)', () => {
     mockPrefsState.nodeDetailTabGroup = 'how';
     mockPrefsState.viewMode = 'advanced';
-    render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    renderWithTopic(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     for (const name of [/facts/i, /phrases/i, /history/i, /research/i]) {
       expect(screen.getByRole('tab', { name })).toBeInTheDocument();
     }
@@ -415,7 +416,7 @@ describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
     for (const group of ['what', 'why', 'how'] as const) {
       mockPrefsState.nodeDetailTabGroup = group;
       mockPrefsState.viewMode = 'advanced';
-      const { unmount } = render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+      const { unmount } = renderWithTopic(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
       total += screen.queryAllByRole('tab', { name: /^sources$/i }).length;
       unmount();
     }
@@ -424,7 +425,7 @@ describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
 
   // t/2826 — the Pin-for-comparison ("bookmark") control is Advanced-view only (rail viewMode).
   it('omits Pin for Comparison from the actions menu when the rail is Simple', () => {
-    render(
+    renderWithTopic(
       <NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />,
     );
     fireEvent.click(screen.getByTitle('More actions'));
@@ -433,7 +434,7 @@ describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
 
   it('includes Pin for Comparison in the actions menu when the rail is Advanced', () => {
     mockPrefsState.viewMode = 'advanced';
-    render(
+    renderWithTopic(
       <NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />,
     );
     fireEvent.click(screen.getByTitle('More actions'));
@@ -444,7 +445,7 @@ describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
   it('the soul-doc button passes the node pov_tags to onOpenSoulDoc', () => {
     mockPrefsState.viewMode = 'advanced';
     const onOpenSoulDoc = vi.fn();
-    render(
+    renderWithTopic(
       <NodeDetail pov="skeptic" node={{ ...mockNode, pov_tags: ['institutional'] }} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} onOpenSoulDoc={onOpenSoulDoc} />,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Soul document' }));
@@ -465,7 +466,7 @@ describe('NodeDetail — What/Why/How tab-group toggle (t/4826)', () => {
   });
 
   it('is a radiogroup labeled "Tab group" with three options, defaulting to What', () => {
-    render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    renderWithTopic(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     expect(screen.getByRole('radiogroup', { name: 'Tab group' })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'What' })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('radio', { name: 'Why' })).toHaveAttribute('aria-checked', 'false');
@@ -473,7 +474,7 @@ describe('NodeDetail — What/Why/How tab-group toggle (t/4826)', () => {
   });
 
   it('clicking Why calls setNodeDetailTabGroup, not setViewMode — the group is panel-wide, not per-node', () => {
-    render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    renderWithTopic(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     fireEvent.click(screen.getByRole('radio', { name: 'Why' }));
     expect(mockPrefsState.setNodeDetailTabGroup).toHaveBeenCalledWith('why');
     expect(mockPrefsState.setViewMode).not.toHaveBeenCalled();
@@ -484,7 +485,7 @@ describe('NodeDetail — What/Why/How tab-group toggle (t/4826)', () => {
   it('header icons show when the rail viewMode is Advanced, independent of the tab group', () => {
     mockPrefsState.viewMode = 'advanced';
     mockPrefsState.nodeDetailTabGroup = 'how';
-    render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    renderWithTopic(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     expect(screen.getByRole('link', { name: /^Taxonomy ontology guide, opens on GitHub/ })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /^Soul documents analysis, opens on GitHub/ })).toBeInTheDocument();
   });
@@ -492,7 +493,7 @@ describe('NodeDetail — What/Why/How tab-group toggle (t/4826)', () => {
   it('switching to a group that still contains the active tab keeps it selected', () => {
     mockPrefsState.viewMode = 'advanced';
     mockPrefsState.nodeDetailTabGroup = 'how';
-    const { rerender } = render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    const { rerender } = renderWithTopic(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     fireEvent.click(screen.getByRole('tab', { name: /^history/i }));
     expect(screen.getByRole('tab', { name: /^history/i }).className).toContain('node-detail-tab-active');
     // Re-render with the same group: the active tab stays.
@@ -503,7 +504,7 @@ describe('NodeDetail — What/Why/How tab-group toggle (t/4826)', () => {
   it('leaving Advanced while on an Advanced-only tab opens the first visible tab (t/1197)', () => {
     mockPrefsState.viewMode = 'advanced';
     mockPrefsState.nodeDetailTabGroup = 'how';
-    const { rerender } = render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    const { rerender } = renderWithTopic(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     fireEvent.click(screen.getByRole('tab', { name: /^research/i }));
     mockPrefsState.viewMode = 'simple';
     rerender(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
@@ -512,7 +513,7 @@ describe('NodeDetail — What/Why/How tab-group toggle (t/4826)', () => {
 
   it('switching to a group without the active tab opens that group\'s first tab', () => {
     mockPrefsState.viewMode = 'advanced';
-    const { rerender } = render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    const { rerender } = renderWithTopic(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     fireEvent.click(screen.getByRole('tab', { name: /attributes/i }));
     expect(screen.getByRole('tab', { name: /attributes/i }).className).toContain('node-detail-tab-active');
 
@@ -545,7 +546,7 @@ describe('NodeDetail — Simple-view last-edited line (t/3022)', () => {
 
   // t/2454 (PI, Design t/2454#2): the footer is `Last edited <date>` with a <time dateTime>, and NO name anywhere in it (the History tab rows keep the who).
   it('shows `Last edited <date>` from _edit_meta, as a <time> element, with no name', () => {
-    const { container } = render(<NodeDetail pov="acc" node={nodeWithMeta} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    const { container } = renderWithTopic(<NodeDetail pov="acc" node={nodeWithMeta} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     const footer = container.querySelector('.nd-last-edited')!;
     expect(footer.textContent).toMatch(/^Last edited .*2026/);
     expect(footer.textContent).not.toMatch(/ by /i);
@@ -554,7 +555,7 @@ describe('NodeDetail — Simple-view last-edited line (t/3022)', () => {
   });
 
   it('falls back to the most-recent _edit_history entry when _edit_meta is absent (date only, no name)', () => {
-    const { container } = render(<NodeDetail pov="acc" node={nodeWithHistoryOnly} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    const { container } = renderWithTopic(<NodeDetail pov="acc" node={nodeWithHistoryOnly} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     const footer = container.querySelector('.nd-last-edited')!;
     expect(footer.textContent).toMatch(/^Last edited /);
     expect(footer.textContent).not.toContain('histuser');
@@ -562,7 +563,7 @@ describe('NodeDetail — Simple-view last-edited line (t/3022)', () => {
 
   it('shows the date even when there is no user at all; nothing without a date', () => {
     const noUser = { ...mockNode, _edit_meta: { last_edited_at: '2026-02-03T10:00:00Z' } } as never;
-    const { container, rerender } = render(<NodeDetail pov="acc" node={noUser} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    const { container, rerender } = renderWithTopic(<NodeDetail pov="acc" node={noUser} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     expect(container.querySelector('.nd-last-edited time')).not.toBeNull();
     const noDate = { ...mockNode, _edit_meta: { last_edited_by: 'someone@test.com' } } as never;
     rerender(<NodeDetail pov="acc" node={noDate} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
@@ -571,12 +572,12 @@ describe('NodeDetail — Simple-view last-edited line (t/3022)', () => {
 
   it('shows the last-edited line in Advanced rail viewMode too', () => {
     mockPrefsState.viewMode = 'advanced';
-    render(<NodeDetail pov="acc" node={nodeWithMeta} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    renderWithTopic(<NodeDetail pov="acc" node={nodeWithMeta} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     expect(screen.getByText(/last edited/i)).toBeInTheDocument();
   });
 
   it('omits the last-edited line when the node has no edit metadata', () => {
-    render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    renderWithTopic(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     expect(screen.queryByText(/last edited/i)).not.toBeInTheDocument();
   });
 });
@@ -594,7 +595,7 @@ describe('NodeDetail — Debate Tested chip renders on every BDI category (t/339
   });
 
   it.each(['Beliefs', 'Desires', 'Intentions'] as const)('renders the Debate Tested chip for a %s node', (category) => {
-    render(
+    renderWithTopic(
       <NodeDetail
         pov="acc"
         node={{ ...mockNode, category }}
@@ -629,7 +630,7 @@ describe('NodeDetail — delete flow warns of dangling references and logs the d
 
   it('shows no dangling warning and logs zero counts when nothing references the node', async () => {
     const { api } = await import('@bridge');
-    render(
+    renderWithTopic(
       <NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />,
     );
     openDeleteDialog();
@@ -663,7 +664,7 @@ describe('NodeDetail — delete flow warns of dangling references and logs the d
       nodes: [{ id: 'sit-001', label: 'S', description: 'd', linked_nodes: [mockNode.id], conflict_ids: [] }],
     } as never;
 
-    render(
+    renderWithTopic(
       <NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />,
     );
     openDeleteDialog();
@@ -688,7 +689,7 @@ describe('NodeDetail — delete flow warns of dangling references and logs the d
 // t/4826 §3: the metrics row, label error and POV tags moved to the top of the Attributes tab
 // (from the retired Analysis/Content tab) — these tests now open Attributes first.
 describe('NodeDetail — POV tag editing is admin-only (t/4167)', () => {
-  const renderTagged = () => render(
+  const renderTagged = () => renderWithTopic(
     <NodeDetail pov="skeptic" node={{ ...mockNode, pov_tags: ['critical'] }} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />,
   );
 
@@ -735,7 +736,7 @@ describe('NodeDetail — "..." menu and Pin fallback are admin-only (t/4559)', (
   });
 
   it('admin: sees the "..." menu (editable) when the rail is Advanced', () => {
-    render(
+    renderWithTopic(
       <NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />,
     );
     expect(screen.getByTitle('More actions')).toBeInTheDocument();
@@ -743,7 +744,7 @@ describe('NodeDetail — "..." menu and Pin fallback are admin-only (t/4559)', (
 
   it('non-admin: the "..." menu is hidden (editable) when the rail is Advanced', () => {
     adminState.isAdmin = false;
-    render(
+    renderWithTopic(
       <NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />,
     );
     expect(screen.queryByTitle('More actions')).not.toBeInTheDocument();
@@ -751,7 +752,7 @@ describe('NodeDetail — "..." menu and Pin fallback are admin-only (t/4559)', (
 
   // t/4574 spec §2.2: the read-only Pin fallback is now a "⋯" menu item, not a separate button.
   it('admin: sees Pin for Comparison in the "⋯" menu in read-only Advanced rail mode', () => {
-    render(
+    renderWithTopic(
       <NodeDetail pov="acc" node={mockNode} readOnly onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />,
     );
     fireEvent.click(screen.getByTitle('More actions'));
@@ -760,7 +761,7 @@ describe('NodeDetail — "..." menu and Pin fallback are admin-only (t/4559)', (
 
   it('non-admin: the "⋯" menu (and its Pin entry) is hidden in read-only Advanced rail mode', () => {
     adminState.isAdmin = false;
-    render(
+    renderWithTopic(
       <NodeDetail pov="acc" node={mockNode} readOnly onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />,
     );
     expect(screen.queryByTitle('More actions')).not.toBeInTheDocument();
@@ -786,14 +787,14 @@ describe('NodeDetail — Steelman Vulnerability and Intellectual Lineage tabs (t
   });
 
   it('Strongest objection renders expanded with no disclosure control once selected (Aligned is the default tab, t/2513)', () => {
-    render(<NodeDetail pov="acc" node={nodeWithBoth} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    renderWithTopic(<NodeDetail pov="acc" node={nodeWithBoth} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     fireEvent.click(screen.getByRole('tab', { name: /strongest objection/i })); // t/2513: Aligned is now the default tab
     expect(screen.getByRole('tab', { name: /strongest objection/i }).className).toContain('node-detail-tab-active');
     expect(screen.getByDisplayValue('A real vulnerability.')).toBeInTheDocument();
   });
 
   it('editing the Steelman Vulnerability textarea writes through updatePovNode', () => {
-    render(<NodeDetail pov="acc" node={nodeWithBoth} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    renderWithTopic(<NodeDetail pov="acc" node={nodeWithBoth} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     fireEvent.click(screen.getByRole('tab', { name: /strongest objection/i })); // t/2513: Aligned is now the default tab
     const textarea = screen.getByDisplayValue('A real vulnerability.');
     fireEvent.change(textarea, { target: { value: 'An updated vulnerability.' } });
@@ -805,14 +806,14 @@ describe('NodeDetail — Steelman Vulnerability and Intellectual Lineage tabs (t
 
   it('shows the empty state with an Add Vulnerability affordance when the node has graph_attributes but no vulnerability', () => {
     const nodeWithEmptyAttrs: PovNode = { ...mockNode, graph_attributes: {} as never };
-    render(<NodeDetail pov="acc" node={nodeWithEmptyAttrs} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    renderWithTopic(<NodeDetail pov="acc" node={nodeWithEmptyAttrs} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     fireEvent.click(screen.getByRole('tab', { name: /strongest objection/i })); // t/2513: Aligned is now the default tab
     expect(screen.getByText('No steelman analysis yet')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '+ Add Vulnerability' })).toBeInTheDocument();
   });
 
   it('shows the empty state with no Add affordance when the node has no graph_attributes at all', () => {
-    render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    renderWithTopic(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     fireEvent.click(screen.getByRole('tab', { name: /strongest objection/i })); // t/2513: Aligned is now the default tab
     expect(screen.getByText('No steelman analysis yet')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '+ Add Vulnerability' })).not.toBeInTheDocument();
@@ -820,7 +821,7 @@ describe('NodeDetail — Steelman Vulnerability and Intellectual Lineage tabs (t
 
   it('the Intellectual Lineage tab (Why group) renders expanded, and the chip drill-down still works', () => {
     mockPrefsState.nodeDetailTabGroup = 'why';
-    render(<NodeDetail pov="acc" node={nodeWithBoth} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    renderWithTopic(<NodeDetail pov="acc" node={nodeWithBoth} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     expect(screen.getByRole('tab', { name: /intellectual lineage/i }).className).toContain('node-detail-tab-active');
     expect(screen.getByText('Rawls')).toBeInTheDocument();
     fireEvent.click(screen.getByText('Rawls'));
@@ -830,7 +831,7 @@ describe('NodeDetail — Steelman Vulnerability and Intellectual Lineage tabs (t
 
   it('shows the empty state on the Intellectual Lineage tab when the node has none', () => {
     mockPrefsState.nodeDetailTabGroup = 'why';
-    render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    renderWithTopic(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     expect(screen.getByText('No intellectual lineage recorded')).toBeInTheDocument();
   });
 });
@@ -857,7 +858,7 @@ describe('NodeDetail — Intellectual Lineage default-expands its first chip (t/
   const chip = (label: string) => screen.getByText(label, { selector: '.ga-promoted-chip' });
 
   it('expands the alphabetically-first chip (Nozick) on mount, aria-expanded set', () => {
-    render(<NodeDetail pov="acc" node={nodeWithLineage} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    renderWithTopic(<NodeDetail pov="acc" node={nodeWithLineage} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     expect(chip('Nozick')).toHaveAttribute('aria-expanded', 'true');
     expect(chip('Rawls')).toHaveAttribute('aria-expanded', 'false');
     // getLineageInfo mocked to null — "no detail" arm proves the default actually opened the chip.
@@ -865,7 +866,7 @@ describe('NodeDetail — Intellectual Lineage default-expands its first chip (t/
   });
 
   it('collapsing the default-expanded chip holds across a re-render for the same node', () => {
-    const { rerender } = render(<NodeDetail pov="acc" node={nodeWithLineage} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    const { rerender } = renderWithTopic(<NodeDetail pov="acc" node={nodeWithLineage} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     fireEvent.click(chip('Nozick')); // user collapses the default-opened chip
     expect(chip('Nozick')).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByText('No detailed information available for this lineage.')).toBeNull();
@@ -877,7 +878,7 @@ describe('NodeDetail — Intellectual Lineage default-expands its first chip (t/
   });
 
   it('a node switch re-applies the default to the new node\'s first chip', () => {
-    const { rerender } = render(<NodeDetail pov="acc" node={nodeWithLineage} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    const { rerender } = renderWithTopic(<NodeDetail pov="acc" node={nodeWithLineage} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     fireEvent.click(chip('Nozick'));
     expect(chip('Nozick')).toHaveAttribute('aria-expanded', 'false');
 
@@ -886,7 +887,7 @@ describe('NodeDetail — Intellectual Lineage default-expands its first chip (t/
   });
 
   it('an empty lineage list renders the empty state without throwing (nothing to default-expand)', () => {
-    render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    renderWithTopic(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     expect(screen.getByText('No intellectual lineage recorded')).toBeInTheDocument();
   });
 });
@@ -899,7 +900,7 @@ describe('NodeDetail — issue-type chips (t/4834)', () => {
 
   it('renders no chips when issue_types is absent', () => {
     mockPrefsState.viewMode = 'simple';
-    render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    renderWithTopic(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     expect(screen.queryByText('Loss of Control')).not.toBeInTheDocument();
     expect(screen.queryByText('No issue type')).not.toBeInTheDocument();
   });
@@ -907,7 +908,7 @@ describe('NodeDetail — issue-type chips (t/4834)', () => {
   it('renders a single chip with its label', () => {
     mockPrefsState.viewMode = 'simple';
     const node: PovNode = { ...mockNode, graph_attributes: { issue_types: ['misuse'] } as never };
-    render(<NodeDetail pov="acc" node={node} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    renderWithTopic(<NodeDetail pov="acc" node={node} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     expect(screen.getByText('Misuse')).toBeInTheDocument();
   });
 
@@ -917,7 +918,7 @@ describe('NodeDetail — issue-type chips (t/4834)', () => {
       ...mockNode,
       graph_attributes: { issue_types: ['power_concentration', 'economic', 'social'] } as never,
     };
-    render(<NodeDetail pov="acc" node={node} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    renderWithTopic(<NodeDetail pov="acc" node={node} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     const chips = screen.getAllByText(/Power Concentration|Economic|Social/);
     expect(chips.map((el) => el.textContent)).toEqual(['Power Concentration', 'Economic', 'Social']);
   });
@@ -939,7 +940,7 @@ describe('NodeDetail — issue-type chips (t/4834)', () => {
         },
       } as never,
     };
-    render(<NodeDetail pov="acc" node={node} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    renderWithTopic(<NodeDetail pov="acc" node={node} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     expect(screen.getByText('Loss of Control')).toBeInTheDocument();
     expect(screen.getByText('87% · llm')).toBeInTheDocument();
   });
@@ -956,7 +957,7 @@ describe('NodeDetail — issue-type chips (t/4834)', () => {
         },
       } as never,
     };
-    render(<NodeDetail pov="acc" node={node} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    renderWithTopic(<NodeDetail pov="acc" node={node} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     expect(screen.getByText('Loss of Control')).toBeInTheDocument();
     expect(screen.queryByText('87% · llm')).not.toBeInTheDocument();
   });
@@ -964,14 +965,14 @@ describe('NodeDetail — issue-type chips (t/4834)', () => {
   it('Advanced mode shows "No issue type" when issue_types is an empty array', () => {
     mockPrefsState.viewMode = 'advanced';
     const node: PovNode = { ...mockNode, graph_attributes: { issue_types: [] } as never };
-    render(<NodeDetail pov="acc" node={node} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    renderWithTopic(<NodeDetail pov="acc" node={node} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     expect(screen.getByText('No issue type')).toBeInTheDocument();
   });
 
   it('Simple mode renders nothing when issue_types is an empty array', () => {
     mockPrefsState.viewMode = 'simple';
     const node: PovNode = { ...mockNode, graph_attributes: { issue_types: [] } as never };
-    render(<NodeDetail pov="acc" node={node} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    renderWithTopic(<NodeDetail pov="acc" node={node} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
     expect(screen.queryByText('No issue type')).not.toBeInTheDocument();
   });
 });
@@ -987,7 +988,7 @@ describe('NodeDetail Facts tab: source document viewer states (t/678)', () => {
   async function pickFactWith(resolution: Record<string, unknown>) {
     const { api } = await import('@bridge');
     vi.mocked(api.resolveSourceDocument).mockResolvedValueOnce(resolution as never);
-    render(
+    renderWithTopic(
       <NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />,
     );
     fireEvent.click(screen.getByRole('tab', { name: /facts/i }));
@@ -1016,7 +1017,7 @@ describe('NodeDetail editing controls for a reader who cannot write (t/1172)', (
     vi.clearAllMocks();
   });
 
-  const renderNode = () => render(
+  const renderNode = () => renderWithTopic(
     <NodeDetail pov="acc" node={{ ...mockNode, description: 'A description.', plain_description: 'Plain.' } as never} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />,
   );
 
@@ -1027,7 +1028,7 @@ describe('NodeDetail editing controls for a reader who cannot write (t/1172)', (
   });
 
   it.each(['human-edited', 'agent-corrected'] as const)('Regenerate is disabled with the reason for a %s plain description (t/1898)', (provenance) => {
-    render(
+    renderWithTopic(
       <NodeDetail pov="acc" node={{ ...mockNode, description: 'A description.', plain_description: 'Plain.', plain_description_provenance: provenance } as never} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />,
     );
     const button = screen.getByRole('button', { name: /regenerate/i });
@@ -1041,7 +1042,7 @@ describe('NodeDetail editing controls for a reader who cannot write (t/1172)', (
   });
 
   it('Regenerate stays enabled for an ai-generated plain description (t/1898)', () => {
-    render(
+    renderWithTopic(
       <NodeDetail pov="acc" node={{ ...mockNode, description: 'A description.', plain_description: 'Plain.', plain_description_provenance: 'ai-generated' } as never} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />,
     );
     const button = screen.getByRole('button', { name: /regenerate/i });
@@ -1054,7 +1055,7 @@ describe('NodeDetail editing controls for a reader who cannot write (t/1172)', (
   // t/1898 (Quality p/57#806): a description still being generated (plain_description null) is natively disabled with no reason line;
   // a hand-fixed one is aria-disabled only (stays focusable), even when its plain text is null.
   it('Regenerate is natively disabled with no reason line while the plain description is being generated', () => {
-    render(
+    renderWithTopic(
       <NodeDetail pov="acc" node={{ ...mockNode, description: 'A description.', plain_description: null } as never} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />,
     );
     const button = screen.getByRole('button', { name: /regenerate/i });
@@ -1065,7 +1066,7 @@ describe('NodeDetail editing controls for a reader who cannot write (t/1172)', (
   });
 
   it('a hand-fixed node whose plain text is null is aria-disabled with the reason, not natively disabled', () => {
-    render(
+    renderWithTopic(
       <NodeDetail pov="acc" node={{ ...mockNode, description: 'A description.', plain_description: null, plain_description_provenance: 'human-edited' } as never} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />,
     );
     const button = screen.getByRole('button', { name: /regenerate/i });

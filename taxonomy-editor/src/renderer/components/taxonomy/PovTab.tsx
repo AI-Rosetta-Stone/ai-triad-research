@@ -8,8 +8,9 @@ import { PovTagProposalButton } from './PovTagProposalQueue';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { useMobileNav } from '../../hooks/useMobileNav';
-import type { Pov, PovNode } from '../../types/taxonomy';
+import type { Pov, PovNode, TabId } from '../../types/taxonomy';
 import { PROMPT_CATALOG, type PromptCatalogEntry } from '../../data/promptCatalog';
+import { useTopic } from '../../topic/TopicProvider';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { useKeyboardNav } from '../../hooks/useKeyboardNav';
 import { useResizablePanel, useResizableRightPanel } from '../../hooks/useResizablePanel';
@@ -492,6 +493,7 @@ function LineageDetailPane({ value, linkUrl, onSelectValue, onOpenLink, onCloseL
 }
 
 export function PovTab({ pov }: PovTabProps) {
+  const topic = useTopic();
   const edgeWords = useEdgeWording();
   const {
     selectedNodeId, setSelectedNodeId, pinnedStack, pinAtDepth,
@@ -599,11 +601,7 @@ export function PovTab({ pov }: PovTabProps) {
   const [selectedFallacyKey, setSelectedFallacyKey] = useState<string | null>(null);
   const handleSelectFallacy = useCallback((key: string | null) => setSelectedFallacyKey(key), []);
   const handleFallacyNodeSelect = useCallback((nodeId: string, nodePov: string) => {
-    const tabMap: Record<string, string> = {
-      accelerationist: 'accelerationist', safetyist: 'safetyist',
-      skeptic: 'skeptic', situations: 'situations',
-    };
-    const tab = tabMap[nodePov];
+    const tab = nodePov === 'situations' || topic.campByKey(nodePov) ? nodePov : undefined; // a tab id is the camp key (or 'situations')
     if (tab) {
       setActiveTab(tab as any);
       setTimeout(() => setSelectedNodeId(nodeId), 50);
@@ -698,8 +696,8 @@ export function PovTab({ pov }: PovTabProps) {
     if (!isPhone || selectedNodeId) return;
     const el = listPanelRef.current;
     if (!el) return;
-    const povOrder = ['accelerationist', 'safetyist', 'skeptic'] as const;
-    const idx = povOrder.indexOf(pov as typeof povOrder[number]);
+    const povOrder = topic.campKeys as readonly string[];
+    const idx = povOrder.indexOf(pov);
     if (idx < 0) return;
     let sx = 0, sy = 0;
     const onStart = (e: TouchEvent) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; };
@@ -708,9 +706,9 @@ export function PovTab({ pov }: PovTabProps) {
       const dy = Math.abs(e.changedTouches[0].clientY - sy);
       if (Math.abs(dx) < 50 || dy > 30) return;
       if (dx < -50 && idx < povOrder.length - 1) {
-        setActiveTab(povOrder[idx + 1]);
+        setActiveTab(povOrder[idx + 1] as TabId);
       } else if (dx > 50 && idx > 0) {
-        setActiveTab(povOrder[idx - 1]);
+        setActiveTab(povOrder[idx - 1] as TabId);
       }
     };
     el.addEventListener('touchstart', onStart, { passive: true });
