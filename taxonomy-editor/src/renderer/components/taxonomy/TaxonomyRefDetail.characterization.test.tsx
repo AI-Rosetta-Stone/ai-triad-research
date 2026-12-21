@@ -6,17 +6,18 @@
 // `length &&` guard yields 0).
 
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent } from '@testing-library/react';
+import { renderWithTopic } from '../../topic/testing';
 import { TaxonomyRefDetail, type TaxRefNode, type TaxRefEdge } from './TaxonomyRefDetail';
 
 vi.mock('../../hooks/useTaxonomyStore', () => ({
-  useTaxonomyStore: () => ({}),
+  useTaxonomyStore: (sel?: (s: Record<string, unknown>) => unknown) => (sel ? sel({}) : {}),
 }));
 
 const EDGE: TaxRefEdge = { source: 'acc-beliefs-001', target: 'saf-beliefs-001', type: 'SUPPORTS', bidirectional: false, confidence: 0.5, rationale: 'r', status: 'approved' };
 
 function show(node: TaxRefNode | undefined, over: { nodeId?: string; pov?: string; edges?: TaxRefEdge[]; onClose?: () => void } = {}) {
-  return render(
+  return renderWithTopic(
     <TaxonomyRefDetail nodeId={over.nodeId ?? 'acc-beliefs-001'} node={node} pov={over.pov ?? 'accelerationist'} onClose={over.onClose ?? vi.fn()} edges={over.edges} />,
   );
 }
@@ -148,7 +149,7 @@ describe('the header', () => {
   });
 
   it('a policy titles by its action with a "policy" pill instead of the pov pill', () => {
-    render(<TaxonomyRefDetail nodeId="pol-001" node={undefined} pov="accelerationist" onClose={vi.fn()} policy={{ id: 'pol-001', action: 'Do the thing.', source_povs: [], member_count: 0 }} />);
+    renderWithTopic(<TaxonomyRefDetail nodeId="pol-001" node={undefined} pov="accelerationist" onClose={vi.fn()} policy={{ id: 'pol-001', action: 'Do the thing.', source_povs: [], member_count: 0 }} />);
     expect(screen.getByText('policy')).toBeInTheDocument();
     expect(screen.queryByText('accelerationist')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Content' })).toBeNull();
@@ -260,7 +261,7 @@ describe('the selected tab (t/1573, Quality p/57#720)', () => {
   const props = { nodeId: 'acc-beliefs-001', pov: 'accelerationist', onClose: vi.fn() };
 
   it('survives a pass through the not-found view (the state lives in TaxonomyRefDetail, not the node body)', () => {
-    const { rerender } = render(<TaxonomyRefDetail {...props} node={NODE} />);
+    const { rerender } = renderWithTopic(<TaxonomyRefDetail {...props} node={NODE} />);
     fireEvent.click(tab('Knowledge Graph'));
     expect(tab('Knowledge Graph').className).toContain('node-detail-tab-active');
     rerender(<TaxonomyRefDetail {...props} node={undefined} />);
@@ -270,7 +271,7 @@ describe('the selected tab (t/1573, Quality p/57#720)', () => {
   });
 
   it('is kept when the node changes to another found node', () => {
-    const { rerender } = render(<TaxonomyRefDetail {...props} node={NODE} />);
+    const { rerender } = renderWithTopic(<TaxonomyRefDetail {...props} node={NODE} />);
     fireEvent.click(tab('Knowledge Graph'));
     rerender(<TaxonomyRefDetail {...props} nodeId="acc-beliefs-002" node={{ ...NODE, id: 'acc-beliefs-002' }} />);
     expect(tab('Knowledge Graph').className).toContain('node-detail-tab-active');
