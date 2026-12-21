@@ -22,6 +22,7 @@ import { PovTagEditor } from './PovTagEditor';
 import { useDialog } from '../shared/useDialog'; // t/4909
 import { ValueBasisBlock, ProvenanceNote, bundledSkepticSoulProvenance } from './PovTagValueBasis';
 import './PovTagProposalQueue.css';
+import { campFile } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 
 const COMPONENT = 'pov-tag-proposal-queue';
 const STATUS_OPTIONS = ['all', 'pending', 'accepted', 'modified', 'rejected'] as const;
@@ -81,7 +82,7 @@ export function PovTagProposalQueue({ pov, initialFile, onClose }: {
   const [uncommitted, setUncommitted] = useState(false);
   const { dialogRef, titleId } = useDialog({ onCancel: () => onClose(file) }); // t/4909
   const canReview = isElectronMode();
-  const nodes = useTaxonomyStore((s) => s[pov]?.nodes);
+  const nodes = useTaxonomyStore((s) => campFile(s, pov)?.nodes);
   const heldNodes = useTaxonomyStore((s) => s.supersededNodes?.[pov as PovKey]); // t/4355: a proposal may target a since-superseded node
   const registry = useMemo(() => loadPovTagRegistry(), []);
   const tagOptions = registry.povs[pov as keyof typeof registry.povs] ?? [];

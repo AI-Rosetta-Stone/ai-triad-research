@@ -12,6 +12,7 @@ import { usePromptConfigStore, PROMPT_CONFIG_DEFAULTS } from '../../hooks/usePro
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { POV_KEYS } from '@lib/debate/types';
 import './DataSourceCard.css';
+import { campFile } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 
 interface DataSourceCardProps {
   dsId: DataSourceId;
@@ -118,7 +119,7 @@ const DATA_SOURCE_LABELS: Record<DataSourceId, string> = {
 function computeNodeCounts(s: ReturnType<typeof useTaxonomyStore.getState>) {
   let beliefs = 0, desires = 0, intentions = 0;
   for (const pov of POV_KEYS) {
-    const file = s[pov];
+    const file = campFile(s, pov);
     if (!file?.nodes) continue;
     for (const n of file.nodes) {
       if (n.category === 'Beliefs') beliefs++;

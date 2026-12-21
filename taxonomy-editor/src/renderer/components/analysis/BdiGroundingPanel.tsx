@@ -10,6 +10,9 @@ import type { ConceptLinkRef, EntityLinkRef } from '@lib/entities/types';
 import type { LogicalForm } from '@lib/entities/logicalForm';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import './BdiGroundingPanel.css';
+import { useShallow } from 'zustand/react/shallow';
+import { campFiles } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
+import { useTopic } from '../../topic/TopicProvider';
 
 // Measured maturity figures (t/3353 §2, docs/logical-form-surfacing-and-consumption-proposal.md).
 // Update alongside the register if these are re-measured — cited, never invented.
@@ -216,7 +219,9 @@ function FormalizationSection({ logicalForm }: { logicalForm: LogicalForm }) {
 }
 
 export function BdiGroundingPanel() {
-  const { selectedNodeId, accelerationist, safetyist, skeptic, setToolbarPanel } = useTaxonomyStore();
+  const { selectedNodeId, setToolbarPanel } = useTaxonomyStore();
+  const topic = useTopic();
+  const campNodeFiles = useTaxonomyStore(useShallow(s => campFiles(s, topic).map(c => c.file))); // each camp's loaded file, in the topic's order
 
   const node = useMemo(() => {
     if (!selectedNodeId) return null;
@@ -231,7 +236,7 @@ export function BdiGroundingPanel() {
       });
     }
     return found;
-  }, [selectedNodeId, accelerationist, safetyist, skeptic]);
+  }, [selectedNodeId, campNodeFiles]);
 
   if (!selectedNodeId || !node) {
     return <div className="bdi-gr-empty">Select a BDI node to view its concept and entity links.</div>;

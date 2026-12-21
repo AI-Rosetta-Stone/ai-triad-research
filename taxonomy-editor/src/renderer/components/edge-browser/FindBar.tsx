@@ -7,6 +7,10 @@ import type { PovNode, CrossCuttingNode, ConflictFile, TabId, Category } from '.
 import { interpretationText } from '../../types/taxonomy';
 import { buildSearchRegex } from '../../utils/searchRegex';
 import { PovShortLegend } from '../shared/PovShortLegend';
+import { useShallow } from 'zustand/react/shallow';
+import { campFiles } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
+import { useTopic } from '../../topic/TopicProvider';
+import type { TopicContext } from '@lib/topic/browser';
 
 interface SearchResult {
   id: string;
@@ -95,20 +99,15 @@ type PovFileLike = { nodes: PovNode[] } | null;
 
 function collectPovResults(
   regex: RegExp,
-  accelerationist: PovFileLike,
-  safetyist: PovFileLike,
-  skeptic: PovFileLike,
+  files: PovFileLike[], // each camp's file, in the topic's camp order
+  topic: TopicContext,
   povScopes: Set<TabId>,
   aspectScopes: Set<Category>,
   hasPovFilter: boolean,
   hasAspectFilter: boolean,
 ): SearchResult[] {
   const all: SearchResult[] = [];
-  for (const [pov, file] of [
-    ['accelerationist', accelerationist],
-    ['safetyist', safetyist],
-    ['skeptic', skeptic],
-  ] as const) {
+  for (const [pov, file] of topic.camps.map((camp, i) => [camp.key as TabId, files[i]] as const)) {
     if (hasPovFilter && !povScopes.has(pov)) continue;
     if (file) {
       for (const node of file.nodes) {
@@ -182,11 +181,13 @@ export function FindBar() {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const {
-    accelerationist, safetyist, skeptic, situations, conflicts,
+    situations, conflicts,
     setActiveTab, setSelectedNodeId,
     findQuery, findMode, findCaseSensitive,
     setFindQuery, setFindMode, setFindCaseSensitive,
   } = useTaxonomyStore();
+  const topic = useTopic();
+  const campNodeFiles = useTaxonomyStore(useShallow(s => campFiles(s, topic).map(c => c.file))); // each camp's loaded file, in the topic's order
 
   const togglePovScope = (id: TabId) => {
     setPovScopes(prev => {
@@ -234,12 +235,12 @@ export function FindBar() {
     const hasAspectFilter = aspectScopes.size > 0;
 
     const all: SearchResult[] = [];
-    all.push(...collectPovResults(regex, accelerationist, safetyist, skeptic, povScopes, aspectScopes, hasPovFilter, hasAspectFilter));
+    all.push(...collectPovResults(regex, campNodeFiles, topic, povScopes, aspectScopes, hasPovFilter, hasAspectFilter));
     all.push(...collectSituationResults(regex, situations, povScopes, hasPovFilter, hasAspectFilter));
     all.push(...collectConflictResults(regex, conflicts, povScopes, hasPovFilter, hasAspectFilter));
 
     return dedupeResults(all);
-  }, [findQuery, findMode, findCaseSensitive, accelerationist, safetyist, skeptic, situations, conflicts, povScopes, aspectScopes]);
+  }, [findQuery, findMode, findCaseSensitive, campNodeFiles, topic, situations, conflicts, povScopes, aspectScopes]);
 
   const navigateTo = useCallback((result: SearchResult) => {
     setActiveTab(result.tab);

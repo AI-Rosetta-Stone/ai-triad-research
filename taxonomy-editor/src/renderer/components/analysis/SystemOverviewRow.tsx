@@ -15,6 +15,9 @@ import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import './SystemOverviewRow.css';
+import { useShallow } from 'zustand/react/shallow';
+import { campFiles } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
+import { useTopic } from '../../topic/TopicProvider';
 
 interface ValidationSummary { pass: number; fail: number; skip: number }
 
@@ -60,7 +63,9 @@ function DomainCard({ label, primary, secondary, onClick }: {
 }
 
 export function SystemOverviewRow({ usage }: { usage: UsageOverview }) {
-  const { accelerationist, safetyist, skeptic, situations, setToolbarPanel } = useTaxonomyStore();
+  const { situations, setToolbarPanel } = useTaxonomyStore();
+  const topic = useTopic();
+  const campNodeFiles = useTaxonomyStore(useShallow(s => campFiles(s, topic).map(c => c.file))); // each camp's loaded file, in the topic's order
   const [calibration, setCalibration] = useState<Loadable<ValidationSummary>>('loading');
   const [debateCount, setDebateCount] = useState<Loadable<number>>('loading');
   const [avgQuality, setAvgQuality] = useState<number | null>(null);
@@ -68,12 +73,12 @@ export function SystemOverviewRow({ usage }: { usage: UsageOverview }) {
   // Taxonomy — synchronous from the store. Null when nothing is loaded (e.g. a
   // direct #analytics load that never ran loadAll), which renders as "—".
   const taxonomy = useMemo(() => {
-    const files = [accelerationist, safetyist, skeptic, situations] as Array<{ nodes?: { graph_attributes?: Record<string, unknown> }[] } | undefined>;
+    const files = [...campNodeFiles, situations] as Array<{ nodes?: { graph_attributes?: Record<string, unknown> }[] } | undefined>;
     const nodes = files.flatMap(f => f?.nodes ?? []);
     if (nodes.length === 0) return null;
     const enriched = nodes.filter(n => n.graph_attributes && Object.keys(n.graph_attributes).length > 0).length;
     return { total: nodes.length, enrichedPct: Math.round((enriched / nodes.length) * 100) };
-  }, [accelerationist, safetyist, skeptic, situations]);
+  }, [campNodeFiles, situations]);
 
   // Calibration summary + a debate-quality proxy (mean crux-addressed ratio).
   useEffect(() => {

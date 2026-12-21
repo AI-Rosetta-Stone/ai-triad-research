@@ -14,6 +14,7 @@ import { getConfiguredModel, getCritiqueModel } from '../shared/modelConfig';
 import { generateTextWithProgress } from '../shared/generation';
 import { getGreatestHits } from '../shared/getGreatestHits';
 import { getLineageMapping, getL2Categories, isLineageDataLoaded } from '../../../data/lineageCategories';
+import { campFile } from '../../useTaxonomyStore/campFiles'; // t/2674 PR1
 
 // t/3392: the same corpus-narrowing the per-turn taxonomy relevance path applies (t/1998,
 // taxonomyContext.ts) must also apply to topic-critique framing, or "exclude greatest hits" only
@@ -84,7 +85,7 @@ function gatherNodeData(taxState: TaxState): NodeData {
   const allNodeIds: string[] = [];
 
   for (const pov of POV_FILES) {
-    const file = taxState[pov];
+    const file = campFile(taxState, pov);
     if (!file?.nodes) continue;
     for (const n of file.nodes) {
       allPovNodes.push({ id: n.id, pov, category: n.category });
@@ -140,7 +141,7 @@ async function computeTopicEmbeddings(
 function buildLineageByNode(taxState: TaxState): Record<string, string[]> {
   const lineageByNode: Record<string, string[]> = {};
   for (const pov of POV_FILES) {
-    const file = taxState[pov];
+    const file = campFile(taxState, pov);
     if (!file?.nodes) continue;
     for (const node of file.nodes) {
       const ga = (node as { graph_attributes?: { intellectual_lineage?: (string | { name: string })[] } }).graph_attributes;

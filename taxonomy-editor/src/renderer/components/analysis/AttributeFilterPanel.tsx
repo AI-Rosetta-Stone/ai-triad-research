@@ -10,6 +10,7 @@ import { SituationDetail } from '../debate/SituationDetail';
 import { nodeTypeFromId } from '@lib/debate/nodeIdUtils';
 import { POV_KEYS } from '@lib/debate/types';
 import './AttributeFilterPanel.css';
+import { campFile } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 
 const LABEL_MAP: Record<string, string> = {
   epistemic_type: 'Epistemic Type',
@@ -121,7 +122,7 @@ export function AttributeFilterPanel({ width }: AttributeFilterPanelProps) {
       if (node) return <SituationDetail node={node} readOnly chipDepth={0} />;
     } else {
       for (const pov of POV_KEYS) {
-        const file = state[pov];
+        const file = campFile(state, pov);
         if (file) {
           const node = file.nodes.find(n => n.id === selectedId);
           if (node) return <NodeDetail pov={pov} node={node} readOnly chipDepth={0} />;

@@ -58,6 +58,7 @@ import { useAutoSelectFirstNode } from './useAutoSelectFirstNode';
 import { useEdgeWording } from '../shared/edgeWording';
 import { pageAddress } from '../../lib/siteAddress';
 import { withClientBuild } from '../../bridge/clientBuild';
+import { campFile } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 
 interface PovTabProps {
   pov: Pov;
@@ -506,7 +507,7 @@ export function PovTab({ pov }: PovTabProps) {
     toolbarPanel, setActiveTab, setToolbarPanel,
     cruxDetailId, showCruxDetail,
   } = useTaxonomyStore();
-  const file = useTaxonomyStore((s) => s[pov]);
+  const file = useTaxonomyStore((s) => campFile(s, pov));
   const { aggregatedCruxes } = useTaxonomyStore();
   const selectedCrux = useMemo(
     () => cruxDetailId ? aggregatedCruxes?.find(c => c.id === cruxDetailId) ?? null : null,

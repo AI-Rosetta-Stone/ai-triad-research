@@ -38,6 +38,7 @@ import {
   SOURCE_MODES, SourceSelector, DocumentField, hasSourceFor, sourceStartReason, useDocumentSource, useDocumentExtractionAvailable,
   type SourceMode, type DocumentState, type DocumentChoice,
 } from './NewOpEdSource';
+import { campFile } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 
 // ── Outlets (t/3864) ───────────────────────────────────────────────────────────
 // The option SET and the default come from the SSOT (lib/oped/outlets.json, t/3861) — never
@@ -671,7 +672,7 @@ export function NewOpEdDialog({ open, onClose, onCreated, allowUrlSource = true,
   const [voices, setVoices] = useState<Set<PovKey>>(new Set(['accelerationist', 'safetyist', 'skeptic']));
   const [tagChoice, setTagChoice] = useState<OpEdTagChoice | undefined>(undefined);
   const tagRegistry = useMemo(() => registryOrNull(), []);
-  const nodesFor = (pov: PovKey): PovNode[] => useTaxonomyStore.getState()[pov]?.nodes ?? [];
+  const nodesFor = (pov: PovKey): PovNode[] => campFile(useTaxonomyStore.getState(), pov)?.nodes ?? [];
   const [outlet, setOutlet] = useState(DEFAULTS.outlet);
   const [newsHook, setNewsHook] = useState('');
 

@@ -33,6 +33,7 @@ import { anonRefusalOf, type AnonRefusal } from '../../bridge/anonLimit';
 import { useAnonDebatesOff } from '../../hooks/useAnonDebatesOff'; // t/961, t/968
 import { SeatTagPicker, seatTagLabel, seatTagRefusal, seatTagIssueMessage, registryOrNull } from './SeatTagPicker';
 import { pageAddress } from '../../lib/siteAddress';
+import { campFile } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 
 // t/4773: matches ModelPicker's own "Default 0.8." hint, so the slider's stated default is true.
 const DEFAULT_DEBATE_TEMPERATURE = 0.8;
@@ -496,7 +497,7 @@ function VoicesAudienceSection({ isSocratic, localSelected, setLocalSelected, to
               {/* t/1393: outside the <label>, so opening the profile never toggles the choice. */}
               <ProfileLink pov={id} seatTag={localSeatTags[id]?.pov_tag} />
               {sel && (
-                <SeatTagPicker pov={id} povNodes={useTaxonomyStore.getState()[id]?.nodes ?? []} registry={povTagRegistry}
+                <SeatTagPicker pov={id} povNodes={campFile(useTaxonomyStore.getState(), id)?.nodes ?? []} registry={povTagRegistry}
                   seatTag={localSeatTags[id]}
                   onChange={t => setLocalSeatTags(p => { const n = { ...p }; if (t) n[id] = t; else delete n[id]; return n; })} />
               )}
@@ -722,7 +723,7 @@ function DebateSettingsDialog({
   };
 
   const localSeatTagIssue = [...localSelected]
-    .map(id => seatTagRefusal(useTaxonomyStore.getState()[id as 'accelerationist' | 'safetyist' | 'skeptic']?.nodes ?? [], localSeatTags[id]))
+    .map(id => seatTagRefusal(campFile(useTaxonomyStore.getState(), id)?.nodes ?? [], localSeatTags[id]))
     .find(Boolean);
   const canApply = localSelected.size >= 1 && !localSeatTagIssue;
   const isSocratic = localProtocolId === 'socratic';
@@ -1074,7 +1075,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
     return topic.trim().length > 0;
   }, [activeAdder, sourceType, sourceContent, sourceRef, topic]);
 
-  const seatTagIssue = AI_POVERS.map(id => seatTagRefusal(useTaxonomyStore.getState()[id]?.nodes ?? [], seatTags[id])).find(Boolean);
+  const seatTagIssue = AI_POVERS.map(id => seatTagRefusal(campFile(useTaxonomyStore.getState(), id)?.nodes ?? [], seatTags[id])).find(Boolean);
   const canStart = computeCanStart(hasSource, selected.size, activeModelHasKey, seatTagIssue, ollamaGate.missing);
 
   const handlePresetSelect = (id: BuiltInPresetId) => {

@@ -29,6 +29,7 @@ import type { TaxonomyContext } from '../../../utils/taxonomyContext';
 import { getGreatestHits } from './getGreatestHits';
 import { getLineageMapping, getL2Categories, isLineageDataLoaded } from '../../../data/lineageCategories';
 import { api } from '@bridge';
+import { campFile } from '../../useTaxonomyStore/campFiles'; // t/2674 PR1
 
 export type { TaxonomyContext };
 
@@ -111,7 +112,7 @@ export function getSelectableNodeIds(): Set<string> {
   const s = new Set<string>();
   const state = useTaxonomyStore.getState();
   for (const pov of POV_KEYS) {
-    for (const n of state[pov]?.nodes ?? []) s.add(n.id);
+    for (const n of campFile(state, pov)?.nodes ?? []) s.add(n.id);
   }
   for (const n of state.situations?.nodes ?? []) s.add(n.id);
   return s;
@@ -146,7 +147,7 @@ export function findNodeMetaInStore(nodeId: string): { label: string; pov: strin
 export function getTaxonomyContext(pov: string): TaxonomyContext {
   const state = useTaxonomyStore.getState();
 
-  const povFile = state[pov as 'accelerationist' | 'safetyist' | 'skeptic'];
+  const povFile = campFile(state, pov);
   const povNodes: PovNode[] = povFile?.nodes ?? [];
   const situationNodes: SituationNode[] = state.situations?.nodes ?? [];
   const policyRegistry = (state.policyRegistry ?? []).map(p => ({ id: p.id, action: p.action, source_povs: p.source_povs }));
@@ -418,7 +419,7 @@ function applyAnchoringAdjustments(
 
 /** The POV's own nodes and all situation nodes currently in the taxonomy store (empty when absent). */
 function readCandidateNodes(state: ReturnType<typeof useTaxonomyStore.getState>, pov: string): { allPovNodes: PovNode[]; allCCNodes: SituationNode[] } {
-  const povFile = state[pov as 'accelerationist' | 'safetyist' | 'skeptic'];
+  const povFile = campFile(state, pov);
   return { allPovNodes: povFile?.nodes ?? [], allCCNodes: state.situations?.nodes ?? [] };
 }
 
@@ -573,7 +574,7 @@ export function formatDebaterEdgeContext(debaterPov: string): string {
   const getLabel = (id: string): string => {
     const state = useTaxonomyStore.getState();
     for (const pov of POV_KEYS) {
-      const node = state[pov]?.nodes?.find(n => n.id === id);
+      const node = campFile(state, pov)?.nodes?.find(n => n.id === id);
       if (node) return node.label;
     }
     return id;
@@ -647,8 +648,8 @@ function computeFallbackLineageContext(): string | undefined {
 
   const allNodeIds: string[] = [];
   const allNodes: PovNode[] = [];
-  for (const pov of ['accelerationist', 'safetyist', 'skeptic'] as const) {
-    const file = taxState[pov];
+  for (const pov of POV_KEYS) {
+    const file = campFile(taxState, pov);
     if (!file?.nodes) continue;
     for (const node of file.nodes) {
       allNodeIds.push(node.id);
@@ -690,5 +691,5 @@ export function getNodeLabelForFactCheck(nodeId: string): string {
   const state = useTaxonomyStore.getState();
   if (nodeTypeFromId(nodeId) === 'situation') return labelOrId(state.situations?.nodes, nodeId);
   const entry = Object.entries(POV_ID_PREFIX_TO_POV).find(([prefix]) => nodeId.startsWith(prefix));
-  return entry ? labelOrId(state[entry[1]]?.nodes, nodeId) : nodeId;
+  return entry ? labelOrId(campFile(state, entry[1])?.nodes, nodeId) : nodeId;
 }

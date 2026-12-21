@@ -35,6 +35,9 @@ import { ExtractionPublicPanel } from './overview-tabs/ExtractionPublicPanel';
 import { hasDiagnosticsExtraction, isCountsOnlyGaps, publicExtractionTraces } from './publicProjection';
 import { CampText } from '../../debate-workspace/campText';
 import { SteelmansPanel } from '../../shared/Steelman';
+import { POV_KEYS } from '@lib/debate/types';
+import { POV_META } from '@lib/electron-shared/povMeta';
+import { campFile } from '../../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 
 declare const __COMPONENT_VERSIONS__: Record<string, string>;
 
@@ -617,9 +620,7 @@ function buildTaxonomySection(taxState: FrTaxState): FrSection {
   return {
     title: 'Taxonomy',
     rows: [
-      ['Accelerationist nodes', frNodeCount(taxState.accelerationist)],
-      ['Safetyist nodes', frNodeCount(taxState.safetyist)],
-      ['Skeptic nodes', frNodeCount(taxState.skeptic)],
+      ...POV_KEYS.map((k): [string, number] => [`${POV_META[k].label} nodes`, frNodeCount(campFile(taxState, k))]),
       ['Situations nodes', frNodeCount(taxState.situations)],
       ['Edges', taxState.edgesFile?.edges?.length ?? 0],
       ['Dirty files', taxState.dirty?.size ?? 0],

@@ -56,6 +56,8 @@ import { buildLineageContext, getRelevantTaxonomyContext, formatDebaterEdgeConte
 import { extractClaimsAndUpdateAN } from '../shared/argumentNetwork';
 import { debateGenerateText } from '../shared/rateLimitRetry'; // t/916: short-429 retry
 import { assertOpeningStatementLongEnough, baselineCritiqueOf, baselineScoreOf, buildTopicScopeFromJson, checkClarificationGuards, clarificationsFromTranscript, documentActivePovers, documentNodesFor, guardWithLease, hasDocumentClaims, isDeliveredOpening, isTerminatedPhase, lineageStatusMessage, lineageTraditions, needsDocumentAnalysis, normalizeClarificationQuestion, parseClarificationResponse, priorStatementsBlock, refinementOutcome, resolveLoopCaps, resolveOpeningOrder, roundIsDeadEnd, selectClarificationPrompt, stageModelOverrides, deliveredOpeningsOf, assessAdaptiveRound, type AdaptiveIterResult } from './clarificationSliceHelpers.js';
+import { campFile } from '../../useTaxonomyStore/campFiles'; // t/2674 PR1
+import { POV_KEYS } from '@lib/debate/types';
 
 export interface ClarificationSlice {
   runClarification: () => Promise<void>;
@@ -528,9 +530,7 @@ async function runDocumentAnalysis(
 function documentTaxonomySample() {
   const taxStore = useTaxonomyStore.getState();
   const taxonomySample = buildTaxonomySample({
-    accelerationist: { nodes: (taxStore.accelerationist?.nodes ?? []) as PovNode[] },
-    safetyist: { nodes: (taxStore.safetyist?.nodes ?? []) as PovNode[] },
-    skeptic: { nodes: (taxStore.skeptic?.nodes ?? []) as unknown as PovNode[] },
+    ...(Object.fromEntries(POV_KEYS.map(k => [k, { nodes: (campFile(taxStore, k)?.nodes ?? []) as unknown as PovNode[] }])) as Record<typeof POV_KEYS[number], { nodes: PovNode[] }>),
     situations: { nodes: (taxStore.situations?.nodes ?? []) as SituationNode[] },
     policyRegistry: (taxStore.policyRegistry ?? []).map((p: { id: string; action: string }) => ({ id: p.id, action: p.action })),
   });
