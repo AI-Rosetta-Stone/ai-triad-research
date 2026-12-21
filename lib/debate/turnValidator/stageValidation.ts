@@ -12,6 +12,7 @@ import type {
   TaxonomyRef,
   TranscriptEntry,
   PovInfo,
+  ModeratorIntervention,
 } from '../types.js';
 import type { PoverResponseMeta, MoveAnnotation } from '../helpers.js';
 import { getMoveName, SUPPORT_MOVES } from '../helpers.js';
@@ -91,6 +92,51 @@ function boundaryOverlap(detail: string, boundary: string): number {
 
 const EVIDENCE_PATTERN = /\bevidence\b|\bdata\b|\bstud(?:y|ies)\b|\bresearch\b|\b\d{4}\b|\bfinding/i;
 
+/** First boundary from a list whose overlap with the turn text meets the threshold. */
+function matchBoundaryList(textToCheck: string, boundaries: readonly string[], threshold: number): string | undefined {
+  for (const boundary of boundaries) {
+    if (boundaryOverlap(textToCheck, boundary) >= threshold) return boundary;
+  }
+  return undefined;
+}
+
+/** One CONCEDE move checked against the speaker's hardcoded then softcoded boundaries. */
+function checkMoveBoundaryConcession(
+  move: MoveAnnotation,
+  statement: string,
+  boundaries: PovInfo['boundaries'],
+): BoundaryConcessionResult | undefined {
+  const detail = move.detail ?? '';
+  const target = move.target ?? '';
+  const textToCheck = `${detail} ${target}`;
+
+  const hardcoded = matchBoundaryList(textToCheck, boundaries.hardcoded, OVERLAP_THRESHOLD);
+  if (hardcoded !== undefined) {
+    return {
+      hasConcession: true,
+      boundaryType: 'hardcoded',
+      matchedBoundary: hardcoded,
+      moveDetail: detail,
+    };
+  }
+
+  const softcoded = matchBoundaryList(textToCheck, boundaries.softcoded, OVERLAP_THRESHOLD);
+  if (softcoded !== undefined) {
+    const hasEvidence = EVIDENCE_PATTERN.test(detail) || EVIDENCE_PATTERN.test(statement);
+    return {
+      hasConcession: true,
+      boundaryType: 'softcoded',
+      matchedBoundary: softcoded,
+      moveDetail: detail,
+      hasEvidence,
+    };
+  }
+
+  return undefined;
+}
+
+const OVERLAP_THRESHOLD = 0.3;
+
 export function checkBoundaryConcession(
   speaker: SpeakerId,
   moveTypes: (string | MoveAnnotation)[],
@@ -107,36 +153,9 @@ export function checkBoundaryConcession(
 
   if (concedeMoves.length === 0) return { hasConcession: false, boundaryType: 'none' };
 
-  const OVERLAP_THRESHOLD = 0.3;
-
   for (const move of concedeMoves) {
-    const detail = move.detail ?? '';
-    const target = move.target ?? '';
-    const textToCheck = `${detail} ${target}`;
-
-    for (const boundary of info.boundaries.hardcoded) {
-      if (boundaryOverlap(textToCheck, boundary) >= OVERLAP_THRESHOLD) {
-        return {
-          hasConcession: true,
-          boundaryType: 'hardcoded',
-          matchedBoundary: boundary,
-          moveDetail: detail,
-        };
-      }
-    }
-
-    for (const boundary of info.boundaries.softcoded) {
-      if (boundaryOverlap(textToCheck, boundary) >= OVERLAP_THRESHOLD) {
-        const hasEvidence = EVIDENCE_PATTERN.test(detail) || EVIDENCE_PATTERN.test(statement);
-        return {
-          hasConcession: true,
-          boundaryType: 'softcoded',
-          matchedBoundary: boundary,
-          moveDetail: detail,
-          hasEvidence,
-        };
-      }
-    }
+    const result = checkMoveBoundaryConcession(move, statement, info.boundaries);
+    if (result) return result;
   }
 
   return { hasConcession: false, boundaryType: 'none' };
@@ -173,34 +192,12 @@ function abstractClaimsWarning(skip: boolean | undefined): string[] {
   return skip ? [] : ['my_claims are all abstract — include a number, named entity, or timeline. Use the source evidence if provided.'];
 }
 
-/**
- * Validate the draft stage output. Checks statement content, moves, claims,
- * intervention compliance, and structural rules (Rules 1,2,6,8,9,10,11,12).
- */
-export function validateDraftStage(p: {
-  statement: string;
-  meta: PoverResponseMeta;
-  phase: DebatePhase;
-  round: number;
-  priorTurns: readonly TranscriptEntry[];
-  audience?: DebateAudience;
-  pendingIntervention?: import('../types.js').ModeratorIntervention;
-  /** Hint keys suppressed due to repeated failures — skip from errors/warnings. */
-  suppressedHints?: ReadonlySet<string>;
-  speaker?: SpeakerId;
-  /** Resolved soul for this speaker (t/3988). */
-  soul: PovInfo;
-  /** Leave out the abstract-claims WARNING (Rule 9) for an early round (t/2576, TL ruling c, narrowed). Empty claims stay an error. The caller decides; round still drives every rule. */
-  skipAbstractClaimsWarning?: boolean;
-}): StageValidationResult {
-  const errors: string[] = [];
-  const suppressed: string[] = [];
-  const warnings: string[] = [];
-  const details: StageValidationDetail[] = [];
-  const { statement, meta, phase, round, priorTurns, audience } = p;
+// ── validateDraftStage rule checks (t/2654: one helper per rule,
+//    so each function stays at McCabe complexity ≤ 10) ──────
 
-  // Rule 1: move_types — only validate if present (move_types comes from cite stage,
-  // so it may not exist on the draft output; the full validateTurn checks it post-assembly)
+/** Rule 1: move_types — only validate if present (move_types comes from cite stage,
+ *  so it may not exist on the draft output; the full validateTurn checks it post-assembly) */
+function checkMoveTypesRule(meta: PoverResponseMeta, errors: string[], details: StageValidationDetail[]): void {
   if (meta.move_types && meta.move_types.length > 0) {
     let movePass = true;
     for (const mt of meta.move_types) {
@@ -213,8 +210,10 @@ export function validateDraftStage(p: {
     }
     details.push({ rule: 'move_types valid', pass: movePass, value: meta.move_types.map(m => getMoveName(m)).join(', ') });
   }
+}
 
-  // Rule 2: disagreement_type — only validate if present
+/** Rule 2: disagreement_type — only validate if present */
+function checkDisagreementTypeRule(meta: PoverResponseMeta, errors: string[], details: StageValidationDetail[]): void {
   if (meta.disagreement_type) {
     const dtPass = DISAGREEMENT_TYPES.has(meta.disagreement_type.toUpperCase());
     if (!dtPass) {
@@ -222,17 +221,26 @@ export function validateDraftStage(p: {
     }
     details.push({ rule: 'disagreement_type valid', pass: dtPass, value: meta.disagreement_type });
   }
+}
 
-  // Rule 6: paragraph count
-  // Single-paragraph is handled by postDraft deterministic auto-split (t/311) — no retry needed.
+/** Rule 6: paragraph count
+ *  Single-paragraph is handled by postDraft deterministic auto-split (t/311) — no retry needed. */
+function checkParagraphRule(statement: string, warnings: string[], details: StageValidationDetail[]): void {
   const paragraphs = statement.split(/\n\s*\n/).map(s => s.trim()).filter(Boolean);
   const paraPass = paragraphs.length >= 3 && paragraphs.length <= 5;
   details.push({ rule: 'paragraph count 3–5', pass: paraPass, value: `${paragraphs.length}` });
   if (paragraphs.length === 2 || paragraphs.length > 5) {
     warnings.push(`Statement has ${paragraphs.length} paragraphs — target 3–5.`);
   }
+}
 
-  // Rule 8: move repetition
+/** Rule 8: move repetition */
+function checkMoveRepetitionRule(
+  meta: PoverResponseMeta,
+  priorTurns: readonly TranscriptEntry[],
+  warnings: string[],
+  details: StageValidationDetail[],
+): void {
   if (meta.move_types && meta.move_types.length > 0 && priorTurns.length > 0) {
     const lastEntry = priorTurns[priorTurns.length - 1];
     const lastMeta = lastEntry?.metadata as Record<string, unknown> | undefined;
@@ -248,28 +256,55 @@ export function validateDraftStage(p: {
       }
     }
   }
+}
 
-  // Rule 9: claim specificity (an early round does not get the abstract-claims warning; empty claims stay an error)
-  if (round >= 3) {
-    const claims = meta.my_claims ?? [];
-    const specific = claims.some(c =>
-      /\d|[A-Z][a-z]+\s[A-Z][a-z]+|[A-Z]{2,}|within|by\s\d{4}|percent|%|per year|Act\b|Treaty\b|Directive\b|Section\s/.test(c.claim),
-    );
-    // Pass = has claims AND (specific OR not yet round 4). But mark as warning if abstract.
-    const claimPass = claims.length > 0 && specific;
-    const claimWarn = claims.length > 0 && !specific && round < 4;
-    const abstractClaims = specific ? [] : claims.map(c => c.claim);
-    details.push({ rule: 'claim specificity', pass: claimPass || claimWarn, value: `${claims.length} claims${specific ? ', has specifics' : ', abstract only'}${claimWarn ? ' (warn)' : ''}`, flagged_claims: abstractClaims.length > 0 ? abstractClaims : undefined });
-    if (claims.length === 0) {
-      errors.push('my_claims is empty — add at least one claim with a concrete number, percentage, named institution or person, or timeline. Use the source evidence facts if provided.');
-    } else if (!specific && round >= 4) {
-      errors.push('my_claims are all abstract — each claim needs at least one of: a number/percentage, a named entity (institution, person, regulation), or a timeline/date. Use the source evidence provided — cite specific statistics and findings.');
-    } else if (!specific) {
-      warnings.push(...abstractClaimsWarning(p.skipAbstractClaimsWarning));
-    }
+interface ClaimSpecificityEval { specific: boolean; claimPass: boolean; claimWarn: boolean; abstractClaims: string[] }
+
+/** Claim-specificity evaluation: an early round does not get the abstract-claims warning; empty claims stay an error. */
+function evaluateClaimSpecificity(claims: { claim: string }[], round: number): ClaimSpecificityEval {
+  const specific = claims.some(c =>
+    /\d|[A-Z][a-z]+\s[A-Z][a-z]+|[A-Z]{2,}|within|by\s\d{4}|percent|%|per year|Act\b|Treaty\b|Directive\b|Section\s/.test(c.claim),
+  );
+  // Pass = has claims AND (specific OR not yet round 4). But mark as warning if abstract.
+  const claimPass = claims.length > 0 && specific;
+  const claimWarn = claims.length > 0 && !specific && round < 4;
+  return { specific, claimPass, claimWarn, abstractClaims: specific ? [] : claims.map(c => c.claim) };
+}
+
+function claimSpecificityValue(claimCount: number, eval_: ClaimSpecificityEval): string {
+  return `${claimCount} claims${eval_.specific ? ', has specifics' : ', abstract only'}${eval_.claimWarn ? ' (warn)' : ''}`;
+}
+
+/** Rule 9: claim specificity */
+function checkClaimSpecificityRule(
+  round: number,
+  myClaims: PoverResponseMeta['my_claims'],
+  skipAbstractClaimsWarning: boolean | undefined,
+  errors: string[],
+  warnings: string[],
+  details: StageValidationDetail[],
+): void {
+  if (round < 3) return;
+  const claims = (myClaims ?? []) as { claim: string }[];
+  const eval_ = evaluateClaimSpecificity(claims, round);
+  details.push({ rule: 'claim specificity', pass: eval_.claimPass || eval_.claimWarn, value: claimSpecificityValue(claims.length, eval_), flagged_claims: eval_.abstractClaims.length > 0 ? eval_.abstractClaims : undefined });
+  if (claims.length === 0) {
+    errors.push('my_claims is empty — add at least one claim with a concrete number, percentage, named institution or person, or timeline. Use the source evidence facts if provided.');
+  } else if (!eval_.specific && round >= 4) {
+    errors.push('my_claims are all abstract — each claim needs at least one of: a number/percentage, a named entity (institution, person, regulation), or a timeline/date. Use the source evidence provided — cite specific statistics and findings.');
+  } else if (!eval_.specific) {
+    warnings.push(...abstractClaimsWarning(skipAbstractClaimsWarning));
   }
+}
 
-  // Rule 10: hedge density
+/** Rule 10: hedge density */
+function checkHedgeDensityRule(
+  statement: string,
+  phase: DebatePhase,
+  audience: DebateAudience | undefined,
+  warnings: string[],
+  details: StageValidationDetail[],
+): void {
   const hedgeDensity = computeHedgeDensity(statement);
   const hedgeThreshold = getHedgeThreshold(phase, audience);
   const hedgePass = hedgeDensity <= hedgeThreshold;
@@ -277,8 +312,17 @@ export function validateDraftStage(p: {
   if (!hedgePass) {
     warnings.push(`Hedge density ${(hedgeDensity * 100).toFixed(0)}% exceeds ${(hedgeThreshold * 100).toFixed(0)}% threshold.`);
   }
+}
 
-  // Rule 11: constructive move
+/** Rule 11: constructive move */
+function checkConstructiveMoveRule(
+  phase: DebatePhase,
+  round: number,
+  meta: PoverResponseMeta,
+  errors: string[],
+  warnings: string[],
+  details: StageValidationDetail[],
+): void {
   if (phase !== 'confrontation' && round >= 4 && meta.move_types && meta.move_types.length > 0) {
     const resolved = meta.move_types.map(m => resolveMoveName(getMoveName(m)));
     const hasConstructive = resolved.some(m => m && SUPPORT_MOVES.has(m));
@@ -289,8 +333,10 @@ export function validateDraftStage(p: {
       else warnings.push(msg);
     }
   }
+}
 
-  // Rule 12: statement duplication
+/** Rule 12: statement duplication */
+function checkDuplicationRule(statement: string, errors: string[], details: StageValidationDetail[]): void {
   let dupPass = true;
   if (statement.length >= 400) {
     const half = Math.floor(statement.length / 2);
@@ -302,47 +348,79 @@ export function validateDraftStage(p: {
     }
   }
   details.push({ rule: 'no duplication', pass: dupPass, value: `${statement.length} chars` });
+}
 
-  // Intervention compliance — structured response field check
-  if (p.pendingIntervention) {
+/** Intervention compliance (structured response field check) + directive content compliance. */
+function checkInterventionAndDirective(
+  pendingIntervention: ModeratorIntervention | undefined,
+  meta: PoverResponseMeta,
+  statement: string,
+  errors: string[],
+  details: StageValidationDetail[],
+): DirectiveComplianceResult | undefined {
+  let directiveResult: DirectiveComplianceResult | undefined;
+  if (pendingIntervention) {
     const rawMeta = (meta as Record<string, unknown>) ?? {};
-    const compliance = checkInterventionCompliance(p.pendingIntervention.move, rawMeta);
-    details.push({ rule: 'intervention compliance', pass: compliance.compliant, value: p.pendingIntervention.move });
+    const compliance = checkInterventionCompliance(pendingIntervention.move, rawMeta);
+    details.push({ rule: 'intervention compliance', pass: compliance.compliant, value: pendingIntervention.move });
     if (!compliance.compliant && compliance.repair_hint) {
       errors.push(compliance.repair_hint);
     }
-  }
-
-  // Directive content compliance — first paragraph must engage the directive
-  let directiveResult: DirectiveComplianceResult | undefined;
-  if (p.pendingIntervention) {
-    directiveResult = checkDirectiveContentCompliance(
-      statement,
-      p.pendingIntervention,
-    );
+    directiveResult = checkDirectiveContentCompliance(statement, pendingIntervention);
     details.push({ rule: 'directive content compliance', pass: directiveResult.compliant, value: `${directiveResult.matched_terms}/${directiveResult.directive_terms.length} terms` });
     if (!directiveResult.compliant) {
       errors.push(directiveResult.repair_hint);
     }
   }
+  return directiveResult;
+}
 
-  // Rule 13: hardcoded/softcoded boundary concession check (AC #3/4/5)
-  let boundaryConcession: BoundaryConcessionResult | undefined;
-  if (p.speaker && meta.move_types && meta.move_types.length > 0) {
-    boundaryConcession = checkBoundaryConcession(p.speaker, meta.move_types, statement, p.soul);
-    if (boundaryConcession.boundaryType === 'hardcoded') {
-      const msg = `Hardcoded boundary concession detected — you conceded a position that is identity-defining and non-negotiable: "${boundaryConcession.matchedBoundary}". Retract this concession in your next turn and reaffirm your hardcoded position.`;
-      warnings.push(msg);
-      details.push({ rule: 'no hardcoded boundary concession', pass: false, value: boundaryConcession.matchedBoundary ?? '' });
-    } else if (boundaryConcession.boundaryType === 'softcoded' && !boundaryConcession.hasEvidence) {
-      const msg = `Softcoded boundary concession without evidence — you updated a default position but did not cite the evidence that moved you. Name the specific evidence per the "name the evidence that moved you" instruction.`;
-      warnings.push(msg);
-      details.push({ rule: 'softcoded concession cites evidence', pass: false, value: boundaryConcession.matchedBoundary ?? '' });
-    } else if (boundaryConcession.boundaryType === 'softcoded') {
-      details.push({ rule: 'softcoded concession cites evidence', pass: true, value: boundaryConcession.matchedBoundary ?? '' });
-    }
+/** Rule 13: hardcoded/softcoded boundary concession check (AC #3/4/5) */
+function recordBoundaryConcessionResult(
+  boundaryConcession: BoundaryConcessionResult,
+  warnings: string[],
+  details: StageValidationDetail[],
+): void {
+  if (boundaryConcession.boundaryType === 'hardcoded') {
+    const msg = `Hardcoded boundary concession detected — you conceded a position that is identity-defining and non-negotiable: "${boundaryConcession.matchedBoundary}". Retract this concession in your next turn and reaffirm your hardcoded position.`;
+    warnings.push(msg);
+    details.push({ rule: 'no hardcoded boundary concession', pass: false, value: boundaryConcession.matchedBoundary ?? '' });
+  } else if (boundaryConcession.boundaryType === 'softcoded' && !boundaryConcession.hasEvidence) {
+    const msg = `Softcoded boundary concession without evidence — you updated a default position but did not cite the evidence that moved you. Name the specific evidence per the "name the evidence that moved you" instruction.`;
+    warnings.push(msg);
+    details.push({ rule: 'softcoded concession cites evidence', pass: false, value: boundaryConcession.matchedBoundary ?? '' });
+  } else if (boundaryConcession.boundaryType === 'softcoded') {
+    details.push({ rule: 'softcoded concession cites evidence', pass: true, value: boundaryConcession.matchedBoundary ?? '' });
   }
+}
 
+function checkBoundaryConcessionRule(
+  speaker: SpeakerId | undefined,
+  moveTypes: (string | MoveAnnotation)[] | undefined,
+  statement: string,
+  soul: PovInfo,
+  warnings: string[],
+  details: StageValidationDetail[],
+): void {
+  if (speaker && moveTypes && moveTypes.length > 0) {
+    const boundaryConcession = checkBoundaryConcession(speaker, moveTypes, statement, soul);
+    recordBoundaryConcessionResult(boundaryConcession, warnings, details);
+  }
+}
+
+/** Failed-dimension label for a stage result with errors (t/2654). */
+function failedDimensionFor(errorCount: number, directiveResult: DirectiveComplianceResult | undefined): 'schema' | 'grounding' | 'plan' | 'directive' | undefined {
+  return errorCount > 0 ? (directiveResult && !directiveResult.compliant ? 'directive' : 'schema') : undefined;
+}
+
+/** Filter suppressed hints, record the hint-filtering event, and record the stage result. */
+function recordDraftValidation(
+  p: { suppressedHints?: ReadonlySet<string> },
+  errors: string[],
+  warnings: string[],
+  details: StageValidationDetail[],
+  directiveResult: DirectiveComplianceResult | undefined,
+): StageValidationResult {
   // Filter out suppressed hints — they still appear in `details` for transparency
   // but are excluded from repair/error hints so they don't trigger retries.
   const isSuppressed = (hint: string) => p.suppressedHints?.has(classifyHintKey(hint)) ?? false;
@@ -362,18 +440,132 @@ export function validateDraftStage(p: {
     repairHints: [...activeErrors, ...activeWarnings],
     errorHints: activeErrors,
     details,
-    failedDimension: activeErrors.length > 0
-      ? (directiveResult && !directiveResult.compliant ? 'directive' : 'schema')
-      : undefined as 'schema' | 'grounding' | 'plan' | 'directive' | undefined,
+    failedDimension: failedDimensionFor(activeErrors.length, directiveResult),
     directive_compliance: directiveResult,
   };
-  getGlobalRecorder()?.record({
-    type: draftResult.pass ? 'turn.validate' : 'turn.stage.validation.fail',
-    component: 'turn-validator', level: draftResult.pass ? 'info' : 'warn',
-    message: `draft validation ${draftResult.pass ? 'passed' : 'failed'}: ${errors.length} error(s), ${warnings.length} warning(s)`,
-    data: { stage: 'draft', pass: draftResult.pass, error_count: errors.length, warning_count: warnings.length, failed_dimension: draftResult.failedDimension },
-  });
+  recordStageValidation('draft', draftResult.pass, errors.length, warnings.length, { failed_dimension: draftResult.failedDimension });
   return draftResult;
+}
+
+/** Shared stage-result recorder: type/level/message follow the same passed/failed shape per stage. */
+function recordStageValidation(stage: string, pass: boolean, errorCount: number, warningCount: number, extra: Record<string, unknown>): void {
+  getGlobalRecorder()?.record({
+    type: pass ? 'turn.validate' : 'turn.stage.validation.fail',
+    component: 'turn-validator', level: pass ? 'info' : 'warn',
+    message: `${stage} validation ${pass ? 'passed' : 'failed'}: ${errorCount} error(s), ${warningCount} warning(s)`,
+    data: { stage, pass, error_count: errorCount, warning_count: warningCount, ...extra },
+  });
+}
+
+/**
+ * Validate the draft stage output. Checks statement content, moves, claims,
+ * intervention compliance, and structural rules (Rules 1,2,6,8,9,10,11,12).
+ */
+export function validateDraftStage(p: {
+  statement: string;
+  meta: PoverResponseMeta;
+  phase: DebatePhase;
+  round: number;
+  priorTurns: readonly TranscriptEntry[];
+  audience?: DebateAudience;
+  pendingIntervention?: ModeratorIntervention;
+  /** Hint keys suppressed due to repeated failures — skip from errors/warnings. */
+  suppressedHints?: ReadonlySet<string>;
+  speaker?: SpeakerId;
+  /** Resolved soul for this speaker (t/3988). */
+  soul: PovInfo;
+  /** Leave out the abstract-claims WARNING (Rule 9) for an early round (t/2576, TL ruling c, narrowed). Empty claims stay an error. The caller decides; round still drives every rule. */
+  skipAbstractClaimsWarning?: boolean;
+}): StageValidationResult {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  const details: StageValidationDetail[] = [];
+  const { statement, meta, phase, round, priorTurns, audience } = p;
+
+  checkMoveTypesRule(meta, errors, details);
+  checkDisagreementTypeRule(meta, errors, details);
+  checkParagraphRule(statement, warnings, details);
+  checkMoveRepetitionRule(meta, priorTurns, warnings, details);
+  checkClaimSpecificityRule(round, meta.my_claims, p.skipAbstractClaimsWarning, errors, warnings, details);
+  checkHedgeDensityRule(statement, phase, audience, warnings, details);
+  checkConstructiveMoveRule(phase, round, meta, errors, warnings, details);
+  checkDuplicationRule(statement, errors, details);
+  const directiveResult = checkInterventionAndDirective(p.pendingIntervention, meta, statement, errors, details);
+  checkBoundaryConcessionRule(p.speaker, meta.move_types, statement, p.soul, warnings, details);
+
+  return recordDraftValidation(p, errors, warnings, details, directiveResult);
+}
+
+// ── validateCiteStage rule checks (t/2654) ─────────────────
+
+/** Rule 3: taxonomy_refs node_id exists; Rule 4: policy_refs exist. */
+function checkNodeAndPolicyRefs(
+  p: { taxonomyRefs: TaxonomyRef[]; policyRefs?: (string | { policy_id: string; relevance?: string })[]; knownNodeIds: Set<string>; policyIds: Set<string> },
+  errors: string[],
+  warnings: string[],
+): void {
+  // Rule 3: taxonomy_refs node_id exists (skip when no known set provided)
+  if (p.knownNodeIds.size > 0) {
+    const unknownRefs = p.taxonomyRefs.filter(r => !p.knownNodeIds.has(r.node_id));
+    if (unknownRefs.length > 0) {
+      errors.push(`Unknown taxonomy node_id: ${unknownRefs.map(r => r.node_id).join(', ')}. Use only nodes from your taxonomy context.`);
+    }
+  }
+
+  // Rule 4: policy_refs exist (skip if no registry loaded)
+  // Cite stage emits {policy_id, relevance} objects (post-CQ) or bare strings (pre-CQ).
+  const policyRefs = p.policyRefs ?? [];
+  if (p.policyIds.size > 0) {
+    const policyIdList = policyRefs
+      .map(p => typeof p === 'string' ? p : p?.policy_id)
+      .filter((id): id is string => typeof id === 'string' && id.length > 0);
+    const unknownPolicies = policyIdList.filter(pid => !p.policyIds.has(pid));
+    if (unknownPolicies.length > 0) {
+      warnings.push(`Unknown policy_refs: ${unknownPolicies.join(', ')}.`);
+    }
+  }
+}
+
+/** Rule 5: relevance text quality (warning only); Rule 7: novelty vs prior same-speaker turns. */
+function checkRelevanceAndNovelty(
+  p: { taxonomyRefs: TaxonomyRef[]; priorTurns: readonly TranscriptEntry[]; speaker: SpeakerId | string },
+  warnings: string[],
+): void {
+  // Rule 5: relevance text quality (warning only)
+  const weakRelevance = p.taxonomyRefs.filter(
+    r => (r.relevance ?? '').trim().length < 40 || isFillerRelevance((r.relevance ?? '').trim()),
+  );
+  if (weakRelevance.length > 0) {
+    warnings.push(`taxonomy_refs with filler or too-short 'relevance' (≥40 chars): ${weakRelevance.map(r => r.node_id).join(', ')}. Explain the mechanism by which the node supports or complicates your claim.`);
+  }
+
+  // Rule 7: novelty — at least one new taxonomy_ref not used in prior same-speaker turns
+  const priorSpeakerRefs = new Set(
+    p.priorTurns
+      .filter(t => t.speaker === p.speaker)
+      .slice(-2)
+      .flatMap(t => (t.taxonomy_refs ?? []).map(r => r.node_id)),
+  );
+  if (priorSpeakerRefs.size > 0 && p.taxonomyRefs.length > 0) {
+    const hasNew = p.taxonomyRefs.some(r => !priorSpeakerRefs.has(r.node_id));
+    if (!hasNew) {
+      warnings.push('No new taxonomy_refs — cite at least one node not used in your last 2 turns.');
+    }
+  }
+}
+
+/** Rule 8: target_nodes coverage — planned nodes should appear in final taxonomy_refs. */
+function checkTargetCoverage(
+  p: { taxonomyRefs: TaxonomyRef[]; targetNodes?: string[] },
+  warnings: string[],
+): void {
+  if (p.targetNodes && p.targetNodes.length > 0) {
+    const citedIds = new Set(p.taxonomyRefs.map(r => r.node_id));
+    const missing = p.targetNodes.filter(id => !citedIds.has(id));
+    if (missing.length > 0) {
+      warnings.push(`Planned target_nodes missing from taxonomy_refs: ${missing.join(', ')}. The plan committed to engaging these nodes.`);
+    }
+  }
 }
 
 /**
@@ -391,59 +583,10 @@ export function validateCiteStage(p: {
 }): StageValidationResult {
   const errors: string[] = [];
   const warnings: string[] = [];
-  const { taxonomyRefs, knownNodeIds, policyIds, priorTurns, speaker } = p;
 
-  // Rule 3: taxonomy_refs node_id exists (skip when no known set provided)
-  if (knownNodeIds.size > 0) {
-    const unknownRefs = taxonomyRefs.filter(r => !knownNodeIds.has(r.node_id));
-    if (unknownRefs.length > 0) {
-      errors.push(`Unknown taxonomy node_id: ${unknownRefs.map(r => r.node_id).join(', ')}. Use only nodes from your taxonomy context.`);
-    }
-  }
-
-  // Rule 4: policy_refs exist (skip if no registry loaded)
-  // Cite stage emits {policy_id, relevance} objects (post-CQ) or bare strings (pre-CQ).
-  const policyRefs = p.policyRefs ?? [];
-  if (policyIds.size > 0) {
-    const policyIdList = policyRefs
-      .map(p => typeof p === 'string' ? p : p?.policy_id)
-      .filter((id): id is string => typeof id === 'string' && id.length > 0);
-    const unknownPolicies = policyIdList.filter(pid => !policyIds.has(pid));
-    if (unknownPolicies.length > 0) {
-      warnings.push(`Unknown policy_refs: ${unknownPolicies.join(', ')}.`);
-    }
-  }
-
-  // Rule 5: relevance text quality (warning only)
-  const weakRelevance = taxonomyRefs.filter(
-    r => (r.relevance ?? '').trim().length < 40 || isFillerRelevance((r.relevance ?? '').trim()),
-  );
-  if (weakRelevance.length > 0) {
-    warnings.push(`taxonomy_refs with filler or too-short 'relevance' (≥40 chars): ${weakRelevance.map(r => r.node_id).join(', ')}. Explain the mechanism by which the node supports or complicates your claim.`);
-  }
-
-  // Rule 7: novelty — at least one new taxonomy_ref not used in prior same-speaker turns
-  const priorSpeakerRefs = new Set(
-    priorTurns
-      .filter(t => t.speaker === speaker)
-      .slice(-2)
-      .flatMap(t => (t.taxonomy_refs ?? []).map(r => r.node_id)),
-  );
-  if (priorSpeakerRefs.size > 0 && taxonomyRefs.length > 0) {
-    const hasNew = taxonomyRefs.some(r => !priorSpeakerRefs.has(r.node_id));
-    if (!hasNew) {
-      warnings.push('No new taxonomy_refs — cite at least one node not used in your last 2 turns.');
-    }
-  }
-
-  // Rule 8: target_nodes coverage — planned nodes should appear in final taxonomy_refs
-  if (p.targetNodes && p.targetNodes.length > 0) {
-    const citedIds = new Set(taxonomyRefs.map(r => r.node_id));
-    const missing = p.targetNodes.filter(id => !citedIds.has(id));
-    if (missing.length > 0) {
-      warnings.push(`Planned target_nodes missing from taxonomy_refs: ${missing.join(', ')}. The plan committed to engaging these nodes.`);
-    }
-  }
+  checkNodeAndPolicyRefs(p, errors, warnings);
+  checkRelevanceAndNovelty(p, warnings);
+  checkTargetCoverage(p, warnings);
 
   const citeResult = {
     pass: errors.length === 0,
@@ -451,38 +594,32 @@ export function validateCiteStage(p: {
     errorHints: errors,
     failedDimension: errors.length > 0 ? 'grounding' as const : undefined,
   };
-  getGlobalRecorder()?.record({
-    type: citeResult.pass ? 'turn.validate' : 'turn.stage.validation.fail',
-    component: 'turn-validator', level: citeResult.pass ? 'info' : 'warn',
-    message: `cite validation ${citeResult.pass ? 'passed' : 'failed'}: ${errors.length} error(s), ${warnings.length} warning(s)`,
-    data: { stage: 'cite', pass: citeResult.pass, error_count: errors.length, warning_count: warnings.length, taxonomy_refs_count: taxonomyRefs.length },
-  });
+  recordStageValidation('cite', citeResult.pass, errors.length, warnings.length, { taxonomy_refs_count: p.taxonomyRefs.length });
   return citeResult;
 }
 
-/**
- * Validate the plan stage output. Checks strategic_goal, planned_moves (canonical moves,
- * substantive detail, count), argument_sketch, anticipated_responses, and target_claims.
- */
-export function validatePlanStage(p: {
-  plan: import('../types.js').PlanWorkProduct;
-  isFirstRound: boolean;
-}): StageValidationResult {
-  const errors: string[] = [];
-  const warnings: string[] = [];
-  const details: StageValidationDetail[] = [];
-  const { plan, isFirstRound } = p;
+// ── validatePlanStage rule checks (t/2654) ─────────────────
 
-  // Rule 1: strategic_goal is substantive (≥30 chars)
+/** Rule 1: strategic_goal is substantive (≥30 chars). */
+function checkPlanGoalRule(plan: { strategic_goal?: string }, errors: string[], details: StageValidationDetail[]): void {
   const goalLen = (plan.strategic_goal ?? '').trim().length;
   const goalPass = goalLen >= 30;
   details.push({ rule: 'strategic_goal ≥30 chars', pass: goalPass, value: `${goalLen} chars` });
   if (!goalPass) {
     errors.push('strategic_goal is missing or too short (≥30 chars). Provide a clear one-liner that guides the entire turn.');
   }
+}
+
+/** Rules 2–4: planned_moves canonical, substantive detail, and count. */
+function checkPlannedMovesRules(
+  plan: { planned_moves?: { move: string; detail?: string }[] },
+  errors: string[],
+  warnings: string[],
+  details: StageValidationDetail[],
+): void {
+  const moves = plan.planned_moves ?? [];
 
   // Rule 2: planned_moves use canonical moves
-  const moves = plan.planned_moves ?? [];
   const nonCanonical = moves.filter(pm => !MOVE_CATALOG.has(resolveMoveName(pm.move)));
   const movesCanonicalPass = nonCanonical.length === 0;
   details.push({ rule: 'planned_moves canonical', pass: movesCanonicalPass, value: `${moves.length} move(s)${nonCanonical.length > 0 ? `, ${nonCanonical.length} non-canonical` : ''}` });
@@ -506,7 +643,15 @@ export function validatePlanStage(p: {
   } else if (moves.length > 5) {
     warnings.push(`${moves.length} planned moves is over-ambitious — target 1–5 moves per turn.`);
   }
+}
 
+/** Rules 5–6: argument_sketch substantive; anticipated_responses present. */
+function checkSketchAndResponsesRules(
+  plan: { argument_sketch?: string; anticipated_responses?: string[] },
+  errors: string[],
+  warnings: string[],
+  details: StageValidationDetail[],
+): void {
   // Rule 5: argument_sketch is substantive (≥50 chars)
   const sketchLen = (plan.argument_sketch ?? '').trim().length;
   const sketchPass = sketchLen >= 50;
@@ -522,8 +667,15 @@ export function validatePlanStage(p: {
   if (!responsesPass) {
     warnings.push('anticipated_responses is empty — anticipate at least one counterargument.');
   }
+}
 
-  // Rule 7: target_claims present (warning only, skip round 1)
+/** Rule 7: target_claims present (warning only, skip round 1). */
+function checkTargetClaimsRule(
+  plan: { target_claims?: string[] },
+  isFirstRound: boolean,
+  warnings: string[],
+  details: StageValidationDetail[],
+): void {
   if (!isFirstRound) {
     const targets = plan.target_claims ?? [];
     const targetsPass = targets.length > 0;
@@ -534,6 +686,25 @@ export function validatePlanStage(p: {
   } else {
     details.push({ rule: 'target_claims', pass: true, value: 'skipped (first round)' });
   }
+}
+
+/**
+ * Validate the plan stage output. Checks strategic_goal, planned_moves (canonical moves,
+ * substantive detail, count), argument_sketch, anticipated_responses, and target_claims.
+ */
+export function validatePlanStage(p: {
+  plan: import('../types.js').PlanWorkProduct;
+  isFirstRound: boolean;
+}): StageValidationResult {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  const details: StageValidationDetail[] = [];
+  const { plan, isFirstRound } = p;
+
+  checkPlanGoalRule(plan, errors, details);
+  checkPlannedMovesRules(plan, errors, warnings, details);
+  checkSketchAndResponsesRules(plan, errors, warnings, details);
+  checkTargetClaimsRule(plan, isFirstRound, warnings, details);
 
   const planResult = {
     pass: errors.length === 0,
@@ -542,11 +713,6 @@ export function validatePlanStage(p: {
     details,
     failedDimension: errors.length > 0 ? 'plan' as const : undefined,
   };
-  getGlobalRecorder()?.record({
-    type: planResult.pass ? 'turn.validate' : 'turn.stage.validation.fail',
-    component: 'turn-validator', level: planResult.pass ? 'info' : 'warn',
-    message: `plan validation ${planResult.pass ? 'passed' : 'failed'}: ${errors.length} error(s), ${warnings.length} warning(s)`,
-    data: { stage: 'plan', pass: planResult.pass, error_count: errors.length, warning_count: warnings.length, move_count: (plan.planned_moves ?? []).length },
-  });
+  recordStageValidation('plan', planResult.pass, errors.length, warnings.length, { move_count: (plan.planned_moves ?? []).length });
   return planResult;
 }
