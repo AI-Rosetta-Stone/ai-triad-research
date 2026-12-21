@@ -24,7 +24,7 @@ const ROUTE = '/api/container-mentions/:containerId';
 
 async function invoke(containerId: string): Promise<{ status: number; body: unknown }> {
   const routes: { method: string; path: string; handler: Handler }[] = [];
-  registerMentionsRoutes(createRouter(routes), {} as ServerCtx);
+  registerMentionsRoutes(createRouter(routes), { defaultTopicId: 'ai-triad', topic: { forRequest: async () => ({ id: 'ai-triad' }) } } as unknown as ServerCtx);
   const route = routes.find(r => r.path === ROUTE);
   if (!route) throw new Error('container-mentions route not registered');
 
