@@ -29,7 +29,7 @@ function failure(code: string, problem: string, httpStatus?: number): Actionable
 
 export async function getTopicManifest(topicId: string): Promise<TopicManifestAnswer> {
   try {
-    const res = await resilientFetch(pageAddress('/api/topic'), {}, { timeoutMs: 15_000, maxRetries: 1, critical: false, category: categorizeEndpoint('/api/topic', 'GET') });
+    const res = await resilientFetch('/api/topic', {}, { timeoutMs: 15_000, maxRetries: 1, critical: false, category: categorizeEndpoint('/api/topic', 'GET') });
     if (res.status === 404) throw failure('topic_unknown', `Topic '${topicId}' does not exist.`, 404);
     if (res.status === 503) throw failure('topic_unavailable', `Topic '${topicId}' is unavailable right now.`, 503);
     if (!res.ok) throw failure('topic_load_failed', `The topic manifest request failed with HTTP ${res.status}.`, res.status);

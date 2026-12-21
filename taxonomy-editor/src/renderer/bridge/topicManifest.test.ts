@@ -20,7 +20,7 @@ describe('getTopicManifest (t/2604)', () => {
   it('returns the request topic answer', async () => {
     fetchMock.mockResolvedValue(response(200));
     expect(await getTopicManifest('energy-policy')).toEqual(answer);
-    expect(fetchMock).toHaveBeenCalledWith('/t/energy-policy/api/topic', {}, { timeoutMs: 15_000, maxRetries: 1, critical: false, category: 'read' });
+    expect(fetchMock).toHaveBeenCalledWith('/api/topic', {}, { timeoutMs: 15_000, maxRetries: 1, critical: false, category: 'read' });
   });
 
   it('maps 404 to unknown and 503 to unavailable', async () => {
