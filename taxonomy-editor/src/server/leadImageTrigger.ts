@@ -56,8 +56,8 @@ export interface LeadImageTriggerDeps {
   now?: () => Date;
 }
 
-/** What a pick answers with: the server-owned fields the stored debate now carries (the desktop's `PickAnswer`, t/2278). */
-export interface LeadImageAnswer { lead_image?: unknown; lead_image_attempt: unknown }
+/** What a pick answers with: the server-owned fields the stored debate now carries (the desktop's `PickAnswer`, t/2278). A stored record may hold `lead_image` alone (Debate Engine p/245#108), so the attempt is optional. */
+export interface LeadImageAnswer { lead_image?: unknown; lead_image_attempt?: unknown }
 
 /** The outcome of `pickNow` (t/2380): an answer, or why there is none. `not_due` = no synthesis yet; `failed` = the pick ran but its record could not be stored. */
 export type PickNowResult =
@@ -95,7 +95,7 @@ export function savedBodyCarriesSynthesis(body: unknown): boolean {
 
 /** The server-owned record a stored debate carries: only `lead_image` and `lead_image_attempt`, never anything else of the debate. */
 function recordOf(stored: Stored): LeadImageAnswer {
-  return { ...(stored.lead_image !== undefined ? { lead_image: stored.lead_image } : {}), lead_image_attempt: stored.lead_image_attempt };
+  return { ...(stored.lead_image !== undefined ? { lead_image: stored.lead_image } : {}), ...(stored.lead_image_attempt !== undefined ? { lead_image_attempt: stored.lead_image_attempt } : {}) };
 }
 
 /** The fields a pick writes; a failed pick writes only the attempt. */
