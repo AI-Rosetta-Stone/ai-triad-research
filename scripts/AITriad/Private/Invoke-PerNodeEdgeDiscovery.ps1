@@ -119,6 +119,9 @@ function Invoke-PerNodeEdgeDiscovery {
 }
 
 # ── Prompt building ───────────────────────────────────────────────────────────────────────────────────────────────
+# Candidates travel between the helpers as an ARRAY property (@(...)): a pipeline that returned nothing must stay
+# empty, never become a real $null that a later pipe would iterate once (Quality, #8090). Ids and POV keys are not
+# [string]-typed, so a missing POV stays $null ("pov": null in the prompt) as before.
 
 function Get-PnCandidates {
     # The node's candidates: embedding-filtered or every other node, less already-evaluated pairs. Skip = none left.
@@ -155,10 +158,10 @@ function Get-PnCandidates {
         # If all candidates were already evaluated, skip this node entirely
         if ($Candidates.Count -eq 0) {
             Write-Verbose "$($Node.id): all candidates already evaluated — skipping"
-            return [PSCustomObject]@{ Skip = $true; Candidates = $Candidates }
+            return [PSCustomObject]@{ Skip = $true; Candidates = @($Candidates) }
         }
     }
-    [PSCustomObject]@{ Skip = $false; Candidates = $Candidates }
+    [PSCustomObject]@{ Skip = $false; Candidates = @($Candidates) }
 }
 
 function Invoke-PnScreen {
@@ -210,13 +213,13 @@ $ScreenCandJson
             Write-Verbose "$($Node.id): screen passed $($Candidates.Count)/$PreScreenCount candidates"
             if ($Candidates.Count -eq 0) {
                 Write-Verbose "$($Node.id): screen returned 0 candidates — skipping full classification"
-                return [PSCustomObject]@{ Skip = $true; Candidates = $Candidates }
+                return [PSCustomObject]@{ Skip = $true; Candidates = @($Candidates) }
             }
         }
     } catch {
         Write-Warn "$($Node.id): screen failed ($($_.Exception.Message)) — proceeding with full candidate list"
     }
-    [PSCustomObject]@{ Skip = $false; Candidates = $Candidates }
+    [PSCustomObject]@{ Skip = $false; Candidates = @($Candidates) }
 }
 
 function ConvertTo-PnCandidateJson {
@@ -240,7 +243,7 @@ function ConvertTo-PnCandidateJson {
 }
 
 function ConvertTo-PnSourceJson {
-    param([PSObject]$Node, [string]$PovKey)
+    param([PSObject]$Node, $PovKey)
     # Build source node context (full detail)
     $SourceContext = [ordered]@{
         id          = $Node.id
@@ -288,7 +291,7 @@ $CandidateJson
 
 $SchemaPrompt
 "@
-    [PSCustomObject]@{ Skip = $false; Candidates = $Candidates; CandidateJson = $CandidateJson; SourceJson = $SourceJson; FullPrompt = $FullPrompt }
+    [PSCustomObject]@{ Skip = $false; Candidates = @($Candidates); CandidateJson = $CandidateJson; SourceJson = $SourceJson; FullPrompt = $FullPrompt }
 }
 
 function Write-PnDryRunPreview {
@@ -416,7 +419,7 @@ function Invoke-PnSequentialNode {
 }
 
 function Update-PnEvaluatedPairs {
-    param([string]$NodeId, $CandIds, [System.Collections.Generic.HashSet[string]]$EvaluatedPairs)
+    param($NodeId, $CandIds, [System.Collections.Generic.HashSet[string]]$EvaluatedPairs)
     $Disc = [PSCustomObject]@{ NodeId = $NodeId }
     # Update evaluated_pairs set for subsequent nodes in this run
     if ($CandIds) {
