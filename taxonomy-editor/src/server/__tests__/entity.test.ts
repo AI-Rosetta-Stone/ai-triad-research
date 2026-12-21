@@ -447,11 +447,25 @@ describe('resolveMergedInto (merged_into tombstone chase, t/1786)', () => {
 describe('GET /api/entity/:ref maps a node prefix through the topic camps (t/1969 S5)', () => {
   beforeEach(() => { readTaxonomyFileMock.mockReset(); });
 
-  it('under a non-AI topic the AI prefix is not one of its camps: not_found, and no camp file is read', async () => {
-    const { status, body } = await invoke('acc-desires-001', nonAiTopicContext());
-    expect(status).toBe(200);
-    expect(body).toMatchObject({ kind: 'not_found' });
+  it('under a non-AI topic the AI prefix is not a camp of it: the ref is refused (400) and no camp file is read', async () => {
+    const { status } = await invoke('acc-desires-001', nonAiTopicContext());
+    expect(status).toBe(400);
     expect(readTaxonomyFileMock).not.toHaveBeenCalled();
+  });
+
+  it('the file read is the taxonomy file stem of the camp, not its key (a camp whose file differs from its key)', async () => {
+    readTaxonomyFileMock.mockResolvedValue({ nodes: [{ id: 'utl-beliefs-001', label: 'Build' }] });
+    await invoke('utl-beliefs-001', nonAiTopicContext({ stemSuffix: '-v2' }));
+    expect(readTaxonomyFileMock).toHaveBeenCalledWith('utilities-v2');
+    expect(readTaxonomyFileMock).not.toHaveBeenCalledWith('utilities');
+  });
+
+  it('under a non-AI topic its own node id resolves (200) from the file of its camp (t/2658)', async () => {
+    readTaxonomyFileMock.mockResolvedValue({ nodes: [{ id: 'utl-beliefs-001', label: 'Build' }] });
+    const { status, body } = await invoke('utl-beliefs-001', nonAiTopicContext());
+    expect(status).toBe(200);
+    expect(readTaxonomyFileMock).toHaveBeenCalledWith('utilities');
+    expect(body).toMatchObject({ kind: 'node', record: { id: 'utl-beliefs-001' } });
   });
 
   it('under the AI topic the same ref still reads the accelerationist file', async () => {

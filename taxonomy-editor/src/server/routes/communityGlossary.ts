@@ -24,6 +24,7 @@ import { getConfig } from '../runtimeConfig.js';
 import type { LinkRegistryReaders } from '../ai/linkRegistries.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { log } from '../logger.js';
+import type { TopicContext } from '../../../../lib/topic/context.js';
 
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 
@@ -87,13 +88,13 @@ function debateIdOrRefuse(req: IncomingMessage, res: ServerResponse): string | n
  * fail() answers 503), or null after the 400 has been written.
  */
 async function validatedEntries(
-  res: ServerResponse, id: string, payload: Payload, transcriptLength: number, deps: CommunityGlossaryPutDeps, linkKindsEnabled: boolean,
+  res: ServerResponse, topic: TopicContext, id: string, payload: Payload, transcriptLength: number, deps: CommunityGlossaryPutDeps, linkKindsEnabled: boolean,
 ): Promise<Parameters<typeof checkGlossaryLinks>[0] | null> {
   const checked = validateGlossaryEntries(payload.entries, transcriptLength);
   if (!checked.ok) return fieldError(res, `${checked.problem.field} ${checked.problem.message}`, checked.problem.field);
   const stored = await readGlossaryFile(getUserContentBackend(), communityDirAndPrefix('debates').dir, id, { forAdmin: true });
   const badLink = await checkGlossaryLinks(checked.entries, {
-    entityState, previous: stored.entries as never,
+    entityState, topic, previous: stored.entries as never,
     ...(deps.readers ? { readers: deps.readers } : {}),
     linkKindsEnabled,
   });
@@ -104,7 +105,7 @@ async function validatedEntries(
   return checked.entries;
 }
 
-async function putCommunityGlossary(req: IncomingMessage, res: ServerResponse, body: unknown, deps: CommunityGlossaryPutDeps = {}): Promise<void> {
+async function putCommunityGlossary(topic: TopicContext, req: IncomingMessage, res: ServerResponse, body: unknown, deps: CommunityGlossaryPutDeps = {}): Promise<void> {
   if (refuseAnonymous(res)) return;
   if (!requireAdminOrOperator(res)) return;
   const id = debateIdOrRefuse(req, res);
@@ -116,7 +117,7 @@ async function putCommunityGlossary(req: IncomingMessage, res: ServerResponse, b
     const turnCount = Array.isArray(item.transcript) ? item.transcript.length : undefined;
     // GLOSSARY_LINK_KINDS is read ONCE per request: the same value gates the link check and tells the store whether it may accept a non-entity link.
     const linkKindsEnabled = deps.linkKindsEnabled ?? getConfig().glossary.linkKinds;
-    const entries = await validatedEntries(res, id, payload, turnCount ?? 0, deps, linkKindsEnabled);
+    const entries = await validatedEntries(res, topic, id, payload, turnCount ?? 0, deps, linkKindsEnabled);
     if (entries === null) return;
     const { newVersion, glossary } = await writeGlossaryFile(
       getUserContentBackend(), communityDirAndPrefix('debates').dir, id,
@@ -131,7 +132,7 @@ async function putCommunityGlossary(req: IncomingMessage, res: ServerResponse, b
   }
 }
 
-export function registerCommunityGlossaryRoutes(r: Router, _ctx: ServerCtx, deps: CommunityGlossaryPutDeps = {}): void {
+export function registerCommunityGlossaryRoutes(r: Router, ctx: ServerCtx, deps: CommunityGlossaryPutDeps = {}): void {
   const { put } = r;
-  put('/api/community/debates/:id/glossary', (req, res, body) => putCommunityGlossary(req, res, body, deps));
+  put('/api/community/debates/:id/glossary', async (req, res, body) => putCommunityGlossary(await ctx.topic.current(), req, res, body, deps));
 }

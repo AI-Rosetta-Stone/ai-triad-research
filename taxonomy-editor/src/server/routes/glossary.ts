@@ -24,7 +24,8 @@ import { admitGlossaryDraft, settleGlossaryDraft } from '../ai/glossaryDraftBudg
 import { rankEntitiesForTerm, productionSimilarityDeps } from '../ai/entitySimilarity.js';
 import { glossaryPriceFrom, productionPriceSources, type GlossaryPrice, type GlossaryTokenUsage } from '../ai/glossaryDraftPrice.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
-import { parseEntityRef } from '../../../../lib/entities/types.js';
+import { parseEntityRefIn } from '../../../../lib/entities/types.js';
+import type { TopicContext } from '../../../../lib/topic/context.js';
 import { log } from '../logger.js';
 import { debateStoreGlossary, GLOSSARY_OPERATOR_ACTOR } from './glossaryStoreAdapter.js';
 import { draftViaSharedPass } from '../ai/glossaryDraftPass.js';
@@ -154,6 +155,8 @@ export interface GlossaryLinkProblem { field: string; message: string; code?: st
 export interface GlossaryLinkDeps {
   /** The registry state of an entity ref (existing rule: only an approved entity may be linked). */
   entityState: NonNullable<GlossaryRouteDeps['entityState']>;
+  /** The request's topic: whether a link id is a node ref depends on the topic's camp prefixes (t/1969 S5, t/2658). */
+  topic: TopicContext;
   readers?: LinkRegistryReaders;
   /** glossary.linkKinds; defaults to the live runtime config, read per request (GLOSSARY_LINK_KINDS, t/1616 HLD §10.1). */
   linkKindsEnabled?: boolean;
@@ -192,7 +195,7 @@ async function entryProblem(e: DebateGlossaryEntry, i: number, enabled: boolean,
   if (link.kind !== 'entity') {
     return enabled ? null : { field: `entries[${i}].link.kind`, message: 'links to organizations, vocabulary terms and lineage items are not enabled yet', code: 'link_kinds_disabled' };
   }
-  const parsed = parseEntityRef(link.id);
+  const parsed = parseEntityRefIn(deps.topic, link.id);
   const state = parsed?.kind === 'entity' ? await deps.entityState(link.id) : null;
   if (state === 'approved') return null;
   return { field: e.entity_ref ? `entries[${i}].entity_ref` : `entries[${i}].link.id`, message: state === null ? 'does not name an entity in the registry' : `names an entity that is ${state}, not approved` };
@@ -244,17 +247,17 @@ export function readPutPayload(res: ServerResponse, body: unknown): PutPayload |
 }
 
 /** The entries that passed the validator and the entity-ref check, or null after the 400/404 has been written. */
-async function checkedEntries(res: ServerResponse, d: Deps, id: string, payload: PutPayload, previous: readonly DebateGlossaryEntry[], linkKindsEnabled: boolean): Promise<DebateGlossaryEntry[] | null> {
+async function checkedEntries(res: ServerResponse, d: Deps, topic: TopicContext, id: string, payload: PutPayload, previous: readonly DebateGlossaryEntry[], linkKindsEnabled: boolean): Promise<DebateGlossaryEntry[] | null> {
   const turns = await d.transcriptLength(id);
   if (turns === null) { error(res, 'Debate not found', 404); return null; }
   const checked = validateGlossaryEntries(payload.entries, turns);
   if (!checked.ok) return bodyError(res, `${checked.problem.field} ${checked.problem.message}`, checked.problem.field);
-  const badLink = await checkGlossaryLinks(checked.entries, { entityState: d.entityState, readers: d.linkReaders, previous, linkKindsEnabled });
+  const badLink = await checkGlossaryLinks(checked.entries, { entityState: d.entityState, topic, readers: d.linkReaders, previous, linkKindsEnabled });
   if (badLink) { error(res, `${badLink.field} ${badLink.message}`, 400, undefined, { field: badLink.field, ...(badLink.code ? { code: badLink.code } : {}) }); return null; }
   return checked.entries;
 }
 
-async function putGlossary(d: Deps, req: IncomingMessage, res: ServerResponse, body: unknown): Promise<void> {
+async function putGlossary(d: Deps, topic: TopicContext, req: IncomingMessage, res: ServerResponse, body: unknown): Promise<void> {
   if (refuseAnonymous(res)) return;
   if (!requireAdminOrOperator(res)) return;
   const id = validId(req, res);
@@ -264,7 +267,7 @@ async function putGlossary(d: Deps, req: IncomingMessage, res: ServerResponse, b
     // glossary.linkKinds is read ONCE per request: the same value drives the route's check and the store's validator (t/1641).
     const linkKinds = getConfig().glossary.linkKinds;
     const existing = await d.store.read(id, true);
-    const entries = await checkedEntries(res, d, id, payload, existing?.glossary.entries ?? [], linkKinds);
+    const entries = await checkedEntries(res, d, topic, id, payload, existing?.glossary.entries ?? [], linkKinds);
     if (entries === null) return;
     // The STORE stamps approved_by/updated_at (glossaryFile.stampAudit, the one stamp, which Community's PUT shares); the route passes the checked entries on untouched.
     const written = await d.store.write(id, { schema_version: 1, debate_id: id, entries }, payload.baseVersion, undefined, linkKinds);
@@ -418,11 +421,11 @@ async function similarEntities(d: Deps, req: IncomingMessage, res: ServerRespons
   }
 }
 
-export function registerGlossaryRoutes(r: Router, _ctx: ServerCtx, deps: GlossaryRouteDeps = {}): void {
+export function registerGlossaryRoutes(r: Router, ctx: ServerCtx, deps: GlossaryRouteDeps = {}): void {
   const d = resolveDeps(deps);
   const { get, put, post } = r;
   get('/api/debates/:id/glossary', (req, res) => getGlossary(d, req, res));
-  put('/api/debates/:id/glossary', (req, res, body) => putGlossary(d, req, res, body));
+  put('/api/debates/:id/glossary', async (req, res, body) => putGlossary(d, await ctx.topic.current(), req, res, body));
   post('/api/debates/:id/glossary/draft', (req, res, body) => draftGlossary(d, req, res, body));
   get('/api/entities/similar', (req, res) => similarEntities(d, req, res));
 }
