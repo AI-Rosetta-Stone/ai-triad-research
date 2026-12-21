@@ -6,7 +6,8 @@
 // guard in SituationDetail (Quality showed it was unpinned: swapping it for the caller's own prop passed every test).
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import type { SituationNode } from '../../types/taxonomy';
 
 const writeState = vi.hoisted(() => ({ canWrite: true }));

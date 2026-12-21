@@ -8,7 +8,7 @@ import { PovTagProposalButton } from './PovTagProposalQueue';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { useMobileNav } from '../../hooks/useMobileNav';
-import type { Pov, PovNode, TabId } from '../../types/taxonomy';
+import type { Pov, PovNode, PovTaxonomyFile, TabId } from '../../types/taxonomy';
 import { PROMPT_CATALOG, type PromptCatalogEntry } from '../../data/promptCatalog';
 import { useTopic } from '../../topic/TopicProvider';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
@@ -507,7 +507,9 @@ export function PovTab({ pov }: PovTabProps) {
     toolbarPanel, setActiveTab, setToolbarPanel,
     cruxDetailId, showCruxDetail,
   } = useTaxonomyStore();
-  const file = useTaxonomyStore((s) => campFile(s, pov));
+  const file = useTaxonomyStore((s): PovTaxonomyFile | null =>
+    (pov as string) === 'situations' ? s.situations as unknown as PovTaxonomyFile : campFile(s, pov),
+  );
   const { aggregatedCruxes } = useTaxonomyStore();
   const selectedCrux = useMemo(
     () => cruxDetailId ? aggregatedCruxes?.find(c => c.id === cruxDetailId) ?? null : null,

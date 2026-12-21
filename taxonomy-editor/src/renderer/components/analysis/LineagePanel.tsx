@@ -11,7 +11,6 @@ import {
 import { getAllLineages, getLineageInfo, lookupLineage } from '../../data/lineageLookup';
 import { SearchWithHistory } from '../shared/SearchWithHistory';
 import './LineagePanel.css';
-import { useShallow } from 'zustand/react/shallow';
 import { campFiles } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 import { useTopic } from '../../topic/TopicProvider';
 
@@ -35,9 +34,10 @@ function addLineageKeys(
 }
 
 export function LineagePanel({ onSelectValue }: LineagePanelProps) {
-  const { pendingLineageValue, situations } = useTaxonomyStore();
+  const taxStore = useTaxonomyStore();
+  const { pendingLineageValue, situations } = taxStore;
   const topic = useTopic();
-  const campNodeFiles = useTaxonomyStore(useShallow(s => campFiles(s, topic).map(c => c.file))); // each camp's loaded file, in the topic's order
+  const campNodeFiles = campFiles(taxStore, topic).map(c => c.file); // each camp's loaded file, in the topic's order
   const [query, setQuery] = useState('');
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [collapsedL1, setCollapsedL1] = useState<Set<string>>(new Set(CATEGORY_ORDER));

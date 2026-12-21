@@ -10,7 +10,6 @@ import type { ConceptLinkRef, EntityLinkRef } from '@lib/entities/types';
 import type { LogicalForm } from '@lib/entities/logicalForm';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import './BdiGroundingPanel.css';
-import { useShallow } from 'zustand/react/shallow';
 import { campFiles } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 import { useTopic } from '../../topic/TopicProvider';
 
@@ -219,9 +218,10 @@ function FormalizationSection({ logicalForm }: { logicalForm: LogicalForm }) {
 }
 
 export function BdiGroundingPanel() {
-  const { selectedNodeId, setToolbarPanel } = useTaxonomyStore();
+  const taxStore = useTaxonomyStore();
+  const { selectedNodeId, setToolbarPanel } = taxStore;
   const topic = useTopic();
-  const campNodeFiles = useTaxonomyStore(useShallow(s => campFiles(s, topic).map(c => c.file))); // each camp's loaded file, in the topic's order
+  const campNodeFiles = campFiles(taxStore, topic).map(c => c.file); // each camp's loaded file, in the topic's order
 
   const node = useMemo(() => {
     if (!selectedNodeId) return null;

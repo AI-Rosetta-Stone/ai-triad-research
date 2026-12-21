@@ -12,7 +12,6 @@ import { StakeholderSection } from '../organizations/StakeholderSection';
 import { useEdgeWording } from '../shared/edgeWording';
 import { PolicyAlignmentSection, buildSharedPolicies, POLICY_ALIGNMENT_SECTION_ID } from './PolicyAlignmentSection';
 import './PolicyDashboard.css';
-import { useShallow } from 'zustand/react/shallow';
 import { campFile, campFiles } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 import { useTopic } from '../../topic/TopicProvider';
 
@@ -95,9 +94,10 @@ interface PolicyDashboardProps {
 
 export function PolicyDashboard({ section }: PolicyDashboardProps = {}) {
   const edgeWords = useEdgeWording();
-  const { policyRegistry, edgesFile, setToolbarPanel, situations } = useTaxonomyStore();
+  const taxStore = useTaxonomyStore();
+  const { policyRegistry, edgesFile, setToolbarPanel, situations } = taxStore;
   const topic = useTopic();
-  const campNodeFiles = useTaxonomyStore(useShallow(s => campFiles(s, topic).map(c => c.file))); // each camp's loaded file, in the topic's order
+  const campNodeFiles = campFiles(taxStore, topic).map(c => c.file); // each camp's loaded file, in the topic's order
   const alignmentHeadingRef = useRef<HTMLHeadingElement>(null);
   const [selectedPolicyId, setSelectedPolicyId] = useState<string | null>(null);
   const [policySourceIndex, setPolicySourceIndex] = useState<PolicySourceIndex | null>(null);

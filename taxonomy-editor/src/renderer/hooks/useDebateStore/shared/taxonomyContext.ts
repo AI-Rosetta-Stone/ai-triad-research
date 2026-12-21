@@ -29,7 +29,7 @@ import type { TaxonomyContext } from '../../../utils/taxonomyContext';
 import { getGreatestHits } from './getGreatestHits';
 import { getLineageMapping, getL2Categories, isLineageDataLoaded } from '../../../data/lineageCategories';
 import { api } from '@bridge';
-import { campFile } from '../../useTaxonomyStore/campFiles'; // t/2674 PR1
+import { campFile, hasCampField } from '../../useTaxonomyStore/campFiles'; // t/2674 PR1
 
 export type { TaxonomyContext };
 
@@ -147,7 +147,7 @@ export function findNodeMetaInStore(nodeId: string): { label: string; pov: strin
 export function getTaxonomyContext(pov: string): TaxonomyContext {
   const state = useTaxonomyStore.getState();
 
-  const povFile = campFile(state, pov);
+  const povFile = hasCampField(pov) ? campFile(state, pov) : null;
   const povNodes: PovNode[] = povFile?.nodes ?? [];
   const situationNodes: SituationNode[] = state.situations?.nodes ?? [];
   const policyRegistry = (state.policyRegistry ?? []).map(p => ({ id: p.id, action: p.action, source_povs: p.source_povs }));
@@ -419,7 +419,7 @@ function applyAnchoringAdjustments(
 
 /** The POV's own nodes and all situation nodes currently in the taxonomy store (empty when absent). */
 function readCandidateNodes(state: ReturnType<typeof useTaxonomyStore.getState>, pov: string): { allPovNodes: PovNode[]; allCCNodes: SituationNode[] } {
-  const povFile = campFile(state, pov);
+  const povFile = hasCampField(pov) ? campFile(state, pov) : null;
   return { allPovNodes: povFile?.nodes ?? [], allCCNodes: state.situations?.nodes ?? [] };
 }
 
