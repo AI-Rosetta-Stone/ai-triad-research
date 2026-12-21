@@ -20,7 +20,7 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { ALL_API_KEY_BACKENDS } from '@lib/ai-client/types';
 import type { OpEdSet, OpEdSetSummary } from '../../../../lib/oped/types';
 import { encryptKeysForSharing, decryptKeysFromSharing } from '../utils/keyShareCrypto';
-import { createEventBus } from './eventSocket';
+import { createEventBus, socketGate } from './eventSocket';
 import { resilientFetch, categorizeEndpoint, registerConnectionPoolProvider, type EndpointCategory } from './resilience';
 import { nextStepsForStatus } from './httpErrorSteps'; import { computeEmbeddingsChunked } from './embeddingsBatch';
 import { runChatStream, chatStreamBus } from './chatStream';
@@ -607,6 +607,7 @@ const eventBus = createEventBus({
   OPEN: WebSocket.OPEN,
   CONNECTING: WebSocket.CONNECTING,
   pageTopic, // t/2177 S3-1: a message of another topic is dropped
+  gate: socketGate, // t/2659: a hidden or idle tab (past 5 min) closes the socket so the replica can scale to zero
 });
 const addEventListener = eventBus.addEventListener;
 
