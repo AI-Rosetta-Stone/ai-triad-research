@@ -17,7 +17,7 @@ export function CampOptions({ withSituations = false }: { withSituations?: boole
   );
 }
 
-/** The CSS colour of a camp key (`var(--color-<prefix>)`), `situations` included; undefined for a key that is neither. */
+/** The CSS colour variable of a camp key (its manifest `cssVar`, the colour token named for its prefix), `situations` included; undefined for a key that is neither. */
 export function campColorVar(topic: TopicContext, key: string): string | undefined {
   if (key === 'situations') return 'var(--color-sit)';
   const camp = topic.campByKey(key);
