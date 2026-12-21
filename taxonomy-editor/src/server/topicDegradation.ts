@@ -23,3 +23,9 @@ export function topicDegradation(stats: Stats, topicId: string): { kind: string;
 export function defaultTopicDegraded(stats: Stats, defaultTopicId: string): boolean {
   return topicDegradation(stats, defaultTopicId) !== null;
 }
+
+/** The admin status view of the same fact per topic: the keys to spread into the topic's row, or none when the topic runs on its own manifest. Kind and code only, never the reason text. */
+export function servedFromBuiltInView(stats: Stats, topicId: string): { servedFromBuiltIn: true; degradedKind: string; degradedCode: string } | Record<string, never> {
+  const d = topicDegradation(stats, topicId);
+  return d === null ? {} : { servedFromBuiltIn: true, degradedKind: d.kind, degradedCode: d.code };
+}
