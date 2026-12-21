@@ -208,3 +208,10 @@ operations/devops/drift-dedup-telemetry.jsonl
 
 # Per-folder scratch (t/2663, TL p/7#1101): each agent's own folder keeps scratch only under scratch/; it is never committed.
 scratch/
+
+# Section C of t/2663 (t/2667): local tool state and per-folder scratch that the shared checkout shows as untracked. None of these is tracked.
+**/.vitest/
+scripts/.local-evidence/
+scripts/.scratch-*/
+.pi/
+tickets/
