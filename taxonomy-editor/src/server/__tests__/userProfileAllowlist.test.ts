@@ -7,7 +7,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import http from 'http';
 
-const h = vi.hoisted(() => ({ isAllowlisted: null as (() => boolean) | null }));
+// The real store's read is ASYNC (t/2429 store 1): every mock answers with a Promise, so a lost `await` in the handler reads as a truthy Promise and fails these tests (Quality p/17#437).
+const h = vi.hoisted(() => ({ isAllowlisted: null as (() => Promise<boolean>) | null }));
 vi.mock('../storage/allowlistStore.js', () => ({
   isAllowlisted: (userId: string) => h.isAllowlisted!(userId),
 }));
@@ -41,7 +42,7 @@ function handlerFor(method: string, path: string) {
 beforeEach(() => {
   prevAuth = process.env.WEBSITE_AUTH_ENABLED; process.env.WEBSITE_AUTH_ENABLED = 'true';
   prevAdmin = process.env.ADMIN_USERS; process.env.ADMIN_USERS = 'jpsnover';
-  h.isAllowlisted = () => false;
+  h.isAllowlisted = async () => false;
 });
 afterEach(() => {
   if (prevAuth === undefined) delete process.env.WEBSITE_AUTH_ENABLED; else process.env.WEBSITE_AUTH_ENABLED = prevAuth;
@@ -50,7 +51,7 @@ afterEach(() => {
 
 describe('t/3498 — GET /api/user/profile geminiAllowlisted (SO cond 5)', () => {
   it('anonymous caller → geminiAllowlisted is false (never absent, allowlist store never even consulted)', async () => {
-    h.isAllowlisted = vi.fn(() => true) as unknown as () => boolean; // even if it WOULD say true, isAnon short-circuits
+    h.isAllowlisted = vi.fn(async () => true); // even if it WOULD say true, isAnon short-circuits
     const res = mockRes();
     await handlerFor('GET', '/api/user/profile')(mockReq(), res, undefined);
     const body = JSON.parse(res.body);
@@ -59,7 +60,7 @@ describe('t/3498 — GET /api/user/profile geminiAllowlisted (SO cond 5)', () =>
   });
 
   it('authenticated member → geminiAllowlisted is true', async () => {
-    h.isAllowlisted = () => true;
+    h.isAllowlisted = async () => true;
     const res = mockRes();
     await handlerFor('GET', '/api/user/profile')(mockReq({ 'x-ms-client-principal-name': 'jsnover13@gmail.com', 'x-ms-client-principal-idp': 'aad' }), res, undefined);
     const body = JSON.parse(res.body);
@@ -67,7 +68,7 @@ describe('t/3498 — GET /api/user/profile geminiAllowlisted (SO cond 5)', () =>
   });
 
   it('authenticated non-member → geminiAllowlisted is false', async () => {
-    h.isAllowlisted = () => false;
+    h.isAllowlisted = async () => false;
     const res = mockRes();
     await handlerFor('GET', '/api/user/profile')(mockReq({ 'x-ms-client-principal-name': 'someone@example.com', 'x-ms-client-principal-idp': 'aad' }), res, undefined);
     const body = JSON.parse(res.body);
@@ -75,7 +76,7 @@ describe('t/3498 — GET /api/user/profile geminiAllowlisted (SO cond 5)', () =>
   });
 
   it('allowlist read throws → geminiAllowlisted is false, never propagates as a 500', async () => {
-    h.isAllowlisted = () => { throw new Error('file unreadable'); };
+    h.isAllowlisted = async () => { throw new Error('file unreadable'); };
     const res = mockRes();
     await handlerFor('GET', '/api/user/profile')(mockReq({ 'x-ms-client-principal-name': 'someone@example.com', 'x-ms-client-principal-idp': 'aad' }), res, undefined);
     expect(res.statusCode).toBe(200);
