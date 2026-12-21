@@ -10,6 +10,9 @@ describe('TopicLoadError (t/2604)', () => {
     for (const [error, title] of [['unknown', 'This topic does not exist'], ['unavailable', 'This topic is unavailable'], ['load', 'The topic could not be loaded']] as const) {
       const { unmount } = render(<TopicLoadError error={error} />);
       expect(screen.getByRole('heading', { name: title })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: title })).toHaveFocus();
+      expect(document.querySelector('main')!.getAttribute('role')).toBeNull();
+      expect(screen.getByRole('alert')).toBeInTheDocument();
       expect(document.body.textContent).not.toMatch(/Accelerationist|Safetyist|Skeptic/);
       unmount();
     }

@@ -26,6 +26,7 @@ import './styles.css';
 import './responsive.css';
 import { pagePath, pageTopic } from './lib/siteAddress';
 import { publicViewOf } from './routing/publicView';
+import { applyThemeToRoot, getStoredTheme } from './utils/theme';
 import './Tooltip.css';
 import './components/shared/ContextMenu.css';
 import './components/shared/DialogOverlay.css';
@@ -43,6 +44,7 @@ import './components/shared/DialogOverlay.css';
 // createRoot so it's live for any runtime dynamic import; App's import already ran
 // initFlightRecorder(), so getGlobalRecorder() is available to the handler.
 installVitePreloadRecovery();
+applyThemeToRoot(getStoredTheme()); // t/2604: the error page gets the same saved/OS theme as the full app
 
 const PUBLIC_VIEWS = { pov: <PublicPovView />, opedIndex: <PublicOpEdIndexView />, oped: <PublicOpEdView />, inquiry: <PublicInquiryView />, communityDraft: <CommunityDraftView /> } as const; // t/2177 S2-4: publicViewOf (routing/publicView.ts) is tested
 const kind = publicViewOf(pagePath());

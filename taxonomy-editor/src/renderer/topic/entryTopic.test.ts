@@ -22,6 +22,14 @@ describe('resolveEntryTopic (t/2604)', () => {
     expect(load).not.toHaveBeenCalled();
   });
 
+  it('a prefixed default-id address also builds from the server answer', async () => {
+    const load = vi.fn().mockResolvedValue({ id: BUILTIN_AI_CONTEXT.id, isDefault: true, tools: 'all', manifest: toPublicTopic(BUILTIN_AI_CONTEXT) });
+    const out = await resolveEntryTopic(BUILTIN_AI_CONTEXT.id, load);
+    expect(load).toHaveBeenCalledWith(BUILTIN_AI_CONTEXT.id);
+    expect(out.kind).toBe('ready');
+    if (out.kind === 'ready') expect(out.context.hasPackLayout).toBe(false);
+  });
+
   it('another topic builds a page context with its own camps and no pack layout', async () => {
     const out = await resolveEntryTopic('energy-policy', async () => answer());
     expect(out.kind).toBe('ready');

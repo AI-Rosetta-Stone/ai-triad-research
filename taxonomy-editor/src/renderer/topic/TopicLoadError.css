@@ -1,6 +1,7 @@
 .topic-load-error {
+  box-sizing: border-box;
   max-width: 42rem;
-  margin: 4rem auto;
+  margin: 4rem 1rem;
   padding: 2rem;
   color: var(--text-primary, #1f2937);
   background: var(--bg-primary, #fff);
@@ -21,4 +22,15 @@
 .topic-load-error-actions {
   display: flex;
   gap: 0.75rem;
+}
+
+@media (max-width: 639px) {
+  .topic-load-error {
+    margin-top: 2rem;
+    margin-bottom: 2rem;
+  }
+
+  .topic-load-error .btn {
+    min-height: 44px;
+  }
 }
