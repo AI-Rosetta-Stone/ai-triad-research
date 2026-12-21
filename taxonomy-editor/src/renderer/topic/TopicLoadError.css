@@ -1,0 +1,24 @@
+.topic-load-error {
+  max-width: 42rem;
+  margin: 4rem auto;
+  padding: 2rem;
+  color: var(--text-primary, #1f2937);
+  background: var(--bg-primary, #fff);
+  border: 1px solid var(--border-color, #d1d5db);
+  border-radius: 0.5rem;
+}
+
+.topic-load-error h1 {
+  margin: 0 0 1rem;
+  font-size: 1.5rem;
+}
+
+.topic-load-error p {
+  margin: 0 0 1.5rem;
+  color: var(--text-secondary, #4b5563);
+}
+
+.topic-load-error-actions {
+  display: flex;
+  gap: 0.75rem;
+}

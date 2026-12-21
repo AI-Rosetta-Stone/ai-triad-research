@@ -37,6 +37,7 @@ const MAY_IMPORT_BINDING: Record<string, string> = {
 const MAY_NAME_BUILTIN: Record<string, string> = {
   'index.tsx': 'the entry point fills the provider and binds the document',
   'topic/testing.tsx': 'the test helper that stands for the entry point',
+  'topic/entryTopic.ts': 'the entry-point topic resolver keeps the built-in AI context for the default topic only (t/2604)',
   'test-setup.ts': 'the test environment binds the built-in topic as the entry point does',
 };
 
@@ -94,11 +95,11 @@ describe('who may use the document topic (t/1970 S2a)', () => {
 
   it('the entry point binds and fills the provider with the same object', () => {
     const entry = files.find(f => f.path === 'index.tsx')!.text;
-    expect(entry).toMatch(/bindDocumentTopic\(BUILTIN_AI_CONTEXT\)/);
-    expect(entry).toMatch(/<TopicProvider topic=\{BUILTIN_AI_CONTEXT\}>/);
-    expect(entry).toMatch(/setCampKeys\(BUILTIN_AI_CONTEXT\.campKeys\)/);
-    expect(entry.indexOf('bindDocumentTopic(BUILTIN_AI_CONTEXT)')).toBeLessThan(entry.indexOf('setCampKeys(BUILTIN_AI_CONTEXT.campKeys)'));
-    expect(entry.indexOf('setCampKeys(BUILTIN_AI_CONTEXT.campKeys)')).toBeLessThan(entry.indexOf('createRoot('));
+    expect(entry).toMatch(/bindDocumentTopic\(resolvedTopic.context\)/);
+    expect(entry).toMatch(/<TopicProvider topic=\{resolvedTopic.context\}>/);
+    expect(entry).toMatch(/setCampKeys\(resolvedTopic.context.campKeys\)/);
+    expect(entry.indexOf('bindDocumentTopic(resolvedTopic.context)')).toBeLessThan(entry.indexOf('setCampKeys(resolvedTopic.context.campKeys)'));
+    expect(entry.indexOf('setCampKeys(resolvedTopic.context.campKeys)')).toBeLessThan(entry.lastIndexOf('createRoot('));
   });
 
   it('the list entries all exist (a stale entry would hide a removed file)', () => {

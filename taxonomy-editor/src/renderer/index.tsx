@@ -9,6 +9,8 @@ import '@fontsource/source-serif-4/600.css';
 import '@fontsource-variable/jetbrains-mono';
 import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
 import { TopicProvider } from './topic/TopicProvider';
+import { resolveEntryTopic } from './topic/entryTopic';
+import { TopicLoadError } from './topic/TopicLoadError';
 import { bindDocumentTopic } from './topic/documentTopic';
 import { useTaxonomyStore } from './hooks/useTaxonomyStore';
 import { App } from './App';
@@ -22,7 +24,7 @@ import './BaseReset.css'; // t/4647: global [hidden] reset, loaded before styles
 import './LibraryTheme.css'; // loaded before styles.css, as its @import was (keeps styles.css under its LOC ceiling)
 import './styles.css';
 import './responsive.css';
-import { pagePath } from './lib/siteAddress';
+import { pagePath, pageTopic } from './lib/siteAddress';
 import { publicViewOf } from './routing/publicView';
 import './Tooltip.css';
 import './components/shared/ContextMenu.css';
@@ -48,14 +50,19 @@ const publicView = kind ? PUBLIC_VIEWS[kind] : null;
 
 // t/1970 S2a (TL p/471#284): this document serves ONE topic for its whole life, so it is bound here, once, before the first render and so before any store
 // action runs. Store actions and other non-React code read it with documentTopic(); components keep useTopic(). The provider below gets the SAME object.
-bindDocumentTopic(BUILTIN_AI_CONTEXT);
-useTaxonomyStore.getState().setCampKeys(BUILTIN_AI_CONTEXT.campKeys);
-
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    {/* t/1970 S0: the edge fills the topic provider with the built-in AI context; every view, public ones included, reads it through useTopic(). */}
-    <TopicProvider topic={BUILTIN_AI_CONTEXT}>
-      {publicView ?? <App />}
-    </TopicProvider>
-  </StrictMode>,
-);
+const resolvedTopic = await resolveEntryTopic(pageTopic());
+if (resolvedTopic.kind === 'error') {
+  // t/2604: a failed load shows no tool and never falls back to the built-in AI topic.
+  createRoot(document.getElementById('root')!).render(<TopicLoadError error={resolvedTopic.error} />);
+} else {
+  bindDocumentTopic(resolvedTopic.context);
+  useTaxonomyStore.getState().setCampKeys(resolvedTopic.context.campKeys);
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      {/* The default is the built-in AI context; another topic is the SAME object built from its public answer. */}
+      <TopicProvider topic={resolvedTopic.context}>
+        {publicView ?? <App />}
+      </TopicProvider>
+    </StrictMode>,
+  );
+}
