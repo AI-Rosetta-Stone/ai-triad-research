@@ -27,7 +27,7 @@ export interface PovMetaSet {
 
 export function createPovMeta(ctx: TopicContext): PovMetaSet {
   const entries: [string, PovMeta][] = ctx.camps.map((c) => [c.key, { label: c.label, shortLabel: c.shortLabel, color: c.color, cssVar: c.cssVar, prefix: c.nodePrefix }]);
-  const situations: PovMeta = { ...SITUATIONS_LOOK, prefix: `${ctx.manifest.situations.prefix}-` };
+  const situations: PovMeta = { ...SITUATIONS_LOOK, prefix: `${ctx.situationsPrefix}-` };
   const meta: Record<string, PovMeta> = Object.freeze(Object.fromEntries([...entries, ['situations', situations]]));
   return {
     keys: ctx.campKeys,

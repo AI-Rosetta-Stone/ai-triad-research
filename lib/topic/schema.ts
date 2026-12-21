@@ -50,8 +50,10 @@ export const RESERVED_PREFIXES: readonly string[] = ['sit', 'pol', 'ent', 'org',
 export const TOOL_TAB_IDS: readonly string[] = ['debate', 'chat', 'opeds', 'inquiry', 'taxonomy', 'conflicts', 'cruxes', 'summaries', 'validation', 'organizations', 'edge_browser', 'policy_dashboard', 'vocabulary', 'lineage'];
 /** Camp keys the platform owns ('situations' is the situations layer's own key in the renderer, 'user' a speaker id) and every tool tab id. */
 export const RESERVED_CAMP_KEYS: readonly string[] = ['situations', 'user', ...TOOL_TAB_IDS];
-const COLOR = /^#[0-9a-fA-F]{6}$/;
-const SVG_PATH_D = /^[MmLlHhVvCcSsQqTtAaZz0-9eE.,+ -]{1,400}$/;
+export const CAMP_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
+const COLOR = CAMP_COLOR_PATTERN;
+export const GLYPH_PATH_PATTERN = /^[MmLlHhVvCcSsQqTtAaZz0-9eE.,+ -]{1,400}$/;
+const SVG_PATH_D = GLYPH_PATH_PATTERN;
 /** A directory inside the pack (the taxonomy directory): 1 to 6 segments, no dot, no separator but '/', no segment starting with '-' (t/2144). */
 export const PACK_DIR = /^([A-Za-z0-9_][A-Za-z0-9_-]{0,59}[/]){0,5}[A-Za-z0-9_][A-Za-z0-9_-]{0,59}$/;
 /** A file inside the pack: a PACK_DIR-style path whose last segment may carry up to three extensions. */
@@ -103,7 +105,14 @@ export function isReservedTaxonomyFile(name: string): boolean {
 
 /** No markup and no control characters: the glossary plain-text rule. A regex (not a refine) so the generated JSON Schema carries it as a pattern. */
 export const PLAIN_TEXT = /^[^<>\u0000-\u001f\u007f-\u009f\u2028\u2029]+$/;
-const text = (max: number) => z.string().trim().min(1).max(max).regex(PLAIN_TEXT, 'plain text only (no markup, no control characters)');
+/** The bounds of the manifest's public fields, defined once: the manifest schema and the page's public form (pageContext.ts) both read them. */
+export const TOPIC_LIMITS = {
+  name: 80, issue: 300, domainPhrase: 60, subtopic: 80, subtopics: 50,
+  campLabel: 40, campShortLabel: 8, campDescription: 600, camps: { min: 2, max: 5 }, variants: 10, variantLabel: 40, variantDescription: 600, glyphPaths: 6,
+} as const;
+/** The camp roles; the manifest's camp and the page's public camp both use this one list. */
+export const CAMP_ROLES = ['for', 'against', 'skeptic', 'other'] as const;
+export const plainText = (max: number) => z.string().trim().min(1).max(max).regex(PLAIN_TEXT, 'plain text only (no markup, no control characters)');
 const packPath = z.string().regex(PACK_PATH, 'a relative file path inside the pack');
 const packDir = z.string().regex(PACK_DIR, 'a relative directory inside the pack');
 const fileName = z.string().regex(FILE_NAME, 'a file name');
@@ -112,24 +121,24 @@ const fileName = z.string().regex(FILE_NAME, 'a file name');
 export const BUILTIN_GLYPHS = ['flame', 'shield', 'question', 'circle', 'square', 'triangle', 'diamond', 'star'] as const;
 const glyph = z.union([
   z.enum(BUILTIN_GLYPHS),
-  z.looseObject({ paths: z.array(z.string().regex(SVG_PATH_D)).min(1).max(6) }),
+  z.looseObject({ paths: z.array(z.string().regex(SVG_PATH_D)).min(1).max(TOPIC_LIMITS.glyphPaths) }),
 ]);
 
 const campVariant = z.looseObject({
   id: z.string().regex(CAMP_KEY),
-  label: text(40),
-  description: text(600),
+  label: plainText(TOPIC_LIMITS.variantLabel),
+  description: plainText(TOPIC_LIMITS.variantDescription),
   persona: packPath,
 });
 
 const camp = z.looseObject({
   key: z.string().regex(CAMP_KEY),
   prefix: z.string().regex(CAMP_PREFIX),
-  label: text(40),
+  label: plainText(TOPIC_LIMITS.campLabel),
   /** Default: the prefix, capitalised ('Acc'). */
-  shortLabel: text(8).optional(),
-  role: z.enum(['for', 'against', 'skeptic', 'other']),
-  description: text(600),
+  shortLabel: plainText(TOPIC_LIMITS.campShortLabel).optional(),
+  role: z.enum(CAMP_ROLES),
+  description: plainText(TOPIC_LIMITS.campDescription),
   color: z.string().regex(COLOR),
   glyph,
   /** A file name inside the active taxonomy directory. */
@@ -137,7 +146,7 @@ const camp = z.looseObject({
   /** The default persona (soul document, the .soul.json runtime file). */
   persona: packPath,
   /** Optional named variants of the persona. Which one a seat uses is a SEAT property, not a camp property. */
-  variants: z.array(campVariant).max(10).default([]),
+  variants: z.array(campVariant).max(TOPIC_LIMITS.variants).default([]),
 });
 
 const policyActionsModule = z.discriminatedUnion('enabled', [
@@ -196,16 +205,16 @@ const BaseTopicManifestSchema = z.looseObject({
   packFormat: z.number().int().min(1),
   topic: z.looseObject({
     id: z.string().regex(TOPIC_ID).brand<'TopicId'>(),
-    name: text(80),
-    issue: text(300),
-    framing: z.looseObject({ domainPhrase: text(60), examples: packPath.optional() }),
-    subtopics: z.array(text(80)).max(50).default([]),
+    name: plainText(TOPIC_LIMITS.name),
+    issue: plainText(TOPIC_LIMITS.issue),
+    framing: z.looseObject({ domainPhrase: plainText(TOPIC_LIMITS.domainPhrase), examples: packPath.optional() }),
+    subtopics: z.array(plainText(TOPIC_LIMITS.subtopic)).max(TOPIC_LIMITS.subtopics).default([]),
     /** The default taxonomy directory inside the pack. Apps may pass another (the active one) to the context. */
     taxonomyDir: packDir.default('taxonomy'),
   }),
   /** Bumped when the camp SET changes (ADR-0005 s6). */
   campsVersion: z.number().int().min(1),
-  camps: z.array(camp).min(2).max(5),
+  camps: z.array(camp).min(TOPIC_LIMITS.camps.min).max(TOPIC_LIMITS.camps.max),
   situations: z.looseObject({
     prefix: z.literal('sit'),
     file: fileName,
@@ -219,7 +228,7 @@ const BaseTopicManifestSchema = z.looseObject({
     empiricalFactCheck: z.looseObject({ enabled: z.boolean() }).default({ enabled: true }),
   }).default({ policyActions: { enabled: false }, empiricalFactCheck: { enabled: true } }),
   /** Required free text (an SPDX id where one applies) until D-135. */
-  license: text(200),
+  license: plainText(200),
 });
 
 export const TopicManifestSchema = BaseTopicManifestSchema.superRefine((m, ctx) => {
