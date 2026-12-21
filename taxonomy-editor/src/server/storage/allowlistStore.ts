@@ -19,105 +19,140 @@
 // ALLOWLIST_CACHE_TTL_MS. Prod's state root is the shared Azure Files mount, so all replicas read
 // the same file. The revocation window across replicas is the TTL — keep it short.
 
+// t/2429 (D-195 c, group 1; design docs/design/site-state-to-blob.md): the allowlist is the 'admin-allowlist' site-state store. Every read and write goes through the SiteStateStore
+// module, which picks the copy (file or blob) by the store's PHASE (SITE_STATE_PHASES, an environment setting of the revision). It is a NO-FALLBACK store (Security, t/2425#6):
+// from phase 3 on an unreadable blob is an unreadable store and the read fails CLOSED to [] (never the file: a stale file could give back revoked access). Unconfigured (desktop,
+// local, tests) the store is a phase-0 pass-through to the file, as before. The API is async because a blob read is.
+
 import fs from 'fs';
 import path from 'path';
 import { getStateRoot } from '../config.js';
 import { log } from '../logger.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import type { AllowlistEntry } from '../../../../lib/allowlist/types.js';
+import { ActionableError } from '../../../../lib/debate/errors.js';
+import { SiteState, type SiteStateStore, type FileSide, type StateRead } from './siteStateStore.js';
+import { StateConflictError } from './siteStatePort.js';
 
 interface AllowlistFile {
   version: 1;
   entries: AllowlistEntry[];
 }
 
+export const ALLOWLIST_STORE_NAME = 'admin-allowlist';
+
 function allowlistPath(): string {
   return path.join(getStateRoot(), 'admin', 'admin-allowlist.json');
 }
 
+/** The store's own file: `read` is null when it does not exist (ENOENT); any other error throws. Writes are tmp + rename. */
+const fileSide: FileSide = {
+  async read(): Promise<string | null> {
+    if (!fs.existsSync(allowlistPath())) return null; // no file yet: the read path WARNs (readFresh), the write path starts from []
+    return fs.promises.readFile(allowlistPath(), 'utf-8'); // any other failure throws to the caller's fail-closed handling
+  },
+  async write(text: string): Promise<void> {
+    const p = allowlistPath();
+    await fs.promises.mkdir(path.dirname(p), { recursive: true });
+    const tmp = `${p}.tmp-${process.pid}-${Date.now()}`;
+    await fs.promises.writeFile(tmp, text);
+    await fs.promises.rename(tmp, p);
+  },
+};
+
+let _site: SiteStateStore | null = null;
+/** server.ts hands over the module's store at startup. Never set (desktop, local, tests): a phase-0 pass-through to the file. */
+export function configureAllowlistState(store: SiteStateStore | null): void { _site = store; _resetAllowlistCache(); }
+function site(): SiteStateStore { return (_site ??= new SiteState().store(ALLOWLIST_STORE_NAME)); }
+
+function unreadable(problem: string): ActionableError {
+  return new ActionableError({ goal: 'Read the admin allowlist', problem, location: 'server/storage/allowlistStore.ts', nextSteps: ['Check the allowlist file and, from phase 3, its blob (site-state/admin-allowlist/current.json)'] });
+}
+
+function parseEntries(text: string | null): AllowlistEntry[] {
+  if (text === null) return [];
+  const data = JSON.parse(text) as Partial<AllowlistFile>;
+  if (!Array.isArray(data.entries)) throw unreadable('the stored allowlist has no entries array');
+  return data.entries;
+}
+
 /**
- * Read admin-allowlist.json fresh (no cache). Used both to populate the cache
- * and, on the write path, as the read-modify-write base.
- * `forWrite`: distinguishes the two very different failure semantics —
- *   - read path (forWrite=false): fail-CLOSED to `[]` on ANY error (missing,
- *     corrupt, unreadable) — SO cond 1. Denying access safely is always correct.
- *   - write path (forWrite=true): ENOENT is legitimately "no file yet" (safe to
- *     start from `[]` — there is nothing on disk to lose). A parse/permission
- *     error is NOT safe to treat as `[]` here — merging a mutation onto `[]` and
- *     persisting it would silently truncate a real, unreadable-right-now
- *     allowlist to just the one entry being added. So `forWrite` re-throws on
- *     any non-ENOENT error instead, and the caller aborts the write.
+ * Read the store fresh (no cache): the copy the phase names, then parsed. Used to populate the cache and, on the write path, as the read-modify-write base.
+ * `forWrite`: distinguishes the two very different failure semantics:
+ *   - read path (forWrite=false): fail-CLOSED to `[]` on ANY error (missing, corrupt, unreadable, an unreadable blob) with a WARN: denying access safely is always correct.
+ *   - write path (forWrite=true): a missing file is legitimately "no data yet" (`[]`: nothing to lose). A parse or read error is NOT safe to treat as `[]`: merging a mutation onto `[]`
+ *     and persisting it would truncate a real allowlist to one entry. So the write path re-throws and the caller aborts.
  */
-function readEntries(forWrite: boolean): AllowlistEntry[] {
-  const p = allowlistPath();
+async function readFresh(forWrite: boolean): Promise<{ entries: AllowlistEntry[]; read: StateRead | null }> {
   try {
-    const raw = fs.readFileSync(p, 'utf-8');
-    const data = JSON.parse(raw) as Partial<AllowlistFile>;
-    if (!Array.isArray(data.entries)) throw new Error('admin-allowlist.json: entries is not an array');
-    return data.entries;
+    const read = await site().read(fileSide);
+    if (read.text === null && !forWrite) throw unreadable('no stored allowlist (missing file or blob)'); // a missing store fails closed with the WARN below (t/3497 requires it)
+    return { entries: parseEntries(read.text), read };
   } catch (err) {
-    if (forWrite && (err as NodeJS.ErrnoException).code === 'ENOENT') return [];
-    if (!forWrite) {
-      log.server.warn({ err, path: p, cause: 'admin-allowlist-unreadable' },
-        'admin allowlist file unreadable — failing CLOSED to an empty allowlist (t/3497)');
-      getGlobalRecorder()?.record({
-        type: 'system.error', component: 'allowlist-store', level: 'warn',
-        message: 'Admin allowlist file unreadable — failing closed',
-        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-      });
-      return [];
-    }
-    throw err;
+    if (forWrite) throw err;
+    log.server.warn({ err, path: allowlistPath(), cause: 'admin-allowlist-unreadable' },
+      'admin allowlist unreadable (file or blob): failing CLOSED to an empty allowlist (t/3497, t/2429)');
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'allowlist-store', level: 'warn',
+      message: 'Admin allowlist unreadable: failing closed',
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+    });
+    return { entries: [], read: null };
   }
 }
 
-/** Cross-replica revocation window (t/4177): every replica re-reads the shared file this often. */
+/** Cross-replica revocation window (t/4177): every replica re-reads the store this often. */
 export const ALLOWLIST_CACHE_TTL_MS = 30_000;
 
 let _cache: AllowlistEntry[] | null = null;
 let _cacheLoadedAt = 0;
+let _loading: Promise<AllowlistEntry[]> | null = null;
 
-function getCached(): AllowlistEntry[] {
-  if (_cache === null || Date.now() - _cacheLoadedAt > ALLOWLIST_CACHE_TTL_MS) {
-    _cache = readEntries(false);
-    _cacheLoadedAt = Date.now();
-  }
-  return _cache;
+async function getCached(): Promise<AllowlistEntry[]> {
+  if (_cache !== null && Date.now() - _cacheLoadedAt <= ALLOWLIST_CACHE_TTL_MS) return _cache;
+  _loading ??= readFresh(false).then(r => { _cache = r.entries; _cacheLoadedAt = Date.now(); return r.entries; }).finally(() => { _loading = null; });
+  return _loading;
 }
 
-/** All allowlist entries. Fail-CLOSED: `[]` if the file is missing, corrupt, or unreadable. */
-export function getEntries(): AllowlistEntry[] {
+/** All allowlist entries. Fail-CLOSED: `[]` if the store is missing, corrupt, or unreadable. */
+export async function getEntries(): Promise<AllowlistEntry[]> {
   return getCached();
 }
 
-/** Whether `userId` is allowlisted. Keyed on `userId` only — never email (SO cond 4). */
-export function isAllowlisted(userId: string): boolean {
-  return getCached().some(e => e.userId === userId);
+/** Whether `userId` is allowlisted. Keyed on `userId` only, never email (SO cond 4). */
+export async function isAllowlisted(userId: string): Promise<boolean> {
+  return (await getCached()).some(e => e.userId === userId);
 }
 
-function persist(entries: AllowlistEntry[]): void {
-  const p = allowlistPath();
-  fs.mkdirSync(path.dirname(p), { recursive: true });
-  const tmp = `${p}.tmp-${process.pid}-${Date.now()}`;
-  fs.writeFileSync(tmp, JSON.stringify({ version: 1, entries } satisfies AllowlistFile, null, 2));
-  fs.renameSync(tmp, p);
-  _cache = entries; // invalidate: the in-process cache now reflects the write
-  _cacheLoadedAt = Date.now();
+const WRITE_ATTEMPTS = 5;
+
+/** Read-modify-write against the version that was read: a refused conditional write (another replica wrote first) re-reads and retries; never forced. */
+async function mutate(change: (entries: AllowlistEntry[]) => AllowlistEntry[] | null): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    const { entries, read } = await readFresh(true);
+    const next = change(entries);
+    if (next === null) return; // nothing to change: no write, cache untouched
+    try {
+      await site().write(JSON.stringify({ version: 1, entries: next } satisfies AllowlistFile, null, 2), read as StateRead, fileSide);
+    } catch (err) {
+      if (err instanceof StateConflictError && attempt < WRITE_ATTEMPTS) continue; // telemetry — silent by design: the module counted and WARNed the conflict; this is the retry
+      throw err;
+    }
+    _cache = next; // the in-process cache now reflects the write
+    _cacheLoadedAt = Date.now();
+    return;
+  }
 }
 
-/** Upsert by `userId` (idempotent — a repeat add replaces the existing entry, not a duplicate). */
+/** Upsert by `userId` (idempotent: a repeat add replaces the existing entry, not a duplicate). */
 export async function addEntry(entry: AllowlistEntry): Promise<void> {
-  const entries = readEntries(true).filter(e => e.userId !== entry.userId);
-  entries.push(entry);
-  persist(entries);
+  await mutate(entries => [...entries.filter(e => e.userId !== entry.userId), entry]);
 }
 
 /** Idempotent: a no-op (no write, cache untouched) if `userId` isn't present. */
 export async function removeEntry(userId: string): Promise<void> {
-  const entries = readEntries(true);
-  if (!entries.some(e => e.userId === userId)) return;
-  persist(entries.filter(e => e.userId !== userId));
+  await mutate(entries => (entries.some(e => e.userId === userId) ? entries.filter(e => e.userId !== userId) : null));
 }
 
 /** Test-only: reset the in-memory cache. */
-export function _resetAllowlistCache(): void { _cache = null; _cacheLoadedAt = 0; }
+export function _resetAllowlistCache(): void { _cache = null; _cacheLoadedAt = 0; _loading = null; }

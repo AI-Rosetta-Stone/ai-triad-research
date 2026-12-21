@@ -1,0 +1,43 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+/**
+ * t/2429 (D-195 c, group 1; design docs/design/site-state-to-blob.md): the one place that builds the site-state module from the environment and hands each WIRED store its
+ * `SiteStateStore`. server.ts calls `wireSiteState(process.env)` once at startup, before the first request. A store is added to `WIRED_STORES` by the PR that wires it.
+ *
+ * Where blob storage is configured (`AZURE_STORAGE_ACCOUNT_URL`), `SITE_STATE_PHASES` must NAME every wired store: a start that leaves one out is refused (a store silently left at
+ * phase 0 is what this move must never do; TL ruling t/2429#11 item 1). With no blob storage (desktop, local, CI) no list is needed and every store is a phase-0 pass-through; naming
+ * a phase above 0 there is refused by the module itself.
+ */
+
+import { ActionableError } from '../../../../lib/debate/errors.js';
+import { SiteState } from './siteStateStore.js';
+import { azureStatePortFromEnv, type StateBlobPort } from './siteStatePort.js';
+import { userContentContainer } from './userContentContainer.js';
+import { configureAllowlistState, ALLOWLIST_STORE_NAME } from './allowlistStore.js';
+
+/** The stores whose code already goes through the module. */
+export const WIRED_STORES: readonly string[] = Object.freeze([ALLOWLIST_STORE_NAME]);
+
+/** Names `SITE_STATE_PHASES` gives, without validating them (the module does that). */
+function namedStores(phases: string | undefined): Set<string> {
+  return new Set((phases ?? '').split(',').map(e => e.split('=')[0]!.trim()).filter(n => n !== ''));
+}
+
+export function wireSiteState(env: NodeJS.ProcessEnv = process.env, port: StateBlobPort | null | undefined = undefined): SiteState {
+  const blob = port === undefined ? azureStatePortFromEnv(env, userContentContainer(env)) : port;
+  const phases = env.SITE_STATE_PHASES;
+  if (blob) {
+    const named = namedStores(phases);
+    const missing = WIRED_STORES.filter(n => !named.has(n));
+    if (missing.length > 0) {
+      throw new ActionableError({
+        goal: 'Start with the site-state stores', problem: `blob storage is configured but SITE_STATE_PHASES does not name the wired store(s): ${missing.join(', ')}`,
+        location: 'server/storage/siteStateWiring.ts -> wireSiteState', nextSteps: [`Set SITE_STATE_PHASES on the revision, for example ${missing.map(n => `${n}=0`).join(',')} (deploy/azure/main.bicep)`],
+      });
+    }
+  }
+  const state = new SiteState({ port: blob, ...(phases === undefined ? {} : { phases }) });
+  configureAllowlistState(state.store(ALLOWLIST_STORE_NAME));
+  return state;
+}
