@@ -104,6 +104,7 @@ import { FlightRecorder } from '../../../lib/flight-recorder/flightRecorder.js';
 import { INQUIRY_BOOT_ID } from './inquiryJobs.js';
 import { log, runWithRequestContext, generateRequestId, getRequestId, getRequestContext, getRequestTopicId } from './logger.js';
 import { createTopicContextResolver } from './topicContextResolver.js';
+import { createTopicManifestReadFile } from './topicManifestRead.js';
 import { createTopicRegistry } from './topicRegistry.js';
 import { createTopicBackendRegistry } from './storage/topicBackendRegistry.js'; // t/2170 slice 2 A
 import { createTopicBlobBackends } from './storage/topicBlobBackends.js'; // t/2172 PR3
@@ -437,7 +438,7 @@ const topicResolver = createTopicContextResolver({
   builtinTopicId: BUILTIN_AI_MANIFEST.topic.id,
   getDataRoot,
   // t/2700: the default topic reads through the process-wide backend as before; any other topic reads its manifest through ITS OWN backend (a topic with no repo: the filesystem at its dataRoot; a repo topic: its repo), the same one its validator and readers use.
-  readFile: async (fullPath, opts, topicId) => (topicId === topicRegistry.defaultId ? fileIO.getBackend() : (await topicBackends.get(topicId)).backend).readFile(fullPath, opts),
+  readFile: createTopicManifestReadFile({ defaultTopicId: topicRegistry.defaultId, processBackend: () => fileIO.getBackend(), topicBackend: (id) => topicBackends.get(id) }),
   fallback: BUILTIN_AI_MANIFEST, // supplied HERE, at the edge, so topicContextResolver.ts imports nothing of the AI pack
   mainRef: BASE_BRANCH_REF,
   warn: logTopicWarning,

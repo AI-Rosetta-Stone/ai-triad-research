@@ -54,7 +54,6 @@ export function registerConflictsRoutes(r: Router, ctx: ServerCtx): void {
   const { isDefault, scopeOf } = topicReaders(ctx);
   /** t/2170 B2 group 2: ONE forRequest() per request; the default topic answers through fileIO as before, another topic through its own backend. */
   const failRead = (res: Parameters<typeof error>[0], err: unknown, what: string): void => {
-    getGlobalRecorder()?.record({ type: 'system.error', component: 'server', level: 'error', message: `Failed to read ${what}`, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
     error(res, `The ${what} could not be read`, statusForError(err), err);
   };
   const sendVersioned = (res: Parameters<typeof json>[0], loaded: { data: unknown; version: string } | null): void => {
