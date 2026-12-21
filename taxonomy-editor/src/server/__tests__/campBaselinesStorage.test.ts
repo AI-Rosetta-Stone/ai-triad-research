@@ -161,6 +161,17 @@ describe('t/1954: the synthetic corpus keys on the SHORT camp keys acc, saf and 
     mem.files.set(f(`synthetic/corpus_${key}.json`), corpus(key));
     expect(await fileIO.loadSyntheticCorpus(key)).toEqual({ pov: key, nodes: [] });
   });
+  it('t/1969 S5 (i): the keys come from the default topic context camps, and a prefix that belongs only to ANOTHER topic is refused without a read', async () => {
+    const { BUILTIN_AI_CONTEXT } = await import('../../../../lib/topic/builtinContext.js');
+    for (const c of BUILTIN_AI_CONTEXT.camps) {
+      mem.files.set(f(`synthetic/corpus_${c.prefix}.json`), corpus(c.prefix));
+      expect(await fileIO.loadSyntheticCorpus(c.prefix)).toEqual({ pov: c.prefix, nodes: [] });
+    }
+    mem.files.set(f('synthetic/corpus_wst.json'), corpus('wst')); // a camp prefix of a non-AI topic: not this topic's
+    mem.reads.length = 0;
+    expect(await fileIO.loadSyntheticCorpus('wst')).toBeNull();
+    expect(mem.reads).toEqual([]);
+  });
   it.each(['accelerationist', 'safetyist', 'skeptic', 'cc', 'situations', 'ACC', '', '../acc'])('loadSyntheticCorpus(%j) is null and reads nothing', async (key) => {
     mem.files.set(f('synthetic/corpus_accelerationist.json'), corpus('x'));
     mem.reads.length = 0;
