@@ -6,7 +6,8 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import React, { useEffect, useState } from 'react';
-import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
+import { screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
+import { renderWithTopic } from '../../topic/testing';
 
 vi.mock('../../hooks/useAuthStatus', () => ({ useAuthStatus: () => ({ anonymous: false }), useUserProfile: () => null }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => null }));
@@ -59,7 +60,7 @@ describe('OpEdTab — the short-form legend (t/1216)', () => {
   afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
   it('shows the Acc Accelerationist, Saf Safetyist, Skp Skeptic legend in the list intro', () => {
-    render(<OpEdTab />);
+    renderWithTopic(<OpEdTab />);
     expect(screen.getByText('Acc Accelerationist, Saf Safetyist, Skp Skeptic')).toBeInTheDocument();
   });
 });

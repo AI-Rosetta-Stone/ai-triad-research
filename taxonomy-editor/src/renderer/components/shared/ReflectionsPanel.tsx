@@ -17,9 +17,9 @@ import { TheoryLink } from './TheoryLink';
 import { generatePlainPreview } from '../../utils/regeneratePlainDescription';
 import { ProposalTagEditor, povTagOptionsFor } from './ProposalTagEditor';
 import { ReflectionTagCheckBanner, tagCheckFlagged } from './ReflectionTagCheck';
+import { useCampKeyOfNodeId } from './campOptions';
+import type { TabId } from '../../types/taxonomy';
 import './ReflectionsPanel.css';
-
-const PREFIX_TO_POV: Record<string, 'accelerationist' | 'safetyist' | 'skeptic'> = { acc: 'accelerationist', saf: 'safetyist', skp: 'skeptic' };
 
 /** Scroll the debate transcript to the referenced evidence entry (e.g. "S13" or "Moderator Round 4"). */
 function scrollToEvidence(entry: string) {
@@ -140,6 +140,7 @@ function EditCardHeader({ edit, typeInfo, trackedEnrichNodeId, navigateToNode }:
   trackedEnrichNodeId: string | null;
   navigateToNode: TaxStoreState['navigateToNode'];
 }) {
+  const campKeyOf = useCampKeyOfNodeId();
   return (
       <div className="rp-row-header-8-6">
         <span
@@ -176,9 +177,8 @@ function EditCardHeader({ edit, typeInfo, trackedEnrichNodeId, navigateToNode }:
                 className="rp-node-chip-sm"
                 title={`Navigate to ${trackedEnrichNodeId}`}
                 onClick={() => {
-                  const prefix = trackedEnrichNodeId.split('-')[0];
-                  const tab = PREFIX_TO_POV[prefix];
-                  if (tab) navigateToNode(tab, trackedEnrichNodeId);
+                  const tab = campKeyOf(trackedEnrichNodeId);
+                  if (tab) navigateToNode(tab as TabId, trackedEnrichNodeId);
                 }}
               >{trackedEnrichNodeId}</code>
             )}
@@ -723,6 +723,7 @@ function EditCardEnrichmentStatus({ enrichStatus, edit, trackedEnrichNodeId, nav
   retryEnrichment: DebateStoreState['retryEnrichment'];
   pover: string;
 }) {
+  const campKeyOf = useCampKeyOfNodeId();
   return (
     <>
       {/* Enrichment status indicator */}
@@ -741,9 +742,8 @@ function EditCardEnrichmentStatus({ enrichStatus, edit, trackedEnrichNodeId, nav
                 className="rp-node-chip-lg"
                 title={`Navigate to ${trackedEnrichNodeId}`}
                 onClick={() => {
-                  const prefix = trackedEnrichNodeId.split('-')[0];
-                  const tab = PREFIX_TO_POV[prefix];
-                  if (tab) navigateToNode(tab, trackedEnrichNodeId);
+                  const tab = campKeyOf(trackedEnrichNodeId);
+                  if (tab) navigateToNode(tab as TabId, trackedEnrichNodeId);
                 }}
               >{trackedEnrichNodeId}</code>
             )}
@@ -1096,6 +1096,7 @@ function ProposalCard({ proposal, pover, proposalIndex }: {
   pover: string;
   proposalIndex: number;
 }) {
+  const campKeyOf = useCampKeyOfNodeId();
   const { applyReflectionProposal, dismissReflectionProposal, status } = useDebateStore(
     useShallow(s => ({
       applyReflectionProposal: s.applyReflectionProposal,
@@ -1132,8 +1133,8 @@ function ProposalCard({ proposal, pover, proposalIndex }: {
                 className="rp-node-chip-sm"
                 title={`Navigate to ${createdNodeId}`}
                 onClick={() => {
-                  const tab = PREFIX_TO_POV[createdNodeId.split('-')[0]];
-                  if (tab) navigateToNode(tab, createdNodeId);
+                  const tab = campKeyOf(createdNodeId);
+                  if (tab) navigateToNode(tab as TabId, createdNodeId);
                 }}
               >{createdNodeId}</code>
             )}

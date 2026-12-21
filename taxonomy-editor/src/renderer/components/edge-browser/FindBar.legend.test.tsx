@@ -5,7 +5,8 @@
 // FindBar used to pass every test; this pins it. The bar opens with Ctrl+F.
 
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { screen, fireEvent, act } from '@testing-library/react';
+import { renderWithTopic } from '../../topic/testing';
 
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
 
@@ -21,7 +22,7 @@ const { FindBar } = await import('./FindBar');
 
 describe('FindBar — the short-form legend (t/1216)', () => {
   it('is hidden until opened, then shows the legend above the scope chips', () => {
-    render(<FindBar />);
+    renderWithTopic(<FindBar />);
     expect(screen.queryByText('Acc Accelerationist, Saf Safetyist, Skp Skeptic')).toBeNull();
     act(() => { fireEvent.keyDown(window, { key: 'f', ctrlKey: true }); });
     expect(screen.getByText('Acc Accelerationist, Saf Safetyist, Skp Skeptic')).toBeInTheDocument();

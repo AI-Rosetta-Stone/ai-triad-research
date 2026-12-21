@@ -2,7 +2,8 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent } from '@testing-library/react';
+import { renderWithTopic } from '../../topic/testing';
 
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
 // Child dialogs pull in unrelated deps; stub them out — they only render conditionally.
@@ -40,32 +41,32 @@ describe('SearchBar (t/1009)', () => {
   });
 
   it('shows the Acc / Saf / Skp legend above the scope chips (t/1216)', () => {
-    render(<SearchBar />);
+    renderWithTopic(<SearchBar />);
     fireEvent.focus(screen.getByPlaceholderText('Search taxonomy...')); // the scope chips live in the dropdown
     expect(screen.getByText('Acc Accelerationist, Saf Safetyist, Skp Skeptic')).toBeDefined();
   });
 
   it('renders the search input', () => {
-    render(<SearchBar />);
+    renderWithTopic(<SearchBar />);
     expect(screen.getByPlaceholderText('Search taxonomy...')).toBeDefined();
   });
 
   it('updates the query as the user types', () => {
-    render(<SearchBar />);
+    renderWithTopic(<SearchBar />);
     const input = screen.getByPlaceholderText('Search taxonomy...');
     fireEvent.change(input, { target: { value: 'governance' } });
     expect(storeValue.setFindQuery).toHaveBeenCalledWith('governance');
   });
 
   it('switches search mode via the mode selector', () => {
-    render(<SearchBar />);
+    renderWithTopic(<SearchBar />);
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'semantic' } });
     expect(storeValue.setFindMode).toHaveBeenCalledWith('semantic');
   });
 
   it('shows the semantic placeholder when in semantic mode', () => {
     storeValue.findMode = 'semantic';
-    render(<SearchBar />);
+    renderWithTopic(<SearchBar />);
     expect(screen.getByPlaceholderText(/Describe what you/)).toBeDefined();
     // The text-mode Raw placeholder is gone in semantic mode.
     expect(screen.queryByPlaceholderText('Search taxonomy...')).toBeNull();
