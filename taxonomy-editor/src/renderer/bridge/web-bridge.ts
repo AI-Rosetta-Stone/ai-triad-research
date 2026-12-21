@@ -7,6 +7,7 @@
  */
 import { webGlossaryMethods } from './webGlossary';
 import { webRoundTitles } from './webRoundTitles';
+import { webLeadImagePick } from './webLeadImagePick';
 import { guardedReport } from './errorReportGuard';
 import type { AppAPI, SourceDocumentResolution, SourceCardAnswer, DebateDelta, UserPreferences, BriefExportJobView, BriefExportRecord, StartInquiryRequest, InquiryStatusResponse, InquiryResultSummary, InquiryResult, RefreshModelsResponse, DebateGlossary } from './types';
 import { pullDataUpdatesRest } from './dataUpdatesPull'; import { sessionForUpload, deltaForUpload } from './anonUpload'; // t/725
@@ -996,7 +997,7 @@ const rawApi: AppAPI = {
     });
     return { image: dataUri };
   },
-  pickDebateLeadImage: async () => null, // t/2278: desktop-only trigger; the hosted pick is the server's
+  pickDebateLeadImage: webLeadImagePick(post), // t/2687: the hosted route (t/2380); webLeadImagePick.ts
   runDebateRoundTitles: webRoundTitles(post), // t/2294: the hosted route (t/2293); webRoundTitles.ts
   loadDebateComments: (id) => get(`/api/debates/${encodeURIComponent(id)}/comments`),
   saveDebateComments: (id, data) => put(`/api/debates/${encodeURIComponent(id)}/comments`, data).then(() => {}),
