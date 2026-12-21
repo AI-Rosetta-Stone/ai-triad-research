@@ -475,8 +475,8 @@ export function registerTaxonomyRoutes(r: Router, ctx: ServerCtx): void {
       // invalidating; "load" below is now read-only (the parse moved inside the cache helper).
       const tLoadStart = process.hrtime.bigint();
       const topic = await ctx.topic.forRequest(); // t/2170 B2 group 1b: the request topic, once
-      const cachePov = taxonomyCacheKey(ctx, topic, pov);
       const { content: rawContent, version } = await readTaxonomyRawFor(ctx, topic, pov);
+      const cachePov = taxonomyCacheKey(ctx, topic, pov); // after the read: a name the read refuses (the fixed 404) never reaches topicKey, which throws for a device name or an over-long part (PA t/2170#58)
       const tLoadEnd = process.hrtime.bigint();
       if (version) res.setHeader('ETag', `"${version}"`);
       if (res.writableEnded || res.headersSent) { // t/1515: mirrors httpKit.json()'s idempotent-write guard
@@ -505,7 +505,7 @@ export function registerTaxonomyRoutes(r: Router, ctx: ServerCtx): void {
         return;
       }
       getGlobalRecorder()?.record({ type: 'system.error', component: 'server', level: 'error', message: 'Failed to read taxonomy file', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-      error(res, String(err), statusForError(err), err);
+      error(res, 'The taxonomy file could not be read', statusForError(err), err);
     }
   });
 

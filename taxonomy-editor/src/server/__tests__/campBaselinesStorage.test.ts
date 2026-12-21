@@ -152,10 +152,11 @@ describe('t/1954: GET /api/taxonomy/:pov answers per camp', () => {
       expect(r.text).not.toMatch(/\.json|Taxonomy file not found/);
     } finally { vi.unstubAllEnvs(); }
   });
-  it('an unsafe name answers 500 "Invalid POV name"', async () => {
+  it('an unsafe name answers 500 with the fixed message (the error text is never echoed)', async () => {
     const r = await ask('Skeptic');
     expect(r.status).toBe(500);
-    expect(r.text).toMatch(/Invalid POV name/);
+    expect(r.text).toMatch(/The taxonomy file could not be read/);
+    expect(r.text).not.toMatch(/Invalid POV name/);
   });
 });
 

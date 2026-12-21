@@ -20,6 +20,8 @@ import { json, error, param, statusForError, codeForError, requireBaseVersion } 
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { getConfig } from '../runtimeConfig.js';
 import * as fileIO from '../storage/fileIO.js';
+import { topicReaders } from './topicReaders.js';
+import { readConflictsWithVersionFor, readConflictClustersWithVersionFor, readAggregatedCruxesWithVersionFor, readPolicyRegistryFor } from '../storage/topicPackFileReaders.js';
 import { appendCruxEvidence, removeCruxEvidence, type CruxEvidenceEntry } from '../cruxEvidence.js';
 
 // Conflicts response cache (read/written by the /api/conflicts routes below).
@@ -49,35 +51,55 @@ export async function warmConflictsCache(): Promise<number> {
 export function registerConflictsRoutes(r: Router, ctx: ServerCtx): void {
   const { get, post, put, del } = r;
   const { ensureSessionBranch } = ctx;
+  const { isDefault, scopeOf } = topicReaders(ctx);
+  /** t/2170 B2 group 2: ONE forRequest() per request; the default topic answers through fileIO as before, another topic through its own backend. */
+  const failRead = (res: Parameters<typeof error>[0], err: unknown, what: string): void => {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'server', level: 'error', message: `Failed to read ${what}`, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+    error(res, `The ${what} could not be read`, statusForError(err), err);
+  };
+  const sendVersioned = (res: Parameters<typeof json>[0], loaded: { data: unknown; version: string } | null): void => {
+    if (!loaded) { json(res, null); return; }
+    if (loaded.version) res.setHeader('ETag', `"${loaded.version}"`);
+    json(res, loaded.data);
+  };
 
   // ── Conflicts ──
 
   get('/api/conflicts', async (_req, res) => {
-    if (conflictsCache && Date.now() - conflictsCache.ts < getConfig().server.conflictsCacheTtlMs) {
-      if (conflictsCache.version) res.setHeader('ETag', `"${conflictsCache.version}"`);
-      json(res, conflictsCache.data);
-      return;
-    }
-    const { conflicts: data, version } = await fileIO.readAllConflictFilesWithVersion();
-    conflictsCache = { data, version, ts: Date.now() };
-    if (version) res.setHeader('ETag', `"${version}"`);
-    json(res, data);
+    try {
+      const topic = await ctx.topic.forRequest();
+      if (!isDefault(topic)) {
+        const { conflicts, version } = await readConflictsWithVersionFor(await scopeOf(topic)); // another topic: its own backend, never the shared cache
+        if (version) res.setHeader('ETag', `"${version}"`);
+        json(res, conflicts);
+        return;
+      }
+      if (conflictsCache && Date.now() - conflictsCache.ts < getConfig().server.conflictsCacheTtlMs) {
+        if (conflictsCache.version) res.setHeader('ETag', `"${conflictsCache.version}"`);
+        json(res, conflictsCache.data);
+        return;
+      }
+      const { conflicts: data, version } = await fileIO.readAllConflictFilesWithVersion();
+      conflictsCache = { data, version, ts: Date.now() };
+      if (version) res.setHeader('ETag', `"${version}"`);
+      json(res, data);
+    } catch (err) { getGlobalRecorder()?.record({ type: 'system.error', component: 'server', level: 'error', message: 'Failed to read conflicts', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } }); failRead(res, err, 'conflicts'); }
   });
 
   get('/api/conflicts/clusters', async (_req, res) => {
-    const loaded = await fileIO.readConflictClustersWithVersion();
-    if (!loaded) { json(res, null); return; }
-    if (loaded.version) res.setHeader('ETag', `"${loaded.version}"`);
-    json(res, loaded.data);
+    try {
+      const topic = await ctx.topic.forRequest();
+      sendVersioned(res, isDefault(topic) ? await fileIO.readConflictClustersWithVersion() : await readConflictClustersWithVersionFor(await scopeOf(topic)));
+    } catch (err) { getGlobalRecorder()?.record({ type: 'system.error', component: 'server', level: 'error', message: 'Failed to read conflict clusters', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } }); failRead(res, err, 'conflict clusters'); }
   });
 
   // ── Cruxes ──
 
   get('/api/cruxes', async (_req, res) => {
-    const loaded = await fileIO.readAggregatedCruxesWithVersion();
-    if (!loaded) { json(res, null); return; }
-    if (loaded.version) res.setHeader('ETag', `"${loaded.version}"`);
-    json(res, loaded.data);
+    try {
+      const topic = await ctx.topic.forRequest();
+      sendVersioned(res, isDefault(topic) ? await fileIO.readAggregatedCruxesWithVersion() : await readAggregatedCruxesWithVersionFor(await scopeOf(topic)));
+    } catch (err) { getGlobalRecorder()?.record({ type: 'system.error', component: 'server', level: 'error', message: 'Failed to read cruxes', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } }); failRead(res, err, 'cruxes'); }
   });
 
   // t/1541: reviewer-entered external_evidence write path (append-only). Persists to
@@ -167,6 +189,9 @@ export function registerConflictsRoutes(r: Router, ctx: ServerCtx): void {
   // ── Policy registry ──
 
   get('/api/policy-registry', async (_req, res) => {
-    json(res, await fileIO.readPolicyRegistry());
+    try {
+      const topic = await ctx.topic.forRequest();
+      json(res, isDefault(topic) ? await fileIO.readPolicyRegistry() : await readPolicyRegistryFor(await scopeOf(topic)));
+    } catch (err) { getGlobalRecorder()?.record({ type: 'system.error', component: 'server', level: 'error', message: 'Failed to read policy registry', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } }); failRead(res, err, 'policy registry'); }
   });
 }

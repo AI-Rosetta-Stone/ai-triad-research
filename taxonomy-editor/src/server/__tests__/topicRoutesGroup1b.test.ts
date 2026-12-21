@@ -83,6 +83,11 @@ describe('GET /api/taxonomy/:pov answers for the request topic (t/2170 B2 group 
     expect(out.status).toBe(404); expect(out.text).toMatch(/Unknown taxonomy file/); expect(out.text).not.toMatch(/\.json/);
   });
 
+  it.each(['nul', 'con', 'a'.repeat(129)])('a Windows device name or an over-long name (%s) under another topic is the same fixed 404, not a 500 (PA t/2170#58)', async (name) => {
+    const out = await ask(energy, { 'energy-policy': backend({}) }, name);
+    expect(out.status).toBe(404); expect(out.text).toMatch(/Unknown taxonomy file/);
+  });
+
   it('the response cache is keyed per topic: two topics with a `situations` file never serve each other\'s bytes', async () => {
     const pathOf = (t: TopicContext) => t.resolve(`${t.taxonomyDir}/${t.manifest.situations.file}`);
     const a = backend({ [pathOf(energy)]: JSON.stringify({ nodes: [{ id: 'sit-A' }] }) });

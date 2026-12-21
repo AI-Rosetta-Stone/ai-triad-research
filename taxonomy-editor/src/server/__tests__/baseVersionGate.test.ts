@@ -49,7 +49,7 @@ async function invoke(
   reqUrl: string = routePath,
 ): Promise<InvokeResult> {
   const routes: { method: string; path: string; handler: Handler }[] = [];
-  register(createRouter(routes), { ensureSessionBranch: async () => {} } as unknown as ServerCtx);
+  register(createRouter(routes), { ensureSessionBranch: async () => {}, defaultTopicId: 'ai-triad', topic: { forRequest: async () => ({ id: 'ai-triad' }) } } as unknown as ServerCtx);
   const route = routes.find(r => r.path === routePath && r.method === method);
   if (!route) throw new Error(`route not registered: ${method} ${routePath}`);
 
