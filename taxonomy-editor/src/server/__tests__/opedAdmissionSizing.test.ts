@@ -3,7 +3,7 @@
 // the pool can't finish is refused before it starts instead of being stopped mid-voice.
 //   - per voice: 7 stages (generate.ts callStage sites), plus the reflection retry with source material (t/2919);
 //   - per run: plus the source brief with source material;
-//   - a drift guard: if generate.ts gains a stage or another reflection attempt, this fails until the constants move.
+//   - a drift guard: if the generate sources gain a stage or another reflection attempt, this fails until the constants move.
 
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
@@ -13,8 +13,12 @@ import {
   opedAdmissionEstimate, OPED_MAX_CALLS_PER_VOICE, OPED_SOURCE_EXTRA_CALLS_PER_VOICE, OPED_SET_CALLS_WITH_SOURCE,
 } from '../ai/opedPoolAdmission.js';
 
-const generateTs = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', 'lib', 'oped', 'generate.ts'), 'utf8');
-const count = (re: RegExp) => (generateTs.match(re) ?? []).length;
+// t/2654: the stage-call structure was split across generate.ts + generatePasses.ts; the guard
+// counts each pattern across BOTH files so the structural facts keep their meaning.
+const readSrc = (name: string) => fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', 'lib', 'oped', name), 'utf8');
+const generateTs = readSrc('generate.ts');
+const generatePassesTs = readSrc('generatePasses.ts');
+const count = (re: RegExp) => (generateTs.match(re) ?? []).length + (generatePassesTs.match(re) ?? []).length;
 
 describe('t/616: op-ed admission sizing', () => {
   it('topic only: 7 calls per voice, no source brief, no reflection retry', () => {
@@ -30,7 +34,7 @@ describe('t/616: op-ed admission sizing', () => {
     expect(opedAdmissionEstimate({ voices: 3, sourceBytes: 50_000, generationMaxTokens: 6000 }, 1000).tokens).toBe(1000);
   });
 
-  it('drift guard: generate.ts has 6 per-voice callStage sites plus the source brief, and two reflection attempts', () => {
+  it('drift guard: the generate sources have 7 callStage sites (6 per voice plus the set-level source brief), and two reflection attempts', () => {
     // callStage sites: generation, coherence-judge, coherence-rewrite, coherence-rejudge, readability-edit (called
     // twice via attemptEdit: first try and one retry), grounding-reflection, source-brief (set level).
     expect(count(/callStage\('/g)).toBe(7);
