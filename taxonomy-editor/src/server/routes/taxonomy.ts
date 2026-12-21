@@ -33,6 +33,8 @@ import { sendTaxonomyBuffer } from './taxonomyConditional.js';
 const gzipAsync = promisify(gzip);
 import { bestMatchingSyntheticStatement } from '../../../../lib/debate/syntheticStatementLookup.js';
 import { cosineSimilarity } from '../../../../lib/embeddings/similarity.js';
+import { loadSyntheticCorpusFor } from '../storage/topicPackFileReaders.js';
+import { topicReaders } from './topicReaders.js';
 import { topicKey } from '../../../../lib/topic/topicId.js';
 
 // ── t/3165: serialize-once cache for /api/taxonomy/synthetic-embeddings ───────────────────────────
@@ -436,7 +438,10 @@ export function registerTaxonomyRoutes(r: Router, ctx: ServerCtx): void {
   get('/api/taxonomy/synthetic/:pov', async (req, res) => {
     try {
       const pov = param(req, 'pov', '/api/taxonomy/synthetic/:pov');
-      const data = await fileIO.loadSyntheticCorpus(pov);
+      // t/2170 B2 group 1: the request topic's synthetic corpus, for a prefix that is one of THAT topic's camps (any other is null, as for the default topic).
+      const topic = await ctx.topic.forRequest();
+      const { isDefault, scopeOf } = topicReaders(ctx);
+      const data = isDefault(topic) ? await fileIO.loadSyntheticCorpus(pov) : await loadSyntheticCorpusFor(await scopeOf(topic), pov);
       if (data === null) { json(res, null); return; }
       json(res, data);
     } catch (err) { getGlobalRecorder()?.record({ type: 'system.error', component: 'server', level: 'error', message: 'Failed to load synthetic corpus', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } }); error(res, String(err), 500, err); }

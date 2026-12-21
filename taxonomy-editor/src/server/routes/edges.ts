@@ -14,6 +14,8 @@ import type { ServerCtx } from './context.js';
 import { json, error, param, query, statusForError, codeForError, requireBaseVersion } from '../httpKit.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import * as fileIO from '../storage/fileIO.js';
+import { isDataAvailableFor } from '../storage/topicPackFileReaders.js';
+import { topicReaders } from './topicReaders.js';
 import { stripEdgeRationale, type EdgesData } from '../../../../lib/edges/stripEdgeRationale.js';
 import { mergeEdgesPreservingRationale, type EdgeMergeWarn } from '../../../../lib/edges/mergeEdgesPreservingRationale.js';
 import { getAllFlags } from '../featureFlags.js';
@@ -27,7 +29,7 @@ const onEdgeMergeWarn: EdgeMergeWarn = (e) =>
     message: `${e.message} ${JSON.stringify(e.data)}`,
   });
 
-export function registerEdgesRoutes(r: Router, _ctx: ServerCtx): void {
+export function registerEdgesRoutes(r: Router, ctx: ServerCtx): void {
   const { get, put } = r;
 
   // ── Lineage categories ──
@@ -223,8 +225,16 @@ export function registerEdgesRoutes(r: Router, _ctx: ServerCtx): void {
 
   // ── Data management ──
 
+  // t/2170 B2 group 1: the REQUEST topic's own taxonomy folder (the default topic through fileIO, as before).
   get('/api/data/available', async (_req, res) => {
-    json(res, await fileIO.isDataAvailable());
+    try {
+      const topic = await ctx.topic.forRequest();
+      const { isDefault, scopeOf } = topicReaders(ctx);
+      json(res, isDefault(topic) ? await fileIO.isDataAvailable() : await isDataAvailableFor(await scopeOf(topic)));
+    } catch (err) {
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'server', level: 'error', message: 'Failed to check data availability', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+      error(res, 'Data availability could not be read', statusForError(err), err);
+    }
   });
 
   // ── Feature flags (t/899) ──
