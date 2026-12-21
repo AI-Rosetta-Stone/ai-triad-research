@@ -14,6 +14,7 @@ import { ActionableError } from '../../../../lib/debate/errors.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import type { TopicContext } from '../../../../lib/topic/context.js';
 import type { StorageBackend } from './storageBackend.js';
+import { BASE_BRANCH_REF } from './baseBranchRef.js';
 
 export interface TopicReadScope {
   readonly backend: Pick<StorageBackend, 'readFile'> & Partial<Pick<StorageBackend, 'readFileWithVersion' | 'fileExists' | 'listDirectory' | 'readFileStrict'>>;
@@ -42,6 +43,21 @@ export async function readTaxonomyFileFor(scope: TopicReadScope, pov: string, op
   const raw = await scope.backend.readFile(filePath, opts);
   if (raw === null) throw notFound(filePath, 'server/storage/topicPackReaders.ts → readTaxonomyFileFor');
   return JSON.parse(raw.replace(/^﻿/, ''));
+}
+
+/**
+ * `fileIO.readTaxonomyFileRawWithVersion` for a topic (t/2170 B2): the camp file's RAW text (a BOM is KEPT: the route strips it) and its content version, pinned to the base
+ * ref like the other topic readers. `pov` is a camp key or 'situations' (the fallback-aware path); anything else is `camp_unknown` from the context. Absent: the 404
+ * `TAXONOMY_FILE_NOT_FOUND`. A backend that cannot version returns an empty version (the route then skips its cache).
+ */
+export async function readTaxonomyFileRawWithVersionFor(scope: TopicReadScope, pov: string): Promise<{ content: string; version: string }> {
+  const filePath = pov === 'situations' ? await situationsPath(scope) : scope.ctx.taxonomyFile(pov);
+  const opts = { ref: BASE_BRANCH_REF };
+  let result: { content: string; version: string } | null;
+  if (scope.backend.readFileWithVersion) result = await scope.backend.readFileWithVersion(filePath, opts);
+  else { const content = await scope.backend.readFile(filePath, opts); result = content === null ? null : { content, version: '' }; }
+  if (result === null) throw notFound(filePath, 'server/storage/topicPackReaders.ts → readTaxonomyFileRawWithVersionFor');
+  return result;
 }
 
 /** `readEdgesFileWithVersion` for a topic: null when the file is absent or cannot be read or parsed (recorded), like the default-topic reader. */
