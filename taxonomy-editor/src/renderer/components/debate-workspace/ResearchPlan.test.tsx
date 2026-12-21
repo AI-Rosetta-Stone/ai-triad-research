@@ -164,15 +164,6 @@ describe('the Research plan button on a crux', () => {
     await waitFor(() => expect(record.mock.calls.filter(c => /plain open link/.test(c[0].message))).toHaveLength(1));
   });
 
-  it('Show fewer closes every open plan', () => {
-    mount([1, 2, 3, 4].map(i => crux({ question: `Question ${i}?` })));
-    fireEvent.click(screen.getAllByRole('button', { name: 'Research plan' })[0]);
-    expect(screen.getByText(PLAN_NOTICE)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /Show 1 more cruxes/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Show fewer' }));
-    expect(screen.queryByText(PLAN_NOTICE)).toBeNull();
-  });
-
   it('without plans (an older caller) no crux shows the button', () => {
     const s = synthesis([crux()]);
     render(<SynthesisPanelView debateId="d1" view={buildSynthesisView({ synthesis: s, debaters: CAMPS })} />); expandAllSections();

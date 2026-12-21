@@ -122,12 +122,10 @@ describe('SynthesisPanelView', () => {
     expect(screen.queryByRole('button', { name: /Show all|Show fewer/ })).toBeNull();
   });
 
-  it('cruxes are numbered C1.. and capped at 3 with Show N more cruxes', () => {
+  it('cruxes are numbered C1.. and all shown, with no Show more cruxes button (t/2703)', () => {
     mount();
-    expect(screen.getByText('C3')).toBeTruthy();
-    expect(screen.queryByText('C4')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Show 1 more cruxes' }));
     expect(screen.getByText('C4')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Show .*more cruxes|Show fewer/ })).toBeNull();
   });
 
   it('every dispute row starts open and its own toggle closes and reopens it (t/2705)', () => {
@@ -211,7 +209,6 @@ describe('Debate this question (spec §13.2, t/824)', () => {
   it('every open question and crux gets the button, which only opens the dialog with that question as the topic', () => {
     const onDebateTopic = vi.fn();
     mount(synthesis(), { onDebateTopic });
-    fireEvent.click(screen.getByRole('button', { name: 'Show 1 more cruxes' }));
     expect(screen.getAllByRole('button', { name: /^Debate this question:/ })).toHaveLength(6); // the 4 cruxes and the 2 open questions (t/1768: all on the page)
     fireEvent.click(screen.getByRole('button', { name: 'Debate this question: Who pays?' }));
     expect(onDebateTopic).toHaveBeenCalledOnce();
