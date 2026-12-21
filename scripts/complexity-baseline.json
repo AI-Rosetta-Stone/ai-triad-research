@@ -742,10 +742,6 @@
     "max": 23,
     "countOver": 1
   },
-  "AITriad/Public/Test-OntologyCompliance.ps1": {
-    "max": 97,
-    "countOver": 1
-  },
   "AITriad/Public/Test-PersonaEndpoints.ps1": {
     "max": 35,
     "countOver": 1
