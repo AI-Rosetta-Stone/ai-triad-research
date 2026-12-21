@@ -52,6 +52,21 @@ function indexDirOf(dataRoot: string, explicit: string | undefined): string {
   return dirs.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];
 }
 
+/** AI_TRIAD_SOURCES_ROOT, then .aitriad.json sources_root; null when no sources checkout is available. */
+function sourcesRootOf(repoRoot: string): string | null {
+  const configPath = path.join(repoRoot, '.aitriad.json');
+  const config: { sources_root?: unknown } = fs.existsSync(configPath)
+    ? JSON.parse(fs.readFileSync(configPath, 'utf8').replace(/^\uFEFF/, '')) as { sources_root?: unknown }
+    : {};
+  const configured = typeof config.sources_root === 'string' ? config.sources_root : undefined;
+  for (const candidate of [process.env.AI_TRIAD_SOURCES_ROOT, configured]) {
+    if (!candidate) continue;
+    const resolved = path.resolve(repoRoot, candidate);
+    if (fs.existsSync(resolved)) return resolved;
+  }
+  return null;
+}
+
 function outDirOf(args: CliArgs, repoRoot: string): string | undefined {
   if (!args.out) return undefined;
   const out = path.resolve(args.out);
@@ -87,6 +102,7 @@ export async function main(argv: readonly string[]): Promise<number> {
   const args = parseArgs(argv);
   const repoRoot = resolveRepoRoot(path.dirname(fileURLToPath(import.meta.url)));
   const dataRoot = resolveDataRoot(repoRoot);
+  const sourcesRoot = sourcesRootOf(repoRoot);
   const out = outDirOf(args, repoRoot);
   if (args.confirmSpend && !out) refuse('A real run needs --out (a folder outside the repository)', ['Pass --out <dir>']);
   // The family rule first, before the key is read, the index is loaded or anything is embedded or called (TL p/32#497, p/32#500): the extractor
@@ -112,7 +128,7 @@ export async function main(argv: readonly string[]): Promise<number> {
   const deps: MapDeps = {
     index: index as never,
     embedNode: async text => (await embed(text)),
-    evidenceFor: createEvidenceReader(dataRoot) as never,
+    evidenceFor: createEvidenceReader(dataRoot, sourcesRoot) as never,
     relation: {
       model: judgeModel,
       call: makePricedRelationCall(USAGE_ID, usageDeps, modelRegistry, judgeModel, usd => { spent += usd; }),
