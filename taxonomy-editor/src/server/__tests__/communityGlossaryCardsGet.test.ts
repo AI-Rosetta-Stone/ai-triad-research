@@ -87,11 +87,12 @@ vi.mock('../storage/fileIO.js', () => ({
 import { registerCommunityRoutes } from '../routes/community.js';
 import type { ServerCtx } from '../routes/context.js';
 
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 type Handler = (req: IncomingMessage, res: ServerResponse, body?: unknown) => Promise<void> | void;
 function getHandler(): Handler {
   const handlers: Record<string, Handler> = {};
   const reg = (m: string) => (p: string, fn: Handler) => { handlers[`${m} ${p}`] = fn; };
-  registerCommunityRoutes({ get: reg('GET'), put: reg('PUT'), post: reg('POST'), patch: reg('PATCH'), del: reg('DELETE') } as never, { getGithubBackend: () => null } as unknown as ServerCtx);
+  registerCommunityRoutes({ get: reg('GET'), put: reg('PUT'), post: reg('POST'), patch: reg('PATCH'), del: reg('DELETE') } as never, { getGithubBackend: () => null, topic: { current: async () => BUILTIN_AI_CONTEXT } } as unknown as ServerCtx);
   return handlers['GET /api/community/debates/:id/glossary'];
 }
 function fakeRes() {

@@ -18,6 +18,7 @@ import { registerMetaRoutes } from '../routes/meta.js';
 import { projectionDegradedHeader, PROJECTION_DEGRADED_HEADER } from '../routes/publicProjectionHeader.js';
 import { notePublicProjectionDegraded, resetPublicProjectionDegradedForTest } from '../community/debatePublicAdditions.js';
 import type { ServerCtx } from '../routes/context.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 
 type Handler = (req: http.IncomingMessage, res: http.ServerResponse, body?: unknown) => Promise<void> | void;
 const handlers: Record<string, Handler> = {};
@@ -27,7 +28,7 @@ const router = { get: reg('GET'), put: reg('PUT'), post: reg('POST'), patch: reg
 let server: http.Server;
 let base: string;
 beforeAll(async () => {
-  registerCommunityRoutes(router as never, {} as ServerCtx);
+  registerCommunityRoutes(router as never, { topic: { current: async () => BUILTIN_AI_CONTEXT } } as unknown as ServerCtx);
   registerMetaRoutes(router as never, { getGithubBackend: () => null, topic: { stats: () => ({}) }, defaultTopicId: 'ai-policy' } as unknown as ServerCtx);
   server = http.createServer((req, res) => {
     const m = new RegExp('^/api/community/debates/[^/]+$').test(new URL(req.url!, 'http://x').pathname) ? handlers['GET /api/community/debates/:id'] : undefined;

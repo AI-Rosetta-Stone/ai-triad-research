@@ -39,6 +39,7 @@ import type { ServerCtx } from '../routes/context.js';
 import { communityPseudonym, PSEUDONYM_FALLBACK } from '../community/submitterPseudonym.js';
 import { setAnonSessionSecret, clearAnonSessionSecret } from '../security/anonSessionSigning.js';
 
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 /** What deriveStorageUserId makes of a Google or Entra address. */
 const EMAIL_ID = 'jane-doe-at-example-com';
 
@@ -47,7 +48,7 @@ function getHandlers(): Record<string, Handler> {
   const handlers: Record<string, Handler> = {};
   const reg = (m: string) => (p: string, h: Handler) => { handlers[`${m} ${p}`] = h; };
   const router = { get: reg('GET'), put: reg('PUT'), post: reg('POST'), patch: reg('PATCH'), del: reg('DELETE') };
-  registerCommunityRoutes(router as never, { getGithubBackend: () => null } as unknown as ServerCtx);
+  registerCommunityRoutes(router as never, { getGithubBackend: () => null, topic: { current: async () => BUILTIN_AI_CONTEXT } } as unknown as ServerCtx);
   return handlers;
 }
 

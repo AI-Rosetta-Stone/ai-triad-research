@@ -14,6 +14,7 @@ vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: 
 import { registerCommunityRoutes } from '../routes/community.js';
 import { mergeVary, weakEtag, ifNoneMatchHits, acceptsGzip, COMPRESS_MIN_BYTES, PUBLIC_CACHE_CONTROL } from '../routes/conditionalJson.js';
 import type { ServerCtx } from '../routes/context.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 
 type Handler = (req: http.IncomingMessage, res: http.ServerResponse, body?: unknown) => Promise<void> | void;
 const handlers: { re: RegExp; h: Handler }[] = [];
@@ -25,7 +26,7 @@ const BIG = { id: 'd1', title: 'T', transcript: Array.from({ length: 200 }, (_, 
 const SMALL = { id: 'd2', title: 'tiny' };
 
 beforeAll(async () => {
-  registerCommunityRoutes(router as never, {} as ServerCtx);
+  registerCommunityRoutes(router as never, { topic: { current: async () => BUILTIN_AI_CONTEXT } } as unknown as ServerCtx);
   server = http.createServer((req, res) => {
     const path = new URL(req.url!, 'http://x').pathname;
     const m = handlers.find((x) => x.re.test(path));

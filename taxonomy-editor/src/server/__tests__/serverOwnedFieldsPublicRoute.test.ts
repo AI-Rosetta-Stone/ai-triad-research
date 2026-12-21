@@ -38,13 +38,14 @@ import { registerCommunityRoutes } from '../routes/community.js';
 import { registerLeadImageRoutes } from '../routes/leadImage.js';
 import type { ServerCtx } from '../routes/context.js';
 import { SERVER_OWNED_DEBATE_FIELDS } from '../../../../lib/debate/serverOwnedFields.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 
 type Handler = (req: IncomingMessage, res: ServerResponse, body?: unknown) => Promise<void> | void;
 const handlers: Record<string, Handler> = {};
 const reg = (m: string) => (p: string, fn: Handler) => { handlers[`${m} ${p}`] = fn; };
 const router = { get: reg('GET'), put: reg('PUT'), post: reg('POST'), patch: reg('PATCH'), del: reg('DELETE') };
-registerCommunityRoutes(router as never, { getGithubBackend: () => null } as unknown as ServerCtx);
-registerLeadImageRoutes(router as never, {} as never);
+registerCommunityRoutes(router as never, { getGithubBackend: () => null, topic: { current: async () => BUILTIN_AI_CONTEXT } } as unknown as ServerCtx);
+registerLeadImageRoutes(router as never, { topic: { current: async () => BUILTIN_AI_CONTEXT } } as never);
 
 function fakeRes() {
   const res: Record<string, unknown> = {
