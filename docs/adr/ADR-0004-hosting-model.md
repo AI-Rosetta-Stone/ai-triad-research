@@ -160,15 +160,17 @@ the Tech Lead set (t/1931#26).
    topic's error and never degrades another topic. The built-in AI manifest is a fallback for the
    AI topic only, and every other topic fails closed. Removing or renaming a topic makes its data
    unreachable, and never the default topic's. The public `/readyz` answers one up or down for
-   the platform and the default topic, and the state of each topic is shown to signed-in admins
-   only. A topic other than the default that is down does not fail a deploy. It raises its own
+   the platform and the default topic, and the state of each topic is shown to admins and
+   operators only, never to the public. A topic other than the default that is down does not fail a deploy. It raises its own
    alert, and a topic is checked on staging before it is added to production.
 
    As built: once the site's list is written out, `/readyz` decides the embeddings part of its
    answer from the default topic's own file, and no longer from a constant of the AI pack
    (`taxonomy-editor/src/server/topicEmbeddingsReadiness.ts`). The state of every topic is in the
-   admin health view, as a code from a closed list and a fixed sentence, never the error text
-   (Security, p/93#463). The server also logs one state line a minute for each topic other than
+   admin health view, which admins and operators may read. It gives a code from a closed list
+   and a fixed sentence, never the error text (Security, p/93#463). A topic that is being served
+   from the built-in manifest is marked there too, with one of two fixed words and the manifest
+   validator's code (#8058). The server also logs one state line a minute for each topic other than
    the default, which is what the topic alert reads (`topicReadinessReporter.ts`, t/2437).
 5. **Roles are per topic.** An admin of one topic is not thereby an admin of another. Admin lists,
    read-only lists and user tiers are stored as a person, a topic and a role from the first day.
@@ -277,8 +279,10 @@ A route with no class fails a test, so nothing is classed by omission. A route m
 **Who may read a topic is decided once, at that gate.** A topic whose entry sets
 `anonymousReading` is public. For any other topic the PI decided that only the people named in
 its `readers` list, and admins, may read it (D-211, option (b)). To everyone else such a topic
-must look exactly like one that does not exist: the same 404, body and headers. That holds today
-for a caller who is not signed in, at the routes and at the socket upgrade (#7916). The check for
+must look exactly like one that does not exist: the same 404, body and headers. That holds in
+production today for a caller who is not signed in, at the routes and at the socket upgrade
+(#7916). On staging, a test-persona header with a malformed value can answer 401 before that
+check; the header does nothing in production (Security, t/2184#30). The check for
 a signed-in person who is not a reader is not built on 2026-12-21 (t/2590). It is a precondition
 of the first topic that is not public.
 
