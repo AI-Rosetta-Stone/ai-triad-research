@@ -1,7 +1,11 @@
 # t/9 (PI yes via TL p/12#265; TL p/12#244; Security p/278#9): the daily worktree sweep.
 # Run by the Windows scheduled task "AITriad worktree sweep daily". Owner: DevOps Lead.
-# REPORT-ONLY for the first 3 days: nothing is removed. Removal mode is turned on (drop --report-only
-# below) only after the PI has reviewed the logs at <git common dir>\worktree-sweep\<date>.log.
+# REMOVAL MODE (t/2435#7 Decision GO, 2026-12-21; DevOps Lead ordered the wrapper change, p/233#1901):
+# the daily sweep runs run-worktree-sweep.mjs WITHOUT --report-only, so eligible worktrees MAY be removed.
+# The removal class is exactly what sweep-landed-worktrees.sh enforces (every hold must pass; any failed
+# read fails closed). The keep list (worktree-keep.json) gates the idle sweep (sweep-idle-worktrees.mjs),
+# not this one. Per-run logs: <git common dir>\worktree-sweep\<date>.log; wrapper log:
+# %LOCALAPPDATA%\aitriad\worktree-sweep.log.
 # Runs from .worktrees\main-tools re-detached at origin/main, never the shared checkout. The script
 # itself refuses (exit 1, nothing run) unless its running copy equals origin/main's.
 # Pings the DevOps Lead over the local Interweave daemon when the sweep prints WARN lines or fails.
@@ -332,7 +336,7 @@ try {
     $env:PATH = "$gitBin;$env:PATH"
     Push-Location $wt
     try {
-        $out = & node operations/devops/run-worktree-sweep.mjs --report-only 2>&1
+        $out = & node operations/devops/run-worktree-sweep.mjs 2>&1
         $code = $LASTEXITCODE
     } finally { Pop-Location }
     $out | ForEach-Object { Log "sweep: $_" }
@@ -341,13 +345,13 @@ try {
     # summary line ('... 0 WARN ...'), so every clean run reported 1 WARN (p/233#344, #349).
     $warns = @($out | ForEach-Object { "$_" } | Where-Object { $_ -match '^(\S+: WARN\b|WARN\b)' })
     if ($code -ne 0) {
-        Ping ("Worktree sweep (automated, t/9, report-only) did NOT run: exit $code. Nothing was removed.`n`n``````text`n" + (($out | Select-Object -Last 15) -join "`n") + "`n``````")
+        Ping ("Worktree sweep (automated, t/9, removal mode) exited $code without completing cleanly; this ping does not establish how many worktrees were removed - the sweep log and the output below are the record.`n`n``````text`n" + (($out | Select-Object -Last 15) -join "`n") + "`n``````")
     } elseif ($warns.Count -gt 0) {
-        Ping ("Worktree sweep (automated, t/9, report-only) ran with $($warns.Count) WARN line(s). Nothing was removed.`n`n``````text`n" + (($warns | Select-Object -First 20) -join "`n") + "`n``````")
+        Ping ("Worktree sweep (automated, t/9, removal mode) ran with $($warns.Count) WARN line(s); this ping does not establish how many worktrees were removed - the WARN lines below and the sweep log are the record.`n`n``````text`n" + (($warns | Select-Object -First 20) -join "`n") + "`n``````")
     }
     exit $code
 } catch {
     Log "ERROR: $($_.Exception.Message)"
-    Ping "Worktree sweep (automated, t/9) wrapper error: $($_.Exception.Message). Nothing was removed."
+    Ping "Worktree sweep (automated, t/9) wrapper error: $($_.Exception.Message). This ping does not establish how many worktrees were removed; the sweep log is the record."
     exit 1
 }
