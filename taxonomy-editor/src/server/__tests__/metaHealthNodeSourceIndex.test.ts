@@ -54,6 +54,7 @@ function fakeRes() {
 function registerAndGetHealthHandler(): Handler {
   const r = makeRouter();
   const fakeCtx = {
+    topic: { stats: () => ({}) }, defaultTopicId: 'ai-policy',
     serverRecorder: { buffer: { count: 0, retained: 0, capacity: 0 } },
     serverVersion: 'test', serverStartTime: new Date().toISOString(),
     getGithubBackend: () => null,

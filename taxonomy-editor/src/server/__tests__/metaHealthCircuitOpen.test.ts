@@ -53,7 +53,7 @@ function registerAndGetHealthHandler(
     getRateLimitObservedAt: () => observedAt,
     getCircuitState: () => circuitState,
   };
-  registerMetaRoutes(r.router as never, { getGithubBackend: () => githubBackend } as unknown as ServerCtx);
+  registerMetaRoutes(r.router as never, { getGithubBackend: () => githubBackend, topic: { stats: () => ({}) }, defaultTopicId: 'ai-policy' } as unknown as ServerCtx);
   return r.handlers['GET /health'];
 }
 
@@ -127,7 +127,7 @@ describe('GET /health (unauth): sharedOverlayDrain', () => {
       getRateLimitRemaining: () => 1, getRateLimitResetsAt: () => null, getRateLimitObservedAt: () => null,
       getCircuitState: () => 'closed', getSharedOverlayDrainStatus: vi.fn(async () => status),
     };
-    registerMetaRoutes(r.router as never, { getGithubBackend: () => githubBackend } as unknown as ServerCtx);
+    registerMetaRoutes(r.router as never, { getGithubBackend: () => githubBackend, topic: { stats: () => ({}) }, defaultTopicId: 'ai-policy' } as unknown as ServerCtx);
     return r.handlers['GET /health'];
   }
 

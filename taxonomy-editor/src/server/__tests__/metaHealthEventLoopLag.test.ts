@@ -50,7 +50,7 @@ function registerAndGetHealthHandler(): Handler {
   // t/4584/t/4586: /health's unauth branch now also reads the GitHub rate
   // limit for an unauthenticated monitor to watch — a minimal filesystem-mode
   // ctx (no GitHub backend) reports null for those fields.
-  registerMetaRoutes(r.router as never, { getGithubBackend: () => null } as unknown as ServerCtx);
+  registerMetaRoutes(r.router as never, { getGithubBackend: () => null, topic: { stats: () => ({}) }, defaultTopicId: 'ai-policy' } as unknown as ServerCtx);
   return r.handlers['GET /health'];
 }
 

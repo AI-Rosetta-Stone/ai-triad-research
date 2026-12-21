@@ -62,6 +62,7 @@ import { getReadOnlyPrincipalEntries } from '../readOnlyGuard.js';
 import { getNodeSourceIndexStatus } from '../storage/nodeSourceIndex.js';
 import { callerHasKey } from '../ai/keyPresenceForCaller.js';
 import { sharedOverlayDrainHealthField } from '../sharedOverlayWiring.js';
+import { defaultTopicDegraded } from '../topicDegradation.js';
 
 // t/2059: throttle the readiness log to state transitions. ACA probes /healthz
 // every few seconds, so logging every not-ready probe would spam the log. Emit
@@ -276,6 +277,7 @@ export function registerMetaRoutes(r: Router, ctx: ServerCtx): void {
     const githubCircuitOpen = githubBackendForHealth ? githubBackendForHealth.getCircuitState() === 'open' : null;
     const entityRegistryDegraded = fileIO.getEntityRegistryStatus().degraded;
     const organizationsRegistryDegraded = fileIO.getOrganizationsReadStatus().degraded;
+    const defaultTopicOnBuiltIn = defaultTopicDegraded(ctx.topic.stats(), ctx.defaultTopicId); // t/1969 S7: from the loader's recorded state only (Security t/1969#50)
     // t/553: while DRAINING (t/552), what is left to drain: counts only, never user ids; omitted otherwise.
     const sharedOverlayDrainField = await sharedOverlayDrainHealthField(githubBackendForHealth, process.env); // t/503#22: {} when null
     if (!community.isAdmin()) {
@@ -284,7 +286,7 @@ export function registerMetaRoutes(r: Router, ctx: ServerCtx): void {
         ai: { geminiKeyConfigured: geminiReady, freeTierKeyPoolSize: freeKeyPoolSize },
         heap: readHeapGauge(), // t/1715: used-heap share of the V8 cap (a number, public like eventLoopLagMs; WARN at 80 % on the monitor tick)
         eventLoopLagMs: getLastEventLoopSample()?.maxMs ?? null, identityAllowlistUnreachable, nodeSourceIndexComplete, nodeSourceIndexEmpty, nodeSourceIndexEntryCount,
-        githubRateLimitRemaining, githubRateLimitResetsAt, githubRateLimitObservedAt, githubCircuitOpen, entityRegistryDegraded, organizationsRegistryDegraded,
+        githubRateLimitRemaining, githubRateLimitResetsAt, githubRateLimitObservedAt, githubCircuitOpen, entityRegistryDegraded, organizationsRegistryDegraded, defaultTopicOnBuiltIn,
         freePoolBudget: freePoolBudgetHealth(),
         blobBackend: blobBackendHealth(),
         sourcesRepo: sourcesRepoHealth(), // t/2038: the private sources repo canonical.txt is read from (counts and flags only)
