@@ -31,7 +31,7 @@ describe('the route table is fully classed (t/2170 B0)', () => {
 
   it('the only `topic` routes are the ones whose handler already reads the request topic (a short list that grows with step B)', () => {
     const topicRoutes = routes.filter((r) => classifyRoute(r.method, r.path) === 'topic').map((r) => `${r.method} ${r.path}`);
-    expect(topicRoutes).toEqual(['GET /api/config/client']);
+    expect(topicRoutes).toEqual(['GET /api/topic', 'GET /api/config/client']);
   });
 
   it('the aligned route is default-only until it asks for the request topic (t/2170 B)', () => {

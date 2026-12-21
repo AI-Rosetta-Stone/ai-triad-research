@@ -46,6 +46,7 @@ import { registerBriefExportsRoutes } from './briefExports.js';
 import { registerInquiryRoutes } from './inquiry.js';
 import { registerTemplatesRoutes } from './templates.js';
 import { registerSupportRoutes } from './support.js';
+import { registerTopicRoutes } from './topic.js';
 import { registerHarvestRoutes } from './harvest.js';
 import { registerSourcesRoutes } from './sources.js';
 import { registerSyncRoutes } from './sync.js';
@@ -73,6 +74,7 @@ export function registerAllRoutes(router: Router, ctx: ServerCtx): void {
   registerEdgesRoutes(router, ctx);
   registerCorpusCountRoutes(router, ctx); // t/1217 — GET /api/corpus/source-count (Home "N source documents")
   registerAdminRoutes(router, ctx);
+  registerTopicRoutes(router, ctx); // t/2603 — GET /api/topic (the request topic's manifest)
   registerDataRoutes(router, ctx);
   registerKeysRoutes(router, ctx);
   registerAiRoutes(router, ctx);
