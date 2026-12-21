@@ -1,0 +1,72 @@
+// @vitest-environment node
+//
+// t/2176 PR 1: the topic-scoped community store. Default topic = today's backend and dirs; any other topic = its own contained blob backend, on a real tmp state root.
+
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const { userBackend } = vi.hoisted(() => ({ userBackend: { backendName: 'default-user-content' } }));
+vi.mock('../storage/fileIO.js', async (orig) => ({ ...(await orig<typeof import('../storage/fileIO.js')>()), getUserContentBackend: () => userBackend }));
+
+import { createTopicBlobBackends } from '../storage/topicBlobBackends.js';
+import { communityStoreScope, configureCommunityTopicStores } from '../community/communityTopicStore.js';
+import { communityDebatesDir, submissionsDir } from '../community/communityPaths.js';
+import { TOPIC_PATH_ESCAPE } from '../storage/topicPaths.js';
+
+let root: string;
+const IDS = ['ai', 'energy', 'energy-policy'];
+const topics = {
+  defaultId: 'ai',
+  forTopic: (id: string) => {
+    if (!IDS.includes(id)) throw Object.assign(new Error('unknown_topic'), { code: 'unknown_topic' });
+    return { id, dataRoot: path.join(root, id, 'data'), stateRoot: path.join(root, id, 'state') } as never;
+  },
+};
+
+beforeEach(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'community-topic-'));
+  configureCommunityTopicStores({ defaultTopicId: 'ai', blobs: createTopicBlobBackends({ topics, env: 'prod' }) });
+});
+afterEach(() => { configureCommunityTopicStores(null); fs.rmSync(root, { recursive: true, force: true }); });
+
+describe('communityStoreScope', () => {
+  it('the default topic keeps today\'s backend and directories', () => {
+    const s = communityStoreScope('ai', 'debates');
+    expect(s.isDefault).toBe(true);
+    expect(s.backend).toBe(userBackend);
+    expect(s.dir).toBe(communityDebatesDir());
+    expect(s.file('debate-x.json')).toBe(path.join(communityDebatesDir(), 'debate-x.json'));
+    expect(communityStoreScope('ai', '_submissions').dir).toBe(submissionsDir());
+  });
+
+  it('a non-default topic writes and reads its own blobs, published and moderation in different kinds', async () => {
+    const pub = communityStoreScope('energy', 'debates');
+    expect(pub.isDefault).toBe(false);
+    expect(pub.file('debate-x.json')).toBe('community-published/energy/debates/debate-x.json');
+    await pub.backend.writeFile(pub.file('debate-x.json'), '{"a":1}');
+    expect(await pub.backend.readFile(pub.file('debate-x.json'))).toBe('{"a":1}');
+    expect(await pub.backend.listDirectory(pub.dir)).toEqual(['debate-x.json']);
+    const mod = communityStoreScope('energy', '_submissions');
+    expect(mod.file('s.json')).toBe('community-moderation/energy/_submissions/s.json');
+    expect(await mod.backend.listDirectory(mod.dir)).toEqual([]);
+  });
+
+  it('topics never see each other (an id that is a prefix of another included)', async () => {
+    const a = communityStoreScope('energy', 'chats');
+    const b = communityStoreScope('energy-policy', 'chats');
+    await a.backend.writeFile(a.file('chat-1.json'), 'A');
+    expect(await b.backend.readFile(b.file('chat-1.json'))).toBeNull();
+    await expect(b.backend.readFile(a.file('chat-1.json'))).rejects.toMatchObject({ code: TOPIC_PATH_ESCAPE });
+  });
+
+  it('refuses a file name that escapes, an unknown topic, and an unconfigured module', () => {
+    const s = communityStoreScope('energy', 'opeds');
+    expect(() => s.file('../chats/x.json')).toThrow();
+    expect(() => s.file('a\\b.json')).toThrow();
+    expect(() => communityStoreScope('nope', 'opeds')).toThrow();
+    configureCommunityTopicStores(null);
+    expect(() => communityStoreScope('energy', 'opeds')).toThrow(/not configured/);
+  });
+});
