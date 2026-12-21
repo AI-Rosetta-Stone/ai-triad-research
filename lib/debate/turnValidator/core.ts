@@ -230,7 +230,8 @@ const CLAIM_SPECIFICITY_PATTERN = /\d|[A-Z][a-z]+\s[A-Z][a-z]+|[A-Z]{2,}|within|
 /** Rule 9: claim specificity — warning after round 3, error after round 4. */
 function checkClaimSpecificity(p: ValidateTurnParams, acc: StageAAccumulators): void {
   const { round, meta } = p;
-  if (round < 3) return;
+  // Positive guard (original semantics): NaN/undefined round skips the rule, exactly as `round >= 3` did.
+  if (!(round >= 3)) return;
   const claims = meta.my_claims ?? [];
   const specific = claims.some(c => CLAIM_SPECIFICITY_PATTERN.test(c.claim));
   const target = round >= 4 ? acc.errors : acc.warnings;
@@ -260,7 +261,8 @@ function checkHedgeDensity(p: ValidateTurnParams, acc: StageAAccumulators): void
 /** Rule 11: constructive move requirement — at least one support move after round 4. */
 function checkConstructiveMove(p: ValidateTurnParams, acc: StageAAccumulators): void {
   const { phase, round, meta } = p;
-  if (phase === 'confrontation' || round < 4 || !meta.move_types || meta.move_types.length === 0) return;
+  // Positive guard (original semantics): NaN/undefined round skips the rule, exactly as `round >= 4` did.
+  if (phase === 'confrontation' || !(round >= 4) || !meta.move_types || meta.move_types.length === 0) return;
   const resolved = meta.move_types.map(m => resolveMoveName(getMoveName(m)));
   if (resolved.some(m => SUPPORT_MOVES.has(m))) return;
   const constructiveList = 'CONCEDE-AND-PIVOT, INTEGRATE, EXTEND, SPECIFY';
@@ -648,8 +650,17 @@ function decideOutcomeNoRetryBudget(i: OutcomeInputs): TurnValidation['outcome']
   return 'pass';
 }
 
+/** Original fall-through for a negative or NaN retryBudget: every `> 0` and `=== 0` guard is false,
+ *  so only the judge's explicit accept_with_flag recommendation fires; everything else passes. */
+function decideOutcomeInvalidRetryBudget(i: OutcomeInputs): TurnValidation['outcome'] {
+  if (i.judge?.recommend === 'accept_with_flag') return 'accept_with_flag';
+  return 'pass';
+}
+
 function decideOutcome(i: OutcomeInputs): TurnValidation['outcome'] {
-  return i.retryBudget > 0 ? decideOutcomeWithRetryBudget(i) : decideOutcomeNoRetryBudget(i);
+  if (i.retryBudget > 0) return decideOutcomeWithRetryBudget(i);
+  if (i.retryBudget === 0) return decideOutcomeNoRetryBudget(i);
+  return decideOutcomeInvalidRetryBudget(i);
 }
 
 interface RetryTriggerInputs {
