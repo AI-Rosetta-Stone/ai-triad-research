@@ -90,7 +90,7 @@ const NextMovePlansContext = createContext<ReadonlyMap<string, ResearchBriefResu
 
 /** t/2586 (Design t/2586#2 §4; CL owns the final wording): the one purpose line above the notice — what the copied text asks for. */
 export const PURPOSE_OPEN_QUESTION = 'A plan to find what is already known about this question and what would answer it.';
-export const PURPOSE_NEXT_MOVE = 'A plan to carry out this move: the steps, the evidence it needs, who would act and what it would change.';
+export const PURPOSE_NEXT_MOVE = 'A plan for this step: what to find out and what it would show. It does not decide the disagreement.';
 
 function DebateThisQuestion({ text }: { text: string }) {
   const open = useContext(DebateTopicContext);
