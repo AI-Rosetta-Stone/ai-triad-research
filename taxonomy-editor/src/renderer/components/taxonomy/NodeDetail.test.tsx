@@ -1083,3 +1083,58 @@ describe('NodeDetail editing controls for a reader who cannot write (t/1172)', (
     expect(screen.queryByRole('button', { name: /^(delete|remove)/i })).toBeNull();
   });
 });
+
+describe('NodeDetail — cross-camp move targets read the topic (t/1970 S2b-2, Quality on #8059)', () => {
+  beforeEach(() => { adminState.isAdmin = true; writeState.canWrite = true; mockPrefsState.viewMode = 'advanced'; mockPrefsState.nodeDetailTabGroup = 'what'; });
+
+  const CATS = ['Desires', 'Beliefs', 'Intentions']; // the menu's category order
+  const transfers = () => screen.getAllByRole('menuitem').map(m => m.textContent).filter(t => / \/ /.test(t ?? ''));
+  const twoCamps = async () => {
+    const { BUILTIN_AI_MANIFEST, createTopicContext } = await import('@lib/topic/browser');
+    const manifest = JSON.parse(JSON.stringify(BUILTIN_AI_MANIFEST));
+    manifest.topic = { ...manifest.topic, id: 'two-camp' };
+    manifest.camps = ['skeptic', 'safetyist'].map((k: string) => manifest.camps.find((c: { key: string }) => c.key === k));
+    return createTopicContext(manifest, { packRoot: '<test>' });
+  };
+
+  it('the built-in topic: the transfer targets are every OTHER camp times every category, in the topic order, labelled with the camp', () => {
+    renderWithTopic(<NodeDetail pov={'accelerationist' as never} node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+    fireEvent.click(screen.getByTitle('More actions'));
+    expect(transfers()).toEqual([...CATS.map(c => `Safetyist / ${c}`), ...CATS.map(c => `Skeptic / ${c}`)]);
+  });
+
+  it('another topic: only its other camps, in its order (the camp of the node itself is not offered)', async () => {
+    renderWithTopic(<NodeDetail pov={'skeptic' as never} node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />, await twoCamps());
+    fireEvent.click(screen.getByTitle('More actions'));
+    expect(transfers()).toEqual(CATS.map(c => `Safetyist / ${c}`));
+  });
+
+  const refNode = (id: string) => ({ id, label: id, situation_refs: [mockNode.id], children: [], parent_id: null });
+  const withReferencingCamps = () => {
+    mockTaxonomyStore.accelerationist = { nodes: [refNode('acc-x')] } as never;
+    mockTaxonomyStore.safetyist = { nodes: [refNode('saf-x')] } as never;
+    mockTaxonomyStore.skeptic = { nodes: [refNode('skp-x')] } as never;
+  };
+  // earlier tests in this file leave edges and situations in the shared mock store: this count is about the camp files only
+  const clearCamps = () => { mockTaxonomyStore.accelerationist = null; mockTaxonomyStore.safetyist = null; mockTaxonomyStore.skeptic = null; };
+  beforeEach(() => { clearCamps(); mockTaxonomyStore.edgesFile = null; mockTaxonomyStore.situations = null; });
+  const openDelete = () => { fireEvent.click(screen.getByTitle('More actions')); fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' })); };
+
+  it('the delete warning counts the references in every camp file of the topic: three camps, three references', () => {
+    withReferencingCamps();
+    try {
+      renderWithTopic(<NodeDetail pov={'accelerationist' as never} node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
+      openDelete();
+      expect(screen.getByText(/3 situation references/)).toBeInTheDocument();
+    } finally { clearCamps(); }
+  });
+
+  it('another topic counts only its own camps: two camps, two references (the third camp file is not read)', async () => {
+    withReferencingCamps();
+    try {
+      renderWithTopic(<NodeDetail pov={'skeptic' as never} node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />, await twoCamps());
+      openDelete();
+      expect(screen.getByText(/2 situation references/)).toBeInTheDocument();
+    } finally { clearCamps(); }
+  });
+});

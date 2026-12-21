@@ -567,6 +567,23 @@ describe('toolbar panels', () => {
     expect(H.state.setActiveTab).not.toHaveBeenCalled();
   });
 
+  it('fallacy: a node of the situations layer switches to the situations tab; a camp key of ANOTHER topic does not (the tab is the camp key of this topic)', async () => {
+    const { BUILTIN_AI_MANIFEST, createTopicContext } = await import('@lib/topic/browser');
+    const manifest = JSON.parse(JSON.stringify(BUILTIN_AI_MANIFEST));
+    manifest.topic = { ...manifest.topic, id: 'two-camp' };
+    manifest.camps = ['skeptic', 'safetyist'].map((k: string) => manifest.camps.find((c: { key: string }) => c.key === k));
+    vi.useFakeTimers();
+    H.state.skeptic = { nodes: [node('s1')] };
+    H.state.toolbarPanel = 'fallacy';
+    renderWithTopic(<PovTab pov={'skeptic' as any} />, createTopicContext(manifest, { packRoot: '<test>' }));
+    act(() => { H.props.toolbar.onSelectFallacy('f1'); });
+    act(() => { H.props.fallacy.onSelectNode('n9', 'situations'); });
+    expect(H.state.setActiveTab).toHaveBeenCalledWith('situations');
+    H.state.setActiveTab.mockClear();
+    act(() => { H.props.fallacy.onSelectNode('n10', 'accelerationist'); });
+    expect(H.state.setActiveTab).not.toHaveBeenCalled();
+  });
+
   it('lineage: the detail view shows the preview value; opening a link shows the embedded pane which closes with x', () => {
     H.state.toolbarPanel = 'lineage';
     const { container } = show();
