@@ -21,6 +21,7 @@ vi.mock('../logger.js', () => ({ log: { server: { warn: vi.fn(), info: vi.fn(), 
 
 import { projectQuestionDisputeIds, projectSynthesis, QUESTION_DISPUTE_IDS_MAX } from '../community/argumentNetworkProjection.js';
 import { loadCommunityItem } from '../community/community.js';
+import { aiTopic } from './communityTopics.js';
 
 const PUBLISHED = new Set(['d1', 'd2', 'd12', 'dispute-3', 'a.b_c:d', 'a'.repeat(40)]);
 
@@ -93,7 +94,7 @@ describe('a stored debate read through loadCommunityItem (what the public route 
         metadata: { synthesis: { areas_of_disagreement: [{ id: 'd1', point: 'P' }], unresolved_questions: ['Open one?', 'Open two?'], unresolved_question_disagreement_ids: ['d1', '<img src=x>'] } } }],
       community_metadata: { submitted_by_display: 'Contributor-abcd1234', approved_at: 'x', original_id: 'private-uuid' },
     }));
-    const item = await loadCommunityItem('debates', 'd1') as { transcript: { metadata: { synthesis: Record<string, unknown> } }[] };
+    const item = await loadCommunityItem('debates', 'd1', aiTopic) as { transcript: { metadata: { synthesis: Record<string, unknown> } }[] };
     expect(item.transcript[0].metadata.synthesis.unresolved_question_disagreement_ids).toEqual(['d1', '']);
     expect(JSON.stringify(item)).not.toMatch(/<img|private-uuid/);
   });

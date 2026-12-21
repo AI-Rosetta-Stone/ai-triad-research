@@ -3,7 +3,7 @@
 
 // @vitest-environment node
 
-// t/2368 IDOR regression: community.loadCommunityItem('debates', id) reads ONLY
+// t/2368 IDOR regression: community.loadCommunityItem('debates', id, aiTopic) reads ONLY
 // from communityDebatesDir() (community/debates/debate-{id}.json). It can never
 // reach user-scoped blob paths, so a private debate ID absent from the community
 // store yields null — not the user's debate blob.
@@ -16,6 +16,7 @@ import type { StorageBackend } from '../storage/storageBackend.js';
 import * as fileIO from '../storage/fileIO.js';
 import * as community from '../community/community.js';
 import * as userContext from '../security/userContext.js';
+import { aiTopic } from './communityTopics.js';
 
 class MemoryBackend implements StorageBackend {
   files = new Map<string, string>();
@@ -67,19 +68,19 @@ describe('t/2368 — /api/community/debates/:id IDOR guard', () => {
     const userLoaded = await userContext.runWithUser(userCtx, () => fileIO.loadDebateSession('idor-planted'));
     expect(userLoaded).toBeTruthy();
     // Now assert the community endpoint cannot reach it.
-    const communityResult = await community.loadCommunityItem('debates', 'idor-planted');
+    const communityResult = await community.loadCommunityItem('debates', 'idor-planted', aiTopic);
     expect(communityResult).toBeNull();
   });
 
   it('a debate id absent from both stores returns null', async () => {
-    const result = await community.loadCommunityItem('debates', 'idor-test-completely-absent');
+    const result = await community.loadCommunityItem('debates', 'idor-test-completely-absent', aiTopic);
     expect(result).toBeNull();
   });
 
   it('path traversal in id is rejected before any storage lookup', async () => {
     // assertSafeId() guard — cannot escape communityDebatesDir() via ../
     await expect(
-      community.loadCommunityItem('debates', '../private/user-debate'),
+      community.loadCommunityItem('debates', '../private/user-debate', aiTopic),
     ).rejects.toMatchObject({ statusCode: 400 });
   });
 });

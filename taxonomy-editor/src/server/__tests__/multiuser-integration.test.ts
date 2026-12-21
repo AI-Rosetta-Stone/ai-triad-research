@@ -8,6 +8,7 @@ import { AnonymousSessionStore } from '../storage/anonymousSessionStore.js';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { aiTopic } from './communityTopics.js';
 
 // ── In-memory StorageBackend for isolation testing ──
 
@@ -453,7 +454,7 @@ describe('Community Library workflow (integration)', () => {
 
     // Alice submits
     const { submissionId } = await userContext.runWithUser(author, () =>
-      community.submitToCommunity('chat', chatData, 'Please share this!')
+      community.submitToCommunity('chat', chatData, 'Please share this!', aiTopic)
     );
     expect(submissionId).toBeTruthy();
 
@@ -464,7 +465,7 @@ describe('Community Library workflow (integration)', () => {
 
     // Admin approves
     const { communityId } = await userContext.runWithUser(admin, () =>
-      community.approveSubmission(submissionId)
+      community.approveSubmission(submissionId, undefined, aiTopic)
     );
     expect(communityId).toBeTruthy();
 
@@ -480,7 +481,7 @@ describe('Community Library workflow (integration)', () => {
     expect(listed.community_metadata.owner_storage_id).toBeUndefined();
 
     // Verify sanitization: debug/flight_recorder stripped
-    const raw = await community.loadCommunityItem('chats', communityId);
+    const raw = await community.loadCommunityItem('chats', communityId, aiTopic);
     expect(raw).toBeTruthy();
     expect((raw as any).flight_recorder).toBeUndefined();
     expect((raw as any).debug).toBeUndefined();
@@ -497,7 +498,7 @@ describe('Community Library workflow (integration)', () => {
     const admin = makeUserCtx('jpsnover', 'github', userContext.deriveStorageUserId);
 
     await userContext.runWithUser(author, () =>
-      community.submitToCommunity('debate', { id: 'd1', title: 'Bad Take', phase: 'completed' })
+      community.submitToCommunity('debate', { id: 'd1', title: 'Bad Take', phase: 'completed' }, undefined, aiTopic)
     );
 
     const pending = await userContext.runWithUser(admin, () => community.listSubmissions('pending'));
@@ -524,7 +525,7 @@ describe('Community Library workflow (integration)', () => {
     const anon = makeAnonCtx('anon-123');
 
     const { submissionId } = await userContext.runWithUser(anon, () =>
-      community.submitToCommunity('chat', { id: 'x', title: 'Anon Chat' })
+      community.submitToCommunity('chat', { id: 'x', title: 'Anon Chat' }, undefined, aiTopic)
     );
     expect(submissionId).toBeTruthy();
   });
@@ -533,7 +534,7 @@ describe('Community Library workflow (integration)', () => {
     const anon = makeAnonCtx('anon-123');
 
     await expect(
-      userContext.runWithUser(anon, () => community.copyFromCommunity('chats', 'some-id'))
+      userContext.runWithUser(anon, () => community.copyFromCommunity('chats', 'some-id', aiTopic))
     ).rejects.toThrow(/anonymous/i);
   });
 
@@ -543,13 +544,13 @@ describe('Community Library workflow (integration)', () => {
 
     for (let i = 0; i < 20; i++) {
       await userContext.runWithUser(author, () =>
-        community.submitToCommunity('chat', { id: `c${i}`, title: `Chat ${i}` })
+        community.submitToCommunity('chat', { id: `c${i}`, title: `Chat ${i}` }, undefined, aiTopic)
       );
     }
 
     await expect(
       userContext.runWithUser(author, () =>
-        community.submitToCommunity('chat', { id: 'c21', title: 'One Too Many' })
+        community.submitToCommunity('chat', { id: 'c21', title: 'One Too Many' }, undefined, aiTopic)
       )
     ).rejects.toThrow(/20 pending/i);
   });
@@ -559,13 +560,13 @@ describe('Community Library workflow (integration)', () => {
     const admin = makeUserCtx('jpsnover', 'github', userContext.deriveStorageUserId);
 
     const { submissionId } = await userContext.runWithUser(author, () =>
-      community.submitToCommunity('chat', { id: 'c1', title: 'Once' })
+      community.submitToCommunity('chat', { id: 'c1', title: 'Once' }, undefined, aiTopic)
     );
 
-    await userContext.runWithUser(admin, () => community.approveSubmission(submissionId));
+    await userContext.runWithUser(admin, () => community.approveSubmission(submissionId, undefined, aiTopic));
 
     await expect(
-      userContext.runWithUser(admin, () => community.approveSubmission(submissionId))
+      userContext.runWithUser(admin, () => community.approveSubmission(submissionId, undefined, aiTopic))
     ).rejects.toThrow(/already approved/i);
   });
 
@@ -580,15 +581,15 @@ describe('Community Library workflow (integration)', () => {
         title: 'Shareable Chat',
         created_at: '2026-01-01',
         transcript: [{ role: 'user', content: 'Hello World' }],
-      })
+      }, undefined, aiTopic)
     );
     const { communityId } = await userContext.runWithUser(admin, () =>
-      community.approveSubmission(submissionId)
+      community.approveSubmission(submissionId, undefined, aiTopic)
     );
 
     // Bob copies to his library
     const { newId } = await userContext.runWithUser(copier, () =>
-      community.copyFromCommunity('chats', communityId)
+      community.copyFromCommunity('chats', communityId, aiTopic)
     );
     expect(newId).toBeTruthy();
     expect(newId).not.toBe(communityId);

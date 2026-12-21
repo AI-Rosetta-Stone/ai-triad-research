@@ -20,6 +20,7 @@ import { getGlobalRecorder } from '../../../../../lib/flight-recorder/index.js';
 import { isAdmin } from '../community.js';
 import { getStorageUserId } from '../../security/userContext.js';
 import type { ReviewAction, ReviewDomainHandler, ReviewItem, ReviewStats } from './types.js';
+import type { TopicContext } from '../../../../../lib/topic/context.js';
 
 // ── Handler registry ──
 
@@ -194,7 +195,7 @@ export async function getReviewDetail(groupId: string): Promise<unknown> {
  * Route a promote/reject decision to the owning domain handler. Throws an
  * {@link ActionableError} if no handler is registered for the action's domain.
  */
-export async function executeReviewAction(action: ReviewAction): Promise<void> {
+export async function executeReviewAction(action: ReviewAction, topic: TopicContext): Promise<void> {
   const handler = handlers.get(action.domain);
   if (!handler) {
     throw new ActionableError({
@@ -208,7 +209,7 @@ export async function executeReviewAction(action: ReviewAction): Promise<void> {
     });
   }
   try {
-    await handler.executeAction(action);
+    await handler.executeAction(action, topic);
   } catch (err) {
     getGlobalRecorder()?.record({
       type: 'system.error',

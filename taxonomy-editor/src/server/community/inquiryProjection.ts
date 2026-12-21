@@ -1,8 +1,8 @@
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { CLASSIFICATION, dispositionFor, type Surface } from '../../../../lib/inquiry/fieldClassification.js';
 
-/** Camp keys of the InquiryResult record fields (lib/inquiry/schema.ts CampSchema). */
-const CAMP_KEYS: ReadonlySet<string> = new Set(['acc', 'saf', 'skp', 'cc']);
+/** `code` of the error thrown for a camp key the request's topic does not declare (t/1969 S5): a client error, so a caller can tell it from a fault in the projection itself. */
+export const UNKNOWN_CAMP_KEY = 'unknown_camp_key';
 
 /**
  * Fields whose value is a record keyed by camp (`z.partialRecord(CampSchema, …)`). The matrix classifies
@@ -21,31 +21,32 @@ const CAMP_KEYED_FIELDS: ReadonlySet<string> = new Set(['grounding.nodesByCamp',
  * The one projection shared by community.ts (publish) and draftStore.ts (draft preview): t/999 found
  * the two copies had to change together.
  */
-export function projectInquiryFields(value: unknown, surface: Surface, path: string): unknown {
-  return project(value, surface, path, false);
+export function projectInquiryFields(value: unknown, surface: Surface, path: string, camps: ReadonlySet<string>): unknown {
+  return project(value, surface, path, false, camps);
 }
 
-/** `inCamp` is true for the value directly under a camp key: its path stays the record field's path. */
-function project(value: unknown, surface: Surface, path: string, inCamp: boolean): unknown {
+/** `inCamp` is true for the value directly under a camp key: its path stays the record field's path. `camps` are the keys a camp-keyed record may carry:
+ *  the request topic's camp prefixes plus the reserved `cc` (t/1969 S5, from the caller; see topicCamps.engagementCampSet). */
+function project(value: unknown, surface: Surface, path: string, inCamp: boolean, camps: ReadonlySet<string>): unknown {
   if (path in CLASSIFICATION) {
     return dispositionFor(path, surface).include ? value : undefined;
   }
   if (Array.isArray(value)) {
-    return value.map((el) => project(el, surface, path, inCamp));
+    return value.map((el) => project(el, surface, path, inCamp, camps));
   }
   if (value && typeof value === 'object') {
     const out: Record<string, unknown> = {};
     const campLevel = !inCamp && CAMP_KEYED_FIELDS.has(path);
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      if (campLevel && !CAMP_KEYS.has(k)) {
-        throw new ActionableError({
+      if (campLevel && !camps.has(k)) {
+        throw Object.assign(new ActionableError({
           goal: 'Project an inquiry result for the community surface',
           problem: `unknown camp key "${k}" under "${path}"`,
           location: 'server/community/inquiryProjection.ts → project',
           nextSteps: ['Check the stored inquiry result against CampSchema (lib/inquiry/schema.ts)'],
-        });
+        }), { code: UNKNOWN_CAMP_KEY });
       }
-      const projected = campLevel ? project(v, surface, path, true) : project(v, surface, path ? `${path}.${k}` : k, false);
+      const projected = campLevel ? project(v, surface, path, true, camps) : project(v, surface, path ? `${path}.${k}` : k, false, camps);
       if (projected !== undefined) out[k] = projected;
     }
     return out;

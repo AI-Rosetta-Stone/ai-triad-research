@@ -24,6 +24,7 @@ vi.mock('../logger.js', () => ({ log: { server: { warn: vi.fn(), info: vi.fn(), 
 import { loadCommunityItem } from '../community/community.js';
 import { withPublicLeadImage } from '../routes/leadImage.js';
 import { SERVER_OWNED_DEBATE_FIELDS } from '../../../../lib/debate/serverOwnedFields.js';
+import { aiTopic } from './communityTopics.js';
 
 /** Every server-owned field and whether a public reader sees (a projection of) it. Adding a field to SERVER_OWNED_DEBATE_FIELDS fails the first test until it is listed here. */
 const PUBLIC_VISIBILITY: Record<(typeof SERVER_OWNED_DEBATE_FIELDS)[number], 'public' | 'never-public'> = {
@@ -62,7 +63,7 @@ describe('server-owned debate fields on the public community read (t/2397)', () 
   });
 
   it('the item the route sends carries each public field, and no never-public field or private marker', async () => {
-    const item = withPublicLeadImage(await loadCommunityItem('debates', ID), ID) as Record<string, unknown>;
+    const item = withPublicLeadImage(await loadCommunityItem('debates', ID, aiTopic), ID) as Record<string, unknown>;
     for (const f of SERVER_OWNED_DEBATE_FIELDS) {
       if (PUBLIC_VISIBILITY[f] === 'public') expect(item[f], `${f} must reach the public read`).toBeDefined();
       else expect(item, `${f} must never reach the public read`).not.toHaveProperty(f);
@@ -71,7 +72,7 @@ describe('server-owned debate fields on the public community read (t/2397)', () 
   });
 
   it('the public values are the projected shapes: lead_image without blob_key, round_titles as items only', async () => {
-    const item = withPublicLeadImage(await loadCommunityItem('debates', ID), ID) as Record<string, unknown>;
+    const item = withPublicLeadImage(await loadCommunityItem('debates', ID, aiTopic), ID) as Record<string, unknown>;
     const { blob_key: _k, ...publicLead } = lead;
     expect(item.lead_image).toEqual(publicLead);
     expect(item.round_titles).toEqual({ items: [{ entry_id: 's1', round: 1, title: 'Early lever' }] });

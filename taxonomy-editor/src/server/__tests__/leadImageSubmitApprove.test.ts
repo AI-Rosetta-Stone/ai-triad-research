@@ -14,6 +14,7 @@ vi.mock('../logger.js', () => ({ log: { server: { warn: vi.fn(), info: vi.fn(), 
 
 import { submitToCommunity, approveSubmission, loadCommunityItem } from '../community/community.js';
 import { storeOwnDebateLeadImage, loadCommunityDebateLeadImage } from '../storage/debateLeadImage.js';
+import { aiTopic } from './communityTopics.js';
 
 class MemoryBackend implements StorageBackend {
   files = new Map<string, Buffer | string>();
@@ -58,7 +59,7 @@ describe('submit -> approve -> image published', () => {
   async function submitWithImage(): Promise<string> {
     const rec = await as(ALICE, () => storeOwnDebateLeadImage('deb1', { bytes: PNG, contentType: 'image/png', width: 800, height: 400 }));
     await storeDebateWithLeadImage(record(PNG, rec)); // approval trusts the submitter's STORED debate, not the body (Debate Engine, t/2243 item 3)
-    const { submissionId } = await as(ALICE, () => submitToCommunity('debate', { ...DEBATE, lead_image: record(PNG, rec) }));
+    const { submissionId } = await as(ALICE, () => submitToCommunity('debate', { ...DEBATE, lead_image: record(PNG, rec) }, undefined, aiTopic));
     return submissionId;
   }
 
@@ -70,10 +71,10 @@ describe('submit -> approve -> image published', () => {
 
   it('an ADMIN approves later: the image is published under the COMMUNITY id, the public read has no blob_key, the bytes read back', async () => {
     const id = await submitWithImage();
-    const { communityId } = await as(ADMIN, () => approveSubmission(id));
+    const { communityId } = await as(ADMIN, () => approveSubmission(id, undefined, aiTopic));
     expect(uc.keys().some(k => k.endsWith(`community/debates/debate-${communityId}.lead.png`))).toBe(true);
     expect(uc.keys().some(k => k.includes('community/debates/debate-deb1.lead'))).toBe(false); // the owner's key never reaches community
-    const item = await loadCommunityItem('debates', communityId) as { lead_image?: Record<string, unknown> };
+    const item = await loadCommunityItem('debates', communityId, aiTopic) as { lead_image?: Record<string, unknown> };
     expect(item.lead_image).toBeDefined();
     expect(item.lead_image).not.toHaveProperty('blob_key');
     expect(item.lead_image?.sha256).toBe(sha256Hex(PNG));
@@ -86,26 +87,26 @@ describe('submit -> approve -> image published', () => {
   it('if the owner removed the image between submit and approval, the debate is published WITHOUT lead_image (approval does not fail)', async () => {
     const id = await submitWithImage();
     for (const k of uc.keys()) if (k.endsWith('debate-deb1.lead.png')) uc.files.delete(k);
-    const { communityId } = await as(ADMIN, () => approveSubmission(id));
-    const item = await loadCommunityItem('debates', communityId) as { lead_image?: unknown };
+    const { communityId } = await as(ADMIN, () => approveSubmission(id, undefined, aiTopic));
+    const item = await loadCommunityItem('debates', communityId, aiTopic) as { lead_image?: unknown };
     expect(item.lead_image).toBeUndefined();
   });
 
   it('a FORGED credit in the submission body is ignored: the published record is the stored one (real sha256, forged creator)', async () => {
     const rec = await as(ALICE, () => storeOwnDebateLeadImage('deb1', { bytes: PNG, contentType: 'image/png', width: 800, height: 400 }));
     await storeDebateWithLeadImage({ ...record(PNG, rec), creator: 'The real creator' });
-    const { submissionId } = await as(ALICE, () => submitToCommunity('debate', { ...DEBATE, lead_image: { ...record(PNG, rec), creator: 'FORGED credit', title: 'FORGED' } }));
-    const { communityId } = await as(ADMIN, () => approveSubmission(submissionId));
-    const item = await loadCommunityItem('debates', communityId) as { lead_image?: { creator?: string } };
+    const { submissionId } = await as(ALICE, () => submitToCommunity('debate', { ...DEBATE, lead_image: { ...record(PNG, rec), creator: 'FORGED credit', title: 'FORGED' } }, undefined, aiTopic));
+    const { communityId } = await as(ADMIN, () => approveSubmission(submissionId, undefined, aiTopic));
+    const item = await loadCommunityItem('debates', communityId, aiTopic) as { lead_image?: { creator?: string } };
     expect(item.lead_image?.creator).toBe('The real creator');
     expect(JSON.stringify(item)).not.toContain('FORGED');
   });
 
   it('an admin edit cannot publish an image the submitter did not submit, even a real stored one of hers', async () => {
     const rec = await as(ALICE, () => storeOwnDebateLeadImage('deb1', { bytes: PNG, contentType: 'image/png', width: 800, height: 400 }));
-    const { submissionId } = await as(ALICE, () => submitToCommunity('debate', { ...DEBATE })); // submitted WITHOUT lead_image
-    const { communityId } = await as(ADMIN, () => approveSubmission(submissionId, { lead_image: record(PNG, rec) }));
-    const item = await loadCommunityItem('debates', communityId) as { lead_image?: unknown };
+    const { submissionId } = await as(ALICE, () => submitToCommunity('debate', { ...DEBATE }, undefined, aiTopic)); // submitted WITHOUT lead_image
+    const { communityId } = await as(ADMIN, () => approveSubmission(submissionId, { lead_image: record(PNG, rec) }, aiTopic));
+    const item = await loadCommunityItem('debates', communityId, aiTopic) as { lead_image?: unknown };
     expect(item.lead_image).toBeUndefined();
     expect(uc.keys().some(k => k.includes('community/debates') && k.includes('.lead.'))).toBe(false);
   });

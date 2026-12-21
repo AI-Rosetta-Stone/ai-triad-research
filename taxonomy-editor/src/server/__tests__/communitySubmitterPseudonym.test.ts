@@ -50,6 +50,7 @@ import {
 import { getCommunityOpedShareEntry } from '../community/communityOpedShares.js';
 import { communityPseudonym, communityItemOwnerKey, PSEUDONYM_FALLBACK } from '../community/submitterPseudonym.js';
 import { setAnonSessionSecret, clearAnonSessionSecret, deriveCommunityPseudonymKey } from '../security/anonSessionSigning.js';
+import { aiTopic } from './communityTopics.js';
 
 /** What deriveStorageUserId makes of a Google or Entra address: the whole address, `@` and `.` replaced. */
 const EMAIL_ID = 'jane-doe-at-example-com';
@@ -122,7 +123,7 @@ describe('published items (t/693)', () => {
 
   it.each(types)('%s: the stored file keeps the owner key and a pseudonym display', async (type) => {
     seedSubmission(`s-${type}`, type);
-    const { communityId } = await approveSubmission(`s-${type}`);
+    const { communityId } = await approveSubmission(`s-${type}`, undefined, aiTopic);
     const meta = storedItem(type, communityId).community_metadata;
     expect(meta.owner_storage_id).toBe(EMAIL_ID);
     expect(meta.submitted_by_display).toMatch(PSEUDONYM_RE);
@@ -133,7 +134,7 @@ describe('published items (t/693)', () => {
     const ids = {} as Record<SubType, string>;
     for (const type of types) {
       seedSubmission(`s-${type}`, type);
-      ids[type] = (await approveSubmission(`s-${type}`)).communityId;
+      ids[type] = (await approveSubmission(`s-${type}`, undefined, aiTopic)).communityId;
     }
     const lists = [await listCommunityChats(), await listCommunityDebates(), await listCommunityOpEds(), await listCommunityInquiries()];
     for (const list of lists) {
@@ -143,7 +144,7 @@ describe('published items (t/693)', () => {
       expect(meta.submitted_by_display).toMatch(PSEUDONYM_RE);
     }
     for (const type of types) {
-      const item = await loadCommunityItem(PLURAL[type], ids[type]);
+      const item = await loadCommunityItem(PLURAL[type], ids[type], aiTopic);
       expect(item).not.toBeNull();
       expectNoStorageId(item);
     }
@@ -152,7 +153,7 @@ describe('published items (t/693)', () => {
   it('with no secret the display is the fixed word and the owner key is still kept', async () => {
     clearAnonSessionSecret();
     seedSubmission('s-nokey', 'chat');
-    const { communityId } = await approveSubmission('s-nokey');
+    const { communityId } = await approveSubmission('s-nokey', undefined, aiTopic);
     const meta = storedItem('chat', communityId).community_metadata;
     expect(meta.submitted_by_display).toBe(PSEUDONYM_FALLBACK);
     expect(meta.owner_storage_id).toBe(EMAIL_ID);
@@ -162,13 +163,13 @@ describe('published items (t/693)', () => {
 describe('the op-ed share owner (t/693)', () => {
   it('approve registers the share under the storage id, not the pseudonym', async () => {
     seedSubmission('s-oped', 'oped');
-    const { communityId } = await approveSubmission('s-oped');
+    const { communityId } = await approveSubmission('s-oped', undefined, aiTopic);
     expect((await getCommunityOpedShareEntry(communityId))!.submittedBy).toBe(EMAIL_ID);
   });
 
   it('a re-share resolves the same owner even when the caller passes the public pseudonym', async () => {
     seedSubmission('s-oped', 'oped');
-    const { communityId } = await approveSubmission('s-oped');
+    const { communityId } = await approveSubmission('s-oped', undefined, aiTopic);
     for (const key of [...files.keys()]) if (key.endsWith('/oped-shares.json') || key.includes('/public/')) files.delete(key);
     expect(await getCommunityOpedShareEntry(communityId)).toBeNull();
 
@@ -180,7 +181,7 @@ describe('the op-ed share owner (t/693)', () => {
 
   it('the backfill registers the storage id for new items and for items published before t/693', async () => {
     seedSubmission('s-oped', 'oped');
-    const { communityId } = await approveSubmission('s-oped');
+    const { communityId } = await approveSubmission('s-oped', undefined, aiTopic);
     for (const key of [...files.keys()]) if (key.endsWith('/oped-shares.json') || key.includes('/public/')) files.delete(key);
     files.set(normalize('/data/community/opeds/oped-legacy-1.json'), JSON.stringify({
       id: 'legacy-1', topic: 'Old', opeds: [{ pov: 'acc', headline: 'h', status: 'complete', body: 'text' }],
@@ -216,7 +217,7 @@ describe('items published before t/693 are masked at read (no data write)', () =
     const list = await LISTS[type]();
     expect(list).toHaveLength(1);
     expectNoStorageId(list);
-    const item = await loadCommunityItem(PLURAL[type], 'old') as { community_metadata: Record<string, unknown> };
+    const item = await loadCommunityItem(PLURAL[type], 'old', aiTopic) as { community_metadata: Record<string, unknown> };
     expectNoStorageId(item);
     for (const meta of [(list[0] as typeof item).community_metadata, item.community_metadata]) {
       expect(meta.submitted_by_display).toBe(communityPseudonym(EMAIL_ID));
@@ -242,7 +243,7 @@ describe('items published before t/693 are masked at read (no data write)', () =
     seedLegacy('debate');
     const list = await listCommunityDebates() as { community_metadata: { submitted_by_display: string } }[];
     expect(list[0].community_metadata.submitted_by_display).toBe(PSEUDONYM_FALLBACK);
-    expectNoStorageId(await loadCommunityItem('debates', 'old'));
+    expectNoStorageId(await loadCommunityItem('debates', 'old', aiTopic));
   });
 
   it('the owner key of a legacy item is still its stored display (the mask is read-side only)', async () => {
@@ -254,7 +255,7 @@ describe('items published before t/693 are masked at read (no data write)', () =
 
   it('an item written since t/693 keeps its stored display as it is', async () => {
     files.set(legacyPath('chat'), JSON.stringify({ ...LEGACY.chat, community_metadata: { submitted_by_display: 'Contributor-0a1b2c3d', owner_storage_id: EMAIL_ID } }));
-    const item = await loadCommunityItem('chats', 'old') as { community_metadata: Record<string, unknown> };
+    const item = await loadCommunityItem('chats', 'old', aiTopic) as { community_metadata: Record<string, unknown> };
     expect(item.community_metadata.submitted_by_display).toBe('Contributor-0a1b2c3d');
     expectNoStorageId(item);
   });
@@ -262,7 +263,7 @@ describe('items published before t/693 are masked at read (no data write)', () =
   it('t/1236: a display equal to owner_storage_id is masked at read, also in a different letter case', async () => {
     for (const display of [EMAIL_ID, EMAIL_ID.toUpperCase()]) {
       files.set(legacyPath('chat'), JSON.stringify({ ...LEGACY.chat, community_metadata: { submitted_by_display: display, owner_storage_id: EMAIL_ID } }));
-      const item = await loadCommunityItem('chats', 'old') as { community_metadata: Record<string, unknown> };
+      const item = await loadCommunityItem('chats', 'old', aiTopic) as { community_metadata: Record<string, unknown> };
       expect(item.community_metadata.submitted_by_display).toBe(communityPseudonym(EMAIL_ID));
       expect(item.community_metadata.owner_storage_id).toBeUndefined();
       expectNoStorageId(item);

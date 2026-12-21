@@ -11,6 +11,7 @@ import { mintCommunityOpedShare, getCommunityOpedShareEntry } from './communityO
 import { communityItemOwnerKey } from './submitterPseudonym.js';
 import { chatShortTitleFields, opEdListingTitleFields } from './argumentNetworkProjection.js';
 import { loadPublishedTaxonomyIds } from './publishedTaxonomyIds.js';
+import type { TopicContext } from '../../../../lib/topic/context.js';
 import { writePublicCommunityOpEd, type CommunityOpEdItem } from '../storage/communityOpedShareStore.js';
 import { AppliedTagSchema, loadPovTagRegistry } from '../../../../lib/schema/povTags.js';
 import type { OpEdCommunityEntry } from '../../../../lib/oped/types.js';
@@ -223,13 +224,13 @@ export async function readCommunityFileWithVersion(
   return content === null ? null : { content, version: '' };
 }
 
-export async function loadCommunityItem(type: CommunityType, id: string): Promise<unknown | null> {
+export async function loadCommunityItem(type: CommunityType, id: string, topic: TopicContext): Promise<unknown | null> {
   assertSafeId(id, 'community id'); // block path traversal (M2)
   const backend = getUserContentBackend();
   const { dir, prefix } = communityDirAndPrefix(type);
   const raw = await backend.readFile(path.join(dir, `${prefix}${id}.json`));
   if (!raw) return null;
-  const published = type === 'debates' ? await loadPublishedTaxonomyIds() : undefined; // t/1832: only a debate carries taxonomy references
+  const published = type === 'debates' ? await loadPublishedTaxonomyIds(topic) : undefined; // t/1832: only a debate carries taxonomy references
   const parsed = projectStoredForRead(type, JSON.parse(raw) as Record<string, unknown>, published);
   // t/856: don't expose the pre-share private UUID in public responses.
   if (parsed.community_metadata) parsed.community_metadata = stripOriginalId(parsed.community_metadata);

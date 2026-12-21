@@ -12,6 +12,7 @@ import path from 'path';
 import { getConfig } from '../runtimeConfig.js';
 import { assertNotDuplicateSubmission, assertNotCommunityReshare, sourceIdOf } from './duplicateSubmission.js'; // t/2469: the re-share check is re-exported from there
 import { loadPublishedTaxonomyIds } from './publishedTaxonomyIds.js';
+import type { TopicContext } from '../../../../lib/topic/context.js';
 import { warnDegradedApproval } from './debatePublicAdditions.js';
 import { loadInquiryResult, listInquiryResults, saveInquiryResult, type InquiryResultSummary } from '../storage/inquiryResultStore.js';
 import { deriveTruncation, type InquiryResult } from '../../../../lib/inquiry/index.js';
@@ -37,7 +38,7 @@ function submissionDirAndPrefix(type: Submission['type']): { dir: string; prefix
   }
 }
 
-export async function submitToCommunity(type: 'chat' | 'debate' | 'oped' | 'inquiry', itemData: unknown, note?: string): Promise<{ submissionId: string }> {
+export async function submitToCommunity(type: 'chat' | 'debate' | 'oped' | 'inquiry', itemData: unknown, note: string | undefined, topic: TopicContext): Promise<{ submissionId: string }> {
   const userId = getStorageUserId();
   const backend = getUserContentBackend();
   const dir = submissionsDir();
@@ -113,7 +114,7 @@ export async function submitToCommunity(type: 'chat' | 'debate' | 'oped' | 'inqu
 
   // Admin submissions are auto-approved — skip the pending queue.
   if (isAdmin()) {
-    await approveSubmission(submissionId);
+    await approveSubmission(submissionId, undefined, topic);
     log.server.info({ submissionId, type, userId }, 'Admin submission auto-approved');
   }
 
@@ -200,7 +201,8 @@ async function autoShareApprovedOped(communityId: string, submittedBy: string): 
 
 export async function approveSubmission(
   submissionId: string,
-  edits?: Record<string, unknown>,
+  edits: Record<string, unknown> | undefined,
+  topic: TopicContext,
 ): Promise<{ communityId: string }> {
   assertSafeId(submissionId, 'submission id'); // t/850: defense-in-depth parity with sibling fns
   const backend = getUserContentBackend();
@@ -217,8 +219,8 @@ export async function approveSubmission(
   const dataToPublish = (edits && typeof edits === 'object' && submission.data && typeof submission.data === 'object')
     ? { ...(submission.data as Record<string, unknown>), ...edits }
     : submission.data;
-  const published = submission.type === 'debate' ? await loadPublishedTaxonomyIds() : undefined; // t/1832
-  const sanitized = sanitizeForCommunity(dataToPublish, submission.submittedBy, submission.type, published) as { id: string; public_additions_degraded?: unknown };
+  const published = submission.type === 'debate' ? await loadPublishedTaxonomyIds(topic) : undefined; // t/1832
+  const sanitized = sanitizeForCommunity(dataToPublish, submission.submittedBy, submission.type, topic, published) as { id: string; public_additions_degraded?: unknown };
   if (sanitized.public_additions_degraded !== undefined) warnDegradedApproval(submissionId, sanitized.id, sanitized.public_additions_degraded);
   if (submission.type === 'debate') await attachPublishedLeadImage(sanitized, submission.data, submission.submittedBy); // t/2248: from the submission, not the edits
   const { dir, prefix } = submissionDirAndPrefix(submission.type);
@@ -264,10 +266,10 @@ export async function rejectSubmission(submissionId: string, reason?: string): P
   log.server.info({ submissionId, type: submission.type }, 'Community submission rejected');
 }
 
-export async function copyFromCommunity(type: CommunityType, communityId: string): Promise<{ newId: string }> {
+export async function copyFromCommunity(type: CommunityType, communityId: string, topic: TopicContext): Promise<{ newId: string }> {
   if (isAnonymousUser()) throw Object.assign(new Error('Anonymous users cannot copy community items'), { statusCode: 403 });
 
-  const item = await loadCommunityItem(type, communityId);
+  const item = await loadCommunityItem(type, communityId, topic);
   if (!item) throw Object.assign(new Error('Community item not found'), { statusCode: 404 });
 
   const copy = JSON.parse(JSON.stringify(item)) as Record<string, unknown>;

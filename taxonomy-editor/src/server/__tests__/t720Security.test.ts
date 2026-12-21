@@ -16,6 +16,7 @@ import * as fileIO from '../storage/fileIO.js';
 import * as community from '../community/community.js';
 import * as userContext from '../security/userContext.js';
 import { resolveDataPath } from '../config.js';
+import { aiTopic } from './communityTopics.js';
 
 class MemBackend implements StorageBackend {
   files = new Map<string, string>();
@@ -76,13 +77,13 @@ describe('t/720 server security fixes', () => {
         );
       }
       await expect(
-        userContext.runWithUser(authedCtx, () => community.submitToCommunity('chat', { id: 'chat-x' })),
+        userContext.runWithUser(authedCtx, () => community.submitToCommunity('chat', { id: 'chat-x' }, undefined, aiTopic)),
       ).rejects.toMatchObject({ statusCode: 503 });
     });
 
     it('allows a submission when the queue is below the cap', async () => {
       const { submissionId } = await userContext.runWithUser(authedCtx, () =>
-        community.submitToCommunity('chat', { id: 'chat-y' }));
+        community.submitToCommunity('chat', { id: 'chat-y' }, undefined, aiTopic));
       expect(submissionId).toBeTruthy();
     });
   });

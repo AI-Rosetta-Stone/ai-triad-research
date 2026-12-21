@@ -13,6 +13,7 @@
 import { listSubmissions, approveSubmission, rejectSubmission } from '../community.js';
 import { SENSITIVE_KEYS } from '../../../../../lib/sanitize/stripSensitiveKeys.js';
 import type { ReviewAction, ReviewDomainHandler, ReviewItem } from './types.js';
+import type { TopicContext } from '../../../../../lib/topic/context.js';
 
 const DOMAIN = 'community';
 const GROUP_PREFIX = `${DOMAIN}:`;
@@ -175,14 +176,14 @@ export const communityReviewHandler: ReviewDomainHandler = {
     };
   },
 
-  async executeAction(action: ReviewAction): Promise<void> {
+  async executeAction(action: ReviewAction, topic: TopicContext): Promise<void> {
     for (const raw of action.itemIds) {
       const id = submissionId(raw);
       if (action.action === 'promote') {
         // Edit-on-promote: edits keyed by the item id (raw or prefixed) — title /
         // description overrides merged onto the published copy (t/650 AC#4).
         const edits = action.edits?.[raw] ?? action.edits?.[id];
-        await approveSubmission(id, edits && typeof edits === 'object' ? edits as Record<string, unknown> : undefined);
+        await approveSubmission(id, edits && typeof edits === 'object' ? edits as Record<string, unknown> : undefined, topic);
       } else {
         await rejectSubmission(id, action.reason); // reason persisted (t/650 AC#6)
       }

@@ -13,6 +13,8 @@ import { projectDebatePublicAdditions, projectDegradedMarker, applyDegradedMarke
 import { deriveTruncation, type InquiryResult } from '../../../../lib/inquiry/index.js';
 import { projectLeadImageForRead } from './communityLeadImage.js'; // t/2248
 import { projectInquiryFields } from './inquiryProjection.js';
+import { engagementCampSet } from '../topicCamps.js';
+import type { TopicContext } from '../../../../lib/topic/context.js';
 import { stripOpEdStagesForCommunity } from '../../../../lib/oped/communityStrip.js';
 import type { Submission, CommunityType } from './communityTypes.js';
 
@@ -231,7 +233,7 @@ export function projectStoredForRead(type: CommunityType, stored: Record<string,
   return { ...(t === 'oped' ? stripOpEdStagesForCommunity(out) : out), ...(degraded ? { projection_degraded: ['injection_manifest'] } : {}), ...(stored.community_metadata === undefined ? {} : { community_metadata: stored.community_metadata }) };
 }
 
-export function sanitizeForCommunity(data: unknown, submittedBy: string, type: Submission['type'], published?: PublishedIds): unknown {
+export function sanitizeForCommunity(data: unknown, submittedBy: string, type: Submission['type'], topic: TopicContext, published?: PublishedIds): unknown {
   // t/2031: bound the ENTIRE recursive strip/sanitize walk under one wall-time
   // budget so a many-field crafted submission can't amplify per-field sanitize cost
   // into a multi-minute event-loop block (Server Community sign-off e/53#3; the
@@ -256,7 +258,7 @@ export function sanitizeForCommunity(data: unknown, submittedBy: string, type: S
     // contract fields (t/3651#7's "not part of this matrix" note), so they're preserved explicitly
     // rather than dropped as unclassified. `id` is re-minted below regardless.
     const { id, created_at, ...contractFields } = d;
-    const projected = projectInquiryFields(contractFields, 'community', '') as Record<string, unknown>;
+    const projected = projectInquiryFields(contractFields, 'community', '', engagementCampSet(topic)) as Record<string, unknown>;
     // t/3742 (TL p/613#61): a degraded run (censored/api_ceiling) must not surface a synthesized
     // headline to ANY reader, community included — this sanitizer, not generation, is the actual
     // security boundary (generation decides whether to PRODUCE a headline; this decides whether to

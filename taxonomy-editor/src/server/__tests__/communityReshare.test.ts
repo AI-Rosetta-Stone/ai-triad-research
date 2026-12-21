@@ -30,6 +30,7 @@ vi.mock('../security/userContext.js', async (orig) => ({
 
 import { submitToCommunity } from '../community/community.js';
 import { log } from '../logger.js';
+import { aiTopic } from './communityTopics.js';
 
 const published = (id: string) => files.set(`/data/community/debates/debate-${id}.json`, JSON.stringify({ id }));
 const stored = (id: string, extra: Record<string, unknown>) => files.set(`/data/users/alice/debates/debate-${id}.json`, JSON.stringify({ id, title: 'T', ...extra }));
@@ -41,7 +42,7 @@ beforeEach(() => { files.clear(); vi.clearAllMocks(); });
 describe('a re-share of a published community debate is refused (t/2469)', () => {
   it('refuses 409 already_published when the body names a published origin, and writes nothing', async () => {
     published('c1');
-    await expect(submitToCommunity('debate', copy)).rejects.toMatchObject({ statusCode: 409, code: 'already_published' });
+    await expect(submitToCommunity('debate', copy, undefined, aiTopic)).rejects.toMatchObject({ statusCode: 409, code: 'already_published' });
     expect(submissionFiles()).toEqual([]);
     expect(vi.mocked(log.server.info).mock.calls.filter(c => String(c[1]).includes('t/2469'))).toHaveLength(1);
   });
@@ -49,26 +50,26 @@ describe('a re-share of a published community debate is refused (t/2469)', () =>
   it('a body that drops the field is still refused when the submitter\'s stored copy carries the origin', async () => {
     published('c1');
     stored('my-copy', { copied_from_community: 'c1' });
-    await expect(submitToCommunity('debate', { id: 'my-copy', title: 'T', transcript: [] })).rejects.toMatchObject({ statusCode: 409, code: 'already_published' });
+    await expect(submitToCommunity('debate', { id: 'my-copy', title: 'T', transcript: [] }, undefined, aiTopic)).rejects.toMatchObject({ statusCode: 409, code: 'already_published' });
     expect(submissionFiles()).toEqual([]);
   });
 
   it('an origin that is no longer published does not block (the item was removed)', async () => {
-    await expect(submitToCommunity('debate', copy)).resolves.toMatchObject({ submissionId: expect.any(String) });
+    await expect(submitToCommunity('debate', copy, undefined, aiTopic)).resolves.toMatchObject({ submissionId: expect.any(String) });
     expect(submissionFiles()).toHaveLength(1);
   });
 
   it('a first submission with no origin still works', async () => {
     published('c1');
-    await expect(submitToCommunity('debate', { id: 'own', title: 'T', transcript: [] })).resolves.toMatchObject({ submissionId: expect.any(String) });
+    await expect(submitToCommunity('debate', { id: 'own', title: 'T', transcript: [] }, undefined, aiTopic)).resolves.toMatchObject({ submissionId: expect.any(String) });
   });
 
   it('an unsafe origin does not block and does not read outside the folder', async () => {
-    await expect(submitToCommunity('debate', { ...copy, copied_from_community: '../x' })).resolves.toBeTruthy();
+    await expect(submitToCommunity('debate', { ...copy, copied_from_community: '../x' }, undefined, aiTopic)).resolves.toBeTruthy();
   });
 
   it('another type with the same field is not checked', async () => {
     published('c1');
-    await expect(submitToCommunity('chat', { id: 'ch1', title: 'T', copied_from_community: 'c1' })).resolves.toBeTruthy();
+    await expect(submitToCommunity('chat', { id: 'ch1', title: 'T', copied_from_community: 'c1' }, undefined, aiTopic)).resolves.toBeTruthy();
   });
 });

@@ -22,6 +22,7 @@ vi.mock('../logger.js', () => ({ log: { server: { warn: vi.fn(), info: vi.fn(), 
 
 import { projectMyClaims, narrowTranscriptMetadata, MY_CLAIMS_MAX, MY_CLAIM_MAX_CHARS } from '../community/argumentNetworkProjection.js';
 import { loadCommunityItem } from '../community/community.js';
+import { aiTopic } from './communityTopics.js';
 
 /** Every sub-field a stored claim can carry, and whether a public reader sees it. A new engine sub-field is added to `STORED_CLAIM` below and fails the test until classified. */
 const CLAIM_FIELDS: Record<string, 'public' | 'never-public'> = { claim: 'public', targets: 'never-public', steelman_of: 'never-public', relationship: 'never-public' };
@@ -157,7 +158,7 @@ describe('a stored debate read through loadCommunityItem (what the public route 
         metadata: { my_claims: [STORED_CLAIM, { ...STORED_CLAIM, claim: 'Second claim.', provider_model: 'PRIVATE_MODEL' }], key_assumptions: ['PRIVATE_ASSUMPTION'] } }],
       community_metadata: { submitted_by_display: 'Contributor-abcd1234', approved_at: 'x', original_id: 'private-uuid' },
     }));
-    const item = await loadCommunityItem('debates', 'd1') as { transcript: { metadata: Record<string, unknown> }[] };
+    const item = await loadCommunityItem('debates', 'd1', aiTopic) as { transcript: { metadata: Record<string, unknown> }[] };
     expect(item.transcript[0].metadata.my_claims).toEqual([{ claim: STORED_CLAIM.claim }, { claim: 'Second claim.' }]);
     expect(JSON.stringify(item)).not.toMatch(/PRIVATE_|AN-3|steelman_of|safetyist|private-uuid/);
   });

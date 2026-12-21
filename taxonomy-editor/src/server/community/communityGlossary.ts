@@ -13,6 +13,7 @@ import { log } from '../logger.js';
 import { projectSessionGlossary, projectGlossaryEntries } from './argumentNetworkProjection.js';
 import { cardsFor } from '../ai/linkCards.js';
 import type { LinkRegistryReaders } from '../ai/linkRegistries.js';
+import type { TopicContext } from '../../../../lib/topic/context.js';
 
 /** The admin layer as served: public entries, plus { id, suppressed: true } for each suppressed entry. The marker carries
  *  no term, alias or text: the hidden wording never reaches the public response (Security t/1534). */
@@ -52,9 +53,9 @@ function glossaryUnavailable(id: string): ActionableError {
  *  Fails closed: an unreadable admin file throws a 503 instead of serving the generated layer alone. Null when the debate
  *  is not in the community. With `forAdmin` (the signed-in admin's editor read) both layers come back unmerged and the admin file
  *  as stored, so the editor can show and re-save suppressions; the route must then answer no-store. */
-async function loadCommunityGlossaryLayers(id: string, opts: { forAdmin?: boolean } = {}): Promise<CommunityGlossaryBody | null> {
+async function loadCommunityGlossaryLayers(id: string, opts: { forAdmin?: boolean }, topic: TopicContext): Promise<CommunityGlossaryBody | null> {
   assertSafeId(id, 'debate id');
-  const item = await loadCommunityItem('debates', id) as Record<string, unknown> | null;
+  const item = await loadCommunityItem('debates', id, topic) as Record<string, unknown> | null;
   if (!item) return null;
   let file: { entries?: unknown; _saveVersion?: number };
   try {
@@ -107,9 +108,9 @@ export function composeCommunityGlossary(
  * suppress and fail-closed rules above are untouched: an unreadable admin file is still the 503. `readers` is the test seam.
  */
 export async function loadCommunityGlossary(
-  id: string, opts: { forAdmin?: boolean } = {}, readers?: LinkRegistryReaders,
+  id: string, opts: { forAdmin?: boolean } | undefined, topic: TopicContext, readers?: LinkRegistryReaders,
 ): Promise<CommunityGlossaryBody | null> {
-  const body = await loadCommunityGlossaryLayers(id, opts);
+  const body = await loadCommunityGlossaryLayers(id, opts ?? {}, topic);
   if (!body) return null;
   type Carrier = Parameters<typeof cardsFor>[0][number];
   const [generated, admin] = await Promise.all([

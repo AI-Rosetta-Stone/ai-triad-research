@@ -47,6 +47,7 @@ vi.mock('../security/userContext.js', async (orig) => ({
 }));
 
 import { submitToCommunity, listSubmissions } from '../community/community.js';
+import { aiTopic } from './communityTopics.js';
 
 const SUBS = '/data/community/_submissions';
 const sub = (id: string, over: Record<string, unknown>) =>
@@ -69,8 +70,8 @@ describe('submitToCommunity: caps (t/2560 pins)', () => {
     sub('a', { submittedBy: 'alice', status: 'pending' });
     sub('b', { submittedBy: 'alice', status: 'rejected' });
     sub('c', { submittedBy: 'bob', status: 'pending' });
-    await expect(submitToCommunity('chat', chat('n1'))).resolves.toBeTruthy(); // alice has 1 pending
-    await expect(submitToCommunity('chat', chat('n2'))).rejects.toMatchObject({ message: 'Maximum 2 pending submissions allowed', statusCode: 429 });
+    await expect(submitToCommunity('chat', chat('n1'), undefined, aiTopic)).resolves.toBeTruthy(); // alice has 1 pending
+    await expect(submitToCommunity('chat', chat('n2'), undefined, aiTopic)).rejects.toMatchObject({ message: 'Maximum 2 pending submissions allowed', statusCode: 429 });
   });
 
   it('the global cap counts everyone\'s pending submissions and says the queue is full', async () => {
@@ -78,13 +79,13 @@ describe('submitToCommunity: caps (t/2560 pins)', () => {
     sub('a', { submittedBy: 'bob', status: 'pending' });
     sub('b', { submittedBy: 'carol', status: 'pending' });
     sub('c', { submittedBy: 'dave', status: 'approved' });
-    await expect(submitToCommunity('chat', chat('n3'))).rejects.toMatchObject({ message: 'Community submission queue is full; please try again later.', statusCode: 503 });
+    await expect(submitToCommunity('chat', chat('n3'), undefined, aiTopic)).rejects.toMatchObject({ message: 'Community submission queue is full; please try again later.', statusCode: 503 });
   });
 });
 
 describe('submitToCommunity: the stored submission and its log (t/2560 pins)', () => {
   it('writes _submissions/sub-<uuid>.json, pretty-printed, with every field, and logs its creation', async () => {
-    const { submissionId } = await submitToCommunity('chat', chat('c1'), 'please');
+    const { submissionId } = await submitToCommunity('chat', chat('c1'), 'please', aiTopic);
     const key = `${SUBS}/sub-${submissionId}.json`;
     expect(submissionId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
     const text = files.get(key)!;
@@ -99,7 +100,7 @@ describe('submitToCommunity: the stored submission and its log (t/2560 pins)', (
   it('an admin\'s submission is approved at once: published under its type\'s prefix and logged', async () => {
     vi.stubEnv('ADMIN_USERS', 'github:1');
     h.stableId = 'github:1';
-    const { submissionId } = await submitToCommunity('oped', { set_id: 'set-1', topic: 'T', opeds: [{ pov: 'skeptic', headline: 'H', body: 'B' }] });
+    const { submissionId } = await submitToCommunity('oped', { set_id: 'set-1', topic: 'T', opeds: [{ pov: 'skeptic', headline: 'H', body: 'B' }] }, undefined, aiTopic);
     expect(JSON.parse(files.get(`${SUBS}/sub-${submissionId}.json`)!).status).toBe('approved');
     const published = [...files.keys()].filter(k => k.startsWith('/data/community/opeds/'));
     expect(published.some(k => /\/community\/opeds\/oped-[0-9a-f-]{36}\.json$/.test(k))).toBe(true);
@@ -109,19 +110,19 @@ describe('submitToCommunity: the stored submission and its log (t/2560 pins)', (
 
 describe('submitToCommunity: inquiries (t/2560 pins)', () => {
   it('needs a non-empty string id', async () => {
-    await expect(submitToCommunity('inquiry', {})).rejects.toMatchObject({ message: 'inquiry submission requires { id: jobId }', statusCode: 400 });
-    await expect(submitToCommunity('inquiry', { id: '' })).rejects.toMatchObject({ message: 'inquiry submission requires { id: jobId }', statusCode: 400 });
-    await expect(submitToCommunity('inquiry', { id: 7 })).rejects.toMatchObject({ statusCode: 400 });
+    await expect(submitToCommunity('inquiry', {}, undefined, aiTopic)).rejects.toMatchObject({ message: 'inquiry submission requires { id: jobId }', statusCode: 400 });
+    await expect(submitToCommunity('inquiry', { id: '' }, undefined, aiTopic)).rejects.toMatchObject({ message: 'inquiry submission requires { id: jobId }', statusCode: 400 });
+    await expect(submitToCommunity('inquiry', { id: 7 }, undefined, aiTopic)).rejects.toMatchObject({ statusCode: 400 });
   });
 
   it('an unknown job is "Inquiry result not found" (404)', async () => {
-    await expect(submitToCommunity('inquiry', { id: 'job-1' })).rejects.toMatchObject({ message: 'Inquiry result not found', statusCode: 404 });
+    await expect(submitToCommunity('inquiry', { id: 'job-1' }, undefined, aiTopic)).rejects.toMatchObject({ message: 'Inquiry result not found', statusCode: 404 });
   });
 
   it('stores the server\'s copy of the result, dated by its own run', async () => {
     h.inquiry.result = { question: 'Q?', answer: 'A', id: 'ignored' };
     h.inquiry.summaries = [{ jobId: 'other', createdAt: '2025-01-01T00:00:00Z' }, { jobId: 'job-2', createdAt: '2025-06-01T00:00:00Z' }];
-    const { submissionId } = await submitToCommunity('inquiry', { id: 'job-2', question: 'client-supplied, never stored' });
+    const { submissionId } = await submitToCommunity('inquiry', { id: 'job-2', question: 'client-supplied, never stored' }, undefined, aiTopic);
     const s = JSON.parse(files.get(`${SUBS}/sub-${submissionId}.json`)!);
     expect(s.data).toEqual({ question: 'Q?', answer: 'A', id: 'job-2', created_at: '2025-06-01T00:00:00Z' });
   });
@@ -130,7 +131,7 @@ describe('submitToCommunity: inquiries (t/2560 pins)', () => {
     h.inquiry.result = { question: 'Q?' };
     h.inquiry.summaries = [{ jobId: 'other', createdAt: '2025-01-01T00:00:00Z' }];
     const before = Date.now();
-    const { submissionId } = await submitToCommunity('inquiry', { id: 'job-3' });
+    const { submissionId } = await submitToCommunity('inquiry', { id: 'job-3' }, undefined, aiTopic);
     const at = Date.parse(JSON.parse(files.get(`${SUBS}/sub-${submissionId}.json`)!).data.created_at);
     expect(at).toBeGreaterThanOrEqual(before - 1000);
   });
@@ -160,7 +161,7 @@ describe('listSubmissions and the per-user list (t/2560 pins)', () => {
     h.caps.maxPendingPerUser = 1;
     files.set(`${SUBS}/sub-bad.json`, '{oops');
     files.set(`${SUBS}/other.json`, JSON.stringify({ id: 'o', submittedBy: 'alice', status: 'pending', submittedAt: 'x' }));
-    await expect(submitToCommunity('chat', chat('u1'))).resolves.toBeTruthy(); // other.json is not counted
+    await expect(submitToCommunity('chat', chat('u1'), undefined, aiTopic)).resolves.toBeTruthy(); // other.json is not counted
     const r = h.records.filter(x => x.message === 'Skipping malformed submission file (user list)');
     expect(r).toHaveLength(1);
     expect(r[0]).toMatchObject({ type: 'system.error', component: 'community', level: 'warn', error: { name: 'SyntaxError' } });

@@ -4,7 +4,7 @@
 // @vitest-environment node
 
 // t/3621 IDOR parity (mirrors communityDebateIDOR.test.ts / t/2368): the community
-// inquiry reader — GET /api/community/inquiries/:id → loadCommunityItem('inquiries', id)
+// inquiry reader — GET /api/community/inquiries/:id → loadCommunityItem('inquiries', id, aiTopic)
 // — reads ONLY from communityInquiriesDir() (community/inquiries/inquiry-{id}.json). It
 // can never reach a user-scoped inquiry-results blob, so a private inquiry id absent from
 // the community store yields null — not the user's stored InquiryResult. assertSafeId()
@@ -22,6 +22,7 @@ import * as community from '../community/community.js';
 import * as userContext from '../security/userContext.js';
 import { saveInquiryResult, loadInquiryResult } from '../storage/inquiryResultStore.js';
 import type { InquiryResult } from '../../../../lib/inquiry/index.js';
+import { aiTopic } from './communityTopics.js';
 
 /** In-memory backend that actually persists writes (mirrors communityInquiries.test.ts). */
 class MemBackend implements StorageBackend {
@@ -88,7 +89,7 @@ describe('t/3621 — /api/community/inquiries/:id IDOR guard', () => {
 
   it('a private inquiry in the user-scoped store is NOT visible through the community endpoint', async () => {
     // Plant a real inquiry result in the caller's own store (the path the answer view reads).
-    // The community endpoint calls loadCommunityItem('inquiries', id) which reads only from
+    // The community endpoint calls loadCommunityItem('inquiries', id, aiTopic) which reads only from
     // communityInquiriesDir() — a structurally disjoint path. The blob exists but the
     // community endpoint cannot see it → null → {found:false}@200.
     await userContext.runWithUser(alice, () => saveInquiryResult(
@@ -100,19 +101,19 @@ describe('t/3621 — /api/community/inquiries/:id IDOR guard', () => {
     const own = await userContext.runWithUser(alice, () => loadInquiryResult('idor-planted'));
     expect(own).not.toBeNull();
     // Now assert the community endpoint cannot reach it.
-    const communityResult = await community.loadCommunityItem('inquiries', 'idor-planted');
+    const communityResult = await community.loadCommunityItem('inquiries', 'idor-planted', aiTopic);
     expect(communityResult).toBeNull();
   });
 
   it('an inquiry id absent from the community store returns null', async () => {
-    const result = await community.loadCommunityItem('inquiries', 'completely-absent');
+    const result = await community.loadCommunityItem('inquiries', 'completely-absent', aiTopic);
     expect(result).toBeNull();
   });
 
   it('path traversal in id is rejected before any storage lookup', async () => {
     // assertSafeId() guard — cannot escape communityInquiriesDir() via ../
     await expect(
-      community.loadCommunityItem('inquiries', '../users/alice/secret'),
+      community.loadCommunityItem('inquiries', '../users/alice/secret', aiTopic),
     ).rejects.toMatchObject({ statusCode: 400 });
   });
 });

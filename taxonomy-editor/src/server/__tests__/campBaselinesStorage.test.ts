@@ -27,6 +27,7 @@ import { registerTaxonomyRoutes, __resetTaxonomyGetCacheForTest } from '../route
 import { loadPublishedTaxonomyIds } from '../community/publishedTaxonomyIds.js';
 import type { ServerCtx } from '../routes/context.js';
 import { log } from '../logger.js';
+import { aiTopic } from './communityTopics.js';
 
 class MemoryBackend implements StorageBackend {
   readonly backendName = 'memory';
@@ -184,13 +185,13 @@ describe('t/1954: the published node ids are read from the four files, in this o
   it('asks for accelerationist, safetyist, skeptic, situations and unions their ids', async () => {
     const asked: string[] = [];
     const files: Record<string, string[]> = { accelerationist: ['acc-1'], safetyist: ['saf-1', 'saf-2'], skeptic: ['skp-1'], situations: ['sit-1'] };
-    const ids = await loadPublishedTaxonomyIds(async (pov) => { asked.push(pov); return { nodes: (files[pov] ?? []).map((id) => ({ id })) }; }, () => 1_000_000);
+    const ids = await loadPublishedTaxonomyIds(aiTopic, async (pov) => { asked.push(pov); return { nodes: (files[pov] ?? []).map((id) => ({ id })) }; }, () => 1_000_000);
     expect(asked).toEqual(['accelerationist', 'safetyist', 'skeptic', 'situations']);
     expect([...ids!].sort()).toEqual(['acc-1', 'saf-1', 'saf-2', 'sit-1', 'skp-1']);
   });
   it('fails closed (null) when any one of the four files has no nodes, and stops asking at that file', async () => {
     const asked: string[] = [];
-    const ids = await loadPublishedTaxonomyIds(async (pov) => { asked.push(pov); return { nodes: pov === 'safetyist' ? [] : [{ id: `${pov}-1` }] }; }, () => 2_000_000);
+    const ids = await loadPublishedTaxonomyIds(aiTopic, async (pov) => { asked.push(pov); return { nodes: pov === 'safetyist' ? [] : [{ id: `${pov}-1` }] }; }, () => 2_000_000);
     expect(ids).toBeNull();
     expect(asked).toEqual(['accelerationist', 'safetyist']);
   });
