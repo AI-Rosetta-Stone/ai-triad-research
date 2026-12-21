@@ -21,6 +21,7 @@ vi.mock('../storage/fileIO.js', async (orig) => {
 });
 
 import { createRouter, type Handler } from '../httpKit.js';
+import { ActionableError } from '../../../../lib/debate/errors.js';
 import { registerEdgesRoutes } from '../routes/edges.js';
 import { registerTaxonomyRoutes } from '../routes/taxonomy.js';
 import type { ServerCtx } from '../routes/context.js';
@@ -31,12 +32,12 @@ function makeBackend(listing: string[], files: Map<string, string>): Backend & {
   return b;
 }
 
-function rig(topic: TopicContext, backend?: ReturnType<typeof makeBackend>) {
+function rig(topic: TopicContext | Error, backend?: ReturnType<typeof makeBackend>, asked?: string[]) {
   const routes: Array<{ method: string; path: string; handler: Handler }> = [];
   const ctx = {
     defaultTopicId: BUILTIN_AI_CONTEXT.id,
-    topic: { forRequest: async () => topic, current: async () => { throw new Error('a converted route must not ask current()'); } },
-    topicBackends: { get: async (id: string) => { if (!backend) throw new Error(`no backend for ${id}`); return { backend }; } },
+    topic: { forRequest: async () => { if (topic instanceof Error) throw topic; return topic; }, current: async () => { throw new Error('a converted route must not ask current()'); } },
+    topicBackends: { get: async (id: string) => { asked?.push(id); if (!backend) throw new Error(`no backend for ${id}`); return { backend }; } },
     ensureSessionBranch: async () => undefined,
   } as unknown as ServerCtx;
   const router = createRouter(routes);
@@ -73,7 +74,7 @@ describe('GET /api/data/available answers for the request topic (t/2170 B2 group
   it('a failing read for another topic is an error answer and never reaches fileIO', async () => {
     const broken = { readFile: async () => null, listDirectory: async () => { throw new Error('storage down'); } };
     const out = await rig(nonAiTopicContext(), broken as never)('GET', '/api/data/available', '/api/data/available');
-    expect(out.status).toBeGreaterThanOrEqual(500);
+    expect(out.status).toBe(500); // an unreadable folder is the reader's own 500 (its ActionableError carries no 503); the handler passes that status through
     expect(h.fileIOCalls).toEqual([]);
   });
 });
@@ -93,5 +94,27 @@ describe('GET /api/taxonomy/synthetic/:pov answers for the request topic (t/2170
     expect((await ask('GET', '/api/taxonomy/synthetic/:pov', '/api/taxonomy/synthetic/utl')).body).toEqual({ entries: [{ node_id: 'utl-beliefs-001', statement: 'x' }] });
     expect((await ask('GET', '/api/taxonomy/synthetic/:pov', '/api/taxonomy/synthetic/acc')).body).toBeNull();
     expect(h.fileIOCalls).toEqual([]);
+  });
+});
+
+describe('a topic that cannot be loaded answers the resolver 503 on every converted route, and nothing is read (PA t/2170#56)', () => {
+  const unavailable = () => new ActionableError({ goal: 'Serve the topic', problem: 'This topic is not available right now', location: 'test', nextSteps: ['later'], code: 'topic_unavailable', httpStatus: 503 });
+  it.each([
+    ['GET', '/api/data/available', '/api/data/available'],
+    ['GET', '/api/taxonomy/synthetic/:pov', '/api/taxonomy/synthetic/utl'],
+    ['GET', '/api/taxonomy/:pov', '/api/taxonomy/utilities'],
+  ])('%s %s', async (method, path, url) => {
+    const asked: string[] = [];
+    const out = await rig(unavailable(), undefined, asked)(method, path, url);
+    expect(out.status).toBe(503);
+    expect(asked).toEqual([]); expect(h.fileIOCalls).toEqual([]);
+  });
+
+  it('a failing read on the synthetic route answers its own status with a fixed message, never the error text', async () => {
+    const energy = nonAiTopicContext();
+    const failing = { readFile: async () => { throw Object.assign(new Error('EIO /secret/path'), { code: 'EIO' }); }, listDirectory: async () => [] };
+    const out = await rig(energy, failing as never)('GET', '/api/taxonomy/synthetic/:pov', '/api/taxonomy/synthetic/utl');
+    expect(out.status).toBe(500); // the reader's own status for an unreadable corpus, passed through; the body is the fixed message
+    expect(JSON.stringify(out.body)).not.toContain('secret');
   });
 });

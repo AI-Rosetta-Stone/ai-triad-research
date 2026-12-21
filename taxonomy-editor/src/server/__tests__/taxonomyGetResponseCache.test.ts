@@ -27,6 +27,7 @@ vi.mock('../storage/fileIO.js', () => ({
 
 import { registerTaxonomyRoutes, __resetTaxonomyGetCacheForTest } from '../routes/taxonomy.js';
 import type { ServerCtx } from '../routes/context.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 
 type Handler = (req: IncomingMessage, res: ServerResponse, body?: unknown) => Promise<void> | void;
 
@@ -54,7 +55,7 @@ const fakeReq = (): IncomingMessage => ({ url: '/api/taxonomy/accelerationist', 
 
 function registerAndGetGetHandler(): Handler {
   const r = makeRouter();
-  registerTaxonomyRoutes(r.router as never, { ensureSessionBranch: vi.fn(async () => undefined) } as unknown as ServerCtx);
+  registerTaxonomyRoutes(r.router as never, { ensureSessionBranch: vi.fn(async () => undefined), defaultTopicId: BUILTIN_AI_CONTEXT.id, topic: { forRequest: async () => BUILTIN_AI_CONTEXT } } as unknown as ServerCtx);
   return r.handlers['GET /api/taxonomy/:pov'];
 }
 

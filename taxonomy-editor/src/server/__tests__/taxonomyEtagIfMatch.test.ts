@@ -30,6 +30,7 @@ vi.mock('../storage/fileIO.js', () => ({
 
 import { registerTaxonomyRoutes } from '../routes/taxonomy.js';
 import type { ServerCtx } from '../routes/context.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 
 type Handler = (req: IncomingMessage, res: ServerResponse, body?: unknown) => Promise<void> | void;
 
@@ -56,7 +57,7 @@ function fakeReq(headers: Record<string, string> = {}): IncomingMessage {
 
 function registerAndGetHandlers() {
   const r = makeRouter();
-  registerTaxonomyRoutes(r.router as never, { ensureSessionBranch: vi.fn(async () => undefined) } as unknown as ServerCtx);
+  registerTaxonomyRoutes(r.router as never, { ensureSessionBranch: vi.fn(async () => undefined), defaultTopicId: BUILTIN_AI_CONTEXT.id, topic: { forRequest: async () => BUILTIN_AI_CONTEXT } } as unknown as ServerCtx);
   return r.handlers;
 }
 
