@@ -48,6 +48,7 @@ vi.mock('../storage/fileIO.js', () => ({
 import { registerCommunityGlossaryRoutes, type CommunityGlossaryPutDeps } from '../routes/communityGlossary.js';
 import { _resetLinkRegistryCacheForTest } from '../ai/linkRegistries.js';
 import type { ServerCtx } from '../routes/context.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 
 type Handler = (req: http.IncomingMessage, res: http.ServerResponse, body?: unknown) => Promise<void> | void;
 const handlers: { method: string; re: RegExp; h: Handler }[] = [];
@@ -58,7 +59,7 @@ const putDeps: CommunityGlossaryPutDeps = {}; // read per request, so a test set
 let server: http.Server;
 let base: string;
 beforeAll(async () => {
-  registerCommunityGlossaryRoutes(router as never, {} as ServerCtx, putDeps);
+  registerCommunityGlossaryRoutes(router as never, { topic: { current: async () => BUILTIN_AI_CONTEXT } } as unknown as ServerCtx, putDeps);
   server = http.createServer((req, res) => {
     const path = new URL(req.url!, 'http://x').pathname;
     const m = handlers.find((x) => x.method === req.method && x.re.test(path));

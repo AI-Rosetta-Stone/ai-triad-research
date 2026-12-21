@@ -27,7 +27,8 @@ vi.mock('../routes/adminGate.js', () => ({
 }));
 vi.mock('../storage/fileIO.js', () => ({ loadDebateSession: vi.fn(), readEntityRegistry: vi.fn(async () => null) }));
 
-import { registerGlossaryRoutes, type GlossaryStore } from '../routes/glossary.js';
+import { registerGlossaryRoutes, checkGlossaryLinks, type GlossaryStore } from '../routes/glossary.js';
+import { nonAiTopicContext } from './nonAiTopicContext.js';
 import { setGlossaryDraftStores } from '../ai/glossaryDraftBudget.js';
 import { InMemoryJsonDocStore } from '../storage/jsonDocStore.js';
 import { getConfig } from '../runtimeConfig.js';
@@ -37,6 +38,7 @@ import { stampAudit, type GlossaryFile } from '../storage/glossaryFile.js';
 import type { ServerCtx } from '../routes/context.js';
 import { _resetLinkRegistryCacheForTest, type LinkRegistryReaders } from '../ai/linkRegistries.js';
 import { _resetCardWarnThrottleForTest } from '../ai/linkCards.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 
 type Handler = (req: http.IncomingMessage, res: http.ServerResponse, body?: unknown) => Promise<void> | void;
 const handlers: { method: string; re: RegExp; h: Handler }[] = [];
@@ -88,7 +90,7 @@ let nowValue = FIXED_NOW;
 let server: http.Server;
 let base: string;
 beforeAll(async () => {
-  registerGlossaryRoutes(router as never, {} as ServerCtx, {
+  registerGlossaryRoutes(router as never, { topic: { current: async () => BUILTIN_AI_CONTEXT } } as unknown as ServerCtx, {
     store, linkReaders, transcriptLength: async (id) => debates[id] ?? null, entityState: async (ref) => entities[ref] ?? null,
     draftTerm: async () => { draftCalls++; return draftImpl(); }, rankSimilar: async (q) => ({ preselect: true, candidates: [{ ref: 'ent-1', via: 'alias', name: q, entity_type: 'organization', description: 'd1' }, { ref: 'ent-2', via: 'embedding', score: 0.7, name: 'b', entity_type: 'organization', description: 'd2' }, { ref: 'ent-3', via: 'embedding', score: 0.65, name: 'c', entity_type: 'person', description: 'd3' }, { ref: 'ent-4', via: 'embedding', score: 0.61, name: 'd', entity_type: 'person', description: 'd4' }] }),
     draftPrice: {
@@ -757,7 +759,7 @@ describe('routes whose collaborators are not wired yet answer 503, not a fake su
   it('a collaborator that reports itself unavailable answers 503 (GLOSSARY_UNAVAILABLE)', async () => {
     const bare: Handler[] = [];
     const bareRouter = { get: (_p: string, fn: Handler) => bare.push(fn), put: (_p: string, fn: Handler) => bare.push(fn), post: (_p: string, fn: Handler) => bare.push(fn), patch: vi.fn(), del: vi.fn() };
-    registerGlossaryRoutes(bareRouter as never, {} as ServerCtx, { transcriptLength: async () => TURNS, store: { read: async () => { throw Object.assign(new Error('x'), { glossaryUnavailable: 'The glossary store' }); }, write: async () => ({ ok: false, reason: 'conflict' }) } });
+    registerGlossaryRoutes(bareRouter as never, { topic: { current: async () => BUILTIN_AI_CONTEXT } } as unknown as ServerCtx, { transcriptLength: async () => TURNS, store: { read: async () => { throw Object.assign(new Error('x'), { glossaryUnavailable: 'The glossary store' }); }, write: async () => ({ ok: false, reason: 'conflict' }) } });
     const mkRes = () => { const out = { status: 0, body: '' }; const res = { writeHead: (s: number) => { out.status = s; }, end: (b?: string) => { out.body = b ?? ''; }, setHeader: vi.fn() } as unknown as http.ServerResponse; return { res, out }; };
     const req = { url: '/api/debates/d1/glossary', method: 'GET', headers: {}, socket: {} } as unknown as http.IncomingMessage;
     const { res, out } = mkRes();
@@ -824,5 +826,24 @@ describe('PUT /api/debates/:id/glossary: pre-write rules shared with the communi
       expect(r.status, id).toBe(400);
       expect(r.body).toMatchObject({ error: 'Invalid debate id' });
     }
+  });
+});
+
+describe('t/1969 S5: the entity link check takes the request topic (t/2658)', () => {
+  const ent = (ref: string) => [entry({ kind: 'entity', definition: undefined, entity_ref: ref })] as never;
+  const states: Record<string, 'approved' | 'proposed'> = { 'ent-1': 'approved', 'ent-2': 'proposed' };
+  const check = (entries: never, topic: typeof BUILTIN_AI_CONTEXT) => checkGlossaryLinks(entries, { entityState: async (r: string) => states[r] ?? null, topic, linkKindsEnabled: true, previous: [] });
+
+  it('an approved entity passes and a proposed or unknown one is refused, under the AI topic and under a non-AI topic alike', async () => {
+    for (const topic of [BUILTIN_AI_CONTEXT, nonAiTopicContext()]) {
+      expect(await check(ent('ent-1'), topic)).toBeNull();
+      expect(await check(ent('ent-2'), topic)).toMatchObject({ field: 'entries[0].entity_ref' });
+      expect(await check(ent('ent-404'), topic)).toMatchObject({ field: 'entries[0].entity_ref' });
+    }
+  });
+
+  it('a node-shaped id is never an entity: refused under the AI topic, and under a non-AI topic for its own camp prefix', async () => {
+    expect(await check(ent('acc-beliefs-001'), BUILTIN_AI_CONTEXT)).toMatchObject({ field: 'entries[0].entity_ref' });
+    expect(await check(ent('utl-beliefs-001'), nonAiTopicContext())).toMatchObject({ field: 'entries[0].entity_ref' });
   });
 });
