@@ -6,11 +6,12 @@ import { PossiblyRelatedTab } from './PossiblyRelatedTab'; // t/2513
 import { usePossiblyRelated, type PossiblyRelated } from './usePossiblyRelated';
 import { useDefaultToPossiblyRelated, possiblyRelatedIsDefault } from './usePossiblyRelatedDefault';
 import { useActiveTabInView } from './useActiveTabInView';
-import { POV_META } from '@lib/electron-shared/povMeta';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { Pov, PovNode, Category, TabId, PovTaxonomyFile, SituationsFile, EdgesFile } from '../../types/taxonomy';
 import { getLabelForIssueType, getDefinitionForIssueType } from '@lib/schema/issueTypes';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
+import { useTopic } from '../../topic/TopicProvider';
+import { campFiles } from '../../hooks/useTaxonomyStore/campFiles';
 import type { AggregatedCrux } from '../../hooks/useTaxonomyStore';
 import { useDebateStore } from '../../hooks/useDebateStore';
 import { useAuthStatus, type AuthInfo } from '../../hooks/useAuthStatus';
@@ -72,7 +73,6 @@ interface NodeDetailProps {
 }
 
 const ALL_CATEGORIES: Category[] = ['Desires', 'Beliefs', 'Intentions'];
-const ALL_POVS: Pov[] = [...POV_KEYS];
 
 /** BDI layer guidance for each category */
 const BDI_GUIDANCE: Record<Category, string> = {
@@ -82,12 +82,6 @@ const BDI_GUIDANCE: Record<Category, string> = {
 };
 
 /** Singular form with article for genus-differentia descriptions */
-const POV_LABELS: Record<Pov, string> = {
-  accelerationist: POV_META.accelerationist.label,
-  safetyist: POV_META.safetyist.label,
-  skeptic: POV_META.skeptic.label,
-};
-
 type NodeDetailTabId = 'possiblyRelated' | 'steelman' | 'lineage' | 'related' | 'attributes' | 'conflicts' | 'phrases' | 'sources' | 'facts' | 'cruxes' | 'research' | 'history';
 
 // t/4826 (Design spec §2): the What/Why/How filter.
@@ -191,6 +185,7 @@ export function NodeDetail({ pov, node, readOnly: readOnlyProp, onPin, onSimilar
   const readOnly = useReadOnlyUnlessCanWrite(readOnlyProp);
   // t/4826: the per-node Simple/Advanced override is retired — tool-gating (header icons,
   // description toolbar, Pin) now reads the rail's global viewMode directly.
+  const topic = useTopic();
   const nodeDetailMode = usePreferencesStore(state => state.viewMode);
   const nodeDetailTabGroup = usePreferencesStore(state => state.nodeDetailTabGroup);
   const setNodeDetailTabGroup = usePreferencesStore(state => state.setNodeDetailTabGroup);
@@ -378,10 +373,11 @@ export function NodeDetail({ pov, node, readOnly: readOnlyProp, onPin, onSimilar
     .map(c => ({ label: c, action: () => movePovNodeCategory(pov, node.id, c) }));
 
   // Cross-POV transfers (every other POV × every category)
-  const transferTargets: MoveTarget[] = ALL_POVS
+  const transferTargets: MoveTarget[] = topic.camps
+    .map(c => c.key as Pov)
     .filter(p => p !== pov)
     .flatMap(p => ALL_CATEGORIES.map(c => ({
-      label: `${POV_LABELS[p]} / ${c}`,
+      label: `${topic.campByKey(p)?.label ?? p} / ${c}`,
       action: () => movePovNode(pov, node.id, p, c),
       isTransfer: true,
     })));
@@ -569,9 +565,7 @@ export function NodeDetail({ pov, node, readOnly: readOnlyProp, onPin, onSimilar
           node={node}
           pov={pov}
           authInfo={authInfo}
-          accelerationist={accelerationist}
-          safetyist={safetyist}
-          skeptic={skeptic}
+          campFilesList={campFiles({ accelerationist, safetyist, skeptic }, topic).map(c => c.file)}
           situations={situations}
           edgesFile={edgesFile}
           deletePovNode={deletePovNode}
@@ -641,19 +635,18 @@ interface NodeDetailDeleteDialogProps {
   node: PovNode;
   pov: Pov;
   authInfo: AuthInfo | null;
-  accelerationist: PovTaxonomyFile | null;
-  safetyist: PovTaxonomyFile | null;
-  skeptic: PovTaxonomyFile | null;
+  /** Each camp's loaded file, in the topic's order. */
+  campFilesList: (PovTaxonomyFile | null)[];
   situations: SituationsFile | null;
   edgesFile: EdgesFile | null;
   deletePovNode: (pov: Pov, nodeId: string) => void;
   onClose: () => void;
 }
 
-function NodeDetailDeleteDialog({ node, pov, authInfo, accelerationist, safetyist, skeptic, situations, edgesFile, deletePovNode, onClose }: NodeDetailDeleteDialogProps) {
+function NodeDetailDeleteDialog({ node, pov, authInfo, campFilesList, situations, edgesFile, deletePovNode, onClose }: NodeDetailDeleteDialogProps) {
   // t/3852: exhaustive, not sampled — computed fresh at dialog-open time so a stale closure
   // can't under-report after the user has been editing edges/situations.
-  const danglingCounts = countDanglingReferences(node.id, [accelerationist, safetyist, skeptic], situations, edgesFile);
+  const danglingCounts = countDanglingReferences(node.id, campFilesList, situations, edgesFile);
   return (
     <DeleteConfirmDialog
       itemLabel={node.label}
