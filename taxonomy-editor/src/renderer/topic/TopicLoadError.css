@@ -1,7 +1,7 @@
 .topic-load-error {
   box-sizing: border-box;
-  max-width: 42rem;
-  margin: 4rem 1rem;
+  width: min(42rem, calc(100% - 2rem));
+  margin: 4rem auto;
   padding: 2rem;
   color: var(--text-primary, #1f2937);
   background: var(--bg-primary, #fff);
@@ -12,6 +12,10 @@
 .topic-load-error h1 {
   margin: 0 0 1rem;
   font-size: 1.5rem;
+}
+
+.topic-load-error h1:focus {
+  outline: none;
 }
 
 .topic-load-error p {
