@@ -110,6 +110,8 @@ export const TOPIC_LIMITS = {
   name: 80, issue: 300, domainPhrase: 60, subtopic: 80, subtopics: 50,
   campLabel: 40, campShortLabel: 8, campDescription: 600, camps: { min: 2, max: 5 }, variants: 10, variantLabel: 40, variantDescription: 600, glyphPaths: 6,
 } as const;
+/** The camp roles; the manifest's camp and the page's public camp both use this one list. */
+export const CAMP_ROLES = ['for', 'against', 'skeptic', 'other'] as const;
 export const plainText = (max: number) => z.string().trim().min(1).max(max).regex(PLAIN_TEXT, 'plain text only (no markup, no control characters)');
 const packPath = z.string().regex(PACK_PATH, 'a relative file path inside the pack');
 const packDir = z.string().regex(PACK_DIR, 'a relative directory inside the pack');
@@ -135,7 +137,7 @@ const camp = z.looseObject({
   label: plainText(TOPIC_LIMITS.campLabel),
   /** Default: the prefix, capitalised ('Acc'). */
   shortLabel: plainText(TOPIC_LIMITS.campShortLabel).optional(),
-  role: z.enum(['for', 'against', 'skeptic', 'other']),
+  role: z.enum(CAMP_ROLES),
   description: plainText(TOPIC_LIMITS.campDescription),
   color: z.string().regex(COLOR),
   glyph,

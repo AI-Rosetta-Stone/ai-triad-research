@@ -20,7 +20,7 @@ import {
   BDI_CATEGORIES, capitalise, deepFreeze,
   type CampInfo, type TopicContext,
 } from './context.js';
-import { BUILTIN_GLYPHS, CAMP_COLOR_PATTERN, CAMP_KEY, CAMP_PREFIX, GLYPH_PATH_PATTERN, TOPIC_LIMITS, plainText, type CampVariant, type TopicId } from './schema.js';
+import { BUILTIN_GLYPHS, CAMP_ROLES, CAMP_COLOR_PATTERN, CAMP_KEY, CAMP_PREFIX, GLYPH_PATH_PATTERN, TOPIC_LIMITS, plainText, type CampVariant, type TopicId } from './schema.js';
 import { assertTopicId } from './topicId.js';
 
 
@@ -37,7 +37,7 @@ const PublicCampSchema = z.strictObject({
   label: plainText(TOPIC_LIMITS.campLabel),
   /** The RESOLVED short label (the manifest's, else the capitalised prefix). Optional on input: the builder resolves a missing one. */
   shortLabel: plainText(TOPIC_LIMITS.campShortLabel).optional(),
-  role: z.enum(['for', 'against', 'skeptic', 'other']),
+  role: z.enum(CAMP_ROLES),
   description: plainText(TOPIC_LIMITS.campDescription),
   color: z.string().regex(CAMP_COLOR_PATTERN),
   glyph: PublicGlyphSchema,
