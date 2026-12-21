@@ -28,7 +28,7 @@ import type { ServerCtx } from '../routes/context.js';
 async function invoke(method: string, path: string): Promise<{ status: number; body: unknown }> {
   const routes: { method: string; path: string; handler: Function }[] = [];
   const router = createRouter(routes);
-  registerEdgesRoutes(router, {} as unknown as ServerCtx);
+  registerEdgesRoutes(router, { defaultTopicId: 'ai-triad', topic: { forRequest: async () => ({ id: 'ai-triad' }) } } as unknown as ServerCtx);
   const route = routes.find(r => r.method === method && r.path === path);
   if (!route) throw new Error(`route not found: ${method} ${path}`);
 

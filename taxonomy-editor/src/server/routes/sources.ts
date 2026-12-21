@@ -39,7 +39,7 @@ import { readDataFile } from '../storage/readDataFile.js';
 import { greatestHitsPath } from '../../../../lib/debate/corpusCoverage.js';
 import * as fileIO from '../storage/fileIO.js';
 import { topicReaders } from './topicReaders.js';
-import { readPackFileFor } from '../storage/topicPackFileReaders.js';
+import { readPackFileFor, resolveSourceDocumentFor, readSourceDocumentPdfFor } from '../storage/topicPackFileReaders.js';
 import { BASE_BRANCH_REF } from '../storage/baseBranchRef.js';
 import { createTopicEvidenceIndexCache } from './topicEvidenceIndexCache.js';
 import { requireAdminOrOperator } from './adminGate.js';
@@ -208,6 +208,7 @@ export async function loadGreatestHitsNodeIds(): Promise<{ node_ids: string[] } 
 }
 
 export function registerSourcesRoutes(r: Router, ctx: ServerCtx): void {
+  const { isDefault, scopeOf } = topicReaders(ctx);
   const { get, post, put } = r;
 
   // ── Summaries & Sources ──
@@ -254,10 +255,13 @@ export function registerSourcesRoutes(r: Router, ctx: ServerCtx): void {
 
   // ── Source documents (resolve doc_id → content/path; serve raw PDF) ──
 
+  // t/2170 B2 group 3c: both source-document routes answer for the request topic, so the JSON's PDF path and the file it names are always the SAME topic's. The default topic reads through
+  // fileIO as before; another topic reads its own folder through its own backend (ServerStorage's resolveSourceDocumentFor and readSourceDocumentPdfFor, base ref pinned).
   get('/api/source-documents/:docId', async (req, res) => {
     const docId = param(req, 'docId', '/api/source-documents/:docId');
     try {
-      const doc = await fileIO.resolveSourceDocument(docId);
+      const topic = await ctx.topic.forRequest();
+      const doc = isDefault(topic) ? await fileIO.resolveSourceDocument(docId) : await resolveSourceDocumentFor(await scopeOf(topic), docId);
       // t/677 (Rosetta Stone p/74#30): anonymous callers learn only that it exists and its type, never its text or path.
       json(res, isHostedAnonymousRequest() ? anonSourceDocumentView(doc as { available?: unknown; type?: unknown }) : doc);
     } catch (err) {
@@ -279,12 +283,14 @@ export function registerSourcesRoutes(r: Router, ctx: ServerCtx): void {
     if (refuseAnonymousSignInRequired(res)) return; // t/677: sign-in only (PI, t/574#13)
     const docId = param(req, 'docId', '/api/source-documents/:docId/file');
     try {
-      const pdf = await fileIO.readSourceDocumentPdf(docId);
-      if (pdf === null) { error(res, `Source document not found: ${docId}`, 404); return; }
+      const topic = await ctx.topic.forRequest();
+      const pdf = isDefault(topic) ? await fileIO.readSourceDocumentPdf(docId) : await readSourceDocumentPdfFor(await scopeOf(topic), docId);
+      if (pdf === null) { error(res, 'Source document not found', 404); return; }
       res.writeHead(200, {
         'Content-Type': 'application/pdf',
         'Content-Length': pdf.length,
         'Content-Disposition': `inline; filename="${encodeURIComponent(docId)}.pdf"`,
+        ...(isDefault(topic) ? {} : { 'Cache-Control': 'private, no-store' }),
       });
       res.end(pdf);
     } catch (err) {
@@ -296,7 +302,7 @@ export function registerSourcesRoutes(r: Router, ctx: ServerCtx): void {
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
       log.api.warn({ err, docId }, 'source-document file serve failed');
-      error(res, String(err), (err as { statusCode?: number }).statusCode ?? 500);
+      error(res, 'The source document could not be read', (err as { statusCode?: number }).statusCode ?? statusForError(err), err); // an unsafe id carries statusCode 400, as before
     }
   });
 
@@ -322,7 +328,6 @@ export function registerSourcesRoutes(r: Router, ctx: ServerCtx): void {
   // ── Source evidence ──
 
   // t/2170 B2 group 3b: the request topic's index. The default topic keeps loadEvidenceIndex() (its own module-local cache); another topic reads its own file through its own backend, cached PER TOPIC.
-  const { isDefault, scopeOf } = topicReaders(ctx);
   const topicEvidenceIndexes = createTopicEvidenceIndexCache();
   get('/api/source-evidence-index', async (_req, res) => {
     try {

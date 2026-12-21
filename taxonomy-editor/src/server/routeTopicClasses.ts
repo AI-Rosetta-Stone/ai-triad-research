@@ -34,6 +34,8 @@ export const EXACT_ROUTE_ROWS: Readonly<Record<string, ClassRow>> = Object.freez
   'GET /api/node-source-index/:nodeId': topic('the request topic sources of one node (t/2170 B2 group 3b)'),
   'GET /api/source-evidence-index': topic('the request topic source evidence index, cached per topic (t/2170 B2 group 3b)'),
   'GET /api/nodes/:id/aligned': topic('the request topic aligned items of one node (t/2569, t/2170 B2 group 3b)'),
+  'GET /api/source-documents/:docId': topic('the request topic source document (text or the PDF path), read through its own backend (t/2170 B2 group 3c)'),
+  'GET /api/source-documents/:docId/file': topic('the request topic source PDF, read through its own backend, never shared (t/2170 B2 group 3c)'),
   'GET /api/conflicts': topic('the request topic conflicts, read through its own backend; the shared cache serves the default topic only (t/2170 B2 group 2)'),
   'GET /api/conflicts/clusters': topic('the request topic conflict clusters (t/2170 B2 group 2)'),
   'GET /api/cruxes': topic('the request topic aggregated cruxes (t/2170 B2 group 2)'),
