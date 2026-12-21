@@ -214,16 +214,6 @@ describe('Crux details (spec 13.7, t/829)', () => {
     render(<SynthesisPanelView debateId="d1" view={view} find={{ query: 'skeptic position', current: 0, offsets }} />);
     expect(document.querySelectorAll('mark[data-find-index]')).toHaveLength(1);
   });
-
-  it('Show fewer resets every open Details', () => {
-    mountCruxes([...cruxes, { question: 'Fourth?', if_yes: 'y4' }]);
-    fireEvent.click(screen.getByRole('button', { name: 'Show 1 more cruxes' }));
-    const btn = screen.getAllByRole('button', { name: / details$/ })[0];
-    fireEvent.click(btn);
-    expect(btn.getAttribute('aria-expanded')).toBe('true');
-    fireEvent.click(screen.getByRole('button', { name: 'Show fewer' }));
-    expect(screen.getAllByRole('button', { name: / details$/ })[0].getAttribute('aria-expanded')).toBe('false');
-  });
 });
 
 describe('t/2598 meta line separator (Design p/14#726, CSS)', () => {

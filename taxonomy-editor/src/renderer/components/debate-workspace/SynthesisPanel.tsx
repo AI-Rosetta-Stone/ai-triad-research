@@ -176,37 +176,6 @@ function CampChip({ camp }: { camp: CampRef }) {
   );
 }
 
-/** First 3 items, then a button (the Cruxes list). */
-function Capped<T>({ items, render, listClass, showMore, tag = 'ul', onShowFewer }: {
-  items: T[];
-  render: (item: T, i: number) => React.ReactNode;
-  listClass: string;
-  /** Button text when collapsed: "Show N more cruxes" (gets the hidden count). */
-  showMore?: (hidden: number) => string;
-  tag?: 'ul' | 'ol' | 'div';
-  /** Called when "Show fewer" is pressed (a parent may reset its own per-row state). */
-  onShowFewer?: () => void;
-}) {
-  const cap = 3;
-  const [picked, setPicked] = useState(false);
-  const findOpen = useFindOpen();
-  const open = picked || findOpen;
-  const listId = useId();
-  const hidden = items.length - cap;
-  const shown = open || hidden <= 0 ? items : items.slice(0, cap);
-  const Tag = tag;
-  return (
-    <>
-      <Tag id={listId} className={listClass}>{shown.map(render)}</Tag>
-      {hidden > 0 && (
-        <button type="button" className="btn btn-ghost syn-more" aria-expanded={open} aria-controls={listId} onClick={() => { if (picked) onShowFewer?.(); setPicked(o => !o); }}>
-          {open ? 'Show fewer' : showMore ? showMore(hidden) : `Show ${hidden} more`}
-        </button>
-      )}
-    </>
-  );
-}
-
 /** t/1816 (docs/ux/debate-dispute-tiles.md): one card per dispute, a camp-coloured header and the whole question below. No tooltip, no link, no tab stop. */
 /** t/1679, t/1806: the verdict chip of a row's header, when the row is not showing the verdict on the winning badge. The type chip and its qualifier are gone: the D line's sentence carries them. */
 function DisputeHeaderChips({ d, chipInHeader }: { d: DisputeCardView; chipInHeader: boolean }) {
@@ -569,14 +538,9 @@ function Cruxes({ cruxes: allCruxes, id }: { cruxes: SynthesisView['cruxes']; id
     <section aria-labelledby={id}>
       <SectionHead id={id} sectionKey="cruxes" text="Cruxes" intro="Answer one of these and a position should move." />
       {filter && <FilterBar n={filter} />}
-      <Capped
-        items={cruxes}
-        tag="div"
-        listClass="syn-cruxes"
-        showMore={n => `Show ${n} more cruxes`}
-        onShowFewer={() => { setOpenDetails(new Set()); setOpenBlocks({}); }}
-        render={c => <CruxCard key={c.n} crux={c} open={openDetails.has(c.n)} onToggle={() => toggle(c.n)} block={openBlocks[c.n] ?? null} onToggleBlock={kind => toggleBlock(c.n, kind)} />}
-      />
+      <div className="syn-cruxes">
+        {cruxes.map(c => <CruxCard key={c.n} crux={c} open={openDetails.has(c.n)} onToggle={() => toggle(c.n)} block={openBlocks[c.n] ?? null} onToggleBlock={kind => toggleBlock(c.n, kind)} />)}
+      </div>
     </section>
   );
 }
