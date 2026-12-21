@@ -135,6 +135,7 @@ import { normalizePrincipalNameHeader, getIdentityMapKey, getRequestStableId } f
 import { broadcastTaxonomyUpdate } from './taxonomyBroadcast.js';
 import { createEventHub } from './eventHub.js'; // t/2164 K5
 import { watchSocketLiveness } from './socketLiveness.js';
+import { createSessionActivity, SESSION_SWEEP_MS, IDLE_CLOSE_REASON } from './sessionActivity.js';
 
 // Register review domain handlers at startup so the unified admin endpoints
 // (queue/stats/action/detail) can delegate to them (t/646, t/647, t/650).
@@ -566,6 +567,10 @@ const AZURE_AUTH_ENABLED = process.env.WEBSITE_AUTH_ENABLED === 'True'
   || process.env.WEBSITE_AUTH_ENABLED === 'true';
 
 const server = http.createServer((req, res) => { void handleRequest(req, res); });
+// t/2670: when each session last made a real request (see sessionActivity.ts): the sweep closes an idle session's /ws/events sockets, and its next upgrade is refused.
+const sessionActivity = createSessionActivity();
+setInterval(() => { sessionActivity.sweep(); }, SESSION_SWEEP_MS).unref();
+
 async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse) {
   // Correlation ID: use incoming header or generate a new one
   const requestId = (req.headers['x-request-id'] as string) || generateRequestId();
@@ -668,6 +673,7 @@ async function handleRequestInner(
   if (refuseUnkeyedHostedAnonymous(req, res, { urlPath, isPublicPath, principalName, authOptional })) return;
   const userCtx = await resolveRequestUserContext(req, res, principalName, idp);
   if (!userCtx) return;
+  sessionActivity.recordRequest(userCtx.storageUserId, normalizedRequestPath(req)); // t/2670: a real request keeps the session (and its socket) live; polls and sockets do not count
   await runWithUser(userCtx, async () => {
 
     // t/2019: same canonical parse as the auth gate above (normalizedRequestPath) —
@@ -1008,6 +1014,16 @@ function isTerminalWebSocketAllowed(req: http.IncomingMessage): boolean {
   });
 }
 
+// t/2670: when each session last made a real request; an idle session's /ws/events socket is closed by the sweep and its next upgrade is refused (see sessionActivity.ts).
+const IDLE_REFUSAL_BODY = JSON.stringify({ error: 'session_idle', message: 'This session has been idle. Use the page to reconnect.' });
+/** The session of an upgrade, as the HTTP path names it (the storage user id): a signed-in principal's, or an anonymous visitor's verified cookie. Null in single-operator local mode, which never idles. */
+function webSocketSessionKey(req: http.IncomingMessage): string | null {
+  if (process.env.AUTH_DISABLED === '1') return null;
+  const principal = getWebSocketUserId(req);
+  if (principal) return deriveStorageUserId(principal, AZURE_AUTH_ENABLED ? (req.headers['x-ms-client-principal-idp'] as string) || '' : '');
+  return anonRequestIdentity(req).storageUserId;
+}
+
 server.on('upgrade', (req, socket, head) => {
   normalizePrincipalNameHeader(req, AZURE_AUTH_ENABLED); // GitHub -name fallback (see principalName.ts)
   // S-WS-ORIGIN + t/2532: block cross-origin WS upgrades (WS bypasses CORS); same-origin accepted, allowlist enforced in dev too.
@@ -1067,10 +1083,21 @@ server.on('upgrade', (req, socket, head) => {
       handleTerminalConnection(ws);
     });
   } else if (url.pathname === '/ws/events') {
+    const sessionKey = webSocketSessionKey(req);
+    if (sessionKey !== null && sessionActivity.isIdle(sessionKey)) {
+      // t/2670: a session with no real request for the idle window is refused, so an old-client tab runs out of reconnects. No client id or address is logged.
+      socket.write(['HTTP/1.1 409 Conflict', 'Content-Type: application/json', 'Cache-Control: no-store', 'Connection: close', `Content-Length: ${Buffer.byteLength(IDLE_REFUSAL_BODY)}`, '', IDLE_REFUSAL_BODY].join('\r\n'));
+      socket.destroy();
+      log.server.info({ component: 'socket-liveness', event: 'ws_refused', reason: IDLE_CLOSE_REASON }, 'websocket upgrade refused: session idle');
+      return;
+    }
+    if (sessionKey !== null) sessionActivity.noteUpgrade(sessionKey);
     wss.handleUpgrade(req, socket, head, (ws) => {
       const remove = eventHub.add(ws, topicIdForRequest(wsPrefix, topicRegistry.defaultId), getWebSocketUserId(req)); // the topic the upgrade resolved to (t/2160 F2): the prefix's, or the default
       ws.on('close', remove); ws.on('error', remove);
-      watchSocketLiveness(ws); // t/2659: a client that vanished without a FIN is terminated within two ping intervals, so it cannot hold the replica up
+      const idleWatch = sessionKey === null ? null : sessionActivity.track(sessionKey, ws);
+      if (idleWatch) ws.on('close', idleWatch.untrack);
+      watchSocketLiveness(ws, { closeReason: () => (idleWatch?.wasIdleClosed() ? IDLE_CLOSE_REASON : undefined) }); // t/2659: a client that vanished without a FIN is terminated within two ping intervals, so it cannot hold the replica up
     });
   } else {
     socket.destroy();

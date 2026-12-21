@@ -29,7 +29,7 @@ const realTimers: LivenessTimers = {
 export const SOCKET_PING_INTERVAL_MS = 30_000;
 
 /** Watch one socket. Returns a function that stops the watch (also run when the socket closes or errors). */
-export function watchSocketLiveness(ws: LiveSocket, opts: { intervalMs?: number; timers?: LivenessTimers; path?: string; now?: () => number } = {}): () => void {
+export function watchSocketLiveness(ws: LiveSocket, opts: { intervalMs?: number; timers?: LivenessTimers; path?: string; now?: () => number; closeReason?: () => string | undefined } = {}): () => void {
   const timers = opts.timers ?? realTimers;
   const now = opts.now ?? Date.now;
   const openedAt = now();
@@ -50,7 +50,7 @@ export function watchSocketLiveness(ws: LiveSocket, opts: { intervalMs?: number;
   }, opts.intervalMs ?? SOCKET_PING_INTERVAL_MS);
   timer.unref?.();
   function stop(): void { timers.clearInterval(timer); }
-  ws.on('close', () => { stop(); log.server.info({ component: 'socket-liveness', event: 'ws_close', path, reason: why, open_ms: now() - openedAt }, 'websocket closed'); });
+  ws.on('close', () => { stop(); log.server.info({ component: 'socket-liveness', event: 'ws_close', path, reason: opts.closeReason?.() ?? why, open_ms: now() - openedAt }, 'websocket closed'); });
   ws.on('error', stop);
   return stop;
 }
