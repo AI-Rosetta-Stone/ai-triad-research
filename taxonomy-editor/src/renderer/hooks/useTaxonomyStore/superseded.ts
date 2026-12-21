@@ -60,9 +60,9 @@ export function splitForState<S extends StateWithPovs>(
   let total = 0;
   for (const pov of Object.keys(files) as PovKey[]) {
     const file = files[pov];
-    if (!file) { patch[pov] = file ?? null; supersededNodes[pov] = []; continue; }
+    if (!file) { Object.assign(patch, campPatch(pov, file ?? null)); supersededNodes[pov] = []; continue; }
     const split = splitSuperseded(file);
-    patch[pov] = split.file;
+    Object.assign(patch, campPatch(pov, split.file));
     supersededNodes[pov] = split.held;
     total += split.held.length;
   }

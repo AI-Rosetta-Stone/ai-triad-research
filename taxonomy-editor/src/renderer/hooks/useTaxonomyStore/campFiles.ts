@@ -50,7 +50,7 @@ export function campFiles(state: object, topic: TopicContext): Array<{ key: stri
 }
 
 /** A partial state patch `{ [key]: file }` for one camp, for the setters that take a keyed object (splitForState). Throws for a key the state has no field for. */
-export function campPatch(key: string, file: PovTaxonomyFile): Partial<CampFileState> {
+export function campPatch(key: string, file: PovTaxonomyFile | null): Partial<CampFileState> {
   if (!hasCampField(key)) throw missingField(key);
   return { [key]: file };
 }
