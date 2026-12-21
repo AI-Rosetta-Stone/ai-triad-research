@@ -179,6 +179,36 @@ describe('allowlistStore on the site-state module (t/2429)', () => {
     expect(await isAllowlisted('bob')).toBe(false);
   });
 
+  it('two overlapping changes in one process both land (at phase 0 and at phase 3): a lost REMOVAL would keep an access meant to be revoked', async () => {
+    configureAllowlistState(null);
+    writeFile([entry('alice'), entry('mallory')]);
+    await Promise.all([addEntry(entry('bob')), removeEntry('mallory'), addEntry(entry('carol'))]);
+    expect(fileUsers().sort()).toEqual(['alice', 'bob', 'carol']);
+    _resetAllowlistCache();
+    expect(await isAllowlisted('mallory')).toBe(false);
+
+    const port = new FakePort();
+    wire(port, 3);
+    writeFile([entry('alice'), entry('mallory')]);
+    port.put([entry('alice'), entry('mallory')]);
+    await Promise.all([addEntry(entry('bob')), removeEntry('mallory'), addEntry(entry('carol'))]);
+    expect(blobUsers(port).sort()).toEqual(['alice', 'bob', 'carol']);
+  });
+
+  it('a change that fails does not block the next one, and its caller sees the failure', async () => {
+    const port = new FakePort();
+    wire(port, 3);
+    writeFile([entry('alice')]);
+    port.put([entry('alice')]);
+    port.failWrite = true;
+    const failing = addEntry(entry('bob'));
+    const next = addEntry(entry('carol'));
+    await expect(failing).rejects.toThrow();
+    port.failWrite = false;
+    await expect(next).resolves.toBeUndefined();
+    expect(blobUsers(port)).toEqual(['alice', 'carol']);
+  });
+
   it('removing a user that is not listed writes nothing', async () => {
     const port = new FakePort();
     wire(port, 3);

@@ -127,7 +127,7 @@ export async function isAllowlisted(userId: string): Promise<boolean> {
 const WRITE_ATTEMPTS = 5;
 
 /** Read-modify-write against the version that was read: a refused conditional write (another replica wrote first) re-reads and retries; never forced. */
-async function mutate(change: (entries: AllowlistEntry[]) => AllowlistEntry[] | null): Promise<void> {
+async function mutateNow(change: (entries: AllowlistEntry[]) => AllowlistEntry[] | null): Promise<void> {
   for (let attempt = 1; ; attempt++) {
     const { entries, read } = await readFresh(true);
     const next = change(entries);
@@ -142,6 +142,17 @@ async function mutate(change: (entries: AllowlistEntry[]) => AllowlistEntry[] | 
     _cacheLoadedAt = Date.now();
     return;
   }
+}
+
+/**
+ * The changes of THIS process run one at a time (Second Opinion, #8078 condition 1): at phases 0 and 1 the write is unconditional, so two overlapping admin calls (each reads, then
+ * writes) could lose one change, and a lost REMOVAL keeps an access meant to be revoked. Another replica is still covered by the conditional write from phase 3.
+ */
+let _chain: Promise<void> = Promise.resolve();
+function mutate(change: (entries: AllowlistEntry[]) => AllowlistEntry[] | null): Promise<void> {
+  const run = _chain.then(() => mutateNow(change));
+  _chain = run.catch(() => undefined); // telemetry — silent by design: the caller of `run` gets the rejection; the chain only has to keep going for the next change
+  return run;
 }
 
 /** Upsert by `userId` (idempotent: a repeat add replaces the existing entry, not a duplicate). */
