@@ -8,14 +8,17 @@
 
 import type { Router } from '../httpKit.js';
 import type { ServerCtx } from './context.js';
-import { json, error, param } from '../httpKit.js';
+import { json, error, param, statusForError } from '../httpKit.js';
+import { topicReaders } from './topicReaders.js';
+import { readContainerMentionsFor } from '../storage/topicPackFileReaders.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import * as fileIO from '../storage/fileIO.js';
 
 const ROUTE = '/api/container-mentions/:containerId';
 
-export function registerMentionsRoutes(r: Router, _ctx: ServerCtx): void {
+export function registerMentionsRoutes(r: Router, ctx: ServerCtx): void {
   const { get } = r;
+  const { isDefault, scopeOf } = topicReaders(ctx);
 
   // GET /api/container-mentions/:containerId — the extracted entity mentions for one
   // container (chat/debate/sei/node). The id contains ':' (`sei:…` / `node:…`); param()
@@ -29,14 +32,15 @@ export function registerMentionsRoutes(r: Router, _ctx: ServerCtx): void {
   get('/api/container-mentions/:containerId', async (req, res) => {
     try {
       const containerId = param(req, 'containerId', ROUTE);
-      json(res, await fileIO.readContainerMentions(containerId));
+      const topic = await ctx.topic.forRequest(); // t/2170 B2 group 3a: the request topic, once
+      json(res, isDefault(topic) ? await fileIO.readContainerMentions(containerId) : await readContainerMentionsFor(await scopeOf(topic), containerId));
     } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error', component: 'server', level: 'error',
         message: 'Failed to read container mentions',
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
-      error(res, String(err), 500, err);
+      error(res, 'The container mentions could not be read', statusForError(err), err);
     }
   });
 }

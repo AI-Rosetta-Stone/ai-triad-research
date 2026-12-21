@@ -77,6 +77,8 @@ describe('conflicts, clusters, cruxes and policy-registry answer for the request
     expect(JSON.parse((await ask(energy, b, '/api/conflicts/clusters')).text)).toEqual({ from: 'energy' });
     expect(JSON.parse((await ask(energy, b, '/api/cruxes')).text)).toEqual({ from: 'energy-cruxes' });
     expect((await ask(energy, b, '/api/conflicts')).headers['etag']).toBe('"own-v"');
+    expect((await ask(energy, b, '/api/conflicts/clusters')).headers['etag']).toBe('"own-v"');
+    expect((await ask(energy, b, '/api/cruxes')).headers['etag']).toBe('"own-v"');
     expect(h.fileIOCalls).toEqual([]);
   });
 

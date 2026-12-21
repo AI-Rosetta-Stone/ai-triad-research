@@ -14,7 +14,7 @@ import type { ServerCtx } from './context.js';
 import { json, error, param, query, statusForError, codeForError, requireBaseVersion } from '../httpKit.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import * as fileIO from '../storage/fileIO.js';
-import { isDataAvailableFor } from '../storage/topicPackFileReaders.js';
+import { isDataAvailableFor, readLineageCategoriesFor, readLineageEnrichmentsFor } from '../storage/topicPackFileReaders.js';
 import { topicReaders } from './topicReaders.js';
 import { stripEdgeRationale, type EdgesData } from '../../../../lib/edges/stripEdgeRationale.js';
 import { mergeEdgesPreservingRationale, type EdgeMergeWarn } from '../../../../lib/edges/mergeEdgesPreservingRationale.js';
@@ -31,15 +31,29 @@ const onEdgeMergeWarn: EdgeMergeWarn = (e) =>
 
 export function registerEdgesRoutes(r: Router, ctx: ServerCtx): void {
   const { get, put } = r;
+  const { isDefault, scopeOf } = topicReaders(ctx);
 
   // ── Lineage categories ──
 
+  // t/2170 B2 group 3a: the request topic's lineage files; the default topic through fileIO as before, another topic through its own backend.
   get('/api/lineage-categories', async (_req, res) => {
-    json(res, await fileIO.readLineageCategories());
+    try {
+      const topic = await ctx.topic.forRequest();
+      json(res, isDefault(topic) ? await fileIO.readLineageCategories() : await readLineageCategoriesFor(await scopeOf(topic)));
+    } catch (err) {
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'server', level: 'error', message: 'Failed to read lineage categories', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+      error(res, 'The lineage categories could not be read', statusForError(err), err);
+    }
   });
 
   get('/api/lineage-info', async (_req, res) => {
-    json(res, await fileIO.readLineageEnrichments());
+    try {
+      const topic = await ctx.topic.forRequest();
+      json(res, isDefault(topic) ? await fileIO.readLineageEnrichments() : await readLineageEnrichmentsFor(await scopeOf(topic)));
+    } catch (err) {
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'server', level: 'error', message: 'Failed to read lineage info', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+      error(res, 'The lineage info could not be read', statusForError(err), err);
+    }
   });
 
   // ── Edges ──
@@ -229,7 +243,6 @@ export function registerEdgesRoutes(r: Router, ctx: ServerCtx): void {
   get('/api/data/available', async (_req, res) => {
     try {
       const topic = await ctx.topic.forRequest();
-      const { isDefault, scopeOf } = topicReaders(ctx);
       json(res, isDefault(topic) ? await fileIO.isDataAvailable() : await isDataAvailableFor(await scopeOf(topic)));
     } catch (err) {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'server', level: 'error', message: 'Failed to check data availability', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
