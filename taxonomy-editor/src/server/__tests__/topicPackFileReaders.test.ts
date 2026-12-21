@@ -14,7 +14,7 @@ import { clearDuplicateOfMemoForTests } from '../storage/sourceDuplicateOf.js';
 import type { TopicReadScope } from '../storage/topicPackReaders.js';
 import {
   readConflictsWithVersionFor, readConflictClustersWithVersionFor, readAggregatedCruxesWithVersionFor, readLineageCategoriesFor,
-  readPolicyRegistryFor, readLineageEnrichmentsFor, isDataAvailableFor, PACK_FIXED_PATHS, loadSyntheticCorpusFor, loadDictionaryFor, readPackFileFor, resolveSourceDocumentFor, readSourceEvidenceIndexFor, readContainerMentionsFor, readOrganizationsFor, readOrganizationEdgesFor, readEntitiesFor,
+  readPolicyRegistryFor, readLineageEnrichmentsFor, isDataAvailableFor, PACK_FIXED_PATHS, loadSyntheticCorpusFor, loadDictionaryFor, readPackFileFor, resolveSourceDocumentFor, readSourceDocumentPdfFor, readSourceEvidenceIndexFor, readContainerMentionsFor, readOrganizationsFor, readOrganizationEdgesFor, readEntitiesFor,
 } from '../storage/topicPackFileReaders.js';
 
 const M = BUILTIN_AI_MANIFEST as TopicManifest;
@@ -299,5 +299,33 @@ describe('resolveSourceDocumentFor (t/2172 PR4b-3b)', () => {
     expect(await resolveSourceDocumentFor(enoent, 'd1')).toEqual({ available: false, type: null });
     const eio: TopicReadScope = { backend: { readFile: vi.fn(async () => null), listDirectory: vi.fn(async () => { throw Object.assign(new Error('x'), { code: 'EIO' }); }) }, ctx: a };
     await expect(resolveSourceDocumentFor(eio, 'd1')).rejects.toMatchObject({ code: 'pack_file_unreadable' });
+  });
+});
+
+describe('readSourceDocumentPdfFor (t/2170 B2 3c)', () => {
+  const S = `${A}/sources`;
+  const bin = (be: ReturnType<typeof backendOf>, bytes: Record<string, Buffer>) => Object.assign(be, { readBinaryFile: vi.fn(async (p: string, opts?: { ref?: string }) => { be.reads.push({ p, opts }); return bytes[p] ?? null; }) });
+  it('reads the raw PDF through the topic backend, pinned to the base ref, under its own sources folder', async () => {
+    const pdf = Buffer.from('%PDF-alpha');
+    const be = bin(backendOf({ [`${S}/d2/raw/Y.PDF`]: 'x', [`${S}/d1/raw/notes.txt`]: 'x' }), { [`${S}/d2/raw/Y.PDF`]: pdf });
+    expect(await readSourceDocumentPdfFor({ backend: be, ctx: a }, 'd2')).toEqual(pdf);
+    expect(be.readBinaryFile).toHaveBeenCalledWith(`${S}/d2/raw/Y.PDF`, { ref: BASE_BRANCH_REF });
+    expect(await readSourceDocumentPdfFor({ backend: be, ctx: a }, 'd1')).toBeNull(); // no PDF in raw
+    expect(await readSourceDocumentPdfFor({ backend: be, ctx: a }, 'nope')).toBeNull();
+    expect(be.reads.every((r) => r.p.startsWith(`${S}/`) && r.opts?.ref === BASE_BRANCH_REF)).toBe(true);
+  });
+  it('a copy serves the canonical document PDF (one hop); another topic with the same id does not use that mark', async () => {
+    const pdf = Buffer.from('%PDF-canon');
+    const be = bin(backendOf({ [`${S}/copy/metadata.json`]: JSON.stringify({ duplicate_of: 'canon' }), [`${S}/canon/metadata.json`]: '{}', [`${S}/canon/raw/c.pdf`]: 'x' }), { [`${S}/canon/raw/c.pdf`]: pdf });
+    expect(await readSourceDocumentPdfFor({ backend: be, ctx: a }, 'copy')).toEqual(pdf);
+    const other = bin(backendOf({ [`${B}/sources/copy/metadata.json`]: '{}' }), {});
+    expect(await readSourceDocumentPdfFor({ backend: other, ctx: b }, 'copy')).toBeNull();
+  });
+  it('an unsafe id is a 400; a raw folder that cannot be listed or a backend without binary reads is pack_file_unreadable', async () => {
+    const s: TopicReadScope = { backend: bin(backendOf({}), {}), ctx: a };
+    for (const id of ['../x', 'a/b', '..', '.', '']) await expect(readSourceDocumentPdfFor(s, id), id).rejects.toMatchObject({ statusCode: 400 });
+    const eio: TopicReadScope = { backend: { readFile: vi.fn(async () => null), listDirectory: vi.fn(async () => { throw Object.assign(new Error('x'), { code: 'EIO' }); }) }, ctx: a };
+    await expect(readSourceDocumentPdfFor(eio, 'd1')).rejects.toMatchObject({ code: 'pack_file_unreadable' });
+    await expect(readSourceDocumentPdfFor({ backend: backendOf({ [`${S}/d2/raw/Y.pdf`]: 'x' }), ctx: a }, 'd2')).rejects.toMatchObject({ code: 'pack_file_unreadable' });
   });
 });

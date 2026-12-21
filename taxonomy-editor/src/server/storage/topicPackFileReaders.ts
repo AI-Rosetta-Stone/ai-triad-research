@@ -232,12 +232,30 @@ export interface TopicSourceDocument { available: boolean; type: 'markdown' | 'p
 
 const SAFE_DOC_ID = /^[A-Za-z0-9._-]+$/;
 
-/** `resolveSourceDocument` for a topic: the document folder under the pack's `sources/`. A copy (a `duplicate_of` mark in its metadata) resolves ONE hop to the canonical document; the markdown snapshot
- *  (mojibake repaired, as fileIO does) wins over a raw PDF; neither is `{available:false}`. The metadata memo is namespaced per topic. An unsafe id is a 400. The PDF `path` is the route's URL, as in fileIO. */
-export async function resolveSourceDocumentFor(scope: TopicReadScope, docId: string, opts: { fileUrl?: (id: string) => string } = {}): Promise<TopicSourceDocument> {
+/** An unsafe document id is a 400 (the same check for the document and its PDF). */
+function assertSafeDocId(docId: string): void {
   if (!SAFE_DOC_ID.test(docId) || docId === '.' || docId === '..') {
     throw Object.assign(new ActionableError({ goal: 'Validate input parameter', problem: 'Invalid document id: letters, digits, dots, hyphens and underscores only', location: 'server/storage/topicPackFileReaders.ts', nextSteps: ['Check the document id'] }), { statusCode: 400 });
   }
+}
+
+/** `fileIO.readSourceDocumentPdf` for a topic (t/2170 B2 3c): the raw PDF bytes of `<sources>/<id>/raw/*.pdf` through the topic's backend, pinned to the base ref. A copy (a `duplicate_of`
+ *  mark) serves its canonical document's PDF, one hop, as the default reader does. Null when the document has no PDF; an unsafe id is a 400; a backend that cannot read binary is `pack_file_unreadable`. */
+export async function readSourceDocumentPdfFor(scope: TopicReadScope, docId: string): Promise<Buffer | null> {
+  assertSafeDocId(docId);
+  const sources = pathOf(scope, 'sourcesFolder');
+  const id = (await followDuplicateOf(docId, (d) => scope.backend.readFile(`${sources}/${d}/metadata.json`, { ref: BASE_BRANCH_REF }), scope.ctx.id)) ?? docId;
+  const rawDir = `${sources}/${id}/raw`;
+  const pdf = (await listFolder(scope, 'source folder', rawDir, { ref: BASE_BRANCH_REF })).find((e) => e.toLowerCase().endsWith('.pdf'));
+  if (pdf === undefined) return null;
+  if (!scope.backend.readBinaryFile) throw unreadable(scope, 'source document PDF');
+  return scope.backend.readBinaryFile(`${rawDir}/${pdf}`, { ref: BASE_BRANCH_REF });
+}
+
+/** `resolveSourceDocument` for a topic: the document folder under the pack's `sources/`. A copy (a `duplicate_of` mark in its metadata) resolves ONE hop to the canonical document; the markdown snapshot
+ *  (mojibake repaired, as fileIO does) wins over a raw PDF; neither is `{available:false}`. The metadata memo is namespaced per topic. An unsafe id is a 400. The PDF `path` is the route's URL, as in fileIO. */
+export async function resolveSourceDocumentFor(scope: TopicReadScope, docId: string, opts: { fileUrl?: (id: string) => string } = {}): Promise<TopicSourceDocument> {
+  assertSafeDocId(docId);
   const sources = pathOf(scope, 'sourcesFolder');
   const canonicalId = await followDuplicateOf(docId, (id) => scope.backend.readFile(`${sources}/${id}/metadata.json`, { ref: BASE_BRANCH_REF }), scope.ctx.id);
   if (canonicalId !== null) return { ...(await resolveSourceDocumentFor(scope, canonicalId, opts)), duplicateOf: { requestedId: docId, canonicalId } };

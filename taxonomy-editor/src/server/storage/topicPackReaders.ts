@@ -17,7 +17,7 @@ import type { StorageBackend } from './storageBackend.js';
 import { BASE_BRANCH_REF } from './baseBranchRef.js';
 
 export interface TopicReadScope {
-  readonly backend: Pick<StorageBackend, 'readFile'> & Partial<Pick<StorageBackend, 'readFileWithVersion' | 'fileExists' | 'listDirectory' | 'readFileStrict'>>;
+  readonly backend: Pick<StorageBackend, 'readFile'> & Partial<Pick<StorageBackend, 'readFileWithVersion' | 'fileExists' | 'listDirectory' | 'readFileStrict' | 'readBinaryFile'>>;
   readonly ctx: TopicContext;
 }
 
