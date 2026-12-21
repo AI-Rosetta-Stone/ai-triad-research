@@ -17,7 +17,7 @@
  *
  *   POST /api/debates/:id/lead-image/pick           (t/2380) the OWNER asks for the pick and WAITS for it, so a hosted user sees the image without a reload. The hosted
  *                                                    trigger's own guards, limits and write (`ctx.leadImage.pickNow`); idempotent: a debate that already carries a record answers
- *                                                    that stored state. Answers `{ lead_image?, lead_image_attempt }`, or null when no pick is due yet. Anonymous 401.
+ *                                                    that stored state. Answers `{ lead_image?, lead_image_attempt? }` (a stored record may hold the image alone), or null when no pick is due yet or the same pick is already running. Anonymous 401.
  *
  * Every failure (no debate, no share, no image, a bad record, a damaged copy) is the SAME fixed 404: a caller learns nothing about which.
  * The cause goes to the flight recorder at warn, as an error code and never the bytes or a path.
@@ -105,9 +105,8 @@ export function withPublicLeadImage<T>(item: T, debateId: string): T {
 function answerPick(res: ServerResponse, outcome: Awaited<ReturnType<ServerCtx['leadImage']['pickNow']>>): void {
   switch (outcome.kind) {
     case 'answer': json(res, outcome.answer); return;
-    case 'not_due': json(res, null); return;
+    case 'not_due': case 'busy': json(res, null); return; // nothing due, or the same pick is already running (the second caller is a no-op, as on the desktop; Debate Engine p/245#108)
     case 'not_found': case 'unavailable': error(res, 'Not found', 404); return;
-    case 'busy': error(res, 'A pick for this debate is already running', 409); return;
     case 'limited': error(res, 'Too many lead image picks right now; try again later', 429); return;
     default: error(res, 'The lead image could not be picked', 500);
   }

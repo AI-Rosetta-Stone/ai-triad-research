@@ -57,6 +57,11 @@ describe('pickNow (t/2380)', () => {
     }
   });
 
+  it('a stored record that holds the image alone is answered as it is, with no invented attempt', async () => {
+    const r = rig(); r.stored.value = dueDebate({ lead_image: IMAGE });
+    expect(await createLeadImageTrigger(r.deps).pickNow('d1')).toEqual({ kind: 'answer', answer: { lead_image: IMAGE } });
+  });
+
   it('the answer carries only the two server-owned fields, never the rest of the stored debate', async () => {
     const r = rig(); r.stored.value = dueDebate({ lead_image_attempt: ATTEMPT, secretNote: 'x', transcript: [SYNTH] });
     const out = await createLeadImageTrigger(r.deps).pickNow('d1');
@@ -133,14 +138,15 @@ describe('POST /api/debates/:id/lead-image/pick (t/2380)', () => {
     const out = await call(async () => ({ kind: 'answer', answer: { lead_image: IMAGE, lead_image_attempt: ATTEMPT } }));
     expect(out.status).toBe(200); expect(out.body).toEqual({ lead_image: IMAGE, lead_image_attempt: ATTEMPT });
   });
-  it('answers null (200) when no pick is due yet', async () => {
-    const out = await call(async () => ({ kind: 'not_due' }));
-    expect(out.status).toBe(200); expect(out.body).toBeNull();
+  it('answers null (200) when no pick is due yet, and when the same pick is already running (the second caller is a no-op)', async () => {
+    for (const kind of ['not_due', 'busy']) {
+      const out = await call(async () => ({ kind }));
+      expect(out.status).toBe(200); expect(out.body).toBeNull();
+    }
   });
   it('maps each refusal to its status without asking the trigger when anonymous', async () => {
     expect((await call(async () => ({ kind: 'not_found' }))).status).toBe(404);
     expect((await call(async () => ({ kind: 'unavailable' }))).status).toBe(404);
-    expect((await call(async () => ({ kind: 'busy' }))).status).toBe(409);
     expect((await call(async () => ({ kind: 'limited' }))).status).toBe(429);
     expect((await call(async () => ({ kind: 'failed' }))).status).toBe(500);
     const asked = vi.fn(async () => ({ kind: 'answer', answer: { lead_image_attempt: ATTEMPT } }));
