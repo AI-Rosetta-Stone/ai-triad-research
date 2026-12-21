@@ -27,6 +27,8 @@ import { registerTaxonomyRoutes, __resetTaxonomyGetCacheForTest } from '../route
 import { loadPublishedTaxonomyIds } from '../community/publishedTaxonomyIds.js';
 import type { ServerCtx } from '../routes/context.js';
 import { log } from '../logger.js';
+import { setDefaultTopicCampPrefixes, clearDefaultTopicCampPrefixesForTests } from '../storage/defaultTopicCamps.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 
 class MemoryBackend implements StorageBackend {
   readonly backendName = 'memory';
@@ -69,6 +71,7 @@ const f = (name: string) => `${taxDir}/${name}`;
 const nodes = (...ids: string[]) => JSON.stringify({ nodes: ids.map((id) => ({ id, label: id })) });
 
 beforeAll(() => {
+  setDefaultTopicCampPrefixes(BUILTIN_AI_CONTEXT.camps.map((c) => c.prefix)); // what server.ts does at startup (t/1969 S5 (i))
   dataRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'camp-baselines-'));
   process.env.AI_TRIAD_DATA_ROOT = dataRoot;
 });
@@ -161,8 +164,7 @@ describe('t/1954: the synthetic corpus keys on the SHORT camp keys acc, saf and 
     mem.files.set(f(`synthetic/corpus_${key}.json`), corpus(key));
     expect(await fileIO.loadSyntheticCorpus(key)).toEqual({ pov: key, nodes: [] });
   });
-  it('t/1969 S5 (i): the keys come from the default topic context camps, and a prefix that belongs only to ANOTHER topic is refused without a read', async () => {
-    const { BUILTIN_AI_CONTEXT } = await import('../../../../lib/topic/builtinContext.js');
+  it('t/1969 S5 (i): the keys are the ones handed over at startup (the default topic camps); a prefix of ANOTHER topic is refused without a read', async () => {
     for (const c of BUILTIN_AI_CONTEXT.camps) {
       mem.files.set(f(`synthetic/corpus_${c.prefix}.json`), corpus(c.prefix));
       expect(await fileIO.loadSyntheticCorpus(c.prefix)).toEqual({ pov: c.prefix, nodes: [] });
@@ -171,6 +173,18 @@ describe('t/1954: the synthetic corpus keys on the SHORT camp keys acc, saf and 
     mem.reads.length = 0;
     expect(await fileIO.loadSyntheticCorpus('wst')).toBeNull();
     expect(mem.reads).toEqual([]);
+    setDefaultTopicCampPrefixes(['wst']); // the startup value is what decides, not a literal in fileIO
+    try {
+      expect(await fileIO.loadSyntheticCorpus('wst')).toEqual({ pov: 'wst', nodes: [] });
+      expect(await fileIO.loadSyntheticCorpus('acc')).toBeNull();
+    } finally { setDefaultTopicCampPrefixes(BUILTIN_AI_CONTEXT.camps.map((c) => c.prefix)); }
+  });
+  it('t/1969 S5 (i): before startup sets the prefixes, a synthetic read fails loudly instead of answering empty', async () => {
+    clearDefaultTopicCampPrefixesForTests();
+    try {
+      await expect(fileIO.loadSyntheticCorpus('acc')).rejects.toMatchObject({ problem: expect.stringMatching(/never set/) });
+      await expect(fileIO.loadSyntheticEmbeddings()).rejects.toMatchObject({ problem: expect.stringMatching(/never set/) });
+    } finally { setDefaultTopicCampPrefixes(BUILTIN_AI_CONTEXT.camps.map((c) => c.prefix)); }
   });
   it.each(['accelerationist', 'safetyist', 'skeptic', 'cc', 'situations', 'ACC', '', '../acc'])('loadSyntheticCorpus(%j) is null and reads nothing', async (key) => {
     mem.files.set(f('synthetic/corpus_accelerationist.json'), corpus('x'));
