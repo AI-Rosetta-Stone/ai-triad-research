@@ -1,0 +1,17 @@
+{
+  "id": "b809be2b7c58",
+  "file": "lib/entities/types.ts",
+  "function": "parseEntityRefIn",
+  "qname": "parseEntityRefIn",
+  "startLine": 45,
+  "endLine": 55,
+  "cc": 10,
+  "targetCc": 10,
+  "characterizationTest": {
+    "path": "lib/entities/types.test.ts",
+    "note": "Pins built-in parser parity and non-AI camp recognition/refusal."
+  },
+  "ticket": "t/2658",
+  "fileBaseline": [],
+  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run --root .. lib/entities/types.test.ts lib/entities/scanRefs.test.ts"
+}

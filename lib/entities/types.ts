@@ -14,6 +14,7 @@ import type { PovNode, SituationNode } from '../debate/taxonomyTypes.js';
 import type { Organization } from '../organizations/types.js';
 import type { ColloquialTerm } from '../dictionary/types.js';
 import type { PolicyAction } from '../policy/types.js';
+import { BUILTIN_AI_CONTEXT, type TopicContext } from '../topic/browser.js';
 
 /** The kinds of linkable target an EntityRef can point at. */
 export type EntityRefKind = 'node' | 'situation' | 'policy' | 'entity' | 'organization' | 'term';
@@ -32,24 +33,30 @@ export type EntityRef =
   | { kind: 'organization'; id: string }  // org-* — existing Organization record (organizations.json)
   | { kind: 'term'; id: string };         // vocabulary; wire form `term:<slug>`
 
-/** POV / BDI-category node id: {acc|saf|skp}-{beliefs|desires|intentions}-NNN. */
-const NODE_ID_RE = /^(?:acc|saf|skp)-(?:beliefs|desires|intentions)-\d+$/;
+/** POV-shaped node id; its prefix is checked against the context. Digits retain the parser's any-length form. */
+const NODE_ID_SHAPE_RE = /^([a-z]+)-(beliefs|desires|intentions)-\d+$/;
 
 /**
- * Map a raw id/token to a typed {@link EntityRef} by its prefix/shape. Returns `null`
+ * Map a raw id/token to a typed {@link EntityRef} by its prefix/shape and the topic's camps. Returns `null`
  * for any unrecognized or ambiguous token — the reference is left unlinked, never
  * guessed (refusal discipline, t/1767 §2). Prefixes are mutually exclusive, so match
  * order is not significant; the node pattern is checked last as the only regex form.
  */
-export function parseEntityRef(raw: string): EntityRef | null {
+export function parseEntityRefIn(ctx: TopicContext, raw: string): EntityRef | null {
   if (!raw) return null;
   if (raw.startsWith('term:')) return { kind: 'term', id: raw };
   if (raw.startsWith('sit-') || raw.startsWith('cc-')) return { kind: 'situation', id: raw };
   if (raw.startsWith('pol-')) return { kind: 'policy', id: raw };
   if (raw.startsWith('org-')) return { kind: 'organization', id: raw };
   if (raw.startsWith('ent-')) return { kind: 'entity', id: raw };
-  if (NODE_ID_RE.test(raw)) return { kind: 'node', id: raw };
+  const node = NODE_ID_SHAPE_RE.exec(raw);
+  if (node && ctx.campByPrefix(node[1])) return { kind: 'node', id: raw };
   return null;
+}
+
+/** @deprecated [topic-wrapper] Reads the built-in AI context; use parseEntityRefIn(ctx, raw). */
+export function parseEntityRef(raw: string): EntityRef | null {
+  return parseEntityRefIn(BUILTIN_AI_CONTEXT, raw);
 }
 
 /** Type guard for a valid {@link EntityRefKind} string. */

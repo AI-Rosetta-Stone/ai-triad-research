@@ -9,7 +9,7 @@ import { BUILTIN_AI_CONTEXT, BUILTIN_PACK_ROOT, createTopicContext, BUILTIN_AI_M
 import * as full from './index.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const IMPORT = /(?:^|\n)\s*(?:import|export)\b[^'";]*?\bfrom\s*['"]([^'"]+)['"]|(?:^|\n)\s*import\s*['"]([^'"]+)['"]/g;
+const IMPORT = /(?:^|\n)\s*(?:import|export)\b(?!\s+type\b)[^'";]*?\bfrom\s*['"]([^'"]+)['"]|(?:^|\n)\s*import\s*['"]([^'"]+)['"]/g;
 
 function importsOf(file: string): string[] {
   const src = fs.readFileSync(file, 'utf-8').replace(/\/\*[^]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
@@ -37,6 +37,10 @@ describe('lib/topic/browser.ts is browser-safe and the debate leaf stays a leaf'
     const { external } = reach(path.join(HERE, 'browser.ts'));
     expect(external.filter((e) => e.spec.startsWith('node:') || e.spec === 'fs' || e.spec === 'path' || e.spec === 'crypto')).toEqual([]);
     expect([...new Set(external.map((e) => e.spec))].sort()).toEqual(['zod']);
+  });
+  it('entity references stay browser-safe through their built-in topic wrappers', () => {
+    const external = ['types.ts', 'scanRefs.ts'].flatMap((file) => reach(path.join(HERE, '..', 'entities', file)).external);
+    expect(external.filter((e) => e.spec.startsWith('node:') || e.spec === 'fs' || e.spec === 'path' || e.spec === 'crypto')).toEqual([]);
   });
   it('the full index does reach node modules (so the check above is not vacuous)', () => {
     const { external } = reach(path.join(HERE, 'index.ts'));

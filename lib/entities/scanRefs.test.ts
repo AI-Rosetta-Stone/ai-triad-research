@@ -1,5 +1,22 @@
 import { describe, it, expect } from 'vitest';
-import { scanRefs } from './scanRefs.js';
+import { scanRefs, scanRefsIn } from './scanRefs.js';
+import { BUILTIN_AI_CONTEXT, BUILTIN_AI_MANIFEST, createTopicContext, parseTopicManifest } from '../topic/browser.js';
+import type { TopicContext } from '../topic/browser.js';
+
+function nonAiContext(): TopicContext {
+  const prefixes = ['bld', 'stw', 'wit'] as const;
+  if (BUILTIN_AI_MANIFEST.camps.length !== prefixes.length) throw new Error('unexpected built-in camp count');
+  const manifest = parseTopicManifest({
+    ...BUILTIN_AI_MANIFEST,
+    topic: { ...BUILTIN_AI_MANIFEST.topic, id: 'tidal-energy' },
+    camps: BUILTIN_AI_MANIFEST.camps.map((camp, index) => {
+      const prefix = prefixes[index];
+      if (!prefix) throw new Error('missing fixture camp prefix');
+      return { ...camp, key: 'fixture_camp_' + index, prefix };
+    }),
+  }, 'entity-ref-fixture');
+  return createTopicContext(manifest, { packRoot: '<fixture>' });
+}
 
 const kinds = (t: string) => scanRefs(t).map(s => s.ref.kind);
 const raws = (t: string) => scanRefs(t).map(s => s.raw);
@@ -21,6 +38,30 @@ describe('scanRefs — kind detection', () => {
 
   it('accepts term slugs with interior hyphens', () => {
     expect(raws('topic term:labor-policy-2026 x')).toEqual(['term:labor-policy-2026']);
+  });
+
+  it('preserves the built-in candidate set and token boundaries', () => {
+    const text = 'acc-beliefs-001 sit-001 pol-006 ent-123 org-openai term:research xyz-beliefs-001 xyz-foo-001 acc-beliefs xacc-beliefs-001z';
+    expect(raws(text)).toEqual(['acc-beliefs-001', 'sit-001', 'pol-006', 'ent-123', 'org-openai', 'term:research']);
+  });
+
+  it('preserves reserved-prefix IDs containing BDI category words as full spans', () => {
+    const text = 'org-beliefs-2024-foundation pol-beliefs-001-extra ent-desires-7-b';
+    const expected = [
+      { ref: { kind: 'organization', id: 'org-beliefs-2024-foundation' }, start: 0, end: 27, raw: 'org-beliefs-2024-foundation' },
+      { ref: { kind: 'policy', id: 'pol-beliefs-001-extra' }, start: 28, end: 49, raw: 'pol-beliefs-001-extra' },
+      { ref: { kind: 'entity', id: 'ent-desires-7-b' }, start: 50, end: 65, raw: 'ent-desires-7-b' },
+    ];
+    expect(scanRefsIn(BUILTIN_AI_CONTEXT, text)).toEqual(expected);
+    expect(scanRefs(text)).toEqual(expected);
+  });
+
+  it('uses the supplied topic camps and preserves reserved references', () => {
+    const ctx = nonAiContext();
+    const text = 'bld-beliefs-12345 acc-beliefs-001 sit-001 cc-042 pol-001 ent-123 org-openai term:topic xyz-beliefs-001 xbld-desires-001z';
+    expect(scanRefsIn(ctx, text).map((span) => span.raw)).toEqual([
+      'bld-beliefs-12345', 'sit-001', 'cc-042', 'pol-001', 'ent-123', 'org-openai', 'term:topic',
+    ]);
   });
 });
 
