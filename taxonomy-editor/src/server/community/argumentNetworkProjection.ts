@@ -172,6 +172,27 @@ function plainJson(v: unknown, depth: number): unknown {
   return undefined;
 }
 
+/** t/2653 (TL p/77#461, the t/2615 pattern): the public `unresolved_question_disagreement_ids`, the link from each Open question to its dispute, as a parallel array of
+ *  short plain ids and nothing else. An id is the `id` of an `areas_of_disagreement` item, which is already public in the same synthesis ('d1', 'd2', ...). Each entry is a string
+ *  of at most 40 characters from [A-Za-z0-9._:-] that equals the id of an item in the SAME published `areas_of_disagreement` (kept as it is, the position is the link) or '' (no link);
+ *  anything else becomes '' so the array stays parallel to `unresolved_questions`. At most 200 entries are kept, and never more than there are questions. The key is omitted when the value is not an array or no entry links to a dispute.
+ *  Exported: a re-projection of the published debates (t/2653) calls this same function. */
+export const QUESTION_DISPUTE_IDS_MAX = 200;
+export const QUESTION_DISPUTE_ID_PATTERN = /^[A-Za-z0-9._:-]{1,40}$/;
+export function projectQuestionDisputeIds(value: unknown, published: ReadonlySet<string>, questionCount: number): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const out = value.slice(0, Math.min(QUESTION_DISPUTE_IDS_MAX, questionCount))
+    .map(id => (typeof id === 'string' && QUESTION_DISPUTE_ID_PATTERN.test(id) && published.has(id) ? id : ''));
+  return out.some(id => id !== '') ? out : undefined;
+}
+
+/** The ids of the items of a PUBLISHED `areas_of_disagreement` (the projected list, so only what is public): the only ids a question link may name (Security t/2653#3 cond. 2). */
+function publishedDisputeIds(areas: unknown): Set<string> {
+  const ids = new Set<string>();
+  if (Array.isArray(areas)) for (const a of areas) if (a && typeof a === 'object' && typeof (a as Record<string, unknown>).id === 'string') ids.add((a as Record<string, string>).id);
+  return ids;
+}
+
 /** Structural projection of `metadata.synthesis` (t/940, Security ruling t/939#3): only the fixed key set, as
  *  plain JSON, deny-listed keys removed at any depth, and the whole object omitted if it exceeds the size cap.
  *  The synthesis restates material already public in the item (its `content` can be this object as JSON). If its
@@ -181,10 +202,15 @@ export function projectSynthesis(value: unknown): Record<string, unknown> | unde
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (k === 'unresolved_question_disagreement_ids') continue; // t/2653: built below from what is published, never a pass-through
     if (!COMMUNITY_SYNTHESIS_KEYS.has(k)) continue;
     const c = plainJson(v, 1);
     if (c !== undefined) out[k] = c;
   }
+  const rec = value as Record<string, unknown>;
+  const questionCount = Array.isArray(rec.unresolved_questions) ? rec.unresolved_questions.length : 0;
+  const links = projectQuestionDisputeIds(rec.unresolved_question_disagreement_ids, publishedDisputeIds(out.areas_of_disagreement), questionCount); // t/2653
+  if (links !== undefined) out.unresolved_question_disagreement_ids = links;
   if (Buffer.byteLength(JSON.stringify(out), 'utf8') > SYNTHESIS_MAX_BYTES) return undefined;
   return out;
 }
