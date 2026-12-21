@@ -53,46 +53,46 @@ describe('allowlistStore (t/3497)', () => {
 
   // ─── Read success ─────────────────────────────────────────────────────────
 
-  it('reads entries from an existing well-formed file', () => {
+  it('reads entries from an existing well-formed file', async () => {
     fs.mkdirSync(path.dirname(allowlistFile()), { recursive: true });
     fs.writeFileSync(allowlistFile(), JSON.stringify({ version: 1, entries: [entry('alice')] }));
-    expect(getEntries()).toEqual([entry('alice')]);
-    expect(isAllowlisted('alice')).toBe(true);
-    expect(isAllowlisted('bob')).toBe(false);
+    expect(await getEntries()).toEqual([entry('alice')]);
+    expect(await isAllowlisted('alice')).toBe(true);
+    expect(await isAllowlisted('bob')).toBe(false);
   });
 
-  it('isAllowlisted keys on userId only — a matching email with a different userId is NOT allowlisted (SO cond 4)', () => {
+  it('isAllowlisted keys on userId only — a matching email with a different userId is NOT allowlisted (SO cond 4)', async () => {
     fs.mkdirSync(path.dirname(allowlistFile()), { recursive: true });
     fs.writeFileSync(allowlistFile(), JSON.stringify({ version: 1, entries: [entry('alice', { email: 'shared@example.com' })] }));
-    expect(isAllowlisted('shared@example.com')).toBe(false);
-    expect(isAllowlisted('alice')).toBe(true);
+    expect(await isAllowlisted('shared@example.com')).toBe(false);
+    expect(await isAllowlisted('alice')).toBe(true);
   });
 
   // ─── Fail-CLOSED read failures (SO cond 1) ────────────────────────────────
 
-  it('missing file → fail-CLOSED to [] + WARN (ticket explicitly requires WARN even on missing)', () => {
-    expect(getEntries()).toEqual([]);
-    expect(isAllowlisted('anyone')).toBe(false);
+  it('missing file → fail-CLOSED to [] + WARN (ticket explicitly requires WARN even on missing)', async () => {
+    expect(await getEntries()).toEqual([]);
+    expect(await isAllowlisted('anyone')).toBe(false);
     expect(serverWarn).toHaveBeenCalledWith(
       expect.objectContaining({ cause: 'admin-allowlist-unreadable' }),
       expect.any(String),
     );
   });
 
-  it('corrupt JSON → fail-CLOSED to [] + WARN', () => {
+  it('corrupt JSON → fail-CLOSED to [] + WARN', async () => {
     fs.mkdirSync(path.dirname(allowlistFile()), { recursive: true });
     fs.writeFileSync(allowlistFile(), '{not valid json');
-    expect(getEntries()).toEqual([]);
+    expect(await getEntries()).toEqual([]);
     expect(serverWarn).toHaveBeenCalledWith(
       expect.objectContaining({ cause: 'admin-allowlist-unreadable' }),
       expect.any(String),
     );
   });
 
-  it('non-array entries field → fail-CLOSED to [] + WARN', () => {
+  it('non-array entries field → fail-CLOSED to [] + WARN', async () => {
     fs.mkdirSync(path.dirname(allowlistFile()), { recursive: true });
     fs.writeFileSync(allowlistFile(), JSON.stringify({ version: 1, entries: 'not-an-array' }));
-    expect(getEntries()).toEqual([]);
+    expect(await getEntries()).toEqual([]);
     expect(serverWarn).toHaveBeenCalled();
   });
 
@@ -101,7 +101,7 @@ describe('allowlistStore (t/3497)', () => {
   it('addEntry twice with the same userId upserts (no duplicate)', async () => {
     await addEntry(entry('alice', { email: 'old@example.com' }));
     await addEntry(entry('alice', { email: 'new@example.com' }));
-    expect(getEntries()).toEqual([entry('alice', { email: 'new@example.com' })]);
+    expect(await getEntries()).toEqual([entry('alice', { email: 'new@example.com' })]);
   });
 
   it('removeEntry on an absent userId is a no-op (idempotent, no write)', async () => {
@@ -109,24 +109,24 @@ describe('allowlistStore (t/3497)', () => {
     const before = fs.readFileSync(allowlistFile(), 'utf-8');
     await removeEntry('does-not-exist');
     expect(fs.readFileSync(allowlistFile(), 'utf-8')).toBe(before);
-    expect(getEntries()).toEqual([entry('alice')]);
+    expect(await getEntries()).toEqual([entry('alice')]);
   });
 
   it('removeEntry removes exactly the matching entry, leaving others intact', async () => {
     await addEntry(entry('alice'));
     await addEntry(entry('bob'));
     await removeEntry('alice');
-    expect(getEntries()).toEqual([entry('bob')]);
-    expect(isAllowlisted('alice')).toBe(false);
-    expect(isAllowlisted('bob')).toBe(true);
+    expect(await getEntries()).toEqual([entry('bob')]);
+    expect(await isAllowlisted('alice')).toBe(false);
+    expect(await isAllowlisted('bob')).toBe(true);
   });
 
   // ─── Cache invalidation on write ───────────────────────────────────────────
 
-  it('a write is immediately visible to getEntries()/isAllowlisted() — no restart needed', async () => {
-    expect(isAllowlisted('alice')).toBe(false); // populates the [] cache
+  it('a write is immediately visible to await getEntries()/await isAllowlisted() — no restart needed', async () => {
+    expect(await isAllowlisted('alice')).toBe(false); // populates the [] cache
     await addEntry(entry('alice'));
-    expect(isAllowlisted('alice')).toBe(true); // cache invalidated by the write, not stale
+    expect(await isAllowlisted('alice')).toBe(true); // cache invalidated by the write, not stale
   });
 
   it('persists to disk atomically (no stray .tmp file left behind)', async () => {
@@ -147,18 +147,18 @@ describe('allowlistStore (t/3497)', () => {
     vi.useFakeTimers();
     try {
       await addEntry(entry('alice'));
-      expect(isAllowlisted('alice')).toBe(true);
+      expect(await isAllowlisted('alice')).toBe(true);
       // "Replica B" revokes alice by rewriting the shared file directly.
       fs.writeFileSync(allowlistFile(), JSON.stringify({ version: 1, entries: [] }));
-      expect(isAllowlisted('alice')).toBe(true);            // still cached: within the TTL
+      expect(await isAllowlisted('alice')).toBe(true);            // still cached: within the TTL
       vi.advanceTimersByTime(ALLOWLIST_CACHE_TTL_MS + 1);
-      expect(isAllowlisted('alice')).toBe(false);           // re-read: the revocation is visible
+      expect(await isAllowlisted('alice')).toBe(false);           // re-read: the revocation is visible
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it('the cross-replica revocation window is short (an ACL, not a feature flag)', () => {
+  it('the cross-replica revocation window is short (an ACL, not a feature flag)', async () => {
     expect(ALLOWLIST_CACHE_TTL_MS).toBeLessThanOrEqual(60_000);
   });
 });

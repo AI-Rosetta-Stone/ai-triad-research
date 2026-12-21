@@ -134,10 +134,10 @@ export function registerAdminRoutes(r: Router, ctx: ServerCtx): void {
   // directly from the caller (TL t/3498#2/#4: server-side email→userId
   // derivation is wrong for GitHub principals, whose derived id doesn't match
   // their email in any way). `email` is audit-display only.
-  get('/api/admin/allowlist', (_req, res) => {
+  get('/api/admin/allowlist', async (_req, res) => {
     if (!requireAdmin(res)) return;
     try {
-      const response: AdminAllowlistResponse = { entries: allowlistStore.getEntries() };
+      const response: AdminAllowlistResponse = { entries: await allowlistStore.getEntries() };
       json(res, response);
     } catch (err) {
       getGlobalRecorder()?.record({

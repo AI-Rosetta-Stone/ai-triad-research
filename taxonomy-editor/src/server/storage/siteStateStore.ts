@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 /**
- * t/2426 (D-195 c; design `engineering/platform-architect/t2425-state-to-blob-design.md`): the ONE module every site-state store calls to move from a file on the prod state
+ * t/2426 (D-195 c; design `docs/design/site-state-to-blob.md`): the ONE module every site-state store calls to move from a file on the prod state
  * share to a versioned blob. No store writes blob code of its own. NOT WIRED to any store yet.
  *
  * A store hands the module its own file access (`FileSide`: read and write one file, whatever its format, atomicity and path) and the module decides, by the store's PHASE,

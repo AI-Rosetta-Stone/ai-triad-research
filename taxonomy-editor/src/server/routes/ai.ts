@@ -934,7 +934,7 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
    *   personal key gets the admin's paid key injected server-side. Mutates explicitKey. */
   async function applyGeminiAllowlistFallback(backend: AIBackend, explicitKey: string | string[] | undefined, effectiveModel: string | undefined): Promise<string | string[] | undefined> {
     const noExplicitKey = !explicitKey || (Array.isArray(explicitKey) && explicitKey.length === 0);
-    if (backend !== 'gemini' || !noExplicitKey || !allowlistStore.isAllowlisted(getStorageUserId())) return explicitKey;
+    if (backend !== 'gemini' || !noExplicitKey || !(await allowlistStore.isAllowlisted(getStorageUserId()))) return explicitKey;
     const allowlistKey = await getPaidGeminiFallbackKey();
     if (allowlistKey) {
       log.server.info({ userId: getStorageUserId(), timestamp: new Date().toISOString(), model: effectiveModel ?? DEFAULT_MODEL }, 'allowlist-key-used');
