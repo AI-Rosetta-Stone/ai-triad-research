@@ -1,5 +1,7 @@
 # HLD: Separating the platform (Rosetta Stone) from the AI topic (AI Triad)
 
+**Last updated:** 2026-12-21  **Author:** Platform Architect
+
 **Status:** Accepted by the Tech Lead on 2026-12-11, with amendments A1 to A4 folded in (t/1940#3); corrected for D-135 to D-138 (t/2016); amended for D-158 (t/2155); amended for the decisions and rulings of the week of 2026-12-14 (t/2184) · **Author:** Platform Architect · **Date:** 2026-12-11
 **Tickets:** t/1931 (feature), t/1941 (ticket DAG) · **ADRs:** `docs/adr/ADR-0003-repo-layout.md`, `docs/adr/ADR-0004-hosting-model.md`, `docs/adr/ADR-0005-camp-structure.md`
 

@@ -1,5 +1,7 @@
 # ADR-0003: Repository layout for the platform and its topics
 
+**Last updated:** 2026-12-21  **Author:** Platform Architect
+
 **Status:** Accepted (TL review t/1940#3, 2026-12-11). Amended 2026-12-21 for D-138 as re-decided and for D-208 (t/2184) · **Date:** 2026-12-11
 **Deciders:** Tech Lead for the layout (t/1931#3; D-129 withdrawn from the PI). PI for what is frozen (D-127), the names (D-128), separate topics (D-130), ownership (D-131), the AI data licence (D-135), and the retired viewer and the kept Workflow Runner (D-138).
 **Context ticket:** t/1931 · **Design:** `docs/design/HLD-platform-topic-separation.md`
