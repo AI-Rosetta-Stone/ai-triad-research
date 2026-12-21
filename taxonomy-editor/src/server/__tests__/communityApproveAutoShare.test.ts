@@ -45,6 +45,7 @@ vi.mock('../logger.js', () => ({ log: { server: { warn: warnSpy, info: vi.fn() }
 
 import { approveSubmission } from '../community/community.js';
 import { getCommunityOpedShareEntry } from '../community/communityOpedShares.js';
+import { aiTopic } from './communityTopics.js';
 
 function seedSubmission(id: string, data: Record<string, unknown>) {
   files.set(normalize(`/data/community/_submissions/sub-${id}.json`), JSON.stringify({
@@ -57,7 +58,7 @@ describe('approveSubmission auto-share hook (t/3483 Part B)', () => {
 
   it('approving a valid oped submission mints + projects a public share', async () => {
     seedSubmission('sub-1', { topic: 'AI Safety', opeds: [{ pov: 'acc', headline: 'h', status: 'complete', body: 'text' }] });
-    const { communityId } = await approveSubmission('sub-1');
+    const { communityId } = await approveSubmission('sub-1', undefined, aiTopic);
     const entry = await getCommunityOpedShareEntry(communityId);
     expect(entry).not.toBeNull();
     expect(files.has(normalize(`/data/public/opeds/${entry!.shareId}.json`))).toBe(true);
@@ -85,7 +86,7 @@ describe('approveSubmission auto-share hook (t/3483 Part B)', () => {
 
   it('a skipped outcome (e.g. empty opeds surviving sanitize) WARNs with the reason, not silently ignored', async () => {
     seedSubmission('sub-4', { topic: 'AI Safety', opeds: [] });
-    const { communityId } = await approveSubmission('sub-4');
+    const { communityId } = await approveSubmission('sub-4', undefined, aiTopic);
 
     const entry = await getCommunityOpedShareEntry(communityId);
     expect(entry).toBeNull(); // never minted — skipped, not shared
@@ -100,7 +101,7 @@ describe('approveSubmission auto-share hook (t/3483 Part B)', () => {
     files.set(normalize('/data/community/_submissions/sub-3.json'), JSON.stringify({
       id: '3', type: 'chat', status: 'pending', submittedBy: 'alice', data: { id: 'c1', title: 'A chat', messages: [] },
     }));
-    const { communityId } = await approveSubmission('3');
+    const { communityId } = await approveSubmission('3', undefined, aiTopic);
     // No oped file was ever written for this id, so a share lookup must find nothing —
     // proves the hook didn't fire for a non-oped submission.
     const entry = await getCommunityOpedShareEntry(communityId);

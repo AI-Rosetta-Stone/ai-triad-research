@@ -8,6 +8,7 @@ import { describe, it, expect } from 'vitest';
 import * as fileIO from '../storage/fileIO.js';
 import * as community from '../community/community.js';
 import { escapeForInlineScript } from '../flightRecorderViewer.js';
+import { aiTopic } from './communityTopics.js';
 
 describe('M1 — readPsPrompt path traversal', () => {
   it('rejects traversal in promptName with a 400', async () => {
@@ -35,8 +36,8 @@ describe('M1 — readPsPrompt path traversal', () => {
 
 describe('M2 — loadCommunityItem path traversal', () => {
   it('rejects traversal in id with a 400', async () => {
-    await expect(community.loadCommunityItem('chats', '../../../etc/passwd')).rejects.toMatchObject({ statusCode: 400 });
-    await expect(community.loadCommunityItem('debates', '../secret')).rejects.toThrow(/invalid/i);
+    await expect(community.loadCommunityItem('chats', '../../../etc/passwd', aiTopic)).rejects.toMatchObject({ statusCode: 400 });
+    await expect(community.loadCommunityItem('debates', '../secret', aiTopic)).rejects.toThrow(/invalid/i);
   });
 });
 

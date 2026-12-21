@@ -57,6 +57,7 @@ import { ActionableError } from '../../../../lib/debate/errors.js';
 import { log } from '../logger.js';
 import type { InquiryPayload } from '../../../../lib/inquiry/index.js';
 import { makeValidResult } from '../../../../lib/inquiry/__fixtures__/validResult.js';
+import { aiTopic } from './communityTopics.js';
 
 function communityResult(): Record<string, unknown> {
   const r = makeValidResult() as Record<string, unknown> & { questionDrift?: Record<string, unknown> };
@@ -106,12 +107,12 @@ describe('DraftStore follow-ups (t/507)', () => {
     let t = 1_000_000;
     const store = createDraftStore({ backend: mockBackend, now: () => t });
     files.set(normalize('community/_drafts/drf_corrupt.json'), '{not json');
-    const result = await store.createDraft(basePayload, { nodesById: FIXTURE_NODES, clientId: 'client-corrupt' });
+    const result = await store.createDraft(basePayload, { topic: aiTopic, nodesById: FIXTURE_NODES, clientId: 'client-corrupt' });
     expect(result.ok).toBe(true);
     // First sighting: kept (minimum age). It is deleted by a later create once it has aged.
     expect([...files.keys()].some(k => k.includes('drf_corrupt'))).toBe(true);
     t += AGE;
-    expect((await store.createDraft(basePayload, { nodesById: FIXTURE_NODES, clientId: 'client-corrupt' })).ok).toBe(true);
+    expect((await store.createDraft(basePayload, { topic: aiTopic, nodesById: FIXTURE_NODES, clientId: 'client-corrupt' })).ok).toBe(true);
     expect([...files.keys()].some(k => k.includes('drf_corrupt'))).toBe(false);
   });
 
@@ -122,10 +123,10 @@ describe('DraftStore follow-ups (t/507)', () => {
     // 'bad' (3 hex digits: about 1 run in 2000 creates two drafts), which flaked once in a full run (t/950).
     const planted = Array.from({ length: 50 }, (_, i) => normalize(`community/_drafts/drf_bad${i}.json`));
     for (const k of planted) files.set(k, '{bad');
-    await store.createDraft(basePayload, { nodesById: FIXTURE_NODES, clientId: 'c-b' }); // first sighting of the 50
+    await store.createDraft(basePayload, { topic: aiTopic, nodesById: FIXTURE_NODES, clientId: 'c-b' }); // first sighting of the 50
     t += AGE;
     // The pre-count sweep removes the aged corrupt records, so the cap is not exhausted by them.
-    expect((await store.createDraft(basePayload, { nodesById: FIXTURE_NODES, clientId: 'c-b' })).ok).toBe(true);
+    expect((await store.createDraft(basePayload, { topic: aiTopic, nodesById: FIXTURE_NODES, clientId: 'c-b' })).ok).toBe(true);
     expect(planted.filter(k => files.has(k))).toEqual([]);
   });
 
@@ -133,7 +134,7 @@ describe('DraftStore follow-ups (t/507)', () => {
     forceBadId.on = true;
     try {
       const store = createDraftStore({ backend: mockBackend, now: () => 1_000_000 });
-      const r = await store.createDraft(basePayload, { nodesById: FIXTURE_NODES, clientId: 'c-id' });
+      const r = await store.createDraft(basePayload, { topic: aiTopic, nodesById: FIXTURE_NODES, clientId: 'c-id' });
       expect(r.ok).toBe(true);
       // The id begins with "bad": the old substring check would have reported it as an unswept corrupt record.
       expect([...files.keys()].some(k => k.includes('drf_bad'))).toBe(true);
@@ -284,7 +285,7 @@ describe('DraftStore follow-ups (t/507)', () => {
     // count paths: a read of a listed record fails
     (mockBackend.listDirectory as any).mockImplementation(listDirectoryImpl);
     (mockBackend.readFile as any).mockImplementation(async () => { throw named('open'); });
-    await store.createDraft(basePayload, { nodesById: FIXTURE_NODES, clientId: 'c-err' }).catch(() => undefined);
+    await store.createDraft(basePayload, { topic: aiTopic, nodesById: FIXTURE_NODES, clientId: 'c-err' }).catch(() => undefined);
     const logged = allLogged();
     expect(logged).toContain('drf_fedc'); // the error text is still useful: the short id is there
     expect(logged).not.toContain(hex);
@@ -294,7 +295,7 @@ describe('DraftStore follow-ups (t/507)', () => {
   it('t/756: the count paths log a fixed kind for a corrupt record: no full id, no parse message', async () => {
     const store = createDraftStore({ backend: mockBackend, now: () => 1_000_000 });
     files.set(FULL_PATH, '{"secret-payload-marker": ');
-    await store.createDraft(basePayload, { nodesById: FIXTURE_NODES, clientId: 'c-count' });
+    await store.createDraft(basePayload, { topic: aiTopic, nodesById: FIXTURE_NODES, clientId: 'c-count' });
     expect(warnedWith('countPendingDrafts: unparseable draft record')).toBe(true);
     expect(warnedWith('countClientPendingDrafts: unparseable draft record')).toBe(true);
     const logged = allLogged();
@@ -374,7 +375,7 @@ describe('DraftStore follow-ups (t/507)', () => {
 
   it('item 4: a failed draft read carries the original error as innerError', async () => {
     const store = createDraftStore({ backend: mockBackend, now: () => 1_000_000 });
-    const created = await store.createDraft(basePayload, { nodesById: FIXTURE_NODES, clientId: 'c-read' });
+    const created = await store.createDraft(basePayload, { topic: aiTopic, nodesById: FIXTURE_NODES, clientId: 'c-read' });
     const draftId = (created as { draftId: string }).draftId;
     const boom = new Error('read boom');
     (mockBackend.readFile as any).mockImplementation(async (p: string) => {

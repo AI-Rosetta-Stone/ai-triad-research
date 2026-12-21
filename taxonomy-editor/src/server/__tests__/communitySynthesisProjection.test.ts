@@ -28,6 +28,7 @@ vi.mock('../logger.js', () => ({ log: { server: { warn: vi.fn(), info: vi.fn(), 
 
 import { approveSubmission } from '../community/community.js';
 import { projectSynthesis, narrowTranscriptMetadata, SYNTHESIS_MAX_BYTES } from '../community/argumentNetworkProjection.js';
+import { aiTopic } from './communityTopics.js';
 
 const PLANTED = { prompt: 'PRIVATE_PROMPT', raw_response: 'PRIVATE_RAW', model: 'PRIVATE_MODEL', diagnostics: { x: 'PRIVATE_DIAG' }, source_content: 'PRIVATE_SRC' };
 
@@ -130,7 +131,7 @@ describe('metadata.synthesis community projection (t/940)', () => {
 
   it('publishing a debate keeps the concluding entry synthesis (the viewer sees the v2 panel data)', async () => {
     seed('deb-syn', debate([concluding({ synthesis: goodSynthesis(), moderator_trace: 'PRIVATE_TRACE' })]));
-    const copy = published((await approveSubmission('deb-syn')).communityId);
+    const copy = published((await approveSubmission('deb-syn', undefined, aiTopic)).communityId);
     const meta = ((copy.transcript as { metadata: Record<string, unknown> }[])[0]).metadata;
     expect(Object.keys(meta)).toEqual(['synthesis']);
     expect((meta.synthesis as Record<string, unknown>).cruxes).toEqual([{ question: 'C?', type: 'empirical' }]);
@@ -139,7 +140,7 @@ describe('metadata.synthesis community projection (t/940)', () => {
 
   it('a concluding entry without synthesis publishes without it (no backfill; old items render without it)', async () => {
     seed('deb-syn', debate([concluding({ key_assumptions: 'PRIVATE_ASSUMPTIONS' })]));
-    const copy = published((await approveSubmission('deb-syn')).communityId);
+    const copy = published((await approveSubmission('deb-syn', undefined, aiTopic)).communityId);
     const meta = ((copy.transcript as { metadata: Record<string, unknown> }[])[0]).metadata;
     expect(meta).toEqual({});
   });

@@ -15,6 +15,7 @@ import type { StorageBackend } from '../storage/storageBackend.js';
 import * as fileIO from '../storage/fileIO.js';
 import * as community from '../community/community.js';
 import * as userContext from '../security/userContext.js';
+import { aiTopic } from './communityTopics.js';
 
 class MemoryBackend implements StorageBackend {
   files = new Map<string, string>();
@@ -75,7 +76,7 @@ describe('dual-backend routing (t/698)', () => {
   });
 
   it('routes community submissions to the user-content backend', async () => {
-    await userContext.runWithUser(ctx, () => community.submitToCommunity('chat', { id: 'x', title: 'T' }));
+    await userContext.runWithUser(ctx, () => community.submitToCommunity('chat', { id: 'x', title: 'T' }, undefined, aiTopic));
     expect(uc.has('_submissions/sub-')).toBe(true);
     expect(tax.has('_submissions/sub-')).toBe(false);
   });

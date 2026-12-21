@@ -38,6 +38,7 @@ import { copyFromCommunity, submitToCommunity, approveSubmission, loadCommunityI
 import { STORED } from '../community/debatePublicAdditions.js';
 import { withPublicLeadImage } from '../routes/leadImage.js';
 import { log } from '../logger.js';
+import { aiTopic } from './communityTopics.js';
 
 const SHA = 'a'.repeat(64);
 const record = (debateId: string, over: Record<string, unknown> = {}) => ({
@@ -59,7 +60,7 @@ describe('approval', () => {
     ctl.copy.mockImplementation(async (_o: string, _d: string, cid: string, li: Record<string, unknown>) => ({ record: { ...li, blob_key: `debate-${cid}.lead.png` } }));
     stored('src-1', { ...record('src-1'), evil_extra: 'PRIVATE_X' });
     seed('s1', {});
-    const { communityId } = await approveSubmission('s1');
+    const { communityId } = await approveSubmission('s1', undefined, aiTopic);
     expect(ctl.copy).toHaveBeenCalledWith('alice', 'src-1', communityId, expect.objectContaining({ openverse_id: 'ov-1' }));
     const li = published(communityId).lead_image as Record<string, unknown>;
     expect(li.blob_key).toBe(`debate-${communityId}.lead.png`);
@@ -73,7 +74,7 @@ describe('approval', () => {
       ctl.copy.mockResolvedValueOnce(skipped);
       stored('src-1', record('src-1'));
       seed('s2', {});
-      const { communityId } = await approveSubmission('s2');
+      const { communityId } = await approveSubmission('s2', undefined, aiTopic);
       expect(published(communityId).lead_image).toBeUndefined();
       const warn = vi.mocked(log.server.warn).mock.calls.find(c => String(c[1]).includes('without its lead image'));
       expect(warn?.[0]).toMatchObject({ communityId });
@@ -85,7 +86,7 @@ describe('approval', () => {
   it('an invalid or foreign record (key of another debate) is never copied and the debate still publishes', async () => {
     stored('src-1', record('someone-else'));
     seed('s3', {});
-    const { communityId } = await approveSubmission('s3');
+    const { communityId } = await approveSubmission('s3', undefined, aiTopic);
     expect(ctl.copy).not.toHaveBeenCalled();
     expect(published(communityId).lead_image).toBeUndefined();
   });
@@ -94,7 +95,7 @@ describe('approval', () => {
     ctl.copy.mockImplementation(async (_o: string, _d: string, cid: string, li: Record<string, unknown>) => ({ record: { ...li, blob_key: `debate-${cid}.lead.png` } }));
     stored('src-1', record('src-1', { openverse_id: 'from-stored' }));
     seed('s4', {});
-    const { communityId } = await approveSubmission('s4', { lead_image: record('src-1', { openverse_id: 'from-edit' }) });
+    const { communityId } = await approveSubmission('s4', { lead_image: record('src-1', { openverse_id: 'from-edit' }) }, aiTopic);
     expect((published(communityId).lead_image as Record<string, unknown>).openverse_id).toBe('from-stored');
   });
 
@@ -102,7 +103,7 @@ describe('approval', () => {
     ctl.copy.mockImplementation(async (_o: string, _d: string, cid: string, li: Record<string, unknown>) => ({ record: { ...li, blob_key: `debate-${cid}.lead.png` } }));
     stored('src-1', record('src-1', { creator: 'The real creator', license: 'cc0', license_version: undefined, license_url: 'https://creativecommons.org/publicdomain/zero/1.0/' }));
     seed('s6', { lead_image: record('src-1', { creator: 'FORGED credit', license: 'by', title: 'FORGED' }) }); // same sha256 and key, forged credit
-    const { communityId } = await approveSubmission('s6');
+    const { communityId } = await approveSubmission('s6', undefined, aiTopic);
     expect(ctl.copy).toHaveBeenCalledWith('alice', 'src-1', communityId, expect.objectContaining({ creator: 'The real creator', license: 'cc0' }));
     const li = published(communityId).lead_image as Record<string, unknown>;
     expect(li.creator).toBe('The real creator');
@@ -112,14 +113,14 @@ describe('approval', () => {
   it('a submission that carries a lead_image the stored debate does not have publishes none and never copies', async () => {
     stored('src-1', undefined);
     seed('s7', { lead_image: record('src-1') });
-    const { communityId } = await approveSubmission('s7');
+    const { communityId } = await approveSubmission('s7', undefined, aiTopic);
     expect(ctl.copy).not.toHaveBeenCalled();
     expect(published(communityId).lead_image).toBeUndefined();
   });
 
   it('a debate without lead_image publishes as before and never calls the copy', async () => {
     seed('s5', {});
-    const { communityId } = await approveSubmission('s5');
+    const { communityId } = await approveSubmission('s5', undefined, aiTopic);
     expect(ctl.copy).not.toHaveBeenCalled();
     expect(published(communityId).lead_image).toBeUndefined();
   });
@@ -129,13 +130,13 @@ describe('submit, then approve (Security t/2243#10): approval takes the record f
   it('submitToCommunity stores the raw lead_image, approveSubmission copies the image and publishes the record, the public item has no blob_key', async () => {
     ctl.copy.mockImplementation(async (_o: string, _d: string, cid: string, li: Record<string, unknown>) => ({ record: { ...li, blob_key: `debate-${cid}.lead.png` } }));
     stored('src-9', record('src-9'));
-    const { submissionId } = await submitToCommunity('debate', { id: 'src-9', title: 'T', phase: 'complete', transcript: [], lead_image: record('src-9') });
+    const { submissionId } = await submitToCommunity('debate', { id: 'src-9', title: 'T', phase: 'complete', transcript: [], lead_image: record('src-9') }, undefined, aiTopic);
     const pending = JSON.parse(files.get(`/data/community/_submissions/sub-${submissionId}.json`) as string) as { data: { lead_image: Record<string, unknown> } };
     expect(pending.data.lead_image.blob_key).toBe('debate-src-9.lead.png'); // the sanitize delete does not touch the stored submission
-    const { communityId } = await approveSubmission(submissionId);
+    const { communityId } = await approveSubmission(submissionId, undefined, aiTopic);
     expect(ctl.copy).toHaveBeenCalledWith('alice', 'src-9', communityId, expect.objectContaining({ blob_key: 'debate-src-9.lead.png', sha256: SHA }));
     expect((published(communityId).lead_image as Record<string, unknown>).blob_key).toBe(`debate-${communityId}.lead.png`);
-    const served = await loadCommunityItem('debates', communityId) as { lead_image: Record<string, unknown> };
+    const served = await loadCommunityItem('debates', communityId, aiTopic) as { lead_image: Record<string, unknown> };
     expect(served.lead_image.blob_key).toBeUndefined();
     expect(served.lead_image).toMatchObject({ openverse_id: 'ov-1', sha256: SHA });
     const after = JSON.parse(files.get(`/data/community/_submissions/sub-${submissionId}.json`) as string) as { status: string; data: { lead_image: unknown } };
@@ -159,7 +160,7 @@ describe('the read projection', () => {
 
   it('GET serves the record without blob_key', async () => {
     files.set('/data/community/debates/debate-c1.json', JSON.stringify(stored()));
-    const item = await loadCommunityItem('debates', 'c1') as { lead_image: Record<string, unknown> };
+    const item = await loadCommunityItem('debates', 'c1', aiTopic) as { lead_image: Record<string, unknown> };
     expect(item.lead_image.blob_key).toBeUndefined();
     expect(item.lead_image.alt).toBe('A picture');
   });
@@ -170,8 +171,8 @@ describe('the public community debate read, chained (t/2244)', () => {
     ctl.copy.mockImplementation(async (_o: string, _d: string, cid: string, li: Record<string, unknown>) => ({ record: { ...li, blob_key: `debate-${cid}.lead.png` } }));
     stored('src-1', record('src-1'));
     seed('s-chain', {});
-    const { communityId } = await approveSubmission('s-chain');
-    const item = await loadCommunityItem('debates', communityId) as Record<string, unknown>;
+    const { communityId } = await approveSubmission('s-chain', undefined, aiTopic);
+    const item = await loadCommunityItem('debates', communityId, aiTopic) as Record<string, unknown>;
     const served = withPublicLeadImage(item, communityId) as { lead_image?: Record<string, unknown> };
     expect(served.lead_image).toMatchObject({ openverse_id: 'ov-1', creator: 'Someone', license: 'by', alt: 'A picture', sha256: SHA });
     expect(JSON.stringify(served)).not.toContain('blob_key');
@@ -181,20 +182,20 @@ describe('the public community debate read, chained (t/2244)', () => {
   it('extra keys and a foreign stored blob_key never reach the response, and a bad content_type or licence is dropped', async () => {
     const put = (id: string, li: Record<string, unknown>) => files.set(`/data/community/debates/debate-${id}.json`, JSON.stringify({ id, title: 'T', phase: 'complete', transcript: [], lead_image: li }));
     put('c2', { ...record('c2', { blob_key: 'debate-other.lead.png' }), evil_extra: 'PRIVATE_X' });
-    const served = withPublicLeadImage(await loadCommunityItem('debates', 'c2'), 'c2');
+    const served = withPublicLeadImage(await loadCommunityItem('debates', 'c2', aiTopic), 'c2');
     expect(JSON.stringify(served)).not.toMatch(/blob_key|debate-other|PRIVATE_X/);
     expect((served as { lead_image?: unknown }).lead_image).toMatchObject({ openverse_id: 'ov-1' });
     put('c3', record('c3', { content_type: 'image/gif' }));
-    expect(withPublicLeadImage(await loadCommunityItem('debates', 'c3'), 'c3')).not.toHaveProperty('lead_image');
+    expect(withPublicLeadImage(await loadCommunityItem('debates', 'c3', aiTopic), 'c3')).not.toHaveProperty('lead_image');
     put('c4', record('c4', { license: 'by-nc' }));
-    expect(withPublicLeadImage(await loadCommunityItem('debates', 'c4'), 'c4')).not.toHaveProperty('lead_image');
+    expect(withPublicLeadImage(await loadCommunityItem('debates', 'c4', aiTopic), 'c4')).not.toHaveProperty('lead_image');
   });
 });
 
 describe('a fork of a community debate (t/2296)', () => {
   it('does not inherit the lead_image or its attempt (the image file stays with the community item)', async () => {
     files.set('/data/community/debates/debate-c9.json', JSON.stringify({ id: 'c9', title: 'T', phase: 'complete', transcript: [], lead_image: record('c9'), lead_image_attempt: { outcome: 'picked' }, community_metadata: {} }));
-    await copyFromCommunity('debates', 'c9');
+    await copyFromCommunity('debates', 'c9', aiTopic);
     expect(ctl.saved[0]?.lead_image).toBeUndefined();
     expect(ctl.saved[0]?.lead_image_attempt).toBeUndefined();
   });

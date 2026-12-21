@@ -135,7 +135,7 @@ async function createDraft(req: http.IncomingMessage, res: http.ServerResponse, 
   if (!rate.allowed) { rateLimited(res, rate.retryAfterMs); return; }
   const payload = await parseCreateBody(req, res);
   if (payload === null) return;
-  const created = await getDraftStore().createDraft(payload, { nodesById: await loadNodesById(topic), clientId: ip });
+  const created = await getDraftStore().createDraft(payload, { nodesById: await loadNodesById(topic), clientId: ip, topic });
   if (created.ok) { json(res, { draftId: created.draftId, link: `${DRAFT_REVIEW_LINK_PREFIX}${created.draftId}` }); return; }
   if (created.reason === 'cap_reached') { error(res, 'Too many drafts are waiting for review; try again later.', 429); return; }
   error(res, 'Invalid draft payload', 400); // the store's detail names a rule, never the input; not echoed either

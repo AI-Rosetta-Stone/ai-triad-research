@@ -24,6 +24,7 @@ vi.mock('../logger.js', () => ({ log: { server: { warn: vi.fn(), info: vi.fn(), 
 
 import { listCommunityChats, listCommunityOpEds, loadCommunityItem } from '../community/community.js';
 import { chatShortTitleFields, projectChatTitleValue, applyRenameField, mayOverwriteShortTitle } from '../community/chatShortTitle.js';
+import { aiTopic } from './communityTopics.js';
 
 const META = { submitted_by_display: 'Contributor-abcd1234', approved_at: 'x' };
 const putChat = (id: string, body: Record<string, unknown>) => files.set(`/data/community/chats/chat-${id}.json`, JSON.stringify({ id, title: 'The topic cut at fifty-seven...', created_at: 'a', updated_at: 'b', mode: 'inform', community_metadata: META, ...body }));
@@ -60,7 +61,7 @@ describe('listCommunityChats passes the short title fields (chat-v5)', () => {
 describe('one chat read and a submit keep the fields, checked (the chat allow-list)', () => {
   it('loadCommunityItem serves a valid short title and drops a bad provenance', async () => {
     putChat('c6', { short_title: '  Short   one ', title_provenance: 'bogus', title_model: 'm', transcript: [] });
-    const item = await loadCommunityItem('chats', 'c6') as Record<string, unknown>;
+    const item = await loadCommunityItem('chats', 'c6', aiTopic) as Record<string, unknown>;
     expect(item).toMatchObject({ short_title: 'Short one', title_model: 'm' });
     expect(item).not.toHaveProperty('title_provenance');
   });
@@ -92,7 +93,7 @@ describe('an op-ed listing passes the short title fields and the first complete 
     files.set('/data/community/opeds/_index.json', JSON.stringify({ version: 'oped-v4', entries: [{ id: 'o4', topic: 'stale', created_at: '', updated_at: '', community_metadata: null, camps: [], voice_count: 0 }] }));
     const [item] = await listCommunityOpEds() as Record<string, unknown>[];
     expect(item.short_title).toBe('Fresh');
-    const one = await loadCommunityItem('opeds', 'o4') as Record<string, unknown>;
+    const one = await loadCommunityItem('opeds', 'o4', aiTopic) as Record<string, unknown>;
     expect(one.short_title).toBe('Fresh');
     expect(one).not.toHaveProperty('title_provenance');
   });

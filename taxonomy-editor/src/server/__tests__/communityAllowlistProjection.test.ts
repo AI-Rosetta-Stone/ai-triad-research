@@ -30,6 +30,7 @@ vi.mock('../config.js', () => ({ resolveDataPath: (p: string) => `/data/${p}` })
 vi.mock('../logger.js', () => ({ log: { server: { warn: vi.fn(), info: vi.fn(), debug: vi.fn() } } }));
 
 import { approveSubmission } from '../community/community.js';
+import { aiTopic } from './communityTopics.js';
 
 function seed(id: string, type: string, data: Record<string, unknown>) {
   files.set(normalize(`/data/community/_submissions/sub-${id}.json`), JSON.stringify({ id, type, status: 'pending', submittedBy: 'alice', data }));
@@ -70,7 +71,7 @@ describe('Community allowlist projection (t/196)', () => {
       };
 
       seed('chat-1', 'chat', chatData);
-      const { communityId } = await approveSubmission('chat-1');
+      const { communityId } = await approveSubmission('chat-1', undefined, aiTopic);
       const copy = published(communityId);
 
       // List fields must survive
@@ -114,7 +115,7 @@ describe('Community allowlist projection (t/196)', () => {
       };
 
       seed('chat-2', 'chat', chatData);
-      const { communityId } = await approveSubmission('chat-2');
+      const { communityId } = await approveSubmission('chat-2', undefined, aiTopic);
       const copy = published(communityId);
 
       // Allowlisted fields survive
@@ -179,7 +180,7 @@ describe('Community allowlist projection (t/196)', () => {
       };
 
       seed('oped-1', 'oped', opedData);
-      const { communityId } = await approveSubmission('oped-1');
+      const { communityId } = await approveSubmission('oped-1', undefined, aiTopic);
       const copy = published(communityId);
 
       // List fields must survive

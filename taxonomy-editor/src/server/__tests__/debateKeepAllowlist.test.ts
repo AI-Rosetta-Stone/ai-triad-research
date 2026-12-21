@@ -28,6 +28,7 @@ vi.mock('../config.js', () => ({ resolveDataPath: (p: string) => `/data/${p}` })
 vi.mock('../logger.js', () => ({ log: { server: { warn: vi.fn(), info: vi.fn(), debug: vi.fn() } } }));
 
 import { approveSubmission } from '../community/community.js';
+import { aiTopic } from './communityTopics.js';
 
 function seed(id: string, data: Record<string, unknown>) {
   files.set(normalize(`/data/community/_submissions/sub-${id}.json`), JSON.stringify({ id, type: 'debate', status: 'pending', submittedBy: 'alice', data }));
@@ -128,7 +129,7 @@ describe('Debate community allowlist: 13 KEEP keys (t/196#25)', () => {
 
   it('identity and list fields survive (title, created_at, updated_at, topic, phase); id is re-minted', async () => {
     seed('deb-1', KEEP_FIELDS);
-    const copy = published((await approveSubmission('deb-1')).communityId);
+    const copy = published((await approveSubmission('deb-1', undefined, aiTopic)).communityId);
     for (const k of ['title', 'created_at', 'updated_at', 'topic', 'phase']) {
       expect(copy).toHaveProperty(k, (KEEP_FIELDS as Record<string, unknown>)[k]);
     }
@@ -139,7 +140,7 @@ describe('Debate community allowlist: 13 KEEP keys (t/196#25)', () => {
 
   it('participation fields survive (audience, active_povers, source_type)', async () => {
     seed('deb-1', KEEP_FIELDS);
-    const copy = published((await approveSubmission('deb-1')).communityId);
+    const copy = published((await approveSubmission('deb-1', undefined, aiTopic)).communityId);
     expect(copy).toHaveProperty('audience', 'policymakers');
     expect(copy).toHaveProperty('active_povers', ['skeptic', 'accelerationist']);
     expect(copy).toHaveProperty('source_type', 'topic');
@@ -147,13 +148,13 @@ describe('Debate community allowlist: 13 KEEP keys (t/196#25)', () => {
 
   it('argument_network survives unchanged', async () => {
     seed('deb-1', KEEP_FIELDS);
-    const copy = published((await approveSubmission('deb-1')).communityId);
+    const copy = published((await approveSubmission('deb-1', undefined, aiTopic)).communityId);
     expect(copy).toHaveProperty('argument_network', { nodes: [], edges: [] });
   });
 
   it('neutral_evaluations keep their evaluation fields and lose every diagnostics_* key', async () => {
     seed('deb-1', KEEP_FIELDS);
-    const copy = published((await approveSubmission('deb-1')).communityId);
+    const copy = published((await approveSubmission('deb-1', undefined, aiTopic)).communityId);
     const evaluation = (copy.neutral_evaluations as Array<Record<string, unknown>>)[0];
     expect(evaluation).toHaveProperty('checkpoint', 'final');
     expect(evaluation).toHaveProperty('overall_assessment');
@@ -179,7 +180,7 @@ describe('Debate community allowlist: 13 KEEP keys (t/196#25)', () => {
       ...KEEP_FIELDS,
       neutral_evaluations: [{ ...KEEP_FIELDS.neutral_evaluations[0], cruxes: [crux] }],
     });
-    const copy = published((await approveSubmission('deb-1')).communityId);
+    const copy = published((await approveSubmission('deb-1', undefined, aiTopic)).communityId);
     const kept = ((copy.neutral_evaluations as Array<Record<string, unknown>>)[0].cruxes as Array<Record<string, unknown>>)[0];
     expect(kept).toEqual({
       id: 'c1',
@@ -199,7 +200,7 @@ describe('Debate community allowlist: 13 KEEP keys (t/196#25)', () => {
       ...KEEP_FIELDS,
       neutral_evaluations: [{ ...KEEP_FIELDS.neutral_evaluations[0], evaluation_invalid: true, invalid_reason: 'parse_failed' }],
     });
-    const copy = published((await approveSubmission('deb-1')).communityId);
+    const copy = published((await approveSubmission('deb-1', undefined, aiTopic)).communityId);
     const evaluation = (copy.neutral_evaluations as Array<Record<string, unknown>>)[0];
     expect(evaluation).not.toHaveProperty('evaluation_invalid');
     expect(evaluation).not.toHaveProperty('invalid_reason');
@@ -207,7 +208,7 @@ describe('Debate community allowlist: 13 KEEP keys (t/196#25)', () => {
 
   it('adaptive_staging is narrowed to enabled, step_mode and phase_state.current_phase', async () => {
     seed('deb-1', KEEP_FIELDS);
-    const copy = published((await approveSubmission('deb-1')).communityId);
+    const copy = published((await approveSubmission('deb-1', undefined, aiTopic)).communityId);
     expect(copy.adaptive_staging).toEqual({ enabled: true, step_mode: true, phase_state: { current_phase: 'debate' } });
     expect(JSON.stringify(copy)).not.toContain('PRIVATE ROUNDS');
     expect(JSON.stringify(copy)).not.toContain('PRIVATE BOUNDS');
@@ -215,7 +216,7 @@ describe('Debate community allowlist: 13 KEEP keys (t/196#25)', () => {
 
   it('transcript entries keep only reader keys and their narrowed metadata', async () => {
     seed('deb-1', KEEP_FIELDS);
-    const copy = published((await approveSubmission('deb-1')).communityId);
+    const copy = published((await approveSubmission('deb-1', undefined, aiTopic)).communityId);
     const entry = (copy.transcript as Array<Record<string, unknown>>)[0];
     expect(entry).toMatchObject({ id: 'turn-1', speaker: 'skeptic', content: 'Opening statement.', status: 'complete' });
     expect(entry).toHaveProperty('taxonomy_refs');
@@ -236,7 +237,7 @@ describe('Debate community allowlist: 13 KEEP keys (t/196#25)', () => {
         { ...TRANSCRIPT_ENTRY, raw_prompt: 'RAW PROMPT', raw_response: 'RAW RESPONSE', metadata: { raw_prompt: 'RAW PROMPT IN META' } },
       ],
     });
-    const copy = published((await approveSubmission('deb-1')).communityId);
+    const copy = published((await approveSubmission('deb-1', undefined, aiTopic)).communityId);
     const entry = (copy.transcript as Array<Record<string, unknown>>)[0];
     expect(entry).not.toHaveProperty('raw_prompt');
     expect(entry).not.toHaveProperty('raw_response');
@@ -246,13 +247,13 @@ describe('Debate community allowlist: 13 KEEP keys (t/196#25)', () => {
 
   it('attribution is added by the server (community_metadata)', async () => {
     seed('deb-1', KEEP_FIELDS);
-    const copy = published((await approveSubmission('deb-1')).communityId);
+    const copy = published((await approveSubmission('deb-1', undefined, aiTopic)).communityId);
     expect(copy).toHaveProperty('community_metadata');
   });
 
   it('every OWNER-ONLY field is stripped, including the t/196#25 removals and unknown future fields', async () => {
     seed('deb-1', { ...KEEP_FIELDS, ...OWNER_ONLY_FIELDS });
-    const copy = published((await approveSubmission('deb-1')).communityId);
+    const copy = published((await approveSubmission('deb-1', undefined, aiTopic)).communityId);
     for (const k of Object.keys(OWNER_ONLY_FIELDS)) {
       expect(copy, `owner-only field "${k}" leaked`).not.toHaveProperty(k);
     }

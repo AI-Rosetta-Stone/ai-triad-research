@@ -77,6 +77,7 @@ vi.mock('../logger.js', () => ({
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => mockRecorder }));
 
 import { submitToCommunity, approveSubmission, listSubmissions } from '../community/community.js';
+import { aiTopic } from './communityTopics.js';
 
 const SUBS_DIR = 'community/_submissions';
 const subPathFor = (id: string) => `${SUBS_DIR}/sub-${id}.json`;
@@ -96,7 +97,7 @@ describe('Community library fault injection — GitHub API failures (t/1149 Gap 
   it('submit: a GitHub API failure on the submission write propagates — no orphaned submission', async () => {
     backend = makeFaultBackend({}, { failWriteOnPath: () => githubApiError(503, 'Service Unavailable') });
 
-    await expect(submitToCommunity('chat', { id: 'orig-1', title: 'My chat' }))
+    await expect(submitToCommunity('chat', { id: 'orig-1', title: 'My chat' }, undefined, aiTopic))
       .rejects.toThrow(/GitHub API 503/); // propagated, not swallowed
 
     // No state corruption: nothing was persisted.
@@ -111,7 +112,7 @@ describe('Community library fault injection — GitHub API failures (t/1149 Gap 
       { failWriteOnPath: (p) => p.startsWith('community/chats') ? githubApiError(500, 'Internal Server Error') : null },
     );
 
-    await expect(approveSubmission('abc')).rejects.toThrow(/GitHub API 500/);
+    await expect(approveSubmission('abc', undefined, aiTopic)).rejects.toThrow(/GitHub API 500/);
 
     // The submission must NOT be flipped or lost — still pending on disk.
     expect(JSON.parse(backend.store[subPath]).status).toBe('pending');
@@ -127,7 +128,7 @@ describe('Community library fault injection — GitHub API failures (t/1149 Gap 
       { failWriteOnPath: (p) => p === subPath ? githubApiError(503, 'Service Unavailable') : null },
     );
 
-    await expect(approveSubmission('def')).rejects.toThrow(/GitHub API 503/);
+    await expect(approveSubmission('def', undefined, aiTopic)).rejects.toThrow(/GitHub API 503/);
 
     // The status flip didn't persist → the submission is still pending, so a retry
     // can safely re-run (no lost submission, no silent corruption of its status).
@@ -154,7 +155,7 @@ describe('Community library fault injection — GitHub API failures (t/1149 Gap 
     backend = makeFaultBackend({}, { failWriteOnPath: () => githubApiError(500, 'boom') });
 
     const start = Date.now();
-    await expect(submitToCommunity('chat', { id: 'orig-1' })).rejects.toBeTruthy();
+    await expect(submitToCommunity('chat', { id: 'orig-1' }, undefined, aiTopic)).rejects.toBeTruthy();
     expect(Date.now() - start).toBeLessThan(2000);
   });
 });

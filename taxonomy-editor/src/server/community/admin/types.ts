@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import type { TopicContext } from '../../../../../lib/topic/context.js';
+
 /**
  * Shared types for the unified admin review panel (design: t/645#1).
  *
@@ -91,5 +93,5 @@ export interface ReviewDomainHandler {
   /** Domain-specific detail payload for the right-pane diff viewer. */
   getDetailForViewer(groupId: string): Promise<unknown>;
   /** Apply a promote/reject decision. Must be idempotent-safe and audit-logged. */
-  executeAction(action: ReviewAction): Promise<void>;
+  executeAction(action: ReviewAction, topic: TopicContext): Promise<void>;
 }

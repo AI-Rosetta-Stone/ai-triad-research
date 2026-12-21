@@ -28,6 +28,7 @@ import { loadPublishedTaxonomyIds, resetPublishedTaxonomyIdsForTest } from '../c
 import { projectStoredForRead, loadCommunityItem, approveSubmission } from '../community/community.js';
 import { cleanedBytes } from '../community/communityCleanup.js';
 import { classifyWithAdditions } from '../community/communityPublicAdditionsPlan.js';
+import { aiTopic } from './communityTopics.js';
 
 const PUB = new Set(['acc-beliefs-001', 'saf-desires-002', 'sit-003', 'skp-intentions-004']);
 const UNPUB = 'acc-beliefs-999'; // a node that is not in the published taxonomy
@@ -179,29 +180,29 @@ describe('published taxonomy ids (fail closed)', () => {
   const reader = (over: Record<string, unknown> = {}) => async (pov: string) => { if (pov in over) { const v = over[pov]; if (v instanceof Error) throw v; return v; } return file([`${pov}-1`]); };
 
   it('is the union of the three POV files and the situations file', async () => {
-    const ids = await loadPublishedTaxonomyIds(reader(), () => 1);
+    const ids = await loadPublishedTaxonomyIds(aiTopic, reader(), () => 1);
     expect([...ids!].sort()).toEqual(['accelerationist-1', 'safetyist-1', 'situations-1', 'skeptic-1']);
   });
   it('is null (never a partial set) when one read throws or a file has no nodes, and each null is reported', async () => {
-    expect(await loadPublishedTaxonomyIds(reader({ skeptic: new Error('boom') }), () => 1)).toBeNull();
+    expect(await loadPublishedTaxonomyIds(aiTopic, reader({ skeptic: new Error('boom') }), () => 1)).toBeNull();
     resetPublishedTaxonomyIdsForTest();
-    expect(await loadPublishedTaxonomyIds(reader({ safetyist: { nodes: [] } }), () => 1)).toBeNull();
+    expect(await loadPublishedTaxonomyIds(aiTopic, reader({ safetyist: { nodes: [] } }), () => 1)).toBeNull();
     expect(getPublicProjectionDegradedCount()).toBe(2);
   });
   it('a missing reader (an unwired store) is a null, not a throw', async () => {
-    expect(await loadPublishedTaxonomyIds(async () => { throw new TypeError('no export'); }, () => 1)).toBeNull();
+    expect(await loadPublishedTaxonomyIds(aiTopic, async () => { throw new TypeError('no export'); }, () => 1)).toBeNull();
   });
   it('caches a good set for a minute and a failure for ten seconds', async () => {
     let calls = 0; let fail = true;
     const r = async (pov: string) => { calls++; if (fail) throw new Error('x'); return file([`${pov}-1`]); };
-    expect(await loadPublishedTaxonomyIds(r, () => 0)).toBeNull();
+    expect(await loadPublishedTaxonomyIds(aiTopic, r, () => 0)).toBeNull();
     const afterFail = calls;
-    await loadPublishedTaxonomyIds(r, () => 9_000); expect(calls).toBe(afterFail); // still cached
+    await loadPublishedTaxonomyIds(aiTopic, r, () => 9_000); expect(calls).toBe(afterFail); // still cached
     fail = false;
-    expect(await loadPublishedTaxonomyIds(r, () => 10_001)).not.toBeNull();
+    expect(await loadPublishedTaxonomyIds(aiTopic, r, () => 10_001)).not.toBeNull();
     const afterGood = calls;
-    await loadPublishedTaxonomyIds(r, () => 69_000); expect(calls).toBe(afterGood);
-    await loadPublishedTaxonomyIds(r, () => 70_002); expect(calls).toBeGreaterThan(afterGood);
+    await loadPublishedTaxonomyIds(aiTopic, r, () => 69_000); expect(calls).toBe(afterGood);
+    await loadPublishedTaxonomyIds(aiTopic, r, () => 70_002); expect(calls).toBeGreaterThan(afterGood);
   });
 });
 
@@ -296,14 +297,14 @@ describe('the read path (loadCommunityItem) resolves the published ids itself', 
 
   it('serves the manifest filtered to the live taxonomy, and no degraded flag', async () => {
     seed();
-    const item = await loadCommunityItem('debates', 'x1') as any;
+    const item = await loadCommunityItem('debates', 'x1', aiTopic) as any;
     expect(item.transcript[0].metadata.injection_manifest.povNodeIds).toEqual(['acc-beliefs-001', 'saf-desires-002']);
     expect(item.projection_degraded).toBeUndefined();
     expect(text(item)).not.toContain(UNPUB);
   });
   it('with the taxonomy store down serves the item WITHOUT the manifest, flags it, counts it and WARNs', async () => {
     seed(); store.taxonomy.fail = true;
-    const item = await loadCommunityItem('debates', 'x1') as any;
+    const item = await loadCommunityItem('debates', 'x1', aiTopic) as any;
     expect(item.transcript[0].metadata.injection_manifest).toBeUndefined();
     expect(item.projection_degraded).toEqual(['injection_manifest']);
     expect(getPublicProjectionDegradedCount()).toBe(1);
@@ -312,7 +313,7 @@ describe('the read path (loadCommunityItem) resolves the published ids itself', 
   it('a chat read does not look the taxonomy up at all', async () => {
     store.files.set('/data/community/chats/chat-c1.json', JSON.stringify({ id: 'c1', title: 't', transcript: [] }));
     store.taxonomy.fail = true;
-    await loadCommunityItem('chats', 'c1');
+    await loadCommunityItem('chats', 'c1', aiTopic);
     expect(getPublicProjectionDegradedCount()).toBe(0);
   });
 });
@@ -345,7 +346,7 @@ describe('STORED trust: a stored manifest is kept byte-identical (TL t/1837#3); 
     expect(text(project(faked))).not.toContain(UNPUB); // set supplied: filtered
     store.files.set('/data/community/_submissions/sub-f1.json', JSON.stringify({ id: 'f1', type: 'debate', status: 'pending', submittedBy: 'alice', data: faked }));
     store.taxonomy.fail = true; // approve with the lookup down: null, so omitted, never passed through
-    const { communityId } = await approveSubmission('f1');
+    const { communityId } = await approveSubmission('f1', undefined, aiTopic);
     expect(store.files.get(`/data/community/debates/debate-${communityId}.json`)).not.toContain(UNPUB);
     expect(store.files.get(`/data/community/debates/debate-${communityId}.json`)).not.toContain('injection_manifest');
   });
@@ -424,7 +425,7 @@ describe('an approval made while the taxonomy lookup is down (TL t/1837#3, Secur
 
   it('stores no unfiltered id, records public_additions_degraded with the reason and a time, and logs a WARN naming the debate', async () => {
     seedSub('s1', rawDebate()); store.taxonomy.fail = true;
-    const { communityId } = await approveSubmission('s1');
+    const { communityId } = await approveSubmission('s1', undefined, aiTopic);
     const blob = publishedBlob(communityId);
     expect(blob.public_additions_degraded).toEqual({ manifest: 'taxonomy_lookup_unavailable', trace_refs: 'taxonomy_lookup_unavailable', at: expect.any(String) });
     expect(blob.transcript[0].metadata.injection_manifest).toBeUndefined();
@@ -435,7 +436,7 @@ describe('an approval made while the taxonomy lookup is down (TL t/1837#3, Secur
   });
   it('with the lookup up there is no marker, and the manifest is stored filtered', async () => {
     seedSub('s2', rawDebate());
-    const { communityId } = await approveSubmission('s2');
+    const { communityId } = await approveSubmission('s2', undefined, aiTopic);
     const blob = publishedBlob(communityId);
     expect(blob.public_additions_degraded).toBeUndefined();
     expect(blob.transcript[0].metadata.injection_manifest.povNodeIds).toEqual(['acc-beliefs-001', 'saf-desires-002']);
@@ -443,15 +444,15 @@ describe('an approval made while the taxonomy lookup is down (TL t/1837#3, Secur
   it('a debate with no manifest and no trace refs approved with the lookup down gets no marker', async () => {
     const raw = rawDebate() as any; delete raw.transcript[0].metadata.injection_manifest; delete raw.diagnostics;
     seedSub('s3', raw); store.taxonomy.fail = true;
-    expect(publishedBlob((await approveSubmission('s3')).communityId).public_additions_degraded).toBeUndefined();
+    expect(publishedBlob((await approveSubmission('s3', undefined, aiTopic)).communityId).public_additions_degraded).toBeUndefined();
   });
   it('a marker submitted by the client is discarded, and a stored marker survives a read and a cleanup rewrite, validated', async () => {
     seedSub('s4', { ...(rawDebate() as object), public_additions_degraded: { manifest: 'taxonomy_lookup_unavailable', at: 'forged' } }); // a VALID-looking marker from the client
-    const blob = publishedBlob((await approveSubmission('s4')).communityId);
+    const blob = publishedBlob((await approveSubmission('s4', undefined, aiTopic)).communityId);
     expect(blob.public_additions_degraded).toBeUndefined();
     const marked = { ...blob, public_additions_degraded: { manifest: 'taxonomy_lookup_unavailable', at: '2026-12-10T15:00:00Z', junk: 1 } };
     store.files.set('/data/community/debates/debate-m1.json', JSON.stringify(marked));
-    const item = await loadCommunityItem('debates', 'm1') as any;
+    const item = await loadCommunityItem('debates', 'm1', aiTopic) as any;
     expect(item.public_additions_degraded).toEqual({ manifest: 'taxonomy_lookup_unavailable', at: '2026-12-10T15:00:00Z' });
     const r = cleanedBytes('debates', JSON.stringify(marked, null, 2));
     expect(JSON.parse(r!.post).public_additions_degraded).toEqual({ manifest: 'taxonomy_lookup_unavailable', at: '2026-12-10T15:00:00Z' });
@@ -465,7 +466,7 @@ describe('the t/1838 backfill derives the same additions as the publish path (Se
     raw.commitments.safetyist.asserted = [SENSITIVE];
     raw.convergence_signals[0].dominant_counterargument.attacker = SENSITIVE;
     store.files.set('/data/community/_submissions/sub-p1.json', JSON.stringify({ id: 'p1', type: 'debate', status: 'pending', submittedBy: 'alice', data: raw }));
-    const { communityId } = await approveSubmission('p1');
+    const { communityId } = await approveSubmission('p1', undefined, aiTopic);
     const blob = JSON.parse(store.files.get(`/data/community/debates/debate-${communityId}.json`)!) as Record<string, unknown>;
     const stored = { ...blob, community_metadata: { original_id: 'orig-p1' } };
     for (const k of PUBLIC_ADDITION_KEYS) delete stored[k];

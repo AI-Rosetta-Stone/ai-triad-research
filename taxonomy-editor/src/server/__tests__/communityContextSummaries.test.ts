@@ -27,6 +27,7 @@ vi.mock('../logger.js', () => ({ log: { server: { warn: vi.fn(), info: vi.fn(), 
 
 import { approveSubmission } from '../community/community.js';
 import { projectContextSummaries } from '../community/argumentNetworkProjection.js';
+import { aiTopic } from './communityTopics.js';
 
 function seed(id: string, data: Record<string, unknown>) {
   files.set(normalize(`/data/community/_submissions/sub-${id}.json`), JSON.stringify({ id, type: 'debate', status: 'pending', submittedBy: 'alice', data }));
@@ -85,14 +86,14 @@ describe('context_summaries projection (t/918)', () => {
 
   it('publishing a debate carries the projected summaries and nothing else of the entries', async () => {
     seed('deb-cs', { ...BASE, context_summaries: [{ up_to_entry_id: 'e1', summary: 'S1', tier: 'medium', prompt: 'PRIVATE PROMPT', model: 'private-model' }], source_content: 'PRIVATE SOURCE' });
-    const copy = published((await approveSubmission('deb-cs')).communityId);
+    const copy = published((await approveSubmission('deb-cs', undefined, aiTopic)).communityId);
     expect(copy.context_summaries).toEqual([{ up_to_entry_id: 'e1', summary: 'S1', tier: 'medium' }]);
     expect(JSON.stringify(copy)).not.toMatch(/PRIVATE/);
   });
 
   it('a debate with no context_summaries publishes without the key (no backfill)', async () => {
     seed('deb-cs', BASE);
-    const copy = published((await approveSubmission('deb-cs')).communityId);
+    const copy = published((await approveSubmission('deb-cs', undefined, aiTopic)).communityId);
     expect(Object.prototype.hasOwnProperty.call(copy, 'context_summaries')).toBe(false);
   });
 

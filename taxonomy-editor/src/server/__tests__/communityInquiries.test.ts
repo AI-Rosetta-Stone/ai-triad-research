@@ -19,6 +19,7 @@ import * as community from '../community/community.js';
 import * as userContext from '../security/userContext.js';
 import { saveInquiryResult, loadInquiryResult } from '../storage/inquiryResultStore.js';
 import type { InquiryResult } from '../../../../lib/inquiry/index.js';
+import { aiTopic } from './communityTopics.js';
 
 /** In-memory backend that actually persists writes (mirrors communityListingIndex.test.ts). */
 class MemBackend implements StorageBackend {
@@ -96,10 +97,10 @@ describe('community inquiry submission (t/3621)', () => {
 
     // Client sends a forged body claiming a fabricated trust verdict — must be ignored entirely.
     const forgedBody = { id: 'job-1', campVerdicts: [{ camp: 'acc', verdict: 'FORGED', nodes: [] }] };
-    const { submissionId } = await userContext.runWithUser(alice, () => community.submitToCommunity('inquiry', forgedBody));
+    const { submissionId } = await userContext.runWithUser(alice, () => community.submitToCommunity('inquiry', forgedBody, undefined, aiTopic));
 
-    const { communityId } = await userContext.runWithUser(admin, () => community.approveSubmission(submissionId));
-    const published = await community.loadCommunityItem('inquiries', communityId) as Record<string, unknown>;
+    const { communityId } = await userContext.runWithUser(admin, () => community.approveSubmission(submissionId, undefined, aiTopic));
+    const published = await community.loadCommunityItem('inquiries', communityId, aiTopic) as Record<string, unknown>;
     const campVerdicts = published.campVerdicts as { camp: string; verdict: string }[];
     expect(campVerdicts.find(v => v.camp === 'acc')?.verdict).toBe('accelerate'); // real value, not 'FORGED'
   });
@@ -112,19 +113,19 @@ describe('community inquiry submission (t/3621)', () => {
     ));
 
     await expect(
-      userContext.runWithUser(alice, () => community.submitToCommunity('inquiry', { id: 'eves-job' })),
+      userContext.runWithUser(alice, () => community.submitToCommunity('inquiry', { id: 'eves-job' }, undefined, aiTopic)),
     ).rejects.toThrow(/not found/i);
   });
 
   it('submitToCommunity rejects a missing/absent job id', async () => {
     await expect(
-      userContext.runWithUser(alice, () => community.submitToCommunity('inquiry', { id: 'does-not-exist' })),
+      userContext.runWithUser(alice, () => community.submitToCommunity('inquiry', { id: 'does-not-exist' }, undefined, aiTopic)),
     ).rejects.toThrow(/not found/i);
   });
 
   it('submitToCommunity requires { id } for an inquiry submission', async () => {
     await expect(
-      userContext.runWithUser(alice, () => community.submitToCommunity('inquiry', {})),
+      userContext.runWithUser(alice, () => community.submitToCommunity('inquiry', {}, undefined, aiTopic)),
     ).rejects.toThrow(/requires/i);
   });
 
@@ -139,10 +140,10 @@ describe('community inquiry submission (t/3621)', () => {
       resultWithDebateId,
       { jobId: 'job-debateid', question: 'Does this leak the debate id?', debateId: 'debate-should-not-leak', truncated: false, createdAt: '2026-07-01T00:00:00.000Z' },
     ));
-    const { submissionId } = await userContext.runWithUser(alice, () => community.submitToCommunity('inquiry', { id: 'job-debateid' }));
-    const { communityId } = await userContext.runWithUser(admin, () => community.approveSubmission(submissionId));
+    const { submissionId } = await userContext.runWithUser(alice, () => community.submitToCommunity('inquiry', { id: 'job-debateid' }, undefined, aiTopic));
+    const { communityId } = await userContext.runWithUser(admin, () => community.approveSubmission(submissionId, undefined, aiTopic));
 
-    const published = await community.loadCommunityItem('inquiries', communityId) as Record<string, unknown>;
+    const published = await community.loadCommunityItem('inquiries', communityId, aiTopic) as Record<string, unknown>;
     expect(published).not.toHaveProperty('debateId');
   });
 
@@ -157,10 +158,10 @@ describe('community inquiry submission (t/3621)', () => {
       resultWithCost,
       { jobId: 'job-cost', question: 'Does this leak the run cost?', debateId: null, truncated: false, createdAt: '2026-08-01T00:00:00.000Z' },
     ));
-    const { submissionId } = await userContext.runWithUser(alice, () => community.submitToCommunity('inquiry', { id: 'job-cost' }));
-    const { communityId } = await userContext.runWithUser(admin, () => community.approveSubmission(submissionId));
+    const { submissionId } = await userContext.runWithUser(alice, () => community.submitToCommunity('inquiry', { id: 'job-cost' }, undefined, aiTopic));
+    const { communityId } = await userContext.runWithUser(admin, () => community.approveSubmission(submissionId, undefined, aiTopic));
 
-    const published = await community.loadCommunityItem('inquiries', communityId) as { derivation: Record<string, unknown> };
+    const published = await community.loadCommunityItem('inquiries', communityId, aiTopic) as { derivation: Record<string, unknown> };
     expect(published.derivation).not.toHaveProperty('costUsd');
     expect(published.derivation.callsUsed).toBe(8); // sibling field stays included
   });
@@ -177,10 +178,10 @@ describe('community inquiry submission (t/3621)', () => {
       rich,
       { jobId: 'job-rich', question: rich.request.question, debateId: null, truncated: false, createdAt: '2026-09-01T00:00:00.000Z' },
     ));
-    const { submissionId } = await userContext.runWithUser(alice, () => community.submitToCommunity('inquiry', { id: 'job-rich' }));
-    const { communityId } = await userContext.runWithUser(admin, () => community.approveSubmission(submissionId));
+    const { submissionId } = await userContext.runWithUser(alice, () => community.submitToCommunity('inquiry', { id: 'job-rich' }, undefined, aiTopic));
+    const { communityId } = await userContext.runWithUser(admin, () => community.approveSubmission(submissionId, undefined, aiTopic));
 
-    const published = await community.loadCommunityItem('inquiries', communityId) as {
+    const published = await community.loadCommunityItem('inquiries', communityId, aiTopic) as {
       campVerdicts: { camp: string; verdict: string; nodes: { nodeId: string; label: string }[] }[];
       calibration: { metric: string; trust: { verdict: string; reason: string } }[];
     };
@@ -206,10 +207,10 @@ describe('community inquiry submission (t/3621)', () => {
       censored,
       { jobId: 'job-censored-headline', question: censored.request.question, debateId: null, truncated: true, terminationReason: 'api_ceiling', createdAt: '2026-09-02T00:00:00.000Z' },
     ));
-    const { submissionId } = await userContext.runWithUser(alice, () => community.submitToCommunity('inquiry', { id: 'job-censored-headline' }));
-    const { communityId } = await userContext.runWithUser(admin, () => community.approveSubmission(submissionId));
+    const { submissionId } = await userContext.runWithUser(alice, () => community.submitToCommunity('inquiry', { id: 'job-censored-headline' }, undefined, aiTopic));
+    const { communityId } = await userContext.runWithUser(admin, () => community.approveSubmission(submissionId, undefined, aiTopic));
 
-    const published = await community.loadCommunityItem('inquiries', communityId) as Record<string, unknown>;
+    const published = await community.loadCommunityItem('inquiries', communityId, aiTopic) as Record<string, unknown>;
     expect(published).not.toHaveProperty('synthesizedHeadline');
   });
 
@@ -227,10 +228,10 @@ describe('community inquiry submission (t/3621)', () => {
       truncatedButTrusted,
       { jobId: 'job-trust-truncated-headline', question: truncatedButTrusted.request.question, debateId: null, truncated: true, terminationReason: 'api_ceiling', createdAt: '2026-09-05T00:00:00.000Z' },
     ));
-    const { submissionId } = await userContext.runWithUser(alice, () => community.submitToCommunity('inquiry', { id: 'job-trust-truncated-headline' }));
-    const { communityId } = await userContext.runWithUser(admin, () => community.approveSubmission(submissionId));
+    const { submissionId } = await userContext.runWithUser(alice, () => community.submitToCommunity('inquiry', { id: 'job-trust-truncated-headline' }, undefined, aiTopic));
+    const { communityId } = await userContext.runWithUser(admin, () => community.approveSubmission(submissionId, undefined, aiTopic));
 
-    const published = await community.loadCommunityItem('inquiries', communityId) as Record<string, unknown>;
+    const published = await community.loadCommunityItem('inquiries', communityId, aiTopic) as Record<string, unknown>;
     expect(published).not.toHaveProperty('synthesizedHeadline');
   });
 
@@ -245,10 +246,10 @@ describe('community inquiry submission (t/3621)', () => {
       clean,
       { jobId: 'job-clean-headline', question: clean.request.question, debateId: null, truncated: false, createdAt: '2026-09-03T00:00:00.000Z' },
     ));
-    const { submissionId } = await userContext.runWithUser(alice, () => community.submitToCommunity('inquiry', { id: 'job-clean-headline' }));
-    const { communityId } = await userContext.runWithUser(admin, () => community.approveSubmission(submissionId));
+    const { submissionId } = await userContext.runWithUser(alice, () => community.submitToCommunity('inquiry', { id: 'job-clean-headline' }, undefined, aiTopic));
+    const { communityId } = await userContext.runWithUser(admin, () => community.approveSubmission(submissionId, undefined, aiTopic));
 
-    const published = await community.loadCommunityItem('inquiries', communityId) as { synthesizedHeadline: string };
+    const published = await community.loadCommunityItem('inquiries', communityId, aiTopic) as { synthesizedHeadline: string };
     expect(published.synthesizedHeadline).toBe('The camps converge on urgency but split on mechanism.');
   });
 
@@ -258,10 +259,10 @@ describe('community inquiry submission (t/3621)', () => {
       makeResult('No headline was ever generated for this run'),
       { jobId: 'job-no-headline', question: 'No headline was ever generated for this run', debateId: null, truncated: false, createdAt: '2026-09-04T00:00:00.000Z' },
     ));
-    const { submissionId } = await userContext.runWithUser(alice, () => community.submitToCommunity('inquiry', { id: 'job-no-headline' }));
-    const { communityId } = await userContext.runWithUser(admin, () => community.approveSubmission(submissionId));
+    const { submissionId } = await userContext.runWithUser(alice, () => community.submitToCommunity('inquiry', { id: 'job-no-headline' }, undefined, aiTopic));
+    const { communityId } = await userContext.runWithUser(admin, () => community.approveSubmission(submissionId, undefined, aiTopic));
 
-    const published = await community.loadCommunityItem('inquiries', communityId) as Record<string, unknown>;
+    const published = await community.loadCommunityItem('inquiries', communityId, aiTopic) as Record<string, unknown>;
     expect(published).not.toHaveProperty('synthesizedHeadline');
   });
 
@@ -271,8 +272,8 @@ describe('community inquiry submission (t/3621)', () => {
       makeResult('Is alignment tractable?'),
       { jobId: 'job-2', question: 'Is alignment tractable?', debateId: null, truncated: false, createdAt: '2026-02-01T00:00:00.000Z' },
     ));
-    const { submissionId } = await userContext.runWithUser(alice, () => community.submitToCommunity('inquiry', { id: 'job-2' }));
-    const { communityId } = await userContext.runWithUser(admin, () => community.approveSubmission(submissionId));
+    const { submissionId } = await userContext.runWithUser(alice, () => community.submitToCommunity('inquiry', { id: 'job-2' }, undefined, aiTopic));
+    const { communityId } = await userContext.runWithUser(admin, () => community.approveSubmission(submissionId, undefined, aiTopic));
 
     expect(mem.has(path.join(fileIODataPath('community/inquiries'), `inquiry-${communityId}.json`))).toBe(true);
   });
@@ -283,8 +284,8 @@ describe('community inquiry submission (t/3621)', () => {
       makeResult('Does regulation slow capability gains?'),
       { jobId: 'job-3', question: 'Does regulation slow capability gains?', debateId: null, truncated: false, createdAt: '2026-03-01T00:00:00.000Z' },
     ));
-    const { submissionId } = await userContext.runWithUser(alice, () => community.submitToCommunity('inquiry', { id: 'job-3' }));
-    await userContext.runWithUser(admin, () => community.approveSubmission(submissionId));
+    const { submissionId } = await userContext.runWithUser(alice, () => community.submitToCommunity('inquiry', { id: 'job-3' }, undefined, aiTopic));
+    await userContext.runWithUser(admin, () => community.approveSubmission(submissionId, undefined, aiTopic));
 
     const list = await community.listCommunityInquiries() as { question: string; camps: string[]; verdict_count: number }[];
     const entry = list.find(e => e.question === 'Does regulation slow capability gains?');
@@ -299,10 +300,10 @@ describe('community inquiry submission (t/3621)', () => {
       makeResult('What does convergence look like?'),
       { jobId: 'job-4', question: 'What does convergence look like?', debateId: null, truncated: false, createdAt: '2026-04-01T00:00:00.000Z' },
     ));
-    const { submissionId } = await userContext.runWithUser(alice, () => community.submitToCommunity('inquiry', { id: 'job-4' }));
-    const { communityId } = await userContext.runWithUser(admin, () => community.approveSubmission(submissionId));
+    const { submissionId } = await userContext.runWithUser(alice, () => community.submitToCommunity('inquiry', { id: 'job-4' }, undefined, aiTopic));
+    const { communityId } = await userContext.runWithUser(admin, () => community.approveSubmission(submissionId, undefined, aiTopic));
 
-    const { newId } = await userContext.runWithUser(eve, () => community.copyFromCommunity('inquiries', communityId));
+    const { newId } = await userContext.runWithUser(eve, () => community.copyFromCommunity('inquiries', communityId, aiTopic));
     const copied = await userContext.runWithUser(eve, () => loadInquiryResult(newId));
     expect(copied).not.toBeNull();
     expect(copied!.request.question).toBe('What does convergence look like?');
@@ -314,12 +315,12 @@ describe('community inquiry submission (t/3621)', () => {
       makeResult('anon-blocked'),
       { jobId: 'job-5', question: 'anon-blocked', debateId: null, truncated: false, createdAt: '2026-05-01T00:00:00.000Z' },
     ));
-    const { submissionId } = await userContext.runWithUser(alice, () => community.submitToCommunity('inquiry', { id: 'job-5' }));
-    const { communityId } = await userContext.runWithUser(admin, () => community.approveSubmission(submissionId));
+    const { submissionId } = await userContext.runWithUser(alice, () => community.submitToCommunity('inquiry', { id: 'job-5' }, undefined, aiTopic));
+    const { communityId } = await userContext.runWithUser(admin, () => community.approveSubmission(submissionId, undefined, aiTopic));
 
     const anon = { principalName: '', idp: '', storageUserId: 'anon-1', isAnonymous: true };
     await expect(
-      userContext.runWithUser(anon, () => community.copyFromCommunity('inquiries', communityId)),
+      userContext.runWithUser(anon, () => community.copyFromCommunity('inquiries', communityId, aiTopic)),
     ).rejects.toThrow(/anonymous/i);
   });
 
@@ -329,11 +330,11 @@ describe('community inquiry submission (t/3621)', () => {
       makeResult('to be removed'),
       { jobId: 'job-6', question: 'to be removed', debateId: null, truncated: false, createdAt: '2026-06-01T00:00:00.000Z' },
     ));
-    const { submissionId } = await userContext.runWithUser(alice, () => community.submitToCommunity('inquiry', { id: 'job-6' }));
-    const { communityId } = await userContext.runWithUser(admin, () => community.approveSubmission(submissionId));
+    const { submissionId } = await userContext.runWithUser(alice, () => community.submitToCommunity('inquiry', { id: 'job-6' }, undefined, aiTopic));
+    const { communityId } = await userContext.runWithUser(admin, () => community.approveSubmission(submissionId, undefined, aiTopic));
 
     await userContext.runWithUser(admin, () => community.removeCommunityItem('inquiries', communityId, 'test removal'));
-    const afterRemoval = await community.loadCommunityItem('inquiries', communityId);
+    const afterRemoval = await community.loadCommunityItem('inquiries', communityId, aiTopic);
     expect(afterRemoval).toBeNull();
   });
 });

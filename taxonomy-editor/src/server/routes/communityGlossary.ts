@@ -112,7 +112,7 @@ async function putCommunityGlossary(topic: TopicContext, req: IncomingMessage, r
   const payload = id === null ? null : readPayload(res, body);
   if (id === null || payload === null) return;
   try {
-    const item = await loadCommunityItem('debates', id) as { transcript?: unknown[] } | null;
+    const item = await loadCommunityItem('debates', id, topic) as { transcript?: unknown[] } | null;
     if (!item) { error(res, 'Debate not found', 404); return; }
     const turnCount = Array.isArray(item.transcript) ? item.transcript.length : undefined;
     // GLOSSARY_LINK_KINDS is read ONCE per request: the same value gates the link check and tells the store whether it may accept a non-entity link.

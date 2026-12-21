@@ -13,7 +13,9 @@ import { getConfig } from '../runtimeConfig.js';
 import { isAnonymousUser } from '../security/userContext.js';
 import { stripSensitiveKeys as stripSensitiveKeysCore } from '../../../../lib/sanitize/stripSensitiveKeys.js';
 import { sanitizeUserText, withSanitizeBudget } from '../security/contentSanitizer.js';
-import { projectInquiryFields } from './inquiryProjection.js';
+import { projectInquiryFields, UNKNOWN_CAMP_KEY } from './inquiryProjection.js';
+import { engagementCampSet } from '../topicCamps.js';
+import type { TopicContext } from '../../../../lib/topic/context.js';
 
 export const DRAFT_TTL_MS = 24 * 60 * 60 * 1000;
 export const DRAFT_GLOBAL_PENDING_CAP = 50;
@@ -39,6 +41,8 @@ export interface DraftCreateContext {
   nodesById: ReadonlyMap<string, CanonicalNodeRef>;
   /** Client identifier (typically IP address or session ID) for per-client rate limiting (B6). */
   clientId?: string;
+  /** The request's topic (t/1969 S5): its camp prefixes are the keys a camp-keyed inquiry record may carry. Resolved once per request by the caller. */
+  topic: TopicContext;
 }
 
 export interface DraftPrincipal {
@@ -255,6 +259,8 @@ class DraftStoreImpl implements DraftStore {
     try {
       projected = this.sanitizeAndProject(payload, ctx, droppedRefs, droppedAuthFields);
     } catch (err) {
+      // A camp key the request's topic does not declare is a client error, the same refusal as a payload whose node citations are all unknown (400), not a fault (t/1969 S5).
+      if ((err as { code?: string } | null)?.code === UNKNOWN_CAMP_KEY) return { ok: false, reason: 'invalid', detail: 'all_refs_unknown' };
       getGlobalRecorder()?.record({
         type: 'system.error',
         component: 'draftStore',
@@ -353,7 +359,7 @@ class DraftStoreImpl implements DraftStore {
     }
 
     // Project onto community surface. questionDrift.warning is excluded by the community column (t/285).
-    const p = projectInquiryFields(result, 'community', '') as Record<string, unknown>;
+    const p = projectInquiryFields(result, 'community', '', engagementCampSet(ctx.topic)) as Record<string, unknown>;
 
     // Track dropped auth fields (from the matrix diff).
     const authPaths = ['grounding.campCoverage', 'singleRunCaveat', 'debateId'];

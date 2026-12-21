@@ -51,6 +51,7 @@ vi.mock('../security/contentSanitizer.js', () => ({
 import { createDraftStore } from '../community/draftStore.js';
 import type { InquiryPayload } from '../../../../lib/inquiry/index.js';
 import { makeValidResult } from '../../../../lib/inquiry/__fixtures__/validResult.js';
+import { aiTopic } from './communityTopics.js';
 
 function communityResult(): Record<string, unknown> {
   const r = makeValidResult() as Record<string, unknown> & { questionDrift?: Record<string, unknown> };
@@ -76,7 +77,7 @@ describe('DraftStore queue shape and count fail-closed (t/185 B2, B5)', () => {
 
   it('B5: a finalized draft is written as a community Submission (string submittedBy, type, data)', async () => {
     const store = createDraftStore({ backend: mockBackend, now });
-    const created = await store.createDraft(basePayload, { nodesById: FIXTURE_NODES, clientId: 'client-1' });
+    const created = await store.createDraft(basePayload, { topic: aiTopic, nodesById: FIXTURE_NODES, clientId: 'client-1' });
     expect(created.ok).toBe(true);
     const draftId = (created as { draftId: string }).draftId;
 
@@ -93,11 +94,11 @@ describe('DraftStore queue shape and count fail-closed (t/185 B2, B5)', () => {
 
   it('B5: a per-user count sees the finalized draft by its string submittedBy', async () => {
     const store = createDraftStore({ backend: mockBackend, now });
-    const created = await store.createDraft(basePayload, { nodesById: FIXTURE_NODES, clientId: 'client-2' });
+    const created = await store.createDraft(basePayload, { topic: aiTopic, nodesById: FIXTURE_NODES, clientId: 'client-2' });
     const draftId = (created as { draftId: string }).draftId;
     await store.finalizeDraft(draftId, { storageUserId: 'user-7', displayName: 'Bob' } as any);
 
-    const second = await store.createDraft(basePayload, { nodesById: FIXTURE_NODES, clientId: 'client-3' });
+    const second = await store.createDraft(basePayload, { topic: aiTopic, nodesById: FIXTURE_NODES, clientId: 'client-3' });
     const draft2 = (second as { draftId: string }).draftId;
     const fin2 = await store.finalizeDraft(draft2, { storageUserId: 'user-7', displayName: 'Bob' } as any);
     expect(fin2.ok).toBe(true);
@@ -114,14 +115,14 @@ describe('DraftStore queue shape and count fail-closed (t/185 B2, B5)', () => {
       if (normalize(dir).endsWith('community/_drafts')) throw new Error('storage down');
       return listDirectoryImpl(dir);
     });
-    await expect(store.createDraft(basePayload, { nodesById: FIXTURE_NODES, clientId: 'client-4' }))
+    await expect(store.createDraft(basePayload, { topic: aiTopic, nodesById: FIXTURE_NODES, clientId: 'client-4' }))
       .rejects.toMatchObject({ httpStatus: 503 });
     expect([...files.keys()].some(k => k.includes('/_drafts/'))).toBe(false);
   });
 
   it('getDraft reports a finalized draft as already_claimed (checks the submission path too)', async () => {
     const store = createDraftStore({ backend: mockBackend, now });
-    const created = await store.createDraft(basePayload, { nodesById: FIXTURE_NODES, clientId: 'client-6' });
+    const created = await store.createDraft(basePayload, { topic: aiTopic, nodesById: FIXTURE_NODES, clientId: 'client-6' });
     const draftId = (created as { draftId: string }).draftId;
     expect((await store.getDraft(draftId)).ok).toBe(true);
     await store.finalizeDraft(draftId, { storageUserId: 'user-9', displayName: 'Cy' } as any);
@@ -130,7 +131,7 @@ describe('DraftStore queue shape and count fail-closed (t/185 B2, B5)', () => {
 
   it('B6: a draft with no client id is refused (cap_reached) and nothing is written', async () => {
     const store = createDraftStore({ backend: mockBackend, now });
-    const result = await store.createDraft(basePayload, { nodesById: FIXTURE_NODES });
+    const result = await store.createDraft(basePayload, { topic: aiTopic, nodesById: FIXTURE_NODES });
     expect(result).toEqual({ ok: false, reason: 'cap_reached' });
     expect([...files.keys()].some(k => k.includes('/_drafts/'))).toBe(false);
   });
@@ -138,7 +139,7 @@ describe('DraftStore queue shape and count fail-closed (t/185 B2, B5)', () => {
   it('t/507 item 3: a corrupt draft record no longer blocks creation; it is counted conservatively and logged', async () => {
     const store = createDraftStore({ backend: mockBackend, now });
     files.set(normalize('community/_drafts/drf_corrupt.json'), '{not json');
-    const result = await store.createDraft(basePayload, { nodesById: FIXTURE_NODES, clientId: 'client-5' });
+    const result = await store.createDraft(basePayload, { topic: aiTopic, nodesById: FIXTURE_NODES, clientId: 'client-5' });
     expect(result.ok).toBe(true);
   });
 });

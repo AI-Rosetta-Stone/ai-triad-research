@@ -46,6 +46,7 @@ vi.mock('../security/contentSanitizer.js', () => ({
 }));
 
 import { createDraftStore } from '../community/draftStore.js';
+import { aiTopic } from './communityTopics.js';
 
 const now = () => Date.now();
 
@@ -82,7 +83,7 @@ function healthyClaim(r: Record<string, unknown>): Record<string, unknown> {
 
 async function createAndRead(result: Record<string, unknown>, note = '') {
   const store = createDraftStore({ backend: mockBackend, now });
-  const created = await store.createDraft({ result, note } as unknown as InquiryPayload, { nodesById: NODES, clientId: 'c' });
+  const created = await store.createDraft({ result, note } as unknown as InquiryPayload, { topic: aiTopic, nodesById: NODES, clientId: 'c' });
   expect(created.ok, `createDraft refused: ${JSON.stringify(created)}`).toBe(true);
   const draftId = (created as { draftId: string }).draftId;
   const key = [...files.keys()].find(k => k.includes(`_drafts/${draftId}`));

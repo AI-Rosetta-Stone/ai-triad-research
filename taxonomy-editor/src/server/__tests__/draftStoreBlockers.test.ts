@@ -55,6 +55,7 @@ vi.mock('../security/contentSanitizer.js', () => ({
 import { createDraftStore } from '../community/draftStore.js';
 import type { InquiryPayload } from '../../../../lib/inquiry/index.js';
 import { makeValidResult } from '../../../../lib/inquiry/__fixtures__/validResult.js';
+import { aiTopic } from './communityTopics.js';
 
 // The draft endpoint takes the community projection (the upload paths project before they send), so the
 // fixture has no questionDrift.warning. CommunityInquiryResultSchema refuses an unprojected result.
@@ -89,7 +90,7 @@ describe('DraftStore (t/185) — SO blockers B1, B2, B3, B6', () => {
   describe('B1: DraftStore interface methods are tested', () => {
     it('createDraft creates a draft and returns draftId', async () => {
       const store = createDraftStore({ backend: mockBackend, now });
-      const result = await store.createDraft(basePayload, { nodesById: FIXTURE_NODES, clientId: 'client-1' });
+      const result = await store.createDraft(basePayload, { topic: aiTopic, nodesById: FIXTURE_NODES, clientId: 'client-1' });
       expect(result.ok).toBe(true);
       expect(result).toHaveProperty('draftId');
       expect((result as any).draftId).toMatch(/^drf_[a-f0-9]{32}$/);
@@ -97,7 +98,7 @@ describe('DraftStore (t/185) — SO blockers B1, B2, B3, B6', () => {
 
     it('getDraft retrieves a created draft', async () => {
       const store = createDraftStore({ backend: mockBackend, now });
-      const created = await store.createDraft(basePayload, { nodesById: FIXTURE_NODES, clientId: 'client-1' });
+      const created = await store.createDraft(basePayload, { topic: aiTopic, nodesById: FIXTURE_NODES, clientId: 'client-1' });
       expect(created.ok).toBe(true);
       const draftId = (created as any).draftId;
 
@@ -110,7 +111,7 @@ describe('DraftStore (t/185) — SO blockers B1, B2, B3, B6', () => {
 
     it('finalizeDraft claims a draft and creates a submission', async () => {
       const store = createDraftStore({ backend: mockBackend, now });
-      const created = await store.createDraft(basePayload, { nodesById: FIXTURE_NODES, clientId: 'client-1' });
+      const created = await store.createDraft(basePayload, { topic: aiTopic, nodesById: FIXTURE_NODES, clientId: 'client-1' });
       expect(created.ok).toBe(true);
       const draftId = (created as any).draftId;
 
@@ -135,7 +136,7 @@ describe('DraftStore (t/185) — SO blockers B1, B2, B3, B6', () => {
         now: pastTime,
       });
 
-      const created = await storeWithPastTime.createDraft(basePayload, { nodesById: FIXTURE_NODES, clientId: 'client-1' });
+      const created = await storeWithPastTime.createDraft(basePayload, { topic: aiTopic, nodesById: FIXTURE_NODES, clientId: 'client-1' });
       expect(created.ok).toBe(true);
 
       // Now sweep (using current time)
@@ -150,7 +151,7 @@ describe('DraftStore (t/185) — SO blockers B1, B2, B3, B6', () => {
       const store = createDraftStore({ backend: mockBackend, now });
 
       // Create a draft
-      const created = await store.createDraft(basePayload, { nodesById: FIXTURE_NODES, clientId: 'client-1' });
+      const created = await store.createDraft(basePayload, { topic: aiTopic, nodesById: FIXTURE_NODES, clientId: 'client-1' });
       expect(created.ok).toBe(true);
       const draftId = (created as any).draftId;
 
@@ -182,7 +183,7 @@ describe('DraftStore (t/185) — SO blockers B1, B2, B3, B6', () => {
       });
 
       // Fail closed: a failed count refuses the draft (never admits it)
-      const result = await store.createDraft(basePayload, { nodesById: FIXTURE_NODES, clientId: 'client-1' });
+      const result = await store.createDraft(basePayload, { topic: aiTopic, nodesById: FIXTURE_NODES, clientId: 'client-1' });
       expect(result).toEqual({ ok: false, reason: 'cap_reached' });
       expect([...files.keys()].some(k => k.includes('/_drafts/drf_'))).toBe(false);
     });
@@ -192,7 +193,7 @@ describe('DraftStore (t/185) — SO blockers B1, B2, B3, B6', () => {
     it('finalizeDraft rejects _local storageUserId (anonymous guard)', async () => {
       const store = createDraftStore({ backend: mockBackend, now });
 
-      const created = await store.createDraft(basePayload, { nodesById: FIXTURE_NODES, clientId: 'client-1' });
+      const created = await store.createDraft(basePayload, { topic: aiTopic, nodesById: FIXTURE_NODES, clientId: 'client-1' });
       expect(created.ok).toBe(true);
       const draftId = (created as any).draftId;
 
@@ -209,7 +210,7 @@ describe('DraftStore (t/185) — SO blockers B1, B2, B3, B6', () => {
     it('finalizeDraft accepts non-_local storageUserId', async () => {
       const store = createDraftStore({ backend: mockBackend, now });
 
-      const created = await store.createDraft(basePayload, { nodesById: FIXTURE_NODES, clientId: 'client-1' });
+      const created = await store.createDraft(basePayload, { topic: aiTopic, nodesById: FIXTURE_NODES, clientId: 'client-1' });
       expect(created.ok).toBe(true);
       const draftId = (created as any).draftId;
 
@@ -232,7 +233,7 @@ describe('DraftStore (t/185) — SO blockers B1, B2, B3, B6', () => {
       // Try to create DRAFT_PER_CLIENT_CAP + 1 drafts from same client
       const created: any[] = [];
       for (let i = 0; i < DRAFT_PER_CLIENT_CAP + 1; i++) {
-        const result = await store.createDraft(basePayload, {
+        const result = await store.createDraft(basePayload, { topic: aiTopic,
           nodesById: FIXTURE_NODES,
           clientId,
         });
@@ -254,7 +255,7 @@ describe('DraftStore (t/185) — SO blockers B1, B2, B3, B6', () => {
 
       // Client 1 creates at limit
       for (let i = 0; i < DRAFT_PER_CLIENT_CAP; i++) {
-        const result = await store.createDraft(basePayload, {
+        const result = await store.createDraft(basePayload, { topic: aiTopic,
           nodesById: FIXTURE_NODES,
           clientId: 'client-1',
         });
@@ -262,7 +263,7 @@ describe('DraftStore (t/185) — SO blockers B1, B2, B3, B6', () => {
       }
 
       // Client 2 should still be able to create drafts
-      const result = await store.createDraft(basePayload, {
+      const result = await store.createDraft(basePayload, { topic: aiTopic,
         nodesById: FIXTURE_NODES,
         clientId: 'client-2',
       });
@@ -275,7 +276,7 @@ describe('DraftStore (t/185) — SO blockers B1, B2, B3, B6', () => {
       // The schema's note cap (5000 chars) rejects a 2MB note before the byte-size check runs.
       const hugePayload = { result: makeValidResult(), note: 'x'.repeat(2 * 1024 * 1024) } as unknown as InquiryPayload;
 
-      const result = await store.createDraft(hugePayload, {
+      const result = await store.createDraft(hugePayload, { topic: aiTopic,
         nodesById: FIXTURE_NODES,
         clientId: 'client-1',
       });
@@ -293,7 +294,7 @@ describe('DraftStore (t/185) — SO blockers B1, B2, B3, B6', () => {
         note: '  Important observation  ',
       } as any;
 
-      const result = await store.createDraft(payloadWithNote, {
+      const result = await store.createDraft(payloadWithNote, { topic: aiTopic,
         nodesById: FIXTURE_NODES,
         clientId: 'client-1',
       });

@@ -27,6 +27,9 @@ import { registerTaxonomyRoutes, __resetTaxonomyGetCacheForTest } from '../route
 import { loadPublishedTaxonomyIds } from '../community/publishedTaxonomyIds.js';
 import type { ServerCtx } from '../routes/context.js';
 import { log } from '../logger.js';
+import { aiTopic } from './communityTopics.js';
+import { setDefaultTopicCampPrefixes, clearDefaultTopicCampPrefixesForTests } from '../storage/defaultTopicCamps.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 
 class MemoryBackend implements StorageBackend {
   readonly backendName = 'memory';
@@ -69,6 +72,7 @@ const f = (name: string) => `${taxDir}/${name}`;
 const nodes = (...ids: string[]) => JSON.stringify({ nodes: ids.map((id) => ({ id, label: id })) });
 
 beforeAll(() => {
+  setDefaultTopicCampPrefixes(BUILTIN_AI_CONTEXT.camps.map((c) => c.prefix)); // what server.ts does at startup (t/1969 S5 (i))
   dataRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'camp-baselines-'));
   process.env.AI_TRIAD_DATA_ROOT = dataRoot;
 });
@@ -161,6 +165,28 @@ describe('t/1954: the synthetic corpus keys on the SHORT camp keys acc, saf and 
     mem.files.set(f(`synthetic/corpus_${key}.json`), corpus(key));
     expect(await fileIO.loadSyntheticCorpus(key)).toEqual({ pov: key, nodes: [] });
   });
+  it('t/1969 S5 (i): the keys are the ones handed over at startup (the default topic camps); a prefix of ANOTHER topic is refused without a read', async () => {
+    for (const c of BUILTIN_AI_CONTEXT.camps) {
+      mem.files.set(f(`synthetic/corpus_${c.prefix}.json`), corpus(c.prefix));
+      expect(await fileIO.loadSyntheticCorpus(c.prefix)).toEqual({ pov: c.prefix, nodes: [] });
+    }
+    mem.files.set(f('synthetic/corpus_wst.json'), corpus('wst')); // a camp prefix of a non-AI topic: not this topic's
+    mem.reads.length = 0;
+    expect(await fileIO.loadSyntheticCorpus('wst')).toBeNull();
+    expect(mem.reads).toEqual([]);
+    setDefaultTopicCampPrefixes(['wst']); // the startup value is what decides, not a literal in fileIO
+    try {
+      expect(await fileIO.loadSyntheticCorpus('wst')).toEqual({ pov: 'wst', nodes: [] });
+      expect(await fileIO.loadSyntheticCorpus('acc')).toBeNull();
+    } finally { setDefaultTopicCampPrefixes(BUILTIN_AI_CONTEXT.camps.map((c) => c.prefix)); }
+  });
+  it('t/1969 S5 (i): before startup sets the prefixes, a synthetic read fails loudly instead of answering empty', async () => {
+    clearDefaultTopicCampPrefixesForTests();
+    try {
+      await expect(fileIO.loadSyntheticCorpus('acc')).rejects.toMatchObject({ problem: expect.stringMatching(/never set/) });
+      await expect(fileIO.loadSyntheticEmbeddings()).rejects.toMatchObject({ problem: expect.stringMatching(/never set/) });
+    } finally { setDefaultTopicCampPrefixes(BUILTIN_AI_CONTEXT.camps.map((c) => c.prefix)); }
+  });
   it.each(['accelerationist', 'safetyist', 'skeptic', 'cc', 'situations', 'ACC', '', '../acc'])('loadSyntheticCorpus(%j) is null and reads nothing', async (key) => {
     mem.files.set(f('synthetic/corpus_accelerationist.json'), corpus('x'));
     mem.reads.length = 0;
@@ -184,13 +210,13 @@ describe('t/1954: the published node ids are read from the four files, in this o
   it('asks for accelerationist, safetyist, skeptic, situations and unions their ids', async () => {
     const asked: string[] = [];
     const files: Record<string, string[]> = { accelerationist: ['acc-1'], safetyist: ['saf-1', 'saf-2'], skeptic: ['skp-1'], situations: ['sit-1'] };
-    const ids = await loadPublishedTaxonomyIds(async (pov) => { asked.push(pov); return { nodes: (files[pov] ?? []).map((id) => ({ id })) }; }, () => 1_000_000);
+    const ids = await loadPublishedTaxonomyIds(aiTopic, async (pov) => { asked.push(pov); return { nodes: (files[pov] ?? []).map((id) => ({ id })) }; }, () => 1_000_000);
     expect(asked).toEqual(['accelerationist', 'safetyist', 'skeptic', 'situations']);
     expect([...ids!].sort()).toEqual(['acc-1', 'saf-1', 'saf-2', 'sit-1', 'skp-1']);
   });
   it('fails closed (null) when any one of the four files has no nodes, and stops asking at that file', async () => {
     const asked: string[] = [];
-    const ids = await loadPublishedTaxonomyIds(async (pov) => { asked.push(pov); return { nodes: pov === 'safetyist' ? [] : [{ id: `${pov}-1` }] }; }, () => 2_000_000);
+    const ids = await loadPublishedTaxonomyIds(aiTopic, async (pov) => { asked.push(pov); return { nodes: pov === 'safetyist' ? [] : [{ id: `${pov}-1` }] }; }, () => 2_000_000);
     expect(ids).toBeNull();
     expect(asked).toEqual(['accelerationist', 'safetyist']);
   });

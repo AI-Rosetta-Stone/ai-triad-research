@@ -18,6 +18,7 @@ vi.mock('../community/communityOpedShares.js', () => ({ revokeCommunityOpedShare
 vi.mock('../storage/communityOpedShareStore.js', () => ({ deletePublicCommunityOpEd: vi.fn() }));
 
 import { registerCommunityRoutes, withoutOpEdStages } from '../routes/community.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 
 const STAGES = [
   { stage: 'generation', attempt: 1, model: 'gemini-2.5-flash', prompt: 'PRIVATE-SYSTEM\n\n---\n\nPRIVATE-USER', output: 'RAW-MODEL-OUTPUT' },
@@ -35,7 +36,7 @@ function submitHandler(): Handler {
   const handlers: Record<string, Handler> = {};
   const reg = (m: string) => (p: string, h: Handler) => { handlers[`${m} ${p}`] = h; };
   registerCommunityRoutes({ get: reg('GET'), post: reg('POST'), put: reg('PUT'), patch: reg('PATCH'), del: reg('DELETE') } as never,
-    { getGithubBackend: () => null } as never);
+    { getGithubBackend: () => null, topic: { current: async () => BUILTIN_AI_CONTEXT } } as never);
   return handlers['POST /api/community/submit'];
 }
 function fakeRes(): ServerResponse & { _status?: number } {

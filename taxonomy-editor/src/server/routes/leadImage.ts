@@ -97,7 +97,7 @@ export function withPublicLeadImage<T>(item: T, debateId: string): T {
   return (checked.ok ? { ...rest, lead_image: publicLeadImage(checked.value) } : rest) as T;
 }
 
-export function registerLeadImageRoutes(r: Router, _ctx: ServerCtx): void {
+export function registerLeadImageRoutes(r: Router, ctx: ServerCtx): void {
   const { get } = r;
 
   get('/api/debates/:id/lead-image', async (req, res) => {
@@ -129,7 +129,7 @@ export function registerLeadImageRoutes(r: Router, _ctx: ServerCtx): void {
   get('/api/community/debates/:id/lead-image', async (req, res) => {
     const id = param(req, 'id', '/api/community/debates/:id/lead-image');
     let item: { lead_image?: unknown } | null = null;
-    try { item = await community.loadCommunityItem('debates', id) as { lead_image?: unknown } | null; } catch (err) { getGlobalRecorder()?.record(refusalEvent('lead-image-community', 'the community item could not be read', err)); }
+    try { item = await community.loadCommunityItem('debates', id, await ctx.topic.current()) as { lead_image?: unknown } | null; } catch (err) { getGlobalRecorder()?.record(refusalEvent('lead-image-community', 'the community item could not be read', err)); }
     if (!item) { sendLeadImageNotFound(res); return; }
     await serve(req, res, { component: 'lead-image-community', debateId: id, raw: withOwnBlobKey(item.lead_image, id), load: (li) => loadCommunityDebateLeadImage(id, li), scope: 'public' });
   });

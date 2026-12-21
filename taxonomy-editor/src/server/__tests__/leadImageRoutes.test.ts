@@ -34,6 +34,7 @@ vi.mock('../storage/debateLeadImage.js', () => {
 
 import { createRouter, type Handler } from '../httpKit.js';
 import { registerLeadImageRoutes, withPublicLeadImage } from '../routes/leadImage.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 
 type Res = ServerResponse & { statusCode: number; headers: Record<string, string>; body: Buffer | null };
 function res(): Res {
@@ -45,7 +46,7 @@ function res(): Res {
 const req = (url: string, headers: Record<string, string> = {}) => ({ url, method: 'GET', headers, socket: { remoteAddress: '10.0.0.1' } } as unknown as IncomingMessage);
 function handler(path: string): Handler {
   const routes: { method: string; path: string; handler: Handler }[] = [];
-  registerLeadImageRoutes(createRouter(routes as never) as never, {} as never);
+  registerLeadImageRoutes(createRouter(routes as never) as never, { topic: { current: async () => BUILTIN_AI_CONTEXT } } as never);
   return routes.find(r => r.method === 'GET' && r.path === path)!.handler;
 }
 async function call(path: string, url: string, headers: Record<string, string> = {}): Promise<Res> {

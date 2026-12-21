@@ -24,6 +24,7 @@ vi.mock('../community/communityOpedShares.js', () => ({ revokeCommunityOpedShare
 vi.mock('../storage/communityOpedShareStore.js', () => ({ deletePublicCommunityOpEd: vi.fn() }));
 
 import { registerCommunityRoutes } from '../routes/community.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 
 type Handler = (req: IncomingMessage, res: ServerResponse, body: unknown) => Promise<void> | void;
 let githubChecked = false;
@@ -31,7 +32,7 @@ function submitHandler(): Handler {
   const handlers: Record<string, Handler> = {};
   const reg = (m: string) => (p: string, fn: Handler) => { handlers[`${m} ${p}`] = fn; };
   registerCommunityRoutes({ get: reg('GET'), post: reg('POST'), put: reg('PUT'), patch: reg('PATCH'), del: reg('DELETE') } as never,
-    { getGithubBackend: () => { githubChecked = true; return null; } } as never);
+    { getGithubBackend: () => { githubChecked = true; return null; }, topic: { current: async () => BUILTIN_AI_CONTEXT } } as never);
   return handlers['POST /api/community/submit'];
 }
 function fakeRes() {

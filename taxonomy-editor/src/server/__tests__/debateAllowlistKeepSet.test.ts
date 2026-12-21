@@ -27,6 +27,7 @@ vi.mock('../config.js', () => ({ resolveDataPath: (p: string) => `/data/${p}` })
 vi.mock('../logger.js', () => ({ log: { server: { warn: vi.fn(), info: vi.fn(), debug: vi.fn() } } }));
 
 import { approveSubmission } from '../community/community.js';
+import { aiTopic } from './communityTopics.js';
 
 /** The 13 keys ruled in t/196#25 (Security re-review), plus context_summaries (t/918, Security ruling t/917#3). */
 const KEEP_SET = [
@@ -80,14 +81,14 @@ describe('Debate community allowlist: what the committed code allows (t/196#25, 
 
   it('the published debate carries exactly the KEEP keys (13 plus context_summaries) plus the server-added community_metadata', async () => {
     seed('deb-keep', debateWithAllKeys());
-    const copy = published((await approveSubmission('deb-keep')).communityId);
+    const copy = published((await approveSubmission('deb-keep', undefined, aiTopic)).communityId);
     const keys = Object.keys(copy).sort();
     expect(keys).toEqual([...KEEP_SET, 'community_metadata'].sort());
   });
 
   it('every OWNER_ONLY key is absent from the published debate, by key', async () => {
     seed('deb-keep', debateWithAllKeys());
-    const copy = published((await approveSubmission('deb-keep')).communityId);
+    const copy = published((await approveSubmission('deb-keep', undefined, aiTopic)).communityId);
     for (const k of OWNER_ONLY) {
       expect(Object.prototype.hasOwnProperty.call(copy, k), `owner-only key "${k}" published`).toBe(false);
     }
@@ -95,26 +96,26 @@ describe('Debate community allowlist: what the committed code allows (t/196#25, 
 
   it('no OWNER_ONLY value appears anywhere in the published debate', async () => {
     seed('deb-keep', debateWithAllKeys());
-    const copy = published((await approveSubmission('deb-keep')).communityId);
+    const copy = published((await approveSubmission('deb-keep', undefined, aiTopic)).communityId);
     expect(JSON.stringify(copy)).not.toContain('OWNER_ONLY_');
   });
 
   it('identity and list keys survive with their values (title, created_at, updated_at, topic, phase)', async () => {
     seed('deb-keep', debateWithAllKeys());
-    const copy = published((await approveSubmission('deb-keep')).communityId);
+    const copy = published((await approveSubmission('deb-keep', undefined, aiTopic)).communityId);
     expect(copy).toMatchObject({ title: 'Keep set debate', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-02T00:00:00Z', phase: 'debate' });
     expect(copy.topic).toEqual({ original: 'Q', final: 'Q' });
   });
 
   it('participation keys survive with their values (audience, active_povers, source_type)', async () => {
     seed('deb-keep', debateWithAllKeys());
-    const copy = published((await approveSubmission('deb-keep')).communityId);
+    const copy = published((await approveSubmission('deb-keep', undefined, aiTopic)).communityId);
     expect(copy).toMatchObject({ audience: 'policymakers', active_povers: ['skeptic', 'accelerationist'], source_type: 'topic' });
   });
 
   it('argument_network survives unchanged', async () => {
     seed('deb-keep', debateWithAllKeys());
-    const copy = published((await approveSubmission('deb-keep')).communityId);
+    const copy = published((await approveSubmission('deb-keep', undefined, aiTopic)).communityId);
     expect(copy.argument_network).toEqual({ nodes: [], edges: [] });
   });
 
@@ -122,14 +123,14 @@ describe('Debate community allowlist: what the committed code allows (t/196#25, 
     const data = debateWithAllKeys();
     (data.neutral_evaluations as Array<Record<string, unknown>>)[0].diagnostics_prompt = 'DIAG';
     seed('deb-keep', data);
-    const copy = published((await approveSubmission('deb-keep')).communityId);
+    const copy = published((await approveSubmission('deb-keep', undefined, aiTopic)).communityId);
     const ev = (copy.neutral_evaluations as Array<Record<string, unknown>>)[0];
     expect(Object.keys(ev).sort()).toEqual(['checkpoint', 'cruxes', 'claims', 'overall_assessment', 'timestamp'].sort());
   });
 
   it('adaptive_staging is narrowed to enabled, step_mode and phase_state.current_phase', async () => {
     seed('deb-keep', debateWithAllKeys());
-    const copy = published((await approveSubmission('deb-keep')).communityId);
+    const copy = published((await approveSubmission('deb-keep', undefined, aiTopic)).communityId);
     expect(copy.adaptive_staging).toEqual({ enabled: true, step_mode: false, phase_state: { current_phase: 'debate' } });
   });
 
@@ -138,7 +139,7 @@ describe('Debate community allowlist: what the committed code allows (t/196#25, 
     (data.transcript as Array<Record<string, unknown>>)[0].raw_prompt = 'RAW';
     (data.transcript as Array<Record<string, unknown>>)[0].raw_response = 'RAW';
     seed('deb-keep', data);
-    const copy = published((await approveSubmission('deb-keep')).communityId);
+    const copy = published((await approveSubmission('deb-keep', undefined, aiTopic)).communityId);
     const entry = (copy.transcript as Array<Record<string, unknown>>)[0];
     expect(entry).toMatchObject({ id: 't1', speaker: 'skeptic', content: 'Opening.' });
     expect(Object.prototype.hasOwnProperty.call(entry, 'raw_prompt')).toBe(false);
@@ -160,7 +161,7 @@ describe('Debate community allowlist: what the committed code allows (t/196#25, 
       mutations: [{ op: 'upsert', payload: 'MUTATION_PAYLOAD' }],
     };
     seed('deb-keep', data);
-    const copy = published((await approveSubmission('deb-keep')).communityId);
+    const copy = published((await approveSubmission('deb-keep', undefined, aiTopic)).communityId);
     const an = copy.argument_network as { nodes: Array<Record<string, unknown>>; edges: unknown[]; mutations?: unknown };
     expect(an.nodes).toHaveLength(1);
     expect(an.nodes[0]).toMatchObject({ id: 'c1', text: 'Claim one', speaker: 'skeptic' });
@@ -183,7 +184,7 @@ describe('Debate community allowlist: what the committed code allows (t/196#25, 
     const data = debateWithAllKeys();
     data.topic = { original: 'Q', final: 'Q', background: 'BACKGROUND_TEXT' };
     seed('deb-keep', data);
-    const copy = published((await approveSubmission('deb-keep')).communityId);
+    const copy = published((await approveSubmission('deb-keep', undefined, aiTopic)).communityId);
     expect(copy.topic).toEqual({ original: 'Q', final: 'Q' });
     expect(JSON.stringify(copy)).not.toContain('BACKGROUND_TEXT');
   });

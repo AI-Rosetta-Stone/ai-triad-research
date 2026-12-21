@@ -15,6 +15,7 @@ import { runWithUser } from '../security/userContext.js';
 const SIGNED_IN = { principalName: 'fs-user', idp: 'test', storageUserId: 'user-fs', isAnonymous: false };
 import type { InquiryPayload } from '../../../../lib/inquiry/index.js';
 import { makeValidResult } from '../../../../lib/inquiry/__fixtures__/validResult.js';
+import { aiTopic } from './communityTopics.js';
 
 function communityResult(): Record<string, unknown> {
   const r = makeValidResult() as Record<string, unknown> & { questionDrift?: Record<string, unknown> };
@@ -32,10 +33,7 @@ describe('DraftStore finalize on the real filesystem backend (t/185 TL t/185#44)
     try {
       const backend = new FilesystemBackend({ root });
       const store = createDraftStore({ backend, now: () => Date.now() });
-      const created = await store.createDraft(
-        { result: communityResult(), note: '' } as unknown as InquiryPayload,
-        { nodesById: FIXTURE_NODES, clientId: 'fs-client' },
-      );
+      const created = await store.createDraft({ result: communityResult(), note: '' } as unknown as InquiryPayload, { topic: aiTopic, nodesById: FIXTURE_NODES, clientId: 'fs-client' });
       expect(created.ok).toBe(true);
       const draftId = (created as { draftId: string }).draftId;
       const principal = { storageUserId: 'user-fs', displayName: 'Fs' } as any;

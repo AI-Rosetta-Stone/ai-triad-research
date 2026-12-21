@@ -32,6 +32,7 @@ vi.mock('../../src/server/logger.js', () => ({ log: { server: { warn: vi.fn(), i
 
 import { approveSubmission, listCommunityDebates } from '../../src/server/community/community.js';
 import { loadCommunityGlossary } from '../../src/server/community/communityGlossary.js';
+import { BUILTIN_AI_CONTEXT } from '../../../lib/topic/builtinContext.js';
 
 const PUBLIC = ['id', 'term', 'aliases', 'kind', 'definition', 'entity_ref', 'origin', 'drafted_by_ai', 'source_turns', 'first_turn', 'updated_at'];
 const ENTRY = {
@@ -56,7 +57,7 @@ import { fromCommunityGlossaryResponse } from '../../src/renderer/bridge/communi
 
 /** routes/community.ts:206-208, verbatim in effect: the route's response body for a community debate's glossary. */
 async function routeBody(id: string): Promise<unknown> {
-  const glossary = await loadCommunityGlossary(id);
+  const glossary = await loadCommunityGlossary(id, undefined, BUILTIN_AI_CONTEXT);
   return JSON.parse(JSON.stringify(glossary ? { found: true, ...glossary } : { found: false }));
 }
 
@@ -67,7 +68,7 @@ describe('community glossary: the real server answer through the bridge mapping 
     const other = { ...ENTRY, id: 'g-other', term: 'Other Term' };
     const third = { ...ENTRY, id: 'g-third', term: 'third', aliases: [] };
     seed('deb-gl', { ...BASE, glossary: G([ENTRY, other, third]) });
-    const { communityId } = await approveSubmission('deb-gl');
+    const { communityId } = await approveSubmission('deb-gl', undefined, BUILTIN_AI_CONTEXT);
     const key = publishedKey(communityId);
     files.set(`${key.slice(0, key.lastIndexOf('/'))}/debate-${communityId}-glossary.json`, JSON.stringify({
       schema_version: 1, debate_id: communityId, _saveVersion: 3,
@@ -92,7 +93,7 @@ describe('community glossary: the real server answer through the bridge mapping 
 
   it('maps a debate with no admin file: version "0", the generated layer, an empty admin array', async () => {
     seed('deb-gl', { ...BASE, glossary: G([ENTRY]) });
-    const { communityId } = await approveSubmission('deb-gl');
+    const { communityId } = await approveSubmission('deb-gl', undefined, BUILTIN_AI_CONTEXT);
     const out = fromCommunityGlossaryResponse(communityId, await routeBody(communityId) as never);
     expect(out.version).toBe('0');
     expect(out.glossary.entries).toEqual([]);

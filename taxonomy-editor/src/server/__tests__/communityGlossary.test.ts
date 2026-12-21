@@ -45,6 +45,7 @@ vi.mock('../logger.js', () => ({ log: { server: { warn: vi.fn(), info: vi.fn(), 
 import { approveSubmission, listCommunityDebates } from '../community/community.js';
 import { loadCommunityGlossary } from '../community/communityGlossary.js';
 import { projectGlossaryEntries, projectSessionGlossary } from '../community/argumentNetworkProjection.js';
+import { aiTopic } from './communityTopics.js';
 
 const PUBLIC = ['id', 'term', 'aliases', 'kind', 'definition', 'entity_ref', 'origin', 'drafted_by_ai', 'source_turns', 'first_turn', 'updated_at'];
 const ENTRY = {
@@ -90,7 +91,7 @@ describe('glossary projection (t/1534)', () => {
       expect(projectSessionGlossary(bad)).toBeUndefined();
     }
     seed('deb-gl', { ...BASE, glossary: G([ENTRY, { ...ENTRY, id: 'g-spam', term: 'spam', aliases: [], definition: 'Buy now at https://spam.example/x' }]) });
-    const { communityId } = await approveSubmission('deb-gl');
+    const { communityId } = await approveSubmission('deb-gl', undefined, aiTopic);
     const stored = files.get(publishedKey(communityId))!;
     expect(stored).not.toContain('spam.example');
     expect(stored).not.toContain('g-ladder'); // the valid entry beside the bad one is not published either
@@ -99,7 +100,7 @@ describe('glossary projection (t/1534)', () => {
 
   it('a glossary survives the community copy of a debate, without approved_by', async () => {
     seed('deb-gl', { ...BASE, glossary: G([{ ...ENTRY, ...PRIVATE }]) });
-    const { communityId } = await approveSubmission('deb-gl');
+    const { communityId } = await approveSubmission('deb-gl', undefined, aiTopic);
     const stored = files.get(publishedKey(communityId))!;
     expect(stored).toContain('g-ladder');
     expect(stored).not.toContain('admin-stable-id');
@@ -108,14 +109,14 @@ describe('glossary projection (t/1534)', () => {
 
   it('the public loader returns the generated and admin layers, public keys only', async () => {
     seed('deb-gl', { ...BASE, glossary: G([ENTRY]) });
-    const { communityId } = await approveSubmission('deb-gl');
+    const { communityId } = await approveSubmission('deb-gl', undefined, aiTopic);
     const key = publishedKey(communityId);
     const dir = key.slice(0, key.lastIndexOf('/'));
     files.set(`${dir}/debate-${communityId}-glossary.json`, JSON.stringify({
       schema_version: 1, debate_id: communityId, _saveVersion: 3, updated_by: 'admin-stable-id',
       entries: [{ ...ENTRY, id: 'g-admin', term: 'rung', aliases: [], origin: 'admin', ...PRIVATE }],
     }));
-    const out = await loadCommunityGlossary(communityId);
+    const out = await loadCommunityGlossary(communityId, undefined, aiTopic);
     expect(out!.version).toBe(3);
     expect(out!.generated).toEqual([ENTRY]);
     expect(out!.admin).toEqual([{ ...ENTRY, id: 'g-admin', term: 'rung', aliases: [], origin: 'admin' }]);
@@ -127,7 +128,7 @@ describe('glossary projection (t/1534)', () => {
     const third = { ...ENTRY, id: 'g-third', term: 'third', aliases: [] };
     const viaAlias = { ...ENTRY, id: 'g-alias', term: 'different', aliases: ['Ladder'] };
     seed('deb-gl', { ...BASE, glossary: G([ENTRY, other, third, viaAlias]) });
-    const { communityId } = await approveSubmission('deb-gl');
+    const { communityId } = await approveSubmission('deb-gl', undefined, aiTopic);
     const key = publishedKey(communityId);
     files.set(`${key.slice(0, key.lastIndexOf('/'))}/debate-${communityId}-glossary.json`, JSON.stringify({
       schema_version: 1, debate_id: communityId, _saveVersion: 1,
@@ -136,7 +137,7 @@ describe('glossary projection (t/1534)', () => {
         { ...ENTRY, id: 'g-rep', term: 'other  term', aliases: [], origin: 'admin', definition: 'replacement' },
       ],
     }));
-    const out = await loadCommunityGlossary(communityId);
+    const out = await loadCommunityGlossary(communityId, undefined, aiTopic);
     // lib mergeGlossaryLayers: a claimed TERM drops the entry; a claimed ALIAS is stripped and the entry kept (SO p/59#318).
     expect((out!.generated as { id: string }[]).map(e => e.id)).toEqual(['g-third', 'g-alias']);
     expect((out!.generated as { id: string; aliases: string[] }[]).find(e => e.id === 'g-alias')!.aliases).toEqual([]);
@@ -150,7 +151,7 @@ describe('glossary projection (t/1534)', () => {
 
   it('the admin glossary file beside the items is not listed as a debate (Security t/1534)', async () => {
     seed('deb-gl', { ...BASE, glossary: G([ENTRY]) });
-    const { communityId } = await approveSubmission('deb-gl');
+    const { communityId } = await approveSubmission('deb-gl', undefined, aiTopic);
     const key = publishedKey(communityId);
     files.set(`${key.slice(0, key.lastIndexOf('/'))}/debate-${communityId}-glossary.json`, JSON.stringify({ schema_version: 1, debate_id: communityId, entries: [] }));
     const rows = await listCommunityDebates() as { id?: string }[];
@@ -160,47 +161,47 @@ describe('glossary projection (t/1534)', () => {
 
   it('fails closed with a 503 when the admin file cannot be read, never serving the generated layer alone', async () => {
     seed('deb-gl', { ...BASE, glossary: G([ENTRY]) });
-    const { communityId } = await approveSubmission('deb-gl');
+    const { communityId } = await approveSubmission('deb-gl', undefined, aiTopic);
     failReads.add(`debate-${communityId}-glossary.json`);
-    await expect(loadCommunityGlossary(communityId)).rejects.toMatchObject({ statusCode: 503, code: 'glossary_unavailable' });
+    await expect(loadCommunityGlossary(communityId, undefined, aiTopic)).rejects.toMatchObject({ statusCode: 503, code: 'glossary_unavailable' });
     failReads.clear();
   });
 
   it('refuses a TRANSIENT read failure of the admin file: lenient read says missing, strict read throws, GET loader answers 503 (t/1524#34)', async () => {
     seed('deb-gl', { ...BASE, glossary: G([ENTRY]) });
-    const { communityId } = await approveSubmission('deb-gl');
+    const { communityId } = await approveSubmission('deb-gl', undefined, aiTopic);
     const key = publishedKey(communityId);
     const adminPath = `${key.slice(0, key.lastIndexOf('/'))}/debate-${communityId}-glossary.json`;
     // The admin file exists and suppresses the generated entry; only the strict read can see the failure.
     files.set(adminPath, JSON.stringify({ schema_version: 1, debate_id: communityId, entries: [{ ...ENTRY, id: 'g-sup', origin: 'admin', suppressed: true }] }));
     transientStrictFail.add(`debate-${communityId}-glossary.json`);
     try {
-      await expect(loadCommunityGlossary(communityId)).rejects.toMatchObject({ statusCode: 503, code: 'glossary_unavailable' });
+      await expect(loadCommunityGlossary(communityId, undefined, aiTopic)).rejects.toMatchObject({ statusCode: 503, code: 'glossary_unavailable' });
     } finally {
       transientStrictFail.clear();
     }
     // Control: once the strict read works, the suppression applies and nothing of the term is served.
-    const ok = await loadCommunityGlossary(communityId);
+    const ok = await loadCommunityGlossary(communityId, undefined, aiTopic);
     expect(ok!.generated).toEqual([]);
     expect(JSON.stringify(ok)).not.toMatch(/ladder/i);
   });
 
   it('the admin editor read returns both layers unmerged and the admin file as stored, so suppressions can be re-saved (t/1563)', async () => {
     seed('deb-gl', { ...BASE, glossary: G([ENTRY]) });
-    const { communityId } = await approveSubmission('deb-gl');
+    const { communityId } = await approveSubmission('deb-gl', undefined, aiTopic);
     const key = publishedKey(communityId);
     const sup = { ...ENTRY, id: 'g-sup', term: 'ladder', origin: 'admin', source_turns: [], suppressed: true, approved_by: 'admin-stable-id' };
     files.set(`${key.slice(0, key.lastIndexOf('/'))}/debate-${communityId}-glossary.json`, JSON.stringify({ schema_version: 1, debate_id: communityId, _saveVersion: 2, entries: [sup] }));
-    const pub = await loadCommunityGlossary(communityId);
+    const pub = await loadCommunityGlossary(communityId, undefined, aiTopic);
     expect(pub!.generated).toEqual([]); // merged: the suppressed term hides its generated twin
     expect(pub!.admin).toEqual([{ id: 'g-sup', suppressed: true }]);
-    const admin = await loadCommunityGlossary(communityId, { forAdmin: true });
+    const admin = await loadCommunityGlossary(communityId, { forAdmin: true }, aiTopic);
     expect((admin!.generated as { id: string }[]).map(e => e.id)).toEqual(['g-ladder']); // unmerged
     expect(admin!.admin).toEqual([sup]); // the suppressed entry with its term and approved_by
     expect(admin!.version).toBe(2);
   });
 
   it('returns null for an unknown debate and an empty admin layer when there is no file', async () => {
-    expect(await loadCommunityGlossary('nope')).toBeNull();
+    expect(await loadCommunityGlossary('nope', undefined, aiTopic)).toBeNull();
   });
 });

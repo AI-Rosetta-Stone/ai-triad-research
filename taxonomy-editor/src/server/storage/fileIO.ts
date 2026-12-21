@@ -33,6 +33,7 @@ import { buildNodeSourceIndex } from './nodeSourceIndex.js';
 import { repairSnapshotMojibake } from '../../../../lib/sanitize/repairSnapshotMojibake.js';
 import { BASE_BRANCH_REF, baseBranchForLogs } from './baseBranchRef.js';
 import { followDuplicateOf } from './sourceDuplicateOf.js';
+import { defaultTopicCampPrefixes } from './defaultTopicCamps.js';
 export { loadSourceCard, type SourceCardPublic } from './sourceCard.js'; // t/2401: the implementation is in sourceCard.ts (this file is at its line limit)
 import { FailClosedUserContentBackend, isPositivelyLocalBackend, isHostedProfile } from './failClosedUserContentBackend.js';
 
@@ -342,10 +343,8 @@ export async function readTaxonomyFileWithVersion(pov: string, opts?: { ref?: st
   return { data: JSON.parse(raw.content), version: raw.version };
 }
 
-const SYNTHETIC_POV_KEYS = new Set(['acc', 'saf', 'skp']);
-
 export async function loadSyntheticCorpus(pov: string): Promise<unknown | null> {
-  if (!SYNTHETIC_POV_KEYS.has(pov)) return null;
+  if (!defaultTopicCampPrefixes().has(pov)) return null;
   const filePath = path.join(getTaxonomyDir(), 'synthetic', `corpus_${pov}.json`);
   const raw = await backend.readFile(filePath, { ref: BASE_BRANCH_REF });
   if (raw === null) return null;
@@ -424,7 +423,7 @@ export async function loadSyntheticEmbeddings(): Promise<Record<string, { pov: s
   const result: Record<string, { pov: string; vectors: number[][] }> = {};
   let found = false;
 
-  for (const pov of SYNTHETIC_POV_KEYS) {
+  for (const pov of defaultTopicCampPrefixes()) {
     const npyPath = path.join(synDir, `embeddings_${pov}.npy`);
     const idxPath = path.join(synDir, `index_${pov}.json`);
 
