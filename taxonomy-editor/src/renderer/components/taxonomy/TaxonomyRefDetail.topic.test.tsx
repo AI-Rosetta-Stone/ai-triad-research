@@ -6,10 +6,11 @@ import { describe, it, expect, vi } from 'vitest';
 import { screen, fireEvent } from '@testing-library/react';
 import { BUILTIN_AI_CONTEXT, BUILTIN_AI_MANIFEST, createTopicContext, type TopicManifest } from '@lib/topic/browser';
 import { renderWithTopic } from '../../topic/testing';
-import { TaxonomyRefDetail, type TaxRefNode } from './TaxonomyRefDetail';
+import { TaxonomyRefDetail, type TaxRefNode, type TaxRefEdge } from './TaxonomyRefDetail';
 
+const storeState = vi.hoisted(() => ({ s: {} as Record<string, unknown> }));
 vi.mock('../../hooks/useTaxonomyStore', () => ({
-  useTaxonomyStore: (sel?: (s: Record<string, unknown>) => unknown) => (sel ? sel({}) : {}),
+  useTaxonomyStore: (sel?: (s: Record<string, unknown>) => unknown) => (sel ? sel(storeState.s) : storeState.s),
 }));
 
 const twoCamps = () => {
@@ -55,5 +56,39 @@ describe('TaxonomyRefDetail reads the camps of the topic (t/1970 S2b-2)', () => 
     expect(labels).toEqual(['From Skeptic:', 'From Safetyist:']);
     expect([...document.querySelectorAll('.taxref-steelman-block .taxref-italic')].map(e => e.textContent)).toEqual(['skp objection', 'saf objection']); // each line carries its own camp's text
     expect(screen.queryByText('acc objection')).toBeNull();
+  });
+
+  it('the interpretation tab of a camp carries the camp class and its colour, and is marked active when open', () => {
+    show(situation, 'sit-001', twoCamps());
+    const tab = screen.getByRole('button', { name: 'Skeptic' });
+    expect(tab.className).toContain('taxref-tab-skp');
+    expect(tab.className).not.toContain('node-detail-tab-active');
+    fireEvent.click(tab);
+    expect(screen.getByRole('button', { name: 'Skeptic' }).className).toContain('node-detail-tab-active');
+    const box = document.querySelector('.taxref-pov-item, .taxref-pov-summary-box') as HTMLElement;
+    expect(box.getAttribute('style')).toContain('var(--color-skp)');
+  });
+
+  it('every camp but the last of the topic carries the steelman item class; the last carries none', () => {
+    const node: TaxRefNode = { id: 'skp-beliefs-001', label: 'B', description: 'd', graph_attributes: { steelman_vulnerability: { from_skeptic: 'skp objection', from_safetyist: 'saf objection' } } };
+    show(node, 'skp-beliefs-001', twoCamps());
+    fireEvent.click(screen.getByRole('button', { name: 'Attributes' }));
+    const items = [...document.querySelectorAll('.taxref-steelman-block > div')].map(d => d.className);
+    expect(items).toEqual(['taxref-steelman-item', '']);
+  });
+
+  it('the Knowledge Graph names a related node of a LATER camp of the topic (every camp file is read, not only the first)', () => {
+    const edge: TaxRefEdge = { source: 'skp-beliefs-001', target: 'saf-beliefs-001', type: 'SUPPORTS', bidirectional: false, confidence: 0.9, rationale: 'r', status: 'approved' }; // above the default 0.75 threshold
+    storeState.s = {
+      skeptic: { nodes: [{ id: 'skp-beliefs-001', label: 'First camp node' }] },
+      safetyist: { nodes: [{ id: 'saf-beliefs-001', label: 'Later camp node' }] },
+      accelerationist: { nodes: [{ id: 'acc-beliefs-001', label: 'Not a camp of this topic' }] },
+    };
+    try {
+      renderWithTopic(<TaxonomyRefDetail nodeId="skp-beliefs-001" node={{ id: 'skp-beliefs-001', label: 'First camp node', description: 'd' }} pov="" onClose={vi.fn()} edges={[edge]} />, twoCamps());
+      fireEvent.click(screen.getByRole('button', { name: 'Knowledge Graph' }));
+      fireEvent.click(screen.getByText('SUPPORTS')); // the edge group opens
+      expect(screen.getByText('Later camp node')).toBeInTheDocument();
+    } finally { storeState.s = {}; }
   });
 });
