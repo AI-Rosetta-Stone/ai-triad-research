@@ -1,13 +1,65 @@
-/* t/2336 (Design docs/ux/debate-round-headings.md §2): the round heading above a round's first card. One level below the centred phase hairline: left
-   aligned, no rules, sentence case, quiet. Tokens only. */
+/* t/2711 (D-226 option A, Design's build spec): the transcript headings are one family, centred, serif, with a short rule above. Part headings (h2) are
+   styled in `.debate-part-heading` below; the round heading (h3) is a `Round N` kicker over the round's own title. Tokens only, so every theme follows. */
+.debate-part-heading,
 .debate-round-heading {
-  margin: var(--sp-5) 0 var(--sp-2);
-  font-size: var(--text-sm);
+  text-align: center;
+  scroll-margin-top: 16px;
+  break-after: avoid;
+}
+.debate-part-heading:focus-visible,
+.debate-round-heading:focus-visible { outline-offset: 4px; }
+
+.debate-part-heading {
+  margin: 72px 0 28px;
+  font-family: var(--font-prose);
+  font-size: 1.75rem;
   font-weight: 600;
-  line-height: 1.35;
-  color: var(--text-secondary);
-  text-align: left;
+  line-height: 1.2;
+  color: var(--text-primary);
   overflow-wrap: anywhere;
 }
-/* The first round's heading sits under the hairline's own margin without doubling it. */
-.phase-hairline + .debate-round-heading { margin-top: 0; }
+.debate-part-heading::before {
+  content: '';
+  display: block;
+  width: 48px;
+  margin: 0 auto 20px;
+  border-top: 2px solid var(--text-primary);
+}
+
+.debate-round-heading {
+  max-width: 34em;
+  margin: 56px auto 24px;
+  font-family: var(--font-prose);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.debate-round-heading::before {
+  content: '';
+  display: block;
+  width: 32px;
+  margin: 0 auto 16px;
+  border-top: 1px solid var(--text-muted);
+}
+.debate-round-kicker {
+  display: block;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.debate-round-title {
+  display: block;
+  margin-top: 6px;
+  font-size: 1.375rem;
+  line-height: 1.3;
+  color: var(--text-primary);
+  text-wrap: balance;
+}
+
+@media (max-width: 639px) {
+  .debate-part-heading { margin-top: 56px; font-size: 1.5rem; }
+  .debate-round-heading { margin-top: 44px; }
+  .debate-round-title { font-size: 1.1875rem; }
+}

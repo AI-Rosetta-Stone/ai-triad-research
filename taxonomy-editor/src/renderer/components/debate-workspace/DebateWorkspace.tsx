@@ -372,13 +372,16 @@ function computeTranscriptHairline(entry: ActiveTranscriptEntry, idx: number, tr
   const prevType: string | null = prevVisibleIdx >= 0 ? transcript[prevVisibleIdx].type : null;
   const type = entry.type as string;
   if (isOpeningStart(type, prevType)) {
-    return <PhaseHairline key={`hairline-opening-${idx}`} label="Opening Statements" />;
+    return <PhaseHairline key={`hairline-opening-${idx}`} label="Opening statements" />;
   }
   if (isDebateStart(type, prevType)) {
-    return <PhaseHairline key={`hairline-debate-${idx}`} label="Cross-Examination" />;
+    return <PhaseHairline key={`hairline-debate-${idx}`} label="Cross examination" />;
   }
   if (isSynthesisStart(type, prevType)) {
     return <PhaseHairline key={`hairline-synthesis-${idx}`} label="Synthesis" />;
+  }
+  if (type === 'fact-check' && transcript.findIndex((e) => e.type === 'fact-check') === idx) {
+    return <PhaseHairline key={`hairline-factcheck-${idx}`} label="Fact check" />;
   }
   return null;
 }
