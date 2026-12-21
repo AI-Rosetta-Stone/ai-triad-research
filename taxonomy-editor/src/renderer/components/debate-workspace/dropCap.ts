@@ -10,7 +10,11 @@ export const DROPCAP_MIN_CHARS = 80;
 // A block that opens with markdown structure (heading, list, quote, table, code, rule) or a link/inline mark is not plain text.
 const NOT_PLAIN_START = /^(#|[-*+]\s|\d+[.)]\s|>|\||`|\[|<|!\[|---|\*\*\*|_{3})/;
 
+// A one-letter first word ("I concede", "A prison year"): Chrome drops the space after a ::first-letter cap on it, so a selection copies as "Iconcede"
+// (t/2051; reproduced in the built app for t/2710). No cap there.
+const ONE_LETTER_WORD = /^[^\p{L}\p{N}]*[\p{L}\p{N}]\s/u;
+
 export function hasDropCap(content: string): boolean {
   const first = content.trimStart().split(/\n\s*\n/)[0]?.trim() ?? '';
-  return first.length >= DROPCAP_MIN_CHARS && !NOT_PLAIN_START.test(first);
+  return first.length >= DROPCAP_MIN_CHARS && !NOT_PLAIN_START.test(first) && !ONE_LETTER_WORD.test(first);
 }
