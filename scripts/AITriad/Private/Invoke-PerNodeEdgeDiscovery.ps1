@@ -161,13 +161,17 @@ function Get-PnCandidates {
             return [PSCustomObject]@{ Skip = $true; Candidates = @($Candidates) }
         }
     }
-    [PSCustomObject]@{ Skip = $false; Candidates = @($Candidates) }
+    # NoResult: the embedding filter returned nothing at all (not even an empty array), which the screen must see as is.
+    [PSCustomObject]@{ Skip = $false; Candidates = @($Candidates); NoResult = ($null -eq $Candidates) }
 }
 
 function Invoke-PnScreen {
     # Two-phase screen: the cheap model narrows the candidates. Skip = the screen left none; a failed screen keeps them all.
-    param([PSObject]$Node, $Candidates, [System.Collections.IDictionary]$Bound)
+    param([PSObject]$Node, $Candidates, [System.Collections.IDictionary]$Bound, [bool]$NoResult)
     $NodePovMap = $Bound.NodePovMap; $ScreenPrompt = $Bound.ScreenPrompt
+    # Before t/2685 the screen read the filter's own empty result: it pipes zero times and, under StrictMode, has no Count,
+    # so a screen that names candidates for it fails inside the try below and the node is classified anyway (Quality, #8090).
+    if ($NoResult) { $Candidates = [System.Management.Automation.Internal.AutomationNull]::Value }
 
     $ScreenCandJson = @($Candidates | ForEach-Object {
         $E = [ordered]@{ id = $_.id; pov = $NodePovMap[$_.id]; label = $_.label }
@@ -272,7 +276,7 @@ function New-PnNodePrompt {
 
     # Two-phase screen: use cheap model to filter candidates before full classification
     if ($Bound.TwoPhase -and -not $Bound.DryRun) {
-        $Screened = Invoke-PnScreen -Node $Node -Candidates $Candidates -Bound $Bound
+        $Screened = Invoke-PnScreen -Node $Node -Candidates $Candidates -Bound $Bound -NoResult $Picked.NoResult
         if ($Screened.Skip) { return $Screened }
         $Candidates = $Screened.Candidates
     }
