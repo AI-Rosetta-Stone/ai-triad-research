@@ -56,7 +56,18 @@ export interface LeadImageTriggerDeps {
   now?: () => Date;
 }
 
+/** What a pick answers with: the server-owned fields the stored debate now carries (the desktop's `PickAnswer`, t/2278). */
+export interface LeadImageAnswer { lead_image?: unknown; lead_image_attempt: unknown }
+
+/** The outcome of `pickNow` (t/2380): an answer, or why there is none. `not_due` = no synthesis yet; `failed` = the pick ran but its record could not be stored. */
+export type PickNowResult =
+  | { kind: 'answer'; answer: LeadImageAnswer }
+  | { kind: 'not_due' } | { kind: 'not_found' } | { kind: 'busy' } | { kind: 'limited' } | { kind: 'unavailable' } | { kind: 'failed' };
+
 export interface LeadImageTrigger {
+  /** t/2380: the owner asks for the pick and WAITS for it (so a hosted user sees the image without a reload). Same guards, limits and write as `after`; idempotent: a debate that already
+   *  carries `lead_image` or `lead_image_attempt` answers that stored state and runs no pick. Never throws. */
+  pickNow(debateId: string): Promise<PickNowResult>;
   /** Called after a client save of `debateId` succeeded. Returns at once; never throws. `carriesSynthesis` (t/2296 item 2, t/2286 item 3): a cheap fact from the
    *  save's own body; when it is `false` the save cannot have made a pick due, so the stored debate is NOT read. Omitted = no gate (read and decide). */
   after(debateId: string, carriesSynthesis?: boolean): void;
@@ -80,6 +91,11 @@ export function savedBodyCarriesSynthesis(body: unknown): boolean {
   const b = body as { transcript?: unknown; newTranscriptEntries?: unknown } | null;
   const entries = Array.isArray(b?.transcript) ? b.transcript : Array.isArray(b?.newTranscriptEntries) ? b.newTranscriptEntries : [];
   return entries.some((e) => { const syn = (e as { metadata?: { synthesis?: unknown } } | null)?.metadata?.synthesis; return typeof syn === 'object' && syn !== null; });
+}
+
+/** The server-owned record a stored debate carries: only `lead_image` and `lead_image_attempt`, never anything else of the debate. */
+function recordOf(stored: Stored): LeadImageAnswer {
+  return { ...(stored.lead_image !== undefined ? { lead_image: stored.lead_image } : {}), lead_image_attempt: stored.lead_image_attempt };
 }
 
 /** The fields a pick writes; a failed pick writes only the attempt. */
@@ -106,17 +122,19 @@ function logFinishedPick(result: PickResult & PickOutcomeFacts): void {
 export function createLeadImageTrigger(deps: LeadImageTriggerDeps): LeadImageTrigger {
   const running = new Set<string>();
 
-  /** Write the result onto the stored debate; one retry on a lost race; drops the result (WARN) after that. Never throws. */
-  async function write(debateId: string, result: PickResult): Promise<void> {
+  /** Write the result onto the stored debate; one retry on a lost race; drops the result (WARN) after that. Never throws.
+   *  Returns the server-owned fields the stored debate now carries (ours, or another writer's), or undefined when nothing was stored. */
+  async function write(debateId: string, result: PickResult): Promise<LeadImageAnswer | undefined> {
     for (let attempt = 0; attempt < 2; attempt++) {
       const stored = await deps.loadStored(debateId);
-      if (stored === null) return; // deleted meanwhile
-      if (stored.lead_image !== undefined || stored.lead_image_attempt !== undefined) return; // somebody else recorded one
-      try { await deps.saveFields(debateId, fieldsOf(result), stored._saveVersion ?? 0); return; } catch (err) {
-        if (!isConflict(err)) { log.server.warn({ component: 'lead-image', code: codeOf(err) }, 'Lead image: the record could not be saved'); return; }
+      if (stored === null) return undefined; // deleted meanwhile
+      if (stored.lead_image !== undefined || stored.lead_image_attempt !== undefined) return recordOf(stored); // somebody else recorded one
+      try { await deps.saveFields(debateId, fieldsOf(result), stored._saveVersion ?? 0); return fieldsOf(result) as unknown as LeadImageAnswer; } catch (err) {
+        if (!isConflict(err)) { log.server.warn({ component: 'lead-image', code: codeOf(err) }, 'Lead image: the record could not be saved'); return undefined; }
       }
     }
     deps.warn('Lead image: the debate changed twice while the pick ran; the result was dropped');
+    return undefined;
   }
 
   async function run(debateId: string, userId: string): Promise<void> {
@@ -129,8 +147,36 @@ export function createLeadImageTrigger(deps: LeadImageTriggerDeps): LeadImageTri
     await write(debateId, result);
   }
 
+  /** The guarded body of `pickNow`, after the cheap checks: the slot is held by the caller. */
+  async function pickHeld(debateId: string, userId: string): Promise<PickNowResult> {
+    const stored = await deps.loadStored(debateId);
+    if (stored === null) return { kind: 'not_found' };
+    if (stored.lead_image !== undefined || stored.lead_image_attempt !== undefined) return { kind: 'answer', answer: recordOf(stored) }; // idempotent: the stored state, no pick
+    const input = leadImagePickInput(stored as never);
+    if (input === null) return { kind: 'not_due' };
+    if (!deps.allow(userId)) return { kind: 'limited' };
+    const result = await deps.pick({ fetch: deps.fetch, store: deps.storeFor(debateId), ...(deps.now ? { now: deps.now } : {}), warn: deps.warn }, input);
+    logFinishedPick(result);
+    const answer = await write(debateId, result);
+    return answer === undefined ? { kind: 'failed' } : { kind: 'answer', answer };
+  }
+
   return {
     inFlight: () => running.size,
+    async pickNow(debateId: string): Promise<PickNowResult> {
+      try {
+        if (!deps.enabled() || deps.isAnonymous() || typeof debateId !== 'string' || !SAFE_ID.test(debateId)) return { kind: 'unavailable' };
+        const userId = deps.userId();
+        const key = `${userId}\u0000${debateId}`;
+        if (running.has(key)) return { kind: 'busy' };
+        if (deps.maxConcurrent !== undefined && running.size >= deps.maxConcurrent) return { kind: 'limited' };
+        running.add(key);
+        try { return await pickHeld(debateId, userId); } finally { running.delete(key); }
+      } catch (err) {
+        log.server.warn({ component: 'lead-image', code: codeOf(err) }, 'Lead image: the requested pick failed');
+        return { kind: 'failed' };
+      }
+    },
     after(debateId: string, carriesSynthesis?: boolean): void {
       try {
         if (carriesSynthesis === false) return; // nothing in this save can make a pick due: no stored read
