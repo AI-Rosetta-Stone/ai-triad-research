@@ -61,7 +61,7 @@ on:
     # own lightweight required workflow (.github/workflows/joint-gv-guard.yml)
     # subscribed to those events. Keeping them on ci.yml re-ran the full matrix on
     # every label/auto-merge toggle, re-opening a transient BLOCKED window on an
-    # already-green PR (t/3605/t/3607). Code CI only needs code-change events.
+    # already-green PR (t/3605/t/3607). Code CI needs code-change events; the draft-state lifecycle pair now lives in .github/workflows/landing-vehicle-check.yml (t/2637).
     # lint:gated-events: opened,synchronize,reopened,edited
     # ^ machine-readable declaration (t/3646): every event that can change what ci-gate
     #   aggregates. workflow-lint asserts pull_request.types ⊇ this set for the required context.
@@ -70,6 +70,9 @@ on:
     # own job just re-aggregates its `needs:` jobs' pass/fail for the SAME commit SHA on an
     # edited-only event (no code changes), so this is a harmless re-aggregation, not a re-run of
     # the full test matrix.
+    # ready_for_review/converted_to_draft moved to .github/workflows/landing-vehicle-check.yml
+    # (t/2637, SO option (a)): the draft-state lifecycle pair refreshed the non-required landing
+    # signal; keeping them here re-ran the entire required matrix on every draft toggle.
     types: [opened, synchronize, reopened, edited]
   # Nightly FULL-suite backstop (cost fix). Pushes to main/epic/** are now path-filtered
   # by `changes` exactly like PRs, so an unfiltered run no longer happens on every merge
@@ -514,7 +517,6 @@ jobs:
             #   scripts/**          — COPY scripts/ into the runtime image
             #   deploy/azure/Dockerfile.base — pulled-or-built + hadolint'd here
             #   deploy/azure/smoke-healthz.sh — the readiness smoke this job runs
-            # (taxonomy-snapshot/ is STUBBED in-job, so it is NOT a repo input.)
             # '.dockerignore' governs what every COPY actually copies from the
             # root build context (context: .), so a .dockerignore-only edit can
             # change the image — it must trigger the build (t/2094 review, TL2).
@@ -2854,11 +2856,6 @@ jobs:
           dockerfile: deploy/azure/Dockerfile.base
           failure-threshold: error
 
-      - name: Create taxonomy-snapshot stub for Dockerfile COPY layer
-        run: |
-          mkdir -p taxonomy-snapshot
-          echo '{"generated":"none","commit":"none","empty":true}' > taxonomy-snapshot/snapshot-meta.json
-
       # t/2381 P2: the buildkit image is pulled by digest from the ordered sources (mirror, Docker Hub, our GHCR copy) by the ci-image-sources action above, and every
       # docker.io pull inside buildkit goes through the mirror config file it wrote (replaces the pre-pull loop and the inline config of t/2065 and t/2379).
       - name: Set up Docker Buildx
@@ -4929,40 +4926,12 @@ jobs:
         if: always() && (steps.install.outcome == 'failure' || steps.report.outcome != 'success')
         run: echo "::warning::t/1956 camp-literal report did not run (install=${{ steps.install.outcome }}, report=${{ steps.report.outcome }}). Counting mode, the build is not failed."
 
-  # ── landing-vehicle-check: fail fast on a bad head-branch name (t/1126) ──
-  # NOT in ci-gate's needs and not a required context: it is a signal at PR open, so a `-pm`-style suffix is caught
-  # before review instead of at enqueue (renaming a head branch closes the PR; #5865 and #5874). It runs the SAME
-  # vehicleVerdict and refusal message enqueue-pr uses (operations/devops/check-pr-vehicle.mjs); feat/ and incident/
-  # branches pass here (their ticket rules stay at enqueue). Making it required would be a separate T2 change.
-  # The head ref is untrusted: it reaches the script only through `env:`, never interpolated into the `run:` script.
-  # pull_request only (opened, synchronize, reopened, edited come from the workflow's `types`); it skips on push,
-  # merge_group, schedule and workflow_dispatch, where there is no head ref to check.
-  # It emits NO gate, verdict or reason of its own (no check-run output, no status description, no label, no comment): the job's
-  # pass/fail and its log are the whole signal, so nothing may read it as a gate input (gate-signal-integrity.md).
-  landing-vehicle-check:
-    name: landing-vehicle-check
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    steps:
-      - id: checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
-
-      - id: setup-node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v6
-        with:
-          node-version: '26'
-
-      - name: Check the head branch is a landing vehicle (t/1126)
-        id: landing-vehicle
-        env:
-          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
-          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          PR_CREATED_AT: ${{ github.event.pull_request.created_at }}
-        run: node operations/devops/check-pr-vehicle.mjs
+  # ── landing-vehicle-check moved to .github/workflows/landing-vehicle-check.yml (t/2637) ──
+  # The early landing-vehicle / one-open-train signal (t/1126, t/2566) is now its own dedicated
+  # non-required workflow (modeled on joint-gv-guard.yml), subscribed to the draft-state lifecycle
+  # events (ready_for_review / converted_to_draft) directly. Keeping the job here re-ran the entire
+  # required matrix on every draft toggle (the t/3607 class). It is still not in ci-gate's needs and
+  # not a required status context.
 
   ci-gate:
     name: ci-gate

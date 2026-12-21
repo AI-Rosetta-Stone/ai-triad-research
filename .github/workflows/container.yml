@@ -1,6 +1,5 @@
 # ─── Container Image ───
-# What:  Builds the taxonomy-editor Docker image with baked-in taxonomy snapshot
-#        for fallback data. Pushes to GHCR. Includes Trivy scan and SBOM.
+# What:  Builds the taxonomy-editor Docker image. Pushes to GHCR. Includes Trivy scan and SBOM.
 # Before: Ensure the base image exists in GHCR (run base-image workflow if needed).
 #         Triggers on version tag push (v*) or manual dispatch.
 # After:  Image is available in GHCR. Auto-Deploy to Staging fires automatically.
@@ -263,66 +262,6 @@ jobs:
           # BUILD_SHA and the sha- tag above.
           labels: |
             org.opencontainers.image.revision=${{ inputs.sha || github.sha }}
-
-      - name: Get data repo HEAD (for snapshot cache key)
-        id: data_head
-        continue-on-error: true
-        run: |
-          # WP1 (t/4840): cache snapshot keyed on ai-triad-data HEAD to reuse across builds of the same data state.
-          DATA_HEAD=$(git ls-remote https://github.com/AI-Rosetta-Stone/ai-triad-data.git HEAD | awk '{print $1}')
-          echo "head=${DATA_HEAD}" >> $GITHUB_OUTPUT
-
-      - name: Restore taxonomy snapshot from cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        id: snapshot_cache
-        if: steps.data_head.outputs.head != ''
-        with:
-          path: taxonomy-snapshot
-          key: taxonomy-snapshot-${{ steps.data_head.outputs.head }}
-          restore-keys: |
-            taxonomy-snapshot-
-
-      - name: Fetch taxonomy snapshot for fallback
-        id: snapshot
-        continue-on-error: true
-        if: steps.snapshot_cache.outputs.cache-hit != 'true'
-        shell: pwsh
-        run: |
-          Import-Module ./scripts/AITriad/AITriad.psm1 -Force
-          Write-Host "Fetching taxonomy snapshot from ai-triad-data for baked fallback..."
-          $Result = Get-TaxonomySnapshot -OutputPath taxonomy-snapshot
-
-          if ($Result.Valid) {
-            $TotalSize = (Get-ChildItem -Path taxonomy-snapshot -Recurse -File | Measure-Object -Property Length -Sum).Sum
-            Write-Host "Snapshot fetched successfully ($([math]::Round($TotalSize / 1MB, 1)) MB)"
-            Add-Content -Path $env:GITHUB_OUTPUT -Value "valid=true"
-          } else {
-            foreach ($f in $Result.MissingRequired) {
-              Write-Host "::warning::Required file $f is missing or empty"
-            }
-            Write-Host "::warning::$($Result.MissingRequired.Count) required taxonomy files missing — fallback will be incomplete"
-            Add-Content -Path $env:GITHUB_OUTPUT -Value "valid=false"
-          }
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Save taxonomy snapshot to cache
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        if: steps.snapshot.conclusion != 'skipped' && steps.snapshot.outputs.valid == 'true' && steps.snapshot_cache.outputs.cache-hit != 'true'
-        with:
-          path: taxonomy-snapshot
-          key: taxonomy-snapshot-${{ steps.data_head.outputs.head }}
-
-      - name: Ensure snapshot directory exists
-        if: always()
-        run: |
-          # Guarantee taxonomy-snapshot/ exists for the Dockerfile COPY layer.
-          # If the fetch step was skipped or failed, create a minimal stub
-          # so the build succeeds (fallback will just be empty).
-          mkdir -p taxonomy-snapshot
-          if [ ! -f taxonomy-snapshot/snapshot-meta.json ]; then
-            echo '{"generated":"none","commit":"none","empty":true}' > taxonomy-snapshot/snapshot-meta.json
-          fi
 
       - name: Determine push mode
         id: push_mode

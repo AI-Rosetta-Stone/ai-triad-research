@@ -254,7 +254,7 @@ test('pingVehicleRefusal: ONE chat to the resolved owner, naming the train route
 });
 
 // ── t/1086: one landing per area train per close (warn only) ─────────────────────────────────────────────────────────────────
-import { closeWindow, trainArea, trainWindowCheck, urgencyReason, zonedToUtcMs } from './landing-vehicle.mjs';
+import { closeWindow, hasChildStillToPush, parallelTrainReason, secondOpenTrainVerdict, trainArea, trainWindowCheck, urgencyReason, zonedToUtcMs } from './landing-vehicle.mjs';
 
 test('t/1086 closeWindow: the 01:00 and 13:00 US Eastern closes, zone-aware (winter 06:00Z/18:00Z, summer 05:00Z/17:00Z)', () => {
   const w = closeWindow(Date.parse('2026-12-04T10:00:00Z')); // 05:00 EST
@@ -279,6 +279,38 @@ test('t/1086 trainArea: only an area train has an area', () => {
   assert.equal(trainArea('feat/t1-x'), null);
 });
 
+test('t/2566 parallelTrainReason: only a non-empty line-start declaration is an exception', () => {
+  assert.equal(parallelTrainReason('parallel-train: release-blocking deployment'), 'release-blocking deployment');
+  assert.equal(parallelTrainReason('Parallel-Train: reason'), 'reason');
+  assert.equal(parallelTrainReason('parallel-train:'), null);
+  assert.equal(parallelTrainReason('parallel-train:   \n'), null);
+  assert.equal(parallelTrainReason('The parallel-train: reason is in prose'), null);
+});
+
+test('t/2566 hasChildStillToPush requires an explicit child line and a ticket reference', () => {
+  assert.equal(hasChildStillToPush('Children still to push: t/2634'), true);
+  assert.equal(hasChildStillToPush('- Child still to push: t/2634, t/2635'), true);
+  assert.equal(hasChildStillToPush('Children still to push: none'), false);
+  assert.equal(hasChildStillToPush('A child is still to push: t/2634'), false);
+  assert.equal(hasChildStillToPush('The phrase Children still to push: t/2634 is prose'), false);
+});
+
+test('t/2566 secondOpenTrainVerdict excludes the current PR and drafts, detects same-area trains, and accepts only the exception', () => {
+  const base = { branch: 'train/devops-20261204b', prNumber: 42, isDraft: false, body: '', openPullRequests: [
+    { number: 42, isDraft: false, headRefName: 'train/devops-20261204b' },
+    { number: 41, isDraft: true, headRefName: 'train/devops-20261204' },
+    { number: 44, isDraft: false, headRefName: 'train/renderer-20261204' },
+  ] };
+  assert.equal(secondOpenTrainVerdict(base).reason, 'single_open_train');
+  const duplicate = { ...base, openPullRequests: [...base.openPullRequests, { number: 50, isDraft: false, headRefName: 'train/devops-20261204' }] };
+  const refused = secondOpenTrainVerdict(duplicate);
+  assert.equal(refused.allow, false);
+  assert.equal(refused.reason, 'second_open_train');
+  assert.equal(refused.conflicts[0].number, 50);
+  assert.equal(secondOpenTrainVerdict({ ...duplicate, body: 'parallel-train: emergency' }).reason, 'parallel_train_exception');
+  assert.equal(secondOpenTrainVerdict({ ...duplicate, isDraft: true, openPullRequests: undefined }).allow, true);
+  assert.equal(secondOpenTrainVerdict({ ...duplicate, openPullRequests: undefined }).reason, 'open_train_list_unreadable');
+});
 const T0 = Date.parse('2026-12-04T10:00:00Z'); // inside the 01:00-13:00 EST window of 12-04
 const merged = (number, branch, at) => ({ number, headRefName: branch, mergedAt: at });
 const W = closeWindow(T0);

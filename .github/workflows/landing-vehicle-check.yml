@@ -1,0 +1,63 @@
+# landing-vehicle-check — dedicated NON-required workflow for the early landing-vehicle /
+# one-open-train signal (t/1126, t/2566; event separation t/2637, SO option (a)).
+#
+# WHY THIS IS ITS OWN WORKFLOW (t/2637): the signal was a job inside ci.yml, and the
+# draft-state lifecycle events it needs (ready_for_review / converted_to_draft) were added to
+# ci.yml's `pull_request` types. That made a draft toggle re-run the ENTIRE required CI matrix
+# and re-open a pending ci-gate — the same class t/3607 fixed for the joint-gv guard's label /
+# auto-merge events. Extracting the signal into this lightweight workflow lets ci.yml drop the
+# draft events entirely (no matrix re-run, no re-opened ci-gate), while the signal still fires
+# on them here. Modeled on .github/workflows/joint-gv-guard.yml.
+#
+# This workflow is deliberately NOT a required status context: it is absent from
+# .github/ci/required-contexts.json and from ci-gate's `needs:`, so its result cannot hold a
+# merge back — it is an early signal only (job status/log; it emits no gate output). A second
+# open, non-draft train for the same area fails this signal; a non-empty `parallel-train:` line
+# is the exception PR Doctor reports to the TL. Making it required is a separate T2 change.
+# Head, body and draft state are untrusted event values and reach the script only through env,
+# never shell interpolation.
+name: landing-vehicle-check
+
+on:
+  pull_request:
+    # Preserve the branch coverage ci.yml's pull_request trigger already had ([main, 'epic/**']);
+    # narrowing this to [main] would drop the signal on PRs into epic branches (t/2637 Lead review).
+    branches: [main, 'epic/**']
+    # Every PR event that can change what the signal evaluates. The draft-state lifecycle pair
+    # (ready_for_review / converted_to_draft) lives HERE and NOT in ci.yml (t/2637), so a draft
+    # toggle never re-runs the required matrix. `edited` fires on base retarget and body/title
+    # edit (the `parallel-train:` exception line). opened/synchronize/reopened cover the PR
+    # lifecycle. This list is the signal's coverage; it is intentionally not gated by workflow-lint
+    # R3 because this file is not a required-context workflow.
+    types: [opened, synchronize, reopened, edited, ready_for_review, converted_to_draft]
+
+jobs:
+  landing-vehicle-check:
+    name: landing-vehicle-check
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+
+      - id: setup-node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v6
+        with:
+          node-version: '26'
+
+      - name: Check the landing vehicle and open-train limit (t/1126, t/2566)
+        id: landing-vehicle
+        env:
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_CREATED_AT: ${{ github.event.pull_request.created_at }}
+          PR_IS_DRAFT: ${{ github.event.pull_request.draft }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: node operations/devops/check-pr-vehicle.mjs
