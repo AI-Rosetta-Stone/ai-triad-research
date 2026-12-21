@@ -94,7 +94,7 @@ Deployment is a separate, manually-triggered pipeline — CI passing does not au
        v
 2. Container Image workflow
    ├── Lint Dockerfile
-   ├── Fetch taxonomy snapshot (baked fallback data)
+   ├── (no snapshot step: the baked fallback snapshot was removed from the image, t/2179; the workflow step goes in t/2549)
    ├── Build + push to GHCR
    ├── Trivy security scan (CRITICAL + HIGH)
    └── Generate SBOM
