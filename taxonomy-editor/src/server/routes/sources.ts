@@ -261,7 +261,7 @@ export function registerSourcesRoutes(r: Router, ctx: ServerCtx): void {
     const docId = param(req, 'docId', '/api/source-documents/:docId');
     try {
       const topic = await ctx.topic.forRequest();
-      const doc = isDefault(topic) ? await fileIO.resolveSourceDocument(docId) : await resolveSourceDocumentFor(await scopeOf(topic), docId);
+      const doc = isDefault(topic) ? await fileIO.resolveSourceDocument(docId) : await resolveSourceDocumentFor(await scopeOf(topic), docId, { fileUrl: (id) => `/t/${topic.id}/api/source-documents/${encodeURIComponent(id)}/file` }); // the PDF path carries the topic prefix, so the client's iframe loads THIS topic's file (Quality p/17#459)
       // t/677 (Rosetta Stone p/74#30): anonymous callers learn only that it exists and its type, never its text or path.
       json(res, isHostedAnonymousRequest() ? anonSourceDocumentView(doc as { available?: unknown; type?: unknown }) : doc);
     } catch (err) {

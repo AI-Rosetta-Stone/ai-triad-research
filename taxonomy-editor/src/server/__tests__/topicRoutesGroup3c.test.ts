@@ -74,7 +74,7 @@ describe('source documents answer for the request topic (t/2170 B2 group 3c)', (
     const b = { [energy.id]: backend() };
     expect(JSON.parse((await ask(DOC, '/api/source-documents/textdoc', async () => energy, b)).text)).toMatchObject({ available: true, type: 'markdown' });
     const doc = JSON.parse((await ask(DOC, '/api/source-documents/pdfdoc', async () => energy, b)).text);
-    expect(doc).toMatchObject({ available: true, type: 'pdf', path: '/api/source-documents/pdfdoc/file' });
+    expect(doc).toMatchObject({ available: true, type: 'pdf', path: `/t/${energy.id}/api/source-documents/pdfdoc/file` });
     const file = await ask(FILE, '/api/source-documents/pdfdoc/file', async () => energy, b);
     expect(file.status).toBe(200); expect(file.text).toBe('%PDF-energy'); expect(file.headers['cache-control']).toBe('private, no-store');
     expect(h.fileIOCalls).toEqual([]);
