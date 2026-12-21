@@ -10,7 +10,7 @@ export function assertCampKeys(campKeys: readonly string[], expected: readonly s
       goal: 'Initialize the taxonomy store camps',
       problem: `The camp keys supplied to setCampKeys do not match the bound document topic (supplied: ${campKeys.join(', ')}; bound: ${expected.join(', ')})`,
       location: 'src/renderer/hooks/useTaxonomyStore/campKeySetup.ts assertCampKeys',
-      nextSteps: ['Call setCampKeys with documentTopic().campKeys immediately after bindDocumentTopic.'],
+      nextSteps: ['Call setCampKeys with the bound document topic\'s campKeys immediately after bindDocumentTopic.'],
       code: 'taxonomy_store_topic_mismatch',
     });
   }
