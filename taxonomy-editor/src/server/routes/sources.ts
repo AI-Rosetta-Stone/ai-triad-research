@@ -39,7 +39,8 @@ import { readDataFile } from '../storage/readDataFile.js';
 import { greatestHitsPath } from '../../../../lib/debate/corpusCoverage.js';
 import * as fileIO from '../storage/fileIO.js';
 import { topicReaders } from './topicReaders.js';
-import { readSourceEvidenceIndexFor } from '../storage/topicPackFileReaders.js';
+import { readPackFileFor } from '../storage/topicPackFileReaders.js';
+import { BASE_BRANCH_REF } from '../storage/baseBranchRef.js';
 import { createTopicEvidenceIndexCache } from './topicEvidenceIndexCache.js';
 import { requireAdminOrOperator } from './adminGate.js';
 import { validateProposalFile } from './proposalSchema.js';
@@ -326,7 +327,9 @@ export function registerSourcesRoutes(r: Router, ctx: ServerCtx): void {
   get('/api/source-evidence-index', async (_req, res) => {
     try {
       const topic = await ctx.topic.forRequest();
-      json(res, isDefault(topic) ? await loadEvidenceIndex() : await topicEvidenceIndexes.get(topic.id, async () => readSourceEvidenceIndexFor(await scopeOf(topic))));
+      if (!isDefault(topic) && !ctx.topicAllowsAnonymousReading(topic.id)) res.setHeader('Cache-Control', 'private, no-store'); // a closed topic's answer is never shared (PA t/2170#63)
+      // The entry is the same for every caller, so the read is pinned to the base ref, never a caller's session branch.
+      json(res, isDefault(topic) ? await loadEvidenceIndex() : await topicEvidenceIndexes.get(topic.id, async () => (await readPackFileFor(await scopeOf(topic), 'sourceEvidenceIndex', { ref: BASE_BRANCH_REF }))?.data ?? null));
     } catch (err) {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'server', level: 'error', message: 'Failed to read source evidence index', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
       error(res, 'The source evidence index could not be read', statusForError(err), err);

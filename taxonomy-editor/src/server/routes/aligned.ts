@@ -44,7 +44,7 @@ export function registerAlignedRoutes(r: Router, ctx: ServerCtx): void {
     const id = param(req, 'id', '/api/nodes/:id/aligned');
     if (!SAFE_NODE_ID.test(id)) { error(res, 'Invalid node id', 400); return; }
     try {
-      const topic = await ctx.topic.current(); // one resolution per request (ADR-0004)
+      const topic = await ctx.topic.forRequest(); // one resolution per request (ADR-0004); t/2170 B2 group 3b: the request topic
       // A NON-default topic is served to an anonymous caller only when its site entry says `anonymousReading` (default false): the same 404 as an unknown topic, so a gated topic is not
       // probeable (Security p/93#532). Which signed-in users may read a gated topic is t/2170's topic-gating call, not this route's.
       if (!isDefault(topic) && isAnonymousUser() && !ctx.topicAllowsAnonymousReading(topic.id)) { error(res, 'Unknown topic', 404); return; }

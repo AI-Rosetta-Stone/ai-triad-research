@@ -41,14 +41,15 @@ function rigFor(register: Register, path: string, request: () => Promise<TopicCo
     topic: { forRequest: request, current: async () => { throw new Error('must not ask current()'); } },
     topicBackends: { get: async (id: string) => { const b = backends[id]; if (!b) throw new Error(`no backend for ${id}`); return { backend: b }; } },
     ensureSessionBranch: async () => undefined,
+    topicAllowsAnonymousReading: (id: string) => id !== 'closed-topic',
   } as unknown as ServerCtx;
   register(createRouter(routes), ctx);
   const route = routes.find((r) => r.method === 'GET' && r.path === path)!;
-  return (url: string): Promise<{ status: number; text: string }> => {
-    const out = { status: 0, text: '' };
+  return (url: string): Promise<{ status: number; text: string; headers: Record<string, string> }> => {
+    const out = { status: 0, text: '', headers: {} as Record<string, string> };
     const res = {
       writableEnded: false, headersSent: false,
-      setHeader() { /* not needed */ }, getHeader() { return undefined; },
+      setHeader(k: string, v: string) { out.headers[k.toLowerCase()] = v; }, getHeader() { return undefined; },
       writeHead(s: number) { out.status = s; this.headersSent = true; },
       write() { return true; }, on() { return this; },
       end(b?: string | Buffer) { out.text = b === undefined ? '' : b.toString(); this.writableEnded = true; },
@@ -73,6 +74,20 @@ describe('GET /api/source-evidence-index answers for the request topic, cached p
     expect(a.reads).toHaveLength(1);
     expect(b.reads).toHaveLength(1);
   });
+  it('concurrent first requests share ONE read, the read is pinned to the base ref, and a closed topic is private, no-store (PA t/2170#63)', async () => {
+    const seen: unknown[] = [];
+    const own = backend(evidenceBody('energy'));
+    const slow = { ...own, readFileWithVersion: async (p: string, o?: unknown) => { seen.push(o); await new Promise((r) => setTimeout(r, 20)); return own.readFileWithVersion(p, o); } };
+    const ask = rigFor(registerSourcesRoutes, '/api/source-evidence-index', async () => energy, { [energy.id]: slow });
+    const [x, y] = await Promise.all([ask('/api/source-evidence-index'), ask('/api/source-evidence-index')]);
+    expect(JSON.parse(x.text)).toEqual({ from: 'energy' }); expect(JSON.parse(y.text)).toEqual({ from: 'energy' });
+    expect(own.reads).toHaveLength(1);
+    expect(seen).toEqual([{ ref: 'main' }]);
+    const closed = nonAiTopicContext({ id: 'closed-topic' });
+    const c = await rigFor(registerSourcesRoutes, '/api/source-evidence-index', async () => closed, { [closed.id]: backend(evidenceBody('closed')) })('/api/source-evidence-index');
+    expect(c.headers['cache-control']).toBe('private, no-store');
+    expect(x.headers['cache-control']).toBeUndefined();
+  });
   it('a failed read for another topic is a fixed-message error and is not cached', async () => {
     const bad = backend(evidenceBody('energy'), true);
     const r = await rigFor(registerSourcesRoutes, '/api/source-evidence-index', async () => energy, { [energy.id]: bad })('/api/source-evidence-index');
@@ -89,6 +104,11 @@ describe('GET /api/source-evidence-index answers for the request topic, cached p
 });
 
 describe('the per-topic evidence cache (t/2170 B2 group 3b)', () => {
+  it('a read that fails is dropped from the cache at once (the next request reads again)', async () => {
+    const cache = createTopicEvidenceIndexCache();
+    await expect(cache.get('a', async () => { throw new Error('x'); })).rejects.toThrow();
+    expect(await cache.get('a', async () => 'ok')).toBe('ok');
+  });
   it('serves within the ttl, reads again after it, never caches a throw, and keeps at most maxTopics entries', async () => {
     let t = 0; const cache = createTopicEvidenceIndexCache({ ttlMs: 100, maxTopics: 2, now: () => t });
     const reads: string[] = [];
