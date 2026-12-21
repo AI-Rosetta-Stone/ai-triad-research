@@ -23,6 +23,9 @@ export const SOCKET_IDLE_GRACE_MS = 5 * 60_000;
 /** t/2659: the quiet-tab gate for the socket: hidden or idle, for EVERY viewer (the poll gate is on only for anonymous ones by default; an open socket keeps the replica up whoever holds it). */
 export const socketGate = { allowed: () => isTabActive(), onChange: (listener: (allowed: boolean) => void) => onTabActiveChange(listener) };
 
+/** t/2661 (TL p/156#153): the one event replayed after an idle close. A missed `reload-taxonomy` leaves the taxonomy stale; the others are transient (a toast) or tied to the user being there (focus-node), so they are NOT replayed. */
+const CATCH_UP_EVENT = 'reload-taxonomy';
+
 export type EventCallback = (data: unknown) => void;
 
 export interface EventSocketLike {
@@ -67,6 +70,7 @@ export function createEventBus(deps: EventBusDeps) {
   let starting = false;
   let reconnectAttempts = 0;
   let reminted = false; // one re-mint + retry per run of pre-open failures; reset by a socket that opens
+  let resumed = false; // t/2661: the socket was reopened after an idle close: its first open delivers one catch-up reload
   let suspended = false; // t/2659: the tab was quiet past the grace: no socket, no reconnect, until the gate opens again
   let graceTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -87,6 +91,13 @@ export function createEventBus(deps: EventBusDeps) {
 
     socket.onopen = () => {
       opened = true;
+      if (resumed) {
+        resumed = false;
+        // One catch-up reload for what the closed socket missed; the browser revalidates the taxonomy files by ETag (a 304 when nothing changed).
+        try { for (const cb of listeners.get(CATCH_UP_EVENT) ?? []) cb(undefined); } catch (err) {
+          getGlobalRecorder()?.record(entry('warn', 'The catch-up reload after an idle close threw', err));
+        }
+      }
       reminted = false;
       reconnectAttempts = 0;
       deps.clearTimer(handshakeTimer);
@@ -162,6 +173,7 @@ export function createEventBus(deps: EventBusDeps) {
     if (graceTimer !== null) { deps.clearTimer(graceTimer); graceTimer = null; }
     if (suspended) {
       suspended = false;
+      resumed = true;
       reconnectAttempts = 0; // a fresh start, not the tail of the old backoff: one reopen, no storm
       reminted = false;
       if (listeners.size > 0) ensureEventSocket();
