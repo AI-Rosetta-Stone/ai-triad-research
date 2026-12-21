@@ -1,6 +1,8 @@
 # HLD: Separating the platform (Rosetta Stone) from the AI topic (AI Triad)
 
-**Status:** Accepted by the Tech Lead on 2026-12-11, with amendments A1 to A4 folded in (t/1940#3); corrected for D-135 to D-138 (t/2016); amended for D-158 (t/2155) · **Author:** Platform Architect · **Date:** 2026-12-11
+**Last updated:** 2026-12-21  **Author:** Platform Architect
+
+**Status:** Accepted by the Tech Lead on 2026-12-11, with amendments A1 to A4 folded in (t/1940#3); corrected for D-135 to D-138 (t/2016); amended for D-158 (t/2155); amended for the decisions and rulings of the week of 2026-12-14 (t/2184) · **Author:** Platform Architect · **Date:** 2026-12-11
 **Tickets:** t/1931 (feature), t/1941 (ticket DAG) · **ADRs:** `docs/adr/ADR-0003-repo-layout.md`, `docs/adr/ADR-0004-hosting-model.md`, `docs/adr/ADR-0005-camp-structure.md`
 
 ## Problem
@@ -35,7 +37,13 @@ The PI wants three things (t/1931).
 | D-135 | The AI data repository is licensed CC BY 4.0. A note in the licence file says that third-party text quoted in the data remains its owners'. | PI |
 | D-136 | The pilot's AI spending ceiling is $100, released in two parts. The first is $30, and the rest follows a report to the PI of what that part cost. | PI |
 | D-137 | The AI topic's overall issue is "The rapid development and deployment of advanced AI". Accelerationist is for it, Safetyist is against it and Skeptic is the skeptic. | PI |
-| D-138 | Two older apps that were no longer used are retired and removed from the repository (t/1998). Their two launch commands and two aliases go with them, which D-127 would otherwise have kept. | PI |
+| D-138 | Of two older apps, the viewer (`poviewer`) is retired and removed from the repository (t/1998), with its launch command and alias, which D-127 would otherwise have kept. The Workflow Runner (`workflow-app`) stays. The PI retired both on 2026-12-11 and re-decided on 2026-12-14 as "(c) keep one", because he uses the Workflow Runner. It was restored under t/2183. | PI |
+| D-160 | The site's front page stays the AI topic, exactly as today, while energy policy is a pilot. A section on the AI Home that lists other topics, and later a list of topics as the front page, are accepted as later steps, each a new decision. | PI |
+| D-161 | About $1 to $2 a month of new Azure cost is approved for hosting topics beside the AI topic: one file share, two blob containers and one alert rule, created once. | PI |
+| D-195 | The site's state that cannot be rebuilt moves from the file share into the versioned blob storage the site already has. No backup resource is bought. | PI |
+| D-208 | No fallback for a GitHub outage is built. The documents that described one are corrected. | PI |
+| D-211 | A topic that is not public is read only by the people named in its entry, and by admins. | PI |
+| D-212 | The hosted energy policy pilot offers reading only at first: browse the taxonomy, open a node with its sources, search. Each further tool is its own decision. | PI |
 
 ## What exists today
 
@@ -52,7 +60,7 @@ The full survey with citations is on t/1931#2. The parts that shape the design f
 | Topic content lives in code | Personas in `lib/debate/soul-docs/`; colours in CSS; glyphs in `CampGlyph.tsx`; the AI topic named in the fixed text of prompt templates (`lib/debate/prompts/turn.ts:155` says "AI policy"; 43 of the 60 files in `scripts/AITriad/Prompts/` mention AI or a camp by name, 13 of them with the literal "AI policy"). |
 | One data root per process | `AI_TRIAD_DATA_ROOT`, `.aitriad.json`; the data repository URL is a literal (`taxonomy-editor/src/main/ipc/dataRepoHandlers.ts:42`). |
 | Azure serves one topic | `deploy/azure/main.bicep`: one data share, one `GITHUB_REPO`, every name contains `aitriad`. |
-| The image carries AI data | A fallback snapshot of `ai-triad-data` is baked in for GitHub outages (`taxonomy-editor/Dockerfile:298-302`). |
+| The image carries AI data | A snapshot of `ai-triad-data` is copied into the image (`taxonomy-editor/Dockerfile:305-309`). The layer's comment calls it a fallback for GitHub outages, but no code reads it (t/2547). |
 | CI is tied to one data repository | `ci.yml`, `container.yml`, `release.yml`, `cluster-conflicts.yml`, `sources-index.yml`, `batch-summarize.yml`. |
 | AI research artefacts are tracked in this repository | `research/` (1,391 tracked files), `analyses/` (66), `evals/` (10), `taxonomy/proposals/` (10), `calibration/` (2). Part of `research/comp-linguist/` is platform code that ships in the image and runs in CI (inventory t/1957#2; ruling near the end of this document). |
 
@@ -95,20 +103,21 @@ repository's CI validate the same thing (the convention of ADR-0002, decisions 2
     "name": "AI Triad",
     "issue": "The rapid development and deployment of advanced AI",
     "framing": { "domainPhrase": "AI policy", "examples": "prompts/examples.json" },
-    "subtopics": ["compute governance", "labour displacement"]
+    "subtopics": ["compute governance", "labour displacement"],
+    "taxonomyDir": "taxonomy/Origin"
   },
   "campsVersion": 1,
   "camps": [
     {
       "key": "accelerationist", "prefix": "acc", "label": "Accelerationist", "role": "for",
       "description": "…", "color": "#…", "glyph": "…",
-      "taxonomyFile": "taxonomy/Origin/accelerationist.json",
+      "taxonomyFile": "accelerationist.json",
       "persona": "personas/accelerationist.soul.json"
     }
   ],
-  "situations": { "prefix": "sit", "file": "taxonomy/Origin/situations.json" },
+  "situations": { "prefix": "sit", "file": "situations.json" },
   "modules": {
-    "policyActions": { "enabled": true, "prefix": "pol", "file": "taxonomy/Origin/policy_actions.json" },
+    "policyActions": { "enabled": true, "prefix": "pol", "file": "policy_actions.json" },
     "empiricalFactCheck": { "enabled": true }
   },
   "license": "CC-BY-4.0"
@@ -121,8 +130,31 @@ Points that matter:
   the same major tolerantly, and migrates older ones at read time in one shared parser.
 - **A camp has a key and a prefix** because the AI data uses both (`accelerationist` as an object
   key, `acc` in node ids) and both are frozen (D-127).
-- **File paths are in the manifest** so that the AI pack can be described as it stands. A new
-  topic takes the default layout from the template.
+- **File names are in the manifest** so that the AI pack can be described as it stands. A new
+  topic takes the default layout from the template. `topic.taxonomyDir` names the taxonomy
+  directory. A camp's `taxonomyFile`, the situations `file` and `modules.policyActions.file` are
+  file names inside it, not paths. An earlier version of this example showed paths.
+- **The platform's own files sit beside the camp files under fixed names** (t/2202#11, t/2222).
+  The manifest has no field for them, and a manifest that gives a camp, situations or policy
+  file one of those names is refused. Otherwise a loader would read one file as two things. The
+  names are one list in the code, `RESERVED_TAXONOMY_FILES` in `lib/topic/schema.ts`, compared
+  without regard to case. On 2026-12-21 it holds 20 files and one directory:
+  `edges.json`, `_archived_edges.json`, `edge_discovery_log.json`, `embeddings.json`,
+  `interpretation_embeddings.json`, `entity_embeddings.json`, `lineage_categories.json`,
+  `entities.json`, `entity_mentions.json`, `entity_extraction_log.json`, `organizations.json`,
+  `organization_edges.json`, `organization_stance_claims.json`, `source_evidence_index.json`,
+  `source_index.json`, `sources-index.json`, `similarity-cache.json`, `pov-tag-proposals.json`,
+  `aggregated-cruxes.json`, `cc-to-sit-mapping.json` and the directory `synthetic`. The list in
+  the code is the authority, and this copy is not kept in step with it.
+- **A few of the platform's files have fixed paths outside the taxonomy directory** (ruling
+  t/2172#18). They sit under the pack root and the manifest does not name them. The hosted
+  server's table of them is `PACK_FIXED_PATHS` in
+  `taxonomy-editor/src/server/storage/topicPackFileReaders.ts`. On 2026-12-21 it has three
+  files, `conflicts/conflicts.json`, `conflicts/_conflict-clusters.json` and
+  `calibration/core/lineage-enrichments.json`, and three folders, `sources`,
+  `dictionary/standardized` and `dictionary/colloquial`. A pack's layout never comes from a
+  machine's `.aitriad.json`. For a topic, an absent file means the pack has none, and a file that
+  is present but cannot be read is an error, never an empty answer.
 - **`role`** is `for`, `against`, `skeptic` or `other` (camp ADR, section 4).
 - **`modules`** turns optional parts on or off. Policy actions are the first (D-126). The paper
   check against religion adds a second, empirical fact-checking (see "Paper check").
@@ -134,12 +166,12 @@ Points that matter:
 
 | Part | End state |
 |---|---|
-| **Topic context** | A new `lib/topic/` (Shared Lib): the manifest schema, a loader, and a `TopicContext` object (id, camps, lookups by key and prefix, file locations, modules). Every camp list, colour map, file map and id check in the platform derives from it. |
+| **Topic context** | A new `lib/topic/` (Shared Lib): the manifest schema, a loader, and a `TopicContext` object (id, camps, lookups by key and prefix, file locations, modules). Every camp list, colour map, file map and id check in the platform derives from it. Code receives the context as an argument, or reads it from the provider in a component, and no module holds one. The one scoped exception is a renderer document's binding of its own topic (hosting ADR, section 4, condition 1). |
 | **Engine** (`lib/debate`) | Takes a `TopicContext` as an argument. Seats one debater per declared camp. Personas come from the pack through the existing resolver. |
 | **Prompts** | Templates stay in the platform. The topic's wording (domain phrase, camp descriptions, worked examples, reframing prompts) is filled in from the pack. Role-based wording replaces camp-name wording, for example the skeptic's duty to reframe. |
 | **Schemas** | Camp enums become patterns, and code validates ids and interpretations against the manifest. BDI categories stay as enums. |
 | **Apps** | Colours and glyphs come from the manifest at run time. Screens with three fixed columns lay out one column per camp. The desktop app can open any pack folder and switch between packs. A switch clears each tool's remembered state (the rail navigation memory of t/1934), so nothing from one pack shows in another. |
-| **PowerShell** | A platform module, `RosettaStone`, holds the topic-neutral commands and reads the same manifest. `AITriad` remains, with its 252 exported names (246 functions and 6 aliases), as a wrapper bound to the AI pack. The count was 256 before the retired apps' launch commands and aliases were removed (D-138). Camp `ValidateSet` lists become dynamic completers fed by the manifest. |
+| **PowerShell** | A platform module, `RosettaStone`, holds the topic-neutral commands and reads the same manifest. `AITriad` remains, with its 254 exported names (247 functions and 7 aliases, from `tests/baselines/module-surface.json`), as a wrapper bound to the AI pack. The count was 256 before the viewer's launch command and alias were removed (D-138). Camp `ValidateSet` lists become dynamic completers fed by the manifest. |
 | **Boundary guard** | A lint rule (TypeScript, beside the existing rules in `lib/eslint-rules/`) and a script check (PowerShell) fail a change that adds a camp name to platform code. It starts as a count that may only go down and becomes blocking when the count reaches zero. |
 | **Fixture packs** | Two small packs inside this repository for tests: one with three camps and one with five, no policy actions. Platform CI runs on them and no longer needs the AI data. |
 
@@ -168,17 +200,22 @@ template is not split now.
 | What | Shared site | A partner's separate deployment (not built now) |
 |---|---|---|
 | Container app, identity, sign-in configuration, Key Vault for users' stored keys | One, as today | Its own |
-| Data and state file shares, blob containers | One of each, with a prefix per topic inside the existing containers. The AI topic keeps its present layout. | Its own storage account |
-| Fallback snapshot | On the state share, one per topic | On its own state share |
-| Settings | The list of topics and the default topic. Each entry holds the topic's id, its pack repository and whether it can be read without signing in. The key-pool caps stay site-wide. | One topic |
+| Data and state file shares, blob containers | The AI topic keeps its present ones and its present layout. Other topics are stored beside it, never inside it: one more file share, where each topic has its own root under `/mnt/topics/<id>/`, and two more blob containers, one for data private to a person and one for data already published, with names `<kind>/<topicId>/...`. These are created once, for production and for staging, and not per topic (hosting ADR, condition 2; D-161). | Its own storage account |
+| What a topic's root on the share holds | Only what can be rebuilt. A pack's source is always a git repository, and nothing that cannot be rebuilt is kept in a topic's state directory (t/2182, precondition 14). | The same |
+| Site state that cannot be rebuilt (authorized users, admin and role lists, feature flags, runtime configuration, audit records) | Moves, store by store, from the state file share to versioned blobs under `site-state/` in the existing user-content container. No new resource (D-195, `docs/design/site-state-to-blob.md`). | Its own |
+| Fallback for a GitHub outage | None. The image's snapshot was read by nothing and is removed (t/2179), and no per-topic snapshot replaces it (D-208). | None |
+| Settings | The list of topics and the default topic, as one environment setting on the revision. Each entry holds the topic's id, its roots, its pack repository, whether it can be read without signing in, who may read it if not (D-211), which tools it offers beyond reading (D-212), and whether its derived files must exist for it to report ready. The key-pool caps stay site-wide. | One topic |
 | Container Apps environment, Log Analytics, Application Insights, monitoring, the budget | Shared | Shared with ours |
 
 **Cost.** The budget in the template is $30 a month (`monthlyBudgetUsd`,
 `deploy/azure/main.bicep:2075`). The actual bill is about five times that: $191, $169 and $143
 for September to November 2026 (DeployAzure, t/1975#2). Compute is 93% of it, because the
 production app is kept running most of the day. A topic added to the shared site costs its
-storage. The memory a second topic needs has not been measured, and DeployAzure estimates the
-replica size before energy policy is added. A separate deployment costs about $0.20 to $0.70 a
+storage. The share, the two containers and the alert rule for topics other than the AI topic are
+created once, and the PI approved them at about $1 to $2 a month (D-161), most of which is the
+alert rule. DeployAzure's estimate is that a second topic of the AI topic's size needs no more
+memory, and that one about four times larger would need roughly $3 a month more, asked for
+separately. A separate deployment costs about $0.20 to $0.70 a
 month idle, $2 to $10 with light use, and $40 to $118 if a replica stays up all day. Each one is
 the PI's spend decision.
 
@@ -190,21 +227,31 @@ The choices below follow the TL's rulings (t/1940#3, t/1931#26, t/2155#3):
   pack, so two topics are served together on staging before they are in production.
 - **Rollout order is staging, then production.** Each has its own smoke test and automatic
   rollback.
-- **The baked-in AI snapshot leaves the image.** The site keeps a last-known-good snapshot of
-  each pack on its state share, refreshed after each successful sync. The image carries only a
-  fixture pack for smoke tests. The share mount and refresh come first and are DeployAzure's.
-  The Dockerfile change follows and is Rosetta Stone's.
+- **The AI snapshot leaves the image, and nothing replaces it.** An earlier version of this
+  document called the snapshot a working fallback and planned one per pack on the state share.
+  No code ever read it (t/2547). The Tech Lead amended his ruling (p/471#271), and the PI decided
+  that no fallback for a GitHub outage is built (D-208). The image carries only a fixture pack
+  for smoke tests. The Dockerfile change is Rosetta Stone's and the workflow steps are DevOps
+  Lead's (t/2179).
 - **A topic is named by a path prefix**, and addresses without one belong to the AI topic, so
   no existing address changes. A prefix that names no topic of the site gets a 404. No sign-in
   address is added for a topic.
+- **Each route says whether it serves a topic's own data.** Every route has one class in one
+  table: it answers from the request's topic, it is the same for every topic, or it still reads
+  the default topic's data. A request under another topic to a route of the third kind is
+  refused, so the default topic's data is never served at another topic's address (hosting ADR,
+  section 8).
+- **A hosted pilot topic offers reading only** (D-212). The entry's `tools` field says what else
+  a topic offers, and each tool is added by its own decision. A topic that is not public is read
+  only by the people its entry names, and by admins (D-211).
 - **A partner's separate deployment keeps its own identity, storage account and Key Vault.** The
   template is split, and AI production adopted with a what-if that reports no change, when the
   PI approves the first one.
 
 Things only the PI can do for a new topic on the shared site, each a decision item when
-reached: approve hosting it, install the GitHub App for the pack's repository, and decide what
-the site's root shows. A separate deployment adds its cost and its address at the sign-in
-providers.
+reached: approve hosting it, and install the GitHub App for the pack's repository. What the
+site's root shows is decided (D-160). A separate deployment adds its cost and its address at the
+sign-in providers.
 
 ### What stays the same for the AI topic
 
@@ -291,9 +338,10 @@ The first deliverable of this workstream is a UX spec for Design and the PI, bef
 | **1. Manifest for the AI pack** | Add `topic.json` to the AI data and staging data repositories. Add `lib/topic` and the PowerShell reader. If a pack has no manifest, the platform uses a built-in AI default and logs a `WARN`. | A test shows the manifest yields the same camp list, prefixes and file names as the code | Delete the file; the default applies |
 | **2. One source of truth** | Replace the 28 TypeScript definitions and the 28 `ValidateSet` lists with reads from the topic context. Still three camps. Each owner does its area in slices, through its area train. | RefactorerComplex gates each slice (characterisation tests first, mutation gate in CI); baselines unchanged; the guard's count falls | Revert the slice |
 | **3. Content leaves the code** | Prompt wording, personas, colours, glyphs and intro copy are read from the pack, with the in-code copy as fallback. After a soak period in production, remove the fallbacks and make the guard blocking. | Prompt parity, character for character; visual comparison of the apps | Before removal: switch back to the fallback. After removal: revert the removal change. |
-| **4. Platform stands alone** | Add the fixture packs. Platform CI runs on them. The AI checks become the separate "AI pack compatibility" job. Add the test that loads two packs in one process. | Both jobs green; the two-pack test passes | Revert the CI change |
+| **4 A. Two packs in one process** | The test that loads two fixture packs in one process, at the library level: camps, prefixes, file map and loaded taxonomy (t/2202). It needs nothing from phase 3. | The two-pack test passes | Revert the test |
+| **4 B. Platform stands alone** | After phase 3. Platform CI runs on the fixture packs. The AI checks become the separate "AI pack compatibility" job. Personas join the two-pack test. | Both jobs green | Revert the CI change |
 | **5. New Topic on the desktop** | Template repositories, the pack-creation command, the desktop app's pack switcher, and stages 1 to 6 of the flow. The PI creates the energy policy pack locally. | The pilot pack loads; the AI pack still passes compatibility | The feature is additive and can stay behind a flag |
-| **6. Several topics on one site** | The server resolves the topic for each request. Stored data, caches and log lines are keyed by topic, and abuse limits stay site-wide. Each pack is synced from its own repository. Role records name their topic. The fallback snapshot moves to the state share. Staging serves two topics. Then energy policy is added to the production site's list. | With one topic configured, the AI baselines and the existing smoke and persona tests are unchanged. The two-topic server test passes. Staging serves two topics first. | Remove energy policy from the site's list, and the site serves the AI topic alone. Each server slice is reverted like any other. No stored AI data moves, so there is nothing to move back. |
+| **6. Several topics on one site** | The server resolves the topic for each request. Stored data, caches and log lines are keyed by topic, and abuse limits stay site-wide. Each pack is synced from its own repository. Role records name their topic. The unread AI snapshot leaves the image. Staging serves two topics. Then energy policy is added to the production site's list. | With one topic configured, the AI baselines and the existing smoke and persona tests are unchanged. The two-topic server test passes. Staging serves two topics first. | Remove energy policy from the site's list, and the site serves the AI topic alone. Each server slice is reverted like any other. No stored AI data moves, so there is nothing to move back. |
 | **7. Module split** | Add the platform module. `AITriad` becomes the wrapper. | Command output snapshots unchanged | Revert; the wrapper is the same module as before |
 | **8. Variable camp count** | Schemas, debate seating and screens accept two to five camps. | Fixture packs with two and five camps; AI parity still holds; a debate-quality check on the AI topic | Revert; no pack depends on it until one declares a count other than three |
 | **9. Camp identification (parked)** | Parked by the PI's decision D-156 (2026-12-11): the flow does not discover camps automatically, and stage 7 is a review the person does. The study that was run is recorded on t/1980. | None; nothing is built | Reopened only by a new decision of the PI |
@@ -304,15 +352,15 @@ and 3.
 
 Phase 0 and the manifest interface of phase 1 start now, at normal priority behind current PI
 requests. No work on Azure starts before phase 5 has the pilot pack working on the desktop
-(TL, t/1940#3). The server work of phase 6 may start once phase 4's two-pack test passes, because
-it changes no Azure resource and is proved with one topic configured. Energy policy is added to
+(TL, t/1940#3). The server work of phase 6 may start once phase 4 A passes, because
+it changes no Azure resource and is proved with one topic configured (TL, p/471#181). Energy policy is added to
 the production site only after phase 5 and after conditions 1 to 4 and 6 of the hosting ADR are
 met (TL, t/2155#3).
 
 Phase 6 is the shared site of D-158. The template split and a partner's separate deployment are
 not a phase. They are planned when the PI approves the first one. The Tech Lead sized phase 6 at
-about 30 changes over three to four weeks after phase 4's two-pack test, paced by the T2 review
-rounds (t/2155#7).
+about 30 changes over three to four weeks after phase 4 A, which depends on the debate
+library's phase 2 slices (#6894). The pace is set by the T2 review rounds (t/2155#7).
 
 ### Who decides each step
 
@@ -343,9 +391,10 @@ Owners are from `resolve-owner` and `docs/ownership-exceptions.md`.
 | `taxonomy-editor/src/main/` | ElectronMain | Pack switcher; file map from the manifest; data repository URL from settings |
 | `taxonomy-editor/` renderer, `taxonomy-editor/Dockerfile` | Rosetta Stone (the role) | Colours and glyphs from the manifest; per-camp columns; New Topic flow and Topic Home; snapshot out of the image |
 | `summary-viewer/` | Summary Viewer | Camp maps from the manifest |
+| `workflow-app/` | AI Rosetta Stone (TL, p/471#154) | The camp list, the taxonomy file map and the data location from the topic context (phase 2, t/2196, landed in #7281). The displayed name from the pack's `topic.name` (phase 3, t/2197). The product name and install identity stay, so the settings of the person who uses the app are not stranded. |
 | `docs/` | AI Rosetta Stone (documentation owner); the author lands design documents and ADRs | This HLD and ADR-0003 to ADR-0005 |
 | `scripts/AITriad/` | PowerShell | Manifest reader, dynamic completers, prompt placeholders, the `RosettaStone` module and the `AITriad` wrapper |
-| `deploy/azure/` | DeployAzure | Settings for the list of topics and the default topic; the snapshot share mount and refresh; the replica size for two topics; staging with two topics. The template split waits for a partner's separate deployment. |
+| `deploy/azure/` | DeployAzure | Settings for the list of topics and the default topic; the share and the two blob containers for topics other than the AI topic, created once, with their alert rule (D-161); the version-retention rule and the phase setting for the site state that moves to blob (D-195); staging with two topics. The template split waits for a partner's separate deployment. |
 | `.github/workflows/` | DevOps & Release (Docker and Azure for their rows) | Fixture-pack CI, compatibility job, reusable pack workflows, pack as an input |
 | Data repository CI | DevOps Lead | Manifest check; move to reusable workflows |
 | Gate on behaviour-preserving slices in any folder | RefactorerComplex gates; the owner implements | Phase 2 in the main: characterisation tests first, mutation gate in CI (t/1928) |
@@ -404,8 +453,8 @@ What the table does not cover:
   line.
 - **Prices are the registry's** (`ai-models.json`, updated 2026-10-05), for the paid key. Work
   that fits in the free-tier pool costs nothing but is rate-limited.
-- **Azure is separate.** A topic on the shared site costs its storage, and the replica size for
-  two topics is DeployAzure's figure to give (see "Azure").
+- **Azure is separate.** A topic on the shared site costs its storage, which DeployAzure
+  estimates at well under $0.10 a month for a topic (D-161, see "Azure").
 
 The PI set the ceiling at $100, released in two parts (D-136). The first $30 pays for the setup,
 the first 30 documents and 5 debates. The rest is released after the PI has seen a report of
@@ -461,12 +510,12 @@ the list as orientation.
 |---|---|
 | Topic ids | `ai-policy` and `energy-policy`, lowercase slugs checked by the manifest schema, frozen once written |
 | Tiers | The manifest write, the schema loosening and the blocking guard are each T1, as set out under "Who decides each step" |
-| Paths no role claims | `taxonomy/schemas/` to Shared Lib. `docs/` to AI Rosetta Stone, with design documents and ADRs landed by their author. The two apps that no role claimed were to go to Rosetta Stone if still used. The PI retired them instead (D-138). |
-| Storage and Key Vault | One of each for a partner's separate deployment. The shared site keeps its present ones, with data kept apart per topic (t/1931#26). |
-| Fallback snapshot | On the site's state share, one per topic. DeployAzure does the share first, then Rosetta Stone changes the Dockerfile. |
+| Paths no role claims | `taxonomy/schemas/` to Shared Lib. `docs/` to AI Rosetta Stone, with design documents and ADRs landed by their author. The two apps that no role claimed were to go to Rosetta Stone if still used. The PI retired the viewer and kept the Workflow Runner (D-138), and `workflow-app/` belongs to AI Rosetta Stone (TL, p/471#154). |
+| Storage and Key Vault | One of each for a partner's separate deployment. The shared site keeps its present ones, with data kept apart per topic (t/1931#26). Other topics are stored beside the AI topic, never inside it (t/1951#8 and #10). |
+| Fallback snapshot | Amended on 2026-12-17 (p/471#271). The ruling was one snapshot per topic on the site's state share. The image's snapshot was read by nothing, so it is removed and no per-topic snapshot is built. The PI then decided that no fallback for a GitHub outage is built (D-208). |
 | Names | The module is `RosettaStone`. Publishing it to the Gallery is the PI's decision. This repository is not renamed now. |
 | The role named "Rosetta Stone" | Noted. The TL tells the PI, who renames roles if wanted. |
-| Sequencing | Phase 0 and the phase 1 interface start now. The Platform Architect coordinates and the owners build. Phases 2 and 3 go slice by slice through the area trains. No Azure work before phase 5 works on the desktop. Phase 6's server work may start once phase 4's two-pack test passes (t/2155#3). |
+| Sequencing | Phase 0 and the phase 1 interface start now. The Platform Architect coordinates and the owners build. Phases 2 and 3 go slice by slice through the area trains. No Azure work before phase 5 works on the desktop. Phase 6's server work may start once phase 4 A, the two-pack test, passes (t/2155#3, p/471#181). |
 
 ## Tech Lead ruling on the research artefacts (t/1957#3)
 
@@ -476,12 +525,13 @@ The inventory (t/1957#2) found that `research/comp-linguist/` is not only studie
 |---|---|
 | `research/comp-linguist/scripts/`, `tools/`, `configs/`, `docs/` and the `embedding-drift-gate` | Platform code, a gate and specification. One script ships in the container image and several run in CI. They are inside the boundary count and the camp-literal guard, with their own count for the Python (t/1977). Moving them out of `research/` is deferred until phase 3 shows whether the path is in the way. |
 | The rest of `research/`, and `analyses/` | Studies of the AI topic, outside the boundary count |
-| `evals/` | Stays, and joins the AI pack compatibility job in phase 4 |
+| `evals/` | Stays, and joins the AI pack compatibility job in phase 4 B |
 | `taxonomy/proposals/` | Moves to the AI pack, after PowerShell confirms where `Invoke-TaxonomyProposal` writes by default (t/1978) |
 | `calibration/` | Debate Engine says whether the two tracked log files are live (t/1979). If not, they move with the proposals. |
 
 ## Open questions
 
-None. The PI answered both questions this section held on 2026-12-11. The two apps that no role
-claimed are retired (D-138, t/1998). The AI topic's overall issue and the roles of its three
+None. The PI answered both questions this section held on 2026-12-11. Of the two apps that no
+role claimed, the viewer is retired (t/1998) and the Workflow Runner stays (D-138 as re-decided
+on 2026-12-14, t/2183). The AI topic's overall issue and the roles of its three
 camps are confirmed as the manifest example above states them (D-137, ADR-0005, section 4).

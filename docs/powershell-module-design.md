@@ -18,7 +18,7 @@ The PowerShell module provides 75 cmdlets that cover the full research lifecycle
 ### Goals
 
 - **G1:** Cover the full research lifecycle: ingest → summarize → detect conflicts → analyze → debate → refine taxonomy
-- **G2:** Work cross-platform (Windows, macOS, Linux) on PowerShell 7.0+
+- **G2:** Work cross-platform (Windows, macOS, Linux) on PowerShell 7.4+ (the topic manifest validator needs `Test-Json`'s draft 2020-12 support, t/2130)
 - **G3:** Support multiple AI backends (Gemini, Claude, Groq) through a single interface
 - **G4:** Be installable from PSGallery with zero manual configuration beyond API keys
 - **G5:** Provide composable cmdlets that work with standard PowerShell pipeline patterns

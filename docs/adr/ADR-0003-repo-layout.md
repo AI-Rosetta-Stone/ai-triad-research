@@ -1,7 +1,9 @@
 # ADR-0003: Repository layout for the platform and its topics
 
-**Status:** Accepted (TL review t/1940#3, 2026-12-11) · **Date:** 2026-12-11
-**Deciders:** Tech Lead for the layout (t/1931#3; D-129 withdrawn from the PI). PI for what is frozen (D-127), the names (D-128), separate topics (D-130), ownership (D-131), the AI data licence (D-135) and the two retired apps (D-138).
+**Last updated:** 2026-12-21  **Author:** Platform Architect
+
+**Status:** Accepted (TL review t/1940#3, 2026-12-11). Amended 2026-12-21 for D-138 as re-decided and for D-208 (t/2184) · **Date:** 2026-12-11
+**Deciders:** Tech Lead for the layout (t/1931#3; D-129 withdrawn from the PI). PI for what is frozen (D-127), the names (D-128), separate topics (D-130), ownership (D-131), the AI data licence (D-135), and the retired viewer and the kept Workflow Runner (D-138).
 **Context ticket:** t/1931 · **Design:** `docs/design/HLD-platform-topic-separation.md`
 
 ## Context
@@ -39,6 +41,11 @@ more than 60 workflows, and per-folder ownership by role.
 The code repository is not split. It holds the engine, the apps, the PowerShell module, the
 schemas and the prompt templates, and after the migration it holds no content that belongs to one
 topic. The repository is not renamed now (see section 7).
+
+The platform's apps are the Taxonomy Editor (`taxonomy-editor/`), the Summary Viewer
+(`summary-viewer/`) and the Workflow Runner (`workflow-app/`). The PI retired the Workflow Runner
+with the viewer on 2026-12-11 and kept it on 2026-12-14 (D-138, restored under t/2183), so the
+separation converts it like the other two. Its owner is AI Rosetta Stone (TL, p/471#154).
 
 ### 2. A topic is a topic pack: one data repository and one sources repository
 
@@ -142,9 +149,11 @@ A partner's topic lives in the partner's organisation.
 - **Platform CI needs a topic that isn't AI.** CI checks out `ai-triad-data` today (`ci.yml`,
   `container.yml`, `release.yml`). To prove the platform holds no AI content, its tests need a
   small fixture pack inside the code repository.
-- **The container image bakes in a snapshot of the AI data** as a fallback for GitHub outages
-  (`taxonomy-editor/Dockerfile:298-302`). The hosting ADR requires an image that holds no topic,
-  so the HLD moves that snapshot to each deployment's own state share.
+- **The container image copies in a snapshot of the AI data**
+  (`taxonomy-editor/Dockerfile:305-309`). The hosting ADR requires an image that holds no topic,
+  so the snapshot is removed (t/2179). An earlier version of this ADR called it a fallback for
+  GitHub outages and said the HLD moved it to each deployment's state share. No code read it, and
+  no fallback is built (D-208; hosting ADR, section 3).
 - **The boundary needs a guard.** Once the camp list comes from the manifest, a CI check should
   stop camp names from returning to platform code. The HLD says how.
 - **Reversibility.** The decision is reversible until template repositories are created and a

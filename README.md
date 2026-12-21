@@ -51,7 +51,7 @@ ai-triad-sources/               SOURCES REPO
 
 ### Prerequisites
 
-- **PowerShell 7+** — [Install](https://aka.ms/powershell)
+- **PowerShell 7.4+** — [Install](https://aka.ms/powershell) (the topic manifest validator needs `Test-Json`'s draft 2020-12 support)
 - **Node.js 20+** — [Install](https://nodejs.org/)
 - **At least one AI API key** — Gemini (free tier), Claude, or Groq
 
