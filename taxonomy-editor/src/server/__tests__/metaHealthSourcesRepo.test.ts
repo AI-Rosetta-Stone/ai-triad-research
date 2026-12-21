@@ -32,7 +32,7 @@ function healthHandler(): Handler {
   const known: Record<string, () => unknown> = { getRateLimitRemaining: () => 1234, getRateLimitResetsAt: () => '2026-01-01T00:00:00Z', getRateLimitObservedAt: () => '2026-01-01T00:00:00Z', getCircuitState: () => 'closed' };
   // the admin body reads many more backend gauges; an unknown one answers null, which is all this test needs
   const githubBackend = new Proxy(known, { get: (target, prop: string) => target[prop] ?? (() => null) });
-  registerMetaRoutes(router as never, { getGithubBackend: () => githubBackend, serverRecorder: { buffer: { count: 0, retained: 0, capacity: 10 } }, serverVersion: 'test', serverStartTime: '2026-01-01T00:00:00Z' } as unknown as ServerCtx);
+  registerMetaRoutes(router as never, { topic: { stats: () => ({}) }, defaultTopicId: 'ai-policy', getGithubBackend: () => githubBackend, serverRecorder: { buffer: { count: 0, retained: 0, capacity: 10 } }, serverVersion: 'test', serverStartTime: '2026-01-01T00:00:00Z' } as unknown as ServerCtx);
   return handlers['GET /health'];
 }
 

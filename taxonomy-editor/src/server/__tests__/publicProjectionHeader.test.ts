@@ -28,7 +28,7 @@ let server: http.Server;
 let base: string;
 beforeAll(async () => {
   registerCommunityRoutes(router as never, {} as ServerCtx);
-  registerMetaRoutes(router as never, { getGithubBackend: () => null } as unknown as ServerCtx);
+  registerMetaRoutes(router as never, { getGithubBackend: () => null, topic: { stats: () => ({}) }, defaultTopicId: 'ai-policy' } as unknown as ServerCtx);
   server = http.createServer((req, res) => {
     const m = new RegExp('^/api/community/debates/[^/]+$').test(new URL(req.url!, 'http://x').pathname) ? handlers['GET /api/community/debates/:id'] : undefined;
     if (!m) { res.writeHead(404); res.end(); return; }

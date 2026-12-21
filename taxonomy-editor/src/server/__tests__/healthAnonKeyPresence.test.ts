@@ -40,6 +40,7 @@ const ALICE = { principalName: 'alice', idp: 'github', storageUserId: 'alice', s
 function healthHandler(): (req: IncomingMessage, res: ServerResponse) => unknown {
   const routes: Array<{ method: string; path: string; handler: (req: unknown, res: unknown, body: unknown) => unknown }> = [];
   const fakeCtx = {
+    topic: { stats: () => ({}) }, defaultTopicId: 'ai-policy',
     serverRecorder: { buffer: { count: 0, retained: 0, capacity: 0 } },
     serverVersion: 'test', serverStartTime: new Date().toISOString(),
     getGithubBackend: () => null,
