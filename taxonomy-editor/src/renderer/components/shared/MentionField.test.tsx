@@ -7,7 +7,9 @@
 // the debate store's setSelectedRef (opening the shared DetailPane).
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, renderHook, waitFor } from '@testing-library/react';
+import { screen, renderHook, waitFor } from '@testing-library/react';
+import { renderWithTopic, topicWrapper } from '../../topic/testing';
+import { render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Mention } from '@lib/entities/mentionTypes';
 
@@ -31,7 +33,7 @@ beforeEach(() => {
 
 describe('MentionField', () => {
   it('renders a mention as a .ref-link button and the rest as plain text', () => {
-    const { container } = render(<MentionField field={labelField} mentions={[mention]} onSelectRef={vi.fn()} />);
+    const { container } = renderWithTopic(<MentionField field={labelField} mentions={[mention]} onSelectRef={vi.fn()} />);
     const btn = screen.getByRole('button', { name: 'Organization: OpenAI — open details' });
     expect(btn).toHaveClass('ref-link');
     expect(btn).toHaveAttribute('data-ref-kind', 'organization');
@@ -43,13 +45,13 @@ describe('MentionField', () => {
   it('routes a click to onSelectRef with the parsed EntityRef', async () => {
     const onSelect = vi.fn();
     const user = userEvent.setup();
-    render(<MentionField field={labelField} mentions={[mention]} onSelectRef={onSelect} />);
+    renderWithTopic(<MentionField field={labelField} mentions={[mention]} onSelectRef={onSelect} />);
     await user.click(screen.getByRole('button', { name: /OpenAI/ }));
     expect(onSelect).toHaveBeenCalledWith({ kind: 'organization', id: 'org-001' });
   });
 
   it('renders plain text when there are no mentions', () => {
-    render(<MentionField field={labelField} mentions={[]} onSelectRef={vi.fn()} />);
+    renderWithTopic(<MentionField field={labelField} mentions={[]} onSelectRef={vi.fn()} />);
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
     expect(screen.getByText('OpenAI builds AI')).toBeInTheDocument();
   });
@@ -88,7 +90,7 @@ describe('useMentionRenderer', () => {
   it('linkifies the field once mentions load and routes clicks to the debate store', async () => {
     getMentions.mockResolvedValue({ text_sha256: 'x', extracted_at: 't', mentions: [mention] });
     const user = userEvent.setup();
-    render(<Harness containerId="node:acc-desires-001" />);
+    renderWithTopic(<Harness containerId="node:acc-desires-001" />);
     const btn = await screen.findByRole('button', { name: /OpenAI/ });
     await user.click(btn);
     expect(setSelectedRef).toHaveBeenCalledWith({ kind: 'organization', id: 'org-001' });
@@ -100,7 +102,7 @@ describe('useMentionRenderer', () => {
       const renderField = useMentionRenderer('node:x', container);
       return <div data-testid="out">{renderField('plain_description', 'FALLBACK')}</div>;
     }
-    render(<Missing />);
+    renderWithTopic(<Missing />);
     expect(screen.getByTestId('out')).toHaveTextContent('FALLBACK');
   });
 });
@@ -132,7 +134,7 @@ describe('useContainerMentionKit', () => {
 
   it('segmentsFor returns linkable segments for a field once mentions load', async () => {
     getMentions.mockResolvedValue({ text_sha256: 'x', extracted_at: 't', mentions: [mention] });
-    const { result } = renderHook(() => useContainerMentionKit('node:x', container));
+    const { result } = renderHook(() => useContainerMentionKit('node:x', container), { wrapper: topicWrapper() });
     await waitFor(() => expect(result.current.segmentsFor('description').some(s => s.ref)).toBe(true));
     const segs = result.current.segmentsFor('description');
     expect(segs[0]).toEqual({ text: 'OpenAI', ref: { kind: 'organization', id: 'org-001' } });
@@ -141,7 +143,7 @@ describe('useContainerMentionKit', () => {
 
   it('segmentsFor returns [] for an absent field, and renderField still linkifies', async () => {
     getMentions.mockResolvedValue({ text_sha256: 'x', extracted_at: 't', mentions: [mention] });
-    const { result } = renderHook(() => useContainerMentionKit('node:x', container));
+    const { result } = renderHook(() => useContainerMentionKit('node:x', container), { wrapper: topicWrapper() });
     expect(result.current.segmentsFor('nope')).toEqual([]);
     await waitFor(() => expect(result.current.segmentsFor('description').some(s => s.ref)).toBe(true));
   });

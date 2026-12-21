@@ -8,7 +8,8 @@
 // module reproduces that recipe, NFC-canonicalizes once, and turns offsets into
 // render segments. NO client-side NER — we consume stored records only.
 
-import { parseEntityRef } from '@lib/entities/types';
+import { parseEntityRefIn } from '@lib/entities/types';
+import type { TopicContext } from '@lib/topic/browser';
 import type { EntityRef } from '@lib/entities/types';
 import type { Mention } from '@lib/entities/mentionTypes';
 
@@ -94,11 +95,11 @@ export interface MentionSegment {
  * dead or mis-anchored link. Overlaps are defended against (the indexer already resolves
  * them longest-most-specific, but a later mention overlapping an accepted one is skipped).
  */
-export function buildFieldSegments(field: ContainerField, mentions: Mention[]): MentionSegment[] {
+export function buildFieldSegments(topic: TopicContext, field: ContainerField, mentions: Mention[]): MentionSegment[] {
   const fieldEnd = field.start + field.text.length;
   const accepted = mentions
     .filter(m => m.offset >= field.start && m.offset + m.quote.length <= fieldEnd)
-    .map(m => ({ local: m.offset - field.start, quote: m.quote, ref: parseEntityRef(m.entity_ref) }))
+    .map(m => ({ local: m.offset - field.start, quote: m.quote, ref: parseEntityRefIn(topic, m.entity_ref) }))
     .filter(x => x.ref !== null && field.text.slice(x.local, x.local + x.quote.length) === x.quote)
     .sort((a, b) => a.local - b.local);
 
