@@ -109,6 +109,7 @@ import { createTopicBackendRegistry } from './storage/topicBackendRegistry.js'; 
 import { runBootDataRootCheck } from './bootDataRootCheck.js'; // t/2163 D2c part 1
 import { createBootEmbeddingsReadiness, runBootEmbeddingsProbe, topicCanaryIds } from './topicEmbeddingsReadiness.js'; // t/2163 D2c part 2
 import { validateTopicDataRoot } from './storage/dataRootValidator.js'; // t/2300 slice 1 (ServerStorage)
+import { buildTopicReadinessContext } from './topicReadinessContext.js'; // t/2421
 import { createHostedLeadImageTrigger } from './leadImageTriggerHosted.js';
 import { createTopicReadiness, topicIsReadyForRequest, refuseTopicUnavailable } from './topicReadiness.js'; // t/2163 D2
 import { createTopicReadinessReporter } from './topicReadinessReporter.js'; // t/2437
@@ -421,16 +422,6 @@ setDefaultTopicCampPrefixes(BUILTIN_AI_MANIFEST.camps.map((c) => c.prefix)); // 
 // backend at its dataRoot). The default topic does not use it: fileIO's process-wide backend stays its backend, byte for byte.
 const topicBackends = createTopicBackendRegistry({ topics: topicRegistry, cacheRoot: path.join(CACHE_DIR, 'topics'), recorder: serverRecorder });
 
-// t/2163 D2: per-topic readiness. The default topic is today's data-root singleton; a non-default topic is built lazily and never fatal. The
-// topic-bound validator is ServerStorage's (t/2300); until it is passed here a non-default topic is never ready (fixed 503, fail closed).
-const topicReadiness = createTopicReadiness({
-  topics: topicRegistry.list.topics,
-  defaultId: topicRegistry.defaultId,
-  readDefault: () => getDataRootReadyState(),
-});
-// t/2437: the per-topic readiness reporter (topic_state every 60 s, topic_unready and topic_recovered edges) for DeployAzure's topic-availability alert (t/2419). It reports non-default topics only and never feeds /readyz or the warm-gate; with one topic it writes nothing.
-if (topicRegistry.list.topics.length > 1) createTopicReadinessReporter({ registry: topicReadiness, log: { warn: (f, m) => log.server.warn(f, m), info: (f, m) => log.server.info(f, m) } }).start();
-
 const bootEmbeddings = createBootEmbeddingsReadiness({ absentIsReady: topicRegistry.forTopic(topicRegistry.defaultId).derived === 'optional' }); // t/2163 D2c part 2 + t/2357: stays 'unset' for a derived list; only an entry marked optional makes an absent file ready
 let markEmbeddingsPrewarmSettled: () => void = () => undefined; // the probe waits for the process-wide prewarm so the two parses of a large file never overlap
 const embeddingsPrewarmSettled = new Promise<void>((resolve) => { markEmbeddingsPrewarmSettled = resolve; });
@@ -448,6 +439,20 @@ const topicResolver = createTopicContextResolver({
 
 // t/2429: the site-state stores (the admin allowlist is the first) are wired ONCE here, before the first request; a configured blob store whose phase list does not name a wired store refuses to start.
 const siteState = wireSiteState(process.env);
+
+// t/2163 D2: per-topic readiness. The default topic is today's data-root singleton; a non-default topic is built lazily and never fatal.
+// t/2421: a non-default topic is validated by ServerStorage's `validateTopicDataRoot` (t/2300) with a context built from THAT topic's own loaded manifest (its camp files and
+// situations file always, the derived files only when its site entry says `derived: required`), never the AI pack's file names. The manifest comes from the resolver's loader
+// rooted at the topic's own dataRoot; a manifest that cannot be loaded fails readiness with the resolver's refusal, so the topic answers 503 (never the built-in manifest).
+const topicReadiness = createTopicReadiness({
+  topics: topicRegistry.list.topics,
+  defaultId: topicRegistry.defaultId,
+  readDefault: () => getDataRootReadyState(),
+  validate: async (topic) => validateTopicDataRoot(topic, buildTopicReadinessContext(await topicResolver.forTopic(topic.id), topic.derived)),
+});
+// t/2437: the per-topic readiness reporter (topic_state every 60 s, topic_unready and topic_recovered edges) for DeployAzure's topic-availability alert (t/2419). It reports non-default topics only and never feeds /readyz or the warm-gate; with one topic it writes nothing.
+if (topicRegistry.list.topics.length > 1) createTopicReadinessReporter({ registry: topicReadiness, log: { warn: (f, m) => log.server.warn(f, m), info: (f, m) => log.server.info(f, m) } }).start();
+
 
 const serverCtx: ServerCtx = {
   siteState, // the admin status view reports each store's phase and counters (t/2432)
