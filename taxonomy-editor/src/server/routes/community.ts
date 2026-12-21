@@ -167,7 +167,7 @@ export function registerCommunityRoutes(r: Router, ctx: ServerCtx): void {
   get('/api/community/chats/:id', async (req, res) => {
     try {
       const id = param(req, 'id', '/api/community/chats/:id');
-      const item = await community.loadCommunityItem('chats', id);
+      const item = await community.loadCommunityItem('chats', id, await ctx.topic.current());
       if (!item) { json(res, { found: false }, 200); return; }
       json(res, item);
     } catch (err) {
@@ -202,7 +202,7 @@ export function registerCommunityRoutes(r: Router, ctx: ServerCtx): void {
   get('/api/community/debates/:id', async (req, res) => {
     try {
       const id = param(req, 'id', '/api/community/debates/:id');
-      const item = await community.loadCommunityItem('debates', id);
+      const item = await community.loadCommunityItem('debates', id, await ctx.topic.current());
       if (!item) { json(res, { found: false }, 200); return; }
       const degraded = projectionDegradedHeader(item); // t/1832: say so when taxonomy references were left out
       await sendConditionalJson(req, res, withPublicLeadImage(item, id), degraded === undefined ? {} : { [PROJECTION_DEGRADED_HEADER]: degraded }); // t/2247: no blob_key in a public read; t/1833: ETag/304, gzip, Cache-Control (public, identical for every caller)
@@ -224,7 +224,7 @@ export function registerCommunityRoutes(r: Router, ctx: ServerCtx): void {
       const id = param(req, 'id', '/api/community/debates/:id/glossary');
       // An admin gets the editor's unmerged layers and the admin file as stored (no-store); everyone else the merged public view.
       const forAdmin = isAuthDisabledMode() || community.isAdmin();
-      const glossary = await loadCommunityGlossary(id, { forAdmin });
+      const glossary = await loadCommunityGlossary(id, { forAdmin }, await ctx.topic.current());
       if (forAdmin) res.setHeader('Cache-Control', 'no-store');
       if (!glossary) { json(res, { found: false }, 200); return; }
       json(res, { found: true, ...glossary });
@@ -267,7 +267,7 @@ export function registerCommunityRoutes(r: Router, ctx: ServerCtx): void {
   get('/api/community/opeds/:id', async (req, res) => {
     try {
       const id = param(req, 'id', '/api/community/opeds/:id');
-      const item = await community.loadCommunityItem('opeds', id);
+      const item = await community.loadCommunityItem('opeds', id, await ctx.topic.current());
       if (!item) { json(res, { found: false }, 200); return; }
       json(res, item);
     } catch (err) {
@@ -305,7 +305,7 @@ export function registerCommunityRoutes(r: Router, ctx: ServerCtx): void {
   get('/api/community/inquiries/:id', async (req, res) => {
     try {
       const id = param(req, 'id', '/api/community/inquiries/:id');
-      const item = await community.loadCommunityItem('inquiries', id);
+      const item = await community.loadCommunityItem('inquiries', id, await ctx.topic.current());
       if (!item) { json(res, { found: false }, 200); return; }
       json(res, item);
     } catch (err) {
@@ -427,7 +427,7 @@ export function registerCommunityRoutes(r: Router, ctx: ServerCtx): void {
         return;
       }
 
-      json(res, await community.submitToCommunity(type, withoutOpEdStages(type, data), note));
+      json(res, await community.submitToCommunity(type, withoutOpEdStages(type, data), note, await ctx.topic.current()));
     } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error',
@@ -452,7 +452,7 @@ export function registerCommunityRoutes(r: Router, ctx: ServerCtx): void {
     try {
       const { type, communityId } = body as { type: 'chats' | 'debates' | 'opeds' | 'inquiries'; communityId: string };
       if (!type || !communityId) { json(res, { error: 'type and communityId required' }, 400); return; }
-      json(res, await community.copyFromCommunity(type, communityId));
+      json(res, await community.copyFromCommunity(type, communityId, await ctx.topic.current()));
     } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error',

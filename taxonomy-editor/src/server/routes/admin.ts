@@ -296,7 +296,7 @@ export function registerAdminRoutes(r: Router, ctx: ServerCtx): void {
   post('/api/admin/submissions/:id/approve', async (req, res) => {
     if (!community.isAdmin()) { json(res, { error: 'Forbidden' }, 403); return; }
     try {
-      json(res, await community.approveSubmission(param(req, 'id', '/api/admin/submissions/:id/approve')));
+      json(res, await community.approveSubmission(param(req, 'id', '/api/admin/submissions/:id/approve'), undefined, await ctx.topic.current()));
     } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error',
@@ -571,7 +571,7 @@ export function registerAdminRoutes(r: Router, ctx: ServerCtx): void {
     if (invalid) { error(res, invalid, 400); return; }
     try {
       await ensureSessionBranch();
-      await executeReviewAction(action as ReviewAction);
+      await executeReviewAction(action as ReviewAction, await ctx.topic.current());
       json(res, { ok: true });
     } catch (err) {
       getGlobalRecorder()?.record({
