@@ -332,7 +332,7 @@ try {
     $env:PATH = "$gitBin;$env:PATH"
     Push-Location $wt
     try {
-        $out = & node operations/devops/run-worktree-sweep.mjs --report-only 2>&1
+        $out = & node operations/devops/run-worktree-sweep.mjs 2>&1
         $code = $LASTEXITCODE
     } finally { Pop-Location }
     $out | ForEach-Object { Log "sweep: $_" }
