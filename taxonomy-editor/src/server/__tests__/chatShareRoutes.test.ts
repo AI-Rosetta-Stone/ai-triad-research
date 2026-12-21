@@ -99,6 +99,9 @@ vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: 
 import { createRouter, type Handler } from '../httpKit.js';
 import { registerChatShareRoutes, CHAT_SHARE_MAX_MESSAGES } from '../routes/chatShare.js';
 import { isMutatingApiRoute } from '../readOnlyGuard.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
+import type { TopicContext } from '../../../../lib/topic/context.js';
+import { nonAiTopicContext } from './nonAiTopicContext.js';
 
 type Res = ServerResponse & { statusCode: number; body: string; headers: Record<string, string> };
 function res(): Res {
@@ -111,16 +114,16 @@ function res(): Res {
 function req(url: string, method: string): IncomingMessage {
   return { url, method, headers: {}, socket: { remoteAddress: '10.0.0.1' } } as unknown as IncomingMessage;
 }
-function handler(method: string, path: string): Handler {
+function handler(method: string, path: string, topic: TopicContext = BUILTIN_AI_CONTEXT): Handler {
   const routes: { method: string; path: string; handler: Handler }[] = [];
-  registerChatShareRoutes(createRouter(routes as never) as never, {} as never);
+  registerChatShareRoutes(createRouter(routes as never) as never, { topic: { current: async () => topic } } as never);
   return routes.find(r => r.method === method && r.path === path)!.handler;
 }
 
 const BODY = { title: 'My chat', messages: [{ role: 'user', content: 'hi', timestamp: 't1' }, { role: 'assistant', content: 'hello', timestamp: 't2' }] };
 
-async function create(chatId = 'chat-1', body: unknown = BODY): Promise<Res> {
-  const r = res(); await handler('POST', '/api/chat/:id/share')(req(`/api/chat/${chatId}/share`, 'POST'), r, body); return r;
+async function create(chatId = 'chat-1', body: unknown = BODY, topic: TopicContext = BUILTIN_AI_CONTEXT): Promise<Res> {
+  const r = res(); await handler('POST', '/api/chat/:id/share', topic)(req(`/api/chat/${chatId}/share`, 'POST'), r, body); return r;
 }
 async function revoke(chatId = 'chat-1'): Promise<Res> {
   const r = res(); await handler('DELETE', '/api/chat/:id/share')(req(`/api/chat/${chatId}/share`, 'DELETE'), r, undefined); return r;
@@ -191,6 +194,20 @@ describe('POST /api/chat/:id/share', () => {
     const r = await create('chat-1', { title: 't', messages: [{ role: 'cc', content: 'x', timestamp: 't' }] });
     expect(r.statusCode).toBe(500);
     expect([...h.files.keys()].some(k => k.includes('chat-shares/'))).toBe(false);
+  });
+
+  it('takes the camp speakers from the request topic (t/1969 S5): a non-AI topic shares its own prefix and refuses the AI one', async () => {
+    const energy = nonAiTopicContext();
+    const own = await create('chat-1', { title: 't', messages: [{ role: 'utl', content: 'x', timestamp: 't' }] }, energy);
+    expect(own.statusCode).toBe(201);
+    expect(JSON.parse(own.body).snapshot.messages[0].role).toBe('utl');
+    const ai = await create('chat-2', { title: 't', messages: [{ role: 'acc', content: 'x', timestamp: 't' }] }, energy);
+    expect(ai.statusCode).toBe(500);
+  });
+
+  it('under the AI topic the three camp prefixes are still shared', async () => {
+    const r = await create('chat-1', { title: 't', messages: ['acc', 'saf', 'skp'].map(role => ({ role, content: 'x', timestamp: 't' })) });
+    expect(r.statusCode).toBe(201);
   });
 });
 

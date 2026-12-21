@@ -24,7 +24,7 @@ export type { SnapshotMessage, ChatSnapshot, PublicChatShare, PublicChatShareVie
 
 const PUBLIC_READ_RATE_LIMIT_PER_HOUR = CHAT_SHARE_CONFIG.PUBLIC_READ_PER_HOUR;
 
-export function registerChatShareRoutes(r: Router, _ctx: ServerCtx): void {
+export function registerChatShareRoutes(r: Router, ctx: ServerCtx): void {
   const { post, del, get } = r;
 
   // POST /api/chat/:id/share — Create or return existing share (owner-only)
@@ -59,7 +59,7 @@ export function registerChatShareRoutes(r: Router, _ctx: ServerCtx): void {
         json(res, early.payload, early.status);
         return;
       }
-      const share = await createShare(chatId, userId, { title, messages });
+      const share = await createShare(chatId, userId, { title, messages }, await ctx.topic.current());
       json(res, share, 201);
     } catch (err) {
       getGlobalRecorder()?.record({

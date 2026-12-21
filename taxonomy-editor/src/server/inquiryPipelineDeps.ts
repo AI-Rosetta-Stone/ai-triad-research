@@ -20,7 +20,8 @@
 // buildInquiryRunPipeline() and hands the result to startInquiryJob's runPipeline. Kept
 // as one typed function per TL (t/3578#6).
 
-import type { InquiryRequest, InquiryResult, Camp } from '../../../lib/inquiry/index.js';
+import type { InquiryRequest, InquiryResult } from '../../../lib/inquiry/index.js';
+import type { TopicContext } from '../../../lib/topic/context.js';
 import { runInquiryPipeline, type InquiryPipelineDeps, type InquiryStage } from '../../../lib/debate/inquiryPipeline.js';
 import type { GroundingTaxonomy } from '../../../lib/debate/inquiryGrounding.js';
 import type { NodeEmbeddingMap } from '../../../lib/debate/relevanceSelection.js';
@@ -40,28 +41,27 @@ import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import { ActionableError } from '../../../lib/debate/errors.js';
 import { saveDebateSession } from './storage/debateStore.js';
 
-// Camp code (contract) → taxonomy pov-file name (what readTaxonomyFile/getAssembledCorpus key on).
-// GroundingEnvelope.nodesByCamp is a PARTIAL record, so a camp whose file is absent is skipped with a
-// WARN (fallback-path logging) rather than failing the whole inquiry.
-const CAMP_POV_FILES: Record<Camp, string> = {
-  acc: 'accelerationist',
-  saf: 'safetyist',
-  skp: 'skeptic',
-  cc: 'cross-cutting',
-};
+// The taxonomy files the grounding reads (what readTaxonomyFile/getAssembledCorpus key on): one per camp of the topic, in declared order,
+// then the situations fallback file when the manifest declares one (the AI pack: cross-cutting). t/1969 S5: from the topic, not a camp literal.
+// GroundingEnvelope.nodesByCamp is a PARTIAL record, so a file that is absent is skipped with a WARN (fallback-path logging) rather than
+// failing the whole inquiry.
+function groundingPovFiles(topic: TopicContext): string[] {
+  const fallback = topic.manifest.situations.fallbackFile;
+  return [...topic.camps.map((c) => c.fileStem), ...(fallback === undefined ? [] : [fallback.endsWith('.json') ? fallback.slice(0, -5) : fallback])];
+}
 
 /**
  * Assemble the grounding taxonomy by merging the per-pov corpus (getAssembledCorpus is per-pov —
  * it reads readTaxonomyFile(pov)). `situationNodes` are pov-independent (read from the shared
  * `situations` file), so they are taken once; `povNodes` and `nodeEmbeddings` are merged across camps.
  */
-async function buildGroundingTaxonomy(): Promise<GroundingTaxonomy> {
+async function buildGroundingTaxonomy(topic: TopicContext): Promise<GroundingTaxonomy> {
   const povNodes: GroundingTaxonomy['povNodes'] = [];
   const nodeEmbeddings: NodeEmbeddingMap = {};
   let situationNodes: GroundingTaxonomy['situationNodes'] = [];
   let anyCampLoaded = false;
 
-  for (const povFile of Object.values(CAMP_POV_FILES)) {
+  for (const povFile of groundingPovFiles(topic)) {
     try {
       const corpus = await getAssembledCorpus(povFile);
       povNodes.push(...corpus.povNodes);
@@ -186,10 +186,10 @@ async function persistInquiryDebateSession(session: unknown, jobId: string): Pro
 /** Build the single injected pipeline runner the job store (t/3578) calls. Assembles the server deps
  *  and adapts runInquiryPipeline to the InquiryPipelineRunner signature (request + ctx → InquiryResult).
  *  `ctx.onStage` (job progress) is mapped onto the pipeline's InquiryStage sink. */
-export function buildInquiryRunPipeline(): InquiryPipelineRunner {
+export function buildInquiryRunPipeline(topic: TopicContext): InquiryPipelineRunner {
   const adapter = createInquiryAdapter();
   return async (request: InquiryRequest, ctx: InquiryPipelineContext): Promise<InquiryResult> => {
-    const taxonomy = await buildGroundingTaxonomy();
+    const taxonomy = await buildGroundingTaxonomy(topic);
     // t/476 (TL p/16#236): the job's debate link comes from result.debateId. If this run's save failed, the
     // result must not point at the unstored session, so the link is dropped (job.debateId becomes null).
     let debateSaveFailed = false;

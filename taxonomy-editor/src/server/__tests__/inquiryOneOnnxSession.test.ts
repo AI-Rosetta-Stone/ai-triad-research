@@ -51,9 +51,10 @@ vi.mock('../ai/fsCache.js', () => ({ readFileWithMtime: vi.fn(() => ({ content: 
 import { buildInquiryRunPipeline } from '../inquiryPipelineDeps.js';
 import { embedTexts, embedRoute } from '../../../../lib/debate/debateEngine/embedTexts.js';
 import { _resetEmbeddingsCacheForTest, _setPythonAvailableForTest } from '../ai/aiBackends.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 
 async function serverDebateAdapter(): Promise<AIAdapter> {
-  await buildInquiryRunPipeline()({ question: 'q', fidelity: 'standard' } as never, { onStage: vi.fn(), jobId: 'job-1' } as never);
+  await buildInquiryRunPipeline(BUILTIN_AI_CONTEXT)({ question: 'q', fidelity: 'standard' } as never, { onStage: vi.fn(), jobId: 'job-1' } as never);
   await h.deps!.runDebate({ model: 'm', topic: 'q' } as never, 'q');
   return h.adapter!;
 }

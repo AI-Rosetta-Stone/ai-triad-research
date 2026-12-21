@@ -17,6 +17,7 @@ import { resolveDataPath } from './config.js';
 import { getUserContentBackend, assertSafeId } from './storage/fileIO.js';
 import { gitBlobSha } from './storage/gitBlobSha.js';
 import { CHAT_SHARE_CONFIG } from './config/chatShareConfig.js';
+import type { TopicContext } from '../../../lib/topic/context.js';
 
 // ── Configuration (t/4787 P5, K5: externalized) ──
 const CHAT_SHARE_MAX_ACTIVE = CHAT_SHARE_CONFIG.MAX_ACTIVE;
@@ -36,7 +37,7 @@ function generateShareId(): string {
 // ── Types ──
 
 export interface SnapshotMessage {
-  role: 'user' | 'assistant' | 'acc' | 'saf' | 'skp';
+  role: string; // 'user', 'assistant' or a camp prefix of the topic (t/1969 S5)
   content: string;
   timestamp: string;
 }
@@ -88,14 +89,14 @@ function shareRegistryPath(): string {
   return path.join(resolveDataPath(`users/${getStorageUserId()}`), 'chat-shares.json');
 }
 
-function stripSensitiveKeys(messages: unknown[]): SnapshotMessage[] {
+function stripSensitiveKeys(messages: unknown[], topic: TopicContext): SnapshotMessage[] {
   return (messages as Array<Record<string, unknown>>).map((msg) => {
     const role = msg.role as string;
-    // Only allow specific speaker values (drop 'cc' per t/4787)
-    if (!['user', 'assistant', 'acc', 'saf', 'skp'].includes(role)) {
+    // Only allow user, assistant and the topic's camp prefixes (drop 'cc' per t/4787; t/1969 S5)
+    if (role !== 'user' && role !== 'assistant' && !topic.campByPrefix(role)) {
       throw new ActionableError({
         goal: 'Create chat share with valid messages',
-        problem: `Invalid speaker role '${role}' — must be user|assistant|acc|saf|skp`,
+        problem: `Invalid speaker role '${role}' — must be user, assistant or a camp prefix of the topic`,
         location: 'stripSensitiveKeys',
         nextSteps: ['Verify message speaker roles before sharing'],
       });
@@ -380,6 +381,7 @@ export async function createShare(
   chatId: string,
   userId: string,
   chatData: { title: string; messages: unknown[] },
+  topic: TopicContext,
 ): Promise<PublicChatShare> {
   // K1: Generate new share with 128-bit ID
   const shareId = generateShareId();
@@ -393,7 +395,7 @@ export async function createShare(
     snapshot: {
       id: chatId,
       title: chatData.title ?? 'Untitled',
-      messages: stripSensitiveKeys(chatData.messages ?? []),
+      messages: stripSensitiveKeys(chatData.messages ?? [], topic),
       created_at: now.toISOString(),
     },
     created_at: now.toISOString(),
