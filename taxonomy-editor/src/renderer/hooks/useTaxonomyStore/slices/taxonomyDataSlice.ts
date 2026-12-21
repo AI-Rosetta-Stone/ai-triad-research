@@ -52,7 +52,7 @@ import { nodeTypeFromId, nodePovFromId } from '@lib/debate/nodeIdUtils';
 import { validateTaxonomy } from '@lib/debate/validators';
 import type { ValidationResult, ValidationIssue } from '@lib/debate/validators';
 import { validatePovNodeId } from '@lib/debate/validateNodeId';
-import { ActionableError } from '@lib/debate/errors';
+import { assertCampKeys } from '../campKeySetup';
 import type { AggregatedCrux as LibAggregatedCrux, CruxSource } from '@lib/debate/types/synthesis';
 import { api } from '@bridge';
 import { saveFailureRecord, saveErrorText } from './saveFailure';
@@ -228,8 +228,7 @@ function stripPovTagsForMove(node: PovNode, toId: string, sourcePov: Pov, target
 
 export interface TaxonomyDataSlice {
   /** The bound topic's camp keys, set once by the entry point after topic binding (t/2674). */
-  readonly campKeys: readonly string[];
-  setCampKeys: (campKeys: readonly string[]) => void;
+  readonly campKeys: readonly string[]; setCampKeys: (campKeys: readonly string[]) => void;
   situations: SituationsFile | null;
   /** t/3888: interpretations as last loaded/saved (id → key), so the save gate checks only
    *  situations whose interpretations changed. See utils/situationBdiGate.ts. */
@@ -610,30 +609,8 @@ function situationDescriptionForId(state: TaxonomyDataSlice, id: string): string
 export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], TaxonomyDataSlice> = (set, get) => ({
   campKeys: [],
   setCampKeys: (campKeys) => {
-    const expected = documentTopic().campKeys;
-    if (campKeys.length !== expected.length || campKeys.some((key, i) => key !== expected[i])) {
-      throw new ActionableError({
-        goal: 'Initialize the taxonomy store camps',
-        problem: `The camp keys supplied to setCampKeys do not match the bound document topic (supplied: ${campKeys.join(', ')}; bound: ${expected.join(', ')})`,
-        location: 'src/renderer/hooks/useTaxonomyStore/slices/taxonomyDataSlice.ts setCampKeys',
-        nextSteps: ['Call setCampKeys with documentTopic().campKeys immediately after bindDocumentTopic.'],
-        code: 'taxonomy_store_topic_mismatch',
-      });
-    }
-    const state = get();
-    if (state.campKeys.length === campKeys.length && state.campKeys.every((key, i) => key === campKeys[i])) return; // idempotent test/app setup, never a collision with loaded camp entries
-    for (const key of campKeys) {
-      if (key in state) {
-        throw new ActionableError({
-          goal: 'Initialize the taxonomy store camps without overwriting store members',
-          problem: `Camp key '${key}' collides with an existing taxonomy-store property`,
-          location: 'src/renderer/hooks/useTaxonomyStore/slices/taxonomyDataSlice.ts setCampKeys',
-          nextSteps: ['Rename the camp key in the topic manifest before loading this topic. No camp entry was written.'],
-          code: 'taxonomy_store_camp_key_collision',
-        });
-      }
-    }
-    set({ campKeys: [...campKeys] });
+    const state = get(); if (state.campKeys.length === campKeys.length && state.campKeys.every((key, i) => key === campKeys[i])) return; // idempotent setup
+    assertCampKeys(campKeys, documentTopic().campKeys, state); set({ campKeys: [...campKeys] });
   },
   situations: null,
   situationsBaseline: {},
