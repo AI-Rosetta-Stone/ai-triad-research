@@ -569,7 +569,15 @@ CALL|SURVIVOR|zzz-gone-001|Edge discovery acc-beliefs-001
             "        '$Key' = @'", $Lines, "'@" | ForEach-Object { $_ } | Add-Content -Path (Join-Path $env:PN_RECORD_DIR 'expected.txt') -Encoding utf8
             return
         }
-        ($Lines -join "`n") | Should -BeExactly (($script:Expected[$Key] -split "`r?`n") -join "`n")
+        $Act = $Lines -join "`n"
+        $Exp = ($script:Expected[$Key] -split "`r?`n") -join "`n"
+        if ([Environment]::NewLine -ne "`r`n") {
+            # Recorded on Windows. The dry run reports JSON lengths ('~N chars', '~N tokens'), and ConvertTo-Json ends its
+            # lines with the platform's newline, so on Linux those numbers are smaller; everything else is the same.
+            $Mask = { param($s) $s -replace '~\d+ chars', '~<n> chars' -replace '~\d+ tokens', '~<n> tokens' }
+            $Act = & $Mask $Act; $Exp = & $Mask $Exp
+        }
+        $Act | Should -BeExactly $Exp
     }
 }
 
