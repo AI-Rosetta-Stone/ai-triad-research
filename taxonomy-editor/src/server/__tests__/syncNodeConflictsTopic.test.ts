@@ -36,7 +36,7 @@ const FILES = ['taxonomy/Origin/skeptic.json', 'taxonomy/Origin/centrist.json', 
 
 let reads: string[];
 let currentCalls: number;
-function run(topic: TopicContext, opts: { mergeBase?: string; content?: (file: string, ref: string) => string | null } = {}): Promise<unknown> {
+function run(topic: TopicContext, opts: { mergeBase?: string; content?: (file: string, ref: string) => string | null; route?: string } = {}): Promise<unknown> {
   reads = []; currentCalls = 0;
   conflictsMock.mockClear();
   const handlers: Record<string, Handler> = {};
@@ -52,7 +52,8 @@ function run(topic: TopicContext, opts: { mergeBase?: string; content?: (file: s
   registerSyncRoutes({ get: reg('GET'), post: reg('POST'), put: reg('PUT'), patch: reg('PATCH'), del: reg('DELETE') } as never, ctx);
   let body: unknown;
   const res = { writableEnded: false, headersSent: false, setHeader() {}, getHeader() { return undefined; }, writeHead() { return this; }, end(b?: string) { body = b ? JSON.parse(b) : undefined; } } as unknown as ServerResponse;
-  return Promise.resolve(handlers['GET /api/sync/node-conflicts']({ url: '/api/sync/node-conflicts', headers: {}, method: 'GET' } as IncomingMessage, res)).then(() => body);
+  const route = opts.route ?? '/api/sync/node-conflicts';
+  return Promise.resolve(handlers[`GET ${route}`]({ url: route, headers: {}, method: 'GET' } as IncomingMessage, res)).then(() => body);
 }
 const filesRead = () => [...new Set(reads.map((r) => r.slice(r.indexOf(':') + 1)))];
 
@@ -113,5 +114,17 @@ describe('GET /api/sync/node-conflicts takes the taxonomy files from the topic c
   it('resolves the context ONCE per request however many files there are', async () => {
     await run(BUILTIN_AI_CONTEXT);
     expect(currentCalls).toBe(1);
+  });
+});
+
+describe('GET /api/sync/node-diff takes the taxonomy files from the topic context (t/1969 S5)', () => {
+  it('with the built-in AI pack it reads the AI camp files only', async () => {
+    await run(BUILTIN_AI_CONTEXT, { route: '/api/sync/node-diff' });
+    expect(filesRead().sort()).toEqual(['taxonomy/Origin/accelerationist.json', 'taxonomy/Origin/skeptic.json']);
+  });
+
+  it('with another topic the files come from THAT topic: centrist is read, the renamed accelerationist is not', async () => {
+    await run(otherTopic(), { route: '/api/sync/node-diff' });
+    expect(filesRead().sort()).toEqual(['taxonomy/Origin/centrist.json', 'taxonomy/Origin/skeptic.json']);
   });
 });

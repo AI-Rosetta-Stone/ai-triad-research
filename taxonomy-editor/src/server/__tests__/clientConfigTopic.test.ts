@@ -10,20 +10,20 @@ import { registerSupportRoutes } from '../routes/support.js';
 import { runWithRequestContext } from '../logger.js';
 import type { Router } from '../httpKit.js';
 import type { ServerCtx } from '../routes/context.js';
+import { createTopicRegistry } from '../topicRegistry.js';
 
 type Handler = (req: unknown, res: unknown, body?: unknown) => unknown;
 
-function route(): Handler {
+function route(tools: (id: string) => unknown = (id: string) => (id === 'energy' ? ['edges'] : 'all')): Handler {
   const handlers = new Map<string, Handler>();
   const router = new Proxy({}, {
     get: (_t, method: string) => (p: string, h: Handler) => { handlers.set(`${method} ${p}`, h); },
   }) as unknown as Router;
-  registerSupportRoutes(router, { defaultTopicId: 'ai-policy' } as unknown as ServerCtx);
+  registerSupportRoutes(router, { defaultTopicId: 'ai-policy', topicTools: tools } as unknown as ServerCtx);
   return handlers.get('get /api/config/client') as Handler;
 }
 
-function call(topicId: string | undefined): { status: number; headers: Record<string, string>; body: Record<string, unknown> } {
-  const handler = route();
+function call(topicId: string | undefined, handler: Handler = route()): { status: number; headers: Record<string, string>; body: Record<string, unknown> } {
   const headers: Record<string, string> = {};
   let status = 0;
   let text = '';
@@ -39,13 +39,13 @@ function call(topicId: string | undefined): { status: number; headers: Record<st
 
 describe('the topic in the client config', () => {
   it('an unprefixed request (the default topic) is the default', () => {
-    expect(call('ai-policy').body.topic).toEqual({ id: 'ai-policy', isDefault: true });
+    expect(call('ai-policy').body.topic).toEqual({ id: 'ai-policy', isDefault: true, tools: 'all' });
   });
   it('another topic is that id and not the default', () => {
-    expect(call('energy').body.topic).toEqual({ id: 'energy', isDefault: false });
+    expect(call('energy').body.topic).toEqual({ id: 'energy', isDefault: false, tools: ['edges'] });
   });
   it('a topic whose id contains the default id is not the default', () => {
-    expect(call('ai-policy-2').body.topic).toEqual({ id: 'ai-policy-2', isDefault: false });
+    expect(call('ai-policy-2').body.topic).toEqual({ id: 'ai-policy-2', isDefault: false, tools: 'all' });
   });
   it('the rest of the config is still there', () => {
     const b = call('ai-policy').body;
@@ -62,5 +62,19 @@ describe('the topic in the client config', () => {
     const block = src.slice(src.indexOf("get('/api/config/client'"), src.indexOf('// ── Support cases'));
     expect(block).toContain('getRequestTopicId()');
     expect(block).not.toMatch(/headers\[|req\.headers|body\./);
+  });
+
+  it('built from a real topic entry that carries readers and roots, the answer holds the tools and none of them (t/2593)', () => {
+    const registry = createTopicRegistry({
+      settingText: JSON.stringify({ default: 'ai-policy', topics: [
+        { id: 'ai-policy', dataRoot: 'D:/data-a', stateRoot: 'D:/state-a', tools: 'all' },
+        { id: 'energy', dataRoot: 'D:/secret-data', stateRoot: 'D:/secret-state', repo: 'org/secret-repo', anonymousReading: false, readers: ['github:424242'], tools: ['edge_browser'] },
+      ] }),
+      derived: () => { throw new Error('not derived'); }, builtinTopicId: 'ai-policy', warn: () => undefined,
+    });
+    const r = call('energy', route((id) => registry.forTopic(id).tools));
+    expect(r.body.topic).toEqual({ id: 'energy', isDefault: false, tools: ['edge_browser'] });
+    const text = JSON.stringify(r.body);
+    for (const leaked of ['424242', 'readers', 'secret-data', 'secret-state', 'secret-repo', 'dataRoot', 'stateRoot']) expect(text).not.toContain(leaked);
   });
 });

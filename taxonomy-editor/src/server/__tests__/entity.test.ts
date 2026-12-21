@@ -40,11 +40,13 @@ import { registerEntityRoutes } from '../routes/entity.js';
 // t/1974: resolveMergedInto now lives in the shared lib (server + electron import it);
 // test the canonical copy directly.
 import { resolveMergedInto } from '../../../../lib/entities/entityResolve.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
+import { nonAiTopicContext } from './nonAiTopicContext.js';
 
 // ── route harness ──
-async function invoke(rawRef: string): Promise<{ status: number; body: unknown }> {
+async function invoke(rawRef: string, topic: unknown = BUILTIN_AI_CONTEXT): Promise<{ status: number; body: unknown }> {
   const routes: { method: string; path: string; handler: Handler }[] = [];
-  registerEntityRoutes(createRouter(routes), {} as ServerCtx);
+  registerEntityRoutes(createRouter(routes), { topic: { current: async () => topic } } as unknown as ServerCtx);
   const route = routes.find(r => r.path === '/api/entity/:ref');
   if (!route) throw new Error('entity route not registered');
 
@@ -299,7 +301,7 @@ describe('GET /api/entity/:ref (t/1786)', () => {
 // ── list-route harness (GET /api/entities, t/1883) ──
 async function invokeList(): Promise<{ status: number; body: unknown }> {
   const routes: { method: string; path: string; handler: Handler }[] = [];
-  registerEntityRoutes(createRouter(routes), {} as ServerCtx);
+  registerEntityRoutes(createRouter(routes), { topic: { current: async () => BUILTIN_AI_CONTEXT } } as unknown as ServerCtx);
   const route = routes.find(r => r.path === '/api/entities');
   if (!route) throw new Error('entities list route not registered');
 
@@ -439,5 +441,23 @@ describe('resolveMergedInto (merged_into tombstone chase, t/1786)', () => {
       ['ent-003', ent('ent-003')],
     ]);
     expect(() => resolveMergedInto('ent-001', id => map.get(id) ?? null, { maxDepth: 1 })).toThrow(/depth cap/i);
+  });
+});
+
+describe('GET /api/entity/:ref maps a node prefix through the topic camps (t/1969 S5)', () => {
+  beforeEach(() => { readTaxonomyFileMock.mockReset(); });
+
+  it('under a non-AI topic the AI prefix is not one of its camps: not_found, and no camp file is read', async () => {
+    const { status, body } = await invoke('acc-desires-001', nonAiTopicContext());
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ kind: 'not_found' });
+    expect(readTaxonomyFileMock).not.toHaveBeenCalled();
+  });
+
+  it('under the AI topic the same ref still reads the accelerationist file', async () => {
+    readTaxonomyFileMock.mockResolvedValue({ nodes: [{ id: 'acc-desires-001', label: 'x' }] });
+    const { body } = await invoke('acc-desires-001', BUILTIN_AI_CONTEXT);
+    expect(readTaxonomyFileMock).toHaveBeenCalledWith('accelerationist');
+    expect(body).toMatchObject({ kind: 'node' });
   });
 });

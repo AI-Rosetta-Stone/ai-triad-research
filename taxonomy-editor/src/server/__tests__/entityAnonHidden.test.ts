@@ -21,13 +21,14 @@ import type { ServerCtx } from '../routes/context.js';
 import { createRouter, type Handler } from '../httpKit.js';
 import { registerEntityRoutes } from '../routes/entity.js';
 import { runWithUser } from '../security/userContext.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 
 const ANON = { principalName: '', idp: '', userId: 'anonymous', storageUserId: 'anon-0f8fad5b-d9cb-469f-a165-8c7c0e2c1a11', isAnonymous: true, anonymousSessionId: '0f8fad5b-d9cb-469f-a165-8c7c0e2c1a11' };
 const SIGNED_IN = { principalName: 'alice@example.com', idp: 'github', userId: 'github:1', storageUserId: 'github-1', isAnonymous: false };
 
 async function call(who: object, path: string, pattern: string): Promise<{ status: number; body: any }> {
   const routes: { method: string; path: string; handler: Handler }[] = [];
-  registerEntityRoutes(createRouter(routes), {} as ServerCtx);
+  registerEntityRoutes(createRouter(routes), { topic: { current: async () => BUILTIN_AI_CONTEXT } } as unknown as ServerCtx);
   const route = routes.find((r) => r.path === pattern)!;
   const req = { url: path, method: 'GET', headers: {} } as unknown as IncomingMessage;
   let status = 200; let body: unknown;

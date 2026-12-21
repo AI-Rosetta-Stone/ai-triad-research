@@ -29,9 +29,10 @@ vi.mock('../storage/fileIO.js', async (orig) => ({
 import { createRouter, type Handler } from '../httpKit.js';
 import { registerTaxonomyRoutes } from '../routes/taxonomy.js';
 import { bestMatchingSyntheticStatement } from '../../../../lib/debate/syntheticStatementLookup.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 
 const routes: Array<{ method: string; path: string; handler: Handler }> = [];
-registerTaxonomyRoutes(createRouter(routes), {} as never);
+registerTaxonomyRoutes(createRouter(routes), { topic: { current: async () => BUILTIN_AI_CONTEXT } } as never);
 const handler = routes.find(r => r.method === 'POST' && r.path === '/api/taxonomy/chat-synthetic-statements')!.handler;
 
 async function post(query: string, body: Record<string, unknown>): Promise<{ status: number; body: Record<string, unknown> }> {

@@ -331,7 +331,8 @@ export function registerSyncRoutes(r: Router, ctx: ServerCtx): void {
       if (!branch) { json(res, disabled); return; }
 
       const cmp = await githubBackend.compareBranches(BASE_BRANCH_REF, branch);
-      const nodeFiles = cmp.files.filter(f => f.filename.endsWith('.json') && /\/(accelerationist|safetyist|skeptic|situations|cross-cutting)\.json$/.test(f.filename));
+      const topic = await ctx.topic.current(); // t/1969 S5: the taxonomy file names are the topic's, not a literal
+      const nodeFiles = cmp.files.filter(f => f.filename.includes('/') && povKeyForPath(f.filename, topic) !== null);
 
       const totals = { added: 0, modified: 0, removed: 0 };
       const files: Array<{ path: string; added: Array<{ id: string; label?: string }>; removed: Array<{ id: string; label?: string }>; modified: Array<{ id: string; label?: string; fields?: Array<{ field: string; old: unknown; new: unknown }> }> }> = [];

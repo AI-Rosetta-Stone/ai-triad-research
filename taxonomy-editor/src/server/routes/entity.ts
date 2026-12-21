@@ -27,18 +27,15 @@ import * as fileIO from '../storage/fileIO.js';
 import { isHostedAnonymousRequest } from '../security/userContext.js';
 import { getOrganizationById } from '../organizations.js';
 import { loadSourcesIndex } from '../storage/sourcesIndexReader.js';
+import type { TopicContext } from '../../../../lib/topic/context.js';
 
 // Depth cap for the merged_into tombstone chase (Section 7). A well-formed merge
 // graph is a short chain; anything past this is corrupt data, not deep nesting.
 const MAX_MERGE_DEPTH = 16;
 
-/** Map a POV-node id prefix (acc/saf/skp) to its taxonomy file key. null = unknown. */
-function povFileForNodeId(id: string): string | null {
-  const prefix = id.split('-')[0];
-  if (prefix === 'acc') return 'accelerationist';
-  if (prefix === 'saf') return 'safetyist';
-  if (prefix === 'skp') return 'skeptic';
-  return null;
+/** Map a POV-node id prefix to the taxonomy file key of the topic's camp that declares it (t/1969 S5). null = unknown (cc and situation ids are not camp nodes). */
+function povFileForNodeId(id: string, topic: TopicContext): string | null {
+  return topic.campByPrefix(id.split('-')[0])?.fileStem ?? null;
 }
 
 /** A resolve miss — the `not_found` member of the union (no `record` field). */
@@ -101,8 +98,8 @@ async function resolvePolicyRef(ref: EntityRef): Promise<unknown> {
   return found ? { ref, kind: 'policy', record: found as unknown as PolicyAction } : notFound(ref);
 }
 
-async function resolveNodeRef(ref: EntityRef): Promise<unknown> {
-  const povFile = povFileForNodeId(ref.id);
+async function resolveNodeRef(ref: EntityRef, topic: TopicContext): Promise<unknown> {
+  const povFile = povFileForNodeId(ref.id, topic);
   if (!povFile) return notFound(ref);
   const data = await fileIO.readTaxonomyFile(povFile);
   const found = nodesOf(data).find(n => n.id === ref.id);
@@ -166,11 +163,11 @@ async function resolveEntityRegistryRef(ref: EntityRef): Promise<unknown> {
 /** Dispatch an entity ref to its per-kind resolver, returning the JSON payload.
  *  Exhaustive over EntityRefKind — the `never` default fails to COMPILE if a new
  *  kind is added without a resolver (t/1786 fast-follow, TL). */
-async function resolveEntityByRef(ref: EntityRef): Promise<unknown> {
+async function resolveEntityByRef(ref: EntityRef, topic: TopicContext): Promise<unknown> {
   switch (ref.kind) {
     case 'organization': return resolveOrgRef(ref);
     case 'policy': return resolvePolicyRef(ref);
-    case 'node': return resolveNodeRef(ref);
+    case 'node': return resolveNodeRef(ref, topic);
     case 'situation': return resolveSituationRef(ref);
     case 'term': return resolveTermRef(ref);
     case 'entity': return resolveEntityRegistryRef(ref);
@@ -181,7 +178,7 @@ async function resolveEntityByRef(ref: EntityRef): Promise<unknown> {
   }
 }
 
-export function registerEntityRoutes(r: Router, _ctx: ServerCtx): void {
+export function registerEntityRoutes(r: Router, ctx: ServerCtx): void {
   const { get } = r;
 
   // GET /api/entities — session-gated list of entity summary rows for the browser.
@@ -235,7 +232,7 @@ export function registerEntityRoutes(r: Router, _ctx: ServerCtx): void {
       // never be requested) → 400, not a not_found result.
       if (!ref) { error(res, `Malformed or unrecognized entity ref: "${raw}"`, 400); return; }
 
-      json(res, await resolveEntityByRef(ref));
+      json(res, await resolveEntityByRef(ref, await ctx.topic.current()));
     } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error', component: 'server', level: 'error',

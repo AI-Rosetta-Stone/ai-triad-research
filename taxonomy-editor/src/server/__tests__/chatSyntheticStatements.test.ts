@@ -33,9 +33,11 @@ vi.mock('../../../../lib/flight-recorder/index.js', async (orig) => ({
 
 import { createRouter, type Handler } from '../httpKit.js';
 import { registerTaxonomyRoutes } from '../routes/taxonomy.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
+import { nonAiTopicContext } from './nonAiTopicContext.js';
 
 const routes: Array<{ method: string; path: string; handler: Handler }> = [];
-registerTaxonomyRoutes(createRouter(routes), {} as never);
+registerTaxonomyRoutes(createRouter(routes), { topic: { current: async () => BUILTIN_AI_CONTEXT } } as never);
 const handler = routes.find(r => r.method === 'POST' && r.path === '/api/taxonomy/chat-synthetic-statements')!.handler;
 
 async function post(body: unknown): Promise<{ status: number; body: unknown }> {
@@ -149,5 +151,36 @@ describe('POST /api/taxonomy/chat-synthetic-statements (t/348)', () => {
     expect((await post({ pov: 'accelerationist', queryText: 'x', nodeIds: [1] })).status).toBe(400);
     const thirteen = Array.from({ length: 13 }, (_, i) => `acc-beliefs-${i}`);
     expect((await post({ pov: 'accelerationist', queryText: 'x', nodeIds: thirteen })).status).toBe(400);
+  });
+});
+
+describe('chat-synthetic-statements takes its camps from the topic (t/1969 S5)', () => {
+  const energyRoutes: Array<{ method: string; path: string; handler: Handler }> = [];
+  registerTaxonomyRoutes(createRouter(energyRoutes), { topic: { current: async () => nonAiTopicContext() } } as never);
+  const energyHandler = energyRoutes.find(r => r.method === 'POST' && r.path === '/api/taxonomy/chat-synthetic-statements')!.handler;
+  async function postEnergy(body: unknown): Promise<{ status: number; body: unknown }> {
+    const out: { status?: number; text?: string } = {};
+    const res = { writeHead: (s: number) => { out.status = s; }, end: (t?: string) => { out.text = t; }, setHeader: () => {}, writableEnded: false, headersSent: false } as unknown as ServerResponse;
+    await energyHandler({ url: '/api/taxonomy/chat-synthetic-statements', headers: {}, method: 'POST' } as unknown as IncomingMessage, res, body);
+    return { status: out.status ?? 200, body: out.text ? JSON.parse(out.text) : undefined };
+  }
+
+  it('a non-AI topic accepts its own camp (its prefix keys the corpus) and refuses an AI camp, naming its own camps', async () => {
+    h.loadCorpus.mockResolvedValue({ entries: [{ node_id: 'utl-beliefs-001', statement: 'Build.' }] });
+    h.corpus.mockResolvedValue({ nodeEmbeddings: { 'utl-beliefs-001': { vectors: [[1, 0]] } } });
+    const ok = await postEnergy({ pov: 'utilities', queryText: 'x', nodeIds: ['utl-beliefs-001'] });
+    expect(ok.status).toBe(200);
+    expect(h.loadCorpus).toHaveBeenCalledWith('utl');
+    const bad = await postEnergy({ pov: 'accelerationist', queryText: 'x', nodeIds: ['acc-beliefs-001'] });
+    expect(bad.status).toBe(400);
+    expect(JSON.stringify(bad.body)).toContain('utilities|regulators');
+  });
+
+  it('the statements memo is keyed by topic and prefix: a second call of the same topic is a memo hit', async () => {
+    seedNode();
+    await post({ pov: 'accelerationist', queryText: 'x', nodeIds: ['acc-beliefs-001'] });
+    const first = h.loadCorpus.mock.calls.length;
+    await post({ pov: 'accelerationist', queryText: 'x', nodeIds: ['acc-beliefs-001'] });
+    expect(h.loadCorpus.mock.calls.length).toBe(first); // same topic: memo hit
   });
 });
