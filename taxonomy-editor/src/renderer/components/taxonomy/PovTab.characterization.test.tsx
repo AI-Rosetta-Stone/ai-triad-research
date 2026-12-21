@@ -7,6 +7,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { screen, fireEvent, act, waitFor } from '@testing-library/react';
 import { renderWithTopic } from '../../topic/testing';
+import { BUILTIN_AI_CONTEXT, createPageTopicContext, toPublicTopic } from '@lib/topic/browser';
 
 const H = vi.hoisted(() => {
   const noop = () => {};
@@ -87,6 +88,7 @@ vi.mock('@bridge', () => ({
 }));
 
 import { PovTab } from './PovTab';
+import { TabBar } from '../shared/TabBar';
 
 const node = (id: string, extra: Record<string, unknown> = {}) => ({ id, label: id, description: `d-${id}`, category: 'Beliefs', ...extra });
 const resetState = () => {
@@ -1144,5 +1146,26 @@ describe('PovTab: the crux pane and the container', () => {
     H.state.selectedEdge = { id: 'e' };
     show();
     expect(screen.getByTestId('edge-detail')).toBeTruthy();
+  });
+
+  it('t/2604: a public page context renders its camp tabs and a node detail with no pack layout access', () => {
+    const form = toPublicTopic(BUILTIN_AI_CONTEXT);
+    const topic = createPageTopicContext('energy-policy', {
+      ...form,
+      camps: form.camps.slice(0, 2).map((camp, i) => ({
+        ...camp,
+        key: i === 0 ? 'utilities' : 'regulators',
+        prefix: i === 0 ? 'utl' : 'reg',
+        label: i === 0 ? 'Utilities' : 'Regulators',
+      })),
+    });
+    H.state.campKeys = topic.campKeys;
+    H.state.utilities = { nodes: [node('utl-beliefs-001')] };
+    H.state.regulators = { nodes: [] };
+    H.state.selectedNodeId = 'utl-beliefs-001';
+    renderWithTopic(<><TabBar /><PovTab pov="utilities" /></>, topic);
+    expect(screen.getByRole('tab', { name: 'Utilities' })).toBeInTheDocument();
+    expect(screen.getByTestId('node-detail')).toHaveTextContent('utl-beliefs-001');
+    expect(document.body.textContent).not.toContain('page_context_no_pack_layout');
   });
 });
