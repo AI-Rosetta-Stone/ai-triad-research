@@ -52,6 +52,7 @@ describe('parseEntityRef', () => {
     { raw: 'acc-foo-001', expected: null },
     { raw: 'acc-desires', expected: null },
     { raw: 'xacc-beliefs-001z', expected: null },
+    { raw: 'x-acc-beliefs-001', expected: null },
   ])('preserves built-in parsing for $raw', ({ raw, expected }) => {
     expect(parseEntityRef(raw)).toEqual(expected);
     expect(parseEntityRefIn(BUILTIN_AI_CONTEXT, raw)).toEqual(expected);

@@ -24,8 +24,8 @@ const SUFFIX = '[a-z0-9](?:[a-z0-9-]*[a-z0-9])?'; // alnum-bounded, interior hyp
 const REF_TOKEN_RE = new RegExp(
   '(?<![A-Za-z0-9])(?:' +
     `term:${SUFFIX}` +                                         // term:<slug>
-    '|[a-z]+-(?:beliefs|desires|intentions)-\\d+' +          // node {camp-prefix}-{cat}-{digits}
     `|(?:sit|cc|pol|ent|org)-${SUFFIX}` +                      // situation/policy/entity/organization
+    '|[a-z]+-(?:beliefs|desires|intentions)-\\d+' +          // node {camp-prefix}-{cat}-{digits}
   ')(?![A-Za-z0-9])',
   'g',
 );

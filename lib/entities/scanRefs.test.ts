@@ -43,7 +43,17 @@ describe('scanRefs — kind detection', () => {
   it('preserves the built-in candidate set and token boundaries', () => {
     const text = 'acc-beliefs-001 sit-001 pol-006 ent-123 org-openai term:research xyz-beliefs-001 xyz-foo-001 acc-beliefs xacc-beliefs-001z';
     expect(raws(text)).toEqual(['acc-beliefs-001', 'sit-001', 'pol-006', 'ent-123', 'org-openai', 'term:research']);
-    expect(scanRefsIn(BUILTIN_AI_CONTEXT, text)).toEqual(scanRefs(text));
+  });
+
+  it('preserves reserved-prefix IDs containing BDI category words as full spans', () => {
+    const text = 'org-beliefs-2024-foundation pol-beliefs-001-extra ent-desires-7-b';
+    const expected = [
+      { ref: { kind: 'organization', id: 'org-beliefs-2024-foundation' }, start: 0, end: 27, raw: 'org-beliefs-2024-foundation' },
+      { ref: { kind: 'policy', id: 'pol-beliefs-001-extra' }, start: 28, end: 49, raw: 'pol-beliefs-001-extra' },
+      { ref: { kind: 'entity', id: 'ent-desires-7-b' }, start: 50, end: 65, raw: 'ent-desires-7-b' },
+    ];
+    expect(scanRefsIn(BUILTIN_AI_CONTEXT, text)).toEqual(expected);
+    expect(scanRefs(text)).toEqual(expected);
   });
 
   it('uses the supplied topic camps and preserves reserved references', () => {
