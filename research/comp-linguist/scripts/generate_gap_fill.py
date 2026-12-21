@@ -21,6 +21,8 @@ REPO_ROOT = RESEARCH_DIR.parent.parent
 # Large data artifacts (corpora, model, results) live in the sibling data repo (t/1289).
 ARTIFACTS_DIR = REPO_ROOT.parent / "ai-triad-data" / "research-artifacts" / "comp-linguist"
 
+sys.path.insert(0, str(SCRIPT_DIR))
+from corpus_paths import resolve_corpus_path  # noqa: E402
 
 def log(msg: str):
     print(f"[gap-fill] {msg}", file=sys.stderr)
@@ -129,7 +131,7 @@ def generate_claims_gemini(prompt: str) -> list[str]:
 
 def main():
     parser = argparse.ArgumentParser(description="Generate synthetic claims for gap nodes")
-    parser.add_argument("--corpus", default=str(ARTIFACTS_DIR / "training_corpus.json"),
+    parser.add_argument("--corpus", default=None,
                         help="Training corpus JSON (to identify gap nodes)")
     parser.add_argument("--output", "-o", default=str(RESEARCH_DIR / "gap_fill_claims.json"),
                         help="Output path for generated claims")
@@ -138,6 +140,8 @@ def main():
     parser.add_argument("--dry-run", action="store_true",
                         help="Show prompts without calling API")
     args = parser.parse_args()
+    if args.corpus is None:
+        args.corpus = str(resolve_corpus_path("training_corpus.json"))
 
     aitriad_path = REPO_ROOT / ".aitriad.json"
     data_root = REPO_ROOT / ".." / "ai-triad-data"

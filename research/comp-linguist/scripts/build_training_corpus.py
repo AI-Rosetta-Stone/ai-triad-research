@@ -32,6 +32,9 @@ REPO_ROOT = RESEARCH_DIR.parent.parent
 # Large data artifacts (corpora, model, results) live in the sibling data repo (t/1289).
 ARTIFACTS_DIR = REPO_ROOT.parent / "ai-triad-data" / "research-artifacts" / "comp-linguist"
 
+sys.path.insert(0, str(SCRIPT_DIR))
+from corpus_paths import resolve_corpus_output  # noqa: E402
+
 DEFAULT_CONFIG = {
     "data_root": REPO_ROOT / ".." / "ai-triad-data",
     "sources_root": REPO_ROOT / ".." / "ai-triad-sources",
@@ -502,7 +505,7 @@ def load_golden_set(research_dir: Path) -> list[dict]:
 
 def main():
     parser = argparse.ArgumentParser(description="Build training corpus for contrastive fine-tuning")
-    parser.add_argument("--output", "-o", default=str(ARTIFACTS_DIR / "training_corpus.json"),
+    parser.add_argument("--output", "-o", default=None,
                         help="Output path for training corpus JSON")
     parser.add_argument("--skip-passages", action="store_true",
                         help="Skip Phase 1 (passage extraction) for faster iteration")
@@ -514,6 +517,8 @@ def main():
     parser.add_argument("--max-prop-per-pair", type=int, default=2,
                         help="Max edge-propagated targets per source pair")
     args = parser.parse_args()
+    if args.output is None:
+        args.output = str(resolve_corpus_output("training_corpus.json"))
 
     config = load_config()
     data_root = Path(config["data_root"])
