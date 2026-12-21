@@ -147,13 +147,13 @@ describe('StatementCard paragraphs and initial (t/1889)', () => {
 
 // t/2710 (Design): a two-line drop cap in the camp colour (D-225 b) on a debater's first paragraph of 80+ plain characters.
 describe('StatementCard drop cap (t/2710)', () => {
-  const PLAIN = 'I concede the first point but the second one still stands, because the evidence has not changed.';
+  const PLAIN = 'We concede the first point but the second one still stands, because the evidence has not changed.';
   const content = (c: HTMLElement) => c.querySelector('.debate-statement-content') as HTMLElement;
   it('marks a debater statement whose first paragraph is long plain text', () => {
     expect(content(render(<StatementCard entry={makeEntry({ content: PLAIN })} />).container).classList.contains('has-dropcap')).toBe(true);
   });
-  it('does not mark a short paragraph, a list or heading start, or a moderator line', () => {
-    for (const e of [makeEntry({ content: 'Short.' }), makeEntry({ content: `- ${PLAIN}` }), makeEntry({ content: `# ${PLAIN}` }), makeEntry({ speaker: 'system', type: 'system', content: PLAIN })]) {
+  it('does not mark a short paragraph, a list or heading start, a moderator line, or a one-letter first word (its space is lost on copy)', () => {
+    for (const e of [makeEntry({ content: 'Short.' }), makeEntry({ content: `- ${PLAIN}` }), makeEntry({ content: `# ${PLAIN}` }), makeEntry({ speaker: 'system', type: 'system', content: PLAIN }), makeEntry({ content: PLAIN.replace('We concede', 'I concede') }), makeEntry({ content: PLAIN.replace('We concede', 'A prison year') })]) {
       const c = content(render(<StatementCard entry={e} />).container);
       expect(c?.classList.contains('has-dropcap') ?? false).toBe(false);
     }
