@@ -54,14 +54,16 @@ export function digestSource(data: Rec): SourceDigest {
 
 const digestKey = (d: SourceDigest): string => JSON.stringify([...d.entries].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 
-export interface SourceIndex { byOriginal: Map<string, SourceDigest[]>; scanned: number; unreadable: number }
+export interface SourceIndex<D = SourceDigest> { byOriginal: Map<string, D[]>; scanned: number; unreadable: number }
 
 /**
  * Reads the submission files once and keeps a digest ONLY for an approved debate submission whose originalId is wanted (one of the published items'). Every other submission
  * (pending, rejected, another type, another debate) is counted in `scanned` and dropped at once: nothing of it is kept.
  */
-export async function buildSourceIndex(subs: AsyncIterable<{ key: string; raw: string }>, wanted: ReadonlySet<string>): Promise<SourceIndex> {
-  const byOriginal = new Map<string, SourceDigest[]>();
+export async function buildSourceIndex<D = SourceDigest>(
+  subs: AsyncIterable<{ key: string; raw: string }>, wanted: ReadonlySet<string>, digest: (data: Rec) => D = digestSource as unknown as (data: Rec) => D,
+): Promise<SourceIndex<D>> {
+  const byOriginal = new Map<string, D[]>();
   let scanned = 0; let unreadable = 0;
   for await (const f of subs) {
     scanned++;
@@ -69,7 +71,7 @@ export async function buildSourceIndex(subs: AsyncIterable<{ key: string; raw: s
     try { sub = JSON.parse(f.raw.replace(/^﻿/, '')); } catch { /* telemetry — silent by design: counted as unreadable, never named */ unreadable++; continue; }
     if (!isRec(sub) || sub.type !== 'debate' || sub.status !== 'approved' || typeof sub.originalId !== 'string' || !wanted.has(sub.originalId) || !isRec(sub.data)) continue;
     const list = byOriginal.get(sub.originalId) ?? [];
-    list.push(digestSource(sub.data));
+    list.push(digest(sub.data));
     byOriginal.set(sub.originalId, list);
   }
   return { byOriginal, scanned, unreadable };
