@@ -108,7 +108,7 @@ describe('bounded state (t/2670)', () => {
 
 describe('the poll list (t/2670, TL comment 2)', () => {
   it('names the pollers of the t/1982 pollGate list and not a real user action', () => {
-    for (const p of ['/health', '/api/config/client', '/api/auth/me', '/api/sync/status', '/api/admin/review/stats', '/api/proxy/tier', '/api/analytics/event']) expect(isBackgroundPath(p), p).toBe(true);
+    for (const p of ['/health', '/api/config/client', '/api/auth/me', '/api/sync/status', '/api/admin/review/stats', '/api/proxy/tier', '/api/analytics/event', '/sw.js']) expect(isBackgroundPath(p), p).toBe(true);
     for (const p of ['/api/chat', '/api/taxonomy/accelerationist', '/', '/index.html', '/api/debates']) expect(isBackgroundPath(p), p).toBe(false);
   });
 });
@@ -142,5 +142,65 @@ describe('the wiring in server.ts (t/2670)', () => {
     expect(src).toMatch(/sessionActivity\.isIdle\(sessionKey\)[\s\S]{0,400}HTTP\/1\.1 409 Conflict/);
     expect(src).toMatch(/Cache-Control: no-store/);
     expect(src).toMatch(/sessionActivity\.track\(sessionKey, ws\)/);
+  });
+  it('runs the sweep on a timer, never idles single-operator local mode, and hands the idle reason to the ws_close line (Quality p/17#427)', () => {
+    expect(src).toMatch(/setInterval\(\(\) => \{ sessionActivity\.sweep\(\); \}, SESSION_SWEEP_MS\)/);
+    expect(src).toMatch(/function webSocketSessionKey[\s\S]{0,200}AUTH_DISABLED === '1'\) return null/);
+    expect(src).toMatch(/closeReason: \(\) => \(idleWatch\?\.wasIdleClosed\(\) \? IDLE_CLOSE_REASON : undefined\)/);
+    expect(IDLE_CLOSE_REASON).toBe('idle');
+  });
+});
+
+describe('visitors with an unverified cookie share one storage id and are never tracked (t/2672)', () => {
+  it('the shared _local key is never idle, refused or closed, however long it is quiet', () => {
+    const { clock, act, sock } = rig();
+    const ws = sock(); act.recordRequest('_local', '/index.html'); act.noteUpgrade('_local'); act.track('_local', ws);
+    clock.t += 10 * SESSION_IDLE_MS;
+    expect(act.isIdle('_local')).toBe(false);
+    expect(act.sweep()).toBe(0);
+    expect(ws.close).not.toHaveBeenCalled();
+    expect(act.size()).toBe(0);
+  });
+});
+
+describe('POLL_PATHS covers every pollGate poller of the renderer (t/2671)', () => {
+  // File -> the endpoints its gated poller calls. A new file that imports lib/pollGate fails the first test until it is listed here, so a new poller cannot silently
+  // keep an idle old-client tab alive. Reviewed against the sources on 2026-12-21; `eventSocket.ts` uses the gate for the tab-active signal only (no request).
+  const POLLERS: Record<string, string[]> = {
+    'bridge/eventSocket.ts': [],
+    'bridge/healthProbe.ts': ['/api/config/client'],
+    'components/conflict/edit-conflicts/useNodeConflicts.ts': ['/api/sync/node-conflicts'],
+    'components/settings/AdminErrorsTab.tsx': ['/api/admin/errors/summary'],
+    'components/settings/AdminReviewPanel.tsx': ['/api/admin/review/queue', '/api/admin/review/stats'],
+    'components/shared/UpdatePrompt.tsx': ['/sw.js'],
+    'components/shared/useAdminReviewCount.ts': ['/api/admin/review/stats'],
+    'hooks/useAuthStatus.ts': ['/api/auth/me', '/api/user/profile'],
+    'hooks/useSyncStatus.ts': ['/api/sync/status'],
+    'hooks/useTierInfo.ts': ['/api/proxy/tier', '/api/proxy/usage'],
+    'lib/analyticsEmitter.ts': ['/api/analytics/event', '/api/auth/me', '/api/user/profile'],
+  };
+  const rendererDir = path.resolve(__dirname, '..', '..', 'renderer');
+  function importers(): string[] {
+    const out: string[] = [];
+    const walk = (d: string): void => {
+      for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+        const p = path.join(d, e.name);
+        if (e.isDirectory()) { if (e.name !== 'node_modules') walk(p); continue; }
+        if (!/\.tsx?$/.test(e.name) || /\.test\.tsx?$/.test(e.name) || e.name === 'pollGate.ts') continue;
+        if (/from '[^']*\/pollGate'/.test(fs.readFileSync(p, 'utf8'))) out.push(path.relative(rendererDir, p).split(path.sep).join('/'));
+      }
+    };
+    walk(rendererDir);
+    return out.sort();
+  }
+  it('every renderer file that imports the pollGate is listed, and no listed file is gone', () => {
+    expect(importers()).toEqual(Object.keys(POLLERS).sort());
+  });
+  it('every endpoint a poller calls is in POLL_PATHS, so its requests are not activity', () => {
+    for (const paths of Object.values(POLLERS)) for (const p of paths) expect(POLL_PATHS.has(p), p).toBe(true);
+  });
+  it('POLL_PATHS holds nothing no poller calls except the server probes, so a real user action is never excluded', () => {
+    const claimed = new Set(Object.values(POLLERS).flat());
+    for (const p of POLL_PATHS) if (!['/health', '/healthz', '/readyz'].includes(p)) expect(claimed.has(p), p).toBe(true);
   });
 });

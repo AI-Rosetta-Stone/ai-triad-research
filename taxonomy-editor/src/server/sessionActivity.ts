@@ -29,7 +29,8 @@ export const POLL_PATHS: ReadonlySet<string> = new Set([
   '/health', '/healthz', '/readyz',
   '/api/config/client', '/api/auth/me', '/api/user/profile',
   '/api/sync/status', '/api/sync/node-conflicts',
-  '/api/admin/review/stats', '/api/admin/health', '/api/admin/feedback', '/api/admin/flight-recorder/merged',
+  '/api/admin/review/stats', '/api/admin/review/queue', '/api/admin/errors/summary',
+  '/sw.js', // the service worker's update check (UpdatePrompt, hourly)
   '/api/proxy/tier', '/api/proxy/usage',
   '/api/analytics/event',
 ]);
@@ -38,6 +39,9 @@ export const POLL_PATHS: ReadonlySet<string> = new Set([
 export function isBackgroundPath(pathname: string): boolean {
   return POLL_PATHS.has(pathname) || pathname.startsWith('/ws/');
 }
+
+/** t/2672: an anonymous visitor whose cookie does not verify resolves to this one shared storage id, so it names no session: it is never tracked, refused or closed. */
+const SHARED_SESSION_KEY = '_local';
 
 /** What the sweep needs of a socket. */
 export interface IdleCloseable {
@@ -80,10 +84,11 @@ export function createSessionActivity(opts: { now?: () => number; idleMs?: numbe
   };
 
   return {
-    recordRequest(key, pathname) { if (!isBackgroundPath(pathname)) stamp(key); },
-    isIdle: idle,
-    noteUpgrade(key) { if (!lastActiveAt.has(key)) stamp(key); },
+    recordRequest(key, pathname) { if (key !== SHARED_SESSION_KEY && !isBackgroundPath(pathname)) stamp(key); },
+    isIdle: (key) => key !== SHARED_SESSION_KEY && idle(key),
+    noteUpgrade(key) { if (key !== SHARED_SESSION_KEY && !lastActiveAt.has(key)) stamp(key); },
     track(key, ws) {
+      if (key === SHARED_SESSION_KEY) return { untrack: () => undefined, wasIdleClosed: () => false };
       const entry = { ws, idleClosed: false };
       let set = sockets.get(key);
       if (!set) { set = new Set(); sockets.set(key, set); }
