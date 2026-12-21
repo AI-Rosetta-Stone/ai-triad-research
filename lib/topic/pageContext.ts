@@ -20,39 +20,38 @@ import {
   BDI_CATEGORIES, capitalise, deepFreeze,
   type CampInfo, type TopicContext,
 } from './context.js';
-import { BUILTIN_GLYPHS, CAMP_COLOR_PATTERN, CAMP_KEY, CAMP_PREFIX, GLYPH_PATH_PATTERN, PLAIN_TEXT, type CampVariant, type TopicId } from './schema.js';
+import { BUILTIN_GLYPHS, CAMP_COLOR_PATTERN, CAMP_KEY, CAMP_PREFIX, GLYPH_PATH_PATTERN, TOPIC_LIMITS, plainText, type CampVariant, type TopicId } from './schema.js';
 import { assertTopicId } from './topicId.js';
 
-const text = (max: number) => z.string().trim().min(1).max(max).regex(PLAIN_TEXT, 'plain text only (no markup, no control characters)');
 
 const PublicGlyphSchema = z.union([
   z.enum(BUILTIN_GLYPHS),
-  z.strictObject({ paths: z.array(z.string().regex(GLYPH_PATH_PATTERN)).min(1).max(6) }),
+  z.strictObject({ paths: z.array(z.string().regex(GLYPH_PATH_PATTERN)).min(1).max(TOPIC_LIMITS.glyphPaths) }),
 ]);
 
-const PublicVariantSchema = z.strictObject({ id: z.string().regex(CAMP_KEY), label: text(40), description: text(600) });
+const PublicVariantSchema = z.strictObject({ id: z.string().regex(CAMP_KEY), label: plainText(TOPIC_LIMITS.variantLabel), description: plainText(TOPIC_LIMITS.variantDescription) });
 
 const PublicCampSchema = z.strictObject({
   key: z.string().regex(CAMP_KEY),
   prefix: z.string().regex(CAMP_PREFIX),
-  label: text(40),
+  label: plainText(TOPIC_LIMITS.campLabel),
   /** The RESOLVED short label (the manifest's, else the capitalised prefix). Optional on input: the builder resolves a missing one. */
-  shortLabel: text(8).optional(),
+  shortLabel: plainText(TOPIC_LIMITS.campShortLabel).optional(),
   role: z.enum(['for', 'against', 'skeptic', 'other']),
-  description: text(600),
+  description: plainText(TOPIC_LIMITS.campDescription),
   color: z.string().regex(CAMP_COLOR_PATTERN),
   glyph: PublicGlyphSchema,
-  variants: z.array(PublicVariantSchema).max(10),
+  variants: z.array(PublicVariantSchema).max(TOPIC_LIMITS.variants),
 });
 
 /** The public form of a topic, as `GET /api/topic` answers it (the topic id travels beside it). STRICT. */
 export const PublicTopicSchema = z.strictObject({
-  name: text(80),
-  issue: text(300),
-  domainPhrase: text(60),
-  subtopics: z.array(text(80)).max(50),
+  name: plainText(TOPIC_LIMITS.name),
+  issue: plainText(TOPIC_LIMITS.issue),
+  domainPhrase: plainText(TOPIC_LIMITS.domainPhrase),
+  subtopics: z.array(plainText(TOPIC_LIMITS.subtopic)).max(TOPIC_LIMITS.subtopics),
   modules: z.strictObject({ policyActions: z.boolean(), empiricalFactCheck: z.boolean() }),
-  camps: z.array(PublicCampSchema).min(2).max(5),
+  camps: z.array(PublicCampSchema).min(TOPIC_LIMITS.camps.min).max(TOPIC_LIMITS.camps.max),
 });
 
 export type PublicTopic = z.infer<typeof PublicTopicSchema>;
@@ -148,6 +147,7 @@ export function createPageTopicContext(topicId: string, publicTopic: unknown): P
   const ctx = {
     id,
     hasPackLayout: false as const,
+    situationsPrefix: 'sit',
     name: form.name,
     issue: form.issue,
     domainPhrase: form.domainPhrase,

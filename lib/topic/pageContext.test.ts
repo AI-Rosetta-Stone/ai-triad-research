@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { ActionableError } from '../debate/errors.js';
+import { createPovMeta } from '../electron-shared/povMeta.js';
 import { BUILTIN_AI_CONTEXT, PAGE_CONTEXT_NO_PACK_LAYOUT, PublicTopicSchema, createPageTopicContext, toPublicTopic } from './browser.js';
 
 const form = toPublicTopic(BUILTIN_AI_CONTEXT);
@@ -121,5 +122,22 @@ describe('page context has no pack layout', () => {
     const { shortLabel: _drop, ...rest } = form.camps[0];
     const c = createPageTopicContext('ai-policy', { ...form, camps: [rest, ...form.camps.slice(1)] });
     expect(c.camps[0].shortLabel).toBe(rest.prefix.charAt(0).toUpperCase() + rest.prefix.slice(1));
+  });
+  it('has the same own property names (non-enumerable included) as the whole-manifest context, a camp and a variant', () => {
+    const w = BUILTIN_AI_CONTEXT;
+    const names = (o: object) => Reflect.ownKeys(o).map(String).sort();
+    expect(names(p)).toEqual(names(w));
+    expect(names(p.camps[0])).toEqual(names(w.camps[0]));
+    const wv = w.camps.find((c) => c.variants.length > 0);
+    const pv = p.camps.find((c) => c.key === wv?.key);
+    if (wv && pv) expect(names(pv.variants[0])).toEqual(names(wv.variants[0]));
+    else throw new Error('built-in manifest has no camp with variants to compare');
+  });
+  it('createPovMeta works on a page context and matches the whole one', () => {
+    const a = createPovMeta(p);
+    const b = createPovMeta(BUILTIN_AI_CONTEXT);
+    expect(a.meta).toEqual(b.meta);
+    expect(a.keyFromNodeId('sit-001')).toBe('situations');
+    expect(p.situationsPrefix).toBe(BUILTIN_AI_CONTEXT.situationsPrefix);
   });
 });

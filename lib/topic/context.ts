@@ -45,6 +45,8 @@ export interface TopicContext {
    * `page_context_no_pack_layout`. Ask first; no `try` needed (t/2673#4 amendment 3).
    */
   readonly hasPackLayout: boolean;
+  /** The situations layer's id prefix ('sit'), readable from both kinds of context. */
+  readonly situationsPrefix: string;
   /** The topic's display name, readable from both kinds of context (t/2673 criterion 4). */
   readonly name: string;
   readonly issue: string;
@@ -139,6 +141,7 @@ export function createTopicContext(manifest: TopicManifest, opts: { packRoot: st
   const ctx: TopicContext = {
     id: frozen.topic.id,
     hasPackLayout: true,
+    situationsPrefix: frozen.situations.prefix,
     name: frozen.topic.name,
     issue: frozen.topic.issue,
     domainPhrase: frozen.topic.framing.domainPhrase,
