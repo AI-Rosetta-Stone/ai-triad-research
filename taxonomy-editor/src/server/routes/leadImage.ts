@@ -15,6 +15,10 @@
  *                                                    old share. Public cache.
  *   GET /api/community/debates/:id/lead-image       a COMMUNITY debate: the published item exists (the same rule as its read). Public cache.
  *
+ *   POST /api/debates/:id/lead-image/pick           (t/2380) the OWNER asks for the pick and WAITS for it, so a hosted user sees the image without a reload. The hosted
+ *                                                    trigger's own guards, limits and write (`ctx.leadImage.pickNow`); idempotent: a debate that already carries a record answers
+ *                                                    that stored state. Answers `{ lead_image?, lead_image_attempt }`, or null when no pick is due yet. Anonymous 401.
+ *
  * Every failure (no debate, no share, no image, a bad record, a damaged copy) is the SAME fixed 404: a caller learns nothing about which.
  * The cause goes to the flight recorder at warn, as an error code and never the bytes or a path.
  */
@@ -22,7 +26,7 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import type { Router } from '../httpKit.js';
 import type { ServerCtx } from './context.js';
-import { param, limiterKeyIp } from '../httpKit.js';
+import { param, limiterKeyIp, json, error } from '../httpKit.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { LEAD_IMAGE_CONTENT_TYPES, leadImageBlobKey, publicLeadImage, validateLeadImage, type LeadImage, type LeadImageContentType } from '../../../../lib/debate/leadImageCredit.js';
 import * as fileIO from '../storage/fileIO.js';
@@ -97,8 +101,26 @@ export function withPublicLeadImage<T>(item: T, debateId: string): T {
   return (checked.ok ? { ...rest, lead_image: publicLeadImage(checked.value) } : rest) as T;
 }
 
+/** The HTTP answer of a requested pick (t/2380): the stored-or-new record, or a fixed refusal. The cause stays in the log (the trigger's WARNs); never a path or text. */
+function answerPick(res: ServerResponse, outcome: Awaited<ReturnType<ServerCtx['leadImage']['pickNow']>>): void {
+  switch (outcome.kind) {
+    case 'answer': json(res, outcome.answer); return;
+    case 'not_due': json(res, null); return;
+    case 'not_found': case 'unavailable': error(res, 'Not found', 404); return;
+    case 'busy': error(res, 'A pick for this debate is already running', 409); return;
+    case 'limited': error(res, 'Too many lead image picks right now; try again later', 429); return;
+    default: error(res, 'The lead image could not be picked', 500);
+  }
+}
+
 export function registerLeadImageRoutes(r: Router, ctx: ServerCtx): void {
-  const { get } = r;
+  const { get, post } = r;
+
+  post('/api/debates/:id/lead-image/pick', async (req, res) => {
+    const id = param(req, 'id', '/api/debates/:id/lead-image/pick');
+    if (isAnonymousUser()) { error(res, 'Sign in required', 401); return; }
+    answerPick(res, await ctx.leadImage.pickNow(id));
+  });
 
   get('/api/debates/:id/lead-image', async (req, res) => {
     const id = param(req, 'id', '/api/debates/:id/lead-image');
