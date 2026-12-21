@@ -99,7 +99,7 @@ beforeAll(() => {
   setBackend(backend); setUserContentBackend(backend); setBriefExportBackend(backend);
   const routes: Array<{ method: string; path: string; handler: Handler }> = [];
   const router = createRouter(routes);
-  registerInquiryRoutes(router, {} as never);
+  registerInquiryRoutes(router, { topic: { current: async () => ({}) } } as never);
   registerBriefExportsRoutes(router, {} as never);
   for (const r of routes) handlers.set(`${r.method} ${r.path}`, r.handler);
 });
