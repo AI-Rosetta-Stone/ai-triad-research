@@ -49,6 +49,7 @@ describe('the refused topic address serves the client document with the same sta
     expect(o.status).toBe(404);
     expect(o.headers['Content-Type']).toContain('text/html');
     expect(o.headers['Cache-Control']).toBe('no-store');
+    expect(o.headers['Vary']).toBe('Accept'); // a shared cache must not swap the document and the JSON answers of one address
     expect(o.body).toBe(INDEX);
     expect(o.body).not.toContain('nope');
   });
@@ -70,7 +71,7 @@ describe('the refused topic address serves the client document with the same sta
   it('an api/ path or a non-document request keeps the fixed JSON', () => {
     for (const r of [req('GET', '/t/nope/api/topic', HTML), req('GET', '/t/nope/', 'application/json'), req('GET', '/t/nope/')]) {
       const o = run((res) => refuseUnknownTopic(r, res, dir));
-      expect(o.status).toBe(404); expect(o.headers['Content-Type']).toBe('application/json'); expect(JSON.parse(o.body!)).toEqual({ error: 'Unknown topic' });
+      expect(o.status).toBe(404); expect(o.headers['Content-Type']).toBe('application/json'); expect(o.headers['Vary']).toBe('Accept'); expect(JSON.parse(o.body!)).toEqual({ error: 'Unknown topic' });
     }
     const u = run((res) => refuseUnavailableTopic(req('GET', '/t/x/api/topic', HTML), res, dir));
     expect(u.status).toBe(503); expect(JSON.parse(u.body!)).toEqual({ error: 'Topic unavailable' });

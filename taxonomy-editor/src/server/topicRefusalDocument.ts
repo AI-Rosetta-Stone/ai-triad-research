@@ -40,7 +40,7 @@ function clientDocument(staticDir: string): Buffer | null {
 }
 
 function sendDocument(req: Pick<http.IncomingMessage, 'method'>, res: http.ServerResponse, status: number, extra: Record<string, string>, body: Buffer): void {
-  res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Length': String(body.length), ...extra });
+  res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', Vary: 'Accept', 'Content-Length': String(body.length), ...extra });
   res.end(req.method === 'HEAD' ? undefined : body);
 }
 

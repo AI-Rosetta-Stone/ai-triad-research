@@ -166,6 +166,6 @@ export async function topicIsReadyForRequest(
 
 /** Write the fixed 503 for a topic that is not ready: the status, the headers and the body, and nothing else (never the failure text). */
 export function refuseTopicUnavailable(res: { writeHead(status: number, headers: Record<string, string>): unknown; end(body: string): unknown }): void {
-  res.writeHead(503, { 'Content-Type': 'application/json', 'Retry-After': String(TOPIC_RETRY_AFTER_SECONDS) });
+  res.writeHead(503, { 'Content-Type': 'application/json', 'Retry-After': String(TOPIC_RETRY_AFTER_SECONDS), Vary: 'Accept' }); // Vary: Accept (t/2715)
   res.end(JSON.stringify(TOPIC_UNAVAILABLE_BODY));
 }
