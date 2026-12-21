@@ -91,6 +91,7 @@ import * as community from './community/community.js';
 import { frCallerContext } from './frCallerContext.js';
 import * as fileIO from './storage/fileIO.js';
 import { setDefaultTopicCampPrefixes } from './storage/defaultTopicCamps.js';
+import { wireSiteState } from './storage/siteStateWiring.js';
 import { FEEDBACK_CATEGORIES, isFeedbackCategory, paginateFeedback } from './storage/feedbackStore.js';
 import { stampNodeAuthorship, diffNodes, changedFields } from './storage/editMeta.js';
 import { computeNodeConflicts, type TaxNode, type NodeConflict } from './community/nodeConflicts.js';
@@ -1313,6 +1314,7 @@ fileIO.validateCacheDirDisjoint();
 // t/4505 (t/4504 follow-up): WARN-only boot check — an allowlist entry no sign-in can produce under IDENTITY_MAP fails silently (t/4504 ran prod read-write for 2 days unnoticed).
 logUnreachableAllowlistEntriesAtBoot(community.getAdminUsers(), getReadOnlyPrincipalEntries());
 loadRoleRecordsAtBoot({ stateRoot: getStateRoot(), topicIds: topicRegistry.ids(), defaultTopic: topicRegistry.defaultId, adminEntries: community.getAdminUsers(), readOnlyEntries: getReadOnlyPrincipalEntries() }); // t/2174 R1
+wireSiteState(process.env); // t/2429: the phase set on the revision (SITE_STATE_PHASES) reaches each wired site-state store; refuses a start that leaves a wired store unnamed. Before the server listens.
 // t/2532 (M12): loopback (127.0.0.1) in dev / 0.0.0.0 in prod; HOST opts into LAN exposure (logged loudly below).
 const BIND_HOST = resolveBindHost(process.env);
 server.listen(PORT, BIND_HOST, () => {

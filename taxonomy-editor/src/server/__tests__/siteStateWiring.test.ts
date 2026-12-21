@@ -1,6 +1,8 @@
 // @vitest-environment node
 // t/2429: the startup wiring of the site-state stores.
 import { describe, it, expect, afterEach } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
 import { wireSiteState, WIRED_STORES } from '../storage/siteStateWiring.js';
 import { configureAllowlistState, isAllowlisted, _resetAllowlistCache } from '../storage/allowlistStore.js';
 import type { StateBlobPort } from '../storage/siteStatePort.js';
@@ -32,5 +34,15 @@ describe('wireSiteState', () => {
   });
   it('an unknown store or a bad phase is still refused before anything is read', () => {
     expect(() => wireSiteState({ SITE_STATE_PHASES: 'admin-allowlist=3,nope=1' }, port)).toThrow(/unknown store/);
+  });
+});
+
+describe('server.ts calls wireSiteState before it listens (Security, t/2429)', () => {
+  it('wireSiteState(process.env) is called, once, at startup and BEFORE server.listen: else a phase set on the revision never reaches the store', () => {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'server.ts'), 'utf8');
+    const calls = [...src.matchAll(/^\s*wireSiteState\(process\.env\);/gm)];
+    expect(calls).toHaveLength(1);
+    expect(src).toMatch(/import \{ wireSiteState \} from '\.\/storage\/siteStateWiring\.js';/);
+    expect(calls[0]!.index!).toBeLessThan(src.indexOf('server.listen(PORT, BIND_HOST'));
   });
 });
