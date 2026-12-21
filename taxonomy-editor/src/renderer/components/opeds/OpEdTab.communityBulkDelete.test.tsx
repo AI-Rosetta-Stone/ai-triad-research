@@ -6,7 +6,8 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { useEffect, useState } from 'react';
-import { render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react';
+import { screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react';
+import { renderWithTopic } from '../../topic/testing';
 
 vi.mock('../../hooks/useAuthStatus', () => ({ useAuthStatus: () => ({ anonymous: false }), useUserProfile: () => null }));
 vi.mock('../../hooks/useIsAdmin', () => ({ useIsAdmin: () => true }));
@@ -52,7 +53,7 @@ afterEach(cleanup);
 
 describe('Op-Ed Studies > Community: Edit works for an admin (t/2489)', () => {
   it('Edit shows the instruction and a disabled Delete; selecting a row enables Delete 1; confirming calls the page\'s admin delete for that op-ed', async () => {
-    render(<OpEdTab />);
+    renderWithTopic(<OpEdTab />);
     fireEvent.click(await screen.findByRole('tab', { name: /^Community/ }));
     await screen.findByText('A Shared Op-Ed');
 

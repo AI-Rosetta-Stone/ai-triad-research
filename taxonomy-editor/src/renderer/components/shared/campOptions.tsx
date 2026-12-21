@@ -17,6 +17,12 @@ export function CampOptions({ withSituations = false }: { withSituations?: boole
   );
 }
 
+/** A function from a node id to the key of the camp of the topic it belongs to ('acc-beliefs-001' to 'accelerationist' for the AI topic), or undefined (situations, an unknown prefix). */
+export function useCampKeyOfNodeId(): (nodeId: string) => string | undefined {
+  const topic = useTopic();
+  return (nodeId: string) => { const c = topic.campOfNodeId(nodeId); return c && c !== 'situations' ? c.key : undefined; };
+}
+
 /** The CSS colour variable of a camp key (its manifest `cssVar`, the colour token named for its prefix), `situations` included; undefined for a key that is neither. */
 export function campColorVar(topic: TopicContext, key: string): string | undefined {
   if (key === 'situations') return 'var(--color-sit)';

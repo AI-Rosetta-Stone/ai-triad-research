@@ -2,7 +2,8 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { screen, fireEvent, waitFor } from '@testing-library/react';
+import { renderWithTopic } from '../../topic/testing';
 import { ReflectionsPanel } from './ReflectionsPanel';
 
 // ── Mocks ────────────────────────────────────────────────────
@@ -81,7 +82,7 @@ afterEach(() => { vi.clearAllMocks(); });
 describe('ReflectionsPanel — plain description for new (add) proposals', () => {
   it('generates the plain preview on render when default mode is plain (AC1/AC2)', async () => {
     generatePlainPreview.mockResolvedValue('Plain-language version of the belief.');
-    render(<ReflectionsPanel onClose={vi.fn()} />);
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
 
     await waitFor(() => expect(generatePlainPreview).toHaveBeenCalledWith(LONG_FORMAL));
     expect(await screen.findByText('Plain-language version of the belief.')).toBeInTheDocument();
@@ -89,7 +90,7 @@ describe('ReflectionsPanel — plain description for new (add) proposals', () =>
 
   it('surfaces a Retry affordance when generation fails instead of silently showing formal (AC3)', async () => {
     generatePlainPreview.mockResolvedValue(null); // AI/vernacular-model failure
-    render(<ReflectionsPanel onClose={vi.fn()} />);
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
 
     const retry = await screen.findByRole('button', { name: 'Retry' });
     expect(retry).toBeInTheDocument();
@@ -130,7 +131,7 @@ function addReviseReflection(descriptionChanged: boolean) {
 describe('ReflectionsPanel — Revise card current-description visibility (t/3402)', () => {
   it('shows the CURRENT description box on a label-only revise (descriptions match)', () => {
     addReviseReflection(false);
-    render(<ReflectionsPanel onClose={vi.fn()} />);
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
     expect(screen.getByText('CURRENT')).toBeInTheDocument();
     // The current description text renders even though it equals the proposed text.
     expect(screen.getAllByText('The original current description.').length).toBeGreaterThan(0);
@@ -138,7 +139,7 @@ describe('ReflectionsPanel — Revise card current-description visibility (t/340
 
   it('still shows the CURRENT description box when the description genuinely changed (regression guard)', () => {
     addReviseReflection(true);
-    render(<ReflectionsPanel onClose={vi.fn()} />);
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
     expect(screen.getByText('CURRENT')).toBeInTheDocument();
     expect(screen.getByText('The original current description.')).toBeInTheDocument();
   });
@@ -154,7 +155,7 @@ describe('ReflectionsPanel — plain PROPOSED view for revise/qualify edits (t/3
   it('generates and shows the plain preview for a revise diff in plain mode, with a toggle beside PROPOSED', async () => {
     generatePlainPreview.mockResolvedValue('Plain version of the revision.');
     addReviseReflection(true);
-    render(<ReflectionsPanel onClose={vi.fn()} />);
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
 
     await waitFor(() => expect(generatePlainPreview).toHaveBeenCalledWith(PROPOSED));
     expect(await screen.findByText('Plain version of the revision.')).toBeInTheDocument();
@@ -165,7 +166,7 @@ describe('ReflectionsPanel — plain PROPOSED view for revise/qualify edits (t/3
   it('surfaces Retry on generation failure and recovers on retry', async () => {
     generatePlainPreview.mockResolvedValue(null);
     addNoOpGuardReflection({ proposed_description: PROPOSED }); // qualify with a real diff
-    render(<ReflectionsPanel onClose={vi.fn()} />);
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
 
     const retry = await screen.findByRole('button', { name: 'Retry' });
     expect(screen.getByText(/Couldn't generate a plain description/)).toBeInTheDocument();
@@ -178,7 +179,7 @@ describe('ReflectionsPanel — plain PROPOSED view for revise/qualify edits (t/3
   it('does not generate in formal mode — shows the word diff instead', () => {
     localStorage.setItem('taxonomy-editor-description-mode', 'formal');
     addReviseReflection(true);
-    const { container } = render(<ReflectionsPanel onClose={vi.fn()} />);
+    const { container } = renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
 
     expect(generatePlainPreview).not.toHaveBeenCalled();
     expect(container.querySelector('mark.rp-diff-added')).not.toBeNull();
@@ -186,7 +187,7 @@ describe('ReflectionsPanel — plain PROPOSED view for revise/qualify edits (t/3
 
   it('does not generate for a label-only revise (no description diff to render)', async () => {
     addReviseReflection(false);
-    render(<ReflectionsPanel onClose={vi.fn()} />);
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
     // Give any (incorrect) effect a tick to fire before asserting it didn't.
     await new Promise(r => setTimeout(r, 0));
     expect(generatePlainPreview).not.toHaveBeenCalled();
@@ -224,7 +225,7 @@ function addNoOpGuardReflection(overrides: Partial<{ edit_type: 'revise' | 'qual
 describe('ReflectionsPanel — no-op edit guard (t/3814)', () => {
   it('shows a non-actionable "no change proposed" state when neither label nor description changed', () => {
     addNoOpGuardReflection({});
-    render(<ReflectionsPanel onClose={vi.fn()} />);
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
     expect(screen.getByText(/No change proposed/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Approve & Apply' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Dismiss' })).toBeInTheDocument();
@@ -232,21 +233,21 @@ describe('ReflectionsPanel — no-op edit guard (t/3814)', () => {
 
   it('tolerates incidental whitespace differences when deciding no-op', () => {
     addNoOpGuardReflection({ proposed_description: '  The original current   description. ' });
-    render(<ReflectionsPanel onClose={vi.fn()} />);
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
     expect(screen.getByText(/No change proposed/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Approve & Apply' })).not.toBeInTheDocument();
   });
 
   it('stays actionable when the description genuinely changed', () => {
     addNoOpGuardReflection({ proposed_description: 'A meaningfully different proposed description.' });
-    render(<ReflectionsPanel onClose={vi.fn()} />);
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
     expect(screen.queryByText(/No change proposed/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Approve & Apply' })).toBeInTheDocument();
   });
 
   it('stays actionable on a label-only revise even though the description matches (t/3402 — no regression)', () => {
     addNoOpGuardReflection({ edit_type: 'revise', proposed_label: 'A genuinely different label' });
-    render(<ReflectionsPanel onClose={vi.fn()} />);
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
     expect(screen.queryByText(/No change proposed/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Approve & Apply' })).toBeInTheDocument();
   });
@@ -286,7 +287,7 @@ describe('ReflectionsPanel — propose_new item proposals (t/1773 AC1)', () => {
   });
 
   it('renders the new-item option with its label, proposed edges, and Approve/Dismiss actions', () => {
-    render(<ReflectionsPanel onClose={vi.fn()} />);
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
     expect(screen.getByText('Proposed New Belief')).toBeInTheDocument();
     expect(screen.getByText('New Item')).toBeInTheDocument();
     expect(screen.getByText(/Proposed edges \(1\)/)).toBeInTheDocument();
@@ -298,13 +299,13 @@ describe('ReflectionsPanel — propose_new item proposals (t/1773 AC1)', () => {
 
   it('Approve & Apply calls applyReflectionProposal with the pov + proposal index', async () => {
     debateStore.applyReflectionProposal.mockResolvedValue({ ok: true, createdNodeId: 'acc-B-042' });
-    render(<ReflectionsPanel onClose={vi.fn()} />);
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Approve & Apply' }));
     await waitFor(() => expect(debateStore.applyReflectionProposal).toHaveBeenCalledWith('accelerationist', 0));
   });
 
   it('Dismiss calls dismissReflectionProposal', () => {
-    render(<ReflectionsPanel onClose={vi.fn()} />);
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(debateStore.dismissReflectionProposal).toHaveBeenCalledWith('accelerationist', 0);
   });
@@ -325,7 +326,7 @@ describe('ReflectionsPanel — propose_new wing tags (t/4214 R-6b)', () => {
     addSkepticProposal();
     debateStore.activeDebate = { seat_tags: { skeptic: { pov_tag: 'critical', tag_mode: 'scope' } } };
     debateStore.applyReflectionProposal.mockResolvedValue({ ok: true, createdNodeId: 'skp-beliefs-500' });
-    render(<ReflectionsPanel onClose={vi.fn()} />);
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
     expect(screen.getByRole('group', { name: 'Tags for the new node' })).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'Critical' })).toBeChecked();
     expect(screen.getByRole('checkbox', { name: 'Institutional' })).not.toBeChecked();
@@ -339,7 +340,7 @@ describe('ReflectionsPanel — propose_new wing tags (t/4214 R-6b)', () => {
     addSkepticProposal();
     debateStore.activeDebate = { seat_tags: { skeptic: { pov_tag: 'critical', tag_mode: 'scope' } } };
     debateStore.applyReflectionProposal.mockResolvedValue({ ok: true });
-    render(<ReflectionsPanel onClose={vi.fn()} />);
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole('checkbox', { name: 'Critical' }));
     expect(screen.getByText('No tag: this node will be left out of Critical and Institutional Scope debates. To share it, give it every tag of this perspective.')).toBeInTheDocument();
     expect(screen.queryByText(/common ground/)).not.toBeInTheDocument();
@@ -349,14 +350,14 @@ describe('ReflectionsPanel — propose_new wing tags (t/4214 R-6b)', () => {
 
   it('an untagged seat starts with no tag checked', () => {
     addSkepticProposal();
-    render(<ReflectionsPanel onClose={vi.fn()} />);
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
     expect(screen.getByRole('checkbox', { name: 'Critical' })).not.toBeChecked();
     expect(screen.getByRole('checkbox', { name: 'Institutional' })).not.toBeChecked();
   });
 
   it('a POV with no tags shows no tag editor', () => {
     addProposalReflection();
-    render(<ReflectionsPanel onClose={vi.fn()} />);
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
     expect(screen.queryByRole('group', { name: 'Tags for the new node' })).not.toBeInTheDocument();
   });
 });
@@ -390,7 +391,7 @@ describe('ReflectionsPanel — unsupported-evidence edits (t/3512)', () => {
   beforeEach(() => { addFlaggedEdit(); });
 
   it('shows the unsupported badge, the reason, and the never-engaged debate record', () => {
-    render(<ReflectionsPanel onClose={vi.fn()} />);
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
     expect(screen.getByText('Unsupported by debate evidence')).toBeInTheDocument();
     expect(screen.getByText(/do not reference acc-beliefs-003/)).toBeInTheDocument();
     expect(screen.getByText('This debate never offered or cited this node.')).toBeInTheDocument();
@@ -398,7 +399,7 @@ describe('ReflectionsPanel — unsupported-evidence edits (t/3512)', () => {
 
   it('first Approve click surfaces the refusal and arms an explicit override', async () => {
     debateStore.applyReflectionEdit.mockResolvedValue({ ok: false, error: 'Unsupported by debate evidence — no cited claim references this node.' });
-    render(<ReflectionsPanel onClose={vi.fn()} />);
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Approve & Apply' }));
 
@@ -409,7 +410,7 @@ describe('ReflectionsPanel — unsupported-evidence edits (t/3512)', () => {
 
   it('the armed override passes allowUnsupportedEvidence', async () => {
     debateStore.applyReflectionEdit.mockResolvedValue({ ok: false, error: 'Unsupported by debate evidence' });
-    render(<ReflectionsPanel onClose={vi.fn()} />);
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Approve & Apply' }));
     const overrideBtn = await screen.findByRole('button', { name: 'Apply anyway (no evidence)' });
 
@@ -422,7 +423,7 @@ describe('ReflectionsPanel — unsupported-evidence edits (t/3512)', () => {
   });
 
   it('Approve All skips flagged edits', async () => {
-    render(<ReflectionsPanel onClose={vi.fn()} />);
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /Approve All/ }));
     await waitFor(() => expect(debateStore.applyReflectionEdit).not.toHaveBeenCalled());
   });
@@ -458,7 +459,7 @@ describe('tag check on edit cards (t/4214 R-6)', () => {
       relation: 'shared', target_tags: ['critical', 'institutional'], custodians: ['skeptic.institutional'],
       verdicts: [{ soul: 'skeptic.institutional', verdict: 'conflict', cited: BOUNDARY, reason: 'It asserts the opposite.' }],
     });
-    render(<ReflectionsPanel onClose={vi.fn()} />);
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
     const banner = screen.getByRole('note', { name: 'Tag check' });
     expect(banner).toHaveTextContent('Shared with another tag');
     expect(banner).toHaveTextContent('institutional');
@@ -475,7 +476,7 @@ describe('tag check on edit cards (t/4214 R-6)', () => {
       relation: 'shared', target_tags: ['critical', 'institutional'],
       verdicts: [{ soul: 'skeptic.institutional', verdict: 'tension', cited: null, reason: 'r', citation_unverified: true }],
     });
-    render(<ReflectionsPanel onClose={vi.fn()} />);
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
     const banner = screen.getByRole('note', { name: 'Tag check' });
     expect(banner).toHaveTextContent('(no verified citation)');
     expect(banner).toHaveTextContent('tension');
@@ -484,14 +485,14 @@ describe('tag check on edit cards (t/4214 R-6)', () => {
 
   it('a POV with no tags shows no tag banner', () => {
     addTaggedEdit({ relation: 'no_tags', target_tags: [], seat_tag: null });
-    render(<ReflectionsPanel onClose={vi.fn()} />);
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
     expect(screen.queryByRole('note', { name: 'Tag check' })).not.toBeInTheDocument();
   });
 
   it('a cross-tag refusal is shown and arms an explicit cross-wing override, which passes allowCrossTag', async () => {
     addTaggedEdit({ relation: 'foreign', target_tags: ['institutional'] });
     debateStore.applyReflectionEdit.mockResolvedValue({ ok: false, error: 'This node belongs to institutional, not critical. Review it; apply anyway to override.', refusedBy: 'cross_tag' });
-    render(<ReflectionsPanel onClose={vi.fn()} />);
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Approve & Apply' }));
     const overrideBtn = await screen.findByRole('button', { name: 'Apply anyway (different tag)' });
@@ -508,7 +509,7 @@ describe('tag check on edit cards (t/4214 R-6)', () => {
   it('an edit flagged by both gates needs both overrides, armed one at a time', async () => {
     addTaggedEdit({ relation: 'foreign', target_tags: ['institutional'] }, { evidence_supported: false, evidence_note: 'no cited claim references it' });
     debateStore.applyReflectionEdit.mockResolvedValueOnce({ ok: false, error: 'Unsupported by debate evidence', refusedBy: 'evidence' });
-    render(<ReflectionsPanel onClose={vi.fn()} />);
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Approve & Apply' }));
     const evidenceBtn = await screen.findByRole('button', { name: 'Apply anyway (no evidence)' });
 
@@ -525,7 +526,7 @@ describe('tag check on edit cards (t/4214 R-6)', () => {
 
   it('Approve All skips tag-flagged edits', async () => {
     addTaggedEdit({ relation: 'foreign', target_tags: ['institutional'] });
-    render(<ReflectionsPanel onClose={vi.fn()} />);
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /Approve All/ }));
     expect(await screen.findByRole('status')).toHaveTextContent('Applied 0. Skipped 1 flagged by a check; review them one by one.');
     expect(debateStore.applyReflectionEdit).not.toHaveBeenCalled();
@@ -533,14 +534,14 @@ describe('tag check on edit cards (t/4214 R-6)', () => {
 
   it('the relation is worded for the reviewer, not the seat', () => {
     addTaggedEdit({ relation: 'foreign', target_tags: ['institutional'] });
-    render(<ReflectionsPanel onClose={vi.fn()} />);
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
     expect(screen.getByRole('note', { name: 'Tag check' })).toHaveTextContent("Another tag's node (not the seat's)");
   });
 
   it('Approve All still applies an own-wing edit', async () => {
     addTaggedEdit({ relation: 'own', target_tags: ['critical'] });
     debateStore.applyReflectionEdit.mockResolvedValue({ ok: true });
-    render(<ReflectionsPanel onClose={vi.fn()} />);
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /Approve All/ }));
     await waitFor(() => expect(debateStore.applyReflectionEdit).toHaveBeenCalledWith('skeptic', 0));
     expect(await screen.findByRole('status')).toHaveTextContent('Applied 1.');
@@ -558,7 +559,7 @@ describe('tag check wording for untagged targets (CL #3315 review)', () => {
         tag_check: { relation: 'untagged_target', custodians: [], seat_tag: 'critical', target_tags: [], tags_fp: '', text_hash: '' },
       }],
     }];
-    render(<ReflectionsPanel onClose={vi.fn()} />);
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
     const banner = screen.getByRole('note', { name: 'Tag check' });
     expect(banner).toHaveTextContent("Untagged node (in no tag's Scope)");
     expect(banner).not.toHaveTextContent('common ground');

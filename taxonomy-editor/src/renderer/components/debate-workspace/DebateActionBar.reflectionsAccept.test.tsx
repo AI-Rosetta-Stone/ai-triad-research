@@ -7,7 +7,8 @@
 // requestReflections with new Error().stack so a stray caller names itself.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { renderWithTopic } from '../../topic/testing';
 import { mockApi, mockTaxonomyState, makeSession } from '../../hooks/useDebateStore/__tests__/storeTestHarness';
 import { useDebateStore } from '../../hooks/useDebateStore';
 
@@ -74,7 +75,7 @@ describe('Accepting a reflection with the panel open (t/1374, real DebateActions
     const spy = vi.fn((...a: Parameters<typeof real>) => { stacks.push(new Error('requestReflections caller').stack ?? ''); return real(...a); });
     useDebateStore.setState({ requestReflections: spy } as never);
 
-    render(<DebateActions {...props} />);
+    renderWithTopic(<DebateActions {...props} />);
     fireEvent.click(screen.getByRole('button', { name: /^Tools/ }));
     fireEvent.click(screen.getByRole('menuitem', { name: /^Reflections/ }));
     await waitFor(() => expect(useDebateStore.getState().reflections[0]?.edits).toHaveLength(2));

@@ -4,7 +4,9 @@
 import { describe, it, expect } from 'vitest';
 import { BUILTIN_AI_CONTEXT, BUILTIN_AI_MANIFEST, createTopicContext, type TopicManifest } from '@lib/topic/browser';
 import { renderWithTopic } from '../../topic/testing';
-import { CampOptions, campColorVar } from './campOptions';
+import { renderHook } from '@testing-library/react';
+import { topicWrapper } from '../../topic/testing';
+import { CampOptions, campColorVar, useCampKeyOfNodeId } from './campOptions';
 
 const twoCamps = () => {
   const manifest = JSON.parse(JSON.stringify(BUILTIN_AI_MANIFEST)) as TopicManifest;
@@ -43,5 +45,22 @@ describe('campColorVar (t/1970 S2b-1)', () => {
   it('a key that is no camp of the topic has no colour', () => {
     expect(campColorVar(twoCamps(), 'accelerationist')).toBeUndefined();
     expect(campColorVar(BUILTIN_AI_CONTEXT, 'nope')).toBeUndefined();
+  });
+});
+
+describe('useCampKeyOfNodeId (t/1970 S2b-1)', () => {
+  it('the built-in topic: a node id maps to its camp key; situations and unknown prefixes to undefined', () => {
+    const { result } = renderHook(() => useCampKeyOfNodeId(), { wrapper: topicWrapper() });
+    expect(result.current('acc-beliefs-001')).toBe('accelerationist');
+    expect(result.current('saf-desires-004')).toBe('safetyist');
+    expect(result.current('skp-intentions-002')).toBe('skeptic');
+    expect(result.current('sit-001')).toBeUndefined();
+    expect(result.current('zzz-beliefs-001')).toBeUndefined();
+  });
+
+  it('another topic: only its own camps resolve', () => {
+    const { result } = renderHook(() => useCampKeyOfNodeId(), { wrapper: topicWrapper(twoCamps()) });
+    expect(result.current('skp-beliefs-001')).toBe('skeptic');
+    expect(result.current('acc-beliefs-001')).toBeUndefined();
   });
 });
