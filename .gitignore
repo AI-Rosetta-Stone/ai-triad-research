@@ -205,3 +205,6 @@ operations/devops/drift-dedup-telemetry.jsonl
 
 # PowerShell mutation runner parser scratch dir (t/1304, t/2362): removed in a finally, left behind only by a killed run.
 .t1304-*/
+
+# Per-folder scratch (t/2663, TL p/7#1101): each agent's own folder keeps scratch only under scratch/; it is never committed.
+scratch/
