@@ -7,7 +7,7 @@ import { renderWithTopic as render } from '../../topic/testing';
 
 let mockStoreState: Record<string, unknown> = { pendingLineageValue: null, accelerationist: undefined, safetyist: undefined, skeptic: undefined, situations: undefined };
 vi.mock('../../hooks/useTaxonomyStore', () => {
-  const hook = () => mockStoreState;
+  const hook = (selector?: (state: Record<string, unknown>) => unknown) => selector ? selector(mockStoreState) : mockStoreState;
   hook.setState = () => {};
   hook.getState = () => mockStoreState;
   return { useTaxonomyStore: hook };

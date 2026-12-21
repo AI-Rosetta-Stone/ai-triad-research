@@ -20,13 +20,16 @@ vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => null }))
 vi.mock('../../hooks/useFeatureFlags', () => ({ useFlag: () => false }));
 
 vi.mock('../../hooks/useTaxonomyStore', () => ({
-  useTaxonomyStore: () => ({
-    selectedNodeId: null,
-    accelerationist: null,
-    safetyist: null,
-    skeptic: null,
-    setToolbarPanel: vi.fn(),
-  }),
+  useTaxonomyStore: (selector?: (state: Record<string, unknown>) => unknown) => {
+    const state = {
+      selectedNodeId: null,
+      accelerationist: null,
+      safetyist: null,
+      skeptic: null,
+      setToolbarPanel: vi.fn(),
+    };
+    return selector ? selector(state) : state;
+  },
 }));
 
 // Every ToolbarPaneRenderer sibling stubbed out — irrelevant to this reachability check and

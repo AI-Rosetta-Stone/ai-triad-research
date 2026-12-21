@@ -15,6 +15,7 @@ import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import './SystemOverviewRow.css';
+import { useShallow } from 'zustand/react/shallow';
 import { campFiles } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 import { useTopic } from '../../topic/TopicProvider';
 
@@ -62,10 +63,9 @@ function DomainCard({ label, primary, secondary, onClick }: {
 }
 
 export function SystemOverviewRow({ usage }: { usage: UsageOverview }) {
-  const taxStore = useTaxonomyStore();
-  const { situations, setToolbarPanel } = taxStore;
+  const { situations, setToolbarPanel } = useTaxonomyStore();
   const topic = useTopic();
-  const campNodeFiles = campFiles(taxStore, topic).map(c => c.file); // each camp's loaded file, in the topic's order
+  const campNodeFiles = useTaxonomyStore(useShallow(s => campFiles(s, topic).map(c => c.file))); // stable file references in topic order
   const [calibration, setCalibration] = useState<Loadable<ValidationSummary>>('loading');
   const [debateCount, setDebateCount] = useState<Loadable<number>>('loading');
   const [avgQuality, setAvgQuality] = useState<number | null>(null);

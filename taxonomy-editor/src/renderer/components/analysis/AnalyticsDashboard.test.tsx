@@ -11,11 +11,14 @@ vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ recor
 // SystemOverviewRow (embedded above the cards) pulls from these — stub so the
 // dashboard tests focus on the period-comparison behaviour.
 vi.mock('../../hooks/useTaxonomyStore', () => ({
-  useTaxonomyStore: () => ({
-    accelerationist: { nodes: [] }, safetyist: { nodes: [] },
-    skeptic: { nodes: [] }, situations: { nodes: [] },
-    setToolbarPanel: () => {},
-  }),
+  useTaxonomyStore: (selector?: (state: any) => unknown) => {
+    const state = {
+      accelerationist: { nodes: [] }, safetyist: { nodes: [] },
+      skeptic: { nodes: [] }, situations: { nodes: [] },
+      setToolbarPanel: () => {},
+    };
+    return selector ? selector(state) : state;
+  },
 }));
 vi.mock('@bridge', () => ({
   api: {

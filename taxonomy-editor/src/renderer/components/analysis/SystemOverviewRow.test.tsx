@@ -9,7 +9,7 @@ vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => null }))
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let storeValue: any;
-vi.mock('../../hooks/useTaxonomyStore', () => ({ useTaxonomyStore: () => storeValue }));
+vi.mock('../../hooks/useTaxonomyStore', () => ({ useTaxonomyStore: (selector?: (state: any) => unknown) => selector ? selector(storeValue) : storeValue }));
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let calibrationResp: any;

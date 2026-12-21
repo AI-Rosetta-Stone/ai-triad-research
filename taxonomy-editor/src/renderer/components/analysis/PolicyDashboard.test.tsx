@@ -11,7 +11,10 @@ let policyRegistry: any;
 let povNodes: any = {};
 const setToolbarPanel = vi.fn();
 vi.mock('../../hooks/useTaxonomyStore', () => {
-  const hook = () => ({ policyRegistry, edgesFile: null, setToolbarPanel, ...povNodes });
+  const hook = (selector?: (state: Record<string, unknown>) => unknown) => {
+    const state = { policyRegistry, edgesFile: null, setToolbarPanel, ...povNodes };
+    return selector ? selector(state) : state;
+  };
   // getState is only reached when edgesFile is set (not in these tests).
   hook.getState = () => ({});
   hook.setState = () => {};
