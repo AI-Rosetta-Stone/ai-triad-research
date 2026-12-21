@@ -4,6 +4,8 @@
 
 // t/2700 (PA t/2170#60 item 3): the backend a topic's manifest is read through. The default topic uses the process-wide backend; any other topic uses its OWN, never the process-wide one.
 import { describe, it, expect } from 'vitest';
+import fs from 'fs';
+import path from 'path';
 import { createTopicManifestReadFile } from '../topicManifestRead.js';
 
 function rig() {
@@ -33,5 +35,9 @@ describe('createTopicManifestReadFile (t/2700)', () => {
     const r = rig();
     await expect(r.readFile('/t/x/topic.json', {}, 'unknown-topic')).rejects.toThrow(/no backend/);
     expect(r.calls).toEqual([]);
+  });
+  it('server.ts hands the resolver this helper with the per-topic backend registry (forcing the default backend for every topic must fail)', () => {
+    const src = fs.readFileSync(path.resolve(__dirname, '..', 'server.ts'), 'utf8');
+    expect(src).toContain('readFile: createTopicManifestReadFile({ defaultTopicId: topicRegistry.defaultId, processBackend: () => fileIO.getBackend(), topicBackend: (id) => topicBackends.get(id) })');
   });
 });
