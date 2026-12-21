@@ -216,7 +216,7 @@
   "taxonomy-editor/src/renderer/components/taxonomy/PovTagEditor.tsx": 1,
   "taxonomy-editor/src/renderer/components/taxonomy/PovTagValueBasis.tsx": 4,
   "taxonomy-editor/src/renderer/components/taxonomy/SoulDocDialog.tsx": 6,
-  "taxonomy-editor/src/renderer/components/taxonomy/TaxonomyRefDetail.tsx": 24,
+  "taxonomy-editor/src/renderer/components/taxonomy/TaxonomyRefDetail.tsx": 6,
   "taxonomy-editor/src/renderer/components/taxonomy/ValidationTab.tsx": 30,
   "taxonomy-editor/src/renderer/data/emotionalRegisterInfo.ts": 9,
   "taxonomy-editor/src/renderer/data/epistemicTypeInfo.ts": 5,

@@ -4,6 +4,9 @@ import { ConflictRefRows, DebateRefRows } from './RelatedRefRows'; // t/2476
 import { POV_META, povKeyFromNodeId, type PovMetaKey } from '@lib/electron-shared/povMeta';
 import { POV_KEYS } from '@lib/debate/types';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
+import { useShallow } from 'zustand/react/shallow';
+import { useTopic } from '../../topic/TopicProvider';
+import { campFiles, type CampFileState } from '../../hooks/useTaxonomyStore/campFiles';
 import { useDescriptionMode, resolveDescription } from '../shared/DescriptionToggle';
 import { usePreferencesStore } from '../../store/preferencesStore';
 import { wordingSimilarity, WORDING_TITLE } from '../shared/wordingSimilarity';
@@ -26,7 +29,7 @@ export interface TaxRefNode {
   situation_refs?: string[];
   conflict_ids?: string[];
   debate_refs?: string[];
-  interpretations?: { accelerationist?: unknown; safetyist?: unknown; skeptic?: unknown };
+  interpretations?: Record<string, unknown>; // by camp key (the situations layer's per-camp readings)
   /** Mean pairwise cosine distance across POV interpretation embeddings (0-1). */
   interpretation_divergence?: number;
   graph_attributes?: {
@@ -38,7 +41,7 @@ export interface TaxRefNode {
     emotional_register?: string;
     intellectual_lineage?: string[];
     policy_actions?: { policy_id?: string; action?: string; framing?: string }[];
-    steelman_vulnerability?: string | { from_accelerationist?: string; from_safetyist?: string; from_skeptic?: string };
+    steelman_vulnerability?: string | Record<string, string | undefined>; // `from_<camp key>` entries
     possible_fallacies?: { fallacy?: string; confidence?: string; explanation?: string }[];
     node_scope?: string;
   };
@@ -76,7 +79,8 @@ export interface TaxRefPolicyReferencingNode {
   framing?: string;
 }
 
-type TabId = 'content' | 'related' | 'attributes' | 'pov-acc' | 'pov-saf' | 'pov-skp';
+/** `pov-<prefix>` is a camp's interpretation tab (a situation node's per-camp reading); the prefix comes from the topic's camps (t/1970 S2b-2). */
+type TabId = 'content' | 'related' | 'attributes' | `pov-${string}`;
 
 interface Props {
   nodeId: string;
@@ -117,46 +121,32 @@ function povColorForId(id: string): string {
 
 /* ── Tab bar sub-components ───────────────────────────── */
 
-function SituationPovButtons({ tab, setTab, hasAccInterp, hasSafInterp, hasSkpInterp }: {
+function SituationPovButtons({ tab, setTab, interpCamps }: {
   tab: TabId;
   setTab: (t: TabId) => void;
-  hasAccInterp: boolean;
-  hasSafInterp: boolean;
-  hasSkpInterp: boolean;
+  /** The camps of the topic whose interpretation this situation carries, in the topic's order. */
+  interpCamps: readonly { prefix: string; label: string }[];
 }) {
   return (
     <>
-      {hasAccInterp && (
+      {interpCamps.map(c => (
         <button
-          className={`node-detail-tab taxref-tab-acc ${tab === 'pov-acc' ? 'node-detail-tab-active' : ''}`}
-          onClick={() => setTab('pov-acc')}
-        >Accelerationist</button>
-      )}
-      {hasSafInterp && (
-        <button
-          className={`node-detail-tab taxref-tab-saf ${tab === 'pov-saf' ? 'node-detail-tab-active' : ''}`}
-          onClick={() => setTab('pov-saf')}
-        >Safetyist</button>
-      )}
-      {hasSkpInterp && (
-        <button
-          className={`node-detail-tab taxref-tab-skp ${tab === 'pov-skp' ? 'node-detail-tab-active' : ''}`}
-          onClick={() => setTab('pov-skp')}
-        >Skeptic</button>
-      )}
+          key={c.prefix}
+          className={`node-detail-tab taxref-tab-${c.prefix} ${tab === `pov-${c.prefix}` ? 'node-detail-tab-active' : ''}`}
+          onClick={() => setTab(`pov-${c.prefix}`)}
+        >{c.label}</button>
+      ))}
     </>
   );
 }
 
-function NodeTabBar({ tab, setTab, hasRelated, hasAttributes, isSituation, hasAccInterp, hasSafInterp, hasSkpInterp }: {
+function NodeTabBar({ tab, setTab, hasRelated, hasAttributes, isSituation, interpCamps }: {
   tab: TabId;
   setTab: (t: TabId) => void;
   hasRelated: boolean;
   hasAttributes: boolean;
   isSituation: boolean;
-  hasAccInterp: boolean;
-  hasSafInterp: boolean;
-  hasSkpInterp: boolean;
+  interpCamps: readonly { prefix: string; label: string }[];
 }) {
   const rowRef = useActiveTabInView<HTMLDivElement>(tab); // t/2506
   return (
@@ -176,13 +166,7 @@ function NodeTabBar({ tab, setTab, hasRelated, hasAttributes, isSituation, hasAc
         disabled={!hasAttributes}
       >Attributes</button>
       {isSituation && (
-        <SituationPovButtons
-          tab={tab}
-          setTab={setTab}
-          hasAccInterp={hasAccInterp}
-          hasSafInterp={hasSafInterp}
-          hasSkpInterp={hasSkpInterp}
-        />
+        <SituationPovButtons tab={tab} setTab={setTab} interpCamps={interpCamps} />
       )}
     </div>
   );
@@ -195,14 +179,14 @@ function NodeTabContent({ tab, node, nodeId, edges, interps }: {
   edges?: TaxRefEdge[];
   interps?: TaxRefNode['interpretations'];
 }) {
+  const topic = useTopic();
+  const interpCamp = tab.startsWith('pov-') ? topic.campByPrefix(tab.slice('pov-'.length)) : undefined;
   return (
     <div className="taxref-tab-content">
       {tab === 'content' && <ContentTab node={node} isSituation={nodeId.startsWith('sit-')} />}
       {tab === 'related' && <RelatedTab node={node} nodeId={nodeId} edges={edges} />}
       {tab === 'attributes' && <AttributesTab node={node} />}
-      {tab === 'pov-acc' && <PovInterpretationTab interp={interps?.accelerationist} povLabel="Accelerationist" povColor="var(--color-acc, #f59e0b)" />}
-      {tab === 'pov-saf' && <PovInterpretationTab interp={interps?.safetyist} povLabel="Safetyist" povColor="var(--color-saf, #3b82f6)" />}
-      {tab === 'pov-skp' && <PovInterpretationTab interp={interps?.skeptic} povLabel="Skeptic" povColor="var(--color-skp, #a855f7)" />}
+      {interpCamp && <PovInterpretationTab interp={interps?.[interpCamp.key]} povLabel={interpCamp.label} povColor={`var(${interpCamp.cssVar})`} />}
     </div>
   );
 }
@@ -242,6 +226,8 @@ function DetailHeader({ nodeId, node, pov, policy, onClose }: { nodeId: string; 
 /** The tab bar and the active tab's content for a node that was found. */
 function NodeDetailBody({ nodeId, node, edges, tab, setTab }: { nodeId: string; node: TaxRefNode; edges?: TaxRefEdge[]; tab: TabId; setTab: (t: TabId) => void }) {
   const interps = node.interpretations;
+  const topic = useTopic();
+  const interpCamps = topic.camps.filter(c => !!interps?.[c.key]).map(c => ({ prefix: c.prefix, label: c.label }));
   return (
     <>
       <NodeTabBar
@@ -250,9 +236,7 @@ function NodeDetailBody({ nodeId, node, edges, tab, setTab }: { nodeId: string; 
         hasRelated={computeHasRelated(node, edges)}
         hasAttributes={computeHasAttributes(node.graph_attributes)}
         isSituation={nodeId.startsWith('sit-')}
-        hasAccInterp={!!(interps?.accelerationist)}
-        hasSafInterp={!!(interps?.safetyist)}
-        hasSkpInterp={!!(interps?.skeptic)}
+        interpCamps={interpCamps}
       />
       <NodeTabContent
         tab={tab}
@@ -390,6 +374,8 @@ function HierarchySection({ node }: { node: TaxRefNode }) {
 }
 
 function SteelmanSection({ steelman }: { steelman: NonNullable<NonNullable<TaxRefNode['graph_attributes']>['steelman_vulnerability']> }) {
+  const topic = useTopic();
+  const camps = topic.camps;
   return (
     <>
       <div className="taxref-section-header">Strongest objection</div>
@@ -398,24 +384,17 @@ function SteelmanSection({ steelman }: { steelman: NonNullable<NonNullable<TaxRe
         <div className="taxref-steelman-quote">{steelman}</div>
       ) : (
         <div className="taxref-steelman-block">
-          {steelman.from_accelerationist && (
-            <div className="taxref-steelman-item">
-              <strong className="taxref-steelman-label">From Accelerationist:</strong>{' '}
-              <span className="taxref-italic">{steelman.from_accelerationist}</span>
-            </div>
-          )}
-          {steelman.from_safetyist && (
-            <div className="taxref-steelman-item">
-              <strong className="taxref-steelman-label">From Safetyist:</strong>{' '}
-              <span className="taxref-italic">{steelman.from_safetyist}</span>
-            </div>
-          )}
-          {steelman.from_skeptic && (
-            <div>
-              <strong className="taxref-steelman-label">From Skeptic:</strong>{' '}
-              <span className="taxref-italic">{steelman.from_skeptic}</span>
-            </div>
-          )}
+          {camps.map((c, i) => {
+            const text = steelman[`from_${c.key}`];
+            if (!text) return null;
+            const last = i === camps.length - 1; // the topic's last camp carries no item class (as the third camp did)
+            return (
+              <div key={c.key} className={last ? undefined : 'taxref-steelman-item'}>
+                <strong className="taxref-steelman-label">From {c.label}:</strong>{' '}
+                <span className="taxref-italic">{text}</span>
+              </div>
+            );
+          })}
         </div>
       )}
     </>
@@ -703,15 +682,16 @@ function RelatedTab({ node, nodeId, edges }: { node: TaxRefNode; nodeId: string;
   const [hiddenPovs, setHiddenPovs] = useState<Set<PovMetaKey>>(new Set());
   const [selectedEdgeKey, setSelectedEdgeKey] = useState<string | null>(null);
 
-  const { accelerationist, safetyist, skeptic } = useTaxonomyStore();
+  const topic = useTopic();
+  const campNodeFiles = useTaxonomyStore(useShallow(s => campFiles(s as unknown as CampFileState, topic).map(c => c.file))); // each camp's loaded file, in the topic's order
   const nodeLabels = useMemo(() => {
     const map = new Map<string, string>();
-    for (const pov of [accelerationist, safetyist, skeptic]) {
+    for (const pov of campNodeFiles) {
       if (!pov?.nodes) continue;
       for (const n of pov.nodes) map.set(n.id, n.label);
     }
     return map;
-  }, [accelerationist, safetyist, skeptic]);
+  }, [campNodeFiles]);
 
   const selectedEdge = useMemo(() => {
     if (!selectedEdgeKey || !edges) return null;

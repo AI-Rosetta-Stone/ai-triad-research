@@ -5,7 +5,8 @@
 // files"). Regression coverage for the new policy view.
 
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
+import { renderWithTopic } from '../../topic/testing';
 import { TaxonomyRefDetail } from './TaxonomyRefDetail';
 
 vi.mock('../../hooks/useTaxonomyStore', () => ({
@@ -14,7 +15,7 @@ vi.mock('../../hooks/useTaxonomyStore', () => ({
 
 describe('TaxonomyRefDetail — policy view (t/3401)', () => {
   it('renders the policy action, description, and referencing nodes when given a policy prop', () => {
-    render(
+    renderWithTopic(
       <TaxonomyRefDetail
         nodeId="pol-001"
         node={undefined}
@@ -35,7 +36,7 @@ describe('TaxonomyRefDetail — policy view (t/3401)', () => {
   });
 
   it('shows an empty-state message when no loaded node references the policy', () => {
-    render(
+    renderWithTopic(
       <TaxonomyRefDetail
         nodeId="pol-002"
         node={undefined}
@@ -49,12 +50,12 @@ describe('TaxonomyRefDetail — policy view (t/3401)', () => {
   });
 
   it('falls back to "Node not found" when neither node nor policy is provided (regression guard)', () => {
-    render(<TaxonomyRefDetail nodeId="unknown-999" node={undefined} pov="" onClose={vi.fn()} />);
+    renderWithTopic(<TaxonomyRefDetail nodeId="unknown-999" node={undefined} pov="" onClose={vi.fn()} />);
     expect(screen.getByText(/Node not found in loaded Perspective files/)).toBeInTheDocument();
   });
 
   it('still renders the normal node view when a node is provided (regression guard, no policy)', () => {
-    render(
+    renderWithTopic(
       <TaxonomyRefDetail
         nodeId="acc-beliefs-001"
         node={{ id: 'acc-beliefs-001', label: 'A POV Node', description: 'A description.' }}
@@ -69,7 +70,7 @@ describe('TaxonomyRefDetail — policy view (t/3401)', () => {
 
 describe('TaxonomyRefDetail Strongest objection note (t/1209, t/1221)', () => {
   it('shows the AI-generated note as visible text under the Strongest objection header', () => {
-    render(
+    renderWithTopic(
       <TaxonomyRefDetail
         nodeId="acc-beliefs-001"
         node={{ id: 'acc-beliefs-001', label: 'A POV Node', description: 'A description.', graph_attributes: { steelman_vulnerability: 'The strongest case against this.' } }}
@@ -82,7 +83,7 @@ describe('TaxonomyRefDetail Strongest objection note (t/1209, t/1221)', () => {
   });
 
   it('shows no note when the node has no Strongest objection', () => {
-    render(<TaxonomyRefDetail nodeId="acc-beliefs-002" node={{ id: 'acc-beliefs-002', label: 'Another', description: 'd' }} pov="accelerationist" onClose={vi.fn()} />);
+    renderWithTopic(<TaxonomyRefDetail nodeId="acc-beliefs-002" node={{ id: 'acc-beliefs-002', label: 'Another', description: 'd' }} pov="accelerationist" onClose={vi.fn()} />);
     expect(screen.queryByText(/not individually checked by a person/)).toBeNull();
   });
 });
