@@ -271,6 +271,5 @@
   "taxonomy-editor/src/server/llmsTxt.ts": 1,
   "taxonomy-editor/src/server/loginPage.ts": 9,
   "taxonomy-editor/src/server/routes/policyRegistry.ts": 6,
-  "taxonomy-editor/src/server/storage/dataRepoWriteAllowlist.ts": 3,
-  "taxonomy-editor/src/server/storage/fileIO.ts": 3
+  "taxonomy-editor/src/server/storage/dataRepoWriteAllowlist.ts": 3
 }
