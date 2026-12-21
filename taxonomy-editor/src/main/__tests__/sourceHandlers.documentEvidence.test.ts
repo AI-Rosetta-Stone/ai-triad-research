@@ -34,6 +34,7 @@ vi.mock('../fileIO.js', () => ({
 import { registerSourceHandlers } from '../ipc/sourceHandlers.js';
 import { getDocumentEvidence, clearEvidenceCache } from '../../../../lib/claims/documentEvidence.js';
 import { createLocalEvidenceReader } from '../localEvidenceReader.js';
+import { guardedFs } from '../../../../lib/electron-shared/__tests__/tempRootGuard.js';
 
 function call(docId: unknown, opts?: { includeRejected?: boolean }): Promise<unknown> {
   const fn = h.handlers.get('get-document-evidence');
@@ -43,8 +44,9 @@ function call(docId: unknown, opts?: { includeRejected?: boolean }): Promise<unk
 
 function put(root: string, relPath: string, text: string): void {
   const file = path.join(root, ...relPath.split('/'));
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, text);
+  const tfs = guardedFs(root);
+  tfs.mkdirSync(path.dirname(file), { recursive: true });
+  tfs.writeFileSync(file, text);
 }
 
 /** A complete v2 run, except that canonical.txt is deliberately absent from the data root. */
@@ -83,7 +85,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   fs.rmSync(h.dataRoot, { recursive: true, force: true });
-  if (h.sourcesRoot) fs.rmSync(h.sourcesRoot, { recursive: true, force: true });
+  if (h.sourcesRoot) guardedFs(h.sourcesRoot).rmSync(h.sourcesRoot, { recursive: true, force: true });
   vi.restoreAllMocks();
 });
 
