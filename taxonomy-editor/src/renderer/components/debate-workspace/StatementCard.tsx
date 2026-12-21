@@ -34,6 +34,7 @@ import { StatementLabel, statementTitle } from './StatementLabel';
 import { debateRoleLabel } from '@lib/debate/debateRoleLabel';
 import { useGlossarySlicer, GlossaryText } from './glossary/glossarySlice';
 import { CampGlyph, povToCamp } from '../shared/CampGlyph';
+import { hasDropCap } from './dropCap';
 import { TheoryLink } from '../shared/TheoryLink';
 import './StatementCard.css';
 import './StatementHeaderNarrow.css';
@@ -678,7 +679,7 @@ function StatementBody({
               (the t/1694 root cause). CommentOverlay decorates this same container
               in-place with highlight spans; it degrades gracefully (full markdown
               stays intact) when a comment's selectedText can't be resolved. */}
-          <div className="debate-statement-content markdown-body prose" ref={contentRef}>
+          <div className={`debate-statement-content markdown-body prose${dropCapClass(entry)}`} ref={contentRef}>
             {renderedStatementBody}
           </div>
           {readMore}
@@ -688,6 +689,11 @@ function StatementBody({
       </div>
     </div>
   );
+}
+
+/** t/2710: the drop cap is for a debater's statement, not a moderator or system line. */
+function dropCapClass(entry: TranscriptEntry): string {
+  return povToCamp(entry.speaker) && hasDropCap(entry.content) ? ' has-dropcap' : '';
 }
 
 function StatementExploreSuggestion({ entry, debateGenerating, askQuestion }: {

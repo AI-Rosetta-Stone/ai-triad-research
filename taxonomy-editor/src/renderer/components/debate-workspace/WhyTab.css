@@ -7,53 +7,36 @@
 .why-dot-accelerationist { background: var(--color-acc); }
 .why-dot-safetyist { background: var(--color-saf); }
 .why-dot-skeptic { background: var(--color-skp); }
-.why-group { margin-top: var(--sp-3); }
-.why-group-title { margin: 0; font-size: var(--text-sm); font-weight: 600; }
-/* t/2599: the subheader is a disclosure button (Beliefs open, the rest closed). */
-.why-group-toggle { display: inline-flex; align-items: baseline; gap: var(--sp-1); min-height: 32px; padding: var(--sp-1) 0 var(--sp-2); border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.why-group-toggle:disabled { cursor: default; color: inherit; }
-.why-count { color: var(--text-secondary); font-weight: 400; }
-.why-nodes, .why-refs { list-style: none; margin: var(--sp-1) 0 0; padding: 0; }
+/* t/2708: one table per camp. Node id first (its prefix says what it is), the label second; a node is one tbody with its row and the row of its references. */
+.why-table { width: 100%; border-collapse: collapse; table-layout: fixed; margin-top: var(--sp-2); }
+.why-table th { padding: var(--sp-1) var(--sp-2) var(--sp-1) 0; font-size: var(--text-xs); font-weight: 600; text-align: left; color: var(--text-secondary); }
+.why-table td { padding: 0 var(--sp-2) 0 0; vertical-align: top; }
+.why-th-id, .why-node-idcell { width: 11rem; }
 .why-node { border-top: 1px solid var(--border-color); }
-.why-node-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); }
-.why-node-title { flex: 1 1 14rem; min-width: 0; min-height: 44px; padding: var(--sp-1) 0; text-align: left; }
-.why-more { margin-top: var(--sp-1); min-height: 44px; }
+.why-node-title { display: block; min-width: 0; max-width: 100%; min-height: 44px; padding: var(--sp-1) 0; text-align: left; }
+.why-nodes, .why-refs { list-style: none; margin: var(--sp-1) 0 0; padding: 0; }
 .why-node-toggle {
-  display: flex; flex: 0 1 auto; min-width: 0; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); min-height: 44px; padding: var(--sp-1) 0;
+  display: flex; min-width: 0; align-items: baseline; gap: var(--sp-2); min-height: 44px; padding: var(--sp-1) 0;
   border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
 }
 .why-caret { color: var(--text-secondary); }
-.why-node-id { font-family: var(--font-mono, monospace); font-size: var(--text-xs); color: var(--text-secondary); }
-.why-node-label { flex: 1 1 16rem; min-width: 0; font-size: var(--text-sm); line-height: 1.35; font-weight: 400; } /* t/2142: the toggle button is font: inherit, so the label took the body size */
-.why-node-count { margin-left: auto; font-size: var(--text-sm); color: var(--text-secondary); white-space: nowrap; }
-.why-tier { display: inline-block; padding: 1px 6px; border-radius: 999px; font-size: var(--text-2xs); font-weight: 600; white-space: nowrap; }
+.why-node-id { font-family: var(--font-mono, monospace); font-size: var(--text-xs); color: var(--text-secondary); overflow-wrap: anywhere; }
+.why-node-label { min-width: 0; font-size: var(--text-sm); line-height: 1.35; font-weight: 400; overflow-wrap: anywhere; } /* t/2142: the toggle button is font: inherit, so the label took the body size */
+.why-node-main { padding-bottom: var(--sp-1); }
+.why-node-count { display: inline-block; font-size: var(--text-sm); color: var(--text-secondary); white-space: nowrap; }
+.why-tier { display: inline-block; margin-right: var(--sp-2); padding: 1px 6px; border-radius: 999px; font-size: var(--text-2xs); font-weight: 600; white-space: nowrap; }
 .why-tier-contested { background: var(--error-bg); color: var(--error-text); border: 1px solid var(--error-border); }
-.why-refs[hidden] { display: none; }
+.why-refs-row[hidden] { display: none; }
 .why-refs { padding: 0 0 var(--sp-2) var(--sp-5, 24px); }
 .why-ref { display: flex; gap: var(--sp-3); align-items: baseline; padding: var(--sp-1) 0; font-size: var(--text-sm); }
 .why-ref-link { flex: 0 0 auto; min-width: 2.5em; text-align: left; }
 .why-ref-text { min-width: 0; }
 
-/* 390: a node row stacks (id and chip, then the label, then the count); the reasoning goes full width under its S link. */
+/* 390: the id column narrows and the label wraps; the reasoning goes full width under its S link. */
 @media (max-width: 480px) {
-  /* t/2599: the id, the Contested chip and the count share the first line; the title is the line below. */
-  .why-node-toggle { flex: 1 1 auto; min-height: 0; padding: var(--sp-2) 0 0; }
-  .why-node-count, .why-tier { padding-top: var(--sp-2); }
-  .why-group-toggle { min-height: 44px; } /* a tap target (Design p/14#728) */
-  .why-node-title { flex-basis: 100%; order: 2; min-height: 0; padding: 0 0 var(--sp-2); }
-  .why-node-count { margin-left: 0; }
+  .why-th-id, .why-node-idcell { width: 8.75rem; }
   .why-ref { flex-direction: column; gap: 0; }
   .why-ref-link { min-height: 44px; }
-}
-
-/* 640 and wider (Design p/14#471; t/2599: no Card column): the toggle, the title, the Contested chip and the count sit in columns so the chips line up down the page. A missing
-   one leaves its cell empty (grid-column is set per item). */
-@media (min-width: 640px) {
-  .why-node-line { display: grid; grid-template-columns: auto minmax(0, 1fr) 6.5rem 7.5rem; align-items: baseline; column-gap: var(--sp-2); }
-  .why-node-line > .why-node-toggle { grid-column: 1; }
-  .why-node-line > .why-node-title { grid-column: 2; }
-  .why-node-line > .why-tier { grid-column: 3; justify-self: end; }
-  .why-node-line > .why-node-count { grid-column: 4; margin-left: 0; text-align: right; }
 }
 
 /* t/2616: the same equal-width, wrapping camp tabs as Strongest arguments (the rules above scroll the strip and keep each tab on one line). */

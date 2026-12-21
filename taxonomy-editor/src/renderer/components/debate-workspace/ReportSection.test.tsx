@@ -63,7 +63,7 @@ describe('the row', () => {
     mount();
     const r = rows().find(x => x.getAttribute('data-syn-heading') === 'cruxes') as HTMLButtonElement;
     expect(r.querySelector('.rs-name')?.textContent).toBe('Cruxes');
-    expect(r.querySelector('.rs-count')?.textContent).toBe('1');
+    expect(r.querySelector('.rs-count')?.textContent).toBe('(1)'); // t/2704
     expect(r.querySelector('.rs-teaser')?.getAttribute('data-teaser')).toBe('crux alpha');
     expect(r.textContent).not.toContain('crux alpha');
   });
@@ -82,12 +82,12 @@ describe('Expand all / Collapse all (one button, sections only)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
     expect(new Set(Object.values(stateOf()))).toEqual(new Set(['false']));
   });
-  it('the disputes list has its own differently named button, so the page has one Expand all', () => {
+  it('the disputes list has no Open/Close all button of its own (t/2705), so the page has one Expand all', () => {
     mount();
     expect(screen.getAllByRole('button', { name: 'Expand all' })).toHaveLength(1);
     expect(screen.queryByRole('button', { name: /all disputes/ })).toBeNull(); // the disputes section starts closed, and its list is not shown
     fireEvent.click(rows().find(x => x.getAttribute('data-syn-heading') === 'disputes') as HTMLButtonElement);
-    expect(screen.getByRole('button', { name: 'Close all disputes' })).toBeTruthy(); // the one dispute is open when there are at most two
+    expect(screen.queryByRole('button', { name: /all disputes/ })).toBeNull();
   });
 });
 
