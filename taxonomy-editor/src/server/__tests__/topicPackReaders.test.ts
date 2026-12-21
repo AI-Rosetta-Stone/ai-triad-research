@@ -5,7 +5,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { createTopicContext } from '../../../../lib/topic/context.js';
 import { BUILTIN_AI_MANIFEST } from '../../../../lib/topic/builtinAi.js';
 import type { TopicManifest } from '../../../../lib/topic/schema.js';
-import { readTaxonomyFileFor, readEdgesFileWithVersionFor, type TopicReadScope } from '../storage/topicPackReaders.js';
+import { readTaxonomyFileFor, readEdgesFileWithVersionFor, readTaxonomyFileRawWithVersionFor, type TopicReadScope } from '../storage/topicPackReaders.js';
 
 const ctxOf = (id: string, root: string, taxonomyDir: string) =>
   createTopicContext({ ...(BUILTIN_AI_MANIFEST as TopicManifest), topic: { ...(BUILTIN_AI_MANIFEST as TopicManifest).topic, id, taxonomyDir } }, { packRoot: root });
@@ -78,5 +78,31 @@ describe('topic pack readers (t/2172 PR4)', () => {
     const bg = backendOf({ '/data/gamma/taxonomy/g/doubters.json': '{"who":"gamma"}', '/data/gamma/taxonomy/g/skeptic.json': '{"who":"wrong stem"}' });
     expect(await readTaxonomyFileFor({ backend: bg, ctx: renamed }, 'skeptic')).toEqual({ who: 'gamma' });
     expect(bg.reads).toEqual(['/data/gamma/taxonomy/g/doubters.json']);
+  });
+});
+
+describe('readTaxonomyFileRawWithVersionFor (t/2170 B2)', () => {
+  const files = { [`${rootA}/taxonomy/Origin/skeptic.json`]: '﻿{"who":"alpha"}', [`${rootB}/taxonomy/data/cross-cutting.json`]: '{"sit":"fallback"}' };
+
+  it('a camp key: the raw text with the BOM KEPT, the backend version, pinned to the base ref', async () => {
+    const be = backendOf(files);
+    expect(await readTaxonomyFileRawWithVersionFor({ backend: be, ctx: a }, 'skeptic')).toEqual({ content: '﻿{"who":"alpha"}', version: `v:${rootA}/taxonomy/Origin/skeptic.json` });
+    expect(be.readFileWithVersion).toHaveBeenCalledWith(`${rootA}/taxonomy/Origin/skeptic.json`, { ref: expect.any(String) });
+  });
+
+  it('situations takes the fallback path when only that exists; neither is the 404 naming the manifest path', async () => {
+    expect(await readTaxonomyFileRawWithVersionFor({ backend: backendOf(files), ctx: b }, 'situations')).toEqual({ content: '{"sit":"fallback"}', version: `v:${rootB}/taxonomy/data/cross-cutting.json` });
+    await expect(readTaxonomyFileRawWithVersionFor({ backend: backendOf({}), ctx: b }, 'situations')).rejects.toMatchObject({ code: 'TAXONOMY_FILE_NOT_FOUND', httpStatus: 404, problem: expect.stringContaining('situations.json') });
+  });
+
+  it('an unknown camp is camp_unknown; an absent camp file is the 404', async () => {
+    await expect(readTaxonomyFileRawWithVersionFor({ backend: backendOf(files), ctx: a }, 'not-a-camp')).rejects.toMatchObject({ code: 'camp_unknown' });
+    await expect(readTaxonomyFileRawWithVersionFor({ backend: backendOf(files), ctx: a }, 'safetyist')).rejects.toMatchObject({ code: 'TAXONOMY_FILE_NOT_FOUND', httpStatus: 404 });
+  });
+
+  it('a backend that cannot version returns an empty version; absent there is the 404 too', async () => {
+    const bare = { readFile: vi.fn(async (p: string) => (p in files ? files[p] as string : null)) };
+    expect(await readTaxonomyFileRawWithVersionFor({ backend: bare, ctx: a }, 'skeptic')).toEqual({ content: '﻿{"who":"alpha"}', version: '' });
+    await expect(readTaxonomyFileRawWithVersionFor({ backend: bare, ctx: a }, 'safetyist')).rejects.toMatchObject({ code: 'TAXONOMY_FILE_NOT_FOUND' });
   });
 });
