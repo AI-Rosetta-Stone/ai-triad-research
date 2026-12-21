@@ -29,13 +29,17 @@ let cached: { file: string; mtimeMs: number; body: Buffer } | null = null;
 /** The client's index.html, held in memory and re-read only when the file changes (a refused address must not cost a disk read each time). Null when it cannot be read. */
 function clientDocument(staticDir: string): Buffer | null {
   const file = path.join(staticDir, 'index.html');
+  let fd: number | undefined;
   try {
-    const mtimeMs = fs.statSync(file).mtimeMs;
-    if (cached === null || cached.file !== file || cached.mtimeMs !== mtimeMs) cached = { file, mtimeMs, body: fs.readFileSync(file) };
+    fd = fs.openSync(file, 'r'); // one descriptor for the stat and the read, so the file cannot change between them (CodeQL js/file-system-race)
+    const mtimeMs = fs.fstatSync(fd).mtimeMs;
+    if (cached === null || cached.file !== file || cached.mtimeMs !== mtimeMs) cached = { file, mtimeMs, body: fs.readFileSync(fd) };
     return cached.body;
   } catch (err) {
     log.server.warn({ component: 'topic-refusal', err: String(err) }, 'the client document could not be read; a refused topic address answers the fixed JSON instead (t/2715)'); // no client build here (a test, an API-only run)
     return null;
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
   }
 }
 
