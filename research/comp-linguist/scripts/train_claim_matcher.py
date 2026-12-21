@@ -41,6 +41,7 @@ ARTIFACTS_DIR = REPO_ROOT.parent / "ai-triad-data" / "research-artifacts" / "com
 
 sys.path.insert(0, str(SCRIPT_DIR))
 from _model_release import LOCAL_MODEL_ROOT, report_release_steps  # noqa: E402
+from corpus_paths import resolve_corpus_path  # noqa: E402
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 from embed_model_pins import load_sentence_transformer  # noqa: E402  (t/152)
 
@@ -244,7 +245,7 @@ def train(model: SentenceTransformer, examples: list[InputExample],
 
 def main():
     parser = argparse.ArgumentParser(description="Train claim matcher via contrastive fine-tuning")
-    parser.add_argument("--corpus", default=str(ARTIFACTS_DIR / "training_corpus.json"),
+    parser.add_argument("--corpus", default=str(resolve_corpus_path("training_corpus.json")),
                         help="Path to training corpus JSON")
     parser.add_argument("--output-dir", default=str(LOCAL_MODEL_ROOT / "claim_matcher"),
                         help="Output directory for the fine-tuned model. The default is gitignored; weights are "
