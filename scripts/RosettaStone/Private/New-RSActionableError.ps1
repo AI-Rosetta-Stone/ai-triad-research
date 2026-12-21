@@ -17,8 +17,8 @@ function New-RSActionableError {
         [Parameter(Mandatory)][string]$Location,
         [Parameter(Mandatory)][string[]]$NextSteps
     )
-    $StepList = @(for ($i = 0; $i -lt $NextSteps.Count; $i++) { "   $($i + 1). $($NextSteps[$i])" }) -join "`n"
-    $Message = "`n  Goal:     $Goal`n  Error:    $Problem`n  Location: $Location`n  Resolve:`n$StepList"
+    $StepList = @(for ($i = 0; $i -lt $NextSteps.Count; $i++) { "   $($i + 1). $($NextSteps[$i])" }) -join "`r`n"
+    $Message = "`r`n  Goal:     $Goal`r`n  Error:    $Problem`r`n  Location: $Location`r`n  Resolve:`r`n$StepList"
     $Target = [ordered]@{ ErrorType = $null; Goal = $Goal; Problem = $Problem; Location = $Location; NextSteps = @($NextSteps) }
     [System.Management.Automation.ErrorRecord]::new([System.Exception]::new($Message), 'ActionableError',
         [System.Management.Automation.ErrorCategory]::NotSpecified, $Target)
