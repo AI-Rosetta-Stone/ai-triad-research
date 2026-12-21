@@ -130,6 +130,17 @@ describe('catching up after an idle close (t/2661)', () => {
     expect(l.updated).not.toHaveBeenCalled();                  // nor the toast event
   });
 
+  it('the catch-up reload is called with no argument, as the socket delivers reload-taxonomy (its data is undefined)', async () => {
+    const g = makeGate(); const bus = makeBus(g); const l = listen(bus); await flush();
+    FakeSocket.instances[0].open();
+    g.set(false); await vi.advanceTimersByTimeAsync(SOCKET_IDLE_GRACE_MS + 1);
+    g.set(true); await flush();
+    FakeSocket.instances[1].open();
+    expect(l.reload).toHaveBeenCalledTimes(1);
+    expect(l.reload.mock.calls[0]).toEqual([undefined]);
+    expect(l.reload.mock.calls[0]).toHaveLength(1);
+  });
+
   it('a first-ever open and an ordinary reconnect after a drop deliver no catch-up', async () => {
     const g = makeGate(); const bus = makeBus(g); const l = listen(bus); await flush();
     FakeSocket.instances[0].open();
