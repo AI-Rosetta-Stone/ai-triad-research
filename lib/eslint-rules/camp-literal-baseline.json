@@ -266,6 +266,5 @@
   "taxonomy-editor/src/server/ai/aiBackends.embeddings.ts": 1,
   "taxonomy-editor/src/server/llmsTxt.ts": 1,
   "taxonomy-editor/src/server/loginPage.ts": 9,
-  "taxonomy-editor/src/server/storage/dataRepoWriteAllowlist.ts": 3,
-  "taxonomy-editor/src/server/storage/fileIO.ts": 3
+  "taxonomy-editor/src/server/storage/dataRepoWriteAllowlist.ts": 3
 }
