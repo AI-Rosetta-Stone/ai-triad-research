@@ -21,14 +21,17 @@ const baselineSpy = vi.hoisted(() => vi.fn());
 vi.mock('./staleBranchHint', async (orig) => ({ ...(await orig<typeof import('./staleBranchHint')>()), markFilesAsBaseline: (files: never) => { baselineSpy(files); } }));
 
 import { BUILTIN_AI_MANIFEST, createTopicContext, type TopicContext, type TopicManifest } from '@lib/topic/browser';
-import { bindDocumentTopic, resetDocumentTopicForTests } from '../../../topic/documentTopic';
+import { bindDocumentTopic, documentTopic, resetDocumentTopicForTests } from '../../../topic/documentTopic';
 const { createTaxonomyDataSlice } = await import('./taxonomyDataSlice');
+const { resolveNode } = await import('../superseded');
+const { campFile, campPatch } = await import('../campFiles');
 
 type S = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-function makeSlice(): S {
+function makeSlice(campKeys: readonly string[] = []): S {
   const s: S = {};
   const set = (u: unknown) => { Object.assign(s, typeof u === 'function' ? (u as (x: S) => S)(s) : u); };
   Object.assign(s, createTaxonomyDataSlice(set as never, (() => s) as never, {} as never) as unknown as S);
+  if (campKeys.length > 0) s.setCampKeys(campKeys);
   return s;
 }
 const file = (pov: string, id: string) => ({ pov, nodes: [{ id, category: 'Beliefs', label: id, description: 'd', parent_id: null, children: [], situation_refs: [] }] });
@@ -59,19 +62,21 @@ afterEach(() => resetDocumentTopicForTests());
 describe('loadAll reads its camps from the document topic (t/1970 S2a)', () => {
   it('a context with two camps in another order: the first camp loads alone, the progress labels and the bridge calls follow the context', async () => {
     bindDocumentTopic(contextOf(['safetyist', 'accelerationist']));
-    const slice = makeSlice();
+    const slice = makeSlice(documentTopic().campKeys);
     await slice.loadAll(true);
     expect(h.api.loadTaxonomyFileForEdit.mock.calls.map(c => c[0])).toEqual(['safetyist', 'accelerationist', 'situations']);
     expect(slice.loadingProgress.total).toBe(4); // two camps + situations + registry
     expect(slice.loadingProgress.completed).toEqual(['Safetyist', 'Accelerationist', 'Situations', 'Policy Registry']);
     expect(slice.safetyist.nodes[0].id).toBe('saf-beliefs-001');
     expect(slice.accelerationist.nodes[0].id).toBe('acc-beliefs-001');
-    expect(slice.skeptic).toBeNull(); // not a camp of this topic: never loaded
+    let unknown: unknown;
+    try { campFile(slice, 'skeptic'); } catch (err) { unknown = err; }
+    expect(unknown).toMatchObject({ code: 'taxonomy_store_no_camp_field' }); // not a camp of this topic
   });
 
   it('the guard "already loaded" looks at the topic\'s FIRST camp, not at a fixed one', async () => {
     bindDocumentTopic(contextOf(['safetyist', 'accelerationist']));
-    const slice = makeSlice();
+    const slice = makeSlice(documentTopic().campKeys);
     slice.accelerationist = file('accelerationist', 'acc-beliefs-001'); // loaded, but it is not this topic's first camp
     await slice.loadAll(false);
     expect(h.api.loadTaxonomyFileForEdit).toHaveBeenCalled();
@@ -83,40 +88,51 @@ describe('loadAll reads its camps from the document topic (t/1970 S2a)', () => {
 
   it('the built-in topic keeps the old order exactly: accelerationist alone, then safetyist, skeptic, situations', async () => {
     bindDocumentTopic(contextOf(['accelerationist', 'safetyist', 'skeptic']));
-    const slice = makeSlice();
+    const slice = makeSlice(documentTopic().campKeys);
     await slice.loadAll(true);
     expect(h.api.loadTaxonomyFileForEdit.mock.calls.map(c => c[0])).toEqual(['accelerationist', 'safetyist', 'skeptic', 'situations']);
     expect(slice.loadingProgress.completed).toEqual(['Accelerationist', 'Safetyist', 'Skeptic', 'Situations', 'Policy Registry']);
   });
 
-  it('a camp key the store has no field for throws an ActionableError and never loads or returns an empty file', async () => {
+  it('a camp with another key loads its own file, and an unknown key still throws', async () => {
     const manifest = JSON.parse(JSON.stringify(BUILTIN_AI_MANIFEST)) as TopicManifest;
     manifest.topic = { ...manifest.topic, id: 'strange-topic' };
     manifest.camps = [{ ...manifest.camps[0], key: 'mystery', prefix: 'mys', taxonomyFile: 'mystery.json' }];
     bindDocumentTopic(createTopicContext(manifest, { packRoot: '<test>' }));
-    const slice = makeSlice();
-    await expect(slice.loadAll(true)).rejects.toMatchObject({ code: 'taxonomy_store_no_camp_field' });
-    expect(h.api.loadTaxonomyFileForEdit).not.toHaveBeenCalled();
+    const slice = makeSlice(documentTopic().campKeys);
+    await slice.loadAll(true);
+    expect(slice.mystery.nodes[0].id).toBe('mys-beliefs-001');
+    expect(slice.getAllNodeIds()).toContain('mys-beliefs-001');
+    expect(resolveNode(slice, 'mys-beliefs-001')?.id).toBe('mys-beliefs-001');
+    expect(slice.lookupPinnedData('mys-beliefs-001')).toMatchObject({ type: 'pov', pov: 'mystery' });
+    let unknownFile: unknown;
+    try { campFile(slice, 'not-a-camp'); } catch (err) { unknownFile = err; }
+    expect(unknownFile).toMatchObject({ code: 'taxonomy_store_no_camp_field' });
+    let unknownPatch: unknown;
+    try { campPatch('not-a-camp', file('not-a-camp', 'x')); } catch (err) { unknownPatch = err; }
+    expect(unknownPatch).toMatchObject({ code: 'taxonomy_store_no_camp_field' });
   });
 
   it('the bridge gets the camp KEY, not the file stem, even when they differ', async () => {
     bindDocumentTopic(contextOf(['safetyist', 'accelerationist']));
     expect(createTopicContextStems()).toEqual(['safetyist-file', 'accelerationist-file']); // the fixture really has different stems
-    await makeSlice().loadAll(true);
+    await makeSlice(documentTopic().campKeys).loadAll(true);
     expect(h.api.loadTaxonomyFileForEdit.mock.calls.map(c => c[0])).not.toContain('safetyist-file');
   });
 
-  it('a LATER camp without a store field throws BEFORE any bridge call: nothing is loaded and the state is untouched', async () => {
+  it('a LATER camp with another key loads too: every earlier file is kept', async () => {
     const manifest = JSON.parse(JSON.stringify(BUILTIN_AI_MANIFEST)) as TopicManifest;
     manifest.topic = { ...manifest.topic, id: 'late-strange-topic' };
     manifest.camps = [manifest.camps[0], { ...manifest.camps[1], key: 'mystery', prefix: 'mys', taxonomyFile: 'mystery.json' }];
     bindDocumentTopic(createTopicContext(manifest, { packRoot: '<test>' }));
-    const slice = makeSlice();
-    await expect(slice.loadAll(true)).rejects.toMatchObject({ code: 'taxonomy_store_no_camp_field' });
-    expect(h.api.loadTaxonomyFileForEdit).not.toHaveBeenCalled();
-    expect(slice.accelerationist).toBeNull(); // the first camp, which DOES have a field, was not loaded either
-    await expect(slice.reloadKeepingEdits()).rejects.toMatchObject({ code: 'taxonomy_store_no_camp_field' });
-    expect(h.api.loadTaxonomyFilesForEdit).not.toHaveBeenCalled();
+    const slice = makeSlice(documentTopic().campKeys);
+    await slice.loadAll(true);
+    expect(slice.accelerationist.nodes[0].id).toBe('acc-beliefs-001');
+    expect(slice.mystery.nodes[0].id).toBe('mys-beliefs-001');
+    expect(slice.campKeys).toEqual(['accelerationist', 'mystery']);
+    expect(slice.getAllNodeIds()).toEqual(expect.arrayContaining(['acc-beliefs-001', 'mys-beliefs-001']));
+    expect(resolveNode(slice, 'mys-beliefs-001')?.id).toBe('mys-beliefs-001');
+    expect(slice.lookupPinnedData('mys-beliefs-001')).toMatchObject({ type: 'pov', pov: 'mystery' });
   });
 
   it('unbound, the action refuses: it never falls back to the built-in topic', async () => {
@@ -129,7 +145,7 @@ describe('loadAll reads its camps from the document topic (t/1970 S2a)', () => {
 describe('reloadKeepingEdits reads its camps from the document topic (t/1970 S2a)', () => {
   it('a context with two camps in another order: the reload asks the bridge for those files in that order, then situations', async () => {
     bindDocumentTopic(contextOf(['safetyist', 'accelerationist']));
-    const slice = makeSlice();
+    const slice = makeSlice(documentTopic().campKeys);
     slice.accelerationist = file('accelerationist', 'acc-beliefs-001');
     slice.safetyist = file('safetyist', 'saf-beliefs-001');
     slice.situations = { nodes: [] };
@@ -147,14 +163,14 @@ describe('loadAll details after the staged load (t/1970 S2a, Quality p/57#1054 g
     const legacy = (n: string) => (n === 'situations' ? { nodes: [] } : { pov: n, nodes: [(({ situation_refs: _drop, ...node }) => ({ ...node, cross_cutting_refs: ['sit-001'] }))(file(n, `${n.slice(0, 3)}-beliefs-001`).nodes[0])] });
     h.api.loadTaxonomyFileForEdit.mockImplementation(async (n: string) => legacy(n));
     h.api.loadTaxonomyFilesForEdit.mockImplementation(async (names: string[]) => names.map(legacy));
-    const slice = makeSlice();
+    const slice = makeSlice(documentTopic().campKeys);
     await slice.loadAll(true);
     expect(slice.accelerationist.nodes[0].situation_refs).toEqual(['sit-001']);
   });
 
   it('the baselines are taken: the first file at the first load, then the rest files AND situations', async () => {
     bindDocumentTopic(contextOf(['safetyist', 'accelerationist']));
-    const slice = makeSlice();
+    const slice = makeSlice(documentTopic().campKeys);
     baselineSpy.mockClear();
     await slice.loadAll(true);
     const calls = baselineSpy.mock.calls.map(c => c[0] as Array<{ pov?: string; nodes?: unknown[] } | null>);
@@ -167,7 +183,7 @@ describe('loadAll details after the staged load (t/1970 S2a, Quality p/57#1054 g
     bindDocumentTopic(contextOf(['safetyist', 'accelerationist']));
     h.api.loadTaxonomyFileForEdit.mockImplementation(async (name: string) => (name === 'situations' ? { nodes: [policyNode('sit-001', 'pol-only-here')] } : file(name, `${name.slice(0, 3)}-beliefs-001`)));
     h.api.loadTaxonomyFilesForEdit.mockImplementation(async (names: string[]) => names.map(n => (n === 'situations' ? { nodes: [policyNode('sit-001', 'pol-only-here')] } : file(n, `${n.slice(0, 3)}-beliefs-001`))));
-    const slice = makeSlice();
+    const slice = makeSlice(documentTopic().campKeys);
     await slice.loadAll(true);
     expect(Object.keys(slice.policyIdsBaseline)).toContain('sit-001');
   });

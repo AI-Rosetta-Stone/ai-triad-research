@@ -22,6 +22,7 @@ vi.mock('../../../data/lineageLookup', () => ({ loadLineageInfoData: h.lineageIn
 
 const { createTaxonomyDataSlice } = await import('./taxonomyDataSlice');
 const { mapErrorToUserMessage } = await import('../../../utils/errorMessages');
+const { campFile } = await import('../campFiles');
 
 type S = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 function makeSlice(initial: S = {}): S {
@@ -121,7 +122,7 @@ describe('taxonomyDataSlice.loadAll (t/1035)', () => {
     expect(s.dirty.size).toBe(0);
     expect(s.embeddingCache.size).toBe(0);
     expect(s.embeddingDirty).toBe(true);
-    expect(s.safetyist).toBeNull();
+    expect(campFile(s, 'safetyist')).toBeNull();
     releaseSaf(povFile('safetyist', ['saf-beliefs-001']));
     await p;
     expect(s.backgroundLoading).toBe(false);

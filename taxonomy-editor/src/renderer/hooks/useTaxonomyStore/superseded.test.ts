@@ -20,7 +20,7 @@ const A2 = node('acc-beliefs-002', { superseded_by: 'acc-beliefs-001' }); // a t
 const A3 = node('acc-beliefs-003');
 
 const stateWith = (nodes: PovNode[]) => {
-  const base = { supersededNodes: m.EMPTY_HELD, accelerationist: null, safetyist: null, skeptic: null };
+  const base = { campKeys: ['accelerationist', 'safetyist', 'skeptic'], supersededNodes: m.EMPTY_HELD, accelerationist: null, safetyist: null, skeptic: null };
   return { ...base, ...m.splitForState(base, { accelerationist: file(nodes) }) } as Parameters<typeof m.allNodesById>[0];
 };
 

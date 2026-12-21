@@ -37,7 +37,7 @@ import { CampText } from '../../debate-workspace/campText';
 import { SteelmansPanel } from '../../shared/Steelman';
 import { POV_KEYS } from '@lib/debate/types';
 import { POV_META } from '@lib/electron-shared/povMeta';
-import { campFile } from '../../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
+import { campFile, campKeysOf } from '../../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 
 declare const __COMPONENT_VERSIONS__: Record<string, string>;
 
@@ -620,7 +620,7 @@ function buildTaxonomySection(taxState: FrTaxState): FrSection {
   return {
     title: 'Taxonomy',
     rows: [
-      ...POV_KEYS.map((k): [string, number] => [`${POV_META[k].label} nodes`, frNodeCount(campFile(taxState, k))]),
+      ...campKeysOf(taxState).map((k): [string, number] => [`${POV_META[k as keyof typeof POV_META]?.label ?? k} nodes`, frNodeCount(campFile(taxState, k))]),
       ['Situations nodes', frNodeCount(taxState.situations)],
       ['Edges', taxState.edgesFile?.edges?.length ?? 0],
       ['Dirty files', taxState.dirty?.size ?? 0],

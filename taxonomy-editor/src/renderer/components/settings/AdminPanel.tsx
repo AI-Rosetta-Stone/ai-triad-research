@@ -13,7 +13,8 @@ import { AdminErrorsTab } from './AdminErrorsTab';
 import { UsageBrowserTab } from './UsageBrowserTab';
 import { TOAST_DURATION_SUCCESS, TOAST_DURATION_INFO } from '../../constants';
 import './AdminPanel.css';
-import { campFile } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
+import { campFile, campKeysOf } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
+import type { Pov } from '../../types/taxonomy';
 
 type AdminTab = 'submissions' | 'enrichment' | 'errors' | 'usages';
 
@@ -67,10 +68,8 @@ function SubmissionRow({ sub, onApprove, onReject }: {
   );
 }
 
-const POV_KEYS = ['accelerationist', 'safetyist', 'skeptic'] as const;
-
 function EnrichmentRepairSection() {
-  const taxState = useTaxonomyStore(useShallow(s => Object.fromEntries(POV_KEYS.map(k => [k, campFile(s, k)])) as Record<typeof POV_KEYS[number], ReturnType<typeof campFile>>));
+  const campNodeFiles = useTaxonomyStore(useShallow(s => campKeysOf(s).map(k => [k, campFile(s, k)] as const)));
   const { retryEnrichment, enrichmentStatus } = useDebateStore(
     useShallow(s => ({ retryEnrichment: s.retryEnrichment, enrichmentStatus: s.enrichmentStatus })),
   );
@@ -80,9 +79,9 @@ function EnrichmentRepairSection() {
   // t/4365: allPovNodes (selectable + superseded) so a superseded node with
   // _phrase_regen_pending still surfaces here. taxState holds only the live
   // store fields, not supersededNodes, so read the full set via getState().
-  const pendingNodes: { id: string; label: string; pov: typeof POV_KEYS[number] }[] = [];
-  for (const pov of POV_KEYS) {
-    if (!taxState[pov]) continue;
+  const pendingNodes: { id: string; label: string; pov: string }[] = [];
+  for (const [pov, file] of campNodeFiles) {
+    if (!file) continue;
     for (const node of allPovNodes(useTaxonomyStore.getState(), pov)) {
       if (node.graph_attributes?._phrase_regen_pending) {
         pendingNodes.push({ id: node.id, label: node.label, pov });
@@ -96,15 +95,15 @@ function EnrichmentRepairSection() {
     let ok = 0;
     let fail = 0;
     const currentTaxState = useTaxonomyStore.getState();
-    const pending: { id: string; pov: typeof POV_KEYS[number] }[] = [];
-    for (const pov of POV_KEYS) {
+    const pending: { id: string; pov: string }[] = [];
+    for (const pov of campKeysOf(currentTaxState)) {
       for (const node of allPovNodes(currentTaxState, pov)) {
         if (node.graph_attributes?._phrase_regen_pending) pending.push({ id: node.id, pov });
       }
     }
     for (const { id, pov } of pending) {
       try {
-        await retryEnrichment(id, pov);
+        await retryEnrichment(id, pov as Pov);
         ok++;
       } catch (err) {
         getGlobalRecorder()?.record({ type: 'system.error', component: 'admin-enrichment-repair', level: 'warn', message: `Batch enrichment repair failed for ${id}`, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
@@ -139,7 +138,7 @@ function EnrichmentRepairSection() {
                   <button
                     className="btn btn-sm admin-panel-retry-btn"
                     disabled={repairing || st?.status === 'pending'}
-                    onClick={() => void retryEnrichment(n.id, n.pov)}
+                    onClick={() => void retryEnrichment(n.id, n.pov as Pov)}
                   >Retry</button>
                 </div>
               );

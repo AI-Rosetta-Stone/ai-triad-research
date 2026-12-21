@@ -17,8 +17,7 @@
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { baselineNodeFor, isBaselineNode, markFilesAsBaseline } from './staleBranchHint';
 import { api } from '@bridge';
-import type { PovKey } from '@lib/debate/types';
-import { campPatch, requireCampFields } from '../campFiles'; // t/1970 S2a
+import { campPatch, campKeysOf, requireCampFields } from '../campFiles'; // t/1970 S2a
 import { documentTopic } from '../../../topic/documentTopic'; // t/1970 S2a: the camps to reload, read at call time
 import { mapErrorToUserMessage } from '../../../utils/errorMessages';
 import { coerceSituationDivergence } from '../../../bridge/coerceSituationDivergence';
@@ -140,13 +139,14 @@ export function mergeFiles<F extends { nodes: { id: string }[] }>(
 
 /** The slice of store state this action reads and writes. */
 export interface ReloadState {
+  readonly campKeys: readonly string[];
   situations: SituationsFile | null;
   supersededNodes: HeldByPov;
 }
 
 /** The files a reload reads, in order: the document topic's camps (by camp key), then situations. Read at call time (t/1970 S2a). */
-function reloadFiles(): { camps: readonly { key: string }[]; files: string[] } {
-  const camps = requireCampFields(documentTopic()); // before the bridge call: a camp without a store field throws before anything is read
+function reloadFiles(state: ReloadState): { camps: readonly { key: string }[]; files: string[] } {
+  const camps = requireCampFields(state, documentTopic()); // before the bridge call: a camp outside the initialized store throws before anything is read
   return { camps, files: [...camps.map(c => c.key), 'situations'] }; // the bridge's argument is the camp KEY: the desktop resolves it through its key-to-file map (main/fileIO.ts readTaxonomyFileFor); the server today reads <taxonomy dir>/<pov>.json, i.e. treats it as the file stem (server/storage/fileIO.ts resolveTaxonomyFilePath), so the two agree only while key equals stem (ServerStorage's side: t/2172#10).
 }
 
@@ -158,7 +158,7 @@ function reloadFiles(): { camps: readonly { key: string }[]; files: string[] } {
 export async function runReloadKeepingEdits<S extends ReloadState>(
   get: () => S, set: (patch: Partial<S>) => void,
 ): Promise<ReloadReport> {
-  const { camps, files: FILES } = reloadFiles();
+  const { camps, files: FILES } = reloadFiles(get());
   let raw: unknown[];
   try {
     raw = await api.loadTaxonomyFilesForEdit(FILES);
@@ -183,7 +183,7 @@ export async function runReloadKeepingEdits<S extends ReloadState>(
   const state = get();
   const { merged, report } = mergeFiles([
     // POV files merge over the full set (superseded included, t/4355), then split again below.
-    ...freshCamps.map(c => ({ key: c.key, local: allPovNodes(state, c.key as PovKey), fresh: c.file as { nodes: { id: string }[] } })),
+    ...freshCamps.map(c => ({ key: c.key, local: allPovNodes(state, c.key), fresh: c.file as { nodes: { id: string }[] } })),
     { key: 'situations', local: state.situations?.nodes ?? [], fresh: fresh.situations as unknown as { nodes: { id: string }[] } },
   ]);
   const povNodes = freshCamps.flatMap(c => c.file.nodes);

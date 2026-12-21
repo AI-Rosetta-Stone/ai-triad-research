@@ -10,6 +10,7 @@ import '@fontsource-variable/jetbrains-mono';
 import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
 import { TopicProvider } from './topic/TopicProvider';
 import { bindDocumentTopic } from './topic/documentTopic';
+import { useTaxonomyStore } from './hooks/useTaxonomyStore';
 import { App } from './App';
 import { PublicPovView } from './components/PublicPovView';
 import { PublicOpEdView } from './components/PublicOpEdView';
@@ -48,6 +49,7 @@ const publicView = kind ? PUBLIC_VIEWS[kind] : null;
 // t/1970 S2a (TL p/471#284): this document serves ONE topic for its whole life, so it is bound here, once, before the first render and so before any store
 // action runs. Store actions and other non-React code read it with documentTopic(); components keep useTopic(). The provider below gets the SAME object.
 bindDocumentTopic(BUILTIN_AI_CONTEXT);
+useTaxonomyStore.getState().setCampKeys(BUILTIN_AI_CONTEXT.campKeys);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

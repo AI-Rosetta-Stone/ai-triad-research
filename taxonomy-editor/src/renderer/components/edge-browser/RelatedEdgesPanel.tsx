@@ -4,7 +4,7 @@
 import { useMemo, useState, useCallback, useEffect, useRef } from 'react';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { allNodesById, isSuperseded, povOfNode } from '../../hooks/useTaxonomyStore/superseded';
-import type { Edge, EdgeType, EdgeStatus } from '../../types/taxonomy';
+import type { Edge, EdgeType, EdgeStatus, TabId } from '../../types/taxonomy';
 import { POV_META, povKeyFromNodeId, type PovMetaKey } from '@lib/electron-shared/povMeta';
 import { TheoryLink } from '../shared/TheoryLink';
 import { useEdgeWording } from '../shared/edgeWording';
@@ -62,7 +62,7 @@ function EdgeRow({
     e.stopPropagation();
     if (!supersededByTarget) return;
     const pov = povOfNode(state, supersededByTarget);
-    if (pov) state.navigateToNode(pov, supersededByTarget);
+    if (pov) state.navigateToNode(pov as TabId, supersededByTarget);
   };
 
   return (

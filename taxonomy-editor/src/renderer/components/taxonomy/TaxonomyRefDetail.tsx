@@ -6,7 +6,7 @@ import { POV_KEYS } from '@lib/debate/types';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { useShallow } from 'zustand/react/shallow';
 import { useTopic } from '../../topic/TopicProvider';
-import { campFiles, type CampFileState } from '../../hooks/useTaxonomyStore/campFiles';
+import { campFiles, campKeysOf, type CampFileState } from '../../hooks/useTaxonomyStore/campFiles';
 import { useDescriptionMode, resolveDescription } from '../shared/DescriptionToggle';
 import { usePreferencesStore } from '../../store/preferencesStore';
 import { wordingSimilarity, WORDING_TITLE } from '../shared/wordingSimilarity';
@@ -683,7 +683,7 @@ function RelatedTab({ node, nodeId, edges }: { node: TaxRefNode; nodeId: string;
   const [selectedEdgeKey, setSelectedEdgeKey] = useState<string | null>(null);
 
   const topic = useTopic();
-  const campNodeFiles = useTaxonomyStore(useShallow(s => campFiles(s as unknown as CampFileState, topic).map(c => c.file))); // each camp's loaded file, in the topic's order
+  const campNodeFiles = useTaxonomyStore(useShallow(s => campFiles(s, topic).map(c => c.file))); // each camp's loaded file, in the topic's order
   const nodeLabels = useMemo(() => {
     const map = new Map<string, string>();
     for (const pov of campNodeFiles) {

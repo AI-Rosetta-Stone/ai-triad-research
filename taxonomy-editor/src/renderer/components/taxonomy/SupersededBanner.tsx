@@ -7,7 +7,7 @@
 
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { allNodesById, povOfNode } from '../../hooks/useTaxonomyStore/superseded';
-import type { PovNode } from '../../types/taxonomy';
+import type { PovNode, TabId } from '../../types/taxonomy';
 import './SupersededBanner.css';
 
 export function SupersededBanner({ node }: { node: PovNode }) {
@@ -21,7 +21,7 @@ export function SupersededBanner({ node }: { node: PovNode }) {
 
   const openTarget = () => {
     if (!targetPov) return;
-    setActiveTab(targetPov);
+    setActiveTab(targetPov as TabId);
     setSelectedNodeId(targetId);
   };
 

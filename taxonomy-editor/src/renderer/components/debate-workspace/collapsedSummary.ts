@@ -8,6 +8,7 @@
 import type { TaxonomyRef } from '@lib/debate/types';
 import type { StatementHowModel } from './statementHow';
 import { lengthTier, modeOfTier, shownTier, type DisplayMode } from './utils';
+import { campFile, type CampFileState } from '../../hooks/useTaxonomyStore/campFiles';
 
 export interface WhyLineParts {
   kind: 'why';
@@ -56,8 +57,9 @@ export function howLine(model: StatementHowModel | null, loading: boolean): HowL
 }
 
 /** Whether the taxonomy the Why line's labels come from has loaded: one file per camp of the TOPIC (not a fixed list of camps), plus the situations. TL review p/11#527. */
-export function taxonomyLoadedFor(state: Readonly<Record<string, unknown>>, campKeys: readonly string[]): boolean {
-  return campKeys.every(key => state[key] != null) && state.situations != null;
+export function taxonomyLoadedFor(state: CampFileState & { situations?: unknown }, campKeys: readonly string[]): boolean {
+  const campState = { ...state, campKeys };
+  return campKeys.every(key => campFile(campState, key) != null) && state.situations != null;
 }
 
 const MODE_NAME: Record<DisplayMode, string> = { text: 'Statement', why: 'Why', analysis: 'How' };

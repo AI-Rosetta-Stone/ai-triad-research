@@ -11,6 +11,8 @@ import type { ArgumentNetworkNode } from '@lib/debate/types';
 import { computeNodeEngagement, type EngagementTranscriptEntry } from '@lib/debate/reflectionScope';
 import { POV_PREFIXES } from '@lib/debate/nodeIdUtils';
 import { getTaxonomyContext } from '../shared/taxonomyContext';
+import { useTaxonomyStore } from '../../useTaxonomyStore';
+import { campFile, campKeysOf, type CampFileState } from '../../useTaxonomyStore/campFiles';
 
 type PoverId = Exclude<SpeakerId, 'user'>;
 
@@ -89,7 +91,7 @@ export function unreferencedNodeLines(transcript: TranscriptEntry[]): string[] {
 
   // Gather all taxonomy node IDs from all POVs
   const allNodeIds: string[] = [];
-  for (const pov of POV_KEYS) {
+  for (const pov of campKeysOf(useTaxonomyStore.getState())) {
     const ctx = getTaxonomyContext(pov);
     for (const n of ctx.povNodes) allNodeIds.push(`[${n.id}] ${n.label}`);
   }
@@ -105,7 +107,7 @@ export function unreferencedNodeLines(transcript: TranscriptEntry[]): string[] {
 /** Missing-arguments pass: one "[id] label (category) — pov" line per taxonomy node, in POV order. */
 export function taxonomySummaryLines(): string[] {
   const summaryLines: string[] = [];
-  for (const pov of POV_KEYS) {
+  for (const pov of campKeysOf(useTaxonomyStore.getState())) {
     const ctx = getTaxonomyContext(pov);
     for (const n of ctx.povNodes) {
       summaryLines.push(`[${n.id}] ${n.label} (${n.category ?? 'unknown'}) — ${pov}`);
@@ -136,7 +138,7 @@ export function collectReferencedNodeIds(transcript: TranscriptEntry[]): Set<str
 /** Resolve cited ids to full node data, POV by POV. */
 export function resolveReferencedNodes(refIds: Set<string>): ReferencedNode[] {
   const referencedNodes: ReferencedNode[] = [];
-  for (const pov of POV_KEYS) {
+  for (const pov of campKeysOf(useTaxonomyStore.getState())) {
     const ctx = getTaxonomyContext(pov);
     for (const n of ctx.povNodes) {
       if (refIds.has(n.id)) {
@@ -195,11 +197,11 @@ export function threeWayAgreements(debate: DebateSession | null | undefined): { 
 
 /** Gap analysis: the taxonomy store's nodes per POV in the shape the analysis reads. */
 export function gapTaxonomyNodes(
-  taxState: Record<string, { nodes?: { id: string; label: string; category?: string; description?: string }[] } | undefined>,
+  taxState: CampFileState,
 ): Record<string, { id: string; label: string; category: string; description?: string }[]> {
   const taxonomyNodes: Record<string, { id: string; label: string; category: string; description?: string }[]> = {};
-  for (const pov of POV_KEYS) {
-    taxonomyNodes[pov] = (taxState[pov]?.nodes || []).map(n => ({
+  for (const pov of campKeysOf(taxState)) {
+    taxonomyNodes[pov] = (campFile(taxState, pov)?.nodes || []).map(n => ({
       id: n.id, label: n.label, category: n.category ?? 'unknown', description: n.description,
     }));
   }

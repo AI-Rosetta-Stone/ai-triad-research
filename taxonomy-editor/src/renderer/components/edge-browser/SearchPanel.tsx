@@ -13,7 +13,7 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import './SearchPanel.css';
 import { useShallow } from 'zustand/react/shallow';
-import { campFile, campFiles } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
+import { campFile, campKeysOf, campFiles } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 import { useTopic } from '../../topic/TopicProvider';
 import type { TopicContext } from '@lib/topic/browser';
 
@@ -172,7 +172,7 @@ function addLineageValues(entries: unknown[], vals: Set<string>): void {
 
 function computeLineageValues(state: StoreState): string[] {
   const vals = new Set<string>();
-  for (const pov of POV_KEYS) {
+  for (const pov of campKeysOf(state)) {
     const file = campFile(state, pov);
     if (file) for (const n of file.nodes) addLineageValues(n.graph_attributes?.intellectual_lineage ?? [], vals);
   }
@@ -721,7 +721,7 @@ export function SearchPanel({ onAnalyze, onSelectResult }: SearchPanelProps) {
   // ─── Collect all node IDs for Related mode typeahead ───
   const allNodeIds = useMemo(() => {
     const ids: string[] = [];
-    for (const pov of POV_KEYS) {
+    for (const pov of campKeysOf(useTaxonomyStore.getState())) {
       const file = campFile(useTaxonomyStore.getState(), pov);
       if (file) for (const n of file.nodes) ids.push(n.id);
     }
@@ -750,7 +750,7 @@ export function SearchPanel({ onAnalyze, onSelectResult }: SearchPanelProps) {
         }
       }
     };
-    for (const pov of POV_KEYS) {
+    for (const pov of campKeysOf(state)) {
       const file = campFile(state, pov);
       if (file) for (const n of file.nodes) collectFallacies(n.graph_attributes as unknown as Record<string, unknown>);
     }
@@ -858,7 +858,7 @@ export function SearchPanel({ onAnalyze, onSelectResult }: SearchPanelProps) {
     let currentNodeId = '';
     let currentPov = '';
     try {
-      for (const pov of POV_KEYS) {
+      for (const pov of campKeysOf(state)) {
         currentPov = pov;
         const file = campFile(state, pov);
         if (file) for (const node of file.nodes) { currentNodeId = node.id; matchAttr(node.graph_attributes as unknown as Record<string, unknown>, node.id, node.label, pov); }

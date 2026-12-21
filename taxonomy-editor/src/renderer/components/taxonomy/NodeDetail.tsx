@@ -11,7 +11,7 @@ import type { Pov, PovNode, Category, TabId, PovTaxonomyFile, SituationsFile, Ed
 import { getLabelForIssueType, getDefinitionForIssueType } from '@lib/schema/issueTypes';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { useTopic } from '../../topic/TopicProvider';
-import { campFiles } from '../../hooks/useTaxonomyStore/campFiles';
+import { campFiles, campKeysOf } from '../../hooks/useTaxonomyStore/campFiles';
 import type { AggregatedCrux } from '../../hooks/useTaxonomyStore';
 import { useDebateStore } from '../../hooks/useDebateStore';
 import { useAuthStatus, type AuthInfo } from '../../hooks/useAuthStatus';
@@ -1174,6 +1174,7 @@ const CRUX_TYPE_COLORS: Record<string, string> = {
 
 function RelatedCruxes({ nodeId, mode = 'compact' }: { nodeId: string; mode?: 'compact' | 'full' }) {
   const { aggregatedCruxes, showCruxDetail, activeTab } = useTaxonomyStore();
+  const topic = useTopic();
   const related = useMemo(() => {
     const filtered = aggregatedCruxes?.filter(c => c.linked_node_ids.includes(nodeId)) ?? [];
     return mode === 'full' ? [...filtered].sort((a, b) => b.frequency - a.frequency) : filtered;
@@ -1183,12 +1184,12 @@ function RelatedCruxes({ nodeId, mode = 'compact' }: { nodeId: string; mode?: 'c
   if (mode === 'compact' && (!aggregatedCruxes || related.length === 0)) return null;
 
   const handleCruxClick = (cruxId: string) => {
-    const isPovTab = (POV_KEYS as readonly string[]).includes(activeTab);
+    const isPovTab = topic.campKeys.includes(activeTab);
     if (isPovTab) {
       showCruxDetail(cruxId);
     } else {
       const pov = nodePovFromId(nodeId);
-      if (pov && (POV_KEYS as readonly string[]).includes(pov)) {
+      if (pov && topic.campKeys.includes(pov)) {
         const store = useTaxonomyStore.getState();
         store.navigateToNode(pov as TabId, nodeId);
         useTaxonomyStore.setState({ toolbarPanel: null });

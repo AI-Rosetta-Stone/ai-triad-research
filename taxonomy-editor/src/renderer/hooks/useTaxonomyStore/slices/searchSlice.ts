@@ -14,7 +14,7 @@ import { mapErrorToUserMessage } from '../../../utils/errorMessages';
 import { POV_KEYS } from '@lib/debate/types';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
-import { campFile } from '../campFiles'; // t/2674 PR1
+import { campFile, campKeysOf } from '../campFiles'; // t/2674 PR1
 
 export type SearchMode = 'raw' | 'wildcard' | 'regex' | 'semantic';
 
@@ -109,8 +109,8 @@ export const createSearchSlice: StateCreator<TaxonomyStore, [], [], SearchSlice>
     const ids: string[] = [];
     const texts: string[] = [];
 
-    for (const pov of POV_KEYS) {
-      if (hasPovFilter && !povScopes.has(pov)) continue;
+    for (const pov of campKeysOf(state)) {
+      if (hasPovFilter && !povScopes.has(pov as TabId)) continue;
       const file = campFile(state, pov);
       if (!file) continue;
       for (const node of file.nodes) {
@@ -264,7 +264,7 @@ export const createSearchSlice: StateCreator<TaxonomyStore, [], [], SearchSlice>
       }
     };
 
-    for (const pov of POV_KEYS) {
+    for (const pov of campKeysOf(state)) {
       const file = campFile(state, pov);
       if (!file) continue;
       for (const node of file.nodes) {

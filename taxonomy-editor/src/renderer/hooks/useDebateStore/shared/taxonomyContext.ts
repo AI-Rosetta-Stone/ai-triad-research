@@ -29,7 +29,7 @@ import type { TaxonomyContext } from '../../../utils/taxonomyContext';
 import { getGreatestHits } from './getGreatestHits';
 import { getLineageMapping, getL2Categories, isLineageDataLoaded } from '../../../data/lineageCategories';
 import { api } from '@bridge';
-import { campFile, hasCampField } from '../../useTaxonomyStore/campFiles'; // t/2674 PR1
+import { campFile, campKeysOf, hasCampField } from '../../useTaxonomyStore/campFiles'; // t/2674 PR1
 
 export type { TaxonomyContext };
 
@@ -111,7 +111,7 @@ export function getAllKnownNodeIds(): Set<string> {
 export function getSelectableNodeIds(): Set<string> {
   const s = new Set<string>();
   const state = useTaxonomyStore.getState();
-  for (const pov of POV_KEYS) {
+  for (const pov of campKeysOf(state)) {
     for (const n of campFile(state, pov)?.nodes ?? []) s.add(n.id);
   }
   for (const n of state.situations?.nodes ?? []) s.add(n.id);
@@ -147,7 +147,7 @@ export function findNodeMetaInStore(nodeId: string): { label: string; pov: strin
 export function getTaxonomyContext(pov: string): TaxonomyContext {
   const state = useTaxonomyStore.getState();
 
-  const povFile = hasCampField(pov) ? campFile(state, pov) : null;
+  const povFile = hasCampField(state, pov) ? campFile(state, pov) : null;
   const povNodes: PovNode[] = povFile?.nodes ?? [];
   const situationNodes: SituationNode[] = state.situations?.nodes ?? [];
   const policyRegistry = (state.policyRegistry ?? []).map(p => ({ id: p.id, action: p.action, source_povs: p.source_povs }));
@@ -419,7 +419,7 @@ function applyAnchoringAdjustments(
 
 /** The POV's own nodes and all situation nodes currently in the taxonomy store (empty when absent). */
 function readCandidateNodes(state: ReturnType<typeof useTaxonomyStore.getState>, pov: string): { allPovNodes: PovNode[]; allCCNodes: SituationNode[] } {
-  const povFile = hasCampField(pov) ? campFile(state, pov) : null;
+  const povFile = hasCampField(state, pov) ? campFile(state, pov) : null;
   return { allPovNodes: povFile?.nodes ?? [], allCCNodes: state.situations?.nodes ?? [] };
 }
 
@@ -573,7 +573,7 @@ export function formatDebaterEdgeContext(debaterPov: string): string {
   // Resolve node labels for readability
   const getLabel = (id: string): string => {
     const state = useTaxonomyStore.getState();
-    for (const pov of POV_KEYS) {
+    for (const pov of campKeysOf(state)) {
       const node = campFile(state, pov)?.nodes?.find(n => n.id === id);
       if (node) return node.label;
     }
@@ -648,7 +648,7 @@ function computeFallbackLineageContext(): string | undefined {
 
   const allNodeIds: string[] = [];
   const allNodes: PovNode[] = [];
-  for (const pov of POV_KEYS) {
+  for (const pov of campKeysOf(taxState)) {
     const file = campFile(taxState, pov);
     if (!file?.nodes) continue;
     for (const node of file.nodes) {

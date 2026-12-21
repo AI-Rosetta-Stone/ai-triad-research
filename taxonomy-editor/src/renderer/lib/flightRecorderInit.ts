@@ -22,7 +22,7 @@ import { getCurrentPhase } from '@lib/debate/phaseTransitions';
 import { localRunContext } from './flightRecorderAppContext';
 import { pageAddress } from './siteAddress';
 import { redactDumpForSharing } from './dumpRedaction';
-import { campFiles, type CampFileState } from '../hooks/useTaxonomyStore/campFiles';
+import { campFiles, campKeysOf, type CampFileState } from '../hooks/useTaxonomyStore/campFiles';
 import { documentTopic } from '../topic/documentTopic';
 
 declare const __APP_VERSION__: string;
@@ -835,6 +835,7 @@ function buildContextProvider(recorder: FlightRecorder): () => Record<string, un
 }
 
 type ContextTaxonomyState = {
+  campKeys: readonly string[];
   activeTab?: unknown;
   toolbarPanel?: unknown;
   selectedNodeId?: unknown;
@@ -912,7 +913,7 @@ function countLoadedTaxonomyNodes(camp: { nodes?: unknown[] | null } | null | un
 export function buildLoadedTaxonomyContext(taxState: ContextTaxonomyState) {
   const counts: Record<string, number | string> = {};
   try {
-    for (const { key, file } of campFiles(taxState as unknown as CampFileState, documentTopic())) counts[key] = countLoadedTaxonomyNodes(file);
+    for (const { key, file } of campFiles(taxState, documentTopic())) counts[key] = countLoadedTaxonomyNodes(file);
   } catch (err) {
     // Quality and TL, #7943: a camp the store has no field for (or an unbound topic) loses only the camp counts, not the whole dump context; the record says so (`error`).
     counts.error = `camp counts unavailable: ${(err as Error).message ?? String(err)}`;

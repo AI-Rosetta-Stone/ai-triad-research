@@ -5,6 +5,7 @@ import { useEffect, useMemo, useCallback, useRef, useState, type MouseEvent } fr
 import { useValidationStore, filterClaims, claimUid } from '../../hooks/useValidationStore';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { allNodesById } from '../../hooks/useTaxonomyStore/superseded';
+import { campFile, campKeysOf } from '../../hooks/useTaxonomyStore/campFiles';
 import { useResizablePanel, useResizableRightPanel } from '../../hooks/useResizablePanel';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { GoldenClaim, Verdict, SpeakerFilter, VerdictFilter } from '../../types/validation';
@@ -54,7 +55,7 @@ function truncate(text: string, max: number): string {
 }
 
 const POV_KEYS = ['accelerationist', 'safetyist', 'skeptic'] as const;
-type PovKey = (typeof POV_KEYS)[number];
+type PovKey = string;
 
 const PREFIX_TO_POV: Record<string, PovKey> = {
   acc: 'accelerationist',
@@ -321,7 +322,7 @@ function AttributionPanel({
 
   const searchPool = useMemo(() => {
     const collectNodes = (pov: PovKey): PovNode[] => {
-      const file = (store as unknown as Record<string, { nodes?: PovNode[] }>)[pov];
+      const file = campFile(store, pov);
       if (!file?.nodes) return [];
       return beliefsOnly ? file.nodes.filter((n: PovNode) => n.category === 'Beliefs') : file.nodes;
     };
@@ -330,7 +331,7 @@ function AttributionPanel({
       return claimPov ? collectNodes(claimPov) : [];
     }
     if (searchPov === 'all') {
-      return POV_KEYS.flatMap(collectNodes);
+      return campKeysOf(store).flatMap(collectNodes);
     }
     return collectNodes(searchPov);
   }, [store, claimPov, searchPov, beliefsOnly]);

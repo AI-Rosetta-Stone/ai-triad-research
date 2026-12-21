@@ -20,7 +20,7 @@ type DebateForHow = Parameters<typeof readDebateHow>[0] & { transcript?: Transcr
 function WhyLine({ entry }: { entry: TranscriptEntry }) {
   // The topic's own camps decide when the taxonomy has loaded (TL review p/11#527), so a topic with other camps is not stuck unloaded or wrongly loaded.
   const { campKeys } = useTopic();
-  const taxonomyLoaded = useTaxonomyStore(s => taxonomyLoadedFor(s as unknown as Record<string, unknown>, campKeys));
+  const taxonomyLoaded = useTaxonomyStore(s => taxonomyLoadedFor(s, campKeys));
   const parts = useMemo(() => whyLine(orderedNodeRefs(entry.taxonomy_refs ?? []), ref => ref.label || getNodeLabel(ref.node_id)), [entry.taxonomy_refs, taxonomyLoaded]);
   return (
     <span className="debate-collapsed-mode" data-mode="why">

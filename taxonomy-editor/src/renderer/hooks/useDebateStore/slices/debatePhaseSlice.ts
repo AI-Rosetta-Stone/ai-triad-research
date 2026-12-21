@@ -99,7 +99,7 @@ import { enrichPolicyRefs, serializeNodeSourceMap, formatEdgeContext, formatDeba
 import { extractClaimsAndUpdateAN, commitAnNodes, detectZeroClaims } from '../shared/argumentNetwork';
 import { fixOpeningPhaseTransition, ensureEdgesLoaded, persistModeratorStateUpdate, enrichTaxonomyRefScores, buildCaveatsFromValidation, buildCrossRespondEntryMetadata, persistValidationTrail, recordLastEntryDiagnosticsAndDrift, checkNeutralMidpointCheckpoint, handleTurnPipelineError, buildInterventionTrace } from './debatePhaseSlice.helpers';
 import { debateGenerateText } from '../shared/rateLimitRetry'; // t/916: short-429 retry
-import { campFile } from '../../useTaxonomyStore/campFiles'; // t/2674 PR1
+import { campFile, campKeysOf } from '../../useTaxonomyStore/campFiles'; // t/2674 PR1
 
 export interface DebatePhaseSlice {
   _crossRespondLeased: () => Promise<void>; // the unguarded turn body; call `crossRespond` (runLeaseSlice, t/3917), never this
@@ -518,7 +518,7 @@ function buildPhaseSignalContext(
 }
 
 function sumPovNodeCounts(taxState: ReturnType<typeof useTaxonomyStore.getState>): number {
-  return POV_KEYS.reduce((sum, k) => sum + (campFile(taxState, k)?.nodes?.length ?? 0), 0);
+  return campKeysOf(taxState).reduce((sum, k) => sum + (campFile(taxState, k)?.nodes?.length ?? 0), 0);
 }
 
 /** Sum POV taxonomy nodes across camps (floored at 1) for the health-score denominator. */
@@ -776,7 +776,7 @@ async function computeGapTrigger(
     gapDebate.transcript.map(e => ({ taxonomy_refs: (e.taxonomy_refs ?? []).map(r => ({ node_id: r.node_id })) })),
   );
   const allTaxNodes: { id: string; label: string; description: string }[] = [];
-  for (const pov of POV_KEYS) {
+  for (const pov of campKeysOf(useTaxonomyStore.getState())) {
     const ctx = getTaxonomyContext(pov);
     for (const n of ctx.povNodes) {
       allTaxNodes.push({ id: n.id, label: n.label, description: n.description });
@@ -797,7 +797,7 @@ type GapFocusNode = { id: string; label: string; description: string };
 /** One "[id] label (category) — pov" line per taxonomy node, in POV order. */
 function buildGapSummaryLines(): string[] {
   const lines: string[] = [];
-  for (const pov of POV_KEYS) {
+  for (const pov of campKeysOf(useTaxonomyStore.getState())) {
     for (const n of getTaxonomyContext(pov).povNodes) {
       lines.push(`[${n.id}] ${n.label} (${n.category ?? 'unknown'}) — ${pov}`);
     }

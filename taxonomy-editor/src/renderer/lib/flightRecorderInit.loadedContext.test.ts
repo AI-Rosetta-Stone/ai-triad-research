@@ -32,7 +32,7 @@ describe('buildLoadedTaxonomyContext (t/1970 S2a item 4)', () => {
     expect(out).toEqual({ safetyist: 2, accelerationist: 3, situations: 5 });
   });
 
-  it('a topic with a camp the store has no field for: only the camp counts are lost (situations still counted) and one WARN is recorded', () => {
+  it('a topic with another camp counts that camp as zero when it is not loaded yet', () => {
     const manifest = JSON.parse(JSON.stringify(BUILTIN_AI_MANIFEST)) as TopicManifest;
     manifest.topic = { ...manifest.topic, id: 'odd-camp' };
     manifest.camps = [{ ...manifest.camps[0], key: 'fourth_camp' }];
@@ -40,10 +40,8 @@ describe('buildLoadedTaxonomyContext (t/1970 S2a item 4)', () => {
     bindDocumentTopic(createTopicContext(manifest, { packRoot: '<test>' }));
     record.mockClear();
     const out = buildLoadedTaxonomyContext(state);
-    expect(out).toMatchObject({ situations: 5 });
-    expect(String(out.error)).toContain('camp counts unavailable');
-    expect(Object.keys(out).filter(k => k !== 'situations' && k !== 'error')).toEqual([]);
-    expect(record).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', component: 'flight-recorder' }));
+    expect(out).toEqual({ fourth_camp: 0, situations: 5 });
+    expect(record).not.toHaveBeenCalled();
   });
 
   it('an unbound topic is the same: situations counted, one WARN, no throw', () => {

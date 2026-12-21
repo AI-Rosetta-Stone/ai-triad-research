@@ -38,7 +38,7 @@ let mockTaxState: {
 
 vi.mock('../../hooks/useTaxonomyStore', () => ({
   useTaxonomyStore: Object.assign(
-    () => mockTaxState,
+    (selector?: (state: typeof mockTaxState) => unknown) => selector ? selector(mockTaxState) : mockTaxState,
     { getState: () => mockTaxState },
   ),
 }));

@@ -40,7 +40,7 @@ import type { RunOutcome } from '../navigation/runningSignal';
 import { normalizeSession, type NormalizerContext } from '../utils/chatNormalizer';
 import { getNodeLabel } from '../components/debate-workspace/utils';
 import { runChatTitleDraft } from './chatTitleRun'; // t/2491
-import { campFile } from './useTaxonomyStore/campFiles'; // t/2674 PR1
+import { campFile, campKeysOf } from './useTaxonomyStore/campFiles'; // t/2674 PR1
 import { POV_KEYS } from '@lib/debate/types';
 import { nodePovFromId } from '@lib/debate/nodeIdUtils';
 
@@ -76,7 +76,7 @@ function resolveChatTemperature(chat: Pick<ChatSession, 'temperature' | 'mode'>)
  *  superseded nodes resolve too; a taxonomy still loading yields no backfill (see chatNormalizer). */
 function buildNormalizerContext(): NormalizerContext {
   const taxState = useTaxonomyStore.getState();
-  const taxonomyLoaded = POV_KEYS.every(k => campFile(taxState, k) !== null) && taxState.situations !== null;
+  const taxonomyLoaded = campKeysOf(taxState).every(k => campFile(taxState, k) !== null) && taxState.situations !== null;
   return {
     taxonomyLoaded,
     lookupLabel: (nodeId: string) => {
@@ -243,7 +243,7 @@ function stripThinkingBlocks(text: string): string {
  *  registry it can cite (t/490). A chat prompt built before these have loaded drops ids it could have cited. */
 function taxonomyPartsLoaded(): boolean {
   const state = useTaxonomyStore.getState();
-  return POV_KEYS.every(k => campFile(state, k) !== null)
+  return campKeysOf(state).every(k => campFile(state, k) !== null)
     && state.situations !== null && state.policyRegistry !== null;
 }
 
@@ -407,7 +407,7 @@ function readReply(stripped: string): { path: ChatParsePath; object: Record<stri
 function holderLoaded(id: string): boolean | null {
   const state = useTaxonomyStore.getState();
   const holder = nodePovFromId(id);
-  if (holder !== null && (POV_KEYS as readonly string[]).includes(holder)) return campFile(state, holder) !== null;
+  if (holder !== null && campKeysOf(state).includes(holder)) return campFile(state, holder) !== null;
   if (id.startsWith('sit-') || id.startsWith('cc-')) return state.situations !== null;
   if (id.startsWith('pol-')) return state.policyRegistry !== null;
   return null;

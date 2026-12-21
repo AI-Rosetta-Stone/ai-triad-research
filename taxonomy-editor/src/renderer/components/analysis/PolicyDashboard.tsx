@@ -13,7 +13,7 @@ import { useEdgeWording } from '../shared/edgeWording';
 import { PolicyAlignmentSection, buildSharedPolicies, POLICY_ALIGNMENT_SECTION_ID } from './PolicyAlignmentSection';
 import './PolicyDashboard.css';
 import { useShallow } from 'zustand/react/shallow';
-import { campFile, campFiles } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
+import { campFile, campKeysOf, campFiles } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 import { useTopic } from '../../topic/TopicProvider';
 
 const POV_COLORS: Record<string, string> = {
@@ -33,7 +33,7 @@ function buildNodeToPolicies(): Map<string, string[]> {
   const state = useTaxonomyStore.getState();
   const nodeToPolicies = new Map<string, string[]>();
 
-  for (const povKey of [...POV_KEYS, 'situations'] as const) {
+  for (const povKey of [...campKeysOf(state), 'situations'] as const) {
     const file = povKey === 'situations' ? state.situations : campFile(state, povKey);
     if (!file?.nodes) continue;
     for (const node of file.nodes) {
