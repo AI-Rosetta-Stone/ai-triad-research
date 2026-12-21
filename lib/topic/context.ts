@@ -108,7 +108,7 @@ export function assertPackDir(dir: string): string {
   return dir;
 }
 
-export const capitalise =(s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+export const capitalise = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 export function deepFreeze<T>(v: T): T {
   if (v && typeof v === 'object' && !Object.isFrozen(v)) {
