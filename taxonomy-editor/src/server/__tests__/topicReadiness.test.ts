@@ -145,7 +145,7 @@ describe('the 503 the gate writes', () => {
   });
   it('server.ts calls it and writes no 503 of its own', () => {
     const src = fs.readFileSync(path.resolve(__dirname, '..', 'server.ts'), 'utf-8');
-    expect(src).toContain('refuseTopicUnavailable(res)');
+    expect(src).toContain('refuseUnavailableTopic(req, res, STATIC_DIR)');
     expect(src).not.toContain('TOPIC_UNAVAILABLE_BODY');
   });
 });

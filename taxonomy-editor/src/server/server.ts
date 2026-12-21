@@ -115,10 +115,11 @@ import { createBootEmbeddingsReadiness, runBootEmbeddingsProbe, topicCanaryIds }
 import { validateTopicDataRoot } from './storage/dataRootValidator.js'; // t/2300 slice 1 (ServerStorage)
 import { buildTopicReadinessContext } from './topicReadinessContext.js'; // t/2421
 import { createHostedLeadImageTrigger } from './leadImageTriggerHosted.js';
-import { createTopicReadiness, topicIsReadyForRequest, refuseTopicUnavailable } from './topicReadiness.js'; // t/2163 D2
+import { createTopicReadiness, topicIsReadyForRequest } from './topicReadiness.js'; // t/2163 D2
 import { createTopicReadinessReporter } from './topicReadinessReporter.js'; // t/2437
 import { getDataRootReadyState } from './routes/dataRootReadiness.js';
-import { parseTopicPrefix, topicIdForRequest, writeUnknownTopic } from './topicPrefix.js'; // t/2160 F2
+import { parseTopicPrefix, topicIdForRequest } from './topicPrefix.js'; // t/2160 F2
+import { refuseUnknownTopic, refuseUnavailableTopic } from './topicRefusalDocument.js'; // t/2715
 import { classifyRoute, topicRouteGate, topicGatedForCaller, NOT_AVAILABLE_BODY } from './routeTopicClasses.js'; // t/2170 B0
 import { loadRoleRecordsAtBoot } from './roleRecords.js'; // t/2174 R1: role records name their topic; loaded once, compared with the env lists, read by nothing yet
 import { logTopicWarning } from './topicWarn.js';
@@ -626,7 +627,7 @@ async function handleRequestInner(
   // t/2160 F2: a malformed or unknown topic id is a 404 with a fixed body, never the default topic. The id goes to the log only, escaped and cut.
   if (refusedTopic !== undefined) {
     log.server.warn({ component: 'topic-prefix', topic: refusedTopic }, 'Refused a request for an unknown or malformed topic id');
-    writeUnknownTopic(res);
+    refuseUnknownTopic(req, res, STATIC_DIR);
     return;
   }
 
@@ -641,7 +642,7 @@ async function handleRequestInner(
   // unknown-topic refusal is decided: BEFORE the anonymous-session mint and the auth gate, so a gated id cannot be told from an absent one by what the mint or the gate answers. The
   // answer is the same writer as the unknown-topic refusal above (same status, headers, body).
   if (topicGatedForCaller({ topicId: getRequestTopicId(), defaultTopicId: topicRegistry.defaultId, hasPrincipal: principalName !== '' || process.env.AUTH_DISABLED === '1' /* single-operator local mode: no principal needed, nothing is hidden (Security t/2170#32 point 4) */, allowsAnonymousReading: topicRegistry.has(getRequestTopicId()) && topicRegistry.forTopic(getRequestTopicId()).anonymousReading })) {
-    writeUnknownTopic(res);
+    refuseUnknownTopic(req, res, STATIC_DIR);
     return;
   }
 
@@ -708,7 +709,7 @@ async function handleRequestInner(
     // t/2163 D2 (TL, t/2163: after the auth gate and the rate limiter, before the router and static serving): a request for a non-default topic
     // that is not ready gets a fixed 503, never the default topic's data; the failure text stays in the log and the admin view.
     if (!(await topicIsReadyForRequest(topicReadiness, getRequestTopicId(), topicRegistry.defaultId))) {
-      refuseTopicUnavailable(res);
+      refuseUnavailableTopic(req, res, STATIC_DIR);
       return;
     }
 
@@ -721,7 +722,7 @@ async function handleRequestInner(
     if (topicVerdict !== 'pass') {
       // `unknown-topic` is EXACTLY what the prefix step answers for an unknown id (same status, headers and body), so a gated topic cannot be told from an absent one. `not-available` is a 403
       // with a code and no-store (Platform Architect p/475#61): a 404 would read as 'no such thing' in the web client and show an empty taxonomy without saying why.
-      if (topicVerdict === 'unknown-topic') { writeUnknownTopic(res); return; }
+      if (topicVerdict === 'unknown-topic') { refuseUnknownTopic(req, res, STATIC_DIR); return; }
       res.writeHead(403, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify(NOT_AVAILABLE_BODY));
       return;
