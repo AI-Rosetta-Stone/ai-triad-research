@@ -57,7 +57,6 @@ vi.mock('../../hooks/useTaxonomyStore', () => ({
 vi.mock('@bridge', () => ({
   api: { focusNodeInMainWindow: vi.fn(), clipboardWriteText: vi.fn(), openExternal: vi.fn() },
 }));
-vi.mock('./ClaimsView', () => ({ ClaimsView: () => <div /> }));
 vi.mock('./VocabularyPanel', () => ({ LineageTermsView: () => null, VocabTermsView: () => null }));
 vi.mock('./TaxonomyRefs', () => ({ TaxonomyRefsSection: () => <div /> }));
 vi.mock('../../utils/lineageMatcher', () => ({ lineageMarkdownComponents: {}, extractLineageNames: () => [] }));

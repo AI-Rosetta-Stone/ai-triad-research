@@ -13,7 +13,6 @@ import type { DebateSession } from '../../types/debate';
 import { api } from '@bridge';
 import { loadDocument } from '../../utils/loadDocument';
 import { absolutePageAddress } from '../../lib/siteAddress';
-import { SOURCE_TYPE_LABELS, formatDateLong } from './debateDetailShared';
 
 
 // ── Community Debate Detail ──
@@ -141,49 +140,6 @@ export function CommunityDebateDetail({ debate, onExport, exportStatus }: {
   );
 }
 
-function CommunityStatsSection({ full }: { full: DebateSession | null }) {
-  if (!full) return null;
-  const turnCount = full.transcript?.filter(t => t.type === 'statement' || t.type === 'opening').length ?? 0;
-  const anNodeCount = full.argument_network?.nodes?.length ?? 0;
-  const anEdgeCount = full.argument_network?.edges?.length ?? 0;
-  return (
-    <div className="debate-detail-section">
-      <h3>Statistics</h3>
-      <div className="debate-detail-stats">
-        <div className="debate-detail-stat">
-          <span className="debate-detail-stat-value">{turnCount}</span>
-          <span className="debate-detail-stat-label">Turns</span>
-        </div>
-        {anNodeCount > 0 && (
-          <div className="debate-detail-stat">
-            <span className="debate-detail-stat-value">{anNodeCount}</span>
-            <span className="debate-detail-stat-label">Arguments</span>
-          </div>
-        )}
-        {anEdgeCount > 0 && (
-          <div className="debate-detail-stat">
-            <span className="debate-detail-stat-value">{anEdgeCount}</span>
-            <span className="debate-detail-stat-label">Relations</span>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function CommunitySourceSection({ full }: { full: DebateSession | null }) {
-  if (!full?.source_type) return null;
-  return (
-    <div className="debate-detail-section">
-      <h3>Source</h3>
-      <div className="debate-detail-meta-row">
-        <span className="debate-detail-label">Type:</span>
-        <span>{SOURCE_TYPE_LABELS[full.source_type] ?? full.source_type}</span>
-      </div>
-    </div>
-  );
-}
-
 export function CommunityConfigSection({ full }: { full: DebateSession | null }) {
   if (!(full && full.audience)) return null;
   return (
@@ -195,23 +151,6 @@ export function CommunityConfigSection({ full }: { full: DebateSession | null })
           <span>{full.audience.replace(/_/g, ' ')}</span>
         </div>
       )}
-    </div>
-  );
-}
-
-function CommunityInfoSection({ debate }: { debate: CommunityDebate }) {
-  if (!debate.community_metadata) return null;
-  return (
-    <div className="debate-detail-section">
-      <h3>Community Info</h3>
-      <div className="debate-detail-meta-row">
-        <span className="debate-detail-label">Submitted:</span>
-        <span>{formatDateLong(debate.community_metadata.submitted_at)}</span>
-      </div>
-      <div className="debate-detail-meta-row">
-        <span className="debate-detail-label">Approved:</span>
-        <span>{formatDateLong(debate.community_metadata.approved_at)}</span>
-      </div>
     </div>
   );
 }
