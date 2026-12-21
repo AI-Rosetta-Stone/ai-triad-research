@@ -176,11 +176,24 @@ describe('chat-synthetic-statements takes its camps from the topic (t/1969 S5)',
     expect(JSON.stringify(bad.body)).toContain('utilities|regulators');
   });
 
-  it('the statements memo is keyed by topic and prefix: a second call of the same topic is a memo hit', async () => {
-    seedNode();
-    await post({ pov: 'accelerationist', queryText: 'x', nodeIds: ['acc-beliefs-001'] });
-    const first = h.loadCorpus.mock.calls.length;
-    await post({ pov: 'accelerationist', queryText: 'x', nodeIds: ['acc-beliefs-001'] });
-    expect(h.loadCorpus.mock.calls.length).toBe(first); // same topic: memo hit
+  it('the statements memo is keyed by topic and prefix: the same topic is a memo hit, another topic with the same prefix reads the corpus on its own', async () => {
+    const mk = (id: string) => {
+      const rs: Array<{ method: string; path: string; handler: Handler }> = [];
+      registerTaxonomyRoutes(createRouter(rs), { topic: { current: async () => nonAiTopicContext({ id }) } } as never);
+      const handler = rs.find(r => r.method === 'POST' && r.path === '/api/taxonomy/chat-synthetic-statements')!.handler;
+      return async () => {
+        const res = { writeHead: () => undefined, end: () => undefined, setHeader: () => undefined, writableEnded: false, headersSent: false } as unknown as ServerResponse;
+        await handler({ url: '/api/taxonomy/chat-synthetic-statements', headers: {}, method: 'POST' } as unknown as IncomingMessage, res, { pov: 'utilities', queryText: 'x', nodeIds: ['utl-beliefs-001'] });
+      };
+    };
+    h.loadCorpus.mockResolvedValue({ entries: [{ node_id: 'utl-beliefs-001', statement: 'Build.' }] });
+    h.corpus.mockResolvedValue({ nodeEmbeddings: { 'utl-beliefs-001': { vectors: [[1, 0]] } } });
+    const callA = mk('topic-memo-a'); const callB = mk('topic-memo-b');
+    await callA();
+    const afterA = h.loadCorpus.mock.calls.length;
+    await callA();
+    expect(h.loadCorpus.mock.calls.length).toBe(afterA); // same topic: memo hit
+    await callB();
+    expect(h.loadCorpus.mock.calls.length).toBe(afterA + 1); // another topic, same prefix: its own read
   });
 });

@@ -17,7 +17,7 @@ import type { ColloquialTerm } from '../../../../lib/dictionary/types.js';
 import type { Entity, EntityDetail, EntityRef, EntitySummary } from '../../../../lib/entities/types.js';
 import { json, error, param } from '../httpKit.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
-import { parseEntityRef } from '../../../../lib/entities/types.js';
+import { parseEntityRefIn } from '../../../../lib/entities/types.js';
 // t/1974: the pure resolve/coerce helpers now live in lib/entities/entityResolve
 // (shared byte-identical by the server + ElectronMain transports); imported here
 // rather than defined locally so the two copies can't drift.
@@ -227,12 +227,13 @@ export function registerEntityRoutes(r: Router, ctx: ServerCtx): void {
   get('/api/entity/:ref', async (req, res) => {
     const raw = param(req, 'ref', '/api/entity/:ref');
     try {
-      const ref = parseEntityRef(raw);
+      const topic = await ctx.topic.current(); // t/1969 S5: a node ref is a ref only if its prefix is one of the topic's camps (t/2658)
+      const ref = parseEntityRefIn(topic, raw);
       // Malformed / unrecognized token = a client bug (an unbuildable ref should
       // never be requested) → 400, not a not_found result.
       if (!ref) { error(res, `Malformed or unrecognized entity ref: "${raw}"`, 400); return; }
 
-      json(res, await resolveEntityByRef(ref, await ctx.topic.current()));
+      json(res, await resolveEntityByRef(ref, topic));
     } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error', component: 'server', level: 'error',
