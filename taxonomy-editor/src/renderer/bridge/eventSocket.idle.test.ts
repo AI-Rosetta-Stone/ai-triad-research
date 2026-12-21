@@ -109,3 +109,57 @@ describe('the event socket in a quiet tab (t/2659)', () => {
     expect(FakeSocket.instances[0].closed).toBe(false);
   });
 });
+
+describe('catching up after an idle close (t/2661)', () => {
+  const listen = (bus: ReturnType<typeof makeBus>) => {
+    const reload = vi.fn(); const focus = vi.fn(); const updated = vi.fn();
+    bus.addEventListener('reload-taxonomy', reload); bus.addEventListener('focus-node', focus); bus.addEventListener('taxonomy-updated', updated);
+    return { reload, focus, updated };
+  };
+
+  it('delivers ONE reload-taxonomy when the reopened socket opens, and replays nothing else', async () => {
+    const g = makeGate(); const bus = makeBus(g); const l = listen(bus); await flush();
+    FakeSocket.instances[0].open();
+    g.set(false); await vi.advanceTimersByTimeAsync(SOCKET_IDLE_GRACE_MS + 1);
+    expect(l.reload).not.toHaveBeenCalled();                   // nothing on close
+    g.set(true); await flush();
+    expect(l.reload).not.toHaveBeenCalled();                   // not before the socket is open again
+    FakeSocket.instances[1].open();
+    expect(l.reload).toHaveBeenCalledTimes(1);
+    expect(l.focus).not.toHaveBeenCalled();                    // focus-node is not replayed (TL p/156#153)
+    expect(l.updated).not.toHaveBeenCalled();                  // nor the toast event
+  });
+
+  it('a first-ever open and an ordinary reconnect after a drop deliver no catch-up', async () => {
+    const g = makeGate(); const bus = makeBus(g); const l = listen(bus); await flush();
+    FakeSocket.instances[0].open();
+    expect(l.reload).not.toHaveBeenCalled();
+    FakeSocket.instances[0].drop();
+    await vi.advanceTimersByTimeAsync(2000); await flush();
+    FakeSocket.instances[1].open();
+    expect(l.reload).not.toHaveBeenCalled();
+  });
+
+  it('only the first open after a resume catches up (a later drop and reconnect does not repeat it)', async () => {
+    const g = makeGate(); const bus = makeBus(g); const l = listen(bus); await flush();
+    FakeSocket.instances[0].open();
+    g.set(false); await vi.advanceTimersByTimeAsync(SOCKET_IDLE_GRACE_MS + 1);
+    g.set(true); await flush();
+    FakeSocket.instances[1].open();
+    FakeSocket.instances[1].drop();
+    await vi.advanceTimersByTimeAsync(2000); await flush();
+    FakeSocket.instances[2].open();
+    expect(l.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('a throwing reload listener does not break the socket (WARN, and the socket stays open)', async () => {
+    const g = makeGate(); const bus = makeBus(g);
+    bus.addEventListener('reload-taxonomy', () => { throw new Error('boom'); }); await flush();
+    FakeSocket.instances[0].open();
+    g.set(false); await vi.advanceTimersByTimeAsync(SOCKET_IDLE_GRACE_MS + 1);
+    g.set(true); await flush();
+    expect(() => FakeSocket.instances[1].open()).not.toThrow();
+    expect(FakeSocket.instances[1].closed).toBe(false);
+    expect(rec.record).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn' }));
+  });
+});
