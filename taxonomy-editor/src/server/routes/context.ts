@@ -44,6 +44,8 @@ export interface ServerCtx {
   readonly topicTools: (topicId: string) => import('../../../../lib/topic/siteTopics.js').SiteTopicTools;
   /** The per-topic storage backends (t/2173 registry; t/2170 slice 2 A): a topic's own backend, a filesystem one for a topic with no repo. The default topic still reads through fileIO's process-wide backend. */
   readonly topicBackends: Pick<import('../storage/topicBackendRegistry.js').TopicBackendRegistry, 'get'>;
+  /** The per-topic BLOB stores (t/2172 PR3, ServerStorage): `get(topicId, kind)` is one topic's contained backend for one blob kind; it throws for an unknown topic or kind and for the DEFAULT topic (which keeps its own paths). */
+  readonly topicBlobBackends: Pick<import('../storage/topicBlobBackends.js').TopicBlobBackends, 'get'>;
   /** Per-topic readiness (t/2163 D2), for the admin-only per-topic view. */
   readonly topicReadiness: Pick<import('../topicReadiness.js').TopicReadinessRegistry, 'snapshot'>;
   /** The boot probe of an explicit topic list's default topic's own embeddings file (t/2163 D2c part 2); `unset` for a derived list. Absent on contexts that do not run /readyz. */
