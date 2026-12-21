@@ -74,7 +74,7 @@ export function registerSupportRoutes(r: Router, ctx: ServerCtx): void {
       // own answer (a page at / and a page at /t/<default-id>/ are two URLs with the same topic). Exempt from the any-reader rule: nothing in the
       // renderer reads `topic` until t/2177 S4.
       const topicId = getRequestTopicId();
-      json(res, { ...getClientConfig(), topic: { id: topicId, isDefault: topicId === ctx.defaultTopicId } });
+      json(res, { ...getClientConfig(), topic: { id: topicId, isDefault: topicId === ctx.defaultTopicId, tools: ctx.topicTools(topicId) } }); // t/2593: tools only; never readers or a root
     } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error', component: 'runtime-config', level: 'error',

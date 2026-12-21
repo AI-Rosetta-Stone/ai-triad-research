@@ -73,10 +73,11 @@ function derivedList(opts: TopicRegistryOptions): SiteTopicList {
     ...(s.repo ? { repo: s.repo } : {}),
     ...(s.branch ? { branch: s.branch } : {}),
     ...(s.installationId ? { installationId: s.installationId } : {}),
+    tools: 'all' as const, // t/2593: today's site offers every tool; the schema default [] (reading only) is for an entry written in the list
   };
   const candidate = { default: opts.builtinTopicId, topics: [entry] };
   if (parseSiteTopicListResult(candidate).ok) return parseSiteTopicList(candidate, 'the topic list derived from today\'s settings');
-  const rootsOnly = { default: opts.builtinTopicId, topics: [{ id: entry.id, dataRoot: entry.dataRoot, stateRoot: entry.stateRoot }] };
+  const rootsOnly = { default: opts.builtinTopicId, topics: [{ id: entry.id, dataRoot: entry.dataRoot, stateRoot: entry.stateRoot, tools: 'all' as const }] };
   opts.warn('the repo, branch or installation id in today\'s settings does not fit the topic list\'s patterns; the derived entry carries the roots only');
   return parseSiteTopicList(rootsOnly, 'the topic list derived from today\'s settings');
 }

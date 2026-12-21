@@ -40,6 +40,8 @@ export interface ServerCtx {
   readonly siteState?: import('../stateStoresView.js').StateCountersSource;
   /** Whether a topic may be read by an anonymous caller (the site list's `anonymousReading`, default false): a route that serves a non-default topic's data checks it (Security p/93#532). */
   readonly topicAllowsAnonymousReading: (topicId: string) => boolean;
+  /** The tools the request's topic offers: 'all' or a list of tool ids (t/2593). The page's own copy; it never carries `readers` or a root. */
+  readonly topicTools: (topicId: string) => import('../../../../lib/topic/siteTopics.js').SiteTopicTools;
   /** The per-topic storage backends (t/2173 registry; t/2170 slice 2 A): a topic's own backend, a filesystem one for a topic with no repo. The default topic still reads through fileIO's process-wide backend. */
   readonly topicBackends: Pick<import('../storage/topicBackendRegistry.js').TopicBackendRegistry, 'get'>;
   /** Per-topic readiness (t/2163 D2), for the admin-only per-topic view. */

@@ -18,7 +18,7 @@ function route(): Handler {
   const router = new Proxy({}, {
     get: (_t, method: string) => (p: string, h: Handler) => { handlers.set(`${method} ${p}`, h); },
   }) as unknown as Router;
-  registerSupportRoutes(router, { defaultTopicId: 'ai-policy' } as unknown as ServerCtx);
+  registerSupportRoutes(router, { defaultTopicId: 'ai-policy', topicTools: (id: string) => (id === 'energy' ? ['edges'] : 'all') } as unknown as ServerCtx);
   return handlers.get('get /api/config/client') as Handler;
 }
 
@@ -39,13 +39,13 @@ function call(topicId: string | undefined): { status: number; headers: Record<st
 
 describe('the topic in the client config', () => {
   it('an unprefixed request (the default topic) is the default', () => {
-    expect(call('ai-policy').body.topic).toEqual({ id: 'ai-policy', isDefault: true });
+    expect(call('ai-policy').body.topic).toEqual({ id: 'ai-policy', isDefault: true, tools: 'all' });
   });
   it('another topic is that id and not the default', () => {
-    expect(call('energy').body.topic).toEqual({ id: 'energy', isDefault: false });
+    expect(call('energy').body.topic).toEqual({ id: 'energy', isDefault: false, tools: ['edges'] });
   });
   it('a topic whose id contains the default id is not the default', () => {
-    expect(call('ai-policy-2').body.topic).toEqual({ id: 'ai-policy-2', isDefault: false });
+    expect(call('ai-policy-2').body.topic).toEqual({ id: 'ai-policy-2', isDefault: false, tools: 'all' });
   });
   it('the rest of the config is still there', () => {
     const b = call('ai-policy').body;

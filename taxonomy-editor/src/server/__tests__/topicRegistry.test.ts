@@ -121,6 +121,16 @@ describe('an absent setting (one topic, derived from today\'s settings)', () => 
     expect(warn).toHaveBeenCalledTimes(2);
   });
 
+  it('the derived entry offers every tool: tools is all on the full branch, and on the roots-only branch when a stray repo value does not fit (t/2593)', () => {
+    expect(make(undefined, () => settings).registry.forTopic(BUILTIN).tools).toBe('all');
+    expect(make(undefined, () => ({ ...settings, repo: 'not a repo', installationId: 'abc' })).registry.forTopic(BUILTIN).tools).toBe('all');
+  });
+
+  it('an entry written in the list without tools is reading only, never all (the schema default)', () => {
+    const { registry } = make(TWO);
+    expect(registry.forTopic('energy-policy').tools).toEqual([]);
+  });
+
   it('settings with no repo, branch or installation id are valid (a local run)', () => {
     const { registry } = make(undefined, () => ({ dataRoot: 'D:/data-a', stateRoot: 'D:/data-a' }));
     expect(registry.forTopic(BUILTIN).repo).toBeUndefined();
