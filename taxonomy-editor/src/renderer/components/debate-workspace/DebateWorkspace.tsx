@@ -351,33 +351,18 @@ function DebatePhaseHeader({ activeDebate, isDebatePhase }: {
   );
 }
 
-function isOpeningStart(type: string, prevType: string | null): boolean {
-  return type === 'opening' && prevType !== 'opening';
-}
-
-function isDebateStart(type: string, prevType: string | null): boolean {
-  return (type === 'statement' || type === 'cross_respond') && prevType !== 'statement' && prevType !== 'cross_respond' && prevType !== 'probing' && prevType !== 'fact-check' && prevType !== 'system' && prevType !== 'question';
-}
-
-function isSynthesisStart(type: string, prevType: string | null): boolean {
-  return (type === 'synthesis' || type === 'concluding') && prevType !== 'synthesis' && prevType !== 'concluding';
-}
-
 /** Phase-transition hairline for a transcript position, or null. Extracted verbatim (t/1876). */
 function computeTranscriptHairline(entry: ActiveTranscriptEntry, idx: number, transcript: ActiveTranscriptEntry[]): React.ReactNode {
-  let prevVisibleIdx = -1;
-  for (let i = idx - 1; i >= 0; i--) {
-    if (!isHiddenTranscriptType(transcript[i].type)) { prevVisibleIdx = i; break; }
-  }
-  const prevType: string | null = prevVisibleIdx >= 0 ? transcript[prevVisibleIdx].type : null;
+  // t/2711 (Design): each part heading appears once, at its first entry, never again after a user intervention or a fact check between turns.
   const type = entry.type as string;
-  if (isOpeningStart(type, prevType)) {
+  const firstOf = (match: (t: string) => boolean) => transcript.findIndex((e) => match(e.type as string)) === idx;
+  if (type === 'opening' && firstOf((t) => t === 'opening')) {
     return <PhaseHairline key={`hairline-opening-${idx}`} label="Opening statements" />;
   }
-  if (isDebateStart(type, prevType)) {
+  if ((type === 'statement' || type === 'cross_respond') && firstOf((t) => t === 'statement' || t === 'cross_respond')) {
     return <PhaseHairline key={`hairline-debate-${idx}`} label="Cross examination" />;
   }
-  if (isSynthesisStart(type, prevType)) {
+  if ((type === 'synthesis' || type === 'concluding') && firstOf((t) => t === 'synthesis' || t === 'concluding')) {
     return <PhaseHairline key={`hairline-synthesis-${idx}`} label="Synthesis" />;
   }
   return null;

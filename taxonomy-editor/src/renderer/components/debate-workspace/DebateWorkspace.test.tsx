@@ -644,6 +644,20 @@ describe('the page follows the view: Report when a synthesis exists, else Brief 
   });
 });
 
+describe('part headings show once (t/2711)', () => {
+  beforeEach(() => { mockFlags.DEBATE_CHAT_REDESIGN = true; mockStore.debateLoading = false; });
+  afterEach(() => { delete mockFlags.DEBATE_CHAT_REDESIGN; });
+  const e = (id: string, type: string) => ({ id, type, speaker: 'skeptic', content: 'text', metadata: {} });
+
+  it('Cross examination appears once at the first statement, even after a fact check or an intervention', () => {
+    mockStore.activeDebate = makeDebate({ transcript: [e('o1', 'opening'), e('o2', 'opening'), e('f1', 'fact-check'), e('d1', 'statement'), e('i1', 'intervention'), e('d2', 'statement'), e('i2', 'intervention'), e('d3', 'statement')] });
+    render(<DebateWorkspace />);
+    fireEvent.click(document.querySelector('[data-view="transcript"] .transcript-outline-view') as HTMLElement);
+    const heads = [...document.querySelectorAll('[data-testid^="hairline-"]')].map((h) => h.getAttribute('data-testid'));
+    expect(heads).toEqual(['hairline-Opening statements', 'hairline-Cross examination']);
+  });
+});
+
 describe('read-only community debate (t/4905)', () => {
   beforeEach(() => {
     mockStore.debateLoading = false;
