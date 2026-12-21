@@ -9,7 +9,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { IncomingMessage, ServerResponse } from 'http';
 
-const h = vi.hoisted(() => ({ reads: [] as string[], topics: [] as unknown[], counters: [] as unknown[] }));
+const h = vi.hoisted(() => ({ reads: [] as string[], topics: [] as unknown[], counters: [] as unknown[], stats: {} as Record<string, unknown> }));
 
 vi.mock('../logger.js', () => {
   const l = () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() });
@@ -54,6 +54,7 @@ beforeEach(() => {
   h.reads.length = 0;
   h.topics = [];
   h.counters = [];
+  h.stats = {};
   process.env.ADMIN_USERS = 'github:1';
   process.env.WEBSITE_AUTH_ENABLED = 'true';
   delete process.env.AUTH_DISABLED;
@@ -74,7 +75,7 @@ function routes(): Record<string, Handler> {
     topicReadiness: { snapshot: () => h.topics },
     serverStartTime: '2026-12-17T10:00:00.000Z',
     siteState: { counters: () => h.counters },
-    topic: { current: async () => BUILTIN_AI_CONTEXT },
+    topic: { current: async () => BUILTIN_AI_CONTEXT, stats: () => h.stats },
   } as never;
   registerAdminRoutes(router, ctx);
   registerSessionRoutes(router, ctx);
@@ -184,6 +185,16 @@ describe('t/2163 D3: the admin health view reports each topic', () => {
       expect(r.body).not.toContain('manifest invalid');
       expect(r.body).not.toContain('energy');
     }
+  });
+  it('a topic served from the built-in manifest shows servedFromBuiltIn with a kind and a code, and never the reason text (t/1969 S7)', async () => {
+    h.topics = TOPICS;
+    h.stats = { 'ai-policy': { main: { 'topic.json': { degraded: { kind: 'invalid', code: 'manifest_invalid', reason: 'SECRET /var/data/topic.json line 4' } } } } };
+    const r = await get(ADMIN, 'admin', '/api/admin/health', '/api/admin/health');
+    const topics = (JSON.parse(r.body) as { topics: Array<Record<string, unknown>> }).topics;
+    expect(topics[0]).toEqual({ topicId: 'ai-policy', isDefault: true, state: 'ready', attempts: 0, servedFromBuiltIn: true, degradedKind: 'invalid', degradedCode: 'manifest_invalid' });
+    expect(topics[1]).not.toHaveProperty('servedFromBuiltIn');
+    expect(r.body).not.toContain('SECRET');
+    expect(r.body).not.toContain('/var/data');
   });
   it('with one topic the view is the default topic alone', async () => {
     h.topics = [TOPICS[0]];

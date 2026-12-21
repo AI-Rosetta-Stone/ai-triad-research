@@ -9,6 +9,7 @@
 // the TL read-mostly condition; no ctx member is reassigned). Catches are moved
 // verbatim per TL t/1323#9; their flight-recorder annotation is a follow-up.
 
+import { servedFromBuiltInView } from '../topicDegradation.js';
 import { buildStateStoresView } from '../stateStoresView.js';
 import fs from 'fs';
 import path from 'path';
@@ -720,6 +721,8 @@ export function registerAdminRoutes(r: Router, ctx: ServerCtx): void {
           state: t.readiness.state,
           ...(t.readiness.reason === undefined ? {} : { reason: t.readiness.reason, message: REASON_MESSAGES[t.readiness.reason] }),
           attempts: t.readiness.attempts,
+          // t/1969 S7: the topic runs on the built-in manifest because its own is invalid or newer than this build; kind and code only, from the loader's recorded state.
+          ...servedFromBuiltInView(ctx.topic.stats(), t.topicId),
           ...(t.readiness.nextTryAt > 0 ? { nextTryAt: new Date(t.readiness.nextTryAt).toISOString() } : {}),
         })),
       });
