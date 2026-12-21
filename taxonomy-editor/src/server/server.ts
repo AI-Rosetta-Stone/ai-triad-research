@@ -436,7 +436,8 @@ const topicResolver = createTopicContextResolver({
   registry: topicRegistry,
   builtinTopicId: BUILTIN_AI_MANIFEST.topic.id,
   getDataRoot,
-  readFile: (fullPath, opts) => fileIO.getBackend().readFile(fullPath, opts),
+  // t/2700: the default topic reads through the process-wide backend as before; any other topic reads its manifest through ITS OWN backend (a topic with no repo: the filesystem at its dataRoot; a repo topic: its repo), the same one its validator and readers use.
+  readFile: async (fullPath, opts, topicId) => (topicId === topicRegistry.defaultId ? fileIO.getBackend() : (await topicBackends.get(topicId)).backend).readFile(fullPath, opts),
   fallback: BUILTIN_AI_MANIFEST, // supplied HERE, at the edge, so topicContextResolver.ts imports nothing of the AI pack
   mainRef: BASE_BRANCH_REF,
   warn: logTopicWarning,

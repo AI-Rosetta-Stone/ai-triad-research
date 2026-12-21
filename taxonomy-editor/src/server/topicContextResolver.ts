@@ -45,8 +45,8 @@ const UNAVAILABLE_LOG_WINDOW_MS = 60_000;
 export interface TopicContextResolverOptions {
   /** The active data root, read on every call. */
   getDataRoot: () => string;
-  /** Reads a file of the data store by FULL path and ref: the storage backend's readFile. Null = absent; a throw = unreachable. */
-  readFile: (fullPath: string, opts: { ref?: string }) => Promise<string | null>;
+  /** Reads a file of the data store by FULL path and ref: the storage backend's readFile. Null = absent; a throw = unreachable. The THIRD argument is the id of the topic being read (t/2700): the default topic's backend is the process-wide one, any other topic's is its own. */
+  readFile: (fullPath: string, opts: { ref?: string }, topicId: string) => Promise<string | null>;
   /** The site's topic registry (t/2159): which topics exist and where each lives. */
   registry: TopicRegistry;
   /** The manifest served for "never loaded" for the BUILT-IN topic only (the app edge passes the built-in). */
@@ -77,11 +77,11 @@ export interface TopicContextResolver {
 }
 
 /** A TopicReader over the storage backend for one data root: the pack path is joined under the root. The loader only ever asks for the constant topic.json, so there is no caller-chosen path to check. */
-function readerForRoot(root: string, readFile: TopicContextResolverOptions['readFile']): TopicReader {
+function readerForRoot(topicId: string, root: string, readFile: TopicContextResolverOptions['readFile']): TopicReader {
   const base = root.replace(/[\\/]+$/, '');
   return {
     readText(packPath, opts) {
-      return readFile(`${base}/${packPath}`, opts?.ref === undefined ? {} : { ref: opts.ref });
+      return readFile(`${base}/${packPath}`, opts?.ref === undefined ? {} : { ref: opts.ref }, topicId);
     },
   };
 }
@@ -94,7 +94,7 @@ export function createTopicContextResolver(opts: TopicContextResolverOptions): T
     const key = `${topicId}\u0000${root}`;
     let loader = loaders.get(key)?.loader;
     if (!loader) {
-      loader = createTopicLoader(readerForRoot(root, opts.readFile), {
+      loader = createTopicLoader(readerForRoot(topicId, root, opts.readFile), {
         packRoot: root,
         ...(topicId === opts.builtinTopicId ? { fallback: opts.fallback } : {}),
         mainRef: opts.mainRef,

@@ -277,6 +277,19 @@ describe('forTopic (t/2159 F1)', () => {
     expect((await resolver.forTopic('ai-policy')).campKeys).toHaveLength(3);
   });
 
+  it('t/2700: each read is told the id of the topic it is for, so the edge can pick that topic\'s own backend', async () => {
+    const r = twoTopicRig();
+    const seen: Array<{ p: string; id: string }> = [];
+    const resolver = createTopicContextResolver({
+      registry: r.resolver.registry, builtinTopicId: BUILTIN_AI_MANIFEST.topic.id, getDataRoot: () => 'D:/data-a',
+      readFile: async (p, _o, id) => { seen.push({ p, id }); return AI_PACK; },
+      fallback: BUILTIN_AI_MANIFEST, mainRef: 'main', warn: () => undefined,
+    });
+    await resolver.forTopic('ai-policy'); await resolver.forTopic('energy-policy');
+    expect(seen.find((s) => s.p.startsWith('D:/data-a'))?.id).toBe('ai-policy');
+    expect(seen.find((s) => s.p.startsWith('D:/topics/'))?.id).toBe('energy-policy');
+  });
+
   it('D1: the built-in topic is not made unavailable by a broken manifest: it still takes the fallback (t/2054 unchanged)', async () => {
     const r = twoTopicRig(); r.store.set('D:/data-a/topic.json', '{ not json');
     expect((await r.resolver.forTopic('ai-policy')).campKeys).toHaveLength(3);
