@@ -18,6 +18,7 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import type { Router } from '../httpKit.js';
 import type { ServerCtx } from './context.js';
+import type { TopicContext } from '../../../../lib/topic/context.js';
 import { json, error, param } from '../httpKit.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { getCurrentUser, getStorageUserId } from '../security/userContext.js';
@@ -93,7 +94,7 @@ function rejectUnsafeJobId(res: ServerResponse, jobId: string): boolean {
   return false;
 }
 
-export function registerInquiryRoutes(r: Router, _ctx: ServerCtx): void {
+export function registerInquiryRoutes(r: Router, ctx: ServerCtx): void {
   const { get, post, del, patch } = r;
 
   // POST /api/inquiry — start an inquiry job. NB: string-literal path so extractRoutes.ts sees it.
@@ -113,10 +114,11 @@ export function registerInquiryRoutes(r: Router, _ctx: ServerCtx): void {
 
       const userId = getStorageUserId();
       const idempotencyKey = idempotencyKeyOf(req);
+      const topic = await ctx.topic.current();
 
       // Check-and-create is serialized per user (concurrent POSTs queue, each counting the records its
       // predecessors wrote). Idempotency + cap read the shared records (cross-replica); the Map is the fast path.
-      const admitted = await withSubmissionLock(userId, 'inquiry', () => admitInquiry(userId, idempotencyKey, request));
+      const admitted = await withSubmissionLock(userId, 'inquiry', () => admitInquiry(userId, idempotencyKey, request, topic));
       if (admitted.status === 429) {
         error(res, 'An inquiry is already running — wait for it to finish before starting another', 429);
         return;
@@ -345,7 +347,7 @@ function rejectAnonymous(res: ServerResponse, message: string): boolean {
 /** The check-and-create step of POST /api/inquiry, run under the per-user submission lock: an idempotent hit (in-memory, then
  *  the shared records) returns its job; otherwise a slot is claimed and the job started. 429 when every slot is held. */
 async function admitInquiry(
-  userId: string, idempotencyKey: string | undefined, request: InquiryRequest,
+  userId: string, idempotencyKey: string | undefined, request: InquiryRequest, topic: TopicContext,
 ): Promise<{ status: 202; jobId: string } | { status: 429 }> {
   const local = findIdempotentInquiryJob(userId, idempotencyKey);
   if (local) return { status: 202 as const, jobId: local.jobId };
@@ -364,7 +366,7 @@ async function admitInquiry(
 
   let job: InquiryJob;
   try {
-    job = await startInquiryJob({ userId, jobId, request, idempotencyKey, runPipeline: buildInquiryRunPipeline() });
+    job = await startInquiryJob({ userId, jobId, request, idempotencyKey, runPipeline: buildInquiryRunPipeline(topic) });
   } catch (err) {
     getGlobalRecorder()?.record({
       type: 'system.error', component: 'inquiry', level: 'error', message: 'Inquiry job start failed — slot released',

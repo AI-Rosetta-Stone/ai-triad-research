@@ -122,7 +122,7 @@ function req(url: string, headers: Record<string, string> = {}): IncomingMessage
 }
 function handler(method: string, path: string): Handler {
   const routes: { method: string; path: string; handler: Handler }[] = [];
-  registerInquiryRoutes(createRouter(routes as never), {} as never);
+  registerInquiryRoutes(createRouter(routes as never), { topic: { current: async () => ({}) } } as never);
   return routes.find(r => r.method === method && r.path === path)!.handler;
 }
 const AUTHED = { principalName: 'alice@example.com', idp: 'aad', isAnonymous: false };

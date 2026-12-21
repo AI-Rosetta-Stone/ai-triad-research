@@ -63,6 +63,9 @@ vi.mock('fs/promises', () => ({
 import type { ServerCtx } from '../routes/context.js';
 import { createRouter } from '../httpKit.js';
 import { registerPolicyRegistryRoutes } from '../routes/policyRegistry.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
+import type { TopicContext } from '../../../../lib/topic/context.js';
+import { nonAiTopicContext } from './nonAiTopicContext.js';
 
 // ── minimal registry fixture ────────────────────────────────────────────────
 
@@ -81,13 +84,14 @@ const ACC_FILE = {
 
 // ── route harness ────────────────────────────────────────────────────────────
 
-type InvokeOpts = { body?: unknown };
+type InvokeOpts = { body?: unknown; topic?: TopicContext };
 
 async function invoke(opts: InvokeOpts = {}): Promise<{ status: number; body: unknown }> {
   const routes: { method: string; path: string; handler: Function }[] = [];
   const router = createRouter(routes);
   const ctx = {
     ensureSessionBranch: ensureSessionBranchMock,
+    topic: { current: async () => opts.topic ?? BUILTIN_AI_CONTEXT },
   } as unknown as ServerCtx;
   registerPolicyRegistryRoutes(router, ctx);
 
@@ -350,5 +354,18 @@ describe('POST /api/policy-registry/recount (t/4039)', () => {
       } finally { vi.unstubAllEnvs(); }
     }
     expect(writeFileMock).not.toHaveBeenCalled();
+  });
+
+  it('scans the camp files of the request topic and no AI file under a non-AI topic (t/1969 S5)', async () => {
+    readFileWithVersionMock.mockResolvedValue({ content: REGISTRY_RAW, version: 'v1' });
+    const energy = { nodes: [{ id: 'utl-001', graph_attributes: { policy_actions: [{ policy_id: 'pol-001' }] } }] };
+    readTaxonomyFileMock.mockImplementation(async (file: string) => file === 'utilities-x' ? energy : { nodes: [{ id: 'fixture-filler' }] });
+    writeFileMock.mockResolvedValue(undefined);
+
+    const { status, body } = await invoke({ body: { ids: ['pol-001'] }, topic: nonAiTopicContext({ stemSuffix: '-x' }) });
+
+    expect(status).toBe(200);
+    expect((body as { updated: { source_povs: string[] }[] }).updated[0].source_povs).toEqual(['utilities']);
+    expect(readTaxonomyFileMock.mock.calls.map(c => c[0]).sort()).toEqual(['regulators-x', 'situations', 'utilities-x']);
   });
 });

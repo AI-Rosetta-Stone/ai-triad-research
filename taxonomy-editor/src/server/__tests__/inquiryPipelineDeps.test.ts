@@ -47,6 +47,8 @@ vi.mock('../logger.js', () => ({ log: { server: { warn: h.warnSpy, info: vi.fn()
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: h.recordSpy }) }));
 
 import { buildInquiryRunPipeline } from '../inquiryPipelineDeps.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
+import { nonAiTopicContext } from './nonAiTopicContext.js';
 
 const REQUEST = { question: 'q', fidelity: 'standard' as const };
 const ctxOnStage = vi.fn();
@@ -66,16 +68,24 @@ beforeEach(() => {
 
 describe('t/3581 — buildGroundingTaxonomy (camp merge)', () => {
   it('merges povNodes + nodeEmbeddings across all camps; situationNodes taken once', async () => {
-    await buildInquiryRunPipeline()(REQUEST, CTX);
+    await buildInquiryRunPipeline(BUILTIN_AI_CONTEXT)(REQUEST, CTX);
     const tax = h.capturedDeps!.taxonomy as unknown as { povNodes: { id: string }[]; situationNodes: unknown[]; nodeEmbeddings: Record<string, unknown> };
     expect(tax.povNodes.map(n => n.id).sort()).toEqual(['accelerationist-n1', 'cross-cutting-n1', 'safetyist-n1', 'skeptic-n1']);
     expect(Object.keys(tax.nodeEmbeddings).length).toBe(4);
     expect(tax.situationNodes).toHaveLength(1); // shared file, not duplicated 4×
   });
 
+  it('reads the files of the topic camps (and its situations fallback), no AI camp file, under a non-AI topic (t/1969 S5)', async () => {
+    h.corpora.set('utilities', { povNodes: [{ id: 'utilities-n1' }], situationNodes: [{ id: 'sit-1' }], nodeEmbeddings: {} });
+    h.corpora.set('regulators', { povNodes: [{ id: 'regulators-n1' }], situationNodes: [{ id: 'sit-1' }], nodeEmbeddings: {} });
+    await buildInquiryRunPipeline(nonAiTopicContext())(REQUEST, CTX);
+    const tax = h.capturedDeps!.taxonomy as unknown as { povNodes: { id: string }[] };
+    expect(tax.povNodes.map(n => n.id).sort()).toEqual(['cross-cutting-n1', 'regulators-n1', 'utilities-n1']); // the manifest's declared situations fallback is read; no AI camp file is
+  });
+
   it('skips an unreadable camp with a WARN, keeps the others', async () => {
     h.fail.add('skeptic');
-    await buildInquiryRunPipeline()(REQUEST, CTX);
+    await buildInquiryRunPipeline(BUILTIN_AI_CONTEXT)(REQUEST, CTX);
     const tax = h.capturedDeps!.taxonomy as unknown as { povNodes: { id: string }[] };
     expect(tax.povNodes.map(n => n.id)).not.toContain('skeptic-n1');
     expect(tax.povNodes).toHaveLength(3);
@@ -85,7 +95,7 @@ describe('t/3581 — buildGroundingTaxonomy (camp merge)', () => {
 
   it('all camps unreadable → empty taxonomy + WARN (pipeline degrades to empty grounding)', async () => {
     for (const pov of ['accelerationist', 'safetyist', 'skeptic', 'cross-cutting']) h.fail.add(pov);
-    await buildInquiryRunPipeline()(REQUEST, CTX);
+    await buildInquiryRunPipeline(BUILTIN_AI_CONTEXT)(REQUEST, CTX);
     const tax = h.capturedDeps!.taxonomy as unknown as { povNodes: unknown[] };
     expect(tax.povNodes).toHaveLength(0);
     expect(h.warnSpy).toHaveBeenCalled();
@@ -94,7 +104,7 @@ describe('t/3581 — buildGroundingTaxonomy (camp merge)', () => {
 
 describe('t/3581 — stage mapping (pipeline 5-stage → job 4-stage)', () => {
   it('folds deriving→grounding and projecting→judging; passes debating/synthesizing through', async () => {
-    await buildInquiryRunPipeline()(REQUEST, CTX);
+    await buildInquiryRunPipeline(BUILTIN_AI_CONTEXT)(REQUEST, CTX);
     const onStage = h.capturedDeps!.onStage!;
     onStage('deriving'); onStage('grounding'); onStage('debating'); onStage('projecting'); onStage('synthesizing');
     expect(ctxOnStage.mock.calls.map(c => c[0])).toEqual(['grounding', 'grounding', 'debating', 'judging', 'synthesizing']);
@@ -104,11 +114,11 @@ describe('t/3581 — stage mapping (pipeline 5-stage → job 4-stage)', () => {
 // t/4289/t/4290: without computeQueryEmbedding on the server inquiry adapter, every run fell back
 // to lexical relevance, skipped claim attribution, and skipped turn embeddings for convergence —
 // all three gate on this adapter member being present. Exercises the REAL createInquiryAdapter()
-// (via buildInquiryRunPipeline()'s captured deps.adapter), not a fixture — must fail on main
+// (via buildInquiryRunPipeline(BUILTIN_AI_CONTEXT)'s captured deps.adapter), not a fixture — must fail on main
 // before the fix (deps.adapter.computeQueryEmbedding undefined) and pass after.
 describe('t/4289/t/4290 — server inquiry adapter wires computeQueryEmbedding', () => {
   it('deps.adapter.computeQueryEmbedding is defined and returns a 384-dim vector', async () => {
-    await buildInquiryRunPipeline()(REQUEST, CTX);
+    await buildInquiryRunPipeline(BUILTIN_AI_CONTEXT)(REQUEST, CTX);
     const adapter = h.capturedDeps!.adapter;
     expect(adapter.computeQueryEmbedding).toBeDefined();
     const { vector } = await adapter.computeQueryEmbedding!('what is the risk?');
@@ -117,7 +127,7 @@ describe('t/4289/t/4290 — server inquiry adapter wires computeQueryEmbedding',
   });
 
   it('does not swallow a computeQueryEmbedding failure — propagates so the engine\'s own fallback+WARN can handle it', async () => {
-    await buildInquiryRunPipeline()(REQUEST, CTX);
+    await buildInquiryRunPipeline(BUILTIN_AI_CONTEXT)(REQUEST, CTX);
     const adapter = h.capturedDeps!.adapter;
     computeQueryEmbeddingSpy.mockRejectedValueOnce(new Error('ONNX runtime unavailable'));
     await expect(adapter.computeQueryEmbedding!('q')).rejects.toThrow('ONNX runtime unavailable');
@@ -128,7 +138,7 @@ describe('t/4289/t/4290 — server inquiry adapter wires computeQueryEmbedding',
 // pointed at nothing — "View raw run" (t/3617) 404'd for every inquiry answer ever produced.
 describe('t/4338 + t/476 — the debate session is saved by persistSession, not inside runDebate', () => {
   it('persistSession saves with mustNotExist:true, listedButExempt:true, and the typed origin marker', async () => {
-    await buildInquiryRunPipeline()(REQUEST, CTX);
+    await buildInquiryRunPipeline(BUILTIN_AI_CONTEXT)(REQUEST, CTX);
     const config = { model: 'test-model', topic: 'q' } as unknown as Parameters<InquiryPipelineDeps['runDebate']>[0];
     await h.capturedDeps!.runDebate(config, 'q');
     expect(h.saveDebateSessionSpy).not.toHaveBeenCalled(); // t/476: runDebate no longer saves
@@ -144,14 +154,14 @@ describe('t/4338 + t/476 — the debate session is saved by persistSession, not 
   });
 
   it('refuses to run the debate when the config topic is not the inquiry question (t/284 item 6), before any spend', async () => {
-    await buildInquiryRunPipeline()(REQUEST, CTX);
+    await buildInquiryRunPipeline(BUILTIN_AI_CONTEXT)(REQUEST, CTX);
     const config = { model: 'test-model', topic: 'a different topic' } as unknown as Parameters<InquiryPipelineDeps['runDebate']>[0];
     await expect(h.capturedDeps!.runDebate(config, 'q')).rejects.toThrow(/does not match the inquiry question/);
     expect(h.runHeadlessDebateMock).not.toHaveBeenCalled();
   });
 
   it('runDebate still returns the session/terminationReason to the pipeline', async () => {
-    await buildInquiryRunPipeline()(REQUEST, CTX);
+    await buildInquiryRunPipeline(BUILTIN_AI_CONTEXT)(REQUEST, CTX);
     const config = { model: 'test-model', topic: 'q' } as unknown as Parameters<InquiryPipelineDeps['runDebate']>[0];
     const result = await h.capturedDeps!.runDebate(config, 'q');
     expect(result.session).toEqual({ id: 'session-1' });
@@ -159,7 +169,7 @@ describe('t/4338 + t/476 — the debate session is saved by persistSession, not 
 
   it('a save failure is logged, does not throw, and the job result drops its debate link', async () => {
     h.saveDebateSessionSpy.mockRejectedValueOnce(new Error('WRITE_CONFLICT'));
-    await buildInquiryRunPipeline()(REQUEST, CTX);
+    await buildInquiryRunPipeline(BUILTIN_AI_CONTEXT)(REQUEST, CTX);
     await expect(h.capturedDeps!.persistSession!({ id: 'session-1' } as never)).resolves.toBeUndefined();
     expect(h.warnSpy).toHaveBeenCalledWith(
       expect.objectContaining({ jobId: 'job-123' }),
@@ -176,7 +186,7 @@ describe('t/4917 — debate progress reaches the job through the prod wiring', (
   const config = { model: 'test-model', topic: 'q' } as unknown as Parameters<InquiryPipelineDeps['runDebate']>[0];
 
   it('runDebate relays the pipeline-supplied onProgress to runHeadlessDebate', async () => {
-    await buildInquiryRunPipeline()(REQUEST, CTX);
+    await buildInquiryRunPipeline(BUILTIN_AI_CONTEXT)(REQUEST, CTX);
     const onProgress = vi.fn();
     await h.capturedDeps!.runDebate(config, 'q', onProgress);
     expect(h.runHeadlessDebateMock.mock.calls[0][3]).toBe(onProgress);
@@ -184,13 +194,13 @@ describe('t/4917 — debate progress reaches the job through the prod wiring', (
 
   it('deps.onDebateProgress is the job context\'s sink', async () => {
     const onDebateProgress = vi.fn();
-    await buildInquiryRunPipeline()(REQUEST, { ...CTX, onDebateProgress });
+    await buildInquiryRunPipeline(BUILTIN_AI_CONTEXT)(REQUEST, { ...CTX, onDebateProgress });
     expect(h.capturedDeps!.onDebateProgress).toBe(onDebateProgress);
   });
 
   it('engine events arrive at the job sink as rising {fraction, detail} updates', async () => {
     const updates: DebateProgressUpdate[] = [];
-    await buildInquiryRunPipeline()(REQUEST, { ...CTX, onDebateProgress: (u: DebateProgressUpdate) => updates.push(u) });
+    await buildInquiryRunPipeline(BUILTIN_AI_CONTEXT)(REQUEST, { ...CTX, onDebateProgress: (u: DebateProgressUpdate) => updates.push(u) });
     const deps = h.capturedDeps!;
     // The engine emits raw DebateProgress through whatever onProgress runDebate was handed.
     h.runHeadlessDebateMock.mockImplementationOnce(async (_c: unknown, _a: unknown, _t: unknown, onProgress?: (p: DebateProgress) => void) => {
@@ -216,7 +226,7 @@ describe('t/492 — the inquiry debate carries document titles from sources-inde
 
   it('the config passed to runHeadlessDebate carries docTitles when the index has titles', async () => {
     sourcesIndexHolder.value = INDEX;
-    await buildInquiryRunPipeline()(REQUEST, CTX);
+    await buildInquiryRunPipeline(BUILTIN_AI_CONTEXT)(REQUEST, CTX);
     await h.capturedDeps!.runDebate({ model: 'test-model', topic: 'q' } as unknown as Parameters<InquiryPipelineDeps['runDebate']>[0], 'q');
     const cfg = h.runHeadlessDebateMock.mock.calls[0][0] as unknown as { docTitles?: Record<string, unknown> };
     expect(cfg.docTitles).toEqual({ 'doc-a': { title: 'The Title of A', resolved_url: 'https://example.org/a', provenance_label: 'prov-a' } });
@@ -225,7 +235,7 @@ describe('t/492 — the inquiry debate carries document titles from sources-inde
   it('the config carries no docTitles key when the reader returns null', async () => {
     sourcesIndexHolder.value = null;
     h.runHeadlessDebateMock.mockClear();
-    await buildInquiryRunPipeline()(REQUEST, CTX);
+    await buildInquiryRunPipeline(BUILTIN_AI_CONTEXT)(REQUEST, CTX);
     await h.capturedDeps!.runDebate({ model: 'test-model', topic: 'q' } as unknown as Parameters<InquiryPipelineDeps['runDebate']>[0], 'q');
     const cfg = h.runHeadlessDebateMock.mock.calls[0][0] as unknown as Record<string, unknown>;
     expect('docTitles' in cfg).toBe(false);

@@ -100,7 +100,7 @@ beforeEach(() => {
 describe('t/4338 — inquiry debate persists, then "View raw run" loads it (round trip)', () => {
   it('runDebate persists the session, and GET /api/debates/:id then returns 200 with it', async () => {
     await userContext.runWithUser(USER_CTX, async () => {
-      await buildInquiryRunPipeline()(REQUEST, { onStage: () => {}, jobId: 'job-rt-1' });
+      await buildInquiryRunPipeline(BUILTIN_AI_CONTEXT)(REQUEST, { onStage: () => {}, jobId: 'job-rt-1' });
       const config = { model: 'test-model', topic: 'q' } as unknown as Parameters<InquiryPipelineDeps['runDebate']>[0];
       const debate = await h.capturedDeps!.runDebate(config, 'q');
       await h.capturedDeps!.persistSession!(debate.session as never); // t/476: the pipeline saves via persistSession
@@ -127,7 +127,7 @@ describe('t/4338 — inquiry debate persists, then "View raw run" loads it (roun
     await userContext.runWithUser(USER_CTX, async () => {
       expect((await fileIO.getDebatesQuotaStatus()).current).toBe(0);
 
-      await buildInquiryRunPipeline()(REQUEST, { onStage: () => {}, jobId: 'job-rt-2' });
+      await buildInquiryRunPipeline(BUILTIN_AI_CONTEXT)(REQUEST, { onStage: () => {}, jobId: 'job-rt-2' });
       const config = { model: 'test-model', topic: 'q' } as unknown as Parameters<InquiryPipelineDeps['runDebate']>[0];
       const debate = await h.capturedDeps!.runDebate(config, 'q');
       await h.capturedDeps!.persistSession!(debate.session as never); // t/476: the pipeline saves via persistSession
@@ -155,7 +155,7 @@ describe('t/4338 — inquiry debate persists, then "View raw run" loads it (roun
         const before = await fileIO.getDebatesQuotaStatus();
         expect(before.allowed).toBe(false); // genuinely at quota
 
-        await buildInquiryRunPipeline()(REQUEST, { onStage: () => {}, jobId: 'job-rt-3' });
+        await buildInquiryRunPipeline(BUILTIN_AI_CONTEXT)(REQUEST, { onStage: () => {}, jobId: 'job-rt-3' });
         const config = { model: 'test-model', topic: 'q' } as unknown as Parameters<InquiryPipelineDeps['runDebate']>[0];
         // Must not throw the 429 a normal save would at this point.
         const debate = await h.capturedDeps!.runDebate(config, 'q');

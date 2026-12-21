@@ -23,14 +23,14 @@ import { getDataRoot, getStateRoot } from '../config.js';
 import { scheduleOverlayCommit } from '../storage/overlayCommitScheduler.js';
 import { isAnonymousUser, getCurrentUserId } from '../security/userContext.js';
 import {
-  recountPolicyMembers,
+  recountTopicPolicyMembers,
   serializePolicyRegistry,
   type PolicyRegistry,
   type PolicyPovFileData,
-  type PolicyPovFile,
-  type PolicyPovFiles,
+  type TopicPovFiles,
   type RecountPolicyMembersResult,
 } from '../../../../lib/policy/registryRecount.js';
+import type { TopicContext } from '../../../../lib/topic/context.js';
 
 const COMPONENT = 'policy-registry';
 const LOCK_STALE_MS = 120_000; // 120 s — mirrors PS Enter-GroundingLock (t/4028, e/264#3)
@@ -88,15 +88,14 @@ async function acquirePolicyActionsLock(
   }
 }
 
-// All four files, read in order; the PolicyPovFiles type makes a missing key a compile error (t/4034, #3050).
-async function readAllPovFiles(): Promise<PolicyPovFiles> {
-  const read = async (pov: PolicyPovFile): Promise<PolicyPovFileData> => (await readTaxonomyFile(pov)) as PolicyPovFileData;
-  return {
-    accelerationist: await read('accelerationist'),
-    safetyist: await read('safetyist'),
-    skeptic: await read('skeptic'),
-    situations: await read('situations'),
-  };
+// Every camp file of the topic (read by its file stem, keyed by the camp key) then situations, read in order; recountTopicPolicyMembers refuses a
+// corpus with a missing key (t/4034, #3050). t/1969 S5: the camps come from the topic, not four literals.
+async function readAllPovFiles(topic: TopicContext): Promise<TopicPovFiles> {
+  const read = async (file: string): Promise<PolicyPovFileData> => (await readTaxonomyFile(file)) as PolicyPovFileData;
+  const files: Record<string, PolicyPovFileData> = {};
+  for (const camp of topic.camps) files[camp.key] = await read(camp.fileStem);
+  files.situations = await read('situations');
+  return files;
 }
 
 /** t/2000: a missing core POV file is a 404 now, and its error carries the file path. error() would send "goal: problem" of an
@@ -158,10 +157,11 @@ export function registerPolicyRegistryRoutes(router: Router, ctx: ServerCtx): vo
       const registry = JSON.parse(read.content) as PolicyRegistry;
 
       // Fail closed: any POV-read failure propagates to the outer catch → 500. (p/575#47)
-      const povFiles = await readAllPovFiles();
+      const topic = await ctx.topic.current();
+      const povFiles = await readAllPovFiles(topic);
 
       const { registry: updatedRegistry, updated: updatedItems, changed } =
-        recountPolicyMembers(registry, povFiles, ids);
+        recountTopicPolicyMembers(topic, registry, povFiles, ids);
 
       // Unchanged check before any write — wins over all other checks (e/264#11 point 2)
       if (!changed) {

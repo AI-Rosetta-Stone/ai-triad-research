@@ -45,6 +45,7 @@ vi.mock('../logger.js', () => ({ log: { server: { warn: vi.fn(), info: vi.fn(), 
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
 
 import { buildInquiryRunPipeline } from '../inquiryPipelineDeps.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 
 const REQUEST = { question: 'q', fidelity: 'standard' as const };
 const CTX = { onStage: vi.fn() };
@@ -84,7 +85,7 @@ describe('t/4256 — server-built grounding taxonomy through the real buildGroun
   });
 
   async function buildRealTaxonomy() {
-    await buildInquiryRunPipeline()(REQUEST, CTX);
+    await buildInquiryRunPipeline(BUILTIN_AI_CONTEXT)(REQUEST, CTX);
     return h.capturedDeps!.taxonomy;
   }
 

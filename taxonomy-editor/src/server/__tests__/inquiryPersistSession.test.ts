@@ -43,6 +43,7 @@ vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: 
 import { buildInquiryRunPipeline } from '../inquiryPipelineDeps.js';
 import { runWithUser } from '../security/userContext.js';
 import { loadDebateSession } from '../storage/debateStore.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 
 const REQUEST = { question: 'Is the sky blue?', fidelity: 'standard' as const };
 const CTX = { onStage: vi.fn(), jobId: 'job-t476' };
@@ -81,7 +82,7 @@ function pipelineOrderWithRelevance(deps: InquiryPipelineDeps): Promise<unknown>
 describe('t/476: the saved inquiry session carries the relevance metric (real store)', () => {
   it('reads the saved session back through the real store and finds relevance', async () => {
     h.pipelineOrder = pipelineOrderWithRelevance;
-    const runner = buildInquiryRunPipeline();
+    const runner = buildInquiryRunPipeline(BUILTIN_AI_CONTEXT);
     const result = await asUser(() => runner(REQUEST as never, CTX as never));
     expect((result as { debateId?: string }).debateId).toBe('debate-t476-1');
 
@@ -93,7 +94,7 @@ describe('t/476: the saved inquiry session carries the relevance metric (real st
 
   it('a failed save is logged and the job no longer links to the unstored debate', async () => {
     h.pipelineOrder = pipelineOrderWithRelevance;
-    const runner = buildInquiryRunPipeline();
+    const runner = buildInquiryRunPipeline(BUILTIN_AI_CONTEXT);
     // First run stores debate-t476-1. A second run with the same debate id is refused by the store (mustNotExist).
     await asUser(() => runner(REQUEST as never, CTX as never));
     const second = await asUser(() => runner(REQUEST as never, CTX as never));
