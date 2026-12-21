@@ -39,7 +39,7 @@ async function call(opts: { request: () => Promise<TopicContext>; open?: boolean
 }
 
 const KEYS = ['id', 'isDefault', 'manifest', 'tools'];
-const MANIFEST_KEYS = ['camps', 'domainPhrase', 'issue', 'name', 'subtopics'];
+const MANIFEST_KEYS = ['camps', 'domainPhrase', 'issue', 'modules', 'name', 'subtopics'];
 const CAMP_KEYS = ['color', 'description', 'glyph', 'key', 'label', 'prefix', 'role', 'shortLabel', 'variants'];
 
 describe('GET /api/topic (t/2603)', () => {
@@ -52,6 +52,7 @@ describe('GET /api/topic (t/2603)', () => {
     expect(Object.keys(body.manifest).sort()).toEqual(MANIFEST_KEYS);
     expect((body.manifest.camps as Array<Record<string, unknown>>).map((c) => c.key)).toEqual(['accelerationist', 'safetyist', 'skeptic']);
     for (const c of body.manifest.camps as Array<Record<string, unknown>>) expect(Object.keys(c).sort().every((k) => CAMP_KEYS.includes(k))).toBe(true);
+    expect(body.manifest.modules).toEqual({ policyActions: BUILTIN_AI_CONTEXT.modules.policyActions, empiricalFactCheck: BUILTIN_AI_CONTEXT.modules.empiricalFactCheck });
     expect(out.headers['cache-control']).toBe('public, max-age=60');
   });
 
@@ -90,6 +91,26 @@ describe('GET /api/topic (t/2603)', () => {
     raw.topic.readers = ['secret@example.com']; raw.topic.repo = 'owner/private'; raw.topic.dataRoot = 'D:/secret-root'; raw.camps[0].readers = ['x'];
     const projected = JSON.stringify(projectManifest({ ...BUILTIN_AI_CONTEXT, manifest: raw } as unknown as TopicContext));
     for (const leak of ['secret@example.com', 'owner/private', 'D:/secret-root', 'readers', 'repo', 'dataRoot', 'taxonomyFile', 'persona', '.soul.json', 'taxonomyDir', 'taxonomy/Origin']) expect(projected, leak).not.toContain(leak);
+  });
+});
+
+describe('the projection pins (Quality p/17#433)', () => {
+  const project = (patch: (m: { topic: Record<string, unknown>; camps: Array<Record<string, unknown>> }) => void): { domainPhrase: string; subtopics: unknown[]; camps: Array<{ variants: Array<Record<string, unknown>> }> } => {
+    const raw = JSON.parse(JSON.stringify(BUILTIN_AI_CONTEXT.manifest)) as { topic: Record<string, unknown>; camps: Array<Record<string, unknown>> };
+    patch(raw);
+    return projectManifest({ ...BUILTIN_AI_CONTEXT, manifest: raw } as unknown as TopicContext) as never;
+  };
+  it('a variant carries only id, label and description, whatever else the pack puts on it', () => {
+    const out = project((m) => { m.camps[0].variants = [{ id: 'v1', label: 'V', description: 'd', personaFile: 'personas/x.soul.json', persona: 'p', secret: 1 }]; });
+    expect(out.camps[0].variants).toEqual([{ id: 'v1', label: 'V', description: 'd' }]);
+  });
+  it('subtopics keep only strings', () => {
+    const out = project((m) => { m.topic.subtopics = ['a', 3, null, { x: 1 }, 'b']; });
+    expect(out.subtopics).toEqual(['a', 'b']);
+  });
+  it('a missing domain phrase is an empty string, never undefined or the AI phrase', () => {
+    const out = project((m) => { m.topic.framing = {}; });
+    expect(out.domainPhrase).toBe('');
   });
 });
 

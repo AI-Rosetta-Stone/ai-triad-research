@@ -30,7 +30,7 @@ function projectCamp(camp: Rec): Rec {
   return { ...pick(camp, CAMP_FIELDS), variants };
 }
 
-/** The allow-listed manifest body: the keys of the top level are exactly name, issue, domainPhrase, subtopics, camps. */
+/** The allow-listed manifest body: the keys of the top level are exactly name, issue, domainPhrase, subtopics, camps, modules. `modules` are the two booleans of the topic context (PA t/2603#7: a page must not guess whether its topic has policy actions). */
 export function projectManifest(topic: TopicContext): Rec {
   const m = topic.manifest as unknown as { topic: Rec & { framing?: Rec; subtopics?: unknown }; camps: Rec[] };
   return {
@@ -39,6 +39,7 @@ export function projectManifest(topic: TopicContext): Rec {
     domainPhrase: str(m.topic.framing?.domainPhrase) ?? '',
     subtopics: Array.isArray(m.topic.subtopics) ? (m.topic.subtopics as unknown[]).filter((s): s is string => typeof s === 'string') : [],
     camps: m.camps.map(projectCamp),
+    modules: { policyActions: topic.modules.policyActions === true, empiricalFactCheck: topic.modules.empiricalFactCheck === true },
   };
 }
 
