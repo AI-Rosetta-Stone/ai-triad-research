@@ -442,6 +442,7 @@ const topicResolver = createTopicContextResolver({
   fallback: BUILTIN_AI_MANIFEST, // supplied HERE, at the edge, so topicContextResolver.ts imports nothing of the AI pack
   mainRef: BASE_BRANCH_REF,
   warn: logTopicWarning,
+  requestTopicId: getRequestTopicId,
 });
 
 const serverCtx: ServerCtx = {

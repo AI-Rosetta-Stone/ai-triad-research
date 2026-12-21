@@ -56,6 +56,8 @@ export interface TopicContextResolverOptions {
   /** The ref a handler's read is pinned to: the shared base data, never a user's session overlay (BASE_BRANCH_REF). */
   mainRef: string;
   warn: (level: TopicWarnLevel, message: string) => void;
+  /** The request's topic id, supplied by the app edge (server.ts passes getRequestTopicId, which THROWS outside a request that resolved a topic): so this file never reads the request store itself (requestTopicReadGuard). */
+  requestTopicId: () => string;
   /** Loader options, for tests. */
   now?: () => number;
   ttlMs?: number;
@@ -68,6 +70,8 @@ export interface TopicContextResolver {
   current(): Promise<TopicContext>;
   /** The context of one listed topic (t/2159). An id not in the list rejects with the registry's `unknown_topic` error. */
   forTopic(id: string): Promise<TopicContext>;
+  /** The context of the REQUEST's topic (t/2170 step B): `forTopic(requestTopicId())`. Rejects with `request_topic_unresolved` when no topic is in scope, never the default; the default is `current()`. */
+  forRequest(): Promise<TopicContext>;
   /** Loader stats per topic id, then per data root, then per ref, for the readiness detail (S7). */
   stats(): Record<string, Record<string, Record<string, TopicLoaderStats>>>;
 }
@@ -135,6 +139,7 @@ export function createTopicContextResolver(opts: TopicContextResolverOptions): T
   return {
     registry: opts.registry,
     forTopic,
+    forRequest: async () => forTopic(opts.requestTopicId()),
     current: () => forTopic(opts.registry.defaultId),
     stats: () => {
       const out: Record<string, Record<string, Record<string, TopicLoaderStats>>> = {};
