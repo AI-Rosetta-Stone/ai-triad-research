@@ -10,12 +10,18 @@
 //   3. a socket that did open and later drops keeps the existing backoff reconnect, up to its cap.
 
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
+import { isTabActive, onTabActiveChange } from '../lib/pollGate';
 import { SITE_WIDE_TOPIC } from '@lib/topic/browser'; // t/2177 S3-2: `topic: "*"` marks an event for EVERY topic; defined once by Shared Lib (#7780), a string no topic id can equal
 
 const WS_HANDSHAKE_TIMEOUT_MS = 10_000;
 const WS_RECONNECT_BASE_MS = 2_000;
 const WS_RECONNECT_MAX_MS = 60_000;
 const WS_MAX_RECONNECT_ATTEMPTS = 10;
+/** t/2659: a tab the poll gate calls hidden or idle for this long closes its /ws/events socket (an open socket keeps the hosted replica from scaling to zero). */
+export const SOCKET_IDLE_GRACE_MS = 5 * 60_000;
+
+/** t/2659: the quiet-tab gate for the socket: hidden or idle, for EVERY viewer (the poll gate is on only for anonymous ones by default; an open socket keeps the replica up whoever holds it). */
+export const socketGate = { allowed: () => isTabActive(), onChange: (listener: (allowed: boolean) => void) => onTabActiveChange(listener) };
 
 export type EventCallback = (data: unknown) => void;
 
@@ -40,6 +46,10 @@ export interface EventBusDeps {
   CONNECTING: number;
   /** t/2177 S3-1 (PA p/494#43): the topic this page belongs to (null: the unprefixed address). A message that names ANOTHER topic is dropped with one WARN; a message with no topic is delivered (tolerant until the server tags every message, K5 t/2164#11). */
   pageTopic?: () => string | null;
+  /** t/2659: the quiet-tab gate (pollGate): `allowed()` is false while the tab is hidden or idle; `onChange` calls back when that flips and returns its unsubscribe. Absent: the socket stays open for the page's life (Electron, tests). */
+  gate?: { allowed: () => boolean; onChange: (listener: (allowed: boolean) => void) => () => void };
+  /** How long the gate must stay closed before the socket is closed. Default {@link SOCKET_IDLE_GRACE_MS}. */
+  idleGraceMs?: number;
 }
 
 /** The recorder entry for a bridge event; the record() call itself stays literal at each catch (ADR-003). */
@@ -57,13 +67,16 @@ export function createEventBus(deps: EventBusDeps) {
   let starting = false;
   let reconnectAttempts = 0;
   let reminted = false; // one re-mint + retry per run of pre-open failures; reset by a socket that opens
+  let suspended = false; // t/2659: the tab was quiet past the grace: no socket, no reconnect, until the gate opens again
+  let graceTimer: ReturnType<typeof setTimeout> | null = null;
 
   const live = () => ws && (ws.readyState === deps.OPEN || ws.readyState === deps.CONNECTING);
 
   function connect(): void {
-    if (live()) return;
+    if (live() || suspended) return;
     const socket = deps.open();
     ws = socket;
+    startGate();
     let opened = false;
     const handshakeTimer = deps.setTimer(() => {
       if (socket.readyState === deps.CONNECTING) {
@@ -121,7 +134,7 @@ export function createEventBus(deps: EventBusDeps) {
   }
 
   function ensureEventSocket(): void {
-    if (live() || starting) return;
+    if (live() || starting || suspended) return;
     starting = true;
     deps.ensureSession().then((ok) => {
       starting = false;
@@ -133,6 +146,36 @@ export function createEventBus(deps: EventBusDeps) {
     });
   }
 
+  /** t/2659: close the socket for a quiet tab; no reconnect timer survives (onclose and every connect path check `suspended`). */
+  function suspend(): void {
+    suspended = true;
+    const socket = ws;
+    ws = null;
+    if (socket) { socket.onclose = null; socket.onmessage = null; socket.close(); }
+  }
+
+  function onGateChange(allowed: boolean): void {
+    if (!allowed) {
+      if (graceTimer === null && !suspended) graceTimer = deps.setTimer(() => { graceTimer = null; suspend(); }, deps.idleGraceMs ?? SOCKET_IDLE_GRACE_MS);
+      return;
+    }
+    if (graceTimer !== null) { deps.clearTimer(graceTimer); graceTimer = null; }
+    if (suspended) {
+      suspended = false;
+      reconnectAttempts = 0; // a fresh start, not the tail of the old backoff: one reopen, no storm
+      reminted = false;
+      if (listeners.size > 0) ensureEventSocket();
+    }
+  }
+  // Subscribed at the first connection, not when the bus is created: the gate installs page listeners (pollGate), and a page that never opens a socket needs none.
+  let gateStarted = false;
+  function startGate(): void {
+    if (gateStarted || !deps.gate) return;
+    gateStarted = true;
+    deps.gate.onChange(onGateChange);
+    if (!deps.gate.allowed()) onGateChange(false);
+  }
+
   function addEventListener(type: string, callback: EventCallback): () => void {
     ensureEventSocket();
     if (!listeners.has(type)) listeners.set(type, new Set());
@@ -140,5 +183,5 @@ export function createEventBus(deps: EventBusDeps) {
     return () => { listeners.get(type)?.delete(callback); };
   }
 
-  return { addEventListener, ensureEventSocket, socket: () => ws };
+  return { addEventListener, ensureEventSocket, socket: () => ws, suspended: () => suspended };
 }

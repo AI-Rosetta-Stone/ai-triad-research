@@ -96,13 +96,19 @@ export function isPollAllowed(idleMs: number = POLL_IDLE_MS): boolean {
   return shouldPoll(pageVisible(), Date.now() - lastInputAt, idleMs);
 }
 
-/**
- * Calls `listener(allowed)` whenever the answer changes: on a visibility change, on the first input
- * after idling, and when the idle deadline passes. Returns an unsubscribe function.
- */
-export function onPollAllowedChange(listener: (allowed: boolean) => void, idleMs: number = POLL_IDLE_MS): () => void {
+/** t/2659: the page's own hidden/idle answer, ignoring whether the poll gate is switched on (a socket must close for a quiet tab for EVERY viewer, not only anonymous ones). */
+export function isTabActive(idleMs: number = POLL_IDLE_MS): boolean {
   install();
-  let allowed = isPollAllowed(idleMs);
+  return shouldPoll(pageVisible(), Date.now() - lastInputAt, idleMs);
+}
+
+/**
+ * Watches an answer and calls `listener(allowed)` whenever it changes: on a visibility change, on the first input after idling, and when the idle
+ * deadline passes. `deadlineApplies` says whether an idle deadline timer is needed (see onPollAllowedChange).
+ */
+function watchAnswer(answer: (idleMs: number) => boolean, deadlineApplies: () => boolean, listener: (allowed: boolean) => void, idleMs: number): () => void {
+  install();
+  let allowed = answer(idleMs);
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
 
   // Re-check the answer, notify on a flip, and (while allowed) re-arm a timer for the idle deadline.
@@ -111,10 +117,10 @@ export function onPollAllowedChange(listener: (allowed: boolean) => void, idleMs
   // in every idle tab. Switched off there's no deadline to wait for; a later switch-on takes effect at
   // the next input or visibility change.
   const evaluate = () => {
-    const next = isPollAllowed(idleMs);
+    const next = answer(idleMs);
     if (next !== allowed) { allowed = next; listener(next); }
     if (idleTimer !== undefined) clearTimeout(idleTimer);
-    idleTimer = allowed && pollGateEnabled() ? setTimeout(evaluate, Math.max(idleMs - (Date.now() - lastInputAt), 0) + 1) : undefined;
+    idleTimer = allowed && deadlineApplies() ? setTimeout(evaluate, Math.max(idleMs - (Date.now() - lastInputAt), 0) + 1) : undefined;
   };
 
   subscribers.add(evaluate);
@@ -123,6 +129,19 @@ export function onPollAllowedChange(listener: (allowed: boolean) => void, idleMs
     subscribers.delete(evaluate);
     if (idleTimer !== undefined) clearTimeout(idleTimer);
   };
+}
+
+/**
+ * Calls `listener(allowed)` whenever the answer changes: on a visibility change, on the first input
+ * after idling, and when the idle deadline passes. Returns an unsubscribe function.
+ */
+export function onPollAllowedChange(listener: (allowed: boolean) => void, idleMs: number = POLL_IDLE_MS): () => void {
+  return watchAnswer(isPollAllowed, pollGateEnabled, listener, idleMs);
+}
+
+/** t/2659: the same watcher for {@link isTabActive}: it does not depend on the poll gate being switched on. */
+export function onTabActiveChange(listener: (active: boolean) => void, idleMs: number = POLL_IDLE_MS): () => void {
+  return watchAnswer(isTabActive, () => true, listener, idleMs);
 }
 
 /**
