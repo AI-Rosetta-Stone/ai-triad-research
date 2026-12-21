@@ -37,6 +37,7 @@ import { CampGlyph, povToCamp } from '../shared/CampGlyph';
 import { hasDropCap } from './dropCap';
 import { TheoryLink } from '../shared/TheoryLink';
 import './StatementCard.css';
+import './RoundHeading.css';
 import './StatementHeaderNarrow.css';
 
 import { VocabTermsView } from './VocabularyPanel';
@@ -129,12 +130,10 @@ export function PhaseTransitionCard({ type }: {
   );
 }
 
+/** t/2711 (D-226 option A): a transcript part heading (Opening statements, Cross examination, Fact check, Synthesis); a real h2 and a scroll target. */
 export function PhaseHairline({ label }: { label: string }) {
-  return (
-    <div className="phase-hairline">
-      <span className="phase-hairline-label">{label}</span>
-    </div>
-  );
+  const id = `debate-part-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
+  return <h2 className="debate-part-heading" id={id} tabIndex={-1}>{label}</h2>;
 }
 
 export function HighlightedText({ text, query, matchOffset, currentIndex, glossary = false }: {

@@ -22,7 +22,7 @@ function scrollTopAfterClick(headingTop: number | null): number {
   const view = render(
     <div className="debate-scroll-content" style={{ overflowY: 'auto' }}>
       {entries.map(e => <div key={e.id} id={`debate-entry-${e.id}`} />)}
-      {headingTop !== null && <h4 data-round-heading-for="d3">Round 2: Who bears the cost</h4>}
+      {headingTop !== null && <h3 data-round-heading-for="d3">Round 2: Who bears the cost</h3>}
       <section id="debate-terms-section" />
       <TranscriptOutline transcript={entries} />
     </div>,
