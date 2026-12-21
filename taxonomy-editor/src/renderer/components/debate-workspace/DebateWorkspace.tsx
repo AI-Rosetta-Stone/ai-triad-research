@@ -380,9 +380,6 @@ function computeTranscriptHairline(entry: ActiveTranscriptEntry, idx: number, tr
   if (isSynthesisStart(type, prevType)) {
     return <PhaseHairline key={`hairline-synthesis-${idx}`} label="Synthesis" />;
   }
-  if (type === 'fact-check' && transcript.findIndex((e) => e.type === 'fact-check') === idx) {
-    return <PhaseHairline key={`hairline-factcheck-${idx}`} label="Fact check" />;
-  }
   return null;
 }
 
