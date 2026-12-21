@@ -2,7 +2,8 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { screen, fireEvent, waitFor } from '@testing-library/react';
+import { renderWithTopic } from '../../topic/testing';
 
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => null }));
 vi.mock('@bridge', () => ({
@@ -31,13 +32,13 @@ describe('FactsPanel (t/1025, t/1906)', () => {
   afterEach(() => { vi.restoreAllMocks(); });
 
   it('shows an empty state for a node with no linked evidence', async () => {
-    render(<FactsPanel nodeId="node-empty" />);
+    renderWithTopic(<FactsPanel nodeId="node-empty" />);
     await waitFor(() => expect(screen.getByText(/No source evidence linked/)).toBeInTheDocument());
   });
 
   it('lists facts; clicking an already-expanded card collapses it (firing onSelectFact(null))', async () => {
     const onSelectFact = vi.fn();
-    render(<FactsPanel nodeId="node-facts" onSelectFact={onSelectFact} />);
+    renderWithTopic(<FactsPanel nodeId="node-facts" onSelectFact={onSelectFact} />);
     // t/4919: the only (first) fact is default-expanded once facts load, so doc-42 ends up
     // visible without a click — but the label (always rendered, expanded or not) can commit
     // one render before the separate default-expand effect's setExpanded(0) does, so this
@@ -60,7 +61,7 @@ describe('FactsPanel (t/1025, t/1906)', () => {
   describe('default-expand first fact (t/4919)', () => {
     it('expands the first fact on mount (async load) without calling onSelectFact', async () => {
       const onSelectFact = vi.fn();
-      render(<FactsPanel nodeId="node-facts" onSelectFact={onSelectFact} />);
+      renderWithTopic(<FactsPanel nodeId="node-facts" onSelectFact={onSelectFact} />);
       await waitFor(() => expect(screen.getByText(/doc-42/)).toBeInTheDocument());
       // t/4969: the default-expand effect can land a tick after the facts text commits, so
       // this must be awaited too, not asserted synchronously (was flaky under shard contention).
@@ -72,7 +73,7 @@ describe('FactsPanel (t/1025, t/1906)', () => {
 
     it('re-applies the default to the new node\'s first fact on a node change', async () => {
       const onSelectFact = vi.fn();
-      const { rerender } = render(<FactsPanel nodeId="node-facts" onSelectFact={onSelectFact} />);
+      const { rerender } = renderWithTopic(<FactsPanel nodeId="node-facts" onSelectFact={onSelectFact} />);
       await waitFor(() => expect(screen.getByText(/doc-42/)).toBeInTheDocument());
 
       rerender(<FactsPanel nodeId="node-mention" onSelectFact={onSelectFact} />);
@@ -93,7 +94,7 @@ describe('FactsPanel (t/1025, t/1906)', () => {
       // default lands: gated, B's card first commits collapsed and then flips open (the effect
       // reacted to B's facts); ungated, it's inserted already open (the default was pre-applied
       // from A's stale facts).
-      const { container, rerender } = render(<FactsPanel nodeId="node-facts" />);
+      const { container, rerender } = renderWithTopic(<FactsPanel nodeId="node-facts" />);
       await waitFor(() => expect(screen.getByText(/doc-42/)).toBeInTheDocument());
 
       const flips: Array<{ label: string | null; from: string | null; to: string | null }> = [];
@@ -115,7 +116,7 @@ describe('FactsPanel (t/1025, t/1906)', () => {
 
     it('collapsing the default-expanded fact works, and it does not reopen on an unrelated re-render', async () => {
       const onSelectFact = vi.fn();
-      const { rerender } = render(<FactsPanel nodeId="node-facts" onSelectFact={onSelectFact} />);
+      const { rerender } = renderWithTopic(<FactsPanel nodeId="node-facts" onSelectFact={onSelectFact} />);
       await waitFor(() => expect(screen.getByText(/doc-42/)).toBeInTheDocument());
 
       fireEvent.click(screen.getByText('Economic growth'));
@@ -129,14 +130,14 @@ describe('FactsPanel (t/1025, t/1906)', () => {
     });
 
     it('an empty fact list renders without throwing and applies no default', async () => {
-      render(<FactsPanel nodeId="node-empty" />);
+      renderWithTopic(<FactsPanel nodeId="node-empty" />);
       await waitFor(() => expect(screen.getByText(/No source evidence linked/)).toBeInTheDocument());
     });
   });
 
   it('linkifies a stored mention and routes via the wired onSelectRef (t/1906)', async () => {
     const onSelectRef = vi.fn();
-    render(<FactsPanel nodeId="node-mention" onSelectRef={onSelectRef} />);
+    renderWithTopic(<FactsPanel nodeId="node-mention" onSelectRef={onSelectRef} />);
     // Links render only in the EXPANDED claim (the muted collapsed preview stays plain
     // text for WCAG AA — see FactsPanel §9 note). t/4919: the only (first) fact is
     // default-expanded once facts load, so no click is needed to expand it here.
@@ -150,7 +151,7 @@ describe('FactsPanel (t/1025, t/1906)', () => {
   });
 
   it('renders mentions as PLAIN text when no onSelectRef is wired (t/1977 — no dead links)', async () => {
-    render(<FactsPanel nodeId="node-mention" />); // no co-mounted pane → no handler
+    renderWithTopic(<FactsPanel nodeId="node-mention" />); // no co-mounted pane → no handler
     // t/4919: default-expanded, no click needed.
     await waitFor(() => expect(screen.getByText('Model release')).toBeInTheDocument());
     // The claim text is present, but "Anthropic" is NOT a link (would be a dead click).

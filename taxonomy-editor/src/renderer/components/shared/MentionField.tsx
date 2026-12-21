@@ -13,6 +13,7 @@ import type { EntityRef } from '@lib/entities/types';
 import type { Mention } from '@lib/entities/mentionTypes';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useDebateStore } from '../../hooks/useDebateStore';
+import { useTopic } from '../../topic/TopicProvider';
 import { buildFieldSegments, type ContainerField, type MentionSegment, type ReconstructedContainer } from './mentionText';
 import './refLinkifyPlugin.css'; // MentionField hard-codes `.ref-link` without going through the plugin; this is the ONLY thing styling NodeDetail's mention links once the global leak is removed (t/1907, TL2 p/287#3)
 
@@ -81,7 +82,8 @@ export function MentionField({ field, mentions, onSelectRef }: {
   mentions: Mention[];
   onSelectRef: (ref: EntityRef) => void;
 }) {
-  const segments = useMemo(() => buildFieldSegments(field, mentions), [field, mentions]);
+  const topic = useTopic();
+  const segments = useMemo(() => buildFieldSegments(topic, field, mentions), [topic, field, mentions]);
   return (
     <>
       {segments.map((seg, i) => seg.ref
@@ -110,6 +112,7 @@ export function useContainerMentionKit(
   containerId: string | null,
   container: ReconstructedContainer,
 ): ContainerMentionKit {
+  const topic = useTopic();
   const mentions = useContainerMentions(containerId);
   const onSelectRef = useCallback((ref: EntityRef) => useDebateStore.getState().setSelectedRef(ref), []);
   const renderField = useCallback((fieldName: string, fallback: string): ReactNode => {
@@ -120,8 +123,8 @@ export function useContainerMentionKit(
   }, [container, mentions, onSelectRef]);
   const segmentsFor = useCallback((fieldName: string): MentionSegment[] => {
     const field = container.fields.find(f => f.name === fieldName);
-    return field ? buildFieldSegments(field, mentions) : [];
-  }, [container, mentions]);
+    return field ? buildFieldSegments(topic, field, mentions) : [];
+  }, [topic, container, mentions]);
   return { mentions, onSelectRef, renderField, segmentsFor };
 }
 

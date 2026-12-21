@@ -7,6 +7,7 @@
 // the render-side staleness (quote-match) guard.
 
 import { describe, it, expect } from 'vitest';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
 import { createHash } from 'node:crypto';
 import type { Mention } from '@lib/entities/mentionTypes';
 import goldenFixtures from '@lib/entities/mentionTextFixtures.json';
@@ -113,7 +114,7 @@ describe('buildFieldSegments — offset overlay + staleness guard', () => {
   const descField = fields[1];        // start 18 (16 + 2)
 
   it('links a mention inside the label field and leaves the rest plain', () => {
-    const segs = buildFieldSegments(labelField, [m('org-001', 'OpenAI', 0)]);
+    const segs = buildFieldSegments(BUILTIN_AI_CONTEXT, labelField, [m('org-001', 'OpenAI', 0)]);
     expect(segs.map(s => [s.text, s.ref?.id])).toEqual([
       ['OpenAI', 'org-001'],
       [' builds AI', undefined],
@@ -122,7 +123,7 @@ describe('buildFieldSegments — offset overlay + staleness guard', () => {
 
   it('maps a GLOBAL offset in the second field to the right local slice', () => {
     // 'The lab ' = 8 chars → 'OpenAI' at descField.start(18) + 8 = 26
-    const segs = buildFieldSegments(descField, [m('org-001', 'OpenAI', 26)]);
+    const segs = buildFieldSegments(BUILTIN_AI_CONTEXT, descField, [m('org-001', 'OpenAI', 26)]);
     expect(segs.map(s => [s.text, s.ref?.id])).toEqual([
       ['The lab ', undefined],
       ['OpenAI', 'org-001'],
@@ -132,23 +133,23 @@ describe('buildFieldSegments — offset overlay + staleness guard', () => {
 
   it('excludes mentions belonging to other fields', () => {
     // The description-field mention (offset 26) must not affect the label field.
-    const segs = buildFieldSegments(labelField, [m('org-001', 'OpenAI', 26)]);
+    const segs = buildFieldSegments(BUILTIN_AI_CONTEXT, labelField, [m('org-001', 'OpenAI', 26)]);
     expect(segs).toEqual([{ text: 'OpenAI builds AI' }]);
   });
 
   it('STALENESS GUARD: drops a mention whose quote no longer matches the text → plain', () => {
-    const segs = buildFieldSegments(labelField, [m('org-001', 'Xpenai', 0)]);
+    const segs = buildFieldSegments(BUILTIN_AI_CONTEXT, labelField, [m('org-001', 'Xpenai', 0)]);
     expect(segs).toEqual([{ text: 'OpenAI builds AI' }]); // no link
   });
 
   it('drops a mention with an unparseable entity_ref → plain', () => {
-    const segs = buildFieldSegments(labelField, [m('not-a-real-token!!', 'OpenAI', 0)]);
+    const segs = buildFieldSegments(BUILTIN_AI_CONTEXT, labelField, [m('not-a-real-token!!', 'OpenAI', 0)]);
     expect(segs).toEqual([{ text: 'OpenAI builds AI' }]);
   });
 
   it('renders multiple mentions in one field, sorted, with plain gaps', () => {
     // 'OpenAI builds AI': link 'OpenAI'(0) and 'AI'(14)
-    const segs = buildFieldSegments(labelField, [m('org-002', 'AI', 14), m('org-001', 'OpenAI', 0)]);
+    const segs = buildFieldSegments(BUILTIN_AI_CONTEXT, labelField, [m('org-002', 'AI', 14), m('org-001', 'OpenAI', 0)]);
     expect(segs.map(s => [s.text, s.ref?.id])).toEqual([
       ['OpenAI', 'org-001'],
       [' builds ', undefined],
@@ -157,7 +158,7 @@ describe('buildFieldSegments — offset overlay + staleness guard', () => {
   });
 
   it('defends against overlapping mentions — the later overlap is skipped', () => {
-    const segs = buildFieldSegments(labelField, [m('org-001', 'OpenAI', 0), m('org-002', 'penAI', 1)]);
+    const segs = buildFieldSegments(BUILTIN_AI_CONTEXT, labelField, [m('org-001', 'OpenAI', 0), m('org-002', 'penAI', 1)]);
     expect(segs.map(s => [s.text, s.ref?.id])).toEqual([
       ['OpenAI', 'org-001'],
       [' builds AI', undefined],
@@ -165,7 +166,7 @@ describe('buildFieldSegments — offset overlay + staleness guard', () => {
   });
 
   it('a field with no mentions renders as a single plain segment', () => {
-    expect(buildFieldSegments(labelField, [])).toEqual([{ text: 'OpenAI builds AI' }]);
+    expect(buildFieldSegments(BUILTIN_AI_CONTEXT, labelField, [])).toEqual([{ text: 'OpenAI builds AI' }]);
   });
 });
 
@@ -184,4 +185,20 @@ describe('golden fixtures (cross-runtime recipe-drift guard, t/1904)', () => {
       expect(createHash('sha256').update(text, 'utf8').digest('hex')).toBe(fx.expected_sha256);
     });
   }
+});
+
+describe('buildFieldSegments reads the topic (t/2587, t/2658)', () => {
+  it('a node id of another topic\'s camp prefix links under that topic and stays plain text under the AI topic', async () => {
+    const { BUILTIN_AI_MANIFEST, createTopicContext } = await import('@lib/topic/browser');
+    const manifest = JSON.parse(JSON.stringify(BUILTIN_AI_MANIFEST));
+    manifest.topic = { ...manifest.topic, id: 'pilot' };
+    manifest.camps = [{ ...manifest.camps[0], key: 'pro', prefix: 'pro', label: 'Pro', shortLabel: 'Pro' }, { ...manifest.camps[1], key: 'con', prefix: 'con', label: 'Con', shortLabel: 'Con' }];
+    const pilot = createTopicContext(manifest, { packRoot: '<test>' });
+    const field = { name: 'description', text: 'see pro-beliefs-001 here', start: 0 };
+    const mention = { entity_ref: 'pro-beliefs-001', quote: 'pro-beliefs-001', offset: 4 } as Mention;
+    const underPilot = buildFieldSegments(pilot, field, [mention]);
+    expect(underPilot[1]).toEqual({ text: 'pro-beliefs-001', ref: expect.objectContaining({ kind: 'node', id: 'pro-beliefs-001' }) });
+    const underAi = buildFieldSegments(BUILTIN_AI_CONTEXT, field, [mention]);
+    expect(underAi.every(seg => !seg.ref)).toBe(true);
+  });
 });
