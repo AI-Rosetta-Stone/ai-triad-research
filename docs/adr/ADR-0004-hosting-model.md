@@ -1,7 +1,7 @@
 # ADR-0004: Hosting model for topics
 
 **Status:** Accepted 2026-12-11 (TL review t/1940#3). Amended 2026-12-14 for the PI's decision D-158, which replaces D-124 (TL review t/2155). Amended 2026-12-21 for the decisions and rulings of the week of 2026-12-14 (t/2184).
-**Deciders:** PI (D-158, t/1931#27, replacing D-124; also D-125, D-131, D-132, D-160, D-161, D-195, D-208). Tech Lead for the conditions on the shared site (t/1931#26, p/471#144, t/2155#3 and #7), for the storage layout (t/1951#8 and #10) and for the resources of a separate deployment (t/1940#3).
+**Deciders:** PI (D-158, t/1931#27, replacing D-124; also D-125, D-131, D-132, D-160, D-161, D-195, D-208, D-211, D-212). Tech Lead for the conditions on the shared site (t/1931#26, p/471#144, t/2155#3 and #7), for the storage layout (t/1951#8 and #10) and for the resources of a separate deployment (t/1940#3).
 **Context ticket:** t/1931 · **Design:** `docs/design/HLD-platform-topic-separation.md`
 
 ## Context
@@ -42,12 +42,19 @@ only ever mean one topic. The change that first adds a second topic also sets
 `SITE_TOPICS_REQUIRED`, and from then on a start without the list fails. A dropped setting or an
 older template then cannot bring the site up serving the AI topic alone (TL, p/471#151).
 
-A topic's own settings live in its entry (`lib/topic/siteTopics.ts`). Two of them have a default
-chosen so that a forgotten field is the safe case. `anonymousReading` says whether the topic can
-be read without signing in, and absent means no. `derived` says whether the topic's derived
-files (its embeddings, dictionary, entities, organizations and edges) must exist for the topic to
-report ready. It is `required` or `optional`, and absent means required. An operator marks a new
-pack `optional` until it has produced those files (t/2420).
+A topic's own settings live in its entry (`lib/topic/siteTopics.ts`). Four of them have a default
+chosen so that a forgotten field is the safe case.
+
+- `anonymousReading` says whether the topic can be read without signing in. Absent means no.
+- `readers` lists the people who may read a topic that is not public (D-211). Absent means an
+  empty list, which is admins only.
+- `tools` says which tools the topic offers beyond reading (D-212). Absent means none.
+- `derived` says whether the topic's derived files (its embeddings, dictionary, entities,
+  organizations and edges) must exist for the topic to report ready. It is `required` or
+  `optional`, and absent means required. An operator marks a new pack `optional` until it has
+  produced those files (t/2420).
+
+Section 8 says how the first three are used.
 
 Some state belongs to the site or to a person and has no topic. That is the feature flags, the
 runtime configuration, the quota configuration, stored keys, the anonymous-session secret and
@@ -77,6 +84,25 @@ t/1940#3: the unread copy leaves the image and no per-topic snapshot is built (p
 then decided that no fallback for a GitHub outage is built (D-208, option (a)). The site has none
 today and none is planned.
 
+**What happens when GitHub cannot be reached.** This is the account of ServerStorage, who owns
+the code (t/2551#4), with the fix that reached production on 2026-12-18 (#7847).
+
+- A replica that is running and has loaded its data keeps serving that data and refuses edits
+  (as recorded in D-208).
+- A replica that starts during the outage has nothing to serve. Production keeps no cache
+  between starts (`TAXONOMY_CACHE_DIR` is a path inside the container, `deploy/azure/main.bicep`),
+  so visitors get an error until GitHub is back.
+- That replica now reports `failed` on `/healthz` and `/readyz`, retries the load on every poll,
+  about once a minute, and becomes ready by itself
+  (`taxonomy-editor/src/server/storage/githubAPIBackend.ts`, `attemptLoadRecovery`). Before the
+  fix, a replica that started with no token never retried and stayed down, or served data that
+  never updated, until someone restarted it.
+- A start in which `initialize` itself throws still does not recover without a restart (t/480).
+
+The staging rehearsal showed the failed state and the retry loop about every 60 seconds, and a
+clean start (t/2551#21). Recovery on one deployed replica, from a failing token to a working
+one, was not rehearsed, because it needs a vault role nobody was given. A unit test covers it.
+
 ### 4. Conditions on the shared site
 
 The earlier version of this ADR listed six rules that kept a shared service reachable. They were
@@ -93,6 +119,16 @@ the Tech Lead set (t/1931#26).
    request path that finds no topic there throws, and never assumes a default. Code outside a
    request, such as start-up, pollers and command-line tools, passes the topic explicitly.
    Handlers still receive a topic context and pass it down (TL, t/2155#7).
+
+   One exception exists, and it is scoped (TL, p/471#284; t/1970#23). A renderer document serves
+   one topic for its whole life: a topic switch is a full page load on the site and a restart on
+   the desktop. Its entry point may therefore bind the document's topic once, for store actions
+   that no caller can hand a topic to (`taxonomy-editor/src/renderer/topic/documentTopic.ts`).
+   Reading the binding before it is bound throws. A second bind with a different topic throws.
+   Components still read the topic from the provider. The files allowed to read the binding are
+   listed in a guard test (`documentTopic.guard.test.ts`). The exception covers the taxonomy
+   editor's renderer, and Summary Viewer's if it ever needs it (it does not today, p/495#24). It
+   covers nothing in the server, the libraries or the desktop main process.
 2. **Each topic's data and credentials are kept apart.** Other topics are stored beside the AI
    topic, never inside it. On the file share each has its own root under `/mnt/topics/<id>/`. In
    blob storage there are two containers for all topics other than the default, split by who may
@@ -125,6 +161,13 @@ the Tech Lead set (t/1931#26).
    the platform and the default topic, and the state of each topic is shown to signed-in admins
    only. A topic other than the default that is down does not fail a deploy. It raises its own
    alert, and a topic is checked on staging before it is added to production.
+
+   As built: once the site's list is written out, `/readyz` decides the embeddings part of its
+   answer from the default topic's own file, and no longer from a constant of the AI pack
+   (`taxonomy-editor/src/server/topicEmbeddingsReadiness.ts`). The state of every topic is in the
+   admin health view, as a code from a closed list and a fixed sentence, never the error text
+   (Security, p/93#463). The server also logs one state line a minute for each topic other than
+   the default, which is what the topic alert reads (`topicReadinessReporter.ts`, t/2437).
 5. **Roles are per topic.** An admin of one topic is not thereby an admin of another. Admin lists,
    read-only lists and user tiers are stored as a person, a topic and a role from the first day.
    A record whose topic is missing, empty or unknown grants no role. Today's lists are converted
@@ -212,6 +255,47 @@ sign-in and its own vault, so its users and their keys are not reachable from ou
   is.
 - **One topic alone.** CI starts the image with a single entry in the list and runs the smoke
   test (condition 6). This is also how production runs until energy policy is added.
+
+### 8. What the site serves for a topic
+
+**Every route has one class, and one gate reads it.** The classes are in one table
+(`taxonomy-editor/src/server/routeTopicClasses.ts`, t/2170 B0).
+
+| Class | Meaning | Under a topic other than the default |
+|---|---|---|
+| `topic` | Answers from the request topic's own data | Served |
+| `site` | The same for every topic, such as sign-in, health and stored keys | Served |
+| `default-only` | Still reads the default topic's data | Refused with a fixed 403, code `topic_route_unavailable` |
+
+A route with no class fails a test, so nothing is classed by omission. A route moves from
+`default-only` to `topic` in the same change that makes its handler read the request's topic. On
+2026-12-21 one route is `topic`, and the 20 routes the reading pages need are being converted
+(t/2170 step B, list on t/2584).
+
+**Who may read a topic is decided once, at that gate.** A topic whose entry sets
+`anonymousReading` is public. For any other topic the PI decided that only the people named in
+its `readers` list, and admins, may read it (D-211, option (b)). To everyone else such a topic
+must look exactly like one that does not exist: the same 404, body and headers. That holds today
+for a caller who is not signed in, at the routes and at the socket upgrade (#7916). The check for
+a signed-in person who is not a reader is not built on 2026-12-21 (t/2590). It is a precondition
+of the first topic that is not public.
+
+**A hosted pilot topic offers reading only** (D-212, option (a)). A visitor can browse the
+taxonomy, open a node with its sources, and search. Debates, op-eds, chat and community sharing
+are added later, one at a time, each by a decision of the PI.
+
+The entry's `tools` field carries that. It is the word `all` or a list of tool ids from one
+shared list (`TOOL_TAB_IDS`, `lib/topic/schema.ts`). Reading is always offered and is not an id.
+The page learns its topic's tools from the client configuration and hides a tool that is not
+offered (`docs/ux/pilot-topic-reading-only.md`). Hiding is presentation. The refusal of a
+`default-only` route is what enforces it, and it will stay the enforcement until a tool other
+than reading has `topic` routes. Each such route then names its tool, and the gate checks the
+entry (t/2593).
+
+An absent `tools` means reading only, so that a forgotten field never offers a tool. The list the
+server derives while `SITE_TOPICS` is absent gives the AI topic `all`. The first list that is
+written out must say `all` for the AI topic too, or its pages would hide every tool from that
+deploy on. The release that writes it checks this before and after the apply (t/2652).
 
 ## Consequences
 

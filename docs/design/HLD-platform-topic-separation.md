@@ -40,6 +40,8 @@ The PI wants three things (t/1931).
 | D-161 | About $1 to $2 a month of new Azure cost is approved for hosting topics beside the AI topic: one file share, two blob containers and one alert rule, created once. | PI |
 | D-195 | The site's state that cannot be rebuilt moves from the file share into the versioned blob storage the site already has. No backup resource is bought. | PI |
 | D-208 | No fallback for a GitHub outage is built. The documents that described one are corrected. | PI |
+| D-211 | A topic that is not public is read only by the people named in its entry, and by admins. | PI |
+| D-212 | The hosted energy policy pilot offers reading only at first: browse the taxonomy, open a node with its sources, search. Each further tool is its own decision. | PI |
 
 ## What exists today
 
@@ -134,15 +136,23 @@ Points that matter:
   The manifest has no field for them, and a manifest that gives a camp, situations or policy
   file one of those names is refused. Otherwise a loader would read one file as two things. The
   names are one list in the code, `RESERVED_TAXONOMY_FILES` in `lib/topic/schema.ts`, compared
-  without regard to case. On 2026-12-18 it holds 19 files and one directory:
+  without regard to case. On 2026-12-21 it holds 20 files and one directory:
   `edges.json`, `_archived_edges.json`, `edge_discovery_log.json`, `embeddings.json`,
   `interpretation_embeddings.json`, `entity_embeddings.json`, `lineage_categories.json`,
   `entities.json`, `entity_mentions.json`, `entity_extraction_log.json`, `organizations.json`,
   `organization_edges.json`, `organization_stance_claims.json`, `source_evidence_index.json`,
-  `source_index.json`, `similarity-cache.json`, `pov-tag-proposals.json`,
+  `source_index.json`, `sources-index.json`, `similarity-cache.json`, `pov-tag-proposals.json`,
   `aggregated-cruxes.json`, `cc-to-sit-mapping.json` and the directory `synthetic`. The list in
-  the code is the authority, and this copy is not kept in step with it. This convention covers
-  the taxonomy directory only.
+  the code is the authority, and this copy is not kept in step with it.
+- **A few of the platform's files have fixed paths outside the taxonomy directory** (ruling
+  t/2172#18). They sit under the pack root and the manifest does not name them. The hosted
+  server's table of them is `PACK_FIXED_PATHS` in
+  `taxonomy-editor/src/server/storage/topicPackFileReaders.ts`. On 2026-12-21 it has three
+  files, `conflicts/conflicts.json`, `conflicts/_conflict-clusters.json` and
+  `calibration/core/lineage-enrichments.json`, and three folders, `sources`,
+  `dictionary/standardized` and `dictionary/colloquial`. A pack's layout never comes from a
+  machine's `.aitriad.json`. For a topic, an absent file means the pack has none, and a file that
+  is present but cannot be read is an error, never an empty answer.
 - **`role`** is `for`, `against`, `skeptic` or `other` (camp ADR, section 4).
 - **`modules`** turns optional parts on or off. Policy actions are the first (D-126). The paper
   check against religion adds a second, empirical fact-checking (see "Paper check").
@@ -154,7 +164,7 @@ Points that matter:
 
 | Part | End state |
 |---|---|
-| **Topic context** | A new `lib/topic/` (Shared Lib): the manifest schema, a loader, and a `TopicContext` object (id, camps, lookups by key and prefix, file locations, modules). Every camp list, colour map, file map and id check in the platform derives from it. |
+| **Topic context** | A new `lib/topic/` (Shared Lib): the manifest schema, a loader, and a `TopicContext` object (id, camps, lookups by key and prefix, file locations, modules). Every camp list, colour map, file map and id check in the platform derives from it. Code receives the context as an argument, or reads it from the provider in a component, and no module holds one. The one scoped exception is a renderer document's binding of its own topic (hosting ADR, section 4, condition 1). |
 | **Engine** (`lib/debate`) | Takes a `TopicContext` as an argument. Seats one debater per declared camp. Personas come from the pack through the existing resolver. |
 | **Prompts** | Templates stay in the platform. The topic's wording (domain phrase, camp descriptions, worked examples, reframing prompts) is filled in from the pack. Role-based wording replaces camp-name wording, for example the skeptic's duty to reframe. |
 | **Schemas** | Camp enums become patterns, and code validates ids and interpretations against the manifest. BDI categories stay as enums. |
@@ -192,7 +202,7 @@ template is not split now.
 | What a topic's root on the share holds | Only what can be rebuilt. A pack's source is always a git repository, and nothing that cannot be rebuilt is kept in a topic's state directory (t/2182, precondition 14). | The same |
 | Site state that cannot be rebuilt (authorized users, admin and role lists, feature flags, runtime configuration, audit records) | Moves, store by store, from the state file share to versioned blobs under `site-state/` in the existing user-content container. No new resource (D-195, `docs/design/site-state-to-blob.md`). | Its own |
 | Fallback for a GitHub outage | None. The image's snapshot was read by nothing and is removed (t/2179), and no per-topic snapshot replaces it (D-208). | None |
-| Settings | The list of topics and the default topic, as one environment setting on the revision. Each entry holds the topic's id, its roots, its pack repository, whether it can be read without signing in, and whether its derived files must exist for it to report ready. The key-pool caps stay site-wide. | One topic |
+| Settings | The list of topics and the default topic, as one environment setting on the revision. Each entry holds the topic's id, its roots, its pack repository, whether it can be read without signing in, who may read it if not (D-211), which tools it offers beyond reading (D-212), and whether its derived files must exist for it to report ready. The key-pool caps stay site-wide. | One topic |
 | Container Apps environment, Log Analytics, Application Insights, monitoring, the budget | Shared | Shared with ours |
 
 **Cost.** The budget in the template is $30 a month (`monthlyBudgetUsd`,
@@ -224,6 +234,14 @@ The choices below follow the TL's rulings (t/1940#3, t/1931#26, t/2155#3):
 - **A topic is named by a path prefix**, and addresses without one belong to the AI topic, so
   no existing address changes. A prefix that names no topic of the site gets a 404. No sign-in
   address is added for a topic.
+- **Each route says whether it serves a topic's own data.** Every route has one class in one
+  table: it answers from the request's topic, it is the same for every topic, or it still reads
+  the default topic's data. A request under another topic to a route of the third kind is
+  refused, so the default topic's data is never served at another topic's address (hosting ADR,
+  section 8).
+- **A hosted pilot topic offers reading only** (D-212). The entry's `tools` field says what else
+  a topic offers, and each tool is added by its own decision. A topic that is not public is read
+  only by the people its entry names, and by admins (D-211).
 - **A partner's separate deployment keeps its own identity, storage account and Key Vault.** The
   template is split, and AI production adopted with a what-if that reports no change, when the
   PI approves the first one.

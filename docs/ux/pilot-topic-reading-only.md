@@ -1,5 +1,7 @@
 # A topic that offers reading only: its front page, and a tool it does not offer
 
+**Last updated:** 2026-12-18  **Author:** Design
+
 Status: UX spec, draft 1, 2026-12-18. Owner: Design. Ticket t/2588 (parent t/2584; client build t/2587, Rosetta Stone). Decision: D-212 (a), the PI, t/2584#7: on the hosted site the energy policy pilot offers browsing the taxonomy, opening an item with its sources, and search; debates, op-eds, chat, community sharing and editing are added later, one at a time, each by its own decision. Builds on `multi-topic-site.md` (the topic cue and switcher are unchanged).
 
 Mockups (static HTML in `docs/ux/mocks/pilot-topic/`, all illustrative; camp names, counts and starting points stand in for the topic's own data): pt-01 the front page at 1280 (pt-01d dark), pt-02 at 390 (pt-02d dark), pt-03 a tool the topic does not offer, pt-04 hidden compared with disabled.
