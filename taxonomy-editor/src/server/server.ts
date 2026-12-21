@@ -39,7 +39,7 @@ import {
   getStoredApiKeys, addApiKey, removeApiKey, resolveDataPath,
   getPaidGeminiFallbackKey, setPaidGeminiFallbackKey, deletePaidGeminiFallbackKey,
   BROKER_SCRIPT, SCRIPTS_DIR, getProjectRoot, type AIBackend,
-  STORAGE_MODE, CACHE_DIR, isStagingIdentity, isEmbeddingWorkerOffloadEnabled, getEmbeddingWorkerPoolSize, getMaxReplicas,
+  STORAGE_MODE, CACHE_DIR, isEmbeddingWorkerOffloadEnabled, getEmbeddingWorkerPoolSize, getMaxReplicas,
 } from './config.js';
 import { effectivePerReplicaRpm } from './ai/rpmLimiter.js';
 import { configureEmbeddingWorkerPool, computeEmbeddingsOffThread } from '../../../lib/embeddings/offThreadEmbedding.js';
@@ -107,6 +107,7 @@ import { createTopicContextResolver } from './topicContextResolver.js';
 import { createTopicRegistry } from './topicRegistry.js';
 import { createTopicBackendRegistry } from './storage/topicBackendRegistry.js'; // t/2170 slice 2 A
 import { createTopicBlobBackends } from './storage/topicBlobBackends.js'; // t/2172 PR3
+import { topicBlobEnvironment } from './topicBlobEnvironment.js';
 import { runBootDataRootCheck } from './bootDataRootCheck.js'; // t/2163 D2c part 1
 import { createBootEmbeddingsReadiness, runBootEmbeddingsProbe, topicCanaryIds } from './topicEmbeddingsReadiness.js'; // t/2163 D2c part 2
 import { validateTopicDataRoot } from './storage/dataRootValidator.js'; // t/2300 slice 1 (ServerStorage)
@@ -422,7 +423,7 @@ setDefaultTopicCampPrefixes(BUILTIN_AI_MANIFEST.camps.map((c) => c.prefix)); // 
 // backend at its dataRoot). The default topic does not use it: fileIO's process-wide backend stays its backend, byte for byte.
 const topicBackends = createTopicBackendRegistry({ topics: topicRegistry, cacheRoot: path.join(CACHE_DIR, 'topics'), recorder: serverRecorder });
 // t/2172 PR3: one blob store per NON-default topic and blob kind (Azure containers by class, or disk under the topic's state root when no account is configured); the environment picks the container names.
-const topicBlobBackends = createTopicBlobBackends({ topics: topicRegistry, env: isStagingIdentity() ? 'staging' : 'prod', accountUrl: process.env.AZURE_STORAGE_ACCOUNT_URL });
+const topicBlobBackends = createTopicBlobBackends({ topics: topicRegistry, env: topicBlobEnvironment(process.env), accountUrl: process.env.AZURE_STORAGE_ACCOUNT_URL });
 
 // t/2163 D2: per-topic readiness. The default topic is today's data-root singleton; a non-default topic is built lazily and never fatal. The
 // topic-bound validator is ServerStorage's (t/2300); until it is passed here a non-default topic is never ready (fixed 503, fail closed).
