@@ -133,6 +133,7 @@ import { serveStatic } from './staticServe.js';
 import { normalizePrincipalNameHeader, getIdentityMapKey, getRequestStableId } from './principalName.js';
 import { broadcastTaxonomyUpdate } from './taxonomyBroadcast.js';
 import { createEventHub } from './eventHub.js'; // t/2164 K5
+import { watchSocketLiveness } from './socketLiveness.js';
 
 // Register review domain handlers at startup so the unified admin endpoints
 // (queue/stats/action/detail) can delegate to them (t/646, t/647, t/650).
@@ -1067,6 +1068,7 @@ server.on('upgrade', (req, socket, head) => {
     wss.handleUpgrade(req, socket, head, (ws) => {
       const remove = eventHub.add(ws, topicIdForRequest(wsPrefix, topicRegistry.defaultId), getWebSocketUserId(req)); // the topic the upgrade resolved to (t/2160 F2): the prefix's, or the default
       ws.on('close', remove); ws.on('error', remove);
+      watchSocketLiveness(ws); // t/2659: a client that vanished without a FIN is terminated within two ping intervals, so it cannot hold the replica up
     });
   } else {
     socket.destroy();
