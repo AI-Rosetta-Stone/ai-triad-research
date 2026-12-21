@@ -44,9 +44,12 @@ import {
 import { POVER_INFO, getPovDoctrinalBoundaries } from '../../../../lib/debate/poverInfo.js';
 import { buildSupersessionIndex } from '../../../../lib/debate/supersession.js';
 import * as fileIO from '../storage/fileIO.js';
+import { setDefaultTopicCampPrefixes } from '../storage/defaultTopicCamps.js';
 import * as ai from '../ai/aiBackends.js';
 import type { ServerCtx } from '../routes/context.js';
 import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
+
+setDefaultTopicCampPrefixes(BUILTIN_AI_CONTEXT.camps.map((c) => c.prefix)); // what server.ts does at startup (t/1969 S5 (i))
 
 // ── Fixture selection: a real topic-source debate with a populated argument_network (real 384-dim
 // AN-claim embeddings → the PRIMARY scoring path). Guard on presence so CI (no data root) skips. ──

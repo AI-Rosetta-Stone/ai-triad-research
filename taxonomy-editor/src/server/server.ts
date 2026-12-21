@@ -90,6 +90,7 @@ import { checkProviderBinding } from './ai/providerBinding.js';
 import * as community from './community/community.js';
 import { frCallerContext } from './frCallerContext.js';
 import * as fileIO from './storage/fileIO.js';
+import { setDefaultTopicCampPrefixes } from './storage/defaultTopicCamps.js';
 import { FEEDBACK_CATEGORIES, isFeedbackCategory, paginateFeedback } from './storage/feedbackStore.js';
 import { stampNodeAuthorship, diffNodes, changedFields } from './storage/editMeta.js';
 import { computeNodeConflicts, type TaxNode, type NodeConflict } from './community/nodeConflicts.js';
@@ -412,6 +413,7 @@ const topicRegistry = createTopicRegistry({
   builtinTopicId: BUILTIN_AI_MANIFEST.topic.id,
   warn: (message) => log.server.warn({ component: 'topic' }, message),
 });
+setDefaultTopicCampPrefixes(BUILTIN_AI_MANIFEST.camps.map((c) => c.prefix)); // t/1969 S5 (i): the default topic's camps for fileIO's synthetic reads, handed over here at the edge
 
 // t/2170 slice 2 A (t/2173): one storage backend per NON-default topic, built lazily from the site list (a repo topic: its own GitHub backend and credentials; a topic with no repo: a filesystem
 // backend at its dataRoot). The default topic does not use it: fileIO's process-wide backend stays its backend, byte for byte.
