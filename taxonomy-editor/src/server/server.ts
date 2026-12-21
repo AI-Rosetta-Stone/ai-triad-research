@@ -135,6 +135,7 @@ import { normalizePrincipalNameHeader, getIdentityMapKey, getRequestStableId } f
 import { broadcastTaxonomyUpdate } from './taxonomyBroadcast.js';
 import { createEventHub } from './eventHub.js'; // t/2164 K5
 import { watchSocketLiveness } from './socketLiveness.js';
+import { wireSiteState } from './storage/siteStateWiring.js';
 import { createSessionActivity, SESSION_SWEEP_MS, IDLE_CLOSE_REASON } from './sessionActivity.js';
 
 // Register review domain handlers at startup so the unified admin endpoints
@@ -445,7 +446,11 @@ const topicResolver = createTopicContextResolver({
   requestTopicId: getRequestTopicId,
 });
 
+// t/2429: the site-state stores (the admin allowlist is the first) are wired ONCE here, before the first request; a configured blob store whose phase list does not name a wired store refuses to start.
+const siteState = wireSiteState(process.env);
+
 const serverCtx: ServerCtx = {
+  siteState, // the admin status view reports each store's phase and counters (t/2432)
   getGithubBackend: () => githubBackend,
   getSessionManager: () => sessionManager,
   broadcastTaxonomyUpdate: (backend, pending, user) => broadcastTaxonomyUpdate(backend, pending, user, { topic: topicResolver, broadcastEvent }),
