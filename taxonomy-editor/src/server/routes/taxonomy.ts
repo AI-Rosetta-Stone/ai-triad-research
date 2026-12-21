@@ -34,6 +34,8 @@ const gzipAsync = promisify(gzip);
 import { bestMatchingSyntheticStatement } from '../../../../lib/debate/syntheticStatementLookup.js';
 import { cosineSimilarity } from '../../../../lib/embeddings/similarity.js';
 import { loadSyntheticCorpusFor } from '../storage/topicPackFileReaders.js';
+import { readTaxonomyFileRawWithVersionFor } from '../storage/topicPackReaders.js';
+import type { TopicContext } from '../../../../lib/topic/context.js';
 import { topicReaders } from './topicReaders.js';
 import { topicKey } from '../../../../lib/topic/topicId.js';
 
@@ -145,6 +147,19 @@ function getTaxonomyGzipBuffer(pov: string, variant: string, hash: string, buffe
 
 /** @internal t/2023 test hook: a request that read version A while a newer read replaced the cache entry with version B must not store A's gzip under B. */
 export const __getTaxonomyGzipBufferForTest = getTaxonomyGzipBuffer;
+
+/** t/2170 B2 group 1b: the raw text and content version of one taxonomy file for the REQUEST topic. The default topic reads through fileIO as before; another topic through its own
+ *  backend and ServerStorage's reader (a camp key of THAT topic, or `situations`). */
+async function readTaxonomyRawFor(ctx: ServerCtx, topic: TopicContext, pov: string): Promise<{ content: string; version: string }> {
+  const { isDefault, scopeOf } = topicReaders(ctx);
+  return isDefault(topic) ? fileIO.readTaxonomyFileRawWithVersion(pov) : readTaxonomyFileRawWithVersionFor(await scopeOf(topic), pov);
+}
+
+/** The response cache is keyed per topic for a non-default topic (two topics both have `situations`); the default topic keeps its key. */
+const taxonomyCacheKey = (ctx: ServerCtx, topic: TopicContext, pov: string): string => (topic.id === ctx.defaultTopicId ? pov : topicKey(topic.id, pov));
+
+/** A file the caller named that does not exist, or a camp that is not one of the topic's: the same fixed 404, not a server fault. */
+const isUnknownTaxonomyFile = (err: unknown): boolean => err instanceof ActionableError && (err.code === 'TAXONOMY_FILE_NOT_FOUND' || err.code === 'camp_unknown');
 
 async function getTaxonomyResponseBuffer(
   pov: string, variant: string, rawContent: string, hash: string,
@@ -444,7 +459,7 @@ export function registerTaxonomyRoutes(r: Router, ctx: ServerCtx): void {
       const data = isDefault(topic) ? await fileIO.loadSyntheticCorpus(pov) : await loadSyntheticCorpusFor(await scopeOf(topic), pov);
       if (data === null) { json(res, null); return; }
       json(res, data);
-    } catch (err) { getGlobalRecorder()?.record({ type: 'system.error', component: 'server', level: 'error', message: 'Failed to load synthetic corpus', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } }); error(res, String(err), 500, err); }
+    } catch (err) { getGlobalRecorder()?.record({ type: 'system.error', component: 'server', level: 'error', message: 'Failed to load synthetic corpus', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } }); error(res, 'The synthetic corpus could not be read', statusForError(err), err); }
   });
 
   // ── Taxonomy CRUD ──
@@ -459,7 +474,9 @@ export function registerTaxonomyRoutes(r: Router, ctx: ServerCtx): void {
       // design) skips parse+stringify entirely on a hit, keyed by content hash so it's self-
       // invalidating; "load" below is now read-only (the parse moved inside the cache helper).
       const tLoadStart = process.hrtime.bigint();
-      const { content: rawContent, version } = await fileIO.readTaxonomyFileRawWithVersion(pov);
+      const topic = await ctx.topic.forRequest(); // t/2170 B2 group 1b: the request topic, once
+      const cachePov = taxonomyCacheKey(ctx, topic, pov);
+      const { content: rawContent, version } = await readTaxonomyRawFor(ctx, topic, pov);
       const tLoadEnd = process.hrtime.bigint();
       if (version) res.setHeader('ETag', `"${version}"`);
       if (res.writableEnded || res.headersSent) { // t/1515: mirrors httpKit.json()'s idempotent-write guard
@@ -467,9 +484,9 @@ export function registerTaxonomyRoutes(r: Router, ctx: ServerCtx): void {
         return;
       }
       const tSerializeStart = process.hrtime.bigint();
-      const { buffer, cacheHit } = await getTaxonomyResponseBuffer(pov, TAXONOMY_GET_DEFAULT_VARIANT, rawContent, version);
+      const { buffer, cacheHit } = await getTaxonomyResponseBuffer(cachePov, TAXONOMY_GET_DEFAULT_VARIANT, rawContent, version);
       const tSerializeEnd = process.hrtime.bigint();
-      await sendTaxonomyBuffer(req, res, buffer, version, () => getTaxonomyGzipBuffer(pov, TAXONOMY_GET_DEFAULT_VARIANT, version, buffer));
+      await sendTaxonomyBuffer(req, res, buffer, version, () => getTaxonomyGzipBuffer(cachePov, TAXONOMY_GET_DEFAULT_VARIANT, version, buffer));
       const tWriteEnd = process.hrtime.bigint();
       log.api.debug({
         component: 'api', route: 'taxonomy-get', pov, cacheHit,
@@ -482,13 +499,13 @@ export function registerTaxonomyRoutes(r: Router, ctx: ServerCtx): void {
     } catch (err) {
       // t/2000: a safe name with no file is an expected 404 (client-chosen name), not a server fault: WARN, route
       // pattern only (the name is caller-controlled), and a generic body (the error text carries the file path).
-      if (err instanceof ActionableError && err.code === 'TAXONOMY_FILE_NOT_FOUND') {
+      if (isUnknownTaxonomyFile(err)) {
         log.api.warn({ component: 'api', route: '/api/taxonomy/:pov' }, 'GET /api/taxonomy/:pov: no such taxonomy file (404)');
         error(res, 'Unknown taxonomy file', 404, undefined, { code: 'TAXONOMY_FILE_NOT_FOUND' });
         return;
       }
       getGlobalRecorder()?.record({ type: 'system.error', component: 'server', level: 'error', message: 'Failed to read taxonomy file', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-      error(res, String(err), 500, err);
+      error(res, String(err), statusForError(err), err);
     }
   });
 

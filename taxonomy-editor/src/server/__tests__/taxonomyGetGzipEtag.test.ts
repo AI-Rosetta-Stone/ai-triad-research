@@ -32,6 +32,7 @@ import * as fileIO from '../storage/fileIO.js';
 import { registerTaxonomyRoutes, __resetTaxonomyGetCacheForTest, __getTaxonomyGzipBufferForTest } from '../routes/taxonomy.js';
 import { sendTaxonomyBuffer } from '../routes/taxonomyConditional.js';
 import type { ServerCtx } from '../routes/context.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 
 class MemoryBackend implements StorageBackend {
   readonly backendName = 'memory';
@@ -93,7 +94,7 @@ beforeEach(async () => {
   mem.files.set(filePath, seed(bigNodes(60)));
   const reg: Record<string, Handler> = {};
   const add = (m: string) => (p: string, h: Handler) => { reg[`${m} ${p}`] = h; };
-  registerTaxonomyRoutes({ get: add('GET'), put: add('PUT'), post: add('POST'), patch: add('PATCH'), del: add('DELETE') } as never, { ensureSessionBranch: vi.fn(async () => undefined) } as unknown as ServerCtx);
+  registerTaxonomyRoutes({ get: add('GET'), put: add('PUT'), post: add('POST'), patch: add('PATCH'), del: add('DELETE') } as never, { ensureSessionBranch: vi.fn(async () => undefined), defaultTopicId: BUILTIN_AI_CONTEXT.id, topic: { forRequest: async () => BUILTIN_AI_CONTEXT } } as unknown as ServerCtx);
   handlers = reg;
 });
 

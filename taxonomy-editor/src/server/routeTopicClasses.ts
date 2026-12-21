@@ -28,6 +28,7 @@ export const EXACT_ROUTE_ROWS: Readonly<Record<string, ClassRow>> = Object.freez
   'GET /api/topic': topic('answers the request topic manifest, read through ctx.topic.forRequest() (t/2603)'),
   'GET /api/data/available': topic('whether the request topic has taxonomy data, read through its own backend (t/2170 B2 group 1)'),
   'GET /api/taxonomy/synthetic/:pov': topic('the request topic synthetic corpus for one of its camp prefixes, read through its own backend (t/2170 B2 group 1)'),
+  'GET /api/taxonomy/:pov': topic('the request topic taxonomy file (a camp key of that topic, or situations), read through its own backend with the response cache keyed per topic (t/2170 B2 group 1b)'),
   // The feedback inbox and the error list are SITE-level roots (ServerStorage t/2170#25, `60712b9d5`): `admin/feedback` and `admin/errors` resolve to the same path under any topic's address.
   "POST /api/admin/feedback": site("site feedback inbox: a site-level root under every topic's address"),
   "GET /api/admin/feedback": site("site feedback inbox: a site-level root under every topic's address"),
