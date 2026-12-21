@@ -41,9 +41,13 @@ function pickWanted(state: any, debateId: string, retryOnly: boolean, now: numbe
   return !retryOnly;
 }
 
-/** The debate with the answer merged in: the image only when there is one, the attempt always. */
-function mergeAnswer(debate: any, answer: { lead_image?: unknown; lead_image_attempt: unknown }): any {
-  return { ...debate, ...(answer.lead_image ? { lead_image: answer.lead_image } : {}), lead_image_attempt: answer.lead_image_attempt };
+/** The debate with the answer merged in: each server-owned field only when the answer carries it (an image-only stored record is valid). */
+function mergeAnswer(debate: any, answer: { lead_image?: unknown; lead_image_attempt?: unknown }): any {
+  return {
+    ...debate,
+    ...(answer.lead_image !== undefined ? { lead_image: answer.lead_image } : {}),
+    ...(answer.lead_image_attempt !== undefined ? { lead_image_attempt: answer.lead_image_attempt } : {}),
+  };
 }
 
 /**

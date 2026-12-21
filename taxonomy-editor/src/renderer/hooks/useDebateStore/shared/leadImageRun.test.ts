@@ -25,14 +25,18 @@ describe('runLeadImagePick (t/2284)', () => {
   it('asks once per debate with only the id, then merges both fields and saves (the merge survives the next save)', async () => {
     pick.mockResolvedValue({ lead_image: LI, lead_image_attempt: ATTEMPT });
     const s = store();
+    const saved: Array<Record<string, unknown>> = [];
+    s.state.saveDebate.mockImplementation(async () => { saved.push(structuredClone(s.state.activeDebate)); });
     await runLeadImagePick(s.get, s.set, 'd1');
     await runLeadImagePick(s.get, s.set, 'd1');
     expect(pick).toHaveBeenCalledTimes(1);
     expect(pick).toHaveBeenCalledWith('d1');
     expect(s.state.activeDebate).toMatchObject({ lead_image: LI, lead_image_attempt: ATTEMPT });
     expect(s.state.saveDebate).toHaveBeenCalledWith('leadImage');
-    // The next save reads the in-memory debate: both fields are still on it.
-    expect(s.state.activeDebate.transcript).toHaveLength(1);
+    // The save that follows the merge serializes BOTH server-owned fields from the current in-memory debate.
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).toMatchObject({ lead_image: LI, lead_image_attempt: ATTEMPT });
+    expect(saved[0].transcript).toHaveLength(1);
   });
 
   it('t/2610: a debate whose synthesis is on the `concluding` entry is asked for (as real debates carry it)', async () => {
@@ -57,6 +61,15 @@ describe('runLeadImagePick (t/2284)', () => {
     await runLeadImagePick(s.get, s.set, 'd1');
     expect(s.state.activeDebate.lead_image).toBeUndefined();
     expect(s.state.activeDebate.lead_image_attempt).toMatchObject({ outcome: 'no-match' });
+  });
+
+  it('t/2687: an image-only answer stores the image without inventing an attempt', async () => {
+    pick.mockResolvedValue({ lead_image: LI });
+    const s = store();
+    await runLeadImagePick(s.get, s.set, 'd1');
+    expect(s.state.activeDebate.lead_image).toEqual(LI);
+    expect(Object.hasOwn(s.state.activeDebate, 'lead_image_attempt')).toBe(false);
+    expect(s.state.saveDebate).toHaveBeenCalledWith('leadImage');
   });
 
   it('does not call when a lead_image or an attempt exists, there is no synthesis, or it is a community copy', async () => {
