@@ -14,6 +14,9 @@ const { campSlotsOf, campColorCss, __resetCampColorWarningsForTests } = await im
 function withCamps(id: string, edit: (camps: TopicManifest['camps']) => void) {
   const manifest = JSON.parse(JSON.stringify(BUILTIN_AI_MANIFEST)) as TopicManifest;
   manifest.topic = { ...manifest.topic, id };
+  // The built-in manifest declares palette slots and a compat entry (Shared Lib t/2741): this test is about a camp WITHOUT a slot, so strip both first.
+  for (const c of manifest.camps) delete (c as { slot?: string }).slot;
+  delete (manifest as { compat?: unknown }).compat;
   edit(manifest.camps);
   return createTopicContext(manifest, { packRoot: '<test>' });
 }
