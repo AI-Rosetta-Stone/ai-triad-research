@@ -99,17 +99,21 @@ describe('taxonomyFilePath: the camp and situations files of the default topic (
     expect(await taxonomyFilePath(pack, '/data/root/taxonomy/data', 'steward', existsOf())).toBe(path.join('/data/root/taxonomy/data', 'steward-camp.json'));
   });
 
-  it('a camp is found by its KEY or by its file STEM, also where they differ; a key wins over another camp stem; the AI pack is unchanged', async () => {
-    const m = { ...M, topic: { ...M.topic, id: 'pack-a', taxonomyDir: 'taxonomy/data' }, camps: M.camps.map((c, i) => (i === 0 ? { ...c, key: 'steward', taxonomyFile: 'doubters-camp.json' } : c)) } as TopicManifest;
+  it('pack-a: a camp is found by its KEY or by its file STEM, where they differ; the AI pack is unchanged', async () => {
+    const m = { ...M, topic: { ...M.topic, id: 'pack-a', taxonomyDir: 'taxonomy/data' }, camps: M.camps.map((c, i) => (i === 0 ? { ...c, key: 'steward', taxonomyFile: 'steward-camp.json' } : c)) } as TopicManifest;
     const pack = createTopicContext(m, { packRoot: '/data/root' });
-    const want = path.join('/data/root/taxonomy/data', 'doubters-camp.json');
+    const want = path.join('/data/root/taxonomy/data', 'steward-camp.json');
     expect(await taxonomyFilePath(pack, '/data/root/taxonomy/data', 'steward', existsOf())).toBe(want); // the key
-    expect(await taxonomyFilePath(pack, '/data/root/taxonomy/data', 'doubters-camp', existsOf())).toBe(want); // the stem of its file
-    await expect(taxonomyFilePath(pack, '/data/root/taxonomy/data', 'doubters', existsOf())).rejects.toMatchObject({ code: 'camp_unknown' });
-    const crossed = { ...m, camps: m.camps.map((c, i) => (i === 1 ? { ...c, key: 'doubters-camp', taxonomyFile: 'other-file.json' } : c)) } as TopicManifest;
-    const both = createTopicContext(crossed, { packRoot: '/data/root' });
-    expect(await taxonomyFilePath(both, '/data/root/taxonomy/data', 'doubters-camp', existsOf())).toBe(path.join('/data/root/taxonomy/data', 'other-file.json')); // the KEY wins
+    expect(await taxonomyFilePath(pack, '/data/root/taxonomy/data', 'steward-camp', existsOf())).toBe(want); // the stem of its file
+    await expect(taxonomyFilePath(pack, '/data/root/taxonomy/data', 'stewards', existsOf())).rejects.toMatchObject({ code: 'camp_unknown' });
     for (const c of ai.camps) expect(await taxonomyFilePath(ai, dir, c.fileStem, existsOf()), c.key).toBe(await taxonomyFilePath(ai, dir, c.key, existsOf()));
+  });
+
+  it('a name that is the key of one camp and the stem of another is REFUSED, not guessed', async () => {
+    const m = { ...M, topic: { ...M.topic, id: 'pack-a', taxonomyDir: 'taxonomy/data' }, camps: M.camps.map((c, i) => (i === 0 ? { ...c, key: 'steward', taxonomyFile: 'steward-camp.json' } : i === 1 ? { ...c, key: 'steward-camp', taxonomyFile: 'other-file.json' } : c)) } as TopicManifest;
+    const both = createTopicContext(m, { packRoot: '/data/root' });
+    await expect(taxonomyFilePath(both, '/data/root/taxonomy/data', 'steward-camp', existsOf())).rejects.toMatchObject({ code: 'camp_name_ambiguous', httpStatus: 400 });
+    expect(await taxonomyFilePath(both, '/data/root/taxonomy/data', 'steward', existsOf())).toBe(path.join('/data/root/taxonomy/data', 'steward-camp.json')); // the other names still resolve
   });
 
   it('a name that is not a camp key, the situations layer or its fallback stem is the camp_unknown refusal of the context (never `<name>.json` of another topic)', async () => {
