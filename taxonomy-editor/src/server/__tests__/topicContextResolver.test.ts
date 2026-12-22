@@ -304,6 +304,12 @@ describe('forTopic (t/2159 F1)', () => {
     expect((await r.resolver.forTopic('ai-policy')).campKeys).toHaveLength(3); // the AI topic itself is untouched
   });
 
+  it('t/2825: a DERIVED one-topic list (no SITE_TOPICS) whose process root holds another topic pack is refused for the default topic too, with no fallback', async () => {
+    const r = rig(); r.store.set('D:/data-a/topic.json', energyManifest());
+    await expect(r.make().current()).rejects.toMatchObject({ code: 'topic_unavailable', httpStatus: 503 });
+    expect(r.warns.some(w => w.level === 'error' && /names topic "energy-policy"/.test(w.message))).toBe(true);
+  });
+
   it('t/2825: the built-in default topic is not an exit: another topic pack at its root is refused, never served under its id and never replaced by the fallback', async () => {
     const r = twoTopicRig(); r.store.set('D:/data-a/topic.json', energyManifest()); r.store.set('D:/topics/energy/topic.json', energyManifest());
     await expect(r.resolver.forTopic('ai-policy')).rejects.toMatchObject({ code: 'topic_unavailable', httpStatus: 503 });
