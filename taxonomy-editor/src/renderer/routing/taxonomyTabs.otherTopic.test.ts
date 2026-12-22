@@ -35,8 +35,9 @@ describe('the Taxonomy route under a topic with other camp keys (t/2713)', () =>
     expect(TAXONOMY_ROUTE.match('/taxonomy/sit', topic)).toEqual({ pov: 'sit' });
     expect(TAXONOMY_ROUTE.match('/taxonomy/acc', topic)).toBeNull();
     expect(TAXONOMY_ROUTE.match('/taxonomy/xyz', topic)).toBeNull();
-    expect(TAXONOMY_ROUTE.match('/taxonomy/grw')).toBeNull(); // no topic passed: the built-in AI topic's prefixes
-    expect(TAXONOMY_ROUTE.match('/taxonomy/acc')).toEqual({ pov: 'acc' });
+    expect(TAXONOMY_ROUTE.match('/taxonomy/acc', BUILTIN_AI_CONTEXT)).toEqual({ pov: 'acc' });
+    expect(TAXONOMY_ROUTE.match('/taxonomy/grw', BUILTIN_AI_CONTEXT)).toBeNull();
+    expect(TAXONOMY_ROUTE.match('/taxonomy/acc')).toBeNull(); // no topic, no camp prefix
   });
 
   it('restoring /taxonomy/<prefix> opens that camp tab of the topic', () => {

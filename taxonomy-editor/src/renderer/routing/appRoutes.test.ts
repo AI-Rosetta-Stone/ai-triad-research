@@ -99,7 +99,7 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 0));
 /** Match a full path and run its route's restore(). */
 function restore(path: string): void {
   const [pathname, qs] = path.split('?');
-  const match = findRoute(pathname);
+  const match = findRoute(pathname, BUILTIN_AI_CONTEXT);
   if (!match) throw new Error(`no route for ${path}`);
   match.route.restore(match.params, new URLSearchParams(qs ?? ''), BUILTIN_AI_CONTEXT);
 }
@@ -471,7 +471,7 @@ describe('placeOf() ↔ route round trip (t/4640#40 AC3)', () => {
   it.each(states)('%s: placeOf().path has a route whose placeKey is placeOf().placeKey', (_name, state) => {
     const place = placeOf(BUILTIN_AI_CONTEXT, state);
     const [pathname, qs] = place.path.split('?');
-    const match = findRoute(pathname);
+    const match = findRoute(pathname, BUILTIN_AI_CONTEXT);
     expect(match, `no route for ${place.path}`).not.toBeNull();
     expect(match!.route.placeKey(match!.params, new URLSearchParams(qs ?? ''))).toBe(place.placeKey);
   });
@@ -479,27 +479,27 @@ describe('placeOf() ↔ route round trip (t/4640#40 AC3)', () => {
 
 describe('an item route matches /<tool>/<one segment> only (t/1936 mutation pins)', () => {
   it('matches one non-empty segment and decodes it', () => {
-    expect(findRoute('/chat/c-1')?.params).toEqual({ chatId: 'c-1' });
-    expect(findRoute('/chat/a%20b')?.params).toEqual({ chatId: 'a b' });
-    expect(findRoute('/chat/c-1/')?.params).toEqual({ chatId: 'c-1' }); // a trailing slash is trimmed
+    expect(findRoute('/chat/c-1', BUILTIN_AI_CONTEXT)?.params).toEqual({ chatId: 'c-1' });
+    expect(findRoute('/chat/a%20b', BUILTIN_AI_CONTEXT)?.params).toEqual({ chatId: 'a b' });
+    expect(findRoute('/chat/c-1/', BUILTIN_AI_CONTEXT)?.params).toEqual({ chatId: 'c-1' }); // a trailing slash is trimmed
   });
   it('does not match an empty or a nested segment as the item route', () => {
-    expect(findRoute('/chat/')?.route.id).toBe('chat'); // the collection, not an item with an empty id
-    expect(findRoute('/chat/a/b')).toBeNull();
-    expect(findRoute('/debate/x/y')).toBeNull();
+    expect(findRoute('/chat/', BUILTIN_AI_CONTEXT)?.route.id).toBe('chat'); // the collection, not an item with an empty id
+    expect(findRoute('/chat/a/b', BUILTIN_AI_CONTEXT)).toBeNull();
+    expect(findRoute('/debate/x/y', BUILTIN_AI_CONTEXT)).toBeNull();
   });
 });
 
 describe('findRoute', () => {
   it('strips query strings before matching', () => {
-    const match = findRoute('/opeds/set-1?pov=acc&tab=overview');
+    const match = findRoute('/opeds/set-1?pov=acc&tab=overview', BUILTIN_AI_CONTEXT);
     expect(match?.route.id).toBe('opeds');
     expect(match?.params).toEqual({ setId: 'set-1' });
   });
   it('returns null for an unregistered path', () => {
-    expect(findRoute('/debates/anything')).toBeNull();
-    expect(findRoute('/taxonomy/xyz')).toBeNull();
-    expect(findRoute('/share/pov/1')).toBeNull();
+    expect(findRoute('/debates/anything', BUILTIN_AI_CONTEXT)).toBeNull();
+    expect(findRoute('/taxonomy/xyz', BUILTIN_AI_CONTEXT)).toBeNull();
+    expect(findRoute('/share/pov/1', BUILTIN_AI_CONTEXT)).toBeNull();
   });
 });
 
@@ -537,7 +537,7 @@ describe('the taxonomy and conflicts routes (t/1970 S1)', () => {
     const records: Array<Record<string, unknown>> = [];
     setGlobalRecorder({ record: (e: Record<string, unknown>) => { records.push(e); } } as never);
     try {
-      const match = findRoute('/taxonomy/saf');
+      const match = findRoute('/taxonomy/saf', BUILTIN_AI_CONTEXT);
       const noCamps = { ...BUILTIN_AI_CONTEXT, campByPrefix: () => undefined } as never;
       match!.route.restore(match!.params, new URLSearchParams(), noCamps);
     } finally { clearGlobalRecorder(); }

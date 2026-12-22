@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { pageAddress } from '../../lib/siteAddress'; // t/2713: the link's address carries the page's own topic prefix; onUp still gets the unprefixed path
 import { useRef, type MouseEvent, type CSSProperties } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { NAV_ITEMS } from '../../data/navConfig';
@@ -41,7 +42,7 @@ function CrumbAction({ crumb, current, onUp }: { crumb: Crumb; current?: boolean
   if (crumb.href) {
     const href = crumb.href;
     return (
-      <a href={href} className="nav-locbar-link" title={current ? crumb.text : `Up to ${crumb.text}`} onClick={e => onUp(e, href)}>
+      <a href={pageAddress(href)} className="nav-locbar-link" title={current ? crumb.text : `Up to ${crumb.text}`} onClick={e => onUp(e, href)}>
         <CrumbText crumb={crumb} />
       </a>
     );

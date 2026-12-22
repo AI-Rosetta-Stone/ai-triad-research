@@ -11,9 +11,9 @@
 // Deliberately NOT a router library: the hard problem is URL<->Zustand-state sync
 // at boot, which a library doesn't solve for us.
 
-import { BUILTIN_AI_CONTEXT, type TopicContext } from '@lib/topic/browser';
+import type { TopicContext } from '@lib/topic/browser';
 import type { TabId } from '../types/taxonomy';
-import { tabOfPrefix, isCampTab } from '../navigation/campTabs';
+import { tabOfPrefix } from '../navigation/campTabs';
 import { useTaxonomyStore } from '../hooks/useTaxonomyStore';
 import { useOpEdStore } from '../hooks/useOpEdStore';
 import { useDebateStore } from '../hooks/useDebateStore';
@@ -94,19 +94,18 @@ function nodeExists(tab: TabId, id: string): boolean {
  * new Back step) and say why. Only while the user is still on that tool — after they've moved
  * on, the entry and the notice would both be about somewhere they no longer are.
  */
-function fallBackToLibrary(tab: TabId, itemId: string, text: string, topic?: TopicContext): void {
+function fallBackToLibrary(tab: TabId, itemId: string, text: string, tool: ToolId | null = toolOfTab(tab)): void {
   if (taxonomy().activeTab !== tab) return;
   recordNav('nav.fallback', { tool: tab, itemId }, 'warn');
   resyncToState();
   // t/1936: a return through a tool's remembered state says the spec's line ("That debate is no longer available. Showing your list."); a deep link keeps its own.
-  postNavNotice(takeMemoryReturnNotice(toolOfTab(tab, topic)) ?? text);
+  postNavNotice(takeMemoryReturnNotice(tool) ?? text);
 }
 
 /** The rail tool a tab belongs to (the perspectives and Situations are the Taxonomy tool); null for a tab outside the six tools. */
-function toolOfTab(tab: TabId, topic?: TopicContext): ToolId | null {
+function toolOfTab(tab: TabId): ToolId | null {
   if (tab === 'debate' || tab === 'chat' || tab === 'opeds' || tab === 'inquiry' || tab === 'rosetta-stone') return tab;
-  // t/2713: the camps are the topic's own (its keys), not the AI topic's three names.
-  return tab === 'situations' || (topic !== undefined && isCampTab(topic, tab)) ? 'taxonomy' : null;
+  return tab === 'situations' ? 'taxonomy' : null; // a camp tab is the topic's own (its keys): the taxonomy restore names its tool
 }
 
 /** `/a/b/` → `/a/b`; `/` stays `/`. Routes compare plain strings — no regex built from input. */
@@ -247,9 +246,9 @@ const TAXONOMY_PATH_RE = /^\/taxonomy\/([a-z][a-z0-9]{1,15})\/?$/;
 /** `/taxonomy/:pov?node=<id>` — a camp, optionally with a node selected. */
 export const TAXONOMY_ROUTE: AppRoute = {
   id: 'taxonomy',
-  match(pathname, topic = BUILTIN_AI_CONTEXT) {
+  match(pathname, topic) {
     const m = pathname.match(TAXONOMY_PATH_RE);
-    return m && tabOfPrefix(topic, m[1]) ? { pov: m[1] } : null;
+    return m && topic && tabOfPrefix(topic, m[1]) ? { pov: m[1] } : null; // no topic, no camp prefix to admit
   },
   placeKey: (_params, query) => `taxonomy:${query.get('node') ?? 'none'}`,
   restore(params, query, topic) {
@@ -273,7 +272,7 @@ export const TAXONOMY_ROUTE: AppRoute = {
       const state = taxonomy();
       if (state.activeTab !== tab || state.selectedNodeId !== node || nodeExists(tab, node)) return;
       state.setSelectedNodeId(null);
-      fallBackToLibrary(tab, node, NOT_FOUND.node, topic);
+      fallBackToLibrary(tab, node, NOT_FOUND.node, 'taxonomy');
     });
   },
 };
@@ -303,7 +302,7 @@ export const APP_ROUTES: AppRoute[] = [
   tabRoute('cruxes'), tabRoute('summaries'), tabRoute('validation'), tabRoute('organizations'),
 ];
 
-export function findRoute(url: string, topic?: TopicContext): { route: AppRoute; params: Record<string, string> } | null {
+export function findRoute(url: string, topic: TopicContext): { route: AppRoute; params: Record<string, string> } | null {
   // Strip query string before matching (e.g., /opeds/set-1?pov=acc → /opeds/set-1)
   const pathname = url.split('?')[0];
   for (const route of APP_ROUTES) {

@@ -6,6 +6,7 @@
 // by the reader's view mode, so a link from inside the app (a crux link) has no dead end and forces no mode switch.
 
 import { describe, it, expect, vi } from 'vitest';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -27,7 +28,7 @@ import { NAV_ITEMS, getVisibleNavItems } from '../data/navConfig';
 describe('deep links to support tools (t/1186)', () => {
   it.each(['conflicts', 'cruxes', 'summaries', 'validation', 'organizations'])('/%s opens its tab', (tab) => {
     setActiveTab.mockClear();
-    const match = findRoute(`/${tab}`);
+    const match = findRoute(`/${tab}`, BUILTIN_AI_CONTEXT);
     expect(match, `no route for /${tab}`).not.toBeNull();
     match!.route.restore(match!.params, new URLSearchParams());
     expect(setActiveTab).toHaveBeenCalledWith(tab);
@@ -36,7 +37,7 @@ describe('deep links to support tools (t/1186)', () => {
   // t/1283 (PI D-21 a): Ask a Question is Advanced only, but a link to it still opens the tool in Simple view.
   it('/inquiry opens the inquiry tab even in Simple view, where the rail has no inquiry item', () => {
     setActiveTab.mockClear();
-    const match = findRoute('/inquiry');
+    const match = findRoute('/inquiry', BUILTIN_AI_CONTEXT);
     expect(match, 'no route for /inquiry').not.toBeNull();
     match!.route.restore(match!.params, new URLSearchParams());
     expect(setActiveTab).toHaveBeenCalledWith('inquiry');
