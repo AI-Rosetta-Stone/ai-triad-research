@@ -11,6 +11,8 @@ import { handleLine } from './jsonLinesBridge.js';
 import { createLoader } from '../dictionary/loader.js';
 import { containsPhrase, stem } from '../translation/containment.js';
 import { applyExecutionProvider, createTranslationBridge, onnxIdentity, dictionaryConfigHash, runCli } from '../translation/cli.js';
+import { translateDocument } from '../translation/pipeline.js';
+import { DEFAULT_ENSEMBLE, DEFAULT_ROUTING } from '../translation/validationScore.js';
 import { buildFallbackPrompt, fallbackTaxonomyClause, fallbackPromptSha256, fallbackPromptTemplate, FALLBACK_PROMPT_PATH, renderFallbackPrompt } from '../translation/llmFallback.js';
 import { BUILTIN_AI_CONTEXT } from '../topic/builtinContext.js';
 
@@ -339,6 +341,30 @@ describe('the model-stage prompt template', () => {
     // prompt_sha256 is the hash of the template as rendered for the topic: the AI topic keeps the hash the file had before t/2758 (so no recorded run changes its config hash), and another topic differs
     expect(fallbackPromptSha256(BUILTIN_AI_CONTEXT)).toBe('b7a01a6b45852ed47fbc8c3494b80bf95a4c3d1c4085c6c0254285507a801baa');
     expect(fallbackPromptSha256({ id: 'orchard-trade', domainPhrase: 'orchard trade policy' })).not.toBe(fallbackPromptSha256(BUILTIN_AI_CONTEXT));
+  });
+});
+
+describe('translateDocument reaches the model stage with the topic', () => {
+  const run = async (topic: { id: string; domainPhrase: string }): Promise<string> => {
+    const prompts: string[] = [];
+    const adapter = { generateText: async (prompt: string) => { prompts.push(prompt); return '{"resolved_to":"risk_existential","confidence":"medium","rationale":"r"}'; } };
+    const config = {
+      ensemble: DEFAULT_ENSEMBLE,
+      routing: { ...DEFAULT_ROUTING, top_score_threshold: 0.99, margin_threshold: 0.99 }, // nothing resolves locally, so the occurrence goes to the model
+      llm_fallback: { enabled: true, provider: 'anthropic', model: 'm', endpoint: null, fallback_context_tokens: 50, max_retries: 0, timeout_seconds: 5, max_candidate_senses: 3 },
+    };
+    const result = await translateDocument('The risk is large.', {
+      config, loader: createLoader(fixtureDictionary()), senseEmbeddings: { entries: {} } as never, adapter, topic,
+    });
+    expect(result.records.some((r) => r.method === 'llm_assisted')).toBe(true);
+    expect(prompts).toHaveLength(1);
+    return prompts[0];
+  };
+
+  it('names the AI taxonomy for the AI topic and its own domain for another', async () => {
+    expect((await run(BUILTIN_AI_CONTEXT)).split('\n')[0]).toBe('You are a terminology disambiguation expert for an AI policy research taxonomy.');
+    const other = await run({ id: 'orchard-trade', domainPhrase: 'orchard trade policy' });
+    expect(other.split('\n')[0]).toBe('You are a terminology disambiguation expert for a research taxonomy on orchard trade policy.');
   });
 });
 
