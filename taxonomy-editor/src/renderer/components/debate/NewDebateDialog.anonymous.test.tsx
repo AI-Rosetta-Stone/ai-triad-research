@@ -90,7 +90,7 @@ describe('NewDebateDialog — preset cards for an anonymous visitor (t/725)', ()
     }
     // t/1173: no time estimate is shown (the old ~4 min was wrong); the summary counts all three phases.
     expect(within(card(/^Quick take/)).queryByText(/min$/)).toBeNull();
-    expect(within(card(/^Quick take/)).getByText('Opening, 1 round, closing · 30 minutes or more')).toBeTruthy();
+    expect(within(card(/^Quick take/)).getByText('Each voice speaks 4 times: an opening and 3 rounds · 30 minutes or more')).toBeTruthy();
   });
 
   it('clicking a locked card does nothing', () => {
@@ -124,7 +124,7 @@ describe('NewDebateDialog — preset cards for an anonymous visitor (t/725)', ()
     expect(screen.queryByText(PRESET_LINE)).toBeNull();
     expect(screen.queryByText('Sign in to use')).toBeNull();
     expect(card(/Deep dive/).getAttribute('aria-disabled')).toBeNull();
-    expect(within(card(/Deep dive/)).getByText('Opening, 3 rounds, closing · longer than a Quick take')).toBeTruthy();
+    expect(within(card(/Deep dive/)).getByText('Each voice speaks up to 6 times: an opening and up to 5 rounds. Uses the deliberative style, not the adversarial one · longer than a Quick take')).toBeTruthy();
     fireEvent.click(card(/Deep dive/));
     expect(card(/Deep dive/).getAttribute('aria-checked')).toBe('true');
   });
