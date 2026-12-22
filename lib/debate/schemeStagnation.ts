@@ -138,6 +138,9 @@ export const MIN_CITATIONS_FOR_INSULARITY = 4;
  *
  * Cross-cutting nodes (cc-*, sit-*, pol-*) are excluded from the ratio — only
  * POV-attributed nodes (acc-*, saf-*, skp-*) count.
+ *
+ * t/2778: the camps, their keys and their id prefixes come from `camps` (the topic). The AI names above are the built-in
+ * AI topic's; another topic's camps and prefixes are used the same way.
  */
 export function computeCampInsularityRateIn(
   camps: CampSlice,
