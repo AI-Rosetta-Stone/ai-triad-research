@@ -3,7 +3,8 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 const cfg = vi.hoisted(() => ({ network: { cite_shortlist_enabled: 0, cite_shortlist_pov_nodes: 2, cite_shortlist_situation_nodes: 1 } as Record<string, number> }));
 vi.mock('../phaseTransitions.js', () => ({ loadProvisionalWeights: () => cfg }));
 
-import { selectCiteShortlist, citeStageInputWithShortlist } from './citeShortlist.js';
+import { selectCiteShortlist, citeShortlistFor, refsOutsideShortlist } from './citeShortlist.js';
+import { setGlobalRecorder } from '../../flight-recorder/index.js';
 import type { StagePromptInput } from '../prompts.js';
 
 const candidates = [
@@ -32,29 +33,61 @@ describe('selectCiteShortlist (t/2851)', () => {
   });
 });
 
-describe('citeStageInputWithShortlist (t/2851)', () => {
+describe('citeShortlistFor (t/2851)', () => {
   const capture = {
     render: (allow: ReadonlySet<string>) => `SHORT[${[...allow].sort().join(',')}]`,
     candidates, staticPrefix: '<VOCAB>', variableSuffix: '<INTERVENTION>', original: 'FULL<VOCAB><INTERVENTION>',
   };
   const stage = { taxonomyContext: 'FULL<VOCAB><INTERVENTION>COMMITMENTS', citeTaxonomy: capture } as unknown as StagePromptInput;
   const d = { draftJson: JSON.stringify({ statement: draft }), planJson: '{}', briefJson: '{}' };
+  const events: { level?: string; message?: string; data?: Record<string, unknown>; type?: string }[] = [];
 
-  beforeEach(() => { cfg.network.cite_shortlist_enabled = 0; });
+  beforeEach(() => {
+    cfg.network.cite_shortlist_enabled = 0;
+    events.length = 0;
+    setGlobalRecorder({ record: (e: never) => { events.push(e); } } as never);
+  });
 
   it('is off by default: the stage input comes back unchanged', () => {
-    expect(citeStageInputWithShortlist(stage, d)).toBe(stage);
+    expect(citeShortlistFor(stage, d).stageInput).toBe(stage);
   });
   it('when on, puts the vocabulary first, then the shortlist, and keeps the parts after the block', () => {
     cfg.network.cite_shortlist_enabled = 1;
-    const out = citeStageInputWithShortlist(stage, d);
-    expect(out.taxonomyContext.startsWith('<VOCAB>SHORT[')).toBe(true);
-    expect(out.taxonomyContext.endsWith('<INTERVENTION>COMMITMENTS')).toBe(true);
-    expect(out.taxonomyContext.length).toBeLessThan(stage.taxonomyContext.length + 40);
+    const out = citeShortlistFor(stage, d);
+    expect(out.stageInput.taxonomyContext.startsWith('<VOCAB>SHORT[')).toBe(true);
+    expect(out.stageInput.taxonomyContext.endsWith('<INTERVENTION>COMMITMENTS')).toBe(true);
+    expect(out.keep).toBeDefined();
+    expect(events.some(e => e.type === 'turn.taxonomy_inject' && e.level === 'info')).toBe(true);
   });
   it('leaves the input alone when the turn captured no renderer', () => {
     cfg.network.cite_shortlist_enabled = 1;
     const bare = { taxonomyContext: 'X' } as unknown as StagePromptInput;
-    expect(citeStageInputWithShortlist(bare, d)).toBe(bare);
+    expect(citeShortlistFor(bare, d).stageInput).toBe(bare);
+  });
+  it('WARNs cite_shortlist_skipped, and writes no inject record, when the captured block is not in the input', () => {
+    cfg.network.cite_shortlist_enabled = 1;
+    const mismatch = { taxonomyContext: 'SOMETHING ELSE', citeTaxonomy: capture } as unknown as StagePromptInput;
+    const out = citeShortlistFor(mismatch, d);
+    expect(out.stageInput).toBe(mismatch);
+    expect(out.keep).toBeUndefined();
+    expect(events.find(e => e.level === 'warn')?.message).toContain('cite_shortlist_skipped');
+    expect(events.find(e => e.level === 'warn')?.data?.reason).toBe('original_not_found');
+    expect(events.some(e => e.type === 'turn.taxonomy_inject')).toBe(false);
+  });
+  it('WARNs when the plan, brief or draft JSON does not parse', () => {
+    cfg.network.cite_shortlist_enabled = 1;
+    citeShortlistFor(stage, { draftJson: 'not json', planJson: '{oops', briefJson: '[' });
+    const msgs = events.filter(e => e.level === 'warn').map(e => e.message ?? '');
+    expect(msgs.some(m => m.includes('plan JSON'))).toBe(true);
+    expect(msgs.some(m => m.includes('brief JSON'))).toBe(true);
+    expect(msgs.some(m => m.includes('draft JSON'))).toBe(true);
+  });
+});
+
+describe('refsOutsideShortlist (t/2851 ruling item 6)', () => {
+  it('lists cited ids that were not shown, and nothing when there was no shortlist', () => {
+    const refs = [{ node_id: 'a' }, { node_id: 'b' }];
+    expect(refsOutsideShortlist(refs, new Set(['a']))).toEqual(['b']);
+    expect(refsOutsideShortlist(refs, undefined)).toEqual([]);
   });
 });

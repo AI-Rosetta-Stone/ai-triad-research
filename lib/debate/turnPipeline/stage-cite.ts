@@ -12,12 +12,14 @@ import { validateCiteStage, isFillerRelevance } from '../turnValidator.js';
 import { citeStagePrompt, citeRetryPrompt } from '../prompts.js';
 import { flattenEnvelope } from '../cacheTypes.js';
 import { citeStageEnvelope } from '../envelopes.js';
-import { citeStageInputWithShortlist } from './citeShortlist.js';
+import { citeShortlistFor, refsOutsideShortlist } from './citeShortlist.js';
 import { parseStageResponse } from './runTurn-stages.js';
 import type { StageRun, StageTemperatures } from './stage-context.js';
 
 /** What CITE reads besides the StageRun: the plan and its JSON, the draft JSON, the cite model and the temperatures. */
 export interface CiteStageInputs {
+  /** Set by citeStage: the CITE call's stage input with the taxonomy shortlist applied, and the ids it kept (t/2851). */
+  shortlisted?: { stageInput: StageRun['stageInput']; keep?: ReadonlySet<string> };
   /** The BRIEF's JSON: its grounding node ids join the CITE shortlist when that is on (t/2851). */
   briefJson?: string;
   planJson: string;
@@ -52,7 +54,7 @@ async function requestCiteViaEnvelope(run: StageRun, d: CiteStageInputs, citeRep
   let citePromptText: string;
   let citeRaw: string;
   let citeUsage: { inputTokens: number; outputTokens: number } | undefined;
-  const env = citeStageEnvelope(citeStageInputWithShortlist(stageInput, d), planJson, draftJson);
+  const env = citeStageEnvelope(d.shortlisted?.stageInput ?? stageInput, planJson, draftJson);
   if (citeRepairHints.length > 0) {
     env.layer4_variable += `\n\n=== CITATION REPAIR HINTS (from prior failed attempt) ===\n${citeRepairHints.map(h => '- ' + h).join('\n')}\nAddress these issues in your taxonomy references.`;
   }
@@ -70,7 +72,7 @@ async function requestCiteViaPrompt(run: StageRun, d: CiteStageInputs, citeRepai
   let citePromptText: string;
   let citeRaw: string;
   let citeUsage: { inputTokens: number; outputTokens: number } | undefined;
-  citePromptText = citeStagePrompt(citeStageInputWithShortlist(stageInput, d), planJson, draftJson);
+  citePromptText = citeStagePrompt(d.shortlisted?.stageInput ?? stageInput, planJson, draftJson);
   if (citeRepairHints.length > 0) {
     citePromptText += `\n\n=== CITATION REPAIR HINTS (from prior failed attempt) ===\n${citeRepairHints.map(h => '- ' + h).join('\n')}\nAddress these issues in your taxonomy references.`;
   }
@@ -214,7 +216,7 @@ async function strengthenWeakRefs(run: StageRun, d: CiteStageInputs, cite: CiteW
   return cite;
 }
 
-function recordCiteQuality(input: StageRun['input'], cite: CiteWorkProduct, weakRefs: WeakRefs): void {
+function recordCiteQuality(input: StageRun['input'], cite: CiteWorkProduct, weakRefs: WeakRefs, shortlist?: ReadonlySet<string>): void {
   // Record cite quality summary
   if (cite?.taxonomy_refs) {
     const refs = cite.taxonomy_refs as import('../types.js').TaxonomyRef[];
@@ -231,11 +233,22 @@ function recordCiteQuality(input: StageRun['input'], cite: CiteWorkProduct, weak
         filler_dropped: fillerCount,
       },
     });
+    const outside = refsOutsideShortlist(refs, shortlist);
+    if (outside.length > 0) {
+      // t/2851 ruling item 6: a cite outside the shortlist is still valid against the full block; count it so the runs can measure it.
+      getGlobalRecorder()?.record({
+        type: 'system.error', component: 'cite-shortlist', level: 'warn',
+        speaker: input.label, debate_id: (input as { debate_id?: string }).debate_id,
+        message: `cite_outside_shortlist: ${outside.length} of ${refs.length} cited nodes were not in the shortlist (t/2851)`,
+        data: { cite_outside_shortlist: outside.length, refs_count: refs.length, outside_ids: outside },
+      });
+    }
   }
 }
 
 /** Stage 4: the citations, with per-attempt validation and retries, then the weak-ref retry and the quality event. */
 export async function citeStage(run: StageRun, d: CiteStageInputs): Promise<CiteWorkProduct> {
+  d = { ...d, shortlisted: citeShortlistFor(run.stageInput, d) };
   const { citeParsed, citeStep } = await citeAttempts(run, d);
   let cite = citeParsed!.product;
 
@@ -245,6 +258,6 @@ export async function citeStage(run: StageRun, d: CiteStageInputs): Promise<Cite
     cite = await strengthenWeakRefs(run, d, cite, weakRefs, citeStep);
   }
 
-  recordCiteQuality(run.input, cite, weakRefs);
+  recordCiteQuality(run.input, cite, weakRefs, d.shortlisted?.keep);
   return cite;
 }
