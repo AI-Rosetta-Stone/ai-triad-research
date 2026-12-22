@@ -212,6 +212,11 @@ export async function readEmbeddingsFileFor(scope: TopicReadScope): Promise<unkn
   return (await readKey(scope, 'embeddings', { ref: BASE_BRANCH_REF }))?.data ?? null;
 }
 
+/** The colloquial terms of a topic (t/2776): `loadDictionaryFor`'s `colloquial` list WITHOUT listing or reading the standardized folder (the entity `term` refs need only these). Same errors: a folder that cannot be listed or a term file that cannot be parsed is `pack_file_unreadable`. No cache here: a caller caches PER TOPIC. */
+export function loadColloquialTermsFor(scope: TopicReadScope): Promise<unknown[]> {
+  return termsIn(scope, 'dictionaryColloquial');
+}
+
 /** The source-evidence index of a topic (`source_evidence_index.json`): null when absent. Unparsable is `pack_file_unreadable`. No cache here: a caller caches PER TOPIC. */
 export async function readSourceEvidenceIndexFor(scope: TopicReadScope): Promise<unknown | null> {
   return (await readKey(scope, 'sourceEvidenceIndex'))?.data ?? null;
