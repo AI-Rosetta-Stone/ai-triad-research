@@ -16,6 +16,8 @@ vi.mock('../logger.js', () => ({
 }));
 
 const { isAdmin, isAdminStableId, getAdminUsers, validateAdminEntries } = await import('../community/community.js');
+const { SiteTopicSchema } = await import('../../../../lib/topic/siteTopics.js');
+const { normalizeStableId } = await import('../../../../lib/allowlist/identity.js');
 const userContext = vi.mocked(await import('../security/userContext.js'));
 const { log } = vi.mocked(await import('../logger.js'));
 
@@ -31,6 +33,20 @@ describe('isAdmin() stableId matching (t/4328, SO C1-C3)', () => {
   });
 
   describe('C1: exact stableId match against idp-qualified entries', () => {
+    it.each([
+      { name: 'qualified match', configured: 'github:12345', stableId: 'github:12345', expected: true },
+      { name: 'case differences', configured: 'GitHub:12345', stableId: 'github:12345', expected: true },
+      { name: 'surrounding whitespace on an entry', configured: ' github:12345 ', stableId: 'github:12345', expected: true },
+      { name: 'whitespace on a request id', configured: 'github:12345', stableId: ' github:12345 ', expected: false },
+      { name: 'different qualified id', configured: 'github:12345', stableId: 'github:54321', expected: false },
+      { name: 'bare entry', configured: '12345', stableId: 'github:12345', expected: false },
+      { name: 'empty entry', configured: '', stableId: 'github:12345', expected: false },
+      { name: 'undefined request id', configured: 'github:12345', stableId: undefined, expected: false },
+    ])('accept/reject table: $name', ({ configured, stableId, expected }) => {
+      vi.stubEnv('ADMIN_USERS', configured);
+      expect(isAdminStableId(stableId)).toBe(expected);
+    });
+
     it('matches a github stableId', () => {
       userContext.getStableId.mockReturnValue('github:12345');
       expect(isAdmin()).toBe(true);
@@ -81,6 +97,16 @@ describe('isAdmin() stableId matching (t/4328, SO C1-C3)', () => {
   });
 
   describe('isAdmin(userId): existing call sites pass the current storageUserId', () => {
+    it.each([
+      { name: 'current user', storageUserId: 'jpsnover', userId: 'jpsnover', stableId: 'github:12345', expected: true },
+      { name: 'another user', storageUserId: 'jpsnover', userId: 'someone-else', stableId: 'github:12345', expected: false },
+      { name: '_local', storageUserId: '_local', userId: '_local', stableId: 'github:12345', expected: false },
+    ])('accept/reject table: $name', ({ storageUserId, userId, stableId, expected }) => {
+      userContext.getStorageUserId.mockReturnValue(storageUserId);
+      userContext.getStableId.mockReturnValue(stableId);
+      expect(isAdmin(userId)).toBe(expected);
+    });
+
     it('current user: same result as isAdmin()', () => {
       userContext.getStableId.mockReturnValue('github:12345');
       expect(isAdmin('jpsnover')).toBe(true);
@@ -121,6 +147,21 @@ describe('isAdmin() stableId matching (t/4328, SO C1-C3)', () => {
       getAdminUsers();
       expect(log.security.warn).not.toHaveBeenCalled();
     });
+  });
+
+  it('normalizes admin entries and reader identities through the shared normalizer', () => {
+    const rawId = ' GitHub:12345 ';
+    vi.stubEnv('ADMIN_USERS', rawId);
+    const topic = SiteTopicSchema.parse({
+      id: 'aa1',
+      dataRoot: '/data',
+      stateRoot: '/data',
+      readers: [rawId],
+    });
+
+    expect(getAdminUsers()).toEqual([normalizeStableId(rawId)]);
+    expect(topic.readers).toEqual([normalizeStableId(rawId)]);
+    expect(topic.readers[0]).toBe(getAdminUsers()[0]);
   });
 
   describe('validateAdminEntries: boot check (C3, counts only)', () => {
