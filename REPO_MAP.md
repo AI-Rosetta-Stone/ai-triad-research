@@ -219,7 +219,7 @@ Auto-generated from import graph. Files ranked by import count within each direc
 - **safeId.ts** (11) — SAFE_ID_RE, isSafeId, assertSafeId, assertContainedIn
 - **embeddingIO.ts** (5) — EmbeddingNode, EmbeddingsFile, EmbeddingIODeps, createEmbeddingIO
 - **refreshPolicy.ts** (3) — PolicyModel, PolicyConfig, Family, familyOf, CODE_LITERAL_SLOT +17 more
-- **introCopy.ts** (2) — INTRO_EYEBROW, INTRO_TITLE, IntroSegment, INTRO_CODA, INTRO_TAGLINE_LINES +18 more
+- **introCopy.ts** (2) — INTRO_TITLE, IntroSegment, INTRO_CODA, INTRO_TAGLINE_LINES +18 more
 - **resolveRepoRootForApp.ts** (2) — resolveRepoRootForApp
 - **diagnosePython.ts** (1) — diagnosePythonEmbeddings
 - **modelsDrift.ts** (1) — DRIFT_BACKENDS, envLoadApiKey, redactKeys, DriftReport, assessDrift +2 more
