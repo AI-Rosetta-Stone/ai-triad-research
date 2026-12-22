@@ -320,10 +320,17 @@ describe('t/2735: POST /api/embeddings/compute for another topic', () => {
     expect(res._body.corpusNodeCount).toBe(0);
     expect((computeEmbeddings.mock.calls[0][3] as { corpus?: unknown }).corpus).toBeNull();
   });
-  it('a failed read for the topic is an error answer, computes nothing, and the process-wide count is never reported', async () => {
-    const res = await call(handlerFor({ readFile: async () => { throw new Error('backend down'); } }), { texts: ['a'], ids: ['utl-1'] });
-    expect(res._statusCode).toBeGreaterThanOrEqual(500);
+  it('a failed read for the topic answers its own status with a fixed message and no backend text: 503 for a transient failure, 500 for an unparsable file; nothing is computed (Quality p/17#476)', async () => {
+    const transient = Object.assign(new Error('rate limited by github'), { kind: 'transient' });
+    const r503 = await call(handlerFor({ readFile: async () => { throw transient; } }), { texts: ['a'], ids: ['utl-1'] });
+    expect(r503._statusCode).toBe(503);
+    expect(r503._body.error).toBe('The embeddings of this topic could not be read');
+    expect(JSON.stringify(r503._body)).not.toContain('rate limited');
+    const r500 = await call(handlerFor({ readFile: async () => '{ not json' }), { texts: ['a'], ids: ['utl-1'] });
+    expect(r500._statusCode).toBe(500);
+    expect(r500._body.error).toBe('The embeddings of this topic could not be read');
+    expect(JSON.stringify(r500._body)).not.toContain('not json');
     expect(computeEmbeddings).not.toHaveBeenCalled();
-    expect(JSON.stringify(res._body)).not.toContain('4144');
+    expect(JSON.stringify(r503._body) + JSON.stringify(r500._body)).not.toContain('4144');
   });
 });

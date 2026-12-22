@@ -12,7 +12,7 @@ vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: 
 
 import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 import { nonAiTopicContext } from './nonAiTopicContext.js';
-import { createTopicEmbeddingsCorpora, resolveRequestCorpus } from '../routes/topicEmbeddingsCorpus.js';
+import { createTopicEmbeddingsCorpora, resolveRequestCorpus, FAILED_LOAD_MEMORY_MS } from '../routes/topicEmbeddingsCorpus.js';
 import type { ServerCtx } from '../routes/context.js';
 
 const energy = nonAiTopicContext();
@@ -47,12 +47,31 @@ describe('createTopicEmbeddingsCorpora (t/2735)', () => {
     expect(await createTopicEmbeddingsCorpora().get(scope(energy, backend(file(over))))).toBeNull();
     expect(h.warn).toHaveBeenCalledTimes(1);
   });
-  it('a read that fails is thrown and not cached (the next request reads again)', async () => {
-    const corpora = createTopicEmbeddingsCorpora();
+  it('a read that fails is thrown, and remembered only briefly: within the memory window the next requests answer the failure without a read; after it, the topic is read again', async () => {
+    let t = 0;
+    const corpora = createTopicEmbeddingsCorpora({ now: () => t });
     const bad = backend(() => { throw new Error('backend down'); });
     await expect(corpora.get(scope(energy, bad))).rejects.toBeTruthy();
+    t = FAILED_LOAD_MEMORY_MS - 1;
+    await expect(corpora.get(scope(energy, bad))).rejects.toBeTruthy();
+    expect(bad.reads).toHaveLength(1);
+    t = FAILED_LOAD_MEMORY_MS + 1;
     await expect(corpora.get(scope(energy, bad))).rejects.toBeTruthy();
     expect(bad.reads).toHaveLength(2);
+  });
+  it('one topic failing does not make another topic fail, and a recovered topic loads again', async () => {
+    let t = 0;
+    const corpora = createTopicEmbeddingsCorpora({ now: () => t });
+    await expect(corpora.get(scope(energy, backend(() => { throw new Error('down'); })))).rejects.toBeTruthy();
+    expect(await corpora.get(scope(water, backend(file())))).not.toBeNull();
+    t = FAILED_LOAD_MEMORY_MS + 1;
+    expect(await corpora.get(scope(energy, backend(file())))).not.toBeNull();
+  });
+  it('the node map has no prototype: an inherited name is a miss, not a hit (Security p/93#644)', async () => {
+    const corpus = (await createTopicEmbeddingsCorpora().get(scope(energy, backend(file()))))!;
+    expect(corpus.nodes['constructor']).toBeUndefined();
+    expect(corpus.nodes['__proto__']).toBeUndefined();
+    expect(corpus.nodes['utl-1']).toBeDefined();
   });
 });
 

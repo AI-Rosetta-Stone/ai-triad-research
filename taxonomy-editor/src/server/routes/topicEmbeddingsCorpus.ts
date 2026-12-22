@@ -10,7 +10,10 @@
 //    recompute of the whole pack on the shared worker (PA t/2735#2: embedding load has taken the site down before);
 //  - the cache holds at most a few corpora (they are large) for a long ttl, and concurrent first requests share one load.
 
+import type http from 'node:http';
 import type { EmbeddingsFile } from '../../../../lib/electron-shared/embeddingIO.js';
+import { error, statusForError } from '../httpKit.js';
+import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { log } from '../logger.js';
 import { readEmbeddingsFileFor } from '../storage/topicPackFileReaders.js';
 import type { TopicReadScope } from '../storage/topicPackReaders.js';
@@ -34,13 +37,33 @@ async function loadCorpus(scope: TopicReadScope): Promise<EmbeddingsFile | null>
     log.server.warn({ component: 'topic-embeddings', topic: topicId, model: String(raw.model).slice(0, 60), dimension: raw.dimension }, 'the topic embeddings.json is not in the encoder space (or has no nodes): treated as absent, vectors are computed from the texts (t/2735)');
     return null;
   }
-  return raw as EmbeddingsFile;
+  // The node map has no prototype: an id such as `constructor` or `__proto__` is a miss, never an inherited "hit" (Security p/93#644).
+  return { ...raw, nodes: Object.assign(Object.create(null) as EmbeddingsFile['nodes'], nodes) } as EmbeddingsFile;
 }
 
+/** How long a FAILED read is remembered per topic (Security p/93#644): a present-but-unparsable embeddings.json must not make every request re-read and re-parse the large file. */
+export const FAILED_LOAD_MEMORY_MS = 45_000;
+
 export interface TopicEmbeddingsCorpora { get(scope: TopicReadScope): Promise<EmbeddingsFile | null> }
-export function createTopicEmbeddingsCorpora(opts: { cache?: TopicEvidenceIndexCache } = {}): TopicEmbeddingsCorpora {
+export function createTopicEmbeddingsCorpora(opts: { cache?: TopicEvidenceIndexCache; now?: () => number } = {}): TopicEmbeddingsCorpora {
   const cache = opts.cache ?? createTopicEvidenceIndexCache({ ttlMs: 30 * 60_000, maxTopics: 4 });
-  return { get: async (scope) => await cache.get(scope.ctx.id, () => loadCorpus(scope)) as EmbeddingsFile | null };
+  const now = opts.now ?? Date.now;
+  const failures = new Map<string, { at: number; err: unknown }>(); // one entry per topic id: a failure is remembered briefly, so the next requests answer it without a read
+  return {
+    get: async (scope) => {
+      const id = scope.ctx.id;
+      const failed = failures.get(id);
+      if (failed && now() - failed.at < FAILED_LOAD_MEMORY_MS) throw failed.err;
+      try {
+        failures.delete(id);
+        return await cache.get(id, () => loadCorpus(scope)) as EmbeddingsFile | null;
+      } catch (err) {
+        failures.set(id, { at: now(), err });
+        log.server.warn({ component: 'topic-embeddings', topic: id, err: String(err).slice(0, 200) }, 'the topic embeddings.json could not be read; the failure is remembered for a short while (t/2735)');
+        throw err;
+      }
+    },
+  };
 }
 
 /** What a compute request needs from the corpus choice: the `corpus` option for ai.computeEmbeddings (absent = the process-wide corpus) and the node count the answer reports (null = the process-wide count). */
@@ -52,4 +75,15 @@ export async function resolveRequestCorpus(ctx: ServerCtx, corpora: TopicEmbeddi
   if (isDefault(topic)) return { corpusOpt: {}, nodeCount: null };
   const corpus = await corpora.get(await scopeOf(topic));
   return { corpusOpt: { corpus }, nodeCount: corpus ? Object.keys(corpus.nodes).length : 0 };
+}
+
+/** The compute handler's corpus step: the request corpus, or null when the corpus could not be read and the answer is already written (the read's own status, a fixed message, no backend text; Quality p/17#476). */
+export async function resolveRequestCorpusOrRefuse(ctx: ServerCtx, corpora: TopicEmbeddingsCorpora, res: http.ServerResponse): Promise<RequestCorpus | null> {
+  try {
+    return await resolveRequestCorpus(ctx, corpora);
+  } catch (err) {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'server', level: 'error', message: 'Failed to read the topic embeddings corpus', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+    error(res, 'The embeddings of this topic could not be read', statusForError(err), err);
+    return null;
+  }
 }

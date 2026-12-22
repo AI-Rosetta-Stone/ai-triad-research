@@ -46,7 +46,7 @@ import {
 } from '../ai/freePoolBudgetGate.js';
 
 import * as fileIO from '../storage/fileIO.js';
-import { createTopicEmbeddingsCorpora, resolveRequestCorpus } from './topicEmbeddingsCorpus.js';
+import { createTopicEmbeddingsCorpora, resolveRequestCorpusOrRefuse } from './topicEmbeddingsCorpus.js';
 import { anonDebateLimitsApply, refuseAnonDebateCall } from './anonDebateLimits.js';
 import { beginEmbeddingCompute, endEmbeddingCompute, embeddingLoadSnapshot, evaluateEmbeddingLoadShed, isEmbeddingModelWarm, markEmbeddingModelWarm } from '../embeddingsLoad.js';
 
@@ -1178,7 +1178,8 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
         'embeddings.compute: entry',
       );
       if (shedEmbeddingCompute(res)) return;
-      const requestCorpus = await resolveRequestCorpus(ctx, topicEmbeddingCorpora); // t/2735: the default topic's corpus, or the request topic's own
+      const requestCorpus = await resolveRequestCorpusOrRefuse(ctx, topicEmbeddingCorpora, res); // t/2735: the default topic's corpus, or the request topic's own
+      if (requestCorpus === null) return; // the corpus could not be read: answered with its own status
       const modelWarm = isEmbeddingModelWarm();
       const t0 = Date.now();
       const inFlightAtEntry = embeddingLoadSnapshot().in_flight_embedding_computes;
