@@ -298,7 +298,7 @@ vi.mock(import('@lib/debate/prompts'), async (importOriginal) => ({
 }));
 
 vi.mock('@lib/debate/phaseTransitions', () => ({
-  loadProvisionalWeights: vi.fn().mockReturnValue({}),
+  loadProvisionalWeights: vi.fn().mockReturnValue({ network: { prior_claims_older_top_k: 5 } }) /* t/2844: the extraction reads network.prior_claims_older_top_k */,
   // t/3937: by default the caps are the preset, so existing loop-count tests keep their meaning.
   // adaptiveLoopCap.test.ts swaps in the real implementations via vi.importActual.
   effectiveRoundCap: vi.fn((config: { maxTotalRounds: number }) => config.maxTotalRounds),
