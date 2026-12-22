@@ -11,6 +11,7 @@ import { HomeStatusStrip } from './home/HomeStatusStrip';
 import { HomeHero } from './home/HomeHero';
 import { HomePerspectives, HomeSynthesis, HomeMoreWays, HomePersonas, HomeFeatured, HomeFooter } from './home/HomeSections';
 import { ReadingTopicHome } from './home/ReadingTopicHome';
+import { HomeLoading } from './home/HomeLoading';
 import { offersOnlyReading, useOfferedTools } from '../hooks/useOfferedTools';
 import './RosettaStoneTab.css';
 
@@ -24,7 +25,7 @@ export function RosettaStoneTab() {
     el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     el.focus({ preventScroll: true });
   };
-  if (!ready) return <div className="rosetta-tab" aria-busy="true" />; // a topic's page does not know what it offers until the config answers: no AI Home flash
+  if (!ready) return <HomeLoading />; // a topic's page does not know what it offers until the config answers: no AI Home flash
   if (offersOnlyReading(tools)) return <ReadingTopicHome />;
   return (
     <div className="rosetta-tab">

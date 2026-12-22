@@ -180,6 +180,15 @@ const isWeb = typeof window !== 'undefined' && !(window as unknown as { electron
 /** How long the startup config fetch may take before it is given up (the defaults are used and the page says what it cannot know). */
 const CONFIG_FETCH_TIMEOUT_MS = 15_000;
 
+/** `AbortSignal.timeout` where there is one (it is missing before Safari 16 and Firefox 100), else an AbortController and a timer; no signal at all where neither exists. */
+function timeoutSignal(ms: number): AbortSignal | undefined {
+  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') return AbortSignal.timeout(ms);
+  if (typeof AbortController === 'undefined') return undefined;
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), ms);
+  return controller.signal;
+}
+
 let pendingInit: Promise<void> | null = null;
 
 /** Fetches the config once. Concurrent callers (App load, the bootstrap's wait for the offered tools) share the one request (t/2783). */
@@ -191,7 +200,7 @@ export function initClientConfig(): Promise<void> {
 
 async function fetchClientConfigOnce(): Promise<void> {
   try {
-    const resp = await fetch(pageAddress('/api/config/client'), withClientBuild({ signal: AbortSignal.timeout(CONFIG_FETCH_TIMEOUT_MS) })); // a hung request must not hold the first page for ever (t/2789)
+    const resp = await fetch(pageAddress('/api/config/client'), withClientBuild({ signal: timeoutSignal(CONFIG_FETCH_TIMEOUT_MS) })); // a hung request must not hold the first page for ever (t/2789)
     if (resp.ok) {
       const data = await resp.json() as ClientConfig;
       cached = { ...DEFAULTS, ...data };

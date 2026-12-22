@@ -5,7 +5,8 @@
 // the config's answer instead of drawing the AI Home first.
 
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
+import { renderWithTopic as render } from '../topic/testing'; // the loading line reads the topic's name
 
 const offered = vi.hoisted(() => ({ value: { tools: 'all' as 'all' | string[] | undefined, ready: true } }));
 vi.mock('../hooks/useOfferedTools', async (importOriginal) => ({
