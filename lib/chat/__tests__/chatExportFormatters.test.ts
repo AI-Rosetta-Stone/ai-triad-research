@@ -6,10 +6,13 @@ import {
   chatToMarkdown,
   chatToText,
   chatToJson,
+  chatToPrintHtml,
   chatExportFilename,
   type ChatExportEntry,
   type ChatExportOptions,
 } from '../chatExportFormatters.js';
+import { createTopicContext, parseTopicManifest } from '../../topic/index.js';
+import BUILTIN_AI_MANIFEST from '../../topic/builtin-ai-manifest.json' with { type: 'json' };
 
 const OPTS: ChatExportOptions = {
   title: 'Test Chat',
@@ -117,5 +120,28 @@ describe('chatExportFilename', () => {
   it('handles empty title', () => {
     const name = chatExportFilename('', 'md');
     expect(name).toMatch(/^chat-untitled-\d{8}\.md$/);
+  });
+});
+
+describe('another topic (t/2758)', () => {
+  const base = JSON.parse(JSON.stringify(BUILTIN_AI_MANIFEST)) as typeof BUILTIN_AI_MANIFEST;
+  base.camps[0] = { ...base.camps[0], key: 'tidal', label: 'Tidal Camp' };
+  delete (base as { compat?: unknown }).compat;
+  const topic = createTopicContext(parseTopicManifest(base, 'test'), { packRoot: '/x' });
+  const opts: ChatExportOptions = { title: 'T', mode: 'inform', pov: 'tidal', topic };
+  const entries: ChatExportEntry[] = [{ id: 'e1', timestamp: '2026-01-01T10:00:00.000Z', speaker: 'tidal', content: 'hi', taxonomy_refs: [] }];
+
+  it('labels the perspective and the speaker from the topic', () => {
+    const md = chatToMarkdown(entries, opts);
+    expect(md).toContain('**Perspective:** Tidal Camp');
+    expect(md).toContain('Tidal Camp');
+  });
+
+  it('colours the speaker by camp position in print', () => {
+    expect(chatToPrintHtml(entries, opts)).toContain('#2563eb');
+  });
+
+  it('an unknown pov prints as its own key', () => {
+    expect(chatToText(entries, { ...opts, pov: 'zzz' })).toContain('Perspective: zzz');
   });
 });

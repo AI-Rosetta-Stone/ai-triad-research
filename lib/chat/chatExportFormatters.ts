@@ -7,7 +7,7 @@
  */
 
 import { markdownToHtml } from '../debate/debateExport.js';
-import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
+import { BUILTIN_AI_CONTEXT, type TopicContext } from '../topic/browser.js';
 
 // ── Minimal types (avoids importing renderer types) ──
 
@@ -27,12 +27,15 @@ export interface ChatExportEntry {
 }
 
 export type ChatExportMode = 'brainstorm' | 'inform' | 'decide';
-export type ChatExportPov = 'accelerationist' | 'safetyist' | 'skeptic';
+/** A camp key of the topic being exported (t/2758: no longer a closed union of the AI camps). */
+export type ChatExportPov = string;
 
 export interface ChatExportOptions {
   title: string;
   mode: ChatExportMode;
   pov: ChatExportPov;
+  /** The topic whose camps label and colour the export. Default: the built-in AI topic. */
+  topic?: TopicContext;
   /**
    * chatToPrintHtml only (t/2486): the origin the taxonomy pages live at (http or https, no trailing slash needed). A reference whose id has a camp prefix becomes a link to
    * `{baseUrl}/taxonomy/{pov}/{nodeId}`; with no baseUrl, or one that is not http(s), every reference stays plain text.
@@ -42,24 +45,21 @@ export interface ChatExportOptions {
   nodeTitle?: (nodeId: string) => string | undefined;
 }
 
-const POV_LABELS: Record<ChatExportPov, string> = {
-  accelerationist: 'Accelerationist',
-  safetyist: 'Safetyist',
-  skeptic: 'Skeptic',
-};
-
 const MODE_LABELS: Record<ChatExportMode, string> = {
   brainstorm: 'Brainstorm',
   inform: 'Inform',
   decide: 'Decide',
 };
 
-const CAMP_COLORS: Record<string, string> = {
-  accelerationist: '#2563eb',
-  safetyist: '#dc2626',
-  skeptic: '#7c3aed',
-  system: '#6b7280',
-  user: '#059669',
+/** Print colours by camp position (the export's own palette, not the topic's screen colours). */
+const PRINT_COLORS = ['#2563eb', '#dc2626', '#7c3aed'];
+const SPEAKER_COLORS: Record<string, string> = { system: '#6b7280', user: '#059669' };
+
+const topicOf = (options: Pick<ChatExportOptions, 'topic'>): TopicContext => options.topic ?? BUILTIN_AI_CONTEXT;
+const povLabel = (options: ChatExportOptions): string => topicOf(options).campByKey(options.pov)?.label ?? options.pov;
+const speakerColor = (speaker: string, ctx: TopicContext): string => {
+  const i = ctx.campKeys.indexOf(speaker);
+  return SPEAKER_COLORS[speaker] ?? (i >= 0 ? PRINT_COLORS[i] : undefined) ?? '#222';
 };
 
 function slugify(text: string, maxLen = 60): string {
@@ -78,15 +78,15 @@ function formatDate(iso: string): string {
   }
 }
 
-function speakerLabel(speaker: string): string {
-  return POV_LABELS[speaker as ChatExportPov] ?? speaker.charAt(0).toUpperCase() + speaker.slice(1);
+function speakerLabel(speaker: string, ctx: TopicContext): string {
+  return ctx.campByKey(speaker)?.label ?? speaker.charAt(0).toUpperCase() + speaker.slice(1);
 }
 
 function headerBlock(options: ChatExportOptions, entryCount: number, sep: string): string[] {
   const lines: string[] = [];
   lines.push(sep);
   lines.push(options.title || 'Untitled Chat');
-  lines.push(`Perspective: ${POV_LABELS[options.pov] ?? options.pov}  |  Mode: ${MODE_LABELS[options.mode] ?? options.mode}`);
+  lines.push(`Perspective: ${povLabel(options)}  |  Mode: ${MODE_LABELS[options.mode] ?? options.mode}`);
   lines.push(`Exported: ${new Date().toLocaleDateString()}  |  ${entryCount} ${entryCount === 1 ? 'message' : 'messages'}`);
   lines.push(sep);
   return lines;
@@ -97,14 +97,14 @@ export function chatToMarkdown(entries: ChatExportEntry[], options: ChatExportOp
 
   lines.push(`# ${options.title || 'Untitled Chat'}`);
   lines.push('');
-  lines.push(`**Perspective:** ${POV_LABELS[options.pov] ?? options.pov}  ·  **Mode:** ${MODE_LABELS[options.mode] ?? options.mode}`);
+  lines.push(`**Perspective:** ${povLabel(options)}  ·  **Mode:** ${MODE_LABELS[options.mode] ?? options.mode}`);
   lines.push(`**Exported:** ${new Date().toLocaleDateString()}  ·  ${entries.length} ${entries.length === 1 ? 'message' : 'messages'}`);
   lines.push('');
   lines.push('---');
   lines.push('');
 
   for (const entry of entries) {
-    const label = speakerLabel(entry.speaker);
+    const label = speakerLabel(entry.speaker, topicOf(options));
     const time = formatDate(entry.timestamp);
     lines.push(`### ${label} — ${time}`);
     lines.push('');
@@ -134,7 +134,7 @@ export function chatToText(entries: ChatExportEntry[], options: ChatExportOption
   lines.push('');
 
   for (const entry of entries) {
-    const label = speakerLabel(entry.speaker).toUpperCase();
+    const label = speakerLabel(entry.speaker, topicOf(options)).toUpperCase();
     const time = formatDate(entry.timestamp);
     lines.push(`${label} (${time}):`);
     lines.push(entry.content);
@@ -201,10 +201,10 @@ function linkOrigin(baseUrl: string | undefined): string | undefined {
   return `${u.origin}${u.pathname.replace(/\/+$/, '')}`;
 }
 
-function refHtml(ref: TaxonomyRef, origin: string | undefined, nodeTitle: ChatExportOptions['nodeTitle']): string {
+function refHtml(ref: TaxonomyRef, origin: string | undefined, nodeTitle: ChatExportOptions['nodeTitle'], ctx: TopicContext): string {
   const title = ref.label || nodeTitle?.(ref.node_id);
   const text = `${escapeHtml(ref.node_id)}${title ? ` "${escapeHtml(title)}"` : ''}`;
-  const pov = BUILTIN_AI_CONTEXT.campByPrefix(ref.node_id.split('-')[0])?.key; // the camp's own key; a prefix that is not a camp (cc, pol, sit) gets no link
+  const pov = ctx.campByPrefix(ref.node_id.split('-')[0])?.key; // the camp's own key; a prefix that is not a camp (cc, pol, sit) gets no link
   if (!origin || !pov) return text;
   return `<a href="${escapeHtml(`${origin}/taxonomy/${pov}/${encodeURIComponent(ref.node_id)}`)}">${text}</a>`;
 }
@@ -212,14 +212,14 @@ function refHtml(ref: TaxonomyRef, origin: string | undefined, nodeTitle: ChatEx
 export function chatToPrintHtml(entries: ChatExportEntry[], options: ChatExportOptions): string {
   const origin = linkOrigin(options.baseUrl);
   const entriesHtml = entries.map(entry => {
-    const label = speakerLabel(entry.speaker);
+    const label = speakerLabel(entry.speaker, topicOf(options));
     const time = formatDate(entry.timestamp);
-    const color = CAMP_COLORS[entry.speaker] ?? '#222';
+    const color = speakerColor(entry.speaker, topicOf(options));
     const isSystem = entry.speaker === 'system';
 
     let refsHtml = '';
     if (entry.taxonomy_refs.length > 0) {
-      refsHtml = `<div class="chat-entry-refs">refs: ${entry.taxonomy_refs.map(r => refHtml(r, origin, options.nodeTitle)).join(', ')}</div>`;
+      refsHtml = `<div class="chat-entry-refs">refs: ${entry.taxonomy_refs.map(r => refHtml(r, origin, options.nodeTitle, topicOf(options))).join(', ')}</div>`;
     }
 
     return `<div class="chat-entry${isSystem ? ' chat-entry-system' : ''}">
@@ -241,7 +241,7 @@ export function chatToPrintHtml(entries: ChatExportEntry[], options: ChatExportO
 <body>
 <h1>${escapeHtml(options.title || 'Untitled Chat')}</h1>
 <div class="chat-export-meta">
-  Perspective: ${escapeHtml(POV_LABELS[options.pov] ?? options.pov)} · Mode: ${escapeHtml(MODE_LABELS[options.mode] ?? options.mode)}<br>
+  Perspective: ${escapeHtml(povLabel(options))} · Mode: ${escapeHtml(MODE_LABELS[options.mode] ?? options.mode)}<br>
   Exported: ${new Date().toLocaleDateString()} · ${entries.length} ${entries.length === 1 ? 'message' : 'messages'}
 </div>
 ${entriesHtml}
