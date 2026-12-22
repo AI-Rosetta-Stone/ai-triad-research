@@ -6,6 +6,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { Readable } from 'node:stream';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { handleLine } from './jsonLinesBridge.js';
 import { createLoader } from '../dictionary/loader.js';
@@ -377,5 +378,25 @@ describe('translation cli process loop', () => {
     expect(out.map((l) => JSON.parse(l).id)).toEqual(['a', 'b']);
     expect(JSON.parse(out[0]).config_hash).toBe(dictionaryConfigHash(dir, fs.readFileSync(path.join(dir, 'sense_embeddings.json'), 'utf8')));
     expect(await runCli(['--dictionary', path.join(dir, 'nope')], { input: Readable.from([]), write: () => {}, embedContext: null })).toBe(2);
+  });
+
+  it('--topic-pack writes the prompt for that topic; a missing pack stops the start with 2 and is never swapped for the AI topic', async () => {
+    const dir = fixtureDictionary();
+    const req = `${JSON.stringify({ id: 'p', op: 'prompt', term: 'risk', context: 'extinction risk catastrophic' })}\n`;
+    const pack = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../topic/__fixtures__/two-pack/pack-b');
+    const ask = async (extra: string[]) => {
+      const out: string[] = [];
+      const code = await runCli(['--dictionary', dir, ...extra], { input: Readable.from([req]), write: (l) => out.push(l), embedContext: async () => [1, 0] });
+      return { code, out };
+    };
+    const packed = await ask(['--topic-pack', pack]);
+    expect(packed.code).toBe(0);
+    expect(JSON.parse(packed.out[0]).prompt.split('\n')[0]).toBe('You are a terminology disambiguation expert for a research taxonomy on orchard trade policy.');
+    const builtin = await ask([]);
+    expect(JSON.parse(builtin.out[0]).prompt.split('\n')[0]).toBe('You are a terminology disambiguation expert for an AI policy research taxonomy.');
+    expect(JSON.parse(builtin.out[0]).prompt_sha256).not.toBe(JSON.parse(packed.out[0]).prompt_sha256);
+    const missing = await ask(['--topic-pack', path.join(dir, 'no-pack')]);
+    expect(missing.code).toBe(2);
+    expect(missing.out).toEqual([]);
   });
 });
