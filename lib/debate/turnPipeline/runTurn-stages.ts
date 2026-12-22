@@ -55,6 +55,7 @@ export function buildStageInput(input: TurnPipelineInput): StagePromptInput {
     soul: input.soul!,
     opponentSouls: input.opponentSouls,
     citeTaxonomy: input.citeTaxonomy,
+    anClaimLookup: input.anClaimLookup,
   };
 }
 

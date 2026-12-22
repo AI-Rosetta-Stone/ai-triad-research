@@ -696,6 +696,10 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
     domainPhrase: engine.config.domainPhrase,
     background: engine.session.topic.background || undefined,
     taxonomyContext: taxonomyContext + turnVocabContext + interventionInjection + insularityInjection,
+    anClaimLookup: (anId: string) => {
+      const n = engine.session.argument_network?.nodes.find(x => x.id === anId);
+      return n ? { speaker: POVER_INFO[n.speaker as Exclude<SpeakerId, 'user'>]?.label ?? n.speaker, text: n.text } : undefined;
+    },
     citeTaxonomy: citeCapture.render && citeCapture.candidates
       ? { render: citeCapture.render, candidates: citeCapture.candidates, staticPrefix: turnVocabContext, variableSuffix: interventionInjection + insularityInjection, original: taxonomyContext + turnVocabContext + interventionInjection + insularityInjection }
       : undefined,

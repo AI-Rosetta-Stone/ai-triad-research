@@ -163,7 +163,7 @@ export function planStageEnvelope(input: StagePromptInput, brief: string): Promp
     layer3_turn: input.taxonomyContext,
 
     layer4_variable: [
-      `=== SITUATION BRIEF ===\n${brief}`,
+      `=== SITUATION BRIEF ===\n${brief}${input.targetedClaims ?? ''}`,
       moveHistoryBlock,
       flaggedBlock,
       interventionBlock,
@@ -289,7 +289,7 @@ Your first sentence should briefly acknowledge the moderator's point as it relat
 
     layer4_variable: [
       `=== SITUATION BRIEF ===\n${brief}`,
-      `=== YOUR ARGUMENT PLAN ===\n${plan}`,
+      `=== YOUR ARGUMENT PLAN ===\n${plan}${input.targetedClaims ?? ''}`,
       interventionBlock,
       `=== YOUR ASSIGNMENT ===\nAddress ${input.addressing === 'general' ? 'the panel' : input.addressing} on this point: ${input.focusPoint}`,
       phaseDirective,

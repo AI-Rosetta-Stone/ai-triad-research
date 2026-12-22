@@ -41,6 +41,8 @@ export interface StagePromptInput {
   /** User-supplied supporting context, kept separate from the topic question. */
   background?: string;
   taxonomyContext: string;
+  /** t/2853 E: verbatim text and speaker of the AN claims this stage targets; set per stage by withTargetedClaims. */
+  targetedClaims?: string;
   recentTranscript: string;
   focusPoint: string;
   addressing: string;
@@ -320,7 +322,7 @@ ${getCharacterBlock(input.pov, input.soul)}
 Your perspective: ${input.pov}.
 ${formatDoctrinalBoundaries(input.pov, input.soul)}
 ${gradeTargetPreamble(input.audience)}=== SITUATION BRIEF ===
-${brief}
+${brief}${input.targetedClaims ?? ''}
 ${moveHistoryBlock}${flaggedBlock}${phaseContextBlock}${interventionBlock}${strategicHintsBlock}${strongFoundationsBlock}${avoidClaimsBlock}${preserveConcessionsBlock}${cruxBlock}
 === AVAILABLE DIALECTICAL MOVES ===
 The 10 canonical moves: DISTINGUISH, COUNTEREXAMPLE, CONCEDE-AND-PIVOT, REFRAME, EMPIRICAL CHALLENGE, EXTEND, UNDERCUT, SPECIFY, INTEGRATE, BURDEN-SHIFT${constructiveMoveList}
@@ -434,7 +436,7 @@ ${formatDoctrinalBoundaries(input.pov, input.soul)}
 ${brief}
 
 === YOUR ARGUMENT PLAN ===
-${plan}
+${plan}${input.targetedClaims ?? ''}
 ${buildLeadInBlock(plan, input.leadInNodes, input.pov)}${interventionBlock}${talmudicDirectiveSection}${buildTargetNodesBlock(plan, input.taxonomyContext)}${input.vocabularyExclusion ?? ''}${input.currentCruxContext ? `\n=== ACTIVE CRUXES ===\n${input.currentCruxContext}\n` : ''}${input.salienceBeacon && input.topicScope ? `
 === SALIENCE BEACON ===
 ATTENTION: Monitor your argument's structural fidelity to the debate scope.
