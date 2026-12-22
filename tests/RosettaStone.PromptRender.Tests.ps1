@@ -1,0 +1,44 @@
+# Tag: unit (t/2744)
+# Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+# Licensed under the MIT License. See LICENSE file in the project root.
+
+#Requires -Module Pester
+
+<#
+.SYNOPSIS
+    Expand-RSPromptTemplate against the shared render vectors (lib/topic/__fixtures__/prompt-render-cases.json), which its TypeScript twin also runs (t/2787).
+#>
+
+BeforeDiscovery {
+    $Path = Join-Path $PSScriptRoot '..' 'lib' 'topic' '__fixtures__' 'prompt-render-cases.json'
+    $script:Doc = Get-Content -Raw -LiteralPath $Path -Encoding UTF8 | ConvertFrom-Json -AsHashtable -NoEnumerate -Depth 50
+    $script:Cases = @($script:Doc['cases'] | ForEach-Object { @{ Case = $_; Name = $_['name'] } })
+}
+
+BeforeAll {
+    Remove-Module AITriad -Force -ErrorAction SilentlyContinue
+    Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'RosettaStone' 'RosettaStone.psd1') -Force
+    $script:Doc = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '..' 'lib' 'topic' '__fixtures__' 'prompt-render-cases.json') -Encoding UTF8 | ConvertFrom-Json -AsHashtable -NoEnumerate -Depth 50
+}
+
+Describe 'Expand-RSPromptTemplate against the shared vectors' -Tag 'unit' {
+    It 'the vector file has cases' { $script:Doc['cases'].Count | Should -BeGreaterThan 20 }
+
+    It '<Name>' -ForEach $script:Cases {
+        $Ctx = $script:Doc['context']; $Reg = $script:Doc['registry']
+        $Rep = if ($Case.ContainsKey('replacements')) { $Case['replacements'] } else { @{} }
+        $Args2 = @{ Text = $Case['template']; Context = $Ctx; Registry = $Reg; Replacements = $Rep }
+        if ($Case.ContainsKey('errorCode')) {
+            $Err = InModuleScope RosettaStone -Parameters @{ A = $Args2 } { param($A) try { Expand-RSPromptTemplate @A -WarningAction SilentlyContinue; $null } catch { $_.Exception.Data['TemplateCode'] } }
+            $Err | Should -Be $Case['errorCode']
+        } else {
+            $R = InModuleScope RosettaStone -Parameters @{ A = $Args2 } { param($A)
+                $W = $null
+                $T = Expand-RSPromptTemplate @A -WarningVariable W -WarningAction SilentlyContinue
+                @{ Text = $T; Warnings = @($W).Count }
+            }
+            $R['Text'] | Should -BeExactly $Case['expected']
+            if ($Case.ContainsKey('warnings')) { $R['Warnings'] | Should -Be $Case['warnings'] }
+        }
+    }
+}
