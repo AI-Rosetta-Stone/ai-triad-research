@@ -38,8 +38,9 @@ Describe 'alert-topic-availability (t/2419, D-161)' {
         $script:Query | Should -Match 'TimeGenerated > ago\(10m\)'
     }
 
-    It 'filters on the reporter component and reads only the pinned fields, never detail' {
-        $script:Query | Should -Match 'tostring\(j\.component\) == "topic-readiness"'
+    It 'filters on the reporter component by text (the log line carries a duplicate component key and parse_json keeps the first, t/2419) and reads only the pinned fields, never detail' {
+        $script:Query | Should -Match ([regex]::Escape('| where Log_s has "\"component\":\"topic-readiness\""'))
+        $script:Query | Should -Not -Match 'j\.component'
         foreach ($f in 'event', 'topic', 'state', 'unreadySeconds') { $script:Query | Should -Match "j\.$f\b" }
         $script:Query | Should -Not -Match 'detail'
     }
