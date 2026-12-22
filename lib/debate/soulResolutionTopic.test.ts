@@ -69,11 +69,11 @@ describe('the brief injection takes the target label from the topic (TL review o
   const fake = { id: 'other', campKeys: ['skeptic'], camps: [{ key: 'skeptic', label: 'Pack Skeptic' }] } as never;
   const int = buildIntervention({ proceed: true, validated_move: 'PIN', validated_family: 'elicitation', validated_target: 'skeptic' }, 'Pin text', 'reason', 'evidence');
   it('a pack camp keyed skeptic is targeted under its own label, not the AI one', () => {
-    expect(buildInterventionBriefInjection(int, 'Pack Skeptic', fake)).not.toContain('directed at');   // the responder is the target
-    expect(buildInterventionBriefInjection(int, 'Pack Skeptic')).toContain('directed at');   // the AI label does not match the pack's, so the seat would be read as not targeted
+    expect(buildInterventionBriefInjection(int, 'Pack Skeptic', seatLabelFor(fake, 'skeptic'))).not.toContain('directed at');   // the responder is the target
+    expect(buildInterventionBriefInjection(int, 'Pack Skeptic', POVER_INFO.skeptic.label)).toContain('directed at');   // the AI label does not match the pack's, so the seat would be read as not targeted
   });
   it('the AI topic is unchanged: the AI label targets', () => {
-    expect(buildInterventionBriefInjection(int, POVER_INFO.skeptic.label, BUILTIN_AI_CONTEXT)).not.toContain('directed at');
+    expect(buildInterventionBriefInjection(int, POVER_INFO.skeptic.label, seatLabelFor(BUILTIN_AI_CONTEXT, 'skeptic'))).not.toContain('directed at');
   });
 });
 
@@ -81,6 +81,6 @@ describe('the cross-respond phase passes its topic to the brief injection (sourc
   it('crossRespond.ts calls buildInterventionBriefInjection with engine.topic', async () => {
     const fs = await import('node:fs');
     const src = fs.readFileSync(path.resolve(here, 'debateEngine/phases/crossRespond.ts'), 'utf8');
-    expect(src).toMatch(/buildInterventionBriefInjection\(activeIntervention, undefined, engine\.topic\)/);
+    expect(src).toMatch(/buildInterventionBriefInjection\(activeIntervention, undefined, seatLabelFor\(engine\.topic, activeIntervention\.target_debater\)\)/);
   });
 });

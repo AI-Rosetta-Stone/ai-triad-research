@@ -13,6 +13,8 @@ import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 import { createFsTopicReader } from '../topic/reader.js';
 import { createTopicLoader, TOPIC_MANIFEST_FILE } from '../topic/loader.js';
 import type { TopicContext } from '../topic/context.js';
+import { resolvePackPersonas } from './personaResolverNode.js';
+import type { ResolvedPersonaSet } from './personaResolver.js';
 
 export interface SelectedTopic {
   ctx: TopicContext;
@@ -20,6 +22,8 @@ export interface SelectedTopic {
   domainPhrase: string | undefined;
   /** The camps seated when the config names none, in the manifest's declared order. */
   defaultSeats: string[];
+  /** The pack's resolved personas (t/2880) for a topic that is not the built-in AI one; undefined for the built-in topic, whose souls come from the code table and the host's resolver. */
+  personas: ResolvedPersonaSet | undefined;
 }
 
 /** Resolve the topic context for a run. `packDir` is a directory holding topic.json (relative paths resolve against `baseDir`). */
@@ -29,7 +33,7 @@ export async function selectTopic(
   warn: (level: 'warn' | 'error', message: string) => void = (level, message) => console.error(`[${level.toUpperCase()}] ${message}`),
 ): Promise<SelectedTopic> {
   if (packDir === undefined || packDir.trim() === '') {
-    return { ctx: BUILTIN_AI_CONTEXT, domainPhrase: undefined, defaultSeats: [...BUILTIN_AI_CONTEXT.campKeys] };
+    return { ctx: BUILTIN_AI_CONTEXT, domainPhrase: undefined, defaultSeats: [...BUILTIN_AI_CONTEXT.campKeys], personas: undefined };
   }
   const root = path.resolve(baseDir, packDir);
   if (!fs.existsSync(path.join(root, TOPIC_MANIFEST_FILE))) {
@@ -47,7 +51,9 @@ export async function selectTopic(
   // No fallback manifest: a pack the run was pointed at must load, or the run stops (it is never swapped for the AI topic).
   const loader = createTopicLoader(createFsTopicReader(root), { packRoot: root, warn });
   const ctx = await loader.load();
-  return { ctx, domainPhrase: ctx.domainPhrase, defaultSeats: [...ctx.campKeys] };
+  // t/2880: the pack's personas are resolved once here, from the pack the run was pointed at; a missing or invalid persona file refuses the run (no AI fallback for another topic).
+  const personas = resolvePackPersonas(ctx, (line) => warn('warn', line));
+  return { ctx, domainPhrase: ctx.domainPhrase, defaultSeats: [...ctx.campKeys], personas };
 }
 
 /** The seats a run uses: the config's explicit list when it names any (kept as given), else the topic's camps in declared order. Unknown camps are refused. */

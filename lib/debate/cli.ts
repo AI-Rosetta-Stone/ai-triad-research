@@ -471,6 +471,7 @@ async function main(): Promise<void> {
     sourceContent,
     activePovers,
     ...(topicSel.domainPhrase !== undefined ? { domainPhrase: topicSel.domainPhrase } : {}),
+    ...(topicSel.personas ? { personas: topicSel.personas } : {}),   // t/2880
     protocolId: config.protocolId ?? 'structured',
     model,
     evaluatorModel: config.evaluatorModel, // deprecated — constructor migrates to stageModels.evaluator
@@ -814,6 +815,7 @@ async function runCiGolden(): Promise<void> {
         sourceContent: '',
         activePovers,
         ...(goldenTopic.domainPhrase !== undefined ? { domainPhrase: goldenTopic.domainPhrase } : {}),
+        ...(goldenTopic.personas ? { personas: goldenTopic.personas } : {}),   // t/2880
         protocolId: config.protocolId ?? 'structured',
         model,
         rounds: config.rounds ?? 1,

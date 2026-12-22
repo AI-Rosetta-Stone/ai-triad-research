@@ -15,6 +15,7 @@ describe('selectTopic (t/2813)', () => {
     expect(t.ctx).toBe(BUILTIN_AI_CONTEXT);
     expect(t.domainPhrase).toBeUndefined();
     expect(t.defaultSeats).toEqual(['accelerationist', 'safetyist', 'skeptic']);
+    expect(t.personas).toBeUndefined();   // t/2880: the built-in topic's souls are the code table's
   });
 
   it('a pack: its context, domain phrase and camps in declared order', async () => {
@@ -22,6 +23,8 @@ describe('selectTopic (t/2813)', () => {
     expect(t.ctx.id).toBe('tidal-power');
     expect(t.domainPhrase).toBe('tidal energy policy');
     expect(t.defaultSeats).toEqual(['builder', 'steward', 'witness']);
+    expect(Object.keys(t.personas?.defaults ?? {}).sort()).toEqual(['builder', 'steward', 'witness']);   // t/2880: the pack's own personas
+    expect(t.personas?.source).toBe('pack');
   });
 
   it('a relative pack path resolves against the base directory', async () => {

@@ -238,6 +238,7 @@ server.tool(
       sourceType: 'topic',
       activePovers: seats as DebateConfig['activePovers'],
       ...(topicSel.domainPhrase !== undefined ? { domainPhrase: topicSel.domainPhrase } : {}),
+      ...(topicSel.personas ? { personas: topicSel.personas } : {}),   // t/2880
       model: params.model ?? 'gemini-3.5-flash-lite',
       rounds: params.rounds ?? 3,
       responseLength: params.responseLength ?? 'medium',

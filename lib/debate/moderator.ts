@@ -16,14 +16,11 @@ import type {
   InterventionResponseFields,
 } from './types.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
-import { seatLabelFor } from './seatInfo.js';
-import type { CampSlice } from './campSlice.js';
 import { BUILTIN_AI_MANIFEST } from '../topic/builtinAi.js';
 import {
   MOVE_TO_FAMILY,
   MOVE_TO_FORCE,
   FAMILY_BURDEN_WEIGHT,
-  POVER_INFO,
 } from './types.js';
 
 // ── Constants ──────────────────────────────────────────
@@ -769,10 +766,10 @@ export const DIRECT_RESPONSE_PATTERNS: Record<InterventionMove, string> = {
   SUMMARIZE: '',
 };
 
-export function buildInterventionBriefInjection(intervention: ModeratorIntervention, responderLabel?: string, topic?: CampSlice): string {
+/** @param targetLabel The target seat's label under the debate's topic (required, t/2880): the caller reads it from its topic's seats, never the AI table. */
+export function buildInterventionBriefInjection(intervention: ModeratorIntervention, responderLabel: string | undefined, targetLabel: string): string {
   const config = MOVE_RESPONSE_CONFIG[intervention.move];
   const targetId = intervention.target_debater;
-  const targetLabel = topic ? seatLabelFor(topic, targetId) : (POVER_INFO[targetId as keyof typeof POVER_INFO]?.label ?? targetId);   // t/2878: the topic's seat when the caller has one
   const isTargeted = !responderLabel ||
     responderLabel.toLowerCase() === targetId.toLowerCase() ||
     responderLabel.toLowerCase() === targetLabel.toLowerCase();
