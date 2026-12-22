@@ -577,6 +577,15 @@ export function loadTaxonomy(repoRoot: string): LoadedTaxonomy {
   return legacyTaxonomy(loadTaxonomyIn(BUILTIN_AI_CONTEXT, repoRoot), BUILTIN_AI_CONTEXT);
 }
 
+/**
+ * @deprecated [topic-wrapper] Loads the built-in AI topic in the topic shape, for the server's inquiry deps only (t/2764, PA ruling t/2764#18): the server may not
+ * name the built-in context (t/1969#9 point A). Removed when the server's inquiry deps read the request topic's taxonomy through that topic's own backend
+ * (t/2779). `loadTaxonomyIn(topic, root)` is not that: it reads another topic's files from the process's own data root.
+ */
+export function loadTopicTaxonomy(repoRoot: string): TopicTaxonomy {
+  return loadTaxonomyIn(BUILTIN_AI_CONTEXT, repoRoot);
+}
+
 // ── Conflict loading ─────────────────────────────────────
 
 export function loadConflicts(repoRoot: string): ConflictFile[] {

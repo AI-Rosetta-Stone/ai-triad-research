@@ -29,8 +29,7 @@ import { runHeadlessDebate } from '../../../lib/debate/headlessRunner.js';
 import { docMetaMapFromSourcesIndex } from '../../../lib/debate/docTitlesFromSourcesIndex.js';
 import { loadSourcesIndex } from './storage/sourcesIndexReader.js';
 import { resolvePoverInfo } from '../../../lib/debate/soulDocLoader.js';
-import { loadTaxonomyIn, type TopicTaxonomy } from '../../../lib/debate/taxonomyLoader.js';
-import { BUILTIN_AI_CONTEXT } from '../../../lib/topic/browser.js';   // t/2764: the AI topic's taxonomy in the topic shape (no legacy converter)
+import { loadTopicTaxonomy, type TopicTaxonomy } from '../../../lib/debate/taxonomyLoader.js';   // t/2764: the AI topic in the topic shape, without naming the built-in context here (t/1969#9 point A)
 import { getProjectRoot } from './config.js';
 import type { AIAdapter, GenerateOptions } from '../../../lib/debate/aiAdapter.js';
 import type { InquiryPipelineRunner, InquiryPipelineContext } from './inquiryJobs.js';
@@ -96,7 +95,7 @@ async function buildGroundingTaxonomy(topic: TopicContext): Promise<GroundingTax
 let _loadedTaxonomy: TopicTaxonomy | null = null;
 function getLoadedTaxonomy(): TopicTaxonomy {
   if (_loadedTaxonomy === null) {
-    _loadedTaxonomy = loadTaxonomyIn(BUILTIN_AI_CONTEXT, getProjectRoot());
+    _loadedTaxonomy = loadTopicTaxonomy(getProjectRoot());
     // t/4289/t/4290 AC3: embeddings.json is a precomputed deploy asset (corpusAssemblyCache.ts) —
     // whether it actually shipped non-empty in a given container image is an infra fact, not
     // something this process can assert, only report. hasEmbeddings also gates relevance scoring
