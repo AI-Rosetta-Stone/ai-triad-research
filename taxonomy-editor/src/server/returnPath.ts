@@ -20,6 +20,16 @@ function topicPathAllowed(raw: string, ownTopicId: string | undefined): boolean 
   return ownTopicId !== undefined && segment === ownTopicId;
 }
 
+/** t/2383: the topic rule judged on the text AND on its dot-segment-normalised path, so '/./t/other/', '/x/../t/other/' and '/t/own/../other/' (which a browser resolves to /t/other/) are refused like the plain form. */
+function topicPathJudged(candidate: string, ownTopicId: string | undefined): boolean {
+  let normalised: string;
+  try { normalised = new URL(candidate, 'http://local.invalid').pathname; } catch {
+    log.server.warn({ component: 'anon-session', reason: 'return_path_unparseable' }, 'return path not parseable; refused (t/2383)');
+    return false;
+  }
+  return topicPathAllowed(candidate, ownTopicId) && topicPathAllowed(normalised, ownTopicId);
+}
+
 function unsafeShape(p: string): boolean {
   if (!p.startsWith('/')) return true;            // absolute URL, scheme, or bare word
   if (p.startsWith('//')) return true;            // scheme-relative
@@ -33,10 +43,9 @@ function unsafeShape(p: string): boolean {
  *  percent-decoding of it (up to 3 rounds), so '/%2Fevil.com', '/%5Cevil.com' and '%2F%2Fevil.com' are refused. */
 export function sanitizeReturnPath(raw: unknown, ownTopicId?: string): string | null {
   if (typeof raw !== 'string' || raw.length === 0 || raw.length > MAX_LEN) return null;
-  if (!topicPathAllowed(raw, ownTopicId)) return null;
   let cur = raw;
   for (let i = 0; i < 4; i++) {
-    if (unsafeShape(cur)) return null;
+    if (unsafeShape(cur) || !topicPathJudged(cur, ownTopicId)) return null; // the topic rule on the raw text AND on every percent-decoding, each also dot-segment-normalised (Security p/93#656)
     let next: string;
     try { next = decodeURIComponent(cur); } catch { log.server.warn({ component: 'anon-session', reason: 'return_path_bad_escape' }, 'return path has a malformed percent escape; refused (t/1230)'); return null; }
     if (next === cur) break;

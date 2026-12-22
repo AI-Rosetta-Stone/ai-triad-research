@@ -69,6 +69,17 @@ describe('sanitizeReturnPath and a topic path (t/2383)', () => {
     expect(sanitizeReturnPath('/t/energy-policy/debate')).toBeNull(); // a request with no topic of its own refuses every topic address
     expect(sanitizeReturnPath('/t', T)).toBeNull();
   });
+  it('dot-segment and percent-encoded forms that a browser resolves to ANOTHER topic are refused like the plain form (Security p/93#656)', () => {
+    for (const evil of ['/./t/other-topic/', '/x/../t/other-topic/', '/t/energy-policy/../other-topic/', '/t/energy-policy/%2e%2e/other-topic/', '/%74/other-topic/', '/%2e/t/other-topic/', '/%2e%2e/t/other-topic/', '/a/%2e%2e/%74/other-topic/x']) {
+      expect(sanitizeReturnPath(evil, T), evil).toBeNull();
+      expect(sanitizeReturnPath(evil), evil).toBeNull(); // and a request with no topic of its own
+    }
+  });
+  it('the same forms that stay inside the request own topic are still accepted', () => {
+    expect(sanitizeReturnPath('/t/energy-policy/x/../y', T)).toBe('/t/energy-policy/x/../y');
+    expect(sanitizeReturnPath('/./t/energy-policy/debate', T)).toBe('/./t/energy-policy/debate');
+    expect(sanitizeReturnPath('/x/../debate', T)).toBe('/x/../debate');
+  });
   it('an ordinary path is unchanged, with or without a topic (including /tasks, which only starts with /t)', () => {
     for (const own of [undefined, T]) {
       expect(sanitizeReturnPath('/debate', own)).toBe('/debate');
