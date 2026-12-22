@@ -120,7 +120,8 @@ import { createTopicReadinessReporter } from './topicReadinessReporter.js'; // t
 import { getDataRootReadyState } from './routes/dataRootReadiness.js';
 import { parseTopicPrefix, topicIdForRequest } from './topicPrefix.js'; // t/2160 F2
 import { refuseUnknownTopic, refuseUnavailableTopic } from './topicRefusalDocument.js'; // t/2715
-import { classifyRoute, topicRouteGate, topicGatedForCaller, signedInCallerMayRead, NOT_AVAILABLE_BODY } from './routeTopicClasses.js'; // t/2170 B0, t/2590
+import { classifyRoute, topicRouteGate, topicGatedForCaller, NOT_AVAILABLE_BODY } from './routeTopicClasses.js'; // t/2170 B0
+import { createCallerMayReadTopic } from './topicCallerGate.js'; // t/2590
 import { loadRoleRecordsAtBoot } from './roleRecords.js'; // t/2174 R1: role records name their topic; loaded once, compared with the env lists, read by nothing yet
 import { logTopicWarning } from './topicWarn.js';
 import { BUILTIN_AI_MANIFEST } from '../../../lib/topic/builtinAi.js';
@@ -612,13 +613,8 @@ async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse
   );
 }
 
-/** t/2590 (D-211 b): may a SIGNED-IN caller read this topic (an admin, or named in the topic's `readers`; a topic open to anonymous readers and the default topic are open)? The three gates use it. */
-function callerMayReadTopic(topicId: string, stableId: string | undefined): boolean {
-  return signedInCallerMayRead({
-    topicId, defaultTopicId: topicRegistry.defaultId, entry: topicRegistry.has(topicId) ? topicRegistry.forTopic(topicId) : undefined,
-    stableId, isAdminStableId: community.isAdminStableId, singleOperator: process.env.AUTH_DISABLED === '1',
-  });
-}
+/** t/2590 (D-211 b): may a SIGNED-IN caller read this topic (an admin, or named in the topic's `readers`; a topic open to anonymous readers and the default topic are open)? The three gates use it; the composition lives in topicCallerGate.ts so the probeability test runs the same one. */
+const callerMayReadTopic = createCallerMayReadTopic({ registry: topicRegistry, isAdminStableId: community.isAdminStableId, singleOperator: () => process.env.AUTH_DISABLED === '1' });
 
 async function handleRequestInner(
   req: http.IncomingMessage,

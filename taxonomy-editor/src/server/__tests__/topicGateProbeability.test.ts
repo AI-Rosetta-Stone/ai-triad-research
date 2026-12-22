@@ -22,6 +22,7 @@ vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: 
 
 import { parseTopicPrefix, topicIdForRequest, writeUnknownTopic } from '../topicPrefix.js';
 import { topicGatedForCaller } from '../routeTopicClasses.js';
+import { createCallerMayReadTopic } from '../topicCallerGate.js';
 import { enforceAuthGate, enforceAnonRouteGuard, type AuthGateCtx, type AuthGateDeps } from '../authGates.js';
 import { handleAnonAuthEndpoints } from '../anonAuthEndpoints.js';
 import { normalizedRequestPath } from '../httpKit.js';
@@ -30,8 +31,12 @@ import { computeIsPublicPath } from '../publicPaths.js';
 const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
 const DEFAULT_ID = 'ai-policy';
 // 'gated' is on the list and does NOT allow anonymous reading; 'open' allows it; 'ghost' is not on the list.
-const TOPICS = new Map<string, { anonymousReading: boolean }>([[DEFAULT_ID, { anonymousReading: false }], ['gated', { anonymousReading: false }], ['open', { anonymousReading: true }]]);
-const DEPS: AuthGateDeps = { getAuthorizedUsers: () => null, isUserAuthorized: () => true };
+const TOPICS = new Map<string, { anonymousReading: boolean; readers?: string[] }>([[DEFAULT_ID, { anonymousReading: false }], ['gated', { anonymousReading: false, readers: ['github:42'] }], ['open', { anonymousReading: true }]]);
+// The SAME composition the three gates in server.ts run (topicCallerGate.ts, t/2590): github:1 is an admin, github:42 is a listed reader of 'gated', github:9 is neither.
+const callerMayRead = createCallerMayReadTopic({ registry: { defaultId: DEFAULT_ID, has: (id) => TOPICS.has(id), forTopic: (id) => TOPICS.get(id)! }, isAdminStableId: (s) => s === 'github:1', singleOperator: () => false });
+const stableOf = (req: http.IncomingMessage): string | undefined => (typeof req.headers['x-test-stable-id'] === 'string' ? req.headers['x-test-stable-id'] : undefined);
+// a principal whose name starts with 'refused-' is one the site allow-list refuses (the auth gate would answer 403)
+const DEPS: AuthGateDeps = { getAuthorizedUsers: () => null, isUserAuthorized: (principalName) => !principalName.startsWith('refused-') };
 const principalOf = (req: http.IncomingMessage): string => String(req.headers['x-test-principal'] ?? '');
 
 let server: http.Server;
@@ -48,7 +53,7 @@ beforeAll(async () => {
     if (prefix.kind === 'refused') { writeUnknownTopic(res); return; }
     const topicId = topicIdForRequest(prefix, DEFAULT_ID);
     const principalName = principalOf(req);
-    if (topicGatedForCaller({ topicId, defaultTopicId: DEFAULT_ID, hasPrincipal: principalName !== '', allowsAnonymousReading: TOPICS.get(topicId)?.anonymousReading === true })) { writeUnknownTopic(res); return; }
+    if (topicGatedForCaller({ topicId, defaultTopicId: DEFAULT_ID, hasPrincipal: principalName !== '' && callerMayRead(topicId, stableOf(req)), allowsAnonymousReading: TOPICS.get(topicId)?.anonymousReading === true })) { writeUnknownTopic(res); return; }
     req.url = prefix.url;
     const urlPath = normalizedRequestPath(req);
     if (urlPath === '/api/auth/anonymous' || urlPath === '/.auth/anonymous') mintReached += 1;
@@ -66,7 +71,7 @@ beforeAll(async () => {
     if (prefix.kind === 'refused') { socket.write('HTTP/1.1 404 Not Found\r\n\r\n'); socket.destroy(); return; }
     const topicId = topicIdForRequest(prefix, DEFAULT_ID);
     // the gated-topic check runs BEFORE the 401, by the same function
-    if (topicGatedForCaller({ topicId, defaultTopicId: DEFAULT_ID, hasPrincipal: principalOf(req) !== '', allowsAnonymousReading: TOPICS.get(topicId)?.anonymousReading === true })) { socket.write('HTTP/1.1 404 Not Found\r\n\r\n'); socket.destroy(); return; }
+    if (topicGatedForCaller({ topicId, defaultTopicId: DEFAULT_ID, hasPrincipal: principalOf(req) !== '' && callerMayRead(topicId, stableOf(req)), allowsAnonymousReading: TOPICS.get(topicId)?.anonymousReading === true })) { socket.write('HTTP/1.1 404 Not Found\r\n\r\n'); socket.destroy(); return; }
     if (principalOf(req) === '' && topicId !== DEFAULT_ID && !TOPICS.get(topicId)?.anonymousReading) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); socket.destroy(); return; }
     wss.handleUpgrade(req, socket, head, () => undefined);
   });
@@ -104,6 +109,10 @@ function upgrade(p: string, headers: Record<string, string> = {}): Promise<strin
   });
 }
 
+const LISTED = { 'x-test-principal': 'lister', 'x-test-stable-id': 'github:42' };
+const ADMIN = { 'x-test-principal': 'boss', 'x-test-stable-id': 'github:1' };
+const STRANGER = { 'x-test-principal': 'stranger', 'x-test-stable-id': 'github:9' };
+const REFUSED = { 'x-test-principal': 'refused-person', 'x-test-stable-id': 'github:9' }; // signed in, not a reader, and the site allow-list refuses them
 const GUEST = { cookie: 'anon_session_id=00000000-0000-4000-8000-000000000000.deadbeef' };
 
 describe('a gated topic is indistinguishable from an absent one to a caller with no principal (t/2170#31-33)', () => {
@@ -136,13 +145,44 @@ describe('a gated topic is indistinguishable from an absent one to a caller with
   });
 
   it('a signed-in caller of the gated topic still reaches the route (and the socket); an OPEN topic and the default topic are reachable with no principal', async () => {
-    const signedIn = await call('GET', '/t/gated/api/data/available', { 'x-test-principal': 'someone' });
+    const signedIn = await call('GET', '/t/gated/api/data/available', LISTED);
     expect(signedIn.status).toBe(200);
     expect(signedIn.body).toContain('reached:gated:/api/data/available');
-    expect(await upgrade('/t/gated/ws/events', { 'x-test-principal': 'someone' })).toBe('open');
+    expect(await upgrade('/t/gated/ws/events', LISTED)).toBe('open');
     expect((await call('GET', '/t/open/api/data/available')).status).toBe(200);
     expect((await call('GET', '/api/data/available')).status).toBe(200);
     expect(routeReached).toBeGreaterThan(0);
+  });
+});
+
+describe('a signed-in caller who may not read the topic gets EXACTLY the unknown-topic response (t/2590, PA p/475#116)', () => {
+  const CALLERS: Array<[string, Record<string, string>]> = [
+    ['a signed-in non-reader', STRANGER],
+    ['a signed-in non-reader with a guest cookie', { ...STRANGER, ...GUEST }],
+    ['a signed-in person the site allow-list refuses', REFUSED],
+  ];
+  const PATHS: Array<[string, string, string]> = [['an API request', 'GET', '/api/data/available'], ['the topic itself', 'GET', '/api/topic'], ['a page', 'GET', '/debate'], ['the guest-mint endpoint', 'POST', '/api/auth/anonymous']];
+  for (const [who, headers] of CALLERS) {
+    for (const [what, method, rest] of PATHS) {
+      it(`${who}, ${what}: the FULL response of /t/gated${rest} equals /t/ghost${rest}`, async () => {
+        const gated = await call(method, `/t/gated${rest}`, headers);
+        const ghost = await call(method, `/t/ghost${rest}`, headers);
+        expect(gated).toEqual(ghost);
+        expect(gated.status).toBe(404);
+        expect(JSON.parse(gated.body)).toEqual({ error: 'Unknown topic' });
+      });
+    }
+    it(`${who}: the socket upgrade of /t/gated equals /t/ghost (404)`, async () => {
+      expect(await upgrade('/t/gated/ws/events', headers)).toBe(await upgrade('/t/ghost/ws/events', headers));
+      expect(await upgrade('/t/gated/ws/events', headers)).toBe('HTTP 404');
+    });
+  }
+  it('a listed reader and an admin pass: the route is reached and the socket opens', async () => {
+    for (const headers of [LISTED, ADMIN]) {
+      const r = await call('GET', '/t/gated/api/data/available', headers);
+      expect(r.status).toBe(200); expect(r.body).toContain('reached:gated:/api/data/available');
+      expect(await upgrade('/t/gated/ws/events', headers)).toBe('open');
+    }
   });
 });
 
