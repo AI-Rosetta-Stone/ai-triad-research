@@ -14,6 +14,7 @@
  */
 
 import { buildSynthesisView, settleSentence, type SynthesisView } from './synthesisView.js';
+import type { CampSlice } from './campSlice.js';
 
 export interface BriefOptions {
   /** Markdown heading depth for the brief's sections (the caller's own heading is one above). Default 3. */
@@ -203,8 +204,8 @@ export function synthesisBriefLines(view: SynthesisView, options: BriefOptions =
 /** Build the view from a stored synthesis and render it. */
 export function synthesisBrief(
   synthesis: unknown,
-  context: { debaters: readonly string[]; topic?: string; argumentNetwork?: { nodes?: unknown; edges?: unknown } | null; transcriptIds?: readonly string[] },
+  context: { debaters: readonly string[]; topic?: string; argumentNetwork?: { nodes?: unknown; edges?: unknown } | null; transcriptIds?: readonly string[]; camps?: CampSlice },
   options: BriefOptions = {},
 ): string[] {
-  return synthesisBriefLines(buildSynthesisView({ synthesis, debaters: context.debaters, topic: context.topic, argumentNetwork: context.argumentNetwork, transcriptIds: context.transcriptIds }), options);
+  return synthesisBriefLines(buildSynthesisView({ synthesis, debaters: context.debaters, topic: context.topic, argumentNetwork: context.argumentNetwork, transcriptIds: context.transcriptIds, camps: context.camps }), options);
 }
