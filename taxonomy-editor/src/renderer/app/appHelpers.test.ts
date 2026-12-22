@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
 import { describe, it, expect, vi } from 'vitest';
 import {
   activePovOf, isMobileBreakpoint, showPovHeaderFor, tabForFocusedNode, resolveColorScheme, themeColorOf, plural, updateSummary,
@@ -11,12 +12,13 @@ import {
 const info = (over: Partial<DataUpdateInfo> = {}): DataUpdateInfo => ({ available: true, behindCount: 3, aheadCount: 0, diverged: false, ...over });
 
 describe('appHelpers (t/1581)', () => {
-  it('activePovOf: the three perspective tabs are themselves, anything else is undefined', () => {
-    expect(activePovOf('accelerationist')).toBe('accelerationist');
-    expect(activePovOf('safetyist')).toBe('safetyist');
-    expect(activePovOf('skeptic')).toBe('skeptic');
-    expect(activePovOf('debate')).toBeUndefined();
-    expect(activePovOf('situations')).toBeUndefined();
+  it('activePovOf: the camp tabs of the topic are themselves, anything else is undefined (t/2727)', () => {
+    expect(activePovOf('accelerationist', BUILTIN_AI_CONTEXT)).toBe('accelerationist');
+    expect(activePovOf('safetyist', BUILTIN_AI_CONTEXT)).toBe('safetyist');
+    expect(activePovOf('skeptic', BUILTIN_AI_CONTEXT)).toBe('skeptic');
+    expect(activePovOf('debate', BUILTIN_AI_CONTEXT)).toBeUndefined();
+    expect(activePovOf('situations', BUILTIN_AI_CONTEXT)).toBeUndefined();
+    expect(activePovOf('grower', BUILTIN_AI_CONTEXT)).toBeUndefined();
   });
 
   it('isMobileBreakpoint: phone, phone-lg and tablet only', () => {

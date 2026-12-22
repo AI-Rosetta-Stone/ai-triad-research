@@ -6,6 +6,7 @@
 // the file viewer's loading and error records, the toolbar-pane fallback set, and MainApp's own markup, tab slots and flag gates
 // (rendered through App, with every child component a sentinel).
 
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, act, cleanup } from '@testing-library/react';
 
@@ -123,7 +124,7 @@ vi.mock('./components/inquiry/InquiryTab', () => ({ InquiryTab: () => <div data-
 vi.mock('./components/analysis/AnalyticsDashboard', () => ({ AnalyticsDashboard: () => <div data-testid="route-analytics" /> }));
 vi.mock('./components/analysis/EngagementDashboard', () => ({ EngagementDashboard: () => <div data-testid="route-engagement" /> }));
 
-const { App, TABS_WITH_OWN_TOOLBAR_PANE, tabNeedsToolbarFallback } = await import('./App');
+const { App, tabsWithOwnToolbarPane, tabNeedsToolbarFallback } = await import('./App');
 
 const originalHash = window.location.hash;
 const setStore = (over: Partial<typeof h.store>) => { Object.assign(h.store, over); };
@@ -225,13 +226,13 @@ describe('FileViewerApp', () => {
 
 describe('the toolbar-pane fallback set (t/4722)', () => {
   it('lists every tab that mounts its own toolbar pane', () => {
-    expect([...TABS_WITH_OWN_TOOLBAR_PANE].sort()).toEqual(['accelerationist', 'chat', 'conflicts', 'cruxes', 'debate', 'safetyist', 'situations', 'skeptic']);
+    expect([...tabsWithOwnToolbarPane(BUILTIN_AI_CONTEXT)].sort()).toEqual(['accelerationist', 'chat', 'conflicts', 'cruxes', 'debate', 'safetyist', 'situations', 'skeptic']);
   });
   it('a tab with its own pane never needs the fallback; one without needs it only when a panel is open', () => {
-    for (const tab of TABS_WITH_OWN_TOOLBAR_PANE) expect(tabNeedsToolbarFallback(tab, 'panel')).toBe(false);
-    expect(tabNeedsToolbarFallback('validation', 'panel')).toBe(true);
-    expect(tabNeedsToolbarFallback('validation', null)).toBe(false);
-    expect(tabNeedsToolbarFallback('situations', null)).toBe(false);
+    for (const tab of tabsWithOwnToolbarPane(BUILTIN_AI_CONTEXT)) expect(tabNeedsToolbarFallback(tab, 'panel', BUILTIN_AI_CONTEXT)).toBe(false);
+    expect(tabNeedsToolbarFallback('validation', 'panel', BUILTIN_AI_CONTEXT)).toBe(true);
+    expect(tabNeedsToolbarFallback('validation', null, BUILTIN_AI_CONTEXT)).toBe(false);
+    expect(tabNeedsToolbarFallback('situations', null, BUILTIN_AI_CONTEXT)).toBe(false);
   });
 });
 
