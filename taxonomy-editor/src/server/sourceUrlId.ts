@@ -18,7 +18,7 @@ export function isUrlId(id: string): boolean { return URL_ID.test(id); }
  * The document id for a route's id parameter: the id itself unless it is a URL; for a URL its one canonical document id, or null (and a WARN) when none or several carry it, or when the
  * index cannot be read, and for ANY topic but the default one (`defaultTopic` false): the index is the default topic's. `find` is a parameter only so a test can hand it the index's answer.
  */
-export async function docIdForUrlId(raw: string, defaultTopic = true, find: (url: string) => Promise<string[]> = findDocIdsByUrl): Promise<string | null> {
+export async function docIdForUrlId(raw: string, defaultTopic: boolean, find: (url: string) => Promise<string[]> = findDocIdsByUrl): Promise<string | null> {
   if (!isUrlId(raw)) return raw;
   if (!defaultTopic) { // the node source index is the DEFAULT topic's data: another topic never maps a URL id through it (Security p/93#704, the #7828 class)
     log.api.warn({ component: 'source-url-id', outcome: 'other_topic' }, 'a URL source id was not mapped: the request topic is not the default topic (t/2840)');
