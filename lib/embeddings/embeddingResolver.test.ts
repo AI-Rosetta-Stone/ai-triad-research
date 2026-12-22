@@ -31,6 +31,15 @@ describe('resolveEmbeddings — normal resolution', () => {
     expect(out[1]).toEqual(vec(100));     // computed
   });
 
+  it('an id that names an inherited property of the node map is a miss, not a hit (t/2782)', async () => {
+    const computedFor: string[][] = [];
+    const chain: EmbeddingFallback[] = [{ name: 'onnx', compute: async (texts) => { computedFor.push(texts); return texts.map(() => vec(9)); } }];
+    const ids = ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'id-a'];
+    const out = await resolveEmbeddings(ids.map((_, i) => `t${i}`), ids, localFile({ 'id-a': vec(1) }), chain);
+    expect(out).toEqual([vec(9), vec(9), vec(9), vec(9), vec(1)]);
+    expect(computedFor).toEqual([['t0', 't1', 't2', 't3']]);
+  });
+
   it('falls through a failing backend to the next one that succeeds', async () => {
     const chain: EmbeddingFallback[] = [
       { name: 'onnx', compute: async () => { throw new Error('onnx boom'); } },
