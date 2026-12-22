@@ -31,7 +31,7 @@ import { isGateFile, gateFileChangeVerdict } from './gate-file-change.mjs';
 import { PLATFORM_RE } from './infra-rearm-sweep.mjs';
 import { resolveOwner, citedTickets, makeAppRun, SENDER, DEVOPS_LEAD, trainArea, TRAIN_OWNERS } from './stuck-pr-ping.mjs';
 import {
-  decideActions, applyValve, validateDailyCap, valveAlreadySent, MAX_ACTIONS_PER_DAY, ledgerProblem, recordResults, episodesToSee, valveNeedText, MONITOR_OVER_CAP, TEMPLATES, ACTING_CLASSES, COLLABORATORS, keyOf,
+  decideActions, applyValve, validateDailyCap, valveAlreadySent, MAX_ACTIONS_PER_DAY, ledgerProblem, recordResults, nextTrainStates, episodesToSee, valveNeedText, MONITOR_OVER_CAP, TEMPLATES, ACTING_CLASSES, COLLABORATORS, keyOf,
 } from './pr-doctor-decide.mjs';
 import { createWriter } from './pr-doctor-gh-write.mjs';
 import { MONITORED_WORKFLOWS, monitorRunOf, planMonitor, applyMonitorPings } from './pr-doctor-monitor.mjs';
@@ -292,7 +292,7 @@ export async function run(o, deps = {}) {
   }
 
   // ---- decide, cap, carry out ----
-  const { actions, skipped, notes = [] } = decideActions(items, ledger, nowMs, { actClasses: o.actClasses, dryRun: o.dryRun, main });
+  const { actions, skipped, notes = [], trainStateUpdates = [] } = decideActions(items, ledger, nowMs, { actClasses: o.actClasses, dryRun: o.dryRun, main });
   // ---- t/2136: monitored workflows (health-monitor.yml): a red JOB pings its owner, once per streak and once more after 24 h. Read every sweep, whether or not a PR is failing.
   const monitorPlans = [];
   for (const file of o.monitors ?? MONITORED_WORKFLOWS) {
@@ -350,7 +350,7 @@ export async function run(o, deps = {}) {
   // ---- record only what happened; first-seen episodes always ----
   if (!o.dryRun) {
     const monitors = Object.fromEntries(monitorPlans.map((p) => [p.file, applyMonitorPings(p.state, done.filter((d) => d.monitor && d.file === p.file).flatMap((d) => d.jobs), nowMs)]));
-    try { saveLedger(o.ledger, recordResults(ledger, { done: done.filter((d) => d.mode !== 'would-act'), attempted, seen: episodesToSee(items), valve: valveMarks, monitors }, nowMs), fsx); }
+    try { saveLedger(o.ledger, recordResults(ledger, { done: done.filter((d) => d.mode !== 'would-act'), attempted, seen: episodesToSee(items), valve: valveMarks, monitors, trainStates: nextTrainStates(trainStateUpdates, ledger.trainStates, new Set(done.filter((d) => d.mode !== 'would-act').map((d) => d.key))) }, nowMs), fsx); }
     catch (e) { errors += 1; append(`WARN: could not write the ledger (${String(e.message).split('\n')[0]}); nothing is recorded, the next run retries.`); }
   }
   const classes = {};

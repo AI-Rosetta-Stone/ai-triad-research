@@ -82,7 +82,7 @@ export const TEMPLATES = Object.freeze({
   'comment-rerun': (a) => `**PR doctor** (automated, t/1495): a required check at head \`${a.sha7}\` (class \`${a.class}\`) was re-run once (failed jobs only).\n${DOCTOR_MARKER}${a.key} -->`,
   'ping-approved': (a) => `PR doctor (automated, t/1611): #${a.pr} is approved, green, not queued at head \`${a.sha7}\`.${a.need ? ` ${a.need}` : ''} Enqueue it (pinned to that head) when it is ready; the doctor never enqueues.${whyLine(a)}`,
   'ping-conductor': (a) => `PR doctor (automated, t/2566): #${a.pr} is still approved, green and not queued at head \`${a.sha7}\` after the one-hour follow-up threshold. Please check why it is not queued and enqueue it if ready; the doctor never enqueues.${whyLine(a)}`,
-  'ping-parallel-train': (a) => `PR doctor (automated, t/2566): #${a.pr} at head \`${a.sha7}\` uses a \`parallel-train:\` exception (${a.line ?? 'reason not shown'}) while another non-draft train in that area is open. ${a.unreadable ? 'A changed-file list could not be read, so overlap is unknown. ' : a.overlap?.length ? `It shares ${a.overlap.length} file(s) with another open train: ${a.overlap.slice(0, 10).map((f) => `\`${f}\``).join(', ')}${a.overlap.length > 10 ? ', ...' : ''}. ` : 'It shares no file with another open train. '}Tech Lead: review the stated reason before treating this exception as intentional; set the \`parallel-train-reviewed\` label once reviewed (sent once per change of the line or the shared files, not per push).`,
+  'ping-parallel-train': (a) => `PR doctor (automated, t/2566): #${a.pr} at head \`${a.sha7}\` uses a \`parallel-train:\` exception (${a.line ?? 'reason not shown'}) while another non-draft train in that area is open. ${a.unreadable ? 'A changed-file list could not be read, so overlap is unknown. ' : a.overlap?.length ? `It shares ${a.overlap.length} file(s) with another open train: ${a.overlap.slice(0, 10).map((f) => `\`${f}\``).join(', ')}${a.overlap.length > 10 ? ', ...' : ''}. ` : 'It shares no file with another open train. '}${a.why === 'legacy' ? 'Sent once after the t/2815 change: what you reviewed before it is not recorded. ' : a.why === 'line' ? 'The `parallel-train:` line changed. ' : a.why === 'overlap' ? 'The shared files changed. ' : ''}Tech Lead: review the stated reason before treating this exception as intentional; set the \`parallel-train-reviewed\` label once reviewed (sent once per change of the line or the shared files, not per push).`,
   'ping-invalid-no-auto-enqueue': (a) => `PR doctor (automated, t/2566): #${a.pr} at head \`${a.sha7}\` has \`no-auto-enqueue\` on a non-draft PR without an allowed pending-child record. Remove the label, make the PR a draft, or add \`Children still to push: t/<N>\` to an area train's body.${whyLine(a)}`,
   'ping-owner': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` is \`${a.class}\`. It needs its owner: ${a.need}${whyLine(a)}`,
   'ping-reviewer': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` is waiting for your review (${a.need}).`,
@@ -406,11 +406,18 @@ export function decideActions(items, ledger, nowMs, config = {}) {
   }
 
   // t/2566: report only explicit parallel-train exceptions while another non-draft train for that area is open.
-  // t/2815 (replaces the t/2816 per-day throttle): the notice is keyed per PR and per MATERIAL STATE - the `parallel-train:` line plus the
-  // files this PR shares with another open non-draft train of the area - never per head, so a rebase or an unrelated push is silent. It fires
-  // once per new state. A `parallel-train-reviewed` label (the TL's acknowledgment) silences it unless the PR shares files with another train.
-  // An unreadable file list never silences it (fail visible). A pre-t/2815 key (class parallel-train-override) counts as already told, but only
-  // while there is no shared file: an overlap is always a new, material state.
+  // t/2815 (replaces the t/2816 per-day throttle). The notice follows each exception PR's STATE across runs, not its head: the ledger remembers the last
+  // observed state per PR (`trainStates[pr] = { line, overlap, unreadable, sig }`), and a notice is due only on a TRANSITION that matters:
+  //   - the first sight of the PR (no label: always; with the `parallel-train-reviewed` label: only when it shares files or a list is unreadable - a label cannot be
+  //     tied to a state any earlier than the first time the doctor sees it, and its setter is unverifiable, so it never outranks a changed line or an overlap);
+  //   - the `parallel-train:` line changed (a label never silences a changed line);
+  //   - it now shares files with another open non-draft train (again, after any removal: the last state is what counts, so remove-then-re-add re-raises);
+  //   - a file list became unreadable (once per failure episode; failure -> recovery -> failure fires again). A failed train-facts read for ANY PR counts as unreadable.
+  // A transition that only REMOVES the overlap, or recovers a read, is recorded silently. Pre-t/2815 keys are not read: a PR with no recorded state is a first
+  // sight, so each open exception is re-sent ONCE at rollout, marked `legacy` so the reader knows why.
+  const trainStateUpdates = [];
+  const priorStates = ledger?.trainStates ?? {};
+  const anyFactsFailed = items.some((i) => !i.ok);
   const activeTrainsByArea = new Map();
   for (const item of items) {
     if (!item.ok || !item.meta || !item.facts || item.facts.isDraft) continue;
@@ -425,24 +432,34 @@ export function decideActions(items, ledger, nowMs, config = {}) {
     for (const item of trains) {
       const reason = parallelTrainReason(item.facts.body);
       if (!reason) continue;
+      const line = reason.replace(/[`\r\n]/g, ' ').slice(0, 200);
       const mine = item.trainFiles;   // string[] from the sweep, or null/absent when the read failed
-      const readable = Array.isArray(mine);
       const others = new Set();
       let othersReadable = true;
       for (const other of trains) {
         if (other === item) continue;
         if (Array.isArray(other.trainFiles)) other.trainFiles.forEach((f) => others.add(f)); else othersReadable = false;
       }
-      const overlap = readable ? [...new Set(mine)].filter((f) => others.has(f)).sort() : [];
-      const unreadable = !readable || !othersReadable;
-      const sig = parallelTrainSig(reason, overlap, unreadable);
-      const key = keyOf(item.number, sig, 'parallel-train-notice', `ping-ping-parallel-train-${COLLABORATORS['Tech Lead']}`);
-      if (keys[key]) continue;
+      const unreadable = !Array.isArray(mine) || !othersReadable || anyFactsFailed;
+      const overlap = Array.isArray(mine) ? [...new Set(mine)].filter((f) => others.has(f)).sort() : [];
+      const sig = parallelTrainSig(line, overlap, unreadable);
       const acked = (item.facts.labels ?? []).includes(PARALLEL_TRAIN_ACK_LABEL);
-      if (acked && !overlap.length && !unreadable) continue;
-      const toldBefore = Object.keys(keys).some((k) => k.startsWith(`#${item.number}@`) && k.includes(':parallel-train-override:'));
-      if (toldBefore && !overlap.length && !unreadable) continue;
-      actions.push({ pr: item.number, head: item.meta.headSha, class: 'parallel-train-notice', action: 'ping', key, reason: `parallel-train exception while ${trains.length - 1} other ${area} train(s) are open`, acting: false, mode: 'ping', to: COLLABORATORS['Tech Lead'], template: 'ping-parallel-train', sha7: shortSha(item.meta.headSha), line: reason.replace(/[`\r\n]/g, ' ').slice(0, 200), overlap, unreadable });
+      const last = priorStates[item.number] ?? null;
+      const state = { line, overlap, unreadable, sig };
+      const material = overlap.length > 0 || unreadable;
+      let due = false;
+      let why = null;
+      if (!last) {
+        if (!(acked && !material)) due = true;   // reviewed and nothing shared: the state it is first seen in is recorded as the reviewed one
+        why = Object.keys(keys).some((k) => k.startsWith(`#${item.number}@`) && k.includes(':parallel-train-override:')) ? 'legacy' : 'first';
+      } else if (last.sig !== sig) {
+        if (unreadable && !last.unreadable) { due = true; why = 'unreadable'; }
+        else if (last.line !== line) { due = true; why = 'line'; }
+        else if (overlap.length && overlap.join('\n') !== (last.overlap ?? []).join('\n')) { due = true; why = 'overlap'; }
+      }
+      const key = keyOf(item.number, sig, 'parallel-train-notice', `ping-ping-parallel-train-${COLLABORATORS['Tech Lead']}`);
+      if (due) actions.push({ pr: item.number, head: item.meta.headSha, class: 'parallel-train-notice', action: 'ping', key, reason: `parallel-train exception while ${trains.length - 1} other ${area} train(s) are open`, acting: false, mode: 'ping', to: COLLABORATORS['Tech Lead'], template: 'ping-parallel-train', sha7: shortSha(item.meta.headSha), line, overlap, unreadable, why });
+      trainStateUpdates.push({ pr: item.number, state, key: due ? key : null });
     }
   }
   // t/1927 rule 1: ONE ping to the DevOps Lead per main head sha (ledger key main-red@<sha>), when at least one PR was held back for it.
@@ -476,7 +493,7 @@ export function decideActions(items, ledger, nowMs, config = {}) {
     if (keys[key]) continue;
     actions.push({ pr: item.number, head: item.meta.headSha, class: cls, action: 'ping', key, reason: 'unresolved past the TL SLA', acting: false, mode: 'ping', to: COLLABORATORS['Tech Lead'], template: 'ping-tl', ownerWhy: ownerWhyOf(item.owner), need: `still unresolved (${Math.round(ageH)} h). Owner and reviewers were already pinged.`, sha7: shortSha(item.meta.headSha) });
   }
-  return { actions, skipped, notes };
+  return { actions, skipped, notes, trainStateUpdates };
 }
 
 /**
@@ -574,6 +591,12 @@ export function ledgerProblem(ledger) {
   }
   const mp = monitorsProblem(ledger.monitors);   // t/2136: the monitored workflows' per-job streaks
   if (mp) return mp;
+  if (ledger.trainStates !== undefined) {   // t/2815: the last parallel-train state seen per PR
+    if (!ledger.trainStates || typeof ledger.trainStates !== 'object' || Array.isArray(ledger.trainStates)) return 'trainStates is not an object';
+    for (const [k, v] of Object.entries(ledger.trainStates)) {
+      if (!/^\d+$/.test(k) || !v || typeof v.sig !== 'string' || !Array.isArray(v.overlap) || typeof v.line !== 'string') return 'a trainStates entry has an unexpected shape';
+    }
+  }
   if (ledger.valve !== undefined) {   // t/1723: when the valve ping was last sent, per UTC day and cause
     if (!ledger.valve || typeof ledger.valve !== 'object' || Array.isArray(ledger.valve)) return 'valve is not an object';
     for (const [k, v] of Object.entries(ledger.valve)) {
@@ -585,11 +608,14 @@ export function ledgerProblem(ledger) {
 }
 
 /** PURE. The ledger after recording `done` actions (those that actually succeeded) at nowMs, plus first-seen episodes. Returns a NEW object. */
-export function recordResults(ledger, { done = [], attempted = [], seen = [], valve = [], monitors = null }, nowMs) {
+export function recordResults(ledger, { done = [], attempted = [], seen = [], valve = [], monitors = null, trainStates = null }, nowMs) {
   const next = { version: 1, keys: { ...(ledger?.keys ?? {}) }, episodes: { ...(ledger?.episodes ?? {}) }, days: { ...(ledger?.days ?? {}) } };
   // t/2136: the monitored workflows' per-job state (`monitors`: { [file]: state }) replaces the old one for the files given; files not given keep theirs.
   const keptMonitors = { ...(ledger?.monitors ?? {}), ...(monitors ?? {}) };
   if (Object.keys(keptMonitors).length) next.monitors = keptMonitors;
+  // t/2815: the parallel-train states of the PRs observed this run replace the old map (a PR no longer observed is dropped); null leaves it as it was.
+  const keptStates = trainStates ?? ledger?.trainStates;
+  if (keptStates && Object.keys(keptStates).length) next.trainStates = keptStates;
   const at = new Date(nowMs).toISOString();
   const day = at.slice(0, 10);
   // t/1723: the valve pings sent this run ('daily-cap' / 'per-run-cap'), kept for 8 UTC days so the file stays small.
@@ -607,6 +633,16 @@ export function recordResults(ledger, { done = [], attempted = [], seen = [], va
   for (const a of attempted) next.keys[a.key] = { at, count: (next.keys[a.key]?.count ?? 0) + 1, done: next.keys[a.key]?.done };
   for (const s of seen) if (!next.episodes[s]) next.episodes[s] = at;
   return next;
+}
+
+/** PURE (t/2815). The trainStates map to persist: each observed PR's new state once its notice (if any) was sent; a PR whose notice did not go out keeps its OLD state so the next run retries. */
+export function nextTrainStates(updates, prior, doneKeys) {
+  const out = {};
+  for (const u of updates ?? []) {
+    if (u.key && !doneKeys.has(u.key)) { if (prior?.[u.pr]) out[u.pr] = prior[u.pr]; continue; }
+    out[u.pr] = u.state;
+  }
+  return out;
 }
 
 /** PURE. The episode keys to record as first-seen for the blocked PRs of this run. */

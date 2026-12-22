@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { classifyPr, mergeApprovalFact } from './pr-facts.mjs';
 import { load, stubGh, REPO } from './pr-facts-fixture-gh.mjs';
 import {
-  decideActions, roleOfBlock, roleOfReview, CONTEST_ASSOCIATIONS, applyValve, ledgerProblem, recordResults, episodesToSee, approvalsAtHead, contestedAfterApproval, ownerWhyOf, validateDailyCap, valveAlreadySent, DAILY_CAP_FLOOR, DAILY_CAP_CEILING, ACTING_CLASSES, staleApprovalRoles, tierOf, keyOf, TEMPLATES, COLLABORATORS,
+  decideActions, roleOfBlock, roleOfReview, CONTEST_ASSOCIATIONS, applyValve, ledgerProblem, recordResults, nextTrainStates, episodesToSee, approvalsAtHead, contestedAfterApproval, ownerWhyOf, validateDailyCap, valveAlreadySent, DAILY_CAP_FLOOR, DAILY_CAP_CEILING, ACTING_CLASSES, staleApprovalRoles, tierOf, keyOf, TEMPLATES, COLLABORATORS,
   RERUN_ALLOWED_PATHS, reviewerRolesFor, STUCK_RERUN_MINUTES, MAX_ACTIONS_PER_RUN, MAX_ACTIONS_PER_DAY, DOCTOR_MARKER,
 } from './pr-doctor-decide.mjs';
 import { createWriter, NotAllowed, ALLOWED_KINDS } from './pr-doctor-gh-write.mjs';
@@ -101,8 +101,8 @@ test('t/2566: a declared parallel-train exception is reported to the Tech Lead o
   const result = decide([first, exception], EMPTY(), T6196);
   assert.deepEqual(result.actions.map((a) => [a.pr, a.to, a.template]), [[8802, TL, 'ping-parallel-train']]);
   assert.match(TEMPLATES['ping-parallel-train'](result.actions[0]), /Tech Lead: review the stated reason/);
-  const ledger = recordResults(EMPTY(), { done: result.actions }, T6196);
-  assert.deepEqual(decide([first, exception], ledger, T6196 + 3600000).actions, [], 'once per PR head');
+  const ledger = recordResults(EMPTY(), { done: result.actions, trainStates: nextTrainStates(result.trainStateUpdates, undefined, new Set(result.actions.map((a) => a.key))) }, T6196);
+  assert.deepEqual(decide([first, exception], ledger, T6196 + 3600000).actions, [], 'once per PR state');
   assert.deepEqual(decide([first, makeTrain(8803, 'train/devops-20261218b')], EMPTY(), T6196).actions, [], 'without the override there is no exception ping');
   assert.deepEqual(decide([first, makeTrain(8803, 'train/devops-20261218b', 'parallel-train: reason', true)], EMPTY(), T6196).actions, [], 'draft trains do not count');
 });
@@ -115,93 +115,108 @@ const t2815Train = (number, headSha, { body = 'parallel-train: urgent operationa
   owner: { to: 'conductor-id', why: 'train owner', fallback: false },
 });
 const T2815_NOW = Date.parse('2026-12-22T12:00:00Z');
-const t2815Ledger = (r, at = T2815_NOW) => recordResults(EMPTY(), { done: r.actions }, at);
+/** One doctor run as the sweep does it: decide, "send" every action, persist the actions and the states of the PRs whose notice went out. */
+function t2815Step(items, ledger, at, { sendFails = false } = {}) {
+  const r = decide(items, ledger, at);
+  const done = sendFails ? [] : r.actions;
+  const next = recordResults(ledger, { done, trainStates: nextTrainStates(r.trainStateUpdates, ledger.trainStates, new Set(done.map((a) => a.key))) }, at);
+  return { r, ledger: next };
+}
+const t2815Base = (files = ['x.ts']) => t2815Train(8801, 'a'.repeat(40), { body: '', files });
+let t2815Clock = T2815_NOW;
+const tick = () => (t2815Clock += 60000);
 
-test('t/2815: an acknowledged-by-ledger exception stays quiet across head moves and a later day, and names no overlap when there is none', () => {
-  const base = t2815Train(8801, 'a'.repeat(40), { body: '', files: ['x.ts'] });
-  let r = decide([base, t2815Train(8802, 'b'.repeat(40), { files: ['y.ts'] })], EMPTY(), T2815_NOW);
-  assert.equal(r.actions.length, 1);
-  assert.deepEqual(r.actions[0].overlap, []);
-  assert.match(TEMPLATES['ping-parallel-train'](r.actions[0]), /shares no file with another open train/);
-  const ledger = t2815Ledger(r);
-  r = decide([base, t2815Train(8802, 'c'.repeat(40), { files: ['y.ts', 'z.ts'] })], ledger, T2815_NOW + 3600000);
-  assert.equal(r.actions.length, 0, 'an unrelated head move sends nothing');
-  r = decide([base, t2815Train(8802, 'd'.repeat(40), { files: ['y.ts'] })], ledger, T2815_NOW + 3 * 86400000);
-  assert.equal(r.actions.length, 0, 'a later day sends nothing (the t/2816 day throttle is gone)');
+test('t/2815: an unrelated head move and a later day send nothing; the first notice names no overlap when there is none', () => {
+  let s = t2815Step([t2815Base(), t2815Train(8802, 'b'.repeat(40), { files: ['y.ts'] })], EMPTY(), tick());
+  assert.equal(s.r.actions.length, 1);
+  assert.deepEqual(s.r.actions[0].overlap, []);
+  assert.match(TEMPLATES['ping-parallel-train'](s.r.actions[0]), /shares no file with another open train/);
+  s = t2815Step([t2815Base(), t2815Train(8802, 'c'.repeat(40), { files: ['y.ts', 'z.ts'] })], s.ledger, tick());
+  assert.equal(s.r.actions.length, 0, 'an unrelated head move sends nothing');
+  s = t2815Step([t2815Base(), t2815Train(8802, 'd'.repeat(40), { files: ['y.ts'] })], s.ledger, tick() + 3 * 86400000);
+  assert.equal(s.r.actions.length, 0, 'a later day sends nothing');
 });
 
-test('t/2815: a new shared file sends exactly one ping that names the overlapping files; the same overlap after another head move is silent', () => {
-  const base = t2815Train(8801, 'a'.repeat(40), { body: '', files: ['x.ts', 'shared.ts'] });
-  let r = decide([base, t2815Train(8802, 'b'.repeat(40), { files: ['y.ts'] })], EMPTY(), T2815_NOW);
-  const ledger1 = t2815Ledger(r);
-  r = decide([base, t2815Train(8802, 'c'.repeat(40), { files: ['y.ts', 'shared.ts'] })], ledger1, T2815_NOW + 60000);
-  assert.equal(r.actions.length, 1, 'new overlap fires');
-  assert.deepEqual(r.actions[0].overlap, ['shared.ts']);
-  assert.match(TEMPLATES['ping-parallel-train'](r.actions[0]), /`shared\.ts`/);
-  const ledger2 = recordResults(ledger1, { done: r.actions }, T2815_NOW + 60000);
-  r = decide([base, t2815Train(8802, 'd'.repeat(40), { files: ['y.ts', 'shared.ts'] })], ledger2, T2815_NOW + 120000);
-  assert.equal(r.actions.length, 0, 'same overlap, new head: silent');
-  // the overlap is removed, then re-added identically: the earlier state's key still holds, so it is silent (it was already told); a DIFFERENT file re-raises
-  r = decide([base, t2815Train(8802, 'e'.repeat(40), { files: ['y.ts'] })], ledger2, T2815_NOW + 180000);
-  assert.equal(r.actions.length, 0, 'removing the overlap sends nothing');
-  const base2 = t2815Train(8801, 'a'.repeat(40), { body: '', files: ['x.ts', 'shared.ts', 'other.ts'] });
-  r = decide([base2, t2815Train(8802, 'f'.repeat(40), { files: ['y.ts', 'shared.ts', 'other.ts'] })], ledger2, T2815_NOW + 240000);
-  assert.deepEqual(r.actions.map((a) => a.overlap), [['other.ts', 'shared.ts']], 'a changed overlap fires once');
+test('t/2815: a new shared file sends one ping naming it; removal is silent; REMOVAL THEN IDENTICAL RE-ADDITION re-raises', () => {
+  let s = t2815Step([t2815Base(['x.ts', 'shared.ts']), t2815Train(8802, 'b'.repeat(40), { files: ['y.ts'] })], EMPTY(), tick());
+  assert.equal(s.r.actions.length, 1, 'first sight');
+  s = t2815Step([t2815Base(['x.ts', 'shared.ts']), t2815Train(8802, 'c'.repeat(40), { files: ['y.ts', 'shared.ts'] })], s.ledger, tick());
+  assert.deepEqual(s.r.actions.map((a) => a.overlap), [['shared.ts']], 'new overlap fires once');
+  assert.match(TEMPLATES['ping-parallel-train'](s.r.actions[0]), /`shared\.ts`/);
+  s = t2815Step([t2815Base(['x.ts', 'shared.ts']), t2815Train(8802, 'd'.repeat(40), { files: ['y.ts', 'shared.ts'] })], s.ledger, tick());
+  assert.equal(s.r.actions.length, 0, 'same overlap, new head: silent');
+  s = t2815Step([t2815Base(['x.ts', 'shared.ts']), t2815Train(8802, 'e'.repeat(40), { files: ['y.ts'] })], s.ledger, tick());
+  assert.equal(s.r.actions.length, 0, 'removing the overlap sends nothing');
+  s = t2815Step([t2815Base(['x.ts', 'shared.ts']), t2815Train(8802, 'f'.repeat(40), { files: ['y.ts', 'shared.ts'] })], s.ledger, tick());
+  assert.deepEqual(s.r.actions.map((a) => [a.overlap, a.why]), [[['shared.ts'], 'overlap']], 're-adding the same file re-raises (the last state is what counts)');
+  s = t2815Step([t2815Base(['x.ts', 'shared.ts', 'o.ts']), t2815Train(8802, 'g'.repeat(40), { files: ['y.ts', 'shared.ts', 'o.ts'] })], s.ledger, tick());
+  assert.deepEqual(s.r.actions.map((a) => a.overlap), [['o.ts', 'shared.ts']], 'a changed overlap fires once');
 });
 
-test('t/2815: a changed parallel-train line re-raises once; the reviewed label silences only the no-overlap case', () => {
-  const base = t2815Train(8801, 'a'.repeat(40), { body: '', files: ['x.ts'] });
-  let r = decide([base, t2815Train(8802, 'b'.repeat(40), { files: ['y.ts'] })], EMPTY(), T2815_NOW);
-  const ledger = t2815Ledger(r);
-  r = decide([base, t2815Train(8802, 'b'.repeat(40), { body: 'parallel-train: a different reason', files: ['y.ts'] })], ledger, T2815_NOW + 60000);
-  assert.equal(r.actions.length, 1, 'the line itself changed');
-  // reviewed label, no overlap: silent even on a fresh ledger
-  assert.equal(decide([base, t2815Train(8803, 'c'.repeat(40), { files: ['q.ts'], labels: ['parallel-train-reviewed'] })], EMPTY(), T2815_NOW).actions.length, 0);
-  // reviewed label, but a shared file now: still fires (an acknowledgment never hides an overlap)
-  r = decide([base, t2815Train(8803, 'c'.repeat(40), { files: ['x.ts'], labels: ['parallel-train-reviewed'] })], EMPTY(), T2815_NOW);
-  assert.deepEqual(r.actions.map((a) => a.overlap), [['x.ts']]);
+test('t/2815: a changed parallel-train line re-raises once, with or without the reviewed label; the label only silences a first sight with nothing shared', () => {
+  const lbl = ['parallel-train-reviewed'];
+  let s = t2815Step([t2815Base(), t2815Train(8802, 'b'.repeat(40), { files: ['y.ts'], labels: lbl })], EMPTY(), tick());
+  assert.equal(s.r.actions.length, 0, 'reviewed at first sight, nothing shared: silent');
+  assert.deepEqual(s.ledger.trainStates['8802'].overlap, [], 'but the state is recorded');
+  s = t2815Step([t2815Base(), t2815Train(8802, 'c'.repeat(40), { files: ['y.ts'], labels: lbl })], s.ledger, tick());
+  assert.equal(s.r.actions.length, 0, 'unrelated head move, label still set: silent');
+  s = t2815Step([t2815Base(), t2815Train(8802, 'd'.repeat(40), { body: 'parallel-train: a different reason', files: ['y.ts'], labels: lbl })], s.ledger, tick());
+  assert.deepEqual(s.r.actions.map((a) => a.why), ['line'], 'a changed line fires although the label is still on');
+  s = t2815Step([t2815Base(), t2815Train(8802, 'e'.repeat(40), { body: 'parallel-train: a different reason', files: ['y.ts'], labels: lbl })], s.ledger, tick());
+  assert.equal(s.r.actions.length, 0, 'and only once');
+  // reviewed label at first sight but a shared file: still fires
+  assert.deepEqual(t2815Step([t2815Base(['x.ts']), t2815Train(8803, 'f'.repeat(40), { files: ['x.ts'], labels: lbl })], EMPTY(), tick()).r.actions.map((a) => a.overlap), [['x.ts']]);
   // a lookalike label does not acknowledge
-  assert.equal(decide([base, t2815Train(8804, 'd'.repeat(40), { files: ['q.ts'], labels: ['parallel-train-review'] })], EMPTY(), T2815_NOW).actions.length, 1);
+  assert.equal(t2815Step([t2815Base(), t2815Train(8804, 'g'.repeat(40), { files: ['q.ts'], labels: ['parallel-train-review'] })], EMPTY(), tick()).r.actions.length, 1);
 });
 
-test('t/2815: an unreadable file list never silences the notice, and says so', () => {
-  const base = t2815Train(8801, 'a'.repeat(40), { body: '', files: ['x.ts'] });
-  const bad = t2815Train(8802, 'b'.repeat(40));
-  bad.trainFiles = null;
-  const r = decide([base, bad], EMPTY(), T2815_NOW);
-  assert.equal(r.actions.length, 1);
-  assert.equal(r.actions[0].unreadable, true);
-  assert.match(TEMPLATES['ping-parallel-train'](r.actions[0]), /could not be read/);
-  // acknowledged but unreadable: still fires
-  bad.facts.labels = ['parallel-train-reviewed'];
-  assert.equal(decide([base, bad], EMPTY(), T2815_NOW).actions.length, 1);
-  // the other train's list unreadable also counts
-  const okMine = t2815Train(8803, 'c'.repeat(40), { files: ['y.ts'] });
-  const otherBad = t2815Train(8804, 'd'.repeat(40), { body: '' });
-  otherBad.trainFiles = null;
-  assert.equal(decide([okMine, otherBad], EMPTY(), T2815_NOW).actions[0]?.unreadable, true);
+test('t/2815: an unreadable list fires once per failure episode: failure, repeat, recovery, failure again', () => {
+  const bad = (n, h) => { const t = t2815Train(n, h); t.trainFiles = null; return t; };
+  let s = t2815Step([t2815Base(), t2815Train(8802, 'a1'.padEnd(40, '0'), { files: ['y.ts'] })], EMPTY(), tick());
+  assert.equal(s.r.actions.length, 1, 'first sight');
+  s = t2815Step([t2815Base(), bad(8802, 'b'.repeat(40))], s.ledger, tick());
+  assert.deepEqual(s.r.actions.map((a) => [a.why, a.unreadable]), [['unreadable', true]]);
+  assert.match(TEMPLATES['ping-parallel-train'](s.r.actions[0]), /could not be read/);
+  s = t2815Step([t2815Base(), bad(8802, 'c'.repeat(40))], s.ledger, tick());
+  assert.equal(s.r.actions.length, 0, 'still failing: no repeat each run');
+  s = t2815Step([t2815Base(), t2815Train(8802, 'd'.repeat(40), { files: ['y.ts'] })], s.ledger, tick());
+  assert.equal(s.r.actions.length, 0, 'recovery with nothing shared is silent');
+  s = t2815Step([t2815Base(), bad(8802, 'e'.repeat(40))], s.ledger, tick());
+  assert.deepEqual(s.r.actions.map((a) => a.why), ['unreadable'], 'a second failure fires again');
+  // the OTHER train's list unreadable, and a PR whose own facts failed, both count
+  const other = t2815Train(8801, 'a'.repeat(40), { body: '' }); other.trainFiles = null;
+  assert.equal(decide([other, t2815Train(8802, 'f'.repeat(40), { files: ['y.ts'] })], EMPTY(), tick()).actions[0].unreadable, true);
+  const failedFacts = { number: 8899, ok: false, reason: 'HTTP 502' };
+  assert.equal(decide([t2815Base(), t2815Train(8802, 'f'.repeat(40), { files: ['y.ts'] }), failedFacts], EMPTY(), tick()).actions.find((a) => a.pr === 8802).unreadable, true, 'a failed train-facts read is never read as no overlap');
 });
 
-test('t/2815: a notice sent before this change (class parallel-train-override) counts as told while there is no overlap', () => {
-  const base = t2815Train(8801, 'a'.repeat(40), { body: '', files: ['x.ts'] });
-  const ledger = { version: 1, keys: { [`#8802@20261222:parallel-train-override:ping-ping-parallel-train-${TL}`]: { at: new Date(T2815_NOW).toISOString(), count: 1 } }, episodes: {}, days: {} };
-  assert.equal(ledgerProblem(ledger), null);
-  assert.equal(decide([base, t2815Train(8802, 'b'.repeat(40), { files: ['y.ts'] })], ledger, T2815_NOW).actions.length, 0, 'no re-ping at rollout');
-  assert.equal(decide([base, t2815Train(8802, 'b'.repeat(40), { files: ['x.ts'] })], ledger, T2815_NOW).actions.length, 1, 'an overlap still fires');
+test('t/2815: a send that fails keeps the old state, so the next run retries; the legacy key is NOT read as acknowledgment', () => {
+  let s = t2815Step([t2815Base(), t2815Train(8802, 'b'.repeat(40), { files: ['y.ts'] })], EMPTY(), tick(), { sendFails: true });
+  assert.equal(s.r.actions.length, 1);
+  assert.equal(s.ledger.trainStates, undefined, 'nothing recorded for an unsent notice');
+  s = t2815Step([t2815Base(), t2815Train(8802, 'c'.repeat(40), { files: ['y.ts'] })], s.ledger, tick());
+  assert.equal(s.r.actions.length, 1, 'retried');
+  const legacy = { version: 1, keys: { [`#8802@20261222:parallel-train-override:ping-ping-parallel-train-${TL}`]: { at: new Date(T2815_NOW).toISOString(), count: 1 } }, episodes: {}, days: {} };
+  assert.equal(ledgerProblem(legacy), null);
+  const r = decide([t2815Base(), t2815Train(8802, 'b'.repeat(40), { files: ['y.ts'] })], legacy, tick());
+  assert.deepEqual(r.actions.map((a) => a.why), ['legacy'], 'sent once at rollout, marked so the reader knows what is not recorded');
+  assert.match(TEMPLATES['ping-parallel-train'](r.actions[0]), /what you reviewed before it is not recorded/);
 });
 
-test('t/2815: the ledger reloads from disk and still suppresses an unchanged state (saveLedger -> loadLedger)', () => {
+test('t/2815: trainStates survive the disk round-trip and are validated', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't2815-ledger-'));
   const file = path.join(dir, 'pr-doctor.json');
-  const base = t2815Train(8801, 'a'.repeat(40), { body: '', files: ['x.ts'] });
-  let r = decide([base, t2815Train(8802, 'b'.repeat(40), { files: ['y.ts'] })], EMPTY(), T2815_NOW);
-  saveLedger(file, t2815Ledger(r));
+  let s = t2815Step([t2815Base(), t2815Train(8802, 'b'.repeat(40), { files: ['y.ts'] })], EMPTY(), tick());
+  saveLedger(file, s.ledger);
   const reloaded = loadLedger(file);
   assert.equal(reloaded.problem, null);
-  r = decide([base, t2815Train(8802, 'c'.repeat(40), { files: ['y.ts'] })], reloaded.ledger, T2815_NOW + 86400000);
-  assert.equal(r.actions.length, 0);
+  s = t2815Step([t2815Base(), t2815Train(8802, 'c'.repeat(40), { files: ['y.ts'] })], reloaded.ledger, tick() + 86400000);
+  assert.equal(s.r.actions.length, 0);
+  assert.match(ledgerProblem({ version: 1, keys: {}, trainStates: { abc: {} } }), /trainStates/);
+  assert.match(ledgerProblem({ version: 1, keys: {}, trainStates: [] }), /trainStates/);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
 // ---------------- the never-list, each with a failing arm ----------------
 
 test('NEVER: consult-hold, joint-gv and awaiting-pi suppress normal actions; t/2566 flags invalid no-auto-enqueue only', async () => {
