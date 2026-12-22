@@ -7,7 +7,8 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { createRef } from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing'; // t/2790: the input area reads the topic's camps
 import { TaxonomyInputArea } from './SearchPanel';
 
 // styles.css is not loaded in jsdom; the co-located SearchPanel.css import is a no-op here.

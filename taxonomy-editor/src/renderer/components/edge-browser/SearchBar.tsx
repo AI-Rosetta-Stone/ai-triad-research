@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { nodePovFromId } from '@lib/debate/nodeIdUtils';
+import { nodePovFromIdIn } from '@lib/debate/nodeIdUtils';
 import { useTaxonomyStore, type SearchMode } from '../../hooks/useTaxonomyStore';
 import type { PovNode, CrossCuttingNode, ConflictFile, TabId, Category, PovTaxonomyFile, SituationsFile } from '../../types/taxonomy';
 import { interpretationText } from '../../types/taxonomy';
@@ -196,13 +196,14 @@ function computeTextResults(args: TextResultsArgs): SearchResult[] {
   return dedupeResults(all);
 }
 
-const POV_SCOPES: { id: TabId; label: string; title: string }[] = [
-  { id: 'accelerationist', label: 'Acc', title: 'Accelerationist' },
-  { id: 'safetyist', label: 'Saf', title: 'Safetyist' },
-  { id: 'skeptic', label: 'Skp', title: 'Skeptic' },
-  { id: 'situations', label: 'Situations', title: 'Situations' },
-  { id: 'conflicts', label: 'Conflicts', title: 'Conflicts' },
-];
+/** The scope chips: the topic's camps (t/2790), then Situations and Conflicts. */
+function povScopesOf(topic: TopicContext): { id: TabId; label: string; title: string }[] {
+  return [
+    ...topic.camps.map((camp) => ({ id: camp.key as TabId, label: camp.shortLabel, title: camp.label })),
+    { id: 'situations', label: 'Situations', title: 'Situations' },
+    { id: 'conflicts', label: 'Conflicts', title: 'Conflicts' },
+  ];
+}
 
 const ASPECT_SCOPES: { id: Category; label: string }[] = [
   { id: 'Desires', label: 'Desires' },
@@ -341,6 +342,7 @@ interface SearchDropdownProps {
 }
 
 function SearchDropdown(props: SearchDropdownProps) {
+  const topic = useTopic();
   const {
     isSemantic, onOpenApiKeyDialog,
     showResults, onToggleResults, povScopes, onTogglePovScope, aspectScopes,
@@ -371,7 +373,7 @@ function SearchDropdown(props: SearchDropdownProps) {
         <PovShortLegend />
         <div className="find-scope-group">
           <span className="find-scope-label">Perspective</span>
-          {POV_SCOPES.map(s => (
+          {povScopesOf(topic).map(s => (
             <button
               key={s.id}
               className={`find-scope-chip ${povScopes.has(s.id) ? 'active' : ''}`}
@@ -517,7 +519,7 @@ export function SearchBar() {
       const label = getLabelForId(r.id);
       const tab: TabId = r.id.startsWith('conflict-')
         ? 'conflicts'
-        : (nodePovFromId(r.id) as TabId) || firstCampTab(topic); // t/2763: a result of no known camp opens the topic's first camp
+        : (nodePovFromIdIn(topic, r.id) as TabId) || firstCampTab(topic); // t/2790: the camp the id names under this topic, else its first camp
       return { id: r.id, label, tab, field: 'semantic', matchText: '', score: r.score };
     });
   }, [isSemantic, semanticResults, getLabelForId, topic]);
