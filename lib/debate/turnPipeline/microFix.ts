@@ -431,7 +431,7 @@ export function buildRepairBlock(hints: string[], failedStatement?: string, prio
   const sections: string[] = [];
 
   // Directive non-compliance — include the failed first paragraph so the LLM can see what it wrote
-  const directiveHint = hints.find(h => !COMMITMENT_HINT_RE.test(h) && /directive|first paragraph|(?:PIN|PROBE|CHALLENGE)/i.test(h));
+  const directiveHint = hints.find(h => !COMMITMENT_HINT_RE.test(h) && /directive|first paragraph|\b(?:PIN|PROBE|CHALLENGE)\b/i.test(h));
   if (directiveHint) {
     const failedFirstParagraph = failedStatement
       ? failedStatement.split(/\n\s*\n/)[0]?.trim().slice(0, 300)
@@ -514,7 +514,7 @@ export function buildRepairBlock(hints: string[], failedStatement?: string, prio
 
   // Catch-all for any unmatched hints
   const unmatched = hints.filter(h =>
-    !(/directive|first paragraph|(?:PIN|PROBE|CHALLENGE)|single paragraph|split into|hedge density|abstract.*number|duplicate|repeated text|move_types repeat|constructive move|concessions|conditions_for_change|sharpest_disagreements|commitment.*sub-fields/i.test(h))
+    !(/directive|first paragraph|\b(?:PIN|PROBE|CHALLENGE)\b|single paragraph|split into|hedge density|abstract.*number|duplicate|repeated text|move_types repeat|constructive move|concessions|conditions_for_change|sharpest_disagreements|commitment.*sub-fields/i.test(h))
   );
   if (unmatched.length > 0) {
     sections.push(
