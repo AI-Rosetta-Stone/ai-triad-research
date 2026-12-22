@@ -31,7 +31,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   loadPolicyRegistry: (): Promise<unknown> =>
     ipcRenderer.invoke('load-policy-registry'),
 
-  addTaxonomyNode: (req: { pov: string; category: string; label: string; description: string; interpretations?: { accelerationist: string; safetyist: string; skeptic: string }; docId?: string; conceptIndex?: number }): Promise<unknown> =>
+  addTaxonomyNode: (req: { pov: string; category: string; label: string; description: string; interpretations?: Record<string, string>; docId?: string; conceptIndex?: number }): Promise<unknown> =>
     ipcRenderer.invoke('add-taxonomy-node', req),
 
   setApiKey: (key: string, backend?: string): Promise<void> =>

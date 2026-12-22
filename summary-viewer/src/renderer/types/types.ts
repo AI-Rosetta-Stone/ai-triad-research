@@ -3,8 +3,6 @@
 
 export type Theme = 'light' | 'dark' | 'bkc' | 'system';
 
-export type PovCamp = 'accelerationist' | 'safetyist' | 'skeptic';
-
 export interface SourceInfo {
   id: string;
   title: string;
@@ -58,9 +56,8 @@ export interface PipelineSummary {
     suggested_category: string;
     reason: string;
     resolved_node_id?: string;
-    'Accelerationist Interpretation'?: string;
-    'Safetyist Interpretation'?: string;
-    'Skeptic Interpretation'?: string;
+    /** Per-camp values of the record's interpretations, in either stored form (t/2762). */
+    interpretations?: Record<string, string>;
   }>;
 }
 
@@ -86,11 +83,8 @@ export interface GraphAttributes {
   emotional_register?: string;
   policy_actions?: PolicyAction[];
   intellectual_lineage?: string[];
-  steelman_vulnerability?: string | {
-    from_accelerationist?: string;
-    from_safetyist?: string;
-    from_skeptic?: string;
-  };
+  /** Per-camp values in either stored form: the legacy from-<key> names or the camp map (t/2762). */
+  steelman_vulnerability?: string | Record<string, string>;
 }
 
 export interface TaxonomyNode {
@@ -159,9 +153,6 @@ export interface FullTaxonomyNode {
   situation_refs?: string[];
   source_refs?: string[];
   graph_attributes?: GraphAttributes;
-  interpretations?: {
-    accelerationist: string;
-    safetyist: string;
-    skeptic: string;
-  };
+  /** Per-camp values keyed by the topic's own camp keys (t/2762). */
+  interpretations?: Record<string, string>;
 }
