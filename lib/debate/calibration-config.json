@@ -49,7 +49,11 @@
   "network": {
     "gc_trigger": 175,
     "gc_target": 150,
-    "hard_cap": 200
+    "hard_cap": 200,
+    "moderator_context_recent_claims": 12,
+    "moderator_context_strongest_claims": 5,
+    "moderator_context_unaddressed_claims": 8,
+    "moderator_recent_exchange_max_chars": 8000
   },
   "budget": {
     "soft_multiplier": 8,
