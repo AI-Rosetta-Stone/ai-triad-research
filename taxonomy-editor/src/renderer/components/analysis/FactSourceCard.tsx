@@ -3,10 +3,11 @@
 
 // t/1746: the source line and in-place details card under a fact (docs/ux/fact-source-card.md).
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { buildFactSourceView, searchUrlFor, authorsLabel, type NodeSourcesData, type FactSourceView } from './factSourceCardModel';
+import { getClientConfig } from '../../lib/clientConfig';
 import './FactSourceCard.css';
 
 // One fetch per node, shared by every fact's card.
@@ -61,22 +62,39 @@ function useFallbackWarnings(docId: string, view: FactSourceView, resolved: bool
 // The bridge resolves whether or not the browser opened the tab (pop-up blockers, noopener), so there is no failure to show (TL, t/1746#4).
 const go = (url: string) => { void api.openExternal(url); };
 
+/** t/2775 (docs/ux/pilot-topic-reading-only.md section 3b): under a topic that is not the default one a field its source index does not carry is null by design, and the card SAYS so instead of leaving a blank.
+ *  Only there (the default topic's cards are unchanged), and never after a failed load (that has its own message). */
+const saysWhatIsNotRecorded = (failed: boolean): boolean => !failed && getClientConfig().topic?.isDefault === false;
+
 function SourceCardBody({ view, failed }: { view: FactSourceView; failed: boolean }) {
-  const meta = [view.authors.length ? authorsLabel(view.authors) : '', view.date, view.type].filter(Boolean);
+  const notes = saysWhatIsNotRecorded(failed);
+  const metaParts = [
+    view.authors.length ? { text: authorsLabel(view.authors), muted: false } : notes ? { text: 'Authors not recorded', muted: true } : null,
+    view.date ? { text: view.date, muted: false } : null,
+    view.type ? { text: view.type, muted: false } : null,
+  ].filter((p): p is { text: string; muted: boolean } => p !== null);
+  const noTitleNoLink = notes && !view.url && view.titleIsSlug; // the id is not a search term: no button, one sentence
   return (
     <>
-      <div className="fsc-title">{view.title}</div>
+      <div className={notes && view.titleIsSlug ? 'fsc-title fsc-title-id' : 'fsc-title'}>{view.title}</div>
+      {notes && view.titleIsSlug && <div className="fsc-note">Title not recorded</div>}
       {failed && <div className="fsc-error" role="status">Details could not be loaded.</div>}
-      {meta.length > 0 && (
-        <div className="fsc-meta" title={view.authors.join(', ') || undefined}>{meta.join(' · ')}</div>
+      {metaParts.length > 0 && (
+        <div className="fsc-meta" title={view.authors.join(', ') || undefined}>
+          {metaParts.map((part, i) => (
+            <Fragment key={part.text}>{i > 0 && ' · '}{part.muted ? <span className="fsc-muted">{part.text}</span> : part.text}</Fragment>
+          ))}
+        </div>
       )}
       {view.summary && <div className="fsc-summary">{view.summary}</div>}
-      <div className="fsc-actions">
-        {view.url
-          ? <button type="button" className="fsc-btn" onClick={() => go(view.url!)}>Open document <span aria-hidden="true">{'↗'}</span></button>
-          : <button type="button" className="fsc-btn" onClick={() => go(searchUrlFor(view))}>Search for it <span aria-hidden="true">{'↗'}</span></button>}
-      </div>
-      {!view.url && <div className="fsc-note">No link is stored for this document. The search opens in your browser.</div>}
+      {!noTitleNoLink && (
+        <div className="fsc-actions">
+          {view.url
+            ? <button type="button" className="fsc-btn" onClick={() => go(view.url!)}>Open document <span aria-hidden="true">{'↗'}</span></button>
+            : <button type="button" className="fsc-btn" onClick={() => go(searchUrlFor(view))}>Search for it <span aria-hidden="true">{'↗'}</span></button>}
+        </div>
+      )}
+      {!view.url && <div className="fsc-note">{noTitleNoLink ? 'No title or link is recorded for this document in this topic.' : 'No link is stored for this document. The search opens in your browser.'}</div>}
     </>
   );
 }

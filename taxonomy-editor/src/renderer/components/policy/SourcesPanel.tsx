@@ -14,6 +14,8 @@ import { groupByDocument, sortDocumentGroups, type DocumentGroup } from './sourc
 import { safeExternalUrl } from './SourceCard';
 import { referenceLine } from './sourceRefText';
 import { SourcesSortControl, useSourcesSortMode } from './SourcesSortControl';
+import { getClientConfig } from '../../lib/clientConfig';
+import { sourceGapsOf, panelNoteOf, type DocGaps } from './sourceGaps';
 import './SourcesPanel.css';
 
 export type { SourceReference } from '../../../../../lib/sourceIndex/types';
@@ -114,13 +116,19 @@ export function shortUrl(href: string): string {
   return bare.length > 60 ? `${bare.slice(0, 60)}...` : bare;
 }
 
-function ReferenceItem({ reference: ref }: { reference: SourceReference }) {
+function ReferenceItem({ reference: ref, pilot }: { reference: SourceReference; pilot: boolean }) {
   const quote = formatVerbatimDisplay(ref.verbatim);
+  const line = referenceLine(ref);
+  const hasPoint = !pilot || !!ref.point?.trim(); // t/2775: a topic whose index has no point line draws no empty `What the document says` row
   return (
     <div className="sources-panel-ref">
-      <div className="sources-panel-ref-line">{referenceLine(ref)}</div>
-      <div className="sources-panel-ref-label">What the document says (AI summary)</div>
-      <div className="sources-panel-ref-point">{ref.point}</div>
+      {line && <div className="sources-panel-ref-line">{line}</div>}
+      {hasPoint && (
+        <>
+          <div className="sources-panel-ref-label">What the document says (AI summary)</div>
+          <div className="sources-panel-ref-point">{ref.point}</div>
+        </>
+      )}
       {quote && (
         <>
           <div className="sources-panel-ref-label">Quoted from the document</div>
@@ -131,7 +139,7 @@ function ReferenceItem({ reference: ref }: { reference: SourceReference }) {
   );
 }
 
-function DocumentBody({ id, g, card }: { id: string; g: DocumentGroup<SourceReference>; card: SourceCardMeta | undefined }) {
+function DocumentBody({ id, g, card, pilot, gaps, bare }: { id: string; g: DocumentGroup<SourceReference>; card: SourceCardMeta | undefined; pilot: boolean; gaps: DocGaps; bare: boolean }) {
   const { first, refs } = g;
   // The card's link, or without a card the reference's own URL (http/https only).
   const href = safeExternalUrl(card ? card.url : first.url);
@@ -152,20 +160,26 @@ function DocumentBody({ id, g, card }: { id: string; g: DocumentGroup<SourceRefe
           {shortUrl(href)}
         </a>
       )}
-      {refs.map((ref, i) => <ReferenceItem key={i} reference={ref} />)}
+      {pilot && !bare && gaps.link && <p className="sources-panel-note">No link recorded</p>}
+      {refs.map((ref, i) => <ReferenceItem key={i} reference={ref} pilot={pilot} />)}
     </div>
   );
 }
 
-function DocumentRow({ group: g, card, expanded, onToggle }: {
+function DocumentRow({ group: g, card, expanded, onToggle, pilot, gaps, bare }: {
   group: DocumentGroup<SourceReference>;
   card: SourceCardMeta | undefined;
   expanded: boolean;
   onToggle: () => void;
+  pilot: boolean;
+  gaps: DocGaps;
+  bare: boolean;
 }) {
   const { first, refs } = g;
   const authors = (card?.authors ?? []).filter(a => a.trim());
   const byline = [authors.join(', '), card?.datePublished || first.datePublished].filter(Boolean).join(', ');
+  const authorsNote = pilot && !bare && gaps.authors; // t/2775: said on THIS row only when some other row has them
+  const titleText = card?.title || first.title;
   const bodyId = `sources-doc-${g.canonicalDocId}`;
   return (
     <div className="sources-panel-doc">
@@ -177,12 +191,17 @@ function DocumentRow({ group: g, card, expanded, onToggle }: {
       >
         <span className="sources-panel-doc-caret" aria-hidden="true">{expanded ? '▾' : '▸'}</span>
         <span className="sources-panel-doc-main">
-          <span className="sources-panel-doc-title">{card?.title || first.title}</span>
-          {byline && <span className="sources-panel-doc-byline">{byline}</span>}
+          <span className={titleText ? 'sources-panel-doc-title' : 'sources-panel-doc-title sources-panel-doc-id'}>{titleText || g.canonicalDocId}</span>
+          {pilot && !bare && gaps.title && <span className="sources-panel-note">Title not recorded</span>}
+          {(byline || authorsNote) && (
+            <span className="sources-panel-doc-byline">
+              {authorsNote && <span className="sources-panel-muted">Authors not recorded</span>}{authorsNote && byline && ', '}{byline}
+            </span>
+          )}
           <span className="sources-panel-doc-count">{refs.length} reference{refs.length !== 1 ? 's' : ''}</span>
         </span>
       </button>
-      {expanded && <DocumentBody id={bodyId} g={g} card={card} />}
+      {expanded && <DocumentBody id={bodyId} g={g} card={card} pilot={pilot} gaps={gaps} bare={bare} />}
     </div>
   );
 }
@@ -210,9 +229,13 @@ export function SourcesPanel({ nodeId, sources, hideSummary }: SourcesPanelProps
   const [sortMode, setSortMode] = useSourcesSortMode();
   // t/4389: rows ordered by the displayed title (the source card's title when there is one), or by count.
   const groups = useMemo(
-    () => (data ? sortDocumentGroups(group(data), sortMode, g => data.cards[g.canonicalDocId]?.title || g.first.title) : []),
+    () => (data ? sortDocumentGroups(group(data), sortMode, g => data.cards[g.canonicalDocId]?.title || g.first.title || g.canonicalDocId) : []),
     [data, sortMode],
   );
+  // t/2775 (docs/ux/pilot-topic-reading-only.md section 3b): under a topic that is not the default one the fields its source index lacks are said, not left blank.
+  const pilot = getClientConfig().topic?.isDefault === false;
+  const gapsByDoc = useMemo(() => groups.map(g => sourceGapsOf(g, data?.cards[g.canonicalDocId])), [groups, data]);
+  const panelNote = pilot ? panelNoteOf(groups, gapsByDoc) : null;
 
   // t/4919: default the first group open, once per node, only after the data has loaded.
   // `loadedFor === nodeId` guards against the stale render right after a node switch, where
@@ -248,13 +271,17 @@ export function SourcesPanel({ nodeId, sources, hideSummary }: SourcesPanelProps
           {groups.length >= SORT_MIN_DOCUMENTS && <SourcesSortControl mode={sortMode} onChange={setSortMode} />}
         </div>
       )}
-      {groups.map(g => (
+      {panelNote && <p className="sources-panel-note sources-panel-topnote">{panelNote.text}</p>}
+      {groups.map((g, i) => (
         <DocumentRow
           key={g.canonicalDocId}
           group={g}
           card={data.cards[g.canonicalDocId]}
           expanded={expanded === g.canonicalDocId}
           onToggle={() => setExpanded(expanded === g.canonicalDocId ? null : g.canonicalDocId)}
+          pilot={pilot}
+          gaps={gapsByDoc[i]}
+          bare={panelNote?.bare ?? false}
         />
       ))}
     </div>
