@@ -26,6 +26,7 @@ vi.mock('../logger.js', async (importOriginal) => {
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
 
 import { docIdForUrlId, isUrlId } from '../sourceUrlId.js';
+import { findDocIdsByUrl } from '../storage/nodeSourceIndex.js';
 import { createRouter, type Handler } from '../httpKit.js';
 import type { ServerCtx } from '../routes/context.js';
 import { registerSourcesRoutes } from '../routes/sources.js';
@@ -58,9 +59,9 @@ describe('docIdForUrlId (t/2840)', () => {
   });
 });
 
-async function call(routePath: string, url: string, params: Record<string, string>): Promise<{ status: number; body: string }> {
+async function call(routePath: string, url: string, params: Record<string, string>, topicId = 'ai-triad'): Promise<{ status: number; body: string }> {
   const routes: { method: string; path: string; handler: Handler }[] = [];
-  registerSourcesRoutes(createRouter(routes), { defaultTopicId: 'ai-triad', topic: { forRequest: async () => ({ id: 'ai-triad' }), registry: { defaultId: 'ai-triad', has: () => true } } } as unknown as ServerCtx);
+  registerSourcesRoutes(createRouter(routes), { defaultTopicId: 'ai-triad', topic: { forRequest: async () => ({ id: topicId }), registry: { defaultId: 'ai-triad', has: () => true } } } as unknown as ServerCtx);
   const route = routes.find((r) => r.method === 'GET' && r.path === routePath)!;
   const out = { status: 200, body: '' };
   const res = { writableEnded: false, headersSent: false, setHeader() { /* n/a */ }, getHeader() { return undefined; }, writeHead(s: number) { out.status = s; return this; }, end(b?: Buffer | string) { out.body = b === undefined ? '' : String(b); this.writableEnded = true; } } as unknown as ServerResponse;
@@ -94,5 +95,38 @@ describe('the source card route with a URL id (t/2840)', () => {
     expect((await call('/api/source-documents/:docId/file', `/api/source-documents/${encodeURIComponent(URL_A)}/file`, { docId: URL_A })).status).toBe(404);
     h.byUrl.set(URL_A, ['arxiv-2602-21012']);
     expect((await call('/api/source-documents/:docId/file', `/api/source-documents/${encodeURIComponent(URL_A)}/file`, { docId: URL_A })).status).toBe(200);
+  });
+});
+
+// Security p/93#704 and Quality p/17#532: the source index is the DEFAULT topic's data, so a topic-class route maps a URL id only for the default topic.
+describe('a URL id under another topic is never mapped through the default topic index (the #7828 class)', () => {
+  const wireOf = (routePath: string): string => `/api/source-documents/${encodeURIComponent(URL_A)}${routePath.endsWith('/file') ? '/file' : ''}`;
+
+  it('docIdForUrlId with defaultTopic false answers null with the other_topic WARN and does not ask the index', async () => {
+    h.byUrl.set(URL_A, ['arxiv-2602-21012']);
+    vi.mocked(findDocIdsByUrl).mockClear();
+    expect(await docIdForUrlId(URL_A, false)).toBeNull();
+    expect(findDocIdsByUrl).not.toHaveBeenCalled();
+    expect(h.warns[0]?.outcome).toBe('other_topic');
+    expect(await docIdForUrlId('doc-1', false)).toBe('doc-1'); // an ordinary id still passes
+  });
+
+  it.each([
+    ['/api/source-documents/:docId', 200],
+    ['/api/source-documents/:docId/file', 404],
+  ] as const)('the %s route under a non-default topic answers not-available and never asks the index', async (routePath, status) => {
+    h.byUrl.set(URL_A, ['arxiv-2602-21012']);
+    vi.mocked(findDocIdsByUrl).mockClear();
+    const r = await call(routePath, wireOf(routePath), { docId: URL_A }, 'energy-policy');
+    expect(r.status).toBe(status);
+    if (status === 200) expect(JSON.parse(r.body)).toEqual({ available: false, type: null });
+    expect(findDocIdsByUrl).not.toHaveBeenCalled();
+  });
+
+  it('the same route under the DEFAULT topic does ask the index', async () => {
+    h.byUrl.set(URL_A, ['arxiv-2602-21012']);
+    vi.mocked(findDocIdsByUrl).mockClear();
+    await call('/api/source-documents/:docId/file', wireOf('/api/source-documents/:docId/file'), { docId: URL_A });
+    expect(findDocIdsByUrl).toHaveBeenCalledTimes(1);
   });
 });
