@@ -48,5 +48,6 @@ export function __resetUnknownToolsWarningForTests(): void { warnedUnknownTools 
 
 /** Whether this page's topic offers the tool (t/2791: the controls that create or edit are drawn only for a topic that offers `edit`). */
 export function useTopicOffers(toolId: string): boolean {
-  return offersTool(useOfferedTools().tools, toolId);
+  const { tools, ready } = useOfferedTools();
+  return ready && offersTool(tools, toolId); // a topic page that has not heard from its config yet offers nothing: no flash of a create or edit control (Quality, #8226)
 }
