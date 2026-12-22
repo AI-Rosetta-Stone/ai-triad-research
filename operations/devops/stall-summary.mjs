@@ -14,14 +14,6 @@ const HOUR = 3600000;
 const isCount = (n) => Number.isInteger(n) && n >= 0;
 const hoursText = (ms) => (ms < HOUR ? `${Math.max(1, Math.round(ms / 60000))}m` : `${Math.round(ms / HOUR)}h`);
 
-/** PURE. `2026-12-22 03:05 EST` (the app's fmtEastern text) to epoch ms; null when it is not that shape (EST is UTC-5, EDT UTC-4). */
-export function parseEastern(text) {
-  const m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}) (EST|EDT)$/.exec(String(text ?? '').trim());
-  if (!m) return null;
-  const [, y, mo, d, h, mi, z] = m;
-  return Date.UTC(+y, +mo - 1, +d, +h, +mi) + (z === 'EST' ? 5 : 4) * HOUR;
-}
-
 /**
  * PURE. The stalled half. `stalled` is { ok: true, count, snapshotAt } or { ok: false, reason }. A missing or malformed answer, a non-integer
  * count or a missing snapshot time is a failed check, never a zero.
@@ -41,35 +33,36 @@ export function stalledText(stalled, nowMs, hours = STALL_HOURS) {
  */
 export function owedText(owed, nowMs) {
   if (!owed || owed.ok !== true || !Array.isArray(owed.items)) return `owed: check failed (${String(owed?.reason ?? 'no answer').slice(0, 160)})`;
+  if (!Number.isFinite(owed.snapshotAt)) return 'owed: check failed (the answer has no snapshot time, so its freshness is unknown)';
   const items = owed.items.filter((i) => isCount(i.count) && i.count > 0).sort((a, b) => b.count - a.count || String(a.name).localeCompare(String(b.name)));
-  const gap = owed.unreadable > 0 ? `; ${owed.unreadable} collaborator(s) could not be read, so this list may be incomplete` : '';
-  if (!items.length) return `owed: none${gap}`;
-  return `owed: ${items.map((i) => `${i.name} ${i.count}${Number.isFinite(i.oldestMs) ? ` (oldest ${hoursText(Math.max(0, nowMs - i.oldestMs))})` : ''}`).join(', ')}${gap}`;
+  const unknown = (Array.isArray(owed.unreadable) ? owed.unreadable : []).filter((u) => isCount(u.count) && u.count > 0);
+  const gap = unknown.length ? `; ${unknown.reduce((n, u) => n + u.count, 0)} more owed by ${unknown.length} id(s) the roster does not know (${unknown.map((u) => u.name ?? u.id).join(', ')})` : '';
+  const age = nowMs - owed.snapshotAt;
+  const stale = age > STALE_AFTER_MS ? ` (STALE: the snapshot is ${hoursText(age)} old, the real list may differ)` : '';
+  if (!items.length) return `owed: none${gap}${stale}`;
+  return `owed: ${items.map((i) => `${i.name} ${i.count}${Number.isFinite(i.oldestMs) ? ` (oldest ${hoursText(Math.max(0, nowMs - i.oldestMs))})` : ''}`).join(', ')}${gap}${stale}`;
 }
 
 /** PURE. The one line. */
 export const stallLine = ({ stalled, owed }, nowMs) => `${stalledText(stalled, nowMs)}; ${owedText(owed, nowMs)}`;
 
 /**
- * IMPURE through the injected `appRun(app, command, input)` and `listPeople()` (the collaborators to ask `owed` about: [{ id, name }]; asked by id because two collaborators can share a name). Never throws:
- * every failure is returned as { ok: false, reason } or counted in `unreadable`.
+ * IMPURE through the injected `appRun(app, command, input)`. Two calls, both through the ticket-nudge interface and nothing else (t/2870, t/2873):
+ *   stalled {hours}  ->  { ok, snapshotAt, count, items }
+ *   owed {all: true} ->  { ok, snapshotAt, count, collaborators: [{ id, name, count, oldestSince (epoch ms) }], unreadable: [{ id, name, count, ... }] }
+ * Never throws: every failure is returned as { ok: false, reason }.
  */
-export async function readStallSources({ appRun, listPeople, hours = STALL_HOURS }) {
+export async function readStallSources({ appRun, hours = STALL_HOURS }) {
+  const failed = (e) => ({ ok: false, reason: String(e?.message ?? e).split(String.fromCharCode(10))[0] });
   const stalled = await Promise.resolve().then(() => appRun('ticket-nudge', 'stalled', { hours })).then(
     (r) => (r && r.ok !== false && Number.isFinite(r.snapshotAt) ? { ok: true, count: r.count, snapshotAt: r.snapshotAt } : { ok: false, reason: r?.reason ?? 'the stalled answer had no snapshotAt' }),
-    (e) => ({ ok: false, reason: String(e?.message ?? e).split('\n')[0] }));
-  let people;
-  try { people = await listPeople(); } catch (e) { return { stalled, owed: { ok: false, reason: `collaborator list: ${String(e?.message ?? e).split('\n')[0]}` } }; }
-  const items = [];
-  let unreadable = 0;
-  for (const { id, name } of people) {
-    try {
-      const r = await appRun('ticket-nudge', 'owed', { collaborator: id });
-      if (!r || !isCount(r.count) || !Array.isArray(r.owed)) { unreadable++; continue; }
-      const times = r.owed.map((o) => parseEastern(o.since));
-      if (times.some((t) => t == null)) { unreadable++; continue; }
-      if (r.count > 0) items.push({ name, count: r.count, oldestMs: Math.min(...times) });
-    } catch { unreadable++; }
-  }
-  return { stalled, owed: { ok: true, items, unreadable } };
+    failed);
+  const owed = await Promise.resolve().then(() => appRun('ticket-nudge', 'owed', { all: true })).then((r) => {
+    if (!r || r.ok === false) return { ok: false, reason: r?.reason ?? 'no answer' };
+    if (!Number.isFinite(r.snapshotAt) || !Array.isArray(r.collaborators)) return { ok: false, reason: 'the owed answer had no snapshotAt or no collaborator list' };
+    const items = r.collaborators.map((c) => ({ name: c.name, count: c.count, oldestMs: c.oldestSince }));
+    if (items.some((i) => !isCount(i.count))) return { ok: false, reason: 'an owed count was not a whole number' };
+    return { ok: true, snapshotAt: r.snapshotAt, items, unreadable: Array.isArray(r.unreadable) ? r.unreadable : [] };
+  }, failed);
+  return { stalled, owed };
 }

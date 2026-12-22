@@ -16,7 +16,7 @@ const table = (tickets) => ['| Ticket | Owner |', '|---|---|', ...tickets.map((t
 const mk = (over = {}) => ({ number: ++n, title: `pr ${n}`, body: '', createdAt: `${TODAY}T01:00:00Z`, mergedAt: `${TODAY}T10:00:00Z`, headRefName: `fix/x-${n}`, state: 'MERGED', author: 'jpsnover', ...over });
 const quiet = { log: () => {}, warn: () => {} };
 // t/2737: the stalled/owed sources, injected so the older tests never reach the ticket-nudge interface.
-const STALL_STUB = async () => ({ stalled: { ok: true, count: 0, snapshotAt: Date.parse(NOW) }, owed: { ok: true, items: [], unreadable: 0 } });
+const STALL_STUB = async () => ({ stalled: { ok: true, count: 0, snapshotAt: Date.parse(NOW) }, owed: { ok: true, snapshotAt: Date.parse(NOW), items: [], unreadable: [] } });
 
 test('ticketsOf: the body table wins; else the t/<N> refs in title and branch', () => {
   assert.deepEqual(ticketsOf(mk({ body: table(['t/1', 't/2', 't/2', 't/3']) })), ['t/1', 't/2', 't/3']);
@@ -344,7 +344,7 @@ test('t/1865 run: a readBody that returns null does not throw and the PR counts 
 
 test('t/2737: the report carries the stalled/owed line, in the text and in the one TL message', async () => {
   const logs = [];
-  const sources = async () => ({ stalled: { ok: true, count: 2, snapshotAt: Date.parse(NOW) }, owed: { ok: true, unreadable: 0, items: [{ name: 'Tech Lead', count: 3, oldestMs: Date.parse(NOW) - 7 * 3600000 }] } });
+  const sources = async () => ({ stalled: { ok: true, count: 2, snapshotAt: Date.parse(NOW) }, owed: { ok: true, snapshotAt: Date.parse(NOW), unreadable: [], items: [{ name: 'Tech Lead', count: 3, oldestMs: Date.parse(NOW) - 7 * 3600000 }] } });
   const out = await run({ repo: 'o/r', json: false, send: false, tl: 'tl-id' }, { now: Date.parse(NOW), readStall: sources, fetch: () => ({ prs: [], calls: 1 }), readBody: () => '', log: (l) => logs.push(l), warn: () => {} });
   const want = 'stalled: 2 wait(s) over for more than 2 h with no update; owed: Tech Lead 3 (oldest 7h)';
   assert.ok(logs.join('\n').includes(want), logs.join('\n'));
@@ -363,19 +363,15 @@ test('t/2737: a FAILED source never prints 0 and never stops the report; a throw
   assert.ok(text.includes('Batching '), 'the rest of the report is still there');
 });
 
-test('t/2737: the default reader asks the ticket-nudge interface: stalled once with the hours, owed once per non-archived collaborator, by id', async () => {
+test('t/2737: the default reader asks only the ticket-nudge interface: stalled once with the hours, then owed {all: true} once (no roster, no per-collaborator calls)', async () => {
   const calls = [];
   const appRun = async (app, cmd, input) => {
     calls.push([app, cmd, JSON.stringify(input)]);
-    if (app === 'org-chart') return { collaborators: [{ id: 'i1', name: 'One', archived: false }, { id: 'i2', name: 'Two', archived: true }, { id: 'i3', name: 'Three', archived: false }] };
     if (cmd === 'stalled') return { ok: true, count: 1, snapshotAt: Date.parse(NOW), items: [] };
-    return { count: input.collaborator === 'i3' ? 1 : 0, owed: input.collaborator === 'i3' ? [{ ticket: 't/5', since: '2026-11-26 10:00 EST' }] : [] };
+    return { ok: true, snapshotAt: Date.parse(NOW), count: 1, collaborators: [{ id: 'i3', name: 'Three', count: 1, oldestSince: Date.parse(NOW) - 3 * 3600000, tickets: ['t/5'] }], unreadable: [] };
   };
   const logs = [];
-  await run({ repo: 'o/r', json: false, send: false, team: 'team-x' }, { now: Date.parse(NOW), appRun, fetch: () => ({ prs: [], calls: 1 }), readBody: () => '', log: (l) => logs.push(l), warn: () => {} });
-  assert.deepEqual(calls.map((c) => c.slice(0, 2).join(' ')), ['ticket-nudge stalled', 'org-chart collaborators', 'ticket-nudge owed', 'ticket-nudge owed']);
-  assert.equal(calls[0][2], '{"hours":2}');
-  assert.equal(calls[1][2], '{"localTeamId":"team-x"}');
-  assert.deepEqual(calls.slice(2).map((c) => c[2]), ['{"collaborator":"i1"}', '{"collaborator":"i3"}']);
+  await run({ repo: 'o/r', json: false, send: false }, { now: Date.parse(NOW), appRun, fetch: () => ({ prs: [], calls: 1 }), readBody: () => '', log: (l) => logs.push(l), warn: () => {} });
+  assert.deepEqual(calls, [['ticket-nudge', 'stalled', '{"hours":2}'], ['ticket-nudge', 'owed', '{"all":true}']]);
   assert.ok(logs.join('\n').includes('stalled: 1 wait(s) over for more than 2 h with no update; owed: Three 1 (oldest 3h)'), logs.join('\n'));
 });

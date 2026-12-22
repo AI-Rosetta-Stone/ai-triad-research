@@ -33,17 +33,15 @@ import { classifyBranch, closeWindow, ticketTableFacts, trainArea } from './land
 // TARGET only; the feature-PR entry rule (3+ tickets or 2+ owners) is landing-vehicle.mjs FEATURE_MIN_TICKETS and is unchanged.
 export const MEDIAN_FLOOR = 6;
 export const WINDOW_DAYS = 7;
-// t/2737: the localTeam whose collaborators `owed` is asked about (org-chart `collaborators {localTeamId}`); override with --team.
-export const AI_TRIAD_TEAM = '832d32a2-720b-4e06-93a7-84a1498143e9';
 export const LOOKBACK_DAYS = 21; // PRs merged in the window may have been opened up to this long before
 
 export function parseArgs(argv) {
-  const o = { repo: 'AI-Rosetta-Stone/ai-triad-research', daemon: DEFAULT_DAEMON, team: AI_TRIAD_TEAM, json: false, send: false, sender: null, tl: null };
+  const o = { repo: 'AI-Rosetta-Stone/ai-triad-research', daemon: DEFAULT_DAEMON, json: false, send: false, sender: null, tl: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--json') o.json = true;
     else if (a === '--send') o.send = true;
-    else if (['--repo', '--daemon', '--sender', '--tl', '--team'].includes(a) && argv[i + 1]) o[a.slice(2)] = argv[++i];
+    else if (['--repo', '--daemon', '--sender', '--tl'].includes(a) && argv[i + 1]) o[a.slice(2)] = argv[++i];
     else throw new Error(`unknown argument ${a}`);
   }
   assertLoopback(o.daemon);
@@ -309,10 +307,9 @@ export async function run(o, deps = {}) {
   return { report, messages, sent, failed };
 }
 
-/** The real sources: ticket-nudge `stalled` and `owed` through the daemon, and the team's non-archived collaborators from the org chart. */
+/** The real sources: ticket-nudge `stalled {hours}` and `owed {all: true}` through the daemon (t/2870, t/2873); nothing else is read. */
 async function defaultReadStall(o, deps) {
-  const appRun = deps.appRun ?? makeAppRun(o.daemon);
-  return readStallSources({ appRun, listPeople: async () => { const r = await appRun('org-chart', 'collaborators', { localTeamId: o.team }); if (!Array.isArray(r?.collaborators)) throw new Error('org-chart returned no collaborator list'); return r.collaborators.filter((c) => !c.archived).map((c) => ({ id: c.id, name: c.name })); } });
+  return readStallSources({ appRun: deps.appRun ?? makeAppRun(o.daemon) });
 }
 
 const slim = (x) => ({ number: x.pr.number, title: x.pr.title, vehicle: x.vehicle, tickets: x.tickets });
