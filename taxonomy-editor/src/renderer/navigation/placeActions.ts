@@ -20,7 +20,8 @@ const REASON_ITEM_OPENS_IN_MAIN: Partial<Record<ItemToolId, string>> = {
   inquiry: 'Inquiries open in the main window in the desktop app.',
 };
 
-export interface ActionEnv { desktop: boolean; isPhone?: boolean }
+/** `topicOpen`: the page's topic is open to anonymous readers (t/2793), so its pages can be linked to; absent or false keeps the signed-in-only wording. */
+export interface ActionEnv { desktop: boolean; isPhone?: boolean; topicOpen?: boolean }
 
 export type ShareAction =
   | { kind: 'provider'; provider: ShareProvider }
@@ -72,6 +73,8 @@ export function shareActionFor(place: PlaceInfo, env: ActionEnv): ShareAction {
   if (provider) return { kind: 'provider', provider };
   if (ITEM_TOOLS.has(place.tool)) return { kind: 'address', label: 'Copy a link to this list' };
   if (place.tool === 'rosetta-stone') return { kind: 'address', label: 'Copy a link to this page' };
+  // t/2791 (Design, ruling 2): the sentence 'only signed-in people can open this page' is for a closed topic; an open topic's page can be linked to.
+  if (env.topicOpen) return { kind: 'address', label: 'Copy a link to this page' };
   return { kind: 'disabled', reason: REASON_PAGE_SIGNED_IN_ONLY };
 }
 

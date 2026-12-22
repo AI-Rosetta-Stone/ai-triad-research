@@ -16,6 +16,7 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { PlaceInfo } from '../../navigation/types';
 import type { ShareProvider } from '../../navigation/shareProvider';
 import { shareActionFor } from '../../navigation/placeActions';
+import { getClientConfig } from '../../lib/clientConfig';
 import { postNavNotice } from '../../navigation/navNotice';
 import { AddressShareButton, DisabledShareIcon, PublishShareButton } from './PlaceIcons';
 import { useCopyWithFeedback } from '../../hooks/useCopyWithFeedback';
@@ -110,7 +111,7 @@ function SharePopover({ popover, provider, error, onConfirm, onCancel, popoverRe
 
 /** The Share icon, always shown (t/1804): a provider's button, a copy-the-address button, or a disabled icon that says why it cannot act. */
 export function LocationBarShareButton({ place }: { place: PlaceInfo }) {
-  const action = shareActionFor(place, { desktop: isElectronMode() });
+  const action = shareActionFor(place, { desktop: isElectronMode(), topicOpen: getClientConfig().topic?.open === true });
   if (action.kind === 'provider') return <ShareButtonInner key={place.placeKey} provider={action.provider} />;
   if (action.kind === 'publish') return <PublishShareButton key={place.placeKey} publisher={action.publisher} />;
   if (action.kind === 'address') return <AddressShareButton key={place.placeKey} place={place} label={action.label} />;

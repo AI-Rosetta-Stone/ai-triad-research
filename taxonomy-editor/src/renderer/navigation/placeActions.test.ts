@@ -72,6 +72,14 @@ describe('shareActionFor (§2.1)', () => {
   it('another tool page is not known to be open to a signed-out visitor', () => {
     expect(shareActionFor(place('conflicts', 'conflicts:none', '/conflicts'), WEB)).toEqual({ kind: 'disabled', reason: 'Only signed-in people can open this page.' });
   });
+
+  it('a page of a topic open to anonymous readers is linkable; the signed-in-only sentence is for a closed topic (t/2791, Design ruling 2)', () => {
+    const open = { desktop: false, topicOpen: true };
+    expect(shareActionFor(place('conflicts', 'conflicts:none', '/conflicts'), open)).toEqual({ kind: 'address', label: 'Copy a link to this page' });
+    expect(shareActionFor(place('conflicts', 'conflicts:none', '/conflicts'), { desktop: false, topicOpen: false })).toEqual({ kind: 'disabled', reason: 'Only signed-in people can open this page.' });
+    expect(shareActionFor(place('conflicts', 'conflicts:none', '/conflicts'), WEB)).toEqual({ kind: 'disabled', reason: 'Only signed-in people can open this page.' }); // unknown: today's wording
+    expect(shareActionFor(place('conflicts', 'conflicts:none', '/conflicts'), { desktop: true, topicOpen: true })).toEqual({ kind: 'disabled', reason: REASON_WEB_ONLY }); // the desktop has no public link
+  });
   it('the desktop app: the web-app reason everywhere, Share with Community for a debate', () => {
     registerShareProvider('opeds', () => PROVIDER);
     expect(shareActionFor(place('opeds', 'opeds:s1', '/opeds/s1'), DESKTOP)).toEqual({ kind: 'disabled', reason: 'Public links are made in the web app.' });

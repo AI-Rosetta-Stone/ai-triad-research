@@ -14,7 +14,7 @@ import { withClientBuild } from '../bridge/clientBuild';
 
 export interface ClientConfig {
   /** t/2593: the request topic's id, whether it is the site's default, and the tools it offers ('all', or a list of tool ids; a reading-only topic offers []). Absent from the defaults and from the desktop app. */
-  topic?: { id: string; isDefault: boolean; tools: 'all' | string[] };
+  topic?: { id: string; isDefault: boolean; /** t/2793: open to anonymous readers (the default topic, or an entry with anonymousReading); absent from an older server. */ open?: boolean; tools: 'all' | string[] };
   resilience: {
     circuitThreshold: number;
     circuitCooldownMs: number;
