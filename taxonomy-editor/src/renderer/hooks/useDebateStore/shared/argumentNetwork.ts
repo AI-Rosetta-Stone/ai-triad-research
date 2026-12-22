@@ -1155,7 +1155,7 @@ function beginExtraction(
   const an = debate.argument_network || { nodes: [], edges: [] };
   const allPriorClaims = an.nodes.map(n => ({ id: n.id, text: n.text, speaker: POVER_INFO[n.speaker as Exclude<SpeakerId, 'user'>]?.label || n.speaker }));
   // t/2844: the same selector as the engine path (lib/debate/claimExtractionPipeline/extract.ts): the debater's declared targets, the most recent claims, and the few older ones closest to the statement.
-  const priorClaims = selectPriorClaims(allPriorClaims, (debaterClaims ?? []).flatMap(c => c.targets), { statement, olderTopK: loadProvisionalWeights().network.prior_claims_older_top_k }).claims;
+  const priorClaims = selectPriorClaims(allPriorClaims, (debaterClaims ?? []).flatMap(c => c.targets), { statement, olderTopK: loadProvisionalWeights().network?.prior_claims_older_top_k }).claims;
   const speakerLabel = POVER_INFO[speaker as Exclude<SpeakerId, 'user'>]?.label || speaker;
 
   const sketchCount = debaterClaims?.length ?? 0;
