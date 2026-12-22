@@ -282,7 +282,7 @@ describe('forTopic (t/2159 F1)', () => {
     const seen: Array<{ p: string; id: string }> = [];
     const resolver = createTopicContextResolver({
       registry: r.resolver.registry, builtinTopicId: BUILTIN_AI_MANIFEST.topic.id, getDataRoot: () => 'D:/data-a',
-      readFile: async (p, _o, id) => { seen.push({ p, id }); return AI_PACK; },
+      readFile: async (p, _o, id) => { seen.push({ p, id }); return id === 'energy-policy' ? energyManifest() : AI_PACK; },
       fallback: BUILTIN_AI_MANIFEST, mainRef: 'main', warn: () => undefined,
     });
     await resolver.forTopic('ai-policy'); await resolver.forTopic('energy-policy');
@@ -294,6 +294,27 @@ describe('forTopic (t/2159 F1)', () => {
     const r = twoTopicRig(); r.store.set('D:/data-a/topic.json', '{ not json');
     expect((await r.resolver.forTopic('ai-policy')).campKeys).toHaveLength(3);
     expect(r.warns.some(w => w.level === 'error')).toBe(true); // the invalid manifest still logs at ERROR
+  });
+
+  it('t/2825: a listed topic whose manifest names ANOTHER id fails closed with the fixed 503, and the log names both ids', async () => {
+    const r = twoTopicRig(); r.store.set('D:/data-a/topic.json', AI_PACK); r.store.set('D:/topics/energy/topic.json', AI_PACK); // the AI pack mounted at the energy root
+    await expect(r.resolver.forTopic('energy-policy')).rejects.toMatchObject({ code: 'topic_unavailable', httpStatus: 503, message: expect.not.stringMatching(/ai-policy|energy/) });
+    const line = r.warns.find(w => w.level === 'error' && /energy-policy/.test(w.message))!.message;
+    expect(line).toContain('names topic "ai-policy"');
+    expect((await r.resolver.forTopic('ai-policy')).campKeys).toHaveLength(3); // the AI topic itself is untouched
+  });
+
+  it('t/2825: the built-in default topic is not an exit: another topic pack at its root is refused, never served under its id and never replaced by the fallback', async () => {
+    const r = twoTopicRig(); r.store.set('D:/data-a/topic.json', energyManifest()); r.store.set('D:/topics/energy/topic.json', energyManifest());
+    await expect(r.resolver.forTopic('ai-policy')).rejects.toMatchObject({ code: 'topic_unavailable', httpStatus: 503 });
+    expect((await r.resolver.forTopic('energy-policy')).campKeys).toHaveLength(2);
+  });
+
+  it('t/2825: a manifest that changes its id after a good load is refused on the next read, not served as the last good one', async () => {
+    const r = twoTopicRig(); r.store.set('D:/data-a/topic.json', AI_PACK); r.store.set('D:/topics/energy/topic.json', energyManifest());
+    expect((await r.resolver.forTopic('energy-policy')).id).toBe('energy-policy');
+    r.store.set('D:/topics/energy/topic.json', AI_PACK); r.clock.t += 61_000;
+    await expect(r.resolver.forTopic('energy-policy')).rejects.toMatchObject({ code: 'topic_unavailable' });
   });
 
   it('D1: an unknown id is a 404 error, not a 503', async () => {

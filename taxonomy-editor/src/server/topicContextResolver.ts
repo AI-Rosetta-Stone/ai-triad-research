@@ -129,7 +129,19 @@ export function createTopicContextResolver(opts: TopicContextResolverOptions): T
     const topic = opts.registry.forTopic(id); // throws unknown_topic (404): never the default
     const root = id === opts.registry.defaultId ? opts.getDataRoot() : topic.dataRoot;
     const loader = loaderFor(id, root);
-    try { return await loader.load(); } catch (err) {
+    try {
+      const ctx = await loader.load();
+      // t/2825: a listed topic is served only when its manifest names the listed id. The list entry carries the reading rules (readers, anonymousReading, tools),
+      // so a pack at the wrong root would be published under another topic's address and rules. Checked on EVERY answer, so a last-good context or a built-in
+      // fallback that names another id is refused too; the 503 and the one ERROR line per window are the unusable-manifest ones (D1), naming both ids in the log only.
+      if (String(ctx.id) !== id) {
+        throw new ActionableError({
+          goal: 'Serve the topic', problem: `the manifest at the root of topic "${id}" names topic "${String(ctx.id)}"`, location: 'topicContextResolver.forTopic',
+          nextSteps: ['Make the dataRoot of the list entry the pack of that topic, or the topic.id of the pack the listed id'], code: TOPIC_MANIFEST_UNAVAILABLE,
+        });
+      }
+      return ctx;
+    } catch (err) {
       const e = err as { code?: unknown; name?: unknown; message?: unknown; stack?: unknown } | null;
       getGlobalRecorder()?.record({ type: 'system.error', component: 'topic', level: 'warn', message: `the manifest of topic "${id}" could not be loaded`, error: { name: String(e?.name ?? 'Error'), message: String(e?.message ?? err), stack: typeof e?.stack === 'string' ? e.stack : undefined } });
       if (e?.code === TOPIC_MANIFEST_UNAVAILABLE) throw unavailable(id, err);

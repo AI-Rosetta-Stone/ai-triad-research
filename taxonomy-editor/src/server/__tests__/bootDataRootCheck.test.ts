@@ -101,7 +101,7 @@ describe('runBootDataRootCheck', () => {
 describe('server.ts boot wiring (a source pin: a fake context would not see it)', () => {
   const src = fs.readFileSync(path.resolve(__dirname, '../server.ts'), 'utf-8');
   it('the boot readiness check is run over the topic registry with both validators', () => {
-    expect(src).toMatch(/runBootDataRootCheck\(topicRegistry,\s*\{[^}]*validateLegacy: \(\) => fileIO\.validateDataRoot\(\)[^}]*validateTopic: validateTopicDataRoot[^}]*processRepo: process\.env\.GITHUB_REPO/);
+    expect(src).toMatch(/runBootDataRootCheck\(topicRegistry,\s*\{[^}]*validateLegacy: \(\) => fileIO\.validateDataRoot\(\)[^}]*validateTopic: async \(t\) => \{ await validateTopicDataRoot\(t\); await topicResolver\.forTopic\(t\.id\); \}[^}]*processRepo: process\.env\.GITHUB_REPO/);
     expect(src).toContain('processDataRoot: getDataRoot()'); // t/2824
     expect(src).not.toMatch(/void fileIO\.validateDataRoot\(\)\.then/);
   });
