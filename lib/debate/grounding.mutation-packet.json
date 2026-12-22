@@ -1,0 +1,21 @@
+{
+  "id": "g2778-groundingcategoryin",
+  "file": "lib/debate/grounding.ts",
+  "function": "groundingCategoryIn",
+  "qname": "groundingCategoryIn",
+  "startLine": 61,
+  "endLine": 65,
+  "cc": 4,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/2778",
+  "issue": 1,
+  "fileBaseline": [
+    {
+      "function": "<anonymous@65>",
+      "startLine": 65,
+      "cc": 15
+    }
+  ],
+  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run --root .. lib/debate/grounding.test.ts lib/debate/groundingCategoryCamps.test.ts lib/debate/groundingTopicCamps.test.ts"
+}
