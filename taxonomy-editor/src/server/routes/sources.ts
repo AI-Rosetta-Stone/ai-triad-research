@@ -283,6 +283,7 @@ export function registerSourcesRoutes(r: Router, ctx: ServerCtx): void {
       if (data === null) { error(res, `Snapshot not found: ${sourceId}`, 404); return; }
       json(res, { content: data });
     } catch (err) {
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'server', level: 'warn', message: 'snapshot read failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
       if (refuseTransientSourceRead(res, err)) return; // t/2845 (Second Opinion)
       throw err;
     }
