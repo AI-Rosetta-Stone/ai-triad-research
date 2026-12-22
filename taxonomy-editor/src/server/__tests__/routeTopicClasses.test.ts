@@ -187,7 +187,7 @@ describe('signedInCallerMayRead: who may read a non-public topic (D-211 b, t/259
   });
   it('server.ts feeds the three gates through callerMayReadTopic (a source pin: a fake context would not see it)', () => {
     const src = fs.readFileSync(path.join(here, '..', 'server.ts'), 'utf8');
-    expect(src.match(/callerMayReadTopic\(/g)?.length).toBe(4); // the definition and the three gates
+    expect(src.match(/callerMayReadTopic\(/g)?.length).toBe(3); // the two HTTP gates and the WebSocket helper; the composition is built once from topicCallerGate.ts
     expect(src).toMatch(/hasPrincipal: \(principalName !== '' \|\| process\.env\.AUTH_DISABLED === '1'\) && callerMayReadTopic\(getRequestTopicId\(\), getRequestStableId\(req\)\)/);
     expect(src).toMatch(/\|\| !callerMayReadTopic\(getRequestTopicId\(\), getRequestStableId\(req\)\),/);
     expect(src).toContain('return getWebSocketUserId(req) !== null && callerMayReadTopic(topicId, getRequestStableId(req));');
