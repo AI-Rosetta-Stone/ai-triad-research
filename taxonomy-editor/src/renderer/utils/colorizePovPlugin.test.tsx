@@ -30,8 +30,8 @@ describe('remarkColorizePov (t/2757 S2)', () => {
     expect(spans.map(s => s.style.getPropertyValue('--camp-name'))).toEqual(['var(--color-utl)', 'var(--color-reg)']);
   });
 
-  it('the AI topic: three camps, any case, each with its token', () => {
-    const { container } = render(<TopicProvider topic={BUILTIN_AI_CONTEXT}><Probe text="accelerationist, Safetyist and SKEPTIC" /></TopicProvider>);
+  it('the AI topic: three camps, each with its token (a capital first letter)', () => {
+    const { container } = render(<TopicProvider topic={BUILTIN_AI_CONTEXT}><Probe text="Accelerationist, Safetyist and SKEPTIC" /></TopicProvider>);
     const spans = [...container.querySelectorAll('span.pov-name')] as HTMLElement[];
     expect(spans.map(s => s.style.getPropertyValue('--camp-name'))).toEqual(['var(--color-acc)', 'var(--color-saf)', 'var(--color-skp)']);
   });
@@ -41,4 +41,29 @@ describe('remarkColorizePov (t/2757 S2)', () => {
     expect(container.querySelectorAll('span.pov-name')).toHaveLength(1);
   });
 
+  // t/2757 S2d (Design): whole words only, a plural or possessive allowed, a capital letter required, for every topic.
+  const coloured = (text: string, label: string): string[] => {
+    const { container } = render(<Markdown remarkPlugins={[remarkGfm, [remarkColorizePov, { camps: [{ label, prefix: 'cr' }] }]]}>{text}</Markdown>);
+    return [...container.querySelectorAll('span.pov-name')].map(e => e.textContent ?? '');
+  };
+
+  it('a camp named by an ordinary word is not coloured inside a longer word', () => {
+    expect(coloured('Critics and Criticism and Critical thinking', 'Critic')).toEqual(['Critics']);
+    expect(coloured('Brokerage and the Broker', 'Broker')).toEqual(['Broker']);
+    expect(coloured('a Grower and Growers and the Grower\'s view and Growerish', 'Grower')).toEqual(['Grower', 'Growers', 'Grower\'s']);
+  });
+
+  it('a capital letter is required: the common noun in running text stays plain', () => {
+    expect(coloured('a critic said the Critic was wrong', 'Critic')).toEqual(['Critic']);
+  });
+
+  it('a label that starts with a digit, or in a caseless script, is still coloured (no capital to require)', () => {
+    expect(coloured('The 3D Printers and the 3D Printers view', '3D Printers')).toEqual(['3D Printers', '3D Printers']);
+    expect(coloured('הצרכנים מדברים על הצרכנים', 'הצרכנים')).toEqual(['הצרכנים', 'הצרכנים']);
+  });
+
+  it('the AI topic too: lower-case "skeptic" is plain, "Skeptic" and "Skeptics" are coloured, "Skeptical" is plain', () => {
+    const { container } = render(<TopicProvider topic={BUILTIN_AI_CONTEXT}><Probe text="A skeptic, a Skeptic, the Skeptics and Skeptical views" /></TopicProvider>);
+    expect([...container.querySelectorAll('span.pov-name')].map(e => e.textContent)).toEqual(['Skeptic', 'Skeptics']);
+  });
 });
