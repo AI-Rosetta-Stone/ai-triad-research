@@ -61,7 +61,8 @@ Describe 'the stage limits (the functions as shipped in <_>.ps1)' -ForEach $scri
     It 'the shipped limits are 120 s per git call and a 180 s pre-node budget, inside their ranges' {
         $text = Get-Content -Raw (Join-Path $script:Dir "$($script:Cur).ps1")
         $text | Should -Match '\$script:GitStageTimeoutSeconds = 120\r?\n'
-        $text | Should -Match '\$script:PreNodeBudgetSeconds = 180\r?\n'
+        $expectedPreNode = if ($script:Cur -eq 'pr-doctor') { 210 } else { 180 }   # t/2876: the doctor's temporary stopgap; the other five keep 180
+        $text | Should -Match ('\$script:PreNodeBudgetSeconds = ' + $expectedPreNode + '\r?\n')
         $text | Should -Match "Get-ValidSeconds 'git stage timeout' \`$script:GitStageTimeoutSeconds 5 300"
         $text | Should -Match "Get-ValidSeconds 'pre-node budget' \`$script:PreNodeBudgetSeconds 30 600"
     }
@@ -351,7 +352,7 @@ Describe 'the stage limits (the functions as shipped in <_>.ps1)' -ForEach $scri
 
     It 'the shipped ranges refuse one above the top and one below the bottom and accept both ends, and the shipped defaults are the literals 120 and 180 (Quality p/262#89)' {
         $text = Get-Content -Raw (Join-Path $script:Dir "$($script:Cur).ps1")
-        foreach ($c in @(@{ N = 'git stage timeout'; V = 'GitStageTimeoutSeconds'; Min = 5; Max = 300; Def = 120 }, @{ N = 'pre-node budget'; V = 'PreNodeBudgetSeconds'; Min = 30; Max = 600; Def = 180 })) {
+        foreach ($c in @(@{ N = 'git stage timeout'; V = 'GitStageTimeoutSeconds'; Min = 5; Max = 300; Def = 120 }, @{ N = 'pre-node budget'; V = 'PreNodeBudgetSeconds'; Min = 30; Max = 600; Def = $(if ($script:Cur -eq 'pr-doctor') { 210 } else { 180 }) })) {
             $m = [regex]::Match($text, "Get-ValidSeconds '$($c.N)' \`$script:$($c.V) (\d+) (\d+)")
             $m.Success | Should -BeTrue -Because $c.N
             [int]$m.Groups[1].Value | Should -Be $c.Min
@@ -496,6 +497,13 @@ Describe 'the doctor wrapper: node runs under a HARD cap, and the budgets fit th
         $script:Const.TaskLimitSeconds | Should -Be 1200
         $total = $script:Const.PreNodeBudgetSeconds + $script:Const.NodeHardLimitSeconds
         $total | Should -BeLessOrEqual ($script:Const.TaskLimitSeconds - 60) -Because "pre-node $($script:Const.PreNodeBudgetSeconds) s + node $($script:Const.NodeHardLimitSeconds) s + 60 s margin must be <= 1200 s"
+    }
+
+    It 't/2876 stopgap: the doctor''s pre-node budget is 210 s, the most the task limit allows; a full-length fetch still leaves the 60 s writer minimum; the revert-by marker is in the script' {
+        $script:Const.PreNodeBudgetSeconds | Should -Be 210
+        ($script:Const.PreNodeBudgetSeconds + $script:Const.NodeHardLimitSeconds + 60) | Should -BeLessOrEqual $script:Const.TaskLimitSeconds -Because 'budget + node cap + 60 s margin must fit the 1200 s limit'
+        ($script:Const.PreNodeBudgetSeconds - $script:Const.GitStageTimeoutSeconds) | Should -BeGreaterOrEqual 90 -Because 'after a fetch that uses the whole 120 s limit the writer needs 60 s, plus about 30 s for the guard and rev-parse stages'
+        $script:DocText | Should -Match 'TEMPORARY STOPGAP \(t/2876.*REVERT BY: 180 once t/2871'
     }
 
     It 'the node hard cap is above the sweep''s own run budget (the budget is the normal end, the cap the backstop), and a single git stage fits in the pre-node budget' {

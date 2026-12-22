@@ -57,9 +57,12 @@ function Log([string]$m) { Add-Content -Path $script:log -Value ("{0} {1}" -f (G
 # t/1753 (Lead p/233#894): the stages before the work are BOUNDED. A git call that stalls (12-09: runs that never reported, 5 to 10 min lost before node started, ended by the task's
 # 20 min limit without a trace) is killed WITH its child processes after min(GitStageTimeoutSeconds, what is left of PreNodeBudgetSeconds), and the run STOPS with an ERROR and the failure ping;
 # a timed-out fetch is NOT retried (retries stay for the quick 'cannot lock ref' and DNS failures). Every bounded call logs one 'stage' line with its elapsed seconds. The budgets are
-# checked against the task's 1200 s limit by tests/ScheduledWrapperStages.Tests.ps1 (pre-node 180 s + node hard cap 930 s + margin 60 s = 1170 s). Validated: a whole number in a range, else a throw, never a default.
+# checked against the task's 1200 s limit by tests/ScheduledWrapperStages.Tests.ps1 (pre-node + node hard cap 930 s + margin 60 s <= 1200 s; was 180 + 930 + 60 = 1170, now 210 + 930 + 60 = 1200). Validated: a whole number in a range, else a throw, never a default.
 $script:GitStageTimeoutSeconds = 120
-$script:PreNodeBudgetSeconds = 180
+# TEMPORARY STOPGAP (t/2876, TL ruling p/9#2323; REVERT BY: 180 once t/2871's underlying cause is fixed and verified; the revert is tracked in t/2876, not left to closing t/2871).
+# 12-22 10:40 EST: the fetch succeeded in 105.8 s and the checkout (a writing stage, 60 s minimum) was then NOT STARTED with 54 s of the old 180 s left, so no PR was checked. 210 s is the most the task
+# limit allows (1200 - 930 node cap - 60 margin). It keeps a 120 s fetch AND the 60 s writer minimum: 210 - 120 = 90 s, of which the guard and the two rev-parse stages use about 15 to 25 s. Not changed: the 120 s per-git limit, the 60 s writer minimum, the 60/day valve.
+$script:PreNodeBudgetSeconds = 210
 function Get-ValidSeconds([string]$Name, $Value, [int]$Min, [int]$Max) {
     $ok = ($Value -is [int] -or $Value -is [long]) -or ($Value -is [string] -and $Value -match '^[0-9]{1,6}$')
     $n = if ($ok) { [int64]$Value } else { -1 }
