@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
-import { nodePovFromId, nodeTypeFromId } from '@lib/debate/nodeIdUtils';
+import { nodePovFromIdIn, nodeTypeFromIdIn } from '@lib/debate/nodeIdUtils';
 import { POV_KEYS } from '@lib/debate/types';
 import { useTaxonomyStore, type SearchMode } from '../../hooks/useTaxonomyStore';
 import { allNodesById } from '../../hooks/useTaxonomyStore/superseded';
@@ -15,7 +15,8 @@ import './SearchPanel.css';
 import { useShallow } from 'zustand/react/shallow';
 import { campFile, campKeysOf, campFiles } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 import { useTopic } from '../../topic/TopicProvider';
-import { firstCampTab } from '../../navigation/campTabs';
+import { firstCampTab, isCampTab } from '../../navigation/campTabs';
+import { campColorRef } from '../../topic/campColors';
 import { SEARCH_BY_MEANING_UNAVAILABLE } from '../../hooks/useTaxonomyStore/slices/searchSlice';
 import type { TopicContext } from '@lib/topic/browser';
 
@@ -161,7 +162,8 @@ function dedupe(results: TaxResult[]): TaxResult[] {
 }
 
 // ─── Shared filter/store types ──────────────────────────
-type PovFilter = 'all' | 'accelerationist' | 'safetyist' | 'skeptic' | 'situations' | 'conflicts';
+/** 'all', 'situations', 'conflicts', or one of the topic's camp keys (t/2790: the camp keys are the topic's own, not the AI three). */
+type PovFilter = string;
 type BdiFilter = 'all' | 'Beliefs' | 'Desires' | 'Intentions';
 type StoreState = ReturnType<typeof useTaxonomyStore.getState>;
 /** Each camp's loaded file, in the topic's camp order (t/2674 PR1). */
@@ -187,9 +189,9 @@ function computeLineageValues(state: StoreState): string[] {
 // ─── Taxonomy include flags (which node kinds to search) ─
 function computeIncludeFlags(
   searchPov: boolean, povFilter: PovFilter, showAllTypes: boolean,
-  isPovTab: boolean, isSituationsTab: boolean, isConflictsTab: boolean,
+  isPovTab: boolean, isSituationsTab: boolean, isConflictsTab: boolean, campKeys: readonly string[],
 ): { includePovNodes: boolean; includeSituations: boolean; includeConflicts: boolean } {
-  const includePovNodes = searchPov ? ['accelerationist', 'safetyist', 'skeptic'].includes(povFilter) : (showAllTypes || isPovTab);
+  const includePovNodes = searchPov ? campKeys.includes(povFilter) : (showAllTypes || isPovTab);
   const includeSituations = searchPov ? povFilter === 'situations' : (showAllTypes || isSituationsTab);
   const includeConflicts = searchPov ? povFilter === 'conflicts' : (showAllTypes || isConflictsTab);
   return { includePovNodes, includeSituations, includeConflicts };
@@ -231,7 +233,7 @@ function computeTaxResults(args: {
   const all: TaxResult[] = [];
   const searchPov = povFilter !== 'all';
   const { includePovNodes, includeSituations, includeConflicts } = computeIncludeFlags(
-    searchPov, povFilter, showAllTypes, isPovTab, isSituationsTab, isConflictsTab,
+    searchPov, povFilter, showAllTypes, isPovTab, isSituationsTab, isConflictsTab, topic.campKeys,
   );
   if (includePovNodes) {
     all.push(...gatherPovResults(files, topic, regex, searchPov, povFilter, bdiFilter));
@@ -257,13 +259,13 @@ function matchesBdiFilter(id: string, bdiFilter: BdiFilter): boolean {
   return true;
 }
 
-function matchesSemanticFilters(r: { id: string }, args: {
-  povFilter: PovFilter; showAllTypes: boolean;
+export function matchesSemanticFilters(r: { id: string }, args: {
+  topic: TopicContext; povFilter: PovFilter; showAllTypes: boolean;
   isPovTab: boolean; isSituationsTab: boolean; isConflictsTab: boolean; bdiFilter: BdiFilter;
 }): boolean {
-  const { povFilter, showAllTypes, isPovTab, isSituationsTab, isConflictsTab, bdiFilter } = args;
+  const { topic, povFilter, showAllTypes, isPovTab, isSituationsTab, isConflictsTab, bdiFilter } = args;
   if (povFilter !== 'all') {
-    const rPov = nodePovFromId(r.id);
+    const rPov = nodePovFromIdIn(topic, r.id);
     if (povFilter === 'situations') return r.id.startsWith('sit-');
     if (povFilter === 'conflicts') return r.id.startsWith('conflict-');
     if (rPov !== povFilter) return false;
@@ -309,6 +311,7 @@ export function TaxonomyInputArea({
   findMode, setFindMode, isOnline,
   povFilter, setPovFilter, bdiFilter, setBdiFilter, mode,
 }: TaxonomyInputAreaProps) {
+  const topic = useTopic();
   return (
     <div className="search-panel-taxonomy">
       <div className="search-panel-input-row">
@@ -367,9 +370,7 @@ export function TaxonomyInputArea({
           onChange={(e) => setPovFilter(e.target.value as typeof povFilter)}
         >
           <option value="all">All perspectives</option>
-          <option value="accelerationist">Accelerationist</option>
-          <option value="safetyist">Safetyist</option>
-          <option value="skeptic">Skeptic</option>
+          {topic.camps.map((camp) => <option key={camp.key} value={camp.key}>{camp.label}</option>)}
           <option value="situations">Situations</option>
           <option value="conflicts">Conflicts</option>
         </select>
@@ -408,6 +409,7 @@ function RelatedInputArea({
   relatedThreshold, setRelatedThreshold, relatedTypeFilters, setRelatedTypeFilters,
   relatedQuery, setRelatedQuery, relatedFilteredIds, handleRelatedSelect,
 }: RelatedInputAreaProps) {
+  const topic = useTopic();
   return (
     <div className="search-panel-related">
       {relatedNodeId ? (
@@ -432,7 +434,7 @@ function RelatedInputArea({
               <span className="search-panel-threshold-value">{relatedThreshold}%</span>
             </div>
             <div className="search-panel-type-filters">
-              {([['accelerationist', 'Acc', 'Accelerationist'], ['safetyist', 'Saf', 'Safetyist'], ['skeptic', 'Skp', 'Skeptic'], ['situation', 'Situations', 'Situations'], ['conflict', 'Conflicts', 'Conflicts']] as const).map(([key, label, full]) => (
+              {[...topic.camps.map((camp) => [camp.key, camp.shortLabel, camp.label] as const), ['situation', 'Situations', 'Situations'] as const, ['conflict', 'Conflicts', 'Conflicts'] as const].map(([key, label, full]) => (
                 <label key={key} className="search-panel-type-filter" title={full}>
                   <input
                     type="checkbox"
@@ -773,7 +775,7 @@ export function SearchPanel({ onAnalyze, onSelectResult }: SearchPanelProps) {
   }, [relatedQuery, allNodeIds, getLabelForId]);
 
   // ─── Context filter: restrict results by active tab ────
-  const isPovTab = (['accelerationist', 'safetyist', 'skeptic'] as string[]).includes(activeTab);
+  const isPovTab = isCampTab(topic, activeTab);
   const isSituationsTab = activeTab === 'situations';
   const isConflictsTab = activeTab === 'conflicts';
   const showAllTypes = !isPovTab && !isSituationsTab && !isConflictsTab;
@@ -788,11 +790,11 @@ export function SearchPanel({ onAnalyze, onSelectResult }: SearchPanelProps) {
   const semResults: TaxResult[] = useMemo(() => {
     if (mode !== 'taxonomy' || !isSemantic) return [];
     return (semanticResults || []).filter(r => matchesSemanticFilters(r, {
-      povFilter, showAllTypes, isPovTab, isSituationsTab, isConflictsTab, bdiFilter,
+      topic, povFilter, showAllTypes, isPovTab, isSituationsTab, isConflictsTab, bdiFilter,
     })).map(r => {
       const label = getLabelForId(r.id);
       const tab: TabId = r.id.startsWith('conflict-') ? 'conflicts'
-        : (nodePovFromId(r.id) as TabId) || firstCampTab(topic); // t/2763: the topic's first camp
+        : (nodePovFromIdIn(topic, r.id) as TabId) || firstCampTab(topic); // t/2790: the camp the node id names under THIS topic, else its first camp
       return { id: r.id, label, tab, field: 'semantic', matchText: '', score: r.score };
     });
   }, [mode, isSemantic, semanticResults, getLabelForId, showAllTypes, isPovTab, isSituationsTab, isConflictsTab, povFilter, bdiFilter, topic]);
@@ -806,9 +808,9 @@ export function SearchPanel({ onAnalyze, onSelectResult }: SearchPanelProps) {
     return similarResults
       .filter(r => {
         if (r.score < threshold) return false;
-        const ntype = nodeTypeFromId(r.id);
+        const ntype = nodeTypeFromIdIn(topic, r.id);
         if (ntype === 'pov') {
-          const pov = nodePovFromId(r.id) ?? firstCampTab(topic);
+          const pov = nodePovFromIdIn(topic, r.id) ?? firstCampTab(topic);
           return relatedTypeFilters[pov] !== false;
         }
         return relatedTypeFilters[ntype ?? 'pov'] !== false;
@@ -817,7 +819,7 @@ export function SearchPanel({ onAnalyze, onSelectResult }: SearchPanelProps) {
         id: r.id,
         label: getLabelForId(r.id),
         score: r.score,
-        pov: nodePovFromId(r.id) ?? 'unknown',
+        pov: nodePovFromIdIn(topic, r.id) ?? 'unknown',
       }));
   }, [mode, similarResults, getLabelForId, relatedThreshold, relatedTypeFilters, topic]);
 
@@ -952,10 +954,9 @@ export function SearchPanel({ onAnalyze, onSelectResult }: SearchPanelProps) {
   };
 
   const povColor = (pov: string) => {
+    const camp = topic.campByKey(pov);
+    if (camp) return campColorRef(camp.prefix); // t/2790: the camp's own colour token, whichever topic this is
     switch (pov) {
-      case 'accelerationist': return 'var(--color-acc)';
-      case 'safetyist': return 'var(--color-saf)';
-      case 'skeptic': return 'var(--color-skp)';
       case 'situations': return 'var(--color-sit)';
       case 'conflicts': return 'var(--color-conflicts, var(--text-muted))';
       default: return 'var(--text-muted)';
