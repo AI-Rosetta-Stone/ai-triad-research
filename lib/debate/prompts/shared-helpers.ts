@@ -20,10 +20,10 @@ export function domainPhraseOf(domainPhrase?: string): string {
 function formatVoiceSpec(voice: VoiceSpec, forPlan = false): string {
   const lines = ['VOICE:'];
   lines.push(`- Disposition: ${voice.disposition}`);
-  if (!forPlan) lines.push(`- Style: ${voice.style}`);
+  lines.push(`- Style: ${voice.style}`);
   lines.push(`- Reasoning: ${voice.reasoning}`);
   lines.push(`- Evidence: ${voice.evidence}`);
-  if (!forPlan) lines.push(`- Signature move: ${voice.signature}`);
+  lines.push(`- Signature move: ${voice.signature}`);
   if (forPlan) return lines.join('\n');
   lines.push('');
   if (getPromptCompact()) {
@@ -51,8 +51,9 @@ function formatValueHierarchy(hierarchy: string[]): string {
 }
 
 /**
- * `forPlan` (t/2853): the PLAN stage outputs JSON, so how sentences are written cannot act there. It leaves out the Style and
- * Signature move bullets and the PROSE STYLE and VOICE HYGIENE blocks (CL 2, t/2853#11 section A); the disposition, reasoning,
+ * `forPlan` (t/2853): the PLAN stage outputs JSON, so how sentences are written cannot act there. It leaves out the PROSE STYLE
+ * and VOICE HYGIENE blocks (CL 2, t/2853#11 section A items 1 and 2; Main CL t/2853#12: only because the draft prompt still carries
+ * them). The Style and Signature move bullets stay until a plan-stage replay clears them (item 4); the disposition, reasoning,
  * evidence, value hierarchy, epistemic stance and anti-patterns stay because they shape which arguments are planned.
  */
 export function getCharacterBlock(pov: string, soul: PovInfo, forPlan = false): string {
