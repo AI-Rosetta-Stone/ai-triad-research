@@ -469,6 +469,8 @@ export interface DebateSession {
   /** Soul file provenance at session start, keyed by SpeakerId string. Set for every active seat (tagged and base).
    *  Used by the pilot (t/3963) to compare old and new umbrella runs. Absent in pre-t/4007 saved debates (t/4007). */
   soul_provenance?: Partial<Record<string, import('../soulDocSchema.js').SoulProvenance>>;
+  /** The id of the topic the debate was run under (`engine.topic.id`, t/2855). Absent in debates saved before it: those are AI-topic debates. Readers check it with checkSessionTopic. */
+  topic_id?: string;
   /** Moderator voices each camp's story before the openings (h3). Absent ⇒ false. */
   narrative_voicing_enabled?: boolean;
   /** Result of the h3 narrative voicing. Absent when disabled or when generation failed. */

@@ -571,6 +571,7 @@ export async function getRelevantTaxonomyContext(
   const debateGroundingOverrides = resolveGroundingOverrides(engine, synthetic, filteredCtx.povNodes);
 
   const formatCfg = {
+    camps: engine.topic,   // t/2772
     policyQuery: policyQueryText([engine.session.topic.final, engine.session.topic.title, engine.session.topic.description, engine.session.topic.background]),
     ...(situationStatements ? { situationStatements } : undefined),
     ...(debateGroundingOverrides ? { debateGroundingOverrides } : undefined),
