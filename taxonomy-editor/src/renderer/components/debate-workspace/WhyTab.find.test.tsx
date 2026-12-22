@@ -43,7 +43,7 @@ const why = (taxonomyLoaded = true): WhyState => ({
   status: 'ready', taxonomyLoaded, total: 4,
   camps: WHY_CAMPS.map(camp => ({ camp, nodes: groundingFor(transcript, lookup, { camps: BUILTIN_AI_CONTEXT, speakers: [camp.id] }).nodes })).filter(c => c.nodes.length > 0),
 });
-const view = buildSynthesisView({
+const view = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
   synthesis: {
     topic_resolution: { restated_question: 'Q?', where_it_landed: 'Landed.', what_would_resolve_it: 'Data.' },
     areas_of_agreement: [{ point: 'agree', povers: ['skeptic'] }], areas_of_disagreement: [], preferences: [],

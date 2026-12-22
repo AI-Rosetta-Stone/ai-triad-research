@@ -26,6 +26,7 @@ import { disputeEntryIds } from './disputeEntries';
 import { sourcesOfEntries } from './debateSources';
 import { resetSourceCardCache } from './SourceCardDetails';
 
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';   // t/2778: the synthesis view takes the topic's camps (condition 1)
 const CAMPS = ['accelerationist', 'safetyist', 'skeptic'];
 const TITLES = ['Alpha Study of Audits', 'Beta Report on Retention', 'Gamma Review of Logs', 'Delta Survey of Firms', 'Epsilon Index of Risk', 'Zeta Brief on Courts', 'Eta Memo on Regulators'];
 
@@ -67,7 +68,7 @@ const crux = (over: Record<string, unknown> = {}) => ({ question: 'Does it work?
 /** The panel for `cruxes`, with the dispute's two positions linked to e1 and e2 (the statements that state it). */
 function mount(cruxes: Record<string, unknown>[], debate: ReturnType<typeof debateOf>) {
   const s = synthesisOf(cruxes);
-  const built = buildSynthesisView({ synthesis: s, debaters: CAMPS });
+  const built = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, synthesis: s, debaters: CAMPS });
   const ids = ['e1', 'e2'];
   const view = { ...built, disputes: built.disputes.map(d => ({ ...d, positions: d.positions.map((p, i) => ({ ...p, sourceEntryId: ids[i] })) })) };
   useDebateStore.setState({ activeDebate: debate as never });

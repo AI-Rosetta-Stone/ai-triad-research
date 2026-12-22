@@ -66,15 +66,15 @@ export interface DebateExportOptions {
    *  Has no effect when includeTaxonomyRefs is false. */
   includeReasoning?: boolean;
   /** The debate topic's camps (t/2778, PA t/2778#33): the synthesis brief keeps the topic's debaters, with its labels. Each app edge passes
-   *  its own topic. Absent: the built-in AI camps, with a WARN for a debater that is not one of them. */
-  camps?: CampSlice;
+   *  its own topic. */
+  camps: CampSlice;
 }
 
-function resolveOptions(options?: DebateExportOptions): Required<Omit<DebateExportOptions, 'camps'>> & Pick<DebateExportOptions, 'camps'> {
+function resolveOptions(options: DebateExportOptions): Required<DebateExportOptions> {
   return {
-    includeTaxonomyRefs: options?.includeTaxonomyRefs ?? true,
-    includeReasoning: options?.includeReasoning ?? true,
-    camps: options?.camps,
+    includeTaxonomyRefs: options.includeTaxonomyRefs ?? true,
+    includeReasoning: options.includeReasoning ?? true,
+    camps: options.camps,
   };
 }
 
@@ -100,7 +100,7 @@ function formatTimestamp(iso: string): string {
 }
 
 /** One transcript entry's body in the text export. A fact check's verdict lives in metadata, not content (t/771). */
-function textEntryBody(entry: TranscriptEntry, session: ExportableDebateSession, camps: CampSlice | undefined): string[] {
+function textEntryBody(entry: TranscriptEntry, session: ExportableDebateSession, camps: CampSlice): string[] {
   if (entry.type === 'fact-check') return factCheckExportLines(entry, 'text');
   return synthesisEntryBrief(entry, session, 'text', camps) ?? [entry.content];
 }
@@ -109,7 +109,7 @@ function textEntryBody(entry: TranscriptEntry, session: ExportableDebateSession,
  * t/810: a synthesis entry with structured data exports as the brief, in the synthesis panel's sections and
  * order. An older entry with no structured data, or none the brief can show, keeps its stored content.
  */
-function synthesisEntryBrief(entry: TranscriptEntry, session: ExportableDebateSession, format: 'markdown' | 'text', camps: CampSlice | undefined): string[] | null {
+function synthesisEntryBrief(entry: TranscriptEntry, session: ExportableDebateSession, format: 'markdown' | 'text', camps: CampSlice): string[] | null {
   if (entry.type !== 'concluding') return null; // the engine's synthesis entry (formatters.ts, the panel)
   const raw = (entry.metadata as Record<string, unknown> | undefined)?.synthesis;
   if (!hasStructuredSynthesis(raw)) return null;
@@ -118,7 +118,7 @@ function synthesisEntryBrief(entry: TranscriptEntry, session: ExportableDebateSe
 }
 
 /** One transcript entry's body in the Markdown export. A fact check's verdict lives in metadata, not content (t/771). */
-function markdownEntryBody(entry: TranscriptEntry, session: ExportableDebateSession, camps: CampSlice | undefined): string[] {
+function markdownEntryBody(entry: TranscriptEntry, session: ExportableDebateSession, camps: CampSlice): string[] {
   if (entry.type === 'fact-check') return factCheckExportLines(entry, 'markdown');
   const brief = synthesisEntryBrief(entry, session, 'markdown', camps);
   if (brief) return brief;
@@ -152,7 +152,7 @@ function entryTypeLabel(type: string): string {
 // Plain Text
 // ═══════════════════════════════════════════════════════════════════════════════
 
-export function debateToText(input: ExportableDebateSession, options?: DebateExportOptions): string {
+export function debateToText(input: ExportableDebateSession, options: DebateExportOptions): string {
   const session = stripRestorePoint(input);
   const opts = resolveOptions(options);
   const lines: string[] = [];
@@ -239,12 +239,12 @@ export function debateToText(input: ExportableDebateSession, options?: DebateExp
 // Markdown
 // ═══════════════════════════════════════════════════════════════════════════════
 
-/** The topic the exporter holds: the camps' topic id when the caller passed its topic's camps (t/2855). */
-function readerTopicOf(options?: DebateExportOptions): string | undefined {
-  return options?.camps?.id;
+/** The topic the exporter holds: the camps' topic id (t/2855; the camps are required since t/2778 condition 1). */
+function readerTopicOf(options: DebateExportOptions): string {
+  return options.camps.id;
 }
 
-export function debateToMarkdown(input: ExportableDebateSession, options?: DebateExportOptions): string {
+export function debateToMarkdown(input: ExportableDebateSession, options: DebateExportOptions): string {
   const session = stripRestorePoint(input);
   assertExportTopic(session, readerTopicOf(options), 'debateToMarkdown');
   const opts = resolveOptions(options);
@@ -407,7 +407,7 @@ const PDF_STYLES = `
 `;
 
 /** Build a full HTML document from a debate session (for PDF rendering). */
-export function debateToHtml(session: ExportableDebateSession, options?: DebateExportOptions): string {
+export function debateToHtml(session: ExportableDebateSession, options: DebateExportOptions): string {
   const md = debateToMarkdown(session, options);
   const bodyHtml = markdownToHtml(md);
   return `<!DOCTYPE html>
@@ -447,7 +447,7 @@ export interface PackageOptions extends DebateExportOptions {
  */
 export async function debateToPackage(
   session: ExportableDebateSession & { diagnostics?: unknown },
-  options?: PackageOptions,
+  options: PackageOptions,
 ): Promise<Uint8Array> {
   // @ts-ignore — jszip types available at runtime via taxonomy-editor/node_modules
   const JSZip = (await import('jszip')).default;

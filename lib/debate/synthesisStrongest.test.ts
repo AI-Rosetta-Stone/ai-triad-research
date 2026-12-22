@@ -8,6 +8,7 @@ import { buildSynthesisView } from './synthesisView.js';
 import { synthesisBrief } from './synthesisBrief.js';
 import { debateToMarkdown, type ExportableDebateSession } from './debateExport.js';
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the synthesis view takes the topic's camps (condition 1)
 const CAMPS = ['accelerationist', 'safetyist', 'skeptic'];
 
 type N = { id: string; text: string; speaker: string; source_entry_id: string; computed_strength?: number; turn_number?: number };
@@ -17,7 +18,7 @@ const node = (id: string, speaker: string, strength: number | undefined, turn = 
 const edge = (source: string, target: string, type = 'supports'): E => ({ source, target, type });
 
 const view = (network: { nodes: N[]; edges: E[] } | null | undefined, debaters = CAMPS) =>
-  buildSynthesisView({ synthesis: {}, debaters, argumentNetwork: network });
+  buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, synthesis: {}, debaters, argumentNetwork: network });
 
 describe('buildSynthesisView strongestArguments (t/827)', () => {
   it('is [] with no argument network, and the section has no nav entry', () => {
@@ -117,7 +118,7 @@ describe('buildSynthesisView strongestArguments (t/827)', () => {
   });
 
   it('ignores malformed nodes and edges', () => {
-    const v = buildSynthesisView({
+    const v = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
       synthesis: {}, debaters: CAMPS,
       argumentNetwork: { nodes: [null, 'x', { id: 'n' }, node('k1', 'skeptic', 0.4), node('k2', 'skeptic', 0.3)], edges: [null, { source: 'k2' }, edge('k2', 'k1'), edge('k2', 'nope')] },
     });
@@ -136,7 +137,7 @@ describe('the export renders Strongest arguments after Disputes (t/827)', () => 
   };
 
   it('puts the section between Disputes and Cruxes, a camp with none says so, and no strength number is shown', () => {
-    const md = synthesisBrief(synth, { debaters: CAMPS, argumentNetwork: network }).join('\n');
+    const md = synthesisBrief(synth, { camps: BUILTIN_AI_CONTEXT, debaters: CAMPS, argumentNetwork: network }).join('\n');
     const at = (h: string) => md.indexOf(h);
     expect(at('### Disputes')).toBeGreaterThan(-1);
     expect(at('### Strongest arguments')).toBeGreaterThan(at('### Disputes'));
@@ -153,7 +154,7 @@ describe('the export renders Strongest arguments after Disputes (t/827)', () => 
       nodes: [node('a1', 'accelerationist', 0.9), node('a2', 'accelerationist', 0.5), node('s1', 'safetyist', 0.4), node('s2', 'safetyist', 0.3), node('k1', 'skeptic', 0.2)],
       edges: [edge('a1', 's1', 'attacks'), edge('a1', 's2', 'attacks'), edge('a2', 'k1', 'attacks'), edge('k1', 's1', 'supports')],
     };
-    const md = synthesisBrief(synth, { debaters: CAMPS, argumentNetwork: net }).join('\n');
+    const md = synthesisBrief(synth, { camps: BUILTIN_AI_CONTEXT, debaters: CAMPS, argumentNetwork: net }).join('\n');
     expect(md).toContain('1. claim a1 (Engages 2 other arguments)');
     expect(md).toContain('2. claim a2 (Engages 1 other argument)');
     expect(md).toContain('1. claim s1 (Supported by 1 · Challenged by 1)');
@@ -162,13 +163,13 @@ describe('the export renders Strongest arguments after Disputes (t/827)', () => 
 
   it('omits the section and its nav count when there is no network or nothing engaged', () => {
     for (const n of [undefined, null, { nodes: [node('k1', 'skeptic', 0.4)], edges: [] }]) {
-      const md = synthesisBrief(synth, { debaters: CAMPS, argumentNetwork: n }).join('\n');
+      const md = synthesisBrief(synth, { camps: BUILTIN_AI_CONTEXT, debaters: CAMPS, argumentNetwork: n }).join('\n');
       expect(md).not.toContain('Strongest arguments');
     }
   });
 
   it('renders as plain text too', () => {
-    const txt = synthesisBrief(synth, { debaters: CAMPS, argumentNetwork: network }, { format: 'text' }).join('\n');
+    const txt = synthesisBrief(synth, { camps: BUILTIN_AI_CONTEXT, debaters: CAMPS, argumentNetwork: network }, { format: 'text' }).join('\n');
     expect(txt).toContain('STRONGEST ARGUMENTS');
     expect(txt).not.toMatch(/\*\*/);
   });
@@ -182,9 +183,9 @@ describe('the app export passes the session argument_network through (t/827)', (
       argument_network: { nodes: [node('k1', 'skeptic', 0.4), node('k2', 'skeptic', 0.3)], edges: [edge('k2', 'k1', 'attacks')] },
       transcript: [{ id: '2', timestamp: '2026-01-01T00:01:00Z', speaker: 'system', type: 'concluding', content: 'STORED', taxonomy_refs: [], metadata: { synthesis: { areas_of_agreement: [{ point: 'P', povers: [] }] } } }],
     } as unknown as ExportableDebateSession;
-    const md = debateToMarkdown(session);
+    const md = debateToMarkdown(session, { camps: BUILTIN_AI_CONTEXT });
     expect(md).toContain('#### Strongest arguments');
     expect(md).toContain('1. claim k1 (Challenged by 1)');
-    expect(debateToMarkdown({ ...session, argument_network: undefined })).not.toContain('Strongest arguments');
+    expect(debateToMarkdown({ ...session, argument_network: undefined }, { camps: BUILTIN_AI_CONTEXT })).not.toContain('Strongest arguments');
   });
 });

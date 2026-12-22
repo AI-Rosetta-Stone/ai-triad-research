@@ -11,6 +11,7 @@ import { SynthesisTop, type SynthesisTopData } from './SynthesisTop';
 import { FactCheckTargetLink } from './FactCheckParts';
 
 import { topicWrapper } from '../../topic/testing';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';   // t/2778: the synthesis view takes the topic's camps (condition 1)
 // t/2778: the Why-tab hooks (whyGrounding) read useTopic(), so every render here runs inside a TopicProvider with the built-in AI context.
 const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
 
@@ -40,7 +41,7 @@ function inScroller(ui: ReactNode, place: Record<string, number>) {
 }
 
 const e = (id: string, type: string) => ({ id, type, speaker: 'x', content: '' }) as never;
-const view = buildSynthesisView({
+const view = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
   synthesis: { topic_resolution: { restated_question: 'Q', where_it_landed: 'L', what_would_resolve_it: 'R' }, argument_map: [], areas_of_agreement: [{ point: 'a', povers: ['skeptic'] }], areas_of_disagreement: [], preferences: [], cruxes: [], unresolved_questions: ['Who?'] },
   debaters: ['skeptic'],
 });

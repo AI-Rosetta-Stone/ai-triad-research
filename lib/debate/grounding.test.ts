@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, vi } from 'vitest';
-import { groundingFor, groundingCategory, type GroundingLookup } from './grounding.js';
+import { groundingFor, groundingCategoryIn, type GroundingLookup } from './grounding.js';
 
 import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the grounding category takes the topic's camps (condition 1)
 const lookup: GroundingLookup = {
@@ -108,9 +108,9 @@ describe('groundingFor', () => {
   });
 });
 
-describe('groundingCategory', () => {
+describe('groundingCategoryIn on the AI topic', () => {
   it.each([
     ['acc-beliefs-001', 'beliefs'], ['saf-desires-002', 'desires'], ['skp-intentions-310', 'intentions'],
     ['sit-003', 'situations'], ['cc-001', 'other'], ['acc-weird-001', 'other'], ['zzz-beliefs-001', 'other'], ['', 'other'],
-  ])('%s is %s', (id, want) => { expect(groundingCategory(id)).toBe(want); });
+  ])('%s is %s', (id, want) => { expect(groundingCategoryIn(BUILTIN_AI_CONTEXT, id)).toBe(want); });
 });

@@ -96,6 +96,7 @@ import type { WhyState } from './whyGrounding';
 import type { TranscriptEntry } from '@lib/debate/types';
 import { topicWrapper } from '../../topic/testing';
 import { expandAllSections } from './expandAllSections.test-util';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';   // t/2778: the synthesis view takes the topic's camps (condition 1)
 const TopicWrapper = topicWrapper();
 
 // ── The glossary ─────────────────────────────────────────────
@@ -144,7 +145,7 @@ const FC_BASE = { verdict: 'supported', explanation: 'Plain reasoning.', checked
 /** The Report's synthesis panel (t/1823 part 2): one dispute whose question is `point`, and one open question `question`. */
 const SYNTH_CAMPS = ['accelerationist', 'safetyist', 'skeptic'];
 function synthView(point = 'A plain dispute?', question = 'A plain open question?') {
-  return buildSynthesisView({
+  return buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
     synthesis: {
       topic_resolution: { restated_question: 'Q?', where_it_landed: 'Landed.', what_would_resolve_it: 'Data.' },
       argument_map: [{ claim_id: 'C1', claimant: 'safetyist' }],

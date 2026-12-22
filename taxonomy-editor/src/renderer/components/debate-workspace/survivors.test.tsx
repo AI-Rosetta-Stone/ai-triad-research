@@ -20,6 +20,7 @@ import { SynthesisPanelView } from './SynthesisPanel';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 
 import { topicWrapper } from '../../topic/testing';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';   // t/2778: the synthesis view takes the topic's camps (condition 1)
 // t/2778: the Why-tab hooks (whyGrounding) read useTopic(), so every render here runs inside a TopicProvider with the built-in AI context.
 const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
 
@@ -65,7 +66,7 @@ describe('Strongest arguments note, one of three camps has arguments', () => {
       { id: 'A2', text: 'Acc two', speaker: 'accelerationist', source_entry_id: 'e2', computed_strength: 0.8 },
     ];
     const edges = [{ source: 'A2', target: 'A1', type: 'supports' }];
-    const view = buildSynthesisView({
+    const view = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
       synthesis: { topic_resolution: { restated_question: 'Q?', where_it_landed: 'L' }, areas_of_agreement: [{ point: 'a' }], areas_of_disagreement: [], cruxes: [], unresolved_questions: [] },
       debaters: ['accelerationist', 'safetyist', 'skeptic'], argumentNetwork: { nodes, edges } as never,
     });
@@ -81,7 +82,7 @@ describe('Strongest arguments note, a debate with one camp', () => {
       { id: 'A1', text: 'Acc one', speaker: 'accelerationist', source_entry_id: 'e1', computed_strength: 0.9 },
       { id: 'A2', text: 'Acc two', speaker: 'accelerationist', source_entry_id: 'e2', computed_strength: 0.8 },
     ];
-    const view = buildSynthesisView({
+    const view = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
       synthesis: { topic_resolution: { restated_question: 'Q?', where_it_landed: 'L' }, areas_of_agreement: [{ point: 'a' }], areas_of_disagreement: [], cruxes: [], unresolved_questions: [] },
       debaters: ['accelerationist'], argumentNetwork: { nodes, edges: [{ source: 'A2', target: 'A1', type: 'supports' }] } as never,
     });

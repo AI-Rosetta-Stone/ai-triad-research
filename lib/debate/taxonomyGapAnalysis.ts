@@ -13,6 +13,7 @@ import type {
 } from './types.js';
 import type { CampSlice } from './campSlice.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: only its id, so the legacy speaker aliases apply to the built-in AI topic alone (PA t/2778#9 Q4, #88)
 
 // ── Helper types for inputs ──────────────────────────────────────────
 
@@ -286,11 +287,12 @@ function deriveBdiFromAnNode(node: ArgumentNetworkNode): string {
 // ── Unmapped Arguments computation ───────────────────────────────────
 
 /**
- * The camp a speaker argues for (t/2778): the speaker when it is one of the topic's camps, or the camp a legacy alias names when
- * that camp is one of them; else ''.
+ * The camp a speaker argues for (t/2778): the speaker when it is one of the topic's camps; on the built-in AI topic only (chosen by id,
+ * never by key match: PA t/2778#9 Q4, #88), the camp a legacy alias names; else ''.
  */
 function speakerCampOf(speaker: string, camps: CampSlice): string {
   if (camps.campKeys.includes(speaker)) return speaker;
+  if (camps.id !== BUILTIN_AI_CONTEXT.id) return '';
   const alias = SPEAKER_TO_POV[speaker] ?? '';
   return camps.campKeys.includes(alias) ? alias : '';
 }
@@ -342,7 +344,7 @@ function classifyGapType(
   camps: CampSlice,
 ): 'cross_cutting' | 'novel_argument' | 'refinement_needed' {
   // Check if the node text or ID references another POV's namespace
-  // POV namespace prefixes: acc-, saf-, skp-
+  // POV namespace prefixes: the other camps' (acc-, saf-, skp- on the built-in AI topic)
   const otherPovPrefixes = camps.camps.filter(c => c.key !== speakerPov).map(c => c.nodePrefix.toLowerCase());
 
   // Check if any part of the node text mentions concepts from other POV namespaces

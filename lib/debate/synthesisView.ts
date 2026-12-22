@@ -7,7 +7,6 @@
 // old debates have no ids) plus the debate's participants. List order is the engine's (t/769,
 // t/775); nothing here re-ranks on camp.
 
-import { POVER_INFO } from './types.js';
 import { sanitizeSynthesisReaderText } from './synthesisReaderText.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 import type { CampSlice } from './campSlice.js';
@@ -204,23 +203,17 @@ const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
-export function campRef(id: string): CampRef {
-  const info = (POVER_INFO as Record<string, { label?: string } | undefined>)[id];
-  return { id, label: info?.label ?? id };
-}
-
 /** A camp id to its reference, with the label shown for it. */
 type CampLabeler = (id: string) => CampRef;
 
 /**
- * The camp labels for one view (t/2778, PA p/493#54 condition 2): with the topic's camps, a camp's label is the topic's
- * `label`; an id that is not one of them, and every id when no camps are passed, keeps campRef's label.
+ * The camp labels for one view (t/2778, PA p/493#54 condition 2, #38 item 1): a camp's label is the topic's `label`; an id that is
+ * not one of the topic's camps is shown as its own label.
  */
-function campRefIn(camps: CampSlice | undefined): CampLabeler {
-  if (!camps) return campRef;
+function campRefIn(camps: CampSlice): CampLabeler {
   return (id) => {
     const camp = camps.camps.find(c => c.key === id);
-    return camp ? { id, label: camp.label } : campRef(id);
+    return camp ? { id, label: camp.label } : { id, label: id };
   };
 }
 
@@ -320,8 +313,8 @@ export interface BuildSynthesisInput {
    *  statement link (t/847). Absent: no side gets a link. */
   transcriptIds?: readonly string[];
   /** The debate topic's camps (t/2778): the debaters list keeps only these, and Strongest arguments lists them in the topic's
-   *  declared order. Absent: the built-in AI camps, and a debater that is not one of them is left out with a WARN. */
-  camps?: CampSlice;
+   *  declared order. */
+  camps: CampSlice;
 }
 
 interface Pref { conflict: string; prevails: string | null; criterion: string | null; rationale: string | null; change: string | null; disagreementId: string | null; derivedFrom: 'argument_map' | null }
@@ -579,7 +572,6 @@ function buildNav(c: { agreements: number; agreementsUnreadable: boolean; disput
 
 // ── Strongest arguments (spec §13.3, t/827) ────────────────────────────────
 
-const CAMP_ORDER = ['accelerationist', 'safetyist', 'skeptic'] as const;
 const STRONGEST_PER_CAMP = 3;
 
 interface AnNode { id: string; text: string; speaker: string; sourceEntryId: string; strength: number; turn: number; supports: number; attacks: number; outgoing: number; edges: number }
@@ -662,24 +654,17 @@ function readerSafe(synthesis: Rec): Rec {
 }
 
 /**
- * The camps taking part, in the input order (t/2778): with the topic's camps, the debaters that are among them; without, the
- * built-in AI camps as before, and a WARN naming any debater left out because it is not one of them. 'user' is never a camp.
+ * The camps taking part, in the input order (t/2778): the debaters that are among the topic's camps, with a WARN naming the topic
+ * and any debater left out because it is not one of them. 'user' is never a camp.
  */
 function debatersOf(input: BuildSynthesisInput, ref: CampLabeler): CampRef[] {
   const others = input.debaters.filter(d => d !== 'user');
   const camps = input.camps;
-  if (camps) {
-    const notCamps = others.filter(d => !camps.campKeys.includes(d));
-    if (notCamps.length > 0) {
-      getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', message: `Synthesis view (buildSynthesisView): ${notCamps.length} debater(s) are not camps of topic "${camps.id}" and are left out; the debate may have been read under the wrong topic`, data: { dropped: notCamps, topic: camps.id } });
-    }
-    return others.filter(d => camps.campKeys.includes(d)).map(ref);
+  const notCamps = others.filter(d => !camps.campKeys.includes(d));
+  if (notCamps.length > 0) {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', message: `Synthesis view (buildSynthesisView): ${notCamps.length} debater(s) are not camps of topic "${camps.id}" and are left out; the debate may have been read under the wrong topic`, data: { dropped: notCamps, topic: camps.id } });
   }
-  const dropped = others.filter(d => !(d in POVER_INFO));
-  if (dropped.length > 0) {
-    getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', message: `Synthesis view (buildSynthesisView): no topic camps were passed, so ${dropped.length} debater(s) that are not built-in AI camps are left out (WARN: fallback to the built-in AI camps)`, data: { dropped } });
-  }
-  return others.filter(d => d in POVER_INFO).map(campRef);
+  return others.filter(d => camps.campKeys.includes(d)).map(ref);
 }
 
 export function buildSynthesisView(input: BuildSynthesisInput): SynthesisView {
@@ -694,7 +679,7 @@ export function buildSynthesisView(input: BuildSynthesisInput): SynthesisView {
   const agreementItems = agreementPoints.map(p => p.text);
   const agreementsUnreadable = agreementItems.length === 0 && arr(s.unreadable_lists).includes('areas_of_agreement');
   const cruxes = buildCruxes(s, disputes);
-  const strongestArguments = buildStrongestArguments(input.argumentNetwork, debaters, input.camps?.campKeys ?? CAMP_ORDER, ref);
+  const strongestArguments = buildStrongestArguments(input.argumentNetwork, debaters, input.camps.campKeys, ref);
   const questionDisputeIds = arr(s.unresolved_question_disagreement_ids);
   const openQuestions: OpenQuestionView[] = arr(s.unresolved_questions)
     .map((q, i) => ({ text: textOf(q), disputeN: disputeNOf(questionDisputeIds[i], disputes) }))

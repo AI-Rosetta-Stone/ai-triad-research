@@ -10,6 +10,7 @@ import { synthEvaluatePrompt, READER_TEXT_RULES } from './prompts/synthesis.js';
 import { buildSynthesisView } from './synthesisView.js';
 import { setGlobalRecorder, clearGlobalRecorder } from '../flight-recorder/index.js';
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the synthesis view takes the topic's camps (condition 1)
 const LEAKED = [
   'Should the legal trigger be the compute used in training or what the model can do? The disagreement list was empty, so this entry comes from an attack in the argument map: C9 attacks C3.',
   "Can a 'halt duty' (a duty to stop serving a dangerous model) placed on cloud hosts, importers, and sellers reach foreign labs? C11 narrows C10. The disagreement list was empty, so this entry comes from the argument map.",
@@ -283,7 +284,7 @@ describe('the synthesis view cleans stored text at read time (t/1922)', () => {
     areas_of_disagreement: [],
     preferences: [{ conflict: LEAKED[0], rationale: 'C9 is stronger than C3.', what_would_change_this: 'A dated harm.' }],
   });
-  const view = (synthesis: unknown) => buildSynthesisView({ synthesis, debaters: ['safetyist', 'skeptic'] });
+  const view = (synthesis: unknown) => buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, synthesis, debaters: ['safetyist', 'skeptic'] });
   const text = (v: ReturnType<typeof buildSynthesisView>) => JSON.stringify(v.disputes.map(({ n: _n, ...d }) => d)); // the card's own D1 label is not stored text
 
   it('a stored synthesis with claim ids and meta-text reads clean in the view, and the stored object is not changed', () => {
@@ -325,7 +326,7 @@ describe('read-time cleaner survivors (Quality pins 1, 2, 4 and the unknown clai
     // exactly ONE leaking field: the rationale
     preferences: [{ conflict: 'Should the trigger be compute or capability?', rationale: 'C9 is stronger than C3.', what_would_change_this: 'A dated harm.' }],
   });
-  const disputesText = (s: unknown) => JSON.stringify(buildSynthesisView({ synthesis: s, debaters: ['safetyist', 'skeptic'] }).disputes);
+  const disputesText = (s: unknown) => JSON.stringify(buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, synthesis: s, debaters: ['safetyist', 'skeptic'] }).disputes);
 
   it('pin 1: a stored synthesis with exactly one leaking field is cleaned', () => {
     const t = disputesText(one());
@@ -349,7 +350,7 @@ describe('read-time cleaner survivors (Quality pins 1, 2, 4 and the unknown clai
       };
       const expected = sanitizeSynthesisReaderText(structuredClone(s) as never);
       expect(expected).toBe(3);
-      buildSynthesisView({ synthesis: s, debaters: ['safetyist', 'skeptic'] });
+      buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, synthesis: s, debaters: ['safetyist', 'skeptic'] });
       const warns = record.mock.calls.map(c => c[0]).filter(e => e.level === 'warn');
       expect(warns).toHaveLength(1);
       expect(warns[0].data).toEqual({ fields: expected });

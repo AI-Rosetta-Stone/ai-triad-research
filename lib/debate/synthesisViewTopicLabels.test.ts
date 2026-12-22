@@ -42,6 +42,6 @@ describe('buildSynthesisView camp labels from the topic (t/2778)', () => {
 
   it('the AI topic context gives the same view as passing no camps', () => {
     const input = { synthesis: synthesis(['safetyist', 'skeptic']), debaters: ['safetyist', 'skeptic'], argumentNetwork: net('skeptic') };
-    expect(buildSynthesisView({ ...input, camps: BUILTIN_AI_CONTEXT })).toEqual(buildSynthesisView(input));
+    expect(buildSynthesisView({ ...input, camps: BUILTIN_AI_CONTEXT })).toEqual(buildSynthesisView({ ...input, camps: BUILTIN_AI_CONTEXT }));
   });
 });

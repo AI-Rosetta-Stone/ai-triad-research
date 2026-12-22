@@ -13,6 +13,7 @@ import { POVER_INFO } from './types.js';
 import { orderSynthesisLists } from './synthesisOrder.js';
 import type { SpeakerId } from './types.js';
 import { formatDebateMarkdown } from './formatters.js';
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: this tool repairs AI-topic debates; formatDebateMarkdown refuses another topic's session (t/2855)
 import { DebateSessionSchema } from './schemas.js';
 
 function log(msg: string): void {
@@ -199,7 +200,7 @@ if (fixed === 0) {
   fs.writeFileSync(debatePath, JSON.stringify(session, null, 2), 'utf8');
 
   const mdPath = debatePath.replace(/\.json$/, '.md');
-  fs.writeFileSync(mdPath, formatDebateMarkdown(session), 'utf8');
+  fs.writeFileSync(mdPath, formatDebateMarkdown(session, BUILTIN_AI_CONTEXT), 'utf8');
 
   log(`Repaired ${fixed} entries → ${debatePath} + ${mdPath}`);
 }

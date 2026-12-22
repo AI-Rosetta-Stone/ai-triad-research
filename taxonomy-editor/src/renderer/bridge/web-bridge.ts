@@ -17,6 +17,7 @@ import { exportInquiryToFileWeb } from './inquiryExportWeb';
 import { instrumentBridge } from './instrumentBridge'; import { makeCancellationError } from './cancellation';
 import { parseRetryAfterS, rethrowIfRateLimited } from './retryAfter';
 import { ActionableError } from '@lib/debate/errors';
+import { briefExportOptions } from './webExportCamps'; // t/2778: the web export's camps check
 import { desktopOnlyError } from './desktopOnly';
 import { withTopicRefusal } from './topicRouteRefusal';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
@@ -1078,18 +1079,18 @@ const rawApi: AppAPI = {
 
     switch (format) {
       case 'markdown':
-        content = debateToMarkdown(debate, exportOptions);
+        content = debateToMarkdown(debate, briefExportOptions(format, exportOptions));
         mimeType = 'text/markdown';
         ext = 'md';
         break;
       case 'text':
-        content = debateToText(debate, exportOptions);
+        content = debateToText(debate, briefExportOptions(format, exportOptions));
         mimeType = 'text/plain';
         ext = 'txt';
         break;
       case 'pdf': {
         // Open styled HTML in a new tab and trigger browser print dialog
-        const html = debateToHtml(debate, exportOptions);
+        const html = debateToHtml(debate, briefExportOptions(format, exportOptions));
         const printWindow = window.open('', '_blank');
         if (printWindow) {
           printWindow.document.write(html);
@@ -1100,7 +1101,7 @@ const rawApi: AppAPI = {
       }
       case 'package': {
         // ZIP package — no PDF generator in browser, so HTML fallback is included
-        const zipBytes = await debateToPackage(debate, exportOptions);
+        const zipBytes = await debateToPackage(debate, briefExportOptions(format, exportOptions));
         const filename = debateExportFilename(debate.title, 'zip');
         const blob = new Blob([zipBytes.buffer as ArrayBuffer], { type: 'application/zip' });
         const a = document.createElement('a');

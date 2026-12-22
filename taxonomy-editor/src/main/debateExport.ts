@@ -17,7 +17,7 @@ import {
 export { debateToText, debateToMarkdown, debateToPackage, debateExportFilename } from '../../../lib/debate/debateExport.js';
 export type { DebateExportOptions, ExportableDebateSession, DebateExportFormat } from '../../../lib/debate/debateExport.js';
 
-export async function debateToPdf(session: ExportableDebateSession, options?: DebateExportOptions): Promise<Buffer> {
+export async function debateToPdf(session: ExportableDebateSession, options: DebateExportOptions): Promise<Buffer> {
   const fullHtml = debateToHtml(session, options);
 
   const pdfWindow = new BrowserWindow({

@@ -19,6 +19,7 @@ vi.mock('../../utils/scrollWithin', async (orig) => {
 import { scrollWithin } from '../../utils/scrollWithin';
 
 import { topicWrapper } from '../../topic/testing';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';   // t/2778: the synthesis view takes the topic's camps (condition 1)
 // t/2778: useSynthesisTop reads useTopic(), so every render here runs inside a TopicProvider with the built-in AI context.
 const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
 const renderHook = ((cb: Parameters<typeof rtlRenderHook>[0], options?: Parameters<typeof rtlRenderHook>[1]) => rtlRenderHook(cb, { ...options, wrapper: topicWrapper() })) as typeof rtlRenderHook;
@@ -42,7 +43,7 @@ function synthesis(over: Record<string, unknown> = {}) {
   };
 }
 
-const viewOf = (s: unknown = synthesis()) => buildSynthesisView({ synthesis: s, debaters: CAMPS });
+const viewOf = (s: unknown = synthesis()) => buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, synthesis: s, debaters: CAMPS });
 const mount = (s: unknown = synthesis(), props: Partial<React.ComponentProps<typeof SynthesisPanelView>> = {}) => {
   const r = render(<SynthesisPanelView debateId="d1" view={viewOf(s)} {...props} />);
   expandAllSections();

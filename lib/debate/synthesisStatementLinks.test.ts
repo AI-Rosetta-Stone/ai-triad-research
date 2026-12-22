@@ -14,6 +14,7 @@ import { buildSynthesisView } from './synthesisView.js';
 import { synthesisBrief, synthesisBriefLines } from './synthesisBrief.js';
 import type { TranscriptEntry } from './types.js';
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the synthesis view takes the topic's camps (condition 1)
 const entry = (id: string, speaker: string, content: string, type = 'statement'): TranscriptEntry =>
   ({ id, speaker, content, type, timestamp: '2026-11-30T00:00:00Z', taxonomy_refs: [] }) as unknown as TranscriptEntry;
 
@@ -64,7 +65,7 @@ describe('linkPositionsToStatements', () => {
     const warn = vi.fn();
     expect(linkPositionsToStatements(ds, REFS, warn)).toEqual({ total: 0, kept: 0, dropped: 0 });
     expect(warn).not.toHaveBeenCalled();
-    const view = buildSynthesisView({ synthesis: { areas_of_disagreement: ds }, debaters: ['safetyist'], transcriptIds: REFS.map(r => r.id) });
+    const view = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, synthesis: { areas_of_disagreement: ds }, debaters: ['safetyist'], transcriptIds: REFS.map(r => r.id) });
     expect(view.disputes[0].positions[0].sourceEntryId).toBeUndefined();
   });
 
@@ -137,7 +138,7 @@ describe('builder and brief', () => {
   const debaters = ['accelerationist', 'safetyist', 'skeptic'];
 
   it('sets sourceEntryId and statementLabel only for an entry in the loaded debate', () => {
-    const view = buildSynthesisView({ synthesis, debaters, transcriptIds: TRANSCRIPT.map(e => e.id) });
+    const view = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, synthesis, debaters, transcriptIds: TRANSCRIPT.map(e => e.id) });
     const [acc, saf, skp] = view.disputes[0].positions;
     expect(acc).toMatchObject({ sourceEntryId: 'u-acc2', statementLabel: 'S5' });
     expect(saf.sourceEntryId).toBeUndefined();
@@ -146,13 +147,13 @@ describe('builder and brief', () => {
   });
 
   it('gives no link without transcriptIds', () => {
-    const view = buildSynthesisView({ synthesis, debaters });
+    const view = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, synthesis, debaters });
     expect(view.disputes[0].positions.every(p => p.sourceEntryId === undefined)).toBe(true);
   });
 
   it('the brief prints (statement S5) on the linked stance only', () => {
-    const md = synthesisBriefLines(buildSynthesisView({ synthesis, debaters, transcriptIds: TRANSCRIPT.map(e => e.id) })).join('\n');
-    expect(synthesisBrief(synthesis, { debaters, transcriptIds: TRANSCRIPT.map(e => e.id) }).join('\n')).toBe(md);
+    const md = synthesisBriefLines(buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, synthesis, debaters, transcriptIds: TRANSCRIPT.map(e => e.id) })).join('\n');
+    expect(synthesisBrief(synthesis, { camps: BUILTIN_AI_CONTEXT, debaters, transcriptIds: TRANSCRIPT.map(e => e.id) }).join('\n')).toBe(md);
     expect(md).toContain('No pause. (statement S5)');
     expect(md).not.toMatch(/Pause\. \(statement/);
     expect(md).not.toMatch(/Unclear\. \(statement/);

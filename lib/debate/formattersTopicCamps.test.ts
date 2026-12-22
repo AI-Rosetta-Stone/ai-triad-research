@@ -12,6 +12,7 @@ import { formatDebateMarkdown } from './formatters.js';
 import type { DebateSession } from './types.js';
 import { createTopicContext, parseTopicManifest } from '../topic/browser.js';
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the formatter takes the topic's camps (condition 1)
 const packDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'topic', '__fixtures__', 'two-pack', 'pack-b');
 const orchard = createTopicContext(parseTopicManifest(JSON.parse(readFileSync(path.join(packDir, 'topic.json'), 'utf8')), 'pack-b'), { packRoot: 'pack-b' });
 
@@ -27,7 +28,7 @@ describe('formatDebateMarkdown with the topic camps (t/2778)', () => {
   });
 
   it('with no camps, a pack debater is left out and the AI debaters stay', () => {
-    const md = formatDebateMarkdown(session(['grower', 'skeptic']));
+    const md = formatDebateMarkdown(session(['grower', 'skeptic']), BUILTIN_AI_CONTEXT);
     expect(md).toContain('**Debaters:** Skeptic');
     expect(md).not.toContain('Grower');
   });

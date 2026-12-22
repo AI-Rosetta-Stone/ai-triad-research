@@ -10,7 +10,6 @@
  */
 import type { TranscriptEntry } from './types/session.js';
 import type { CampSlice } from './campSlice.js';
-import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // only for the deprecated one-argument groundingCategory wrapper
 
 export type GroundingTier = 'well_tested' | 'contested' | 'cited' | 'untested';
 export type GroundingCategory = 'beliefs' | 'desires' | 'intentions' | 'situations' | 'other';
@@ -53,13 +52,8 @@ type GroundingEntry = Pick<TranscriptEntry, 'id' | 'speaker'> & { taxonomy_refs?
 
 const BDI_CATEGORIES = ['beliefs', 'desires', 'intentions'] as const;
 
-/** The category from a `{pov}-{category}-{NNN}` id; `sit-*` is situations; anything else (cc-*, odd ids) is other. */
-/** @deprecated [topic-wrapper] Reads the built-in AI context; use groundingCategoryIn(camps, nodeId). */
-export function groundingCategory(nodeId: string): GroundingCategory {
-  return groundingCategoryIn(BUILTIN_AI_CONTEXT, nodeId);
-}
-
-/** groundingCategory for a topic (t/2778): a node of one of `camps`' prefixes gets its BDI category. */
+/** The category from a `{pov}-{category}-{NNN}` id; `sit-*` is situations; anything else (cc-*, odd ids) is other.
+ *  t/2778: `{pov}` is one of the topic's camp prefixes (`camps`). */
 export function groundingCategoryIn(camps: CampSlice, nodeId: string): GroundingCategory {
   if (nodeId.startsWith('sit-')) return 'situations';
   const part = nodeId.split('-')[1];

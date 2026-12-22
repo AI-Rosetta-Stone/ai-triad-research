@@ -9,6 +9,7 @@ import { formatDebateMarkdown } from './formatters.js';
 import { setGlobalRecorder, clearGlobalRecorder, type FlightRecorder } from '../flight-recorder/index.js';
 import type { DebateSession } from './types.js';
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the export takes the topic's camps (condition 1)
 const MOD = '--color-moderator';
 const SEC = '--text-secondary';
 
@@ -85,7 +86,7 @@ describe('the exports (t/2461)', () => {
   const session = { id: 'd', title: 'T', created_at: '2026-01-01T00:00:00Z', updated_at: 't', phase: 'closed', topic: { original: 'Q?', final: 'Q?' }, active_povers: ['accelerationist', 'safetyist', 'skeptic'], user_is_pover: false, transcript } as unknown as ExportableDebateSession;
 
   it('the text export headings name the role and the kind; a camp keeps its name; no System', () => {
-    const out = debateToText(session);
+    const out = debateToText(session, { camps: BUILTIN_AI_CONTEXT });
     expect(out).toContain('[Moderator]');
     expect(out).toContain('[Moderator — Reflection]');
     expect(out).toContain('[Rapporteur — Final positions]');
@@ -94,8 +95,8 @@ describe('the exports (t/2461)', () => {
     expect(out).not.toContain('System');
   });
   it('the Markdown exports keep a camp\'s name and print no "System"', () => {
-    expect(debateToMarkdown(session)).not.toMatch(/\bSystem\b/);
-    const md = formatDebateMarkdown({ ...session, transcript: [entry('9', 'system', 'statement', 'Framing the debate.'), entry('8', 'system', 'opening', 'Opening the debate.')] } as unknown as DebateSession);
+    expect(debateToMarkdown(session, { camps: BUILTIN_AI_CONTEXT })).not.toMatch(/\bSystem\b/);
+    const md = formatDebateMarkdown({ ...session, transcript: [entry('9', 'system', 'statement', 'Framing the debate.'), entry('8', 'system', 'opening', 'Opening the debate.')] } as unknown as DebateSession, BUILTIN_AI_CONTEXT);
     expect(md).toContain('### Moderator');
     expect(md).not.toMatch(/\bSystem\b/);
   });

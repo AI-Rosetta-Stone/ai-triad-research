@@ -33,7 +33,7 @@ const synthesis = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 const mount = (props: Partial<React.ComponentProps<typeof SynthesisPanelView>> = {}, s = synthesis()) => {
-  const r = render(<SynthesisPanelView debateId="d1" view={buildSynthesisView({ synthesis: s, debaters: CAMPS })} {...props} />);
+  const r = render(<SynthesisPanelView debateId="d1" view={buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, synthesis: s, debaters: CAMPS })} {...props} />);
   expandAllSections();
   return r;
 };
@@ -160,11 +160,11 @@ describe('the stronger reason is always visible (section 2)', () => {
 
 describe('find in the debate (section 2: plain text, nothing to open)', () => {
   const findFor = (query: string): PanelFind => {
-    const view = buildSynthesisView({ synthesis: synthesis(), debaters: CAMPS });
+    const view = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, synthesis: synthesis(), debaters: CAMPS });
     return { query, current: 0, offsets: synthesisFindOffsets(view, query).offsets };
   };
   it('counts the line as it reads on the card (Stronger: ...), not the Why: prefix', () => {
-    const view = buildSynthesisView({ synthesis: synthesis(), debaters: CAMPS });
+    const view = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, synthesis: synthesis(), debaters: CAMPS });
     expect(synthesisFindOffsets(view, 'logical gaps').total).toBe(1);
     expect(synthesisFindOffsets(view, 'Stronger: its argument').total).toBe(2); // the Won row and the camp-without-a-position row both carry a reason
     expect(synthesisFindOffsets(view, 'Why: the').total).toBe(0);
@@ -180,6 +180,7 @@ describe('find in the debate (section 2: plain text, nothing to open)', () => {
 // t/2597 (docs/ux/debate-report-calmer.md §5): tier 3 (the disclosure whose label follows the pill, with the chips beside it) and the default-open rule.
 import { tier3Label } from './SynthesisPanel';
 import { topicWrapper } from '../../topic/testing';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';   // t/2778: the synthesis view takes the topic's camps (condition 1)
 // t/2778: the Why-tab hooks (whyGrounding) read useTopic(), so every render here runs inside a TopicProvider with the built-in AI context.
 const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
 
@@ -222,7 +223,7 @@ describe('tier 3: the rationale disclosure (t/2597)', () => {
     expect(chips[0].closest('.syn-dispute-body')).not.toBeNull();
   });
   it('a find opens the rationale so a counted match is on screen', () => {
-    const view = buildSynthesisView({ synthesis: synthesis({ areas_of_disagreement: [{ point: 'Q1?', type: 'EMPIRICAL', positions: [{ pover: 'skeptic', stance: 'S.' }] }], preferences: [{ conflict: 'Q1?', prevails: 'C2', criterion: 'empirical_evidence', rationale: 'xyzzy reasoning' }] }), debaters: CAMPS });
+    const view = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, synthesis: synthesis({ areas_of_disagreement: [{ point: 'Q1?', type: 'EMPIRICAL', positions: [{ pover: 'skeptic', stance: 'S.' }] }], preferences: [{ conflict: 'Q1?', prevails: 'C2', criterion: 'empirical_evidence', rationale: 'xyzzy reasoning' }] }), debaters: CAMPS });
     render(<SynthesisPanelView debateId="d1" view={view} find={{ query: 'xyzzy', current: 0, offsets: synthesisFindOffsets(view, 'xyzzy').offsets }} />);
     expect(screen.getByText('xyzzy reasoning').closest('[hidden]')).toBeNull();
   });

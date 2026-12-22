@@ -18,6 +18,7 @@ vi.mock('../../utils/scrollWithin', async (orig) => {
 import { scrollWithin } from '../../utils/scrollWithin';
 
 import { topicWrapper } from '../../topic/testing';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';   // t/2778: the synthesis view takes the topic's camps (condition 1)
 // t/2778: the Why-tab hooks (whyGrounding) read useTopic(), so every render here runs inside a TopicProvider with the built-in AI context.
 const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
 
@@ -42,7 +43,7 @@ const synthesis = {
 const turns = ['e0', 'e1', 'e2', 'e3', 'e4'].map(id => ({ id, type: 'statement' }));
 
 function renderPanel(transcriptIds: string[] | undefined) {
-  const view = buildSynthesisView({ synthesis, debaters: CAMPS, transcriptIds });
+  const view = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, synthesis, debaters: CAMPS, transcriptIds });
   render(<SynthesisPanelView debateId="d848" view={view} />); expandAllSections();
   // t/1154: the dispute rows replace Read both sides; the first (here the only) row starts open.
 }

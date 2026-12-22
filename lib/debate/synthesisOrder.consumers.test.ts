@@ -13,6 +13,7 @@ import { debateToText, debateToMarkdown, type ExportableDebateSession } from './
 import { formatDebateMarkdown } from './formatters.js';
 import type { DebateSession } from './types.js';
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the export takes the topic's camps (condition 1)
 const FIRST_IN_MODEL_ORDER = 'Supporting point the model listed first';
 const ANSWER = 'The answer to the debate question';
 const synthesis = {
@@ -39,8 +40,8 @@ const exportable: ExportableDebateSession = {
 };
 
 describe('debateExport.ts renders the relevance order', () => {
-  it('debateToText', () => expectAnswerFirst(debateToText(exportable)));
-  it('debateToMarkdown', () => expectAnswerFirst(debateToMarkdown(exportable)));
+  it('debateToText', () => expectAnswerFirst(debateToText(exportable, { camps: BUILTIN_AI_CONTEXT })));
+  it('debateToMarkdown', () => expectAnswerFirst(debateToMarkdown(exportable, { camps: BUILTIN_AI_CONTEXT })));
 });
 
 describe('formatters.ts renders the relevance order', () => {
@@ -51,7 +52,7 @@ describe('formatters.ts renders the relevance order', () => {
       active_povers: ['accelerationist', 'safetyist', 'skeptic'], user_is_pover: false, context_summaries: [],
       transcript: [{ id: 'c1', timestamp: 't', type: 'concluding', speaker: 'system', content: 'x', taxonomy_refs: [], metadata: { synthesis } }],
     } as unknown as DebateSession;
-    expectAnswerFirst(formatDebateMarkdown(session));
+    expectAnswerFirst(formatDebateMarkdown(session, BUILTIN_AI_CONTEXT));
   });
 });
 
