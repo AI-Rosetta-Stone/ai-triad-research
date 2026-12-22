@@ -58,7 +58,7 @@ describe('harvestDebateTestedForSession on another topic (t/2778)', () => {
   });
 
   it('the AI topic is not skipped (it reads the AI files: a repo with none throws, as before)', () => {
-    fs.writeFileSync(path.join(tmp, '.aitriad.json'), JSON.stringify({ data_root: '.' }));
+    process.env['AI_TRIAD_DATA_ROOT'] = tmp;   // a synthetic data root in a temp dir (the env var beats the repo config), not the real AI data; restored in afterEach
     expect(() => harvestDebateTestedForSession(session('debate-4'), tmp, BUILTIN_AI_CONTEXT)).toThrow(/ENOENT/);
   });
 });
