@@ -39,6 +39,8 @@ function synthesis(taxonomy: TopicTaxonomy, refs: string[]) {
   return { pipeline: new SynthesisPipeline(ctx), prompts, ctx };
 }
 
+const PRO_CON_TOPIC = { id: 'pro-con', campKeys: ['pro', 'con'], camps: [{ key: 'pro', nodePrefix: 'pro-' }, { key: 'con', nodePrefix: 'con-' }], personaFiles: () => [] } as never;   // t/2878: the seat pre-flight takes the topic
+
 describe('the debate path reads a topic whose camps are not the AI three (t/2764)', () => {
   it('runMissingArgumentsPass lists every camp node with its camp key, camps in declared order', async () => {
     const s = synthesis(proConTaxonomy(), []);
@@ -65,11 +67,11 @@ describe('the debate path reads a topic whose camps are not the AI three (t/2764
     const resolver = vi.fn(() => ({ soul, soulProvenance: { file: 'personas/pro.soul.json', hash: 'h' } }));
     const tagged = Array.from({ length: TAG_SCOPE_MINIMUM_NODES }, (_, i) => node(`pro-beliefs-${String(i + 1).padStart(3, '0')}`, { pov_tags: ['critical'] }));
     const config = { activePovers: ['pro'], seat_tags: { pro: { pov_tag: 'critical', tag_mode: 'scope' } }, soulResolver: resolver } as unknown as DebateConfig;
-    const { resolvedSouls } = resolveSouls(config, proConTaxonomy(tagged as never, [node('con-beliefs-001')] as never));
+    const { resolvedSouls } = resolveSouls(config, proConTaxonomy(tagged as never, [node('con-beliefs-001')] as never), PRO_CON_TOPIC);
     expect(resolvedSouls['pro']).toBe(soul);
 
     // The other camp's tagged nodes do not count for this seat.
     const none = { activePovers: ['con'], seat_tags: { con: { pov_tag: 'critical', tag_mode: 'scope' } }, soulResolver: resolver } as unknown as DebateConfig;
-    expect(() => resolveSouls(none, proConTaxonomy(tagged as never, [node('con-beliefs-001')] as never))).toThrow(/No nodes carry tag "critical" in the con camp/);
+    expect(() => resolveSouls(none, proConTaxonomy(tagged as never, [node('con-beliefs-001')] as never), PRO_CON_TOPIC)).toThrow(/No nodes carry tag "critical" in the con camp/);
   });
 });

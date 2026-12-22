@@ -34,8 +34,13 @@ describe('seatInfo', () => {
 });
 
 describe('resolveSouls by topic', () => {
-  it('non-AI topic without a persona set: refused, never the AI table', () => {
+  it('non-AI topic with neither a persona set nor a soulResolver: refused, never the AI table', () => {
     expect(() => resolveSouls(cfg({ activePovers: [pack.campKeys[0]] as never }), taxonomy, pack)).toThrow(/persona set/);
+  });
+  it('non-AI topic with only a host soulResolver: the host soul is used', () => {
+    const soul = { ...POVER_INFO.skeptic, label: 'Host' };
+    const r = resolveSouls(cfg({ activePovers: [pack.campKeys[0]] as never, soulResolver: () => ({ soul }) as never }), taxonomy, pack);
+    expect(r.resolvedSouls[pack.campKeys[0]]).toBe(soul);
   });
   it('non-AI topic with its set: each seat gets its own pack persona and provenance', () => {
     const personas = resolvePackPersonas(pack);
