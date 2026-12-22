@@ -17,6 +17,7 @@ vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: 
 
 import { registerDebateRoundTitlesHandler, runDebateRoundTitles, type RoundTitlesDeps } from '../ipc/debateRoundTitlesHandler.js';
 
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/browser.js';   // t/2778: the topic the handlers are registered with
 const ID = 'd-1';
 const TRANSCRIPT = [
   { id: 'o1', type: 'opening', speaker: 'A', content: 'Opening.' },
@@ -126,7 +127,7 @@ describe('runDebateRoundTitles', () => {
 
 describe('registerDebateRoundTitlesHandler', () => {
   it('registers run-debate-round-titles, which rejects a non-string id', async () => {
-    h.handlers.clear(); registerDebateRoundTitlesHandler();
+    h.handlers.clear(); registerDebateRoundTitlesHandler(BUILTIN_AI_CONTEXT);
     expect([...h.handlers.keys()]).toEqual(['run-debate-round-titles']);
     await expect(h.handlers.get('run-debate-round-titles')!({}, 42)).rejects.toThrow(TypeError);
   });

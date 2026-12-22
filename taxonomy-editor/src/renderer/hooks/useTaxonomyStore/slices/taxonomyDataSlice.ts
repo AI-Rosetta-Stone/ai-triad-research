@@ -1420,7 +1420,7 @@ async function failIntegrityValidation(set: SliceSet, state: SaveState, errors: 
       situations: { nodes: allFiles.situations.nodes },
       edges: state.edgesFile?.edges ?? [],
     };
-    const integrity: ValidationResult = validateTaxonomy(taxData as Parameters<typeof validateTaxonomy>[0]);
+    const integrity: ValidationResult = validateTaxonomy(taxData as Parameters<typeof validateTaxonomy>[0], documentTopic()); // t/2778: the camps and prefixes of the document topic
     const integrityErrors = integrity.issues.filter(i => i.severity === 'error');
     if (integrityErrors.length > 0) {
       const errorSummary = buildIntegrityErrorSummary(integrityErrors);

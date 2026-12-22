@@ -1,0 +1,36 @@
+{
+  "id": "g2778-warntopicnotsupported",
+  "file": "lib/debate/harvestOnSave.ts",
+  "function": "warnTopicNotSupported",
+  "qname": "warnTopicNotSupported",
+  "startLine": 54,
+  "endLine": 62,
+  "cc": 2,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/2778",
+  "issue": 1,
+  "fileBaseline": [
+    {
+      "function": "mergeCitedEntry",
+      "startLine": 100,
+      "cc": 15
+    },
+    {
+      "function": "collectSessionTaxonomyRefs",
+      "startLine": 142,
+      "cc": 14
+    },
+    {
+      "function": "harvestDebateTestedForSession",
+      "startLine": 165,
+      "cc": 26
+    },
+    {
+      "function": "auditDebateTestedLag",
+      "startLine": 285,
+      "cc": 11
+    }
+  ],
+  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run --root .. lib/debate/harvestOnSave.test.ts lib/debate/harvestOnSaveTopic.test.ts"
+}

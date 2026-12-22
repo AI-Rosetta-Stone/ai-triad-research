@@ -26,6 +26,7 @@ import { getDebatesDir, loadDebateSession, saveServerOwnedFields } from '../deba
 import { createDesktopLeadImageStore, createDesktopLeadImageWriter } from '../leadImageStore.js';
 import { trustedHandle } from './trustedHandle.js';
 
+import type { CampSlice } from '../../../../lib/debate/campSlice.js';
 export interface DesktopLeadImage { image: string }
 
 const warn = (message: string): void => {
@@ -94,12 +95,13 @@ export async function pickDebateLeadImage(debateId: unknown, deps: PickDeps): Pr
   }
 }
 
-export function registerDebateLeadImageHandler(): void {
+/** @param ctx The topic these handlers serve (t/2778): the lead-image save passes it to the harvest on save. */
+export function registerDebateLeadImageHandler(ctx: CampSlice): void {
   trustedHandle('get-debate-lead-image', (_event, debateId: unknown) => getDebateLeadImage(debateId, getDebatesDir()));
   trustedHandle('pick-debate-lead-image', (_event, debateId: unknown) => {
     const debatesDir = getDebatesDir();
     return pickDebateLeadImage(debateId, {
-      load: loadDebateSession, writeFields: (id, fields) => saveServerOwnedFields(id, fields, 'pick-debate-lead-image'),
+      load: loadDebateSession, writeFields: (id, fields) => saveServerOwnedFields(id, fields, 'pick-debate-lead-image', ctx),
       fetch: guardedLeadImageFetch, store: createDesktopLeadImageWriter(debatesDir),
     });
   });

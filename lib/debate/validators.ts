@@ -8,7 +8,8 @@
  */
 
 import type { PovNode, SituationNode, Edge } from './taxonomyTypes.js';
-import { nodePovFromId } from './nodeIdUtils.js';
+import { nodePovFromId, nodePovFromIdIn } from './nodeIdUtils.js';
+import type { CampSlice } from './campSlice.js';
 import { POV_KEYS } from './types.js';
 
 // ── Validation result ─────────────────────────────────────
@@ -54,15 +55,27 @@ export interface TaxonomyData {
  * Check referential integrity across the taxonomy.
  * Validates that all references point to existing nodes.
  */
-export function checkReferentialIntegrity(data: TaxonomyData): ValidationResult {
+/** A camp's nodes by key (t/2778): the topic's camp keys when passed, else the AI keys. A missing camp throws, as before. */
+function campNodesOf(data: TaxonomyData, camps: CampSlice | undefined): PovNode[][] {
+  const keys: readonly string[] = camps ? camps.campKeys : POV_KEYS;
+  return keys.map(k => (data as unknown as Record<string, { nodes: PovNode[] }>)[k].nodes);
+}
+
+/** A node id's camp (t/2778): by the topic's prefixes when passed, else the AI prefixes. */
+function povOf(camps: CampSlice | undefined, id: string): string | null {
+  return camps ? nodePovFromIdIn(camps, id) : nodePovFromId(id);
+}
+
+/** @param camps The topic's camps (t/2778): their keys are read. Absent: the AI keys. */
+export function checkReferentialIntegrity(data: TaxonomyData, camps?: CampSlice): ValidationResult {
   const issues: ValidationIssue[] = [];
 
   // Build node ID sets
   const allPovNodes = new Map<string, PovNode>();
   const allPovIds = new Set<string>();
   const sitIds = new Set<string>();
-  for (const pov of POV_KEYS) {
-    for (const n of data[pov].nodes) {
+  for (const nodes of campNodesOf(data, camps)) {
+    for (const n of nodes) {
       allPovNodes.set(n.id, n);
       allPovIds.add(n.id);
     }
@@ -145,6 +158,7 @@ export function checkEdgeDomainRange(
   edges: Edge[],
   allNodeIds: Set<string>,
   situationIds: Set<string>,
+  camps?: CampSlice,
 ): ValidationResult {
   const issues: ValidationIssue[] = [];
 
@@ -152,8 +166,8 @@ export function checkEdgeDomainRange(
     // Skip edges with dangling refs — caught by referential integrity
     if (!allNodeIds.has(e.source) || !allNodeIds.has(e.target)) continue;
 
-    const srcPov = nodePovFromId(e.source);
-    const tgtPov = nodePovFromId(e.target);
+    const srcPov = povOf(camps, e.source);
+    const tgtPov = povOf(camps, e.target);
     const isSitSource = situationIds.has(e.source);
     const isSitTarget = situationIds.has(e.target);
 
@@ -246,17 +260,18 @@ export function checkBdiConsistency(
 /**
  * Run all validators and return combined results.
  */
-export function validateTaxonomy(data: TaxonomyData): ValidationResult {
+/** @param camps The topic's camps (t/2778): their keys and id prefixes. Absent: the AI keys and prefixes. */
+export function validateTaxonomy(data: TaxonomyData, camps?: CampSlice): ValidationResult {
   const allPovIds = new Set<string>();
   const sitIds = new Set<string>();
-  for (const pov of POV_KEYS) {
-    for (const n of data[pov].nodes) allPovIds.add(n.id);
+  for (const nodes of campNodesOf(data, camps)) {
+    for (const n of nodes) allPovIds.add(n.id);
   }
   for (const n of data.situations.nodes) sitIds.add(n.id);
   const allIds = new Set([...allPovIds, ...sitIds]);
 
-  const refResult = checkReferentialIntegrity(data);
-  const edgeResult = checkEdgeDomainRange(data.edges, allIds, sitIds);
+  const refResult = checkReferentialIntegrity(data, camps);
+  const edgeResult = checkEdgeDomainRange(data.edges, allIds, sitIds, camps);
 
   const allIssues = [...refResult.issues, ...edgeResult.issues];
   const hasErrors = allIssues.some(i => i.severity === 'error');

@@ -7,6 +7,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/browser.js';   // t/2778: the topic the desktop save is registered with
 const mockExistsSync = vi.hoisted(() => vi.fn(() => true));
 const mockReadFileSync = vi.hoisted(() => vi.fn(() => '{"id":"abc-123","title":"T","created_at":"","updated_at":"","phase":"open","transcript":[]}'));
 const mockWriteFileSync = vi.hoisted(() => vi.fn());
@@ -72,11 +73,11 @@ describe('debateIO — assertSafeId traversal guards', () => {
   });
 
   it.each(TRAVERSAL_IDS)('saveDebateSession rejects traversal in session.id "%s"', async (id) => {
-    await expect(saveDebateSession({ id, transcript: [] }, 'test')).rejects.toThrow();
+    await expect(saveDebateSession({ id, transcript: [] }, 'test', BUILTIN_AI_CONTEXT)).rejects.toThrow();
   });
 
   it('saveDebateSession accepts valid id', async () => {
-    await expect(saveDebateSession({ id: 'abc-123', transcript: [] }, 'test')).resolves.not.toThrow();
+    await expect(saveDebateSession({ id: 'abc-123', transcript: [] }, 'test', BUILTIN_AI_CONTEXT)).resolves.not.toThrow();
   });
 
   it.each(TRAVERSAL_IDS)('deleteDebateSession rejects "%s"', (id) => {

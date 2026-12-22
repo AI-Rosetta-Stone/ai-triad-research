@@ -27,6 +27,9 @@ import type {
 } from './taxonomyTypes.js';
 import type { ArgumentNetworkNode, ArgumentNetworkEdge } from './types.js';
 import { resolveDataRoot } from './taxonomyLoader.js';
+import { ActionableError } from './errors.js';
+import type { CampSlice } from './campSlice.js';
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the command line's topic, and the id of the one topic this writes (PA ruling t/2778#68)
 
 // Node entry point: configure the description hasher for the harvest writer.
 // debateTested.ts stays crypto-free so it can be bundled into the renderer (t/1591).
@@ -144,7 +147,20 @@ function mergeCitedEntry(
 
 // ── Main ──────────────────────────────────────────────────────────────────
 
-export function runBackfill(repoRoot: string, writeMode: boolean): BackfillStats {
+/** The backfill writes the built-in AI topic's taxonomy files only (t/2778, PA ruling t/2778#68): another topic is refused, never written to. */
+function assertBackfillTopic(topic: CampSlice): void {
+  if (topic.id === BUILTIN_AI_CONTEXT.id) return;
+  throw new ActionableError({
+    goal: 'Backfill debate_tested records into the taxonomy files',
+    problem: `topic '${topic.id}' is not the built-in AI topic; this backfill reads and writes only the AI taxonomy files (taxonomy/Origin)`,
+    location: 'backfillDebateTested.runBackfill',
+    nextSteps: ['Run the backfill for the built-in AI topic', "Another topic's debate_tested backfill is phase 5 work (t/1947)"],
+  });
+}
+
+/** @param topic The topic to backfill (t/2778, PA ruling t/2778#68): only the built-in AI topic, whose taxonomy files this writes; another is refused. */
+export function runBackfill(repoRoot: string, writeMode: boolean, topic: CampSlice): BackfillStats {
+  assertBackfillTopic(topic);
   const dataRoot = resolveDataRoot(repoRoot);
   const taxonomyDir = path.join(dataRoot, 'taxonomy', 'Origin');
   const debatesDir = path.join(dataRoot, 'debates');
@@ -380,5 +396,5 @@ if (process.argv[1]?.endsWith('backfillDebateTested.ts') ||
   const repoRoot = path.resolve(import.meta.dirname ?? '.', '..', '..');
   console.log(`Repo root: ${repoRoot}`);
   console.log(`Mode: ${writeMode ? 'WRITE' : 'DRY RUN'}\n`);
-  runBackfill(repoRoot, writeMode);
+  runBackfill(repoRoot, writeMode, BUILTIN_AI_CONTEXT);
 }

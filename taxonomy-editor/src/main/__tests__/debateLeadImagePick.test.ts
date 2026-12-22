@@ -21,6 +21,7 @@ import { guardedFs } from '../../../../lib/electron-shared/__tests__/tempRootGua
 import { pickDebateLeadImage, type PickDeps } from '../ipc/debateLeadImageHandler.js';
 import { createDesktopLeadImageWriter } from '../leadImageStore.js';
 
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/browser.js';   // t/2778: the topic the handlers are registered with
 const ID = '220842bf-1111-2222-3333-444455556666';
 const png = (w: number, hh: number): Uint8Array => {
   const b = Buffer.alloc(33);
@@ -188,7 +189,7 @@ describe('createDesktopLeadImageWriter', () => {
 describe('registration', () => {
   it('registers pick-debate-lead-image beside get-debate-lead-image', async () => {
     const { registerDebateLeadImageHandler } = await import('../ipc/debateLeadImageHandler.js');
-    h.handlers.clear(); registerDebateLeadImageHandler();
+    h.handlers.clear(); registerDebateLeadImageHandler(BUILTIN_AI_CONTEXT);
     expect([...h.handlers.keys()].sort()).toEqual(['get-debate-lead-image', 'pick-debate-lead-image']);
     await expect(h.handlers.get('pick-debate-lead-image')!({}, 42)).rejects.toThrow(TypeError);
   });

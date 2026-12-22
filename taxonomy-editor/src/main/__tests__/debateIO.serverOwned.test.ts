@@ -20,6 +20,7 @@ import { guardedFs } from '../../../../lib/electron-shared/__tests__/tempRootGua
 
 import { deleteDebateSession, getDebatesDir, loadDebateSession, saveDebateSession, saveServerOwnedFields } from '../debateIO.js';
 
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/browser.js';   // t/2778: the topic the desktop save is registered with
 const ID = 'owned-1';
 const IMG = { source: 'openverse', blob_key: `debate-${ID}.lead.png` };
 const ATTEMPT = { at: '2026-12-16T01:00:00Z', outcome: 'stored' };
@@ -33,9 +34,9 @@ beforeEach(() => { tfs.rmSync(path.join(h.root, 'debates', `debate-${ID}.json`),
 describe('saveDebateSession carries the stored server-owned fields over', () => {
   it('a save of the OLD copy after main wrote the fields keeps them', async () => {
     const old = base();
-    await saveDebateSession(old, 'renderer');
-    expect(await saveServerOwnedFields(ID, { lead_image: IMG, lead_image_attempt: ATTEMPT }, 'pick')).toBe(true);
-    await saveDebateSession({ ...old, title: 'renamed' }, 'renderer'); // the renderer's old in-memory copy lands afterwards
+    await saveDebateSession(old, 'renderer', BUILTIN_AI_CONTEXT);
+    expect(await saveServerOwnedFields(ID, { lead_image: IMG, lead_image_attempt: ATTEMPT }, 'pick', BUILTIN_AI_CONTEXT)).toBe(true);
+    await saveDebateSession({ ...old, title: 'renamed' }, 'renderer', BUILTIN_AI_CONTEXT); // the renderer's old in-memory copy lands afterwards
     const stored = await loadDebateSession(ID) as Record<string, unknown>;
     expect(stored.title).toBe('renamed');
     expect(stored.lead_image).toEqual(IMG);
@@ -43,11 +44,11 @@ describe('saveDebateSession carries the stored server-owned fields over', () => 
   });
 
   it('a save cannot set the four fields, change them or remove them', async () => {
-    await saveDebateSession(base({ lead_image: { forged: true }, round_titles: TITLES }), 'renderer'); // new debate: whatever it sends is dropped
+    await saveDebateSession(base({ lead_image: { forged: true }, round_titles: TITLES }), 'renderer', BUILTIN_AI_CONTEXT); // new debate: whatever it sends is dropped
     let stored = await loadDebateSession(ID) as Record<string, unknown>;
     expect(stored.lead_image).toBeUndefined(); expect(stored.round_titles).toBeUndefined();
-    await saveServerOwnedFields(ID, { round_titles: TITLES, round_titles_attempt: ATTEMPT }, 'titles');
-    await saveDebateSession(base({ round_titles: { forged: true }, round_titles_attempt: undefined, lead_image_attempt: ATTEMPT }), 'renderer');
+    await saveServerOwnedFields(ID, { round_titles: TITLES, round_titles_attempt: ATTEMPT }, 'titles', BUILTIN_AI_CONTEXT);
+    await saveDebateSession(base({ round_titles: { forged: true }, round_titles_attempt: undefined, lead_image_attempt: ATTEMPT }), 'renderer', BUILTIN_AI_CONTEXT);
     stored = await loadDebateSession(ID) as Record<string, unknown>;
     expect(stored.round_titles).toEqual(TITLES);
     expect(stored.round_titles_attempt).toEqual(ATTEMPT);
@@ -55,8 +56,8 @@ describe('saveDebateSession carries the stored server-owned fields over', () => 
   });
 
   it('there is no flag: a third argument or a field on the session cannot switch the carry-over off', async () => {
-    await saveDebateSession(base(), 'renderer');
-    await saveServerOwnedFields(ID, { lead_image: IMG }, 'pick');
+    await saveDebateSession(base(), 'renderer', BUILTIN_AI_CONTEXT);
+    await saveServerOwnedFields(ID, { lead_image: IMG }, 'pick', BUILTIN_AI_CONTEXT);
     await (saveDebateSession as (s: unknown, c: string, o?: unknown) => Promise<void>)(base({ __allowServerOwned: true, allowServerOwned: true }), 'renderer', { allowServerOwned: true });
     expect((await loadDebateSession(ID) as Record<string, unknown>).lead_image).toEqual(IMG);
   });
@@ -64,16 +65,16 @@ describe('saveDebateSession carries the stored server-owned fields over', () => 
 
 describe('saveServerOwnedFields', () => {
   it('writes only the given fields into the stored debate, leaving the rest as stored', async () => {
-    await saveDebateSession(base({ phase: 'done' }), 'renderer');
-    expect(await saveServerOwnedFields(ID, { lead_image_attempt: ATTEMPT }, 'pick')).toBe(true);
+    await saveDebateSession(base({ phase: 'done' }), 'renderer', BUILTIN_AI_CONTEXT);
+    expect(await saveServerOwnedFields(ID, { lead_image_attempt: ATTEMPT }, 'pick', BUILTIN_AI_CONTEXT)).toBe(true);
     const stored = await loadDebateSession(ID) as Record<string, unknown>;
     expect(stored).toMatchObject({ id: ID, title: 'a debate', phase: 'done', lead_image_attempt: ATTEMPT });
   });
 
   it('leaves the debate alone (false) when one of the given fields is already stored: once per pass', async () => {
-    await saveDebateSession(base(), 'renderer');
-    await saveServerOwnedFields(ID, { lead_image_attempt: ATTEMPT }, 'pick');
-    expect(await saveServerOwnedFields(ID, { lead_image: IMG, lead_image_attempt: { ...ATTEMPT, outcome: 'failed' } }, 'pick')).toBe(false);
+    await saveDebateSession(base(), 'renderer', BUILTIN_AI_CONTEXT);
+    await saveServerOwnedFields(ID, { lead_image_attempt: ATTEMPT }, 'pick', BUILTIN_AI_CONTEXT);
+    expect(await saveServerOwnedFields(ID, { lead_image: IMG, lead_image_attempt: { ...ATTEMPT, outcome: 'failed' } }, 'pick', BUILTIN_AI_CONTEXT)).toBe(false);
     const stored = await loadDebateSession(ID) as Record<string, unknown>;
     expect(stored.lead_image).toBeUndefined(); expect(stored.lead_image_attempt).toEqual(ATTEMPT);
   });
@@ -82,62 +83,62 @@ describe('saveServerOwnedFields', () => {
     const FAILED = { at: '2026-12-14T01:00:00Z', outcome: 'fetch-failed', query: 'ai' };
 
     it('replaces a fetch-failed attempt with the new attempt and image of the retry', async () => {
-      await saveDebateSession(base(), 'renderer');
-      await saveServerOwnedFields(ID, { lead_image_attempt: FAILED }, 'pick');
-      expect(await saveServerOwnedFields(ID, { lead_image: IMG, lead_image_attempt: ATTEMPT }, 'pick')).toBe(true);
+      await saveDebateSession(base(), 'renderer', BUILTIN_AI_CONTEXT);
+      await saveServerOwnedFields(ID, { lead_image_attempt: FAILED }, 'pick', BUILTIN_AI_CONTEXT);
+      expect(await saveServerOwnedFields(ID, { lead_image: IMG, lead_image_attempt: ATTEMPT }, 'pick', BUILTIN_AI_CONTEXT)).toBe(true);
       const stored = await loadDebateSession(ID) as Record<string, unknown>;
       expect(stored.lead_image).toEqual(IMG); expect(stored.lead_image_attempt).toEqual(ATTEMPT);
     });
 
     it('replaces a fetch-failed attempt with another attempt (the retry failed again)', async () => {
-      await saveDebateSession(base(), 'renderer');
-      await saveServerOwnedFields(ID, { lead_image_attempt: FAILED }, 'pick');
+      await saveDebateSession(base(), 'renderer', BUILTIN_AI_CONTEXT);
+      await saveServerOwnedFields(ID, { lead_image_attempt: FAILED }, 'pick', BUILTIN_AI_CONTEXT);
       const again = { ...FAILED, at: '2026-12-16T01:00:00Z' };
-      expect(await saveServerOwnedFields(ID, { lead_image_attempt: again }, 'pick')).toBe(true);
+      expect(await saveServerOwnedFields(ID, { lead_image_attempt: again }, 'pick', BUILTIN_AI_CONTEXT)).toBe(true);
       expect((await loadDebateSession(ID) as Record<string, unknown>).lead_image_attempt).toEqual(again);
     });
 
     it.each(['no-match', 'stored', 'disabled'])('never replaces a %s attempt', async (outcome) => {
-      await saveDebateSession(base(), 'renderer');
-      await saveServerOwnedFields(ID, { lead_image_attempt: { at: 'x', outcome } }, 'pick');
-      expect(await saveServerOwnedFields(ID, { lead_image: IMG, lead_image_attempt: ATTEMPT }, 'pick')).toBe(false);
+      await saveDebateSession(base(), 'renderer', BUILTIN_AI_CONTEXT);
+      await saveServerOwnedFields(ID, { lead_image_attempt: { at: 'x', outcome } }, 'pick', BUILTIN_AI_CONTEXT);
+      expect(await saveServerOwnedFields(ID, { lead_image: IMG, lead_image_attempt: ATTEMPT }, 'pick', BUILTIN_AI_CONTEXT)).toBe(false);
       const stored = await loadDebateSession(ID) as Record<string, unknown>;
       expect(stored.lead_image).toBeUndefined(); expect(stored.lead_image_attempt).toMatchObject({ outcome });
     });
 
     it('never replaces a lead_image, even beside a fetch-failed attempt', async () => {
-      await saveDebateSession(base(), 'renderer');
-      await saveServerOwnedFields(ID, { lead_image: IMG, lead_image_attempt: FAILED }, 'pick');
-      expect(await saveServerOwnedFields(ID, { lead_image: { ...IMG, blob_key: 'other' }, lead_image_attempt: ATTEMPT }, 'pick')).toBe(false);
-      expect(await saveServerOwnedFields(ID, { lead_image_attempt: ATTEMPT }, 'pick')).toBe(false);
+      await saveDebateSession(base(), 'renderer', BUILTIN_AI_CONTEXT);
+      await saveServerOwnedFields(ID, { lead_image: IMG, lead_image_attempt: FAILED }, 'pick', BUILTIN_AI_CONTEXT);
+      expect(await saveServerOwnedFields(ID, { lead_image: { ...IMG, blob_key: 'other' }, lead_image_attempt: ATTEMPT }, 'pick', BUILTIN_AI_CONTEXT)).toBe(false);
+      expect(await saveServerOwnedFields(ID, { lead_image_attempt: ATTEMPT }, 'pick', BUILTIN_AI_CONTEXT)).toBe(false);
       const stored = await loadDebateSession(ID) as Record<string, unknown>;
       expect(stored.lead_image).toEqual(IMG); expect(stored.lead_image_attempt).toEqual(FAILED);
     });
 
     it('does not let the round titles retry: a failed round_titles_attempt still blocks', async () => {
-      await saveDebateSession(base(), 'renderer');
-      await saveServerOwnedFields(ID, { round_titles_attempt: { at: 'x', outcome: 'failed' } }, 'titles');
-      expect(await saveServerOwnedFields(ID, { round_titles: TITLES, round_titles_attempt: ATTEMPT }, 'titles')).toBe(false);
+      await saveDebateSession(base(), 'renderer', BUILTIN_AI_CONTEXT);
+      await saveServerOwnedFields(ID, { round_titles_attempt: { at: 'x', outcome: 'failed' } }, 'titles', BUILTIN_AI_CONTEXT);
+      expect(await saveServerOwnedFields(ID, { round_titles: TITLES, round_titles_attempt: ATTEMPT }, 'titles', BUILTIN_AI_CONTEXT)).toBe(false);
     });
 
     it('a generic renderer save still cannot touch the attempt, failed or not', async () => {
-      await saveDebateSession(base(), 'renderer');
-      await saveServerOwnedFields(ID, { lead_image_attempt: FAILED }, 'pick');
-      await saveDebateSession(base({ lead_image_attempt: ATTEMPT }), 'renderer');
+      await saveDebateSession(base(), 'renderer', BUILTIN_AI_CONTEXT);
+      await saveServerOwnedFields(ID, { lead_image_attempt: FAILED }, 'pick', BUILTIN_AI_CONTEXT);
+      await saveDebateSession(base({ lead_image_attempt: ATTEMPT }), 'renderer', BUILTIN_AI_CONTEXT);
       expect((await loadDebateSession(ID) as Record<string, unknown>).lead_image_attempt).toEqual(FAILED);
     });
   });
 
   it('the other pass does not block it: round titles recorded, the lead image still writes', async () => {
-    await saveDebateSession(base(), 'renderer');
-    await saveServerOwnedFields(ID, { round_titles_attempt: ATTEMPT }, 'titles');
-    expect(await saveServerOwnedFields(ID, { lead_image: IMG, lead_image_attempt: ATTEMPT }, 'pick')).toBe(true);
+    await saveDebateSession(base(), 'renderer', BUILTIN_AI_CONTEXT);
+    await saveServerOwnedFields(ID, { round_titles_attempt: ATTEMPT }, 'titles', BUILTIN_AI_CONTEXT);
+    expect(await saveServerOwnedFields(ID, { lead_image: IMG, lead_image_attempt: ATTEMPT }, 'pick', BUILTIN_AI_CONTEXT)).toBe(true);
   });
 
   it('refuses a key that is not server-owned, and an unknown debate', async () => {
-    await saveDebateSession(base(), 'renderer');
-    await expect(saveServerOwnedFields(ID, { title: 'hijack' }, 'x')).rejects.toThrow(/not a server-owned/);
-    await expect(saveServerOwnedFields('nope-1', { lead_image_attempt: ATTEMPT }, 'x')).rejects.toThrow(/not found/);
+    await saveDebateSession(base(), 'renderer', BUILTIN_AI_CONTEXT);
+    await expect(saveServerOwnedFields(ID, { title: 'hijack' }, 'x', BUILTIN_AI_CONTEXT)).rejects.toThrow(/not a server-owned/);
+    await expect(saveServerOwnedFields('nope-1', { lead_image_attempt: ATTEMPT }, 'x', BUILTIN_AI_CONTEXT)).rejects.toThrow(/not found/);
     expect((await loadDebateSession(ID) as Record<string, unknown>).title).toBe('a debate');
   });
 });
@@ -146,13 +147,13 @@ describe('t/2296: the folder, the delete and an unreadable stored file', () => {
   const file = (name: string): string => path.join(h.root, 'debates', name);
 
   it('getDebatesDir is the folder the debate files are in', async () => {
-    await saveDebateSession(base(), 'renderer');
+    await saveDebateSession(base(), 'renderer', BUILTIN_AI_CONTEXT);
     expect(getDebatesDir()).toBe(path.join(h.root, 'debates'));
     expect(fs.existsSync(path.join(getDebatesDir(), `debate-${ID}.json`))).toBe(true);
   });
 
   it('deleting a debate deletes its stored lead image, whatever the extension, and no other debate image', async () => {
-    await saveDebateSession(base(), 'renderer');
+    await saveDebateSession(base(), 'renderer', BUILTIN_AI_CONTEXT);
     for (const ext of ['jpg', 'png', 'webp']) tfs.writeFileSync(file(`debate-${ID}.lead.${ext}`), 'x');
     tfs.writeFileSync(file('debate-other.lead.png'), 'keep');
     deleteDebateSession(ID);
@@ -162,16 +163,16 @@ describe('t/2296: the folder, the delete and an unreadable stored file', () => {
   });
 
   it('deleting a debate without a stored image still works', async () => {
-    await saveDebateSession(base(), 'renderer');
+    await saveDebateSession(base(), 'renderer', BUILTIN_AI_CONTEXT);
     expect(() => deleteDebateSession(ID)).not.toThrow();
   });
 
   it('an UNREADABLE stored file: the generic save keeps a copy of it aside and saves; saveServerOwnedFields refuses and writes nothing', async () => {
-    await saveDebateSession(base(), 'renderer');
+    await saveDebateSession(base(), 'renderer', BUILTIN_AI_CONTEXT);
     tfs.writeFileSync(file(`debate-${ID}.json`), '{ not json');
-    await expect(saveServerOwnedFields(ID, { lead_image_attempt: ATTEMPT }, 'pick')).rejects.toThrow(/could not be read/);
+    await expect(saveServerOwnedFields(ID, { lead_image_attempt: ATTEMPT }, 'pick', BUILTIN_AI_CONTEXT)).rejects.toThrow(/could not be read/);
     expect(fs.readFileSync(file(`debate-${ID}.json`), 'utf-8')).toBe('{ not json'); // untouched
-    await saveDebateSession(base({ title: 'saved over a corrupt file' }), 'renderer');
+    await saveDebateSession(base({ title: 'saved over a corrupt file' }), 'renderer', BUILTIN_AI_CONTEXT);
     expect((await loadDebateSession(ID) as Record<string, unknown>).title).toBe('saved over a corrupt file');
     const aside = fs.readdirSync(path.join(h.root, 'debates')).filter(f => f.startsWith(`debate-${ID}.json.unreadable-`));
     expect(aside).toHaveLength(1);

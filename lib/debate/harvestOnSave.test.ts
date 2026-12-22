@@ -10,6 +10,7 @@ import type { HarvestableSession } from './harvestOnSave.js';
 import type { PovNode } from './taxonomyTypes.js';
 import type { ArgumentNetworkNode, ArgumentNetworkEdge } from './types.js';
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the topic the harvest serves
 // ── Fixtures ──────────────────────────────────────────────────────────────
 
 function makePovNode(
@@ -114,7 +115,7 @@ describe('harvestDebateTestedForSession', () => {
   it('returns skipped=no-id for sessions without an id', () => {
     const { repoRoot, cleanup } = makeTempDataRoot([makePovNode('acc-beliefs-001')]);
     try {
-      const result = harvestDebateTestedForSession({}, repoRoot);
+      const result = harvestDebateTestedForSession({}, repoRoot, BUILTIN_AI_CONTEXT);
       expect(result.skipped).toBe('no-id');
       expect(result.entriesCreated).toBe(0);
     } finally {
@@ -127,7 +128,7 @@ describe('harvestDebateTestedForSession', () => {
     const { repoRoot, cleanup } = makeTempDataRoot([node]);
     try {
       const session = makeTranscriptSession('debate-001', ['acc-beliefs-001']);
-      const result = harvestDebateTestedForSession(session, repoRoot);
+      const result = harvestDebateTestedForSession(session, repoRoot, BUILTIN_AI_CONTEXT);
 
       expect(result.skipped).toBeNull();
       expect(result.entriesCreated).toBe(1);
@@ -148,7 +149,7 @@ describe('harvestDebateTestedForSession', () => {
     const { repoRoot, cleanup } = makeTempDataRoot([node]);
     try {
       const session = makeAnSession('debate-002', 'acc-beliefs-002');
-      const result = harvestDebateTestedForSession(session, repoRoot);
+      const result = harvestDebateTestedForSession(session, repoRoot, BUILTIN_AI_CONTEXT);
 
       expect(result.skipped).toBeNull();
       expect(result.entriesCreated).toBe(1);
@@ -166,10 +167,10 @@ describe('harvestDebateTestedForSession', () => {
     const { repoRoot, cleanup } = makeTempDataRoot([node]);
     try {
       const session = makeTranscriptSession('debate-003', ['acc-beliefs-003']);
-      const first = harvestDebateTestedForSession(session, repoRoot);
+      const first = harvestDebateTestedForSession(session, repoRoot, BUILTIN_AI_CONTEXT);
       expect(first.entriesCreated).toBe(1);
 
-      const second = harvestDebateTestedForSession(session, repoRoot);
+      const second = harvestDebateTestedForSession(session, repoRoot, BUILTIN_AI_CONTEXT);
       expect(second.entriesCreated).toBe(0);
       expect(second.skipped).toBeNull();
 
@@ -187,7 +188,7 @@ describe('harvestDebateTestedForSession', () => {
     try {
       const accStatBefore = fs.statSync(path.join(repoRoot, 'data', 'taxonomy', 'Origin', 'accelerationist.json')).mtimeMs;
       const session = makeTranscriptSession('debate-010', ['saf-beliefs-010']);
-      harvestDebateTestedForSession(session, repoRoot);
+      harvestDebateTestedForSession(session, repoRoot, BUILTIN_AI_CONTEXT);
 
       const accStatAfter = fs.statSync(path.join(repoRoot, 'data', 'taxonomy', 'Origin', 'accelerationist.json')).mtimeMs;
       expect(accStatAfter).toBe(accStatBefore);
@@ -208,7 +209,7 @@ describe('harvestDebateTestedForSession', () => {
         created_at: '2026-09-05T10:00:00Z',
         transcript: [{ taxonomy_refs: ['sit-001', 'cc-001', 'acc-beliefs-020'] }],
       };
-      const result = harvestDebateTestedForSession(session, repoRoot);
+      const result = harvestDebateTestedForSession(session, repoRoot, BUILTIN_AI_CONTEXT);
       // sit-* and cc-* don't match ^(acc|saf|skp)- so they're filtered before BDI check
       expect(result.nodesUpdated).toEqual(['acc-beliefs-020']);
     } finally {
@@ -224,7 +225,7 @@ describe('harvestDebateTestedForSession', () => {
         id: 'debate-030',
         transcript: [{ speaker: 'acc', taxonomy_refs: [] }],
       };
-      const result = harvestDebateTestedForSession(session, repoRoot);
+      const result = harvestDebateTestedForSession(session, repoRoot, BUILTIN_AI_CONTEXT);
       expect(result.entriesCreated).toBe(0);
       expect(result.nodesUpdated).toHaveLength(0);
       expect(result.skipped).toBeNull();
@@ -254,7 +255,7 @@ describe('harvestDebateTestedForSession', () => {
         argument_network: { nodes: [anNode], edges: [] },
         transcript: [{ taxonomy_refs: ['acc-beliefs-040', 'saf-beliefs-040'] }],
       };
-      const result = harvestDebateTestedForSession(session, repoRoot);
+      const result = harvestDebateTestedForSession(session, repoRoot, BUILTIN_AI_CONTEXT);
       // Both AN ref and transcript-only ref must be harvested
       expect(result.nodesUpdated).toContain('acc-beliefs-040');
       expect(result.nodesUpdated).toContain('saf-beliefs-040');
@@ -384,5 +385,38 @@ describe('formatLagLine (t/709)', () => {
   it('keeps the counts line when files were read, including a real Lag: 0', () => {
     expect(formatLagLine(308, zero)).toBe('  Cited nodes (BDI): 0  |  Harvested: 0  |  Lag: 0');
     expect(formatLagLine(3, { total: 9, harvested: 7, lag: 2 })).toBe('  Cited nodes (BDI): 9  |  Harvested: 7  |  Lag: 2');
+  });
+});
+
+// t/2778 (tests first, PA ruling t/2778#68): the AI topic's files, refs and records, pinned before the function takes a topic.
+describe('harvestDebateTestedForSession on the AI topic (t/2778 pins)', () => {
+  it('rewrites only the touched AI file, as two-space JSON with a final newline, and leaves the other two byte-identical', () => {
+    const { repoRoot, cleanup } = makeTempDataRoot([makePovNode('acc-beliefs-001'), makePovNode('saf-beliefs-001'), makePovNode('skp-beliefs-001')]);
+    try {
+      const dir = path.join(repoRoot, 'data', 'taxonomy', 'Origin');
+      const before = Object.fromEntries(['safetyist.json', 'skeptic.json'].map(f => [f, fs.readFileSync(path.join(dir, f), 'utf-8')]));
+      const result = harvestDebateTestedForSession(makeTranscriptSession('debate-077', ['acc-beliefs-001', 'grw-beliefs-001']), repoRoot, BUILTIN_AI_CONTEXT);
+      expect(result).toEqual({ entriesCreated: 1, nodesUpdated: ['acc-beliefs-001'], skipped: null });
+      const text = fs.readFileSync(path.join(dir, 'accelerationist.json'), 'utf-8');
+      expect(text).toBe(JSON.stringify(JSON.parse(text), null, 2) + '\n');
+      expect(JSON.parse(text).pov).toBe('accelerationist');
+      for (const f of ['safetyist.json', 'skeptic.json']) expect(fs.readFileSync(path.join(dir, f), 'utf-8')).toBe(before[f]);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('collectSessionTaxonomyRefs keeps only the AI prefixes', () => {
+    expect(collectSessionTaxonomyRefs(makeTranscriptSession('d', ['acc-beliefs-001', 'grw-beliefs-001', 'saf-desires-002', 'skp-x', 'sit-001']))).toEqual(['acc-beliefs-001', 'saf-desires-002', 'skp-x']);
+  });
+
+  it('throws when an AI camp file is missing', () => {
+    const { repoRoot, cleanup } = makeTempDataRoot([makePovNode('acc-beliefs-001')]);
+    try {
+      fs.rmSync(path.join(repoRoot, 'data', 'taxonomy', 'Origin', 'skeptic.json'));
+      expect(() => harvestDebateTestedForSession(makeTranscriptSession('debate-078', ['acc-beliefs-001']), repoRoot, BUILTIN_AI_CONTEXT)).toThrow(/ENOENT/);
+    } finally {
+      cleanup();
+    }
   });
 });

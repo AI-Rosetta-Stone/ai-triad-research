@@ -64,7 +64,7 @@ export function registerDebateHandlers(ctx: TopicContext): void {
   });
 
   trustedHandle('save-debate-session', async (_event, session: unknown, caller: string) => {
-    await saveDebateSession(session, caller);
+    await saveDebateSession(session, caller, ctx); // t/2778: the harvest on save serves the topic these handlers were registered with
   });
 
   trustedHandle('delete-debate-session', (_event, id: string) => {
