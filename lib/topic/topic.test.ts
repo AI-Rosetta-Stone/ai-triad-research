@@ -330,7 +330,7 @@ describe('createTopicLoader', () => {
     };
     const warns: [string, string][] = [];
     let clock = 1_000_000;
-    const loader = createTopicLoader(reader, { packRoot: '/p', ...(withFallback ? { fallback: BUILTIN_AI_MANIFEST as TopicManifest } : {}), warn: (l, m) => warns.push([l, m]), now: () => clock, ...(ttlMs === undefined ? {} : { ttlMs }) });
+    const loader = createTopicLoader(reader, { packRoot: '/p', ...(withFallback ? { fallback: BUILTIN_AI_MANIFEST as TopicManifest } : {}), warn: (l, m) => { if (!m.includes('PACK_CONTENT_FALLBACK kind=compat')) warns.push([l, m]); }, now: () => clock, ...(ttlMs === undefined ? {} : { ttlMs }) });
     return { state, warns, loader, tick: (ms: number) => { clock += ms; } };
   }
 

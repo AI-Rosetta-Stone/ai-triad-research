@@ -21,6 +21,7 @@
 
 import { createHash } from 'node:crypto';
 import { ActionableError } from '../debate/errors.js';
+import { applyCompatFallback, dropUnknownCompatRecords } from './compatRead.js';
 import { readPackContent } from './packContent.js';
 import { createTopicContext, type TopicContext } from './context.js';
 import { parseTopicManifestResult } from './parse.js';
@@ -80,6 +81,8 @@ export function createTopicLoader(reader: TopicReader, opts: TopicLoaderOptions)
   const ttl = opts.ttlMs ?? 60_000;
   const mainRef = opts.mainRef ?? 'main';
   const states = new Map<string, RefState>();
+  /** Refs whose compat fallback has been logged: once per process for each ref, not once per load (the loader reads again every ttl; production has no compat until t/2752). */
+  const compatFallbackLogged = new Set<string>();
   const stateOf = (ref: string): RefState => {
     let s = states.get(ref);
     if (!s) { s = { nextCheckAt: 0, lastWarnAt: -Infinity, stats: { reads: 0, fallbacks: 0, failures: 0 } }; states.set(ref, s); }
@@ -98,12 +101,21 @@ export function createTopicLoader(reader: TopicReader, opts: TopicLoaderOptions)
     if (text === null) return { kind: 'absent' };
     let raw: unknown;
     try { raw = JSON.parse(text); } catch (err) { return { kind: 'invalid', reason: `not valid JSON (${errText(err)})`, code: 'manifest_not_object' }; }
-    const parsed = parseTopicManifestResult(raw);
+    const topicWarn = (level: TopicWarnLevel, message: string): void => opts.warn(level, `topic pack (ref ${ref}): ${message}`);
+    const tolerant = dropUnknownCompatRecords(raw);
+    if (tolerant.dropped.length > 0) topicWarn('warn', `compat record id(s) the platform does not list ignored (${tolerant.dropped.slice(0, 8).map((d) => `"${d.slice(0, 40)}"`).join(', ')})`);
+    const parsed = parseTopicManifestResult(tolerant.raw);
     if (!parsed.ok) return { kind: 'invalid', reason: parsed.issues.slice(0, 5).map((i) => (i.path ? `${i.path}: ${i.message}` : i.message)).join('; '), code: parsed.issues[0].code };
-    const content = await readPackContent(reader, parsed.manifest, ref, (level, message) => opts.warn(level, `topic pack (ref ${ref}): ${message}`));
+    const withCompat = applyCompatFallback(parsed.manifest, opts.fallback);
+    if (withCompat.used && !compatFallbackLogged.has(ref)) {
+      compatFallbackLogged.add(ref);
+      topicWarn('warn', `PACK_CONTENT_FALLBACK kind=compat topic=${withCompat.manifest.topic.id}: the pack's manifest has no compat entry; using the built-in one (until the pack carries it, t/2752)`);
+    }
+    const manifest = withCompat.manifest;
+    const content = await readPackContent(reader, manifest, ref, topicWarn);
     const token = createHash('sha256').update(text);
     for (const t of content.texts) token.update('\u0000').update(t);
-    return { kind: 'ok', ctx: createTopicContext(parsed.manifest, { packRoot: opts.packRoot, wording: content.wording, intro: content.intro }), token: token.digest('hex') };
+    return { kind: 'ok', ctx: createTopicContext(manifest, { packRoot: opts.packRoot, wording: content.wording, intro: content.intro }), token: token.digest('hex') };
   }
 
   function unavailable(ref: string, problem: string): ActionableError {
@@ -184,6 +196,6 @@ export function createTopicLoader(reader: TopicReader, opts: TopicLoaderOptions)
       for (const [ref, s] of states) out[ref] = { ...s.stats, lastGoodAgeMs: s.good ? now() - s.good.at : null, degraded: s.degraded ?? null };
       return out;
     },
-    resetForTest() { states.clear(); },
+    resetForTest() { states.clear(); compatFallbackLogged.clear(); },
   };
 }
