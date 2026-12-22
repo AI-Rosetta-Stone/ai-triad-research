@@ -9,7 +9,7 @@ import { createPortal } from 'react-dom';
 import { useTopic } from '../../topic/TopicProvider';
 import { useMinWidth } from './useMinWidth';
 import { SourceDocCard } from './StatementSourcesLine';
-import { SourceOneLiner, useSourceCard, yearOf } from './SourceCardDetails';
+import { SourceOneLiner, useSeen, useSourceCard, yearOf } from './SourceCardDetails';
 import { pillTextOf } from './factCheckView';
 import { useState } from 'react';
 import type { DebateSource, DebateSources } from './debateSources';
@@ -51,10 +51,11 @@ export function SourceRowView({ source, showCamps }: { source: DebateSource; sho
   const [open, setOpen] = useState(false);
   const cardId = useId();
   const { doc } = source;
-  const { state, retry } = useSourceCard(doc.docId);
+  const rowRef = useRef<HTMLLIElement>(null);
+  const { state, retry } = useSourceCard(doc.docId, useSeen(rowRef)); // t/2909: ask for the cards of the rows that have been on screen
   const year = (state.status === 'ready' ? yearOf(state.card?.date_published) : null) ?? doc.year;
   return (
-    <li className="dsp-row">
+    <li className="dsp-row" ref={rowRef}>
       <button type="button" className="dsp-row-title" aria-expanded={open} aria-controls={open ? cardId : undefined} onClick={() => setOpen(o => !o)}>{doc.title}</button>
       {doc.idLike && <span className="dsp-row-note">title not recorded</span>}
       <span className="dsp-row-meta">
