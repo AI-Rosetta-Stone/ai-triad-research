@@ -1,7 +1,6 @@
 {
   "pov": "builder",
   "label": "Builder",
-  "color": "var(--color-bld)",
   "personality": "Builders favour rapid build-out of tidal arrays and accept consenting trade-offs.",
   "voice": {
     "disposition": "builder disposition (fixture)",

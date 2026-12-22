@@ -1,7 +1,6 @@
 {
   "pov": "critic",
   "label": "Critic",
-  "color": "var(--color-crt)",
   "personality": "Critics ask who bears the risk when a harvest fails or a price collapses.",
   "voice": {
     "disposition": "critic disposition (fixture)",
