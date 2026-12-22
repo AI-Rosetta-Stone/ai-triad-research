@@ -8,6 +8,7 @@ function nonAiContext(): TopicContext {
   if (BUILTIN_AI_MANIFEST.camps.length !== prefixes.length) throw new Error('unexpected built-in camp count');
   const manifest = parseTopicManifest({
     ...BUILTIN_AI_MANIFEST,
+    compat: undefined, // the AI compat entry names the AI camp keys, which this manifest replaces
     topic: { ...BUILTIN_AI_MANIFEST.topic, id: 'tidal-energy' },
     camps: BUILTIN_AI_MANIFEST.camps.map((camp, index) => {
       const prefix = prefixes[index];

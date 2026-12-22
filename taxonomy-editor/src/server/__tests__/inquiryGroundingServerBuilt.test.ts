@@ -36,7 +36,7 @@ vi.mock('../ai/aiBackends.js', () => ({
   generateText: vi.fn(),
 }));
 vi.mock('../../../../lib/debate/headlessRunner.js', () => ({ runHeadlessDebate: vi.fn() }));
-vi.mock('../../../../lib/debate/taxonomyLoader.js', () => ({ loadTopicTaxonomy: () => ({}) }));   // t/2764: the deps load with loadTopicTaxonomy
+vi.mock('../../../../lib/debate/taxonomyLoader.js', () => ({ loadTopicTaxonomy: () => ({ taxonomy: {}, topic: { id: 'ai-policy' } }) }));   // t/2764, t/2778: the deps load the pair with loadTopicTaxonomy
 vi.mock('../config.js', () => ({ getProjectRoot: () => '/repo' }));
 vi.mock('../../../../lib/debate/inquiryPipeline.js', () => ({
   runInquiryPipeline: async (_req: unknown, deps: InquiryPipelineDeps) => { h.capturedDeps = deps; return { schemaVersion: 1 }; },

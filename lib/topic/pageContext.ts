@@ -20,7 +20,7 @@ import {
   BDI_CATEGORIES, capitalise, deepFreeze,
   type CampInfo, type TopicContext,
 } from './context.js';
-import { BUILTIN_GLYPHS, CAMP_ROLES, CAMP_COLOR_PATTERN, CAMP_KEY, CAMP_PREFIX, GLYPH_PATH_PATTERN, TOPIC_LIMITS, plainText, type CampVariant, type TopicId } from './schema.js';
+import { BUILTIN_GLYPHS, CAMP_ROLES, CAMP_SLOTS, COMPAT_NAME, COMPAT_RECORD_IDS, CAMP_COLOR_PATTERN, CAMP_KEY, CAMP_PREFIX, GLYPH_PATH_PATTERN, TOPIC_LIMITS, plainText, type CampVariant, type TopicId } from './schema.js';
 import { parseIgnoringUnknownKeys } from './ignoreUnknown.js';
 import { assertTopicId } from './topicId.js';
 import { IntroFieldsSchema, type IntroFields } from './intro.js';
@@ -45,6 +45,8 @@ const PublicCampSchema = z.strictObject({
   description: plainText(TOPIC_LIMITS.campDescription),
   color: z.string().regex(CAMP_COLOR_PATTERN),
   glyph: PublicGlyphSchema,
+  /** The palette slot, present only when the manifest declares them (all camps or none); absent means the camp's position. */
+  slot: z.enum(CAMP_SLOTS).optional(),
   variants: z.array(PublicVariantSchema).max(TOPIC_LIMITS.variants),
 });
 
@@ -59,6 +61,8 @@ export const PublicTopicSchema = z.strictObject({
   /** The intro copy (shown on Home and sign-in). The wording slots are NOT here: they are prompt material and reach a tool through its own route (t/2740#9). */
   intro: IntroFieldsSchema.optional(),
   modules: z.strictObject({ policyActions: z.boolean(), empiricalFactCheck: z.boolean() }),
+  /** Stored names per camp for the records of ADR-0005 section 7, so a page can read records written under them. Present only for a pack that has the entry. */
+  compat: z.strictObject({ campFields: z.record(z.string(), z.record(z.string(), z.string().regex(COMPAT_NAME))) }).optional(),
   camps: z.array(PublicCampSchema).min(TOPIC_LIMITS.camps.min).max(TOPIC_LIMITS.camps.max),
 });
 
@@ -133,6 +137,7 @@ function pageCamp(c: PublicCamp): PageCampInfo {
     role: c.role, description: c.description, color: c.color, glyph: c.glyph,
     variants: Object.freeze(c.variants.map(pageVariant)),
     cssVar: `--color-${c.prefix}`, nodePrefix: `${c.prefix}-`,
+    ...(c.slot !== undefined ? { slot: c.slot } : {}),
   };
   defineThrowing(out, ['taxonomyFile', 'persona', 'fileStem'], [], 'camp ');
   return Object.freeze(out) as unknown as PageCampInfo;
@@ -156,7 +161,7 @@ export function parsePublicTopic(raw: unknown, warn?: (message: string) => void)
 export function createPageTopicContext(topicId: string, publicTopic: unknown, content: Pick<TopicContent, 'wording'> & { warn?: (message: string) => void } = {}): PageTopicContext {
   const id = assertTopicId(topicId) as TopicId;
   const form = deepFreeze(parsePublicTopic(publicTopic, content.warn));
-  const camps = Object.freeze(form.camps.map(pageCamp));
+  const camps = Object.freeze(form.camps.map((c) => pageCamp(c)));
   const byKey = new Map(camps.map((c) => [c.key, c]));
   const byPrefix = new Map(camps.map((c) => [c.prefix, c]));
   const nodeIdPattern = new RegExp(`^(${camps.map((c) => c.prefix).join('|')})-(${BDI_CATEGORIES.join('|')})-[0-9]{3}$`);
@@ -171,6 +176,7 @@ export function createPageTopicContext(topicId: string, publicTopic: unknown, co
     issue: form.issue,
     domainPhrase: form.domainPhrase,
     subtopics: form.subtopics,
+    compatNames: (recordId: string) => (form.compat?.campFields[recordId] as Readonly<Record<string, string>> | undefined),
     summary: form.summary ?? form.issue,
     // The wording slots are not in the public form; a tool's own route supplies them (t/2750), and until then every slot is absent.
     wordingSlots: deepFreeze(structuredClone(content.wording ?? {})) as Readonly<Partial<WordingSlots>>,
@@ -194,6 +200,12 @@ export function createPageTopicContext(topicId: string, publicTopic: unknown, co
   return Object.freeze(ctx) as unknown as PageTopicContext;
 }
 
+function compatOf(ctx: TopicContext): Record<string, Record<string, string>> {
+  const out: Record<string, Record<string, string>> = {};
+  for (const id of COMPAT_RECORD_IDS) { const names = ctx.compatNames(id); if (names) out[id] = { ...names }; }
+  return out;
+}
+
 /** The public form of a context's topic: what `GET /api/topic` answers. Works on either kind of context, so the server and a test share it. */
 export function toPublicTopic(ctx: TopicContext): PublicTopic {
   return PublicTopicSchema.parse({
@@ -201,6 +213,7 @@ export function toPublicTopic(ctx: TopicContext): PublicTopic {
     issue: ctx.issue,
     domainPhrase: ctx.domainPhrase,
     subtopics: [...ctx.subtopics],
+    ...(Object.keys(compatOf(ctx)).length > 0 ? { compat: { campFields: compatOf(ctx) } } : {}),
     // Declared only: a summary equal to `issue` is the fallback, not a declaration.
     ...(ctx.summary !== ctx.issue ? { summary: ctx.summary } : {}),
     ...(Object.keys(ctx.intro).length > 0 ? { intro: structuredClone(ctx.intro) } : {}),
@@ -208,6 +221,7 @@ export function toPublicTopic(ctx: TopicContext): PublicTopic {
     camps: ctx.camps.map((c) => ({
       key: c.key, prefix: c.prefix, label: c.label, shortLabel: c.shortLabel, role: c.role, description: c.description, color: c.color,
       glyph: typeof c.glyph === 'string' ? c.glyph : { paths: [...c.glyph.paths] },
+      ...(c.slot !== undefined ? { slot: c.slot } : {}),
       variants: c.variants.map((v) => ({ id: v.id, label: v.label, description: v.description })),
     })),
   });

@@ -39,7 +39,7 @@ vi.mock('../../../../lib/debate/inquiryPipeline.js', () => ({
 vi.mock('../storage/sourcesIndexReader.js', () => ({ loadSourcesIndex: async () => null }));
 vi.mock('../storage/debateStore.js', () => ({ saveDebateSession: vi.fn(async () => ({ newVersion: 1 })) }));
 vi.mock('../routes/corpusAssemblyCache.js', () => ({ getAssembledCorpus: async () => ({ povNodes: [], situationNodes: [], nodeEmbeddings: {}, allNodeIds: [] }) }));
-vi.mock('../../../../lib/debate/taxonomyLoader.js', () => ({ loadTopicTaxonomy: () => ({ embeddings: {} }) }));   // t/2764: the deps load with loadTopicTaxonomy
+vi.mock('../../../../lib/debate/taxonomyLoader.js', () => ({ loadTopicTaxonomy: () => ({ taxonomy: { embeddings: {} }, topic: { id: 'ai-policy' } }) }));   // t/2764, t/2778: the deps load the pair with loadTopicTaxonomy
 vi.mock('../logger.js', () => {
   const l = () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() });
   return { log: { server: l(), api: l(), ai: l() } };

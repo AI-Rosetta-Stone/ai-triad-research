@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import type { StateCreator } from 'zustand';
+import { documentTopic } from '../../../topic/documentTopic'; // t/2797: the bound topic's domain phrase, read at call time
 import type { DebateStore } from '../types';
 import type { ReflectionEdit, ReflectionResult } from '../types';
 import { formatGapHint } from '../shared/prompts';
@@ -1031,6 +1032,7 @@ export async function buildPostTerminationPipelineInput(
     personality: info.personality,
     ...seatSouls(activeDebate, responderPover), // t/3975: soul + opponentSouls
     topic,
+    domainPhrase: documentTopic().domainPhrase,
     taxonomyContext: taxonomyBlock,
     commitmentContext: commitBlock,
     establishedPoints: establishedBlock,
@@ -1252,6 +1254,7 @@ export async function buildTurnPipelineContext(responderPover: _ModResult['respo
     personality: info.personality,
     ...crSouls, // t/3975: soul + opponentSouls
     topic,
+    domainPhrase: documentTopic().domainPhrase,
     taxonomyContext: taxonomyBlock,
     commitmentContext: commitBlock,
     establishedPoints: establishedBlock,

@@ -77,4 +77,22 @@ describe('TabBar', () => {
     expect(tabs.map(t => t.getAttribute('data-tab'))).toEqual(['skeptic', 'safetyist']);
     expect(tabs.map(t => t.textContent)).toEqual(['skeptic (renamed)', 'safetyist (renamed)']);
   });
+
+  it("every camp tab carries its own camp's colour and tint tokens, so one CSS rule colours any topic's active tab (t/2757)", () => {
+    renderWithTopic(<TabBar />);
+    const tabs = Array.from(document.querySelectorAll<HTMLElement>('button[data-camp-tab]'));
+    expect(tabs.map((t) => t.style.getPropertyValue('--camp-tab'))).toEqual(['var(--color-acc)', 'var(--color-saf)', 'var(--color-skp)']);
+    expect(tabs.map((t) => t.style.getPropertyValue('--camp-tab-bg'))).toEqual(['var(--color-acc-bg)', 'var(--color-saf-bg)', 'var(--color-skp-bg)']);
+  });
+
+  it("under another topic the tokens are that topic's camps", () => {
+    const manifest = JSON.parse(JSON.stringify(BUILTIN_AI_MANIFEST)) as TopicManifest;
+    manifest.topic = { ...manifest.topic, id: 'orchard-trade' };
+    manifest.camps = manifest.camps.map((c, i) => ({ ...c, key: ['grower', 'broker', 'critic'][i], prefix: ['grw', 'brk', 'crt'][i], label: ['Grower', 'Broker', 'Critic'][i] })) as TopicManifest['camps'];
+    for (const c of manifest.camps) delete (c as { slot?: string }).slot;
+    delete (manifest as { compat?: unknown }).compat;
+    renderWithTopic(<TabBar />, createTopicContext(manifest, { packRoot: '<test>' }));
+    const tabs = Array.from(document.querySelectorAll<HTMLElement>('button[data-camp-tab]'));
+    expect(tabs.map((t) => t.style.getPropertyValue('--camp-tab'))).toEqual(['var(--color-grw)', 'var(--color-brk)', 'var(--color-crt)']);
+  });
 });

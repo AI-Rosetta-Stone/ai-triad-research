@@ -8,6 +8,7 @@ import { DebateEngine } from '../../debateEngine.js';
 import type { DebateConfig } from '../../debateEngine.js';
 import type { ExtendedAIAdapter } from '../../aiAdapter.js';
 
+import { BUILTIN_AI_CONTEXT } from '../../../topic/browser.js';   // t/2778: the engine's topic
 const FIXTURE_NAMES: FixtureName[] = [
   'pre-synthesis',
   'post-synthesis-p1',
@@ -129,7 +130,7 @@ describe('Checkpoint fixtures', () => {
         stopAfterStage: 'synthesis-p1',
       };
       const result = await DebateEngine.resume(
-        session, config, createStubAdapter(), createMinimalTaxonomy(),
+        session, config, createStubAdapter(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT,
       );
       expect(result.id).toBe('fixture-pre-synthesis');
       expect(result.diagnostics?.overview.total_elapsed_ms).toBeGreaterThanOrEqual(0);
@@ -143,7 +144,7 @@ describe('Checkpoint fixtures', () => {
         stopAfterStage: 'synthesis-p3',
       };
       const result = await DebateEngine.resume(
-        session, config, createStubAdapter(), createMinimalTaxonomy(),
+        session, config, createStubAdapter(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT,
       );
       expect(result.id).toBe('fixture-post-synthesis-p3');
       expect(result.diagnostics?.overview.total_elapsed_ms).toBeGreaterThanOrEqual(0);

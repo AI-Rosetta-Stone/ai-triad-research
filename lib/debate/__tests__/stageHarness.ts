@@ -16,6 +16,7 @@ import { FlightRecorder } from '../../flight-recorder/flightRecorder.js';
 import { setGlobalRecorder, getGlobalRecorder, clearGlobalRecorder } from '../../flight-recorder/index.js';
 import type { FlightRecorderEvent } from '../../flight-recorder/types.js';
 
+import { BUILTIN_AI_CONTEXT } from '../../topic/browser.js';   // t/2778: the engine's topic
 // ── Types ────────────────────────────────────────────────
 
 export type FaultSpec =
@@ -196,7 +197,7 @@ export class StageHarness {
     try {
       const session = await Promise.race([
         DebateEngine.resume(
-          checkpoint, config, adapter, createMinimalTaxonomy() as any,
+          checkpoint, config, adapter, createMinimalTaxonomy() as any, BUILTIN_AI_CONTEXT,
         ),
         new Promise<never>((_, reject) =>
           setTimeout(() => reject(new Error('StageHarness timeout')), timeout)),

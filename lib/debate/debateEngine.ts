@@ -134,6 +134,7 @@ import { loadCoverageMap } from './corpusCoverage.js';
 import { computeTaxonomyGapAnalysis } from './taxonomyGapAnalysis.js';
 import { checkClaimExclusionBoundary, checkDraftScopeBoundary, filterByExclusionAbsolute, EXCLUSION_RATIO_THRESHOLD, SCOPE_BOUNDARY_THRESHOLD } from './exclusionGuard.js';
 import { ActionableError } from './errors.js';
+import { assertTopicMatchesTaxonomy, type TopicContext } from './debateEngine/engineTopic.js';   // t/2778: the engine's topic, a constructor dependency
 import { computeCampInsularityRate, isInsularityCritical, selectCrossCampNode, type InsularityInjection } from './schemeStagnation.js';
 import { nodePovFromId } from './nodeIdUtils.js';
 import type { ContextManifestEntry } from './taxonomyGapAnalysis.js';
@@ -225,6 +226,7 @@ export class DebateEngine {
   private config: DebateConfig;
   private adapter: AIAdapter;
   private taxonomy: DebateTaxonomy;
+  private topic: TopicContext;   // t/2778: where the camps' keys and prefixes come from; read through `_internal.topic`
   private session!: DebateSession;
   private onProgress?: (p: DebateProgress) => void;
   private apiCallCount = 0;
@@ -376,7 +378,8 @@ export class DebateEngine {
     }
   }
 
-  constructor(config: DebateConfig, adapter: AIAdapter | ExtendedAIAdapter, taxonomy: DebateTaxonomy) {
+  /** @param topic The topic the taxonomy was loaded for (t/2778, PA t/2778#9): beside `taxonomy`, never in the config (saved into the session); no AI fallback. */
+  constructor(config: DebateConfig, adapter: AIAdapter | ExtendedAIAdapter, taxonomy: DebateTaxonomy, topic: TopicContext) {
     const merged: DebateConfig['stageModels'] = { ...config.stageModels };
 
     if (config.evaluatorModel && !merged.evaluator) {
@@ -402,6 +405,7 @@ export class DebateEngine {
     this._talmudicCorpus = initTalmudicCorpusFromConfig(this.config);
     this.adapter = adapter;
     this.taxonomy = taxonomy;
+    this.topic = assertTopicMatchesTaxonomy(topic, taxonomy);
     applyExplorationConfigDefaults(this._internal);
   }
 
@@ -821,9 +825,10 @@ export class DebateEngine {
     config: DebateConfig,
     adapter: AIAdapter | ExtendedAIAdapter,
     taxonomy: DebateTaxonomy,
+    topic: TopicContext,
     onProgress?: (p: DebateProgress) => void,
   ): Promise<DebateSession> {
-    const engine = new DebateEngine(config, adapter, taxonomy);
+    const engine = new DebateEngine(config, adapter, taxonomy, topic);
     engine.session = checkpoint;
     engine.onProgress = onProgress;
     if (adapter.onRetryProgress === undefined) {

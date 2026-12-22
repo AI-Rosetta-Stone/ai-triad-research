@@ -17,7 +17,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const RENDERER = path.join(HERE, '..', '..', 'taxonomy-editor', 'src', 'renderer');
 
 const withKey = (key: string) => {
-  const m = structuredClone(BUILTIN_AI_MANIFEST) as { camps: { key: string }[] };
+  const m = structuredClone(BUILTIN_AI_MANIFEST) as { camps: { key: string }[]; compat?: unknown };
+  delete m.compat; // the AI compat entry names the AI camp keys, which this test replaces
   m.camps[0].key = key;
   return m;
 };

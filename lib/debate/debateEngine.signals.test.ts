@@ -13,6 +13,7 @@ import type { LoadedTaxonomy } from './taxonomyLoader.js';
 import { createMockAdapter, createMinimalTaxonomy, createDefaultConfig } from './debateEngine.testHelpers.js';
 
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the engine's topic
 // ── Adaptive situation re-scoring (t/455) ────────────────
 
 describe('_rescoreSituations', () => {
@@ -20,7 +21,7 @@ describe('_rescoreSituations', () => {
     const config = createDefaultConfig();
     const adapter = createMockAdapter();
     const taxonomy = { ...createMinimalTaxonomy(), ...taxonomyOverrides };
-    const engine = new DebateEngine(config, adapter, taxonomy);
+    const engine = new DebateEngine(config, adapter, taxonomy, BUILTIN_AI_CONTEXT);
     (engine as any).initSession();
     return engine;
   }
@@ -104,7 +105,7 @@ describe('_rescoreSituations', () => {
 
 // Helper: run engine and return session (may throw)
 async function config_stamps_test(config: DebateConfig, adapter: ExtendedAIAdapter) {
-  const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+  const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
   return engine.run();
 }
 
@@ -113,7 +114,7 @@ async function config_stamps_test(config: DebateConfig, adapter: ExtendedAIAdapt
 describe('Duplicate opening guard (t/919)', () => {
   function makeInitializedEngine() {
     const config = createDefaultConfig();
-    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy());
+    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     (engine as any).initSession();
     return engine as any;
   }
@@ -165,7 +166,7 @@ describe('Duplicate opening guard (t/919)', () => {
       // summary
       '{"summary": "test"}',
     ];
-    const engine = new DebateEngine(config, createMockAdapter(responses), createMinimalTaxonomy());
+    const engine = new DebateEngine(config, createMockAdapter(responses), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     (engine as any).initSession();
 
     // Pre-populate safetyist opening
@@ -197,7 +198,7 @@ describe('Snapshot callback (t/932)', () => {
     const config = createDefaultConfig({ onSnapshot });
     const adapter = createMockAdapter();
     const taxonomy = createMinimalTaxonomy();
-    const engine = new DebateEngine(config, adapter, taxonomy);
+    const engine = new DebateEngine(config, adapter, taxonomy, BUILTIN_AI_CONTEXT);
 
     // Initialize the session so emitSnapshot has something to pass
     (engine as any).initSession();
@@ -215,7 +216,7 @@ describe('Snapshot callback (t/932)', () => {
     const config = createDefaultConfig({ onSnapshot });
     const adapter = createMockAdapter();
     const taxonomy = createMinimalTaxonomy();
-    const engine = new DebateEngine(config, adapter, taxonomy);
+    const engine = new DebateEngine(config, adapter, taxonomy, BUILTIN_AI_CONTEXT);
     (engine as any).initSession();
 
     expect(() => (engine as any).emitSnapshot('error')).not.toThrow();
@@ -226,7 +227,7 @@ describe('Snapshot callback (t/932)', () => {
     const config = createDefaultConfig();
     const adapter = createMockAdapter();
     const taxonomy = createMinimalTaxonomy();
-    const engine = new DebateEngine(config, adapter, taxonomy);
+    const engine = new DebateEngine(config, adapter, taxonomy, BUILTIN_AI_CONTEXT);
     (engine as any).initSession();
 
     expect(() => (engine as any).emitSnapshot('round_complete')).not.toThrow();
@@ -237,7 +238,7 @@ describe('Snapshot callback (t/932)', () => {
 
 describe('rate-limit adaptive throttling', () => {
   it('recordRateLimit sets a 15s initial backoff', () => {
-    const engine = new DebateEngine(createDefaultConfig(), createMockAdapter(), createMinimalTaxonomy());
+    const engine = new DebateEngine(createDefaultConfig(), createMockAdapter(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     expect((engine as any)._rateLimitBackoffMs).toBe(0);
 
     (engine as any).recordRateLimit();
@@ -247,7 +248,7 @@ describe('rate-limit adaptive throttling', () => {
   });
 
   it('recordRateLimit doubles backoff on consecutive calls, capped at 120s', () => {
-    const engine = new DebateEngine(createDefaultConfig(), createMockAdapter(), createMinimalTaxonomy());
+    const engine = new DebateEngine(createDefaultConfig(), createMockAdapter(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     (engine as any).recordRateLimit(); // 15s
     (engine as any).recordRateLimit(); // 30s
@@ -260,7 +261,7 @@ describe('rate-limit adaptive throttling', () => {
   });
 
   it('clearRateLimitBackoff halves backoff and eventually resets to 0', () => {
-    const engine = new DebateEngine(createDefaultConfig(), createMockAdapter(), createMinimalTaxonomy());
+    const engine = new DebateEngine(createDefaultConfig(), createMockAdapter(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     (engine as any)._rateLimitBackoffMs = 16_000;
     (engine as any)._lastRateLimitTime = Date.now();
@@ -280,7 +281,7 @@ describe('rate-limit adaptive throttling', () => {
   });
 
   it('isRateLimitError detects 429 and rate limit patterns', () => {
-    const engine = new DebateEngine(createDefaultConfig(), createMockAdapter(), createMinimalTaxonomy());
+    const engine = new DebateEngine(createDefaultConfig(), createMockAdapter(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     const check = (err: unknown) => (engine as any).isRateLimitError(err);
 
     expect(check(new Error('HTTP 429: Too Many Requests'))).toBe(true);
@@ -301,7 +302,7 @@ describe('rate-limit adaptive throttling', () => {
       },
     };
 
-    const engine = new DebateEngine(createDefaultConfig(), adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(createDefaultConfig(), adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     (engine as any).initSession();
 
     // First call should throw and record rate limit
@@ -317,7 +318,7 @@ describe('rate-limit adaptive throttling', () => {
   });
 
   it('throttle() waits when rate limit backoff is active', async () => {
-    const engine = new DebateEngine(createDefaultConfig(), createMockAdapter(), createMinimalTaxonomy());
+    const engine = new DebateEngine(createDefaultConfig(), createMockAdapter(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     (engine as any).onProgress = vi.fn();
 
     (engine as any)._rateLimitBackoffMs = 500;
@@ -334,7 +335,7 @@ describe('rate-limit adaptive throttling', () => {
   });
 
   it('throttle() skips wait when backoff window has elapsed', async () => {
-    const engine = new DebateEngine(createDefaultConfig(), createMockAdapter(), createMinimalTaxonomy());
+    const engine = new DebateEngine(createDefaultConfig(), createMockAdapter(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     (engine as any)._rateLimitBackoffMs = 1_000;
     (engine as any)._lastRateLimitTime = Date.now() - 2_000;
@@ -352,7 +353,7 @@ describe('rate-limit adaptive throttling', () => {
 describe('background field in DebateConfig', () => {
   it('populates session.topic.background from config.background', () => {
     const config = createDefaultConfig({ background: 'Market concentration data and capex analysis' });
-    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy());
+    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     (engine as any).initSession();
 
     expect((engine as any).session.topic.background).toBe('Market concentration data and capex analysis');
@@ -360,7 +361,7 @@ describe('background field in DebateConfig', () => {
 
   it('omits session.topic.background when config.background is not set', () => {
     const config = createDefaultConfig();
-    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy());
+    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     (engine as any).initSession();
 
     expect((engine as any).session.topic.background).toBeUndefined();
@@ -368,7 +369,7 @@ describe('background field in DebateConfig', () => {
 
   it('omits session.topic.background when config.background is empty string', () => {
     const config = createDefaultConfig({ background: '' });
-    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy());
+    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     (engine as any).initSession();
 
     expect((engine as any).session.topic.background).toBeUndefined();
@@ -440,7 +441,7 @@ describe('stopAfterStage on resume() (t/1161)', () => {
     const config = createDefaultConfig({ stopAfterStage: 'synthesis-p1' });
     const checkpoint = createCheckpoint(false);
 
-    const session = await DebateEngine.resume(checkpoint as any, config, adapter, createMinimalTaxonomy());
+    const session = await DebateEngine.resume(checkpoint as any, config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     expect(getCallCount()).toBe(1);
     expect(session.diagnostics!.overview.total_ai_calls).toBe(1);
@@ -452,7 +453,7 @@ describe('stopAfterStage on resume() (t/1161)', () => {
     const config = createDefaultConfig({ stopAfterStage: 'synthesis-p3' });
     const checkpoint = createCheckpoint(false);
 
-    const session = await DebateEngine.resume(checkpoint as any, config, adapter, createMinimalTaxonomy());
+    const session = await DebateEngine.resume(checkpoint as any, config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     expect(getCallCount()).toBe(3);
     expect(session.diagnostics!.overview.total_ai_calls).toBe(3);
@@ -464,7 +465,7 @@ describe('stopAfterStage on resume() (t/1161)', () => {
     const config = createDefaultConfig({ stopAfterStage: 'missing-arguments' });
     const checkpoint = createCheckpoint(false);
 
-    const session = await DebateEngine.resume(checkpoint as any, config, adapter, createMinimalTaxonomy());
+    const session = await DebateEngine.resume(checkpoint as any, config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     // 3 synthesis phases + 1 missing-arguments call
     expect(getCallCount()).toBeGreaterThanOrEqual(4);
@@ -476,7 +477,7 @@ describe('stopAfterStage on resume() (t/1161)', () => {
     const config = createDefaultConfig({ stopAfterStage: 'taxonomy-refinement' });
     const checkpoint = createCheckpoint(false);
 
-    const session = await DebateEngine.resume(checkpoint as any, config, adapter, createMinimalTaxonomy());
+    const session = await DebateEngine.resume(checkpoint as any, config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     // 3 synthesis + missing-arguments + taxonomy-refinement
     expect(getCallCount()).toBeGreaterThanOrEqual(5);
@@ -488,7 +489,7 @@ describe('stopAfterStage on resume() (t/1161)', () => {
     const config = createDefaultConfig();
     const checkpoint = createCheckpoint(false);
 
-    const session = await DebateEngine.resume(checkpoint as any, config, adapter, createMinimalTaxonomy());
+    const session = await DebateEngine.resume(checkpoint as any, config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     // Full pipeline: synthesis(3) + missing-args + taxonomy-ref + cross-cutting + extraction-coverage
     expect(getCallCount()).toBeGreaterThanOrEqual(5);
@@ -500,7 +501,7 @@ describe('stopAfterStage on resume() (t/1161)', () => {
     const config = createDefaultConfig({ stopAfterStage: 'synthesis-p1' });
     const checkpoint = createCheckpoint(true);
 
-    const session = await DebateEngine.resume(checkpoint as any, config, adapter, createMinimalTaxonomy());
+    const session = await DebateEngine.resume(checkpoint as any, config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     expect(getCallCount()).toBe(0);
     expect(session.diagnostics!.overview.total_elapsed_ms).toBeGreaterThanOrEqual(0);
@@ -512,8 +513,8 @@ describe('stopAfterStage on resume() (t/1161)', () => {
     const configFull = createDefaultConfig();
     const configFin = createDefaultConfig({ stopAfterStage: 'finalization' });
 
-    await DebateEngine.resume(createCheckpoint(false) as any, configFull, adapterFull, createMinimalTaxonomy());
-    await DebateEngine.resume(createCheckpoint(false) as any, configFin, adapterFin, createMinimalTaxonomy());
+    await DebateEngine.resume(createCheckpoint(false) as any, configFull, adapterFull, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
+    await DebateEngine.resume(createCheckpoint(false) as any, configFin, adapterFin, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     expect(getFinCount()).toBe(getFullCount());
   });

@@ -39,9 +39,8 @@
   border-bottom-color: var(--text-primary); /* t/2728 (Design): the selected camp tab is marked by bold and a 2px --text-primary underline, whatever the camp colour */
 }
 
-.tab-bar button[data-tab="accelerationist"].active { color: var(--color-acc); background: var(--color-acc-bg); }
-.tab-bar button[data-tab="safetyist"].active       { color: var(--color-saf); background: var(--color-saf-bg); }
-.tab-bar button[data-tab="skeptic"].active          { color: var(--color-skp); background: var(--color-skp-bg); }
+/* t/2757 (Design, #8197): one rule for every topic's camps; the button carries its camp's own colour tokens (TabBar.tsx), so no selector names a camp. The AI camps get the same values as before. */
+.tab-bar button[data-camp-tab].active { color: var(--camp-tab); background: var(--camp-tab-bg); }
 .tab-bar button[data-tab="situations"].active    { border-bottom-color: var(--color-sit);  color: var(--color-sit); background: var(--color-sit-bg); } /* t/198#8 */
 .tab-bar button[data-tab="conflicts"].active        { border-bottom-color: var(--color-conflicts); color: var(--color-conflicts); }
 .tab-bar button[data-tab="debate"].active           { border-bottom-color: var(--text-primary); color: var(--text-primary); }

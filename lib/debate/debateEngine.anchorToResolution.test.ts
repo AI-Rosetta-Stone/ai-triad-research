@@ -13,6 +13,7 @@ import { DebateEngine } from './debateEngine.js';
 import { TopicPipeline } from './topicPipeline.js';
 import { createMockAdapter, createMinimalTaxonomy, createDefaultConfig } from './debateEngine.testHelpers.js';
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the engine's topic
 function mockResponses(): string[] {
   const responses: string[] = [];
   for (let i = 0; i < 200; i++) {
@@ -39,7 +40,7 @@ describe('DebateEngine: anchorToResolution (t/284 item 2)', () => {
   it('runs resolution anchoring when anchorToResolution is on and clarification is off', async () => {
     const spy = vi.spyOn(TopicPipeline.prototype, 'runResolutionAnchoring');
     const config = createDefaultConfig({ enableClarification: false, anchorToResolution: true, rounds: 1 });
-    const engine = new DebateEngine(config, createMockAdapter(mockResponses()), createMinimalTaxonomy());
+    const engine = new DebateEngine(config, createMockAdapter(mockResponses()), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     await engine.run();
     expect(spy).toHaveBeenCalledTimes(1);
   });
@@ -47,7 +48,7 @@ describe('DebateEngine: anchorToResolution (t/284 item 2)', () => {
   it('does not run resolution anchoring by default (flag off, clarification off)', async () => {
     const spy = vi.spyOn(TopicPipeline.prototype, 'runResolutionAnchoring');
     const config = createDefaultConfig({ enableClarification: false, rounds: 1 });
-    const engine = new DebateEngine(config, createMockAdapter(mockResponses()), createMinimalTaxonomy());
+    const engine = new DebateEngine(config, createMockAdapter(mockResponses()), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     await engine.run();
     expect(spy).not.toHaveBeenCalled();
   });

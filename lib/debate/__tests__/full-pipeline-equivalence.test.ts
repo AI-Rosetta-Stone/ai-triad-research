@@ -17,6 +17,7 @@ import type { DebateConfig } from '../debateEngine.js';
 import type { ExtendedAIAdapter, GenerateOptions } from '../aiAdapter.js';
 import type { LoadedTaxonomy } from '../taxonomyLoader.js';
 
+import { BUILTIN_AI_CONTEXT } from '../../topic/browser.js';   // t/2778: the engine's topic
 function createMockAdapter(): ExtendedAIAdapter {
   return {
     async generateText(_prompt: string, _model: string, _options?: GenerateOptions) {
@@ -67,7 +68,7 @@ describe('Full-pipeline structural equivalence (t/1300 AC#4)', () => {
     };
     const adapter = createMockAdapter();
     const taxonomy = createMinimalTaxonomy();
-    const engine = new DebateEngine(config, adapter, taxonomy);
+    const engine = new DebateEngine(config, adapter, taxonomy, BUILTIN_AI_CONTEXT);
 
     const session = await engine.run();
 
@@ -146,8 +147,8 @@ describe('Full-pipeline structural equivalence (t/1300 AC#4)', () => {
     };
     const taxonomy = createMinimalTaxonomy();
 
-    const session1 = await new DebateEngine(config, createMockAdapter(), taxonomy).run();
-    const session2 = await new DebateEngine(config, createMockAdapter(), taxonomy).run();
+    const session1 = await new DebateEngine(config, createMockAdapter(), taxonomy, BUILTIN_AI_CONTEXT).run();
+    const session2 = await new DebateEngine(config, createMockAdapter(), taxonomy, BUILTIN_AI_CONTEXT).run();
 
     // Both reach a terminal phase
     expect(['debate', 'synthesis', 'complete']).toContain(session1.phase);

@@ -166,6 +166,16 @@
               }
             ]
           },
+          "slot": {
+            "type": "string",
+            "enum": [
+              "orange",
+              "blue",
+              "purple",
+              "rose",
+              "olive"
+            ]
+          },
           "taxonomyFile": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]{0,59}([.][a-z0-9]{1,16}){0,3}(?![\\s\\S])"
@@ -316,6 +326,28 @@
             "enabled"
           ],
           "additionalProperties": {}
+        }
+      },
+      "additionalProperties": {}
+    },
+    "compat": {
+      "type": "object",
+      "properties": {
+        "campFields": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9 _-]{0,79}(?![\\s\\S])"
+            }
+          }
         }
       },
       "additionalProperties": {}

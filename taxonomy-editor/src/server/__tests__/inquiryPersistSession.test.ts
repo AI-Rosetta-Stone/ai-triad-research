@@ -30,7 +30,7 @@ vi.mock('../ai/aiBackends.js', () => ({
 vi.mock('../../../../lib/debate/headlessRunner.js', () => ({
   runHeadlessDebate: async () => ({ session: { id: 'debate-t476-1', topic: { original: 'q' } }, terminationReason: undefined }),
 }));
-vi.mock('../../../../lib/debate/taxonomyLoader.js', () => ({ loadTopicTaxonomy: () => ({ embeddings: {} }) }));   // t/2764: the deps load with loadTopicTaxonomy
+vi.mock('../../../../lib/debate/taxonomyLoader.js', () => ({ loadTopicTaxonomy: () => ({ taxonomy: { embeddings: {} }, topic: { id: 'ai-policy' } }) }));   // t/2764, t/2778: the deps load the pair with loadTopicTaxonomy
 vi.mock('../../../../lib/debate/inquiryPipeline.js', () => ({
   runInquiryPipeline: async (_req: unknown, deps: InquiryPipelineDeps) => {
     h.capturedDeps = deps;

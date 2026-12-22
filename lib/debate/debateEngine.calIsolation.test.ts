@@ -32,6 +32,7 @@ import { DebateEngine } from './debateEngine.js';
 import { appendCalibrationLog } from './calibrationLogger.js';
 import { createMockAdapter, createMinimalTaxonomy, createDefaultConfig } from './debateEngine.testHelpers.js';
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the engine's topic
 const richResponse = JSON.stringify({
   statement: 'Mock response', my_claims: [], taxonomy_refs: [],
   move_types: [], claims: [], areas_of_agreement: [],
@@ -53,7 +54,7 @@ describe('DebateEngine calibrationDataRoot isolation (t/2219)', () => {
   it('calls appendCalibrationLog with calibrationDataRoot when set', async () => {
     const calRoot = '/isolated/cal-root';
     const config = createDefaultConfig({ rounds: 1, calibrationDataRoot: calRoot });
-    const engine = new DebateEngine(config, createMockAdapter(manyResponses), createMinimalTaxonomy());
+    const engine = new DebateEngine(config, createMockAdapter(manyResponses), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     await engine.run();
 
     const mockFn = vi.mocked(appendCalibrationLog);
@@ -63,7 +64,7 @@ describe('DebateEngine calibrationDataRoot isolation (t/2219)', () => {
 
   it('calls appendCalibrationLog with system dataRoot when calibrationDataRoot is not set', async () => {
     const config = createDefaultConfig({ rounds: 1 });
-    const engine = new DebateEngine(config, createMockAdapter(manyResponses), createMinimalTaxonomy());
+    const engine = new DebateEngine(config, createMockAdapter(manyResponses), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     await engine.run();
 
     const mockFn = vi.mocked(appendCalibrationLog);

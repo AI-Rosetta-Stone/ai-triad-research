@@ -585,7 +585,7 @@ async function main(): Promise<void> {
     }
     log(`Resuming debate from checkpoint: ${resolvedResume}`);
     const checkpoint = JSON.parse(fs.readFileSync(resolvedResume, 'utf-8')) as import('./types.js').DebateSession;
-    session = await DebateEngine.resume(checkpoint, engineConfig, adapter, taxonomy, (p) => {
+    session = await DebateEngine.resume(checkpoint, engineConfig, adapter, taxonomy, BUILTIN_AI_CONTEXT, (p) => {
       log(`[resume:${p.phase}] ${p.speaker ? `${p.speaker}: ` : ''}${p.message}`);
     });
     log(`Resume complete: ${session.transcript.length} transcript entries`);
@@ -593,14 +593,14 @@ async function main(): Promise<void> {
     const resolvedExploreModel = cliExploreModel ?? config.exploreModel ?? 'groq-openai-gpt-oss-120b';
     log(`Explore-first pipeline: "${topic.slice(0, 80)}..." with ${activePovers.join(', ')}`);
     const result = await runExploreFirstPipeline(
-      engineConfig, adapter, taxonomy, resolvedExploreModel, log,
+      engineConfig, adapter, taxonomy, BUILTIN_AI_CONTEXT, resolvedExploreModel, log,
       (p) => { log(`[${p.phase}] ${p.speaker ? `${p.speaker}: ` : ''}${p.message}`); },
     );
     explorationSession = result.exploration;
     session = result.production;
   } else {
     log(`Starting debate: "${topic.slice(0, 80)}..." with ${activePovers.join(', ')}, ${engineConfig.useAdaptiveStaging ? `adaptive (${config.pacing ?? 'moderate'})` : `${engineConfig.rounds} rounds`}`);
-    ({ session } = await runHeadlessDebate(engineConfig, adapter, taxonomy, (p) => {
+    ({ session } = await runHeadlessDebate(engineConfig, adapter, taxonomy, BUILTIN_AI_CONTEXT, (p) => {
       log(`[${p.phase}] ${p.speaker ? `${p.speaker}: ` : ''}${p.message}`);
     }));
   }
@@ -841,7 +841,7 @@ async function runCiGolden(): Promise<void> {
           : undefined,
       };
 
-      const { session } = await runHeadlessDebate(engineConfig, adapter, taxonomy, (p) => {
+      const { session } = await runHeadlessDebate(engineConfig, adapter, taxonomy, BUILTIN_AI_CONTEXT, (p) => {
         log(`  [${p.phase}] ${p.speaker ? `${p.speaker}: ` : ''}${p.message}`);
       });
 

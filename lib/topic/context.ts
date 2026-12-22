@@ -13,7 +13,7 @@
 import { ActionableError } from '../debate/errors.js';
 import type { IntroFields } from './intro.js';
 import type { WordingSlotId, WordingSlots } from './wording.js';
-import { PACK_DIR, PACK_PATH, hasReservedDeviceName, type Camp, type CampVariant, type TopicId, type TopicManifest } from './schema.js';
+import { PACK_DIR, PACK_PATH, hasReservedDeviceName, type Camp, type CampVariant, type TopicId, type CompatRecordId, type TopicManifest } from './schema.js';
 
 /** The fixed BDI categories (ADR-0005 s2): the platform's theory, not the topic's. */
 export const BDI_CATEGORIES = ['desires', 'beliefs', 'intentions'] as const;
@@ -55,6 +55,8 @@ export interface TopicContext {
   /** `topic.framing.domainPhrase`. */
   readonly domainPhrase: string;
   readonly subtopics: readonly string[];
+  /** The names a pack stores per camp for a record (ADR-0005 section 7): camp key to stored name, or undefined when the pack has no entry for the record. */
+  compatNames(recordId: CompatRecordId): Readonly<Record<string, string>> | undefined;
   /** The switcher line: the manifest's `topic.summary`, else its `issue`. Readable from both kinds. */
   readonly summary: string;
   /** The pack's wording slots that read and passed their checks; a slot not here is absent (t/2741). Prompt material: a page context has none unless a tool route supplies them. */
@@ -159,6 +161,7 @@ export function createTopicContext(manifest: TopicManifest, opts: { packRoot: st
     issue: frozen.topic.issue,
     domainPhrase: frozen.topic.framing.domainPhrase,
     subtopics: frozen.topic.subtopics,
+    compatNames: (id) => frozen.compat?.campFields?.[id],
     summary: frozen.topic.summary ?? frozen.topic.issue,
     wordingSlots: deepFreeze(structuredClone(opts.wording ?? {})),
     wording: (id) => (opts.wording ? structuredClone(opts.wording[id]) : undefined),

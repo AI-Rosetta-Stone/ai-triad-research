@@ -48,6 +48,9 @@ const ref = (name: string): string => ['var(', '--camp-', name, ')'].join('');
 /** A reference to a camp's colour token, for inline styles. Built from parts for the same reason as `ref` (the token scan cannot look up a template name). */
 export const campColorRef = (prefix: string): string => ['var(', '--color-', prefix, ')'].join('');
 
+/** The same for the camp's tint token. */
+export const campTintRef = (prefix: string): string => ['var(', '--color-', prefix, '-bg', ')'].join('');
+
 /** The style rules that point each camp's colour tokens at its slot. On `:root` and every `[data-theme]` element so a var() is resolved against the theme in force there. */
 export function campColorCss(topic: TopicContext): string {
   const decls = campSlotsOf(topic)

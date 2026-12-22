@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { runHeadlessDebate } from './headlessRunner.js';
 import { createMockAdapter, createMinimalTaxonomy, createDefaultConfig } from './debateEngine.testHelpers.js';
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the engine's topic
 // ── Mocks ─────────────────────────────────────────────────
 
 const { mockRecord } = vi.hoisted(() => ({ mockRecord: vi.fn() }));
@@ -55,10 +56,10 @@ describe('runHeadlessDebate', () => {
     mockRun.mockResolvedValue(session);
     mockDerive.mockReturnValue('natural_conclusion');
 
-    await runHeadlessDebate(config, adapter, taxonomy);
+    await runHeadlessDebate(config, adapter, taxonomy, BUILTIN_AI_CONTEXT);
 
     expect(mockConstructor).toHaveBeenCalledOnce();
-    expect(mockConstructor).toHaveBeenCalledWith(config, adapter, taxonomy);
+    expect(mockConstructor).toHaveBeenCalledWith(config, adapter, taxonomy, BUILTIN_AI_CONTEXT);
   });
 
   it('calls engine.run with the onProgress callback', async () => {
@@ -67,7 +68,7 @@ describe('runHeadlessDebate', () => {
     mockDerive.mockReturnValue('natural_conclusion');
 
     const onProgress = vi.fn();
-    await runHeadlessDebate(config, adapter, taxonomy, onProgress);
+    await runHeadlessDebate(config, adapter, taxonomy, BUILTIN_AI_CONTEXT, onProgress);
 
     expect(mockRun).toHaveBeenCalledOnce();
     expect(mockRun).toHaveBeenCalledWith(onProgress);
@@ -78,7 +79,7 @@ describe('runHeadlessDebate', () => {
     mockRun.mockResolvedValue(session);
     mockDerive.mockReturnValue('natural_conclusion');
 
-    await runHeadlessDebate(config, adapter, taxonomy);
+    await runHeadlessDebate(config, adapter, taxonomy, BUILTIN_AI_CONTEXT);
 
     expect(mockRun).toHaveBeenCalledWith(undefined);
   });
@@ -88,7 +89,7 @@ describe('runHeadlessDebate', () => {
     mockRun.mockResolvedValue(session);
     mockDerive.mockReturnValue('natural_conclusion');
 
-    const result = await runHeadlessDebate(config, adapter, taxonomy);
+    const result = await runHeadlessDebate(config, adapter, taxonomy, BUILTIN_AI_CONTEXT);
 
     expect(result.session).toBe(session);
   });
@@ -98,7 +99,7 @@ describe('runHeadlessDebate', () => {
     mockRun.mockResolvedValue(session);
     mockDerive.mockReturnValue('max_iterations');
 
-    await runHeadlessDebate(config, adapter, taxonomy);
+    await runHeadlessDebate(config, adapter, taxonomy, BUILTIN_AI_CONTEXT);
 
     expect(mockDerive).toHaveBeenCalledOnce();
     expect(mockDerive).toHaveBeenCalledWith(session);
@@ -109,7 +110,7 @@ describe('runHeadlessDebate', () => {
     mockRun.mockResolvedValue(session);
     mockDerive.mockReturnValue('situation_cap');
 
-    const result = await runHeadlessDebate(config, adapter, taxonomy);
+    const result = await runHeadlessDebate(config, adapter, taxonomy, BUILTIN_AI_CONTEXT);
 
     expect(result.terminationReason).toBe('situation_cap');
   });
@@ -119,7 +120,7 @@ describe('runHeadlessDebate', () => {
     mockRun.mockResolvedValue(session);
     mockDerive.mockImplementation(() => { throw new TypeError('unexpected shape'); });
 
-    const result = await runHeadlessDebate(config, adapter, taxonomy);
+    const result = await runHeadlessDebate(config, adapter, taxonomy, BUILTIN_AI_CONTEXT);
 
     expect(result.terminationReason).toBe('unknown');
     expect(result.session).toBe(session);
@@ -130,7 +131,7 @@ describe('runHeadlessDebate', () => {
     mockRun.mockResolvedValue(session);
     mockDerive.mockImplementation(() => { throw new Error('bad session shape'); });
 
-    await runHeadlessDebate(config, adapter, taxonomy);
+    await runHeadlessDebate(config, adapter, taxonomy, BUILTIN_AI_CONTEXT);
 
     expect(mockRecord).toHaveBeenCalledOnce();
     const call = mockRecord.mock.calls[0][0];
@@ -146,7 +147,7 @@ describe('runHeadlessDebate', () => {
     mockRun.mockResolvedValue(session);
     mockDerive.mockReturnValue('natural_conclusion');
 
-    await runHeadlessDebate(config, adapter, taxonomy);
+    await runHeadlessDebate(config, adapter, taxonomy, BUILTIN_AI_CONTEXT);
 
     expect(mockRecord).not.toHaveBeenCalled();
   });
