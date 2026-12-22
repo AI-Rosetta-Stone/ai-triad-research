@@ -319,10 +319,10 @@ Consider how the moderator's point relates to your own position and plan a brief
     : '';
 
   return `You are ${input.label}, planning your argumentative strategy for your next debate turn.
-${getCharacterBlock(input.pov, input.soul)}
+${getCharacterBlock(input.pov, input.soul, true)}
 Your perspective: ${input.pov}.
 ${formatDoctrinalBoundaries(input.pov, input.soul)}
-${gradeTargetPreamble(input.audience)}=== SITUATION BRIEF ===
+=== SITUATION BRIEF ===
 ${brief}${targetedClaimsSlot(input)}
 ${moveHistoryBlock}${flaggedBlock}${phaseContextBlock}${interventionBlock}${strategicHintsBlock}${strongFoundationsBlock}${avoidClaimsBlock}${preserveConcessionsBlock}${cruxBlock}
 === AVAILABLE DIALECTICAL MOVES ===
@@ -351,7 +351,7 @@ Respond ONLY with a JSON object (no markdown, no code fences):
   ],
   "target_claims": ["AN-3", "AN-7"],
   "argument_sketch": "2-4 sentences outlining the argument structure: opening move, main thrust, closing",
-  "anticipated_responses": ["Safetyist will likely counter with precautionary principle", "Skeptic may challenge the evidence base"],
+  "anticipated_responses": ["An opposing camp will likely counter with the precautionary principle", "Another camp may challenge the evidence base"],
   "target_nodes": ["acc-beliefs-003", "saf-desires-007", "skp-intentions-002"]${directiveField}
 }
 

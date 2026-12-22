@@ -51,3 +51,13 @@ describe('buildRepairBlock: directive text follows the named move (t/2842 I1, I2
     expect(buildRepairBlock(['my_claims are all abstract — include a number'], 'x')).toContain('ADD SPECIFICS');
   });
 });
+
+describe('buildRepairBlock: the COMMIT directive hint from the compliance check (t/2849)', () => {
+  it('gets the COMMIT instruction, not the PIN opener', () => {
+    const hint = `Your first paragraph does not meet the moderator's COMMIT directive: it must state three things in three sentences: "I concede [X]." "I still hold [Y]." "I would change if [Z]." It is missing: "I concede [X]." Then a paragraph break before elaboration.`;
+    const block = buildRepairBlock([hint], 'x');
+    expect(block).toContain('DIRECTIVE RESPONSE');
+    expect(block).toContain('commitment');
+    expect(block).not.toContain('I agree that');
+  });
+});

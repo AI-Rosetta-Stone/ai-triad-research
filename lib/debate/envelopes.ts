@@ -159,7 +159,7 @@ export function planStageEnvelope(input: StagePromptInput, brief: string): Promp
   return {
     layer1_static: '',
 
-    layer2_persona: `You are ${input.label}, planning your argumentative strategy for your next debate turn.\n${_getCharacterBlock(input.pov, input.soul)}\nYour perspective: ${input.pov}.`,
+    layer2_persona: `You are ${input.label}, planning your argumentative strategy for your next debate turn.\n${_getCharacterBlock(input.pov, input.soul, true)}\nYour perspective: ${input.pov}.`,
 
     layer3_turn: input.taxonomyContext,
 
@@ -226,7 +226,7 @@ Respond ONLY with a JSON object (no markdown, no code fences):
   ],
   "target_claims": ["AN-3", "AN-7"],
   "argument_sketch": "2-4 sentences outlining the argument structure: opening move, main thrust, closing",
-  "anticipated_responses": ["Safetyist will likely counter with precautionary principle", "Skeptic may challenge the evidence base"]${targetNodesField}${directiveField}
+  "anticipated_responses": ["An opposing camp will likely counter with the precautionary principle", "Another camp may challenge the evidence base"]${targetNodesField}${directiveField}
 }${targetNodesNote}`,
     ].filter(s => s.length > 0).join('\n\n'),
 
