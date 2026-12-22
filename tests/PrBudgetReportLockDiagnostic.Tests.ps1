@@ -58,8 +58,8 @@ Describe 'Get-IndexLockDiagnostic and the checkout stage (as shipped in pr-budge
             $text | Should -Match ([regex]::Escape((Split-Path $r.Lock -Leaf)))
             $text | Should -Match 'it exists, 0 byte\(s\), last written \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z'
             $text | Should -Match 'Nothing was removed or moved'
-            $text | Should -Match 'Next steps: 1\) confirm no git is running'
-            $text | Should -Match 'Move-Item'
+            $text | Should -Match 'Next steps: do not delete or move the file'
+            $text | Should -Not -Match 'Move-Item|quarantine' -Because 'the log never tells a person to move the lock aside'
         } finally { Remove-Item -LiteralPath $r.Base -Recurse -Force -ErrorAction SilentlyContinue }
     }
 
@@ -75,12 +75,64 @@ Describe 'Get-IndexLockDiagnostic and the checkout stage (as shipped in pr-budge
         } finally { Remove-Item -LiteralPath $r.Base -Recurse -Force -ErrorAction SilentlyContinue }
     }
 
-    It 'the diagnostic is null for any other text, and reads the lock path from git''s own message' {
+    It 'the diagnostic is null for text that is not a "File exists" .lock failure' {
         Get-IndexLockDiagnostic -Text 'fatal: not a git repository' -Dir 'C:/w' | Should -BeNullOrEmpty
         Get-IndexLockDiagnostic -Text "fatal: Unable to create 'C:/x/index.lock': Permission denied" -Dir 'C:/w' | Should -BeNullOrEmpty
-        $d = Get-IndexLockDiagnostic -Text "fatal: Unable to create 'C:/no/such/dir/index.lock': File exists. Another git process seems to be running" -Dir 'C:/w' -GitProcesses { ,@() }
-        ($d -join "`n") | Should -Match 'C:/no/such/dir/index\.lock'
-        ($d -join "`n") | Should -Match 'it could not be read now'
+    }
+
+    It 'FAILS CLOSED (t/2872#17): any lock that is not this worktree''s own index.lock in its git dir gets a refusal naming it, with no repair advice and nothing touched' {
+        $r = New-Repo
+        try {
+            $gitDir = Split-Path $r.Lock
+            $other = @(
+                (Join-Path $gitDir 'HEAD.lock'),                                 # another lock name in the right place
+                (Join-Path $gitDir 'refs\heads\main.lock'),                      # a ref lock
+                (Join-Path $gitDir 'index.lock.quarantined'),                    # not ending in the exact leaf name
+                (Join-Path $r.Base 'main-clone\.git\index.lock'),               # the right name in another repo's git dir
+                (Join-Path $r.Wt 'index.lock'),                                  # the right name in the working tree
+                (Join-Path $r.Base 'elsewhere\index.lock')
+            )
+            foreach ($o in $other) {
+                if (Test-Path -LiteralPath (Split-Path $o)) { New-Item -ItemType File -Path $o -Force | Out-Null }
+                $d = Get-IndexLockDiagnostic -Text "fatal: Unable to create '$($o -replace '\\', '/')': File exists." -Dir $r.Wt -GitProcesses { ,@() }
+                $t = $d -join "`n"
+                if ($o -like '*.quarantined') { $d | Should -BeNullOrEmpty -Because 'the message pattern needs a path ending in .lock'; continue }
+                $t | Should -Match 'cannot prove is its own worktree' -Because $o
+                $t | Should -Match 'No repair is advised and nothing was removed or moved'
+                $t | Should -Not -Match 'Move-Item|quarantine|0 git process|exists, \d+ byte'
+                $t | Should -Match 'do not delete or move that file'
+            }
+            Test-Path -LiteralPath (Join-Path $r.Base 'main-clone\.git\index.lock') | Should -BeTrue -Because 'nothing is removed'
+        } finally { Remove-Item -LiteralPath $r.Base -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+
+    It 'FAILS CLOSED: a worktree whose .git file cannot be read (none, a directory, or garbage) is refused, never diagnosed' {
+        $b = Join-Path ([IO.Path]::GetTempPath()) ('t2872-nogit-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        try {
+            foreach ($shape in 'missing', 'directory', 'garbage') {
+                $w = Join-Path $b $shape; New-Item -ItemType Directory -Path $w -Force | Out-Null
+                if ($shape -eq 'directory') { New-Item -ItemType Directory -Path (Join-Path $w '.git') | Out-Null }
+                if ($shape -eq 'garbage') { [IO.File]::WriteAllText((Join-Path $w '.git'), 'not a gitdir line') }
+                $lock = Join-Path $w '.git/index.lock'
+                $d = Get-IndexLockDiagnostic -Text "fatal: Unable to create '$($lock -replace '\\', '/')': File exists." -Dir $w -GitProcesses { ,@() }
+                ($d -join "`n") | Should -Match 'unknown \(the worktree git dir could not be read\)' -Because $shape
+                ($d -join "`n") | Should -Not -Match 'Move-Item|exists, \d+ byte'
+            }
+        } finally { Remove-Item -LiteralPath $b -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+
+    It 'the lock path is taken from git''s message and compared, not trusted: the exact own lock (forward slashes, any case on Windows) is diagnosed; a missing own lock says it could not be read' {
+        $r = New-Repo
+        try {
+            $msg = "fatal: Unable to create '$($r.Lock -replace '\\', '/')': File exists. Another git process seems to be running"
+            $d = Get-IndexLockDiagnostic -Text $msg -Dir $r.Wt -GitProcesses { ,@() }
+            ($d -join "`n") | Should -Match 'it could not be read now'
+            ($d -join "`n") | Should -Match 'blocked by a git lock this task did not clear'
+            if ($IsWindows -or $env:OS -eq 'Windows_NT') {
+                $up = Get-IndexLockDiagnostic -Text $msg.ToUpperInvariant().Replace('FATAL: UNABLE TO CREATE', 'fatal: Unable to create').Replace(': FILE EXISTS.', ': File exists.') -Dir $r.Wt -GitProcesses { ,@() }
+                ($up -join "`n") | Should -Match 'blocked by a git lock this task did not clear'
+            }
+        } finally { Remove-Item -LiteralPath $r.Base -Recurse -Force -ErrorAction SilentlyContinue }
     }
 
     It 'live git is reported, never acted on: a process naming the worktree is counted; an unlistable process table says so' {
@@ -92,6 +144,7 @@ Describe 'Get-IndexLockDiagnostic and the checkout stage (as shipped in pr-budge
             ($named -join "`n") | Should -Match '1 git process\(es\) name this worktree'
             $none = Get-IndexLockDiagnostic -Text $msg -Dir $r.Wt -GitProcesses { ,@() }
             ($none -join "`n") | Should -Match '0 git process\(es\) name this worktree'
+            ($none -join "`n") | Should -Match 'proves nothing either way' -Because 'zero named processes is never presented as safety'
             $unknown = Get-IndexLockDiagnostic -Text $msg -Dir $r.Wt -GitProcesses { $null }
             ($unknown -join "`n") | Should -Match 'could not be listed, so a live git cannot be ruled out'
             Test-Path -LiteralPath $r.Lock | Should -BeTrue
@@ -116,6 +169,6 @@ Describe 'Get-IndexLockDiagnostic and the checkout stage (as shipped in pr-budge
         $co = $ast.Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq 'Invoke-WorktreeCheckout' }, $true)
         $co.Extent.Text | Should -Not -Match 'Get-IndexLockDiagnostic'
         $fn = [regex]::Match($text, '(?s)function Get-IndexLockDiagnostic.*?\n\}\n').Value
-        $fn | Should -Not -Match 'Remove-Item|Move-Item -LiteralPath \$|Set-Content|Clear-StaleGitLocks'
+        $fn | Should -Not -Match 'Remove-Item|Move-Item|Rename-Item|Set-Content|Out-File|Clear-StaleGitLocks|\.Delete\(|\.MoveTo\('
     }
 }

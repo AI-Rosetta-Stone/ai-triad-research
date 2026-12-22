@@ -264,7 +264,23 @@ function Repair-KilledWorktree {
 function Get-IndexLockDiagnostic {
     param([string]$Text, [string]$Dir, [scriptblock]$GitProcesses = { Get-GitCommandLines })
     if ($Text -notmatch "Unable to create '([^']+\.lock)': File exists") { return $null }
-    $lock = $Matches[1]
+    $reported = $Matches[1]
+    # Fail closed (t/2872#17): only THIS worktree's own <git dir>/index.lock, proved from its .git file, gets the lock-specific diagnosis. Any other .lock path, or a git dir that cannot be read, gets a refusal with no repair advice.
+    $expected = $null
+    try { $gd = Get-WorktreeGitDir $Dir; if ($gd) { $expected = [IO.Path]::GetFullPath([IO.Path]::Combine($gd, 'index.lock')) } } catch { $expected = $null }
+    $cmp = if ($IsWindows -or $env:OS -eq 'Windows_NT') { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
+    $own = $false
+    try { $own = [bool]($expected -and [string]::Equals([IO.Path]::GetFullPath($reported), $expected, $cmp)) } catch { $own = $false }
+    if (-not $own) {
+        return @(
+            'ERROR: git reported a lock that this task cannot prove is its own worktree''s index.lock.',
+            '  Goal:       check out origin/main in the budget-report worktree so the report runs current code.',
+            ('  Problem:    git refused with "{0}: File exists"; the lock this worktree can own is {1}. No repair is advised and nothing was removed or moved.' -f $reported, $(if ($expected) { $expected } else { 'unknown (the worktree git dir could not be read)' })),
+            ('  Location:   {0} (worktree {1}).' -f $reported, $Dir),
+            '  Next steps: do not delete or move that file on the strength of this log. Report it on t/2872 with this line so DevOps can establish who owns it.'
+        )
+    }
+    $lock = $expected
     $facts = try {
         $i = Get-Item -LiteralPath $lock -Force -ErrorAction Stop
         'it exists, {0} byte(s), last written {1:yyyy-MM-ddTHH:mm:ssZ}' -f $i.Length, $i.LastWriteTimeUtc
@@ -273,14 +289,14 @@ function Get-IndexLockDiagnostic {
     $live = if ($null -eq $cmds) { 'the running git processes could not be listed, so a live git cannot be ruled out' } else {
         $me = ([string]$Dir).Replace('\', '/').ToLowerInvariant()
         $n = @(@($cmds) | Where-Object { ([string]$_).Replace('\', '/').ToLowerInvariant().Contains($me) }).Count
-        '{0} git process(es) name this worktree on their command line (a git that does not name it cannot be seen this way)' -f $n
+        '{0} git process(es) name this worktree on their command line (this proves nothing either way: a git that does not name it cannot be seen this way)' -f $n
     }
     return @(
         'ERROR: the task''s own worktree is blocked by a git lock this task did not clear.',
         '  Goal:       check out origin/main in the budget-report worktree so the report runs current code.',
         ('  Problem:    git refused with "{0}: File exists"; {1}; {2}. Nothing was removed or moved: a lock''s age and a killed git''s time window do not prove who owns it.' -f $lock, $facts, $live),
         ('  Location:   {0} (worktree {1}).' -f $lock, $Dir),
-        '  Next steps: 1) confirm no git is running in that worktree and no AITriad PR budget report task is Running; 2) if so, move the file aside, for example Move-Item -LiteralPath ''<lock path above>'' -Destination (''<lock path above>.quarantined-'' + (Get-Date -Format yyyyMMddTHHmmss)); 3) the next scheduled run (07:02 and 13:02 US Eastern) starts clean; repeat failures with the lock back mean a git is being killed again, see t/2871 and t/2872.'
+        '  Next steps: do not delete or move the file on the strength of this log; ownership is not proved. DevOps checks that no AITriad PR budget report task is Running and no git holds this worktree, snapshots the worktree, and only then repairs it (the t/2872 procedure). Repeat failures with the lock back mean a git is being killed again, see t/2871 and t/2872.'
     )
 }
 # t/1670: the task's own worktree must reach origin/main or the run STOPS (the old code ran for hours after a failed checkout and logged 'clean': the CRLF phantom, 2026-12-08).
