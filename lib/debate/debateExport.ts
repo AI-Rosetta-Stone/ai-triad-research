@@ -239,9 +239,14 @@ export function debateToText(input: ExportableDebateSession, options?: DebateExp
 // Markdown
 // ═══════════════════════════════════════════════════════════════════════════════
 
+/** The topic the exporter holds: the camps' topic id when the caller passed its topic's camps (t/2855). */
+function readerTopicOf(options?: DebateExportOptions): string | undefined {
+  return options?.camps?.id;
+}
+
 export function debateToMarkdown(input: ExportableDebateSession, options?: DebateExportOptions): string {
   const session = stripRestorePoint(input);
-  assertExportTopic(session, options?.camps?.id, 'debateToMarkdown');
+  assertExportTopic(session, readerTopicOf(options), 'debateToMarkdown');
   const opts = resolveOptions(options);
   const lines: string[] = [];
 
