@@ -21,7 +21,7 @@ import { loadDataConfig, resolveDataPath, getProjectRoot } from '../config.js';
 import { log } from '../logger.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import {
-  groupSourceIdentities, computeSourceContentHash,
+  groupSourceIdentities, computeSourceContentHash, normalizeUrlForCanonicalId,
   type SourceReference, type SourceCardMeta, type NodeSourceIndex, type SourceIdentityDoc, type SourceIdentityMeta,
   type SourceUrlConflict, type Verbatim,
 } from '../../../../lib/sourceIndex/types.js';
@@ -719,6 +719,8 @@ type NodeSourceIndexCache = {
   /** t/1278: how many summary documents had no source metadata. When it covers every document the sources
    *  listing was empty or unmounted: nothing failed to read, yet the index says nothing about any source. */
   missingMetaCount: number;
+  /** t/2908: normalizeUrlForCanonicalId(card url) -> distinct canonical doc ids, built with the cards. */
+  docIdsByUrl: Map<string, string[]>;
 };
 
 let nodeSourceIndexCache: NodeSourceIndexCache | null = null;
@@ -743,6 +745,17 @@ function buildCardMetaByCanonicalId(index: NodeSourceIndex, metaCache: Record<st
     }
   }
   return cards;
+}
+
+function buildDocIdsByUrl(cards: Record<string, SourceCardMeta>): Map<string, string[]> {
+  const byUrl = new Map<string, string[]>();
+  for (const [docId, card] of Object.entries(cards)) {
+    const key = normalizeUrlForCanonicalId(card.url);
+    if (key === null) continue;
+    const ids = byUrl.get(key);
+    if (ids) ids.push(docId); else byUrl.set(key, [docId]);
+  }
+  return byUrl;
 }
 
 function cardMetaFor(r: SourceReference, metaCache: Record<string, NodeSourceMeta>): SourceCardMeta {
@@ -853,6 +866,7 @@ async function rebuildNodeSourceIndexCache(): Promise<NodeSourceIndexCache> {
     index, cards, indexVersion: nodeSourceIndexGeneration,
     invalidationSignature: await currentInvalidationSignature(), summaryReadFailures: readFailures.size,
     entryCount, canonicalDocCount, missingMetaCount: missingMetaIds.size,
+    docIdsByUrl: buildDocIdsByUrl(cards),
   };
 }
 
@@ -954,6 +968,18 @@ export async function getNodeSources(nodeId: string): Promise<{ sources: SourceR
     if (card) cards[ref.canonicalDocId] = card;
   }
   return { sources, cards, indexVersion: cache.indexVersion };
+}
+
+/**
+ * t/2908 (for t/2840): the canonical document ids whose card url equals `url` once both sides pass
+ * `normalizeUrlForCanonicalId`. Empty when none match or `url` is not an absolute http(s) URL; several
+ * when two documents carry one URL (the caller must not guess). Distinct ids, in index order.
+ */
+export async function findDocIdsByUrl(url: string): Promise<string[]> {
+  const key = normalizeUrlForCanonicalId(url);
+  if (key === null) return [];
+  const cache = await getNodeSourceIndexCache();
+  return [...(cache.docIdsByUrl.get(key) ?? [])];
 }
 
 function allDocsMissingMeta(c: NodeSourceIndexCache): boolean {
