@@ -11,9 +11,9 @@
 // Deliberately NOT a router library: the hard problem is URL<->Zustand-state sync
 // at boot, which a library doesn't solve for us.
 
-import type { TopicContext } from '@lib/topic/browser';
+import { BUILTIN_AI_CONTEXT, type TopicContext } from '@lib/topic/browser';
 import type { TabId } from '../types/taxonomy';
-import { tabOfPrefix } from '../navigation/campTabs';
+import { tabOfPrefix, isCampTab } from '../navigation/campTabs';
 import { useTaxonomyStore } from '../hooks/useTaxonomyStore';
 import { useOpEdStore } from '../hooks/useOpEdStore';
 import { useDebateStore } from '../hooks/useDebateStore';
@@ -32,7 +32,7 @@ export interface AppRoute {
   /** Unique id for logging/debugging — not part of the URL. */
   id: string;
   /** Parse a pathname into named params, or null if this route doesn't match. */
-  match(pathname: string): Record<string, string> | null;
+  match(pathname: string, topic?: TopicContext): Record<string, string> | null;
   /**
    * The placeKey placeOf() yields once restore() has fully applied (t/4640). An async
    * open (loading a chat, a debate) lands after restore() returns; the subscriber uses
@@ -94,18 +94,19 @@ function nodeExists(tab: TabId, id: string): boolean {
  * new Back step) and say why. Only while the user is still on that tool — after they've moved
  * on, the entry and the notice would both be about somewhere they no longer are.
  */
-function fallBackToLibrary(tab: TabId, itemId: string, text: string): void {
+function fallBackToLibrary(tab: TabId, itemId: string, text: string, topic?: TopicContext): void {
   if (taxonomy().activeTab !== tab) return;
   recordNav('nav.fallback', { tool: tab, itemId }, 'warn');
   resyncToState();
   // t/1936: a return through a tool's remembered state says the spec's line ("That debate is no longer available. Showing your list."); a deep link keeps its own.
-  postNavNotice(takeMemoryReturnNotice(toolOfTab(tab)) ?? text);
+  postNavNotice(takeMemoryReturnNotice(toolOfTab(tab, topic)) ?? text);
 }
 
 /** The rail tool a tab belongs to (the perspectives and Situations are the Taxonomy tool); null for a tab outside the six tools. */
-function toolOfTab(tab: TabId): ToolId | null {
+function toolOfTab(tab: TabId, topic?: TopicContext): ToolId | null {
   if (tab === 'debate' || tab === 'chat' || tab === 'opeds' || tab === 'inquiry' || tab === 'rosetta-stone') return tab;
-  return tab === 'accelerationist' || tab === 'safetyist' || tab === 'skeptic' || tab === 'situations' ? 'taxonomy' : null;
+  // t/2713: the camps are the topic's own (its keys), not the AI topic's three names.
+  return tab === 'situations' || (topic !== undefined && isCampTab(topic, tab)) ? 'taxonomy' : null;
 }
 
 /** `/a/b/` → `/a/b`; `/` stays `/`. Routes compare plain strings — no regex built from input. */
@@ -240,20 +241,21 @@ export const INQUIRY_ITEM_ROUTE = itemRoute('inquiry-item', 'inquiry', 'jobId', 
 });
 
 // ── Taxonomy ──
-const TAXONOMY_PATH_RE = /^\/taxonomy\/(acc|saf|skp|sit)\/?$/;
+// t/2713: the shape of a camp prefix; match() admits only the topic's own camp prefixes and its situations prefix (the built-in AI topic when no topic is passed).
+const TAXONOMY_PATH_RE = /^\/taxonomy\/([a-z][a-z0-9]{1,15})\/?$/;
 
 /** `/taxonomy/:pov?node=<id>` — a camp, optionally with a node selected. */
 export const TAXONOMY_ROUTE: AppRoute = {
   id: 'taxonomy',
-  match(pathname) {
+  match(pathname, topic = BUILTIN_AI_CONTEXT) {
     const m = pathname.match(TAXONOMY_PATH_RE);
-    return m ? { pov: m[1] } : null;
+    return m && tabOfPrefix(topic, m[1]) ? { pov: m[1] } : null;
   },
   placeKey: (_params, query) => `taxonomy:${query.get('node') ?? 'none'}`,
   restore(params, query, topic) {
     const tab = tabOfPrefix(topic, params.pov);
     if (!tab) {
-      // The address pattern admits a prefix the topic has no camp for (the patterns change in phase 3): say so, never open a blank tab.
+      // The address pattern admits a prefix the topic has no camp for (t/2713: the pattern is topic-neutral): say so, never open a blank tab.
       getGlobalRecorder()?.record({ type: 'system.error', component: 'routing', level: 'warn', message: `taxonomy route: the topic has no camp with prefix "${params.pov}"` });
       return;
     }
@@ -271,7 +273,7 @@ export const TAXONOMY_ROUTE: AppRoute = {
       const state = taxonomy();
       if (state.activeTab !== tab || state.selectedNodeId !== node || nodeExists(tab, node)) return;
       state.setSelectedNodeId(null);
-      fallBackToLibrary(tab, node, NOT_FOUND.node);
+      fallBackToLibrary(tab, node, NOT_FOUND.node, topic);
     });
   },
 };
@@ -301,11 +303,11 @@ export const APP_ROUTES: AppRoute[] = [
   tabRoute('cruxes'), tabRoute('summaries'), tabRoute('validation'), tabRoute('organizations'),
 ];
 
-export function findRoute(url: string): { route: AppRoute; params: Record<string, string> } | null {
+export function findRoute(url: string, topic?: TopicContext): { route: AppRoute; params: Record<string, string> } | null {
   // Strip query string before matching (e.g., /opeds/set-1?pov=acc → /opeds/set-1)
   const pathname = url.split('?')[0];
   for (const route of APP_ROUTES) {
-    const params = route.match(pathname);
+    const params = route.match(pathname, topic);
     if (params) return { route, params };
   }
   return null;

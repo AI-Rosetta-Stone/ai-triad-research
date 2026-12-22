@@ -11,6 +11,7 @@ import { goToPath } from '../../navigation/restore';
 import { pageAddress } from '../../lib/siteAddress'; // t/2177: a copied or ctrl-clicked link keeps the page's topic prefix
 import { DocLink } from '../shared/TheoryLink'; // t/2479: the footer's docs-folder link (url form: DocLink's docPath builds a /blob/ address)
 import { useTopic } from '../../topic/TopicProvider';
+import { defaultCampPrefix } from '../../navigation/campTabs';
 import { useChatStore } from '../../hooks/useChatStore';
 import { useSettingsDialog } from '../../hooks/useSettingsDialog';
 import { loadHomeDebate, type HomeDebate } from './homeDebateData';
@@ -115,7 +116,8 @@ export function HomeSynthesis() {
 
 export function HomeMoreWays() {
   const openSettings = useSettingsDialog(s => s.open);
-  const paths = ['/chat', '/opeds', '/taxonomy/acc'];
+  const topic = useTopic();
+  const paths = ['/chat', '/opeds', `/taxonomy/${defaultCampPrefix(topic)}`]; // t/2713: the topic's first camp
   return (
     <section className="home-section" aria-labelledby="home-more-label">
       <h2 className="home-section-label" id="home-more-label">More ways to work</h2>

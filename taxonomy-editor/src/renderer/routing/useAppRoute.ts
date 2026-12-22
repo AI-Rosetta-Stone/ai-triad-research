@@ -24,7 +24,7 @@ export function useAppRoute(): void {
     const { pathname, search } = window.location;
     const path = pathname + search;
     if (pathname === '/') { recordNav('nav.boot', { path, decision: 'skipped-root' }); return; }
-    if (!findRoute(pathname)) { recordNav('nav.boot', { path, decision: 'skipped-no-route' }); return; }
+    if (!findRoute(pathname, topic)) { recordNav('nav.boot', { path, decision: 'skipped-no-route' }); return; }
     recordNav('nav.boot', { path, decision: 'matched' });
     restorePath(topic, path);
   }, []); // once at mount: the topic of the app root does not change for the life of the page

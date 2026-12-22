@@ -17,7 +17,7 @@ import { useOpEdStore } from '../hooks/useOpEdStore';
 import { useInquiryStore } from '../hooks/useInquiryStore';
 import type { TopicContext } from '@lib/topic/browser';
 import type { TabId } from '../types/taxonomy';
-import { defaultCampPrefix, tabOfPrefixOrDefault } from './campTabs';
+import { defaultCampPrefix, tabOfPrefix, tabOfPrefixOrDefault } from './campTabs';
 import {
   type ToolId, getToolState, keepScroll, toolOfPlaceKey, isCollectionKey, collectionKeyOf, markMemoryReturn, clearMemoryReturn, markCollectionArrival, announceToolActivation, TOOL_NAMES,
 } from './toolMemory';
@@ -73,8 +73,8 @@ export const createActivateDeps = (topic: TopicContext): ActivateDeps => ({
 
 /** The camp of a taxonomy path: '/taxonomy/skp?node=x' -> 'skp'. */
 function campOf(topic: TopicContext, path: string | undefined): string {
-  const m = path?.match(/^\/taxonomy\/(acc|saf|skp|sit)/);
-  return m ? m[1] : defaultCampPrefix(topic);
+  const m = path?.match(/^\/taxonomy\/([a-z][a-z0-9]{1,15})/);
+  return m && tabOfPrefix(topic, m[1]) ? m[1] : defaultCampPrefix(topic); // t/2713: a prefix the topic lacks falls to its first camp
 }
 
 /** The path of a tool's collection: for Taxonomy, the camp the user is in (or was last in) with nothing selected. */
