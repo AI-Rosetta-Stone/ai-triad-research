@@ -22,6 +22,7 @@ import { resetWhyLookup, type GroundingLookup } from './whyGrounding';
 import { groupsOf } from './WhyTab';
 
 import { topicWrapper } from '../../topic/testing';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';   // t/2778: the grounding category takes the topic's camps (condition 1)
 // t/2778: the Why-tab hooks (whyGrounding) read useTopic(), so every render here runs inside a TopicProvider with the built-in AI context.
 const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
 
@@ -50,7 +51,7 @@ const lookup: GroundingLookup = {
 
 describe('groundingFor (the shared function, as the Why tab uses it)', () => {
   it('lists one node per distinct id with that camp\'s refs in transcript order, and keeps the full-transcript index', () => {
-    const { nodes } = groundingFor(transcript, lookup, { speakers: ['safetyist'] });
+    const { nodes } = groundingFor(transcript, lookup, { camps: BUILTIN_AI_CONTEXT, speakers: ['safetyist'] });
     const sit = nodes.find(n => n.id === 'sit-026')!;
     expect(sit.refs.map(r => [r.entryId, r.index])).toEqual([['e1', 1]]);
     const des = nodes.find(n => n.id === 'saf-desires-026')!;
@@ -59,12 +60,12 @@ describe('groundingFor (the shared function, as the Why tab uses it)', () => {
   });
   it('excludes moderator and system statements when speakers are the camps; a camp filter of none counts none', () => {
     const camps = ['accelerationist', 'safetyist', 'skeptic'];
-    expect(groundingFor(transcript, lookup, { speakers: camps }).nodes.some(n => n.id === 'saf-beliefs-777')).toBe(false);
-    expect(groundingFor(transcript, lookup).nodes.some(n => n.id === 'saf-beliefs-777')).toBe(true);
-    expect(groundingFor(transcript, lookup, { speakers: [] }).nodes).toEqual([]);
+    expect(groundingFor(transcript, lookup, { camps: BUILTIN_AI_CONTEXT, speakers: camps }).nodes.some(n => n.id === 'saf-beliefs-777')).toBe(false);
+    expect(groundingFor(transcript, lookup, { camps: BUILTIN_AI_CONTEXT }).nodes.some(n => n.id === 'saf-beliefs-777')).toBe(true);
+    expect(groundingFor(transcript, lookup, { camps: BUILTIN_AI_CONTEXT, speakers: [] }).nodes).toEqual([]);
   });
   it('a node with no taxonomy label is labelKnown false and carries the id; the tier key is absent when unknown', () => {
-    const miss = groundingFor(transcript, lookup).nodes.find(n => n.id === 'saf-beliefs-099')!;
+    const miss = groundingFor(transcript, lookup, { camps: BUILTIN_AI_CONTEXT }).nodes.find(n => n.id === 'saf-beliefs-099')!;
     expect([miss.label, miss.labelKnown, 'tier' in miss]).toEqual(['saf-beliefs-099', false, false]);
   });
   it('categories come from the id', () => {
@@ -72,11 +73,11 @@ describe('groundingFor (the shared function, as the Why tab uses it)', () => {
   });
   it('sorts rows by reference count (most first), then id', () => {
     const t = [entry('x0', 'skeptic', [['skp-beliefs-009', 'one']]), entry('x1', 'skeptic', [['skp-beliefs-020', 'a'], ['skp-beliefs-001', 'b']]), entry('x2', 'skeptic', [['skp-beliefs-020', 'c']])];
-    const rows = groupsOf(groundingFor(t, lookup).nodes)[0].nodes.map(n => n.id);
+    const rows = groupsOf(groundingFor(t, lookup, { camps: BUILTIN_AI_CONTEXT }).nodes)[0].nodes.map(n => n.id);
     expect(rows).toEqual(['skp-beliefs-020', 'skp-beliefs-001', 'skp-beliefs-009']); // 020 has two references; the two with one sort by id
   });
   it('groups in BDI order then Situations, rows by reference count then id', () => {
-    const nodes = groundingFor(transcript, lookup).nodes;
+    const nodes = groundingFor(transcript, lookup, { camps: BUILTIN_AI_CONTEXT }).nodes;
     const groups = groupsOf(nodes);
     expect(groups.map(g => g.category)).toEqual(['beliefs', 'desires', 'intentions', 'situations']);
     expect(groups[1].nodes.map(n => n.id)).toEqual(['saf-desires-026']);

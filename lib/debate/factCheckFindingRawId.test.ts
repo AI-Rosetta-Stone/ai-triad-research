@@ -8,7 +8,8 @@
 import { describe, it, expect } from 'vitest';
 import { parseFactCheckFinding, RAW_ID } from './factCheckFinding.js';
 
-const finding = (text: string) => parseFactCheckFinding({ finding: `Accurate. ${text}`, finding_points: ['a'] }, 'supported');
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the fact-check rule takes the topic's camps (condition 1)
+const finding = (text: string) => parseFactCheckFinding({ finding: `Accurate. ${text}`, finding_points: ['a'] }, 'supported', BUILTIN_AI_CONTEXT);
 
 describe('parseFactCheckFinding raw identifiers on the AI topic (t/2778 pins)', () => {
   it.each(['acc-beliefs-012', 'saf-desires-001', 'skp-intentions-123', 'cc-beliefs-004', 'SAF-Beliefs-001'])('drops a finding that names %s', (id) => {
@@ -26,7 +27,7 @@ describe('parseFactCheckFinding raw identifiers on the AI topic (t/2778 pins)', 
   });
 
   it('a point may carry a node id', () => {
-    expect(parseFactCheckFinding({ finding: 'Accurate. The figure holds across the full period.', finding_points: ['As acc-beliefs-012 says.'] }, 'supported').dropped).toBeUndefined();
+    expect(parseFactCheckFinding({ finding: 'Accurate. The figure holds across the full period.', finding_points: ['As acc-beliefs-012 says.'] }, 'supported', BUILTIN_AI_CONTEXT).dropped).toBeUndefined();
   });
 
   it('RAW_ID stays the AI pattern', () => {

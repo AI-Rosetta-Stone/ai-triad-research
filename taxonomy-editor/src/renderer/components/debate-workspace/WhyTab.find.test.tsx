@@ -20,6 +20,7 @@ import { whyFindTexts, whyCampAt, whyRowsWithMatch } from './whyFind';
 import { resetWhyLookup, WHY_CAMPS, type WhyState, type GroundingLookup } from './whyGrounding';
 
 import { topicWrapper } from '../../topic/testing';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';   // t/2778: the grounding category takes the topic's camps (condition 1)
 // t/2778: the Why-tab hooks (whyGrounding) read useTopic(), so every render here runs inside a TopicProvider with the built-in AI context.
 const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
 
@@ -40,7 +41,7 @@ const LABELS: Record<string, string> = { 'acc-beliefs-001': 'Acc belief one', 's
 const lookup: GroundingLookup = { label: id => LABELS[id], tier: () => undefined };
 const why = (taxonomyLoaded = true): WhyState => ({
   status: 'ready', taxonomyLoaded, total: 4,
-  camps: WHY_CAMPS.map(camp => ({ camp, nodes: groundingFor(transcript, lookup, { speakers: [camp.id] }).nodes })).filter(c => c.nodes.length > 0),
+  camps: WHY_CAMPS.map(camp => ({ camp, nodes: groundingFor(transcript, lookup, { camps: BUILTIN_AI_CONTEXT, speakers: [camp.id] }).nodes })).filter(c => c.nodes.length > 0),
 });
 const view = buildSynthesisView({
   synthesis: {

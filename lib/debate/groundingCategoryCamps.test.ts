@@ -8,6 +8,7 @@
 import { describe, it, expect } from 'vitest';
 import { groundingFor, groundingCategory, type GroundingLookup } from './grounding.js';
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the grounding category takes the topic's camps (condition 1)
 const lookup: GroundingLookup = { label: () => undefined, tier: () => undefined };
 
 describe('groundingCategory edge cases on the AI topic (t/2778 pins)', () => {
@@ -18,6 +19,6 @@ describe('groundingCategory edge cases on the AI topic (t/2778 pins)', () => {
 
   it('groundingFor gives each node its category', () => {
     const transcript = [{ id: 'e1', speaker: 'safetyist', taxonomy_refs: [{ node_id: 'saf-beliefs-001' }, { node_id: 'grw-desires-002' }, { node_id: 'sit-004' }] }];
-    expect(groundingFor(transcript, lookup).nodes.map(n => [n.id, n.category])).toEqual([['saf-beliefs-001', 'beliefs'], ['grw-desires-002', 'other'], ['sit-004', 'situations']]);
+    expect(groundingFor(transcript, lookup, { camps: BUILTIN_AI_CONTEXT }).nodes.map(n => [n.id, n.category])).toEqual([['saf-beliefs-001', 'beliefs'], ['grw-desires-002', 'other'], ['sit-004', 'situations']]);
   });
 });

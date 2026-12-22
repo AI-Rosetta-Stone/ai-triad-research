@@ -121,13 +121,13 @@ function problem(obj: Record<string, unknown>, verdict: FactVerdict, rawId: RegE
  * Validate the finding fields of a raw fact-check object against the verdict that survived the
  * gate. An object with none of the three fields returns `{ dropped: 'finding fields absent' }`.
  */
-/** @param camps The debate topic's camps (t/2778): a finding naming one of its node ids is dropped. Absent: the built-in AI prefixes (RAW_ID). */
-export function parseFactCheckFinding(raw: unknown, verdict: FactVerdict, camps?: CampSlice): ParsedFactCheckFinding {
+/** @param camps The debate topic's camps (t/2778): a finding naming one of its node ids is dropped. */
+export function parseFactCheckFinding(raw: unknown, verdict: FactVerdict, camps: CampSlice): ParsedFactCheckFinding {
   const obj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   if (obj.finding === undefined && obj.finding_points === undefined && obj.limit === undefined) {
     return { dropped: 'finding fields absent' };
   }
-  const why = problem(obj, verdict, camps ? rawIdPatternIn(camps) : RAW_ID);
+  const why = problem(obj, verdict, rawIdPatternIn(camps));
   if (why) return { dropped: why };
   const { points, limit, removed } = screenSupportingLines(obj.finding_points as string[], obj.limit);
   if (points.length === 0) return { dropped: `every finding_point removed (${removed.join('; ')})` };
