@@ -258,6 +258,31 @@ function Repair-KilledWorktree {
     Log ('WARN: forced the checkout of origin/main in {0} after the killed git; {1} tracked file(s) were reset ({2})' -f $Dir, $(if ($n -ge 0) { $n } else { 'count unknown' }), $(if ($n -ge 0) { 'status read before the force' } else { 'status could not be read' }))
     return 'healed'
 }
+# t/2872 (Lead decision t/2872#7: budget wrapper only, fail closed, nothing removed): 12-18 to 12-22 this task failed on eight runs in a row with "Unable to create '<worktree git dir>/index.lock': File exists"
+# and the log said only that. This returns the evidence a person needs, and it NEVER removes, moves or edits anything: a timestamp inside a killed git's lifetime does not prove who owns a lock, so no automatic repair.
+# Returns $null when the text is not an index.lock "File exists" failure; else the diagnostic as an array of lines (Goal / Problem / Location / Next steps).
+function Get-IndexLockDiagnostic {
+    param([string]$Text, [string]$Dir, [scriptblock]$GitProcesses = { Get-GitCommandLines })
+    if ($Text -notmatch "Unable to create '([^']+\.lock)': File exists") { return $null }
+    $lock = $Matches[1]
+    $facts = try {
+        $i = Get-Item -LiteralPath $lock -Force -ErrorAction Stop
+        'it exists, {0} byte(s), last written {1:yyyy-MM-ddTHH:mm:ssZ}' -f $i.Length, $i.LastWriteTimeUtc
+    } catch { 'it could not be read now (' + $_.Exception.Message.Split([char]10)[0] + '); it may have been removed since the failure' }
+    $cmds = try { & $GitProcesses } catch { $null }
+    $live = if ($null -eq $cmds) { 'the running git processes could not be listed, so a live git cannot be ruled out' } else {
+        $me = ([string]$Dir).Replace('\', '/').ToLowerInvariant()
+        $n = @(@($cmds) | Where-Object { ([string]$_).Replace('\', '/').ToLowerInvariant().Contains($me) }).Count
+        '{0} git process(es) name this worktree on their command line (a git that does not name it cannot be seen this way)' -f $n
+    }
+    return @(
+        'ERROR: the task''s own worktree is blocked by a git lock this task did not clear.',
+        '  Goal:       check out origin/main in the budget-report worktree so the report runs current code.',
+        ('  Problem:    git refused with "{0}: File exists"; {1}; {2}. Nothing was removed or moved: a lock''s age and a killed git''s time window do not prove who owns it.' -f $lock, $facts, $live),
+        ('  Location:   {0} (worktree {1}).' -f $lock, $Dir),
+        '  Next steps: 1) confirm no git is running in that worktree and no AITriad PR budget report task is Running; 2) if so, move the file aside, for example Move-Item -LiteralPath ''<lock path above>'' -Destination (''<lock path above>.quarantined-'' + (Get-Date -Format yyyyMMddTHHmmss)); 3) the next scheduled run (07:02 and 13:02 US Eastern) starts clean; repeat failures with the lock back mean a git is being killed again, see t/2871 and t/2872.'
+    )
+}
 # t/1670: the task's own worktree must reach origin/main or the run STOPS (the old code ran for hours after a failed checkout and logged 'clean': the CRLF phantom, 2026-12-08).
 # A tracked modification that differs from HEAD only in line endings or whitespace (a content-clean phantom) is healed with a forced checkout, with a WARN naming the files;
 # any real change, and any other checkout failure, throws. Runner is injectable for the Pester test. Only ever called on the task's own worktree.
@@ -324,5 +349,7 @@ try {
     exit $code
 } catch {
     Log "ERROR: $($_.Exception.Message)"
+    # t/2872: kept OUT of Invoke-WorktreeCheckout, which stays byte-identical in the six wrappers; the diagnostic only logs.
+    try { $lockDiag = Get-IndexLockDiagnostic -Text $_.Exception.Message -Dir $wt; if ($lockDiag) { foreach ($l in $lockDiag) { Log $l } } } catch { Log ('WARN: the lock diagnostic could not be built: ' + $_.Exception.Message.Split([char]10)[0]) }
     exit 1
 }
