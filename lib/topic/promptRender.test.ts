@@ -5,13 +5,16 @@
 // PowerShell owns the file (grammar v1, t/2744#4 and #6); this test runs every case and fails if a case is skipped.
 
 import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { ActionableError } from '../debate/errors.js';
 import { renderPromptTemplate, type RenderContext, type RenderRegistryEntry } from './promptRender.js';
 
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+
 interface Case { name: string; template: string; replacements?: Record<string, string>; expected?: string; errorCode?: string; warnings?: number }
-const file = JSON.parse(readFileSync(fileURLToPath(new URL('__fixtures__/prompt-render-cases.json', import.meta.url)), 'utf8')) as {
+const file = JSON.parse(readFileSync(path.join(HERE, '__fixtures__', 'prompt-render-cases.json'), 'utf8')) as {
   context: RenderContext; registry: Record<string, RenderRegistryEntry>; cases: Case[];
 };
 
@@ -21,8 +24,8 @@ describe('prompt renderer vectors (shared with PowerShell)', () => {
     for (const c of file.cases) expect(c.expected !== undefined || c.errorCode !== undefined, c.name).toBe(true);
   });
   it('is the file the Pester runner reads (once the PowerShell runner is in the tree)', () => {
-    const path = fileURLToPath(new URL('../../tests/RosettaStone.PromptRender.Tests.ps1', import.meta.url));
-    if (existsSync(path)) expect(readFileSync(path, 'utf8')).toContain('prompt-render-cases.json');
+    const pester = path.join(HERE, '..', '..', 'tests', 'RosettaStone.PromptRender.Tests.ps1');
+    if (existsSync(pester)) expect(readFileSync(pester, 'utf8')).toContain('prompt-render-cases.json');
   });
   for (const c of file.cases) {
     it(c.name, () => {
