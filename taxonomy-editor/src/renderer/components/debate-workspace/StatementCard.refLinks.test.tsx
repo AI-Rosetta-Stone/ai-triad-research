@@ -9,7 +9,8 @@
 
 import type { ReactNode } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, fireEvent } from '@testing-library/react';
+import { fireEvent } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import type { Comment } from '@lib/debate/comments';
 import type { EntityRef } from '@lib/entities/types';
 

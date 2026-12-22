@@ -30,7 +30,6 @@ const ALLOWED: Readonly<Record<string, string>> = {
 
 /** Other owners' files that still carry a retired name (the siblings of t/2829). Delete a file's line when its sibling lands; never add one. */
 const PENDING: readonly string[] = [
-  'taxonomy-editor/src/main/main.ts',
   'taxonomy-editor/src/renderer/components/settings/HelpDialog.tsx',
   'taxonomy-editor/src/renderer/index.html',
   'taxonomy-editor/src/server/llmsTxt.ts',

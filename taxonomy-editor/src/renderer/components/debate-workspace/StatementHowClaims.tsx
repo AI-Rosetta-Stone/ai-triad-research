@@ -8,6 +8,8 @@ import { anLabel } from './anLabel';
 import { GlossaryText } from './glossary/glossarySlice';
 import '../../utils/colorizePov.css';
 import './StatementHowLayout.css';
+import { useTopic } from '../../topic/TopicProvider';
+import { campNameStyle } from './campText';
 import { NodePopupButton } from './NodePopupButton';
 import { ClaimStrengthLine } from './ClaimStrengthLine';
 import { AttackStatusPill, ExplainedChip } from './AttackStatusPill';
@@ -54,12 +56,6 @@ export function pairAriaLabel(item: StatementHowItem): string {
   return item.speaker ? `${verb} by ${POV_LABEL[item.speaker]}, ${anLabel(item.id, item.speaker)}` : `${verb} by ${item.id}`;
 }
 
-const POV_CLASS: Record<NonNullable<StatementHowItem['speaker']>, string> = {
-  accelerationist: 'pov-acc',
-  safetyist: 'pov-saf',
-  skeptic: 'pov-skp',
-};
-
 /** t/1315: the link's accessible name: "Go to Accelerationist claim ACC-AN-11", or "Go to claim AN-42" for a non-POV speaker. */
 export function goToClaimLabel(item: StatementHowItem): string {
   return item.speaker ? `Go to ${POV_LABEL[item.speaker]} claim ${anLabel(item.id, item.speaker)}` : `Go to claim ${item.id}`;
@@ -73,14 +69,17 @@ export type GoToClaim = (nodeId: string, entryId: string) => void;
 export function PairLabel({ item, onGoToClaim }: { item: StatementHowItem; onGoToClaim?: GoToClaim }) {
   const verb = item.kind === 'attacks' ? 'ATTACKED' : 'SUPPORTED';
   const idText = item.speaker ? anLabel(item.id, item.speaker) : item.id;
-  const idClass = item.speaker ? `pov-name sh-pair-id ${POV_CLASS[item.speaker]}` : 'sh-pair-id';
+  const camps = useTopic().camps;
+  const prefix = item.speaker ? camps.find(c => c.key === item.speaker)?.prefix : undefined;
+  const idClass = prefix ? 'pov-name sh-pair-id' : 'sh-pair-id';
+  const idStyle = prefix ? campNameStyle(prefix) : undefined;
   const entryId = item.entryId;
   if (onGoToClaim && entryId) {
     return (
       <>
         <span aria-hidden="true">{`${verb} BY `}</span>
         <span className="sh-sr-only">{item.kind === 'attacks' ? 'Attacked by' : 'Supported by'}</span>
-        <button type="button" className={`${idClass} sh-pair-link`} aria-label={goToClaimLabel(item)}
+        <button type="button" className={`${idClass} sh-pair-link`} style={idStyle} aria-label={goToClaimLabel(item)}
           onClick={(e) => { e.stopPropagation(); onGoToClaim(item.id, entryId); }}>
           {idText}
         </button>
@@ -91,7 +90,7 @@ export function PairLabel({ item, onGoToClaim }: { item: StatementHowItem; onGoT
     <>
       <span aria-hidden="true">
         {`${verb} BY `}
-        <span className={idClass}>{idText}</span>
+        <span className={idClass} style={idStyle}>{idText}</span>
       </span>
       <span className="sh-sr-only">{pairAriaLabel(item)}</span>
     </>

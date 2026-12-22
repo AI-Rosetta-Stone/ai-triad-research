@@ -4,7 +4,8 @@
 // t/1532: matcher, layer merge, transcript marks and synthesis marks.
 
 import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
+import { renderWithTopic as render } from '../../../topic/testing';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { findGlossaryMatches, mergeGlossaryLayers } from './matcher';

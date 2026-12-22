@@ -6,7 +6,8 @@
 // §6 turn symbols, §7 tagline. §8 (collapse) is in StatementCard.collapse.test.tsx.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import userEvent from '@testing-library/user-event';
 
 vi.mock('react-markdown', () => ({

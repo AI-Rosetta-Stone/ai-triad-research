@@ -2,7 +2,8 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import userEvent from '@testing-library/user-event';
 
 // t/1480: handleSend() must thread the locally-computed `freeTier` into the
