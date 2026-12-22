@@ -66,7 +66,7 @@
   "lib/debate/situationInterpretationEvolution.ts": 3,
   "lib/debate/soulDocLoader.ts": 3,
   "lib/debate/strategicHints.ts": 5,
-  "lib/debate/taxonomyGapAnalysis.ts": 15,
+  "lib/debate/taxonomyGapAnalysis.ts": 9,
   "lib/debate/taxonomyLoader.ts": 3,
   "lib/debate/taxonomyTypes.ts": 6,
   "lib/debate/types/phase.ts": 6,

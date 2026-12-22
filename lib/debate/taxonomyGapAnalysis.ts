@@ -35,13 +35,6 @@ export interface ContextManifestEntry {
 
 // ── Internal constants ───────────────────────────────────────────────
 
-/** Map POV labels to SpeakerId speaker names. */
-const POV_TO_SPEAKER: Record<string, string> = {
-  accelerationist: 'accelerationist',
-  safetyist: 'safetyist',
-  skeptic: 'skeptic',
-};
-
 /** Map SpeakerId speaker names back to POV labels. */
 const SPEAKER_TO_POV: Record<string, string> = {
   accelerationist: 'accelerationist',
@@ -132,7 +125,7 @@ function computePovCoverage(
   contextManifests: ContextManifestEntry[],
   transcript: TranscriptEntry[],
 ): PovCoverage {
-  const speaker = POV_TO_SPEAKER[pov] ?? pov;
+  const speaker = pov;   // t/2778: a camp's debater speaks under its camp key
   const povManifests = contextManifests.filter(m => m.pov === pov);
 
   // Collect unique node IDs across all manifests for this POV
@@ -211,7 +204,7 @@ function computeBdiBalance(
   anNodes: ArgumentNetworkNode[],
   referencedNodeIds: Set<string>,
 ): BdiBalance {
-  const speaker = POV_TO_SPEAKER[pov] ?? pov;
+  const speaker = pov;   // t/2778: a camp's debater speaks under its camp key
 
   // Count taxonomy nodes per BDI category
   const catNodeCount: Record<string, number> = { Beliefs: 0, Desires: 0, Intentions: 0 };
@@ -405,7 +398,7 @@ function computeCrossPovGaps(
           const positions = disagreement.positions ?? [];
           const povInvolved = positions.some(p => {
             const speaker = p.pover ?? p.pov ?? '';
-            return speaker === pov || speaker === (POV_TO_SPEAKER[pov] ?? '');
+            return speaker === pov;   // t/2778: an unnamed position involves no camp, on every topic (Debate Engine p/396#191)
           });
 
           // Only flag gaps for POVs that are involved in or affected by the disagreement
@@ -527,7 +520,7 @@ export function computeTaxonomyGapAnalysis(
   // Build a global set of referenced node IDs per POV (for BDI balance)
   const referencedByPov: Record<string, Set<string>> = {};
   for (const pov of povs) {
-    const speaker = POV_TO_SPEAKER[pov] ?? pov;
+    const speaker = pov;   // t/2778: a camp's debater speaks under its camp key
     const povManifests = contextManifests.filter(m => m.pov === pov);
     const refs = new Set<string>();
     for (const m of povManifests) {
