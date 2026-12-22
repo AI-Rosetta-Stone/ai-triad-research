@@ -69,6 +69,7 @@ export function registerOrganizationsRoutes(r: Router, ctx: ServerCtx): void {
     try {
       const topic = await ctx.topic.forRequest(); // t/2170 B2 group 4: the request topic, once
       const topicRef = param(req, 'topicRef', '/api/organizations/by-topic/:topicRef');
+      if (!isDefault(topic)) res.setHeader('Cache-Control', 'private, no-store'); // another topic's answer is never shared (PA t/2170#63)
       json(res, isDefault(topic) ? await organizations.organizationsByTopic(topicRef) : organizations.organizationsByTopicIn(await indexesOf(topic), topicRef));
     } catch (err) { getGlobalRecorder()?.record({ type: 'system.error', component: 'server', level: 'error', message: 'Failed to query organizations by topic', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } }); error(res, 'The organizations could not be read', statusForError(err), err); }
   });
@@ -88,6 +89,7 @@ export function registerOrganizationsRoutes(r: Router, ctx: ServerCtx): void {
     try {
       const topic = await ctx.topic.forRequest(); // t/2170 B2 group 4: the request topic, once
       const orgId = param(req, 'id', '/api/organizations/:id/edges');
+      if (!isDefault(topic)) res.setHeader('Cache-Control', 'private, no-store'); // another topic's answer is never shared (PA t/2170#63)
       json(res, isDefault(topic) ? await organizations.organizationEdges(orgId) : organizations.organizationEdgesIn(await indexesOf(topic), orgId));
     } catch (err) { getGlobalRecorder()?.record({ type: 'system.error', component: 'server', level: 'error', message: 'Failed to query organization edges', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } }); error(res, 'The organization edges could not be read', statusForError(err), err); }
   });

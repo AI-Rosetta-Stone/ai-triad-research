@@ -31,7 +31,8 @@ const CODE_ALIASES: Readonly<Record<string, ReasonCode>> = Object.freeze({ topic
 function ownCode(err: unknown): ReasonCode | null {
   const code = (err as { code?: unknown } | null)?.code;
   if (typeof code !== 'string') return null;
-  return KNOWN.has(code) ? (code as ReasonCode) : CODE_ALIASES[code] ?? null;
+  if (KNOWN.has(code)) return code as ReasonCode;
+  return Object.hasOwn(CODE_ALIASES, code) ? CODE_ALIASES[code] ?? null : null; // own keys only: a code such as `constructor` or `__proto__` is not an alias
 }
 
 const KEYWORDS: readonly [RegExp, ReasonCode][] = [

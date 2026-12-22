@@ -76,9 +76,9 @@ export function registerEdgesRoutes(r: Router, ctx: ServerCtx): void {
       const loaded = other ? await readEdgesFileWithVersionFor(await scopeOf(topic)) : await fileIO.readEdgesFileWithVersion();
       const data = loaded?.data ?? null;
       if (!other) { edgesCache = data; edgesCacheVersion = loaded?.version ?? ''; } // the write baseline is the DEFAULT topic's alone
+      if (other) res.setHeader('Cache-Control', 'private, no-store'); // before the no-file answer too, so an absent or failed read is never shared either
       if (!data) { json(res, null); return; }
       if (loaded?.version) res.setHeader('ETag', `"${loaded.version}"`);
-      if (other) res.setHeader('Cache-Control', 'private, no-store');
       // ?include=rationale returns the full payload (backwards-compat for scripts).
       if (query(req, 'include') === 'rationale') { json(res, data); return; }
       json(res, stripEdgeRationale(data as EdgesData));

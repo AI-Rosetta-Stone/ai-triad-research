@@ -85,8 +85,10 @@ describe('edges answer for the request topic (t/2170 B2 group 4)', () => {
     expect(JSON.parse((await rigFor(registerEdgesRoutes, '/api/edges/:index', async () => energy, b)('/api/edges/0')).text).id).toBe('energy-edge');
     expect(h.calls).toEqual([]);
   });
-  it('data that exists only in the default pack is absent for another topic (null, and a 404 for an index)', async () => {
+  it('data that exists only in the default pack is absent for another topic (null, private no-store, and a 404 for an index)', async () => {
     const b = { [energy.id]: backend(() => null) };
+    const absent = await rigFor(registerEdgesRoutes, '/api/edges', async () => energy, b)('/api/edges');
+    expect(absent.headers['cache-control']).toBe('private, no-store');
     expect(JSON.parse((await rigFor(registerEdgesRoutes, '/api/edges', async () => energy, b)('/api/edges')).text)).toBeNull();
     expect((await rigFor(registerEdgesRoutes, '/api/edges/:index', async () => energy, b)('/api/edges/0')).status).toBe(404);
     expect(h.calls).toEqual([]);
@@ -129,6 +131,13 @@ describe('organizations by-topic and edges answer for the request topic (t/2170 
     const edges = await rigFor(registerOrganizationsRoutes, EDGES, async () => energy, backends)('/api/organizations/org-energy/edges');
     expect(JSON.parse(edges.text)).toHaveLength(1);
     expect(h.calls).toEqual([]);
+  });
+  it('the answers for another topic are private, no-store, and the default topic answers carry no such header (SO p/252#357, Security p/93#633)', async () => {
+    const b = { [energy.id]: backend(files('energy')) };
+    for (const [p, u] of [[BYTOPIC, '/api/organizations/by-topic/sit-1'], [EDGES, '/api/organizations/org-energy/edges']] as const) {
+      expect((await rigFor(registerOrganizationsRoutes, p, async () => energy, b)(u)).headers['cache-control']).toBe('private, no-store');
+      expect((await rigFor(registerOrganizationsRoutes, p, async () => BUILTIN_AI_CONTEXT, {})(u)).headers['cache-control']).toBeUndefined();
+    }
   });
   it('data that exists only in the default pack is absent for another topic (an empty list)', async () => {
     const b = { [energy.id]: backend(() => null) };
