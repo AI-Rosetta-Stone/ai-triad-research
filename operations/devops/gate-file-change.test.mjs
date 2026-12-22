@@ -145,3 +145,9 @@ test('t/543: the new prefixes and a VERDICT_SCRIPTS entry are protected; CODE_UN
   assert.equal(isGateFile('./scripts/check-quality-gates.sh'), true);
   assert.equal(isGateFile(CODE_UNDER_TEST[0]), false);
 });
+
+test('t/2834: the runner webhook test is code under test, not a gate file (the t/543 boundary)', () => {
+  const runnerTest = 'deploy/azure/runner/function/github-webhook.test.mjs';
+  assert.equal(isGateFile(runnerTest), false, 'a test of product code decides no verdict');
+  assert.equal(CODE_UNDER_TEST.includes(runnerTest), true);
+});

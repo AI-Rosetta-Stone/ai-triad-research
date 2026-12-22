@@ -254,6 +254,7 @@ export const CODE_UNDER_TEST = [
   'operations/devops/refactorer/packets.test.mjs', // t/1074: tests of the refactorer packet tool, run by ci.yml gate-self-health; the tool decides no check verdict
   'operations/devops/refactorer/verify.test.mjs', // t/1074: tests of the refactorer verify tool, run by ci.yml gate-self-health; the tool decides no check verdict
   'operations/devops/refactorer/mutation.test.mjs', // t/1095: tests of the refactorer mutation check, run by ci.yml gate-self-health; the tool decides no check verdict
+  'deploy/azure/runner/function/github-webhook.test.mjs', // t/2834: regression tests of the runner webhook handler (product code under deploy/azure/runner), run by ci.yml gate-self-health through node --test; the verdict is node's exit code, which the workflow step decides, so the test decides no check verdict (the workflow edit is protected)
   // Product config and data named in ci.yml path filters (what a change triggers) or read by checks.
   '.aitriad.json', // product data-root config; schema/container filters
   '.dockerignore', // container build context; container filter
