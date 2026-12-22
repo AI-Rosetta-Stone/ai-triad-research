@@ -127,25 +127,35 @@ test('an unknown topic is a 404 with the fixed body, never the default topic', a
 const ORCHARD = process.env.SMOKE_SECOND_TOPIC || 'orchard-trade';
 const ERROR_TEXT = 'The topic could not be loaded';
 
-/** The requests the page makes for `/t/<id>/api/topic` (path and status), from the moment it is called. */
+/** What the page does about `/t/<id>/api/topic`, from the moment this is called: every REQUEST it sends, every response it gets, and every request that failed. They are counted
+ *  apart on purpose: counting responses alone hides a second request that was aborted or is still pending (DevOps Lead, t/2731#7). */
 function topicRequests(page, id) {
-  const seen = [];
-  page.on('response', (r) => { const u = new URL(r.url()); if (u.pathname === `/t/${id}/api/topic`) seen.push({ path: u.pathname, status: r.status() }); });
+  const path = `/t/${id}/api/topic`;
+  const seen = { requests: [], responses: [], failures: [] };
+  page.on('request', (r) => { const u = new URL(r.url()); if (u.pathname === path) seen.requests.push({ method: r.method(), path }); });
+  page.on('response', (r) => { const u = new URL(r.url()); if (u.pathname === path) seen.responses.push({ path, status: r.status() }); });
+  page.on('requestfailed', (r) => { const u = new URL(r.url()); if (u.pathname === path) seen.failures.push({ path, error: r.failure()?.errorText ?? 'failed' }); });
   return seen;
 }
 
-/** Decision site 1: the page asked for its topic exactly once, under its own prefix, and was answered 200, and shows no load error. */
-async function assertTopicLoaded(page, requests, id, timeout = 30_000) {
-  await page.locator('nav[aria-label="Primary"], [role="tablist"][aria-label="Perspectives"]').first().waitFor({ timeout });
-  await page.waitForLoadState('networkidle', { timeout: Math.min(timeout, 10_000) }).catch(() => {});
-  expect(requests, `exactly one /t/${id}/api/topic request with a 200 answer`).toEqual([{ path: `/t/${id}/api/topic`, status: 200 }]);
+/** How long the page is watched for a late duplicate once its first answer (or failure) is in. Not a wait for "idle": nothing here swallows a timeout. */
+const QUIET_MS = 2_000;
+
+/** Decision site 1: the page sent exactly one request for its topic, under its own prefix, it was answered 200, none failed or is still pending, and the load error is not on the page. */
+async function assertTopicLoaded(page, seen, id, timeout = 30_000) {
+  // The counts come first, so a failed or doubled request is reported as exactly that and never as an unrelated timeout waiting for the page to draw.
+  await expect.poll(() => seen.responses.length + seen.failures.length, { message: `/t/${id}/api/topic got neither an answer nor a failure`, timeout }).toBeGreaterThanOrEqual(1);
+  await page.waitForTimeout(QUIET_MS); // a duplicate sent after the first answer shows up in `requests` here
+  const summary = { requests: seen.requests.length, answered: seen.responses.map((r) => r.status), failed: seen.failures.length };
+  expect(summary, `exactly one /t/${id}/api/topic request, answered 200, none failed and none still pending`).toEqual({ requests: 1, answered: [200], failed: 0 });
+  await page.locator('nav[aria-label="Primary"], [role="tablist"][aria-label="Perspectives"]').first().waitFor({ timeout }).catch(() => { throw new Error('the page did not render after its topic loaded'); });
   expect(await page.evaluate((t) => document.body.innerText.includes(t), ERROR_TEXT), 'the topic load error is not on the page').toBe(false);
 }
 
 /** Decision site 2 and 3: the camp tabs are the topic's own camps in its order, the wanted camp's tab is the selected one, and the address still names the camp (not Home). */
 async function assertCampShown(page, id, { prefix, key, labels, timeout = 30_000 }) {
   const tabs = page.locator('[role="tablist"][aria-label="Perspectives"] [role="tab"]');
-  await tabs.first().waitFor({ timeout });
+  await tabs.first().waitFor({ timeout }).catch(() => { throw new Error('no camp tabs are shown'); });
   expect((await tabs.allTextContents()).map((t) => t.trim()), 'the camp tabs are the topic\'s own camps, in its order').toEqual(labels);
   await expect(page.locator('[role="tablist"][aria-label="Perspectives"] [role="tab"][aria-selected="true"]'), 'exactly the wanted camp tab is selected').toHaveAttribute('data-tab', key, { timeout });
   expect(new URL(page.url()).pathname, 'the address still names the camp').toBe(`/t/${id}/taxonomy/${prefix}`);
@@ -157,15 +167,15 @@ const LOADS = [{ id: TOPIC, camp: AI_CAMP, what: 'the default topic by its id' }
 
 for (const t of LOADS) {
   test(`${t.what} (/t/${t.id}/): one /api/topic request under its prefix, answered 200, no load error`, async ({ page }) => {
-    const requests = topicRequests(page, t.id);
+    const seen = topicRequests(page, t.id);
     await page.goto(`${BASE}/t/${t.id}/`, { waitUntil: 'domcontentloaded' });
-    await assertTopicLoaded(page, requests, t.id);
+    await assertTopicLoaded(page, seen, t.id);
   });
 
   test(`${t.what}: a pasted /t/${t.id}/taxonomy/${t.camp.prefix} opens the camp, with the topic's own tabs`, async ({ page }) => {
-    const requests = topicRequests(page, t.id);
+    const seen = topicRequests(page, t.id);
     await page.goto(`${BASE}/t/${t.id}/taxonomy/${t.camp.prefix}`, { waitUntil: 'domcontentloaded' });
-    await assertTopicLoaded(page, requests, t.id);
+    await assertTopicLoaded(page, seen, t.id);
     await assertCampShown(page, t.id, t.camp);
   });
 }
@@ -178,46 +188,80 @@ test(`/t/${ORCHARD}/taxonomy/grw?node=grw-beliefs-002: the node of the pasted ad
 });
 
 // The gate proves itself: each check above must FAIL on the real app when the fault it guards against is injected. A fault that does not make the check fail fails THIS test.
-async function expectCheckFails(why, run) {
-  let failed = false;
-  try { await run(); } catch { failed = true; }
-  expect(failed, `the check must fail when ${why} (a check that cannot fail proves nothing)`).toBe(true);
+async function expectCheckFails(why, run, reason) {
+  let message = null;
+  try { await run(); } catch (e) { message = String(e?.message ?? e); }
+  expect(message !== null, `the check must fail when ${why} (a check that cannot fail proves nothing)`).toBe(true);
+  expect(message, `it must fail BECAUSE ${why}, not on something unrelated such as a timeout`).toMatch(reason);
 }
 const SHORT = 6_000;
 
-test('gate: the topic-load check fails when the request is never sent (the #8097 shape)', async ({ page }) => {
-  const requests = topicRequests(page, TOPIC);
+const EXACTLY_ONE = /exactly one \/t\/[\w-]+\/api\/topic request/;
+const NO_TABS = /no camp tabs are shown/;
+
+test('gate: the topic-load check fails when the request fails (the #8097 shape: the request never completes)', async ({ page }) => {
+  const seen = topicRequests(page, TOPIC);
   await page.route(`**/t/${TOPIC}/api/topic`, (route) => route.abort());
   await page.goto(`${BASE}/t/${TOPIC}/`, { waitUntil: 'domcontentloaded' });
-  await expectCheckFails('no /api/topic request is answered', () => assertTopicLoaded(page, requests, TOPIC, SHORT));
+  await expectCheckFails('the /api/topic request fails', () => assertTopicLoaded(page, seen, TOPIC, SHORT), EXACTLY_ONE);
+  expect(seen.failures.length, 'the fault was injected: the request did fail').toBeGreaterThanOrEqual(1);
 });
 
-test('gate: the topic-load check fails when the request is made twice', async ({ page }) => {
-  const requests = topicRequests(page, TOPIC);
+test('gate: the topic-load check fails when it observed no request at all', async ({ page }) => {
   await page.goto(`${BASE}/t/${TOPIC}/`, { waitUntil: 'domcontentloaded' });
-  await assertTopicLoaded(page, requests, TOPIC); // the clean load passes first, so the failure below is the fault and nothing else
+  await page.locator('nav[aria-label="Primary"]').first().waitFor({ timeout: 30_000 }); // the page loaded and asked for its topic BEFORE the listener below existed
+  const seen = topicRequests(page, TOPIC);
+  await expectCheckFails('no /api/topic request was observed', () => assertTopicLoaded(page, seen, TOPIC, SHORT), /got neither an answer nor a failure/);
+});
+
+test('gate: the topic-load check fails on a second request that is answered', async ({ page }) => {
+  const seen = topicRequests(page, TOPIC);
+  await page.goto(`${BASE}/t/${TOPIC}/`, { waitUntil: 'domcontentloaded' });
+  await assertTopicLoaded(page, seen, TOPIC); // the clean arm passes first, so the failure below is the fault and nothing else
   await page.evaluate((id) => fetch(`/t/${id}/api/topic`), TOPIC);
-  await expect.poll(() => requests.length, { timeout: 10_000 }).toBe(2);
-  await expectCheckFails('a second /api/topic request is made', () => assertTopicLoaded(page, requests, TOPIC, SHORT));
+  await expect.poll(() => seen.responses.length, { timeout: 10_000 }).toBe(2);
+  await expectCheckFails('a second /api/topic request is answered', () => assertTopicLoaded(page, seen, TOPIC, SHORT), EXACTLY_ONE);
+});
+
+test('gate: the topic-load check fails on a second request that is aborted (it is never answered)', async ({ page }) => {
+  const seen = topicRequests(page, TOPIC);
+  await page.goto(`${BASE}/t/${TOPIC}/`, { waitUntil: 'domcontentloaded' });
+  await assertTopicLoaded(page, seen, TOPIC); // clean first
+  await page.route(`**/t/${TOPIC}/api/topic`, (route) => route.abort());
+  await page.evaluate((id) => { void fetch(`/t/${id}/api/topic`).catch(() => {}); }, TOPIC);
+  await expect.poll(() => seen.failures.length, { timeout: 10_000 }).toBe(1);
+  expect(seen.responses.length, 'the aborted duplicate got no response').toBe(1);
+  await expectCheckFails('a second /api/topic request is aborted', () => assertTopicLoaded(page, seen, TOPIC, SHORT), EXACTLY_ONE);
+});
+
+test('gate: the topic-load check fails on a second request that is still pending', async ({ page }) => {
+  const seen = topicRequests(page, TOPIC);
+  await page.goto(`${BASE}/t/${TOPIC}/`, { waitUntil: 'domcontentloaded' });
+  await assertTopicLoaded(page, seen, TOPIC); // clean first
+  await page.route(`**/t/${TOPIC}/api/topic`, () => { /* held: never continued, answered or aborted */ });
+  await page.evaluate((id) => { void fetch(`/t/${id}/api/topic`).catch(() => {}); }, TOPIC);
+  await expect.poll(() => seen.requests.length, { timeout: 10_000 }).toBe(2);
+  expect(seen.responses.length + seen.failures.length, 'the duplicate is neither answered nor failed: it is pending').toBe(1);
+  await expectCheckFails('a second /api/topic request is pending', () => assertTopicLoaded(page, seen, TOPIC, SHORT), EXACTLY_ONE);
 });
 
 test('gate: the topic-load and camp checks fail when the server answers the topic with an error', async ({ page }) => {
-  const requests = topicRequests(page, TOPIC);
+  const seen = topicRequests(page, TOPIC);
   await page.route(`**/t/${TOPIC}/api/topic`, (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'This topic is not available right now' }) }));
   await page.goto(`${BASE}/t/${TOPIC}/taxonomy/${AI_CAMP.prefix}`, { waitUntil: 'domcontentloaded' });
-  await expectCheckFails('the topic answers 503', () => assertTopicLoaded(page, requests, TOPIC, SHORT));
-  await expectCheckFails('the topic answers 503 (no camp tabs)', () => assertCampShown(page, TOPIC, { ...AI_CAMP, timeout: SHORT }));
+  await expectCheckFails('the topic answers 503', () => assertTopicLoaded(page, seen, TOPIC, SHORT), EXACTLY_ONE);
+  await expectCheckFails('the topic answers 503 (no camp tabs)', () => assertCampShown(page, TOPIC, { ...AI_CAMP, timeout: SHORT }), NO_TABS);
 });
 
 test('gate: the camp check fails when a deep link lands on Home (the t/2714 shape)', async ({ page }) => {
   await page.goto(`${BASE}/t/${TOPIC}/`, { waitUntil: 'domcontentloaded' }); // Home, where the camp should be
   await page.locator('nav[aria-label="Primary"]').first().waitFor({ timeout: 30_000 });
-  await expectCheckFails('the page shows Home where the camp was asked for', () => assertCampShown(page, TOPIC, { ...AI_CAMP, timeout: SHORT }));
+  await expectCheckFails('the page shows Home where the camp was asked for', () => assertCampShown(page, TOPIC, { ...AI_CAMP, timeout: SHORT }), NO_TABS);
 });
 
 test('gate: the camp check fails when the wrong camp is selected or the tabs are another topic\'s', async ({ page }) => {
   await page.goto(`${BASE}/t/${TOPIC}/taxonomy/saf`, { waitUntil: 'domcontentloaded' });
   await page.locator('[role="tablist"][aria-label="Perspectives"] [role="tab"]').first().waitFor({ timeout: 30_000 });
-  await expectCheckFails('the Safetyist camp is open where the Accelerationist was asked for', () => assertCampShown(page, TOPIC, { ...AI_CAMP, timeout: SHORT }));
-  await expectCheckFails('the AI topic is checked against the orchard camps', () => assertCampShown(page, TOPIC, { ...ORCHARD_CAMP, key: 'safetyist', timeout: SHORT }));
+  await expectCheckFails('the Safetyist camp is open where the Accelerationist was asked for', () => assertCampShown(page, TOPIC, { ...AI_CAMP, timeout: SHORT }), /exactly the wanted camp tab is selected/);
+  await expectCheckFails('the AI topic is checked against the orchard camps', () => assertCampShown(page, TOPIC, { ...ORCHARD_CAMP, key: 'safetyist', timeout: SHORT }), /the camp tabs are the topic/);
 });
