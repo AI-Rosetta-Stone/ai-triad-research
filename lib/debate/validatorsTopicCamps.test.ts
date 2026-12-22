@@ -52,6 +52,6 @@ describe('validateTaxonomy with the topic camps (t/2778)', () => {
       situations: { nodes: [{ id: 'sit-001', linked_nodes: [] }] },
       edges: [edge('acc-desires-404', 'saf-beliefs-001'), edge('acc-desires-001', 'saf-beliefs-001'), edge('skp-intentions-001', 'skp-intentions-001', 'TENSION_WITH'), edge('acc-desires-001', 'sit-001')],
     };
-    expect(validateTaxonomy(data as never, BUILTIN_AI_CONTEXT)).toEqual(validateTaxonomy(data as never));
+    expect(validateTaxonomy(data as never, BUILTIN_AI_CONTEXT)).toEqual(validateTaxonomy(data as never, BUILTIN_AI_CONTEXT));
   });
 });

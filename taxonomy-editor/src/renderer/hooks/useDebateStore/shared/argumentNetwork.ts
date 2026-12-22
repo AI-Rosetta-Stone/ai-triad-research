@@ -835,7 +835,7 @@ export function performFactCheckVerdict(
   // Gate + normalize the auto-verification verdict (t/1828): unsourced
   // `partially_accurate` → `unverifiable`, legacy `verified` → `supported`, so the
   // verdict that reaches factCheckToBaseStrength (and verification_status) is correct.
-  const validated = validateFactCheckResult({ ...vParsed, explanation }, debateId, storeTopic()); // t/2778: the topic's node ids stay out of a finding
+  const validated = validateFactCheckResult({ ...vParsed, explanation }, storeTopic(), debateId); // t/2778: the topic's node ids stay out of a finding
   const verdict = validated.verdict;
   const fcConfidence = vParsed.confidence as string | undefined;
 

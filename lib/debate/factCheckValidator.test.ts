@@ -12,6 +12,7 @@ import { FACT_VERDICTS, normalizeVerdict, type FactVerdict } from './types/factV
 import type { FactDiscrepancy } from './types/synthesis.js';
 import { factCheckPrompt } from './prompts/synthesis.js';
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the fact-check rule takes the topic's camps (condition 1)
 const fullDiscrepancy = (over: Partial<FactDiscrepancy> = {}): FactDiscrepancy => ({
   dimension: 'magnitude',
   claimed: '12 states',
@@ -45,14 +46,14 @@ describe('FactVerdict vocabulary (t/1715)', () => {
       const raw = v === 'partially_accurate'
         ? { verdict: v, explanation: 'x', discrepancy: fullDiscrepancy() }
         : { verdict: v, explanation: 'x' };
-      expect(validateFactCheckResult(raw).verdict).toBe(v);
+      expect(validateFactCheckResult(raw, BUILTIN_AI_CONTEXT).verdict).toBe(v);
     }
   });
 });
 
 describe('anti-escape-hatch gate — partially_accurate requires a sourced discrepancy (t/1701 AC#3)', () => {
   it('REJECTS partially_accurate with NO discrepancy → falls back to unverifiable', () => {
-    const r = validateFactCheckResult({ verdict: 'partially_accurate', explanation: 'mostly right' });
+    const r = validateFactCheckResult({ verdict: 'partially_accurate', explanation: 'mostly right' }, BUILTIN_AI_CONTEXT);
     expect(r.verdict).toBe(PARTIALLY_ACCURATE_FALLBACK);
     expect(r.verdict).toBe('unverifiable');
     expect(r.discrepancy).toBeUndefined();
@@ -62,7 +63,7 @@ describe('anti-escape-hatch gate — partially_accurate requires a sourced discr
     'REJECTS partially_accurate when discrepancy is missing %s',
     (missing) => {
       const disc = fullDiscrepancy({ [missing]: '' });
-      const r = validateFactCheckResult({ verdict: 'partially_accurate', explanation: 'x', discrepancy: disc });
+      const r = validateFactCheckResult({ verdict: 'partially_accurate', explanation: 'x', discrepancy: disc }, BUILTIN_AI_CONTEXT);
       expect(r.verdict).toBe('unverifiable');
       expect(r.discrepancy).toBeUndefined();
     },
@@ -97,12 +98,12 @@ describe('verified→supported read-time alias shim (t/1715 AC#3)', () => {
   });
 
   it('validateFactCheckResult normalizes a legacy verified verdict to supported', () => {
-    expect(validateFactCheckResult({ verdict: 'verified', explanation: 'x' }).verdict).toBe('supported');
+    expect(validateFactCheckResult({ verdict: 'verified', explanation: 'x' }, BUILTIN_AI_CONTEXT).verdict).toBe('supported');
   });
 
   it('unrecognized verdict falls back to unverifiable (existing parse-failure default)', () => {
-    expect(validateFactCheckResult({ verdict: 'totally-made-up' }).verdict).toBe('unverifiable');
-    expect(validateFactCheckResult({}).verdict).toBe('unverifiable');
+    expect(validateFactCheckResult({ verdict: 'totally-made-up' }, BUILTIN_AI_CONTEXT).verdict).toBe('unverifiable');
+    expect(validateFactCheckResult({}, BUILTIN_AI_CONTEXT).verdict).toBe('unverifiable');
   });
 });
 
@@ -120,7 +121,7 @@ describe('12-vs-10 worked example (t/1715 AC#4)', () => {
       },
       sources: [{ conflict_id: 'conflict-states-count' }],
     };
-    const r = validateFactCheckResult(raw);
+    const r = validateFactCheckResult(raw, BUILTIN_AI_CONTEXT);
     expect(r.verdict).toBe('partially_accurate');
     expect(r.discrepancy).toEqual({
       dimension: 'magnitude',

@@ -9,16 +9,17 @@ import { validateFactCheckResult } from './factCheckValidator.js';
 import { factCheckPrompt } from './prompts.js';
 import { setGlobalRecorder, clearGlobalRecorder, type FlightRecorder, type RecordInput } from '../flight-recorder/index.js';
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the fact-check rule takes the topic's camps (condition 1)
 const good = { finding: 'Accurate. NHTSA data shows 40% fewer fatal crashes.', finding_points: ['NHTSA 2025 report, fatal crashes per mile.'] };
 
 describe('parseFactCheckFinding', () => {
   it('accepts the new shape, with and without a limit', () => {
-    expect(parseFactCheckFinding(good, 'supported')).toEqual({ value: good });
-    expect(parseFactCheckFinding({ ...good, limit: 'One year of data.' }, 'supported').value?.limit).toBe('One year of data.');
+    expect(parseFactCheckFinding(good, 'supported', BUILTIN_AI_CONTEXT)).toEqual({ value: good });
+    expect(parseFactCheckFinding({ ...good, limit: 'One year of data.' }, 'supported', BUILTIN_AI_CONTEXT).value?.limit).toBe('One year of data.');
   });
 
   it('flags the old shape (no finding fields) without failing', () => {
-    expect(parseFactCheckFinding({ verdict: 'supported', explanation: 'x' }, 'supported')).toEqual({ dropped: 'finding fields absent' });
+    expect(parseFactCheckFinding({ verdict: 'supported', explanation: 'x' }, 'supported', BUILTIN_AI_CONTEXT)).toEqual({ dropped: 'finding fields absent' });
   });
 
   it.each([
@@ -29,7 +30,7 @@ describe('parseFactCheckFinding', () => {
     ["Can't be verified.", 'unverifiable'],
     ['Can’t be verified.', 'unverifiable'],
   ] as const)('accepts "%s" for %s', (word, verdict) => {
-    const r = parseFactCheckFinding({ finding: `${word} The evidence shows this much.`, finding_points: ['a'] }, verdict);
+    const r = parseFactCheckFinding({ finding: `${word} The evidence shows this much.`, finding_points: ['a'] }, verdict, BUILTIN_AI_CONTEXT);
     expect(r.dropped).toBeUndefined();
     expect(r.value?.finding.startsWith(word.replace('’', "'"))).toBe(true);
   });
@@ -48,7 +49,7 @@ describe('parseFactCheckFinding', () => {
     ['over-long point', { finding: 'Accurate. The report confirms it.', finding_points: [Array(50).fill('w').join(' ')] }, 'supported', /50 words/],
     ['non-string limit', { finding: 'Accurate. The report confirms it.', finding_points: ['a'], limit: 7 }, 'supported', /limit is not a string/],
   ] as const)('drops a bad shape: %s', (_n, raw, verdict, reason) => {
-    const r = parseFactCheckFinding(raw, verdict);
+    const r = parseFactCheckFinding(raw, verdict, BUILTIN_AI_CONTEXT);
     expect(r.value).toBeUndefined();
     expect(r.dropped).toMatch(reason);
   });
@@ -59,13 +60,13 @@ describe('finding length bounds (Quality, #5597)', () => {
   const after = (n: number) => `Accurate. ${Array(n).fill('word').join(' ')}`;
 
   it.each([1, 2, 3])('drops a finding with %i word(s) after the verdict word', (n) => {
-    const r = parseFactCheckFinding({ finding: after(n), ...pts }, 'supported');
+    const r = parseFactCheckFinding({ finding: after(n), ...pts }, 'supported', BUILTIN_AI_CONTEXT);
     expect(r.value).toBeUndefined();
     expect(r.dropped).toMatch(/no statement after the verdict word/);
   });
 
   it('keeps a finding with exactly 4 words after the verdict word', () => {
-    expect(parseFactCheckFinding({ finding: after(4), ...pts }, 'supported').value?.finding).toBe(after(4));
+    expect(parseFactCheckFinding({ finding: after(4), ...pts }, 'supported', BUILTIN_AI_CONTEXT).value?.finding).toBe(after(4));
   });
 
   it('drops a 41-word finding and keeps a 40-word one (cap includes the verdict word)', () => {
@@ -73,8 +74,8 @@ describe('finding length bounds (Quality, #5597)', () => {
     const fortyOne = after(40);
     expect(forty.split(/\s+/)).toHaveLength(40);
     expect(fortyOne.split(/\s+/)).toHaveLength(41);
-    expect(parseFactCheckFinding({ finding: forty, ...pts }, 'supported').value?.finding).toBe(forty);
-    const r = parseFactCheckFinding({ finding: fortyOne, ...pts }, 'supported');
+    expect(parseFactCheckFinding({ finding: forty, ...pts }, 'supported', BUILTIN_AI_CONTEXT).value?.finding).toBe(forty);
+    const r = parseFactCheckFinding({ finding: fortyOne, ...pts }, 'supported', BUILTIN_AI_CONTEXT);
     expect(r.value).toBeUndefined();
     expect(r.dropped).toMatch(/finding has 41 words \(cap 40\)/);
   });
@@ -89,33 +90,33 @@ describe('reader wording rules (Design, t/763#12)', () => {
     ["Can't be verified. Public software engineering data does not contain these metrics.", /absence from public data/],
   ])('drops a finding that breaks them: %s', (finding, reason) => {
     const verdict = finding.startsWith('Accurate') ? 'supported' : 'unverifiable';
-    const r = parseFactCheckFinding({ finding, finding_points: ['a fine point here'] }, verdict);
+    const r = parseFactCheckFinding({ finding, finding_points: ['a fine point here'] }, verdict, BUILTIN_AI_CONTEXT);
     expect(r.value).toBeUndefined();
     expect(r.dropped).toMatch(reason);
   });
 
   it("allows the renamed stores: this project's taxonomy, the debate so far", () => {
-    const r = parseFactCheckFinding({ finding: "Can't be verified. No source in this project's taxonomy or the debate so far reports it.", finding_points: ['The debate so far cites no study for it.'] }, 'unverifiable');
+    const r = parseFactCheckFinding({ finding: "Can't be verified. No source in this project's taxonomy or the debate so far reports it.", finding_points: ['The debate so far cites no study for it.'] }, 'unverifiable', BUILTIN_AI_CONTEXT);
     expect(r.dropped).toBeUndefined();
     expect(r.removed).toBeUndefined();
   });
 
   it('removes an offending point and keeps the rest, reporting it', () => {
-    const r = parseFactCheckFinding({ finding: ok, finding_points: ['Conflict data confirms the 93% figure.', 'The speaker generalises the finding.'], limit: 'Nothing in the debate record covers 2026.' }, 'unverifiable');
+    const r = parseFactCheckFinding({ finding: ok, finding_points: ['Conflict data confirms the 93% figure.', 'The speaker generalises the finding.'], limit: 'Nothing in the debate record covers 2026.' }, 'unverifiable', BUILTIN_AI_CONTEXT);
     expect(r.value?.finding_points).toEqual(['The speaker generalises the finding.']);
     expect(r.value?.limit).toBeUndefined();
     expect(r.removed).toEqual([expect.stringMatching(/finding_points\[0\] names an internal store/), expect.stringMatching(/limit names an internal store \('debate record'\)/)]);
   });
 
   it('drops the finding when every point is removed', () => {
-    const r = parseFactCheckFinding({ finding: ok, finding_points: ['The available conflict data has nothing.'] }, 'unverifiable');
+    const r = parseFactCheckFinding({ finding: ok, finding_points: ['The available conflict data has nothing.'] }, 'unverifiable', BUILTIN_AI_CONTEXT);
     expect(r.dropped).toMatch(/every finding_point removed/);
   });
 
   it('validateFactCheckResult logs a WARN per removed point', () => {
     const record = vi.fn<(e: RecordInput) => void>();
     setGlobalRecorder({ record } as unknown as FlightRecorder);
-    const v = validateFactCheckResult({ verdict: 'unverifiable', explanation: 'e', finding: ok, finding_points: ['Conflict data has nothing.', 'A clean point here.'] });
+    const v = validateFactCheckResult({ verdict: 'unverifiable', explanation: 'e', finding: ok, finding_points: ['Conflict data has nothing.', 'A clean point here.'] }, BUILTIN_AI_CONTEXT);
     expect(v.finding_points).toEqual(['A clean point here.']);
     expect(record.mock.calls.map(c => c[0].message ?? '').some(m => /finding_points\[0\] names an internal store.*removed/.test(m))).toBe(true);
     clearGlobalRecorder();
@@ -124,7 +125,7 @@ describe('reader wording rules (Design, t/763#12)', () => {
 
 describe('raw ids in points (t/763 ruling 1)', () => {
   it("allows the speaker's bad id in a point", () => {
-    const r = parseFactCheckFinding({ finding: "Can't be verified. No source checked here reports the cited figure.", finding_points: ["The statement cites '2601.11699v4', which doesn't match a known paper."] }, 'unverifiable');
+    const r = parseFactCheckFinding({ finding: "Can't be verified. No source checked here reports the cited figure.", finding_points: ["The statement cites '2601.11699v4', which doesn't match a known paper."] }, 'unverifiable', BUILTIN_AI_CONTEXT);
     expect(r.dropped).toBeUndefined();
   });
 });
@@ -133,7 +134,7 @@ describe('validateFactCheckResult carries the finding (t/763)', () => {
   afterEach(() => clearGlobalRecorder());
 
   it('keeps a valid finding with the verdict', () => {
-    const r = validateFactCheckResult({ verdict: 'supported', explanation: 'e', ...good });
+    const r = validateFactCheckResult({ verdict: 'supported', explanation: 'e', ...good }, BUILTIN_AI_CONTEXT);
     expect(r).toMatchObject({ verdict: 'supported', ...good });
   });
 
@@ -141,7 +142,7 @@ describe('validateFactCheckResult carries the finding (t/763)', () => {
     const record = vi.fn<(e: RecordInput) => void>();
     setGlobalRecorder({ record } as unknown as FlightRecorder);
     // partially_accurate without a discrepancy is downgraded to unverifiable by the gate.
-    const r = validateFactCheckResult({ verdict: 'partially_accurate', explanation: 'e', finding: 'Partly accurate. The count was 10, not 12.', finding_points: ['a'] });
+    const r = validateFactCheckResult({ verdict: 'partially_accurate', explanation: 'e', finding: 'Partly accurate. The count was 10, not 12.', finding_points: ['a'] }, BUILTIN_AI_CONTEXT);
     expect(r.verdict).toBe('unverifiable');
     expect(r.finding).toBeUndefined();
     const msgs = record.mock.calls.map(c => c[0].message ?? '');
@@ -149,7 +150,7 @@ describe('validateFactCheckResult carries the finding (t/763)', () => {
   });
 
   it('old-shape responses still validate, without finding fields', () => {
-    const r = validateFactCheckResult({ verdict: 'false', explanation: 'e' });
+    const r = validateFactCheckResult({ verdict: 'false', explanation: 'e' }, BUILTIN_AI_CONTEXT);
     expect(r.verdict).toBe('false');
     expect(r.finding).toBeUndefined();
     expect(r.finding_points).toBeUndefined();
@@ -204,13 +205,13 @@ describe('pipeline names in reader text (t/869, Design p/308#113, #115)', () => 
     const record = vi.fn();
     setGlobalRecorder({ record } as unknown as FlightRecorder);
     const raw = { verdict: 'unverifiable', explanation: 'x', finding, finding_points: ['No web search was performed to check the proprietary Fortune AIQ 50 list metrics.', keep] };
-    expect(validateFactCheckResult(raw).finding_points).toEqual([keep]);
+    expect(validateFactCheckResult(raw, BUILTIN_AI_CONTEXT).finding_points).toEqual([keep]);
     const msgs = record.mock.calls.map(c => (c[0] as RecordInput).message ?? '');
     expect(msgs.some(m => m.includes("finding_points[0] names the search method ('web search')") && m.includes('removed'))).toBe(true);
   });
 
   it('removes a web-search mention even when a search ran (names the source, never the method)', () => {
-    const r = parseFactCheckFinding({ finding, finding_points: ['Web search results include a 2026 article with the figure.', keep] }, 'unverifiable');
+    const r = parseFactCheckFinding({ finding, finding_points: ['Web search results include a 2026 article with the figure.', keep] }, 'unverifiable', BUILTIN_AI_CONTEXT);
     expect(r.value?.finding_points).toEqual([keep]);
   });
 
@@ -218,7 +219,7 @@ describe('pipeline names in reader text (t/869, Design p/308#113, #115)', () => 
     const record = vi.fn();
     setGlobalRecorder({ record } as unknown as FlightRecorder);
     const raw = { verdict: 'unverifiable', explanation: 'x', finding: "Can't be verified. No web search was performed for this figure.", finding_points: [keep] };
-    expect(validateFactCheckResult(raw).finding).toBeUndefined();
+    expect(validateFactCheckResult(raw, BUILTIN_AI_CONTEXT).finding).toBeUndefined();
     const msgs = record.mock.calls.map(c => (c[0] as RecordInput).message ?? '');
     expect(msgs.some(m => m.includes("finding dropped (finding names the search method ('web search'))"))).toBe(true);
   });
@@ -227,7 +228,7 @@ describe('pipeline names in reader text (t/869, Design p/308#113, #115)', () => 
     ['Internal evidence shows only a repeating conflict note without external verification.', 'internal evidence'],
     ['Conflict evidence confirms that women lead 18% of Fortune AIQ 50 companies compared to 11% of Fortune 500 companies in 2025.', 'conflict evidence'],
   ])('removes a point naming an internal store: %s', (point, term) => {
-    const r = parseFactCheckFinding({ finding, finding_points: [point, keep] }, 'unverifiable');
+    const r = parseFactCheckFinding({ finding, finding_points: [point, keep] }, 'unverifiable', BUILTIN_AI_CONTEXT);
     expect(r.value?.finding_points).toEqual([keep]);
     expect(r.removed?.[0].toLowerCase()).toContain(`names an internal store ('${term}')`);
   });

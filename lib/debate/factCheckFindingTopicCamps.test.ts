@@ -15,7 +15,7 @@ import { BUILTIN_AI_CONTEXT, createTopicContext, parseTopicManifest } from '../t
 const packDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'topic', '__fixtures__', 'two-pack', 'pack-b');
 const orchard = createTopicContext(parseTopicManifest(JSON.parse(readFileSync(path.join(packDir, 'topic.json'), 'utf8')), 'pack-b'), { packRoot: 'pack-b' });
 
-const finding = (text: string, camps?: typeof orchard) => parseFactCheckFinding({ finding: `Accurate. ${text}`, finding_points: ['a'] }, 'supported', camps);
+const finding = (text: string, camps: typeof orchard) => parseFactCheckFinding({ finding: `Accurate. ${text}`, finding_points: ['a'] }, 'supported', camps);
 
 describe('the fact-check raw-identifier rule with the topic camps (t/2778)', () => {
   it('the AI topic builds exactly RAW_ID', () => {
@@ -35,7 +35,7 @@ describe('the fact-check raw-identifier rule with the topic camps (t/2778)', () 
 
   it('validateFactCheckResult passes the camps through', () => {
     const raw = { verdict: 'supported', explanation: 'x', finding: 'Accurate. The claim matches grw-beliefs-001 closely enough here.', finding_points: ['a'] };
-    expect(validateFactCheckResult(raw, 'd1', orchard).finding).toBeUndefined();
-    expect(validateFactCheckResult(raw, 'd1').finding).toContain('grw-beliefs-001');
+    expect(validateFactCheckResult(raw, orchard, 'd1').finding).toBeUndefined();
+    expect(validateFactCheckResult(raw, BUILTIN_AI_CONTEXT, 'd1').finding).toContain('grw-beliefs-001');
   });
 });
