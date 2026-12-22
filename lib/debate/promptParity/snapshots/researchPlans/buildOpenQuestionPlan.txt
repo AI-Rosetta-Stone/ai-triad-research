@@ -18,6 +18,6 @@ Pitfalls: Watch for: a different definition of the key terms than the one in the
 
 Output format: Reply with: (1) your restatement and the scope, definitions and time framing you used, in 2 to 4 sentences; (2) what is already known: findings, one block per source; (3) what is not known, and why the evidence stops there; (4) what evidence would answer it: the data or study, the comparison, a decision rule fixed in advance, and whether data that already exists could do it; (5) the best current answer in one or two sentences, with a confidence of high, medium or low, or 'cannot tell: not yet empirically tractable' under the same guard as before (use it only when the question is purely about the future, no relevant analogy exists, and no type of source could settle it; then say which analogies and source types you searched for); (6) what would change your answer. If you cannot find evidence, say so. Do not guess, and do not invent sources.
 
-This brief was generated from a debate on the AI Triad Research platform. The quoted statements come from that debate; they are not verified facts.
+This brief was generated from a debate on Rosetta Stone. The quoted statements come from that debate; they are not verified facts.
 === words (json) ===
-477
+474
