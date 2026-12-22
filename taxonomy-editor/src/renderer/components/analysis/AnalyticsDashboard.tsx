@@ -373,10 +373,11 @@ function SessionExplorer({ from, to, selectedUser, categoryFilter, modelFilter, 
     if (selectedSession) evts = evts.filter(e => e.session_id === selectedSession);
     if (categoryFilter) evts = evts.filter(e => e.category === categoryFilter);
     // t/2902: the card's 'unknown' row aggregates calls the server could not tag
-    // with a model (analytics.ts maps non-string/empty detail.model to 'unknown'),
-    // so the filter matches untagged events instead of comparing against the literal.
+    // with a model (analytics.ts accumulateAiCost: ai.call events only, non-string/
+    // empty detail.model -> 'unknown'), so the filter matches untagged AI CALLS —
+    // not every untagged event — instead of comparing against the literal.
     if (modelFilter) evts = evts.filter(e => (modelFilter === 'unknown'
-      ? !(typeof e.detail?.model === 'string' && e.detail.model)
+      ? e.event_type === 'ai.call' && !(typeof e.detail?.model === 'string' && e.detail.model)
       : e.detail?.model === modelFilter));
     return evts.slice(0, 500);
   }, [events, selectedSession, categoryFilter, modelFilter]);
@@ -415,7 +416,7 @@ function SessionExplorer({ from, to, selectedUser, categoryFilter, modelFilter, 
             title={`Clear the model filter (model: ${modelFilter})`}
             onClick={onClearModel}
           >
-            model: {modelFilter}
+            model: {modelFilter}{" "}<span aria-hidden="true" className="adash-pill-x">×</span>
           </button>
         )}
       </div>

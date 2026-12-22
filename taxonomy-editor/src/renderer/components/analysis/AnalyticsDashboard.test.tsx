@@ -222,7 +222,7 @@ describe('AnalyticsDashboard Top Models card + Session Explorer model filter (t/
 
     // Clicking a model row arms the filter — the Session Explorer head shows the chip.
     fireEvent.click(screen.getByText('gemini'));
-    expect(screen.getByText('model: gemini')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /model: gemini/ })).toBeInTheDocument();
 
     // Loading a user's events now applies the filter: only that model's ai.call survives.
     fireEvent.click(screen.getByText('alice'));
@@ -234,7 +234,7 @@ describe('AnalyticsDashboard Top Models card + Session Explorer model filter (t/
 
     // Clicking the active model row again clears the filter — every event returns.
     fireEvent.click(screen.getByText('gemini'));
-    expect(screen.queryByText('model: gemini')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /model: gemini/ })).not.toBeInTheDocument();
     await waitFor(() => expect(list.textContent).toContain('claude'));
     expect(list.textContent).toContain('node.click');
   });
@@ -249,7 +249,7 @@ describe('AnalyticsDashboard Top Models card + Session Explorer model filter (t/
       event_type: 'ai.call', category: 'ai', detail: { tokens_in: 100 },
     };
     usersOverrideRef.current = [AI_USER];
-    eventsOverrideRef.current = [aiEvent('gemini'), untagged];
+    eventsOverrideRef.current = [aiEvent('gemini'), untagged, nodeListEvent()];
     const { container } = render(<AnalyticsDashboard />);
     await waitFor(() => expect(screen.getByText('110')).toBeInTheDocument());
 
@@ -257,6 +257,10 @@ describe('AnalyticsDashboard Top Models card + Session Explorer model filter (t/
     fireEvent.click(screen.getByText('alice'));
     await waitFor(() => expect(container.querySelector('.adash-session-list')).toBeInTheDocument());
     const list = container.querySelector('.adash-session-list') as HTMLElement;
+    // Quality's finding (p/55#18): the unknown branch matches untagged ai.call only —
+    // the untagged node.click must NOT survive the filter.
+    expect(list.textContent).toContain('ai.call');
+    expect(list.textContent).not.toContain('node.click');
     expect(list.textContent).not.toContain('gemini');
   });
 
@@ -274,8 +278,8 @@ describe('AnalyticsDashboard Top Models card + Session Explorer model filter (t/
     expect(list.textContent).toContain('gemini');
     expect(list.textContent).not.toContain('claude');
 
-    fireEvent.click(screen.getByText('model: gemini'));
-    expect(screen.queryByText('model: gemini')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /model: gemini/ }));
+    expect(screen.queryByRole('button', { name: /model: gemini/ })).not.toBeInTheDocument();
     await waitFor(() => expect(list.textContent).toContain('claude'));
   });
 
@@ -285,10 +289,10 @@ describe('AnalyticsDashboard Top Models card + Session Explorer model filter (t/
     await waitFor(() => expect(screen.getByText('110')).toBeInTheDocument());
 
     fireEvent.click(screen.getByText('gemini'));
-    expect(screen.getByText('model: gemini')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /model: gemini/ })).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('30 days'));
-    expect(screen.queryByText('model: gemini')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /model: gemini/ })).not.toBeInTheDocument();
   });
 });
 
