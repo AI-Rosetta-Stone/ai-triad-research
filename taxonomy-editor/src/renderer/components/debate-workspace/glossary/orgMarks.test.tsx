@@ -5,7 +5,8 @@
 // needs allow_short_name, an ambiguous surface is not marked, glossary wins over an organization, the longer match wins, and the whole pass is gated on
 // caps.nonEntityLinks.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { screen, waitFor, fireEvent } from '@testing-library/react';
+import { renderWithTopic as render } from '../../../topic/testing';
 import type { EntityRegistryRow } from '@lib/debate/entityMentions';
 import type { Organization } from '@lib/organizations/types';
 

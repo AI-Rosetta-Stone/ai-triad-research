@@ -4,7 +4,8 @@
 // t/1828 (spec docs/ux/debate-term-marks-everywhere.md §4-§5): a defined term in a diagnostics item's explanatory prose is marked;
 // chips and tag lists stay plain.
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
+import { renderWithTopic as render } from '../../../topic/testing';
 import { GlossaryProvider } from '../../debate-workspace/glossary/GlossaryContext';
 import type { DebateGlossaryEntry } from '../../debate-workspace/glossary/types';
 import type { DebateSession } from '../../../types/debate';

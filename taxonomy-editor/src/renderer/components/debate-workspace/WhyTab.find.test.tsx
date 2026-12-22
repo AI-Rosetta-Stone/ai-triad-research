@@ -4,7 +4,8 @@
 // t/1699 (docs/ux/debate-why-tab.md §4): in-debate find reaches the Why tab: node labels and reasoning text are counted, the tab and camp holding the
 // current match are selected, and a row holding a match opens.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import type { TranscriptEntry } from '@lib/debate/types';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 import { groundingFor } from '@lib/debate/grounding';

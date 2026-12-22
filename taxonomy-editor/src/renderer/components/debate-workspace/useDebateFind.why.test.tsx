@@ -4,7 +4,8 @@
 // t/1699 (Quality, p/57#645): the find counter and the panel's own offsets both include the Why tab's text. Unlike useDebateFind.test.tsx this does not
 // mock SynthesisTop, so a counter that forgets the Why state (panelFindOffsets without it) fails here.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, render, act, waitFor } from '@testing-library/react';
+import { renderHook, act, waitFor } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import type { TranscriptEntry } from '@lib/debate/types';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 

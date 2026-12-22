@@ -2,7 +2,8 @@
 // attacks the same target (t/1342: intended by the engine). Both cards stay; they sit together, support first.
 
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, within, fireEvent } from '@testing-library/react';
+import { screen, within, fireEvent } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 
 vi.mock('../../utils/lineageMatcher', () => ({ extractLineageNames: () => [] }));
 vi.mock('./VocabularyPanel', () => ({ LineageTermsView: () => null, VocabTermsView: () => null }));

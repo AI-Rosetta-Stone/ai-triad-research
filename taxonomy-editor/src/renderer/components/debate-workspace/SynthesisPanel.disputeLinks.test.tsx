@@ -6,7 +6,8 @@
 // question items by hand until the view builder (Debate Engine, t/1155) sets it.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { screen, fireEvent, within } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import { SynthesisPanelView } from './SynthesisPanel';
 import { expandAllSections } from './expandAllSections.test-util';
 import { buildSynthesisView, type SynthesisView } from '@lib/debate/synthesisView';

@@ -7,7 +7,8 @@
 // as a caveat rather than a pass.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import userEvent from '@testing-library/user-event';
 import { FactCheckCard } from './StatementCard';
 import type { TranscriptEntry } from '@lib/debate/types';

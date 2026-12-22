@@ -8,7 +8,7 @@
 // itself, which lives in StatementCard.css and isn't applied under jsdom.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 
 // ── Mocks ────────────────────────────────────────────────────
 

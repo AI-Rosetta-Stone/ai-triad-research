@@ -4,7 +4,8 @@
 // t/833: three test gaps Quality found in #5654 (p/19#44), each pinned to the line it guards.
 
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, renderHook } from '@testing-library/react';
+import { screen, fireEvent, renderHook } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import { SynthesisPanelView } from './SynthesisPanel';
 import { expandAllSections } from './expandAllSections.test-util';
 import { useSynthesisTop } from './SynthesisTop';

@@ -2,7 +2,8 @@
 // scrolls, focuses and flashes; ids whose statement is not loaded stay plain text.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 
 vi.mock('../../utils/lineageMatcher', () => ({ extractLineageNames: () => [] }));
 vi.mock('./VocabularyPanel', () => ({ LineageTermsView: () => null, VocabTermsView: () => null }));

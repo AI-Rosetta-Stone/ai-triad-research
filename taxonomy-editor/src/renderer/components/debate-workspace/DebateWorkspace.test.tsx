@@ -3,7 +3,8 @@
 
 import { VIEW_MODE_HINTS } from './viewModeHints';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within, act, waitFor } from '@testing-library/react';
+import { screen, fireEvent, within, act, waitFor } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import { DebateWorkspace, computeSelectionAnchor } from './DebateWorkspace';
 import { turnLabel } from './glossary/editorLogic';
 import { usePreferencesStore } from '../../store/preferencesStore';

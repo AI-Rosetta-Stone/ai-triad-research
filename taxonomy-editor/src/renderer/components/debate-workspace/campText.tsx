@@ -1,32 +1,44 @@
 // t/846 (spec docs/ux/debate-synthesis-v2.md §13.8): camp names in the synthesis panel's free text are
-// in the camp's colour, using the existing `.pov-name.pov-acc|saf|skp` classes. Whole words only
+// in the camp's colour, from the topic's camps (`.pov-name` with `--camp-name`, t/2838). Whole words only
 // (plurals and possessives too, any case, casing kept): 'Skeptical' and 'skepticism' stay plain.
 // Find matches wrap the text as before (the <mark> outside, the camp colour inside it), so find counts
 // and indexes are unchanged. Not for aria-labels, chips/buttons on the tinted surface or the export.
 
-import type { ReactNode } from 'react';
+import { useMemo, type CSSProperties, type ReactNode } from 'react';
 import '../../utils/colorizePov.css';
+import type { PovCamp } from '../../utils/colorizePovPlugin';
+import { campColorRef } from '../../topic/campColors';
+import { useTopic } from '../../topic/TopicProvider';
 import { useGlossary } from './glossary/GlossaryContext';
 import { GlossaryTermView } from './glossary/GlossaryTermView';
 import type { GlossaryMatch } from './glossary/matcher';
 import { marksFor } from './glossary/entityMarks';
 
-const CAMP_CLASS: Record<string, string> = { accelerationist: 'pov-acc', safetyist: 'pov-saf', skeptic: 'pov-skp' };
+export interface CampRange { start: number; end: number; prefix: string }
 
-// The suffix is optional; the lookahead rejects a longer word ('Skeptical'), and the leading \b one
+const escapeRe = (v: string): string => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// The suffix is optional; the lookahead rejects a longer word ('Skeptical'), and the leading  one
 // that merely ends in a camp name.
-const CAMP_NAME_RE = /\b(accelerationist|safetyist|skeptic)(?:s'|s’|'s|’s|s)?(?![\p{L}\p{N}_])/giu;
+function campNameRe(camps: readonly PovCamp[]): RegExp | null {
+  const labels = [...new Set(camps.map(c => c.label.toLowerCase()))].sort((a, b) => b.length - a.length).map(escapeRe);
+  return labels.length === 0 ? null : new RegExp(`\\b(${labels.join('|')})(?:s'|s’|'s|’s|s)?(?![\\p{L}\\p{N}_])`, 'giu');
+}
 
-export interface CampRange { start: number; end: number; cls: string }
-
-/** The camp names in `text`, in order, with their colour class. */
-export function campRanges(text: string): CampRange[] {
+/** The camp names of `camps` in `text`, in order, with the camp's prefix (its colour token). */
+export function campRanges(text: string, camps: readonly PovCamp[]): CampRange[] {
+  const re = campNameRe(camps);
+  if (!re) return [];
+  const prefixOf = new Map(camps.map(c => [c.label.toLowerCase(), c.prefix]));
   const out: CampRange[] = [];
-  for (const m of text.matchAll(CAMP_NAME_RE)) {
-    out.push({ start: m.index, end: m.index + m[0].length, cls: CAMP_CLASS[m[1].toLowerCase()] });
+  for (const m of text.matchAll(re)) {
+    out.push({ start: m.index, end: m.index + m[0].length, prefix: prefixOf.get(m[1].toLowerCase()) as string });
   }
   return out;
 }
+
+/** The inline style of a camp-name span: colorizePov.css reads --camp-name. */
+export const campNameStyle = (prefix: string): CSSProperties => ({ ['--camp-name' as string]: campColorRef(prefix) });
 
 /** Find state for one keyed string: the same numbering as StatementCard's HighlightedText. */
 export interface CampTextFind { query: string; offset: number; current: number }
@@ -39,7 +51,7 @@ function campSlice(text: string, from: number, to: number, ranges: CampRange[], 
     if (r.end <= from || r.start >= to) continue;
     const s = Math.max(r.start, from), e = Math.min(r.end, to);
     if (s > pos) parts.push(text.slice(pos, s));
-    parts.push(<span key={`${key}.${s}`} className={`pov-name ${r.cls}`}>{text.slice(s, e)}</span>);
+    parts.push(<span key={`${key}.${s}`} className="pov-name" style={campNameStyle(r.prefix)}>{text.slice(s, e)}</span>);
     pos = e;
   }
   if (pos < to) parts.push(text.slice(pos, to));
@@ -65,7 +77,8 @@ function colourSlice(text: string, from: number, to: number, ranges: CampRange[]
 
 /** Plain text with camp names coloured and, when a find is active, its matches marked. */
 export function CampText({ text, find, glossary: markTerms = false }: { text: string; find?: CampTextFind; glossary?: boolean }) {
-  const ranges = campRanges(text);
+  const camps = useTopic().camps;
+  const ranges = useMemo(() => campRanges(text, camps), [text, camps]);
   const glossary = useGlossary();
   // Opt-in: text inside a button or link must not carry a second button (spec §2).
   const gl = markTerms ? marksFor(glossary, text) : [];
