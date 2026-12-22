@@ -197,3 +197,9 @@
 /* Highlighted-field overlay styles moved to shared/HighlightedField.css (t/3025) —
    they are owned by HighlightedField, which renders outside the search surface. */
 
+/* t/2587 (Design): a topic's stated limit is not an error */
+.search-bar-limit {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  padding: 8px 12px;
+}

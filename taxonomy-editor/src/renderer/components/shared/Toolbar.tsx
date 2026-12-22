@@ -389,7 +389,7 @@ export function Toolbar() {
           <span className="toolbar-nav-label">{viewMode === 'simple' ? 'Advanced' : 'Simple'}</span>
         </button>
         {/* Other Tools — hidden in Simple view */}
-        {viewMode === 'advanced' && <div className="toolbar-more-wrap" ref={moreRef}>
+        {viewMode === 'advanced' && secondaryGroups.length > 0 && <div className="toolbar-more-wrap" ref={moreRef}>
           <button
             className={`toolbar-icon${moreHasActive || showMore ? ' toolbar-icon-active' : ''}`}
             onClick={() => setShowMore(v => !v)}

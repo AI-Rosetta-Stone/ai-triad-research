@@ -31,7 +31,8 @@ vi.mock('../navigation/unloadGuard', () => ({ installUnsavedEditsGuard: (...args
 vi.mock('../navigation', () => ({ navHistory: { name: 'nav-history' } }));
 vi.mock('../lib/initAnalyticsSession', () => ({ initAnalyticsSession: (...args: unknown[]) => initAnalyticsSession(...args) }));
 let clientConfig: { topic?: { tools?: 'all' | string[] } } = { topic: { tools: 'all' } };
-vi.mock('../lib/clientConfig', () => ({ getClientConfig: () => clientConfig, initClientConfig: async () => {} }));
+let configInit: () => Promise<void> = async () => {};
+vi.mock('../lib/clientConfig', () => ({ getClientConfig: () => clientConfig, initClientConfig: () => configInit() }));
 
 const { bootstrapAfterModelsLoaded } = await import('./bootstrapAfterModelsLoaded');
 
@@ -45,6 +46,7 @@ describe('bootstrapAfterModelsLoaded passes its topic down (t/1970 S1b)', () => 
   beforeEach(() => {
     for (const m of [installNavSubscriber, restorePath, loadAll, setSessionAnonymous, applyAnonymousSessionDefaults, initDebateSessions, initAnalyticsSession, installUnsavedEditsGuard, checkAnonymousSession]) m.mockClear();
     clientConfig = { topic: { tools: 'all' } };
+    configInit = async () => {};
     checkAnonymousSession.mockResolvedValue(false);
   });
 
@@ -72,6 +74,19 @@ describe('bootstrapAfterModelsLoaded passes its topic down (t/1970 S1b)', () => 
     expect(initAnalyticsSession).toHaveBeenCalledTimes(1);
     expect(installUnsavedEditsGuard).toHaveBeenCalledExactlyOnceWith(taxonomyStoreMock);
     expect(loadAll).toHaveBeenCalledTimes(1);
+  });
+
+  it('navigation and the unsaved-edits guard are installed before, and never wait on, the config answer (t/2783)', async () => {
+    let release: () => void = () => {};
+    configInit = () => new Promise<void>((resolve) => { release = resolve; });
+    const done = bootstrapAfterModelsLoaded(otherTopic(), loadAll);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(installNavSubscriber).toHaveBeenCalledTimes(1);
+    expect(installUnsavedEditsGuard).toHaveBeenCalledTimes(1);
+    expect(initDebateSessions).not.toHaveBeenCalled(); // the debate decision waits for the config
+    release();
+    await done;
+    expect(initDebateSessions).toHaveBeenCalledTimes(1); // the topic's tools are 'all'
   });
 
   it('does not start the debate store for a reading-only topic, but keeps the rest of bootstrap (t/2587)', async () => {

@@ -8,9 +8,13 @@ interface PipelineStore {
   expandedStepId: string | null;
   pipelineRunning: boolean;
   dataRoot: string;
+  /** t/2197: the displayed names, from the topic (main process). Today's text until they arrive. */
+  appName: string;
+  welcomeHeading: string;
 
   setDefinitions: (defs: StepDefinition[]) => void;
   setDataRoot: (root: string) => void;
+  setAppNames: (names: { appName: string; welcomeHeading: string }) => void;
   setStepStatus: (id: string, status: StepStatus) => void;
   appendLog: (id: string, text: string) => void;
   appendErrorLog: (id: string, text: string) => void;
@@ -47,9 +51,12 @@ export const usePipelineStore = create<PipelineStore>((set) => ({
   expandedStepId: null,
   pipelineRunning: false,
   dataRoot: '',
+  appName: 'AI Triad Workflow',
+  welcomeHeading: 'AI Triad Workflow Pipeline',
 
   setDefinitions: (defs) => set({ definitions: defs, steps: makeInitialSteps(defs) }),
   setDataRoot: (root) => set({ dataRoot: root }),
+  setAppNames: (names) => set({ appName: names.appName, welcomeHeading: names.welcomeHeading }),
   setStepStatus: (id, status) =>
     set((s) => ({
       steps: { ...s.steps, [id]: { ...s.steps[id], status } },

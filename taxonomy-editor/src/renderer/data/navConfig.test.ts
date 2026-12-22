@@ -9,7 +9,7 @@
 // is the class of miss that hid this (flag read but not threaded into the nav context).
 
 import { describe, it, expect } from 'vitest';
-import { NAV_ITEMS, getVisibleNavItems, getItemsByTier } from './navConfig';
+import { NAV_ITEMS, getVisibleNavItems, getItemsByTier, getSecondaryByGroup } from './navConfig';
 
 const hasOpeds = (flags: Record<string, boolean>): boolean =>
   getVisibleNavItems(NAV_ITEMS, { flags, isAdmin: false }).some(i => i.id === 'opeds');
@@ -89,10 +89,17 @@ describe('navConfig — topic tool visibility (t/2587)', () => {
   const ctx = { flags: {}, isAdmin: true, viewMode: 'advanced' as const };
   const ids = (offeredTools?: 'all' | readonly string[]) => getVisibleNavItems(NAV_ITEMS, { ...ctx, offeredTools }).map(i => i.id);
 
-  it('a reading-only topic hides every other tool and all four Other Tools entries, but keeps reading', () => {
+  it('a reading-only topic keeps reading and the system actions, and hides every tool and the whole Advanced drawer (Design, t/2588)', () => {
     const shown = ids([]);
-    for (const id of ['debate', 'chat', 'opeds', 'community', 'inquiry', 'edit', 'edges', 'policyDashboard', 'vocabulary', 'lineage']) expect(shown).not.toContain(id);
-    for (const id of ['rosetta-stone', 'taxonomy', 'search', 'situations', 'conflicts', 'cruxes', 'entities']) expect(shown).toContain(id);
+    for (const id of ['debate', 'chat', 'opeds', 'community', 'inquiry', 'edit', 'edges', 'policyDashboard', 'vocabulary', 'lineage',
+      'situations', 'conflicts', 'cruxes', 'summaries', 'validation', 'entities', 'fallacy', 'calibration', 'organizations', 'prompts']) expect(shown, id).not.toContain(id);
+    for (const id of ['rosetta-stone', 'taxonomy', 'search', 'help', 'settings']) expect(shown, id).toContain(id);
+    expect(getSecondaryByGroup(getVisibleNavItems(NAV_ITEMS, { ...ctx, offeredTools: [] }))).toEqual([]);
+  });
+
+  it('a topic that offers a tool by id shows that entry in its drawer', () => {
+    expect(ids(['conflicts'])).toContain('conflicts');
+    expect(ids(['conflicts'])).not.toContain('cruxes');
   });
 
   it('offering one tool shows only that tool, and all/undefined keeps legacy visibility', () => {
