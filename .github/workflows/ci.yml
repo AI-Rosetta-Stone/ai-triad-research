@@ -2512,6 +2512,9 @@ jobs:
       # against the real target; promotion (removing both lines) is recorded on t/2834 with the
       # green-cycle run id. An install failure during the warn phase fails the steps but not the
       # job: the guard then reports six unreadable-field refusals, fail closed.
+      # Observed at CI run 51143818487 (head 293837f68): node 26's default reporter emits the SPEC
+      # summary (ℹ tests 4), which the guard's TAP regex cannot read — it refused all six sites and
+      # failed closed, as designed. The step pins --test-reporter=tap so the guard sees its tested format.
       - name: runner webhook guard predicate suite (t/2834, Rule 1)
         run: node --test operations/devops/runner-webhook-guard.test.mjs
       - name: npm ci for the runner function (t/2834; lockfile from t/2832)
@@ -2534,7 +2537,7 @@ jobs:
         working-directory: deploy/azure/runner/function
         run: |
           set -uo pipefail
-          OUT=$(node --test --experimental-test-module-mocks github-webhook.test.mjs 2>&1); RC=$?
+          OUT=$(node --test --test-reporter=tap --experimental-test-module-mocks github-webhook.test.mjs 2>&1); RC=$?
           printf '%s\n' "$OUT" | tail -n 40
           printf '%s\n' "$OUT" | node "$GITHUB_WORKSPACE/operations/devops/runner-webhook-guard.mjs" || exit 1
           exit "$RC"
