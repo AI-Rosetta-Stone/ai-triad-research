@@ -9,12 +9,13 @@ import { extractSituationDebateRefs } from './situationRefs.js';
 import type { SituationNode } from './taxonomyTypes.js';
 import type { TranscriptEntry } from './types.js';
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the situation refs take the topic's camps (condition 1)
 const turn = (id: string, content: string, refs: string[] = [], type = 'statement'): TranscriptEntry =>
   ({ id, type, speaker: 'safetyist', content, taxonomy_refs: refs.map(node_id => ({ node_id })) } as unknown as TranscriptEntry);
 const sit = (interpretations: Record<string, unknown>): SituationNode =>
   ({ id: 'sit-001', label: 'Alpha', description: 'Beta', interpretations, linked_nodes: [], conflict_ids: [] } as unknown as SituationNode);
 const words = 'orchards tariffs harvest pruning';
-const match = (s: SituationNode, content = words) => extractSituationDebateRefs('d1', [turn('t1', content)], [s]).refs.get('sit-001');
+const match = (s: SituationNode, content = words) => extractSituationDebateRefs('d1', [turn('t1', content)], [s], BUILTIN_AI_CONTEXT).refs.get('sit-001');
 
 describe('extractSituationDebateRefs interpretations on the AI topic (t/2778 pins)', () => {
   for (const key of ['accelerationist', 'safetyist', 'skeptic']) {
@@ -35,9 +36,9 @@ describe('extractSituationDebateRefs interpretations on the AI topic (t/2778 pin
 
   it('an explicit sit- citation is explicit_citation with score 0; with a semantic match too it is both', () => {
     const s = sit({});
-    expect(extractSituationDebateRefs('d1', [turn('t1', 'nothing alike', ['sit-001'])], [s]).refs.get('sit-001'))
+    expect(extractSituationDebateRefs('d1', [turn('t1', 'nothing alike', ['sit-001'])], [s], BUILTIN_AI_CONTEXT).refs.get('sit-001'))
       .toEqual({ debate_id: 'd1', turns: ['t1'], match_type: 'explicit_citation', relevance_score: 0 });
-    const both = extractSituationDebateRefs('d1', [turn('t1', 'alpha beta', ['sit-001'])], [s]);
+    const both = extractSituationDebateRefs('d1', [turn('t1', 'alpha beta', ['sit-001'])], [s], BUILTIN_AI_CONTEXT);
     expect(both.refs.get('sit-001')?.match_type).toBe('both');
     expect(both.stats).toEqual({ situations_checked: 1, situations_matched: 1, explicit_citations: 0, semantic_matches: 0, both: 1 });
   });
