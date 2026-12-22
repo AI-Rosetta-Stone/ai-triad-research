@@ -10,7 +10,7 @@ markdownify>=1.2.4
 trafilatura>=2.4.0
 
 # PDF text extraction
-pypdf>=7.3.1
+pypdf>=7.4.1
 pdfminer.six>=20260107
 
 # URL/slug utilities
@@ -20,7 +20,7 @@ python-slugify>=9.2.1
 waybackpy>=3.0.6
 
 # AI API clients (install whichever you use)
-anthropic>=2.20.0
+anthropic>=2.22.0
 # google-generativeai>=0.7
 
 # Git inspection
