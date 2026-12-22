@@ -2499,10 +2499,11 @@ jobs:
       # in gate-self-health because that is the job that runs the node --test suites on node 26 with no path
       # filter, so a regression fails ci-gate instead of skipping silently. npm ci uses the function's own
       # lockfile (t/2832): node 26's mock.module resolves the specifier eagerly, so without the install the
-      # test file fails ERR_MODULE_NOT_FOUND (its "no npm install needed" header comment is wrong on 26 —
-      # DeployAzure to confirm). The discovery guard mirrors test-python's no-silent-skip guard: fewer than 4
-      # collected tests is a collection error or a silent skip, never a pass. Failure propagation was proven
-      # locally on node 26.13.0: a broken assertion copy exits 1; the clean file collects 4 and exits 0.
+      # test file fails ERR_MODULE_NOT_FOUND (its "no npm install needed" header comment was wrong on 26;
+      # DeployAzure fixed it in 3cfc23a04). The guard below is fail-closed on every anomaly (Lead t/2834#4):
+      # fewer than 4 tests, fewer than 4 passes, or any fail/cancelled/skipped/todo test exits 1 — a skipped or
+      # todo test can never satisfy the count alone. Fault arms proven locally on node 26.13.0: clean file 4/4
+      # exit 0; a broken assertion copy exits 1; a deliberately skipped test exits 1 via the guard.
       - name: npm ci for the runner function (t/2834; lockfile from t/2832)
         working-directory: deploy/azure/runner/function
         run: |
@@ -2517,18 +2518,25 @@ jobs:
               exit 1
             fi
           done
-      - name: Runner webhook regression tests (t/2834) — discovery guard, then run
+      - name: Runner webhook regression tests (t/2834) — fail-closed guard, then run
         working-directory: deploy/azure/runner/function
         run: |
           set -uo pipefail
           OUT=$(node --test --experimental-test-module-mocks github-webhook.test.mjs 2>&1); RC=$?
           printf '%s\n' "$OUT" | tail -n 40
-          COUNT=$(printf '%s\n' "$OUT" | grep -E 'tests [0-9]+' | head -n 1 | grep -oE '[0-9]+' | head -n 1)
-          echo "Collected ${COUNT:-0} tests"
-          if [ "${COUNT:-0}" -lt 4 ]; then
-            echo "::error::runner webhook tests collected fewer than 4 — collection error or silent skip (t/2834)"
-            exit 1
-          fi
+          field() { printf '%s\n' "$OUT" | grep -oE "$1 [0-9]+" | head -n 1 | grep -oE '[0-9]+'; }
+          TESTS=$(field tests); PASS=$(field pass); FAIL=$(field fail)
+          CANCELLED=$(field cancelled); SKIPPED=$(field skipped); TODO=$(field todo)
+          echo "summary: tests=${TESTS:-none} pass=${PASS:-none} fail=${FAIL:-none} cancelled=${CANCELLED:-none} skipped=${SKIPPED:-none} todo=${TODO:-none}"
+          bad=0
+          guard() { echo "::error::runner webhook tests: $1 (t/2834 guard fails closed)"; bad=1; }
+          [ "${TESTS:-0}" -ge 4 ] 2>/dev/null || guard "tests=${TESTS:-none}: fewer than 4 collected"
+          [ "${PASS:-0}" -ge 4 ] 2>/dev/null || guard "pass=${PASS:-none}: fewer than 4 passed"
+          [ "${FAIL:-0}" -eq 0 ] 2>/dev/null || guard "fail=${FAIL:-none}: a test failed"
+          [ "${CANCELLED:-0}" -eq 0 ] 2>/dev/null || guard "cancelled=${CANCELLED:-none}: a test was cancelled"
+          [ "${SKIPPED:-0}" -eq 0 ] 2>/dev/null || guard "skipped=${SKIPPED:-none}: a test was skipped"
+          [ "${TODO:-0}" -eq 0 ] 2>/dev/null || guard "todo=${TODO:-none}: a test is marked todo"
+          [ "$bad" -eq 0 ] || exit 1
           exit "$RC"
 
       # t/420: brace balance in every tracked .css file (nothing else in the gate parses CSS).
