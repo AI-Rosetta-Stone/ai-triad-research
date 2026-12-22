@@ -104,6 +104,9 @@ function Invoke-ClaimCoverageTrim {
     param([Parameter(Mandatory)][AllowNull()][AllowEmptyString()][string]$DocumentText, [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Claims, [string]$DocId = '', [double]$Cap = 0.50)
     $claims = @($Claims)
     $doc = ConvertTo-ClaimCoverageText $DocumentText
+    if ($claims.Count -gt 0 -and $doc.Length -eq 0) {
+        throw (New-ActionableError -AsErrorRecord -Goal 'Check the per-document extract-coverage cap (D-228 b)' -Problem "$(if ($DocId) { $DocId } else { 'the document' }) has claims but its canonical text is empty, so the cap cannot be measured; writing them uncapped is refused." -Location 'ClaimCoverageCap.ps1: Invoke-ClaimCoverageTrim' -NextSteps @('Make the canonical text available (the sources checkout, or the run directory copy)', 'Do not write claims.jsonl without it'))
+    }
     if ($doc.Length -eq 0 -or $claims.Count -eq 0) { return [pscustomobject]@{ Kept = $claims; Dropped = @(); ShareBefore = 0.0; ShareAfter = 0.0 } }
     $w = $script:ClaimCoverageWindow
     $idx = Get-ClaimCoverageIndex -Doc $doc -Window $w

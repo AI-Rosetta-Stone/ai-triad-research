@@ -45,13 +45,13 @@ function Save-ClaimJudgedRun {
     param([Parameter(Mandatory)]$Run, [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Claims, [AllowNull()]$Audit)
     Set-StrictMode -Version Latest
     # t/2718 (D-228 b): the second writer of claims.jsonl applies the same per-document coverage cap as Write-ClaimRun. The judge verdicts just
-    # set (status 'rejected') make rejected claims the first to go. Without the run's canonical text the cap cannot be checked: WARN, write as is.
+    # set (status 'rejected') make rejected claims the first to go. Without the run's canonical text the cap cannot be checked, so this REFUSES
+    # (Read-ClaimCanonicalText throws an ActionableError; an empty text is refused by Invoke-ClaimCoverageTrim) BEFORE anything is written:
+    # claims.jsonl and manifest.json stay as they were (TL review of #8193; after D-223 a machine with no sources checkout must not write uncapped).
     $trimmed = $false
-    try {
-        $canon = Read-ClaimCanonicalText -Run $Run
-        $t = Invoke-ClaimCoverageTrim -DocumentText $canon -Claims @($Claims) -DocId ([string]$Run.DocId)
-        if (@($t.Dropped).Count -gt 0) { $Claims = @($t.Kept); $trimmed = $true }
-    } catch { Write-Warning "Save-ClaimJudgedRun: the coverage cap (D-228 b) was not checked for $($Run.DocId): $($_.Exception.Message)" }
+    $canon = Read-ClaimCanonicalText -Run $Run
+    $t = Invoke-ClaimCoverageTrim -DocumentText $canon -Claims @($Claims) -DocId ([string]$Run.DocId)
+    if (@($t.Dropped).Count -gt 0) { $Claims = @($t.Kept); $trimmed = $true }
     Write-Utf8NoBom -Path (Join-Path $Run.RunDir 'claims.jsonl') -Value (ConvertTo-ClaimJsonl $Claims) -NoNewline
     $mfPath = Join-Path $Run.RunDir 'manifest.json'
     $m = [System.IO.File]::ReadAllText($mfPath) | ConvertFrom-Json -AsHashtable

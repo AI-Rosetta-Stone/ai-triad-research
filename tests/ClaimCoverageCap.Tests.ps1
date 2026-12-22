@@ -147,3 +147,31 @@ Describe 'the two writers apply the cap (t/2718)' -Tag 'unit' {
         $out.Manifest.claims | Should -Be 5
     }
 }
+
+Describe 'the cap is never skipped: a writer without canonical text refuses (t/2718, TL review of #8193)' -Tag 'unit' {
+    It 'Save-ClaimJudgedRun with no canonical text anywhere throws an ActionableError and leaves claims.jsonl and manifest.json byte for byte as they were' {
+        $runDir = Join-Path $script:Root 'nocanon/doc-n/runs/r1'; New-Item -ItemType Directory -Path $runDir -Force | Out-Null
+        [System.IO.File]::WriteAllText((Join-Path $runDir 'claims.jsonl'), '{"claim_id":"c00","proposition":"old"}' + "`n")
+        [System.IO.File]::WriteAllText((Join-Path $runDir 'manifest.json'), '{"run_id":"r1","claims":1}')
+        $before = @{ C = [System.IO.File]::ReadAllText((Join-Path $runDir 'claims.jsonl')); M = [System.IO.File]::ReadAllText((Join-Path $runDir 'manifest.json')) }
+        $err = InModuleScope AITriad -Parameters @{ RunDir = $runDir; B = $script:Blk } {
+            param($RunDir, $B)
+            $claims = @([pscustomobject]@{ claim_id = 'c00'; proposition = $B[0]; status = 'accepted' })
+            $run = [pscustomobject]@{ DocId = 'doc-n'; RunId = 'r1'; RunDir = $RunDir }
+            try { Save-ClaimJudgedRun -Run $run -Claims $claims -Audit $null -WarningAction SilentlyContinue; $null } catch { $_.Exception.Message + ' | ' + "$($_.TargetObject)" }
+        }
+        $err | Should -Not -BeNullOrEmpty -Because 'a judge import must not write uncapped claims when the canonical text is missing'
+        [System.IO.File]::ReadAllText((Join-Path $runDir 'claims.jsonl')) | Should -BeExactly $before.C
+        [System.IO.File]::ReadAllText((Join-Path $runDir 'manifest.json')) | Should -BeExactly $before.M
+    }
+    It 'Write-ClaimRun with claims but an empty canonical text throws and creates no run directory' {
+        $store = Join-Path $script:Root 'store-empty'; New-Item -ItemType Directory -Path $store -Force | Out-Null
+        $err = InModuleScope AITriad -Parameters @{ Store = $store; B = $script:Blk; Arch = (Join-Path $script:Root 'arch-empty') } {
+            param($Store, $B, $Arch)
+            $claims = @([ordered]@{ claim_id = 'c00'; proposition = $B[0]; status = 'accepted'; evidence = @() })
+            try { $null = Write-ClaimRun -StoreRoot $Store -DocId 'doc-e' -RunId 'r1' -CanonicalText '' -CanonicalSha256 (Get-ClaimSha256Hex -Text '') -JudgeRate 1.0 -Claims $claims -ArchiveRoot $Arch -SourcesRoot $null -WarningAction SilentlyContinue; $null } catch { $_.Exception.Message }
+        }
+        $err | Should -Match 'canonical text is empty'
+        Test-Path -LiteralPath (Join-Path $store 'doc-e/runs/r1') | Should -BeFalse
+    }
+}
