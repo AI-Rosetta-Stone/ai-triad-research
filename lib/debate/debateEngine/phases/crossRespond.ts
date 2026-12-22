@@ -56,7 +56,7 @@ import { runProbingQuestions } from './probingQuestions.js';
 import { updateNarrativeSimilarity } from './narrativeVoicing.js';
 import { retrieveTalmudicReference, formatTalmudicSourceDirective, validateTalmudicReferenceResponse } from '../../talmudicReferences.js';
 import type { TalmudicReferenceSelection } from '../../types.js';
-import { campEntries, speakerCampNodes } from '../../campAccessors.js';
+import { campEntries, speakerCampNodes, type CampSource } from '../../campAccessors.js';
 import { relevantNodeCount } from '../../campSummaries.js';
 
 // ── Phase: Cross-respond round ─────────────────────────────
@@ -361,13 +361,12 @@ export async function runAdaptiveCrossRespond(engine: DebateEngineInternals): Pr
   engine.session.adaptive_staging_diagnostics = diag;
 }
 
-/** t/2764 (PA t/2764#7): the insularity intervention's candidate nodes, every camp but the speaker's; moved here word for word from runCrossRespondRound. */
-export function otherCampNodes(taxonomy: DebateEngineInternals['taxonomy'], pov: string): { id: string; label: string; description?: string }[] {
-  return Object.entries(
-    taxonomy as unknown as Record<string, { nodes?: { id: string; label: string; description?: string }[] } | undefined>,
-  )
-    .filter(([key]) => key !== pov && key !== 'policyRegistry' && key !== 'situations' && key !== 'embeddings' && key !== 'lineageCategories')
-    .flatMap(([, file]) => file?.nodes ?? []);
+/**
+ * t/2764 (PA t/2764#7): the insularity intervention's candidate nodes, every camp but the speaker's, camps in declared order. Read through campEntries, so a
+ * topic's `camps` map gives its camps too (the walk over the whole object it replaces found no camp in that shape); on the legacy shape the nodes are the same.
+ */
+export function otherCampNodes(taxonomy: CampSource, pov: string): { id: string; label: string; description?: string }[] {
+  return campEntries(taxonomy).filter(c => c.key !== pov).flatMap(c => [...c.nodes]);
 }
 
 /** t/2331: the CLI's evidence-stage keys, passed on only when set (kept out of runCrossRespondRound's complexity budget). */

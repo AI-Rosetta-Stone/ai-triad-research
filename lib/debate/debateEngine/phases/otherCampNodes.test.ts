@@ -51,4 +51,18 @@ describe('otherCampNodes (t/2764)', () => {
   it('keeps each node object as it is', () => {
     expect(otherCampNodes(legacy, 'skeptic')[0]).toBe(legacy.accelerationist.nodes[0]);
   });
+
+  // After the switch to campEntries (PA t/2764#7 condition 4).
+  it('gives the same ordered ids for the AI topic as a TopicTaxonomy, for each camp', () => {
+    const topic = aiTopicTaxonomy();
+    for (const pov of ['accelerationist', 'safetyist', 'skeptic']) {
+      expect(otherCampNodes(topic, pov).map(x => x.id)).toEqual(ids(pov));
+    }
+  });
+
+  it('gives a fixture pack its other camps\' nodes, in declared order', () => {
+    const pack = { ...aiTopicTaxonomy(), camps: { pro: { nodes: [n('pro-beliefs-001')] }, con: { nodes: [n('con-beliefs-001'), n('con-desires-002')] }, mid: { nodes: [n('mid-beliefs-001')] } } } as TopicTaxonomy;
+    expect(otherCampNodes(pack, 'pro').map(x => x.id)).toEqual(['con-beliefs-001', 'con-desires-002', 'mid-beliefs-001']);
+    expect(otherCampNodes(pack, 'mid').map(x => x.id)).toEqual(['pro-beliefs-001', 'con-beliefs-001', 'con-desires-002']);
+  });
 });
