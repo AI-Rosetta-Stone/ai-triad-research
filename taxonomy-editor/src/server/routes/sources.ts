@@ -31,6 +31,7 @@ import { checkAnonSourceRead, warnAnonSourceLimited } from './anonSourceLimits.j
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { DEFAULT_MODEL, withTimeout } from '../../../../lib/ai-client/index.js';
 import { log } from '../logger.js';
+import { docIdForUrlId } from '../sourceUrlId.js'; // t/2840
 import { loadSourcesIndex } from '../storage/sourcesIndexReader.js';
 import { docMetaMapFromSourcesIndex, usableTitle } from '../../../../lib/debate/docTitlesFromSourcesIndex.js';
 import * as ai from '../ai/aiBackends.js';
@@ -245,7 +246,8 @@ export function registerSourcesRoutes(r: Router, ctx: ServerCtx): void {
   // unreadable or path-shaped id is { available: false }, never an error: the panel shows a row without a card.
   get('/api/source-card/:docId', async (req, res) => {
     if (refuseAnonymousSourceOverLimit(req, res)) return;
-    const docId = param(req, 'docId', '/api/source-card/:docId');
+    const docId = await docIdForUrlId(param(req, 'docId', '/api/source-card/:docId')); // t/2840: a URL id is mapped to its document id first
+    if (docId === null) { json(res, { available: false }); return; }
     try {
       const card = await fileIO.loadSourceCard(docId);
       json(res, card === null ? { available: false } : { available: true, ...card });
@@ -264,7 +266,8 @@ export function registerSourcesRoutes(r: Router, ctx: ServerCtx): void {
 
   get('/api/summaries/:docId', async (req, res) => {
     if (refuseAnonymousSourceOverLimit(req, res)) return; // t/2845 (Security p/93#674): loadSummary reads the sources repo through resolveDuplicateOf, same counter as the card
-    const docId = param(req, 'docId', '/api/summaries/:docId');
+    const docId = await docIdForUrlId(param(req, 'docId', '/api/summaries/:docId')); // t/2840
+    if (docId === null) { error(res, 'Summary not found', 404); return; }
     try {
       const data = await fileIO.loadSummary(docId);
       if (data === null) { error(res, `Summary not found: ${docId}`, 404); return; }
@@ -278,7 +281,8 @@ export function registerSourcesRoutes(r: Router, ctx: ServerCtx): void {
 
   get('/api/snapshots/:sourceId', async (req, res) => {
     if (refuseAnonymousSignInRequired(res)) return; // t/677: sign-in only (PI, t/574#13)
-    const sourceId = param(req, 'sourceId', '/api/snapshots/:sourceId');
+    const sourceId = await docIdForUrlId(param(req, 'sourceId', '/api/snapshots/:sourceId')); // t/2840
+    if (sourceId === null) { error(res, 'Snapshot not found', 404); return; }
     try {
       const data = await fileIO.loadSnapshot(sourceId);
       if (data === null) { error(res, `Snapshot not found: ${sourceId}`, 404); return; }
@@ -296,7 +300,8 @@ export function registerSourcesRoutes(r: Router, ctx: ServerCtx): void {
   // fileIO as before; another topic reads its own folder through its own backend (ServerStorage's resolveSourceDocumentFor and readSourceDocumentPdfFor, base ref pinned).
   get('/api/source-documents/:docId', async (req, res) => {
     if (refuseAnonymousSourceOverLimit(req, res)) return;
-    const docId = param(req, 'docId', '/api/source-documents/:docId');
+    const docId = await docIdForUrlId(param(req, 'docId', '/api/source-documents/:docId')); // t/2840
+    if (docId === null) { const gone = { available: false, type: null }; json(res, isHostedAnonymousRequest() ? anonSourceDocumentView(gone) : gone); return; }
     try {
       const topic = await ctx.topic.forRequest();
       const doc = isDefault(topic) ? await fileIO.resolveSourceDocument(docId) : await resolveSourceDocumentFor(await scopeOf(topic), docId, { fileUrl: (id) => `/t/${topic.id}/api/source-documents/${encodeURIComponent(id)}/file` }); // the PDF path carries the topic prefix, so the client's iframe loads THIS topic's file (Quality p/17#459)
@@ -320,7 +325,8 @@ export function registerSourcesRoutes(r: Router, ctx: ServerCtx): void {
 
   get('/api/source-documents/:docId/file', async (req, res) => {
     if (refuseAnonymousSignInRequired(res)) return; // t/677: sign-in only (PI, t/574#13)
-    const docId = param(req, 'docId', '/api/source-documents/:docId/file');
+    const docId = await docIdForUrlId(param(req, 'docId', '/api/source-documents/:docId/file')); // t/2840
+    if (docId === null) { error(res, 'Source document not found', 404); return; }
     try {
       const topic = await ctx.topic.forRequest();
       const pdf = isDefault(topic) ? await fileIO.readSourceDocumentPdf(docId) : await readSourceDocumentPdfFor(await scopeOf(topic), docId);
