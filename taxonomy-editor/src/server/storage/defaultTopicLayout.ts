@@ -18,6 +18,7 @@
  * Only the layout (relative names) is used. The ROOT stays the live `getDataRoot()` (set-root), so a context resolved for an older root never decides where to read.
  */
 
+import path from 'path';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import type { TopicContext } from '../../../../lib/topic/context.js';
 
@@ -44,3 +45,29 @@ export function defaultTopicLayout(): TopicContext | null {
 
 /** Test hook: back to the never-required state. */
 export function resetDefaultTopicLayoutForTests(): void { required = false; latest = null; }
+
+/** A file of the taxonomy directory, as the name RELATIVE to it (the context's own join is `<packRoot>/<taxonomyDir>/<name>`). */
+function inTaxonomyDir(layout: TopicContext, full: string): string {
+  const prefix = `${layout.resolve(layout.taxonomyDir)}/`;
+  return full.startsWith(prefix) ? full.slice(prefix.length) : path.posix.basename(full);
+}
+
+/**
+ * `fileIO.resolveTaxonomyFilePath`: the file of a camp (`pov` is its KEY) or of the situations layer, under `taxDir` (the live taxonomy directory). `situations` is the manifest's file, else its
+ * fallback when only that exists. The fallback's own stem (`cross-cutting` for the AI pack) still names that file directly, as before. Any other name is the context's `camp_unknown` refusal.
+ * With no layout (null) this is the legacy resolution: `<pov>.json`, `situations.json` else `cross-cutting.json`.
+ */
+export async function taxonomyFilePath(layout: TopicContext | null, taxDir: string, pov: string, exists: (p: string) => Promise<boolean>): Promise<string> {
+  const situations = layout ? inTaxonomyDir(layout, layout.situationsFile()) : 'situations.json';
+  const fallbackFull = layout?.situationsFallbackFile();
+  const fallback = layout === null ? 'cross-cutting.json' : (fallbackFull === undefined ? undefined : inTaxonomyDir(layout, fallbackFull));
+  if (pov === 'situations') {
+    const sitPath = path.join(taxDir, situations);
+    if (await exists(sitPath)) return sitPath;
+    const ccPath = fallback === undefined ? undefined : path.join(taxDir, fallback);
+    return ccPath !== undefined && await exists(ccPath) ? ccPath : sitPath;
+  }
+  if (layout === null) return path.join(taxDir, `${pov}.json`);
+  if (fallback !== undefined && pov === fallback.replace(/\.json$/, '')) return path.join(taxDir, fallback);
+  return path.join(taxDir, inTaxonomyDir(layout, layout.taxonomyFile(pov))); // a camp KEY; a stranger is `camp_unknown`
+}

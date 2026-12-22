@@ -11,13 +11,13 @@ import { describe, it, expect, afterEach, beforeEach, beforeAll, afterAll } from
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { getTaxonomyDir } from '../storage/fileIO.js';
+import { getTaxonomyDir, resolveTaxonomyFilePath } from '../storage/fileIO.js';
 import { createTopicContext } from '../../../lib/topic/context.js';
 import { BUILTIN_AI_MANIFEST } from '../../../lib/topic/builtinAi.js';
 import type { TopicManifest } from '../../../lib/topic/schema.js';
 import { getDataRoot } from '../config.js';
 import {
-  defaultTopicLayout, requireDefaultTopicLayout, setDefaultTopicLayout, resetDefaultTopicLayoutForTests, DEFAULT_TOPIC_LAYOUT_UNSET,
+  defaultTopicLayout, taxonomyFilePath, requireDefaultTopicLayout, setDefaultTopicLayout, resetDefaultTopicLayoutForTests, DEFAULT_TOPIC_LAYOUT_UNSET,
 } from '../storage/defaultTopicLayout.js';
 
 const M = BUILTIN_AI_MANIFEST as TopicManifest;
@@ -66,5 +66,51 @@ describe('the default topic layout slot (t/2875)', () => {
     expect(() => getTaxonomyDir()).toThrow(expect.objectContaining({ code: DEFAULT_TOPIC_LAYOUT_UNSET, httpStatus: 503 }));
     setDefaultTopicLayout(ctxFor('taxonomy/Origin'));
     expect(() => getTaxonomyDir()).not.toThrow();
+  });
+});
+
+describe('taxonomyFilePath: the camp and situations files of the default topic (t/2875 step 2)', () => {
+  const ai = createTopicContext(M, { packRoot: '/data/root' });
+  const dir = '/data/root/taxonomy/Origin';
+  const existsOf = (...present: string[]) => async (p: string) => present.includes(p);
+  const situations = `${dir}/situations.json`;
+  const crossCutting = `${dir}/cross-cutting.json`;
+
+  it('PARITY: for the AI manifest every accepted name resolves to the legacy path, for every existence of the situations files', async () => {
+    const names = [...ai.camps.map((c) => c.key), 'situations', 'cross-cutting'];
+    for (const present of [[], [situations], [crossCutting], [situations, crossCutting]]) {
+      for (const pov of names) {
+        const legacy = await taxonomyFilePath(null, dir, pov, existsOf(...present));
+        expect(await taxonomyFilePath(ai, dir, pov, existsOf(...present)), `${pov} with ${present.length} situations files`).toBe(legacy);
+      }
+    }
+  });
+
+  it('a partner pack names its own files: the camp file comes from the manifest, not from `<key>.json`', async () => {
+    const m = { ...M, topic: { ...M.topic, id: 'pack-a', taxonomyDir: 'taxonomy/data' }, camps: M.camps.map((c, i) => (i === 0 ? { ...c, key: 'steward', taxonomyFile: 'steward-camp.json' } : c)) } as TopicManifest;
+    const pack = createTopicContext(m, { packRoot: '/data/root' });
+    expect(await taxonomyFilePath(pack, '/data/root/taxonomy/data', 'steward', existsOf())).toBe(path.join('/data/root/taxonomy/data', 'steward-camp.json'));
+  });
+
+  it('a name that is not a camp key, the situations layer or its fallback stem is the camp_unknown refusal of the context (never `<name>.json` of another topic)', async () => {
+    await expect(taxonomyFilePath(ai, dir, 'not-a-camp', existsOf())).rejects.toMatchObject({ code: 'camp_unknown' });
+    expect(await taxonomyFilePath(null, dir, 'not-a-camp', existsOf())).toBe(path.join(dir, 'not-a-camp.json')); // the legacy resolution did accept any safe name
+  });
+
+  it('fileIO.resolveTaxonomyFilePath follows the slot: with no layout it is the legacy path, with one it is the manifest path', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dtl2-'));
+    process.env.AI_TRIAD_DATA_ROOT = root;
+    try {
+      resetDefaultTopicLayoutForTests();
+      const legacy = await resolveTaxonomyFilePath('skeptic');
+      setDefaultTopicLayout(createTopicContext(M, { packRoot: getDataRoot() }));
+      expect(await resolveTaxonomyFilePath('skeptic')).toBe(legacy);
+      const m = { ...M, topic: { ...M.topic, taxonomyDir: 'taxonomy/data' } } as TopicManifest;
+      setDefaultTopicLayout(createTopicContext(m, { packRoot: getDataRoot() }));
+      expect(await resolveTaxonomyFilePath('skeptic')).toBe(path.join(getDataRoot(), 'taxonomy', 'data', 'skeptic.json'));
+      await expect(resolveTaxonomyFilePath('not-a-camp')).rejects.toMatchObject({ code: 'camp_unknown' });
+    } finally {
+      resetDefaultTopicLayoutForTests(); delete process.env.AI_TRIAD_DATA_ROOT; fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 });
