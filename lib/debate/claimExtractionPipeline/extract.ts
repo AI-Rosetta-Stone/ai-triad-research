@@ -36,6 +36,7 @@ import { hashString, looksTruncated, updateExtractionSummary } from './helpers.j
 import { runNliDirectionGate, buildNliNodeProp } from './nliDirectionGate.js';
 import type { ClaimExtractionContext } from './context.js';
 import { selectPriorClaims } from './priorClaimsSelector.js';
+import { loadProvisionalWeights } from '../phaseTransitions.js';
 
 const ENTAILMENT_MAX_PER_ENTRY = 1;
 
@@ -55,7 +56,7 @@ export async function extractClaims(
     text: n.text,
     speaker: POVER_INFO[n.speaker as Exclude<SpeakerId, 'user'>]?.label ?? n.speaker,
   }));
-  const priorClaims = selectPriorClaims(allPriorClaims, (debaterClaims ?? []).flatMap(c => c.targets)).claims;
+  const priorClaims = selectPriorClaims(allPriorClaims, (debaterClaims ?? []).flatMap(c => c.targets), { statement, olderTopK: loadProvisionalWeights().network.prior_claims_older_top_k }).claims;
 
   let prompt: string;
   if (debaterClaims && debaterClaims.length > 0) {

@@ -2,6 +2,8 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import type { DebateEngineInternals } from '../internals.js';
+import { citeTaxonomyOf } from '../../turnPipeline/citeShortlist.js';
+import { anClaimLookupFor } from '../../turnPipeline/targetedClaims.js';
 import { opponentNodeFields } from '../../turnPipeline/stage-evidence.js';
 import path from 'path';
 import { type ExtendedAIAdapter } from '../../aiAdapter.js';
@@ -519,7 +521,8 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
     .slice(-2)
     .flatMap(e => (e.taxonomy_refs ?? []).map(r => r.node_id));
 
-  const taxonomyContext = await getRelevantTaxonomyContext(engine, info.pov, priorRefsEarly);
+  const citeCapture: { render?: (allow: ReadonlySet<string>) => string; candidates?: { id: string; text: string; situation: boolean }[] } = {};
+  const taxonomyContext = await getRelevantTaxonomyContext(engine, info.pov, priorRefsEarly, citeCapture);
   const commitmentContext = getCommitmentContext(engine, responder);
   const establishedPoints = getEstablishedPointsContext(engine, responder) + getDefinedTermsContext(engine);
   const { text: debaterEdgeContext, edges_used: responderEdgesUsed } = formatDebaterEdgeContext(engine, info.pov);
@@ -695,6 +698,8 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
     domainPhrase: engine.config.domainPhrase,
     background: engine.session.topic.background || undefined,
     taxonomyContext: taxonomyContext + turnVocabContext + interventionInjection + insularityInjection,
+    anClaimLookup: anClaimLookupFor(engine.session.argument_network, POVER_INFO),
+    citeTaxonomy: citeTaxonomyOf(citeCapture, taxonomyContext, turnVocabContext, interventionInjection + insularityInjection),
     commitmentContext,
     establishedPoints,
     edgeContext: debaterEdgeContext,
