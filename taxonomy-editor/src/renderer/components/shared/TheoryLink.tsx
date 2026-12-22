@@ -24,6 +24,7 @@
 
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
+import { useIsOtherTopic } from '../../hooks/useOfferedTools';
 import './TheoryLink.css';
 
 /** Canonical GitHub repo for doc links — single source of truth (t/2410, TL-confirmed org). */
@@ -67,6 +68,9 @@ export type TheoryLinkProps =
 
 export function TheoryLink(props: TheoryLinkProps) {
   const { text, compact, className } = props;
+  // t/2814 (Design, t/2584#49): a topic other than the default does not show links to this repository's AI-topic documents. The rule is here because every doc link in the app is this component.
+  const otherTopic = useIsOtherTopic();
+  if (otherTopic) return null;
 
   // Runtime guard (t/2410): exactly one of `url` / `docPath`. The discriminated union
   // catches static callers; this catches spread / `as any` / JS-caller bypasses — record a

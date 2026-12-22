@@ -11,10 +11,11 @@ import type { Entity } from '../../../../lib/entities/types.js';
 import type { Organization } from '../../../../lib/organizations/types.js';
 import * as fileIO from '../storage/fileIO.js';
 import { log } from '../logger.js';
-import { getOrganizationById, buildTopicOrgIndexes, organizationByIdIn, type TopicOrgIndexes } from '../organizations.js';
+import { getOrganizationById, organizationByIdIn } from '../organizations.js';
+import { topicOrgIndexes } from './topicOrgIndexes.js';
 import { loadSourcesIndex } from '../storage/sourcesIndexReader.js';
 import { readTaxonomyFileFor, type TopicReadScope } from '../storage/topicPackReaders.js';
-import { readOrganizationsFor, readOrganizationEdgesFor, readPolicyRegistryFor, loadDictionaryFor, readEntitiesFor, readPackFileFor } from '../storage/topicPackFileReaders.js';
+import { readPolicyRegistryFor, loadColloquialTermsFor, readEntitiesFor, readPackFileFor } from '../storage/topicPackFileReaders.js';
 import { BASE_BRANCH_REF } from '../storage/baseBranchRef.js';
 import { createTopicEvidenceIndexCache, type TopicEvidenceIndexCache } from './topicEvidenceIndexCache.js';
 
@@ -46,9 +47,9 @@ export function defaultEntityReaders(): EntityReaders {
 }
 
 /** The caches ONE registrar holds for another topic's entity reads. */
-export interface TopicEntityCaches { orgIndexes: TopicEvidenceIndexCache; registries: TopicEvidenceIndexCache }
+export interface TopicEntityCaches { registries: TopicEvidenceIndexCache; terms: TopicEvidenceIndexCache; sources: TopicEvidenceIndexCache }
 export function createTopicEntityCaches(): TopicEntityCaches {
-  return { orgIndexes: createTopicEvidenceIndexCache(), registries: createTopicEvidenceIndexCache() };
+  return { registries: createTopicEvidenceIndexCache(), terms: createTopicEvidenceIndexCache(), sources: createTopicEvidenceIndexCache() };
 }
 
 const isAbsentFile = (err: unknown): boolean => (err as { code?: unknown } | null)?.code === 'TAXONOMY_FILE_NOT_FOUND';
@@ -62,21 +63,22 @@ async function readOrNull(scope: TopicReadScope, pov: string): Promise<unknown> 
 }
 
 /** Another topic's readers: its own backend, base-ref pinned where the default reader is, cached per topic where the default one caches. */
-export function topicEntityReaders(scope: TopicReadScope, caches: TopicEntityCaches): EntityReaders {
+export function topicEntityReaders(scope: TopicReadScope, caches: TopicEntityCaches, ctx: object): EntityReaders {
   const id = scope.ctx.id;
   return {
     organization: async (orgId) => {
-      const idx = await caches.orgIndexes.get(id, async () => buildTopicOrgIndexes(await readOrganizationsFor(scope), await readOrganizationEdgesFor(scope))) as TopicOrgIndexes;
-      return organizationByIdIn(idx, orgId);
+      return organizationByIdIn(await topicOrgIndexes(ctx, scope), orgId); // the cache shared with routes/organizations.ts (t/2776)
     },
     policyRegistry: () => readPolicyRegistryFor(scope),
     campFile: (camp) => readOrNull(scope, camp.key),
     situations: () => readOrNull(scope, 'situations'),
-    colloquialTerms: async () => (await loadDictionaryFor(scope)).colloquial as ColloquialTerm[],
+    // t/2776: cached per topic (a term ref must not list and read the dictionary folders again for every request)
+    colloquialTerms: async () => await caches.terms.get(id, async () => loadColloquialTermsFor(scope)) as ColloquialTerm[],
     entityRegistry: async () => await caches.registries.get(id, async () => {
       const list = await readEntitiesFor(scope);
       return list === null ? null : new Map((list as Entity[]).filter((e) => e && typeof e.id === 'string').map((e) => [e.id, e]));
     }) as Map<string, Entity> | null,
-    sourcesIndex: async () => ((await readPackFileFor(scope, 'sourcesIndex', { ref: BASE_BRANCH_REF }))?.data ?? null) as SourcesIndex | null,
+    // t/2776: cached per topic (an entity ref must not read and parse the sources index again for every request)
+    sourcesIndex: async () => await caches.sources.get(id, async () => (await readPackFileFor(scope, 'sourcesIndex', { ref: BASE_BRANCH_REF }))?.data ?? null) as SourcesIndex | null,
   };
 }

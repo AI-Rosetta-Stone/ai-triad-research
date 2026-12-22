@@ -30,20 +30,24 @@ vi.mock('../storage/sourcesIndexReader.js', () => ({ loadSourcesIndex: vi.fn(asy
 
 import { createRouter, type Handler } from '../httpKit.js';
 import { registerEntityRoutes } from '../routes/entity.js';
+import { registerOrganizationsRoutes } from '../routes/organizations.js';
 import type { ServerCtx } from '../routes/context.js';
 
 const energy = nonAiTopicContext();
 const water = nonAiTopicContext({ id: 'water-policy' });
-type Fake = { readFile: (p: string, o?: unknown) => Promise<string | null>; readFileWithVersion: (p: string, o?: unknown) => Promise<{ content: string; version: string } | null>; reads: string[] };
+type Fake = { readFile: (p: string, o?: unknown) => Promise<string | null>; readFileWithVersion: (p: string, o?: unknown) => Promise<{ content: string; version: string } | null>; listDirectory: (d: string) => Promise<string[]>; reads: string[]; lists: string[] };
 function backend(files: (p: string) => string | null, fail = false): Fake {
-  const reads: string[] = [];
+  const reads: string[] = []; const lists: string[] = [];
   const get = (p: string): string | null => { reads.push(p); if (fail) throw new Error('backend down'); return files(p); };
-  return { reads, readFile: async (p) => get(p), readFileWithVersion: async (p) => { const c = get(p); return c === null ? null : { content: c, version: 'own-v' }; } };
+  const list = async (d: string): Promise<string[]> => { lists.push(d); if (fail) throw new Error('backend down'); return /dictionary\/colloquial$/.test(d) ? ['labor.json'] : []; };
+  return { reads, lists, listDirectory: list, readFile: async (p) => get(p), readFileWithVersion: async (p) => { const c = get(p); return c === null ? null : { content: c, version: 'own-v' }; } };
 }
 const pack = (tag: string) => (p: string): string | null => (
   /organization_edges\.json$/.test(p) ? JSON.stringify({ edges: [] })
   : /organizations\.json$/.test(p) ? JSON.stringify({ organizations: [{ id: `org-${tag}`, name: `${tag} org` }] })
-  : /entities\.json$/.test(p) ? JSON.stringify({ entities: [{ id: 'ent-001', name: `${tag} entity`, status: 'active' }] })
+  : /entities\.json$/.test(p) ? JSON.stringify({ entities: [{ id: 'ent-001', name: `${tag} entity`, status: 'active', source_refs: ['doc-1'] }] })
+  : /dictionary\/colloquial\/labor\.json$/.test(p) ? JSON.stringify({ colloquial_term: 'labor displacement', note: tag })
+  : /sources-index\.json$/.test(p) ? JSON.stringify({ schema_version: 1, docs: [{ id: 'doc-1', duplicate_of: null }] })
   : /utilities\.json$/.test(p) ? JSON.stringify({ nodes: [{ id: 'utl-beliefs-001', label: `${tag} node` }] })
   : /(situations|cross-cutting)\.json$/.test(p) ? JSON.stringify({ nodes: [{ id: 'sit-001', label: `${tag} situation` }] }) : null);
 
@@ -122,5 +126,45 @@ describe('GET /api/entity/:ref answers for the request topic (t/2170 B2 group 4b
   it('a topic that cannot be loaded answers 503 and reads nothing', async () => {
     expect((await rig(async () => { throw unavailable(); }, {})('org-x')).status).toBe(503);
     expect(h.calls).toEqual([]);
+  });
+});
+
+describe('the per-topic caches of the entity readers (t/2776, PA t/2170#72)', () => {
+  const colloquialReads = (f: Fake): number => f.reads.filter((r) => /colloquial\/labor\.json$/.test(r)).length;
+  it('term refs read ONLY the colloquial dictionary folder, once per topic, not once per request', async () => {
+    const e = backend(pack('energy'));
+    const ask = rig(async () => energy, { [energy.id]: e });
+    for (let i = 0; i < 4; i += 1) expect((await ask('term:labor-displacement')).body).toMatchObject({ kind: 'term' });
+    expect(e.lists).toHaveLength(1);
+    expect(e.lists[0]).toMatch(/dictionary\/colloquial$/);
+    expect(colloquialReads(e)).toBe(1);
+  });
+  it('entity refs read the sources index once per topic, not once per request', async () => {
+    const e = backend(pack('energy'));
+    const ask = rig(async () => energy, { [energy.id]: e });
+    for (let i = 0; i < 4; i += 1) expect((await ask('ent-001')).body).toMatchObject({ kind: 'entity' });
+    expect(e.reads.filter((r) => /sources-index\.json$/.test(r))).toHaveLength(1);
+  });
+  it('two topics never share a term cache entry', async () => {
+    const e = backend(pack('energy')); const w = backend(pack('water'));
+    const backends = { [energy.id]: e, [water.id]: w };
+    await rig(async () => energy, backends)('term:labor-displacement');
+    await rig(async () => water, backends)('term:labor-displacement');
+    expect(colloquialReads(e)).toBe(1); expect(colloquialReads(w)).toBe(1);
+  });
+  it('the organization index cache is ONE for the entity and organizations routes: whichever asks first, organizations.json is read once', async () => {
+    const e = backend(pack('energy'));
+    const routes: Array<{ method: string; path: string; handler: Handler }> = [];
+    const ctx = { defaultTopicId: BUILTIN_AI_CONTEXT.id, topic: { forRequest: async () => energy }, topicBackends: { get: async () => ({ backend: e }) } } as unknown as ServerCtx;
+    registerEntityRoutes(createRouter(routes), ctx);
+    registerOrganizationsRoutes(createRouter(routes), ctx);
+    const call = async (path: string, url: string): Promise<void> => {
+      const res = { writableEnded: false, headersSent: false, setHeader() { /* n/a */ }, getHeader() { return undefined; }, writeHead() { this.headersSent = true; }, write() { return true; }, on() { return this; }, end() { this.writableEnded = true; } } as unknown as ServerResponse;
+      await routes.find((r) => r.method === 'GET' && r.path === path)!.handler({ url, method: 'GET', headers: {} } as IncomingMessage, res, undefined);
+    };
+    await call('/api/entity/:ref', '/api/entity/org-energy');
+    await call('/api/organizations/by-topic/:topicRef', '/api/organizations/by-topic/sit-1');
+    await call('/api/organizations/:id/edges', '/api/organizations/org-energy/edges');
+    expect(e.reads.filter((r) => /\/organizations\.json$/.test(r))).toHaveLength(1);
   });
 });

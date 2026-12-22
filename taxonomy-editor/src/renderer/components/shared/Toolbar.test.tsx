@@ -454,6 +454,22 @@ describe('Toolbar — the rail follows the tools of the topic (t/2587, Design t/
     expect(screen.queryByRole('button', { name: 'Chat' })).toBeNull();
   });
 
+  it('a reading-only topic in Advanced view has no More drawer (nothing is left in it), and keeps the view toggle', () => {
+    mockClientTools.value = [];
+    mockPrefsState.viewMode = 'advanced';
+    renderWithTopic(<Toolbar />);
+    expect(screen.queryByRole('button', { name: 'Other Tools' })).toBeNull();
+    expect(screen.getByRole('button', { name: /switch to simple view/i })).toBeInTheDocument();
+    mockPrefsState.viewMode = 'simple';
+  });
+
+  it('a topic that offers every tool keeps the Other Tools drawer in Advanced view', () => {
+    mockPrefsState.viewMode = 'advanced';
+    renderWithTopic(<Toolbar />);
+    expect(screen.getByRole('button', { name: 'Other Tools' })).toBeInTheDocument();
+    mockPrefsState.viewMode = 'simple';
+  });
+
   it('a topic that offers one tool shows that tool only', () => {
     mockClientTools.value = ['chat'];
     renderWithTopic(<Toolbar />);

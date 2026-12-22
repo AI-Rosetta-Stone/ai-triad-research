@@ -37,7 +37,7 @@ vi.mock('../../../../lib/debate/relevanceSelection.js', () => ({
   assembleNodeEmbeddings: vi.fn(async () => ({ nodeEmbeddings: {}, allNodeIds: [] })),
 }));
 vi.mock('../../../../lib/debate/headlessRunner.js', () => ({ runHeadlessDebate: vi.fn() }));
-vi.mock('../../../../lib/debate/taxonomyLoader.js', () => ({ loadTaxonomy: vi.fn(() => ({})) }));
+vi.mock('../../../../lib/debate/taxonomyLoader.js', () => ({ loadTaxonomyIn: vi.fn(() => ({})) }));   // t/2764: the handlers load with loadTaxonomyIn
 vi.mock('../../../../lib/ai-client/registry.js', () => ({ loadModelRegistry: vi.fn(() => ({})) }));
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: vi.fn(() => null) }));
 vi.mock('../debateIO.js', () => ({ saveDebateSession: vi.fn(async () => undefined) }));

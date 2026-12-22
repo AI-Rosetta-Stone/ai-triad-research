@@ -13,6 +13,7 @@ import type http from 'http';
 import { anonSessionCookiesWithCreated } from './routes/session.js';
 import { log } from './logger.js';
 import { sanitizeReturnPath } from './returnPath.js';
+import { topicUrlPrefix } from './topicReturn.js';
 import { limiterKeyIp } from './httpKit.js';
 import { checkRate } from './security/rateLimiter.js';
 import { getConfig } from './runtimeConfig.js';
@@ -35,14 +36,15 @@ function refuseUnavailable(res: http.ServerResponse, asJson: boolean, err: unkno
 
 /** t/1230: where the anonymous link sends the visitor: the validated `next` path, else '/'. A present but refused
  *  `next` is WARNed (the value is not logged: it is attacker-controlled). */
-function returnLocation(req: http.IncomingMessage): string {
+function returnLocation(req: http.IncomingMessage, topicId?: string): string {
+  const root = topicId ? `${topicUrlPrefix(topicId)}/` : '/'; // t/2383: a visitor who browsed from /t/<id>/ lands on that topic's root; the default arm stays '/'
   let next: string | null;
   try { next = new URL(req.url ?? '/', 'http://local').searchParams.get('next'); } catch { log.server.warn({ component: 'anon-session', reason: 'return_path_unparseable_url' }, 'GET /.auth/anonymous: request URL not parseable, redirecting to / (t/1230)'); return '/'; }
-  if (next === null) return '/';
-  const safe = sanitizeReturnPath(next);
+  if (next === null) return root;
+  const safe = sanitizeReturnPath(next, topicId);
   if (safe) return safe;
   log.server.warn({ component: 'anon-session', reason: 'return_path_refused', length: next.length }, 'GET /.auth/anonymous: refused a non-relative return path, redirecting to / (t/1230)');
-  return '/';
+  return root;
 }
 
 const MINT_WINDOW_MS = 3_600_000;
@@ -69,14 +71,14 @@ function refuseOverMintLimit(req: http.IncomingMessage, res: http.ServerResponse
 }
 
 /** Handle GET /.auth/anonymous and POST /api/auth/anonymous. True when a response was written. Never throws. */
-export function handleAnonAuthEndpoints(req: http.IncomingMessage, res: http.ServerResponse, urlPath: string, authOptional: boolean): boolean {
+export function handleAnonAuthEndpoints(req: http.IncomingMessage, res: http.ServerResponse, urlPath: string, authOptional: boolean, topicId?: string): boolean {
   // /.auth/anonymous: sets a session cookie and redirects to the app (browser link on the login page).
   // POST /api/auth/anonymous below is the JSON sibling.
   if (urlPath === '/.auth/anonymous' && authOptional) {
     if (refuseOverMintLimit(req, res, false)) return true;
     try {
       const cookies = anonSessionCookiesWithCreated(req); // t/2464 (id) + t/2493 (created marker on fresh mint)
-      res.writeHead(302, { 'Location': returnLocation(req), 'Set-Cookie': cookies });
+      res.writeHead(302, { 'Location': returnLocation(req, topicId), 'Set-Cookie': cookies });
       res.end();
     } catch (err) { log.server.warn({ component: 'anon-session' }, 'GET /.auth/anonymous: could not mint a session'); refuseUnavailable(res, false, err); }
     return true;

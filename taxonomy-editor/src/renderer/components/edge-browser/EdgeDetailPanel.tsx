@@ -2,7 +2,9 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { useEffect, useRef, useState } from 'react';
-import { POV_META, povKeyFromNodeId } from '@lib/electron-shared/povMeta';
+import type { PovMetaSet } from '@lib/electron-shared/povMeta';
+import type { TabId } from '../../types/taxonomy';
+import { usePovMeta } from './usePovMeta';
 import { api } from '@bridge';
 import { useTaxonomyStore, type TaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { allNodesById, isSuperseded } from '../../hooks/useTaxonomyStore/superseded';
@@ -16,14 +18,14 @@ interface EdgeDetailPanelProps {
   width?: number;
 }
 
-function nodeColor(id: string): string {
-  const key = povKeyFromNodeId(id);
-  return key ? `var(${POV_META[key].cssVar})` : 'var(--text-muted)';
+function nodeColor(id: string, meta: PovMetaSet): string {
+  const key = meta.keyFromNodeId(id);
+  return key ? `var(${meta.meta[key].cssVar})` : 'var(--text-muted)';
 }
 
-function povLabel(id: string): string {
-  const key = povKeyFromNodeId(id);
-  return key ? POV_META[key].label : 'Unknown';
+function povLabel(id: string, meta: PovMetaSet): string {
+  const key = meta.keyFromNodeId(id);
+  return key ? meta.meta[key].label : 'Unknown';
 }
 
 /** t/4364: marks an edge endpoint that's a superseded node (kept, not hidden — TL p/336#633). */
@@ -171,6 +173,7 @@ function RationaleSection({ rationale, loading, clamped, onToggleClamp }: {
 }
 
 export function EdgeDetailPanel({ width }: EdgeDetailPanelProps) {
+  const povMeta = usePovMeta();
   const wording = useEdgeWording();
   const [collapsed, setCollapsed] = useState(false);
   const [rationaleClamped, setRationaleClamped] = useState(true);
@@ -202,8 +205,8 @@ export function EdgeDetailPanel({ width }: EdgeDetailPanelProps) {
   const typeDef = edgesFile?.edge_types.find((t) => t.type === edge.type);
 
   const handleNavigate = (nodeId: string) => {
-    const pov = povKeyFromNodeId(nodeId);
-    const tab = (pov as 'accelerationist' | 'safetyist' | 'skeptic' | 'situations') || 'situations';
+    const pov = povMeta.keyFromNodeId(nodeId);
+    const tab = (pov as TabId | undefined) || 'situations';
     setActiveTab(tab);
     setSelectedNodeId(nodeId);
     showRelatedEdges(nodeId);
@@ -241,7 +244,7 @@ export function EdgeDetailPanel({ width }: EdgeDetailPanelProps) {
             <div className="edge-detail-endpoint-role">Source</div>
             <div
               className="edge-detail-endpoint-label"
-              style={{ color: nodeColor(edge.source) }}
+              style={{ color: nodeColor(edge.source, povMeta) }}
               onClick={() => handleNavigate(edge.source)}
             >
               {sourceLabel}
@@ -258,7 +261,7 @@ export function EdgeDetailPanel({ width }: EdgeDetailPanelProps) {
             <div className="edge-detail-endpoint-role">Target</div>
             <div
               className="edge-detail-endpoint-label"
-              style={{ color: nodeColor(edge.target) }}
+              style={{ color: nodeColor(edge.target, povMeta) }}
               onClick={() => handleNavigate(edge.target)}
             >
               {targetLabel}

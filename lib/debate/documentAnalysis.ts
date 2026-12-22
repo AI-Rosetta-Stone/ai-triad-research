@@ -8,7 +8,7 @@
  */
 
 import type { DocumentAnalysis, ContextRotStage } from './types.js';
-import { campEntries } from './campAccessors.js';
+import { campEntries, type CampSource } from './campAccessors.js';
 import { DOC_TRUNCATION_LIMIT } from './constants.js';
 import type { PovNode, SituationNode } from './taxonomyTypes.js';
 import type { PolicyRef } from './taxonomyContext.js';
@@ -16,13 +16,11 @@ import { stripDataUris } from './stripDataUris.js';
 
 // ── Taxonomy sample builder ─────────────────────────────
 
-interface TaxonomySampleInput {
-  accelerationist: { nodes: PovNode[] };
-  safetyist: { nodes: PovNode[] };
-  skeptic: { nodes: PovNode[] };
+// t/2764: the camps come in either shape (a topic's `camps` map or the legacy three fields); buildTaxonomySample reads them only through campEntries.
+type TaxonomySampleInput = CampSource<PovNode> & {
   situations: { nodes: SituationNode[] };
   policyRegistry: PolicyRef[];
-}
+};
 
 /**
  * Build a taxonomy sample for the analysis prompt.

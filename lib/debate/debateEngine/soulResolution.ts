@@ -8,7 +8,7 @@ import { ActionableError } from '../errors.js';
 import type { SoulProvenance } from '../soulDocSchema.js';
 import type { PovNode } from '../taxonomyTypes.js';
 import { speakerCampNodes } from '../campAccessors.js';
-import type { LoadedTaxonomy } from '../taxonomyLoader.js';
+import type { DebateTaxonomy } from '../taxonomyLoader.js';
 import { checkTagScope } from '../relevanceSelection.js';
 import { TAG_SCOPE_MINIMUM_NODES } from '../debateConfig.js';
 import { getGlobalRecorder } from '../../flight-recorder/index.js';
@@ -22,7 +22,7 @@ import type { DebateConfig } from './internals.js';
  */
 export function resolveSouls(
   config: DebateConfig,
-  taxonomy: LoadedTaxonomy,
+  taxonomy: DebateTaxonomy,
 ): {
   resolvedSouls: Partial<Record<string, PovInfo>>;
   soulProv: Partial<Record<string, SoulProvenance>>;

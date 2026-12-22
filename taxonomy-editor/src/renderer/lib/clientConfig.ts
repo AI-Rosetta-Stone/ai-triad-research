@@ -14,7 +14,7 @@ import { withClientBuild } from '../bridge/clientBuild';
 
 export interface ClientConfig {
   /** t/2593: the request topic's id, whether it is the site's default, and the tools it offers ('all', or a list of tool ids; a reading-only topic offers []). Absent from the defaults and from the desktop app. */
-  topic?: { id: string; isDefault: boolean; tools: 'all' | string[] };
+  topic?: { id: string; isDefault: boolean; /** t/2793: open to anonymous readers (the default topic, or an entry with anonymousReading); absent from an older server. */ open?: boolean; tools: 'all' | string[] };
   resilience: {
     circuitThreshold: number;
     circuitCooldownMs: number;
@@ -177,10 +177,30 @@ function notifyListeners(): void {
 
 const isWeb = typeof window !== 'undefined' && !(window as unknown as { electronAPI?: unknown }).electronAPI;
 
-export async function initClientConfig(): Promise<void> {
-  if (!isWeb || initialized) return;
+/** How long the startup config fetch may take before it is given up (the defaults are used and the page says what it cannot know). */
+const CONFIG_FETCH_TIMEOUT_MS = 15_000;
+
+/** `AbortSignal.timeout` where there is one (it is missing before Safari 16 and Firefox 100), else an AbortController and a timer; no signal at all where neither exists. */
+function timeoutSignal(ms: number): AbortSignal | undefined {
+  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') return AbortSignal.timeout(ms);
+  if (typeof AbortController === 'undefined') return undefined;
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), ms);
+  return controller.signal;
+}
+
+let pendingInit: Promise<void> | null = null;
+
+/** Fetches the config once. Concurrent callers (App load, the bootstrap's wait for the offered tools) share the one request (t/2783). */
+export function initClientConfig(): Promise<void> {
+  if (!isWeb || initialized) return Promise.resolve();
+  pendingInit ??= fetchClientConfigOnce();
+  return pendingInit;
+}
+
+async function fetchClientConfigOnce(): Promise<void> {
   try {
-    const resp = await fetch(pageAddress('/api/config/client'), withClientBuild({}));
+    const resp = await fetch(pageAddress('/api/config/client'), withClientBuild({ signal: timeoutSignal(CONFIG_FETCH_TIMEOUT_MS) })); // a hung request must not hold the first page for ever (t/2789)
     if (resp.ok) {
       const data = await resp.json() as ClientConfig;
       cached = { ...DEFAULTS, ...data };

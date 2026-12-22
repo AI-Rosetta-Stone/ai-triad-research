@@ -12,7 +12,8 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import type { DebateConfig, DebateProgress } from './debateEngine.js';
 import { runHeadlessDebate } from './headlessRunner.js';
 import { createCLIAdapter } from './aiAdapter.js';
-import { loadTaxonomy, resolveRepoRoot, resolveDataRoot, type LoadedTaxonomy } from './taxonomyLoader.js';
+import { loadTaxonomyIn, resolveRepoRoot, resolveDataRoot, type TopicTaxonomy } from './taxonomyLoader.js';
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2764: the AI topic's taxonomy in the topic shape (no legacy converter)
 import { resolvePoverInfo } from './soulDocLoader.js';
 import type { DebateSession } from './types.js';
 import { DebateSessionSchema } from './schemas.js';
@@ -27,10 +28,10 @@ const debatesDir = path.join(dataRoot, 'debates');
 
 // ── Lazy taxonomy loading ───────────────────────────────
 
-let _taxonomy: LoadedTaxonomy | null = null;
+let _taxonomy: TopicTaxonomy | null = null;
 
-function getTaxonomy(): LoadedTaxonomy {
-  if (!_taxonomy) _taxonomy = loadTaxonomy(repoRoot);
+function getTaxonomy(): TopicTaxonomy {
+  if (!_taxonomy) _taxonomy = loadTaxonomyIn(BUILTIN_AI_CONTEXT, repoRoot);
   return _taxonomy;
 }
 

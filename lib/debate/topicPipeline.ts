@@ -3,7 +3,7 @@
 
 import type { DebateConfig } from './debateEngine.js';
 import type { AIAdapter, ExtendedAIAdapter } from './aiAdapter.js';
-import type { LoadedTaxonomy } from './taxonomyLoader.js';
+import type { DebateTaxonomy } from './taxonomyLoader.js';
 import type {
   DebateSession,
   TranscriptEntry,
@@ -40,7 +40,7 @@ export interface TopicPipelineContext {
   session: DebateSession;
   config: DebateConfig;
   adapter: AIAdapter | ExtendedAIAdapter;
-  taxonomy: LoadedTaxonomy;
+  taxonomy: DebateTaxonomy;
   sourceEvidenceIndex?: SourceEvidenceIndex;
 
   generate(prompt: string, label: string): Promise<string>;

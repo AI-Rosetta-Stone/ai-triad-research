@@ -4,7 +4,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing'; // t/2651: the edge browser reads the topic's camps
 import { usePreferencesStore } from '../../store/preferencesStore';
 
 const { openExternal } = vi.hoisted(() => ({ openExternal: vi.fn() }));

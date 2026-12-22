@@ -48,6 +48,8 @@ export const cases: CaseMap = {
     LABELS.skeptic, 'skeptic', PERSONALITIES.skeptic, TOPIC, TAGGED_NODES, TRANSCRIPT, undefined, undefined, undefined, undefined, undefined, undefined, soulOf('skeptic'), 'critical', TAG_LABELS),
   'reflection.reflectionPrompt@untagged-seat': () => (reflectionPrompt as (...a: unknown[]) => string)(
     LABELS.skeptic, 'skeptic', PERSONALITIES.skeptic, TOPIC, TAGGED_NODES, TRANSCRIPT, undefined, undefined, undefined, undefined, undefined, undefined, soulOf('skeptic'), null, TAG_LABELS),
+  'reflection.reflectionPrompt@pack-domain': () => (reflectionPrompt as (...a: unknown[]) => string)(
+    LABELS.skeptic, 'skeptic', PERSONALITIES.skeptic, TOPIC, NODES, TRANSCRIPT, undefined, undefined, undefined, undefined, undefined, undefined, soulOf('skeptic'), null, undefined, 'tidal-energy policy and coastal resilience'),
   ...Object.fromEntries(AUDIENCES.map(a => [`reflection.reflectionPrompt@accelerationist-${a}`, () => (reflectionPrompt as (...x: unknown[]) => string)(
     LABELS.accelerationist, 'accelerationist', PERSONALITIES.accelerationist, TOPIC, NODES, TRANSCRIPT, undefined, undefined, undefined, a, undefined, undefined, soulOf('accelerationist'))])),
   'reflection.consensusSituationPrompt': () => consensusSituationPrompt(PROPOSALS, { 'accelerationist|safetyist': 0.74 }, 'debate-0001'),

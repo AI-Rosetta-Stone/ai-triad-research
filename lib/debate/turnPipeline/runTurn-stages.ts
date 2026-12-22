@@ -15,6 +15,7 @@ export function buildStageInput(input: TurnPipelineInput): StagePromptInput {
     pov: input.pov,
     personality: input.personality,
     topic: input.topic,
+    domainPhrase: input.domainPhrase,
     background: input.background,
     taxonomyContext:
       input.taxonomyContext +

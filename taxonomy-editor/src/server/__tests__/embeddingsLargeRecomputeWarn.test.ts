@@ -163,7 +163,7 @@ describe('POST /api/embeddings/compute — large-recompute volume WARN (t/3188, 
     apiWarn.mockReset();
     evaluateEmbeddingLoadShed.mockReturnValue({ shed: false });
     const { router, handlers } = makeRouter();
-    registerAiRoutes(router as never, {} as Parameters<typeof registerAiRoutes>[1]);
+    registerAiRoutes(router as never, { defaultTopicId: 'ai-triad', topic: { forRequest: async () => ({ id: 'ai-triad' }) } } as unknown as Parameters<typeof registerAiRoutes>[1]);
     computeHandler = handlers['POST /api/embeddings/compute'];
   });
 

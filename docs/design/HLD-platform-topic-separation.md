@@ -325,8 +325,11 @@ The first deliverable of this workstream is a UX spec for Design and the PI, bef
 3. **Interfaces first.** The manifest schema and the `TopicContext` shape are reviewed as a design
    comment before consumers start (`docs/tl-decomposition-rules.md`).
 4. **Owners implement the behaviour-preserving steps, and RefactorerComplex gates each slice.**
-   Characterisation tests come first, and the mutation gate runs in CI (t/1928). Refactorer is
-   paused (D-89, t/1576#18), so it does not do this work.
+   Characterisation tests come first, and the mutation gate runs in CI (t/1928). Phase 2 was
+   done this way, while Refactorer was paused (D-89, t/1576#18). In phase 3 the
+   behaviour-preserving slices on the pilot's path are implemented by RefactorerComplex at
+   feature priority and reviewed by the owner (TL, t/1945#17), under the refactoring exception of
+   `docs/ownership-exceptions.md`.
 5. **Desktop before Azure.** A second topic is proved on the PI's machine before any hosted
    resource changes.
 
@@ -337,9 +340,10 @@ The first deliverable of this workstream is a UX spec for Design and the PI, bef
 | **0. Safety net** | Capture AI baselines: rendered prompts, taxonomy load, key API responses, key command outputs. Record `BEHAVIOUR_REVISION` (`lib/debate/calibrationLogger/behaviourRevision.generated.ts`) and the calibration baselines, so the debate-quality check in phase 8 has a "before". Add the boundary guard in counting mode. Inventory the AI research artefacts tracked here. Review the manifest schema. | Baselines are green on `main` before any change | Nothing to undo |
 | **1. Manifest for the AI pack** | Add `topic.json` to the AI data and staging data repositories. Add `lib/topic` and the PowerShell reader. If a pack has no manifest, the platform uses a built-in AI default and logs a `WARN`. | A test shows the manifest yields the same camp list, prefixes and file names as the code | Delete the file; the default applies |
 | **2. One source of truth** | Replace the 28 TypeScript definitions and the 28 `ValidateSet` lists with reads from the topic context. Still three camps. Each owner does its area in slices, through its area train. | RefactorerComplex gates each slice (characterisation tests first, mutation gate in CI); baselines unchanged; the guard's count falls | Revert the slice |
-| **3. Content leaves the code** | Prompt wording, personas, colours, glyphs and intro copy are read from the pack, with the in-code copy as fallback. After a soak period in production, remove the fallbacks and make the guard blocking. | Prompt parity, character for character; visual comparison of the apps | Before removal: switch back to the fallback. After removal: revert the removal change. |
+| **3 A. The pack can supply the content** | Prompt wording, personas, colours, glyphs and intro copy can be read from the pack. The AI topic's copy in the code stays as a fallback that logs a `WARN`, for the built-in AI topic only; another topic that lacks a required file gets an error, never the AI topic's content. Interfaces first (t/2740): the wording contract, the persona resolver, the form of stored records with a value per camp (ADR-0005, section 7), prompt rendering in PowerShell, and the colour rule. | Prompt parity for the AI topic, character for character; the same prompt rendered for a fixture pack holds no AI wording; one engine-level run of a fixture pack with other camps (t/2779); a counter for the files the three camp-literal counters do not read (t/2747) | Switch back to the fallback |
+| **3 B. The in-code copy goes** | After 3 A and a soak in production: two releases and seven days with no fallback `WARN` (TL, t/1945#17). The fallbacks are removed, the built-in AI manifest is removed or moved, and the guard blocks. For PowerShell it blocks on `scripts/RosettaStone/`; `scripts/AITriad/` may only fall, and its remainder closes with phase 7. | The guard's counts at zero; visual comparison of the apps | Revert the removal change |
 | **4 A. Two packs in one process** | The test that loads two fixture packs in one process, at the library level: camps, prefixes, file map and loaded taxonomy (t/2202). It needs nothing from phase 3. | The two-pack test passes | Revert the test |
-| **4 B. Platform stands alone** | After phase 3. Platform CI runs on the fixture packs. The AI checks become the separate "AI pack compatibility" job. Personas join the two-pack test. | Both jobs green | Revert the CI change |
+| **4 B. Platform stands alone** | After phase 3 A. Platform CI runs on the fixture packs. The AI checks become the separate "AI pack compatibility" job. Personas join the two-pack test. | Both jobs green | Revert the CI change |
 | **5. New Topic on the desktop** | Template repositories, the pack-creation command, the desktop app's pack switcher, and stages 1 to 6 of the flow. The PI creates the energy policy pack locally. | The pilot pack loads; the AI pack still passes compatibility | The feature is additive and can stay behind a flag |
 | **6. Several topics on one site** | The server resolves the topic for each request. Stored data, caches and log lines are keyed by topic, and abuse limits stay site-wide. Each pack is synced from its own repository. Role records name their topic. The unread AI snapshot leaves the image. Staging serves two topics. Then energy policy is added to the production site's list. | With one topic configured, the AI baselines and the existing smoke and persona tests are unchanged. The two-topic server test passes. Staging serves two topics first. | Remove energy policy from the site's list, and the site serves the AI topic alone. Each server slice is reverted like any other. No stored AI data moves, so there is nothing to move back. |
 | **7. Module split** | Add the platform module. `AITriad` becomes the wrapper. | Command output snapshots unchanged | Revert; the wrapper is the same module as before |
@@ -349,6 +353,10 @@ The first deliverable of this workstream is a UX spec for Design and the PI, bef
 Phases 0 to 4 are the separation. They change no behaviour for anyone. Phases 5 to 7 deliver the
 second topic. Phase 8 widens what a topic can be. Phase 9 is parked (D-156). Phase 7 can run beside phases 2
 and 3.
+
+Phase 3 was split in two on 2026-12-22 (TL, t/1945#17), as phase 4 was before it. Phases 4 B
+and 5, and with them the phase 6 gate, wait on 3 A only. 3 B needs a soak in production and
+nothing the pilot uses depends on it.
 
 Phase 0 and the manifest interface of phase 1 start now, at normal priority behind current PI
 requests. No work on Azure starts before phase 5 has the pilot pack working on the desktop
@@ -397,7 +405,7 @@ Owners are from `resolve-owner` and `docs/ownership-exceptions.md`.
 | `deploy/azure/` | DeployAzure | Settings for the list of topics and the default topic; the share and the two blob containers for topics other than the AI topic, created once, with their alert rule (D-161); the version-retention rule and the phase setting for the site state that moves to blob (D-195); staging with two topics. The template split waits for a partner's separate deployment. |
 | `.github/workflows/` | DevOps & Release (Docker and Azure for their rows) | Fixture-pack CI, compatibility job, reusable pack workflows, pack as an input |
 | Data repository CI | DevOps Lead | Manifest check; move to reusable workflows |
-| Gate on behaviour-preserving slices in any folder | RefactorerComplex gates; the owner implements | Phase 2 in the main: characterisation tests first, mutation gate in CI (t/1928) |
+| Gate on behaviour-preserving slices in any folder | RefactorerComplex gates; the owner implements. In phase 3 A, RefactorerComplex also implements the slices on the pilot's path and the owner reviews (t/1945#17). | Phase 2 in the main: characterisation tests first, mutation gate in CI (t/1928) |
 | Camp-identification method | Comp Linguist | Phase 9, parked (D-156) |
 | Screens and flow | Design | UX spec review and approval |
 

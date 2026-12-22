@@ -11,6 +11,7 @@ import { useMobileNav } from '../../hooks/useMobileNav';
 import type { Pov, PovNode, PovTaxonomyFile, TabId } from '../../types/taxonomy';
 import { PROMPT_CATALOG, type PromptCatalogEntry } from '../../data/promptCatalog';
 import { useTopic } from '../../topic/TopicProvider';
+import { useTopicOffers } from '../../hooks/useOfferedTools';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { useKeyboardNav } from '../../hooks/useKeyboardNav';
 import { useResizablePanel, useResizableRightPanel } from '../../hooks/useResizablePanel';
@@ -495,6 +496,7 @@ function LineageDetailPane({ value, linkUrl, onSelectValue, onOpenLink, onCloseL
 
 export function PovTab({ pov }: PovTabProps) {
   const topic = useTopic();
+  const offersEdit = useTopicOffers('edit'); // t/2791: a topic without `edit` reads, it does not edit
   const edgeWords = useEdgeWording();
   const {
     selectedNodeId, setSelectedNodeId, pinnedStack, pinAtDepth,
@@ -952,7 +954,7 @@ export function PovTab({ pov }: PovTabProps) {
             openPerspectiveProfile({ camp, variant });
           }} conflict={nodeConflicts.conflicts.get(selectedNode.id)} resolveUrl={syncStatus.pr_url} /></>
         ) : (
-          <div className="detail-panel-empty">Select a node to edit</div>
+          <div className="detail-panel-empty">{offersEdit ? 'Select a node to edit' : 'Select a node to read'}</div>
         )}
       </div>
     );

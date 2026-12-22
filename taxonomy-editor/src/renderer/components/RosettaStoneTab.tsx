@@ -10,10 +10,14 @@ import { useRef } from 'react';
 import { HomeStatusStrip } from './home/HomeStatusStrip';
 import { HomeHero } from './home/HomeHero';
 import { HomePerspectives, HomeSynthesis, HomeMoreWays, HomePersonas, HomeFeatured, HomeFooter } from './home/HomeSections';
+import { ReadingTopicHome } from './home/ReadingTopicHome';
+import { HomeLoading } from './home/HomeLoading';
+import { offersOnlyReading, useOfferedTools } from '../hooks/useOfferedTools';
 import './RosettaStoneTab.css';
 
 export function RosettaStoneTab() {
   const topicRef = useRef<HTMLTextAreaElement>(null);
+  const { tools, ready } = useOfferedTools(); // t/2789: what the topic offers decides which front page it gets
   // 'Debate' in the strip and the persona call-to-action both scroll to the debate box and focus it.
   const toDebateBox = () => {
     const el = topicRef.current;
@@ -21,6 +25,8 @@ export function RosettaStoneTab() {
     el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     el.focus({ preventScroll: true });
   };
+  if (!ready) return <HomeLoading />; // a topic's page does not know what it offers until the config answers: no AI Home flash
+  if (offersOnlyReading(tools)) return <ReadingTopicHome />;
   return (
     <div className="rosetta-tab">
       <HomeStatusStrip onDebate={toDebateBox} />

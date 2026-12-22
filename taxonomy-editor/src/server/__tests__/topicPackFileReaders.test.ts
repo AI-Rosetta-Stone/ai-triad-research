@@ -14,7 +14,7 @@ import { clearDuplicateOfMemoForTests } from '../storage/sourceDuplicateOf.js';
 import type { TopicReadScope } from '../storage/topicPackReaders.js';
 import {
   readConflictsWithVersionFor, readConflictClustersWithVersionFor, readAggregatedCruxesWithVersionFor, readLineageCategoriesFor,
-  readPolicyRegistryFor, readLineageEnrichmentsFor, isDataAvailableFor, PACK_FIXED_PATHS, loadSyntheticCorpusFor, loadDictionaryFor, readPackFileFor, resolveSourceDocumentFor, readSourceDocumentPdfFor, readSourceEvidenceIndexFor, readContainerMentionsFor, readOrganizationsFor, readOrganizationEdgesFor, readEntitiesFor,
+  readPolicyRegistryFor, readLineageEnrichmentsFor, isDataAvailableFor, PACK_FIXED_PATHS, loadSyntheticCorpusFor, loadDictionaryFor, loadColloquialTermsFor, readPackFileFor, resolveSourceDocumentFor, readSourceDocumentPdfFor, readSourceEvidenceIndexFor, readEmbeddingsFileFor, readContainerMentionsFor, readOrganizationsFor, readOrganizationEdgesFor, readEntitiesFor,
 } from '../storage/topicPackFileReaders.js';
 
 const M = BUILTIN_AI_MANIFEST as TopicManifest;
@@ -117,11 +117,11 @@ describe('topic pack file readers (t/2172 PR4b-1)', () => {
   });
 
   it('the fixed paths are ONE exported table (a line each), and every read of a fixed file goes to exactly the path in the table', async () => {
-    expect(Object.keys(PACK_FIXED_PATHS).sort()).toEqual(['aggregatedCruxes', 'conflictClusters', 'conflicts', 'dictionaryColloquial', 'dictionaryStandardized', 'entities', 'entityMentions', 'lineageCategories', 'lineageEnrichments', 'organizationEdges', 'organizations', 'sourceEvidenceIndex', 'sourceIndex', 'sourcesFolder', 'sourcesIndex', 'syntheticCorpus']);
+    expect(Object.keys(PACK_FIXED_PATHS).sort()).toEqual(['aggregatedCruxes', 'conflictClusters', 'conflicts', 'dictionaryColloquial', 'dictionaryStandardized', 'embeddings', 'entities', 'entityMentions', 'lineageCategories', 'lineageEnrichments', 'organizationEdges', 'organizations', 'sourceEvidenceIndex', 'sourceIndex', 'sourcesFolder', 'sourcesIndex', 'syntheticCorpus']);
     const be = backendOf(files(A, 'taxonomy/Origin', 'alpha'));
     const s: TopicReadScope = { backend: be, ctx: a };
     await readConflictsWithVersionFor(s); await readConflictClustersWithVersionFor(s); await readAggregatedCruxesWithVersionFor(s); await readLineageCategoriesFor(s); await readLineageEnrichmentsFor(s);
-    await readOrganizationsFor(s); await readOrganizationEdgesFor(s); await readEntitiesFor(s); await readSourceEvidenceIndexFor(s); await readContainerMentionsFor(s, 'c1'); await readPackFileFor(s, 'sourceIndex'); await readPackFileFor(s, 'sourcesIndex');
+    await readOrganizationsFor(s); await readOrganizationEdgesFor(s); await readEntitiesFor(s); await readSourceEvidenceIndexFor(s); await readEmbeddingsFileFor(s); await readContainerMentionsFor(s, 'c1'); await readPackFileFor(s, 'sourceIndex'); await readPackFileFor(s, 'sourcesIndex');
     const expected = Object.values(PACK_FIXED_PATHS).filter((f) => !f.path.includes('{prefix}') && !f.path.startsWith('dictionary/') && f.path !== 'sources').map((f) => (f.under === 'taxonomy' ? `${A}/taxonomy/Origin/${f.path}` : `${A}/${f.path}`)).sort();
     expect(be.reads.map((r) => r.p).sort()).toEqual(expected);
   });
@@ -238,6 +238,17 @@ describe('the synthetic corpus and the dictionary (t/2172 PR4b-2b)', () => {
     const enoent: TopicReadScope = { backend: { readFile: vi.fn(), listDirectory: vi.fn(async () => { throw Object.assign(new Error('x'), { code: 'ENOENT' }); }) }, ctx: a };
     expect(await loadDictionaryFor(enoent)).toEqual({ standardized: [], colloquial: [], lintViolations: [] });
   });
+  it('the colloquial terms alone: only the colloquial folder is listed or read, per topic; same errors as the dictionary', async () => {
+    const be = backendOf({ [`${A}/dictionary/standardized/t1.json`]: '{nope', [`${A}/dictionary/colloquial/c1.json`]: '{"term":"c"}', [`${B}/dictionary/colloquial/c2.json`]: '{"term":"beta"}' });
+    expect(await loadColloquialTermsFor({ backend: be, ctx: a })).toEqual([{ term: 'c' }]); // the broken standardized file is never touched
+    expect(be.listDirectory).toHaveBeenCalledTimes(1);
+    expect(be.listDirectory).toHaveBeenCalledWith(`${A}/dictionary/colloquial`);
+    expect(be.reads.every((r) => r.p.includes('/dictionary/colloquial/'))).toBe(true);
+    expect(await loadColloquialTermsFor({ backend: backendOf({}), ctx: a })).toEqual([]);
+    await expect(loadColloquialTermsFor({ backend: backendOf({ [`${A}/dictionary/colloquial/c1.json`]: '{nope' }), ctx: a })).rejects.toMatchObject({ code: 'pack_file_unreadable' });
+    const noList: TopicReadScope = { backend: { readFile: vi.fn(), listDirectory: vi.fn(async () => { throw Object.assign(new Error('EIO'), { code: 'EIO' }); }) }, ctx: a };
+    await expect(loadColloquialTermsFor(noList)).rejects.toMatchObject({ code: 'pack_file_unreadable' });
+  });
   it('a term file that cannot be parsed, or a folder that cannot be listed, is pack_file_unreadable', async () => {
     const badTerm = backendOf({ [`${A}/dictionary/standardized/t1.json`]: '{nope' });
     await expect(loadDictionaryFor({ backend: badTerm, ctx: a })).rejects.toMatchObject({ code: 'pack_file_unreadable' });
@@ -267,6 +278,22 @@ describe('the source-evidence index and the container mentions (t/2172 PR4b-3a)'
     const bad = (name: string): TopicReadScope => ({ backend: backendOf({ [`${A}/taxonomy/Origin/${name}`]: '{nope' }), ctx: a });
     await expect(readSourceEvidenceIndexFor(bad('source_evidence_index.json'))).rejects.toMatchObject({ code: 'pack_file_unreadable' });
     await expect(readContainerMentionsFor(bad('entity_mentions.json'), 'c1')).rejects.toMatchObject({ code: 'pack_file_unreadable' });
+  });
+});
+
+describe('readEmbeddingsFileFor (t/2735)', () => {
+  const env = (who: string) => JSON.stringify({ model: 'all-MiniLM-L6-v2', dimension: 3, nodes: { 'acc-goals-001': { vector: [0.1, 0.2, 0.3], who } } });
+  it('returns the envelope as stored, from each topic own taxonomy folder, pinned to the base branch', async () => {
+    const be = backendOf({ [`${A}/taxonomy/Origin/embeddings.json`]: env('alpha'), [`${B}/taxonomy/data/embeddings.json`]: env('beta') });
+    const got = await readEmbeddingsFileFor({ backend: be, ctx: a }) as { model: string; dimension: number; nodes: Record<string, { who: string }> };
+    expect(got).toMatchObject({ model: 'all-MiniLM-L6-v2', dimension: 3 });
+    expect(got.nodes['acc-goals-001']?.who).toBe('alpha');
+    expect(be.reads.every((r) => r.p === `${A}/taxonomy/Origin/embeddings.json` && r.opts?.ref === BASE_BRANCH_REF)).toBe(true);
+    expect(((await readEmbeddingsFileFor({ backend: be, ctx: b })) as { nodes: Record<string, { who: string }> }).nodes['acc-goals-001']?.who).toBe('beta');
+  });
+  it('absent is null; present but unparsable is pack_file_unreadable', async () => {
+    expect(await readEmbeddingsFileFor({ backend: backendOf({}), ctx: a })).toBeNull();
+    await expect(readEmbeddingsFileFor({ backend: backendOf({ [`${A}/taxonomy/Origin/embeddings.json`]: '{nope' }), ctx: a })).rejects.toMatchObject({ code: 'pack_file_unreadable' });
   });
 });
 

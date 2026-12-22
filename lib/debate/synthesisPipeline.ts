@@ -15,7 +15,7 @@
 import type { AIAdapter } from './aiAdapter.js';
 import type { DebateConfig } from './debateEngine.js';
 import type { DebateSession, TranscriptEntry, SpeakerId, MissingArgument } from './types.js';
-import type { LoadedTaxonomy } from './taxonomyLoader.js';
+import type { DebateTaxonomy } from './taxonomyLoader.js';
 import type { EntryDiagnostics } from './types.js';
 import type { SpeakerMapping, NeutralEvaluation } from './neutralEvaluator.js';
 import { POVER_INFO } from './types.js';
@@ -38,7 +38,7 @@ import { POV_PREFIXES } from './nodeIdUtils.js';
 export interface SynthesisContext {
   session: DebateSession;
   config: DebateConfig;
-  taxonomy: LoadedTaxonomy;
+  taxonomy: DebateTaxonomy;
   adapter: AIAdapter;
   generate: (prompt: string, label: string, timeoutMs?: number) => Promise<string>;
   generateWithEvaluator: (prompt: string, label: string) => Promise<string>;

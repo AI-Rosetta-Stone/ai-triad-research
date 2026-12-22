@@ -50,6 +50,7 @@ declare global {
       readProposalFile: (filePath: string) => Promise<ProposalFile | null>;
       selectFiles: () => Promise<string[]>;
       getTopicCamps: () => Promise<{ key: string; label: string }[]>;
+      getAppNames: () => Promise<{ appName: string; welcomeHeading: string }>;
       getDataRoot: () => Promise<string>;
       onStepOutput: (callback: (text: string) => void) => () => void;
       onStepError: (callback: (text: string) => void) => () => void;

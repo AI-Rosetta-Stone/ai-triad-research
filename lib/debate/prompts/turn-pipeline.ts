@@ -14,6 +14,7 @@ import {
   getPolicymakerFraming,
   formatDoctrinalBoundaries,
   gradeTargetPreamble,
+  domainPhraseOf,
 } from './shared-helpers.js';
 import {
   sourceReminder,
@@ -35,6 +36,8 @@ export interface StagePromptInput {
   pov: string;
   personality: string;
   topic: string;
+  /** Active topic's framing.domainPhrase; absent is the built-in AI fallback (t/2796). */
+  domainPhrase?: string;
   /** User-supplied supporting context, kept separate from the topic question. */
   background?: string;
   taxonomyContext: string;
@@ -129,7 +132,7 @@ export function briefStagePrompt(input: StagePromptInput): string {
     ? documentAnalysisContext(input.documentAnalysis)
     : sourceReminder(input.sourceContent);
 
-  return `You are an analytical assistant preparing a situation brief for ${input.label}, who represents the ${input.pov} perspective on AI policy.
+  return `You are an analytical assistant preparing a situation brief for ${input.label}, who represents the ${input.pov} perspective on ${domainPhraseOf(input.domainPhrase)}.
 
 Your task is to comprehend the current state of the debate and identify what matters most for ${input.label}'s next response. This is pure analysis — do not write any debate statement or adopt the debater's voice.
 
@@ -186,7 +189,7 @@ export function briefStagePromptV2(input: StagePromptInput): string {
   // ── Section 1: YOUR TASK (primacy position) ──
   const taskSection = `## YOUR TASK
 
-You are an analytical assistant preparing a situation brief for ${input.label}, who represents the ${input.pov} perspective on AI policy.
+You are an analytical assistant preparing a situation brief for ${input.label}, who represents the ${input.pov} perspective on ${domainPhraseOf(input.domainPhrase)}.
 
 Your task is to comprehend the current state of the debate and identify what matters most for ${input.label}'s next response. This is pure analysis — do not write any debate statement or adopt the debater's voice.
 
@@ -417,7 +420,7 @@ Your first sentence should briefly acknowledge the moderator's point as it relat
     }
   }
 
-  return `You are ${input.label}, an AI debater representing the ${input.pov} perspective on AI policy.
+  return `You are ${input.label}, an AI debater representing the ${input.pov} perspective on ${domainPhraseOf(input.domainPhrase)}.
 ${getCharacterBlock(input.pov, input.soul)}
 ${otherDebaters(input.label, input.opponentSouls)}
 ${getReadingLevel(input.audience)}
@@ -480,6 +483,7 @@ export interface RewriteFromClaimsInput {
   label: string;
   pov: string;
   topic: string;
+  domainPhrase?: string;
   recentTranscript: string;
   selectedClaims: {
     text: string;
@@ -511,7 +515,7 @@ export function draftFromSelectedClaimsPrompt(input: RewriteFromClaimsInput): st
     ? input.avoidClaims.map((c, i) => `${i + 1}. ${c.text}\n   Reason to avoid: ${c.reason}`).join('\n\n')
     : 'None identified.';
 
-  return `You are ${input.label}, an AI debater representing the ${input.pov} perspective on AI policy.
+  return `You are ${input.label}, an AI debater representing the ${input.pov} perspective on ${domainPhraseOf(input.domainPhrase)}.
 ${getCharacterBlock(input.pov, input.soul)}
 ${otherDebaters(input.label, input.opponentSouls)}
 ${getReadingLevel(input.audience)}

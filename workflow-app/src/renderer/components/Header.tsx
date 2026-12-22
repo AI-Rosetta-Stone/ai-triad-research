@@ -2,7 +2,7 @@ import { usePipelineStore } from '../store';
 import { useRunPipeline } from './useRunPipeline';
 
 export function Header() {
-  const { pipelineRunning, resetAll, dataRoot } = usePipelineStore();
+  const { pipelineRunning, resetAll, dataRoot, appName } = usePipelineStore();
   const { runAll, cancel } = useRunPipeline();
 
   return (
@@ -12,7 +12,7 @@ export function Header() {
           <path d="M10 2L18 6V14L10 18L2 14V6L10 2Z" stroke="#58a6ff" strokeWidth="1.5" fill="none" />
           <circle cx="10" cy="10" r="3" fill="#58a6ff" />
         </svg>
-        AI Triad Workflow
+        {appName}
         {dataRoot && (
           <span style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 400 }}>
             {dataRoot.split(/[\\/]/).slice(-1)[0]}

@@ -5,7 +5,8 @@ import { useMemo, useState, useCallback, useEffect, useRef } from 'react';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { allNodesById, isSuperseded, povOfNode } from '../../hooks/useTaxonomyStore/superseded';
 import type { Edge, EdgeType, EdgeStatus, TabId } from '../../types/taxonomy';
-import { POV_META, povKeyFromNodeId, type PovMetaKey } from '@lib/electron-shared/povMeta';
+import type { PovMetaSet } from '@lib/electron-shared/povMeta';
+import { usePovMeta } from './usePovMeta';
 import { TheoryLink } from '../shared/TheoryLink';
 import { useEdgeWording } from '../shared/edgeWording';
 import './RelatedEdgesPanel.css';
@@ -14,9 +15,9 @@ interface RelatedEdgesPanelProps {
   width?: number;
 }
 
-function nodeColor(id: string): string {
-  const key = povKeyFromNodeId(id);
-  return key ? `var(${POV_META[key].cssVar})` : 'var(--text-muted)';
+function nodeColor(id: string, meta: PovMetaSet): string {
+  const key = meta.keyFromNodeId(id);
+  return key ? `var(${meta.meta[key].cssVar})` : 'var(--text-muted)';
 }
 
 const STATUS_LABEL: Record<EdgeStatus, string> = {
@@ -53,6 +54,7 @@ function EdgeRow({
   const isSource = edge.source === nodeId;
   const otherNodeId = isSource ? edge.target : edge.source;
   const direction = edge.bidirectional ? '\u2194' : isSource ? '\u2192' : '\u2190';
+  const povMeta = usePovMeta();
   const state = useTaxonomyStore.getState();
   const otherLabel = state.getLabelForId(otherNodeId);
   const otherSuperseded = isSuperseded(state, otherNodeId);
@@ -74,7 +76,7 @@ function EdgeRow({
         <span className="related-edge-direction">{direction}</span>
         <span
           className="related-edge-label-primary"
-          style={{ color: nodeColor(otherNodeId) }}
+          style={{ color: nodeColor(otherNodeId, povMeta) }}
         >
           {otherLabel}
         </span>
@@ -153,9 +155,9 @@ function EdgeGroup({
   );
 }
 
-function otherNodePovKey(edge: Edge, nodeId: string): PovMetaKey | undefined {
+function otherNodePovKey(edge: Edge, nodeId: string, meta: PovMetaSet): string | undefined {
   const otherId = edge.source === nodeId ? edge.target : edge.source;
-  return povKeyFromNodeId(otherId);
+  return meta.keyFromNodeId(otherId);
 }
 
 // Build edge-type groups for a node, applying status/confidence/POV filters,
@@ -165,14 +167,15 @@ function buildEdgeGroups(
   nodeId: string,
   statusFilter: EdgeStatus | '',
   confidenceThreshold: number,
-  hiddenPovs: Set<PovMetaKey>,
+  hiddenPovs: Set<string>,
+  meta: PovMetaSet,
 ): Map<EdgeType, Edge[]> {
   const groups = new Map<EdgeType, Edge[]>();
   for (const edge of edges) {
     if (edge.source !== nodeId && edge.target !== nodeId) continue;
     if (statusFilter && edge.status !== statusFilter) continue;
     if (edge.confidence < confidenceThreshold) continue;
-    const key = otherNodePovKey(edge, nodeId);
+    const key = otherNodePovKey(edge, nodeId, meta);
     if (key && hiddenPovs.has(key)) continue;
 
     const existing = groups.get(edge.type);
@@ -223,29 +226,30 @@ export function RelatedEdgesPanel({ width }: RelatedEdgesPanelProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [statusFilter, setStatusFilter] = useState<EdgeStatus | ''>('');
   const [confidenceThreshold, setConfidenceThreshold] = useState(0.75);
-  const [hiddenPovs, setHiddenPovs] = useState<Set<PovMetaKey>>(new Set());
+  const povMeta = usePovMeta();
+  const [hiddenPovs, setHiddenPovs] = useState<Set<string>>(new Set());
   const panelRef = useRef<HTMLDivElement>(null);
 
   const nodeId = relatedNodeId;
 
   // Per-POV counts after status/confidence filter (before POV filter)
   const povCounts = useMemo(() => {
-    const counts: Record<PovMetaKey, number> = { accelerationist: 0, safetyist: 0, skeptic: 0, situations: 0 };
+    const counts: Record<string, number> = Object.fromEntries(Object.keys(povMeta.meta).map(k => [k, 0])); // the topic's camps and situations
     if (!edgesFile || !nodeId) return counts;
     for (const edge of edgesFile.edges) {
       if (edge.source !== nodeId && edge.target !== nodeId) continue;
       if (statusFilter && edge.status !== statusFilter) continue;
       if (edge.confidence < confidenceThreshold) continue;
-      const key = otherNodePovKey(edge, nodeId);
+      const key = otherNodePovKey(edge, nodeId, povMeta);
       if (key) counts[key]++;
     }
     return counts;
-  }, [edgesFile, nodeId, statusFilter, confidenceThreshold]);
+  }, [edgesFile, nodeId, statusFilter, confidenceThreshold, povMeta]);
 
   // Reset hidden POVs when node changes
   useEffect(() => { setHiddenPovs(new Set()); }, [nodeId]);
 
-  const togglePov = useCallback((prefix: PovMetaKey) => {
+  const togglePov = useCallback((prefix: string) => {
     setHiddenPovs(prev => {
       const next = new Set(prev);
       if (next.has(prefix)) next.delete(prefix); else next.add(prefix);
@@ -256,9 +260,9 @@ export function RelatedEdgesPanel({ width }: RelatedEdgesPanelProps) {
   // Find all edges where this node is source or target, grouped by edge type
   const groupedEdges = useMemo(() => {
     if (!edgesFile || !nodeId) return new Map<EdgeType, Edge[]>();
-    const groups = buildEdgeGroups(edgesFile.edges, nodeId, statusFilter, confidenceThreshold, hiddenPovs);
+    const groups = buildEdgeGroups(edgesFile.edges, nodeId, statusFilter, confidenceThreshold, hiddenPovs, povMeta);
     return sortEdgeGroupsByPriority(groups);
-  }, [edgesFile, nodeId, statusFilter, confidenceThreshold, hiddenPovs]);
+  }, [edgesFile, nodeId, statusFilter, confidenceThreshold, hiddenPovs, povMeta]);
 
   // Get edge type definitions for labels
   const edgeTypeDefs = useMemo(() => {
@@ -324,7 +328,7 @@ export function RelatedEdgesPanel({ width }: RelatedEdgesPanelProps) {
   return (
     <div className="related-edges-panel" style={width ? { width, minWidth: width } : undefined} ref={panelRef} tabIndex={0} onKeyDown={handleKeyDown} onMouseDown={() => panelRef.current?.focus()}>
       <div className="related-edges-node-banner">
-        <span className="related-edges-node-id" style={{ color: nodeColor(nodeId) }}>{nodeId}</span>
+        <span className="related-edges-node-id" style={{ color: nodeColor(nodeId, povMeta) }}>{nodeId}</span>
         <span className="related-edges-node-label">{nodeLabel}</span>
       </div>
       <div className="related-edges-header">
@@ -347,15 +351,15 @@ export function RelatedEdgesPanel({ width }: RelatedEdgesPanelProps) {
 
       {/* POV filter buttons */}
       <div className="related-edges-pov-filters">
-        {(Object.keys(POV_META) as PovMetaKey[]).filter(k => povCounts[k] > 0).map(k => (
+        {Object.keys(povMeta.meta).filter(k => povCounts[k] > 0).map(k => (
           <button
             key={k}
             className={`related-edges-pov-btn${hiddenPovs.has(k) ? ' related-edges-pov-btn-hidden' : ''}`}
-            style={{ '--pov-color': `var(${POV_META[k].cssVar})` } as React.CSSProperties}
+            style={{ '--pov-color': `var(${povMeta.meta[k].cssVar})` } as React.CSSProperties}
             onClick={() => togglePov(k)}
-            title={`${hiddenPovs.has(k) ? 'Show' : 'Hide'} ${POV_META[k].label}`}
+            title={`${hiddenPovs.has(k) ? 'Show' : 'Hide'} ${povMeta.meta[k].label}`}
           >
-            {POV_META[k].label}
+            {povMeta.meta[k].label}
             <span className="related-edges-pov-btn-count">{povCounts[k]}</span>
           </button>
         ))}

@@ -6,7 +6,7 @@ import type { CaseMap } from '../harness.js';
 import { briefStageEnvelope, planStageEnvelope, draftStageEnvelope, citeStageEnvelope } from '../../envelopes.js';
 import { setPromptCompact } from '../../prompts/state.js';
 import type { DocumentAnalysis } from '../../types.js';
-import { CAMPS, SOURCE_CONTENT, BACKGROUND, stageInput, opponentSoulsOf } from '../scenario.js';
+import { CAMPS, SOURCE_CONTENT, BACKGROUND, PACK_DOMAIN, stageInput, opponentSoulsOf } from '../scenario.js';
 
 const BRIEF = '{"situation_assessment":"Sentinel pressed licensing; Prometheus has not yet answered the proxy objection.","key_tensions":["compute proxy vs capability"]}';
 const PLAN = '{"planned_moves":[{"move":"ATTACK","target":"acc-beliefs-001","detail":"Challenge the open-release claim."}],"target_nodes":["acc-beliefs-001"]}';
@@ -44,6 +44,9 @@ for (const camp of CAMPS) {
   cases['envelopes.draftStageEnvelope@safetyist-concluding'] = () => draftStageEnvelope(stageInput(camp, { opponentSouls: opponentSoulsOf(camp), phase: 'concluding' }), BRIEF, PLAN);
   cases['envelopes.draftStageEnvelope@safetyist-compact'] = () => { setPromptCompact(true); return draftStageEnvelope(stageInput(camp, { opponentSouls: opponentSoulsOf(camp) }), BRIEF, PLAN); };
   cases['envelopes.citeStageEnvelope@safetyist-rich'] = () => citeStageEnvelope(rich(), PLAN, DRAFT);
+  const pack = () => stageInput(camp, { opponentSouls: opponentSoulsOf(camp), domainPhrase: PACK_DOMAIN });
+  cases['envelopes.briefStageEnvelope@pack-domain'] = () => briefStageEnvelope(pack());
+  cases['envelopes.draftStageEnvelope@pack-domain'] = () => draftStageEnvelope(pack(), BRIEF, PLAN);
 }
 
 export const excluded: Record<string, string> = {};

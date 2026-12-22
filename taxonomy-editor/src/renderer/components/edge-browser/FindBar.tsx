@@ -9,6 +9,7 @@ import { buildSearchRegex } from '../../utils/searchRegex';
 import { PovShortLegend } from '../shared/PovShortLegend';
 import { useShallow } from 'zustand/react/shallow';
 import { campFiles } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
+import { povScopesOf } from './povScopes';
 import { useTopic } from '../../topic/TopicProvider';
 import type { TopicContext } from '@lib/topic/browser';
 
@@ -157,14 +158,6 @@ function collectConflictResults(
   }
   return all;
 }
-
-const POV_SCOPES: { id: TabId; label: string; title: string }[] = [
-  { id: 'accelerationist', label: 'Acc', title: 'Accelerationist' },
-  { id: 'safetyist', label: 'Saf', title: 'Safetyist' },
-  { id: 'skeptic', label: 'Skp', title: 'Skeptic' },
-  { id: 'situations', label: 'Situations', title: 'Situations' },
-  { id: 'conflicts', label: 'Conflicts', title: 'Conflicts' },
-];
 
 const ASPECT_SCOPES: { id: Category; label: string }[] = [
   { id: 'Desires', label: 'Desires' },
@@ -354,7 +347,7 @@ export function FindBar() {
         <PovShortLegend />
         <div className="find-scope-group">
           <span className="find-scope-label">Perspective</span>
-          {POV_SCOPES.map(s => (
+          {povScopesOf(topic).map(s => (
             <button
               key={s.id}
               className={`find-scope-chip ${povScopes.has(s.id) ? 'active' : ''}`}

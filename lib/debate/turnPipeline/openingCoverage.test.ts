@@ -21,6 +21,11 @@ const REPO_ROOT = path.resolve(__dirname, '../../..');
 // Update a field here when an intentional asymmetry is added to the interface.
 // Remove a bug-exemption entry when the corresponding ticket is fixed.
 const FIELD_EXEMPTIONS: Record<string, { engineRequired: boolean; rendererRequired: boolean; note: string }> = {
+  domainPhrase: {
+    engineRequired: true,
+    rendererRequired: false,
+    note: 'ordered renderer wiring: t/2797 passes documentTopic().domainPhrase after the t/2796 library API lands; remove this exemption then',
+  },
   repairHints: {
     engineRequired: false,
     rendererRequired: false,
