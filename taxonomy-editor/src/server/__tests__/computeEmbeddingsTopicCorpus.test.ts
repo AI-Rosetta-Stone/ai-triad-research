@@ -59,6 +59,10 @@ describe('computeEmbeddings with a topic corpus (t/2735)', () => {
     expect(out.vectors).toEqual([vec(0.5), vec(0.5)]);
     expect(h.readData).not.toHaveBeenCalled();
   });
+  it('t/2782: an inherited name (constructor, __proto__, toString) is a MISS in the default corpus, never a hit', async () => {
+    const out = await computeEmbeddings(['a', 'b', 'c', 'd'], ['constructor', '__proto__', 'toString', 'acc-001']);
+    expect([out.cacheHits, out.cacheMisses]).toEqual([1, 3]); // only acc-001 is a real node
+  });
   it('a topic call leaves the default corpus answers as they were', async () => {
     await computeEmbeddings(['t'], ['both-001'], undefined, { corpus: corpusOf({ 'both-001': 0.2 }) });
     const out = await computeEmbeddings(['t'], ['both-001']);
