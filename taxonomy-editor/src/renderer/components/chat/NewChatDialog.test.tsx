@@ -91,6 +91,9 @@ vi.mock('../../hooks/useTierInfo', () => ({
   isFreeTier: () => mockIsFree,
 }));
 
+// t/2763: NewChatDialog reads the active topic (useTopic) for its default camp; the AI topic's first camp is Accelerationist.
+vi.mock('../../topic/TopicProvider', () => ({ useTopic: () => ({ camps: [{ key: 'accelerationist', label: 'Accelerationist' }] }) }));
+
 import { NewChatDialog } from './NewChatDialog';
 
 async function renderAndWaitForGating() {
