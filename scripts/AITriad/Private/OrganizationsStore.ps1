@@ -198,9 +198,15 @@ function ConvertTo-OrganizationObject {
     if ($Raw.PSObject.Properties['pov_alignment_derived'] -and $null -ne $Raw.pov_alignment_derived) {
         $rawDer = $Raw.pov_alignment_derived
         $der = [OrganizationPovAlignmentDerived]::new()
-        foreach ($camp in 'acc','saf','skp') {
-            if ($rawDer.PSObject.Properties[$camp] -and $null -ne $rawDer.$camp) {
-                $rc = $rawDer.$camp
+        # Either stored form, by camp key (t/2773): the AI pack's acc/saf/skp today, the camp map for any other pack.
+        $manifest = (Get-AITriadTopicContext).Manifest
+        $keyByPrefix = Get-AITOrgCampKeyByPrefix -Manifest $manifest
+        $storedCamps = Read-AITOrgDerivedCamp -Manifest $manifest -Raw $rawDer -DataRoot (Get-DataRoot)
+        $der.Camps = [ordered]@{}
+        foreach ($prefix in $keyByPrefix.Keys) {
+            $campKey = $keyByPrefix[$prefix]
+            if ($storedCamps.Contains($campKey) -and $null -ne $storedCamps[$campKey]) {
+                $rc = $storedCamps[$campKey]
                 $perCamp = [OrganizationPovAlignmentDerivedPerCamp]::new()
                 $perCamp.Advocates = if ($rc.PSObject.Properties['advocates']) { [int]$rc.advocates } else { 0 }
                 $perCamp.Opposes   = if ($rc.PSObject.Properties['opposes'])   { [int]$rc.opposes }   else { 0 }
@@ -210,10 +216,10 @@ function ConvertTo-OrganizationObject {
                 if ($rc.PSObject.Properties['net_ratio'] -and $null -ne $rc.net_ratio) {
                     $perCamp.NetRatio = [double]$rc.net_ratio
                 }
-                $der.$($camp.Substring(0,1).ToUpper() + $camp.Substring(1)) = $perCamp
+                $der.Camps[$campKey] = $perCamp
+                if ($prefix -cin 'acc', 'saf', 'skp') { $der.$($prefix.Substring(0,1).ToUpper() + $prefix.Substring(1)) = $perCamp }
             }
-        }
-        if ($rawDer.PSObject.Properties['provenance'] -and $null -ne $rawDer.provenance) {
+        }        if ($rawDer.PSObject.Properties['provenance'] -and $null -ne $rawDer.provenance) {
             $rp = $rawDer.provenance
             $prov = [OrganizationPovAlignmentDerivedProvenance]::new()
             $prov.ComputedAt           = if ($rp.PSObject.Properties['computed_at'])            { [string]$rp.computed_at }            else { '' }
