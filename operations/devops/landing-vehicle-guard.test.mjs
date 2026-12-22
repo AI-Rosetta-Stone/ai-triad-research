@@ -58,6 +58,7 @@ test('suggestTrainArea: community, server, renderer, main, debate, lib, powershe
   assert.equal(area('ai-models.json'), 'config');
   assert.equal(area('taxonomy-editor/src/server/a.ts', 'taxonomy-editor/src/server/b.ts', 'lib/entities/a.ts'), 'server');
   assert.equal(area('taxonomy-editor/src\\server\\a.ts'), 'server');
+  assert.deepEqual(suggestTrainArea(["summary-viewer/src/renderer/App.tsx"]), { area: "renderer", prefix: "summary-viewer/" });
   assert.equal(suggestTrainArea(['docs/x.md']), null);
   assert.equal(suggestTrainArea([]), null);
   for (const [, a] of PATH_AREAS) assert.ok(TRAIN_AREAS.includes(a), `${a} is a real train area`);

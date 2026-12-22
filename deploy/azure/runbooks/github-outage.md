@@ -2,7 +2,7 @@
 
 **Trigger:** `alert-fallback-active` fires (a `storage.fallback` log line in the last 15 minutes), or users report that topic data is missing while GitHub is down.
 
-**There is no fallback copy and no banner.** The image's `fallback-data/` snapshot is copied in by the Dockerfile and nothing reads it, and no "offline mode" banner exists (t/2547#2, TL ruling p/471#270). There is none and none is planned (PI decision D-208, t/2548#7). `alert-fallback-active` does not mean "a fallback is serving".
+**There is no fallback copy and no banner.** The image's `fallback-data/` snapshot was removed (t/2179), so there is nothing to read, and no "offline mode" banner exists (t/2547#2, TL ruling p/471#270). There is none and none is planned (PI decision D-208, t/2548#7). `alert-fallback-active` does not mean "a fallback is serving".
 
 ## What users get today
 - **Warm replica** (its cache already holds the data): serves what the cache holds. A cache miss returns nothing, or an error for a strict read. Writes are refused. Nothing tells the user.

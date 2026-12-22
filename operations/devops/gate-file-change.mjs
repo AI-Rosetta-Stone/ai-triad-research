@@ -222,6 +222,7 @@ export const VERDICT_SCRIPTS = [
   // PowerShell complexity steps, so the import walk does not see them; listed by hand.
   'lib/eslint-rules/complexity-baseline.json', // taxonomy-editor complexity-budget baseline
   'lib/eslint-rules/lib-complexity-baseline.json', // lib complexity-budget baseline
+  'lib/eslint-rules/camp-literal-baseline.json', // t/2815#8 (Lead decision, TL ruling t/2815#5 names it a gate file): the camp-literal per-file baseline read by the camp-literal report and its generator; a change moves what the camp-literal check counts as allowed, so it needs the same second reader as the other lint baselines
   'lib/eslint-rules/bare-throw-baseline.json', // no-bare-throw baseline (lib and taxonomy-editor)
   'workflow-app/complexity-baseline.json', // workflow-app complexity-budget baseline
   'taxonomy-editor/eslint-rules/scroll-ancestors-baseline.json', // no-scroll-ancestors baseline
@@ -265,7 +266,6 @@ export const CODE_UNDER_TEST = [
   'docs/agent-pr-approval.md', // doc linked from tier-check's PR comment text
   'docs/lessons/INDEX.md', // generated doc; the subject of the lessons-index freshness step
   'research/comp-linguist/docs/metric-provenance-register.md', // doc read by CalibrationEpochCheck (warn-only)
-  'taxonomy-snapshot/snapshot-meta.json', // overwritten by a stub in ci.yml before the container build
   'lib/debate/soul-docs/pov-tags.json', // product registry; the subject of the pov-tags scan step
   'Dockerfile', // dev image; Trivy scan subject
   'taxonomy-editor/Dockerfile', // prod image; container build and Trivy scan subject
