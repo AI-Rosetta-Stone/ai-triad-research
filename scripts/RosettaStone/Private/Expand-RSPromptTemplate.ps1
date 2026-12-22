@@ -106,6 +106,16 @@ function Expand-RSPromptTemplate {
     $Wording = if ($Context.Contains('wording')) { $Context['wording'] } else { $null }
     $Esc = [string][char]0xE000
 
+    # U+E000 is the internal marker for a literal double brace; an input that already holds it would be rewritten to '{{' (t/2826, both renderers refuse it)
+    if ($Text.Contains($Esc)) {
+        Stop-RSPromptTemplate -Code 'template_reserved_character' -Problem 'The template contains U+E000, which the renderer reserves as its internal marker for a literal double brace.' -PromptName $PromptName
+    }
+    foreach ($K in $Replacements.Keys) {
+        if (([string]$Replacements[$K]).Contains($Esc)) {
+            Stop-RSPromptTemplate -Code 'template_reserved_character' -Problem "The caller value for '$K' contains U+E000, which the renderer reserves as its internal marker for a literal double brace." -PromptName $PromptName
+        }
+    }
+
     # (a) escapes
     $Out = $Text.Replace('\{{', $Esc)
     # (b) caller replacements, literal
