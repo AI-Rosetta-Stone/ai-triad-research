@@ -2,6 +2,8 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import type { DebateEngineInternals } from '../internals.js';
+import { citeTaxonomyOf } from '../../turnPipeline/citeShortlist.js';
+import { anClaimLookupFor } from '../../turnPipeline/targetedClaims.js';
 import { opponentNodeFields } from '../../turnPipeline/stage-evidence.js';
 import path from 'path';
 import { type ExtendedAIAdapter } from '../../aiAdapter.js';
@@ -696,13 +698,8 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
     domainPhrase: engine.config.domainPhrase,
     background: engine.session.topic.background || undefined,
     taxonomyContext: taxonomyContext + turnVocabContext + interventionInjection + insularityInjection,
-    anClaimLookup: (anId: string) => {
-      const n = engine.session.argument_network?.nodes.find(x => x.id === anId);
-      return n ? { speaker: POVER_INFO[n.speaker as Exclude<SpeakerId, 'user'>]?.label ?? n.speaker, text: n.text } : undefined;
-    },
-    citeTaxonomy: citeCapture.render && citeCapture.candidates
-      ? { render: citeCapture.render, candidates: citeCapture.candidates, staticPrefix: turnVocabContext, variableSuffix: interventionInjection + insularityInjection, original: taxonomyContext + turnVocabContext + interventionInjection + insularityInjection }
-      : undefined,
+    anClaimLookup: anClaimLookupFor(engine.session.argument_network, POVER_INFO),
+    citeTaxonomy: citeTaxonomyOf(citeCapture, taxonomyContext, turnVocabContext, interventionInjection + insularityInjection),
     commitmentContext,
     establishedPoints,
     edgeContext: debaterEdgeContext,

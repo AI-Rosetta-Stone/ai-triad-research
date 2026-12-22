@@ -11,6 +11,17 @@ export type AnClaimLookup = (anId: string) => { speaker: string; text: string } 
 
 const AN_ID = /^AN-\d+$/;
 
+/** The lookup the PLAN and DRAFT prompts use for the claims they target: the network node's speaker label and text. */
+export function anClaimLookupFor(
+  network: { nodes: { id: string; speaker: string; text: string }[] } | undefined,
+  poverInfo: Record<string, { label: string } | undefined>,
+): AnClaimLookup {
+  return anId => {
+    const n = network?.nodes.find(x => x.id === anId);
+    return n ? { speaker: poverInfo[n.speaker]?.label ?? n.speaker, text: n.text } : undefined;
+  };
+}
+
 function warn(message: string, data: Record<string, unknown>): void {
   getGlobalRecorder()?.record({ type: 'system.error', component: 'targeted-claims', level: 'warn', message, data });
 }

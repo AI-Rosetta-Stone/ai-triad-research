@@ -24,6 +24,15 @@ export interface CiteTaxonomyCapture {
   original: string;
 }
 
+/** The capture the turn's taxonomy renderer filled in, as the stage input's `citeTaxonomy`; undefined when it captured nothing. */
+export function citeTaxonomyOf(
+  capture: { render?: CiteTaxonomyCapture['render']; candidates?: CiteTaxonomyCapture['candidates'] },
+  taxonomyBlock: string, staticPrefix: string, variableSuffix: string,
+): CiteTaxonomyCapture | undefined {
+  if (!capture.render || !capture.candidates) return undefined;
+  return { render: capture.render, candidates: capture.candidates, staticPrefix, variableSuffix, original: taxonomyBlock + staticPrefix + variableSuffix };
+}
+
 function warn(message: string, data: Record<string, unknown>): void {
   getGlobalRecorder()?.record({ type: 'system.error', component: 'cite-shortlist', level: 'warn', message, data });
 }
