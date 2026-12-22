@@ -433,12 +433,13 @@ function directiveRequirement(hint: string): string {
     return 'Your first paragraph must state your commitment: what you concede, what you still hold, and what would change your mind. Put it in the "commitment" object with "concessions", "conditions_for_change" and "sharpest_disagreements".\n' +
       'This is not optional. A response that skips it will be rejected again.';
   }
-  if (move && move !== 'PIN') {
-    return `Your first paragraph must respond directly to the moderator's ${move} directive, as that directive words it.\n` +
-      'This is not optional. A response that skips it will be rejected again.';
+  if (move === 'PIN') {
+    return 'Your FIRST SENTENCE must begin with "I agree that...", "I disagree that...", or "I conditionally agree:..."\n' +
+      'This is not optional. Responses that do not start this way will be rejected again.';
   }
-  return 'Your FIRST SENTENCE must begin with "I agree that...", "I disagree that...", or "I conditionally agree:..."\n' +
-    'This is not optional. Responses that do not start this way will be rejected again.';
+  const named = move ? `the moderator's ${move} directive` : "the moderator's directive";
+  return `Your first paragraph must respond directly to ${named}, as that directive words it.\n` +
+    'This is not optional. A response that skips it will be rejected again.';
 }
 
 /**

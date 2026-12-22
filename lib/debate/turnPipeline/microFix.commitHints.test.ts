@@ -33,6 +33,11 @@ describe('buildRepairBlock: directive text follows the named move (t/2842 I1, I2
     expect(block).toContain('CHECK directive');
     expect(block).not.toContain('I agree that');
   });
+  it('a directive hint naming no move gets a neutral instruction, not the PIN opener', () => {
+    const block = buildRepairBlock(["Your first paragraph does not address the moderator's directive."], 'x');
+    expect(block).toContain('DIRECTIVE RESPONSE');
+    expect(block).not.toContain('I agree that');
+  });
   it('PIN hint keeps the PIN opener', () => {
     expect(buildRepairBlock([hint('PIN')], 'x')).toContain('I agree that');
   });
