@@ -14,6 +14,7 @@ import { DebateEngine } from './debateEngine.js';
 import type { ExtendedAIAdapter, GenerateOptions } from './aiAdapter.js';
 import { createMinimalTaxonomy, createDefaultConfig } from './debateEngine.testHelpers.js';
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the engine's topic
 describe('Opening brief maxTokens cap (t/3543)', () => {
   it('brief gets maxTokens = 32_000 for an opus model', async () => {
     const capturedMaxTokens: Array<number | undefined> = [];
@@ -30,7 +31,7 @@ describe('Opening brief maxTokens cap (t/3543)', () => {
     const engine = new DebateEngine(
       createDefaultConfig({ rounds: 1, model: 'claude-opus-5' }),
       adapter,
-      createMinimalTaxonomy(),
+      createMinimalTaxonomy(), BUILTIN_AI_CONTEXT,
     );
 
     try { await engine.run(); } catch { /* engine may throw on mock responses — we only need the call log */ }

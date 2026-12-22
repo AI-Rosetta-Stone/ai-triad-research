@@ -12,6 +12,7 @@ import type { ModelRegistry } from '../ai-client/registry.js';
 import type { InquiryRequest } from '../inquiry/index.js';
 import { ActionableError } from './errors.js';
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the engine's topic
 // ── Fixture helpers ──────────────────────────────────────────────────────────
 
 function makeRegistry(overrides: Partial<ModelRegistry> = {}): ModelRegistry {
@@ -98,7 +99,7 @@ describe('deriveDebateConfig — displayed budget equals the enforced ceiling, e
     // Build the real engine the inquiry pipeline would run against (lib/debate/headlessRunner.ts),
     // and read the maxTotalRounds phaseTransitions.ts actually reads at runtime
     // (engine._adaptiveConfig, not engine.config — see debateEngine.ts's useAdaptiveStaging init).
-    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy());
+    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     (engine as unknown as { initSession: () => void }).initSession();
     const enforcedMaxTotalRounds = config.useAdaptiveStaging
       ? (engine as unknown as { _adaptiveConfig: { maxTotalRounds: number } })._adaptiveConfig.maxTotalRounds
@@ -145,7 +146,7 @@ describe('deriveDebateConfig — debater-only temperature (t/4771)', () => {
   it('a requested temperature reaches the debater generation path (engine.config.temperature), ' +
     'and the evaluator keeps its own separate fixed constant', () => {
     const { config } = deriveDebateConfig(makeRequest({ temperature: 1.8 }), makeRegistry());
-    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy());
+    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     // debateEngine.ts's debater-facing generate() reads exactly this field (`this.config.temperature
     // ?? DEFAULT_TEMPERATURE`) — asserting on the real constructed engine's config, not a copy.
     expect((engine as unknown as { config: { temperature?: number } }).config.temperature).toBe(1.8);

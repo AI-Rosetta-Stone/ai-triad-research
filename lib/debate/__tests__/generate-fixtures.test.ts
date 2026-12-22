@@ -27,6 +27,7 @@ import type { FixtureName } from './fixtures/index.js';
 import { FlightRecorder, setGlobalRecorder, clearGlobalRecorder } from '../../flight-recorder/index.js';
 import { getGlobalRecorder } from '../../flight-recorder/index.js';
 
+import { BUILTIN_AI_CONTEXT } from '../../topic/browser.js';   // t/2778: the engine's topic
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const SLOW = !!process.env.RUN_SLOW;
@@ -165,7 +166,7 @@ describe.runIf(SLOW)('Real-debate fixture generator', { timeout: 600_000 }, () =
       throttleMs: 500,
     };
 
-    const engine = new DebateEngine(config, adapter, taxonomy);
+    const engine = new DebateEngine(config, adapter, taxonomy, BUILTIN_AI_CONTEXT);
     const session = await engine.run();
 
     expect(session.id).toBeDefined();
@@ -198,7 +199,7 @@ describe.runIf(SLOW)('Real-debate fixture generator', { timeout: 600_000 }, () =
       throttleMs: 500,
     };
 
-    const result = await DebateEngine.resume(preSynth, config, adapter, taxonomy);
+    const result = await DebateEngine.resume(preSynth, config, adapter, taxonomy, BUILTIN_AI_CONTEXT);
 
     expect(result.id).toBeDefined();
     captured.set('post-synthesis-p1', result);
@@ -226,7 +227,7 @@ describe.runIf(SLOW)('Real-debate fixture generator', { timeout: 600_000 }, () =
       throttleMs: 500,
     };
 
-    const result = await DebateEngine.resume(preSynth, config, adapter, taxonomy);
+    const result = await DebateEngine.resume(preSynth, config, adapter, taxonomy, BUILTIN_AI_CONTEXT);
 
     expect(result.id).toBeDefined();
     captured.set('post-synthesis-p2', result);
@@ -254,7 +255,7 @@ describe.runIf(SLOW)('Real-debate fixture generator', { timeout: 600_000 }, () =
       throttleMs: 500,
     };
 
-    const result = await DebateEngine.resume(preSynth, config, adapter, taxonomy);
+    const result = await DebateEngine.resume(preSynth, config, adapter, taxonomy, BUILTIN_AI_CONTEXT);
 
     expect(result.id).toBeDefined();
     captured.set('post-synthesis-p3', result);
@@ -275,7 +276,7 @@ describe.runIf(SLOW)('Real-debate fixture generator', { timeout: 600_000 }, () =
       throttleMs: 500,
     };
 
-    const result = await DebateEngine.resume(structuredClone(postP3!), config, adapter, taxonomy);
+    const result = await DebateEngine.resume(structuredClone(postP3!), config, adapter, taxonomy, BUILTIN_AI_CONTEXT);
 
     expect(result.id).toBeDefined();
     captured.set('pre-finalization', result);

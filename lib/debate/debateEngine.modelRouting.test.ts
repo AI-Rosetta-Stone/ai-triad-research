@@ -12,6 +12,7 @@ import { DebateEngine, modelTierRank } from './debateEngine.js';
 import type { ExtendedAIAdapter } from './aiAdapter.js';
 import { createMockAdapter, createMinimalTaxonomy, createDefaultConfig } from './debateEngine.testHelpers.js';
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the engine's topic
 // ── Hermetic isolation (t/1825 / Sage #88) ───────────────
 // Block all network calls so this test is independent of shell API keys.
 // Any secondary path that bypasses the injected adapter and reaches a live
@@ -39,13 +40,13 @@ describe('Per-speaker model routing', () => {
       },
       modelTier: 'advanced',
     });
-    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy());
+    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     expect(engine).toBeDefined();
   });
 
   it('works without speakerModels (single-model fallback)', () => {
     const config = createDefaultConfig();
-    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy());
+    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     expect(engine).toBeDefined();
   });
 
@@ -55,7 +56,7 @@ describe('Per-speaker model routing', () => {
         accelerationist: 'gemini-2.5-pro',
       },
     });
-    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy());
+    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     expect(engine).toBeDefined();
   });
 
@@ -113,7 +114,7 @@ describe('Per-speaker model routing', () => {
       modelTier: 'basic',
       // speakerModels intentionally absent — this is a single-model run
     });
-    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     (engine as any).initSession();
     const session = (engine as any).session;
     expect(session.model_api_id).toBe('claude-sonnet-5:claude-sonnet-5-20251101');
@@ -153,7 +154,7 @@ describe('Per-speaker model routing', () => {
       },
     });
 
-    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     try {
       await engine.run();
     } catch {
@@ -202,7 +203,7 @@ describe('Per-speaker model routing', () => {
       },
     });
 
-    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     try {
       await engine.run();
     } catch {
@@ -235,7 +236,7 @@ describe('Unified stage model config', () => {
       model: 'base-model',
       stageModels: { brief: 'cheap-brief', evaluator: 'eval-model' },
     });
-    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy());
+    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     (engine as any).initSession();
     const session = (engine as any).session;
     expect(session.stage_models.brief).toBe('cheap-brief');
@@ -246,7 +247,7 @@ describe('Unified stage model config', () => {
 
   it('resolves unset keys to config.model', () => {
     const config = createDefaultConfig({ model: 'base-model' });
-    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy());
+    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     expect((engine as any).resolveStageModel('brief')).toBe('base-model');
     expect((engine as any).resolveStageModel('evaluator')).toBe('base-model');
     expect((engine as any).resolveStageModel('crux')).toBe('base-model');
@@ -256,7 +257,7 @@ describe('Unified stage model config', () => {
     const config = createDefaultConfig({
       stageModels: { brief: 'claude-opus-4', plan: 'claude-opus-4', cite: 'claude-opus-4' },
     });
-    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy());
+    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     expect((engine as any).config.stageModels.brief).toBe('claude-opus-4');
     expect((engine as any).config.stageModels.plan).toBe('claude-opus-4');
     expect((engine as any).config.stageModels.cite).toBe('claude-opus-4');
@@ -266,7 +267,7 @@ describe('Unified stage model config', () => {
     const config = createDefaultConfig({
       evaluatorModel: 'legacy-eval',
     });
-    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy());
+    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     expect((engine as any).resolveStageModel('evaluator')).toBe('legacy-eval');
   });
 
@@ -274,7 +275,7 @@ describe('Unified stage model config', () => {
     const config = createDefaultConfig({
       utilityModels: { summary: 'cheap-summary', crux: 'cheap-crux' },
     });
-    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy());
+    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     expect((engine as any).resolveStageModel('summary')).toBe('cheap-summary');
     expect((engine as any).resolveStageModel('crux')).toBe('cheap-crux');
   });
@@ -285,7 +286,7 @@ describe('Unified stage model config', () => {
       utilityModels: { summary: 'old-summary' },
       stageModels: { evaluator: 'new-eval', summary: 'new-summary' },
     });
-    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy());
+    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     expect((engine as any).resolveStageModel('evaluator')).toBe('new-eval');
     expect((engine as any).resolveStageModel('summary')).toBe('new-summary');
   });
@@ -299,7 +300,7 @@ describe('Speaker model failover', () => {
       speakerModels: { accelerationist: 'model-a' },
       fallbackChain: ['model-b', 'model-c'],
     });
-    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy());
+    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     expect(engine).toBeDefined();
   });
 
@@ -309,7 +310,7 @@ describe('Speaker model failover', () => {
       speakerModels: { accelerationist: 'model-a' },
       fallbackChain: ['model-b', 'model-a', 'base-model'],
     });
-    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy());
+    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     const chain = (engine as any).buildFailoverChain('model-a');
     expect(chain).toEqual(['model-a', 'model-b', 'base-model']);
   });
@@ -319,14 +320,14 @@ describe('Speaker model failover', () => {
       model: 'base-model',
       speakerModels: { accelerationist: 'speaker-model' },
     });
-    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy());
+    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     const chain = (engine as any).buildFailoverChain('speaker-model');
     expect(chain).toEqual(['speaker-model', 'base-model']);
   });
 
   it('buildFailoverChain returns single entry when primary equals base', () => {
     const config = createDefaultConfig({ model: 'same-model' });
-    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy());
+    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     const chain = (engine as any).buildFailoverChain('same-model');
     expect(chain).toEqual(['same-model']);
   });
@@ -338,7 +339,7 @@ describe('Speaker model failover', () => {
       speakerModels: { accelerationist: 'fail-model' },
       fallbackChain: ['also-fail', 'base-model'],
     });
-    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy());
+    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     const result = await (engine as any).executeWithModelFailover(
       'accelerationist',
@@ -361,7 +362,7 @@ describe('Speaker model failover', () => {
       speakerModels: { accelerationist: 'speaker-model' },
       fallbackChain: ['fallback-model'],
     });
-    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy());
+    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     await expect(
       (engine as any).executeWithModelFailover(
@@ -374,7 +375,7 @@ describe('Speaker model failover', () => {
   it('executeWithModelFailover skips failover when chain has one entry', async () => {
     let callCount = 0;
     const config = createDefaultConfig({ model: 'only-model' });
-    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy());
+    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     await expect(
       (engine as any).executeWithModelFailover(
@@ -390,7 +391,7 @@ describe('Speaker model failover', () => {
       model: 'base-model',
       speakerModels: { safetyist: 'bad-model' },
     });
-    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy());
+    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     (engine as any).initSession();
 
     await (engine as any).executeWithModelFailover(
@@ -448,7 +449,7 @@ describe('maxModelId cap on failover chain (t/1164)', () => {
       rounds: 1,
     });
 
-    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     const chain = (engine as any).buildFailoverChain('gemini-3.5-flash-lite') as string[];
 
     expect(chain).toEqual(['gemini-3.5-flash-lite']);
@@ -468,7 +469,7 @@ describe('maxModelId cap on failover chain (t/1164)', () => {
       rounds: 1,
     });
 
-    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     const chain = (engine as any).buildFailoverChain('gemini-3.5-flash-lite') as string[];
 
     expect(chain).toEqual(['gemini-3.5-flash-lite', 'gemini-2.5-flash', 'claude-sonnet-4-6']);
@@ -487,7 +488,7 @@ describe('maxModelId cap on failover chain (t/1164)', () => {
       rounds: 1,
     });
 
-    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     const chain = (engine as any).buildFailoverChain('gemini-2.5-flash') as string[];
 
     expect(chain).toEqual(['gemini-2.5-flash', 'gemini-3.5-flash-lite']);

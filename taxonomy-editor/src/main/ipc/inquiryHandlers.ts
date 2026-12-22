@@ -438,7 +438,7 @@ async function runJob(ctx: TopicContext, job: InquiryJob, request: InquiryReques
             nextSteps: ['Check deriveDebateConfig: config.topic must equal request.question'],
           });
         }
-        return runHeadlessDebate({ ...config, soulResolver: resolvePoverInfo }, adapter, getLoadedTaxonomy(), onProgress)
+        return runHeadlessDebate({ ...config, soulResolver: resolvePoverInfo }, adapter, getLoadedTaxonomy(), BUILTIN_AI_CONTEXT, onProgress)
           .then(r => {
             debateSession = r.session;
             return { session: r.session, terminationReason: r.terminationReason };

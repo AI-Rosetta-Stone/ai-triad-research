@@ -16,6 +16,7 @@ import { DebateEngine } from './debateEngine.js';
 import type { DebateConfig, DebateProgress } from './debateEngine.js';
 import type { AIAdapter, ExtendedAIAdapter } from './aiAdapter.js';
 import type { DebateTaxonomy } from './taxonomyLoader.js';
+import type { TopicContext } from '../topic/browser.js';
 import type { DebateSession } from './types/session.js';
 import { deriveTerminationReason } from './calibrationLogger/extract.js';
 import type { TerminationReason } from './calibrationLogger/extract.js';
@@ -39,9 +40,10 @@ export async function runHeadlessDebate(
   config: DebateConfig,
   adapter: AIAdapter | ExtendedAIAdapter,
   taxonomy: DebateTaxonomy,
+  topic: TopicContext,   // t/2778: the topic the taxonomy was loaded for
   onProgress?: (p: DebateProgress) => void,
 ): Promise<HeadlessDebateResult> {
-  const engine = new DebateEngine(config, adapter, taxonomy);
+  const engine = new DebateEngine(config, adapter, taxonomy, topic);
   const session = await engine.run(onProgress);
 
   let terminationReason: TerminationReason;

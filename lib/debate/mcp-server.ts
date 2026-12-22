@@ -234,7 +234,7 @@ server.tool(
     const adapter = createCLIAdapter(repoRoot);
     const taxonomy = getTaxonomy();
 
-    runHeadlessDebate(config, adapter, taxonomy, (p: DebateProgress) => {
+    runHeadlessDebate(config, adapter, taxonomy, BUILTIN_AI_CONTEXT, (p: DebateProgress) => {
       state.progress = p;
     }).then(({ session }) => {
       state.result = session;

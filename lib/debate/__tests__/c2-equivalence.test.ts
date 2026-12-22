@@ -15,6 +15,7 @@ import type { DebateConfig } from '../debateEngine.js';
 import type { ExtendedAIAdapter, GenerateOptions } from '../aiAdapter.js';
 import type { LoadedTaxonomy } from '../taxonomyLoader.js';
 
+import { BUILTIN_AI_CONTEXT } from '../../topic/browser.js';   // t/2778: the engine's topic
 function createMockAdapter(): ExtendedAIAdapter {
   return {
     async generateText(_prompt: string, _model: string, _options?: GenerateOptions) {
@@ -63,7 +64,7 @@ describe('C2 ClaimExtractionPipeline equivalence', () => {
     };
     const adapter = createMockAdapter();
     const taxonomy = createMinimalTaxonomy();
-    const engine = new DebateEngine(config, adapter, taxonomy);
+    const engine = new DebateEngine(config, adapter, taxonomy, BUILTIN_AI_CONTEXT);
 
     const session = await engine.run();
 
@@ -105,7 +106,7 @@ describe('C2 ClaimExtractionPipeline equivalence', () => {
     };
     const adapter = createMockAdapter();
     const taxonomy = createMinimalTaxonomy();
-    const engine = new DebateEngine(config, adapter, taxonomy);
+    const engine = new DebateEngine(config, adapter, taxonomy, BUILTIN_AI_CONTEXT);
 
     const session = await engine.run();
 

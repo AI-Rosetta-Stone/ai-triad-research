@@ -38,7 +38,7 @@ const sourcesIndexHolder = vi.hoisted(() => ({ value: null as unknown }));
 vi.mock('../storage/sourcesIndexReader.js', () => ({ loadSourcesIndex: async () => sourcesIndexHolder.value }));
 vi.mock('../../../../lib/debate/headlessRunner.js', () => ({ runHeadlessDebate: h.runHeadlessDebateMock }));
 vi.mock('../storage/debateStore.js', () => ({ saveDebateSession: h.saveDebateSessionSpy }));
-vi.mock('../../../../lib/debate/taxonomyLoader.js', () => ({ loadTopicTaxonomy: () => ({ embeddings: {} }) }));   // t/2764: the deps load with loadTopicTaxonomy
+vi.mock('../../../../lib/debate/taxonomyLoader.js', () => ({ loadTopicTaxonomy: () => ({ taxonomy: { embeddings: {} }, topic: { id: 'ai-policy' } }) }));   // t/2764, t/2778: the deps load the pair with loadTopicTaxonomy
 vi.mock('../config.js', () => ({ getProjectRoot: () => '/repo' }));
 vi.mock('../../../../lib/debate/inquiryPipeline.js', () => ({
   runInquiryPipeline: async (_req: unknown, deps: InquiryPipelineDeps) => { h.capturedDeps = deps; return { schemaVersion: 1 }; },
@@ -189,7 +189,7 @@ describe('t/4917 — debate progress reaches the job through the prod wiring', (
     await buildInquiryRunPipeline(BUILTIN_AI_CONTEXT)(REQUEST, CTX);
     const onProgress = vi.fn();
     await h.capturedDeps!.runDebate(config, 'q', onProgress);
-    expect(h.runHeadlessDebateMock.mock.calls[0][3]).toBe(onProgress);
+    expect(h.runHeadlessDebateMock.mock.calls[0][4]).toBe(onProgress);   // t/2778: after config, adapter, taxonomy and the topic
   });
 
   it('deps.onDebateProgress is the job context\'s sink', async () => {
@@ -203,7 +203,7 @@ describe('t/4917 — debate progress reaches the job through the prod wiring', (
     await buildInquiryRunPipeline(BUILTIN_AI_CONTEXT)(REQUEST, { ...CTX, onDebateProgress: (u: DebateProgressUpdate) => updates.push(u) });
     const deps = h.capturedDeps!;
     // The engine emits raw DebateProgress through whatever onProgress runDebate was handed.
-    h.runHeadlessDebateMock.mockImplementationOnce(async (_c: unknown, _a: unknown, _t: unknown, onProgress?: (p: DebateProgress) => void) => {
+    h.runHeadlessDebateMock.mockImplementationOnce(async (_c: unknown, _a: unknown, _t: unknown, _topic: unknown, onProgress?: (p: DebateProgress) => void) => {   // t/2778: the topic is the 4th argument
       onProgress?.({ phase: 'opening', speaker: 'accelerationist', totalRounds: 2, message: 'Accelerationist preparing opening statement' });
       onProgress?.({ phase: 'debate', speaker: 'safetyist', round: 1, totalRounds: 2, message: 'safetyist responding (round 1)' });
       onProgress?.({ phase: 'debate', speaker: 'skeptic', round: 2, totalRounds: 2, message: 'skeptic responding (round 2)' });

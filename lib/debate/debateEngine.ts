@@ -134,6 +134,7 @@ import { loadCoverageMap } from './corpusCoverage.js';
 import { computeTaxonomyGapAnalysis } from './taxonomyGapAnalysis.js';
 import { checkClaimExclusionBoundary, checkDraftScopeBoundary, filterByExclusionAbsolute, EXCLUSION_RATIO_THRESHOLD, SCOPE_BOUNDARY_THRESHOLD } from './exclusionGuard.js';
 import { ActionableError } from './errors.js';
+import type { TopicContext } from '../topic/browser.js';   // t/2778: the engine's topic, a constructor dependency
 import { computeCampInsularityRate, isInsularityCritical, selectCrossCampNode, type InsularityInjection } from './schemeStagnation.js';
 import { nodePovFromId } from './nodeIdUtils.js';
 import type { ContextManifestEntry } from './taxonomyGapAnalysis.js';
@@ -185,6 +186,31 @@ import { allCampNodes } from './campAccessors.js';
 
 // ── Engine ────────────────────────────────────────────────
 
+/**
+ * t/2778 (PA ruling t/2778#9): the topic must be the one the taxonomy was loaded for, so a context and a taxonomy of two topics never run together. A legacy
+ * LoadedTaxonomy carries no topic id (tests and the deprecated loaders until 3 B), so it is not checked.
+ */
+function assertTopicMatchesTaxonomy(topic: TopicContext, taxonomy: DebateTaxonomy): TopicContext {
+  if (!topic) {
+    throw new ActionableError({
+      goal: 'Start a debate',
+      problem: 'no topic context was given to the debate engine',
+      location: 'DebateEngine constructor',
+      nextSteps: ['Pass the TopicContext of the topic the taxonomy was loaded for (for the built-in AI topic, BUILTIN_AI_CONTEXT)'],
+    });
+  }
+  const taxonomyTopicId = 'topicId' in taxonomy ? taxonomy.topicId : undefined;
+  if (taxonomyTopicId !== undefined && taxonomyTopicId !== topic.id) {
+    throw new ActionableError({
+      goal: 'Start a debate',
+      problem: `the topic context is "${topic.id}" but the taxonomy was loaded for "${taxonomyTopicId}"`,
+      location: 'DebateEngine constructor',
+      nextSteps: ['Load the taxonomy with the same context you pass the engine (loadTaxonomyIn(topic, root))'],
+    });
+  }
+  return topic;
+}
+
 export class DebateEngine {
   /** @internal Narrow accessor exposing the members the extracted phase/helper
    *  modules need (ADR-007 split). Returns `this` typed to the internal contract;
@@ -225,6 +251,8 @@ export class DebateEngine {
   private config: DebateConfig;
   private adapter: AIAdapter;
   private taxonomy: DebateTaxonomy;
+  /** The topic of this debate (t/2778): where the camps' keys and prefixes come from. Read through `_internal.topic`. */
+  private topic: TopicContext;
   private session!: DebateSession;
   private onProgress?: (p: DebateProgress) => void;
   private apiCallCount = 0;
@@ -376,7 +404,11 @@ export class DebateEngine {
     }
   }
 
-  constructor(config: DebateConfig, adapter: AIAdapter | ExtendedAIAdapter, taxonomy: DebateTaxonomy) {
+  /**
+   * @param topic The topic this debate is about (t/2778, PA ruling t/2778#9): a dependency beside `taxonomy`, never part of the config (the config is
+   *   saved into the session). It must be the topic the taxonomy was loaded for; the engine never falls back to the AI topic.
+   */
+  constructor(config: DebateConfig, adapter: AIAdapter | ExtendedAIAdapter, taxonomy: DebateTaxonomy, topic: TopicContext) {
     const merged: DebateConfig['stageModels'] = { ...config.stageModels };
 
     if (config.evaluatorModel && !merged.evaluator) {
@@ -402,6 +434,7 @@ export class DebateEngine {
     this._talmudicCorpus = initTalmudicCorpusFromConfig(this.config);
     this.adapter = adapter;
     this.taxonomy = taxonomy;
+    this.topic = assertTopicMatchesTaxonomy(topic, taxonomy);
     applyExplorationConfigDefaults(this._internal);
   }
 
@@ -821,9 +854,10 @@ export class DebateEngine {
     config: DebateConfig,
     adapter: AIAdapter | ExtendedAIAdapter,
     taxonomy: DebateTaxonomy,
+    topic: TopicContext,
     onProgress?: (p: DebateProgress) => void,
   ): Promise<DebateSession> {
-    const engine = new DebateEngine(config, adapter, taxonomy);
+    const engine = new DebateEngine(config, adapter, taxonomy, topic);
     engine.session = checkpoint;
     engine.onProgress = onProgress;
     if (adapter.onRetryProgress === undefined) {

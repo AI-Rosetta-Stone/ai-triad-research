@@ -205,6 +205,8 @@ export interface DebateEngineInternals {
   config: DebateConfig;
   session: DebateSession;
   taxonomy: import('../taxonomyLoader.js').DebateTaxonomy;
+  /** The debate's topic (t/2778, PA ruling t/2778#9): the camps' keys and prefixes. Logic reads only members a page context also has. */
+  topic: import('../../topic/browser.js').TopicContext;
   adapter: import('../aiAdapter.js').AIAdapter;
   apiCallCount: number;
   totalResponseTimeMs: number;

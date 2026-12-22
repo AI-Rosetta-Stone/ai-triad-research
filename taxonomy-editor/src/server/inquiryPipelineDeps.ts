@@ -92,15 +92,15 @@ async function buildGroundingTaxonomy(topic: TopicContext): Promise<GroundingTax
 // LoadedTaxonomy (the DEBATE ENGINE's taxonomy shape — distinct from GroundingTaxonomy) is a
 // synchronous full-taxonomy filesystem read. Main-branch taxonomy is immutable at runtime (same
 // rationale as corpusAssemblyCache), so memoize it process-wide rather than re-reading per inquiry.
-let _loadedTaxonomy: TopicTaxonomy | null = null;
-function getLoadedTaxonomy(): TopicTaxonomy {
+let _loadedTaxonomy: { taxonomy: TopicTaxonomy; topic: TopicContext } | null = null;   // t/2778: the taxonomy with the context it was loaded for
+function getLoadedTaxonomy(): { taxonomy: TopicTaxonomy; topic: TopicContext } {
   if (_loadedTaxonomy === null) {
     _loadedTaxonomy = loadTopicTaxonomy(getProjectRoot());
     // t/4289/t/4290 AC3: embeddings.json is a precomputed deploy asset (corpusAssemblyCache.ts) —
     // whether it actually shipped non-empty in a given container image is an infra fact, not
     // something this process can assert, only report. hasEmbeddings also gates relevance scoring
     // (per the ticket), so a 0 here degrades the SAME way a missing computeQueryEmbedding did.
-    const embeddingCount = Object.keys(_loadedTaxonomy.embeddings).length;
+    const embeddingCount = Object.keys(_loadedTaxonomy.taxonomy.embeddings).length;
     if (embeddingCount === 0) {
       log.server.warn({ embeddingCount }, 'getLoadedTaxonomy: embeddings.json loaded with zero entries — relevance scoring will degrade (t/4289/t/4290)');
     } else {
@@ -222,7 +222,8 @@ export function buildInquiryRunPipeline(topic: TopicContext): InquiryPipelineRun
           });
         }
         const docTitles = docMetaMapFromSourcesIndex(await loadSourcesIndex());
-        return runHeadlessDebate({ ...config, soulResolver: resolvePoverInfo, ...(docTitles ? { docTitles } : {}) }, adapter, getLoadedTaxonomy(), onProgress);
+        const loaded = getLoadedTaxonomy();
+        return runHeadlessDebate({ ...config, soulResolver: resolvePoverInfo, ...(docTitles ? { docTitles } : {}) }, adapter, loaded.taxonomy, loaded.topic, onProgress);
       },
       // t/476: called once by the pipeline, after relevance is recorded, with the same session object.
       persistSession: async (session) => { if (!(await persistInquiryDebateSession(session, ctx.jobId))) debateSaveFailed = true; }, // t/4338

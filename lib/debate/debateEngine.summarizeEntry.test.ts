@@ -14,13 +14,14 @@ import { createMockAdapter, createMinimalTaxonomy, createDefaultConfig } from '.
 import { setGlobalRecorder, clearGlobalRecorder, type FlightRecorder, type RecordInput } from '../flight-recorder/index.js';
 import type { TranscriptEntry } from './types.js';
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the engine's topic
 type Summarizable = { summarizeEntry(entry: TranscriptEntry): Promise<void> };
 
 function setup(response: string) {
   const record = vi.fn<(e: RecordInput) => void>();
   setGlobalRecorder({ record } as unknown as FlightRecorder);
   vi.spyOn(console, 'warn').mockImplementation(() => {});
-  const engine = new DebateEngine(createDefaultConfig({ rounds: 1 }), createMockAdapter([response]), createMinimalTaxonomy());
+  const engine = new DebateEngine(createDefaultConfig({ rounds: 1 }), createMockAdapter([response]), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
   const entry = { id: 'e1', timestamp: 't', type: 'statement', speaker: 'safetyist', content: 'We should audit.', taxonomy_refs: [] } as unknown as TranscriptEntry;
   const run = () => (engine as unknown as Summarizable).summarizeEntry(entry);
   const warns = () => record.mock.calls.map(c => c[0]).filter(e => e.level === 'warn').map(e => e.message ?? '');

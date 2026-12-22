@@ -18,6 +18,7 @@ import type { ExtendedAIAdapter, GenerateOptions } from './aiAdapter.js';
 import type { ModelRegistry } from '../ai-client/index.js';
 import { createMinimalTaxonomy, createDefaultConfig } from './debateEngine.testHelpers.js';
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the engine's topic
 describe('Opening brief timeout floor wiring (t/3518, t/3614)', () => {
   it('brief gets 300_000 when the registry floors the debate model to 300_000 (> DEFAULT_BRIEF_TIMEOUT_MS)', async () => {
     const capturedTimeouts: Array<number | undefined> = [];
@@ -41,7 +42,7 @@ describe('Opening brief timeout floor wiring (t/3518, t/3614)', () => {
     const engine = new DebateEngine(
       createDefaultConfig({ rounds: 1 }),
       adapter,
-      createMinimalTaxonomy(),
+      createMinimalTaxonomy(), BUILTIN_AI_CONTEXT,
     );
 
     try { await engine.run(); } catch { /* engine may throw on mock responses — we only need the call log */ }

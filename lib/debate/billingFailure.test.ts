@@ -16,6 +16,7 @@ import { ActionableError } from './errors.js';
 import type { ExtendedAIAdapter } from './aiAdapter.js';
 import { createMinimalTaxonomy, createDefaultConfig } from './debateEngine.testHelpers.js';
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the engine's topic
 const GEMINI_402 = new Error('Gemini API error 402: {"error":{"code":402,"message":"Your prepayment credits are depleted. Please go to AI Studio","status":"RESOURCE_EXHAUSTED"}}');
 
 describe('detectBillingFailure', () => {
@@ -69,7 +70,7 @@ describe('engine stops on a billing failure (t/1551)', () => {
       async generateText() { calls++; throw GEMINI_402; },
       registry: { backends: [], models: [] },
     };
-    const engine = new DebateEngine(createDefaultConfig({ rounds: 1, ...over }), adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(createDefaultConfig({ rounds: 1, ...over }), adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     return { engine: engine as unknown as { generate: (p: string, l: string) => Promise<string>; checkAborted: () => void }, calls: () => calls };
   };
 
@@ -91,7 +92,7 @@ describe('engine stops on a billing failure (t/1551)', () => {
 
   it('other failures do not stop the debate', async () => {
     const adapter: ExtendedAIAdapter = { async generateText() { throw new Error('Gemini API error 503: unavailable'); }, registry: { backends: [], models: [] } };
-    const engine = new DebateEngine(createDefaultConfig({ rounds: 1 }), adapter, createMinimalTaxonomy()) as unknown as { generate: (p: string, l: string) => Promise<string>; checkAborted: () => void };
+    const engine = new DebateEngine(createDefaultConfig({ rounds: 1 }), adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT) as unknown as { generate: (p: string, l: string) => Promise<string>; checkAborted: () => void };
     await expect(engine.generate('p', 'label')).rejects.toThrow(/503/);
     expect(() => engine.checkAborted()).not.toThrow();
   });
@@ -135,7 +136,7 @@ describe('every engine call site classifies a 402 (t/1558)', () => {
   const adapter402: ExtendedAIAdapter = { async generateText() { throw GEMINI_402; }, registry: { backends: [], models: [] } };
   type Private = Record<string, (...a: unknown[]) => Promise<unknown>> & { _billingFailure?: unknown; checkAborted: () => void };
   const make = (over: Parameters<typeof createDefaultConfig>[0] = {}) =>
-    new DebateEngine(createDefaultConfig({ rounds: 1, ...over }), adapter402, createMinimalTaxonomy()) as unknown as Private;
+    new DebateEngine(createDefaultConfig({ rounds: 1, ...over }), adapter402, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT) as unknown as Private;
 
   it.each([
     ['generateWithModel', (e: Private) => e.generateWithModel('p', 'label', 'm')],
@@ -166,7 +167,7 @@ describe('every engine call site classifies a 402 (t/1558)', () => {
 
   it('a rate limit still starts the backoff through noteCallFailure', async () => {
     const adapter429: ExtendedAIAdapter = { async generateText() { throw new Error('Gemini API error 429: rate limited'); }, registry: { backends: [], models: [] } };
-    const e = new DebateEngine(createDefaultConfig({ rounds: 1 }), adapter429, createMinimalTaxonomy()) as unknown as Private & { _rateLimitBackoffMs: number };
+    const e = new DebateEngine(createDefaultConfig({ rounds: 1 }), adapter429, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT) as unknown as Private & { _rateLimitBackoffMs: number };
     await e.generate('p', 'label').catch(() => undefined);
     expect(e._rateLimitBackoffMs).toBeGreaterThan(0);
     expect(() => e.checkAborted()).not.toThrow();

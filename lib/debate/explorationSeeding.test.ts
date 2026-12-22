@@ -8,6 +8,7 @@ import type { ExtendedAIAdapter, GenerateOptions } from './aiAdapter.js';
 import type { LoadedTaxonomy } from './taxonomyLoader.js';
 import type { ExplorationSummary } from './explorationSummary.js';
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the engine's topic
 // ── Fixtures ─────────────────────────────────────────────
 
 function createMockAdapter(): ExtendedAIAdapter {
@@ -165,7 +166,7 @@ function buildEngine(configOverrides: Partial<DebateConfig> = {}, summary?: Expl
   });
   const adapter = createMockAdapter();
   const taxonomy = createMinimalTaxonomy();
-  return new DebateEngine(config, adapter, taxonomy);
+  return new DebateEngine(config, adapter, taxonomy, BUILTIN_AI_CONTEXT);
 }
 
 // ── Config overrides (Step 4) ────────────────────────────
