@@ -25,6 +25,7 @@ import { isCampTab } from '../../navigation/campTabs';
 import { TOOL_NAMES, clearToolMemory, type ToolId } from '../../navigation/toolMemory';
 import './HamburgerMenu.css';
 import { pageAddress } from '../../lib/siteAddress';
+import { PRODUCT_NAME } from '@lib/electron-shared/productName';
 
 /** t/1186: the Advanced / Simple switch as a row of the More sheet, with its one-line explanation (Design t/1186#2 item 6). */
 function AdvancedSwitchRow({ advanced, onToggle }: { advanced: boolean; onToggle: () => void }) {
@@ -317,7 +318,7 @@ export function HamburgerMenu({ isOpen, onClose }: HamburgerMenuProps) {
           <button className="hamburger-close" onClick={onClose} aria-label="Close menu">
             <X size="1.25em" />
           </button>
-          <span className="hamburger-title">AI Rosetta Stone</span>
+          <span className="hamburger-title">{PRODUCT_NAME}</span>
         </div>
 
         <div className="hamburger-body">

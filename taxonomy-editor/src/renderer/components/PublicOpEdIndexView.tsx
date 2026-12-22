@@ -17,6 +17,7 @@ import { resolvePovMeta } from './opeds/povResolve';
 import { withClientBuild } from '../bridge/clientBuild';
 import './PublicOpEdIndexView.css';
 import { pageAddress } from '../lib/siteAddress';
+import { PRODUCT_NAME } from '@lib/electron-shared/productName';
 
 /** Contract owned by t/3481 (`GET /api/public/opeds`) — build to this interface. */
 export interface PublicOpEdIndexEntry {
@@ -123,7 +124,7 @@ export function PublicOpEdIndexView() {
           </ul>
         )}
         <footer className="pov-oped-index-footer">
-          <span className="pov-oped-index-brand">AI Triad Research</span>
+          <span className="pov-oped-index-brand">{PRODUCT_NAME}</span>
         </footer>
       </div>
     </div>
