@@ -69,15 +69,12 @@ function Repair-PovAttributes {
     $ErrorActionPreference = 'Stop'
 
     $TaxDir = Get-TaxonomyDir
-    $PovFiles = @('accelerationist', 'safetyist', 'skeptic')
+    # The camps and the steelman field's names come from the topic's manifest (t/2860): the AI pack's three camps and from_<camp> today, a pack without a
+    # compat entry the camp keys themselves.
+    $Manifest = (Get-AITriadTopicContext).Manifest
+    $DataRoot = Get-DataRoot
+    $PovFiles = @(@($Manifest['camps']) | ForEach-Object { [string]$_['key'] })
     if ($POV) { $PovFiles = @($POV) }
-
-    $OtherPovs = @{
-        accelerationist = @('safetyist', 'skeptic')
-        safetyist       = @('accelerationist', 'skeptic')
-        skeptic         = @('accelerationist', 'safetyist')
-    }
-
     $RequiredFields = @('epistemic_type', 'rhetorical_strategy', 'node_scope',
                         'intellectual_lineage', 'steelman_vulnerability')
     if ($Priority -eq 'full') { $RequiredFields += 'possible_fallacies' }
@@ -179,6 +176,13 @@ function Repair-PovAttributes {
         return
     }
 
+    # The prompt keeps the line ending of this file's here-strings, so the AI pack's prompt is byte for byte what it was.
+    $EolProbe = @"
+a
+b
+"@
+    $Eol = $EolProbe.Substring(1, $EolProbe.Length - 2)
+
     # ── Process in batches ────────────────────────────────────────────────────
     $BatchNum = 0
     $TotalFixed = 0
@@ -194,6 +198,8 @@ function Repair-PovAttributes {
             "- id: $($N.id) | pov: $($_.POV) | category: $($N.category) | label: $($N.label)`n  description: $($N.description)`n  missing: $Missing"
         }) -join "`n`n"
 
+        $SteelmanDefinition = Get-AITSteelmanFieldPrompt -Manifest $Manifest -DataRoot $DataRoot -Eol $Eol
+
         $Prompt = @"
 Generate missing graph_attributes for these taxonomy nodes. For each node, provide ONLY the missing fields listed.
 
@@ -202,11 +208,7 @@ FIELD DEFINITIONS:
 - rhetorical_strategy: comma-separated list from: structural_critique, appeal_to_evidence, precautionary_framing, moral_imperative, cost_benefit_analysis, techno_optimism, credibility_framing, analogical_reasoning, appeal_to_fear, inevitability_framing, appeal_to_authority, appeal_to_justice, appeal_to_sovereignty, rights_based, pragmatic_framing, systemic_critique
 - node_scope: one of: narrow_technical, domain_specific, cross_domain, systemic
 - intellectual_lineage: array of 2-5 intellectual traditions (e.g., ["Effective Altruism", "Longtermism"])
-- steelman_vulnerability: object with per-opponent-POV vulnerabilities:
-  { "from_accelerationist": "1-2 sentences: strongest accelerationist critique",
-    "from_safetyist": "1-2 sentences: strongest safetyist critique",
-    "from_skeptic": "1-2 sentences: strongest skeptic critique" }
-  (omit the node's own POV — e.g., for a safetyist node, include from_accelerationist and from_skeptic only)
+$SteelmanDefinition
 - possible_fallacies: array of 0-3 fallacy names from: appeal_to_authority, slippery_slope, false_dilemma, straw_man, appeal_to_fear, naturalistic_fallacy, is_ought_fallacy, composition_fallacy, hasty_generalization, tu_quoque, appeal_to_novelty, nirvana_fallacy
   (use empty array [] if none apply)
 
@@ -247,11 +249,13 @@ No markdown fences, no explanation.
 
                     foreach ($FieldName in $Item.MissingFields) {
                         if ($Fields.PSObject.Properties[$FieldName] -and $null -ne $Fields.$FieldName) {
+                            $FieldValue = if ($FieldName -eq 'steelman_vulnerability') { ConvertTo-AITSteelmanValue -Manifest $Manifest -Response $Fields.$FieldName -DataRoot $DataRoot } else { $Fields.$FieldName }
+                            if ($null -eq $FieldValue) { continue }
                             if ($GA.PSObject.Properties[$FieldName]) {
-                                $GA.$FieldName = $Fields.$FieldName
+                                $GA.$FieldName = $FieldValue
                             }
                             else {
-                                $GA | Add-Member -NotePropertyName $FieldName -NotePropertyValue $Fields.$FieldName -Force
+                                $GA | Add-Member -NotePropertyName $FieldName -NotePropertyValue $FieldValue -Force
                             }
                         }
                     }
