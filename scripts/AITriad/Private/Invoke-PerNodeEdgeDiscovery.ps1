@@ -356,6 +356,8 @@ function Invoke-PnSequential {
     # ── Sequential path (with checkpointing) ──
     $NodeNum = 0
     foreach ($Node in $NodesToProcess) {
+        # t/2694: a node the build loop skipped (all candidates evaluated, or the screen left none) has no prompt; calling discovery for it threw out of the run.
+        if (-not $NodePrompts.ContainsKey($Node.id)) { continue }
         $NodeNum++
         $Done = Invoke-PnSequentialNode -Node $Node -NodeNum $NodeNum -Run $Run -NodePrompts $NodePrompts -NodeCandidateIds $NodeCandidateIds -Bound $Bound
         if (-not $Done) { continue }
@@ -554,7 +556,8 @@ function Invoke-PnParallel {
     $ParallelBag  = [System.Collections.Concurrent.ConcurrentBag[object]]::new()
     $CallLogPath  = Get-AICallLogPath
 
-    $NodesToProcess | ForEach-Object -Parallel {
+    # t/2694: only nodes that got a prompt; the build loop skipped the rest.
+    @($NodesToProcess | Where-Object { $NodePrompts.ContainsKey($_.id) }) | ForEach-Object -Parallel {
         Import-Module $using:AIEnrichPath -Force
         # t/2095: this runspace's AIEnrich has no default call-log destination, so register the AI pack's log file (resolved by the caller) before any call.
         $WorkerLogPath = $using:CallLogPath
