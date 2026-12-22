@@ -67,13 +67,7 @@ export const INTRO_VOICES: readonly IntroVoice[] = [
 // wording of our own. Step 3 is the post-t/1196 wording (Documentation t/1190#4, CL-approved; t/1192). Plain strings:
 // each consumer escapes and styles them.
 
-/** The Home introduction (59 words: the approved 60 had an AI prefix on the product name; D-232 drops it; Comp-Linguist and Documentation read the changed sentence, t/2829). */
-export const HOME_INTRO =
-  `${PRODUCT_NAME} helps you understand the AI policy debate, not just pick a side. ` +
-  'Ask a question and see how three perspectives, Accelerationist, Safetyist and Skeptic, would argue it from ' +
-  'positions drawn from published sources. See where they agree, where they truly disagree, and why. ' +
-  'The aim is not to hand you a verdict. It is to provoke thinking.';
-
+// HOME_INTRO, HOME_SPECIMEN_LINK and HOME_ASK_YOUR_OWN were deleted: no screen shows them (Design, t/2829#6).
 export interface HomeStep {
   /** The bold lead word, e.g. "Ask". */
   title: string;
@@ -93,9 +87,6 @@ export const HOME_HOW_IT_WORKS: readonly HomeStep[] = [
   { title: 'Explore', text: "Follow a side's main points to the positions it drew on and the source documents recorded for them." },
 ];
 
-/** Specimen link text, then the call to action shown after it. */
-export const HOME_SPECIMEN_LINK = 'See a real debate between the three perspectives';
-export const HOME_ASK_YOUR_OWN = 'Now ask your own question';
 
 // ── t/1488 (t/1487 home redesign): the new home page's copy ──
 // Typed character for character from the PI-approved spec (home-redesign-issue.md, "What to build"); nothing here is wording of

@@ -3,7 +3,7 @@
 
 import { describe, it, expect } from 'vitest';
 import {
-  HOME_INTRO, HOME_HOW_IT_WORKS, HOME_SPECIMEN_LINK, HOME_ASK_YOUR_OWN, INTRO_TITLE, INTRO_QUESTION,
+  HOME_HOW_IT_WORKS, INTRO_TITLE, INTRO_QUESTION,
   INTRO_CODA, INTRO_VOICES, HOME_CODA_BDI, HOME_HERO_TITLE, HOME_HERO_BODY, HOME_HERO_LABEL, HOME_HERO_PLACEHOLDER,
   HOME_STARTER_CHIPS, HOME_PERSONAS, HOME_MORE_WAYS,
 } from './introCopy.js';
@@ -11,16 +11,6 @@ import {
 // The approved text (t/1190#4, Documentation; PI and Comp-Linguist approved). Typed out here on purpose: the test
 // pins the words, so a change to the copy has to change this file too and is seen in review.
 describe('Home copy (t/1193): matches the approved text', () => {
-  it('the introduction is the approved words with the product name Rosetta Stone (59 words: the approved 60 had "AI Rosetta Stone", D-232)', () => {
-    expect(HOME_INTRO).toBe(
-      'Rosetta Stone helps you understand the AI policy debate, not just pick a side. Ask a question and see how ' +
-        'three perspectives, Accelerationist, Safetyist and Skeptic, would argue it from positions drawn from published ' +
-        'sources. See where they agree, where they truly disagree, and why. The aim is not to hand you a verdict. It is ' +
-        'to provoke thinking.',
-    );
-    expect(HOME_INTRO.split(/\s+/)).toHaveLength(59);
-  });
-
   it('the three steps are Ask, Compare, Explore, with the approved wording (step 3 is the true-today version)', () => {
     expect(HOME_HOW_IT_WORKS).toEqual([
       { title: 'Ask', text: 'Pick a question about AI policy, or write your own.' },
@@ -32,13 +22,8 @@ describe('Home copy (t/1193): matches the approved text', () => {
     ]);
   });
 
-  it('the specimen link text and the call to action are the approved strings', () => {
-    expect(HOME_SPECIMEN_LINK).toBe('See a real debate between the three perspectives');
-    expect(HOME_ASK_YOUR_OWN).toBe('Now ask your own question');
-  });
-
   it('never claims more than the data holds: no "every claim", no "quoted"', () => {
-    const all = [HOME_INTRO, ...HOME_HOW_IT_WORKS.map((s) => s.text)].join(' ').toLowerCase();
+    const all = HOME_HOW_IT_WORKS.map((s) => s.text).join(' ').toLowerCase();
     expect(all).not.toMatch(/every claim|quoted|each claim/);
   });
 
