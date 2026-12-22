@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach } from 'vitest';
-import { selectPolicyActions, policyQueryText } from './policySelect.js';
+import { selectPolicyActions, policyQueryText, policySectionLines } from './policySelect.js';
 import { setGlobalRecorder } from '../flight-recorder/index.js';
 
 const registry = [
@@ -66,5 +66,75 @@ describe('selectPolicyActions (t/2892)', () => {
     expect(r.matched).toBe(0);
     expect(r.policies.map(p => p.id)).toEqual(['pol-a', 'pol-b']);
     expect(events.some(e => e.level === 'warn')).toBe(true);
+  });
+});
+
+// Quality's test-gap finding on #8284: the rendered section (star count, header, no-query output).
+describe('policySectionLines (t/2892)', () => {
+  const five = [
+    { id: 'pol-1', action: 'Licensing regime for frontier developers' },
+    { id: 'pol-2', action: 'Retraining programmes for displaced workers' },
+    { id: 'pol-3', action: 'Taxation of AI profits' },
+    { id: 'pol-4', action: 'Copyright reform for training data' },
+    { id: 'pol-5', action: 'Whale song protection' },
+  ];
+  const HEADER = '=== POLICY ACTIONS (reference by pol-NNN ID when relevant) ===';
+  const LEGEND = '(★ = most relevant to current topic)';
+  const entryLines = (lines: string[]) => lines.filter(l => /\[pol-\d+\]/.test(l));
+
+  it('one matching action: one star on the matched action, which is listed first; the header is present; the rest unstarred', () => {
+    const lines = policySectionLines(five, { policyQuery: 'frontier licensing regime', policyMax: 5 });
+    expect(entryLines(lines)).toEqual([
+      '★ [pol-1] Licensing regime for frontier developers',
+      '  [pol-2] Retraining programmes for displaced workers',
+      '  [pol-3] Taxation of AI profits',
+      '  [pol-4] Copyright reform for training data',
+      '  [pol-5] Whale song protection',
+    ]);
+    expect(lines).toContain(HEADER);
+    expect(lines).toContain(LEGEND);
+  });
+  it('two matching actions: exactly two stars', () => {
+    const lines = policySectionLines(five, { policyQuery: 'frontier licensing and retraining workers', policyMax: 5 });
+    expect(entryLines(lines).filter(l => l.startsWith('★ '))).toHaveLength(2);
+  });
+  it('four matching actions: three stars (the cap)', () => {
+    const lines = policySectionLines(five, { policyQuery: 'licensing frontier retraining workers taxation profits copyright training data', policyMax: 5 });
+    expect(entryLines(lines).filter(l => l.startsWith('★ '))).toHaveLength(3);
+    expect(lines).toContain(LEGEND);
+  });
+  it('nothing matches (fallback): no star and no legend, registry order, WARN', () => {
+    const lines = policySectionLines(five, { policyQuery: 'quantum gravity', policyMax: 3 });
+    expect(entryLines(lines)).toEqual([
+      '  [pol-1] Licensing regime for frontier developers',
+      '  [pol-2] Retraining programmes for displaced workers',
+      '  [pol-3] Taxation of AI profits',
+    ]);
+    expect(lines).not.toContain(LEGEND);
+    expect(events.some(e => e.level === 'warn')).toBe(true);
+  });
+  it('no query (what the desktop callers pass): the old output, byte for byte', () => {
+    expect(policySectionLines(five, {})).toEqual([
+      '',
+      HEADER,
+      'These are concrete policy actions identified in the research. When your argument supports or opposes a specific policy, reference its ID in your policy_refs.',
+      LEGEND,
+      '★ [pol-1] Licensing regime for frontier developers',
+      '★ [pol-2] Retraining programmes for displaced workers',
+      '★ [pol-3] Taxation of AI profits',
+      '  [pol-4] Copyright reform for training data',
+      '  [pol-5] Whale song protection',
+    ]);
+  });
+  it('no query and three or fewer policies: all starred, no legend, as before', () => {
+    const lines = policySectionLines(five.slice(0, 3), {});
+    expect(entryLines(lines).every(l => l.startsWith('★ '))).toBe(true);
+    expect(lines).not.toContain(LEGEND);
+  });
+  it('povs are appended to the line, and the section is empty when disabled or the registry is empty', () => {
+    expect(policySectionLines([{ id: 'pol-9', action: 'X', source_povs: ['safetyist', 'skeptic'] }], {}).pop()).toBe('★ [pol-9] X (safetyist, skeptic)');
+    expect(policySectionLines(five, { policyEnabled: false })).toEqual([]);
+    expect(policySectionLines([], {})).toEqual([]);
+    expect(policySectionLines(undefined, {})).toEqual([]);
   });
 });
