@@ -239,6 +239,46 @@ describe('AnalyticsDashboard Top Models card + Session Explorer model filter (t/
     expect(list.textContent).toContain('node.click');
   });
 
+  it('the unknown row filters the Session Explorer to untagged calls (t/2902)', async () => {
+    aiCostRef.current = {
+      ...AI_COST,
+      byModel: { ...AI_COST.byModel, unknown: { calls: 1, tokensIn: 100, tokensOut: 0, costUsd: 0.02 } },
+    };
+    const untagged = {
+      user: 'alice', session_id: 's1', timestamp: new Date(Date.now() - 60000).toISOString(),
+      event_type: 'ai.call', category: 'ai', detail: { tokens_in: 100 },
+    };
+    usersOverrideRef.current = [AI_USER];
+    eventsOverrideRef.current = [aiEvent('gemini'), untagged];
+    const { container } = render(<AnalyticsDashboard />);
+    await waitFor(() => expect(screen.getByText('110')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByText('unknown'));
+    fireEvent.click(screen.getByText('alice'));
+    await waitFor(() => expect(container.querySelector('.adash-session-list')).toBeInTheDocument());
+    const list = container.querySelector('.adash-session-list') as HTMLElement;
+    expect(list.textContent).not.toContain('gemini');
+  });
+
+  it('the Session Explorer head chip clears the model filter (t/2902)', async () => {
+    aiCostRef.current = AI_COST;
+    usersOverrideRef.current = [AI_USER];
+    eventsOverrideRef.current = [aiEvent('gemini'), aiEvent('claude')];
+    const { container } = render(<AnalyticsDashboard />);
+    await waitFor(() => expect(screen.getByText('110')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByText('gemini'));
+    fireEvent.click(screen.getByText('alice'));
+    await waitFor(() => expect(container.querySelector('.adash-session-list')).toBeInTheDocument());
+    const list = container.querySelector('.adash-session-list') as HTMLElement;
+    expect(list.textContent).toContain('gemini');
+    expect(list.textContent).not.toContain('claude');
+
+    fireEvent.click(screen.getByText('model: gemini'));
+    expect(screen.queryByText('model: gemini')).not.toBeInTheDocument();
+    await waitFor(() => expect(list.textContent).toContain('claude'));
+  });
+
   it('switching the period preset clears the model filter', async () => {
     aiCostRef.current = AI_COST;
     render(<AnalyticsDashboard />);

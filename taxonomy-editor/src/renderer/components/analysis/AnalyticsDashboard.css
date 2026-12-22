@@ -233,6 +233,18 @@
   color: var(--text-secondary);
 }
 
+/* t/2902: the Session Explorer's model chip is a button that clears the filter;
+   buttons don't inherit font-family, so opt back in and match the select pill. */
+button.adash-pill-button {
+  border: 1px solid var(--border-color);
+  cursor: pointer;
+  font-family: inherit;
+}
+
+button.adash-pill-button:hover {
+  color: var(--text-primary);
+}
+
 .adash-session-select {
   font-size: 0.7rem;
   padding: 2px 6px;
