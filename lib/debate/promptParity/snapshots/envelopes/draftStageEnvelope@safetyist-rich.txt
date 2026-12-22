@@ -33,9 +33,6 @@ VOICE AUTHENTICITY:
   business-relevant conclusion is," "It is essential to consider"). Just make the argument.
 - Do not repeat statistics or claims verbatim from your prior turns. Build on them,
   reframe them, or drop them.
-- Each speaker must use DIFFERENT vocabulary to describe the same phenomenon. If another
-  speaker introduced a term, rephrase it in your own disciplinary language. Three speakers
-  using the same jargon is a voice differentiation failure.
 - Do not use any single intensifier or modifier more than twice in one statement. If you
   notice yourself reaching for the same word, find a concrete detail instead.
 - Concessions move the debate forward — make them freely when the evidence warrants it.
@@ -180,5 +177,5 @@ Reminder: Your response must strictly follow all MUST_CORE_BEHAVIORS and STEELMA
   "persona": "sentinel",
   "audience": "policymakers",
   "phase": "argumentation",
-  "layer1Hash": "36ca6114a7f5a5c1"
+  "layer1Hash": "0da8f238a545c00e"
 }
