@@ -72,6 +72,18 @@ export function checkDirectiveContentCompliance(
       : { compliant: false, repair_hint: 'Your first paragraph must begin with "My position has evolved...", "My position is consistent...", or "I concede... because...". Address how your position has changed or held.', directive_terms: ['position', 'evolved'], matched_terms: 0 };
   }
 
+  // COMMIT (t/2849, CL 2 t/2849#5): the directive asks paragraph 1 for three things, "I concede [X]." "I still hold [Y]." "I would change if [Z]."
+  // Until now COMMIT had no branch and fell to keyword overlap with the format instruction ('first', 'paragraph', 'must', 'state', 'three').
+  if (intervention.move === 'COMMIT') {
+    const hasConcede = /\bi\s+concede\b/.test(firstParagraph);
+    const hasHold = /\bi\s+(?:still\s+)?hold\b/.test(firstParagraph);
+    const hasChange = /\bi\s+would\s+(?:change|revise|abandon|reconsider)\b/.test(firstParagraph);
+    const missing = [!hasConcede && '"I concede [X]."', !hasHold && '"I still hold [Y]."', !hasChange && '"I would change if [Z]."'].filter(Boolean);
+    return missing.length === 0
+      ? { compliant: true, repair_hint: '', directive_terms: ['concede', 'hold', 'change'], matched_terms: 3 }
+      : { compliant: false, repair_hint: `Your first paragraph does not meet the moderator's COMMIT directive: it must state three things in three sentences: "I concede [X]." "I still hold [Y]." "I would change if [Z]." It is missing: ${missing.join(' ')} Then a paragraph break before elaboration.`, directive_terms: ['concede', 'hold', 'change'], matched_terms: 3 - missing.length };
+  }
+
   if (intervention.move === 'PROBE') {
     const hasEvidence = /\bthe evidence\b|\bevidence is\b|\bdata\b|\bcitation\b|\bstud(?:y|ies)\b|\bfindings?\b|\bresearch\b|\bexample\b|\bprecedent\b|\bcase of\b|\bhistor(?:y|ical)\b|\b\d{4}\b|\bstatistic/i.test(firstParagraph);
     return hasEvidence
