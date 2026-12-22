@@ -286,30 +286,25 @@ function deriveBdiFromAnNode(node: ArgumentNetworkNode): string {
 // ── Unmapped Arguments computation ───────────────────────────────────
 
 /**
- * The camp a speaker argues for (t/2778). With the topic's camps: the speaker when it is one of them, or the camp a legacy
- * alias names when that camp is one of them; else ''. With none: the built-in AI map, aliases included, as before.
+ * The camp a speaker argues for (t/2778): the speaker when it is one of the topic's camps, or the camp a legacy alias names when
+ * that camp is one of them; else ''.
  */
-function speakerCampOf(speaker: string, camps: CampSlice | undefined): string {
-  if (!camps) return SPEAKER_TO_POV[speaker] ?? '';
+function speakerCampOf(speaker: string, camps: CampSlice): string {
   if (camps.campKeys.includes(speaker)) return speaker;
   const alias = SPEAKER_TO_POV[speaker] ?? '';
   return camps.campKeys.includes(alias) ? alias : '';
 }
 
-/** One WARN per run naming the speakers that the built-in AI fallback could not place (t/2778); 'user' is never a camp. */
-function warnUnplacedSpeakers(speakers: Set<string>, camps: CampSlice | undefined): void {
+/** One WARN per run naming the speakers the topic's camps cannot place (t/2778); 'user' is never a camp. */
+function warnUnplacedSpeakers(speakers: Set<string>, camps: CampSlice): void {
   if (speakers.size === 0) return;
-  if (camps) {
-    getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', message: `Taxonomy gap analysis (computeUnmappedArguments): ${speakers.size} speaker(s) are not camps of topic "${camps.id}", so every camp prefix counts as another camp's for them; the debate may have been read under the wrong topic`, data: { speakers: [...speakers], topic: camps.id } });
-    return;
-  }
-  getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', message: `Taxonomy gap analysis (computeUnmappedArguments): no topic camps were passed, so ${speakers.size} speaker(s) that are not built-in AI camps are classified against the AI camp prefixes (WARN: fallback to the built-in AI camps)`, data: { speakers: [...speakers] } });
+  getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', message: `Taxonomy gap analysis (computeUnmappedArguments): ${speakers.size} speaker(s) are not camps of topic "${camps.id}", so every camp prefix counts as another camp's for them; the debate may have been read under the wrong topic`, data: { speakers: [...speakers], topic: camps.id } });
 }
 
 function computeUnmappedArguments(
   anNodes: ArgumentNetworkNode[],
   allTaxonomyNodeIds: Set<string>,
-  camps?: CampSlice,
+  camps: CampSlice,
 ): UnmappedArgument[] {
   const unmapped: UnmappedArgument[] = [];
   const unplaced = new Set<string>();
@@ -338,29 +333,17 @@ function computeUnmappedArguments(
   return unmapped;
 }
 
-/** The built-in AI camps' id prefixes, the path taken when no topic camps are passed (t/2778). */
-function legacyPrefixOf(pov: string): string {
-  // POV namespace prefixes: acc-, saf-, skp-
-  if (pov === 'accelerationist') return 'acc-';
-  if (pov === 'safetyist') return 'saf-';
-  if (pov === 'skeptic') return 'skp-';
-  return '';
-}
 
 /** Classify the gap type for an unmapped AN node. */
 function classifyGapType(
   node: ArgumentNetworkNode,
   speakerPov: string,
   allTaxonomyNodeIds: Set<string>,
-  camps?: CampSlice,
+  camps: CampSlice,
 ): 'cross_cutting' | 'novel_argument' | 'refinement_needed' {
   // Check if the node text or ID references another POV's namespace
-  const otherPovPrefixes = camps
-    ? camps.camps.filter(c => c.key !== speakerPov).map(c => c.nodePrefix.toLowerCase())
-    : Object.entries(POV_TO_SPEAKER)
-      .filter(([pov]) => pov !== speakerPov)
-      .map(([pov]) => legacyPrefixOf(pov))
-      .filter(Boolean);
+  // POV namespace prefixes: acc-, saf-, skp-
+  const otherPovPrefixes = camps.camps.filter(c => c.key !== speakerPov).map(c => c.nodePrefix.toLowerCase());
 
   // Check if any part of the node text mentions concepts from other POV namespaces
   const textLower = node.text.toLowerCase();
@@ -524,7 +507,7 @@ export function computeTaxonomyGapAnalysis(
   anNodes: ArgumentNetworkNode[],
   taxonomyNodes: Record<string, TaxonomyNode[]>,
   contextManifests: ContextManifestEntry[],
-  camps?: CampSlice,
+  camps: CampSlice,
 ): TaxonomyGapAnalysis {
   const povs = Object.keys(taxonomyNodes);
 

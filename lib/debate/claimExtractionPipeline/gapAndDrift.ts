@@ -245,7 +245,6 @@ export function runSituationRefExtraction(ctx: ClaimExtractionContext): void {
       ctx.session.id,
       ctx.session.transcript,
       situations,
-      undefined,
       ctx.camps,
     );
 

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { checkEdgeDomainRange, checkReferentialIntegrity, checkBdiConsistency, validateTaxonomy } from './validators.js';
 import type { Edge } from './taxonomyTypes.js';
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the validators take the topic's camps (condition 1)
 function makeEdge(overrides: Partial<Edge> = {}): Edge {
   return {
     source: 'acc-desires-001',
@@ -32,7 +33,7 @@ describe('checkEdgeDomainRange', () => {
       makeEdge({ source: 'acc-desires-001', target: 'sit-001', type: 'INTERPRETS' }),
       makeEdge({ source: 'acc-desires-001', target: 'sit-001', type: 'CONVERGES_WITH' }),
     ];
-    const result = checkEdgeDomainRange(edges, allNodeIds, situationIds);
+    const result = checkEdgeDomainRange(edges, allNodeIds, situationIds, BUILTIN_AI_CONTEXT);
     const unknowns = result.issues.filter(i => i.code === 'UNKNOWN_EDGE_TYPE');
     expect(unknowns).toHaveLength(0);
   });
@@ -41,7 +42,7 @@ describe('checkEdgeDomainRange', () => {
     const edges: Edge[] = [
       makeEdge({ type: 'MOTIVATES' as Edge['type'] }),
     ];
-    const result = checkEdgeDomainRange(edges, allNodeIds, situationIds);
+    const result = checkEdgeDomainRange(edges, allNodeIds, situationIds, BUILTIN_AI_CONTEXT);
     expect(result.valid).toBe(true);
     const unknowns = result.issues.filter(i => i.code === 'UNKNOWN_EDGE_TYPE');
     expect(unknowns).toHaveLength(1);
@@ -57,14 +58,14 @@ describe('checkEdgeDomainRange', () => {
       makeEdge({ type: 'IS_A' as Edge['type'] }),
       makeEdge({ type: 'SUPPORTS' }),
     ];
-    const result = checkEdgeDomainRange(edges, allNodeIds, situationIds);
+    const result = checkEdgeDomainRange(edges, allNodeIds, situationIds, BUILTIN_AI_CONTEXT);
     const unknowns = result.issues.filter(i => i.code === 'UNKNOWN_EDGE_TYPE');
     expect(unknowns).toHaveLength(2);
   });
 
   it('unknown edge type is warning, not error — does not invalidate result', () => {
     const edges: Edge[] = [makeEdge({ type: 'FAKE_TYPE' as Edge['type'] })];
-    const result = checkEdgeDomainRange(edges, allNodeIds, situationIds);
+    const result = checkEdgeDomainRange(edges, allNodeIds, situationIds, BUILTIN_AI_CONTEXT);
     expect(result.valid).toBe(true);
   });
 
@@ -72,7 +73,7 @@ describe('checkEdgeDomainRange', () => {
     const edges: Edge[] = [
       makeEdge({ type: 'INTERPRETS', source: 'acc-desires-001', target: 'saf-beliefs-001' }),
     ];
-    const result = checkEdgeDomainRange(edges, allNodeIds, situationIds);
+    const result = checkEdgeDomainRange(edges, allNodeIds, situationIds, BUILTIN_AI_CONTEXT);
     const issues = result.issues.filter(i => i.code === 'INTERPRETS_NON_SITUATION');
     expect(issues).toHaveLength(1);
   });
@@ -81,7 +82,7 @@ describe('checkEdgeDomainRange', () => {
     const edges: Edge[] = [
       makeEdge({ type: 'TENSION_WITH', source: 'acc-desires-001', target: 'acc-desires-002' }),
     ];
-    const result = checkEdgeDomainRange(edges, allNodeIds, situationIds);
+    const result = checkEdgeDomainRange(edges, allNodeIds, situationIds, BUILTIN_AI_CONTEXT);
     const issues = result.issues.filter(i => i.code === 'SAME_POV_TENSION');
     expect(issues).toHaveLength(1);
   });
@@ -90,7 +91,7 @@ describe('checkEdgeDomainRange', () => {
     const edges: Edge[] = [
       makeEdge({ type: 'SUPPORTS', source: 'acc-desires-001', target: 'saf-beliefs-001' }),
     ];
-    const result = checkEdgeDomainRange(edges, allNodeIds, situationIds);
+    const result = checkEdgeDomainRange(edges, allNodeIds, situationIds, BUILTIN_AI_CONTEXT);
     const issues = result.issues.filter(i => i.code === 'CROSS_POV_SUPPORT_CONTRADICT');
     expect(issues).toHaveLength(1);
   });
@@ -99,7 +100,7 @@ describe('checkEdgeDomainRange', () => {
     const edges: Edge[] = [
       makeEdge({ type: 'FAKE_TYPE' as Edge['type'], source: 'nonexistent-001', target: 'acc-desires-001' }),
     ];
-    const result = checkEdgeDomainRange(edges, allNodeIds, situationIds);
+    const result = checkEdgeDomainRange(edges, allNodeIds, situationIds, BUILTIN_AI_CONTEXT);
     expect(result.issues).toHaveLength(0);
   });
 });
@@ -144,7 +145,7 @@ describe('checkReferentialIntegrity', () => {
       edges: [makeEdge({ source: 'nonexistent-001', target: 'acc-desires-001' })],
     };
     // @ts-expect-error — simplified test data
-    const result = checkReferentialIntegrity(data);
+    const result = checkReferentialIntegrity(data, BUILTIN_AI_CONTEXT);
     const issues = result.issues.filter(i => i.code === 'EDGE_DANGLING_SOURCE');
     expect(issues).toHaveLength(1);
   });
@@ -155,7 +156,7 @@ describe('checkReferentialIntegrity', () => {
       edges: [makeEdge({ source: 'acc-desires-001', target: 'nonexistent-002' })],
     };
     // @ts-expect-error — simplified test data
-    const result = checkReferentialIntegrity(data);
+    const result = checkReferentialIntegrity(data, BUILTIN_AI_CONTEXT);
     const issues = result.issues.filter(i => i.code === 'EDGE_DANGLING_TARGET');
     expect(issues).toHaveLength(1);
   });

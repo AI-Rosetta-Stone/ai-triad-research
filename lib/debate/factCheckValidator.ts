@@ -116,7 +116,7 @@ function coerceDiscrepancy(raw: unknown): FactDiscrepancy | undefined {
  * @param raw the parsed JSON object from the classifier (already run through parseAIJson).
  * @param debateId optional debate id for flight-recorder correlation.
  */
-export function validateFactCheckResult(raw: unknown, debateId?: string, camps?: CampSlice): FactCheckResult {
+export function validateFactCheckResult(raw: unknown, camps: CampSlice, debateId?: string): FactCheckResult {
   const obj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
 
   const rawVerdict = typeof obj.verdict === 'string' ? normalizeVerdict(obj.verdict) : 'unverifiable';

@@ -32,7 +32,7 @@ CRUX ENGAGEMENT: Your situation_assessment MUST identify which active cruxes (fr
 
 GROUNDING DEPTH: Each claim MUST cite 2-4 grounding nodes from the taxonomy — a primary anchor plus 1-3 supporting or contrasting nodes. Draw from different BDI categories (Beliefs for evidence, Desires for values, Intentions for strategy). A single-node grounding is too shallow — show the full argumentative structure.
 
-GROUNDING WEIGHTS: For Belief grounding nodes, include "confidence" (0.0–1.0) from the taxonomy context. For Desire grounding nodes, include "priority" (1–5). For Intention grounding nodes, include "operationality" (1–5). These help downstream stages calibrate rhetorical strength.
+GROUNDING WEIGHTS: Some taxonomy nodes above show a weight beside their ID: (confidence: 0.00-1.00) on Beliefs, (priority: N/5) on Desires, (operationality: N/5) on Intentions. For a grounding node that shows one, copy that value into "confidence", "priority" or "operationality". When a node shows no weight, omit the field. Do not estimate a weight.
 
 NODE-ID ACCURACY: Copy taxonomy node IDs exactly as they appear in REFERENCE MATERIAL. Do NOT modify, prefix, or "correct" them. "cc-040" stays "cc-040" — do not change it to "sit-cc-040" or any other variant.
 

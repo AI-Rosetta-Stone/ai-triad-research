@@ -31,6 +31,6 @@ describe('groundingCategoryIn with the topic camps (t/2778)', () => {
   it('groundingFor passes the camps through', () => {
     const transcript = [{ id: 'e1', speaker: 'grower', taxonomy_refs: [{ node_id: 'grw-beliefs-001' }] }];
     expect(groundingFor(transcript, lookup, { camps: orchard }).nodes[0].category).toBe('beliefs');
-    expect(groundingFor(transcript, lookup).nodes[0].category).toBe('other');
+    expect(groundingFor(transcript, lookup, { camps: BUILTIN_AI_CONTEXT }).nodes[0].category).toBe('other');
   });
 });

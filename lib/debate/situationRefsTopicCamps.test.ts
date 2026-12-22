@@ -32,23 +32,23 @@ afterEach(() => clearGlobalRecorder());
 describe('extractSituationDebateRefs with the topic camps (t/2778)', () => {
   it('orchard-trade: matches through each pack camp interpretation, and not through an AI key', () => {
     for (const key of ['grower', 'broker', 'critic']) {
-      expect(extractSituationDebateRefs('d1', [turn('t1', words)], [sit('sit-001', { [key]: words })], undefined, orchard).refs.get('sit-001')?.match_type).toBe('semantic_match');
+      expect(extractSituationDebateRefs('d1', [turn('t1', words)], [sit('sit-001', { [key]: words })], orchard).refs.get('sit-001')?.match_type).toBe('semantic_match');
     }
-    expect(extractSituationDebateRefs('d1', [turn('t1', words)], [sit('sit-001', { safetyist: words })], undefined, orchard).refs.size).toBe(0);
+    expect(extractSituationDebateRefs('d1', [turn('t1', words)], [sit('sit-001', { safetyist: words })], orchard).refs.size).toBe(0);
   });
 
   it('orchard-trade: records no WARN', () => {
     const record = vi.fn();
     setGlobalRecorder({ record } as never);
-    extractSituationDebateRefs('d1', [turn('t1', words)], [sit('sit-001', { grower: words })], undefined, orchard);
+    extractSituationDebateRefs('d1', [turn('t1', words)], [sit('sit-001', { grower: words })], orchard);
     expect(warnsOf(record)).toEqual([]);
   });
 
   it('the AI topic context matches exactly as passing no camps', () => {
     const sits = [sit('sit-001', { accelerationist: words }), sit('sit-002', { skeptic: { summary: 'harvest pruning', belief: 'b' } }), sit('sit-003', { grower: words })];
     const turns = [turn('t1', words), turn('t2', 'harvest pruning ladders')];
-    const a = extractSituationDebateRefs('d1', turns, sits, undefined, BUILTIN_AI_CONTEXT);
-    const b = extractSituationDebateRefs('d1', turns, sits);
+    const a = extractSituationDebateRefs('d1', turns, sits, BUILTIN_AI_CONTEXT);
+    const b = extractSituationDebateRefs('d1', turns, sits, BUILTIN_AI_CONTEXT);
     expect([...a.refs]).toEqual([...b.refs]);
     expect(a.stats).toEqual(b.stats);
   });
@@ -61,30 +61,19 @@ describe('extractSituationDebateRefs with the topic camps (t/2778)', () => {
   });
 });
 
-describe('extractSituationDebateRefs with no topic camps (t/2778 WARN)', () => {
-  it('names each interpretation key it does not read once, in one WARN', () => {
-    const record = vi.fn();
-    setGlobalRecorder({ record } as never);
-    extractSituationDebateRefs('d1', [turn('t1', words)], [sit('sit-001', { grower: words, safetyist: 'x' }), sit('sit-002', { broker: 'y', grower: 'z' })]);
-    expect(warnsOf(record)).toEqual([{
-      type: 'system.error', component: 'debate-engine', level: 'warn',
-      message: 'Situation refs (extractSituationDebateRefs): no topic camps were passed, so 2 interpretation key(s) that are not built-in AI camps are not matched (WARN: fallback to the built-in AI camps)',
-      data: { keys: ['grower', 'broker'] },
-    }]);
-  });
-
+describe('extractSituationDebateRefs on the AI topic records no WARN (t/2778)', () => {
   it('records no WARN when every key is an AI camp, or a situation has no interpretations', () => {
     const record = vi.fn();
     setGlobalRecorder({ record } as never);
     const bare = { id: 'sit-002', label: 'a', description: 'b', linked_nodes: [], conflict_ids: [] } as unknown as SituationNode;
-    extractSituationDebateRefs('d1', [turn('t1', words)], [sit('sit-001', { accelerationist: 'a', safetyist: 'b', skeptic: 'c' }), bare]);
+    extractSituationDebateRefs('d1', [turn('t1', words)], [sit('sit-001', { accelerationist: 'a', safetyist: 'b', skeptic: 'c' }), bare], BUILTIN_AI_CONTEXT);
     expect(warnsOf(record)).toEqual([]);
   });
 
   it('records no WARN when there are no turns or no situations (the early return)', () => {
     const record = vi.fn();
     setGlobalRecorder({ record } as never);
-    extractSituationDebateRefs('d1', [], [sit('sit-001', { grower: words })]);
+    extractSituationDebateRefs('d1', [], [sit('sit-001', { grower: words })], BUILTIN_AI_CONTEXT);
     expect(warnsOf(record)).toEqual([]);
   });
 });
