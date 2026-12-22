@@ -10,6 +10,7 @@ import type { ColloquialTerm } from '../../../../lib/dictionary/types.js';
 import type { Entity } from '../../../../lib/entities/types.js';
 import type { Organization } from '../../../../lib/organizations/types.js';
 import * as fileIO from '../storage/fileIO.js';
+import { log } from '../logger.js';
 import { getOrganizationById, buildTopicOrgIndexes, organizationByIdIn, type TopicOrgIndexes } from '../organizations.js';
 import { loadSourcesIndex } from '../storage/sourcesIndexReader.js';
 import { readTaxonomyFileFor, type TopicReadScope } from '../storage/topicPackReaders.js';
@@ -53,7 +54,11 @@ export function createTopicEntityCaches(): TopicEntityCaches {
 const isAbsentFile = (err: unknown): boolean => (err as { code?: unknown } | null)?.code === 'TAXONOMY_FILE_NOT_FOUND';
 /** An absent file is "no such node"; any other failure is the error. */
 async function readOrNull(scope: TopicReadScope, pov: string): Promise<unknown> {
-  try { return await readTaxonomyFileFor(scope, pov); } catch (err) { if (isAbsentFile(err)) return null; throw err; }
+  try { return await readTaxonomyFileFor(scope, pov); } catch (err) {
+    if (!isAbsentFile(err)) throw err;
+    log.server.warn({ component: 'entity-readers', topic: scope.ctx.id }, 'entity ref: the topic has no such taxonomy file; the ref is not found (t/2170 B2 group 4b)'); // an expected absence: no such node
+    return null;
+  }
 }
 
 /** Another topic's readers: its own backend, base-ref pinned where the default reader is, cached per topic where the default one caches. */
