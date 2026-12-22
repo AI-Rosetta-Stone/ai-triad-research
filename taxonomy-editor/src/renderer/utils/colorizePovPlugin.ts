@@ -2,31 +2,78 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import './colorizePov.css';
-import { useMemo } from 'react';
 import { visit, SKIP } from 'unist-util-visit';
 import type { Root, Text, Parent } from 'mdast';
+import { useMemo } from 'react';
 import type { Plugin, Pluggable } from 'unified';
-import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
 import { useTopic } from '../topic/TopicProvider';
 
-/** A camp the plugin colours: its display name and its prefix (the `--color-<prefix>` token). */
-export interface PovCamp { label: string; prefix: string }
-export interface ColorizePovOptions { camps: readonly PovCamp[] }
+const POV_CLASSES: Record<string, string> = {
+  accelerationist: 'pov-acc',
+  safetyist: 'pov-saf',
+  skeptic: 'pov-skp',
+};
 
-/** @deprecated [topic-wrapper] the AI topic's camps, used only while a caller has not moved to `useColorizePovPlugin()` (t/2757 S2b/S2c remove it). */
-const AI_CAMPS: readonly PovCamp[] = BUILTIN_AI_CONTEXT.camps.map(c => ({ label: c.label, prefix: c.prefix }));
-
-const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const POV_RE = /(Accelerationist|Safetyist|Skeptic)/gi;
 
 /**
- * Remark plugin (t/2757 S2): wraps each camp name of `camps` in <span class="pov-name" style="--camp-name: var(--color-<prefix>)">
- * wherever it appears in markdown text. One CSS rule (colorizePov.css) reads --camp-name. Skips code blocks and inline code.
- * Without options it colours the AI topic's camps (deprecated default; the old `pov-acc|saf|skp` class is also emitted for them).
+ * @deprecated [topic-wrapper] colours the AI topic's three camps only (t/2757 S2b/S2c move the remaining callers to `useColorizePovPlugin()`, then this goes).
+ * Remark plugin: wraps POV camp names in <span class="pov-name pov-{acc|saf|skp}">
+ * wherever they appear in markdown text. CSS in styles.css applies the camp colors.
+ * Skips code blocks and inline code.
  */
-export const remarkColorizePov: Plugin<[ColorizePovOptions?], Root> = (options) => {
-  const camps = options?.camps ?? AI_CAMPS;
-  const legacy = options?.camps === undefined;
-  const byLabel = new Map(camps.map(c => [c.label.toLowerCase(), c.prefix]));
+export const remarkColorizePov: Plugin<[], Root> = () => (tree) => {
+  visit(tree, 'text', (node, index, parent) => {
+    if (index == null || !parent) return;
+
+    POV_RE.lastIndex = 0;
+    if (!POV_RE.test((node as Text).value)) return;
+    POV_RE.lastIndex = 0;
+
+    // Walk up to skip text inside code blocks — parent types 'code' and 'inlineCode'
+    // are not 'text', so this visitor is never called inside them.
+
+    const value = (node as Text).value;
+    const parts: object[] = [];
+    let last = 0;
+    let m: RegExpExecArray | null;
+
+    while ((m = POV_RE.exec(value)) !== null) {
+      if (m.index > last) {
+        parts.push({ type: 'text', value: value.slice(last, m.index) });
+      }
+      const cssClass = POV_CLASSES[m[0].toLowerCase()];
+      parts.push({
+        type: 'povName',
+        data: {
+          hName: 'span',
+          hProperties: { className: `pov-name ${cssClass}` },
+        },
+        children: [{ type: 'text', value: m[0] }],
+      });
+      last = m.index + m[0].length;
+    }
+    if (last < value.length) {
+      parts.push({ type: 'text', value: value.slice(last) });
+    }
+
+    (parent as unknown as Parent).children.splice(index, 1, ...(parts as Parameters<typeof Array.prototype.splice>[2][]));
+    return [SKIP, index + parts.length] as const;
+  });
+};
+
+/** A camp the topic-aware plugin colours: its display name and its prefix (the `--color-<prefix>` token). */
+export interface PovCamp { label: string; prefix: string }
+export interface ColorizePovCampsOptions { camps: readonly PovCamp[] }
+
+const escapeRe = (v: string): string => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Remark plugin (t/2757 S2): wraps each camp name of the REQUIRED `camps` option in <span class="pov-name" style="--camp-name: var(--color-<prefix>)">.
+ * One CSS rule (colorizePov.css) reads --camp-name. Holds no camp of its own: a site that forgets `camps` fails tsc. Skips code and inline code.
+ */
+export const remarkColorizePovCamps: Plugin<[ColorizePovCampsOptions], Root> = (options) => {
+  const byLabel = new Map(options.camps.map(c => [c.label.toLowerCase(), c.prefix]));
   const labels = [...byLabel.keys()].sort((a, b) => b.length - a.length).map(escapeRe);
   if (labels.length === 0) return () => undefined;
   const re = new RegExp(`(${labels.join('|')})`, 'gi');
@@ -37,8 +84,6 @@ export const remarkColorizePov: Plugin<[ColorizePovOptions?], Root> = (options) 
       re.lastIndex = 0;
       if (!re.test(value)) return;
       re.lastIndex = 0;
-
-      // Text inside code blocks and inline code is never a 'text' node, so this visitor is not called there.
       const parts: object[] = [];
       let last = 0;
       let m: RegExpExecArray | null;
@@ -47,13 +92,12 @@ export const remarkColorizePov: Plugin<[ColorizePovOptions?], Root> = (options) 
         const prefix = byLabel.get(m[0].toLowerCase()) as string;
         parts.push({
           type: 'povName',
-          data: { hName: 'span', hProperties: { className: legacy ? `pov-name pov-${prefix}` : 'pov-name', style: `--camp-name: var(--color-${prefix})` } },
+          data: { hName: 'span', hProperties: { className: 'pov-name', style: `--camp-name: var(--color-${prefix})` } },
           children: [{ type: 'text', value: m[0] }],
         });
         last = m.index + m[0].length;
       }
       if (last < value.length) parts.push({ type: 'text', value: value.slice(last) });
-
       (parent as unknown as Parent).children.splice(index, 1, ...(parts as Parameters<typeof Array.prototype.splice>[2][]));
       return [SKIP, index + parts.length] as const;
     });
@@ -63,5 +107,5 @@ export const remarkColorizePov: Plugin<[ColorizePovOptions?], Root> = (options) 
 /** The plugin entry for the topic in force (memoised on the camps), for a component to put in its `remarkPlugins`. */
 export function useColorizePovPlugin(): Pluggable {
   const camps = useTopic().camps;
-  return useMemo<Pluggable>(() => [remarkColorizePov, { camps: camps.map(c => ({ label: c.label, prefix: c.prefix })) }], [camps]);
+  return useMemo<Pluggable>(() => [remarkColorizePovCamps, { camps: camps.map(c => ({ label: c.label, prefix: c.prefix })) }], [camps]);
 }
