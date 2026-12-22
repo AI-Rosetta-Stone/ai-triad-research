@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
+// aipack-exempt: asserts the two fixture packs never touch the AI data root or .aitriad.json; it reads no real AI data (t/2803)
 
 // @vitest-environment node
 // t/2202 (phase 4 A, part 1): the two-pack test at library level, the gate for phase 6's server work (t/2155#3).

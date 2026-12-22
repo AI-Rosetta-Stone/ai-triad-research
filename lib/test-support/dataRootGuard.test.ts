@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
+// aipack-exempt: runs against a mocked protected root under os.tmpdir(); it reads no real AI data (t/2803)
 
 // @vitest-environment node
 

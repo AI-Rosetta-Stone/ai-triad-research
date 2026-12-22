@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
+// aipack-exempt: reads only the folder names in .aitriad.json and writes synthetic documents to a temp root; it reads no real AI data (t/2803)
 
 // @vitest-environment node
 // t/1968 schema slice part 2 (Quality's pins on #7003): (A) scripts/validate-schemas.mjs end to end under tsx, on a temporary data root;
