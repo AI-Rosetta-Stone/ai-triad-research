@@ -1,10 +1,13 @@
 import { interpretationText, Interpretation } from '@lib/debate';
+import type { TopicContext } from '@lib/topic/browser';
 
 export function buildAttributeExtractionUserPrompt(
+  topic: TopicContext,
   node: {
     id: string; label: string; description: string;
     pov: string; category?: string;
-    interpretations?: { accelerationist: Interpretation; safetyist: Interpretation; skeptic: Interpretation };
+    /** Per-camp values keyed by the topic's own camp keys (t/2762). */
+    interpretations?: Record<string, Interpretation>;
   },
 ): string {
   let nodeBlock = `NODE TO ANALYZE:
@@ -14,11 +17,11 @@ export function buildAttributeExtractionUserPrompt(
   Label: ${node.label}
   Description: ${node.description}`;
 
-  if (node.interpretations) {
-    nodeBlock += `
-  Accelerationist Interpretation: ${interpretationText(node.interpretations.accelerationist)}
-  Safetyist Interpretation: ${interpretationText(node.interpretations.safetyist)}
-  Skeptic Interpretation: ${interpretationText(node.interpretations.skeptic)}`;
+  const interpretations = node.interpretations;
+  if (interpretations) {
+    nodeBlock += topic.camps
+      .map((camp) => `\n  ${camp.label} Interpretation: ${interpretationText(interpretations[camp.key])}`)
+      .join('');
   }
 
   return `${nodeBlock}

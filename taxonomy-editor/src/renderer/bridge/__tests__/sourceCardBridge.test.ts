@@ -16,10 +16,10 @@ vi.mock('../resilience', () => ({
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
 vi.mock('../instrumentBridge', () => ({ instrumentBridge: (raw: unknown) => raw }));
 
-function jsonResponse(body: unknown, status = 200): Response {
+function jsonResponse(body: unknown, status = 200, extraHeaders: Record<string, string> = {}): Response {
   return {
-    ok: status >= 200 && status < 300, status, headers: new Headers({ 'content-type': 'application/json' }),
-    json: () => Promise.resolve(body), text: () => Promise.resolve(JSON.stringify(body)), clone() { return jsonResponse(body, status); },
+    ok: status >= 200 && status < 300, status, headers: new Headers({ 'content-type': 'application/json', ...extraHeaders }),
+    json: () => Promise.resolve(body), text: () => Promise.resolve(JSON.stringify(body)), clone() { return jsonResponse(body, status, extraHeaders); },
   } as unknown as Response;
 }
 
@@ -47,5 +47,20 @@ describe('web-bridge getSourceCard (t/2402)', () => {
     resilientFetch.mockResolvedValue(jsonResponse({ error: 'boom' }, 500));
     const { api } = await import('../web-bridge');
     await expect(api.getSourceCard('doc-1')).resolves.toEqual({ available: false });
+  });
+
+  // t/2906: the source routes limit each caller; a 429 is not 'no card'.
+  it('a 429 is thrown, with the Retry-After seconds, and is not turned into "no card"', async () => {
+    resilientFetch.mockResolvedValue(jsonResponse({ error: 'rate_limited' }, 429, { 'retry-after': '17' }));
+    const { api } = await import('../web-bridge');
+    await expect(api.getSourceCard('doc-1')).rejects.toMatchObject({ httpStatus: 429, retryAfterS: 17 });
+  });
+
+  it('a 429 without a usable Retry-After is still thrown, with no retryAfterS', async () => {
+    resilientFetch.mockResolvedValue(jsonResponse({ error: 'rate_limited' }, 429, { 'retry-after': 'soon' }));
+    const { api } = await import('../web-bridge');
+    const err = await api.getSourceCard('doc-1').catch((e: unknown) => e) as { httpStatus?: number; retryAfterS?: number };
+    expect(err.httpStatus).toBe(429);
+    expect(err.retryAfterS).toBeUndefined();
   });
 });

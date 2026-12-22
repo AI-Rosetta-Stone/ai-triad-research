@@ -15,6 +15,7 @@ import { submitAskToCommunityRest } from './communityAskSubmit';
 import { createTaxonomyVersions } from './taxonomyVersions';
 import { exportInquiryToFileWeb } from './inquiryExportWeb';
 import { instrumentBridge } from './instrumentBridge'; import { makeCancellationError } from './cancellation';
+import { parseRetryAfterS, rethrowIfRateLimited } from './retryAfter';
 import { ActionableError } from '@lib/debate/errors';
 import { desktopOnlyError } from './desktopOnly';
 import { withTopicRefusal } from './topicRouteRefusal';
@@ -219,10 +220,11 @@ async function isAnonymous(): Promise<boolean> {
 async function assertGetOk(path: string, res: Response): Promise<void> {
   if (!res.ok) {
     const text = await res.text();
-    throwHttpError(res.status, new ActionableError({
+    const retryAfterS = res.status === 429 ? parseRetryAfterS(res.headers.get('retry-after')) : undefined; // t/2906: a per-caller limit says when to ask again
+    throwHttpError(res.status, Object.assign(new ActionableError({
       goal: 'Fetch data from server', problem: `GET ${path} failed with HTTP ${res.status}: ${text}`, location: 'web-bridge.get',
       nextSteps: nextStepsForStatus(res.status, text),
-    }));
+    }), retryAfterS === undefined ? {} : { retryAfterS }));
   }
   const ct = res.headers.get('content-type') || '';
   if (ct.includes('text/html')) {
@@ -771,7 +773,7 @@ const rawApi: AppAPI = {
   loadSnapshot: (sourceId) => snapshotOrSignIn(get(`/api/snapshots/${encodeURIComponent(sourceId)}`), bridgeWarn('loadSnapshot failed', null)), // t/678: sign-in refusal → prompt
   // t/1513: the hosted server never fetches a user-supplied URL (HLD 2.6 option a): no Ollama server selection on the web build.
   listOllamaModels: async () => ({ models: [], error: 'Choosing an Ollama server is available in the desktop app only.' }),
-  getSourceCard: (docId) => get(`/api/source-card/${encodeURIComponent(docId)}`).then(r => r as SourceCardAnswer).catch(bridgeWarn('getSourceCard failed', { available: false } as SourceCardAnswer)), // t/2402
+  getSourceCard: (docId) => get(`/api/source-card/${encodeURIComponent(docId)}`).then(r => r as SourceCardAnswer).catch((err: unknown) => { rethrowIfRateLimited(err); return bridgeWarn('getSourceCard failed', { available: false } as SourceCardAnswer)(err); }), // t/2402, t/2906
   resolveSourceDocument: (docId) => get(`/api/source-documents/${encodeURIComponent(docId)}`).then(r => r as SourceDocumentResolution).catch(bridgeWarn('resolveSourceDocument failed', { available: false, type: null })),
 
   // Data management

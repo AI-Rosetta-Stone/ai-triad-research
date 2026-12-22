@@ -5,7 +5,7 @@
 // and for a swapped context (the proof the read is real).
 import { describe, expect, it } from 'vitest';
 import { BUILTIN_AI_CONTEXT, createTopicContext, type TopicContext } from '@lib/topic/browser';
-import { emptyPovGroups, initialExpandedPovs, povLabel, unmappedPovOrder } from './campViews';
+import { emptyPovGroups, initialExpandedPovs, povLabel, unmappedPovOrder, povView, povColorVar, skepticRolePov } from './campViews';
 
 // A context with other camps: the built-in manifest with its first camp dropped and the last one given another short label.
 function swapped(): TopicContext {
@@ -53,5 +53,46 @@ describe('campViews with a swapped context', () => {
     expect(povLabel(topic, 'accelerationist')).toBe('acc');
     expect(povLabel(topic, 'skeptic')).toBe('Zed');
     expect(povLabel(topic, 'situations')).toBe('CC');
+  });
+});
+
+describe('povView: the view a pane renders for a POV tag', () => {
+  it('a camp takes its label and its colour tokens', () => {
+    expect(povView(BUILTIN_AI_CONTEXT, 'accelerationist')).toEqual({
+      label: 'Accelerationist', colorVar: 'var(--color-acc)', bgVar: 'var(--bg-acc)',
+    });
+  });
+
+  it('situations keep the app look', () => {
+    expect(povView(BUILTIN_AI_CONTEXT, 'situations')).toEqual({
+      label: 'Situations', colorVar: 'var(--text-secondary)', bgVar: 'var(--bg-secondary)',
+    });
+  });
+
+  it('a tag that is neither a camp nor situations renders a muted fallback label', () => {
+    expect(povView(BUILTIN_AI_CONTEXT, 'unknownpov')).toEqual({
+      label: 'unknownpov', colorVar: 'var(--text-secondary)', bgVar: '',
+    });
+  });
+});
+
+describe('povColorVar', () => {
+  it('gives a camp its colour token, and everything else the muted fallback', () => {
+    expect(povColorVar(BUILTIN_AI_CONTEXT, 'skeptic')).toBe('var(--color-skp)');
+    expect(povColorVar(BUILTIN_AI_CONTEXT, 'situations')).toBe('var(--text-muted)');
+    expect(povColorVar(BUILTIN_AI_CONTEXT, 'unknownpov')).toBe('var(--text-muted)');
+  });
+});
+
+describe('skepticRolePov', () => {
+  it('finds the camp whose role is skeptic', () => {
+    expect(skepticRolePov(BUILTIN_AI_CONTEXT)).toBe('skeptic');
+  });
+
+  it('is undefined when no camp of the topic has the skeptic role', () => {
+    const m = BUILTIN_AI_CONTEXT.manifest;
+    const camps = m.camps.map((c) => ({ ...c, role: 'for' as const }));
+    const topic = createTopicContext({ ...m, camps } as typeof m, { packRoot: '<test>' });
+    expect(skepticRolePov(topic)).toBeUndefined();
   });
 });
