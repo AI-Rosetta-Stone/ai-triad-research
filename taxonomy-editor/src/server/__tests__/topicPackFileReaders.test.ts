@@ -14,7 +14,7 @@ import { clearDuplicateOfMemoForTests } from '../storage/sourceDuplicateOf.js';
 import type { TopicReadScope } from '../storage/topicPackReaders.js';
 import {
   readConflictsWithVersionFor, readConflictClustersWithVersionFor, readAggregatedCruxesWithVersionFor, readLineageCategoriesFor,
-  readPolicyRegistryFor, readLineageEnrichmentsFor, isDataAvailableFor, PACK_FIXED_PATHS, loadSyntheticCorpusFor, loadDictionaryFor, readPackFileFor, resolveSourceDocumentFor, readSourceDocumentPdfFor, readSourceEvidenceIndexFor, readContainerMentionsFor, readOrganizationsFor, readOrganizationEdgesFor, readEntitiesFor,
+  readPolicyRegistryFor, readLineageEnrichmentsFor, isDataAvailableFor, PACK_FIXED_PATHS, loadSyntheticCorpusFor, loadDictionaryFor, loadColloquialTermsFor, readPackFileFor, resolveSourceDocumentFor, readSourceDocumentPdfFor, readSourceEvidenceIndexFor, readContainerMentionsFor, readOrganizationsFor, readOrganizationEdgesFor, readEntitiesFor,
 } from '../storage/topicPackFileReaders.js';
 
 const M = BUILTIN_AI_MANIFEST as TopicManifest;
@@ -237,6 +237,17 @@ describe('the synthetic corpus and the dictionary (t/2172 PR4b-2b)', () => {
     expect(await loadDictionaryFor({ backend: backendOf({}), ctx: a })).toEqual({ standardized: [], colloquial: [], lintViolations: [] });
     const enoent: TopicReadScope = { backend: { readFile: vi.fn(), listDirectory: vi.fn(async () => { throw Object.assign(new Error('x'), { code: 'ENOENT' }); }) }, ctx: a };
     expect(await loadDictionaryFor(enoent)).toEqual({ standardized: [], colloquial: [], lintViolations: [] });
+  });
+  it('the colloquial terms alone: only the colloquial folder is listed or read, per topic; same errors as the dictionary', async () => {
+    const be = backendOf({ [`${A}/dictionary/standardized/t1.json`]: '{nope', [`${A}/dictionary/colloquial/c1.json`]: '{"term":"c"}', [`${B}/dictionary/colloquial/c2.json`]: '{"term":"beta"}' });
+    expect(await loadColloquialTermsFor({ backend: be, ctx: a })).toEqual([{ term: 'c' }]); // the broken standardized file is never touched
+    expect(be.listDirectory).toHaveBeenCalledTimes(1);
+    expect(be.listDirectory).toHaveBeenCalledWith(`${A}/dictionary/colloquial`);
+    expect(be.reads.every((r) => r.p.includes('/dictionary/colloquial/'))).toBe(true);
+    expect(await loadColloquialTermsFor({ backend: backendOf({}), ctx: a })).toEqual([]);
+    await expect(loadColloquialTermsFor({ backend: backendOf({ [`${A}/dictionary/colloquial/c1.json`]: '{nope' }), ctx: a })).rejects.toMatchObject({ code: 'pack_file_unreadable' });
+    const noList: TopicReadScope = { backend: { readFile: vi.fn(), listDirectory: vi.fn(async () => { throw Object.assign(new Error('EIO'), { code: 'EIO' }); }) }, ctx: a };
+    await expect(loadColloquialTermsFor(noList)).rejects.toMatchObject({ code: 'pack_file_unreadable' });
   });
   it('a term file that cannot be parsed, or a folder that cannot be listed, is pack_file_unreadable', async () => {
     const badTerm = backendOf({ [`${A}/dictionary/standardized/t1.json`]: '{nope' });
