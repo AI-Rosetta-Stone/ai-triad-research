@@ -12,6 +12,7 @@ import { seatSouls, type SeatSouls } from '../hooks/useDebateStore/shared/seatSo
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useDebateStore } from '../hooks/useDebateStore';
 import { formatTaxonomyContext } from './taxonomyContext';
+import { debatePolicyQuery } from './debatePolicyQuery'; // t/2892
 import type { TaxonomyContext } from './taxonomyContext';
 import type { PovNode, SituationNode } from '../types/taxonomy';
 import { interpretationText } from '../types/taxonomy';
@@ -86,7 +87,7 @@ export function generatePromptPreview(promptId: string): PromptPreviewResult | n
   const poverInfo = previewSouls.soul;
   const pov = poverInfo.pov;
   const ctx = getTaxCtx(pov);
-  const taxonomyBlock = formatTaxonomyContext(ctx, pov);
+  const taxonomyBlock = formatTaxonomyContext(ctx, pov, undefined, { policyQuery: debatePolicyQuery(session) });
   const transcript = formatTranscript();
   const sections: { name: string; charCount: number; tokenEstimate: number }[] = [];
 

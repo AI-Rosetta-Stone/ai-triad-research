@@ -13,6 +13,7 @@ import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { parsePoverResponse, formatRecentTranscript } from '@lib/debate/helpers';
 import { formatTaxonomyContext } from '../../../utils/taxonomyContext';
+import { debatePolicyQuery } from '../../../utils/debatePolicyQuery'; // t/2892: the topic the policy list is ranked against
 import { formatCommitments, formatEstablishedPoints } from '../../../prompts/argumentNetwork';
 import { mapErrorToUserMessage } from '../../../utils/errorMessages';
 import { getSpeakerModel } from '../shared/modelConfig';
@@ -97,7 +98,7 @@ async function buildTaxonomyBlock(input: QuestionTurnInput, info: PovInfo): Prom
   }));
   const establishedBlock = formatEstablishedPoints(allANNodes, info.label, 10);
   const edgeBlock = formatDebaterEdgeContext(info.pov);
-  const taxonomyBlock = formatTaxonomyContext(ctx, info.pov) + commitBlock + establishedBlock + edgeBlock;
+  const taxonomyBlock = formatTaxonomyContext(ctx, info.pov, undefined, { policyQuery: debatePolicyQuery(get().activeDebate) }) + commitBlock + establishedBlock + edgeBlock;
   return { ctx, commitBlock, taxonomyBlock };
 }
 
