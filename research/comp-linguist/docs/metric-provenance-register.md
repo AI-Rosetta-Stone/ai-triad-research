@@ -689,6 +689,20 @@ The four moderator values have no evidence pointer; the before/after interventio
 
 No evidence pointer behind any value; n = 0. `targeted_claims_max_chars` is a soft bound above 14 targets, because each claim keeps an 80-character floor. Observed in code at #8275 d0b0f96dd (not yet merged when this row was written; re-read against main once it lands). The `cite_shortlist_enabled` flag stays off until a replay shows at least 95% of the refs the debaters currently cite fall inside the shortlist on at least 10 runs (CL 2; not run). Runs with the shortlist on are not pooled with runs with it off.
 
+## 29. Replay rules, gate lines and brief/plan prompt rulings, Dec 2026 (t/2850, t/2852, t/2853, t/2901, t/2904, t/2849)
+
+| Item | Value | Where | Provenance |
+|---|---|---|---|
+| Moderator-context pooling | runs across a `behaviour_revision` move are not pooled | t/2850 ruling | stipulated |
+| Cite-shortlist gate (t/2901#8) | group needs n >= 300 block refs; (a) coverage, (b) self-found retention over block entries, (b') >= 85% when non-block refs exceed 10%; k of m reported, m < 30 means not measured | gate tool (t/2901#7, checked by CL 2 at t/2901#9) | stipulated (85% and 95% lines) |
+| Cite replay rule (t/2901#5, #6, #19) | floor = B vs A; sign test p < 0.05 on >= 10 discordant pairs, read per model across months; judge arm-blind, shuffled, 95/5 guard, n_unrated > 5% = uninterpretable | not run | stipulated |
+| `cite_shortlist_enabled` | stays 0: the shortlist saves 6.7% of the cite prompt (60,099 to 56,071 chars; about 1.7% of turn input), replay not worth about $3.50 (t/2901, closed by the Tech Lead) | `calibration-config.json` | stipulated |
+| Brief weights, defect D (t/2853, t/2904) | D reverted (t/2853#26); V2 copy-or-omit paragraph accepted (t/2904#11): invented-weight share 11.5% (55/479) vs 31.1% (139/447), limit 15.5%; fidelity 98.9% (281/284); judge 46 vs 45 (n=94); parse failures 17 vs 17 | `turn-pipeline.ts` (#8297) | derived from one replay, one model (gemini-3.5-flash-lite), debate-turn brief only; thresholds stipulated |
+| COMMIT directive check (t/2849) | requires concede, hold and change/revise/abandon/reconsider in paragraph 1 (3 of 3) | `directiveCompliance.ts` (#8300) | stipulated; no replay |
+| t/2852 trim | not cleared (t/2852#12) | n/a | n/a |
+
+Corrections and limits. Defect D as first stated in the t/2841 review was overstated: about two thirds of the old arm's weights sit on labelled nodes and copy the shown value 99% (285/288); the defect is weights on nodes that show none (t/2904#12). The `[Speculative, confidence: ...]` label form is untested, not passed: n = 0 grounded cases in the replay (t/2904#21, #22). The opening-statement brief still carries the pre-D paragraph and is unmeasured. The t/2853 plan cut (#8300, items 1 to 3) and the vocabulary-bullet removal have no effect size; watch plan-stage parse failures and voice-differentiation signals. Runs before and after each `behaviour_revision` move (#8297, #8300) are not pooled.
+
 ## Maintenance
 
 - Every PR adding or modifying a metric, threshold, weight, or lexicon must state its provenance class and update this register in the same PR (CL review checklist item).
