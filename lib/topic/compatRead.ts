@@ -8,7 +8,7 @@
  *     loads in an older build. The CHECK (parseTopicManifest, the data repository's check, New Topic) keeps refusing it.
  *  2. The built-in topic's logged FALLBACK (rule 3 of t/2740): the AI pack's topic.json has no `compat` until t/2752, and the loader builds the AI topic's context from
  *     it, so `compatNames` would answer nothing and a reader of a per-camp record would see 'none' for every AI record, with no error. When the pack's manifest is the
- *     fallback manifest's topic (same id and the same camp keys) and has no entry of its own, the fallback's entry is used and the caller logs
+ *     fallback manifest's topic (same id and the same camp keys, compared as a set) and has no entry of its own, the fallback's entry is used and the caller logs
  *     `PACK_CONTENT_FALLBACK kind=compat`. Any other topic never receives it.
  *
  * Pure. No I/O.
@@ -29,10 +29,10 @@ export function dropUnknownCompatRecords(raw: unknown): { raw: unknown; dropped:
 }
 
 /** The manifest with the fallback's compat entry, when the fallback applies (see the file header); otherwise the manifest unchanged. */
-export function applyCompatFallback(manifest: TopicManifest, fallback: TopicManifest | undefined): { manifest: TopicManifest; used: boolean } {
+export function applyCompatFallback(manifest: TopicManifest, fallback: TopicManifest | undefined): { manifest: TopicManifest; used: boolean; campsDiffer?: true } {
   if (!fallback?.compat?.campFields || manifest.compat?.campFields) return { manifest, used: false };
   if (manifest.topic.id !== fallback.topic.id) return { manifest, used: false };
-  const keys = (m: TopicManifest): string => m.camps.map((c) => c.key).join('|');
-  if (keys(manifest) !== keys(fallback)) return { manifest, used: false };
+  const keys = (m: TopicManifest): string => m.camps.map((c) => c.key).sort().join('|');
+  if (keys(manifest) !== keys(fallback)) return { manifest, used: false, campsDiffer: true };
   return { manifest: { ...manifest, compat: structuredClone(fallback.compat) }, used: true };
 }

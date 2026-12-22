@@ -25,6 +25,8 @@ export const WORDING_FORMAT = 1;
 
 /** The platform's audience ids (the moderator's news-report audiences) and the prompt ids a worked example may be keyed by. */
 export const AUDIENCE_IDS = ['policymakers', 'academic_community', 'technical_researchers', 'industry_leaders', 'general_public'] as const;
+/** The prompts that describe the camps in their own words (`campBlock`): PowerShell's graph-query, ingestion-priority, taxonomy-proposal and triad-dialogue-synthesis (t/2744#6). Adding one is one entry. */
+export const CAMP_BLOCK_PROMPT_IDS = ['graph-query', 'ingestion-priority', 'taxonomy-proposal', 'triad-dialogue-synthesis'] as const;
 export const WORKED_EXAMPLE_PROMPT_IDS = ['attribute-extraction', 'edge-discovery', 'fallacy-analysis', 'policy-actions', 'pov-aphorism', 'triad-dialogue-synthesis'] as const;
 
 /**
@@ -50,6 +52,7 @@ export const WORDING_LIMITS = {
   campClassificationGuidance: { text: 6000 },
   workedExamples: { text: 12000 },
   explainerExamples: { entries: 200, text: 600 },
+  campBlock: { text: 6000 },
   steelmanVocabulary: { entries: 40, text: 40 },
 } as const;
 const L = WORDING_LIMITS;
@@ -80,9 +83,11 @@ const SLOT_SCHEMAS = {
   campVoice: byCamp(L.campVoice.text),
   campClassificationGuidance: byCamp(L.campClassificationGuidance.text),
   workedExamples: byKeys(WORKED_EXAMPLE_PROMPT_IDS, prompt(L.workedExamples.text), true),
-  /** One example sentence per explainer term id (fallacy, epistemic type, rhetorical strategy, emotional register). SHOWN ON SCREEN, so plain text. */
+  /** The AI pack's camp wording for each prompt that describes the camps (three prompts describe the same camp three ways). Absent: the renderer builds the camp list from the manifest. New Topic never writes it. */
+  campBlock: byKeys(CAMP_BLOCK_PROMPT_IDS, prompt(L.campBlock.text), true),
   /** Validation data, not prompt text and not page copy: the words a steelman of a camp is expected to use. Entries are substrings the consumer matches. */
   steelmanVocabulary: z.record(z.string().regex(CAMP_KEY_RE), z.array(z.string().trim().min(1).max(L.steelmanVocabulary.text).regex(PLAIN_TEXT, 'plain text only')).min(1).max(L.steelmanVocabulary.entries)),
+  /** One example sentence per explainer term id (fallacy, epistemic type, rhetorical strategy, emotional register). SHOWN ON SCREEN, so plain text. */
   explainerExamples: z.record(z.string().regex(TERM_ID_RE), z.string().trim().min(1).max(L.explainerExamples.text).regex(PLAIN_TEXT, 'plain text only')).refine((r) => Object.keys(r).length <= L.explainerExamples.entries, 'too many entries'),
 } as const;
 
@@ -125,6 +130,7 @@ export const WORDING_SLOTS: readonly WordingSlotMeta[] = [
   { id: 'campClassificationGuidance', kind: 'byKey', keys: 'camps', promptInput: true, ifAbsent: 'derived', usedBy: ['PowerShell metadata-extraction', 'PowerShell pov-summary-system', 'PowerShell pov-summary-chunk-system'] },
   { id: 'steelmanVocabulary', kind: 'byKey', keys: 'camps', partial: true, value: 'list', promptInput: false, ifAbsent: 'omit', usedBy: ['lib/debate harvest vocabulary warning'] },
   { id: 'explainerExamples', kind: 'byKey', keys: 'open', partial: true, promptInput: false, ifAbsent: 'omit', usedBy: ['renderer fallacy, epistemic-type, rhetorical-strategy and emotional-register tooltips'] },
+  { id: 'campBlock', kind: 'byKey', keys: CAMP_BLOCK_PROMPT_IDS, partial: true, promptInput: true, ifAbsent: 'derived', usedBy: ['PowerShell ' + CAMP_BLOCK_PROMPT_IDS.join(', ')] },
   { id: 'workedExamples', kind: 'byKey', keys: WORKED_EXAMPLE_PROMPT_IDS, partial: true, promptInput: true, ifAbsent: 'omit', usedBy: ['PowerShell ' + WORKED_EXAMPLE_PROMPT_IDS.join(', ')] },
 ];
 

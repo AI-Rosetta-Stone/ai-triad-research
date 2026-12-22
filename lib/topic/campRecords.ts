@@ -13,7 +13,8 @@
  *
  * WITH an entry for the record: read the listed names, and the camp map when none of them is present; write the listed names. WITHOUT: the camp map only.
  * A record that carries both forms is read from the listed names and reported. A camp-map key the manifest does not declare is ignored and reported.
- * The helpers copy: they never mutate the record they are given. BROWSER-SAFE and PURE.
+ * A write WITH an entry writes the listed names only: a record that already carries the camp-map form keeps it beside the listed names (it is read from the listed names, and
+ * `bothForms` reports it). The helpers copy: they never mutate the record they are given. BROWSER-SAFE and PURE.
  */
 
 import type { CompatRecordId } from './schema.js';
