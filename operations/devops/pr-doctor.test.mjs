@@ -164,7 +164,7 @@ test('t/2815 (TL ruling #5, test 4): an unreadable list notifies once per failur
   let s = t2815Step([t2815Base(), t2815Train(8802, 'a1'.padEnd(40, '0'), { files: ['y.ts'] })], EMPTY(), tick());
   s = t2815Step([t2815Base(), bad(8802, 'b'.repeat(40))], s.ledger, tick());
   assert.deepEqual(s.r.actions.map((a) => [a.why, a.unreadable]), [['unreadable', true]]);
-  assert.match(TEMPLATES['ping-parallel-train'](s.r.actions[0]), /could not be read/);
+  assert.match(TEMPLATES['ping-parallel-train'](s.r.actions[0]), /read failed/);
   s = t2815Step([t2815Base(), bad(8802, 'c'.repeat(40))], s.ledger, tick());
   assert.equal(s.r.actions.length, 0, 'still failing: no repeat each run');
   s = t2815Step([t2815Base(), t2815Train(8802, 'd'.repeat(40), { files: ['y.ts'] })], s.ledger, tick());
@@ -181,6 +181,30 @@ test('t/2815 (TL ruling #5, test 4): an unreadable list notifies once per failur
   assert.equal(r.r.actions.length, 1);
   assert.equal(r.ledger.trainStates, undefined, 'nothing recorded for an unsent notice');
   assert.equal(t2815Step([t2815Base(), bad(8802, 'h'.repeat(40))], r.ledger, tick()).r.actions.length, 1, 'retried');
+});
+
+test('t/2815 (Lead review #10): ONE readable exception plus ONE failed PR read still notifies (the failed PR may be its competing train)', () => {
+  const failedFacts = { number: 8899, ok: false, reason: 'HTTP 502' };
+  const lone = t2815Train(8802, 'b'.repeat(40), { files: ['y.ts'] });
+  let s = t2815Step([lone, failedFacts], EMPTY(), tick());
+  assert.deepEqual(s.r.actions.map((a) => [a.pr, a.why, a.unreadable]), [[8802, 'first', true]], 'not silently skipped for lack of a second train');
+  assert.match(s.r.actions[0].reason, /a PR read failed/);
+  s = t2815Step([t2815Train(8802, 'c'.repeat(40), { files: ['y.ts'] }), failedFacts], s.ledger, tick());
+  assert.equal(s.r.actions.length, 0, 'once per failure episode');
+  // and without any failure a lone exception is not examined at all
+  assert.equal(decide([t2815Train(8802, 'd'.repeat(40), { files: ['y.ts'] })], EMPTY(), tick()).actions.length, 0);
+});
+
+test('t/2815 (Lead review #10): a known shared gate file and an unreadable third list appear TOGETHER in the actual ping text', () => {
+  const gate = 'lib/eslint-rules/camp-literal-baseline.json';
+  const bad = t2815Train(8803, 'c'.repeat(40), { body: '' }); bad.trainFiles = null;
+  const r = decide([t2815Base(['x.ts', gate]), t2815Train(8802, 'b'.repeat(40), { files: ['y.ts', gate] }), bad], EMPTY(), tick());
+  const a = r.actions.find((x) => x.pr === 8802);
+  assert.deepEqual([a.overlap, a.gateOverlap, a.unreadable], [[gate], [gate], true]);
+  const text = TEMPLATES['ping-parallel-train'](a);
+  assert.ok(text.includes('It shares 1 file(s) with another open train: ' + '`lib/eslint-rules/camp-literal-baseline.json`'), text);
+  assert.ok(text.includes('GATE FILE(S) among them: ' + '`lib/eslint-rules/camp-literal-baseline.json`'), text);
+  assert.ok(text.includes('More sharing may exist: a changed-file list or a PR read failed'), text);
 });
 
 test('t/2815: a changed parallel-train line notifies once, even on a disjoint pair and with the reviewed label; a pre-change ledger key is not read', () => {
