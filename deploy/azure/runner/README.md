@@ -6,9 +6,9 @@ Scale-to-zero self-hosted runners using Azure Functions + Azure Container Instan
 
 1. GitHub sends a `workflow_job.queued` webhook to an Azure Function
 2. The Function generates a runner registration token via GitHub API
-3. The Function creates an ACI container group with `myoung34/github-runner` (ephemeral mode)
+3. The Function creates an ACI container group `gha-runner-<job id>` with `myoung34/github-runner` (ephemeral mode); the registration token is passed as `RUNNER_TOKEN` (the image treats `ACCESS_TOKEN` as a PAT), and the PAT never reaches the container. The name comes from the JOB id, not the run id (two jobs of one run must not share a group; t/2828)
 4. The runner picks up the job, executes it, and exits
-5. GitHub sends `workflow_job.completed` → the Function deletes the ACI group
+5. GitHub sends `workflow_job.completed` → the Function deletes the ACI group of that job (`gha-runner-<job id>`). It answers 200 even when the delete failed or the group was already gone: check the Function logs and `az container list`, never the HTTP status
 
 **Cost:** ~$0/month idle. ~$0.05 per build (2 vCPU × 4 GiB × ~5 min).
 
@@ -82,10 +82,10 @@ jobs:
 ## Monitoring
 
 Runner container groups are tagged with `purpose=github-actions-runner` and
-`github-run-id=<id>`. To list active runners:
+`github-run-id=<id>` and `github-job-id=<id>` (the group name is `gha-runner-<job id>`). To list active runners:
 
 ```bash
-az container list -g ai-triad --query "[?tags.purpose=='github-actions-runner'].[name,tags.\"github-run-id\"]" -o table
+az container list -g ai-triad --query "[?tags.purpose=='github-actions-runner'].[name,tags.\"github-run-id\",tags.\"github-job-id\"]" -o table
 ```
 
 To clean up orphaned runners (older than 1 hour):

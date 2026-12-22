@@ -24,10 +24,10 @@ const creates = [];
 const deletes = [];
 const fetches = [];
 
-mock.module('@azure/functions', { namedExports: { app: { http: (_name, opts) => { handler = opts.handler; } } } });
-mock.module('@azure/identity', { namedExports: { DefaultAzureCredential: class {} } });
+mock.module('@azure/functions', { exports: { app: { http: (_name, opts) => { handler = opts.handler; } } } });
+mock.module('@azure/identity', { exports: { DefaultAzureCredential: class {} } });
 mock.module('@azure/arm-containerinstance', {
-  namedExports: {
+  exports: {
     ContainerInstanceManagementClient: class {
       containerGroups = {
         beginCreateOrUpdateAndWait: async (rg, name, body) => { creates.push({ rg, name, body }); },
