@@ -657,6 +657,25 @@ Checked and **not cosine** (excluded): `LINEAGE_THRESHOLD = 0.12` (`topicCritiqu
 
 **Reach (observed in code on #8257 at 3f8247949).** `computeEffectiveThreshold`, the only caller, has no production caller, so no live debate reads these priors. `moderator.ts` is not in `behaviourRevisionFiles.ts`; it joins at t/2821's one announced revision change, a hash-only split (AI numerics do not move), so a new revision is not read as a regression.
 
+## 26. Argumentation dry-up exit (t/2848, #8263)
+
+`lib/debate/calibration-config.json` `phase_bounds`: `argumentation_dry_turns` = 2 and `argumentation_dry_max_new_claims` = 1. `evaluateExplorationExit` (`phaseTransitions.ts`) exits argumentation to concluding (`force_active: false`) once the cold start is over and each of the last 2 debater turns has `extraction_status = ok` and `claims_accepted <= 1`.
+
+**Provenance: stipulated** (CL, t/2848#1). No measurement behind either value; n = 0 live runs. The hard cap still bounds the phase. Observed in code at #8263 17c681326: the dry path returns before the composite saturation check, so the composite's vetoes do not apply to it. Revisit with the first live Deep dive debates: exit reason versus cap exit, claims per turn, `crux_addressed_rate`. A debate that exits on this path is not comparable with one that ran to the cap without saying so.
+
+## 27. Moderator context bounds and the shared prior-claims selector (t/2850, t/2844, #8263)
+
+| Parameter | Value | Where | Provenance |
+|---|---|---|---|
+| `moderator_context_recent_claims` | 12 | `calibration-config.json` `network` | stipulated |
+| `moderator_context_strongest_claims` | 5 | same | stipulated |
+| `moderator_context_unaddressed_claims` | 8 | same | stipulated |
+| `moderator_recent_exchange_max_chars` | 8000 | same (equals the existing aggressive-compression default in `formatRecentTranscript`) | stipulated |
+| `RECENT_CLAIMS_CAP` | 30 | `claimExtractionPipeline/priorClaimsSelector.ts` | derived from a replay (t/2844#4), then stipulated as a threshold; not human-validated |
+| `DECLARED_TARGETS_CAP` | 10 | same | derived from the same replay (binds on 2 of 2,094 turns), stipulated as a threshold |
+
+The four moderator values have no evidence pointer; the before/after intervention-mix check on at least 10 runs (t/2850) was not done at 17c681326. The two selector constants rest on edge-target recall over 199 stored desktop debates (90.6% on turns with more than 30 prior claims, 30.2 claims sent against 44.7); edges the extractor finds on its own that point further back than 30 claims (9.4% of binding-turn edges) are lost. Runs before and after the `behaviour_revision` move are not pooled.
+
 ## Maintenance
 
 - Every PR adding or modifying a metric, threshold, weight, or lexicon must state its provenance class and update this register in the same PR (CL review checklist item).
