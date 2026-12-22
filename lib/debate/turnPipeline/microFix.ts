@@ -422,13 +422,16 @@ function buildDraftHarvestBlock(
   return parts.length > 0 ? parts.join('\n') : '';
 }
 
+/** Hints from the COMMIT validator: they name the three commitment sub-fields and must not trigger other corrections (t/2842). */
+const COMMITMENT_HINT_RE = /concessions|conditions_for_change|sharpest_disagreements|commitment.*sub-fields/i;
+
 export function buildRepairBlock(hints: string[], failedStatement?: string, priorDraft?: DraftWorkProduct, targetedFields?: Set<DraftField>): string {
   if (hints.length === 0) return '';
   hints = hints.map(normalizeSpeakerNames);
   const sections: string[] = [];
 
   // Directive non-compliance — include the failed first paragraph so the LLM can see what it wrote
-  const directiveHint = hints.find(h => /directive|first paragraph|PIN|PROBE|CHALLENGE/i.test(h));
+  const directiveHint = hints.find(h => !COMMITMENT_HINT_RE.test(h) && /directive|first paragraph|(?:PIN|PROBE|CHALLENGE)/i.test(h));
   if (directiveHint) {
     const failedFirstParagraph = failedStatement
       ? failedStatement.split(/\n\s*\n/)[0]?.trim().slice(0, 300)
@@ -460,7 +463,7 @@ export function buildRepairBlock(hints: string[], failedStatement?: string, prio
   }
 
   // Claim specificity
-  if (hints.some(h => /abstract|number.*entity.*timeline|specific/i.test(h))) {
+  if (hints.some(h => !COMMITMENT_HINT_RE.test(h) && /abstract|number.*entity.*timeline|specific/i.test(h))) {
     sections.push(
       `MANDATORY CORRECTION — ADD SPECIFICS:\n` +
       `The rejected draft lacked concrete details. Include at least one: a specific number ("≥20%"), a named entity ("the EU AI Act"), or a timeline ("by 2028").`
@@ -511,7 +514,7 @@ export function buildRepairBlock(hints: string[], failedStatement?: string, prio
 
   // Catch-all for any unmatched hints
   const unmatched = hints.filter(h =>
-    !(/directive|first paragraph|PIN|PROBE|CHALLENGE|single paragraph|split into|hedge density|abstract.*number|duplicate|repeated text|move_types repeat|constructive move|concessions|conditions_for_change|sharpest_disagreements|commitment.*sub-fields/i.test(h))
+    !(/directive|first paragraph|(?:PIN|PROBE|CHALLENGE)|single paragraph|split into|hedge density|abstract.*number|duplicate|repeated text|move_types repeat|constructive move|concessions|conditions_for_change|sharpest_disagreements|commitment.*sub-fields/i.test(h))
   );
   if (unmatched.length > 0) {
     sections.push(
