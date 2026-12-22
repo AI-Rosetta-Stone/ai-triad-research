@@ -1,7 +1,9 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { useState, useEffect, useRef, useMemo, useCallback, type RefObject, type ReactNode } from 'react';
+import { useState, useEffect, useRef, useMemo, useCallback, type RefObject, type ReactNode, type CSSProperties } from 'react';
+import { steelmanVulnerabilityByCamp } from '@lib/debate/steelmanVulnerability';
+import { campColorRef } from '../../topic/campColors';
 import { POV_META } from '@lib/electron-shared/povMeta';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { SituationNode } from '../../types/taxonomy';
@@ -320,6 +322,8 @@ function SitOverviewTab({
   renderMentionField,
 }: SitOverviewTabProps) {
   const isAdvanced = usePreferencesStore(st => st.viewMode) === 'advanced';
+  const topic = useTopic(); // t/2861: the strongest-objection lines follow the topic's camps, in either stored form
+  const steelmanByCamp = useMemo(() => steelmanVulnerabilityByCamp(node.graph_attributes?.steelman_vulnerability, topic), [node.graph_attributes?.steelman_vulnerability, topic]);
   return (
     <div className="sit-overview">
       <SitDescriptionField
@@ -368,15 +372,9 @@ function SitOverviewTab({
             <div className="ga-promoted-text">{node.graph_attributes.steelman_vulnerability}</div>
           ) : (
             <div className="ga-promoted-text">
-              {node.graph_attributes.steelman_vulnerability.from_accelerationist && (
-                <div><strong className="situation-detail-steelman-acc">Accelerationist:</strong> {node.graph_attributes.steelman_vulnerability.from_accelerationist}</div>
-              )}
-              {node.graph_attributes.steelman_vulnerability.from_safetyist && (
-                <div><strong className="situation-detail-steelman-saf">Safetyist:</strong> {node.graph_attributes.steelman_vulnerability.from_safetyist}</div>
-              )}
-              {node.graph_attributes.steelman_vulnerability.from_skeptic && (
-                <div><strong className="situation-detail-steelman-skp">Skeptic:</strong> {node.graph_attributes.steelman_vulnerability.from_skeptic}</div>
-              )}
+              {topic.camps.filter(c => steelmanByCamp[c.key]).map(c => (
+                <div key={c.key}><strong className="situation-detail-steelman-camp" style={{ '--camp-name': campColorRef(c.prefix) } as CSSProperties}>{c.label}:</strong> {steelmanByCamp[c.key]}</div>
+              ))}
             </div>
           )}
         </div>
