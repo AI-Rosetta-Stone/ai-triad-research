@@ -12,6 +12,14 @@ import { getGlobalRecorder } from '../../flight-recorder/index.js';
 
 export const RECENT_CLAIMS_CAP = 30;
 export const DECLARED_TARGETS_CAP = 10;
+/** t/2856: older claims added by word overlap with the statement. Stipulated (CL 2, t/2844#5), config key network.prior_claims_older_top_k. */
+export const OLDER_TOP_K = 5;
+
+// The tokeniser and stop list are stipulated (CL 2, older-topk.mjs) and live here so the engine and desktop callers cannot differ.
+const STOP = new Set('that this with from have will would could should their there which about because without these those than then them they what when where while into over under more most such only also been being were does must cannot'.split(' '));
+function contentWords(text: string): Set<string> {
+  return new Set((text || '').toLowerCase().match(/[a-z0-9][a-z0-9-]{3,}/g)?.filter(w => !STOP.has(w)) ?? []);
+}
 
 export interface SelectedPriorClaims<T> {
   /** The claims to offer, oldest first, no duplicates. */
@@ -24,10 +32,10 @@ export interface SelectedPriorClaims<T> {
  * @param allClaims every prior claim, oldest first
  * @param declaredTargets claim ids the debater declared as targets (`my_claims[].targets`); ids not in `allClaims` are ignored
  */
-export function selectPriorClaims<T extends { id: string }>(
+export function selectPriorClaims<T extends { id: string; text?: string }>(
   allClaims: readonly T[],
   declaredTargets: readonly string[] = [],
-  caps: { recent?: number; declared?: number } = {},
+  caps: { recent?: number; declared?: number; olderTopK?: number; statement?: string } = {},
 ): SelectedPriorClaims<T> {
   const recentCap = caps.recent ?? RECENT_CLAIMS_CAP;
   const declaredCap = caps.declared ?? DECLARED_TARGETS_CAP;
@@ -39,6 +47,7 @@ export function selectPriorClaims<T extends { id: string }>(
   }
   const keep = new Set<string>(declaredHits.map(c => c.id));
   for (const c of allClaims.slice(Math.max(0, allClaims.length - recentCap))) keep.add(c.id);
+  addOlderByOverlap(allClaims, keep, caps.statement, caps.olderTopK ?? OLDER_TOP_K);
   const claims = allClaims.filter(c => keep.has(c.id));
   const dropped = allClaims.length - claims.length;
   if (dropped > 0) {
@@ -49,4 +58,22 @@ export function selectPriorClaims<T extends { id: string }>(
     });
   }
   return { claims, dropped };
+}
+
+/** Adds to `keep` the `k` claims not yet kept with the highest share of their content words found in `statement`; ties go to the more recent. */
+function addOlderByOverlap<T extends { id: string; text?: string }>(allClaims: readonly T[], keep: Set<string>, statement: string | undefined, k: number): void {
+  if (!statement || k <= 0) return;
+  const words = contentWords(statement);
+  if (words.size === 0) return;
+  const scored: { id: string; score: number; idx: number }[] = [];
+  allClaims.forEach((c, idx) => {
+    if (keep.has(c.id)) return;
+    const cw = contentWords(c.text ?? '');
+    if (cw.size === 0) return;
+    let hit = 0;
+    for (const w of cw) if (words.has(w)) hit++;
+    if (hit > 0) scored.push({ id: c.id, score: hit / cw.size, idx });
+  });
+  scored.sort((a, b) => b.score - a.score || b.idx - a.idx);
+  for (const x of scored.slice(0, k)) keep.add(x.id);
 }
