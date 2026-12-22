@@ -116,10 +116,6 @@
     "max": 49,
     "countOver": 1
   },
-  "AITriad/Private/Invoke-PerNodeEdgeDiscovery.ps1": {
-    "max": 96,
-    "countOver": 1
-  },
   "AITriad/Private/Invoke-PolicyRegistryUpdate.ps1": {
     "max": 16,
     "countOver": 1
