@@ -50,6 +50,8 @@ export interface ServerCtx {
   readonly topicReadiness: Pick<import('../topicReadiness.js').TopicReadinessRegistry, 'snapshot'>;
   /** The boot probe of an explicit topic list's default topic's own embeddings file (t/2163 D2c part 2); `unset` for a derived list. Absent on contexts that do not run /readyz. */
   readonly bootEmbeddings?: import('../topicEmbeddingsReadiness.js').BootEmbeddingsReadiness;
+  /** t/2383: the id of the request's topic when it is NOT the default topic (the validated, listed id of the prefix step), else undefined; synchronous, loads nothing. Absent on contexts that run no sign-in redirect. */
+  readonly nonDefaultRequestTopicId?: () => string | undefined;
   /** Broadcast a typed event to connected WebSocket clients (e.g. focus-node). (t/1687 session) */
   readonly broadcastEvent: (type: string, data: unknown) => void;
   /** Emit a typed event only to the WebSocket clients of a specific authenticated user. Silent no-op for unknown/empty userId. (t/2443) */

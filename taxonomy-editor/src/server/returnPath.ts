@@ -13,6 +13,13 @@ const CONTROL = /[\u0000-\u001f\u007f]/;
 
 const NON_ASCII = /[^ -~]/;
 
+/** t/2383: a path under /t/<id>/ (or exactly /t/<id>) is a return target only when <id> is the request's OWN topic; any other topic's prefix, an unlisted id and a request with no topic prefix of its own refuse it. */
+function topicPathAllowed(raw: string, ownTopicId: string | undefined): boolean {
+  if (!/^\/t(\/|$)/.test(raw)) return true; // not a topic address
+  const segment = raw.split(/[/?#]/)[2] ?? '';
+  return ownTopicId !== undefined && segment === ownTopicId;
+}
+
 function unsafeShape(p: string): boolean {
   if (!p.startsWith('/')) return true;            // absolute URL, scheme, or bare word
   if (p.startsWith('//')) return true;            // scheme-relative
@@ -24,8 +31,9 @@ function unsafeShape(p: string): boolean {
 
 /** The path when it is a safe same-origin relative path, else null. Checks the raw text and every
  *  percent-decoding of it (up to 3 rounds), so '/%2Fevil.com', '/%5Cevil.com' and '%2F%2Fevil.com' are refused. */
-export function sanitizeReturnPath(raw: unknown): string | null {
+export function sanitizeReturnPath(raw: unknown, ownTopicId?: string): string | null {
   if (typeof raw !== 'string' || raw.length === 0 || raw.length > MAX_LEN) return null;
+  if (!topicPathAllowed(raw, ownTopicId)) return null;
   let cur = raw;
   for (let i = 0; i < 4; i++) {
     if (unsafeShape(cur)) return null;
