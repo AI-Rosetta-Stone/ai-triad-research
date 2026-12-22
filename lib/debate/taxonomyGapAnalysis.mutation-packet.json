@@ -1,11 +1,11 @@
 {
-  "id": "g2778-classifygaptype",
+  "id": "g2778-speakercampof",
   "file": "lib/debate/taxonomyGapAnalysis.ts",
-  "function": "classifyGapType",
-  "qname": "classifyGapType",
-  "startLine": 347,
-  "endLine": 377,
-  "cc": 6,
+  "function": "speakerCampOf",
+  "qname": "speakerCampOf",
+  "startLine": 292,
+  "endLine": 296,
+  "cc": 3,
   "targetCc": 10,
   "characterizationTest": null,
   "ticket": "t/2778",
@@ -13,27 +13,27 @@
   "fileBaseline": [
     {
       "function": "computePovCoverage",
-      "startLine": 126,
+      "startLine": 128,
       "cc": 19
     },
     {
       "function": "computeBdiBalance",
-      "startLine": 205,
+      "startLine": 207,
       "cc": 11
     },
     {
       "function": "computeCrossPovGaps",
-      "startLine": 352,
+      "startLine": 385,
       "cc": 15
     },
     {
       "function": "computeSummary",
-      "startLine": 412,
+      "startLine": 445,
       "cc": 16
     },
     {
       "function": "computeTaxonomyGapAnalysis",
-      "startLine": 489,
+      "startLine": 522,
       "cc": 15
     }
   ],
