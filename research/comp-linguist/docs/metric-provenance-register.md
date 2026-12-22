@@ -640,6 +640,23 @@ Checked and **not cosine** (excluded): `LINEAGE_THRESHOLD = 0.12` (`topicCritiqu
 
 **Revisit when** t/1243 reports. If EmbeddingGemma 2 is adopted, every row needs the recipe above before the switch lands; if not, the rows stay as stipulated. Nothing here has been re-derived.
 
+## 25. Moderator persona priors (`PERSONA_PRIOR_MODIFIERS`, `DECAY_RATE`; t/2754, t/2754#5, t/2754#7)
+
+`lib/debate/moderator.ts`: per-camp multipliers on a move's intervention threshold, softened by `adaptiveModifier` toward 1.0 as that camp's trigger count for the move grows.
+
+| Camp | Move: prior |
+|---|---|
+| accelerationist | PIN 0.85, PROBE 0.85, COMPRESS 1.15 |
+| safetyist | COMPRESS 0.85, CHALLENGE 1.2, ACKNOWLEDGE 0.85 |
+| skeptic | BALANCE 0.85, PIN 1.3, ACKNOWLEDGE 0.85 |
+| `DECAY_RATE` | 0.15 |
+
+**Provenance: stipulated.** No evidence pointer; no validation; n = 0. The values express a hand-set expectation of each camp's tendencies, not a measured rate. Pinned by `moderatorPersonaTopic.test.ts` and not reopened in t/2754.
+
+**Scope (t/2754, #8257).** The table is the built-in AI topic's only. `getPersonaModifier` applies it only when `topicId` equals the built-in manifest's id (`ai-policy`); a camp key that merely matches (`skeptic`, `safetyist`) in another topic gets 1.0. Other topics have no calibration baseline: with 1.0 the trigger-count path never applies, and their runs are not pooled with AI runs in `convergence_score` windows until they have their own baseline (R-4).
+
+**Reach (observed in code on #8257 at 3f8247949).** `computeEffectiveThreshold`, the only caller, has no production caller, so no live debate reads these priors. `moderator.ts` is not in `behaviourRevisionFiles.ts`; it joins at t/2821's one announced revision change, a hash-only split (AI numerics do not move), so a new revision is not read as a regression.
+
 ## Maintenance
 
 - Every PR adding or modifying a metric, threshold, weight, or lexicon must state its provenance class and update this register in the same PR (CL review checklist item).
