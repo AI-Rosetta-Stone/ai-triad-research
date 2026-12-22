@@ -20,7 +20,7 @@ vi.mock('../lib/clientConfig', () => ({
 const prefix = vi.hoisted(() => ({ value: null as string | null }));
 vi.mock('../lib/siteAddress', () => ({ pageTopic: () => prefix.value }));
 
-const { useOfferedTools, offersOnlyReading, __resetUnknownToolsWarningForTests } = await import('./useOfferedTools');
+const { useOfferedTools, offersOnlyReading, offersTool, __resetUnknownToolsWarningForTests } = await import('./useOfferedTools');
 
 describe('useOfferedTools (t/2789)', () => {
   beforeEach(() => { record.mockClear(); __resetUnknownToolsWarningForTests(); cfg.value = {}; cfg.initialized = true; prefix.value = null; vi.stubEnv('VITE_TARGET', 'web'); });
@@ -65,5 +65,13 @@ describe('useOfferedTools (t/2789)', () => {
     expect(offersOnlyReading('all')).toBe(false);
     expect(offersOnlyReading(undefined)).toBe(false);
     expect(offersOnlyReading(['chat'])).toBe(false);
+  });
+
+  it('offersTool: every tool for all and for no list (default topic, desktop), only the named ones for a list (t/2791)', () => {
+    expect(offersTool('all', 'edit')).toBe(true);
+    expect(offersTool(undefined, 'edit')).toBe(true);
+    expect(offersTool(['chat'], 'edit')).toBe(false);
+    expect(offersTool(['chat', 'edit'], 'edit')).toBe(true);
+    expect(offersTool([], 'edit')).toBe(false);
   });
 });
