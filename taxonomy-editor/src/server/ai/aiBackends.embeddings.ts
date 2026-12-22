@@ -261,7 +261,7 @@ export async function computeEmbeddings(
   const local = await corpusFor(opts);
   // t/3086: pre-pass hit count (cheap dict lookup, same data resolveEmbeddings uses).
   const cacheHits = (ids && local)
-    ? ids.filter(id => id != null && local.nodes[id] != null).length
+    ? ids.filter(id => id != null && Object.hasOwn(local.nodes, id) && local.nodes[id] != null).length // t/2782: an own key only, an inherited name such as `constructor` is a miss
     : 0;
   const cacheMisses = texts.length - cacheHits;
 
