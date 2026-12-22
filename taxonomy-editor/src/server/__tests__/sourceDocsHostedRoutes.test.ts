@@ -9,10 +9,16 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { IncomingMessage, ServerResponse } from 'http';
 
-const h = vi.hoisted(() => ({ err: null as unknown, pdf: Buffer.from('%PDF-1.4 x') }));
+const h = vi.hoisted(() => ({ err: null as unknown, pdf: Buffer.from('%PDF-1.4 x'), anon: false, cardCalls: 0 }));
+vi.mock('../security/userContext.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../security/userContext.js')>()),
+  isHostedAnonymousRequest: () => h.anon,
+}));
 vi.mock('../storage/fileIO.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../storage/fileIO.js')>()),
-  loadSourceCard: vi.fn(async () => { if (h.err) throw h.err; return { id: 'd', title: 'T' }; }),
+  loadSourceCard: vi.fn(async () => { h.cardCalls++; if (h.err) throw h.err; return { id: 'd', title: 'T' }; }),
+  loadSummary: vi.fn(async () => { if (h.err) throw h.err; return { ok: true }; }),
+  loadSnapshot: vi.fn(async () => { if (h.err) throw h.err; return '# s'; }),
   resolveSourceDocument: vi.fn(async () => { if (h.err) throw h.err; return { available: true, type: 'markdown', content: 'c' }; }),
   readSourceDocumentPdf: vi.fn(async () => { if (h.err) throw h.err; return h.pdf; }),
 }));
@@ -21,9 +27,10 @@ vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: 
 import { createRouter, type Handler } from '../httpKit.js';
 import type { ServerCtx } from '../routes/context.js';
 import { registerSourcesRoutes } from '../routes/sources.js';
+import { resetAnonSourceLimitsForTest, ANON_SOURCE_PER_ADDRESS_PER_MINUTE } from '../routes/anonSourceLimits.js';
 
 type Res = { status: number; headers: Record<string, string>; raw: string };
-async function call(routePath: string, url: string, params: Record<string, string>): Promise<Res> {
+async function call(routePath: string, url: string, params: Record<string, string>, ip = '203.0.113.9'): Promise<Res> {
   const routes: { method: string; path: string; handler: Handler }[] = [];
   registerSourcesRoutes(createRouter(routes), { defaultTopicId: 'ai-triad', topic: { forRequest: async () => ({ id: 'ai-triad' }) } } as unknown as ServerCtx);
   const route = routes.find(r => r.method === 'GET' && r.path === routePath)!;
@@ -34,7 +41,7 @@ async function call(routePath: string, url: string, params: Record<string, strin
     writeHead(s: number, hd?: Record<string, unknown>) { out.status = s; for (const [k, v] of Object.entries(hd ?? {})) out.headers[k.toLowerCase()] = String(v); this.headersSent = true; return this; },
     end(b?: Buffer | string) { out.raw = b === undefined ? '' : String(b); this.writableEnded = true; },
   } as unknown as ServerResponse;
-  await route.handler({ url, method: 'GET', headers: {}, params, socket: {} } as unknown as IncomingMessage, res, undefined);
+  await route.handler({ url, method: 'GET', headers: {}, params, socket: { remoteAddress: ip } } as unknown as IncomingMessage, res, undefined);
   return out;
 }
 
@@ -44,7 +51,7 @@ const ROUTES = [
   ['/api/source-documents/:docId/file', '/api/source-documents/doc-1/file', { docId: 'doc-1' }],
 ] as const;
 
-beforeEach(() => { h.err = null; });
+beforeEach(() => { h.err = null; h.anon = false; h.cardCalls = 0; resetAnonSourceLimitsForTest(); });
 
 describe('transient sources-repo reads (t/2845)', () => {
   it.each(ROUTES)('%s: a transient failure is a 503 with the repo Retry-After, not an absent document', async (p, url, params) => {
@@ -76,5 +83,41 @@ describe('the raw file response (t/2845, Security)', () => {
     expect(r.status).toBe(200);
     expect(r.headers['content-type']).toBe('application/pdf');
     expect(r.headers['cache-control']).toBe('private, no-store');
+  });
+});
+
+describe('the anonymous per-address limit (t/2845, Security p/93#672)', () => {
+  const card = ROUTES[0];
+  it('an anonymous caller past the per-address limit gets 429 with Retry-After, and nothing more is read', async () => {
+    h.anon = true;
+    for (let i = 0; i < ANON_SOURCE_PER_ADDRESS_PER_MINUTE; i++) expect((await call(card[0], card[1], card[2])).status).toBe(200);
+    const over = await call(card[0], card[1], card[2]);
+    expect(over.status).toBe(429);
+    expect(Number(over.headers['retry-after'])).toBeGreaterThan(0);
+    expect(h.cardCalls).toBe(ANON_SOURCE_PER_ADDRESS_PER_MINUTE);
+  });
+
+  it('the limit is shared by the card and the resolution, and per address: another address is not affected', async () => {
+    h.anon = true;
+    for (let i = 0; i < ANON_SOURCE_PER_ADDRESS_PER_MINUTE; i++) await call(i % 2 ? ROUTES[1][0] : card[0], i % 2 ? ROUTES[1][1] : card[1], { docId: 'doc-1' });
+    expect((await call(ROUTES[1][0], ROUTES[1][1], ROUTES[1][2])).status).toBe(429);
+    expect((await call(card[0], card[1], card[2], '198.51.100.7')).status).toBe(200);
+  });
+
+  it('a signed-in caller is never limited here', async () => {
+    h.anon = false;
+    for (let i = 0; i < ANON_SOURCE_PER_ADDRESS_PER_MINUTE + 5; i++) expect((await call(card[0], card[1], card[2])).status).toBe(200);
+  });
+});
+
+describe('summaries and snapshots on a transient read (t/2845, Second Opinion)', () => {
+  it.each([
+    ['/api/summaries/:docId', '/api/summaries/doc-1', { docId: 'doc-1' }],
+    ['/api/snapshots/:sourceId', '/api/snapshots/doc-1', { sourceId: 'doc-1' }],
+  ] as const)('%s: a transient failure is a 503 with Retry-After, not a 500', async (p, url, params) => {
+    h.err = Object.assign(new Error('rate limited'), { kind: 'transient', retryAfterSeconds: 20 });
+    const r = await call(p, url, params);
+    expect(r.status).toBe(503);
+    expect(r.headers['retry-after']).toBe('20');
   });
 });
