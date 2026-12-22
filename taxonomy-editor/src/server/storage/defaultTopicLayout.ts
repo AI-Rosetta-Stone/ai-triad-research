@@ -77,7 +77,13 @@ export async function taxonomyFilePath(layout: TopicContext | null, taxDir: stri
   }
   if (layout === null) return path.join(taxDir, `${pov}.json`);
   if (fallback !== undefined && pov === fallback.replace(/\.json$/, '')) return path.join(taxDir, fallback);
-  return path.join(taxDir, inTaxonomyDir(layout, layout.taxonomyFile(pov))); // a camp KEY; a stranger is `camp_unknown`
+  return path.join(taxDir, inTaxonomyDir(layout, layout.taxonomyFile(campKeyOf(layout, pov)))); // a camp KEY or file stem; a stranger is `camp_unknown`
+}
+
+/** A camp's key: `pov` itself when it is a key, else the key of the camp whose file STEM is `pov` (some callers pass `camp.fileStem`); anything else is returned as given, so the context refuses it. A key wins over a stem. */
+function campKeyOf(layout: TopicContext, pov: string): string {
+  if (layout.camps.some((c) => c.key === pov)) return pov;
+  return layout.camps.find((c) => c.fileStem === pov)?.key ?? pov;
 }
 
 /** `policy_actions.json` of the default topic: the file the manifest names (`policyActionsFile`), else, with no layout, the legacy `<taxDir>/policy_actions.json`. Undefined: the topic has no policy module. */

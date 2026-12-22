@@ -99,6 +99,19 @@ describe('taxonomyFilePath: the camp and situations files of the default topic (
     expect(await taxonomyFilePath(pack, '/data/root/taxonomy/data', 'steward', existsOf())).toBe(path.join('/data/root/taxonomy/data', 'steward-camp.json'));
   });
 
+  it('a camp is found by its KEY or by its file STEM, also where they differ; a key wins over another camp stem; the AI pack is unchanged', async () => {
+    const m = { ...M, topic: { ...M.topic, id: 'pack-a', taxonomyDir: 'taxonomy/data' }, camps: M.camps.map((c, i) => (i === 0 ? { ...c, key: 'steward', taxonomyFile: 'doubters-camp.json' } : c)) } as TopicManifest;
+    const pack = createTopicContext(m, { packRoot: '/data/root' });
+    const want = path.join('/data/root/taxonomy/data', 'doubters-camp.json');
+    expect(await taxonomyFilePath(pack, '/data/root/taxonomy/data', 'steward', existsOf())).toBe(want); // the key
+    expect(await taxonomyFilePath(pack, '/data/root/taxonomy/data', 'doubters-camp', existsOf())).toBe(want); // the stem of its file
+    await expect(taxonomyFilePath(pack, '/data/root/taxonomy/data', 'doubters', existsOf())).rejects.toMatchObject({ code: 'camp_unknown' });
+    const crossed = { ...m, camps: m.camps.map((c, i) => (i === 1 ? { ...c, key: 'doubters-camp', taxonomyFile: 'other-file.json' } : c)) } as TopicManifest;
+    const both = createTopicContext(crossed, { packRoot: '/data/root' });
+    expect(await taxonomyFilePath(both, '/data/root/taxonomy/data', 'doubters-camp', existsOf())).toBe(path.join('/data/root/taxonomy/data', 'other-file.json')); // the KEY wins
+    for (const c of ai.camps) expect(await taxonomyFilePath(ai, dir, c.fileStem, existsOf()), c.key).toBe(await taxonomyFilePath(ai, dir, c.key, existsOf()));
+  });
+
   it('a name that is not a camp key, the situations layer or its fallback stem is the camp_unknown refusal of the context (never `<name>.json` of another topic)', async () => {
     await expect(taxonomyFilePath(ai, dir, 'not-a-camp', existsOf())).rejects.toMatchObject({ code: 'camp_unknown' });
     expect(await taxonomyFilePath(null, dir, 'not-a-camp', existsOf())).toBe(path.join(dir, 'not-a-camp.json')); // the legacy resolution did accept any safe name
