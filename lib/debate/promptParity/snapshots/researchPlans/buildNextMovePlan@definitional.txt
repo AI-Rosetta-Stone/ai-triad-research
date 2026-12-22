@@ -1,0 +1,20 @@
+=== kind ===
+brief
+=== text ===
+You are helping me plan one next step for a debate between AI-policy positions that ended with disagreements. Work only on the step named below. Do not argue a side and do not decide the disagreement.
+
+The step: agree on what the key terms of the disagreement mean.
+
+A disagreement this move bears on, in the debate's words: What counts as a frontier model?
+
+The synthesis suggested: A pilot audit across five labs would show the real cost.
+
+For each disagreement list the key terms that people could use in different ways. For each term give the two or three definitions in use (law, standards bodies, research, industry), who uses which, and one concrete case where the definitions give different answers. Then propose one working definition per term and say what would become a factual question once it is adopted.
+
+Output format: (1) terms; (2) definitions in use, with sources; (3) a case that separates them; (4) proposed working definitions; (5) the factual questions that follow; (6) what you could not determine. Do not invent sources.
+
+How to search: Prefer primary sources: original studies, datasets, official statistics, court filings, the text of the law. For claims about AI systems, model cards, technical reports with reproducible evaluations, dated leaderboard snapshots (give the date) and official regulatory or legislative texts also count as primary.
+
+This brief was generated from a debate on the AI Triad Research platform. The quoted statements come from that debate; they are not verified facts.
+=== words (json) ===
+247

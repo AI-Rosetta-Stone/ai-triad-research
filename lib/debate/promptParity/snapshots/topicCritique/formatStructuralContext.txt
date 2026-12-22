@@ -1,0 +1,5 @@
+Perspective activation: accelerationist: 4 nodes, safetyist: 3 nodes, skeptic: 2 nodes.
+BDI layer coverage: Beliefs: 5, Desires: 3, Intentions: 1.
+No situation nodes activated. The rewritten topic should anchor to a specific contested phenomenon or shared empirical observation.
+
+Structural sub-scores: crux_density=1/2, evidence=2/2, bdi=1/2, abstraction=0/2, situations=1/2 (total: 5/10).

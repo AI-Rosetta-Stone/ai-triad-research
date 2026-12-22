@@ -8,7 +8,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MODULES, PROMPT_DIR_MODULES, type ModuleCases } from './promptParity/registry.js';
+import { MODULES, PROMPT_DIR_MODULES, EXTRA_PROMPT_MODULES, type ModuleCases } from './promptParity/registry.js';
 import { compareToSnapshot, serialise, snapshotKeysOnDisk, firstDifference } from './promptParity/harness.js';
 import { resetPromptState } from './promptParity/scenario.js';
 
@@ -37,6 +37,10 @@ describe('prompt parity: coverage (a new prompt cannot be missed)', () => {
   it('every prompt file in lib/debate/prompts is registered', () => {
     const onDisk = fs.readdirSync(path.join(HERE, 'prompts')).filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts')).map(f => f.slice(0, -3)).sort();
     expect(onDisk).toEqual([...PROMPT_DIR_MODULES].sort());
+  });
+
+  it('every additional prompt source outside prompts/ stays registered (t/2746)', () => {
+    expect(Object.keys(MODULES)).toEqual(expect.arrayContaining([...EXTRA_PROMPT_MODULES]));
   });
 
   it('every exported function has a case or a stated reason, and every case names a real function', () => {

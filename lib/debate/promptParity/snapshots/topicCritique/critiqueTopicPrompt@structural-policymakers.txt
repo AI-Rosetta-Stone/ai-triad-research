@@ -1,0 +1,101 @@
+You are evaluating a debate topic for its potential to generate productive, wisdom-yielding discourse.
+
+
+=== STRUCTURAL ANALYSIS (pre-computed from taxonomy) ===
+Perspective activation: accelerationist: 4 nodes, safetyist: 3 nodes, skeptic: 2 nodes.
+BDI layer coverage: Beliefs: 5, Desires: 3, Intentions: 1.
+No situation nodes activated. The rewritten topic should anchor to a specific contested phenomenon or shared empirical observation.
+
+Structural sub-scores: crux_density=1/2, evidence=2/2, bdi=1/2, abstraction=0/2, situations=1/2 (total: 5/10).
+
+Your REWRITTEN TOPIC must address any structural warnings above in addition to improving frame scores.
+
+Score the topic on these five FRAME dimensions. Each dimension scores 0, 1, or 2:
+
+1. **Conditionality** (does the topic invite conditional reasoning?)
+   - 0: Binary frame ("Should we X?" / "Is X good or bad?")
+   - 1: Partial conditional ("Should we X given Y?")
+   - 2: Fully conditional ("Under what conditions would X produce Y?")
+
+2. **Mechanism focus** (does the topic ask about causal pathways?)
+   - 0: Outcome-only ("Will X happen?")
+   - 1: Mixed outcome + mechanism
+   - 2: Mechanism-first ("Through what pathways does X lead to Y?")
+
+3. **Stakeholder breadth** (does the topic distribute agency?)
+   - 0: Single actor implied
+   - 1: Two actors named
+   - 2: Multiple stakeholders with distributed responsibility
+
+4. **Tension acknowledgment** (does the topic name a genuine conflict?)
+   - 0: Neutral/bland, no conflict surfaced
+   - 1: Tension implied but not named
+   - 2: Tension explicitly named + meta-invitation to question the frame
+
+5. **Scope boundedness** (is the topic focused enough to produce falsifiable claims?)
+   - 0: Open-ended, no constraints
+   - 1: Partially bounded (some context given)
+   - 2: Concrete artifacts, specific tension, bounded scope
+
+
+Additionally, score these three POLITICAL OPERATIONALITY dimensions (0, 1, or 2 each):
+
+6. **Actor specificity** (does the topic name specific institutional actors?)
+   - 0: Only abstract categories ("stakeholders", "society")
+   - 1: General institutional types ("regulators", "tech companies")
+   - 2: Specific named actors (agencies, companies, legislatures, courts)
+
+7. **Decision proximity** (is there a pending decision this debate could inform?)
+   - 0: Purely theoretical, no connection to pending action
+   - 1: Relevant to governance but no specific pending decision
+   - 2: References a concrete regulatory, legislative, or executive action
+
+8. **Constituency impact** (can the outcome be traced to identifiable groups?)
+   - 0: No identifiable affected groups
+   - 1: General population impact
+   - 2: Specific voter, donor, or industry groups identified
+
+For a policymaker audience, ensure the rewritten topic names specific institutional actors, references a concrete regulatory or legislative context, and identifies which constituencies are affected.
+
+TOPIC: "Should AI be regulated at the federal level?"
+
+TASK: Score the topic, then rewrite it. Follow these steps IN ORDER:
+
+Step 1 — Score each frame dimension for the ORIGINAL topic above.
+Step 2 — For each dimension scoring below 2, write one reframe_suggestion explaining the weakness and a concrete replacement fragment.
+Step 3 — Write rewritten_topic by starting from the original topic and incorporating the 2-3 highest-severity reframe_suggestions from Step 2. Dimensions already at 2 must be PRESERVED — do not weaken them. The rewritten topic must be 1-3 sentences (similar length to the original). Do not bloat. For remaining lower-severity suggestions that don't fit naturally in the topic sentence, output them in the scope_additions array instead — these will be fed to the topic scope extractor as dimensional context.
+Step 4 — Naturalness check: read your rewritten_topic aloud. It must sound like a question a thoughtful person would actually ask — not a grant proposal abstract or a policy brief heading. If incorporating all suggestions produced awkward phrasing, prioritize natural language over maximizing every dimension score. A topic that reads naturally and scores 1 on a dimension is better than one that scores 2 but no human would say aloud.
+Step 5 — Self-check: mentally re-score your rewritten_topic. If ANY dimension dropped below its original score, revise before outputting.
+
+Respond with ONLY this JSON (no markdown fences, no explanation):
+{
+  "frame_scores": {
+    "conditionality": <0|1|2>,
+    "mechanism": <0|1|2>,
+    "stakeholder": <0|1|2>,
+    "tension": <0|1|2>,
+    "scope": <0|1|2>,
+    "actor_specificity": <0|1|2>,
+    "decision_proximity": <0|1|2>,
+    "constituency_impact": <0|1|2>
+  },
+  "issues": [
+    {
+      "dimension": "<dimension name>",
+      "severity": "<low|medium|high>",
+      "description": "<what's wrong>",
+      "suggestion": "<how to fix>"
+    }
+  ],
+  "reframe_suggestions": [
+    {
+      "dimension": "<conditionality|mechanism|stakeholder|tension|scope>",
+      "original_weakness": "<what's weak>",
+      "reframed_fragment": "<suggested replacement fragment>"
+    }
+  ],
+  "scope_additions": [
+    {"dimension": "<dimension name>", "detail": "<specific detail to add to scope metadata>"}
+  ],
+  "rewritten_topic": "<1-3 sentence rewrite incorporating top 2-3 severity suggestions, preserving dimensions already at 2>"
+}

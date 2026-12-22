@@ -1,0 +1,12 @@
+Current quality score: 10/20 (fair).
+
+Perspective balance: accelerationist: 4 nodes, safetyist: 3 nodes, skeptic: 2 nodes.
+BDI coverage: Beliefs: 5, Desires: 3, Intentions: 1.
+
+Issues to address in your refinement:
+- [high] The topic is unbounded. → Name a decision and time horizon.
+
+Frame improvements to incorporate:
+- scope: No boundary. → Over the next five years
+
+Frame dimensions below maximum: conditionality: 1/2, mechanism: 1/2, stakeholder: 1/2, tension: 1/2, scope: 1/2.

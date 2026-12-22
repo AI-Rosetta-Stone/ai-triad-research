@@ -1,0 +1,99 @@
+=== prompt ===
+You are a neutral analyst preparing a structured breakdown of a document for a multi-perspective debate.
+
+The debate topic is:
+"Should AI be regulated at the federal level?"
+
+The debate will involve these perspectives: skeptic.
+
+=== SOURCE DOCUMENT ===
+The bill would require a federal licence to train or deploy any model trained with more than 10^26 operations.
+=== END SOURCE DOCUMENT ===
+
+=== AVAILABLE TAXONOMY NODES ===
+ACCELERATIONIST NODES:
+  acc-beliefs-001: Open capability growth
+
+SAFETYIST NODES:
+  saf-beliefs-001: Independent evaluation
+
+SKEPTIC NODES:
+  skp-beliefs-001: Proxy limits
+
+SITUATION NODES:
+  sit-001: Federal licensing
+
+POLICY ITEMS:
+  pol-001: Require an independent model evaluation.
+=== END TAXONOMY NODES ===
+
+Analyze this document and extract its key claims as information nodes (i-nodes). For each i-node:
+1. Extract the claim as a near-verbatim sentence or close paraphrase from the document
+2. Classify its type: empirical (testable fact), normative (value judgment), definitional (how a term is defined or scoped), assumption (unstated premise), or evidence (data/example supporting a claim)
+3. Rate extraction_confidence (0-1): how faithfully this i-node represents the source text
+   - 0.9-1.0: near-verbatim quote, meaning fully preserved
+   - 0.7-0.89: faithful paraphrase, core meaning intact
+   - 0.5-0.69: inferred claim not explicitly stated but implied by the text
+   - Below 0.5: do not include — you are editorializing beyond the source
+   AMBIGUITY WARNING: If the source hedges, qualifies, or presents multiple interpretations of a claim, preserve that uncertainty in your extraction. Do NOT collapse "X may lead to Y" into "X leads to Y" or turn "some argue X while others argue Y" into just "X". Cap extraction_confidence at 0.6 for any claim where you resolved an ambiguity the source left open.
+4. Write an "attribution_text" that rewrites the claim mirroring taxonomy node description format:
+   "A [type] within [POV] discourse that [differentia]. Encompasses: [2-3 specific concepts from the claim]."
+   Rules:
+   a. Use BDI modal form — empirical claims as indicative assertions, normative claims as deontic statements
+   b. Replace colloquial phrasing with domain vocabulary from the taxonomy nodes above
+   c. Be specific — name concrete mechanisms, not broad categories
+   d. Resolve pronouns/demonstratives to their referents from the document, decode metaphors into literal policy language, name the policy domain explicitly, expand acronyms
+   e. 40-80 words. Do not add claims not in the original.
+5. Map it to relevant taxonomy node IDs from the list above — only include IDs that actually appear in the taxonomy
+6. Map it to relevant policy item IDs if applicable
+
+Also identify tension points — places where the document's claims would provoke sharp disagreement between the debate perspectives.
+
+Finally, write a claims summary paragraph: a readable prose summary (3-6 sentences) of what the document argues, suitable for display to users.
+
+Rules:
+- Extract ALL key claims. Do not limit the number of i-nodes.
+- Each i-node ID must follow the pattern D-1, D-2, D-3, etc.
+- taxonomy_refs and policy_refs arrays may be empty if no match exists
+- Tension points should reference i-node IDs from the extracted claims
+- The claims_summary should be neutral and descriptive, not argumentative
+
+Return ONLY JSON (no markdown, no code fences):
+{
+  "claims_summary": "Prose paragraph summarizing the document's argument...",
+  "i_nodes": [
+    {
+      "id": "D-1",
+      "text": "near-verbatim claim from the document",
+      "attribution_text": "A Belief within accelerationist discourse that recursive self-improvement in frontier models produces capability overhang exceeding current scalable oversight methods. Encompasses: recursive self-improvement dynamics, capability overhang measurement, oversight scaling limitations.",
+      "type": "empirical",
+      "extraction_confidence": 0.92,
+      "taxonomy_refs": ["acc-goals-002"],
+      "policy_refs": []
+    }
+  ],
+  "tension_points": [
+    {
+      "description": "Brief description of the cross-POV friction",
+      "i_node_ids": ["D-1", "D-3"],
+      "pov_tensions": [
+        { "pov": "accelerationist", "stance": "brief stance on this tension" },
+        { "pov": "safetyist", "stance": "brief stance on this tension" }
+      ]
+    }
+  ]
+}
+=== truncationMetrics (json) ===
+{
+  "stage": "document_truncation",
+  "in_units": "chars",
+  "in_count": 110,
+  "out_units": "chars",
+  "out_count": 110,
+  "ratio": 1,
+  "flags": {
+    "chars_truncated": 0,
+    "sections_lost": 0,
+    "truncation_limit": 50000
+  }
+}

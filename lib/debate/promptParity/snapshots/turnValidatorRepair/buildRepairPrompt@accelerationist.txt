@@ -1,0 +1,16 @@
+Base accelerationist prompt.
+
+--- REPAIR INSTRUCTIONS ---
+Your prior response was rejected for the following reasons:
+- Unknown move_types: INVENT.
+- Grounding relevance is filler.
+- Hedge density exceeds the threshold.
+
+Do NOT repeat the rejected response. On this retry you MUST:
+• Fix the JSON/schema issues above before anything else.
+• CRITICAL: move_types must use ONLY these exact values: DISTINGUISH, COUNTEREXAMPLE, CONCEDE-AND-PIVOT, REFRAME, EMPIRICAL CHALLENGE, EXTEND, UNDERCUT, SPECIFY, INTEGRATE, BURDEN-SHIFT. Do NOT invent new move names.
+• Replace filler `relevance` strings with one concrete sentence explaining the mechanism by which the cited node supports or complicates your claim.
+• Include at least one NEW move from: DISTINGUISH, CONCEDE-AND-PIVOT, COUNTEREXAMPLE, or a falsifiable prediction with a timeline. Cite at least one taxonomy node you have not referenced in your last two turns.
+• If the evidence warrants it, use one `taxonomy_refs[i].relevance` to propose a node clarification — say whether its description should be narrowed, broadened, or split, and cite the evidence from this turn.
+• Keep `statement` in the paragraph layout of your instructions (over about 120 words: 3–5 blank-line paragraphs; shorter: one). Do not restate your opening.
+• Reduce hedge-stacking: replace "may potentially", "could possibly", "it seems likely" with direct assertions. Name the actor and use active voice.

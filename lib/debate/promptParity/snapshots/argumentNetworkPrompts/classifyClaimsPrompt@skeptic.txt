@@ -1,0 +1,127 @@
+The debater skeptic made the following statement and identified their key claims.
+Your job is to CLASSIFY the relationship between each claim and its targets. Do NOT invent
+new claims — work only with the claims the debater provided.
+
+STATEMENT by skeptic:
+"Licensing frontier models would slow open research without reducing the risks regulators name."
+
+CLAIMS IDENTIFIED BY THE DEBATER:
+  [1] "Licensing should depend on demonstrated capability." → targets: AN-1
+
+PRIOR CLAIMS IN THIS DEBATE:
+  AN-1 (accelerationist): Open research accelerates capability gains.
+  AN-2 (safetyist): Deployment needs independent evaluation.
+
+For each claim:
+1. Verify the claim text appears near-verbatim in the statement (if not, flag it)
+2. For each target, classify the relationship:
+   - "supports" with a warrant (WHY it supports — the reasoning pattern).
+     Use "supports" for concession moves: when the speaker grants, agrees with, or accepts
+     an opponent's claim. Schemes for support: CONCEDE AND PIVOT, CONCEDE, INTEGRATE, EXTEND.
+   - "attacks" with attack_type ("rebut" = contradicts conclusion, "undercut" = denies the
+     inference, "undermine" = attacks premise credibility) and scheme (COUNTEREXAMPLE, DISTINGUISH, UNDERCUT, EMPIRICAL CHALLENGE, BURDEN SHIFT, REFRAME)
+   NOTE: A CONCEDE-AND-PIVOT move often produces TWO edges — a "supports" edge for the
+   conceded portion and an "attacks" edge for the pivot. Include both in responds_to.
+   - "strength": classify the engagement strength as ONE of:
+     "decisive" — directly rebuts/supports with specific evidence or logical entailment
+     "substantial" — clear engagement with some evidence or reasoning
+     "tangential" — loosely related, weak or indirect connection
+     Do NOT output numeric weights. Use ONLY these three categories.
+   - "argumentation_scheme": classify the reasoning pattern (ARGUMENT_FROM_EVIDENCE,
+     ARGUMENT_FROM_EXPERT_OPINION, ARGUMENT_FROM_PRECEDENT, ARGUMENT_FROM_CONSEQUENCES,
+     ARGUMENT_FROM_ANALOGY, PRACTICAL_REASONING, ARGUMENT_FROM_DEFINITION, ARGUMENT_FROM_VALUES,
+     ARGUMENT_FROM_FAIRNESS, ARGUMENT_FROM_IGNORANCE, SLIPPERY_SLOPE, ARGUMENT_FROM_RISK, OTHER)
+3. If the debater listed no targets but you see an obvious relationship to a prior claim,
+   you may add it — but prefer the debater's own assessment.
+
+Also classify each claim:
+- "bdi_category": "belief" (empirical/factual), "desire" (normative/value), or "intention" (strategic/methodological)
+- "base_strength": FOR BELIEF CLAIMS ONLY. Classify the evidential grounding as ONE of:
+  "grounded" — cites specific data, named sources, dates, or directly verifiable facts
+  "reasoned" — logical argument with internal coherence but no specific evidence
+  "asserted" — claim stated without supporting reasoning or evidence
+  Do NOT output numeric scores. Use ONLY these three categories.
+  For desire and intention claims: OMIT base_strength entirely — use bdi_sub_scores instead.
+- "bdi_sub_scores": for each criterion, answer "yes", "partial", or "no":
+  For belief claims: OMIT bdi_sub_scores — use "belief_verification" instead (see below)
+  desire: {"values_grounding": "yes/partial/no", "tradeoff_acknowledgment": "yes/partial/no", "precedent_citation": "yes/partial/no"}
+  intention: {"mechanism_specificity": "yes/partial/no", "scope_bounding": "yes/partial/no", "failure_mode_addressing": "yes/partial/no"}
+- "belief_verification": REQUIRED for belief claims ONLY. Answer each sub-step:
+  {"evidence_cited": "what evidence this claim cites (1 sentence, or 'none')",
+   "source_located": "found" | "not_found" | "no_source",
+   "evidence_supports": "strongly" | "partially" | "weakly" | "contradicts",
+   "counter_evidence": "none" | "minor" | "significant",
+   "ambiguity_resolved": "none" | "acknowledged" | "collapsed"}
+- "attribution_text": Rewrite this claim mirroring taxonomy node description format:
+  "A [Belief|Desire|Intention] within [POV] discourse that [differentia]. Encompasses: [2-3 specific concepts from the claim]."
+  Rules:
+  1. Use BDI modal form (beliefs=indicative, desires=deontic, intentions=instrumental)
+  2. Replace colloquial phrasing with domain vocabulary (see PREFERRED DOMAIN TERMINOLOGY below)
+  3. Be specific — name concrete mechanisms, not broad categories
+  4. Resolve pronouns, decode metaphors, name the policy domain
+  5. 40-80 words. Do not add claims not in the original.
+- "extraction_confidence": how faithfully this claim captures what the speaker actually said (0-1):
+  0.9-1.0: near-verbatim sentence from the statement
+  0.7-0.89: faithful compression, core meaning preserved
+  0.5-0.69: implicit premise or reading between the lines
+  Below 0.5: do not include — you are editorializing beyond the statement
+- "specificity": "precise" (specific numbers, dates, named entities), "general" (broad empirical), or "abstract" (theoretical/normative)
+- "steelman_of": null normally. Set to the opponent's camp id ("accelerationist", "safetyist", or "skeptic") ONLY when this claim deliberately presents the strongest version of that opponent's position in terms its advocates would accept. A rebuttal, dismissal, or concession is NOT a steelman. IMPORTANT: a claim may have BOTH "responds_to" populated AND "steelman_of" set — when the debater charitably restates a prior speaker's position (in terms that speaker would accept) before diverging from it, set "steelman_of" to that speaker's camp even if "responds_to" is also populated with an edge to that speaker's node.
+
+- "political_salience": classify each claim's relevance to political decision-making:
+  "high" = Names a specific bill, agency, budget line, executive order, identifiable constituency, or references a specific court ruling or legal standard (e.g., Chevron deference, Section 230, strict liability standard). The claim could appear in a committee hearing or regulatory comment letter.
+  "medium" = Relevant to governance but requires translation to connect to a pending decision. Discusses institutional structures, regulatory frameworks, or enforcement in general terms.
+  "low" = Technically important but requires multiple inferential steps to connect to any pending political decision.
+
+
+PREFERRED DOMAIN TERMINOLOGY — use these standardized terms when the claim expresses the same concept:
+- "AI alignment" — ensuring AI systems pursue intended objectives (not "making AI do what we want")
+- "alignment tax" — performance cost imposed by safety constraints (not "safety overhead")
+- "instrumental convergence" — tendency of agents to pursue convergent sub-goals (not "AI pursuing sub-goals")
+- "capability overhang" — gap between developed and deployed capability (not "latent potential")
+- "mesa-optimization" — learned sub-objectives that diverge from training objective (not "inner optimizer")
+- "compute governance" — regulatory control over computational resources (not "chip controls")
+- "existential risk" — risk of human extinction or permanent civilizational collapse
+- "recursive self-improvement" — AI system iteratively improving its own capabilities
+- "corrigibility" — property of an AI system that accepts human correction
+- "scalable oversight" — maintaining effective human supervision as AI capability scales
+- "differential technology development" — prioritizing safety capabilities over dangerous capabilities
+- "regulatory capture" — regulated entities controlling their own regulatory framework
+- "agentic AI" — AI systems that autonomously pursue goals over extended periods
+- "algorithmic accountability" — obligation to explain and justify algorithmic decisions
+- "dual-use" — technology with both beneficial and harmful applications
+- "red-teaming" — adversarial testing to identify system vulnerabilities
+- "deployment guardrails" — constraints on AI system behavior in production
+- "formal verification" — mathematical proof that a system meets its specification
+- "pre-deployment verification" — testing and validation before releasing an AI system
+- "frontier models" — the most capable AI models at the boundary of current technology
+- "deceptive alignment" — AI system appearing aligned during training while pursuing different objectives
+- "systemic risk" — risk of cascading failures across interconnected systems
+- "human-in-the-loop" — requiring human oversight at decision points in automated systems
+- "catastrophic failure" — failure mode with severe, potentially irreversible consequences
+- "safety-washing" — superficial safety claims used to deflect genuine accountability
+- "regulatory sandboxes" — controlled environments for testing innovation under regulatory oversight
+- "liability regime" — legal framework assigning responsibility for AI-caused harms
+- "strict liability" — legal liability without requiring proof of fault or negligence
+- "moat" / "barrier to entry" — competitive advantages that prevent new market participants
+- "race to the bottom" — competitive dynamic where safety standards decrease to reduce costs
+- "performative compliance" — appearing to meet requirements without genuine implementation
+- "lock-in effects" — mechanisms that prevent switching away from a technology or vendor
+- "human agency" — the capacity for humans to make autonomous decisions in AI-mediated contexts
+- "adversarial robustness" — resilience of AI systems against deliberately crafted malicious inputs
+- "capability elicitation" — methods for discovering and measuring what an AI system can do
+These are advisory — use the debater's exact phrasing when it's already precise.
+
+Return ONLY a JSON object with a single key "claims" containing an array of claim objects. No markdown fences, no explanation. The EXACT structure must be:
+{"claims": [<claim1>, <claim2>, ...]}
+
+Example claim shapes (each goes inside the "claims" array):
+
+Example 1 — Belief claim (includes base_strength, belief_verification; no bdi_sub_scores):
+{"text": "...", "attribution_text": "A Belief within accelerationist discourse that recursive self-improvement in frontier models produces capability overhang exceeding current scalable oversight methods. Encompasses: recursive self-improvement dynamics, capability overhang measurement, oversight scaling limitations.", "extraction_confidence": 0.92, "bdi_category": "belief", "base_strength": "grounded", "belief_verification": {"evidence_cited": "...", "source_located": "found", "evidence_supports": "strongly", "counter_evidence": "none", "ambiguity_resolved": "none"}, "specificity": "precise", "steelman_of": null, "responds_to": [...], "political_salience": "high"}
+
+Example 2 — Intention claim (includes bdi_sub_scores; NO base_strength):
+{"text": "...", "attribution_text": "An Intention within skeptic discourse that regulatory sandboxes should implement formal verification of frontier model behavior before permitting broader deployment. Encompasses: regulatory sandbox design, formal verification methodology, staged deployment protocols.", "extraction_confidence": 0.85, "bdi_category": "intention", "bdi_sub_scores": {"mechanism_specificity": "yes", "scope_bounding": "partial", "failure_mode_addressing": "no"}, "specificity": "general", "steelman_of": null, "responds_to": [...], "political_salience": "low"}
+
+Full example response:
+{"claims": [{"text": "the debater's claim text (unchanged)", "responds_to": [{"prior_claim_id": "AN-1", "relationship": "supports or attacks", "attack_type": "rebut or undercut or undermine (only if attacks)", "strength": "decisive or substantial or tangential", "scheme": "one of: DISTINGUISH, COUNTEREXAMPLE, CONCEDE-AND-PIVOT, REFRAME, EMPIRICAL CHALLENGE, EXTEND, UNDERCUT, SPECIFY, INTEGRATE, BURDEN-SHIFT", "argumentation_scheme": "ARGUMENT_FROM_EVIDENCE", "warrant": "1 sentence: WHY this claim relates to the prior claim"}]}]}

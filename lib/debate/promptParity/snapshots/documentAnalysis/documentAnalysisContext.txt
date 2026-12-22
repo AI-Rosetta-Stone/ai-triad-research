@@ -1,0 +1,10 @@
+
+=== DOCUMENT ANALYSIS ===
+SUMMARY: The bill links a federal licence to a compute threshold.
+
+KEY CLAIMS (reference by D-ID in taxonomy_refs and my_claims targets, NOT in your prose text):
+D-1: "Models above the threshold need a licence." [empirical] → saf-beliefs-001, pol-001
+
+TENSION POINTS:
+- D-1: Whether compute proxies capability.. accelerationist: The proxy is too broad.. safetyist: The proxy is administrable.
+=== END DOCUMENT ANALYSIS ===

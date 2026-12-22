@@ -1,0 +1,23 @@
+=== kind ===
+brief
+=== text ===
+You are helping me research one open question that came out of a debate between AI-policy positions and was left unanswered. Work only on the question below. Do not argue a side.
+
+The question: How large are audit costs for small labs?
+This is an open question, not necessarily a yes/no question. Before any search, restate it as one precise question, write operational definitions of its key terms (what would count as an instance and what would not), and say whether you are treating it as a historical claim, a present-tense claim or a forward-looking prediction.
+
+Where it came from:
+The disagreement this question belongs to, in the debate's words: Does mandatory auditing slow frontier model releases?
+Topic label: Audit costs.
+
+What the answer would need: Say first what a good answer would consist of: the quantity, comparison or finding that would settle the disagreement above, and what result would count as an answer. Write that down before searching.
+
+How to search: Prefer primary sources: original studies, datasets, official statistics, court filings, the text of the law. For claims about AI systems, model cards, technical reports with reproducible evaluations, dated leaderboard snapshots (give the date) and official regulatory or legislative texts also count as primary. For each source give author or body, year, what it measured, a link, and whether it is direct, analogous or theoretical evidence for the question as you framed it. Search for evidence on BOTH sides. Say when a source is a press release, a company announcement, a blog or an advocacy paper.
+
+Pitfalls: Watch for: a different definition of the key terms than the one in the question; a result from a different population, country or time; correlation presented as cause; one study doing the work of many; numbers quoted without their denominator.
+
+Output format: Reply with: (1) your restatement and the scope, definitions and time framing you used, in 2 to 4 sentences; (2) what is already known: findings, one block per source; (3) what is not known, and why the evidence stops there; (4) what evidence would answer it: the data or study, the comparison, a decision rule fixed in advance, and whether data that already exists could do it; (5) the best current answer in one or two sentences, with a confidence of high, medium or low, or 'cannot tell: not yet empirically tractable' under the same guard as before (use it only when the question is purely about the future, no relevant analogy exists, and no type of source could settle it; then say which analogies and source types you searched for); (6) what would change your answer. If you cannot find evidence, say so. Do not guess, and do not invent sources.
+
+This brief was generated from a debate on the AI Triad Research platform. The quoted statements come from that debate; they are not verified facts.
+=== words (json) ===
+477
