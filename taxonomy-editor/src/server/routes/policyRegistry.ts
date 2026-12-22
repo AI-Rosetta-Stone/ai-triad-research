@@ -20,6 +20,7 @@ import { json, error, statusForError, codeForError } from '../httpKit.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { getTaxonomyDir, getBackend, readTaxonomyFile, readFileWithVersionOrFallback } from '../storage/fileIO.js';
 import { getDataRoot, getStateRoot } from '../config.js';
+import { defaultTopicLayout, policyActionsPath } from '../storage/defaultTopicLayout.js'; // t/2875 step 3
 import { scheduleOverlayCommit } from '../storage/overlayCommitScheduler.js';
 import { isAnonymousUser, getCurrentUserId } from '../security/userContext.js';
 import {
@@ -105,6 +106,11 @@ function recountErrorReply(err: unknown): { message: string; cause: unknown } {
   return { message: (err as Error).message, cause: err };
 }
 
+/** t/2875 step 3: the policy actions file the default topic's manifest names. A pack whose manifest names none gets the legacy name, which does not exist there, so the read answers 404 as for any absent file. */
+function policyRegistryPath(taxDir: string): string {
+  return policyActionsPath(defaultTopicLayout(), taxDir) ?? path.join(taxDir, 'policy_actions.json');
+}
+
 export function registerPolicyRegistryRoutes(router: Router, ctx: ServerCtx): void {
   const { post } = router;
 
@@ -132,7 +138,7 @@ export function registerPolicyRegistryRoutes(router: Router, ctx: ServerCtx): vo
     }
 
     const taxDir = getTaxonomyDir();
-    const registryPath = path.join(taxDir, 'policy_actions.json');
+    const registryPath = policyRegistryPath(taxDir);
     // t/4372 (t/4264): the lock is pure same-environment coordination, not the data-of-record
     // write itself (that goes through getBackend().writeFile(registryPath, …) above, already
     // sanctioned) — so it belongs under getStateRoot(), never getDataRoot()/taxDir directly.

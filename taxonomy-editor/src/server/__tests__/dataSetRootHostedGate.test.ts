@@ -42,9 +42,9 @@ function asAdmin<T>(fn: () => T): T {
   const c: UserContext = { principalName: ADMIN_ID, idp: 'github', storageUserId: ADMIN_ID, stableId: `github:${ADMIN_ID}`, isAnonymous: false };
   return runWithUser(c, fn);
 }
-function setRootHandler(topicIds: string[] = ['ai-policy']): (req: unknown, res: unknown, body: unknown) => Promise<void> {
+function setRootHandler(topicIds: string[] = ['ai-policy'], current: () => Promise<unknown> = async () => ({})): (req: unknown, res: unknown, body: unknown) => Promise<void> {
   const routes: Array<{ method: string; path: string; handler: (req: unknown, res: unknown, body: unknown) => Promise<void> }> = [];
-  registerDataRoutes(createRouter(routes as never), { serverRecorder: null, topic: { registry: { ids: () => topicIds } } } as never);
+  registerDataRoutes(createRouter(routes as never), { serverRecorder: null, topic: { registry: { ids: () => topicIds }, current } } as never);
   return routes.find(r => r.method === 'POST' && r.path === '/api/data/set-root')!.handler;
 }
 
@@ -127,5 +127,30 @@ describe('POST /api/data/set-root multi-topic gate (t/2169 C1a, TL p/16#1134 rul
     const n = mockRes();
     await setRootHandler(['a-topic', 'b-topic'])({}, n, { newRoot: '/x' });
     expect(n.statusCode).not.toBe(409);
+  });
+});
+
+// t/2875 (PA t/2875#10): the default topic's context is read for the NEW root before set-root answers, so the layout slot never holds the old root's layout.
+describe('POST /api/data/set-root reads the default topic context for the new root (t/2875)', () => {
+  it('the context is read AFTER the environment holds the new root, once, and the root is taken', async () => {
+    const before = process.env.AI_TRIAD_DATA_ROOT;
+    const seen: Array<string | undefined> = [];
+    const res = mockRes();
+    try {
+      await asAdmin(() => setRootHandler(['ai-policy'], async () => { seen.push(process.env.AI_TRIAD_DATA_ROOT); return {}; })({}, res, { newRoot: process.cwd() }));
+      expect(res.statusCode).toBe(200);
+      expect(seen).toEqual([process.cwd()]);
+      expect(process.env.AI_TRIAD_DATA_ROOT).toBe(process.cwd());
+    } finally { if (before === undefined) delete process.env.AI_TRIAD_DATA_ROOT; else process.env.AI_TRIAD_DATA_ROOT = before; }
+  });
+
+  it('a new root whose context cannot be read is not taken: the previous root is restored and the answer is an error', async () => {
+    const before = process.env.AI_TRIAD_DATA_ROOT;
+    const res = mockRes();
+    try {
+      await asAdmin(() => setRootHandler(['ai-policy'], async () => { throw new Error('manifest unreadable'); })({}, res, { newRoot: process.cwd() }));
+      expect(res.statusCode).toBe(500);
+      expect(process.env.AI_TRIAD_DATA_ROOT).toBe(before);
+    } finally { if (before === undefined) delete process.env.AI_TRIAD_DATA_ROOT; else process.env.AI_TRIAD_DATA_ROOT = before; }
   });
 });

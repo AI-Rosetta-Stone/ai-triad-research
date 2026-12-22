@@ -9,6 +9,7 @@ import { readDefaultContextWithin } from '../bootDefaultContext.js';
 import { createTopicContextResolver } from '../topicContextResolver.js';
 import { createTopicRegistry } from '../topicRegistry.js';
 import { BUILTIN_AI_MANIFEST } from '../../../../lib/topic/builtinAi.js';
+import { getDataRoot } from '../config.js';
 import { defaultTopicLayout, setDefaultTopicLayout, requireDefaultTopicLayout, resetDefaultTopicLayoutForTests } from '../storage/defaultTopicLayout.js';
 
 function fakeTime() {
@@ -43,9 +44,9 @@ describe('a default topic with no built-in fallback becomes readable once its mo
     const f = fakeTime();
     const energy = JSON.stringify({ ...JSON.parse(JSON.stringify(BUILTIN_AI_MANIFEST)), topic: { ...BUILTIN_AI_MANIFEST.topic, id: 'energy-policy', title: 'Energy' } });
     const mounted = { at: f.clock.t + 25_000 };
-    const registry = createTopicRegistry({ settingText: JSON.stringify({ default: 'energy-policy', topics: [{ id: 'energy-policy', dataRoot: 'D:/e', stateRoot: 'D:/es' }] }), derived: () => { throw new Error('not derived'); }, builtinTopicId: BUILTIN_AI_MANIFEST.topic.id, warn: () => undefined });
+    const registry = createTopicRegistry({ settingText: JSON.stringify({ default: 'energy-policy', topics: [{ id: 'energy-policy', dataRoot: getDataRoot(), stateRoot: getDataRoot() }] }), derived: () => { throw new Error('not derived'); }, builtinTopicId: BUILTIN_AI_MANIFEST.topic.id, warn: () => undefined });
     const resolver = createTopicContextResolver({
-      registry, builtinTopicId: BUILTIN_AI_MANIFEST.topic.id, getDataRoot: () => 'D:/e', mainRef: 'main', warn: () => undefined, requestTopicId: () => 'energy-policy',
+      registry, builtinTopicId: BUILTIN_AI_MANIFEST.topic.id, getDataRoot: () => getDataRoot(), mainRef: 'main', warn: () => undefined, requestTopicId: () => 'energy-policy',
       readFile: async () => (f.clock.t >= mounted.at ? energy : null), fallback: BUILTIN_AI_MANIFEST, now: f.now, onDefaultContext: setDefaultTopicLayout,
     });
     requireDefaultTopicLayout();

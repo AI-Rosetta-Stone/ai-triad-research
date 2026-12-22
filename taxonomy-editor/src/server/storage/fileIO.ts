@@ -33,7 +33,7 @@ import { buildNodeSourceIndex } from './nodeSourceIndex.js';
 import { repairSnapshotMojibake } from '../../../../lib/sanitize/repairSnapshotMojibake.js';
 import { BASE_BRANCH_REF, baseBranchForLogs } from './baseBranchRef.js';
 import { followDuplicateOf } from './sourceDuplicateOf.js';
-import { defaultTopicLayout } from './defaultTopicLayout.js';
+import { defaultTopicLayout, taxonomyFilePath } from './defaultTopicLayout.js';
 import { sourcesAvailable, readSourceMetadata, readSourceRawPdf, resolveSourceDocumentFiles } from './sourceFiles.js';
 import { defaultTopicCampPrefixes } from './defaultTopicCamps.js';
 export { loadSourceCard, type SourceCardPublic } from './sourceCard.js'; // t/2401: the implementation is in sourceCard.ts (this file is at its line limit)
@@ -265,15 +265,7 @@ export function getDataRootPath(): string {
 
 export async function resolveTaxonomyFilePath(pov: string): Promise<string> {
   assertSafePov(pov);
-  const taxDir = getTaxonomyDir();
-  if (pov === 'situations') {
-    const sitPath = path.join(taxDir, 'situations.json');
-    if (await backend.fileExists(sitPath)) return sitPath;
-    const ccPath = path.join(taxDir, 'cross-cutting.json');
-    if (await backend.fileExists(ccPath)) return ccPath;
-    return sitPath;
-  }
-  return path.join(taxDir, `${pov}.json`);
+  return taxonomyFilePath(defaultTopicLayout(), getTaxonomyDir(), pov, (p) => backend.fileExists(p)); // t/2875: the default topic's manifest decides the names
 }
 
 /** t/2060: a missing taxonomy file is a 404 with a stable code, so a route answers "not found", not a 500. */

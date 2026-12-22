@@ -15,10 +15,13 @@
  *     legacy config (the Tech Lead's condition 3: a site must not serve the AI paths for a pack that has not been read);
  *   - required and set: the layout of the latest context.
  *
- * Only the layout (relative names) is used. The ROOT stays the live `getDataRoot()` (set-root), so a context resolved for an older root never decides where to read.
+ * Only the layout (relative names) is used, and the ROOT stays the live `getDataRoot()`. The slot answers ONLY for the root its context was read for (`packRoot` against the live root): after
+ * `POST /api/data/set-root` (local sites) the old root's layout is not applied under the new root; the slot is unset (refused when required) until the resolver reads the default context for the new root.
  */
 
+import path from 'path';
 import { ActionableError } from '../../../../lib/debate/errors.js';
+import { getDataRoot } from '../config.js';
 import type { TopicContext } from '../../../../lib/topic/context.js';
 
 export const DEFAULT_TOPIC_LAYOUT_UNSET = 'default_topic_layout_unset';
@@ -34,13 +37,52 @@ export function setDefaultTopicLayout(ctx: TopicContext): void { latest = ctx; }
 
 /** The default topic's context, or null when the legacy resolution applies. Throws a 503 ActionableError when a context is required and none has been set. */
 export function defaultTopicLayout(): TopicContext | null {
-  if (latest !== null) return latest;
-  if (!required) return null;
+  if (latest !== null && sameRoot(latest.packRoot, getDataRoot())) return latest;
+  if (!required) return null; // never required, or a context for an older root with nothing required: the legacy resolution
   throw new ActionableError({
     goal: 'Find the default topic\'s files', problem: 'the default topic\'s manifest has not been read yet', location: 'server/storage/defaultTopicLayout.ts',
     nextSteps: ['Retry in a moment; the topic context is read at start-up and on the first request'], code: DEFAULT_TOPIC_LAYOUT_UNSET, httpStatus: 503,
   });
 }
 
+/** The context answers only for the root it was read for (set-root moves the live root under a running local site): `packRoot` against the live `getDataRoot()`, separators and case as the OS folds them. */
+function sameRoot(a: string, b: string): boolean {
+  const norm = (x: string): string => { const r = path.resolve(x).split(path.sep).join('/').replace(/\/+$/, ''); return process.platform === 'linux' ? r : r.toLowerCase(); };
+  return norm(a) === norm(b);
+}
+
 /** Test hook: back to the never-required state. */
 export function resetDefaultTopicLayoutForTests(): void { required = false; latest = null; }
+
+/** A file of the taxonomy directory, as the name RELATIVE to it (the context's own join is `<packRoot>/<taxonomyDir>/<name>`). */
+function inTaxonomyDir(layout: TopicContext, full: string): string {
+  const prefix = `${layout.resolve(layout.taxonomyDir)}/`;
+  return full.startsWith(prefix) ? full.slice(prefix.length) : path.posix.basename(full);
+}
+
+/**
+ * `fileIO.resolveTaxonomyFilePath`: the file of a camp (`pov` is its KEY) or of the situations layer, under `taxDir` (the live taxonomy directory). `situations` is the manifest's file, else its
+ * fallback when only that exists. The fallback's own stem (`cross-cutting` for the AI pack) still names that file directly, as before. Any other name is the context's `camp_unknown` refusal.
+ * With no layout (null) this is the legacy resolution: `<pov>.json`, `situations.json` else `cross-cutting.json`.
+ */
+export async function taxonomyFilePath(layout: TopicContext | null, taxDir: string, pov: string, exists: (p: string) => Promise<boolean>): Promise<string> {
+  const situations = layout ? inTaxonomyDir(layout, layout.situationsFile()) : 'situations.json';
+  const fallbackFull = layout?.situationsFallbackFile();
+  const fallback = layout === null ? 'cross-cutting.json' : (fallbackFull === undefined ? undefined : inTaxonomyDir(layout, fallbackFull));
+  if (pov === 'situations') {
+    const sitPath = path.join(taxDir, situations);
+    if (await exists(sitPath)) return sitPath;
+    const ccPath = fallback === undefined ? undefined : path.join(taxDir, fallback);
+    return ccPath !== undefined && await exists(ccPath) ? ccPath : sitPath;
+  }
+  if (layout === null) return path.join(taxDir, `${pov}.json`);
+  if (fallback !== undefined && pov === fallback.replace(/\.json$/, '')) return path.join(taxDir, fallback);
+  return path.join(taxDir, inTaxonomyDir(layout, layout.taxonomyFile(pov))); // a camp KEY; a stranger is `camp_unknown`
+}
+
+/** `policy_actions.json` of the default topic: the file the manifest names (`policyActionsFile`), else, with no layout, the legacy `<taxDir>/policy_actions.json`. Undefined: the topic has no policy module. */
+export function policyActionsPath(layout: TopicContext | null, taxDir: string): string | undefined {
+  if (layout === null) return path.join(taxDir, 'policy_actions.json');
+  const full = layout.policyActionsFile();
+  return full === undefined ? undefined : path.join(taxDir, inTaxonomyDir(layout, full));
+}
