@@ -46,7 +46,7 @@ export function registerDataRoutes(r: Router, ctx: ServerCtx): void {
   // NODE_ENV!=='production'), not STORAGE_MODE alone, because the prod rollback runbook can set
   // STORAGE_MODE=filesystem on hosted prod (t/4229's exact trap) — same predicate as
   // /api/models/refresh's `accept` gate and taxonomy.ts's isPovTagsGateExempt().
-  post('/api/data/set-root', (_req, res, body) => {
+  post('/api/data/set-root', async (_req, res, body) => {
     if (!requireAdmin(res)) return; // L2 (t/720): mutating the data root is admin-only
     if (!isLocalDeployment()) {
       const notLocal = new ActionableError({
@@ -81,7 +81,12 @@ export function registerDataRoutes(r: Router, ctx: ServerCtx): void {
         json(res, { success: false, message: `Directory does not exist: ${newRoot}` }, 400);
         return;
       }
+      const previousRoot = process.env.AI_TRIAD_DATA_ROOT;
       process.env.AI_TRIAD_DATA_ROOT = path.resolve(newRoot);
+      try { await ctx.topic.current(); } catch (readErr) { log.server.warn({ component: 'data-set-root', err: String(readErr) }, 'set-root: the default topic context could not be read for the new root; the root is not taken (t/2875)'); // t/2875 (PA t/2875#10): the default topic's context is read for the NEW root before this answers, so the layout slot never holds the old root's layout; a root whose manifest cannot be read is not taken
+        if (previousRoot === undefined) delete process.env.AI_TRIAD_DATA_ROOT; else process.env.AI_TRIAD_DATA_ROOT = previousRoot;
+        throw readErr;
+      }
       json(res, { success: true });
     } catch (err) {
       getGlobalRecorder()?.record({
