@@ -27,7 +27,7 @@ The scoping run used stride 8 on the document side, so its shares are lower boun
 
 ## Dry run at the pinned commit (counts only)
 
-Of 27 claims files, **13** exceed 0.50 at stride 1 (the 10 bulk files of t/2686#10 plus 3 files that stride 8 put just under: 0.489, 0.495, 0.497). The trim keeps each at 0.477 to 0.500 and drops 490 of 3,289 claims across the 13 files, of which 138 are judge-rejected. Script: `analyses/t2040-removal/t2716dry.py` (untracked scratch).
+Of 27 claims files, **13** exceed 0.50 at stride 1 (the 10 bulk files of t/2686#10 plus 3 files that stride 8 put just under: 0.489, 0.495, 0.497). The trim keeps each at 0.477 to 0.500 and drops 490 of 3,289 claims across the 13 files, of which 138 are judge-rejected. Script: the dry-run was a scratch script (not committed); `trim_to_cap` reproduces it.
 
 ## Limits
 
