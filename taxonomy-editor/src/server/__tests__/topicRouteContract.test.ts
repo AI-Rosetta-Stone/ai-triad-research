@@ -41,6 +41,7 @@ type Row =
 /** One row per `topic` route; `url` is a concrete request path under the topic (an id where the pattern has one). */
 const TABLE: Readonly<Record<string, Row>> = {
   'GET /api/topic': { kind: 'executed', url: '/api/topic' },
+  'GET /api/topic/page-copy': { kind: 'covered', url: '/api/topic/page-copy', file: 'topicPageCopy.test.ts' }, // t/2868: covered by its own test (two fixtures not yet; the pack's wording needs a fixture slot)
   'GET /api/config/client': { kind: 'covered', url: '/api/config/client', file: 'clientConfigTopic.test.ts' },
   'GET /api/data/available': { kind: 'covered', url: '/api/data/available', file: 'topicRoutesGroup1.test.ts' },
   'GET /api/taxonomy/synthetic/:pov': { kind: 'covered', url: '/api/taxonomy/synthetic/acc', file: 'topicRoutesGroup1.test.ts' },
