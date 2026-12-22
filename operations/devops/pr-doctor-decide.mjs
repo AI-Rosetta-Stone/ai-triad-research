@@ -20,6 +20,7 @@
 //      An incident/* PR gets pings only; an acting class not named in config.actClasses is reported as 'would act'.
 // Valve: at most 5 actions per run and 40 per UTC day (applyValve; t/1723, Security p/131#291), a cap that is validated, never free; hitting it pings the DevOps Lead AND Security, once per UTC day per cause.
 
+import { createHash } from 'node:crypto';
 import { escalationLevel, REQUIRED_CONTEXTS, REQUIRED_CONTEXT_PATHS } from './stuck-pr-classifier.mjs';
 import { monitorsProblem } from './pr-doctor-monitor.mjs';
 import { hasChildStillToPush, parallelTrainReason, trainArea } from './landing-vehicle.mjs';
@@ -34,6 +35,14 @@ export const MAX_ACTIONS_PER_DAY = 40;       // t/1723: was 20 (hit with 19 used
 export const DAILY_CAP_FLOOR = 1;           // a cap below this is no cap on pings at all
 export const DAILY_CAP_CEILING = 100;       // nor is a cap above this a brake (and 'unlimited' is refused outright)
 export const MAX_RERUN_ATTEMPTS = 2;        // a rerun GitHub refuses twice becomes a ping to the DevOps Lead
+
+/** t/2815: the label the Tech Lead sets once an exception has been reviewed. Who set it cannot be read from the facts (one shared GitHub login), so it only silences the no-overlap case; it never hides a shared file. */
+export const PARALLEL_TRAIN_ACK_LABEL = 'parallel-train-reviewed';
+
+/** PURE (t/2815). A 9-hex digest of the notice's material state: the `parallel-train:` line, the shared files, and whether the file lists were unreadable. */
+export function parallelTrainSig(line, overlap, unreadable = false) {
+  return createHash('sha1').update(JSON.stringify([String(line).trim(), [...overlap].sort(), !!unreadable])).digest('hex').slice(0, 9);
+}
 
 export const HOLD_LABELS = Object.freeze(['consult-hold', 'joint-gv', 'awaiting-pi', 'no-auto-enqueue']);
 // t/1611: `enqueue` is no longer an acting class (TL ruling t/1495#11). The only acting class left is the re-run of an infra-failed required check.
@@ -73,7 +82,7 @@ export const TEMPLATES = Object.freeze({
   'comment-rerun': (a) => `**PR doctor** (automated, t/1495): a required check at head \`${a.sha7}\` (class \`${a.class}\`) was re-run once (failed jobs only).\n${DOCTOR_MARKER}${a.key} -->`,
   'ping-approved': (a) => `PR doctor (automated, t/1611): #${a.pr} is approved, green, not queued at head \`${a.sha7}\`.${a.need ? ` ${a.need}` : ''} Enqueue it (pinned to that head) when it is ready; the doctor never enqueues.${whyLine(a)}`,
   'ping-conductor': (a) => `PR doctor (automated, t/2566): #${a.pr} is still approved, green and not queued at head \`${a.sha7}\` after the one-hour follow-up threshold. Please check why it is not queued and enqueue it if ready; the doctor never enqueues.${whyLine(a)}`,
-  'ping-parallel-train': (a) => `PR doctor (automated, t/2566): #${a.pr} at head \`${a.sha7}\` uses a \`parallel-train:\` exception while another non-draft train in that area is open. Tech Lead: review the stated reason before treating this exception as intentional.`,
+  'ping-parallel-train': (a) => `PR doctor (automated, t/2566): #${a.pr} at head \`${a.sha7}\` uses a \`parallel-train:\` exception (${a.line ?? 'reason not shown'}) while another non-draft train in that area is open. ${a.unreadable ? 'A changed-file list could not be read, so overlap is unknown. ' : a.overlap?.length ? `It shares ${a.overlap.length} file(s) with another open train: ${a.overlap.slice(0, 10).map((f) => `\`${f}\``).join(', ')}${a.overlap.length > 10 ? ', ...' : ''}. ` : 'It shares no file with another open train. '}Tech Lead: review the stated reason before treating this exception as intentional; set the \`parallel-train-reviewed\` label once reviewed (sent once per change of the line or the shared files, not per push).`,
   'ping-invalid-no-auto-enqueue': (a) => `PR doctor (automated, t/2566): #${a.pr} at head \`${a.sha7}\` has \`no-auto-enqueue\` on a non-draft PR without an allowed pending-child record. Remove the label, make the PR a draft, or add \`Children still to push: t/<N>\` to an area train's body.${whyLine(a)}`,
   'ping-owner': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` is \`${a.class}\`. It needs its owner: ${a.need}${whyLine(a)}`,
   'ping-reviewer': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` is waiting for your review (${a.need}).`,
@@ -397,9 +406,11 @@ export function decideActions(items, ledger, nowMs, config = {}) {
   }
 
   // t/2566: report only explicit parallel-train exceptions while another non-draft train for that area is open.
-  // t/2816 (TEMPORARY until t/2815): throttle the parallel-train notice to one per PR per UTC day - the key carries the
-  // day, not the head, so a head move no longer re-fires it; a new exception on a different PR still fires (coverage preserved).
-  const utcDayCompact = new Date(nowMs).toISOString().slice(0, 10).replace(/-/g, '');
+  // t/2815 (replaces the t/2816 per-day throttle): the notice is keyed per PR and per MATERIAL STATE - the `parallel-train:` line plus the
+  // files this PR shares with another open non-draft train of the area - never per head, so a rebase or an unrelated push is silent. It fires
+  // once per new state. A `parallel-train-reviewed` label (the TL's acknowledgment) silences it unless the PR shares files with another train.
+  // An unreadable file list never silences it (fail visible). A pre-t/2815 key (class parallel-train-override) counts as already told, but only
+  // while there is no shared file: an overlap is always a new, material state.
   const activeTrainsByArea = new Map();
   for (const item of items) {
     if (!item.ok || !item.meta || !item.facts || item.facts.isDraft) continue;
@@ -412,10 +423,26 @@ export function decideActions(items, ledger, nowMs, config = {}) {
   for (const [area, trains] of activeTrainsByArea) {
     if (trains.length < 2) continue;
     for (const item of trains) {
-      if (!parallelTrainReason(item.facts.body)) continue;
-      const key = keyOf(item.number, utcDayCompact, 'parallel-train-override', `ping-ping-parallel-train-${COLLABORATORS['Tech Lead']}`);
+      const reason = parallelTrainReason(item.facts.body);
+      if (!reason) continue;
+      const mine = item.trainFiles;   // string[] from the sweep, or null/absent when the read failed
+      const readable = Array.isArray(mine);
+      const others = new Set();
+      let othersReadable = true;
+      for (const other of trains) {
+        if (other === item) continue;
+        if (Array.isArray(other.trainFiles)) other.trainFiles.forEach((f) => others.add(f)); else othersReadable = false;
+      }
+      const overlap = readable ? [...new Set(mine)].filter((f) => others.has(f)).sort() : [];
+      const unreadable = !readable || !othersReadable;
+      const sig = parallelTrainSig(reason, overlap, unreadable);
+      const key = keyOf(item.number, sig, 'parallel-train-notice', `ping-ping-parallel-train-${COLLABORATORS['Tech Lead']}`);
       if (keys[key]) continue;
-      actions.push({ pr: item.number, head: item.meta.headSha, class: 'parallel-train-override', action: 'ping', key, reason: `parallel-train exception while ${trains.length - 1} other ${area} train(s) are open`, acting: false, mode: 'ping', to: COLLABORATORS['Tech Lead'], template: 'ping-parallel-train', sha7: shortSha(item.meta.headSha) });
+      const acked = (item.facts.labels ?? []).includes(PARALLEL_TRAIN_ACK_LABEL);
+      if (acked && !overlap.length && !unreadable) continue;
+      const toldBefore = Object.keys(keys).some((k) => k.startsWith(`#${item.number}@`) && k.includes(':parallel-train-override:'));
+      if (toldBefore && !overlap.length && !unreadable) continue;
+      actions.push({ pr: item.number, head: item.meta.headSha, class: 'parallel-train-notice', action: 'ping', key, reason: `parallel-train exception while ${trains.length - 1} other ${area} train(s) are open`, acting: false, mode: 'ping', to: COLLABORATORS['Tech Lead'], template: 'ping-parallel-train', sha7: shortSha(item.meta.headSha), line: reason.replace(/[`\r\n]/g, ' ').slice(0, 200), overlap, unreadable });
     }
   }
   // t/1927 rule 1: ONE ping to the DevOps Lead per main head sha (ledger key main-red@<sha>), when at least one PR was held back for it.

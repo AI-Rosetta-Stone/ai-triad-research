@@ -112,6 +112,13 @@ export function blockerCiRunOf(item) {
   return run && /(^|\/)ci\.yml$/.test(String(run.path ?? '')) ? run : null;
 }
 
+/** t/2815: the changed file names of one PR (paginated). Throws on a failed read, or at GitHub's 3000-file cap (the list may be incomplete). */
+export function prFilesOf(repo, number, ghRead) {
+  const names = String(ghRead(['api', `repos/${repo}/pulls/${number}/files?per_page=100`, '--paginate', '--jq', '.[].filename'])).split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  if (names.length >= 3000) throw new Error('the file list reached the 3000-file cap and may be incomplete');
+  return names;
+}
+
 /**
  * t/1927 rule 1: the failed jobs of one run, by name (`gh api .../actions/runs/<id>/jobs`). Throws on a failed read (the caller treats that as 'unknown').
  * @returns {string[]}
@@ -251,6 +258,21 @@ export async function run(o, deps = {}) {
     if ((cls === 'approved-not-armed' || cls === 'armed-not-queued') && it.facts.files) {
       it.gateFile = it.facts.files.some((f) => isGateFile(f));
       if (it.gateFile) it.gateReview = gateReviewAtHead(it.facts.files, it.facts.roleReview?.reviews, it.meta.headSha);
+    }
+  }
+
+  // ---- t/2815: the changed files of every non-draft area train that shares its area with another, so the parallel-train notice can name real overlap.
+  // A failed or capped read leaves `trainFiles` unset; the decision then fires the notice (an unreadable list is never read as "no overlap").
+  const trainsByArea = new Map();
+  for (const it of items.filter((x) => x.ok && x.meta && x.facts && !x.facts.isDraft)) {
+    const area = trainArea(it.meta.headRef);
+    if (area) trainsByArea.set(area, [...(trainsByArea.get(area) ?? []), it]);
+  }
+  for (const group of trainsByArea.values()) {
+    if (group.length < 2) continue;
+    for (const it of group) {
+      try { it.trainFiles = deps.trainFilesOf ? await deps.trainFilesOf(it.number) : prFilesOf(o.repo, it.number, ghRead); }
+      catch (e) { append(`WARN: #${it.number} could not read its changed files (${String(e?.message ?? e).split('\n')[0].slice(0, 160)}); the parallel-train notice (t/2815) is sent without an overlap list.`); }
     }
   }
 
