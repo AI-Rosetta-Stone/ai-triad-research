@@ -17,7 +17,7 @@ import { parseEntityRef } from '@lib/entities/types';
 import type { EntityRef } from '@lib/entities/types';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { remarkColorizePov } from '../../utils/colorizePovPlugin';
+import { useColorizePovPlugin } from '../../utils/colorizePovPlugin';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useResizableRightPanel } from '../../hooks/useResizablePanel';
 import { useUserProfile } from '../../hooks/useAuthStatus';
@@ -141,11 +141,16 @@ function useChatMarkdownComponents(onSelectRef: (ref: EntityRef | null) => void)
   }), [onSelectRef]);
 }
 
-const CHAT_ANSWER_REMARK_PLUGINS = [remarkGfm, remarkColorizePov, remarkLinkifyRefs];
+/** The canonical remark plugin set of a chat answer: GFM, the topic's camp names in their colours (t/2757 S2c), ref-linkify. */
+function useChatAnswerRemarkPlugins() {
+  const colorize = useColorizePovPlugin();
+  return useMemo(() => [remarkGfm, colorize, remarkLinkifyRefs], [colorize]);
+}
 
 /** t/2517 (Design, t/2484): the reply in flight renders in the same frame as the final one (avatar, Why eyebrow, bubble, same markdown), so only the extras (grounding, How) appear at the end.
  *  `aria-busy` while it streams, and not a live region: assistive tech reads the finished reply once. */
 function StreamingChatMessage({ speaker, content, onSelectRef }: { speaker: string; content: string; onSelectRef: (ref: EntityRef | null) => void }) {
+  const remarkPlugins = useChatAnswerRemarkPlugins();
   const camp = povToCamp(speaker);
   const mdComponents = useChatMarkdownComponents(onSelectRef);
   const chatRedesign = useFlag('DEBATE_CHAT_REDESIGN');
@@ -156,7 +161,7 @@ function StreamingChatMessage({ speaker, content, onSelectRef }: { speaker: stri
         <ChatMessageHeader isUser={false} chatRedesign={chatRedesign} speaker={speaker} camp={camp} />
         <span className="chat-message-why-eyebrow">Why</span>
         <MessageBubble role="assistant" className="chat-message-content markdown-body prose">
-          <Markdown remarkPlugins={CHAT_ANSWER_REMARK_PLUGINS} components={mdComponents}>{content}</Markdown>
+          <Markdown remarkPlugins={remarkPlugins} components={mdComponents}>{content}</Markdown>
         </MessageBubble>
       </div>
     </div>
@@ -164,6 +169,7 @@ function StreamingChatMessage({ speaker, content, onSelectRef }: { speaker: stri
 }
 
 function ChatMessage({ entry, onSelectRef }: { entry: ChatEntry; onSelectRef: (ref: EntityRef | null) => void }) {
+  const remarkPlugins = useChatAnswerRemarkPlugins();
   const isUser = entry.speaker === 'user';
   const camp = povToCamp(entry.speaker);
   const mdComponents = useChatMarkdownComponents(onSelectRef);
@@ -177,7 +183,7 @@ function ChatMessage({ entry, onSelectRef }: { entry: ChatEntry; onSelectRef: (r
         {/* t/4824: "Why" labels the POV's answer content, matching The Question's own eyebrow. */}
         {!isUser && <span className="chat-message-why-eyebrow">Why</span>}
         <MessageBubble role={isUser ? 'user' : 'assistant'} className="chat-message-content markdown-body prose">
-          <Markdown remarkPlugins={CHAT_ANSWER_REMARK_PLUGINS} components={mdComponents}>{entry.content}</Markdown>
+          <Markdown remarkPlugins={remarkPlugins} components={mdComponents}>{entry.content}</Markdown>
         </MessageBubble>
         <TaxonomyRefsSection refs={entry.taxonomy_refs} emptyText={isUser ? undefined : 'No taxonomy grounding recorded for this answer.'} />
         {!isUser && entry.url_context_metadata && (

@@ -3,7 +3,8 @@
 
 // t/2020: the diagnostics chat sidebar reads the camp taxonomy files (the three POVs, one GET each) through the shared cache; reopening it costs none.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, waitFor } from '@testing-library/react';
+import { waitFor } from '@testing-library/react';
+import { renderWithTopic as render } from '../../../topic/testing';
 import type { DebateSession } from '../../../types/debate';
 import { makeCountingTaxonomy, type CountingTaxonomy } from '../../../bridge/__tests__/taxonomyCacheHarness';
 

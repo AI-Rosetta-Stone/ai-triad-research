@@ -34,7 +34,7 @@ import type { ChatSessionSummary, ChatMode, ChatSession, ChatEntry } from '../..
 import { api } from '@bridge';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { remarkColorizePov } from '../../utils/colorizePovPlugin';
+import { useColorizePovPlugin } from '../../utils/colorizePovPlugin';
 import { mapErrorToUserMessage } from '../../utils/errorMessages';
 import './ChatTab.css';
 
@@ -1148,6 +1148,9 @@ function CommunityAnswerProvenance({ entry }: { entry: ChatEntry }) {
 }
 
 function CommunityChatTranscript({ full }: { full: ChatSession | null }) {
+  // The topic in force supplies its own camp colours (t/2757 S2c), not the deprecated AI-three bare plugin.
+  const colorize = useColorizePovPlugin();
+  const remarkPlugins = useMemo(() => [remarkGfm, colorize], [colorize]);
   if (!full?.transcript || full.transcript.length === 0) return null;
   return (
     <div className="community-chat-transcript">
@@ -1160,7 +1163,7 @@ function CommunityChatTranscript({ full }: { full: ChatSession | null }) {
           const provenance = hasAnswerProvenance(entry) ? <CommunityAnswerProvenance entry={entry} /> : null;
           const content = (
             <div className="chat-message-content markdown-body">
-              <Markdown remarkPlugins={[remarkGfm, remarkColorizePov]}>{entry.content}</Markdown>
+              <Markdown remarkPlugins={remarkPlugins}>{entry.content}</Markdown>
             </div>
           );
           return (
