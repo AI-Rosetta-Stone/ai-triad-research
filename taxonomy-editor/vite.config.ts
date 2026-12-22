@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { defineConfig, transformWithEsbuild } from 'vite';
+import { configDefaults } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import { execSync } from 'child_process';
@@ -12,6 +13,14 @@ import { assetsInlineLimit } from './scripts/vite-asset-inline.ts';
 
 const require = createRequire(import.meta.url);
 const isWeb = process.env.VITE_TARGET === 'web';
+
+// t/2808: the AI-pack compatibility run (AI_TRIAD_AIPACK_RUN=1, with AI_TRIAD_REQUIRE_DATA=1) runs ONLY the *.aipack.test.* files; the platform run excludes them.
+const AIPACK_RUN = process.env.AI_TRIAD_AIPACK_RUN === '1';
+/** In the compatibility run, the wildcard test globs become their *.aipack.test.* form and the named-file entries drop out; otherwise the list is unchanged. */
+function platformOrAiPack(globs: string[]): string[] {
+  if (!AIPACK_RUN) return globs;
+  return globs.filter((g) => /\*\.test\./.test(g)).map((g) => g.replace(/\*\.test\./, '*.aipack.test.'));
+}
 
 // ── Renderer Node-builtin externalization gate (t/2551) ──────────────────────
 // lib/debate/ (and other lib/*) is shared between Node (server/CLI/main) and the
@@ -248,7 +257,7 @@ export default defineConfig({
   test: {
     // t/1995: local runs use at most 4 workers so several agents' suites do not pin every core; CI (CI=true) keeps vitest's default.
     maxWorkers: process.env.CI ? undefined : 4,
-    include: [
+    include: platformOrAiPack([
       '**/*.test.{ts,tsx}',
       '../main/**/*.test.ts',
       '../server/__tests__/**/*.test.ts',
@@ -287,7 +296,10 @@ export default defineConfig({
       '../../../lib/linkTargets/**/*.test.ts', // t/2073 — link-target registries (add/reverse/search, fixture-based; TL p/10#1153)
       '../../../lib/*.test.ts',
       // translation tests excluded — depend on ai-triad-data dictionary not available in CI
-    ],
+    ]),
+    // t/2808 (t/2800 rule 1): the platform run excludes the AI-pack tests (named *.aipack.test.ts, opened with describeAiPack); the compatibility run
+    // sets AI_TRIAD_AIPACK_RUN=1 and includes only them (platformOrAiPack above).
+    exclude: AIPACK_RUN ? [...configDefaults.exclude] : [...configDefaults.exclude, '**/*.aipack.test.{ts,tsx}', '../../../lib/**/*.aipack.test.{ts,tsx}', '../../../taxonomy-editor/**/*.aipack.test.{ts,tsx}'],
     globals: false,
     environment: 'jsdom',
     // future-clock-setup.ts (t/4279) is a no-op unless FUTURE_CLOCK_OFFSET_DAYS is set —
