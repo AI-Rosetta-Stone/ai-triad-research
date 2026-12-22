@@ -24,9 +24,15 @@ $script:ToolsPaths = Get-ToolsClonePaths -LocalAppData $env:LOCALAPPDATA -Name '
 $log = Join-Path $env:LOCALAPPDATA 'aitriad\pr-budget-report.log'
 $sender = 'cad2074a-520d-414b-a665-d505a9d24de5'   # DevOps Lead
 $tl = 'ad4e628f-977f-474e-ae78-f0600f1b1066'       # Tech Lead
-# t/2872: the lines the checkout stage logs ('checkout: <git output line>') are also kept here (at most 50) so the outer catch can read git's whole message: the checkout exception keeps only the last 3 lines, and git's lock message puts the lock path on its FIRST line.
+# t/2872: the checkout stage logs git's output line by line ('checkout: <line>', 'checkout -f: <line>'). The checkout exception keeps only the last 3 lines and git's lock message puts the lock path on its FIRST line, so every lock-shaped line ('Unable to create ...lock: File exists') is kept here, wherever it falls in the output and however many lines precede it (never a fixed prefix of the output); at most 20 such lines, and a WARN is logged once if more arrive. The outer catch uses them only for the checkout failure itself.
 $script:CheckoutLines = [System.Collections.Generic.List[string]]::new()
-function Log([string]$m) { Add-Content -Path $script:log -Value ("{0} {1}" -f (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'), $m); if ($m -like 'checkout*' -and $script:CheckoutLines.Count -lt 50) { $script:CheckoutLines.Add($m) } }
+function Log([string]$m) {
+    Add-Content -Path $script:log -Value ("{0} {1}" -f (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'), $m)
+    if ($m -match "^checkout(?: -f)?: .*Unable to create '[^']+\.lock': File exists") {
+        if ($script:CheckoutLines.Count -lt 20) { $script:CheckoutLines.Add($m) }
+        elseif (-not $script:CheckoutLinesWarned) { $script:CheckoutLinesWarned = $true; Add-Content -Path $script:log -Value ("{0} WARN: more than 20 lock-shaped checkout lines; the rest are not kept for the lock diagnostic" -f (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')) }
+    }
+}
 # t/1753 (Lead p/233#894): the stages before the work are BOUNDED. A git call that stalls (12-09: runs that never reported, 5 to 10 min lost before node started, ended by the task's
 # 20 min limit without a trace) is killed WITH its child processes after min(GitStageTimeoutSeconds, what is left of PreNodeBudgetSeconds), and the run STOPS with an ERROR and the failure ping;
 # a timed-out fetch is NOT retried (retries stay for the quick 'cannot lock ref' and DNS failures). Every bounded call logs one 'stage' line with its elapsed seconds. The budgets are
@@ -368,6 +374,12 @@ try {
 } catch {
     Log "ERROR: $($_.Exception.Message)"
     # t/2872: kept OUT of Invoke-WorktreeCheckout, which stays byte-identical in the six wrappers; the diagnostic only logs.
-    try { $lockDiag = Get-IndexLockDiagnostic -Text ($_.Exception.Message + ' ' + (@($script:CheckoutLines) -join ' ')) -Dir $wt; if ($lockDiag) { foreach ($l in $lockDiag) { Log $l } } } catch { Log ('WARN: the lock diagnostic could not be built: ' + $_.Exception.Message.Split([char]10)[0]) }
+    # t/2872#21: the kept checkout lines are used ONLY when this exception is the checkout failure itself (first checkout: 'checkout: ' lines; the forced one: 'checkout -f: ' lines); any other exception, such as a failure after a checkout that succeeded, is diagnosed from its own text alone.
+    try {
+        $lockText = [string]$_.Exception.Message
+        if ($lockText -like 'git checkout --detach origin/main failed*') { $lockText += ' ' + (@($script:CheckoutLines | Where-Object { $_ -like 'checkout: *' }) -join ' ') }
+        elseif ($lockText -like 'git checkout -f --detach origin/main failed*') { $lockText += ' ' + (@($script:CheckoutLines | Where-Object { $_ -like 'checkout -f: *' }) -join ' ') }
+        $lockDiag = Get-IndexLockDiagnostic -Text $lockText -Dir $wt; if ($lockDiag) { foreach ($l in $lockDiag) { Log $l } }
+    } catch { Log ('WARN: the lock diagnostic could not be built: ' + $_.Exception.Message.Split([char]10)[0]) }
     exit 1
 }

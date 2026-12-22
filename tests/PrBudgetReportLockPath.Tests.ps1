@@ -21,12 +21,12 @@ BeforeAll {
     $script:LogFile = Join-Path ([IO.Path]::GetTempPath()) ('t2872p-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.log')
     $script:log = $script:LogFile
     $script:GitStageTimeoutSeconds = 120; $script:PreNodeBudgetSeconds = 600
-    function script:Reset-Run { $script:PreNodeClock = [Diagnostics.Stopwatch]::StartNew(); $script:StageTimes = [System.Collections.Generic.List[string]]::new(); $script:CheckoutLines = [System.Collections.Generic.List[string]]::new(); Remove-Item -LiteralPath $script:LogFile -Force -ErrorAction SilentlyContinue }
+    function script:Reset-Run { $script:PreNodeClock = [Diagnostics.Stopwatch]::StartNew(); $script:StageTimes = [System.Collections.Generic.List[string]]::new(); $script:CheckoutLines = [System.Collections.Generic.List[string]]::new(); $script:CheckoutLinesWarned = $false; Remove-Item -LiteralPath $script:LogFile -Force -ErrorAction SilentlyContinue }
     # what the shipped try block does when Invoke-WorktreeCheckout throws: the catch runs on that exception
-    function script:Invoke-ShippedCatch { param([string]$Dir, [hashtable]$CheckoutArgs)
+    function script:Invoke-ShippedCatch { param([string]$Dir, [hashtable]$CheckoutArgs, [string]$ThenThrow)
         $wt = $Dir
-        $script:CheckoutArgs = $CheckoutArgs
-        $sb = [scriptblock]::Create('try { $ca = $script:CheckoutArgs; Invoke-WorktreeCheckout @ca } catch ' + $script:CatchText)
+        $script:CheckoutArgs = $CheckoutArgs; $script:ThenThrow = $ThenThrow
+        $sb = [scriptblock]::Create('try { $ca = $script:CheckoutArgs; Invoke-WorktreeCheckout @ca; if ($script:ThenThrow) { throw $script:ThenThrow } } catch ' + $script:CatchText)
         & $sb
         if (Test-Path -LiteralPath $script:LogFile) { Get-Content -LiteralPath $script:LogFile } else { @() }
     }
@@ -108,6 +108,48 @@ Describe 'the production path: shipped bounded git -> Invoke-WorktreeCheckout ->
             $lines2 = Invoke-ShippedCatch -Dir $r.Wt -CheckoutArgs @{ Dir = $r.Wt; Runner = $runner2 }
             ($lines2 -join "`n") | Should -Match 'ERROR: git checkout --detach origin/main failed'
             ($lines2 -join "`n") | Should -Not -Match 'git lock'
+        } finally { Remove-Item -LiteralPath $r.Base -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+
+    It 'BOUNDARY 1 (t/2872#21): more than 50 nonempty lines BEFORE the lock line (stdout is read before stderr): the lock line is still kept and diagnosed, with no fixed prefix lost' {
+        $r = New-Repo
+        try {
+            New-Item -ItemType File -Path $r.Lock | Out-Null
+            $msg = "fatal: Unable to create '$($r.Lock -replace '\\', '/')': File exists."
+            $pre = 1..120 | ForEach-Object { "progress line $_" }
+            $runner = { param($d, $a) [pscustomobject]@{ Out = @($pre + $msg + 'h1', 'h2', 'h3', 'h4', 'h5'); Code = 128; TimedOut = $false } }.GetNewClosure()
+            $lines = Invoke-ShippedCatch -Dir $r.Wt -CheckoutArgs @{ Dir = $r.Wt; Runner = $runner }
+            $err = @($lines | Where-Object { $_ -match ' ERROR: git checkout --detach origin/main failed' })
+            $err[0] | Should -Not -Match 'Unable to create'
+            ($lines -join "`n") | Should -Match 'blocked by a git lock this task did not clear'
+            @($script:CheckoutLines).Count | Should -Be 1 -Because 'only the lock-shaped line is kept, so 120 preceding lines cannot crowd it out'
+        } finally { Remove-Item -LiteralPath $r.Base -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+
+    It 'BOUNDARY 1b: more than 20 lock-shaped lines are capped with one WARN in the log, never silently, and the diagnostic is still built' {
+        $r = New-Repo
+        try {
+            New-Item -ItemType File -Path $r.Lock | Out-Null
+            $msg = "fatal: Unable to create '$($r.Lock -replace '\\', '/')': File exists."
+            $runner = { param($d, $a) [pscustomobject]@{ Out = @((1..30 | ForEach-Object { $msg }) + 'h1', 'h2', 'h3', 'h4'); Code = 128; TimedOut = $false } }.GetNewClosure()
+            $lines = Invoke-ShippedCatch -Dir $r.Wt -CheckoutArgs @{ Dir = $r.Wt; Runner = $runner }
+            @($script:CheckoutLines).Count | Should -Be 20
+            @($lines | Where-Object { $_ -match 'WARN: more than 20 lock-shaped checkout lines' }).Count | Should -Be 1
+            ($lines -join "`n") | Should -Match 'blocked by a git lock this task did not clear'
+        } finally { Remove-Item -LiteralPath $r.Base -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+
+    It 'BOUNDARY 2 (t/2872#21): a checkout that SUCCEEDED (its output holds a lock-shaped line) followed by an unrelated failure is NOT diagnosed as a lock: the kept lines are bound to the failed checkout only' {
+        $r = New-Repo
+        try {
+            New-Item -ItemType File -Path $r.Lock | Out-Null
+            $msg = "fatal: Unable to create '$($r.Lock -replace '\\', '/')': File exists."
+            $ok = { param($d, $a) [pscustomobject]@{ Out = @($msg, 'warning only'); Code = 0; TimedOut = $false } }.GetNewClosure()
+            $lines = Invoke-ShippedCatch -Dir $r.Wt -CheckoutArgs @{ Dir = $r.Wt; Runner = $ok } -ThenThrow 'node report step failed: something unrelated'
+            @($script:CheckoutLines).Count | Should -Be 1 -Because 'the line was kept when logged, which is why the catch must not read it for another exception'
+            $text = $lines -join "`n"
+            $text | Should -Match 'ERROR: node report step failed: something unrelated'
+            $text | Should -Not -Match 'git lock|Move-Item|it exists, \d+ byte'
         } finally { Remove-Item -LiteralPath $r.Base -Recurse -Force -ErrorAction SilentlyContinue }
     }
 
