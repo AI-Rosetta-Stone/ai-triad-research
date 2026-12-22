@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { BUILTIN_AI_CONTEXT } from '../topic/builtinContext.js';
 import type { StandardizedTerm } from '../dictionary/types';
 import type { OccurrenceLocation, LlmFallbackConfig, SenseSignal } from './types';
 
@@ -11,6 +12,8 @@ export interface LlmFallbackInput {
   candidateSenses: StandardizedTerm[];
   config: LlmFallbackConfig;
   largerContext: string;
+  /** The topic the prompt is for: names the taxonomy in the template's first line. No default. */
+  topic: { id: string; domainPhrase: string };
 }
 
 export interface LlmFallbackResult {
@@ -24,7 +27,7 @@ export interface LlmAdapter {
   generateText(prompt: string, model: string, options?: { temperature?: number; maxTokens?: number; timeoutMs?: number }): Promise<string>;
 }
 
-/** The model-stage prompt template: ONE source file that PowerShell also reads (t/1453#8). Placeholders: {{term}}, {{context}}, {{senses}}. */
+/** The model-stage prompt template: ONE source file that PowerShell also reads (t/1453#8). Placeholders: {{term}}, {{context}}, {{senses}}, {{taxonomy_clause}}. */
 export const FALLBACK_PROMPT_PATH = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fallbackPrompt.md');
 
 export function fallbackPromptTemplate(file: string = FALLBACK_PROMPT_PATH): string {
@@ -34,10 +37,19 @@ export function fallbackPromptTemplate(file: string = FALLBACK_PROMPT_PATH): str
 /** sha256 of the template file (recorded as prompt_sha256 per call, B5). */
 export const fallbackPromptSha256 = (): string => createHash('sha256').update(fallbackPromptTemplate(), 'utf8').digest('hex');
 
-export function renderFallbackPrompt(v: { term: string; context: string; senses: string }): string {
+/** The built-in AI topic's own words for the taxonomy clause, chosen by topic id (t/2758; converges in 3 B, t/2767). */
+const BUILTIN_AI_TOPIC_ID = BUILTIN_AI_CONTEXT.id;
+const BUILTIN_AI_TAXONOMY_CLAUSE = 'an AI policy research taxonomy';
+
+/** The clause the template's first line names the taxonomy with: the AI topic's fixed words, else 'a research taxonomy on <domainPhrase>'. */
+export function fallbackTaxonomyClause(topic: { id: string; domainPhrase: string }): string {
+  return topic.id === BUILTIN_AI_TOPIC_ID ? BUILTIN_AI_TAXONOMY_CLAUSE : `a research taxonomy on ${topic.domainPhrase}`;
+}
+
+export function renderFallbackPrompt(v: { term: string; context: string; senses: string; taxonomyClause: string }): string {
   // one pass, so a value that contains "{{...}}" is never re-expanded
-  const values: Record<string, string> = { term: v.term, context: v.context, senses: v.senses };
-  return fallbackPromptTemplate().replace(/\{\{(term|context|senses)\}\}/g, (_m, k: string) => values[k]);
+  const values: Record<string, string> = { term: v.term, context: v.context, senses: v.senses, taxonomy_clause: v.taxonomyClause };
+  return fallbackPromptTemplate().replace(/\{\{(term|context|senses|taxonomy_clause)\}\}/g, (_m, k: string) => values[k]);
 }
 
 export function buildFallbackPrompt(input: LlmFallbackInput): string {
@@ -59,7 +71,7 @@ export function buildFallbackPrompt(input: LlmFallbackInput): string {
     ].join('\n');
   }).join('\n\n');
 
-  return renderFallbackPrompt({ term: occurrence.colloquial_term, context: input.largerContext, senses: senseDescriptions });
+  return renderFallbackPrompt({ term: occurrence.colloquial_term, context: input.largerContext, senses: senseDescriptions, taxonomyClause: fallbackTaxonomyClause(input.topic) });
 }
 
 export async function resolveFallback(

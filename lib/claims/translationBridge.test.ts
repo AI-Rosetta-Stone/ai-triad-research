@@ -11,7 +11,8 @@ import { handleLine } from './jsonLinesBridge.js';
 import { createLoader } from '../dictionary/loader.js';
 import { containsPhrase, stem } from '../translation/containment.js';
 import { applyExecutionProvider, createTranslationBridge, onnxIdentity, dictionaryConfigHash, runCli } from '../translation/cli.js';
-import { buildFallbackPrompt, fallbackPromptSha256, fallbackPromptTemplate, FALLBACK_PROMPT_PATH, renderFallbackPrompt } from '../translation/llmFallback.js';
+import { buildFallbackPrompt, fallbackTaxonomyClause, fallbackPromptSha256, fallbackPromptTemplate, FALLBACK_PROMPT_PATH, renderFallbackPrompt } from '../translation/llmFallback.js';
+import { BUILTIN_AI_CONTEXT } from '../topic/builtinContext.js';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -48,6 +49,7 @@ const bridgeOver = (dir: string, embed: ((t: string) => Promise<number[]>) | nul
     onnxId: 'abc123def456',
     configHash: 'dict:test',
     warn: vi.fn(),
+    topic: BUILTIN_AI_CONTEXT,
   });
 const ask = async (b: ReturnType<typeof bridgeOver>, req: unknown) => JSON.parse(await handleLine(JSON.stringify(req), b.handler));
 
@@ -246,7 +248,7 @@ describe('translation bridge: the offered senses (Quality p/40#112)', () => {
 
   it('lists the TOP 3 of 4 senses, best local score first (a missing slice or a reversed sort fails here)', async () => {
     const { dir, embeddings } = fourSenseDictionary();
-    const b = createTranslationBridge({ loader: createLoader(dir), senseEmbeddings: embeddings, embedContext: async () => [1, 0], embeddingModelId: 'fixture-model', configHash: 'dict:test', warn: vi.fn() });
+    const b = createTranslationBridge({ loader: createLoader(dir), senseEmbeddings: embeddings, embedContext: async () => [1, 0], embeddingModelId: 'fixture-model', configHash: 'dict:test', warn: vi.fn(), topic: BUILTIN_AI_CONTEXT });
     const r = await ask(b, { id: 'p', op: 'prompt', term: 'risk', context: 'plain words' });
     expect(r.senses).toEqual(['risk_a', 'risk_b', 'risk_c']); // cosines 1.0, 0.8, 0.6; risk_d (0) is left out
     for (const s of r.senses) expect(r.prompt).toContain(`### ${s} `);
@@ -255,7 +257,7 @@ describe('translation bridge: the offered senses (Quality p/40#112)', () => {
 
   it('with the embedder reversed the order reverses with it, so the list follows the scores and not the dictionary order', async () => {
     const { dir, embeddings } = fourSenseDictionary();
-    const b = createTranslationBridge({ loader: createLoader(dir), senseEmbeddings: embeddings, embedContext: async () => [0, 1], embeddingModelId: 'fixture-model', configHash: 'dict:test', warn: vi.fn() });
+    const b = createTranslationBridge({ loader: createLoader(dir), senseEmbeddings: embeddings, embedContext: async () => [0, 1], embeddingModelId: 'fixture-model', configHash: 'dict:test', warn: vi.fn(), topic: BUILTIN_AI_CONTEXT });
     expect((await ask(b, { id: 'q', op: 'prompt', term: 'risk', context: 'plain words' })).senses).toEqual(['risk_d', 'risk_c', 'risk_b']);
   });
 
@@ -284,7 +286,7 @@ describe('translation bridge: execution provider (t/1476)', () => {
     expect(onnxIdentity('model-abc', 'cpu')).toBe('model-abc|ep:cpu');
     expect(onnxIdentity('model-abc', 'gpu')).toBe('model-abc|ep:gpu');
     expect(onnxIdentity(undefined, 'cpu')).toBe('unknown|ep:cpu');
-    const mk = (ep: 'cpu' | 'gpu') => createTranslationBridge({ loader: createLoader(fixtureDictionary()), senseEmbeddings: new Map(), embedContext: null, embeddingModelId: 'm', onnxId: onnxIdentity('model-abc', ep), configHash: 'c', warn: () => {} }).resolverVersion;
+    const mk = (ep: 'cpu' | 'gpu') => createTranslationBridge({ loader: createLoader(fixtureDictionary()), senseEmbeddings: new Map(), embedContext: null, embeddingModelId: 'm', onnxId: onnxIdentity('model-abc', ep), configHash: 'c', warn: () => {}, topic: BUILTIN_AI_CONTEXT }).resolverVersion;
     expect(mk('cpu')).toMatch(/\|onnx:model-abc\|ep:cpu$/);
     expect(mk('gpu')).not.toBe(mk('cpu'));
   });
@@ -306,10 +308,10 @@ describe('translation bridge: execution provider (t/1476)', () => {
 });
 
 describe('the model-stage prompt template', () => {
-  it('has exactly the three placeholders, and rendering substitutes each once without re-expanding values', () => {
+  it('has exactly the four placeholders, and rendering substitutes each once without re-expanding values', () => {
     const tpl = fallbackPromptTemplate();
-    expect([...tpl.matchAll(/\{\{(\w+)\}\}/g)].map((m) => m[1]).sort()).toEqual(['context', 'senses', 'term']);
-    const out = renderFallbackPrompt({ term: 'T', context: 'has {{senses}} inside', senses: 'S' });
+    expect([...tpl.matchAll(/\{\{(\w+)\}\}/g)].map((m) => m[1]).sort()).toEqual(['context', 'senses', 'taxonomy_clause', 'term']);
+    const out = renderFallbackPrompt({ term: 'T', context: 'has {{senses}} inside', senses: 'S', taxonomyClause: 'a research taxonomy on X' });
     expect(out).toContain('has {{senses}} inside');
     expect(out).toContain('"T"');
   });
@@ -321,10 +323,19 @@ describe('the model-stage prompt template', () => {
       candidateSenses: [{ canonical_form: 'risk_existential', display_form: 'Risk', definition: 'd', primary_camp_origin: 'safetyist', characteristic_phrases: ['a'] }] as never,
       config: { max_candidate_senses: 3 } as never,
       largerContext: 'CTX',
+      topic: BUILTIN_AI_CONTEXT,
     });
     expect(prompt.startsWith(fallbackPromptTemplate().split('{{')[0])).toBe(true);
     expect(prompt).toContain('CTX');
     expect(fallbackPromptSha256()).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('the AI topic renders the first line exactly as before t/2758; another topic names its own domain', () => {
+    const v = { term: 'T', context: 'C', senses: 'S' };
+    expect(renderFallbackPrompt({ ...v, taxonomyClause: fallbackTaxonomyClause(BUILTIN_AI_CONTEXT) }).split('\n')[0]).toBe('You are a terminology disambiguation expert for an AI policy research taxonomy.');
+    const other = renderFallbackPrompt({ ...v, taxonomyClause: fallbackTaxonomyClause({ id: 'orchard-trade', domainPhrase: 'orchard trade policy' }) });
+    expect(other.split('\n')[0]).toBe('You are a terminology disambiguation expert for a research taxonomy on orchard trade policy.');
+    expect(other).not.toContain('AI');
   });
 });
 

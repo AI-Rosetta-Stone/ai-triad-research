@@ -6,6 +6,7 @@ import { lintText, lintNodes, lintDictionary } from '../../dictionary/lint';
 import { locateOccurrences } from '../locator';
 import { resolveWithEnsemble } from '../ensemble';
 import { buildFallbackPrompt } from '../llmFallback';
+import { BUILTIN_AI_CONTEXT } from '../../topic/builtinContext';
 import { translateDocument } from '../pipeline';
 import { tokenSortRatio, jaccardSimilarity, levenshteinRatio } from '../phraseMatch';
 import type { TranslationPipelineConfig, EnsembleConfig, RoutingConfig } from '../types';
@@ -280,6 +281,7 @@ describe.skipIf(!hasDataRepo)('buildFallbackPrompt', () => {
     }
 
     const prompt = buildFallbackPrompt({
+      topic: BUILTIN_AI_CONTEXT,
       occurrence: {
         colloquial_term: 'alignment',
         offset: 50,
@@ -316,6 +318,7 @@ describe.skipIf(!hasDataRepo)('buildFallbackPrompt', () => {
     }
 
     const prompt = buildFallbackPrompt({
+      topic: BUILTIN_AI_CONTEXT,
       occurrence: {
         colloquial_term: 'alignment',
         offset: 0,
