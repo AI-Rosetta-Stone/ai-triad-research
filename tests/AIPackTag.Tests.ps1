@@ -62,6 +62,40 @@ Describe 'AI_TRIAD_REQUIRE_DATA and the data check (t/2802)' -Tag 'unit' {
             Assert-AIPackData | Should -BeTrue
         } finally { Remove-Item -LiteralPath $without, $with -Recurse -Force -ErrorAction SilentlyContinue }
     }
+    It 'a nested worktree resolves configured and fallback data roots from the main checkout sibling' {
+        $testRoot = Join-Path ([System.IO.Path]::GetTempPath()) "aipack-worktree-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+        $main = Join-Path $testRoot 'ai-triad-research'
+        $nested = Join-Path $main '.worktrees' 'nested'
+        try {
+            New-Item -ItemType Directory -Path $main -Force | Out-Null
+            Push-Location $main
+            try {
+                git init --quiet 2>&1 | Out-Null
+                git config user.email 'test@test.local' 2>&1 | Out-Null
+                git config user.name 'Test' 2>&1 | Out-Null
+                'placeholder' | Set-Content -LiteralPath (Join-Path $main 'README.md')
+                git add README.md 2>&1 | Out-Null
+                git commit -m 'initial' --quiet 2>&1 | Out-Null
+                git worktree add --detach --quiet $nested 2>&1 | Out-Null
+            } finally { Pop-Location }
+
+            $env:AI_TRIAD_DATA_ROOT = $null
+            $expected = [System.IO.Path]::GetFullPath((Join-Path $main '..' 'ai-triad-data'))
+            $cfgPath = Join-Path $nested '.aitriad.json'
+            '{"data_root":"../ai-triad-data"}' | Set-Content -LiteralPath $cfgPath
+            Resolve-AIPackDataRoot -CheckoutRoot $nested | Should -Be $expected
+
+            Remove-Item -LiteralPath $cfgPath -Force
+            Resolve-AIPackDataRoot -CheckoutRoot $nested | Should -Be $expected
+        } finally {
+            if (Test-Path -LiteralPath $main) {
+                Push-Location $main
+                try { git worktree remove --force $nested 2>&1 | Out-Null } catch {}
+                Pop-Location
+            }
+            Remove-Item -LiteralPath $testRoot -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
 }
 
 Describe 'a sample ai-pack test (t/2802 acceptance)' -Tag 'ai-pack' {

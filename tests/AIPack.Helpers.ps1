@@ -15,6 +15,10 @@
 #   Use-AIPackData       inside an It: returns the data root, or (lenient) marks the test skipped and returns $null, or (strict) throws
 #   Assert-AIPackData    in BeforeAll: throws when strict and the data is missing; returns whether the data is there
 
+# Use the module's standalone resolver verbatim: relative data paths anchor at the main
+# checkout, not at a nested worktree (t/3869). No AITriad module import is needed.
+. (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'Public' 'Get-WorktreeMainRoot.ps1')
+
 function Get-AIPackRequireMode {
     [CmdletBinding()]
     [OutputType([bool])]
@@ -28,17 +32,23 @@ function Get-AIPackRequireMode {
 function Resolve-AIPackDataRoot {
     [CmdletBinding()]
     [OutputType([string])]
-    param()
+    param([string]$CheckoutRoot = '')
     if (-not [string]::IsNullOrWhiteSpace($env:AI_TRIAD_DATA_ROOT)) { return $env:AI_TRIAD_DATA_ROOT }
-    $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-    $cfgPath = Join-Path $repoRoot '.aitriad.json'
+    if ([string]::IsNullOrWhiteSpace($CheckoutRoot)) { $CheckoutRoot = Join-Path $PSScriptRoot '..' }
+    $CheckoutRoot = [System.IO.Path]::GetFullPath($CheckoutRoot)
+    $mainRoot = Get-WorktreeMainRoot -Path $CheckoutRoot
+    $anchor = if ($mainRoot) { [System.IO.Path]::GetFullPath($mainRoot) } else { $CheckoutRoot }
+    $cfgPath = Join-Path $CheckoutRoot '.aitriad.json'
     if (Test-Path -LiteralPath $cfgPath) {
         try {
             $cfg = Get-Content -Raw -LiteralPath $cfgPath | ConvertFrom-Json
-            if ($cfg.PSObject.Properties['data_root'] -and $cfg.data_root) { return [System.IO.Path]::GetFullPath((Join-Path $repoRoot $cfg.data_root)) }
+            if ($cfg.PSObject.Properties['data_root'] -and $cfg.data_root) {
+                if ([System.IO.Path]::IsPathRooted($cfg.data_root)) { return [System.IO.Path]::GetFullPath($cfg.data_root) }
+                return [System.IO.Path]::GetFullPath((Join-Path $anchor $cfg.data_root))
+            }
         } catch { Write-Warning "AIPack.Helpers: could not read .aitriad.json ($($_.Exception.Message)); using the sibling ai-triad-data." }
     }
-    return [System.IO.Path]::GetFullPath((Join-Path $repoRoot '..' 'ai-triad-data'))
+    return [System.IO.Path]::GetFullPath((Join-Path $anchor '..' 'ai-triad-data'))
 }
 
 function Test-AIPackData {
