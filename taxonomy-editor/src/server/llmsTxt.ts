@@ -5,7 +5,9 @@
 // Served by GET /llms.txt so IDE agents / AI tools get structured context about
 // the app instead of parsing raw SPA HTML. Kept as a compiled module (not a
 // loose .txt) so it's always present in the bundle regardless of deployment.
-const LLMS_TXT_TEMPLATE = `# AI Triad Research — Taxonomy Editor
+import { PRODUCT_NAME } from '../../../lib/electron-shared/productName.js'; // t/2761, D-232: the product is named once
+
+const LLMS_TXT_TEMPLATE = `# ${PRODUCT_NAME} — Taxonomy Editor
 
 > A multi-perspective research platform for AI policy and safety literature. It models four points-of-view camps as a Belief–Desire–Intention (BDI) taxonomy, runs a three-agent debate engine (Accelerationist, Safetyist, Skeptic), and surfaces conflicts, argument edges, and source lineage across AI-policy positions.
 
