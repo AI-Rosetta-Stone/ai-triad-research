@@ -7,6 +7,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { CAMP_SLOTS } from './campColors';
 
 const here = __dirname;
 const lf = (text: string): string => text.split('\r\n').join('\n');
@@ -36,10 +37,12 @@ describe('campPalette.css (t/2728)', () => {
     });
   }
 
-  it('every theme has all five slots and their tints', () => {
+  // The check that every slot campColors.ts can emit has its tokens: it iterates the imported CAMP_SLOTS, so a slot added there without CSS fails here (the token scan cannot see the
+  // emitted names, which are built from parts).
+  it('every theme defines both tokens of every slot in CAMP_SLOTS', () => {
     for (const theme of ['light', 'dark', 'bkc', 'harvard'] as const) {
       const p = themeBlock(palette, theme);
-      for (const slot of ['orange', 'blue', 'purple', 'rose', 'olive']) {
+      for (const slot of CAMP_SLOTS) {
         expect(p, `${theme} --camp-${slot}`).toContain(`--camp-${slot}:`);
         expect(p, `${theme} --camp-${slot}-bg`).toContain(`--camp-${slot}-bg:`);
       }
