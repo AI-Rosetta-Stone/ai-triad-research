@@ -33,7 +33,6 @@ const ALLOWLIST = [
   'summary-viewer/',
   'taxonomy/',
   'taxonomy-editor/',
-  'taxonomy-snapshot/',
   'test-baselines/',
   'tests/',
   'tools/',
