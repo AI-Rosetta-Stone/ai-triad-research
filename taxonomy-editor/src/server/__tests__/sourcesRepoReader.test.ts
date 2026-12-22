@@ -564,4 +564,54 @@ describe('sourcesRepoReader: a document\'s metadata, snapshot and raw PDF (t/284
     await reader.readRawPdf('d1'); await reader.readRawPdf('d1');
     expect(urlsOf(fetchImpl).filter((u) => u.endsWith('.pdf'))).toHaveLength(2);
   });
+
+  it('the viewer reads have their OWN miss bucket: many distinct unknown ids make viewer reads busy but never a readCanonical (t/2846, Security)', async () => {
+    const { reader, fetchImpl } = setup({ viewerMissesPerMinute: 5, missesPerMinute: 3 });
+    fetchImpl.mockImplementation(routed(() => status(404)));
+    const results: string[] = [];
+    for (let i = 0; i < 12; i++) {
+      try { await reader.readMetadata(`unknown-${i}`); results.push('ok'); } catch (e) { results.push((e as { reason?: string }).reason ?? 'err'); }
+    }
+    expect(results.filter((r) => r === 'ok')).toHaveLength(5);
+    expect(results.filter((r) => r === 'busy')).toHaveLength(7); // the viewer bucket is spent
+    fetchImpl.mockImplementation(routed(() => ok('canonical text')));
+    expect(await reader.readCanonical('d1', 'r1')).toBe('canonical text'); // not busy
+    expect(await reader.readCanonical('d2', 'r2')).toBe('canonical text');
+    expect(await reader.readCanonical('d3', 'r3')).toBe('canonical text');
+    await expect(reader.readCanonical('d4', 'r4')).rejects.toMatchObject({ reason: 'busy' }); // the canonical bucket is still its own 3
+  });
+
+  it('the canonical misses do not spend the viewer bucket either', async () => {
+    const { reader, fetchImpl } = setup({ viewerMissesPerMinute: 2, missesPerMinute: 2 });
+    fetchImpl.mockImplementation(routed(() => ok('x')));
+    await reader.readCanonical('a', 'r'); await reader.readCanonical('b', 'r');
+    await expect(reader.readCanonical('c', 'r')).rejects.toMatchObject({ reason: 'busy' });
+    expect(await reader.readMetadata('doc')).toBe('x');
+    expect(await reader.readSnapshot('doc')).toBe('x');
+    await expect(reader.readRawPdf('doc')).rejects.toMatchObject({ reason: 'busy' });
+  });
+
+  it('an over-cap PDF is a transient too_large but does not open the circuit that the claims reads share', async () => {
+    const { reader, fetchImpl } = setup({ maxPdfBytes: 4, viewerMissesPerMinute: 100, breakerThreshold: 2 });
+    fetchImpl.mockImplementation((async (url: string | URL | Request) => {
+      const u = String(url);
+      if (!u.includes('/contents/')) return status(200);
+      return u.endsWith('/raw') ? listing(['a.pdf']) : new Response(Buffer.alloc(9, 1), { status: 200 });
+    }) as typeof fetch);
+    for (let i = 0; i < 4; i++) await expect(reader.readRawPdf(`big-${i}`)).rejects.toMatchObject({ reason: 'too_large' });
+    expect(reader.stats().circuitOpen).toBe(false);
+    fetchImpl.mockImplementation(routed(() => ok('still served')));
+    expect(await reader.readCanonical('d', 'r')).toBe('still served');
+  });
+
+  it('the absence cache is bounded: thousands of distinct unknown ids do not grow it without limit', async () => {
+    const { reader, fetchImpl } = setup({ viewerMissesPerMinute: 100_000 });
+    fetchImpl.mockImplementation(routed(() => status(404)));
+    for (let i = 0; i < 2100; i++) expect(await reader.readMetadata(`u${i}`)).toBeNull();
+    const before = fetchImpl.mock.calls.length;
+    expect(await reader.readMetadata('u2099')).toBeNull(); // newest is remembered: no fetch
+    expect(fetchImpl.mock.calls.length).toBe(before);
+    expect(await reader.readMetadata('u0')).toBeNull(); // the oldest was evicted: asked again
+    expect(fetchImpl.mock.calls.length).toBeGreaterThan(before);
+  });
 });
