@@ -3,6 +3,7 @@ import path from 'path';
 import { registerIpcHandlers } from './ipcHandlers';
 import { dataRootStartupProblem, restoreEmbeddingsIfAbandoned } from './pipeline';
 import { BUILTIN_AI_CONTEXT } from '../../../lib/topic/index.js';
+import { appNames } from './appName';
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -14,7 +15,7 @@ function createWindow(): void {
     height: 850,
     minWidth: 800,
     minHeight: 600,
-    title: 'AI Triad Workflow',
+    title: appNames(BUILTIN_AI_CONTEXT).appName,
     webPreferences: {
       preload: preloadPath,
       contextIsolation: true,
@@ -80,7 +81,7 @@ app.whenReady().then(() => {
   // t/2198: a worktree run with no data root of its own is refused (getDataRoot); say why once, before any window, and quit.
   const refusal = dataRootStartupProblem();
   if (refusal) {
-    dialog.showErrorBox('AI Triad Workflow cannot start', refusal);
+    dialog.showErrorBox(appNames(BUILTIN_AI_CONTEXT).cannotStart, refusal);
     app.quit();
     return;
   }

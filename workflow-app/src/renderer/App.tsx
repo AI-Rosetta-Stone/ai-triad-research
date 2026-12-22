@@ -7,7 +7,7 @@ import { PipelineSummary } from './components/PipelineSummary';
 import './App.css';
 
 export function App() {
-  const { definitions, setDefinitions, setDataRoot, expandedStepId } = usePipelineStore();
+  const { definitions, setDefinitions, setDataRoot, setAppNames, expandedStepId, welcomeHeading } = usePipelineStore();
 
   useEffect(() => {
     window.electronAPI.getStepDefinitions().then(defs => {
@@ -16,7 +16,12 @@ export function App() {
     window.electronAPI.getDataRoot().then(root => {
       setDataRoot(root);
     });
-  }, [setDefinitions, setDataRoot]);
+    // t/2197: the displayed name comes from the topic; the window title follows it.
+    window.electronAPI.getAppNames().then(names => {
+      setAppNames(names);
+      document.title = names.appName;
+    });
+  }, [setDefinitions, setDataRoot, setAppNames]);
 
   if (definitions.length === 0) return null;
 
@@ -30,7 +35,7 @@ export function App() {
             <StepDetail stepId={expandedStepId} />
           ) : (
             <div className="welcome">
-              <h2>AI Triad Workflow Pipeline</h2>
+              <h2>{welcomeHeading}</h2>
               <p>
                 Run the full document ingestion pipeline from import through
                 taxonomy updates to git push. Select a step from the sidebar
