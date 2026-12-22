@@ -67,7 +67,6 @@
   "lib/debate/prompts/turn.ts": 1,
   "lib/debate/relinkVocabulary.ts": 3,
   "lib/debate/schemas.ts": 4,
-  "lib/debate/schemeStagnation.ts": 3,
   "lib/debate/situationInterpretationEvolution.ts": 3,
   "lib/debate/situationRefs.ts": 3,
   "lib/debate/soulDocLoader.ts": 3,
