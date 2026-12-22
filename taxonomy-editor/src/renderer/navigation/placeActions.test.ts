@@ -3,7 +3,7 @@
 
 // t/1804: the matrix of docs/ux/debate-round2-breadcrumb-outline.md §2.1 and §2.2, row by row.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { itemIdOf, shareActionFor, windowActionFor, REASON_WEB_ONLY } from './placeActions';
+import { itemIdOf, shareActionFor, windowActionFor, topicOpenFromConfig, REASON_WEB_ONLY } from './placeActions';
 import { registerShareProvider, registerPlacePublisher, __resetShareProvidersForTest, type PlacePublisher, type ShareProvider } from './shareProvider';
 import type { PlaceInfo, PlaceTool } from './types';
 
@@ -71,6 +71,22 @@ describe('shareActionFor (§2.1)', () => {
   });
   it('another tool page is not known to be open to a signed-out visitor', () => {
     expect(shareActionFor(place('conflicts', 'conflicts:none', '/conflicts'), WEB)).toEqual({ kind: 'disabled', reason: 'Only signed-in people can open this page.' });
+  });
+
+  it("topicOpenFromConfig: only a non-default topic that is open says so; the default topic keeps its old Share logic whatever `open` says (Design p/25#1426)", () => {
+    expect(topicOpenFromConfig({ isDefault: false, open: true })).toBe(true);
+    expect(topicOpenFromConfig({ isDefault: false, open: false })).toBe(false);
+    expect(topicOpenFromConfig({ isDefault: false })).toBe(false);
+    expect(topicOpenFromConfig({ isDefault: true, open: true })).toBe(false);
+    expect(topicOpenFromConfig(undefined)).toBe(false);
+  });
+
+  it('a page of a topic open to anonymous readers is linkable; the signed-in-only sentence is for a closed topic (t/2791, Design ruling 2)', () => {
+    const open = { desktop: false, topicOpen: true };
+    expect(shareActionFor(place('conflicts', 'conflicts:none', '/conflicts'), open)).toEqual({ kind: 'address', label: 'Copy a link to this page' });
+    expect(shareActionFor(place('conflicts', 'conflicts:none', '/conflicts'), { desktop: false, topicOpen: false })).toEqual({ kind: 'disabled', reason: 'Only signed-in people can open this page.' });
+    expect(shareActionFor(place('conflicts', 'conflicts:none', '/conflicts'), WEB)).toEqual({ kind: 'disabled', reason: 'Only signed-in people can open this page.' }); // unknown: today's wording
+    expect(shareActionFor(place('conflicts', 'conflicts:none', '/conflicts'), { desktop: true, topicOpen: true })).toEqual({ kind: 'disabled', reason: REASON_WEB_ONLY }); // the desktop has no public link
   });
   it('the desktop app: the web-app reason everywhere, Share with Community for a debate', () => {
     registerShareProvider('opeds', () => PROVIDER);
