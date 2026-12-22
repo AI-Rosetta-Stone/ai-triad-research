@@ -260,6 +260,36 @@
           },
           "additionalProperties": false
         },
+        "campBlock": {
+          "type": "object",
+          "properties": {
+            "graph-query": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 6000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "ingestion-priority": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 6000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "taxonomy-proposal": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 6000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "triad-dialogue-synthesis": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 6000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            }
+          },
+          "additionalProperties": false
+        },
         "steelmanVocabulary": {
           "type": "object",
           "propertyNames": {

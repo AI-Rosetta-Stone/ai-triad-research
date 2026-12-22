@@ -103,6 +103,19 @@
       "ifAbsent": "omit"
     },
     {
+      "id": "campBlock",
+      "kind": "byKey",
+      "keys": [
+        "graph-query",
+        "ingestion-priority",
+        "taxonomy-proposal",
+        "triad-dialogue-synthesis"
+      ],
+      "partial": true,
+      "promptInput": true,
+      "ifAbsent": "derived"
+    },
+    {
       "id": "workedExamples",
       "kind": "byKey",
       "keys": [

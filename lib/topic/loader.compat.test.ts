@@ -75,3 +75,24 @@ describe('an unknown compat record id (t/2823)', () => {
     if (!r.ok) expect(r.issues[0]).toMatchObject({ code: 'schema_invalid', path: 'compat.campFields.future.record' });
   });
 });
+
+describe('the other compat warnings are once per ref too (t/2823 follow-ups)', () => {
+  it('a dropped record id is warned once across loads, not on every minute', async () => {
+    const withUnknown = { ...aiPack(), compat: { campFields: { 'future.record': { accelerationist: 'x' } } } };
+    const warns: string[] = [];
+    let now = 0;
+    const loader = createTopicLoader(readerOf(withUnknown), { packRoot: 'p', fallback: BUILTIN_AI_MANIFEST, warn: (_l, m) => warns.push(m), now: () => now, ttlMs: 10 });
+    for (let i = 0; i < 4; i++) { await loader.load(); now += 100; }
+    expect(warns.filter((w) => w.includes('future.record'))).toHaveLength(1);
+  });
+  it('camp keys are compared as a set, in any order, and a topic id that matches with different camps is logged once and gets no fallback', async () => {
+    const reordered = { ...aiPack(), camps: [...(aiPack().camps as unknown[])].reverse() };
+    expect((await load(reordered)).ctx.compatNames('summary.unmapped_concept')).toBeDefined();
+    const different = { ...aiPack(), camps: (aiPack().camps as { key: string }[]).map((c, i) => (i === 0 ? { ...c, key: 'builder' } : c)) };
+    const warns: string[] = [];
+    let now = 0;
+    const loader = createTopicLoader(readerOf(different), { packRoot: 'p', fallback: BUILTIN_AI_MANIFEST, warn: (_l, m) => warns.push(m), now: () => now, ttlMs: 10 });
+    for (let i = 0; i < 3; i++) { const ctx = await loader.load(); now += 100; expect(ctx.compatNames('summary.unmapped_concept')).toBeUndefined(); }
+    expect(warns.filter((w) => w.includes('camps differ'))).toHaveLength(1);
+  });
+});
