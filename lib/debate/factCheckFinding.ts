@@ -12,6 +12,7 @@
  */
 
 import type { FactVerdict } from './types/factVerdict.js';
+import type { CampSlice } from './campSlice.js';
 
 /** The plain verdict words a finding may open with, per resolved verdict (§1.3). `Overstated.`
  *  is the partly-accurate wording for an over-claim (a magnitude or scope discrepancy). */
@@ -28,6 +29,13 @@ export const FINDING_MAX_WORDS = 40;
 
 /** Raw identifiers that must not appear in a finding: arXiv-style ids, POV node ids, conflict ids, URLs. */
 export const RAW_ID = /\b\d{4}\.\d{4,5}(?:v\d+)?\b|\b(?:acc|saf|skp|cc)-[a-z]+-\d{3}\b|\bconflict-[a-z0-9-]{6,}|https?:\/\/\S+/i;
+
+/** RAW_ID for a topic (t/2778): its camps' node-id prefixes, in declared order, then the cross-cutting `cc`. For the built-in AI topic the
+ *  source is RAW_ID's own. */
+export function rawIdPatternIn(camps: CampSlice): RegExp {
+  const prefixes = [...camps.camps.map(c => c.nodePrefix.replace(/-$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), 'cc'];
+  return new RegExp(`\\b\\d{4}\\.\\d{4,5}(?:v\\d+)?\\b|\\b(?:${prefixes.join('|')})-[a-z]+-\\d{3}\\b|\\bconflict-[a-z0-9-]{6,}|https?:\\/\\/\\S+`, 'i');
+}
 
 /** Internal-store names readers must never see (Design ruling, t/763#12). "this project's taxonomy" and
  *  "the debate so far" are the allowed names, so a bare "taxonomy" is not flagged on its own. */
@@ -73,7 +81,7 @@ const words = (s: string) => s.trim().split(/\s+/).length;
 // Typographic apostrophes are common in model output; compare on the ASCII form.
 const asciiQuote = (s: string) => s.replace(/[‘’]/g, "'");
 
-function findingProblem(finding: unknown, verdict: FactVerdict): string | undefined {
+function findingProblem(finding: unknown, verdict: FactVerdict, rawId: RegExp): string | undefined {
   if (!nonEmpty(finding)) return 'finding missing or empty';
   if (words(finding) > FINDING_MAX_WORDS) return `finding has ${words(finding)} words (cap ${FINDING_MAX_WORDS})`;
   const text = asciiQuote(finding.trim());
@@ -86,15 +94,15 @@ function findingProblem(finding: unknown, verdict: FactVerdict): string | undefi
     return `finding has no statement after the verdict word (want ${FINDING_MIN_WORDS_AFTER_VERDICT}+ words)`;
   }
   // Design ruling (t/763): a raw id may appear in a point, as the speaker's, but never in the finding.
-  const id = RAW_ID.exec(text);
+  const id = rawId.exec(text);
   if (id) return `finding contains a raw identifier ('${id[0]}')`;
   const wording = readerTextProblem(text);
   return wording ? `finding ${wording}` : undefined;
 }
 
-function problem(obj: Record<string, unknown>, verdict: FactVerdict): string | undefined {
+function problem(obj: Record<string, unknown>, verdict: FactVerdict, rawId: RegExp): string | undefined {
   const { finding_points: points, limit } = obj;
-  const f = findingProblem(obj.finding, verdict);
+  const f = findingProblem(obj.finding, verdict, rawId);
   if (f) return f;
   if (!Array.isArray(points)) return 'finding_points is not an array';
   if (points.length < 1 || points.length > 3) return `finding_points has ${points.length} items (want 1-3)`;
@@ -113,12 +121,13 @@ function problem(obj: Record<string, unknown>, verdict: FactVerdict): string | u
  * Validate the finding fields of a raw fact-check object against the verdict that survived the
  * gate. An object with none of the three fields returns `{ dropped: 'finding fields absent' }`.
  */
-export function parseFactCheckFinding(raw: unknown, verdict: FactVerdict): ParsedFactCheckFinding {
+/** @param camps The debate topic's camps (t/2778): a finding naming one of its node ids is dropped. Absent: the built-in AI prefixes (RAW_ID). */
+export function parseFactCheckFinding(raw: unknown, verdict: FactVerdict, camps?: CampSlice): ParsedFactCheckFinding {
   const obj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   if (obj.finding === undefined && obj.finding_points === undefined && obj.limit === undefined) {
     return { dropped: 'finding fields absent' };
   }
-  const why = problem(obj, verdict);
+  const why = problem(obj, verdict, camps ? rawIdPatternIn(camps) : RAW_ID);
   if (why) return { dropped: why };
   const { points, limit, removed } = screenSupportingLines(obj.finding_points as string[], obj.limit);
   if (points.length === 0) return { dropped: `every finding_point removed (${removed.join('; ')})` };
