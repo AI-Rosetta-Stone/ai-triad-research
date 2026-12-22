@@ -209,4 +209,24 @@ describe('server.ts runs the check in that order (a source pin: a fake context w
   it('local single-operator mode hides nothing: AUTH_DISABLED counts as a principal (Security t/2170#32 point 4)', () => {
     expect(src).toMatch(/hasPrincipal: \(principalName !== '' \|\| process\.env\.AUTH_DISABLED === '1'\) && callerMayReadTopic\(/); // t/2590 adds the readers check on top
   });
+  // t/2590, TL p/16#1489 (#8199): ONE pin per gate, each asserting the call's whole shape, so deleting the readers check from any one gate fails exactly one of these (mutation-checked).
+  it('the HTTP early gate asks callerMayReadTopic with the request topic and the request stable id', () => {
+    expect(src).toContain("hasPrincipal: (principalName !== '' || process.env.AUTH_DISABLED === '1') && callerMayReadTopic(getRequestTopicId(), getRequestStableId(req))");
+  });
+  it('the route gate treats a caller who may not read as anonymous: `|| !callerMayReadTopic(` on the anonymous input of topicRouteGate', () => {
+    const gate = src.indexOf('topicRouteGate({');
+    expect(gate).toBeGreaterThan(0);
+    expect(src.slice(gate, gate + 600)).toContain("anonymous: (isAnonymousUser() && process.env.AUTH_DISABLED !== '1') || !callerMayReadTopic(getRequestTopicId(), getRequestStableId(req))");
+  });
+  it('the upgrade takes `hasPrincipal` from webSocketCallerMayRead, which asks callerMayReadTopic with the socket topic and stable id', () => {
+    const upgrade = src.indexOf('const wsTopicId');
+    expect(upgrade).toBeGreaterThan(0);
+    expect(src.slice(upgrade, upgrade + 800)).toContain('hasPrincipal: webSocketCallerMayRead(req, wsTopicId)');
+    expect(src).toContain('return getWebSocketUserId(req) !== null && callerMayReadTopic(topicId, getRequestStableId(req));');
+  });
+  it('single-operator local mode (AUTH_DISABLED) lets a stranger read: the composition built with singleOperator true is open (Quality p/17#470)', () => {
+    const open = createCallerMayReadTopic({ registry: { defaultId: DEFAULT_ID, has: (id) => TOPICS.has(id), forTopic: (id) => TOPICS.get(id)! }, isAdminStableId: () => false, singleOperator: () => true });
+    expect(open('gated', 'github:9')).toBe(true);
+    expect(callerMayRead('gated', 'github:9')).toBe(false); // the same stranger under the normal composition
+  });
 });
