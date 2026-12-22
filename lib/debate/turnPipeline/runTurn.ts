@@ -184,7 +184,7 @@ export async function runTurnPipeline(
   } // end frozenDraft else
 
   // ── Stage 4: CITE (with per-stage validation + retry) ──
-  const cite = await citeStage(run, { planJson, draftJson, plan, citeModel, temps });
+  const cite = await citeStage(run, { briefJson, planJson, draftJson, plan, citeModel, temps });
 
   return {
     brief,

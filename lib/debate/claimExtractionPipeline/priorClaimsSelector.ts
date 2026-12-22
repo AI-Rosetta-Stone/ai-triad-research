@@ -17,7 +17,7 @@ export const OLDER_TOP_K = 5;
 
 // The tokeniser and stop list are stipulated (CL 2, older-topk.mjs) and live here so the engine and desktop callers cannot differ.
 const STOP = new Set('that this with from have will would could should their there which about because without these those than then them they what when where while into over under more most such only also been being were does must cannot'.split(' '));
-function contentWords(text: string): Set<string> {
+export function contentWords(text: string): Set<string> {
   return new Set((text || '').toLowerCase().match(/[a-z0-9][a-z0-9-]{3,}/g)?.filter(w => !STOP.has(w)) ?? []);
 }
 

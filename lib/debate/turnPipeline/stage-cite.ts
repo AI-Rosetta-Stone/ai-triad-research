@@ -12,11 +12,14 @@ import { validateCiteStage, isFillerRelevance } from '../turnValidator.js';
 import { citeStagePrompt, citeRetryPrompt } from '../prompts.js';
 import { flattenEnvelope } from '../cacheTypes.js';
 import { citeStageEnvelope } from '../envelopes.js';
+import { citeStageInputWithShortlist } from './citeShortlist.js';
 import { parseStageResponse } from './runTurn-stages.js';
 import type { StageRun, StageTemperatures } from './stage-context.js';
 
 /** What CITE reads besides the StageRun: the plan and its JSON, the draft JSON, the cite model and the temperatures. */
 export interface CiteStageInputs {
+  /** The BRIEF's JSON: its grounding node ids join the CITE shortlist when that is on (t/2851). */
+  briefJson?: string;
   planJson: string;
   draftJson: string;
   plan: PlanWorkProduct;
@@ -49,7 +52,7 @@ async function requestCiteViaEnvelope(run: StageRun, d: CiteStageInputs, citeRep
   let citePromptText: string;
   let citeRaw: string;
   let citeUsage: { inputTokens: number; outputTokens: number } | undefined;
-  const env = citeStageEnvelope(stageInput, planJson, draftJson);
+  const env = citeStageEnvelope(citeStageInputWithShortlist(stageInput, d), planJson, draftJson);
   if (citeRepairHints.length > 0) {
     env.layer4_variable += `\n\n=== CITATION REPAIR HINTS (from prior failed attempt) ===\n${citeRepairHints.map(h => '- ' + h).join('\n')}\nAddress these issues in your taxonomy references.`;
   }
@@ -67,7 +70,7 @@ async function requestCiteViaPrompt(run: StageRun, d: CiteStageInputs, citeRepai
   let citePromptText: string;
   let citeRaw: string;
   let citeUsage: { inputTokens: number; outputTokens: number } | undefined;
-  citePromptText = citeStagePrompt(stageInput, planJson, draftJson);
+  citePromptText = citeStagePrompt(citeStageInputWithShortlist(stageInput, d), planJson, draftJson);
   if (citeRepairHints.length > 0) {
     citePromptText += `\n\n=== CITATION REPAIR HINTS (from prior failed attempt) ===\n${citeRepairHints.map(h => '- ' + h).join('\n')}\nAddress these issues in your taxonomy references.`;
   }
