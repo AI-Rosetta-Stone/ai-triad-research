@@ -13,8 +13,10 @@
  */
 
 import type { SituationNode } from './taxonomyTypes.js';
-import { interpretationText } from './taxonomyTypes.js';
+import { interpretationText, type RawInterpretation } from './taxonomyTypes.js';
 import type { TranscriptEntry } from './types.js';
+import type { CampSlice } from './campSlice.js';
+import { getGlobalRecorder } from '../flight-recorder/index.js';
 
 // ── Types ─────────────────────────────────────────────────
 
@@ -65,6 +67,7 @@ export function extractSituationDebateRefs(
   transcript: TranscriptEntry[],
   situationNodes: SituationNode[],
   semanticThreshold: number = 0.15,
+  camps?: CampSlice,
 ): SituationRefExtractionResult {
   if (situationNodes.length === 0 || transcript.length === 0) {
     return {
@@ -88,9 +91,11 @@ export function extractSituationDebateRefs(
   }
 
   // Pre-tokenize situation nodes for semantic matching
+  const keys = camps ? camps.campKeys : LEGACY_INTERPRETATION_KEYS;
+  if (!camps) warnUnreadInterpretations(situationNodes);
   const sitTokenSets = situationNodes.map(sit => ({
     id: sit.id,
-    tokens: tokenize(buildSituationText(sit)),
+    tokens: tokenize(buildSituationText(sit, keys)),
   }));
 
   // Pre-tokenize debate turns
@@ -165,12 +170,27 @@ export function extractSituationDebateRefs(
 
 // ── Helpers ───────────────────────────────────────────────
 
+/** The built-in AI camps' interpretation keys: the path taken when no topic camps are passed (t/2778). */
+const LEGACY_INTERPRETATION_KEYS = ['accelerationist', 'safetyist', 'skeptic'] as const;
+
+/** One WARN naming the interpretation keys the built-in AI fallback does not read (t/2778). */
+function warnUnreadInterpretations(situationNodes: SituationNode[]): void {
+  const unread = new Set<string>();
+  for (const sit of situationNodes) {
+    for (const key of Object.keys(sit.interpretations ?? {})) {
+      if (!(LEGACY_INTERPRETATION_KEYS as readonly string[]).includes(key)) unread.add(key);
+    }
+  }
+  if (unread.size === 0) return;
+  getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', message: `Situation refs (extractSituationDebateRefs): no topic camps were passed, so ${unread.size} interpretation key(s) that are not built-in AI camps are not matched (WARN: fallback to the built-in AI camps)`, data: { keys: [...unread] } });
+}
+
 /** Build a text representation of a situation node for tokenization. */
-function buildSituationText(sit: SituationNode): string {
+function buildSituationText(sit: SituationNode, keys: readonly string[]): string {
   const parts = [sit.label, sit.description];
   if (sit.interpretations) {
-    for (const key of ['accelerationist', 'safetyist', 'skeptic'] as const) {
-      const text = interpretationText(sit.interpretations[key]);
+    for (const key of keys) {
+      const text = interpretationText((sit.interpretations as Record<string, RawInterpretation | undefined>)[key]);
       if (text) parts.push(text);
     }
   }
