@@ -79,6 +79,31 @@ Describe 'Invoke-ClaimCoverageTrim (t/2718)' -Tag 'unit' {
     }
 }
 
+Describe 'Invoke-ClaimCoverageTrim on real-file-shaped text (t/2718, CL review notes)' -Tag 'unit' {
+    It 'non-ASCII text: measures and trims the same way, and ties break on the claim id ORDINALLY (the Python reference), not by culture' {
+        InModuleScope AITriad {
+            $a = 'Überraschend, die Lösung für große Probleme: „naïve“ Ansätze – wie café-Politik – scheitern häufig.'   # 97 chars, non-ASCII
+            $b = 'Les régimes d exception, déjà évoqués à Zürich, ne résolvent ni la crise ni l accès à l énergie propre.'
+            $doc = $a + ' ' + $b
+            $claims = @(
+                [ordered]@{ claim_id = 'a1'; proposition = $a; status = 'accepted'; evidence = @() },
+                [ordered]@{ claim_id = 'B1'; proposition = $b; status = 'accepted'; evidence = @() })
+            Get-ClaimCoverageShare -DocumentText $doc -Propositions @($a, $b) | Should -BeGreaterThan 0.95
+            $r = Invoke-ClaimCoverageTrim -DocumentText $doc -Claims $claims -DocId nonascii -WarningAction SilentlyContinue
+            @($r.Kept).Count | Should -Be 1
+            $r.ShareAfter | Should -BeLessOrEqual 0.5
+            $rng = [System.Random]::new(77); $alpha = 'äöüéèñçßabcdefghijklmnopqrstuvwxyz'.ToCharArray()
+            $p1 = -join (1..60 | ForEach-Object { $alpha[$rng.Next(0, $alpha.Length)] }); $p2 = -join (1..60 | ForEach-Object { $alpha[$rng.Next(0, $alpha.Length)] })
+            $docT = $p1 + $p2
+            $tie = @(
+                [ordered]@{ claim_id = 'a1'; proposition = $p1; status = 'accepted'; evidence = @() },
+                [ordered]@{ claim_id = 'B1'; proposition = $p2; status = 'accepted'; evidence = @() })
+            $r2 = Invoke-ClaimCoverageTrim -DocumentText $docT -Claims $tie -DocId tie -Cap 0.5 -WarningAction SilentlyContinue
+            @($r2.Dropped | ForEach-Object { $_['claim_id'] }) | Should -Be @('B1')   # ordinal: 'B' (66) sorts before 'a' (97); a culture-aware sort would drop a1
+        }
+    }
+}
+
 Describe 'the two writers apply the cap (t/2718)' -Tag 'unit' {
     It 'Write-ClaimRun trims an over-cap run, logs the WARN and writes only the kept claims' {
         $store = Join-Path $script:Root 'store'; New-Item -ItemType Directory -Path $store -Force | Out-Null

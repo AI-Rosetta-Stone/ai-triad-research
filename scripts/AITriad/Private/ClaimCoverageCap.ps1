@@ -120,7 +120,17 @@ function Invoke-ClaimCoverageTrim {
     $limit = $Cap * $doc.Length
     if ($covered -le $limit) { return [pscustomobject]@{ Kept = $claims; Dropped = @(); ShareBefore = $before; ShareAfter = $before } }
 
-    $order = @(0..($claims.Count - 1) | Sort-Object -Property @{ Expression = { Get-ClaimCoverageRank $claims[$_] } }, @{ Expression = { - $own[$_] } }, @{ Expression = { [string](Get-ClaimCoverageField $claims[$_] 'claim_id') } })
+    # Drop order: (rank, largest own coverage first, claim_id). The id compares ORDINALLY (Sort-Object would be culture-aware), as the Python reference does.
+    $ranks = [int[]]::new($claims.Count); $ids = [string[]]::new($claims.Count)
+    for ($c = 0; $c -lt $claims.Count; $c++) { $ranks[$c] = Get-ClaimCoverageRank $claims[$c]; $ids[$c] = [string](Get-ClaimCoverageField $claims[$c] 'claim_id') }
+    $order = [int[]](0..($claims.Count - 1))
+    [System.Array]::Sort($order, [System.Comparison[int]] {
+            param([int]$x, [int]$y)
+            if ($ranks[$x] -ne $ranks[$y]) { return $ranks[$x].CompareTo($ranks[$y]) }
+            if ($own[$x] -ne $own[$y]) { return $own[$y].CompareTo($own[$x]) }
+            $o = [string]::CompareOrdinal($ids[$x], $ids[$y]); if ($o -ne 0) { return $o }
+            $x.CompareTo($y)
+        }.GetNewClosure())
     $drop = [System.Collections.Generic.HashSet[int]]::new(); $droppedOrdered = [System.Collections.Generic.List[object]]::new()
     foreach ($c in $order) {
         if ($covered -le $limit) { break }
