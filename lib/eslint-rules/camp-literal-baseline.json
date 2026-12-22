@@ -33,7 +33,7 @@
   "lib/debate/debateEngine/taxonomyContext.ts": 12,
   "lib/debate/debateExport.ts": 6,
   "lib/debate/documentAnalysis.ts": 1,
-  "lib/debate/envelopes.ts": 3,
+  "lib/debate/envelopes.ts": 2,
   "lib/debate/factCheckFinding.ts": 1,
   "lib/debate/grounding.ts": 1,
   "lib/debate/harvestOnSave.ts": 6,
