@@ -76,6 +76,7 @@ vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: 
 vi.mock('../../../../lib/ai-client/index.js', () => ({ DEFAULT_MODEL: 'gemini-2.0-flash' }));
 
 import { registerDebateHandlers } from '../ipc/debateHandlers.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js'; // t/2778: the handlers are registered with a topic
 
 function getHandler(channel: string): (event: unknown, ...args: unknown[]) => Promise<unknown> {
   const calls = (ipcMain.handle as ReturnType<typeof vi.fn>).mock.calls;
@@ -86,7 +87,7 @@ function getHandler(channel: string): (event: unknown, ...args: unknown[]) => Pr
 
 beforeEach(() => {
   vi.clearAllMocks();
-  registerDebateHandlers();
+  registerDebateHandlers(BUILTIN_AI_CONTEXT);
 });
 
 const TRAVERSAL_IDS = ['../../etc/passwd', '../shadow', 'a/b', '/abs/path'];

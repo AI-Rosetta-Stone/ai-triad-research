@@ -9,7 +9,7 @@
 // without a test pinning it").
 
 import { describe, it, expect, vi, beforeAll } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render as rtlRender, screen } from '@testing-library/react';
 
 beforeAll(() => {
   Object.defineProperty(window, 'matchMedia', {
@@ -86,6 +86,10 @@ vi.mock('../shared/LineageDetailView', () => ({ LineageDetailView: () => null })
 vi.mock('../analysis/ParameterHistoryPanel', () => ({ ParameterHistoryPanel: () => null }));
 
 import { DebateTab } from './DebateTab';
+
+import { topicWrapper } from '../../topic/testing';
+// t/2778: DebateTab reads useTopic() (an export's camps), so every render here runs inside a TopicProvider with the built-in AI context.
+const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
 
 describe('DebateTab — anonymous session sees real My content (t/3705#7 gap 1)', () => {
   it('shows the My tab for an anonymous session', () => {
