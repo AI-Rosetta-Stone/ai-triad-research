@@ -178,6 +178,8 @@ export interface DebateConfig {
    * Shared lib/debate code must not import either loader directly.
    */
   soulResolver?: import('../soulDocSchema.js').SoulResolverFn;
+  /** The resolved persona set of the debate's topic (t/2878): `resolvePackPersonas(topic)` for a topic that is not the built-in AI one, whose seats the code table cannot answer. Required there; ignored for the built-in topic. */
+  personas?: import('../personaResolver.js').ResolvedPersonaSet;
   /** t/492: document titles for evidence citations (doc_id → title, link, provenance label), supplied by a host that has no sources directory on disk, such as the hosted server, which builds it from sources-index.json with `docMetaMapFromSourcesIndex`. When present the engine uses it and does not read the filesystem. When absent the engine reads the sources directory, as before. */
   docTitles?: import('../evidenceFromSummaries.js').DocMetaMap;
 }
