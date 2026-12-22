@@ -67,6 +67,7 @@ vi.mock('./explorationSummary.js', () => ({
 
 import { EXPLORATION_PRESET, runExploreFirstPipeline } from './explorationPreset.js';
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the engine's topic
 function makeBaseConfig(): DebateConfig {
   return {
     topic: 'AI regulation',
@@ -119,7 +120,7 @@ describe('runExploreFirstPipeline', () => {
   it('runs two engines in sequence and returns both sessions', async () => {
     const logs: string[] = [];
     const result = await runExploreFirstPipeline(
-      makeBaseConfig(), mockAdapter as any, mockTaxonomy as any,
+      makeBaseConfig(), mockAdapter as any, mockTaxonomy as any, BUILTIN_AI_CONTEXT,
       'groq-openai-gpt-oss-120b', (msg) => logs.push(msg),
     );
 
@@ -131,7 +132,7 @@ describe('runExploreFirstPipeline', () => {
 
   it('sets exploration model to the provided exploreModel', async () => {
     await runExploreFirstPipeline(
-      makeBaseConfig(), mockAdapter as any, mockTaxonomy as any,
+      makeBaseConfig(), mockAdapter as any, mockTaxonomy as any, BUILTIN_AI_CONTEXT,
       'gemini-3.5-flash-lite', () => {},
     );
 
@@ -140,7 +141,7 @@ describe('runExploreFirstPipeline', () => {
 
   it('applies EXPLORATION_PRESET fields to exploration config', async () => {
     await runExploreFirstPipeline(
-      makeBaseConfig(), mockAdapter as any, mockTaxonomy as any,
+      makeBaseConfig(), mockAdapter as any, mockTaxonomy as any, BUILTIN_AI_CONTEXT,
       'test-model', () => {},
     );
 
@@ -155,7 +156,7 @@ describe('runExploreFirstPipeline', () => {
 
   it('preserves base config model for production run', async () => {
     await runExploreFirstPipeline(
-      makeBaseConfig(), mockAdapter as any, mockTaxonomy as any,
+      makeBaseConfig(), mockAdapter as any, mockTaxonomy as any, BUILTIN_AI_CONTEXT,
       'groq-openai-gpt-oss-120b', () => {},
     );
 
@@ -164,7 +165,7 @@ describe('runExploreFirstPipeline', () => {
 
   it('passes explorationSummary to production config', async () => {
     await runExploreFirstPipeline(
-      makeBaseConfig(), mockAdapter as any, mockTaxonomy as any,
+      makeBaseConfig(), mockAdapter as any, mockTaxonomy as any, BUILTIN_AI_CONTEXT,
       'test-model', () => {},
     );
 
@@ -177,7 +178,7 @@ describe('runExploreFirstPipeline', () => {
   it('logs exploration summary stats', async () => {
     const logs: string[] = [];
     await runExploreFirstPipeline(
-      makeBaseConfig(), mockAdapter as any, mockTaxonomy as any,
+      makeBaseConfig(), mockAdapter as any, mockTaxonomy as any, BUILTIN_AI_CONTEXT,
       'test-model', (msg) => logs.push(msg),
     );
 
@@ -190,7 +191,7 @@ describe('runExploreFirstPipeline', () => {
     baseConfig.onSnapshot = () => {};
 
     await runExploreFirstPipeline(
-      baseConfig, mockAdapter as any, mockTaxonomy as any,
+      baseConfig, mockAdapter as any, mockTaxonomy as any, BUILTIN_AI_CONTEXT,
       'test-model', () => {},
     );
 
@@ -219,7 +220,7 @@ describe('runExploreFirstPipeline fallback', () => {
 
     const logs: string[] = [];
     const result = await runFallback(
-      makeBaseConfig(), mockAdapter as any, mockTaxonomy as any,
+      makeBaseConfig(), mockAdapter as any, mockTaxonomy as any, BUILTIN_AI_CONTEXT,
       'bad-model', (msg) => logs.push(msg),
     );
 

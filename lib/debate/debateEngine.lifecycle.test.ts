@@ -20,6 +20,7 @@ import type { TalmudicSourceCard } from './types.js';
 import { ActionableError } from './errors.js';
 
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the engine's topic
 // ── DebateEngine construction ─────────────────────────────
 
 describe('DebateEngine construction', () => {
@@ -27,7 +28,7 @@ describe('DebateEngine construction', () => {
     const config = createDefaultConfig();
     const adapter = createMockAdapter();
     const taxonomy = createMinimalTaxonomy();
-    const engine = new DebateEngine(config, adapter, taxonomy);
+    const engine = new DebateEngine(config, adapter, taxonomy, BUILTIN_AI_CONTEXT);
     expect(engine).toBeDefined();
   });
 
@@ -35,7 +36,7 @@ describe('DebateEngine construction', () => {
     const config = createDefaultConfig({ topic: 'Custom topic' });
     const adapter = createMockAdapter();
     const taxonomy = createMinimalTaxonomy();
-    const engine = new DebateEngine(config, adapter, taxonomy);
+    const engine = new DebateEngine(config, adapter, taxonomy, BUILTIN_AI_CONTEXT);
     // The engine should exist and have the config — we verify via the session returned by run()
     expect(engine).toBeDefined();
   });
@@ -47,7 +48,7 @@ describe('DebateEngine construction', () => {
       registry: { backends: [], models: [] },
     };
     const taxonomy = createMinimalTaxonomy();
-    const engine = new DebateEngine(config, plainAdapter, taxonomy);
+    const engine = new DebateEngine(config, plainAdapter, taxonomy, BUILTIN_AI_CONTEXT);
     expect(engine).toBeDefined();
   });
 
@@ -72,7 +73,7 @@ describe('DebateEngine construction', () => {
     });
     const adapter = createMockAdapter();
     const taxonomy = createMinimalTaxonomy();
-    const engine = new DebateEngine(config, adapter, taxonomy);
+    const engine = new DebateEngine(config, adapter, taxonomy, BUILTIN_AI_CONTEXT);
     expect(engine).toBeDefined();
   });
 
@@ -82,7 +83,7 @@ describe('DebateEngine construction', () => {
     });
     const adapter = createMockAdapter();
     const taxonomy = createMinimalTaxonomy();
-    const engine = new DebateEngine(config, adapter, taxonomy);
+    const engine = new DebateEngine(config, adapter, taxonomy, BUILTIN_AI_CONTEXT);
     expect(engine).toBeDefined();
   });
 
@@ -184,7 +185,7 @@ describe('Session initialization (via run)', () => {
     const responses = buildResponses();
     const adapter = createMockAdapter(responses);
     const config = createDefaultConfig({ rounds: 1 });
-    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     const session = await engine.run();
     expect(session.id).toBeTruthy();
@@ -197,7 +198,7 @@ describe('Session initialization (via run)', () => {
     const responses = buildResponses();
     const adapter = createMockAdapter(responses);
     const config = createDefaultConfig({ topic: 'Test topic for debate', rounds: 1 });
-    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     const session = await engine.run();
     expect(session.topic.original).toBe('Test topic for debate');
@@ -209,7 +210,7 @@ describe('Session initialization (via run)', () => {
     const responses = buildResponses();
     const adapter = createMockAdapter(responses);
     const config = createDefaultConfig({ topic: longTopic, rounds: 1 });
-    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     const session = await engine.run();
     expect(session.title.length).toBeLessThanOrEqual(60);
@@ -220,7 +221,7 @@ describe('Session initialization (via run)', () => {
     const responses = buildResponses();
     const adapter = createMockAdapter(responses);
     const config = createDefaultConfig({ name: 'My Named Debate', rounds: 1 });
-    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     const session = await engine.run();
     expect(session.title).toBe('My Named Debate');
@@ -230,7 +231,7 @@ describe('Session initialization (via run)', () => {
     const responses = buildResponses();
     const adapter = createMockAdapter(responses);
     const config = createDefaultConfig({ rounds: 1 });
-    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     const session = await engine.run();
     expect(session.active_povers).toEqual(['accelerationist', 'safetyist', 'skeptic']);
@@ -240,7 +241,7 @@ describe('Session initialization (via run)', () => {
     const responses = buildResponses();
     const adapter = createMockAdapter(responses);
     const config = createDefaultConfig({ rounds: 1 });
-    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     const session = await engine.run();
     // After a full run, transcript will have entries
@@ -252,7 +253,7 @@ describe('Session initialization (via run)', () => {
     const responses = buildResponses();
     const adapter = createMockAdapter(responses);
     const config = createDefaultConfig({ rounds: 1 });
-    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     const session = await engine.run();
     expect(session.commitments).toBeDefined();
@@ -271,7 +272,7 @@ describe('Session initialization (via run)', () => {
     const responses = buildResponses();
     const adapter = createMockAdapter(responses);
     const config = createDefaultConfig({ rounds: 1 });
-    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     const session = await engine.run();
     expect(session.argument_network).toBeDefined();
@@ -283,7 +284,7 @@ describe('Session initialization (via run)', () => {
     const responses = buildResponses();
     const adapter = createMockAdapter(responses);
     const config = createDefaultConfig({ rounds: 1 });
-    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     const session = await engine.run();
     expect(session.diagnostics).toBeDefined();
@@ -295,7 +296,7 @@ describe('Session initialization (via run)', () => {
     const responses = buildResponses();
     const adapter = createMockAdapter(responses);
     const config = createDefaultConfig({ appVersion: '2.0.0', rounds: 1 });
-    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     const session = await engine.run();
     expect(session.app_version).toBe('2.0.0');
@@ -305,7 +306,7 @@ describe('Session initialization (via run)', () => {
     const responses = buildResponses();
     const adapter = createMockAdapter(responses);
     const config = createDefaultConfig({ audience: 'technical_researchers', rounds: 1 });
-    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     const session = await engine.run();
     expect(session.audience).toBe('technical_researchers');
@@ -316,7 +317,7 @@ describe('Session initialization (via run)', () => {
     const adapter = createMockAdapter(responses);
     const config = createDefaultConfig({ rounds: 1 });
     // No evaluatorModel set — defaults to same as model
-    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     const session = await engine.run();
     // Session should have a diagnostic entry warning about evaluator == debate model
@@ -329,7 +330,7 @@ describe('Session initialization (via run)', () => {
     const responses = buildResponses();
     const adapter = createMockAdapter(responses);
     const config = createDefaultConfig({ rounds: 1 });
-    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     const session = await engine.run();
     expect(session.moderator_state).toBeDefined();
@@ -344,7 +345,7 @@ describe('DebateConfig constraints', () => {
     const audiences = ['policymakers', 'technical_researchers', 'industry_leaders', 'academic_community', 'general_public'] as const;
     for (const audience of audiences) {
       const config = createDefaultConfig({ audience });
-      const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy());
+      const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
       expect(engine).toBeDefined();
     }
   });
@@ -353,7 +354,7 @@ describe('DebateConfig constraints', () => {
     const sourceTypes = ['topic', 'document', 'url', 'situations'] as const;
     for (const sourceType of sourceTypes) {
       const config = createDefaultConfig({ sourceType });
-      const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy());
+      const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
       expect(engine).toBeDefined();
     }
   });
@@ -362,14 +363,14 @@ describe('DebateConfig constraints', () => {
     const lengths = ['brief', 'medium', 'detailed'] as const;
     for (const responseLength of lengths) {
       const config = createDefaultConfig({ responseLength });
-      const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy());
+      const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
       expect(engine).toBeDefined();
     }
   });
 
   it('accepts rounds = 1 (minimum meaningful debate)', () => {
     const config = createDefaultConfig({ rounds: 1 });
-    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy());
+    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     expect(engine).toBeDefined();
   });
 
@@ -377,7 +378,7 @@ describe('DebateConfig constraints', () => {
     const pacings = ['tight', 'moderate', 'thorough'] as const;
     for (const pacing of pacings) {
       const config = createDefaultConfig({ pacing, useAdaptiveStaging: true });
-      const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy());
+      const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
       expect(engine).toBeDefined();
     }
   });
@@ -420,7 +421,7 @@ describe('Progress callbacks', () => {
     const progressEvents: DebateProgress[] = [];
     const adapter = createMockAdapter(responses);
     const config = createDefaultConfig({ rounds: 1 });
-    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     await engine.run((p) => progressEvents.push(p));
 
@@ -448,7 +449,7 @@ describe('Progress callbacks', () => {
     const progressEvents: DebateProgress[] = [];
     const adapter = createMockAdapter(responses);
     const config = createDefaultConfig({ rounds: 3 });
-    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     await engine.run((p) => progressEvents.push(p));
 
@@ -493,7 +494,7 @@ describe('Transcript management', () => {
     });
     const adapter = createMockAdapter(Array.from({ length: 200 }, () => response));
     const config = createDefaultConfig({ rounds: 1, moderatorMode: 'talmudic' });
-    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     const session = await engine.run();
 
@@ -563,7 +564,7 @@ describe('Transcript management', () => {
         moderatorMode: 'talmudic',
         talmudicReferences: { enabled: true, corpusPath, minScore: 0.3 },
       });
-      const session = await new DebateEngine(config, adapter, createMinimalTaxonomy()).run();
+      const session = await new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT).run();
 
       const selection = session.dialectical_diagnostics?.[0].reference_selection;
       expect(selection?.selected_card?.id).toBe('tm-001');
@@ -595,7 +596,7 @@ describe('Transcript management', () => {
 
     const adapter = createMockAdapter(responses);
     const config = createDefaultConfig({ rounds: 1 });
-    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     const session = await engine.run();
     const ids = session.transcript.map(e => e.id);
@@ -629,7 +630,7 @@ describe('Transcript management', () => {
 
     const adapter = createMockAdapter(responses);
     const config = createDefaultConfig({ rounds: 1 });
-    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     const session = await engine.run();
     const openings = session.transcript.filter(e => e.type === 'opening');
@@ -658,7 +659,7 @@ describe('Transcript management', () => {
 
     const adapter = createMockAdapter(responses);
     const config = createDefaultConfig({ rounds: 1 });
-    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     const session = await engine.run();
     const systemEntries = session.transcript.filter(e => e.speaker === 'system');
@@ -687,7 +688,7 @@ describe('Transcript management', () => {
 
     const adapter = createMockAdapter(responses);
     const config = createDefaultConfig({ rounds: 1 });
-    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     const session = await engine.run();
     const synthEntries = session.transcript.filter(e => e.type === 'concluding');
@@ -718,7 +719,7 @@ describe('Turn counting and diagnostics', () => {
 
     const adapter = createMockAdapter(responses);
     const config = createDefaultConfig({ rounds: 1 });
-    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     const session = await engine.run();
     expect(session.diagnostics!.overview.total_ai_calls).toBeGreaterThan(0);
@@ -744,7 +745,7 @@ describe('Turn counting and diagnostics', () => {
 
     const adapter = createMockAdapter(responses);
     const config = createDefaultConfig({ rounds: 2 });
-    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     const session = await engine.run();
     // With 2 rounds, there should be 2 statement-type entries with round metadata
@@ -773,7 +774,7 @@ describe('Turn counting and diagnostics', () => {
 
     const adapter = createMockAdapter(responses);
     const config = createDefaultConfig({ rounds: 1 });
-    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     const session = await engine.run();
     // move_type_counts should be populated (may have various move names)
@@ -809,7 +810,7 @@ describe('Graceful degradation in catch blocks', () => {
     };
 
     const config = createDefaultConfig({ rounds: 1 });
-    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     // Should complete without throwing
     const session = await engine.run();
     expect(session).toBeDefined();
@@ -848,7 +849,7 @@ describe('Graceful degradation in catch blocks', () => {
     };
 
     const config = createDefaultConfig({ rounds: 1 });
-    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     // Should complete without throwing even with malformed extraction
     const session = await engine.run();
     expect(session).toBeDefined();
@@ -885,7 +886,7 @@ describe('Graceful degradation in catch blocks', () => {
     };
 
     const config = createDefaultConfig({ rounds: 1 });
-    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     // Should complete — extraction failures are caught
     const session = await engine.run();
     expect(session).toBeDefined();
@@ -921,7 +922,7 @@ describe('Source type handling', () => {
       sourceContent: 'Test document content about AI.',
       rounds: 1,
     });
-    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     const session = await engine.run();
     expect(session).toBeDefined();
@@ -951,7 +952,7 @@ describe('Source type handling', () => {
 
     const adapter = createMockAdapter(responses);
     const config = createDefaultConfig({ sourceType: 'topic', rounds: 1 });
-    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     const session = await engine.run();
     expect(session.document_analysis).toBeUndefined();
@@ -980,7 +981,7 @@ describe('Clarification phase', () => {
 
     const adapter = createMockAdapter(responses);
     const config = createDefaultConfig({ enableClarification: false, rounds: 1 });
-    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     const session = await engine.run();
     const clarEntries = session.transcript.filter(e => e.type === 'clarification');
@@ -1008,7 +1009,7 @@ describe('Clarification phase', () => {
 
     const adapter = createMockAdapter(responses);
     const config = createDefaultConfig({ enableClarification: true, rounds: 1 });
-    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     const session = await engine.run();
     const clarEntries = session.transcript.filter(e => e.type === 'clarification');
@@ -1041,7 +1042,7 @@ describe('Finalization', () => {
 
     const adapter = createMockAdapter(responses);
     const config = createDefaultConfig({ rounds: 1 });
-    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     const session = await engine.run();
     // updated_at should be an ISO string and later than created_at
@@ -1073,7 +1074,7 @@ describe('Finalization', () => {
     };
 
     const config = createDefaultConfig({ rounds: 1 });
-    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     const session = await engine.run();
     // The engine's count should match what actually happened
@@ -1102,7 +1103,7 @@ describe('Finalization', () => {
       onSnapshot: (s: any, trigger: string) => { if (trigger === 'error') errorSnapshot = s; },
     });
 
-    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     await expect(engine.run()).rejects.toThrow('Simulated parse FATAL');
 
     expect(errorSnapshot, 'onSnapshot must have been called with trigger=error').toBeDefined();
@@ -1119,7 +1120,7 @@ describe('Socratic single-interlocutor invariant', () => {
     const engine = new DebateEngine(
       createDefaultConfig({ protocolId: 'socratic', activePovers: ['accelerationist', 'safetyist'] }),
       createMockAdapter(),
-      createMinimalTaxonomy(),
+      createMinimalTaxonomy(), BUILTIN_AI_CONTEXT,
     );
     const err = await engine.run().catch(e => e);
     expect(err).toBeInstanceOf(ActionableError);
@@ -1132,7 +1133,7 @@ describe('Socratic single-interlocutor invariant', () => {
     const engine = new DebateEngine(
       createDefaultConfig({ protocolId: 'socratic', activePovers: ['safetyist'] }),
       createMockAdapter(),
-      createMinimalTaxonomy(),
+      createMinimalTaxonomy(), BUILTIN_AI_CONTEXT,
     );
     const err = await engine.run().catch(e => e);
     if (err instanceof ActionableError) {
@@ -1144,7 +1145,7 @@ describe('Socratic single-interlocutor invariant', () => {
     const engine = new DebateEngine(
       createDefaultConfig({ protocolId: 'structured', activePovers: ['accelerationist', 'safetyist', 'skeptic'] }),
       createMockAdapter(),
-      createMinimalTaxonomy(),
+      createMinimalTaxonomy(), BUILTIN_AI_CONTEXT,
     );
     const err = await engine.run().catch(e => e);
     if (err instanceof ActionableError) {
@@ -1160,14 +1161,14 @@ describe('Adaptive staging initialization', () => {
     // _adaptiveConfig is built inside run(); verify the field survives to engine.config so run() can wire it.
     const override = { maxArgumentationRounds: 8, maxConcludingRounds: 2 };
     const config = createDefaultConfig({ useAdaptiveStaging: true, phaseBoundsOverride: override });
-    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy());
+    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     const stored = (engine as unknown as { config: { phaseBoundsOverride?: typeof override } }).config.phaseBoundsOverride;
     expect(stored).toEqual(override);
   });
 
   it('threads dialecticalStyle from config into _adaptiveConfig (t/2511)', () => {
     const config = createDefaultConfig({ useAdaptiveStaging: true, dialecticalStyle: 'integrative' });
-    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy());
+    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     (engine as unknown as { initSession: () => void }).initSession();
     const adaptiveConfig = (engine as unknown as { _adaptiveConfig: { dialecticalStyle: string } | null })._adaptiveConfig;
     expect(adaptiveConfig).not.toBeNull();
@@ -1176,7 +1177,7 @@ describe('Adaptive staging initialization', () => {
 
   it('defaults dialecticalStyle to adversarial when not set (t/2511)', () => {
     const config = createDefaultConfig({ useAdaptiveStaging: true });
-    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy());
+    const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
     (engine as unknown as { initSession: () => void }).initSession();
     const adaptiveConfig = (engine as unknown as { _adaptiveConfig: { dialecticalStyle: string } | null })._adaptiveConfig;
     expect(adaptiveConfig).not.toBeNull();
@@ -1202,7 +1203,7 @@ describe('Adaptive staging initialization', () => {
 
     const adapter = createMockAdapter(responses);
     const config = createDefaultConfig({ useAdaptiveStaging: false, rounds: 1 });
-    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     const session = await engine.run();
     expect(session.adaptive_staging_diagnostics).toBeUndefined();
@@ -1238,7 +1239,7 @@ describe('Internal utility behavior (tested via extraction)', () => {
     };
 
     const config = createDefaultConfig({ rounds: 1 });
-    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     const session = await engine.run();
     expect(session).toBeDefined();
@@ -1272,7 +1273,7 @@ describe('Internal utility behavior (tested via extraction)', () => {
     };
 
     const config = createDefaultConfig({ rounds: 1 });
-    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy());
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     // Truncated JSON may hit a critical-path stage (plan/brief), which correctly
     // throws ActionableError. Both outcomes are valid — either the engine recovers

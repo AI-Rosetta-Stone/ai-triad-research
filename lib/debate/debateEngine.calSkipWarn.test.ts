@@ -24,6 +24,7 @@ import type { DebateProgress } from './debateEngine.js';
 import { appendCalibrationLog } from './calibrationLogger.js';
 import { createMockAdapter, createMinimalTaxonomy, createDefaultConfig } from './debateEngine.testHelpers.js';
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the engine's topic
 const richResponse = JSON.stringify({
   statement: 'Mock response', my_claims: [], taxonomy_refs: [],
   move_types: [], claims: [], areas_of_agreement: [],
@@ -42,7 +43,7 @@ describe('calibration-skip WARN (t/58)', () => {
     const engine = new DebateEngine(
       createDefaultConfig({ rounds: 1 }),
       createMockAdapter(Array.from({ length: 300 }, () => richResponse)),
-      createMinimalTaxonomy(),
+      createMinimalTaxonomy(), BUILTIN_AI_CONTEXT,
     );
     await engine.run((p: DebateProgress) => {
       if (p.phase === 'warning' && p.message) warnings.push(p.message);

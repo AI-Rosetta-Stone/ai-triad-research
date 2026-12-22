@@ -59,6 +59,7 @@ import type { ExtendedAIAdapter, GenerateOptions } from './aiAdapter.js';
 import type { LoadedTaxonomy } from './taxonomyLoader.js';
 import { extractCalibrationData } from './calibrationLogger.js';
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the engine's topic
 const extractSpy = vi.mocked(extractCalibrationData);
 
 function createMockAdapter(): ExtendedAIAdapter {
@@ -107,7 +108,7 @@ describe('t/1781 calibration settle-gate', () => {
   // 20s timeout: this drives a full engine.run() + the post-completion settle-gate; the
   // vitest 5s default flakes under the parallel taxonomy-editor verify load (t/1729 land).
   it('extract observes settled evidence → source_authority deterministically non-null', { timeout: 20_000 }, async () => {
-    const engine = new DebateEngine(createConfig(), createMockAdapter(), createMinimalTaxonomy());
+    const engine = new DebateEngine(createConfig(), createMockAdapter(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
 
     // Deterministic doc metadata → source_authority resolves once evidence exists.
     (engine as any)._docTitles = { docA: { title: 'Nature Medicine 2024 study on AI' } };

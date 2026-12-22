@@ -16,6 +16,7 @@ import type { DebateConfig } from '../debateEngine.js';
 import type { ExtendedAIAdapter, GenerateOptions } from '../aiAdapter.js';
 import type { LoadedTaxonomy } from '../taxonomyLoader.js';
 
+import { BUILTIN_AI_CONTEXT } from '../../topic/browser.js';   // t/2778: the engine's topic
 function createDeterministicAdapter(): ExtendedAIAdapter {
   let callIndex = 0;
   const responses: Record<number, string> = {
@@ -117,7 +118,7 @@ describe('C1 TopicPipeline equivalence', () => {
       enableWisdomEvaluation: true,
     };
     const taxonomy = createMinimalTaxonomy();
-    const engine = new DebateEngine(config, adapter, taxonomy);
+    const engine = new DebateEngine(config, adapter, taxonomy, BUILTIN_AI_CONTEXT);
 
     const session = await engine.run();
 
