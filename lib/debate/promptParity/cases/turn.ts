@@ -8,6 +8,8 @@ import {
   formatCriticalQuestions, selectReframingMetaphor, crossRespondSelectionPrompt, crossRespondPrompt,
 } from '../../prompts/turn.js';
 import { setPromptCompact } from '../../prompts/state.js';
+import { resolvePackPersonas } from '../../personaResolverNode.js';
+import { BUILTIN_AI_CONTEXT } from '../../../topic/browser.js';
 import type { DocumentAnalysis } from '../../types.js';
 import {
   CAMPS, LABELS, PERSONALITIES, ADDRESSED, TOPIC, TAXONOMY_CONTEXT, TRANSCRIPT, FOCUS_POINT, SOURCE_CONTENT, ACTIVE_POVERS, PACK_DOMAIN,
@@ -83,6 +85,13 @@ for (const camp of CAMPS) {
   cases['turn.openingStatementPrompt@pack-domain'] = () => openingStatementPrompt(LABELS[camp], camp, PERSONALITIES[camp], TOPIC, TAXONOMY_CONTEXT, '', true, undefined, undefined, undefined, undefined, undefined, undefined, soul, opp, PACK_DOMAIN);
   cases['turn.debateResponsePrompt@pack-domain'] = () => debateResponsePrompt(LABELS[camp], camp, PERSONALITIES[camp], TOPIC, TAXONOMY_CONTEXT, TRANSCRIPT, 'Does licensing reduce risk?', ADDRESSED[camp], undefined, undefined, undefined, undefined, undefined, soul, opp, PACK_DOMAIN);
   cases['turn.crossRespondPrompt@pack-domain'] = () => crossRespondPrompt(LABELS[camp], camp, PERSONALITIES[camp], TOPIC, TAXONOMY_CONTEXT, TRANSCRIPT, FOCUS_POINT, ADDRESSED[camp], undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, soul, opp, PACK_DOMAIN);
+  cases['turn.openingStatementPrompt@builtin-skeptic-variant'] = () => {
+    const resolved = resolvePackPersonas(BUILTIN_AI_CONTEXT, () => undefined);
+    const variant = resolved.variants.skeptic.critical;
+    return openingStatementPrompt(variant.label, 'skeptic', variant.personality, TOPIC, TAXONOMY_CONTEXT, '', true, undefined, undefined, undefined, undefined, undefined, undefined, variant, {
+      accelerationist: resolved.defaults.accelerationist, safetyist: resolved.defaults.safetyist,
+    });
+  };
 }
 
 export const excluded: Record<string, string> = {};

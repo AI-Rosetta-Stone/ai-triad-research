@@ -67,7 +67,6 @@
   "lib/debate/situationInterpretationEvolution.ts": 3,
   "lib/debate/situationRefs.ts": 3,
   "lib/debate/soulDocLoader.ts": 3,
-  "lib/debate/soulDocSchema.ts": 3,
   "lib/debate/strategicHints.ts": 5,
   "lib/debate/synthesisView.ts": 3,
   "lib/debate/taxonomyGapAnalysis.ts": 21,

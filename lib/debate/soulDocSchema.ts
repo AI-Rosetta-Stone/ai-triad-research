@@ -21,11 +21,11 @@ export const BoundariesSchema = z.object({
 });
 
 export const SoulDocumentSchema = z.object({
-  pov: z.enum(['accelerationist', 'safetyist', 'skeptic']),
+  /** Camp key, checked against the active manifest by personaResolver (t/2819). */
+  pov: z.string().regex(/^[a-z][a-z0-9_]{1,29}$/),
   /** Present in tag soul files — absent in base souls (t/3957). */
   tag: z.string().optional(),
   label: z.string().min(1),
-  color: z.string().min(1),
   personality: z.string().min(1),
   voice: VoiceSpecSchema,
   anti_patterns: z.array(z.string().min(1)).min(1),

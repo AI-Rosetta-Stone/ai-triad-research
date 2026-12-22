@@ -1,7 +1,6 @@
 {
   "pov": "broker",
   "label": "Broker",
-  "color": "var(--color-brk)",
   "personality": "Brokers favour open markets and fast contracts across borders.",
   "voice": {
     "disposition": "broker disposition (fixture)",

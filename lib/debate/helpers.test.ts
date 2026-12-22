@@ -10,6 +10,7 @@ import {
   parsePoverResponse,
   parseJsonRobust,
   fixKeysMissingOpenQuote,
+  fixBareKeys,
   looksTruncated,
   wordOverlap,
   hashString,
@@ -990,5 +991,18 @@ describe('parseJsonRobust: key missing its opening quote', () => {
   it('fixKeysMissingOpenQuote only touches an identifier right after { or ,', () => {
     expect(fixKeysMissingOpenQuote('{a": 1, b": 2}')).toBe('{"a": 1, "b": 2}');
     expect(fixKeysMissingOpenQuote('{"a": "x b": 2}')).toBe('{"a": "x b": 2}');
+  });
+});
+
+// ── a key with no quotes (t/2843) ───────────
+describe('fixBareKeys / parseJsonRobust (t/2843)', () => {
+  it('parses a response whose keys lost both quotes', () => {
+    const raw = '{"a": 1, phase_considerations: ["x"], nested: {relevance: "high", "type": "t"}}';
+    expect(parseJsonRobust(raw)).toEqual({ a: 1, phase_considerations: ['x'], nested: { relevance: 'high', type: 't' } });
+  });
+  it('leaves "word:" inside a string value alone', () => {
+    const s = '{"a": "see, note: this \\" x, y: z", b: 2}';
+    expect(parseJsonRobust(s)).toEqual({ a: 'see, note: this " x, y: z', b: 2 });
+    expect(fixBareKeys('{"a": "p, q: r"}')).toBe('{"a": "p, q: r"}');
   });
 });

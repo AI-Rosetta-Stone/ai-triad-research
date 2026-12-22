@@ -772,6 +772,20 @@ function evaluateExplorationExit(
     return { action: 'transition', new_phase: 'concluding', reason: 'Debate is dead (recycling > 0.8 AND fatigue > 0.8)', veto_active: false, force_active: true, confidence_deferred: false, components };
   }
 
+  // Claims dried up (t/2848): every voice has had the minimum rounds (cold start is over) and each of the last
+  // `argumentation_dry_turns` debater turns added at most `argumentation_dry_max_new_claims` accepted claims.
+  // A turn whose extraction did not finish is not evidence of a dry turn. The hard cap above still bounds the phase.
+  const dryTurns = pb.argumentation_dry_turns;
+  const dryMax = pb.argumentation_dry_max_new_claims;
+  if (dryTurns != null && dryMax != null && dryTurns > 0) {
+    const recent = ctx.transcript.lastNRounds(dryTurns);
+    if (recent.length >= dryTurns && recent.every(r => r.extraction_status === 'ok' && r.claims_accepted <= dryMax)) {
+      components.dry_turns = dryTurns;
+      components.dry_max_new_claims = dryMax;
+      return { action: 'transition', new_phase: 'concluding', reason: `Claims dried up (last ${dryTurns} turns each added <= ${dryMax} accepted claims)`, veto_active: false, force_active: false, confidence_deferred: false, components };
+    }
+  }
+
   // Composite score check
   if (satScore >= state.argumentation_exit_threshold) {
     // Check vetoes
