@@ -8,7 +8,7 @@
 
 import type { PovNode, SituationNode, GraphAttributes } from './taxonomyTypes.js';
 import { interpretationText, isBdiInterpretation } from './taxonomyTypes.js';
-import { selectPolicyActions } from './policySelect.js';
+import { policySectionLines } from './policySelect.js';
 import { POV_KEYS } from './types.js';
 import { stripExcludes } from './helpers.js';
 import { buildSituationRootLookup } from './taxonomyRelevance.js';
@@ -525,28 +525,8 @@ export function formatTaxonomyContext(ctx: TaxonomyContext, pov: string, maxNode
     }
   }
 
-  // Policy registry section — configurable limit, with top 3 marked as primary
-  if (ctx.policyRegistry && ctx.policyRegistry.length > 0 && (cfg.policyEnabled ?? true)) {
-    const POLICY_LIMIT = cfg.policyMax ?? 10;
-    const POLICY_PRIMARY = 3;
-    const { policies, matched } = selectPolicyActions(ctx.policyRegistry, cfg.policyQuery, POLICY_LIMIT);
-    const starred = Math.min(POLICY_PRIMARY, matched);
-
-    lines.push('');
-    lines.push('=== POLICY ACTIONS (reference by pol-NNN ID when relevant) ===');
-    lines.push('These are concrete policy actions identified in the research. When your argument supports or opposes a specific policy, reference its ID in your policy_refs.');
-    if (starred > 0 && policies.length > starred) {
-      lines.push('(★ = most relevant to current topic)');
-    }
-    for (let i = 0; i < policies.length; i++) {
-      const pol = policies[i];
-      const povTag = pol.source_povs && pol.source_povs.length > 0
-        ? ` (${pol.source_povs.join(', ')})`
-        : '';
-      const prefix = i < starred ? '★ ' : '  ';
-      lines.push(`${prefix}[${pol.id}] ${pol.action}${povTag}`);
-    }
-  }
+  // Policy registry section — configurable limit, selected by topic relevance (t/2892)
+  lines.push(...policySectionLines(ctx.policyRegistry, cfg));
 
   return lines.join('\n');
 }
