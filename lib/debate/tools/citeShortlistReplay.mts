@@ -209,15 +209,25 @@ async function main() {
   const byKey = new Map(sample.map(s => [s.key, s]));
   for (const row of refsRows) {
     if (judged.has(row.key + '|' + row.arm) || !byKey.has(row.key) || !row.refs.length) continue;
-    const prompt = `${RUBRIC}\n\n=== DRAFT STATEMENT ===\n${byKey.get(row.key)!.statement}\n\n=== CITATIONS ===\n${row.refs.map((r: any, i: number) => `${i}. node ${r.id}: ${r.relevance}`).join('\n')}\n`;
+    // Main CL t/2901#19 amendment 1: the relevance texts are shuffled within the call (deterministic order from a hash of turn and arm),
+    // each keeps its original index, so the judge's reading order does not follow the arm's own order.
+    const order = row.refs.map((_: unknown, i: number) => i).sort((x: number, y: number) => h(`${row.key}|${row.arm}|${x}`).localeCompare(h(`${row.key}|${row.arm}|${y}`)));
+    const prompt = `${RUBRIC}\n\n=== DRAFT STATEMENT ===\n${byKey.get(row.key)!.statement}\n\n=== CITATIONS ===\n${order.map((i: number) => `${i}. node ${row.refs[i].id}: ${row.refs[i].relevance}`).join('\n')}\n`;
     if (spent() + costOf(JUDGE, null, prompt.length, 600) > MAX_USD) { console.log(`STOP (judge): spent $${spent().toFixed(3)}`); return; }
     lastUsage = null; let text = '';
     try { text = await adapter.generateText(prompt, JUDGE, { temperature: 0, timeoutMs: 120_000 } as any); } catch { text = ''; }
     const c = costOf(JUDGE, lastUsage, prompt.length, text.length);
     fs.appendFileSync(F.spend, JSON.stringify({ kind: 'judge', key: row.key, arm: row.arm, usd: c, tokens: lastUsage }) + '\n');
-    let specific = 0, total = 0;
-    try { const o = JSON.parse(strip(text).slice(strip(text).indexOf('{'), strip(text).lastIndexOf('}') + 1)); for (const r of o.ratings ?? []) { total++; if (r.rating === 'specific') specific++; } } catch { /* unrated call: total stays 0 */ }
-    fs.appendFileSync(F.judged, JSON.stringify({ key: row.key, arm: row.arm, specific, total }) + '\n');
+    // Amendment 2: a citation counts as rated only when the judge returns a valid rating for its index; the rest are unrated (n_unrated).
+    let specific = 0, total = 0; const rated = new Set<number>();
+    try {
+      const o = JSON.parse(strip(text).slice(strip(text).indexOf('{'), strip(text).lastIndexOf('}') + 1));
+      for (const r of o.ratings ?? []) {
+        if (typeof r?.i !== 'number' || r.i < 0 || r.i >= row.refs.length || rated.has(r.i) || (r.rating !== 'specific' && r.rating !== 'generic')) continue;
+        rated.add(r.i); total++; if (r.rating === 'specific') specific++;
+      }
+    } catch { /* unparseable answer: every citation of this call is unrated */ }
+    fs.appendFileSync(F.judged, JSON.stringify({ key: row.key, arm: row.arm, specific, total, n_refs: row.refs.length, n_unrated: row.refs.length - total }) + '\n');
   }
   const stillOpen = refsRows.filter(r => r.refs.length && byKey.has(r.key) && !new Set(jl(F.judged).map(x => x.key + '|' + x.arm)).has(r.key + '|' + r.arm));
   if (stillOpen.length === 0 && fs.existsSync(F.refs)) { fs.unlinkSync(F.refs); console.log('every call judged; the relevance-text file is deleted'); }
@@ -245,7 +255,11 @@ async function report() {
     const lower = R.filter((_, i) => jN[i] < jB[i] - 1e-9).length, higher = R.filter((_, i) => jN[i] > jB[i] + 1e-9).length;
     let m = 0, kKept = 0; const selfOf = (r: typeof R[number]) => r.a.ids.filter((id: string) => !r.s.named.includes(id));
     for (const r of R) for (const id of selfOf(r)) { m++; if (r.n.ids.includes(id)) kKept++; }
-    const sub = (arm: string) => { const js = J.filter(x => x.arm === arm && R.some(r => r.s.key === x.key)); const t = js.reduce((a, x) => a + x.total, 0); return { share: t ? js.reduce((a, x) => a + x.specific, 0) / t : NaN, total: t }; };
+    const sub = (arm: string) => {
+      const js = J.filter(x => x.arm === arm && R.some(r => r.s.key === x.key)); const t = js.reduce((a, x) => a + x.total, 0);
+      const refs = js.reduce((a, x) => a + (x.n_refs ?? x.total), 0), unrated = js.reduce((a, x) => a + (x.n_unrated ?? 0), 0);
+      return { share: t ? js.reduce((a, x) => a + x.specific, 0) / t : NaN, total: t, unrated, refs, unratedShare: refs ? unrated / refs : 0 };
+    };
     const sA = sub('A'), sB = sub('B'), sN = sub('N');
     const refsPer = (arm: 'a' | 'b' | 'n') => mean(R.map(r => r[arm].ids.length));
     const fails = (arm: string) => sample.filter(s => months.includes(s.month)).filter(s => get(s.key, arm) && !get(s.key, arm).okFirst).length;
@@ -254,7 +268,7 @@ async function report() {
     console.log(`\n== ${label}: n=${R.length} usable triples`);
     console.log(`  Jaccard with A: B ${pct(mean(jB))} (floor), N ${pct(mean(jN))}; N lower in ${lower} pairs, higher in ${higher}; discordant ${lower + higher}; one-sided p(N lower) ${signP(lower, higher).toFixed(3)}`);
     console.log(`  self-found retention (N keeps what A cited that plan/brief did not name): k=${kKept} of m=${m} = ${m < 30 ? 'not measured (m<30)' : pct(kKept / m)}`);
-    console.log(`  substance (judged specific share): A ${pct(sA.share)} (${sA.total} refs), B ${pct(sB.share)}, N ${pct(sN.share)}; judge guard ${[sA, sB, sN].some(x => x.share > 0.95 || x.share < 0.05) ? 'TRIGGERED: substance uninterpretable' : 'ok'}`);
+    console.log(`  substance (judged specific share): A ${pct(sA.share)} (${sA.total} refs), B ${pct(sB.share)}, N ${pct(sN.share)}; n_unrated A ${sA.unrated}/${sA.refs}, B ${sB.unrated}/${sB.refs}, N ${sN.unrated}/${sN.refs}; judge guard ${[sA, sB, sN].some(x => x.share > 0.95 || x.share < 0.05) ? 'TRIGGERED (over 95% or under 5% specific): substance uninterpretable' : [sA, sB, sN].some(x => x.unratedShare > 0.05) ? 'TRIGGERED (over 5% unrated in an arm): substance uninterpretable' : 'ok'}`);
     console.log(`  refs per call: A ${refsPer('a').toFixed(2)}, B ${refsPer('b').toFixed(2)}, N ${refsPer('n').toFixed(2)}; first-attempt parse failures: A ${fails('A')}, B ${fails('B')}, N ${fails('N')}; N cites outside the shortlist: ${outside}`);
     const harm: string[] = [];
     if (mean(jB) < 0.6) harm.push('degenerate: Jaccard(B,A) < 0.6, result uninterpretable');
