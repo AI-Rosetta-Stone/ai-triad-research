@@ -398,5 +398,11 @@ describe('translation cli process loop', () => {
     const missing = await ask(['--topic-pack', path.join(dir, 'no-pack')]);
     expect(missing.code).toBe(2);
     expect(missing.out).toEqual([]);
+    // a flag with no usable value is refused, not read as 'no topic' (which would start the AI topic)
+    for (const extra of [['--topic-pack'], ['--topic-pack', ''], ['--topic-pack', '  '], ['--topic-pack', '--gpu']]) {
+      const r = await ask(extra);
+      expect(r.code, extra.join(' ')).toBe(2);
+      expect(r.out).toEqual([]);
+    }
   });
 });

@@ -184,6 +184,16 @@ function dictionaryDir(argv: readonly string[]): string {
   return path.join(root, 'dictionary');
 }
 
+/** The --topic-pack value, or undefined when the flag is absent. A flag with no value, a blank one or another flag in its place is refused: it must never start the AI topic by accident. */
+function topicPackArg(argv: readonly string[]): string | undefined {
+  if (!argv.includes('--topic-pack')) return undefined;
+  const v = argOf(argv, 'topic-pack');
+  if (v === undefined || v.trim() === '' || v.startsWith('--')) {
+    throw new ActionableError({ goal: 'Start the translation bridge', problem: '--topic-pack has no pack directory', location: 'translation/cli', nextSteps: ['Pass --topic-pack <dir> (a folder holding topic.json)', 'Or leave --topic-pack out to run the built-in AI topic'] });
+  }
+  return v;
+}
+
 export type ExecutionProvider = 'cpu' | 'gpu';
 
 /** The embedder's execution provider for this process (t/1476): CPU unless `--gpu`. Sets AI_TRIAD_ONNX_FORCE_CPU in `env`
@@ -237,7 +247,7 @@ export async function runCli(
       onnxId: io.embedContext !== undefined ? undefined : onnxIdentity(onnxModelId(), ep),
       configHash: dictionaryConfigHash(dir, embText),
       warn,
-      topic: (await selectTopic(argOf(argv, 'topic-pack'), process.cwd(), (_level, message) => warn(message))).ctx,
+      topic: (await selectTopic(topicPackArg(argv), process.cwd(), (_level, message) => warn(message))).ctx,
     });
     console.error(`translation/cli: ready, resolver_version ${bridge.resolverVersion}, config_hash ${bridge.configHash}`);
     const rl = readline.createInterface({ input: io.input ?? process.stdin, crlfDelay: Infinity });
