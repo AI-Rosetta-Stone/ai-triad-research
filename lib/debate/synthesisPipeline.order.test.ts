@@ -7,6 +7,7 @@
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { SynthesisPipeline, type SynthesisContext } from './synthesisPipeline.js';
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 import { setGlobalRecorder, clearGlobalRecorder, type FlightRecorder, type RecordInput } from '../flight-recorder/index.js';
 
 function run(data: Record<string, unknown>) {
@@ -17,6 +18,7 @@ function run(data: Record<string, unknown>) {
   setGlobalRecorder({ record } as unknown as FlightRecorder);
   const added: { content: string; metadata?: { synthesis?: Record<string, unknown> } }[] = [];
   const ctx = {
+    camps: BUILTIN_AI_CONTEXT,   // t/2879
     session: { id: 'd1', topic: { final: 'Should AI agents get legal personhood?' }, transcript: [] },
     config: { model: 'm' },
     taxonomy: { policyRegistry: [] },
