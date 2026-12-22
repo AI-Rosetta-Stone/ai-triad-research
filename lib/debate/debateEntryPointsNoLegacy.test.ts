@@ -32,7 +32,44 @@ describe('the debate entry points do not reach the legacy taxonomy converter (t/
     expect(src).not.toMatch(/\blegacyTaxonomy\s*\(/);
   });
 
-  it.each(ENTRY_POINTS)('%s loads the AI topic in the topic shape', (rel) => {
-    expect(code(rel)).toMatch(/\bloadTaxonomyIn\(BUILTIN_AI_CONTEXT,/);
+  // PA t/2764#12 item 2: any context may come first, so a later slice can hand an entry point a pack's own context without editing this guard.
+  it.each(ENTRY_POINTS)('%s loads its taxonomy in the topic shape (loadTaxonomyIn)', (rel) => {
+    expect(code(rel)).toMatch(/\bloadTaxonomyIn\s*\(/);
+  });
+});
+
+// PA t/2764#12 item 1: the indirect path. An entry point could reach the converter through a helper in another module, which the four-file guard does
+// not read, so EVERY non-test file of lib/ and the apps that still calls a legacy loader is pinned by name. The list may only shrink: a new caller
+// fails here, and a caller that moves off removes its line. A file counts only when it imports the loader (summary-viewer has its own, unrelated
+// loadTaxonomy()), and the loader itself is not listed.
+const STILL_CALLING_LEGACY = [
+  'lib/debate/claimMapping/claimMappingCli.ts',
+  'lib/oped/generate.ts',
+];
+const ROOTS = ['lib', 'taxonomy-editor/src', 'summary-viewer/src', 'workflow-app', 'poviewer'];
+const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', 'out', '__tests__', 'coverage', 'release']);
+
+function sourceFiles(dir: string): string[] {
+  const abs = path.join(repo, dir);
+  if (!fs.existsSync(abs)) return [];
+  const found: string[] = [];
+  for (const e of fs.readdirSync(abs, { withFileTypes: true })) {
+    const rel = `${dir}/${e.name}`;
+    if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name) && !e.name.startsWith('.')) found.push(...sourceFiles(rel)); }
+    else if (/\.(ts|tsx|mts|cts)$/.test(e.name) && !/\.test\.tsx?$/.test(e.name) && !/\.d\.ts$/.test(e.name)) found.push(rel);
+  }
+  return found;
+}
+
+describe('the non-test callers of the legacy taxonomy loaders may only shrink (t/2764)', () => {
+  it('is exactly the pinned list', () => {
+    const callers = ROOTS.flatMap(sourceFiles)
+      .filter(rel => rel !== 'lib/debate/taxonomyLoader.ts')
+      .filter(rel => {
+        const src = code(rel);
+        return /taxonomyLoader(\.js)?['"]/.test(src) && /\b(loadTaxonomy|loadTaxonomyAt|legacyTaxonomy)\s*\(/.test(src);
+      })
+      .sort();
+    expect(callers).toEqual([...STILL_CALLING_LEGACY].sort());
   });
 });
