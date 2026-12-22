@@ -32,7 +32,6 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { recordingLazy } from './utils/recordingLazy';
 import { useBreakpoint } from './hooks/useBreakpoint';
 import { useIsTouchDevice } from './hooks/useIsTouchDevice';
-import { BottomNav } from './components/shared/BottomNav';
 import { HamburgerMenu } from './components/shared/HamburgerMenu';
 import { useNavigationShortcuts } from './hooks/useNavigationShortcuts';
 import { GitProgressBanner } from './components/sync/GitProgressBanner';
@@ -485,7 +484,6 @@ function MainApp() {
       <SaveBar />
       <SaveConflictBanner />
       <PolicyRecountNotice />
-      <BottomNav onOpenMore={() => setHamburgerOpen(true)} />
       {isMobile && <HamburgerMenu isOpen={hamburgerOpen} onClose={() => setHamburgerOpen(false)} />}
       {UpdatePrompt && !loading && <Suspense fallback={null}><UpdatePrompt /></Suspense>}
       <PrecacheToast progress={precacheProgress} onCancel={cancelPrecache} onDismiss={dismissPrecache} />

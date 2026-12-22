@@ -229,7 +229,7 @@ export function HamburgerMenu({ isOpen, onClose }: HamburgerMenuProps) {
   const isPhone = breakpoint === 'phone' || breakpoint === 'phone-lg';
   const isDebateContext = activeTab === 'debate' || activeTab === 'chat';
 
-  // Items already visible in BottomNav — exclude from this menu
+  // Items the rail already shows (the former bottom nav set) — exclude from this menu
   const bottomNavIds = new Set<string>(['search']);
   if (isDebateContext) {
     bottomNavIds.add('debate');
