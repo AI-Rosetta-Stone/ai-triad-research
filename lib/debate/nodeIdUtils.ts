@@ -8,6 +8,7 @@
  */
 
 import { BUILTIN_AI_CONTEXT, type TopicContext } from '../topic/browser.js';
+import type { CampSlice } from './campSlice.js';
 
 // ── Prefix → POV mapping: read from the topic context (phase 2, t/2061) ──
 
@@ -45,7 +46,7 @@ export function isSituationId(id: string): boolean {
  * Returns the POV string ('accelerationist', 'safetyist', 'skeptic', 'situations')
  * or null if the ID format is unrecognized.
  */
-export function nodePovFromIdIn(ctx: TopicContext, id: string): string | null {
+export function nodePovFromIdIn(ctx: CampSlice, id: string): string | null {   // t/2778: the camps only, so a page context or the engine's slice fits
   for (const camp of ctx.camps) {
     if (id.startsWith(camp.nodePrefix)) return camp.key;
   }

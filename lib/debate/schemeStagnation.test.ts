@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect } from 'vitest';
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: selectCrossCampNode takes the topic's camps
 import {
   computeSchemeStagnation,
   schemeBigramDiversity,
@@ -192,16 +193,16 @@ describe('selectCrossCampNode', () => {
   ];
 
   it('returns null when no camp-specific citations', () => {
-    expect(selectCrossCampNode('accelerationist', [], candidates)).toBeNull();
+    expect(selectCrossCampNode(BUILTIN_AI_CONTEXT, 'accelerationist', [], candidates)).toBeNull();
   });
 
   it('returns null when only cross-cutting nodes cited', () => {
-    expect(selectCrossCampNode('accelerationist', ['sit-001', 'sit-040'], candidates)).toBeNull();
+    expect(selectCrossCampNode(BUILTIN_AI_CONTEXT, 'accelerationist', ['sit-001', 'sit-040'], candidates)).toBeNull();
   });
 
   it('selects from the least-engaged camp', () => {
     const cited = ['acc-B-001', 'acc-B-002', 'saf-B-001'];
-    const result = selectCrossCampNode('accelerationist', cited, candidates);
+    const result = selectCrossCampNode(BUILTIN_AI_CONTEXT, 'accelerationist', cited, candidates);
     expect(result).not.toBeNull();
     expect(result!.target_camp).toBe('skeptic');
     expect(result!.node_id).toMatch(/^skp-/);
@@ -209,14 +210,14 @@ describe('selectCrossCampNode', () => {
 
   it('breaks camp ties alphabetically', () => {
     const cited = ['acc-B-001', 'acc-B-002'];
-    const result = selectCrossCampNode('accelerationist', cited, candidates);
+    const result = selectCrossCampNode(BUILTIN_AI_CONTEXT, 'accelerationist', cited, candidates);
     expect(result).not.toBeNull();
     expect(result!.target_camp).toBe('safetyist');
   });
 
   it('excludes already-cited nodes', () => {
     const cited = ['acc-B-001', 'skp-D-020'];
-    const result = selectCrossCampNode('accelerationist', cited, candidates);
+    const result = selectCrossCampNode(BUILTIN_AI_CONTEXT, 'accelerationist', cited, candidates);
     expect(result).not.toBeNull();
     if (result!.target_camp === 'skeptic') {
       expect(result!.node_id).toBe('skp-D-021');
@@ -225,7 +226,7 @@ describe('selectCrossCampNode', () => {
 
   it('returns null when all candidates in target camp are already cited', () => {
     const cited = ['acc-B-001', 'skp-D-020', 'skp-D-021', 'saf-B-010', 'saf-B-011'];
-    const result = selectCrossCampNode('accelerationist', cited, candidates);
+    const result = selectCrossCampNode(BUILTIN_AI_CONTEXT, 'accelerationist', cited, candidates);
     expect(result).toBeNull();
   });
 
@@ -235,7 +236,7 @@ describe('selectCrossCampNode', () => {
       ['saf-B-010', 0.3],
       ['saf-B-011', 0.9],
     ]);
-    const result = selectCrossCampNode('accelerationist', cited, candidates, scores);
+    const result = selectCrossCampNode(BUILTIN_AI_CONTEXT, 'accelerationist', cited, candidates, scores);
     expect(result).not.toBeNull();
     expect(result!.target_camp).toBe('safetyist');
     expect(result!.node_id).toBe('saf-B-011');
@@ -243,14 +244,14 @@ describe('selectCrossCampNode', () => {
 
   it('falls back to alphabetical ordering without scores', () => {
     const cited = ['acc-B-001'];
-    const result = selectCrossCampNode('accelerationist', cited, candidates);
+    const result = selectCrossCampNode(BUILTIN_AI_CONTEXT, 'accelerationist', cited, candidates);
     expect(result).not.toBeNull();
     expect(result!.node_id).toBe('saf-B-010');
   });
 
   it('populates camp_engagement and insularity_rate', () => {
     const cited = ['acc-B-001', 'acc-B-002', 'acc-B-003', 'saf-B-001'];
-    const result = selectCrossCampNode('accelerationist', cited, candidates);
+    const result = selectCrossCampNode(BUILTIN_AI_CONTEXT, 'accelerationist', cited, candidates);
     expect(result).not.toBeNull();
     expect(result!.camp_engagement).toEqual({
       accelerationist: 3,
@@ -262,7 +263,7 @@ describe('selectCrossCampNode', () => {
 
   it('excludes own-camp candidates', () => {
     const cited = ['saf-B-001', 'saf-B-002'];
-    const result = selectCrossCampNode('safetyist', cited, candidates);
+    const result = selectCrossCampNode(BUILTIN_AI_CONTEXT, 'safetyist', cited, candidates);
     expect(result).not.toBeNull();
     expect(result!.node_id).not.toMatch(/^saf-/);
   });

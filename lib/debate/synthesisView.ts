@@ -10,6 +10,7 @@
 import { POVER_INFO } from './types.js';
 import { sanitizeSynthesisReaderText } from './synthesisReaderText.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
+import type { CampSlice } from './campSlice.js';
 
 export type DisputeTypeKey = 'definitional' | 'empirical' | 'values';
 
@@ -303,6 +304,9 @@ export interface BuildSynthesisInput {
   /** The loaded debate's transcript entry ids in order (`transcript.map(e => e.id)`), for each dispute side's
    *  statement link (t/847). Absent: no side gets a link. */
   transcriptIds?: readonly string[];
+  /** The debate topic's camps (t/2778): the debaters list keeps only these, and Strongest arguments lists them in the topic's
+   *  declared order. Absent: the built-in AI camps, and a debater that is not one of them is left out with a WARN. */
+  camps?: CampSlice;
 }
 
 interface Pref { conflict: string; prevails: string | null; criterion: string | null; rationale: string | null; change: string | null; disagreementId: string | null; derivedFrom: 'argument_map' | null }
@@ -590,7 +594,7 @@ function readNodes(v: unknown): AnNode[] {
  * edges, then earlier `turn_number`, then input order; top 3. Camps in a fixed order, so no key depends on which
  * camp it is. `[]` when nothing is engaged for any camp.
  */
-function buildStrongestArguments(network: BuildSynthesisInput['argumentNetwork'], debaters: CampRef[]): StrongestArgumentsCamp[] {
+function buildStrongestArguments(network: BuildSynthesisInput['argumentNetwork'], debaters: CampRef[], campOrder: readonly string[]): StrongestArgumentsCamp[] {
   if (!network || !isRec(network)) return [];
   const nodes = readNodes(network.nodes);
   const byId = new Map(nodes.map(n => [n.id, n]));
@@ -603,7 +607,7 @@ function buildStrongestArguments(network: BuildSynthesisInput['argumentNetwork']
     if (src) { src.edges++; src.outgoing++; }
     if (tgt) { tgt.edges++; if (type === 'supports') tgt.supports++; else tgt.attacks++; }
   }
-  const camps = CAMP_ORDER.filter(c => debaters.some(d => d.id === c));
+  const camps = campOrder.filter(c => debaters.some(d => d.id === c));
   const result = camps.map(camp => {
     const items = nodes
       .map((n, i) => ({ n, i }))
@@ -642,9 +646,24 @@ function readerSafe(synthesis: Rec): Rec {
   return safe;
 }
 
+/**
+ * The camps taking part, in the input order (t/2778): with the topic's camps, the debaters that are among them; without, the
+ * built-in AI camps as before, and a WARN naming any debater left out because it is not one of them. 'user' is never a camp.
+ */
+function debatersOf(input: BuildSynthesisInput): CampRef[] {
+  const others = input.debaters.filter(d => d !== 'user');
+  const camps = input.camps;
+  if (camps) return others.filter(d => camps.campKeys.includes(d)).map(campRef);
+  const dropped = others.filter(d => !(d in POVER_INFO));
+  if (dropped.length > 0) {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', message: `Synthesis view (buildSynthesisView): no topic camps were passed, so ${dropped.length} debater(s) that are not built-in AI camps are left out (WARN: fallback to the built-in AI camps)`, data: { dropped } });
+  }
+  return others.filter(d => d in POVER_INFO).map(campRef);
+}
+
 export function buildSynthesisView(input: BuildSynthesisInput): SynthesisView {
   const s: Rec = isRec(input.synthesis) ? readerSafe(input.synthesis) : {};
-  const debaters = input.debaters.filter(d => d in POVER_INFO && d !== 'user').map(campRef);
+  const debaters = debatersOf(input);
   const tr: Rec = isRec(s.topic_resolution) ? s.topic_resolution : {};
   const statements = new Map<string, number>();
   (input.transcriptIds ?? []).forEach((id, i) => { if (typeof id === 'string' && !statements.has(id)) statements.set(id, i + 1); });
@@ -653,7 +672,7 @@ export function buildSynthesisView(input: BuildSynthesisInput): SynthesisView {
   const agreementItems = agreementPoints.map(p => p.text);
   const agreementsUnreadable = agreementItems.length === 0 && arr(s.unreadable_lists).includes('areas_of_agreement');
   const cruxes = buildCruxes(s, disputes);
-  const strongestArguments = buildStrongestArguments(input.argumentNetwork, debaters);
+  const strongestArguments = buildStrongestArguments(input.argumentNetwork, debaters, input.camps?.campKeys ?? CAMP_ORDER);
   const questionDisputeIds = arr(s.unresolved_question_disagreement_ids);
   const openQuestions: OpenQuestionView[] = arr(s.unresolved_questions)
     .map((q, i) => ({ text: textOf(q), disputeN: disputeNOf(questionDisputeIds[i], disputes) }))

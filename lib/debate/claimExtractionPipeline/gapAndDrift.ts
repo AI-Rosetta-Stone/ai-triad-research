@@ -221,6 +221,7 @@ export function runTaxonomyGapAnalysisPass(ctx: ClaimExtractionContext): void {
       ctx.session.argument_network?.nodes || [],
       taxonomyNodes,
       ctx.contextManifests,
+      ctx.camps,
     );
   } catch (err) {
     getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', debate_id: ctx.session?.id, message: 'Taxonomy gap analysis failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });

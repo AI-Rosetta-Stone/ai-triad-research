@@ -18,8 +18,8 @@ import { formatCruxResolutionContext } from '../../cruxResolution.js';
 import { formatVocabularyContext } from '../../vocabularyContext.js';
 import { parseJsonRobust, formatRecentTranscript, getMoveName } from '../../helpers.js';
 import { checkDraftScopeBoundary, SCOPE_BOUNDARY_THRESHOLD } from '../../exclusionGuard.js';
-import { computeCampInsularityRate, isInsularityCritical, selectCrossCampNode } from '../../schemeStagnation.js';
-import { nodePovFromId } from '../../nodeIdUtils.js';
+import { computeCampInsularityRateIn, isInsularityCritical, selectCrossCampNode } from '../../schemeStagnation.js';
+import { nodePovFromIdIn } from '../../nodeIdUtils.js';
 import { effectiveCamp } from '../../argumentNetwork/utils.js';
 import { resolveTurnValidationConfig } from '../../turnValidator.js';
 import { updateModeratorState, computeDebateHealthScore, buildInterventionBriefInjection, MOVE_RESPONSE_CONFIG, DIRECT_RESPONSE_PATTERNS, updateCruxEngagement } from '../../moderator.js';
@@ -586,9 +586,9 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
       .filter(e => e.speaker === responder && e.type !== 'opening')
       .flatMap(e => (e.taxonomy_refs ?? []).map(r => r.node_id));
 
-    const insRate = computeCampInsularityRate(allSpeakerRefs, info.pov);
+    const insRate = computeCampInsularityRateIn(engine.topic, allSpeakerRefs, info.pov);   // t/2778: the topic's camps
     const campSpecificCount = allSpeakerRefs.filter(id => {
-      const p = nodePovFromId(id);
+      const p = nodePovFromIdIn(engine.topic, id);
       return p && p !== 'situations' && p !== 'conflicts';
     }).length;
 
@@ -603,7 +603,7 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
       if (cooldownOk && capOk) {
         const allCampNodes = otherCampNodes(engine.taxonomy, info.pov);
 
-        const injection = selectCrossCampNode(info.pov, allSpeakerRefs, allCampNodes, engine._lastRelevanceScores ?? undefined);
+        const injection = selectCrossCampNode(engine.topic, info.pov, allSpeakerRefs, allCampNodes, engine._lastRelevanceScores ?? undefined);
         if (injection) {
           insularityInjection = `\n\n=== CROSS-CAMP PERSPECTIVE ===\nThe following perspective from the ${injection.target_camp} camp may offer a productive contrast to your current line of reasoning. Consider engaging with it:\n- [${injection.node_id}] ${injection.node_label}`;
           engine._insularityInterventions.push({
