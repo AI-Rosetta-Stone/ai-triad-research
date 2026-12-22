@@ -26,7 +26,8 @@ export const remarkColorizePov: Plugin<[ColorizePovCampsOptions], Root> = (optio
   const byLabel = new Map(options.camps.map(c => [c.label.toLowerCase(), c.prefix]));
   const labels = [...byLabel.keys()].sort((a, b) => b.length - a.length).map(escapeRe);
   if (labels.length === 0) return () => undefined;
-  const re = new RegExp(`(${labels.join('|')})`, 'gi');
+  // Whole words only (Design, t/2757 S2d): the name, then an optional plural or possessive, not followed by a letter or digit, and not inside a longer word.
+  const re = new RegExp(String.raw`(?<![\p{L}\p{N}_])(${labels.join('|')})(?:s'|s’|'s|’s|s)?(?![\p{L}\p{N}_])`, 'giu');
   return (tree) => {
     visit(tree, 'text', (node, index, parent) => {
       if (index == null || !parent) return;
@@ -38,8 +39,10 @@ export const remarkColorizePov: Plugin<[ColorizePovCampsOptions], Root> = (optio
       let last = 0;
       let m: RegExpExecArray | null;
       while ((m = re.exec(value)) !== null) {
+        // A capital letter is required, for every topic: 'skeptic' in running text is the common noun, 'Skeptic' the camp.
+        if (m[0][0] === m[0][0].toLowerCase()) continue;
         if (m.index > last) parts.push({ type: 'text', value: value.slice(last, m.index) });
-        const prefix = byLabel.get(m[0].toLowerCase()) as string;
+        const prefix = byLabel.get(m[1].toLowerCase()) as string;
         parts.push({
           type: 'povName',
           data: { hName: 'span', hProperties: { className: 'pov-name', style: campNameStyle(prefix) } },
