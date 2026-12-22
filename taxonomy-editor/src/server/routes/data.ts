@@ -85,7 +85,8 @@ export function registerDataRoutes(r: Router, ctx: ServerCtx): void {
       process.env.AI_TRIAD_DATA_ROOT = path.resolve(newRoot);
       try { await ctx.topic.current(); } catch (readErr) { log.server.warn({ component: 'data-set-root', err: String(readErr) }, 'set-root: the default topic context could not be read for the new root; the root is not taken (t/2875)'); // t/2875 (PA t/2875#10): the default topic's context is read for the NEW root before this answers, so the layout slot never holds the old root's layout; a root whose manifest cannot be read is not taken
         if (previousRoot === undefined) delete process.env.AI_TRIAD_DATA_ROOT; else process.env.AI_TRIAD_DATA_ROOT = previousRoot;
-        throw readErr;
+        json(res, { success: false, message: 'The new root has no readable topic manifest; the data root was not changed' }, 400); // t/2875: a specific answer, not the resolver's generic 'not available'
+        return;
       }
       json(res, { success: true });
     } catch (err) {

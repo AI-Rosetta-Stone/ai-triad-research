@@ -144,12 +144,13 @@ describe('POST /api/data/set-root reads the default topic context for the new ro
     } finally { if (before === undefined) delete process.env.AI_TRIAD_DATA_ROOT; else process.env.AI_TRIAD_DATA_ROOT = before; }
   });
 
-  it('a new root whose context cannot be read is not taken: the previous root is restored and the answer is an error', async () => {
+  it('a new root whose context cannot be read is not taken: the previous root is restored and the answer is a specific 400', async () => {
     const before = process.env.AI_TRIAD_DATA_ROOT;
     const res = mockRes();
     try {
       await asAdmin(() => setRootHandler(['ai-policy'], async () => { throw new Error('manifest unreadable'); })({}, res, { newRoot: process.cwd() }));
-      expect(res.statusCode).toBe(500);
+      expect(res.statusCode).toBe(400);
+      expect(JSON.parse(res.body).message).toMatch(/no readable topic manifest/);
       expect(process.env.AI_TRIAD_DATA_ROOT).toBe(before);
     } finally { if (before === undefined) delete process.env.AI_TRIAD_DATA_ROOT; else process.env.AI_TRIAD_DATA_ROOT = before; }
   });

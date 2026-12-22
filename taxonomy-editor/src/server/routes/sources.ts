@@ -249,7 +249,7 @@ export function registerSourcesRoutes(r: Router, ctx: ServerCtx): void {
   // unreadable or path-shaped id is { available: false }, never an error: the panel shows a row without a card.
   get('/api/source-card/:docId', async (req, res) => {
     if (refuseAnonymousSourceOverLimit(req, res)) return;
-    const docId = await docIdForUrlId(param(req, 'docId', '/api/source-card/:docId')); // t/2840: a URL id is mapped to its document id first
+    const docId = await docIdForUrlId(param(req, 'docId', '/api/source-card/:docId'), true); // t/2840: a URL id is mapped to its document id first
     if (docId === null) { json(res, { available: false }); return; }
     try {
       const card = await fileIO.loadSourceCard(docId);
@@ -269,7 +269,7 @@ export function registerSourcesRoutes(r: Router, ctx: ServerCtx): void {
 
   get('/api/summaries/:docId', async (req, res) => {
     if (refuseAnonymousSourceOverLimit(req, res)) return; // t/2845 (Security p/93#674): loadSummary reads the sources repo through resolveDuplicateOf, same counter as the card
-    const docId = await docIdForUrlId(param(req, 'docId', '/api/summaries/:docId')); // t/2840
+    const docId = await docIdForUrlId(param(req, 'docId', '/api/summaries/:docId'), true); // t/2840
     if (docId === null) { error(res, 'Summary not found', 404); return; }
     try {
       const data = await fileIO.loadSummary(docId);
@@ -284,7 +284,7 @@ export function registerSourcesRoutes(r: Router, ctx: ServerCtx): void {
 
   get('/api/snapshots/:sourceId', async (req, res) => {
     if (refuseAnonymousSignInRequired(res)) return; // t/677: sign-in only (PI, t/574#13)
-    const sourceId = await docIdForUrlId(param(req, 'sourceId', '/api/snapshots/:sourceId')); // t/2840
+    const sourceId = await docIdForUrlId(param(req, 'sourceId', '/api/snapshots/:sourceId'), true); // t/2840
     if (sourceId === null) { error(res, 'Snapshot not found', 404); return; }
     try {
       const data = await fileIO.loadSnapshot(sourceId);

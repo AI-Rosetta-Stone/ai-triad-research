@@ -18,6 +18,7 @@ import type { Router } from '../httpKit.js';
 import type { ServerCtx } from './context.js';
 import { json, error, statusForError, codeForError } from '../httpKit.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
+import { log } from '../logger.js'; // t/2875: the legacy-name fallback is logged
 import { getTaxonomyDir, getBackend, readTaxonomyFile, readFileWithVersionOrFallback } from '../storage/fileIO.js';
 import { getDataRoot, getStateRoot } from '../config.js';
 import { defaultTopicLayout, policyActionsPath } from '../storage/defaultTopicLayout.js'; // t/2875 step 3
@@ -108,7 +109,10 @@ function recountErrorReply(err: unknown): { message: string; cause: unknown } {
 
 /** t/2875 step 3: the policy actions file the default topic's manifest names. A pack whose manifest names none gets the legacy name, which does not exist there, so the read answers 404 as for any absent file. */
 function policyRegistryPath(taxDir: string): string {
-  return policyActionsPath(defaultTopicLayout(), taxDir) ?? path.join(taxDir, 'policy_actions.json');
+  const named = policyActionsPath(defaultTopicLayout(), taxDir);
+  if (named !== undefined) return named;
+  log.api.warn({ component: 'policy-registry', reason: 'legacy_name_fallback' }, 'the default topic manifest names no policy actions file; reading the legacy name policy_actions.json (t/2875)'); // a fallback is logged (AGENTS.md)
+  return path.join(taxDir, 'policy_actions.json');
 }
 
 export function registerPolicyRegistryRoutes(router: Router, ctx: ServerCtx): void {
