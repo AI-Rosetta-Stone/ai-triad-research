@@ -6,7 +6,8 @@
 // top-of-page pointer row and the default-off switch (spec §3-§8, §12).
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within, renderHook, cleanup } from '@testing-library/react';
+import { screen, fireEvent, within, renderHook, cleanup } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import { SynthesisPanelView, type PanelFind } from './SynthesisPanel';
 import { expandAllSections } from './expandAllSections.test-util';
 import { SynthesisTop, useSynthesisTop, findSynthesisEntry, panelFindOffsets } from './SynthesisTop';
@@ -81,14 +82,14 @@ describe('SynthesisPanelView', () => {
   it('the strip legend colours each camp name and leaves the other outcomes plain (t/873)', () => {
     const { container } = mount();
     const items = [...container.querySelectorAll('.syn-legend-item')].map(li => ({
-      text: li.textContent, coloured: [...li.querySelectorAll('.pov-name')].map(s => `${s.textContent}|${s.className}`),
+      text: li.textContent, coloured: [...li.querySelectorAll('.pov-name')].map(s =>       `${s.textContent}|${s.className}|${(s as HTMLElement).style.getPropertyValue('--camp-name')}`),
     }));
-    const camp: Record<string, string> = { Accelerationist: 'pov-acc', Safetyist: 'pov-saf', Skeptic: 'pov-skp' };
+          const camp: Record<string, string> = { Accelerationist: 'acc', Safetyist: 'saf', Skeptic: 'skp' };
     const campItems = items.filter(i => Object.keys(camp).some(c => i.text!.startsWith(c)));
     expect(campItems.length).toBeGreaterThan(0);
     for (const i of campItems) {
       const name = Object.keys(camp).find(c => i.text!.startsWith(c))!;
-      expect(i.coloured).toEqual([`${name}|pov-name ${camp[name]}`]);
+      expect(i.coloured).toEqual([`${name}|pov-name|var(--color-${camp[name]})`]);
     }
     const others = items.filter(i => !campItems.includes(i));
     expect(others.map(i => i.text)).toContain('No verdict 1');

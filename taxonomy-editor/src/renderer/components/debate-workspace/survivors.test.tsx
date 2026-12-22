@@ -7,7 +7,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import { usePreferencesStore } from '../../store/preferencesStore';
 
 vi.mock('../../utils/lineageMatcher', () => ({ extractLineageNames: () => [] }));

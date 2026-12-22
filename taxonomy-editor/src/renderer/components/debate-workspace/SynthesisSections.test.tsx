@@ -7,7 +7,8 @@
 // bullet style with a trailing "details" disclosure for sub-points.
 
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import { ConcludingSections, splitByHeadings, extractCampChips } from './SynthesisSections';
 vi.mock('../../utils/scrollWithin', async (orig) => {
   const actual = await orig<typeof import('../../utils/scrollWithin')>();

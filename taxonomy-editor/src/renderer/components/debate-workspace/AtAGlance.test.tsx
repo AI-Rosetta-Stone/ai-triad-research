@@ -5,7 +5,8 @@
 // the decisive crux on a labelled line, one tally strip, and none of the old tiles, strip heading or settle footnote.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { screen, fireEvent, within } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import { SynthesisPanelView } from './SynthesisPanel';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 import { synthesisFindOffsets } from './synthesisFind';

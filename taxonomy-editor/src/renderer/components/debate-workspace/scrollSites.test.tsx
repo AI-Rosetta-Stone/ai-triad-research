@@ -4,7 +4,8 @@
 // t/1663 (Quality follow-up on #6397): the call sites that moved from element.scrollIntoView to scrollWithin, each driven through the REAL helper and a
 // real scroller (`.debate-scroll-content`) with stubbed geometry: the scroller scrolls to the target, and scrollIntoView is never called.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup, act } from '@testing-library/react';
+import { screen, fireEvent, cleanup, act } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import type { ReactNode } from 'react';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 import { SynthesisTop, type SynthesisTopData } from './SynthesisTop';

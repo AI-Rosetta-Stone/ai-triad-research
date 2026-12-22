@@ -5,7 +5,8 @@
 // empty, no tab bar, header, jump links or footer, and find reaching every section.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { screen, fireEvent, within } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import { SynthesisPanelView, type PanelFind } from './SynthesisPanel';
 import { expandAllSections } from './expandAllSections.test-util';
 import { buildSynthesisView } from '@lib/debate/synthesisView';

@@ -4,7 +4,8 @@
 // t/2595 (docs/ux/debate-report-calmer.md §4): the Report's sections as rows: defaults, toggling, Expand all, jumps and finds opening a section.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { screen, fireEvent, act } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import { SynthesisPanelView } from './SynthesisPanel';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 import { synthesisFindOffsets } from './synthesisFind';

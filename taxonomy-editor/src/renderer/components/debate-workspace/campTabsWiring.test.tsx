@@ -3,7 +3,8 @@
 
 // t/2642 (Quality on #7942): the two camp tab strips call useKeepTabInView with their own tab base id and the selected camp; removing either call site left every other test green.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { screen, fireEvent, waitFor } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import type { TranscriptEntry } from '@lib/debate/types';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 

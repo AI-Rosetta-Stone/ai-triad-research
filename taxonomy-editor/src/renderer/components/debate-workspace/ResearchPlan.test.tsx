@@ -4,7 +4,8 @@
 // t/2442 (Design t/2442#2): the `Research plan` button on an empirical crux: copy, copy and open Gemini or Claude, the visible notice, the failed-copy state.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 import { buildResearchBrief } from '@lib/debate/researchBrief';
 import type { SynthesisCrux } from '@lib/debate/types/synthesis';

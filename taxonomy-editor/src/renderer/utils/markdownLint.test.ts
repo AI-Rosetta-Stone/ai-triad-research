@@ -14,7 +14,9 @@ import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import remarkGfm from 'remark-gfm';
-import { DEBATE_REMARK_PLUGINS } from '../components/debate-workspace/debateRemark';
+import { renderHook } from '@testing-library/react';
+import { useDebateBaseRemarkPlugins } from '../components/debate-workspace/debateRemark';
+import { topicWrapper } from '../topic/testing';
 
 function findTsxFiles(dir: string): string[] {
   const results: string[] = [];
@@ -43,7 +45,7 @@ describe('Markdown rendering guard', () => {
 
       // Check that remarkGfm is imported
       // The shared debate pipeline (debate-workspace/debateRemark.ts) includes remarkGfm; the test below pins that.
-      const usesSharedPipeline = content.includes('useDebateRemarkPlugins(') || content.includes('DEBATE_REMARK_PLUGINS');
+      const usesSharedPipeline = content.includes('useDebateRemarkPlugins(') || content.includes('useDebateBaseRemarkPlugins(');
       if (!content.includes('remarkGfm') && !usesSharedPipeline) {
         violations.push(`${path.relative(srcDir, file)}: imports Markdown but not remarkGfm`);
         continue;
@@ -63,6 +65,7 @@ describe('Markdown rendering guard', () => {
   });
 
   it('the shared debate remark pipeline includes remarkGfm', () => {
-    expect(DEBATE_REMARK_PLUGINS).toContain(remarkGfm);
+    const { result } = renderHook(() => useDebateBaseRemarkPlugins(), { wrapper: topicWrapper() });
+    expect(result.current).toContain(remarkGfm);
   });
 });

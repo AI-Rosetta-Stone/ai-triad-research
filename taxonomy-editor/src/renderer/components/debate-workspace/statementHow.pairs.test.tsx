@@ -2,7 +2,8 @@
 // only from attack edges, and the label and note wording as literal text (not the exported constants).
 
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 
 vi.mock('../../utils/lineageMatcher', () => ({ extractLineageNames: () => [] }));
 vi.mock('./VocabularyPanel', () => ({ LineageTermsView: () => null, VocabTermsView: () => null }));

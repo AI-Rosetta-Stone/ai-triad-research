@@ -3,7 +3,8 @@
 
 // t/1697 (docs/ux/debate-inline-entity-mark.md): registry entities named in running text are marked like glossary terms.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
+import { renderWithTopic as render } from '../../../topic/testing';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { EntityRegistryRow } from '@lib/debate/entityMentions';

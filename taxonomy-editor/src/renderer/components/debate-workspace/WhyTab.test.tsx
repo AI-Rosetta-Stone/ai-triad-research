@@ -4,7 +4,8 @@
 // t/1683 (docs/ux/debate-why-tab.md): the synthesis Why tab, BDI grounding by camp.
 import { expandAllSections } from './expandAllSections.test-util';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within, waitFor, cleanup } from '@testing-library/react';
+import { screen, fireEvent, within, waitFor, cleanup } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import type { TranscriptEntry } from '@lib/debate/types';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 

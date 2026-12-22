@@ -4,7 +4,8 @@
 // t/1893: an opened dispute row with no positions still shows the reason, rationale, what would change it and resolvability; a row with nothing to show has no caret.
 
 import { describe, it, expect } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import { DisputeExtras, MAP_DERIVED_NOTE } from './DisputeExtras';
 import { SynthesisPanelView } from './SynthesisPanel';
 import { expandAllSections } from './expandAllSections.test-util';

@@ -5,7 +5,8 @@
 // the copy flow, Esc close with focus return, and rows that stay independent.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 import { buildOpenQuestionPlan, buildNextMovePlan } from '@lib/debate/researchPlans';
 

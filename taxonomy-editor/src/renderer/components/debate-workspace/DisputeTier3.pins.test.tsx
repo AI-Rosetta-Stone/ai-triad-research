@@ -4,7 +4,8 @@
 // t/2597, t/2596 (Quality on #7921): one assertion per behaviour that could be removed with every other test green. Tier 3 of a dispute card keeps its disclosure button for each of its
 // four sources alone and has none without any; a clamped text that was expanded keeps its Show less; a pending strip renders no tally.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { screen, fireEvent, within } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import { SynthesisPanelView } from './SynthesisPanel';
 import { expandAllSections } from './expandAllSections.test-util';
 import { buildSynthesisView } from '@lib/debate/synthesisView';

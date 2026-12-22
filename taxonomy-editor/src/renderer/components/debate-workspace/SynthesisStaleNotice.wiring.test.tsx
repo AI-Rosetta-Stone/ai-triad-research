@@ -4,7 +4,8 @@
 // t/1635 (Quality survivors on #6372): the notice is wired into the synthesis panel (SynthesisTop -> SynthesisPanelView -> PanelHeader), sits
 // between the heading and the section links, and its Go to fact checks, busy and focus behaviour.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 import { SynthesisPanelView } from './SynthesisPanel';
 import { SynthesisTop, type SynthesisTopData } from './SynthesisTop';

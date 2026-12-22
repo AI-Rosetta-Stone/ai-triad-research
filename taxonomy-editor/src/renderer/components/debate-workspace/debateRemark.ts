@@ -7,22 +7,26 @@
 import { useMemo } from 'react';
 import type { Pluggable } from 'unified';
 import remarkGfm from 'remark-gfm';
-import { remarkColorizePov } from '../../utils/colorizePovPlugin';
+import { useColorizePovPlugin } from '../../utils/colorizePovPlugin';
 import { remarkLinkifyRefs } from '../shared/refLinkifyPlugin';
 import { useGlossary } from './glossary/GlossaryContext';
 import { remarkGlossary } from './glossary/remarkGlossary';
 
-/** GFM + POV colorization + ID-token ref links (t/1776). */
-export const DEBATE_REMARK_PLUGINS: Pluggable[] = [remarkGfm, remarkColorizePov, remarkLinkifyRefs];
+/** GFM + the topic's camp colouring + ID-token ref links (t/1776, t/2838). */
+export function useDebateBaseRemarkPlugins(): Pluggable[] {
+  const colorize = useColorizePovPlugin();
+  return useMemo(() => [remarkGfm, colorize, remarkLinkifyRefs], [colorize]);
+}
 
 /** The debate pipeline plus the glossary marks when the debate has terms. Pair it with a `span` component that turns a glossary match
  *  into the term mark (StatementCard's RefLinkSpan). */
 export function useDebateRemarkPlugins(): Pluggable[] {
+  const base = useDebateBaseRemarkPlugins();
   const glossary = useGlossary();
   return useMemo(
     () => (glossary && (glossary.entries.length || glossary.entityRows.size || glossary.orgRows?.size)
-      ? [...DEBATE_REMARK_PLUGINS, [remarkGlossary, { entries: glossary.entries, markMatches: glossary.markMatches }]] as Pluggable[]
-      : DEBATE_REMARK_PLUGINS),
-    [glossary],
+      ? [...base, [remarkGlossary, { entries: glossary.entries, markMatches: glossary.markMatches }]] as Pluggable[]
+      : base),
+    [base, glossary],
   );
 }

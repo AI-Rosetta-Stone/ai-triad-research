@@ -4,7 +4,8 @@
 // t/1679, amended by t/1806 (docs/ux/debate-dispute-card-round2.md): the D line is a sentence in BDI terms with the question below; in an open row the verdict is on the winning
 // camp's plain badge with its reason line under it, always visible; a collapsed, Unresolved or No-verdict row keeps the header chip.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { screen, fireEvent, within } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import { SynthesisPanelView, type PanelFind } from './SynthesisPanel';
 import { expandAllSections } from './expandAllSections.test-util';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
