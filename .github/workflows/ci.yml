@@ -2367,6 +2367,13 @@ jobs:
             fi
           done
 
+      # t/2780 (rides t/2689): the scripts/ci vitest-style regression suites (the stray-file-guard
+      # guard itself and its run-stray-file-guard.sh wrapper) had no CI execution at all - neither
+      # file is referenced by any workflow. Run them through the taxonomy-editor vitest install above
+      # (no new dependency). NOT a required status; a failure fails this job, never skips silently.
+      - name: scripts/ci stray-file-guard regression suites (t/2780)
+        run: taxonomy-editor/node_modules/.bin/vitest run --root . scripts/ci/__tests__/
+
       # t/315: Dependabot docker auto-merge arms only on digest-only diffs (Docker's predicate +
       # the fail-closed gate around it + dependabot-auto-merge.yml's wiring).
       - name: Dependabot docker digest-only gate suites
