@@ -4,7 +4,7 @@
 import type { DebateConfig, DebateProgress } from './debateEngine.js';
 import { DebateEngine } from './debateEngine.js';
 import type { AIAdapter, ExtendedAIAdapter } from './aiAdapter.js';
-import type { LoadedTaxonomy } from './taxonomyLoader.js';
+import type { DebateTaxonomy } from './taxonomyLoader.js';
 import type { DebateSession } from './types.js';
 import { extractExplorationSummary } from './explorationSummary.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
@@ -17,7 +17,7 @@ export type { ExploreFirstResult } from './explorationPresetConfig.js';
 export async function runExploreFirstPipeline(
   baseConfig: DebateConfig,
   adapter: AIAdapter | ExtendedAIAdapter,
-  taxonomy: LoadedTaxonomy,
+  taxonomy: DebateTaxonomy,
   exploreModel: string,
   log: (msg: string) => void,
   onProgress?: (p: DebateProgress) => void,

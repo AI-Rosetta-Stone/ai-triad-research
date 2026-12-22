@@ -107,6 +107,12 @@ export type TopicTaxonomy = Omit<LoadedTaxonomy, LegacyCampKey> & {
   camps: Record<string, { nodes: PovNode[] }>;
 };
 
+/**
+ * The taxonomy a debate reads (t/2764): a topic's, or the legacy three-field shape until 3 B removes it (tests and the deprecated loaders still make it). The engine
+ * and its pipelines read the camps only through campAccessors, and every other field the two shapes share, so either arm gives the same debate for the AI topic.
+ */
+export type DebateTaxonomy = TopicTaxonomy | LoadedTaxonomy;
+
 export interface ConflictFile {
   claim_id: string;
   claim_label: string;

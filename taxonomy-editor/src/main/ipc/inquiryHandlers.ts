@@ -36,7 +36,8 @@ import type { GroundingTaxonomy } from '../../../../lib/debate/inquiryGrounding.
 import { runInquiryPipeline, type InquiryPipelineDeps, type InquiryStage } from '../../../../lib/debate/inquiryPipeline.js';
 import { runHeadlessDebate } from '../../../../lib/debate/headlessRunner.js';
 import { resolvePoverInfo } from '../../../../lib/debate/soulDocLoader.js';
-import { loadTaxonomy, type LoadedTaxonomy } from '../../../../lib/debate/taxonomyLoader.js';
+import { loadTaxonomyIn, type TopicTaxonomy } from '../../../../lib/debate/taxonomyLoader.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/browser.js';   // t/2764: the AI topic's taxonomy in the topic shape (no legacy converter)
 import type { DebateSession } from '../../../../lib/debate/types/session.js';
 import { stageProgress, type DebateProgressUpdate } from '../../../../lib/debate/debateProgressMapping.js';
 import { loadModelRegistry } from '../../../../lib/ai-client/registry.js';
@@ -375,9 +376,9 @@ async function buildGroundingTaxonomy(ctx: TopicContext): Promise<GroundingTaxon
 
 // Main-branch taxonomy is immutable at runtime within a single desktop session — memoize
 // rather than re-reading per inquiry (mirrors server's getLoadedTaxonomy, t/3581).
-let _loadedTaxonomy: LoadedTaxonomy | null = null;
-function getLoadedTaxonomy(): LoadedTaxonomy {
-  if (_loadedTaxonomy === null) _loadedTaxonomy = loadTaxonomy(PROJECT_ROOT);
+let _loadedTaxonomy: TopicTaxonomy | null = null;
+function getLoadedTaxonomy(): TopicTaxonomy {
+  if (_loadedTaxonomy === null) _loadedTaxonomy = loadTaxonomyIn(BUILTIN_AI_CONTEXT, PROJECT_ROOT);
   return _loadedTaxonomy;
 }
 

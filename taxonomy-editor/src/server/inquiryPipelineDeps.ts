@@ -29,7 +29,8 @@ import { runHeadlessDebate } from '../../../lib/debate/headlessRunner.js';
 import { docMetaMapFromSourcesIndex } from '../../../lib/debate/docTitlesFromSourcesIndex.js';
 import { loadSourcesIndex } from './storage/sourcesIndexReader.js';
 import { resolvePoverInfo } from '../../../lib/debate/soulDocLoader.js';
-import { loadTaxonomy, type LoadedTaxonomy } from '../../../lib/debate/taxonomyLoader.js';
+import { loadTaxonomyIn, type TopicTaxonomy } from '../../../lib/debate/taxonomyLoader.js';
+import { BUILTIN_AI_CONTEXT } from '../../../lib/topic/browser.js';   // t/2764: the AI topic's taxonomy in the topic shape (no legacy converter)
 import { getProjectRoot } from './config.js';
 import type { AIAdapter, GenerateOptions } from '../../../lib/debate/aiAdapter.js';
 import type { InquiryPipelineRunner, InquiryPipelineContext } from './inquiryJobs.js';
@@ -92,10 +93,10 @@ async function buildGroundingTaxonomy(topic: TopicContext): Promise<GroundingTax
 // LoadedTaxonomy (the DEBATE ENGINE's taxonomy shape — distinct from GroundingTaxonomy) is a
 // synchronous full-taxonomy filesystem read. Main-branch taxonomy is immutable at runtime (same
 // rationale as corpusAssemblyCache), so memoize it process-wide rather than re-reading per inquiry.
-let _loadedTaxonomy: LoadedTaxonomy | null = null;
-function getLoadedTaxonomy(): LoadedTaxonomy {
+let _loadedTaxonomy: TopicTaxonomy | null = null;
+function getLoadedTaxonomy(): TopicTaxonomy {
   if (_loadedTaxonomy === null) {
-    _loadedTaxonomy = loadTaxonomy(getProjectRoot());
+    _loadedTaxonomy = loadTaxonomyIn(BUILTIN_AI_CONTEXT, getProjectRoot());
     // t/4289/t/4290 AC3: embeddings.json is a precomputed deploy asset (corpusAssemblyCache.ts) —
     // whether it actually shipped non-empty in a given container image is an infra fact, not
     // something this process can assert, only report. hasEmbeddings also gates relevance scoring

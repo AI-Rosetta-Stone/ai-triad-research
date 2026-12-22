@@ -15,7 +15,7 @@
 import { DebateEngine } from './debateEngine.js';
 import type { DebateConfig, DebateProgress } from './debateEngine.js';
 import type { AIAdapter, ExtendedAIAdapter } from './aiAdapter.js';
-import type { LoadedTaxonomy } from './taxonomyLoader.js';
+import type { DebateTaxonomy } from './taxonomyLoader.js';
 import type { DebateSession } from './types/session.js';
 import { deriveTerminationReason } from './calibrationLogger/extract.js';
 import type { TerminationReason } from './calibrationLogger/extract.js';
@@ -38,7 +38,7 @@ export interface HeadlessDebateResult {
 export async function runHeadlessDebate(
   config: DebateConfig,
   adapter: AIAdapter | ExtendedAIAdapter,
-  taxonomy: LoadedTaxonomy,
+  taxonomy: DebateTaxonomy,
   onProgress?: (p: DebateProgress) => void,
 ): Promise<HeadlessDebateResult> {
   const engine = new DebateEngine(config, adapter, taxonomy);

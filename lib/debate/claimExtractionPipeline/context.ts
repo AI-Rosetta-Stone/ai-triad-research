@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import type { ExtendedAIAdapter } from '../aiAdapter.js';
-import type { LoadedTaxonomy } from '../taxonomyLoader.js';
+import type { DebateTaxonomy } from '../taxonomyLoader.js';
 import type {
   DebateSession,
   TranscriptEntry,
@@ -19,7 +19,7 @@ export interface ClaimExtractionContext {
   session: DebateSession;
   config: DebateConfig;
   adapter: ExtendedAIAdapter;
-  taxonomy: LoadedTaxonomy;
+  taxonomy: DebateTaxonomy;
   contextManifests: ContextManifestEntry[];
 
   generate: (prompt: string, label: string) => Promise<string>;
