@@ -27,7 +27,8 @@ import { fileURLToPath } from 'url';
 import type { Router } from '../httpKit.js';
 import type { ServerCtx } from './context.js';
 import { json, error, param, statusForError, codeForError, requireBaseVersion, limiterKeyIp } from '../httpKit.js';
-import { checkAnonSourceRead, warnAnonSourceLimited } from './anonSourceLimits.js';
+import { checkAnonSourceRead, warnAnonSourceLimited, SIGNED_IN_SOURCE_PER_USER_PER_MINUTE } from './anonSourceLimits.js';
+import { sourceDocumentFilePath } from '../storage/topicClientPath.js'; // t/2899
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { DEFAULT_MODEL, withTimeout } from '../../../../lib/ai-client/index.js';
 import { log } from '../logger.js';
@@ -48,7 +49,7 @@ import { requireAdminOrOperator } from './adminGate.js';
 import { validateProposalFile } from './proposalSchema.js';
 import { assertProposalFilename } from './proposalFilename.js';
 import { refuseAnonymousSignInRequired, anonSourceDocumentView } from './signInRequired.js';
-import { isHostedAnonymousRequest } from '../security/userContext.js';
+import { isHostedAnonymousRequest, getCurrentUser } from '../security/userContext.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -219,10 +220,12 @@ function refuseTransientSourceRead(res: Parameters<typeof error>[0], err: unknow
   return true;
 }
 
-/** t/2845 (Security): an ANONYMOUS read of the card or the resolution costs sources-repo reads, so it is limited per client address; a signed-in caller never is. True when it answered 429. */
+/** t/2845 (Security) and t/2858: a read of the card, the resolution, the summary or the file costs sources-repo reads, so an ANONYMOUS caller is limited per client address and a SIGNED-IN caller per user; a local operator with no user is never limited. True when it answered 429. */
 function refuseAnonymousSourceOverLimit(req: Parameters<typeof limiterKeyIp>[0], res: Parameters<typeof error>[0]): boolean {
-  if (!isHostedAnonymousRequest()) return false;
-  const verdict = checkAnonSourceRead(limiterKeyIp(req));
+  const user = getCurrentUser();
+  const signedIn = !isHostedAnonymousRequest() && user !== null && user.isAnonymous !== true;
+  if (!isHostedAnonymousRequest() && !signedIn) return false;
+  const verdict = signedIn ? checkAnonSourceRead(`user:${user.storageUserId}`, Date.now(), SIGNED_IN_SOURCE_PER_USER_PER_MINUTE) : checkAnonSourceRead(limiterKeyIp(req));
   if (verdict.ok) return false;
   warnAnonSourceLimited();
   res.setHeader('Retry-After', String(verdict.retryAfterSec));
@@ -307,7 +310,7 @@ export function registerSourcesRoutes(r: Router, ctx: ServerCtx): void {
       // t/2840 (Security p/93#704): a URL id is mapped through the DEFAULT topic's source index, so only the default topic maps it; another topic answers not-available (never a lookup in its store with the default's id)
       docId = await docIdForUrlId(rawId, isDefault(topic));
       if (docId === null) { const gone = { available: false, type: null }; json(res, isHostedAnonymousRequest() ? anonSourceDocumentView(gone) : gone); return; }
-      const doc = isDefault(topic) ? await fileIO.resolveSourceDocument(docId) : await resolveSourceDocumentFor(await scopeOf(topic), docId, { fileUrl: (id) => `/t/${topic.id}/api/source-documents/${encodeURIComponent(id)}/file` }); // the PDF path carries the topic prefix, so the client's iframe loads THIS topic's file (Quality p/17#459)
+      const doc = isDefault(topic) ? await fileIO.resolveSourceDocument(docId) : await resolveSourceDocumentFor(await scopeOf(topic), docId, { fileUrl: (id) => sourceDocumentFilePath(ctx.topic.registry, topic.id, id) }); // the PDF path carries the topic prefix, so the client's iframe loads THIS topic's file (Quality p/17#459)
       // t/677 (Rosetta Stone p/74#30): anonymous callers learn only that it exists and its type, never its text or path.
       json(res, isHostedAnonymousRequest() ? anonSourceDocumentView(doc as { available?: unknown; type?: unknown }) : doc);
     } catch (err) {
@@ -328,6 +331,7 @@ export function registerSourcesRoutes(r: Router, ctx: ServerCtx): void {
 
   get('/api/source-documents/:docId/file', async (req, res) => {
     if (refuseAnonymousSignInRequired(res)) return; // t/677: sign-in only (PI, t/574#13)
+    if (refuseAnonymousSourceOverLimit(req, res)) return; // t/2858: the signed-in per-user ceiling
     const rawId = param(req, 'docId', '/api/source-documents/:docId/file');
     let docId: string | null = rawId;
     try {

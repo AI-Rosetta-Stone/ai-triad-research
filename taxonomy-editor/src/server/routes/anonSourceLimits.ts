@@ -9,6 +9,8 @@
 import { log } from '../logger.js';
 
 export const ANON_SOURCE_PER_ADDRESS_PER_MINUTE = 12;
+/** t/2858 item 1 (Server Storage's recommendation, decided on t/2858#3): a SIGNED-IN caller's own ceiling on source reads (card, resolution, summary and file together), so one user cannot spend the reader's whole viewer bucket (30 a minute, process-wide). One document view is about 3 calls, so 30 is about 10 documents a minute. Keyed by the storage user id, in the same table under a `user:` prefix. */
+export const SIGNED_IN_SOURCE_PER_USER_PER_MINUTE = 30;
 const WINDOW_MS = 60_000;
 /** Distinct addresses tracked at once; the oldest goes first, so a flood of addresses cannot grow the table without bound. */
 const MAX_ADDRESSES = 5000;
