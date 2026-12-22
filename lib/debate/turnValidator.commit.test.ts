@@ -32,3 +32,25 @@ describe('checkDirectiveContentCompliance: COMMIT branch (t/2849)', () => {
     expect(r.compliant).toBe(true);
   });
 });
+
+describe('COMMIT branch and isTargeted (t/2849, Quality on #8300)', () => {
+  const base = { move: 'COMMIT', text: 'Your first paragraph MUST state three things.' };
+  const onlyHold = 'I still hold that licensing entrenches incumbents.\n\nElaboration.';
+
+  it('a targeted COMMIT needs all three parts', () => {
+    expect(checkDirectiveContentCompliance(onlyHold, { ...base, isTargeted: true }).compliant).toBe(false);
+  });
+  it('an unspecified isTargeted counts as targeted, as the generic path does', () => {
+    expect(checkDirectiveContentCompliance(onlyHold, base).compliant).toBe(false);
+  });
+  it('a COMMIT aimed at another seat passes with one of the three parts', () => {
+    const r = checkDirectiveContentCompliance(onlyHold, { ...base, isTargeted: false });
+    expect(r.compliant).toBe(true);
+    expect(r.matched_terms).toBe(1);
+  });
+  it('a COMMIT aimed at another seat still fails when none of the three parts is there', () => {
+    const r = checkDirectiveContentCompliance('This paragraph states some things I want the reader to see.\n\nElaboration.', { ...base, isTargeted: false });
+    expect(r.compliant).toBe(false);
+    expect(r.matched_terms).toBe(0);
+  });
+});
