@@ -14,6 +14,7 @@
  * What it never includes: ids, model names, diagnostics, the source document, taxonomy text, fact-check entries (a fact check is keyed to a statement, not a crux).
  */
 
+import { PRODUCT_NAME } from '../electron-shared/productName.js';
 import type { SynthesisCrux } from './types/synthesis.js';
 
 export type ResearchBriefResult = { kind: 'brief'; text: string; words: number } | { kind: 'note'; text: string };
@@ -36,7 +37,8 @@ const MEASURABLE_TESTS = 'These describe which position gains or loses, not what
 export const HOW_TO_SEARCH = 'Prefer primary sources: original studies, datasets, official statistics, court filings, the text of the law. For claims about AI systems, model cards, technical reports with reproducible evaluations, dated leaderboard snapshots (give the date) and official regulatory or legislative texts also count as primary. For each source give author or body, year, what it measured, a link, and whether it is direct, analogous or theoretical evidence for the question as you framed it. Search for evidence on BOTH sides. Say when a source is a press release, a company announcement, a blog or an advocacy paper.';
 export const PITFALLS = 'Watch for: a different definition of the key terms than the one in the question; a result from a different population, country or time; correlation presented as cause; one study doing the work of many; numbers quoted without their denominator.';
 const OUTPUT_FORMAT = 'Reply with: (1) your restatement of the question; (1b) the scope, definitions and time framing you used, in 2 to 4 sentences; (2) findings, one block per source; (3) the strongest case for yes and the strongest case for no, each in at most 3 sentences; (4) your verdict: yes, no, or cannot tell, with a confidence of high, medium or low (use \'cannot tell: not yet empirically tractable\' only when the question is purely about the future, no relevant analogy exists, and no type of source (a study, dataset, pilot, working prototype or legal text) could settle it; then say which analogies and source types you searched for and why none applies); (5) what is still unknown and what would change your verdict. If you cannot find evidence, say so. Do not guess, and do not invent sources.';
-export const PROVENANCE = 'This brief was generated from a debate on the AI Triad Research platform. The quoted statements come from that debate; they are not verified facts.';
+// D-232 (t/2831): the line names the product. It is text for a person to copy out, not a model's input inside the product, so it follows PRODUCT_NAME.
+export const PROVENANCE = `This brief was generated from a debate on ${PRODUCT_NAME}. The quoted statements come from that debate; they are not verified facts.`;
 
 export const normalise = (s: string): string => s.replace(/\s+/g, ' ').trim();
 export const countWords = (s: string): number => (normalise(s) === '' ? 0 : normalise(s).split(' ').length);

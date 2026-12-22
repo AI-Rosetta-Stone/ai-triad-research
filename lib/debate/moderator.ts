@@ -16,6 +16,7 @@ import type {
   InterventionResponseFields,
 } from './types.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
+import { BUILTIN_AI_MANIFEST } from '../topic/builtinAi.js';
 import {
   MOVE_TO_FAMILY,
   MOVE_TO_FORCE,
@@ -274,8 +275,12 @@ export function adaptiveModifier(prior: number, observedTriggerCount: number): n
   return prior * decay + 1.0 * (1 - decay);
 }
 
-export function getPersonaModifier(debater: SpeakerId, move: InterventionMove, triggerCounts: Record<string, Partial<Record<InterventionMove, number>>>): number {
-  const priors = PERSONA_PRIOR_MODIFIERS[debater];
+/**
+ * The persona prior of a debater for a move, softened by the trigger counts seen so far. The prior table holds stipulated values for the built-in AI topic's three camps
+ * (t/2754#5, Comp-Linguist t/2754#7): it applies only when `topicId` is the built-in topic's id, never because a camp key happens to match. Every other topic's camps are neutral (1.0).
+ */
+export function getPersonaModifier(debater: SpeakerId, move: InterventionMove, triggerCounts: Record<string, Partial<Record<InterventionMove, number>>>, topicId: string): number {
+  const priors = topicId === BUILTIN_AI_MANIFEST.topic.id ? PERSONA_PRIOR_MODIFIERS[debater] : undefined;
   if (!priors) return 1.0;
   const prior = priors[move] ?? 1.0;
   if (prior === 1.0) return 1.0;
@@ -326,8 +331,9 @@ export function computeEffectiveThreshold(
   debater: SpeakerId,
   move: InterventionMove,
   state: ModeratorState,
+  topicId: string,
 ): number {
-  const personaMod = getPersonaModifier(debater, move, state.persona_trigger_counts);
+  const personaMod = getPersonaModifier(debater, move, state.persona_trigger_counts, topicId);
   const trajectoryMod = getTrajectoryModifier(state);
   const family = MOVE_TO_FAMILY[move];
   const sliMod = getSliModifier(family, state);

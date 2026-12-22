@@ -177,3 +177,12 @@ describe('lowerFirst (so a field reads on after "if yes,")', () => {
     expect(lowerFirst('')).toBe('');
   });
 });
+
+describe('PROVENANCE names the product (D-232, t/2831)', () => {
+  it('reads PRODUCT_NAME and keeps the rest of the sentence', async () => {
+    const { PROVENANCE } = await import('./researchBrief.js');
+    const { PRODUCT_NAME } = await import('../electron-shared/productName.js');
+    expect(PROVENANCE).toBe(`This brief was generated from a debate on ${PRODUCT_NAME}. The quoted statements come from that debate; they are not verified facts.`);
+    expect(PROVENANCE).not.toContain('AI Triad');
+  });
+});

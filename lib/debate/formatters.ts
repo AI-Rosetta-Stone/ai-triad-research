@@ -11,6 +11,7 @@ import { debateRoleLabel } from './debateRoleLabel.js';
 import { POVER_INFO, normalizeVerdict } from './types.js';
 import { orderSynthesisLists } from './synthesisOrder.js';
 import { stripRestorePoint } from './restorePoint.js';
+import { assertExportTopic } from './sessionTopic.js';
 import { synthesisBrief, hasStructuredSynthesis } from './synthesisBrief.js';
 import { factCheckExportView, factCheckSummaryText } from './factCheckExport.js';
 import type { CampSlice } from './campSlice.js';
@@ -70,6 +71,7 @@ function entryHeadingLabel(entry: { speaker: string; type: string }): string {
 
 /** @param camps The debate topic's camps (t/2778, PA t/2778#33): the command line passes the topic it gave the engine. */
 export function formatDebateMarkdown(input: DebateSession, camps?: CampSlice): string {
+  assertExportTopic(input, camps?.id, 'formatDebateMarkdown');   // t/2855: before anything is built; the reader's topic is the camps' topic
   const session = stripRestorePoint(input); // t/2471: a restore point carries deleted text and is never exported
   const lines: string[] = [];
   pushHeaderBlock(lines, session);
