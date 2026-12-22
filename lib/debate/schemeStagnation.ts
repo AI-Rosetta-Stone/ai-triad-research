@@ -11,7 +11,9 @@
  * Pure computation — depends only on nodeIdUtils for POV prefix resolution.
  */
 
-import { nodePovFromId } from './nodeIdUtils.js';
+import { nodePovFromIdIn } from './nodeIdUtils.js';
+import type { CampSlice } from './campSlice.js';
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // only for the deprecated computeCampInsularityRate wrapper
 
 /**
  * Compute scheme stagnation: how much the recent argumentation schemes
@@ -137,7 +139,8 @@ export const MIN_CITATIONS_FOR_INSULARITY = 4;
  * Cross-cutting nodes (cc-*, sit-*, pol-*) are excluded from the ratio — only
  * POV-attributed nodes (acc-*, saf-*, skp-*) count.
  */
-export function computeCampInsularityRate(
+export function computeCampInsularityRateIn(
+  camps: CampSlice,
   nodeIds: string[],
   speakerPov: string,
 ): number | null {
@@ -145,7 +148,7 @@ export function computeCampInsularityRate(
   let totalCampSpecific = 0;
 
   for (const id of nodeIds) {
-    const pov = nodePovFromId(id);
+    const pov = nodePovFromIdIn(camps, id);
     if (!pov || pov === 'situations' || pov === 'conflicts') continue;
     totalCampSpecific++;
     if (pov === speakerPov) sameCamp++;
@@ -153,6 +156,11 @@ export function computeCampInsularityRate(
 
   if (totalCampSpecific === 0) return null;
   return sameCamp / totalCampSpecific;
+}
+
+/** @deprecated [topic-wrapper] Reads the built-in AI context; use computeCampInsularityRateIn(camps, nodeIds, speakerPov). Its one caller is the calibration log (no topic in reach). */
+export function computeCampInsularityRate(nodeIds: string[], speakerPov: string): number | null {
+  return computeCampInsularityRateIn(BUILTIN_AI_CONTEXT, nodeIds, speakerPov);
 }
 
 /**
@@ -168,8 +176,6 @@ export function isInsularityCritical(
 }
 
 // ── Cross-Camp Insularity Intervention ────────────────
-
-const ALL_CAMPS = ['accelerationist', 'safetyist', 'skeptic'] as const;
 
 export interface InsularityInjection {
   node_id: string;
@@ -189,23 +195,27 @@ export interface InsularityInjection {
  * 4. Rank by nodeScores (hybrid AN+topic relevance) if available; else alphabetical by ID
  *
  * @returns InsularityInjection metadata, or null if no eligible candidates
+ *
+ * t/2778: the camps and the id-to-camp lookup come from the topic (`camps`, the engine's slice), never the three AI names.
  */
 export function selectCrossCampNode(
+  camps: CampSlice,
   speakerPov: string,
   citedNodeIds: string[],
   candidateNodes: ReadonlyArray<{ id: string; label: string; description?: string }>,
   nodeScores?: Map<string, number>,
 ): InsularityInjection | null {
+  const allCamps = camps.campKeys;
   const campCounts: Record<string, number> = {};
   let totalCampSpecific = 0;
   let sameCamp = 0;
 
-  for (const camp of ALL_CAMPS) {
+  for (const camp of allCamps) {
     campCounts[camp] = 0;
   }
 
   for (const id of citedNodeIds) {
-    const pov = nodePovFromId(id);
+    const pov = nodePovFromIdIn(camps, id);
     if (!pov || pov === 'situations' || pov === 'conflicts') continue;
     totalCampSpecific++;
     if (pov === speakerPov) sameCamp++;
@@ -216,7 +226,7 @@ export function selectCrossCampNode(
 
   if (totalCampSpecific === 0) return null;
 
-  const otherCamps = ALL_CAMPS.filter(c => c !== speakerPov);
+  const otherCamps = allCamps.filter(c => c !== speakerPov);
   if (otherCamps.length === 0) return null;
 
   otherCamps.sort((a, b) => {
@@ -228,7 +238,7 @@ export function selectCrossCampNode(
 
   const citedSet = new Set(citedNodeIds);
   const eligible = candidateNodes.filter(n => {
-    const pov = nodePovFromId(n.id);
+    const pov = nodePovFromIdIn(camps, n.id);
     return pov === targetCamp && !citedSet.has(n.id);
   });
 

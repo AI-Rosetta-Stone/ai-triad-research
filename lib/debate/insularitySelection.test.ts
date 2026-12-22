@@ -5,10 +5,13 @@
 // the engine's own call shape (otherCampNodes over the real legacy shape feeding selectCrossCampNode), before the camps come from the topic.
 
 import { describe, it, expect } from 'vitest';
-import { selectCrossCampNode, computeCampInsularityRate } from './schemeStagnation.js';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { selectCrossCampNode, computeCampInsularityRate, computeCampInsularityRateIn } from './schemeStagnation.js';
 import { otherCampNodes } from './debateEngine/phases/crossRespond.js';
 import { legacyTaxonomy, type TopicTaxonomy } from './taxonomyLoader.js';
-import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
+import { BUILTIN_AI_CONTEXT, createTopicContext, parseTopicManifest } from '../topic/browser.js';
 
 const n = (id: string) => ({ id, label: `L ${id}`, description: `D ${id}`, category: 'Beliefs' }) as never;
 
@@ -30,7 +33,7 @@ function aiLegacy() {
 describe('the insularity intervention picks an exact node, AI topic (t/2778)', () => {
   const legacy = aiLegacy();
   const pick = (pov: string, cited: string[], scores?: Map<string, number>) =>
-    selectCrossCampNode(pov, cited, otherCampNodes(legacy, pov), scores);
+    selectCrossCampNode(BUILTIN_AI_CONTEXT, pov, cited, otherCampNodes(legacy, pov), scores);
 
   it('an insular accelerationist: the least-engaged camp (tie broken alphabetically), its first node by id', () => {
     const r = pick('accelerationist', ['acc-beliefs-001', 'acc-beliefs-002', 'acc-desires-003', 'acc-beliefs-001']);
@@ -63,5 +66,46 @@ describe('the insularity intervention picks an exact node, AI topic (t/2778)', (
 
   it('the insularity rate counts only camp-specific refs', () => {
     expect(computeCampInsularityRate(['acc-beliefs-001', 'sit-001', 'saf-beliefs-001', 'cc-0042', 'acc-desires-003'], 'accelerationist')).toBeCloseTo(2 / 3, 10);
+  });
+});
+
+// t/2778 (TL t/2778#2, #4): the same intervention on another topic, the orchard-trade fixture pack (grower/grw, broker/brk, critic/crt). Before the
+// camps came from the topic it returned null here, silently, so the intervention never fired.
+describe('the insularity intervention acts on a topic with other camps (t/2778)', () => {
+  const packDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'topic', '__fixtures__', 'two-pack', 'pack-b');
+  const ctx = createTopicContext(parseTopicManifest(JSON.parse(readFileSync(path.join(packDir, 'topic.json'), 'utf8')), 'pack-b'), { packRoot: 'pack-b' });
+  const p = (key: string) => ctx.camps.find(c => c.key === key)!.nodePrefix;
+  const taxonomy = {
+    topicId: ctx.id,
+    camps: {
+      grower: { nodes: [n(`${p('grower')}beliefs-001`), n(`${p('grower')}beliefs-002`)] },
+      broker: { nodes: [n(`${p('broker')}beliefs-002`), n(`${p('broker')}beliefs-001`)] },
+      critic: { nodes: [n(`${p('critic')}desires-001`)] },
+    },
+    situations: { nodes: [] },
+  } as unknown as TopicTaxonomy;
+
+  it('the fixture is the three-camp non-AI pack', () => {
+    expect(ctx.campKeys).toEqual(['grower', 'broker', 'critic']);
+  });
+
+  it('an insular grower is offered the least-engaged other camp\'s lowest id, with the topic\'s camps in the engagement counts', () => {
+    const cited = [`${p('grower')}beliefs-001`, `${p('grower')}beliefs-002`, `${p('grower')}beliefs-001`];
+    expect(computeCampInsularityRateIn(ctx, cited, 'grower')).toBe(1);
+    expect(selectCrossCampNode(ctx, 'grower', cited, otherCampNodes(taxonomy, 'grower'))).toEqual({
+      node_id: `${p('broker')}beliefs-001`, node_label: `L ${p('broker')}beliefs-001`, target_camp: 'broker',
+      camp_engagement: { grower: 3, broker: 0, critic: 0 }, insularity_rate: 1,
+    });
+  });
+
+  it('a critic who cites the brokers is offered a grower node', () => {
+    const cited = [`${p('critic')}desires-001`, `${p('critic')}desires-001`, `${p('broker')}beliefs-001`];
+    const r = selectCrossCampNode(ctx, 'critic', cited, otherCampNodes(taxonomy, 'critic'));
+    expect(r?.target_camp).toBe('grower');
+    expect(r?.node_id).toBe(`${p('grower')}beliefs-001`);
+  });
+
+  it('the built-in AI camps\' ids count as no camp on this topic', () => {
+    expect(computeCampInsularityRateIn(ctx, ['acc-beliefs-001', 'saf-beliefs-001'], 'grower')).toBeNull();
   });
 });
