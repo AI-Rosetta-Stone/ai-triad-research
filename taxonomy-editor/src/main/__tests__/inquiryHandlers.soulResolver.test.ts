@@ -40,7 +40,7 @@ vi.mock('../../../../lib/debate/relevanceSelection.js', () => ({
 const mockRunHeadlessDebate = vi.hoisted(() => vi.fn(async () => ({ session: {}, terminationReason: null })));
 vi.mock('../../../../lib/debate/headlessRunner.js', () => ({ runHeadlessDebate: mockRunHeadlessDebate }));
 
-vi.mock('../../../../lib/debate/taxonomyLoader.js', () => ({ loadTaxonomy: vi.fn(() => ({})) }));
+vi.mock('../../../../lib/debate/taxonomyLoader.js', () => ({ loadTaxonomyIn: vi.fn(() => ({})) }));   // t/2764: the handlers load with loadTaxonomyIn
 vi.mock('../../../../lib/ai-client/registry.js', () => ({ loadModelRegistry: vi.fn(() => ({})) }));
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: vi.fn(() => null) }));
 // t/4682: inquiryHandlers now imports debateIO.js (to save the session for My Debates), whose

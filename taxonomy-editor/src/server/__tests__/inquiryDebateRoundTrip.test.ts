@@ -31,7 +31,7 @@ vi.mock('../ai/aiBackends.js', () => ({
   generateText: vi.fn(),
 }));
 vi.mock('../../../../lib/debate/headlessRunner.js', () => ({ runHeadlessDebate: h.runHeadlessDebateMock }));
-vi.mock('../../../../lib/debate/taxonomyLoader.js', () => ({ loadTaxonomy: () => ({ embeddings: {} }) }));
+vi.mock('../../../../lib/debate/taxonomyLoader.js', () => ({ loadTaxonomyIn: () => ({ embeddings: {} }) }));   // t/2764: the deps load with loadTaxonomyIn
 vi.mock('../../../../lib/debate/inquiryPipeline.js', () => ({
   runInquiryPipeline: async (_req: unknown, deps: InquiryPipelineDeps) => { h.capturedDeps = deps; return { schemaVersion: 1 }; },
 }));
