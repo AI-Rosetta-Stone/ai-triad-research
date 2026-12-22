@@ -99,3 +99,19 @@ describe('computeTaxonomyGapAnalysis on the AI topic (t/2778 WARN)', () => {
     expect(computeTaxonomyGapAnalysis([], [an('a', 'grower', 'see acc-')], {}, [], BUILTIN_AI_CONTEXT).unmapped_arguments[0].gap_type).toBe('cross_cutting');
   });
 });
+
+// t/2778 (PA t/2778#9 Q4, #88): the legacy speaker aliases belong to the built-in AI topic, chosen by its id, never by a key match.
+describe('the legacy speaker aliases apply on the built-in AI topic only (t/2778)', () => {
+  const gap = (camps: Parameters<typeof computeTaxonomyGapAnalysis>[4], speaker: string, text: string) =>
+    computeTaxonomyGapAnalysis([], [an('n1', speaker, text)], {}, [], camps).unmapped_arguments[0]?.gap_type;
+
+  it('on the AI topic, prometheus is the accelerationist camp: its own prefix is not another camp\'s', () => {
+    expect(gap(BUILTIN_AI_CONTEXT, 'prometheus', 'see acc-')).toBe('novel_argument');
+  });
+
+  it('on another topic with the same camp keys, prometheus is no camp: every prefix counts as another camp\'s', () => {
+    const lookalike = { ...BUILTIN_AI_CONTEXT, id: 'ai-lookalike' } as unknown as typeof BUILTIN_AI_CONTEXT;
+    expect(gap(lookalike, 'prometheus', 'see acc-')).toBe('cross_cutting');
+    expect(gap(lookalike, 'accelerationist', 'see acc-')).toBe('novel_argument');
+  });
+});

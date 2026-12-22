@@ -17,7 +17,7 @@ const land = vi.fn();
 vi.mock('./landOnStatement', () => ({ landOnStatement: (...a: unknown[]) => land(...a) }));
 
 import { SynthesisPanelView } from './SynthesisPanel';
-import { groundingFor, groundingCategory as categoryOf } from '@lib/debate/grounding';
+import { groundingFor, groundingCategoryIn } from '@lib/debate/grounding';
 import { resetWhyLookup, type GroundingLookup } from './whyGrounding';
 import { groupsOf } from './WhyTab';
 
@@ -69,7 +69,7 @@ describe('groundingFor (the shared function, as the Why tab uses it)', () => {
     expect([miss.label, miss.labelKnown, 'tier' in miss]).toEqual(['saf-beliefs-099', false, false]);
   });
   it('categories come from the id', () => {
-    expect(['acc-beliefs-1', 'saf-desires-1', 'skp-intentions-1', 'sit-026', 'cc-x-1', 'weird'].map(categoryOf)).toEqual(['beliefs', 'desires', 'intentions', 'situations', 'other', 'other']);
+    expect(['acc-beliefs-1', 'saf-desires-1', 'skp-intentions-1', 'sit-026', 'cc-x-1', 'weird'].map(id => groundingCategoryIn(BUILTIN_AI_CONTEXT, id))).toEqual(['beliefs', 'desires', 'intentions', 'situations', 'other', 'other']);
   });
   it('sorts rows by reference count (most first), then id', () => {
     const t = [entry('x0', 'skeptic', [['skp-beliefs-009', 'one']]), entry('x1', 'skeptic', [['skp-beliefs-020', 'a'], ['skp-beliefs-001', 'b']]), entry('x2', 'skeptic', [['skp-beliefs-020', 'c']])];
