@@ -13,6 +13,46 @@ import { checkTagScope } from '../relevanceSelection.js';
 import { TAG_SCOPE_MINIMUM_NODES } from '../debateConfig.js';
 import { getGlobalRecorder } from '../../flight-recorder/index.js';
 import type { DebateConfig } from './internals.js';
+import type { CampSlice } from '../campSlice.js';
+import type { TopicContext } from '../../topic/context.js';
+
+/** What the pack path needs of the topic: its camps and the persona files that carry provenance. */
+export type PackedTopic = CampSlice & Pick<TopicContext, 'personaFiles'>;
+import { isBuiltinTopic } from '../seatInfo.js';
+
+/** A non-AI topic's seats from its resolved persona set (t/2878): variant for a tagged seat, else the camp's default; never the AI table or a soulResolver built on it. */
+function resolveSoulsFromPack(config: DebateConfig, topic: PackedTopic): { resolvedSouls: Partial<Record<string, PovInfo>>; soulProv: Partial<Record<string, SoulProvenance>> } {
+  const set = config.personas;
+  if (!set) {
+    throw new ActionableError({
+      goal: `Start a debate on topic "${topic.id}"`,
+      problem: 'no resolved persona set in DebateConfig; the built-in persona table is the AI topic only',
+      location: 'DebateEngine.run() › soul resolution pre-flight',
+      nextSteps: ['Pass config.personas: resolvePackPersonas(topic) from personaResolverNode (Node), or the resolved set of the open pack.'],
+      code: 'persona_set_required',
+    });
+  }
+  const resolvedSouls: Partial<Record<string, PovInfo>> = {};
+  const soulProv: Partial<Record<string, SoulProvenance>> = {};
+  for (const camp of config.activePovers) {
+    const tag = config.seat_tags?.[camp]?.pov_tag;
+    const soul = (tag ? set.variants[camp]?.[tag] : undefined) ?? (tag ? undefined : set.defaults[camp]);
+    if (!soul) {
+      throw new ActionableError({
+        goal: `Resolve the persona for seat "${camp}"${tag ? ` / variant "${tag}"` : ''}`,
+        problem: `topic "${topic.id}" has no such ${tag ? 'variant' : 'camp persona'} in its resolved set`,
+        location: 'DebateEngine.run() › soul resolution pre-flight',
+        nextSteps: [`Seat only camps of the topic: ${topic.campKeys.join(', ')}`, tag ? `Use a variant the manifest declares for ${camp}.` : 'Check the personas/ files of the pack.'],
+        code: 'persona_not_in_pack',
+      });
+    }
+    resolvedSouls[camp] = soul;
+    const file = topic.personaFiles().find(f => f.campKey === camp && f.variantId === (tag ?? null));
+    const prov = file ? set.provenance[file.packPath] : undefined;
+    if (prov) soulProv[camp] = prov;
+  }
+  return { resolvedSouls, soulProv };
+}
 
 /**
  * Resolve per-seat souls from DebateConfig before initSession().
@@ -23,10 +63,12 @@ import type { DebateConfig } from './internals.js';
 export function resolveSouls(
   config: DebateConfig,
   taxonomy: DebateTaxonomy,
+  topic: PackedTopic,
 ): {
   resolvedSouls: Partial<Record<string, PovInfo>>;
   soulProv: Partial<Record<string, SoulProvenance>>;
 } {
+  if (!isBuiltinTopic(topic)) return resolveSoulsFromPack(config, topic);
   const resolvedSouls: Partial<Record<string, PovInfo>> = {};
   const soulProv: Partial<Record<string, SoulProvenance>> = {};
   for (const poverId of config.activePovers) {

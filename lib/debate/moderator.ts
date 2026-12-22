@@ -16,6 +16,8 @@ import type {
   InterventionResponseFields,
 } from './types.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
+import { seatLabelFor } from './seatInfo.js';
+import type { CampSlice } from './campSlice.js';
 import { BUILTIN_AI_MANIFEST } from '../topic/builtinAi.js';
 import {
   MOVE_TO_FAMILY,
@@ -767,10 +769,10 @@ export const DIRECT_RESPONSE_PATTERNS: Record<InterventionMove, string> = {
   SUMMARIZE: '',
 };
 
-export function buildInterventionBriefInjection(intervention: ModeratorIntervention, responderLabel?: string): string {
+export function buildInterventionBriefInjection(intervention: ModeratorIntervention, responderLabel?: string, topic?: CampSlice): string {
   const config = MOVE_RESPONSE_CONFIG[intervention.move];
   const targetId = intervention.target_debater;
-  const targetLabel = POVER_INFO[targetId as keyof typeof POVER_INFO]?.label ?? targetId;
+  const targetLabel = topic ? seatLabelFor(topic, targetId) : (POVER_INFO[targetId as keyof typeof POVER_INFO]?.label ?? targetId);   // t/2878: the topic's seat when the caller has one
   const isTargeted = !responderLabel ||
     responderLabel.toLowerCase() === targetId.toLowerCase() ||
     responderLabel.toLowerCase() === targetLabel.toLowerCase();

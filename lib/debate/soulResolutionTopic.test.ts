@@ -1,0 +1,60 @@
+// t/2878 (A4.2a): the engine core takes a seat's persona and label from the debate's topic, never the AI table for another topic.
+import { describe, it, expect, beforeAll } from 'vitest';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { resolveSouls } from './debateEngine/soulResolution.js';
+import { seatInfoFor, seatLabelFor, isBuiltinTopic } from './seatInfo.js';
+import { selectTopic } from './topicSelect.js';
+import { resolvePackPersonas } from './personaResolverNode.js';
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
+import { POVER_INFO } from './types.js';
+import type { TopicContext } from '../topic/context.js';
+import type { DebateConfig } from './debateEngine/internals.js';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+let pack: TopicContext;
+beforeAll(async () => { pack = (await selectTopic(path.resolve(here, '../topic/__fixtures__/two-pack/pack-a'), here)).ctx; });
+
+const cfg = (extra: Partial<DebateConfig>): DebateConfig => ({ activePovers: [], ...extra }) as DebateConfig;
+const taxonomy = {} as never;
+
+describe('seatInfo', () => {
+  it('built-in topic: the AI table, byte for byte', () => {
+    expect(isBuiltinTopic(BUILTIN_AI_CONTEXT)).toBe(true);
+    expect(seatInfoFor(BUILTIN_AI_CONTEXT)).toBe(POVER_INFO);
+    expect(seatLabelFor(BUILTIN_AI_CONTEXT, 'skeptic')).toBe(POVER_INFO.skeptic.label);
+  });
+  it('a pack: its camps, labelled by the pack; a camp named like an AI camp is not the AI one', () => {
+    const fake = { id: 'other', campKeys: ['skeptic'], camps: [{ key: 'skeptic', label: 'Pack Skeptic' }] } as never;
+    expect(seatLabelFor(fake, 'skeptic')).toBe('Pack Skeptic');
+    expect(seatLabelFor(fake, 'accelerationist')).toBe('accelerationist');
+    expect(seatLabelFor(pack, pack.campKeys[0])).toBe(pack.camps[0].label);
+    expect(seatLabelFor(pack, 'user')).toBe('user');
+  });
+});
+
+describe('resolveSouls by topic', () => {
+  it('non-AI topic without a persona set: refused, never the AI table', () => {
+    expect(() => resolveSouls(cfg({ activePovers: [pack.campKeys[0]] as never }), taxonomy, pack)).toThrow(/persona set/);
+  });
+  it('non-AI topic with its set: each seat gets its own pack persona and provenance', () => {
+    const personas = resolvePackPersonas(pack);
+    const seats = pack.campKeys.slice(0, 2);
+    const { resolvedSouls, soulProv } = resolveSouls(cfg({ activePovers: seats as never, personas }), taxonomy, pack);
+    for (const s of seats) {
+      expect(resolvedSouls[s]).toEqual(personas.defaults[s]);
+      expect(soulProv[s]?.file).toBeTruthy();
+    }
+  });
+  it('non-AI topic, a seat that is not a camp of the pack: refused', () => {
+    const personas = resolvePackPersonas(pack);
+    expect(() => resolveSouls(cfg({ activePovers: ['skeptic'] as never, personas }), taxonomy, pack)).toThrow(/no such camp persona/);
+  });
+  it('built-in topic: the soulResolver path is unchanged, and a supplied persona set is ignored', () => {
+    const soul = POVER_INFO.skeptic;
+    const personas = resolvePackPersonas(pack);
+    const r = resolveSouls(cfg({ activePovers: ['skeptic'] as never, personas, soulResolver: () => ({ soul, soulProvenance: { file: 'f', hash: 'h' } }) as never }), taxonomy, BUILTIN_AI_CONTEXT);
+    expect(r.resolvedSouls.skeptic).toBe(soul);
+    expect(r.soulProv.skeptic).toEqual({ file: 'f', hash: 'h' });
+  });
+});

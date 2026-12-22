@@ -42,7 +42,7 @@ import type {
   EntailmentRepairEvent,
   TalmudicCorpus,
 } from './types.js';
-import { POVER_INFO, getDebatePhase, POV_KEYS, type PovKey, type PovInfo } from './types.js';
+import { getDebatePhase, POV_KEYS, type PovKey, type PovInfo } from './types.js';
 import {
   loadProvisionalWeights,
   buildSignalRegistry,
@@ -134,6 +134,7 @@ import { loadCoverageMap } from './corpusCoverage.js';
 import { computeTaxonomyGapAnalysis } from './taxonomyGapAnalysis.js';
 import { checkClaimExclusionBoundary, checkDraftScopeBoundary, filterByExclusionAbsolute, EXCLUSION_RATIO_THRESHOLD, SCOPE_BOUNDARY_THRESHOLD } from './exclusionGuard.js';
 import { ActionableError } from './errors.js';
+import { seatLabelFor, builtinSoulFor } from './seatInfo.js';
 import { assertTopicMatchesTaxonomy, type TopicContext } from './debateEngine/engineTopic.js';   // t/2778: the engine's topic, a constructor dependency
 import { computeCampInsularityRate, isInsularityCritical, selectCrossCampNode, type InsularityInjection } from './schemeStagnation.js';
 import { nodePovFromId } from './nodeIdUtils.js';
@@ -292,8 +293,7 @@ export class DebateEngine {
 
   /** t/1781: fire-and-forget claim verifications; settled before calibration extract to make source_authority deterministic. */
   private _pendingClaimVerifications: Promise<void>[] = [];
-
-  getSoulForSpeaker = (poverId: string): PovInfo => this._resolvedSouls[poverId] ?? POVER_INFO[poverId as keyof typeof POVER_INFO];
+  getSoulForSpeaker = (poverId: string): PovInfo => this._resolvedSouls[poverId] ?? builtinSoulFor(this.topic, poverId);
 
   /** Get the set of hint keys currently suppressed for this debate. */
   private getSuppressedHints(): Set<string> {
@@ -437,7 +437,7 @@ export class DebateEngine {
     this.config.background = await resolveBackground(this.config.background);
 
     // Soul resolution: resolve once per seat before initSession() (t/4007). See debateEngine/soulResolution.ts.
-    const { resolvedSouls, soulProv } = resolveSouls(this.config, this.taxonomy);
+    const { resolvedSouls, soulProv } = resolveSouls(this.config, this.taxonomy, this.topic);
     this._resolvedSouls = resolvedSouls;
     this._soulProvenance = soulProv;
 
@@ -1383,7 +1383,7 @@ export class DebateEngine {
     if (entry.summaries) return;
 
     try {
-      const speaker = (POVER_INFO as Record<string, { label: string }>)[entry.speaker]?.label ?? entry.speaker;
+      const speaker = seatLabelFor(this.topic, entry.speaker);   // t/2878: the topic's seat, not the AI table
       const prompt = entrySummarizationPrompt(entry.content, speaker);
       const raw = await this.adapter.generateText(prompt, resolveStageModel(this._internal, 'summary'), {
         temperature: SUMMARIZATION_TEMPERATURE,

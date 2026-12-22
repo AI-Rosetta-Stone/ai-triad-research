@@ -18,6 +18,7 @@ import type { DebateConfig } from './internals.js';
 import type { LoadedTaxonomy } from '../taxonomyLoader.js';
 import type { PovNode } from '../taxonomyTypes.js';
 import { TAG_SCOPE_MINIMUM_NODES } from '../debateConfig.js';
+import { BUILTIN_AI_CONTEXT } from '../../topic/browser.js';
 
 // ── Minimal fakes ─────────────────────────────────────────
 
@@ -79,7 +80,7 @@ describe('resolveSouls — tagged seat pre-flight', () => {
       seat_tags: { accelerationist: { pov_tag: 'critical', tag_mode: 'scope' } },
     });
     const nodes = makeTaggedNodes(TAG_SCOPE_MINIMUM_NODES, 'critical');
-    expect(() => resolveSouls(config, makeTaxonomy(nodes))).toThrow(/No soulResolver/);
+    expect(() => resolveSouls(config, makeTaxonomy(nodes), BUILTIN_AI_CONTEXT)).toThrow(/No soulResolver/);
   });
 
   it('throws ActionableError (none-tagged) when zero nodes carry the tag', () => {
@@ -88,7 +89,7 @@ describe('resolveSouls — tagged seat pre-flight', () => {
       soulResolver: makeResolver(),
     });
     const nodes = makeTaggedNodes(0, 'critical');
-    expect(() => resolveSouls(config, makeTaxonomy(nodes))).toThrow(/No nodes carry tag/);
+    expect(() => resolveSouls(config, makeTaxonomy(nodes), BUILTIN_AI_CONTEXT)).toThrow(/No nodes carry tag/);
   });
 
   it('throws ActionableError (below-floor) when tagged nodes are below minimum', () => {
@@ -97,7 +98,7 @@ describe('resolveSouls — tagged seat pre-flight', () => {
       soulResolver: makeResolver(),
     });
     const nodes = makeTaggedNodes(TAG_SCOPE_MINIMUM_NODES - 1, 'critical');
-    expect(() => resolveSouls(config, makeTaxonomy(nodes))).toThrow(/Scope too thin/);
+    expect(() => resolveSouls(config, makeTaxonomy(nodes), BUILTIN_AI_CONTEXT)).toThrow(/Scope too thin/);
   });
 
   it('stores soul and provenance for a tagged seat with sufficient scope', () => {
@@ -107,7 +108,7 @@ describe('resolveSouls — tagged seat pre-flight', () => {
       soulResolver: resolver,
     });
     const nodes = makeTaggedNodes(TAG_SCOPE_MINIMUM_NODES, 'critical');
-    const { resolvedSouls, soulProv } = resolveSouls(config, makeTaxonomy(nodes));
+    const { resolvedSouls, soulProv } = resolveSouls(config, makeTaxonomy(nodes), BUILTIN_AI_CONTEXT);
 
     expect(resolvedSouls['accelerationist']).toBe(FAKE_SOUL);
     expect(soulProv['accelerationist']).toEqual({ file: FAKE_PROV.file, hash: FAKE_PROV.hash });
@@ -118,7 +119,7 @@ describe('resolveSouls — untagged seat', () => {
   it('with resolver: stores base soul + provenance (TL condition 1)', () => {
     const resolver = makeBaseResolver();
     const config = makeConfig({ soulResolver: resolver });
-    const { resolvedSouls, soulProv } = resolveSouls(config, makeTaxonomy());
+    const { resolvedSouls, soulProv } = resolveSouls(config, makeTaxonomy(), BUILTIN_AI_CONTEXT);
 
     expect(resolvedSouls['accelerationist']).toBe(POVER_INFO.accelerationist);
     expect(soulProv['accelerationist']).toMatchObject({ file: expect.stringMatching(/soul-docs\/accelerationist/), hash: 'base456' });
@@ -126,7 +127,7 @@ describe('resolveSouls — untagged seat', () => {
 
   it('without resolver: falls back to POVER_INFO and emits a warn', () => {
     const config = makeConfig();
-    const { resolvedSouls, soulProv } = resolveSouls(config, makeTaxonomy());
+    const { resolvedSouls, soulProv } = resolveSouls(config, makeTaxonomy(), BUILTIN_AI_CONTEXT);
 
     expect(resolvedSouls['accelerationist']).toBe(POVER_INFO.accelerationist);
     expect(soulProv['accelerationist']).toBeUndefined();
@@ -142,7 +143,7 @@ describe('resolveSouls — untagged seat', () => {
       soulResolver: resolver,
     });
     const nodes = makeTaggedNodes(TAG_SCOPE_MINIMUM_NODES, 'critical');
-    const { resolvedSouls } = resolveSouls(config, makeTaxonomy(nodes));
+    const { resolvedSouls } = resolveSouls(config, makeTaxonomy(nodes), BUILTIN_AI_CONTEXT);
 
     expect(resolvedSouls['safetyist']).toBe(POVER_INFO.safetyist);
   });
