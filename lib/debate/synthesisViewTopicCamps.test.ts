@@ -38,11 +38,23 @@ describe('buildSynthesisView with the topic camps (t/2778)', () => {
     expect(v.strongestArguments.map(c => [c.camp.id, c.items.map(i => i.id)])).toEqual([['grower', ['g1']], ['broker', []], ['critic', ['c1']]]);
   });
 
-  it('orchard-trade: records no WARN', () => {
+  it('orchard-trade: records no WARN when every debater is a pack camp or user', () => {
     const record = vi.fn();
     setGlobalRecorder({ record } as never);
-    buildSynthesisView({ synthesis: {}, debaters: ['critic', 'skeptic', 'grower'], argumentNetwork: net, camps: orchard });
+    buildSynthesisView({ synthesis: {}, debaters: ['critic', 'user', 'grower'], argumentNetwork: net, camps: orchard });
     expect(record.mock.calls.filter(c => c[0].level === 'warn')).toEqual([]);
+  });
+
+  it('orchard-trade: a debater the topic does not have is left out with one WARN naming the topic (PA t/2778#33 item 3)', () => {
+    const record = vi.fn();
+    setGlobalRecorder({ record } as never);
+    const v = buildSynthesisView({ synthesis: {}, debaters: ['critic', 'skeptic', 'grower', 'safetyist'], argumentNetwork: net, camps: orchard });
+    expect(v.debaters.map(d => d.id)).toEqual(['critic', 'grower']);
+    expect(record.mock.calls.map(c => c[0]).filter(e => e.level === 'warn')).toEqual([{
+      type: 'system.error', component: 'debate-engine', level: 'warn',
+      message: `Synthesis view (buildSynthesisView): 2 debater(s) are not camps of topic "${orchard.id}" and are left out; the debate may have been read under the wrong topic`,
+      data: { dropped: ['skeptic', 'safetyist'], topic: orchard.id },
+    }]);
   });
 
   it('the AI topic context gives the same view as passing no camps', () => {

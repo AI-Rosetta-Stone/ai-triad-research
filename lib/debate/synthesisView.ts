@@ -668,7 +668,13 @@ function readerSafe(synthesis: Rec): Rec {
 function debatersOf(input: BuildSynthesisInput, ref: CampLabeler): CampRef[] {
   const others = input.debaters.filter(d => d !== 'user');
   const camps = input.camps;
-  if (camps) return others.filter(d => camps.campKeys.includes(d)).map(ref);
+  if (camps) {
+    const notCamps = others.filter(d => !camps.campKeys.includes(d));
+    if (notCamps.length > 0) {
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', message: `Synthesis view (buildSynthesisView): ${notCamps.length} debater(s) are not camps of topic "${camps.id}" and are left out; the debate may have been read under the wrong topic`, data: { dropped: notCamps, topic: camps.id } });
+    }
+    return others.filter(d => camps.campKeys.includes(d)).map(ref);
+  }
   const dropped = others.filter(d => !(d in POVER_INFO));
   if (dropped.length > 0) {
     getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', message: `Synthesis view (buildSynthesisView): no topic camps were passed, so ${dropped.length} debater(s) that are not built-in AI camps are left out (WARN: fallback to the built-in AI camps)`, data: { dropped } });
