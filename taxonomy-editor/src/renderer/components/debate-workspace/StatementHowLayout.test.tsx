@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, fireEvent, within } from '@testing-library/react';
 import { renderWithTopic as render } from '../../topic/testing';
 import { renderWithTopic } from '../../topic/testing';
+import { BUILTIN_AI_CONTEXT, createPageTopicContext, toPublicTopic } from '@lib/topic/browser';
 
 vi.mock('../../utils/lineageMatcher', () => ({ extractLineageNames: () => [] }));
 vi.mock('./VocabularyPanel', () => ({
@@ -307,6 +308,16 @@ describe('claim labels and attacker speaker (t/469 amendment, t/988)', () => {
     expect(plain.querySelector('.pov-name')).toBeNull();
     expect(plain.querySelector('.sh-pair-id')?.textContent).toBe('AN-42');
     expect(plain.querySelector('[aria-hidden="true"]')?.textContent).toBe('SUPPORTED BY AN-42');
+  });
+
+  it('finds the speaker\'s camp by key, so a camp whose label differs from its key is still coloured (t/2838)', () => {
+    const form = toPublicTopic(BUILTIN_AI_CONTEXT);
+    const camps = form.camps.map(c => c.key === 'safetyist' ? { ...c, label: 'Precautionists' } : c);
+    const topic = createPageTopicContext('renamed-camp', { ...form, camps });
+    const { container } = renderWithTopic(<div><PairLabel item={atk} /></div>, topic);
+    const el = container.querySelector('.pov-name') as HTMLElement;
+    expect(el.textContent).toBe('SAF-AN-42');
+    expect(el.style.getPropertyValue('--camp-name')).toBe('var(--color-saf)');
   });
 });
 
