@@ -11,6 +11,7 @@ import type { ServerCtx } from './context.js';
 import { toPublicTopic } from '../../../../lib/topic/pageContext.js';
 import { json, error, statusForError } from '../httpKit.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
+import { topicIsOpen } from './topicOpen.js';
 
 export function registerTopicRoutes(r: Router, ctx: ServerCtx): void {
   const { get } = r;
@@ -19,7 +20,7 @@ export function registerTopicRoutes(r: Router, ctx: ServerCtx): void {
     try {
       const topic = await ctx.topic.forRequest(); // the REQUEST's topic, once, passed down; never mixed with current()
       const id: string = topic.id;
-      const open = id === ctx.defaultTopicId || (ctx.topic.registry.has(id) && ctx.topic.registry.forTopic(id).anonymousReading);
+      const open = topicIsOpen(ctx, id);
       res.setHeader('Cache-Control', open ? 'public, max-age=60' : 'private, no-store');
       json(res, { id, isDefault: id === ctx.defaultTopicId, tools: ctx.topicTools(id), manifest: toPublicTopic(topic) });
     } catch (err) {

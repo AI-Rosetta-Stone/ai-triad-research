@@ -14,6 +14,7 @@
 
 import type { Router } from '../httpKit.js';
 import type { ServerCtx } from './context.js';
+import { topicIsOpen } from './topicOpen.js';
 import { json, error, param } from '../httpKit.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { getClientConfig } from '../runtimeConfig.js';
@@ -74,7 +75,7 @@ export function registerSupportRoutes(r: Router, ctx: ServerCtx): void {
       // own answer (a page at / and a page at /t/<default-id>/ are two URLs with the same topic). Exempt from the any-reader rule: nothing in the
       // renderer reads `topic` until t/2177 S4.
       const topicId = getRequestTopicId();
-      json(res, { ...getClientConfig(), topic: { id: topicId, isDefault: topicId === ctx.defaultTopicId, tools: ctx.topicTools(topicId) } }); // t/2593: tools only; never readers or a root
+      json(res, { ...getClientConfig(), topic: { id: topicId, isDefault: topicId === ctx.defaultTopicId, tools: ctx.topicTools(topicId), open: topicIsOpen(ctx, topicId) } }); // t/2593: tools only; never readers or a root; t/2793: open = the default topic or an entry with anonymousReading (a boolean, nothing else of the entry)
     } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error', component: 'runtime-config', level: 'error',
