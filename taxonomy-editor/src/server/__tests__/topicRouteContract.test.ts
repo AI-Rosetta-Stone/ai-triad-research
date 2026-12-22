@@ -22,7 +22,7 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import { EXACT_ROUTE_ROWS, topicGatedForCaller } from '../routeTopicClasses.js';
 import { parseTopicPrefix, topicIdForRequest, writeUnknownTopic } from '../topicPrefix.js';
 import { createCallerMayReadTopic } from '../topicCallerGate.js';
-import { createRouter, type Handler } from '../httpKit.js';
+import { createRouter, normalizedRequestPath, type Handler } from '../httpKit.js';
 import { registerTopicRoutes } from '../routes/topic.js';
 import type { ServerCtx } from '../routes/context.js';
 import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
@@ -156,11 +156,12 @@ describe('executed rows: two fixture topics, each answer holds its own marker an
 // ── the caller axis: the real gate composition, for every `topic` route URL ──
 
 const DEFAULT_ID = BUILTIN_AI_CONTEXT.id;
-const TOPICS = new Map<string, { anonymousReading: boolean; readers?: string[] }>([[DEFAULT_ID, { anonymousReading: false }], ['gated', { anonymousReading: false, readers: ['github:42'] }]]);
+// 'gated' and 'gated2' are on the list and do NOT allow anonymous reading (readers differ); 'open' allows it; the default topic is never gated.
+const TOPICS = new Map<string, { anonymousReading: boolean; readers?: string[] }>([[DEFAULT_ID, { anonymousReading: false }], ['gated', { anonymousReading: false, readers: ['github:42'] }], ['gated2', { anonymousReading: false, readers: ['github:7'] }], ['open', { anonymousReading: true }]]);
 const callerMayRead = createCallerMayReadTopic({ registry: { defaultId: DEFAULT_ID, has: (id) => TOPICS.has(id), forTopic: (id) => TOPICS.get(id)! }, isAdminStableId: (s) => s === 'github:1', singleOperator: () => false });
 
-/** What handleRequestInner does before routing: the prefix step, then the gated-topic check; returns the response written, or null when the route is reached. */
-function gateAnswer(method: string, url: string, stableId: string | undefined): Out | null {
+/** What handleRequestInner does before routing: the prefix step, then the gated-topic check; returns the response written, or null when the route is reached. The gate is METHOD-BLIND (a GET and a POST to the same path get the same decision), so `method` is accepted for the caller's readability and not read. */
+function gateAnswer(_method: string, url: string, stableId: string | undefined): Out | null {
   const out: Out = { status: 200, headers: {}, body: '' };
   const res = fakeRes(out);
   const prefix = parseTopicPrefix(url, { has: (id) => TOPICS.has(id) });
@@ -168,7 +169,6 @@ function gateAnswer(method: string, url: string, stableId: string | undefined): 
   const topicId = topicIdForRequest(prefix, DEFAULT_ID);
   const hasPrincipal = stableId !== undefined && callerMayRead(topicId, stableId);
   if (topicGatedForCaller({ topicId, defaultTopicId: DEFAULT_ID, hasPrincipal, allowsAnonymousReading: TOPICS.get(topicId)?.anonymousReading === true })) { writeUnknownTopic(res as never); return out; }
-  void method;
   return null;
 }
 
@@ -189,5 +189,69 @@ describe('the caller axis, for every `topic` route (hard)', () => {
   it.each(rows)('%s: a listed reader and an admin are let through to the route', (key, row) => {
     const method = key.split(' ')[0];
     for (const stable of ['github:42', 'github:1']) expect(gateAnswer(method, `/t/gated${row.url}`, stable)).toBeNull();
+  });
+});
+
+// ── Security's four additions (p/93#696) ──
+
+describe('the gate this test composes is the one server.ts runs, in the same order (a source pin: the test would otherwise stay green if the server changed)', () => {
+  const src = fs.readFileSync(path.resolve(here, '../server.ts'), 'utf8');
+  const at = (needle: string): number => { const i = src.indexOf(needle); expect(i, `server.ts must hold: ${needle}`).toBeGreaterThan(-1); return i; };
+  it('the prefix step runs first, then the identity, then the gated-topic check, then the auth gate path', () => {
+    const prefix = at('parseTopicPrefix(req.url');
+    const identity = at('resolvePrincipalIdentity(req, res)');
+    const gated = at('topicGatedForCaller({ topicId: getRequestTopicId()');
+    const authPath = src.indexOf('normalizedRequestPath(req)', gated);
+    expect(prefix).toBeLessThan(identity); expect(identity).toBeLessThan(gated); expect(gated).toBeLessThan(authPath);
+  });
+  it('the gate input is the one composed here: a principal that may read, the registry default id, the topic entry anonymousReading, and the SAME refusal writer as an unknown topic', () => {
+    const gated = src.slice(src.indexOf('topicGatedForCaller({ topicId: getRequestTopicId()'), src.indexOf('topicGatedForCaller({ topicId: getRequestTopicId()') + 700);
+    expect(gated).toContain('defaultTopicId: topicRegistry.defaultId');
+    expect(gated).toContain("principalName !== ''");
+    expect(gated).toContain('callerMayReadTopic(getRequestTopicId(), getRequestStableId(req))');
+    expect(gated).toContain('anonymousReading');
+    expect(gated).toContain('refuseUnknownTopic(req, res, STATIC_DIR)'); // the same writer (writeUnknownTopic for a non-document request) as the unknown-topic refusal
+  });
+});
+
+describe('path variants of every topic route under a gated topic (the t/2383 / #8217 class)', () => {
+  const variants = (url: string): Array<[string, string]> => [
+    ['trailing slash', `/t/gated${url}/`], ['upper-case prefix', `/T/gated${url}`], ['encoded id', `/t/%67ated${url}`],
+    ['dot segment after the id', `/t/gated/..${url}`], ['dot segment before the prefix', `/api/../t/gated${url}`], ['double slash first', `//t/gated${url}`], ['query string', `/t/gated${url}?x=1`],
+  ];
+  const unknown = gateAnswer('GET', '/t/ghost/api/topic', undefined)!;
+  const rows = Object.entries(TABLE);
+
+  it.each(rows)('%s: a non-reader never gets a route answer under any variant', (key, row) => {
+    const method = key.split(' ')[0];
+    for (const stable of [undefined, 'github:9']) {
+      for (const [name, url] of variants(row.url)) {
+        const got = gateAnswer(method, url, stable);
+        if (got !== null) { expect(got, `${key} ${name}`).toEqual(unknown); continue; }
+        // the gate let it through: it must then NOT be a path the router serves as this topic route: after the router's own normalisation it must not equal the route's own path (a path left under a /t/ prefix matches no route and is a 404)
+        const normal = normalizedRequestPath({ url } as IncomingMessage);
+        expect(normal, `${key} ${name} reached the router as the route path`).not.toBe(row.url);
+      }
+    }
+  });
+
+  it.each(rows)('%s: a listed reader is let through the plain, trailing-slash and query forms', (key, row) => {
+    const method = key.split(' ')[0];
+    for (const url of [`/t/gated${row.url}`, `/t/gated${row.url}/`, `/t/gated${row.url}?x=1`]) expect(gateAnswer(method, url, 'github:42'), url).toBeNull();
+  });
+});
+
+describe('a reader of one gated topic is a non-reader of another (cross-topic)', () => {
+  const unknown = gateAnswer('GET', '/t/ghost/api/topic', undefined)!;
+  it.each(Object.entries(TABLE))('%s: the reader of gated gets the unknown-topic response on gated2, byte for byte', (key, row) => {
+    expect(gateAnswer(key.split(' ')[0], `/t/gated2${row.url}`, 'github:42')).toEqual(unknown);
+    expect(gateAnswer(key.split(' ')[0], `/t/gated2${row.url}`, 'github:7')).toBeNull(); // and its own reader still gets through
+  });
+});
+
+describe('the axis does not pass by refusing everyone', () => {
+  it.each(Object.entries(TABLE))('%s: an anonymous caller on the unprefixed DEFAULT topic and on an OPEN topic is not refused by the gate', (key, row) => {
+    expect(gateAnswer(key.split(' ')[0], row.url, undefined)).toBeNull();
+    expect(gateAnswer(key.split(' ')[0], `/t/open${row.url}`, undefined)).toBeNull();
   });
 });
