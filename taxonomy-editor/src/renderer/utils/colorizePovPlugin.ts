@@ -6,6 +6,7 @@ import { useMemo } from 'react';
 import { visit, SKIP } from 'unist-util-visit';
 import type { Root, Text, Parent } from 'mdast';
 import type { Plugin, Pluggable } from 'unified';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
 import { useTopic } from '../topic/TopicProvider';
 
 /** A camp the plugin colours: its display name and its prefix (the `--color-<prefix>` token). */
@@ -13,11 +14,7 @@ export interface PovCamp { label: string; prefix: string }
 export interface ColorizePovOptions { camps: readonly PovCamp[] }
 
 /** @deprecated [topic-wrapper] the AI topic's camps, used only while a caller has not moved to `useColorizePovPlugin()` (t/2757 S2b/S2c remove it). */
-const AI_CAMPS: readonly PovCamp[] = [
-  { label: 'Accelerationist', prefix: 'acc' },
-  { label: 'Safetyist', prefix: 'saf' },
-  { label: 'Skeptic', prefix: 'skp' },
-];
+const AI_CAMPS: readonly PovCamp[] = BUILTIN_AI_CONTEXT.camps.map(c => ({ label: c.label, prefix: c.prefix }));
 
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 

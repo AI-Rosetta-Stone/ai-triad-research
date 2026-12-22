@@ -235,7 +235,6 @@
   "taxonomy-editor/src/renderer/types/validation.ts": 3,
   "taxonomy-editor/src/renderer/utils/chatNormalizer.ts": 1,
   "taxonomy-editor/src/renderer/utils/chatTaxonomyTurn.ts": 9,
-  "taxonomy-editor/src/renderer/utils/colorizePovPlugin.ts": 6,
   "taxonomy-editor/src/renderer/utils/dolceCompliance.ts": 2,
   "taxonomy-editor/src/renderer/utils/humanizeSpeakers.ts": 3,
   "taxonomy-editor/src/renderer/utils/idGenerator.ts": 6,
