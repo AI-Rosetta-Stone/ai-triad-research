@@ -24,9 +24,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DebateSessionSchema } from '../debate/schemas.js';
 import { loadTaxonomyFor, type TopicTaxonomy } from '../debate/taxonomyLoader.js';
+import { extractSummaryEvidenceLinks } from '../sourceIndex/evidenceUnion.js';
 import {
-  BUILTIN_AI_CONTEXT, createTopicContext, parseTopicManifest, checkConflictDocument, checkIntro, checkWording, neutralCopy, checkPovTaxonomyDocument, checkSituationsDocument, createFsTopicReader, createTopicLoader,
+  BUILTIN_AI_CONTEXT, createTopicContext, parseTopicManifest, checkConflictDocument, checkIntro, readCampRecord, checkWording, neutralCopy, checkPovTaxonomyDocument, checkSituationsDocument, createFsTopicReader, createTopicLoader,
   type TopicContext,
 } from './index.js';
 
@@ -391,5 +393,87 @@ describe('the wording and intro of two packs in one process (t/2809)', () => {
     expect(ctx.wording('workedExamples')).toBeUndefined();
     expect(ctx.wording('campVoice')).toBeDefined();
     expect(seen.some((m) => m.includes('workedExamples'))).toBe(true);
+  });
+});
+
+// t/2804 (phase 4 B, B2): pack-a is the full pack. Besides its manifest, taxonomy and wording it holds what stage 6 and the debate path read: two source documents (a folder
+// each: metadata.json and snapshot.md), one summary of one of them and one debate in the current session format. pack-b stays the sparse pack on purpose (no embeddings,
+// no sources, no summary, no debate): topics that have no derived files must keep an example. The formats are the ones the code reads today (sources: lib/debate/evidenceRetriever.ts,
+// summaries: lib/sourceIndex/evidenceUnion.ts, debates: lib/debate/schemas.ts DebateSessionSchema); none of the three has a strict schema, so the checks here are the pack's own.
+describe('pack-a holds sources, a summary and a debate of its own, and pack-b stays sparse (t/2804)', () => {
+  const ctxA = contextOf(A);
+  const ctxB = contextOf(B);
+  const readFile = (pack: PackSpec, rel: string): string => fs.readFileSync(path.join(pack.root, ...rel.split('/')), 'utf8');
+  const json = (pack: PackSpec, rel: string): Record<string, unknown> => JSON.parse(readFile(pack, rel)) as Record<string, unknown>;
+  const AI_WORD = new RegExp('accelerationist|safetyist|skeptic|AI policy|Rosetta|Triad', 'i');
+  const SOURCES = ['tide-array-costs-2026', 'harbour-survey-2026'];
+  const SUMMARY = 'summaries/tide-array-costs-2026.json';
+  const DEBATE = 'debates/debate-00000000-0000-4000-8000-0000000000a1.json';
+  const nodeIdsIn = (text: string): string[] => [...text.matchAll(new RegExp('[a-z]{2,6}-(?:desires|beliefs|intentions)-[0-9]{3}', 'g'))].map((m) => m[0]);
+
+  it('two source documents: metadata with an id, a title and a url, a snapshot of at least 100 words, folder name equal to the id', () => {
+    for (const id of SOURCES) {
+      const meta = json(A, `sources/${id}/metadata.json`);
+      expect(meta.id).toBe(id);
+      expect(typeof meta.title).toBe('string');
+      expect(String(meta.url)).toMatch(new RegExp('^https://example[.]invalid/'));
+      const snapshot = readFile(A, `sources/${id}/snapshot.md`);
+      expect(snapshot.split(new RegExp('\\s+')).filter(Boolean).length, id).toBeGreaterThanOrEqual(100);
+      for (const tag of meta.pov_tags as string[]) expect(ctxA.campByKey(tag), `${id} pov_tags ${tag}`).toBeDefined();
+    }
+  });
+
+  it('the summary: its doc_id is a source, its key points sit under the pack\'s camp keys and name nodes of that camp, and it yields evidence links', () => {
+    const summary = json(A, SUMMARY);
+    expect(SOURCES).toContain(summary.doc_id);
+    const byCamp = summary.pov_summaries as Record<string, { key_points: { taxonomy_node_id: string }[] }>;
+    expect(Object.keys(byCamp).sort()).toEqual([...ctxA.campKeys].sort());
+    for (const [camp, { key_points }] of Object.entries(byCamp)) {
+      expect(key_points.length, camp).toBeGreaterThan(0);
+      for (const kp of key_points) expect(ctxA.campOfNodeId(kp.taxonomy_node_id), `${camp}: ${kp.taxonomy_node_id}`).toBe(ctxA.campByKey(camp));
+    }
+    expect(extractSummaryEvidenceLinks(summary as never).length).toBeGreaterThan(0);
+  });
+
+  it('an unmapped concept carries its per-camp text in the camp map of ADR-0005 section 7, read through readCampRecord, one entry per camp', () => {
+    const [concept] = json(A, SUMMARY).unmapped_concepts as Record<string, unknown>[];
+    const r = readCampRecord(ctxA, 'summary.unmapped_concept', concept);
+    expect(r.form).toBe('camp-map');
+    expect(Object.keys(r.values).sort()).toEqual([...ctxA.campKeys].sort());
+    expect(readCampRecord(ctxB, 'summary.unmapped_concept', concept).form).toBe('none');
+  });
+
+  it('the debate passes DebateSessionSchema, seats exactly the pack\'s camps, and every reference is a node of the pack', () => {
+    const session = json(A, DEBATE);
+    expect(DebateSessionSchema.safeParse(session).success).toBe(true);
+    expect((session.active_povers as string[]).sort()).toEqual([...ctxA.campKeys].sort());
+    for (const e of session.transcript as { speaker: string; taxonomy_refs: { node_id: string }[] }[]) {
+      expect(ctxA.campByKey(e.speaker), e.speaker).toBeDefined();
+      for (const ref of e.taxonomy_refs) expect(ctxA.isNodeId(ref.node_id), ref.node_id).toBe(true);
+    }
+  });
+
+  it('every node id the added files name is a node of pack-a taxonomy, and none is valid for pack-b: the documents FAIL pack-b\'s checks', () => {
+    const own = new Set<string>();
+    for (const f of ['builder.json', 'steward-camp.json', 'witness.json']) for (const n of (json(A, `taxonomy/data/${f}`).nodes as { id: string }[])) own.add(n.id);
+    const text = [SUMMARY, DEBATE].map((f) => readFile(A, f)).join('\n');
+    const ids = nodeIdsIn(text);
+    expect(ids.length).toBeGreaterThan(0);
+    for (const id of ids) { expect(own.has(id), id).toBe(true); expect(ctxB.isNodeId(id), id).toBe(false); }
+  });
+
+  it('nothing added carries an AI camp key, label or the AI domain phrase', () => {
+    const files = [SUMMARY, DEBATE, ...SOURCES.flatMap((id) => [`sources/${id}/metadata.json`, `sources/${id}/snapshot.md`])];
+    for (const f of files) expect(readFile(A, f), f).not.toMatch(AI_WORD);
+  });
+
+  it('pack-b stays the sparse pack: no sources, summaries, debates or embeddings', () => {
+    for (const rel of ['sources', 'summaries', 'debates', 'taxonomy/data/embeddings.json']) expect(fs.existsSync(path.join(B.root, ...rel.split('/'))), rel).toBe(false);
+    expect(fs.existsSync(path.join(A.root, 'taxonomy', 'data', 'embeddings.json'))).toBe(true);
+  });
+
+  it('the pack stays small', () => {
+    const size = (dir: string): number => fs.readdirSync(dir, { withFileTypes: true }).reduce((n, e) => n + (e.isDirectory() ? size(path.join(dir, e.name)) : fs.statSync(path.join(dir, e.name)).size), 0);
+    expect(size(A.root)).toBeLessThan(120 * 1024);
   });
 });

@@ -1,0 +1,63 @@
+{
+  "id": "00000000-0000-4000-8000-0000000000a1",
+  "title": "Who should pay for the next tidal array?",
+  "created_at": "2026-12-01T00:00:00.000Z",
+  "updated_at": "2026-12-01T00:10:00.000Z",
+  "phase": "closed",
+  "topic": {
+    "original": "Who should pay for the next tidal array?",
+    "refined": null,
+    "final": "Who should pay for the next tidal array?"
+  },
+  "source_type": "topic",
+  "source_ref": "",
+  "source_content": "",
+  "active_povers": [
+    "builder",
+    "steward",
+    "witness"
+  ],
+  "user_is_pover": false,
+  "transcript": [
+    {
+      "id": "e1",
+      "timestamp": "2026-12-01T00:01:00.000Z",
+      "type": "opening",
+      "speaker": "builder",
+      "content": "Build the next array now and let measured cost decide the one after.",
+      "taxonomy_refs": [
+        {
+          "node_id": "bld-beliefs-002",
+          "relevance": "anchor"
+        }
+      ]
+    },
+    {
+      "id": "e2",
+      "timestamp": "2026-12-01T00:02:00.000Z",
+      "type": "opening",
+      "speaker": "steward",
+      "content": "Pay for monitoring of the harbours first, then for the array.",
+      "taxonomy_refs": [
+        {
+          "node_id": "stw-beliefs-002",
+          "relevance": "anchor"
+        }
+      ]
+    },
+    {
+      "id": "e3",
+      "timestamp": "2026-12-01T00:03:00.000Z",
+      "type": "opening",
+      "speaker": "witness",
+      "content": "Publish the audited figures before anyone decides who pays.",
+      "taxonomy_refs": [
+        {
+          "node_id": "wit-beliefs-002",
+          "relevance": "anchor"
+        }
+      ]
+    }
+  ],
+  "context_summaries": []
+}

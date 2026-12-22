@@ -1,0 +1,19 @@
+{
+  "id": "harbour-survey-2026",
+  "title": "Harbour and Fishing Cooperative Survey on Tidal Arrays",
+  "url": "https://example.invalid/tidal/harbour-survey-2026",
+  "authors": [
+    "L. Quay"
+  ],
+  "date_published": "2026-05-12",
+  "source_type": "report",
+  "pov_tags": [
+    "steward",
+    "witness"
+  ],
+  "topic_tags": [
+    "harbours",
+    "fisheries"
+  ],
+  "one_liner": "What harbour masters and fishing cooperatives reported after arrays were installed."
+}
