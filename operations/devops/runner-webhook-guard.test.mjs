@@ -4,6 +4,8 @@
 // condition it exercises. The success arm is the clean-summary test.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { parseSummary, guardVerdict } from './runner-webhook-guard.mjs';
 
 const CLEAN = [
@@ -88,4 +90,18 @@ test('guardVerdict: partial summary (missing fields) refuses on the missing site
   const v = guardVerdict({ tests: 4, pass: null, fail: 0, cancelled: null, skipped: 0, todo: 0 });
   assert.equal(v.ok, false);
   assert.deepEqual(v.problems.map((p) => p.site), ['guardVerdict:pass', 'guardVerdict:cancelled']);
+});
+
+// t/2834#12 (DevOps Lead; TL concurs p/9#2380): a read failure of the guard's input is reported
+// as-is — ::error:: naming the input path and the original error — and exits 1 directly. It is
+// never substituted with empty input (silent diagnostic degradation, docs/error-handling.md).
+test('CLI: unreadable input exits 1 with ::error:: naming the path and the original error (t/2834#12)', () => {
+  const missing = fileURLToPath(new URL('./runner-webhook-guard-does-not-exist.tap', import.meta.url));
+  const guard = fileURLToPath(new URL('./runner-webhook-guard.mjs', import.meta.url));
+  const r = spawnSync(process.execPath, [guard, missing], { encoding: 'utf8' });
+  assert.equal(r.status, 1, `exit code must be 1, got ${r.status}; stdout:\n${r.stdout}`);
+  assert.match(r.stdout, /::error::/, 'a read failure must surface as a ::error:: annotation');
+  assert.match(r.stdout, /ENOENT|EPERM|EACCES/, 'the original read error must be reported, not swallowed');
+  assert.ok(r.stdout.includes(missing), `the input path must be named in the error; stdout:\n${r.stdout}`);
+  assert.doesNotMatch(r.stdout, /summary:/, 'a read failure exits directly; the verdict path must not run');
 });

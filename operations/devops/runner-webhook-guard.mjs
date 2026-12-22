@@ -54,12 +54,17 @@ export function guardVerdict(counts) {
 // CLI: node runner-webhook-guard.mjs [file] — reads node --test output (file or stdin),
 // prints the summary line and the verdict, exits 0 (ok) or 1 (problems). Used by ci.yml.
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  let text = '';
   const arg = process.argv[2];
+  let text;
   try {
     text = arg ? readFileSync(arg, 'utf8') : readFileSync(0, 'utf8');
-  } catch {
-    text = '';
+  } catch (e) {
+    // t/2834#12 (DevOps Lead; TL concurs p/9#2380): a read failure is reported as it is —
+    // ::error:: naming the input path and the original error — and exits 1 directly. It is
+    // never substituted with empty input (silent diagnostic degradation, docs/error-handling.md).
+    const source = arg ?? 'stdin (fd 0)';
+    console.log(`::error::runner-webhook-guard: cannot read node --test output from ${source}: ${e?.message ?? String(e)} — fail closed; next: fix the webhook-test step's capture input and re-run`);
+    process.exit(1);
   }
   const counts = parseSummary(text);
   const summary = FIELDS.map((f) => `${f}=${counts[f] === null ? '?' : counts[f]}`).join(' ');
@@ -70,7 +75,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.exit(0);
   }
   for (const p of v.problems) {
-    console.log(`::error::runner webhook tests: ${p.field}=${p.value} (expected ${p.expected}; t/2834 guard fails closed)`);
+    console.log(`::error::runner webhook tests: ${p.field}=${p.value} (expected ${p.expected}) — next: inspect the webhook-test step's raw node --test output above; the t/2834 guard fails closed on any missing or unexpected count`);
   }
   process.exit(1);
 }
