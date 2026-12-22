@@ -8,8 +8,8 @@
 #   old  <run dir>   (<data root>/claims/v2/<docId>/runs/<runId>/canonical.txt in production; the run dir the caller already holds)
 #
 # Readers take the new place first and fall back to the run dir with one WARN per run, only when a sources root is configured.
-# Writers write the sources layout when a sources checkout holds the document; the run-dir copy stays until the data move (t/2019
-# plan E) so nothing public loses the feature in between: flip $script:ClaimCanonicalKeepRunDirCopy then.
+# Writers write the sources layout when a sources checkout holds the document. D-223 / t/2679: the run-dir copy is off by default;
+# Write-ClaimRun still keeps it when no sources checkout holds the document, and Publish-ClaimRunStore never publishes it.
 #
 #   Get-ClaimCanonicalRelPath        { SourcesPath; DataPath } for a doc id and run id; refuses anything that is not one plain segment
 #   Get-ClaimCanonicalSourcesRoot    the sources checkout, or $null when none is there
@@ -17,7 +17,7 @@
 #   Read-ClaimCanonicalText          the text of a Get-ClaimEnrichRun run
 #   Write-ClaimCanonicalToSources    writes the sources-layout copy; returns its path or $null
 
-$script:ClaimCanonicalKeepRunDirCopy = $true
+$script:ClaimCanonicalKeepRunDirCopy = $false   # D-223 / t/2679: canonical.txt belongs under the sources checkout, not public run data.
 $script:ClaimCanonicalFallbackWarned = [System.Collections.Generic.HashSet[string]]::new()
 
 function Assert-ClaimCanonicalSegment {

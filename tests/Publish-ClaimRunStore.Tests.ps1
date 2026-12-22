@@ -203,6 +203,21 @@ Describe 'Publish-ClaimRunStore' -Tag 'ingestion' {
         { script:Run @{ Apply = $true; FreezeRecordPath = (Join-Path $script:Root 'r.json'); Ticket = 't/9'; Go = 'soon' } } | Should -Throw '*-Go*'
     }
 
+    It 'never stages runs/<run>/canonical.txt with -Include <Mode>; it is returned in Excluded (t/2679)' -ForEach @(
+        @{ Mode = 'All'; Extra = @{} },
+        @{ Mode = 'InGit'; Extra = @{ Include = 'InGit'; ArchiveRef = 'claims-v2-r5/batch3.tar.gz'; ArchiveSha256 = ('ab' * 32) } }
+    ) {
+        script:Doc $script:Store 'doc-a' 'r2'
+        script:Put (Join-Path $script:Store 'doc-a/runs/r2/canonical.txt') 'sources-only text'
+        $r = script:Run ($Extra + @{ Apply = $true })
+        $rel = 'claims/v2/doc-a/runs/r2/canonical.txt'
+        Test-Path -LiteralPath (Join-Path $script:Data $rel) | Should -BeFalse
+        @($r.Targets) | Should -Not -Contain $rel
+        @($r.Excluded) | Should -Be @($rel)
+        Test-Path -LiteralPath (Join-Path $script:Store 'doc-a/runs/r2/canonical.txt') | Should -BeTrue
+        Test-Path -LiteralPath (Join-Path $script:Data 'claims/v2/doc-a/runs/r2/claims.jsonl') | Should -BeTrue
+    }
+
     Context '-Include InGit (t/1781: archival kinds stay out of git)' {
         BeforeEach {
             $script:Ig = @{ Include = 'InGit'; ArchiveRef = 'claims-v2-r5/batch3.tar.gz'; ArchiveSha256 = ('ab' * 32) }
@@ -210,7 +225,7 @@ Describe 'Publish-ClaimRunStore' -Tag 'ingestion' {
             $rd = 'doc-a/runs/r2'
             $script:Archival = @('calls.jsonl', 'windows.jsonl', 'dropped.jsonl', 'enrich/embeddings.abc123def456.npy', 'enrich/relations.calls.abc123def456.jsonl',
                 'enrich/doc_analysis.dropped.abc123def456.jsonl', 'enrich/evidence_profile.calls.abc123def456.jsonl')
-            $script:Kept = @('canonical.txt', 'claims.jsonl', 'manifest.json', 'enrich/relations.abc123def456.jsonl', 'enrich/embeddings.index.abc123def456.json',
+            $script:Kept = @('claims.jsonl', 'manifest.json', 'enrich/relations.abc123def456.jsonl', 'enrich/embeddings.index.abc123def456.json',
                 'enrich/evidence_profile.abc123def456.jsonl', 'enrich/vocabulary_model.abc123def456.jsonl')
             foreach ($f in @($script:Archival) + @('canonical.txt', 'enrich/relations.abc123def456.jsonl', 'enrich/embeddings.index.abc123def456.json', 'enrich/evidence_profile.abc123def456.jsonl', 'enrich/vocabulary_model.abc123def456.jsonl')) {
                 script:Put (Join-Path $script:Store "$rd/$f") "x $f`n"
@@ -221,18 +236,19 @@ Describe 'Publish-ClaimRunStore' -Tag 'ingestion' {
             $run = Join-Path $script:Data 'claims/v2/doc-a/runs/r2'
             foreach ($f in $script:Kept) { Test-Path (Join-Path $run $f) | Should -BeTrue -Because "$f is a reader or result file" }
             foreach ($f in $script:Archival) { Test-Path (Join-Path $run $f) | Should -BeFalse -Because "$f is archival" }
-            @($r.Excluded | Sort-Object) | Should -Be @($script:Archival | ForEach-Object { "claims/v2/doc-a/runs/r2/$_" } | Sort-Object)
+            @($r.Excluded | Sort-Object) | Should -Be @(@($script:Archival) + 'canonical.txt' | ForEach-Object { "claims/v2/doc-a/runs/r2/$_" } | Sort-Object)
             foreach ($t in @($r.Targets)) { $t | Should -Not -Match '\.npy$|calls\.jsonl$|windows\.jsonl$|dropped' }
             Test-Path (Join-Path $script:Data 'claims/v2/doc-a/current.json') | Should -BeTrue
         }
-        It 'the default (All) copies every file and excludes none' {
+        It 'the default (All) copies every archival file but never canonical.txt (t/2679)' {
             $r = script:Run @{ Apply = $true }
-            @($r.Excluded).Count | Should -Be 0
+            @($r.Excluded) | Should -Be @('claims/v2/doc-a/runs/r2/canonical.txt')
+            Test-Path -LiteralPath (Join-Path $script:Data 'claims/v2/doc-a/runs/r2/canonical.txt') | Should -BeFalse
             foreach ($f in $script:Archival) { Test-Path (Join-Path $script:Data "claims/v2/doc-a/runs/r2/$f") | Should -BeTrue }
         }
         It 'a dry run lists the same Excluded and writes nothing' {
             $r = script:Run $script:Ig
-            @($r.Excluded).Count | Should -Be $script:Archival.Count
+            @($r.Excluded).Count | Should -Be ($script:Archival.Count + 1)
             Test-Path (Join-Path $script:Data 'claims') | Should -BeFalse
         }
         It 'an archival file already in the data worktree under the same run is a removal and is deleted' {
@@ -256,7 +272,7 @@ Describe 'Publish-ClaimRunStore' -Tag 'ingestion' {
             $j.archive | Should -Be 'claims-v2-r5/batch3.tar.gz'
             $j.archiveSha256 | Should -Be ('ab' * 32)
             $paths = @($j.files | ForEach-Object path)
-            $paths | Should -Be @($script:Archival | Sort-Object { $_ } -CaseSensitive)   # sorted, run-relative
+            $paths | Should -Be @(@($script:Archival) + 'canonical.txt' | Sort-Object { $_ } -CaseSensitive)   # sorted, run-relative; canonical is sources-only (t/2679)
             foreach ($e in $j.files) {
                 $b = [System.IO.File]::ReadAllBytes((Join-Path $script:Store "doc-a/runs/r2/$($e.path)"))
                 $e.bytes | Should -Be $b.Length

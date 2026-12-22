@@ -27,7 +27,8 @@ function Publish-ClaimRunStore {
     .DESCRIPTION
         Dry run by default (returns the plan; writes nothing). With -Apply, per document:
           - the store's current run must have manifest.checks.passed = true, else the document is skipped with a WARN (a failed run is never published);
-          - every file of the store's folder is copied byte for byte (current.json last, so an interrupted publish never points at a missing run);
+          - every file of the store's folder except runs/<run_id>/canonical.txt is copied byte for byte (current.json last, so an
+            interrupted publish never points at a missing run); canonical.txt is always left out (D-223 / t/2679), under either -Include mode;
             a file whose bytes are already identical is left alone and is NOT a freeze target;
           - a run directory in the data worktree that the store does not have (the replaced pilot run) is MOVED to <ArchiveRoot>/<doc>/<run>, outside
             the served repo, and every file of it is a freeze removal. Nothing is deleted.
@@ -43,7 +44,7 @@ function Publish-ClaimRunStore {
     .PARAMETER DocId
         Only these documents; default every folder in the store.
     .PARAMETER Include
-        'All' (default) copies every file. 'InGit' (t/1781) leaves out the archival kinds: embedding matrices (.npy), enrich call logs and dropped rows,
+        'All' (default) copies every file except runs/<run_id>/canonical.txt. 'InGit' (t/1781) also leaves out the archival kinds: embedding matrices (.npy), enrich call logs and dropped rows,
         raw replies (calls.jsonl), windows.jsonl and dropped.jsonl; the paths are returned in Excluded (data-repo-relative) for the archive step. A file of
         those kinds already in the data worktree under a published run is a removal. Every run that left files out also gets runs/<run>/archived.json
         { archive, archiveSha256, files: [{ path (run-relative), bytes, sha256 }] } (sorted by path), written as a freeze target like any other file.
@@ -100,7 +101,9 @@ function Publish-ClaimRunStore {
     $targets = [System.Collections.Generic.List[string]]::new(); $removals = [System.Collections.Generic.List[string]]::new()
     $archived = [System.Collections.Generic.List[string]]::new(); $fileSha = [ordered]@{}
     $excluded = [System.Collections.Generic.List[string]]::new()
-    $skip = { param([string]$relInDoc) $Include -eq 'InGit' -and $relInDoc -match $archival }
+    # t/2679 (D-223): canonical.txt is sources-only and is never staged, even with -Include All or when no sources checkout exists.
+    # Its data-repo-relative path is returned in Excluded in both modes so the archive step can account for it; a stale public copy is a removal.
+    $skip = { param([string]$relInDoc) $relInDoc -match '(^|/)runs/[^/]+/canonical\.txt$' -or ($Include -eq 'InGit' -and $relInDoc -match $archival) }
     foreach ($d in $docs) {
         $src = Join-Path $StoreRoot $d
         $curPath = Join-Path $src 'current.json'

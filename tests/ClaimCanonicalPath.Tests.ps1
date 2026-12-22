@@ -103,16 +103,16 @@ Describe 'Write-ClaimRun writes the sources layout (t/2039)' -Tag 'unit' {
         New-Item -ItemType Directory -Path (Join-Path $script:Src2 'doc-a') -Force | Out-Null
         New-Item -ItemType Directory -Path $script:Store -Force | Out-Null
     }
-    It 'writes <Where> and keeps the run-dir copy' -ForEach @(@{ Where = 'the sources copy'; UseSrc = $true }, @{ Where = 'no sources copy (SourcesRoot null)'; UseSrc = $false }) {
+    It 'writes <Where>; by default the run-dir copy exists only without a sources copy (t/2679)' -ForEach @(@{ Where = 'the sources copy'; UseSrc = $true }, @{ Where = 'no sources copy (SourcesRoot null)'; UseSrc = $false }) {
         $res = InModuleScope AITriad -Parameters @{ Store = $script:Store; Src = $script:Src2; UseSrc = $UseSrc } {
             param($Store, $Src, $UseSrc)
             $text = 'Alpha holds.'
             $sha = Get-ClaimSha256Hex -Text $text
             $p = @{ StoreRoot = $Store; DocId = 'doc-a'; RunId = 'r1'; CanonicalText = $text; CanonicalSha256 = $sha; JudgeRate = 1.0; ArchiveRoot = (Join-Path (Split-Path -Parent $Store) 'archive-t2039'); SourcesRoot = $(if ($UseSrc) { $Src } else { $null }) }
             $null = Write-ClaimRun @p -WarningAction SilentlyContinue
-            @{ Run = [System.IO.File]::ReadAllText((Join-Path $Store 'doc-a/runs/r1/canonical.txt')); Src = (Join-Path $Src 'doc-a/derived/r1/canonical.txt') }
+            @{ RunExists = (Test-Path -LiteralPath (Join-Path $Store 'doc-a/runs/r1/canonical.txt')); Src = (Join-Path $Src 'doc-a/derived/r1/canonical.txt') }
         }
-        $res.Run | Should -BeExactly 'Alpha holds.'
+        $res.RunExists | Should -Be (-not $UseSrc)
         if ($UseSrc) { [System.IO.File]::ReadAllText($res.Src) | Should -BeExactly 'Alpha holds.' } else { Test-Path -LiteralPath $res.Src | Should -BeFalse }
     }
 }
@@ -244,6 +244,9 @@ Describe 'Resolve and Write helpers (t/2039)' -Tag 'unit' {
 }
 
 Describe 'Write-ClaimRun wiring (t/2039)' -Tag 'unit' {
+    It 'defaults ClaimCanonicalKeepRunDirCopy to false (D-223 / t/2679)' {
+        InModuleScope AITriad { $script:ClaimCanonicalKeepRunDirCopy } | Should -BeFalse
+    }
     BeforeEach {
         $script:W = Join-Path $script:Root "w-$([guid]::NewGuid().ToString('N').Substring(0,6))"
         $script:WStore = Join-Path $script:W 'store'
@@ -284,7 +287,7 @@ Describe 'Write-ClaimRun wiring (t/2039)' -Tag 'unit' {
                 $text = 'Alpha holds.'
                 $root = if ($UseSrc) { $Src } else { $null }
                 $null = Write-ClaimRun -StoreRoot $Store -DocId 'doc-w' -RunId 'r1' -CanonicalText $text -CanonicalSha256 (Get-ClaimSha256Hex -Text $text) -JudgeRate 1.0 -ArchiveRoot (Join-Path (Split-Path -Parent $Store) 'arch') -SourcesRoot $root -WarningAction SilentlyContinue
-            } finally { $script:ClaimCanonicalKeepRunDirCopy = $true }
+            } finally { $script:ClaimCanonicalKeepRunDirCopy = $false }
             Test-Path -LiteralPath (Join-Path $Store 'doc-w/runs/r1/canonical.txt')
         }
         $r | Should -Be $Expect
