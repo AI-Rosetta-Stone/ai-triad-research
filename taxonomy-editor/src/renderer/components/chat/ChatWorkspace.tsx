@@ -7,7 +7,7 @@ import { useChatStore } from '../../hooks/useChatStore';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { api, isElectronMode } from '@bridge';
 import { POVER_INFO } from '../../types/debate';
-import type { TaxonomyRef } from '../../types/debate';
+import type { SpeakerId, TaxonomyRef } from '../../types/debate';
 import type { ChatEntry, ChatMode } from '../../types/chat';
 import { ModeChangeMarker, isModeChangeMarker } from './ModeChangeMarker';
 import { CHAT_MODE_INFO } from '../../types/chat';
@@ -285,7 +285,7 @@ function ExportButton({ chat }: { chat: { topic: string; mode: ChatMode; pover: 
       await api.exportChatToFile(
         chat.transcript,
         format,
-        { title: chat.topic, mode: chat.mode as 'brainstorm' | 'inform' | 'decide', pov: chat.pover as 'accelerationist' | 'safetyist' | 'skeptic',
+        { title: chat.topic, mode: chat.mode as 'brainstorm' | 'inform' | 'decide', pov: chat.pover as Exclude<SpeakerId, 'user'>,
           // t/2502: the desktop PDF turns taxonomy references into links under this base (main WARNs once when it is absent).
           baseUrl: useTaxonomyStore.getState().communityServerUrl || undefined },
       );

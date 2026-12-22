@@ -111,7 +111,7 @@ import { createTopicBlobBackends } from './storage/topicBlobBackends.js'; // t/2
 import { topicBlobEnvironment } from './topicBlobEnvironment.js';
 import { configureCommunityTopicStores } from './community/communityTopicStore.js'; // t/2176
 import { runBootDataRootCheck } from './bootDataRootCheck.js'; // t/2163 D2c part 1
-import { createBootEmbeddingsReadiness, runBootEmbeddingsProbe, topicCanaryIds } from './topicEmbeddingsReadiness.js'; // t/2163 D2c part 2
+import { createBootEmbeddingsReadiness, runBootEmbeddingsProbe, topicCanaryIds, createCanaryIdsMemo } from './topicEmbeddingsReadiness.js'; // t/2163 D2c part 2
 import { validateTopicDataRoot } from './storage/dataRootValidator.js'; // t/2300 slice 1 (ServerStorage)
 import { buildTopicReadinessContext } from './topicReadinessContext.js'; // t/2421
 import { createHostedLeadImageTrigger } from './leadImageTriggerHosted.js';
@@ -447,6 +447,9 @@ const topicResolver = createTopicContextResolver({
   requestTopicId: getRequestTopicId,
 });
 
+// t/2748: the canary ids of the default topic, from its own taxonomy, for /readyz of a derived list (no constant of the AI topic in code); the boot probe of an explicit list uses the same ids.
+const embeddingsCanaryIds = createCanaryIdsMemo(() => topicCanaryIds(topicResolver, (p) => fileIO.getBackend().readFile(p, { optional: true }), (m) => log.server.warn({ component: 'topic' }, m)));
+
 // t/2429: the site-state stores (the admin allowlist is the first) are wired ONCE here, before the first request; a configured blob store whose phase list does not name a wired store refuses to start.
 const siteState = wireSiteState(process.env);
 
@@ -478,6 +481,7 @@ const serverCtx: ServerCtx = {
   topicReadiness,
   bootEmbeddings,
   nonDefaultRequestTopicId,
+  embeddingsCanaryIds,
   topicBackends,
   topicBlobBackends,
   topicAllowsAnonymousReading: (id) => topicRegistry.forTopic(id).anonymousReading,
@@ -1333,7 +1337,7 @@ assertStateRootIsolation(); // t/2643: refuse start if staging's state root wasn
 // the old rev keeps serving, so the process stays up (liveness) with no crash-loop (t/2683 class).
 // t/4760: NOT awaited, so a slow data mount (up to DATA_ROOT_MOUNT_WAIT_MS) can't hold off listen(); /readyz says 'warming' until it settles.
 // t/2163 D2c part 1: with an EXPLICIT topic list the DEFAULT topic's own root is what is validated (bootDataRootCheck.ts); a derived one-topic list keeps validateDataRoot().
-void runBootDataRootCheck(topicRegistry, { validateLegacy: () => fileIO.validateDataRoot(), validateTopic: validateTopicDataRoot, processRepo: process.env.GITHUB_REPO }).then(() => { setDataRootReady(); void runBootEmbeddingsProbe({ registry: topicRegistry, holder: bootEmbeddings, after: embeddingsPrewarmSettled, embeddingsPath: async () => { const c = await topicResolver.current(); return c.resolve(`${c.taxonomyDir}/embeddings.json`); }, canaryIds: () => topicCanaryIds(topicResolver, (p) => fileIO.getBackend().readFile(p, { optional: true }), (m) => log.server.warn({ component: 'topic' }, m)), read: (p) => fileIO.getBackend().readFile(p, { optional: true }), warn: (m) => log.server.warn({ component: 'topic' }, m) }); }, (err: unknown) => { // t/3309: cache readiness for /readyz
+void runBootDataRootCheck(topicRegistry, { validateLegacy: () => fileIO.validateDataRoot(), validateTopic: validateTopicDataRoot, processRepo: process.env.GITHUB_REPO }).then(() => { setDataRootReady(); void runBootEmbeddingsProbe({ registry: topicRegistry, holder: bootEmbeddings, after: embeddingsPrewarmSettled, embeddingsPath: async () => { const c = await topicResolver.current(); return c.resolve(`${c.taxonomyDir}/embeddings.json`); }, canaryIds: async () => [...(await embeddingsCanaryIds())], read: (p) => fileIO.getBackend().readFile(p, { optional: true }), warn: (m) => log.server.warn({ component: 'topic' }, m) }); }, (err: unknown) => { // t/3309: cache readiness for /readyz
   // t/3309 step-3: record the definitive failure for the /readyz gate, then CONTINUE (no exit(1)).
   // The boot exit(1)/DATA_ROOT_VALIDATION_ENFORCE path is REMOVED — after the staging Arm-B GV proved
   // the /readyz warm-gate blocks a misprovisioned rev (t/3309#21), the readiness gate supersedes the

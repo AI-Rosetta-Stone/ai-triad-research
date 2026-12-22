@@ -580,7 +580,7 @@ function RightPane({
 // Starter chips prefill the dialog's mode + topic rather than a composer, since none exists
 // before a chat is created.
 /** What the dialog opens with: a starter chip gives mode and topic, Home gives a camp (and maybe both). */
-type NewChatPrefill = { mode?: ChatMode; topic?: string; camp?: 'accelerationist' | 'safetyist' | 'skeptic' };
+type NewChatPrefill = { mode?: ChatMode; topic?: string; camp?: string }; // t/2763: camp is the active topic's camp key, not the AI three
 
 function useNewChatDialog() {
   const [show, setShow] = useState(false);

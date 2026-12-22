@@ -20,6 +20,7 @@ import { EdgeDetailPanel } from '../edge-browser/EdgeDetailPanel';
 import { ToolbarPaneRenderer, isFullWidthPanel, PhoneToolClose } from '../shared/ToolbarPaneRenderer';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { useCanWrite } from '../../hooks/useCanWrite';
+import { useTopicOffers } from '../../hooks/useOfferedTools';
 import { getLineageInfo } from '../../data/lineageLookup';
 import { getCategoryLabel } from '../../data/lineageCategories';
 import { POV_KEYS } from '@lib/debate/types';
@@ -70,7 +71,8 @@ interface SituationsListPaneProps {
 /** t/1172: '+ New' is for readers who can write; an anonymous or read-only reader would only get a 403. */
 export function NewSituationButton({ onCreate }: { onCreate: () => void }) {
   const canWrite = useCanWrite();
-  if (!canWrite) return null;
+  const offersEdit = useTopicOffers('edit'); // t/2791 (Design): a topic without `edit` has no create control
+  if (!canWrite || !offersEdit) return null;
   return (
     <button className="btn btn-sm" onClick={onCreate}>
       + New
@@ -241,6 +243,7 @@ function SituationsNormalDetail({
   detailCollapsed, setDetailCollapsed, isPhone, selectedNodeId, setSelectedNodeId,
   selectedNode, supersededPovNode, handlePin, handleRelated, handleDebate, pinnedStack, hasToolbarPane,
 }: SituationsNormalDetailProps) {
+  const offersEdit = useTopicOffers('edit');
   return (
     <>
       {detailCollapsed ? (
@@ -271,7 +274,7 @@ function SituationsNormalDetail({
               </div>
             </>
           ) : (
-            <div className="detail-panel-empty">Select a situation node to edit</div>
+            <div className="detail-panel-empty">{offersEdit ? 'Select a situation node to edit' : 'Select a situation to read'}</div>
           )}
         </div>
       )}

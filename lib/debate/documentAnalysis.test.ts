@@ -240,6 +240,41 @@ describe('buildTaxonomySample', () => {
   });
 });
 
+// ── buildTaxonomySample on the topic shape (t/2764) ────────
+// The sample reads camps through campEntries, so a topic's `camps` map gives the same text as the legacy three fields, and a topic with other camp keys
+// gives one section per camp in its declared order. Pinned before the input type leaves the three fields.
+
+describe('buildTaxonomySample on the topic shape (t/2764)', () => {
+  const sit = [makeSituationNode('sit-001', 'A Situation')];
+  const policies = [{ id: 'pol-001', action: 'Regulate frontier AI' }];
+
+  it('gives byte-identical text for the AI camps as a camps map and as the three legacy fields', () => {
+    const acc = [makePovNode('acc-beliefs-001', 'Acc A'), makePovNode('acc-desires-002', 'Acc B')];
+    const saf = [makePovNode('saf-beliefs-001', 'Saf A')];
+    const skp = [makePovNode('skp-intentions-001', 'Skp A')];
+    const legacy = makeTaxonomy({ accelerationist: acc, safetyist: saf, skeptic: skp, situations: sit, policies });
+    const topic = { camps: { accelerationist: { nodes: acc }, safetyist: { nodes: saf }, skeptic: { nodes: skp } }, situations: { nodes: sit }, policyRegistry: legacy.policyRegistry };
+    const scores = new Map([['acc-desires-002', 0.9], ['acc-beliefs-001', 0.1]]);
+
+    expect(buildTaxonomySample(topic)).toBe(buildTaxonomySample(legacy));
+    expect(buildTaxonomySample(topic, scores)).toBe(buildTaxonomySample(legacy, scores));
+    expect(buildTaxonomySample(legacy)).toBe([
+      'ACCELERATIONIST NODES:', '  acc-beliefs-001: Acc A', '  acc-desires-002: Acc B', '',
+      'SAFETYIST NODES:', '  saf-beliefs-001: Saf A', '',
+      'SKEPTIC NODES:', '  skp-intentions-001: Skp A', '',
+      'SITUATION NODES:', '  sit-001: A Situation', '',
+      'POLICY ITEMS:', '  pol-001: Regulate frontier AI',
+    ].join('\n'));
+  });
+
+  it('gives one section per camp, in declared order, for a topic whose camps are not the AI three', () => {
+    const topic = { camps: { pro: { nodes: [makePovNode('pro-beliefs-001', 'Pro A')] }, con: { nodes: [makePovNode('con-beliefs-001', 'Con A')] } }, situations: { nodes: [] }, policyRegistry: [] };
+    expect(buildTaxonomySample(topic)).toBe(
+      ['PRO NODES:', '  pro-beliefs-001: Pro A', '', 'CON NODES:', '  con-beliefs-001: Con A', ''].join('\n'),
+    );
+  });
+});
+
 // ── documentAnalysisPrompt ─────────────────────────────────
 
 describe('documentAnalysisPrompt', () => {

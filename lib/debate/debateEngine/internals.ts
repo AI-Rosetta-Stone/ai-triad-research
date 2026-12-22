@@ -204,7 +204,7 @@ export interface DebateEngineInternals {
   // ── core state ──
   config: DebateConfig;
   session: DebateSession;
-  taxonomy: import('../taxonomyLoader.js').LoadedTaxonomy;
+  taxonomy: import('../taxonomyLoader.js').DebateTaxonomy;
   adapter: import('../aiAdapter.js').AIAdapter;
   apiCallCount: number;
   totalResponseTimeMs: number;

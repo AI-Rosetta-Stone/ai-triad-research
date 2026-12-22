@@ -12,6 +12,7 @@ import { useState } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useAuthStatus } from '../../hooks/useAuthStatus';
 import { useSettingsDialog } from '../../hooks/useSettingsDialog';
+import { offersOnlyReading, useOfferedTools } from '../../hooks/useOfferedTools';
 import {
   readFreeTierAcknowledged, useServedByFreePool, writeFreeTierAcknowledged,
 } from '../shared/FreeTierDisclosure';
@@ -57,7 +58,10 @@ export function AnonymousBanner() {
   const [acknowledged, setAcknowledged] = useState(readFreeTierAcknowledged);
   const [dismissed, setDismissed] = useState(readDismissedThisSession);
   const [expanded, setExpanded] = useState(false);
+  const { tools } = useOfferedTools();
   if (!anonymous) return null;
+  // t/2791 (Design): the notice says the visitor's WORK is lost; a topic that offers reading only has no tool that saves any, so it shows no such notice.
+  if (offersOnlyReading(tools)) return null;
 
   const freePool = served === true;
   const needsAck = freePool && !acknowledged;

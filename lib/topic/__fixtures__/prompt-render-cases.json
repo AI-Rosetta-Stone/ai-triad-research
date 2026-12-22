@@ -1,0 +1,243 @@
+{
+  "_comment": "Shared render vectors for the prompt-template grammar v1 (t/2744#4, t/2786): the PowerShell Expand-RSPromptTemplate and its TypeScript twin (t/2787) both run every case and must agree. Each case: name, template, optional replacements (caller values, inserted literally), and expected (the exact text) or errorCode (template_unknown_token, template_required_slot_missing). `warnings`, when present, is the number of warnings the render logs. The context and the slot registry are shared by all cases. Camp prefixes have no hyphen; they render with one. An escaped brace is a backslash before the double brace.",
+  "context": {
+    "name": "Clean Power",
+    "domainPhrase": "clean power",
+    "camps": [
+      {
+        "key": "solar",
+        "label": "Solar",
+        "prefix": "sol",
+        "description": "Backs solar first."
+      },
+      {
+        "key": "wind",
+        "label": "Wind",
+        "prefix": "win",
+        "description": "Backs wind first."
+      },
+      {
+        "key": "tidal",
+        "label": "Tidal",
+        "prefix": "tid",
+        "description": "Backs tidal first."
+      }
+    ],
+    "wording": {
+      "voice": {
+        "solar": "bright",
+        "wind": "steady"
+      },
+      "note": "Keep {{TOPIC_NAME}} literal.",
+      "steps": [
+        "one",
+        "two"
+      ],
+      "campBlock": {
+        "graph-query": "- custom block"
+      }
+    }
+  },
+  "registry": {
+    "voice": {
+      "kind": "byKey",
+      "ifAbsent": "omit"
+    },
+    "note": {
+      "kind": "text",
+      "ifAbsent": "omit"
+    },
+    "steps": {
+      "kind": "list",
+      "ifAbsent": "omit"
+    },
+    "campBlock": {
+      "kind": "byKey",
+      "ifAbsent": "neutral",
+      "neutralStyle": "bullet-label-prefix"
+    },
+    "needed": {
+      "kind": "text",
+      "ifAbsent": "omit",
+      "required": true
+    },
+    "recs": {
+      "kind": "records",
+      "ifAbsent": "omit"
+    },
+    "absent": {
+      "kind": "text",
+      "ifAbsent": "omit"
+    }
+  },
+  "cases": [
+    {
+      "name": "no tokens: text and caller placeholders are unchanged",
+      "template": "Plain {{CAMP}} text.\n",
+      "expected": "Plain {{CAMP}} text.\n"
+    },
+    {
+      "name": "topic name, domain phrase and camp count",
+      "template": "The {{TOPIC_DOMAIN}} debate in {{TOPIC_NAME}} has {{CAMP_COUNT}} camps.",
+      "expected": "The clean power debate in Clean Power has 3 camps."
+    },
+    {
+      "name": "camp keys joined with or",
+      "template": "Pick {{CAMP_KEYS:or}}.",
+      "expected": "Pick solar or wind or tidal."
+    },
+    {
+      "name": "camp labels with an oxford or",
+      "template": "{{CAMP_LABELS:oxford-or}}",
+      "expected": "Solar, Wind, or Tidal"
+    },
+    {
+      "name": "camp keys quoted and piped",
+      "template": "{{CAMP_KEYS:pipe:quoted}}",
+      "expected": "\"solar\"|\"wind\"|\"tidal\""
+    },
+    {
+      "name": "camp prefixes carry their hyphen",
+      "template": "{{CAMP_PREFIXES:comma}}",
+      "expected": "sol-, win-, tid-"
+    },
+    {
+      "name": "camp keys default to comma",
+      "template": "{{CAMP_KEYS}}",
+      "expected": "solar, wind, tidal"
+    },
+    {
+      "name": "camp list: bullet-label-prefix",
+      "template": "{{CAMP_LIST:bullet-label-prefix}}\n",
+      "expected": "- **Solar** (sol-): Backs solar first.\n- **Wind** (win-): Backs wind first.\n- **Tidal** (tid-): Backs tidal first.\n"
+    },
+    {
+      "name": "camp list: bullet-key-prefix",
+      "template": "{{CAMP_LIST:bullet-key-prefix}}",
+      "expected": "- **solar** (prefix `sol-`): Backs solar first.\n- **wind** (prefix `win-`): Backs wind first.\n- **tidal** (prefix `tid-`): Backs tidal first."
+    },
+    {
+      "name": "camp list: bullet-label-key",
+      "template": "{{CAMP_LIST:bullet-label-key}}",
+      "expected": "- **Solar** (solar): Backs solar first.\n- **Wind** (wind): Backs wind first.\n- **Tidal** (tidal): Backs tidal first."
+    },
+    {
+      "name": "a caller replacement wins over a reserved name",
+      "template": "{{TOPIC_NAME}} {{CAMP}}",
+      "replacements": {
+        "TOPIC_NAME": "Mine",
+        "CAMP": "x"
+      },
+      "expected": "Mine x"
+    },
+    {
+      "name": "an escaped double brace renders literally",
+      "template": "\\{{TOPIC_NAME}} is literal",
+      "expected": "{{TOPIC_NAME}} is literal"
+    },
+    {
+      "name": "a slot value that contains a token is not rescanned",
+      "template": "{{SLOT:note}}",
+      "expected": "Keep {{TOPIC_NAME}} literal."
+    },
+    {
+      "name": "an absent omit slot alone on its line is removed (LF)",
+      "template": "a\n{{SLOT:absent}}\nb\n",
+      "expected": "a\nb\n",
+      "warnings": 0
+    },
+    {
+      "name": "an absent omit slot alone on its line is removed (CRLF)",
+      "template": "a\r\n{{SLOT:absent}}\r\nb\r\n",
+      "expected": "a\r\nb\r\n",
+      "warnings": 0
+    },
+    {
+      "name": "an absent inline slot renders empty and warns once",
+      "template": "x{{SLOT:absent}}y{{SLOT:absent}}z",
+      "expected": "xyz",
+      "warnings": 1
+    },
+    {
+      "name": "a byKey slot with the key present",
+      "template": "v: {{SLOT:voice:solar}}",
+      "expected": "v: bright"
+    },
+    {
+      "name": "a byKey slot with the key absent renders empty and warns",
+      "template": "v: {{SLOT:voice:tidal}}.",
+      "expected": "v: .",
+      "warnings": 1
+    },
+    {
+      "name": "a list slot renders one item per line",
+      "template": "{{SLOT:steps}}",
+      "expected": "one\ntwo"
+    },
+    {
+      "name": "campBlock present",
+      "template": "{{SLOT:campBlock:graph-query}}",
+      "expected": "- custom block"
+    },
+    {
+      "name": "campBlock absent falls back to the manifest-derived list",
+      "template": "{{SLOT:campBlock:taxonomy-proposal}}\n",
+      "expected": "- **Solar** (sol-): Backs solar first.\n- **Wind** (win-): Backs wind first.\n- **Tidal** (tid-): Backs tidal first.\n"
+    },
+    {
+      "name": "EACH_CAMP inline with a separator",
+      "template": "[{{EACH_CAMP:begin:comma}}\"{{CAMP:key}}\"{{EACH_CAMP:end}}]",
+      "expected": "[\"solar\", \"wind\", \"tidal\"]"
+    },
+    {
+      "name": "EACH_CAMP inline default separator and index",
+      "template": "{{EACH_CAMP:begin}}{{CAMP:index}}={{CAMP:label}}{{EACH_CAMP:end}}",
+      "expected": "0=Solar\n1=Wind\n2=Tidal"
+    },
+    {
+      "name": "EACH_CAMP whole-line block with a camp slot (LF)",
+      "template": "{\n{{EACH_CAMP:begin:comma-newline}}\n  \"{{CAMP:key}}\": {\"v\": \"{{CAMP:slot:voice}}\"}\n{{EACH_CAMP:end}}\n}\n",
+      "expected": "{\n  \"solar\": {\"v\": \"bright\"},\n  \"wind\": {\"v\": \"steady\"},\n  \"tidal\": {\"v\": \"\"}\n}\n"
+    },
+    {
+      "name": "EACH_CAMP whole-line block (CRLF)",
+      "template": "{\r\n{{EACH_CAMP:begin:comma-newline}}\r\n  \"{{CAMP:key}}\"\r\n{{EACH_CAMP:end}}\r\n}\r\n",
+      "expected": "{\r\n  \"solar\",\r\n  \"wind\",\r\n  \"tidal\"\r\n}\r\n"
+    },
+    {
+      "name": "a required slot the pack does not supply",
+      "template": "{{SLOT:needed}}",
+      "errorCode": "template_required_slot_missing"
+    },
+    {
+      "name": "an unknown slot id is a platform error",
+      "template": "{{SLOT:nope}}",
+      "errorCode": "template_unknown_token"
+    },
+    {
+      "name": "an unknown separator",
+      "template": "{{CAMP_KEYS:bogus}}",
+      "errorCode": "template_unknown_token"
+    },
+    {
+      "name": "an unknown camp list style",
+      "template": "{{CAMP_LIST:zzz}}",
+      "errorCode": "template_unknown_token"
+    },
+    {
+      "name": "a records slot cannot be read by a template",
+      "template": "{{SLOT:recs}}",
+      "errorCode": "template_unknown_token"
+    },
+    {
+      "name": "an unknown camp field in a block",
+      "template": "{{EACH_CAMP:begin}}{{CAMP:nope}}{{EACH_CAMP:end}}",
+      "errorCode": "template_unknown_token"
+    },
+    {
+      "name": "other placeholders and fragments names are left alone",
+      "template": "{{label}} {{edge-type-vocabulary}} {{CAMP:key}}",
+      "expected": "{{label}} {{edge-type-vocabulary}} {{CAMP:key}}"
+    }
+  ]
+}

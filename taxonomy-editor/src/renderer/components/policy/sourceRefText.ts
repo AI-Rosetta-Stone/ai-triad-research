@@ -23,7 +23,7 @@ const STANCE_PHRASES: Record<string, string> = {
 
 /** The reference line: stance in words, the perspective it comes from, and where in the document ('Introduction'). */
 export function referenceLine(ref: SourceReference): string {
-  const stance = STANCE_PHRASES[ref.stance] ?? ref.stance;
+  const stance = STANCE_PHRASES[ref.stance] ?? ref.stance ?? ''; // t/2775: a source index that does not carry a stance has none, never the word 'null'
   const pov = POV_FULL[ref.pov];
   const view = pov ? (ref.pov === 'situations' ? ' (Situations)' : ` (${pov} view)`) : ref.pov ? ` (${ref.pov})` : '';
   return `${stance}${view}${ref.excerptContext ? `, ${ref.excerptContext}` : ''}`;

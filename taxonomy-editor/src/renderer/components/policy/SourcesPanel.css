@@ -170,3 +170,9 @@
   background: var(--bg-primary);
   color: var(--text-primary);
 }
+
+/* t/2775: what a topic's source index does not carry is said in the muted tone, never in red */
+.sources-panel-note, .sources-panel-muted { font-size: var(--text-sm); color: var(--text-secondary); }
+.sources-panel-note { margin: 0; }
+.sources-panel-topnote { margin-bottom: 8px; }
+.sources-panel-doc-id { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--text-sm); font-weight: 400; }

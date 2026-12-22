@@ -9,7 +9,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import type { AIAdapter, ExtendedAIAdapter } from './aiAdapter.js';
-import type { LoadedTaxonomy } from './taxonomyLoader.js';
+import type { DebateTaxonomy } from './taxonomyLoader.js';
 import { loadSourceEvidenceIndex, loadDocTitles } from './evidenceIndexLoader.js';
 import type {
   DebateSession,
@@ -224,7 +224,7 @@ export class DebateEngine {
 
   private config: DebateConfig;
   private adapter: AIAdapter;
-  private taxonomy: LoadedTaxonomy;
+  private taxonomy: DebateTaxonomy;
   private session!: DebateSession;
   private onProgress?: (p: DebateProgress) => void;
   private apiCallCount = 0;
@@ -376,7 +376,7 @@ export class DebateEngine {
     }
   }
 
-  constructor(config: DebateConfig, adapter: AIAdapter | ExtendedAIAdapter, taxonomy: LoadedTaxonomy) {
+  constructor(config: DebateConfig, adapter: AIAdapter | ExtendedAIAdapter, taxonomy: DebateTaxonomy) {
     const merged: DebateConfig['stageModels'] = { ...config.stageModels };
 
     if (config.evaluatorModel && !merged.evaluator) {
@@ -820,7 +820,7 @@ export class DebateEngine {
     checkpoint: DebateSession,
     config: DebateConfig,
     adapter: AIAdapter | ExtendedAIAdapter,
-    taxonomy: LoadedTaxonomy,
+    taxonomy: DebateTaxonomy,
     onProgress?: (p: DebateProgress) => void,
   ): Promise<DebateSession> {
     const engine = new DebateEngine(config, adapter, taxonomy);

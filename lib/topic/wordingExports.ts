@@ -12,3 +12,4 @@ export {
   type IntroCheckIssue, type IntroFieldId, type IntroFields, type IntroRead,
 } from './intro.js';
 export { readCampRecord, writeCampRecord, type CampRecordContext, type CampRecordRead } from './campRecords.js';
+export { allOf, listOf, neutralCopy, numberWord, type NeutralCopy, type NeutralInput, type NeutralStep } from './neutralCopy.js';

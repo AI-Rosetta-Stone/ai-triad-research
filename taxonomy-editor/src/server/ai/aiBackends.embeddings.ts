@@ -96,34 +96,37 @@ export function getEmbeddingsCacheStatus(): { present: boolean; nodeCount: numbe
   return { present: true, nodeCount: Object.keys(embeddingsCache.nodes ?? {}).length };
 }
 
-/** t/3165: a stable core POV belief node used as the /readyz + deploy-gate RESOLUTION canary.
- *  If the taxonomy ever legitimately drops it, update this one constant (the resolution check
- *  will otherwise false-fail; corpusNodeCount>0 distinguishes that config case from a dead cache). */
-export const EMBEDDINGS_RESOLUTION_CANARY = 'acc-beliefs-003';
 const EMBEDDING_DIM = 384; // all-MiniLM-L6-v2
 
 /**
  * t/3165: RESOLUTION probe (presence != resolution). The t/3165 class is a cache that is
  * present (nodeCount>0) but doesn't actually resolve a keyed lookup at runtime (stale/wrong
- * corpus, or empty/corrupt vectors). Asserts the canary id resolves to a real EMBEDDING_DIM
+ * corpus, or empty/corrupt vectors). Asserts a canary id resolves to a real EMBEDDING_DIM
  * vector — the SAME `nodes[id].vector` lookup the compute path uses (embeddingResolver.ts),
  * so /readyz gates on the real resolve path, not mere file presence. `/readyz` and DevOps2's
  * deploy gate (t/3091) share this single predicate.
+ *
+ * t/2748: the canary ids are an ARGUMENT, taken from the topic's own taxonomy (the first few node ids of its first camp file, topicEmbeddingsReadiness.ts, the rule of
+ * t/2163#13): no constant of the AI topic stays in code. Ready when at least one of them resolves; no ids at all is not resolving. `canaryId` is the one that resolved, else the first.
  */
-export function getEmbeddingsResolution(): {
+export function getEmbeddingsResolution(canaryIds: readonly string[]): {
   present: boolean; nodeCount: number | null; resolves: boolean; canaryId: string;
 } {
   const cache = embeddingsCache;
   const present = !!(cache && cache.nodes && Object.keys(cache.nodes).length > 0);
   const nodeCount = cache ? Object.keys(cache.nodes ?? {}).length : null;
-  const vec = cache?.nodes?.[EMBEDDINGS_RESOLUTION_CANARY]?.vector;
+  const nodes = cache?.nodes ?? {};
+  const resolvedId = canaryIds.find((id) => {
+    const vec = Object.hasOwn(nodes, id) ? nodes[id]?.vector : undefined;
+    return Array.isArray(vec) && vec.length === EMBEDDING_DIM && vec.some((v) => v !== 0);
+  });
   // t/3192: non-prod-only test knob — force resolves:false so /readyz returns 503 warming, letting
   // DevOps exercise the deploy warm-gate's FIRE arm (resolves:false → block the traffic-shift)
   // against a REAL staging/throwaway revision without an actually-broken cache. Gated to
   // NODE_ENV!=='production' so it can NEVER force a false-negative /readyz in prod.
   const forceResolvesFalse = process.env.NODE_ENV !== 'production' && process.env.READYZ_FORCE_RESOLVES_FALSE === '1';
-  const resolves = !forceResolvesFalse && present && Array.isArray(vec) && vec.length === EMBEDDING_DIM && vec.some((v) => v !== 0);
-  return { present, nodeCount, resolves, canaryId: EMBEDDINGS_RESOLUTION_CANARY };
+  const resolves = !forceResolvesFalse && present && resolvedId !== undefined;
+  return { present, nodeCount, resolves, canaryId: resolvedId ?? canaryIds[0] ?? '' };
 }
 
 /** Reset the embeddings cache — test isolation only. */
@@ -261,7 +264,7 @@ export async function computeEmbeddings(
   const local = await corpusFor(opts);
   // t/3086: pre-pass hit count (cheap dict lookup, same data resolveEmbeddings uses).
   const cacheHits = (ids && local)
-    ? ids.filter(id => id != null && local.nodes[id] != null).length
+    ? ids.filter(id => id != null && Object.hasOwn(local.nodes, id) && local.nodes[id] != null).length // t/2782: an own key only, an inherited name such as `constructor` is a miss
     : 0;
   const cacheMisses = texts.length - cacheHits;
 

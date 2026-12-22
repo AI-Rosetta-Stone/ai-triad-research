@@ -22,6 +22,7 @@ import { api } from '@bridge';
 import type { PromptCatalogEntry } from '../../data/promptCatalog';
 import { PROMPT_CATALOG } from '../../data/promptCatalog';
 import { campFile, campKeysOf } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
+import { useTopicOffers } from '../../hooks/useOfferedTools';
 
 const COLLAPSE_STORAGE_KEY = 'taxonomy-editor-conflict-collapsed';
 const COLLAPSE_VERSION_KEY = 'taxonomy-editor-conflict-collapsed-version';
@@ -379,6 +380,7 @@ function ConflictListColumn({
   selectedNodeId,
   setSelectedNodeId,
 }: ConflictListColumnProps) {
+  const offersEdit = useTopicOffers('edit'); // t/2791 (Design): a topic without `edit` has no create control
   if (fullWidth) {
     return (
       <div className="list-panel list-panel-full">
@@ -421,9 +423,11 @@ function ConflictListColumn({
       <div className="list-panel-header">
         <h2>Conflicts</h2>
         <div className="list-panel-header-actions">
-          <button className="btn btn-sm" onClick={() => setShowNew(true)}>
-            + New
-          </button>
+          {offersEdit && (
+            <button className="btn btn-sm" onClick={() => setShowNew(true)}>
+              + New
+            </button>
+          )}
           <button className="pane-collapse-btn" onClick={() => setListCollapsed(true)} title="Collapse" aria-label="Collapse panel">&lsaquo;</button>
         </div>
       </div>

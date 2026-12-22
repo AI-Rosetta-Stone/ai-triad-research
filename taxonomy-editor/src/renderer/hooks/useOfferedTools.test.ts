@@ -20,7 +20,7 @@ vi.mock('../lib/clientConfig', () => ({
 const prefix = vi.hoisted(() => ({ value: null as string | null }));
 vi.mock('../lib/siteAddress', () => ({ pageTopic: () => prefix.value }));
 
-const { useOfferedTools, offersOnlyReading, __resetUnknownToolsWarningForTests } = await import('./useOfferedTools');
+const { useOfferedTools, useTopicOffers, offersOnlyReading, offersTool, __resetUnknownToolsWarningForTests } = await import('./useOfferedTools');
 
 describe('useOfferedTools (t/2789)', () => {
   beforeEach(() => { record.mockClear(); __resetUnknownToolsWarningForTests(); cfg.value = {}; cfg.initialized = true; prefix.value = null; vi.stubEnv('VITE_TARGET', 'web'); });
@@ -65,5 +65,28 @@ describe('useOfferedTools (t/2789)', () => {
     expect(offersOnlyReading('all')).toBe(false);
     expect(offersOnlyReading(undefined)).toBe(false);
     expect(offersOnlyReading(['chat'])).toBe(false);
+  });
+
+  it('offersTool: every tool for all and for no list (default topic, desktop), only the named ones for a list (t/2791)', () => {
+    expect(offersTool('all', 'edit')).toBe(true);
+    expect(offersTool(undefined, 'edit')).toBe(true);
+    expect(offersTool(['chat'], 'edit')).toBe(false);
+    expect(offersTool(['chat', 'edit'], 'edit')).toBe(true);
+    expect(offersTool([], 'edit')).toBe(false);
+  });
+
+  it('useTopicOffers: a topic page offers nothing until its config answers, then what the config names (t/2791, Quality on #8226)', () => {
+    prefix.value = 'orchard-trade';
+    cfg.value = { topic: { tools: ['edit'] } };
+    cfg.initialized = false;
+    expect(renderHook(() => useTopicOffers('edit')).result.current).toBe(false);
+    cfg.initialized = true;
+    expect(renderHook(() => useTopicOffers('edit')).result.current).toBe(true);
+    expect(renderHook(() => useTopicOffers('chat')).result.current).toBe(false);
+  });
+
+  it('useTopicOffers: the default address and the desktop do not wait, and offer every tool', () => {
+    cfg.initialized = false;
+    expect(renderHook(() => useTopicOffers('edit')).result.current).toBe(true);
   });
 });

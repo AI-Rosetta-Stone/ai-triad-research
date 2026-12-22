@@ -20,6 +20,11 @@ export function offersOnlyReading(tools: 'all' | readonly string[] | undefined):
 
 let warnedUnknownTools = false;
 
+/** True when a tools value offers the tool: every tool for `all` and for no list at all (the default topic, the desktop app), else only the ones named. Reading is not a tool id. */
+export function offersTool(tools: 'all' | readonly string[] | undefined, toolId: string): boolean {
+  return tools === undefined || tools === 'all' || tools.includes(toolId);
+}
+
 export function useOfferedTools(): { tools: 'all' | readonly string[] | undefined; ready: boolean } {
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   useEffect(() => onClientConfigRefresh(rerender), []);
@@ -40,3 +45,9 @@ export function useOfferedTools(): { tools: 'all' | readonly string[] | undefine
 
 /** Test hook. */
 export function __resetUnknownToolsWarningForTests(): void { warnedUnknownTools = false; }
+
+/** Whether this page's topic offers the tool (t/2791: the controls that create or edit are drawn only for a topic that offers `edit`). */
+export function useTopicOffers(toolId: string): boolean {
+  const { tools, ready } = useOfferedTools();
+  return ready && offersTool(tools, toolId); // a topic page that has not heard from its config yet offers nothing: no flash of a create or edit control (Quality, #8226)
+}

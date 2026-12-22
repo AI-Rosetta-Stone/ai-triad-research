@@ -41,7 +41,9 @@ async function call(opts: { request: () => Promise<TopicContext>; open?: boolean
 
 const KEYS = ['id', 'isDefault', 'manifest', 'tools'];
 const MANIFEST_KEYS = ['camps', 'domainPhrase', 'issue', 'modules', 'name', 'subtopics'];
-const CAMP_KEYS = ['color', 'description', 'glyph', 'key', 'label', 'prefix', 'role', 'shortLabel', 'variants'];
+// t/2771 (Shared Lib p/76#99): the public form may also carry `compat` (the manifest) and `slot` (each camp), optional keys of lib/topic's PublicTopicSchema; valid before and after that change.
+const OPTIONAL_MANIFEST_KEYS = ['compat'];
+const CAMP_KEYS = ['color', 'description', 'glyph', 'key', 'label', 'prefix', 'role', 'shortLabel', 'slot', 'variants'];
 
 describe('GET /api/topic (t/2603)', () => {
   it('the default topic: id, isDefault, tools and the allow-listed manifest; cacheable', async () => {
@@ -50,7 +52,9 @@ describe('GET /api/topic (t/2603)', () => {
     const body = out.body as { id: string; isDefault: boolean; tools: string; manifest: Record<string, unknown> };
     expect(Object.keys(body).sort()).toEqual(KEYS);
     expect(body.id).toBe(BUILTIN_AI_CONTEXT.id); expect(body.isDefault).toBe(true); expect(body.tools).toBe('all');
-    expect(Object.keys(body.manifest).sort()).toEqual(MANIFEST_KEYS);
+    const manifestKeys = Object.keys(body.manifest).sort();
+    expect(MANIFEST_KEYS.every((k) => manifestKeys.includes(k))).toBe(true); // the required keys are all there
+    expect(manifestKeys.every((k) => MANIFEST_KEYS.includes(k) || OPTIONAL_MANIFEST_KEYS.includes(k))).toBe(true); // and nothing else but the optional ones
     expect((body.manifest.camps as Array<Record<string, unknown>>).map((c) => c.key)).toEqual(['accelerationist', 'safetyist', 'skeptic']);
     for (const c of body.manifest.camps as Array<Record<string, unknown>>) expect(Object.keys(c).sort().every((k) => CAMP_KEYS.includes(k))).toBe(true);
     expect(body.manifest.modules).toEqual({ policyActions: BUILTIN_AI_CONTEXT.modules.policyActions, empiricalFactCheck: BUILTIN_AI_CONTEXT.modules.empiricalFactCheck });

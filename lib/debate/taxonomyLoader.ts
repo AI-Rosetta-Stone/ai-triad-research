@@ -107,6 +107,12 @@ export type TopicTaxonomy = Omit<LoadedTaxonomy, LegacyCampKey> & {
   camps: Record<string, { nodes: PovNode[] }>;
 };
 
+/**
+ * The taxonomy a debate reads (t/2764): a topic's, or the legacy three-field shape until 3 B removes it (tests and the deprecated loaders still make it). The engine
+ * and its pipelines read the camps only through campAccessors, and every other field the two shapes share, so either arm gives the same debate for the AI topic.
+ */
+export type DebateTaxonomy = TopicTaxonomy | LoadedTaxonomy;
+
 export interface ConflictFile {
   claim_id: string;
   claim_label: string;
@@ -569,6 +575,15 @@ export function legacyTaxonomy(taxonomy: TopicTaxonomy, ctx: TopicContext): Load
 /** @deprecated [topic-wrapper] Loads the built-in AI topic; use loadTaxonomyIn(ctx, repoRoot). */
 export function loadTaxonomy(repoRoot: string): LoadedTaxonomy {
   return legacyTaxonomy(loadTaxonomyIn(BUILTIN_AI_CONTEXT, repoRoot), BUILTIN_AI_CONTEXT);
+}
+
+/**
+ * @deprecated [topic-wrapper] Loads the built-in AI topic in the topic shape, for the server's inquiry deps only (t/2764, PA ruling t/2764#18): the server may not
+ * name the built-in context (t/1969#9 point A). Removed when the server's inquiry deps read the request topic's taxonomy through that topic's own backend
+ * (t/2779). `loadTaxonomyIn(topic, root)` is not that: it reads another topic's files from the process's own data root.
+ */
+export function loadTopicTaxonomy(repoRoot: string): TopicTaxonomy {
+  return loadTaxonomyIn(BUILTIN_AI_CONTEXT, repoRoot);
 }
 
 // ── Conflict loading ─────────────────────────────────────

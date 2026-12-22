@@ -79,6 +79,32 @@ export async function topicCanaryIds(
   }
 }
 
+/** How long an EMPTY answer (the taxonomy not readable yet) is remembered, so a public /readyz polled in a loop does not re-read the taxonomy on every probe (Security p/93#652). */
+export const CANARY_IDS_EMPTY_MEMORY_MS = 7_000;
+
+/**
+ * t/2748: the canary ids of a derived one-topic list, read from the taxonomy on the first /readyz and kept once found. Concurrent probes share ONE read (single flight); an empty answer
+ * is remembered for a few seconds, then asked again.
+ */
+export function createCanaryIdsMemo(load: () => Promise<string[]>, now: () => number = Date.now): () => Promise<readonly string[]> {
+  let kept: readonly string[] | null = null;
+  let inFlight: Promise<readonly string[]> | null = null;
+  let emptyAt = -Infinity;
+  const run = async (): Promise<readonly string[]> => {
+    try {
+      const ids = await load();
+      if (ids.length > 0) kept = ids; else emptyAt = now();
+      return ids;
+    } finally { inFlight = null; }
+  };
+  return async () => {
+    if (kept) return kept;
+    if (now() - emptyAt < CANARY_IDS_EMPTY_MEMORY_MS) return [];
+    inFlight ??= run();
+    return inFlight;
+  };
+}
+
 /** What `/readyz` reads: the boot probe of an explicit list's default topic, or `unset` (a derived list, or the probe has not finished). */
 export type BootEmbeddingsState = { kind: 'unset' } | EmbeddingsProbe;
 

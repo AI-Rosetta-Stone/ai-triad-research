@@ -19,3 +19,7 @@
   .fsc-btn { min-height: 44px; width: 100%; }
   .fsc-toggle-text { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 }
+
+/* t/2775: a source known only by its id shows the id in mono; a field not recorded is said in the muted tone */
+.fsc-title-id { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 400; }
+.fsc-muted { color: var(--text-muted); }
