@@ -223,6 +223,18 @@ export function buildInquiryRunPipeline(topic: TopicContext): InquiryPipelineRun
         }
         const docTitles = docMetaMapFromSourcesIndex(await loadSourcesIndex());
         const loaded = getLoadedTaxonomy();
+        // t/2778 (PA ruling t/2778#11 b): the debate runs on the built-in AI topic's taxonomy, so a request for another topic is refused rather than
+        // answered from the AI pack. /api/inquiry is a default-only route, so this guards a deployment whose default topic is not the AI topic.
+        if (topic.id !== loaded.topic.id) {
+          throw new ActionableError({
+            goal: `Run the inquiry debate for topic "${topic.id}"`,
+            problem: `the inquiry debate can only use the "${loaded.topic.id}" taxonomy, and this request is for "${topic.id}"`,
+            location: 'inquiryPipelineDeps.buildInquiryRunPipeline runDebate',
+            nextSteps: [`Serve inquiries only for the "${loaded.topic.id}" topic until the server reads each topic's own taxonomy (t/2779)`],
+            httpStatus: 500,
+            code: 'INQUIRY_TOPIC_NOT_SERVED',
+          });
+        }
         return runHeadlessDebate({ ...config, soulResolver: resolvePoverInfo, ...(docTitles ? { docTitles } : {}) }, adapter, loaded.taxonomy, loaded.topic, onProgress);
       },
       // t/476: called once by the pipeline, after relevance is recorded, with the same session object.

@@ -192,6 +192,23 @@ describe('t/4917 — debate progress reaches the job through the prod wiring', (
     expect(h.runHeadlessDebateMock.mock.calls[0][4]).toBe(onProgress);   // t/2778: after config, adapter, taxonomy and the topic
   });
 
+  it('runDebate passes the loaded taxonomy with the context it was loaded for (t/2778)', async () => {
+    await buildInquiryRunPipeline(BUILTIN_AI_CONTEXT)(REQUEST, CTX);
+    await h.capturedDeps!.runDebate(config, 'q', vi.fn());
+    expect(h.runHeadlessDebateMock.mock.calls[0][2]).toEqual({ embeddings: {} });
+    expect(h.runHeadlessDebateMock.mock.calls[0][3]).toEqual({ id: 'ai-policy' });
+  });
+
+  it('runDebate refuses a request topic that is not the loaded taxonomy\'s, and runs no debate (t/2778, PA t/2778#11 b)', async () => {
+    const other = nonAiTopicContext();
+    await buildInquiryRunPipeline(other)(REQUEST, CTX);
+    await expect(h.capturedDeps!.runDebate(config, 'q', vi.fn())).rejects.toMatchObject({
+      code: 'INQUIRY_TOPIC_NOT_SERVED',
+      message: expect.stringContaining(`the inquiry debate can only use the "ai-policy" taxonomy, and this request is for "${other.id}"`),
+    });
+    expect(h.runHeadlessDebateMock).not.toHaveBeenCalled();
+  });
+
   it('deps.onDebateProgress is the job context\'s sink', async () => {
     const onDebateProgress = vi.fn();
     await buildInquiryRunPipeline(BUILTIN_AI_CONTEXT)(REQUEST, { ...CTX, onDebateProgress });
