@@ -11,6 +11,8 @@ import type { TranscriptEntry } from '@lib/debate/types';
 import { groundingFor, type GroundingCategory, type GroundingLookup, type GroundingNode, type GroundingTier } from '@lib/debate/grounding';
 
 export type { GroundingCategory, GroundingLookup, GroundingNode, GroundingTier, GroundingRef } from '@lib/debate/grounding';
+import type { CampSlice } from '@lib/debate/campSlice';
+import { useTopic } from '../../topic/TopicProvider'; // t/2778: the hooks' camps and prefixes come from this document's topic
 
 export const UNKNOWN_NODE_LABEL = 'unknown node';
 /** The BDI groups in the taxonomy's order, then Situations. */
@@ -77,13 +79,23 @@ async function loadLookup(): Promise<GroundingLookup | null> {
 const NO_TAXONOMY: GroundingLookup = { label: () => undefined, tier: () => undefined };
 
 /** Whether any camp statement cites a node: without one the tab is not shown (and no taxonomy is read). */
-export function hasCampRefs(transcript: readonly TranscriptEntry[] | undefined): boolean {
-  return !!transcript?.some(e => CAMP_IDS.includes(e.speaker) && (e.taxonomy_refs?.length ?? 0) > 0);
+export function hasCampRefs(transcript: readonly TranscriptEntry[] | undefined, campIds: readonly string[] = CAMP_IDS): boolean {
+  return !!transcript?.some(e => campIds.includes(e.speaker) && (e.taxonomy_refs?.length ?? 0) > 0);
+}
+
+/** The document topic's camps in declared order, as the sub-tabs list them (t/2778, TL ruling t/2763: the hooks read useTopic()). */
+function useTopicWhyCamps(): { topic: CampSlice; camps: readonly { id: string; label: string }[]; ids: readonly string[] } {
+  const topic = useTopic();
+  return useMemo(() => {
+    const camps = topic.camps.map(c => ({ id: c.key, label: c.label }));
+    return { topic, camps, ids: camps.map(c => c.id) };
+  }, [topic]);
 }
 
 /** The Why state without the unknown-node log: for a second reader of it (the in-debate find counter, t/1699), so a node is logged once. */
 export function useWhyCamps(transcript: readonly TranscriptEntry[] | undefined): WhyState {
-  const has = hasCampRefs(transcript);
+  const topicCamps = useTopicWhyCamps();
+  const has = hasCampRefs(transcript, topicCamps.ids);
   const [lookup, setLookup] = useState<{ lookup: GroundingLookup | null } | null>(null);
   useEffect(() => {
     if (!has) return;
@@ -93,7 +105,7 @@ export function useWhyCamps(transcript: readonly TranscriptEntry[] | undefined):
     void lookupOnce().then(l => { if (!cancelled) setLookup({ lookup: l }); });
     return () => { cancelled = true; };
   }, [has]);
-  return useWhyState(has, transcript, lookup);
+  return useWhyState(has, transcript, lookup, topicCamps);
 }
 
 export function useWhyGrounding(transcript: readonly TranscriptEntry[] | undefined): WhyState {
@@ -107,13 +119,19 @@ export function useWhyGrounding(transcript: readonly TranscriptEntry[] | undefin
   return state;
 }
 
-function useWhyState(has: boolean, transcript: readonly TranscriptEntry[] | undefined, lookup: { lookup: GroundingLookup | null } | null): WhyState {
+function useWhyState(
+  has: boolean,
+  transcript: readonly TranscriptEntry[] | undefined,
+  lookup: { lookup: GroundingLookup | null } | null,
+  topicCamps: ReturnType<typeof useTopicWhyCamps>,
+): WhyState {
   return useMemo((): WhyState => {
     if (!has || !transcript) return { status: 'hidden' };
     if (lookup === null) return { status: 'loading' };
     const l = lookup.lookup ?? NO_TAXONOMY;
-    const camps = WHY_CAMPS.map(camp => ({ camp, nodes: groundingFor(transcript, l, { speakers: [camp.id] }).nodes })).filter(c => c.nodes.length > 0);
-    const total = groundingFor(transcript, l, { speakers: CAMP_IDS }).nodes.length;
+    const { topic, camps: whyCamps, ids } = topicCamps;
+    const camps = whyCamps.map(camp => ({ camp, nodes: groundingFor(transcript, l, { speakers: [camp.id], camps: topic }).nodes })).filter(c => c.nodes.length > 0);
+    const total = groundingFor(transcript, l, { speakers: ids, camps: topic }).nodes.length;
     return { status: 'ready', camps, total, taxonomyLoaded: lookup.lookup !== null };
-  }, [has, transcript, lookup]);
+  }, [has, transcript, lookup, topicCamps]);
 }

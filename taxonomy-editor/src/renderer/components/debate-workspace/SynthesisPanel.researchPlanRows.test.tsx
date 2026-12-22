@@ -5,7 +5,7 @@
 // the copy flow, Esc close with focus return, and rows that stay independent.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 import { buildOpenQuestionPlan, buildNextMovePlan } from '@lib/debate/researchPlans';
 
@@ -20,6 +20,10 @@ import { SynthesisPanelView, PURPOSE_OPEN_QUESTION, PURPOSE_NEXT_MOVE } from './
 import { expandAllSections } from './expandAllSections.test-util';
 import { PLAN_NOTICE, copiedLine } from './ResearchPlanBlock';
 import { GEMINI_URL } from './researchPlan';
+
+import { topicWrapper } from '../../topic/testing';
+// t/2778: the Why-tab hooks (whyGrounding) read useTopic(), so every render here runs inside a TopicProvider with the built-in AI context.
+const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
 
 const CAMPS = ['accelerationist', 'safetyist', 'skeptic'];
 

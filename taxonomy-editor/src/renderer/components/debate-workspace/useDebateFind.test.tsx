@@ -2,13 +2,18 @@
 // and the card switch to the full statement when the current match is in a card on another view.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { renderHook, act, render, screen } from '@testing-library/react';
+import { renderHook as rtlRenderHook, act, render as rtlRender, screen } from '@testing-library/react';
 
 vi.mock('@bridge', () => ({ isElectronMode: () => false }));
 vi.mock('./SynthesisTop', () => ({ panelFindOffsets: () => ({ total: 0 }) }));
 
 import { useDebateFind, findCountText, findAnnouncement, effectiveQuery, FIND_DEBOUNCE_MS } from './useDebateFind';
 import { DebateFindBar } from './DebateFindBar';
+
+import { topicWrapper } from '../../topic/testing';
+// t/2778: the Why-tab hooks (whyGrounding) read useTopic(), so every render here runs inside a TopicProvider with the built-in AI context.
+const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
+const renderHook = ((cb: Parameters<typeof rtlRenderHook>[0], options?: Parameters<typeof rtlRenderHook>[1]) => rtlRenderHook(cb, { ...options, wrapper: topicWrapper() })) as typeof rtlRenderHook;
 
 const debate = (entries: { id: string; content: string; display_tier?: string; type?: string }[]) =>
   ({ id: 'd1', transcript: entries.map(e => ({ type: 'statement', speaker: 'safetyist', ...e })) }) as never;

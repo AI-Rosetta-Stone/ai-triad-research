@@ -2,7 +2,7 @@
 // entry counted once, fact-check cards not switched, and the 2-character minimum applied to the debounced query.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { renderHook, act } from '@testing-library/react';
+import { renderHook as rtlRenderHook, act } from '@testing-library/react';
 
 vi.mock('@bridge', () => ({ isElectronMode: () => false }));
 const panel = vi.hoisted(() => ({ total: 0 }));
@@ -10,6 +10,10 @@ vi.mock('./SynthesisTop', () => ({ panelFindOffsets: () => ({ total: panel.total
 
 import { useDebateFind, FIND_DEBOUNCE_MS } from './useDebateFind';
 import { scrollWithin } from '../../utils/scrollWithin';
+
+import { topicWrapper } from '../../topic/testing';
+// t/2778: the Why-tab hooks (whyGrounding) read useTopic(), so every render here runs inside a TopicProvider with the built-in AI context.
+const renderHook = ((cb: Parameters<typeof rtlRenderHook>[0], options?: Parameters<typeof rtlRenderHook>[1]) => rtlRenderHook(cb, { ...options, wrapper: topicWrapper() })) as typeof rtlRenderHook;
 
 // t/1662: the find scrolls the match through scrollWithin.
 vi.mock('../../utils/scrollWithin', () => ({ scrollWithin: vi.fn() }));

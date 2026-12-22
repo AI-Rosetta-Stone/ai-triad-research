@@ -3,9 +3,13 @@
 
 // t/1768 (TL review of #6527): a user-initiated view switch starts at the top of the page; with no scroller that is a logged fallback.
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { renderHook, act } from '@testing-library/react';
+import { renderHook as rtlRenderHook, act } from '@testing-library/react';
 import { useDebateViewModel } from './useDebateViewModel';
 import * as fallbackWarn from './fallbackWarn';
+
+import { topicWrapper } from '../../topic/testing';
+// t/2778: the Why-tab hooks (whyGrounding) read useTopic(), so every render here runs inside a TopicProvider with the built-in AI context.
+const renderHook = ((cb: Parameters<typeof rtlRenderHook>[0], options?: Parameters<typeof rtlRenderHook>[1]) => rtlRenderHook(cb, { ...options, wrapper: topicWrapper() })) as typeof rtlRenderHook;
 
 afterEach(() => { document.body.innerHTML = ''; vi.restoreAllMocks(); });
 
