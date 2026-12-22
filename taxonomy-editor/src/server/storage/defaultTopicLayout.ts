@@ -71,3 +71,10 @@ export async function taxonomyFilePath(layout: TopicContext | null, taxDir: stri
   if (fallback !== undefined && pov === fallback.replace(/\.json$/, '')) return path.join(taxDir, fallback);
   return path.join(taxDir, inTaxonomyDir(layout, layout.taxonomyFile(pov))); // a camp KEY; a stranger is `camp_unknown`
 }
+
+/** `policy_actions.json` of the default topic: the file the manifest names (`policyActionsFile`), else, with no layout, the legacy `<taxDir>/policy_actions.json`. Undefined: the topic has no policy module. */
+export function policyActionsPath(layout: TopicContext | null, taxDir: string): string | undefined {
+  if (layout === null) return path.join(taxDir, 'policy_actions.json');
+  const full = layout.policyActionsFile();
+  return full === undefined ? undefined : path.join(taxDir, inTaxonomyDir(layout, full));
+}

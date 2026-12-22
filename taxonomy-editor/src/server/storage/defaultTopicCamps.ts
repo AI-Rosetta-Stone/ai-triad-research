@@ -7,13 +7,16 @@
  */
 
 import { ActionableError } from '../../../../lib/debate/errors.js';
+import { defaultTopicLayout } from './defaultTopicLayout.js';
 
 let prefixes: ReadonlySet<string> | null = null;
 
 export function setDefaultTopicCampPrefixes(list: readonly string[]): void { prefixes = new Set(list); }
 
-/** The prefixes set at startup. Unset is a startup bug, never a silent empty set. */
+/** The camp prefixes of the default topic's latest context (t/2875), else the ones set at startup. Unset is a startup bug, never a silent empty set. */
 export function defaultTopicCampPrefixes(): ReadonlySet<string> {
+  const layout = defaultTopicLayout(); // t/2875: the default topic's manifest decides the camps once its context is known (never the built-in's, for a partner pack)
+  if (layout !== null) return new Set(layout.camps.map((c) => c.prefix));
   if (prefixes === null) {
     throw new ActionableError({
       goal: 'Read the default topic synthetic corpus', problem: 'the default topic camp prefixes were never set (server.ts calls setDefaultTopicCampPrefixes at startup)',
