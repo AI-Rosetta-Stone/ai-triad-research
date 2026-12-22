@@ -42,3 +42,14 @@ Describe 'Expand-RSPromptTemplate against the shared vectors' -Tag 'unit' {
         }
     }
 }
+
+Describe 'Expand-RSPromptTemplate refuses the reserved character U+E000 (t/2826)' -Tag 'unit' {
+    It 'a template that contains it is refused with template_reserved_character' {
+        $Code = InModuleScope RosettaStone { try { Expand-RSPromptTemplate -Text ("a $([char]0xE000) b") -Context @{ name = 'X'; domainPhrase = 'x'; camps = @() }; $null } catch { $_.Exception.Data['TemplateCode'] } }
+        $Code | Should -Be 'template_reserved_character'
+    }
+    It 'a caller value that contains it is refused with template_reserved_character' {
+        $Code = InModuleScope RosettaStone { try { Expand-RSPromptTemplate -Text 'a {{V}} b' -Context @{ name = 'X'; domainPhrase = 'x'; camps = @() } -Replacements @{ V = "v$([char]0xE000)" }; $null } catch { $_.Exception.Data['TemplateCode'] } }
+        $Code | Should -Be 'template_reserved_character'
+    }
+}
