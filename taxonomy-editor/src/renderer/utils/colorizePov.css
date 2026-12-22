@@ -1,3 +1,4 @@
-.pov-name.pov-acc { color: var(--color-acc); font-weight: 500; }
-.pov-name.pov-saf { color: var(--color-saf); font-weight: 500; }
-.pov-name.pov-skp { color: var(--color-skp); font-weight: 500; }
+.pov-name { color: var(--camp-name); font-weight: 500; }
+.pov-name.pov-acc { color: var(--color-acc); }
+.pov-name.pov-saf { color: var(--color-saf); }
+.pov-name.pov-skp { color: var(--color-skp); }

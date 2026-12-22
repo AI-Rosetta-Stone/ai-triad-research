@@ -3,11 +3,11 @@
 
 import './ChatBubble.css';
 import Markdown from 'react-markdown';
+import { useMemo } from 'react';
+import type { Pluggable } from 'unified';
 import remarkGfm from 'remark-gfm';
-import { remarkColorizePov } from '../../utils/colorizePovPlugin';
+import { useColorizePovPlugin } from '../../utils/colorizePovPlugin';
 
-/** Canonical remark plugin set shared across all chat surfaces. */
-export const CHAT_REMARK_PLUGINS = [remarkGfm, remarkColorizePov];
 
 /**
  * Shared bubble container for a completed chat turn.
@@ -105,6 +105,9 @@ export function StreamingBubble({ content, mdClassName, className, style }: {
   className?: string;
   style?: React.CSSProperties;
 }) {
+  // The canonical remark plugin set of the chat bubble: GFM plus the topic's camp names in their colours (t/2757).
+  const colorize = useColorizePovPlugin();
+  const remarkPlugins = useMemo<Pluggable[]>(() => [remarkGfm, colorize], [colorize]);
   const defaultStyle: React.CSSProperties = className ? {} : {
     alignSelf: 'flex-start',
     maxWidth: '90%',
@@ -122,7 +125,7 @@ export function StreamingBubble({ content, mdClassName, className, style }: {
   return (
     <div className={className} style={{ ...defaultStyle, ...style }}>
       <div className={mdClassName}>
-        <Markdown remarkPlugins={CHAT_REMARK_PLUGINS}>{content}</Markdown>
+        <Markdown remarkPlugins={remarkPlugins}>{content}</Markdown>
       </div>
     </div>
   );

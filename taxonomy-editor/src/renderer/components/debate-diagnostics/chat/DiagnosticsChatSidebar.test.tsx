@@ -7,6 +7,7 @@ import userEvent from '@testing-library/user-event';
 import { DiagnosticsChatSidebar } from './DiagnosticsChatSidebar';
 import { api } from '@bridge';
 import type { DebateSession } from '../../../types/debate';
+import { renderWithTopic } from '../../../topic/testing';
 
 // ── Mocks ───────────────────────────────────────────────────────────────────
 
@@ -623,7 +624,7 @@ describe('DiagnosticsChatSidebar', () => {
         vi.mocked(api.onChatStreamChunk).mockImplementation(((cb: (c: string) => void) => { onChunk = cb; return () => {}; }) as never);
         vi.mocked(api.hasApiKey).mockResolvedValueOnce(true);
         vi.mocked(api.startChatStream).mockReturnValueOnce(new Promise(() => {}) as never);
-        const { container } = render(<DiagnosticsChatSidebar {...defaultProps} debate={makeDebate()} embedded />);
+        const { container } = renderWithTopic(<DiagnosticsChatSidebar {...defaultProps} debate={makeDebate()} embedded />);
         const area = container.querySelector('.diag-chat-scroll-area') as HTMLElement;
         await userEvent.type(screen.getByPlaceholderText(/ask about the debate/i), 'hello');
         await userEvent.click(screen.getByText('Send'));
