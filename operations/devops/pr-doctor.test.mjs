@@ -106,6 +106,31 @@ test('t/2566: a declared parallel-train exception is reported to the Tech Lead o
   assert.deepEqual(decide([first, makeTrain(8803, 'train/devops-20261218b')], EMPTY(), T6196).actions, [], 'without the override there is no exception ping');
   assert.deepEqual(decide([first, makeTrain(8803, 'train/devops-20261218b', 'parallel-train: reason', true)], EMPTY(), T6196).actions, [], 'draft trains do not count');
 });
+
+test('t/2816: the parallel-train notice is throttled to one per PR per UTC day (temporary threshold until t/2815)', () => {
+  const makeTrain = (number, headSha, body = 'parallel-train: urgent operational reason') => ({
+    number, ok: true, blocker: null,
+    facts: { isDraft: false, labels: [], body, runs: [], roleReview: {} },
+    meta: { headSha, headRef: 'train/devops-20261222b' },
+    owner: { to: 'conductor-id', why: 'train owner', fallback: false },
+  });
+  const DAY = Date.parse('2026-12-22T12:00:00Z');
+  const nextDay = DAY + 86400000;
+  const base = makeTrain(8801, 'a'.repeat(40), '');
+  // first appearance fires once
+  let r = decide([base, makeTrain(8802, 'b'.repeat(40))], EMPTY(), DAY);
+  assert.equal(r.actions.length, 1);
+  const ledger = recordResults(EMPTY(), { done: r.actions }, DAY);
+  // same PR, moved head, same UTC day: NO second notice (the threshold)
+  r = decide([base, makeTrain(8802, 'c'.repeat(40))], ledger, DAY + 3600000);
+  assert.equal(r.actions.length, 0, 'a head move on the same day does not re-fire');
+  // next UTC day: one notice per PR again
+  r = decide([base, makeTrain(8802, 'd'.repeat(40))], ledger, nextDay);
+  assert.equal(r.actions.length, 1, 'a new UTC day allows one notice per PR');
+  // a different PR with an exception the same day still fires (coverage preserved)
+  r = decide([base, makeTrain(8802, 'e'.repeat(40)), makeTrain(8804, 'f'.repeat(40))], ledger, DAY);
+  assert.deepEqual(r.actions.map((a) => a.pr), [8804], 'only the new PR fires');
+});
 // ---------------- the never-list, each with a failing arm ----------------
 
 test('NEVER: consult-hold, joint-gv and awaiting-pi suppress normal actions; t/2566 flags invalid no-auto-enqueue only', async () => {

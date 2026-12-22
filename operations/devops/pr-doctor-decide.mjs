@@ -397,6 +397,9 @@ export function decideActions(items, ledger, nowMs, config = {}) {
   }
 
   // t/2566: report only explicit parallel-train exceptions while another non-draft train for that area is open.
+  // t/2816 (TEMPORARY until t/2815): throttle the parallel-train notice to one per PR per UTC day - the key carries the
+  // day, not the head, so a head move no longer re-fires it; a new exception on a different PR still fires (coverage preserved).
+  const utcDayCompact = new Date(nowMs).toISOString().slice(0, 10).replace(/-/g, '');
   const activeTrainsByArea = new Map();
   for (const item of items) {
     if (!item.ok || !item.meta || !item.facts || item.facts.isDraft) continue;
@@ -410,7 +413,7 @@ export function decideActions(items, ledger, nowMs, config = {}) {
     if (trains.length < 2) continue;
     for (const item of trains) {
       if (!parallelTrainReason(item.facts.body)) continue;
-      const key = keyOf(item.number, item.meta.headSha, 'parallel-train-override', `ping-ping-parallel-train-${COLLABORATORS['Tech Lead']}`);
+      const key = keyOf(item.number, utcDayCompact, 'parallel-train-override', `ping-ping-parallel-train-${COLLABORATORS['Tech Lead']}`);
       if (keys[key]) continue;
       actions.push({ pr: item.number, head: item.meta.headSha, class: 'parallel-train-override', action: 'ping', key, reason: `parallel-train exception while ${trains.length - 1} other ${area} train(s) are open`, acting: false, mode: 'ping', to: COLLABORATORS['Tech Lead'], template: 'ping-parallel-train', sha7: shortSha(item.meta.headSha) });
     }
