@@ -2367,13 +2367,6 @@ jobs:
             fi
           done
 
-      # t/2780 (rides t/2689): the scripts/ci vitest-style regression suites (the stray-file-guard
-      # guard itself and its run-stray-file-guard.sh wrapper) had no CI execution at all - neither
-      # file is referenced by any workflow. Run them through the taxonomy-editor vitest install above
-      # (no new dependency). NOT a required status; a failure fails this job, never skips silently.
-      - name: scripts/ci stray-file-guard regression suites (t/2780)
-        run: taxonomy-editor/node_modules/.bin/vitest run --root . scripts/ci/__tests__/
-
       # t/315: Dependabot docker auto-merge arms only on digest-only diffs (Docker's predicate +
       # the fail-closed gate around it + dependabot-auto-merge.yml's wiring).
       - name: Dependabot docker digest-only gate suites
@@ -4899,6 +4892,43 @@ jobs:
   # continue-on-error and the script exits 0 even when a count cannot run (that is a ::warning:: and a "could not run"
   # row). NOT in ci-gate's needs and NOT a required context; branch protection is unchanged. Making any of these counts
   # blocking would be a separate T2 change. pull_request only: a count against a baseline means nothing on push or schedule.
+  # t/2780 (rides t/2689): the scripts/ci vitest-style regression suites (the stray-file-guard
+  # guard itself and its run-stray-file-guard.sh wrapper) had no CI execution at all - neither
+  # file is referenced by any workflow. This job is deliberately NOT in ci-gate's needs and not
+  # in required contexts: a failure here is visible (job red; no continue-on-error, no `|| true`)
+  # but never blocks a merge. Ubuntu runner; the existing taxonomy-editor vitest install, bounded
+  # and retried exactly like gate-self-health's t/1069 step (no new dependency).
+  stray-guard-suites:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v6
+        with:
+          node-version: '26'
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
+        with:
+          version: '11.20.0'
+      - name: Install taxonomy-editor dependencies for the stray-guard suites (t/2780)
+        timeout-minutes: 15
+        run: |
+          for i in 1 2 3; do
+            timeout 4m pnpm install --frozen-lockfile --filter taxonomy-editor && break
+            rc=$?
+            [ "$rc" -eq 124 ] && echo "::warning::pnpm install attempt $i hung and was killed after 4 minutes"
+            if [ "$i" -lt 3 ]; then
+              echo "pnpm install attempt $i failed (exit $rc); retry in $((i * 15))s"
+              sleep $((i * 15))
+            else
+              echo "::error::pnpm install failed after $i attempts, so the stray-guard suites cannot run (t/2780)"
+              exit 1
+            fi
+          done
+      - name: scripts/ci stray-file-guard regression suites (t/2780)
+        run: taxonomy-editor/node_modules/.bin/vitest run --root . scripts/ci/__tests__/
+
   camp-literal-report:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
