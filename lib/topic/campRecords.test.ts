@@ -74,12 +74,11 @@ describe('the manifest check and the page context', () => {
     expect(form.camps.map((c) => c.slot)).toEqual(['orange', 'blue', 'purple']);
     const page = createPageTopicContext('ai-policy', form);
     expect(page.camps.map((c) => c.slot)).toEqual(['orange', 'blue', 'purple']);
-    expect(page.campSlotsDeclared).toBe(true);
     expect(readCampRecord(page, 'node.steelman_vulnerability', { from_safetyist: 'x' }).values).toEqual({ safetyist: 'x' });
   });
-  it('a pack without slots takes the slot of its position and says it did not declare them', () => {
-    expect(fixture.camps.map((c) => c.slot)).toEqual(['orange', 'blue', 'purple']);
-    expect(fixture.campSlotsDeclared).toBe(false);
+  it('a pack without slots has none on its camps, and its public form carries none: a screen takes the position and warns (Design t/2745 rule 4)', () => {
+    expect(fixture.camps.every((c) => c.slot === undefined)).toBe(true);
     expect(toPublicTopic(fixture).camps.every((c) => c.slot === undefined)).toBe(true);
+    expect(createPageTopicContext('tidal-power', toPublicTopic(fixture)).camps.every((c) => c.slot === undefined)).toBe(true);
   });
 });

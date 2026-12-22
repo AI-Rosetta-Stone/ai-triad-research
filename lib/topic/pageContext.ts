@@ -130,12 +130,13 @@ function pageVariant(v: PublicTopic['camps'][number]['variants'][number]): PageC
   return Object.freeze(out) as PageCampVariant;
 }
 
-function pageCamp(c: PublicCamp, index: number): PageCampInfo {
+function pageCamp(c: PublicCamp): PageCampInfo {
   const out = {
     key: c.key, prefix: c.prefix, label: c.label, shortLabel: c.shortLabel ?? capitalise(c.prefix),
-    role: c.role, description: c.description, color: c.color, glyph: c.glyph, slot: c.slot ?? CAMP_SLOTS[Math.min(index, CAMP_SLOTS.length - 1)],
+    role: c.role, description: c.description, color: c.color, glyph: c.glyph,
     variants: Object.freeze(c.variants.map(pageVariant)),
     cssVar: `--color-${c.prefix}`, nodePrefix: `${c.prefix}-`,
+    ...(c.slot !== undefined ? { slot: c.slot } : {}),
   };
   defineThrowing(out, ['taxonomyFile', 'persona', 'fileStem'], [], 'camp ');
   return Object.freeze(out) as unknown as PageCampInfo;
@@ -148,7 +149,7 @@ function pageCamp(c: PublicCamp, index: number): PageCampInfo {
 export function createPageTopicContext(topicId: string, publicTopic: unknown, content: Pick<TopicContent, 'wording'> = {}): PageTopicContext {
   const id = assertTopicId(topicId) as TopicId;
   const form = deepFreeze(PublicTopicSchema.parse(publicTopic));
-  const camps = Object.freeze(form.camps.map((c, i) => pageCamp(c, i)));
+  const camps = Object.freeze(form.camps.map((c) => pageCamp(c)));
   const byKey = new Map(camps.map((c) => [c.key, c]));
   const byPrefix = new Map(camps.map((c) => [c.prefix, c]));
   const nodeIdPattern = new RegExp(`^(${camps.map((c) => c.prefix).join('|')})-(${BDI_CATEGORIES.join('|')})-[0-9]{3}$`);
@@ -163,7 +164,6 @@ export function createPageTopicContext(topicId: string, publicTopic: unknown, co
     issue: form.issue,
     domainPhrase: form.domainPhrase,
     subtopics: form.subtopics,
-    campSlotsDeclared: form.camps.every((c) => c.slot !== undefined),
     compatNames: (recordId: string) => (form.compat?.campFields[recordId] as Readonly<Record<string, string>> | undefined),
     summary: form.summary ?? form.issue,
     // The wording slots are not in the public form; a tool's own route supplies them (t/2750), and until then every slot is absent.
@@ -209,7 +209,7 @@ export function toPublicTopic(ctx: TopicContext): PublicTopic {
     camps: ctx.camps.map((c) => ({
       key: c.key, prefix: c.prefix, label: c.label, shortLabel: c.shortLabel, role: c.role, description: c.description, color: c.color,
       glyph: typeof c.glyph === 'string' ? c.glyph : { paths: [...c.glyph.paths] },
-      ...(ctx.campSlotsDeclared ? { slot: c.slot } : {}),
+      ...(c.slot !== undefined ? { slot: c.slot } : {}),
       variants: c.variants.map((v) => ({ id: v.id, label: v.label, description: v.description })),
     })),
   });
