@@ -333,7 +333,7 @@ describe('the wording and intro of two packs in one process (t/2809)', () => {
   afterEach(() => { if (savedRoot === undefined) delete process.env.AI_TRIAD_DATA_ROOT; else process.env.AI_TRIAD_DATA_ROOT = savedRoot; });
 
   const factsOf = (pack: PackSpec) => ({ campKeys: Object.keys(pack.camps), prefixes: Object.values(pack.camps) });
-  const AI_WORDS = /(accelerationist|safetyist|skeptic|AI policy|Rosetta|Triad)/i;
+  const AI_WORDS = /\b(accelerationist|safetyist|skeptic|AI policy|Rosetta|Triad)\b/i;
   const wordingOn = (pack: PackSpec): Promise<unknown> => readJson(pack, 'wording/wording.json');
   const introOn = (pack: PackSpec): Promise<unknown> => readJson(pack, 'wording/intro.json');
 
