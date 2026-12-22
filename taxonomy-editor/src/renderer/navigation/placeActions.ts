@@ -21,6 +21,11 @@ const REASON_ITEM_OPENS_IN_MAIN: Partial<Record<ItemToolId, string>> = {
 };
 
 /** `topicOpen`: the page's topic is open to anonymous readers (t/2793), so its pages can be linked to; absent or false keeps the signed-in-only wording. */
+/** Whether pages of the page's topic are known to be open to anonymous readers, for the Share wording (t/2791, Design p/25#1426): only a NON-default topic says so; the default topic keeps its own Share logic exactly as it was. */
+export function topicOpenFromConfig(topic: { isDefault: boolean; open?: boolean } | undefined): boolean {
+  return topic?.isDefault === false && topic.open === true;
+}
+
 export interface ActionEnv { desktop: boolean; isPhone?: boolean; topicOpen?: boolean }
 
 export type ShareAction =
