@@ -8,7 +8,8 @@
 // doesn't push NodeDetail.tsx over its line budget (ADR-007), same reasoning as t/4827's
 // NodeDetailRelatedTab extraction.
 
-import { POV_META } from '@lib/electron-shared/povMeta';
+import { steelmanVulnerabilityByCamp, writeSteelmanVulnerability } from '@lib/debate/steelmanVulnerability';
+import { useTopic } from '../../topic/TopicProvider';
 import type { PovNode } from '../../types/taxonomy';
 import { EmptyState } from '../shared/EmptyState';
 
@@ -23,6 +24,7 @@ const EMPTY_DIRECTION = "This node hasn't been analysed for its strongest counte
 
 export function NodeDetailSteelmanTab({ node, readOnly, update }: NodeDetailSteelmanTabProps) {
   const vulnerability = node.graph_attributes?.steelman_vulnerability;
+  const topic = useTopic(); // t/2861: the camps shown, their order and their names come from the topic; either stored form reads
 
   if (typeof vulnerability === 'string') {
     return (
@@ -47,27 +49,25 @@ export function NodeDetailSteelmanTab({ node, readOnly, update }: NodeDetailStee
     return (
       <div className="form-group">
         <div className="ga-promoted-text">
-          {(['from_accelerationist', 'from_safetyist', 'from_skeptic'] as const).map(key => {
-            const vuln = vulnerability as Record<string, string | undefined>;
-            const povKey = key.replace('from_', '') as 'accelerationist' | 'safetyist' | 'skeptic';
-            const meta = POV_META[povKey];
-            // Hide a POV with no vulnerability text in BOTH modes — an empty POV rendered a
+          {topic.camps.map(camp => {
+            const byCamp = steelmanVulnerabilityByCamp(vulnerability, topic);
+            // Hide a camp with no vulnerability text in BOTH modes — an empty camp rendered a
             // blank textarea in edit mode (noise). These are AI-populated (POV-node regen), not
             // manually seeded, so hiding an empty one loses nothing; regen repopulates it.
-            if (!vuln[key]) return null;
+            if (!byCamp[camp.key]) return null;
             return (
-              <div key={key} className="vulnerability-subsection">
-                {/* eslint-disable-next-line local/no-inline-style -- color is per-POV, computed from meta.cssVar */}
-                <strong style={{ color: `var(${meta.cssVar})` }}>{meta.label}:</strong>
+              <div key={camp.key} className="vulnerability-subsection">
+                {/* eslint-disable-next-line local/no-inline-style -- color is per-camp, computed from the camp's colour token */}
+                <strong style={{ color: `var(${camp.cssVar})` }}>{camp.label}:</strong>
                 {readOnly ? (
-                  <span> {vuln[key]}</span>
+                  <span> {byCamp[camp.key]}</span>
                 ) : (
                   <textarea
                     className="nd-vulnerability-input"
-                    value={vuln[key] ?? ''}
+                    value={byCamp[camp.key] ?? ''}
                     rows={2}
                     onChange={(e) => {
-                      update({ graph_attributes: { ...node.graph_attributes!, steelman_vulnerability: { ...vuln, [key]: e.target.value } } });
+                      update({ graph_attributes: { ...node.graph_attributes!, steelman_vulnerability: writeSteelmanVulnerability(vulnerability, { ...byCamp, [camp.key]: e.target.value }, topic) } as PovNode['graph_attributes'] });
                     }}
                   />
                 )}
