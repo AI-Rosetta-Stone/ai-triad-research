@@ -1,0 +1,15 @@
+{
+  "id": "g2778-asserttopicmatchestaxonomy",
+  "file": "lib/debate/debateEngine/engineTopic.ts",
+  "function": "assertTopicMatchesTaxonomy",
+  "qname": "assertTopicMatchesTaxonomy",
+  "startLine": 17,
+  "endLine": 36,
+  "cc": 5,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/2778",
+  "issue": 1,
+  "fileBaseline": [],
+  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run --root .. lib/debate/debateEngine.topic.test.ts"
+}
