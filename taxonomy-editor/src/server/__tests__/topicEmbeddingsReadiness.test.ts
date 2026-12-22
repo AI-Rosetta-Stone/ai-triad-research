@@ -7,7 +7,7 @@ import { describe, it, expect, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import {
-  probeEmbeddingsFile, topicCanaryIds, createBootEmbeddingsReadiness, runBootEmbeddingsProbe, readyzAnswerFromBootEmbeddings, EMBEDDING_DIMENSION, type ReadText,
+  probeEmbeddingsFile, topicCanaryIds, createBootEmbeddingsReadiness, runBootEmbeddingsProbe, readyzAnswerFromBootEmbeddings, EMBEDDING_DIMENSION, createCanaryIdsMemo, type ReadText,
 } from '../topicEmbeddingsReadiness.js';
 
 const vec = (n = EMBEDDING_DIMENSION, fill = 0.25): number[] => Array.from({ length: n }, () => fill);
@@ -219,11 +219,26 @@ describe('wiring (a source pin: a fake context would not see it)', () => {
     expect(src).toMatch(/\}\)\.finally\(markEmbeddingsPrewarmSettled\)/);
     expect(src).toMatch(/topicReadiness,\s*bootEmbeddings,/);
   });
-  it('/readyz asks the boot probe (required by default) BEFORE the embeddings resolution constant', () => {
+  it('/readyz asks the boot probe (required by default) BEFORE the embeddings resolution (whose canary ids come from the taxonomy of the topic, t/2748)', () => {
     const src = read('../routes/meta.ts');
     expect(src.indexOf('readyzAnswerFromBootEmbeddings(')).toBeGreaterThan(-1);
     // the answer's own body AND status code are what is sent (a forced 200, or a dropped line, must fail here)
-    expect(src).toMatch(/const bootAnswer = readyzAnswerFromBootEmbeddings\(ctx\.bootEmbeddings\);\s*if \(bootAnswer\) \{ json\(res, bootAnswer\.body, bootAnswer\.statusCode\); return; \}/);
-    expect(src.indexOf('readyzAnswerFromBootEmbeddings(ctx.bootEmbeddings)')).toBeLessThan(src.indexOf('getEmbeddingsResolution();'));
+    // t/2748: the helper returns the boot answer whole, and the handler sends the helper answer as it is
+    expect(src).toMatch(/const bootAnswer = readyzAnswerFromBootEmbeddings\(ctx\.bootEmbeddings\);\s*if \(bootAnswer\) return bootAnswer;/);
+    expect(src).toContain('json(res, answer.body, answer.statusCode);');
+    expect(src.indexOf('readyzAnswerFromBootEmbeddings(ctx.bootEmbeddings)')).toBeLessThan(src.indexOf('getEmbeddingsResolution((await ctx.embeddingsCanaryIds'));
+  });
+});
+
+describe('createCanaryIdsMemo (t/2748)', () => {
+  it('keeps the ids once found, and asks again while the taxonomy gave none', async () => {
+    const answers: string[][] = [[], [], ['a-1', 'a-2']];
+    const load = vi.fn(async () => answers.shift() ?? ['late']);
+    const memo = createCanaryIdsMemo(load);
+    expect(await memo()).toEqual([]);
+    expect(await memo()).toEqual([]);
+    expect(await memo()).toEqual(['a-1', 'a-2']);
+    expect(await memo()).toEqual(['a-1', 'a-2']);
+    expect(load).toHaveBeenCalledTimes(3);
   });
 });

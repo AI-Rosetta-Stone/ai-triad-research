@@ -79,6 +79,17 @@ export async function topicCanaryIds(
   }
 }
 
+/** t/2748: the canary ids of a derived one-topic list, read from the taxonomy on the first /readyz and kept once found. An empty answer (the taxonomy is not readable yet) is NOT kept: the next probe asks again. */
+export function createCanaryIdsMemo(load: () => Promise<string[]>): () => Promise<readonly string[]> {
+  let kept: readonly string[] | null = null;
+  return async () => {
+    if (kept) return kept;
+    const ids = await load();
+    if (ids.length > 0) kept = ids;
+    return ids;
+  };
+}
+
 /** What `/readyz` reads: the boot probe of an explicit list's default topic, or `unset` (a derived list, or the probe has not finished). */
 export type BootEmbeddingsState = { kind: 'unset' } | EmbeddingsProbe;
 
