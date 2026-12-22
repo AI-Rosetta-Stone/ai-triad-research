@@ -132,7 +132,7 @@ describe('Why tab: the node card (the title is the link)', () => {
     const css = readFileSync(resolve(__dirname, 'WhyTab.css'), 'utf8');
     expect(css).toMatch(/\.why-table\s*\{[^}]*width:\s*100%[^}]*table-layout:\s*fixed/);
     expect(css).toMatch(/\.why-node-toggle\s*\{[^}]*min-height:\s*44px/);
-    expect(css).toMatch(/@media \(max-width: 480px\)\s*\{[^@]*\.why-th-id, \.why-node-idcell \{ width: 8\.75rem/);
+    expect(css).toMatch(/@media \(max-width: 480px\)\s*\{[^@]*\.why-th-id, \.why-node-idcell \{ width: 6\.5rem/);
     expect(css).not.toMatch(/why-group|why-more|why-count/);
     expect(css).not.toContain('why-node-card-btn');
     expect(css).not.toMatch(/why-tier-(well-tested|cited)/);
