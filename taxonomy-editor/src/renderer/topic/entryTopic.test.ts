@@ -46,8 +46,8 @@ describe('resolveEntryTopic (t/2604)', () => {
     expect(await resolveEntryTopic('energy-policy', async () => { throw error('topic_unavailable'); })).toEqual({ kind: 'error', error: 'unavailable' });
   });
 
-  it('a malformed answer is a load failure, not a partial context', async () => {
-    const bad = { ...answer(), manifest: { ...answer().manifest, unexpected: true } };
+  it('a malformed answer (a bad value of a known key) is a load failure, not a partial context', async () => {
+    const bad = { ...answer(), manifest: { ...answer().manifest, name: '' } };
     expect(await resolveEntryTopic('energy-policy', async () => bad)).toEqual({ kind: 'error', error: 'load' });
   });
 });
