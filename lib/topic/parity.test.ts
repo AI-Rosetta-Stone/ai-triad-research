@@ -75,8 +75,8 @@ describe('the topic.json named by AI_TRIAD_TOPIC_PARITY_PATH (t/2055)', () => {
   });
 });
 
-/** Fields the AI pack may differ from the built-in on: its licence (D-135) is CC-BY-4.0, the built-in stands for a pack with no manifest. */
-const ALLOWED_DIFFERENCES = ['license'];
+/** Fields the AI pack may differ from the built-in on: its licence (D-135) is CC-BY-4.0, the built-in stands for a pack with no manifest; the palette slots and the compat entry reach the pack file with t/2752. */
+const ALLOWED_DIFFERENCES = ['license', 'camps[0].slot', 'camps[1].slot', 'camps[2].slot', 'compat']; // slot and compat: the AI data repository's topic.json gets them with t/2752; until then the built-in carries them alone
 
 /** Every leaf path where two parsed manifests differ, with both values (arrays by index, objects by key). */
 function manifestDifferences(a: unknown, b: unknown, at = ''): { path: string; a: unknown; b: unknown }[] {

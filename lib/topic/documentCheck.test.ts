@@ -21,6 +21,7 @@ describe('the checks follow the topic, not the AI camps', () => {
   const [acc, saf] = BUILTIN_AI_MANIFEST.camps;
   const twoCamp = createTopicContext(parseTopicManifest({
     ...BUILTIN_AI_MANIFEST,
+    compat: undefined, // the AI compat entry names the AI camp keys
     camps: [
       { ...acc, key: 'pro', prefix: 'pro', label: 'Pro', shortLabel: 'Pro', taxonomyFile: 'pro.json', persona: 'personas/pro.soul.json', variants: undefined },
       { ...saf, key: 'opp', prefix: 'opp', label: 'Opp', shortLabel: 'Opp', taxonomyFile: 'opp.json', persona: 'personas/opp.soul.json', variants: undefined },

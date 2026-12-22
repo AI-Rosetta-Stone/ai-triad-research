@@ -200,6 +200,7 @@ describe('topic context (t/1968)', () => {
   const [acc, saf] = BUILTIN_AI_MANIFEST.camps;
   const twoCamp = createTopicContext(parseTopicManifest({
     ...BUILTIN_AI_MANIFEST,
+    compat: undefined, // the AI compat entry names the AI camp keys, which this manifest replaces
     camps: [
       { ...acc, key: 'pro', prefix: 'pro', label: 'Pro', shortLabel: 'Pro', taxonomyFile: 'pro.json', persona: 'personas/pro.soul.json', variants: undefined },
       { ...saf, key: 'opp', prefix: 'opp', label: 'Opp', shortLabel: 'Opp', taxonomyFile: 'opp.json', persona: 'personas/opp.soul.json', variants: undefined },

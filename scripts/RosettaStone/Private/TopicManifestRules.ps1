@@ -88,6 +88,79 @@ function Test-RSTopicManifestCrossField {
         $Out.Add((ConvertTo-RSTopicIssue 'camp_label_duplicate' "camps[$i].label" 'two camps share a label'))
     }
 
+    # t/2740#7 (palette slot): a camp may declare a `slot` (orange, blue, purple, olive, rose; its allowed values are the schema's). Two camps of one topic
+    # may not share a slot, and either every camp declares one or none does, so a position-derived slot can never collide with a declared one.
+    $SlotOf = { param($Camp) if ($Camp.ContainsKey('slot') -and $null -ne $Camp['slot'] -and "$($Camp['slot'])" -ne '') { "$($Camp['slot'])" } else { $null } }
+    $Declared = @($Camps | Where-Object { $null -ne (& $SlotOf $_) })
+    if ($Declared.Count -gt 0 -and $Declared.Count -lt $Camps.Count) {
+        $First = 0; for ($i = 0; $i -lt $Camps.Count; $i++) { if ($null -eq (& $SlotOf $Camps[$i])) { $First = $i; break } }
+        $Out.Add((ConvertTo-RSTopicIssue 'camp_slot_partial' "camps[$First].slot" 'some camps declare a palette slot and others do not'))
+    }
+    $SeenSlot = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    for ($i = 0; $i -lt $Camps.Count; $i++) {
+        $Slot = & $SlotOf $Camps[$i]
+        if ($null -ne $Slot -and -not $SeenSlot.Add($Slot)) {
+            $Out.Add((ConvertTo-RSTopicIssue 'camp_slot_duplicate' "camps[$i].slot" 'two camps share a palette slot'))
+        }
+    }
+
+    # ADR-0005 section 7 (t/2771, t/2781): the optional `compat.campFields` entry names, per stored record id, the field a camp's value is stored under.
+    # All five checks report `schema_invalid`; the first issue in this order wins. Keys are visited in ordinal order (a parsed hashtable has none of its own).
+    if ($Manifest.ContainsKey('compat')) {
+        $CampKeys = @($Camps | ForEach-Object { [string]$_['key'] })
+        $KnownRecords = @('summary.unmapped_concept', 'node.steelman_vulnerability', 'organization.pov_alignment_derived')
+        $Compat = $Manifest['compat']
+        $CF = $null
+        if ($Compat -isnot [System.Collections.IDictionary]) {
+            $Out.Add((ConvertTo-RSTopicIssue 'schema_invalid' 'compat' 'compat must be an object'))
+        } elseif ($Compat.Contains('campFields')) {
+            $CF = $Compat['campFields']
+            if ($CF -isnot [System.Collections.IDictionary]) {
+                $Out.Add((ConvertTo-RSTopicIssue 'schema_invalid' 'compat.campFields' 'compat.campFields must be an object'))
+                $CF = $null
+            }
+        }
+        if ($null -ne $CF) {
+            $Ids = @($CF.Keys | ForEach-Object { [string]$_ } | Sort-Object { $_ } -CaseSensitive)
+            # (1) every value an object of names matching the pattern
+            foreach ($Id in $Ids) {
+                if ($CF[$Id] -isnot [System.Collections.IDictionary]) { $Out.Add((ConvertTo-RSTopicIssue 'schema_invalid' "compat.campFields.$Id" 'a record entry must be an object keyed by camp key')); continue }
+                foreach ($K in @($CF[$Id].Keys | ForEach-Object { [string]$_ } | Sort-Object { $_ } -CaseSensitive)) {
+                    $V = $CF[$Id][$K]
+                    if ($V -isnot [string] -or $V -cnotmatch '^[A-Za-z][A-Za-z0-9 _-]{0,79}\z') {
+                        $Out.Add((ConvertTo-RSTopicIssue 'schema_invalid' "compat.campFields.$Id.$K" 'a name is 1 to 80 characters: a letter, then letters, digits, space, underscore or hyphen'))
+                    }
+                }
+            }
+            # (2) an unknown record id
+            foreach ($Id in $Ids) {
+                if ($KnownRecords -cnotcontains $Id) { $Out.Add((ConvertTo-RSTopicIssue 'schema_invalid' "compat.campFields.$Id" "'$Id' is not a record the platform stores per camp")) }
+            }
+            # (3) a key that is not a camp key of this manifest
+            foreach ($Id in $Ids) {
+                if ($CF[$Id] -isnot [System.Collections.IDictionary]) { continue }
+                foreach ($K in @($CF[$Id].Keys | ForEach-Object { [string]$_ } | Sort-Object { $_ } -CaseSensitive)) {
+                    if ($CampKeys -cnotcontains $K) { $Out.Add((ConvertTo-RSTopicIssue 'schema_invalid' "compat.campFields.$Id.$K" "'$K' is not a camp key of this topic")) }
+                }
+            }
+            # (4) every declared camp has a name
+            foreach ($Id in $Ids) {
+                if ($CF[$Id] -isnot [System.Collections.IDictionary]) { continue }
+                $Missing = @($CampKeys | Where-Object { -not $CF[$Id].Contains($_) })
+                if ($Missing.Count -gt 0) { $Out.Add((ConvertTo-RSTopicIssue 'schema_invalid' "compat.campFields.$Id" "no name for camp(s): $($Missing -join ', ')")) }
+            }
+            # (5) two camps with the same name, compared without case; reported at the second (in camp order)
+            foreach ($Id in $Ids) {
+                if ($CF[$Id] -isnot [System.Collections.IDictionary]) { continue }
+                $Seen = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+                foreach ($K in $CampKeys) {
+                    if (-not $CF[$Id].Contains($K) -or $CF[$Id][$K] -isnot [string]) { continue }
+                    if (-not $Seen.Add(([string]$CF[$Id][$K]).ToLowerInvariant())) { $Out.Add((ConvertTo-RSTopicIssue 'schema_invalid' "compat.campFields.$Id.$K" 'two camps share a name')) }
+                }
+            }
+        }
+    }
+
     # File names live in one taxonomy directory: camp files, the situations files and the policy-action file must differ.
     $Files = [System.Collections.Generic.List[object]]::new()
     for ($i = 0; $i -lt $Camps.Count; $i++) { $Files.Add(@{ Name = $Camps[$i]['taxonomyFile']; Path = "camps[$i].taxonomyFile" }) }

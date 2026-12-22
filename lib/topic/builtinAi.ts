@@ -29,17 +29,17 @@ const RAW = {
   campsVersion: 1,
   camps: [
     {
-      key: 'accelerationist', prefix: 'acc', label: 'Accelerationist', shortLabel: 'Acc', role: 'for',
+      key: 'accelerationist', slot: 'orange', prefix: 'acc', label: 'Accelerationist', shortLabel: 'Acc', role: 'for',
       description: 'Confident, forward-looking, frames risk as cost-of-inaction', color: '#16a34a', glyph: 'flame',
       taxonomyFile: 'accelerationist.json', persona: 'personas/accelerationist.soul.json',
     },
     {
-      key: 'safetyist', prefix: 'saf', label: 'Safetyist', shortLabel: 'Saf', role: 'against',
+      key: 'safetyist', slot: 'blue', prefix: 'saf', label: 'Safetyist', shortLabel: 'Saf', role: 'against',
       description: 'Methodical, evidence-driven, frames progress as conditional-on-safeguards', color: '#dc2626', glyph: 'shield',
       taxonomyFile: 'safetyist.json', persona: 'personas/safetyist.soul.json',
     },
     {
-      key: 'skeptic', prefix: 'skp', label: 'Skeptic', shortLabel: 'Skp', role: 'skeptic',
+      key: 'skeptic', slot: 'purple', prefix: 'skp', label: 'Skeptic', shortLabel: 'Skp', role: 'skeptic',
       description: 'Grounded, dry, unmoved by both utopia and apocalypse; asks what is actually happening and who answers for it', color: '#ca8a04', glyph: 'question',
       taxonomyFile: 'skeptic.json', persona: 'personas/skeptic.soul.json',
       variants: [
@@ -60,6 +60,14 @@ const RAW = {
     empiricalFactCheck: { enabled: true },
   },
   license: 'unlicensed',
+  // ADR-0005 section 7: the names the AI pack's stored records use for a camp's value, written out (never derived), so no stored file and no prompt of the AI topic changes.
+  compat: {
+    campFields: {
+      'summary.unmapped_concept': { accelerationist: 'Accelerationist Interpretation', safetyist: 'Safetyist Interpretation', skeptic: 'Skeptic Interpretation' },
+      'node.steelman_vulnerability': { accelerationist: 'from_accelerationist', safetyist: 'from_safetyist', skeptic: 'from_skeptic' },
+      'organization.pov_alignment_derived': { accelerationist: 'acc', safetyist: 'saf', skeptic: 'skp' },
+    },
+  },
 };
 
 export const BUILTIN_AI_MANIFEST: Readonly<TopicManifest> = Object.freeze(parseTopicManifest(RAW, 'BUILTIN_AI_MANIFEST'));
