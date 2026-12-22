@@ -3199,9 +3199,13 @@ jobs:
       # codes and body needles read from inside the container), NOT the full Invoke-ContainerSmoke phases: those assert the AI data and
       # need the TLS front. WHAT IT PROVES: run 1 — a listed prefix answers and an unlisted or unknown id gets 404 (PA t/2180#4); runs 2-3
       # (t/2307) — each topic serves its OWN pack with no AI data mounted, by value; the unknown-topic 404 is the topic registry's gate
-      # (run 3 shows the other pack's topic 404 when its pack is not mounted). Cross-pack CONTENT is refused anonymously with 401
-      # (no_session), not 404 — that is the taxonomy routes' session gate, not a pack-isolation failure. Limit (PA t/2307#9): the default
-      # topic is proven through the process root; once t/2824 lands, a default topic whose entry names another directory is refused at start.
+      # (run 3 shows the other pack's topic 404 when its pack is not mounted). Cross-pack CONTENT is 404 under an anonymous session
+      # (criterion 3, Lead t/2307#14): the taxonomy routes gate anonymous /api/ reads with 401 until POST /api/auth/anonymous mints a
+      # session; then a name that is not one of that topic's camps is 404 TAXONOMY_FILE_NOT_FOUND. Observed (reported, not gated): the
+      # DEFAULT topic's taxonomy reads 404 for every name, fixture packs included (t/2700: the default topic reads through the process-
+      # wide backend while non-default topics read their own); the discriminating control is the non-default topic's same-pack 200.
+      # Limit (PA t/2307#9): the default topic is proven through the process root; once t/2824 lands, a default topic whose entry names
+      # another directory is refused at start.
       - name: Multi-topic start — one topic, then two fixture topics, each prefix and an unknown one (t/2180, t/2307)
         continue-on-error: true
         timeout-minutes: 10
@@ -3210,6 +3214,7 @@ jobs:
         run: |
           set -uo pipefail
           fail=0
+          COOKIE='' # the anonymous session for the cross-pack taxonomy arms (criterion 3, Lead t/2307#14); minted in run B
           code() { docker exec "$1" node -e "fetch('http://127.0.0.1:7863'+process.argv[1]).then(r=>console.log(r.status)).catch(()=>console.log(0))" "$2" 2>/dev/null | tail -n 1; }
           expect() { # name path want
             got=$(code "$1" "$2")
@@ -3219,6 +3224,11 @@ jobs:
           expect_contains() { # name path needle — the response body must contain needle verbatim (t/2307 criterion 2: asserted by value, not by status)
             got=$(body "$1" "$2")
             case "$got" in *"$3"*) echo "ok   $1 GET $2 body has $3";; *) echo "::error title=Multi-topic smoke::$1 GET $2 body lacks $3"; fail=1;; esac
+          }
+          code_c() { docker exec "$1" node -e "fetch('http://127.0.0.1:7863'+process.argv[1],{headers:{Cookie:process.argv[2]}}).then(r=>console.log(r.status)).catch(()=>console.log(0))" "$2" "${3:-}" 2>/dev/null | tail -n 1; }
+          expect_cookie() { # name path want — status under the minted anonymous session (criterion 3's cross-pack 404 arm, Lead t/2307#14)
+            got=$(code_c "$1" "$2" "$COOKIE")
+            if [ "$got" = "$3" ]; then echo "ok   $1 GET $2 (session) -> $got"; else echo "::error title=Multi-topic smoke::$1 GET $2 (session) returned ${got:-nothing}, expected $3"; fail=1; fi
           }
           wait_ready() { for i in $(seq 1 45); do [ "$(code "$1" /healthz)" = 200 ] && return 0; sleep 2; done; echo "::error title=Multi-topic smoke::$1 /healthz was not ready within ~90 s"; docker logs "$1" --tail 80 2>&1 || true; fail=1; return 1; }
           wait_topic() { # name path — readiness for runs whose /healthz is 503 'failed' on purpose (t/2307): poll a topic route instead
@@ -3262,6 +3272,14 @@ jobs:
             expect_contains multi-topic-two /t/orchard-trade/api/topic '"key":"grower"'
             expect_contains multi-topic-two /t/orchard-trade/api/topic '"policyActions":true'
             expect_contains multi-topic-two /api/topic '"id":"tidal-power"'
+            # Criterion 3 (Lead t/2307#14): cross-pack taxonomy requests answer 404 under an anonymous session. Without a session the
+            # taxonomy routes refuse with 401 no_session; POST /api/auth/anonymous mints one (AUTH_OPTIONAL=1 is set above). The names are
+            # camp keys: builder is tidal-power's, grower orchard-trade's — each is a 404 under the OTHER topic's prefix, and the same-pack
+            # control (grower under orchard-trade) answers 200, which proves the route and the session work rather than the 404 being flat.
+            COOKIE=$(docker exec multi-topic-two node -e "fetch('http://127.0.0.1:7863/api/auth/anonymous',{method:'POST'}).then(r=>console.log((r.headers.getSetCookie()||[]).map(c=>c.split(';')[0]).join('; ')))" 2>/dev/null | tail -n 1)
+            expect_cookie multi-topic-two /t/orchard-trade/api/taxonomy/builder 404
+            expect_cookie multi-topic-two /t/tidal-power/api/taxonomy/grower 404
+            expect_cookie multi-topic-two /t/orchard-trade/api/taxonomy/grower 200
             expect multi-topic-two /t/ai-policy/healthz 404
             expect multi-topic-two /t/no-such-topic/healthz 404
           fi
@@ -3284,7 +3302,7 @@ jobs:
             echo "::group::docker logs multi-topic-two (last 80 lines)"; docker logs multi-topic-two --tail 80 2>&1 || true; echo "::endgroup::"
             echo "multi-topic smoke FAILED (non-blocking, t/2180)" >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "multi-topic smoke passed: one topic, two fixture topics (each serves its own pack by value), unknown prefix 404 (non-blocking, t/2180, t/2307)" >> "$GITHUB_STEP_SUMMARY"
+            echo "multi-topic smoke passed: one topic, two fixture topics (each serves its own pack by value), cross-pack taxonomy 404 under session, unknown prefix 404 (non-blocking, t/2180, t/2307)" >> "$GITHUB_STEP_SUMMARY"
           fi
           exit "$fail"
 
