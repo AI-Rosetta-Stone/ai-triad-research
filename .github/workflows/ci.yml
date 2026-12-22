@@ -5329,13 +5329,13 @@ jobs:
     name: ci-gate
     needs: [changes, test-powershell, test-electron, test-electron-vitest, test-electron-coverage, test-container, python-embed-smoke, test-python, lib-lint, renderer-tsc, contrast-check, test-server-prod-config, workflow-lint, render-smoke, embedding-onnx-equivalence, complexity-budget, gate-self-health, fast-checks, doc-accuracy]
     # ── never-gating jobs and the merge queue ──
-    # Eight jobs are deliberately NOT in the needs above, so their result cannot hold a
+    # Nine jobs are deliberately NOT in the needs above, so their result cannot hold a
     # merge-queue batch back: verify-config, dependency-audit, packed-extract-check,
-    # pov-tag-orphan-check, schema-drift,
+    # pov-tag-orphan-check, schema-drift, count-tests-no-data,
     # schema-validation, debate-eval, action-pin-resolution. All but packed-extract-check (t/660,
     # which started this way) used to run on every merge_group run anyway (ten jobs per batch,
     # counting dependency-audit's four-app matrix, for a result the queue ignores), so each now
-    # skips on merge_group. Each still runs on its PR and push
+    # skips on merge_group; count-tests-no-data (t/2801 B0) is born never-gating. Each still runs on its PR and push
     # conditions and on the nightly schedule. A job promoted to blocking (added to the needs
     # above) MUST get its merge_group condition back in the same PR, or the queue would treat its
     # skip as satisfied.
