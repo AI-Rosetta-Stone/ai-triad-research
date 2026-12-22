@@ -216,7 +216,9 @@ server.tool(
     let topicSel: SelectedTopic;
     let seats: string[];
     try {
-      topicSel = await selectTopic(params.topicPack, process.cwd());
+      topicSel = await selectTopic(params.topicPack, process.cwd(), (level, message) => {
+        getGlobalRecorder()?.record({ type: 'system.error', component: 'mcp-server', level, message });   // the server's own logger, not console
+      });
       seats = resolveSeats(params.activePovers, topicSel);
     } catch (err) {
       return { content: [{ type: 'text' as const, text: `Debate not started: ${err instanceof Error ? err.message : String(err)}` }], isError: true };

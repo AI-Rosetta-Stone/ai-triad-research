@@ -6,6 +6,7 @@
  */
 import { ActionableError } from './errors.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
+import { BUILTIN_AI_MANIFEST } from '../topic/builtinAi.js';
 
 export type SessionTopicCheck = { ok: true } | { ok: false; sessionTopicId: string; readerTopicId: string };
 
@@ -21,10 +22,12 @@ export function checkSessionTopic(session: { id?: string; topic_id?: string }, r
   return { ok: false, sessionTopicId, readerTopicId };
 }
 
-/** An export is an action someone asked for: another topic's debate is refused with an ActionableError and no file is written. */
+/**
+ * An export is an action someone asked for: another topic's debate is refused with an ActionableError and no file is written. A caller that passes no topic renders with
+ * the built-in AI context, so its topic is the built-in one (TL review of #8257): it is never "unknown", and another topic's debate is not exported under the AI camps.
+ */
 export function assertExportTopic(session: { id?: string; topic_id?: string }, readerTopicId: string | undefined, readerName: string): void {
-  if (readerTopicId === undefined) return;
-  const check = checkSessionTopic(session, readerTopicId, readerName);
+  const check = checkSessionTopic(session, readerTopicId ?? BUILTIN_AI_MANIFEST.topic.id, readerName);
   if (check.ok) return;
   throw new ActionableError({
     goal: 'Export a debate',

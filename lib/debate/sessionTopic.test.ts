@@ -22,11 +22,23 @@ describe('export refusal', () => {
     expect(() => assertExportTopic(session, 'ai', 'x')).toThrow(/tidal-power.*"ai"/);
     try { assertExportTopic(session, 'ai', 'x'); } catch (e) { expect((e as { code?: string }).code).toBe('session_topic_mismatch'); }
   });
-  it('no reader topic given: no check', () => expect(() => assertExportTopic(session, undefined, 'x')).not.toThrow());
-  it('debateToMarkdown refuses before building, and exports when the topic matches or none is given', () => {
+  it('no reader topic given: the reader is the built-in AI topic, so another topic debates are refused', () => {
+    expect(() => assertExportTopic(session, undefined, 'x')).toThrow(/tidal-power.*"ai-policy"/);
+    expect(() => assertExportTopic({ ...session, topic_id: undefined } as never, undefined, 'x')).not.toThrow();
+    expect(() => assertExportTopic({ ...session, topic_id: 'ai-policy' } as never, undefined, 'x')).not.toThrow();
+  });
+  it('debateToMarkdown refuses before building, and exports when the topic matches', () => {
     expect(() => debateToMarkdown(session, { camps: camps('ai') })).toThrow(/session_topic_mismatch|tidal-power/);
     expect(debateToMarkdown(session, { camps: camps('tidal-power') })).toContain('# T');
-    expect(debateToMarkdown(session)).toContain('# T');
+  });
+  it('no camps passed (the built-in AI topic): a pack-a debate is refused through formatDebateMarkdown and debateToMarkdown, and a debate with no topic_id still exports', () => {
+    const packA = { ...session, topic_id: 'pack-a' } as ExportableDebateSession;
+    expect(() => formatDebateMarkdown(packA as never)).toThrow(/session_topic_mismatch|pack-a/);
+    expect(() => debateToMarkdown(packA, {})).toThrow(/session_topic_mismatch|pack-a/);
+    try { debateToMarkdown(packA, {}); } catch (e) { expect((e as { code?: string }).code).toBe('session_topic_mismatch'); }
+    const old = { ...session, topic_id: undefined } as ExportableDebateSession;
+    expect(debateToMarkdown(old, {})).toContain('# T');
+    expect(formatDebateMarkdown(old as never)).toContain('T');
   });
   it('formatDebateMarkdown refuses another topic', () => {
     expect(() => formatDebateMarkdown(session as never, camps('ai'))).toThrow(/tidal-power/);
