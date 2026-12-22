@@ -648,7 +648,7 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
     : '';
   // Inject moderator intervention context into the debater's BRIEF stage
   const interventionInjection = activeIntervention
-    ? buildInterventionBriefInjection(activeIntervention)
+    ? buildInterventionBriefInjection(activeIntervention, undefined, engine.topic)   // t/2878: the target's label from the topic
     : '';
 
   // Extract last opponent statement for the draft quality pre-check

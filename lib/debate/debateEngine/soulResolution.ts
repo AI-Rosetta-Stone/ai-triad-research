@@ -15,10 +15,10 @@ import { getGlobalRecorder } from '../../flight-recorder/index.js';
 import type { DebateConfig } from './internals.js';
 import type { CampSlice } from '../campSlice.js';
 import type { TopicContext } from '../../topic/context.js';
+import { isBuiltinTopic } from '../seatInfo.js';
 
 /** What the pack path needs of the topic: its camps and the persona files that carry provenance. */
 export type PackedTopic = CampSlice & Pick<TopicContext, 'personaFiles'>;
-import { isBuiltinTopic } from '../seatInfo.js';
 
 /** The refusal for a non-AI topic with neither a persona set nor a soulResolver: the built-in table is the AI topic's only. */
 function noPersonaSet(topic: CampSlice): ActionableError {
