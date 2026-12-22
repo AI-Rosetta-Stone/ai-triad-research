@@ -312,6 +312,21 @@ for_batches() {
 # query fails, value malformed): discovery stops and the push keeps the pre-t/2656 failure.
 # No environment-provided path is ever a candidate: the earlier AITRIAD_PREPUSH_PWSH_HOME seam was
 # removed for exactly this reason, and $PROGRAMFILES joins it in the untrusted list.
+# TL ruling (p/143#693): reg.exe itself is the system one, called by ABSOLUTE path: the system
+# directory is asked of the OS (GetSystemDirectory, through the msys runtime's /usr/bin/cygpath -S),
+# never of %SystemRoot% and never of PATH. A decoy reg.exe earlier on PATH is ignored (tested with
+# the real hook and a decoy that would forge the root: the decoy's pwsh is never executed).
+# Exposure and RESIDUAL RISK (TL accepted pinning exposure to the PowerShell install dir): (1) the
+# whole directory is appended to the vitest children's PATH, so pwsh.exe AND createdump.exe (a
+# Microsoft crash-dump tool) become resolvable there; any other command-extension file makes
+# discovery fail closed, so a future PowerShell release that adds one fails LOUDLY until the pin
+# is updated, never silently. (2) Anyone who can write HKLM, System32 or Program Files (an
+# administrator) defeats the trust anchor: out of the threat model. (3) /usr/bin/cygpath, sh and
+# timeout belong to the Git install that runs this hook and are trusted like the hook itself.
+# (4) The candidate is executed to read its version, and its directory can change between that
+# check and the vitest run (administrator-only write): a self-reported version is not an
+# integrity proof. (5) Only the vitest children see the directory; every other step of the push
+# is unchanged.
 # Test seam (tests/PrePushPwshDiscovery.Tests.ps1):
 #   AITRIAD_PREPUSH_PWSH_DISCOVERY=off   never discover (exactly the pre-t/2656 behavior)
 PWSH_DISCOVERY_MODE=${AITRIAD_PREPUSH_PWSH_DISCOVERY:-auto}
@@ -349,11 +364,19 @@ _2656_verify_pwsh() {
 # is a trust anchor an unprivileged caller cannot forge; an environment-supplied root is never
 # consulted.
 _2656_registry_program_files() {
-  command -v reg.exe >/dev/null 2>&1 || return 1
-  _2656_reg_out=$( MSYS_NO_PATHCONV=1 reg.exe query 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion' /v ProgramFilesDir /reg:64 2>/dev/null )
+  # TL ruling on t/2656 (p/143#693): reg.exe is called by its ABSOLUTE path, never looked up on PATH (a PATH lookup is a hijack route for the
+  # trust anchor). The system directory comes from the OS API through the msys runtime's own cygpath (-S = GetSystemDirectory), NOT from the
+  # %SystemRoot% variable, which a caller can override as easily as %ProgramFiles%. No cygpath, no directory, no reg.exe there: fail closed.
+  _2656_cyg=/usr/bin/cygpath
+  [ -x "$_2656_cyg" ] || return 1
+  _2656_sysdir=$( "$_2656_cyg" -S -u 2>/dev/null ) || return 1
+  case "$_2656_sysdir" in /*) ;; *) return 1 ;; esac
+  _2656_regexe="$_2656_sysdir/reg.exe"
+  [ -f "$_2656_regexe" ] || return 1
+  _2656_reg_out=$( MSYS_NO_PATHCONV=1 "$_2656_regexe" query 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion' /v ProgramFilesDir /reg:64 2>/dev/null )
   _2656_reg_rc=$?
   if [ $_2656_reg_rc -ne 0 ]; then
-    _2656_reg_out=$( MSYS_NO_PATHCONV=1 reg.exe query 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion' /v ProgramFilesDir 2>/dev/null )
+    _2656_reg_out=$( MSYS_NO_PATHCONV=1 "$_2656_regexe" query 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion' /v ProgramFilesDir 2>/dev/null )
     _2656_reg_rc=$?
   fi
   [ $_2656_reg_rc -eq 0 ] || return 1
@@ -440,7 +463,7 @@ discover_pwsh_for_vitest() {
       _2656_checked="$_2656_checked; candidate $_2656_cand: $_2656_reason"
     fi
   else
-    _2656_checked="the trusted root could not be established: reg.exe is not on PATH or the HKLM ProgramFilesDir query failed"
+    _2656_checked="the trusted root could not be established: the system reg.exe could not be located by absolute path or the HKLM ProgramFilesDir query failed"
   fi
   echo "pre-push: WARN t/2656: pwsh is not on PATH and no verified PowerShell 7 installation was found (checked: ${_2656_checked}). The TS/PS parity tests will fail until PowerShell 7 is installed (winget install Microsoft.PowerShell) or its directory is added to PATH. Failing closed, as before." >&2
 }

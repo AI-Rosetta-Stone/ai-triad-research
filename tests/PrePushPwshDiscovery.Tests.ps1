@@ -251,15 +251,63 @@ exit 0
             [pscustomobject]@{ Code = $p.ExitCode; Out = (@($so.Result) + @($se.Result)) -join "`n" }
         }
 
-        # A fake reg.exe (a shebang script named reg.exe) that answers every query with a forged
-        # ProgramFilesDir value — the test seam for the registry-trust fault arms (hanging
-        # candidate, absent candidate). PATH order decides; the real reg.exe stays untouched.
+        # A DECOY reg.exe (a shebang script named reg.exe) that answers every query with a forged
+        # ProgramFilesDir value. It is placed EARLIER on PATH to prove the hook never looks reg.exe up on
+        # PATH (TL ruling p/143#693): the real hook must ignore it. It is not a seam of the hook.
         function New-FakeRegDir([string]$ForgedWindowsValue) {
             $d = New-TempDir 't2656-fakereg'
             $scriptText = "#!/bin/sh`necho '    ProgramFilesDir    REG_SZ    $ForgedWindowsValue'`nexit 0`n"
             [IO.File]::WriteAllText((Join-Path $d 'reg.exe'), $scriptText.Replace("`r`n", "`n"))
             if (-not $IsWindows) { chmod +x (Join-Path $d 'reg.exe') }
             $d
+        }
+        # The real text of one shell function of the hook (single-line `name() { ... }` or a block ending at a line that is only `}` or `)`).
+        function Get-HookFunctionText([string]$Name) {
+            $lines = (Get-Content -LiteralPath (Join-Path $script:Src 'operations/devops/pre-push-checks.sh')) -replace "`r$", ''
+            $start = -1
+            for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match ('^' + [regex]::Escape($Name) + '\(\) [\{\(]')) { $start = $i; break } }
+            if ($start -lt 0) { throw "pre-push-checks.sh has no function $Name" }
+            if ($lines[$start] -match '^\S+\(\) \{.*\}\s*$') { return $lines[$start] }
+            $end = $start
+            while ($end -lt $lines.Count -and $lines[$end] -notmatch '^[\}\)]\s*$') { $end++ }
+            ($lines[$start..$end] -join "`n")
+        }
+        function ConvertTo-MsysPath([string]$WindowsPath) { $p = $WindowsPath -replace '\\', '/'; if ($p -match '^([A-Za-z]):(.*)$') { '/' + $Matches[1].ToLowerInvariant() + $Matches[2] } else { $p } }
+        # Runs a body of shell in Git's sh with pwsh absent from PATH. Nothing here is a production seam: the TEXT of the real functions is loaded and
+        # (for the discovery arms) ONLY the trust-anchor function is replaced, so every other decision runs as shipped.
+        function Invoke-HookShell([string]$Body, [hashtable]$ExtraEnv = @{}) {
+            $f = Join-Path ([IO.Path]::GetTempPath()) "t2656-harness-$([guid]::NewGuid().ToString('N').Substring(0, 8)).sh"
+            $script:Temps.Add($f)
+            [IO.File]::WriteAllText($f, ($Body -replace "`r`n", "`n"))
+            $psi = New-Object System.Diagnostics.ProcessStartInfo
+            $psi.FileName = $script:Sh
+            $psi.Arguments = "`"$($f -replace '\\', '/')`""
+            $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.RedirectStandardInput = $true
+            $psi.EnvironmentVariables['PATH'] = (Get-PathWithout 'pwsh')
+            foreach ($k in $ExtraEnv.Keys) { $psi.EnvironmentVariables[$k] = [string]$ExtraEnv[$k] }
+            $p = [System.Diagnostics.Process]::Start($psi)
+            $p.StandardInput.Close()
+            $so = $p.StandardOutput.ReadToEndAsync(); $se = $p.StandardError.ReadToEndAsync()
+            if (-not $p.WaitForExit(180000)) { try { $p.Kill($true) } catch { }; throw 'the shell harness did not finish in 180 s' }
+            [pscustomobject]@{ Code = $p.ExitCode; Out = (@($so.Result) + @($se.Result)) -join "`n" }
+        }
+        # discover_pwsh_for_vitest as shipped, with the trust anchor replaced: $Anchor is shell text for the body of _2656_registry_program_files.
+        function Invoke-Discovery([string]$Anchor, [hashtable]$ExtraEnv = @{}) {
+            $globals = ((Get-Content -LiteralPath (Join-Path $script:Src 'operations/devops/pre-push-checks.sh')) -replace "`r$", '' | Where-Object { $_ -match '^PWSH_[A-Z_]+=' }) -join "`n"
+            $fns = ('_2656_bounded', '_2656_verify_pwsh', '_2656_unexpected_executables', 'discover_pwsh_for_vitest' | ForEach-Object { Get-HookFunctionText $_ }) -join "`n"
+            Invoke-HookShell ("OSTYPE=msys`n$globals`n$fns`n_2656_registry_program_files() { $Anchor; }`ndiscover_pwsh_for_vitest`necho `"RESULT dir=[`$PWSH_FOR_VITEST_DIR]`"`n") $ExtraEnv
+        }
+        # The REAL _2656_registry_program_files with its two absolute-path constants pointed at a stub system directory (a stub cygpath, and a reg.exe script
+        # inside the directory it names), to fault each of its decisions. Returns the shell's output and the function's own exit code.
+        function Invoke-RegistryFunction([string]$CygpathBody, [string]$RegBody, [switch]$NoRegExe, [switch]$NoCygpath) {
+            $sys = New-TempDir 't2656-sysdir'
+            if (-not $NoRegExe) { [IO.File]::WriteAllText((Join-Path $sys 'reg.exe'), ($RegBody -replace "`r`n", "`n")) }
+            $cyg = Join-Path $sys 'cygpath-stub'
+            [IO.File]::WriteAllText($cyg, (("#!/bin/sh`n" + ($CygpathBody.Replace('@SYS@', (ConvertTo-MsysPath $sys))) + "`n") -replace "`r`n", "`n"))
+            $cygPath = if ($NoCygpath) { '/no/such/cygpath' } else { ConvertTo-MsysPath $cyg }
+            $fn = (Get-HookFunctionText '_2656_registry_program_files').Replace('/usr/bin/cygpath', $cygPath)
+            if ($fn -eq (Get-HookFunctionText '_2656_registry_program_files')) { throw 'the function no longer names /usr/bin/cygpath: update this harness' }
+            Invoke-HookShell "$fn`n_2656_registry_program_files; echo `"RC=`$?`"`n"
         }
     }
 
@@ -360,95 +408,117 @@ exit 0
         (Get-Content $log) -contains 'pwsh-probe rc=0' | Should -BeTrue
     }
 
-    It 'Windows: a trusted root that cannot be established (no reg.exe on PATH) fails closed' {
+    It 'Windows: a DECOY reg.exe earlier on PATH is ignored (TL ruling, p/143#693): the real root is used and the decoy install is never executed' {
         if (-not $IsWindows) { Set-ItResult -Skipped -Because 'discovery is Windows-only (the hook gates on $OSTYPE)' }
+        if (-not (Get-Command pwsh -ErrorAction SilentlyContinue)) { Set-ItResult -Skipped -Because 'no installed pwsh to discover' }
         $r = New-ScratchRepo
-        $log = Join-Path ([IO.Path]::GetTempPath()) "t2656-log-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
-        $script:Temps.Add($log)
-        # Removing the directory that holds reg.exe also removes system32 from the child PATH; the
-        # hook must fail closed instead of discovering, and the push stays blocked.
-        $res = Invoke-Checks $r (Get-PathWithoutCommands @('reg', 'pwsh')) @{ AITRIAD_TEST_LOG = $log }
-        $res.Code | Should -Be 1
+        $marker = Join-Path ([IO.Path]::GetTempPath()) "t2656-decoy-ran-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+        $script:Temps.Add($marker)
+        $decoyRoot = New-TempDir 't2656-decoyroot'
+        $decoyDir = Join-Path $decoyRoot 'PowerShell/7'
+        New-Item -ItemType Directory -Path $decoyDir | Out-Null
+        # a decoy install that VERIFIES (prints 7) and records that it was executed
+        [IO.File]::WriteAllText((Join-Path $decoyDir 'pwsh.exe'), "#!/bin/sh`necho ran >> '$(ConvertTo-MsysPath $marker)'`necho 7`n")
+        $decoyReg = New-FakeRegDir "$decoyRoot"
+        $res = Invoke-Checks $r "$decoyReg$($script:Sep)$(Get-PathWithout 'pwsh')" @{ AITRIAD_PREPUSH_MARKER_DIR = (New-TempDir 't2656-marker-decoy') }
+        $res.Code | Should -Be 0
+        $res.Out | Should -Match 't/2656: pwsh is not on PATH; discovered PowerShell 7 at'
+        $res.Out | Should -Not -Match 'decoyroot'
+        Test-Path -LiteralPath $marker | Should -BeFalse -Because 'the decoy pwsh.exe must never be executed'
+        # NOT vacuous: were the decoy root the trust anchor, the same decoy WOULD be discovered and executed
+        $anchored = Invoke-Discovery "printf '%s\n' '$decoyRoot'"
+        $anchored.Out | Should -Match 'RESULT dir=\[/.*decoyroot.*PowerShell/7\]'
+        Test-Path -LiteralPath $marker | Should -BeTrue
+    }
+
+    It 'Windows: the registry function (the REAL text, with its two absolute-path constants pointed at a stub system directory) faults closed on every bad answer and reads the value when it is good' {
+        if (-not $IsWindows) { Set-ItResult -Skipped -Because 'discovery is Windows-only (the hook gates on $OSTYPE)' }
+        $cygOk = 'echo @SYS@'
+        $ok = "#!/bin/sh`nprintf '%s\n' '    ProgramFilesDir    REG_SZ    C:\Test Root'`n"
+        $good = Invoke-RegistryFunction $cygOk $ok
+        $good.Out | Should -Match 'C:\\Test Root'
+        $good.Out | Should -Match 'RC=0'
+        # the 64-bit view fails, the plain view answers: the fallback reads it
+        $fallback = Invoke-RegistryFunction $cygOk ("#!/bin/sh`nfor a in `"`$@`"; do [ `"`$a`" = '/reg:64' ] && exit 1; done`nprintf '%s\n' '    ProgramFilesDir    REG_SZ    C:\Plain View'`n")
+        $fallback.Out | Should -Match 'C:\\Plain View'
+        $fallback.Out | Should -Match 'RC=0'
+        # every bad answer: no root, rc 1
+        $bad = [ordered]@{
+            'both views fail'            = (Invoke-RegistryFunction $cygOk "#!/bin/sh`nexit 1`n")
+            'no REG_SZ line'             = (Invoke-RegistryFunction $cygOk "#!/bin/sh`nprintf '%s\n' '    ProgramFilesDir    REG_DWORD    0x1'`n")
+            'a relative value'           = (Invoke-RegistryFunction $cygOk "#!/bin/sh`nprintf '%s\n' '    ProgramFilesDir    REG_SZ    ..\evil'`n")
+            'a UNC value'                = (Invoke-RegistryFunction $cygOk "#!/bin/sh`nprintf '%s\n' '    ProgramFilesDir    REG_SZ    \\server\share'`n")
+            'an empty value'             = (Invoke-RegistryFunction $cygOk "#!/bin/sh`nprintf '%s\n' '    ProgramFilesDir    REG_SZ    '`n")
+            'cygpath fails'              = (Invoke-RegistryFunction 'exit 1' $ok)
+            'cygpath answers a relative dir' = (Invoke-RegistryFunction 'echo relative/dir' $ok)
+            'cygpath answers nothing'    = (Invoke-RegistryFunction 'true' $ok)
+            'no reg.exe in that dir'     = (Invoke-RegistryFunction $cygOk $ok -NoRegExe)
+            'no cygpath at all'          = (Invoke-RegistryFunction $cygOk $ok -NoCygpath)
+        }
+        foreach ($k in $bad.Keys) {
+            $bad[$k].Out | Should -Match 'RC=1' -Because $k
+            $bad[$k].Out | Should -Not -Match 'C:\\' -Because "$k prints no root"
+        }
+    }
+
+    It 'Windows: a trusted root that cannot be established fails closed with the actionable diagnostic and exposes nothing' {
+        if (-not $IsWindows) { Set-ItResult -Skipped -Because 'discovery is Windows-only (the hook gates on $OSTYPE)' }
+        $res = Invoke-Discovery 'return 1'
         $res.Out | Should -Match 'WARN t/2656: pwsh is not on PATH and no verified PowerShell 7 installation was found'
         $res.Out | Should -Match 'the trusted root could not be established'
-        (Get-Content $log) -contains 'pwsh-missing' | Should -BeTrue
+        $res.Out | Should -Match 'RESULT dir=\[\]'
     }
 
     It 'Windows: a registry value pointing at a root with no PS7 fails closed (not present)' {
         if (-not $IsWindows) { Set-ItResult -Skipped -Because 'discovery is Windows-only (the hook gates on $OSTYPE)' }
-        $r = New-ScratchRepo
         $empty = New-TempDir 't2656-emptyroot'
-        $fakeReg = New-FakeRegDir "$empty"
-        $log = Join-Path ([IO.Path]::GetTempPath()) "t2656-log-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
-        $script:Temps.Add($log)
-        $res = Invoke-Checks $r "$fakeReg$($script:Sep)$(Get-PathWithout 'pwsh')" @{ AITRIAD_TEST_LOG = $log }
-        $res.Code | Should -Be 1
+        $res = Invoke-Discovery "printf '%s\n' '$empty'"
         $res.Out | Should -Match 'WARN t/2656: pwsh is not on PATH and no verified PowerShell 7 installation was found'
         $res.Out | Should -Match 'not present'
         $res.Out | Should -Match 'winget install Microsoft\.PowerShell'
-        (Get-Content $log) -contains 'pwsh-missing' | Should -BeTrue
+        $res.Out | Should -Match 'RESULT dir=\[\]'
     }
 
     It 'Windows: exposure is pinned to pwsh.exe and createdump.exe: a verified install with ANOTHER command file fails closed, the same install without it is accepted' {
         if (-not $IsWindows) { Set-ItResult -Skipped -Because 'discovery is Windows-only (the hook gates on $OSTYPE)' }
-        # Control first: a stub PowerShell 7 that verifies (prints 7), with createdump.exe, a dll and a
-        # ps1 beside it (none of which may block): discovery is accepted.
-        $goodRoot = New-TempDir 't2656-exposegood'
-        $goodDir = Join-Path $goodRoot 'PowerShell/7'
-        New-Item -ItemType Directory -Path $goodDir | Out-Null
-        [IO.File]::WriteAllText((Join-Path $goodDir 'pwsh.exe'), "#!/bin/sh`necho 7`n")
-        [IO.File]::WriteAllText((Join-Path $goodDir 'createdump.exe'), "#!/bin/sh`nexit 0`n")
-        [IO.File]::WriteAllText((Join-Path $goodDir 'pwsh.dll'), 'not a command')
-        [IO.File]::WriteAllText((Join-Path $goodDir 'Install-PowerShellRemoting.ps1'), '# not a PATHEXT command')
-        $r = New-ScratchRepo
-        $fakeGood = New-FakeRegDir "$goodRoot"
-        $markerGood = New-TempDir 't2656-marker-good'
-        $ok = Invoke-Checks $r "$fakeGood$($script:Sep)$(Get-PathWithout 'pwsh')" @{ AITRIAD_PREPUSH_MARKER_DIR = $markerGood }
-        $ok.Out | Should -Match 't/2656: pwsh is not on PATH; discovered PowerShell 7 at'
-        # The same install plus ONE more command-extension file: verified, but NOT exposed.
-        $badRoot = New-TempDir 't2656-exposebad'
-        $badDir = Join-Path $badRoot 'PowerShell/7'
-        New-Item -ItemType Directory -Path $badDir | Out-Null
-        [IO.File]::WriteAllText((Join-Path $badDir 'pwsh.exe'), "#!/bin/sh`necho 7`n")
-        [IO.File]::WriteAllText((Join-Path $badDir 'createdump.exe'), "#!/bin/sh`nexit 0`n")
-        [IO.File]::WriteAllText((Join-Path $badDir 'Helper.CMD'), "@echo off`n")
-        $fakeBad = New-FakeRegDir "$badRoot"
-        $log = Join-Path ([IO.Path]::GetTempPath()) "t2656-log-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
-        $script:Temps.Add($log)
-        $markerBad = New-TempDir 't2656-marker-bad'
-        $bad = Invoke-Checks $r "$fakeBad$($script:Sep)$(Get-PathWithout 'pwsh')" @{ AITRIAD_TEST_LOG = $log; AITRIAD_PREPUSH_MARKER_DIR = $markerBad }
-        $bad.Code | Should -Be 1
+        $mk = {
+            param($Name, [bool]$WithHelper)
+            $root = New-TempDir $Name
+            $dir = Join-Path $root 'PowerShell/7'
+            New-Item -ItemType Directory -Path $dir | Out-Null
+            [IO.File]::WriteAllText((Join-Path $dir 'pwsh.exe'), "#!/bin/sh`necho 7`n")
+            [IO.File]::WriteAllText((Join-Path $dir 'createdump.exe'), "#!/bin/sh`nexit 0`n")
+            [IO.File]::WriteAllText((Join-Path $dir 'pwsh.dll'), 'not a command')
+            [IO.File]::WriteAllText((Join-Path $dir 'Install-PowerShellRemoting.ps1'), '# not a PATHEXT command')
+            if ($WithHelper) { [IO.File]::WriteAllText((Join-Path $dir 'Helper.CMD'), "@echo off`n") }
+            $root
+        }
+        $good = Invoke-Discovery "printf '%s\n' '$(& $mk 't2656-exposegood' $false)'"
+        $good.Out | Should -Match 't/2656: pwsh is not on PATH; discovered PowerShell 7 at'
+        $good.Out | Should -Match 'RESULT dir=\[/.*PowerShell/7\]'
+        $bad = Invoke-Discovery "printf '%s\n' '$(& $mk 't2656-exposebad' $true)'"
         $bad.Out | Should -Match 'WARN t/2656: pwsh is not on PATH and no verified PowerShell 7 installation was found'
         $bad.Out | Should -Match 'unexpected executable'
         $bad.Out | Should -Match 'Helper\.CMD'
         $bad.Out | Should -Match 'not exposed'
         $bad.Out | Should -Not -Match 'discovered PowerShell 7 at'
-        (Get-Content $log) -contains 'pwsh-missing' | Should -BeTrue
+        $bad.Out | Should -Match 'RESULT dir=\[\]'
     }
 
     It 'Windows: a hanging candidate is bounded by the probe timeout, fails closed, and the run completes' {
         if (-not $IsWindows) { Set-ItResult -Skipped -Because 'discovery is Windows-only (the hook gates on $OSTYPE)' }
-        $r = New-ScratchRepo
-        # A fake reg.exe forges the trusted root to point at a root whose pwsh.exe hangs forever.
-        # The probe must be BOUNDED (coreutils timeout): the run completes in seconds instead of
-        # holding the vitest lock for the hang's lifetime, and discovery fails closed.
+        # The trust-anchor function is stubbed to point at a root whose pwsh.exe hangs forever. The probe must be BOUNDED (coreutils timeout): the run
+        # completes in seconds instead of holding the vitest lock for the hang's lifetime, and discovery fails closed.
         $hangRoot = New-TempDir 't2656-hangroot'
         $hangPsDir = Join-Path $hangRoot 'PowerShell/7'
         New-Item -ItemType Directory -Path $hangPsDir | Out-Null
         [IO.File]::WriteAllText((Join-Path $hangPsDir 'pwsh.exe'), "#!/bin/sh`nsleep 600`n")
-        $fakeReg = New-FakeRegDir "$hangRoot"
-        $log = Join-Path ([IO.Path]::GetTempPath()) "t2656-log-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
-        $script:Temps.Add($log)
         $sw = [System.Diagnostics.Stopwatch]::StartNew()
-        $res = Invoke-Checks $r "$fakeReg$($script:Sep)$(Get-PathWithout 'pwsh')" @{
-            AITRIAD_TEST_LOG                    = $log
-            AITRIAD_PREPUSH_PWSH_PROBE_TIMEOUT = '2'
-        }
+        $res = Invoke-Discovery "printf '%s\n' '$hangRoot'" @{ AITRIAD_PREPUSH_PWSH_PROBE_TIMEOUT = '2' }
         $sw.Stop()
-        $res.Code | Should -Be 1
         $res.Out | Should -Match 'WARN t/2656: pwsh is not on PATH and no verified PowerShell 7 installation was found'
         $res.Out | Should -Match 'present, failed verification'
-        (Get-Content $log) -contains 'pwsh-missing' | Should -BeTrue
+        $res.Out | Should -Match 'RESULT dir=\[\]'
         $sw.Elapsed.TotalSeconds | Should -BeLessThan 120   # bounded: the hang never holds the run
     }
 
