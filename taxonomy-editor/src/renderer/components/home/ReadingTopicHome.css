@@ -1,0 +1,26 @@
+/* t/2789: the front page of a topic that offers reading only (docs/ux/pilot-topic-reading-only.md section 2). Same 880 px column as Home. */
+.rth-main { display: flex; flex-direction: column; gap: var(--sp-6, 24px); }
+.rth-head { display: flex; flex-direction: column; gap: var(--sp-1, 4px); }
+.rth-eyebrow { margin: 0; font-size: var(--text-xs); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); }
+.rth-title { margin: 0; font-size: var(--text-2xl); color: var(--text-primary); }
+.rth-summary { margin: 0; font-size: var(--text-md); color: var(--text-secondary); }
+.rth-card { border: 1px solid var(--border-color); border-radius: var(--radius-md, 8px); padding: var(--sp-4, 16px); background: var(--bg-secondary); display: flex; flex-direction: column; gap: var(--sp-2, 8px); }
+.rth-label { margin: 0 0 var(--sp-2, 8px); font-size: var(--text-lg); color: var(--text-primary); }
+.rth-card .rth-label { margin: 0; }
+.rth-search { display: flex; gap: var(--sp-2, 8px); }
+.rth-input { flex: 1; min-height: 44px; padding: 0 var(--sp-3, 12px); border: 1px solid var(--input-border); border-radius: var(--radius-sm, 6px); background: var(--bg-primary); color: var(--text-primary); font-size: var(--text-md); }
+.rth-button { min-height: 44px; }
+.rth-muted { margin: 0; font-size: var(--text-sm); color: var(--text-secondary); }
+.rth-camps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-3, 12px); }
+.rth-camp { display: flex; flex-direction: column; gap: var(--sp-1, 4px); padding: var(--sp-3, 12px) var(--sp-4, 16px); border-left: 4px solid var(--border-color); background: var(--bg-secondary); border-radius: var(--radius-sm, 6px); }
+.rth-camp-name { font-weight: 600; font-size: var(--text-md); }
+.rth-link { align-self: flex-start; min-height: 44px; display: inline-flex; align-items: center; color: var(--text-primary); text-decoration: underline; }
+.rth-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-3, 12px); }
+.rth-step { display: flex; flex-direction: column; gap: var(--sp-1, 4px); }
+.rth-close { border-top: 1px solid var(--border-color); padding-top: var(--sp-3, 12px); }
+
+@media (max-width: 767px) {
+  .rth-camps, .rth-steps { grid-template-columns: 1fr; }
+  .rth-search { flex-direction: column; }
+  .rth-button { width: 100%; }
+}
