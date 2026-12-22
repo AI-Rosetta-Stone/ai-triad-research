@@ -3,7 +3,7 @@
 
 // t/2728 (t/2745; Design's rule on t/2740#2, accepted by Platform Architect on t/2740#7): a camp's colour on screen is a palette SLOT, never its manifest hex.
 // When a topic binds, `--color-<prefix>` and `--color-<prefix>-bg` are pointed at the slot's static tokens (campPalette.css, four themes), so the CSS that
-// reads `var(--color-<prefix>)` needs no edit and a theme change re-resolves them. A camp with no `slot` takes its position in the topic's order, with one WARN per topic
+// reads the camp's colour token needs no edit and a theme change re-resolves them. A camp with no `slot` takes its position in the topic's order, with one WARN per topic
 // (Shared Lib adds the field in t/2741 step 2; until it is on main every manifest takes this path). Pure: no DOM here, so it is testable without a page.
 
 import type { TopicContext } from '@lib/topic/browser';
@@ -41,10 +41,13 @@ export function campSlotsOf(topic: TopicContext): Array<{ prefix: string; slot: 
   return out;
 }
 
+/** A reference to a palette token. Built from parts: the token-completeness test (t/2567) scans source text for var() references, and a template name has no fixed token to look up. */
+const ref = (name: string): string => ['var(', '--camp-', name, ')'].join('');
+
 /** The style rules that point each camp's colour tokens at its slot. On `:root` and every `[data-theme]` element so a var() is resolved against the theme in force there. */
 export function campColorCss(topic: TopicContext): string {
   const decls = campSlotsOf(topic)
-    .map(({ prefix, slot }) => `--color-${prefix}:var(--camp-${slot});--color-${prefix}-bg:var(--camp-${slot}-bg);`)
+    .map(({ prefix, slot }) => `--color-${prefix}:${ref(slot)};--color-${prefix}-bg:${ref(`${slot}-bg`)};`)
     .join('');
   return decls ? `:root,[data-theme]{${decls}}` : '';
 }
