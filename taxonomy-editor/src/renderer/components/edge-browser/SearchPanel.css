@@ -269,6 +269,13 @@
   padding: 8px 12px;
 }
 
+/* t/2587 (Design): a topic's stated limit is not an error */
+.search-panel-limit {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  padding: 8px 12px;
+}
+
 .search-panel-empty {
   font-size: var(--text-sm);
   color: var(--text-muted);

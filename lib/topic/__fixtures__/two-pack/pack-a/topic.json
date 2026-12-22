@@ -5,10 +5,13 @@
     "name": "Tidal Power",
     "issue": "How a coastal region should build and pay for tidal energy",
     "framing": {
-      "domainPhrase": "tidal energy policy"
+      "domainPhrase": "tidal energy policy",
+      "examples": "wording/wording.json"
     },
     "subtopics": [],
-    "taxonomyDir": "taxonomy/data"
+    "taxonomyDir": "taxonomy/data",
+    "summary": "Who should build tidal power, how fast, and under what safeguards.",
+    "intro": "wording/intro.json"
   },
   "campsVersion": 1,
   "camps": [

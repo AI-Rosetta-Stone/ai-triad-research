@@ -111,6 +111,16 @@ describe('GET /api/nodes/:id/aligned: another topic, and the rationale cap (t/25
     expect(h.campReads).toBe(0);
   });
 
+  it('t/2738: an edges file of another topic that cannot be read answers its status (a transient failure is 503, a broken file 500), never an empty or degraded list', async () => {
+    const transient = Object.assign(new Error('rate limited'), { kind: 'transient' });
+    const failing = (err: Error) => ({ topic: { forRequest: async () => OTHER } as never, topicBackends: { get: async () => ({ backend: { readFile: async () => { throw err; }, readFileWithVersion: async () => { throw err; } } }) } as never });
+    const r503 = await get('acc-beliefs-001', failing(transient));
+    expect(r503.status).toBe(503);
+    expect(JSON.stringify(r503.body)).not.toContain('rate limited');
+    expect((await get('acc-beliefs-001', failing(new Error('EIO')))).status).toBe(500);
+    expect(h.edgesReads).toBe(0);
+  });
+
   it('the default topic still gets its rows (the guard compares with ctx.defaultTopicId)', async () => {
     expect((await get('acc-beliefs-001')).status).toBe(200);
   });

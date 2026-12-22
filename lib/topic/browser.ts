@@ -11,11 +11,12 @@
 
 export * from './schema.js';
 export { MIGRATIONS, parseTopicManifest, parseTopicManifestResult, type TopicIssue, type TopicParseResult } from './parse.js';
-export { BDI_CATEGORIES, assertPackDir, assertPackPath, createTopicContext, type CampInfo, type PersonaFile, type TopicContext } from './context.js';
+export { BDI_CATEGORIES, assertPackDir, assertPackPath, createTopicContext, type CampInfo, type PersonaFile, type TopicContent, type TopicContext } from './context.js';
 export {
   PAGE_CONTEXT_NO_PACK_LAYOUT, PublicTopicSchema, createPageTopicContext, toPublicTopic,
   type PageCampInfo, type PageCampVariant, type PageTopicContext, type PublicCamp, type PublicTopic,
 } from './pageContext.js';
+export * from './wordingExports.js';
 export { BUILTIN_AI_MANIFEST } from './builtinAi.js';
 export { BUILTIN_AI_CONTEXT, BUILTIN_PACK_ROOT } from './builtinContext.js';
 export { checkConflictDocument, checkPovTaxonomyDocument, checkSituationsDocument, type CampSource, type TopicDocProblem } from './documentCheck.js';

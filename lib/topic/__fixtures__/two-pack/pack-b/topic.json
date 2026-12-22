@@ -5,10 +5,13 @@
     "name": "Orchard Trade",
     "issue": "How cross-border trade in orchard fruit should be priced and inspected",
     "framing": {
-      "domainPhrase": "orchard trade policy"
+      "domainPhrase": "orchard trade policy",
+      "examples": "wording/wording.json"
     },
     "subtopics": [],
-    "taxonomyDir": "taxonomy/data"
+    "taxonomyDir": "taxonomy/data",
+    "summary": "How orchard produce should be traded across borders, and who carries the risk.",
+    "intro": "wording/intro.json"
   },
   "campsVersion": 1,
   "camps": [

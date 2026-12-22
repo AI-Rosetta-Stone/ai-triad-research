@@ -275,6 +275,8 @@ function Write-ClaimRun {
     if ($Aborted) { $faults.Add("aborted: $Aborted") }
     if (-not $hashOk) { $faults.Add('canonical_sha256 hash check failed') }
     if ($CapHalted) { $faults.Add('halted on the cap before the document was finished') }
+    # t/2718 (D-228 b): the claims of one run may reproduce at most 0.50 of the document; an over-cap run is trimmed (whole claims, WARN), not refused.
+    $Claims = @((Invoke-ClaimCoverageTrim -DocumentText $CanonicalText -Claims @($Claims) -DocId $DocId).Kept)
     $nTrace = 0; foreach ($c in $Claims) { if (Test-ClaimTraceable -Record $c -CanonicalText $CanonicalText) { $nTrace++ } }
     $rate = if (@($Claims).Count -gt 0) { [Math]::Round($nTrace / @($Claims).Count, 6) } else { 1.0 }
     $passed = ($rate -ge $script:ClaimRunTraceableMin) -and ($faults.Count -eq 0)

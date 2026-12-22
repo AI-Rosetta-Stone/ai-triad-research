@@ -6,6 +6,7 @@
 // covers it, so a tab added to TabId without updating TABS_WITH_OWN_TOOLBAR_PANE fails loudly
 // here instead of silently rendering nothing, the exact drift that caused the original bug.
 
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
 import { describe, it, expect, vi } from 'vitest';
 import { NAV_ITEMS } from './data/navConfig';
 import type { TabId } from './types/taxonomy';
@@ -36,7 +37,8 @@ vi.mock('./utils/recordingLazy', () => ({
   recordingLazy: () => () => null,
 }));
 
-const { TABS_WITH_OWN_TOOLBAR_PANE, tabNeedsToolbarFallback } = await import('./App');
+const { tabsWithOwnToolbarPane, tabNeedsToolbarFallback } = await import('./App');
+const TABS_WITH_OWN_TOOLBAR_PANE = tabsWithOwnToolbarPane(BUILTIN_AI_CONTEXT);
 
 // The full TabId union, kept here as a literal list (not derived from the type, which doesn't
 // exist at runtime) so this test fails if TabId grows without this list being updated too —
@@ -59,7 +61,7 @@ describe('tabNeedsToolbarFallback (t/4722)', () => {
     for (const tabId of ALL_TAB_IDS) {
       for (const panelId of TOGGLE_PANEL_IDS) {
         const hostsOwnPane = TABS_WITH_OWN_TOOLBAR_PANE.includes(tabId);
-        const fallbackCovers = tabNeedsToolbarFallback(tabId, panelId);
+        const fallbackCovers = tabNeedsToolbarFallback(tabId, panelId, BUILTIN_AI_CONTEXT);
         expect(hostsOwnPane || fallbackCovers, `tab "${tabId}" with panel "${panelId}" is covered by neither its own mount nor the fallback`).toBe(true);
       }
     }
@@ -67,17 +69,18 @@ describe('tabNeedsToolbarFallback (t/4722)', () => {
 
   it('the six previously-broken tabs each need the fallback when a panel is open', () => {
     for (const tabId of ['rosetta-stone', 'organizations', 'opeds', 'inquiry', 'validation', 'summaries'] satisfies TabId[]) {
-      expect(tabNeedsToolbarFallback(tabId, 'entities')).toBe(true);
+      expect(tabNeedsToolbarFallback(tabId, 'entities', BUILTIN_AI_CONTEXT)).toBe(true);
     }
   });
 
   it('tabs that already mount their own pane do not also get the fallback (no double-render)', () => {
     for (const tabId of TABS_WITH_OWN_TOOLBAR_PANE) {
-      expect(tabNeedsToolbarFallback(tabId, 'entities')).toBe(false);
+      expect(tabNeedsToolbarFallback(tabId, 'entities', BUILTIN_AI_CONTEXT)).toBe(false);
     }
   });
 
   it('no fallback when no panel is open', () => {
-    expect(tabNeedsToolbarFallback('rosetta-stone', null)).toBe(false);
+    expect(tabNeedsToolbarFallback('rosetta-stone', null, BUILTIN_AI_CONTEXT)).toBe(false);
+    expect(tabNeedsToolbarFallback('grower', 'entities', BUILTIN_AI_CONTEXT)).toBe(true); // t/2727: not a camp of this topic
   });
 });

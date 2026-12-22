@@ -1,0 +1,8 @@
+
+=== ARGUMENT NETWORK (claims made so far) ===
+AN-1 (accelerationist): "Open research accelerates capability gains."
+  <- AN-2 rebut via DISTINGUISH [ARGUMENT_FROM_CONSEQUENCES] — Capability gains can also increase deployment risk.
+AN-2 (safetyist): "Deployment needs independent evaluation."
+AN-3 (skeptic): "Compute thresholds are an imperfect proxy." [unaddressed]
+
+Unaddressed claims: AN-3

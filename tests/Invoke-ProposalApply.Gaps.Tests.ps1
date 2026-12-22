@@ -27,20 +27,26 @@ BeforeAll {
     function Get-TopicPovFileMap { [ordered]@{ accelerationist = 'accelerationist.json'; safetyist = 'safetyist.json'; skeptic = 'skeptic.json'; situations = 'situations.json' } }
     function Read-PovTaxonomyFile { param($Path) $script:RawData }
     function Write-PovTaxonomyFile { param($Path, $Data) $script:WrittenData = $Data }
-    function Test-PovNodeId { param($Id, $Category) return $true }
-    function Add-ChangeHistoryEntry { param($Node, $Action, $Fields) }
-    function Add-TextHistoryEntry { param($Node, $Field, $Value, $Source, $Previous, $Reason) }
     function Set-NodeAphorism { param($Node, $Pov, $Reason) $script:AphCalls += , @{ NodeId = $Node.id; Pov = $Pov; Reason = $Reason } }
     function New-SituationNode {
         param($Id, $Label, $Description)
         $script:SituationCalls += , $Id
         [PSCustomObject]@{ id = $Id; label = $Label; description = $Description; interpretations = @() }
     }
-    function Get-GraphAttributePolicyIds { param($GraphAttributes) @() }
     function Invoke-PovTagsValidation { param($Entries, $Goal) }
     function Invoke-NodePolicyRegistration { param($NodeId, $PriorPolicyIds, $Caller) }
 
     . $script:Target
+
+    # t/2620 (t/2541 step 3): the handlers run in RosettaStone, as in Invoke-ProposalApply.Tests.ps1; the handler collaborators that moved
+    # with them are stubbed there exactly as their AITriad originals were stubbed here.
+    Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'RosettaStone' 'RosettaStone.psd1') -Force
+    $script:AiContext = New-RSTopicContext -Manifest (Get-Content -Raw (Join-Path $PSScriptRoot '..' 'lib' 'topic' '__fixtures__' 'ai-pack-topic.json') | ConvertFrom-Json -AsHashtable -NoEnumerate -Depth 50) -DataRoot $script:TaxDir
+    function Get-AITriadTopicContext { $script:AiContext }
+    Mock -ModuleName RosettaStone Test-RSNodeId { return $true }
+    Mock -ModuleName RosettaStone Add-RSChangeHistoryEntry { }
+    Mock -ModuleName RosettaStone Add-RSTextHistoryEntry { }
+    Mock -ModuleName RosettaStone Get-RSGraphAttributePolicyIds { @() }
 
     function New-Node([hashtable]$Props) { [PSCustomObject]$Props }
     function New-Raw([object[]]$Nodes) { [PSCustomObject]@{ last_modified = '2026-01-01'; nodes = @($Nodes) } }

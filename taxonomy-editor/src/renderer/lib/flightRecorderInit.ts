@@ -24,6 +24,7 @@ import { pageAddress } from './siteAddress';
 import { redactDumpForSharing } from './dumpRedaction';
 import { campFiles, campKeysOf, type CampFileState } from '../hooks/useTaxonomyStore/campFiles';
 import { documentTopic } from '../topic/documentTopic';
+import { isTopicRouteUnavailable } from '../bridge/topicRouteRefusal';
 
 declare const __APP_VERSION__: string;
 declare const __BUILD_DATE__: string;
@@ -203,13 +204,15 @@ async function persistDump(
       dumpId: isWeb ? dumpId : undefined,
     });
   } catch (err) {
+    const refused = isTopicRouteUnavailable(err); // t/2587: a topic that does not offer this route is a stated limit, not a failure: WARN, no error toast
     getGlobalRecorder()?.record({
       type: 'system.error',
       component: 'flight-recorder',
-      level: 'error',
-      message: 'Failed to persist flight recorder dump',
+      level: refused ? 'warn' : 'error',
+      message: refused ? 'Flight recorder dump not saved: this topic does not offer the route' : 'Failed to persist flight recorder dump',
       error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
     });
+    if (refused) return;
     showDumpErrorToast({
       errorMessage: String(err),
       isWeb,

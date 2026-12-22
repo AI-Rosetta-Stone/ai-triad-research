@@ -4,7 +4,8 @@
 import { Ellipsis } from 'lucide-react';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
-import { NAV_ITEMS } from '../../data/navConfig';
+import { NAV_ITEMS, getVisibleNavItems } from '../../data/navConfig';
+import { useNavVisibilityContext } from '../../hooks/useNavVisibilityContext';
 import { useToolActivation } from './useToolActivation';
 import { useTopic } from '../../topic/TopicProvider';
 import { isCampTab, firstCampTab } from '../../navigation/campTabs';
@@ -38,6 +39,7 @@ interface BottomNavProps {
 
 export function BottomNav({ onOpenMore }: BottomNavProps) {
   const topic = useTopic();
+  const debateOffered = getVisibleNavItems(NAV_ITEMS, useNavVisibilityContext()).some(i => i.id === 'debate'); // t/2587: a reading-only topic has no Debate entry
   const breakpoint = useBreakpoint();
   const {
     activeTab,
@@ -83,7 +85,7 @@ export function BottomNav({ onOpenMore }: BottomNavProps) {
           </>
         ) : (
           <>
-            {!isPhone && (
+            {!isPhone && debateOffered && (
               <BottomNavTool tool="debate" label="Debate" active={activeTab === 'debate'} before={beforeTool} icon={navIcon('debate')} />
             )}
             <BottomNavTool tool="taxonomy" label="Taxonomy" active={isPovTab && toolbarPanel === null} before={beforeTool} icon={navIcon('taxonomy')} />

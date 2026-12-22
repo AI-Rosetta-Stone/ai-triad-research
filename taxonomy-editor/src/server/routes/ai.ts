@@ -46,6 +46,7 @@ import {
 } from '../ai/freePoolBudgetGate.js';
 
 import * as fileIO from '../storage/fileIO.js';
+import { createTopicEmbeddingsCorpora, resolveRequestCorpusOrRefuse } from './topicEmbeddingsCorpus.js';
 import { anonDebateLimitsApply, refuseAnonDebateCall } from './anonDebateLimits.js';
 import { beginEmbeddingCompute, endEmbeddingCompute, embeddingLoadSnapshot, evaluateEmbeddingLoadShed, isEmbeddingModelWarm, markEmbeddingModelWarm } from '../embeddingsLoad.js';
 
@@ -891,6 +892,7 @@ function rejectGenerateInput(res: http.ServerResponse): void {
 
 export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
   const { get, post } = r;
+  const topicEmbeddingCorpora = createTopicEmbeddingsCorpora(); // t/2735: another topic's embeddings corpora, cached per topic
 
   // t/897: Easy Auth's /.auth/logout left AppServiceAuthSession valid, so "Sign
   // Out" didn't terminate the session (next browser user inherited it). This GET
@@ -918,7 +920,7 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
   get('/api/auth/fresh-login/:provider', (req, res) => {
     const provider = param(req, 'provider', '/api/auth/fresh-login/:provider');
     const location = FRESH_LOGIN_PROVIDERS.has(provider)
-      ? freshLoginLocation(provider, req.url) // t/929: the target is `/` or a rebuilt /community/draft/<id> (Security t/929#2)
+      ? freshLoginLocation(provider, req.url, ctx.nonDefaultRequestTopicId?.()) // t/929: the target is `/` or a rebuilt /community/draft/<id> (Security t/929#2); t/2383: under /t/<id>/ the same two, under that prefix
       : '/'; // unknown provider → land on the login page rather than an open redirect
     res.writeHead(302, {
       'Set-Cookie': expiredAuthCookies(Object.keys(parseCookies(req))),
@@ -1176,6 +1178,8 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
         'embeddings.compute: entry',
       );
       if (shedEmbeddingCompute(res)) return;
+      const requestCorpus = await resolveRequestCorpusOrRefuse(ctx, topicEmbeddingCorpora, res); // t/2735: the default topic's corpus, or the request topic's own
+      if (requestCorpus === null) return; // the corpus could not be read: answered with its own status
       const modelWarm = isEmbeddingModelWarm();
       const t0 = Date.now();
       const inFlightAtEntry = embeddingLoadSnapshot().in_flight_embedding_computes;
@@ -1184,7 +1188,7 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
         // t/3061: local ONNX — no Gemini call, no key needed.
         // t/3183: name the caller so a worker-queue shed WARN (offload on) / demand-baseline WARN
         // attributes the drop to this route rather than 'unknown'.
-        const { vectors, cacheHits, cacheMisses } = await ai.computeEmbeddings(texts, ids, undefined, { requester: 'embeddings-compute' });
+        const { vectors, cacheHits, cacheMisses } = await ai.computeEmbeddings(texts, ids, undefined, { requester: 'embeddings-compute', ...requestCorpus.corpusOpt });
         markEmbeddingModelWarm();
         // t/3079: item_count; t/3086: cache_hits/cache_misses (sustained 0% hit = t/3085 condition).
         getGlobalRecorder()?.record({
@@ -1197,7 +1201,7 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
         // (DevOps 2) can (1) assert a canary keyed lookup actually HITS the cache — presence≠resolution —
         // and (2) disambiguate a DEAD cache from a bad canary id: cacheHits==0 && corpusNodeCount==0 →
         // cache dead (rollback); cacheHits==0 && corpusNodeCount>0 → id not in corpus (config error, no rollback).
-        const corpusNodeCount = embeddingCorpusNodeCount();
+        const corpusNodeCount = requestCorpus.nodeCount ?? embeddingCorpusNodeCount(); // the request topic's own corpus count for another topic (t/2735)
         json(res, { vectors, cacheHits, cacheMisses, corpusNodeCount });
       } finally {
         endEmbeddingCompute();

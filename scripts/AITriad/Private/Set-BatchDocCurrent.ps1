@@ -7,8 +7,10 @@ function Set-BatchDocCurrent {
         Invoke-BatchSummary STEP 4 (t/3910): stamp docs that need no reprocessing as
         current for this taxonomy version, without any API call.
     .DESCRIPTION
-        Sets summary_version, summary_status = 'current' and summary_updated in each
-        doc's metadata.json. A failed write only WARNs; the batch continues.
+        Sets summary_version, summary_status = 'current' and summary_checked in each
+        doc's metadata.json. It never touches summary_updated (t/2760): that means the summary was
+        regenerated; summary_checked means 'confirmed current for this taxonomy version'.
+        A failed write only WARNs; the batch continues.
     #>
     [CmdletBinding()]
     param(
@@ -28,7 +30,7 @@ function Set-BatchDocCurrent {
             $StoredClaims = if ($MetaUpdated.Contains('total_claims')) { $MetaUpdated['total_claims'] } else { $null }
             $Under = Get-SummaryStatusForClaimCount -Doc $Item -FactualClaimCount $StoredClaims
             $MetaUpdated['summary_status']  = $Under.Status
-            $MetaUpdated['summary_updated'] = $Now
+            $MetaUpdated['summary_checked'] = $Now   # t/2760: never summary_updated (that is regeneration only)
             Write-Utf8NoBom -Path $Item.MetaFile -Value ($MetaUpdated | ConvertTo-Json -Depth 10)
             Write-Info "  Marked current: $($Item.DocId)"
         } catch {

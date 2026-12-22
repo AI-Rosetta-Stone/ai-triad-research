@@ -45,17 +45,23 @@ Describe 'metadata.json whole-object rewrites preserve ISO strings (t/4366)' -Ta
     }
     AfterEach { if (Test-Path $script:Dir) { Remove-Item $script:Dir -Recurse -Force } }
 
-    It 'Set-BatchDocCurrent re-stamping the same values is byte-identical' {
-        InModuleScope AITriad -Parameters @{ F = $script:MetaFile } {
-            param($F)
-            $docs = [System.Collections.Generic.List[hashtable]]::new()
-            $docs.Add(@{ MetaFile = $F; DocId = 'shape-test-2026' })
-            Set-BatchDocCurrent -Doc $docs -TaxonomyVersion 'v-old' -Now '2026-01-01T00:00:00Z' 6>$null
+    It 'Set-BatchDocCurrent re-stamping the same values is byte-identical the second time, and adds only summary_checked (t/2760)' {
+        $stamp = {
+            InModuleScope AITriad -Parameters @{ F = $script:MetaFile } {
+                param($F)
+                $docs = [System.Collections.Generic.List[hashtable]]::new()
+                $docs.Add(@{ MetaFile = $F; DocId = 'shape-test-2026' })
+                Set-BatchDocCurrent -Doc $docs -TaxonomyVersion 'v-old' -Now '2026-01-01T00:00:00Z' 6>$null
+            }
         }
-        [System.IO.File]::ReadAllText($script:MetaFile) | Should -BeExactly $script:Original
+        & $stamp
+        $first = [System.IO.File]::ReadAllText($script:MetaFile)
+        $first | Should -BeExactly ($script:Original.Replace('"summary_updated": "2026-01-01T00:00:00Z"', "`"summary_updated`": `"2026-01-01T00:00:00Z`",`n  `"summary_checked`": `"2026-01-01T00:00:00Z`""))
+        & $stamp
+        [System.IO.File]::ReadAllText($script:MetaFile) | Should -BeExactly $first
     }
 
-    It 'Set-BatchDocCurrent with new values changes only the three summary fields' {
+    It 'Set-BatchDocCurrent with new values changes only the summary fields (version, status, checked)' {
         InModuleScope AITriad -Parameters @{ F = $script:MetaFile } {
             param($F)
             $docs = [System.Collections.Generic.List[hashtable]]::new()
@@ -66,7 +72,8 @@ Describe 'metadata.json whole-object rewrites preserve ISO strings (t/4366)' -Ta
         $after | Should -Match ([regex]::Escape('"import_time": "' + $script:ImportTime + '"'))
         $after | Should -Match ([regex]::Escape('"last_edited_at": "' + $script:EditedAt + '"'))
         $after | Should -Match '"summary_version": "v-new"'
-        $expected = $script:Original.Replace('"v-old"', '"v-new"').Replace('"2026-01-01T00:00:00Z"', '"2026-10-20T12:00:00Z"')
+        # t/2760: summary_updated (regeneration) stays; summary_checked is added.
+        $expected = $script:Original.Replace('"v-old"', '"v-new"').Replace('"summary_updated": "2026-01-01T00:00:00Z"', "`"summary_updated`": `"2026-01-01T00:00:00Z`",`n  `"summary_checked`": `"2026-10-20T12:00:00Z`"")
         $after | Should -BeExactly $expected
     }
 

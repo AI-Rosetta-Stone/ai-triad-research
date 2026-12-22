@@ -53,6 +53,7 @@ import { resetNeutralMapping } from '../shared/neutralCheckpoint';
 import { resetSignalHistory, resetGapInjectionCount, setGapInjectionCount } from '../shared/diagnostics';
 import { isStateAhead } from '../shared/phaseOrder';
 import { runLeadImagePick } from '../shared/leadImageRun';
+import { isTopicRouteUnavailable } from '../../../bridge/topicRouteRefusal';
 
 /** t/1491: what Home asks New Debate to open with. sourceType opens the dialog's source adder (Attach a document / Use a URL). */
 export interface HomeDebateRequest { topic?: string; sourceType?: 'document' | 'url' }
@@ -580,7 +581,7 @@ export const createSessionSlice: StateCreator<DebateStore, [], [], SessionSlice>
       getGlobalRecorder()?.record({
         type: 'system.error',
         component: 'debate-store',
-        level: 'error',
+        level: isTopicRouteUnavailable(err) ? 'warn' : 'error', // t/2587: a topic that does not offer debates is a stated limit
         message: 'Failed to load debate sessions',
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });

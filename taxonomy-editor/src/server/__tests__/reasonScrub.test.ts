@@ -25,6 +25,13 @@ describe('the closed code list', () => {
   it('an error that carries one of our codes keeps it', () => {
     for (const code of REASON_CODES) expect(classifyReason(Object.assign(new Error('x'), { code }))).toBe(code);
   });
+  it('the codes a topic backend throws map to ours: no credential is credentials_missing, a backend that could not be built is store_unreachable (t/2730)', () => {
+    expect(classifyReason(Object.assign(new Error('x'), { code: 'topic_credentials_missing' }))).toBe('credentials_missing');
+    expect(classifyReason(Object.assign(new Error('x'), { code: 'topic_backend_unavailable' }))).toBe('store_unreachable');
+  });
+  it('an inherited property name is never an alias', () => {
+    for (const code of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) expect(classifyReason(Object.assign(new Error('x'), { code }))).toBe('unknown');
+  });
   it('an unknown code or no clue is unknown, never the text', () => {
     expect(classifyReason(Object.assign(new Error('zzz'), { code: 'weird' }))).toBe('unknown');
     expect(classifyReason(new Error('something odd happened'))).toBe('unknown');

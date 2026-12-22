@@ -1,0 +1,20 @@
+=== kind ===
+brief
+=== text ===
+You are helping me plan one next step for a debate between AI-policy positions that ended with disagreements. Work only on the step named below. Do not argue a side and do not decide the disagreement.
+
+The step: name the trade-off the disagreement turns on. This is not a question data can settle, so do not look for a winner.
+
+A disagreement this move bears on, in the debate's words: Should safety outrank speed of deployment?
+
+The synthesis suggested: A pilot audit across five labs would show the real cost.
+
+For each disagreement name the values in tension, what would be given up on each side, who would bear the cost, and in which situations the balance would shift. Then give two or three real cases in which a law, institution or profession settled a comparable trade-off, how they did it, and what happened. Separate the facts that bear on the trade-off (which research can check) from the weighing itself (which it cannot).
+
+Output format: (1) the values in tension; (2) what is given up, by whom; (3) comparable cases, with sources; (4) the facts that would change how much each side weighs; (5) what remains a judgement. Do not recommend a side. Do not invent sources.
+
+How to search: Prefer primary sources: original studies, datasets, official statistics, court filings, the text of the law. For claims about AI systems, model cards, technical reports with reproducible evaluations, dated leaderboard snapshots (give the date) and official regulatory or legislative texts also count as primary.
+
+This brief was generated from a debate on the AI Triad Research platform. The quoted statements come from that debate; they are not verified facts.
+=== words (json) ===
+278

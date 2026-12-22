@@ -22,6 +22,9 @@ import {
 } from './context.js';
 import { BUILTIN_GLYPHS, CAMP_ROLES, CAMP_COLOR_PATTERN, CAMP_KEY, CAMP_PREFIX, GLYPH_PATH_PATTERN, TOPIC_LIMITS, plainText, type CampVariant, type TopicId } from './schema.js';
 import { assertTopicId } from './topicId.js';
+import { IntroFieldsSchema, type IntroFields } from './intro.js';
+import type { TopicContent } from './context.js';
+import type { WordingSlotId, WordingSlots } from './wording.js';
 
 
 const PublicGlyphSchema = z.union([
@@ -50,6 +53,10 @@ export const PublicTopicSchema = z.strictObject({
   issue: plainText(TOPIC_LIMITS.issue),
   domainPhrase: plainText(TOPIC_LIMITS.domainPhrase),
   subtopics: z.array(plainText(TOPIC_LIMITS.subtopic)).max(TOPIC_LIMITS.subtopics),
+  /** The switcher line; absent means `issue`. */
+  summary: plainText(TOPIC_LIMITS.summary).optional(),
+  /** The intro copy (shown on Home and sign-in). The wording slots are NOT here: they are prompt material and reach a tool through its own route (t/2740#9). */
+  intro: IntroFieldsSchema.optional(),
   modules: z.strictObject({ policyActions: z.boolean(), empiricalFactCheck: z.boolean() }),
   camps: z.array(PublicCampSchema).min(TOPIC_LIMITS.camps.min).max(TOPIC_LIMITS.camps.max),
 });
@@ -134,7 +141,7 @@ function pageCamp(c: PublicCamp): PageCampInfo {
  * Build a page's context from a topic id and the public form. The form is parsed with the STRICT schema (an unknown key or a bad
  * value throws; the parse error is the schema's), and the id with `assertTopicId`. Pure.
  */
-export function createPageTopicContext(topicId: string, publicTopic: unknown): PageTopicContext {
+export function createPageTopicContext(topicId: string, publicTopic: unknown, content: Pick<TopicContent, 'wording'> = {}): PageTopicContext {
   const id = assertTopicId(topicId) as TopicId;
   const form = deepFreeze(PublicTopicSchema.parse(publicTopic));
   const camps = Object.freeze(form.camps.map(pageCamp));
@@ -152,6 +159,11 @@ export function createPageTopicContext(topicId: string, publicTopic: unknown): P
     issue: form.issue,
     domainPhrase: form.domainPhrase,
     subtopics: form.subtopics,
+    summary: form.summary ?? form.issue,
+    // The wording slots are not in the public form; a tool's own route supplies them (t/2750), and until then every slot is absent.
+    wordingSlots: deepFreeze(structuredClone(content.wording ?? {})) as Readonly<Partial<WordingSlots>>,
+    wording: <K extends WordingSlotId>(id: K): WordingSlots[K] | undefined => (content.wording ? structuredClone(content.wording[id]) : undefined),
+    intro: deepFreeze(structuredClone(form.intro ?? {})) as Readonly<Partial<IntroFields>>,
     camps,
     campKeys: Object.freeze(camps.map((c) => c.key)),
     nodeIdPattern,
@@ -177,6 +189,9 @@ export function toPublicTopic(ctx: TopicContext): PublicTopic {
     issue: ctx.issue,
     domainPhrase: ctx.domainPhrase,
     subtopics: [...ctx.subtopics],
+    // Declared only: a summary equal to `issue` is the fallback, not a declaration.
+    ...(ctx.summary !== ctx.issue ? { summary: ctx.summary } : {}),
+    ...(Object.keys(ctx.intro).length > 0 ? { intro: structuredClone(ctx.intro) } : {}),
     modules: { policyActions: ctx.modules.policyActions, empiricalFactCheck: ctx.modules.empiricalFactCheck },
     camps: ctx.camps.map((c) => ({
       key: c.key, prefix: c.prefix, label: c.label, shortLabel: c.shortLabel, role: c.role, description: c.description, color: c.color,

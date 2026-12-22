@@ -14,6 +14,7 @@ import { restorePath } from '../navigation/restore';
 import { installUnsavedEditsGuard } from '../navigation/unloadGuard';
 import { navHistory } from '../navigation';
 import { initAnalyticsSession } from '../lib/initAnalyticsSession';
+import { getClientConfig, initClientConfig } from '../lib/clientConfig';
 
 /** t/4628: runs once `initAIModels()` has resolved (so the anonymous-default target reflects the
  *  LIVE ai-models.json defaults, not the bundled pre-load snapshot), applies the anonymous-session
@@ -25,7 +26,6 @@ export async function bootstrapAfterModelsLoaded(topic: TopicContext, loadAllFn:
   useTaxonomyStore.getState().applyAnonymousSessionDefaults(isAnonymous);
   void loadAllFn();
   initAnalyticsSession();
-  initDebateSessions();
   // t/4640: install navigation subscriber to maintain history stack (buttons/shortcuts)
   // The open item lives in each tool's own store, so the subscriber listens to all of them.
   installNavSubscriber(topic, {
@@ -36,4 +36,8 @@ export async function bootstrapAfterModelsLoaded(topic: TopicContext, loadAllFn:
     inquiry: useInquiryStore,
   }, navHistory, (path) => restorePath(topic, path));
   installUnsavedEditsGuard(useTaxonomyStore); // t/4640 AC6
+  // t/2587, t/2783: the offered tools come from the config answer, so the debate store waits for it, and only it: navigation and the unsaved-edits guard above never wait on a network call.
+  await initClientConfig();
+  const offeredTools = getClientConfig().topic?.tools;
+  if (offeredTools === undefined || offeredTools === 'all' || offeredTools.includes('debate')) initDebateSessions(); // do not start the debate store for a topic that does not offer it
 }

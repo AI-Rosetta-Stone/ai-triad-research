@@ -108,7 +108,14 @@ export interface NavVisibilityContext {
   isAdmin: boolean;
   /** t/1283: the view mode; an `advancedOnly` item is hidden unless this is 'advanced'. */
   viewMode?: 'simple' | 'advanced';
+  /** t/2587: the current topic's offered tools, or 'all'. Undefined keeps the legacy all-tools behavior. */
+  offeredTools?: 'all' | readonly string[];
 }
+
+/** t/2587 (Design, t/2588): what a topic offers READING always shows: the Rosetta Stone home, the Taxonomy and Search. Every other entry that is not a system action (Help, Settings and the like) shows only when the topic's `tools` names its id: the Debate, Chat and Op-Eds rail entries and the whole Advanced drawer follow one rule. */
+const READING_IDS = new Set(['rosetta-stone', 'taxonomy', 'search']);
+const isHiddenByTopicTools = (item: NavItem, offered: 'all' | readonly string[] | undefined): boolean =>
+  offered !== undefined && offered !== 'all' && item.tier !== 'system' && !READING_IDS.has(item.id) && !offered.includes(item.id);
 
 /** t/1283 (PI D-20): the view-mode half of the gate, shared by the rail, the More sheet and Help so no surface keeps its own copy of the rule. */
 export function isShownInView(item: NavItem, viewMode: 'simple' | 'advanced' | undefined): boolean {
@@ -120,6 +127,7 @@ export function getVisibleNavItems(
   ctx: NavVisibilityContext,
 ): NavItem[] {
   return items.filter(item => {
+    if (isHiddenByTopicTools(item, ctx.offeredTools)) return false;
     if (!item.gate) return true;
     if (item.gate.adminOnly && !ctx.isAdmin) return false;
     if (!isShownInView(item, ctx.viewMode)) return false;

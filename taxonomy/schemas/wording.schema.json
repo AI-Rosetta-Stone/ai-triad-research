@@ -1,0 +1,287 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "wordingFormat": {
+      "type": "number",
+      "const": 1
+    },
+    "slots": {
+      "type": "object",
+      "properties": {
+        "reframingMetaphors": {
+          "minItems": 1,
+          "maxItems": 24,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "source": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80,
+                "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+              },
+              "prompt": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 800,
+                "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+              },
+              "reveals": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 800,
+                "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+              },
+              "challenges": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 600,
+                "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+              }
+            },
+            "required": [
+              "source",
+              "prompt",
+              "reveals",
+              "challenges"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "domainVocabulary": {
+          "minItems": 1,
+          "maxItems": 120,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "term": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100,
+                "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+              },
+              "definition": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 400,
+                "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+              },
+              "avoid": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300,
+                "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+              }
+            },
+            "required": [
+              "term",
+              "definition"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "cruxExamples": {
+          "minItems": 1,
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "topic": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500,
+                "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+              },
+              "analysis": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 6000,
+                "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+              }
+            },
+            "required": [
+              "topic",
+              "analysis"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "audienceDeltas": {
+          "type": "object",
+          "properties": {
+            "policymakers": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "academic_community": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "technical_researchers": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "industry_leaders": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "general_public": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            }
+          },
+          "additionalProperties": false
+        },
+        "topicStructureExamples": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 12000,
+          "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+        },
+        "claimAttributionExamples": {
+          "minItems": 1,
+          "maxItems": 30,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "campKey": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{1,29}(?![\\s\\S])"
+              },
+              "bdiCategory": {
+                "type": "string",
+                "enum": [
+                  "desires",
+                  "beliefs",
+                  "intentions"
+                ]
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 800,
+                "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+              }
+            },
+            "required": [
+              "campKey",
+              "bdiCategory",
+              "text"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "reflectionDescriptionExample": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+        },
+        "campVoice": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{1,29}(?![\\s\\S])"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+          }
+        },
+        "campClassificationGuidance": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{1,29}(?![\\s\\S])"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 6000,
+            "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+          }
+        },
+        "workedExamples": {
+          "type": "object",
+          "properties": {
+            "attribute-extraction": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "edge-discovery": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "fallacy-analysis": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "policy-actions": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "pov-aphorism": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "triad-dialogue-synthesis": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            }
+          },
+          "additionalProperties": false
+        },
+        "explainerExamples": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{1,59}(?![\\s\\S])"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600,
+            "pattern": "^[^<>\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "wordingFormat",
+    "slots"
+  ],
+  "additionalProperties": false,
+  "$id": "https://rosetta-stone.invalid/schemas/wording.schema.json",
+  "title": "Topic wording file"
+}

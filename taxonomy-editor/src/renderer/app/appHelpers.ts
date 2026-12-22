@@ -4,6 +4,8 @@
 // t/1581: pure decisions pulled out of MainApp (App.tsx) so each is a small, testable function.
 
 import { nodePovFromId } from '@lib/debate/nodeIdUtils';
+import type { TopicContext } from '@lib/topic/browser';
+import { isCampTab } from '../navigation/campTabs';
 
 /** What the data-update check reports (the shape the server's /api/data/updates answers with). */
 export interface DataUpdateInfo {
@@ -23,12 +25,11 @@ export const THEME_COLORS: Record<string, string> = {
   harvard: '#A51C30',
 };
 
-const POV_TABS = ['accelerationist', 'safetyist', 'skeptic'];
 const NO_POV_HEADER_TABS = ['rosetta-stone', 'situations', 'conflicts', 'cruxes', 'debate', 'chat', 'opeds', 'summaries', 'validation', 'organizations', 'inquiry'];
 
-/** The active tab when it is one of the three perspective tabs, else undefined (what usePrecache takes). */
-export function activePovOf(activeTab: string): string | undefined {
-  return POV_TABS.includes(activeTab) ? activeTab : undefined;
+/** The active tab when it is one of the topic's camp tabs, else undefined (what usePrecache takes; t/2727: the topic's camps, not the AI three). */
+export function activePovOf(activeTab: string, topic: TopicContext): string | undefined {
+  return isCampTab(topic, activeTab) ? activeTab : undefined;
 }
 
 /** Phone, large phone and tablet get the hamburger and the mobile header. */

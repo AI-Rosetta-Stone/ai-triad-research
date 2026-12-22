@@ -14,6 +14,7 @@ import { isAnonAllowedRoute } from './security/accessControl.js';
 import * as proxyTiers from './ai/proxyTiers.js';
 import { buildLoginPage, FORBIDDEN_PAGE, loginPageHeaders } from './loginPage.js';
 import { sanitizeReturnPath } from './returnPath.js';
+import { topicUrlPrefix } from './topicReturn.js';
 
 /** The authorized-users lookups (server.ts owns the file cache). */
 export interface AuthGateDeps {
@@ -44,27 +45,29 @@ export interface AuthGateCtx {
   authOptional: boolean;
   principalName: string;
   idp: string;
+  /** t/2383: the id of the request's topic when it is NOT the default (the rebuilt return prefix comes from it); absent for the default topic. */
+  topicId?: string;
 }
 
 /** t/1489 (t/1487 home redesign): GET /login is the server-rendered sign-in page (the fallback with the service-worker
  *  self-heal and the stale-cookie expiry), served here because the home page is now the SPA. A signed-in visitor has nothing
  *  to sign in to and goes to '/'. `?next=` (validated) is carried to the "Browse without an account" link; the default is
  *  none, never this URL, which would send that link back to /login. */
-function serveLoginRoute(req: http.IncomingMessage, res: http.ServerResponse, principalName: string): void {
-  if (principalName) { res.writeHead(302, { Location: '/' }); res.end(); return; }
+function serveLoginRoute(req: http.IncomingMessage, res: http.ServerResponse, principalName: string, topicId?: string): void {
+  if (principalName) { res.writeHead(302, { Location: topicId ? `${topicUrlPrefix(topicId)}/` : '/' }); res.end(); return; } // t/2383: a signed-in visitor at /t/<id>/login goes to that topic's root
   let next: string | null = null;
-  try { next = sanitizeReturnPath(new URL(req.url ?? '/login', 'http://local').searchParams.get('next')); } catch (err) {
+  try { next = sanitizeReturnPath(new URL(req.url ?? '/login', 'http://local').searchParams.get('next'), topicId); } catch (err) {
     getGlobalRecorder()?.record({ type: 'system.error', component: 'auth', level: 'warn', message: 'GET /login: request URL not parseable; serving the login page without a return path (t/1489)', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
   }
   res.writeHead(200, loginPageHeaders(req));
-  res.end(req.method === 'HEAD' ? undefined : buildLoginPage(true, next));
+  res.end(req.method === 'HEAD' ? undefined : buildLoginPage(true, next, topicId));
 }
 
 /** AUTH_OPTIONAL mode gate: 401 for an /api call that needs a session; the SPA for a page; /login is the old page. */
 export function enforceOptionalAuthGate(req: http.IncomingMessage, res: http.ServerResponse, ctx: AuthGateCtx): boolean {
-  const { principalName, urlPath } = ctx;
+  const { principalName, urlPath, topicId } = ctx;
   const method = req.method || 'GET';
-  if (urlPath === '/login' && (method === 'GET' || method === 'HEAD')) { serveLoginRoute(req, res, principalName); return true; }
+  if (urlPath === '/login' && (method === 'GET' || method === 'HEAD')) { serveLoginRoute(req, res, principalName, topicId); return true; }
   // Optional mode: a visitor with no principal and no anonymous cookie gets the SPA (below) or a 401 for /api.
   if (principalName) return false;
   const isAnonymousSession = parseCookies(req).get('auth_anonymous') === '1';
@@ -94,13 +97,13 @@ export function enforceOptionalAuthGate(req: http.IncomingMessage, res: http.Ser
   // a HEAD keeps the old page as before (a guest's HEAD / was already refused there).
   if (method === 'GET') return false;
   res.writeHead(200, loginPageHeaders(req));
-  res.end(buildLoginPage(true, null));
+  res.end(buildLoginPage(true, null, topicId));
   return true;
 }
 
 /** Required-auth mode gate: must sign in and be in the allowlist. */
 export function enforceRequiredAuthGate(req: http.IncomingMessage, res: http.ServerResponse, ctx: AuthGateCtx, deps: AuthGateDeps): boolean {
-  const { principalName, idp, urlPath } = ctx;
+  const { principalName, idp, urlPath, topicId } = ctx;
   // Required mode: must sign in and be in the allowlist
   if (!principalName) {
     // API clients can't act on an HTML login page — return a structured 403
@@ -113,7 +116,7 @@ export function enforceRequiredAuthGate(req: http.IncomingMessage, res: http.Ser
       return true;
     }
     res.writeHead(200, loginPageHeaders(req));
-    res.end(buildLoginPage(false));
+    res.end(buildLoginPage(false, null, topicId));
     return true;
   }
 

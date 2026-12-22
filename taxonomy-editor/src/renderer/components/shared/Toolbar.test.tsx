@@ -77,6 +77,13 @@ vi.mock('../../hooks/useFeatureFlags', () => ({
     selector({ flags: mockFlags.value }),
 }));
 
+// t/2587: the offered tools of the page's topic, read through the client configuration ('all' for the default topic).
+const { mockClientTools } = vi.hoisted(() => ({ mockClientTools: { value: 'all' as 'all' | string[] } }));
+vi.mock('../../lib/clientConfig', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/clientConfig')>()),
+  getClientConfig: () => ({ topic: { id: 'any', isDefault: false, tools: mockClientTools.value } } as never),
+}));
+
 vi.mock('../../hooks/useTierInfo', () => ({
   useTierInfo: () => ({ tier: null, usage: null, loading: false, refresh: vi.fn() }),
 }));
@@ -426,5 +433,47 @@ describe('Toolbar — purpose hints, labelled Advanced switch and Help on the ra
     renderWithTopic(<Toolbar />);
     const help = screen.getByRole('button', { name: 'Help' });
     expect((help as HTMLButtonElement).disabled).toBe(false);
+  });
+});
+
+describe('Toolbar — the rail follows the tools of the topic (t/2587, Design t/2588)', () => {
+  beforeEach(() => { mockClientTools.value = 'all'; });
+
+  it('a topic that offers every tool shows Debate and Chat', () => {
+    renderWithTopic(<Toolbar />);
+    expect(screen.getByRole('button', { name: 'Debate' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Chat' })).toBeInTheDocument();
+  });
+
+  it('a reading-only topic shows Rosetta Stone and Taxonomy, and neither Debate nor Chat', () => {
+    mockClientTools.value = [];
+    renderWithTopic(<Toolbar />);
+    expect(screen.getByRole('button', { name: 'Rosetta Stone' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Taxonomy' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Debate' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Chat' })).toBeNull();
+  });
+
+  it('a reading-only topic in Advanced view has no More drawer (nothing is left in it), and keeps the view toggle', () => {
+    mockClientTools.value = [];
+    mockPrefsState.viewMode = 'advanced';
+    renderWithTopic(<Toolbar />);
+    expect(screen.queryByRole('button', { name: 'Other Tools' })).toBeNull();
+    expect(screen.getByRole('button', { name: /switch to simple view/i })).toBeInTheDocument();
+    mockPrefsState.viewMode = 'simple';
+  });
+
+  it('a topic that offers every tool keeps the Other Tools drawer in Advanced view', () => {
+    mockPrefsState.viewMode = 'advanced';
+    renderWithTopic(<Toolbar />);
+    expect(screen.getByRole('button', { name: 'Other Tools' })).toBeInTheDocument();
+    mockPrefsState.viewMode = 'simple';
+  });
+
+  it('a topic that offers one tool shows that tool only', () => {
+    mockClientTools.value = ['chat'];
+    renderWithTopic(<Toolbar />);
+    expect(screen.getByRole('button', { name: 'Chat' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Debate' })).toBeNull();
   });
 });

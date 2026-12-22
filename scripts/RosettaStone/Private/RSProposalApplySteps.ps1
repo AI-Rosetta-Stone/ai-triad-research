@@ -9,8 +9,9 @@ function Assert-RSProposalApplyInputs {
     param($Manifest, $Proposal, [string]$TopicId, [scriptblock]$NewSituationNode)
 
     # Criterion 6: the proposal's camp is one of the context's camp keys, or its situations bucket, before any handler runs.
+    # (Every valid manifest has a situations bucket: the topic schema requires it.)
     $CampKeys = @(@($Manifest['camps']) | ForEach-Object { [string]$_['key'] })
-    $Buckets = @($CampKeys) + @(if ($Manifest.Contains('situations') -and $Manifest['situations']) { 'situations' })
+    $Buckets = @($CampKeys) + @('situations')
     if ($Proposal.pov -notin $Buckets) {
         throw (New-RSActionableError -Goal "Apply a $($Proposal.action) proposal to topic '$TopicId'" `
             -Problem "The proposal's camp '$($Proposal.pov)' is not one of this topic's camps ($($Buckets -join ', '))." `

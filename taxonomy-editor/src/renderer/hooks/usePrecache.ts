@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import type { TopicContext } from '@lib/topic/browser';
 import { useOnlineStatus, useConnectionType } from './useOnlineStatus';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { withClientBuild } from '../bridge/clientBuild';
@@ -11,12 +12,6 @@ const CACHE_NAME = 'taxonomy-pov-cache-v1';
 const STORAGE_MIN_BYTES = 200 * 1024 * 1024;
 const VERSION_KEY = 'taxonomy-precache-versions';
 
-const POV_ENDPOINTS = [
-  '/api/taxonomy/accelerationist',
-  '/api/taxonomy/safetyist',
-  '/api/taxonomy/skeptic',
-];
-
 const SUPPLEMENTARY_ENDPOINTS = [
   '/api/edges',
   '/api/taxonomy/situations',
@@ -24,7 +19,10 @@ const SUPPLEMENTARY_ENDPOINTS = [
   '/api/policy-registry',
 ];
 
-const ALL_ENDPOINTS = [...POV_ENDPOINTS, ...SUPPLEMENTARY_ENDPOINTS];
+/** t/2763: the routes to cache are the topic's own camp files plus the supplementary ones, not a list naming the AI camps. */
+function allEndpoints(topic: TopicContext): string[] {
+  return [...topic.campKeys.map(key => `/api/taxonomy/${key}`), ...SUPPLEMENTARY_ENDPOINTS];
+}
 
 export interface PrecacheProgress {
   state: 'idle' | 'checking' | 'caching' | 'done' | 'error' | 'limited';
@@ -90,11 +88,12 @@ async function fetchWithFreshCheck(url: string, versions: Record<string, string>
   return { response, changed: true };
 }
 
-export function usePrecache(activePov?: string) {
+export function usePrecache(activePov: string | undefined, topic: TopicContext) {
+  const endpoints = useMemo(() => allEndpoints(topic), [topic]);
   const isOnline = useOnlineStatus();
   const connType = useConnectionType();
   const [progress, setProgress] = useState<PrecacheProgress>({
-    state: 'idle', completed: [], total: ALL_ENDPOINTS.length, currentLabel: '',
+    state: 'idle', completed: [], total: endpoints.length, currentLabel: '',
   });
   const cancelledRef = useRef(false);
   const hasRunRef = useRef(false);
@@ -105,8 +104,8 @@ export function usePrecache(activePov?: string) {
   }, []);
 
   const dismiss = useCallback(() => {
-    setProgress({ state: 'idle', completed: [], total: ALL_ENDPOINTS.length, currentLabel: '' });
-  }, []);
+    setProgress({ state: 'idle', completed: [], total: endpoints.length, currentLabel: '' });
+  }, [endpoints]);
 
   useEffect(() => {
     if (!isOnline || !shouldPrecache(connType)) return;
@@ -134,7 +133,7 @@ export function usePrecache(activePov?: string) {
         }
 
         const versions = getStoredVersions();
-        const ordered = orderEndpoints(activePov);
+        const ordered = orderEndpoints(endpoints, activePov);
 
         if (!sufficient) {
           const limited = activePov
@@ -178,7 +177,7 @@ export function usePrecache(activePov?: string) {
     };
 
     void run();
-  }, [isOnline, connType, activePov]);
+  }, [isOnline, connType, activePov, endpoints]);
 
   // Reset hasRun when going offline then back on wifi
   useEffect(() => {
@@ -188,8 +187,8 @@ export function usePrecache(activePov?: string) {
   return { progress, cancel, dismiss };
 }
 
-function orderEndpoints(activePov?: string): string[] {
-  const ordered = [...ALL_ENDPOINTS];
+function orderEndpoints(endpoints: string[], activePov?: string): string[] {
+  const ordered = [...endpoints];
   if (activePov) {
     const activePath = `/api/taxonomy/${activePov}`;
     const idx = ordered.indexOf(activePath);

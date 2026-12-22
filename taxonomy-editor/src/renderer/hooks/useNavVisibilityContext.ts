@@ -3,6 +3,7 @@
 
 import { useFeatureFlagStore, useFlag } from './useFeatureFlags';
 import { usePreferencesStore } from '../store/preferencesStore';
+import { getClientConfig } from '../lib/clientConfig';
 import type { NavVisibilityContext } from '../data/navConfig';
 
 /**
@@ -21,5 +22,6 @@ export function useNavVisibilityContext(): NavVisibilityContext {
   const flags = useFeatureFlagStore((s) => s.flags);
   const isAdmin = useFlag('permission-admin-features');
   const viewMode = usePreferencesStore((s) => s.viewMode);
-  return { flags, isAdmin, viewMode };
+  const offeredTools = getClientConfig().topic?.tools;
+  return { flags, isAdmin, viewMode, offeredTools };
 }

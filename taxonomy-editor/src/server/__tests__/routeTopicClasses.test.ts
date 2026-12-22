@@ -31,7 +31,7 @@ describe('the route table is fully classed (t/2170 B0)', () => {
 
   it('the only `topic` routes are the ones whose handler already reads the request topic (a short list that grows with step B)', () => {
     const topicRoutes = routes.filter((r) => classifyRoute(r.method, r.path) === 'topic').map((r) => `${r.method} ${r.path}`);
-    expect([...topicRoutes].sort()).toEqual(['GET /api/config/client', 'GET /api/conflicts', 'GET /api/conflicts/clusters', 'GET /api/container-mentions/:containerId', 'GET /api/cruxes', 'GET /api/data/available', 'GET /api/lineage-categories', 'GET /api/lineage-info', 'GET /api/node-source-index/:nodeId', 'GET /api/nodes/:id/aligned', 'GET /api/policy-registry', 'GET /api/source-documents/:docId', 'GET /api/source-documents/:docId/file', 'GET /api/source-evidence-index', 'GET /api/taxonomy/:pov', 'GET /api/taxonomy/synthetic/:pov', 'GET /api/topic']);
+    expect([...topicRoutes].sort()).toEqual(['GET /api/config/client', 'GET /api/conflicts', 'GET /api/conflicts/clusters', 'GET /api/container-mentions/:containerId', 'GET /api/cruxes', 'GET /api/data/available', 'GET /api/edges', 'GET /api/edges/:index', 'GET /api/entity/:ref', 'GET /api/lineage-categories', 'GET /api/lineage-info', 'GET /api/node-source-index/:nodeId', 'GET /api/nodes/:id/aligned', 'GET /api/organizations/:id/edges', 'GET /api/organizations/by-topic/:topicRef', 'GET /api/policy-registry', 'GET /api/source-documents/:docId', 'GET /api/source-documents/:docId/file', 'GET /api/source-evidence-index', 'GET /api/taxonomy/:pov', 'GET /api/taxonomy/synthetic/:pov', 'GET /api/topic', 'POST /api/embeddings/compute']);
   });
 
   it('the aligned route is default-only until it asks for the request topic (t/2170 B)', () => {
@@ -187,7 +187,7 @@ describe('signedInCallerMayRead: who may read a non-public topic (D-211 b, t/259
   });
   it('server.ts feeds the three gates through callerMayReadTopic (a source pin: a fake context would not see it)', () => {
     const src = fs.readFileSync(path.join(here, '..', 'server.ts'), 'utf8');
-    expect(src.match(/callerMayReadTopic\(/g)?.length).toBe(4); // the definition and the three gates
+    expect(src.match(/callerMayReadTopic\(/g)?.length).toBe(3); // the two HTTP gates and the WebSocket helper; the composition is built once from topicCallerGate.ts
     expect(src).toMatch(/hasPrincipal: \(principalName !== '' \|\| process\.env\.AUTH_DISABLED === '1'\) && callerMayReadTopic\(getRequestTopicId\(\), getRequestStableId\(req\)\)/);
     expect(src).toMatch(/\|\| !callerMayReadTopic\(getRequestTopicId\(\), getRequestStableId\(req\)\),/);
     expect(src).toContain('return getWebSocketUserId(req) !== null && callerMayReadTopic(topicId, getRequestStableId(req));');

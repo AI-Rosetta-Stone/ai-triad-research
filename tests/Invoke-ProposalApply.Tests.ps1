@@ -35,19 +35,11 @@ BeforeAll {
     function Get-TopicPovFileMap { [ordered]@{ accelerationist = 'accelerationist.json'; safetyist = 'safetyist.json'; skeptic = 'skeptic.json'; situations = 'situations.json' } }
     function Read-PovTaxonomyFile { param($Path) $script:RawData }
     function Write-PovTaxonomyFile { param($Path, $Data) $script:WrittenData = $Data }
-    function Test-PovNodeId {
-        param($Id, $Category)
-        if ($script:FailNodeId) { throw "invalid node id '$Id'" }
-        return $true
-    }
-    function Add-ChangeHistoryEntry { param($Node, $Action, $Fields) }
-    function Add-TextHistoryEntry { param($Node, $Field, $Value, $Source, $Previous, $Reason) }
     function Set-NodeAphorism { param($Node, $Pov, $Reason) }
     function New-SituationNode {
         param($Id, $Label, $Description)
         [PSCustomObject]@{ id = $Id; label = $Label; description = $Description; interpretations = @() }
     }
-    function Get-GraphAttributePolicyIds { param($GraphAttributes) @() }
     function Invoke-PovTagsValidation {
         param($Entries, $Goal)
         if ($script:FailTagValidation) { throw 'tag not registered' }
@@ -59,6 +51,20 @@ BeforeAll {
     }
 
     . $script:Target
+
+    # t/2620 (t/2541 step 3): the handlers run in RosettaStone's Invoke-RSProposalApply, so the platform module is imported (it does not
+    # load AITriad) and the wrapper gets the AI pack's context. The four handler collaborators that moved with them (the id check, the two
+    # history entries, the policy-id scan) are stubbed in RosettaStone exactly as their AITriad originals were stubbed here.
+    Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'RosettaStone' 'RosettaStone.psd1') -Force
+    $script:AiContext = New-RSTopicContext -Manifest (Get-Content -Raw (Join-Path $PSScriptRoot '..' 'lib' 'topic' '__fixtures__' 'ai-pack-topic.json') | ConvertFrom-Json -AsHashtable -NoEnumerate -Depth 50) -DataRoot $script:TaxDir
+    function Get-AITriadTopicContext { $script:AiContext }
+    Mock -ModuleName RosettaStone Test-RSNodeId {
+        if ($script:FailNodeId) { throw "invalid node id '$Id'" }
+        return $true
+    }
+    Mock -ModuleName RosettaStone Add-RSChangeHistoryEntry { }
+    Mock -ModuleName RosettaStone Add-RSTextHistoryEntry { }
+    Mock -ModuleName RosettaStone Get-RSGraphAttributePolicyIds { @() }
 
     function New-Node([hashtable]$Props) { [PSCustomObject]$Props }
     function New-Raw([object[]]$Nodes) { [PSCustomObject]@{ last_modified = '2026-01-01'; nodes = @($Nodes) } }

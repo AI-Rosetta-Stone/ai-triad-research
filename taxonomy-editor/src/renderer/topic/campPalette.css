@@ -1,0 +1,38 @@
+/* t/2728 (t/2745, Design's rule on t/2740#2): the five camp palette slots as static tokens in the four themes. Slots orange, blue and purple EQUAL the AI
+ * perspectives' own values in each theme (--color-acc, --color-saf, --color-skp and their -bg), so binding the AI topic draws what it drew before. They are literal
+ * copies on purpose: `--camp-orange: var(--color-acc)` would be a cycle once the bind sets `--color-acc: var(--camp-orange)`. Teal is Situations' (--color-sit), so the
+ * fourth slot is rose and the fifth olive. Rose and the two light-theme values come from docs/ux/new-topic-flow.md section 10; olive from t/2740#2 (each measured against
+ * the theme's two surfaces). The -bg of rose and olive is the slot colour mixed into the surface the existing tints use: about 7% over --bg-primary in the light themes,
+ * 10% over --bg-secondary in the dark ones. No contrast search or mixing at run time: a page only points `--color-<prefix>` at one of these. */
+:root,
+[data-theme="light"] {
+  --camp-orange: #b84e13; --camp-orange-bg: #faf3ee;
+  --camp-blue: #2b5fad;   --camp-blue-bg: #f0f4f9;
+  --camp-purple: #7b4fa6; --camp-purple-bg: #f6f3f9;
+  --camp-rose: #b3245c;   --camp-rose-bg: color-mix(in srgb, var(--camp-rose) 7%, var(--bg-primary));
+  --camp-olive: #5f7312;  --camp-olive-bg: color-mix(in srgb, var(--camp-olive) 7%, var(--bg-primary));
+}
+
+[data-theme="dark"] {
+  --camp-orange: #e89450; --camp-orange-bg: #332c2e;
+  --camp-blue: #7da3d6;   --camp-blue-bg: #222e43;
+  --camp-purple: #b69bd1; --camp-purple-bg: #292a41;
+  --camp-rose: #ee7fa6;   --camp-rose-bg: color-mix(in srgb, var(--camp-rose) 10%, var(--bg-secondary));
+  --camp-olive: #b9cf5e;  --camp-olive-bg: color-mix(in srgb, var(--camp-olive) 10%, var(--bg-secondary));
+}
+
+[data-theme="bkc"] {
+  --camp-orange: #cc7e45; --camp-orange-bg: #2d2722;
+  --camp-blue: #6d94c2;   --camp-blue-bg: #25282c;
+  --camp-purple: #b18fc5; --camp-purple-bg: #2a272c;
+  --camp-rose: #de7a9f;   --camp-rose-bg: color-mix(in srgb, var(--camp-rose) 10%, var(--bg-secondary));
+  --camp-olive: #a7bd53;  --camp-olive-bg: color-mix(in srgb, var(--camp-olive) 10%, var(--bg-secondary));
+}
+
+[data-theme="harvard"] {
+  --camp-orange: #a35012; --camp-orange-bg: #f1e7de;
+  --camp-blue: #275498;   --camp-blue-bg: #e5e8ec;
+  --camp-purple: #6d4595; --camp-purple-bg: #ece6eb;
+  --camp-rose: #a21f55;   --camp-rose-bg: color-mix(in srgb, var(--camp-rose) 7%, var(--bg-primary));
+  --camp-olive: #566a10;  --camp-olive-bg: color-mix(in srgb, var(--camp-olive) 7%, var(--bg-primary));
+}

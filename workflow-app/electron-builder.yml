@@ -1,4 +1,6 @@
 appId: com.berkmanklein.ai-triad.workflow
+# t/2197: NOT the displayed name (that comes from the topic, src/main/appName.ts). Electron derives the user-data
+# folder and the install identity from productName, so changing it would strand the settings of today's user.
 productName: AI Triad Workflow
 files:
   - dist/**/*

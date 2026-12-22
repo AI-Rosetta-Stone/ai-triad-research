@@ -28,6 +28,13 @@
   gap: 0.75rem;
 }
 
+/* t/2728 (Design, t/2715): the link-button's text is centred in its block, not underlined */
+.topic-load-error-actions a.btn {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
 @media (max-width: 639px) {
   .topic-load-error {
     margin-top: 2rem;

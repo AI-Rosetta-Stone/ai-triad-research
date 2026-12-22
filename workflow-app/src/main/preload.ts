@@ -31,6 +31,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getTopicCamps: (): Promise<{ key: string; label: string }[]> =>
     ipcRenderer.invoke('get-topic-camps'),
 
+  getAppNames: (): Promise<{ appName: string; welcomeHeading: string }> =>
+    ipcRenderer.invoke('get-app-names'),
+
   getDataRoot: (): Promise<string> =>
     ipcRenderer.invoke('get-data-root'),
 

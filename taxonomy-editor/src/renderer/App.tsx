@@ -19,6 +19,7 @@ import { PovTab } from './components/taxonomy/PovTab';
 import { useTopic } from './topic/TopicProvider';
 import { isCampTab } from './navigation/campTabs';
 import type { Pov } from './types/taxonomy';
+import type { TopicContext } from '@lib/topic/browser';
 import { WhatsNewToast } from './components/settings/WhatsNewToast';
 import { HelpDialog } from './components/settings/HelpDialog';
 import { PerspectiveProfileHost } from './components/perspectiveProfile/PerspectiveProfileHost';
@@ -176,10 +177,14 @@ function renderFileViewerContent(fileArg: { type: string; path: string; data?: u
 // MainApp's fallback is derived from this single set, instead of a mount per missing tab — the
 // drift that caused the bug in the first place, and the next new tab would repeat it. Exported
 // so the regression test can assert it covers every tab, not just the ones known at the time.
-export const TABS_WITH_OWN_TOOLBAR_PANE = ['situations', 'conflicts', 'cruxes', 'debate', 'chat', 'accelerationist', 'safetyist', 'skeptic'];
+// t/2727: the camp tabs are the topic's own (its keys), so the set is a function of the topic, not a list naming the AI camps.
+const TOOL_TABS_WITH_OWN_TOOLBAR_PANE = ['situations', 'conflicts', 'cruxes', 'debate', 'chat'];
+export function tabsWithOwnToolbarPane(topic: TopicContext): string[] {
+  return [...TOOL_TABS_WITH_OWN_TOOLBAR_PANE, ...topic.campKeys];
+}
 
-export function tabNeedsToolbarFallback(activeTab: string, toolbarPanel: string | null): boolean {
-  return toolbarPanel !== null && !TABS_WITH_OWN_TOOLBAR_PANE.includes(activeTab);
+export function tabNeedsToolbarFallback(activeTab: string, toolbarPanel: string | null, topic: TopicContext): boolean {
+  return toolbarPanel !== null && !tabsWithOwnToolbarPane(topic).includes(activeTab);
 }
 
 /** The main tab-content body: the t/4722 toolbar-pane fallback, the POV tab shell, or the tab
@@ -190,7 +195,8 @@ function TabBody({ activeTab, toolbarPanel, showPovHeader, children }: {
   showPovHeader: boolean;
   children: ReactNode;
 }) {
-  if (tabNeedsToolbarFallback(activeTab, toolbarPanel)) {
+  const topic = useTopic();
+  if (tabNeedsToolbarFallback(activeTab, toolbarPanel, topic)) {
     return (
       <div className="list-panel list-panel-full">
         <PhoneToolClose />
@@ -416,6 +422,7 @@ function MobileHeader({ onOpenMenu }: { onOpenMenu: () => void }) {
 }
 
 function MainApp() {
+  const topic = useTopic();
   const { activeTab, loading, backgroundLoading, loadingProgress, loadAll, colorScheme, paneSpacing, zoomLevel, zoomIn, zoomOut, zoomReset, toolbarPanel } = useTaxonomyStore();
   useAppRoute(); // t/3486: restore a deep-linked in-app view (e.g. /opeds/:setId) at boot + popstate.
   useNavigationShortcuts(); // t/4640: Alt+←/→ (Cmd+[/] on macOS) and mouse buttons 4/5 for back/forward
@@ -425,7 +432,7 @@ function MainApp() {
   const isTouch = useIsTouchDevice();
   const isMobile = isMobileBreakpoint(breakpoint);
   const [hamburgerOpen, setHamburgerOpen] = useState(false);
-  const { progress: precacheProgress, cancel: cancelPrecache, dismiss: dismissPrecache } = usePrecache(activePovOf(activeTab));
+  const { progress: precacheProgress, cancel: cancelPrecache, dismiss: dismissPrecache } = usePrecache(activePovOf(activeTab, topic), topic);
   const [showChangelogHelp, setShowChangelogHelp] = useState(false);
   const firstRun = useFirstRun(loadAll);
   const updates = useDataUpdates(loading);

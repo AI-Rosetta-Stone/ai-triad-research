@@ -60,7 +60,9 @@ export async function readTaxonomyFileRawWithVersionFor(scope: TopicReadScope, p
   return result;
 }
 
-/** `readEdgesFileWithVersion` for a topic: null when the file is absent or cannot be read or parsed (recorded), like the default-topic reader. */
+/** `readEdgesFileWithVersion` for a topic (t/2738, ruling t/2172#18): null ONLY when the file is absent. A read or parse failure is recorded and thrown as `pack_file_unreadable`
+ *  (503 when the backend says the failure is transient, else 500), so an outage never reads as "this pack has no edges". Not pinned to the base ref: like the default-topic reader,
+ *  the edges file is read through the caller's session overlay and its version is the save's write precondition. */
 export async function readEdgesFileWithVersionFor(scope: TopicReadScope): Promise<{ data: unknown; version: string } | null> {
   try {
     const filePath = scope.ctx.resolve(`${scope.ctx.taxonomyDir}/edges.json`);
@@ -72,10 +74,14 @@ export async function readEdgesFileWithVersionFor(scope: TopicReadScope): Promis
     return content === null ? null : { data: JSON.parse(content), version: '' };
   } catch (err: unknown) {
     getGlobalRecorder()?.record({
-      type: 'system.error', component: 'file-io', level: 'warn',
-      message: `readEdgesFileWithVersionFor(${scope.ctx.id}): read/parse failed, returning null`,
-      data: { error: String(err) },
+      type: 'system.error', component: 'file-io', level: 'error',
+      message: `readEdgesFileWithVersionFor(${scope.ctx.id}): the edges file is present but cannot be read or parsed`,
+      error: { name: (err as Error)?.name ?? 'Error', message: String(err), stack: (err as Error)?.stack },
     });
-    return null;
+    throw new ActionableError({
+      goal: `Read the edges of topic '${scope.ctx.id}'`, problem: `the edges file of topic '${scope.ctx.id}' exists but cannot be read or parsed`, location: 'server/storage/topicPackReaders.ts',
+      nextSteps: ['See the system.error record for the cause; fix or restore edges.json in the pack of that topic.'], code: 'pack_file_unreadable',
+      httpStatus: (err as { kind?: unknown } | null)?.kind === 'transient' ? 503 : 500,
+    });
   }
 }

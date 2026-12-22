@@ -1,0 +1,14 @@
+ACCELERATIONIST NODES:
+  acc-beliefs-001: Open capability growth
+
+SAFETYIST NODES:
+  saf-beliefs-001: Independent evaluation
+
+SKEPTIC NODES:
+  skp-beliefs-001: Proxy limits
+
+SITUATION NODES:
+  sit-001: Federal licensing
+
+POLICY ITEMS:
+  pol-001: Require an independent model evaluation.

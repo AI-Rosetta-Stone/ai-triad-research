@@ -244,15 +244,21 @@ export function logWorkerPoolShedIfApplicable(err: unknown, ctx: { requester: st
   );
 }
 
+/** t/2735: the corpus a compute resolves ids against: another topic's (null = it has none), else the process-wide one. */
+async function corpusFor(opts?: { corpus?: EmbeddingsFile | null }): Promise<EmbeddingsFile | null> {
+  return opts?.corpus === undefined ? loadEmbeddingsFileAsync() : opts.corpus;
+}
+
 export async function computeEmbeddings(
   texts: string[], ids?: string[], _explicitApiKey?: string,
-  opts?: { requester?: string },
+  opts?: { requester?: string; corpus?: EmbeddingsFile | null },
 ): Promise<{ vectors: number[][]; cacheHits: number; cacheMisses: number }> {
   const startMs = Date.now();
   // t/3183: label the caller so a worker-queue shed WARN (offload on) and the demand-baseline WARN
   // both name WHO. Defaults to 'unknown' — callers pass the route/usage (see routes/ai.ts).
   const requester = opts?.requester ?? 'unknown';
-  const local = await loadEmbeddingsFileAsync();
+  // t/2735: `opts.corpus` is the corpus of ANOTHER topic (null = it has none: every id is a miss); absent = the process-wide corpus, exactly as before.
+  const local = await corpusFor(opts);
   // t/3086: pre-pass hit count (cheap dict lookup, same data resolveEmbeddings uses).
   const cacheHits = (ids && local)
     ? ids.filter(id => id != null && local.nodes[id] != null).length
