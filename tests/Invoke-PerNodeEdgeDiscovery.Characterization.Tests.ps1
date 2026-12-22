@@ -303,8 +303,7 @@ HOST|   →  New edge type proposed: X_TYPE — def x|Gray
 HOST|   →  New edge type proposed: Y_TYPE — desc y|Gray
 HOST|   →  New edge type proposed: Z_TYPE — (no definition)|Gray
 HOST|   ✓  acc-beliefs-001: 3 edge(s) proposed|Green
-HOST|\n▶  [2/2] saf-beliefs-001 (safetyist)|Cyan
-RETURN|{"Thrown":"Cannot bind argument to parameter 'FullPrompt' because it is an empty string."}
+RETURN|{"ShouldReturn":false,"TotalProcessed":1,"TotalEdges":3,"TotalFailed":0,"NewEdgeTypes":[{"type":"X_TYPE","definition":"def x"},{"type":"Y_TYPE","description":"desc y"},{"type":"Z_TYPE"}],"MissingRationaleCount":2}
 EDGE|{"source":"acc-beliefs-001","target":"saf-beliefs-001","type":"SUPPORTS","bidirectional":true,"confidence":0.9,"rationale":"r1","status":"proposed","discovered_at":"2026-12-21","model":"model-x","weight":0.7,"strength":"strong","notes":"n1","rationale_source":"discovery"}
 EDGE|{"source":"acc-beliefs-001","target":"sit-001","type":"INTERPRETS","bidirectional":false,"confidence":0.8,"rationale":"","status":"proposed","discovered_at":"2026-12-21","model":"model-x"}
 EDGE|{"source":"acc-beliefs-001","target":"skp-desires-001","type":"TENSION_WITH","bidirectional":false,"confidence":0.5,"rationale":"  ","status":"proposed","discovered_at":"2026-12-21","model":"model-x","weight":0.0}
@@ -388,8 +387,7 @@ CALL|DISCOVER|sit-001|model=model-x|key=key-x|temp=0.3|schema=edges|prompt=SYSTE
 HOST|\n▶  Building per-node prompts|Cyan
 VERBOSE|skp-desires-001: screen passed 0/3 candidates
 VERBOSE|skp-desires-001: screen returned 0 candidates — skipping full classification
-HOST|\n▶  [1/1] skp-desires-001 (skeptic)|Cyan
-RETURN|{"Thrown":"Cannot bind argument to parameter 'FullPrompt' because it is an empty string."}
+RETURN|{"ShouldReturn":false,"TotalProcessed":0,"TotalEdges":0,"TotalFailed":0,"NewEdgeTypes":[],"MissingRationaleCount":0}
 KEYS|
 PAIRS|
 EDGESDATA|{"edges":[],"last_modified":"never"}
@@ -667,9 +665,9 @@ Describe 'Invoke-PerNodeEdgeDiscovery characterization (t/2685)' -Tag 'taxonomy'
         Assert-PnLines 'filter' (Invoke-PnRun -A $A)
     }
 
-    It 'candidates: a node whose candidates were all evaluated is skipped while building, and the run then throws (pinned as is)' {
-        # Today's behaviour: the build loop skips the node, but the execution loop still calls discovery for it with no
-        # prompt, and the parameter binding throws out of the whole run. A behaviour fix is the owner's, not this pin's.
+    It 'candidates: a node whose candidates were all evaluated is skipped while building and never reaches discovery (t/2694)' {
+        # t/2694: the build loop skips the node, and the execution loops now skip it too (it has no prompt). Before the fix,
+        # discovery was called with no prompt and the parameter binding threw out of the whole run.
         $A = New-PnArgs -Nodes $script:Nodes -Process 'acc-beliefs-001', 'saf-beliefs-001' -Override @{ Force = $false; Embeddings = @{ 'acc-beliefs-001' = @(1, 0) } }
         [void]$A.EvaluatedPairs.Add('acc-beliefs-001|saf-beliefs-001')
         Assert-PnLines 'filter-skip' (Invoke-PnRun -A $A)
@@ -686,7 +684,7 @@ Describe 'Invoke-PerNodeEdgeDiscovery characterization (t/2685)' -Tag 'taxonomy'
         Assert-PnLines 'screen' (Invoke-PnRun -A $A)
     }
 
-    It 'two-phase screen: a screen that leaves no candidate skips the node, and the run then throws (pinned as is)' {
+    It 'two-phase screen: a screen that leaves no candidate skips the node and the run completes (t/2694)' {
         $A = New-PnArgs -Nodes $script:Nodes -Process 'skp-desires-001' -Override @{ TwoPhase = $true; CheckpointEvery = 0 }
         Assert-PnLines 'screen-skip' (Invoke-PnRun -A $A)
     }
