@@ -1,5 +1,6 @@
 import { ipcMain, dialog, BrowserWindow } from 'electron';
 import type { TopicContext } from '../../../lib/topic/index.js';
+import { appNames } from './appName';
 import {
   campOptions,
   getPipelineSteps,
@@ -17,6 +18,9 @@ export function registerIpcHandlers(topic: TopicContext, getWindow: () => Browse
   ipcMain.handle('get-step-definitions', () => {
     return getPipelineSteps(topic);
   });
+
+  // t/2197: the displayed app name comes from the topic (the installer identity does not; see appName.ts).
+  ipcMain.handle('get-app-names', () => appNames(topic));
 
   ipcMain.handle('get-topic-camps', () => {
     return campOptions(topic);
