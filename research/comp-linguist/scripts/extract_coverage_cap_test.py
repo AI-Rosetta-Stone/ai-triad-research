@@ -78,6 +78,24 @@ def test_trim_order_is_independent_of_input_order():
     assert ids(base[1:]) == sorted(ids(base[1:]))
 
 
+def test_trim_duplicate_span_needs_both_copies_dropped():
+    dup = " ".join(WORDS[:240])  # 60% of the document, held by two claims
+    claims = [{"claim_id": "a1", "proposition": dup}, {"claim_id": "a2", "proposition": dup}]
+    kept, dropped = cap.trim_to_cap(DOC, claims)
+    assert [c["claim_id"] for c in dropped] == ["a1", "a2"] and kept == []
+
+
+def test_trim_drops_largest_coverage_first_within_a_rank():
+    claims = [
+        {"claim_id": "z-big", "proposition": " ".join(WORDS[:200])},
+        {"claim_id": "a-small", "proposition": " ".join(WORDS[200:250])},
+        {"claim_id": "b-mid", "proposition": " ".join(WORDS[250:300])},
+    ]
+    kept, dropped = cap.trim_to_cap(DOC, claims)
+    assert [c["claim_id"] for c in dropped] == ["z-big"]
+    assert [c["claim_id"] for c in kept] == ["a-small", "b-mid"]
+
+
 def test_trim_leaves_a_run_under_cap_untouched():
     claims = [{"claim_id": f"c{i}", "proposition": p} for i, p in enumerate(sentences(100, 20))]
     kept, dropped = cap.trim_to_cap(DOC, claims)
