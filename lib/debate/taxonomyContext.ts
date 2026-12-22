@@ -8,6 +8,7 @@
 
 import type { PovNode, SituationNode, GraphAttributes } from './taxonomyTypes.js';
 import { interpretationText, isBdiInterpretation } from './taxonomyTypes.js';
+import { selectPolicyActions } from './policySelect.js';
 import { POV_KEYS } from './types.js';
 import { stripExcludes } from './helpers.js';
 import { buildSituationRootLookup } from './taxonomyRelevance.js';
@@ -99,6 +100,8 @@ export interface FormatContextConfig {
   fallacyEnabled?: boolean;
   policyMax?: number;
   policyEnabled?: boolean;
+  /** Text the policy actions are ranked against (the debate topic and background); absent = registry order, logged (t/2892). */
+  policyQuery?: string;
   sitPrimary?: number;
   /**
    * CHESS: IDs of branch root nodes to inject deeply. When set, only nodes
@@ -526,7 +529,7 @@ export function formatTaxonomyContext(ctx: TaxonomyContext, pov: string, maxNode
   if (ctx.policyRegistry && ctx.policyRegistry.length > 0 && (cfg.policyEnabled ?? true)) {
     const POLICY_LIMIT = cfg.policyMax ?? 10;
     const POLICY_PRIMARY = 3;
-    const policies = ctx.policyRegistry.slice(0, POLICY_LIMIT);
+    const policies = selectPolicyActions(ctx.policyRegistry, cfg.policyQuery, POLICY_LIMIT);
 
     lines.push('');
     lines.push('=== POLICY ACTIONS (reference by pol-NNN ID when relevant) ===');
