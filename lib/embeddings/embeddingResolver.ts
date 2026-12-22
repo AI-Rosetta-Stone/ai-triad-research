@@ -66,7 +66,8 @@ export async function resolveEmbeddings(
   if (ids && localData) {
     for (let i = 0; i < texts.length; i++) {
       const nodeId = ids[i];
-      if (nodeId && localData.nodes[nodeId]) {
+      // Own keys only: an id such as 'constructor' or '__proto__' must not read an inherited property of the plain-object node map as a hit (t/2782).
+      if (nodeId && Object.hasOwn(localData.nodes, nodeId) && localData.nodes[nodeId]) {
         results[i] = localData.nodes[nodeId].vector;
       } else {
         missingIndices.push(i);
