@@ -3,15 +3,11 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useStore } from '../store/useStore';
+import { useTopic } from '../topic/TopicProvider';
+import { povColorVar } from '../topic/campViews';
 import type { Theme, SourceInfo } from '../types/types';
 
 type SortField = 'name' | 'importTime' | 'sourceTime';
-
-const POV_COLORS: Record<string, string> = {
-  accelerationist: 'var(--color-acc)',
-  safetyist: 'var(--color-saf)',
-  skeptic: 'var(--color-skp)',
-};
 
 function ThemeSwitcher() {
   const theme = useStore(s => s.theme);
@@ -111,6 +107,7 @@ function filterSources(sources: SourceInfo[], query: string): SourceInfo[] {
 }
 
 export default function SourcesPane() {
+  const topic = useTopic();
   const sources = useStore(s => s.sources);
   const selectedSourceIds = useStore(s => s.selectedSourceIds);
   const toggleSource = useStore(s => s.toggleSource);
@@ -220,7 +217,7 @@ export default function SourcesPane() {
                         <span
                           key={tag}
                           className="pov-chip"
-                          style={{ borderColor: POV_COLORS[tag] || 'var(--text-muted)', color: POV_COLORS[tag] || 'var(--text-muted)' }}
+                          style={{ borderColor: povColorVar(topic, tag), color: povColorVar(topic, tag) }}
                         >
                           {tag.slice(0, 3).toUpperCase()}
                         </span>

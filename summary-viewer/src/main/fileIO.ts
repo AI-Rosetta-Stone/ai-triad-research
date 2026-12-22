@@ -429,11 +429,8 @@ export interface AddTaxonomyNodeRequest {
   category: string;
   label: string;
   description: string;
-  interpretations?: {
-    accelerationist: string;
-    safetyist: string;
-    skeptic: string;
-  };
+  /** Per-camp values keyed by the topic's own camp keys (t/2762). */
+  interpretations?: Record<string, string>;
   /** If provided, marks the unmapped concept as resolved in the summary JSON */
   docId?: string;
   conceptIndex?: number;
