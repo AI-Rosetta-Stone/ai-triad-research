@@ -1,0 +1,1 @@
+  Taxonomy grounding [saf-beliefs-001]: "Independent audits can reveal unsafe capability."

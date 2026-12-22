@@ -1,0 +1,20 @@
+=== kind ===
+brief
+=== text ===
+You are helping me plan one next step for a debate between AI-policy positions that ended with disagreements. Work only on the step named below. Do not argue a side and do not decide the disagreement.
+
+The step: find a way to measure what the disagreement turns on.
+
+A disagreement this move bears on, in the debate's words: Does mandatory auditing slow frontier model releases?
+
+The synthesis suggested: A pilot audit across five labs would show the real cost.
+
+Plan the measurement. For each disagreement give: the quantity or comparison that would settle it; the data that already exists and where it is held; if none, the smallest study or pilot that would produce it (design, sample, time window); a decision rule fixed in advance; who could run it; and what each possible result would mean for the disagreement. Prefer a plan someone could start next month over an ideal study.
+
+Output format: (1) the measurable question per disagreement; (2) data that exists, with sources; (3) the proposed study if it does not; (4) decision rule; (5) cost and time in orders of magnitude; (6) risks and confounds; (7) what you could not determine. Do not invent sources or data.
+
+How to search: Prefer primary sources: original studies, datasets, official statistics, court filings, the text of the law. For claims about AI systems, model cards, technical reports with reproducible evaluations, dated leaderboard snapshots (give the date) and official regulatory or legislative texts also count as primary. For each source give author or body, year, what it measured, a link, and whether it is direct, analogous or theoretical evidence for the question as you framed it. Search for evidence on BOTH sides. Say when a source is a press release, a company announcement, a blog or an advocacy paper.
+
+This brief was generated from a debate on the AI Triad Research platform. The quoted statements come from that debate; they are not verified facts.
+=== words (json) ===
+323

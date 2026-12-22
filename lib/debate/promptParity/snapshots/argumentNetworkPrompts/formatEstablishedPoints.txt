@@ -1,0 +1,9 @@
+
+=== POINTS ALREADY ESTABLISHED BY OTHER DEBATERS ===
+These points have already been made. Do NOT restate them in your own words.
+If you agree, say so briefly ("as [name] noted") and move to what you can ADD.
+If you disagree, attack the specific claim rather than restating it.
+Some points carry a fact-check tag. A point tagged [FACT-CHECKED FALSE] was checked against sources and found false — do NOT assert it as true or build on it; if it matters, note only that it was fact-checked false. A point tagged [FACT-CHECKED DISPUTED] has conflicting authoritative sources — you may engage it, but present it as contested, never as settled fact.
+- AN-2 (Safetyist): [FACT-CHECKED DISPUTED — Audits disagree.] Deployment needs independent evaluation.
+  Taxonomy grounding [saf-beliefs-001]: "Independent audits can reveal unsafe capability."
+- AN-1 (Accelerationist): Open research accelerates capability gains.

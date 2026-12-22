@@ -40,7 +40,16 @@ export const MODULES: Record<string, { load: () => Promise<Record<string, unknow
   'turn-pipeline': { load: () => import('../prompts/turn-pipeline.js'), cases: () => import('./cases/turn-pipeline.js') },
   turn: { load: () => import('../prompts/turn.js'), cases: () => import('./cases/turn.js') },
   envelopes: { load: () => import('../envelopes.js'), cases: () => import('./cases/envelopes.js') },
+  argumentNetworkPrompts: { load: () => import('../argumentNetwork/prompts.js'), cases: () => import('./cases/argumentNetworkPrompts.js') },
+  documentAnalysis: { load: () => import('../documentAnalysis.js'), cases: () => import('./cases/documentAnalysis.js') },
+  turnValidatorRepair: { load: () => import('../turnValidator/repair.js'), cases: () => import('./cases/turnValidatorRepair.js') },
+  topicCritique: { load: () => import('../topicCritique.js'), cases: () => import('./cases/topicCritique.js') },
+  researchBrief: { load: () => import('../researchBrief.js'), cases: () => import('./cases/researchBrief.js') },
+  researchPlans: { load: () => import('../researchPlans.js'), cases: () => import('./cases/researchPlans.js') },
 };
 
+/** Prompt sources outside prompts/ that A3 added (t/2746). Keep this separate from MODULES so dropping a registration fails coverage. */
+export const EXTRA_PROMPT_MODULES = ['argumentNetworkPrompts', 'documentAnalysis', 'turnValidatorRepair', 'topicCritique', 'researchBrief', 'researchPlans'] as const;
+
 /** Module files that hold prompt text, by name (the directory listing the test compares with MODULES). */
-export const PROMPT_DIR_MODULES = Object.keys(MODULES).filter(m => m !== 'envelopes');
+export const PROMPT_DIR_MODULES = Object.keys(MODULES).filter(m => m !== 'envelopes' && !(EXTRA_PROMPT_MODULES as readonly string[]).includes(m));
