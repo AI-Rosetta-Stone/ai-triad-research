@@ -4,7 +4,7 @@
 // t/1699 (Quality, p/57#645): the find counter and the panel's own offsets both include the Why tab's text. Unlike useDebateFind.test.tsx this does not
 // mock SynthesisTop, so a counter that forgets the Why state (panelFindOffsets without it) fails here.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, render, act, waitFor } from '@testing-library/react';
+import { renderHook as rtlRenderHook, render as rtlRender, act, waitFor } from '@testing-library/react';
 import type { TranscriptEntry } from '@lib/debate/types';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 
@@ -16,6 +16,11 @@ vi.mock('../../hooks/useTaxonomyStore', () => ({ useTaxonomyStore: (sel: (s: unk
 import { useDebateFind } from './useDebateFind';
 import { SynthesisTop, type SynthesisTopData } from './SynthesisTop';
 import { resetWhyLookup } from './whyGrounding';
+
+import { topicWrapper } from '../../topic/testing';
+// t/2778: the Why-tab hooks (whyGrounding) read useTopic(), so every render here runs inside a TopicProvider with the built-in AI context.
+const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
+const renderHook = ((cb: Parameters<typeof rtlRenderHook>[0], options?: Parameters<typeof rtlRenderHook>[1]) => rtlRenderHook(cb, { ...options, wrapper: topicWrapper() })) as typeof rtlRenderHook;
 
 const stmt = (id: string, relevance: string): TranscriptEntry =>
   ({ id, timestamp: 't', type: 'statement', speaker: 'safetyist', content: 'plain statement text', taxonomy_refs: [{ node_id: 'saf-desires-026', relevance }] }) as unknown as TranscriptEntry;
