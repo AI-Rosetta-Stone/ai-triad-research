@@ -4,7 +4,7 @@
 // The wording and intro contract's public names, re-exported by both browser.ts and index.ts so the two entries cannot drift.
 
 export {
-  AUDIENCE_IDS, PROMPT_TEXT, WORDING_FORMAT, WORDING_LIMITS, WORDING_SLOTS, WORDING_SLOT_IDS, WORKED_EXAMPLE_PROMPT_IDS, WordingFileSchema, checkWording, readWording, wordingSlotProblems, wordingSlotsJson,
+  AUDIENCE_IDS, CAMP_BLOCK_PROMPT_IDS, PROMPT_TEXT, WORDING_FORMAT, WORDING_LIMITS, WORDING_SLOTS, WORDING_SLOT_IDS, WORKED_EXAMPLE_PROMPT_IDS, WordingFileSchema, checkWording, readWording, wordingSlotProblems, wordingSlotsJson,
   type WordingCheckIssue, type WordingFile, type WordingIfAbsent, type WordingKind, type WordingManifestFacts, type WordingRead, type WordingSlotId, type WordingSlotMeta, type WordingSlots,
 } from './wording.js';
 export {

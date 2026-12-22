@@ -7,9 +7,9 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { BUILTIN_AI_CONTEXT, createTopicContext, parseTopicManifest, readIntro } from '../topic/browser.js';
+import { BUILTIN_AI_CONTEXT, checkIntro, createTopicContext, parseTopicManifest, readIntro } from '../topic/browser.js';
 import { HOME_HERO_BODY, HOME_HERO_TITLE, HOME_HOW_IT_WORKS, HOME_PERSONAS, HOME_STARTER_CHIPS, INTRO_QUESTION, INTRO_VOICES } from './introCopy.js';
-import { resolveIntroCopy } from './introCopyFor.js';
+import { builtinAiIntroFields, resolveIntroCopy } from './introCopyFor.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const packDir = (p: string): string => path.join(HERE, '..', 'topic', '__fixtures__', 'two-pack', p);
@@ -55,5 +55,16 @@ describe('resolveIntroCopy', () => {
       expect(r.fields.audiences).toBeUndefined();
       expect(JSON.stringify([r.fields, r.neutral])).not.toMatch(AI_WORDS);
     }
+  });
+});
+
+describe('the AI copy fits the intro file (Platform Architect t/2758#4, before t/2752 writes the AI pack intro file)', () => {
+  it('builtinAiIntroFields() passes the strict check against the AI camp keys: every limit and the plain-text rule hold for the words of today', () => {
+    expect(checkIntro({ introFormat: 1, ...builtinAiIntroFields() }, BUILTIN_AI_CONTEXT.campKeys)).toEqual([]);
+  });
+  it('and a tolerant read keeps every field (nothing falls to the neutral wording)', () => {
+    const read = readIntro({ introFormat: 1, ...builtinAiIntroFields() }, BUILTIN_AI_CONTEXT.campKeys);
+    expect(read.warnings).toEqual([]);
+    expect(Object.keys(read.fields).sort()).toEqual(Object.keys(builtinAiIntroFields()).sort());
   });
 });

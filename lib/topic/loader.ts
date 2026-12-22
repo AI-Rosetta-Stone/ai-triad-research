@@ -83,6 +83,8 @@ export function createTopicLoader(reader: TopicReader, opts: TopicLoaderOptions)
   const states = new Map<string, RefState>();
   /** Refs whose compat fallback has been logged: once per process for each ref, not once per load (the loader reads again every ttl; production has no compat until t/2752). */
   const compatFallbackLogged = new Set<string>();
+  /** Once per ref and kind for the other compat warnings (a dropped record id; the topic id that matches the fallback's while its camps do not). */
+  const compatNoted = new Set<string>();
   const stateOf = (ref: string): RefState => {
     let s = states.get(ref);
     if (!s) { s = { nextCheckAt: 0, lastWarnAt: -Infinity, stats: { reads: 0, fallbacks: 0, failures: 0 } }; states.set(ref, s); }
@@ -103,10 +105,11 @@ export function createTopicLoader(reader: TopicReader, opts: TopicLoaderOptions)
     try { raw = JSON.parse(text); } catch (err) { return { kind: 'invalid', reason: `not valid JSON (${errText(err)})`, code: 'manifest_not_object' }; }
     const topicWarn = (level: TopicWarnLevel, message: string): void => opts.warn(level, `topic pack (ref ${ref}): ${message}`);
     const tolerant = dropUnknownCompatRecords(raw);
-    if (tolerant.dropped.length > 0) topicWarn('warn', `compat record id(s) the platform does not list ignored (${tolerant.dropped.slice(0, 8).map((d) => `"${d.slice(0, 40)}"`).join(', ')})`);
+    if (tolerant.dropped.length > 0 && !compatNoted.has(`${ref}|dropped|${tolerant.dropped.join(',')}`) && compatNoted.add(`${ref}|dropped|${tolerant.dropped.join(',')}`)) topicWarn('warn', `compat record id(s) the platform does not list ignored (${tolerant.dropped.slice(0, 8).map((d) => `"${d.slice(0, 40)}"`).join(', ')})`);
     const parsed = parseTopicManifestResult(tolerant.raw);
     if (!parsed.ok) return { kind: 'invalid', reason: parsed.issues.slice(0, 5).map((i) => (i.path ? `${i.path}: ${i.message}` : i.message)).join('; '), code: parsed.issues[0].code };
     const withCompat = applyCompatFallback(parsed.manifest, opts.fallback);
+    if (withCompat.campsDiffer && !compatNoted.has(`${ref}|camps`) && compatNoted.add(`${ref}|camps`)) topicWarn('warn', `the manifest is topic "${parsed.manifest.topic.id}" but its camps differ from the fallback's, so the fallback compat entry is NOT used`);
     if (withCompat.used && !compatFallbackLogged.has(ref)) {
       compatFallbackLogged.add(ref);
       topicWarn('warn', `PACK_CONTENT_FALLBACK kind=compat topic=${withCompat.manifest.topic.id}: the pack's manifest has no compat entry; using the built-in one (until the pack carries it, t/2752)`);
@@ -196,6 +199,6 @@ export function createTopicLoader(reader: TopicReader, opts: TopicLoaderOptions)
       for (const [ref, s] of states) out[ref] = { ...s.stats, lastGoodAgeMs: s.good ? now() - s.good.at : null, degraded: s.degraded ?? null };
       return out;
     },
-    resetForTest() { states.clear(); compatFallbackLogged.clear(); },
+    resetForTest() { states.clear(); compatFallbackLogged.clear(); compatNoted.clear(); },
   };
 }

@@ -20,7 +20,7 @@ import {
   BDI_CATEGORIES, capitalise, deepFreeze,
   type CampInfo, type TopicContext,
 } from './context.js';
-import { BUILTIN_GLYPHS, CAMP_ROLES, CAMP_SLOTS, COMPAT_NAME, COMPAT_RECORD_IDS, CAMP_COLOR_PATTERN, CAMP_KEY, CAMP_PREFIX, GLYPH_PATH_PATTERN, TOPIC_LIMITS, plainText, type CampVariant, type TopicId } from './schema.js';
+import { BUILTIN_GLYPHS, CAMP_ROLES, CAMP_SLOTS, COMPAT_NAME, COMPAT_RECORD_IDS, CAMP_COLOR_PATTERN, CAMP_KEY, CAMP_PREFIX, GLYPH_PATH_PATTERN, TOPIC_LIMITS, plainText, type CampVariant, type CompatRecordId, type TopicId } from './schema.js';
 import { parseIgnoringUnknownKeys } from './ignoreUnknown.js';
 import { assertTopicId } from './topicId.js';
 import { IntroFieldsSchema, type IntroFields } from './intro.js';
@@ -144,10 +144,6 @@ function pageCamp(c: PublicCamp): PageCampInfo {
 }
 
 /**
- * Build a page's context from a topic id and the public form. The form is parsed with the STRICT schema (an unknown key or a bad
- * value throws; the parse error is the schema's), and the id with `assertTopicId`. Pure.
- */
-/**
  * The page's TOLERANT read of the public form (Tech Lead p/35#620): unknown keys at any level are ignored (one message each, through `warn`), every per-field
  * check still applies. A client one release older than the server still loads a newer answer; `PublicTopicSchema` stays the strict check.
  */
@@ -158,6 +154,10 @@ export function parsePublicTopic(raw: unknown, warn?: (message: string) => void)
   return parsed.data;
 }
 
+/**
+ * Build a page's context from a topic id and the public form. The form is read with `parsePublicTopic` (unknown keys ignored, with `warn`; any bad value throws the
+ * schema's error) and the id is checked with `assertTopicId`. `content.wording` is supplied by a tool's own route; the public form never carries wording. Pure.
+ */
 export function createPageTopicContext(topicId: string, publicTopic: unknown, content: Pick<TopicContent, 'wording'> & { warn?: (message: string) => void } = {}): PageTopicContext {
   const id = assertTopicId(topicId) as TopicId;
   const form = deepFreeze(parsePublicTopic(publicTopic, content.warn));
@@ -176,7 +176,7 @@ export function createPageTopicContext(topicId: string, publicTopic: unknown, co
     issue: form.issue,
     domainPhrase: form.domainPhrase,
     subtopics: form.subtopics,
-    compatNames: (recordId: string) => (form.compat?.campFields[recordId] as Readonly<Record<string, string>> | undefined),
+    compatNames: (recordId: CompatRecordId) => (form.compat && Object.hasOwn(form.compat.campFields, recordId) ? (form.compat.campFields[recordId] as Readonly<Record<string, string>>) : undefined),
     summary: form.summary ?? form.issue,
     // The wording slots are not in the public form; a tool's own route supplies them (t/2750), and until then every slot is absent.
     wordingSlots: deepFreeze(structuredClone(content.wording ?? {})) as Readonly<Partial<WordingSlots>>,

@@ -5,6 +5,7 @@
 // the committed JSON files. Ruling t/2740#9: reading is tolerant, checking is strict, the wording file is not in the public form, limits hold the AI values.
 
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
@@ -16,7 +17,8 @@ import { parseIgnoringUnknownKeys } from './ignoreUnknown.js';
 import { generateIntroJsonSchema, generateWordingJsonSchema } from './jsonSchema.js';
 import type { TopicReader } from './reader.js';
 
-const here = (p: string): string => fileURLToPath(new URL(p, import.meta.url));
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const here = (p: string): string => path.resolve(HERE, p);
 const json = (p: string): unknown => JSON.parse(readFileSync(here(p), 'utf8'));
 const PACK_A = '__fixtures__/two-pack/pack-a';
 const manifestA = (): unknown => json(`${PACK_A}/topic.json`);
@@ -32,7 +34,7 @@ describe('the wording registry', () => {
   });
   it('pins the slot ids', () => {
     expect([...WORDING_SLOT_IDS].sort()).toEqual([
-      'audienceDeltas', 'campClassificationGuidance', 'campVoice', 'claimAttributionExamples', 'cruxExamples', 'domainVocabulary',
+      'audienceDeltas', 'campBlock', 'campClassificationGuidance', 'campVoice', 'claimAttributionExamples', 'cruxExamples', 'domainVocabulary',
       'explainerExamples', 'reflectionDescriptionExample', 'reframingMetaphors', 'steelmanVocabulary', 'topicStructureExamples', 'workedExamples',
     ]);
   });
@@ -280,5 +282,30 @@ describe('t/2781: tolerant reads strip unknown keys, flags, steelmanVocabulary, 
     expect(warns).toHaveLength(1);
     expect(warns[0]).toMatch(/futureTop/);
     expect(() => parsePublicTopic({ ...newer, name: '' })).toThrow();
+  });
+});
+
+describe('campBlock (t/2787, PowerShell t/2744)', () => {
+  const wordingOf = (slots: Record<string, unknown>) => ({ wordingFormat: 1, slots });
+  it('is a prompt-input slot, partial over the closed prompt ids, derived from the manifest when absent', () => {
+    const meta = WORDING_SLOTS.find((m) => m.id === 'campBlock');
+    expect(meta).toMatchObject({ kind: 'byKey', partial: true, promptInput: true, ifAbsent: 'derived' });
+  });
+  it('accepts a subset of its prompt ids and refuses an id outside the list (strict), and reads an unknown id away (tolerant)', () => {
+    expect(checkWording(wordingOf({ campBlock: { 'graph-query': '- block' } }), facts)).toEqual([]);
+    expect(checkWording(wordingOf({ campBlock: { 'no-such-prompt': 'x' } }), facts).length).toBeGreaterThan(0);
+    const r = readWording(wordingOf({ campBlock: { 'graph-query': '- block', 'no-such-prompt': 'x' } }), facts);
+    expect(r.slots.campBlock).toEqual({ 'graph-query': '- block' });
+    expect(r.warnings).toHaveLength(1);
+  });
+});
+
+describe('compatNames answers only own keys', () => {
+  it('an inherited name is not a record id, on the whole and the page context', () => {
+    const page = createPageTopicContext('ai-policy', toPublicTopic(BUILTIN_AI_CONTEXT));
+    for (const bad of ['toString', 'constructor', '__proto__', 'hasOwnProperty']) {
+      expect(BUILTIN_AI_CONTEXT.compatNames(bad as never), bad).toBeUndefined();
+      expect(page.compatNames(bad as never), bad).toBeUndefined();
+    }
   });
 });
