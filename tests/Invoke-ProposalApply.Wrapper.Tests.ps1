@@ -25,8 +25,8 @@ BeforeAll {
     $global:PaWrap = @{}
     Mock -ModuleName AITriad Get-TaxonomyDir { $script:TaxDir }
     Mock -ModuleName AITriad Get-TopicPovFileMap { [ordered]@{ accelerationist = 'accelerationist.json'; safetyist = 'safetyist.json'; skeptic = 'skeptic.json'; situations = 'situations.json' } }
-    Mock -ModuleName AITriad Read-PovTaxonomyFile { $global:PaWrap.Steps += , 'read'; $global:PaWrap.Doc }
-    Mock -ModuleName AITriad Write-PovTaxonomyFile { $global:PaWrap.Steps += , 'write'; $global:PaWrap.Written = $Data }
+    Mock -ModuleName AITriad Read-PovTaxonomyFile { $global:PaWrap.Steps += , 'read'; if ($global:PaWrap.ReadThrow) { throw $global:PaWrap.ReadThrow }; $global:PaWrap.Doc }
+    Mock -ModuleName AITriad Write-PovTaxonomyFile { $global:PaWrap.Steps += , 'write'; if ($global:PaWrap.WriteThrow) { throw $global:PaWrap.WriteThrow }; $global:PaWrap.Written = $Data }
     Mock -ModuleName AITriad Set-NodeAphorism { if ($global:PaWrap.AphThrow) { throw $global:PaWrap.AphThrow } }
     Mock -ModuleName AITriad Invoke-PovTagsValidation { }
     Mock -ModuleName AITriad Invoke-NodePolicyRegistration { $global:PaWrap.Steps += , "recount $(@($NodeId) -join ',') | $(@($PriorPolicyIds) -join ',') | $Caller" }
@@ -39,7 +39,7 @@ BeforeAll {
 '@
 
     function script:Invoke-Wrapped([string]$ProposalJson, [hashtable]$Opts = @{}) {
-        $global:PaWrap = @{ Doc = ($script:Doc | ConvertFrom-Json); Written = $null; Steps = @(); AphThrow = $Opts.AphThrow }
+        $global:PaWrap = @{ Doc = ($script:Doc | ConvertFrom-Json); Written = $null; Steps = @(); AphThrow = $Opts.AphThrow; ReadThrow = $Opts.ReadThrow; WriteThrow = $Opts.WriteThrow }
         $p = $ProposalJson | ConvertFrom-Json
         & (Get-Module AITriad) {
             param($P)
@@ -95,6 +95,43 @@ Describe 'Invoke-ProposalApply delegates to Invoke-RSProposalApply (t/2620)' -Ta
             "MERGE: unioned pov_tags onto survivor 'acc-beliefs-001': alpha, beta"
             'Merged nodes removed: acc-beliefs-002. Summaries and edges referencing these IDs may need updating.'
         )
+    }
+
+    # The wrapper's own refusals, before and after the platform call (the mutation gate at 704b78b00 found them unpinned; they are main's, unchanged).
+    It 'refuses a camp whose file is missing, naming the file, and reads nothing' {
+        $missing = Join-Path $script:TaxDir 'safetyist.json'
+        Remove-Item -LiteralPath $missing
+        try {
+            $o = script:Invoke-Wrapped '{ "pov": "safetyist", "action": "NEW", "suggested_id": "saf-beliefs-001", "category": "Beliefs", "label": "L", "description": "D" }'
+        } finally { Set-Content -LiteralPath $missing -Value '{}' }
+        $r = $o.Result[0]
+        $r.Success | Should -BeFalse
+        $r.Error | Should -BeExactly 'Taxonomy file not found: safetyist.json'
+        ($r.PSObject.Properties.Name -join ',') | Should -BeExactly 'Success,Error'
+        @($global:PaWrap.Steps).Count | Should -Be 0
+    }
+
+    It 'refuses a file that cannot be read, with the reader''s message, and writes nothing' {
+        $o = script:Invoke-Wrapped $script:Merge @{ ReadThrow = 'bad json at 3:7' }
+        $r = $o.Result[0]
+        $r.Success | Should -BeFalse
+        $r.Error | Should -BeExactly 'Failed to parse accelerationist.json: bad json at 3:7'
+        ($r.PSObject.Properties.Name -join ',') | Should -BeExactly 'Success,Error'
+        $global:PaWrap.Steps | Should -Be @('read')
+    }
+
+    It 'reports a failed write, with the writer''s message, and recounts nothing' {
+        $o = script:Invoke-Wrapped $script:Merge @{ WriteThrow = 'disk full' }
+        $r = $o.Result[0]
+        $r.Success | Should -BeFalse
+        $r.Error | Should -BeExactly 'Failed to write accelerationist.json — disk full'
+        ($r.PSObject.Properties.Name -join ',') | Should -BeExactly 'Success,Error'
+        $global:PaWrap.Steps | Should -Be @('read', 'write')
+    }
+
+    It 'runs under strict mode: a proposal with no pov is an error, not an unknown POV' {
+        { script:Invoke-Wrapped '{ "action": "NEW" }' } | Should -Throw -ExpectedMessage "*'pov'*"
+        @($global:PaWrap.Steps).Count | Should -Be 0
     }
 
     It 'renames a warning that names the platform command, in place' {
