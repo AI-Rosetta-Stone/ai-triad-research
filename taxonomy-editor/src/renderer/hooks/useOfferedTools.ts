@@ -51,3 +51,17 @@ export function useTopicOffers(toolId: string): boolean {
   const { tools, ready } = useOfferedTools();
   return ready && offersTool(tools, toolId); // a topic page that has not heard from its config yet offers nothing: no flash of a create or edit control (Quality, #8226)
 }
+
+/**
+ * True when this page is under a topic other than the default one (t/2814, Design t/2584#49 point 2): the links to this repository's AI-topic documents are not shown there.
+ * Fails closed: on a /t/<id>/ page the answer is 'other topic' until the config says the page's topic IS the default, so no link flashes in while the config loads and none
+ * shows if it never answers. The default topic's own address and the desktop app are never 'another topic'.
+ */
+export function useIsOtherTopic(): boolean {
+  useOfferedTools(); // subscribes the caller to the config's arrival
+  const topicPage = import.meta.env.VITE_TARGET === 'web' && pageTopic() !== null;
+  if (!topicPage) return false;
+  if (!isClientConfigInitialized()) return true;
+  const topic = getClientConfig().topic;
+  return topic === undefined || topic.isDefault === false;
+}
