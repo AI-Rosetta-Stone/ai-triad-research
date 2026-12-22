@@ -48,4 +48,42 @@ describe('DebateEngine takes the topic beside the taxonomy (t/2778)', () => {
     expect(make).toThrow(ActionableError);
     expect(make).toThrow('the taxonomy has the legacy three-camp shape [accelerationist, safetyist, skeptic], but topic orchard-trade has the camps [grower, broker, critic]');
   });
+
+  // Every field of each refusal, word for word (the CI mutation gate at 31a110d9a: the goal, location and next steps were unpinned).
+  const fieldsOf = (make: () => unknown) => {
+    try { make(); } catch (e) {
+      const a = e as ActionableError;
+      return { goal: a.goal, problem: a.problem, location: a.location, nextSteps: a.nextSteps };
+    }
+    throw new Error('expected a refusal');
+  };
+
+  it('the missing-topic refusal, every field', () => {
+    expect(fieldsOf(() => new DebateEngine(createDefaultConfig(), createMockAdapter(), createMinimalTaxonomy(), undefined as unknown as TopicContext))).toEqual({
+      goal: 'Start a debate',
+      problem: 'no topic context was given to the debate engine',
+      location: 'DebateEngine constructor',
+      nextSteps: ['Pass the TopicContext of the topic the taxonomy was loaded for (for the built-in AI topic, BUILTIN_AI_CONTEXT)'],
+    });
+  });
+
+  it('the legacy-camps refusal, every field', () => {
+    const other = { ...BUILTIN_AI_CONTEXT, id: 'orchard-trade', campKeys: ['grower', 'broker', 'critic'] } as unknown as TopicContext;
+    expect(fieldsOf(() => new DebateEngine(createDefaultConfig(), createMockAdapter(), createMinimalTaxonomy(), other))).toEqual({
+      goal: 'Start a debate',
+      problem: 'the taxonomy has the legacy three-camp shape [accelerationist, safetyist, skeptic], but topic orchard-trade has the camps [grower, broker, critic]',
+      location: 'DebateEngine constructor',
+      nextSteps: ['Load the taxonomy in the topic shape with the same context (loadTaxonomyIn(topic, root))'],
+    });
+  });
+
+  it('the other-topic refusal, every field', () => {
+    const other = { ...BUILTIN_AI_CONTEXT, id: 'orchard-trade' } as TopicContext;
+    expect(fieldsOf(() => new DebateEngine(createDefaultConfig(), createMockAdapter(), topicTaxonomy(BUILTIN_AI_CONTEXT.id), other))).toEqual({
+      goal: 'Start a debate',
+      problem: `the topic context is "orchard-trade" but the taxonomy was loaded for "${BUILTIN_AI_CONTEXT.id}"`,
+      location: 'DebateEngine constructor',
+      nextSteps: ['Load the taxonomy with the same context you pass the engine (loadTaxonomyIn(topic, root))'],
+    });
+  });
 });
