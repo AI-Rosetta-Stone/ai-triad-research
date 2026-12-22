@@ -287,7 +287,7 @@ describe('community inquiry submission (t/3621)', () => {
     const { submissionId } = await userContext.runWithUser(alice, () => community.submitToCommunity('inquiry', { id: 'job-3' }, undefined, aiTopic));
     await userContext.runWithUser(admin, () => community.approveSubmission(submissionId, undefined, aiTopic));
 
-    const list = await community.listCommunityInquiries() as { question: string; camps: string[]; verdict_count: number }[];
+    const list = await community.listCommunityInquiries('ai-policy') as { question: string; camps: string[]; verdict_count: number }[];
     const entry = list.find(e => e.question === 'Does regulation slow capability gains?');
     expect(entry).toBeDefined();
     expect(entry!.verdict_count).toBe(2);

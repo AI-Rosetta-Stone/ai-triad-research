@@ -91,7 +91,7 @@ describe('community listing index (t/726)', () => {
     mem.put(path.join(chatsDir(), 'chat-b.json'), chatFile('b', '2026-03-01'));
     mem.put(path.join(chatsDir(), 'chat-c.json'), chatFile('c', '2026-02-01'));
 
-    const first = await userContext.runWithUser(authedCtx, () => community.listCommunityChats());
+    const first = await userContext.runWithUser(authedCtx, () => community.listCommunityChats('ai-policy'));
 
     expect(ids(first)).toEqual(['b', 'c', 'a']);       // newest updated_at first
     expect(mem.itemReads('chat-')).toBe(3);            // full scan happened
@@ -101,10 +101,10 @@ describe('community listing index (t/726)', () => {
   it('second call serves from the index without re-reading item files', async () => {
     mem.put(path.join(chatsDir(), 'chat-a.json'), chatFile('a', '2026-01-01'));
     mem.put(path.join(chatsDir(), 'chat-b.json'), chatFile('b', '2026-02-01'));
-    await userContext.runWithUser(authedCtx, () => community.listCommunityChats()); // cold build
+    await userContext.runWithUser(authedCtx, () => community.listCommunityChats('ai-policy')); // cold build
 
     mem.resetReads();
-    const second = await userContext.runWithUser(authedCtx, () => community.listCommunityChats());
+    const second = await userContext.runWithUser(authedCtx, () => community.listCommunityChats('ai-policy'));
 
     expect(ids(second)).toEqual(['b', 'a']);
     expect(mem.itemReads('chat-')).toBe(0);                              // no per-file reads
@@ -113,14 +113,14 @@ describe('community listing index (t/726)', () => {
 
   it('a new file drifts the count → background rebuild picks it up', async () => {
     mem.put(path.join(chatsDir(), 'chat-a.json'), chatFile('a', '2026-01-01'));
-    await userContext.runWithUser(authedCtx, () => community.listCommunityChats()); // build index (1 item)
+    await userContext.runWithUser(authedCtx, () => community.listCommunityChats('ai-policy')); // build index (1 item)
 
     mem.put(path.join(chatsDir(), 'chat-z.json'), chatFile('z', '2026-09-01'));
-    const stale = await userContext.runWithUser(authedCtx, () => community.listCommunityChats());
+    const stale = await userContext.runWithUser(authedCtx, () => community.listCommunityChats('ai-policy'));
     expect(stale.length).toBe(1); // cached copy returned immediately
 
     await new Promise(r => setTimeout(r, 20)); // let the background rebuild finish
-    const fresh = await userContext.runWithUser(authedCtx, () => community.listCommunityChats());
+    const fresh = await userContext.runWithUser(authedCtx, () => community.listCommunityChats('ai-policy'));
     expect(fresh.length).toBe(2);
     expect(ids(fresh)[0]).toBe('z');
   });
@@ -129,7 +129,7 @@ describe('community listing index (t/726)', () => {
     mem.put(path.join(chatsDir(), 'chat-good.json'), chatFile('good', '2026-01-01'));
     mem.put(path.join(chatsDir(), 'chat-bad.json'), '{ not valid json');
 
-    const res = await userContext.runWithUser(authedCtx, () => community.listCommunityChats());
+    const res = await userContext.runWithUser(authedCtx, () => community.listCommunityChats('ai-policy'));
 
     expect(ids(res)).toEqual(['good']);
   });
@@ -138,12 +138,12 @@ describe('community listing index (t/726)', () => {
     mem.put(path.join(debatesDir(), 'debate-1.json'), debateFile('1', '2026-01-01'));
     mem.put(path.join(debatesDir(), 'debate-2.json'), debateFile('2', '2026-05-01'));
 
-    const first = await userContext.runWithUser(authedCtx, () => community.listCommunityDebates());
+    const first = await userContext.runWithUser(authedCtx, () => community.listCommunityDebates('ai-policy'));
     expect(ids(first)).toEqual(['2', '1']);
     expect(mem.has(indexPath(debatesDir()))).toBe(true);
 
     mem.resetReads();
-    const second = await userContext.runWithUser(authedCtx, () => community.listCommunityDebates());
+    const second = await userContext.runWithUser(authedCtx, () => community.listCommunityDebates('ai-policy'));
     expect(ids(second)).toEqual(['2', '1']);
     expect(mem.itemReads('debate-')).toBe(0); // served from index
   });
@@ -170,7 +170,7 @@ describe('community listing index (t/726)', () => {
     ]));
 
     mem.resetReads();
-    const result = await userContext.runWithUser(authedCtx, () => community.listCommunityDebates());
+    const result = await userContext.runWithUser(authedCtx, () => community.listCommunityDebates('ai-policy'));
 
     expect(result.length).toBe(1);
     const entry = result[0] as { model?: string; turn_count?: number };
@@ -188,7 +188,7 @@ describe('community listing index (t/726)', () => {
     }));
 
     mem.resetReads();
-    const result = await userContext.runWithUser(authedCtx, () => community.listCommunityDebates());
+    const result = await userContext.runWithUser(authedCtx, () => community.listCommunityDebates('ai-policy'));
 
     expect(result.length).toBe(1);
     const entry = result[0] as { model?: string; turn_count?: number };
@@ -200,10 +200,10 @@ describe('community listing index (t/726)', () => {
   it('matching version index is served without per-file reads', async () => {
     mem.put(path.join(debatesDir(), 'debate-m.json'), debateFileWithModel('m'));
     // Build a valid current-version index.
-    await userContext.runWithUser(authedCtx, () => community.listCommunityDebates());
+    await userContext.runWithUser(authedCtx, () => community.listCommunityDebates('ai-policy'));
 
     mem.resetReads();
-    const result = await userContext.runWithUser(authedCtx, () => community.listCommunityDebates());
+    const result = await userContext.runWithUser(authedCtx, () => community.listCommunityDebates('ai-policy'));
 
     expect((result[0] as { model?: string }).model).toBe('claude-sonnet-5');
     expect(mem.itemReads('debate-')).toBe(0); // served from valid versioned index
@@ -225,7 +225,7 @@ describe('community listing index (t/726)', () => {
     }));
 
     mem.resetReads();
-    const result = await userContext.runWithUser(authedCtx, () => community.listCommunityDebates()) as { id: string; camps?: string[] }[];
+    const result = await userContext.runWithUser(authedCtx, () => community.listCommunityDebates('ai-policy')) as { id: string; camps?: string[] }[];
 
     expect(mem.itemReads('debate-')).toBeGreaterThan(0); // v3 index was not served
     expect(result.find(e => e.id === 'c')!.camps).toEqual(['acc', 'skp']);
@@ -244,7 +244,7 @@ describe('community listing index (t/726)', () => {
     mem.put(path.join(chatsDir(), 'chat-x.json'), chatFileWithPover('x', '<script>'));
     mem.put(path.join(chatsDir(), 'chat-n.json'), chatFileWithPover('n', 42));
 
-    const result = await userContext.runWithUser(authedCtx, () => community.listCommunityChats());
+    const result = await userContext.runWithUser(authedCtx, () => community.listCommunityChats('ai-policy'));
     const byId = new Map(result.map(c => [(c as { id: string }).id, c as { pover?: string }]));
 
     expect(byId.get('s')?.pover).toBe('skeptic');
@@ -259,7 +259,7 @@ describe('community listing index (t/726)', () => {
     }));
 
     mem.resetReads();
-    const result = await userContext.runWithUser(authedCtx, () => community.listCommunityChats());
+    const result = await userContext.runWithUser(authedCtx, () => community.listCommunityChats('ai-policy'));
 
     expect((result[0] as { pover?: string }).pover).toBe('safetyist');
     expect(mem.itemReads('chat-')).toBeGreaterThan(0); // stale version skipped
@@ -273,7 +273,7 @@ describe('community listing index (t/726)', () => {
     });
     const display = (items: unknown[]) => (items[0] as { community_metadata: { submitted_by_display: string } }).community_metadata.submitted_by_display;
     const notPersistedWarns = () => vi.mocked(log.server.warn).mock.calls.filter(c => String(c[0]).includes('not persisted')).length;
-    const list = () => userContext.runWithUser(authedCtx, () => community.listCommunityChats());
+    const list = () => userContext.runWithUser(authedCtx, () => community.listCommunityChats('ai-policy'));
 
     beforeEach(() => { clearAnonSessionSecret(); vi.spyOn(log.server, 'warn').mockImplementation(() => undefined); });
     afterEach(() => { clearAnonSessionSecret(); vi.restoreAllMocks(); });

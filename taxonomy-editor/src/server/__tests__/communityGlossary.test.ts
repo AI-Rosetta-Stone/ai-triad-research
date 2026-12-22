@@ -154,7 +154,7 @@ describe('glossary projection (t/1534)', () => {
     const { communityId } = await approveSubmission('deb-gl', undefined, aiTopic);
     const key = publishedKey(communityId);
     files.set(`${key.slice(0, key.lastIndexOf('/'))}/debate-${communityId}-glossary.json`, JSON.stringify({ schema_version: 1, debate_id: communityId, entries: [] }));
-    const rows = await listCommunityDebates() as { id?: string }[];
+    const rows = await listCommunityDebates('ai-policy') as { id?: string }[];
     expect(rows).toHaveLength(1);
     expect(rows[0].id).toBe(communityId);
   });

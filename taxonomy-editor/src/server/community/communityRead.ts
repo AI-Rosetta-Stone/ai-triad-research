@@ -4,6 +4,7 @@
 // t/2446: moved verbatim from community.ts (split by concern; community.ts re-exports the public names).
 
 import { getUserContentBackend, assertSafeId } from '../storage/fileIO.js';
+import { communityStoreScope, defaultCommunityTopicId } from './communityTopicStore.js';
 import type { StorageBackend } from '../storage/storageBackend.js';
 import { log } from '../logger.js';
 import path from 'path';
@@ -88,9 +89,9 @@ interface CommunityInquiryEntry {
   verdict_count: number;
 }
 
-export async function listCommunityChats(): Promise<unknown[]> {
+export async function listCommunityChats(topicId: string): Promise<unknown[]> {
   const items = await listViaIndex<CommunityChatEntry>({
-    dir: communityChatsDir(),
+    scope: communityStoreScope(topicId, 'chats'),
     prefix: 'chat-',
     version: CHAT_INDEX_VERSION,
     malformedMessage: 'Skipping malformed community chat file',
@@ -109,9 +110,9 @@ export async function listCommunityChats(): Promise<unknown[]> {
   return [...items].sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''));
 }
 
-export async function listCommunityDebates(): Promise<unknown[]> {
+export async function listCommunityDebates(topicId: string): Promise<unknown[]> {
   const items = await listViaIndex<CommunityDebateEntry>({
-    dir: communityDebatesDir(),
+    scope: communityStoreScope(topicId, 'debates'),
     prefix: 'debate-',
     version: DEBATE_INDEX_VERSION,
     malformedMessage: 'Skipping malformed community debate file',
@@ -132,9 +133,9 @@ export async function listCommunityDebates(): Promise<unknown[]> {
   return [...items].sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''));
 }
 
-export async function listCommunityOpEds(): Promise<unknown[]> {
+export async function listCommunityOpEds(topicId: string): Promise<unknown[]> {
   const items = await listViaIndex<CommunityOpEdEntry>({
-    dir: communityOpedsDir(),
+    scope: communityStoreScope(topicId, 'opeds'),
     prefix: 'oped-',
     version: OPED_INDEX_VERSION,
     malformedMessage: 'Skipping malformed community op-ed file',
@@ -158,9 +159,9 @@ export async function listCommunityOpEds(): Promise<unknown[]> {
   return [...items].sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''));
 }
 
-export async function listCommunityInquiries(): Promise<unknown[]> {
+export async function listCommunityInquiries(topicId: string): Promise<unknown[]> {
   const items = await listViaIndex<CommunityInquiryEntry>({
-    dir: communityInquiriesDir(),
+    scope: communityStoreScope(topicId, 'inquiries'),
     prefix: 'inquiry-',
     version: INQUIRY_INDEX_VERSION,
     malformedMessage: 'Skipping malformed community inquiry file',
@@ -226,9 +227,9 @@ export async function readCommunityFileWithVersion(
 
 export async function loadCommunityItem(type: CommunityType, id: string, topic: TopicContext): Promise<unknown | null> {
   assertSafeId(id, 'community id'); // block path traversal (M2)
-  const backend = getUserContentBackend();
-  const { dir, prefix } = communityDirAndPrefix(type);
-  const raw = await backend.readFile(path.join(dir, `${prefix}${id}.json`));
+  const { prefix } = communityDirAndPrefix(type);
+  const scope = communityStoreScope(topic.id, type); // t/2176: the topic's own backend and names; the default topic is today's
+  const raw = await scope.backend.readFile(scope.file(`${prefix}${id}.json`));
   if (!raw) return null;
   const published = type === 'debates' ? await loadPublishedTaxonomyIds(topic) : undefined; // t/1832: only a debate carries taxonomy references
   const parsed = projectStoredForRead(type, JSON.parse(raw) as Record<string, unknown>, published);
@@ -304,7 +305,7 @@ export async function mintAndProjectCommunityOpEd(id: string, submittedBy: strin
 export async function backfillCommunityOpedShares(): Promise<{
   minted: number; alreadyShared: number; skipped: number; skippedIds: string[];
 }> {
-  const items = await listCommunityOpEds() as { id: string }[];
+  const items = await listCommunityOpEds(defaultCommunityTopicId()) as { id: string }[]; // t/2176 PR 3 moves op-ed shares to the topic
   let minted = 0;
   let alreadyShared = 0;
   const skippedIds: string[] = [];

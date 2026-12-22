@@ -3,10 +3,9 @@
 
 // t/2446: moved verbatim from community.ts (split by concern; community.ts re-exports the public names).
 
-import { getUserContentBackend } from '../storage/fileIO.js';
+import type { CommunityStoreScope } from './communityTopicStore.js';
 import { log } from '../logger.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
-import path from 'path';
 import { keylessFallbackCount, warnIndexNotPersisted } from './submitterPseudonym.js';
 
 
@@ -36,7 +35,8 @@ export const OPED_INDEX_VERSION = 'oped-v5'; // v5: short_title, title_provenanc
 export const INQUIRY_INDEX_VERSION = 'inquiry-v2'; // t/3621; v2: pseudonym display (t/693)
 
 interface ListingIndexSpec<T> {
-  dir: string;
+  /** t/2176: the topic's collection (backend, directory and file names); the default topic is today's. */
+  scope: CommunityStoreScope;
   prefix: string;
   toEntry: (parsed: any) => T;
   malformedMessage: string;
@@ -49,21 +49,20 @@ interface ListingIndex<T> {
 }
 
 /** Direct-child item files in `dir` matching `prefix` (excludes `_index.json`). */
-async function listIndexedFiles(dir: string, prefix: string): Promise<string[]> {
-  const backend = getUserContentBackend();
-  return (await backend.listDirectory(dir))
+async function listIndexedFiles(scope: CommunityStoreScope, prefix: string): Promise<string[]> {
+  return (await scope.backend.listDirectory(scope.dir))
     .filter(f => f.startsWith(prefix) && f.endsWith('.json') && !f.endsWith('-glossary.json')); // t/1534: the admin glossary file sits beside the item files and is not an item; a bulk copy, export or mirror of this folder must skip it too (Security t/2161#26, debateItemFile.ts)
 }
 
 /** Full scan: read every item file, build the lean index, persist it (best-effort). */
 async function rebuildListingIndex<T>(spec: ListingIndexSpec<T>): Promise<T[]> {
-  const backend = getUserContentBackend();
-  const files = await listIndexedFiles(spec.dir, spec.prefix);
+  const backend = spec.scope.backend;
+  const files = await listIndexedFiles(spec.scope, spec.prefix);
   const entries: T[] = [];
   const fallbacksBefore = keylessFallbackCount();
   for (const f of files) {
     try {
-      const raw = await backend.readFile(path.join(spec.dir, f));
+      const raw = await backend.readFile(spec.scope.file(f));
       if (raw === null) continue;
       entries.push(spec.toEntry(JSON.parse(raw)));
     } catch (err) {
@@ -79,11 +78,11 @@ async function rebuildListingIndex<T>(spec: ListingIndexSpec<T>): Promise<T[]> {
   }
   // A build that had to show the fixed word because no pseudonym key was loaded must not be cached: the cached
   // copy would keep the fixed word after the key loads. Not persisting means the next read rebuilds (t/693#29).
-  if (keylessFallbackCount() !== fallbacksBefore) { warnIndexNotPersisted(spec.dir); return entries; }
+  if (keylessFallbackCount() !== fallbacksBefore) { warnIndexNotPersisted(spec.scope.dir); return entries; }
   // Best-effort: a read-only context (or exhausted API) just keeps full-scanning.
   const index: ListingIndex<T> = { version: spec.version, entries };
   await backend.writeFile(
-    path.join(spec.dir, COMMUNITY_INDEX_FILE),
+    spec.scope.file(COMMUNITY_INDEX_FILE),
     JSON.stringify(index, null, 2),
   ).catch((err) => { log.server.warn({ err }, 'Community listing index write failed (best-effort)'); });
   return entries;
@@ -98,10 +97,10 @@ async function rebuildListingIndex<T>(spec: ListingIndexSpec<T>): Promise<T[]> {
  * Returns entries unsorted — callers apply their own sort.
  */
 export async function listViaIndex<T>(spec: ListingIndexSpec<T>): Promise<T[]> {
-  const backend = getUserContentBackend();
+  const backend = spec.scope.backend;
   let cached: T[] | null = null;
   try {
-    const raw = await backend.readFile(path.join(spec.dir, COMMUNITY_INDEX_FILE));
+    const raw = await backend.readFile(spec.scope.file(COMMUNITY_INDEX_FILE));
     if (raw !== null) {
       const parsed = JSON.parse(raw);
       // Old format was a bare array; new format is { version, entries }.
@@ -114,7 +113,7 @@ export async function listViaIndex<T>(spec: ListingIndexSpec<T>): Promise<T[]> {
 
   if (cached !== null) {
     try {
-      const files = await listIndexedFiles(spec.dir, spec.prefix);
+      const files = await listIndexedFiles(spec.scope, spec.prefix);
       if (files.length === cached.length) return cached;
       // Count drift — refresh in the background, serve the cached copy now for speed.
       void rebuildListingIndex(spec).catch((err) => { log.server.warn({ err }, 'Background community index rebuild failed'); });
