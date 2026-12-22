@@ -12,8 +12,8 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import type { DebateConfig, DebateProgress } from './debateEngine.js';
 import { runHeadlessDebate } from './headlessRunner.js';
 import { createCLIAdapter } from './aiAdapter.js';
-import { loadTaxonomyIn, resolveRepoRoot, resolveDataRoot, type TopicTaxonomy } from './taxonomyLoader.js';
-import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2764: the AI topic's taxonomy in the topic shape (no legacy converter)
+import { resolveRepoRoot, resolveDataRoot, type TopicTaxonomy } from './taxonomyLoader.js';
+import { selectTopic, resolveSeats, loadSelectedTaxonomy, type SelectedTopic } from './topicSelect.js';
 import { resolvePoverInfo } from './soulDocLoader.js';
 import type { DebateSession } from './types.js';
 import { DebateSessionSchema } from './schemas.js';
@@ -28,12 +28,17 @@ const debatesDir = path.join(dataRoot, 'debates');
 
 // ── Lazy taxonomy loading ───────────────────────────────
 
-let _taxonomy: TopicTaxonomy | null = null;
+// One taxonomy per selected topic, keyed by its pack root (never one process-wide slot shared across topics, t/2813).
+const _taxonomies = new Map<string, TopicTaxonomy>();
 
-function getTaxonomy(): TopicTaxonomy {
-  if (!_taxonomy) _taxonomy = loadTaxonomyIn(BUILTIN_AI_CONTEXT, repoRoot);
-  return _taxonomy;
+function getTaxonomy(topic: SelectedTopic): TopicTaxonomy {
+  const key = topic.ctx.packRoot;
+  let t = _taxonomies.get(key);
+  if (!t) { t = loadSelectedTaxonomy(topic, repoRoot); _taxonomies.set(key, t); }
+  return t;
 }
+
+const TOPIC_PACK_DESCRIPTION = 'Directory of a topic pack (holds topic.json). Omit for the built-in AI topic; a missing or invalid pack is refused, never swapped for it.';
 
 // ── Active debate state (native mode) ───────────────────
 
@@ -121,20 +126,22 @@ server.tool(
     topic: z.string().describe('Debate topic or question'),
     model: z.string().optional().describe('AI model to use (default: gemini-3.5-flash-lite)'),
     rounds: z.number().optional().describe('Number of rounds (default: 3)'),
-    activePovers: z.array(z.string()).optional().describe('Active perspectives (default: all three)'),
+    activePovers: z.array(z.string()).optional().describe('Active perspectives (default: every camp of the topic, in declared order)'),
     audience: z.string().optional().describe('Target audience'),
     moderatorMode: z.enum(['standard', 'talmudic', 'socratic']).optional().describe('Moderator strategy (default: standard; talmudic enables source-card dialectics; socratic enables elenchus inquiry)'),
     responseLength: z.enum(['brief', 'medium', 'detailed']).optional().describe('Response length preset'),
     pacing: z.string().optional().describe('Pacing preset'),
+    topicPack: z.string().optional().describe(TOPIC_PACK_DESCRIPTION),
   },
   async (params) => {
     const configObj: Record<string, unknown> = {
       topic: params.topic,
       model: params.model ?? 'gemini-3.5-flash-lite',
       rounds: params.rounds ?? 3,
-      activePovers: params.activePovers ?? ['accelerationist', 'safetyist', 'skeptic'],
       responseLength: params.responseLength ?? 'medium',
     };
+    if (params.activePovers) configObj.activePovers = params.activePovers;
+    if (params.topicPack) configObj.topicPack = path.resolve(params.topicPack);
     if (params.audience) configObj.audience = params.audience;
     if (params.moderatorMode) configObj.moderatorMode = params.moderatorMode;
     if (params.pacing) configObj.pacing = params.pacing;
@@ -196,15 +203,26 @@ server.tool(
     topic: z.string().describe('Debate topic or question'),
     model: z.string().optional().describe('AI model to use (default: gemini-3.5-flash-lite)'),
     rounds: z.number().optional().describe('Number of rounds (default: 3)'),
-    activePovers: z.array(z.string()).optional().describe('Active perspectives (default: all three)'),
+    activePovers: z.array(z.string()).optional().describe('Active perspectives (default: every camp of the topic, in declared order)'),
     audience: z.string().optional().describe('Target audience'),
     responseLength: z.enum(['brief', 'medium', 'detailed']).optional().describe('Response length preset'),
     enableClarification: z.boolean().optional().describe('Enable clarification phase'),
     useAdaptiveStaging: z.boolean().optional().describe('Enable adaptive phase transitions'),
     maxTotalRounds: z.number().optional().describe('Override max total rounds'),
     pacing: z.string().optional().describe('Pacing preset'),
+    topicPack: z.string().optional().describe(TOPIC_PACK_DESCRIPTION),
   },
   async (params) => {
+    let topicSel: SelectedTopic;
+    let seats: string[];
+    try {
+      topicSel = await selectTopic(params.topicPack, process.cwd(), (level, message) => {
+        getGlobalRecorder()?.record({ type: 'system.error', component: 'mcp-server', level, message });   // the server's own logger, not console
+      });
+      seats = resolveSeats(params.activePovers, topicSel);
+    } catch (err) {
+      return { content: [{ type: 'text' as const, text: `Debate not started: ${err instanceof Error ? err.message : String(err)}` }], isError: true };
+    }
     const debateId = randomUUID().slice(0, 8);
     const controller = new AbortController();
 
@@ -218,7 +236,8 @@ server.tool(
     const config: DebateConfig = {
       topic: params.topic,
       sourceType: 'topic',
-      activePovers: (params.activePovers ?? ['accelerationist', 'safetyist', 'skeptic']) as DebateConfig['activePovers'],
+      activePovers: seats as DebateConfig['activePovers'],
+      ...(topicSel.domainPhrase !== undefined ? { domainPhrase: topicSel.domainPhrase } : {}),
       model: params.model ?? 'gemini-3.5-flash-lite',
       rounds: params.rounds ?? 3,
       responseLength: params.responseLength ?? 'medium',
@@ -232,9 +251,9 @@ server.tool(
     };
 
     const adapter = createCLIAdapter(repoRoot);
-    const taxonomy = getTaxonomy();
+    const taxonomy = getTaxonomy(topicSel);
 
-    runHeadlessDebate(config, adapter, taxonomy, BUILTIN_AI_CONTEXT, (p: DebateProgress) => {
+    runHeadlessDebate(config, adapter, taxonomy, topicSel.ctx, (p: DebateProgress) => {
       state.progress = p;
     }).then(({ session }) => {
       state.result = session;

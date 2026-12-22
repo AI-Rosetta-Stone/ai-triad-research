@@ -24,6 +24,6 @@ Reference inventory of the analysis/dashboard components in this scope
 | `AttributeInfoPanel.tsx` | Attribute metadata display |
 | `CalibrationReviewViewer.tsx` | Calibration domain viewer for the unified admin-review panel |
 | `SystemOverviewRow.tsx` | Cross-domain summary strip on the analytics dashboard |
-| `DebateHealthCard.tsx` / `AICostCard.tsx` / `DebateFunnelChart.tsx` | Analytics cards: debate health, AI spend, debate funnel |
+| `DebateHealthCard.tsx` / `AICostCard.tsx` / `AIModelShareCard.tsx` / `DebateFunnelChart.tsx` | Analytics cards: debate health, AI spend, top models by cost share (t/2874), debate funnel |
 | `chartTooltip.tsx` | Shared hover-tooltip helper for the hand-coded SVG charts |
 | `index.ts` | Barrel re-exports |

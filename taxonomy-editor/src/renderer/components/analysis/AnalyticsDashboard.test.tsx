@@ -33,15 +33,19 @@ const { bridgeGetMock } = vi.hoisted(() => ({ bridgeGetMock: vi.fn() }));
 // `usersOverride` lets individual tests populate the Active Users table without
 // disturbing the period-comparison fixtures above.
 const { usersOverrideRef } = vi.hoisted(() => ({ usersOverrideRef: { current: [] as unknown[] } }));
+// t/2874: per-test AI-cost fixture (Top Models card) and raw-events fixture
+// (Session Explorer model filter) — both default to the pre-t/2874 shape.
+const { aiCostRef } = vi.hoisted(() => ({ aiCostRef: { current: undefined as unknown } }));
+const { eventsOverrideRef } = vi.hoisted(() => ({ eventsOverrideRef: { current: [] as unknown[] } }));
 vi.mock('../../bridge/web-bridge', () => {
   const today = new Date().toISOString().slice(0, 10);
   const CURRENT = { activeUsers: 110, sessions: 42, totalEvents: 1000, avgSessionDurationMs: 60000 };
   const PREVIOUS = { activeUsers: 100, sessions: 50, totalEvents: 0, avgSessionDurationMs: 60000 };
   bridgeGetMock.mockImplementation(async (url: string) => {
-    if (url.includes('&user=')) return { events: [] };
+    if (url.includes('&user=')) return { events: eventsOverrideRef.current };
     const params = new URLSearchParams(url.split('?')[1] ?? '');
     const summary = params.get('to') === today ? CURRENT : PREVIOUS;
-    return { summary, daily: [], featureUsage: {}, users: usersOverrideRef.current };
+    return { summary, daily: [], featureUsage: {}, users: usersOverrideRef.current, aiCost: aiCostRef.current };
   });
   return { bridgeGet: bridgeGetMock };
 });
@@ -172,6 +176,79 @@ describe('AnalyticsDashboard chip buttons share one style (t/4964)', () => {
     expect(compare).toHaveAttribute('aria-pressed', 'false');
     fireEvent.click(compare);
     expect(compare).toHaveAttribute('aria-pressed', 'true');
+  });
+});
+
+describe('AnalyticsDashboard Top Models card + Session Explorer model filter (t/2874)', () => {
+  const AI_USER = { user: 'alice', lastActive: new Date(Date.now() - 5 * 60 * 1000).toISOString(), sessions: 1, events: 3, topCategory: 'ai' };
+  // Clean shares of the $0.10 total: 50 / 30 / 20.
+  const AI_COST = {
+    calls: 3, tokensIn: 600, tokensOut: 300, costUsd: 0.1,
+    byModel: {
+      gemini: { calls: 1, tokensIn: 300, tokensOut: 150, costUsd: 0.05 },
+      claude: { calls: 1, tokensIn: 200, tokensOut: 100, costUsd: 0.03 },
+      'gpt-4': { calls: 1, tokensIn: 100, tokensOut: 50, costUsd: 0.02 },
+    },
+  };
+  const aiEvent = (model: string) => ({
+    user: 'alice', session_id: 's1', timestamp: new Date(Date.now() - 60000).toISOString(),
+    event_type: 'ai.call', category: 'ai', detail: { model, tokens_in: 100 },
+  });
+  const nodeListEvent = () => ({
+    user: 'alice', session_id: 's1', timestamp: new Date(Date.now() - 30000).toISOString(),
+    event_type: 'node.click', category: 'taxonomy', detail: { node_id: 'acc-1-001' },
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    recordMock.mockClear();
+    bridgeGetMock.mockClear();
+    usersOverrideRef.current = [];
+    aiCostRef.current = undefined;
+    eventsOverrideRef.current = [];
+  });
+
+  it('renders the Top Models card from the response; rows toggle the Session Explorer model filter', async () => {
+    aiCostRef.current = AI_COST;
+    usersOverrideRef.current = [AI_USER];
+    eventsOverrideRef.current = [aiEvent('gemini'), aiEvent('claude'), nodeListEvent()];
+    const { container } = render(<AnalyticsDashboard />);
+    await waitFor(() => expect(screen.getByText('110')).toBeInTheDocument());
+
+    // The card lists every model with its share of the $0.10 total.
+    expect(screen.getByText('Top Models')).toBeInTheDocument();
+    expect(screen.getByText('gemini')).toBeInTheDocument();
+    expect(container.textContent).toContain('50.0%');
+
+    // Clicking a model row arms the filter — the Session Explorer head shows the chip.
+    fireEvent.click(screen.getByText('gemini'));
+    expect(screen.getByText('model: gemini')).toBeInTheDocument();
+
+    // Loading a user's events now applies the filter: only that model's ai.call survives.
+    fireEvent.click(screen.getByText('alice'));
+    await waitFor(() => expect(container.querySelector('.adash-session-list')).toBeInTheDocument());
+    const list = container.querySelector('.adash-session-list') as HTMLElement;
+    expect(list.textContent).toContain('gemini');
+    expect(list.textContent).not.toContain('claude');
+    expect(list.textContent).not.toContain('node.click');
+
+    // Clicking the active model row again clears the filter — every event returns.
+    fireEvent.click(screen.getByText('gemini'));
+    expect(screen.queryByText('model: gemini')).not.toBeInTheDocument();
+    await waitFor(() => expect(list.textContent).toContain('claude'));
+    expect(list.textContent).toContain('node.click');
+  });
+
+  it('switching the period preset clears the model filter', async () => {
+    aiCostRef.current = AI_COST;
+    render(<AnalyticsDashboard />);
+    await waitFor(() => expect(screen.getByText('110')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByText('gemini'));
+    expect(screen.getByText('model: gemini')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('30 days'));
+    expect(screen.queryByText('model: gemini')).not.toBeInTheDocument();
   });
 });
 

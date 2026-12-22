@@ -8,6 +8,7 @@
 
 import { orderSynthesisLists } from './synthesisOrder.js';
 import { stripRestorePoint } from './restorePoint.js';
+import { assertExportTopic } from './sessionTopic.js';
 import { debateRoleLabel } from './debateRoleLabel.js';
 import { cleanLegacySynthesis } from './synthesisReaderText.js';
 import { synthesisBrief, hasStructuredSynthesis } from './synthesisBrief.js';
@@ -39,6 +40,8 @@ export interface ExportableDebateSession {
   title: string;
   created_at: string;
   updated_at: string;
+  /** t/2855: the topic the debate was run under; absent in older debates. */
+  topic_id?: string;
   phase: string;
   topic: { original: string; refined?: string | null; final?: string };
   active_povers: string[];
@@ -236,8 +239,14 @@ export function debateToText(input: ExportableDebateSession, options?: DebateExp
 // Markdown
 // ═══════════════════════════════════════════════════════════════════════════════
 
+/** The topic the exporter holds: the camps' topic id when the caller passed its topic's camps (t/2855). */
+function readerTopicOf(options?: DebateExportOptions): string | undefined {
+  return options?.camps?.id;
+}
+
 export function debateToMarkdown(input: ExportableDebateSession, options?: DebateExportOptions): string {
   const session = stripRestorePoint(input);
+  assertExportTopic(session, readerTopicOf(options), 'debateToMarkdown');
   const opts = resolveOptions(options);
   const lines: string[] = [];
 

@@ -1030,6 +1030,7 @@ export class DebateEngine {
       argument_network: { nodes: [], edges: [] },
       commitments: {},
       ...(this.config.seat_tags ? { seat_tags: this.config.seat_tags } : {}),
+      topic_id: this.topic.id,   // t/2855
       ...(Object.keys(this._soulProvenance).length > 0 ? { soul_provenance: { ...this._soulProvenance } } : {}),
     };
 

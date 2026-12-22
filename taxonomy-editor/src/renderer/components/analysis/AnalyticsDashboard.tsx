@@ -13,6 +13,7 @@ import { SystemOverviewRow } from './SystemOverviewRow';
 import { useChartTooltip, ChartTooltipLayer } from './chartTooltip';
 import { DebateHealthCard } from './DebateHealthCard';
 import { AICostCard } from './AICostCard';
+import { AIModelShareCard } from './AIModelShareCard';
 import { DebateFunnelChart } from './DebateFunnelChart';
 import { UsageHierarchy } from './UsageHierarchy';
 import './AnalyticsDashboard.css';
@@ -331,8 +332,10 @@ function ActiveUsers({ users, sortCol, sortDir, onSort, onSelectUser }: {
   );
 }
 
-function SessionExplorer({ from, to, selectedUser, categoryFilter }: {
+function SessionExplorer({ from, to, selectedUser, categoryFilter, modelFilter }: {
   from: string; to: string; selectedUser: string | null; categoryFilter: string | null;
+  /** t/2874: ai.call events carry detail.model; filter loaded events to one model. */
+  modelFilter: string | null;
 }) {
   const [events, setEvents] = useState<RawEvent[]>([]);
   const [sessions, setSessions] = useState<string[]>([]);
@@ -367,8 +370,9 @@ function SessionExplorer({ from, to, selectedUser, categoryFilter }: {
     let evts = events;
     if (selectedSession) evts = evts.filter(e => e.session_id === selectedSession);
     if (categoryFilter) evts = evts.filter(e => e.category === categoryFilter);
+    if (modelFilter) evts = evts.filter(e => e.detail?.model === modelFilter);
     return evts.slice(0, 500);
-  }, [events, selectedSession, categoryFilter]);
+  }, [events, selectedSession, categoryFilter, modelFilter]);
 
   return (
     <div className="adash-session-panel">
@@ -395,6 +399,11 @@ function SessionExplorer({ from, to, selectedUser, categoryFilter }: {
             style={{ background: `${CATEGORY_COLORS[categoryFilter] || '#6b7280'}22`, color: CATEGORY_COLORS[categoryFilter] || '#6b7280' }}
           >
             {categoryFilter}
+          </span>
+        )}
+        {modelFilter && (
+          <span className="adash-session-user-pill" title={`AI events for model: ${modelFilter}`}>
+            model: {modelFilter}
           </span>
         )}
       </div>
@@ -506,11 +515,13 @@ function ExclusionToggles({ includeInternal, setIncludeInternal, includeSystem, 
 
 type AnalyticsTab = 'overview' | 'hierarchy';
 
-function OverviewBody({ data, prevData, compare, from, to, selectedUser, categoryFilter, sortCol, sortDir, onSort, onSelectUser, onFilter }: {
+function OverviewBody({ data, prevData, compare, from, to, selectedUser, categoryFilter, modelFilter, sortCol, sortDir, onSort, onSelectUser, onFilter, onSelectModel }: {
   data: QueryResult; prevData: QueryResult['summary'] | null; compare: boolean;
   from: string; to: string; selectedUser: string | null; categoryFilter: string | null;
+  modelFilter: string | null;
   sortCol: SortCol; sortDir: 'asc' | 'desc';
   onSort: (col: SortCol) => void; onSelectUser: (u: string) => void; onFilter: (cat: string) => void;
+  onSelectModel: (model: string) => void;
 }) {
   if (data.summary.totalEvents === 0) {
     return (
@@ -530,6 +541,7 @@ function OverviewBody({ data, prevData, compare, from, to, selectedUser, categor
       <div className="adash-cards-row">
         <DebateHealthCard eventTypes={data.eventTypes} />
         <AICostCard aiCost={data.aiCost} debateCount={data.eventTypes?.['debate.complete']} />
+        <AIModelShareCard aiCost={data.aiCost} modelFilter={modelFilter} onSelectModel={onSelectModel} />
       </div>
       <ActivityChart daily={data.daily} />
       <DebateFunnelChart eventTypes={data.eventTypes} />
@@ -537,7 +549,7 @@ function OverviewBody({ data, prevData, compare, from, to, selectedUser, categor
         <FeatureUsage usage={data.featureUsage} onFilter={onFilter} />
         <ActiveUsers users={data.users} sortCol={sortCol} sortDir={sortDir} onSort={onSort} onSelectUser={onSelectUser} />
       </div>
-      <SessionExplorer from={from} to={to} selectedUser={selectedUser} categoryFilter={categoryFilter} />
+      <SessionExplorer from={from} to={to} selectedUser={selectedUser} categoryFilter={categoryFilter} modelFilter={modelFilter} />
     </>
   );
 }
@@ -550,6 +562,8 @@ export function AnalyticsDashboard() {
   const [error, setError] = useState<string | null>(null);
   const [selectedUser, setSelectedUser] = useState<string | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
+  // t/2874: set by the Top Models card's rows; narrows the Session Explorer's loaded events.
+  const [modelFilter, setModelFilter] = useState<string | null>(null);
   const [sortCol, setSortCol] = useState<SortCol>('lastActive');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [compare, setCompare] = useState(false);
@@ -568,6 +582,7 @@ export function AnalyticsDashboard() {
 
   const handleSelectUser = useCallback((u: string) => setSelectedUser(prev => prev === u ? null : u), []);
   const handleFilter = useCallback((cat: string) => setCategoryFilter(prev => prev === cat ? null : cat), []);
+  const handleSelectModel = useCallback((m: string) => setModelFilter(prev => prev === m ? null : m), []);
 
   useEffect(() => {
     setLoading(true);
@@ -629,7 +644,7 @@ export function AnalyticsDashboard() {
         </div>
         <div className="adash-preset-group">
           {(['1d', '7d', '30d', '90d'] as DatePreset[]).map(p => (
-            <button key={p} onClick={() => { setPreset(p); setSelectedUser(null); setCategoryFilter(null); }}
+            <button key={p} onClick={() => { setPreset(p); setSelectedUser(null); setCategoryFilter(null); setModelFilter(null); }}
               aria-pressed={preset === p}
               className="adash-chip adash-preset-btn">
               {p === '1d' ? 'Today' : `${p.replace('d', '')} days`}
@@ -668,9 +683,9 @@ export function AnalyticsDashboard() {
         <OverviewBody
           data={data} prevData={prevData} compare={compare}
           from={from} to={to}
-          selectedUser={selectedUser} categoryFilter={categoryFilter}
+          selectedUser={selectedUser} categoryFilter={categoryFilter} modelFilter={modelFilter}
           sortCol={sortCol} sortDir={sortDir}
-          onSort={handleSort} onSelectUser={handleSelectUser} onFilter={handleFilter}
+          onSort={handleSort} onSelectUser={handleSelectUser} onFilter={handleFilter} onSelectModel={handleSelectModel}
         />
       )}
     </div>
