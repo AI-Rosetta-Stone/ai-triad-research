@@ -7,6 +7,7 @@ import type { Root, Text, Parent } from 'mdast';
 import { useMemo } from 'react';
 import type { Plugin, Pluggable } from 'unified';
 import { useTopic } from '../topic/TopicProvider';
+import { campColorRef } from '../topic/campColors';
 
 const POV_CLASSES: Record<string, string> = {
   accelerationist: 'pov-acc',
@@ -66,10 +67,13 @@ export const remarkColorizePov: Plugin<[], Root> = () => (tree) => {
 export interface PovCamp { label: string; prefix: string }
 export interface ColorizePovCampsOptions { camps: readonly PovCamp[] }
 
+/** The inline style of a camp-name span: one custom property (colorizePov.css reads it), as the CSS text hast wants. */
+const campNameStyle = (prefix: string): string => Object.entries({ '--camp-name': campColorRef(prefix) }).map(([k, v]) => `${k}: ${v}`).join('; ');
+
 const escapeRe = (v: string): string => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
- * Remark plugin (t/2757 S2): wraps each camp name of the REQUIRED `camps` option in <span class="pov-name" style="--camp-name: var(--color-<prefix>)">.
+ * Remark plugin (t/2757 S2): wraps each camp name of the REQUIRED `camps` option in <span class="pov-name" carrying the camp's colour token in --camp-name>.
  * One CSS rule (colorizePov.css) reads --camp-name. Holds no camp of its own: a site that forgets `camps` fails tsc. Skips code and inline code.
  */
 export const remarkColorizePovCamps: Plugin<[ColorizePovCampsOptions], Root> = (options) => {
@@ -92,7 +96,7 @@ export const remarkColorizePovCamps: Plugin<[ColorizePovCampsOptions], Root> = (
         const prefix = byLabel.get(m[0].toLowerCase()) as string;
         parts.push({
           type: 'povName',
-          data: { hName: 'span', hProperties: { className: 'pov-name', style: `--camp-name: var(--color-${prefix})` } },
+          data: { hName: 'span', hProperties: { className: 'pov-name', style: campNameStyle(prefix) } },
           children: [{ type: 'text', value: m[0] }],
         });
         last = m.index + m[0].length;
