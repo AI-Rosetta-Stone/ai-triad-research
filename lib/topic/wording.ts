@@ -54,6 +54,7 @@ export const WORDING_LIMITS = {
   explainerExamples: { entries: 200, text: 600 },
   campBlock: { text: 6000 },
   steelmanVocabulary: { entries: 40, text: 40 },
+  perspectiveProfiles: { text: 600, summaryWords: 40, argueLineWords: 30, sectionWords: 70, bodyWords: 420, notDo: 4, canShift: 3 },
 } as const;
 const L = WORDING_LIMITS;
 
@@ -62,6 +63,38 @@ const byKeys = <const K extends readonly string[]>(keys: K, value: z.ZodString, 
   const shape = Object.fromEntries(keys.map((k) => [k, partial ? value.optional() : value]));
   return z.strictObject(shape) as unknown as z.ZodType<Partial<Record<K[number], string>>>;
 };
+const VARIANT_ID_RE = /^[a-z][a-z0-9_-]{1,29}$/;
+const profileText = z.string().trim().min(1).max(L.perspectiveProfiles.text).regex(PLAIN_TEXT, 'plain text only');
+const words = (s: string): number => s.split(/\s+/).filter((w) => w !== '').length;
+const wordsOf = (a: readonly string[]): number => a.reduce((n, s) => n + words(s), 0);
+
+type ProfileFields = Record<'summary' | 'howTheyArgueLine' | 'whoTheyAre' | 'whatTheyCareAbout' | 'howTheyArgue' | 'howTheyMightPutIt' | 'popoverSummary' | 'honesty', string> & { whatTheyWillNotDo: string[]; whereTheyCanShift: string[] };
+
+/** The word caps of one profile (Design t/1384#1, CL t/1384#2): the same limits `profileProblems` in electron-shared/perspectiveProfiles applies. */
+function profileWordProblems(p: ProfileFields): string[] {
+  const c = L.perspectiveProfiles;
+  const sections: [string, number][] = [
+    ['whoTheyAre', words(p.whoTheyAre)], ['whatTheyCareAbout', words(p.whatTheyCareAbout)],
+    ['howTheyArgue and howTheyMightPutIt', words(p.howTheyArgue) + words(p.howTheyMightPutIt)],
+    ['whatTheyWillNotDo', wordsOf(p.whatTheyWillNotDo)], ['whereTheyCanShift', wordsOf(p.whereTheyCanShift)],
+  ];
+  const out = sections.filter(([, n]) => n > c.sectionWords).map(([name, n]) => `${name} is over ${c.sectionWords} words (${n})`);
+  if (words(p.summary) > c.summaryWords) out.push(`summary is over ${c.summaryWords} words (${words(p.summary)})`);
+  if (words(p.howTheyArgueLine) > c.argueLineWords) out.push(`howTheyArgueLine is over ${c.argueLineWords} words (${words(p.howTheyArgueLine)})`);
+  const body = sections.reduce((n, [, k]) => n + k, 0) + words(p.honesty);
+  if (body > c.bodyWords) out.push(`the profile is over ${c.bodyWords} words (${body})`);
+  return out;
+}
+
+const profileShape = {
+  summary: profileText, howTheyArgueLine: profileText, whoTheyAre: profileText, whatTheyCareAbout: profileText, howTheyArgue: profileText,
+  howTheyMightPutIt: profileText, popoverSummary: profileText, honesty: profileText,
+  whatTheyWillNotDo: z.array(profileText).length(L.perspectiveProfiles.notDo), whereTheyCanShift: z.array(profileText).length(L.perspectiveProfiles.canShift),
+};
+const withWordCaps = <T extends z.ZodType<ProfileFields>>(schema: T) => schema.superRefine((p, ctx) => { for (const message of profileWordProblems(p)) ctx.addIssue({ code: 'custom', message }); });
+const variantProfile = withWordCaps(z.strictObject(profileShape));
+const campProfile = withWordCaps(z.strictObject({ ...profileShape, variants: z.record(z.string().regex(VARIANT_ID_RE), variantProfile).optional() }));
+
 const byCamp = (max: number) => z.record(z.string().regex(CAMP_KEY_RE), prompt(max));
 
 /** The slot schemas (STRICT: the check mode). The registry's value types are inferred from these. */
@@ -89,6 +122,8 @@ const SLOT_SCHEMAS = {
   steelmanVocabulary: z.record(z.string().regex(CAMP_KEY_RE), z.array(z.string().trim().min(1).max(L.steelmanVocabulary.text).regex(PLAIN_TEXT, 'plain text only')).min(1).max(L.steelmanVocabulary.entries)),
   /** One example sentence per explainer term id (fallacy, epistemic type, rhetorical strategy, emotional register). SHOWN ON SCREEN, so plain text. */
   explainerExamples: z.record(z.string().regex(TERM_ID_RE), z.string().trim().min(1).max(L.explainerExamples.text).regex(PLAIN_TEXT, 'plain text only')).refine((r) => Object.keys(r).length <= L.explainerExamples.entries, 'too many entries'),
+  /** The plain-language profile of each camp (t/2758 b, PA ruling t/2758#12): every camp or none. SHOWN ON SCREEN, so plain text. A camp may carry profiles for its declared variants. */
+  perspectiveProfiles: z.record(z.string().regex(CAMP_KEY_RE), campProfile),
 } as const;
 
 export type WordingSlotId = keyof typeof SLOT_SCHEMAS;
@@ -96,7 +131,7 @@ export type WordingSlots = { [K in WordingSlotId]: z.infer<(typeof SLOT_SCHEMAS)
 export const WORDING_SLOT_IDS = Object.keys(SLOT_SCHEMAS) as readonly WordingSlotId[];
 
 export type WordingKind = 'text' | 'records' | 'byKey';
-export type WordingValue = 'text' | 'list';
+export type WordingValue = 'text' | 'list' | 'profile';
 /** What a consumer does for a slot the pack lacks: render no block ('omit'), or derive a neutral value from the manifest ('derived'). */
 export type WordingIfAbsent = 'omit' | 'derived';
 export interface WordingSlotMeta {
@@ -113,6 +148,10 @@ export interface WordingSlotMeta {
   /** True when the slot's text goes into a model prompt, so an edit to it changes behaviour. The behaviour revision hashes only these (t/2742#4). */
   readonly promptInput: boolean;
   readonly ifAbsent: WordingIfAbsent;
+  /** True when a page shows the slot to a reader (t/2869): the page-copy route serves by this mark, not by `promptInput: false`, which also covers validation data (steelmanVocabulary). */
+  readonly pageCopy?: true;
+  /** True when New Topic and every authoring path never offer or write the slot (t/2869; PA condition of t/2787#11): `campBlock` is the AI pack's own wording only. */
+  readonly neverAuthored?: true;
   /** Documentation: which prompts read it (not emitted in wording.slots.json). */
   readonly usedBy: readonly string[];
 }
@@ -129,8 +168,9 @@ export const WORDING_SLOTS: readonly WordingSlotMeta[] = [
   { id: 'campVoice', kind: 'byKey', keys: 'camps', promptInput: true, ifAbsent: 'omit', usedBy: ['PowerShell pov-aphorism', 'PowerShell situation-candidates', 'PowerShell policy-actions'] },
   { id: 'campClassificationGuidance', kind: 'byKey', keys: 'camps', promptInput: true, ifAbsent: 'derived', usedBy: ['PowerShell metadata-extraction', 'PowerShell pov-summary-system', 'PowerShell pov-summary-chunk-system'] },
   { id: 'steelmanVocabulary', kind: 'byKey', keys: 'camps', partial: true, value: 'list', promptInput: false, ifAbsent: 'omit', usedBy: ['lib/debate harvest vocabulary warning'] },
-  { id: 'explainerExamples', kind: 'byKey', keys: 'open', partial: true, promptInput: false, ifAbsent: 'omit', usedBy: ['renderer fallacy, epistemic-type, rhetorical-strategy and emotional-register tooltips'] },
-  { id: 'campBlock', kind: 'byKey', keys: CAMP_BLOCK_PROMPT_IDS, partial: true, promptInput: true, ifAbsent: 'derived', usedBy: ['PowerShell ' + CAMP_BLOCK_PROMPT_IDS.join(', ')] },
+  { id: 'explainerExamples', kind: 'byKey', keys: 'open', partial: true, promptInput: false, pageCopy: true, ifAbsent: 'omit', usedBy: ['renderer fallacy, epistemic-type, rhetorical-strategy and emotional-register tooltips'] },
+  { id: 'perspectiveProfiles', kind: 'byKey', keys: 'camps', value: 'profile', promptInput: false, pageCopy: true, ifAbsent: 'omit', usedBy: ['renderer perspective profile dialog, Home strip and perspective card'] },
+  { id: 'campBlock', kind: 'byKey', keys: CAMP_BLOCK_PROMPT_IDS, partial: true, promptInput: true, neverAuthored: true, ifAbsent: 'derived', usedBy: ['PowerShell ' + CAMP_BLOCK_PROMPT_IDS.join(', ')] },
   { id: 'workedExamples', kind: 'byKey', keys: WORKED_EXAMPLE_PROMPT_IDS, partial: true, promptInput: true, ifAbsent: 'omit', usedBy: ['PowerShell ' + WORKED_EXAMPLE_PROMPT_IDS.join(', ')] },
 ];
 
@@ -150,7 +190,12 @@ export const WordingFileSchema = z.strictObject({ wordingFormat: z.literal(WORDI
 export type WordingFile = z.infer<typeof WordingFileSchema>;
 
 /** What the cross-checks need from the manifest. */
-export interface WordingManifestFacts { campKeys: readonly string[]; prefixes: readonly string[] }
+export interface WordingManifestFacts {
+  campKeys: readonly string[];
+  prefixes: readonly string[];
+  /** The variant ids each camp declares; when given, a profile's variants must be among them. */
+  variants?: Readonly<Record<string, readonly string[]>>;
+}
 
 const NODE_ID = /\b([a-z]{2,6})-(?:desires|beliefs|intentions)-[0-9]{3}\b/g;
 
@@ -183,10 +228,20 @@ function nodeIdProblems(value: unknown, facts: WordingManifestFacts): string[] {
   return bad.size ? [`it names node ids with prefixes the topic does not declare (${[...bad].join(', ')})`] : [];
 }
 
+function profileVariantProblems(id: WordingSlotId, value: unknown, facts: WordingManifestFacts): string[] {
+  if (id !== 'perspectiveProfiles' || !facts.variants || !value || typeof value !== 'object') return [];
+  const out: string[] = [];
+  for (const [camp, p] of Object.entries(value as Record<string, { variants?: object }>)) {
+    const declared = facts.variants[camp] ?? [];
+    for (const v of Object.keys(p.variants ?? {})) if (!declared.includes(v)) out.push(`camp "${camp}" has a profile for variant "${v}", which the manifest does not declare`);
+  }
+  return out;
+}
+
 /** The manifest cross-checks of ONE slot value: a problem string each, or an empty list. */
 export function wordingSlotProblems(id: WordingSlotId, value: unknown, facts: WordingManifestFacts): string[] {
   const meta = WORDING_SLOTS.find((m) => m.id === id);
-  return [...campKeyProblems(meta, value, facts), ...claimExampleProblems(id, value, facts), ...nodeIdProblems(value, facts)];
+  return [...campKeyProblems(meta, value, facts), ...claimExampleProblems(id, value, facts), ...profileVariantProblems(id, value, facts), ...nodeIdProblems(value, facts)];
 }
 
 export interface WordingRead {

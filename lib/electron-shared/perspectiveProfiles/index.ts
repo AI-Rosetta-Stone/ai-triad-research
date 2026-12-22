@@ -9,6 +9,7 @@
  * t/1385, the perspective card t/1386). Text is verbatim; nothing here edits it.
  */
 
+import { BUILTIN_AI_CONTEXT, type TopicContext } from '../../topic/browser.js';
 import data from './profiles.json' with { type: 'json' };
 
 /** The three perspectives, in the fixed order every surface shows them (no camp reads as the default). */
@@ -95,4 +96,25 @@ export function profileProblems(p: PerspectiveProfile, name: string): string[] {
   const body = sections.reduce((n, [, c]) => n + c, 0) + wordCount(p.honesty);
   need(body <= 420, `profile over 420 words (${body})`);
   return out;
+}
+
+/** What a surface shows for one topic: the profiles in the topic's camp order, and where they came from. */
+export interface TopicPerspectiveProfiles {
+  readonly source: 'pack' | 'builtin-ai-fallback';
+  readonly term: string;
+  readonly subtitle: string;
+  readonly list: readonly { camp: string; profile: PerspectiveProfile & { variants?: Readonly<Record<string, PerspectiveProfile>> } }[];
+}
+
+/**
+ * The perspective profiles of a topic (t/2758 b, PA ruling t/2758#12). The pack's `perspectiveProfiles` wording slot where it has one; the built-in AI topic,
+ * when its pack has none, gets today's `profiles.json` through a WARN `PACK_CONTENT_FALLBACK kind=profiles topic=<id>` (the caller passes `warn` once per
+ * process and topic). Another topic with no slot gets undefined: no profile surfaces, never the AI text. The envelope (term, subtitle) stays in code.
+ */
+export function resolvePerspectiveProfiles(ctx: TopicContext, warn?: (message: string) => void): TopicPerspectiveProfiles | undefined {
+  const slot = ctx.wording('perspectiveProfiles');
+  if (slot) return { source: 'pack', term: PERSPECTIVE_PROFILE_TERM, subtitle: PERSPECTIVE_PROFILE_SUBTITLE, list: ctx.campKeys.map((camp) => ({ camp, profile: slot[camp] })) };
+  if (ctx.id !== BUILTIN_AI_CONTEXT.id) return undefined;
+  warn?.(`PACK_CONTENT_FALLBACK kind=profiles topic=${ctx.id}: the pack has no perspectiveProfiles slot; using the built-in AI profiles`);
+  return { source: 'builtin-ai-fallback', term: PERSPECTIVE_PROFILE_TERM, subtitle: PERSPECTIVE_PROFILE_SUBTITLE, list: listPerspectiveProfiles() };
 }
