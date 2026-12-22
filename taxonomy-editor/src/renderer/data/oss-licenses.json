@@ -107,7 +107,7 @@
     },
     {
       "name": "@fontsource-variable/inter",
-      "version": "5.3.1",
+      "version": "5.3.2",
       "license": "Unknown"
     },
     {
@@ -392,7 +392,7 @@
     },
     {
       "name": "@types/estree",
-      "version": "1.0.10",
+      "version": "1.0.11",
       "license": "MIT"
     },
     {
@@ -437,7 +437,7 @@
     },
     {
       "name": "@types/react",
-      "version": "19.3.3",
+      "version": "19.3.4",
       "license": "MIT"
     },
     {
@@ -987,7 +987,7 @@
     },
     {
       "name": "lucide-react",
-      "version": "1.90.0",
+      "version": "1.94.0",
       "license": "ISC"
     },
     {
@@ -1667,7 +1667,7 @@
     },
     {
       "name": "ws",
-      "version": "8.23.2",
+      "version": "8.23.3",
       "license": "MIT"
     },
     {
@@ -1887,7 +1887,7 @@
       "packages": [
         {
           "name": "@fontsource-variable/inter",
-          "version": "5.3.1"
+          "version": "5.3.2"
         }
       ],
       "licenseType": "Unknown",
@@ -2171,7 +2171,7 @@
         },
         {
           "name": "@types/estree",
-          "version": "1.0.10"
+          "version": "1.0.11"
         },
         {
           "name": "@types/hast",
@@ -2203,7 +2203,7 @@
         },
         {
           "name": "@types/react",
-          "version": "19.3.3"
+          "version": "19.3.4"
         },
         {
           "name": "@types/unist",
@@ -3269,7 +3269,7 @@
       "packages": [
         {
           "name": "lucide-react",
-          "version": "1.90.0"
+          "version": "1.94.0"
         }
       ],
       "licenseType": "ISC",
@@ -3825,7 +3825,7 @@
       "packages": [
         {
           "name": "ws",
-          "version": "8.23.2"
+          "version": "8.23.3"
         }
       ],
       "licenseType": "MIT",
