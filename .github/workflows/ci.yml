@@ -1473,6 +1473,211 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # ── count-tests-no-data: B0 (t/2801) counting-mode job — advisory; NOT in ci-gate's needs ──
+  # Runs the Pester suite and the taxonomy-editor vitest with NO AI-data checkout (rule 3 of
+  # t/2800#1: the platform jobs' proof is absence), with the data root pointed at the fixture pack
+  # lib/topic/__fixtures__/two-pack/pack-b, and publishes every failure and every skip by file plus
+  # totals to the job summary. It is the baseline t/2805 (B3) sorts from; t/2811 (B6) promotes or
+  # folds this job in after phase 3 A. Skips on merge_group by design (t/2801#1). The test steps
+  # exit 0 on test failures BY DESIGN — this job measures, it does not gate.
+  count-tests-no-data:
+    needs: [changes]
+    if: >-
+      always() && !cancelled() && github.event_name != 'merge_group' &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || needs.changes.outputs.powershell == 'true' || needs.changes.outputs.electron == 'true')
+    timeout-minutes: 60
+    runs-on: ubuntu-latest
+    env:
+      # The data root is a fixture pack, never the real AI data: this job has no data checkout.
+      # Both runtimes resolve AI_TRIAD_DATA_ROOT first (t/2800#5), so tests that read data through
+      # a module function see the fixture pack; tests that ignore it find no ../ai-triad-data and
+      # fail or skip — either way the outcome is counted, not hidden.
+      AI_TRIAD_DATA_ROOT: ${{ github.workspace }}/lib/topic/__fixtures__/two-pack/pack-b
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
+        with:
+          version: '11.20.0'
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v6
+        with:
+          node-version: '26'
+          cache: 'pnpm'
+          cache-dependency-path: 'pnpm-lock.yaml'
+
+      - name: Install Node dependencies
+        # Same bounded 3-attempt retry as the gated jobs (t/2975 shape), so a transient network
+        # failure does not masquerade as a counting result.
+        timeout-minutes: 15
+        run: |
+          for i in 1 2 3; do
+            timeout 4m pnpm install --frozen-lockfile --filter taxonomy-editor && break
+            rc=$?
+            [ "$rc" -eq 124 ] && echo "::warning::pnpm install attempt $i hung and was killed after 4 minutes"
+            if [ "$i" -lt 3 ]; then
+              echo "pnpm install attempt $i failed (exit $rc); retry in $((i * 15))s"
+              sleep $((i * 15))
+            else
+              echo "::error::pnpm install failed after $i attempts"
+              exit 1
+            fi
+          done
+
+      - name: Cache Pester module
+        id: pester-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.local/share/powershell/Modules/Pester
+          key: pester-${{ env.PESTER_VERSION }}-${{ runner.os }}
+
+      - name: Install Pester (pinned, retried on a cache miss)
+        if: steps.pester-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $attempt = 0
+          $installed = $false
+          while ($attempt -lt 3 -and -not $installed) {
+            $attempt++
+            try {
+              Install-Module Pester -RequiredVersion $env:PESTER_VERSION -Force -Scope CurrentUser -ErrorAction Stop
+              $installed = $true
+            } catch {
+              if ($attempt -lt 3) {
+                $backoff = $attempt * 15
+                Write-Host "::warning::Install-Module Pester attempt $attempt failed ($($_.Exception.Message)); retrying in ${backoff}s"
+                Start-Sleep -Seconds $backoff
+              } else {
+                Write-Host "::error::Install-Module Pester failed after $attempt attempts: $($_.Exception.Message)"
+                exit 1
+              }
+            }
+          }
+
+      - name: Count Pester results without AI data
+        # Counting mode: the step exits 0 on test failures (that IS the measurement) and fails only
+        # when Pester returns no result object at all (a broken run, not a counted result). No
+        # flake rerun here: the count is the raw first-run picture t/2805 (B3) sorts from.
+        timeout-minutes: 40
+        shell: pwsh
+        run: |
+          . ./operations/devops/Get-PesterExcludePaths.ps1  # single source of truth (t/3010)
+          Import-Module Pester -RequiredVersion $env:PESTER_VERSION -Force -ErrorAction Stop
+          $config = New-PesterConfiguration
+          $config.Run.Path = @(Get-ChildItem ./tests -Recurse -Filter *.Tests.ps1 | Sort-Object FullName | ForEach-Object { $_.FullName })
+          $config.Run.ExcludePath = Get-PesterExcludePaths
+          $config.Output.Verbosity = 'Detailed'
+          $config.Run.Exit = $false
+          $config.Run.PassThru = $true
+          $r = Invoke-Pester -Configuration $config
+          if ($null -eq $r) {
+            Write-Host "::error::count-tests-no-data: Pester returned no result object — failing safe."
+            exit 1
+          }
+          $root = (Get-Location).Path
+          $summary = @()
+          $summary += "### Pester without AI data (t/2801 B0; data root = fixture pack-b)"
+          $summary += ""
+          $summary += "- Totals: Passed=$($r.PassedCount) Failed=$($r.FailedCount) Skipped=$($r.SkippedCount) Total=$($r.TotalCount) Result=$($r.Result) FailedContainers=$($r.FailedContainersCount) Duration=$([math]::Round($r.Duration.TotalSeconds, 1))s"
+          $summary += ""
+          $rows = @{}
+          $failedNames = @()
+          $skippedNames = @()
+          foreach ($t in $r.Tests) {
+            $file = '(unknown file)'
+            if ($t.ScriptBlock -and $t.ScriptBlock.File) {
+              $file = $t.ScriptBlock.File
+              if ($file.StartsWith($root)) { $file = $file.Substring($root.Length).TrimStart('/') }
+            }
+            if (-not $rows.ContainsKey($file)) { $rows[$file] = @{ Passed = 0; Failed = 0; Skipped = 0 } }
+            switch ($t.Result) {
+              'Passed'  { $rows[$file].Passed++ }
+              'Failed'  { $rows[$file].Failed++; $failedNames += "$file :: $($t.Name)" }
+              'Skipped' { $rows[$file].Skipped++; $skippedNames += "$file :: $($t.Name)" }
+            }
+          }
+          $summary += "| File | Failed | Skipped | Passed |"
+          $summary += "| --- | --- | --- | --- |"
+          foreach ($k in ($rows.Keys | Sort-Object)) {
+            $v = $rows[$k]
+            $summary += "| $k | $($v.Failed) | $($v.Skipped) | $($v.Passed) |"
+          }
+          $summary += ""
+          $summary += "#### Failed tests ($($failedNames.Count))"
+          foreach ($n in ($failedNames | Sort-Object)) { $summary += "- $n" }
+          $summary += ""
+          $summary += "#### Skipped tests ($($skippedNames.Count))"
+          foreach ($n in ($skippedNames | Sort-Object)) { $summary += "- $n" }
+          $containerErrors = @($r.Containers | Where-Object { $_.Result -eq 'Failed' })
+          if ($containerErrors.Count -gt 0) {
+            $summary += ""
+            $summary += "#### Container/discovery errors ($($containerErrors.Count))"
+            foreach ($c in $containerErrors) { $summary += "- $($c.Item.Name)" }
+          }
+          $summary | Add-Content -Path $env:GITHUB_STEP_SUMMARY
+          Write-Host "::notice::count-tests-no-data: Pester totals — Passed=$($r.PassedCount) Failed=$($r.FailedCount) Skipped=$($r.SkippedCount) Total=$($r.TotalCount)"
+          exit 0
+
+      - name: Count vitest results without AI data
+        # Counting mode: exit 0 on test failures by design (see the Pester step above). The json
+        # reporter's file is parsed by the summary step below; if vitest dies before writing it,
+        # the summary step warns rather than hiding the gap.
+        timeout-minutes: 25
+        shell: bash
+        run: |
+          cd taxonomy-editor
+          set +e
+          pnpm exec vitest run --reporter=json --outputFile="$RUNNER_TEMP/vitest-count.json" > "$RUNNER_TEMP/vitest-count.log" 2>&1
+          rc=$?
+          set -e
+          echo "::notice::count-tests-no-data: vitest exit $rc"
+          exit 0
+
+      - name: Publish vitest counts to the job summary
+        if: always()
+        shell: pwsh
+        run: |
+          $path = "$env:RUNNER_TEMP/vitest-count.json"
+          $summary = @()
+          $summary += "### taxonomy-editor vitest without AI data (t/2801 B0)"
+          $summary += ""
+          $parsed = $false
+          if (Test-Path -LiteralPath $path) {
+            try {
+              $j = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json
+              $files = @($j.testResults)
+              if ($files.Count -gt 0) {
+                $parsed = $true
+                $summary += "| File | Failed | Skipped | Passed |"
+                $summary += "| --- | --- | --- | --- |"
+                $failedNames = @()
+                $skippedNames = @()
+                foreach ($f in $files) {
+                  $ar = @($f.assertionResults)
+                  $fail = @($ar | Where-Object { $_.status -eq 'failed' })
+                  $skip = @($ar | Where-Object { $_.status -eq 'skipped' -or $_.status -eq 'pending' -or $_.status -eq 'todo' })
+                  $pass = @($ar | Where-Object { $_.status -eq 'passed' })
+                  $summary += "| $($f.name) | $($fail.Count) | $($skip.Count) | $($pass.Count) |"
+                  foreach ($x in $fail) { $failedNames += $x.fullName }
+                  foreach ($x in $skip) { $skippedNames += $x.fullName }
+                }
+                $summary += ""
+                $summary += "#### Failed tests ($($failedNames.Count))"
+                foreach ($n in ($failedNames | Sort-Object)) { $summary += "- $n" }
+                $summary += ""
+                $summary += "#### Skipped tests ($($skippedNames.Count))"
+                foreach ($n in ($skippedNames | Sort-Object)) { $summary += "- $n" }
+              }
+            } catch {
+              Write-Host "::warning::count-tests-no-data: could not parse $path ($_ )"
+            }
+          }
+          if (-not $parsed) {
+            $summary += "- WARNING: no parseable vitest json at $path — vitest did not produce results (see the Count vitest step's log)."
+            Write-Host "::warning::count-tests-no-data: no parseable vitest json at $path"
+          }
+          $summary | Add-Content -Path $env:GITHUB_STEP_SUMMARY
+
   # ── test-electron-coverage: merge the vitest shards, enforce coverage thresholds ──
   # Merges test-electron-vitest's blob reports (test results + coverage) and applies
   # vite.config.ts's coverage thresholds to the whole suite, exactly as the old single
