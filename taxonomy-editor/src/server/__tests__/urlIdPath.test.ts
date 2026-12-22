@@ -16,6 +16,11 @@ vi.mock('../storage/fileIO.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../storage/fileIO.js')>()),
   loadSourceCard: vi.fn(async (id: string) => { h.calls.push(id); return { id, title: 'T' }; }),
 }));
+// t/2840: a URL id is mapped to its document id by the node source index before the card is read; here the index maps the test's URL to one document.
+vi.mock('../storage/nodeSourceIndex.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../storage/nodeSourceIndex.js')>()),
+  findDocIdsByUrl: vi.fn(async () => ['mapped-doc']),
+}));
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
 
 import { createRouter, type Handler } from '../httpKit.js';
@@ -98,7 +103,7 @@ describe('the real source-card route with a URL id (t/2835)', () => {
   ])('%s: the route matches and the handler is given the same id', async (_n, wire) => {
     const r = await request(wire);
     expect(r).toEqual({ status: 200, matched: true });
-    expect(h.calls).toEqual([ID]);
+    expect(h.calls).toEqual(['mapped-doc']); // every wire form reaches the same handler with the same URL id, which is then mapped to its one document
   });
 
   it('WITHOUT the step the collapsed path is a 404 (the t/2835 bug)', () => {
