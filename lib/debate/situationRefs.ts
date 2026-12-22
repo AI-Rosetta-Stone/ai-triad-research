@@ -91,8 +91,7 @@ export function extractSituationDebateRefs(
   }
 
   // Pre-tokenize situation nodes for semantic matching
-  const keys = camps ? camps.campKeys : LEGACY_INTERPRETATION_KEYS;
-  if (!camps) warnUnreadInterpretations(situationNodes);
+  const keys = interpretationKeysFor(situationNodes, camps);
   const sitTokenSets = situationNodes.map(sit => ({
     id: sit.id,
     tokens: tokenize(buildSituationText(sit, keys)),
@@ -172,6 +171,13 @@ export function extractSituationDebateRefs(
 
 /** The built-in AI camps' interpretation keys: the path taken when no topic camps are passed (t/2778). */
 const LEGACY_INTERPRETATION_KEYS = ['accelerationist', 'safetyist', 'skeptic'] as const;
+
+/** The interpretation keys to read (t/2778): the topic's camp keys, or the built-in AI keys with a WARN for the keys they leave out. */
+function interpretationKeysFor(situationNodes: SituationNode[], camps: CampSlice | undefined): readonly string[] {
+  if (camps) return camps.campKeys;
+  warnUnreadInterpretations(situationNodes);
+  return LEGACY_INTERPRETATION_KEYS;
+}
 
 /** One WARN naming the interpretation keys the built-in AI fallback does not read (t/2778). */
 function warnUnreadInterpretations(situationNodes: SituationNode[]): void {
