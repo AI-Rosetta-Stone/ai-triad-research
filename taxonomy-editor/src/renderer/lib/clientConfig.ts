@@ -177,8 +177,16 @@ function notifyListeners(): void {
 
 const isWeb = typeof window !== 'undefined' && !(window as unknown as { electronAPI?: unknown }).electronAPI;
 
-export async function initClientConfig(): Promise<void> {
-  if (!isWeb || initialized) return;
+let pendingInit: Promise<void> | null = null;
+
+/** Fetches the config once. Concurrent callers (App load, the bootstrap's wait for the offered tools) share the one request (t/2783). */
+export function initClientConfig(): Promise<void> {
+  if (!isWeb || initialized) return Promise.resolve();
+  pendingInit ??= fetchClientConfigOnce();
+  return pendingInit;
+}
+
+async function fetchClientConfigOnce(): Promise<void> {
   try {
     const resp = await fetch(pageAddress('/api/config/client'), withClientBuild({}));
     if (resp.ok) {
