@@ -7,10 +7,10 @@
  */
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { POV_META } from '@lib/electron-shared/povMeta';
+import type { PovMetaSet } from '@lib/electron-shared/povMeta';
+import { usePovMeta } from './usePovMeta';
 import { api } from '@bridge';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
-import { nodePovFromId } from '@lib/debate/nodeIdUtils';
 import type { Edge, EdgeType, EdgeStatus, EdgesFile } from '../../types/taxonomy';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { SearchWithHistory } from '../shared/SearchWithHistory';
@@ -54,10 +54,10 @@ const DEFAULT_FILTERS: FilterState = {
 
 // ── Filter options ───────────────────────────────────────
 
-const POVS = [
-  { value: '', label: 'All Perspectives' },
-  ...Object.entries(POV_META).map(([k, v]) => ({ value: k, label: v.label })),
-];
+/** The perspective filter's options: the topic's camps and Situations (t/2651). */
+function povOptionsOf(meta: PovMetaSet): Array<{ value: string; label: string }> {
+  return [{ value: '', label: 'All Perspectives' }, ...Object.entries(meta.meta).map(([k, v]) => ({ value: k, label: v.label }))];
+}
 
 const EDGE_TYPES = [
   { value: '', label: 'All Types' },
@@ -84,18 +84,17 @@ const STATUSES = [
 
 // ── Helpers ──────────────────────────────────────────────
 
-function povForId(id: string): string {
+function povForId(id: string, meta: PovMetaSet): string {
   if (id.startsWith('pol-')) return 'policy';
-  return nodePovFromId(id) ?? 'unknown';
+  return meta.keyFromNodeId(id) ?? (id.startsWith('conflict-') ? 'conflicts' : 'unknown'); // a conflict node keeps the key it always had
 }
 
-const POV_COLOR: Record<string, string> = {
-  accelerationist: 'var(--color-acc)',
-  safetyist: 'var(--color-saf)',
-  skeptic: 'var(--color-skp)',
-  'situations': 'var(--color-sit)',
-  policy: 'var(--color-sit)',
-};
+/** A node's colour by its camp key: the camp's own token (t/2651), Situations' and a policy action's teal. */
+function povColorOf(pov: string, meta: PovMetaSet): string | undefined {
+  if (pov === 'policy') return 'var(--color-sit)';
+  const m = meta.meta[pov];
+  return m ? `var(${m.cssVar})` : undefined;
+}
 
 // ── Filter predicates ────────────────────────────────────
 // Each predicate covers one filter dimension. Bodies are the original
@@ -181,14 +180,15 @@ function EbFilterBar({ filters, setFilter, resetFilters, filteredCount, totalCou
   totalCount: number;
   onBulkUpdate: (status: EdgeStatus) => void;
 }) {
+  const povOptions = povOptionsOf(usePovMeta());
   return (
     <div className="eb-filters">
       <div className="eb-filter-row">
         <select className="eb-select" value={filters.sourcePov} onChange={(e) => setFilter('sourcePov', e.target.value)}>
-          {POVS.map((p) => <option key={`s-${p.value}`} value={p.value}>Src: {p.label}</option>)}
+          {povOptions.map((p) => <option key={`s-${p.value}`} value={p.value}>Src: {p.label}</option>)}
         </select>
         <select className="eb-select" value={filters.targetPov} onChange={(e) => setFilter('targetPov', e.target.value)}>
-          {POVS.map((p) => <option key={`t-${p.value}`} value={p.value}>Tgt: {p.label}</option>)}
+          {povOptions.map((p) => <option key={`t-${p.value}`} value={p.value}>Tgt: {p.label}</option>)}
         </select>
         <select className="eb-select" value={filters.edgeType} onChange={(e) => setFilter('edgeType', e.target.value)}>
           {EDGE_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
@@ -255,6 +255,7 @@ function EbList({ edges, selectedIdx, splitPct, onSelect, onStatusUpdate }: {
   onSelect: (index: number) => void;
   onStatusUpdate: StatusUpdater;
 }) {
+  const povMeta = usePovMeta();
   return (
     <div className="eb-list" style={{ width: `${splitPct}%` }}>
       {edges.length === 0 && <div className="eb-empty">No edges match filters</div>}
@@ -265,9 +266,9 @@ function EbList({ edges, selectedIdx, splitPct, onSelect, onStatusUpdate }: {
           onClick={() => onSelect(edge.index)}
         >
           <div className="eb-row-main">
-            <span className="eb-row-source" style={{ color: POV_COLOR[edge.sourcePov] }}>{edge.sourceLabel}</span>
+            <span className="eb-row-source" style={{ color: povColorOf(edge.sourcePov, povMeta) }}>{edge.sourceLabel}</span>
             <span className="eb-row-type">{edge.type.replace('_', ' ')}</span>
-            <span className="eb-row-target" style={{ color: POV_COLOR[edge.targetPov] }}>{edge.targetLabel}</span>
+            <span className="eb-row-target" style={{ color: povColorOf(edge.targetPov, povMeta) }}>{edge.targetLabel}</span>
           </div>
           <div className="eb-row-sub">
             <span className="eb-row-ids">{edge.source} → {edge.target}</span>
@@ -297,6 +298,7 @@ function EbDetailPanel({ edge, rationale, getDescriptionForId, currentFilteredId
   onPrev: () => void;
   onNext: () => void;
 }) {
+  const povMeta = usePovMeta();
   if (!edge) {
     return (
       <div className="eb-detail">
@@ -314,13 +316,13 @@ function EbDetailPanel({ edge, rationale, getDescriptionForId, currentFilteredId
       <div className="eb-detail-endpoints">
         <div className="eb-detail-ep">
           <div className="eb-detail-ep-role">Source</div>
-          <div className="eb-detail-ep-label" style={{ color: POV_COLOR[edge.sourcePov] }}>{edge.sourceLabel}</div>
+          <div className="eb-detail-ep-label" style={{ color: povColorOf(edge.sourcePov, povMeta) }}>{edge.sourceLabel}</div>
           <div className="eb-detail-ep-id">{edge.source}</div>
         </div>
         <div className="eb-detail-arrow">{edge.bidirectional ? '↔' : '→'}</div>
         <div className="eb-detail-ep">
           <div className="eb-detail-ep-role">Target</div>
-          <div className="eb-detail-ep-label" style={{ color: POV_COLOR[edge.targetPov] }}>{edge.targetLabel}</div>
+          <div className="eb-detail-ep-label" style={{ color: povColorOf(edge.targetPov, povMeta) }}>{edge.targetLabel}</div>
           <div className="eb-detail-ep-id">{edge.target}</div>
         </div>
       </div>
@@ -378,6 +380,7 @@ function EbDetailPanel({ edge, rationale, getDescriptionForId, currentFilteredId
 // ── Main component ───────────────────────────────────────
 
 export function EdgeBrowser() {
+  const povMeta = usePovMeta();
   const { edgesFile, loadEdges, edgesLoading, getLabelForId, getDescriptionForId } = useTaxonomyStore();
   const [filters, setFilters] = useState<FilterState>({ ...DEFAULT_FILTERS });
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
@@ -395,12 +398,12 @@ export function EdgeBrowser() {
     return edgesFile.edges.map((e: Edge, i: number) => ({
       ...e,
       index: i,
-      sourcePov: povForId(e.source),
-      targetPov: povForId(e.target),
+      sourcePov: povForId(e.source, povMeta),
+      targetPov: povForId(e.target, povMeta),
       sourceLabel: getLabelForId(e.source) || e.source,
       targetLabel: getLabelForId(e.target) || e.target,
     }));
-  }, [edgesFile, getLabelForId]);
+  }, [edgesFile, getLabelForId, povMeta]);
 
   const filteredEdges = useMemo(() => applyFilters(indexedEdges, filters), [indexedEdges, filters]);
 
@@ -454,7 +457,7 @@ export function EdgeBrowser() {
         if (updated) {
           const updatedIndexed = updated.edges.map((e: Edge, i: number) => ({
             ...e, index: i,
-            sourcePov: povForId(e.source), targetPov: povForId(e.target),
+            sourcePov: povForId(e.source, povMeta), targetPov: povForId(e.target, povMeta),
             sourceLabel: '', targetLabel: '',
           })) as IndexedEdge[];
           const updatedFiltered = applyFilters(updatedIndexed, filters);
