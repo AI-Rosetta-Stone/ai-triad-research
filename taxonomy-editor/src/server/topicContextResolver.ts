@@ -58,6 +58,8 @@ export interface TopicContextResolverOptions {
   warn: (level: TopicWarnLevel, message: string) => void;
   /** The request's topic id, supplied by the app edge (server.ts passes getRequestTopicId, which THROWS outside a request that resolved a topic): so this file never reads the request store itself (requestTopicReadGuard). */
   requestTopicId: () => string;
+  /** t/2875 (PA ruling t/2875#4): handed the DEFAULT topic's context on every successful `forTopic(defaultId)`, after the manifest-id check, so the default topic's readers follow its manifest (storage/defaultTopicLayout.ts). Never called for another topic or for a refused answer. */
+  onDefaultContext?: (ctx: TopicContext) => void;
   /** Loader options, for tests. */
   now?: () => number;
   ttlMs?: number;
@@ -140,6 +142,7 @@ export function createTopicContextResolver(opts: TopicContextResolverOptions): T
           nextSteps: ['Make the dataRoot of the list entry the pack of that topic, or the topic.id of the pack the listed id'], code: TOPIC_MANIFEST_UNAVAILABLE,
         });
       }
+      if (id === opts.registry.defaultId) opts.onDefaultContext?.(ctx);
       return ctx;
     } catch (err) {
       const e = err as { code?: unknown; name?: unknown; message?: unknown; stack?: unknown } | null;
