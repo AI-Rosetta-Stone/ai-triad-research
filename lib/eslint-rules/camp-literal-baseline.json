@@ -107,8 +107,6 @@
   "taxonomy-editor/src/main/ipc/taxonomyHandlers.ts": 6,
   "taxonomy-editor/src/main/ipcSchemas.ts": 3,
   "taxonomy-editor/src/main/organizations.ts": 3,
-  "taxonomy-editor/src/renderer/App.tsx": 3,
-  "taxonomy-editor/src/renderer/app/appHelpers.ts": 3,
   "taxonomy-editor/src/renderer/app/MainAppParts.tsx": 1,
   "taxonomy-editor/src/renderer/bridge/types.ts": 6,
   "taxonomy-editor/src/renderer/components/analysis/AttributeFilterPanel.tsx": 6,
