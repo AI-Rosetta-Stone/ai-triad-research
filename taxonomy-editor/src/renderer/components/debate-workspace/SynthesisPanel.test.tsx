@@ -6,7 +6,7 @@
 // top-of-page pointer row and the default-off switch (spec §3-§8, §12).
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within, renderHook, cleanup } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent, within, renderHook as rtlRenderHook, cleanup } from '@testing-library/react';
 import { SynthesisPanelView, type PanelFind } from './SynthesisPanel';
 import { expandAllSections } from './expandAllSections.test-util';
 import { SynthesisTop, useSynthesisTop, findSynthesisEntry, panelFindOffsets } from './SynthesisTop';
@@ -17,6 +17,11 @@ vi.mock('../../utils/scrollWithin', async (orig) => {
   return { ...actual, scrollWithin: vi.fn(actual.scrollWithin) };
 });
 import { scrollWithin } from '../../utils/scrollWithin';
+
+import { topicWrapper } from '../../topic/testing';
+// t/2778: useSynthesisTop reads useTopic(), so every render here runs inside a TopicProvider with the built-in AI context.
+const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
+const renderHook = ((cb: Parameters<typeof rtlRenderHook>[0], options?: Parameters<typeof rtlRenderHook>[1]) => rtlRenderHook(cb, { ...options, wrapper: topicWrapper() })) as typeof rtlRenderHook;
 
 const ARGUMENT_MAP = [{ claim_id: 'C1', claimant: 'skeptic' }, { claim_id: 'C2', claimant: 'safetyist' }];
 const CAMPS = ['accelerationist', 'safetyist', 'skeptic'];

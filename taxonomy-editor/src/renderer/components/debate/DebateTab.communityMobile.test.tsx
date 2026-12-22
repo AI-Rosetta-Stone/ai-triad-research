@@ -6,7 +6,7 @@
 // mock scaffold proven in DebateTab.anon.test.tsx / DebateTab.gettingStarted.test.tsx.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render as rtlRender, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 Object.defineProperty(window, 'matchMedia', {
@@ -86,6 +86,10 @@ vi.mock('../shared/LineageDetailView', () => ({ LineageDetailView: () => null })
 vi.mock('../analysis/ParameterHistoryPanel', () => ({ ParameterHistoryPanel: () => null }));
 
 import { DebateTab } from './DebateTab';
+
+import { topicWrapper } from '../../topic/testing';
+// t/2778: DebateTab reads useTopic() (an export's camps), so every render here runs inside a TopicProvider with the built-in AI context.
+const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
 
 async function selectTheCommunityDebate() {
   const user = userEvent.setup();

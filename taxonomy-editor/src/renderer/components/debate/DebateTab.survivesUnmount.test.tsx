@@ -18,7 +18,7 @@
 // either that depends on mount to drive a round — this test is the empirical half of that claim.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render } from '@testing-library/react';
+import { render as rtlRender } from '@testing-library/react';
 
 // ── useDebateStore dependency mocks (storeTestHarness.ts, re-pathed for this directory) ──
 
@@ -350,6 +350,10 @@ import { useDebateStore } from '../../hooks/useDebateStore';
 import { useShallow } from 'zustand/react/shallow';
 import { __resetRunLeasesForTests, __setRunLeaseTimingForTests } from '../../hooks/useDebateStore/shared/debateRunLease';
 import { loadProvisionalWeights } from '@lib/debate/phaseTransitions';
+
+import { topicWrapper } from '../../topic/testing';
+// t/2778: useSynthesisTop reads useTopic(), so every render here runs inside a TopicProvider with the built-in AI context.
+const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
 
 type Store = ReturnType<typeof useDebateStore.getState>;
 

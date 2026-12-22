@@ -3,12 +3,16 @@
 
 import { VIEW_MODE_HINTS } from './viewModeHints';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within, act, waitFor } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent, within, act, waitFor } from '@testing-library/react';
 import { DebateWorkspace, computeSelectionAnchor } from './DebateWorkspace';
 import { turnLabel } from './glossary/editorLogic';
 import { usePreferencesStore } from '../../store/preferencesStore';
 import { api } from '@bridge';
 import { isDebatePopoutWindow } from '../../hooks/useDebateStore/shared/guards';
+
+import { topicWrapper } from '../../topic/testing';
+// t/2778: useSynthesisTop reads useTopic(), so every render here runs inside a TopicProvider with the built-in AI context.
+const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
 
 // ── Store mocks ───────────────────────────────────────────────
 

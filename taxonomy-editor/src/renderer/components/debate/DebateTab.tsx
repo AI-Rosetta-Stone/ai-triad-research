@@ -36,6 +36,7 @@ import type { DebatePrefill } from './DebateLibraryPanel';
 import { DebateRightPane } from './DebateDetailPane';
 import type { DebateRightPaneProps } from './DebateDetailPane';
 import { ExportOptionsDialog } from './DebateExportOptionsDialog';
+import { useTopic } from '../../topic/TopicProvider'; // t/2778: an export reads the debate with this document's camps
 export { DebateConfigSection } from './DebateDetailPane';
 export { CommunityConfigSection } from './CommunityDebateDetail';
 type AuthStatus = ReturnType<typeof useAuthStatus>;
@@ -54,6 +55,7 @@ export function resolveExportLoader(
 }
 
 export function DebateTab() {
+  const topicContext = useTopic();
   const {
     sessions, sessionsLoading, loadSessions,
     activeDebateId, activeDebate, loadDebate, deleteDebate, renameDebate, setActiveCommunityDebate,
@@ -246,7 +248,7 @@ export function DebateTab() {
       const result = await api.exportDebateToFile(
         target,
         format as 'json' | 'markdown' | 'text' | 'pdf' | 'package',
-        exportOptions,
+        { ...exportOptions, camps: topicContext },
       );
       if (!result.cancelled && result.filePath) {
         setExportStatus(`Exported to ${result.filePath}`);
@@ -264,7 +266,7 @@ export function DebateTab() {
       setExportStatus(`Export failed: ${err}`);
       setTimeout(() => setExportStatus(null), 4000);
     }
-  }, [activeDebate]);
+  }, [activeDebate, topicContext]);
 
   // Phone / DebateWorkspace inline export path (activeDebate is set via handleSelect).
   const handleExport = (format: string = 'json') => {
