@@ -26,12 +26,15 @@ const EXACT_USER_FACING_PATHS = new Set([
 ]);
 
 // t/752 (Design's path list, p/18#128 and t/752#2): files outside the renderer that change what a
-// user sees: text, order or structure that the app, an export or a share displays. Prompts feed
-// the text the model writes; the synthesis, fact-check and export modules shape what is shown.
-// Exact paths and one prefix, so a new file next to them is NOT silently gated (add it here).
+// user sees: text, order or structure that the app, an export or a share displays. The synthesis,
+// fact-check and export modules shape what is shown. Exact paths, so a new file next to them is NOT
+// silently gated (add it here).
+// t/2881 (TL, Design agreed t/2881#2; implemented in t/2883): the debate PROMPT files are NOT on this list any more. They are text sent
+// to the model, reviewed by Comp-Linguist, not screen copy: 14 PRs were gated only by them and every one got Design-exempt (null reviews). Removed: lib/debate/prompts.ts,
+// lib/debate/argumentNetwork/prompts.ts, everything under lib/debate/prompts/, and the renderer's useDebateStore/shared/prompts.ts. If a prompt string is ever drawn on a screen
+// verbatim, it belongs outside the prompt path so this gate sees it, and the author asks Design (docs/review-routing.md, Rule D). taxonomy-editor/src/renderer/data/promptCatalog*.ts is deliberately
+// NOT added (TL t/2883#2): it is a .ts file under the renderer, which the renderer rule never gated.
 const DEBATE_GATED_EXACT = new Set([
-  'lib/debate/prompts.ts',
-  'lib/debate/argumentNetwork/prompts.ts',
   'lib/debate/entrySummaries.ts',
   'lib/debate/factCheckFinding.ts',
   'lib/debate/factCheckValidator.ts',
@@ -44,9 +47,7 @@ const DEBATE_GATED_EXACT = new Set([
   'lib/debate/formatters.ts',
   'lib/debate/types/synthesis.ts',
   'taxonomy-editor/src/renderer/hooks/useDebateStore/shared/factCheckFormat.ts',
-  'taxonomy-editor/src/renderer/hooks/useDebateStore/shared/prompts.ts',
 ]);
-const DEBATE_GATED_PREFIX = 'lib/debate/prompts/';
 
 // Design's exemptions for that list: generated files, experiment results (exp-*), and context
 // builders, unless prompt wording changes there (not detectable from a path: the author asks
@@ -62,7 +63,7 @@ const DEBATE_EXEMPT_RE = [
 export function isDebateGatedPath(path) {
   const p = String(path ?? '');
   if (!p || EXCLUDED_RE.some((re) => re.test(p)) || DEBATE_EXEMPT_RE.some((re) => re.test(p))) return false;
-  return DEBATE_GATED_EXACT.has(p) || p.startsWith(DEBATE_GATED_PREFIX);
+  return DEBATE_GATED_EXACT.has(p);
 }
 
 /** PURE. True when a single changed-file path (repo-relative, forward slashes) is user-facing. */
