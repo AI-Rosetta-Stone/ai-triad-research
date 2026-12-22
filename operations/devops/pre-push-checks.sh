@@ -285,8 +285,9 @@ for_batches() {
 # gap, not a code defect: the three TS/PS live-parity tests in
 # lib/debate/findSituationBdiViolations.test.ts hard-throw when they cannot resolve `pwsh`
 # (t/2643). When pwsh is absent on Windows, the hook looks for a PowerShell 7 install at the
-# ONE trusted location — $PROGRAMFILES\PowerShell\7 — and, if it verifies, APPENDS that install
-# directory to PATH inside run_vitest_batches' subshell: the vitest child processes alone see it.
+# ONE trusted location — <HKLM ProgramFilesDir>\PowerShell\7 — and, if it verifies, APPENDS that
+# install directory to PATH inside run_vitest_batches' subshell: the vitest child processes alone
+# see it.
 # Appending cannot shadow or reorder any existing resolution, and no other step of this push
 # sees the change. The exposure unit is the whole install directory, not a single file: pwsh.exe
 # is an apphost that requires its co-located runtime DLLs (pwsh.dll, hostfxr.dll, coreclr.dll,
@@ -296,13 +297,21 @@ for_batches() {
 # diagnostic. Existing resolution (pwsh already on PATH) and non-Windows behavior are unchanged.
 # Discovery never skips a test, lowers a gate, relaxes the vitest lock, or touches lock ownership.
 #
-# Trust boundary (Lead, t/2656#3): the only candidate location is the standard install root
-# ($PROGRAMFILES\PowerShell\7), which only an elevated process or the installer can write to.
-# Trust comes from that location, BEFORE the candidate is executed; verification (run it, require
-# major version 7) confirms the install is usable, it does not confer trust. No environment-
-# provided path is ever a candidate: the earlier AITRIAD_PREPUSH_PWSH_HOME seam was removed for
-# exactly this reason — an env-set root would let an untrusted executable become a candidate, and
-# verification executes candidates.
+# Trust boundary (Lead, t/2656#5): the trusted Program Files root comes from the HKLM registry
+# (ProgramFilesDir), read with reg.exe — NOT from the $PROGRAMFILES environment variable: the env
+# var is process-overridable (any caller can launch the hook with a different value — the test
+# suite itself does so to prove the override is ignored), while HKLM is machine-wide and writable
+# only by an elevated process. Trust assumptions, stated explicitly: (a)
+# HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\ProgramFilesDir is readable by every user and
+# writable only by an elevated process — reg.exe is the trusted OS API for it; (b) the directory
+# it names carries the standard Program Files ACL (Users: ReadAndExecute; TrustedInstaller /
+# SYSTEM / Administrators: FullControl — verified empirically, a non-elevated write is denied), so
+# an unprivileged caller cannot plant a reparse point or an untrusted executable inside the
+# trusted root; (c) verification still executes the candidate and requires major version 7 —
+# defense in depth, not the trust anchor. Fail closed when trust cannot be established (no reg.exe,
+# query fails, value malformed): discovery stops and the push keeps the pre-t/2656 failure.
+# No environment-provided path is ever a candidate: the earlier AITRIAD_PREPUSH_PWSH_HOME seam was
+# removed for exactly this reason, and $PROGRAMFILES joins it in the untrusted list.
 # Test seam (tests/PrePushPwshDiscovery.Tests.ps1):
 #   AITRIAD_PREPUSH_PWSH_DISCOVERY=off   never discover (exactly the pre-t/2656 behavior)
 PWSH_DISCOVERY_MODE=${AITRIAD_PREPUSH_PWSH_DISCOVERY:-auto}
@@ -311,27 +320,17 @@ PWSH_DISCOVERY_DONE=""
 # t/2656 (Lead, t/2656#3): bound the candidate probe so a hung executable cannot hold the vitest
 # lock indefinitely. Seconds; AITRIAD_PREPUSH_PWSH_PROBE_TIMEOUT overrides; a non-positive-integer
 # value falls back to the default with a WARN (same discipline as the vitest timeout knobs below).
+# The knob is parsed inside discover_pwsh_for_vitest, so every discovery diagnostic — including the
+# fail-closed ones — is scoped to the route it belongs to (Lead, t/2656#5: a top-level check would
+# fire even with discovery off, pwsh present, no vitest step, or on non-Windows).
 PWSH_PROBE_TIMEOUT_DEFAULT=20
 PWSH_PROBE_TIMEOUT=$PWSH_PROBE_TIMEOUT_DEFAULT
-if [ -n "${AITRIAD_PREPUSH_PWSH_PROBE_TIMEOUT:-}" ]; then
-  case "$AITRIAD_PREPUSH_PWSH_PROBE_TIMEOUT" in
-    ''|*[!0-9]*) echo "pre-push: WARN t/2656: AITRIAD_PREPUSH_PWSH_PROBE_TIMEOUT='$AITRIAD_PREPUSH_PWSH_PROBE_TIMEOUT' is not a positive integer; using ${PWSH_PROBE_TIMEOUT_DEFAULT}s." >&2 ;;
-    *) if [ "$AITRIAD_PREPUSH_PWSH_PROBE_TIMEOUT" -gt 0 ] 2>/dev/null; then PWSH_PROBE_TIMEOUT=$AITRIAD_PREPUSH_PWSH_PROBE_TIMEOUT
-       else echo "pre-push: WARN t/2656: AITRIAD_PREPUSH_PWSH_PROBE_TIMEOUT='$AITRIAD_PREPUSH_PWSH_PROBE_TIMEOUT' is not a positive integer; using ${PWSH_PROBE_TIMEOUT_DEFAULT}s." >&2; fi ;;
-  esac
-fi
-# Bounded execution of the probe. `timeout` (coreutils) is present in Git Bash and Linux CI; checked
-# ONCE here, at top level, so the fallback WARN goes to the real stderr and can never contaminate the
-# version capture inside _2656_verify_pwsh's command substitution. If it is ever absent the probe runs
-# unbounded (the pre-t/2656 risk) and the WARN above says so.
-_2656_have_timeout=0
-if command -v timeout >/dev/null 2>&1; then _2656_have_timeout=1; else
-  echo "pre-push: WARN t/2656: coreutils 'timeout' not found; the pwsh candidate probe is unbounded (a hung executable could hold the vitest lock)." >&2
-fi
-_2656_bounded() {
-  _2656_b_secs=$1; shift
-  if [ "$_2656_have_timeout" = 1 ]; then timeout "$_2656_b_secs" "$@"; else "$@"; fi
-}
+# t/2656 (Lead, t/2656#5): FAIL CLOSED when the probe cannot be bounded. Without coreutils
+# `timeout` there is no way to bound a hung candidate, and an unbounded probe could hold the
+# vitest lock, so discovery stops rather than run unbounded. The check lives inside
+# discover_pwsh_for_vitest, after the mode/pwsh/OSTYPE gates, so it never fires on a route where
+# discovery would not run anyway.
+_2656_bounded() { _2656_b_secs=$1; shift; timeout "$_2656_b_secs" "$@"; }
 # Verify a candidate is a working PowerShell 7: it exists, it is executable, and it runs (BOUNDED by
 # PWSH_PROBE_TIMEOUT seconds) and reports major version 7. An unverified executable is never used
 # (fail closed); a timed-out probe (rc 124) fails closed like any other bad candidate.
@@ -343,26 +342,65 @@ _2656_verify_pwsh() {
   _vp_rc=$?
   [ "$_vp_rc" -eq 0 ] && [ "$(printf '%s' "$_vp_out" | tr -d '[:space:]')" = "7" ]
 }
+# The trusted Program Files root from the registry (Lead, t/2656#5): HKLM ProgramFilesDir via
+# reg.exe, read in the 64-bit view (/reg:64) with a plain-view fallback. MSYS_NO_PATHCONV=1 keeps
+# msys from path-converting the /v and /reg:64 switches (empirical: without it reg.exe reports
+# "Invalid syntax"). HKLM is machine-wide and writable only by an elevated process, so the value
+# is a trust anchor an unprivileged caller cannot forge; an environment-supplied root is never
+# consulted.
+_2656_registry_program_files() {
+  command -v reg.exe >/dev/null 2>&1 || return 1
+  _2656_reg_out=$( MSYS_NO_PATHCONV=1 reg.exe query 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion' /v ProgramFilesDir /reg:64 2>/dev/null )
+  _2656_reg_rc=$?
+  if [ $_2656_reg_rc -ne 0 ]; then
+    _2656_reg_out=$( MSYS_NO_PATHCONV=1 reg.exe query 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion' /v ProgramFilesDir 2>/dev/null )
+    _2656_reg_rc=$?
+  fi
+  [ $_2656_reg_rc -eq 0 ] || return 1
+  # Value line: "    ProgramFilesDir    REG_SZ    C:\Program Files"
+  case "$_2656_reg_out" in *REG_SZ*) ;; *) return 1 ;; esac
+  _2656_v=${_2656_reg_out##*REG_SZ}
+  _2656_v=${_2656_v#"${_2656_v%%[![:space:]]*}"}
+  _2656_v=${_2656_v%"${_2656_v##*[![:space:]]}"}
+  case "$_2656_v" in
+    [A-Za-z]:\\*) printf '%s\n' "$_2656_v"; return 0 ;;
+  esac
+  return 1
+}
 # The exposure unit is the verified install directory itself (not a single file): pwsh.exe is an
 # apphost that needs its co-located runtime DLLs, so a lone executable cannot run. The directory
 # is APPENDED to PATH inside the vitest step's subshell — never prepended — so no existing
-# resolution can be shadowed or reordered; the only newly resolvable names are those of the
-# install directory itself (pwsh.exe, createdump.exe — both real Microsoft tools).
+# resolution can be shadowed or reordered; the only newly resolvable names are the install
+# directory's own executables (pwsh.exe, createdump.exe — both real Microsoft tools).
 discover_pwsh_for_vitest() {
   [ -n "$PWSH_DISCOVERY_DONE" ] && return 0
   PWSH_DISCOVERY_DONE=1
   [ "$PWSH_DISCOVERY_MODE" = off ] && return 0
   command -v pwsh >/dev/null 2>&1 && return 0   # existing resolution preserved
   case "$OSTYPE" in msys*|cygwin*) ;; *) return 0 ;; esac  # non-Windows behavior unchanged
-  # The only candidate: the trusted install root (see trust boundary above). No environment-
-  # provided root is ever scanned.
-  _2656_checked=""
-  if [ -n "$PROGRAMFILES" ]; then
-    _2656_pf=$(printf '%s' "$PROGRAMFILES" | sed 's|^\([A-Za-z]\):|/\1|; s|\\|/|g')
-    [ -n "$_2656_pf" ] && _2656_checked="$_2656_pf/PowerShell/7/pwsh.exe"
+  # Route-scoped diagnostics from here on: every WARN below belongs to the Windows route where
+  # pwsh is absent and discovery is about to run (Lead, t/2656#5).
+  # (1) The candidate probe must be bounded: fail closed without coreutils `timeout`.
+  if ! command -v timeout >/dev/null 2>&1; then
+    echo "pre-push: WARN t/2656: coreutils 'timeout' is not on PATH, so the pwsh candidate probe cannot be bounded; discovery is failing closed instead of running an unbounded probe that could hold the vitest lock. Repair the Git install, or add Git's /usr/bin to PATH, and push again." >&2
+    return 0
   fi
-  if [ -n "$_2656_checked" ]; then
-    _2656_cand="$_2656_checked"
+  # (2) The probe-timeout knob: a non-positive-integer value falls back to the default with a WARN.
+  if [ -n "${AITRIAD_PREPUSH_PWSH_PROBE_TIMEOUT:-}" ]; then
+    case "$AITRIAD_PREPUSH_PWSH_PROBE_TIMEOUT" in
+      ''|*[!0-9]*) echo "pre-push: WARN t/2656: AITRIAD_PREPUSH_PWSH_PROBE_TIMEOUT='$AITRIAD_PREPUSH_PWSH_PROBE_TIMEOUT' is not a positive integer; using ${PWSH_PROBE_TIMEOUT_DEFAULT}s." >&2 ;;
+      *) if [ "$AITRIAD_PREPUSH_PWSH_PROBE_TIMEOUT" -gt 0 ] 2>/dev/null; then PWSH_PROBE_TIMEOUT=$AITRIAD_PREPUSH_PWSH_PROBE_TIMEOUT
+         else echo "pre-push: WARN t/2656: AITRIAD_PREPUSH_PWSH_PROBE_TIMEOUT='$AITRIAD_PREPUSH_PWSH_PROBE_TIMEOUT' is not a positive integer; using ${PWSH_PROBE_TIMEOUT_DEFAULT}s." >&2; fi ;;
+    esac
+  fi
+  # (3) The only candidate: <trusted root from HKLM>/PowerShell/7/pwsh.exe. No environment-
+  # provided root is ever scanned (Lead, t/2656#5).
+  _2656_checked=""
+  _2656_reg_pf=""
+  if _2656_reg_pf=$(_2656_registry_program_files); then
+    _2656_pf=$(printf '%s' "$_2656_reg_pf" | sed 's|^\([A-Za-z]\):|/\1|; s|\\|/|g')
+    _2656_cand="$_2656_pf/PowerShell/7/pwsh.exe"
+    _2656_checked="$_2656_cand (trusted root from HKLM ProgramFilesDir: $_2656_reg_pf)"
     if _2656_verify_pwsh "$_2656_cand"; then
       PWSH_FOR_VITEST_DIR=$(dirname "$_2656_cand")
       echo "pre-push: t/2656: pwsh is not on PATH; discovered PowerShell 7 at $_2656_cand and scoped it to the vitest child processes only." >&2
@@ -373,10 +411,12 @@ discover_pwsh_for_vitest() {
       else
         _2656_reason="not present"
       fi
-      _2656_checked="$_2656_cand ($_2656_reason)"
+      _2656_checked="$_2656_checked; candidate $_2656_cand: $_2656_reason"
     fi
+  else
+    _2656_checked="the trusted root could not be established: reg.exe is not on PATH or the HKLM ProgramFilesDir query failed"
   fi
-  echo "pre-push: WARN t/2656: pwsh is not on PATH and no verified PowerShell 7 installation was found (checked: ${_2656_checked:-none}). The TS/PS parity tests will fail until PowerShell 7 is installed (winget install Microsoft.PowerShell) or its directory is added to PATH. Failing closed, as before." >&2
+  echo "pre-push: WARN t/2656: pwsh is not on PATH and no verified PowerShell 7 installation was found (checked: ${_2656_checked}). The TS/PS parity tests will fail until PowerShell 7 is installed (winget install Microsoft.PowerShell) or its directory is added to PATH. Failing closed, as before." >&2
 }
 # t/2656: run the vitest batches, with a discovered pwsh scoped to these child processes only.
 run_vitest_batches() {

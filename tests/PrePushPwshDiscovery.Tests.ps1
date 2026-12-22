@@ -11,36 +11,51 @@
     when they cannot resolve `pwsh` (t/2643), so an environment gap blocks the push with an error
     that looks like a code defect. These tests run the REAL hook against a scratch repo and a stub
     pnpm whose vitest branch emulates that dependency (resolve `pwsh` from the inherited PATH and
-    exec it; fail closed when absent), faulting each new decision site:
+    exec it; fail closed when absent), faulting every new decision site:
       - pwsh already on PATH              -> discovery does not run; existing resolution preserved;
-      - missing + real PS7 (Windows)     -> discovery succeeds; the vitest child processes see a
-                                             working pwsh and the push passes; APPENDING the
-                                             install directory shadows nothing: a probe run with
-                                             discovery off shows every other name (node, git, sh,
-                                             pnpm, control) resolving exactly the same, and the
-                                             only name whose resolvability changes is pwsh itself
-                                             (createdump.exe is deliberately not asserted: it also
-                                             lives in other PATH locations — Windows Performance
-                                             Toolkit, Azure Functions Core Tools — so whether it
-                                             changes is host-dependent, not a guarantee);
-      - missing/broken PS7 at the trusted location (Windows, child environment cleared so the
-                                             well-known ProgramFiles override actually reaches the
-                                             hook — an inherited launch does not carry it) ->
-                                             fail closed: the push stays blocked, with an
-                                             actionable diagnostic naming the checked candidates;
+      - missing + real PS7 (Windows)     -> discovery succeeds via the REGISTRY trust anchor
+                                             (HKLM ProgramFilesDir, read with reg.exe — never the
+                                             overridable $PROGRAMFILES env var); the vitest child
+                                             processes see a working pwsh and the push passes;
+                                             APPENDING the install directory shadows nothing: probe
+                                             runs with discovery on vs off record the ACTUAL resolved
+                                             path of every probe name, and node/git/sh/pnpm resolve
+                                             identically either way — the only names whose resolution
+                                             changes are pwsh (always) and at most createdump (host-
+                                             dependent: it also lives in other PATH locations —
+                                             Windows Performance Toolkit, Azure Functions Core Tools);
+      - untrusted ProgramFiles override  -> a valid-looking candidate under a caller-supplied
+                                             ProgramFiles is NEVER executed (the env var is not a
+                                             trust anchor); the success route names the registry root;
+      - trusted root cannot be established (no reg.exe on PATH) -> fail closed, push stays blocked;
+      - registry value points at a root with no PS7 -> fail closed ('not present');
+      - hanging candidate -> the probe is BOUNDED (coreutils timeout), fails closed, and the run
+                                             completes instead of holding the vitest lock forever;
+      - coreutils timeout absent / failing -> discovery fails closed (an unbounded probe could hold
+                                             the vitest lock, so discovery stops rather than risk it);
+      - invalid AITRIAD_PREPUSH_PWSH_PROBE_TIMEOUT -> WARN + fallback to the default;
       - a broken `pwsh` already on PATH   -> discovery does not run (existing resolution wins);
                                              the push fails exactly as it did before t/2656;
       - AITRIAD_PREPUSH_PWSH_DISCOVERY=off -> exactly the pre-t/2656 behavior;
-      - a genuinely failing vitest        -> still blocks, even when discovery succeeded.
-    There is deliberately NO environment seam that can introduce a candidate root: the only
-    candidate is $PROGRAMFILES\PowerShell\7\pwsh.exe, the standard install root, which only an
-    elevated process or the installer can write to (Lead, t/2656#3: trust comes from the
-    location, before the candidate is executed; an env-set root would let an untrusted executable
-    become a candidate, and verification executes candidates).
+      - a genuinely failing vitest        -> still blocks, even when discovery succeeded;
+      - delta route: a second changed file narrows the retry to the delta, and discovery still
+                                             succeeds (the full/delta routes are both demonstrated).
+    Every discovery diagnostic is scoped to the route it belongs to (Lead, t/2656#5): the timeout
+    check, the knob WARN and the fail-closed WARN all live INSIDE discover_pwsh_for_vitest, after
+    the mode/pwsh/OSTYPE gates, so none of them fires when discovery is off, pwsh is present, the
+    route is non-Windows, or no vitest step ran.
+    Trust boundary (Lead, t/2656#5): the trusted Program Files root comes from the HKLM registry
+    (ProgramFilesDir), read with reg.exe — NOT from the $PROGRAMFILES environment variable: the env
+    var is process-overridable (the override arm below proves a caller-supplied value is ignored),
+    while HKLM is machine-wide and writable only by an elevated process. The ACL assumption is
+    verified empirically (a non-elevated write into C:\Program Files\PowerShell\7 is denied; Users
+    hold ReadAndExecute only), so an unprivileged caller cannot plant a reparse point or an
+    untrusted executable inside the trusted root. There is deliberately NO environment seam that
+    can introduce a candidate root.
     Non-Windows behavior is unchanged by construction (the discovery gate is an $OSTYPE match, so
-    linux/darwin/WSL runners never discover); the off-arm test proves the skip path on any
-    platform, and the existing PrePush* suites running on the ubuntu CI exercise the gate's other
-    arm. The vitest lock is untouched (the PATH append is scoped to the vitest step's subshell).
+    linux/darwin/WSL runners never discover); the off-arm test proves the skip path on any platform,
+    and the existing PrePush* suites running on the ubuntu CI exercise the gate's other arm.
+    The vitest lock is untouched (the PATH append is scoped to the vitest step's subshell).
 #>
 
 Describe 'pre-push-checks.sh pwsh discovery for the vitest parity process (t/2656)' -Tag 'devops' {
@@ -66,7 +81,8 @@ Describe 'pre-push-checks.sh pwsh discovery for the vitest parity process (t/265
         # pwsh dependency — resolve `pwsh` from the inherited PATH and exec it, failing closed
         # when absent — unless AITRIAD_TEST_VITEST_RC forces a verdict. With
         # AITRIAD_TEST_PROBE_FILE set it also records, from inside the vitest child environment,
-        # whether each probe name resolves (the shadowing proof: only `pwsh` may change).
+        # the ACTUAL resolved path of each probe name (command -v output), or `absent` — the
+        # shadowing proof compares resolved paths, not mere resolvability (Lead, t/2656#5).
         $script:StubDir = New-TempDir 't2656-stub'
         [IO.File]::WriteAllText((Join-Path $script:StubDir 'pnpm'), @'
 #!/bin/sh
@@ -74,8 +90,8 @@ case " $* " in
   *" vitest "*)
     if [ -n "$AITRIAD_TEST_PROBE_FILE" ]; then
       for _stub_n in node git sh pnpm pwsh createdump t2656-control-name; do
-        if command -v "$_stub_n" >/dev/null 2>&1; then
-          echo "$_stub_n=resolvable" >>"$AITRIAD_TEST_PROBE_FILE"
+        if _stub_p=$(command -v "$_stub_n" 2>/dev/null); then
+          echo "$_stub_n=$_stub_p" >>"$AITRIAD_TEST_PROBE_FILE"
         else
           echo "$_stub_n=absent" >>"$AITRIAD_TEST_PROBE_FILE"
         fi
@@ -98,19 +114,55 @@ exit 0
 '@.Replace("`r`n", "`n"))
         if (-not $IsWindows) { chmod +x (Join-Path $script:StubDir 'pnpm') }
 
-        # PATH with every directory holding the named command removed. If that would also remove
-        # git (both in one directory, as pwsh and git are in /usr/bin on Linux), the test can't
-        # isolate the condition, so it is skipped rather than failing on "cannot find repo root".
-        function Get-PathWithout([string]$Command) {
-            $kept = @($env:PATH -split [regex]::Escape($script:Sep) | Where-Object {
-                $_ -and -not (Get-ChildItem -LiteralPath $_ -Filter "$Command*" -File -ErrorAction SilentlyContinue |
-                    Where-Object { $_.BaseName -eq $Command })
-            })
-            $hasGit = $kept | Where-Object {
-                Get-ChildItem -LiteralPath $_ -Filter 'git*' -File -ErrorAction SilentlyContinue | Where-Object { $_.BaseName -eq 'git' }
+        # PATH with every directory holding one of the named commands removed. If that would also
+        # remove git (a directory can hold both pwsh and git), the test can't isolate the
+        # condition, so it is skipped rather than failing on "cannot find repo root".
+        function Get-PathWithoutCommands([string[]]$Names) {
+            $kept = [System.Collections.Generic.List[string]]::new()
+            foreach ($dir in ($env:PATH -split [regex]::Escape($script:Sep))) {
+                if (-not $dir) { continue }
+                $hit = $false
+                foreach ($n in $Names) {
+                    $f = Get-ChildItem -LiteralPath $dir -Filter "$n*" -File -ErrorAction SilentlyContinue |
+                        Where-Object { $_.BaseName -eq $n } | Select-Object -First 1
+                    if ($f) { $hit = $true; break }
+                }
+                if (-not $hit) { $kept.Add($dir) }
             }
-            if (-not $hasGit) { Set-ItResult -Skipped -Because "removing $Command from PATH would also remove git" }
+            $hasGit = $false
+            foreach ($dir in $kept) {
+                if (Get-ChildItem -LiteralPath $dir -Filter 'git*' -File -ErrorAction SilentlyContinue |
+                        Where-Object { $_.BaseName -eq 'git' } | Select-Object -First 1) { $hasGit = $true; break }
+            }
+            if (-not $hasGit) { Set-ItResult -Skipped -Because "removing $($Names -join ', ') from PATH would also remove git" }
             $kept -join $script:Sep
+        }
+        function Get-PathWithout([string]$Command) { Get-PathWithoutCommands @($Command) }
+
+        # A minimal command environment: every file of Git's /usr/bin EXCEPT the coreutils
+        # `timeout`. Used to prove discovery fails closed when `timeout` is absent (Lead,
+        # t/2656#5): sh's command lookup ignores the exec bit on NTFS, so a fake `timeout`
+        # cannot shadow the real one — the name must be absent from PATH instead. The msys
+        # runtime DLLs live in /usr/bin too, so a copied sh.exe keeps working.
+        $script:MinimalBin = $null
+        function Get-MinimalBin {
+            if ($script:MinimalBin) { return $script:MinimalBin }
+            $usrBin = ''
+            if ($script:Sh) {
+                $gitRoot = Split-Path (Split-Path $script:Sh -Parent) -Parent
+                $candidate = Join-Path $gitRoot 'usr/bin'
+                if (Test-Path (Join-Path $candidate 'timeout.exe')) { $usrBin = $candidate }
+            }
+            if (-not $usrBin) {
+                Set-ItResult -Skipped -Because 'no Git usr/bin with timeout.exe found; cannot build a minimal command environment'
+                $script:MinimalBin = ''
+                return ''
+            }
+            $mb = New-TempDir 't2656-minimalbin'
+            Get-ChildItem -LiteralPath $usrBin -File | Where-Object { $_.BaseName -ne 'timeout' } |
+                Copy-Item -Destination $mb
+            $script:MinimalBin = $mb
+            $mb
         }
 
         # A scratch repo whose last commit changes one taxonomy-editor TS file, so the plan has a
@@ -162,7 +214,7 @@ exit 0
         # well-known ProgramFiles variable differ for the hook process (an inherited launch does
         # not carry an override of a well-known variable — empirical: parent sees the override,
         # the sh/cmd children see the system value; a cleared environment + explicit set does
-        # reach them). Used to construct the fail-closed arms against a fake trusted location.
+        # reach them). Used to prove the env var is NOT a trust anchor (Lead, t/2656#5).
         function Invoke-ChecksIsolatedEnv([string]$Repo, [string]$Path, [hashtable]$ExtraEnv = @{}) {
             $base = (& git -C $Repo rev-parse HEAD~1).Trim(); $head = (& git -C $Repo rev-parse HEAD).Trim()
             $psi = New-Object System.Diagnostics.ProcessStartInfo
@@ -190,6 +242,17 @@ exit 0
             $p.WaitForExit()
             [pscustomobject]@{ Code = $p.ExitCode; Out = (@($so.Result) + @($se.Result)) -join "`n" }
         }
+
+        # A fake reg.exe (a shebang script named reg.exe) that answers every query with a forged
+        # ProgramFilesDir value — the test seam for the registry-trust fault arms (hanging
+        # candidate, absent candidate). PATH order decides; the real reg.exe stays untouched.
+        function New-FakeRegDir([string]$ForgedWindowsValue) {
+            $d = New-TempDir 't2656-fakereg'
+            $scriptText = "#!/bin/sh`necho '    ProgramFilesDir    REG_SZ    $ForgedWindowsValue'`nexit 0`n"
+            [IO.File]::WriteAllText((Join-Path $d 'reg.exe'), $scriptText.Replace("`r`n", "`n"))
+            if (-not $IsWindows) { chmod +x (Join-Path $d 'reg.exe') }
+            $d
+        }
     }
 
     AfterAll {
@@ -208,7 +271,7 @@ exit 0
         $res.Out | Should -Not -Match 't/2656'
     }
 
-    It 'Windows: missing PATH with a real installed pwsh succeeds, appends the install directory, and shadows nothing' {
+    It 'Windows: missing PATH with a real installed pwsh succeeds via the registry trust anchor, appends the install directory, and shadows nothing' {
         if (-not $IsWindows) { Set-ItResult -Skipped -Because 'discovery is Windows-only (the hook gates on $OSTYPE)' }
         if (-not (Get-Command pwsh -ErrorAction SilentlyContinue)) { Set-ItResult -Skipped -Because 'no installed pwsh to discover' }
         $r = New-ScratchRepo
@@ -226,9 +289,10 @@ exit 0
         $res.Out | Should -Match 't/2656: pwsh is not on PATH; discovered PowerShell 7 at'
         $res.Out | Should -Match 'PowerShell/7/pwsh\.exe'
         (Get-Content $log) -contains 'pwsh-probe rc=0' | Should -BeTrue
-        # Appending shadows nothing: with discovery off, every probe name resolves exactly the
-        # same as with discovery on, except the two names the exposed install directory adds
-        # (pwsh, createdump — both real Microsoft tools; nothing existing is shadowed or reordered).
+        # Appending shadows nothing: with discovery off, every probe name resolves to the SAME
+        # actual path as with discovery on, except the names the exposed install directory adds
+        # (pwsh always; at most createdump — host-dependent: it also lives in other PATH
+        # locations on some hosts). Appending never reorders or shadows an existing resolution.
         $probeOff = Join-Path ([IO.Path]::GetTempPath()) "t2656-probe-off-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
         $script:Temps.Add($probeOff)
         $resOff = Invoke-Checks $r (Get-PathWithout 'pwsh') @{
@@ -239,61 +303,170 @@ exit 0
         }
         $resOff.Code | Should -Be 1   # pwsh genuinely missing: the pre-t/2656 failure, kept
         $on = @(Get-Content $probeOn); $off = @(Get-Content $probeOff)
-        # The only name whose resolvability changes is pwsh. Appending never reorders or shadows
-        # an existing resolution, so node/git/sh/pnpm resolve the same either way, and the control
-        # name is absent either way. createdump is deliberately not asserted (host-dependent: it
-        # also lives in other PATH locations on some hosts). NOTE: assign-then-count, never an
-        # inline `@($diff = Compare-Object …)` — an assignment statement emits nothing to the
-        # pipeline, so the @() capture would be empty and the count would read 0.
-        $diff = @(Compare-Object $on $off | Where-Object { $_.InputObject -like 'pwsh=*' })
-        $diff.Count | Should -Be 2
-        @($on) -contains 'pwsh=resolvable' | Should -BeTrue
+        # NOTE: assign-then-count, never an inline `@($diff = Compare-Object …)` — an assignment
+        # statement emits nothing to the pipeline, so the @() capture would be empty.
+        $pwshOn = @($on | Where-Object { $_ -like 'pwsh=*' } | ForEach-Object { $_.Substring(5) })
+        $pwshOn.Count | Should -Be 1
+        $pwshOn[0] | Should -Match 'PowerShell/7/pwsh'
         @($off) -contains 'pwsh=absent' | Should -BeTrue
         foreach ($n in @('node', 'git', 'sh', 'pnpm')) {
-            @($on) -contains "$n=resolvable" | Should -BeTrue
-            @($off) -contains "$n=resolvable" | Should -BeTrue
+            $vOn = @($on | Where-Object { $_ -like "$n=*" } | ForEach-Object { $_.Substring($n.Length + 1) })
+            $vOff = @($off | Where-Object { $_ -like "$n=*" } | ForEach-Object { $_.Substring($n.Length + 1) })
+            $vOn.Count | Should -Be 1
+            $vOff.Count | Should -Be 1
+            $vOn[0] | Should -Be $vOff[0]   # identity: the ACTUAL resolved path is unchanged
         }
         @($on) -contains 't2656-control-name=absent' | Should -BeTrue
         @($off) -contains 't2656-control-name=absent' | Should -BeTrue
+        $diff = @(Compare-Object $on $off)
+        $unexpected = @($diff | Where-Object { $_.InputObject -notmatch '^(pwsh|createdump)=' })
+        $unexpected.Count | Should -Be 0
+        @($diff | Where-Object { $_.InputObject -like 'pwsh=*' }).Count | Should -Be 2
     }
 
-    It 'Windows: a broken pwsh at the trusted location fails closed with an actionable diagnostic and the push stays blocked' {
+    It 'Windows: a valid-looking pwsh under an untrusted ProgramFiles override is NOT executed; the registry route succeeds' {
         if (-not $IsWindows) { Set-ItResult -Skipped -Because 'discovery is Windows-only (the hook gates on $OSTYPE)' }
+        if (-not (Get-Command pwsh -ErrorAction SilentlyContinue)) { Set-ItResult -Skipped -Because 'no installed pwsh to discover' }
         $r = New-ScratchRepo
-        # The child environment is cleared so the ProgramFiles override reaches the hook: the
-        # trusted location is a fake root holding an unverifiable pwsh.exe.
-        $broken = New-TempDir 't2656-broken'
-        $psDir = Join-Path $broken 'PowerShell/7'
-        New-Item -ItemType Directory -Path $psDir | Out-Null
-        [IO.File]::WriteAllText((Join-Path $psDir 'pwsh.exe'), "not-a-executable`n")
+        # The child environment is cleared so the ProgramFiles override reaches the hook — and is
+        # IGNORED: the trusted root comes from HKLM, not from the environment (Lead, t/2656#5).
+        $fakeRoot = New-TempDir 't2656-fakeroot'
+        $fakePsDir = Join-Path $fakeRoot 'PowerShell/7'
+        New-Item -ItemType Directory -Path $fakePsDir | Out-Null
+        # A candidate that is valid-LOOKING: it runs, prints 7, and would PASS verification if the
+        # env var were a trust anchor. If the hook ever executed it, the marker appears.
+        $marker = Join-Path ([IO.Path]::GetTempPath()) "t2656-fake-executed-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+        $script:Temps.Add($marker)
+        $markerMsys = '/' + $marker.Substring(0, 1) + '/' + ($marker.Substring(3) -replace '\\', '/')
+        [IO.File]::WriteAllText((Join-Path $fakePsDir 'pwsh.exe'), "#!/bin/sh`ntouch '$markerMsys'`necho 7`n")
         $log = Join-Path ([IO.Path]::GetTempPath()) "t2656-log-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
         $script:Temps.Add($log)
         $res = Invoke-ChecksIsolatedEnv $r (Get-PathWithout 'pwsh') @{
-            ProgramFiles       = $broken
-            AITRIAD_TEST_LOG  = $log
+            ProgramFiles       = $fakeRoot
+            AITRIAD_TEST_LOG   = $log
         }
+        $res.Code | Should -Be 0
+        $res.Out | Should -Match 't/2656: pwsh is not on PATH; discovered PowerShell 7 at'
+        Test-Path -LiteralPath $marker | Should -BeFalse   # the untrusted candidate was NEVER executed
+        $res.Out | Should -Not -Match 't2656-fakeroot'   # no diagnostic ever names the forged root
+        (Get-Content $log) -contains 'pwsh-probe rc=0' | Should -BeTrue
+    }
+
+    It 'Windows: a trusted root that cannot be established (no reg.exe on PATH) fails closed' {
+        if (-not $IsWindows) { Set-ItResult -Skipped -Because 'discovery is Windows-only (the hook gates on $OSTYPE)' }
+        $r = New-ScratchRepo
+        $log = Join-Path ([IO.Path]::GetTempPath()) "t2656-log-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+        $script:Temps.Add($log)
+        # Removing the directory that holds reg.exe also removes system32 from the child PATH; the
+        # hook must fail closed instead of discovering, and the push stays blocked.
+        $res = Invoke-Checks $r (Get-PathWithoutCommands @('reg', 'pwsh')) @{ AITRIAD_TEST_LOG = $log }
         $res.Code | Should -Be 1
         $res.Out | Should -Match 'WARN t/2656: pwsh is not on PATH and no verified PowerShell 7 installation was found'
-        $res.Out | Should -Match 'present, failed verification'
-        $res.Out | Should -Match 'winget install Microsoft\.PowerShell'
+        $res.Out | Should -Match 'the trusted root could not be established'
         (Get-Content $log) -contains 'pwsh-missing' | Should -BeTrue
     }
 
-    It 'Windows: a genuinely absent pwsh at the trusted location fails closed the same way' {
+    It 'Windows: a registry value pointing at a root with no PS7 fails closed (not present)' {
         if (-not $IsWindows) { Set-ItResult -Skipped -Because 'discovery is Windows-only (the hook gates on $OSTYPE)' }
         $r = New-ScratchRepo
         $empty = New-TempDir 't2656-emptyroot'
+        $fakeReg = New-FakeRegDir "$empty"
         $log = Join-Path ([IO.Path]::GetTempPath()) "t2656-log-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
         $script:Temps.Add($log)
-        $res = Invoke-ChecksIsolatedEnv $r (Get-PathWithout 'pwsh') @{
-            ProgramFiles       = $empty
-            AITRIAD_TEST_LOG  = $log
-        }
+        $res = Invoke-Checks $r "$fakeReg$($script:Sep)$(Get-PathWithout 'pwsh')" @{ AITRIAD_TEST_LOG = $log }
         $res.Code | Should -Be 1
         $res.Out | Should -Match 'WARN t/2656: pwsh is not on PATH and no verified PowerShell 7 installation was found'
         $res.Out | Should -Match 'not present'
         $res.Out | Should -Match 'winget install Microsoft\.PowerShell'
         (Get-Content $log) -contains 'pwsh-missing' | Should -BeTrue
+    }
+
+    It 'Windows: a hanging candidate is bounded by the probe timeout, fails closed, and the run completes' {
+        if (-not $IsWindows) { Set-ItResult -Skipped -Because 'discovery is Windows-only (the hook gates on $OSTYPE)' }
+        $r = New-ScratchRepo
+        # A fake reg.exe forges the trusted root to point at a root whose pwsh.exe hangs forever.
+        # The probe must be BOUNDED (coreutils timeout): the run completes in seconds instead of
+        # holding the vitest lock for the hang's lifetime, and discovery fails closed.
+        $hangRoot = New-TempDir 't2656-hangroot'
+        $hangPsDir = Join-Path $hangRoot 'PowerShell/7'
+        New-Item -ItemType Directory -Path $hangPsDir | Out-Null
+        [IO.File]::WriteAllText((Join-Path $hangPsDir 'pwsh.exe'), "#!/bin/sh`nsleep 600`n")
+        $fakeReg = New-FakeRegDir "$hangRoot"
+        $log = Join-Path ([IO.Path]::GetTempPath()) "t2656-log-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+        $script:Temps.Add($log)
+        $sw = [System.Diagnostics.Stopwatch]::StartNew()
+        $res = Invoke-Checks $r "$fakeReg$($script:Sep)$(Get-PathWithout 'pwsh')" @{
+            AITRIAD_TEST_LOG                    = $log
+            AITRIAD_PREPUSH_PWSH_PROBE_TIMEOUT = '2'
+        }
+        $sw.Stop()
+        $res.Code | Should -Be 1
+        $res.Out | Should -Match 'WARN t/2656: pwsh is not on PATH and no verified PowerShell 7 installation was found'
+        $res.Out | Should -Match 'present, failed verification'
+        (Get-Content $log) -contains 'pwsh-missing' | Should -BeTrue
+        $sw.Elapsed.TotalSeconds | Should -BeLessThan 120   # bounded: the hang never holds the run
+    }
+
+    It 'Windows: a failing coreutils timeout (exit 125) fails closed' {
+        if (-not $IsWindows) { Set-ItResult -Skipped -Because 'discovery is Windows-only (the hook gates on $OSTYPE)' }
+        $r = New-ScratchRepo
+        # Simulate a FAILING coreutils `timeout`. Git's sh.exe unconditionally prepends its own
+        # /usr/bin (where the real timeout.exe lives) to every child's PATH — empirical: even
+        # `env -i` cannot remove it — so PATH order cannot shadow it. bash's exported-function
+        # import (BASH_FUNC_<name>%%) can: the function is imported into the hook's sh and
+        # shadows the PATH lookup, exactly as a broken timeout would behave from the hook's
+        # point of view (the probe fails; discovery must fail closed, never run unbounded).
+        $log = Join-Path ([IO.Path]::GetTempPath()) "t2656-log-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+        $script:Temps.Add($log)
+        [Environment]::SetEnvironmentVariable('BASH_FUNC_timeout%%', '() { return 125; }', 'Process')
+        try {
+            $res = Invoke-Checks $r (Get-PathWithout 'pwsh') @{ AITRIAD_TEST_LOG = $log }
+            $res.Code | Should -Be 1
+            $res.Out | Should -Match 'WARN t/2656: pwsh is not on PATH and no verified PowerShell 7 installation was found'
+            $res.Out | Should -Match 'present, failed verification'
+            (Get-Content $log) -contains 'pwsh-missing' | Should -BeTrue
+        } finally {
+            [Environment]::SetEnvironmentVariable('BASH_FUNC_timeout%%', $null, 'Process')
+        }
+    }
+
+    It 'Windows: coreutils timeout absent from PATH fails closed instead of running an unbounded probe' {
+        if (-not $IsWindows) { Set-ItResult -Skipped -Because 'discovery is Windows-only (the hook gates on $OSTYPE)' }
+        $r = New-ScratchRepo
+        # Simulate an ABSENT coreutils `timeout`. Git's sh.exe unconditionally prepends its own
+        # /usr/bin (where the real timeout.exe lives) to every child's PATH, so stripping it from
+        # the inherited PATH cannot make `timeout` unresolvable. An exported `command` function
+        # that refuses `command -v timeout` makes the hook's own bounded-probe precondition fail —
+        # exactly the condition the hook checks — while every other command lookup passes through
+        # to the builtin unchanged.
+        $log = Join-Path ([IO.Path]::GetTempPath()) "t2656-log-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+        $script:Temps.Add($log)
+        $shim = '() { if [ "$1" = "-v" ] && [ "$2" = "timeout" ]; then return 1; fi; builtin command "$@"; }'
+        [Environment]::SetEnvironmentVariable('BASH_FUNC_command%%', $shim, 'Process')
+        try {
+            $res = Invoke-Checks $r (Get-PathWithout 'pwsh') @{ AITRIAD_TEST_LOG = $log }
+            $res.Code | Should -Be 1
+            $res.Out | Should -Match "coreutils 'timeout' is not on PATH"
+            $res.Out | Should -Match 'failing closed'
+            (Get-Content $log) -contains 'pwsh-missing' | Should -BeTrue
+        } finally {
+            [Environment]::SetEnvironmentVariable('BASH_FUNC_command%%', $null, 'Process')
+        }
+    }
+
+    It 'Windows: an invalid probe-timeout value WARNs and falls back to the default' {
+        if (-not $IsWindows) { Set-ItResult -Skipped -Because 'discovery is Windows-only (the hook gates on $OSTYPE)' }
+        if (-not (Get-Command pwsh -ErrorAction SilentlyContinue)) { Set-ItResult -Skipped -Because 'no installed pwsh to discover' }
+        $r = New-ScratchRepo
+        $log = Join-Path ([IO.Path]::GetTempPath()) "t2656-log-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+        $script:Temps.Add($log)
+        $res = Invoke-Checks $r (Get-PathWithout 'pwsh') @{
+            AITRIAD_TEST_LOG                    = $log
+            AITRIAD_PREPUSH_PWSH_PROBE_TIMEOUT = 'abc'
+        }
+        $res.Out | Should -Match "AITRIAD_PREPUSH_PWSH_PROBE_TIMEOUT='abc' is not a positive integer; using 20s"
+        $res.Code | Should -Be 0
+        $res.Out | Should -Match 't/2656: pwsh is not on PATH; discovered PowerShell 7 at'
     }
 
     It 'a broken pwsh already on PATH is not masked: discovery does not run and the push fails exactly as before t/2656' {
@@ -332,5 +505,39 @@ exit 0
         $res.Code | Should -Be 1
         $res.Out | Should -Match 't/2656: pwsh is not on PATH; discovered PowerShell 7 at'
         $res.Out | Should -Match 'BLOCKED'
+    }
+
+    It 'the delta route: a second changed file narrows the retry to the delta, and discovery still succeeds' {
+        if (-not $IsWindows) { Set-ItResult -Skipped -Because 'discovery is Windows-only (the hook gates on $OSTYPE)' }
+        if (-not (Get-Command pwsh -ErrorAction SilentlyContinue)) { Set-ItResult -Skipped -Because 'no installed pwsh to discover' }
+        $r = New-ScratchRepo
+        $markerDir = New-TempDir 't2656-marker-delta'
+        $log = Join-Path ([IO.Path]::GetTempPath()) "t2656-log-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+        $script:Temps.Add($log)
+        $probe1 = Join-Path ([IO.Path]::GetTempPath()) "t2656-probe-d1-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+        $script:Temps.Add($probe1)
+        $res1 = Invoke-Checks $r (Get-PathWithout 'pwsh') @{
+            AITRIAD_TEST_LOG            = $log
+            AITRIAD_TEST_PROBE_FILE     = $probe1
+            AITRIAD_PREPUSH_MARKER_DIR = $markerDir
+        }
+        $res1.Code | Should -Be 0
+        # Move HEAD: a second change to the same file narrows the retry to the delta (the camp
+        # baseline test is not in the scratch repo, so the delta list is exactly the one file).
+        $f = Join-Path $r 'taxonomy-editor/src/a.ts'
+        [IO.File]::WriteAllText($f, "export const a = 2;`n")
+        & git -C $r add -- taxonomy-editor/src/a.ts
+        & git -C $r -c user.email=t@example.invalid -c user.name=t commit -q -m change2
+        $probe2 = Join-Path ([IO.Path]::GetTempPath()) "t2656-probe-d2-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+        $script:Temps.Add($probe2)
+        $res2 = Invoke-Checks $r (Get-PathWithout 'pwsh') @{
+            AITRIAD_TEST_LOG            = $log
+            AITRIAD_TEST_PROBE_FILE     = $probe2
+            AITRIAD_PREPUSH_MARKER_DIR = $markerDir
+        }
+        $res2.Code | Should -Be 0
+        $res2.Out | Should -Match 'delta run: 1 files'
+        $res2.Out | Should -Match 't/2656: pwsh is not on PATH; discovered PowerShell 7 at'
+        @(Get-Content $probe2 | Where-Object { $_ -like 'pwsh=*' -and $_ -notlike 'pwsh=absent' }).Count | Should -Be 1
     }
 }
