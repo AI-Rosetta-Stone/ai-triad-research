@@ -50,6 +50,9 @@ let config: CommunityTopicStoresConfig = UNCONFIGURED;
 /** Called once by server.ts with the registry's default id and `ctx.topicBlobBackends`. `null` restores the unconfigured state (tests). */
 export function configureCommunityTopicStores(next: CommunityTopicStoresConfig | null): void { config = next ?? UNCONFIGURED; }
 
+/** The default topic's id (for the callers that are default-topic only until PR 3 moves shared links and exports). */
+export function defaultCommunityTopicId(): string { return config.defaultTopicId; }
+
 /** One topic's view of one community collection. `dir` and `file` are the names to pass to `backend` (both '/'-joined for a non-default topic). */
 export interface CommunityStoreScope {
   readonly topicId: string;

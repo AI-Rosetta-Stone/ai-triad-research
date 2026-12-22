@@ -470,7 +470,7 @@ describe('Community Library workflow (integration)', () => {
     expect(communityId).toBeTruthy();
 
     // Community library now has the chat
-    const communityChats = await userContext.runWithUser(author, () => community.listCommunityChats());
+    const communityChats = await userContext.runWithUser(author, () => community.listCommunityChats('ai-policy'));
     expect(communityChats).toHaveLength(1);
 
     const listed = communityChats[0] as any;
@@ -513,7 +513,7 @@ describe('Community Library workflow (integration)', () => {
     const rejected = await userContext.runWithUser(admin, () => community.listSubmissions('rejected'));
     expect(rejected).toHaveLength(1);
 
-    const debates = await userContext.runWithUser(author, () => community.listCommunityDebates());
+    const debates = await userContext.runWithUser(author, () => community.listCommunityDebates('ai-policy'));
     expect(debates).toHaveLength(0);
   });
 
