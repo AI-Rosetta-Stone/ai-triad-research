@@ -7,7 +7,7 @@
   "endLine": 268,
   "cc": 10,
   "targetCc": 10,
-  "characterizationTest": "lib/debate/taxonomyGapAnalysisSpeakerKey.test.ts",
+  "characterizationTest": null,
   "ticket": "t/2778",
   "issue": 1,
   "fileBaseline": [
