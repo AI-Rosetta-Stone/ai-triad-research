@@ -265,7 +265,6 @@ export const CODE_UNDER_TEST = [
   'docs/agent-pr-approval.md', // doc linked from tier-check's PR comment text
   'docs/lessons/INDEX.md', // generated doc; the subject of the lessons-index freshness step
   'research/comp-linguist/docs/metric-provenance-register.md', // doc read by CalibrationEpochCheck (warn-only)
-  'taxonomy-snapshot/snapshot-meta.json', // overwritten by a stub in ci.yml before the container build
   'lib/debate/soul-docs/pov-tags.json', // product registry; the subject of the pov-tags scan step
   'Dockerfile', // dev image; Trivy scan subject
   'taxonomy-editor/Dockerfile', // prod image; container build and Trivy scan subject
