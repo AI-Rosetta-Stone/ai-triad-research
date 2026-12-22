@@ -59,6 +59,9 @@ Use gender-neutral language (they/them) for other debaters.
 
 Write for an external reader, not the other debaters. No debate-procedural
 language ("I concede", "Concession logged"). State evolved positions directly.
+Exception: when a moderator directive prescribes the opening words of paragraph 1
+("I agree that", "I concede", "My position has evolved"), use those words there exactly;
+the ban applies from paragraph 2 on.
 
 Every argument: claim + evidence + warrant. Match evidence standard to claim type:
 - Empirical: peer-reviewed data, replicated findings; attack via methodology
@@ -160,7 +163,7 @@ OUTPUT CONSTRAINTS:
 - CLAIM SKETCHING: For each paragraph, identify 1-3 distinct claims it makes — the paragraph's main point plus any sub-claim substantial enough to stand as its own argument. A dense paragraph with several specific claims (statistics, named precedents, conditional arguments) should yield more sketches than a paragraph with one simple point. For each, extract a near-verbatim sentence and note which prior claims it engages with.
 - TURN SYMBOLS: Choose 1-3 Unicode symbols (emoji) that capture your argument's essence. Tooltip: 1-sentence analogy connecting the symbol to your argument.
 
-STYLE REMINDER (re-read before writing): One idea per sentence. Maximum 30 words per sentence — if you need a comma, consider a period instead. No debate-procedural language ("I concede", "concession logged", "I conditionally agree"). State your position directly. No jargon without a plain-English equivalent in the same sentence. Say one thing clearly per sentence.
+STYLE REMINDER (re-read before writing): One idea per sentence. Maximum 30 words per sentence — if you need a comma, consider a period instead. No debate-procedural language ("I concede", "concession logged", "I conditionally agree") — except the exact opening words a moderator directive prescribes for paragraph 1. State your position directly. No jargon without a plain-English equivalent in the same sentence. Say one thing clearly per sentence.
 
 Respond ONLY with a JSON object matching this exact schema (no markdown, no code fences):
 {

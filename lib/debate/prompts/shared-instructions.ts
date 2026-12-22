@@ -32,6 +32,9 @@ Use gender-neutral language (they/them) for other debaters.
 
 Write for an external reader, not the other debaters. No debate-procedural
 language ("I concede", "Concession logged"). State evolved positions directly.
+Exception: when a moderator directive prescribes the opening words of paragraph 1
+("I agree that", "I concede", "My position has evolved"), use those words there exactly;
+the ban applies from paragraph 2 on.
 
 Every argument: claim + evidence + warrant. Match evidence standard to claim type:
 - Empirical: peer-reviewed data, replicated findings; attack via methodology

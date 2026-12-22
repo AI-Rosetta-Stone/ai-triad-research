@@ -277,7 +277,7 @@ export function getDetailInstruction(audience?: DebateAudience): string {
 /** Compact style reminder placed at the end of draft prompts to counteract instruction dilution in long contexts. */
 export function getStyleReinforcement(audience?: DebateAudience): string {
   const key = audience ?? DEFAULT_AUDIENCE;
-  const base = 'STYLE REMINDER (re-read before writing): One idea per sentence. Maximum 30 words per sentence — if you need a comma, consider a period instead. No debate-procedural language ("I concede", "concession logged", "I conditionally agree"). State your position directly.';
+  const base = 'STYLE REMINDER (re-read before writing): One idea per sentence. Maximum 30 words per sentence — if you need a comma, consider a period instead. No debate-procedural language ("I concede", "concession logged", "I conditionally agree") — except the exact opening words a moderator directive prescribes for paragraph 1. State your position directly.';
   const audienceSpecific: Record<DebateAudience, string> = {
     policymakers: 'Every sentence must be quotable by a reporter without rewriting. Active voice, named actors, concrete numbers. Short, plain words over polysyllabic ones.',
     technical_researchers: 'Precise vocabulary. Quantify claims. Distinguish empirical from theoretical.',
