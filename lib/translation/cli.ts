@@ -24,7 +24,11 @@
  *              Same rule as lib/translation/locator.ts (only terms with status do_not_use_bare; quoted spans and code are
  *              skipped; boundary characters needed on both sides). `resolve` accepts an occurrence as returned here
  *              ({term, context_before, context_after}); start, end and quote are ignored.
- *   info     { "id", "op": "info" }  -> versions, prompt_path, prompt_sha256 (the template file, one source: lib/translation/fallbackPrompt.md)
+ *   info     { "id", "op": "info" }  -> versions, prompt_path, prompt_sha256 (the template as rendered for the topic, before the term, context and senses are added; one source file: lib/translation/fallbackPrompt.md. The built-in AI topic's value is the hash the file had before {{taxonomy_clause}})
+ *
+ * TOPIC: `--topic-pack <dir>` (a folder holding topic.json, relative to the cwd) names the topic the model-stage prompt is written for, through the one
+ * selection the debate CLI uses (lib/debate/topicSelect.ts); a missing or invalid pack stops the start (exit 2) and is never swapped for the AI topic.
+ * Without it the built-in AI topic. The dictionary is still the one --dictionary names.
  *
  * `resolver_version` = the stage source hash + config + the embedding model id from sense_embeddings.json + the ONNX model
  * file's sha256 (AI_TRIAD_ONNX_MODEL_DIR or ~/.cache/onnx-models/all-MiniLM-L6-v2), so an embedder change shows up.
@@ -45,13 +49,13 @@ import * as readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { argOf, BridgeRequestError, routeLogsToStderr, serveLines, type BridgeHandler } from '../claims/jsonLinesBridge.js';
 import { ActionableError } from '../debate/errors.js';
+import { selectTopic } from '../debate/topicSelect.js';
 import { createLoader, type DictionaryLoader } from '../dictionary/loader.js';
 import type { SenseEmbeddingEntry } from '../dictionary/types.js';
 import { resolveWithEnsemble } from './ensemble.js';
 import { lowerSameLength } from '../entities/lowerSameLength.js';
 import { locateOccurrences } from './locator.js';
 import { buildFallbackPrompt, FALLBACK_PROMPT_PATH, fallbackPromptSha256 } from './llmFallback.js';
-import { BUILTIN_AI_CONTEXT } from '../topic/builtinContext.js';
 import { campDefaultSense, DEFAULT_ENSEMBLE, DEFAULT_ROUTING, resolveOccurrence, resolverVersion, type Occurrence } from './validationScore.js';
 
 export interface TranslationBridgeDeps {
@@ -66,7 +70,7 @@ export interface TranslationBridgeDeps {
   /** Overrides the hashed-source directory (tests). */
   sourceDir?: string;
   warn?: (line: string) => void;
-  /** The topic the model-stage prompt is for. The CLI has no topic selection yet: runCli passes the built-in AI topic explicitly (t/2758). */
+  /** The topic the model-stage prompt is for (runCli: --topic-pack, else the built-in AI topic). */
   topic: { id: string; domainPhrase: string };
 }
 
@@ -180,6 +184,16 @@ function dictionaryDir(argv: readonly string[]): string {
   return path.join(root, 'dictionary');
 }
 
+/** The --topic-pack value, or undefined when the flag is absent. A flag with no value, a blank one or another flag in its place is refused: it must never start the AI topic by accident. */
+function topicPackArg(argv: readonly string[]): string | undefined {
+  if (!argv.includes('--topic-pack')) return undefined;
+  const v = argOf(argv, 'topic-pack');
+  if (v === undefined || v.trim() === '' || v.startsWith('--')) {
+    throw new ActionableError({ goal: 'Start the translation bridge', problem: '--topic-pack has no pack directory', location: 'translation/cli', nextSteps: ['Pass --topic-pack <dir> (a folder holding topic.json)', 'Or leave --topic-pack out to run the built-in AI topic'] });
+  }
+  return v;
+}
+
 export type ExecutionProvider = 'cpu' | 'gpu';
 
 /** The embedder's execution provider for this process (t/1476): CPU unless `--gpu`. Sets AI_TRIAD_ONNX_FORCE_CPU in `env`
@@ -233,7 +247,7 @@ export async function runCli(
       onnxId: io.embedContext !== undefined ? undefined : onnxIdentity(onnxModelId(), ep),
       configHash: dictionaryConfigHash(dir, embText),
       warn,
-      topic: BUILTIN_AI_CONTEXT, // no topic selection in this CLI yet (t/2758: the CLI half is split out)
+      topic: (await selectTopic(topicPackArg(argv), process.cwd(), (_level, message) => warn(message))).ctx,
     });
     console.error(`translation/cli: ready, resolver_version ${bridge.resolverVersion}, config_hash ${bridge.configHash}`);
     const rl = readline.createInterface({ input: io.input ?? process.stdin, crlfDelay: Infinity });
