@@ -11,7 +11,8 @@ import type {
   GapInjection,
   CrossCuttingProposal,
 } from '../types.js';
-import { POVER_INFO, POV_KEYS, normalizeVerdict } from '../types.js';
+import { POV_KEYS, normalizeVerdict } from '../types.js';
+import { seatLabelFor } from '../seatInfo.js';
 import type { PovKey } from '../types.js';
 import { allCampNodes, campEntries } from '../campAccessors.js';
 import type { UnengagedNode } from '../gapCheck.js';
@@ -406,7 +407,7 @@ export async function trackPerClaimDrift(
     const abandonedTexts = abandonedNoExcuse
       .map(e => openingClaims.find(c => c.id === e.claim_id)?.text)
       .filter(Boolean) as string[];
-    const speakerLabel = POVER_INFO[speaker]?.label ?? speaker;
+    const speakerLabel = seatLabelFor(ctx.camps, speaker);
     const entry = ctx.addEntry({
       type: 'system',
       speaker: 'system',
@@ -545,8 +546,8 @@ export async function validateSteelmans(
       const targetCommitments = { asserted };
 
       if (node.steelman_check.verdict === 'diverges') {
-        const targetLabel = POVER_INFO[targetPover as Exclude<SpeakerId, 'user'>]?.label ?? targetPover;
-        const speakerLabel = POVER_INFO[speaker]?.label ?? speaker;
+        const targetLabel = seatLabelFor(ctx.camps, targetPover);
+        const speakerLabel = seatLabelFor(ctx.camps, speaker);
         const topAssertions = targetCommitments.asserted.slice(-3).map(a => `"${a}"`).join('; ');
 
         const steelEntry = ctx.addEntry({
@@ -561,8 +562,8 @@ export async function validateSteelmans(
         });
       }
     } catch (err) {
-      getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', debate_id: ctx.session?.id, message: `Steelman validation failed for ${POVER_INFO[speaker].label}`, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-      ctx.warn(`Steelman validation for ${POVER_INFO[speaker].label}`, err, 'Non-critical — skipping validation');
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', debate_id: ctx.session?.id, message: `Steelman validation failed for ${seatLabelFor(ctx.camps, speaker)}`, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+      ctx.warn(`Steelman validation for ${seatLabelFor(ctx.camps, speaker)}`, err, 'Non-critical — skipping validation');
     }
   }
 }

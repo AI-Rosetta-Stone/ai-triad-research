@@ -1,0 +1,21 @@
+// t/2879 (A4.2b): files that have moved their seat labels onto the debate's topic must not read the AI table again. The list only grows.
+import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const MOVED = [
+  'seatInfo.ts',   // the one reader of the table, for the built-in topic
+  'debateEngine/phases/crossRespond.ts',
+  'claimExtractionPipeline/extract.ts',
+  'claimExtractionPipeline/gapAndDrift.ts',
+  'claimExtractionPipeline/helpers.ts',
+  'moderator.ts',
+];
+describe('moved files do not read POVER_INFO', () => {
+  it.each(MOVED.filter(f => f !== 'seatInfo.ts'))('%s', (rel) => {
+    const code = fs.readFileSync(path.resolve(here, rel), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
+    expect(code).not.toMatch(/\bPOVER_INFO\b/);
+  });
+});
