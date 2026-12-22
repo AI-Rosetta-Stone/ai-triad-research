@@ -199,8 +199,9 @@ Describe 'Invoke-BatchSummary characterization (t/3910)' -Tag 'ingestion' {
                 $m = Get-Meta $id
                 $m.summary_status  | Should -Be 'current'
                 $m.summary_version | Should -Be '2.0.0'
-                Get-Content (Join-Path $sourcesDir "$id/metadata.json") -Raw |
-                    Should -Match '"summary_updated":\s*"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ"'
+                $raw = Get-Content (Join-Path $sourcesDir "$id/metadata.json") -Raw
+                $raw | Should -Match '"summary_checked":\s*"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ"'   # t/2760: confirmed current, no regeneration
+                $raw | Should -Not -Match '"summary_updated"' -Because 'a doc the batch only marks current was not regenerated (t/2760)'
             }
             (Get-Meta 'saf').summary_status | Should -Be 'pending' -Because 'the mocked summarizer writes nothing'
         }
