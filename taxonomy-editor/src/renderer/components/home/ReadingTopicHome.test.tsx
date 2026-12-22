@@ -40,7 +40,7 @@ describe('ReadingTopicHome (t/2789)', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Orchard Trade');
     expect(screen.getByText('Pricing and inspecting orchard fruit')).toBeInTheDocument();
     expect(screen.getByText('Grower')).toBeInTheDocument();
-    expect(screen.getAllByText('2 beliefs · 1 desires · 0 intentions')).toHaveLength(2); // grower and critic; broker has not loaded, so its line is blank, never a zero
+    expect(screen.getAllByText('2 beliefs · 1 desire · 0 intentions')).toHaveLength(2); // grower and critic; broker has not loaded, so its line is blank, never a zero
     const browse = screen.getByRole('link', { name: 'Browse Broker' });
     expect(browse.getAttribute('href')).toMatch(/\/taxonomy\/brk$/);
     fireEvent.click(browse);

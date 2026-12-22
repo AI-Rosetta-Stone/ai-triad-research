@@ -29,6 +29,9 @@ const NOT_OFFERED_IN_WORDS = 'Debates, chat and op-eds';
 const countOf = (file: PovTaxonomyFile | null, category: string): number =>
   file ? file.nodes.filter((n) => String(n.category).toLowerCase() === category).length : 0;
 
+/** `1 belief`, `2 beliefs`: the spec's line is `N beliefs · N desires · N intentions`, read with the singular where N is 1. */
+const counted = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+
 export function ReadingTopicHome() {
   const topic = useTopic();
   const files = useTaxonomyStore(useShallow((s) => campFiles(s, topic).map((c) => c.file)));
@@ -76,7 +79,7 @@ export function ReadingTopicHome() {
                   <li key={camp.key} className="rth-camp" style={{ borderLeftColor: campColorRef(camp.prefix) }}>
                     <span className="rth-camp-name" style={{ color: campColorRef(camp.prefix) }}>{camp.label}</span>
                     <span className="rth-muted rth-camp-counts">
-                      {file ? `${countOf(file, 'beliefs')} beliefs · ${countOf(file, 'desires')} desires · ${countOf(file, 'intentions')} intentions` : ' '}
+                      {file ? `${counted(countOf(file, 'beliefs'), 'belief', 'beliefs')} · ${counted(countOf(file, 'desires'), 'desire', 'desires')} · ${counted(countOf(file, 'intentions'), 'intention', 'intentions')}` : ' '}
                     </span>
                     <a className="rth-link" href={pageAddress(path)} aria-label={`Browse ${camp.label}`} onClick={(e) => {
                       if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
