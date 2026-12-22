@@ -269,6 +269,9 @@ export function Toolbar() {
   // than mapping visibleItems, so a new primary NAV_ITEMS entry (inquiry, t/3583) never rendered
   // here even though it's gate-free and correctly shown by the data-driven HamburgerMenu.
   const inquiryVisible = visibleItems.some(i => i.id === 'inquiry');
+  // t/2587 (Design, t/2588): Debate and Chat follow the topic's tools like the rest: a reading-only topic's rail shows Rosetta Stone and Taxonomy.
+  const debateVisible = visibleItems.some(i => i.id === 'debate');
+  const chatVisible = visibleItems.some(i => i.id === 'chat');
   const isNavItemActive = (item: NavItem): boolean => {
     if (item.action.type === 'switchTab') return activeTab === item.action.target && toolbarPanel === null;
     if (item.action.type === 'togglePanel') return toolbarPanel === item.action.target;
@@ -338,12 +341,14 @@ export function Toolbar() {
           icon={RosetteIcon} activeTab={activeTab} toolbarPanel={toolbarPanel}
           before={beforeTool}
         />
-        <PrimaryNavButton
-          id="debate" ariaLabel="Debate" label="Debate"
-          icon={MessageSquare} activeTab={activeTab} toolbarPanel={toolbarPanel}
-          before={beforeTool}
-          running={debateRunning}
-        />
+        {debateVisible && (
+          <PrimaryNavButton
+            id="debate" ariaLabel="Debate" label="Debate"
+            icon={MessageSquare} activeTab={activeTab} toolbarPanel={toolbarPanel}
+            before={beforeTool}
+            running={debateRunning}
+          />
+        )}
         {inquiryVisible && (
           <PrimaryNavButton
             id="inquiry" ariaLabel="Ask a Question" label={<>Ask a<br />Question</>}
@@ -351,12 +356,14 @@ export function Toolbar() {
             before={beforeTool}
           />
         )}
-        <PrimaryNavButton
-          id="chat" ariaLabel="Chat" label="Chat"
-          icon={MessageCircle} activeTab={activeTab} toolbarPanel={toolbarPanel}
-          before={beforeTool}
-          running={chatRunning}
-        />
+        {chatVisible && (
+          <PrimaryNavButton
+            id="chat" ariaLabel="Chat" label="Chat"
+            icon={MessageCircle} activeTab={activeTab} toolbarPanel={toolbarPanel}
+            before={beforeTool}
+            running={chatRunning}
+          />
+        )}
         {opedsVisible && (
           <PrimaryNavButton
             id="opeds" ariaLabel="Op-Ed Studies" label={<>Op-Ed<br />Studies</>}
