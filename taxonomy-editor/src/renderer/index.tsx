@@ -9,6 +9,7 @@ import '@fontsource/source-serif-4/600.css';
 import '@fontsource-variable/jetbrains-mono';
 import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
 import { TopicProvider } from './topic/TopicProvider';
+import { CampColorTokens } from './topic/CampColorTokens';
 import { resolveEntryTopic } from './topic/entryTopic';
 import { TopicLoadError } from './topic/TopicLoadError';
 import { bindDocumentTopic } from './topic/documentTopic';
@@ -63,6 +64,7 @@ if (resolvedTopic.kind === 'error') {
     <StrictMode>
       {/* The default is the built-in AI context; another topic is the SAME object built from its public answer. */}
       <TopicProvider topic={resolvedTopic.context}>
+        <CampColorTokens />{/* t/2728: the camp colour tokens, from the topic's palette slots */}
         {publicView ?? <App />}
       </TopicProvider>
     </StrictMode>,
