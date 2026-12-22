@@ -73,6 +73,8 @@ export interface SourcesRepoReaderOptions {
   lruMaxEntries?: number;
   lruMaxBytes?: number;
   missesPerMinute?: number;
+  /** t/2846: the SEPARATE per-minute budget of the viewer reads (metadata, snapshot, raw listing, PDF); default 30. A flood of them can never make a `readCanonical` answer `busy`. */
+  viewerMissesPerMinute?: number;
   minRemaining?: number;
   negativeTtlMs?: number;
   breakerThreshold?: number;
@@ -82,6 +84,7 @@ export interface SourcesRepoReaderOptions {
 const SEGMENT_RE = /^[A-Za-z0-9._-]+$/;
 const REPO_RE = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
 const MINUTE_MS = 60_000;
+const NEGATIVE_MAX_ENTRIES = 2000;
 const REPO_OK_MS = 5 * MINUTE_MS;
 /** t/2098: how long misses are held when the quota is low and x-ratelimit-reset is unusable. */
 const FALLBACK_RETRY_MS = 60_000;
@@ -126,6 +129,14 @@ function checkedDocId(docId: string): void {
   }
 }
 
+/** The two independent per-minute miss budgets: the claims canonical reads, and the viewer reads (t/2846). */
+function newMissBuckets(opts: SourcesRepoReaderOptions): Record<'canonical' | 'viewer', { times: number[]; limit: number }> {
+  return {
+    canonical: { times: [], limit: opts.missesPerMinute ?? 20 },
+    viewer: { times: [], limit: opts.viewerMissesPerMinute ?? 30 },
+  };
+}
+
 interface Hit { text: string; bytes: number }
 
 export function createSourcesRepoReader(opts: SourcesRepoReaderOptions): SourcesRepoReader {
@@ -145,7 +156,7 @@ export function createSourcesRepoReader(opts: SourcesRepoReaderOptions): Sources
   const maxPdfBytes = opts.maxPdfBytes ?? 25 * 1024 * 1024;
   const lruMaxEntries = opts.lruMaxEntries ?? 24;
   const lruMaxBytes = opts.lruMaxBytes ?? 64 * 1024 * 1024;
-  const missesPerMinute = opts.missesPerMinute ?? 20;
+  const missBuckets = newMissBuckets(opts);
   const minRemaining = opts.minRemaining ?? 500;
   const negativeTtlMs = opts.negativeTtlMs ?? MINUTE_MS;
   const breakerThreshold = opts.breakerThreshold ?? 5;
@@ -154,8 +165,12 @@ export function createSourcesRepoReader(opts: SourcesRepoReaderOptions): Sources
   const lru = new Map<string, Hit>(); // insertion order = recency (a hit re-inserts)
   let lruBytes = 0;
   const negative = new Map<string, number>(); // key -> expiry
+  /** An absence is remembered for `negativeTtlMs`; the map is bounded (oldest first), because viewer ids come from callers and a flood of random ids must not grow it without limit. */
+  function rememberAbsent(key: string): void {
+    if (negative.size >= NEGATIVE_MAX_ENTRIES) negative.delete(negative.keys().next().value as string);
+    negative.set(key, now() + negativeTtlMs);
+  }
   const inflight = new Map<string, Promise<string | null>>();
-  const missTimes: number[] = [];
   let consecutiveFailures = 0;
   let openUntil = 0;
   let probing = false;
@@ -196,7 +211,8 @@ export function createSourcesRepoReader(opts: SourcesRepoReaderOptions): Sources
     }
   }
 
-  function admitMiss(): void {
+  function admitMiss(bucket: keyof typeof missBuckets): void {
+    const { times: missTimes, limit: missesPerMinute } = missBuckets[bucket];
     const t = now();
     if (t < openUntil) transient('circuit_open', 'The sources repo reader is paused after repeated failures (circuit open)', { retryAfterSeconds: Math.ceil((openUntil - t) / 1000) });
     if (openUntil !== 0 && t >= openUntil) { // half-open: exactly one probe at a time
@@ -341,8 +357,8 @@ export function createSourcesRepoReader(opts: SourcesRepoReaderOptions): Sources
   }
 
   /** One admitted, retried read of a repo-relative path: the 200 outcome, or null on a real 404 (after the repo-reachability probe); every other outcome is a transient throw. */
-  async function fetchAt(path: string, want: Want): Promise<Outcome | null> {
-    admitMiss();
+  async function fetchAt(path: string, want: Want, bucket: keyof typeof missBuckets = 'canonical'): Promise<Outcome | null> {
+    admitMiss(bucket);
     let r: Outcome;
     try {
       const token = await opts.minter.getToken();
@@ -352,7 +368,10 @@ export function createSourcesRepoReader(opts: SourcesRepoReaderOptions): Sources
     } catch (e) {
       // A body refusal (too_large, truncated) counts as a failure; it was thrown by readBody, not classified yet.
       const reason = (e as { reason?: string }).reason;
-      if (reason === 'too_large' || reason === 'truncated') {
+      if (reason === 'too_large' && bucket === 'viewer') {
+        noteSuccess(); // the repo answered: a PDF over the cap says nothing about its health, so it must not open the circuit the claims reads share
+        log.server.warn({ reason, repo: opts.repo }, 'a viewer file is over its cap; serving a transient error (t/2846)');
+      } else if (reason === 'too_large' || reason === 'truncated') {
         noteFailure();
         log.server.warn({ reason, repo: opts.repo }, 'sources read failed; serving a transient error, not an absence (t/2042)');
       }
@@ -366,7 +385,7 @@ export function createSourcesRepoReader(opts: SourcesRepoReaderOptions): Sources
 
   async function load(docId: string, runId: string, key: string): Promise<string | null> {
     const r = await fetchAt(checkedPath(docId, runId, resolve), 'text');
-    if (r === null) { negative.set(key, now() + negativeTtlMs); return null; }
+    if (r === null) { rememberAbsent(key); return null; }
     lruPut(key, r.text as string);
     return r.text as string;
   }
@@ -394,9 +413,9 @@ export function createSourcesRepoReader(opts: SourcesRepoReaderOptions): Sources
   function readDocFile(docId: string, file: 'metadata.json' | 'snapshot.md'): Promise<string | null> {
     checkedDocId(docId);
     return cachedText(`${docId}\u0001${file}`, async () => {
-      const r = await fetchAt(`${docId}/${file}`, 'text');
+      const r = await fetchAt(`${docId}/${file}`, 'text', 'viewer');
       const key = `${docId}\u0001${file}`;
-      if (r === null) { negative.set(key, now() + negativeTtlMs); return null; }
+      if (r === null) { rememberAbsent(key); return null; }
       lruPut(key, r.text as string);
       return r.text as string;
     });
@@ -405,7 +424,7 @@ export function createSourcesRepoReader(opts: SourcesRepoReaderOptions): Sources
   const rawPdfInflight = new Map<string, Promise<Buffer | null>>();
   /** The first PDF (name-sorted, case-insensitive) of `<doc>/raw/`: a listing, then its bytes. A name with a separator, a dot-only name or a control character is never fetched. */
   async function rawPdfName(docId: string): Promise<string | null> {
-    const listing = await fetchAt(`${docId}/raw`, 'json');
+    const listing = await fetchAt(`${docId}/raw`, 'json', 'viewer');
     if (listing === null) return null;
     let entries: unknown;
     try { entries = JSON.parse(listing.text as string); } catch (err) { /* telemetry — silent by design: counted as a transient failure below, the body is never logged */ void err; entries = null; }
@@ -421,7 +440,7 @@ export function createSourcesRepoReader(opts: SourcesRepoReaderOptions): Sources
   async function loadRawPdf(docId: string): Promise<Buffer | null> {
     const name = await rawPdfName(docId);
     if (name === null) return null;
-    const file = await fetchAt(`${docId}/raw/${name}`, 'bytes');
+    const file = await fetchAt(`${docId}/raw/${name}`, 'bytes', 'viewer');
     return file === null ? null : (file.bytes as Buffer);
   }
 
