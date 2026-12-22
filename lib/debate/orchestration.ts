@@ -317,6 +317,11 @@ function buildTopicAnchoringBlock(
 
 // ── Main Orchestration Function ─────────────────────────
 
+/** A seat's label from the moderator input's seat map (the debate topic's seats); the id itself when the map has none (t/2880). */
+function seatLabelIn(poverInfo: Record<string, { label: string }>, id: string): string {
+  return poverInfo[id]?.label ?? id;
+}
+
 export async function runModeratorSelection(
   input: ModeratorSelectionInput,
   callbacks: ModeratorSelectionCallbacks,
@@ -557,7 +562,7 @@ export async function runModeratorSelection(
               { signal: 'policy_challenge_trigger', round },
             );
             interventionBriefInjection = buildInterventionBriefInjection(
-              activeIntervention, poverInfo[responder!]?.label ?? responder!,
+              activeIntervention, seatLabelIn(poverInfo, responder!), seatLabelIn(poverInfo, activeIntervention.target_debater),
             );
             callbacks.addEntry({
               type: 'intervention',
@@ -619,7 +624,7 @@ export async function runModeratorSelection(
             { signal: 'crux_focus_trigger', node_id: cruxCandidate.cruxId, round },
           );
           interventionBriefInjection = buildInterventionBriefInjection(
-            activeIntervention, poverInfo[responder]?.label ?? responder,
+            activeIntervention, seatLabelIn(poverInfo, responder), seatLabelIn(poverInfo, activeIntervention.target_debater),
           );
           callbacks.addEntry({
             type: 'intervention',
@@ -883,7 +888,7 @@ export async function runModeratorSelection(
               responder = engineValidation.validated_target as Exclude<SpeakerId, 'user'>;
 
               interventionBriefInjection = buildInterventionBriefInjection(
-                activeIntervention, poverInfo[responder]?.label ?? responder,
+                activeIntervention, seatLabelIn(poverInfo, responder), seatLabelIn(poverInfo, activeIntervention.target_debater),
               );
 
               const interventionMeta: InterventionMetadata = {

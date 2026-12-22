@@ -908,7 +908,7 @@ describe('buildInterventionBriefInjection', () => {
       'reason',
       'evidence',
     );
-    const injection = buildInterventionBriefInjection(int, 'Safetyist');
+    const injection = buildInterventionBriefInjection(int, 'Safetyist', 'Safetyist');
     expect(injection).toContain('pin_response');
     expect(injection).toContain('MANDATORY RESPONSE FORMAT');
     expect(injection).toContain('Pin text');
@@ -922,7 +922,7 @@ describe('buildInterventionBriefInjection', () => {
       'reason',
       'evidence',
     );
-    const injection = buildInterventionBriefInjection(int, 'Accelerationist');
+    const injection = buildInterventionBriefInjection(int, 'Accelerationist', 'Safetyist');
     expect(injection).toContain('directed at Safetyist');
     expect(injection).toContain('not you');
     expect(injection).toContain('Pin text');
@@ -935,7 +935,7 @@ describe('buildInterventionBriefInjection', () => {
       'reason',
       'evidence',
     );
-    const injection = buildInterventionBriefInjection(int, 'Skeptic');
+    const injection = buildInterventionBriefInjection(int, 'Skeptic', 'Skeptic');
     expect(injection).toContain('REMINDER');
     expect(injection).toContain('"commitment"');
     expect(injection).toContain('trigger a retry');
@@ -948,7 +948,7 @@ describe('buildInterventionBriefInjection', () => {
       'reason',
       'evidence',
     );
-    const injection = buildInterventionBriefInjection(int);
+    const injection = buildInterventionBriefInjection(int, undefined, 'Safetyist');
     expect(injection).not.toContain('pin_response');
     expect(injection).toContain('Acknowledge text');
   });
