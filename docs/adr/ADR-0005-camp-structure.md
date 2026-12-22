@@ -1,6 +1,6 @@
 # ADR-0005: Camp structure per topic, and how camps are identified
 
-**Status:** Accepted (TL review t/1940#3, 2026-12-11); section 5 amended 2026-12-11 (D-156) · **Date:** 2026-12-11
+**Status:** Accepted (TL review t/1940#3, 2026-12-11); section 5 amended 2026-12-11 (D-156); section 7 added 2026-12-22 (TL ruling t/1945#17, t/2743) · **Date:** 2026-12-11
 **Deciders:** PI (D-126, t/1931#8; also D-133 and D-137)
 **Context ticket:** t/1931 · **Design:** `docs/design/HLD-platform-topic-separation.md`
 
@@ -140,6 +140,105 @@ manifest.
   with the existing supersession and lineage records and the data-mutation playbook. It is not an
   edit to the manifest alone.
 
+### 7. A value per camp is stored under the camp's key
+
+Section 1 says the platform holds no camp names. That has to hold for stored data too. A new
+topic's records cannot have fields named for the AI camps. Rewriting the AI topic's stored
+records to match would be a data migration that gains the AI topic nothing.
+
+**What the AI pack stores today.** Measured on `ai-triad-data` at `39ef2f28`, every JSON file
+outside caches and per-person state (8,611 files).
+
+Most records that hold a value per camp already hold it in an object whose keys are the camp
+keys:
+
+| Record | Field |
+|---|---|
+| Summary | `pov_summaries` |
+| Situation node | `interpretations`, `convergence_source.original_proposals` |
+| Organization | `pov_alignment` |
+| Interpretation embeddings | each entry of `nodes` |
+| Dictionary candidates | `camp_contexts`, `camp_counts`, the confusion matrix |
+| Debate session and calibration log | the per-speaker maps the engine writes, keyed by speaker id, which is the camp key |
+
+Three records name the camp another way:
+
+| Record | Stored names in the AI pack | Count |
+|---|---|---|
+| Summary, each entry of `unmapped_concepts` | three fields built from the label: `Accelerationist Interpretation`, `Safetyist Interpretation`, `Skeptic Interpretation` | 316 entries |
+| Node, `graph_attributes.steelman_vulnerability` in its object form | three fields built from the key: `from_accelerationist`, `from_safetyist`, `from_skeptic` | 105 nodes |
+| Organization, `pov_alignment_derived` | three fields named by prefix, `acc`, `saf`, `skp`, beside a `provenance` field in the same object | 25 organizations |
+
+**The rule.** A stored record that holds one value per camp holds them in a **camp map**: an
+object whose keys are camp keys of the topic's manifest and nothing else. No stored field name
+is built from a camp's label, prefix or key. A reader takes the camps from the manifest and
+tolerates a missing key (section 6). A key the manifest does not declare is ignored with a
+warning.
+
+For the records of the first table nothing changes in any pack. Their schemas and types stop
+listing three fixed properties and say "one entry per camp of the manifest".
+
+**The camp-map form of the three other records.** This is what a pack without the entry below
+reads and writes.
+
+| Record | Camp-map form |
+|---|---|
+| Summary, entry of `unmapped_concepts` | `interpretations: { <campKey>: text }` |
+| Node, `steelman_vulnerability` | the object's keys are camp keys: `{ <campKey>: text }`. The text form stays as it is. |
+| Organization, `pov_alignment_derived` | `{ camps: { <campKey>: … }, provenance: … }`. The camps move one level down, so a camp key can never collide with `provenance`. |
+
+**The compatibility entry.** A pack whose data was written before this amendment may declare
+the names it stores, in its manifest:
+
+```json
+"compat": {
+  "campFields": {
+    "summary.unmapped_concept": {
+      "accelerationist": "Accelerationist Interpretation",
+      "safetyist": "Safetyist Interpretation",
+      "skeptic": "Skeptic Interpretation"
+    },
+    "node.steelman_vulnerability": {
+      "accelerationist": "from_accelerationist",
+      "safetyist": "from_safetyist",
+      "skeptic": "from_skeptic"
+    },
+    "organization.pov_alignment_derived": {
+      "accelerationist": "acc",
+      "safetyist": "saf",
+      "skeptic": "skp"
+    }
+  }
+}
+```
+
+- The record ids are a closed list the platform owns. These three are the whole list today. An
+  unknown id is refused when a pack is checked and ignored with a warning when it is read.
+- An entry names every camp of the manifest once, and no two camps share a name.
+- **With an entry for a record:** readers look for the listed names, and for the camp-map form
+  when none of them is present. Writers write the listed names. A prompt that asks the model
+  for that record asks for the listed names. So no stored file and no prompt of the AI topic
+  changes by a character.
+- **Without one:** readers and writers use the camp-map form only. A field that happens to look
+  like another pack's stored name is an unknown field.
+- A record that carries both forms is read from the listed names, and the pack check reports it.
+- The names are written out, never derived from a pattern. A later change to a camp's label
+  therefore cannot orphan stored records.
+- New Topic and the pack template never write the entry. It exists for data that predates this
+  amendment, which today means the AI pack.
+
+**Leaving the entry behind** is a data migration of that record type under the data-mutation
+playbook, with the entry removed in the same change. None is planned for the AI pack. Adding a
+camp to a pack that has the entry means adding a name for it to each record (the check refuses
+the manifest otherwise), or migrating first.
+
+**Debate sessions are not converted.** The engine keys its per-speaker maps by speaker id.
+Older AI sessions, and work products the model writes inside a session, key some of the same
+maps by the camp's label (`commitments`, `moderator_state.burden_per_debater`,
+`moderator_trace.commitment_snapshot`, `commitment.sharpest_disagreements` and others). A
+reader that meets a label there resolves it through the manifest's labels. Stored sessions are
+not rewritten, and this amendment changes no prompt.
+
 ## Consequences
 
 - **This is the largest engineering item in the separation.** It touches the schemas, the 28 camp
@@ -156,6 +255,9 @@ manifest.
   per debate. The cost per camp count is measured before step two is ticketed.
 - **Calibration is per topic.** Thresholds tuned on the AI topic, such as the 0.55 clustering
   similarity, are not assumed to hold for another topic.
+- **Stored records follow one rule, and the AI pack's three exceptions are declared in its own
+  manifest.** The readers and writers of those three records support both forms (section 7).
+  The cost is one more branch in each of them for as long as a pack carries the entry.
 
 ## Related decisions
 
