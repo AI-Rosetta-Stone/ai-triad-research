@@ -2493,6 +2493,44 @@ jobs:
       - name: staging role-drift predicate suite (t/2135)
         run: node --test operations/devops/azure/staging-role-drift.test.mjs
 
+      # t/2834 (Lead p/173#139): the runner webhook regression tests pin the registration-token handling
+      # (C1: the ACI container gets RUNNER_TOKEN, never ACCESS_TOKEN and never the PAT) and the per-job ACI
+      # group naming (C2: two jobs of one run get two groups; completing one deletes only its own). They live
+      # in gate-self-health because that is the job that runs the node --test suites on node 26 with no path
+      # filter, so a regression fails ci-gate instead of skipping silently. npm ci uses the function's own
+      # lockfile (t/2832): node 26's mock.module resolves the specifier eagerly, so without the install the
+      # test file fails ERR_MODULE_NOT_FOUND (its "no npm install needed" header comment is wrong on 26 —
+      # DeployAzure to confirm). The discovery guard mirrors test-python's no-silent-skip guard: fewer than 4
+      # collected tests is a collection error or a silent skip, never a pass. Failure propagation was proven
+      # locally on node 26.13.0: a broken assertion copy exits 1; the clean file collects 4 and exits 0.
+      - name: npm ci for the runner function (t/2834; lockfile from t/2832)
+        working-directory: deploy/azure/runner/function
+        run: |
+          for i in 1 2 3; do
+            npm ci --no-audit --no-fund && break
+            rc=$?
+            if [ "$i" -lt 3 ]; then
+              echo "::warning::npm ci attempt $i failed (exit $rc); retry in $((i * 15))s"
+              sleep $((i * 15))
+            else
+              echo "::error::npm ci failed after $i attempts, so the runner webhook tests cannot run (t/2834)"
+              exit 1
+            fi
+          done
+      - name: Runner webhook regression tests (t/2834) — discovery guard, then run
+        working-directory: deploy/azure/runner/function
+        run: |
+          set -uo pipefail
+          OUT=$(node --test --experimental-test-module-mocks github-webhook.test.mjs 2>&1); RC=$?
+          printf '%s\n' "$OUT" | tail -n 40
+          COUNT=$(printf '%s\n' "$OUT" | grep -E 'tests [0-9]+' | head -n 1 | grep -oE '[0-9]+' | head -n 1)
+          echo "Collected ${COUNT:-0} tests"
+          if [ "${COUNT:-0}" -lt 4 ]; then
+            echo "::error::runner webhook tests collected fewer than 4 — collection error or silent skip (t/2834)"
+            exit 1
+          fi
+          exit "$RC"
+
       # t/420: brace balance in every tracked .css file (nothing else in the gate parses CSS).
       # BLOCKING since t/420's T2 flip, after clean runs on main (CI 45519299663 and later: PASS,
       # 260 files; gate-signal-integrity §3). --strict exits 1 on FAIL and 2 on GATE-UNREADABLE, so
