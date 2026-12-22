@@ -32,8 +32,8 @@ import { computeTaxonomyGapAnalysis } from '../taxonomyGapAnalysis.js';
 import { extractSituationDebateRefs } from '../situationRefs.js';
 import type { SituationDebateRef } from '../situationRefs.js';
 import { readCalibrationLog } from '../calibrationLogger.js';
+import { localAdaptationPath, localAdaptationHistory } from '../calibrationAdaptationFile.js';
 import { optimizeRelevanceThreshold, applyRelevanceThresholdAdaptation, readConfiguredRelevanceThreshold } from '../calibrationOptimizer.js';
-import { loadProvisionalWeights } from '../phaseTransitions.js';
 import { resolveRepoRoot, resolveSourcesDir } from '../taxonomyLoader.js';
 import { getGlobalRecorder } from '../../flight-recorder/index.js';
 import { normalizeSteelmanTarget, steelmanVerdict } from '../steelman.js';
@@ -476,9 +476,11 @@ export function runPostDebateCalibration(ctx: ClaimExtractionContext, dataRoot: 
     const data = readCalibrationLog(dataRoot);
     const recommendation = optimizeRelevanceThreshold(data, readConfiguredRelevanceThreshold());
 
-    // Count debates since last adjustment by checking adaptation_history
-    const weights = loadProvisionalWeights();
-    const history = (weights as Record<string, unknown> as { relevance?: { adaptation_history?: Array<{ at: string }> } }).relevance?.adaptation_history ?? [];
+    // t/2915: the tuning goes to an untracked copy, never to the tracked calibration-config.json; the threshold the engine reads stays the reviewed one.
+    const trackedPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'calibration-config.json');
+    const localPath = localAdaptationPath(trackedPath);
+    // Count debates since last adjustment by checking the local adaptation_history
+    const history = localAdaptationHistory(localPath);
     const lastAdjustedAt = history.length > 0 ? history[history.length - 1].at : null;
     let debatesSince = data.length;
     if (lastAdjustedAt) {
@@ -488,6 +490,7 @@ export function runPostDebateCalibration(ctx: ClaimExtractionContext, dataRoot: 
     const result = applyRelevanceThresholdAdaptation(
       recommendation,
       { debates_since_last_adjustment: debatesSince, last_adjusted_at: lastAdjustedAt },
+      localPath,
     );
 
     if (result.applied) {
