@@ -50,7 +50,7 @@ describe('runTurnPipeline PLAN: the call and its diagnostics', () => {
     const gen = makeGenerate();
     const result = await runTurnPipeline(input, gen);
     const [call] = callsFor(gen, ' plan');
-    expect(call).toEqual([planStagePrompt(buildStageInput(input), toPromptJson(FROZEN_BRIEF)), 'test-model', { temperature: DEFAULT_STAGE_TEMPERATURES.plan_temperature }, 'Accelerationist plan']);
+    expect(call).toEqual([planStagePrompt(buildStageInput(input), toPromptJson(FROZEN_BRIEF, true)), 'test-model', { temperature: DEFAULT_STAGE_TEMPERATURES.plan_temperature }, 'Accelerationist plan']);
     const v = validatePlanStage({ plan: VALID_PLAN as never, isFirstRound: false });
     const diag = result.stage_diagnostics.find((d) => d.stage === 'plan') as Record<string, unknown>;
     expect(diag).toMatchObject({
@@ -72,7 +72,7 @@ describe('runTurnPipeline PLAN: the call and its diagnostics', () => {
     const env = vi.fn(async (_req: unknown, label: string) => ({ text: label.endsWith(' brief') ? JSON.stringify(VALID_BRIEF) : label.endsWith(' plan') ? PLAN_JSON : '{}', usage: { inputTokens: 3, outputTokens: 4 } }));
     const result = await runTurnPipeline(input, makeGenerate(), undefined, env as never);
     const planCall = env.mock.calls.find((c) => c[1] === 'Accelerationist plan') as unknown as [{ envelope: unknown; model: string; options: unknown }, string];
-    expect(planCall[0]).toEqual({ envelope: planStageEnvelope(buildStageInput(input), toPromptJson(FROZEN_BRIEF)), model: 'test-model', options: { temperature: DEFAULT_STAGE_TEMPERATURES.plan_temperature } });
+    expect(planCall[0]).toEqual({ envelope: planStageEnvelope(buildStageInput(input), toPromptJson(FROZEN_BRIEF, true)), model: 'test-model', options: { temperature: DEFAULT_STAGE_TEMPERATURES.plan_temperature } });
     expect(result.stage_diagnostics.find((d) => d.stage === 'plan')).toMatchObject({ prompt: flattenEnvelope(planCall[0].envelope as never), input_tokens: 3, output_tokens: 4 });
   });
 

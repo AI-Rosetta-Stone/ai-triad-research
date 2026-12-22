@@ -45,7 +45,7 @@ describe('runTurnPipeline DRAFT: the first call', () => {
     const gen = withDraftSeq([JSON.stringify(SPECIFIC_DRAFT)]);
     const result = await runTurnPipeline(input, gen);
     const [call] = callsFor(gen, ' draft');
-    expect(call).toEqual([draftStagePrompt(buildStageInput(input), toPromptJson(VALID_BRIEF), toPromptJson(VALID_PLAN)), 'test-model', { temperature: DEFAULT_STAGE_TEMPERATURES.draft_temperature }, 'Accelerationist draft']);
+    expect(call).toEqual([draftStagePrompt(buildStageInput(input), toPromptJson(VALID_BRIEF, true), toPromptJson(VALID_PLAN)), 'test-model', { temperature: DEFAULT_STAGE_TEMPERATURES.draft_temperature }, 'Accelerationist draft']);
     expect(drafts(result)[0]).toMatchObject({ stage: 'draft', prompt: call[0], raw_response: JSON.stringify(SPECIFIC_DRAFT), model: 'test-model', temperature: DEFAULT_STAGE_TEMPERATURES.draft_temperature, retry_trigger: 'initial', repair_hints_in: undefined });
   });
 
@@ -60,7 +60,7 @@ describe('runTurnPipeline DRAFT: the first call', () => {
     const env = vi.fn(async (_req: unknown, label: string) => ({ text: label.endsWith(' draft') ? JSON.stringify(SPECIFIC_DRAFT) : '{}', usage: { inputTokens: 5, outputTokens: 6 } }));
     const result = await runTurnPipeline(input, makeGenerate(), undefined, env as never);
     const call = env.mock.calls.find((c) => c[1] === 'Accelerationist draft') as unknown as [{ envelope: unknown; model: string; options: unknown }, string];
-    expect(call[0]).toEqual({ envelope: draftStageEnvelope(buildStageInput(input), toPromptJson(VALID_BRIEF), toPromptJson(VALID_PLAN)), model: 'test-model', options: { temperature: DEFAULT_STAGE_TEMPERATURES.draft_temperature } });
+    expect(call[0]).toEqual({ envelope: draftStageEnvelope(buildStageInput(input), toPromptJson(VALID_BRIEF, true), toPromptJson(VALID_PLAN)), model: 'test-model', options: { temperature: DEFAULT_STAGE_TEMPERATURES.draft_temperature } });
     expect(drafts(result)[0]).toMatchObject({ input_tokens: 5, output_tokens: 6 });
   });
 

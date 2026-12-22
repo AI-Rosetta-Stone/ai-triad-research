@@ -67,7 +67,7 @@ function countPromptComponentChars(input: TurnPipelineInput): PromptComponentCha
 function sanitizeBriefJson(brief: BriefWorkProduct, briefJson: string, knownNodeIds: Set<string>): string {
   if (sanitizeBriefNodeIds(brief, knownNodeIds)) {
     // Re-serialize so downstream stages (PLAN/DRAFT) see the corrected IDs
-    briefJson = toPromptJson(brief);
+    briefJson = toPromptJson(brief, true); // compact: the hand-off is not for reading (t/2853)
   }
   return briefJson;
 }
