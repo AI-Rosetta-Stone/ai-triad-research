@@ -385,3 +385,39 @@ Describe 'camp palette slot rules (t/2740#7, ahead of the shared vectors)' -Tag 
         $R.Issues[0].Path | Should -Be 'camps[1].slot'
     }
 }
+
+Describe 'compat.campFields rules (ADR-0005 section 7, t/2771 and t/2781, ahead of the shared vectors)' -Tag 'unit' {
+    BeforeAll {
+        $script:Base2 = { Get-Content -Raw -LiteralPath $script:Builtin | ConvertFrom-Json -AsHashtable -NoEnumerate -Depth 50 }
+        $script:Names = { param($M, $Prefix) $h = [ordered]@{}; foreach ($c in $M['camps']) { $h[[string]$c['key']] = "$Prefix$($c['key'])" }; $h }
+    }
+    It 'no compat: valid; a complete valid entry: valid' {
+        $M = & $script:Base2
+        (Test-RSTopicManifest -Manifest $M).Ok | Should -BeTrue
+        $M['compat'] = @{ campFields = @{ 'organization.pov_alignment_derived' = (& $script:Names $M 'Alpha') } }
+        $R = Test-RSTopicManifest -Manifest $M
+        $R.Ok | Should -BeTrue -Because (($R.Issues | ForEach-Object { "$($_.Code) $($_.Path)" }) -join '; ')
+    }
+    It '<Name>' -ForEach @(
+        @{ Name = '(1) compat is not an object'; Path = 'compat'; Mutate = { param($M) $M['compat'] = 'x' } },
+        @{ Name = '(1) campFields is not an object'; Path = 'compat.campFields'; Mutate = { param($M) $M['compat'] = @{ campFields = @('x') } } },
+        @{ Name = '(1) a name with a bad character'; Path = 'compat.campFields.organization.pov_alignment_derived.accelerationist'; Mutate = { param($M) $n = & $script:Names $M 'Alpha'; $n['accelerationist'] = '9bad!'; $M['compat'] = @{ campFields = @{ 'organization.pov_alignment_derived' = $n } } } },
+        @{ Name = '(2) an unknown record id'; Path = 'compat.campFields.node.unknown'; Mutate = { param($M) $M['compat'] = @{ campFields = @{ 'node.unknown' = (& $script:Names $M 'Alpha') } } } },
+        @{ Name = '(3) a key that is not a camp key'; Path = 'compat.campFields.organization.pov_alignment_derived.nope'; Mutate = { param($M) $n = & $script:Names $M 'Alpha'; $n['nope'] = 'Zed'; $M['compat'] = @{ campFields = @{ 'organization.pov_alignment_derived' = $n } } } },
+        @{ Name = '(4) a camp without a name'; Path = 'compat.campFields.organization.pov_alignment_derived'; Mutate = { param($M) $n = & $script:Names $M 'Alpha'; $n.Remove('skeptic'); $M['compat'] = @{ campFields = @{ 'organization.pov_alignment_derived' = $n } } } },
+        @{ Name = '(5) two camps with one name, any case'; Path = 'compat.campFields.organization.pov_alignment_derived.safetyist'; Mutate = { param($M) $n = & $script:Names $M 'Alpha'; $n['accelerationist'] = 'Same'; $n['safetyist'] = 'SAME'; $M['compat'] = @{ campFields = @{ 'organization.pov_alignment_derived' = $n } } } }
+    ) {
+        $M = & $script:Base2
+        & $Mutate $M
+        $R = Test-RSTopicManifest -Manifest $M
+        $R.Ok | Should -BeFalse
+        $R.Issues[0].Code | Should -Be 'schema_invalid'
+        $R.Issues[0].Path | Should -Be $Path
+    }
+    It 'the slot rules come before the compat rules' {
+        $M = & $script:Base2
+        $M['camps'][0]['slot'] = 'orange'; $M['camps'][1]['slot'] = 'orange'; $M['camps'][2]['slot'] = 'blue'
+        $M['compat'] = 'x'
+        (Test-RSTopicManifest -Manifest $M).Issues[0].Code | Should -Be 'camp_slot_duplicate'
+    }
+}
