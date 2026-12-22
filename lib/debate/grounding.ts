@@ -10,6 +10,7 @@
  */
 import type { TranscriptEntry } from './types/session.js';
 import type { CampSlice } from './campSlice.js';
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // only for the deprecated one-argument groundingCategory wrapper
 
 export type GroundingTier = 'well_tested' | 'contested' | 'cited' | 'untested';
 export type GroundingCategory = 'beliefs' | 'desires' | 'intentions' | 'situations' | 'other';
@@ -44,8 +45,8 @@ export interface GroundingOptions {
   speakers?: readonly string[];
   /** Called once per node id the lookup has no label for. */
   onUnknownLabel?: (id: string) => void;
-  /** The debate topic's camps (t/2778): a node of one of their prefixes gets its BDI category. Absent: the built-in AI prefixes. */
-  camps?: CampSlice;
+  /** The debate topic's camps (t/2778): a node of one of their prefixes gets its BDI category. */
+  camps: CampSlice;
 }
 
 type GroundingEntry = Pick<TranscriptEntry, 'id' | 'speaker'> & { taxonomy_refs?: readonly { node_id?: unknown; relevance?: unknown }[] | null };
@@ -53,26 +54,27 @@ type GroundingEntry = Pick<TranscriptEntry, 'id' | 'speaker'> & { taxonomy_refs?
 const BDI_CATEGORIES = ['beliefs', 'desires', 'intentions'] as const;
 
 /** The category from a `{pov}-{category}-{NNN}` id; `sit-*` is situations; anything else (cc-*, odd ids) is other. */
+/** @deprecated [topic-wrapper] Reads the built-in AI context; use groundingCategoryIn(camps, nodeId). */
 export function groundingCategory(nodeId: string): GroundingCategory {
-  return groundingCategoryIn(undefined, nodeId);
+  return groundingCategoryIn(BUILTIN_AI_CONTEXT, nodeId);
 }
 
-/** groundingCategory for a topic (t/2778): a node of one of `camps`' prefixes gets its BDI category; `undefined` reads the built-in AI prefixes. */
-export function groundingCategoryIn(camps: CampSlice | undefined, nodeId: string): GroundingCategory {
+/** groundingCategory for a topic (t/2778): a node of one of `camps`' prefixes gets its BDI category. */
+export function groundingCategoryIn(camps: CampSlice, nodeId: string): GroundingCategory {
   if (nodeId.startsWith('sit-')) return 'situations';
   const part = nodeId.split('-')[1];
   return (BDI_CATEGORIES as readonly string[]).includes(part ?? '') && isCampNodeId(nodeId, camps) ? (part as GroundingCategory) : 'other';
 }
 
-/** Whether an id starts with a camp's node prefix (t/2778): the topic's camps when passed, else the built-in AI prefixes. */
-function isCampNodeId(nodeId: string, camps: CampSlice | undefined): boolean {
-  return camps ? camps.camps.some(c => nodeId.startsWith(c.nodePrefix)) : /^(acc|saf|skp)-/.test(nodeId);
+/** Whether an id starts with one of the topic's camp node prefixes (t/2778). */
+function isCampNodeId(nodeId: string, camps: CampSlice): boolean {
+  return camps.camps.some(c => nodeId.startsWith(c.nodePrefix));
 }
 
 export function groundingFor(
   transcript: readonly GroundingEntry[],
   lookup: GroundingLookup,
-  opts: GroundingOptions = {},
+  opts: GroundingOptions,
 ): { nodes: GroundingNode[] } {
   const byId = new Map<string, GroundingNode>();
   transcript.forEach((entry, index) => {
