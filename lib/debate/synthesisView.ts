@@ -209,6 +209,21 @@ export function campRef(id: string): CampRef {
   return { id, label: info?.label ?? id };
 }
 
+/** A camp id to its reference, with the label shown for it. */
+type CampLabeler = (id: string) => CampRef;
+
+/**
+ * The camp labels for one view (t/2778, PA p/493#54 condition 2): with the topic's camps, a camp's label is the topic's
+ * `label`; an id that is not one of them, and every id when no camps are passed, keeps campRef's label.
+ */
+function campRefIn(camps: CampSlice | undefined): CampLabeler {
+  if (!camps) return campRef;
+  return (id) => {
+    const camp = camps.camps.find(c => c.key === id);
+    return camp ? { id, label: camp.label } : campRef(id);
+  };
+}
+
 /** Lower-case, strip punctuation and collapse whitespace, for the no-id join. */
 export function normaliseText(s: string): string {
   return s.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
@@ -270,12 +285,12 @@ function claimCamps(argumentMap: unknown): Map<string, string> {
   return out;
 }
 
-function resolveVerdict(prevails: string | null, claims: Map<string, string>, debaters: CampRef[]): DisputeVerdict {
+function resolveVerdict(prevails: string | null, claims: Map<string, string>, debaters: CampRef[], ref: CampLabeler): DisputeVerdict {
   if (!prevails) return { kind: 'unresolved' };
   const v = prevails.trim();
   if (/^undecidable$/i.test(v)) return { kind: 'unresolved' };
   const claimCamp = claims.get(v);
-  if (claimCamp) return { kind: 'camp', camp: campRef(claimCamp) };
+  if (claimCamp) return { kind: 'camp', camp: ref(claimCamp) };
   const lower = v.toLowerCase();
   const named = debaters.find(d => lower === d.id || lower === d.label.toLowerCase());
   if (named) return { kind: 'camp', camp: named };
@@ -333,8 +348,8 @@ function readPrefs(v: unknown): Pref[] {
 /** Entry id → 1-based transcript position. */
 type StatementIndex = ReadonlyMap<string, number>;
 
-function positionOf(p: Rec, statements: StatementIndex): DisputePosition {
-  const pos: DisputePosition = { camp: campRef(str(p.pover) ?? 'unknown'), stance: str(p.stance) ?? '' };
+function positionOf(p: Rec, statements: StatementIndex, ref: CampLabeler): DisputePosition {
+  const pos: DisputePosition = { camp: ref(str(p.pover) ?? 'unknown'), stance: str(p.stance) ?? '' };
   const entryId = str(p.entry_id);
   const at = entryId ? statements.get(entryId) : undefined;
   if (entryId && at !== undefined) { pos.sourceEntryId = entryId; pos.statementLabel = `S${at}`; }
@@ -346,11 +361,11 @@ function derivedField(p: Pref | null): { derivedFrom?: 'argument_map' } {
   return p?.derivedFrom ? { derivedFrom: p.derivedFrom } : {};
 }
 
-function disputeFromRaw(d: Rec, pref: Pref | null, claims: Map<string, string>, debaters: CampRef[], statements: StatementIndex): DisputeCardView {
+function disputeFromRaw(d: Rec, pref: Pref | null, claims: Map<string, string>, debaters: CampRef[], statements: StatementIndex, ref: CampLabeler): DisputeCardView {
   const rawType = str(d.type);
   const key = typeKeyOf(rawType);
   const layer = str(d.bdi_layer)?.toLowerCase();
-  const verdict: DisputeVerdict = pref ? resolveVerdict(pref.prevails, claims, debaters) : { kind: 'none' };
+  const verdict: DisputeVerdict = pref ? resolveVerdict(pref.prevails, claims, debaters, ref) : { kind: 'none' };
   return {
     n: '',
     id: str(d.id) ?? undefined,
@@ -364,7 +379,7 @@ function disputeFromRaw(d: Rec, pref: Pref | null, claims: Map<string, string>, 
     whatWouldChange: pref?.change ?? null,
     resolvability: str(d.resolvability),
     positions: arr(d.positions).filter(isRec)
-      .map(p => positionOf(p, statements))
+      .map(p => positionOf(p, statements, ref))
       .filter(p => p.stance),
     unmatched: false,
     ...derivedField(pref),
@@ -374,7 +389,7 @@ function disputeFromRaw(d: Rec, pref: Pref | null, claims: Map<string, string>, 
 /** Disputes with the preference join (a valid disagreement_id first, then the engine's unique text
  *  match); a preference that matches no disagreement keeps its own card at the end, never dropped.
  *  Numbers them D1…Dn. */
-function buildDisputes(s: Rec, claims: Map<string, string>, debaters: CampRef[], statements: StatementIndex): DisputeCardView[] {
+function buildDisputes(s: Rec, claims: Map<string, string>, debaters: CampRef[], statements: StatementIndex, ref: CampLabeler): DisputeCardView[] {
   const prefs = readPrefs(s.preferences);
   const raw = arr(s.areas_of_disagreement).filter(isRec).filter(d => str(d.point));
   const points = raw.map(d => str(d.point) as string);
@@ -387,11 +402,11 @@ function buildDisputes(s: Rec, claims: Map<string, string>, debaters: CampRef[],
   const disputes = raw.map((d, di) => {
     const pi = target.findIndex((t, k) => t === di && !used.has(k));
     if (pi >= 0) used.add(pi);
-    return disputeFromRaw(d, pi >= 0 ? prefs[pi] : null, claims, debaters, statements);
+    return disputeFromRaw(d, pi >= 0 ? prefs[pi] : null, claims, debaters, statements, ref);
   });
   prefs.forEach((p, i) => {
     if (used.has(i)) return;
-    const verdict = resolveVerdict(p.prevails, claims, debaters);
+    const verdict = resolveVerdict(p.prevails, claims, debaters, ref);
     disputes.push({
       n: '', point: p.conflict, type: null, about: null, verdict,
       why: whyLine(verdict, p.criterion), rationale: p.rationale, whatWouldChange: p.change,
@@ -409,7 +424,7 @@ function outcomeText(d: DisputeCardView, pending: boolean): string {
   return d.verdict.kind === 'none' ? 'no verdict' : 'unresolved';
 }
 
-function buildStrip(disputes: DisputeCardView[], debaters: CampRef[], pending: boolean): SynthesisView['strip'] {
+function buildStrip(disputes: DisputeCardView[], debaters: CampRef[], pending: boolean, ref: CampLabeler): SynthesisView['strip'] {
   if (disputes.length === 0) return null;
   const segments: StripSegment[] = disputes.map(d => {
     const camp = !pending && d.verdict.kind === 'camp' ? d.verdict.camp : undefined;
@@ -420,7 +435,7 @@ function buildStrip(disputes: DisputeCardView[], debaters: CampRef[], pending: b
   const unresolved = disputes.filter(d => d.verdict.kind === 'unresolved').length;
   const noVerdict = disputes.filter(d => d.verdict.kind === 'none').length;
   const legend: StripLegendItem[] = [
-    ...[...counts.entries()].map(([id, count]) => ({ key: id, label: campRef(id).label, count })),
+    ...[...counts.entries()].map(([id, count]) => ({ key: id, label: ref(id).label, count })),
     { key: 'unresolved', label: 'Unresolved', count: pending ? disputes.length : unresolved },
   ];
   if (!pending && noVerdict > 0) legend.push({ key: 'none', label: 'No verdict', count: noVerdict });
@@ -594,7 +609,7 @@ function readNodes(v: unknown): AnNode[] {
  * edges, then earlier `turn_number`, then input order; top 3. Camps in a fixed order, so no key depends on which
  * camp it is. `[]` when nothing is engaged for any camp.
  */
-function buildStrongestArguments(network: BuildSynthesisInput['argumentNetwork'], debaters: CampRef[], campOrder: readonly string[]): StrongestArgumentsCamp[] {
+function buildStrongestArguments(network: BuildSynthesisInput['argumentNetwork'], debaters: CampRef[], campOrder: readonly string[], ref: CampLabeler): StrongestArgumentsCamp[] {
   if (!network || !isRec(network)) return [];
   const nodes = readNodes(network.nodes);
   const byId = new Map(nodes.map(n => [n.id, n]));
@@ -615,7 +630,7 @@ function buildStrongestArguments(network: BuildSynthesisInput['argumentNetwork']
       .sort((a, b) => b.n.strength - a.n.strength || b.n.edges - a.n.edges || a.n.turn - b.n.turn || a.i - b.i)
       .slice(0, STRONGEST_PER_CAMP)
       .map(({ n }) => ({ id: n.id, text: n.text, supportedBy: n.supports, challengedBy: n.attacks, engages: n.outgoing, sourceEntryId: n.sourceEntryId }));
-    return { camp: campRef(camp), items };
+    return { camp: ref(camp), items };
   });
   return result.some(c => c.items.length > 0) ? result : [];
 }
@@ -650,10 +665,10 @@ function readerSafe(synthesis: Rec): Rec {
  * The camps taking part, in the input order (t/2778): with the topic's camps, the debaters that are among them; without, the
  * built-in AI camps as before, and a WARN naming any debater left out because it is not one of them. 'user' is never a camp.
  */
-function debatersOf(input: BuildSynthesisInput): CampRef[] {
+function debatersOf(input: BuildSynthesisInput, ref: CampLabeler): CampRef[] {
   const others = input.debaters.filter(d => d !== 'user');
   const camps = input.camps;
-  if (camps) return others.filter(d => camps.campKeys.includes(d)).map(campRef);
+  if (camps) return others.filter(d => camps.campKeys.includes(d)).map(ref);
   const dropped = others.filter(d => !(d in POVER_INFO));
   if (dropped.length > 0) {
     getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', message: `Synthesis view (buildSynthesisView): no topic camps were passed, so ${dropped.length} debater(s) that are not built-in AI camps are left out (WARN: fallback to the built-in AI camps)`, data: { dropped } });
@@ -663,16 +678,17 @@ function debatersOf(input: BuildSynthesisInput): CampRef[] {
 
 export function buildSynthesisView(input: BuildSynthesisInput): SynthesisView {
   const s: Rec = isRec(input.synthesis) ? readerSafe(input.synthesis) : {};
-  const debaters = debatersOf(input);
+  const ref = campRefIn(input.camps);
+  const debaters = debatersOf(input, ref);
   const tr: Rec = isRec(s.topic_resolution) ? s.topic_resolution : {};
   const statements = new Map<string, number>();
   (input.transcriptIds ?? []).forEach((id, i) => { if (typeof id === 'string' && !statements.has(id)) statements.set(id, i + 1); });
-  const disputes = buildDisputes(s, claimCamps(s.argument_map), debaters, statements);
+  const disputes = buildDisputes(s, claimCamps(s.argument_map), debaters, statements, ref);
   const agreementPoints = arr(s.areas_of_agreement).map(agreementPointOf).filter((x): x is AgreementPointView => !!x);
   const agreementItems = agreementPoints.map(p => p.text);
   const agreementsUnreadable = agreementItems.length === 0 && arr(s.unreadable_lists).includes('areas_of_agreement');
   const cruxes = buildCruxes(s, disputes);
-  const strongestArguments = buildStrongestArguments(input.argumentNetwork, debaters, input.camps?.campKeys ?? CAMP_ORDER);
+  const strongestArguments = buildStrongestArguments(input.argumentNetwork, debaters, input.camps?.campKeys ?? CAMP_ORDER, ref);
   const questionDisputeIds = arr(s.unresolved_question_disagreement_ids);
   const openQuestions: OpenQuestionView[] = arr(s.unresolved_questions)
     .map((q, i) => ({ text: textOf(q), disputeN: disputeNOf(questionDisputeIds[i], disputes) }))
@@ -683,7 +699,7 @@ export function buildSynthesisView(input: BuildSynthesisInput): SynthesisView {
     title: str(tr.restated_question) ?? input.topic ?? 'Debate synthesis',
     debaters,
     bottomLine: buildBottomLine(tr, disputes),
-    strip: buildStrip(disputes, debaters, input.pending === true),
+    strip: buildStrip(disputes, debaters, input.pending === true, ref),
     nextMoves: buildNextMoves(disputes),
     agreements: { items: agreementItems, points: agreementPoints, unreadable: agreementsUnreadable },
     disputes,
