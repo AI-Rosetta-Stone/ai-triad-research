@@ -263,6 +263,7 @@ export function registerSourcesRoutes(r: Router, ctx: ServerCtx): void {
   });
 
   get('/api/summaries/:docId', async (req, res) => {
+    if (refuseAnonymousSourceOverLimit(req, res)) return; // t/2845 (Security p/93#674): loadSummary reads the sources repo through resolveDuplicateOf, same counter as the card
     const docId = param(req, 'docId', '/api/summaries/:docId');
     try {
       const data = await fileIO.loadSummary(docId);

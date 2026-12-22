@@ -104,6 +104,14 @@ describe('the anonymous per-address limit (t/2845, Security p/93#672)', () => {
     expect((await call(card[0], card[1], card[2], '198.51.100.7')).status).toBe(200);
   });
 
+  it('summaries share the same per-address counter for an anonymous caller (Security p/93#674)', async () => {
+    h.anon = true;
+    for (let i = 0; i < ANON_SOURCE_PER_ADDRESS_PER_MINUTE; i++) await call(card[0], card[1], card[2]);
+    const over = await call('/api/summaries/:docId', '/api/summaries/doc-1', { docId: 'doc-1' });
+    expect(over.status).toBe(429);
+    expect(Number(over.headers['retry-after'])).toBeGreaterThan(0);
+  });
+
   it('a signed-in caller is never limited here', async () => {
     h.anon = false;
     for (let i = 0; i < ANON_SOURCE_PER_ADDRESS_PER_MINUTE + 5; i++) expect((await call(card[0], card[1], card[2])).status).toBe(200);
