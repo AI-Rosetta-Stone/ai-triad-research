@@ -10,6 +10,7 @@ import type {
   EntryDiagnostics,
 } from '../types.js';
 import type { ContextManifestEntry } from '../taxonomyGapAnalysis.js';
+import type { CampSlice } from '../campSlice.js';
 // Type-only import for DebateConfig to avoid circular dependency
 import type { DebateConfig } from '../debateEngine.js';
 
@@ -21,6 +22,8 @@ export interface ClaimExtractionContext {
   adapter: ExtendedAIAdapter;
   taxonomy: DebateTaxonomy;
   contextManifests: ContextManifestEntry[];
+  /** The debate topic's camps (t/2778), for the gap analysis's camp prefixes. The engine always passes its topic. */
+  camps?: CampSlice;
 
   generate: (prompt: string, label: string) => Promise<string>;
   generateViaUsage: (usageId: string, prompt: string, label: string) => Promise<string>;
