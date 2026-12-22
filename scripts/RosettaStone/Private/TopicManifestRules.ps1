@@ -88,6 +88,22 @@ function Test-RSTopicManifestCrossField {
         $Out.Add((ConvertTo-RSTopicIssue 'camp_label_duplicate' "camps[$i].label" 'two camps share a label'))
     }
 
+    # t/2740#7 (palette slot): a camp may declare a `slot` (orange, blue, purple, olive, rose; its allowed values are the schema's). Two camps of one topic
+    # may not share a slot, and either every camp declares one or none does, so a position-derived slot can never collide with a declared one.
+    $SlotOf = { param($Camp) if ($Camp.ContainsKey('slot') -and $null -ne $Camp['slot'] -and "$($Camp['slot'])" -ne '') { "$($Camp['slot'])" } else { $null } }
+    $Declared = @($Camps | Where-Object { $null -ne (& $SlotOf $_) })
+    if ($Declared.Count -gt 0 -and $Declared.Count -lt $Camps.Count) {
+        $First = 0; for ($i = 0; $i -lt $Camps.Count; $i++) { if ($null -eq (& $SlotOf $Camps[$i])) { $First = $i; break } }
+        $Out.Add((ConvertTo-RSTopicIssue 'camp_slot_partial' "camps[$First].slot" 'some camps declare a palette slot and others do not'))
+    }
+    $SeenSlot = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    for ($i = 0; $i -lt $Camps.Count; $i++) {
+        $Slot = & $SlotOf $Camps[$i]
+        if ($null -ne $Slot -and -not $SeenSlot.Add($Slot)) {
+            $Out.Add((ConvertTo-RSTopicIssue 'camp_slot_duplicate' "camps[$i].slot" 'two camps share a palette slot'))
+        }
+    }
+
     # File names live in one taxonomy directory: camp files, the situations files and the policy-action file must differ.
     $Files = [System.Collections.Generic.List[object]]::new()
     for ($i = 0; $i -lt $Camps.Count; $i++) { $Files.Add(@{ Name = $Camps[$i]['taxonomyFile']; Path = "camps[$i].taxonomyFile" }) }

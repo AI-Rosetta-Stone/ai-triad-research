@@ -352,3 +352,36 @@ Describe 'New-RSTopicContext is built only from a valid manifest (t/2130 slice b
     }
 }
 
+
+Describe 'camp palette slot rules (t/2740#7, ahead of the shared vectors)' -Tag 'unit' {
+    BeforeAll {
+        $script:Base = { Get-Content -Raw -LiteralPath $script:Builtin | ConvertFrom-Json -AsHashtable -NoEnumerate -Depth 50 }
+    }
+    It 'no camp declares a slot: valid (the AI manifest today)' {
+        $M = & $script:Base
+        (Test-RSTopicManifest -Manifest $M).Ok | Should -BeTrue
+    }
+    It 'every camp declares a different slot: valid' {
+        $M = & $script:Base
+        $slots = 'orange', 'blue', 'purple', 'rose', 'olive'
+        for ($i = 0; $i -lt $M['camps'].Count; $i++) { $M['camps'][$i]['slot'] = $slots[$i] }
+        $R = Test-RSTopicManifest -Manifest $M
+        $R.Ok | Should -BeTrue -Because (($R.Issues | ForEach-Object { "$($_.Code) $($_.Path)" }) -join '; ')
+    }
+    It 'two camps sharing a slot: camp_slot_duplicate at the second' {
+        $M = & $script:Base
+        $M['camps'][0]['slot'] = 'orange'; $M['camps'][1]['slot'] = 'orange'; $M['camps'][2]['slot'] = 'blue'
+        $R = Test-RSTopicManifest -Manifest $M
+        $R.Ok | Should -BeFalse
+        $R.Issues[0].Code | Should -Be 'camp_slot_duplicate'
+        $R.Issues[0].Path | Should -Be 'camps[1].slot'
+    }
+    It 'some camps declare a slot and others do not: camp_slot_partial at the first without one' {
+        $M = & $script:Base
+        $M['camps'][0]['slot'] = 'orange'
+        $R = Test-RSTopicManifest -Manifest $M
+        $R.Ok | Should -BeFalse
+        $R.Issues[0].Code | Should -Be 'camp_slot_partial'
+        $R.Issues[0].Path | Should -Be 'camps[1].slot'
+    }
+}
