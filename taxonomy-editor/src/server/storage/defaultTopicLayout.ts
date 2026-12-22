@@ -15,11 +15,13 @@
  *     legacy config (the Tech Lead's condition 3: a site must not serve the AI paths for a pack that has not been read);
  *   - required and set: the layout of the latest context.
  *
- * Only the layout (relative names) is used. The ROOT stays the live `getDataRoot()` (set-root), so a context resolved for an older root never decides where to read.
+ * Only the layout (relative names) is used, and the ROOT stays the live `getDataRoot()`. The slot answers ONLY for the root its context was read for (`packRoot` against the live root): after
+ * `POST /api/data/set-root` (local sites) the old root's layout is not applied under the new root; the slot is unset (refused when required) until the resolver reads the default context for the new root.
  */
 
 import path from 'path';
 import { ActionableError } from '../../../../lib/debate/errors.js';
+import { getDataRoot } from '../config.js';
 import type { TopicContext } from '../../../../lib/topic/context.js';
 
 export const DEFAULT_TOPIC_LAYOUT_UNSET = 'default_topic_layout_unset';
@@ -35,12 +37,18 @@ export function setDefaultTopicLayout(ctx: TopicContext): void { latest = ctx; }
 
 /** The default topic's context, or null when the legacy resolution applies. Throws a 503 ActionableError when a context is required and none has been set. */
 export function defaultTopicLayout(): TopicContext | null {
-  if (latest !== null) return latest;
-  if (!required) return null;
+  if (latest !== null && sameRoot(latest.packRoot, getDataRoot())) return latest;
+  if (!required) return null; // never required, or a context for an older root with nothing required: the legacy resolution
   throw new ActionableError({
     goal: 'Find the default topic\'s files', problem: 'the default topic\'s manifest has not been read yet', location: 'server/storage/defaultTopicLayout.ts',
     nextSteps: ['Retry in a moment; the topic context is read at start-up and on the first request'], code: DEFAULT_TOPIC_LAYOUT_UNSET, httpStatus: 503,
   });
+}
+
+/** The context answers only for the root it was read for (set-root moves the live root under a running local site): `packRoot` against the live `getDataRoot()`, separators and case as the OS folds them. */
+function sameRoot(a: string, b: string): boolean {
+  const norm = (x: string): string => { const r = path.resolve(x).split(path.sep).join('/').replace(/\/+$/, ''); return process.platform === 'linux' ? r : r.toLowerCase(); };
+  return norm(a) === norm(b);
 }
 
 /** Test hook: back to the never-required state. */
