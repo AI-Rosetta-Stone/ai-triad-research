@@ -125,6 +125,7 @@ vi.mock('../storage/fileIO.js', () => ({
 }));
 
 import { registerAiRoutes } from '../routes/ai.js';
+import { nonAiTopicContext } from './nonAiTopicContext.js';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 type Handler = (req: IncomingMessage, res: ServerResponse, body?: unknown) => Promise<void> | void;
@@ -156,7 +157,7 @@ describe('t/1877: POST /api/embeddings/compute', () => {
     cacheStatus.mockReturnValue({ present: true, nodeCount: 4144 });
     evaluateEmbeddingLoadShed.mockReturnValue({ shed: false });
     const { router, handlers } = makeRouter();
-    registerAiRoutes(router as never, {} as Parameters<typeof registerAiRoutes>[1]);
+    registerAiRoutes(router as never, { defaultTopicId: 'ai-triad', topic: { forRequest: async () => ({ id: 'ai-triad' }) } } as unknown as Parameters<typeof registerAiRoutes>[1]);
     compute = handlers['POST /api/embeddings/compute'];
   });
   const run = async (body: unknown, result = { cacheHits: 0, cacheMisses: 0 }) => {
@@ -262,7 +263,7 @@ describe('t/1877 (gate, range d and e): the volume message and the endpoint time
     cacheStatus.mockReturnValue({ present: true, nodeCount: 4144 });
     evaluateEmbeddingLoadShed.mockReturnValue({ shed: false });
     const { router, handlers } = makeRouter();
-    registerAiRoutes(router as never, {} as Parameters<typeof registerAiRoutes>[1]);
+    registerAiRoutes(router as never, { defaultTopicId: 'ai-triad', topic: { forRequest: async () => ({ id: 'ai-triad' }) } } as unknown as Parameters<typeof registerAiRoutes>[1]);
     compute = handlers['POST /api/embeddings/compute'];
   });
   const go = async (body: unknown, result = { cacheHits: 0, cacheMisses: 0 }) => {
@@ -288,5 +289,41 @@ describe('t/1877 (gate, range d and e): the volume message and the endpoint time
     await go({ texts: texts(256) });
     await go({ texts: texts(257) });
     expect(endpointTimeouts).toEqual([95_000, 95_000, 140_000]);
+  });
+});
+
+describe('t/2735: POST /api/embeddings/compute for another topic', () => {
+  const energy = nonAiTopicContext();
+  const corpusFile = JSON.stringify({ model: 'all-MiniLM-L6-v2', dimension: 384, node_count: 2, nodes: { 'utl-1': { pov: 'utl', vector: [1] }, 'utl-2': { pov: 'utl', vector: [2] } } });
+  const handlerFor = (b: { readFile: (p: string) => Promise<string | null> }): Handler => {
+    const { router, handlers } = makeRouter();
+    registerAiRoutes(router as never, { defaultTopicId: 'ai-triad', topic: { forRequest: async () => energy }, topicBackends: { get: async () => ({ backend: b }) } } as unknown as Parameters<typeof registerAiRoutes>[1]);
+    return handlers['POST /api/embeddings/compute'];
+  };
+  beforeEach(() => {
+    recordSpy.mockReset(); apiWarn.mockReset(); apiInfo.mockReset(); computeEmbeddings.mockReset();
+    cacheStatus.mockReturnValue({ present: true, nodeCount: 4144 });
+    evaluateEmbeddingLoadShed.mockReturnValue({ shed: false });
+    computeEmbeddings.mockResolvedValue({ vectors: [[0.1]], cacheHits: 1, cacheMisses: 0 });
+  });
+  const call = async (h: Handler, body: unknown) => { const res = fakeRes(); await h({} as IncomingMessage, res, body); return res as unknown as { _statusCode: number; _body: Record<string, any> }; };
+
+  it('resolves ids against the topic own corpus and reports ITS node count, not the process-wide 4144', async () => {
+    const res = await call(handlerFor({ readFile: async () => corpusFile }), { texts: ['a'], ids: ['utl-1'] });
+    expect(res._statusCode).toBe(200);
+    expect(res._body.corpusNodeCount).toBe(2);
+    const opts = computeEmbeddings.mock.calls[0][3] as { corpus?: { nodes: Record<string, unknown> } };
+    expect(Object.keys(opts.corpus!.nodes)).toEqual(['utl-1', 'utl-2']);
+  });
+  it('a topic with no embeddings.json computes from the texts (corpus null) and reports a node count of 0', async () => {
+    const res = await call(handlerFor({ readFile: async () => null }), { texts: ['a'], ids: ['utl-1'] });
+    expect(res._body.corpusNodeCount).toBe(0);
+    expect((computeEmbeddings.mock.calls[0][3] as { corpus?: unknown }).corpus).toBeNull();
+  });
+  it('a failed read for the topic is an error answer, computes nothing, and the process-wide count is never reported', async () => {
+    const res = await call(handlerFor({ readFile: async () => { throw new Error('backend down'); } }), { texts: ['a'], ids: ['utl-1'] });
+    expect(res._statusCode).toBeGreaterThanOrEqual(500);
+    expect(computeEmbeddings).not.toHaveBeenCalled();
+    expect(JSON.stringify(res._body)).not.toContain('4144');
   });
 });
