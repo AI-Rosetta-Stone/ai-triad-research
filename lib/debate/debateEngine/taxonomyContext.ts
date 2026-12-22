@@ -6,6 +6,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { type ExtendedAIAdapter } from '../aiAdapter.js';
 import { type TaxonomyRef, POVER_INFO, POV_KEYS, type PovKey, type TurnValidation, type SpeakerId } from '../types.js';
+import { policyQueryText } from '../policySelect.js';
 import { type TaxonomyContext, formatTaxonomyContext, computeInjectionManifest } from '../taxonomyContext.js';
 import { resolveRepoRoot, resolveDataRoot, loadSituationStatements } from '../taxonomyLoader.js';
 import { scoreNodeRelevance, scoreNodesLexical, scoreNodesViaAN, selectRelevantNodes, selectRelevantSituationNodes, buildRelevanceQuery, computePolicymakerRelevanceBoost, excludeWellTestedModeOptions, summarizeTestingSelection, type RelevanceOptions, type ANClaimEmbedding, type ScoredPovNode, filterByTopicConstraints } from '../taxonomyRelevance.js';
@@ -571,6 +572,7 @@ export async function getRelevantTaxonomyContext(
 
   const formatCfg = {
     camps: engine.topic,   // t/2772
+    policyQuery: policyQueryText([engine.session.topic.final, engine.session.topic.title, engine.session.topic.description, engine.session.topic.background]),
     ...(situationStatements ? { situationStatements } : undefined),
     ...(debateGroundingOverrides ? { debateGroundingOverrides } : undefined),
   };

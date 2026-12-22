@@ -3,7 +3,7 @@
 
 // t/2522: a user's view switch goes through runViewTransition (the animated path), and only a user switch does.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { renderHook, act } from '@testing-library/react';
+import { renderHook as rtlRenderHook, act } from '@testing-library/react';
 
 const { runViewTransition } = vi.hoisted(() => ({ runViewTransition: vi.fn((_from: string, _to: string, apply: () => void) => apply()) }));
 vi.mock('./viewTransition', () => ({ runViewTransition, afterViewTransition: (fn: () => void) => fn() }));
@@ -11,6 +11,10 @@ vi.mock('./viewTransition', () => ({ runViewTransition, afterViewTransition: (fn
 import { navHistory } from '../../navigation';
 import { useDebateViewModel } from './useDebateViewModel';
 import { whenEntryMounted } from './viewSwitcher';
+
+import { topicWrapper } from '../../topic/testing';
+// t/2778: the Why-tab hooks (whyGrounding) read useTopic(), so every render here runs inside a TopicProvider with the built-in AI context.
+const renderHook = ((cb: Parameters<typeof rtlRenderHook>[0], options?: Parameters<typeof rtlRenderHook>[1]) => rtlRenderHook(cb, { ...options, wrapper: topicWrapper() })) as typeof rtlRenderHook;
 
 const activeDebate = { id: 'd1', phase: 'closed', transcript: [{ id: 'a', type: 'statement' }, { id: 'b', type: 'statement' }] } as never;
 

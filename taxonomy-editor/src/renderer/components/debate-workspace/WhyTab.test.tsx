@@ -4,7 +4,7 @@
 // t/1683 (docs/ux/debate-why-tab.md): the synthesis Why tab, BDI grounding by camp.
 import { expandAllSections } from './expandAllSections.test-util';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within, waitFor, cleanup } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent, within, waitFor, cleanup } from '@testing-library/react';
 import type { TranscriptEntry } from '@lib/debate/types';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 
@@ -20,6 +20,10 @@ import { SynthesisPanelView } from './SynthesisPanel';
 import { groundingFor, groundingCategory as categoryOf } from '@lib/debate/grounding';
 import { resetWhyLookup, type GroundingLookup } from './whyGrounding';
 import { groupsOf } from './WhyTab';
+
+import { topicWrapper } from '../../topic/testing';
+// t/2778: the Why-tab hooks (whyGrounding) read useTopic(), so every render here runs inside a TopicProvider with the built-in AI context.
+const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
 
 const entry = (id: string, speaker: string, refs: [string, string][]): TranscriptEntry =>
   ({ id, timestamp: 't', type: 'statement', speaker, content: 'x', taxonomy_refs: refs.map(([node_id, relevance]) => ({ node_id, relevance })) }) as unknown as TranscriptEntry;

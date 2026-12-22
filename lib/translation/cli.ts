@@ -51,6 +51,7 @@ import { resolveWithEnsemble } from './ensemble.js';
 import { lowerSameLength } from '../entities/lowerSameLength.js';
 import { locateOccurrences } from './locator.js';
 import { buildFallbackPrompt, FALLBACK_PROMPT_PATH, fallbackPromptSha256 } from './llmFallback.js';
+import { BUILTIN_AI_CONTEXT } from '../topic/builtinContext.js';
 import { campDefaultSense, DEFAULT_ENSEMBLE, DEFAULT_ROUTING, resolveOccurrence, resolverVersion, type Occurrence } from './validationScore.js';
 
 export interface TranslationBridgeDeps {
@@ -65,6 +66,8 @@ export interface TranslationBridgeDeps {
   /** Overrides the hashed-source directory (tests). */
   sourceDir?: string;
   warn?: (line: string) => void;
+  /** The topic the model-stage prompt is for. The CLI has no topic selection yet: runCli passes the built-in AI topic explicitly (t/2758). */
+  topic: { id: string; domainPhrase: string };
 }
 
 /** Candidate senses shown to the model, as the pipeline's config default. */
@@ -90,7 +93,7 @@ export function createTranslationBridge(deps: TranslationBridgeDeps): { handler:
 
   type Req = Record<string, unknown> & { id: string };
 
-  const opInfo = (): Record<string, unknown> => ({ ...base, prompt_path: FALLBACK_PROMPT_PATH, prompt_sha256: fallbackPromptSha256() });
+  const opInfo = (): Record<string, unknown> => ({ ...base, prompt_path: FALLBACK_PROMPT_PATH, prompt_sha256: fallbackPromptSha256(deps.topic) });
 
   const opLocate = (req: Req): Record<string, unknown> => {
     const text = str(req.text, 'text');
@@ -133,10 +136,11 @@ export function createTranslationBridge(deps: TranslationBridgeDeps): { handler:
       candidateSenses: senses,
       config: { model: '', max_retries: 0, timeout_seconds: 0, max_candidate_senses: PROMPT_MAX_SENSES } as never,
       largerContext: `${o.contextBefore} ${o.term} ${o.contextAfter}`.trim(),
+      topic: deps.topic,
     });
     // the sense ids the prompt offers (buildFallbackPrompt: top PROMPT_MAX_SENSES by local score): a model answer outside them is rejected by the caller
     const offered = Object.entries(ens.signals).sort((a, b) => b[1].combined_score - a[1].combined_score).slice(0, PROMPT_MAX_SENSES).map(([canonical]) => canonical); // the signals are built from this term's own senses only
-    return { ...base, prompt, senses: offered, prompt_sha256: fallbackPromptSha256(), prompt_path: FALLBACK_PROMPT_PATH };
+    return { ...base, prompt, senses: offered, prompt_sha256: fallbackPromptSha256(deps.topic), prompt_path: FALLBACK_PROMPT_PATH };
   };
 
   const opResolve = async (req: Req): Promise<Record<string, unknown>> => {
@@ -229,6 +233,7 @@ export async function runCli(
       onnxId: io.embedContext !== undefined ? undefined : onnxIdentity(onnxModelId(), ep),
       configHash: dictionaryConfigHash(dir, embText),
       warn,
+      topic: BUILTIN_AI_CONTEXT, // no topic selection in this CLI yet (t/2758: the CLI half is split out)
     });
     console.error(`translation/cli: ready, resolver_version ${bridge.resolverVersion}, config_hash ${bridge.configHash}`);
     const rl = readline.createInterface({ input: io.input ?? process.stdin, crlfDelay: Infinity });

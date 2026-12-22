@@ -108,7 +108,7 @@ export function citeShortlistFor(
   } catch (err) {
     warn('cite shortlist: the draft JSON did not parse, so the raw JSON text ranks the nodes (t/2851)', { error: String(err), payload_length: d.draftJson.length, head: d.draftJson.slice(0, 200) });
   }
-  const keep = selectCiteShortlist(cap.candidates, draftText, d.planJson, d.briefJson ?? '', cfg.cite_shortlist_pov_nodes ?? 15, cfg.cite_shortlist_situation_nodes ?? 5);
+  const keep = selectCiteShortlist(cap.candidates, draftText, d.planJson, d.briefJson ?? '', cfg.cite_shortlist_pov_nodes ?? 15, cfg.cite_shortlist_situation_nodes ?? 12);
   const shortlist = cap.render(keep);
   const replaced = stageInput.taxonomyContext.replace(cap.original, () => cap.staticPrefix + shortlist + cap.variableSuffix);
   getGlobalRecorder()?.record({
