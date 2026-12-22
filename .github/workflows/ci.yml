@@ -2493,6 +2493,55 @@ jobs:
       - name: staging role-drift predicate suite (t/2135)
         run: node --test operations/devops/azure/staging-role-drift.test.mjs
 
+      # t/2834 (Lead p/173#139): the runner webhook regression tests pin the registration-token handling
+      # (C1: the ACI container gets RUNNER_TOKEN, never ACCESS_TOKEN and never the PAT) and the per-job ACI
+      # group naming (C2: two jobs of one run get two groups; completing one deletes only its own). They live
+      # in gate-self-health because that is the job that runs the node --test suites on node 26 with no path
+      # filter, so a regression fails ci-gate instead of skipping silently. npm ci uses the function's own
+      # lockfile (t/2832): node 26's mock.module resolves the specifier eagerly, so without the install the
+      # test file fails ERR_MODULE_NOT_FOUND (its "no npm install needed" header comment was wrong on 26;
+      # DeployAzure fixed it in 3cfc23a04). The guard below is fail-closed on every anomaly (Lead t/2834#4):
+      # fewer than 4 tests, fewer than 4 passes, or any fail/cancelled/skipped/todo test exits 1 — a skipped or
+      # todo test can never satisfy the count alone. Fault arms proven locally on node 26.13.0: clean file 4/4
+      # exit 0; a broken assertion copy exits 1; a deliberately skipped test exits 1 via the guard.
+      #
+      # Rule 1 (gate-signal-integrity): the guard predicate is a committed module,
+      # operations/devops/runner-webhook-guard.mjs, with one fault test per decision site in
+      # runner-webhook-guard.test.mjs (11 tests, node 26). Rule 3 warn phase: the npm ci and
+      # webhook-test steps below carry continue-on-error until at least one green cycle runs
+      # against the real target; promotion (removing both lines) is recorded on t/2834 with the
+      # green-cycle run id. An install failure during the warn phase fails the steps but not the
+      # job: the guard then reports six unreadable-field refusals, fail closed.
+      # Observed at CI run 51143818487 (head 293837f68): node 26's default reporter emits the SPEC
+      # summary (ℹ tests 4), which the guard's TAP regex cannot read — it refused all six sites and
+      # failed closed, as designed. The step pins --test-reporter=tap so the guard sees its tested format.
+      - name: runner webhook guard predicate suite (t/2834, Rule 1)
+        run: node --test operations/devops/runner-webhook-guard.test.mjs
+      - name: npm ci for the runner function (t/2834; lockfile from t/2832)
+        continue-on-error: true # t/2834 Rule 3 warn phase: non-blocking until promotion (recorded on t/2834)
+        working-directory: deploy/azure/runner/function
+        run: |
+          for i in 1 2 3; do
+            npm ci --no-audit --no-fund && break
+            rc=$?
+            if [ "$i" -lt 3 ]; then
+              echo "::warning::npm ci attempt $i failed (exit $rc); retry in $((i * 15))s"
+              sleep $((i * 15))
+            else
+              echo "::error::npm ci failed after $i attempts, so the runner webhook tests cannot run (t/2834)"
+              exit 1
+            fi
+          done
+      - name: Runner webhook regression tests (t/2834) — fail-closed guard, then run
+        continue-on-error: true # t/2834 Rule 3 warn phase: non-blocking until promotion (recorded on t/2834)
+        working-directory: deploy/azure/runner/function
+        run: |
+          set -uo pipefail
+          OUT=$(node --test --test-reporter=tap --experimental-test-module-mocks github-webhook.test.mjs 2>&1); RC=$?
+          printf '%s\n' "$OUT" | tail -n 40
+          printf '%s\n' "$OUT" | node "$GITHUB_WORKSPACE/operations/devops/runner-webhook-guard.mjs" || exit 1
+          exit "$RC"
+
       # t/420: brace balance in every tracked .css file (nothing else in the gate parses CSS).
       # BLOCKING since t/420's T2 flip, after clean runs on main (CI 45519299663 and later: PASS,
       # 260 files; gate-signal-integrity §3). --strict exits 1 on FAIL and 2 on GATE-UNREADABLE, so

@@ -27,17 +27,20 @@ function verifySignature(payload, signature) {
   }
 }
 
-function containerName(runId) {
-  return `gha-runner-${runId}`;
+// t/2828 C2: the group (and the runner name) come from the JOB id, which is unique per job. run_id is shared by every job of a
+// workflow run and by re-run attempts, so two self-hosted jobs of one run used to collide on one group (the second create
+// updated the first, and the first job's `completed` deleted the group under the second job). run_id stays only as a tag.
+function containerName(jobId) {
+  return `gha-runner-${jobId}`;
 }
 
-async function createRunner(runId, context) {
+async function createRunner(jobId, runId, context) {
   if (!SUBSCRIPTION_ID || !GITHUB_PAT) {
     context.error('Missing AZURE_SUBSCRIPTION_ID or GITHUB_RUNNER_PAT');
     return;
   }
 
-  const name = containerName(runId);
+  const name = containerName(jobId);
   const credential = new DefaultAzureCredential();
   const client = new ContainerInstanceManagementClient(credential, SUBSCRIPTION_ID);
 
@@ -71,7 +74,10 @@ async function createRunner(runId, context) {
         resources: { requests: { cpu: RUNNER_CPU, memoryInGB: RUNNER_MEMORY } },
         environmentVariables: [
           { name: 'REPO_URL', value: `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}` },
-          { name: 'ACCESS_TOKEN', secureValue: token },
+          // t/2828 C1: the image treats ACCESS_TOKEN as a PAT (it POSTs to the registration-token endpoint with it); a registration
+          // token is RUNNER_TOKEN. Checked against myoung34/github-runner@sha256:8c4082079ac5523744fc6aea6d63fec8a433910207e666abb5aa6d9ad7546540
+          // (entrypoint.sh :147/:164/:189, token.sh :36). The function's PAT never leaves the function.
+          { name: 'RUNNER_TOKEN', secureValue: token },
           { name: 'RUNNER_NAME', value: name },
           { name: 'RUNNER_SCOPE', value: 'repo' },
           { name: 'LABELS', value: RUNNER_LABELS },
@@ -85,6 +91,7 @@ async function createRunner(runId, context) {
     tags: {
       purpose: 'github-actions-runner',
       'github-run-id': String(runId),
+      'github-job-id': String(jobId),
       'managed-by': 'runner-webhook-function',
     },
   });
@@ -92,10 +99,10 @@ async function createRunner(runId, context) {
   context.log(`Runner ${name} created successfully`);
 }
 
-async function deleteRunner(runId, context) {
+async function deleteRunner(jobId, context) {
   if (!SUBSCRIPTION_ID) return;
 
-  const name = containerName(runId);
+  const name = containerName(jobId);
   const credential = new DefaultAzureCredential();
   const client = new ContainerInstanceManagementClient(credential, SUBSCRIPTION_ID);
 
@@ -143,20 +150,21 @@ app.http('github-webhook', {
     }
 
     const runId = job?.run_id;
-    if (!runId) {
-      return { status: 400, body: 'Missing run_id' };
+    const jobId = job?.id;
+    if (!runId || !jobId) {
+      return { status: 400, body: 'Missing run_id or job id' };
     }
 
     if (action === 'queued') {
-      context.log(`Job queued: run_id=${runId}, labels=${labels.join(',')}`);
-      await createRunner(runId, context);
-      return { status: 201, body: `Runner created for run ${runId}` };
+      context.log(`Job queued: job_id=${jobId}, run_id=${runId}, labels=${labels.join(',')}`);
+      await createRunner(jobId, runId, context);
+      return { status: 201, body: `Runner created for job ${jobId}` };
     }
 
     if (action === 'completed') {
-      context.log(`Job completed: run_id=${runId}`);
-      await deleteRunner(runId, context);
-      return { status: 200, body: `Runner cleanup for run ${runId}` };
+      context.log(`Job completed: job_id=${jobId}, run_id=${runId}`);
+      await deleteRunner(jobId, context);
+      return { status: 200, body: `Runner cleanup for job ${jobId}` };
     }
 
     return { status: 200, body: `Ignored action: ${action}` };

@@ -112,7 +112,7 @@ az functionapp log tail -n $funcName -g ai-triad
 ### List active runners
 ```powershell
 az container list -g ai-triad `
-  --query "[?tags.purpose=='github-actions-runner'].[name,tags.\"github-run-id\",provisioningState]" -o table
+  --query "[?tags.purpose=='github-actions-runner'].[name,tags.\"github-run-id\",tags.\"github-job-id\",provisioningState]" -o table
 ```
 
 ### Clean up orphaned runners
