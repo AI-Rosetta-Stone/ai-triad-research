@@ -77,6 +77,7 @@ vi.mock('../../../../lib/ai-client/index.js', () => ({ DEFAULT_MODEL: 'gemini-2.
 
 
 import { registerDebateHandlers } from '../ipc/debateHandlers.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js'; // t/2778: the handlers are registered with a topic
 
 const KEY = 'GLOSSARY_LINK_KINDS';
 const saved = process.env[KEY];
@@ -88,13 +89,13 @@ afterEach(() => { if (saved === undefined) delete process.env[KEY]; else process
 describe('registerDebateHandlers startup WARN for the link-kinds rollback switch (t/1884)', () => {
   it('records the WARN when GLOSSARY_LINK_KINDS=0', () => {
     process.env[KEY] = '0';
-    registerDebateHandlers();
+    registerDebateHandlers(BUILTIN_AI_CONTEXT);
     expect(offWarns()).toHaveLength(1);
   });
 
   it.each([undefined, '1', 'true'])('records none when the variable is %j', (v) => {
     if (v === undefined) delete process.env[KEY]; else process.env[KEY] = v;
-    registerDebateHandlers();
+    registerDebateHandlers(BUILTIN_AI_CONTEXT);
     expect(offWarns()).toHaveLength(0);
   });
 });

@@ -10,7 +10,7 @@
 // loadDebateFromData -> re-render behaves like the app.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, within, act } from '@testing-library/react';
+import { render as rtlRender, screen, within, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { registerRun, __resetRunningSignalForTest } from '../../navigation/runningSignal';
 
@@ -100,6 +100,11 @@ vi.mock('../analysis/ParameterHistoryPanel', () => ({ ParameterHistoryPanel: () 
 
 import { DebateTab } from './DebateTab';
 
+import { topicWrapper } from '../../topic/testing';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser'; // t/2778: the export asks with the document topic's camps
+// t/2778: DebateTab reads useTopic() (an export's camps), so every render here runs inside a TopicProvider with the built-in AI context.
+const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
+
 async function openTheCommunityDebate() {
   const user = userEvent.setup();
   render(<DebateTab />);
@@ -143,7 +148,7 @@ describe('DebateTab — Community debate opens in place, read-only (t/4899)', ()
   it('Export calls the real export with the loaded community debate, not a no-op (Design #2)', async () => {
     const user = await openTheCommunityDebate();
     await user.click(await screen.findByRole('button', { name: 'Export' }));
-    expect(bridge.exportDebateToFile).toHaveBeenCalledWith(COMMUNITY_SESSION, 'json', undefined);
+    expect(bridge.exportDebateToFile).toHaveBeenCalledWith(COMMUNITY_SESSION, 'json', { camps: BUILTIN_AI_CONTEXT });
   });
 
   it('does NOT replace the reader\'s own running debate, and opens once the run ends (Design #1)', async () => {

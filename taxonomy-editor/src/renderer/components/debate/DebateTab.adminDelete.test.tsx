@@ -6,7 +6,7 @@
 // Mock scaffold mirrors DebateTab.inPlaceOpen.test.tsx; LibraryListPage is a stub that captures config.
 
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
-import { render } from '@testing-library/react';
+import { render as rtlRender } from '@testing-library/react';
 
 beforeAll(() => {
   Object.defineProperty(window, 'matchMedia', {
@@ -92,6 +92,10 @@ vi.mock('./DebateBriefExports', () => ({
 vi.mock('./ExportDropdown', () => ({ ExportDropdown: () => null }));
 
 import { DebateTab } from './DebateTab';
+
+import { topicWrapper } from '../../topic/testing';
+// t/2778: DebateTab reads useTopic() (an export's camps), so every render here runs inside a TopicProvider with the built-in AI context.
+const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
 
 describe('DebateTab — adminDelete returns its promise (t/50)', () => {
   beforeEach(() => {

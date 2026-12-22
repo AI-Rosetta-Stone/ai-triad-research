@@ -41,11 +41,22 @@ describe('computeTaxonomyGapAnalysis with the topic camps (t/2778)', () => {
     expect(gapIn(orchard, 'prometheus', 'see grw-')).toBe('cross_cutting');
   });
 
-  it('orchard-trade: records no WARN', () => {
+  it('orchard-trade: records no WARN when every speaker is a pack camp or user', () => {
     const record = vi.fn();
     setGlobalRecorder({ record } as never);
-    computeTaxonomyGapAnalysis([], [an('a', 'grower', 'x'), an('b', 'skeptic', 'x')], {}, [], orchard);
+    computeTaxonomyGapAnalysis([], [an('a', 'grower', 'x'), an('u', 'user', 'x'), an('c', 'critic', 'x')], {}, [], orchard);
     expect(warnsOf(record)).toEqual([]);
+  });
+
+  it('orchard-trade: a speaker the topic does not have is named in one WARN with the topic (PA t/2778#33 item 3)', () => {
+    const record = vi.fn();
+    setGlobalRecorder({ record } as never);
+    computeTaxonomyGapAnalysis([], [an('a', 'grower', 'x'), an('b', 'skeptic', 'x'), an('c', 'skeptic', 'y'), an('p', 'prometheus', 'x')], {}, [], orchard);
+    expect(warnsOf(record)).toEqual([{
+      type: 'system.error', component: 'debate-engine', level: 'warn',
+      message: `Taxonomy gap analysis (computeUnmappedArguments): 2 speaker(s) are not camps of topic "${orchard.id}", so every camp prefix counts as another camp's for them; the debate may have been read under the wrong topic`,
+      data: { speakers: ['skeptic', 'prometheus'], topic: orchard.id },
+    }]);
   });
 
   it('the AI topic context classifies exactly as passing no camps, aliases included', () => {

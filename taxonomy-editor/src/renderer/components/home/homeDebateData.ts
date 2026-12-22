@@ -3,6 +3,7 @@
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { buildSynthesisView, type SynthesisView } from '@lib/debate/synthesisView';
+import type { CampSlice } from '@lib/debate/campSlice';
 
 export interface HomeDebate {
   id: string;
@@ -26,7 +27,7 @@ export function formatHomeDate(iso: unknown): string {
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 }
 
-export function toHomeDebate(id: string, raw: unknown): HomeDebate | null {
+export function toHomeDebate(id: string, raw: unknown, camps?: CampSlice): HomeDebate | null {
   if (!isRec(raw) || raw.found === false) return null;
   const transcript = Array.isArray(raw.transcript) ? raw.transcript.filter(isRec) : [];
   const concluding = [...transcript].reverse().find(e => e.type === 'concluding' && isRec(e.metadata) && isRec((e.metadata as Rec).synthesis));
@@ -40,14 +41,15 @@ export function toHomeDebate(id: string, raw: unknown): HomeDebate | null {
       debaters: Array.isArray(raw.active_povers) ? raw.active_povers.filter((x): x is string => typeof x === 'string') : [],
       topic: title,
       transcriptIds: transcript.map(e => String(e.id ?? '')),
+      camps,
     });
   }
   return { id, title, turns: transcript.length, date: formatHomeDate(raw.created_at ?? raw.updated_at), synthesis };
 }
 
-export async function loadHomeDebate(id: string): Promise<HomeDebate | null> {
+export async function loadHomeDebate(id: string, camps?: CampSlice): Promise<HomeDebate | null> {
   try {
-    const debate = toHomeDebate(id, await api.loadCommunityDebateSession(id));
+    const debate = toHomeDebate(id, await api.loadCommunityDebateSession(id), camps);
     if (!debate) {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'home', level: 'warn', message: `Home: community debate ${id} is missing or has no title; its section is hidden (WARN: fallback to hide)` });
     }

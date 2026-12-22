@@ -9,6 +9,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { makeSession, mockApi, mockTaxonomyState } from './storeTestHarness';
 import { probingQuestionsPrompt, crossCuttingNodePrompt, missingArgumentsPrompt, factCheckPrompt } from '../../../prompts/debate';
 import { computeTaxonomyGapAnalysis } from '@lib/debate/taxonomyGapAnalysis';
+import { BUILTIN_AI_CONTEXT, BUILTIN_AI_MANIFEST, createTopicContext, type TopicManifest } from '@lib/topic/browser';
+import { bindDocumentTopic, resetDocumentTopicForTests } from '../../../topic/documentTopic';
 
 const recorderMock = vi.hoisted(() => ({ record: vi.fn() }));
 vi.mock('@lib/flight-recorder/index', async (importOriginal) => {
@@ -457,6 +459,20 @@ describe('requestSynthesis passes', () => {
     expect(state().taxonomyGapAnalysis).toEqual({ gaps: 1 });
     const args = vi.mocked(computeTaxonomyGapAnalysis).mock.calls[0];
     expect(args[2]).toMatchObject({ accelerationist: [{ id: 'acc-beliefs-001', label: 'A1', category: 'Beliefs', description: 'dA1' }, { id: 'acc-beliefs-002', category: 'unknown' }] });
+  });
+
+  it('hands the gap analysis the document topic, read at call time (t/2778: a non-AI topic gets its own camps)', async () => {
+    const orchard = createTopicContext({ ...BUILTIN_AI_MANIFEST, topic: { ...BUILTIN_AI_MANIFEST.topic, id: 'orchard-trade' } } as TopicManifest, { packRoot: '<test>' });
+    try {
+      resetDocumentTopicForTests();
+      bindDocumentTopic(orchard);
+      seed(); route();
+      await state().requestSynthesis();
+      expect(vi.mocked(computeTaxonomyGapAnalysis).mock.calls[0][4]).toBe(orchard);
+    } finally {
+      resetDocumentTopicForTests();
+      bindDocumentTopic(BUILTIN_AI_CONTEXT);
+    }
   });
 
   it('a failing gap analysis warns', async () => {

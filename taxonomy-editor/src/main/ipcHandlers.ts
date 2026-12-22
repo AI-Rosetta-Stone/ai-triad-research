@@ -39,7 +39,7 @@ export function registerIpcHandlers(ctx: TopicContext): void {
   registerTaxonomyHandlers(ctx);
   registerSourceHandlers();
   registerAiHandlers();
-  registerDebateHandlers();
+  registerDebateHandlers(ctx);
   registerDebateRoundTitlesHandler(); // t/2292
   registerChatHandlers();
   registerApiKeyHandlers();

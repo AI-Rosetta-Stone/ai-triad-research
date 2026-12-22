@@ -6,7 +6,7 @@
 // DebateTab.communityInPlace.test.tsx.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render as rtlRender, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { registerRun, __resetRunningSignalForTest } from '../../navigation/runningSignal';
 
@@ -98,6 +98,10 @@ import { DebateTab } from './DebateTab';
 
 import { usePreferencesStore } from '../../store/preferencesStore';
 import { clearOpenedFromHome } from '../homeReplay';
+
+import { topicWrapper } from '../../topic/testing';
+// t/2778: DebateTab reads useTopic() (an export's camps), so every render here runs inside a TopicProvider with the built-in AI context.
+const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
 
 describe('DebateTab — the Home example bar on the featured community debate (t/1192)', () => {
   const originalUserAgent = navigator.userAgent;

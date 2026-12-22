@@ -671,7 +671,7 @@ async function main(): Promise<void> {
 
   // Write markdown (always, as a secondary artifact — derivable from session)
   const markdownPath = path.join(outputDir, `${slug}-debate.md`);
-  writeOutput(markdownPath, formatDebateMarkdown(session, topicSel.ctx.id), 'debate markdown');
+  writeOutput(markdownPath, formatDebateMarkdown(session, topicSel.ctx), 'debate markdown');
 
   // Write diagnostics
   const diagPath = path.join(outputDir, `${slug}-diagnostics.json`);
