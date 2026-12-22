@@ -12,10 +12,7 @@ import { PRODUCT_NAME } from './productName.js';
 
 type IntroPov = 'accelerationist' | 'safetyist' | 'skeptic';
 
-// t/4632: the PI asked to remove the eyebrow from both consumers' display. Kept exported rather
-// than deleted — taxonomy-editor/src/server/loginPage.ts (ServerAPI, t/4638) still imports it as
-// of this commit; t/4638 drops that import in its own PR. Remove this export once both land.
-export const INTRO_EYEBROW = 'AI Triad Research';
+// The eyebrow (the research project name) was removed from both consumers' display (t/4632) and its export deleted here (Design, t/2829#2): nothing imports it.
 export const INTRO_TITLE = PRODUCT_NAME;
 
 /** A run of copy, optionally rendered bold. Each consumer escapes `text` and wraps `strong`
