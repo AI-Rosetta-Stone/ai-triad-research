@@ -3,9 +3,9 @@
   "file": "lib/debate/synthesisView.ts",
   "function": "debatersOf",
   "qname": "debatersOf",
-  "startLine": 668,
-  "endLine": 683,
-  "cc": 6,
+  "startLine": 660,
+  "endLine": 668,
+  "cc": 3,
   "targetCc": 10,
   "characterizationTest": null,
   "ticket": "t/2778",
@@ -13,17 +13,17 @@
   "fileBaseline": [
     {
       "function": "disputeFromRaw",
-      "startLine": 349,
+      "startLine": 364,
       "cc": 14
     },
     {
       "function": "readNodes",
-      "startLine": 572,
+      "startLine": 587,
       "cc": 11
     },
     {
       "function": "buildStrongestArguments",
-      "startLine": 597,
+      "startLine": 612,
       "cc": 13
     }
   ],
