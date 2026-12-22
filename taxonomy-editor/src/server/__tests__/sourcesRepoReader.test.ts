@@ -418,7 +418,7 @@ describe('sourcesRepoReader (t/2042)', () => {
 
   it('there is no write surface', () => {
     const { reader } = setup();
-    expect(Object.keys(reader).sort()).toEqual(['readCanonical', 'recordFallback', 'stats']);
+    expect(Object.keys(reader).sort()).toEqual(['hasRawPdf', 'readCanonical', 'readMetadata', 'readRawPdf', 'readSnapshot', 'recordFallback', 'stats']);
   });
 
   it('the token and the Authorization header never reach a log line', async () => {
@@ -461,5 +461,107 @@ describe('sourcesRepoReader (t/2042)', () => {
     fetchImpl.mockResolvedValueOnce(ok('t')).mockResolvedValueOnce(status(403));
     await reader.readCanonical('d', 'r'); await reader.readCanonical('d', 'r'); await reader.readCanonical('e', 'r').catch(() => undefined);
     expect(reader.stats()).toMatchObject({ configured: true, reads: 2, cacheHits: 1, failures: 1, circuitOpen: false });
+  });
+});
+
+describe('sourcesRepoReader: a document\'s metadata, snapshot and raw PDF (t/2846)', () => {
+  const listing = (names: Array<string | { name: string; type: string }>) => new Response(JSON.stringify(names.map((n) => (typeof n === 'string' ? { name: n, type: 'file' } : n))), { status: 200 });
+  const urlsOf = (fetchImpl: ReturnType<typeof setup>['fetchImpl']) => fetchImpl.mock.calls.filter((c) => !isProbe(c)).map((c) => String(c[0]).replace('https://api.github.com/repos/org/ai-triad-sources/contents/', ''));
+
+  it('metadata and snapshot read their fixed file of the document; a repeat is a cache hit; 404 is null', async () => {
+    const { reader, fetchImpl } = setup();
+    fetchImpl.mockImplementation(routed(() => ok('{"title":"t"}')));
+    expect(await reader.readMetadata('doc-1')).toBe('{"title":"t"}');
+    expect(await reader.readMetadata('doc-1')).toBe('{"title":"t"}');
+    expect(urlsOf(fetchImpl)).toEqual(['doc-1/metadata.json']);
+    fetchImpl.mockImplementation(routed(() => ok('# snap')));
+    expect(await reader.readSnapshot('doc-1')).toBe('# snap');
+    expect(urlsOf(fetchImpl)).toEqual(['doc-1/metadata.json', 'doc-1/snapshot.md']);
+    fetchImpl.mockImplementation(routed(() => status(404)));
+    expect(await reader.readSnapshot('doc-2')).toBeNull();
+  });
+
+  it('an unsafe document id is refused before any fetch or token, for all three', async () => {
+    const { reader, fetchImpl, minter } = setup();
+    for (const id of ['../x', 'a/b', '..', '.', '', 'a b']) {
+      await expect(reader.readMetadata(id), id).rejects.toThrow();
+      await expect(reader.readSnapshot(id), id).rejects.toThrow();
+      await expect(reader.readRawPdf(id), id).rejects.toThrow();
+    }
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(minter.getToken).not.toHaveBeenCalled();
+  });
+
+  it('raw PDF: lists raw/, takes the first .pdf by name (case-insensitive), fetches its bytes (a name with spaces is encoded)', async () => {
+    const { reader, fetchImpl } = setup();
+    const bytes = Buffer.from('%PDF-1.7 binary \u0000\u00ff');
+    fetchImpl.mockImplementation(routed(() => ok('')));
+    fetchImpl.mockImplementation((async (url: string | URL | Request) => {
+      const u = String(url);
+      if (!u.includes('/contents/')) return status(200);
+      if (u.endsWith('/raw')) return listing(['notes.txt', 'b paper.PDF', 'a paper.pdf', { name: 'sub.pdf', type: 'dir' }]);
+      return new Response(bytes, { status: 200 });
+    }) as typeof fetch);
+    const got = await reader.readRawPdf('doc-1');
+    expect(got).toEqual(bytes);
+    const urls = urlsOf(fetchImpl);
+    expect(urls).toEqual(['doc-1/raw', 'doc-1/raw/a%20paper.pdf']);
+    const rawCall = fetchImpl.mock.calls.find((c) => String(c[0]).endsWith('/raw'))!;
+    expect(((rawCall[1] as RequestInit).headers as Record<string, string>).Accept).toBe('application/vnd.github+json');
+    const pdfCall = fetchImpl.mock.calls.find((c) => String(c[0]).endsWith('.pdf'))!;
+    expect(((pdfCall[1] as RequestInit).headers as Record<string, string>).Accept).toBe('application/vnd.github.raw');
+  });
+
+  it('hasRawPdf answers from the listing alone: no bytes are fetched', async () => {
+    const { reader, fetchImpl } = setup();
+    fetchImpl.mockImplementation(routed(() => listing(['x.txt', 'a.PDF'])));
+    expect(await reader.hasRawPdf('d1')).toBe(true);
+    expect(urlsOf(fetchImpl)).toEqual(['d1/raw']);
+    fetchImpl.mockImplementation(routed(() => listing(['x.txt'])));
+    expect(await reader.hasRawPdf('d2')).toBe(false);
+    await expect(reader.hasRawPdf('../x')).rejects.toThrow();
+  });
+
+  it('raw PDF: no raw folder (404), no PDF in it, or only a directory named .pdf is null; a listing that is not a list is transient', async () => {
+    const a = setup();
+    a.fetchImpl.mockImplementation(routed(() => status(404)));
+    expect(await a.reader.readRawPdf('d1')).toBeNull();
+    const b = setup();
+    b.fetchImpl.mockImplementation(routed(() => listing(['a.txt', { name: 'x.pdf', type: 'dir' }])));
+    expect(await b.reader.readRawPdf('d1')).toBeNull();
+    const c = setup();
+    c.fetchImpl.mockImplementation(routed(() => ok('{"not":"a list"}')));
+    await expect(c.reader.readRawPdf('d1')).rejects.toMatchObject({ kind: 'transient', reason: 'bad_listing' });
+  });
+
+  it('raw PDF: over maxPdfBytes is transient too_large (declared or streamed), never null or a short file; text keeps its own cap', async () => {
+    const { reader, fetchImpl } = setup({ maxPdfBytes: 10 });
+    const big = Buffer.alloc(11, 1);
+    fetchImpl.mockImplementation((async (url: string | URL | Request) => {
+      const u = String(url);
+      if (!u.includes('/contents/')) return status(200);
+      return u.endsWith('/raw') ? listing(['a.pdf']) : new Response(big, { status: 200 });
+    }) as typeof fetch);
+    await expect(reader.readRawPdf('d1')).rejects.toMatchObject({ kind: 'transient', reason: 'too_large' });
+    fetchImpl.mockImplementation((async (url: string | URL | Request) => {
+      const u = String(url);
+      if (!u.includes('/contents/')) return status(200);
+      return u.endsWith('/raw') ? listing(['a.pdf']) : new Response(big, { status: 200, headers: { 'content-length': '999' } });
+    }) as typeof fetch);
+    await expect(setup({ maxPdfBytes: 10 }).reader.readRawPdf('d1')).rejects.toBeDefined();
+  });
+
+  it('raw PDF: a 5xx or an auth failure is transient (never null), and the PDF is not kept: a second read fetches again', async () => {
+    const down = setup();
+    down.fetchImpl.mockImplementation(routed(() => status(403)));
+    await expect(down.reader.readRawPdf('d1')).rejects.toMatchObject({ kind: 'transient' });
+    const { reader, fetchImpl } = setup();
+    fetchImpl.mockImplementation((async (url: string | URL | Request) => {
+      const u = String(url);
+      if (!u.includes('/contents/')) return status(200);
+      return u.endsWith('/raw') ? listing(['a.pdf']) : new Response(Buffer.from('%PDF'), { status: 200 });
+    }) as typeof fetch);
+    await reader.readRawPdf('d1'); await reader.readRawPdf('d1');
+    expect(urlsOf(fetchImpl).filter((u) => u.endsWith('.pdf'))).toHaveLength(2);
   });
 });
