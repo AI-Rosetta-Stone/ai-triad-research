@@ -12,6 +12,7 @@ import {
   getPolicymakerFraming,
   formatDoctrinalBoundaries,
   gradeTargetPreamble,
+  domainPhraseOf,
 } from './shared-helpers.js';
 import { sourceContext, MUST_CORE_BEHAVIORS, STEELMAN_INSTRUCTION, STATEMENT_PARAGRAPHS } from './shared-instructions.js';
 import { NARRATIVE_CHECK_INSTRUCTION } from './narrative.js';
@@ -23,6 +24,8 @@ export interface OpeningStagePromptInput {
   pov: string;
   personality: string;
   topic: string;
+  /** Active topic's framing.domainPhrase; absent is the built-in AI fallback (t/2796). */
+  domainPhrase?: string;
   /** User-supplied supporting context, kept separate from the topic question. */
   background?: string;
   taxonomyContext: string;
@@ -67,7 +70,7 @@ export function briefOpeningStagePrompt(input: OpeningStagePromptInput): string 
     ? documentAnalysisContext(input.documentAnalysis)
     : sourceContext(input.sourceContent);
 
-  return `You are an analytical assistant preparing a situation brief for ${input.label}, who represents the ${input.pov} perspective on AI policy.
+  return `You are an analytical assistant preparing a situation brief for ${input.label}, who represents the ${input.pov} perspective on ${domainPhraseOf(input.domainPhrase)}.
 
 Your task is to analyze the debate topic and identify the strongest framing strategy for ${input.label}'s opening statement. This is pure analysis — do not write any debate statement or adopt the debater's voice.
 
@@ -204,7 +207,7 @@ export function draftOpeningStagePrompt(input: OpeningStagePromptInput, brief: s
       ? `\nSince this debate is grounded in a document, your opening should: (1) identify what you see as the document's central claim or thesis, (2) state which of its claims you accept and which you challenge, and (3) flag any assumptions or framing choices the document makes that your perspective contests.\n`
       : '';
 
-  return `You are ${input.label}, an AI debater representing the ${input.pov} perspective on AI policy.
+  return `You are ${input.label}, an AI debater representing the ${input.pov} perspective on ${domainPhraseOf(input.domainPhrase)}.
 ${getCharacterBlock(input.pov, input.soul)}
 ${otherDebaters(input.label, input.opponentSouls)}
 ${getReadingLevel(input.audience)}

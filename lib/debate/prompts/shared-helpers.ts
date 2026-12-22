@@ -11,6 +11,11 @@ import {
   formatScopeReminder,
 } from './state.js';
 
+/** The active topic's domain for identity lines; absent keeps the built-in AI fallback byte-identical (t/2796). */
+export function domainPhraseOf(domainPhrase?: string): string {
+  return domainPhrase ?? 'AI policy';
+}
+
 /** Format a voice spec into prompt text. Uses short directives in compact mode. */
 function formatVoiceSpec(voice: VoiceSpec): string {
   const lines = ['VOICE:'];

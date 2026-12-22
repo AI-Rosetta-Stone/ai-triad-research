@@ -42,6 +42,7 @@ export interface OvergenPipelineInput {
   label: string;
   pov: string;
   topic: string;
+  domainPhrase?: string;
   recentTranscript: string;
   audience?: DebateAudience;
   currentCruxContext?: string;
@@ -188,6 +189,7 @@ export async function runOvergenPipeline(
     label: input.label,
     pov: input.pov,
     topic: input.topic,
+    domainPhrase: input.domainPhrase,
     recentTranscript: input.recentTranscript,
     selectedClaims: selected.map(c => ({
       text: c.text,

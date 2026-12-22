@@ -64,6 +64,8 @@ export interface TurnPipelineInput {
   pov: string;
   personality: string;
   topic: string;
+  /** Active topic's framing.domainPhrase for identity lines (t/2796). */
+  domainPhrase?: string;
   /** User-supplied supporting context, kept separate from the topic question. */
   background?: string;
   taxonomyContext: string;

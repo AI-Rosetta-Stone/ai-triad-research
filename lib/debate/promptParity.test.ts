@@ -10,7 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MODULES, PROMPT_DIR_MODULES, EXTRA_PROMPT_MODULES, type ModuleCases } from './promptParity/registry.js';
 import { compareToSnapshot, serialise, snapshotKeysOnDisk, firstDifference } from './promptParity/harness.js';
-import { resetPromptState } from './promptParity/scenario.js';
+import { resetPromptState, PACK_DOMAIN } from './promptParity/scenario.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -67,6 +67,16 @@ describe('prompt parity: coverage (a new prompt cannot be missed)', () => {
 });
 
 describe('prompt parity: harness', () => {
+  it('all 12 identity-site fixture cases take the pack domain and never the AI identity phrase (t/2796)', () => {
+    const keys = [...renderers.keys()].filter(k => k.endsWith('@pack-domain'));
+    expect(keys).toHaveLength(12);
+    for (const key of keys) {
+      const rendered = render(key);
+      expect(rendered, key).toContain(`perspective on ${PACK_DOMAIN}`);
+      expect(rendered, key).not.toContain('perspective on AI policy');
+    }
+  });
+
   it('names the first differing position', () => {
     expect(firstDifference('abc\ndef', 'abc\ndeX')).toMatchObject({ index: 6, line: 2, column: 3 });
     expect(firstDifference('same', 'same')).toBeNull();

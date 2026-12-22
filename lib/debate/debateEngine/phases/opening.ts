@@ -124,6 +124,7 @@ export async function runOpeningStatements(engine: DebateEngineInternals): Promi
       pov: info.pov,
       personality: info.personality,
       topic: engine.session.topic.final,
+      domainPhrase: engine.config.domainPhrase,
       background: engine.session.topic.background || undefined,
       taxonomyContext: fullContext,
       priorStatements: priorBlock,

@@ -10,7 +10,7 @@ import {
 import { setPromptCompact } from '../../prompts/state.js';
 import type { DocumentAnalysis, TopicScope } from '../../types.js';
 import {
-  CAMPS, LABELS, TOPIC, TAXONOMY_CONTEXT, STATEMENT, SOURCE_CONTENT, BACKGROUND,
+  CAMPS, LABELS, TOPIC, TAXONOMY_CONTEXT, STATEMENT, SOURCE_CONTENT, BACKGROUND, PACK_DOMAIN,
   stageInput, soulOf, opponentSoulsOf,
 } from '../scenario.js';
 
@@ -110,6 +110,14 @@ for (const camp of CAMPS) {
     label: LABELS[camp], pov: camp, topic: TOPIC, recentTranscript: rich().recentTranscript, soul: soulOf(camp), opponentSouls: opponentSoulsOf(camp),
     selectedClaims: [{ text: 'Compute thresholds are easy to audit.', classification: 'STRONG', dominant_component: 'base_strength', reason: 'Checkable.' }],
     avoidClaims: [], audience: 'policymakers', currentCruxContext: 'Open crux: is compute a usable proxy?', topicScope: SCOPE,
+  });
+  const pack = () => stageInput(camp, { opponentSouls: opponentSoulsOf(camp), domainPhrase: PACK_DOMAIN });
+  cases['turn-pipeline.briefStagePrompt@pack-domain'] = () => briefStagePrompt(pack());
+  cases['turn-pipeline.briefStagePromptV2@pack-domain'] = () => briefStagePromptV2(pack());
+  cases['turn-pipeline.draftStagePrompt@pack-domain'] = () => draftStagePrompt(pack(), BRIEF, PLAN);
+  cases['turn-pipeline.draftFromSelectedClaimsPrompt@pack-domain'] = () => draftFromSelectedClaimsPrompt({
+    label: LABELS[camp], pov: camp, topic: TOPIC, domainPhrase: PACK_DOMAIN, recentTranscript: pack().recentTranscript, soul: soulOf(camp), opponentSouls: opponentSoulsOf(camp),
+    selectedClaims: [{ text: 'Compute thresholds are easy to audit.', classification: 'STRONG', dominant_component: 'base_strength', reason: 'Checkable.' }], avoidClaims: [],
   });
 }
 

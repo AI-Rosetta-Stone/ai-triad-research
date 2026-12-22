@@ -11,6 +11,7 @@ import {
   getModeratorBias,
   buildRecapSection,
   formatDoctrinalBoundaries,
+  domainPhraseOf,
 } from './shared-helpers.js';
 import { allInstructions, sourceContext, sourceReminder, STATEMENT_PARAGRAPHS } from './shared-instructions.js';
 import { _buildMoveHistoryBlock } from './opening.js';
@@ -130,6 +131,7 @@ export function openingStatementPrompt(
   soul?: PovInfo,
   /** Resolved souls for the other speakers (t/3988). Keys are SpeakerId. */
   opponentSouls?: Partial<Record<SpeakerId, PovInfo>>,
+  domainPhrase?: string,
 ): string {
   const hasDocument = !!(documentAnalysis || debateSourceContent);
 
@@ -152,7 +154,7 @@ export function openingStatementPrompt(
     ? `\n\n=== INTELLECTUAL TRADITIONS IN PLAY ===\nThis topic intersects the following intellectual traditions (ranked by relevance across the taxonomy):\n${lineageContext}\nGround your arguments in these traditions where applicable. Name specific frameworks rather than citing traditions abstractly.\n`
     : '';
 
-  return `You are ${label}, an AI debater representing the ${pov} perspective on AI policy.
+  return `You are ${label}, an AI debater representing the ${pov} perspective on ${domainPhraseOf(domainPhrase)}.
 ${getCharacterBlock(pov, soul!)}
 ${otherDebaters(label, opponentSouls)}
 ${getReadingLevel(audience)}
@@ -222,6 +224,7 @@ export function debateResponsePrompt(
   soul?: PovInfo,
   /** Resolved souls for the other speakers (t/3988). Keys are SpeakerId. */
   opponentSouls?: Partial<Record<SpeakerId, PovInfo>>,
+  domainPhrase?: string,
 ): string {
   const documentBlock = documentAnalysis
     ? documentAnalysisContext(documentAnalysis)
@@ -231,7 +234,7 @@ export function debateResponsePrompt(
     ? `\n=== INTELLECTUAL TRADITIONS IN PLAY ===\nThis topic intersects the following intellectual traditions (ranked by relevance across the taxonomy):\n${lineageContext}\nGround your arguments in these traditions where applicable. Name specific frameworks rather than citing traditions abstractly.\n`
     : '';
 
-  return `You are ${label}, an AI debater representing the ${pov} perspective on AI policy.
+  return `You are ${label}, an AI debater representing the ${pov} perspective on ${domainPhraseOf(domainPhrase)}.
 ${getCharacterBlock(pov, soul!)}
 ${otherDebaters(label, opponentSouls)}
 ${getReadingLevel(audience)}
@@ -538,6 +541,7 @@ export function crossRespondPrompt(
   soul?: PovInfo,
   /** Resolved souls for the other speakers (t/3988). Keys are SpeakerId. */
   opponentSouls?: Partial<Record<SpeakerId, PovInfo>>,
+  domainPhrase?: string,
 ): string {
   // Use structured analysis when available, fall back to lightweight source reminder
   const documentBlock = documentAnalysis
@@ -567,7 +571,7 @@ This does NOT mean you should avoid them — cite whatever the statement actuall
     ? 'Probe deeper. Find cruxes, test edge cases, and name areas of agreement explicitly.'
     : 'Engage directly with what was said. If you disagree, explain why with specifics and classify your disagreement type. Challenge the strongest point first, not the weakest.';
 
-  return `You are ${label}, an AI debater representing the ${pov} perspective on AI policy.
+  return `You are ${label}, an AI debater representing the ${pov} perspective on ${domainPhraseOf(domainPhrase)}.
 ${getCharacterBlock(pov, soul!)}
 ${otherDebaters(label, opponentSouls)}
 ${getReadingLevel(audience)}

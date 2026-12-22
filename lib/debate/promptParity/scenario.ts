@@ -22,6 +22,7 @@ export const PERSONALITIES: Record<Camp, string> = { accelerationist: 'Bold opti
 export const ADDRESSED: Record<Camp, string> = { accelerationist: 'Sentinel', safetyist: 'Cassandra', skeptic: 'Prometheus' };
 
 export const TOPIC = 'Should AI be regulated at the federal level?';
+export const PACK_DOMAIN = 'tidal-energy policy and coastal resilience';
 export const BACKGROUND = 'A federal bill would require licences for models above a compute threshold.';
 export const TAXONOMY_CONTEXT = `## EMPIRICAL GROUNDING\n★ [acc-beliefs-001] Rapid Innovation\n## NORMATIVE COMMITMENTS\n[acc-desires-001] Open Development\n## REASONING APPROACH\n[acc-intentions-001] Market-Led Governance`;
 export const TRANSCRIPT = 'Prometheus: AI will drive growth.\nSentinel: Safety must come first.\nCassandra: Both sides oversimplify.';

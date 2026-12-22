@@ -6,7 +6,7 @@ import type { CaseMap } from '../harness.js';
 import type { DebateAudience, DebatePhase } from '../../types.js';
 import {
   buildRecapSection, extractSpeakerVocabulary, formatDoctrinalBoundaries, formatVocabularyExclusion, getCharacterBlock, getDetailInstruction,
-  getModeratorBias, getPolicymakerFraming, getReadingLevel, getStyleReinforcement, getSynthesisReadingLevel, gradeTargetFor, gradeTargetPreamble, otherDebaters,
+  getModeratorBias, getPolicymakerFraming, getReadingLevel, getStyleReinforcement, getSynthesisReadingLevel, gradeTargetFor, gradeTargetPreamble, otherDebaters, domainPhraseOf,
 } from '../../prompts/shared-helpers.js';
 import { setPromptCompact } from '../../prompts/state.js';
 import { CAMPS, LABELS, TAXONOMY_CONTEXT, opponentSoulsOf, packSoulsOf, soulOf } from '../scenario.js';
@@ -32,6 +32,8 @@ const perAudience = (name: string, fn: (a: DebateAudience | undefined) => unknow
 });
 
 export const cases: CaseMap = {
+  'shared-helpers.domainPhraseOf@builtin-fallback': () => domainPhraseOf(),
+  'shared-helpers.domainPhraseOf@pack': () => domainPhraseOf('tidal-energy policy and coastal resilience'),
   ...perCamp('getCharacterBlock', c => getCharacterBlock(c, soulOf(c))),
   ...Object.fromEntries(CAMPS.map(c => [`shared-helpers.getCharacterBlock@${c}-compact`, () => { setPromptCompact(true); try { return getCharacterBlock(c, soulOf(c)); } finally { setPromptCompact(false); } }])),
   ...Object.fromEntries(CAMPS.map(c => [`shared-helpers.getCharacterBlock@${c}-scoped`, () => withScope(SCOPE, () => getCharacterBlock(c, soulOf(c)))])),
