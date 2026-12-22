@@ -14,6 +14,7 @@ import { PovShortLegend } from '../shared/PovShortLegend';
 import { useShallow } from 'zustand/react/shallow';
 import { campFiles } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 import { useTopic } from '../../topic/TopicProvider';
+import { firstCampTab } from '../../navigation/campTabs';
 import type { TopicContext } from '@lib/topic/browser';
 
 interface SearchResult {
@@ -515,10 +516,10 @@ export function SearchBar() {
       const label = getLabelForId(r.id);
       const tab: TabId = r.id.startsWith('conflict-')
         ? 'conflicts'
-        : (nodePovFromId(r.id) as TabId) || 'accelerationist';
+        : (nodePovFromId(r.id) as TabId) || firstCampTab(topic); // t/2763: a result of no known camp opens the topic's first camp
       return { id: r.id, label, tab, field: 'semantic', matchText: '', score: r.score };
     });
-  }, [isSemantic, semanticResults, getLabelForId]);
+  }, [isSemantic, semanticResults, getLabelForId, topic]);
 
   const results = isSemantic ? semResults : textResults;
 
