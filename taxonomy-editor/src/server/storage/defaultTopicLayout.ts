@@ -80,10 +80,20 @@ export async function taxonomyFilePath(layout: TopicContext | null, taxDir: stri
   return path.join(taxDir, inTaxonomyDir(layout, layout.taxonomyFile(campKeyOf(layout, pov)))); // a camp KEY or file stem; a stranger is `camp_unknown`
 }
 
-/** A camp's key: `pov` itself when it is a key, else the key of the camp whose file STEM is `pov` (some callers pass `camp.fileStem`); anything else is returned as given, so the context refuses it. A key wins over a stem. */
+/**
+ * A camp's key: `pov` itself when it is a key, else the key of the camp whose file STEM is `pov` (some callers pass `camp.fileStem`). A name that is one camp's key AND another camp's stem is
+ * REFUSED (`camp_name_ambiguous`), never guessed. A camp whose key equals its own stem (the AI pack) is not ambiguous. Anything else is returned as given, so the context refuses it.
+ */
 function campKeyOf(layout: TopicContext, pov: string): string {
-  if (layout.camps.some((c) => c.key === pov)) return pov;
-  return layout.camps.find((c) => c.fileStem === pov)?.key ?? pov;
+  const byKey = layout.camps.find((c) => c.key === pov);
+  const byOtherStem = layout.camps.filter((c) => c.fileStem === pov && c !== byKey);
+  if ((byKey !== undefined && byOtherStem.length > 0) || byOtherStem.length > 1) {
+    throw new ActionableError({
+      goal: 'Find the taxonomy file of a camp', problem: `"${pov.slice(0, 40)}" is the key of one camp and the file stem of another (or of two)`, location: 'server/storage/defaultTopicLayout.ts → campKeyOf',
+      nextSteps: ['Rename a camp key or a camp file in the topic manifest so a key never equals the file stem of another camp'], code: 'camp_name_ambiguous', httpStatus: 400,
+    });
+  }
+  return byKey !== undefined ? pov : (byOtherStem[0]?.key ?? pov);
 }
 
 /** `policy_actions.json` of the default topic: the file the manifest names (`policyActionsFile`), else, with no layout, the legacy `<taxDir>/policy_actions.json`. Undefined: the topic has no policy module. */
