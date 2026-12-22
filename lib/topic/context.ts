@@ -11,6 +11,8 @@
  */
 
 import { ActionableError } from '../debate/errors.js';
+import type { IntroFields } from './intro.js';
+import type { WordingSlotId, WordingSlots } from './wording.js';
 import { PACK_DIR, PACK_PATH, hasReservedDeviceName, type Camp, type CampVariant, type TopicId, type TopicManifest } from './schema.js';
 
 /** The fixed BDI categories (ADR-0005 s2): the platform's theory, not the topic's. */
@@ -53,6 +55,14 @@ export interface TopicContext {
   /** `topic.framing.domainPhrase`. */
   readonly domainPhrase: string;
   readonly subtopics: readonly string[];
+  /** The switcher line: the manifest's `topic.summary`, else its `issue`. Readable from both kinds. */
+  readonly summary: string;
+  /** The pack's wording slots that read and passed their checks; a slot not here is absent (t/2741). Prompt material: a page context has none unless a tool route supplies them. */
+  readonly wordingSlots: Readonly<Partial<WordingSlots>>;
+  /** One wording slot, or undefined when the pack lacks it. The consumer applies the slot's `ifAbsent` (omit the block, or derive a neutral value from the manifest). */
+  wording<K extends WordingSlotId>(id: K): WordingSlots[K] | undefined;
+  /** The pack's intro copy fields that read and passed their checks. Shown on pages, so the public topic form carries it. */
+  readonly intro: Readonly<Partial<IntroFields>>;
   readonly manifest: Readonly<TopicManifest>;
   readonly packRoot: string;
   /** Declared order = debate seat order. */
@@ -124,7 +134,10 @@ function campInfoOf(c: Camp): CampInfo {
 }
 
 /** Build a context from a parsed manifest. Pure: no I/O, no environment, no module state. */
-export function createTopicContext(manifest: TopicManifest, opts: { packRoot: string }): TopicContext {
+/** What the loader read from the pack's wording and intro files, already through the tolerant readers (wording.ts, intro.ts). Absent: every slot and field is absent. */
+export interface TopicContent { wording?: Readonly<Partial<WordingSlots>>; intro?: Readonly<Partial<IntroFields>> }
+
+export function createTopicContext(manifest: TopicManifest, opts: { packRoot: string } & TopicContent): TopicContext {
   const frozen = deepFreeze(structuredClone(manifest));
   const root = opts.packRoot.replace(/[\\/]+$/, '');
   const camps = Object.freeze(frozen.camps.map((c) => Object.freeze(campInfoOf(c))));
@@ -146,6 +159,10 @@ export function createTopicContext(manifest: TopicManifest, opts: { packRoot: st
     issue: frozen.topic.issue,
     domainPhrase: frozen.topic.framing.domainPhrase,
     subtopics: frozen.topic.subtopics,
+    summary: frozen.topic.summary ?? frozen.topic.issue,
+    wordingSlots: deepFreeze(structuredClone(opts.wording ?? {})),
+    wording: (id) => (opts.wording ? structuredClone(opts.wording[id]) : undefined),
+    intro: deepFreeze(structuredClone(opts.intro ?? {})),
     manifest: frozen,
     packRoot: root,
     camps,

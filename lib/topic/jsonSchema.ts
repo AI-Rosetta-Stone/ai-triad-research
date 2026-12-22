@@ -11,7 +11,9 @@
  */
 
 import { z } from 'zod';
+import { IntroFileSchema } from './intro.js';
 import { TopicManifestStructureSchema } from './schema.js';
+import { WordingFileSchema } from './wording.js';
 
 /**
  * What a pattern ends with instead of a bare dollar anchor. In JavaScript the dollar already refuses a value with a trailing newline; in
@@ -43,3 +45,14 @@ export function generateTopicJsonSchema(): Record<string, unknown> {
   anchorPatterns(schema);
   return { ...schema, $id: 'https://rosetta-stone.invalid/schemas/topic.schema.json', title: 'Topic manifest (topic.json)' };
 }
+
+function generate(schema: z.ZodType, id: string, title: string): Record<string, unknown> {
+  const out = z.toJSONSchema(schema, { io: 'input', reused: 'inline' }) as Record<string, unknown>;
+  anchorPatterns(out);
+  return { ...out, $id: `https://rosetta-stone.invalid/schemas/${id}`, title };
+}
+
+/** The wording file's JSON Schema (structure only: the manifest cross-checks are not in it, see wording.ts). Committed as taxonomy/schemas/wording.schema.json. */
+export const generateWordingJsonSchema = (): Record<string, unknown> => generate(WordingFileSchema, 'wording.schema.json', 'Topic wording file');
+/** The intro file's JSON Schema. Committed as taxonomy/schemas/intro.schema.json. */
+export const generateIntroJsonSchema = (): Record<string, unknown> => generate(IntroFileSchema, 'intro.schema.json', 'Topic intro copy file');

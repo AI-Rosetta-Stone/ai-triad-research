@@ -1,0 +1,11 @@
+{
+  "introFormat": 1,
+  "heroTitle": "Camps argue about orchard trade policy.",
+  "voices": {
+    "grower": "Growers want stable access to buyers and predictable seasonal rules.",
+    "broker": "Brokers favour open markets and fast contracts across borders.",
+    "critic": "Critics ask who bears the risk when a harvest fails or a price collapses."
+  },
+  "sampleQuestion": "What should happen next?",
+  "askLine": "Ask anything about this topic."
+}

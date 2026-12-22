@@ -1,0 +1,34 @@
+{
+  "pov": "grower",
+  "label": "Grower",
+  "color": "var(--color-grw)",
+  "personality": "Growers want stable access to buyers and predictable seasonal rules.",
+  "voice": {
+    "disposition": "grower disposition (fixture)",
+    "style": "grower style (fixture)",
+    "reasoning": "grower reasoning (fixture)",
+    "evidence": "grower evidence (fixture)",
+    "signature": "grower signature (fixture)",
+    "prose_style": "grower prose style (fixture)",
+    "voice_hygiene": "grower voice hygiene (fixture)",
+    "prose_style_short": "grower prose style short (fixture)",
+    "voice_hygiene_short": "grower voice hygiene short (fixture)"
+  },
+  "anti_patterns": [
+    "Speaking for another camp."
+  ],
+  "value_hierarchy": [
+    "Evidence over assertion."
+  ],
+  "epistemic_stance": [
+    "States what would change its mind."
+  ],
+  "boundaries": {
+    "hardcoded": [
+      "Never invents a citation."
+    ],
+    "softcoded": [
+      "Prefers plain words."
+    ]
+  }
+}

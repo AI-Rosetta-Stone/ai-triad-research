@@ -3,7 +3,7 @@
 
 export * from './schema.js';
 export { MIGRATIONS, parseTopicManifest, parseTopicManifestResult, type TopicIssue, type TopicParseResult } from './parse.js';
-export { BDI_CATEGORIES, assertPackDir, assertPackPath, createTopicContext, type CampInfo, type PersonaFile, type TopicContext } from './context.js';
+export { BDI_CATEGORIES, assertPackDir, assertPackPath, createTopicContext, type CampInfo, type PersonaFile, type TopicContent, type TopicContext } from './context.js';
 export { createBackendTopicReader, createFsTopicReader, type TopicByteReader, type TopicReader } from './reader.js';
 export {
   TOPIC_MANIFEST_FILE, TOPIC_MANIFEST_UNAVAILABLE, createTopicLoader,
@@ -15,7 +15,8 @@ export {
 } from './pageContext.js';
 export { BUILTIN_AI_MANIFEST } from './builtinAi.js';
 export { BUILTIN_AI_CONTEXT, BUILTIN_PACK_ROOT } from './builtinContext.js';
-export { generateTopicJsonSchema } from './jsonSchema.js';
+export { generateIntroJsonSchema, generateTopicJsonSchema, generateWordingJsonSchema } from './jsonSchema.js';
+export * from './wordingExports.js';
 export { checkConflictDocument, checkPovTaxonomyDocument, checkSituationsDocument, type CampSource, type TopicDocProblem } from './documentCheck.js';
 export { RESERVED_TOPIC_IDS, SITE_WIDE_TOPIC, assertTopicId, isTopicId, topicKey } from './topicId.js';
 export {

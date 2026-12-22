@@ -16,7 +16,7 @@ function code(fn: () => unknown): string | undefined {
 
 describe('public form (strict)', () => {
   it('pins the key set', () => {
-    expect(Object.keys(PublicTopicSchema.shape).sort()).toEqual(['camps', 'domainPhrase', 'issue', 'modules', 'name', 'subtopics']);
+    expect(Object.keys(PublicTopicSchema.shape).sort()).toEqual(['camps', 'domainPhrase', 'intro', 'issue', 'modules', 'name', 'subtopics', 'summary']);
     expect(Object.keys(PublicTopicSchema.shape.camps.element.shape).sort()).toEqual(
       ['color', 'description', 'glyph', 'key', 'label', 'prefix', 'role', 'shortLabel', 'variants'],
     );

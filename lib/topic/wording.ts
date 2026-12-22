@@ -1,0 +1,207 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+/**
+ * The wording contract (t/2741, I1; design t/2740#3, #5, #8, ruling t/2740#9). A pack may name, in `topic.framing.examples`, a WORDING FILE:
+ * `{ "wordingFormat": 1, "slots": { <slotId>: <value> } }`. The slot list is closed and owned by the platform (the registry below);
+ * a slot is text, a list, records (objects with fixed string fields) or byKey (an object keyed by a closed key set).
+ *
+ * READING IS TOLERANT, CHECKING IS STRICT (t/2740#9 change 1). `readWording` (the loader, both contexts) ignores an unknown slot or key, treats a slot
+ * that fails its shape or its manifest cross-check as ABSENT, and reports one warning each; it never throws and never makes a topic unready. A pack
+ * written for a newer platform must still load in an older desktop build. `checkWording` (the data repository's check, New Topic's write) refuses all of it.
+ *
+ * Cross-file checks are NOT in any generated JSON Schema: a camp-keyed slot must name exactly the manifest's camp keys, and a node id in any text
+ * must carry one of the manifest's prefixes. The TypeScript loader and `checkWording` do them with the manifest in hand; PowerShell's renderer
+ * does its own (t/2744). `usedBy` is documentation and stays out of the emitted registry.
+ *
+ * BROWSER-SAFE and PURE. The wording is prompt material for the Debate, Chat and analysis tools; the public topic form does not carry it (t/2740#9 change 2).
+ */
+
+import { z } from 'zod';
+import { PLAIN_TEXT } from './schema.js';
+
+export const WORDING_FORMAT = 1;
+
+/** The platform's audience ids (the moderator's news-report audiences) and the prompt ids a worked example may be keyed by. */
+export const AUDIENCE_IDS = ['policymakers', 'academic_community', 'technical_researchers', 'industry_leaders', 'general_public'] as const;
+export const WORKED_EXAMPLE_PROMPT_IDS = ['attribute-extraction', 'edge-discovery', 'fallacy-analysis', 'policy-actions', 'pov-aphorism', 'triad-dialogue-synthesis'] as const;
+
+/**
+ * Prompt text may span lines and carry markup (it goes into a model prompt, never onto a page), so the plain-text rule is relaxed to: no control
+ * characters other than newline and tab. Limits are set from the AI topic's longest value with headroom (t/2740#9 change 3).
+ */
+export const PROMPT_TEXT = /^[^\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2028\u2029]+$/;
+const prompt = (max: number) => z.string().min(1).max(max).regex(PROMPT_TEXT, 'text without control characters (newline and tab are allowed)');
+const CAMP_KEY_RE = /^[a-z][a-z0-9_]{1,29}$/;
+const TERM_ID_RE = /^[a-z][a-z0-9_-]{1,59}$/;
+const BDI = ['desires', 'beliefs', 'intentions'] as const;
+
+/** Every bound of the wording file in one place; the schemas, the emitted registry and the AI-values test read it. */
+export const WORDING_LIMITS = {
+  reframingMetaphors: { items: 24, source: 80, prompt: 800, reveals: 800, challenges: 600 },
+  domainVocabulary: { items: 120, term: 100, definition: 400, avoid: 300 },
+  cruxExamples: { items: 8, topic: 500, analysis: 6000 },
+  audienceDeltas: { text: 4000 },
+  topicStructureExamples: { text: 12000 },
+  claimAttributionExamples: { items: 30, text: 800 },
+  reflectionDescriptionExample: { text: 4000 },
+  campVoice: { text: 2000 },
+  campClassificationGuidance: { text: 6000 },
+  workedExamples: { text: 12000 },
+  explainerExamples: { entries: 200, text: 600 },
+} as const;
+const L = WORDING_LIMITS;
+
+const records = <S extends z.ZodRawShape>(max: number, shape: S) => z.array(z.strictObject(shape)).min(1).max(max);
+const byKeys = <const K extends readonly string[]>(keys: K, value: z.ZodString, partial: boolean): z.ZodType<Partial<Record<K[number], string>>> => {
+  const shape = Object.fromEntries(keys.map((k) => [k, partial ? value.optional() : value]));
+  return z.strictObject(shape) as unknown as z.ZodType<Partial<Record<K[number], string>>>;
+};
+const byCamp = (max: number) => z.record(z.string().regex(CAMP_KEY_RE), prompt(max));
+
+/** The slot schemas (STRICT: the check mode). The registry's value types are inferred from these. */
+const SLOT_SCHEMAS = {
+  reframingMetaphors: records(L.reframingMetaphors.items, {
+    source: prompt(L.reframingMetaphors.source), prompt: prompt(L.reframingMetaphors.prompt),
+    reveals: prompt(L.reframingMetaphors.reveals), challenges: prompt(L.reframingMetaphors.challenges),
+  }),
+  domainVocabulary: records(L.domainVocabulary.items, {
+    term: prompt(L.domainVocabulary.term), definition: prompt(L.domainVocabulary.definition), avoid: prompt(L.domainVocabulary.avoid).optional(),
+  }),
+  cruxExamples: records(L.cruxExamples.items, { topic: prompt(L.cruxExamples.topic), analysis: prompt(L.cruxExamples.analysis) }),
+  audienceDeltas: byKeys(AUDIENCE_IDS, prompt(L.audienceDeltas.text), true),
+  topicStructureExamples: prompt(L.topicStructureExamples.text),
+  claimAttributionExamples: records(L.claimAttributionExamples.items, {
+    campKey: z.string().regex(CAMP_KEY_RE), bdiCategory: z.enum(BDI), text: prompt(L.claimAttributionExamples.text),
+  }),
+  reflectionDescriptionExample: prompt(L.reflectionDescriptionExample.text),
+  campVoice: byCamp(L.campVoice.text),
+  campClassificationGuidance: byCamp(L.campClassificationGuidance.text),
+  workedExamples: byKeys(WORKED_EXAMPLE_PROMPT_IDS, prompt(L.workedExamples.text), true),
+  /** One example sentence per explainer term id (fallacy, epistemic type, rhetorical strategy, emotional register). SHOWN ON SCREEN, so plain text. */
+  explainerExamples: z.record(z.string().regex(TERM_ID_RE), z.string().trim().min(1).max(L.explainerExamples.text).regex(PLAIN_TEXT, 'plain text only')).refine((r) => Object.keys(r).length <= L.explainerExamples.entries, 'too many entries'),
+} as const;
+
+export type WordingSlotId = keyof typeof SLOT_SCHEMAS;
+export type WordingSlots = { [K in WordingSlotId]: z.infer<(typeof SLOT_SCHEMAS)[K]> };
+export const WORDING_SLOT_IDS = Object.keys(SLOT_SCHEMAS) as readonly WordingSlotId[];
+
+export type WordingKind = 'text' | 'records' | 'byKey';
+/** What a consumer does for a slot the pack lacks: render no block ('omit'), or derive a neutral value from the manifest ('derived'). */
+export type WordingIfAbsent = 'omit' | 'derived';
+export interface WordingSlotMeta {
+  readonly id: WordingSlotId;
+  readonly kind: WordingKind;
+  /** byKey: 'camps' (the manifest's camp keys, every one required) or the closed key list. */
+  readonly keys?: 'camps' | 'open' | readonly string[];
+  /** byKey over a closed list: any subset is valid. */
+  readonly partial?: boolean;
+  /** records: the field names; a trailing '?' marks an optional field. */
+  readonly fields?: readonly string[];
+  readonly ifAbsent: WordingIfAbsent;
+  /** Documentation: which prompts read it (not emitted in wording.slots.json). */
+  readonly usedBy: readonly string[];
+}
+
+/** The registry: adding a slot is one entry here and one schema above. */
+export const WORDING_SLOTS: readonly WordingSlotMeta[] = [
+  { id: 'reframingMetaphors', kind: 'records', fields: ['source', 'prompt', 'reveals', 'challenges'], ifAbsent: 'omit', usedBy: ['lib/debate crossRespondSelectionPrompt'] },
+  { id: 'domainVocabulary', kind: 'records', fields: ['term', 'definition', 'avoid?'], ifAbsent: 'omit', usedBy: ['lib/debate extractClaimsPrompt', 'lib/debate classifyClaimsPrompt'] },
+  { id: 'cruxExamples', kind: 'records', fields: ['topic', 'analysis'], ifAbsent: 'omit', usedBy: ['lib/debate topicScopeExtractionPrompt'] },
+  { id: 'audienceDeltas', kind: 'byKey', keys: AUDIENCE_IDS, partial: true, ifAbsent: 'omit', usedBy: ['lib/debate moderator news report'] },
+  { id: 'topicStructureExamples', kind: 'text', ifAbsent: 'omit', usedBy: ['lib/debate extractTopicStructurePrompt'] },
+  { id: 'claimAttributionExamples', kind: 'records', fields: ['campKey', 'bdiCategory', 'text'], ifAbsent: 'derived', usedBy: ['lib/debate extractClaimsPrompt', 'lib/debate classifyClaimsPrompt'] },
+  { id: 'reflectionDescriptionExample', kind: 'text', ifAbsent: 'omit', usedBy: ['lib/debate reflection node-revision prompt'] },
+  { id: 'campVoice', kind: 'byKey', keys: 'camps', ifAbsent: 'omit', usedBy: ['PowerShell pov-aphorism', 'PowerShell situation-candidates', 'PowerShell policy-actions'] },
+  { id: 'campClassificationGuidance', kind: 'byKey', keys: 'camps', ifAbsent: 'derived', usedBy: ['PowerShell metadata-extraction', 'PowerShell pov-summary-system', 'PowerShell pov-summary-chunk-system'] },
+  { id: 'explainerExamples', kind: 'byKey', keys: 'open', partial: true, ifAbsent: 'omit', usedBy: ['renderer fallacy, epistemic-type, rhetorical-strategy and emotional-register tooltips'] },
+  { id: 'workedExamples', kind: 'byKey', keys: WORKED_EXAMPLE_PROMPT_IDS, partial: true, ifAbsent: 'omit', usedBy: ['PowerShell ' + WORKED_EXAMPLE_PROMPT_IDS.join(', ')] },
+];
+
+/** The registry as emitted for PowerShell (wording.slots.json): everything except `usedBy`. */
+export function wordingSlotsJson(): Record<string, unknown> {
+  return {
+    wordingFormat: WORDING_FORMAT,
+    slots: WORDING_SLOTS.map(({ usedBy: _usedBy, ...m }) => m),
+  };
+}
+
+/** The strict wording file schema is exported below; JSON Schema generation lives in jsonSchema.ts. */
+const slotsObject = z.strictObject(Object.fromEntries(WORDING_SLOT_IDS.map((id) => [id, SLOT_SCHEMAS[id].optional()])) as { [K in WordingSlotId]: z.ZodOptional<(typeof SLOT_SCHEMAS)[K]> });
+
+/** The wording file, STRICT (the check mode and the generated JSON Schema). */
+export const WordingFileSchema = z.strictObject({ wordingFormat: z.literal(WORDING_FORMAT), slots: slotsObject });
+export type WordingFile = z.infer<typeof WordingFileSchema>;
+
+/** What the cross-checks need from the manifest. */
+export interface WordingManifestFacts { campKeys: readonly string[]; prefixes: readonly string[] }
+
+const NODE_ID = /\b([a-z]{2,6})-(?:desires|beliefs|intentions)-[0-9]{3}\b/g;
+
+function stringLeaves(v: unknown, out: string[] = []): string[] {
+  if (typeof v === 'string') out.push(v);
+  else if (Array.isArray(v)) for (const x of v) stringLeaves(x, out);
+  else if (v && typeof v === 'object') for (const x of Object.values(v)) stringLeaves(x, out);
+  return out;
+}
+
+/** The manifest cross-checks of ONE slot value: a problem string each, or an empty list. */
+export function wordingSlotProblems(id: WordingSlotId, value: unknown, facts: WordingManifestFacts): string[] {
+  const problems: string[] = [];
+  const meta = WORDING_SLOTS.find((m) => m.id === id);
+  if (meta?.keys === 'camps' && value && typeof value === 'object') {
+    const have = Object.keys(value).sort();
+    const want = [...facts.campKeys].sort();
+    if (have.join('|') !== want.join('|')) problems.push(`its keys (${have.join(', ')}) are not exactly the topic's camp keys (${want.join(', ')})`);
+  }
+  if (id === 'claimAttributionExamples' && Array.isArray(value)) {
+    for (const r of value as { campKey?: string }[]) if (!facts.campKeys.includes(String(r.campKey))) problems.push(`campKey "${String(r.campKey).slice(0, 30)}" is not a camp of the topic`);
+  }
+  const bad = new Set<string>();
+  for (const s of stringLeaves(value)) for (const m of s.matchAll(NODE_ID)) if (!facts.prefixes.includes(m[1])) bad.add(m[1]);
+  if (bad.size) problems.push(`it names node ids with prefixes the topic does not declare (${[...bad].join(', ')})`);
+  return problems;
+}
+
+export interface WordingRead {
+  /** The slots that passed (shape and cross-checks). A slot not here is absent. */
+  readonly slots: Readonly<Partial<WordingSlots>>;
+  /** One message per ignored or rejected item; the loader logs them at WARN. */
+  readonly warnings: readonly string[];
+}
+
+/** Tolerant read of a PARSED wording file (see the file header). Never throws. */
+export function readWording(raw: unknown, facts: WordingManifestFacts): WordingRead {
+  const warnings: string[] = [];
+  const slots: Partial<Record<WordingSlotId, unknown>> = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { slots: {}, warnings: ['the wording file is not a JSON object; every slot is absent'] };
+  const file = raw as { wordingFormat?: unknown; slots?: unknown };
+  if (typeof file.wordingFormat !== 'number' || file.wordingFormat > WORDING_FORMAT) {
+    return { slots: {}, warnings: [`the wording file's wordingFormat (${String(file.wordingFormat)}) is not one this build reads (${WORDING_FORMAT}); every slot is absent`] };
+  }
+  if (!file.slots || typeof file.slots !== 'object' || Array.isArray(file.slots)) return { slots: {}, warnings: ['the wording file has no "slots" object; every slot is absent'] };
+  for (const [key, value] of Object.entries(file.slots)) {
+    const id = WORDING_SLOT_IDS.find((s) => s === key);
+    if (!id) { warnings.push(`unknown wording slot "${key.slice(0, 40)}" ignored`); continue; }
+    const parsed = SLOT_SCHEMAS[id].safeParse(value);
+    if (!parsed.success) { warnings.push(`wording slot "${id}" is malformed (${parsed.error.issues[0]?.message ?? 'invalid'}); treated as absent`); continue; }
+    const problems = wordingSlotProblems(id, parsed.data, facts);
+    if (problems.length) { warnings.push(`wording slot "${id}" ${problems[0]}; treated as absent`); continue; }
+    slots[id] = parsed.data;
+  }
+  return { slots: Object.freeze(slots) as Partial<WordingSlots>, warnings };
+}
+
+export interface WordingCheckIssue { path: string; message: string }
+
+/** STRICT check of a parsed wording file against the manifest's facts: the data repository's check and New Topic's write call this. */
+export function checkWording(raw: unknown, facts: WordingManifestFacts): WordingCheckIssue[] {
+  const parsed = WordingFileSchema.safeParse(raw);
+  if (!parsed.success) return parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message }));
+  const out: WordingCheckIssue[] = [];
+  for (const id of WORDING_SLOT_IDS) {
+    const value = parsed.data.slots[id];
+    if (value !== undefined) for (const message of wordingSlotProblems(id, value, facts)) out.push({ path: `slots.${id}`, message });
+  }
+  return out;
+}
