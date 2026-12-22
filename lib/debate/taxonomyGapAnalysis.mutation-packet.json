@@ -1,41 +1,41 @@
 {
-  "id": "g2778-speakercampof",
+  "id": "g2778-bdibalance",
   "file": "lib/debate/taxonomyGapAnalysis.ts",
-  "function": "speakerCampOf",
-  "qname": "speakerCampOf",
-  "startLine": 292,
-  "endLine": 296,
-  "cc": 3,
+  "function": "computeBdiBalance",
+  "qname": "computeBdiBalance",
+  "startLine": 201,
+  "endLine": 268,
+  "cc": 10,
   "targetCc": 10,
-  "characterizationTest": null,
+  "characterizationTest": "lib/debate/taxonomyGapAnalysisSpeakerKey.test.ts",
   "ticket": "t/2778",
   "issue": 1,
   "fileBaseline": [
     {
       "function": "computePovCoverage",
-      "startLine": 128,
+      "startLine": 129,
       "cc": 19
     },
     {
       "function": "computeBdiBalance",
-      "startLine": 207,
+      "startLine": 208,
       "cc": 11
     },
     {
       "function": "computeCrossPovGaps",
-      "startLine": 385,
+      "startLine": 370,
       "cc": 15
     },
     {
       "function": "computeSummary",
-      "startLine": 445,
+      "startLine": 430,
       "cc": 16
     },
     {
       "function": "computeTaxonomyGapAnalysis",
-      "startLine": 522,
+      "startLine": 507,
       "cc": 15
     }
   ],
-  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run --root .. lib/debate/taxonomyGapAnalysisUnmapped.test.ts lib/debate/taxonomyGapAnalysisTopicCamps.test.ts"
+  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run --root .. lib/debate/taxonomyGapAnalysisSpeakerKey.test.ts lib/debate/taxonomyGapAnalysisUnmapped.test.ts lib/debate/taxonomyGapAnalysisTopicCamps.test.ts"
 }
