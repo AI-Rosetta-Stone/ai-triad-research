@@ -15,6 +15,7 @@
  */
 
 import { z } from 'zod';
+import { parseIgnoringUnknownKeys } from './ignoreUnknown.js';
 import { plainText } from './schema.js';
 
 export const INTRO_FORMAT = 1;
@@ -69,16 +70,17 @@ export function readIntro(raw: unknown, campKeys: readonly string[]): IntroRead 
   const warnings: string[] = [];
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { fields: {}, warnings: ['the intro file is not a JSON object; every field is absent'] };
   const file = raw as Record<string, unknown>;
-  if (typeof file.introFormat !== 'number' || file.introFormat > INTRO_FORMAT) {
-    return { fields: {}, warnings: [`the intro file's introFormat (${String(file.introFormat)}) is not one this build reads (${INTRO_FORMAT}); every field is absent`] };
+  if (!Number.isInteger(file.introFormat) || (file.introFormat as number) < 1 || (file.introFormat as number) > INTRO_FORMAT) {
+    return { fields: {}, warnings: [`the intro file's introFormat (${String(file.introFormat)}) is not one this build reads (1 to ${INTRO_FORMAT}); every field is absent`] };
   }
   const fields: Partial<Record<IntroFieldId, unknown>> = {};
   for (const [key, value] of Object.entries(file)) {
     if (key === 'introFormat') continue;
     const id = INTRO_FIELD_IDS.find((f) => f === key);
     if (!id) { warnings.push(`unknown intro field "${key.slice(0, 40)}" ignored`); continue; }
-    const parsed = FIELDS[id].safeParse(value);
-    if (!parsed.success) { warnings.push(`intro field "${id}" is malformed (${parsed.error.issues[0]?.message ?? 'invalid'}); treated as absent`); continue; }
+    const parsed = parseIgnoringUnknownKeys(FIELDS[id], value);
+    if (!parsed.ok) { warnings.push(`intro field "${id}" is malformed (${parsed.error.issues[0]?.message ?? 'invalid'}); treated as absent`); continue; }
+    if (parsed.ignored.length) warnings.push(`intro field "${id}": unknown key(s) ignored (${parsed.ignored.slice(0, 5).join(', ')})`);
     if (id === 'voices') {
       const problem = voiceProblem(parsed.data as Record<string, string>, campKeys);
       if (problem) { warnings.push(`intro field "voices" ${problem}; treated as absent`); continue; }

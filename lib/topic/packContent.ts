@@ -20,15 +20,17 @@ export interface PackContent extends TopicContent {
 
 type Warn = (level: 'warn' | 'error', message: string) => void;
 
-async function readJson(reader: TopicReader, packPath: string, what: string, ref: string, warn: Warn): Promise<{ text: string; json: unknown } | undefined> {
+async function readJson(reader: TopicReader, topicId: string, packPath: string, what: string, ref: string, warn: Warn): Promise<{ text: string; json: unknown } | undefined> {
+  const kind = what === 'wording file' ? 'wording' : 'intro';
+  const tag = `PACK_CONTENT_UNREADABLE kind=${kind} topic=${topicId}`;
   let text: string | null;
   try { text = await reader.readText(packPath, { ref }); } catch (err) {
-    warn('error', `${what} "${packPath}" could not be read (${(err instanceof Error ? err.message : String(err)).slice(0, 200)}); every ${what === 'wording file' ? 'slot' : 'field'} is absent`);
+    warn('error', `${tag}: ${what} "${packPath}" could not be read (${(err instanceof Error ? err.message : String(err)).slice(0, 200)}); every ${what === 'wording file' ? 'slot' : 'field'} is absent`);
     return undefined;
   }
-  if (text === null) { warn('warn', `${what} "${packPath}" is named by the manifest but absent; every ${what === 'wording file' ? 'slot' : 'field'} is absent`); return undefined; }
+  if (text === null) { warn('warn', `${tag}: ${what} "${packPath}" is named by the manifest but absent; every ${what === 'wording file' ? 'slot' : 'field'} is absent`); return undefined; }
   try { return { text, json: JSON.parse(text) }; } catch (err) {
-    warn('error', `${what} "${packPath}" is not valid JSON (${(err instanceof Error ? err.message : String(err)).slice(0, 120)}); every ${what === 'wording file' ? 'slot' : 'field'} is absent`);
+    warn('error', `${tag}: ${what} "${packPath}" is not valid JSON (${(err instanceof Error ? err.message : String(err)).slice(0, 120)}); every ${what === 'wording file' ? 'slot' : 'field'} is absent`);
     return undefined;
   }
 }
@@ -40,7 +42,7 @@ export async function readPackContent(reader: TopicReader, manifest: TopicManife
   let intro: TopicContent['intro'];
   const wordingPath = manifest.topic.framing.examples;
   if (wordingPath !== undefined) {
-    const file = await readJson(reader, wordingPath, 'wording file', ref, warn);
+    const file = await readJson(reader, manifest.topic.id, wordingPath, 'wording file', ref, warn);
     if (file) {
       texts.push(file.text);
       const read = readWording(file.json, facts);
@@ -50,7 +52,7 @@ export async function readPackContent(reader: TopicReader, manifest: TopicManife
   }
   const introPath = manifest.topic.intro;
   if (introPath !== undefined) {
-    const file = await readJson(reader, introPath, 'intro file', ref, warn);
+    const file = await readJson(reader, manifest.topic.id, introPath, 'intro file', ref, warn);
     if (file) {
       texts.push(file.text);
       const read = readIntro(file.json, facts.campKeys);

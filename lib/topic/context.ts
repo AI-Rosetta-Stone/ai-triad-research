@@ -133,10 +133,10 @@ function campInfoOf(c: Camp): CampInfo {
   return { ...c, shortLabel: c.shortLabel ?? capitalise(c.prefix), cssVar: `--color-${c.prefix}`, nodePrefix: `${c.prefix}-`, fileStem: stem };
 }
 
-/** Build a context from a parsed manifest. Pure: no I/O, no environment, no module state. */
 /** What the loader read from the pack's wording and intro files, already through the tolerant readers (wording.ts, intro.ts). Absent: every slot and field is absent. */
 export interface TopicContent { wording?: Readonly<Partial<WordingSlots>>; intro?: Readonly<Partial<IntroFields>> }
 
+/** Build a context from a parsed manifest. Pure: no I/O, no environment, no module state. */
 export function createTopicContext(manifest: TopicManifest, opts: { packRoot: string } & TopicContent): TopicContext {
   const frozen = deepFreeze(structuredClone(manifest));
   const root = opts.packRoot.replace(/[\\/]+$/, '');

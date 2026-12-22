@@ -10,6 +10,7 @@
         "reveals",
         "challenges"
       ],
+      "promptInput": true,
       "ifAbsent": "omit"
     },
     {
@@ -20,6 +21,7 @@
         "definition",
         "avoid?"
       ],
+      "promptInput": true,
       "ifAbsent": "omit"
     },
     {
@@ -29,6 +31,7 @@
         "topic",
         "analysis"
       ],
+      "promptInput": true,
       "ifAbsent": "omit"
     },
     {
@@ -42,11 +45,13 @@
         "general_public"
       ],
       "partial": true,
+      "promptInput": true,
       "ifAbsent": "omit"
     },
     {
       "id": "topicStructureExamples",
       "kind": "text",
+      "promptInput": true,
       "ifAbsent": "omit"
     },
     {
@@ -57,30 +62,44 @@
         "bdiCategory",
         "text"
       ],
+      "promptInput": true,
       "ifAbsent": "derived"
     },
     {
       "id": "reflectionDescriptionExample",
       "kind": "text",
+      "promptInput": true,
       "ifAbsent": "omit"
     },
     {
       "id": "campVoice",
       "kind": "byKey",
       "keys": "camps",
+      "promptInput": true,
       "ifAbsent": "omit"
     },
     {
       "id": "campClassificationGuidance",
       "kind": "byKey",
       "keys": "camps",
+      "promptInput": true,
       "ifAbsent": "derived"
+    },
+    {
+      "id": "steelmanVocabulary",
+      "kind": "byKey",
+      "keys": "camps",
+      "partial": true,
+      "value": "list",
+      "promptInput": false,
+      "ifAbsent": "omit"
     },
     {
       "id": "explainerExamples",
       "kind": "byKey",
       "keys": "open",
       "partial": true,
+      "promptInput": false,
       "ifAbsent": "omit"
     },
     {
@@ -95,6 +114,7 @@
         "triad-dialogue-synthesis"
       ],
       "partial": true,
+      "promptInput": true,
       "ifAbsent": "omit"
     }
   ]

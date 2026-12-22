@@ -21,6 +21,7 @@ import {
   type CampInfo, type TopicContext,
 } from './context.js';
 import { BUILTIN_GLYPHS, CAMP_ROLES, CAMP_COLOR_PATTERN, CAMP_KEY, CAMP_PREFIX, GLYPH_PATH_PATTERN, TOPIC_LIMITS, plainText, type CampVariant, type TopicId } from './schema.js';
+import { parseIgnoringUnknownKeys } from './ignoreUnknown.js';
 import { assertTopicId } from './topicId.js';
 import { IntroFieldsSchema, type IntroFields } from './intro.js';
 import type { TopicContent } from './context.js';
@@ -141,9 +142,20 @@ function pageCamp(c: PublicCamp): PageCampInfo {
  * Build a page's context from a topic id and the public form. The form is parsed with the STRICT schema (an unknown key or a bad
  * value throws; the parse error is the schema's), and the id with `assertTopicId`. Pure.
  */
-export function createPageTopicContext(topicId: string, publicTopic: unknown, content: Pick<TopicContent, 'wording'> = {}): PageTopicContext {
+/**
+ * The page's TOLERANT read of the public form (Tech Lead p/35#620): unknown keys at any level are ignored (one message each, through `warn`), every per-field
+ * check still applies. A client one release older than the server still loads a newer answer; `PublicTopicSchema` stays the strict check.
+ */
+export function parsePublicTopic(raw: unknown, warn?: (message: string) => void): PublicTopic {
+  const parsed = parseIgnoringUnknownKeys(PublicTopicSchema, raw);
+  if (!parsed.ok) throw parsed.error;
+  if (parsed.ignored.length) warn?.(`the topic form carries keys this build does not know and ignored them (${parsed.ignored.slice(0, 8).join(', ')})`);
+  return parsed.data;
+}
+
+export function createPageTopicContext(topicId: string, publicTopic: unknown, content: Pick<TopicContent, 'wording'> & { warn?: (message: string) => void } = {}): PageTopicContext {
   const id = assertTopicId(topicId) as TopicId;
-  const form = deepFreeze(PublicTopicSchema.parse(publicTopic));
+  const form = deepFreeze(parsePublicTopic(publicTopic, content.warn));
   const camps = Object.freeze(form.camps.map(pageCamp));
   const byKey = new Map(camps.map((c) => [c.key, c]));
   const byPrefix = new Map(camps.map((c) => [c.prefix, c]));
