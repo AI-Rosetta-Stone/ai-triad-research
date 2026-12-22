@@ -3,16 +3,18 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { guardedFs } from './__tests__/tempRootGuard.js';
 import { clearPromptCache, loadPromptWithFragments } from './promptLoader.js';
 
 const dirs: string[] = [];
 function dir(files: Record<string, string>): string {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'prompts-'));
   dirs.push(d);
-  for (const [n, t] of Object.entries(files)) fs.writeFileSync(path.join(d, n), t);
+  const tfs = guardedFs(d);
+  for (const [n, t] of Object.entries(files)) tfs.writeFileSync(path.join(d, n), t);
   return d;
 }
-afterEach(() => { clearPromptCache(); for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true }); });
+afterEach(() => { clearPromptCache(); for (const d of dirs.splice(0)) guardedFs(d).rmSync(d, { recursive: true, force: true }); });
 
 const context = { name: 'Clean Power', domainPhrase: 'clean power', camps: [{ key: 'solar', label: 'Solar', prefix: 'sol', description: 'd' }, { key: 'wind', label: 'Wind', prefix: 'win', description: 'd' }] };
 
