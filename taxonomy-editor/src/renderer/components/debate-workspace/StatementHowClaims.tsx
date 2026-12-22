@@ -70,7 +70,7 @@ export function PairLabel({ item, onGoToClaim }: { item: StatementHowItem; onGoT
   const verb = item.kind === 'attacks' ? 'ATTACKED' : 'SUPPORTED';
   const idText = item.speaker ? anLabel(item.id, item.speaker) : item.id;
   const camps = useTopic().camps;
-  const prefix = item.speaker ? camps.find(c => c.label.toLowerCase() === item.speaker)?.prefix : undefined;
+  const prefix = item.speaker ? camps.find(c => c.key === item.speaker)?.prefix : undefined;
   const idClass = prefix ? 'pov-name sh-pair-id' : 'sh-pair-id';
   const idStyle = prefix ? campNameStyle(prefix) : undefined;
   const entryId = item.entryId;
