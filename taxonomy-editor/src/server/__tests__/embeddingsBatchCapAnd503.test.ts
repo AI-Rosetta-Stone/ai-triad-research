@@ -160,7 +160,7 @@ function fakeRes() {
 const MAX_EMBED_BATCH = 512;
 
 function makeCtx() {
-  return {} as Parameters<typeof registerAiRoutes>[1];
+  return { defaultTopicId: 'ai-triad', topic: { forRequest: async () => ({ id: 'ai-triad' }) } } as unknown as Parameters<typeof registerAiRoutes>[1];
 }
 
 // ── Tests ─────────────────────────────────────────────────────────────────────

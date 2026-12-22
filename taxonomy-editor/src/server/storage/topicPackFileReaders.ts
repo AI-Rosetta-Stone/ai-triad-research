@@ -37,6 +37,7 @@ export const PACK_FIXED_PATHS = Object.freeze({
   sourceEvidenceIndex: { under: 'taxonomy', path: 'source_evidence_index.json' }, // the per-node source evidence index; pipeline-generated
   entityMentions: { under: 'taxonomy', path: 'entity_mentions.json' }, // where each entity or container is mentioned; pipeline-generated
   syntheticCorpus: { under: 'taxonomy', path: 'synthetic/corpus_{prefix}.json' }, // a TEMPLATE: {prefix} is a camp's node-id prefix; pipeline-generated
+  embeddings: { under: 'taxonomy', path: 'embeddings.json' }, // the precomputed node embeddings (`model`, `dimension`, `nodes`); pipeline-generated, large
   sourcesFolder: { under: 'pack', path: 'sources' }, // a FOLDER per source document: <id>/metadata.json, snapshot.md, raw/*.pdf
   dictionaryStandardized: { under: 'pack', path: 'dictionary/standardized' }, // a FOLDER of one term file each
   dictionaryColloquial: { under: 'pack', path: 'dictionary/colloquial' }, // a FOLDER of one term file each
@@ -203,6 +204,12 @@ async function termsIn(scope: TopicReadScope, key: 'dictionaryStandardized' | 'd
 /** `loadDictionary` for a topic: the standardized and colloquial terms of its `dictionary/` folder (`lintViolations` is always empty, as in fileIO). */
 export async function loadDictionaryFor(scope: TopicReadScope): Promise<{ standardized: unknown[]; colloquial: unknown[]; lintViolations: unknown[] }> {
   return { standardized: await termsIn(scope, 'dictionaryStandardized'), colloquial: await termsIn(scope, 'dictionaryColloquial'), lintViolations: [] };
+}
+
+/** The topic's `embeddings.json` (t/2735): the envelope AS STORED (`model`, `dimension`, `nodes`), pinned to the base branch; null when the file is absent. Unparsable is `pack_file_unreadable`.
+ *  No cache here: the file is large and a caller caches PER TOPIC. The envelope's shape is not validated here (the writer and the search cache own it). */
+export async function readEmbeddingsFileFor(scope: TopicReadScope): Promise<unknown | null> {
+  return (await readKey(scope, 'embeddings', { ref: BASE_BRANCH_REF }))?.data ?? null;
 }
 
 /** The source-evidence index of a topic (`source_evidence_index.json`): null when absent. Unparsable is `pack_file_unreadable`. No cache here: a caller caches PER TOPIC. */
