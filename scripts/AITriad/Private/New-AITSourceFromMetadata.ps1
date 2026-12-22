@@ -59,7 +59,7 @@ function New-AITSourceFromMetadata {
         ArchiveStatus  = & $Get 'archive_status'
         SummaryVersion = & $Get 'summary_version'
         SummaryStatus  = & $Get 'summary_status'
-        SummaryUpdated = & $Get 'summary_updated'
+        SummaryUpdated = Get-AITLatestSummaryDate -Updated (& $Get 'summary_updated') -Checked (& $Get 'summary_checked')   # t/2760: max of regenerated and confirmed-current
         OneLiner       = & $Get 'one_liner'
         Provenance     = @(& $Get 'provenance' @())
         ProvenanceStatus = & $Get 'provenance_status'
