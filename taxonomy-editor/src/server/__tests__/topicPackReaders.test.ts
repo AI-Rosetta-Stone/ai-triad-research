@@ -40,10 +40,14 @@ describe('topic pack readers (t/2172 PR4)', () => {
     expect(bb.reads.every((p) => p.startsWith(rootB + '/'))).toBe(true);
   });
 
-  it('a missing camp file is the 404 error; a missing or unparsable edges file is null; a foreign camp is refused', async () => {
+  it('a missing camp file is the 404 error; a missing edges file is null, an unreadable or unparsable one is pack_file_unreadable; a foreign camp is refused', async () => {
     await expect(readTaxonomyFileFor(sa, 'safetyist')).rejects.toMatchObject({ code: 'TAXONOMY_FILE_NOT_FOUND', httpStatus: 404 });
     expect(await readEdgesFileWithVersionFor({ backend: backendOf({}), ctx: a })).toBeNull();
-    expect(await readEdgesFileWithVersionFor({ backend: backendOf({ [`${rootA}/taxonomy/Origin/edges.json`]: '{nope' }), ctx: a })).toBeNull();
+    await expect(readEdgesFileWithVersionFor({ backend: backendOf({ [`${rootA}/taxonomy/Origin/edges.json`]: '{nope' }), ctx: a })).rejects.toMatchObject({ code: 'pack_file_unreadable', httpStatus: 500 });
+    const down = { readFile: vi.fn(async () => { throw Object.assign(new Error('rate limited'), { kind: 'transient' }); }) };
+    await expect(readEdgesFileWithVersionFor({ backend: down, ctx: a })).rejects.toMatchObject({ code: 'pack_file_unreadable', httpStatus: 503 });
+    const eio = { readFile: vi.fn(async () => { throw new Error('EIO'); }) };
+    await expect(readEdgesFileWithVersionFor({ backend: eio, ctx: a })).rejects.toMatchObject({ code: 'pack_file_unreadable', httpStatus: 500 });
     await expect(readTaxonomyFileFor(sa, 'not-a-camp')).rejects.toMatchObject({ code: 'camp_unknown' });
   });
 

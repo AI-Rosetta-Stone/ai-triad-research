@@ -15,7 +15,7 @@ import type { PovNode, SituationNode } from '../../../../lib/debate/taxonomyType
 import type { PolicyAction } from '../../../../lib/policy/types.js';
 import type { ColloquialTerm } from '../../../../lib/dictionary/types.js';
 import type { Entity, EntityDetail, EntityRef, EntitySummary } from '../../../../lib/entities/types.js';
-import { json, error, param } from '../httpKit.js';
+import { json, error, param, statusForError } from '../httpKit.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { parseEntityRefIn } from '../../../../lib/entities/types.js';
 // t/1974: the pure resolve/coerce helpers now live in lib/entities/entityResolve
@@ -25,8 +25,8 @@ import { resolveMergedInto, normalizeEntity, coerceStringArray } from '../../../
 import { resolveRefsThroughDuplicateOf, type ScopedDocLookup } from '../../../../lib/sourceIndex/types.js';
 import * as fileIO from '../storage/fileIO.js';
 import { isHostedAnonymousRequest } from '../security/userContext.js';
-import { getOrganizationById } from '../organizations.js';
-import { loadSourcesIndex } from '../storage/sourcesIndexReader.js';
+import { topicReaders } from './topicReaders.js';
+import { defaultEntityReaders, topicEntityReaders, createTopicEntityCaches, type EntityReaders } from './entityReaders.js';
 import type { TopicContext } from '../../../../lib/topic/context.js';
 
 // Depth cap for the merged_into tombstone chase (Section 7). A well-formed merge
@@ -34,8 +34,9 @@ import type { TopicContext } from '../../../../lib/topic/context.js';
 const MAX_MERGE_DEPTH = 16;
 
 /** Map a POV-node id prefix to the taxonomy file key of the topic's camp that declares it (t/1969 S5). null = unknown (cc and situation ids are not camp nodes). */
-function povFileForNodeId(id: string, topic: TopicContext): string | null {
-  return topic.campByPrefix(id.split('-')[0])?.fileStem ?? null;
+function campForNodeId(id: string, topic: TopicContext): { key: string; fileStem: string } | null {
+  const camp = topic.campByPrefix(id.split('-')[0]);
+  return camp ? { key: camp.key, fileStem: camp.fileStem } : null;
 }
 
 /** A resolve miss — the `not_found` member of the union (no `record` field). */
@@ -77,49 +78,46 @@ function slugifyTerm(raw: string): string {
  * semantic stable until the store is populated). Wired live in t/1829 (was the
  * deferred null stub from t/1786).
  */
-async function loadEntityRegistry(): Promise<Map<string, Entity> | null> {
-  return fileIO.readEntityRegistry();
-}
 
 // ── /api/entity/:ref per-kind resolvers ──
 // Extracted from the route handler's dispatch switch (ADR-007) so each kind's
 // lookup is a small named step and the switch stays flat. Each returns the JSON
 // payload — the `{ ref, kind, record }` wrapper or notFound(ref).
 
-async function resolveOrgRef(ref: EntityRef): Promise<unknown> {
-  const org = await getOrganizationById(ref.id);
+async function resolveOrgRef(ref: EntityRef, readers: EntityReaders): Promise<unknown> {
+  const org = await readers.organization(ref.id);
   // Organization has NO merged_into — no tombstone chase here.
   return org ? { ref, kind: 'organization', record: org } : notFound(ref);
 }
 
-async function resolvePolicyRef(ref: EntityRef): Promise<unknown> {
-  const registry = await fileIO.readPolicyRegistry();
+async function resolvePolicyRef(ref: EntityRef, readers: EntityReaders): Promise<unknown> {
+  const registry = await readers.policyRegistry();
   const found = policiesOf(registry).find(p => p.id === ref.id);
   return found ? { ref, kind: 'policy', record: found as unknown as PolicyAction } : notFound(ref);
 }
 
-async function resolveNodeRef(ref: EntityRef, topic: TopicContext): Promise<unknown> {
-  const povFile = povFileForNodeId(ref.id, topic);
-  if (!povFile) return notFound(ref);
-  const data = await fileIO.readTaxonomyFile(povFile);
+async function resolveNodeRef(ref: EntityRef, topic: TopicContext, readers: EntityReaders): Promise<unknown> {
+  const camp = campForNodeId(ref.id, topic);
+  if (!camp) return notFound(ref);
+  const data = await readers.campFile(camp);
   const found = nodesOf(data).find(n => n.id === ref.id);
   return found ? { ref, kind: 'node', record: found as unknown as PovNode } : notFound(ref);
 }
 
-async function resolveSituationRef(ref: EntityRef): Promise<unknown> {
+async function resolveSituationRef(ref: EntityRef, readers: EntityReaders): Promise<unknown> {
   // sit-* and cc-* both live in the situations file (readTaxonomyFile
   // resolves situations.json → cross-cutting.json, whichever exists).
-  const data = await fileIO.readTaxonomyFile('situations');
+  const data = await readers.situations();
   const found = nodesOf(data).find(n => n.id === ref.id);
   return found ? { ref, kind: 'situation', record: found as unknown as SituationNode } : notFound(ref);
 }
 
-async function resolveTermRef(ref: EntityRef): Promise<unknown> {
+async function resolveTermRef(ref: EntityRef, readers: EntityReaders): Promise<unknown> {
   // Wire form is `term:<slug>`; slug maps to a ColloquialTerm by slugifying its
   // colloquial_term. If two terms collide onto the same slug the mapping is
   // ambiguous → not_found (refusal discipline; never guess a target).
   const slug = ref.id.slice('term:'.length);
-  const colloquial = (await fileIO.loadDictionary()).colloquial as ColloquialTerm[];
+  const colloquial = await readers.colloquialTerms();
   const matches = colloquial.filter(t => slugifyTerm(t.colloquial_term ?? '') === slug);
   return matches.length === 1 ? { ref, kind: 'term', record: matches[0] } : notFound(ref);
 }
@@ -128,12 +126,12 @@ async function resolveTermRef(ref: EntityRef): Promise<unknown> {
  *  not public. Compared as a string so this compiles whether or not the Entity type already lists 'rejected' (Shared Lib's t/1776 adds it). */
 const hiddenFromAnonymous = (status: unknown): boolean => status === 'proposed' || status === 'rejected';
 
-async function resolveEntityRegistryRef(ref: EntityRef): Promise<unknown> {
+async function resolveEntityRegistryRef(ref: EntityRef, readers: EntityReaders): Promise<unknown> {
   // t/1829: ent-* resolves via the entity registry (fileIO.readEntityRegistry,
   // t/1807). resolveMergedInto follows a merge tombstone to the canonical record
   // and stamps redirected_from. Absent store → registry is null → not_found
   // (semantic held stable until entities.json is populated).
-  const registry = await loadEntityRegistry();
+  const registry = await readers.entityRegistry();
   if (!registry) return notFound(ref);
   const resolved = resolveMergedInto(ref.id, id => registry.get(id) ?? null, { maxDepth: MAX_MERGE_DEPTH });
   if (!resolved) return notFound(ref);
@@ -149,7 +147,7 @@ async function resolveEntityRegistryRef(ref: EntityRef): Promise<unknown> {
   // its canonical. source_refs_basis (keyed by the PRE-fold ids) is deliberately left
   // untouched — out of this ticket's scope, PS's Get-EntityReport is its only reader today.
   if (record.source_refs && record.source_refs.length > 0) {
-    const sourcesIndex = await loadSourcesIndex();
+    const sourcesIndex = await readers.sourcesIndex();
     if (sourcesIndex) {
       const lookup = new Map<string, ScopedDocLookup>(sourcesIndex.docs.map(d => [d.id, d]));
       record.source_refs = resolveRefsThroughDuplicateOf(record.source_refs, id => lookup.get(id));
@@ -163,14 +161,14 @@ async function resolveEntityRegistryRef(ref: EntityRef): Promise<unknown> {
 /** Dispatch an entity ref to its per-kind resolver, returning the JSON payload.
  *  Exhaustive over EntityRefKind — the `never` default fails to COMPILE if a new
  *  kind is added without a resolver (t/1786 fast-follow, TL). */
-async function resolveEntityByRef(ref: EntityRef, topic: TopicContext): Promise<unknown> {
+async function resolveEntityByRef(ref: EntityRef, topic: TopicContext, readers: EntityReaders): Promise<unknown> {
   switch (ref.kind) {
-    case 'organization': return resolveOrgRef(ref);
-    case 'policy': return resolvePolicyRef(ref);
-    case 'node': return resolveNodeRef(ref, topic);
-    case 'situation': return resolveSituationRef(ref);
-    case 'term': return resolveTermRef(ref);
-    case 'entity': return resolveEntityRegistryRef(ref);
+    case 'organization': return resolveOrgRef(ref, readers);
+    case 'policy': return resolvePolicyRef(ref, readers);
+    case 'node': return resolveNodeRef(ref, topic, readers);
+    case 'situation': return resolveSituationRef(ref, readers);
+    case 'term': return resolveTermRef(ref, readers);
+    case 'entity': return resolveEntityRegistryRef(ref, readers);
     default: {
       const _exhaustive: never = ref;
       throw new Error(`Unhandled entity ref kind: ${JSON.stringify(_exhaustive)}`);
@@ -180,6 +178,8 @@ async function resolveEntityByRef(ref: EntityRef, topic: TopicContext): Promise<
 
 export function registerEntityRoutes(r: Router, ctx: ServerCtx): void {
   const { get } = r;
+  const { isDefault, scopeOf } = topicReaders(ctx);
+  const topicCaches = createTopicEntityCaches(); // t/2170 B2 group 4b: another topic's organization indexes and entity registry, cached per topic
 
   // GET /api/entities — session-gated list of entity summary rows for the browser.
   get('/api/entities', async (req, res) => {
@@ -227,20 +227,21 @@ export function registerEntityRoutes(r: Router, ctx: ServerCtx): void {
   get('/api/entity/:ref', async (req, res) => {
     const raw = param(req, 'ref', '/api/entity/:ref');
     try {
-      const topic = await ctx.topic.current(); // t/1969 S5: a node ref is a ref only if its prefix is one of the topic's camps (t/2658)
+      const topic = await ctx.topic.forRequest(); // t/1969 S5, t/2170 B2 group 4b: the request topic, once; a node ref is a ref only if its prefix is one of the topic's camps (t/2658)
       const ref = parseEntityRefIn(topic, raw);
       // Malformed / unrecognized token = a client bug (an unbuildable ref should
       // never be requested) → 400, not a not_found result.
       if (!ref) { error(res, `Malformed or unrecognized entity ref: "${raw}"`, 400); return; }
 
-      json(res, await resolveEntityByRef(ref, topic));
+      if (!isDefault(topic)) res.setHeader('Cache-Control', 'private, no-store'); // another topic's answer is never shared (PA t/2170#63)
+      json(res, await resolveEntityByRef(ref, topic, isDefault(topic) ? defaultEntityReaders() : topicEntityReaders(await scopeOf(topic), topicCaches)));
     } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error', component: 'server', level: 'error',
         message: `Failed to resolve entity ref "${raw}"`,
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
-      error(res, String(err), 500, err);
+      error(res, 'The entity could not be resolved', statusForError(err), err);
     }
   });
 }

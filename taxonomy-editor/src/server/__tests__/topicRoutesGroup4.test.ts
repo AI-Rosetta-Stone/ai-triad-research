@@ -98,12 +98,18 @@ describe('edges answer for the request topic (t/2170 B2 group 4)', () => {
     await ask('/api/edges/0'); await ask('/api/edges/0');
     expect(h.calls).toEqual(['edges']);
   });
-  it('a failed read for another topic answers as the default reader does (the edges reader records it and answers no file), reaches no fileIO and leaks nothing', async () => {
+  it('a failed read for another topic is the error status with a fixed message, never "no file" (t/2738), reaches no fileIO and leaks nothing', async () => {
     const b = { [energy.id]: backend(files('energy'), true) };
-    const all = await rigFor(registerEdgesRoutes, '/api/edges', async () => energy, b)('/api/edges');
-    expect(JSON.parse(all.text)).toBeNull(); expect(all.text).not.toContain('backend down');
-    expect((await rigFor(registerEdgesRoutes, '/api/edges/:index', async () => energy, b)('/api/edges/0')).status).toBe(404);
+    for (const [p, u] of [['/api/edges', '/api/edges'], ['/api/edges/:index', '/api/edges/0']] as const) {
+      const r = await rigFor(registerEdgesRoutes, p, async () => energy, b)(u);
+      expect(r.status).toBeGreaterThanOrEqual(500); expect(r.text).toContain('The edges could not be read'); expect(r.text).not.toContain('backend down');
+    }
     expect(h.calls).toEqual([]);
+  });
+  it('an edges file that does not parse for another topic is a 500, not an empty answer (t/2738)', async () => {
+    const b = { [energy.id]: backend(() => '{ not json') };
+    const r = await rigFor(registerEdgesRoutes, '/api/edges', async () => energy, b)('/api/edges');
+    expect(r.status).toBeGreaterThanOrEqual(500); expect(r.text).toContain('The edges could not be read');
   });
   it.each([['/api/edges', '/api/edges'], ['/api/edges/:index', '/api/edges/0']])('%s: a topic that cannot be loaded answers 503', async (p, u) => {
     expect((await rigFor(registerEdgesRoutes, p, async () => { throw unavailable(); }, {})(u)).status).toBe(503);

@@ -180,3 +180,6 @@ export async function organizationEdges(orgId: string): Promise<OrganizationEdge
   const { edgesByOrg } = await load();
   return edgesByOrg.get(orgId) ?? [];
 }
+
+/** One organization by id, from a built index of one topic (t/2170 B2 group 4b). */
+export function organizationByIdIn(idx: TopicOrgIndexes, id: string): Organization | null { return idx.byId.get(id) ?? null; }

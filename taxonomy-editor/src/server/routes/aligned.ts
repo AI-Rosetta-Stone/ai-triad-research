@@ -10,7 +10,7 @@
 
 import type { Router } from '../httpKit.js';
 import type { ServerCtx } from './context.js';
-import { json, error, param } from '../httpKit.js';
+import { json, error, param, statusForError } from '../httpKit.js';
 import { isAnonymousUser } from '../security/userContext.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { createAlignedSource } from '../alignedSource.js';
@@ -56,7 +56,7 @@ export function registerAlignedRoutes(r: Router, ctx: ServerCtx): void {
         type: 'system.error', component: 'aligned', level: 'error', message: 'Aligned rows could not be computed',
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
-      error(res, 'Aligned items unavailable', 500);
+      error(res, 'Aligned items unavailable', statusForError(err)); // t/2738: a transient backend failure is the 503 it is, not a 500
     }
   });
 }
