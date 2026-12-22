@@ -22,6 +22,7 @@
 import path from 'path';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { getDataRoot } from '../config.js';
+import { log } from '../logger.js';
 import type { TopicContext } from '../../../../lib/topic/context.js';
 
 export const DEFAULT_TOPIC_LAYOUT_UNSET = 'default_topic_layout_unset';
@@ -57,7 +58,11 @@ export function resetDefaultTopicLayoutForTests(): void { required = false; late
 /** A file of the taxonomy directory, as the name RELATIVE to it (the context's own join is `<packRoot>/<taxonomyDir>/<name>`). */
 function inTaxonomyDir(layout: TopicContext, full: string): string {
   const prefix = `${layout.resolve(layout.taxonomyDir)}/`;
-  return full.startsWith(prefix) ? full.slice(prefix.length) : path.posix.basename(full);
+  if (full.startsWith(prefix)) return full.slice(prefix.length);
+  // t/2875 (TL p/16#1572): a file outside the taxonomy directory is read by its basename under it; never silent.
+  const name = path.posix.basename(full);
+  log.server.warn({ cause: 'taxonomy-file-outside-dir', topicTaxonomyDir: layout.taxonomyDir, fileName: name }, 'Default topic layout: a manifest file lies outside the taxonomy directory; its basename is used under the directory');
+  return name;
 }
 
 /**

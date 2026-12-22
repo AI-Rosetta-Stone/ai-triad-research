@@ -7,7 +7,7 @@
  * for the AI topic; a manifest with another `taxonomyDir` (a partner pack as a site's default topic) decides the directory instead of the legacy data config.
  */
 
-import { describe, it, expect, afterEach, beforeEach, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, beforeAll, afterAll, vi } from 'vitest';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -17,6 +17,7 @@ import { createTopicContext } from '../../../lib/topic/context.js';
 import { BUILTIN_AI_MANIFEST } from '../../../lib/topic/builtinAi.js';
 import type { TopicManifest } from '../../../lib/topic/schema.js';
 import { getDataRoot } from '../config.js';
+import { log } from '../logger.js';
 import {
   defaultTopicLayout, taxonomyFilePath, policyActionsPath, requireDefaultTopicLayout, setDefaultTopicLayout, resetDefaultTopicLayoutForTests, DEFAULT_TOPIC_LAYOUT_UNSET,
 } from '../storage/defaultTopicLayout.js';
@@ -119,6 +120,18 @@ describe('taxonomyFilePath: the camp and situations files of the default topic (
   it('a name that is not a camp key, the situations layer or its fallback stem is the camp_unknown refusal of the context (never `<name>.json` of another topic)', async () => {
     await expect(taxonomyFilePath(ai, dir, 'not-a-camp', existsOf())).rejects.toMatchObject({ code: 'camp_unknown' });
     expect(await taxonomyFilePath(null, dir, 'not-a-camp', existsOf())).toBe(path.join(dir, 'not-a-camp.json')); // the legacy resolution did accept any safe name
+  });
+
+  it('a manifest file outside the taxonomy directory is read by its basename and a WARN says so (TL p/16#1572); a file inside is silent', async () => {
+    const warn = vi.spyOn(log.server, 'warn').mockImplementation(() => undefined);
+    try {
+      await taxonomyFilePath(ai, dir, 'skeptic', existsOf());
+      expect(warn).not.toHaveBeenCalled();
+      const outside = Object.create(ai, { taxonomyFile: { value: () => '/elsewhere/skeptic.json' } }) as typeof ai;
+      expect(await taxonomyFilePath(outside, dir, 'skeptic', existsOf())).toBe(path.join(dir, 'skeptic.json'));
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0][0]).toMatchObject({ cause: 'taxonomy-file-outside-dir', fileName: 'skeptic.json' });
+    } finally { warn.mockRestore(); }
   });
 
   it('fileIO.resolveTaxonomyFilePath follows the slot: with no layout it is the legacy path, with one it is the manifest path', async () => {
