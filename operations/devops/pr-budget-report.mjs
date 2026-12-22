@@ -26,21 +26,24 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { addDays, fetchPrsCreated, isDependabotAuthor, readPrFacts, utcDay } from './pr-budget.mjs';
 import { assertLoopback, DEFAULT_DAEMON, makeAppRun } from './pr-budget-notify.mjs';
+import { readStallSources, stallLine } from './stall-summary.mjs';
 import { classifyBranch, closeWindow, ticketTableFacts, trainArea } from './landing-vehicle.mjs';
 
 // t/1021 (PI decision 2026-12-02): the tickets-per-PR target is 6 or more (was 3, t/567 and t/655). Report-only, as before. This is the
 // TARGET only; the feature-PR entry rule (3+ tickets or 2+ owners) is landing-vehicle.mjs FEATURE_MIN_TICKETS and is unchanged.
 export const MEDIAN_FLOOR = 6;
 export const WINDOW_DAYS = 7;
+// t/2737: the localTeam whose collaborators `owed` is asked about (org-chart `collaborators {localTeamId}`); override with --team.
+export const AI_TRIAD_TEAM = '832d32a2-720b-4e06-93a7-84a1498143e9';
 export const LOOKBACK_DAYS = 21; // PRs merged in the window may have been opened up to this long before
 
 export function parseArgs(argv) {
-  const o = { repo: 'AI-Rosetta-Stone/ai-triad-research', daemon: DEFAULT_DAEMON, json: false, send: false, sender: null, tl: null };
+  const o = { repo: 'AI-Rosetta-Stone/ai-triad-research', daemon: DEFAULT_DAEMON, team: AI_TRIAD_TEAM, json: false, send: false, sender: null, tl: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--json') o.json = true;
     else if (a === '--send') o.send = true;
-    else if (['--repo', '--daemon', '--sender', '--tl'].includes(a) && argv[i + 1]) o[a.slice(2)] = argv[++i];
+    else if (['--repo', '--daemon', '--sender', '--tl', '--team'].includes(a) && argv[i + 1]) o[a.slice(2)] = argv[++i];
     else throw new Error(`unknown argument ${a}`);
   }
   assertLoopback(o.daemon);
@@ -223,6 +226,7 @@ export function formatText(r) {
       ''] : []),
     `Batching ${r.today} (UTC). Today: ${r.day.prs} PR(s) merged (Dependabot and automated excluded), median ${num(r.day.medianTickets)} ticket(s) per PR, ${pct(r.day.singleShare)} single-ticket.`,
     `Last ${WINDOW_DAYS} days (${r.from}..${r.today}): ${r.week.prs} PR(s), median ${num(r.week.medianTickets)} ticket(s) per PR (floor ${r.medianFloor}), ${pct(r.week.singleShare)} single-ticket.`,
+    ...(r.stallLine ? [r.stallLine] : []),
     `Context only (no threshold): ${r.openedToday} PR(s) opened today, ${r.mergedToday} merged today.`,
     `Feature PRs merged today (author-written ticket tables; spot-check for padding) (${r.featureMerges.length}):`,
     ...(r.featureMerges.length ? r.featureMerges.map((x) => `  #${x.pr.number}: ${x.tickets.length} ticket(s) (${x.tickets.join(', ') || 'none'})`) : ['  none']),
@@ -274,6 +278,12 @@ export async function run(o, deps = {}) {
   r.openTrains = openTrainAreas(prs, (n) => { bodyReads++; return (deps.readBody ?? ((x) => readPrFacts(o.repo, x, deps.gh).body))(n); });
   // t/1094: landings per close, from the same merged-PR read (no new call); a body is read only for a security PR in a multi-landing window.
   r.landings = landingsPerClose(prs, nowIso, { bodyOf: (n) => { bodyReads++; return (deps.readBody ?? ((x) => readPrFacts(o.repo, x, deps.gh).body))(n); } });
+  // t/2737 (t/2350): the stalled/owed line, from the ticket-nudge interface. A failed or stale source says so in the line; it never prints 0 and never stops the report.
+  const stallSources = await (deps.readStall ?? (() => defaultReadStall(o, deps)))().catch((e) => {
+    const reason = String(e?.message ?? e).split('\n')[0];
+    return { stalled: { ok: false, reason }, owed: { ok: false, reason } };
+  });
+  r.stallLine = stallLine(stallSources, now);
   const report = { ...r, githubCalls: { search: calls, bodyReads } };
   if (o.json) log(JSON.stringify({ ...report, mergedTodayList: r.mergedTodayList.map(slim), singleAlerts: r.singleAlerts.map(slim) }, null, 2));
   else log(formatText(r));
@@ -297,6 +307,12 @@ export async function run(o, deps = {}) {
     log(`pr-budget-report: sent ${sent.length}, failed ${failed.length}.`);
   }
   return { report, messages, sent, failed };
+}
+
+/** The real sources: ticket-nudge `stalled` and `owed` through the daemon, and the team's non-archived collaborators from the org chart. */
+async function defaultReadStall(o, deps) {
+  const appRun = deps.appRun ?? makeAppRun(o.daemon);
+  return readStallSources({ appRun, listPeople: async () => { const r = await appRun('org-chart', 'collaborators', { localTeamId: o.team }); if (!Array.isArray(r?.collaborators)) throw new Error('org-chart returned no collaborator list'); return r.collaborators.filter((c) => !c.archived).map((c) => ({ id: c.id, name: c.name })); } });
 }
 
 const slim = (x) => ({ number: x.pr.number, title: x.pr.title, vehicle: x.vehicle, tickets: x.tickets });
