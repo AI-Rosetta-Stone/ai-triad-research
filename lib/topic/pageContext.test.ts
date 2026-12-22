@@ -31,8 +31,9 @@ describe('public form (strict)', () => {
   it('accepts the projection of the built-in manifest', () => {
     expect(PublicTopicSchema.safeParse(form).success).toBe(true);
   });
-  it('a page cannot be built from a form with an unknown key or a bad id', () => {
-    expect(() => createPageTopicContext('ai-policy', { ...form, file: 'x' })).toThrow();
+  it('a page ignores an unknown key (t/2781, version skew) but cannot be built from a bad value or a bad id', () => {
+    expect(() => createPageTopicContext('ai-policy', { ...form, file: 'x' })).not.toThrow();
+    expect(() => createPageTopicContext('ai-policy', { ...form, name: '' })).toThrow();
     expect(code(() => createPageTopicContext('Not An Id', form))).toBe('topic_id_invalid');
   });
 });

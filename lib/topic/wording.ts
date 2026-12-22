@@ -18,6 +18,7 @@
  */
 
 import { z } from 'zod';
+import { parseIgnoringUnknownKeys } from './ignoreUnknown.js';
 import { PLAIN_TEXT } from './schema.js';
 
 export const WORDING_FORMAT = 1;
@@ -49,6 +50,7 @@ export const WORDING_LIMITS = {
   campClassificationGuidance: { text: 6000 },
   workedExamples: { text: 12000 },
   explainerExamples: { entries: 200, text: 600 },
+  steelmanVocabulary: { entries: 40, text: 40 },
 } as const;
 const L = WORDING_LIMITS;
 
@@ -79,6 +81,8 @@ const SLOT_SCHEMAS = {
   campClassificationGuidance: byCamp(L.campClassificationGuidance.text),
   workedExamples: byKeys(WORKED_EXAMPLE_PROMPT_IDS, prompt(L.workedExamples.text), true),
   /** One example sentence per explainer term id (fallacy, epistemic type, rhetorical strategy, emotional register). SHOWN ON SCREEN, so plain text. */
+  /** Validation data, not prompt text and not page copy: the words a steelman of a camp is expected to use. Entries are substrings the consumer matches. */
+  steelmanVocabulary: z.record(z.string().regex(CAMP_KEY_RE), z.array(z.string().trim().min(1).max(L.steelmanVocabulary.text).regex(PLAIN_TEXT, 'plain text only')).min(1).max(L.steelmanVocabulary.entries)),
   explainerExamples: z.record(z.string().regex(TERM_ID_RE), z.string().trim().min(1).max(L.explainerExamples.text).regex(PLAIN_TEXT, 'plain text only')).refine((r) => Object.keys(r).length <= L.explainerExamples.entries, 'too many entries'),
 } as const;
 
@@ -87,6 +91,7 @@ export type WordingSlots = { [K in WordingSlotId]: z.infer<(typeof SLOT_SCHEMAS)
 export const WORDING_SLOT_IDS = Object.keys(SLOT_SCHEMAS) as readonly WordingSlotId[];
 
 export type WordingKind = 'text' | 'records' | 'byKey';
+export type WordingValue = 'text' | 'list';
 /** What a consumer does for a slot the pack lacks: render no block ('omit'), or derive a neutral value from the manifest ('derived'). */
 export type WordingIfAbsent = 'omit' | 'derived';
 export interface WordingSlotMeta {
@@ -94,10 +99,14 @@ export interface WordingSlotMeta {
   readonly kind: WordingKind;
   /** byKey: 'camps' (the manifest's camp keys, every one required) or the closed key list. */
   readonly keys?: 'camps' | 'open' | readonly string[];
-  /** byKey over a closed list: any subset is valid. */
+  /** byKey: any subset of the key set is valid (a closed list, or the topic's camp keys). */
   readonly partial?: boolean;
   /** records: the field names; a trailing '?' marks an optional field. */
   readonly fields?: readonly string[];
+  /** byKey: what each key holds (default 'text'). */
+  readonly value?: WordingValue;
+  /** True when the slot's text goes into a model prompt, so an edit to it changes behaviour. The behaviour revision hashes only these (t/2742#4). */
+  readonly promptInput: boolean;
   readonly ifAbsent: WordingIfAbsent;
   /** Documentation: which prompts read it (not emitted in wording.slots.json). */
   readonly usedBy: readonly string[];
@@ -105,17 +114,18 @@ export interface WordingSlotMeta {
 
 /** The registry: adding a slot is one entry here and one schema above. */
 export const WORDING_SLOTS: readonly WordingSlotMeta[] = [
-  { id: 'reframingMetaphors', kind: 'records', fields: ['source', 'prompt', 'reveals', 'challenges'], ifAbsent: 'omit', usedBy: ['lib/debate crossRespondSelectionPrompt'] },
-  { id: 'domainVocabulary', kind: 'records', fields: ['term', 'definition', 'avoid?'], ifAbsent: 'omit', usedBy: ['lib/debate extractClaimsPrompt', 'lib/debate classifyClaimsPrompt'] },
-  { id: 'cruxExamples', kind: 'records', fields: ['topic', 'analysis'], ifAbsent: 'omit', usedBy: ['lib/debate topicScopeExtractionPrompt'] },
-  { id: 'audienceDeltas', kind: 'byKey', keys: AUDIENCE_IDS, partial: true, ifAbsent: 'omit', usedBy: ['lib/debate moderator news report'] },
-  { id: 'topicStructureExamples', kind: 'text', ifAbsent: 'omit', usedBy: ['lib/debate extractTopicStructurePrompt'] },
-  { id: 'claimAttributionExamples', kind: 'records', fields: ['campKey', 'bdiCategory', 'text'], ifAbsent: 'derived', usedBy: ['lib/debate extractClaimsPrompt', 'lib/debate classifyClaimsPrompt'] },
-  { id: 'reflectionDescriptionExample', kind: 'text', ifAbsent: 'omit', usedBy: ['lib/debate reflection node-revision prompt'] },
-  { id: 'campVoice', kind: 'byKey', keys: 'camps', ifAbsent: 'omit', usedBy: ['PowerShell pov-aphorism', 'PowerShell situation-candidates', 'PowerShell policy-actions'] },
-  { id: 'campClassificationGuidance', kind: 'byKey', keys: 'camps', ifAbsent: 'derived', usedBy: ['PowerShell metadata-extraction', 'PowerShell pov-summary-system', 'PowerShell pov-summary-chunk-system'] },
-  { id: 'explainerExamples', kind: 'byKey', keys: 'open', partial: true, ifAbsent: 'omit', usedBy: ['renderer fallacy, epistemic-type, rhetorical-strategy and emotional-register tooltips'] },
-  { id: 'workedExamples', kind: 'byKey', keys: WORKED_EXAMPLE_PROMPT_IDS, partial: true, ifAbsent: 'omit', usedBy: ['PowerShell ' + WORKED_EXAMPLE_PROMPT_IDS.join(', ')] },
+  { id: 'reframingMetaphors', kind: 'records', fields: ['source', 'prompt', 'reveals', 'challenges'], promptInput: true, ifAbsent: 'omit', usedBy: ['lib/debate crossRespondSelectionPrompt'] },
+  { id: 'domainVocabulary', kind: 'records', fields: ['term', 'definition', 'avoid?'], promptInput: true, ifAbsent: 'omit', usedBy: ['lib/debate extractClaimsPrompt', 'lib/debate classifyClaimsPrompt'] },
+  { id: 'cruxExamples', kind: 'records', fields: ['topic', 'analysis'], promptInput: true, ifAbsent: 'omit', usedBy: ['lib/debate topicScopeExtractionPrompt'] },
+  { id: 'audienceDeltas', kind: 'byKey', keys: AUDIENCE_IDS, partial: true, promptInput: true, ifAbsent: 'omit', usedBy: ['lib/debate moderator news report'] },
+  { id: 'topicStructureExamples', kind: 'text', promptInput: true, ifAbsent: 'omit', usedBy: ['lib/debate extractTopicStructurePrompt'] },
+  { id: 'claimAttributionExamples', kind: 'records', fields: ['campKey', 'bdiCategory', 'text'], promptInput: true, ifAbsent: 'derived', usedBy: ['lib/debate extractClaimsPrompt', 'lib/debate classifyClaimsPrompt'] },
+  { id: 'reflectionDescriptionExample', kind: 'text', promptInput: true, ifAbsent: 'omit', usedBy: ['lib/debate reflection node-revision prompt'] },
+  { id: 'campVoice', kind: 'byKey', keys: 'camps', promptInput: true, ifAbsent: 'omit', usedBy: ['PowerShell pov-aphorism', 'PowerShell situation-candidates', 'PowerShell policy-actions'] },
+  { id: 'campClassificationGuidance', kind: 'byKey', keys: 'camps', promptInput: true, ifAbsent: 'derived', usedBy: ['PowerShell metadata-extraction', 'PowerShell pov-summary-system', 'PowerShell pov-summary-chunk-system'] },
+  { id: 'steelmanVocabulary', kind: 'byKey', keys: 'camps', partial: true, value: 'list', promptInput: false, ifAbsent: 'omit', usedBy: ['lib/debate harvest vocabulary warning'] },
+  { id: 'explainerExamples', kind: 'byKey', keys: 'open', partial: true, promptInput: false, ifAbsent: 'omit', usedBy: ['renderer fallacy, epistemic-type, rhetorical-strategy and emotional-register tooltips'] },
+  { id: 'workedExamples', kind: 'byKey', keys: WORKED_EXAMPLE_PROMPT_IDS, partial: true, promptInput: true, ifAbsent: 'omit', usedBy: ['PowerShell ' + WORKED_EXAMPLE_PROMPT_IDS.join(', ')] },
 ];
 
 /** The registry as emitted for PowerShell (wording.slots.json): everything except `usedBy`. */
@@ -145,22 +155,32 @@ function stringLeaves(v: unknown, out: string[] = []): string[] {
   return out;
 }
 
-/** The manifest cross-checks of ONE slot value: a problem string each, or an empty list. */
-export function wordingSlotProblems(id: WordingSlotId, value: unknown, facts: WordingManifestFacts): string[] {
-  const problems: string[] = [];
-  const meta = WORDING_SLOTS.find((m) => m.id === id);
-  if (meta?.keys === 'camps' && value && typeof value === 'object') {
-    const have = Object.keys(value).sort();
-    const want = [...facts.campKeys].sort();
-    if (have.join('|') !== want.join('|')) problems.push(`its keys (${have.join(', ')}) are not exactly the topic's camp keys (${want.join(', ')})`);
+function campKeyProblems(meta: WordingSlotMeta | undefined, value: unknown, facts: WordingManifestFacts): string[] {
+  if (meta?.keys !== 'camps' || !value || typeof value !== 'object') return [];
+  const have = Object.keys(value).sort();
+  const want = [...facts.campKeys].sort();
+  if (meta.partial) {
+    const extra = have.filter((k) => !want.includes(k));
+    return extra.length ? [`its keys (${extra.join(', ')}) are not camp keys of the topic (${want.join(', ')})`] : [];
   }
-  if (id === 'claimAttributionExamples' && Array.isArray(value)) {
-    for (const r of value as { campKey?: string }[]) if (!facts.campKeys.includes(String(r.campKey))) problems.push(`campKey "${String(r.campKey).slice(0, 30)}" is not a camp of the topic`);
-  }
+  return have.join('|') === want.join('|') ? [] : [`its keys (${have.join(', ')}) are not exactly the topic's camp keys (${want.join(', ')})`];
+}
+
+function claimExampleProblems(id: WordingSlotId, value: unknown, facts: WordingManifestFacts): string[] {
+  if (id !== 'claimAttributionExamples' || !Array.isArray(value)) return [];
+  return (value as { campKey?: string }[]).filter((r) => !facts.campKeys.includes(String(r.campKey))).map((r) => `campKey "${String(r.campKey).slice(0, 30)}" is not a camp of the topic`);
+}
+
+function nodeIdProblems(value: unknown, facts: WordingManifestFacts): string[] {
   const bad = new Set<string>();
   for (const s of stringLeaves(value)) for (const m of s.matchAll(NODE_ID)) if (!facts.prefixes.includes(m[1])) bad.add(m[1]);
-  if (bad.size) problems.push(`it names node ids with prefixes the topic does not declare (${[...bad].join(', ')})`);
-  return problems;
+  return bad.size ? [`it names node ids with prefixes the topic does not declare (${[...bad].join(', ')})`] : [];
+}
+
+/** The manifest cross-checks of ONE slot value: a problem string each, or an empty list. */
+export function wordingSlotProblems(id: WordingSlotId, value: unknown, facts: WordingManifestFacts): string[] {
+  const meta = WORDING_SLOTS.find((m) => m.id === id);
+  return [...campKeyProblems(meta, value, facts), ...claimExampleProblems(id, value, facts), ...nodeIdProblems(value, facts)];
 }
 
 export interface WordingRead {
@@ -170,24 +190,37 @@ export interface WordingRead {
   readonly warnings: readonly string[];
 }
 
+/** One slot of the tolerant read: its value, or undefined when it is unknown, malformed or fails the cross-checks (the reason goes to `warnings`). */
+function readSlot(key: string, value: unknown, facts: WordingManifestFacts, warnings: string[]): { id: WordingSlotId; value: unknown } | undefined {
+  const id = WORDING_SLOT_IDS.find((s) => s === key);
+  if (!id) { warnings.push(`unknown wording slot "${key.slice(0, 40)}" ignored`); return undefined; }
+  const parsed = parseIgnoringUnknownKeys(SLOT_SCHEMAS[id], value);
+  if (!parsed.ok) { warnings.push(`wording slot "${id}" is malformed (${parsed.error.issues[0]?.message ?? 'invalid'}); treated as absent`); return undefined; }
+  if (parsed.ignored.length) warnings.push(`wording slot "${id}": unknown key(s) ignored (${parsed.ignored.slice(0, 5).join(', ')})`);
+  const problems = wordingSlotProblems(id, parsed.data, facts);
+  if (problems.length) { warnings.push(`wording slot "${id}" ${problems[0]}; treated as absent`); return undefined; }
+  return { id, value: parsed.data };
+}
+
+/** The file-level problem of a tolerant read (not an object, a format this build does not read, no slots), or undefined. */
+function wordingFileProblem(raw: unknown): string | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return 'the wording file is not a JSON object; every slot is absent';
+  const file = raw as { wordingFormat?: unknown; slots?: unknown };
+  const f = file.wordingFormat;
+  if (!Number.isInteger(f) || (f as number) < 1 || (f as number) > WORDING_FORMAT) return `the wording file's wordingFormat (${String(f)}) is not one this build reads (1 to ${WORDING_FORMAT}); every slot is absent`;
+  if (!file.slots || typeof file.slots !== 'object' || Array.isArray(file.slots)) return 'the wording file has no "slots" object; every slot is absent';
+  return undefined;
+}
+
 /** Tolerant read of a PARSED wording file (see the file header). Never throws. */
 export function readWording(raw: unknown, facts: WordingManifestFacts): WordingRead {
+  const problem = wordingFileProblem(raw);
+  if (problem) return { slots: {}, warnings: [problem] };
   const warnings: string[] = [];
   const slots: Partial<Record<WordingSlotId, unknown>> = {};
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { slots: {}, warnings: ['the wording file is not a JSON object; every slot is absent'] };
-  const file = raw as { wordingFormat?: unknown; slots?: unknown };
-  if (typeof file.wordingFormat !== 'number' || file.wordingFormat > WORDING_FORMAT) {
-    return { slots: {}, warnings: [`the wording file's wordingFormat (${String(file.wordingFormat)}) is not one this build reads (${WORDING_FORMAT}); every slot is absent`] };
-  }
-  if (!file.slots || typeof file.slots !== 'object' || Array.isArray(file.slots)) return { slots: {}, warnings: ['the wording file has no "slots" object; every slot is absent'] };
-  for (const [key, value] of Object.entries(file.slots)) {
-    const id = WORDING_SLOT_IDS.find((s) => s === key);
-    if (!id) { warnings.push(`unknown wording slot "${key.slice(0, 40)}" ignored`); continue; }
-    const parsed = SLOT_SCHEMAS[id].safeParse(value);
-    if (!parsed.success) { warnings.push(`wording slot "${id}" is malformed (${parsed.error.issues[0]?.message ?? 'invalid'}); treated as absent`); continue; }
-    const problems = wordingSlotProblems(id, parsed.data, facts);
-    if (problems.length) { warnings.push(`wording slot "${id}" ${problems[0]}; treated as absent`); continue; }
-    slots[id] = parsed.data;
+  for (const [key, value] of Object.entries((raw as { slots: object }).slots)) {
+    const read = readSlot(key, value, facts, warnings);
+    if (read) slots[read.id] = read.value;
   }
   return { slots: Object.freeze(slots) as Partial<WordingSlots>, warnings };
 }

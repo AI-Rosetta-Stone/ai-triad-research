@@ -10,7 +10,7 @@ export {
   type TopicLoadOptions, type TopicLoader, type TopicLoaderOptions, type TopicLoaderStats, type TopicWarnLevel,
 } from './loader.js';
 export {
-  PAGE_CONTEXT_NO_PACK_LAYOUT, PublicTopicSchema, createPageTopicContext, toPublicTopic,
+  PAGE_CONTEXT_NO_PACK_LAYOUT, PublicTopicSchema, createPageTopicContext, parsePublicTopic, toPublicTopic,
   type PageCampInfo, type PageCampVariant, type PageTopicContext, type PublicCamp, type PublicTopic,
 } from './pageContext.js';
 export { BUILTIN_AI_MANIFEST } from './builtinAi.js';

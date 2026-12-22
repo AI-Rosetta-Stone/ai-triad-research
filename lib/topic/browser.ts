@@ -13,7 +13,7 @@ export * from './schema.js';
 export { MIGRATIONS, parseTopicManifest, parseTopicManifestResult, type TopicIssue, type TopicParseResult } from './parse.js';
 export { BDI_CATEGORIES, assertPackDir, assertPackPath, createTopicContext, type CampInfo, type PersonaFile, type TopicContent, type TopicContext } from './context.js';
 export {
-  PAGE_CONTEXT_NO_PACK_LAYOUT, PublicTopicSchema, createPageTopicContext, toPublicTopic,
+  PAGE_CONTEXT_NO_PACK_LAYOUT, PublicTopicSchema, createPageTopicContext, parsePublicTopic, toPublicTopic,
   type PageCampInfo, type PageCampVariant, type PageTopicContext, type PublicCamp, type PublicTopic,
 } from './pageContext.js';
 export * from './wordingExports.js';

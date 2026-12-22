@@ -9,9 +9,10 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   BUILTIN_AI_CONTEXT, PublicTopicSchema, WORDING_LIMITS, WORDING_SLOTS, WORDING_SLOT_IDS, checkIntro, checkWording, createPageTopicContext, createTopicContext,
-  parseTopicManifest, readIntro, readWording, toPublicTopic, wordingSlotsJson,
+  parseTopicManifest, parsePublicTopic, readIntro, readWording, toPublicTopic, wordingSlotsJson,
 } from './browser.js';
 import { createTopicLoader } from './loader.js';
+import { parseIgnoringUnknownKeys } from './ignoreUnknown.js';
 import { generateIntroJsonSchema, generateWordingJsonSchema } from './jsonSchema.js';
 import type { TopicReader } from './reader.js';
 
@@ -32,7 +33,7 @@ describe('the wording registry', () => {
   it('pins the slot ids', () => {
     expect([...WORDING_SLOT_IDS].sort()).toEqual([
       'audienceDeltas', 'campClassificationGuidance', 'campVoice', 'claimAttributionExamples', 'cruxExamples', 'domainVocabulary',
-      'explainerExamples', 'reflectionDescriptionExample', 'reframingMetaphors', 'topicStructureExamples', 'workedExamples',
+      'explainerExamples', 'reflectionDescriptionExample', 'reframingMetaphors', 'steelmanVocabulary', 'topicStructureExamples', 'workedExamples',
     ]);
   });
   it('the committed generated files equal what the code generates', () => {
@@ -217,5 +218,67 @@ describe('fixture packs', () => {
       expect(checkIntro(json(`__fixtures__/two-pack/${p}/wording/intro.json`), f.campKeys)).toEqual([]);
       expect(m.topic.framing.examples).toBe('wording/wording.json');
     }
+  });
+});
+
+describe('t/2781: tolerant reads strip unknown keys, flags, steelmanVocabulary, format floor, log prefix', () => {
+  const wordingOf = (slots: Record<string, unknown>) => ({ wordingFormat: 1, slots });
+
+  it('a slot value with an unknown key is kept without it, with one warning; the strict check still refuses it', () => {
+    const slot = [{ term: 't', definition: 'd', future: 1 }];
+    const r = readWording(wordingOf({ domainVocabulary: slot }), facts);
+    expect(r.slots.domainVocabulary).toEqual([{ term: 't', definition: 'd' }]);
+    expect(r.warnings).toHaveLength(1);
+    expect(r.warnings[0]).toMatch(/unknown key/);
+    expect(checkWording(wordingOf({ domainVocabulary: slot }), facts).length).toBeGreaterThan(0);
+    expect(readWording(wordingOf({ domainVocabulary: [{ term: 't', future: 1 }] }), facts).slots.domainVocabulary).toBeUndefined();
+  });
+  it('an intro field with an unknown key inside is kept without it', () => {
+    const r = readIntro({ introFormat: 1, steps: [{ title: 'Ask', text: 'Go.', extra: 1 }] }, facts.campKeys);
+    expect(r.fields.steps).toEqual([{ title: 'Ask', text: 'Go.' }]);
+    expect(r.warnings).toHaveLength(1);
+  });
+  it('refuses a format number below 1, a fraction or a non-number, and still reads format 1', () => {
+    for (const f of [0, -1, 1.5, '1', null]) {
+      expect(readWording({ wordingFormat: f, slots: {} }, facts).warnings).toHaveLength(1);
+      expect(readIntro({ introFormat: f }, facts.campKeys).warnings).toHaveLength(1);
+    }
+    expect(readWording({ wordingFormat: 1, slots: {} }, facts).warnings).toEqual([]);
+  });
+  it('promptInput is on every registry entry; only explainerExamples and steelmanVocabulary are false; slots.json carries it', () => {
+    for (const s of WORDING_SLOTS) expect(typeof s.promptInput).toBe('boolean');
+    expect(WORDING_SLOTS.filter((s) => !s.promptInput).map((s) => s.id).sort()).toEqual(['explainerExamples', 'steelmanVocabulary']);
+    for (const s of (wordingSlotsJson() as { slots: Record<string, unknown>[] }).slots) expect(s).toHaveProperty('promptInput');
+  });
+  it('steelmanVocabulary is a partial camp-keyed list: a subset of camps passes, an unknown camp or an over-limit entry does not', () => {
+    expect(checkWording(wordingOf({ steelmanVocabulary: { builder: ['progress', 'speed'] } }), facts)).toEqual([]);
+    expect(checkWording(wordingOf({ steelmanVocabulary: { other: ['x'] } }), facts)[0].message).toMatch(/camp keys/);
+    expect(checkWording(wordingOf({ steelmanVocabulary: { builder: [] } }), facts).length).toBeGreaterThan(0);
+    expect(checkWording(wordingOf({ steelmanVocabulary: { builder: ['x'.repeat(WORDING_LIMITS.steelmanVocabulary.text + 1)] } }), facts).length).toBeGreaterThan(0);
+    expect(readWording(wordingOf({ steelmanVocabulary: { builder: ['progress'] } }), facts).slots.steelmanVocabulary).toEqual({ builder: ['progress'] });
+  });
+  it('the loader prefixes a named file that did not load with PACK_CONTENT_UNREADABLE kind and topic', async () => {
+    const warns: string[] = [];
+    const text = (p: string): string => readFileSync(here(`${PACK_A}/${p}`), 'utf8');
+    const reader: TopicReader = { readText: async (p) => (p === 'topic.json' ? text('topic.json') : null) };
+    await createTopicLoader(reader, { packRoot: 'r', warn: (_l, m) => warns.push(m) }).load();
+    expect(warns.some((w) => w.includes('PACK_CONTENT_UNREADABLE kind=wording topic=tidal-power'))).toBe(true);
+    expect(warns.some((w) => w.includes('PACK_CONTENT_UNREADABLE kind=intro topic=tidal-power'))).toBe(true);
+  });
+  it('parseIgnoringUnknownKeys keeps every other check: a wrong type still fails', () => {
+    expect(parseIgnoringUnknownKeys(PublicTopicSchema, { nope: 1 }).ok).toBe(false);
+  });
+  it('version skew: a client one release older loads a newer server answer with extra keys at every level, and the strict schema refuses it', () => {
+    const form = toPublicTopic(BUILTIN_AI_CONTEXT) as unknown as Record<string, unknown>;
+    const camps = (form.camps as Record<string, unknown>[]).map((c, i) => ({ ...c, newCampField: 1, ...(i === 0 ? { glyph: { paths: ['M0 0 L1 1'], newGlyphField: 1 } } : {}) }));
+    const newer = { ...form, futureTop: { a: 1 }, camps, modules: { ...(form.modules as object), futureModule: true } };
+    expect(PublicTopicSchema.safeParse(newer).success).toBe(false);
+    const warns: string[] = [];
+    const page = createPageTopicContext('ai-policy', newer, { warn: (m) => warns.push(m) });
+    expect(page.camps).toHaveLength(BUILTIN_AI_CONTEXT.camps.length);
+    expect(page.camps[0].glyph).toEqual({ paths: ['M0 0 L1 1'] });
+    expect(warns).toHaveLength(1);
+    expect(warns[0]).toMatch(/futureTop/);
+    expect(() => parsePublicTopic({ ...newer, name: '' })).toThrow();
   });
 });
