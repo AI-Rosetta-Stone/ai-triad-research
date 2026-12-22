@@ -24,6 +24,7 @@ Reference index of the key modules in `lib/debate/` (the debate engine core). **
 | `taxonomyTypes.ts` | PovNode, SituationNode, edge types (canonical for all apps) |
 | `taxonomyContext.ts` | BDI-structured taxonomy context formatting |
 | `taxonomyLoader.ts` | Load taxonomy data from disk |
+| `topicSelect.ts` | Which topic pack a CLI or MCP run uses: context, domain phrase, default seats, taxonomy (t/2813) |
 | `harvestUtils.ts` | Promote debate findings into taxonomy |
 | `debateTested.ts` | Debate-tested harvest writer + tier/sort-key computation (t/1523) |
 | `calibrationLogger.ts` | Calibration data collection |
