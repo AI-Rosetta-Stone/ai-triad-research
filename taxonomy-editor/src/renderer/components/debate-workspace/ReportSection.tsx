@@ -57,7 +57,7 @@ export function ReportSection({ k, count, teaser, children }: { k: ReportSection
       <button ref={rowRef} type="button" className="rs-row" data-syn-heading={k} aria-expanded={open} aria-controls={bodyId} onClick={() => api.toggle(k)}>
         {open ? <ChevronDown size={16} aria-hidden="true" className="rs-chevron" /> : <ChevronRight size={16} aria-hidden="true" className="rs-chevron" />}
         <span className="rs-name">{REPORT_SECTION_LABEL[k]}</span>
-        {count !== null && <span className="rs-count">{count}</span>}
+        {count !== null && <span className="rs-count">({count})</span>}
         {teaser && <span className="rs-teaser" aria-hidden="true" data-teaser={teaser} />}
       </button>
       <div id={bodyId} className="rs-body" hidden={!open}>{children}</div>

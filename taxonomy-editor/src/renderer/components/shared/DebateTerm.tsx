@@ -16,6 +16,7 @@ import type { DebateGlossaryEntry } from '@lib/debate/debateGlossary';
 import { HOVER_DELAY_MS } from './termConstants';
 import { EntityMoreInfo, AiDraftNote, PROVENANCE_LABEL, PROVENANCE_TITLE } from './EntityMoreInfo';
 import { CloseX } from './CloseX';
+import { capitalizeFirst } from '../debate-workspace/glossary/capitalizeFirst';
 import { BELOW_CLASS, termScrolledAway, useCardPlacement, type Placement } from './termCardPlacement';
 import './Term.css';
 import './DebateTerm.css';
@@ -111,7 +112,7 @@ function Turns({ turns, onTurn, label }: { turns: number[]; onTurn: (turn: numbe
 
 function EntityBody({ entry, state, retry }: { entry: DebateGlossaryEntry; state: EntityState; retry: () => void }) {
   const [expanded, setExpanded] = useState(false);
-  const title = <strong className="debate-term-title">{entry.term}</strong>;
+  const title = <strong className="debate-term-title">{capitalizeFirst(entry.term)}</strong>;
   if (state.kind === 'loading') return <>{title}<span className="debate-term-meta" role="status">Loading…</span></>;
   if (state.kind === 'error') return <>{title}<span className="debate-term-meta">Couldn’t load this entity. <button type="button" className="debate-term-link" onClick={retry}>Retry</button></span></>;
   if (state.kind === 'not_found') return <>{title}<span className="debate-term-meta">This entity no longer exists.</span></>;
@@ -119,7 +120,7 @@ function EntityBody({ entry, state, retry }: { entry: DebateGlossaryEntry; state
   const prov = e.description_provenance ?? 'human-authored'; // absent = grandfathered as human-authored (lib/entities/types.ts)
   return (
     <>
-      <strong className="debate-term-title">{e.name}</strong>
+      <strong className="debate-term-title">{capitalizeFirst(e.name)}</strong>
       <span className="debate-term-chips">
         <span className="debate-term-chip">{e.entity_type}</span>
         <span className="debate-term-chip" title={PROVENANCE_TITLE[prov]}>{PROVENANCE_LABEL[prov]}</span>
@@ -143,7 +144,7 @@ function CardBody({ entry, entity, retry, onTurn, label }: { entry: DebateGlossa
         ? <EntityBody entry={entry} state={entity} retry={retry} />
         : (
           <>
-            <strong className="debate-term-title">{entry.term}</strong>
+            <strong className="debate-term-title">{capitalizeFirst(entry.term)}</strong>
             <span className="debate-term-desc">{entry.definition ?? ''}</span>
           </>
         )}

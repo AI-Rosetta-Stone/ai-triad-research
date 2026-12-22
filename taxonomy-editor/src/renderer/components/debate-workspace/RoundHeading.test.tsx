@@ -17,10 +17,22 @@ beforeEach(() => { restore.mockClear(); capture.mockClear(); });
 describe('RoundHeading (t/2336)', () => {
   it('is a real heading element carrying the outline target attribute, plain text', () => {
     const { container } = render(<RoundHeading entryId="d3" text="Round 2: <b>x</b>" />);
-    const h = container.querySelector('h4') as HTMLElement;
+    const h = container.querySelector('h3') as HTMLElement;
     expect(h.getAttribute('data-round-heading-for')).toBe('d3');
-    expect(h.textContent).toBe('Round 2: <b>x</b>');
+    expect(h.textContent).toBe('Round 2<b>x</b>');
     expect(h.querySelector('b')).toBeNull();
+  });
+
+  it('puts the number in a kicker and the round title after it; an untitled round is the kicker alone (t/2711)', () => {
+    const { container, rerender } = render(<RoundHeading entryId="d3" text="Round 2: Who bears the cost" />);
+    const h = container.querySelector('h3') as HTMLElement;
+    expect(h.id).toBe('debate-round-d3');
+    expect(h.getAttribute('tabindex')).toBe('-1');
+    expect(h.querySelector('.debate-round-kicker')?.textContent).toBe('Round 2');
+    expect(h.querySelector('.debate-round-title')?.textContent).toBe('Who bears the cost');
+    rerender(<RoundHeading entryId="d3" text="Round 2" />);
+    expect(container.querySelector('.debate-round-title')).toBeNull();
+    expect(container.querySelector('.debate-round-kicker')?.textContent).toBe('Round 2');
   });
 
   it('renders nothing without text (a debate with no stored titles)', () => {

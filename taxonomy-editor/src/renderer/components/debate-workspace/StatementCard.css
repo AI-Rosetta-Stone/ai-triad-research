@@ -698,3 +698,27 @@ a.lineage-link,
 /* t/1889 (docs/ux/debate-statement-readability.md §4.3): paragraph gap. t/2051: the two-line initial was removed (a floated ::first-letter makes selected text copy as 'Iconcede'); it can return only as an explicit span with a copy test. */
 .debate-statement .debate-statement-content.prose p { margin: 0 0 0.8em; }
 .debate-statement .debate-statement-content.prose p:last-child { margin-bottom: 0; }
+
+/* t/2710 (Design): a two-line drop cap on the first paragraph of a debater statement's Statement tab. The class comes from code (dropCap.ts: 80+ characters, plain text). */
+.debate-statement-content.has-dropcap > p:first-of-type::first-letter {
+  initial-letter: 2;
+  font-family: var(--font-prose);
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-right: var(--sp-2);
+}
+/* D-225 (b): the cap takes its camp's colour, the same token as the name and the left border. */
+.debate-speaker-accelerationist .debate-statement-content.has-dropcap > p:first-of-type::first-letter { color: var(--color-acc); }
+.debate-speaker-safetyist .debate-statement-content.has-dropcap > p:first-of-type::first-letter { color: var(--color-saf); }
+.debate-speaker-skeptic .debate-statement-content.has-dropcap > p:first-of-type::first-letter { color: var(--color-skp); }
+@supports not (initial-letter: 2) {
+  .debate-statement-content.has-dropcap > p:first-of-type::first-letter {
+    float: left;
+    font-size: 3.1em;
+    line-height: 0.8;
+    margin: 0.06em var(--sp-2) 0 0;
+  }
+}
+@media print {
+  .debate-statement-content.has-dropcap > p:first-of-type::first-letter { initial-letter: normal; float: none; font-size: inherit; line-height: inherit; margin: 0; }
+}

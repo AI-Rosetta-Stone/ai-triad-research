@@ -92,10 +92,10 @@ describe('dispute rows on a phone (t/1154, Design p/14#244)', () => {
   const expanded = () => [...document.querySelectorAll('.syn-dispute-toggle')].map(b => b.getAttribute('aria-expanded'));
   const phone = (matches: boolean) => vi.stubGlobal('matchMedia', (q: string) => ({ matches: matches && q.includes('480px'), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
   const disputes = (n: number) => synthesis({ areas_of_disagreement: Array.from({ length: n }, (_, i) => ({ point: `Q${i}?`, positions: [] })), preferences: [] });
-  it('opens the first dispute when there are at most two, at any width (t/2597)', () => {
+  it('opens every dispute when the section is open, at any count and width (t/2705)', () => {
     phone(false);
-    mount(disputes(2));
-    expect(expanded()).toEqual(['true', 'false']);
+    mount(disputes(3));
+    expect(expanded()).toEqual(['true', 'true', 'true']);
     vi.unstubAllGlobals();
     document.body.innerHTML = '';
     phone(true);
@@ -103,11 +103,18 @@ describe('dispute rows on a phone (t/1154, Design p/14#244)', () => {
     expect(expanded()).toEqual(['true']);
     vi.unstubAllGlobals();
   });
-  it('starts every card closed when there are three or more disputes (t/2597)', () => {
-    phone(false);
+  it('a card own toggle still closes it, and collapsing then re-expanding the section reopens all (t/2705)', () => {
     mount(disputes(3));
-    expect(expanded()).toEqual(['false', 'false', 'false']);
-    vi.unstubAllGlobals();
+    fireEvent.click(document.querySelectorAll('.syn-dispute-toggle')[1]);
+    expect(expanded()).toEqual(['true', 'false', 'true']);
+    const head = document.querySelector('[data-syn-heading="disputes"]') as HTMLButtonElement;
+    fireEvent.click(head);
+    fireEvent.click(head);
+    expect(expanded()).toEqual(['true', 'true', 'true']);
+  });
+  it('has no Open all / Close all disputes button (t/2705)', () => {
+    mount(disputes(3));
+    expect(screen.queryByRole('button', { name: /all disputes/ })).toBeNull();
   });
 });
 

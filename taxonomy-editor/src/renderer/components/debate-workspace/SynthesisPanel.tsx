@@ -176,40 +176,6 @@ function CampChip({ camp }: { camp: CampRef }) {
   );
 }
 
-/** First `cap` (3) items, then a button. */
-function Capped<T>({ items, render, listClass, showAll, showMore, tag = 'ul', onShowFewer, cap = 3 }: {
-  items: T[];
-  render: (item: T, i: number) => React.ReactNode;
-  listClass: string;
-  /** Button text when collapsed: "Show all N points" (gets the total). */
-  showAll?: (total: number) => string;
-  /** Button text when collapsed: "Show N more cruxes" (gets the hidden count). */
-  showMore?: (hidden: number) => string;
-  tag?: 'ul' | 'ol' | 'div';
-  /** How many items show before the button (t/2598: Strongest arguments shows 2 per camp). */
-  cap?: number;
-  /** Called when "Show fewer" is pressed (a parent may reset its own per-row state). */
-  onShowFewer?: () => void;
-}) {
-  const [picked, setPicked] = useState(false);
-  const findOpen = useFindOpen();
-  const open = picked || findOpen;
-  const listId = useId();
-  const hidden = items.length - cap;
-  const shown = open || hidden <= 0 ? items : items.slice(0, cap);
-  const Tag = tag;
-  return (
-    <>
-      <Tag id={listId} className={listClass}>{shown.map(render)}</Tag>
-      {hidden > 0 && (
-        <button type="button" className="btn btn-ghost syn-more" aria-expanded={open} aria-controls={listId} onClick={() => { if (picked) onShowFewer?.(); setPicked(o => !o); }}>
-          {open ? 'Show fewer' : showAll ? showAll(items.length) : showMore ? showMore(hidden) : `Show ${hidden} more`}
-        </button>
-      )}
-    </>
-  );
-}
-
 /** t/1816 (docs/ux/debate-dispute-tiles.md): one card per dispute, a camp-coloured header and the whole question below. No tooltip, no link, no tab stop. */
 /** t/1679, t/1806: the verdict chip of a row's header, when the row is not showing the verdict on the winning badge. The type chip and its qualifier are gone: the D line's sentence carries them. */
 function DisputeHeaderChips({ d, chipInHeader }: { d: DisputeCardView; chipInHeader: boolean }) {
@@ -314,18 +280,16 @@ function DisputeLinkChips({ n }: { n: string }) {
   );
 }
 
-/** "What is disputed (N)": the dispute rows, under the bottom line and above the tab bar. */
-function ContestedRows({ disputes, id, open, onToggle, onSetAll }: {
-  disputes: DisputeCardView[]; id: string; open: Set<string>; onToggle: (n: string) => void; onSetAll: (all: boolean) => void;
+/** "What is disputed (N)": the dispute rows, under the bottom line and above the tab bar. Every row starts open (t/2705); each row's own toggle closes it. */
+function ContestedRows({ disputes, id, closed, onToggle }: {
+  disputes: DisputeCardView[]; id: string; closed: Set<string>; onToggle: (n: string) => void;
 }) {
-  const allOpen = disputes.every(d => open.has(d.n));
   return (
     <section aria-labelledby={id}>
       <div className="syn-contested-head">
         <h3 id={id} className="syn-h rs-inner-heading">What is disputed ({disputes.length})</h3>
-        <button type="button" className="btn btn-ghost syn-inline" onClick={() => onSetAll(!allOpen)}>{allOpen ? 'Close all disputes' : 'Open all disputes'}</button>
       </div>
-      <div className="syn-disputes">{disputes.map(d => <DisputeRow key={d.n} d={d} open={open.has(d.n)} onToggle={() => onToggle(d.n)} />)}</div>
+      <div className="syn-disputes">{disputes.map(d => <DisputeRow key={d.n} d={d} open={!closed.has(d.n)} onToggle={() => onToggle(d.n)} />)}</div>
     </section>
   );
 }
@@ -391,38 +355,7 @@ function SectionHead({ id, sectionKey, text, intro }: { id: string; sectionKey: 
   );
 }
 
-/** t/2596 (docs/ux/debate-report-calmer.md §3): text clamped to 3 lines with a button that opens it in place (`Read the full conclusions` / `Show less`); no clamp and no button when it
- *  fits. A find opens it in full, so a counted match is on screen. Used for the conclusions and (Design, t/2596#2) the decisive crux. */
-function ClampedText({ className, label, children, deps }: { className: string; label: string; children: React.ReactNode; deps: readonly unknown[] }) {
-  const [expanded, setExpanded] = useState(false);
-  const [overflows, setOverflows] = useState(false);
-  const ref = useRef<HTMLElement>(null);
-  const textId = useId();
-  const findOpen = useFindOpen();
-  const shown = expanded || findOpen;
-  useEffect(() => {
-    const el = ref.current;
-    const measure = () => { if (el && !shown) setOverflows(el.scrollHeight > el.clientHeight + 1); };
-    measure();
-    // The card can be laid out after mount (a pane that was hidden, a late font): its box changes then, so watch the box as well as the window.
-    const watch = el && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
-    if (el) watch?.observe(el);
-    window.addEventListener('resize', measure);
-    return () => { watch?.disconnect(); window.removeEventListener('resize', measure); };
-  }, [shown, ...deps]);
-  return (
-    <>
-      <p id={textId} ref={ref as React.RefObject<HTMLParagraphElement>} className={`${className}${shown ? '' : ' syn-glance-clamped'}`}>{children}</p>
-      {(overflows || expanded) && !findOpen && (
-        <button type="button" className="syn-glance-more" aria-expanded={expanded} aria-controls={textId} onClick={() => setExpanded(e => !e)}>
-          {expanded ? 'Show less' : label}
-        </button>
-      )}
-    </>
-  );
-}
-
-/** t/2624 (PI): the conclusions are always shown in full, with no clamp and no Read more / Show less (the decisive crux keeps its own clamp, t/2596#2). */
+/** t/2624 (PI): the conclusions are always shown in full, with no clamp and no Read more / Show less. t/2704 (PI): the decisive crux is too. */
 function GlanceText({ view }: { view: SynthesisView }) {
   const bl = view.bottomLine;
   if (!bl.paragraph) return null;
@@ -462,7 +395,7 @@ function AtAGlance({ view }: { view: SynthesisView }) {
       {bl.decisiveCrux && (
         <div className="syn-glance-crux">
           <span className="syn-glance-label">Decisive crux</span>
-          <div className="syn-glance-crux-body"><ClampedText className="syn-glance-crux-text syn-bottom" label="Read the full crux" deps={[bl.decisiveCrux]}><Hl k="crux" text={bl.decisiveCrux} /></ClampedText></div>
+          <div className="syn-glance-crux-body"><p className="syn-glance-crux-text syn-bottom"><Hl k="crux" text={bl.decisiveCrux} /></p></div>
         </div>
       )}
       {view.strip && <GlanceTally strip={view.strip} />}
@@ -517,17 +450,14 @@ function CommonGround({ agreements, id }: { agreements: SynthesisView['agreement
     <section aria-labelledby={id}>
       <SectionHead id={id} sectionKey="common-ground" text="Common ground" intro={commonGroundIntro(points)} />
       {agreements.items.length > 0 ? (
-        <Capped
-          items={agreements.items}
-          listClass="syn-agree"
-          showAll={n => `Show all ${n} points`}
-          render={(t, i) => (
+        <ul className="syn-agree">
+          {agreements.items.map((t, i) => (
             <li key={i} className="syn-agree-item">
               <Check size={16} aria-hidden="true" className="syn-check" />
               <div className="syn-agree-body"><Hl k={`ag${i}`} text={t} />{points[i] && <CommonGroundMeta point={points[i]} campClass={campClass} />}</div>
             </li>
-          )}
-        />
+          ))}
+        </ul>
       ) : (
         <p className="syn-unreadable">Agreements couldn&apos;t be read for this synthesis.</p>
       )}
@@ -608,14 +538,9 @@ function Cruxes({ cruxes: allCruxes, id }: { cruxes: SynthesisView['cruxes']; id
     <section aria-labelledby={id}>
       <SectionHead id={id} sectionKey="cruxes" text="Cruxes" intro="Answer one of these and a position should move." />
       {filter && <FilterBar n={filter} />}
-      <Capped
-        items={cruxes}
-        tag="div"
-        listClass="syn-cruxes"
-        showMore={n => `Show ${n} more cruxes`}
-        onShowFewer={() => { setOpenDetails(new Set()); setOpenBlocks({}); }}
-        render={c => <CruxCard key={c.n} crux={c} open={openDetails.has(c.n)} onToggle={() => toggle(c.n)} block={openBlocks[c.n] ?? null} onToggleBlock={kind => toggleBlock(c.n, kind)} />}
-      />
+      <div className="syn-cruxes">
+        {cruxes.map(c => <CruxCard key={c.n} crux={c} open={openDetails.has(c.n)} onToggle={() => toggle(c.n)} block={openBlocks[c.n] ?? null} onToggleBlock={kind => toggleBlock(c.n, kind)} />)}
+      </div>
     </section>
   );
 }
@@ -649,12 +574,11 @@ function NoStrongestNote({ camps }: { camps: { camp: { label: string }; items: u
   );
 }
 
-/** t/2598 (spec s6): each argument is its text and one meta line (the non-zero relations, Show in transcript, and in Advanced What this drew on); a camp shows its first 2, then Show N more. */
+/** t/2598 (spec s6): each argument is its text and one meta line (the non-zero relations, Show in transcript, and in Advanced What this drew on). t/2707 (PI): a camp lists every argument. */
 function ArgumentList({ c }: { c: StrongestArgumentsCamp }) {
   return (
-    <Capped
-      items={c.items} tag="ol" listClass="syn-arg-list" cap={2}
-      render={a => {
+    <ol className="syn-arg-list">
+      {c.items.map(a => {
         const line = argumentLine(a);
         return (
           <li key={a.id} className="syn-arg">
@@ -666,8 +590,8 @@ function ArgumentList({ c }: { c: StrongestArgumentsCamp }) {
             </p>
           </li>
         );
-      }}
-    />
+      })}
+    </ol>
   );
 }
 
@@ -826,9 +750,9 @@ function FlatSections({ view, ids, debateId, tabs }: { view: SynthesisView; ids:
   );
 }
 
-function ExpandedSections({ view, ids, debateId, openDisputes, onToggleDispute, onSetAllDisputes }: {
+function ExpandedSections({ view, ids, debateId, closedDisputes, onToggleDispute }: {
   view: SynthesisView; ids: Record<SectionKey, string>; debateId: string;
-  openDisputes: Set<string>; onToggleDispute: (n: string) => void; onSetAllDisputes: (all: boolean) => void;
+  closedDisputes: Set<string>; onToggleDispute: (n: string) => void;
 }) {
   const { filter, index } = useContext(DisputeFilterContext);
   const why = useContext(WhyContext);
@@ -840,7 +764,7 @@ function ExpandedSections({ view, ids, debateId, openDisputes, onToggleDispute, 
       <div className="rs-list">
         {view.disputes.length > 0 && (
           <ReportSection k="disputes" count={view.disputes.length} teaser={teaserOf(view, 'disputes')}>
-            <ContestedRows disputes={view.disputes} id={ids.disputes} open={openDisputes} onToggle={onToggleDispute} onSetAll={onSetAllDisputes} />
+            <ContestedRows disputes={view.disputes} id={ids.disputes} closed={closedDisputes} onToggle={onToggleDispute} />
           </ReportSection>
         )}
         <FlatSections view={view} ids={ids} debateId={debateId} tabs={tabs} />
@@ -869,15 +793,21 @@ export interface SynthesisPanelViewProps {
 
 /** t/1154: the panel's own state: the tab shown, the open dispute rows, and the jumps (skip links, D# links, find). */
 function useSynthesisPanelState(view: SynthesisView, find: PanelFind | null, rootRef: React.RefObject<HTMLDivElement | null>) {
-  // Which dispute rows are open (the first, to start).
-  const [openDisputes, setOpenDisputes] = useState<Set<string>>(() => new Set(view.disputes.length <= 2 ? view.disputes.slice(0, 1).map(d => d.n) : []));
+  // Dispute rows the reader has closed. Every row starts open, and opening the What is disputed section opens them all again (t/2705).
+  const [closedDisputes, setClosedDisputes] = useState<Set<string>>(() => new Set());
   // t/2595: which Report sections are open (a find opens them all, so every counted match has an element on the page).
   const [openSections, setOpenSections] = useState<Set<ReportSectionKey>>(() => defaultOpenSections());
   const findActive = !!find?.query;
   const sectionsApi = useMemo<ReportSectionsApi>(() => ({
     isOpen: k => findActive || openSections.has(k),
-    toggle: k => setOpenSections(prev => { const next = new Set(prev); if (next.has(k)) next.delete(k); else next.add(k); return next; }),
-    open: k => setOpenSections(prev => (prev.has(k) ? prev : new Set(prev).add(k))),
+    toggle: k => {
+      if (k === 'disputes' && !openSections.has(k)) setClosedDisputes(new Set());
+      setOpenSections(prev => { const next = new Set(prev); if (next.has(k)) next.delete(k); else next.add(k); return next; });
+    },
+    open: k => {
+      if (k === 'disputes' && !openSections.has(k)) setClosedDisputes(new Set());
+      setOpenSections(prev => (prev.has(k) ? prev : new Set(prev).add(k)));
+    },
   }), [findActive, openSections]);
   const index = useMemo(() => buildDisputeLinkIndex(view), [view]);
   const [filterN, setFilterN] = useState<string | null>(null);
@@ -893,24 +823,23 @@ function useSynthesisPanelState(view: SynthesisView, find: PanelFind | null, roo
     },
     clear: () => setFilterN(null),
   }), [filterN, index, find?.query, rootRef]);
-  const toggleDispute = useCallback((n: string) => setOpenDisputes(prev => {
+  const toggleDispute = useCallback((n: string) => setClosedDisputes(prev => {
     const next = new Set(prev);
     if (next.has(n)) next.delete(n); else next.add(n);
     return next;
   }), []);
-  const setAllDisputes = useCallback((all: boolean) => setOpenDisputes(all ? new Set(view.disputes.map(d => d.n)) : new Set()), [view.disputes]);
 
   const disputeLinks = useMemo<DisputeLinks>(() => ({
     points: new Map(view.disputes.map(d => [d.n, d.point])),
     jump: (n: string) => {
-      flushSync(() => { setOpenDisputes(prev => new Set(prev).add(n)); setOpenSections(prev => new Set(prev).add('disputes')); });
+      flushSync(() => { setClosedDisputes(prev => { const next = new Set(prev); next.delete(n); return next; }); setOpenSections(prev => new Set(prev).add('disputes')); });
       const h = rootRef.current?.querySelector<HTMLElement>(`[data-dispute-heading="${n}"]`);
       if (!h) return;
       scrollWithin(h, { block: 'start' });
       h.focus({ preventScroll: true });
     },
   }), [view.disputes]);
-  return { openDisputes, toggleDispute, setAllDisputes, disputeLinks, disputeFilter, sectionsApi };
+  return { closedDisputes, toggleDispute, disputeLinks, disputeFilter, sectionsApi };
 }
 
 /** t/1201: the drawer's state: which statement is open, and the opener that gets focus back on close. */
@@ -945,7 +874,7 @@ export function SynthesisPanelView({ view, debateId, transcript, find = null, on
   // t/2586: the plans of the Open questions and Next moves rows, built from the view the panel shows (the builders work from it directly).
   const oqPlans = useMemo(() => openQuestionPlansOf(view), [view]);
   const nmPlans = useMemo(() => nextMovePlansOf(view), [view]);
-  const { openDisputes, toggleDispute, setAllDisputes, disputeLinks, disputeFilter, sectionsApi } = useSynthesisPanelState(view, find, rootRef);
+  const { closedDisputes, toggleDispute, disputeLinks, disputeFilter, sectionsApi } = useSynthesisPanelState(view, find, rootRef);
   const drewOn = useDrewOn(transcript);
   const disputeEntries = useMemo(() => disputeEntryIds(view.disputes), [view.disputes]);
   const hasBottomLine = !!(view.bottomLine.paragraph || view.strip || view.bottomLine.settle.length);
@@ -969,7 +898,7 @@ export function SynthesisPanelView({ view, debateId, transcript, find = null, on
         <div className="syn-body">
           {hasBottomLine && <AtAGlance view={view} />}
           <ExpandedSections view={view} ids={ids} debateId={debateId}
-            openDisputes={openDisputes} onToggleDispute={toggleDispute} onSetAllDisputes={setAllDisputes} />
+            closedDisputes={closedDisputes} onToggleDispute={toggleDispute} />
         </div>
       </div>
       {drewOn.drawer}

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/2336 (Design docs/ux/debate-round-headings.md): a round's heading in the transcript column. A real heading element (the column's own title is an h3);
+// t/2336 (Design docs/ux/debate-round-headings.md): a round's heading in the transcript column. A real heading element (t/2711: h3 under the part h2);
 // plain text, not interactive, no live region. `data-round-heading-for` is what the outline scrolls to and measures for a round that has a heading.
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { captureScrollAnchor } from './holdScrollAnchor';
@@ -10,7 +10,18 @@ import './RoundHeading.css';
 
 export function RoundHeading({ entryId, text }: { entryId: string; text?: string }) {
   if (!text) return null;
-  return <h4 className="debate-round-heading" data-round-heading-for={entryId}>{text}</h4>;
+  // roundHeadingMap writes `Round N: Title` (or `Round N` alone); the kicker is the number, the title is the round's own title (t/2711, D-226 option A).
+  const m = /^(Round \d+)(?:: ([\s\S]*))?$/.exec(text);
+  return (
+    <h3 className="debate-round-heading" id={`debate-round-${entryId}`} tabIndex={-1} data-round-heading-for={entryId}>
+      {m ? (
+        <>
+          <span className="debate-round-kicker">{m[1]}</span>
+          {m[2] && <span className="debate-round-title">{m[2]}</span>}
+        </>
+      ) : text}
+    </h3>
+  );
 }
 
 const NO_ENTRIES: readonly never[] = [];

@@ -34,8 +34,10 @@ import { StatementLabel, statementTitle } from './StatementLabel';
 import { debateRoleLabel } from '@lib/debate/debateRoleLabel';
 import { useGlossarySlicer, GlossaryText } from './glossary/glossarySlice';
 import { CampGlyph, povToCamp } from '../shared/CampGlyph';
+import { hasDropCap } from './dropCap';
 import { TheoryLink } from '../shared/TheoryLink';
 import './StatementCard.css';
+import './RoundHeading.css';
 import './StatementHeaderNarrow.css';
 
 import { VocabTermsView } from './VocabularyPanel';
@@ -128,12 +130,10 @@ export function PhaseTransitionCard({ type }: {
   );
 }
 
+/** t/2711 (D-226 option A): a transcript part heading (Opening statements, Cross examination, Fact check, Synthesis); a real h2 and a scroll target. */
 export function PhaseHairline({ label }: { label: string }) {
-  return (
-    <div className="phase-hairline">
-      <span className="phase-hairline-label">{label}</span>
-    </div>
-  );
+  const id = `debate-part-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
+  return <h2 className="debate-part-heading" id={id} tabIndex={-1}>{label}</h2>;
 }
 
 export function HighlightedText({ text, query, matchOffset, currentIndex, glossary = false }: {
@@ -678,7 +678,7 @@ function StatementBody({
               (the t/1694 root cause). CommentOverlay decorates this same container
               in-place with highlight spans; it degrades gracefully (full markdown
               stays intact) when a comment's selectedText can't be resolved. */}
-          <div className="debate-statement-content markdown-body prose" ref={contentRef}>
+          <div className={`debate-statement-content markdown-body prose${dropCapClass(entry)}`} ref={contentRef}>
             {renderedStatementBody}
           </div>
           {readMore}
@@ -688,6 +688,11 @@ function StatementBody({
       </div>
     </div>
   );
+}
+
+/** t/2710: the drop cap is for a debater's statement, not a moderator or system line. */
+function dropCapClass(entry: TranscriptEntry): string {
+  return povToCamp(entry.speaker) && hasDropCap(entry.content) ? ' has-dropcap' : '';
 }
 
 function StatementExploreSuggestion({ entry, debateGenerating, askQuestion }: {

@@ -116,28 +116,22 @@ describe('SynthesisPanelView', () => {
     expect(screen.queryByText(/Find a way to measure above/)).toBeNull();
   });
 
-  it('common ground shows 3 then Show all N points with aria-expanded', () => {
+  it('common ground shows every point, with no Show all button (t/2706)', () => {
     mount();
-    expect(screen.queryByText('a4')).toBeNull();
-    const btn = screen.getByRole('button', { name: 'Show all 5 points' });
-    expect(btn.getAttribute('aria-expanded')).toBe('false');
-    fireEvent.click(btn);
-    expect(screen.getByText('a5')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Show fewer' }).getAttribute('aria-expanded')).toBe('true');
+    for (const t of ['a1', 'a2', 'a3', 'a4', 'a5']) expect(screen.getByText(t)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Show all|Show fewer/ })).toBeNull();
   });
 
-  it('cruxes are numbered C1.. and capped at 3 with Show N more cruxes', () => {
+  it('cruxes are numbered C1.. and all shown, with no Show more cruxes button (t/2703)', () => {
     mount();
-    expect(screen.getByText('C3')).toBeTruthy();
-    expect(screen.queryByText('C4')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Show 1 more cruxes' }));
     expect(screen.getByText('C4')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Show .*more cruxes|Show fewer/ })).toBeNull();
   });
 
-  it('a dispute row opens to show both sides in place; the first row starts open (t/1154)', () => {
+  it('every dispute row starts open and its own toggle closes and reopens it (t/2705)', () => {
     mount();
     const rows = screen.getAllByRole('button', { name: /D\d/ }).filter(b => b.classList.contains('syn-dispute-toggle'));
-    expect(rows.map(r => r.getAttribute('aria-expanded'))).toEqual(['true', 'false']);
+    expect(rows.map(r => r.getAttribute('aria-expanded'))).toEqual(['true', 'true']);
     expect(screen.getByText('Yes.')).toBeVisible();
     fireEvent.click(rows[0]);
     expect(rows[0].getAttribute('aria-expanded')).toBe('false');
@@ -146,12 +140,9 @@ describe('SynthesisPanelView', () => {
     expect(screen.getByText('Yes.')).toBeVisible();
   });
 
-  it('Open all disputes / Close all disputes open and close every dispute row', () => {
+  it('there is no Open all disputes / Close all disputes button (t/2705)', () => {
     mount();
-    fireEvent.click(screen.getByRole('button', { name: 'Open all disputes' }));
-    expect(document.querySelectorAll('.syn-dispute-toggle[aria-expanded="true"]')).toHaveLength(2);
-    fireEvent.click(screen.getByRole('button', { name: 'Close all disputes' }));
-    expect(document.querySelectorAll('.syn-dispute-toggle[aria-expanded="true"]')).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: /all disputes/ })).toBeNull();
   });
 
   it('omits a section and its nav link when it has no items', () => {
@@ -218,7 +209,6 @@ describe('Debate this question (spec §13.2, t/824)', () => {
   it('every open question and crux gets the button, which only opens the dialog with that question as the topic', () => {
     const onDebateTopic = vi.fn();
     mount(synthesis(), { onDebateTopic });
-    fireEvent.click(screen.getByRole('button', { name: 'Show 1 more cruxes' }));
     expect(screen.getAllByRole('button', { name: /^Debate this question:/ })).toHaveLength(6); // the 4 cruxes and the 2 open questions (t/1768: all on the page)
     fireEvent.click(screen.getByRole('button', { name: 'Debate this question: Who pays?' }));
     expect(onDebateTopic).toHaveBeenCalledOnce();

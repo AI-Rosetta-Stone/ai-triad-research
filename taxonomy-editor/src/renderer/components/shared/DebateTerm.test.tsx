@@ -16,7 +16,7 @@ import { Term } from './Term';
 import { collapseTurnRuns, turnsToShow, originLine, DebateTerm } from './DebateTerm';
 
 const text = (over: Partial<DebateGlossaryEntry> = {}): DebateGlossaryEntry => ({
-  id: 'g-the-merged-design', term: 'the merged design', aliases: [], kind: 'text', definition: 'A shared plan with a fiduciary collective.',
+  id: 'g-the-merged-design', term: 'The merged design', aliases: [], kind: 'text', definition: 'A shared plan with a fiduciary collective.',
   origin: 'ai', source_turns: [22, 25, 30], updated_at: '2026-12-07T00:00:00Z', ...over,
 });
 const entity = (over: Partial<DebateGlossaryEntry> = {}): DebateGlossaryEntry =>
@@ -46,12 +46,12 @@ describe('collapseTurnRuns / turnsToShow / originLine', () => {
 describe('Term entry (text)', () => {
   it('previews on focus (tooltip, no buttons) and pins on click (dialog named by the term)', () => {
     render(<Term entry={text()} />);
-    const trigger = screen.getByRole('button', { name: 'the merged design' });
+    const trigger = screen.getByRole('button', { name: 'The merged design' });
     fireEvent.focus(trigger);
     expect(screen.getByRole('tooltip').textContent).toContain('A shared plan with a fiduciary collective.');
     expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
     fireEvent.click(trigger);
-    expect(screen.getByRole('dialog', { name: 'the merged design' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'The merged design' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy();
     fireEvent.click(trigger);
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -59,7 +59,7 @@ describe('Term entry (text)', () => {
 
   it('renders the definition as text, never as HTML', () => {
     render(<Term entry={text({ definition: '<img src=x onerror=alert(1)> **bold**' })} />);
-    fireEvent.click(screen.getByRole('button', { name: 'the merged design' }));
+    fireEvent.click(screen.getByRole('button', { name: 'The merged design' }));
     expect(document.querySelector('img')).toBeNull();
     expect(screen.getByRole('dialog').textContent).toContain('<img src=x onerror=alert(1)> **bold**');
   });
@@ -67,7 +67,7 @@ describe('Term entry (text)', () => {
   it('turn numbers are buttons that call onTurnClick and close the card', () => {
     const onTurnClick = vi.fn();
     render(<Term entry={text()} onTurnClick={onTurnClick} />);
-    fireEvent.click(screen.getByRole('button', { name: 'the merged design' }));
+    fireEvent.click(screen.getByRole('button', { name: 'The merged design' }));
     fireEvent.click(screen.getByRole('button', { name: '25' }));
     expect(onTurnClick).toHaveBeenCalledWith(25);
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -76,7 +76,7 @@ describe('Term entry (text)', () => {
   it('turnLabel sets the button text (and the run ends) while onTurnClick still gets the raw index', () => {
     const onTurnClick = vi.fn();
     render(<Term entry={text({ source_turns: [22, 23, 24, 25] })} onTurnClick={onTurnClick} turnLabel={(n) => `S${n + 1}`} />);
-    fireEvent.click(screen.getByRole('button', { name: 'the merged design' }));
+    fireEvent.click(screen.getByRole('button', { name: 'The merged design' }));
     expect(screen.queryByRole('button', { name: '22' })).toBeNull();
     expect(screen.getByRole('button', { name: 'S23' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'S26' }));
@@ -85,7 +85,7 @@ describe('Term entry (text)', () => {
 
   it('the From turns line reads with each comma against its link and a range inside one nowrap run (t/1681)', () => {
     render(<Term entry={text({ source_turns: [25, 35, 37, 38] })} turnLabel={(n) => `S${n + 1}`} />);
-    fireEvent.click(screen.getByRole('button', { name: 'the merged design' }));
+    fireEvent.click(screen.getByRole('button', { name: 'The merged design' }));
     const line = screen.getByText(/From turns/);
     expect(line.textContent).toBe('From turns S26, S36, S38-S39');
     expect(line.textContent).not.toMatch(/ ,| -|- /);
@@ -100,7 +100,7 @@ describe('Term entry (text)', () => {
 
   it('a single turn has no wbr and no comma', () => {
     render(<Term entry={text({ source_turns: [25] })} turnLabel={(n) => `S${n + 1}`} />);
-    fireEvent.click(screen.getByRole('button', { name: 'the merged design' }));
+    fireEvent.click(screen.getByRole('button', { name: 'The merged design' }));
     const line = screen.getByText(/From turns/);
     expect(line.textContent).toBe('From turns S26');
     expect(line.querySelectorAll('wbr')).toHaveLength(0);
@@ -109,18 +109,18 @@ describe('Term entry (text)', () => {
   it('Edit is admin-only', () => {
     const onEdit = vi.fn();
     const { unmount } = render(<Term entry={text()} onEdit={onEdit} />);
-    fireEvent.click(screen.getByRole('button', { name: 'the merged design' }));
+    fireEvent.click(screen.getByRole('button', { name: 'The merged design' }));
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
     unmount();
     render(<Term entry={text()} isAdmin onEdit={onEdit} />);
-    fireEvent.click(screen.getByRole('button', { name: 'the merged design' }));
+    fireEvent.click(screen.getByRole('button', { name: 'The merged design' }));
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     expect(onEdit).toHaveBeenCalledWith(expect.objectContaining({ id: 'g-the-merged-design' }));
   });
 
   it('Escape closes a pinned card and returns focus to the term', () => {
     render(<Term entry={text()} />);
-    const trigger = screen.getByRole('button', { name: 'the merged design' });
+    const trigger = screen.getByRole('button', { name: 'The merged design' });
     fireEvent.click(trigger);
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -129,7 +129,7 @@ describe('Term entry (text)', () => {
 
   it('Escape in the card leaves no tooltip behind: refocusing the term does not re-open a preview', () => {
     render(<Term entry={text()} />);
-    const trigger = screen.getByRole('button', { name: 'the merged design' });
+    const trigger = screen.getByRole('button', { name: 'The merged design' });
     fireEvent.click(trigger);
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -139,7 +139,7 @@ describe('Term entry (text)', () => {
 
   it('the X on a pinned card leaves no tooltip behind', () => {
     render(<Term entry={text()} />);
-    const trigger = screen.getByRole('button', { name: 'the merged design' });
+    const trigger = screen.getByRole('button', { name: 'The merged design' });
     fireEvent.click(trigger);
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /close/i }));
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -148,7 +148,7 @@ describe('Term entry (text)', () => {
 
   it('a later keyboard focus on the term still opens a preview after a close', () => {
     render(<Term entry={text()} />);
-    const trigger = screen.getByRole('button', { name: 'the merged design' });
+    const trigger = screen.getByRole('button', { name: 'The merged design' });
     fireEvent.click(trigger);
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     act(() => { trigger.blur(); });
@@ -158,7 +158,7 @@ describe('Term entry (text)', () => {
 
   it('a pinned card has a close button at any width (no width-dependent rendering) and a keyboard-focus preview has none (t/1864)', () => {
     render(<Term entry={text()} />);
-    const trigger = screen.getByRole('button', { name: 'the merged design' });
+    const trigger = screen.getByRole('button', { name: 'The merged design' });
     act(() => { trigger.focus(); });
     expect(screen.getByRole('tooltip')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /close/i })).toBeNull();
@@ -168,7 +168,7 @@ describe('Term entry (text)', () => {
 
   it('an outside press closes the card', () => {
     render(<Term entry={text()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'the merged design' }));
+    fireEvent.click(screen.getByRole('button', { name: 'The merged design' }));
     fireEvent.mouseDown(document.body);
     expect(screen.queryByRole('dialog')).toBeNull();
   });
@@ -235,7 +235,7 @@ describe('Term entry placement in a scroll container (t/1531, Design blocker 1)'
   });
   const open = () => {
     render(<div className="debate-scroll-content"><Term entry={text()} /></div>);
-    fireEvent.click(screen.getByRole('button', { name: 'the merged design' }));
+    fireEvent.click(screen.getByRole('button', { name: 'The merged design' }));
     return screen.getByRole('dialog') as HTMLElement;
   };
 
@@ -267,7 +267,7 @@ describe('Term entry placement in a scroll container (t/1531, Design blocker 1)'
       return rect(0, 0);
     });
     render(<div className="debate-scroll-content"><Term entry={text()} /></div>);
-    const trigger = screen.getByRole('button', { name: 'the merged design' });
+    const trigger = screen.getByRole('button', { name: 'The merged design' });
     fireEvent.focus(trigger); // preview
     expect((screen.getByRole('tooltip') as HTMLElement).style.transform).toBe('translateX(-228px)');
     fireEvent.click(trigger); // pin
@@ -291,7 +291,7 @@ describe('Term entry placement in a scroll container (t/1531, Design blocker 1)'
     cleanup();
     spy = withRects([0, 0], 300);
     render(<Term entry={text()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'the merged design' }));
+    fireEvent.click(screen.getByRole('button', { name: 'The merged design' }));
     card = screen.getByRole('dialog') as HTMLElement;
     expect(card.style.getPropertyValue('--debate-term-max')).toBe(`${Math.min(320, window.innerWidth - 16)}px`);
     spy.mockRestore();
@@ -312,7 +312,7 @@ describe('Term card flips below when a sticky bar covers its top (t/1724)', () =
     render(<div className="debate-scroll-content"><div data-testid="bar" /><Term entry={text()} /></div>);
     probe.mockReset();
     document.elementFromPoint = ((x: number, y: number) => { probe(x, y); return covering(document.querySelector('.debate-term-tooltip') as HTMLElement); }) as typeof document.elementFromPoint;
-    fireEvent.click(screen.getByRole('button', { name: 'the merged design' }));
+    fireEvent.click(screen.getByRole('button', { name: 'The merged design' }));
     return screen.getByRole('dialog') as HTMLElement;
   };
 
@@ -354,9 +354,9 @@ describe('Term card flips below when a sticky bar covers its top (t/1724)', () =
     // The bar is at the card's top only when the card is above its term; once it is below, nothing covers it.
     const card = openWith((c) => (c.classList.contains('glossary-term-tooltip--below') ? c : screen.getByTestId('bar')));
     expect(card.className).toContain('glossary-term-tooltip--below');
-    fireEvent.click(screen.getByRole('button', { name: 'the merged design' })); // pinned -> closed
-    fireEvent.focus(screen.getByRole('button', { name: 'the merged design' })); // preview
-    fireEvent.click(screen.getByRole('button', { name: 'the merged design' })); // preview -> pinned: measured again
+    fireEvent.click(screen.getByRole('button', { name: 'The merged design' })); // pinned -> closed
+    fireEvent.focus(screen.getByRole('button', { name: 'The merged design' })); // preview
+    fireEvent.click(screen.getByRole('button', { name: 'The merged design' })); // preview -> pinned: measured again
     expect((screen.getByRole('dialog') as HTMLElement).className).toContain('glossary-term-tooltip--below');
   });
 });
@@ -365,7 +365,7 @@ describe('DebateTerm card prop (t/1605)', () => {
   it('replaces the card body and puts its actions before Close in the pinned card; the preview has no actions', () => {
     const closeSpy = vi.fn();
     render(<Term entry={text()} card={{ body: <span>Custom body</span>, actions: (close) => <button type="button" onClick={() => { closeSpy(); close(); }}>Custom action</button> }} />);
-    const trigger = screen.getByRole('button', { name: 'the merged design' });
+    const trigger = screen.getByRole('button', { name: 'The merged design' });
     fireEvent.focus(trigger);
     expect(screen.getByText('Custom body')).toBeInTheDocument();
     expect(screen.queryByText('A shared plan with a fiduciary collective.')).toBeNull();
@@ -403,7 +403,7 @@ describe('Term entry (entity): More info link and AI note (t/1695)', () => {
 });
 
 describe('the card is drawn in a portal (t/1827, docs/ux/debate-term-marks-everywhere.md §7)', () => {
-  const trigger = () => screen.getByRole('button', { name: 'the merged design' });
+  const trigger = () => screen.getByRole('button', { name: 'The merged design' });
   const clipped = () => render(<div style={{ overflow: 'hidden', height: 10 }} data-testid="clip"><Term entry={text()} /></div>);
 
   it('is a child of document.body, outside an overflow:hidden host, for a preview and a pinned card', () => {
@@ -489,7 +489,7 @@ describe('the card is drawn in a portal (t/1827, docs/ux/debate-term-marks-every
 
 // Quality's mutation pass on t/1827 (p/57#752): the keyboard handlers of the term and its card, each branch pinned.
 describe('keyboard handlers of the term and its portal card (t/1827)', () => {
-  const trigger = () => screen.getByRole('button', { name: 'the merged design' });
+  const trigger = () => screen.getByRole('button', { name: 'The merged design' });
   const withCard = (body: React.ReactNode) => (
     <DebateTerm entry={text()} card={{ body }} />
   );

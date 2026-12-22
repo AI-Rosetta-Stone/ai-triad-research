@@ -55,14 +55,18 @@ function SynthesisButton() {
   return <button type="button" className="glossary-link glossary-turn-btn" aria-label="Go to the synthesis" onClick={scrollToSynthesis}>Synthesis</button>;
 }
 
+import { capitalizeFirst } from './capitalizeFirst';
+export { capitalizeFirst };
+
 function Row({ row }: { row: TermRow }) {
   const first = row.turns[0];
+  const shownName = capitalizeFirst(row.name);
   return (
     <li className="terms-row">
       <span className="terms-name">
         {row.fromRegistry
-          ? <EntityMentionTerm entry={row.entry}>{row.name}</EntityMentionTerm>
-          : <GlossaryTermView entryId={row.entry.id}>{row.name}</GlossaryTermView>}
+          ? <EntityMentionTerm entry={row.entry}>{shownName}</EntityMentionTerm>
+          : <GlossaryTermView entryId={row.entry.id}>{shownName}</GlossaryTermView>}
         {row.asTerm && <span className="glossary-muted"> as “{row.asTerm}”</span>}
       </span>
       <span className="terms-first" data-label="First">{first !== undefined ? <TurnButton turn={first} /> : row.inSynthesis ? <SynthesisButton /> : <span className="glossary-muted">–</span>}</span>

@@ -1,0 +1,38 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/2712: the REAL address and resilience layers, with only the network mocked. A prefixed page asks for /t/<id>/api/topic exactly once.
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { getTopicManifest } from './topicManifest';
+import { resetResilience } from './resilience';
+import { __resetPageTopicForTests } from '../lib/siteAddress';
+
+const fetchMock = vi.fn();
+vi.stubGlobal('fetch', fetchMock);
+
+beforeEach(() => {
+  vi.stubEnv('VITE_TARGET', 'web');
+  fetchMock.mockReset();
+  resetResilience();
+  __resetPageTopicForTests();
+  window.history.replaceState({}, '', '/t/energy-policy/');
+  fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    const id = url.split('/')[2];
+    return new Response(JSON.stringify({ id, isDefault: false, tools: ['taxonomy'], manifest: {} }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  });
+});
+
+afterEach(() => { vi.unstubAllEnvs(); });
+
+describe('getTopicManifest through the real bridge-to-fetch path (t/2712)', () => {
+  it('prefixes the topic address exactly once for the AI topic and another topic', async () => {
+    await getTopicManifest('energy-policy');
+    expect(fetchMock.mock.calls.map(c => String(c[0]))).toEqual(['/t/energy-policy/api/topic']);
+
+    __resetPageTopicForTests();
+    window.history.replaceState({}, '', '/t/orchard-trade/');
+    await getTopicManifest('orchard-trade');
+    expect(fetchMock.mock.calls.map(c => String(c[0]))).toEqual(['/t/energy-policy/api/topic', '/t/orchard-trade/api/topic']);
+  });
+});

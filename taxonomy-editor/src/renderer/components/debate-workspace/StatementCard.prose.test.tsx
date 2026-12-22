@@ -144,3 +144,29 @@ describe('StatementCard paragraphs and initial (t/1889)', () => {
     expect(render(<StatementCard entry={makeEntry({ content: longText(24) })} />).container.querySelector('.debate-statement-content')?.hasAttribute('data-initial')).toBe(false);
   });
 });
+
+// t/2710 (Design): a two-line drop cap in the camp colour (D-225 b) on a debater's first paragraph of 80+ plain characters.
+describe('StatementCard drop cap (t/2710)', () => {
+  const PLAIN = 'We concede the first point but the second one still stands, because the evidence has not changed.';
+  const content = (c: HTMLElement) => c.querySelector('.debate-statement-content') as HTMLElement;
+  it('marks a debater statement whose first paragraph is long plain text', () => {
+    expect(content(render(<StatementCard entry={makeEntry({ content: PLAIN })} />).container).classList.contains('has-dropcap')).toBe(true);
+  });
+  it('does not mark a short paragraph, a list or heading start, a moderator line, or a one-letter first word (its space is lost on copy)', () => {
+    for (const e of [makeEntry({ content: 'Short.' }), makeEntry({ content: `- ${PLAIN}` }), makeEntry({ content: `# ${PLAIN}` }), makeEntry({ speaker: 'system', type: 'system', content: PLAIN }), makeEntry({ content: PLAIN.replace('We concede', 'I concede') }), makeEntry({ content: PLAIN.replace('We concede', 'A prison year') })]) {
+      const c = content(render(<StatementCard entry={e} />).container);
+      expect(c?.classList.contains('has-dropcap') ?? false).toBe(false);
+    }
+  });
+  it('is CSS only: the text is unchanged and only the first paragraph is targeted, in each camp colour', async () => {
+    expect(shown(render(<StatementCard entry={makeEntry({ content: PLAIN })} />).container)).toBe(PLAIN);
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const css = readFileSync(resolve(__dirname, 'StatementCard.css'), 'utf8');
+    expect(css).toMatch(/\.has-dropcap > p:first-of-type::first-letter \{[^}]*initial-letter: 2/);
+    for (const [camp, token] of [['accelerationist', 'acc'], ['safetyist', 'saf'], ['skeptic', 'skp']]) {
+      expect(css).toContain(`.debate-speaker-${camp} .debate-statement-content.has-dropcap > p:first-of-type::first-letter { color: var(--color-${token}); }`);
+    }
+    expect(css).toMatch(/@media print \{[^@]*initial-letter: normal/);
+  });
+});

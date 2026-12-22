@@ -94,14 +94,15 @@ describe('PhaseTransitionCard', () => {
 
 describe('PhaseHairline', () => {
   it('renders labeled hairline', () => {
-    render(<PhaseHairline label="Opening Statements" />);
-    expect(screen.getByText('Opening Statements')).toBeInTheDocument();
+    render(<PhaseHairline label="Opening statements" />);
+    expect(screen.getByRole('heading', { level: 2, name: 'Opening statements' })).toBeInTheDocument();
   });
 
   it('uses hairline CSS class', () => {
-    const { container } = render(<PhaseHairline label="Cross-Examination" />);
-    expect(container.querySelector('.phase-hairline')).toBeTruthy();
-    expect(container.querySelector('.phase-hairline-label')).toBeTruthy();
+    const { container } = render(<PhaseHairline label="Cross examination" />);
+    const h = container.querySelector('h2.debate-part-heading') as HTMLElement;
+    expect(h.id).toBe('debate-part-cross-examination');
+    expect(h.getAttribute('tabindex')).toBe('-1');
   });
 });
 
