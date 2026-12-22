@@ -78,7 +78,9 @@ vi.mock('../../../../lib/ai-client/index.js', async (importActual) => {
 
 // ── Imports after mocks ───────────────────────────────────────────────────────
 
-import { prewarmEmbeddingsCache, _resetEmbeddingsCacheForTest, getEmbeddingsResolution, EMBEDDINGS_RESOLUTION_CANARY } from '../ai/aiBackends.js';
+import { prewarmEmbeddingsCache, _resetEmbeddingsCacheForTest, getEmbeddingsResolution } from '../ai/aiBackends.js';
+
+const CANARY = 'acc-beliefs-003'; // t/2748: the canary is an argument now (a node id of the topic's own taxonomy), no longer a constant of the server
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
@@ -141,7 +143,7 @@ describe('embeddingsCache async hydration (t/3085)', () => {
 // vector empty/wrong-dim) → resolves:false. This is the /readyz + deploy-gate resolution core.
 const withCanary = (vector: number[]) => JSON.stringify({
   model: 'all-MiniLM-L6-v2', dimension: 384, node_count: 2,
-  nodes: { [EMBEDDINGS_RESOLUTION_CANARY]: { vector }, 'saf-beliefs-001': { vector } },
+  nodes: { [CANARY]: { vector }, 'saf-beliefs-001': { vector } },
 });
 const VALID_384 = Array.from({ length: 384 }, (_v, i) => (i % 7) * 0.01 + 0.001); // non-zero, 384-dim
 
@@ -151,10 +153,10 @@ describe('getEmbeddingsResolution (t/3165)', () => {
   it('resolves:true when the canary node has a real 384-dim non-zero vector', async () => {
     readDataFileMock.mockResolvedValue(Buffer.from(withCanary(VALID_384)));
     await prewarmEmbeddingsCache();
-    const r = getEmbeddingsResolution();
+    const r = getEmbeddingsResolution([CANARY]);
     expect(r.present).toBe(true);
     expect(r.resolves).toBe(true);
-    expect(r.canaryId).toBe(EMBEDDINGS_RESOLUTION_CANARY);
+    expect(r.canaryId).toBe(CANARY);
   });
 
   it('resolves:false when the canary is ABSENT though the cache is loaded (stale/wrong corpus)', async () => {
@@ -162,7 +164,7 @@ describe('getEmbeddingsResolution (t/3165)', () => {
       model: 'x', dimension: 384, node_count: 1, nodes: { 'some-other-001': { vector: VALID_384 } },
     })));
     await prewarmEmbeddingsCache();
-    const r = getEmbeddingsResolution();
+    const r = getEmbeddingsResolution([CANARY]);
     expect(r.present).toBe(true);       // cache loaded (nodeCount>0)
     expect(r.nodeCount).toBe(1);
     expect(r.resolves).toBe(false);     // but the expected canary doesn't resolve
@@ -171,11 +173,23 @@ describe('getEmbeddingsResolution (t/3165)', () => {
   it('resolves:false when the canary vector is the wrong dimension', async () => {
     readDataFileMock.mockResolvedValue(Buffer.from(withCanary([0.1, 0.2, 0.3])));
     await prewarmEmbeddingsCache();
-    expect(getEmbeddingsResolution().resolves).toBe(false);
+    expect(getEmbeddingsResolution([CANARY]).resolves).toBe(false);
+  });
+
+  it('t/2748: any ONE of the topic canary ids resolving is enough, and the id that resolved is reported; an inherited name or an empty list never resolves', async () => {
+    readDataFileMock.mockResolvedValue(Buffer.from(withCanary(VALID_384)));
+    await prewarmEmbeddingsCache();
+    const some = getEmbeddingsResolution(['energy-001', 'saf-beliefs-001', CANARY]);
+    expect(some.resolves).toBe(true); expect(some.canaryId).toBe('saf-beliefs-001');
+    const none = getEmbeddingsResolution(['energy-001', 'energy-002']);
+    expect(none.resolves).toBe(false); expect(none.canaryId).toBe('energy-001'); expect(none.present).toBe(true);
+    expect(getEmbeddingsResolution(['constructor', '__proto__']).resolves).toBe(false);
+    const empty = getEmbeddingsResolution([]);
+    expect(empty.resolves).toBe(false); expect(empty.canaryId).toBe('');
   });
 
   it('resolves:false + present:false when the cache never loaded', () => {
-    const r = getEmbeddingsResolution();
+    const r = getEmbeddingsResolution([CANARY]);
     expect(r.present).toBe(false);
     expect(r.resolves).toBe(false);
   });

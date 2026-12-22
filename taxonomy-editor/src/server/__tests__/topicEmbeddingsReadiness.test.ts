@@ -7,7 +7,7 @@ import { describe, it, expect, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import {
-  probeEmbeddingsFile, topicCanaryIds, createBootEmbeddingsReadiness, runBootEmbeddingsProbe, readyzAnswerFromBootEmbeddings, EMBEDDING_DIMENSION, type ReadText,
+  probeEmbeddingsFile, topicCanaryIds, createBootEmbeddingsReadiness, runBootEmbeddingsProbe, readyzAnswerFromBootEmbeddings, EMBEDDING_DIMENSION, createCanaryIdsMemo, CANARY_IDS_EMPTY_MEMORY_MS, type ReadText,
 } from '../topicEmbeddingsReadiness.js';
 
 const vec = (n = EMBEDDING_DIMENSION, fill = 0.25): number[] => Array.from({ length: n }, () => fill);
@@ -219,11 +219,45 @@ describe('wiring (a source pin: a fake context would not see it)', () => {
     expect(src).toMatch(/\}\)\.finally\(markEmbeddingsPrewarmSettled\)/);
     expect(src).toMatch(/topicReadiness,\s*bootEmbeddings,/);
   });
-  it('/readyz asks the boot probe (required by default) BEFORE the embeddings resolution constant', () => {
+  it('/readyz asks the boot probe (required by default) BEFORE the embeddings resolution (whose canary ids come from the taxonomy of the topic, t/2748)', () => {
     const src = read('../routes/meta.ts');
     expect(src.indexOf('readyzAnswerFromBootEmbeddings(')).toBeGreaterThan(-1);
     // the answer's own body AND status code are what is sent (a forced 200, or a dropped line, must fail here)
-    expect(src).toMatch(/const bootAnswer = readyzAnswerFromBootEmbeddings\(ctx\.bootEmbeddings\);\s*if \(bootAnswer\) \{ json\(res, bootAnswer\.body, bootAnswer\.statusCode\); return; \}/);
-    expect(src.indexOf('readyzAnswerFromBootEmbeddings(ctx.bootEmbeddings)')).toBeLessThan(src.indexOf('getEmbeddingsResolution();'));
+    // t/2748: the helper returns the boot answer whole, and the handler sends the helper answer as it is
+    expect(src).toMatch(/const bootAnswer = readyzAnswerFromBootEmbeddings\(ctx\.bootEmbeddings\);\s*if \(bootAnswer\) return bootAnswer;/);
+    expect(src).toContain('json(res, answer.body, answer.statusCode);');
+    expect(src.indexOf('readyzAnswerFromBootEmbeddings(ctx.bootEmbeddings)')).toBeLessThan(src.indexOf('getEmbeddingsResolution((await ctx.embeddingsCanaryIds'));
+  });
+});
+
+describe('createCanaryIdsMemo (t/2748)', () => {
+  it('keeps the ids once found; an empty answer is remembered briefly, then the taxonomy is asked again', async () => {
+    let t = 0;
+    const answers: string[][] = [[], ['a-1', 'a-2']];
+    const load = vi.fn(async () => answers.shift() ?? ['late']);
+    const memo = createCanaryIdsMemo(load, () => t);
+    expect(await memo()).toEqual([]);
+    t = CANARY_IDS_EMPTY_MEMORY_MS - 1;
+    expect(await memo()).toEqual([]); // inside the memory: no second read
+    expect(load).toHaveBeenCalledTimes(1);
+    t = CANARY_IDS_EMPTY_MEMORY_MS + 1;
+    expect(await memo()).toEqual(['a-1', 'a-2']);
+    expect(await memo()).toEqual(['a-1', 'a-2']);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+  it('concurrent probes share ONE read (single flight)', async () => {
+    let release: (v: string[]) => void = () => undefined;
+    const load = vi.fn(() => new Promise<string[]>((r) => { release = r; }));
+    const memo = createCanaryIdsMemo(load);
+    const all = Promise.all([memo(), memo(), memo()]);
+    release(['x-1']);
+    expect(await all).toEqual([['x-1'], ['x-1'], ['x-1']]);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+  it('a read that throws is not remembered as ids, and the next probe asks again', async () => {
+    const load = vi.fn<() => Promise<string[]>>().mockRejectedValueOnce(new Error('down')).mockResolvedValueOnce(['ok-1']);
+    const memo = createCanaryIdsMemo(load);
+    await expect(memo()).rejects.toThrow('down');
+    expect(await memo()).toEqual(['ok-1']);
   });
 });

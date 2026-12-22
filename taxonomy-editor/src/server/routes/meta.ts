@@ -54,7 +54,7 @@ export function blobBackendHealth(): { wired: boolean } {
 }
 import { log } from '../logger.js';
 import { getChatReplyParseCounts } from './chatReplyParseCheck.js';
-import { LLMS_TXT } from '../llmsTxt.js';
+import { buildLlmsTxt } from '../llmsTxt.js';
 import { getLastEventLoopSample } from '../eventLoopMonitor.js';
 import { readHeapGauge } from '../heapGauge.js';
 import { findUnreachableAllowlistEntries } from '../identityAllowlistCheck.js';
@@ -120,6 +120,19 @@ function anonSessionSigningState(): 'ready' | 'unavailable' {
   return anonSessionSigningReady() ? 'ready' : 'unavailable';
 }
 
+/**
+ * The embeddings half of /readyz. An EXPLICIT topic list decides from the default topic's OWN file (topicEmbeddingsReadiness.ts), never from a constant: absent = ready without it, present
+ * but broken = not ready (t/2163 D2c part 2). A derived list falls through to the process-wide cache, resolved against canary ids taken from the topic's own taxonomy (t/2748).
+ */
+async function readyzEmbeddingsAnswer(ctx: ServerCtx): Promise<{ statusCode: number; body: Record<string, unknown> }> {
+  const bootAnswer = readyzAnswerFromBootEmbeddings(ctx.bootEmbeddings);
+  if (bootAnswer) return bootAnswer;
+  const { present, nodeCount, resolves, canaryId } = getEmbeddingsResolution((await ctx.embeddingsCanaryIds?.()) ?? []);
+  if (present && (nodeCount ?? 0) > 0 && resolves) return { statusCode: 200, body: { status: 'ready', nodeCount, resolves: true } };
+  const reason = !present ? 'cache-absent' : !resolves ? 'canary-not-resolving' : 'empty';
+  return { statusCode: 503, body: { status: 'warming', present, nodeCount, resolves: false, reason, canary: canaryId } };
+}
+
 export function registerMetaRoutes(r: Router, ctx: ServerCtx): void {
   const { get, put } = r;
 
@@ -165,7 +178,7 @@ export function registerMetaRoutes(r: Router, ctx: ServerCtx): void {
   // same nodes[id].vector path the compute path uses. Single shared predicate: the ACA warm-gate
   // AND DevOps2's resolution deploy-gate (t/3091) both poll GET /readyz — status code 503 = block,
   // no auth (PUBLIC_EXACT_PATHS, anon). Distinct from /api/health/embeddings (ONNX model warmup).
-  get('/readyz', (_req, res) => {
+  get('/readyz', async (_req, res) => {
     // t/3309: data-root validation composes into the readiness gate AHEAD of the embeddings
     // check — a misprovisioned data root means the corpus is absent, so there's nothing for
     // embeddings to resolve against. State is CACHE-ONCE (dataRootReadiness): validated once at
@@ -217,17 +230,8 @@ export function registerMetaRoutes(r: Router, ctx: ServerCtx): void {
       json(res, { status: 'failed', reason: 'container-config-missing' }, 503);
       return;
     }
-    // t/2163 D2c part 2: an EXPLICIT topic list decides embeddings readiness from the default topic's OWN file (topicEmbeddingsReadiness.ts), never from the AI
-    // constant. Absent = ready without it; present but broken = not ready. A derived list leaves this unset and falls through to today's check, unchanged.
-    const bootAnswer = readyzAnswerFromBootEmbeddings(ctx.bootEmbeddings);
-    if (bootAnswer) { json(res, bootAnswer.body, bootAnswer.statusCode); return; }
-    const { present, nodeCount, resolves, canaryId } = getEmbeddingsResolution();
-    if (present && (nodeCount ?? 0) > 0 && resolves) {
-      json(res, { status: 'ready', nodeCount, resolves: true });
-      return;
-    }
-    const reason = !present ? 'cache-absent' : !resolves ? 'canary-not-resolving' : 'empty';
-    json(res, { status: 'warming', present, nodeCount, resolves: false, reason, canary: canaryId }, 503);
+    const answer = await readyzEmbeddingsAnswer(ctx);
+    json(res, answer.body, answer.statusCode);
   });
 
   get('/health', async (_req, res) => {
@@ -380,12 +384,13 @@ export function registerMetaRoutes(r: Router, ctx: ServerCtx): void {
   // t/1143: llms.txt convention (https://llmstxt.org) — a public, static markdown
   // file so IDE agents / AI tools get structured context about the app instead of
   // parsing raw SPA HTML. Static + cacheable.
-  get('/llms.txt', (_req, res) => {
+  get('/llms.txt', async (_req, res) => {
+    const body = buildLlmsTxt((await ctx.topic.current()).camps); // t/2748: the route list names the default topic's own camps
     res.writeHead(200, {
       'Content-Type': 'text/markdown; charset=utf-8',
       'Cache-Control': 'public, max-age=3600',
     });
-    res.end(LLMS_TXT);
+    res.end(body);
   });
 
   get('/api/taxonomy-dirs', async (_req, res) => {

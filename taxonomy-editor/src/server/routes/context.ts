@@ -52,6 +52,8 @@ export interface ServerCtx {
   readonly bootEmbeddings?: import('../topicEmbeddingsReadiness.js').BootEmbeddingsReadiness;
   /** t/2383: the id of the request's topic when it is NOT the default topic (the validated, listed id of the prefix step), else undefined; synchronous, loads nothing. Absent on contexts that run no sign-in redirect. */
   readonly nonDefaultRequestTopicId?: () => string | undefined;
+  /** t/2748: the embeddings canary ids of the default topic (the first node ids of its first camp file), kept once found; absent on contexts that do not run /readyz. */
+  readonly embeddingsCanaryIds?: () => Promise<readonly string[]>;
   /** Broadcast a typed event to connected WebSocket clients (e.g. focus-node). (t/1687 session) */
   readonly broadcastEvent: (type: string, data: unknown) => void;
   /** Emit a typed event only to the WebSocket clients of a specific authenticated user. Silent no-op for unknown/empty userId. (t/2443) */
