@@ -49,3 +49,24 @@ function warnFallback(reason: string, registrySize: number): void {
     data: { registry_size: registrySize, reason },
   });
 }
+
+/** The POLICY ACTIONS section of the taxonomy block (empty when disabled or no registry); only matched entries are starred. */
+export function policySectionLines(
+  registry: readonly { id: string; action: string; source_povs?: string[] }[] | undefined,
+  cfg: { policyEnabled?: boolean; policyMax?: number; policyQuery?: string },
+): string[] {
+  if (!registry || !(registry.length > 0) || !(cfg.policyEnabled ?? true)) return [];
+  const { policies, matched } = selectPolicyActions(registry, cfg.policyQuery, cfg.policyMax ?? 10);
+  const starred = Math.min(3, matched);
+  const lines = [
+    '',
+    '=== POLICY ACTIONS (reference by pol-NNN ID when relevant) ===',
+    'These are concrete policy actions identified in the research. When your argument supports or opposes a specific policy, reference its ID in your policy_refs.',
+  ];
+  if (starred > 0 && policies.length > starred) lines.push('(★ = most relevant to current topic)');
+  policies.forEach((pol, i) => {
+    const povTag = pol.source_povs && pol.source_povs.length > 0 ? ` (${pol.source_povs.join(', ')})` : '';
+    lines.push(`${i < starred ? '★ ' : '  '}[${pol.id}] ${pol.action}${povTag}`);
+  });
+  return lines;
+}
