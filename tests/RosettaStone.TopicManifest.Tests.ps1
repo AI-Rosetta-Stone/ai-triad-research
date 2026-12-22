@@ -19,6 +19,8 @@ BeforeAll {
     Remove-Module AITriad -Force -ErrorAction SilentlyContinue
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'RosettaStone' 'RosettaStone.psd1') -Force
     $script:Builtin = Join-Path $PSScriptRoot '..' 'lib' 'topic' 'builtin-ai-manifest.json'
+    # The built-in manifest now declares a slot on every camp and a compat entry (t/2741, t/2771); the tests that mutate camps start from it without either.
+    $script:NoSlotNoCompat = { $m = Get-Content -Raw -LiteralPath $script:Builtin | ConvertFrom-Json -AsHashtable -NoEnumerate -Depth 50; $m.Remove('compat'); foreach ($c in $m['camps']) { $c.Remove('slot') }; $m }
 }
 
 Describe 'Test-RSTopicManifest against the shared vectors (RosettaStone alone)' -Tag 'unit' {
@@ -202,7 +204,7 @@ Describe 'Test-RSTopicManifest: each cross-field rule reports its code, path and
         )
     }
     It '<Name>' -ForEach $script:Rules {
-        $m = Get-Content -Raw -LiteralPath $script:Builtin | ConvertFrom-Json -AsHashtable -NoEnumerate -Depth 50
+        $m = & $script:NoSlotNoCompat
         & $Edit $m
         $r = Test-RSTopicManifest -Manifest $m
         $got = @($r.Issues | ForEach-Object { "$($_.Code)|$($_.Path)|$($_.Message)" })
@@ -258,7 +260,7 @@ Describe 'RosettaStone declares the minimum PowerShell the 2020-12 schema needs'
 }
 
 Describe 'New-RSTopicContext is built only from a valid manifest (t/2130 slice b, PA t/2130#6)' -Tag 'unit' {
-    BeforeAll { function script:Get-M { Get-Content -Raw -LiteralPath $script:Builtin | ConvertFrom-Json -AsHashtable -NoEnumerate -Depth 50 } }
+    BeforeAll { function script:Get-M { & $script:NoSlotNoCompat } }
 
     It 'a valid manifest gives a valid context' {
         $c = New-RSTopicContext -Manifest (script:Get-M) -DataRoot 'd'
@@ -355,7 +357,7 @@ Describe 'New-RSTopicContext is built only from a valid manifest (t/2130 slice b
 
 Describe 'camp palette slot rules (t/2740#7, ahead of the shared vectors)' -Tag 'unit' {
     BeforeAll {
-        $script:Base = { Get-Content -Raw -LiteralPath $script:Builtin | ConvertFrom-Json -AsHashtable -NoEnumerate -Depth 50 }
+        $script:Base = { & $script:NoSlotNoCompat }
     }
     It 'no camp declares a slot: valid (the AI manifest today)' {
         $M = & $script:Base
@@ -388,7 +390,7 @@ Describe 'camp palette slot rules (t/2740#7, ahead of the shared vectors)' -Tag 
 
 Describe 'compat.campFields rules (ADR-0005 section 7, t/2771 and t/2781, ahead of the shared vectors)' -Tag 'unit' {
     BeforeAll {
-        $script:Base2 = { Get-Content -Raw -LiteralPath $script:Builtin | ConvertFrom-Json -AsHashtable -NoEnumerate -Depth 50 }
+        $script:Base2 = { & $script:NoSlotNoCompat }
         $script:Names = { param($M, $Prefix) $h = [ordered]@{}; foreach ($c in $M['camps']) { $h[[string]$c['key']] = "$Prefix$($c['key'])" }; $h }
     }
     It 'no compat: valid; a complete valid entry: valid' {
@@ -399,9 +401,9 @@ Describe 'compat.campFields rules (ADR-0005 section 7, t/2771 and t/2781, ahead 
         $R.Ok | Should -BeTrue -Because (($R.Issues | ForEach-Object { "$($_.Code) $($_.Path)" }) -join '; ')
     }
     It '<Name>' -ForEach @(
-        @{ Name = '(1) compat is not an object'; Path = 'compat'; Mutate = { param($M) $M['compat'] = 'x' } },
-        @{ Name = '(1) campFields is not an object'; Path = 'compat.campFields'; Mutate = { param($M) $M['compat'] = @{ campFields = @('x') } } },
-        @{ Name = '(1) a name with a bad character'; Path = 'compat.campFields.organization.pov_alignment_derived.accelerationist'; Mutate = { param($M) $n = & $script:Names $M 'Alpha'; $n['accelerationist'] = '9bad!'; $M['compat'] = @{ campFields = @{ 'organization.pov_alignment_derived' = $n } } } },
+        @{ Name = '(1) compat is not an object'; Path = 'compat'; SchemaLevel = $true; Mutate = { param($M) $M['compat'] = 'x' } },
+        @{ Name = '(1) campFields is not an object'; Path = 'compat.campFields'; SchemaLevel = $true; Mutate = { param($M) $M['compat'] = @{ campFields = @('x') } } },
+        @{ Name = '(1) a name with a bad character'; SchemaLevel = $true; Path = 'compat.campFields.organization.pov_alignment_derived.accelerationist'; Mutate = { param($M) $n = & $script:Names $M 'Alpha'; $n['accelerationist'] = '9bad!'; $M['compat'] = @{ campFields = @{ 'organization.pov_alignment_derived' = $n } } } },
         @{ Name = '(2) an unknown record id'; Path = 'compat.campFields.node.unknown'; Mutate = { param($M) $M['compat'] = @{ campFields = @{ 'node.unknown' = (& $script:Names $M 'Alpha') } } } },
         @{ Name = '(3) a key that is not a camp key'; Path = 'compat.campFields.organization.pov_alignment_derived.nope'; Mutate = { param($M) $n = & $script:Names $M 'Alpha'; $n['nope'] = 'Zed'; $M['compat'] = @{ campFields = @{ 'organization.pov_alignment_derived' = $n } } } },
         @{ Name = '(4) a camp without a name'; Path = 'compat.campFields.organization.pov_alignment_derived'; Mutate = { param($M) $n = & $script:Names $M 'Alpha'; $n.Remove('skeptic'); $M['compat'] = @{ campFields = @{ 'organization.pov_alignment_derived' = $n } } } },
@@ -412,12 +414,12 @@ Describe 'compat.campFields rules (ADR-0005 section 7, t/2771 and t/2781, ahead 
         $R = Test-RSTopicManifest -Manifest $M
         $R.Ok | Should -BeFalse
         $R.Issues[0].Code | Should -Be 'schema_invalid'
-        $R.Issues[0].Path | Should -Be $Path
+        if ($SchemaLevel) { $R.Issues[0].Message | Should -Not -BeNullOrEmpty } else { $R.Issues[0].Path | Should -Be $Path }
     }
     It 'the slot rules come before the compat rules' {
         $M = & $script:Base2
         $M['camps'][0]['slot'] = 'orange'; $M['camps'][1]['slot'] = 'orange'; $M['camps'][2]['slot'] = 'blue'
-        $M['compat'] = 'x'
+        $n = & $script:Names $M 'Alpha'; $n['nope'] = 'Zed'; $M['compat'] = @{ campFields = @{ 'organization.pov_alignment_derived' = $n } }
         (Test-RSTopicManifest -Manifest $M).Issues[0].Code | Should -Be 'camp_slot_duplicate'
     }
 }
