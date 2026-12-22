@@ -100,6 +100,16 @@
       "keys": "open",
       "partial": true,
       "promptInput": false,
+      "pageCopy": true,
+      "ifAbsent": "omit"
+    },
+    {
+      "id": "perspectiveProfiles",
+      "kind": "byKey",
+      "keys": "camps",
+      "value": "profile",
+      "promptInput": false,
+      "pageCopy": true,
       "ifAbsent": "omit"
     },
     {
@@ -113,6 +123,7 @@
       ],
       "partial": true,
       "promptInput": true,
+      "neverAuthored": true,
       "ifAbsent": "derived"
     },
     {

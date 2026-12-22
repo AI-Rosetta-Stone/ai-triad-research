@@ -32,14 +32,7 @@ const ALLOWED: Readonly<Record<string, string>> = {
 const PENDING: readonly string[] = [
   'lib/debate/researchBrief.ts', // Debate Engine: the brief's provenance sentence; whether it is prompt text is open on t/2831
   'taxonomy-editor/src/main/main.ts',
-  'taxonomy-editor/src/renderer/App.tsx',
-  'taxonomy-editor/src/renderer/components/PublicInquiryShareContent.tsx',
-  'taxonomy-editor/src/renderer/components/PublicOpEdIndexView.tsx',
-  'taxonomy-editor/src/renderer/components/PublicOpEdView.tsx',
-  'taxonomy-editor/src/renderer/components/PublicPovView.tsx',
-  'taxonomy-editor/src/renderer/components/settings/FirstRunDialog.tsx',
   'taxonomy-editor/src/renderer/components/settings/HelpDialog.tsx',
-  'taxonomy-editor/src/renderer/components/shared/HamburgerMenu.tsx',
   'taxonomy-editor/src/renderer/index.html',
   'taxonomy-editor/src/server/llmsTxt.ts',
   'taxonomy-editor/src/server/loginPage.ts',

@@ -14,7 +14,6 @@
     ]
   },
   "lib/brief/render/deckTheme.ts": 3,
-  "lib/chat/chatExportFormatters.ts": 12,
   "lib/claims/documentEvidence.ts": 6,
   "lib/claims/documentEvidenceTypes.ts": 3,
   "lib/debate/agentUtility.ts": 3,

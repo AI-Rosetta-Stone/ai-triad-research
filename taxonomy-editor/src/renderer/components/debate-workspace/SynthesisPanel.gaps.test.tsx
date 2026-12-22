@@ -4,13 +4,17 @@
 // t/833: three test gaps Quality found in #5654 (p/19#44), each pinned to the line it guards.
 
 import { describe, it, expect, vi } from 'vitest';
-import { screen, fireEvent, renderHook } from '@testing-library/react';
-import { renderWithTopic as render } from '../../topic/testing';
+import { render as rtlRender, screen, fireEvent, renderHook as rtlRenderHook } from '@testing-library/react';
 import { SynthesisPanelView } from './SynthesisPanel';
 import { expandAllSections } from './expandAllSections.test-util';
 import { useSynthesisTop } from './SynthesisTop';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 import { synthesisFindOffsets } from './synthesisFind';
+
+import { topicWrapper } from '../../topic/testing';
+// t/2778: useSynthesisTop reads useTopic(), so every render here runs inside a TopicProvider with the built-in AI context.
+const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
+const renderHook = ((cb: Parameters<typeof rtlRenderHook>[0], options?: Parameters<typeof rtlRenderHook>[1]) => rtlRenderHook(cb, { ...options, wrapper: topicWrapper() })) as typeof rtlRenderHook;
 
 const CAMPS = ['accelerationist', 'safetyist', 'skeptic'];
 

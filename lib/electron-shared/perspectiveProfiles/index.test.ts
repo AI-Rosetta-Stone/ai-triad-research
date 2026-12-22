@@ -1,7 +1,9 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import { BUILTIN_AI_CONTEXT, checkWording, createTopicContext, parseTopicManifest } from '../../topic/browser.js';
+import BUILTIN_AI_MANIFEST from '../../topic/builtin-ai-manifest.json' with { type: 'json' };
 import {
   PERSPECTIVE_ORDER,
   PERSPECTIVE_PROFILES,
@@ -11,6 +13,7 @@ import {
   getPerspectiveProfile,
   listPerspectiveProfiles,
   profileProblems,
+  resolvePerspectiveProfiles,
   type PerspectiveProfile,
 } from './index.js';
 
@@ -106,5 +109,31 @@ describe('profileProblems: each cap passes AT the cap and fails ONE word over it
     expect(problems({ whatTheyWillNotDo: ['w', 'w', 'w', 'w', 'w'] })).toEqual([expect.stringContaining('whatTheyWillNotDo must be 4')]);
     expect(problems({ whereTheyCanShift: ['w', 'w', 'w', 'w'] })).toEqual([expect.stringContaining('whereTheyCanShift must be 3')]);
     expect(problems({ whereTheyCanShift: ['w', ' ', 'w'] })).toEqual([expect.stringContaining('whereTheyCanShift must be 3')]);
+  });
+});
+
+// t/2758 b: the AI profiles pass the wording slot's own check (the pin before t/2752 writes the AI pack's wording file), and the resolver's three outcomes.
+describe('perspectiveProfiles as a wording slot', () => {
+  const facts = { campKeys: BUILTIN_AI_CONTEXT.campKeys, prefixes: BUILTIN_AI_CONTEXT.camps.map((c) => c.prefix), variants: { skeptic: [...SKEPTIC_VARIANTS] } };
+  it('checkWording accepts the AI profiles exactly as profiles.json holds them', () => {
+    expect(checkWording({ wordingFormat: 1, slots: { perspectiveProfiles: PERSPECTIVE_PROFILES.profiles } }, facts)).toEqual([]);
+  });
+  it('the built-in AI topic with no slot falls back with one WARN naming kind=profiles; another topic gets none', () => {
+    const warn = vi.fn();
+    const out = resolvePerspectiveProfiles(BUILTIN_AI_CONTEXT, warn);
+    expect(out?.source).toBe('builtin-ai-fallback');
+    expect(out?.list.map((e) => e.camp)).toEqual([...PERSPECTIVE_ORDER]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toContain('PACK_CONTENT_FALLBACK kind=profiles');
+    const other = createTopicContext(parseTopicManifest({ ...JSON.parse(JSON.stringify(BUILTIN_AI_MANIFEST)), topic: { ...BUILTIN_AI_MANIFEST.topic, id: 'other-topic' }, compat: undefined }, 'test'), { packRoot: '/x' });
+    expect(resolvePerspectiveProfiles(other, warn)).toBeUndefined();
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+  it('a pack with the slot is served in the topic camp order, without a warning', () => {
+    const warn = vi.fn();
+    const ctx = createTopicContext(BUILTIN_AI_CONTEXT.manifest as never, { packRoot: '/x', wording: { perspectiveProfiles: PERSPECTIVE_PROFILES.profiles as never } });
+    const out = resolvePerspectiveProfiles(ctx, warn);
+    expect(out?.source).toBe('pack');
+    expect(warn).not.toHaveBeenCalled();
   });
 });

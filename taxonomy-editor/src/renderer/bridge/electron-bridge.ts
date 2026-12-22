@@ -357,7 +357,8 @@ export const api: AppAPI = {
   // version bookkeeping stays monotonic (local path tracks no server version).
   saveDebateDelta: async (delta) => ({ newVersion: delta.baseVersion + 1 }),
   deleteDebateSession: (id) => window.electronAPI.deleteDebateSession(id),
-  exportDebateToFile: (s, format, exportOptions) => window.electronAPI.exportDebateToFile(s, format, exportOptions),
+  // t/2778: the main process exports with the topic its handlers were registered with, so the camps never cross IPC (a topic context does not clone).
+  exportDebateToFile: (s, format, exportOptions) => { const { camps: _camps, ...rest } = exportOptions ?? {}; return window.electronAPI.exportDebateToFile(s, format, rest); },
   getDebateLeadImage: (id) => window.electronAPI.getDebateLeadImage(id),
   pickDebateLeadImage: (id) => window.electronAPI.pickDebateLeadImage(id),
   runDebateRoundTitles: (id) => window.electronAPI.runDebateRoundTitles(id),

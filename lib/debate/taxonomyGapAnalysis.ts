@@ -297,8 +297,12 @@ function speakerCampOf(speaker: string, camps: CampSlice | undefined): string {
 }
 
 /** One WARN per run naming the speakers that the built-in AI fallback could not place (t/2778); 'user' is never a camp. */
-function warnUnplacedSpeakers(speakers: Set<string>): void {
+function warnUnplacedSpeakers(speakers: Set<string>, camps: CampSlice | undefined): void {
   if (speakers.size === 0) return;
+  if (camps) {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', message: `Taxonomy gap analysis (computeUnmappedArguments): ${speakers.size} speaker(s) are not camps of topic "${camps.id}", so every camp prefix counts as another camp's for them; the debate may have been read under the wrong topic`, data: { speakers: [...speakers], topic: camps.id } });
+    return;
+  }
   getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', message: `Taxonomy gap analysis (computeUnmappedArguments): no topic camps were passed, so ${speakers.size} speaker(s) that are not built-in AI camps are classified against the AI camp prefixes (WARN: fallback to the built-in AI camps)`, data: { speakers: [...speakers] } });
 }
 
@@ -319,7 +323,7 @@ function computeUnmappedArguments(
 
     // Determine gap type
     const speakerPov = speakerCampOf(node.speaker, camps);
-    if (!camps && !speakerPov && node.speaker !== 'user') unplaced.add(node.speaker);
+    if (!speakerPov && node.speaker !== 'user') unplaced.add(node.speaker);
     const gapType = classifyGapType(node, speakerPov, allTaxonomyNodeIds, camps);
 
     unmapped.push({
@@ -330,7 +334,7 @@ function computeUnmappedArguments(
     });
   }
 
-  warnUnplacedSpeakers(unplaced);
+  warnUnplacedSpeakers(unplaced, camps);
   return unmapped;
 }
 

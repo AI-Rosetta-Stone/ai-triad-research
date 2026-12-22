@@ -7,7 +7,7 @@
 // already proven to mount DebateTab in DebateTab.anon.test.tsx.
 
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent } from '@testing-library/react';
 
 beforeAll(() => {
   Object.defineProperty(window, 'matchMedia', {
@@ -86,6 +86,10 @@ vi.mock('../analysis/ParameterHistoryPanel', () => ({ ParameterHistoryPanel: () 
 
 import { DebateTab } from './DebateTab';
 import { DEBATE_STARTERS } from './DebateGettingStarted';
+
+import { topicWrapper } from '../../topic/testing';
+// t/2778: DebateTab reads useTopic() (an export's camps), so every render here runs inside a TopicProvider with the built-in AI context.
+const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
 
 // t/4636: only a random 4-of-15 starters render per mount (mustInclude guarantees at least one
 // two-sided), so this can't hardcode a chip label — it finds whichever two-sided chip is shown.

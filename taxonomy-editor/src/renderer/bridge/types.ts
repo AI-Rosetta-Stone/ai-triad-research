@@ -16,6 +16,7 @@ import type { DynamicModelEntry } from '@lib/ai-client/registry';
 import type { PovTagProposalsFile, ProposalDecision, ProposalStatus, ApplyProposalDecisionResult } from '@lib/schema/povTagProposals';
 import type { RecountPolicyMembersResult } from '@lib/policy/registryRecount';
 import type { RefreshResult, RefreshAccept } from '@lib/electron-shared/modelDiscovery';
+import type { CampSlice } from '@lib/debate/campSlice';
 import type { DocumentEvidence, EvidenceOptions } from '@lib/claims/documentEvidenceTypes';
 import type { SourceReference as _SourceReference, SourceCardMeta as _SourceCardMeta } from '@lib/sourceIndex/types';
 
@@ -662,7 +663,7 @@ export interface AppAPI {
    *  falls back to a full `saveDebateSession` PUT (see web-bridge.ts). */
   saveDebateDelta: (delta: DebateDelta) => Promise<{ newVersion: number }>;
   deleteDebateSession: (id: string) => Promise<void>;
-  exportDebateToFile: (session: unknown, format?: 'json' | 'markdown' | 'text' | 'pdf' | 'package', exportOptions?: { includeTaxonomyRefs?: boolean; includeReasoning?: boolean }) => Promise<{ cancelled: boolean; filePath?: string }>;
+  exportDebateToFile: (session: unknown, format?: 'json' | 'markdown' | 'text' | 'pdf' | 'package', exportOptions?: { includeTaxonomyRefs?: boolean; includeReasoning?: boolean; camps?: CampSlice }) => Promise<{ cancelled: boolean; filePath?: string }>;
   /** t/2249: the debate's stored lead image as `image`, a data URI (desktop: IPC; web: GET /api/debates/:id/lead-image), or null when it has none. Attribution comes from the session's lead_image through leadImageCredit, not from here. */
   getDebateLeadImage: (debateId: string, source?: 'community') => Promise<{ image: string } | null>;
   /** t/2278/t/2380: ask the desktop main process or hosted server to pick and store the lead image after a synthesis save (id only; it decides whether one is due). Answers the stored `lead_image` / `lead_image_attempt` to merge into the in-memory debate, or null. The attempt is optional because an image-only stored record is a valid answer. */

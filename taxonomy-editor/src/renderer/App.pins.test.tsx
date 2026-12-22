@@ -249,7 +249,7 @@ describe('MainApp', () => {
     expect(screen.queryByTestId('loading-screen')).toBeNull();
     expect(h.focusNodeRequests).toHaveBeenCalled();
     expect(container.querySelector('div.app > div.mobile-header')).not.toBeNull();
-    expect(container.querySelector('.mobile-header .mobile-header-title')?.textContent).toBe('AI Rosetta Stone');
+    expect(container.querySelector('.mobile-header .mobile-header-title')?.textContent).toBe('Rosetta Stone');
     expect(container.querySelector('div.app > div.app-body > .tab-column > div.tab-content')).not.toBeNull();
     expect(container.querySelector('.app-body > [data-testid="toolbar"]')).not.toBeNull();
   });

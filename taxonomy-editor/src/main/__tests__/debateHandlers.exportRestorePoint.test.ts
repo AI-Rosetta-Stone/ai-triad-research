@@ -42,6 +42,7 @@ vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: 
 vi.mock('../../../../lib/ai-client/index.js', () => ({ DEFAULT_MODEL: 'gemini-2.0-flash' }));
 
 import { registerDebateHandlers } from '../ipc/debateHandlers.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js'; // t/2778: the handlers are registered with a topic
 
 const SECRET = 'DELETED-TEXT-the-user-removed-this';
 const session = (): Record<string, unknown> => ({
@@ -53,7 +54,7 @@ const run = (format: string | undefined, file: string, s: unknown = session()): 
   return h.handlers.get('export-debate-to-file')!({ sender: {} }, s, format, {}) as Promise<unknown>;
 };
 
-beforeEach(() => { h.written = []; h.exported = []; h.handlers.clear(); registerDebateHandlers(); });
+beforeEach(() => { h.written = []; h.exported = []; h.handlers.clear(); registerDebateHandlers(BUILTIN_AI_CONTEXT); });
 
 describe('export-debate-to-file never exports the restore point', () => {
   it('the JSON file has no snapshot key and none of its text, but keeps the live transcript', async () => {

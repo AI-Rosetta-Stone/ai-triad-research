@@ -74,14 +74,15 @@ export function HomePerspectives() {
 
 export function HomeSynthesis() {
   const { synthesisDebateId } = useHomeConfig();
+  const topic = useTopic(); // t/2778: the debate's camps come from this document's topic
   const [debate, setDebate] = useState<HomeDebate | null>(null);
   useEffect(() => {
     setDebate(null);
     if (!synthesisDebateId) return undefined;
     let cancelled = false;
-    void loadHomeDebate(synthesisDebateId).then((d) => { if (!cancelled) setDebate(d); });
+    void loadHomeDebate(synthesisDebateId, topic).then((d) => { if (!cancelled) setDebate(d); });
     return () => { cancelled = true; };
-  }, [synthesisDebateId]);
+  }, [synthesisDebateId, topic]);
   const view = debate?.synthesis;
   if (!debate || !view) return null; // missing id, not found, or no synthesis: hidden (a WARN was logged), never an error
   const crux = view.bottomLine.decisiveCrux;
