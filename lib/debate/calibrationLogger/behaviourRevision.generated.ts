@@ -2,5 +2,5 @@
 // Run `npm run gen:behaviour-revision` to regenerate.
 // Source: lib/debate/calibrationLogger/genBehaviourRevision.ts
 
-// Files hashed: 53 (see behaviourRevisionFiles.ts)
-export const BEHAVIOUR_REVISION = 'e5a507db6809';
+// Files hashed: 55 (see behaviourRevisionFiles.ts)
+export const BEHAVIOUR_REVISION = '8ed10c937036';
