@@ -6,10 +6,9 @@
  * the reads go through fileIO's own backend, sources directory and `duplicate_of` rule, so this adds no second way to reach a source.
  */
 
-import path from 'path';
 import { log } from '../logger.js';
-import { assertSafeId, getBackend, getSourcesDir, resolveDuplicateOf } from './fileIO.js';
-import { BASE_BRANCH_REF } from './baseBranchRef.js';
+import { assertSafeId, resolveDuplicateOf } from './fileIO.js';
+import { sourcesAvailable, readSourceMetadata } from './sourceFiles.js';
 
 /** The fields a Sources panel row shows, and nothing else: no path, snapshot text, tags or provenance. */
 export interface SourceCardPublic {
@@ -47,10 +46,9 @@ export const MAX_SOURCE_ID_LENGTH = 200;
 export async function loadSourceCard(docId: string): Promise<SourceCardPublic | null> {
   assertSafeId(docId, 'document id');
   if (docId.length > MAX_SOURCE_ID_LENGTH) return null;
-  const sourcesDir = getSourcesDir();
-  if (!sourcesDir) return null;
+  if (!sourcesAvailable()) return null; // t/2846: hosted, the card comes from the sources repo
   const id = (await resolveDuplicateOf(docId)) ?? docId;
-  const raw = await getBackend().readFile(path.join(sourcesDir, id, 'metadata.json'), { ref: BASE_BRANCH_REF });
+  const raw = await readSourceMetadata(id);
   if (raw === null) return null;
   let meta: unknown;
   try { meta = JSON.parse(raw); } catch { /* the WARN below names no content */
