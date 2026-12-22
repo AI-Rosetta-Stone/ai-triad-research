@@ -386,3 +386,36 @@ describe('formatLagLine (t/709)', () => {
     expect(formatLagLine(3, { total: 9, harvested: 7, lag: 2 })).toBe('  Cited nodes (BDI): 9  |  Harvested: 7  |  Lag: 2');
   });
 });
+
+// t/2778 (tests first, PA ruling t/2778#68): the AI topic's files, refs and records, pinned before the function takes a topic.
+describe('harvestDebateTestedForSession on the AI topic (t/2778 pins)', () => {
+  it('rewrites only the touched AI file, as two-space JSON with a final newline, and leaves the other two byte-identical', () => {
+    const { repoRoot, cleanup } = makeTempDataRoot([makePovNode('acc-beliefs-001'), makePovNode('saf-beliefs-001'), makePovNode('skp-beliefs-001')]);
+    try {
+      const dir = path.join(repoRoot, 'data', 'taxonomy', 'Origin');
+      const before = Object.fromEntries(['safetyist.json', 'skeptic.json'].map(f => [f, fs.readFileSync(path.join(dir, f), 'utf-8')]));
+      const result = harvestDebateTestedForSession(makeTranscriptSession('debate-077', ['acc-beliefs-001', 'grw-beliefs-001']), repoRoot);
+      expect(result).toEqual({ entriesCreated: 1, nodesUpdated: ['acc-beliefs-001'], skipped: null });
+      const text = fs.readFileSync(path.join(dir, 'accelerationist.json'), 'utf-8');
+      expect(text).toBe(JSON.stringify(JSON.parse(text), null, 2) + '\n');
+      expect(JSON.parse(text).pov).toBe('accelerationist');
+      for (const f of ['safetyist.json', 'skeptic.json']) expect(fs.readFileSync(path.join(dir, f), 'utf-8')).toBe(before[f]);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('collectSessionTaxonomyRefs keeps only the AI prefixes', () => {
+    expect(collectSessionTaxonomyRefs(makeTranscriptSession('d', ['acc-beliefs-001', 'grw-beliefs-001', 'saf-desires-002', 'skp-x', 'sit-001']))).toEqual(['acc-beliefs-001', 'saf-desires-002', 'skp-x']);
+  });
+
+  it('throws when an AI camp file is missing', () => {
+    const { repoRoot, cleanup } = makeTempDataRoot([makePovNode('acc-beliefs-001')]);
+    try {
+      fs.rmSync(path.join(repoRoot, 'data', 'taxonomy', 'Origin', 'skeptic.json'));
+      expect(() => harvestDebateTestedForSession(makeTranscriptSession('debate-078', ['acc-beliefs-001']), repoRoot)).toThrow(/ENOENT/);
+    } finally {
+      cleanup();
+    }
+  });
+});
