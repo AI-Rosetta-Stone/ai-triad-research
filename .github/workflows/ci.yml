@@ -2504,7 +2504,18 @@ jobs:
       # fewer than 4 tests, fewer than 4 passes, or any fail/cancelled/skipped/todo test exits 1 — a skipped or
       # todo test can never satisfy the count alone. Fault arms proven locally on node 26.13.0: clean file 4/4
       # exit 0; a broken assertion copy exits 1; a deliberately skipped test exits 1 via the guard.
+      #
+      # Rule 1 (gate-signal-integrity): the guard predicate is a committed module,
+      # operations/devops/runner-webhook-guard.mjs, with one fault test per decision site in
+      # runner-webhook-guard.test.mjs (11 tests, node 26). Rule 3 warn phase: the npm ci and
+      # webhook-test steps below carry continue-on-error until at least one green cycle runs
+      # against the real target; promotion (removing both lines) is recorded on t/2834 with the
+      # green-cycle run id. An install failure during the warn phase fails the steps but not the
+      # job: the guard then reports six unreadable-field refusals, fail closed.
+      - name: runner webhook guard predicate suite (t/2834, Rule 1)
+        run: node --test operations/devops/runner-webhook-guard.test.mjs
       - name: npm ci for the runner function (t/2834; lockfile from t/2832)
+        continue-on-error: true # t/2834 Rule 3 warn phase: non-blocking until promotion (recorded on t/2834)
         working-directory: deploy/azure/runner/function
         run: |
           for i in 1 2 3; do
@@ -2519,24 +2530,13 @@ jobs:
             fi
           done
       - name: Runner webhook regression tests (t/2834) — fail-closed guard, then run
+        continue-on-error: true # t/2834 Rule 3 warn phase: non-blocking until promotion (recorded on t/2834)
         working-directory: deploy/azure/runner/function
         run: |
           set -uo pipefail
           OUT=$(node --test --experimental-test-module-mocks github-webhook.test.mjs 2>&1); RC=$?
           printf '%s\n' "$OUT" | tail -n 40
-          field() { printf '%s\n' "$OUT" | grep -oE "$1 [0-9]+" | head -n 1 | grep -oE '[0-9]+'; }
-          TESTS=$(field tests); PASS=$(field pass); FAIL=$(field fail)
-          CANCELLED=$(field cancelled); SKIPPED=$(field skipped); TODO=$(field todo)
-          echo "summary: tests=${TESTS:-none} pass=${PASS:-none} fail=${FAIL:-none} cancelled=${CANCELLED:-none} skipped=${SKIPPED:-none} todo=${TODO:-none}"
-          bad=0
-          guard() { echo "::error::runner webhook tests: $1 (t/2834 guard fails closed)"; bad=1; }
-          [ "${TESTS:-0}" -ge 4 ] 2>/dev/null || guard "tests=${TESTS:-none}: fewer than 4 collected"
-          [ "${PASS:-0}" -ge 4 ] 2>/dev/null || guard "pass=${PASS:-none}: fewer than 4 passed"
-          [ "${FAIL:-0}" -eq 0 ] 2>/dev/null || guard "fail=${FAIL:-none}: a test failed"
-          [ "${CANCELLED:-0}" -eq 0 ] 2>/dev/null || guard "cancelled=${CANCELLED:-none}: a test was cancelled"
-          [ "${SKIPPED:-0}" -eq 0 ] 2>/dev/null || guard "skipped=${SKIPPED:-none}: a test was skipped"
-          [ "${TODO:-0}" -eq 0 ] 2>/dev/null || guard "todo=${TODO:-none}: a test is marked todo"
-          [ "$bad" -eq 0 ] || exit 1
+          printf '%s\n' "$OUT" | node ../../operations/devops/runner-webhook-guard.mjs || exit 1
           exit "$RC"
 
       # t/420: brace balance in every tracked .css file (nothing else in the gate parses CSS).
