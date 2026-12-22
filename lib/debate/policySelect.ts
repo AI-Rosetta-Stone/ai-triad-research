@@ -8,17 +8,25 @@
 import { contentWords } from './claimExtractionPipeline/priorClaimsSelector.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 
+/** `policies` is the list to show; `matched` is how many of its first entries share a content word with the query (the rest are registry-order filler and must not be starred). */
+export interface PolicySelection<T> { policies: T[]; matched: number }
+
+/** URLs carry no topic words ("https", the host): the query is the text around them (t/2892, CL 2: 12 of 65 stored topics are URL-only). */
+export function policyQueryText(parts: readonly (string | undefined)[]): string {
+  return parts.filter((p): p is string => !!p).join(' ').replace(/https?:\/\/\S+/gi, ' ');
+}
+
 export function selectPolicyActions<T extends { id: string; action: string }>(
   registry: readonly T[],
   query: string | undefined,
   limit: number,
-): T[] {
+): PolicySelection<T> {
   // A caller that passes no query has not opted in (the desktop callers do not yet): registry order, as before.
-  if (query === undefined) return registry.slice(0, limit);
+  if (query === undefined) return { policies: registry.slice(0, limit), matched: Math.min(limit, registry.length) };
   const words = contentWords(query);
   if (words.size === 0) {
     warnFallback('the debate topic text has no content words', registry.length);
-    return registry.slice(0, limit);
+    return { policies: registry.slice(0, limit), matched: 0 };
   }
   const scored = registry.map((p, idx) => {
     const aw = contentWords(p.action);
@@ -28,9 +36,10 @@ export function selectPolicyActions<T extends { id: string; action: string }>(
   });
   if (!scored.some(x => x.score > 0)) {
     warnFallback('no policy action shares a content word with the topic', registry.length);
-    return registry.slice(0, limit);
+    return { policies: registry.slice(0, limit), matched: 0 };
   }
-  return scored.sort((a, b) => b.score - a.score || a.idx - b.idx).slice(0, limit).map(x => x.p);
+  const top = scored.sort((a, b) => b.score - a.score || a.idx - b.idx).slice(0, limit);
+  return { policies: top.map(x => x.p), matched: top.filter(x => x.score > 0).length };
 }
 
 function warnFallback(reason: string, registrySize: number): void {
