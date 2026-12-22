@@ -142,12 +142,12 @@ test('t/2815 (TL ruling #5, test 2): a head move, new unrelated files and a late
 });
 
 test('t/2815 (TL ruling #5, test 3): a shared file notifies once, naming it, and names a gate file separately; removal is silent; remove-then-re-add re-raises', () => {
-  const gate = 'lib/eslint-rules/complexity-budget.js';   // a file isGateFile recognises (camp-literal-baseline.json is not on that list yet)
+  const gate = 'lib/eslint-rules/camp-literal-baseline.json';   // t/2815#8: the file the TL ruling names, now on the gate list
   let s = t2815Step([t2815Base(['x.ts', 'shared.ts', gate]), t2815Train(8802, 'b'.repeat(40), { files: ['y.ts', 'shared.ts', gate] })], EMPTY(), tick());
   assert.deepEqual(s.r.actions.map((a) => [a.overlap, a.gateOverlap, a.why]), [[[gate, 'shared.ts'], [gate], 'first']], 'a shared file at first sight fires');
   const text = TEMPLATES['ping-parallel-train'](s.r.actions[0]);
   assert.match(text, /`shared\.ts`/);
-  assert.match(text, /GATE FILE\(S\) among them: `lib\/eslint-rules\/complexity-budget\.js`/);
+  assert.match(text, /GATE FILE\(S\) among them: `lib\/eslint-rules\/camp-literal-baseline.json`/);
   s = t2815Step([t2815Base(['x.ts', 'shared.ts', gate]), t2815Train(8802, 'c'.repeat(40), { files: ['y.ts', 'shared.ts', gate] })], s.ledger, tick());
   assert.equal(s.r.actions.length, 0, 'same overlap, new head: silent');
   s = t2815Step([t2815Base(['x.ts', 'shared.ts', gate]), t2815Train(8802, 'd'.repeat(40), { files: ['y.ts'] })], s.ledger, tick());
