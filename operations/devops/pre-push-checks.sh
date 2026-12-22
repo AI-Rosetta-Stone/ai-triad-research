@@ -367,6 +367,28 @@ _2656_registry_program_files() {
   esac
   return 1
 }
+# Exposure check (Lead, t/2656#1/#5): the install directory is appended whole, so every file in it
+# whose extension Windows resolves as a command (PATHEXT: exe com bat cmd vbs vbe js jse wsf wsh msc
+# cpl scr pif) would become resolvable by the vitest children. The set is PINNED to exactly the two
+# real Microsoft tools a PowerShell 7 install carries (pwsh.exe, createdump.exe); any other
+# command-extension file fails closed instead of being exposed. Prints the unexpected names.
+# A glob inside a SUBSHELL, with globbing turned on there only: the caller's `set -f` state is
+# untouched (the subshell's option changes die with it), and no PATH-resolved `find` (which could
+# be the Windows find.exe) is involved. An unreadable directory yields no names, but the caller
+# has just run pwsh from it, so a directory that cannot be listed would already have failed.
+_2656_unexpected_executables() (
+  set +f
+  for _ue_f in "$1"/* "$1"/.[!.]*; do
+    [ -e "$_ue_f" ] || continue
+    [ -d "$_ue_f" ] && continue
+    _ue_b=${_ue_f##*/}
+    _ue_l=$(printf '%s' "$_ue_b" | tr 'A-Z' 'a-z')
+    case "$_ue_l" in
+      pwsh.exe|createdump.exe) ;;
+      *.exe|*.com|*.bat|*.cmd|*.vbs|*.vbe|*.js|*.jse|*.wsf|*.wsh|*.msc|*.cpl|*.scr|*.pif) printf '%s\n' "$_ue_b" ;;
+    esac
+  done
+)
 # The exposure unit is the verified install directory itself (not a single file): pwsh.exe is an
 # apphost that needs its co-located runtime DLLs, so a lone executable cannot run. The directory
 # is APPENDED to PATH inside the vitest step's subshell — never prepended — so no existing
@@ -401,10 +423,14 @@ discover_pwsh_for_vitest() {
     _2656_pf=$(printf '%s' "$_2656_reg_pf" | sed 's|^\([A-Za-z]\):|/\1|; s|\\|/|g')
     _2656_cand="$_2656_pf/PowerShell/7/pwsh.exe"
     _2656_checked="$_2656_cand (trusted root from HKLM ProgramFilesDir: $_2656_reg_pf)"
-    if _2656_verify_pwsh "$_2656_cand"; then
-      PWSH_FOR_VITEST_DIR=$(dirname "$_2656_cand")
+    if _2656_verify_pwsh "$_2656_cand" && _2656_dir=$(dirname "$_2656_cand") && _2656_extra=$(_2656_unexpected_executables "$_2656_dir") && [ -z "$_2656_extra" ]; then
+      PWSH_FOR_VITEST_DIR=$_2656_dir
       echo "pre-push: t/2656: pwsh is not on PATH; discovered PowerShell 7 at $_2656_cand and scoped it to the vitest child processes only." >&2
       return 0
+    elif [ -n "${_2656_extra:-}" ]; then
+      # Verified, but the directory carries a command-extension file beyond pwsh.exe and createdump.exe:
+      # exposing it would make that name resolvable too, so discovery stops (fail closed).
+      _2656_checked="$_2656_checked; candidate $_2656_cand: verified, but the install directory holds unexpected executable(s) that would become resolvable ($(printf '%s' "$_2656_extra" | tr '\n' ' ')); not exposed"
     else
       if [ -f "$_2656_cand" ]; then
         _2656_reason="present, failed verification"

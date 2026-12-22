@@ -190,6 +190,14 @@ exit 0
             $base = (& git -C $Repo rev-parse HEAD~1).Trim(); $head = (& git -C $Repo rev-parse HEAD).Trim()
             $oldPath = $env:PATH
             $saved = @{}
+            # Hermetic lock: the hook serializes vitest through a MACHINE-WIDE lock (default under
+            # LOCALAPPDATA), so a run would queue behind (up to 1200 s) and contend with every other
+            # agent's real pre-push. Each run gets its own private lock directory.
+            if (-not $ExtraEnv.ContainsKey('AITRIAD_PREPUSH_LOCK_DIR')) {
+                $lockDir = Join-Path ([IO.Path]::GetTempPath()) "t2656-lock-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+                $script:Temps.Add($lockDir)
+                $ExtraEnv = $ExtraEnv.Clone(); $ExtraEnv['AITRIAD_PREPUSH_LOCK_DIR'] = $lockDir
+            }
             Push-Location $Repo
             try {
                 $env:PATH = "$($script:StubDir)$script:Sep$Path"
@@ -378,6 +386,43 @@ exit 0
         $res.Out | Should -Match 'WARN t/2656: pwsh is not on PATH and no verified PowerShell 7 installation was found'
         $res.Out | Should -Match 'not present'
         $res.Out | Should -Match 'winget install Microsoft\.PowerShell'
+        (Get-Content $log) -contains 'pwsh-missing' | Should -BeTrue
+    }
+
+    It 'Windows: exposure is pinned to pwsh.exe and createdump.exe: a verified install with ANOTHER command file fails closed, the same install without it is accepted' {
+        if (-not $IsWindows) { Set-ItResult -Skipped -Because 'discovery is Windows-only (the hook gates on $OSTYPE)' }
+        # Control first: a stub PowerShell 7 that verifies (prints 7), with createdump.exe, a dll and a
+        # ps1 beside it (none of which may block): discovery is accepted.
+        $goodRoot = New-TempDir 't2656-exposegood'
+        $goodDir = Join-Path $goodRoot 'PowerShell/7'
+        New-Item -ItemType Directory -Path $goodDir | Out-Null
+        [IO.File]::WriteAllText((Join-Path $goodDir 'pwsh.exe'), "#!/bin/sh`necho 7`n")
+        [IO.File]::WriteAllText((Join-Path $goodDir 'createdump.exe'), "#!/bin/sh`nexit 0`n")
+        [IO.File]::WriteAllText((Join-Path $goodDir 'pwsh.dll'), 'not a command')
+        [IO.File]::WriteAllText((Join-Path $goodDir 'Install-PowerShellRemoting.ps1'), '# not a PATHEXT command')
+        $r = New-ScratchRepo
+        $fakeGood = New-FakeRegDir "$goodRoot"
+        $markerGood = New-TempDir 't2656-marker-good'
+        $ok = Invoke-Checks $r "$fakeGood$($script:Sep)$(Get-PathWithout 'pwsh')" @{ AITRIAD_PREPUSH_MARKER_DIR = $markerGood }
+        $ok.Out | Should -Match 't/2656: pwsh is not on PATH; discovered PowerShell 7 at'
+        # The same install plus ONE more command-extension file: verified, but NOT exposed.
+        $badRoot = New-TempDir 't2656-exposebad'
+        $badDir = Join-Path $badRoot 'PowerShell/7'
+        New-Item -ItemType Directory -Path $badDir | Out-Null
+        [IO.File]::WriteAllText((Join-Path $badDir 'pwsh.exe'), "#!/bin/sh`necho 7`n")
+        [IO.File]::WriteAllText((Join-Path $badDir 'createdump.exe'), "#!/bin/sh`nexit 0`n")
+        [IO.File]::WriteAllText((Join-Path $badDir 'Helper.CMD'), "@echo off`n")
+        $fakeBad = New-FakeRegDir "$badRoot"
+        $log = Join-Path ([IO.Path]::GetTempPath()) "t2656-log-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+        $script:Temps.Add($log)
+        $markerBad = New-TempDir 't2656-marker-bad'
+        $bad = Invoke-Checks $r "$fakeBad$($script:Sep)$(Get-PathWithout 'pwsh')" @{ AITRIAD_TEST_LOG = $log; AITRIAD_PREPUSH_MARKER_DIR = $markerBad }
+        $bad.Code | Should -Be 1
+        $bad.Out | Should -Match 'WARN t/2656: pwsh is not on PATH and no verified PowerShell 7 installation was found'
+        $bad.Out | Should -Match 'unexpected executable'
+        $bad.Out | Should -Match 'Helper\.CMD'
+        $bad.Out | Should -Match 'not exposed'
+        $bad.Out | Should -Not -Match 'discovered PowerShell 7 at'
         (Get-Content $log) -contains 'pwsh-missing' | Should -BeTrue
     }
 
