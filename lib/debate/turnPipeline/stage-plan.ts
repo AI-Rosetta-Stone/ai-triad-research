@@ -10,6 +10,7 @@ import { validatePlanStage } from '../turnValidator.js';
 import { planStagePrompt } from '../prompts.js';
 import { flattenEnvelope } from '../cacheTypes.js';
 import { planStageEnvelope } from '../envelopes.js';
+import { withTargetedClaims } from './targetedClaims.js';
 import { parseStageResponse, tagProvenance, toPromptJson } from './runTurn-stages.js';
 import { retryTrigger, type StageRun, type StageTemperatures } from './stage-context.js';
 
@@ -32,7 +33,7 @@ async function requestPlan(run: StageRun, briefJson: string, planRepairHints: st
   let planRaw: string;
   let planUsage: { inputTokens: number; outputTokens: number } | undefined;
   if (envelopeGenerate) {
-    const env = planStageEnvelope(stageInput, briefJson);
+    const env = planStageEnvelope(withTargetedClaims(stageInput, briefJson, 'brief'), briefJson);
     if (planRepairHints.length > 0) {
       env.layer4_variable += `\n\n=== REPAIR HINTS (from prior failed attempt) ===\n${planRepairHints.map(h => '- ' + h).join('\n')}\nAddress these issues in your revised plan.`;
     }
@@ -41,7 +42,7 @@ async function requestPlan(run: StageRun, briefJson: string, planRepairHints: st
     planRaw = resp.text;
     planUsage = resp.usage;
   } else {
-    planPromptText = planStagePrompt(stageInput, briefJson);
+    planPromptText = planStagePrompt(withTargetedClaims(stageInput, briefJson, 'brief'), briefJson);
     if (planRepairHints.length > 0) {
       planPromptText += `\n\n=== REPAIR HINTS (from prior failed attempt) ===\n${planRepairHints.map(h => '- ' + h).join('\n')}\nAddress these issues in your revised plan.`;
     }

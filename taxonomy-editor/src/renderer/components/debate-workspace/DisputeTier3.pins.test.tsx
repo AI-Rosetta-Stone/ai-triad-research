@@ -4,11 +4,14 @@
 // t/2597, t/2596 (Quality on #7921): one assertion per behaviour that could be removed with every other test green. Tier 3 of a dispute card keeps its disclosure button for each of its
 // four sources alone and has none without any; a clamped text that was expanded keeps its Show less; a pending strip renders no tally.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { screen, fireEvent, within } from '@testing-library/react';
-import { renderWithTopic as render } from '../../topic/testing';
+import { render as rtlRender, screen, fireEvent, within } from '@testing-library/react';
 import { SynthesisPanelView } from './SynthesisPanel';
 import { expandAllSections } from './expandAllSections.test-util';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
+
+import { topicWrapper } from '../../topic/testing';
+// t/2778: the Why-tab hooks (whyGrounding) read useTopic(), so every render here runs inside a TopicProvider with the built-in AI context.
+const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
 
 const CAMPS = ['accelerationist', 'safetyist', 'skeptic'];
 const synthesis = (over: Record<string, unknown> = {}) => ({

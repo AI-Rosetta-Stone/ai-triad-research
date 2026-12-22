@@ -4,12 +4,15 @@
 // t/1635 (Quality survivors on #6372): the notice is wired into the synthesis panel (SynthesisTop -> SynthesisPanelView -> PanelHeader), sits
 // between the heading and the section links, and its Go to fact checks, busy and focus behaviour.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, fireEvent, waitFor, act } from '@testing-library/react';
-import { renderWithTopic as render } from '../../topic/testing';
+import { render as rtlRender, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 import { SynthesisPanelView } from './SynthesisPanel';
 import { SynthesisTop, type SynthesisTopData } from './SynthesisTop';
 import { resetStaleFailures } from './SynthesisStaleNotice';
+
+import { topicWrapper } from '../../topic/testing';
+// t/2778: the Why-tab hooks (whyGrounding) read useTopic(), so every render here runs inside a TopicProvider with the built-in AI context.
+const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
 
 const mockStore: Record<string, any> = { activeDebate: null, debateGenerating: null, debateError: null, requestSynthesis: vi.fn() };
 vi.mock('../../hooks/useDebateStore', () => ({

@@ -3,8 +3,7 @@
 
 // t/2642 (Quality on #7942): the two camp tab strips call useKeepTabInView with their own tab base id and the selected camp; removing either call site left every other test green.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, fireEvent, waitFor } from '@testing-library/react';
-import { renderWithTopic as render } from '../../topic/testing';
+import { render as rtlRender, screen, fireEvent, waitFor } from '@testing-library/react';
 import type { TranscriptEntry } from '@lib/debate/types';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 
@@ -18,6 +17,10 @@ vi.mock('../../hooks/useTaxonomyStore', () => ({ useTaxonomyStore: (sel: (s: unk
 import { SynthesisPanelView } from './SynthesisPanel';
 import { expandAllSections } from './expandAllSections.test-util';
 import { resetWhyLookup } from './whyGrounding';
+
+import { topicWrapper } from '../../topic/testing';
+// t/2778: the Why-tab hooks (whyGrounding) read useTopic(), so every render here runs inside a TopicProvider with the built-in AI context.
+const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
 
 const CAMPS = ['accelerationist', 'safetyist', 'skeptic'];
 const entry = (id: string, speaker: string, refs: [string, string][]): TranscriptEntry =>

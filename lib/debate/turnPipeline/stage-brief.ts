@@ -80,7 +80,7 @@ export async function briefStage(run: StageRun, briefModel: string, temps: Stage
   if (input.frozenBrief) {
     // Frozen from prior pipeline run — skip generation, reuse output
     brief = input.frozenBrief;
-    briefJson = toPromptJson(brief);
+    briefJson = toPromptJson(brief, true); // compact: the hand-off is not for reading (t/2853)
     console.log(`[pipeline] Brief stage FROZEN — reusing prior output`);
   } else {
     for (let briefAttempt = 0; briefAttempt <= MAX_STAGE_RETRIES; briefAttempt++) {
@@ -116,7 +116,7 @@ export async function briefStage(run: StageRun, briefModel: string, temps: Stage
         stage: 'brief', attempt: briefAttempt,
         model: briefModel, timestamp: new Date().toISOString(),
       });
-      briefJson = toPromptJson(brief);
+      briefJson = toPromptJson(brief, true); // compact: the hand-off is not for reading (t/2853)
       getGlobalRecorder()?.record({
         type: 'turn.stage', component: 'turn-pipeline', level: 'info',
         speaker: input.label, duration_ms: elapsed,

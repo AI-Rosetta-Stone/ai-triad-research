@@ -304,6 +304,25 @@ describe('forTopic (t/2159 F1)', () => {
     expect((await r.resolver.forTopic('ai-policy')).campKeys).toHaveLength(3); // the AI topic itself is untouched
   });
 
+  it('t/2875: onDefaultContext gets the DEFAULT topic context on every successful answer, never another topic, never a refused one', async () => {
+    const handed: string[] = [];
+    const clock = { t: 9_000_000 };
+    const store = new Map<string, string>([['D:/data-a/topic.json', AI_PACK], ['D:/topics/energy/topic.json', energyManifest()]]);
+    const registry = createTopicRegistry({ settingText: TWO_TOPICS, derived: () => { throw new Error('not derived'); }, builtinTopicId: BUILTIN_AI_MANIFEST.topic.id, warn: () => undefined });
+    const resolver = createTopicContextResolver({
+      registry, builtinTopicId: BUILTIN_AI_MANIFEST.topic.id, getDataRoot: () => 'D:/data-a', readFile: async (p) => store.get(p) ?? null,
+      fallback: BUILTIN_AI_MANIFEST, mainRef: 'main', warn: () => undefined, requestTopicId: () => 'ai-policy', onDefaultContext: (c) => { handed.push(String(c.id)); }, now: () => clock.t,
+    });
+    await resolver.forTopic('energy-policy');
+    expect(handed).toEqual([]);
+    await resolver.forTopic('ai-policy'); await resolver.current();
+    expect(handed).toEqual(['ai-policy', 'ai-policy']);
+    store.set('D:/data-a/topic.json', energyManifest()); clock.t += 61_000; // the default root now holds another topic: refused, so not handed on
+    const before = handed.length;
+    await expect(resolver.forTopic('ai-policy')).rejects.toBeDefined();
+    expect(handed.length).toBe(before);
+  });
+
   it('t/2825: a DERIVED one-topic list (no SITE_TOPICS) whose process root holds another topic pack is refused for the default topic too, with no fallback', async () => {
     const r = rig(); r.store.set('D:/data-a/topic.json', energyManifest());
     await expect(r.make().current()).rejects.toMatchObject({ code: 'topic_unavailable', httpStatus: 503 });

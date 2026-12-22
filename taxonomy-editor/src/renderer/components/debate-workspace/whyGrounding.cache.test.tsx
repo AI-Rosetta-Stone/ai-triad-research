@@ -3,9 +3,13 @@
 
 // t/2020: the Why tab's own lookup cache is reset (resetWhyLookup, as a new debate or a test does); the shared bridge cache keeps the four files from being fetched again.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
+import { renderHook as rtlRenderHook, waitFor } from '@testing-library/react';
 import type { TranscriptEntry } from '@lib/debate/types';
 import { makeCountingTaxonomy, type CountingTaxonomy } from '../../bridge/__tests__/taxonomyCacheHarness';
+
+import { topicWrapper } from '../../topic/testing';
+// t/2778: the Why-tab hooks (whyGrounding) read useTopic(), so every render here runs inside a TopicProvider with the built-in AI context.
+const renderHook = ((cb: Parameters<typeof rtlRenderHook>[0], options?: Parameters<typeof rtlRenderHook>[1]) => rtlRenderHook(cb, { ...options, wrapper: topicWrapper() })) as typeof rtlRenderHook;
 
 const h = vi.hoisted(() => ({ load: (() => Promise.resolve(null)) as (pov: string, opts?: { fresh?: boolean }) => Promise<unknown> }));
 vi.mock('@bridge', () => ({ api: { loadTaxonomyFile: (pov: string, opts?: { fresh?: boolean }) => h.load(pov, opts) } }));

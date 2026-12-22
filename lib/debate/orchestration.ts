@@ -68,6 +68,7 @@ import {
   formatSpecifyHint,
 } from './argumentNetwork.js';
 import { effectiveCamp } from './argumentNetwork/utils.js';
+import { loadProvisionalWeights } from './phaseTransitions.js';
 
 import { parseAIJson } from './helpers.js';
 import { parseJsonRobust, formatRecentTranscript, getMoveName } from './helpers.js';
@@ -329,9 +330,10 @@ export async function runModeratorSelection(
   } = input;
 
   const activeLabels = activePovers.map(p => poverInfo[p].label);
+  const netCfg = loadProvisionalWeights().network;
   const recentTranscript = formatRecentTranscript(
     transcript as TranscriptEntry[], 8, contextSummaries,
-    { includeTaxonomyRefs: false },
+    { includeTaxonomyRefs: false, maxChars: netCfg.moderator_recent_exchange_max_chars },
   );
 
   // Initialize or restore moderator state
@@ -374,8 +376,9 @@ export async function runModeratorSelection(
   const { text: edgeContext, edges_used: edgesUsed } = callbacks.formatEdgeContext(activeLabels);
   const anContext = (an && an.nodes.length > 0)
     ? formatArgumentNetworkContext(
-      an.nodes.map(n => ({ id: n.id, text: n.text, speaker: poverInfo[n.speaker]?.label || n.speaker })),
+      an.nodes.map(n => ({ id: n.id, text: n.text, speaker: poverInfo[n.speaker]?.label || n.speaker, computed_strength: n.computed_strength })),
       an.edges,
+      { recent: netCfg.moderator_context_recent_claims, strongest: netCfg.moderator_context_strongest_claims, unaddressed: netCfg.moderator_context_unaddressed_claims },
     )
     : '';
   const qbafContext = an ? buildQbafContext(an, poverInfo) : '';

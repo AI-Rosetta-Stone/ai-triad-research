@@ -15,11 +15,13 @@
     FunctionsToExport = @(
         'Invoke-RSProposalApply'
         'New-RSTopicContext'
+        'Read-RSCampRecord'
         'Resolve-RSTopicContext'
         'Test-RSTaxonomyDir'
         'Test-RSTopicManifest'
         'Update-RSTaxEmbeddings'
         'Use-RSTopic'
+        'Write-RSCampRecord'
     )
     CmdletsToExport   = @()
     VariablesToExport = @()

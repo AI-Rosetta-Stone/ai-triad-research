@@ -7,8 +7,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { screen } from '@testing-library/react';
-import { renderWithTopic as render } from '../../topic/testing';
+import { render as rtlRender, screen } from '@testing-library/react';
 import { usePreferencesStore } from '../../store/preferencesStore';
 
 vi.mock('../../utils/lineageMatcher', () => ({ extractLineageNames: () => [] }));
@@ -19,6 +18,10 @@ import { StatementHowLayout } from './StatementHowLayout';
 import { claimStrengthText } from './ClaimStrengthLine';
 import { SynthesisPanelView } from './SynthesisPanel';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
+
+import { topicWrapper } from '../../topic/testing';
+// t/2778: the Why-tab hooks (whyGrounding) read useTopic(), so every render here runs inside a TopicProvider with the built-in AI context.
+const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
 
 const TRANSCRIPT = [{ id: 'e2', type: 'statement', speaker: 'safetyist', content: 'b', metadata: {} }] as never[];
 const NODES = [{ id: 'AN-1', text: 'Safety claim', source_entry_id: 'e2', taxonomy_refs: [], base_strength: 0.94, computed_strength: 0.96 }] as never[];

@@ -4,8 +4,7 @@
 // t/2442 (Design t/2442#2): the `Research plan` button on an empirical crux: copy, copy and open Gemini or Claude, the visible notice, the failed-copy state.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, fireEvent, waitFor, within } from '@testing-library/react';
-import { renderWithTopic as render } from '../../topic/testing';
+import { render as rtlRender, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 import { buildResearchBrief } from '@lib/debate/researchBrief';
 import type { SynthesisCrux } from '@lib/debate/types/synthesis';
@@ -21,6 +20,10 @@ import { SynthesisPanelView } from './SynthesisPanel';
 import { expandAllSections } from './expandAllSections.test-util';
 import { researchPlansOf, GEMINI_URL, CLAUDE_URL } from './researchPlan';
 import { PLAN_NOTICE, COPY_FAILED, copiedLine, openFailedLine } from './ResearchPlanBlock';
+
+import { topicWrapper } from '../../topic/testing';
+// t/2778: the Why-tab hooks (whyGrounding) read useTopic(), so every render here runs inside a TopicProvider with the built-in AI context.
+const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
 
 const CAMPS = ['accelerationist', 'safetyist', 'skeptic'];
 const crux = (over: Partial<SynthesisCrux> = {}): SynthesisCrux => ({

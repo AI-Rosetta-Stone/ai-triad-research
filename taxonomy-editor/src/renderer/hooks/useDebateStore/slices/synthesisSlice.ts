@@ -1139,7 +1139,7 @@ async function analyzeFactCheck(
   // an unsourced `partially_accurate` is downgraded to `unverifiable`, legacy `verified`
   // → `supported`, and a complete `discrepancy` is surfaced for display. Raw `result`
   // (esp. `points`) is still used below for the argument-network synthesis.
-  const validated = validateFactCheckResult(result, get().activeDebate?.id);
+  const validated = validateFactCheckResult(result, get().activeDebate?.id, storeTopic()); // t/2778: the topic's node ids stay out of a finding
 
   addFactCheckTranscriptEntry(addTranscriptEntry, { selectedText, validated, result, webContext, searchQueries, webCitations, webGrounding });
 

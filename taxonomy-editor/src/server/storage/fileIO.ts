@@ -33,6 +33,8 @@ import { buildNodeSourceIndex } from './nodeSourceIndex.js';
 import { repairSnapshotMojibake } from '../../../../lib/sanitize/repairSnapshotMojibake.js';
 import { BASE_BRANCH_REF, baseBranchForLogs } from './baseBranchRef.js';
 import { followDuplicateOf } from './sourceDuplicateOf.js';
+import { defaultTopicLayout } from './defaultTopicLayout.js';
+import { sourcesAvailable, readSourceMetadata, readSourceRawPdf, resolveSourceDocumentFiles } from './sourceFiles.js';
 import { defaultTopicCampPrefixes } from './defaultTopicCamps.js';
 export { loadSourceCard, type SourceCardPublic } from './sourceCard.js'; // t/2401: the implementation is in sourceCard.ts (this file is at its line limit)
 import { FailClosedUserContentBackend, isPositivelyLocalBackend, isHostedProfile } from './failClosedUserContentBackend.js';
@@ -216,6 +218,7 @@ export function setActiveTaxonomyDir(dirName: string): void {
 }
 
 export function getTaxonomyDir(): string {
+  const layout = defaultTopicLayout(); if (layout !== null) return resolveDataPath(layout.taxonomyDir); // t/2875: the default topic's manifest decides (null: the legacy config below)
   const config = loadDataConfig();
   const base = resolveDataPath(path.dirname(config.taxonomy_dir));
   const active = getActiveTaxonomyDirName();
@@ -1243,9 +1246,8 @@ async function discoveredSourceFrom(name: string, meta: Record<string, any>, sum
  *  The rules live in sourceDuplicateOf.ts; this binds them to the main-pinned source metadata read. */
 export async function resolveDuplicateOf(docId: string): Promise<string | null> {
   assertSafeId(docId, 'document id');
-  const sourcesDir = getSourcesDir();
-  if (!sourcesDir) return null;
-  return followDuplicateOf(docId, (id) => backend.readFile(path.join(sourcesDir, id, 'metadata.json'), { ref: BASE_BRANCH_REF }));
+  if (!sourcesAvailable()) return null; // t/2846: hosted, the files come from the sources repo
+  return followDuplicateOf(docId, readSourceMetadata);
 }
 
 // t/4391: AI-written summaries are pipeline-generated, not user-written.
@@ -1265,7 +1267,7 @@ export async function loadSummary(docId: string): Promise<unknown | null> {
  *  file itself is never rewritten; this is a pure read-time transform, same as
  *  PS's `Read-SnapshotForModel`. WARNs once per call when a repair actually
  *  applied, so the gate's reach is visible without being noisy on clean docs. */
-function repairSnapshotForModel(text: string, sourceId: string): string {
+export function repairSnapshotForModel(text: string, sourceId: string): string {
   const { text: repaired, variant } = repairSnapshotMojibake(text);
   if (variant !== 'none') {
     log.server.warn({ sourceId, variant }, 'Snapshot mojibake repaired on read (t/4394)');
@@ -1299,17 +1301,6 @@ export interface SourceDocumentResolution {
   duplicateOf?: { requestedId: string; canonicalId: string };
 }
 
-/** Find the raw PDF inside a source's `raw/` directory. Returns absolute path or null.
- *  t/4391: an ingested source's raw file is pipeline-generated, not user-written. */
-async function findRawPdfPath(docId: string): Promise<string | null> {
-  const sourcesDir = getSourcesDir();
-  if (!sourcesDir) return null;
-  const rawDir = path.join(sourcesDir, docId, 'raw');
-  const entries = await backend.listDirectory(rawDir, { ref: BASE_BRANCH_REF });
-  const pdf = entries.find(e => e.toLowerCase().endsWith('.pdf'));
-  return pdf ? path.join(rawDir, pdf) : null;
-}
-
 /**
  * Resolve a source document by id. Determines whether the document exists and
  * returns its content (markdown) or a URL to fetch it (PDF).
@@ -1322,57 +1313,14 @@ async function findRawPdfPath(docId: string): Promise<string | null> {
  */
 export async function resolveSourceDocument(docId: string): Promise<SourceDocumentResolution> {
   assertSafeId(docId, 'document id');
-  const sourcesDir = getSourcesDir();
-  if (!sourcesDir) return { available: false, type: null }; // sources unavailable
-
-  // t/1118: a duplicate_of copy resolves to the canonical document (one hop).
-  const canonicalId = await resolveDuplicateOf(docId);
-  if (canonicalId !== null) {
-    const resolved = await resolveSourceDocument(canonicalId);
-    return { ...resolved, duplicateOf: { requestedId: docId, canonicalId } };
-  }
-
-  const docDir = path.join(sourcesDir, docId);
-
-  // Read metadata best-effort to learn the original document type.
-  let sourceType = '';
-  try {
-    // t/4391: ingested source metadata/snapshot are pipeline-generated.
-    const metaRaw = await backend.readFile(path.join(docDir, 'metadata.json'), { ref: BASE_BRANCH_REF });
-    if (metaRaw) sourceType = String(JSON.parse(metaRaw).source_type ?? '').toLowerCase();
-  } catch (err) {
-    // Malformed/missing metadata — fall back to content detection below.
-    getGlobalRecorder()?.record({
-      type: 'system.error',
-      component: 'fileIO',
-      level: 'warn',
-      message: 'source document metadata unreadable',
-      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-    });
-  }
-
-  const pdfPath = await findRawPdfPath(docId);
-  const snapshot = await backend.readFile(path.join(docDir, 'snapshot.md'), { ref: BASE_BRANCH_REF });
-  const fileUrl = `/api/source-documents/${encodeURIComponent(docId)}/file`;
-
-  // Prefer markdown snapshot — renders inline with claim highlighting and
-  // auto-scroll to the fact location. PDFs don't render in Electron's iframe.
-  if (snapshot !== null) {
-    return { available: true, type: 'markdown', content: repairSnapshotForModel(snapshot, docId) };
-  }
-  if (pdfPath) {
-    return { available: true, type: 'pdf', path: fileUrl };
-  }
-  return { available: false, type: null };
+  return resolveSourceDocumentFiles(docId, resolveDuplicateOf, resolveSourceDocument); // t/2846: storage/sourceFiles.ts (fileIO is at its line ceiling)
 }
 
 /** Read the raw PDF bytes for a source document. Returns null if absent. */
 export async function readSourceDocumentPdf(docId: string): Promise<Buffer | null> {
   assertSafeId(docId, 'document id');
   docId = (await resolveDuplicateOf(docId)) ?? docId; // t/1118: /file of a copy id serves the canonical PDF
-  const pdfPath = await findRawPdfPath(docId);
-  if (!pdfPath) return null;
-  return backend.readBinaryFile(pdfPath);
+  return readSourceRawPdf(docId);
 }
 
 // ── Data-root validation (t/3296) — extracted to dataRootValidator.ts ──

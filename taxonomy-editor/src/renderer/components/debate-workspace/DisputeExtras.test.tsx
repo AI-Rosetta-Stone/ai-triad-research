@@ -4,12 +4,15 @@
 // t/1893: an opened dispute row with no positions still shows the reason, rationale, what would change it and resolvability; a row with nothing to show has no caret.
 
 import { describe, it, expect } from 'vitest';
-import { screen, fireEvent } from '@testing-library/react';
-import { renderWithTopic as render } from '../../topic/testing';
+import { render as rtlRender, screen, fireEvent } from '@testing-library/react';
 import { DisputeExtras, MAP_DERIVED_NOTE } from './DisputeExtras';
 import { SynthesisPanelView } from './SynthesisPanel';
 import { expandAllSections } from './expandAllSections.test-util';
 import { buildSynthesisView, type DisputeCardView } from '@lib/debate/synthesisView';
+
+import { topicWrapper } from '../../topic/testing';
+// t/2778: the Why-tab hooks (whyGrounding) read useTopic(), so every render here runs inside a TopicProvider with the built-in AI context.
+const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
 
 const base = { n: 'D1', point: 'P', type: null, about: null, verdict: { kind: 'none' }, why: null, rationale: null, whatWouldChange: null, resolvability: null, positions: [], unmatched: false } as unknown as DisputeCardView;
 

@@ -1848,3 +1848,40 @@ describe('pacing preset values', () => {
     expect(p).toHaveProperty('thorough');
   });
 });
+
+// ── argumentation: claims dried up (t/2848) ───────────────
+describe('argumentation exit when claims dry up (t/2848)', () => {
+  const turn = (round: number, accepted: number, status = 'ok') => ({
+    round, speaker: 'a', text: 't', extraction_status: status, claims_accepted: accepted, claims_rejected: 0, category_validity_ratio: 1,
+  });
+  const ctxWith = (turns: ReturnType<typeof turn>[]) => makeSignalContext({
+    transcript: { currentRound: 8, roundsInPhase: 7, activePovsCount: 3, lastNRounds: (n: number) => turns.slice(-n) },
+  });
+  // Deep dive: cap 3 rounds x 3 voices = 9 turns, min 2 rounds = 6 turns.
+  const config = () => makeConfig({ maxTotalRounds: 12, phaseBoundsOverride: { maxConfrontationRounds: 2, maxArgumentationRounds: 3, maxConcludingRounds: 1 } });
+
+  it('exits to concluding, not forced, when the last two turns each added <= 1 accepted claim', () => {
+    const r = evaluatePhaseTransition(makePhaseState({ rounds_in_phase: 7 }), ctxWith([turn(7, 3), turn(8, 1), turn(9, 0)]), [], config());
+    expect(r.action).toBe('transition');
+    expect(r.new_phase).toBe('concluding');
+    expect(r.force_active).toBe(false);
+    expect(r.reason).toContain('Claims dried up');
+  });
+  it('stays when either of the last two turns added 2 or more', () => {
+    const r = evaluatePhaseTransition(makePhaseState({ rounds_in_phase: 7 }), ctxWith([turn(7, 0), turn(8, 2)]), [], config());
+    expect(r.reason).not.toContain('Claims dried up');
+  });
+  it('does not count a turn whose extraction did not finish', () => {
+    const r = evaluatePhaseTransition(makePhaseState({ rounds_in_phase: 7 }), ctxWith([turn(7, 0), turn(8, 0, 'parse_error')]), [], config());
+    expect(r.reason).not.toContain('Claims dried up');
+  });
+  it('waits out the minimum rounds (cold start)', () => {
+    const r = evaluatePhaseTransition(makePhaseState({ rounds_in_phase: 4 }), ctxWith([turn(3, 0), turn(4, 0)]), [], config());
+    expect(r.action).toBe('stay');
+    expect(r.reason).toContain('Cold start');
+  });
+  it('the cap still wins at its limit', () => {
+    const r = evaluatePhaseTransition(makePhaseState({ rounds_in_phase: 9, total_rounds_elapsed: 12 }), ctxWith([turn(8, 0), turn(9, 0)]), [], config());
+    expect(r.force_active).toBe(true);
+  });
+});

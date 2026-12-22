@@ -546,6 +546,46 @@ export function fixKeysMissingOpenQuote(text: string): string {
   return text.replace(/([{,]\s*)([a-z_][a-z0-9_]*)"(\s*:)/g, '$1"$2"$3');
 }
 
+/**
+ * A key with no quotes at all (`relevance: "high"`), which flash-lite-class models emit now and then (t/2843: 5 of 26
+ * brief calls in one debate, each a complete response that failed only on the bare name). Walks the text outside
+ * strings, so a `, word:` inside a string value is never touched; only an identifier right after `{` or `,` that is
+ * followed by `:` is quoted. Runs only after a plain parse has failed.
+ */
+export function fixBareKeys(text: string): string {
+  let out = '';
+  let inString = false;
+  let escape = false;
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    if (inString) {
+      out += ch;
+      if (escape) escape = false;
+      else if (ch === '\\') escape = true;
+      else if (ch === '"') inString = false;
+      i++;
+      continue;
+    }
+    if (ch === '"') { inString = true; out += ch; i++; continue; }
+    if (ch === '{' || ch === ',') {
+      const m = /^\s*([A-Za-z_][A-Za-z0-9_]*)(\s*:)/.exec(text.slice(i + 1));
+      out += ch;
+      if (m) {
+        const ws = m[0].slice(0, m[0].indexOf(m[1]));
+        out += `${ws}"${m[1]}"${m[2]}`;
+        i += 1 + m[0].length;
+      } else {
+        i++;
+      }
+      continue;
+    }
+    out += ch;
+    i++;
+  }
+  return out;
+}
+
 /** Try to parse JSON, with repair fallback for LLM formatting issues */
 export function parseJsonRobust(text: string): unknown {
   const stripped = stripCodeFences(text);
@@ -562,6 +602,19 @@ export function parseJsonRobust(text: string): unknown {
           type: 'system.error', component: 'parseJsonRobust', level: 'warn',
           message: 'parseJsonRobust restored the opening quote of a key (t/1544)',
           data: { recovery_strategy: 'key-missing-open-quote', payload_length: text.length },
+        });
+        return parsed;
+      } catch { /* fall through to the general repair */ }
+    }
+    // A key with no quotes at all: quote it, then parse (t/2843).
+    const bareFixed = fixBareKeys(stripped);
+    if (bareFixed !== stripped) {
+      try {
+        const parsed = JSON.parse(bareFixed);
+        getGlobalRecorder()?.record({
+          type: 'system.error', component: 'parseJsonRobust', level: 'warn',
+          message: 'parseJsonRobust quoted an unquoted key (t/2843)',
+          data: { recovery_strategy: 'bare-key', payload_length: text.length },
         });
         return parsed;
       } catch { /* fall through to the general repair */ }

@@ -4,8 +4,7 @@
 // t/1699 (docs/ux/debate-why-tab.md §4): in-debate find reaches the Why tab: node labels and reasoning text are counted, the tab and camp holding the
 // current match are selected, and a row holding a match opens.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
-import { renderWithTopic as render } from '../../topic/testing';
+import { render as rtlRender, screen, waitFor } from '@testing-library/react';
 import type { TranscriptEntry } from '@lib/debate/types';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 import { groundingFor } from '@lib/debate/grounding';
@@ -19,6 +18,10 @@ import { SynthesisPanelView } from './SynthesisPanel';
 import { synthesisFindOffsets } from './synthesisFind';
 import { whyFindTexts, whyCampAt, whyRowsWithMatch } from './whyFind';
 import { resetWhyLookup, WHY_CAMPS, type WhyState, type GroundingLookup } from './whyGrounding';
+
+import { topicWrapper } from '../../topic/testing';
+// t/2778: the Why-tab hooks (whyGrounding) read useTopic(), so every render here runs inside a TopicProvider with the built-in AI context.
+const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
 
 const entry = (id: string, speaker: string, refs: [string, string][]): TranscriptEntry =>
   ({ id, timestamp: 't', type: 'statement', speaker, content: 'x', taxonomy_refs: refs.map(([node_id, relevance]) => ({ node_id, relevance })) }) as unknown as TranscriptEntry;

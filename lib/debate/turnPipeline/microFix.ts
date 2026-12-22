@@ -422,13 +422,39 @@ function buildDraftHarvestBlock(
   return parts.length > 0 ? parts.join('\n') : '';
 }
 
+/**
+ * What the pending directive requires, by the move the hint names ("...the moderator's COMMIT directive", "Directive not
+ * followed: COMMIT ..."). Only PIN has the agree/disagree opener; COMMIT is told its commitment structure; every other move
+ * gets no opener rule, since its own directive text already says how to begin (t/2842 I1).
+ */
+function directiveRequirement(hint: string): string {
+  const move = /\b(PIN|PROBE|CHALLENGE|COMMIT|CHECK|REVOICE|CLARIFY|COMPRESS|REDIRECT|BALANCE|SEQUENCE|CRUX_FOCUS|POLICY_CHALLENGE|META-REFLECT)\b/.exec(hint)?.[1];
+  if (move === 'COMMIT') {
+    return 'Your first paragraph must state your commitment: what you concede, what you still hold, and what would change your mind. Put it in the "commitment" object with "concessions", "conditions_for_change" and "sharpest_disagreements".\n' +
+      'This is not optional. A response that skips it will be rejected again.';
+  }
+  if (move === 'PIN') {
+    return 'Your FIRST SENTENCE must begin with "I agree that...", "I disagree that...", or "I conditionally agree:..."\n' +
+      'This is not optional. Responses that do not start this way will be rejected again.';
+  }
+  const named = move ? `the moderator's ${move} directive` : "the moderator's directive";
+  return `Your first paragraph must respond directly to ${named}, as that directive words it.\n` +
+    'This is not optional. A response that skips it will be rejected again.';
+}
+
+/**
+ * Hints from the COMMIT validator (moderator.ts, "Your commitment must include ..."): they name the three commitment
+ * sub-fields and must not trigger other corrections (t/2842). Anchored to that text, not to bare keywords.
+ */
+const COMMITMENT_HINT_RE = /Your commitment must include|commitment.*sub-fields/i;
+
 export function buildRepairBlock(hints: string[], failedStatement?: string, priorDraft?: DraftWorkProduct, targetedFields?: Set<DraftField>): string {
   if (hints.length === 0) return '';
   hints = hints.map(normalizeSpeakerNames);
   const sections: string[] = [];
 
   // Directive non-compliance — include the failed first paragraph so the LLM can see what it wrote
-  const directiveHint = hints.find(h => /directive|first paragraph|PIN|PROBE|CHALLENGE/i.test(h));
+  const directiveHint = hints.find(h => !COMMITMENT_HINT_RE.test(h) && /directive|first paragraph|\b(?:PIN|PROBE|CHALLENGE)\b/i.test(h));
   if (directiveHint) {
     const failedFirstParagraph = failedStatement
       ? failedStatement.split(/\n\s*\n/)[0]?.trim().slice(0, 300)
@@ -438,8 +464,7 @@ export function buildRepairBlock(hints: string[], failedStatement?: string, prio
       (failedFirstParagraph
         ? `The rejected draft began with: "${failedFirstParagraph}..."\nThis was REJECTED because it did not address the moderator's directive.\n`
         : '') +
-      `Your FIRST SENTENCE must begin with "I agree that...", "I disagree that...", or "I conditionally agree:..."\n` +
-      `This is not optional. Responses that do not start this way will be rejected again.`
+      directiveRequirement(directiveHint)
     );
   }
 
@@ -460,7 +485,7 @@ export function buildRepairBlock(hints: string[], failedStatement?: string, prio
   }
 
   // Claim specificity
-  if (hints.some(h => /abstract|number.*entity.*timeline|specific/i.test(h))) {
+  if (hints.some(h => !COMMITMENT_HINT_RE.test(h) && /abstract|number.*entity.*timeline/i.test(h))) {
     sections.push(
       `MANDATORY CORRECTION — ADD SPECIFICS:\n` +
       `The rejected draft lacked concrete details. Include at least one: a specific number ("≥20%"), a named entity ("the EU AI Act"), or a timeline ("by 2028").`
@@ -492,7 +517,7 @@ export function buildRepairBlock(hints: string[], failedStatement?: string, prio
   }
 
   // Commitment schema compliance (COMMIT move)
-  if (hints.some(h => /concessions|conditions_for_change|sharpest_disagreements|commitment.*sub-fields/i.test(h))) {
+  if (hints.some(h => COMMITMENT_HINT_RE.test(h))) {
     sections.push(
       `MANDATORY CORRECTION — COMMITMENT STRUCTURE:\n` +
       `The rejected draft was missing required commitment fields. Your response MUST include a "commitment" object with ALL THREE sub-fields:\n` +
@@ -511,7 +536,7 @@ export function buildRepairBlock(hints: string[], failedStatement?: string, prio
 
   // Catch-all for any unmatched hints
   const unmatched = hints.filter(h =>
-    !(/directive|first paragraph|PIN|PROBE|CHALLENGE|single paragraph|split into|hedge density|abstract.*number|duplicate|repeated text|move_types repeat|constructive move|concessions|conditions_for_change|sharpest_disagreements|commitment.*sub-fields/i.test(h))
+    !(/directive|first paragraph|\b(?:PIN|PROBE|CHALLENGE)\b|single paragraph|split into|hedge density|abstract.*number|duplicate|repeated text|move_types repeat|constructive move|Your commitment must include|commitment.*sub-fields/i.test(h))
   );
   if (unmatched.length > 0) {
     sections.push(

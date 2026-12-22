@@ -9,6 +9,7 @@
  * label and testing tier are not, so the caller injects them through `lookup` at render time.
  */
 import type { TranscriptEntry } from './types/session.js';
+import type { CampSlice } from './campSlice.js';
 
 export type GroundingTier = 'well_tested' | 'contested' | 'cited' | 'untested';
 export type GroundingCategory = 'beliefs' | 'desires' | 'intentions' | 'situations' | 'other';
@@ -43,6 +44,8 @@ export interface GroundingOptions {
   speakers?: readonly string[];
   /** Called once per node id the lookup has no label for. */
   onUnknownLabel?: (id: string) => void;
+  /** The debate topic's camps (t/2778): a node of one of their prefixes gets its BDI category. Absent: the built-in AI prefixes. */
+  camps?: CampSlice;
 }
 
 type GroundingEntry = Pick<TranscriptEntry, 'id' | 'speaker'> & { taxonomy_refs?: readonly { node_id?: unknown; relevance?: unknown }[] | null };
@@ -51,9 +54,19 @@ const BDI_CATEGORIES = ['beliefs', 'desires', 'intentions'] as const;
 
 /** The category from a `{pov}-{category}-{NNN}` id; `sit-*` is situations; anything else (cc-*, odd ids) is other. */
 export function groundingCategory(nodeId: string): GroundingCategory {
+  return groundingCategoryIn(undefined, nodeId);
+}
+
+/** groundingCategory for a topic (t/2778): a node of one of `camps`' prefixes gets its BDI category; `undefined` reads the built-in AI prefixes. */
+export function groundingCategoryIn(camps: CampSlice | undefined, nodeId: string): GroundingCategory {
   if (nodeId.startsWith('sit-')) return 'situations';
   const part = nodeId.split('-')[1];
-  return (BDI_CATEGORIES as readonly string[]).includes(part ?? '') && /^(acc|saf|skp)-/.test(nodeId) ? (part as GroundingCategory) : 'other';
+  return (BDI_CATEGORIES as readonly string[]).includes(part ?? '') && isCampNodeId(nodeId, camps) ? (part as GroundingCategory) : 'other';
+}
+
+/** Whether an id starts with a camp's node prefix (t/2778): the topic's camps when passed, else the built-in AI prefixes. */
+function isCampNodeId(nodeId: string, camps: CampSlice | undefined): boolean {
+  return camps ? camps.camps.some(c => nodeId.startsWith(c.nodePrefix)) : /^(acc|saf|skp)-/.test(nodeId);
 }
 
 export function groundingFor(
@@ -73,7 +86,7 @@ export function groundingFor(
         const label = typeof found === 'string' && found.trim() !== '' ? found : undefined; // a blank label tells the reader nothing: unknown
         const tier = lookup.tier(id);
         if (label === undefined) opts.onUnknownLabel?.(id);
-        node = { id, label: label ?? id, labelKnown: label !== undefined, ...(tier ? { tier } : {}), category: groundingCategory(id), refs: [] };
+        node = { id, label: label ?? id, labelKnown: label !== undefined, ...(tier ? { tier } : {}), category: groundingCategoryIn(opts.camps, id), refs: [] };
         byId.set(id, node);
       }
       node.refs.push({ entryId: entry.id, index, speaker: entry.speaker, relevance: typeof ref.relevance === 'string' ? ref.relevance : '' });

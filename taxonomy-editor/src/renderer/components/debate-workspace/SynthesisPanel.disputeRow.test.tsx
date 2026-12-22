@@ -4,8 +4,7 @@
 // t/1679, amended by t/1806 (docs/ux/debate-dispute-card-round2.md): the D line is a sentence in BDI terms with the question below; in an open row the verdict is on the winning
 // camp's plain badge with its reason line under it, always visible; a collapsed, Unresolved or No-verdict row keeps the header chip.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, fireEvent, within } from '@testing-library/react';
-import { renderWithTopic as render } from '../../topic/testing';
+import { render as rtlRender, screen, fireEvent, within } from '@testing-library/react';
 import { SynthesisPanelView, type PanelFind } from './SynthesisPanel';
 import { expandAllSections } from './expandAllSections.test-util';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
@@ -180,6 +179,10 @@ describe('find in the debate (section 2: plain text, nothing to open)', () => {
 
 // t/2597 (docs/ux/debate-report-calmer.md §5): tier 3 (the disclosure whose label follows the pill, with the chips beside it) and the default-open rule.
 import { tier3Label } from './SynthesisPanel';
+import { topicWrapper } from '../../topic/testing';
+// t/2778: the Why-tab hooks (whyGrounding) read useTopic(), so every render here runs inside a TopicProvider with the built-in AI context.
+const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
+
 describe('tier 3: the rationale disclosure (t/2597)', () => {
   it('the label follows the pill: Why it is unresolved, Why {camp} made the stronger case, otherwise Rationale', () => {
     expect(tier3Label({ kind: 'unresolved' } as never)).toBe('Why it is unresolved');

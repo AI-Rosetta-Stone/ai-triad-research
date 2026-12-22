@@ -4,12 +4,15 @@
 // t/1663 (Quality follow-up on #6397): the call sites that moved from element.scrollIntoView to scrollWithin, each driven through the REAL helper and a
 // real scroller (`.debate-scroll-content`) with stubbed geometry: the scroller scrolls to the target, and scrollIntoView is never called.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { screen, fireEvent, cleanup, act } from '@testing-library/react';
-import { renderWithTopic as render } from '../../topic/testing';
+import { render as rtlRender, screen, fireEvent, cleanup, act } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 import { SynthesisTop, type SynthesisTopData } from './SynthesisTop';
 import { FactCheckTargetLink } from './FactCheckParts';
+
+import { topicWrapper } from '../../topic/testing';
+// t/2778: the Why-tab hooks (whyGrounding) read useTopic(), so every render here runs inside a TopicProvider with the built-in AI context.
+const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
 
 const mockStore: Record<string, unknown> = { activeDebate: null, debateGenerating: null, debateError: null, requestSynthesis: vi.fn() };
 vi.mock('../../hooks/useDebateStore', () => ({

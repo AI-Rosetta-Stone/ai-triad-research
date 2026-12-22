@@ -237,6 +237,9 @@ export interface PovBoundaries {
 export interface PovInfo {
   label: string;
   pov: string;
+  /** Manifest variant id when this is a variant persona (t/2819). */
+  tag?: string;
+  /** @deprecated Legacy UI projection. Resolved sets derive it from the manifest palette; pack persona files never carry it (t/2819). */
   color: string;
   personality: string;
   voice: VoiceSpec;

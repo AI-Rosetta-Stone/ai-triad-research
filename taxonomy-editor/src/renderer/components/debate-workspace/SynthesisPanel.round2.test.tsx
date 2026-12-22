@@ -4,8 +4,7 @@
 // t/825 (spec §13.3 Strongest arguments) and t/829 (spec §13.7 crux Details) in the synthesis panel.
 
 import { describe, it, expect, vi } from 'vitest';
-import { screen, fireEvent, within } from '@testing-library/react';
-import { renderWithTopic as render } from '../../topic/testing';
+import { render as rtlRender, screen, fireEvent, within } from '@testing-library/react';
 import { SynthesisPanelView } from './SynthesisPanel';
 import { expandAllSections } from './expandAllSections.test-util';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
@@ -16,6 +15,10 @@ vi.mock('../../utils/scrollWithin', async (orig) => {
   return { ...actual, scrollWithin: vi.fn(actual.scrollWithin) };
 });
 import { scrollWithin } from '../../utils/scrollWithin';
+
+import { topicWrapper } from '../../topic/testing';
+// t/2778: the Why-tab hooks (whyGrounding) read useTopic(), so every render here runs inside a TopicProvider with the built-in AI context.
+const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
 
 const CAMPS = ['accelerationist', 'safetyist', 'skeptic'];
 

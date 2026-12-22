@@ -215,7 +215,7 @@ Use-RSTopic -TopicContext $c
         $r.Id | Should -Be 'ai-policy'
         $r.AITriad | Should -BeFalse
         $r.AIEnrich | Should -BeFalse
-        @($r.Exports) | Should -Be @('Invoke-RSProposalApply', 'New-RSTopicContext', 'Resolve-RSTopicContext', 'Test-RSTaxonomyDir', 'Test-RSTopicManifest', 'Update-RSTaxEmbeddings', 'Use-RSTopic')
+        @($r.Exports) | Should -Be @('Invoke-RSProposalApply', 'New-RSTopicContext', 'Read-RSCampRecord', 'Resolve-RSTopicContext', 'Test-RSTaxonomyDir', 'Test-RSTopicManifest', 'Update-RSTaxEmbeddings', 'Use-RSTopic', 'Write-RSCampRecord')
     }
 }
 

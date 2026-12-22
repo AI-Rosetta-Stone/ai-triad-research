@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { targetedClaimsSlot } from './promptSlots.js';
 import type { PromptEnvelope } from './cacheTypes.js';
 import type { StagePromptInput } from './prompts.js';
 import type { SpeakerId } from './types.js';
@@ -163,7 +164,7 @@ export function planStageEnvelope(input: StagePromptInput, brief: string): Promp
     layer3_turn: input.taxonomyContext,
 
     layer4_variable: [
-      `=== SITUATION BRIEF ===\n${brief}`,
+      `=== SITUATION BRIEF ===\n${brief}${targetedClaimsSlot(input)}`,
       moveHistoryBlock,
       flaggedBlock,
       interventionBlock,
@@ -289,7 +290,7 @@ Your first sentence should briefly acknowledge the moderator's point as it relat
 
     layer4_variable: [
       `=== SITUATION BRIEF ===\n${brief}`,
-      `=== YOUR ARGUMENT PLAN ===\n${plan}`,
+      `=== YOUR ARGUMENT PLAN ===\n${plan}${targetedClaimsSlot(input)}`,
       interventionBlock,
       `=== YOUR ASSIGNMENT ===\nAddress ${input.addressing === 'general' ? 'the panel' : input.addressing} on this point: ${input.focusPoint}`,
       phaseDirective,

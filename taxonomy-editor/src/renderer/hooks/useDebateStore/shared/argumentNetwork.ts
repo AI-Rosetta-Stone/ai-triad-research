@@ -25,6 +25,7 @@ import { trace, newCallId, TraceEventName } from '../../../lib/trace';
 import { factCheckToBaseStrength } from '@lib/debate/argumentNetwork';
 import { normalizeSteelmanTarget, steelmanVerdict } from '@lib/debate/steelman';
 import { validateFactCheckResult } from '@lib/debate/factCheckValidator';
+import { storeTopic } from './storeTopic'; // t/2778: the fact-check finding's camp prefixes, read at call time
 import { evaluateLookaheadPerClaim, buildClaimAnalysis } from '@lib/debate/lookaheadGate';
 import type { LookaheadDiagnostics, LookaheadGateResult, ClaimAnalysis, PerClaimResult } from '@lib/debate/lookaheadGate';
 import { triggerManualDump } from '../../../lib/flightRecorderInit';
@@ -834,7 +835,7 @@ export function performFactCheckVerdict(
   // Gate + normalize the auto-verification verdict (t/1828): unsourced
   // `partially_accurate` → `unverifiable`, legacy `verified` → `supported`, so the
   // verdict that reaches factCheckToBaseStrength (and verification_status) is correct.
-  const validated = validateFactCheckResult({ ...vParsed, explanation }, debateId);
+  const validated = validateFactCheckResult({ ...vParsed, explanation }, debateId, storeTopic()); // t/2778: the topic's node ids stay out of a finding
   const verdict = validated.verdict;
   const fcConfidence = vParsed.confidence as string | undefined;
 
