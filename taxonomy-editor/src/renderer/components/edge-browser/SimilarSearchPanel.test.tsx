@@ -5,7 +5,8 @@
 // embedding match to a node that's since been superseded should never surface as a result.
 
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing'; // t/2651: the edge browser reads the topic's camps
 
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => null }));
 vi.mock('../settings/ApiKeyErrorMessage', () => ({ ApiKeyErrorMessage: () => <div /> }));

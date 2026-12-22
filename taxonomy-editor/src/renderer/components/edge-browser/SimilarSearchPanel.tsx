@@ -2,7 +2,9 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { useState, useMemo, useCallback, useRef, useEffect } from 'react';
-import { nodePovFromId, SITUATION_PREFIX } from '@lib/debate/nodeIdUtils';
+import { SITUATION_PREFIX } from '@lib/debate/nodeIdUtils';
+import { usePovMeta } from './usePovMeta';
+import type { TabId } from '../../types/taxonomy';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { allNodesById, isSuperseded } from '../../hooks/useTaxonomyStore/superseded';
 import { useLongPressContextMenu, type ContextMenuLikeEvent } from '../../hooks/useLongPressContextMenu';
@@ -58,6 +60,7 @@ function SimilarSearchRow({ row, showIds, onRowClick, onContextMenu }: {
 }
 
 export function SimilarSearchPanel({ width, onAnalyze }: SimilarSearchPanelProps) {
+  const povMeta = usePovMeta();
   const [descMode] = useDescriptionMode();
   const {
     similarResults,
@@ -219,8 +222,8 @@ export function SimilarSearchPanel({ width, onAnalyze }: SimilarSearchPanelProps
   };
 
   const resolveTab = (id: string) => {
-    const pov = nodePovFromId(id);
-    if (pov) return pov as 'accelerationist' | 'safetyist' | 'skeptic' | 'situations';
+    const pov = povMeta.keyFromNodeId(id);
+    if (pov) return pov as TabId;
     if (id.startsWith('conflict-')) return 'conflicts' as const;
     return null;
   };
