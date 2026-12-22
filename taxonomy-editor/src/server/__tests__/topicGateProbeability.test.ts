@@ -157,7 +157,7 @@ describe('server.ts runs the check in that order (a source pin: a fake context w
     expect(gate).toBeGreaterThan(identity);
     expect(mint).toBeGreaterThan(gate);
     expect(authGate).toBeGreaterThan(gate);
-    expect(src.slice(gate, gate + 700)).toContain('writeUnknownTopic(res)');
+    expect(src.slice(gate, gate + 700)).toContain('refuseUnknownTopic(req, res, STATIC_DIR)');
   });
   it('the upgrade: after the prefix step, BEFORE isWebSocketAuthorized (the 401), by the same function', () => {
     const prefixStep = src.indexOf('const wsPrefix = parseTopicPrefix(');

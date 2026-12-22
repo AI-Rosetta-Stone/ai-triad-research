@@ -31,6 +31,11 @@ export const EXACT_ROUTE_ROWS: Readonly<Record<string, ClassRow>> = Object.freez
   'GET /api/container-mentions/:containerId': topic('the request topic container mentions (t/2170 B2 group 3a)'),
   'GET /api/lineage-categories': topic('the request topic lineage categories (t/2170 B2 group 3a)'),
   'GET /api/lineage-info': topic('the request topic lineage enrichments (t/2170 B2 group 3a)'),
+  'GET /api/node-source-index/:nodeId': topic('the request topic sources of one node (t/2170 B2 group 3b)'),
+  'GET /api/source-evidence-index': topic('the request topic source evidence index, cached per topic (t/2170 B2 group 3b)'),
+  'GET /api/nodes/:id/aligned': topic('the request topic aligned items of one node (t/2569, t/2170 B2 group 3b)'),
+  'GET /api/source-documents/:docId': topic('the request topic source document (text or the PDF path), read through its own backend (t/2170 B2 group 3c)'),
+  'GET /api/source-documents/:docId/file': topic('the request topic source PDF, read through its own backend, never shared (t/2170 B2 group 3c)'),
   'GET /api/conflicts': topic('the request topic conflicts, read through its own backend; the shared cache serves the default topic only (t/2170 B2 group 2)'),
   'GET /api/conflicts/clusters': topic('the request topic conflict clusters (t/2170 B2 group 2)'),
   'GET /api/cruxes': topic('the request topic aggregated cruxes (t/2170 B2 group 2)'),
@@ -44,7 +49,6 @@ export const EXACT_ROUTE_ROWS: Readonly<Record<string, ClassRow>> = Object.freez
   "GET /api/admin/errors/summary": site("site error list summary: a site-level root"),
   // 'GET /api/admin/errors/:id' stays `default-only`: it also calls `fileIO.listFlightRecorderDumpIds`, and flight-recorder dumps are per topic since K3b (Platform Architect p/475#67).
   "GET /api/admin/health": site("site health view: reads the site feedback and error lists, the admin allow-list, the per-topic readiness snapshot (admin-only, lists every topic by design) and the state-store counters; it reads no topic's data"),
-  // 'GET /api/nodes/:id/aligned' stays `default-only` (via '/api/nodes') until step B: its handler asks `ctx.topic.current()`, which is still the DEFAULT topic's context; it becomes `topic` in the change that adds `ctx.topic.forRequest()` (t/2170 B).
   "GET /third-party-notices": site("static site text"),
   "GET /healthz": site("health probe, the same for every topic"),
   "GET /readyz": site("health probe, one answer for the site"),

@@ -139,13 +139,13 @@ describe('the 503 the gate writes', () => {
     const writeHead = vi.fn();
     const end = vi.fn();
     refuseTopicUnavailable({ writeHead, end });
-    expect(writeHead).toHaveBeenCalledWith(503, { 'Content-Type': 'application/json', 'Retry-After': String(TOPIC_RETRY_AFTER_SECONDS) });
+    expect(writeHead).toHaveBeenCalledWith(503, { 'Content-Type': 'application/json', 'Retry-After': String(TOPIC_RETRY_AFTER_SECONDS), Vary: 'Accept' });
     expect(end).toHaveBeenCalledTimes(1);
     expect(end).toHaveBeenCalledWith('{"error":"Topic unavailable"}');
   });
   it('server.ts calls it and writes no 503 of its own', () => {
     const src = fs.readFileSync(path.resolve(__dirname, '..', 'server.ts'), 'utf-8');
-    expect(src).toContain('refuseTopicUnavailable(res)');
+    expect(src).toContain('refuseUnavailableTopic(req, res, STATIC_DIR)');
     expect(src).not.toContain('TOPIC_UNAVAILABLE_BODY');
   });
 });

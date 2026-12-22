@@ -39,7 +39,7 @@ beforeEach(() => {
 type Out = { status: number; body: unknown };
 async function get(id: string, ctx?: Partial<ServerCtx>, signedIn = false): Promise<Out> {
   const routes: { method: string; path: string; handler: Handler }[] = [];
-  registerAlignedRoutes(createRouter(routes), { topic: { current: async () => BUILTIN_AI_CONTEXT }, defaultTopicId: BUILTIN_AI_CONTEXT.id, topicAllowsAnonymousReading: () => true, ...ctx } as ServerCtx);
+  registerAlignedRoutes(createRouter(routes), { topic: { forRequest: async () => BUILTIN_AI_CONTEXT }, defaultTopicId: BUILTIN_AI_CONTEXT.id, topicAllowsAnonymousReading: () => true, ...ctx } as ServerCtx);
   const route = routes.find(r => r.method === 'GET' && r.path === '/api/nodes/:id/aligned')!;
   const out: Out = { status: 200, body: null };
   const res = {
@@ -74,7 +74,7 @@ describe('GET /api/nodes/:id/aligned: another topic, and the rationale cap (t/25
     }, [edge('acc-beliefs-001', 'saf-beliefs-001', 0.95, { rationale: 'energy edge' })], 'energy-v1');
     const get2 = vi.fn(async (id: string) => { if (id !== 'energy') throw new Error('the registry is asked only for non-default topics'); return { kind: 'filesystem', topicId: id, backend, sessionManager: null }; });
     const withRegistry = { topicBackends: { get: get2 } } as unknown as Partial<ServerCtx>;
-    const energy = await get('acc-beliefs-001', { ...withRegistry, topic: { current: async () => OTHER } as never });
+    const energy = await get('acc-beliefs-001', { ...withRegistry, topic: { forRequest: async () => OTHER } as never });
     expect(energy.status).toBe(200);
     expect(energy.body).toMatchObject([{ id: 'saf-beliefs-001', label: 'Energy saf one', rationale: 'energy edge' }]);
     const dflt = await get('acc-beliefs-001', withRegistry);
@@ -87,7 +87,7 @@ describe('GET /api/nodes/:id/aligned: another topic, and the rationale cap (t/25
   it('t/2569 (Security p/93#532): a GATED non-default topic (anonymousReading false) is 404 "Unknown topic" for an anonymous caller, 200 for a signed-in one; an OPEN one is 200 for both; no reader is called for the refused caller', async () => {
     const backend = packBackend(OTHER, { accelerationist: { nodes: [node('acc-beliefs-001', 'E acc')] }, safetyist: { nodes: [node('saf-beliefs-001', 'E saf')] }, skeptic: { nodes: [] } }, [edge('acc-beliefs-001', 'saf-beliefs-001')], 'v');
     const get2 = vi.fn(async (id: string) => ({ kind: 'filesystem', topicId: id, backend, sessionManager: null }));
-    const base = { topic: { current: async () => OTHER } as never, topicBackends: { get: get2 } as never };
+    const base = { topic: { forRequest: async () => OTHER } as never, topicBackends: { get: get2 } as never };
     const gated = { ...base, topicAllowsAnonymousReading: () => false };
     const open = { ...base, topicAllowsAnonymousReading: () => true };
     const anonGated = await get('acc-beliefs-001', gated);
@@ -104,7 +104,7 @@ describe('GET /api/nodes/:id/aligned: another topic, and the rationale cap (t/25
   });
 
   it('t/2569: a non-default topic whose backend cannot be had answers 500 fixed, never the default topic data', async () => {
-    const r = await get('acc-beliefs-001', { topic: { current: async () => OTHER } as never, topicBackends: { get: async () => { throw new Error('SECRET'); } } as never });
+    const r = await get('acc-beliefs-001', { topic: { forRequest: async () => OTHER } as never, topicBackends: { get: async () => { throw new Error('SECRET'); } } as never });
     expect(r.status).toBe(500);
     expect(JSON.stringify(r.body)).not.toContain('SECRET');
     expect(h.edgesReads).toBe(0);

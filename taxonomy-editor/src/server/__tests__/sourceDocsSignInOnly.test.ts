@@ -30,7 +30,7 @@ import { registerSourcesRoutes } from '../routes/sources.js';
 type Res = { status: number; headers: Record<string, string>; raw: Buffer | string };
 async function call(path: string, url: string, params: Record<string, string>): Promise<Res> {
   const routes: { method: string; path: string; handler: Handler }[] = [];
-  registerSourcesRoutes(createRouter(routes), {} as ServerCtx);
+  registerSourcesRoutes(createRouter(routes), { defaultTopicId: 'ai-triad', topic: { forRequest: async () => ({ id: 'ai-triad' }) } } as unknown as ServerCtx);
   const route = routes.find(r => r.method === 'GET' && r.path === path)!;
   const out: Res = { status: 200, headers: {}, raw: '' };
   const res = {

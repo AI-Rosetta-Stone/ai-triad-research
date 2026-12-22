@@ -15,6 +15,7 @@ import { json, error, param, query, statusForError, codeForError, requireBaseVer
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import * as fileIO from '../storage/fileIO.js';
 import { isDataAvailableFor, readLineageCategoriesFor, readLineageEnrichmentsFor } from '../storage/topicPackFileReaders.js';
+import { readNodeSourcesFor } from '../storage/topicNodeSources.js';
 import { topicReaders } from './topicReaders.js';
 import { stripEdgeRationale, type EdgesData } from '../../../../lib/edges/stripEdgeRationale.js';
 import { mergeEdgesPreservingRationale, type EdgeMergeWarn } from '../../../../lib/edges/mergeEdgesPreservingRationale.js';
@@ -222,14 +223,15 @@ export function registerEdgesRoutes(r: Router, ctx: ServerCtx): void {
   get('/api/node-source-index/:nodeId', async (req, res) => {
     try {
       const nodeId = param(req, 'nodeId', '/api/node-source-index/:nodeId');
-      json(res, await fileIO.getNodeSources(nodeId));
+      const topic = await ctx.topic.forRequest(); // t/2170 B2 group 3b: the request topic, once
+      json(res, isDefault(topic) ? await fileIO.getNodeSources(nodeId) : await readNodeSourcesFor(await scopeOf(topic), nodeId));
     } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error', component: 'node-source-index', level: 'error',
         message: 'Failed to build per-node source index',
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
-      error(res, String(err), 500, err);
+      error(res, 'The node sources could not be read', statusForError(err), err);
     }
   });
 

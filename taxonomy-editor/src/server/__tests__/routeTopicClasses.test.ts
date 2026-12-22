@@ -31,11 +31,11 @@ describe('the route table is fully classed (t/2170 B0)', () => {
 
   it('the only `topic` routes are the ones whose handler already reads the request topic (a short list that grows with step B)', () => {
     const topicRoutes = routes.filter((r) => classifyRoute(r.method, r.path) === 'topic').map((r) => `${r.method} ${r.path}`);
-    expect([...topicRoutes].sort()).toEqual(['GET /api/config/client', 'GET /api/conflicts', 'GET /api/conflicts/clusters', 'GET /api/container-mentions/:containerId', 'GET /api/cruxes', 'GET /api/data/available', 'GET /api/lineage-categories', 'GET /api/lineage-info', 'GET /api/policy-registry', 'GET /api/taxonomy/:pov', 'GET /api/taxonomy/synthetic/:pov', 'GET /api/topic']);
+    expect([...topicRoutes].sort()).toEqual(['GET /api/config/client', 'GET /api/conflicts', 'GET /api/conflicts/clusters', 'GET /api/container-mentions/:containerId', 'GET /api/cruxes', 'GET /api/data/available', 'GET /api/lineage-categories', 'GET /api/lineage-info', 'GET /api/node-source-index/:nodeId', 'GET /api/nodes/:id/aligned', 'GET /api/policy-registry', 'GET /api/source-documents/:docId', 'GET /api/source-documents/:docId/file', 'GET /api/source-evidence-index', 'GET /api/taxonomy/:pov', 'GET /api/taxonomy/synthetic/:pov', 'GET /api/topic']);
   });
 
   it('the aligned route is default-only until it asks for the request topic (t/2170 B)', () => {
-    expect(classifyRoute('GET', '/api/nodes/:id/aligned')).toBe('default-only');
+    expect(classifyRoute('GET', '/api/nodes/:id/aligned')).toBe('topic');
   });
 });
 
@@ -75,13 +75,13 @@ describe('topicRouteGate (t/2170 B0)', () => {
 describe('server.ts wiring (a source pin: a fake context would not see it)', () => {
   const src = fs.readFileSync(path.join(here, '..', 'server.ts'), 'utf8');
   it('the gate runs AFTER the readiness gate and BEFORE the router dispatch, and writes the unknown-topic answer through the one writer', () => {
-    const ready = src.indexOf('refuseTopicUnavailable(res)');
+    const ready = src.indexOf('refuseUnavailableTopic(req, res, STATIC_DIR)');
     const gate = src.indexOf('topicRouteGate({');
     const dispatch = src.indexOf('await dispatchMatchedRoute(req, res, route, reqPath);');
     expect(ready).toBeGreaterThan(-1);
     expect(gate).toBeGreaterThan(ready);
     expect(dispatch).toBeGreaterThan(gate);
-    expect(src).toMatch(/if \(topicVerdict === 'unknown-topic'\) \{ writeUnknownTopic\(res\); return; \}/);
+    expect(src).toMatch(/if \(topicVerdict === 'unknown-topic'\) \{ refuseUnknownTopic\(req, res, STATIC_DIR\); return; \}/);
   });
   it('the terminal upgrade is refused under a non-default topic prefix before it is allowed', () => {
     const terminal = src.indexOf("url.pathname === '/ws/terminal'");
@@ -113,10 +113,10 @@ describe('the unknown-topic refusal of the gate equals the prefix refusal (p/475
   const src = fs.readFileSync(path.join(here, '..', 'server.ts'), 'utf8');
   it('the prefix step and the gate write it through the same writer; the unavailable refusal is 403 with no-store and a code', () => {
     const prefixStep = src.indexOf("Refused a request for an unknown or malformed topic id");
-    expect(src.slice(prefixStep, prefixStep + 200)).toContain('writeUnknownTopic(res)');
+    expect(src.slice(prefixStep, prefixStep + 200)).toContain('refuseUnknownTopic(req, res, STATIC_DIR)');
     expect(src).toContain("res.writeHead(403, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });");
     const writer = fs.readFileSync(path.join(here, '..', 'topicPrefix.ts'), 'utf8');
-    expect(writer).toContain("res.writeHead(404, { 'Content-Type': 'application/json' });");
+    expect(writer).toContain("res.writeHead(404, { 'Content-Type': 'application/json', Vary: 'Accept' });");
     expect(writer).toContain('JSON.stringify(UNKNOWN_TOPIC_BODY)');
   });
 });
