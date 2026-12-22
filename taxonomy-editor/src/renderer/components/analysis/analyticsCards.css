@@ -89,7 +89,9 @@ button.analytics-model-row[aria-pressed='true'] {
   flex: 0 0 48px;
   height: 6px;
   border-radius: var(--radius-sm);
-  background: var(--bg-primary);
+  /* t/2874 Design review: --bg-primary vanished against the card in light themes;
+     tertiary is the paired between-surface token in all four themes (styles.css). */
+  background: var(--bg-tertiary);
   overflow: hidden;
 }
 
