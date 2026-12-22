@@ -21,6 +21,9 @@ export const DETAILS_FAILED = 'Details could not be loaded.';
 const cache = new Map<string, SourceCard | null>();
 const inflight = new Map<string, Promise<SourceCard | null>>();
 
+let running = 0;
+const waiting: Array<() => void> = [];
+
 /** Test hook: forget every answer. */
 export function resetSourceCardCache(): void { cache.clear(); inflight.clear(); running = 0; waiting.length = 0; }
 
@@ -29,8 +32,6 @@ export function resetSourceCardCache(): void { cache.clear(); inflight.clear(); 
 export const MAX_CONCURRENT_CARDS = 3;
 const MAX_RATE_RETRIES = 2;
 const MAX_WAIT_S = 60;
-let running = 0;
-const waiting: Array<() => void> = [];
 function release(): void { const next = waiting.shift(); if (next) next(); else running -= 1; }
 
 const sleep = (s: number) => new Promise<void>(resolve => { setTimeout(resolve, s * 1000); });
@@ -40,6 +41,7 @@ async function askWithRateRetry(docId: string): Promise<SourceCardAnswer> {
   for (let attempt = 0; ; attempt++) {
     try { return await api.getSourceCard(docId); } catch (err) {
       if (!isRateLimited(err) || attempt >= MAX_RATE_RETRIES) throw err;
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'source-card-details', level: 'warn', message: `Source card ${docId} is rate limited; asking again after its Retry-After (attempt ${attempt + 1} of ${MAX_RATE_RETRIES})` });
       await sleep(Math.min(err.retryAfterS ?? 5, MAX_WAIT_S));
     }
   }
