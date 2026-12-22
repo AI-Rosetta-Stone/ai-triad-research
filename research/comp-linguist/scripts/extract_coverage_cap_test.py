@@ -2,8 +2,8 @@ import random
 
 import extract_coverage_cap as cap
 
-random.seed(7)
-WORDS = [f"w{random.randrange(10**6):06d}" for _ in range(400)]
+_rng = random.Random(7)
+WORDS = [f"w{_rng.randrange(10**6):06d}" for _ in range(400)]
 DOC = " ".join(WORDS)  # 400 distinct 8-char words: every 40-char window is unique
 
 
@@ -46,6 +46,54 @@ def test_trim_brings_run_under_cap_and_drops_rejected_first():
     assert dropped[0]["claim_id"] == "c3"
     assert dropped[1]["claim_id"] == "c9"
     assert len(kept) + len(dropped) == len(claims)
+
+
+def test_overlapping_claims_count_the_shared_span_once():
+    a = " ".join(WORDS[:150])
+    c = " ".join(WORDS[75:225])  # half of it repeats a
+    assert cap.coverage_share(DOC, [a, a]) == cap.coverage_share(DOC, [a])
+    union = cap.coverage_share(DOC, [" ".join(WORDS[:225])])
+    assert abs(cap.coverage_share(DOC, [a, c]) - union) < 1e-9
+
+
+def test_trim_ranks_judge_fail_before_flagged_before_clean():
+    claims = [{"claim_id": f"c{i}", "proposition": p} for i, p in enumerate(sentences(400, 20))]
+    claims[5]["judge"] = {"verdict": "fail"}
+    claims[6]["flags"] = ["x"]
+    _, dropped = cap.trim_to_cap(DOC, claims)
+    assert [c["claim_id"] for c in dropped[:2]] == ["c5", "c6"]
+
+
+def test_trim_order_is_independent_of_input_order():
+    claims = [{"claim_id": f"c{i:02d}", "proposition": p} for i, p in enumerate(sentences(400, 20))]
+    claims[5]["judge"] = {"verdict": "fail"}
+    ids = lambda cs: [c["claim_id"] for c in cs]
+    _, base = cap.trim_to_cap(DOC, claims)
+    for seed in range(5):
+        shuffled = claims[:]
+        random.Random(seed).shuffle(shuffled)
+        _, dropped = cap.trim_to_cap(DOC, shuffled)
+        assert ids(dropped) == ids(base)
+    # equal-size claims of one rank drop in claim_id order
+    assert ids(base[1:]) == sorted(ids(base[1:]))
+
+
+def test_trim_duplicate_span_needs_both_copies_dropped():
+    dup = " ".join(WORDS[:240])  # 60% of the document, held by two claims
+    claims = [{"claim_id": "a1", "proposition": dup}, {"claim_id": "a2", "proposition": dup}]
+    kept, dropped = cap.trim_to_cap(DOC, claims)
+    assert [c["claim_id"] for c in dropped] == ["a1", "a2"] and kept == []
+
+
+def test_trim_drops_largest_coverage_first_within_a_rank():
+    claims = [
+        {"claim_id": "z-big", "proposition": " ".join(WORDS[:200])},
+        {"claim_id": "a-small", "proposition": " ".join(WORDS[200:250])},
+        {"claim_id": "b-mid", "proposition": " ".join(WORDS[250:300])},
+    ]
+    kept, dropped = cap.trim_to_cap(DOC, claims)
+    assert [c["claim_id"] for c in dropped] == ["z-big"]
+    assert [c["claim_id"] for c in kept] == ["a-small", "b-mid"]
 
 
 def test_trim_leaves_a_run_under_cap_untouched():
