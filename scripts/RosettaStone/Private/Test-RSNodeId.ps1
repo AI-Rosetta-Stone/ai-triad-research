@@ -62,12 +62,8 @@ function Test-RSNodeId {
         return $true
     }
 
-    # The prefix list as prose: 'a', 'a or b', 'a, b, or c'.
-    $PrefixProse = switch ($Prefixes.Count) {
-        1       { $Prefixes[0] }
-        2       { "$($Prefixes[0]) or $($Prefixes[1])" }
-        default { "$(($Prefixes[0..($Prefixes.Count - 2)]) -join ', '), or $($Prefixes[-1])" }
-    }
+    # The prefix list as prose: 'a or b', 'a, b, or c' (the topic schema requires at least two camps).
+    $PrefixProse = if ($Prefixes.Count -eq 2) { "$($Prefixes[0]) or $($Prefixes[1])" } else { "$(($Prefixes[0..($Prefixes.Count - 2)]) -join ', '), or $($Prefixes[-1])" }
     throw (New-RSActionableError `
         -Goal "Create taxonomy node with valid ID" `
         -Problem "Invalid node ID '$Id'. Expected format: {$($Prefixes -join '|')}-{beliefs|desires|intentions}-{NNN}, sit-{NNN}, cc-{NNN}, or pol-{NNN}" `

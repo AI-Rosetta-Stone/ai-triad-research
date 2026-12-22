@@ -197,6 +197,29 @@ Describe 'Invoke-RSProposalApply with a non-AI context (t/2619)' -Tag 'unit' {
         )
     }
 
+    It 'a situations apply other than NEW needs no -NewSituationNode (Quality p/375#169)' {
+        $doc = '{ "last_modified": "x", "nodes": [ { "id": "sit-001", "label": "S", "description": "d" } ] }' | ConvertFrom-Json
+        $r = Invoke-RSProposalApply -TopicContext $script:Zoo -Document $doc -Now $script:Now -Aphorism {} `
+            -Proposal (script:P '{ "pov": "situations", "action": "RELABEL", "target_node_id": "sit-001", "label": "S2", "description": null }')
+        $r.Success | Should -BeTrue
+        $doc.nodes[0].label | Should -Be 'S2'
+    }
+
+    It 'a relabel that only changes case counts as renamed (Quality p/375#169)' {
+        $r = Invoke-RSProposalApply -TopicContext $script:Zoo -Document (script:New-Doc) -Now $script:Now -Aphorism {} `
+            -Proposal (script:P '{ "pov": "lions", "action": "RELABEL", "target_node_id": "lio-beliefs-001", "label": "PRIDE", "description": null }')
+        @($r.Changes.Renamed) | Should -Be @('lio-beliefs-001')
+    }
+
+    It 'a node with no label is read as an empty label in the change summary, so it is not counted as renamed (Quality p/375#169)' {
+        $doc = '{ "last_modified": "x", "nodes": [ { "id": "lio-beliefs-001", "category": "Beliefs" }, { "id": "lio-beliefs-002", "category": "Beliefs", "label": "b", "description": "d" } ] }' | ConvertFrom-Json
+        $r = Invoke-RSProposalApply -TopicContext $script:Zoo -Document $doc -Now $script:Now -Aphorism {} `
+            -Proposal (script:P '{ "pov": "lions", "action": "RELABEL", "target_node_id": "lio-beliefs-002", "label": "b2", "description": null }')
+        $r.Success | Should -BeTrue
+        @($r.Changes.Renamed) | Should -Be @('lio-beliefs-002')
+        @($r.Changes.Added).Count | Should -Be 0
+    }
+
     It 'reads the clock nowhere: every date in the result is from -Now (PA item 5)' {
         Mock -ModuleName RosettaStone Get-Date { throw 'the clock was read' }
         $doc = script:New-Doc
