@@ -40,7 +40,7 @@ export const remarkColorizePov: Plugin<[ColorizePovCampsOptions], Root> = (optio
       let m: RegExpExecArray | null;
       while ((m = re.exec(value)) !== null) {
         // A capital letter is required, for every topic: 'skeptic' in running text is the common noun, 'Skeptic' the camp.
-        if (m[0][0] === m[0][0].toLowerCase()) continue;
+        if (/^\p{Ll}/u.test(m[0])) continue; // only a LOWER-CASE first letter is plain: a digit, a symbol or a caseless script (CJK, Hebrew, Arabic) starts a camp name too
         if (m.index > last) parts.push({ type: 'text', value: value.slice(last, m.index) });
         const prefix = byLabel.get(m[1].toLowerCase()) as string;
         parts.push({

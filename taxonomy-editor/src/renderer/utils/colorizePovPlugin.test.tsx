@@ -57,6 +57,11 @@ describe('remarkColorizePov (t/2757 S2)', () => {
     expect(coloured('a critic said the Critic was wrong', 'Critic')).toEqual(['Critic']);
   });
 
+  it('a label that starts with a digit, or in a caseless script, is still coloured (no capital to require)', () => {
+    expect(coloured('The 3D Printers and the 3D Printers view', '3D Printers')).toEqual(['3D Printers', '3D Printers']);
+    expect(coloured('הצרכנים מדברים על הצרכנים', 'הצרכנים')).toEqual(['הצרכנים', 'הצרכנים']);
+  });
+
   it('the AI topic too: lower-case "skeptic" is plain, "Skeptic" and "Skeptics" are coloured, "Skeptical" is plain', () => {
     const { container } = render(<TopicProvider topic={BUILTIN_AI_CONTEXT}><Probe text="A skeptic, a Skeptic, the Skeptics and Skeptical views" /></TopicProvider>);
     expect([...container.querySelectorAll('span.pov-name')].map(e => e.textContent)).toEqual(['Skeptic', 'Skeptics']);
