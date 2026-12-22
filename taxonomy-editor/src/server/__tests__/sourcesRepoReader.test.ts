@@ -604,6 +604,24 @@ describe('sourcesRepoReader: a document\'s metadata, snapshot and raw PDF (t/284
     expect(await reader.readCanonical('d', 'r')).toBe('still served');
   });
 
+  it('repeated truncated or bad_listing viewer reads do not open the circuit the claims reads share (t/2858)', async () => {
+    const { reader, fetchImpl } = setup({ viewerMissesPerMinute: 100, breakerThreshold: 2 });
+    fetchImpl.mockImplementation(routed(() => ok('{"not":"a list"}')));
+    for (let i = 0; i < 4; i++) await expect(reader.readRawPdf(`bad-${i}`)).rejects.toMatchObject({ reason: 'bad_listing' });
+    fetchImpl.mockImplementation(routed(() => new Response('short', { status: 200, headers: { 'content-length': '999' } })));
+    for (let i = 0; i < 4; i++) await expect(reader.readMetadata(`cut-${i}`)).rejects.toMatchObject({ reason: 'truncated' });
+    expect(reader.stats().circuitOpen).toBe(false);
+    fetchImpl.mockImplementation(routed(() => ok('still served')));
+    expect(await reader.readCanonical('d', 'r')).toBe('still served');
+  });
+
+  it('a truncated CANONICAL read still counts toward the circuit (unchanged)', async () => {
+    const { reader, fetchImpl } = setup({ breakerThreshold: 2 });
+    fetchImpl.mockImplementation(routed(() => new Response('short', { status: 200, headers: { 'content-length': '999' } })));
+    for (let i = 0; i < 2; i++) await expect(reader.readCanonical(`c-${i}`, 'r')).rejects.toMatchObject({ reason: 'truncated' });
+    expect(reader.stats().circuitOpen).toBe(true);
+  });
+
   it('the absence cache is bounded: thousands of distinct unknown ids do not grow it without limit', async () => {
     const { reader, fetchImpl } = setup({ viewerMissesPerMinute: 100_000 });
     fetchImpl.mockImplementation(routed(() => status(404)));
