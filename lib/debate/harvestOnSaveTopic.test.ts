@@ -31,6 +31,7 @@ beforeEach(() => {
 afterEach(() => {
   fs.rmSync(tmp, { recursive: true, force: true });
   if (savedEnvRoot !== undefined) process.env['AI_TRIAD_DATA_ROOT'] = savedEnvRoot;
+  else delete process.env['AI_TRIAD_DATA_ROOT'];   // the AI-topic test sets it; never leave it pointing at a deleted temp dir
   clearGlobalRecorder();
 });
 
