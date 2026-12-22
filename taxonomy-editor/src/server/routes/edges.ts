@@ -16,6 +16,7 @@ import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import * as fileIO from '../storage/fileIO.js';
 import { isDataAvailableFor, readLineageCategoriesFor, readLineageEnrichmentsFor } from '../storage/topicPackFileReaders.js';
 import { readNodeSourcesFor } from '../storage/topicNodeSources.js';
+import { readEdgesFileWithVersionFor } from '../storage/topicPackReaders.js';
 import { topicReaders } from './topicReaders.js';
 import { stripEdgeRationale, type EdgesData } from '../../../../lib/edges/stripEdgeRationale.js';
 import { mergeEdgesPreservingRationale, type EdgeMergeWarn } from '../../../../lib/edges/mergeEdgesPreservingRationale.js';
@@ -65,30 +66,52 @@ export function registerEdgesRoutes(r: Router, ctx: ServerCtx): void {
   // fallback), never a value a client's If-Match could spoof into passing.
   let edgesCacheVersion = '';
 
+  // t/2170 B2 group 4: the request topic's edges. The default topic keeps the module-local edgesCache (the write baseline of PUT /api/edges, set ONLY by the default topic's reads); another topic
+  // reads its own file through its own backend on every request and never touches that cache or its version.
+  const readFailed = (res: Parameters<typeof error>[0], err: unknown): void => error(res, 'The edges could not be read', statusForError(err), err);
   get('/api/edges', async (req, res) => {
-    const loaded = await fileIO.readEdgesFileWithVersion();
-    edgesCache = loaded?.data ?? null;
-    edgesCacheVersion = loaded?.version ?? '';
-    if (!edgesCache) { json(res, null); return; }
-    if (edgesCacheVersion) res.setHeader('ETag', `"${edgesCacheVersion}"`);
-    // ?include=rationale returns the full payload (backwards-compat for scripts).
-    if (query(req, 'include') === 'rationale') { json(res, edgesCache); return; }
-    json(res, stripEdgeRationale(edgesCache));
+    try {
+      const topic = await ctx.topic.forRequest();
+      const other = !isDefault(topic);
+      const loaded = other ? await readEdgesFileWithVersionFor(await scopeOf(topic)) : await fileIO.readEdgesFileWithVersion();
+      const data = loaded?.data ?? null;
+      if (!other) { edgesCache = data; edgesCacheVersion = loaded?.version ?? ''; } // the write baseline is the DEFAULT topic's alone
+      if (!data) { json(res, null); return; }
+      if (loaded?.version) res.setHeader('ETag', `"${loaded.version}"`);
+      if (other) res.setHeader('Cache-Control', 'private, no-store');
+      // ?include=rationale returns the full payload (backwards-compat for scripts).
+      if (query(req, 'include') === 'rationale') { json(res, data); return; }
+      json(res, stripEdgeRationale(data as EdgesData));
+    } catch (err) {
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'server', level: 'error', message: 'Failed to read edges', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+      readFailed(res, err);
+    }
   });
 
-  get('/api/edges/:index', async (req, res) => {
+  /** The edges file an index lookup reads: the default topic's through the module cache (filled on a miss), another topic's straight from its own backend. */
+  const edgesForIndex = async (topic: Parameters<typeof isDefault>[0] & Parameters<typeof scopeOf>[0]): Promise<EdgesData | null> => {
+    if (!isDefault(topic)) return ((await readEdgesFileWithVersionFor(await scopeOf(topic)))?.data ?? null) as EdgesData | null;
     if (!edgesCache) {
       const loaded = await fileIO.readEdgesFileWithVersion();
       edgesCache = loaded?.data ?? null;
       edgesCacheVersion = loaded?.version ?? '';
     }
-    const data = edgesCache as EdgesData | null;
-    const index = parseInt(param(req, 'index', '/api/edges/:index'), 10);
-    if (!data?.edges || isNaN(index) || index < 0 || index >= data.edges.length) {
-      error(res, 'Edge not found', 404);
-      return;
+    return edgesCache as EdgesData | null;
+  };
+
+  get('/api/edges/:index', async (req, res) => {
+    try {
+      const data = await edgesForIndex(await ctx.topic.forRequest());
+      const index = parseInt(param(req, 'index', '/api/edges/:index'), 10);
+      if (!data?.edges || isNaN(index) || index < 0 || index >= data.edges.length) {
+        error(res, 'Edge not found', 404);
+        return;
+      }
+      json(res, data.edges[index]);
+    } catch (err) {
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'server', level: 'error', message: 'Failed to read an edge', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+      readFailed(res, err);
     }
-    json(res, data.edges[index]);
   });
 
   // t/1816/t/1821: whole-file atomic save of the full EdgesFile (saveEdges bridge →

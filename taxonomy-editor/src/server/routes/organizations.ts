@@ -9,7 +9,10 @@
 
 import type { Router } from '../httpKit.js';
 import type { ServerCtx } from './context.js';
-import { json, error, param, query } from '../httpKit.js';
+import { json, error, param, query, statusForError } from '../httpKit.js';
+import { topicReaders } from './topicReaders.js';
+import { readOrganizationsFor, readOrganizationEdgesFor } from '../storage/topicPackFileReaders.js';
+import { createTopicEvidenceIndexCache } from './topicEvidenceIndexCache.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import * as organizations from '../organizations.js';
 import type { Pov } from '../organizations.js';
@@ -18,6 +21,17 @@ import { getOrganizationsReadStatus } from '../storage/fileIO.js';
 
 export function registerOrganizationsRoutes(r: Router, ctx: ServerCtx): void {
   const { get } = r;
+  const { isDefault, scopeOf } = topicReaders(ctx);
+  // t/2170 B2 group 4: another topic's reverse indexes, built from ITS organizations and edge files (strict, base ref) and cached PER topic (the same cache shape as the evidence index:
+  // one entry per topic id, concurrent misses share one read, a failed read is never cached). The default topic keeps organizations.ts's own cache untouched.
+  const topicIndexes = createTopicEvidenceIndexCache();
+  const indexesOf = async (topic: Parameters<typeof scopeOf>[0]): Promise<organizations.TopicOrgIndexes> => {
+    const built = await topicIndexes.get(topic.id, async () => {
+      const scope = await scopeOf(topic);
+      return organizations.buildTopicOrgIndexes(await readOrganizationsFor(scope), await readOrganizationEdgesFor(scope));
+    });
+    return built as organizations.TopicOrgIndexes;
+  };
 
   // GET /api/organizations?type=&pov=  — list all (optional type / pov-alignment filters)
   get('/api/organizations', async (req, res) => {
@@ -53,8 +67,10 @@ export function registerOrganizationsRoutes(r: Router, ctx: ServerCtx): void {
   // GET /api/organizations/by-topic/:topicRef  — orgs engaged with a situation (sit-*)
   get('/api/organizations/by-topic/:topicRef', async (req, res) => {
     try {
-      json(res, await organizations.organizationsByTopic(param(req, 'topicRef', '/api/organizations/by-topic/:topicRef')));
-    } catch (err) { getGlobalRecorder()?.record({ type: 'system.error', component: 'server', level: 'error', message: 'Failed to query organizations by topic', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } }); error(res, String(err), 500, err); }
+      const topic = await ctx.topic.forRequest(); // t/2170 B2 group 4: the request topic, once
+      const topicRef = param(req, 'topicRef', '/api/organizations/by-topic/:topicRef');
+      json(res, isDefault(topic) ? await organizations.organizationsByTopic(topicRef) : organizations.organizationsByTopicIn(await indexesOf(topic), topicRef));
+    } catch (err) { getGlobalRecorder()?.record({ type: 'system.error', component: 'server', level: 'error', message: 'Failed to query organizations by topic', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } }); error(res, 'The organizations could not be read', statusForError(err), err); }
   });
 
   // GET /api/organizations/by-policy/:policyId  — orgs supporting/opposing a policy (pol-*)
@@ -70,8 +86,10 @@ export function registerOrganizationsRoutes(r: Router, ctx: ServerCtx): void {
   // the by-* handler, before the 3-segment :id below. (t/1530)
   get('/api/organizations/:id/edges', async (req, res) => {
     try {
-      json(res, await organizations.organizationEdges(param(req, 'id', '/api/organizations/:id/edges')));
-    } catch (err) { getGlobalRecorder()?.record({ type: 'system.error', component: 'server', level: 'error', message: 'Failed to query organization edges', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } }); error(res, String(err), 500, err); }
+      const topic = await ctx.topic.forRequest(); // t/2170 B2 group 4: the request topic, once
+      const orgId = param(req, 'id', '/api/organizations/:id/edges');
+      json(res, isDefault(topic) ? await organizations.organizationEdges(orgId) : organizations.organizationEdgesIn(await indexesOf(topic), orgId));
+    } catch (err) { getGlobalRecorder()?.record({ type: 'system.error', component: 'server', level: 'error', message: 'Failed to query organization edges', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } }); error(res, 'The organization edges could not be read', statusForError(err), err); }
   });
 
   // GET /api/organizations/:id  — single org (registered last; :id must not shadow the by-* literals)
