@@ -19,7 +19,7 @@ import {
 } from './pr-doctor-decide.mjs';
 import { createWriter, NotAllowed, ALLOWED_KINDS } from './pr-doctor-gh-write.mjs';
 import { execFileSync } from 'node:child_process';
-import { run, parseArgs, loadLedger, summaryLine, makeGh, infraSignatureOf, gateReviewAtHead } from './pr-doctor-sweep.mjs';
+import { run, parseArgs, loadLedger, saveLedger, summaryLine, makeGh, infraSignatureOf, gateReviewAtHead } from './pr-doctor-sweep.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const LEAD = COLLABORATORS['DevOps Lead'];
@@ -130,6 +130,32 @@ test('t/2816: the parallel-train notice is throttled to one per PR per UTC day (
   // a different PR with an exception the same day still fires (coverage preserved)
   r = decide([base, makeTrain(8802, 'e'.repeat(40)), makeTrain(8804, 'f'.repeat(40))], ledger, DAY);
   assert.deepEqual(r.actions.map((a) => a.pr), [8804], 'only the new PR fires');
+});
+
+test('t/2816: the ledger reloads from disk and still suppresses the parallel-train notice (saveLedger -> loadLedger round-trip)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't2816-ledger-'));
+  const file = path.join(dir, 'pr-doctor.json');
+  const makeTrain = (number, headSha, body = 'parallel-train: urgent operational reason') => ({
+    number, ok: true, blocker: null,
+    facts: { isDraft: false, labels: [], body, runs: [], roleReview: {} },
+    meta: { headSha, headRef: 'train/devops-20261222b' },
+    owner: { to: 'conductor-id', why: 'train owner', fallback: false },
+  });
+  const DAY = Date.parse('2026-12-22T12:00:00Z');
+  const base = makeTrain(8801, 'a'.repeat(40), '');
+  // first run fires; record it and persist the ledger
+  let r = decide([base, makeTrain(8802, 'b'.repeat(40))], EMPTY(), DAY);
+  assert.equal(r.actions.length, 1);
+  saveLedger(file, recordResults(EMPTY(), { done: r.actions }, DAY));
+  // reload from disk: same PR, moved head, same UTC day -> suppressed
+  const reloaded = loadLedger(file);
+  assert.equal(reloaded.problem, null, 'the reloaded ledger is trusted');
+  r = decide([base, makeTrain(8802, 'c'.repeat(40))], reloaded.ledger, DAY + 3600000);
+  assert.equal(r.actions.length, 0, 'the reloaded ledger still suppresses the same PR on the same day');
+  // next UTC day fires again after reload
+  r = decide([base, makeTrain(8802, 'd'.repeat(40))], reloaded.ledger, DAY + 86400000);
+  assert.equal(r.actions.length, 1, 'a new UTC day fires again after reload');
+  fs.rmSync(dir, { recursive: true, force: true });
 });
 // ---------------- the never-list, each with a failing arm ----------------
 
