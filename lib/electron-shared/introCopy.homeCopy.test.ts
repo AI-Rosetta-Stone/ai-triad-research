@@ -11,14 +11,14 @@ import {
 // The approved text (t/1190#4, Documentation; PI and Comp-Linguist approved). Typed out here on purpose: the test
 // pins the words, so a change to the copy has to change this file too and is seen in review.
 describe('Home copy (t/1193): matches the approved text', () => {
-  it('the introduction is the approved 60 words', () => {
+  it('the introduction is the approved words with the product name Rosetta Stone (59 words: the approved 60 had "AI Rosetta Stone", D-232)', () => {
     expect(HOME_INTRO).toBe(
-      'AI Rosetta Stone helps you understand the AI policy debate, not just pick a side. Ask a question and see how ' +
+      'Rosetta Stone helps you understand the AI policy debate, not just pick a side. Ask a question and see how ' +
         'three perspectives, Accelerationist, Safetyist and Skeptic, would argue it from positions drawn from published ' +
         'sources. See where they agree, where they truly disagree, and why. The aim is not to hand you a verdict. It is ' +
         'to provoke thinking.',
     );
-    expect(HOME_INTRO.split(/\s+/)).toHaveLength(60);
+    expect(HOME_INTRO.split(/\s+/)).toHaveLength(59);
   });
 
   it('the three steps are Ask, Compare, Explore, with the approved wording (step 3 is the true-today version)', () => {
@@ -43,7 +43,7 @@ describe('Home copy (t/1193): matches the approved text', () => {
   });
 
   it('the existing exports are unchanged', () => {
-    expect(INTRO_TITLE).toBe('AI Rosetta Stone');
+    expect(INTRO_TITLE).toBe('Rosetta Stone');
     expect(INTRO_QUESTION).toBe('Should frontier AI development slow down?');
   });
 });

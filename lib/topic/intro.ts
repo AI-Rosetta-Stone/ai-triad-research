@@ -4,7 +4,7 @@
 /**
  * The topic's intro copy (t/2741, I1; design t/2740#3 section 5, ruling t/2740#9): the file `topic.intro` names. `{ "introFormat": 1, ... }`; every field
  * is optional. The fields mirror what `lib/electron-shared/introCopy.ts` holds today (the sign-in page, the intro tour and Home), so a pack can override
- * any of them. Product names ('AI Rosetta Stone') are not topic content and are not here (D-128). A field the pack lacks falls to the neutral page Design
+ * any of them. Product names ('Rosetta Stone') are not topic content and are not here (D-128). A field the pack lacks falls to the neutral page Design
  * writes in t/2765, built from the topic's name, summary and camps.
  *
  * Same two modes as the wording file: `readIntro` is tolerant (an unknown key is ignored, a malformed field is absent, a warning each, never throws);
