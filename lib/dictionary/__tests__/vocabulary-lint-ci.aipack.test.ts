@@ -47,19 +47,22 @@ describeAiPack('vocabulary lint: dictionary consistency', () => {
 describeAiPack('vocabulary lint: taxonomy nodes (strict)', () => {
   const povFiles = ['accelerationist.json', 'safetyist.json', 'skeptic.json'];
 
+  // A ratchet (TL ruling t/2822#3, c): each camp file's bare-term count is held to the committed baseline (vocabulary-baseline.json, from the real lint with this exact call,
+  // Documentation t/2822#8: 226, 504, 428 against ai-triad-data 39ef2f28). It fails on any rise, and it fails on a fall too, so the baseline is lowered in the same commit
+  // and the list only shrinks. Without the label skip the counts are 266, 627 and 517, so the call below is part of the contract.
+  const baseline = JSON.parse(fs.readFileSync(path.join(__dirname, 'vocabulary-baseline.json'), 'utf-8')) as Record<string, number>;
+  it('the baseline names exactly the three camp files', () => {
+    expect(Object.keys(baseline).sort()).toEqual([...povFiles].sort());
+  });
   for (const file of povFiles) {
-    // KNOWN RED on the real data (2026-12-22): accelerationist 226, safetyist 504, skeptic 428 bare-term violations. This suite was in no job's include list, so the drift went
-    // unseen; it joins the compatibility run with t/2818 and these three cases are skipped until the data team clears the violations (ticket t/2822), then unskip.
-    it.skip(`${file.replace('.json', '')} prose fields have zero bare-term violations`, () => {
+    it(`${file.replace('.json', '')} prose fields have no more bare-term violations than the baseline, and not fewer`, () => {
       const filePath = path.join(taxonomyDir, file);
-      if (!fs.existsSync(filePath)) return;
+      expect(fs.existsSync(filePath), `${filePath} must exist`).toBe(true);
       const loader = new DictionaryLoader(dictionaryDir);
-      const nodes = loadTaxonomyNodes(file);
-      const violations = lintNodes(nodes, loader, LINT_OPTS);
-      if (violations.length > 0) {
-        const summary = violations.slice(0, 5).map(v => `  ${v.file}: ${v.message}`).join('\n');
-        expect.fail(`${violations.length} bare-term violation(s) in ${file}:\n${summary}`);
-      }
+      const violations = lintNodes(loadTaxonomyNodes(file), loader, LINT_OPTS);
+      const sample = violations.slice(0, 5).map(v => `  ${v.file}: ${v.message}`).join('\n');
+      if (violations.length > baseline[file]) expect.fail(`${violations.length} bare-term violation(s) in ${file}, baseline ${baseline[file]}: new bare terms were added.\n${sample}`);
+      if (violations.length < baseline[file]) expect.fail(`${violations.length} bare-term violation(s) in ${file}, baseline ${baseline[file]}: lower the baseline to ${violations.length} in vocabulary-baseline.json (the list only shrinks).`);
     });
   }
 });
