@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { targetedClaimsSlot } from './targetedSlot.js';
+import { targetedClaimsSlot } from '../promptSlots.js';
 import type { DocumentAnalysis, DebatePhase, DebateAudience, PovInfo, SpeakerId, TopicScope } from '../types.js';
 import type { TopicStructure } from '../topicStructure.js';
 import { documentAnalysisContext } from '../documentAnalysis.js';

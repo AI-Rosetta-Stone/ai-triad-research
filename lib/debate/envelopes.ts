@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { targetedClaimsSlot } from './prompts/targetedSlot.js';
+import { targetedClaimsSlot } from './promptSlots.js';
 import type { PromptEnvelope } from './cacheTypes.js';
 import type { StagePromptInput } from './prompts.js';
 import type { SpeakerId } from './types.js';
