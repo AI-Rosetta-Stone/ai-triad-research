@@ -87,7 +87,7 @@ function readCached(shareId: string): Promise<PublicOpEd | null> {
 /** Test-only: clear the module-level cache so cases don't leak state. */
 export function _resetPublicOpedCache(): void { cache.clear(); }
 
-export function registerOpedShareRoutes(r: Router, _ctx: ServerCtx): void {
+export function registerOpedShareRoutes(r: Router, ctx: ServerCtx): void {
   const { get } = r;
 
   // GET /api/public/oped/:shareId — public, no-login, read-only. String literal
@@ -143,7 +143,7 @@ export function registerOpedShareRoutes(r: Router, _ctx: ServerCtx): void {
       // 2. Community listing (safe summaries via _index.json; no N+1). ADR-001 graceful-empty: a
       //    loaded-0 corpus returns { opeds: [] } but WARNs (silent-degradation rule) — a public index
       //    that suddenly loads zero op-eds is a degradation signal, not a normal steady state.
-      const summaries = (await listCommunityOpEds()) as CommunityOpedSummary[];
+      const summaries = (await listCommunityOpEds((await ctx.topic.forRequest()).id)) as CommunityOpedSummary[];
       if (summaries.length === 0) {
         log.server.warn(
           { component: 'api', route: 'public-opeds', source: 'listCommunityOpEds' },

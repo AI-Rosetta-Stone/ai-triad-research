@@ -48,7 +48,7 @@ function getHandlers(): Record<string, Handler> {
   const handlers: Record<string, Handler> = {};
   const reg = (m: string) => (p: string, h: Handler) => { handlers[`${m} ${p}`] = h; };
   const router = { get: reg('GET'), put: reg('PUT'), post: reg('POST'), patch: reg('PATCH'), del: reg('DELETE') };
-  registerCommunityRoutes(router as never, { getGithubBackend: () => null, topic: { current: async () => BUILTIN_AI_CONTEXT } } as unknown as ServerCtx);
+  registerCommunityRoutes(router as never, { getGithubBackend: () => null, topic: { current: async () => BUILTIN_AI_CONTEXT, forRequest: async () => BUILTIN_AI_CONTEXT } } as unknown as ServerCtx);
   return handlers;
 }
 
