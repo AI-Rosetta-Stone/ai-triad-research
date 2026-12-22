@@ -38,7 +38,14 @@ describe('DebateEngine takes the topic beside the taxonomy (t/2778)', () => {
     expect(make).toThrow('no topic context was given to the debate engine');
   });
 
-  it('accepts a legacy taxonomy, which carries no topic id', () => {
+  it('accepts a legacy taxonomy, which carries no topic id, with a context of exactly the three legacy camps', () => {
     expect(() => new DebateEngine(createDefaultConfig(), createMockAdapter(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT)).not.toThrow();
+  });
+
+  it('refuses a legacy taxonomy with a context whose camps are not the three it holds (PA t/2778#14)', () => {
+    const other = { ...BUILTIN_AI_CONTEXT, id: 'orchard-trade', campKeys: ['grower', 'broker', 'critic'] } as unknown as TopicContext;
+    const make = () => new DebateEngine(createDefaultConfig(), createMockAdapter(), createMinimalTaxonomy(), other);
+    expect(make).toThrow(ActionableError);
+    expect(make).toThrow('the taxonomy has the legacy three-camp shape [accelerationist, safetyist, skeptic], but topic orchard-trade has the camps [grower, broker, critic]');
   });
 });
