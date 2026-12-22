@@ -16,6 +16,8 @@ export type LifecycleStage =
 
 export interface DebateConfig {
   topic: string;
+  /** Active topic's framing.domainPhrase, passed to prompt identity lines (t/2796). */
+  domainPhrase?: string;
   /** Optional supporting context provided by the user — separate from the debate question. */
   background?: string;
   name?: string;

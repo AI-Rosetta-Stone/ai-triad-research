@@ -688,6 +688,7 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
         .map(id => [id, engine.getSoulForSpeaker(id)]),
     ),
     topic: engine.session.topic.final,
+    domainPhrase: engine.config.domainPhrase,
     background: engine.session.topic.background || undefined,
     taxonomyContext: taxonomyContext + turnVocabContext + interventionInjection + insularityInjection,
     commitmentContext,
@@ -919,6 +920,7 @@ export async function runCrossRespondRound(engine: DebateEngineInternals, round:
             label: poverInfo.label,
             pov: poverInfo.pov,
             topic: engine.session.topic.final,
+            domainPhrase: engine.config.domainPhrase,
             recentTranscript: formatRecentTranscript(engine.session.transcript, OVERGEN_TRANSCRIPT_WINDOW_TURNS, engine.session.context_summaries),
             audience: engine.config.audience,
             currentCruxContext: engine.session.crux_tracker?.length

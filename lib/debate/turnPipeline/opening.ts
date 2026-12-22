@@ -69,6 +69,8 @@ export interface OpeningPipelineInput {
   pov: string;
   personality: string;
   topic: string;
+  /** Active topic's framing.domainPhrase for identity lines (t/2796). */
+  domainPhrase?: string;
   /** User-supplied supporting context, kept separate from the topic question. */
   background?: string;
   taxonomyContext: string;
@@ -142,6 +144,7 @@ export async function runOpeningPipeline(
     pov: input.pov,
     personality: input.personality,
     topic: input.topic,
+    domainPhrase: input.domainPhrase,
     background: input.background,
     taxonomyContext: input.taxonomyContext,
     priorStatements: input.priorStatements,

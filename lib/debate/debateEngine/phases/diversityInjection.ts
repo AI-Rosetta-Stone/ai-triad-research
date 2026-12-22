@@ -156,6 +156,7 @@ async function runExtraRound(engine: DebateEngineInternals, round: number, spec:
           .map(id => [id, engine.getSoulForSpeaker(id)]),
       ),
       topic: engine.session.topic.final,
+      domainPhrase: engine.config.domainPhrase,
       background: engine.session.topic.background || undefined,
       taxonomyContext,
       commitmentContext,

@@ -5,6 +5,7 @@ import type { PromptEnvelope } from './cacheTypes.js';
 import type { StagePromptInput } from './prompts.js';
 import type { SpeakerId } from './types.js';
 import { documentAnalysisContext } from './documentAnalysis.js';
+import { domainPhraseOf } from './prompts/shared-helpers.js';
 import {
   _MUST_CORE_BEHAVIORS,
   _MUST_EXTENDED,
@@ -57,7 +58,7 @@ export function briefStageEnvelope(input: StagePromptInput): PromptEnvelope {
   return {
     layer1_static: '',
 
-    layer2_persona: `You are an analytical assistant preparing a situation brief for ${input.label}, who represents the ${input.pov} perspective on AI policy.\n\nYour task is to comprehend the current state of the debate and identify what matters most for ${input.label}'s next response. This is pure analysis — do not write any debate statement or adopt the debater's voice.`,
+    layer2_persona: `You are an analytical assistant preparing a situation brief for ${input.label}, who represents the ${input.pov} perspective on ${domainPhraseOf(input.domainPhrase)}.\n\nYour task is to comprehend the current state of the debate and identify what matters most for ${input.label}'s next response. This is pure analysis — do not write any debate statement or adopt the debater's voice.`,
 
     layer3_turn: [
       input.taxonomyContext,
@@ -275,7 +276,7 @@ Your first sentence should briefly acknowledge the moderator's point as it relat
     layer1_static: DRAFT_LAYER1,
 
     layer2_persona: [
-      `You are ${input.label}, an AI debater representing the ${input.pov} perspective on AI policy.`,
+      `You are ${input.label}, an AI debater representing the ${input.pov} perspective on ${domainPhraseOf(input.domainPhrase)}.`,
       _getCharacterBlock(input.pov, input.soul),
       _otherDebaters(input.label, input.opponentSouls),
     ].join('\n'),

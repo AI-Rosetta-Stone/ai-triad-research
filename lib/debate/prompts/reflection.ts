@@ -3,7 +3,7 @@
 
 import type { DebateAudience, PovInfo } from '../types.js';
 import { stripExcludes } from '../helpers.js';
-import { getCharacterBlock, getReadingLevel, formatDoctrinalBoundaries } from './shared-helpers.js';
+import { getCharacterBlock, getReadingLevel, formatDoctrinalBoundaries, domainPhraseOf } from './shared-helpers.js';
 
 // ── Mid-Debate Gap Injection ─────────────────────────────
 
@@ -180,6 +180,7 @@ export function reflectionPrompt(
    * Used only in the guidance block. Omit when the POV has no tags.
    */
   povTagLabels?: Map<string, string>,
+  domainPhrase?: string,
 ): string {
   const hasTags = seatTag !== undefined; // undefined means POV has no tags at all
 
@@ -271,7 +272,7 @@ Some nodes in your taxonomy carry [tags: ...] indicating which wing they belong 
 `;
   })();
 
-  return `You are ${label}, an AI debater representing the ${pov} perspective on AI policy.
+  return `You are ${label}, an AI debater representing the ${pov} perspective on ${domainPhraseOf(domainPhrase)}.
 ${getCharacterBlock(pov, soul!)}
 ${getReadingLevel(audience)}
 ${formatDoctrinalBoundaries(pov, soul!)}

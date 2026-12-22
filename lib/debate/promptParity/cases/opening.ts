@@ -8,7 +8,7 @@ import {
 } from '../../prompts/opening.js';
 import { setPromptCompact } from '../../prompts/state.js';
 import type { DocumentAnalysis } from '../../types.js';
-import { CAMPS, LABELS, SOURCE_CONTENT, BACKGROUND, openingInput, opponentSoulsOf } from '../scenario.js';
+import { CAMPS, LABELS, SOURCE_CONTENT, BACKGROUND, PACK_DOMAIN, openingInput, opponentSoulsOf } from '../scenario.js';
 
 const BRIEF = '{"situation_assessment":"First speaker; no prior statements.","key_tensions":["compute proxy vs capability"]}';
 const PLAN = '{"planned_moves":[{"move":"ASSERT","detail":"State the position on licensing."}],"target_nodes":["acc-beliefs-001"]}';
@@ -54,6 +54,9 @@ for (const camp of CAMPS) {
   cases['opening.draftOpeningStagePrompt@skeptic-rich'] = () => draftOpeningStagePrompt(rich(), BRIEF, PLAN);
   cases['opening.draftOpeningStagePrompt@skeptic-compact'] = () => { setPromptCompact(true); return draftOpeningStagePrompt(openingInput(camp, { opponentSouls: opponentSoulsOf(camp) }), BRIEF, PLAN); };
   cases['opening.citeOpeningStagePrompt@skeptic-rich'] = () => citeOpeningStagePrompt(rich(), BRIEF, PLAN, DRAFT);
+  const pack = () => openingInput(camp, { opponentSouls: opponentSoulsOf(camp), domainPhrase: PACK_DOMAIN });
+  cases['opening.briefOpeningStagePrompt@pack-domain'] = () => briefOpeningStagePrompt(pack());
+  cases['opening.draftOpeningStagePrompt@pack-domain'] = () => draftOpeningStagePrompt(pack(), BRIEF, PLAN);
 }
 
 export const excluded: Record<string, string> = {};

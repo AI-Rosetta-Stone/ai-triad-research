@@ -10,7 +10,7 @@ import {
 import { setPromptCompact } from '../../prompts/state.js';
 import type { DocumentAnalysis } from '../../types.js';
 import {
-  CAMPS, LABELS, PERSONALITIES, ADDRESSED, TOPIC, TAXONOMY_CONTEXT, TRANSCRIPT, FOCUS_POINT, SOURCE_CONTENT, ACTIVE_POVERS,
+  CAMPS, LABELS, PERSONALITIES, ADDRESSED, TOPIC, TAXONOMY_CONTEXT, TRANSCRIPT, FOCUS_POINT, SOURCE_CONTENT, ACTIVE_POVERS, PACK_DOMAIN,
   soulOf, opponentSoulsOf,
 } from '../scenario.js';
 
@@ -74,6 +74,15 @@ for (const camp of CAMPS) {
   cases['turn.crossRespondPrompt@safetyist-argumentation-moves'] = () => crossRespondPrompt(label, camp, personality, TOPIC, TAXONOMY_CONTEXT, TRANSCRIPT, FOCUS_POINT, ADDRESSED[camp], undefined, undefined, undefined, ['ATTACK', 'CONCEDE', 'ATTACK'], 'argumentation', ['saf-beliefs-001', 'acc-beliefs-002'], ['saf-beliefs-001', 'saf-desires-002'], ['Prefer a concrete mechanism over a slogan.'], ['skp-beliefs-003'], 'policymakers', 'Avoid the terms: guardrail, moat.', soul, opp);
   cases['turn.crossRespondPrompt@safetyist-concluding'] = () => crossRespondPrompt(label, camp, personality, TOPIC, TAXONOMY_CONTEXT, TRANSCRIPT, FOCUS_POINT, ADDRESSED[camp], undefined, undefined, undefined, undefined, 'concluding', undefined, undefined, undefined, undefined, undefined, undefined, soul, opp);
   cases['turn.crossRespondPrompt@safetyist-document-source'] = () => crossRespondPrompt(label, camp, personality, TOPIC, TAXONOMY_CONTEXT, TRANSCRIPT, FOCUS_POINT, ADDRESSED[camp], undefined, SOURCE_CONTENT, DOC, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, soul, opp);
+}
+
+{
+  const camp = 'safetyist' as const;
+  const soul = soulOf(camp);
+  const opp = opponentSoulsOf(camp);
+  cases['turn.openingStatementPrompt@pack-domain'] = () => openingStatementPrompt(LABELS[camp], camp, PERSONALITIES[camp], TOPIC, TAXONOMY_CONTEXT, '', true, undefined, undefined, undefined, undefined, undefined, undefined, soul, opp, PACK_DOMAIN);
+  cases['turn.debateResponsePrompt@pack-domain'] = () => debateResponsePrompt(LABELS[camp], camp, PERSONALITIES[camp], TOPIC, TAXONOMY_CONTEXT, TRANSCRIPT, 'Does licensing reduce risk?', ADDRESSED[camp], undefined, undefined, undefined, undefined, undefined, soul, opp, PACK_DOMAIN);
+  cases['turn.crossRespondPrompt@pack-domain'] = () => crossRespondPrompt(LABELS[camp], camp, PERSONALITIES[camp], TOPIC, TAXONOMY_CONTEXT, TRANSCRIPT, FOCUS_POINT, ADDRESSED[camp], undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, soul, opp, PACK_DOMAIN);
 }
 
 export const excluded: Record<string, string> = {};
