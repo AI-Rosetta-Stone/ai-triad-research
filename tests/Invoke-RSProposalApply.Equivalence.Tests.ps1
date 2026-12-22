@@ -172,10 +172,7 @@ Describe 'Invoke-RSProposalApply does what Invoke-ProposalApply does, for every 
 
         $plat.Thrown | Should -BeExactly $orig.Thrown
         $plat.Success | Should -Be $orig.Success
-        # The one known difference (reported to PowerShell, t/2622): New-RSActionableError joins its lines with LF where AITriad's
-        # New-ActionableError (a here-string in a CRLF file) has CRLF. Until that is settled, an ActionableError's text is compared with
-        # its line endings normalized; every other byte must match.
-        ($plat.Error -replace "`r`n", "`n") | Should -BeExactly ($orig.Error -replace "`r`n", "`n")
+        $plat.Error | Should -BeExactly $orig.Error
         $plat.Doc | Should -BeExactly $orig.Doc
         $plat.Warnings | Should -Be $orig.Warnings
         $plat.Aph | Should -Be $orig.Aph
@@ -234,15 +231,6 @@ Describe 'The private copies match their AITriad originals (PA t/2541#17 items 2
     ) {
         $o = & (Get-Module AITriad) { param($I, $C) try { Test-PovNodeId -Id $I -Category $C } catch { "ERR:" + $_.Exception.Message } } $Id $Cat
         $r = & (Get-Module RosettaStone) { param($I, $C, $X) try { Test-RSNodeId -TopicContext $X -Id $I -Category $C } catch { "ERR:" + $_.Exception.Message } } $Id $Cat $script:Ctx
-        # Line endings normalized for the one known difference (t/2622, see the kinds test above); every other byte must match.
-        ([string]$r -replace "`r`n", "`n") | Should -BeExactly ([string]$o -replace "`r`n", "`n")
-    }
-
-    It 'the one known difference, pinned until t/2622 settles it: the same ActionableError text, LF in RosettaStone where AITriad has CRLF' {
-        $o = & (Get-Module AITriad) { try { Test-PovNodeId -Id 'zzz-beliefs-001' } catch { $_.Exception.Message } }
-        $r = & (Get-Module RosettaStone) { param($X) try { Test-RSNodeId -TopicContext $X -Id 'zzz-beliefs-001' } catch { $_.Exception.Message } } $script:Ctx
-        $o | Should -Match "`r`n"
-        $r | Should -Not -Match "`r"
-        $r | Should -BeExactly ($o -replace "`r`n", "`n")
+        ([string]$r) | Should -BeExactly ([string]$o)
     }
 }
