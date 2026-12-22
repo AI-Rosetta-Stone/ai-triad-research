@@ -17,6 +17,7 @@ export function isTopicRouteUnavailable(err: unknown): boolean {
 /** Re-labels an HTTP error built from a 403 whose body carries the refusal code; any other error comes back unchanged. The body text is the tail of `err.problem` ("... HTTP 403: <body>"). */
 export function withTopicRefusal(status: number, err: ActionableError): ActionableError {
   if (status !== 403) return err;
+  if (typeof err.problem !== 'string') return err; // an error built without a problem text (a test double, a wrapped error) has no body to read
   const at = err.problem.indexOf('HTTP 403: ');
   if (at < 0) return err;
   try {

@@ -25,6 +25,11 @@ describe('topic route refusal (t/2587)', () => {
     }
   });
 
+  it('an error with no problem text is returned unchanged, not thrown on (a test double or wrapped error)', () => {
+    const err = { problem: undefined, httpStatus: 403 } as unknown as ActionableError;
+    expect(withTopicRefusal(403, err)).toBe(err);
+  });
+
   it('the code on any other status is not a refusal (only a 403 is)', () => {
     const err = http(403, JSON.stringify({ code: TOPIC_ROUTE_UNAVAILABLE }));
     expect(withTopicRefusal(404, err)).toBe(err); // the status the bridge passes decides, not just the text
