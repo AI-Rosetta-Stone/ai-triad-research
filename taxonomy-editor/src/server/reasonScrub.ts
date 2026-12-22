@@ -24,10 +24,15 @@ export const REASON_MESSAGES: Readonly<Record<ReasonCode, string>> = Object.free
 
 const KNOWN = new Set<string>(REASON_CODES);
 
+/** Codes other modules throw for a topic's backend, mapped to ours (t/2730): a repo topic with no credential, and a topic backend that could not be built. */
+const CODE_ALIASES: Readonly<Record<string, ReasonCode>> = Object.freeze({ topic_credentials_missing: 'credentials_missing', topic_backend_unavailable: 'store_unreachable' });
+
 /** A code the error carries itself (an ActionableError code, or a node errno), when it is one of ours. */
 function ownCode(err: unknown): ReasonCode | null {
   const code = (err as { code?: unknown } | null)?.code;
-  return typeof code === 'string' && KNOWN.has(code) ? (code as ReasonCode) : null;
+  if (typeof code !== 'string') return null;
+  if (KNOWN.has(code)) return code as ReasonCode;
+  return Object.hasOwn(CODE_ALIASES, code) ? CODE_ALIASES[code] ?? null : null; // own keys only: a code such as `constructor` or `__proto__` is not an alias
 }
 
 const KEYWORDS: readonly [RegExp, ReasonCode][] = [

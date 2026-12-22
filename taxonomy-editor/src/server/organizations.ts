@@ -103,6 +103,19 @@ async function load(): Promise<OrgIndexes> {
   return cache;
 }
 
+/** t/2170 B2 group 4: the reverse indexes of ANOTHER topic's organizations and edge files, built the way load() builds the default's (same filters). The caller caches them PER topic. */
+export function buildTopicOrgIndexes(organizationsFile: unknown, edgesRaw: unknown): OrgIndexes {
+  const list = (organizationsFile as { organizations?: unknown } | null)?.organizations;
+  const orgs = Array.isArray(list) ? (list as Organization[]).filter(o => o && typeof o.id === 'string') : [];
+  const edges = Array.isArray(edgesRaw) ? (edgesRaw as OrganizationEdge[]).filter(e => e && typeof e.source === 'string') : [];
+  return buildIndexes(orgs, edges);
+}
+/** Orgs engaged with a situation, from a built index of one topic. */
+export function organizationsByTopicIn(idx: OrgIndexes, topicRef: string): Organization[] { return idx.byTopic.get(topicRef) ?? []; }
+/** Edges incident to an org, from a built index of one topic. */
+export function organizationEdgesIn(idx: OrgIndexes, orgId: string): OrganizationEdge[] { return idx.edgesByOrg.get(orgId) ?? []; }
+export type TopicOrgIndexes = OrgIndexes;
+
 /** Drop the in-memory cache (tests / hot-reload). */
 export function resetOrganizationsCache(): void { cache = null; }
 
