@@ -11,6 +11,7 @@ import { debateRoleLabel } from './debateRoleLabel.js';
 import { POVER_INFO, normalizeVerdict } from './types.js';
 import { orderSynthesisLists } from './synthesisOrder.js';
 import { stripRestorePoint } from './restorePoint.js';
+import { assertExportTopic } from './sessionTopic.js';
 import { synthesisBrief, hasStructuredSynthesis } from './synthesisBrief.js';
 import { factCheckExportView, factCheckSummaryText } from './factCheckExport.js';
 import {
@@ -67,7 +68,8 @@ function entryHeadingLabel(entry: { speaker: string; type: string }): string {
   return debateRoleLabel(entry)?.speaker ?? speakerLabel(entry.speaker);
 }
 
-export function formatDebateMarkdown(input: DebateSession): string {
+export function formatDebateMarkdown(input: DebateSession, readerTopicId?: string): string {
+  assertExportTopic(input, readerTopicId, 'formatDebateMarkdown');   // t/2855: before anything is built
   const session = stripRestorePoint(input); // t/2471: a restore point carries deleted text and is never exported
   const lines: string[] = [];
   pushHeaderBlock(lines, session);

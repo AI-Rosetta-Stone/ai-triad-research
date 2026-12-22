@@ -8,6 +8,7 @@
 
 import { orderSynthesisLists } from './synthesisOrder.js';
 import { stripRestorePoint } from './restorePoint.js';
+import { assertExportTopic } from './sessionTopic.js';
 import { debateRoleLabel } from './debateRoleLabel.js';
 import { cleanLegacySynthesis } from './synthesisReaderText.js';
 import { synthesisBrief, hasStructuredSynthesis } from './synthesisBrief.js';
@@ -38,6 +39,8 @@ export interface ExportableDebateSession {
   title: string;
   created_at: string;
   updated_at: string;
+  /** t/2855: the topic the debate was run under; absent in older debates. */
+  topic_id?: string;
   phase: string;
   topic: { original: string; refined?: string | null; final?: string };
   active_povers: string[];
@@ -61,9 +64,11 @@ export interface DebateExportOptions {
   /** Include the relevance/reasoning text alongside each taxonomy ref. Default: true.
    *  Has no effect when includeTaxonomyRefs is false. */
   includeReasoning?: boolean;
+  /** The topic the exporter holds (t/2855). When set and the session records another topic_id, the export is refused with session_topic_mismatch and nothing is written. */
+  readerTopicId?: string;
 }
 
-function resolveOptions(options?: DebateExportOptions): Required<DebateExportOptions> {
+function resolveOptions(options?: DebateExportOptions): Required<Omit<DebateExportOptions, 'readerTopicId'>> {
   return {
     includeTaxonomyRefs: options?.includeTaxonomyRefs ?? true,
     includeReasoning: options?.includeReasoning ?? true,
@@ -233,6 +238,7 @@ export function debateToText(input: ExportableDebateSession, options?: DebateExp
 
 export function debateToMarkdown(input: ExportableDebateSession, options?: DebateExportOptions): string {
   const session = stripRestorePoint(input);
+  assertExportTopic(session, options?.readerTopicId, 'debateToMarkdown');
   const opts = resolveOptions(options);
   const lines: string[] = [];
 
