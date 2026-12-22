@@ -119,7 +119,7 @@ import { createTopicReadiness, topicIsReadyForRequest } from './topicReadiness.j
 import { createTopicReadinessReporter } from './topicReadinessReporter.js'; // t/2437
 import { getDataRootReadyState } from './routes/dataRootReadiness.js';
 import { parseTopicPrefix, topicIdForRequest } from './topicPrefix.js'; // t/2160 F2
-import { refuseUnknownTopic, refuseUnavailableTopic } from './topicRefusalDocument.js'; // t/2715
+import { refuseUnknownTopic, refuseUnavailableTopic } from './topicRefusalDocument.js'; import { repairUrlIdPath } from './urlIdPath.js'; // t/2715, t/2835
 import { classifyRoute, topicRouteGate, topicGatedForCaller, NOT_AVAILABLE_BODY } from './routeTopicClasses.js'; // t/2170 B0
 import { createCallerMayReadTopic } from './topicCallerGate.js'; // t/2590
 import { loadRoleRecordsAtBoot } from './roleRecords.js'; // t/2174 R1: role records name their topic; loaded once, compared with the env lists, read by nothing yet
@@ -607,6 +607,7 @@ async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse
   // t/2160 F2: the ONE place a /t/<id>/ prefix is read. req.url becomes the stripped path, so everything downstream sees one path.
   const prefix = parseTopicPrefix(req.url ?? '/', topicRegistry);
   if (prefix.kind !== 'refused') req.url = prefix.url;
+  req.url = repairUrlIdPath(req.url ?? '/'); // t/2835: a URL id the edge split into several path segments (or sent as ?id=) is put back into one segment before routing and auth
   const urlPath = req.url?.split('?')[0] || '';
 
   return runWithRequestContext(
