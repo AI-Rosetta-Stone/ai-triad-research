@@ -88,7 +88,7 @@ describe('translation bridge', () => {
     const b = bridgeOver(fixtureDictionary(), async () => [1, 0]);
     const info = await ask(b, { id: 'i', op: 'info' });
     expect(info.prompt_path).toBe(FALLBACK_PROMPT_PATH);
-    expect(info.prompt_sha256).toBe(createHash('sha256').update(fs.readFileSync(FALLBACK_PROMPT_PATH, 'utf8').replace(/\r\n/g, '\n').replace(/\n$/, ''), 'utf8').digest('hex'));
+    expect(info.prompt_sha256).toBe(createHash('sha256').update(fs.readFileSync(FALLBACK_PROMPT_PATH, 'utf8').replace(/\r\n/g, '\n').replace(/\n$/, '').replace('{{taxonomy_clause}}', 'an AI policy research taxonomy'), 'utf8').digest('hex'));
     const p = await ask(b, { id: 'p', op: 'prompt', term: 'risk', context_before: 'the', context_after: 'of it' });
     expect(p.prompt_sha256).toBe(info.prompt_sha256);
     expect(p.prompt).toContain('"risk"');
@@ -117,7 +117,7 @@ describe('translation bridge: pinned details (Quality p/40#108)', () => {
   it('the prompt reply carries prompt_sha256 and prompt_path, and an unknown term is refused as unknown_term', async () => {
     const b = bridgeOver(fixtureDictionary(), async () => [1, 0]);
     const ok = await ask(b, { id: 'p', op: 'prompt', term: 'risk', context: 'x' });
-    expect(ok.prompt_sha256).toBe(fallbackPromptSha256());
+    expect(ok.prompt_sha256).toBe(fallbackPromptSha256(BUILTIN_AI_CONTEXT));
     expect(ok.prompt_path).toBe(FALLBACK_PROMPT_PATH);
     expect(await ask(b, { id: 'q', op: 'prompt', term: 'zzz', context: 'x' })).toMatchObject({ error: { code: 'unknown_term' } });
     expect(await ask(b, { id: 'r', op: 'frobnicate' })).toMatchObject({ error: { code: 'unknown_op' } });
@@ -327,7 +327,7 @@ describe('the model-stage prompt template', () => {
     });
     expect(prompt.startsWith(fallbackPromptTemplate().split('{{')[0])).toBe(true);
     expect(prompt).toContain('CTX');
-    expect(fallbackPromptSha256()).toMatch(/^[0-9a-f]{64}$/);
+    expect(fallbackPromptSha256(BUILTIN_AI_CONTEXT)).toMatch(/^[0-9a-f]{64}$/);
   });
 
   it('the AI topic renders the first line exactly as before t/2758; another topic names its own domain', () => {
@@ -336,6 +336,9 @@ describe('the model-stage prompt template', () => {
     const other = renderFallbackPrompt({ ...v, taxonomyClause: fallbackTaxonomyClause({ id: 'orchard-trade', domainPhrase: 'orchard trade policy' }) });
     expect(other.split('\n')[0]).toBe('You are a terminology disambiguation expert for a research taxonomy on orchard trade policy.');
     expect(other).not.toContain('AI');
+    // prompt_sha256 is the hash of the template as rendered for the topic: the AI topic keeps the hash the file had before t/2758 (so no recorded run changes its config hash), and another topic differs
+    expect(fallbackPromptSha256(BUILTIN_AI_CONTEXT)).toBe('b7a01a6b45852ed47fbc8c3494b80bf95a4c3d1c4085c6c0254285507a801baa');
+    expect(fallbackPromptSha256({ id: 'orchard-trade', domainPhrase: 'orchard trade policy' })).not.toBe(fallbackPromptSha256(BUILTIN_AI_CONTEXT));
   });
 });
 

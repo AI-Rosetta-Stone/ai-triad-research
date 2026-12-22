@@ -93,7 +93,7 @@ export function createTranslationBridge(deps: TranslationBridgeDeps): { handler:
 
   type Req = Record<string, unknown> & { id: string };
 
-  const opInfo = (): Record<string, unknown> => ({ ...base, prompt_path: FALLBACK_PROMPT_PATH, prompt_sha256: fallbackPromptSha256() });
+  const opInfo = (): Record<string, unknown> => ({ ...base, prompt_path: FALLBACK_PROMPT_PATH, prompt_sha256: fallbackPromptSha256(deps.topic) });
 
   const opLocate = (req: Req): Record<string, unknown> => {
     const text = str(req.text, 'text');
@@ -140,7 +140,7 @@ export function createTranslationBridge(deps: TranslationBridgeDeps): { handler:
     });
     // the sense ids the prompt offers (buildFallbackPrompt: top PROMPT_MAX_SENSES by local score): a model answer outside them is rejected by the caller
     const offered = Object.entries(ens.signals).sort((a, b) => b[1].combined_score - a[1].combined_score).slice(0, PROMPT_MAX_SENSES).map(([canonical]) => canonical); // the signals are built from this term's own senses only
-    return { ...base, prompt, senses: offered, prompt_sha256: fallbackPromptSha256(), prompt_path: FALLBACK_PROMPT_PATH };
+    return { ...base, prompt, senses: offered, prompt_sha256: fallbackPromptSha256(deps.topic), prompt_path: FALLBACK_PROMPT_PATH };
   };
 
   const opResolve = async (req: Req): Promise<Record<string, unknown>> => {

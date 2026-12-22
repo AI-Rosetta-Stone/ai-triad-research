@@ -34,8 +34,16 @@ export function fallbackPromptTemplate(file: string = FALLBACK_PROMPT_PATH): str
   return fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n').replace(/\n$/, '');
 }
 
-/** sha256 of the template file (recorded as prompt_sha256 per call, B5). */
-export const fallbackPromptSha256 = (): string => createHash('sha256').update(fallbackPromptTemplate(), 'utf8').digest('hex');
+/** The template with only the taxonomy clause filled in: the topic's own text before the term, context and senses are added. */
+const templateForTopic = (taxonomyClause: string): string => fallbackPromptTemplate().replace(/\{\{taxonomy_clause\}\}/g, () => taxonomyClause);
+
+/**
+ * sha256 of the template as rendered for the topic (recorded as prompt_sha256 per call, B5): two topics that send different text
+ * report different hashes, and the AI topic's hash is the hash of the file as it was before {{taxonomy_clause}} (t/2758#22, so no
+ * recorded claim run changes its config hash).
+ */
+export const fallbackPromptSha256 = (topic: { id: string; domainPhrase: string }): string =>
+  createHash('sha256').update(templateForTopic(fallbackTaxonomyClause(topic)), 'utf8').digest('hex');
 
 /** The built-in AI topic's own words for the taxonomy clause, chosen by topic id (t/2758; converges in 3 B, t/2767). */
 const BUILTIN_AI_TOPIC_ID = BUILTIN_AI_CONTEXT.id;
