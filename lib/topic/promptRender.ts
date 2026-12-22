@@ -45,6 +45,11 @@ export interface RenderOptions {
   /** Caller values for exact `{{KEY}}` tokens, inserted literally; a caller key with a reserved name wins. */
   replacements?: Readonly<Record<string, string>>;
   promptName?: string;
+  /**
+   * Return the text with every literal `{{` (from an escape, a caller value or a wording value) still held as the private marker, so a later pass such as the fragment
+   * expansion cannot treat it as a token. The caller finishes with `restoreEscapes`. Default false: the text is final.
+   */
+  deferEscapes?: boolean;
 }
 export interface RenderResult { text: string; warnings: string[] }
 
@@ -139,6 +144,11 @@ function resolveToken(env: Env, name: string, args: string[], token: string): st
   }
 }
 
+/** Turns the marker `deferEscapes` leaves behind back into the literal double brace. Call it once, after every later pass. */
+export function restoreEscapes(text: string): string {
+  return text.replaceAll(ESC, '{{');
+}
+
 /** Renders `template` for one topic. Throws an ActionableError (the `code` is `template_unknown_token` or `template_required_slot_missing`). */
 export function renderPromptTemplate(template: string, opts: RenderOptions): RenderResult {
   const { context, registry = {}, replacements = {}, promptName = '' } = opts;
@@ -213,5 +223,5 @@ export function renderPromptTemplate(template: string, opts: RenderOptions): Ren
     }
     return value.replaceAll('{{', ESC);
   });
-  return { text: out.replaceAll(ESC, '{{'), warnings };
+  return { text: opts.deferEscapes ? out : restoreEscapes(out), warnings };
 }

@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { renderPromptTemplate, type RenderOptions } from '../topic/promptRender.js';
+import { renderPromptTemplate, restoreEscapes, type RenderOptions } from '../topic/promptRender.js';
 
 const promptCache = new Map<string, string>();
 
@@ -30,7 +30,7 @@ export function loadPromptWithFragments(
 
   let text = fs.readFileSync(promptPath, 'utf-8');
   if (topic) {
-    const rendered = renderPromptTemplate(text, { context: topic.context, registry: topic.registry, replacements: topic.replacements, promptName });
+    const rendered = renderPromptTemplate(text, { context: topic.context, registry: topic.registry, replacements: topic.replacements, promptName, deferEscapes: true });
     for (const w of rendered.warnings) topic.onWarn?.(w);
     text = rendered.text;
   }
@@ -43,7 +43,9 @@ export function loadPromptWithFragments(
     return match;
   });
 
-  if (!topic) promptCache.set(cacheKey, text);
+  // The renderer left a marker for every literal double brace; restore it only after the fragment pass, so an escape or a wording value stays literal.
+  if (topic) return restoreEscapes(text);
+  promptCache.set(cacheKey, text);
   return text;
 }
 
