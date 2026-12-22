@@ -41,4 +41,30 @@ describe('selectPolicyActions (t/2892)', () => {
     expect(q).not.toContain('example');
     expect(selectPolicyActions(registry, q, 1).policies[0].id).toBe('pol-004');
   });
+  // Real stored URL-only topics (ai-triad-data/debates): debate-45fe1397 has an AI-drafted title and description;
+  // debate-220842bf has only a fallback title (the address); most older ones have neither.
+  const urlTopic = {
+    final: 'Discuss: https://openintelligence.foundation/protect-open-models/',
+    title: 'Open Letter on the TRACE Act and Open Source AI',
+    description: 'This source is an open letter and public petition addressed to the United States Congress by the Open Intelligence Foundation. The author argues that proposed artificial intelligence legislation, particularly the TRACE Act, threatens constitutional freedoms, scientific freedom, and technological independence. The text makes the case that AI models constitute protected expression under the First Amendment and that open-source AI benefits society by supporting competition, education, and independent research.',
+  };
+  const openModels = [
+    { id: 'pol-a', action: 'Retraining programmes for displaced workers' },
+    { id: 'pol-b', action: 'Protect open-source AI research from restrictive legislation' },
+    { id: 'pol-c', action: 'Taxation of AI profits to fund transition' },
+  ];
+  it('a stored URL-only topic with an AI-drafted title and description gets a non-empty query and a matched policy', () => {
+    const q = policyQueryText([urlTopic.final, urlTopic.title, urlTopic.description, undefined]);
+    expect(q).not.toMatch(/https?:/);
+    const r = selectPolicyActions(openModels, q, 2);
+    expect(r.matched).toBeGreaterThan(0);
+    expect(r.policies[0].id).toBe('pol-b');
+  });
+  it('a stored URL-only topic with no title, description or background still falls back, with a WARN', () => {
+    const q = policyQueryText(['Discuss: https://blogs.microsoft.com/blog/2026/12/08/ai-safety-cant-wait/', undefined, undefined, undefined]);
+    const r = selectPolicyActions(openModels, q, 2);
+    expect(r.matched).toBe(0);
+    expect(r.policies.map(p => p.id)).toEqual(['pol-a', 'pol-b']);
+    expect(events.some(e => e.level === 'warn')).toBe(true);
+  });
 });
