@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach } from 'vitest';
-import { selectPolicyActions } from './policySelect.js';
+import { selectPolicyActions, policyQueryText } from './policySelect.js';
 import { setGlobalRecorder } from '../flight-recorder/index.js';
 
 const registry = [
@@ -15,19 +15,30 @@ beforeEach(() => { events.length = 0; setGlobalRecorder({ record: (e: never) => 
 describe('selectPolicyActions (t/2892)', () => {
   it('ranks by overlap with the topic, not registry order', () => {
     const r = selectPolicyActions(registry, 'Legal limits on dangerous AI capabilities and frontier model licensing', 2);
-    expect(r.map(p => p.id)).toEqual(['pol-004', 'pol-003']);
+    expect(r.policies.map(p => p.id)).toEqual(['pol-004', 'pol-003']);
   });
   it('keeps registry order for ties', () => {
     const tied = [{ id: 'a', action: 'licensing regime' }, { id: 'b', action: 'licensing regime' }, { id: 'c', action: 'whale song' }];
-    expect(selectPolicyActions(tied, 'licensing regime', 2).map(p => p.id)).toEqual(['a', 'b']);
+    expect(selectPolicyActions(tied, 'licensing regime', 2).policies.map(p => p.id)).toEqual(['a', 'b']);
   });
   it('with no query it is the old behaviour, silently', () => {
-    expect(selectPolicyActions(registry, undefined, 2).map(p => p.id)).toEqual(['pol-001', 'pol-002']);
+    expect(selectPolicyActions(registry, undefined, 2).policies.map(p => p.id)).toEqual(['pol-001', 'pol-002']);
     expect(events).toEqual([]);
   });
   it('falls back to registry order with a WARN when nothing matches or the query has no words', () => {
-    expect(selectPolicyActions(registry, 'quantum gravity', 2).map(p => p.id)).toEqual(['pol-001', 'pol-002']);
-    expect(selectPolicyActions(registry, 'a of', 2).map(p => p.id)).toEqual(['pol-001', 'pol-002']);
+    expect(selectPolicyActions(registry, 'quantum gravity', 2).policies.map(p => p.id)).toEqual(['pol-001', 'pol-002']);
+    expect(selectPolicyActions(registry, 'a of', 2).policies.map(p => p.id)).toEqual(['pol-001', 'pol-002']);
     expect(events.filter(e => e.level === 'warn')).toHaveLength(2);
+  });
+  it('counts only matching entries as matched, so filler is never starred', () => {
+    const r = selectPolicyActions(registry, 'licensing regime for developers', 4);
+    expect(r.matched).toBe(1);
+    expect(r.policies).toHaveLength(4);
+    expect(r.policies[0].id).toBe('pol-004');
+  });
+  it('a URL-only topic is ranked by its title and description, not by the address', () => {
+    const q = policyQueryText(['Discuss: https://example.org/report', 'Frontier model licensing regimes', 'The report argues for licensing of frontier developers.', undefined]);
+    expect(q).not.toContain('example');
+    expect(selectPolicyActions(registry, q, 1).policies[0].id).toBe('pol-004');
   });
 });
