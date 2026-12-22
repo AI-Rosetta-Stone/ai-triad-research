@@ -155,25 +155,32 @@ function stringLeaves(v: unknown, out: string[] = []): string[] {
   return out;
 }
 
-/** The manifest cross-checks of ONE slot value: a problem string each, or an empty list. */
-export function wordingSlotProblems(id: WordingSlotId, value: unknown, facts: WordingManifestFacts): string[] {
-  const problems: string[] = [];
-  const meta = WORDING_SLOTS.find((m) => m.id === id);
-  if (meta?.keys === 'camps' && value && typeof value === 'object') {
-    const have = Object.keys(value).sort();
-    const want = [...facts.campKeys].sort();
-    if (meta.partial) {
-      const extra = have.filter((k) => !want.includes(k));
-      if (extra.length) problems.push(`its keys (${extra.join(', ')}) are not camp keys of the topic (${want.join(', ')})`);
-    } else if (have.join('|') !== want.join('|')) problems.push(`its keys (${have.join(', ')}) are not exactly the topic's camp keys (${want.join(', ')})`);
+function campKeyProblems(meta: WordingSlotMeta | undefined, value: unknown, facts: WordingManifestFacts): string[] {
+  if (meta?.keys !== 'camps' || !value || typeof value !== 'object') return [];
+  const have = Object.keys(value).sort();
+  const want = [...facts.campKeys].sort();
+  if (meta.partial) {
+    const extra = have.filter((k) => !want.includes(k));
+    return extra.length ? [`its keys (${extra.join(', ')}) are not camp keys of the topic (${want.join(', ')})`] : [];
   }
-  if (id === 'claimAttributionExamples' && Array.isArray(value)) {
-    for (const r of value as { campKey?: string }[]) if (!facts.campKeys.includes(String(r.campKey))) problems.push(`campKey "${String(r.campKey).slice(0, 30)}" is not a camp of the topic`);
-  }
+  return have.join('|') === want.join('|') ? [] : [`its keys (${have.join(', ')}) are not exactly the topic's camp keys (${want.join(', ')})`];
+}
+
+function claimExampleProblems(id: WordingSlotId, value: unknown, facts: WordingManifestFacts): string[] {
+  if (id !== 'claimAttributionExamples' || !Array.isArray(value)) return [];
+  return (value as { campKey?: string }[]).filter((r) => !facts.campKeys.includes(String(r.campKey))).map((r) => `campKey "${String(r.campKey).slice(0, 30)}" is not a camp of the topic`);
+}
+
+function nodeIdProblems(value: unknown, facts: WordingManifestFacts): string[] {
   const bad = new Set<string>();
   for (const s of stringLeaves(value)) for (const m of s.matchAll(NODE_ID)) if (!facts.prefixes.includes(m[1])) bad.add(m[1]);
-  if (bad.size) problems.push(`it names node ids with prefixes the topic does not declare (${[...bad].join(', ')})`);
-  return problems;
+  return bad.size ? [`it names node ids with prefixes the topic does not declare (${[...bad].join(', ')})`] : [];
+}
+
+/** The manifest cross-checks of ONE slot value: a problem string each, or an empty list. */
+export function wordingSlotProblems(id: WordingSlotId, value: unknown, facts: WordingManifestFacts): string[] {
+  const meta = WORDING_SLOTS.find((m) => m.id === id);
+  return [...campKeyProblems(meta, value, facts), ...claimExampleProblems(id, value, facts), ...nodeIdProblems(value, facts)];
 }
 
 export interface WordingRead {
@@ -183,25 +190,37 @@ export interface WordingRead {
   readonly warnings: readonly string[];
 }
 
+/** One slot of the tolerant read: its value, or undefined when it is unknown, malformed or fails the cross-checks (the reason goes to `warnings`). */
+function readSlot(key: string, value: unknown, facts: WordingManifestFacts, warnings: string[]): { id: WordingSlotId; value: unknown } | undefined {
+  const id = WORDING_SLOT_IDS.find((s) => s === key);
+  if (!id) { warnings.push(`unknown wording slot "${key.slice(0, 40)}" ignored`); return undefined; }
+  const parsed = parseIgnoringUnknownKeys(SLOT_SCHEMAS[id], value);
+  if (!parsed.ok) { warnings.push(`wording slot "${id}" is malformed (${parsed.error.issues[0]?.message ?? 'invalid'}); treated as absent`); return undefined; }
+  if (parsed.ignored.length) warnings.push(`wording slot "${id}": unknown key(s) ignored (${parsed.ignored.slice(0, 5).join(', ')})`);
+  const problems = wordingSlotProblems(id, parsed.data, facts);
+  if (problems.length) { warnings.push(`wording slot "${id}" ${problems[0]}; treated as absent`); return undefined; }
+  return { id, value: parsed.data };
+}
+
+/** The file-level problem of a tolerant read (not an object, a format this build does not read, no slots), or undefined. */
+function wordingFileProblem(raw: unknown): string | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return 'the wording file is not a JSON object; every slot is absent';
+  const file = raw as { wordingFormat?: unknown; slots?: unknown };
+  const f = file.wordingFormat;
+  if (!Number.isInteger(f) || (f as number) < 1 || (f as number) > WORDING_FORMAT) return `the wording file's wordingFormat (${String(f)}) is not one this build reads (1 to ${WORDING_FORMAT}); every slot is absent`;
+  if (!file.slots || typeof file.slots !== 'object' || Array.isArray(file.slots)) return 'the wording file has no "slots" object; every slot is absent';
+  return undefined;
+}
+
 /** Tolerant read of a PARSED wording file (see the file header). Never throws. */
 export function readWording(raw: unknown, facts: WordingManifestFacts): WordingRead {
+  const problem = wordingFileProblem(raw);
+  if (problem) return { slots: {}, warnings: [problem] };
   const warnings: string[] = [];
   const slots: Partial<Record<WordingSlotId, unknown>> = {};
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { slots: {}, warnings: ['the wording file is not a JSON object; every slot is absent'] };
-  const file = raw as { wordingFormat?: unknown; slots?: unknown };
-  if (!Number.isInteger(file.wordingFormat) || (file.wordingFormat as number) < 1 || (file.wordingFormat as number) > WORDING_FORMAT) {
-    return { slots: {}, warnings: [`the wording file's wordingFormat (${String(file.wordingFormat)}) is not one this build reads (1 to ${WORDING_FORMAT}); every slot is absent`] };
-  }
-  if (!file.slots || typeof file.slots !== 'object' || Array.isArray(file.slots)) return { slots: {}, warnings: ['the wording file has no "slots" object; every slot is absent'] };
-  for (const [key, value] of Object.entries(file.slots)) {
-    const id = WORDING_SLOT_IDS.find((s) => s === key);
-    if (!id) { warnings.push(`unknown wording slot "${key.slice(0, 40)}" ignored`); continue; }
-    const parsed = parseIgnoringUnknownKeys(SLOT_SCHEMAS[id], value);
-    if (!parsed.ok) { warnings.push(`wording slot "${id}" is malformed (${parsed.error.issues[0]?.message ?? 'invalid'}); treated as absent`); continue; }
-    if (parsed.ignored.length) warnings.push(`wording slot "${id}": unknown key(s) ignored (${parsed.ignored.slice(0, 5).join(', ')})`);
-    const problems = wordingSlotProblems(id, parsed.data, facts);
-    if (problems.length) { warnings.push(`wording slot "${id}" ${problems[0]}; treated as absent`); continue; }
-    slots[id] = parsed.data;
+  for (const [key, value] of Object.entries((raw as { slots: object }).slots)) {
+    const read = readSlot(key, value, facts, warnings);
+    if (read) slots[read.id] = read.value;
   }
   return { slots: Object.freeze(slots) as Partial<WordingSlots>, warnings };
 }

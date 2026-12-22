@@ -65,27 +65,31 @@ function voiceProblem(voices: Record<string, string>, campKeys: readonly string[
   return have === want ? undefined : `its keys (${have}) are not exactly the topic's camp keys (${want})`;
 }
 
+function readIntroField(key: string, value: unknown, campKeys: readonly string[], warnings: string[]): { id: IntroFieldId; value: unknown } | undefined {
+  const id = INTRO_FIELD_IDS.find((f) => f === key);
+  if (!id) { warnings.push(`unknown intro field "${key.slice(0, 40)}" ignored`); return undefined; }
+  const parsed = parseIgnoringUnknownKeys(FIELDS[id], value);
+  if (!parsed.ok) { warnings.push(`intro field "${id}" is malformed (${parsed.error.issues[0]?.message ?? 'invalid'}); treated as absent`); return undefined; }
+  if (parsed.ignored.length) warnings.push(`intro field "${id}": unknown key(s) ignored (${parsed.ignored.slice(0, 5).join(', ')})`);
+  const problem = id === 'voices' ? voiceProblem(parsed.data as Record<string, string>, campKeys) : undefined;
+  if (problem) { warnings.push(`intro field "voices" ${problem}; treated as absent`); return undefined; }
+  return { id, value: parsed.data };
+}
+
 /** Tolerant read of a PARSED intro file. Never throws. */
 export function readIntro(raw: unknown, campKeys: readonly string[]): IntroRead {
-  const warnings: string[] = [];
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { fields: {}, warnings: ['the intro file is not a JSON object; every field is absent'] };
   const file = raw as Record<string, unknown>;
-  if (!Number.isInteger(file.introFormat) || (file.introFormat as number) < 1 || (file.introFormat as number) > INTRO_FORMAT) {
-    return { fields: {}, warnings: [`the intro file's introFormat (${String(file.introFormat)}) is not one this build reads (1 to ${INTRO_FORMAT}); every field is absent`] };
+  const f = file.introFormat;
+  if (!Number.isInteger(f) || (f as number) < 1 || (f as number) > INTRO_FORMAT) {
+    return { fields: {}, warnings: [`the intro file's introFormat (${String(f)}) is not one this build reads (1 to ${INTRO_FORMAT}); every field is absent`] };
   }
+  const warnings: string[] = [];
   const fields: Partial<Record<IntroFieldId, unknown>> = {};
   for (const [key, value] of Object.entries(file)) {
     if (key === 'introFormat') continue;
-    const id = INTRO_FIELD_IDS.find((f) => f === key);
-    if (!id) { warnings.push(`unknown intro field "${key.slice(0, 40)}" ignored`); continue; }
-    const parsed = parseIgnoringUnknownKeys(FIELDS[id], value);
-    if (!parsed.ok) { warnings.push(`intro field "${id}" is malformed (${parsed.error.issues[0]?.message ?? 'invalid'}); treated as absent`); continue; }
-    if (parsed.ignored.length) warnings.push(`intro field "${id}": unknown key(s) ignored (${parsed.ignored.slice(0, 5).join(', ')})`);
-    if (id === 'voices') {
-      const problem = voiceProblem(parsed.data as Record<string, string>, campKeys);
-      if (problem) { warnings.push(`intro field "voices" ${problem}; treated as absent`); continue; }
-    }
-    fields[id] = parsed.data;
+    const read = readIntroField(key, value, campKeys, warnings);
+    if (read) fields[read.id] = read.value;
   }
   return { fields: Object.freeze(fields) as Partial<IntroFields>, warnings };
 }
