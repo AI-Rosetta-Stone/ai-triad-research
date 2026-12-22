@@ -38,6 +38,7 @@ export const EXACT_ROUTE_ROWS: Readonly<Record<string, ClassRow>> = Object.freez
   'GET /api/nodes/:id/aligned': topic('the request topic aligned items of one node (t/2569, t/2170 B2 group 3b)'),
   'GET /api/source-documents/:docId': topic('the request topic source document (text or the PDF path), read through its own backend (t/2170 B2 group 3c)'),
   'GET /api/source-documents/:docId/file': topic('the request topic source PDF, read through its own backend, never shared (t/2170 B2 group 3c)'),
+  'GET /api/entity/:ref': topic('the request topic entity ref (organization, policy, node, situation, term or entity), every kind read through its own backend, its caches keyed per topic (t/2170 B2 group 4b); GET /api/entities, the list, stays default-only'),
   'GET /api/edges': topic('the request topic edges, read through its own backend; the write baseline cache stays that of the default topic (t/2170 B2 group 4)'),
   'GET /api/edges/:index': topic('one edge of the request topic (t/2170 B2 group 4)'),
   'GET /api/organizations/by-topic/:topicRef': topic('the request topic organizations engaged with a situation, from its own indexes cached per topic (t/2170 B2 group 4)'),

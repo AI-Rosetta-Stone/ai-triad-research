@@ -46,7 +46,7 @@ import { nonAiTopicContext } from './nonAiTopicContext.js';
 // ── route harness ──
 async function invoke(rawRef: string, topic: unknown = BUILTIN_AI_CONTEXT): Promise<{ status: number; body: unknown }> {
   const routes: { method: string; path: string; handler: Handler }[] = [];
-  registerEntityRoutes(createRouter(routes), { topic: { current: async () => topic } } as unknown as ServerCtx);
+  registerEntityRoutes(createRouter(routes), { defaultTopicId: topic.id, topic: { forRequest: async () => topic } } as unknown as ServerCtx);
   const route = routes.find(r => r.path === '/api/entity/:ref');
   if (!route) throw new Error('entity route not registered');
 
@@ -301,7 +301,7 @@ describe('GET /api/entity/:ref (t/1786)', () => {
 // ── list-route harness (GET /api/entities, t/1883) ──
 async function invokeList(): Promise<{ status: number; body: unknown }> {
   const routes: { method: string; path: string; handler: Handler }[] = [];
-  registerEntityRoutes(createRouter(routes), { topic: { current: async () => BUILTIN_AI_CONTEXT } } as unknown as ServerCtx);
+  registerEntityRoutes(createRouter(routes), { defaultTopicId: BUILTIN_AI_CONTEXT.id, topic: { forRequest: async () => BUILTIN_AI_CONTEXT } } as unknown as ServerCtx);
   const route = routes.find(r => r.path === '/api/entities');
   if (!route) throw new Error('entities list route not registered');
 

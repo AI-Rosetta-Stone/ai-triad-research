@@ -30,7 +30,7 @@ const SIGNED_IN = { principalName: 'alice@example.com', idp: 'github', userId: '
 
 async function invoke(who: object, rawRef: string): Promise<{ status: number; body: any }> {
   const routes: { method: string; path: string; handler: Handler }[] = [];
-  registerEntityRoutes(createRouter(routes), { topic: { current: async () => BUILTIN_AI_CONTEXT } } as unknown as ServerCtx);
+  registerEntityRoutes(createRouter(routes), { defaultTopicId: BUILTIN_AI_CONTEXT.id, topic: { forRequest: async () => BUILTIN_AI_CONTEXT } } as unknown as ServerCtx);
   const route = routes.find((r) => r.path === '/api/entity/:ref')!;
   const req = { url: `/api/entity/${encodeURIComponent(rawRef)}`, method: 'GET', headers: {} } as unknown as IncomingMessage;
   let status = 200; let body: unknown;
