@@ -73,6 +73,7 @@ vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: 
 
 import { loadDebateSession, saveDebateSession } from '../debateIO.js';
 
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/browser.js';   // t/2778: the topic the desktop save is registered with
 beforeEach(() => {
   vi.clearAllMocks();
   events.length = 0;
@@ -94,7 +95,7 @@ describe('debateIO — per-id read/write serialization (t/3415)', () => {
     await flushMicrotasks();
     expect(events).toEqual(['read:start']);
 
-    const savePromise = saveDebateSession({ id: 'same-id', transcript: [] }, 'test');
+    const savePromise = saveDebateSession({ id: 'same-id', transcript: [] }, 'test', BUILTIN_AI_CONTEXT);
     // The read is still in flight — the save must not have written yet.
     await flushMicrotasks();
     expect(events).toEqual(['read:start']);
@@ -122,7 +123,7 @@ describe('debateIO — save error reuses inner self-lock diagnosis, not hardcode
       });
     });
 
-    const err = await saveDebateSession({ id: 'x', transcript: [] }, 'test').catch(e => e);
+    const err = await saveDebateSession({ id: 'x', transcript: [] }, 'test', BUILTIN_AI_CONTEXT).catch(e => e);
     expect(err).toBeInstanceOf(ActionableError);
     const ae = err as ActionableError;
     expect(ae.problem).toContain('electron.exe (pid 52308)');
@@ -144,7 +145,7 @@ describe('debateIO — save error reuses inner self-lock diagnosis, not hardcode
       });
     });
 
-    const err = await saveDebateSession({ id: 'y', transcript: [] }, 'test').catch(e => e);
+    const err = await saveDebateSession({ id: 'y', transcript: [] }, 'test', BUILTIN_AI_CONTEXT).catch(e => e);
     expect(err).toBeInstanceOf(ActionableError);
     const ae = err as ActionableError;
     expect(ae.problem).toContain('MsMpEng.exe (pid 1234)');

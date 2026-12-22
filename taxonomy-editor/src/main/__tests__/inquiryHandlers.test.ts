@@ -306,7 +306,7 @@ describe('inquiryHandlers — saves the debate session for My Debates (t/4682)',
 
     expect(job.status).toBe('done');
     expect(saveDebateSession).toHaveBeenCalledTimes(1);
-    expect(saveDebateSession).toHaveBeenCalledWith(session, 'inquiry-desktop');
+    expect(saveDebateSession).toHaveBeenCalledWith(session, 'inquiry-desktop', BUILTIN_AI_CONTEXT); // t/2778: the topic the handlers are registered with
     expect(session.origin).toEqual({ mode: 'inquiry', inquiry_id: jobId });
   });
 
