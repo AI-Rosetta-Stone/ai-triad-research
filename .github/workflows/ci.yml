@@ -2536,7 +2536,7 @@ jobs:
           set -uo pipefail
           OUT=$(node --test --experimental-test-module-mocks github-webhook.test.mjs 2>&1); RC=$?
           printf '%s\n' "$OUT" | tail -n 40
-          printf '%s\n' "$OUT" | node ../../operations/devops/runner-webhook-guard.mjs || exit 1
+          printf '%s\n' "$OUT" | node "$GITHUB_WORKSPACE/operations/devops/runner-webhook-guard.mjs" || exit 1
           exit "$RC"
 
       # t/420: brace balance in every tracked .css file (nothing else in the gate parses CSS).
