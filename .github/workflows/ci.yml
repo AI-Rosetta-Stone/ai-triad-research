@@ -3148,18 +3148,21 @@ jobs:
       # default topic is proven through the process root — the path production uses — and each prefix's manifest is asserted BY VALUE
       # (id, camp keys, modules.policyActions): it can only come from that topic's own pack. The fixture entries carry derived:"optional"
       # (t/2420): the packs hold no derived data, so per-topic readiness (t/2300) does not demand its dictionary/ sentinel. /healthz stays
-      # 503 in runs 2-3 on purpose: the process-root readiness check wants the AI data's dictionary/ sentinel, which no fixture pack
+      # 503 in runs 2-4 on purpose: the process-root readiness check wants the AI data's dictionary/ sentinel, which no fixture pack
       # carries (t/2824 owns the boot check — do not add fixture files to please it). This is a PREFIX smoke (status
       # codes and body needles read from inside the container), NOT the full Invoke-ContainerSmoke phases: those assert the AI data and
-      # need the TLS front. WHAT IT PROVES: run 1 — a listed prefix answers and an unlisted or unknown id gets 404 (PA t/2180#4); runs 2-3
-      # (t/2307) — each topic serves its OWN pack with no AI data mounted, by value; the unknown-topic 404 is the topic registry's gate
-      # (run 3 shows the other pack's topic 404 when its pack is not mounted). Cross-pack CONTENT is 404 under an anonymous session
-      # (criterion 3, Lead t/2307#14): the taxonomy routes gate anonymous /api/ reads with 401 until POST /api/auth/anonymous mints a
-      # session; then a name that is not one of that topic's camps is 404 TAXONOMY_FILE_NOT_FOUND. Observed (reported, not gated): the
-      # DEFAULT topic's taxonomy reads 404 for every name, fixture packs included (t/2700: the default topic reads through the process-
-      # wide backend while non-default topics read their own); the discriminating control is the non-default topic's same-pack 200.
-      # Limit (PA t/2307#9): the default topic is proven through the process root; once t/2824 lands, a default topic whose entry names
-      # another directory is refused at start.
+      # need the TLS front. WHAT IT PROVES: run 1 — a listed prefix answers and an unlisted or unknown id gets 404 (PA t/2180#4); runs 2-4
+      # (t/2307) — each topic serves its OWN pack with no AI data mounted, by value; the unknown-topic 404 is the topic registry's gate.
+      # Cross-pack CONTENT is 404 under an anonymous session (criterion 3, Lead t/2307#14): the taxonomy routes gate anonymous /api/
+      # reads with 401 until POST /api/auth/anonymous mints a session; then a name that is not one of that topic's camps is 404
+      # TAXONOMY_FILE_NOT_FOUND. Ruling (PA t/2307#15): criterion 3 is met for the NON-DEFAULT fixture only. The DEFAULT topic's
+      # taxonomy reads 404 for EVERY name, fixture packs included (t/2875: the default topic reads through the process-wide backend),
+      # so run 2's default-fixture line is labelled NOT DISCRIMINATING and is not counted; the discriminating control is the non-default
+      # topic's same-pack 200. Criterion 4 (a site with one non-AI topic serving its taxonomy) is NOT met and NOT claimed: the site
+      # starts and serves its manifest, not its taxonomy — that half belongs to t/2875's acceptance. Criterion 6's swapped-mount red
+      # arm is run 4: it must fail on VALUE assertions, not startup. t/2307 closes on criteria 1, 2, 3 (non-default), 5 and 6, with
+      # this limit stated in the PR. Limit (PA t/2307#9): the default topic is proven through the process root; once t/2824 lands, a
+      # default topic whose entry names another directory is refused at start.
       - name: Multi-topic start — one topic, then two fixture topics, each prefix and an unknown one (t/2180, t/2307)
         continue-on-error: true
         timeout-minutes: 10
@@ -3180,9 +3183,17 @@ jobs:
             case "$got" in *"$3"*) echo "ok   $1 GET $2 body has $3";; *) echo "::error title=Multi-topic smoke::$1 GET $2 body lacks $3"; fail=1;; esac
           }
           code_c() { docker exec "$1" node -e "fetch('http://127.0.0.1:7863'+process.argv[1],{headers:{Cookie:process.argv[2]}}).then(r=>console.log(r.status)).catch(()=>console.log(0))" "$2" "${3:-}" 2>/dev/null | tail -n 1; }
-          expect_cookie() { # name path want — status under the minted anonymous session (criterion 3's cross-pack 404 arm, Lead t/2307#14)
-            got=$(code_c "$1" "$2" "$COOKIE")
+          expect_cookie() { # name path want [cookie] — status under a minted anonymous session (criterion 3's cross-pack 404 arm, Lead t/2307#14); $COOKIE by default
+            got=$(code_c "$1" "$2" "${4:-$COOKIE}")
             if [ "$got" = "$3" ]; then echo "ok   $1 GET $2 (session) -> $got"; else echo "::error title=Multi-topic smoke::$1 GET $2 (session) returned ${got:-nothing}, expected $3"; fail=1; fi
+          }
+          expect_lacks() { # name path needle — the body must NOT contain needle (t/2307 criterion 6 red arm: the swapped mount must change the served value)
+            got=$(body "$1" "$2")
+            case "$got" in *"$3"*) echo "::error title=Multi-topic smoke::$1 GET $2 body unexpectedly has $3 (swapped arm expected the OTHER pack's value)"; fail=1;; *) echo "ok   $1 GET $2 body lacks $3 (swapped: value follows the mount)";; esac
+          }
+          note_observed() { # name path [cookie] — observe the status under a session WITHOUT gating it (t/2875 family: taxonomy reads under a non-default id answer 404 for every name whichever pack is mounted, so these lines prove nothing and are not counted in criterion 3; PA t/2307#15)
+            got=$(code_c "$1" "$2" "${3:-$COOKIE}")
+            echo "note $1 GET $2 (session) -> ${got:-nothing} — recorded, NOT gated (t/2875 family; not counted in criterion 3)"
           }
           wait_ready() { for i in $(seq 1 45); do [ "$(code "$1" /healthz)" = 200 ] && return 0; sleep 2; done; echo "::error title=Multi-topic smoke::$1 /healthz was not ready within ~90 s"; docker logs "$1" --tail 80 2>&1 || true; fail=1; return 1; }
           wait_topic() { # name path — readiness for runs whose /healthz is 503 'failed' on purpose (t/2307): poll a topic route instead
@@ -3226,13 +3237,15 @@ jobs:
             expect_contains multi-topic-two /t/orchard-trade/api/topic '"key":"grower"'
             expect_contains multi-topic-two /t/orchard-trade/api/topic '"policyActions":true'
             expect_contains multi-topic-two /api/topic '"id":"tidal-power"'
-            # Criterion 3 (Lead t/2307#14): cross-pack taxonomy requests answer 404 under an anonymous session. Without a session the
-            # taxonomy routes refuse with 401 no_session; POST /api/auth/anonymous mints one (AUTH_OPTIONAL=1 is set above). The names are
-            # camp keys: builder is tidal-power's, grower orchard-trade's — each is a 404 under the OTHER topic's prefix, and the same-pack
-            # control (grower under orchard-trade) answers 200, which proves the route and the session work rather than the 404 being flat.
+            # Criterion 3 (Lead t/2307#14; ruling PA t/2307#15): cross-pack taxonomy requests answer 404 under an anonymous session.
+            # Without a session the taxonomy routes refuse with 401 no_session; POST /api/auth/anonymous mints one (AUTH_OPTIONAL=1 is
+            # set above). The names are camp keys: builder is tidal-power's, grower orchard-trade's. builder under orchard-trade is 404
+            # (cross-pack, discriminating); grower under orchard-trade is the same-pack 200 control. The default-fixture line
+            # (grower under tidal-power) is NOT DISCRIMINATING (t/2875: the default topic's taxonomy reads 404 for every name) — it is
+            # observed, never counted.
             COOKIE=$(docker exec multi-topic-two node -e "fetch('http://127.0.0.1:7863/api/auth/anonymous',{method:'POST'}).then(r=>console.log((r.headers.getSetCookie()||[]).map(c=>c.split(';')[0]).join('; ')))" 2>/dev/null | tail -n 1)
             expect_cookie multi-topic-two /t/orchard-trade/api/taxonomy/builder 404
-            expect_cookie multi-topic-two /t/tidal-power/api/taxonomy/grower 404
+            note_observed multi-topic-two /t/tidal-power/api/taxonomy/grower
             expect_cookie multi-topic-two /t/orchard-trade/api/taxonomy/grower 200
             expect multi-topic-two /t/ai-policy/healthz 404
             expect multi-topic-two /t/no-such-topic/healthz 404
@@ -3252,18 +3265,43 @@ jobs:
             expect multi-topic-one-fixture /t/no-such-topic/healthz 404
           fi
           docker rm -f multi-topic-one-fixture >/dev/null 2>&1 || true
+
+          # 4. SWAPPED MOUNTS — the red arm (t/2307 criterion 6, Lead t/2307#14): the same two topics with the two packs' mounts
+          # exchanged. The site must still START — a startup failure would be the wrong failure mode — and the manifest arm must flip
+          # BY VALUE: each topic serves the OTHER pack's manifest (expect_lacks/expect_contains below). This is what proves run 2's
+          # value assertions discriminate: the values follow the mount, not the topic id. The taxonomy arm does NOT flip with the mount
+          # and cannot carry the red arm: observed live (dvo-swap, current source), every name under a non-default id answers 404
+          # TAXONOMY_FILE_NOT_FOUND whichever pack is mounted — taxonomy reads key on the SITE_TOPICS default, not on the mount
+          # (t/2875 family). Those lines are recorded via note_observed, never gated; the taxonomy red arm belongs to t/2875's acceptance.
+          swapped='{"default":"tidal-power","topics":[{"id":"tidal-power","dataRoot":"/topics/pack-b","stateRoot":"/tmp/state-sw-a","derived":"optional"},{"id":"orchard-trade","dataRoot":"/topics/pack-a","stateRoot":"/tmp/state-sw-b","anonymousReading":true,"derived":"optional"}]}'
+          run_site multi-topic-swapped "$swapped" /topics/pack-b -e SITE_TOPICS_REQUIRED=true -v "$PWD/lib/topic/__fixtures__/two-pack:/topics:ro"
+          if wait_topic multi-topic-swapped /t/tidal-power/api/topic; then
+            # Startup succeeded — the red arm's failure mode must be VALUE, not startup. The default topic now reads through the
+            # process root at pack-b, so it serves orchard-trade's manifest; the non-default topic reads its own entry (pack-a)
+            # and serves tidal-power's manifest.
+            expect_lacks multi-topic-swapped /t/tidal-power/api/topic '"id":"tidal-power"'
+            expect_contains multi-topic-swapped /t/tidal-power/api/topic '"id":"orchard-trade"'
+            expect_lacks multi-topic-swapped /t/orchard-trade/api/topic '"id":"orchard-trade"'
+            expect_contains multi-topic-swapped /t/orchard-trade/api/topic '"id":"tidal-power"'
+            # Criterion 3's taxonomy arm, recorded not gated: under the swapped mount every name under the non-default id answers
+            # 404 whichever pack is mounted (t/2875 family). The manifest inversion above is the discriminating value evidence.
+            SWAPPED_COOKIE=$(docker exec multi-topic-swapped node -e "fetch('http://127.0.0.1:7863/api/auth/anonymous',{method:'POST'}).then(r=>console.log((r.headers.getSetCookie()||[]).map(c=>c.split(';')[0]).join('; ')))" 2>/dev/null | tail -n 1)
+            note_observed multi-topic-swapped /t/orchard-trade/api/taxonomy/builder "$SWAPPED_COOKIE"
+            note_observed multi-topic-swapped /t/orchard-trade/api/taxonomy/grower "$SWAPPED_COOKIE"
+          fi
           if [ "$fail" -ne 0 ]; then
             echo "::group::docker logs multi-topic-two (last 80 lines)"; docker logs multi-topic-two --tail 80 2>&1 || true; echo "::endgroup::"
+            echo "::group::docker logs multi-topic-swapped (last 80 lines)"; docker logs multi-topic-swapped --tail 80 2>&1 || true; echo "::endgroup::"
             echo "multi-topic smoke FAILED (non-blocking, t/2180)" >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "multi-topic smoke passed: one topic, two fixture topics (each serves its own pack by value), cross-pack taxonomy 404 under session, unknown prefix 404 (non-blocking, t/2180, t/2307)" >> "$GITHUB_STEP_SUMMARY"
+            echo "multi-topic smoke passed: one topic, two fixture topics (each serves its own pack by value), cross-pack taxonomy 404 under session for the NON-DEFAULT fixture only (the default-fixture line is not discriminating, t/2875), swapped-mount red arm fails on the manifest value not startup (criterion 6; the swapped mount's taxonomy arm is recorded, t/2875), unknown prefix 404 (non-blocking, t/2180, t/2307; criterion 4 not claimed — t/2875)" >> "$GITHUB_STEP_SUMMARY"
           fi
           exit "$fail"
 
       - name: Cleanup
         if: always()
         run: |
-          docker rm -f smoke-test container-smoke container-smoke-tls multi-topic-one multi-topic-two multi-topic-one-fixture || true
+          docker rm -f smoke-test container-smoke container-smoke-tls multi-topic-one multi-topic-two multi-topic-one-fixture multi-topic-swapped || true
           docker network rm container-smoke-net || true
 
   # ── test-python: run scripts/test_*.py under pytest (t/2933) ─────────────
