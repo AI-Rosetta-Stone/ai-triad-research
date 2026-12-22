@@ -32,8 +32,6 @@ const ALLOWED: Readonly<Record<string, string>> = {
 const PENDING: readonly string[] = [
   'taxonomy-editor/src/renderer/components/settings/HelpDialog.tsx',
   'taxonomy-editor/src/renderer/index.html',
-  'taxonomy-editor/src/server/llmsTxt.ts',
-  'taxonomy-editor/src/server/loginPage.ts',
 ];
 
 function walk(rel: string, out: string[]): void {
