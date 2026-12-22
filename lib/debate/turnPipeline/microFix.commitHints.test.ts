@@ -20,3 +20,19 @@ describe('buildRepairBlock: commitment hint (t/2842)', () => {
     expect(buildRepairBlock(['bad mapping of claims'], 'x')).not.toContain('DIRECTIVE RESPONSE');
   });
 });
+
+describe('buildRepairBlock: directive opener follows the named move (t/2842 I1, I2)', () => {
+  const hint = (m: string) => `Your first paragraph does not address the moderator's ${m} directive. Rewrite paragraph 1.`;
+  it('COMMIT hint demands the COMMIT opener, not the PIN one', () => {
+    const block = buildRepairBlock([hint('COMMIT')], 'x');
+    expect(block).toContain('I concede');
+    expect(block).not.toContain('I agree that');
+  });
+  it('PIN hint keeps the PIN opener', () => {
+    expect(buildRepairBlock([hint('PIN')], 'x')).toContain('I agree that');
+  });
+  it('bare "specific" no longer fires ADD SPECIFICS, "abstract" still does', () => {
+    expect(buildRepairBlock(['name a specific actor'], 'x')).not.toContain('ADD SPECIFICS');
+    expect(buildRepairBlock(['my_claims are all abstract — include a number'], 'x')).toContain('ADD SPECIFICS');
+  });
+});

@@ -422,6 +422,17 @@ function buildDraftHarvestBlock(
   return parts.length > 0 ? parts.join('\n') : '';
 }
 
+/**
+ * The opener the pending directive requires, taken from the move the hint names ("...the moderator's COMMIT directive"),
+ * so a COMMIT or CHECK turn is not told to open like a PIN turn (t/2842 I1). A hint that names no move keeps the PIN wording.
+ */
+function directiveOpenerRequirement(hint: string): string {
+  const named = /moderator's ([A-Z][A-Z_-]*) directive/.exec(hint)?.[1] as keyof typeof DIRECT_RESPONSE_PATTERNS | undefined;
+  const pattern = named && named !== 'PIN' ? DIRECT_RESPONSE_PATTERNS[named] : undefined;
+  if (pattern) return pattern;
+  return `Your FIRST SENTENCE must begin with "I agree that...", "I disagree that...", or "I conditionally agree:..."`;
+}
+
 /** Hints from the COMMIT validator: they name the three commitment sub-fields and must not trigger other corrections (t/2842). */
 const COMMITMENT_HINT_RE = /concessions|conditions_for_change|sharpest_disagreements|commitment.*sub-fields/i;
 
@@ -441,7 +452,7 @@ export function buildRepairBlock(hints: string[], failedStatement?: string, prio
       (failedFirstParagraph
         ? `The rejected draft began with: "${failedFirstParagraph}..."\nThis was REJECTED because it did not address the moderator's directive.\n`
         : '') +
-      `Your FIRST SENTENCE must begin with "I agree that...", "I disagree that...", or "I conditionally agree:..."\n` +
+      directiveOpenerRequirement(directiveHint) + `\n` +
       `This is not optional. Responses that do not start this way will be rejected again.`
     );
   }
@@ -463,7 +474,7 @@ export function buildRepairBlock(hints: string[], failedStatement?: string, prio
   }
 
   // Claim specificity
-  if (hints.some(h => !COMMITMENT_HINT_RE.test(h) && /abstract|number.*entity.*timeline|specific/i.test(h))) {
+  if (hints.some(h => !COMMITMENT_HINT_RE.test(h) && /abstract|number.*entity.*timeline/i.test(h))) {
     sections.push(
       `MANDATORY CORRECTION — ADD SPECIFICS:\n` +
       `The rejected draft lacked concrete details. Include at least one: a specific number ("≥20%"), a named entity ("the EU AI Act"), or a timeline ("by 2028").`
