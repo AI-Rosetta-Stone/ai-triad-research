@@ -15,6 +15,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { campFiles } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 import { useTopic } from '../../topic/TopicProvider';
 import { firstCampTab } from '../../navigation/campTabs';
+import { SEARCH_BY_MEANING_UNAVAILABLE } from '../../hooks/useTaxonomyStore/slices/searchSlice';
 import type { TopicContext } from '@lib/topic/browser';
 
 interface SearchResult {
@@ -398,9 +399,9 @@ function SearchDropdown(props: SearchDropdownProps) {
         </div>
       </div>
 
-      {embeddingError && (
-        <ApiKeyErrorMessage error={embeddingError} />
-      )}
+      {embeddingError && (embeddingError === SEARCH_BY_MEANING_UNAVAILABLE
+        ? <div className="search-bar-limit">{embeddingError}</div>
+        : <ApiKeyErrorMessage error={embeddingError} />)}
 
       <SearchResultsList
         show={showResults}

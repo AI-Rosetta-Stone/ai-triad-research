@@ -16,6 +16,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { campFile, campKeysOf, campFiles } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 import { useTopic } from '../../topic/TopicProvider';
 import { firstCampTab } from '../../navigation/campTabs';
+import { SEARCH_BY_MEANING_UNAVAILABLE } from '../../hooks/useTaxonomyStore/slices/searchSlice';
 import type { TopicContext } from '@lib/topic/browser';
 
 type SearchPanelMode =
@@ -603,13 +604,13 @@ function ResultsArea({
       {mode === 'taxonomy' && (
         <>
           {embeddingLoading && <div className="search-panel-status">Searching...</div>}
-          {embeddingError && <div className="search-panel-error">{embeddingError}</div>}
+          {embeddingError && <div className={embeddingError === SEARCH_BY_MEANING_UNAVAILABLE ? 'search-panel-limit' : 'search-panel-error'}>{embeddingError}</div>}
         </>
       )}
       {mode === 'related' && (
         <>
           {similarLoading && <div className="search-panel-status"><span className="search-spinner" />{similarStep || 'Finding similar nodes...'}</div>}
-          {similarError && <div className="search-panel-error">{similarError}</div>}
+          {similarError && <div className={similarError === SEARCH_BY_MEANING_UNAVAILABLE ? 'search-panel-limit' : 'search-panel-error'}>{similarError}</div>}
         </>
       )}
 
