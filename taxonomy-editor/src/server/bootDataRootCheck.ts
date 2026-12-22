@@ -16,6 +16,7 @@
  * The two validators are arguments, so this file imports no storage module.
  */
 
+import path from 'node:path';
 import { ActionableError } from '../../../lib/debate/errors.js';
 import type { SiteTopic } from '../../../lib/topic/siteTopics.js';
 
@@ -44,6 +45,8 @@ export interface BootDataRootDeps {
   validateTopic: (topic: SiteTopic) => Promise<void>;
   /** The process-wide repository (GITHUB_REPO), compared with a default topic's listed `repo`. */
   processRepo: string | undefined;
+  /** The process data root (`getDataRoot()`): where every request for the DEFAULT topic is read from (topicContextResolver). */
+  processDataRoot: string;
 }
 
 /** Two `owner/name` repository names are the same repository (GitHub compares them without case). Unset or blank is never the same. */
@@ -52,10 +55,27 @@ function sameRepo(a: string | undefined, b: string | undefined): boolean {
   return norm(a) !== '' && norm(a) === norm(b);
 }
 
+/** Two data roots are the same directory: resolved, separators unified, no trailing separator, case folded where the file system folds it. */
+function sameRoot(a: string, b: string): boolean {
+  const norm = (x: string): string => { const r = path.resolve(x).split(path.sep).join('/').replace(/\/+$/, ''); return process.platform === 'linux' ? r : r.toLowerCase(); };
+  return norm(a) === norm(b);
+}
+
 /** The boot validation, run once; resolves when the chosen check passes and rejects with its error. */
 export function runBootDataRootCheck(registry: BootRegistryView, deps: BootDataRootDeps): Promise<void> {
   const choice = chooseBootDataRootCheck(registry);
-  if (choice.kind === 'topic') return deps.validateTopic(choice.topic);
+  if (choice.kind === 'topic') {
+    // t/2824: the default topic is SERVED from the process data root, so the list must name that same directory or the site turns ready on one and serves the other.
+    if (!sameRoot(choice.topic.dataRoot, deps.processDataRoot)) {
+      return Promise.reject(new ActionableError({
+        goal: 'Check the default topic data root at boot',
+        problem: `the default topic '${choice.topic.id}' lists dataRoot '${choice.topic.dataRoot}' but the process data root (AI_TRIAD_DATA_ROOT) is '${deps.processDataRoot}'; the site would serve the process data root under the listed topic's id`,
+        location: 'server/bootDataRootCheck.ts → runBootDataRootCheck',
+        nextSteps: ['Make the dataRoot of the default topic the same directory as the process data root (AI_TRIAD_DATA_ROOT)', 'Or make another topic the default'],
+      }));
+    }
+    return deps.validateTopic(choice.topic);
+  }
   if (choice.reason === 'default-topic-repo') {
     const listed = registry.list.topics.find((x) => x.id === registry.defaultId)?.repo;
     if (!sameRepo(listed, deps.processRepo)) {

@@ -14,7 +14,7 @@ const view = (over: Partial<BootRegistryView> & { topics?: SiteTopic[] } = {}): 
   const topics = over.topics ?? [topic('energy'), topic('ai-policy')];
   return { derived: false, defaultId: 'energy', list: { topics }, ...over };
 };
-const deps = (processRepo?: string) => ({ validateLegacy: vi.fn(async () => undefined), validateTopic: vi.fn(async () => undefined), processRepo });
+const deps = (processRepo?: string, processDataRoot = '/packs/energy') => ({ validateLegacy: vi.fn(async () => undefined), validateTopic: vi.fn(async () => undefined), processRepo, processDataRoot });
 
 describe('chooseBootDataRootCheck', () => {
   it('a derived one-topic list keeps the legacy check', () => {
@@ -70,6 +70,28 @@ describe('runBootDataRootCheck', () => {
     const d = deps('org/other');
     await expect(runBootDataRootCheck(view({ topics: [topic('energy', { repo: 'org/energy' } as Partial<SiteTopic>)] }), d)).rejects.toThrow(/org\/other/);
   });
+  it('t/2824: explicit, default topic dataRoot is the process data root (spelled differently): validated', async () => {
+    const d = deps(undefined, '/packs//energy/');
+    await runBootDataRootCheck(view({ topics: [topic('energy', { dataRoot: '/packs/energy' })] }), d);
+    expect(d.validateTopic).toHaveBeenCalledTimes(1);
+  });
+  it('t/2824: explicit, default topic dataRoot differs from the process data root: the start FAILS naming both, nothing is validated', async () => {
+    const d = deps(undefined, '/data');
+    const run = runBootDataRootCheck(view(), d);
+    await expect(run).rejects.toThrow('/packs/energy');
+    await expect(run).rejects.toThrow("is '/data'");
+    await expect(run).rejects.toThrow(/process data root/);
+    expect(d.validateTopic).not.toHaveBeenCalled();
+    expect(d.validateLegacy).not.toHaveBeenCalled();
+  });
+  it('t/2824: a derived list and a repo default are not subject to the directory rule', async () => {
+    const a = deps(undefined, '/elsewhere');
+    await runBootDataRootCheck(view({ derived: true }), a);
+    expect(a.validateLegacy).toHaveBeenCalledTimes(1);
+    const b = deps('org/energy', '/elsewhere');
+    await runBootDataRootCheck(view({ topics: [topic('energy', { repo: 'org/energy' } as Partial<SiteTopic>)] }), b);
+    expect(b.validateLegacy).toHaveBeenCalledTimes(1);
+  });
   it('a failing check rejects with its own error (the caller records it for /readyz)', async () => {
     const d = deps(); d.validateTopic.mockRejectedValue(new Error('sentinel missing'));
     await expect(runBootDataRootCheck(view(), d)).rejects.toThrow('sentinel missing');
@@ -80,6 +102,7 @@ describe('server.ts boot wiring (a source pin: a fake context would not see it)'
   const src = fs.readFileSync(path.resolve(__dirname, '../server.ts'), 'utf-8');
   it('the boot readiness check is run over the topic registry with both validators', () => {
     expect(src).toMatch(/runBootDataRootCheck\(topicRegistry,\s*\{[^}]*validateLegacy: \(\) => fileIO\.validateDataRoot\(\)[^}]*validateTopic: validateTopicDataRoot[^}]*processRepo: process\.env\.GITHUB_REPO/);
+    expect(src).toContain('processDataRoot: getDataRoot()'); // t/2824
     expect(src).not.toMatch(/void fileIO\.validateDataRoot\(\)\.then/);
   });
 });
