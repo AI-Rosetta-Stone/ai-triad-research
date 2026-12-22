@@ -1,0 +1,208 @@
+# Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+# Licensed under the MIT License. See LICENSE file in the project root.
+
+# t/2744 (phase 3 A, I5): the platform's prompt-template renderer. Pure: no file access, no module state. The grammar (v1) is t/2744#4 and the
+# vectors that pin it are lib/topic/__fixtures__/prompt-render-cases.json, run by both this function and its TypeScript twin (t/2787).
+#
+# A token is {{NAME}}, {{NAME:ARG}} or {{NAME:ARG:ARG}}; NAME is [A-Za-z][A-Za-z0-9_-]* (case-sensitive), ARG is [A-Za-z0-9_.-]+. Reserved names:
+# TOPIC_NAME TOPIC_DOMAIN CAMP_COUNT CAMP_KEYS CAMP_PREFIXES CAMP_LABELS CAMP_LIST SLOT EACH_CAMP (and CAMP:<field> inside an EACH_CAMP block).
+# Any other {{...}} is left as text for the caller's replacements and fragments.
+
+$script:RSPromptSeps = @{
+    'comma' = ', '; 'or' = ' or '; 'and' = ' and '; 'slash' = ' / '; 'pipe' = '|'; 'newline' = "`n"; 'comma-newline' = ",`n"
+    'oxford-and' = $null; 'oxford-or' = $null
+}
+$script:RSPromptListStyles = @{
+    'bullet-label-prefix' = { param($C) "- **$($C.label)** ($($C.prefix)-): $($C.description)" }
+    'bullet-key-prefix'   = { param($C) "- **$($C.key)** (prefix ``$($C.prefix)-``): $($C.description)" }
+    'bullet-label-key'    = { param($C) "- **$($C.label)** ($($C.key)): $($C.description)" }
+}
+
+function Invoke-RSRegexReplace {
+    # [regex]::Replace with a scriptblock as the evaluator swallows errors and warnings (the delegate runs outside the caller's streams); this loop keeps them.
+    [CmdletBinding()]
+    param([string]$Text, [string]$Pattern, [scriptblock]$Evaluator, [System.Text.RegularExpressions.RegexOptions]$Options = 'None')
+    $Sb = [System.Text.StringBuilder]::new(); $Pos = 0
+    foreach ($M in [regex]::Matches($Text, $Pattern, $Options)) {
+        [void]$Sb.Append($Text, $Pos, $M.Index - $Pos)
+        [void]$Sb.Append([string](& $Evaluator $M))
+        $Pos = $M.Index + $M.Length
+    }
+    [void]$Sb.Append($Text, $Pos, $Text.Length - $Pos)
+    return $Sb.ToString()
+}
+
+function Stop-RSPromptTemplate {
+    # Throws the template's ActionableError; the stable code is in Exception.Data['TemplateCode'].
+    [CmdletBinding()]
+    param([string]$Code, [string]$Problem, [string]$PromptName)
+    $Record = New-RSActionableError -Goal 'Render a prompt template for a topic' -Problem $Problem `
+        -Location "Expand-RSPromptTemplate$(if ($PromptName) { ": $PromptName" })" `
+        -NextSteps @('Fix the token in the prompt file: this is platform text, not pack content', 'Or add the slot to the platform registry')
+    $Record.Exception.Data['TemplateCode'] = $Code
+    throw $Record
+}
+
+function Join-RSPromptItems {
+    [CmdletBinding()]
+    param([string[]]$Items, [string]$Sep, [string]$PromptName, [string]$Token)
+    $Items = @($Items)
+    if ($Sep -eq 'oxford-and' -or $Sep -eq 'oxford-or') {
+        $Word = if ($Sep -eq 'oxford-and') { 'and' } else { 'or' }
+        if ($Items.Count -le 1) { return ($Items -join '') }
+        if ($Items.Count -eq 2) { return "$($Items[0]) $Word $($Items[1])" }
+        return (($Items[0..($Items.Count - 2)] -join ', ') + ", $Word $($Items[-1])")
+    }
+    if (-not $script:RSPromptSeps.ContainsKey($Sep)) { Stop-RSPromptTemplate -Code 'template_unknown_token' -Problem "Unknown separator '$Sep' in $Token." -PromptName $PromptName }
+    return ($Items -join $script:RSPromptSeps[$Sep])
+}
+
+function Get-RSPromptCampField {
+    [CmdletBinding()]
+    param($Camp, [int]$Index, [string]$Field, $Wording, $Registry, [string]$Rest, [string]$PromptName, [string]$Token)
+    switch ($Field) {
+        'key' { return [string]$Camp['key'] }
+        'label' { return [string]$Camp['label'] }
+        'prefix' { return [string]$Camp['prefix'] }
+        'description' { return [string]$Camp['description'] }
+        'index' { return [string]$Index }
+        'slot' {
+            if (-not $Rest -or -not $Registry.ContainsKey($Rest) -or $Registry[$Rest]['kind'] -ne 'byKey') { Stop-RSPromptTemplate -Code 'template_unknown_token' -Problem "Unknown camp slot in $Token." -PromptName $PromptName }
+            $V = if ($Wording -and $Wording.ContainsKey($Rest) -and $Wording[$Rest] -is [System.Collections.IDictionary] -and $Wording[$Rest].Contains($Camp['key'])) { [string]$Wording[$Rest][$Camp['key']] } else { $null }
+            if ($null -eq $V) { return '' }
+            return $V
+        }
+        default { Stop-RSPromptTemplate -Code 'template_unknown_token' -Problem "Unknown camp field '$Field' in $Token." -PromptName $PromptName }
+    }
+}
+
+function Expand-RSPromptTemplate {
+    <#
+    .SYNOPSIS
+        Renders a prompt template's platform tokens for one topic (grammar v1, t/2744#4).
+    .DESCRIPTION
+        Passes, one each and never recursive: (a) escapes (a backslash before a double brace renders the double brace); (b) the caller's -Replacements, exact
+        {{KEY}}, literal text; (c) EACH_CAMP blocks; (d) the other platform tokens. Fragments and the unresolved-placeholder WARN stay in Get-Prompt.
+        A value that is inserted is never rescanned for tokens. A reserved token with an unknown slot, style or separator throws an ActionableError whose
+        Exception.Data['TemplateCode'] is 'template_unknown_token'; a required slot the pack does not supply throws 'template_required_slot_missing'.
+        An absent slot follows the registry's ifAbsent: 'omit' (a token alone on its line removes the line; an inline token is empty, with one WARN) or
+        'neutral' (the camp list built from the manifest in the registry's neutralStyle).
+    .PARAMETER Context
+        @{ name; domainPhrase; camps = @(@{ key; label; prefix; description }); wording = @{ slotId = value } }. The camps are in manifest order; a prefix has no hyphen.
+    .PARAMETER Registry
+        @{ slotId = @{ kind = 'text'|'list'|'byKey'|'records'; ifAbsent = 'omit'|'neutral'; neutralStyle; required } } (from wording.slots.json).
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [AllowEmptyString()][Parameter(Mandatory)][string]$Text,
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Context,
+        [System.Collections.IDictionary]$Registry = @{},
+        [System.Collections.IDictionary]$Replacements = @{},
+        [string]$PromptName = ''
+    )
+    Set-StrictMode -Version Latest
+    $Camps = @($Context['camps'])
+    $Wording = if ($Context.Contains('wording')) { $Context['wording'] } else { $null }
+    $Esc = [string][char]0xE000
+
+    # (a) escapes
+    $Out = $Text.Replace('\{{', $Esc)
+    # (b) caller replacements, literal
+    foreach ($K in $Replacements.Keys) { $Out = $Out.Replace("{{$K}}", ([string]$Replacements[$K]).Replace('{{', $Esc)) }
+
+    $CampField = { param($Body, $Camp, $Index)
+        Invoke-RSRegexReplace -Text $Body -Pattern '\{\{CAMP:([A-Za-z0-9_.-]+)(?::([A-Za-z0-9_.-]+))?\}\}' -Evaluator {
+            param($M) Get-RSPromptCampField -Camp $Camp -Index $Index -Field $M.Groups[1].Value -Rest $M.Groups[2].Value -Wording $Wording -Registry $Registry -PromptName $PromptName -Token $M.Value
+        }
+    }
+    $Blocks = {
+        param($Body, $SepName, $Term)
+        $Items = for ($i = 0; $i -lt $Camps.Count; $i++) { (& $CampField $Body $Camps[$i] $i).Replace('{{', $Esc) }
+        $Items = @($Items)
+        if ($Term -ne $null) {
+            # whole-line block: the body carries its own terminator; join on the separator, then restore one terminator
+            $Trim = @($Items | ForEach-Object { $_.TrimEnd("`r", "`n") })
+            $Sep = if ($SepName -eq 'newline') { $Term } elseif ($script:RSPromptSeps.ContainsKey($SepName) -and $SepName -notlike 'oxford-*') { $script:RSPromptSeps[$SepName].Replace("`n", $Term) } else { Stop-RSPromptTemplate -Code 'template_unknown_token' -Problem "Unknown separator '$SepName' in EACH_CAMP." -PromptName $PromptName }
+            return (($Trim -join $Sep) + $Term)
+        }
+        $JoinSep = if ($SepName) { $SepName } else { 'newline' }
+        return (Join-RSPromptItems -Items $Items -Sep $JoinSep -PromptName $PromptName -Token 'EACH_CAMP')
+    }
+    # (c) EACH_CAMP blocks: whole-line form first, then inline
+    $Out = Invoke-RSRegexReplace -Text $Out -Pattern '(?m)^[ \t]*\{\{EACH_CAMP:begin(?::([A-Za-z0-9_.-]+))?\}\}[ \t]*(\r?\n)(.*?)^[ \t]*\{\{EACH_CAMP:end\}\}[ \t]*(?:\r?\n|\z)' -Options 'Singleline, Multiline' -Evaluator {
+        param($M) & $Blocks $M.Groups[3].Value $M.Groups[1].Value $M.Groups[2].Value
+    }
+    $Out = Invoke-RSRegexReplace -Text $Out -Pattern '\{\{EACH_CAMP:begin(?::([A-Za-z0-9_.-]+))?\}\}(.*?)\{\{EACH_CAMP:end\}\}' -Options 'Singleline' -Evaluator {
+        param($M) & $Blocks $M.Groups[2].Value $M.Groups[1].Value $null
+    }
+
+    # (d) other platform tokens, one pass over the text
+    $Warned = [System.Collections.Generic.HashSet[string]]::new()
+    $Resolve = {
+        param($Name, [string[]]$Args2, $Token)
+        $Sep = if ($Args2.Count -ge 1 -and $Args2[0]) { $Args2[0] } else { 'comma' }
+        $Quoted = ($Args2.Count -ge 2 -and $Args2[1] -eq 'quoted')
+        $Wrap = { param($v) if ($Quoted) { "`"$v`"" } else { $v } }
+        switch ($Name) {
+            'TOPIC_NAME' { return [string]$Context['name'] }
+            'TOPIC_DOMAIN' { return [string]$Context['domainPhrase'] }
+            'CAMP_COUNT' { return [string]$Camps.Count }
+            'CAMP_KEYS' { return (Join-RSPromptItems -Items @($Camps | ForEach-Object { & $Wrap ([string]$_['key']) }) -Sep $Sep -PromptName $PromptName -Token $Token) }
+            'CAMP_LABELS' { return (Join-RSPromptItems -Items @($Camps | ForEach-Object { & $Wrap ([string]$_['label']) }) -Sep $Sep -PromptName $PromptName -Token $Token) }
+            'CAMP_PREFIXES' { return (Join-RSPromptItems -Items @($Camps | ForEach-Object { & $Wrap ("$($_['prefix'])-") }) -Sep $Sep -PromptName $PromptName -Token $Token) }
+            'CAMP_LIST' {
+                $Style = $Args2[0]
+                if (-not $Style -or -not $script:RSPromptListStyles.ContainsKey($Style)) { Stop-RSPromptTemplate -Code 'template_unknown_token' -Problem "Unknown camp list style in $Token." -PromptName $PromptName }
+                return ((@($Camps | ForEach-Object { & $script:RSPromptListStyles[$Style] $_ })) -join "`n")
+            }
+            'SLOT' {
+                $Id = $Args2[0]; $Key = if ($Args2.Count -ge 2) { $Args2[1] } else { $null }
+                if (-not $Id -or -not $Registry.Contains($Id)) { Stop-RSPromptTemplate -Code 'template_unknown_token' -Problem "Unknown slot in $Token." -PromptName $PromptName }
+                $Def = $Registry[$Id]
+                if ($Def['kind'] -eq 'records') { Stop-RSPromptTemplate -Code 'template_unknown_token' -Problem "$Token reads a records slot, which a template cannot render." -PromptName $PromptName }
+                $Have = $null
+                if ($Wording -and $Wording.Contains($Id)) {
+                    $V = $Wording[$Id]
+                    switch ($Def['kind']) {
+                        'text' { if ($V -is [string]) { $Have = $V } }
+                        'list' { if ($V -is [System.Collections.IEnumerable] -and $V -isnot [string]) { $Have = (@($V) -join "`n") } }
+                        'byKey' { if ($Key -and $V -is [System.Collections.IDictionary] -and $V.Contains($Key)) { $Have = [string]$V[$Key] } }
+                    }
+                }
+                if ($null -ne $Have) { return $Have }
+                if ($Def.ContainsKey('required') -and $Def['required']) { Stop-RSPromptTemplate -Code 'template_required_slot_missing' -Problem "The topic's wording has no value for required slot '$Id'." -PromptName $PromptName }
+                if ($Def['ifAbsent'] -eq 'neutral' -and $Def.ContainsKey('neutralStyle') -and $script:RSPromptListStyles.ContainsKey($Def['neutralStyle'])) {
+                    return ((@($Camps | ForEach-Object { & $script:RSPromptListStyles[$Def['neutralStyle']] $_ })) -join "`n")
+                }
+                return $null   # omit
+            }
+        }
+        return [string]::Empty
+    }
+    $Reserved = 'TOPIC_NAME', 'TOPIC_DOMAIN', 'CAMP_COUNT', 'CAMP_KEYS', 'CAMP_PREFIXES', 'CAMP_LABELS', 'CAMP_LIST', 'SLOT'
+    $TokenRx = '\{\{([A-Za-z][A-Za-z0-9_-]*)((?::[A-Za-z0-9_.-]+)*)\}\}'
+    # whole-line absent slots first: a line that is only an absent slot token disappears with its terminator
+    $Out = Invoke-RSRegexReplace -Text $Out -Pattern "(?m)^[ \t]*$TokenRx[ \t]*(?:\r?\n|\z)" -Evaluator {
+            param($M)
+            $Name = $M.Groups[1].Value
+            if ($Name -ne 'SLOT') { return $M.Value }
+            $A = @($M.Groups[2].Value.Split(':') | Where-Object { $_ })
+            $V = & $Resolve $Name $A $M.Groups[0].Value.Trim()
+            if ($null -eq $V) { return '' }
+            return (([string]$V).Replace('{{', $Esc) + $(if ($M.Value -match '(\r?\n)$') { $Matches[1] } else { '' }))
+        }
+    $Out = Invoke-RSRegexReplace -Text $Out -Pattern $TokenRx -Evaluator {
+            param($M)
+            $Name = $M.Groups[1].Value
+            if ($Reserved -cnotcontains $Name) { return $M.Value }
+            $A = @($M.Groups[2].Value.Split(':') | Where-Object { $_ })
+            $V = & $Resolve $Name $A $M.Value
+            if ($null -eq $V) {
+                if ($Warned.Add($M.Value)) { Write-Warning "Expand-RSPromptTemplate$(if ($PromptName) { " ($PromptName)" }): $($M.Value) has no value for this topic; rendered empty." }
+                return ''
+            }
+            return ([string]$V).Replace('{{', $Esc)
+        }
+    return $Out.Replace($Esc, '{{')
+}
