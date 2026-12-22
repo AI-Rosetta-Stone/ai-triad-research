@@ -207,6 +207,16 @@ export async function loadGreatestHitsNodeIds(): Promise<{ node_ids: string[] } 
   }
 }
 
+/** t/2845: a degraded read of the sources repo throws {kind:'transient'} (ServerStorage, t/2846): answer a retryable 503, never an absent document. True when it answered. */
+function refuseTransientSourceRead(res: Parameters<typeof error>[0], err: unknown): boolean {
+  const e = err as { kind?: unknown; retryAfterSeconds?: unknown } | null;
+  if (e?.kind !== 'transient') return false;
+  log.api.warn({ component: 'source-documents', reason: 'transient_read' }, 'source document read degraded; 503');
+  res.setHeader('Retry-After', String(typeof e.retryAfterSeconds === 'number' && e.retryAfterSeconds > 0 ? Math.ceil(e.retryAfterSeconds) : 10));
+  error(res, 'Source documents are temporarily unavailable. Retry in a moment.', 503, err);
+  return true;
+}
+
 export function registerSourcesRoutes(r: Router, ctx: ServerCtx): void {
   const { isDefault, scopeOf } = topicReaders(ctx);
   const { get, post, put } = r;
@@ -227,6 +237,7 @@ export function registerSourcesRoutes(r: Router, ctx: ServerCtx): void {
       const card = await fileIO.loadSourceCard(docId);
       json(res, card === null ? { available: false } : { available: true, ...card });
     } catch (err) {
+      if (refuseTransientSourceRead(res, err)) return;
       const unsafe = (err as { statusCode?: unknown } | null)?.statusCode === 400;
       if (!unsafe) {
         getGlobalRecorder()?.record({
@@ -265,6 +276,7 @@ export function registerSourcesRoutes(r: Router, ctx: ServerCtx): void {
       // t/677 (Rosetta Stone p/74#30): anonymous callers learn only that it exists and its type, never its text or path.
       json(res, isHostedAnonymousRequest() ? anonSourceDocumentView(doc as { available?: unknown; type?: unknown }) : doc);
     } catch (err) {
+      if (refuseTransientSourceRead(res, err)) return;
       getGlobalRecorder()?.record({
         type: 'system.error',
         component: 'server',
@@ -290,10 +302,11 @@ export function registerSourcesRoutes(r: Router, ctx: ServerCtx): void {
         'Content-Type': 'application/pdf',
         'Content-Length': pdf.length,
         'Content-Disposition': `inline; filename="${encodeURIComponent(docId)}.pdf"`,
-        ...(isDefault(topic) ? {} : { 'Cache-Control': 'private, no-store' }),
+        'Cache-Control': 'private, no-store', // t/2845 (Security): a source file is for the signed-in caller only, never cached by a shared cache
       });
       res.end(pdf);
     } catch (err) {
+      if (refuseTransientSourceRead(res, err)) return;
       getGlobalRecorder()?.record({
         type: 'system.error',
         component: 'server',
