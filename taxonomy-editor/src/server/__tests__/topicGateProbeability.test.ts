@@ -167,6 +167,6 @@ describe('server.ts runs the check in that order (a source pin: a fake context w
     expect(auth401).toBeGreaterThan(gate);
   });
   it('local single-operator mode hides nothing: AUTH_DISABLED counts as a principal (Security t/2170#32 point 4)', () => {
-    expect(src).toMatch(/hasPrincipal: principalName !== '' \|\| process\.env\.AUTH_DISABLED === '1'/);
+    expect(src).toMatch(/hasPrincipal: \(principalName !== '' \|\| process\.env\.AUTH_DISABLED === '1'\) && callerMayReadTopic\(/); // t/2590 adds the readers check on top
   });
 });

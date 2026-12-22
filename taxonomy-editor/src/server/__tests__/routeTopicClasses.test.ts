@@ -5,7 +5,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { extractRoutes } from './extractRoutes.js';
-import { classifyRoute, topicRouteGate, EXACT_ROUTE_ROWS, ROUTE_CLASS_PREFIXES, NOT_AVAILABLE_BODY } from '../routeTopicClasses.js';
+import { classifyRoute, topicRouteGate, signedInCallerMayRead, EXACT_ROUTE_ROWS, ROUTE_CLASS_PREFIXES, NOT_AVAILABLE_BODY } from '../routeTopicClasses.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const routes = extractRoutes(path.join(here, '..', 'server.ts'));
@@ -148,5 +148,49 @@ describe('rows moved to default-only, and the six that came back to site (Platfo
   });
   it('preferences cannot be written under another topic: the gate answers a non-default topic with the unavailable refusal', () => {
     expect(topicRouteGate({ topicId: 'energy', defaultTopicId: 'ai-policy', routeClass: classifyRoute('PUT', '/api/preferences'), anonymous: false, allowsAnonymousReading: false })).toBe('not-available');
+  });
+});
+
+describe('signedInCallerMayRead: who may read a non-public topic (D-211 b, t/2590)', () => {
+  const admin = (s: string | undefined): boolean => s === 'github:1';
+  const base = { topicId: 'energy', defaultTopicId: 'ai-policy', stableId: 'github:42', isAdminStableId: admin, singleOperator: false } as const;
+  const closed = (readers?: string[]) => ({ anonymousReading: false, ...(readers ? { readers } : {}) });
+
+  it('the default topic, a topic open to anonymous readers and single-operator local mode are open to a signed-in caller', () => {
+    expect(signedInCallerMayRead({ ...base, topicId: 'ai-policy', entry: undefined })).toBe(true);
+    expect(signedInCallerMayRead({ ...base, entry: { anonymousReading: true } })).toBe(true);
+    expect(signedInCallerMayRead({ ...base, entry: closed(), singleOperator: true })).toBe(true);
+  });
+  it('a closed topic: an admin and a listed caller read it (normalized: case and spaces), a stranger does not', () => {
+    expect(signedInCallerMayRead({ ...base, stableId: 'github:1', entry: closed() })).toBe(true);
+    expect(signedInCallerMayRead({ ...base, entry: closed(['github:42']) })).toBe(true);
+    expect(signedInCallerMayRead({ ...base, stableId: ' GitHub:42 ', entry: closed(['github:42']) })).toBe(true);
+    expect(signedInCallerMayRead({ ...base, entry: closed(['github:43']) })).toBe(false);
+  });
+  it('an empty or absent readers list is admins only; a caller with no stable id, or a topic with no entry, is refused', () => {
+    expect(signedInCallerMayRead({ ...base, entry: closed([]) })).toBe(false);
+    expect(signedInCallerMayRead({ ...base, entry: closed() })).toBe(false);
+    expect(signedInCallerMayRead({ ...base, stableId: undefined, entry: closed(['github:42']) })).toBe(false);
+    expect(signedInCallerMayRead({ ...base, entry: undefined })).toBe(false);
+  });
+  it('a prefix or substring of a listed id never matches', () => {
+    expect(signedInCallerMayRead({ ...base, stableId: 'github:4', entry: closed(['github:42']) })).toBe(false);
+    expect(signedInCallerMayRead({ ...base, stableId: 'github:42', entry: closed(['github:421']) })).toBe(false);
+  });
+  it('EVERY `topic` row is refused with the unknown-topic answer to a signed-in non-reader (the gate runs before the route class), Security p/93#617', () => {
+    const rows = Object.entries(EXACT_ROUTE_ROWS).filter(([, r]) => r.class === 'topic').map(([k]) => k);
+    expect(rows.length).toBeGreaterThan(10);
+    for (const key of rows) {
+      const cls = classifyRoute(key.split(' ')[0], key.slice(key.indexOf(' ') + 1));
+      expect(topicRouteGate({ topicId: 'energy', defaultTopicId: 'ai-policy', routeClass: cls, anonymous: true, allowsAnonymousReading: false }), key).toBe('unknown-topic');
+    }
+  });
+  it('server.ts feeds the three gates through callerMayReadTopic (a source pin: a fake context would not see it)', () => {
+    const src = fs.readFileSync(path.join(here, '..', 'server.ts'), 'utf8');
+    expect(src.match(/callerMayReadTopic\(/g)?.length).toBe(4); // the definition and the three gates
+    expect(src).toMatch(/hasPrincipal: \(principalName !== '' \|\| process\.env\.AUTH_DISABLED === '1'\) && callerMayReadTopic\(getRequestTopicId\(\), getRequestStableId\(req\)\)/);
+    expect(src).toMatch(/\|\| !callerMayReadTopic\(getRequestTopicId\(\), getRequestStableId\(req\)\),/);
+    expect(src).toContain('return getWebSocketUserId(req) !== null && callerMayReadTopic(topicId, getRequestStableId(req));');
+    expect(src).toContain('hasPrincipal: webSocketCallerMayRead(req, wsTopicId),');
   });
 });

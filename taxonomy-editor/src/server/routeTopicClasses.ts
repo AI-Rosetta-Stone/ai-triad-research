@@ -12,6 +12,8 @@
 // Nothing is classed by omission: `__tests__/routeTopicClasses.test.ts` fails on a registered route with no class, on a rule that matches no route, and on a `topic` route whose
 // source does not use the request-topic accessor. PURE: no I/O, no environment, no module state beyond the frozen tables.
 
+import { normalizeStableId } from '../../../lib/allowlist/identity.js';
+
 export type RouteTopicClass = 'topic' | 'site' | 'default-only';
 
 export interface ClassRow { readonly class: RouteTopicClass; readonly reason: string }
@@ -142,6 +144,25 @@ export const ROUTE_CLASS_PREFIXES: readonly string[] = Object.freeze([...DEFAULT
  */
 export function topicGatedForCaller(input: { topicId: string; defaultTopicId: string; hasPrincipal: boolean; allowsAnonymousReading: boolean }): boolean {
   return input.topicId !== input.defaultTopicId && !input.hasPrincipal && !input.allowsAnonymousReading;
+}
+
+/**
+ * D-211 (b), t/2590: may a SIGNED-IN caller read this topic? The default topic: yes. A topic open to anonymous readers: yes. Single-operator local mode: yes (nothing is hidden). Otherwise only
+ * an admin or a caller named in the topic's `readers` (compared as normalized stable ids, `github:<id>`, `aad:<tid>-<oid>`, `google:<sub>`); no `readers` is admins only, and no stable id (a caller
+ * the server cannot name) or no entry for the topic is no. The three gates (HTTP early gate, the route gate, the WebSocket upgrade) treat a signed-in caller who may not read as an anonymous one,
+ * so they get the SAME unknown-topic refusal and a gated topic is not probeable.
+ */
+export function signedInCallerMayRead(input: {
+  topicId: string; defaultTopicId: string; entry: { anonymousReading: boolean; readers?: readonly string[] } | undefined;
+  stableId: string | undefined; isAdminStableId: (stableId: string | undefined) => boolean; singleOperator: boolean;
+}): boolean {
+  if (input.topicId === input.defaultTopicId || input.singleOperator) return true;
+  if (input.entry === undefined) return false;
+  if (input.entry.anonymousReading) return true;
+  if (input.isAdminStableId(input.stableId)) return true;
+  if (input.stableId === undefined) return false;
+  const sid = normalizeStableId(input.stableId);
+  return (input.entry.readers ?? []).some((r) => normalizeStableId(r) === sid);
 }
 
 export type TopicGateVerdict = 'pass' | 'unknown-topic' | 'not-available';

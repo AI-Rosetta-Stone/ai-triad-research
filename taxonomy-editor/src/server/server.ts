@@ -120,7 +120,7 @@ import { createTopicReadinessReporter } from './topicReadinessReporter.js'; // t
 import { getDataRootReadyState } from './routes/dataRootReadiness.js';
 import { parseTopicPrefix, topicIdForRequest } from './topicPrefix.js'; // t/2160 F2
 import { refuseUnknownTopic, refuseUnavailableTopic } from './topicRefusalDocument.js'; // t/2715
-import { classifyRoute, topicRouteGate, topicGatedForCaller, NOT_AVAILABLE_BODY } from './routeTopicClasses.js'; // t/2170 B0
+import { classifyRoute, topicRouteGate, topicGatedForCaller, signedInCallerMayRead, NOT_AVAILABLE_BODY } from './routeTopicClasses.js'; // t/2170 B0, t/2590
 import { loadRoleRecordsAtBoot } from './roleRecords.js'; // t/2174 R1: role records name their topic; loaded once, compared with the env lists, read by nothing yet
 import { logTopicWarning } from './topicWarn.js';
 import { BUILTIN_AI_MANIFEST } from '../../../lib/topic/builtinAi.js';
@@ -612,6 +612,14 @@ async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse
   );
 }
 
+/** t/2590 (D-211 b): may a SIGNED-IN caller read this topic (an admin, or named in the topic's `readers`; a topic open to anonymous readers and the default topic are open)? The three gates use it. */
+function callerMayReadTopic(topicId: string, stableId: string | undefined): boolean {
+  return signedInCallerMayRead({
+    topicId, defaultTopicId: topicRegistry.defaultId, entry: topicRegistry.has(topicId) ? topicRegistry.forTopic(topicId) : undefined,
+    stableId, isAdminStableId: community.isAdminStableId, singleOperator: process.env.AUTH_DISABLED === '1',
+  });
+}
+
 async function handleRequestInner(
   req: http.IncomingMessage,
   res: http.ServerResponse,
@@ -641,7 +649,7 @@ async function handleRequestInner(
   // t/2170 B0 (Platform Architect t/2170#31): a GATED topic (its entry does not say `anonymousReading`) is invisible to a caller with no principal, decided HERE, where the
   // unknown-topic refusal is decided: BEFORE the anonymous-session mint and the auth gate, so a gated id cannot be told from an absent one by what the mint or the gate answers. The
   // answer is the same writer as the unknown-topic refusal above (same status, headers, body).
-  if (topicGatedForCaller({ topicId: getRequestTopicId(), defaultTopicId: topicRegistry.defaultId, hasPrincipal: principalName !== '' || process.env.AUTH_DISABLED === '1' /* single-operator local mode: no principal needed, nothing is hidden (Security t/2170#32 point 4) */, allowsAnonymousReading: topicRegistry.has(getRequestTopicId()) && topicRegistry.forTopic(getRequestTopicId()).anonymousReading })) {
+  if (topicGatedForCaller({ topicId: getRequestTopicId(), defaultTopicId: topicRegistry.defaultId, hasPrincipal: (principalName !== '' || process.env.AUTH_DISABLED === '1') && callerMayReadTopic(getRequestTopicId(), getRequestStableId(req)) /* t/2590: a signed-in caller who may not read counts as anonymous; single-operator local mode: no principal needed, nothing is hidden (Security t/2170#32 point 4) */, allowsAnonymousReading: topicRegistry.has(getRequestTopicId()) && topicRegistry.forTopic(getRequestTopicId()).anonymousReading })) {
     refuseUnknownTopic(req, res, STATIC_DIR);
     return;
   }
@@ -717,7 +725,7 @@ async function handleRequestInner(
     // still reads the process-wide data (`default-only`, or one with no class: fail closed) is not available under another topic's address. The default topic passes untouched.
     const topicVerdict = topicRouteGate({
       topicId: getRequestTopicId(), defaultTopicId: topicRegistry.defaultId, routeClass: route ? classifyRoute(req.method!, route.routePath) : null,
-      anonymous: isAnonymousUser() && process.env.AUTH_DISABLED !== '1', allowsAnonymousReading: topicRegistry.has(getRequestTopicId()) && topicRegistry.forTopic(getRequestTopicId()).anonymousReading,
+      anonymous: (isAnonymousUser() && process.env.AUTH_DISABLED !== '1') || !callerMayReadTopic(getRequestTopicId(), getRequestStableId(req)), allowsAnonymousReading: topicRegistry.has(getRequestTopicId()) && topicRegistry.forTopic(getRequestTopicId()).anonymousReading,
     });
     if (topicVerdict !== 'pass') {
       // `unknown-topic` is EXACTLY what the prefix step answers for an unknown id (same status, headers and body), so a gated topic cannot be told from an absent one. `not-available` is a 403
@@ -1045,6 +1053,11 @@ function webSocketSessionKey(req: http.IncomingMessage): string | null {
   return anonRequestIdentity(req).storageUserId;
 }
 
+/** t/2590: a WebSocket caller is a principal for the topic gate only if signed in AND allowed to read that topic (an admin, or listed in its `readers`). */
+function webSocketCallerMayRead(req: http.IncomingMessage, topicId: string): boolean {
+  return getWebSocketUserId(req) !== null && callerMayReadTopic(topicId, getRequestStableId(req));
+}
+
 server.on('upgrade', (req, socket, head) => {
   normalizePrincipalNameHeader(req, AZURE_AUTH_ENABLED); // GitHub -name fallback (see principalName.ts)
   // S-WS-ORIGIN + t/2532: block cross-origin WS upgrades (WS bypasses CORS); same-origin accepted, allowlist enforced in dev too.
@@ -1072,7 +1085,7 @@ server.on('upgrade', (req, socket, head) => {
   // same function as the HTTP path, BEFORE the 401: a gated prefix answers an unauthenticated upgrade exactly as an unknown prefix does (404), and holds no event stream open for it.
   {
     const wsTopicId = topicIdForRequest(wsPrefix, topicRegistry.defaultId);
-    if (topicGatedForCaller({ topicId: wsTopicId, defaultTopicId: topicRegistry.defaultId, hasPrincipal: getWebSocketUserId(req) !== null, allowsAnonymousReading: topicRegistry.has(wsTopicId) && topicRegistry.forTopic(wsTopicId).anonymousReading })) {
+    if (topicGatedForCaller({ topicId: wsTopicId, defaultTopicId: topicRegistry.defaultId, hasPrincipal: webSocketCallerMayRead(req, wsTopicId), allowsAnonymousReading: topicRegistry.has(wsTopicId) && topicRegistry.forTopic(wsTopicId).anonymousReading })) {
       socket.write('HTTP/1.1 404 Not Found\r\n\r\n');
       socket.destroy();
       return;
