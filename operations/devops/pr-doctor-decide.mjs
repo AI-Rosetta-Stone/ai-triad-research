@@ -440,7 +440,8 @@ export function decideActions(items, ledger, nowMs, config = {}) {
     for (const item of trains) {
       const reason = parallelTrainReason(item.facts.body);
       if (!reason) continue;
-      const line = reason.replace(/[`\r\n]/g, ' ').slice(0, 200);
+      const line = reason;   // the FULL raw line is what is compared and remembered (Lead review t/2815#12); only the text shown in the ping is cleaned and cut
+      const shown = reason.replace(/[`\r\n]/g, ' ').slice(0, 200);
       const mine = item.trainFiles;   // string[] from the sweep, or null/absent when the read failed
       const others = new Set();
       let othersReadable = true;
@@ -465,7 +466,7 @@ export function decideActions(items, ledger, nowMs, config = {}) {
         else if (overlap.length && overlap.join('\n') !== (last.overlap ?? []).join('\n')) { due = true; why = 'overlap'; }
       }
       const key = keyOf(item.number, sig, 'parallel-train-notice', `ping-ping-parallel-train-${COLLABORATORS['Tech Lead']}`);
-      if (due) actions.push({ pr: item.number, head: item.meta.headSha, class: 'parallel-train-notice', action: 'ping', key, reason: trains.length < 2 ? `parallel-train exception; a PR read failed, so another ${area} train may be open` : `parallel-train exception while ${trains.length - 1} other ${area} train(s) are open`, acting: false, mode: 'ping', to: COLLABORATORS['Tech Lead'], template: 'ping-parallel-train', sha7: shortSha(item.meta.headSha), line, overlap, gateOverlap: overlap.filter((f) => isGateFile(f)), unreadable, why });
+      if (due) actions.push({ pr: item.number, head: item.meta.headSha, class: 'parallel-train-notice', action: 'ping', key, reason: trains.length < 2 ? `parallel-train exception; a PR read failed, so another ${area} train may be open` : `parallel-train exception while ${trains.length - 1} other ${area} train(s) are open`, acting: false, mode: 'ping', to: COLLABORATORS['Tech Lead'], template: 'ping-parallel-train', sha7: shortSha(item.meta.headSha), line: shown, overlap, gateOverlap: overlap.filter((f) => isGateFile(f)), unreadable, why });
       trainStateUpdates.push({ pr: item.number, state, key: due ? key : null });
     }
   }

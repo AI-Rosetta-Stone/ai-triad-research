@@ -222,6 +222,42 @@ test('t/2815: a changed parallel-train line notifies once, even on a disjoint pa
   assert.equal(decide([t2815Base(['x.ts']), t2815Train(8802, 'b'.repeat(40), { files: ['x.ts'] })], legacy, tick()).actions.length, 1, 'a legacy PR with a shared file is');
 });
 
+test('t/2815 (Lead review #12): the FULL raw parallel-train line is compared: a change past the 200 characters shown, or only a backtick, still re-raises', () => {
+  const longA = `parallel-train: ${'x'.repeat(260)} end-A`;
+  const longB = `parallel-train: ${'x'.repeat(260)} end-B`;
+  let s = t2815Step([t2815Base(), t2815Train(8802, 'b'.repeat(40), { body: longA, files: ['y.ts'] })], EMPTY(), tick());
+  assert.equal(s.r.actions.length, 0, 'disjoint at first sight');
+  s = t2815Step([t2815Base(), t2815Train(8802, 'c'.repeat(40), { body: longA, files: ['y.ts'] })], s.ledger, tick());
+  assert.equal(s.r.actions.length, 0, 'same long line, new head: silent');
+  s = t2815Step([t2815Base(), t2815Train(8802, 'd'.repeat(40), { body: longB, files: ['y.ts'] })], s.ledger, tick());
+  assert.deepEqual(s.r.actions.map((a) => a.why), ['line'], 'only the tail past 200 characters changed');
+  assert.ok(s.r.actions[0].line.length <= 200, 'the text shown is still cut');
+  assert.equal(s.ledger.trainStates['8802'].line, longB.slice('parallel-train: '.length), 'the state keeps the whole line');
+  s = t2815Step([t2815Base(), t2815Train(8802, 'e'.repeat(40), { body: 'parallel-train: use `a` now', files: ['y.ts'] })], s.ledger, tick());
+  assert.equal(s.r.actions.length, 1);
+  s = t2815Step([t2815Base(), t2815Train(8802, 'f'.repeat(40), { body: 'parallel-train: use a now', files: ['y.ts'] })], s.ledger, tick());
+  assert.deepEqual(s.r.actions.map((a) => a.why), ['line'], 'a backtick-only change is a changed line');
+});
+
+test('t/2815 (Lead review #12): a singleton exception with a failed PR read notifies through the REAL sweep, once, and the state survives to the next run', async () => {
+  const t = tmpEnv(); const s = spy();
+  try {
+    const exception = t2815Train(8802, 'b'.repeat(40), { files: ['y.ts'] });
+    exception.owner = undefined;
+    const failed = { ok: false, number: 8899, status: 'facts-failed', reason: 'HTTP 502' };
+    const facts = async () => ({ results: [exception, failed], calls: { total: 2 } });
+    let code = await run(base(t, { sendPings: true }), deps(s, { facts }));
+    assert.equal(code, 1, "exit 1: one PR read failed (the failure is counted, the notice still goes out)");
+    assert.equal(s.pings.length, 1, s.lines.join(' | '));
+    assert.equal(s.pings[0].to, TL);
+    assert.ok(s.pings[0].body.includes('a changed-file list or a PR read failed'), s.pings[0].body);
+    const saved = JSON.parse(fs.readFileSync(t.ledger, 'utf8'));
+    assert.equal(saved.trainStates['8802'].unreadable, true, 'the state was persisted by the real run');
+    code = await run(base(t, { sendPings: true, initLedger: false }), deps(s, { facts, now: () => T6196 + 3600000 }));
+    assert.equal(s.pings.length, 1, 'the second run, same failure: no second ping');
+  } finally { t.done(); }
+});
+
 test('t/2815: trainStates survive the disk round-trip and are validated', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't2815-ledger-'));
   const file = path.join(dir, 'pr-doctor.json');
