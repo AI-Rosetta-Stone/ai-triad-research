@@ -12,6 +12,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
 import { topicWrapper } from '../topic/testing';
 import { renderHook } from '@testing-library/react';
+import { __resetPageTopicForTests } from '../lib/siteAddress';
 
 const mockIsElectronMode = vi.fn(() => false);
 vi.mock('@bridge', () => ({ isElectronMode: () => mockIsElectronMode() }));
@@ -37,10 +38,19 @@ describe('useAppRoute', () => {
     vi.clearAllMocks();
     mockIsElectronMode.mockReturnValue(false);
   });
-  afterEach(() => { goTo('/'); });
+  afterEach(() => { vi.unstubAllEnvs(); goTo('/'); __resetPageTopicForTests(); });
 
   it('restores a routed URL once at mount, with its query', () => {
     goTo('/chat/c-1', '?x=1');
+    renderHook(() => useAppRoute(), { wrapper: topicWrapper() });
+    expect(mockRestorePath).toHaveBeenCalledTimes(1);
+    expect(mockRestorePath).toHaveBeenCalledWith(BUILTIN_AI_CONTEXT, '/chat/c-1?x=1');
+  });
+
+  it('restores a deep link under the own topic prefix of the page as the unprefixed place (t/2714)', () => {
+    vi.stubEnv('VITE_TARGET', 'web');
+    __resetPageTopicForTests();
+    goTo('/t/ai-policy/chat/c-1', '?x=1');
     renderHook(() => useAppRoute(), { wrapper: topicWrapper() });
     expect(mockRestorePath).toHaveBeenCalledTimes(1);
     expect(mockRestorePath).toHaveBeenCalledWith(BUILTIN_AI_CONTEXT, '/chat/c-1?x=1');
