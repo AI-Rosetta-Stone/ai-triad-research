@@ -172,12 +172,8 @@
                 { "type": "string" },
                 {
                   "type": "object",
-                  "properties": {
-                    "from_accelerationist": { "type": "string" },
-                    "from_safetyist": { "type": "string" },
-                    "from_skeptic": { "type": "string" }
-                  },
-                  "additionalProperties": false
+                  "description": "A map from a camp key of the topic, or the AI pack's from_<camp> name, to that camp's strongest counterargument. Which keys are valid depends on the topic, so the shape is checked here and the key set by the reader (lib/debate/steelmanVulnerability.ts).",
+                  "additionalProperties": { "type": "string" }
                 }
               ]
             }
