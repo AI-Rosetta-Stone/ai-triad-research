@@ -72,18 +72,18 @@ Built only from `topic.name`, `topic.summary` (or, when the pack gives none, the
 | Where | Wording | If the input is missing |
 |---|---|---|
 | Home hero title | `{Topic name}` | (always present) |
-| Home hero body | `{summary}` | the manifest `issue`; if neither: `Explore {Topic name} through {N number word} perspectives: {list of camp labels}.` |
+| Home hero body | `{summary}`, shown verbatim as plain text (markdown stripped, never cut mid-sentence; the place wraps it) | the manifest `issue` (when both exist, the summary wins); if neither: `Explore {Topic name} through {N number word} perspectives: {list of camp labels}.` |
 | Hero sample question and the voices block | **Omitted** | not applicable |
 | Home "how it works" | 1. `Pick a question about {Topic name}.`  2. `{N Number word} perspectives answer it: {list of camp labels}.`  3. `See where they agree, where they differ, and why.` | not applicable |
 | Chat title line | `Ask anything about {Topic name}` | not applicable |
-| Chat, debate, inquiry and op-ed starters | Three generic prompts, true for any topic: `Where do the perspectives disagree most?`, `What would change each perspective's mind?`, `What do they all accept?` (a second set for the op-ed screen: `Write about a claim the perspectives dispute.`) | not applicable |
-| Debate getting-started title and body | `Argue it out across {N number word} perspectives` and `Debates use {all N perspectives} by default. Add or remove one in the debate's settings.` | not applicable |
+| Chat, debate, inquiry and op-ed starters | Three generic prompts that name the topic, because a starter is sent to the model as the person's first message and must make sense without the screen around it: `Where do the perspectives on {Topic name} disagree most?`, `What would change each perspective's mind about {Topic name}?`, `What do {both/all N number word} perspectives on {Topic name} accept?` (op-ed screen: `Write about a claim in {Topic name} that the perspectives dispute.`) (Comp-Linguist, t/2765#3) | not applicable |
+| Debate getting-started title and body | `Argue it out across {N number word} perspectives` and `Debates use {all N perspectives} by default.` (a neutral line does not promise a control) | not applicable |
 | Op-ed field placeholder | `e.g. a claim in {Topic name} you want to argue` | not applicable |
 | Help: topic paragraph | `{summary}` | omitted |
 | Explainer examples (tooltips, fallacy and register info) | Definition only, no example | not applicable |
 | `/llms.txt` for the topic | Product line, then `{Topic name}: {summary}` and `Perspectives: {list of camp labels}` | `issue` instead of `summary` |
 
-Rules for the neutral wording: sentence case; no `yet`, no `coming soon`; the number word is `two` to `five` (a topic has two to five camps) and the first word of a sentence is capitalised; a camp list is `A and B` for two, `A, B and C` for three or more.
+Rules for the neutral wording: **outside two to five camps** (the schema allows two to five, but a build must not depend on that) the count is written in digits (`{N} perspectives`, `all {N} perspectives`), never a number word; sentence case; no `yet`, no `coming soon`; the number word is `two` to `five` (a topic has two to five camps) and the first word of a sentence is capitalised; a camp list is `A and B` for two, `A, B and C` for three or more.
 
 ## 4. What the reading-only front page (t/2588) already settles
 
