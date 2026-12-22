@@ -81,6 +81,10 @@ vi.mock('./components/shared/TabBar', () => ({ TabBar: () => <div data-testid="t
 vi.mock('./components/sync/SaveBar', () => ({ SaveBar: () => null }));
 vi.mock('./components/sync/SaveConflictBanner', () => ({ SaveConflictBanner: () => null }));
 vi.mock('./components/PolicyRecountNotice', () => ({ PolicyRecountNotice: () => null }));
+vi.mock('./topic/TopicProvider', async () => {
+  const { BUILTIN_AI_CONTEXT } = await import('@lib/topic/browser');
+  return { useTopic: () => BUILTIN_AI_CONTEXT }; // t/2713: EagerTabs reads the topic's camps
+});
 vi.mock('./components/taxonomy/PovTab', () => ({ PovTab: ({ pov }: { pov: string }) => <div data-testid={`pov-${pov}`} /> }));
 vi.mock('./components/settings/WhatsNewToast', () => ({ WhatsNewToast: () => null }));
 vi.mock('./components/settings/HelpDialog', () => ({ HelpDialog: () => null }));

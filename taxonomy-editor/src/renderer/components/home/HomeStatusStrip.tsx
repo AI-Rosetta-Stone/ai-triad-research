@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { INTRO_TITLE } from '@lib/electron-shared/introCopy';
 import { goToPath } from '../../navigation/restore';
+import { defaultCampPrefix } from '../../navigation/campTabs';
 import { useTopic } from '../../topic/TopicProvider';
 import { useAuthStatus } from '../../hooks/useAuthStatus';
 import { HOME_PERSPECTIVES_ID, HOME_UPDATE_SLOT_ID } from './homeSlots';
@@ -14,7 +15,7 @@ const isWeb = () => import.meta.env.VITE_TARGET === 'web';
 const NAV: readonly { label: string; path: string }[] = [
   { label: 'Chat', path: '/chat' },
   { label: 'Op-Eds', path: '/opeds' },
-  { label: 'Taxonomy', path: '/taxonomy/acc' },
+  { label: 'Taxonomy', path: '/taxonomy' }, // t/2713: completed with the topic's first camp where it renders
 ];
 
 const PROVIDERS: readonly { label: string; id: string }[] = [
@@ -76,13 +77,16 @@ export function HomeStatusStrip({ onDebate }: { onDebate: () => void }) {
       <nav className="home-strip-nav" aria-label="Home sections">
         <button type="button" className="home-strip-link" onClick={onDebate}>Debate</button>
         <button type="button" className="home-strip-link" onClick={() => document.getElementById(HOME_PERSPECTIVES_ID)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>Perspectives</button>
-        {NAV.map(n => (
-          <a key={n.label} className="home-strip-link" href={pageAddress(n.path)} onClick={(e) => {
-            if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
-            e.preventDefault();
-            goToPath(topic, n.path);
-          }}>{n.label}</a>
-        ))}
+        {NAV.map(n => {
+          const path = n.path === '/taxonomy' ? `/taxonomy/${defaultCampPrefix(topic)}` : n.path;
+          return (
+            <a key={n.label} className="home-strip-link" href={pageAddress(path)} onClick={(e) => {
+              if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+              e.preventDefault();
+              goToPath(topic, path);
+            }}>{n.label}</a>
+          );
+        })}
       </nav>
       <span className="home-strip-right">
         <span id={HOME_UPDATE_SLOT_ID} />

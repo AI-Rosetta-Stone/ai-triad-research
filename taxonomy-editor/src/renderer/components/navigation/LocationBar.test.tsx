@@ -4,10 +4,11 @@
 // t/4640#40 item 3: the breadcrumb's markup per docs/ux/navigation-location-bar.md — a Breadcrumb
 // landmark with a list, every crumb with an action clickable (the current one too, t/1851), a crumb with none plain text.
 
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, within, fireEvent } from '@testing-library/react';
 import { LocationBar } from './LocationBar';
 import type { Crumb } from '../../navigation/types';
+import { __resetPageTopicForTests } from '../../lib/siteAddress';
 
 const itemCrumbs: Crumb[] = [
   { text: 'Chat', href: '/chat' },
@@ -39,6 +40,22 @@ describe('LocationBar', () => {
     expect(button.closest('li')).toHaveAttribute('aria-current', 'location');
     fireEvent.click(button);
     expect(onSelect).toHaveBeenCalledTimes(1);
+  });
+
+  describe('on a page under a topic prefix (t/2713)', () => {
+    afterEach(() => { vi.unstubAllEnvs(); window.history.pushState(null, '', '/'); __resetPageTopicForTests(); });
+
+    it("a crumb's link address carries the page's prefix; a click still hands onUp the unprefixed path", () => {
+      vi.stubEnv('VITE_TARGET', 'web');
+      __resetPageTopicForTests();
+      window.history.pushState(null, '', '/t/orchard-trade/taxonomy/grw');
+      const onUp = vi.fn();
+      render(<LocationBar crumbs={[{ text: 'Grower', href: '/taxonomy/grw' }, { text: 'Node' }]} tool="taxonomy" onUp={onUp} />);
+      const link = screen.getByRole('link', { name: 'Grower' });
+      expect(link).toHaveAttribute('href', '/t/orchard-trade/taxonomy/grw');
+      fireEvent.click(link);
+      expect(onUp).toHaveBeenCalledWith('/taxonomy/grw');
+    });
   });
 
   it('a current crumb with an href is a link; a click calls onUp(href)', () => {

@@ -21,7 +21,7 @@ import { recordNav } from './navRecord';
 export function restorePath(topic: TopicContext, path: string): void {
   const [pathname, queryString] = path.split('?');
   const query = new URLSearchParams(queryString ?? '');
-  let match = findRoute(pathname);
+  let match = findRoute(pathname, topic);
   const fellBack = !match;
   if (!match) {
     getGlobalRecorder()?.record({
@@ -49,7 +49,7 @@ export function restorePath(topic: TopicContext, path: string): void {
  */
 export function goToPath(topic: TopicContext, path: string): void {
   const [pathname, queryString] = path.split('?');
-  const match = findRoute(pathname);
+  const match = findRoute(pathname, topic);
   if (!match) {
     getGlobalRecorder()?.record({
       type: 'system.error', component: 'navigation', level: 'warn',

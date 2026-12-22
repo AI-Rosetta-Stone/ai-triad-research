@@ -16,6 +16,9 @@ import { SaveBar } from './components/sync/SaveBar';
 import { SaveConflictBanner } from './components/sync/SaveConflictBanner';
 import { PolicyRecountNotice } from './components/PolicyRecountNotice';
 import { PovTab } from './components/taxonomy/PovTab';
+import { useTopic } from './topic/TopicProvider';
+import { isCampTab } from './navigation/campTabs';
+import type { Pov } from './types/taxonomy';
 import { WhatsNewToast } from './components/settings/WhatsNewToast';
 import { HelpDialog } from './components/settings/HelpDialog';
 import { PerspectiveProfileHost } from './components/perspectiveProfile/PerspectiveProfileHost';
@@ -337,12 +340,11 @@ function AppRouter() {
 /** Main taxonomy editor application */
 /** The perspective and Rosetta Stone tabs (eagerly loaded, one slot each so a switch between perspectives remounts). */
 function EagerTabs({ activeTab }: { activeTab: string }) {
+  const topic = useTopic();
   return (
     <>
       {activeTab === 'rosetta-stone' && <RosettaStoneTab />}
-      {activeTab === 'accelerationist' && <PovTab pov="accelerationist" />}
-      {activeTab === 'safetyist' && <PovTab pov="safetyist" />}
-      {activeTab === 'skeptic' && <PovTab pov="skeptic" />}
+      {isCampTab(topic, activeTab) && <PovTab key={activeTab} pov={activeTab as Pov} />}
     </>
   );
 }
