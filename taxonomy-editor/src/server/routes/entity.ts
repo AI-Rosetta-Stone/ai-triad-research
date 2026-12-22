@@ -234,7 +234,7 @@ export function registerEntityRoutes(r: Router, ctx: ServerCtx): void {
       if (!ref) { error(res, `Malformed or unrecognized entity ref: "${raw}"`, 400); return; }
 
       if (!isDefault(topic)) res.setHeader('Cache-Control', 'private, no-store'); // another topic's answer is never shared (PA t/2170#63)
-      json(res, await resolveEntityByRef(ref, topic, isDefault(topic) ? defaultEntityReaders() : topicEntityReaders(await scopeOf(topic), topicCaches)));
+      json(res, await resolveEntityByRef(ref, topic, isDefault(topic) ? defaultEntityReaders() : topicEntityReaders(await scopeOf(topic), topicCaches, ctx)));
     } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error', component: 'server', level: 'error',

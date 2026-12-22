@@ -11,8 +11,7 @@ import type { Router } from '../httpKit.js';
 import type { ServerCtx } from './context.js';
 import { json, error, param, query, statusForError } from '../httpKit.js';
 import { topicReaders } from './topicReaders.js';
-import { readOrganizationsFor, readOrganizationEdgesFor } from '../storage/topicPackFileReaders.js';
-import { createTopicEvidenceIndexCache } from './topicEvidenceIndexCache.js';
+import { topicOrgIndexes } from './topicOrgIndexes.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import * as organizations from '../organizations.js';
 import type { Pov } from '../organizations.js';
@@ -22,16 +21,8 @@ import { getOrganizationsReadStatus } from '../storage/fileIO.js';
 export function registerOrganizationsRoutes(r: Router, ctx: ServerCtx): void {
   const { get } = r;
   const { isDefault, scopeOf } = topicReaders(ctx);
-  // t/2170 B2 group 4: another topic's reverse indexes, built from ITS organizations and edge files (strict, base ref) and cached PER topic (the same cache shape as the evidence index:
-  // one entry per topic id, concurrent misses share one read, a failed read is never cached). The default topic keeps organizations.ts's own cache untouched.
-  const topicIndexes = createTopicEvidenceIndexCache();
-  const indexesOf = async (topic: Parameters<typeof scopeOf>[0]): Promise<organizations.TopicOrgIndexes> => {
-    const built = await topicIndexes.get(topic.id, async () => {
-      const scope = await scopeOf(topic);
-      return organizations.buildTopicOrgIndexes(await readOrganizationsFor(scope), await readOrganizationEdgesFor(scope));
-    });
-    return built as organizations.TopicOrgIndexes;
-  };
+  // t/2170 B2 group 4, t/2776: another topic's reverse indexes come from ONE per-topic cache shared with routes/entity.ts (routes/topicOrgIndexes.ts); the default topic keeps organizations.ts's own cache.
+  const indexesOf = async (topic: Parameters<typeof scopeOf>[0]): Promise<organizations.TopicOrgIndexes> => topicOrgIndexes(ctx, await scopeOf(topic));
 
   // GET /api/organizations?type=&pov=  — list all (optional type / pov-alignment filters)
   get('/api/organizations', async (req, res) => {
