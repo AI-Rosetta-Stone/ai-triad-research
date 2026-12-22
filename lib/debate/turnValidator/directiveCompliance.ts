@@ -46,7 +46,7 @@ function extractDirectiveTerms(text: string): string[] {
 }
 
 /** COMMIT (t/2849): the three parts the directive asks paragraph 1 for; the repair hint names the ones that are missing. */
-function checkCommitCompliance(firstParagraph: string): DirectiveComplianceResult {
+function checkCommitCompliance(firstParagraph: string, isTargeted = true): DirectiveComplianceResult {
   const parts = [
     { label: '"I concede [X]."', found: /\bi\s+concede\b/.test(firstParagraph) },
     { label: '"I still hold [Y]."', found: /\bi\s+(?:still\s+)?hold\b/.test(firstParagraph) },
@@ -55,6 +55,9 @@ function checkCommitCompliance(firstParagraph: string): DirectiveComplianceResul
   const missing = parts.filter(p => !p.found).map(p => p.label);
   const terms = ['concede', 'hold', 'change'];
   if (missing.length === 0) return { compliant: true, repair_hint: '', directive_terms: terms, matched_terms: 3 };
+  // A COMMIT aimed at another seat only asks this debater to acknowledge it: one of the three parts is enough (the generic path
+  // lowers the bar the same way for a responder who is not addressed; Quality on #8300, t/2849#9).
+  if (!isTargeted && missing.length < 3) return { compliant: true, repair_hint: '', directive_terms: terms, matched_terms: 3 - missing.length };
   return {
     compliant: false,
     repair_hint: `Your first paragraph does not meet the moderator's COMMIT directive: it must state three things in three sentences: "I concede [X]." "I still hold [Y]." "I would change if [Z]." It is missing: ${missing.join(' ')} Then a paragraph break before elaboration.`,
@@ -74,7 +77,7 @@ export function checkDirectiveContentCompliance(
 ): DirectiveComplianceResult {
   // COMMIT has its own check (t/2849); every other move goes through the structural and keyword checks below.
   return intervention.move === 'COMMIT'
-    ? checkCommitCompliance(firstParagraphOf(statement))
+    ? checkCommitCompliance(firstParagraphOf(statement), intervention.isTargeted !== false)
     : checkOtherDirectiveCompliance(statement, intervention);
 }
 
@@ -104,8 +107,6 @@ function checkOtherDirectiveCompliance(
       : { compliant: false, repair_hint: 'Your first paragraph must begin with "My position has evolved...", "My position is consistent...", or "I concede... because...". Address how your position has changed or held.', directive_terms: ['position', 'evolved'], matched_terms: 0 };
   }
 
-  // COMMIT (t/2849, CL 2 t/2849#5): the directive asks paragraph 1 for three things, "I concede [X]." "I still hold [Y]." "I would change if [Z]."
-  // Until now COMMIT had no branch and fell to keyword overlap with the format instruction ('first', 'paragraph', 'must', 'state', 'three').
   if (intervention.move === 'PROBE') {
     const hasEvidence = /\bthe evidence\b|\bevidence is\b|\bdata\b|\bcitation\b|\bstud(?:y|ies)\b|\bfindings?\b|\bresearch\b|\bexample\b|\bprecedent\b|\bcase of\b|\bhistor(?:y|ical)\b|\b\d{4}\b|\bstatistic/i.test(firstParagraph);
     return hasEvidence
