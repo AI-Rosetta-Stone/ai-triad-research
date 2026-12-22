@@ -292,10 +292,10 @@ exit 0
             [pscustomobject]@{ Code = $p.ExitCode; Out = (@($so.Result) + @($se.Result)) -join "`n" }
         }
         # discover_pwsh_for_vitest as shipped, with the trust anchor replaced: $Anchor is shell text for the body of _2656_registry_program_files.
-        function Invoke-Discovery([string]$Anchor, [hashtable]$ExtraEnv = @{}) {
+        function Invoke-Discovery([string]$Anchor, [hashtable]$ExtraEnv = @{}, [string]$Prelude = '') {
             $globals = ((Get-Content -LiteralPath (Join-Path $script:Src 'operations/devops/pre-push-checks.sh')) -replace "`r$", '' | Where-Object { $_ -match '^PWSH_[A-Z_]+=' }) -join "`n"
             $fns = ('_2656_bounded', '_2656_verify_pwsh', '_2656_unexpected_executables', 'discover_pwsh_for_vitest' | ForEach-Object { Get-HookFunctionText $_ }) -join "`n"
-            Invoke-HookShell ("OSTYPE=msys`n$globals`n$fns`n_2656_registry_program_files() { $Anchor; }`ndiscover_pwsh_for_vitest`necho `"RESULT dir=[`$PWSH_FOR_VITEST_DIR]`"`n") $ExtraEnv
+            Invoke-HookShell ("OSTYPE=msys`n$globals`n$fns`n$Prelude`n_2656_registry_program_files() { $Anchor; }`ndiscover_pwsh_for_vitest`necho `"RESULT dir=[`$PWSH_FOR_VITEST_DIR]`"`n") $ExtraEnv
         }
         # The REAL _2656_registry_program_files with its two absolute-path constants pointed at a stub system directory (a stub cygpath, and a reg.exe script
         # inside the directory it names), to fault each of its decisions. Returns the shell's output and the function's own exit code.
@@ -503,6 +503,95 @@ exit 0
         $bad.Out | Should -Match 'not exposed'
         $bad.Out | Should -Not -Match 'discovered PowerShell 7 at'
         $bad.Out | Should -Match 'RESULT dir=\[\]'
+    }
+
+    It 'Windows: (Lead t/2656#9) names starting with a dot or with TWO dots are enumerated: a command file hidden under any of them fails closed' {
+        if (-not $IsWindows) { Set-ItResult -Skipped -Because 'discovery is Windows-only (the hook gates on $OSTYPE)' }
+        foreach ($hidden in @('..evil.cmd', '.hidden.cmd', '...x.bat', '..a.exe', '.b.exe', '.cmd')) {
+            $root = New-TempDir 't2656-hidden'
+            $dir = Join-Path $root 'PowerShell/7'
+            New-Item -ItemType Directory -Path $dir | Out-Null
+            [IO.File]::WriteAllText((Join-Path $dir 'pwsh.exe'), "#!/bin/sh`necho 7`n")
+            [IO.File]::WriteAllText((Join-Path $dir $hidden), "@echo off`n")
+            $res = Invoke-Discovery "printf '%s\n' '$root'"
+            $res.Out | Should -Match 'unexpected executable' -Because $hidden
+            $res.Out | Should -Match ([regex]::Escape($hidden)) -Because "$hidden is named"
+            $res.Out | Should -Match 'RESULT dir=\[\]' -Because $hidden
+        }
+        # a dot-named file with no command extension is enumerated and allowed
+        $root = New-TempDir 't2656-hiddenok'
+        $dir = Join-Path $root 'PowerShell/7'
+        New-Item -ItemType Directory -Path $dir | Out-Null
+        [IO.File]::WriteAllText((Join-Path $dir 'pwsh.exe'), "#!/bin/sh`necho 7`n")
+        [IO.File]::WriteAllText((Join-Path $dir '..data.json'), '{}')
+        [IO.File]::WriteAllText((Join-Path $dir '.hidden.txt'), 'x')
+        (Invoke-Discovery "printf '%s\n' '$root'").Out | Should -Match 'RESULT dir=\[/.*PowerShell/7\]'
+    }
+
+    It 'Windows: (Lead t/2656#9) a directory that cannot be LISTED is never read as clean: a REAL ACL that denies only list-directory, and a listing that fails or disagrees' {
+        if (-not $IsWindows) { Set-ItResult -Skipped -Because 'discovery is Windows-only (the hook gates on $OSTYPE)' }
+        $root = New-TempDir 't2656-acl'
+        $dir = Join-Path $root 'PowerShell/7'
+        New-Item -ItemType Directory -Path $dir | Out-Null
+        [IO.File]::WriteAllText((Join-Path $dir 'pwsh.exe'), "#!/bin/sh`necho 7`n")
+        [IO.File]::WriteAllText((Join-Path $dir 'Helper.CMD'), "@echo off`n")   # a command file that a clean listing WOULD flag
+        $me = "$env:USERDOMAIN\$env:USERNAME"
+        $denied = $false
+        try {
+            & icacls $dir /deny "${me}:(RD)" | Out-Null
+            $denied = $true
+            # preconditions that make this the Lead's scenario: listing is refused, yet the file can still be reached and run
+            { Get-ChildItem -LiteralPath $dir -Force -ErrorAction Stop } | Should -Throw
+            Test-Path -LiteralPath (Join-Path $dir 'pwsh.exe') | Should -BeTrue
+            $res = Invoke-Discovery "printf '%s\n' '$root'"
+            $res.Out | Should -Match 'verified, but its directory could not be listed completely'
+            $res.Out | Should -Match 'not exposed'
+            $res.Out | Should -Not -Match 'discovered PowerShell 7 at'
+            $res.Out | Should -Match 'RESULT dir=\[\]'
+        } finally {
+            if ($denied) { & icacls $dir /remove:d $me | Out-Null }
+        }
+        # the same directory once listing is allowed again is judged on its content (the Helper.CMD is flagged)
+        (Invoke-Discovery "printf '%s\n' '$root'").Out | Should -Match 'Helper\.CMD'
+        # a listing that FAILS (ls returns non-zero) fails closed, whatever the glob would have found
+        $clean = New-TempDir 't2656-lsfail'
+        $cleanDir = Join-Path $clean 'PowerShell/7'
+        New-Item -ItemType Directory -Path $cleanDir | Out-Null
+        [IO.File]::WriteAllText((Join-Path $cleanDir 'pwsh.exe'), "#!/bin/sh`necho 7`n")
+        (Invoke-Discovery "printf '%s\n' '$clean'").Out | Should -Match 'RESULT dir=\[/.*PowerShell/7\]'   # the control: clean and listable
+        $failing = Invoke-Discovery "printf '%s\n' '$clean'" @{} 'ls() { return 1; }'
+        $failing.Out | Should -Match 'could not be listed completely'
+        $failing.Out | Should -Match 'RESULT dir=\[\]'
+        # a listing that DISAGREES with the glob (an entry the glob cannot see) fails closed
+        $disagree = Invoke-Discovery "printf '%s\n' '$clean'" @{} "ls() { printf 'pwsh.exe\nghost-entry\n'; }"
+        $disagree.Out | Should -Match 'could not be listed completely'
+        $disagree.Out | Should -Match 'RESULT dir=\[\]'
+    }
+
+    It 'Windows: (Lead t/2656#9) the command-extension set is the default list UNION the caller PATHEXT, and a junk PATHEXT breaks nothing' {
+        if (-not $IsWindows) { Set-ItResult -Skipped -Because 'discovery is Windows-only (the hook gates on $OSTYPE)' }
+        $root = New-TempDir 't2656-pathext'
+        $dir = Join-Path $root 'PowerShell/7'
+        New-Item -ItemType Directory -Path $dir | Out-Null
+        [IO.File]::WriteAllText((Join-Path $dir 'pwsh.exe'), "#!/bin/sh`necho 7`n")
+        [IO.File]::WriteAllText((Join-Path $dir 'tool.mjs'), 'x')
+        [IO.File]::WriteAllText((Join-Path $dir 'runner.PY'), 'x')
+        $anchor = "printf '%s\n' '$root'"
+        # the default list does not know .mjs or .py: with the standard PATHEXT they are not command names, so the install is accepted
+        (Invoke-Discovery $anchor @{ PATHEXT = '.COM;.EXE;.BAT;.CMD;.VBS;.VBE;.JS;.JSE;.WSF;.WSH;.MSC' }).Out | Should -Match 'RESULT dir=\[/.*PowerShell/7\]'
+        # a customized PATHEXT makes them command names: both are flagged, case-insensitively, with or without the leading dot
+        $custom = Invoke-Discovery $anchor @{ PATHEXT = '.COM;.EXE;.MJS;py;' }
+        $custom.Out | Should -Match 'unexpected executable'
+        $custom.Out | Should -Match 'tool\.mjs'
+        $custom.Out | Should -Match 'runner\.PY'
+        $custom.Out | Should -Match 'RESULT dir=\[\]'
+        # the default list is a FLOOR: an empty or missing PATHEXT does not un-pin .CMD
+        [IO.File]::WriteAllText((Join-Path $dir 'Helper.CMD'), "@echo off`n")
+        foreach ($pe in @('', ';;', '.', '.bad name;*;..;./x')) {
+            $r = Invoke-Discovery $anchor @{ PATHEXT = $pe }
+            $r.Out | Should -Match 'Helper\.CMD' -Because "PATHEXT='$pe'"
+            $r.Out | Should -Match 'RESULT dir=\[\]' -Because "PATHEXT='$pe'"
+        }
     }
 
     It 'Windows: a hanging candidate is bounded by the probe timeout, fails closed, and the run completes' {
