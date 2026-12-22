@@ -10,6 +10,7 @@ import { buildSynthesisView } from './synthesisView.js';
 import { POVER_INFO } from './poverInfo.js';
 import { setGlobalRecorder, clearGlobalRecorder } from '../flight-recorder/index.js';
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the synthesis view takes the topic's camps (condition 1)
 const net = {
   nodes: [
     { id: 'k1', text: 'claim k1', speaker: 'skeptic', source_entry_id: 'e-k1', computed_strength: 0.4, turn_number: 1 },
@@ -23,7 +24,7 @@ afterEach(() => clearGlobalRecorder());
 
 describe('buildSynthesisView camps on the AI topic (t/2778 pins)', () => {
   it('debaters keep the input order with their labels, and drop user and an id that is not an AI camp', () => {
-    const v = buildSynthesisView({ synthesis: {}, debaters: ['skeptic', 'user', 'grower', 'accelerationist'] });
+    const v = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, synthesis: {}, debaters: ['skeptic', 'user', 'grower', 'accelerationist'] });
     expect(v.debaters).toEqual([
       { id: 'skeptic', label: POVER_INFO.skeptic.label },
       { id: 'accelerationist', label: POVER_INFO.accelerationist.label },
@@ -31,14 +32,14 @@ describe('buildSynthesisView camps on the AI topic (t/2778 pins)', () => {
   });
 
   it('Strongest arguments lists the AI camps in the fixed order, and never a speaker that is not a debater camp', () => {
-    const v = buildSynthesisView({ synthesis: {}, debaters: ['skeptic', 'grower', 'accelerationist'], argumentNetwork: net });
+    const v = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, synthesis: {}, debaters: ['skeptic', 'grower', 'accelerationist'], argumentNetwork: net });
     expect(v.strongestArguments.map(c => [c.camp.id, c.items.map(i => i.id)])).toEqual([['accelerationist', ['a1']], ['skeptic', ['k1']]]);
   });
 
   it('records no WARN when every debater is an AI camp or user', () => {
     const record = vi.fn();
     setGlobalRecorder({ record } as never);
-    buildSynthesisView({ synthesis: {}, debaters: ['accelerationist', 'safetyist', 'skeptic', 'user'], argumentNetwork: net });
+    buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, synthesis: {}, debaters: ['accelerationist', 'safetyist', 'skeptic', 'user'], argumentNetwork: net });
     expect(record.mock.calls.filter(c => c[0].level === 'warn')).toEqual([]);
   });
 });

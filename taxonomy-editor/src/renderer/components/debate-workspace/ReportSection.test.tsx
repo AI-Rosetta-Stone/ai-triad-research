@@ -11,6 +11,7 @@ import { synthesisFindOffsets } from './synthesisFind';
 import { openSectionAt, defaultOpenSections } from './ReportSection';
 
 import { topicWrapper } from '../../topic/testing';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';   // t/2778: the synthesis view takes the topic's camps (condition 1)
 // t/2778: the Why-tab hooks (whyGrounding) read useTopic(), so every render here runs inside a TopicProvider with the built-in AI context.
 const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
 
@@ -25,7 +26,7 @@ const synthesis = (over: Record<string, unknown> = {}) => ({
   unresolved_questions: ['Who pays?'],
   ...over,
 });
-const viewOf = (s: unknown = synthesis()) => buildSynthesisView({ synthesis: s, debaters: CAMPS });
+const viewOf = (s: unknown = synthesis()) => buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, synthesis: s, debaters: CAMPS });
 const mount = (props: Partial<React.ComponentProps<typeof SynthesisPanelView>> = {}, s: unknown = synthesis()) => render(<SynthesisPanelView debateId="d1" view={viewOf(s)} {...props} />);
 const rows = () => [...document.querySelectorAll<HTMLButtonElement>('button.rs-row')];
 const stateOf = () => Object.fromEntries(rows().map(r => [r.getAttribute('data-syn-heading'), r.getAttribute('aria-expanded')]));

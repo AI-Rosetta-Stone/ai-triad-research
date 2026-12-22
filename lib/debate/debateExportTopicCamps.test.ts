@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { debateToMarkdown, debateToText, type ExportableDebateSession } from './debateExport.js';
 import { createTopicContext, parseTopicManifest } from '../topic/browser.js';
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the export takes the topic's camps (condition 1)
 const packDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'topic', '__fixtures__', 'two-pack', 'pack-b');
 const orchard = createTopicContext(parseTopicManifest(JSON.parse(readFileSync(path.join(packDir, 'topic.json'), 'utf8')), 'pack-b'), { packRoot: 'pack-b' });
 
@@ -27,7 +28,7 @@ describe('debate export with the topic camps (t/2778)', () => {
   });
 
   it('with no camps, a pack debater is left out and the AI debaters stay', () => {
-    const md = debateToMarkdown(session(['grower', 'safetyist']));
+    const md = debateToMarkdown(session(['grower', 'safetyist']), { camps: BUILTIN_AI_CONTEXT });
     expect(md).toContain('**Debaters:** Safetyist');
     expect(md).not.toContain('Grower');
   });

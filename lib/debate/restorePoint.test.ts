@@ -8,6 +8,7 @@ import { debateToText, debateToMarkdown, debateToHtml, debateToPackage, type Exp
 import { formatDebateMarkdown } from './formatters.js';
 import type { DebateSession } from './types.js';
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the export takes the topic's camps (condition 1)
 const SECRET = 'DELETED-TEXT-ZEBRA-9931';
 const entry = (id: string, speaker: string, type: string, content: string) => ({ id, timestamp: 't', type, speaker, content, taxonomy_refs: [] });
 const base = {
@@ -41,18 +42,18 @@ describe('stripRestorePoint', () => {
 
 describe('every export prints none of the snapshot (t/2471)', () => {
   it('text, Markdown and HTML', () => {
-    for (const out of [debateToText(withPoint()), debateToMarkdown(withPoint()), debateToHtml(withPoint())]) {
+    for (const out of [debateToText(withPoint(), { camps: BUILTIN_AI_CONTEXT }), debateToMarkdown(withPoint(), { camps: BUILTIN_AI_CONTEXT }), debateToHtml(withPoint(), { camps: BUILTIN_AI_CONTEXT })]) {
       expect(out).not.toContain(SECRET);
       expect(out).toContain('Second words.');
     }
   });
   it('the Markdown formatter (formatters.ts)', () => {
-    const out = formatDebateMarkdown(withPoint() as unknown as DebateSession);
+    const out = formatDebateMarkdown(withPoint() as unknown as DebateSession, BUILTIN_AI_CONTEXT);
     expect(out).not.toContain(SECRET);
     expect(out).toContain('Second words.');
   });
   it('the package: its JSON, Markdown and HTML files', async () => {
-    const zipBytes = await debateToPackage(withPoint());
+    const zipBytes = await debateToPackage(withPoint(), { camps: BUILTIN_AI_CONTEXT });
     // @ts-ignore: jszip types resolve at runtime through taxonomy-editor/node_modules (as in debateExport.ts)
     const JSZip = (await import('jszip')).default;
     const zip = await JSZip.loadAsync(zipBytes);

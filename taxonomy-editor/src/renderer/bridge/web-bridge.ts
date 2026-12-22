@@ -1075,21 +1075,34 @@ const rawApi: AppAPI = {
     let content: string;
     let mimeType: string;
     let ext: string;
+    // t/2778: the brief-bearing formats read the debate with the topic's camps, which the asking component passes (DebateTab: useTopic()).
+    const briefOptions = () => {
+      const camps = exportOptions?.camps;
+      if (!camps) {
+        throw new ActionableError({
+          goal: `Export the debate as ${format}`,
+          problem: 'The export options carry no topic camps, so the synthesis brief cannot be built for the debate\'s topic',
+          location: 'src/renderer/bridge/web-bridge.ts exportDebateToFile',
+          nextSteps: ['Pass the camps of the topic the debate is read under (useTopic()) in the export options, as DebateTab does'],
+        });
+      }
+      return { ...exportOptions, camps };
+    };
 
     switch (format) {
       case 'markdown':
-        content = debateToMarkdown(debate, exportOptions);
+        content = debateToMarkdown(debate, briefOptions());
         mimeType = 'text/markdown';
         ext = 'md';
         break;
       case 'text':
-        content = debateToText(debate, exportOptions);
+        content = debateToText(debate, briefOptions());
         mimeType = 'text/plain';
         ext = 'txt';
         break;
       case 'pdf': {
         // Open styled HTML in a new tab and trigger browser print dialog
-        const html = debateToHtml(debate, exportOptions);
+        const html = debateToHtml(debate, briefOptions());
         const printWindow = window.open('', '_blank');
         if (printWindow) {
           printWindow.document.write(html);
@@ -1100,7 +1113,7 @@ const rawApi: AppAPI = {
       }
       case 'package': {
         // ZIP package — no PDF generator in browser, so HTML fallback is included
-        const zipBytes = await debateToPackage(debate, exportOptions);
+        const zipBytes = await debateToPackage(debate, briefOptions());
         const filename = debateExportFilename(debate.title, 'zip');
         const blob = new Blob([zipBytes.buffer as ArrayBuffer], { type: 'application/zip' });
         const a = document.createElement('a');

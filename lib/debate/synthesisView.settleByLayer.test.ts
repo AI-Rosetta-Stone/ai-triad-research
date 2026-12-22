@@ -6,9 +6,10 @@
 import { describe, it, expect } from 'vitest';
 import { buildSynthesisView, settleSentence, settleSentenceParts, type SettleByLayerRow } from './synthesisView.js';
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the synthesis view takes the topic's camps (condition 1)
 const CAMPS = ['accelerationist', 'safetyist', 'skeptic'];
 const dis = (point: string, extra: Record<string, unknown> = {}) => ({ point, positions: [{ pover: 'safetyist', stance: 'yes' }], ...extra });
-const view = (disagreements: unknown[]) => buildSynthesisView({ debaters: CAMPS, synthesis: { areas_of_disagreement: disagreements } });
+const view = (disagreements: unknown[]) => buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, debaters: CAMPS, synthesis: { areas_of_disagreement: disagreements } });
 const rows = (disagreements: unknown[]) => view(disagreements).bottomLine.settleByLayer.map(r => [r.layer, r.resolution, r.ids]);
 
 describe('bottomLine.settleByLayer', () => {

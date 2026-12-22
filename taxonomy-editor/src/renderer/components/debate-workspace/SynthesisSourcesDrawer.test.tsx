@@ -31,6 +31,7 @@ import { PerspectiveProfileHost } from '../perspectiveProfile/PerspectiveProfile
 import { usePreferencesStore } from '../../store/preferencesStore';
 
 import { topicWrapper } from '../../topic/testing';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';   // t/2778: the synthesis view takes the topic's camps (condition 1)
 // t/2778: the Why-tab hooks (whyGrounding) read useTopic(), so every render here runs inside a TopicProvider with the built-in AI context.
 const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
 
@@ -40,7 +41,7 @@ const transcriptWith = (refs: unknown[]): TranscriptEntry[] => [
   { id: 'e1', timestamp: 't', type: 'statement', speaker: 'safetyist', content: 'We need a pause.', taxonomy_refs: refs } as unknown as TranscriptEntry,
 ];
 function mount(refs: unknown[], withTranscript = true) {
-  const view = buildSynthesisView({
+  const view = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
     synthesis: {
       topic_resolution: { restated_question: 'Q?', where_it_landed: 'Landed.', what_would_resolve_it: 'Data.' },
       areas_of_agreement: [{ point: 'agree', povers: ['safetyist', 'skeptic'] }],
@@ -389,7 +390,7 @@ describe('the link at panel level (t/1210)', () => {
     expect(openLink().textContent).toBe('What this drew on (0)');
   });
   it('no link when the transcript is given but does not hold the statement', () => {
-    const view = buildSynthesisView({
+    const view = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
       synthesis: {
         topic_resolution: { restated_question: 'Q?', where_it_landed: 'Landed.', what_would_resolve_it: 'Data.' },
         areas_of_agreement: [{ point: 'agree', povers: ['safetyist', 'skeptic'] }],

@@ -20,6 +20,7 @@ import { findGlossaryMatches } from './glossary/matcher';
 import { synthesisFindOffsets } from './synthesisFind';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';   // t/2778: the synthesis view takes the topic's camps (condition 1)
 const TEXT = 'We keep the merged design, says ASCAP.';
 const coined: DebateGlossaryEntry = {
   id: 'g-merged', term: 'merged design', aliases: [], kind: 'text', definition: 'A shared plan.', origin: 'ai', source_turns: [1], updated_at: '',
@@ -84,7 +85,7 @@ describe('useDebateRemarkPlugins (D): markdown prose marks what the debate defin
 
 describe('synthesis find with no dispute strip (C)', () => {
   it('a synthesis with no disputes has no strip, and its text is still found', () => {
-    const view = buildSynthesisView({
+    const view = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
       synthesis: {
         topic_resolution: { restated_question: 'Q?', where_it_landed: 'Landed on the merged design.', what_would_resolve_it: 'Data.' },
         argument_map: [], areas_of_agreement: [], areas_of_disagreement: [], preferences: [], cruxes: [], unresolved_questions: [],

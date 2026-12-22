@@ -27,7 +27,7 @@ export function formatHomeDate(iso: unknown): string {
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 }
 
-export function toHomeDebate(id: string, raw: unknown, camps?: CampSlice): HomeDebate | null {
+export function toHomeDebate(id: string, raw: unknown, camps: CampSlice): HomeDebate | null {
   if (!isRec(raw) || raw.found === false) return null;
   const transcript = Array.isArray(raw.transcript) ? raw.transcript.filter(isRec) : [];
   const concluding = [...transcript].reverse().find(e => e.type === 'concluding' && isRec(e.metadata) && isRec((e.metadata as Rec).synthesis));
@@ -47,7 +47,7 @@ export function toHomeDebate(id: string, raw: unknown, camps?: CampSlice): HomeD
   return { id, title, turns: transcript.length, date: formatHomeDate(raw.created_at ?? raw.updated_at), synthesis };
 }
 
-export async function loadHomeDebate(id: string, camps?: CampSlice): Promise<HomeDebate | null> {
+export async function loadHomeDebate(id: string, camps: CampSlice): Promise<HomeDebate | null> {
   try {
     const debate = toHomeDebate(id, await api.loadCommunityDebateSession(id), camps);
     if (!debate) {

@@ -12,6 +12,7 @@ import { buildSynthesisView } from '@lib/debate/synthesisView';
 import { synthesisFindOffsets } from './synthesisFind';
 
 import { topicWrapper } from '../../topic/testing';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';   // t/2778: the synthesis view takes the topic's camps (condition 1)
 // t/2778: useSynthesisTop reads useTopic(), so every render here runs inside a TopicProvider with the built-in AI context.
 const render = ((ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) => rtlRender(ui, { ...options, wrapper: topicWrapper() })) as typeof rtlRender;
 const renderHook = ((cb: Parameters<typeof rtlRenderHook>[0], options?: Parameters<typeof rtlRenderHook>[1]) => rtlRenderHook(cb, { ...options, wrapper: topicWrapper() })) as typeof rtlRenderHook;
@@ -50,7 +51,7 @@ describe('useSynthesisTop passes the argument network (the line that makes Stron
 });
 
 describe('find matches the crux If yes / If no text', () => {
-  const view = buildSynthesisView({ synthesis, debaters: CAMPS });
+  const view = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, synthesis, debaters: CAMPS });
 
   it('counts a match in If yes and one in If no, keyed so they highlight separately', () => {
     expect(synthesisFindOffsets(view, 'weakens').total).toBe(2);
@@ -67,7 +68,7 @@ describe('find matches the crux If yes / If no text', () => {
 
 describe('Show in transcript', () => {
   it('prevents the anchor default (the in-page scroll replaces the hash navigation)', () => {
-    render(<SynthesisPanelView debateId="d1" view={buildSynthesisView({ synthesis, debaters: CAMPS, argumentNetwork: network as never })} />); expandAllSections();
+    render(<SynthesisPanelView debateId="d1" view={buildSynthesisView({ camps: BUILTIN_AI_CONTEXT, synthesis, debaters: CAMPS, argumentNetwork: network as never })} />); expandAllSections();
     HTMLElement.prototype.scrollIntoView = vi.fn();
     const link = screen.getAllByRole('link', { name: /^Show in transcript/ })[0];
     // fireEvent returns false when the event's default was prevented

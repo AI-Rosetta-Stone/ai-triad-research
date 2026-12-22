@@ -3,6 +3,7 @@ import { checkSessionTopic, assertExportTopic } from './sessionTopic.js';
 import { debateToMarkdown, type ExportableDebateSession } from './debateExport.js';
 import { formatDebateMarkdown } from './formatters.js';
 
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the export takes the topic's camps (condition 1)
 describe('checkSessionTopic (t/2855)', () => {
   it('equal ids: ok', () => expect(checkSessionTopic({ id: 's', topic_id: 'ai' }, 'ai', 'r')).toEqual({ ok: true }));
   it('no id on the session: ok and silent', () => {
@@ -33,12 +34,12 @@ describe('export refusal', () => {
   });
   it('no camps passed (the built-in AI topic): a pack-a debate is refused through formatDebateMarkdown and debateToMarkdown, and a debate with no topic_id still exports', () => {
     const packA = { ...session, topic_id: 'pack-a' } as ExportableDebateSession;
-    expect(() => formatDebateMarkdown(packA as never)).toThrow(/session_topic_mismatch|pack-a/);
-    expect(() => debateToMarkdown(packA, {})).toThrow(/session_topic_mismatch|pack-a/);
-    try { debateToMarkdown(packA, {}); } catch (e) { expect((e as { code?: string }).code).toBe('session_topic_mismatch'); }
+    expect(() => formatDebateMarkdown(packA as never, BUILTIN_AI_CONTEXT)).toThrow(/session_topic_mismatch|pack-a/);
+    expect(() => debateToMarkdown(packA, { camps: BUILTIN_AI_CONTEXT,})).toThrow(/session_topic_mismatch|pack-a/);
+    try { debateToMarkdown(packA, { camps: BUILTIN_AI_CONTEXT,}); } catch (e) { expect((e as { code?: string }).code).toBe('session_topic_mismatch'); }
     const old = { ...session, topic_id: undefined } as ExportableDebateSession;
-    expect(debateToMarkdown(old, {})).toContain('# T');
-    expect(formatDebateMarkdown(old as never)).toContain('T');
+    expect(debateToMarkdown(old, { camps: BUILTIN_AI_CONTEXT,})).toContain('# T');
+    expect(formatDebateMarkdown(old as never, BUILTIN_AI_CONTEXT)).toContain('T');
   });
   it('formatDebateMarkdown refuses another topic', () => {
     expect(() => formatDebateMarkdown(session as never, camps('ai'))).toThrow(/tidal-power/);

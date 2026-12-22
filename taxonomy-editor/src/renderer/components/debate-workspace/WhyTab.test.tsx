@@ -85,7 +85,7 @@ describe('groundingFor (the shared function, as the Why tab uses it)', () => {
   });
 });
 
-const view = buildSynthesisView({
+const view = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
   synthesis: {
     topic_resolution: { restated_question: 'Q?', where_it_landed: 'Landed.', what_would_resolve_it: 'Data.' },
     areas_of_agreement: [{ point: 'agree', povers: ['skeptic'] }], areas_of_disagreement: [], preferences: [], cruxes: [], unresolved_questions: [],
@@ -127,7 +127,7 @@ describe('the Why tab', () => {
     expect(order.indexOf('why')).toBe(order.indexOf('common-ground') + 1);
   });
   it('sits between the argument tabs and Cruxes: Common ground, Why, Cruxes', async () => {
-    const withCruxes = buildSynthesisView({
+    const withCruxes = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
       synthesis: {
         topic_resolution: { restated_question: 'Q?', where_it_landed: 'L.', what_would_resolve_it: 'D.' },
         areas_of_agreement: [{ point: 'agree', povers: ['skeptic'] }], areas_of_disagreement: [], preferences: [],
@@ -278,7 +278,7 @@ describe('survivors pinned (t/1683, Quality on #6438)', () => {
     expect(screen.getByText('sit-026').closest('button')).toHaveAttribute('aria-expanded', 'true');
   });
   it('sits right after Strongest arguments when the synthesis has them', async () => {
-    const withArgs = buildSynthesisView({
+    const withArgs = buildSynthesisView({ camps: BUILTIN_AI_CONTEXT,
       synthesis: { topic_resolution: { restated_question: 'Q?', where_it_landed: 'L.', what_would_resolve_it: 'D.' }, areas_of_agreement: [{ point: 'agree', povers: ['skeptic'] }], areas_of_disagreement: [], preferences: [], cruxes: [{ question: 'A crux?', type: 'EMPIRICAL' }], unresolved_questions: [] },
       debaters: ['accelerationist', 'safetyist', 'skeptic'],
       argumentNetwork: {
