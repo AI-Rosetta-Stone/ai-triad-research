@@ -12,12 +12,13 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { getTaxonomyDir, resolveTaxonomyFilePath } from '../storage/fileIO.js';
+import { defaultTopicCampPrefixes, setDefaultTopicCampPrefixes, clearDefaultTopicCampPrefixesForTests } from '../storage/defaultTopicCamps.js';
 import { createTopicContext } from '../../../lib/topic/context.js';
 import { BUILTIN_AI_MANIFEST } from '../../../lib/topic/builtinAi.js';
 import type { TopicManifest } from '../../../lib/topic/schema.js';
 import { getDataRoot } from '../config.js';
 import {
-  defaultTopicLayout, taxonomyFilePath, requireDefaultTopicLayout, setDefaultTopicLayout, resetDefaultTopicLayoutForTests, DEFAULT_TOPIC_LAYOUT_UNSET,
+  defaultTopicLayout, taxonomyFilePath, policyActionsPath, requireDefaultTopicLayout, setDefaultTopicLayout, resetDefaultTopicLayoutForTests, DEFAULT_TOPIC_LAYOUT_UNSET,
 } from '../storage/defaultTopicLayout.js';
 
 const M = BUILTIN_AI_MANIFEST as TopicManifest;
@@ -112,5 +113,43 @@ describe('taxonomyFilePath: the camp and situations files of the default topic (
     } finally {
       resetDefaultTopicLayoutForTests(); delete process.env.AI_TRIAD_DATA_ROOT; fs.rmSync(root, { recursive: true, force: true });
     }
+  });
+});
+
+describe('policy actions path and camp prefixes of the default topic (t/2875 steps 3 and 4)', () => {
+  const ai = createTopicContext(M, { packRoot: '/data/root' });
+  afterEach(() => { resetDefaultTopicLayoutForTests(); clearDefaultTopicCampPrefixesForTests(); });
+
+  it('PARITY: the AI manifest names the legacy policy_actions.json path; a topic with no policy module has none; no layout is the legacy path', () => {
+    const dir = path.join('/data/root', 'taxonomy', 'Origin');
+    expect(policyActionsPath(ai, dir)).toBe(policyActionsPath(null, dir));
+    expect(policyActionsPath(null, dir)).toBe(path.join(dir, 'policy_actions.json'));
+    const noPolicy = createTopicContext({ ...M, modules: { ...M.modules, policyActions: { enabled: false } } } as TopicManifest, { packRoot: '/data/root' });
+    expect(policyActionsPath(noPolicy, dir)).toBeUndefined();
+  });
+
+  it('a partner pack names its own policy file', () => {
+    const m = { ...M, topic: { ...M.topic, taxonomyDir: 'taxonomy/data' }, modules: { ...M.modules, policyActions: { enabled: true, file: 'steward-policies.json' } } } as unknown as TopicManifest;
+    const pack = createTopicContext(m, { packRoot: '/data/root' });
+    const got = policyActionsPath(pack, path.join('/data/root', 'taxonomy', 'data'));
+    expect(got).toBe(path.join('/data/root', 'taxonomy', 'data', 'steward-policies.json'));
+  });
+
+  it('PARITY: the camp prefixes of the AI context equal the ones set at startup; the prefixes of a partner pack replace them once its context is set', () => {
+    const startup = M.camps.map((c) => c.prefix);
+    setDefaultTopicCampPrefixes(startup);
+    setDefaultTopicLayout(ai);
+    expect([...defaultTopicCampPrefixes()].sort()).toEqual([...startup].sort());
+    const m = { ...M, camps: M.camps.map((c, i) => (i === 0 ? { ...c, prefix: 'stw' } : c)) } as TopicManifest;
+    setDefaultTopicLayout(createTopicContext(m, { packRoot: '/data/root' }));
+    expect(defaultTopicCampPrefixes().has('stw')).toBe(true);
+    expect(defaultTopicCampPrefixes().has(startup[0]!)).toBe(false);
+  });
+
+  it('with no layout the startup prefixes are used, and unset is still a startup bug', () => {
+    setDefaultTopicCampPrefixes(['acc']);
+    expect([...defaultTopicCampPrefixes()]).toEqual(['acc']);
+    clearDefaultTopicCampPrefixesForTests();
+    expect(() => defaultTopicCampPrefixes()).toThrow();
   });
 });
