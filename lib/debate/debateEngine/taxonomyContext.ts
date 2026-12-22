@@ -567,6 +567,7 @@ export async function getRelevantTaxonomyContext(engine: DebateEngineInternals, 
   const debateGroundingOverrides = resolveGroundingOverrides(engine, synthetic, filteredCtx.povNodes);
 
   return formatTaxonomyContext(filteredCtx, pov, undefined, {
+    camps: engine.topic,   // t/2772
     ...(situationStatements ? { situationStatements } : undefined),
     ...(debateGroundingOverrides ? { debateGroundingOverrides } : undefined),
   });

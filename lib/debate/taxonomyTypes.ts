@@ -47,9 +47,8 @@ export interface GraphAttributes {
   intellectual_lineage?: (string | { name: string; description?: string; url?: string; category?: string })[];
   /** Pre-Phase-6c: string. Post-Phase-6c: per-POV object. Check typeof. */
   steelman_vulnerability?: string | {
-    from_accelerationist?: string;
-    from_safetyist?: string;
-    from_skeptic?: string;
+    // t/2772: per camp, under the AI pack's `from_<camp>` names or the camp keys (read through steelmanVulnerability.ts)
+    [name: string]: string | undefined;
   };
   possible_fallacies?: PossibleFallacy[];
   /** AIF node scope — added in dolce-phase-4. Absent in older nodes. */

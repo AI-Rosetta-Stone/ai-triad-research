@@ -23,6 +23,7 @@ Reference index of the key modules in `lib/debate/` (the debate engine core). **
 | `types.ts` | Core type definitions (DebateSession, claims, synthesis) |
 | `taxonomyTypes.ts` | PovNode, SituationNode, edge types (canonical for all apps) |
 | `taxonomyContext.ts` | BDI-structured taxonomy context formatting |
+| `steelmanVulnerability.ts` | Read and write a node's steelman_vulnerability in either form (AI `from_<camp>` or camp map) through the topic (t/2772) |
 | `taxonomyLoader.ts` | Load taxonomy data from disk |
 | `topicSelect.ts` | Which topic pack a CLI or MCP run uses: context, domain phrase, default seats, taxonomy (t/2813) |
 | `harvestUtils.ts` | Promote debate findings into taxonomy |
