@@ -1,0 +1,217 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+/**
+ * The platform's prompt-template renderer, TypeScript twin of PowerShell's `Expand-RSPromptTemplate` (t/2787, t/2744). Grammar v1 is t/2744#4 and #6; the vectors
+ * that pin it are `__fixtures__/prompt-render-cases.json`, run by this function and by the PowerShell renderer, which must agree on every case.
+ *
+ * A token is `{{NAME}}`, `{{NAME:ARG}}` or `{{NAME:ARG:ARG}}`; NAME is [A-Za-z][A-Za-z0-9_-]* (case-sensitive), ARG is [A-Za-z0-9_.-]+. Reserved names:
+ * TOPIC_NAME TOPIC_DOMAIN CAMP_COUNT CAMP_KEYS CAMP_PREFIXES CAMP_LABELS CAMP_LIST SLOT EACH_CAMP (and CAMP:<field> inside an EACH_CAMP block). Any other
+ * `{{...}}` is left as text for the caller's replacements and fragments.
+ *
+ * Passes, one each, never recursive: (a) escapes (a backslash before a double brace renders the double brace); (b) the caller's replacements, literal; (c) EACH_CAMP
+ * blocks; (d) the other platform tokens. A value that is inserted is never rescanned for tokens. A reserved token with an unknown slot, style or separator is
+ * a platform bug: ActionableError code `template_unknown_token`; a required slot the pack lacks: `template_required_slot_missing`. An absent slot follows the
+ * registry's `ifAbsent`: 'omit' (a token alone on its line removes the line and its terminator; an inline token is empty, one warning per distinct token) or
+ * 'neutral' (the camp list built from the manifest). Line endings and every byte not replaced are kept.
+ *
+ * BROWSER-SAFE and PURE: no file access, no module state.
+ */
+
+import { ActionableError } from '../debate/errors.js';
+
+export const TEMPLATE_UNKNOWN_TOKEN = 'template_unknown_token';
+export const TEMPLATE_REQUIRED_SLOT_MISSING = 'template_required_slot_missing';
+
+export interface RenderCamp { key: string; label: string; prefix: string; description: string }
+export interface RenderContext {
+  name: string;
+  domainPhrase: string;
+  /** In manifest order; a prefix has no hyphen (it renders with one). */
+  camps: readonly RenderCamp[];
+  /** The pack's slot values by slot id (the tolerant-read result). */
+  wording?: Readonly<Record<string, unknown>>;
+}
+export interface RenderRegistryEntry {
+  kind: 'text' | 'list' | 'byKey' | 'records';
+  ifAbsent: 'omit' | 'neutral' | 'derived';
+  /** For 'neutral': the CAMP_LIST style that builds the text from the manifest. */
+  neutralStyle?: string;
+  required?: boolean;
+}
+export interface RenderOptions {
+  context: RenderContext;
+  registry?: Readonly<Record<string, RenderRegistryEntry>>;
+  /** Caller values for exact `{{KEY}}` tokens, inserted literally; a caller key with a reserved name wins. */
+  replacements?: Readonly<Record<string, string>>;
+  promptName?: string;
+}
+export interface RenderResult { text: string; warnings: string[] }
+
+const SEPS: Readonly<Record<string, string>> = { comma: ', ', or: ' or ', and: ' and ', slash: ' / ', pipe: '|', newline: '\n', 'comma-newline': ',\n' };
+const OXFORD: Readonly<Record<string, string>> = { 'oxford-and': 'and', 'oxford-or': 'or' };
+const LIST_STYLES: Readonly<Record<string, (c: RenderCamp) => string>> = {
+  'bullet-label-prefix': (c) => `- **${c.label}** (${c.prefix}-): ${c.description}`,
+  'bullet-key-prefix': (c) => `- **${c.key}** (prefix \`${c.prefix}-\`): ${c.description}`,
+  'bullet-label-key': (c) => `- **${c.label}** (${c.key}): ${c.description}`,
+};
+const RESERVED = new Set(['TOPIC_NAME', 'TOPIC_DOMAIN', 'CAMP_COUNT', 'CAMP_KEYS', 'CAMP_PREFIXES', 'CAMP_LABELS', 'CAMP_LIST', 'SLOT']);
+/** Stands for a literal '{{' while the passes run, so an inserted value is never rescanned. A private-use character the templates do not contain. */
+const ESC = '';
+const TOKEN = '\\{\\{([A-Za-z][A-Za-z0-9_-]*)((?::[A-Za-z0-9_.-]+)*)\\}\\}';
+
+function fail(code: string, problem: string, promptName: string): never {
+  throw new ActionableError({
+    goal: 'Render a prompt template for a topic',
+    problem,
+    location: `lib/topic/promptRender.ts${promptName ? `: ${promptName}` : ''}`,
+    nextSteps: ['Fix the token in the prompt file: this is platform text, not pack content', 'Or add the slot to the platform registry'],
+    code,
+  });
+}
+
+function joinItems(items: readonly string[], sep: string, promptName: string, token: string): string {
+  const oxford = OXFORD[sep];
+  if (oxford !== undefined) {
+    if (items.length <= 1) return items.join('');
+    if (items.length === 2) return `${items[0]} ${oxford} ${items[1]}`;
+    return `${items.slice(0, -1).join(', ')}, ${oxford} ${items[items.length - 1]}`;
+  }
+  const joiner = SEPS[sep];
+  if (joiner === undefined) fail(TEMPLATE_UNKNOWN_TOKEN, `Unknown separator '${sep}' in ${token}.`, promptName);
+  return items.join(joiner);
+}
+
+const isDict = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+interface Env {
+  context: RenderContext;
+  registry: Readonly<Record<string, RenderRegistryEntry>>;
+  promptName: string;
+  wording: RenderContext['wording'];
+  camps: readonly RenderCamp[];
+}
+
+const campLines = (env: Env, style: string): string => env.camps.map(LIST_STYLES[style]).join('\n');
+
+/** A byKey/text/list slot's value as the pack supplied it, or null when it did not (or the shape is wrong). */
+function suppliedSlotValue(env: Env, id: string, kind: RenderRegistryEntry['kind'], key: string | undefined): string | null {
+  if (!env.wording || !Object.hasOwn(env.wording, id)) return null;
+  const v = env.wording[id];
+  if (kind === 'text') return typeof v === 'string' ? v : null;
+  if (kind === 'list') return Array.isArray(v) ? v.map(String).join('\n') : null;
+  return key && isDict(v) && Object.hasOwn(v, key) ? String(v[key]) : null;
+}
+
+/** The value of a SLOT token, or null when the slot is omitted. */
+function resolveSlot(env: Env, args: string[], token: string): string | null {
+  const id = args[0];
+  const key = args.length >= 2 ? args[1] : undefined;
+  const def = id && Object.hasOwn(env.registry, id) ? env.registry[id] : undefined;
+  if (!id || !def) fail(TEMPLATE_UNKNOWN_TOKEN, `Unknown slot in ${token}.`, env.promptName);
+  if (def.kind === 'records') fail(TEMPLATE_UNKNOWN_TOKEN, `${token} reads a records slot, which a template cannot render.`, env.promptName);
+  const have = suppliedSlotValue(env, id, def.kind, key);
+  if (have !== null) return have;
+  if (def.required) fail(TEMPLATE_REQUIRED_SLOT_MISSING, `The topic's wording has no value for required slot '${id}'.`, env.promptName);
+  if (def.ifAbsent === 'neutral' && def.neutralStyle && Object.hasOwn(LIST_STYLES, def.neutralStyle)) return campLines(env, def.neutralStyle);
+  return null;
+}
+
+/** The value of one reserved platform token, or null for an omitted slot. */
+function resolveToken(env: Env, name: string, args: string[], token: string): string | null {
+  const sep = args[0] || 'comma';
+  const wrap = (v: string): string => (args[1] === 'quoted' ? `"${v}"` : v);
+  const joined = (f: (c: RenderCamp) => string): string => joinItems(env.camps.map((c) => wrap(f(c))), sep, env.promptName, token);
+  switch (name) {
+    case 'TOPIC_NAME': return env.context.name;
+    case 'TOPIC_DOMAIN': return env.context.domainPhrase;
+    case 'CAMP_COUNT': return String(env.camps.length);
+    case 'CAMP_KEYS': return joined((c) => c.key);
+    case 'CAMP_LABELS': return joined((c) => c.label);
+    case 'CAMP_PREFIXES': return joined((c) => `${c.prefix}-`);
+    case 'CAMP_LIST': {
+      const style = args[0];
+      if (!style || !Object.hasOwn(LIST_STYLES, style)) fail(TEMPLATE_UNKNOWN_TOKEN, `Unknown camp list style in ${token}.`, env.promptName);
+      return campLines(env, style);
+    }
+    case 'SLOT': return resolveSlot(env, args, token);
+    default: return '';
+  }
+}
+
+/** Renders `template` for one topic. Throws an ActionableError (the `code` is `template_unknown_token` or `template_required_slot_missing`). */
+export function renderPromptTemplate(template: string, opts: RenderOptions): RenderResult {
+  const { context, registry = {}, replacements = {}, promptName = '' } = opts;
+  const camps = context.camps;
+  const wording = context.wording;
+  const warnings: string[] = [];
+  const registryEntry = (id: string): RenderRegistryEntry | undefined => (Object.hasOwn(registry, id) ? registry[id] : undefined);
+
+  // (a) escapes, (b) caller replacements: literal
+  let out = template.replaceAll('\\{{', ESC);
+  for (const [key, value] of Object.entries(replacements)) out = out.replaceAll(`{{${key}}}`, String(value).replaceAll('{{', ESC));
+
+  const campField = (c: RenderCamp, index: number, field: string, rest: string | undefined, token: string): string => {
+    switch (field) {
+      case 'key': return c.key;
+      case 'label': return c.label;
+      case 'prefix': return c.prefix;
+      case 'description': return c.description;
+      case 'index': return String(index);
+      case 'slot': {
+        const entry = rest === undefined ? undefined : registryEntry(rest);
+        if (!rest || !entry || entry.kind !== 'byKey') fail(TEMPLATE_UNKNOWN_TOKEN, `Unknown camp slot in ${token}.`, promptName);
+        const v = wording && isDict(wording[rest]) && Object.hasOwn(wording[rest] as object, c.key) ? (wording[rest] as Record<string, unknown>)[c.key] : undefined;
+        return v === undefined ? '' : String(v);
+      }
+      default: return fail(TEMPLATE_UNKNOWN_TOKEN, `Unknown camp field '${field}' in ${token}.`, promptName);
+    }
+  };
+  const expandCampFields = (body: string, c: RenderCamp, index: number): string =>
+    body.replace(/\{\{CAMP:([A-Za-z0-9_.-]+)(?::([A-Za-z0-9_.-]+))?\}\}/g, (m, field: string, rest: string | undefined) => campField(c, index, field, rest, m));
+  const eachCamp = (body: string, sepName: string | undefined, term: string | null): string => {
+    const items = camps.map((c, i) => expandCampFields(body, c, i).replaceAll('{{', ESC));
+    if (term !== null) {
+      // whole-line block: the body carries its own terminator; join on the separator, then restore one terminator
+      const trimmed = items.map((s) => s.replace(/[\r\n]+$/, ''));
+      let sep: string;
+      if (sepName === 'newline') sep = term;
+      else if (sepName !== undefined && Object.hasOwn(SEPS, sepName)) sep = SEPS[sepName].replaceAll('\n', term);
+      else return fail(TEMPLATE_UNKNOWN_TOKEN, `Unknown separator '${sepName ?? ''}' in EACH_CAMP.`, promptName);
+      return trimmed.join(sep) + term;
+    }
+    return joinItems(items, sepName || 'newline', promptName, 'EACH_CAMP');
+  };
+
+  // (c) EACH_CAMP blocks: whole-line form first, then inline
+  out = out.replace(
+    /^[ \t]*\{\{EACH_CAMP:begin(?::([A-Za-z0-9_.-]+))?\}\}[ \t]*(\r?\n)([\s\S]*?)^[ \t]*\{\{EACH_CAMP:end\}\}[ \t]*(?:\r?\n|(?![\s\S]))/gm,
+    (_m, sep: string | undefined, term: string, body: string) => eachCamp(body, sep, term),
+  );
+  out = out.replace(/\{\{EACH_CAMP:begin(?::([A-Za-z0-9_.-]+))?\}\}([\s\S]*?)\{\{EACH_CAMP:end\}\}/g, (_m, sep: string | undefined, body: string) => eachCamp(body, sep, null));
+
+  // (d) the other platform tokens
+  const env: Env = { context, registry, promptName, wording, camps };
+  const resolve = (name: string, args: string[], token: string): string | null => resolveToken(env, name, args, token);
+  const argsOf = (raw: string): string[] => raw.split(':').filter(Boolean);
+  const warned = new Set<string>();
+
+  // whole-line absent slots first: a line that is only an absent slot token disappears with its terminator
+  out = out.replace(new RegExp(`^[ \\t]*${TOKEN}[ \\t]*(?:\\r?\\n|(?![\\s\\S]))`, 'gm'), (m: string, name: string, rawArgs: string) => {
+    if (name !== 'SLOT') return m;
+    const value = resolve(name, argsOf(rawArgs), m.trim());
+    if (value === null) return '';
+    const terminator = /(\r?\n)$/.exec(m)?.[1] ?? '';
+    return value.replaceAll('{{', ESC) + terminator;
+  });
+  out = out.replace(new RegExp(TOKEN, 'g'), (m: string, name: string, rawArgs: string) => {
+    if (!RESERVED.has(name)) return m;
+    const value = resolve(name, argsOf(rawArgs), m);
+    if (value === null) {
+      if (!warned.has(m)) { warned.add(m); warnings.push(`renderPromptTemplate${promptName ? ` (${promptName})` : ''}: ${m} has no value for this topic; rendered empty.`); }
+      return '';
+    }
+    return value.replaceAll('{{', ESC);
+  });
+  return { text: out.replaceAll(ESC, '{{'), warnings };
+}
