@@ -85,6 +85,26 @@ describe('navConfig — primary tier order (t/1186, Design t/1186#3, PI-approved
   });
 });
 
+describe('navConfig — topic tool visibility (t/2587)', () => {
+  const ctx = { flags: {}, isAdmin: true, viewMode: 'advanced' as const };
+  const ids = (offeredTools?: 'all' | readonly string[]) => getVisibleNavItems(NAV_ITEMS, { ...ctx, offeredTools }).map(i => i.id);
+
+  it('a reading-only topic hides every other tool and all four Other Tools entries, but keeps reading', () => {
+    const shown = ids([]);
+    for (const id of ['debate', 'chat', 'opeds', 'community', 'inquiry', 'edit', 'edges', 'policyDashboard', 'vocabulary', 'lineage']) expect(shown).not.toContain(id);
+    for (const id of ['rosetta-stone', 'taxonomy', 'search', 'situations', 'conflicts', 'cruxes', 'entities']) expect(shown).toContain(id);
+  });
+
+  it('offering one tool shows only that tool, and all/undefined keeps legacy visibility', () => {
+    const one = ids(['debate']);
+    expect(one).toContain('debate');
+    expect(one).not.toContain('chat');
+    expect(one).not.toContain('edges');
+    expect(one).toContain('taxonomy');
+    expect(ids('all')).toEqual(ids(undefined));
+  });
+});
+
 describe('navConfig — Rosetta Stone entry (t/4543)', () => {
   it('is gate-free and ungrouped, so it always shows and routes to the rosetta-stone tab', () => {
     const item = NAV_ITEMS.find(i => i.id === 'rosetta-stone');

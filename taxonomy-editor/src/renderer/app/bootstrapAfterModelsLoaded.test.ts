@@ -30,6 +30,8 @@ vi.mock('../navigation/restore', () => ({ restorePath: (...args: unknown[]) => r
 vi.mock('../navigation/unloadGuard', () => ({ installUnsavedEditsGuard: (...args: unknown[]) => installUnsavedEditsGuard(...args) }));
 vi.mock('../navigation', () => ({ navHistory: { name: 'nav-history' } }));
 vi.mock('../lib/initAnalyticsSession', () => ({ initAnalyticsSession: (...args: unknown[]) => initAnalyticsSession(...args) }));
+let clientConfig: { topic?: { tools?: 'all' | string[] } } = { topic: { tools: 'all' } };
+vi.mock('../lib/clientConfig', () => ({ getClientConfig: () => clientConfig, initClientConfig: async () => {} }));
 
 const { bootstrapAfterModelsLoaded } = await import('./bootstrapAfterModelsLoaded');
 
@@ -42,6 +44,7 @@ function otherTopic() {
 describe('bootstrapAfterModelsLoaded passes its topic down (t/1970 S1b)', () => {
   beforeEach(() => {
     for (const m of [installNavSubscriber, restorePath, loadAll, setSessionAnonymous, applyAnonymousSessionDefaults, initDebateSessions, initAnalyticsSession, installUnsavedEditsGuard, checkAnonymousSession]) m.mockClear();
+    clientConfig = { topic: { tools: 'all' } };
     checkAnonymousSession.mockResolvedValue(false);
   });
 
@@ -68,6 +71,15 @@ describe('bootstrapAfterModelsLoaded passes its topic down (t/1970 S1b)', () => 
     expect(initDebateSessions).toHaveBeenCalledTimes(1);
     expect(initAnalyticsSession).toHaveBeenCalledTimes(1);
     expect(installUnsavedEditsGuard).toHaveBeenCalledExactlyOnceWith(taxonomyStoreMock);
+    expect(loadAll).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not start the debate store for a reading-only topic, but keeps the rest of bootstrap (t/2587)', async () => {
+    clientConfig = { topic: { tools: [] } };
+    await bootstrapAfterModelsLoaded(otherTopic(), loadAll);
+    expect(initDebateSessions).not.toHaveBeenCalled();
+    expect(initAnalyticsSession).toHaveBeenCalledTimes(1);
+    expect(installNavSubscriber).toHaveBeenCalledTimes(1);
     expect(loadAll).toHaveBeenCalledTimes(1);
   });
 });

@@ -14,6 +14,7 @@ import { restorePath } from '../navigation/restore';
 import { installUnsavedEditsGuard } from '../navigation/unloadGuard';
 import { navHistory } from '../navigation';
 import { initAnalyticsSession } from '../lib/initAnalyticsSession';
+import { getClientConfig, initClientConfig } from '../lib/clientConfig';
 
 /** t/4628: runs once `initAIModels()` has resolved (so the anonymous-default target reflects the
  *  LIVE ai-models.json defaults, not the bundled pre-load snapshot), applies the anonymous-session
@@ -25,7 +26,9 @@ export async function bootstrapAfterModelsLoaded(topic: TopicContext, loadAllFn:
   useTaxonomyStore.getState().applyAnonymousSessionDefaults(isAnonymous);
   void loadAllFn();
   initAnalyticsSession();
-  initDebateSessions();
+  await initClientConfig(); // the offered tools come from the config answer; do not read it before it has loaded (a no-op once it has)
+  const offeredTools = getClientConfig().topic?.tools;
+  if (offeredTools === undefined || offeredTools === 'all' || offeredTools.includes('debate')) initDebateSessions(); // t/2587: do not start the debate store for a topic that does not offer it
   // t/4640: install navigation subscriber to maintain history stack (buttons/shortcuts)
   // The open item lives in each tool's own store, so the subscriber listens to all of them.
   installNavSubscriber(topic, {
