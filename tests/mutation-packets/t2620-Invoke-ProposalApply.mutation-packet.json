@@ -1,0 +1,21 @@
+{
+  "id": "g2620-invokeproposalapply",
+  "file": "scripts/AITriad/Private/Invoke-ProposalApply.ps1",
+  "function": "Invoke-ProposalApply",
+  "qname": "Invoke-ProposalApply",
+  "startLine": 4,
+  "endLine": 111,
+  "cc": 9,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/2620",
+  "issue": 1,
+  "fileBaseline": [
+    {
+      "function": "Invoke-ProposalApply",
+      "startLine": 4,
+      "cc": 9
+    }
+  ],
+  "testCommand": "pwsh -NoProfile -Command \"Import-Module Pester -RequiredVersion 5.7.1; Invoke-Pester -Path tests/Invoke-ProposalApply.ByteBaseline.Tests.ps1,tests/Invoke-ProposalApply.Wrapper.Tests.ps1,tests/Invoke-ProposalApply.Tests.ps1,tests/Invoke-ProposalApply.Gaps.Tests.ps1,tests/Invoke-ProposalApply.PovTags.Tests.ps1,tests/Invoke-ProposalApply.PolicyRecount.Tests.ps1,tests/Invoke-RSProposalApply.Equivalence.Tests.ps1 -Output Minimal -CI\""
+}

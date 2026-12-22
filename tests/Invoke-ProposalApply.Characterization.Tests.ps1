@@ -9,19 +9,23 @@
     Characterization tests (t/587) for New-DepthExpandIntermediateNode (Invoke-ProposalApply.ps1), written against the
     pre-refactor behaviour so a CC <= 10 split can show it changed nothing. The helper is called directly with every
     collaborator stubbed and recorded; Invoke-ProposalApply.Tests.ps1 and .PovTags.Tests.ps1 cover the entry point.
+
+    t/2620 (t/2541 step 3): the helper moved to RosettaStone as New-RSDepthExpandIntermediateNode, so the harness calls that one, and
+    records the same three collaborators in their RosettaStone form: the id check (Test-RSNodeId), the history entry
+    (Add-RSTextHistoryEntry) and the aphorism (the -Aphorism callback, whose camp key is the proposal's pov). The assertions are unchanged.
 #>
 
 BeforeAll {
-    $script:Target = Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'Private' 'Invoke-ProposalApply.ps1'
+    $script:Target = Join-Path $PSScriptRoot '..' 'scripts' 'RosettaStone' 'Private' 'RSProposalHandlers.ps1'
 
-    function Test-PovNodeId {
-        param($Id, $Category)
+    function Test-RSNodeId {
+        param($TopicContext, $Id, $Category)
         $script:IdCalls += , @{ Id = $Id; Category = $Category }
         if ($script:FailNodeId) { throw $script:FailNodeId }
         return $true
     }
-    function Add-TextHistoryEntry { param($Node, $Field, $Value, $Source, $Previous, $Reason) $script:TextCalls += , @{ Node = $Node; Field = $Field; Value = $Value; Source = $Source } }
-    function Set-NodeAphorism { param($Node, $Pov, $Reason) $script:AphCalls += , @{ Node = $Node; Pov = $Pov; Reason = $Reason } }
+    function Add-RSTextHistoryEntry { param($Node, $Field, $Value, $Source, $Previous, $Reason, $Now) $script:TextCalls += , @{ Node = $Node; Field = $Field; Value = $Value; Source = $Source } }
+    $script:AphorismCallback = { param($Node, $CampKey, $Reason, $TopicContext) $script:AphCalls += , @{ Node = $Node; Pov = $CampKey; Reason = $Reason } }
 
     . $script:Target
 
@@ -35,12 +39,13 @@ BeforeAll {
         param($SubGroup, $Target, $Raw, [bool]$Cross = $false, [string]$TargetId = 'skp-beliefs-001', $Proposal = $null)
         if ($null -eq $Proposal) { $Proposal = [PSCustomObject]@{ pov = 'skeptic' } }
         $tags = [System.Collections.Generic.List[object]]::new()
-        $res = New-DepthExpandIntermediateNode -SubGroup $SubGroup -Target $Target -TargetId $TargetId -IsCrossCutting $Cross -Proposal $Proposal -Raw $Raw -TagValidationEntries $tags
+        $run = @{ TopicContext = $null; Now = [datetime]::new(2026, 1, 2); CampKey = [string]$Proposal.pov; Aphorism = $script:AphorismCallback; NewSituationNode = $null; AphorismSkipWarned = $false }
+        $res = New-RSDepthExpandIntermediateNode -SubGroup $SubGroup -Target $Target -TargetId $TargetId -IsCrossCutting $Cross -Proposal $Proposal -Raw $Raw -TagValidationEntries $tags -Run $run
         @{ Result = $res; Raw = $Raw; Tags = $tags }
     }
 }
 
-Describe 'New-DepthExpandIntermediateNode' {
+Describe 'New-RSDepthExpandIntermediateNode (was New-DepthExpandIntermediateNode)' {
     BeforeEach { script:Reset }
 
     It 'returns an Error naming the action when the suggested id is refused, and adds nothing' {

@@ -11,6 +11,10 @@
     same instant, callbacks that record) are run on identical documents, and the results are compared: the document as written, the
     error text, the warnings, the aphorism and situation-node calls, the pov_tags entries and their one validation call, and the policy ids.
     Also: the private copies (history entries, policy-id scan, node-id check) against their originals (PA t/2541#17 items 2-4).
+
+    Since step 3 (t/2620), AITriad's Invoke-ProposalApply delegates to Invoke-RSProposalApply, so the 'original' side is the wrapper: these
+    cases now hold the wrapper's read, callbacks, write and recount to the platform's result. The originals' own output stays pinned by the
+    #7720 byte baseline (Invoke-ProposalApply.ByteBaseline.Tests.ps1), which this step leaves unchanged.
 #>
 
 BeforeAll {
@@ -218,19 +222,24 @@ Describe 'The private copies match their AITriad originals (PA t/2541#17 items 2
         @($r) | Should -Be @($o)
     }
 
-    It 'Test-RSNodeId with the AI pack: the same answer or the same error text as Test-PovNodeId, for <Id> / <Cat>' -ForEach @(
-        @{ Id = 'acc-beliefs-001'; Cat = 'Beliefs' }
-        @{ Id = 'SKP-Desires-0001'; Cat = '' }
-        @{ Id = 'saf-intentions-123'; Cat = 'Beliefs' }
-        @{ Id = 'sit-001'; Cat = 'Beliefs' }
-        @{ Id = 'cc-0042'; Cat = '' }
-        @{ Id = 'pol-007'; Cat = '' }
-        @{ Id = 'zzz-beliefs-001'; Cat = '' }
-        @{ Id = 'acc-beliefs-01'; Cat = '' }
-        @{ Id = 'acc-feelings-001'; Cat = '' }
+    # Test-PovNodeId had one caller, Invoke-ProposalApply, and is deleted in step 3 (PA t/2541#18): the parity table is now Test-RSNodeId's own,
+    # with the answers and error texts written out. They are Test-PovNodeId's, byte for byte, as the parity run at step 2 showed (CRLF between
+    # the message's lines, LF between its next steps).
+    It 'Test-RSNodeId with the AI pack: Test-PovNodeId''s answer or error text, for <Id> / <Cat>' -ForEach @(
+        @{ Id = 'acc-beliefs-001'; Cat = 'Beliefs'; Want = 'True' }
+        @{ Id = 'SKP-Desires-0001'; Cat = ''; Want = 'True' }
+        @{ Id = 'saf-intentions-123'; Cat = 'Beliefs'; Want = "ERR:`r`n  Goal:     Create taxonomy node with valid BDI ID`r`n  Error:    Category mismatch: node ID 'saf-intentions-123' has category 'Intentions' but node.category is 'Beliefs'. Expected ID to contain '-beliefs-'`r`n  Location: Test-PovNodeId`r`n  Resolve:`r`n   1. Fix the suggested_id to use '-beliefs-' instead of '-intentions-'" }
+        @{ Id = 'sit-001'; Cat = 'Beliefs'; Want = 'True' }
+        @{ Id = 'cc-0042'; Cat = ''; Want = 'True' }
+        @{ Id = 'pol-007'; Cat = ''; Want = 'True' }
+        @{ Id = 'zzz-beliefs-001'; Cat = ''; Want = 'INVALID' }
+        @{ Id = 'acc-beliefs-01'; Cat = ''; Want = 'INVALID' }
+        @{ Id = 'acc-feelings-001'; Cat = ''; Want = 'INVALID' }
     ) {
-        $o = & (Get-Module AITriad) { param($I, $C) try { Test-PovNodeId -Id $I -Category $C } catch { "ERR:" + $_.Exception.Message } } $Id $Cat
+        $expected = if ($Want -eq 'INVALID') {
+            "ERR:`r`n  Goal:     Create taxonomy node with valid ID`r`n  Error:    Invalid node ID '$Id'. Expected format: {acc|saf|skp}-{beliefs|desires|intentions}-{NNN}, sit-{NNN}, cc-{NNN}, or pol-{NNN}`r`n  Location: Test-PovNodeId`r`n  Resolve:`r`n   1. Check that the POV prefix is acc, saf, or skp`n   2. Check that the category is beliefs, desires, or intentions`n   3. Check that the number is 3+ digits, zero-padded"
+        } else { $Want }
         $r = & (Get-Module RosettaStone) { param($I, $C, $X) try { Test-RSNodeId -TopicContext $X -Id $I -Category $C } catch { "ERR:" + $_.Exception.Message } } $Id $Cat $script:Ctx
-        ([string]$r) | Should -BeExactly ([string]$o)
+        ([string]$r) | Should -BeExactly $expected
     }
 }
