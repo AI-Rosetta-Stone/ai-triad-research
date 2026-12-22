@@ -88,6 +88,19 @@ test('a job without an id is refused before anything is created', async () => {
   assert.equal(fetches.length, 0);
 });
 
+// t/2925 (Security p/249#398): the job id becomes part of an Azure resource name, so only a positive safe integer is accepted.
+for (const bad of ['../x', '12abc', 1.5, -3, 2 ** 60, '0x10']) {
+  test(`a job id that is not a positive safe integer (${String(bad)}) is refused before anything is created`, async () => {
+    for (const action of ['queued', 'completed']) {
+      const res = await handler(event(action, { jobId: bad, runId: 900 }), context);
+      assert.equal(res.status, 400, `${action} with job id ${String(bad)}`);
+    }
+    assert.equal(creates.length, 0);
+    assert.equal(deletes.length, 0);
+    assert.equal(fetches.length, 0);
+  });
+}
+
 test('an unsigned or wrongly signed event is refused; a non-self-hosted job is ignored', async () => {
   const bad = event('queued', { jobId: 1, runId: 2 });
   bad.headers = { get: (h) => (h.toLowerCase() === 'x-hub-signature-256' ? 'sha256=00' : null) };
