@@ -15,6 +15,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 console.log('[main] Core imports OK');
 import { BUILTIN_AI_CONTEXT } from '../../../lib/topic/index.js';
+import { PRODUCT_NAME } from '../../../lib/electron-shared/productName.js';
 import { registerIpcHandlers } from './ipcHandlers.js';
 import { configureTrustedPages } from './ipc/trustedHandle.js';
 console.log('[main] ipcHandlers import OK');
@@ -176,7 +177,7 @@ function createWindow(): void {
     height: 800,
     minWidth: 900,
     minHeight: 600,
-    title: 'AI Rosetta Stone',
+    title: PRODUCT_NAME, // D-232 (t/2830)
     webPreferences: {
       preload: preloadPath,
       contextIsolation: true,
@@ -258,7 +259,7 @@ function createWindow(): void {
       buttons: ['Stay', 'Leave'],
       defaultId: 0,
       cancelId: 0,
-      title: 'Close Rosetta Stone?', // t/4761: "Leave this page?" read like a browser, not a desktop window
+      title: `Close ${PRODUCT_NAME}?`, // t/4761: "Leave this page?" read like a browser, not a desktop window
       message: unloadReasonMessage(unloadReason),
     });
     if (choice === 1) event.preventDefault(); // Leave: override the renderer's cancel.
