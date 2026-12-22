@@ -63,7 +63,8 @@ export function getCharacterBlock(pov: string, soul: PovInfo, forPlan = false): 
   const scopeBlock = hasMeaningfulScope(scope) ? `\n${formatDebateScopeBlock(scope)}\n` : '';
   const valueBlock = formatValueHierarchy(info.value_hierarchy);
   const epistemicBlock = formatEpistemicStance(info.epistemic_stance);
-  return `=== YOUR CHARACTER ===${scopeBlock}
+  // The scope block comes before the header: it used to sit between the header and the voice text, leaving the header apparently empty (t/2854 item 3).
+  return `${scopeBlock}=== YOUR CHARACTER ===
 ${formatVoiceSpec(info.voice, forPlan)}
 ${valueBlock}${epistemicBlock}
 ${info.anti_patterns.length > 0 ? `DO NOT sound like the other debaters:\n${info.anti_patterns.map(a => `- ${a}`).join('\n')}` : ''}`;
