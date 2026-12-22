@@ -17,6 +17,7 @@ import { exportInquiryToFileWeb } from './inquiryExportWeb';
 import { instrumentBridge } from './instrumentBridge'; import { makeCancellationError } from './cancellation';
 import { parseRetryAfterS, rethrowIfRateLimited } from './retryAfter';
 import { ActionableError } from '@lib/debate/errors';
+import { briefExportOptions } from './webExportCamps'; // t/2778: the web export's camps check
 import { desktopOnlyError } from './desktopOnly';
 import { withTopicRefusal } from './topicRouteRefusal';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
@@ -1075,34 +1076,21 @@ const rawApi: AppAPI = {
     let content: string;
     let mimeType: string;
     let ext: string;
-    // t/2778: the brief-bearing formats read the debate with the topic's camps, which the asking component passes (DebateTab: useTopic()).
-    const briefOptions = () => {
-      const camps = exportOptions?.camps;
-      if (!camps) {
-        throw new ActionableError({
-          goal: `Export the debate as ${format}`,
-          problem: 'The export options carry no topic camps, so the synthesis brief cannot be built for the debate\'s topic',
-          location: 'src/renderer/bridge/web-bridge.ts exportDebateToFile',
-          nextSteps: ['Pass the camps of the topic the debate is read under (useTopic()) in the export options, as DebateTab does'],
-        });
-      }
-      return { ...exportOptions, camps };
-    };
 
     switch (format) {
       case 'markdown':
-        content = debateToMarkdown(debate, briefOptions());
+        content = debateToMarkdown(debate, briefExportOptions(format, exportOptions));
         mimeType = 'text/markdown';
         ext = 'md';
         break;
       case 'text':
-        content = debateToText(debate, briefOptions());
+        content = debateToText(debate, briefExportOptions(format, exportOptions));
         mimeType = 'text/plain';
         ext = 'txt';
         break;
       case 'pdf': {
         // Open styled HTML in a new tab and trigger browser print dialog
-        const html = debateToHtml(debate, briefOptions());
+        const html = debateToHtml(debate, briefExportOptions(format, exportOptions));
         const printWindow = window.open('', '_blank');
         if (printWindow) {
           printWindow.document.write(html);
@@ -1113,7 +1101,7 @@ const rawApi: AppAPI = {
       }
       case 'package': {
         // ZIP package — no PDF generator in browser, so HTML fallback is included
-        const zipBytes = await debateToPackage(debate, briefOptions());
+        const zipBytes = await debateToPackage(debate, briefExportOptions(format, exportOptions));
         const filename = debateExportFilename(debate.title, 'zip');
         const blob = new Blob([zipBytes.buffer as ArrayBuffer], { type: 'application/zip' });
         const a = document.createElement('a');
