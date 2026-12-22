@@ -5,6 +5,9 @@ import { describe, it, expect, vi } from 'vitest';
 import { ActionableError } from '@lib/debate/errors';
 import { BUILTIN_AI_CONTEXT, toPublicTopic } from '@lib/topic/browser';
 import { resolveEntryTopic } from './entryTopic';
+import { getGlobalRecorder } from '@lib/flight-recorder/index';
+
+vi.mock('@lib/flight-recorder/index', () => { const record = vi.fn(); return { getGlobalRecorder: () => ({ record }) }; });
 
 const answer = () => {
   const form = toPublicTopic(BUILTIN_AI_CONTEXT);
@@ -44,6 +47,13 @@ describe('resolveEntryTopic (t/2604)', () => {
     const error = (code: string) => new ActionableError({ goal: 'x', problem: 'x', location: 'x', nextSteps: [], code });
     expect(await resolveEntryTopic('energy-policy', async () => { throw error('topic_unknown'); })).toEqual({ kind: 'error', error: 'unknown' });
     expect(await resolveEntryTopic('energy-policy', async () => { throw error('topic_unavailable'); })).toEqual({ kind: 'error', error: 'unavailable' });
+  });
+
+  it('an unknown key in the answer is ignored: the context is built and the warning is recorded (t/2794)', async () => {
+    const a = answer();
+    const out = await resolveEntryTopic('energy-policy', async () => ({ ...a, manifest: { ...a.manifest, futureField: 1 } }));
+    expect(out.kind).toBe('ready');
+    expect(getGlobalRecorder()?.record).toHaveBeenCalledWith(expect.objectContaining({ component: 'topic-entry', level: 'warn', message: expect.stringContaining('futureField') }));
   });
 
   it('a malformed answer (a bad value of a known key) is a load failure, not a partial context', async () => {
