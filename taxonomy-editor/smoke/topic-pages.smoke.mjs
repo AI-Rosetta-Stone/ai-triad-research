@@ -11,6 +11,9 @@
 // Topic under test: SMOKE_TOPIC, default `ai-policy`: the DEFAULT topic addressed by its own id (`/t/ai-policy/...`). It parses as a topic prefix and is ready through the
 // data-root singleton, so it needs no second topic.
 //
+// t/2731 update: the two-topic server now hosts `orchard-trade` (a pack with data and camps of its own), and the section at the end of this file loads it and a deep link under it on the built app.
+// The paragraph below is the state before that and still holds for the address checks above, which use the default topic only.
+//
 // WHAT THIS DOES NOT PROVE (Platform Architect p/494#49): that a NON-default topic renders. A non-default topic answers 503 until ServerStorage's topic-bound validator is
 // wired (t/2300); that arm is added when it is (run this file with SMOKE_TOPIC=<that topic's id> under smoke/serve-topics.mjs's two-topic list), and t/2177 S3-4 is not done
 // until then. Until F3 a second topic serves the default topic's data, so this asserts routing and addressing only, never that the data differs.
@@ -110,4 +113,111 @@ test('an unknown topic is a 404 with the fixed body, never the default topic', a
   const r = await request.get(`${BASE}/t/no-such-topic/`);
   expect(r.status()).toBe(404);
   expect(await r.json()).toEqual({ error: 'Unknown topic' });
+});
+
+// ───── t/2731 (t/2726; t/2714 AC3): the topic's own load and a deep link under its prefix, on the built app ─────
+//
+// Why: #8097 made every `/t/<id>/` page build its context from `GET /api/topic`, and the call was made with the prefix applied twice, so the request was never sent and the page showed
+// "The topic could not be loaded"; the address checks above passed because they only look at the addresses the page DOES use. And `/t/ai-policy/taxonomy/acc` booted as Home (t/2714).
+// Each decision site below is a check function that a "gate" test below proves can FAIL on the real app path (a request blocked, a request doubled, an error answer, a Home page where a camp
+// should be): a check that cannot fail proves nothing (gate-signal-integrity). WARN-FIRST like the rest of this file: 10 clean runs on main before this is promoted (TL t/2726#6).
+//
+// Needs the TWO-topic server (serve-topics.mjs: playwright.config.mjs picks it when SMOKE_TOPIC_PAGES is set): the default `ai-policy` and `orchard-trade`
+// (lib/topic/__fixtures__/two-pack/pack-b: camps Grower/grw, Broker/brk, Critic/crt, none of the AI ones).
+const ORCHARD = process.env.SMOKE_SECOND_TOPIC || 'orchard-trade';
+const ERROR_TEXT = 'The topic could not be loaded';
+
+/** The requests the page makes for `/t/<id>/api/topic` (path and status), from the moment it is called. */
+function topicRequests(page, id) {
+  const seen = [];
+  page.on('response', (r) => { const u = new URL(r.url()); if (u.pathname === `/t/${id}/api/topic`) seen.push({ path: u.pathname, status: r.status() }); });
+  return seen;
+}
+
+/** Decision site 1: the page asked for its topic exactly once, under its own prefix, and was answered 200, and shows no load error. */
+async function assertTopicLoaded(page, requests, id, timeout = 30_000) {
+  await page.locator('nav[aria-label="Primary"], [role="tablist"][aria-label="Perspectives"]').first().waitFor({ timeout });
+  await page.waitForLoadState('networkidle', { timeout: Math.min(timeout, 10_000) }).catch(() => {});
+  expect(requests, `exactly one /t/${id}/api/topic request with a 200 answer`).toEqual([{ path: `/t/${id}/api/topic`, status: 200 }]);
+  expect(await page.evaluate((t) => document.body.innerText.includes(t), ERROR_TEXT), 'the topic load error is not on the page').toBe(false);
+}
+
+/** Decision site 2 and 3: the camp tabs are the topic's own camps in its order, the wanted camp's tab is the selected one, and the address still names the camp (not Home). */
+async function assertCampShown(page, id, { prefix, key, labels, timeout = 30_000 }) {
+  const tabs = page.locator('[role="tablist"][aria-label="Perspectives"] [role="tab"]');
+  await tabs.first().waitFor({ timeout });
+  expect((await tabs.allTextContents()).map((t) => t.trim()), 'the camp tabs are the topic\'s own camps, in its order').toEqual(labels);
+  await expect(page.locator('[role="tablist"][aria-label="Perspectives"] [role="tab"][aria-selected="true"]'), 'exactly the wanted camp tab is selected').toHaveAttribute('data-tab', key, { timeout });
+  expect(new URL(page.url()).pathname, 'the address still names the camp').toBe(`/t/${id}/taxonomy/${prefix}`);
+}
+
+const AI_CAMP = { prefix: 'acc', key: 'accelerationist', labels: ['Accelerationist', 'Safetyist', 'Skeptic'] };
+const ORCHARD_CAMP = { prefix: 'grw', key: 'grower', labels: ['Grower', 'Broker', 'Critic'] };
+const LOADS = [{ id: TOPIC, camp: AI_CAMP, what: 'the default topic by its id' }, { id: ORCHARD, camp: ORCHARD_CAMP, what: 'a second topic with camps of its own' }];
+
+for (const t of LOADS) {
+  test(`${t.what} (/t/${t.id}/): one /api/topic request under its prefix, answered 200, no load error`, async ({ page }) => {
+    const requests = topicRequests(page, t.id);
+    await page.goto(`${BASE}/t/${t.id}/`, { waitUntil: 'domcontentloaded' });
+    await assertTopicLoaded(page, requests, t.id);
+  });
+
+  test(`${t.what}: a pasted /t/${t.id}/taxonomy/${t.camp.prefix} opens the camp, with the topic's own tabs`, async ({ page }) => {
+    const requests = topicRequests(page, t.id);
+    await page.goto(`${BASE}/t/${t.id}/taxonomy/${t.camp.prefix}`, { waitUntil: 'domcontentloaded' });
+    await assertTopicLoaded(page, requests, t.id);
+    await assertCampShown(page, t.id, t.camp);
+  });
+}
+
+test(`/t/${ORCHARD}/taxonomy/grw?node=grw-beliefs-002: the node of the pasted address is open in the detail pane`, async ({ page }) => {
+  await page.goto(`${BASE}/t/${ORCHARD}/taxonomy/grw?node=grw-beliefs-002`, { waitUntil: 'domcontentloaded' });
+  await page.locator('[role="tablist"][aria-label="Perspectives"] [role="tab"]').first().waitFor({ timeout: 30_000 });
+  await expect(page.getByText('Grower beliefs 2').first(), 'the restored node is shown').toBeVisible({ timeout: 30_000 });
+  expect(new URL(page.url()).searchParams.get('node'), 'the address keeps the node').toBe('grw-beliefs-002');
+});
+
+// The gate proves itself: each check above must FAIL on the real app when the fault it guards against is injected. A fault that does not make the check fail fails THIS test.
+async function expectCheckFails(why, run) {
+  let failed = false;
+  try { await run(); } catch { failed = true; }
+  expect(failed, `the check must fail when ${why} (a check that cannot fail proves nothing)`).toBe(true);
+}
+const SHORT = 6_000;
+
+test('gate: the topic-load check fails when the request is never sent (the #8097 shape)', async ({ page }) => {
+  const requests = topicRequests(page, TOPIC);
+  await page.route(`**/t/${TOPIC}/api/topic`, (route) => route.abort());
+  await page.goto(`${BASE}/t/${TOPIC}/`, { waitUntil: 'domcontentloaded' });
+  await expectCheckFails('no /api/topic request is answered', () => assertTopicLoaded(page, requests, TOPIC, SHORT));
+});
+
+test('gate: the topic-load check fails when the request is made twice', async ({ page }) => {
+  const requests = topicRequests(page, TOPIC);
+  await page.goto(`${BASE}/t/${TOPIC}/`, { waitUntil: 'domcontentloaded' });
+  await assertTopicLoaded(page, requests, TOPIC); // the clean load passes first, so the failure below is the fault and nothing else
+  await page.evaluate((id) => fetch(`/t/${id}/api/topic`), TOPIC);
+  await expect.poll(() => requests.length, { timeout: 10_000 }).toBe(2);
+  await expectCheckFails('a second /api/topic request is made', () => assertTopicLoaded(page, requests, TOPIC, SHORT));
+});
+
+test('gate: the topic-load and camp checks fail when the server answers the topic with an error', async ({ page }) => {
+  const requests = topicRequests(page, TOPIC);
+  await page.route(`**/t/${TOPIC}/api/topic`, (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'This topic is not available right now' }) }));
+  await page.goto(`${BASE}/t/${TOPIC}/taxonomy/${AI_CAMP.prefix}`, { waitUntil: 'domcontentloaded' });
+  await expectCheckFails('the topic answers 503', () => assertTopicLoaded(page, requests, TOPIC, SHORT));
+  await expectCheckFails('the topic answers 503 (no camp tabs)', () => assertCampShown(page, TOPIC, { ...AI_CAMP, timeout: SHORT }));
+});
+
+test('gate: the camp check fails when a deep link lands on Home (the t/2714 shape)', async ({ page }) => {
+  await page.goto(`${BASE}/t/${TOPIC}/`, { waitUntil: 'domcontentloaded' }); // Home, where the camp should be
+  await page.locator('nav[aria-label="Primary"]').first().waitFor({ timeout: 30_000 });
+  await expectCheckFails('the page shows Home where the camp was asked for', () => assertCampShown(page, TOPIC, { ...AI_CAMP, timeout: SHORT }));
+});
+
+test('gate: the camp check fails when the wrong camp is selected or the tabs are another topic\'s', async ({ page }) => {
+  await page.goto(`${BASE}/t/${TOPIC}/taxonomy/saf`, { waitUntil: 'domcontentloaded' });
+  await page.locator('[role="tablist"][aria-label="Perspectives"] [role="tab"]').first().waitFor({ timeout: 30_000 });
+  await expectCheckFails('the Safetyist camp is open where the Accelerationist was asked for', () => assertCampShown(page, TOPIC, { ...AI_CAMP, timeout: SHORT }));
+  await expectCheckFails('the AI topic is checked against the orchard camps', () => assertCampShown(page, TOPIC, { ...ORCHARD_CAMP, key: 'safetyist', timeout: SHORT }));
 });

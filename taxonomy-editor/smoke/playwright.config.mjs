@@ -23,7 +23,7 @@ export default defineConfig({
   // and tears it down after the run. serve.mjs runs the server in-process so teardown is clean
   // (no zombie holding the port). Readiness uses GET (200 on `/`), so no wait-on/HEAD 404 trap.
   webServer: {
-    command: 'node serve.mjs',
+    command: process.env.SMOKE_TOPIC_PAGES ? 'node serve-topics.mjs' : 'node serve.mjs', // t/2731: the topic-pages step serves two topics (ai-policy, orchard-trade)
     url: BASE,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
