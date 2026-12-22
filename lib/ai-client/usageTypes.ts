@@ -6,6 +6,8 @@ import * as path from 'node:path';
 import { ActionableError } from '../debate/errors.js';
 import type { ToolDefinition } from './types.js';
 import { parseVersionedModelId, type ModelRegistry } from './registry.js';
+import { BUILTIN_AI_CONTEXT } from '../topic/builtinContext.js';
+import { resolveUsagePlaceholders, type UsageTopic } from './usagePlaceholders.js';
 
 export interface UsageConfig {
   description: string;
@@ -64,7 +66,26 @@ export function renderTemplate(
 // _pinPolicy is a top-level policy declaration (unannotated = assumed current), not a usage entry.
 const META_FIELDS = new Set(['_schema_version', '_doc', '_pinPolicy']);
 
-export function loadUsageRegistry(repoRoot: string): UsageRegistry {
+let warnedBuiltinTopic = false;
+
+export interface LoadUsageRegistryOptions {
+  /** The active topic: its camps, domain phrase and campWorldview fill the placeholders of the camp-carrying usages (t/2769). Absent: the built-in AI topic, with one WARN per process. */
+  topic?: UsageTopic;
+  warn?: (line: string) => void;
+}
+
+/** The given topic, or the built-in AI topic with one WARN per process (the phase 3 fallback rule). */
+function topicOrBuiltin(topic: UsageTopic | undefined, warn: (line: string) => void): UsageTopic {
+  if (topic) return topic;
+  if (!warnedBuiltinTopic) {
+    warnedBuiltinTopic = true;
+    warn('WARN: loadUsageRegistry was given no topic; the built-in AI topic fills the usage placeholders');
+  }
+  return BUILTIN_AI_CONTEXT;
+}
+
+export function loadUsageRegistry(repoRoot: string, options: LoadUsageRegistryOptions = {}): UsageRegistry {
+  const warn = options.warn ?? ((line: string) => console.error(line));
   const configPath = path.join(repoRoot, 'ai-usages.json');
   if (!fs.existsSync(configPath)) {
     throw new ActionableError({
@@ -131,6 +152,9 @@ export function loadUsageRegistry(repoRoot: string): UsageRegistry {
     const { _extends: _childExtends, ...childFields } = config;
     registry[id] = { ...parentFields, ...childFields };
   }
+
+  const topic = topicOrBuiltin(options.topic, warn);
+  for (const id of Object.keys(registry)) registry[id] = resolveUsagePlaceholders(registry[id], topic, warn);
 
   return registry;
 }
