@@ -42,6 +42,7 @@ export const GATE_SCRIPTS = [
   'operations/devops/my-prs.mjs',
   'operations/devops/t1-approval-at-head.mjs',
   'operations/devops/t1-approval-guard-predicate.mjs',
+  'operations/devops/runner-webhook-guard.mjs', // t/2834 Rule 1: the fail-closed guard predicate the runner webhook test job runs; it decides the job's verdict
   'operations/devops/t1-approval-guard-merge-group-predicate.mjs',
   'operations/devops/role-review-verdicts.mjs',
   'operations/devops/github-retry.mjs',
@@ -373,6 +374,7 @@ export const CODE_UNDER_TEST = [
   'operations/devops/t0-enqueue-sweep.test.mjs', // test of t0-enqueue-sweep.mjs
   'operations/devops/t0-rule-order.test.mjs', // rule-order test of t0-enqueue-sweep.mjs
   'operations/devops/t1-approval-guard-predicate.test.mjs', // test of t1-approval-guard-predicate.mjs
+  'operations/devops/runner-webhook-guard.test.mjs', // t/2834: test of runner-webhook-guard.mjs (the guard predicate), run by ci.yml's runner webhook job; the predicate decides the verdict, the test verifies it
   'operations/devops/t1-approval-guard-workflow.test.mjs', // test of t1-approval-guard.yml wiring
   'operations/devops/t1-enqueue-sweep.test.mjs', // test of t1-enqueue-sweep.mjs
   'operations/devops/tier-check-predicate.test.mjs', // test of tier-check-predicate.mjs
