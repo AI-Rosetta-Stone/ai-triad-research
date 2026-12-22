@@ -45,9 +45,15 @@ describe('the default topic layout slot (t/2875)', () => {
     expect(got).toBe(path.join(getDataRoot(), 'taxonomy', 'data'));
   });
 
-  it('the root is the LIVE data root: a context resolved for an older root never decides where to read', () => {
+  it('the slot answers only for the root its context was read for: after set-root the old layout is not applied under the new root', () => {
     setDefaultTopicLayout(ctxFor('taxonomy/data', path.join(os.tmpdir(), 'old-root')));
-    process.env.AI_TRIAD_DATA_ROOT = path.join(os.tmpdir(), 'new-root');
+    const legacyAtNewRoot = (() => { resetDefaultTopicLayoutForTests(); process.env.AI_TRIAD_DATA_ROOT = path.join(os.tmpdir(), 'new-root'); return getTaxonomyDir(); })();
+    setDefaultTopicLayout(ctxFor('taxonomy/data', path.join(os.tmpdir(), 'old-root')));
+    expect(defaultTopicLayout()).toBeNull(); // not required: the legacy resolution, not the old root's layout
+    expect(getTaxonomyDir()).toBe(legacyAtNewRoot);
+    requireDefaultTopicLayout();
+    expect(() => getTaxonomyDir()).toThrow(expect.objectContaining({ code: DEFAULT_TOPIC_LAYOUT_UNSET, httpStatus: 503 })); // required: refused until the resolver reads the new root
+    setDefaultTopicLayout(ctxFor('taxonomy/data', path.join(os.tmpdir(), 'new-root')));
     expect(getTaxonomyDir()).toBe(path.join(path.resolve(os.tmpdir(), 'new-root'), 'taxonomy', 'data'));
   });
 
@@ -118,7 +124,8 @@ describe('taxonomyFilePath: the camp and situations files of the default topic (
 
 describe('policy actions path and camp prefixes of the default topic (t/2875 steps 3 and 4)', () => {
   const ai = createTopicContext(M, { packRoot: '/data/root' });
-  afterEach(() => { resetDefaultTopicLayoutForTests(); clearDefaultTopicCampPrefixesForTests(); });
+  beforeEach(() => { process.env.AI_TRIAD_DATA_ROOT = '/data/root'; }); // the contexts below are read for this root: the slot answers only for the live root
+  afterEach(() => { resetDefaultTopicLayoutForTests(); clearDefaultTopicCampPrefixesForTests(); delete process.env.AI_TRIAD_DATA_ROOT; });
 
   it('PARITY: the AI manifest names the legacy policy_actions.json path; a topic with no policy module has none; no layout is the legacy path', () => {
     const dir = path.join('/data/root', 'taxonomy', 'Origin');
