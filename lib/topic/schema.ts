@@ -107,7 +107,7 @@ export function isReservedTaxonomyFile(name: string): boolean {
 export const PLAIN_TEXT = /^[^<>\u0000-\u001f\u007f-\u009f\u2028\u2029]+$/;
 /** The bounds of the manifest's public fields, defined once: the manifest schema and the page's public form (pageContext.ts) both read them. */
 export const TOPIC_LIMITS = {
-  name: 80, issue: 300, domainPhrase: 60, subtopic: 80, subtopics: 50,
+  name: 80, issue: 300, summary: 140, domainPhrase: 60, subtopic: 80, subtopics: 50,
   campLabel: 40, campShortLabel: 8, campDescription: 600, camps: { min: 2, max: 5 }, variants: 10, variantLabel: 40, variantDescription: 600, glyphPaths: 6,
 } as const;
 /** The camp roles; the manifest's camp and the page's public camp both use this one list. */
@@ -183,13 +183,14 @@ export function crossFieldIssues(m: TopicManifestInput): CrossIssue[] {
   for (const i of duplicates(files, (f) => f.name.toLowerCase())) out.push({ code: 'camp_file_duplicate', path: files[i].path, message: `file name "${files[i].name}" is used twice in the taxonomy directory` });
   // The platform's own fixed file names are not available to a camp, the situations files or the policy file (t/2222).
   for (const f of files) if (isReservedTaxonomyFile(f.name)) out.push({ code: 'taxonomy_file_reserved', path: f.path, message: `file name "${f.name}" is a fixed platform file in the taxonomy directory (edges.json, embeddings.json, entities.json, ...)` });
-  // Pack paths (personas, variant personas, the examples file) must all differ.
+  // Pack paths (personas, variant personas, the wording file, the intro file) must all differ.
   const paths: { p: string; path: (string | number)[] }[] = [];
   camps.forEach((c, i) => {
     paths.push({ p: c.persona, path: ['camps', i, 'persona'] });
     c.variants.forEach((v, j) => paths.push({ p: v.persona, path: ['camps', i, 'variants', j, 'persona'] }));
   });
   if (m.topic.framing.examples !== undefined) paths.push({ p: m.topic.framing.examples, path: ['topic', 'framing', 'examples'] });
+  if (m.topic.intro !== undefined) paths.push({ p: m.topic.intro, path: ['topic', 'intro'] });
   for (const i of duplicates(paths, (x) => x.p.toLowerCase())) out.push({ code: 'path_duplicate', path: paths[i].path, message: `pack path "${paths[i].p}" is used twice` });
   // Windows device names (t/2144): a file system path whose segment stem is con, prn, aux, nul, com1-9 or lpt1-9 does not name a file.
   const named: { p: string; path: (string | number)[] }[] = [...files.map((f) => ({ p: f.name, path: f.path })), ...paths];
@@ -209,6 +210,10 @@ const BaseTopicManifestSchema = z.looseObject({
     issue: plainText(TOPIC_LIMITS.issue),
     framing: z.looseObject({ domainPhrase: plainText(TOPIC_LIMITS.domainPhrase), examples: packPath.optional() }),
     subtopics: z.array(plainText(TOPIC_LIMITS.subtopic)).max(TOPIC_LIMITS.subtopics).default([]),
+    /** One line for the topic switcher (t/1945#12). Absent: consumers use `issue`. */
+    summary: plainText(TOPIC_LIMITS.summary).optional(),
+    /** A pack path to the intro copy file (lib/topic/intro.ts): the Home and sign-in copy. */
+    intro: packPath.optional(),
     /** The default taxonomy directory inside the pack. Apps may pass another (the active one) to the context. */
     taxonomyDir: packDir.default('taxonomy'),
   }),

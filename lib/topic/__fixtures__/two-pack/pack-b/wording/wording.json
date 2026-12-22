@@ -1,0 +1,34 @@
+{
+  "wordingFormat": 1,
+  "slots": {
+    "campVoice": {
+      "grower": "Growers want stable access to buyers and predictable seasonal rules.",
+      "broker": "Brokers favour open markets and fast contracts across borders.",
+      "critic": "Critics ask who bears the risk when a harvest fails or a price collapses."
+    },
+    "domainVocabulary": [
+      {
+        "term": "capacity factor",
+        "definition": "the share of the time a plant produces at full rated output"
+      },
+      {
+        "term": "consent",
+        "definition": "permission to build, with conditions",
+        "avoid": "approval"
+      }
+    ],
+    "audienceDeltas": {
+      "policymakers": "PERSONA: a orchard trade policy correspondent briefing lawmakers."
+    },
+    "claimAttributionExamples": [
+      {
+        "campKey": "grower",
+        "bdiCategory": "beliefs",
+        "text": "The grower view is that the evidence supports acting now."
+      }
+    ],
+    "workedExamples": {
+      "pov-aphorism": "Example: [grw-beliefs-001] becomes one short line in the camp's voice."
+    }
+  }
+}

@@ -1,0 +1,101 @@
+{
+  "wordingFormat": 1,
+  "slots": [
+    {
+      "id": "reframingMetaphors",
+      "kind": "records",
+      "fields": [
+        "source",
+        "prompt",
+        "reveals",
+        "challenges"
+      ],
+      "ifAbsent": "omit"
+    },
+    {
+      "id": "domainVocabulary",
+      "kind": "records",
+      "fields": [
+        "term",
+        "definition",
+        "avoid?"
+      ],
+      "ifAbsent": "omit"
+    },
+    {
+      "id": "cruxExamples",
+      "kind": "records",
+      "fields": [
+        "topic",
+        "analysis"
+      ],
+      "ifAbsent": "omit"
+    },
+    {
+      "id": "audienceDeltas",
+      "kind": "byKey",
+      "keys": [
+        "policymakers",
+        "academic_community",
+        "technical_researchers",
+        "industry_leaders",
+        "general_public"
+      ],
+      "partial": true,
+      "ifAbsent": "omit"
+    },
+    {
+      "id": "topicStructureExamples",
+      "kind": "text",
+      "ifAbsent": "omit"
+    },
+    {
+      "id": "claimAttributionExamples",
+      "kind": "records",
+      "fields": [
+        "campKey",
+        "bdiCategory",
+        "text"
+      ],
+      "ifAbsent": "derived"
+    },
+    {
+      "id": "reflectionDescriptionExample",
+      "kind": "text",
+      "ifAbsent": "omit"
+    },
+    {
+      "id": "campVoice",
+      "kind": "byKey",
+      "keys": "camps",
+      "ifAbsent": "omit"
+    },
+    {
+      "id": "campClassificationGuidance",
+      "kind": "byKey",
+      "keys": "camps",
+      "ifAbsent": "derived"
+    },
+    {
+      "id": "explainerExamples",
+      "kind": "byKey",
+      "keys": "open",
+      "partial": true,
+      "ifAbsent": "omit"
+    },
+    {
+      "id": "workedExamples",
+      "kind": "byKey",
+      "keys": [
+        "attribute-extraction",
+        "edge-discovery",
+        "fallacy-analysis",
+        "policy-actions",
+        "pov-aphorism",
+        "triad-dialogue-synthesis"
+      ],
+      "partial": true,
+      "ifAbsent": "omit"
+    }
+  ]
+}

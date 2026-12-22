@@ -1,0 +1,34 @@
+{
+  "pov": "witness",
+  "label": "Witness",
+  "color": "var(--color-wit)",
+  "personality": "Witnesses ask what the monitoring data actually shows and who is accountable.",
+  "voice": {
+    "disposition": "witness disposition (fixture)",
+    "style": "witness style (fixture)",
+    "reasoning": "witness reasoning (fixture)",
+    "evidence": "witness evidence (fixture)",
+    "signature": "witness signature (fixture)",
+    "prose_style": "witness prose style (fixture)",
+    "voice_hygiene": "witness voice hygiene (fixture)",
+    "prose_style_short": "witness prose style short (fixture)",
+    "voice_hygiene_short": "witness voice hygiene short (fixture)"
+  },
+  "anti_patterns": [
+    "Speaking for another camp."
+  ],
+  "value_hierarchy": [
+    "Evidence over assertion."
+  ],
+  "epistemic_stance": [
+    "States what would change its mind."
+  ],
+  "boundaries": {
+    "hardcoded": [
+      "Never invents a citation."
+    ],
+    "softcoded": [
+      "Prefers plain words."
+    ]
+  }
+}

@@ -21,6 +21,7 @@
 
 import { createHash } from 'node:crypto';
 import { ActionableError } from '../debate/errors.js';
+import { readPackContent } from './packContent.js';
 import { createTopicContext, type TopicContext } from './context.js';
 import { parseTopicManifestResult } from './parse.js';
 import type { TopicManifest } from './schema.js';
@@ -99,7 +100,10 @@ export function createTopicLoader(reader: TopicReader, opts: TopicLoaderOptions)
     try { raw = JSON.parse(text); } catch (err) { return { kind: 'invalid', reason: `not valid JSON (${errText(err)})`, code: 'manifest_not_object' }; }
     const parsed = parseTopicManifestResult(raw);
     if (!parsed.ok) return { kind: 'invalid', reason: parsed.issues.slice(0, 5).map((i) => (i.path ? `${i.path}: ${i.message}` : i.message)).join('; '), code: parsed.issues[0].code };
-    return { kind: 'ok', ctx: createTopicContext(parsed.manifest, { packRoot: opts.packRoot }), token: createHash('sha256').update(text).digest('hex') };
+    const content = await readPackContent(reader, parsed.manifest, ref, (level, message) => opts.warn(level, `topic pack (ref ${ref}): ${message}`));
+    const token = createHash('sha256').update(text);
+    for (const t of content.texts) token.update('\u0000').update(t);
+    return { kind: 'ok', ctx: createTopicContext(parsed.manifest, { packRoot: opts.packRoot, wording: content.wording, intro: content.intro }), token: token.digest('hex') };
   }
 
   function unavailable(ref: string, problem: string): ActionableError {

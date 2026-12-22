@@ -1,0 +1,11 @@
+{
+  "introFormat": 1,
+  "heroTitle": "Camps argue about tidal energy policy.",
+  "voices": {
+    "builder": "Builders favour rapid build-out of tidal arrays and accept consenting trade-offs.",
+    "steward": "Stewards put the marine ecosystem first and want evidence before consent.",
+    "witness": "Witnesses ask what the monitoring data actually shows and who is accountable."
+  },
+  "sampleQuestion": "What should happen next?",
+  "askLine": "Ask anything about this topic."
+}
