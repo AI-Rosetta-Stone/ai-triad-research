@@ -7,6 +7,7 @@
 
 import { contentWords } from './claimExtractionPipeline/priorClaimsSelector.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
+import { cosineSimilarity } from '../embeddings/similarity.js';
 
 /** `policies` is the list to show; `matched` is how many of its first entries share a content word with the query (the rest are registry-order filler and must not be starred). */
 export interface PolicySelection<T> { policies: T[]; matched: number }
@@ -42,21 +43,59 @@ export function selectPolicyActions<T extends { id: string; action: string }>(
   return { policies: top.map(x => x.p), matched: top.filter(x => x.score > 0).length };
 }
 
-function warnFallback(reason: string, registrySize: number): void {
+function warnFallback(reason: string, registrySize: number, what = 'policy selection'): void {
   getGlobalRecorder()?.record({
     type: 'system.error', component: 'policy-select', level: 'warn',
-    message: `policy selection fell back to registry order: ${reason} (t/2892)`,
+    message: `${what} fell back: ${reason} (t/2892, t/2895)`,
     data: { registry_size: registrySize, reason },
   });
+}
+
+/** How the policy list is ranked when the caller supplies its own ranking (t/2895: embedding similarity to the topic). */
+export type PolicyRanker<T> = (registry: readonly T[], limit: number) => PolicySelection<T>;
+
+/**
+ * t/2895: rank by cosine similarity between the topic vector and each policy's stored embedding (flag
+ * `network.policy_rank_embedding_enabled`, default off; ranking was the main cause of the 17.1% on-topic share, t/2895#6).
+ * Fallbacks, each logged with a WARN: no topic vector, or no policy with a vector, ranks the whole list by word overlap;
+ * a policy with no vector is ranked after the embedded ones, by word overlap among themselves.
+ * The ranking is stipulated, not validated until its paired replay and CL review.
+ */
+export function rankPolicyActionsByEmbedding<T extends { id: string; action: string }>(
+  registry: readonly T[],
+  query: string | undefined,
+  topicVector: readonly number[] | undefined,
+  vectors: Readonly<Record<string, { vector: number[] } | undefined>>,
+  limit: number,
+): PolicySelection<T> {
+  const embedded = topicVector && topicVector.length > 0 ? registry.filter(p => vectors[p.id]?.vector?.length) : [];
+  if (embedded.length === 0) {
+    warnFallback(topicVector && topicVector.length > 0 ? 'no policy action has a stored embedding' : 'there is no topic embedding', registry.length, 'embedding rank');
+    return selectPolicyActions(registry, query, limit);
+  }
+  const ranked = embedded
+    .map((p, idx) => ({ p, idx, score: cosineSimilarity(topicVector as number[], vectors[p.id]!.vector) }))
+    .sort((a, b) => b.score - a.score || a.idx - b.idx);
+  const top = ranked.slice(0, limit).map(x => x.p);
+  const missing = registry.length - embedded.length;
+  if (missing > 0) {
+    warnFallback(`${missing} policy action(s) have no stored embedding and are ranked by word overlap after the embedded ones`, registry.length, 'embedding rank');
+  }
+  if (top.length < limit && missing > 0) {
+    const rest = selectPolicyActions(registry.filter(p => !vectors[p.id]?.vector?.length), query, limit - top.length);
+    return { policies: [...top, ...rest.policies], matched: top.length };
+  }
+  return { policies: top, matched: top.length };
 }
 
 /** The POLICY ACTIONS section of the taxonomy block (empty when disabled or no registry); only matched entries are starred. */
 export function policySectionLines(
   registry: readonly { id: string; action: string; source_povs?: string[] }[] | undefined,
-  cfg: { policyEnabled?: boolean; policyMax?: number; policyQuery?: string },
+  cfg: { policyEnabled?: boolean; policyMax?: number; policyQuery?: string; policyRanker?: PolicyRanker<{ id: string; action: string; source_povs?: string[] }> },
 ): string[] {
   if (!registry || !(registry.length > 0) || !(cfg.policyEnabled ?? true)) return [];
-  const { policies, matched } = selectPolicyActions(registry, cfg.policyQuery, cfg.policyMax ?? 10);
+  const limit = cfg.policyMax ?? 10;
+  const { policies, matched } = cfg.policyRanker ? cfg.policyRanker(registry, limit) : selectPolicyActions(registry, cfg.policyQuery, limit);
   const starred = Math.min(3, matched);
   const lines = [
     '',
