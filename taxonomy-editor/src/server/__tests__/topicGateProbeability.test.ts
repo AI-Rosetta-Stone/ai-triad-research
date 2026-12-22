@@ -191,7 +191,7 @@ describe('server.ts runs the check in that order (a source pin: a fake context w
   it('HTTP: after the identity, BEFORE the mint and the auth gate, using the one writer', () => {
     const identity = src.indexOf('const { principalName, idp } = identity;');
     const gate = src.indexOf('topicGatedForCaller({ topicId: getRequestTopicId()');
-    const mint = src.indexOf('handleAnonAuthEndpoints(req, res, urlPath, authOptional)');
+    const mint = src.indexOf('handleAnonAuthEndpoints(req, res, urlPath, authOptional, returnTopicId)');
     const authGate = src.indexOf('enforceAuthGate(req, res, authGateCtx, AUTH_GATE_DEPS)');
     expect(identity).toBeGreaterThan(-1);
     expect(gate).toBeGreaterThan(identity);

@@ -920,7 +920,7 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
   get('/api/auth/fresh-login/:provider', (req, res) => {
     const provider = param(req, 'provider', '/api/auth/fresh-login/:provider');
     const location = FRESH_LOGIN_PROVIDERS.has(provider)
-      ? freshLoginLocation(provider, req.url) // t/929: the target is `/` or a rebuilt /community/draft/<id> (Security t/929#2)
+      ? freshLoginLocation(provider, req.url, ctx.nonDefaultRequestTopicId?.()) // t/929: the target is `/` or a rebuilt /community/draft/<id> (Security t/929#2); t/2383: under /t/<id>/ the same two, under that prefix
       : '/'; // unknown provider → land on the login page rather than an open redirect
     res.writeHead(302, {
       'Set-Cookie': expiredAuthCookies(Object.keys(parseCookies(req))),
