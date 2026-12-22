@@ -29,13 +29,18 @@ Describe 'New-ActionableError availability in deploy-staging.yml (t/4951)' -Tag 
     # resolves -- and the workflow file is asserted to actually contain that dot-source.
 
     It 'Import-Module alone does NOT resolve New-ActionableError as a public command (the bug this ticket fixes)' {
-        $out = pwsh -NoProfile -Command "Import-Module '$ModulePath' -Force -WarningAction SilentlyContinue; Get-Command New-ActionableError -ErrorAction SilentlyContinue" 2>&1 | Out-String
+        # The child must not inherit a data root another test left set: an empty one makes the import itself print a Taxonomy warning (t/2744, CI shard order).
+        $savedRoot = $env:AI_TRIAD_DATA_ROOT; Remove-Item Env:AI_TRIAD_DATA_ROOT -ErrorAction SilentlyContinue
+        try { $out = pwsh -NoProfile -Command "Import-Module '$ModulePath' -Force -WarningAction SilentlyContinue; Get-Command New-ActionableError -ErrorAction SilentlyContinue" 2>&1 | Out-String }
+        finally { if ($null -ne $savedRoot) { $env:AI_TRIAD_DATA_ROOT = $savedRoot } }
         $out.Trim() | Should -BeNullOrEmpty
     }
 
     It 'dot-sourcing the Private script (the fix) resolves New-ActionableError' {
         $privateScript = Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'Private' 'New-ActionableError.ps1'
-        $out = pwsh -NoProfile -Command "Import-Module '$ModulePath' -Force -WarningAction SilentlyContinue; . '$privateScript'; (Get-Command New-ActionableError -ErrorAction SilentlyContinue).Name" 2>&1 | Out-String
+        $savedRoot = $env:AI_TRIAD_DATA_ROOT; Remove-Item Env:AI_TRIAD_DATA_ROOT -ErrorAction SilentlyContinue
+        try { $out = pwsh -NoProfile -Command "Import-Module '$ModulePath' -Force -WarningAction SilentlyContinue; . '$privateScript'; (Get-Command New-ActionableError -ErrorAction SilentlyContinue).Name" 2>&1 | Out-String }
+        finally { if ($null -ne $savedRoot) { $env:AI_TRIAD_DATA_ROOT = $savedRoot } }
         $out.Trim() | Should -Be 'New-ActionableError'
     }
 
