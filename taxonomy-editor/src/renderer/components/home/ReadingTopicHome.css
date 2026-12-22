@@ -11,11 +11,12 @@
 .rth-input { flex: 1; min-height: 44px; padding: 0 var(--sp-3, 12px); border: 1px solid var(--input-border); border-radius: var(--radius-sm, 6px); background: var(--bg-primary); color: var(--text-primary); font-size: var(--text-md); }
 .rth-button { min-height: 44px; }
 .rth-muted { margin: 0; font-size: var(--text-sm); color: var(--text-secondary); }
-.rth-camps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-3, 12px); }
+/* t/2789 (Design): as many columns as fit, so a topic with two, four or five camps leaves no empty cell or cramped one */
+.rth-camps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--sp-3, 12px); }
 .rth-camp { display: flex; flex-direction: column; gap: var(--sp-1, 4px); padding: var(--sp-3, 12px) var(--sp-4, 16px); border-left: 4px solid var(--border-color); background: var(--bg-secondary); border-radius: var(--radius-sm, 6px); }
 .rth-camp-name { font-weight: 600; font-size: var(--text-md); }
 .rth-link { align-self: flex-start; min-height: 44px; display: inline-flex; align-items: center; color: var(--text-primary); text-decoration: underline; }
-.rth-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-3, 12px); }
+.rth-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--sp-3, 12px); }
 .rth-step { display: flex; flex-direction: column; gap: var(--sp-1, 4px); }
 .rth-close { border-top: 1px solid var(--border-color); padding-top: var(--sp-3, 12px); }
 
