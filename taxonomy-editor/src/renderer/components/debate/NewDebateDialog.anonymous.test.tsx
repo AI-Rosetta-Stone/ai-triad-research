@@ -124,7 +124,7 @@ describe('NewDebateDialog — preset cards for an anonymous visitor (t/725)', ()
     expect(screen.queryByText(PRESET_LINE)).toBeNull();
     expect(screen.queryByText('Sign in to use')).toBeNull();
     expect(card(/Deep dive/).getAttribute('aria-disabled')).toBeNull();
-    expect(within(card(/Deep dive/)).getByText('Each voice speaks up to 6 times: an opening and up to 5 rounds. Uses the deliberative style, not the adversarial one · longer than a Quick take')).toBeTruthy();
+    expect(within(card(/Deep dive/)).getByText('Each voice speaks up to 6 times: an opening and up to 5 rounds · longer than a Quick take')).toBeTruthy();
     fireEvent.click(card(/Deep dive/));
     expect(card(/Deep dive/).getAttribute('aria-checked')).toBe('true');
   });

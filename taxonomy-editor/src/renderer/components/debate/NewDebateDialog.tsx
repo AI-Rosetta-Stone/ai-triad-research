@@ -167,7 +167,7 @@ export const PRESET_DEFAULTS: Record<BuiltInPresetId, {
 // Quick take' (TL p/10#556), a relative claim with no number we cannot back. estimatedMinutes stays optional.
 const SCREEN_A_PRESETS: { id: BuiltInPresetId; label: string; summary: string; estimatedMinutes?: number }[] = [
   { id: 'quick',    label: 'Quick take', summary: 'Each voice speaks 4 times: an opening and 3 rounds · 30 minutes or more' },
-  { id: 'deep',     label: 'Deep dive',  summary: 'Each voice speaks up to 6 times: an opening and up to 5 rounds. Uses the deliberative style, not the adversarial one · longer than a Quick take' },
+  { id: 'deep',     label: 'Deep dive',  summary: 'Each voice speaks up to 6 times: an opening and up to 5 rounds · longer than a Quick take' },
   { id: 'socratic', label: 'Socratic',   summary: 'Step-by-step questioning: 2 openings, 4 rounds, 2 closings · longer than a Quick take' },
 ];
 
