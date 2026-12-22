@@ -66,27 +66,40 @@ const go = (url: string) => { void api.openExternal(url); };
  *  Only there (the default topic's cards are unchanged), and never after a failed load (that has its own message). */
 const saysWhatIsNotRecorded = (failed: boolean): boolean => !failed && getClientConfig().topic?.isDefault === false;
 
-function SourceCardBody({ view, failed }: { view: FactSourceView; failed: boolean }) {
-  const notes = saysWhatIsNotRecorded(failed);
-  const metaParts = [
-    view.authors.length ? { text: authorsLabel(view.authors), muted: false } : notes ? { text: 'Authors not recorded', muted: true } : null,
-    view.date ? { text: view.date, muted: false } : null,
-    view.type ? { text: view.type, muted: false } : null,
-  ].filter((p): p is { text: string; muted: boolean } => p !== null);
-  const noTitleNoLink = notes && !view.url && view.titleIsSlug; // the id is not a search term: no button, one sentence
+interface MetaPart { text: string; muted: boolean }
+
+/** The card's meta line as parts: the authors (or, where the topic says what it lacks, that they are not recorded), the date and the type. */
+function metaPartsOf(view: FactSourceView, notes: boolean): MetaPart[] {
+  const authors: MetaPart | null = view.authors.length ? { text: authorsLabel(view.authors), muted: false } : notes ? { text: 'Authors not recorded', muted: true } : null;
+  return [authors, view.date ? { text: view.date, muted: false } : null, view.type ? { text: view.type, muted: false } : null].filter((p): p is MetaPart => p !== null);
+}
+
+function CardTitle({ view, notes }: { view: FactSourceView; notes: boolean }) {
+  const idOnly = notes && view.titleIsSlug;
   return (
     <>
-      <div className={notes && view.titleIsSlug ? 'fsc-title fsc-title-id' : 'fsc-title'}>{view.title}</div>
-      {notes && view.titleIsSlug && <div className="fsc-note">Title not recorded</div>}
-      {failed && <div className="fsc-error" role="status">Details could not be loaded.</div>}
-      {metaParts.length > 0 && (
-        <div className="fsc-meta" title={view.authors.join(', ') || undefined}>
-          {metaParts.map((part, i) => (
-            <Fragment key={part.text}>{i > 0 && ' · '}{part.muted ? <span className="fsc-muted">{part.text}</span> : part.text}</Fragment>
-          ))}
-        </div>
-      )}
-      {view.summary && <div className="fsc-summary">{view.summary}</div>}
+      <div className={idOnly ? 'fsc-title fsc-title-id' : 'fsc-title'}>{view.title}</div>
+      {idOnly && <div className="fsc-note">Title not recorded</div>}
+    </>
+  );
+}
+
+function CardMeta({ view, parts }: { view: FactSourceView; parts: MetaPart[] }) {
+  if (parts.length === 0) return null;
+  return (
+    <div className="fsc-meta" title={view.authors.join(', ') || undefined}>
+      {parts.map((part, i) => (
+        <Fragment key={part.text}>{i > 0 && ' · '}{part.muted ? <span className="fsc-muted">{part.text}</span> : part.text}</Fragment>
+      ))}
+    </div>
+  );
+}
+
+/** The action under the card and the note that goes with it. With no title and no link the id is not a search term: no button, one sentence. */
+function CardActions({ view, noTitleNoLink }: { view: FactSourceView; noTitleNoLink: boolean }) {
+  const note = noTitleNoLink ? 'No title or link is recorded for this document in this topic.' : 'No link is stored for this document. The search opens in your browser.';
+  return (
+    <>
       {!noTitleNoLink && (
         <div className="fsc-actions">
           {view.url
@@ -94,7 +107,20 @@ function SourceCardBody({ view, failed }: { view: FactSourceView; failed: boolea
             : <button type="button" className="fsc-btn" onClick={() => go(searchUrlFor(view))}>Search for it <span aria-hidden="true">{'↗'}</span></button>}
         </div>
       )}
-      {!view.url && <div className="fsc-note">{noTitleNoLink ? 'No title or link is recorded for this document in this topic.' : 'No link is stored for this document. The search opens in your browser.'}</div>}
+      {!view.url && <div className="fsc-note">{note}</div>}
+    </>
+  );
+}
+
+function SourceCardBody({ view, failed }: { view: FactSourceView; failed: boolean }) {
+  const notes = saysWhatIsNotRecorded(failed);
+  return (
+    <>
+      <CardTitle view={view} notes={notes} />
+      {failed && <div className="fsc-error" role="status">Details could not be loaded.</div>}
+      <CardMeta view={view} parts={metaPartsOf(view, notes)} />
+      {view.summary && <div className="fsc-summary">{view.summary}</div>}
+      <CardActions view={view} noTitleNoLink={notes && !view.url && view.titleIsSlug} />
     </>
   );
 }

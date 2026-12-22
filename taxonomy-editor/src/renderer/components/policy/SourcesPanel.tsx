@@ -166,6 +166,34 @@ function DocumentBody({ id, g, card, pilot, gaps, bare }: { id: string; g: Docum
   );
 }
 
+/** `A. Author, 2025-06-01`: the authors (the card's) and the date (the card's, else the reference's), either part left out when absent. */
+function bylineOf(g: DocumentGroup<SourceReference>, card: SourceCardMeta | undefined): string {
+  const authors = (card?.authors ?? []).filter(a => a.trim());
+  return [authors.join(', '), card?.datePublished || g.first.datePublished].filter(Boolean).join(', ');
+}
+
+/** The byline, with the note that the authors are not recorded (t/2775) in front of it on a row that lacks them while other rows have them. */
+function DocumentByline({ byline, authorsNote }: { byline: string; authorsNote: boolean }) {
+  if (!byline && !authorsNote) return null;
+  return (
+    <span className="sources-panel-doc-byline">
+      {authorsNote && <span className="sources-panel-muted">Authors not recorded</span>}{authorsNote && byline && ', '}{byline}
+    </span>
+  );
+}
+
+/** A row's title, its byline and, where the topic says what its index lacks (t/2775), the notes for the fields this row does not have. A document known only by its id shows the id in mono. */
+function DocumentTitleBlock({ g, card, sayGaps, gaps }: { g: DocumentGroup<SourceReference>; card: SourceCardMeta | undefined; sayGaps: boolean; gaps: DocGaps }) {
+  const titleText = card?.title || g.first.title;
+  return (
+    <>
+      <span className={titleText ? 'sources-panel-doc-title' : 'sources-panel-doc-title sources-panel-doc-id'}>{titleText || g.canonicalDocId}</span>
+      {sayGaps && gaps.title && <span className="sources-panel-note">Title not recorded</span>}
+      <DocumentByline byline={bylineOf(g, card)} authorsNote={sayGaps && gaps.authors} />
+    </>
+  );
+}
+
 function DocumentRow({ group: g, card, expanded, onToggle, pilot, gaps, bare }: {
   group: DocumentGroup<SourceReference>;
   card: SourceCardMeta | undefined;
@@ -175,11 +203,6 @@ function DocumentRow({ group: g, card, expanded, onToggle, pilot, gaps, bare }: 
   gaps: DocGaps;
   bare: boolean;
 }) {
-  const { first, refs } = g;
-  const authors = (card?.authors ?? []).filter(a => a.trim());
-  const byline = [authors.join(', '), card?.datePublished || first.datePublished].filter(Boolean).join(', ');
-  const authorsNote = pilot && !bare && gaps.authors; // t/2775: said on THIS row only when some other row has them
-  const titleText = card?.title || first.title;
   const bodyId = `sources-doc-${g.canonicalDocId}`;
   return (
     <div className="sources-panel-doc">
@@ -191,14 +214,8 @@ function DocumentRow({ group: g, card, expanded, onToggle, pilot, gaps, bare }: 
       >
         <span className="sources-panel-doc-caret" aria-hidden="true">{expanded ? '▾' : '▸'}</span>
         <span className="sources-panel-doc-main">
-          <span className={titleText ? 'sources-panel-doc-title' : 'sources-panel-doc-title sources-panel-doc-id'}>{titleText || g.canonicalDocId}</span>
-          {pilot && !bare && gaps.title && <span className="sources-panel-note">Title not recorded</span>}
-          {(byline || authorsNote) && (
-            <span className="sources-panel-doc-byline">
-              {authorsNote && <span className="sources-panel-muted">Authors not recorded</span>}{authorsNote && byline && ', '}{byline}
-            </span>
-          )}
-          <span className="sources-panel-doc-count">{refs.length} reference{refs.length !== 1 ? 's' : ''}</span>
+          <DocumentTitleBlock g={g} card={card} sayGaps={pilot && !bare} gaps={gaps} />
+          <span className="sources-panel-doc-count">{g.refs.length} reference{g.refs.length !== 1 ? 's' : ''}</span>
         </span>
       </button>
       {expanded && <DocumentBody id={bodyId} g={g} card={card} pilot={pilot} gaps={gaps} bare={bare} />}
