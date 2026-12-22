@@ -101,9 +101,11 @@ export const ticketIdsIn = (text) => [...new Set([...String(text ?? '').matchAll
 
 /**
  * PURE. The train-freeze signal (t/2886#1): ticket ids that first appear in a commit headline committed AFTER the PR's first review.
- * `commits`: [{ sha, headline, committerDate, authorDate? }] (the commit's own committer date, which a cherry-pick or rebase resets: a
- * rewritten commit therefore counts as "after", the known false positive of a warn-only signal). `reviews`: [{ state, submittedAt }];
- * the first review is the earliest SUBMITTED one (a pending review has no time and is ignored; any state counts).
+ * `commits`: [{ sha, headline, committerDate, authorDate? }]. LIMITS (Lead t/2916#3, all accepted for a warn-only signal): (1) the time is the commit's own COMMITTER
+ * date, not the time it was pushed, and a cherry-pick, rebase or amend resets it: a rewritten commit counts as "after", so a recut branch (like #8191's) reports every
+ * ticket it names; (2) `reviews`: [{ state, submittedAt }]; the first review is the earliest SUBMITTED one of ANY reviewer and ANY state, including the review bot's
+ * (a pending review has no time and is ignored), so a bot review that arrives before a human one is the clock; (3) only commit HEADLINES are read, so a ticket named
+ * only in a body or a file is not seen; (4) the commit list API stops at 250 commits (check-pr-vehicle.mjs does not use a list that long).
  * Returns { ok:false, reason } when the data cannot be trusted (not lists, a commit without a usable date), else
  * { ok:true, firstReviewAt: ISO|null, newTickets: [{ ticket, sha, headline, committerDate }] } (firstReviewAt null: no review yet, nothing to warn about).
  */
@@ -137,9 +139,14 @@ export function newTicketsAfterFirstReview({ commits, reviews } = {}) {
 export const SLICE_LINE_CAP = 400;
 /** The GitHub pull-request files API lists at most this many files; a list this long is treated as possibly cut. */
 export const PR_FILES_API_LIMIT = 3000;
-const TEST_PATH_RE = /(^|\/)(__tests__|tests)\/|\.(test|spec)\.[^/]+$|\.Tests\.ps1$/i;
+// Test naming as this repo actually uses it (survey of `git ls-files`, 2026-12-22; Lead t/2916#3): files named *.test.* (2,783), *.Tests.ps1 (703), test_*.py (29),
+// *.smoke.*, *_test.*, *-test.*, *.fixture.*, *.snap and *mutation-packet.json; and everything under a directory named test, tests, __tests__ (1,178 files), __mocks__,
+// __fixtures__, __snapshots__, fixtures, snapshots, mocks, smoke, test-support, test-baselines, test-data, test-screenshots, load-test or prompt-test. A test HELPER
+// (summary-viewer/src/test/setupDataRootGuard.ts, operations/devops/cohesion/test/helpers/fixture.mjs) is test code too, so the directory rule is what counts it.
+const TEST_DIRS = '__tests__|__mocks__|__fixtures__|__snapshots__|tests?|fixtures|snapshots|mocks|smoke|test-support|test-baselines|test-data|test-screenshots|load-test|prompt-test';
+const TEST_PATH_RE = new RegExp(`(^|/)(${TEST_DIRS})/|\\.(test|spec|smoke|fixture)\\.[^/]+$|\\.Tests\\.ps1$|[_-]test\\.[^/]+$|(^|/)test_[^/]+\\.py$|\\.snap$|mutation-packet\\.json$`, 'i');
 const GENERATED_PATH_RE = /\.generated\.[^/]+$|(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$/i;
-/** PURE. Whether a path is a test file (`*.test.*`, `*.spec.*`, `*.Tests.ps1`, or under `__tests__/` or `tests/`). */
+/** PURE. Whether a path is test code or test data under this repo's real naming (see the survey above). */
 export const isTestPath = (p) => TEST_PATH_RE.test(String(p ?? '').replaceAll('\\', '/'));
 /** PURE. Whether a path is generated (`*.generated.*`, or a package-lock.json, pnpm-lock.yaml or yarn.lock). */
 export const isGeneratedPath = (p) => GENERATED_PATH_RE.test(String(p ?? '').replaceAll('\\', '/'));
@@ -178,9 +185,14 @@ export function landingWarnings({ freeze = null, size = null, prNumber = '?' } =
         'Train-freeze rule (t/2886): a ticket added after the first review costs another review round; land it on the next train instead. Warning only (it never fails this check).'));
     }
   }
-  if (size?.ok && size.over) {
+  if (size?.ok && size.truncated) {
+    // A list as long as the API limit may be cut: a count under the cap proves nothing (t/2916#3, Lead), so this is ALWAYS a visible annotation, over the cap or not.
+    out.push(warningAnnotation('landing-vehicle: slice size incomplete',
+      `#${prNumber}: the changed-file list reached the API limit of ${PR_FILES_API_LIMIT} files and may be cut, so the slice size is INCOMPLETE: the files read hold ${size.counted} non-test, non-generated changed lines in ${size.files} file(s) ` +
+      `(cap ${size.cap}; ${size.excludedTest} test and ${size.excludedGenerated} generated file(s) not counted)${size.over ? ', which already exceeds the cap' : ', which says nothing about the files not read'}. Consider splitting it. Warning only (it never fails this check).`));
+  } else if (size?.ok && size.over) {
     out.push(warningAnnotation('landing-vehicle: large slice',
-      `#${prNumber} changes ${size.truncated ? 'at least ' : ''}${size.counted} non-test, non-generated lines in ${size.files} file(s) (cap ${size.cap}; ${size.excludedTest} test and ${size.excludedGenerated} generated file(s) not counted). ` +
+      `#${prNumber} changes ${size.counted} non-test, non-generated lines in ${size.files} file(s) (cap ${size.cap}; ${size.excludedTest} test and ${size.excludedGenerated} generated file(s) not counted). ` +
       'Under 200 lines averages 1.2 reviewed heads and over 800 averages 2.4 (t/2884): consider splitting it. Warning only (it never fails this check).'));
   }
   return out;

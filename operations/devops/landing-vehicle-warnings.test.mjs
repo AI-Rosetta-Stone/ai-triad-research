@@ -148,6 +148,21 @@ test('size boundary: exactly 400 changed lines does not warn, 401 does (addition
   assert.equal(changedLinesOverCap({ files: [file('a.mjs', 51)], cap: 50 }).over, true);
 });
 
+test('t/2916#3: test code and test data are recognised under this repo\'s REAL naming, test/ helpers included (paths are real tracked files)', () => {
+  const real = [
+    'summary-viewer/src/test/setupDataRootGuard.ts', 'operations/devops/cohesion/test/helpers/fixture.mjs', // the two the Lead named
+    'lib/debate/promptParity/briefPreD.test.ts', 'tests/PrePushPwshDiscovery.Tests.ps1', 'scripts/ci/__tests__/stray-file-guard.test.mjs', 'taxonomy-editor/smoke/topic-pages.smoke.mjs',
+    'lib/dictionary/__tests__/render_fixtures/x.json', 'tests/snapshots/prompts/a.txt', 'tests/fixtures/new-oped/a.json', 'tests/mutation-packets/p.json', 'lib/debate/harvestOnSave.mutation-packet.json',
+    'lib/debate/promptParity/snapshots/turn-pipeline/briefStagePrompt@skeptic.txt', 'scripts/test_something.py', 'a/b/foo_test.go', 'a/b/foo-test.mjs', 'x/y/__mocks__/m.js', 'x/mocks/m.js',
+    'a/test-support/s.ts', 'a/test-baselines/b.json', 'a/test-data/d.json', 'a/prompt-test/p.ts', 'a/load-test/l.js', 'a/x.fixture.json', 'a/x.snap',
+  ];
+  for (const p of real) assert.equal(isTestPath(p), true, p);
+  const notTests = ['operations/devops/landing-vehicle.mjs', 'taxonomy-editor/src/server/index.ts', 'contest.mjs', 'lib/latest/x.ts', 'mytests/x.mjs', 'src/testing.ts', 'docs/testing.md', 'scripts/AITriad/Public/Test-Thing.ps1', 'src/attest/x.ts', 'a/protest.mjs'];
+  for (const p of notTests) assert.equal(isTestPath(p), false, p);
+  // the two helpers the Lead named do not count towards the cap
+  assert.equal(changedLinesOverCap({ files: [file('summary-viewer/src/test/setupDataRootGuard.ts', 500), file('operations/devops/cohesion/test/helpers/fixture.mjs', 500)] }).over, false);
+});
+
 test('size: test files and generated files are not counted; look-alikes are', () => {
   const lots = 10_000;
   for (const p of ['x.test.mjs', 'a/b/x.spec.ts', 'tests/helper.mjs', 'a/__tests__/s.js', 'tests/Foo.Tests.ps1', 'Foo.Tests.ps1', 'x.test.mjs'.toUpperCase().toLowerCase()]) {
@@ -164,6 +179,36 @@ test('size: test files and generated files are not counted; look-alikes are', ()
   }
   const mixed = changedLinesOverCap({ files: [file('a.mjs', 300), file('a.test.mjs', 900), file('package-lock.json', 700)] });
   assert.deepEqual([mixed.counted, mixed.files, mixed.excludedTest, mixed.excludedGenerated, mixed.over], [300, 1, 1, 1, false]);
+});
+
+test('t/2916#3: a file list cut at the API limit is ALWAYS an annotation, even when what was read is under the cap, all tests, or has no added lines', () => {
+  const mk = (n, f) => Array.from({ length: n }, (_, i) => f(i));
+  const cases = [
+    ['3000 small files, far under the cap in lines (0 added)', mk(PR_FILES_API_LIMIT, (i) => file(`f${i}.mjs`, 0, 0))],
+    ['3000 TEST files only (nothing counted)', mk(PR_FILES_API_LIMIT, (i) => file(`tests/t${i}.test.mjs`, 50))],
+    ['3000 generated files only', mk(PR_FILES_API_LIMIT, (i) => file(`g${i}.generated.ts`, 50))],
+    ['3000 files, 100 counted lines', mk(PR_FILES_API_LIMIT, (i) => file(`f${i}.mjs`, i < 100 ? 1 : 0))],
+  ];
+  for (const [label, files] of cases) {
+    const size = changedLinesOverCap({ files });
+    assert.equal(size.truncated, true, label);
+    assert.equal(size.over, false, label);
+    const w = landingWarnings({ size, prNumber: 9 });
+    assert.equal(w.length, 1, label);
+    assert.match(w[0], /^::warning title=landing-vehicle%3A slice size incomplete::/, label);
+    assert.match(w[0], /may be cut/, label);
+    assert.match(w[0], /says nothing about the files not read/, label);
+  }
+  // one file fewer than the limit is complete: no annotation when under the cap
+  assert.deepEqual(landingWarnings({ size: changedLinesOverCap({ files: mk(PR_FILES_API_LIMIT - 1, (i) => file(`f${i}.mjs`, 0)) }), prNumber: 9 }), []);
+  // cut AND over the cap: ONE annotation that says both
+  const both = landingWarnings({ size: changedLinesOverCap({ files: mk(PR_FILES_API_LIMIT, (i) => file(`f${i}.mjs`, 1)) }), prNumber: 9 });
+  assert.equal(both.length, 1);
+  assert.match(both[0], /3000 non-test, non-generated changed lines in 3000 file\(s\).*already exceeds the cap/);
+  // and through the public production function with the real reader on a 3000-file list
+  const facts = readWarningFacts('o/r', 9, fakeGh({ fileCount: PR_FILES_API_LIMIT }).exec);
+  const lines = warningLines({ facts, prNumber: 9, freeze: false });
+  assert.equal(lines.filter((l) => /slice size incomplete/.test(l)).length, 1);
 });
 
 test('size: a file list as long as the API limit may be cut (truncated), and unusable counts fail safe', () => {
@@ -193,7 +238,9 @@ test('landingWarnings: nothing for a clean result; one line per new ticket; one 
   assert.match(w[0], /#7837: t\/2505 first appears in commit 00766f58d/);
   assert.match(w[5], /changes 824 non-test, non-generated lines in 28 file\(s\) \(cap 400; 21 test and 0 generated/);
   const cut = landingWarnings({ size: { ok: true, over: true, counted: 9999, files: 5, cap: 400, excludedTest: 0, excludedGenerated: 0, truncated: true }, prNumber: 2 });
-  assert.match(cut[0], /changes at least 9999 /);
+  assert.equal(cut.length, 1);
+  assert.match(cut[0], /slice size incomplete/);
+  assert.match(cut[0], /hold 9999 non-test, non-generated changed lines.*already exceeds the cap/);
   assert.match(w[0], /Warning only/);
 });
 
@@ -304,7 +351,27 @@ test('runCheck: the warnings are added and the verdict is UNCHANGED (exit 0, sam
   assert.deepEqual(without.warnings, []);
   const feat = runCheck(envFor({ PR_HEAD_REF: 'feat/t7837-big-thing' }), NOW, { readFacts });
   assert.equal(feat.code, 0);
-  assert.equal(feat.warnings.length, 6);
+  assert.equal(feat.warnings.length, 1, 'a feature PR gets the size warning only (t/2886#1: the freeze rule is for trains)');
+  assert.match(feat.warnings[0], /large slice/);
+  assert.ok(!feat.warnings.some((w) => /new ticket after the first review/.test(w)));
+});
+
+test('runCheck asks the reader for the freeze data ONLY for a train, and the real reader then makes exactly one API call (the file list) for a feature PR', () => {
+  const asked = [];
+  const spy = (repo, n, opts) => { asked.push(opts); return { commits: [], reviews: [], files: [], errors: [] }; };
+  runCheck(envFor(), NOW, { readFacts: spy });
+  runCheck(envFor({ PR_HEAD_REF: 'feat/t7837-big-thing' }), NOW, { readFacts: spy });
+  assert.deepEqual(asked, [{ freeze: true }, { freeze: false }]);
+  const { exec, calls } = fakeGh();
+  const facts = readWarningFacts('o/r', 7837, exec, { freeze: false });
+  assert.equal(calls.length, 1);
+  assert.match(calls[0][calls[0].indexOf('--paginate') + 1], /\/files\?per_page=100$/);
+  assert.deepEqual([facts.commits, facts.reviews, facts.errors], [null, null, []]);
+  assert.equal(facts.files.length, 49);
+  // a facts object that DOES carry commits and reviews never produces freeze warnings when freeze is off
+  const all = readWarningFacts('o/r', 7837, fakeGh().exec);
+  assert.equal(warningLines({ facts: all, prNumber: 7837, freeze: false }).length, 1);
+  assert.equal(warningLines({ facts: all, prNumber: 7837 }).length, 6);
 });
 
 test('runCheck: a refused vehicle, a non-train/feature branch and an incident get no warning reads at all', () => {

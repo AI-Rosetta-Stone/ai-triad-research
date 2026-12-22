@@ -78,21 +78,22 @@ function readPages(path, exec) {
 
 /**
  * Reads { commits, reviews, files } of one PR for the two warnings. Each list is read on its own: a failure leaves that list null and
- * adds a sentence to `errors`, so one unreadable list never hides the other signal. Never throws.
+ * adds a sentence to `errors`, so one unreadable list never hides the other signal. Never throws. `freeze: false` (a feature PR: the train-freeze rule is for trains only,
+ * t/2886#1) reads only the file list.
  */
-export function readWarningFacts(repo, number, exec = execFileSync) {
+export function readWarningFacts(repo, number, exec = execFileSync, { freeze = true } = {}) {
   const facts = { commits: null, reviews: null, files: null, errors: [] };
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(String(repo ?? '')) || !Number.isInteger(number) || number < 1) {
     facts.errors.push('the repository or the PR number is missing or malformed');
     return facts;
   }
   const base = `repos/${repo}/pulls/${number}`;
-  try {
+  if (freeze) try {
     const commits = readPages(`${base}/commits?per_page=100`, exec).map((c) => ({ sha: c.sha, headline: String(c.commit?.message ?? '').split('\n')[0], committerDate: c.commit?.committer?.date, authorDate: c.commit?.author?.date }));
     if (commits.length >= PR_COMMITS_API_LIMIT) facts.errors.push(`the commit list has ${commits.length} entries, the API's limit, so it may be cut`);
     else facts.commits = commits;
   } catch (error) { facts.errors.push(`could not read the commits (${errorText(error)})`); }
-  try {
+  if (freeze) try {
     facts.reviews = readPages(`${base}/reviews?per_page=100`, exec).map((r) => ({ state: r.state, submittedAt: r.submitted_at }));
   } catch (error) { facts.errors.push(`could not read the reviews (${errorText(error)})`); }
   try {
@@ -102,11 +103,11 @@ export function readWarningFacts(repo, number, exec = execFileSync) {
 }
 
 /** PURE. The `::warning` annotations for a train or feature PR from what was read; a list that could not be read or used becomes ONE visible warning, never a silent skip and never a failure. */
-export function warningLines({ facts, prNumber }) {
+export function warningLines({ facts, prNumber, freeze: runFreeze = true }) {
   const out = [];
   const unavailable = [...(facts?.errors ?? [])];
   let freeze = null; let size = null;
-  if (facts?.commits && facts?.reviews) {
+  if (runFreeze && facts?.commits && facts?.reviews) {
     freeze = newTicketsAfterFirstReview({ commits: facts.commits, reviews: facts.reviews });
     if (!freeze.ok) { unavailable.push(`the post-first-review ticket check could not use the data (${freeze.reason})`); freeze = null; }
   }
@@ -124,7 +125,7 @@ export function warningLines({ facts, prNumber }) {
 }
 
 /** Reads the inputs from `env` and returns { code, lines[], warnings[] } (warnings: `::warning` annotations; they never change `code`). */
-export function runCheck(env = process.env, nowIso = new Date().toISOString(), { readPullRequests = readOpenPullRequests, readFacts = readWarningFacts } = {}) {
+export function runCheck(env = process.env, nowIso = new Date().toISOString(), { readPullRequests = readOpenPullRequests, readFacts = (repo, number, opts) => readWarningFacts(repo, number, execFileSync, opts) } = {}) {
   const head = String(env.PR_HEAD_REF ?? '').trim();
   if (!head) return { code: 2, lines: ['check-pr-vehicle: PR_HEAD_REF is not set; nothing to check (the job must run on a pull_request event).'] };
   const number = Number(env.PR_NUMBER);
@@ -149,8 +150,9 @@ export function runCheck(env = process.env, nowIso = new Date().toISOString(), {
   let warnings = [];
   if (kind === 'train' || kind === 'feature') {
     try {
-      const facts = validNumber ? readFacts(env.GITHUB_REPOSITORY || '', validNumber) : { errors: ['PR_NUMBER is missing or invalid'] };
-      warnings = warningLines({ facts, prNumber: validNumber ?? '?' });
+      const freeze = kind === 'train';   // t/2886#1: the train-freeze signal is for TRAINS; a feature PR gets the size signal only (Lead t/2916#3)
+      const facts = validNumber ? readFacts(env.GITHUB_REPOSITORY || '', validNumber, { freeze }) : { errors: ['PR_NUMBER is missing or invalid'] };
+      warnings = warningLines({ facts, prNumber: validNumber ?? '?', freeze });
     } catch (error) {
       warnings = [warningAnnotation('landing-vehicle: warning checks not evaluated', `#${validNumber ?? '?'}: ${errorText(error)}. They are warnings only, so this check is not affected.`)];
     }
