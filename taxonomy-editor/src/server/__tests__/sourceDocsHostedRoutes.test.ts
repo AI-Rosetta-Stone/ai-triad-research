@@ -27,7 +27,8 @@ vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: 
 import { createRouter, type Handler } from '../httpKit.js';
 import type { ServerCtx } from '../routes/context.js';
 import { registerSourcesRoutes } from '../routes/sources.js';
-import { resetAnonSourceLimitsForTest, ANON_SOURCE_PER_ADDRESS_PER_MINUTE } from '../routes/anonSourceLimits.js';
+import { resetAnonSourceLimitsForTest, ANON_SOURCE_PER_ADDRESS_PER_MINUTE, SIGNED_IN_SOURCE_PER_USER_PER_MINUTE } from '../routes/anonSourceLimits.js';
+import { runWithUser, type UserContext } from '../security/userContext.js';
 
 type Res = { status: number; headers: Record<string, string>; raw: string };
 async function call(routePath: string, url: string, params: Record<string, string>, ip = '203.0.113.9'): Promise<Res> {
@@ -127,5 +128,26 @@ describe('summaries and snapshots on a transient read (t/2845, Second Opinion)',
     const r = await call(p, url, params);
     expect(r.status).toBe(503);
     expect(r.headers['retry-after']).toBe('20');
+  });
+});
+
+// t/2858 item 1: a signed-in caller has a per-user ceiling of its own (the viewer bucket is process-wide, 30 a minute).
+const asUser = <T,>(id: string, fn: () => T): T => runWithUser({ principalName: id, idp: 'github', storageUserId: id, stableId: `github:${id}`, isAnonymous: false } as UserContext, fn);
+
+describe('the signed-in per-user limit (t/2858)', () => {
+  it('one signed-in user past the ceiling gets 429 with Retry-After on the card, the resolution, the summary and the file together; another user is not affected', async () => {
+    const card = ROUTES[0];
+    for (let i = 0; i < SIGNED_IN_SOURCE_PER_USER_PER_MINUTE; i++) expect((await asUser('alice', () => call(card[0], card[1], card[2]))).status).toBe(200);
+    for (const [p, url, params] of [...ROUTES, ['/api/summaries/:docId', '/api/summaries/doc-1', { docId: 'doc-1' }] as const]) {
+      const over = await asUser('alice', () => call(p, url, params));
+      expect(over.status).toBe(429);
+      expect(Number(over.headers['retry-after'])).toBeGreaterThan(0);
+    }
+    expect((await asUser('bob', () => call(card[0], card[1], card[2]))).status).toBe(200);
+  });
+
+  it('a signed-in user is not counted by address, and a request with no user (a local operator) is never limited', async () => {
+    const card = ROUTES[0];
+    for (let i = 0; i < SIGNED_IN_SOURCE_PER_USER_PER_MINUTE + 5; i++) expect((await call(card[0], card[1], card[2])).status).toBe(200);
   });
 });
