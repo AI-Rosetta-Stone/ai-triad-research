@@ -112,7 +112,7 @@ import { topicBlobEnvironment } from './topicBlobEnvironment.js';
 import { configureCommunityTopicStores } from './community/communityTopicStore.js'; // t/2176
 import { runBootDataRootCheck } from './bootDataRootCheck.js'; // t/2163 D2c part 1
 import { createBootEmbeddingsReadiness, runBootEmbeddingsProbe, topicCanaryIds, createCanaryIdsMemo } from './topicEmbeddingsReadiness.js'; // t/2163 D2c part 2
-import { validateTopicDataRoot } from './storage/dataRootValidator.js'; // t/2300 slice 1 (ServerStorage)
+import { validateTopicDataRoot } from './storage/dataRootValidator.js'; import { setDefaultTopicLayout, requireDefaultTopicLayout } from './storage/defaultTopicLayout.js'; import { readDefaultContextWithin } from './bootDefaultContext.js'; // t/2300 slice 1 (ServerStorage); t/2875 the default topic layout slot
 import { buildTopicReadinessContext } from './topicReadinessContext.js'; // t/2421
 import { createHostedLeadImageTrigger } from './leadImageTriggerHosted.js';
 import { createTopicReadiness, topicIsReadyForRequest } from './topicReadiness.js'; // t/2163 D2
@@ -441,7 +441,7 @@ const topicResolver = createTopicContextResolver({
   getDataRoot,
   // t/2700: the default topic reads through the process-wide backend as before; any other topic reads its manifest through ITS OWN backend (a topic with no repo: the filesystem at its dataRoot; a repo topic: its repo), the same one its validator and readers use.
   readFile: createTopicManifestReadFile({ defaultTopicId: topicRegistry.defaultId, processBackend: () => fileIO.getBackend(), topicBackend: (id) => topicBackends.get(id) }),
-  fallback: BUILTIN_AI_MANIFEST, // supplied HERE, at the edge, so topicContextResolver.ts imports nothing of the AI pack
+  fallback: BUILTIN_AI_MANIFEST, onDefaultContext: setDefaultTopicLayout, // supplied HERE, at the edge, so topicContextResolver.ts imports nothing of the AI pack; t/2875 the default topic's layout follows its manifest
   mainRef: BASE_BRANCH_REF,
   warn: logTopicWarning,
   requestTopicId: getRequestTopicId,
@@ -1338,7 +1338,7 @@ assertStateRootIsolation(); // t/2643: refuse start if staging's state root wasn
 // the old rev keeps serving, so the process stays up (liveness) with no crash-loop (t/2683 class).
 // t/4760: NOT awaited, so a slow data mount (up to DATA_ROOT_MOUNT_WAIT_MS) can't hold off listen(); /readyz says 'warming' until it settles.
 // t/2163 D2c part 1: with an EXPLICIT topic list the DEFAULT topic's own root is what is validated (bootDataRootCheck.ts); a derived one-topic list keeps validateDataRoot().
-void runBootDataRootCheck(topicRegistry, { validateLegacy: () => fileIO.validateDataRoot(), validateTopic: validateTopicDataRoot, processRepo: process.env.GITHUB_REPO, processDataRoot: getDataRoot() }).then(() => topicResolver.forTopic(topicRegistry.defaultId)) /* t/2825: whichever check ran, the default topic manifest must name the listed id, else not ready */.then(() => { setDataRootReady(); void runBootEmbeddingsProbe({ registry: topicRegistry, holder: bootEmbeddings, after: embeddingsPrewarmSettled, embeddingsPath: async () => { const c = await topicResolver.current(); return c.resolve(`${c.taxonomyDir}/embeddings.json`); }, canaryIds: async () => [...(await embeddingsCanaryIds())], read: (p) => fileIO.getBackend().readFile(p, { optional: true }), warn: (m) => log.server.warn({ component: 'topic' }, m) }); }, (err: unknown) => { // t/3309: cache readiness for /readyz
+requireDefaultTopicLayout(); void readDefaultContextWithin(() => topicResolver.current()).catch(() => undefined /* the resolver already logged why; the strict read after the data-root check decides readiness (t/2875) */).then(() => runBootDataRootCheck(topicRegistry, { validateLegacy: () => fileIO.validateDataRoot(), validateTopic: validateTopicDataRoot, processRepo: process.env.GITHUB_REPO, processDataRoot: getDataRoot() })).then(() => topicResolver.forTopic(topicRegistry.defaultId)) /* t/2825: whichever check ran, the default topic manifest must name the listed id, else not ready */.then(() => { setDataRootReady(); void runBootEmbeddingsProbe({ registry: topicRegistry, holder: bootEmbeddings, after: embeddingsPrewarmSettled, embeddingsPath: async () => { const c = await topicResolver.current(); return c.resolve(`${c.taxonomyDir}/embeddings.json`); }, canaryIds: async () => [...(await embeddingsCanaryIds())], read: (p) => fileIO.getBackend().readFile(p, { optional: true }), warn: (m) => log.server.warn({ component: 'topic' }, m) }); }, (err: unknown) => { // t/3309: cache readiness for /readyz
   // t/3309 step-3: record the definitive failure for the /readyz gate, then CONTINUE (no exit(1)).
   // The boot exit(1)/DATA_ROOT_VALIDATION_ENFORCE path is REMOVED — after the staging Arm-B GV proved
   // the /readyz warm-gate blocks a misprovisioned rev (t/3309#21), the readiness gate supersedes the

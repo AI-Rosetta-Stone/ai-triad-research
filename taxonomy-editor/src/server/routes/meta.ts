@@ -27,6 +27,7 @@ import * as proxyTiers from '../ai/proxyTiers.js';
 import { getEmbeddingsCacheStatus, getEmbeddingsResolution, getGroundingFallbackCounts } from '../ai/aiBackends.js';
 import * as community from '../community/community.js';
 import * as fileIO from '../storage/fileIO.js';
+import { defaultTopicLayout } from '../storage/defaultTopicLayout.js'; // t/2875
 import { anonSessionSigningReady } from '../security/anonSessionSigning.js';
 import { allowlistRequiredButMissing } from '../authorizedUsers.js';
 import { requireAdminOrOperator } from './adminGate.js';
@@ -397,14 +398,19 @@ export function registerMetaRoutes(r: Router, ctx: ServerCtx): void {
     json(res, await fileIO.getTaxonomyDirs());
   });
 
+  // t/2875 (Second Opinion, PA ruling t/2875#4 item 1): when the default topic's manifest names its taxonomy directory (a layout is configured) it decides every read and write, so a switch
+  // cannot be honoured and is refused, and GET answers the manifest's directory name. No layout (desktop, tests): the legacy active-directory rule, unchanged.
+  const manifestTaxonomyDirName = (): string | null => { const layout = defaultTopicLayout(); return layout === null ? null : path.basename(layout.taxonomyDir); };
+
   get('/api/taxonomy-dir/active', (_req, res) => {
-    json(res, fileIO.getActiveTaxonomyDirName());
+    json(res, manifestTaxonomyDirName() ?? fileIO.getActiveTaxonomyDirName());
   });
 
   put('/api/taxonomy-dir/active', async (_req, res, body) => {
     // t/640 (Security p/93#85): this sets a process-global that redirects every taxonomy read and write, so it is
     // admin or operator only, and dirName must be one safe segment naming an existing taxonomy directory.
     if (!requireAdminOrOperator(res)) return;
+    if (manifestTaxonomyDirName() !== null) { error(res, 'The manifest of the default topic names its taxonomy directory, so the active directory cannot be switched', 409, undefined, { code: 'taxonomy_dir_set_by_manifest' }); return; }
     const dirName = await validTaxonomyDirName(body);
     if (dirName === null) { error(res, 'dirName must be the name of an existing taxonomy directory', 400); return; }
     const previous = fileIO.getActiveTaxonomyDirName();

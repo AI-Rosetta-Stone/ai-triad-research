@@ -33,6 +33,7 @@ import { buildNodeSourceIndex } from './nodeSourceIndex.js';
 import { repairSnapshotMojibake } from '../../../../lib/sanitize/repairSnapshotMojibake.js';
 import { BASE_BRANCH_REF, baseBranchForLogs } from './baseBranchRef.js';
 import { followDuplicateOf } from './sourceDuplicateOf.js';
+import { defaultTopicLayout } from './defaultTopicLayout.js';
 import { defaultTopicCampPrefixes } from './defaultTopicCamps.js';
 export { loadSourceCard, type SourceCardPublic } from './sourceCard.js'; // t/2401: the implementation is in sourceCard.ts (this file is at its line limit)
 import { FailClosedUserContentBackend, isPositivelyLocalBackend, isHostedProfile } from './failClosedUserContentBackend.js';
@@ -216,6 +217,7 @@ export function setActiveTaxonomyDir(dirName: string): void {
 }
 
 export function getTaxonomyDir(): string {
+  const layout = defaultTopicLayout(); if (layout !== null) return resolveDataPath(layout.taxonomyDir); // t/2875: the default topic's manifest decides (null: the legacy config below)
   const config = loadDataConfig();
   const base = resolveDataPath(path.dirname(config.taxonomy_dir));
   const active = getActiveTaxonomyDirName();

@@ -54,6 +54,8 @@ export function buildStageInput(input: TurnPipelineInput): StagePromptInput {
     salienceBeacon: input.salienceBeacon,
     soul: input.soul!,
     opponentSouls: input.opponentSouls,
+    citeTaxonomy: input.citeTaxonomy,
+    anClaimLookup: input.anClaimLookup,
   };
 }
 
@@ -82,6 +84,6 @@ export function tagProvenance<T>(
 }
 
 /** Serialize a work product to JSON for downstream prompt injection, stripping _provenance. */
-export function toPromptJson(product: unknown): string {
-  return JSON.stringify(product, (key, value) => key === '_provenance' ? undefined : value, 2);
+export function toPromptJson(product: unknown, compact = false): string {
+  return JSON.stringify(product, (key, value) => key === '_provenance' ? undefined : value, compact ? undefined : 2);
 }

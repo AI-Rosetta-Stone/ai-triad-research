@@ -13,6 +13,7 @@ import type { MoveAnnotation } from '../helpers.js';
 import { draftStagePrompt } from '../prompts.js';
 import { flattenEnvelope } from '../cacheTypes.js';
 import { draftStageEnvelope } from '../envelopes.js';
+import { withTargetedClaims } from './targetedClaims.js';
 import { parseStageResponse, tagProvenance } from './runTurn-stages.js';
 import { classifyDraftHintFields, buildFieldFreezeBlock, mergeFrozenDraftFields, ALL_DRAFT_FIELDS } from './repair.js';
 import type { DraftField } from './repair.js';
@@ -69,7 +70,7 @@ async function requestDraftViaEnvelope(run: StageRun, d: DraftStageInputs, repai
   let draftPromptText: string;
   let draftRaw: string;
   let draftUsage: DraftUsage;
-  const env = draftStageEnvelope(stageInput, briefJson, planJson);
+  const env = draftStageEnvelope(withTargetedClaims(stageInput, planJson, 'plan'), briefJson, planJson);
   // Inject repair block in primacy position (after identity/MUST, before SITUATION BRIEF)
   if (repairBlock) {
     env.layer4_variable = env.layer4_variable.replace(
@@ -114,7 +115,7 @@ async function requestDraftViaPrompt(run: StageRun, d: DraftStageInputs, repairB
   const { briefJson, planJson, evidenceBlock, citationBankBlock, draftModel, temps } = d;
   let draftPromptText: string;
   let draftRaw: string;
-  draftPromptText = draftStagePrompt(stageInput, briefJson, planJson);
+  draftPromptText = draftStagePrompt(withTargetedClaims(stageInput, planJson, 'plan'), briefJson, planJson);
   // Inject repair block in primacy position (after identity/MUST, before SITUATION BRIEF)
   if (repairBlock) {
     draftPromptText = draftPromptText.replace(

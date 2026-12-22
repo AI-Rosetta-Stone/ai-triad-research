@@ -676,6 +676,19 @@ Checked and **not cosine** (excluded): `LINEAGE_THRESHOLD = 0.12` (`topicCritiqu
 
 The four moderator values have no evidence pointer; the before/after intervention-mix check on at least 10 runs (t/2850) was not done at 17c681326. The two selector constants rest on edge-target recall over 199 stored desktop debates (90.6% on turns with more than 30 prior claims, 30.2 claims sent against 44.7); edges the extractor finds on its own that point further back than 30 claims (9.4% of binding-turn edges) are lost. Runs before and after the `behaviour_revision` move are not pooled.
 
+## 28. Targeted-claims bound, older-claims retrieval and cite shortlist (t/2856, t/2853, t/2851, #8275)
+
+| Parameter | Value | Where | Provenance |
+|---|---|---|---|
+| `prior_claims_older_top_k` | 5 | `calibration-config.json` | stipulated |
+| older-claims tokeniser | words of 4+ characters, minus a STOP list | `priorClaimsSelector.ts` | stipulated |
+| `targeted_claims_max_chars` | 1200 | `calibration-config.json` | stipulated |
+| `cite_shortlist_pov_nodes` | 15 | `calibration-config.json` | stipulated |
+| `cite_shortlist_situation_nodes` | 5 | `calibration-config.json` | stipulated |
+| `cite_shortlist_enabled` | 0 (off) | `calibration-config.json` | stipulated |
+
+No evidence pointer behind any value; n = 0. `targeted_claims_max_chars` is a soft bound above 14 targets, because each claim keeps an 80-character floor. Observed in code at #8275 d0b0f96dd (not yet merged when this row was written; re-read against main once it lands). The `cite_shortlist_enabled` flag stays off until a replay shows at least 95% of the refs the debaters currently cite fall inside the shortlist on at least 10 runs (CL 2; not run). Runs with the shortlist on are not pooled with runs with it off.
+
 ## Maintenance
 
 - Every PR adding or modifying a metric, threshold, weight, or lexicon must state its provenance class and update this register in the same PR (CL review checklist item).
