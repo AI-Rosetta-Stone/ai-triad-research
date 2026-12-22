@@ -332,10 +332,12 @@ function ActiveUsers({ users, sortCol, sortDir, onSort, onSelectUser }: {
   );
 }
 
-function SessionExplorer({ from, to, selectedUser, categoryFilter, modelFilter }: {
+function SessionExplorer({ from, to, selectedUser, categoryFilter, modelFilter, onClearModel }: {
   from: string; to: string; selectedUser: string | null; categoryFilter: string | null;
   /** t/2874: ai.call events carry detail.model; filter loaded events to one model. */
   modelFilter: string | null;
+  /** t/2902: the head chip is the affordance that clears modelFilter. */
+  onClearModel: () => void;
 }) {
   const [events, setEvents] = useState<RawEvent[]>([]);
   const [sessions, setSessions] = useState<string[]>([]);
@@ -370,7 +372,13 @@ function SessionExplorer({ from, to, selectedUser, categoryFilter, modelFilter }
     let evts = events;
     if (selectedSession) evts = evts.filter(e => e.session_id === selectedSession);
     if (categoryFilter) evts = evts.filter(e => e.category === categoryFilter);
-    if (modelFilter) evts = evts.filter(e => e.detail?.model === modelFilter);
+    // t/2902: the card's 'unknown' row aggregates calls the server could not tag
+    // with a model (analytics.ts accumulateAiCost: ai.call events only, non-string/
+    // empty detail.model -> 'unknown'), so the filter matches untagged AI CALLS —
+    // not every untagged event — instead of comparing against the literal.
+    if (modelFilter) evts = evts.filter(e => (modelFilter === 'unknown'
+      ? e.event_type === 'ai.call' && !(typeof e.detail?.model === 'string' && e.detail.model)
+      : e.detail?.model === modelFilter));
     return evts.slice(0, 500);
   }, [events, selectedSession, categoryFilter, modelFilter]);
 
@@ -402,9 +410,14 @@ function SessionExplorer({ from, to, selectedUser, categoryFilter, modelFilter }
           </span>
         )}
         {modelFilter && (
-          <span className="adash-session-user-pill" title={`AI events for model: ${modelFilter}`}>
-            model: {modelFilter}
-          </span>
+          <button
+            type="button"
+            className="adash-session-user-pill adash-pill-button"
+            title={`Clear the model filter (model: ${modelFilter})`}
+            onClick={onClearModel}
+          >
+            model: {modelFilter}{" "}<span aria-hidden="true" className="adash-pill-x">×</span>
+          </button>
         )}
       </div>
 
@@ -515,13 +528,14 @@ function ExclusionToggles({ includeInternal, setIncludeInternal, includeSystem, 
 
 type AnalyticsTab = 'overview' | 'hierarchy';
 
-function OverviewBody({ data, prevData, compare, from, to, selectedUser, categoryFilter, modelFilter, sortCol, sortDir, onSort, onSelectUser, onFilter, onSelectModel }: {
+function OverviewBody({ data, prevData, compare, from, to, selectedUser, categoryFilter, modelFilter, sortCol, sortDir, onSort, onSelectUser, onFilter, onSelectModel, onClearModel }: {
   data: QueryResult; prevData: QueryResult['summary'] | null; compare: boolean;
   from: string; to: string; selectedUser: string | null; categoryFilter: string | null;
   modelFilter: string | null;
   sortCol: SortCol; sortDir: 'asc' | 'desc';
   onSort: (col: SortCol) => void; onSelectUser: (u: string) => void; onFilter: (cat: string) => void;
   onSelectModel: (model: string) => void;
+  onClearModel: () => void;
 }) {
   if (data.summary.totalEvents === 0) {
     return (
@@ -549,7 +563,7 @@ function OverviewBody({ data, prevData, compare, from, to, selectedUser, categor
         <FeatureUsage usage={data.featureUsage} onFilter={onFilter} />
         <ActiveUsers users={data.users} sortCol={sortCol} sortDir={sortDir} onSort={onSort} onSelectUser={onSelectUser} />
       </div>
-      <SessionExplorer from={from} to={to} selectedUser={selectedUser} categoryFilter={categoryFilter} modelFilter={modelFilter} />
+      <SessionExplorer from={from} to={to} selectedUser={selectedUser} categoryFilter={categoryFilter} modelFilter={modelFilter} onClearModel={onClearModel} />
     </>
   );
 }
@@ -685,7 +699,7 @@ export function AnalyticsDashboard() {
           from={from} to={to}
           selectedUser={selectedUser} categoryFilter={categoryFilter} modelFilter={modelFilter}
           sortCol={sortCol} sortDir={sortDir}
-          onSort={handleSort} onSelectUser={handleSelectUser} onFilter={handleFilter} onSelectModel={handleSelectModel}
+          onSort={handleSort} onSelectUser={handleSelectUser} onFilter={handleFilter} onSelectModel={handleSelectModel} onClearModel={() => setModelFilter(null)}
         />
       )}
     </div>

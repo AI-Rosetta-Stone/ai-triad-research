@@ -50,7 +50,10 @@ export function AIModelShareCard({ aiCost, modelFilter, onSelectModel }: {
               type="button"
               className="analytics-model-row"
               aria-pressed={active}
-              title={active ? `Clear the model filter (${m})` : `Filter the Session Explorer to ${m}`}
+              title={active
+                ? `Clear the model filter (${m === 'unknown' ? 'untagged calls' : m})`
+                : /* t/2902: name the actual scope — the Explorer shows the selected session */
+                  `Show ${m === 'unknown' ? 'untagged calls' : m} in the Session Explorer (selected session)`}
               onClick={() => onSelectModel(m)}
             >
               <span className="analytics-model-name" title={m}>{m}</span>
