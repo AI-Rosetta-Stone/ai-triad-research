@@ -35,6 +35,7 @@ import { getGlobalRecorder } from '../../flight-recorder/index.js';
 import { hashString, looksTruncated, updateExtractionSummary } from './helpers.js';
 import { runNliDirectionGate, buildNliNodeProp } from './nliDirectionGate.js';
 import type { ClaimExtractionContext } from './context.js';
+import { selectPriorClaims } from './priorClaimsSelector.js';
 
 const ENTAILMENT_MAX_PER_ENTRY = 1;
 
@@ -47,14 +48,14 @@ export async function extractClaims(
   debaterClaims?: { claim: string; targets: string[]; steelman_of?: string }[],
 ): Promise<void> {
   const an = ctx.session.argument_network!;
-  // Include all prior claims but cap at last 30 to keep the prompt manageable.
+  // Offer the debater's declared targets plus the most recent claims (shared selector, t/2844).
   // Earlier claims are still in the network but won't be offered as relationship targets.
   const allPriorClaims = an.nodes.map(n => ({
     id: n.id,
     text: n.text,
     speaker: POVER_INFO[n.speaker as Exclude<SpeakerId, 'user'>]?.label ?? n.speaker,
   }));
-  const priorClaims = allPriorClaims.slice(-30);
+  const priorClaims = selectPriorClaims(allPriorClaims, (debaterClaims ?? []).flatMap(c => c.targets)).claims;
 
   let prompt: string;
   if (debaterClaims && debaterClaims.length > 0) {
