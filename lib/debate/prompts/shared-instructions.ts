@@ -167,6 +167,9 @@ export function allInstructions(phase?: DebatePhase): string {
   return blocks.join('\n\n');
 }
 
+/** The steelman rule for turns after the opening statement (CL 2, t/2849#5): one line in the per-turn part of the prompt. Openings keep the full block. */
+export const STEELMAN_LINE = "State the opponent's point fairly before answering it.";
+
 export const STEELMAN_INSTRUCTION = `Before critiquing an opposing position, briefly state the strongest version of that position in a way its advocates would recognize as fair. Only then explain where you think it breaks down.
 
 A good steelman:

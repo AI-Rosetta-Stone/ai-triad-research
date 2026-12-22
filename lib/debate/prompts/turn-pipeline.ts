@@ -20,7 +20,7 @@ import {
 import {
   sourceReminder,
   MUST_CORE_BEHAVIORS,
-  STEELMAN_INSTRUCTION,
+  STEELMAN_LINE,
   PHASE_INSTRUCTIONS,
   STATEMENT_PARAGRAPHS,
 } from './shared-instructions.js';
@@ -431,7 +431,7 @@ ${getDetailInstruction(input.audience)}
 ${getPolicymakerFraming(input.audience)}
 ${MUST_CORE_BEHAVIORS}
 
-${STEELMAN_INSTRUCTION}
+${STEELMAN_LINE}
 ${formatDoctrinalBoundaries(input.pov, input.soul)}
 === SITUATION BRIEF ===
 ${brief}
@@ -526,7 +526,7 @@ ${getDetailInstruction(input.audience)}
 ${getPolicymakerFraming(input.audience)}
 ${MUST_CORE_BEHAVIORS}
 
-${STEELMAN_INSTRUCTION}
+${STEELMAN_LINE}
 ${formatDoctrinalBoundaries(input.pov, input.soul)}
 === DEBATE TOPIC ===
 ${input.topic}
