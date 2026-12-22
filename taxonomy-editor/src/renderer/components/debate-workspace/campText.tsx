@@ -18,7 +18,7 @@ export interface CampRange { start: number; end: number; prefix: string }
 
 const escapeRe = (v: string): string => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-// The suffix is optional; the lookahead rejects a longer word ('Skeptical'), and the leading  one
+// The suffix is optional; the lookahead rejects a longer word ('Skeptical'), and the leading word boundary rejects a name
 // that merely ends in a camp name.
 function campNameRe(camps: readonly PovCamp[]): RegExp | null {
   const labels = [...new Set(camps.map(c => c.label.toLowerCase()))].sort((a, b) => b.length - a.length).map(escapeRe);
