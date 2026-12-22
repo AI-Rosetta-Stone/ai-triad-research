@@ -20,6 +20,7 @@ import { POV_META, povKeyFromNodeId } from '@lib/electron-shared/povMeta';
 import { withClientBuild } from '../bridge/clientBuild';
 import './PublicPovView.css';
 import { pageAddress, pagePath } from '../lib/siteAddress';
+import { PRODUCT_NAME } from '@lib/electron-shared/productName';
 
 /**
  * Public projection of a single POV node — MUST mirror the server-side
@@ -146,7 +147,7 @@ export function PublicPovView() {
         {node.description ? <p className="ppv-description">{node.description}</p> : null}
         <footer className="ppv-footer">
           <span className="ppv-node-id">{node.nodeId}</span>
-          <span className="ppv-brand">AI Triad Research</span>
+          <span className="ppv-brand">{PRODUCT_NAME}</span>
         </footer>
       </article>
     </div>

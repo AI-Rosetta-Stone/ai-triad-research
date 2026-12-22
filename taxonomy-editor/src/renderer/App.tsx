@@ -50,6 +50,7 @@ import { usePrecache } from './hooks/usePrecache';
 import { DiagnosticsDrawer } from './components/shared/DiagnosticsDrawer';
 import { GlobalDetailPaneHost } from './components/shared/GlobalDetailPaneHost';
 import { ToolbarPaneRenderer, PhoneToolClose } from './components/shared/ToolbarPaneRenderer';
+import { PRODUCT_NAME } from '@lib/electron-shared/productName';
 
 // Lazy-loaded tab components — only fetched when their tab is selected
 const SituationsTab = recordingLazy(() => import('./components/debate/SituationsTab').then(m => ({ default: m.SituationsTab })));
@@ -415,7 +416,7 @@ function MobileHeader({ onOpenMenu }: { onOpenMenu: () => void }) {
           <line x1="3" y1="6" x2="21" y2="6" /><line x1="3" y1="12" x2="21" y2="12" /><line x1="3" y1="18" x2="21" y2="18" />
         </svg>
       </button>
-      <span className="mobile-header-title">AI Rosetta Stone</span>
+      <span className="mobile-header-title">{PRODUCT_NAME}</span>
     </div>
   );
 }

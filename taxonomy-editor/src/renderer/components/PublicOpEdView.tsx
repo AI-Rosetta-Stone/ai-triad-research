@@ -24,6 +24,7 @@ import { opedTagScopeText, tagLabelFor } from './opeds/opedTagScopeText';
 import { withClientBuild } from '../bridge/clientBuild';
 import './PublicOpEdView.css';
 import { pageAddress, pagePath } from '../lib/siteAddress';
+import { PRODUCT_NAME } from '@lib/electron-shared/productName';
 
 /**
  * Public projection of a shared op-ed set — MUST mirror the server-side
@@ -400,7 +401,7 @@ export function PublicOpEdView() {
           <div className="pov-oped-context-body">{doc.topic}</div>
         </section>
         <footer className="pov-oped-footer">
-          <span className="pov-oped-brand">AI Triad Research</span>
+          <span className="pov-oped-brand">{PRODUCT_NAME}</span>
         </footer>
       </div>
     </div>
