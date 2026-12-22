@@ -3143,15 +3143,22 @@ jobs:
       # t/2180 (ADR-0004 section 4 condition 6, PA t/2180#1): the built image starts with ONE topic in the site's list and with TWO fixture
       # topics, and answers each topic's /t/<id>/ prefix; an unknown prefix must be 404. NON-BLOCKING (continue-on-error): a new
       # non-blocking gate is T1; making it required is a separate step under the gate-signal-integrity rules. The fixture packs are
-      # lib/topic/__fixtures__/two-pack (no AI content). /data stays mounted in both runs: the server's readiness (/healthz) still waits on the
-      # legacy AI_TRIAD_DATA_ROOT, not on the topic roots, so without it /healthz is 503 'warming' and nothing can be read. This is a PREFIX smoke (/healthz under each prefix, status codes read from
-      # inside the container), NOT the full Invoke-ContainerSmoke phases: those assert the AI data and need the TLS front.
-      # WHAT IT PROVES (PA t/2180#4): a listed prefix answers and an unlisted or unknown id gets 404. It does NOT prove a pack is read:
-      # the default topic's root is still the live data root (topicContextResolver.ts:126), so the DEFAULT fixture's (tidal-power) 200
-      # comes from the AI data at /data. Proof with no AI data mounted is t/2307 (blocked by t/2170 and t/2163).
-      - name: Multi-topic start — one topic, then two fixture topics, each prefix and an unknown one (t/2180)
+      # lib/topic/__fixtures__/two-pack (no AI content). Runs 2-3 are the t/2307 stage-2 proof (PA t/2307#9 option (b)): NO AI data is
+      # mounted, and the default fixture's entry names the SAME path as the process root (AI_TRIAD_DATA_ROOT=/topics/pack-a), so the
+      # default topic is proven through the process root — the path production uses — and each prefix's manifest is asserted BY VALUE
+      # (id, camp keys, modules.policyActions): it can only come from that topic's own pack. The fixture entries carry derived:"optional"
+      # (t/2420): the packs hold no derived data, so per-topic readiness (t/2300) does not demand its dictionary/ sentinel. /healthz stays
+      # 503 in runs 2-3 on purpose: the process-root readiness check wants the AI data's dictionary/ sentinel, which no fixture pack
+      # carries (t/2824 owns the boot check — do not add fixture files to please it). This is a PREFIX smoke (status
+      # codes and body needles read from inside the container), NOT the full Invoke-ContainerSmoke phases: those assert the AI data and
+      # need the TLS front. WHAT IT PROVES: run 1 — a listed prefix answers and an unlisted or unknown id gets 404 (PA t/2180#4); runs 2-3
+      # (t/2307) — each topic serves its OWN pack with no AI data mounted, by value; the unknown-topic 404 is the topic registry's gate
+      # (run 3 shows the other pack's topic 404 when its pack is not mounted). Cross-pack CONTENT is refused anonymously with 401
+      # (no_session), not 404 — that is the taxonomy routes' session gate, not a pack-isolation failure. Limit (PA t/2307#9): the default
+      # topic is proven through the process root; once t/2824 lands, a default topic whose entry names another directory is refused at start.
+      - name: Multi-topic start — one topic, then two fixture topics, each prefix and an unknown one (t/2180, t/2307)
         continue-on-error: true
-        timeout-minutes: 8
+        timeout-minutes: 10
         env:
           IMAGE: ai-triad-test:ci
         run: |
@@ -3162,50 +3169,83 @@ jobs:
             got=$(code "$1" "$2")
             if [ "$got" = "$3" ]; then echo "ok   $1 GET $2 -> $got"; else echo "::error title=Multi-topic smoke::$1 GET $2 returned ${got:-nothing}, expected $3"; fail=1; fi
           }
+          body() { docker exec "$1" node -e "fetch('http://127.0.0.1:7863'+process.argv[1]).then(async r=>console.log(await r.text())).catch(()=>console.log('ERR'))" "$2" 2>/dev/null | tail -n 1; }
+          expect_contains() { # name path needle — the response body must contain needle verbatim (t/2307 criterion 2: asserted by value, not by status)
+            got=$(body "$1" "$2")
+            case "$got" in *"$3"*) echo "ok   $1 GET $2 body has $3";; *) echo "::error title=Multi-topic smoke::$1 GET $2 body lacks $3"; fail=1;; esac
+          }
           wait_ready() { for i in $(seq 1 45); do [ "$(code "$1" /healthz)" = 200 ] && return 0; sleep 2; done; echo "::error title=Multi-topic smoke::$1 /healthz was not ready within ~90 s"; docker logs "$1" --tail 80 2>&1 || true; fail=1; return 1; }
-          run_site() { # name topics-json [extra docker args...]
-            local name="$1" topics="$2"; shift 2
+          wait_topic() { # name path — readiness for runs whose /healthz is 503 'failed' on purpose (t/2307): poll a topic route instead
+            for i in $(seq 1 45); do [ "$(code "$1" "$2")" = 200 ] && return 0; sleep 2; done; echo "::error title=Multi-topic smoke::$1 $2 was not ready within ~90 s"; docker logs "$1" --tail 80 2>&1 || true; fail=1; return 1; }
+          run_site() { # name topics-json data-root [extra docker args...]
+            local name="$1" topics="$2" data_root="$3"; shift 3
             docker run -d --name "$name" --network container-smoke-net \
               -e NODE_ENV=production -e AUTH_OPTIONAL=1 -e AUTH_DISABLED= -e WEBSITE_AUTH_ENABLED=true \
               -e READ_ONLY_PRINCIPALS='github:ai-triad-smoke' -e ADMIN_USERS='github:ci-container-smoke-admin-placeholder' \
-              -e IDENTITY_MAP= -e HOME=/home/aitriad -e STORAGE_MODE=filesystem -e AI_TRIAD_DATA_ROOT=/data -e PORT=7863 \
+              -e IDENTITY_MAP= -e HOME=/home/aitriad -e STORAGE_MODE=filesystem -e AI_TRIAD_DATA_ROOT="$data_root" -e PORT=7863 \
               -e SITE_TOPICS="$topics" "$@" "$IMAGE" >/dev/null
           }
           docker network inspect container-smoke-net >/dev/null 2>&1 || docker network create container-smoke-net >/dev/null
 
           # 1. ONE topic: the built-in id with today's roots, the way production runs until a second topic is added.
           one='{"default":"ai-policy","topics":[{"id":"ai-policy","dataRoot":"/data","stateRoot":"/tmp/state-ai"}]}'
-          run_site multi-topic-one "$one" -v "$PWD/ai-triad-data:/data"
+          run_site multi-topic-one "$one" /data -v "$PWD/ai-triad-data:/data"
           if wait_ready multi-topic-one; then
             expect multi-topic-one /t/ai-policy/healthz 200
             expect multi-topic-one /t/no-such-topic/healthz 404
           fi
           docker rm -f multi-topic-one >/dev/null 2>&1 || true
 
-          # 2. TWO fixture topics: each prefix answers, the unprefixed path is the default topic, an unknown prefix is 404.
-          two='{"default":"tidal-power","topics":[{"id":"tidal-power","dataRoot":"/topics/pack-a","stateRoot":"/tmp/state-a"},{"id":"orchard-trade","dataRoot":"/topics/pack-b","stateRoot":"/tmp/state-b"}]}'
-          run_site multi-topic-two "$two" -e SITE_TOPICS_REQUIRED=true -v "$PWD/ai-triad-data:/data" -v "$PWD/lib/topic/__fixtures__/two-pack:/topics:ro"
-          if wait_ready multi-topic-two; then
-            expect multi-topic-two /t/tidal-power/healthz 200
-            # TRIPWIRE (t/2180, Lead p/173#131): today a listed NON-default topic answers 503, because the server reports
-            # 'topic-readiness ... no topic-bound validator is wired yet, so this topic cannot be built (t/2300)'. This line pins that
-            # true state. When t/2300 wires the validator it turns red on purpose: flip 503 to 200 in the same change.
-            expect multi-topic-two /t/orchard-trade/healthz 503
+          # 2. TWO fixture topics, NO AI data mounted (t/2307 stage 2, PA t/2307#9 condition 1): the default fixture's entry names the
+          # SAME path as the process root, so the default topic is proven through the process root (the path production uses) and nothing
+          # is mounted at any other data root. Each prefix's manifest is asserted BY VALUE (criterion 2): it can only come from that topic's
+          # own pack. The unprefixed path answers the default fixture only (criterion 3). The entries carry derived:"optional" because the
+          # fixture packs hold no derived data: without it, per-topic readiness (t/2300) waits out its budget on the missing dictionary/
+          # sentinel and a non-default topic's route 503s (observed locally). The 503 healthz tripwire of t/2180 is gone: healthz state
+          # is t/2163/t/2824 territory, not this step's.
+          two='{"default":"tidal-power","topics":[{"id":"tidal-power","dataRoot":"/topics/pack-a","stateRoot":"/tmp/state-a","derived":"optional"},{"id":"orchard-trade","dataRoot":"/topics/pack-b","stateRoot":"/tmp/state-b","anonymousReading":true,"derived":"optional"}]}'
+          run_site multi-topic-two "$two" /topics/pack-a -e SITE_TOPICS_REQUIRED=true -v "$PWD/lib/topic/__fixtures__/two-pack:/topics:ro"
+          if wait_topic multi-topic-two /t/tidal-power/api/topic; then
+            expect multi-topic-two /t/tidal-power/api/topic 200
+            expect_contains multi-topic-two /t/tidal-power/api/topic '"id":"tidal-power"'
+            expect_contains multi-topic-two /t/tidal-power/api/topic '"key":"builder"'
+            expect_contains multi-topic-two /t/tidal-power/api/topic '"policyActions":false'
+            wait_topic multi-topic-two /t/orchard-trade/api/topic
+            expect multi-topic-two /t/orchard-trade/api/topic 200
+            expect_contains multi-topic-two /t/orchard-trade/api/topic '"id":"orchard-trade"'
+            expect_contains multi-topic-two /t/orchard-trade/api/topic '"key":"grower"'
+            expect_contains multi-topic-two /t/orchard-trade/api/topic '"policyActions":true'
+            expect_contains multi-topic-two /api/topic '"id":"tidal-power"'
             expect multi-topic-two /t/ai-policy/healthz 404
             expect multi-topic-two /t/no-such-topic/healthz 404
           fi
+
+          # 3. ONE fixture topic, NO AI data (t/2307 criterion 4, ADR-0004 condition 6): the one-entry run proves the same isolation with
+          # a single fixture pack mounted — the other pack's topic is simply unknown here (404), and the unprefixed path answers the fixture.
+          one_fixture='{"default":"tidal-power","topics":[{"id":"tidal-power","dataRoot":"/topics/pack-a","stateRoot":"/tmp/state-1f","derived":"optional"}]}'
+          run_site multi-topic-one-fixture "$one_fixture" /topics/pack-a -v "$PWD/lib/topic/__fixtures__/two-pack/pack-a:/topics/pack-a:ro"
+          if wait_topic multi-topic-one-fixture /t/tidal-power/api/topic; then
+            expect multi-topic-one-fixture /t/tidal-power/api/topic 200
+            expect_contains multi-topic-one-fixture /t/tidal-power/api/topic '"id":"tidal-power"'
+            expect_contains multi-topic-one-fixture /t/tidal-power/api/topic '"key":"builder"'
+            expect multi-topic-one-fixture /api/topic 200
+            expect_contains multi-topic-one-fixture /api/topic '"id":"tidal-power"'
+            expect multi-topic-one-fixture /t/orchard-trade/healthz 404
+            expect multi-topic-one-fixture /t/no-such-topic/healthz 404
+          fi
+          docker rm -f multi-topic-one-fixture >/dev/null 2>&1 || true
           if [ "$fail" -ne 0 ]; then
             echo "::group::docker logs multi-topic-two (last 80 lines)"; docker logs multi-topic-two --tail 80 2>&1 || true; echo "::endgroup::"
             echo "multi-topic smoke FAILED (non-blocking, t/2180)" >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "multi-topic smoke passed: one topic, two fixture topics, unknown prefix 404 (non-blocking, t/2180)" >> "$GITHUB_STEP_SUMMARY"
+            echo "multi-topic smoke passed: one topic, two fixture topics (each serves its own pack by value), unknown prefix 404 (non-blocking, t/2180, t/2307)" >> "$GITHUB_STEP_SUMMARY"
           fi
           exit "$fail"
 
       - name: Cleanup
         if: always()
         run: |
-          docker rm -f smoke-test container-smoke container-smoke-tls multi-topic-one multi-topic-two || true
+          docker rm -f smoke-test container-smoke container-smoke-tls multi-topic-one multi-topic-two multi-topic-one-fixture || true
           docker network rm container-smoke-net || true
 
   # ── test-python: run scripts/test_*.py under pytest (t/2933) ─────────────
