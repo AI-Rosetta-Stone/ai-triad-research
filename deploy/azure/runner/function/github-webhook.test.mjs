@@ -5,7 +5,7 @@
 //   C1: the container must get the registration token as RUNNER_TOKEN (the image treats ACCESS_TOKEN as a PAT), and never the PAT.
 //   C2: the ACI group is named from the JOB id; two jobs of one run (same run_id) must not share a group.
 // Only the external I/O is mocked: @azure/functions (captures the registered handler), @azure/identity, the ACI client and global fetch.
-// Run: node --test --experimental-test-module-mocks deploy/azure/runner/function/github-webhook.test.mjs  (no npm install needed: the SDKs are mocked).
+// Run: node --test --experimental-test-module-mocks deploy/azure/runner/function/github-webhook.test.mjs  (run `npm ci` in deploy/azure/runner/function first: the SDKs are mocked, but on Node 26 mock.module resolves the specifier eagerly, so without the install the file fails ERR_MODULE_NOT_FOUND).
 import { test, mock, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
