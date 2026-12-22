@@ -527,13 +527,14 @@ async function runDocumentAnalysis(
   }
 }
 
-function documentTaxonomySample() {
+export function documentTaxonomySample() {   // exported for its pin (t/2764)
   const taxStore = useTaxonomyStore.getState();
+  // t/2764: the camps go as a `camps` map in the store's declared order, so a topic whose camps are not the AI three is sampled too.
   const taxonomySample = buildTaxonomySample({
-    ...(Object.fromEntries(campKeysOf(taxStore).map(k => [k, { nodes: (campFile(taxStore, k)?.nodes ?? []) as unknown as PovNode[] }])) as Record<string, { nodes: PovNode[] }>),
+    camps: Object.fromEntries(campKeysOf(taxStore).map(k => [k, { nodes: (campFile(taxStore, k)?.nodes ?? []) as unknown as PovNode[] }])),
     situations: { nodes: (taxStore.situations?.nodes ?? []) as SituationNode[] },
     policyRegistry: (taxStore.policyRegistry ?? []).map((p: { id: string; action: string }) => ({ id: p.id, action: p.action })),
-  } as Parameters<typeof buildTaxonomySample>[0]);
+  });
   return taxonomySample;
 }
 

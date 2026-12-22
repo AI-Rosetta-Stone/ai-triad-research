@@ -38,7 +38,7 @@ const sourcesIndexHolder = vi.hoisted(() => ({ value: null as unknown }));
 vi.mock('../storage/sourcesIndexReader.js', () => ({ loadSourcesIndex: async () => sourcesIndexHolder.value }));
 vi.mock('../../../../lib/debate/headlessRunner.js', () => ({ runHeadlessDebate: h.runHeadlessDebateMock }));
 vi.mock('../storage/debateStore.js', () => ({ saveDebateSession: h.saveDebateSessionSpy }));
-vi.mock('../../../../lib/debate/taxonomyLoader.js', () => ({ loadTaxonomy: () => ({ embeddings: {} }) }));
+vi.mock('../../../../lib/debate/taxonomyLoader.js', () => ({ loadTopicTaxonomy: () => ({ embeddings: {} }) }));   // t/2764: the deps load with loadTopicTaxonomy
 vi.mock('../config.js', () => ({ getProjectRoot: () => '/repo' }));
 vi.mock('../../../../lib/debate/inquiryPipeline.js', () => ({
   runInquiryPipeline: async (_req: unknown, deps: InquiryPipelineDeps) => { h.capturedDeps = deps; return { schemaVersion: 1 }; },

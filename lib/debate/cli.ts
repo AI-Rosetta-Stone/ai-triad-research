@@ -12,7 +12,8 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createCLIAdapter } from './aiAdapter.js';
-import { resolveRepoRoot, resolveDataRoot, loadTaxonomy, loadSourceContent, fetchUrlContent, loadConflicts, loadVocabulary } from './taxonomyLoader.js';
+import { resolveRepoRoot, resolveDataRoot, loadTaxonomyIn, loadSourceContent, fetchUrlContent, loadConflicts, loadVocabulary } from './taxonomyLoader.js';
+import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2764: the AI topic's taxonomy in the topic shape (no legacy converter)
 import { DebateEngine } from './debateEngine.js';
 import type { DebateConfig } from './debateEngine.js';
 import { evidenceConfigFields } from './debateEngine/phases/crossRespond.js';
@@ -306,7 +307,7 @@ async function main(): Promise<void> {
 
   // Load taxonomy
   log('Loading taxonomy...');
-  const taxonomy = loadTaxonomy(repoRoot);
+  const taxonomy = loadTaxonomyIn(BUILTIN_AI_CONTEXT, repoRoot);
   log(loadedSummary(taxonomy));
 
   // Load vocabulary for standardized term enforcement
@@ -784,7 +785,7 @@ async function runCiGolden(): Promise<void> {
   }
 
   log('Loading taxonomy...');
-  const taxonomy = loadTaxonomy(repoRoot);
+  const taxonomy = loadTaxonomyIn(BUILTIN_AI_CONTEXT, repoRoot);
   const vocab = loadVocabulary(repoRoot);
 
   if (!getGlobalRecorder()) {

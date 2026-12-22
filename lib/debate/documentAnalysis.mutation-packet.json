@@ -1,0 +1,15 @@
+{
+  "id": "g2764-buildtaxonomysample",
+  "file": "lib/debate/documentAnalysis.ts",
+  "function": "buildTaxonomySample",
+  "qname": "buildTaxonomySample",
+  "startLine": 30,
+  "endLine": 81,
+  "cc": 12,
+  "targetCc": 12,
+  "characterizationTest": null,
+  "ticket": "t/2764",
+  "issue": 1,
+  "fileBaseline": [ { "function": "buildTaxonomySample", "startLine": 30, "cc": 12 } ],
+  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run --root .. lib/debate/documentAnalysis.test.ts"
+}
