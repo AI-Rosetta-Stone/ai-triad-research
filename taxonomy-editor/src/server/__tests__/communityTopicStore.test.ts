@@ -14,6 +14,8 @@ import { createTopicBlobBackends } from '../storage/topicBlobBackends.js';
 import { communityStoreScope, configureCommunityTopicStores } from '../community/communityTopicStore.js';
 import { communityDebatesDir, submissionsDir } from '../community/communityPaths.js';
 import { TOPIC_PATH_ESCAPE } from '../storage/topicPaths.js';
+import { loadCommunityItem } from '../community/communityRead.js';
+import { nonAiTopicContext } from './nonAiTopicContext.js';
 
 let root: string;
 const IDS = ['ai', 'energy', 'energy-policy'];
@@ -80,5 +82,17 @@ describe('communityStoreScope', () => {
     expect(() => communityStoreScope('nope', 'opeds')).toThrow();
     configureCommunityTopicStores(null);
     expect(() => communityStoreScope('energy', 'opeds')).toThrow(/not configured/);
+    expect(communityStoreScope('ai-policy', 'opeds').isDefault).toBe(true);
+  });
+});
+
+describe('loadCommunityItem reads the request topic own store (t/2176 PR 2)', () => {
+  it('serves a chat from the topic blob and null for an id only another topic has', async () => {
+    const energy = nonAiTopicContext({ id: 'energy' });
+    const other = nonAiTopicContext({ id: 'energy-policy' });
+    const s = communityStoreScope('energy', 'chats');
+    await s.backend.writeFile(s.file('chat-c1.json'), JSON.stringify({ id: 'c1', title: 'Energy chat', community_metadata: null }));
+    expect(await loadCommunityItem('chats', 'c1', energy)).toMatchObject({ id: 'c1', title: 'Energy chat' });
+    expect(await loadCommunityItem('chats', 'c1', other)).toBeNull();
   });
 });

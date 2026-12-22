@@ -40,10 +40,15 @@ export interface CommunityTopicStoresConfig {
   blobs: { get(topicId: string, kind: TopicBlobKind): StorageBackend };
 }
 
-let config: CommunityTopicStoresConfig | null = null;
+/** Until server.ts configures the stores, only the built-in AI topic (`ai-policy`, the site list's default today) resolves, to today's backend; any other topic is refused. */
+const UNCONFIGURED: CommunityTopicStoresConfig = {
+  defaultTopicId: 'ai-policy',
+  blobs: { get(topicId: string): StorageBackend { throw unconfigured(topicId); } },
+};
+let config: CommunityTopicStoresConfig = UNCONFIGURED;
 
-/** Called once by server.ts with the registry's default id and `ctx.topicBlobBackends`. Tests call it with a tmp-root accessor. */
-export function configureCommunityTopicStores(next: CommunityTopicStoresConfig | null): void { config = next; }
+/** Called once by server.ts with the registry's default id and `ctx.topicBlobBackends`. `null` restores the unconfigured state (tests). */
+export function configureCommunityTopicStores(next: CommunityTopicStoresConfig | null): void { config = next ?? UNCONFIGURED; }
 
 /** One topic's view of one community collection. `dir` and `file` are the names to pass to `backend` (both '/'-joined for a non-default topic). */
 export interface CommunityStoreScope {
@@ -57,20 +62,17 @@ export interface CommunityStoreScope {
   file(fileName: string): string;
 }
 
-function requireConfig(): CommunityTopicStoresConfig {
-  if (!config) {
-    throw new ActionableError({
-      goal: 'Open a community store for a topic', problem: 'the community topic stores are not configured',
-      location: 'server/community/communityTopicStore.ts',
-      nextSteps: ['Call configureCommunityTopicStores({ defaultTopicId, blobs: ctx.topicBlobBackends }) at server start.'], code: 'community_topic_stores_unconfigured',
-    });
-  }
-  return config;
+function unconfigured(topicId: string): ActionableError {
+  return new ActionableError({
+    goal: `Open a community store for topic '${topicId}'`, problem: 'the community topic stores are not configured, so only the default topic resolves',
+    location: 'server/community/communityTopicStore.ts',
+    nextSteps: ['Call configureCommunityTopicStores({ defaultTopicId, blobs: ctx.topicBlobBackends }) at server start.'], code: 'community_topic_stores_unconfigured',
+  });
 }
 
 /** The scope of `collection` for `topicId`. A non-default topic never resolves against the default topic's directories or backend. */
 export function communityStoreScope(topicId: string, collection: CommunityCollection): CommunityStoreScope {
-  const cfg = requireConfig();
+  const cfg = config;
   if (topicId === cfg.defaultTopicId) {
     const dir = DEFAULT_DIR[collection]();
     return { topicId, isDefault: true, collection, backend: getUserContentBackend(), dir, file: (fileName) => path.join(dir, fileName) };

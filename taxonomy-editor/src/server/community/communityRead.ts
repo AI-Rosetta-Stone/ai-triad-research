@@ -4,6 +4,7 @@
 // t/2446: moved verbatim from community.ts (split by concern; community.ts re-exports the public names).
 
 import { getUserContentBackend, assertSafeId } from '../storage/fileIO.js';
+import { communityStoreScope } from './communityTopicStore.js';
 import type { StorageBackend } from '../storage/storageBackend.js';
 import { log } from '../logger.js';
 import path from 'path';
@@ -226,9 +227,9 @@ export async function readCommunityFileWithVersion(
 
 export async function loadCommunityItem(type: CommunityType, id: string, topic: TopicContext): Promise<unknown | null> {
   assertSafeId(id, 'community id'); // block path traversal (M2)
-  const backend = getUserContentBackend();
-  const { dir, prefix } = communityDirAndPrefix(type);
-  const raw = await backend.readFile(path.join(dir, `${prefix}${id}.json`));
+  const { prefix } = communityDirAndPrefix(type);
+  const scope = communityStoreScope(topic.id, type); // t/2176: the topic's own backend and names; the default topic is today's
+  const raw = await scope.backend.readFile(scope.file(`${prefix}${id}.json`));
   if (!raw) return null;
   const published = type === 'debates' ? await loadPublishedTaxonomyIds(topic) : undefined; // t/1832: only a debate carries taxonomy references
   const parsed = projectStoredForRead(type, JSON.parse(raw) as Record<string, unknown>, published);
