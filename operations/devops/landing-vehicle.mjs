@@ -139,15 +139,22 @@ export function newTicketsAfterFirstReview({ commits, reviews } = {}) {
 export const SLICE_LINE_CAP = 400;
 /** The GitHub pull-request files API lists at most this many files; a list this long is treated as possibly cut. */
 export const PR_FILES_API_LIMIT = 3000;
-// Test naming as this repo actually uses it (survey of `git ls-files`, 2026-12-22; Lead t/2916#3): files named *.test.* (2,783), *.Tests.ps1 (703), test_*.py (29),
-// *.smoke.*, *_test.*, *-test.*, *.fixture.*, *.snap and *mutation-packet.json; and everything under a directory named test, tests, __tests__ (1,178 files), __mocks__,
-// __fixtures__, __snapshots__, fixtures, snapshots, mocks, smoke, test-support, test-baselines, test-data, test-screenshots, load-test or prompt-test. A test HELPER
-// (summary-viewer/src/test/setupDataRootGuard.ts, operations/devops/cohesion/test/helpers/fixture.mjs) is test code too, so the directory rule is what counts it.
-const TEST_DIRS = '__tests__|__mocks__|__fixtures__|__snapshots__|tests?|fixtures|snapshots|mocks|smoke|test-support|test-baselines|test-data|test-screenshots|load-test|prompt-test';
-const TEST_PATH_RE = new RegExp(`(^|/)(${TEST_DIRS})/|\\.(test|spec|smoke|fixture)\\.[^/]+$|\\.Tests\\.ps1$|[_-]test\\.[^/]+$|(^|/)test_[^/]+\\.py$|\\.snap$|mutation-packet\\.json$`, 'i');
+// Test material as this repo actually names it (survey of `git ls-files`, 2026-12-22; Lead t/2916#3 and #6). Two kinds of rule:
+//  (1) FILE NAMES, which hold anywhere: *.test.* (2,783 files), *.Tests.ps1 (703), test_*.py (29), *.smoke.*, *_test.*, *-test.*, *.fixture.*, *.snap and *mutation-packet.json.
+//  (2) DIRECTORY names that say what they hold, which hold everywhere EXCEPT under docs/ (a docs/ tree is documentation and design, never test material): test, tests,
+//      __tests__ (1,178 files), __mocks__, __fixtures__, __snapshots__, test-support, test-baselines, test-data, test-screenshots, load-test, prompt-test, and the two generic
+//      names fixtures and snapshots, which in this repo hold only test data (lib/debate/promptParity/snapshots 482 snapshot files, operations/devops/fixtures, promptParity/fixtures, ...).
+//      A test HELPER (summary-viewer/src/test/setupDataRootGuard.ts, operations/devops/cohesion/test/helpers/fixture.mjs) is test code too, so the directory rule counts it.
+//  NOT a rule, on purpose (t/2916#6, checked against every tracked file): `mocks/` is only docs/ux/mocks, 50 HTML design mocks that are real design work and DO count, and
+//  `smoke/` is taxonomy-editor/smoke, where only the *.smoke.* specs are tests (serve-topics.mjs, playwright.config.mjs, run-smoke.mjs and the README are reviewable harness code).
+const TEST_DIR_RE = /(^|\/)(__tests__|__mocks__|__fixtures__|__snapshots__|tests?|fixtures|snapshots|test-support|test-baselines|test-data|test-screenshots|load-test|prompt-test)\//i;
+const TEST_NAME_RE = /\.(test|spec|smoke|fixture)\.[^/]+$|\.Tests\.ps1$|[_-]test\.[^/]+$|(^|\/)test_[^/]+\.py$|\.snap$|mutation-packet\.json$/i;
 const GENERATED_PATH_RE = /\.generated\.[^/]+$|(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$/i;
-/** PURE. Whether a path is test code or test data under this repo's real naming (see the survey above). */
-export const isTestPath = (p) => TEST_PATH_RE.test(String(p ?? '').replaceAll('\\', '/'));
+/** PURE. Whether a path is test code or test data under this repo's real naming (see the survey above): a test file NAME anywhere, or a test-named directory outside docs/. */
+export const isTestPath = (p) => {
+  const path = String(p ?? '').replaceAll('\\', '/');
+  return TEST_NAME_RE.test(path) || (!/^docs\//i.test(path) && TEST_DIR_RE.test(path));
+};
 /** PURE. Whether a path is generated (`*.generated.*`, or a package-lock.json, pnpm-lock.yaml or yarn.lock). */
 export const isGeneratedPath = (p) => GENERATED_PATH_RE.test(String(p ?? '').replaceAll('\\', '/'));
 

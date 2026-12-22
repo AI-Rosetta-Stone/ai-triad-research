@@ -153,7 +153,7 @@ test('t/2916#3: test code and test data are recognised under this repo\'s REAL n
     'summary-viewer/src/test/setupDataRootGuard.ts', 'operations/devops/cohesion/test/helpers/fixture.mjs', // the two the Lead named
     'lib/debate/promptParity/briefPreD.test.ts', 'tests/PrePushPwshDiscovery.Tests.ps1', 'scripts/ci/__tests__/stray-file-guard.test.mjs', 'taxonomy-editor/smoke/topic-pages.smoke.mjs',
     'lib/dictionary/__tests__/render_fixtures/x.json', 'tests/snapshots/prompts/a.txt', 'tests/fixtures/new-oped/a.json', 'tests/mutation-packets/p.json', 'lib/debate/harvestOnSave.mutation-packet.json',
-    'lib/debate/promptParity/snapshots/turn-pipeline/briefStagePrompt@skeptic.txt', 'scripts/test_something.py', 'a/b/foo_test.go', 'a/b/foo-test.mjs', 'x/y/__mocks__/m.js', 'x/mocks/m.js',
+    'lib/debate/promptParity/snapshots/turn-pipeline/briefStagePrompt@skeptic.txt', 'scripts/test_something.py', 'a/b/foo_test.go', 'a/b/foo-test.mjs', 'x/y/__mocks__/m.js',
     'a/test-support/s.ts', 'a/test-baselines/b.json', 'a/test-data/d.json', 'a/prompt-test/p.ts', 'a/load-test/l.js', 'a/x.fixture.json', 'a/x.snap',
   ];
   for (const p of real) assert.equal(isTestPath(p), true, p);
@@ -161,6 +161,36 @@ test('t/2916#3: test code and test data are recognised under this repo\'s REAL n
   for (const p of notTests) assert.equal(isTestPath(p), false, p);
   // the two helpers the Lead named do not count towards the cap
   assert.equal(changedLinesOverCap({ files: [file('summary-viewer/src/test/setupDataRootGuard.ts', 500), file('operations/devops/cohesion/test/helpers/fixture.mjs', 500)] }).over, false);
+});
+
+test('t/2916#6: REAL design, docs and harness files under mocks/, smoke/ and docs/ are NOT test material: >400 changed lines in them must warn', () => {
+  // real tracked paths (git ls-files, 2026-12-22): docs/ux/mocks holds 50 HTML design mocks; taxonomy-editor/smoke holds the Playwright harness beside the *.smoke.* specs
+  const real = [
+    'docs/ux/mocks/debate-statement-after.html', 'docs/ux/mocks/debate-statement-before.html', 'docs/ux/mocks/debate-statement-initial.html',
+    'taxonomy-editor/smoke/serve-topics.mjs', 'taxonomy-editor/smoke/playwright.config.mjs', 'taxonomy-editor/smoke/run-smoke.mjs', 'taxonomy-editor/smoke/README.md',
+    'taxonomy-editor/smoke/computed-style-invariance.manifest.mjs', 'taxonomy-editor/smoke/invariance-capture.mjs',
+  ];
+  for (const p of real) {
+    assert.equal(isTestPath(p), false, p);
+    const size = changedLinesOverCap({ files: [file(p, 401)] });
+    assert.deepEqual([size.over, size.counted, size.files, size.excludedTest], [true, 401, 1, 0], p);
+  }
+  // directory names never make something under docs/ test material (documentation and design), only a test FILE NAME does
+  for (const p of ['docs/ux/mocks/x.html', 'docs/design/fixtures/a.json', 'docs/design/snapshots/a.png', 'docs/anything/tests/plan.md', 'docs/testing/test-data/notes.md', 'DOCS/ux/__tests__/x.html']) {
+    assert.equal(isTestPath(p), false, p);
+    assert.equal(changedLinesOverCap({ files: [file(p, 500)] }).over, true, p);
+  }
+  assert.equal(isTestPath('docs/specs/thing.test.md'), true, 'a test FILE NAME still counts under docs/');
+  // the broad names that ARE test data in this repo still are, outside docs/
+  for (const p of ['lib/debate/promptParity/snapshots/turn-pipeline/briefStagePrompt@skeptic.txt', 'operations/devops/fixtures/pr-facts/pr-6185-approvals-stale-after-push.json',
+    'lib/debate/promptParity/fixtures/taxonomy-mini/taxonomy/Origin/skeptic.json', 'lib/extraction/fixtures/t1474-truncated-reply.txt', 'research/comp-linguist/fixtures/saf-167-repro.json',
+    'taxonomy-editor/smoke/topic-pages.smoke.mjs', 'taxonomy-editor/smoke/fixtures/computed-style-invariance.json']) {
+    assert.equal(isTestPath(p), true, p);
+    assert.equal(changedLinesOverCap({ files: [file(p, 10_000)] }).over, false, p);
+  }
+  // a mixed PR: 450 lines of design mocks and 3,000 lines of snapshots = over, counted 450
+  const mixed = changedLinesOverCap({ files: [file('docs/ux/mocks/debate-statement-after.html', 450), file('lib/debate/promptParity/snapshots/turn-pipeline/a.txt', 3000)] });
+  assert.deepEqual([mixed.counted, mixed.over, mixed.files, mixed.excludedTest], [450, true, 1, 1]);
 });
 
 test('size: test files and generated files are not counted; look-alikes are', () => {
