@@ -20,7 +20,7 @@ const fullTopic = (id = 'energy-policy') => ({ id, wording: (slot: string) => se
 describe('pageCopySlots (t/2868)', () => {
   it('serves exactly the slots the registry marks pageCopy, and no other slot text', () => {
     const out = pageCopySlots(fullTopic());
-    const marked = WORDING_SLOTS.filter((s) => s.pageCopy === true).map((s) => s.id).sort();
+    const marked = WORDING_SLOTS.filter((s) => s.pageCopy === true && s.promptInput === false).map((s) => s.id).sort();
     expect(marked.length).toBeGreaterThan(0);
     expect(Object.keys(out).sort()).toEqual(marked);
     const text = JSON.stringify(out);
@@ -40,15 +40,20 @@ describe('pageCopySlots (t/2868)', () => {
   });
 
   it('RED ARM: the answer follows the registry mark: clear it on one slot and that slot is withheld, mark another and it is served', () => {
-    const base = WORDING_SLOTS.map((s) => ({ id: s.id as string, pageCopy: s.pageCopy }));
-    const without = base.map((s) => (s.id === 'explainerExamples' ? { id: s.id } : s));
+    const base = WORDING_SLOTS.map((s) => ({ id: s.id as string, pageCopy: s.pageCopy, promptInput: s.promptInput }));
+    const without = base.map((s) => (s.id === 'explainerExamples' ? { id: s.id, promptInput: s.promptInput } : s));
     expect(pageCopySlots(fullTopic(), without)).not.toHaveProperty('explainerExamples');
-    const withExtra = base.map((s) => (s.id === 'steelmanVocabulary' ? { id: s.id, pageCopy: true as const } : s));
+    const withExtra = base.map((s) => (s.id === 'steelmanVocabulary' ? { id: s.id, pageCopy: true as const, promptInput: s.promptInput } : s));
     expect(pageCopySlots(fullTopic(), withExtra)).toHaveProperty('steelmanVocabulary');
   });
 
+  it('both marks are needed: pageCopy true on a slot that is not promptInput false, or promptInput missing, is withheld (PA t/2868#7)', () => {
+    const regs = [{ id: 'explainerExamples', pageCopy: true as const, promptInput: true }, { id: 'perspectiveProfiles', pageCopy: true as const }, { id: 'cruxExamples', pageCopy: true as const, promptInput: false }];
+    expect(Object.keys(pageCopySlots(fullTopic(), regs))).toEqual(['cruxExamples']);
+  });
+
   it('a mark that is not exactly true serves nothing (fail closed)', () => {
-    const bad = [{ id: 'explainerExamples', pageCopy: 'yes' as unknown as true }, { id: 'perspectiveProfiles', pageCopy: 1 as unknown as true }];
+    const bad = [{ id: 'explainerExamples', pageCopy: 'yes' as unknown as true, promptInput: false }, { id: 'perspectiveProfiles', pageCopy: 1 as unknown as true, promptInput: false }];
     expect(pageCopySlots(fullTopic(), bad)).toEqual({});
   });
 });
@@ -81,7 +86,7 @@ describe('GET /api/topic/page-copy (t/2868)', () => {
     const body = out.body as { id: string; slots: Record<string, unknown> };
     expect(Object.keys(body).sort()).toEqual(['id', 'slots']);
     expect(body.id).toBe('energy-policy');
-    expect(Object.keys(body.slots).sort()).toEqual(WORDING_SLOTS.filter((s) => s.pageCopy === true).map((s) => s.id).sort());
+    expect(Object.keys(body.slots).sort()).toEqual(WORDING_SLOTS.filter((s) => s.pageCopy === true && s.promptInput === false).map((s) => s.id).sort());
     expect(out.headers['cache-control']).toBe('public, max-age=60');
   });
 
