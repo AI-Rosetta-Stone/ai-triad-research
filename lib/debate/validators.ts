@@ -61,6 +61,11 @@ function campNodesOf(data: TaxonomyData, camps: CampSlice | undefined): PovNode[
   return keys.map(k => (data as unknown as Record<string, { nodes: PovNode[] }>)[k].nodes);
 }
 
+/** A node id's camp (t/2778): by the topic's prefixes when passed, else the AI prefixes. */
+function povOf(camps: CampSlice | undefined, id: string): string | null {
+  return camps ? nodePovFromIdIn(camps, id) : nodePovFromId(id);
+}
+
 /** @param camps The topic's camps (t/2778): their keys are read. Absent: the AI keys. */
 export function checkReferentialIntegrity(data: TaxonomyData, camps?: CampSlice): ValidationResult {
   const issues: ValidationIssue[] = [];
@@ -161,8 +166,8 @@ export function checkEdgeDomainRange(
     // Skip edges with dangling refs — caught by referential integrity
     if (!allNodeIds.has(e.source) || !allNodeIds.has(e.target)) continue;
 
-    const srcPov = camps ? nodePovFromIdIn(camps, e.source) : nodePovFromId(e.source);
-    const tgtPov = camps ? nodePovFromIdIn(camps, e.target) : nodePovFromId(e.target);
+    const srcPov = povOf(camps, e.source);
+    const tgtPov = povOf(camps, e.target);
     const isSitSource = situationIds.has(e.source);
     const isSitTarget = situationIds.has(e.target);
 

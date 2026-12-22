@@ -61,6 +61,16 @@ function warnTopicNotSupported(topicId: string): void {
   });
 }
 
+/** The skip, if any, after the id check (t/2778): another topic than the built-in AI one, then a harvest already running. */
+function topicOrBusySkip(topic: CampSlice): HarvestOnSaveResult | null {
+  if (topic.id !== BUILTIN_AI_CONTEXT.id) {
+    warnTopicNotSupported(topic.id);
+    return { entriesCreated: 0, nodesUpdated: [], skipped: 'topic-not-supported' };
+  }
+  if (_harvesting) return { entriesCreated: 0, nodesUpdated: [], skipped: 'concurrency-guard' };
+  return null;
+}
+
 /** TEST ONLY: forgets which topic ids have been warned about, so a test can see the once-per-process WARN again. */
 export function resetHarvestTopicWarningsForTests(): void {
   _warnedTopics.clear();
@@ -190,11 +200,8 @@ export function harvestDebateTestedForSession(
   topic: CampSlice,
 ): HarvestOnSaveResult {
   if (!session.id) return { entriesCreated: 0, nodesUpdated: [], skipped: 'no-id' };
-  if (topic.id !== BUILTIN_AI_CONTEXT.id) {
-    warnTopicNotSupported(topic.id);
-    return { entriesCreated: 0, nodesUpdated: [], skipped: 'topic-not-supported' };
-  }
-  if (_harvesting) return { entriesCreated: 0, nodesUpdated: [], skipped: 'concurrency-guard' };
+  const skip = topicOrBusySkip(topic);
+  if (skip) return skip;
 
   _harvesting = true;
   try {
