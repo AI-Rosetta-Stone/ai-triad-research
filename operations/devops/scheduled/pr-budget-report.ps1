@@ -24,7 +24,9 @@ $script:ToolsPaths = Get-ToolsClonePaths -LocalAppData $env:LOCALAPPDATA -Name '
 $log = Join-Path $env:LOCALAPPDATA 'aitriad\pr-budget-report.log'
 $sender = 'cad2074a-520d-414b-a665-d505a9d24de5'   # DevOps Lead
 $tl = 'ad4e628f-977f-474e-ae78-f0600f1b1066'       # Tech Lead
-function Log([string]$m) { Add-Content -Path $script:log -Value ("{0} {1}" -f (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'), $m) }
+# t/2872: the lines the checkout stage logs ('checkout: <git output line>') are also kept here (at most 50) so the outer catch can read git's whole message: the checkout exception keeps only the last 3 lines, and git's lock message puts the lock path on its FIRST line.
+$script:CheckoutLines = [System.Collections.Generic.List[string]]::new()
+function Log([string]$m) { Add-Content -Path $script:log -Value ("{0} {1}" -f (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'), $m); if ($m -like 'checkout*' -and $script:CheckoutLines.Count -lt 50) { $script:CheckoutLines.Add($m) } }
 # t/1753 (Lead p/233#894): the stages before the work are BOUNDED. A git call that stalls (12-09: runs that never reported, 5 to 10 min lost before node started, ended by the task's
 # 20 min limit without a trace) is killed WITH its child processes after min(GitStageTimeoutSeconds, what is left of PreNodeBudgetSeconds), and the run STOPS with an ERROR and the failure ping;
 # a timed-out fetch is NOT retried (retries stay for the quick 'cannot lock ref' and DNS failures). Every bounded call logs one 'stage' line with its elapsed seconds. The budgets are
@@ -296,7 +298,7 @@ function Get-IndexLockDiagnostic {
         '  Goal:       check out origin/main in the budget-report worktree so the report runs current code.',
         ('  Problem:    git refused with "{0}: File exists"; {1}; {2}. Nothing was removed or moved: a lock''s age and a killed git''s time window do not prove who owns it.' -f $lock, $facts, $live),
         ('  Location:   {0} (worktree {1}).' -f $lock, $Dir),
-        '  Next steps: do not delete or move the file on the strength of this log; ownership is not proved. DevOps checks that no AITriad PR budget report task is Running and no git holds this worktree, snapshots the worktree, and only then repairs it (the t/2872 procedure). Repeat failures with the lock back mean a git is being killed again, see t/2871 and t/2872.'
+        '  Next steps: do not delete or move the file on the strength of this log; ownership is not proved. DevOps checks that no AITriad PR budget report task is Running and no git holds this worktree, snapshots the worktree, and only then repairs it (the t/2872 procedure). If the lock comes back after a repair, the cause is not known: one hypothesis is a git killed mid-checkout, but that is unproved; investigate on t/2871 and t/2872 before repairing again.'
     )
 }
 # t/1670: the task's own worktree must reach origin/main or the run STOPS (the old code ran for hours after a failed checkout and logged 'clean': the CRLF phantom, 2026-12-08).
@@ -366,6 +368,6 @@ try {
 } catch {
     Log "ERROR: $($_.Exception.Message)"
     # t/2872: kept OUT of Invoke-WorktreeCheckout, which stays byte-identical in the six wrappers; the diagnostic only logs.
-    try { $lockDiag = Get-IndexLockDiagnostic -Text $_.Exception.Message -Dir $wt; if ($lockDiag) { foreach ($l in $lockDiag) { Log $l } } } catch { Log ('WARN: the lock diagnostic could not be built: ' + $_.Exception.Message.Split([char]10)[0]) }
+    try { $lockDiag = Get-IndexLockDiagnostic -Text ($_.Exception.Message + ' ' + (@($script:CheckoutLines) -join ' ')) -Dir $wt; if ($lockDiag) { foreach ($l in $lockDiag) { Log $l } } } catch { Log ('WARN: the lock diagnostic could not be built: ' + $_.Exception.Message.Split([char]10)[0]) }
     exit 1
 }
