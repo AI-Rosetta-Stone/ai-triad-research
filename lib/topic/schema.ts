@@ -29,6 +29,7 @@ export const TOPIC_ERROR_CODES = [
   'manifest_not_object', 'pack_format_missing', 'pack_format_invalid', 'pack_format_newer', 'schema_invalid',
   'camp_key_duplicate', 'camp_prefix_duplicate', 'camp_label_duplicate', 'camp_file_duplicate',
   'camp_key_reserved', 'camp_prefix_reserved', 'path_duplicate', 'variant_id_duplicate', 'path_reserved_name', 'taxonomy_file_reserved',
+  'camp_slot_duplicate', 'camp_slot_partial',
 ] as const;
 export type TopicErrorCode = (typeof TOPIC_ERROR_CODES)[number];
 
@@ -117,6 +118,16 @@ const packPath = z.string().regex(PACK_PATH, 'a relative file path inside the pa
 const packDir = z.string().regex(PACK_DIR, 'a relative directory inside the pack');
 const fileName = z.string().regex(FILE_NAME, 'a file name');
 
+/** The camp palette slots (Design t/2745; teal is reserved for Situations). Colour on screen is a slot, never the hex. A camp without one takes the slot of its position in this order. */
+export const CAMP_SLOTS = ['orange', 'blue', 'purple', 'rose', 'olive'] as const;
+export type CampSlot = (typeof CAMP_SLOTS)[number];
+
+/** The stored records that name a camp by something other than its key, and so may carry a compatibility entry (ADR-0005 section 7). A closed list the platform owns. */
+export const COMPAT_RECORD_IDS = ['summary.unmapped_concept', 'node.steelman_vulnerability', 'organization.pov_alignment_derived'] as const;
+export type CompatRecordId = (typeof COMPAT_RECORD_IDS)[number];
+/** A stored field name in a compatibility entry: a letter, then letters, digits, space, underscore or hyphen, 1 to 80 characters. */
+export const COMPAT_NAME = /^[A-Za-z][A-Za-z0-9 _-]{0,79}$/;
+
 /** Platform-owned glyph names (Design owns the list), or the inner paths of a 24x24 stroke-rendered icon. */
 export const BUILTIN_GLYPHS = ['flame', 'shield', 'question', 'circle', 'square', 'triangle', 'diamond', 'star'] as const;
 const glyph = z.union([
@@ -141,6 +152,8 @@ const camp = z.looseObject({
   description: plainText(TOPIC_LIMITS.campDescription),
   color: z.string().regex(COLOR),
   glyph,
+  /** The palette slot the screens draw this camp in (t/2740#7). Either every camp declares one or none does; absent means the camp's position. */
+  slot: z.enum(CAMP_SLOTS).optional(),
   /** A file name inside the active taxonomy directory. */
   taxonomyFile: fileName,
   /** The default persona (soul document, the .soul.json runtime file). */
@@ -164,6 +177,34 @@ function duplicates<T>(items: readonly T[], keyOf: (t: T) => string): number[] {
   return dup;
 }
 
+/** Palette slots (t/2740#7, PowerShell's twin in TopicManifestRules.ps1): a camp that declares none while another does, then two camps sharing one. */
+function slotIssues(camps: TopicManifestInput['camps']): CrossIssue[] {
+  const out: CrossIssue[] = [];
+  const declared = camps.filter((c) => c.slot !== undefined).length;
+  if (declared > 0 && declared < camps.length) out.push({ code: 'camp_slot_partial', path: ['camps', camps.findIndex((c) => c.slot === undefined), 'slot'], message: 'some camps declare a palette slot and others do not' });
+  const seen = new Set<string>();
+  camps.forEach((c, i) => { if (c.slot !== undefined && seen.has(c.slot)) out.push({ code: 'camp_slot_duplicate', path: ['camps', i, 'slot'], message: 'two camps share a palette slot' }); else if (c.slot !== undefined) seen.add(c.slot); });
+  return out;
+}
+
+/** compat.campFields (ADR-0005 section 7; PowerShell's twin, same order and paths, every issue `schema_invalid`): an unknown record id, a key that is not a camp, a camp with no name, two camps with one name. */
+function compatIssues(m: TopicManifestInput): CrossIssue[] {
+  const fields = m.compat?.campFields;
+  if (!fields) return [];
+  const out: CrossIssue[] = [];
+  const campKeys = m.camps.map((c) => c.key);
+  const ids = Object.keys(fields).sort();
+  const issue = (path: string[], message: string): void => { out.push({ code: 'schema_invalid', path: ['compat', 'campFields', ...path], message }); };
+  for (const id of ids) if (!(COMPAT_RECORD_IDS as readonly string[]).includes(id)) issue([id], `'${id}' is not a record the platform stores per camp`);
+  for (const id of ids) for (const k of Object.keys(fields[id]).sort()) if (!campKeys.includes(k)) issue([id, k], `'${k}' is not a camp key of this topic`);
+  for (const id of ids) { const missing = campKeys.filter((k) => !Object.hasOwn(fields[id], k)); if (missing.length) issue([id], `no name for camp(s): ${missing.join(', ')}`); }
+  for (const id of ids) {
+    const seen = new Set<string>();
+    for (const k of campKeys) { const name = fields[id][k]; if (name === undefined) continue; if (seen.has(name.toLowerCase())) issue([id, k], 'two camps share a name'); else seen.add(name.toLowerCase()); }
+  }
+  return out;
+}
+
 /** The cross-field rules, in the order their codes are reported. Pure. */
 export function crossFieldIssues(m: TopicManifestInput): CrossIssue[] {
   const out: CrossIssue[] = [];
@@ -175,6 +216,8 @@ export function crossFieldIssues(m: TopicManifestInput): CrossIssue[] {
   for (const i of duplicates(camps, (c) => c.key)) out.push({ code: 'camp_key_duplicate', path: ['camps', i, 'key'], message: 'two camps share a key' });
   for (const i of duplicates(camps, (c) => c.prefix)) out.push({ code: 'camp_prefix_duplicate', path: ['camps', i, 'prefix'], message: 'two camps share a prefix' });
   for (const i of duplicates(camps, (c) => c.label.toLowerCase())) out.push({ code: 'camp_label_duplicate', path: ['camps', i, 'label'], message: 'two camps share a label' });
+  out.push(...slotIssues(camps));
+  out.push(...compatIssues(m));
   // File names live in one taxonomy directory, so camp files, the situations files and the policy-action file must all differ.
   const files: { name: string; path: (string | number)[] }[] = camps.map((c, i) => ({ name: c.taxonomyFile, path: ['camps', i, 'taxonomyFile'] }));
   files.push({ name: m.situations.file, path: ['situations', 'file'] });
@@ -232,6 +275,8 @@ const BaseTopicManifestSchema = z.looseObject({
     /** Absent means ENABLED; a topic that cannot use fact-checking says { enabled: false } (Platform Architect, t/1943#6 R2). */
     empiricalFactCheck: z.looseObject({ enabled: z.boolean() }).default({ enabled: true }),
   }).default({ policyActions: { enabled: false }, empiricalFactCheck: { enabled: true } }),
+  /** Names a pack stores per camp for the records of ADR-0005 section 7 (data written before that amendment). Only the AI pack has one. */
+  compat: z.looseObject({ campFields: z.record(z.string(), z.record(z.string(), z.string().regex(COMPAT_NAME))).optional() }).optional(),
   /** Required free text (an SPDX id where one applies) until D-135. */
   license: plainText(200),
 });

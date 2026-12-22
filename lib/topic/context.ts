@@ -13,7 +13,7 @@
 import { ActionableError } from '../debate/errors.js';
 import type { IntroFields } from './intro.js';
 import type { WordingSlotId, WordingSlots } from './wording.js';
-import { PACK_DIR, PACK_PATH, hasReservedDeviceName, type Camp, type CampVariant, type TopicId, type TopicManifest } from './schema.js';
+import { CAMP_SLOTS, PACK_DIR, PACK_PATH, hasReservedDeviceName, type Camp, type CampVariant, type TopicId, type CampSlot, type CompatRecordId, type TopicManifest } from './schema.js';
 
 /** The fixed BDI categories (ADR-0005 s2): the platform's theory, not the topic's. */
 export const BDI_CATEGORIES = ['desires', 'beliefs', 'intentions'] as const;
@@ -27,6 +27,8 @@ export interface CampInfo extends Camp {
   nodePrefix: string;
   /** taxonomyFile without its extensions: the third camp vocabulary (key, prefix, file stem). */
   fileStem: string;
+  /** The palette slot the screens draw the camp in: the one the manifest declares, else the one of its position (see `campSlotsDeclared`). */
+  slot: CampSlot;
 }
 
 export interface PersonaFile {
@@ -55,6 +57,10 @@ export interface TopicContext {
   /** `topic.framing.domainPhrase`. */
   readonly domainPhrase: string;
   readonly subtopics: readonly string[];
+  /** True when the manifest declares a palette slot for its camps; false means each camp's `slot` came from its position, and a screen logs one WARN per topic (Design t/2745). */
+  readonly campSlotsDeclared: boolean;
+  /** The names a pack stores per camp for a record (ADR-0005 section 7): camp key to stored name, or undefined when the pack has no entry for the record. */
+  compatNames(recordId: CompatRecordId): Readonly<Record<string, string>> | undefined;
   /** The switcher line: the manifest's `topic.summary`, else its `issue`. Readable from both kinds. */
   readonly summary: string;
   /** The pack's wording slots that read and passed their checks; a slot not here is absent (t/2741). Prompt material: a page context has none unless a tool route supplies them. */
@@ -128,9 +134,9 @@ export function deepFreeze<T>(v: T): T {
   return v;
 }
 
-function campInfoOf(c: Camp): CampInfo {
+function campInfoOf(c: Camp, index: number): CampInfo {
   const stem = c.taxonomyFile.split('.')[0];
-  return { ...c, shortLabel: c.shortLabel ?? capitalise(c.prefix), cssVar: `--color-${c.prefix}`, nodePrefix: `${c.prefix}-`, fileStem: stem };
+  return { ...c, shortLabel: c.shortLabel ?? capitalise(c.prefix), cssVar: `--color-${c.prefix}`, nodePrefix: `${c.prefix}-`, fileStem: stem, slot: c.slot ?? CAMP_SLOTS[Math.min(index, CAMP_SLOTS.length - 1)] };
 }
 
 /** Build a context from a parsed manifest. Pure: no I/O, no environment, no module state. */
@@ -140,7 +146,7 @@ export interface TopicContent { wording?: Readonly<Partial<WordingSlots>>; intro
 export function createTopicContext(manifest: TopicManifest, opts: { packRoot: string } & TopicContent): TopicContext {
   const frozen = deepFreeze(structuredClone(manifest));
   const root = opts.packRoot.replace(/[\\/]+$/, '');
-  const camps = Object.freeze(frozen.camps.map((c) => Object.freeze(campInfoOf(c))));
+  const camps = Object.freeze(frozen.camps.map((c, i) => Object.freeze(campInfoOf(c, i))));
   const byKey = new Map(camps.map((c) => [c.key, c]));
   const byPrefix = new Map(camps.map((c) => [c.prefix, c]));
   const alternation = camps.map((c) => c.prefix).join('|');
@@ -159,6 +165,8 @@ export function createTopicContext(manifest: TopicManifest, opts: { packRoot: st
     issue: frozen.topic.issue,
     domainPhrase: frozen.topic.framing.domainPhrase,
     subtopics: frozen.topic.subtopics,
+    campSlotsDeclared: frozen.camps.every((c) => c.slot !== undefined),
+    compatNames: (id) => frozen.compat?.campFields?.[id],
     summary: frozen.topic.summary ?? frozen.topic.issue,
     wordingSlots: deepFreeze(structuredClone(opts.wording ?? {})),
     wording: (id) => (opts.wording ? structuredClone(opts.wording[id]) : undefined),

@@ -16,7 +16,7 @@ import { NO_TRAILING_ANCHOR, anchorPatterns } from './jsonSchema.js';
 import { hasReservedDeviceName } from './schema.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-interface Vector { name: string; manifest: unknown; valid: boolean; errorCode?: string; errorPath?: string }
+interface Vector { name: string; manifest: unknown; valid: boolean; errorCode?: string; errorPath?: string; crossField?: boolean }
 const vectors = (JSON.parse(fs.readFileSync(path.join(HERE, '__fixtures__', 'topic-manifest-cases.json'), 'utf-8')) as { cases: Vector[] }).cases;
 const aiManifest = (vectors.find((v) => v.name === 'the AI pack as it stands') as Vector).manifest as Record<string, unknown>;
 const clone = <T>(v: T): T => structuredClone(v);
@@ -569,9 +569,9 @@ describe('JSON Schema', () => {
       const accepted = validate(v.manifest) as boolean;
       // A refused manifest the schema cannot see (a newer major, a cross-field rule) is the vectors' job.
       if (v.valid) expect(accepted, v.name).toBe(true);
-      else if (!STRUCTURAL.has(v.errorCode ?? '')) expect(accepted, v.name).toBe(true);
+      else if (!STRUCTURAL.has(v.errorCode ?? '') || v.crossField) expect(accepted, v.name).toBe(true);
     }
-    const structural = vectors.filter((v) => !v.valid && STRUCTURAL.has(v.errorCode ?? ''));
+    const structural = vectors.filter((v) => !v.valid && !v.crossField && STRUCTURAL.has(v.errorCode ?? ''));
     const caught = structural.filter((v) => !(validate(v.manifest) as boolean));
     // Every structural vector is refused by the generated schema too (plain text is a pattern in it).
     expect(caught.map((v) => v.name)).toEqual(structural.map((v) => v.name));

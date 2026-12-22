@@ -21,6 +21,7 @@
       "description": "Confident, forward-looking, frames risk as cost-of-inaction",
       "color": "#16a34a",
       "glyph": "flame",
+      "slot": "orange",
       "taxonomyFile": "accelerationist.json",
       "persona": "personas/accelerationist.soul.json",
       "variants": []
@@ -34,6 +35,7 @@
       "description": "Methodical, evidence-driven, frames progress as conditional-on-safeguards",
       "color": "#dc2626",
       "glyph": "shield",
+      "slot": "blue",
       "taxonomyFile": "safetyist.json",
       "persona": "personas/safetyist.soul.json",
       "variants": []
@@ -47,6 +49,7 @@
       "description": "Grounded, dry, unmoved by both utopia and apocalypse; asks what is actually happening and who answers for it",
       "color": "#ca8a04",
       "glyph": "question",
+      "slot": "purple",
       "taxonomyFile": "skeptic.json",
       "persona": "personas/skeptic.soul.json",
       "variants": [
@@ -78,6 +81,25 @@
     },
     "empiricalFactCheck": {
       "enabled": true
+    }
+  },
+  "compat": {
+    "campFields": {
+      "summary.unmapped_concept": {
+        "accelerationist": "Accelerationist Interpretation",
+        "safetyist": "Safetyist Interpretation",
+        "skeptic": "Skeptic Interpretation"
+      },
+      "node.steelman_vulnerability": {
+        "accelerationist": "from_accelerationist",
+        "safetyist": "from_safetyist",
+        "skeptic": "from_skeptic"
+      },
+      "organization.pov_alignment_derived": {
+        "accelerationist": "acc",
+        "safetyist": "saf",
+        "skeptic": "skp"
+      }
     }
   },
   "license": "unlicensed"
