@@ -9,6 +9,7 @@ import { buildSearchRegex } from '../../utils/searchRegex';
 import { PovShortLegend } from '../shared/PovShortLegend';
 import { useShallow } from 'zustand/react/shallow';
 import { campFiles } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
+import { povScopesOf } from './povScopes';
 import { useTopic } from '../../topic/TopicProvider';
 import type { TopicContext } from '@lib/topic/browser';
 
@@ -156,15 +157,6 @@ function collectConflictResults(
     }
   }
   return all;
-}
-
-/** The scope chips: the topic's camps (t/2651), then Situations and Conflicts. */
-function povScopesOf(topic: TopicContext): { id: TabId; label: string; title: string }[] {
-  return [
-    ...topic.camps.map((camp) => ({ id: camp.key as TabId, label: camp.shortLabel, title: camp.label })),
-    { id: 'situations', label: 'Situations', title: 'Situations' },
-    { id: 'conflicts', label: 'Conflicts', title: 'Conflicts' },
-  ];
 }
 
 const ASPECT_SCOPES: { id: Category; label: string }[] = [

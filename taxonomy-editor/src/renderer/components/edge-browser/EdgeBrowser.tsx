@@ -86,7 +86,7 @@ const STATUSES = [
 
 function povForId(id: string, meta: PovMetaSet): string {
   if (id.startsWith('pol-')) return 'policy';
-  return meta.keyFromNodeId(id) ?? 'unknown';
+  return meta.keyFromNodeId(id) ?? (id.startsWith('conflict-') ? 'conflicts' : 'unknown'); // a conflict node keeps the key it always had
 }
 
 /** A node's colour by its camp key: the camp's own token (t/2651), Situations' and a policy action's teal. */
