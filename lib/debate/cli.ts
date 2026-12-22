@@ -13,6 +13,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { createCLIAdapter } from './aiAdapter.js';
 import { selectTopic, resolveSeats, loadSelectedTaxonomy } from './topicSelect.js';
+import { assertExportTopic } from './sessionTopic.js';
 import { resolveRepoRoot, resolveDataRoot, loadSourceContent, fetchUrlContent, loadConflicts, loadVocabulary } from './taxonomyLoader.js';
 import { DebateEngine } from './debateEngine.js';
 import type { DebateConfig } from './debateEngine.js';
@@ -569,6 +570,7 @@ async function main(): Promise<void> {
     }
     log(`Resuming debate from checkpoint: ${resolvedResume}`);
     const checkpoint = JSON.parse(fs.readFileSync(resolvedResume, 'utf-8')) as import('./types.js').DebateSession;
+    assertExportTopic(checkpoint, topicSel.ctx.id, 'cli --resume', 'Resume debate from checkpoint');   // t/2855: fail here, not at the export
     session = await DebateEngine.resume(checkpoint, engineConfig, adapter, taxonomy, topicSel.ctx, (p) => {
       log(`[resume:${p.phase}] ${p.speaker ? `${p.speaker}: ` : ''}${p.message}`);
     });

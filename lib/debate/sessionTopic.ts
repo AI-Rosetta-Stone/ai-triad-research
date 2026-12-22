@@ -26,14 +26,14 @@ export function checkSessionTopic(session: { id?: string; topic_id?: string }, r
  * An export is an action someone asked for: another topic's debate is refused with an ActionableError and no file is written. A caller that passes no topic renders with
  * the built-in AI context, so its topic is the built-in one (TL review of #8257): it is never "unknown", and another topic's debate is not exported under the AI camps.
  */
-export function assertExportTopic(session: { id?: string; topic_id?: string }, readerTopicId: string | undefined, readerName: string): void {
+export function assertExportTopic(session: { id?: string; topic_id?: string }, readerTopicId: string | undefined, readerName: string, goal = 'Export a debate'): void {
   const check = checkSessionTopic(session, readerTopicId ?? BUILTIN_AI_MANIFEST.topic.id, readerName);
   if (check.ok) return;
   throw new ActionableError({
-    goal: 'Export a debate',
-    problem: `The debate was run under topic "${check.sessionTopicId}", but this export is for topic "${check.readerTopicId}"`,
+    goal,
+    problem: `The debate was run under topic "${check.sessionTopicId}", but the topic here is "${check.readerTopicId}"`,
     location: `lib/debate/sessionTopic.ts (${readerName})`,
-    nextSteps: [`Export the debate from its own topic ("${check.sessionTopicId}").`],
+    nextSteps: [`Use the debate with its own topic ("${check.sessionTopicId}").`],
     code: 'session_topic_mismatch',
   });
 }

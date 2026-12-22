@@ -37,6 +37,7 @@ import type { InjectionManifest } from './debateTested.js';
 import type { CampSlice } from './campSlice.js';
 import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: only its id, to tell the built-in AI topic apart (PA ruling t/2778#68)
 import { getGlobalRecorder } from '../flight-recorder/index.js';
+import { checkSessionTopic } from './sessionTopic.js';
 
 // debateTested.ts stays crypto-free for renderer bundling (t/1591).
 setDescriptionHasher(computeDescriptionHash);
@@ -62,11 +63,13 @@ function warnTopicNotSupported(topicId: string): void {
 }
 
 /** The skip, if any, after the id check (t/2778): another topic than the built-in AI one, then a harvest already running. */
-function topicOrBusySkip(topic: CampSlice): HarvestOnSaveResult | null {
+function topicOrBusySkip(topic: CampSlice, session: { id?: string; topic_id?: string }): HarvestOnSaveResult | null {
   if (topic.id !== BUILTIN_AI_CONTEXT.id) {
     warnTopicNotSupported(topic.id);
     return { entriesCreated: 0, nodesUpdated: [], skipped: 'topic-not-supported' };
   }
+  // t/2855 (PA t/2855#7): a debate saved under another topic never writes its refs into this topic's camp files, even when its node ids look like ours.
+  if (!checkSessionTopic(session, topic.id, 'harvestDebateTestedForSession').ok) return { entriesCreated: 0, nodesUpdated: [], skipped: 'session-topic-mismatch' };
   if (_harvesting) return { entriesCreated: 0, nodesUpdated: [], skipped: 'concurrency-guard' };
   return null;
 }
@@ -79,6 +82,8 @@ export function resetHarvestTopicWarningsForTests(): void {
 // ── Public types ──────────────────────────────────────────────────────────
 
 export interface HarvestableSession {
+  /** The topic the debate was run under (t/2855); absent in debates saved before it. */
+  topic_id?: string;
   id?: string;
   created_at?: string;
   app_version?: string;
@@ -95,7 +100,7 @@ export interface HarvestableSession {
 export interface HarvestOnSaveResult {
   entriesCreated: number;
   nodesUpdated: string[];
-  skipped: 'no-id' | 'concurrency-guard' | 'topic-not-supported' | null;
+  skipped: 'no-id' | 'concurrency-guard' | 'topic-not-supported' | 'session-topic-mismatch' | null;
 }
 
 export interface DebateTestedLagResult {
@@ -200,7 +205,7 @@ export function harvestDebateTestedForSession(
   topic: CampSlice,
 ): HarvestOnSaveResult {
   if (!session.id) return { entriesCreated: 0, nodesUpdated: [], skipped: 'no-id' };
-  const skip = topicOrBusySkip(topic);
+  const skip = topicOrBusySkip(topic, session);
   if (skip) return skip;
 
   _harvesting = true;
