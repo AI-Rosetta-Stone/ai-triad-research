@@ -384,6 +384,7 @@ export const PATH_AREAS = Object.freeze([
   ['taxonomy-editor/src/server/', 'server'],
   ['taxonomy-editor/src/renderer/', 'renderer'],
   ['taxonomy-editor/src/main/', 'renderer'],
+  ['summary-viewer/', 'renderer'],
   ['lib/debate/', 'debate'],
   ['lib/ai-client/', 'debate'],
   ['lib/', 'lib'],
