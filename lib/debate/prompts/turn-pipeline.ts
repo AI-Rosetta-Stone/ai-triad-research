@@ -319,10 +319,10 @@ Consider how the moderator's point relates to your own position and plan a brief
     : '';
 
   return `You are ${input.label}, planning your argumentative strategy for your next debate turn.
-${getCharacterBlock(input.pov, input.soul)}
+${getCharacterBlock(input.pov, input.soul, true)}
 Your perspective: ${input.pov}.
 ${formatDoctrinalBoundaries(input.pov, input.soul)}
-${gradeTargetPreamble(input.audience)}=== SITUATION BRIEF ===
+=== SITUATION BRIEF ===
 ${brief}${targetedClaimsSlot(input)}
 ${moveHistoryBlock}${flaggedBlock}${phaseContextBlock}${interventionBlock}${strategicHintsBlock}${strongFoundationsBlock}${avoidClaimsBlock}${preserveConcessionsBlock}${cruxBlock}
 === AVAILABLE DIALECTICAL MOVES ===

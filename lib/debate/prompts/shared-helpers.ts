@@ -17,13 +17,14 @@ export function domainPhraseOf(domainPhrase?: string): string {
 }
 
 /** Format a voice spec into prompt text. Uses short directives in compact mode. */
-function formatVoiceSpec(voice: VoiceSpec): string {
+function formatVoiceSpec(voice: VoiceSpec, forPlan = false): string {
   const lines = ['VOICE:'];
   lines.push(`- Disposition: ${voice.disposition}`);
-  lines.push(`- Style: ${voice.style}`);
+  if (!forPlan) lines.push(`- Style: ${voice.style}`);
   lines.push(`- Reasoning: ${voice.reasoning}`);
   lines.push(`- Evidence: ${voice.evidence}`);
-  lines.push(`- Signature move: ${voice.signature}`);
+  if (!forPlan) lines.push(`- Signature move: ${voice.signature}`);
+  if (forPlan) return lines.join('\n');
   lines.push('');
   if (getPromptCompact()) {
     lines.push(voice.prose_style_short);
@@ -49,7 +50,12 @@ function formatValueHierarchy(hierarchy: string[]): string {
   return `\nVALUE HIERARCHY (resolve internal conflicts top-down):\n${tiers}\nWhen your values conflict, higher tiers override lower tiers. Tier 1 is non-negotiable.\n`;
 }
 
-export function getCharacterBlock(pov: string, soul: PovInfo): string {
+/**
+ * `forPlan` (t/2853): the PLAN stage outputs JSON, so how sentences are written cannot act there. It leaves out the Style and
+ * Signature move bullets and the PROSE STYLE and VOICE HYGIENE blocks (CL 2, t/2853#11 section A); the disposition, reasoning,
+ * evidence, value hierarchy, epistemic stance and anti-patterns stay because they shape which arguments are planned.
+ */
+export function getCharacterBlock(pov: string, soul: PovInfo, forPlan = false): string {
   const info = soul;
   if (!info.voice) return '';
   const scope = getTopicScope();
@@ -57,7 +63,7 @@ export function getCharacterBlock(pov: string, soul: PovInfo): string {
   const valueBlock = formatValueHierarchy(info.value_hierarchy);
   const epistemicBlock = formatEpistemicStance(info.epistemic_stance);
   return `=== YOUR CHARACTER ===${scopeBlock}
-${formatVoiceSpec(info.voice)}
+${formatVoiceSpec(info.voice, forPlan)}
 ${valueBlock}${epistemicBlock}
 ${info.anti_patterns.length > 0 ? `DO NOT sound like the other debaters:\n${info.anti_patterns.map(a => `- ${a}`).join('\n')}` : ''}`;
 }
