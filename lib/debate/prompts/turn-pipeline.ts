@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { targetedClaimsSlot } from './targetedSlot.js';
 import type { DocumentAnalysis, DebatePhase, DebateAudience, PovInfo, SpeakerId, TopicScope } from '../types.js';
 import type { TopicStructure } from '../topicStructure.js';
 import { documentAnalysisContext } from '../documentAnalysis.js';
@@ -318,7 +319,7 @@ ${getCharacterBlock(input.pov, input.soul)}
 Your perspective: ${input.pov}.
 ${formatDoctrinalBoundaries(input.pov, input.soul)}
 ${gradeTargetPreamble(input.audience)}=== SITUATION BRIEF ===
-${brief}${input.targetedClaims ?? ''}
+${brief}${targetedClaimsSlot(input)}
 ${moveHistoryBlock}${flaggedBlock}${phaseContextBlock}${interventionBlock}${strategicHintsBlock}${strongFoundationsBlock}${avoidClaimsBlock}${preserveConcessionsBlock}${cruxBlock}
 === AVAILABLE DIALECTICAL MOVES ===
 The 10 canonical moves: DISTINGUISH, COUNTEREXAMPLE, CONCEDE-AND-PIVOT, REFRAME, EMPIRICAL CHALLENGE, EXTEND, UNDERCUT, SPECIFY, INTEGRATE, BURDEN-SHIFT${constructiveMoveList}
@@ -432,7 +433,7 @@ ${formatDoctrinalBoundaries(input.pov, input.soul)}
 ${brief}
 
 === YOUR ARGUMENT PLAN ===
-${plan}${input.targetedClaims ?? ''}
+${plan}${targetedClaimsSlot(input)}
 ${buildLeadInBlock(plan, input.leadInNodes, input.pov)}${interventionBlock}${talmudicDirectiveSection}${buildTargetNodesBlock(plan, input.taxonomyContext)}${input.vocabularyExclusion ?? ''}${input.currentCruxContext ? `\n=== ACTIVE CRUXES ===\n${input.currentCruxContext}\n` : ''}${input.salienceBeacon && input.topicScope ? `
 === SALIENCE BEACON ===
 ATTENTION: Monitor your argument's structural fidelity to the debate scope.
