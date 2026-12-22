@@ -33,6 +33,7 @@ import { triggerManualDump } from '../../../lib/flightRecorderInit';
 import { generateId, nowISO, stripCodeFences, parseAIJson, parseAtMention, formatRecentTranscript, parsePoverResponse, hashString, looksTruncated, defaultGraphAttributes } from '@lib/debate/helpers';
 import { getMoveName, SUPPORT_MOVES } from '@lib/debate/helpers';
 import { formatTaxonomyContext } from '../../../utils/taxonomyContext';
+import { debatePolicyQuery } from '../../../utils/debatePolicyQuery'; // t/2892: the topic the policy list is ranked against
 import { formatArgumentNetworkContext, formatCommitments, formatEstablishedPoints, updateUnansweredLedger, formatConcessionCandidatesHint, computeClaimTaxonomyAttribution } from '../../../prompts/argumentNetwork';
 import { formatVocabularyContext } from '@lib/debate/vocabularyContext';
 import {
@@ -988,7 +989,7 @@ function buildPostTerminationContextBlocks(
   const crVocabBlock = crVocab
     ? '\n' + formatVocabularyContext({ pov: info.pov, standardizedTerms: crVocab.standardized, colloquialTerms: crVocab.colloquial })
     : '';
-  const taxonomyBlock = formatTaxonomyContext(ctx, info.pov) + crVocabBlock;
+  const taxonomyBlock = formatTaxonomyContext(ctx, info.pov, undefined, { policyQuery: debatePolicyQuery(activeDebate) }) + crVocabBlock;
   return { commitBlock, establishedBlock, edgeBlock, concessionHint, taxonomyBlock };
 }
 
@@ -1203,7 +1204,7 @@ export async function buildTurnPipelineContext(responderPover: _ModResult['respo
   const crVocabBlock = crVocab
     ? '\n' + formatVocabularyContext({ pov: info.pov, standardizedTerms: crVocab.standardized, colloquialTerms: crVocab.colloquial })
     : '';
-  const taxonomyBlock = formatTaxonomyContext(ctx, info.pov) + crVocabBlock;
+  const taxonomyBlock = formatTaxonomyContext(ctx, info.pov, undefined, { policyQuery: debatePolicyQuery(activeDebate) }) + crVocabBlock;
   const crDocAnalysis = activeDebate.document_analysis;
 
   const priorMoves = activeDebate.transcript
