@@ -6,6 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import { render } from '@testing-library/react';
 import Markdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { BUILTIN_AI_CONTEXT, createPageTopicContext, toPublicTopic } from '@lib/topic/browser';
 import { remarkColorizePov, useColorizePovPlugin } from './colorizePovPlugin';
 import { TopicProvider } from '../topic/TopicProvider';
@@ -18,7 +19,7 @@ const twoCampTopic = () => {
 
 function Probe({ text }: { text: string }) {
   const plugin = useColorizePovPlugin();
-  return <Markdown remarkPlugins={[plugin]}>{text}</Markdown>;
+  return <Markdown remarkPlugins={[remarkGfm, plugin]}>{text}</Markdown>;
 }
 
 describe('remarkColorizePov (t/2757 S2)', () => {
@@ -36,12 +37,12 @@ describe('remarkColorizePov (t/2757 S2)', () => {
   });
 
   it('code stays plain, and a label with a regex character is matched literally', () => {
-    const { container } = render(<Markdown remarkPlugins={[[remarkColorizePov, { camps: [{ label: 'C++ folk', prefix: 'cpp' }] }]]}>{'`C++ folk` and C++ folk'}</Markdown>);
+    const { container } = render(<Markdown remarkPlugins={[remarkGfm, [remarkColorizePov, { camps: [{ label: 'C++ folk', prefix: 'cpp' }] }]]}>{'`C++ folk` and C++ folk'}</Markdown>);
     expect(container.querySelectorAll('span.pov-name')).toHaveLength(1);
   });
 
   it('with no options it still colours the AI camps and keeps the old class (deprecated default)', () => {
-    const { container } = render(<Markdown remarkPlugins={[remarkColorizePov]}>Skeptic</Markdown>);
+    const { container } = render(<Markdown remarkPlugins={[remarkGfm, remarkColorizePov]}>Skeptic</Markdown>);
     expect(container.querySelector('span.pov-name.pov-skp')).not.toBeNull();
   });
 });
