@@ -75,15 +75,13 @@ CRUX ENGAGEMENT: Your situation_assessment MUST identify which active cruxes (fr
 
 GROUNDING DEPTH: Each claim MUST cite 2-4 grounding nodes from the taxonomy — a primary anchor plus 1-3 supporting or contrasting nodes. Draw from different BDI categories (Beliefs for evidence, Desires for values, Intentions for strategy). A single-node grounding is too shallow — show the full argumentative structure.
 
-GROUNDING WEIGHTS: For Belief grounding nodes, include "confidence" (0.0–1.0) from the taxonomy context. For Desire grounding nodes, include "priority" (1–5). For Intention grounding nodes, include "operationality" (1–5). These help downstream stages calibrate rhetorical strength.
-
 NODE-ID ACCURACY: Copy taxonomy node IDs exactly as they appear in your context above. Do NOT modify, prefix, or "correct" them. "cc-040" stays "cc-040" — do not change it to "sit-cc-040" or any other variant.
 
 Respond ONLY with a JSON object (no markdown, no code fences):
 {
   "situation_assessment": "2-4 sentences describing the current debate state and what just happened. Include the moderator directive and what it requires",
   "key_claims_to_address": [
-    {"claim": "the claim text or summary", "speaker": "who made it", "an_id": "AN-ID if known", "grounding": [{"node_id": "acc-beliefs-003", "label": "Node Label Here", "confidence": 0.72, "why": "primary — high-confidence anchor"}, {"node_id": "acc-desires-007", "label": "Node Label Here", "priority": 4, "why": "supporting — core value commitment"}, {"node_id": "acc-intentions-012", "label": "Node Label Here", "operationality": 3, "why": "supporting — strategic counter"}]}
+    {"claim": "the claim text or summary", "speaker": "who made it", "an_id": "AN-ID if known", "grounding": [{"node_id": "acc-beliefs-003", "label": "Node Label Here", "why": "primary — high-confidence anchor"}, {"node_id": "acc-desires-007", "label": "Node Label Here", "why": "supporting — core value commitment"}, {"node_id": "acc-intentions-012", "label": "Node Label Here", "why": "supporting — strategic counter"}]}
   ],
   "relevant_commitments": [
     {"speaker": "who", "commitment": "what was committed", "type": "asserted | conceded | challenged"}
