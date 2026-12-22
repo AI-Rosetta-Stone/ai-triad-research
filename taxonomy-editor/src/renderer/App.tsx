@@ -432,7 +432,7 @@ function MainApp() {
   const isTouch = useIsTouchDevice();
   const isMobile = isMobileBreakpoint(breakpoint);
   const [hamburgerOpen, setHamburgerOpen] = useState(false);
-  const { progress: precacheProgress, cancel: cancelPrecache, dismiss: dismissPrecache } = usePrecache(activePovOf(activeTab, topic));
+  const { progress: precacheProgress, cancel: cancelPrecache, dismiss: dismissPrecache } = usePrecache(activePovOf(activeTab, topic), topic);
   const [showChangelogHelp, setShowChangelogHelp] = useState(false);
   const firstRun = useFirstRun(loadAll);
   const updates = useDataUpdates(loading);

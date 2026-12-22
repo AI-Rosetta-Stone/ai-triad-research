@@ -17,6 +17,7 @@ import { exportInquiryToFileWeb } from './inquiryExportWeb';
 import { instrumentBridge } from './instrumentBridge'; import { makeCancellationError } from './cancellation';
 import { ActionableError } from '@lib/debate/errors';
 import { desktopOnlyError } from './desktopOnly';
+import { withTopicRefusal } from './topicRouteRefusal';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { ALL_API_KEY_BACKENDS } from '@lib/ai-client/types';
 import type { OpEdSet, OpEdSetSummary } from '../../../../lib/oped/types';
@@ -57,7 +58,7 @@ function isDiagnosticsInline(): boolean { return !window.location.hash.includes(
 let diagWindowRef: Window | null = null;
 function throwHttpError(status: number, err: ActionableError): never {
   (err as ActionableError & { httpStatus: number }).httpStatus = status;
-  throw err;
+  throw withTopicRefusal(status, err); // t/2587: a 403 with the topic refusal code becomes its own error
 }
 
 /**

@@ -15,6 +15,7 @@ import './SearchPanel.css';
 import { useShallow } from 'zustand/react/shallow';
 import { campFile, campKeysOf, campFiles } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 import { useTopic } from '../../topic/TopicProvider';
+import { firstCampTab } from '../../navigation/campTabs';
 import type { TopicContext } from '@lib/topic/browser';
 
 type SearchPanelMode =
@@ -790,10 +791,10 @@ export function SearchPanel({ onAnalyze, onSelectResult }: SearchPanelProps) {
     })).map(r => {
       const label = getLabelForId(r.id);
       const tab: TabId = r.id.startsWith('conflict-') ? 'conflicts'
-        : (nodePovFromId(r.id) as TabId) || 'skeptic';
+        : (nodePovFromId(r.id) as TabId) || firstCampTab(topic); // t/2763: the topic's first camp
       return { id: r.id, label, tab, field: 'semantic', matchText: '', score: r.score };
     });
-  }, [mode, isSemantic, semanticResults, getLabelForId, showAllTypes, isPovTab, isSituationsTab, isConflictsTab, povFilter, bdiFilter]);
+  }, [mode, isSemantic, semanticResults, getLabelForId, showAllTypes, isPovTab, isSituationsTab, isConflictsTab, povFilter, bdiFilter, topic]);
 
   const taxonomyResults = isSemantic ? semResults : taxResults;
 
@@ -806,7 +807,7 @@ export function SearchPanel({ onAnalyze, onSelectResult }: SearchPanelProps) {
         if (r.score < threshold) return false;
         const ntype = nodeTypeFromId(r.id);
         if (ntype === 'pov') {
-          const pov = nodePovFromId(r.id) ?? 'accelerationist';
+          const pov = nodePovFromId(r.id) ?? firstCampTab(topic);
           return relatedTypeFilters[pov] !== false;
         }
         return relatedTypeFilters[ntype ?? 'pov'] !== false;
@@ -817,7 +818,7 @@ export function SearchPanel({ onAnalyze, onSelectResult }: SearchPanelProps) {
         score: r.score,
         pov: nodePovFromId(r.id) ?? 'unknown',
       }));
-  }, [mode, similarResults, getLabelForId, relatedThreshold, relatedTypeFilters]);
+  }, [mode, similarResults, getLabelForId, relatedThreshold, relatedTypeFilters, topic]);
 
   // ─── Attribute results ────────────────────────────────
   const attrResults = useMemo(() => {

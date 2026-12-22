@@ -11,6 +11,7 @@ import type { OpEdCommunityEntry } from '../../../../lib/oped/types';
 import type { SpeakerId } from '../../../../lib/debate/types';
 import type { TitleProvenance } from '@lib/debate/debateTitle';
 import type { DebateCamp } from '../../../../lib/debate/debateCamps';
+import { isTopicRouteUnavailable } from '../bridge/topicRouteRefusal';
 
 export interface CommunityItem {
   id: string;
@@ -135,8 +136,9 @@ export const useCommunityStore = create<CommunityStore>((set) => ({
       set({ debates, loading: false });
       api.trackEvent('community_browse', 'community', { type: 'debates', count: debates.length });
     } catch (err) {
-      getGlobalRecorder()?.record({ type: 'system.error', component: 'community-store', level: 'error', message: 'Failed to fetch community debates', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-      set({ error: mapErrorToUserMessage(err), loading: false });
+      const refused = isTopicRouteUnavailable(err); // t/2587: a topic that does not offer community debates shows none, not an error
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'community-store', level: refused ? 'warn' : 'error', message: 'Failed to fetch community debates', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+      set(refused ? { debates: [], loading: false } : { error: mapErrorToUserMessage(err), loading: false });
     }
   },
 

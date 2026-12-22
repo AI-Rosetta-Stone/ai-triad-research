@@ -14,7 +14,11 @@ import { mapErrorToUserMessage } from '../../../utils/errorMessages';
 import { POV_KEYS } from '@lib/debate/types';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
+import { isTopicRouteUnavailable } from '../../../bridge/topicRouteRefusal';
 import { campFile, campKeysOf } from '../campFiles'; // t/2674 PR1
+
+/** t/2587: what Search and Similar say under a topic whose embeddings route is refused (default-only until t/2735). */
+export const SEARCH_BY_MEANING_UNAVAILABLE = 'Search by meaning is not available for this topic. Word search still works.';
 
 export type SearchMode = 'raw' | 'wildcard' | 'regex' | 'semantic';
 
@@ -185,6 +189,11 @@ export const createSearchSlice: StateCreator<TaxonomyStore, [], [], SearchSlice>
       console.log(`[semantic-search] Found ${results.length} results above threshold`);
       set({ semanticResults: results, embeddingLoading: false });
     } catch (err) {
+      if (isTopicRouteUnavailable(err)) { // t/2587: a topic that does not serve the embeddings route (default-only until t/2735): a stated limit, not a failure
+        getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'warn', message: 'Semantic search is not available for this topic (route refused)' });
+        set({ semanticResults: [], embeddingLoading: false, embeddingError: SEARCH_BY_MEANING_UNAVAILABLE });
+        return;
+      }
       const { aiBackend, geminiModel } = get();
       getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'error', message: 'Semantic search failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack }, data: { aiBackend, geminiModel } });
       console.error('[semantic-search] Error during semantic search for query "' + query + '":', err);
@@ -233,6 +242,11 @@ export const createSearchSlice: StateCreator<TaxonomyStore, [], [], SearchSlice>
       const filtered = results.filter(r => r.id !== nodeId);
       set({ similarResults: filtered, similarLoading: false, similarStep: null });
     } catch (err) {
+      if (isTopicRouteUnavailable(err)) { // t/2587: as above, for 'Similar'
+        getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'warn', message: 'Similar-node search is not available for this topic (route refused)' });
+        set({ similarLoading: false, similarStep: null, similarError: SEARCH_BY_MEANING_UNAVAILABLE });
+        return;
+      }
       const { aiBackend, geminiModel } = get();
       getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'error', message: 'Similar node search failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack }, data: { aiBackend, geminiModel } });
       set({ similarLoading: false, similarStep: null, similarError: `[${aiBackend}/${geminiModel}] ${mapErrorToUserMessage(err)}` });

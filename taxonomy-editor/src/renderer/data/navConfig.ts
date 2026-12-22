@@ -108,7 +108,11 @@ export interface NavVisibilityContext {
   isAdmin: boolean;
   /** t/1283: the view mode; an `advancedOnly` item is hidden unless this is 'advanced'. */
   viewMode?: 'simple' | 'advanced';
+  /** t/2587: the current topic's offered tools, or 'all'. Undefined keeps the legacy all-tools behavior. */
+  offeredTools?: 'all' | readonly string[];
 }
+
+const TOOL_GATED_IDS = new Set(['debate', 'chat', 'opeds', 'community', 'inquiry', 'edit', 'edges', 'policyDashboard', 'vocabulary', 'lineage']);
 
 /** t/1283 (PI D-20): the view-mode half of the gate, shared by the rail, the More sheet and Help so no surface keeps its own copy of the rule. */
 export function isShownInView(item: NavItem, viewMode: 'simple' | 'advanced' | undefined): boolean {
@@ -120,6 +124,7 @@ export function getVisibleNavItems(
   ctx: NavVisibilityContext,
 ): NavItem[] {
   return items.filter(item => {
+    if (ctx.offeredTools !== undefined && ctx.offeredTools !== 'all' && TOOL_GATED_IDS.has(item.id) && !ctx.offeredTools.includes(item.id)) return false;
     if (!item.gate) return true;
     if (item.gate.adminOnly && !ctx.isAdmin) return false;
     if (!isShownInView(item, ctx.viewMode)) return false;
