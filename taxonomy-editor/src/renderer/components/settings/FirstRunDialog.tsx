@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useDialog } from '../shared/useDialog'; // t/4901
+import { PRODUCT_NAME } from '@lib/electron-shared/productName';
 
 const isWeb = import.meta.env.VITE_TARGET === 'web';
 
@@ -98,12 +99,12 @@ export function FirstRunDialog({ dataRoot, onComplete, onSkip }: FirstRunDialogP
     <div className="dialog-overlay">
       <div ref={dialogRef} className="dialog first-run-dialog" role="dialog" aria-modal aria-labelledby={titleId}>
         <div className="first-run-icon">&#128218;</div>
-        <h2 id={titleId}>Welcome to AI Triad</h2>
+        <h2 id={titleId}>Welcome to {PRODUCT_NAME}</h2>
 
         {status === 'prompt' && (
           <>
             <p className="first-run-desc">
-              AI Rosetta Stone needs research data to operate. This includes taxonomy definitions,
+              {PRODUCT_NAME} needs research data to operate. This includes taxonomy definitions,
               source documents, summaries, and conflict analyses (~410 MB).
             </p>
 

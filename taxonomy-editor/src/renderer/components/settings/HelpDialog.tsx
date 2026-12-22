@@ -19,6 +19,7 @@ import { useDialog } from '../shared/useDialog'; // t/4901
 import { usePreferencesStore } from '../../store/preferencesStore';
 import { GLOSSARY } from '../shared/glossary';
 import { Term } from '../shared/Term';
+import { PRODUCT_NAME } from '@lib/electron-shared/productName';
 import './HelpDialog.css';
 
 declare const __APP_VERSION__: string;
@@ -57,7 +58,7 @@ const DOCS = [
   { title: 'Full Methodology Paper', path: 'docs/academic-paper-draft.md',
     desc: 'Complete technical paper with algorithms, evaluation, and theoretical grounding' },
   { title: 'Epistemic Infrastructure Framing', path: 'research/comp-linguist/analyses/epistemic-infrastructure-framing.md',
-    desc: 'The AI Rosetta Stone as epistemic infrastructure for multi-perspective policy analysis' },
+    desc: `The ${PRODUCT_NAME} as epistemic infrastructure for multi-perspective policy analysis` },
   { title: 'Troubleshooting', path: 'docs/troubleshooting.md',
     desc: 'Known issues and their workarounds' },
 ] as const;
@@ -565,7 +566,7 @@ export function HelpDialog({ onClose, initialTab }: HelpDialogProps) {
           width: size.w, height: size.h, left: pos.x, top: pos.y,
         }}
       >
-        <h3 id={titleId} className="helpdialog-title" onMouseDown={onDragStart}>AI Rosetta Stone Help</h3>
+        <h3 id={titleId} className="helpdialog-title" onMouseDown={onDragStart}>{PRODUCT_NAME} Help</h3>
 
         <div className="helpdialog-body">
           <div className="helpdialog-tabs">

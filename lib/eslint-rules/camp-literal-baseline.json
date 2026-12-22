@@ -79,7 +79,7 @@
   "lib/debate/types/synthesis.ts": 6,
   "lib/debate/validators.ts": 3,
   "lib/dictionary/types.ts": 3,
-  "lib/electron-shared/introCopy.ts": 8,
+  "lib/electron-shared/introCopy.ts": 7,
   "lib/electron-shared/perspectiveProfiles/index.ts": 7,
   "lib/inquiry/inquiryExport.ts": 9,
   "lib/inquiry/schema.ts": 3,

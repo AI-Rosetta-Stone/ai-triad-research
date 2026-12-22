@@ -252,10 +252,6 @@
 /* ─── Auto-rotation: phone landscape (t/364) ──────────── */
 
 @media (orientation: landscape) and (max-height: 500px) {
-  .bottom-nav {
-    display: none !important;
-  }
-
   .app {
     padding-bottom: 0;
   }

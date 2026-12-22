@@ -288,6 +288,22 @@ describe('claim extraction early exits and totals', () => {
     expect(diag(s).extraction_status).toBe('complete');
   });
 
+  it('the extraction prompt carries the debate topic and says steelman is not allowed outside the opening phase (t/2844)', async () => {
+    const s = makeStore({ topic: { original: 'orig', final: 'Should labs self-regulate?' } } as any);
+    await run(s);
+    const prompt = String(h.api.generateText.mock.calls[0][0]);
+    expect(prompt).toContain('DEBATE TOPIC:');
+    expect(prompt).toContain('Should labs self-regulate?');
+    expect(prompt).toContain('"steelman_of": ALWAYS null');
+  });
+
+  it('in the opening phase the extraction prompt allows steelman tags (t/2844)', async () => {
+    const s = makeStore({ phase: 'opening', topic: { original: 'orig', final: 'T' } } as any);
+    await run(s);
+    const prompt = String(h.api.generateText.mock.calls[0][0]);
+    expect(prompt).not.toContain('"steelman_of": ALWAYS null');
+  });
+
   it('seeds the trace: model, prompt hash/size, version and counts', async () => {
     const s = makeStore();
     await run(s);
