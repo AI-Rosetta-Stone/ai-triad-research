@@ -149,7 +149,7 @@ describe('computeBehaviourRevision', () => {
   it('comment-only edit to a listed file produces the same revision', () => {
     // Simulate a comment-only edit by swapping a comment in the first file.
     const files = getBehaviourFiles();
-    const firstFile = files[0];
+    const firstFile = files.find(f => f.endsWith('.ts')) as string; // the edits below are TypeScript
     const originalContent = readFileSync(firstFile, 'utf-8');
 
     const withCommentEdited = originalContent + '\n// Added trailing comment\n';
@@ -171,7 +171,7 @@ describe('computeBehaviourRevision', () => {
 
   it('code edit to a listed file produces a different revision', () => {
     const files = getBehaviourFiles();
-    const firstFile = files[0];
+    const firstFile = files.find(f => f.endsWith('.ts')) as string; // the edits below are TypeScript
     const originalContent = readFileSync(firstFile, 'utf-8');
 
     const withCodeEdited = originalContent + '\nexport const _BEHAVIOUR_REVISION_TEST_SENTINEL = 1;\n';
