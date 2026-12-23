@@ -12,6 +12,7 @@ import {
   evaluateEnvironmentBranchPolicy,
   evaluateAll,
   workflowEnvironmentNames,
+  readWorkflowEnvironments,
   requiredEnvironments,
   EXEMPT_ENVIRONMENTS,
   CREDENTIAL_LESS_ENVIRONMENTS,
@@ -346,6 +347,15 @@ for (const [form, lines] of [
   ['a sequence', ['    environment: [a, b]']],
   ['a job written as a flow mapping', ['  other: { runs-on: x, environment: production }']],
   ['a block scalar', ['    environment: >-', '      production']],
+  ['an explicit `?` key', ['    ? environment', '    : production']],
+  ['an escaped quoted key', ['    "environ\\u006dent": production']],
+  ['an escaped quoted key in a flow mapping', ['  other: {"environ\\u006dent": production}']],
+  ['a tagged key', ['    !!str environment: production']],
+  ['an anchored key', ['    &k environment: production']],
+  ['a tagged key in a flow mapping', ['  other: {!!str environment: production}']],
+  ['an explicit key in a flow mapping', ['  other: {? environment: production}']],
+  ['an alias as a key', ['    *k : production']],
+  ['a bare JSON-style line in a multi-line flow mapping', ['  other: {', '    "environment":"production"', '  }']],
 ]) {
   test(`t/2980 FIRE ARM: unresolved, never skipped: ${form}`, () => {
     assert.throws(() => workflowEnvironmentNames(inJob(...lines)), /w\.yml:\d+ /);
@@ -366,6 +376,9 @@ test('t/2980: the exact environment name set of the real workflows', () => {
   // A new environment in a workflow is added here on purpose, after it has a branch policy.
   assert.deepEqual(workflowEnvironmentNames(files),
     ['ai-batch', 'author-app', 'merge-approval', 'monitoring', 'ops-apps', 'production', 'release', 'staging']);
+  // An expression's value is not read, so each new one is added here on purpose, after review.
+  const expressions = readWorkflowEnvironments(files).expressions.map((e) => `${e.path} ${e.value}`);
+  assert.deepEqual([...new Set(expressions)].sort(), ['deploy-azure.yml ${{ inputs.environment }}']);
 });
 
 // The workflow's own evaluate script, run whole against a fake GitHub and a temporary checkout.

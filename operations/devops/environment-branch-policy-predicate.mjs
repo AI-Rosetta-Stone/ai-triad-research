@@ -47,7 +47,12 @@ export const CREDENTIAL_LESS_ENVIRONMENTS = new Map([
 // No YAML library is installed where this runs, so this is a line-based reader of the forms a
 // workflow can use. The danger is a FALSE GREEN -- a name silently not found -- so anything that is
 // neither a literal name nor a whole `${{ }}` expression is reported as unresolved and fails the
-// check, never skipped.
+// check, never skipped. The YAML key forms it cannot read (explicit `?`, tag, anchor, alias, escaped
+// key) fail on sight, as does any line it cannot parse that holds `environment:`.
+//
+// LIMIT, not a guarantee: an expression's value is not read. It may name an environment that does
+// not exist yet, which GitHub creates on first use; the next scheduled run (every 6 h) then sees it
+// in the repo's list. Until then, or if it is deleted first, that name is not checked.
 
 /** Drop a `#` comment: YAML treats `#` as one only at line start or after whitespace, outside quotes. */
 function stripComment(line) {
@@ -68,12 +73,12 @@ function stripComment(line) {
   return line.trimEnd();
 }
 
-/** One scalar value -> `{ name }`, `{ expression: true }`, or `null` when it cannot be resolved. */
+/** One scalar value -> `{ name }`, `{ expression }`, or `null` when it cannot be resolved. */
 function readScalar(raw) {
   const value = raw.trim();
   const quoted = /^"([^"\\]*)"$/.exec(value) ?? /^'((?:[^']|'')*)'$/.exec(value);
   const text = quoted ? quoted[1].replaceAll("''", "'") : value;
-  if (/^\$\{\{(?:(?!\}\}).)*\}\}$/.test(text)) return { expression: true };
+  if (/^\$\{\{(?:(?!\}\}).)*\}\}$/.test(text)) return { expression: text };
   if (text === '' || text.includes('${{')) return null;
   if (!quoted && (/^[[\]{}&*!|>%@`"'#,?:-]/.test(text) || /:(\s|$)/.test(text) || /^(~|null)$/i.test(text))) return null;
   return { name: text };
@@ -131,9 +136,12 @@ function readBlockName(keys, index) {
   return null;
 }
 
+/** A key written with `?`, a tag, an anchor, an alias or a backslash escape: not readable here. */
+const UNREADABLE_KEY = /^\s*(?:-[ \t]+)*(?:[?!&*]|"[^"]*\\.*"\s*:)|[{,]\s*"[^"]*\\[^"]*"\s*:/;
+
 /**
- * Pure: every literal environment name a set of workflow file texts references, plus every
- * `environment:` that could not be resolved. Forms read: `environment: name` (plain or quoted,
+ * Pure: every literal environment name a set of workflow file texts references, every expression
+ * found in its place, and everything that could not be resolved. Forms read: `environment: name` (plain or quoted,
  * with or without a trailing comment), the block form (`name:` child) and `{ name: x }`.
  * `${{ }}` expressions are skipped (the repo's own environment list covers what they can select),
  * as are the `workflow_dispatch`/`workflow_call` input DEFINITIONS named `environment`.
@@ -142,14 +150,18 @@ function readBlockName(keys, index) {
 export function readWorkflowEnvironments(workflowFiles) {
   const names = new Set();
   const unresolved = [];
+  const expressions = [];
   for (const { path, text } of workflowFiles ?? []) {
     const { keys, loose } = readKeys(text ?? '');
     const fail = (entry) => unresolved.push({ path, line: entry.line, text: entry.text.trim() });
     // A flow mapping hides its keys from the line reader (`deploy: {environment: x}`).
-    const hidden = /[{,]\s*(["']?)environment\1\s*:/;
-    for (const entry of [...loose, ...keys.filter((k) => k.key !== 'environment')]) {
-      if (hidden.test(entry.text)) fail(entry);
-    }
+    const hidden = /[{,]\s*(?:(?:\?|![^\s,{}]*|&[^\s,{}]+)\s+)*(["']?)environment\1\s*:/;
+    const notRead = new Set([
+      ...loose.filter((l) => /environment["']?\s*:/.test(l.text)),
+      ...[...loose, ...keys].filter((e) => UNREADABLE_KEY.test(e.text)),
+      ...[...loose, ...keys.filter((k) => k.key !== 'environment')].filter((e) => hidden.test(e.text)),
+    ]);
+    notRead.forEach(fail);
     keys.forEach((entry, index) => {
       if (entry.key !== 'environment') return;
       const [top, second, third] = entry.parents;
@@ -160,9 +172,10 @@ export function readWorkflowEnvironments(workflowFiles) {
       else found = readScalar(entry.value);
       if (!found) fail(entry);
       else if (found.name) names.add(found.name);
+      else expressions.push({ path, line: entry.line, value: found.expression });
     });
   }
-  return { names: [...names].sort(), unresolved };
+  return { names: [...names].sort(), expressions, unresolved };
 }
 
 /**
