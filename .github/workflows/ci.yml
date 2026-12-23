@@ -2501,7 +2501,7 @@ jobs:
       # lockfile (t/2832): node 26's mock.module resolves the specifier eagerly, so without the install the
       # test file fails ERR_MODULE_NOT_FOUND (its "no npm install needed" header comment was wrong on 26;
       # DeployAzure fixed it in 3cfc23a04). The guard below is fail-closed on every anomaly (Lead t/2834#4):
-      # fewer than 10 tests, fewer than 10 passes, or any fail/cancelled/skipped/todo test exits 1 — a skipped or
+      # fewer than 14 tests, fewer than 14 passes, or any fail/cancelled/skipped/todo test exits 1 — a skipped or
       # todo test can never satisfy the count alone. Fault arms proven locally on node 26.13.0: clean file 10/10
       # exit 0; a broken assertion copy exits 1; a deliberately skipped test exits 1 via the guard.
       #
