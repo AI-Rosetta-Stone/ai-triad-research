@@ -8,15 +8,14 @@
 // there's no client-supplied-content surface (chat's K7 problem) to guard against, and no
 // provenance label is needed on the public view.
 
-import path from 'path';
 import { randomBytes } from 'crypto';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import { ActionableError } from '../../../lib/debate/errors.js';
 import { publicLeadImage, validateLeadImage, type PublicLeadImage } from '../../../lib/debate/leadImageCredit.js';
 import { checkRate } from './security/rateLimiter.js';
 import { getStorageUserId } from './security/userContext.js';
-import { resolveDataPath } from './config.js';
 import { getUserContentBackend, assertSafeId } from './storage/fileIO.js';
+import { publicShareTarget, shareRegistryTarget, type ShareTarget } from './storage/userStoreScope.js';
 import { gitBlobSha } from './storage/gitBlobSha.js';
 import { loadDebateSession } from './storage/debateStore.js';
 import { DEBATE_SHARE_CONFIG } from './config/debateShareConfig.js';
@@ -107,13 +106,14 @@ export function toPublicView(share: PublicDebateShare): PublicDebateShareView {
 
 // ── Storage paths ──
 
-function publicSharePath(shareId: string): string {
+// Both answer for the request topic (t/2172): the default topic is today's backend and path.
+function publicCopy(shareId: string): ShareTarget {
   assertSafeId(shareId, 'debate share id');
-  return path.join(resolveDataPath(PUBLIC_DEBATE_SHARES_DIR), `${shareId}.json`);
+  return publicShareTarget(PUBLIC_DEBATE_SHARES_DIR, `${shareId}.json`, getUserContentBackend);
 }
 
-function shareRegistryPath(): string {
-  return path.join(resolveDataPath(`users/${getStorageUserId()}`), 'debate-shares.json');
+function registryTarget(): ShareTarget {
+  return shareRegistryTarget(getStorageUserId(), 'debate-shares.json', getUserContentBackend);
 }
 
 /** Allowlist a transcript entry's speaker/type (D4) and drop everything except
@@ -197,15 +197,15 @@ function buildSnapshot(debateId: string, session: Record<string, unknown>, topic
 }
 
 async function saveShare(share: PublicDebateShare): Promise<void> {
-  const backend = getUserContentBackend();
+  const copy = publicCopy(share.id);
   const shareBlob = JSON.stringify(share, null, 2) + '\n';
-  await backend.writeFile(publicSharePath(share.id), shareBlob);
+  await copy.backend.writeFile(copy.path, shareBlob);
 }
 
 export async function loadShare(shareId: string): Promise<PublicDebateShare | null> {
   try {
-    const backend = getUserContentBackend();
-    const content = await backend.readFile(publicSharePath(shareId), { optional: true });
+    const copy = publicCopy(shareId);
+    const content = await copy.backend.readFile(copy.path, { optional: true });
     if (!content) return null;
 
     const share = JSON.parse(content) as PublicDebateShare;
@@ -229,8 +229,8 @@ export async function loadShare(shareId: string): Promise<PublicDebateShare | nu
 
 export async function revokeShare(shareId: string): Promise<void> {
   try {
-    const backend = getUserContentBackend();
-    await backend.deleteFile(publicSharePath(shareId));
+    const copy = publicCopy(shareId);
+    await copy.backend.deleteFile(copy.path);
   } catch (err) {
     getGlobalRecorder()?.record({
       type: 'system.error',
@@ -254,8 +254,8 @@ interface RegistryRead {
 }
 
 export async function readRegistry(): Promise<RegistryRead> {
-  const backend = getUserContentBackend();
-  const content = await backend.readFile(shareRegistryPath(), { optional: true });
+  const target = registryTarget();
+  const content = await target.backend.readFile(target.path, { optional: true });
   // K3 (t/4787 root-cause fix, carried forward): baseSha '' is the CAS precondition for
   // "file does not exist" — matches FilesystemBackend.writeFile's
   // currentSha = current === null ? '' : gitBlobSha(current). Using gitBlobSha('') here
@@ -292,9 +292,9 @@ export async function readRegistry(): Promise<RegistryRead> {
  *  empty — never `deleteFile` unconditionally, which has no baseSha precondition and can
  *  wipe a concurrent create's entry. An empty registry is `{"shares":{}}`, not file-absence. */
 export async function writeRegistryCas(registry: { shares: Record<string, string> }, baseSha: string): Promise<void> {
-  const backend = getUserContentBackend();
+  const target = registryTarget();
   const newContent = JSON.stringify(registry) + '\n';
-  await backend.writeFile(shareRegistryPath(), newContent, { baseSha });
+  await target.backend.writeFile(target.path, newContent, { baseSha });
 }
 
 /** K4: Remove expired entries from registry (prune during preflight). */
@@ -411,7 +411,7 @@ async function attemptCreateWrite(
   debateId: string,
   shareId: string,
   share: PublicDebateShare,
-  backend: ReturnType<typeof getUserContentBackend>,
+  target: ShareTarget,
 ): Promise<PublicDebateShare | 'conflict'> {
   const { registry, baseSha } = await readRegistry();
   const previousShareId = registry.shares[debateId];
@@ -419,7 +419,7 @@ async function attemptCreateWrite(
   const newContent = JSON.stringify(registry) + '\n';
 
   try {
-    await backend.writeFile(shareRegistryPath(), newContent, { baseSha });
+    await target.backend.writeFile(target.path, newContent, { baseSha });
     if (previousShareId && previousShareId !== shareId) await revokeShare(previousShareId);
     return share;
   } catch (writeErr: unknown) {
@@ -461,11 +461,11 @@ export async function createShare(debateId: string, userId: string, topicCtx: To
 
   await saveShare(share);
 
-  const backend = getUserContentBackend();
+  const target = registryTarget();
 
   try {
     for (let attempt = 0; attempt < 3; attempt++) {
-      const result = await attemptCreateWrite(debateId, shareId, share, backend);
+      const result = await attemptCreateWrite(debateId, shareId, share, target);
       if (result !== 'conflict') return result;
 
       const winner = await resolveCreateConflict(debateId, shareId);

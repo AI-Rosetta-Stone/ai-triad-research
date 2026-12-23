@@ -7,14 +7,13 @@
 // Route handlers in routes/chatShare.ts call into this module; it owns every read,
 // write, and CAS precondition for share blobs and the per-user registry.
 
-import path from 'path';
 import { randomBytes } from 'crypto';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import { ActionableError } from '../../../lib/debate/errors.js';
 import { checkRate } from './security/rateLimiter.js';
 import { getStorageUserId } from './security/userContext.js';
-import { resolveDataPath } from './config.js';
 import { getUserContentBackend, assertSafeId } from './storage/fileIO.js';
+import { publicShareTarget, shareRegistryTarget, type ShareTarget } from './storage/userStoreScope.js';
 import { gitBlobSha } from './storage/gitBlobSha.js';
 import { CHAT_SHARE_CONFIG } from './config/chatShareConfig.js';
 import type { TopicContext } from '../../../lib/topic/context.js';
@@ -80,13 +79,14 @@ export function toPublicView(share: PublicChatShare): PublicChatShareView {
 
 // ── Storage paths ──
 
-function publicSharePath(shareId: string): string {
+// Both answer for the request topic (t/2172): the default topic is today's backend and path.
+function publicCopy(shareId: string): ShareTarget {
   assertSafeId(shareId, 'chat share id');
-  return path.join(resolveDataPath(PUBLIC_CHAT_SHARES_DIR), `${shareId}.json`);
+  return publicShareTarget(PUBLIC_CHAT_SHARES_DIR, `${shareId}.json`, getUserContentBackend);
 }
 
-function shareRegistryPath(): string {
-  return path.join(resolveDataPath(`users/${getStorageUserId()}`), 'chat-shares.json');
+function registryTarget(): ShareTarget {
+  return shareRegistryTarget(getStorageUserId(), 'chat-shares.json', getUserContentBackend);
 }
 
 function stripSensitiveKeys(messages: unknown[], topic: TopicContext): SnapshotMessage[] {
@@ -113,15 +113,15 @@ function stripSensitiveKeys(messages: unknown[], topic: TopicContext): SnapshotM
 // data (title, messages) in the request body and snapshots it.
 
 async function saveShare(share: PublicChatShare): Promise<void> {
-  const backend = getUserContentBackend();
+  const copy = publicCopy(share.id);
   const shareBlob = JSON.stringify(share, null, 2) + '\n';
-  await backend.writeFile(publicSharePath(share.id), shareBlob);
+  await copy.backend.writeFile(copy.path, shareBlob);
 }
 
 export async function loadShare(shareId: string): Promise<PublicChatShare | null> {
   try {
-    const backend = getUserContentBackend();
-    const content = await backend.readFile(publicSharePath(shareId), { optional: true });
+    const copy = publicCopy(shareId);
+    const content = await copy.backend.readFile(copy.path, { optional: true });
     if (!content) return null;
 
     const share = JSON.parse(content) as PublicChatShare;
@@ -145,8 +145,8 @@ export async function loadShare(shareId: string): Promise<PublicChatShare | null
 
 export async function revokeShare(shareId: string): Promise<void> {
   try {
-    const backend = getUserContentBackend();
-    await backend.deleteFile(publicSharePath(shareId));
+    const copy = publicCopy(shareId);
+    await copy.backend.deleteFile(copy.path);
   } catch (err) {
     getGlobalRecorder()?.record({
       type: 'system.error',
@@ -170,8 +170,8 @@ interface RegistryRead {
 }
 
 export async function readRegistry(): Promise<RegistryRead> {
-  const backend = getUserContentBackend();
-  const content = await backend.readFile(shareRegistryPath(), { optional: true });
+  const target = registryTarget();
+  const content = await target.backend.readFile(target.path, { optional: true });
   // K3: baseSha '' is the CAS precondition for "file does not exist" (matches
   // FilesystemBackend.writeFile: currentSha = current === null ? '' : gitBlobSha(current)).
   // Using gitBlobSha('') here instead made every first write on an absent registry
@@ -211,9 +211,9 @@ export async function readRegistry(): Promise<RegistryRead> {
  *  concurrent create that landed between our read and this delete gets silently wiped. An
  *  empty registry is represented as `{"shares":{}}`, not file-absence. */
 export async function writeRegistryCas(registry: { shares: Record<string, string> }, baseSha: string): Promise<void> {
-  const backend = getUserContentBackend();
+  const target = registryTarget();
   const newContent = JSON.stringify(registry) + '\n';
-  await backend.writeFile(shareRegistryPath(), newContent, { baseSha });
+  await target.backend.writeFile(target.path, newContent, { baseSha });
 }
 
 /** K4: Remove expired entries from registry (prune during preflight). */
@@ -347,7 +347,7 @@ async function attemptCreateWrite(
   chatId: string,
   shareId: string,
   share: PublicChatShare,
-  backend: ReturnType<typeof getUserContentBackend>,
+  target: ShareTarget,
 ): Promise<PublicChatShare | 'conflict'> {
   const { registry, baseSha } = await readRegistry();
   const previousShareId = registry.shares[chatId];
@@ -355,7 +355,7 @@ async function attemptCreateWrite(
   const newContent = JSON.stringify(registry) + '\n';
 
   try {
-    await backend.writeFile(shareRegistryPath(), newContent, { baseSha });
+    await target.backend.writeFile(target.path, newContent, { baseSha });
     // R-C (SO p/835#21): only revoke the previous share AFTER the registry commit
     // succeeds. Revoking it first meant a failed/conflicting CAS write could leave
     // the registry still pointing at an already-deleted blob.
@@ -406,11 +406,11 @@ export async function createShare(
 
   // K3: Registry write with CAS + retry, orphan cleanup. K5: assertSafeId on registry key.
   assertSafeId(chatId, 'chat id for registry key');
-  const backend = getUserContentBackend();
+  const target = registryTarget();
 
   try {
     for (let attempt = 0; attempt < 3; attempt++) {
-      const result = await attemptCreateWrite(chatId, shareId, share, backend);
+      const result = await attemptCreateWrite(chatId, shareId, share, target);
       if (result !== 'conflict') return result;
 
       // Conflict: another POST may have won. Hand back their share if it's live;
