@@ -6,9 +6,9 @@
  * validate AI-generated descriptions, and prepare items for user review.
  */
 
-import type { DebateSession, TranscriptEntry, SpeakerId } from './types.js';
-import { POVER_INFO } from './types.js';
-import { nodePovFromId } from './nodeIdUtils.js';
+import type { DebateSession, TranscriptEntry } from './types.js';
+import { nodePovFromIdIn } from './nodeIdUtils.js';
+import type { CampSlice } from './campSlice.js';
 import type { Verbatim } from '../sourceIndex/types.js';
 import { verbatimSpans } from '../sourceIndex/verbatim.js';
 
@@ -137,60 +137,58 @@ export function extractConflictCandidates(debate: DebateSession): HarvestConflic
 
 // ── Steelman extraction ───────────────────────────────────
 
-const POV_FOR_POVER: Record<string, string> = {
-  accelerationist: 'accelerationist',
-  safetyist: 'safetyist',
-  skeptic: 'skeptic',
-};
+/** Whether an entry can source a steelman: a camp of the topic speaking (t/2778), with refs, attacking or running long. */
+function isSteelmanSource(entry: TranscriptEntry, camps: CampSlice): boolean {
+  if (entry.speaker === 'system' || entry.speaker === 'user') return false;
+  if (!entry.taxonomy_refs || entry.taxonomy_refs.length === 0) return false;
+  if (!camps.campKeys.includes(entry.speaker)) return false;
 
-/** Extract steelman refinement candidates from transcript */
-export function extractSteelmanCandidates(
-  debate: DebateSession,
+  // Check for move_types that indicate a strong attack
+  const meta = entry.metadata as { move_types?: string[] } | undefined;
+  const moves = meta?.move_types || [];
+  const isAttack = moves.some(m => ['COUNTEREXAMPLE', 'REDUCE', 'DISTINGUISH', 'REFRAME'].includes(m));
+  if (!isAttack && entry.content.length < 100) return false; // Skip short non-attack entries
+  return true;
+}
+
+/** The candidates one source entry gives: each labelled node of another camp that it cites, in ref order. */
+function steelmanTargetsOf(
+  entry: TranscriptEntry,
   getNodeLabel: (id: string) => string | null,
+  camps: CampSlice,
+  nextId: () => string,
 ): HarvestSteelmanItem[] {
-  const candidates: HarvestSteelmanItem[] = [];
-  let idx = 0;
+  const speakerPov = entry.speaker;
+  const out: HarvestSteelmanItem[] = [];
+  // Find taxonomy refs from OTHER POVs
+  for (const ref of entry.taxonomy_refs ?? []) {
+    const nodeId = ref.node_id;
+    // Determine the node's POV from its prefix
+    const nodeIdPov = nodePovFromIdIn(camps, nodeId);
+    if (!nodeIdPov || nodeIdPov === 'situations') continue; // Skip situation nodes for steelman purposes
 
-  for (const entry of debate.transcript) {
-    if (entry.speaker === 'system' || entry.speaker === 'user') continue;
-    if (!entry.taxonomy_refs || entry.taxonomy_refs.length === 0) continue;
+    if (nodeIdPov === speakerPov) continue; // Same POV, not a cross-POV attack
 
-    const speakerPov = POV_FOR_POVER[entry.speaker];
-    if (!speakerPov) continue;
+    const label = getNodeLabel(nodeId);
+    if (!label) continue;
 
-    // Check for move_types that indicate a strong attack
-    const meta = entry.metadata as { move_types?: string[] } | undefined;
-    const moves = meta?.move_types || [];
-    const isAttack = moves.some(m => ['COUNTEREXAMPLE', 'REDUCE', 'DISTINGUISH', 'REFRAME'].includes(m));
-    if (!isAttack && entry.content.length < 100) continue; // Skip short non-attack entries
-
-    // Find taxonomy refs from OTHER POVs
-    for (const ref of entry.taxonomy_refs) {
-      const nodeId = ref.node_id;
-      // Determine the node's POV from its prefix
-      const nodeIdPov = nodePovFromId(nodeId);
-      if (!nodeIdPov || nodeIdPov === 'situations') continue; // Skip situation nodes for steelman purposes
-
-      if (nodeIdPov === speakerPov) continue; // Same POV, not a cross-POV attack
-
-      const label = getNodeLabel(nodeId);
-      if (!label) continue;
-
-      candidates.push({
-        id: `hs-${idx++}`,
-        targetNodeId: nodeId,
-        targetNodeLabel: label,
-        attackerPov: speakerPov,
-        currentSteelman: '', // Filled by the dialog from store data
-        proposedSteelman: '', // Filled by AI condensation
-        sourceEntryId: entry.id,
-        sourceExcerpt: entry.content.slice(0, 300),
-        checked: false,
-        warnings: [],
-      });
-    }
+    out.push({
+      id: nextId(),
+      targetNodeId: nodeId,
+      targetNodeLabel: label,
+      attackerPov: speakerPov,
+      currentSteelman: '', // Filled by the dialog from store data
+      proposedSteelman: '', // Filled by AI condensation
+      sourceEntryId: entry.id,
+      sourceExcerpt: entry.content.slice(0, 300),
+      checked: false,
+      warnings: [],
+    });
   }
+  return out;
+}
 
+function dedupeSteelmans(candidates: HarvestSteelmanItem[]): HarvestSteelmanItem[] {
   // Deduplicate by targetNodeId + attackerPov (keep the one with the longest excerpt)
   const seen = new Map<string, HarvestSteelmanItem>();
   for (const c of candidates) {
@@ -202,6 +200,24 @@ export function extractSteelmanCandidates(
   }
 
   return [...seen.values()];
+}
+
+/** Extract steelman refinement candidates from transcript */
+export function extractSteelmanCandidates(
+  debate: DebateSession,
+  getNodeLabel: (id: string) => string | null,
+  camps: CampSlice,   // t/2778: the topic's camps say who attacks and whose node it is
+): HarvestSteelmanItem[] {
+  const candidates: HarvestSteelmanItem[] = [];
+  let idx = 0;
+  const nextId = () => `hs-${idx++}`;
+
+  for (const entry of debate.transcript) {
+    if (!isSteelmanSource(entry, camps)) continue;
+    candidates.push(...steelmanTargetsOf(entry, getNodeLabel, camps, nextId));
+  }
+
+  return dedupeSteelmans(candidates);
 }
 
 // ── Debate ref extraction ─────────────────────────────────
@@ -352,6 +368,7 @@ export function validateVerdict(
 export function extractConceptCandidates(
   debate: DebateSession,
   allNodeIds: Set<string>,
+  camps: CampSlice,   // t/2778: a camp speaker is shown by the topic's camp label and suggested as that camp
 ): HarvestConceptItem[] {
   const an = debate.argument_network;
   if (!an || an.nodes.length === 0) return [];
@@ -365,8 +382,9 @@ export function extractConceptCandidates(
     // Skip very short claims
     if (node.text.length < 30) continue;
 
-    const speakerLabel = POVER_INFO[node.speaker as Exclude<SpeakerId, 'user'>]?.label || node.speaker;
-    const speakerPov = POV_FOR_POVER[node.speaker] || 'situations';
+    const camp = camps.camps.find(c => c.key === node.speaker);
+    const speakerLabel = camp?.label || node.speaker;
+    const speakerPov = camp?.key || 'situations';
 
     candidates.push({
       id: `hn-${idx++}`,

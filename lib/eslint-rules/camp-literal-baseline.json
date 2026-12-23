@@ -36,7 +36,7 @@
   "lib/debate/envelopes.ts": 2,
   "lib/debate/factCheckFinding.ts": 1,
   "lib/debate/harvestOnSave.ts": 6,
-  "lib/debate/harvestUtils.ts": 13,
+  "lib/debate/harvestUtils.ts": 7,
   "lib/debate/helpers.ts": 6,
   "lib/debate/index.ts": 3,
   "lib/debate/inquiryConfig.ts": 3,

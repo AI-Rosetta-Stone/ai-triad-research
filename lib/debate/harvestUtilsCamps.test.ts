@@ -3,16 +3,25 @@
 
 // t/2778 slice 2: characterization pins for the harvest's steelman and concept candidates, written on the ORIGINAL code (the
 // built-in AI camps) before the topic's camps are passed in.
+// After: the same pins on BUILTIN_AI_CONTEXT, and a three-camp non-AI pack (pack-b, orchard-trade: grower grw-, broker brk-, critic crt-).
 
 import { describe, it, expect } from 'vitest';
 import { extractSteelmanCandidates, extractConceptCandidates } from './harvestUtils.js';
 import { buildHarvestOutput } from './formatters.js';
 import type { DebateSession } from './types.js';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import { BUILTIN_AI_CONTEXT, createTopicContext, parseTopicManifest } from '../topic/browser.js';
+
+const packDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'topic', '__fixtures__', 'two-pack', 'pack-b');
+const orchard = createTopicContext(parseTopicManifest(JSON.parse(readFileSync(path.join(packDir, 'topic.json'), 'utf8')), 'pack-b'), { packRoot: 'pack-b' });
 
 const LONG = 'x'.repeat(120);
 const labels: Record<string, string> = {
   'acc-beliefs-001': 'Acc belief', 'saf-desires-002': 'Saf desire', 'skp-intentions-003': 'Skp intention',
   'sit-001': 'A situation', 'conflict-a': 'A conflict', 'zzz-beliefs-001': 'Unknown prefix',
+  'grw-beliefs-001': 'Grw belief', 'brk-desires-001': 'Brk desire',
 };
 const getNodeLabel = (id: string) => labels[id] ?? null;
 
@@ -27,7 +36,7 @@ const session = (entries: Entry[], anNodes: Array<{ speaker: string; text: strin
   argument_network: { nodes: anNodes.map((n, i) => ({ id: `an-${i}`, text: n.text, speaker: n.speaker, source_entry_id: n.src ?? `e-${i}`, taxonomy_refs: n.refs ?? [] })), edges: [] },
 }) as unknown as DebateSession;
 
-const steel = (entries: Entry[]) => extractSteelmanCandidates(session(entries), getNodeLabel);
+const steel = (entries: Entry[], camps: Parameters<typeof extractSteelmanCandidates>[2] = BUILTIN_AI_CONTEXT) => extractSteelmanCandidates(session(entries), getNodeLabel, camps);
 
 describe('extractSteelmanCandidates on the AI camps (t/2778 slice 2)', () => {
   it('builds one candidate per other camp\'s labelled node, with every field', () => {
@@ -74,8 +83,8 @@ describe('extractSteelmanCandidates on the AI camps (t/2778 slice 2)', () => {
   });
 });
 
-const concepts = (nodes: Array<{ speaker: string; text: string; refs?: string[]; src?: string }>) =>
-  extractConceptCandidates(session([], nodes), new Set());
+const concepts = (nodes: Array<{ speaker: string; text: string; refs?: string[]; src?: string }>, camps: Parameters<typeof extractConceptCandidates>[2] = BUILTIN_AI_CONTEXT) =>
+  extractConceptCandidates(session([], nodes), new Set(), camps);
 
 describe('extractConceptCandidates on the AI camps (t/2778 slice 2)', () => {
   const TEXT = 'A claim that is long enough to count here';
@@ -97,15 +106,40 @@ describe('extractConceptCandidates on the AI camps (t/2778 slice 2)', () => {
   it('skips a claim with refs and one under 30 characters; no network gives none', () => {
     expect(concepts([{ speaker: 'skeptic', text: TEXT, refs: ['skp-intentions-003'] }, { speaker: 'skeptic', text: 'y'.repeat(29) }, { speaker: 'skeptic', text: 'y'.repeat(30) }]).map(c => c.id)).toEqual(['hn-0']);
     expect(concepts([])).toEqual([]);
-    expect(extractConceptCandidates({ ...session([]), argument_network: undefined } as unknown as DebateSession, new Set())).toEqual([]);
+    expect(extractConceptCandidates({ ...session([]), argument_network: undefined } as unknown as DebateSession, new Set(), BUILTIN_AI_CONTEXT)).toEqual([]);
   });
 });
 
 describe('buildHarvestOutput carries both lists (t/2778 slice 2)', () => {
   it('steelmans and concepts come from the same extractors', () => {
     const s = session([{ id: 'e1', speaker: 'safetyist', content: LONG, refs: ['acc-beliefs-001'] }], [{ speaker: 'skeptic', text: 'A claim that is long enough to count here' }]);
-    const out = buildHarvestOutput(s, getNodeLabel, new Set()) as { steelmans: unknown[]; concepts: unknown[] };
-    expect(out.steelmans).toEqual(extractSteelmanCandidates(s, getNodeLabel));
-    expect(out.concepts).toEqual(extractConceptCandidates(s, new Set()));
+    const out = buildHarvestOutput(s, getNodeLabel, new Set(), BUILTIN_AI_CONTEXT) as { steelmans: unknown[]; concepts: unknown[] };
+    expect(out.steelmans).toEqual(extractSteelmanCandidates(s, getNodeLabel, BUILTIN_AI_CONTEXT));
+    expect(out.concepts).toEqual(extractConceptCandidates(s, new Set(), BUILTIN_AI_CONTEXT));
+    expect(out.steelmans).toHaveLength(1);
+    expect(out.concepts).toHaveLength(1);
+  });
+
+  it('passes its camps to both extractors', () => {
+    const s = session([{ id: 'e1', speaker: 'grower', content: LONG, refs: ['brk-desires-001'] }], [{ speaker: 'critic', text: 'A claim that is long enough to count here' }]);
+    const out = buildHarvestOutput(s, getNodeLabel, new Set(), orchard) as { steelmans: Array<{ attackerPov: string }>; concepts: Array<{ suggestedPov: string }> };
+    expect(out.steelmans.map(c => c.attackerPov)).toEqual(['grower']);
+    expect(out.concepts.map(c => c.suggestedPov)).toEqual(['critic']);
+  });
+});
+
+describe('the harvest on another topic\'s camps (t/2778 slice 2: orchard-trade)', () => {
+  it('a pack camp attacks another pack camp\'s node; its own node, an AI node and an AI speaker are skipped', () => {
+    const out = steel([
+      { id: 'e1', speaker: 'grower', content: LONG, refs: ['grw-beliefs-001', 'brk-desires-001', 'acc-beliefs-001'] },
+      { id: 'e2', speaker: 'skeptic', content: LONG, refs: ['grw-beliefs-001'] },
+    ], orchard);
+    expect(out.map(c => [c.attackerPov, c.targetNodeId, c.targetNodeLabel])).toEqual([['grower', 'brk-desires-001', 'Brk desire']]);
+  });
+
+  it('a pack camp speaker is shown by its camp label and suggested as its camp; an AI speaker is a situation', () => {
+    const TEXT = 'A claim that is long enough to count here';
+    expect(concepts([{ speaker: 'grower', text: TEXT }, { speaker: 'broker', text: TEXT }, { speaker: 'accelerationist', text: TEXT }], orchard).map(c => [c.speaker, c.suggestedPov]))
+      .toEqual([['Grower', 'grower'], ['Broker', 'broker'], ['accelerationist', 'situations']]);
   });
 });
