@@ -6,7 +6,8 @@ import path from 'path';
 
 import { resolveDataPath, PROJECT_ROOT } from './fileIO.js';
 import { harvestDebateTestedForSession, type HarvestableSession } from '../../../lib/debate/harvestOnSave.js';
-import { assertSafeId } from '../../../lib/electron-shared/safeId.js';
+import { assertSafeId, isSafeId } from '../../../lib/electron-shared/safeId.js';
+import { isDebateSidecarFile } from '../../../lib/debate/debateSidecarFiles.js';
 import { extractCalibrationData, appendCalibrationLog } from '../../../lib/debate/calibrationLogger.js';
 import { safeSerialize, atomicWriteSync, renameSyncWithRetry } from '../../../lib/debate/persistence.js';
 import { recordLockHolder } from '../../../lib/debate/lockHolder.js';
@@ -163,24 +164,35 @@ function updateIndexEntry(index: DebateIndex, id: string, session: Record<string
   }
 }
 
-/** One-time migration: move any legacy cli-runs/*.json debate files up into DEBATES_DIR.
- *  Rare + sync. Extracted verbatim from listDebateSessions (t/1914 complexity split). */
+/** Move any cli-runs/*.json debate files (the CLI writes there) up into DEBATES_DIR. Rare + sync (t/1914 complexity split). */
 function migrateCliRunsFiles(): void {
   const cliRunsDir = path.join(DEBATES_DIR, 'cli-runs');
   if (!fs.existsSync(cliRunsDir)) return;
   const cliFiles = fs.readdirSync(cliRunsDir).filter(f =>
-    f.endsWith('.json') && (f.startsWith('debate-') || f.endsWith('-debate.json'))
+    f.endsWith('.json') && !isDebateSidecarFile(f) && (f.startsWith('debate-') || f.endsWith('-debate.json'))
   );
-  for (const f of cliFiles) {
-    try {
-      const src = path.join(cliRunsDir, f);
-      const data = JSON.parse(fs.readFileSync(src, 'utf-8'));
-      const dest = path.join(DEBATES_DIR, `debate-${data.id}.json`);
-      if (src !== dest) renameSyncWithRetry(src, dest);
-    } catch (err) {
-      getGlobalRecorder()?.record({ type: 'system.error', component: 'debateIO', level: 'warn', message: `Skipping corrupt cli-runs file: ${f}`, error: { name: (err as Error).name ?? 'Error', message: String(err) } });
-    }
+  for (const f of cliFiles) moveCliRunsFile(cliRunsDir, f);
+}
+
+/** t/2990 (incident t/2970): moves only a file with a safe id onto a free target. Anything else stays where it is, with a WARN. */
+function moveCliRunsFile(cliRunsDir: string, f: string): void {
+  try {
+    const src = path.join(cliRunsDir, f);
+    const id = (JSON.parse(fs.readFileSync(src, 'utf-8')) as { id?: unknown } | null)?.id;
+    if (typeof id !== 'string' || !isSafeId(id)) { warnCliRunsSkip(f, 'it has no safe debate id'); return; }
+    const dest = path.join(DEBATES_DIR, `debate-${id}.json`);
+    if (fs.existsSync(dest)) { warnCliRunsSkip(f, `debate-${id}.json already exists`); return; }
+    renameSyncWithRetry(src, dest);
+  } catch (err) {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'debateIO', level: 'warn', message: `Skipping corrupt cli-runs file: ${f}`, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
   }
+}
+
+/** File names only, never contents. */
+function warnCliRunsSkip(f: string, why: string): void {
+  const message = `cli-runs file left in place: ${f}: ${why}`;
+  console.warn(`WARN debateIO: ${message}`);
+  getGlobalRecorder()?.record({ type: 'system.error', component: 'debateIO', level: 'warn', message });
 }
 
 /** Compute the debate-specific loss context (run_id, turn_count, preserved .tmp path) for
@@ -207,9 +219,9 @@ export async function listDebateSessions(): Promise<DebateSessionSummary[]> {
   const summaries: DebateSessionSummary[] = [];
   let indexDirty = false;
 
-  // Sidecar files (comments, glossary) share the debate- prefix but are not debates.
+  // Sidecar files share the debate- prefix but are not debates.
   const files = fs.readdirSync(DEBATES_DIR).filter(f =>
-    f.endsWith('.json') && f.startsWith('debate-') && !f.endsWith('-comments.json') && !f.endsWith('-glossary.json')
+    f.endsWith('.json') && f.startsWith('debate-') && !isDebateSidecarFile(f)
   );
 
   const readQueue: Array<{ filename: string; filePath: string }> = [];
