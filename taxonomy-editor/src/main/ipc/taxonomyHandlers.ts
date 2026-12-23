@@ -896,6 +896,8 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
       id: string;
       embedding?: number[];
       attribution_embedding?: number[];
+      /** t/3062: the camp whose view this claim restates; the claim is attributed to that camp's nodes. */
+      steelman_of?: string;
       claim_taxonomy_attribution?: ClaimTaxonomyAttribution;
     }
     const b = (payload ?? {}) as { pov: string; claims: AttributionClaim[]; topN?: number };
@@ -906,12 +908,19 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
     const corpusEmbed = (texts: string[], ids?: string[]): Promise<number[][]> =>
       computeEmbeddings(texts, ids);
 
-    const povFile = readTaxonomyFileFor(ctx, pov) as { nodes?: SelectRelevantTaxonomyInput['povNodes'] };
+    // t/3062: the speaker's camp, plus each camp a claim steelmans.
+    const steelmanned = [...new Set(b.claims.map(c => c.steelman_of).filter((c): c is string => !!c && c !== pov))];
+    for (const camp of steelmanned) {
+      if (!ctx.campByKey(camp)) throw new Error(`Invalid steelman_of (expected ${ctx.campKeyList()}), got: ${String(camp)}`);
+    }
+
     // t/4432: exclude superseded nodes — a claim must attribute to a live node, not a
     // historical one (SO C1, t/4355; same rule lib/debate/taxonomyLoader.ts's loadTaxonomy
     // applies). Kept local rather than a shared lib export (p/815#5) — a cross-role contract
     // is T1, and a 1-line filter duplicated in 2 files doesn't need its own abstraction.
-    const povNodes = (povFile?.nodes ?? []).filter(n => !n.superseded_by);
+    const liveCampNodes = (camp: string): SelectRelevantTaxonomyInput['povNodes'] =>
+      ((readTaxonomyFileFor(ctx, camp) as { nodes?: SelectRelevantTaxonomyInput['povNodes'] })?.nodes ?? []).filter(n => !n.superseded_by);
+    const povNodes = liveCampNodes(pov);
     const sitFile = readTaxonomyFileFor(ctx, 'situations') as { nodes?: SelectRelevantTaxonomyInput['situationNodes'] };
     const situationNodes = (sitFile?.nodes ?? []).filter(n => !n.superseded_by);
     const synthRaw = loadSyntheticEmbeddings(ctx);
@@ -919,8 +928,13 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
       ? Object.fromEntries(Object.entries(synthRaw).map(([id, e]) => [id, e.vectors]))
       : null;
 
-    const { nodeEmbeddings } = await assembleNodeEmbeddings(pov, povNodes, situationNodes, corpusEmbed, synth);
+    let { nodeEmbeddings } = await assembleNodeEmbeddings(pov, povNodes, situationNodes, corpusEmbed, synth);
     const candidateNodeIds = new Set(povNodes.map((n: { id: string }) => n.id));
+    for (const camp of steelmanned) {
+      const campNodes = liveCampNodes(camp);
+      nodeEmbeddings = { ...nodeEmbeddings, ...(await assembleNodeEmbeddings(camp, campNodes, [], corpusEmbed, synth)).nodeEmbeddings };
+      for (const n of campNodes) candidateNodeIds.add(n.id);
+    }
 
     const claims = b.claims;
     const summary = computeClaimTaxonomyAttribution(
