@@ -64,16 +64,8 @@
   border-radius: 50%;
 }
 
-.ag-legend-dot-acc {
-  background: #27AE60;
-}
-
-.ag-legend-dot-saf {
-  background: #E74C3C;
-}
-
-.ag-legend-dot-skp {
-  background: #F1C40F;
+.ag-legend-dot[data-camp] {
+  background: var(--camp-color);
 }
 
 .ag-legend-item-supports {

@@ -133,6 +133,7 @@ function SituationPovButtons({ tab, setTab, interpCamps }: {
         <button
           key={c.prefix}
           className={`node-detail-tab taxref-tab-${c.prefix} ${tab === `pov-${c.prefix}` ? 'node-detail-tab-active' : ''}`}
+          data-camp={c.prefix}
           onClick={() => setTab(`pov-${c.prefix}`)}
         >{c.label}</button>
       ))}

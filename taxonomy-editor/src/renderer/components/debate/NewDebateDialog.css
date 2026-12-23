@@ -188,9 +188,7 @@
 /* Debater badge — solid camp-colored chip (t/1366 camp palette). Label + CampGlyph
    both render white (badge sets color:#fff; glyph uses currentColor). The camp color
    comes from data-camp so there's no per-row inline style. */
-.ndd-fullpage .ndd-debater-badge[data-camp='acc'] { background: var(--color-acc); }
-.ndd-fullpage .ndd-debater-badge[data-camp='saf'] { background: var(--color-saf); }
-.ndd-fullpage .ndd-debater-badge[data-camp='skp'] { background: var(--color-skp); }
+.ndd-fullpage .ndd-debater-badge[data-camp] { background: var(--camp-color); }
 .ndd-fullpage .ndd-debater-badge .ndd-debater-icon {
   display: inline-flex;
   align-items: center;
@@ -698,9 +696,7 @@
   gap: 4px;
   padding: 3px 8px 3px 5px;
 }
-.ndd-debater-chip[data-camp='acc'] { background: var(--color-acc); }
-.ndd-debater-chip[data-camp='saf'] { background: var(--color-saf); }
-.ndd-debater-chip[data-camp='skp'] { background: var(--color-skp); }
+.ndd-debater-chip[data-camp] { background: var(--camp-color); }
 .ndd-debater-chip--user {
   background: var(--color-user);
   color: var(--color-on-user); /* t/2498: the soft slate token, with its own on-colour per theme */

@@ -26,7 +26,9 @@ describe('campSlotsOf / campColorCss (t/2728)', () => {
 
   it('the AI topic takes orange, blue and purple by position: the values it draws today', () => {
     expect(campSlotsOf(BUILTIN_AI_CONTEXT)).toEqual([{ prefix: 'acc', slot: 'orange' }, { prefix: 'saf', slot: 'blue' }, { prefix: 'skp', slot: 'purple' }]);
-    expect(campColorCss(BUILTIN_AI_CONTEXT)).toBe(':root,[data-theme]{--color-acc:var(--camp-orange);--color-acc-bg:var(--camp-orange-bg);--color-saf:var(--camp-blue);--color-saf-bg:var(--camp-blue-bg);--color-skp:var(--camp-purple);--color-skp-bg:var(--camp-purple-bg);}');
+    expect(campColorCss(BUILTIN_AI_CONTEXT)).toBe(':root,[data-theme]{--color-acc:var(--camp-orange);--color-acc-bg:var(--camp-orange-bg);--color-saf:var(--camp-blue);--color-saf-bg:var(--camp-blue-bg);--color-skp:var(--camp-purple);--color-skp-bg:var(--camp-purple-bg);}' +
+      '[data-camp="acc"],[data-camp="accelerationist"]{--camp-color:var(--color-acc);--camp-tint:var(--color-acc-bg);}[data-camp="saf"],[data-camp="safetyist"]{--camp-color:var(--color-saf);--camp-tint:var(--color-saf-bg);}[data-camp="skp"],[data-camp="skeptic"]{--camp-color:var(--color-skp);--camp-tint:var(--color-skp-bg);}' +
+      '[data-camp="cc"],[data-camp="sit"],[data-camp="situations"]{--camp-color:var(--color-sit);--camp-tint:var(--color-sit-bg);}');
   });
 
   it('a camp with no slot warns once per topic, naming the topic', () => {

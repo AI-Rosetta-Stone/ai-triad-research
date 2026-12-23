@@ -14,6 +14,7 @@ import { nodePovFromId } from '@lib/debate/nodeIdUtils';
 import { explainNodeStrength } from '../../utils/qbafExplain';
 import './ArgumentGraph.css';
 import { useCampColor } from '../shared/campOptions';
+import { useTopic } from '../../topic/TopicProvider';
 
 // ── Colors & Constants ────────────────────────────────────
 
@@ -95,6 +96,7 @@ interface ArgumentGraphProps {
 
 export function ArgumentGraph({ nodes, edges, selectedNodeId, onSelectNode, turnFilter }: ArgumentGraphProps) {
   const campColor = useCampColor();
+  const topic = useTopic();
   const filteredNodes = useMemo(
     () => turnFilter != null ? nodes.filter(n => n.turn_number <= turnFilter) : nodes,
     [nodes, turnFilter]
@@ -210,9 +212,9 @@ export function ArgumentGraph({ nodes, edges, selectedNodeId, onSelectNode, turn
       {/* Legend */}
       <div className="ag-legend">
         <span className="ag-legend-title">Legend:</span>
-        <span className="ag-legend-item"><span className="ag-legend-dot ag-legend-dot-round ag-legend-dot-acc" /> Acc</span>
-        <span className="ag-legend-item"><span className="ag-legend-dot ag-legend-dot-round ag-legend-dot-saf" /> Saf</span>
-        <span className="ag-legend-item"><span className="ag-legend-dot ag-legend-dot-round ag-legend-dot-skp" /> Skp</span>
+        {topic.camps.map(c => (
+          <span key={c.prefix} className="ag-legend-item"><span className="ag-legend-dot ag-legend-dot-round" data-camp={c.prefix} /> {c.shortLabel}</span>
+        ))}
         <span className="ag-legend-sep">|</span>
         <span className="ag-legend-item">&#9679; Belief</span>
         <span className="ag-legend-item">&#9670; Desire</span>

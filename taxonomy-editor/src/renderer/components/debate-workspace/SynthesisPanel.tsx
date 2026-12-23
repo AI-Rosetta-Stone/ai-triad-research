@@ -169,7 +169,7 @@ function CampChip({ camp }: { camp: CampRef }) {
     );
   }
   return (
-    <span className={`syn-camp-chip ${campClass(camp.id)}`}>
+    <span className={`syn-camp-chip ${campClass(camp.id)}`} data-camp={camp.id}>
       <span className="syn-camp-dot" aria-hidden="true" />
       {camp.label}
     </span>
@@ -184,7 +184,7 @@ function DisputeHeaderChips({ d, chipInHeader }: { d: DisputeCardView; chipInHea
   return (
     <span className="syn-dispute-chips">
       {v.kind === 'camp' && v.camp
-        ? <span className={`syn-verdict-chip ${campClass(v.camp.id)}`}>{v.camp.label} stronger</span>
+        ? <span className={`syn-verdict-chip ${campClass(v.camp.id)}`} data-camp={v.camp.id}>{v.camp.label} stronger</span>
         : <span className="syn-verdict-chip syn-verdict-none">{v.kind === 'none' ? 'No verdict' : 'Unresolved'}</span>}
     </span>
   );
@@ -220,9 +220,9 @@ function DisputeRow({ d, open, onToggle }: { d: DisputeCardView; open: boolean; 
         {d.positions.length > 0 && (
           <div className="syn-positions">
             {d.positions.map((p, i) => (
-              <div key={i} className={`syn-position ${campClass(p.camp.id)}`}>
+              <div key={i} className={`syn-position ${campClass(p.camp.id)}`} data-camp={p.camp.id}>
                 {i === winner
-                  ? <><span className={`syn-camp-chip syn-stronger-pill ${campClass(p.camp.id)}`}>{p.camp.label} · Stronger</span>{d.why && <p className="syn-stronger-reason"><Hl k={`${d.n}.why`} text={strongerLine(d.why)} /></p>}</>
+                  ? <><span className={`syn-camp-chip syn-stronger-pill ${campClass(p.camp.id)}`} data-camp={p.camp.id}>{p.camp.label} · Stronger</span>{d.why && <p className="syn-stronger-reason"><Hl k={`${d.n}.why`} text={strongerLine(d.why)} /></p>}</>
                   : <CampChip camp={p.camp} />}
                 <p><Hl k={`${d.n}.pos${i}`} text={p.stance} /></p>
                 {p.sourceEntryId && <TranscriptLink entryId={p.sourceEntryId} text={p.stance} />}
@@ -376,7 +376,7 @@ function GlanceTally({ strip }: { strip: NonNullable<SynthesisView['strip']> }) 
       <ul className="syn-legend">
         {strip.legend.map(l => (
           <li key={l.key} className="syn-legend-item">
-            <span className={`syn-legend-swatch ${l.key === 'unresolved' || l.key === 'none' ? 'syn-seg-unresolved' : `syn-seg-camp ${campClass(l.key)}`}`} aria-hidden="true" />
+            <span className={`syn-legend-swatch ${l.key === 'unresolved' || l.key === 'none' ? 'syn-seg-unresolved' : `syn-seg-camp ${campClass(l.key)}`}`} data-camp={l.key} aria-hidden="true" />
             <CampText text={l.label} /> <strong>{l.count}</strong>
           </li>
         ))}
@@ -660,7 +660,7 @@ function StrongestArguments({ camps, id }: { camps: SynthesisView['strongestArgu
                 <button
                   key={c.camp.id} ref={el => { tabRefs.current[i] = el; }} type="button" role="tab" id={`${base}-tab-${c.camp.id}`}
                   aria-selected={on} aria-controls={`${base}-panel`} tabIndex={on ? 0 : -1}
-                  className={`debate-mode-seg syn-arg-tab ${campClass(c.camp.id)}${on ? ' debate-mode-seg-active' : ''}`}
+                  className={`debate-mode-seg syn-arg-tab ${campClass(c.camp.id)}${on ? ' debate-mode-seg-active' : ''}`} data-camp={c.camp.id}
                   onClick={() => setPicked(c.camp.id)} onKeyDown={e => onKey(e, i)}
                 >
                   <span className="syn-camp-dot" aria-hidden="true" />{c.camp.label} ({c.items.length})

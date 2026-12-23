@@ -43,9 +43,7 @@
 
 .cdv-camp { margin: 0 0 0.9rem; }
 .cdv-camp-name { margin: 0 0 0.15rem; font-weight: 600; color: var(--text-secondary); }
-.cdv-camp-acc { color: var(--color-acc); }
-.cdv-camp-saf { color: var(--color-saf); }
-.cdv-camp-skp { color: var(--color-skp); }
+.cdv-camp-name[data-camp] { color: var(--camp-color, var(--text-secondary)); }
 .cdv-camp-verdict, .cdv-note { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
 
 .cdv-notice {

@@ -46,6 +46,14 @@ function setResult(result: InquiryResult): void {
   });
 }
 
+describe('InquiryAnswerPanel camp mark (t/2757)', () => {
+  it('marks a situations verdict with data-camp="cc", the hook its colour rule uses', () => {
+    setResult({ ...BASE_RESULT, campVerdicts: [{ camp: 'cc', verdict: 'Shared ground.', nodes: [] }] } as unknown as InquiryResult);
+    const { container } = render(<InquiryAnswerPanel />);
+    expect(container.querySelector('.inquiry-camp[data-camp="cc"]')).not.toBeNull();
+  });
+});
+
 describe('InquiryAnswerPanel Share to Community (t/998)', () => {
   it('is offered on your own run', () => {
     setResult(BASE_RESULT);

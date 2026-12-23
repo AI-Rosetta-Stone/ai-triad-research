@@ -47,7 +47,7 @@ export function OpEdCampTags({ camps, about = false }: { camps: PovKey[]; about?
         );
         return about
           ? <PerspectiveChip key={pov} camp={CAMP_PROFILE[camp]} className={cls}>{label}</PerspectiveChip>
-          : <span key={pov} className={cls}>{label}</span>;
+          : <span key={pov} className={cls} data-camp={camp}>{label}</span>;
       })}
     </span>
   );

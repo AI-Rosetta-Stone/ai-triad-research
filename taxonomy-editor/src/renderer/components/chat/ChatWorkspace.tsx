@@ -113,7 +113,7 @@ function ChatMessageAvatar({ isUser, chatRedesign, speaker, camp }: {
   if (chatRedesign) return <SpeakerIdentity variant="avatar" speaker={speaker} className="chat-message-avatar-identity" />;
   if (!camp) return null;
   return (
-    <div className={`chat-message-avatar camp-${camp}`}>
+    <div className="chat-message-avatar" data-camp={camp}>
       <CampGlyph camp={camp} size={14} />
     </div>
   );

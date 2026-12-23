@@ -199,10 +199,7 @@
   border-left: 4px solid var(--text-muted);
   padding-left: 0.9rem;
 }
-.pov-inquiry-camp-acc { border-left-color: var(--color-acc, var(--text-muted)); }
-.pov-inquiry-camp-saf { border-left-color: var(--color-saf, var(--text-muted)); }
-.pov-inquiry-camp-skp { border-left-color: var(--color-skp, var(--text-muted)); }
-.pov-inquiry-camp-cc { border-left-color: var(--color-sit, var(--text-muted)); }
+.pov-inquiry-camp[data-camp] { border-left-color: var(--camp-color, var(--text-muted)); }
 .pov-inquiry-who {
   font-weight: 600;
   font-size: 0.9rem;

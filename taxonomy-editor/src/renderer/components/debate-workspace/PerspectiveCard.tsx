@@ -74,6 +74,7 @@ export function PerspectiveProfileButton({ camp, className, beforeOpen, openProf
   return (
     <button
       type="button"
+      data-camp={camp}
       className={`perspective-profile-button${className ? ` ${className}` : ''}`}
       onClick={() => { beforeOpen(); openProfile({ camp }); }}
     >
@@ -100,6 +101,7 @@ export function PerspectiveChip({ camp, openProfile = openPerspectiveProfile, cl
     <>
       <button
         type="button"
+        data-camp={camp}
         className={`perspective-chip${className ? ` ${className}` : ''}`}
         aria-haspopup="dialog"
         aria-expanded={anchor !== null}
