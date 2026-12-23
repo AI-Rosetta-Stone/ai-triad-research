@@ -126,6 +126,18 @@ describe('DraftStore follow-ups (t/507)', () => {
     expect(warnedWith('kept 2 unreadable or undated record(s)')).toBe(true);
   });
 
+  it('t/3013: a draft file holding just null is kept, does not count, and does not stop a create', async () => {
+    let t = 1_000_000;
+    const store = createDraftStore({ backend: mockBackend, now: () => t });
+    const nul = normalize('community/_drafts/drf_null.json');
+    files.set(nul, 'null');
+    for (let i = 0; i < 2; i++) {
+      expect((await store.createDraft(basePayload, { topic: aiTopic, nodesById: FIXTURE_NODES, clientId: 'c-null' })).ok).toBe(true);
+      t += AGE;
+    }
+    expect(files.get(nul)).toBe('null');
+  });
+
   it('t/3013: unreadable drafts count as pending only for a while, so kept files never hold the cap for good', async () => {
     let t = 1_000_000;
     const store = createDraftStore({ backend: mockBackend, now: () => t });

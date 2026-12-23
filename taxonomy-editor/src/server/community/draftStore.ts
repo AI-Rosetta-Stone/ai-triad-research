@@ -222,7 +222,7 @@ class DraftStoreImpl implements DraftStore {
           continue;
         }
         // Expired drafts do not count: they are dead content awaiting sweep (TL t/185#44, blocker 1).
-        if (rec.clientId === clientId && new Date(rec.expiresAt as string).getTime() >= this.now()) count++;
+        if (rec?.clientId === clientId && new Date(rec?.expiresAt as string).getTime() >= this.now()) count++;
       }
     } catch (err) {
       log.server.error(`countClientPendingDrafts: list/read failed: ${logSafeError(err)}`);
@@ -746,7 +746,7 @@ class DraftStoreImpl implements DraftStore {
           if (this.stillCountsAsPending(path)) count++;
           continue;
         }
-        if (new Date(rec.expiresAt as string).getTime() >= this.now()) count++;
+        if (new Date(rec?.expiresAt as string).getTime() >= this.now()) count++;
       }
     } catch (err) {
       // B2: a listing failure must refuse, never admit. A partial count would let a draft past the cap.
