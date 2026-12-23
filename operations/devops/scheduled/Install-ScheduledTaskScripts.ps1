@@ -10,7 +10,7 @@ param([string]$Destination = (Join-Path $env:LOCALAPPDATA 'aitriad'), [switch]$S
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'TaskTriggerOffsets.ps1')
 . (Join-Path $PSScriptRoot 'ToolsClone.ps1')
-$names = 'shared-checkout-drift', 'stuck-pr-ping', 'worktree-sweep', 'pr-budget-report', 'installation-snapshot', 'pr-doctor', 'pr-doctor-watchdog', 'disk-alarm', 'scratch-expiry', 'Clear-StaleGitLocks', 'ToolsClone'
+$names = 'shared-checkout-drift', 'stuck-pr-ping', 'worktree-sweep', 'pr-budget-report', 'installation-snapshot', 'pr-doctor', 'pr-doctor-watchdog', 'disk-alarm', 'scratch-expiry', 'data-compliance-notify', 'data-compliance-notify-watchdog', 'Clear-StaleGitLocks', 'ToolsClone'
 if (-not (Test-Path -LiteralPath $Destination)) { throw "Destination $Destination does not exist" }
 # No LOCALAPPDATA (a non-Windows runner, where the tests run in CI) means there is no real destination and no Windows task: the clone and trigger steps are skipped, they do not throw.
 $realDestination = if ($env:LOCALAPPDATA) { [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'aitriad')).TrimEnd('\') } else { $null }
