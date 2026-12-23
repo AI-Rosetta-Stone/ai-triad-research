@@ -3,6 +3,8 @@
 # Nothing here runs the scheduled task, sends a report or repairs a lock. Run (Pester 5.7.1 only, t/859): Import-Module Pester -RequiredVersion 5.7.1; Invoke-Pester -Path tests/PrBudgetReportLockPath.Tests.ps1
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'LocalAppDataIsolation.Helpers.ps1')
+    Enter-IsolatedLocalAppData   # t/2956: wrapper start markers must not reach the real logs
     $script:SavedGit = @{ Global = $env:GIT_CONFIG_GLOBAL; NoSystem = $env:GIT_CONFIG_NOSYSTEM }
     $script:EmptyGitConfig = Join-Path ([IO.Path]::GetTempPath()) ('t2872p-gitconfig-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
     New-Item -ItemType File -Path $script:EmptyGitConfig | Out-Null
@@ -51,6 +53,7 @@ BeforeAll {
 AfterAll {
     $env:GIT_CONFIG_GLOBAL = $script:SavedGit.Global; $env:GIT_CONFIG_NOSYSTEM = $script:SavedGit.NoSystem
     Remove-Item -LiteralPath $script:EmptyGitConfig, $script:LogFile -Force -ErrorAction SilentlyContinue
+    Exit-IsolatedLocalAppData
 }
 
 Describe 'the production path: shipped bounded git -> Invoke-WorktreeCheckout -> shipped outer catch -> log (t/2872#19)' {

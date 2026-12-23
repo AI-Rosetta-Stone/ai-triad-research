@@ -3,6 +3,8 @@
 # Invoke-Pester ./tests/DataComplianceNotify.Tests.ps1
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'LocalAppDataIsolation.Helpers.ps1')
+    Enter-IsolatedLocalAppData   # t/2956: wrapper start markers must not reach the real logs
     # t/2802: this file names ai-triad-data issues; keep every child process off the real data checkout anyway.
     . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')
     $null = Enter-IsolatedDataRoot
@@ -91,6 +93,7 @@ AfterAll {
     $script:Server | Remove-Job -Force
     Remove-Item Env:T2951_DIR -ErrorAction SilentlyContinue
     Exit-IsolatedDataRoot
+    Exit-IsolatedLocalAppData
 }
 
 Describe 'data-compliance notifier' {

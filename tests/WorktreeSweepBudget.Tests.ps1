@@ -2,6 +2,8 @@
 # Drives the REAL functions of operations/devops/scheduled/worktree-sweep.ps1 with a real node process; nothing is installed, registered or pinged.
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'LocalAppDataIsolation.Helpers.ps1')
+    Enter-IsolatedLocalAppData   # t/2956: wrapper start markers must not reach the real logs
     $script:File = Join-Path (Split-Path $PSScriptRoot -Parent) 'operations/devops/scheduled/worktree-sweep.ps1'
     $script:Ast = [System.Management.Automation.Language.Parser]::ParseFile($script:File, [ref]$null, [ref]$null)
     foreach ($fn in 'Resolve-ProgramPath', 'Invoke-BoundedProcess', 'Add-SweepJobType', 'New-SweepJob', 'Get-SweepJobCount', 'Stop-SweepJob', 'Invoke-SweepRun', 'Invoke-SweepAndReport', 'Get-SweepBound', 'Get-SweepTimeoutText') {
@@ -22,6 +24,8 @@ BeforeAll {
         $dir
     }
 }
+
+AfterAll { Exit-IsolatedLocalAppData }
 
 Describe 'worktree-sweep.ps1 bounds the sweep (t/2986)' {
     BeforeEach {
@@ -125,7 +129,7 @@ Describe 'a stalled removal in the real chain is killed, and the alert names the
         $run.TimedOut | Should -BeTrue -Because (@($run.Out) -join ' | ')
         # nothing of the killed run is left: a surviving sh loop would go on removing worktrees
         Start-Sleep -Seconds 1
-        $left = if ($IsWindows) { @(Get-CimInstance Win32_Process -Filter "Name = 'sleep.exe' OR Name = 'bash.exe' OR Name = 'sh.exe' OR Name = 'git.exe'" | Where-Object { $_.CommandLine -match '45\.17|reference-transaction|sweep-landed-worktrees' }) } else { @() }
+        $left = if ($IsWindows) { @(Get-CimInstance Win32_Process -Filter "Name = 'sleep.exe' OR Name = 'bash.exe' OR Name = 'sh.exe' OR Name = 'git.exe'" | Where-Object { $_.CommandLine -match ('45\.17|sweep-landed-worktrees|' + (Split-Path (Split-Path $s.Repo) -Leaf)) }) } else { @() }
         @($left | ForEach-Object { '{0} {1}' -f $_.Name, $_.CommandLine }) | Should -BeNullOrEmpty
         (Get-SweepTimeoutText 20 $run.Out) | Should -Match 'removing \S+slow \(slow\)'
         if ($IsWindows) { $run.Termination | Should -Be 'all its processes are confirmed ended' }
