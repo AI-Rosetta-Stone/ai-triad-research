@@ -60,6 +60,9 @@ try {
     if (Test-Path -LiteralPath $LastRunPath) {
         try { $lastExit = [int](Get-Content -Raw -LiteralPath $LastRunPath | ConvertFrom-Json).exit } catch { $reasons.Add('last-run-unreadable') }
         if ($null -ne $lastExit -and $lastExit -ne 0) { $reasons.Add("last-run-exit-$lastExit") }
+        # t/2932: three or more runs in a row completed on old code (the fetch kept failing) is not healthy, though each exited 0.
+        $streak = 0; try { $streak = [int](Get-Content -Raw -LiteralPath $LastRunPath | ConvertFrom-Json).staleStreak } catch { $streak = 0 }   # an unreadable record is already reported above
+        if ($streak -ge 3) { $reasons.Add('old-code-streak') }
     } else { $reasons.Add('no-last-run-record') }
 
     if ($reasons.Count -eq 0) { if (Test-Path -LiteralPath $StatePath) { Remove-Item -LiteralPath $StatePath -Force }; Log 'healthy: no alert'; exit 0 }
