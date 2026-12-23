@@ -359,6 +359,18 @@ Describe 'pr-doctor.ps1 falls back to the last good checkout when the fetch fail
         function script:Set-RecordAge($F, [double]$Hours) { $r = Get-Record $F; @{ head = $r.head; at = (Get-Date).ToUniversalTime().AddHours(-$Hours).ToString('o') } | ConvertTo-Json -Compress | Set-Content -LiteralPath (Join-Path $F.Base 'pr-doctor-last-good.json') }
         # one run with a fresh wrapper log, so each assertion reads only its own run
         function script:Invoke-Tick($F, $S, [int]$NodeExit = 0, [string[]]$Extra = @()) { Remove-Item -LiteralPath $F.Wlog -ErrorAction SilentlyContinue; Invoke-Doctor $F $S $NodeExit 'summary line' $Extra }
+        # git-remote-fake: attempt N prints attempt-N.txt (the last one repeats) and fails; set as origin `fake::x`, real git runs it
+        function script:Invoke-FakeFetch($F, $S, [string[]]$Attempts) {
+            $dir = Join-Path $F.Base ('fake-' + [guid]::NewGuid().ToString('N').Substring(0, 6)); New-Item -ItemType Directory -Path $dir | Out-Null
+            for ($i = 0; $i -lt $Attempts.Count; $i++) { [IO.File]::WriteAllText((Join-Path $dir ('attempt-{0}.txt' -f ($i + 1))), ($Attempts[$i] -replace "`r`n", "`n") + "`n") }
+            $helper = "#!/bin/sh`nd=`"`$FAKE_FETCH_DIR`"`nn=`$(cat `"`$d/n`" 2>/dev/null || echo 0); n=`$((n+1)); echo `$n > `"`$d/n`"`nf=`"`$d/attempt-`$n.txt`"; [ -f `"`$f`" ] || f=`"`$d/attempt-$($Attempts.Count).txt`"`ncat `"`$f`" >&2`nexit 128`n"
+            [IO.File]::WriteAllText((Join-Path $dir 'git-remote-fake'), $helper)
+            if (-not $IsWindows) { chmod +x (Join-Path $dir 'git-remote-fake') }
+            Set-Remote $F 'fake::x'
+            $path = $env:PATH
+            try { $env:PATH = $dir + [IO.Path]::PathSeparator + $path; $env:FAKE_FETCH_DIR = $dir -replace '\\', '/'; Invoke-Tick $F $S }
+            finally { $env:PATH = $path; Remove-Item Env:FAKE_FETCH_DIR -ErrorAction SilentlyContinue }
+        }
     }
     BeforeEach {
         $script:F = New-Fixture; $script:S = Start-ChatStub
@@ -417,6 +429,47 @@ Describe 'pr-doctor.ps1 falls back to the last good checkout when the fetch fail
         $r.Log | Should -Not -Match 'damaged'
         $r.Exit | Should -Be 0 -Because ($r.Out + $r.Log)
         $r.Log | Should -Match 'sweep: ARGS'; $r.Log | Should -Match 'completed on OLD CODE'
+    }
+    # t/2932#10: the real wrapper and real git; only the transport is a stand-in (a remote helper that prints a chosen error and fails, one message per attempt)
+    It 'network failure falls back to the old copy: <_>' -ForEach @(
+        'fatal: unable to access: Failed to connect to github.com port 443'
+        'fatal: unable to access: Connection timed out'
+        'fatal: unable to access: Recv failure: Connection was reset'
+        'fatal: unable to access: The requested URL returned error: 503'
+        'fatal: unable to access: The requested URL returned error: 429'
+        'fatal: unable to access: OpenSSL SSL_connect: SSL_ERROR_SYSCALL in connection to github.com:443'
+        'error: RPC failed; curl 92 HTTP/2 stream 5 was not closed cleanly'
+        'fatal: the remote end hung up unexpectedly'
+        'fatal: unable to access: schannel: failed to receive handshake, SSL/TLS connection failed'
+        'fatal: unable to access: Empty reply from server'
+        'fatal: early EOF'
+    ) {
+        $r = Invoke-FakeFetch $script:F $script:S @($_)
+        $r.Log | Should -Match ([regex]::Escape($_.Substring(0, [Math]::Min(30, $_.Length)))) -Because 'the helper was the transport'
+        $r.Exit | Should -Be 0 -Because ($r.Out + $r.Log)
+        $r.Log | Should -Match 'sweep: ARGS'; $r.Log | Should -Match 'completed on OLD CODE'
+    }
+    It 'stops the run, alone or beside a hang-up: <_>' -ForEach @(
+        'fatal: Authentication failed for ''https://github.com/x/y.git/'''
+        'fatal: could not read Username for ''https://github.com'': terminal prompts disabled'
+        'fatal: unable to access: The requested URL returned error: 403'
+        'fatal: unable to access: SSL certificate problem: unable to get local issuer certificate'
+        'remote: Repository not found.'
+        'fatal: not a git repository (or any of the parent directories): .git'
+    ) {
+        foreach ($lines in @(, @($_)) + @(, @("$_`nfatal: the remote end hung up unexpectedly"))) {
+            $r = Invoke-FakeFetch $script:F $script:S $lines
+            $r.Exit | Should -Be 1 -Because $r.Log
+            $r.Log | Should -Match 'not transient'
+            $r.Log | Should -Not -Match 'sweep: ARGS|OLD CODE'
+        }
+    }
+    It 'a stopping message on an EARLIER attempt is not lost to a retry that then fails for a temporary reason' {
+        $r = Invoke-FakeFetch $script:F $script:S @(
+            "fatal: Authentication failed for 'https://github.com/x/y.git/'`nerror: Operation too slow. Less than 1000 bytes/sec"
+            'fatal: unable to access: Connection timed out')
+        $r.Exit | Should -Be 1 -Because $r.Log
+        $r.Log | Should -Not -Match 'sweep: ARGS|OLD CODE|retryable error'
     }
     It 'a copy last updated over 6 h ago refuses (exit 1, no sweep, the Lead is pinged)' {
         Set-RecordAge $script:F 6.1; Set-Remote $script:F $script:Refused
@@ -555,44 +608,6 @@ Describe 'pr-doctor.ps1 fallback helpers (t/2932)' {
         . ([scriptblock]::Create((& $fn 'Assert-TimeForNode')))
         $script:RetryText = & $fn 'Invoke-GitFetchRetry'
         $script:Source = Get-Content -Raw -LiteralPath $script:Wrapper
-    }
-    It 'fetch failures are classed by the REAL function: network failures fall back, auth and certificate failures stop the run, and a stopping message wins (TL review of #8345)' {
-        $t = $null; $e = $null
-        $ast = [System.Management.Automation.Language.Parser]::ParseFile($script:Wrapper, [ref]$t, [ref]$e)
-        . ([scriptblock]::Create($ast.Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq 'Get-DoctorFetchOutcome' }, $true).Extent.Text))
-        foreach ($n in 'RetriedFetchPattern', 'TransientFetchPattern', 'StopFetchPattern') {
-            $a = $ast.Find({ param($x) $x -is [System.Management.Automation.Language.AssignmentStatementAst] -and $x.Left.Extent.Text -eq "`$script:$n" }, $true)
-            if ($a) { . ([scriptblock]::Create($a.Extent.Text)) }
-        }
-        function Log($m) {}
-        $script:PreNodeBudgetSeconds = 210; $script:PreNodeClock = [Diagnostics.Stopwatch]::StartNew()
-        function Invoke-GitFetchRetry { param($Dir, $Runner, $Sleep) [pscustomobject]@{ Code = 128; Out = $script:Lines } }
-        $transient = @(
-            'fatal: unable to access: Could not resolve host: github.com'
-            'fatal: unable to access: Failed to connect to github.com port 443'
-            'fatal: unable to access: Connection timed out'
-            'fatal: unable to access: Recv failure: Connection was reset'
-            'fatal: unable to access: The requested URL returned error: 503'
-            'fatal: unable to access: The requested URL returned error: 429'
-            'fatal: unable to access: OpenSSL SSL_connect: SSL_ERROR_SYSCALL in connection to github.com:443'
-            'error: RPC failed; curl 92 HTTP/2 stream 5 was not closed cleanly'
-            'fatal: the remote end hung up unexpectedly'
-            'fatal: unable to access: schannel: failed to receive handshake, SSL/TLS connection failed'
-            'fatal: unable to access: Empty reply from server'
-            'fatal: early EOF'
-            'fatal: unable to access: Operation too slow. Less than 1000 bytes/sec transferred the last 20 seconds'
-        )
-        foreach ($m in $transient) { $script:Lines = @($m); (Get-DoctorFetchOutcome 'x').Ok | Should -BeFalse -Because $m }
-        $stop = @(
-            'fatal: Authentication failed for ''https://github.com/x/y.git/'''
-            'fatal: unable to access: SSL certificate problem: unable to get local issuer certificate'
-            'remote: Repository not found.'
-            'fatal: not a git repository (or any of the parent directories): .git'
-        )
-        foreach ($m in $stop) {
-            $script:Lines = @($m); { Get-DoctorFetchOutcome 'x' } | Should -Throw '*not transient*' -Because $m
-            $script:Lines = @($m, 'fatal: the remote end hung up unexpectedly'); { Get-DoctorFetchOutcome 'x' } | Should -Throw '*not transient*' -Because "$m wins over a hang-up"
-        }
     }
     It 'the record age bound is 0 to 6 h exactly: 6 h runs, a second more refuses, and a timestamp even a second in the future refuses' {
         $t = $null; $e = $null
