@@ -448,13 +448,69 @@ Describe 'pr-doctor.ps1 falls back to the last good checkout when the fetch fail
         $r.Log | Should -Match 'the first fetch failed and there is no checkout to run'
         Test-Path (Get-Worktree $script:F) | Should -BeFalse
     }
-    It 'on old code a failing sweep (live PR reads failing) still fails and pings, and does not reset the count' {
+    It 'a failed run keeps the old-code count (on old code AND on current code): it neither advances nor resets, and the alert fires on the third COMPLETION' {
+        $streak = { (Get-Content -Raw $script:F.Last | ConvertFrom-Json).staleStreak }
+        $origin = Join-Path $script:F.Base 'origin.git'
+        Set-Remote $script:F $script:Refused
+        Invoke-Tick $script:F $script:S | Out-Null; Invoke-Tick $script:F $script:S | Out-Null
+        & $streak | Should -Be 2
+        (Invoke-Tick $script:F $script:S 1).Exit | Should -Be 1
+        & $streak | Should -Be 2 -Because 'a failed sweep on old code is not a completion'
+        Set-Remote $script:F $origin
+        (Invoke-Tick $script:F $script:S 1).Exit | Should -Be 1
+        & $streak | Should -Be 2 -Because 'a failed run on current code does not hide an ongoing streak'
+        @((Get-Pings $script:S) | Where-Object { $_.Body -match 'completed on OLD CODE' }).Count | Should -Be 0
         Set-Remote $script:F $script:Refused
         Invoke-Tick $script:F $script:S | Out-Null
-        $r = Invoke-Tick $script:F $script:S 1
+        & $streak | Should -Be 3
+        @((Get-Pings $script:S) | Where-Object { $_.Body -match 'completed on OLD CODE' }).Count | Should -Be 1
+    }
+    # 2: the time check sits at the node start, after the token mint
+    It 'the sweep must still fit at the moment node STARTS: a slow token mint on old code refuses instead of starting node' {
+        $mod = Join-Path $script:F.Repo 'operations/devops/AgentAppToken.psm1'
+        Set-Content -LiteralPath $mod -Value 'function Invoke-AsAgentApp { param([string]$Role, [scriptblock]$ScriptBlock) Start-Sleep -Seconds ([int]$env:STUB_TOKEN_SLEEP); $env:GH_TOKEN = ''stub''; & $ScriptBlock }'
+        Invoke-Git $script:F.Repo @('add', '-A'); Invoke-Git $script:F.Repo @('commit', '-q', '-m', 'stub token'); Invoke-Git $script:F.Repo @('push', '-q', 'origin', 'main')
+        (Invoke-Tick $script:F $script:S).Exit | Should -Be 0
+        Set-Remote $script:F $script:Refused
+        try {
+            # node limit 1050 s leaves 1200 - 1050 - 60 = 90 s before node must start
+            $env:STUB_TOKEN_SLEEP = '0'
+            $ok = Invoke-Tick $script:F $script:S 0 @('-NodeLimitArg', '1050')
+            $ok.Log | Should -Match 'sweep: ARGS' -Because ('control: ' + $ok.Log)
+            $env:STUB_TOKEN_SLEEP = '95'
+            $r = Invoke-Tick $script:F $script:S 0 @('-NodeLimitArg', '1050')
+        } finally { Remove-Item Env:STUB_TOKEN_SLEEP -ErrorAction SilentlyContinue }
+        $r.Exit | Should -Be 1 -Because $r.Log
+        $r.Log | Should -Match 'the sweep needs its 1050 s limit'
+        $r.Log | Should -Not -Match 'sweep: ARGS|stage node'
+    }
+    # 3: the real sweep, GitHub unreachable
+    It 'on old code the REAL sweep still reads PRs live: with GitHub unreachable it fails and pings, never completes' {
+        $dir = Join-Path $script:F.Repo 'operations/devops'
+        Copy-Item (Join-Path $script:Root 'operations/devops/*.mjs') $dir -Force
+        Copy-Item (Join-Path $script:Root 'operations/devops/*.json') $dir -Force
+        Invoke-Git $script:F.Repo @('add', '-A'); Invoke-Git $script:F.Repo @('commit', '-q', '-m', 'real sweep'); Invoke-Git $script:F.Repo @('push', '-q', 'origin', 'main')
+        $proxy = $env:HTTPS_PROXY, $env:HTTP_PROXY
+        try {
+            $env:HTTPS_PROXY = 'http://127.0.0.1:1'; $env:HTTP_PROXY = 'http://127.0.0.1:1'
+            Invoke-Tick $script:F $script:S 0 @('-InitLedger') | Out-Null
+            Set-Remote $script:F $script:Refused
+            $r = Invoke-Tick $script:F $script:S 0 @('-InitLedger')
+        } finally { $env:HTTPS_PROXY = $proxy[0]; $env:HTTP_PROXY = $proxy[1] }
+        $r.Log | Should -Match 'running the sweep on OLD CODE'
+        $r.Log | Should -Match 'sweep: .*REFUSED: list open PRs'
         $r.Exit | Should -Be 1
-        (Get-Pings $script:S).Count | Should -Be 1
-        (Get-Content -Raw $script:F.Last | ConvertFrom-Json).staleStreak | Should -Be 2
+        $r.Log | Should -Not -Match 'completed on OLD CODE|clean: no alert'
+    }
+    # 4: inherited tracing
+    It 'tracing that is already ON in the environment does not reach the doctor fetch, and stays on for everything else' {
+        $trace = Join-Path $script:F.Base 'inherited-trace.log'
+        $env:GIT_TRACE = $trace -replace '\\', '/'
+        try { $r = Invoke-Tick $script:F $script:S } finally { Remove-Item Env:GIT_TRACE -ErrorAction SilentlyContinue }
+        $r.Exit | Should -Be 0 -Because $r.Log
+        $text = Get-Content -Raw -LiteralPath $trace
+        $text | Should -Match 'rev-parse' -Because 'the inherited tracing was really on for the other git calls'
+        $text | Should -Not -Match 'fetch -q origin|upload-pack'
     }
     It 'three old-code completions in a row ping the Lead once; the watchdog reports it; a run with current code resets' {
         Set-Remote $script:F $script:Refused
@@ -487,6 +543,23 @@ Describe 'pr-doctor.ps1 fallback helpers (t/2932)' {
         . ([scriptblock]::Create((& $fn 'Assert-TimeForNode')))
         $script:RetryText = & $fn 'Invoke-GitFetchRetry'
         $script:Source = Get-Content -Raw -LiteralPath $script:Wrapper
+    }
+    It 'the record age bound is 0 to 6 h exactly: 6 h runs, a second more refuses, and a timestamp even a second in the future refuses' {
+        $t = $null; $e = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($script:Wrapper, [ref]$t, [ref]$e)
+        . ([scriptblock]::Create($ast.Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq 'Get-LastGoodCheckout' }, $true).Extent.Text))
+        $tmp = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ('t2932-age-' + [guid]::NewGuid().ToString('N').Substring(0, 8)))
+        $head = 'a' * 40
+        function Get-WorktreeGitDir { $tmp.FullName }
+        function Invoke-GitBounded { param($Dir, $GitArgs, $Stage) [pscustomobject]@{ Code = 0; Out = @(if ($GitArgs[0] -eq 'rev-parse') { $head }) } }
+        $now = [datetime]::new(2026, 12, 22, 20, 0, 0, [DateTimeKind]::Utc)
+        $try = { param([double]$ageSeconds) $p = Join-Path $tmp 'rec.json'; @{ head = $head; at = $now.AddSeconds(-$ageSeconds).ToString('o') } | ConvertTo-Json -Compress | Set-Content -LiteralPath $p; Get-LastGoodCheckout -Dir 'x' -Path $p -Now $now }
+        try {
+            (& $try 0).AgeMinutes | Should -Be 0
+            (& $try 21600).AgeMinutes | Should -Be 360
+            { & $try 21601 } | Should -Throw '*over 6 h*'
+            { & $try -1 } | Should -Throw '*dated in the future*'
+        } finally { Remove-Item -LiteralPath $tmp -Recurse -Force }
     }
     It 'the sweep must keep its whole limit inside the task limit: 210 s passed is allowed, 211 s is refused' {
         $script:TaskLimitSeconds = 1200; $script:NodeHardLimitSeconds = 930

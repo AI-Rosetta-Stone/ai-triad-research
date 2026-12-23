@@ -33,7 +33,8 @@ param(
     [switch]$NoAppToken,
     [switch]$ForceToolsClone,   # t/2386: use the lean tools clone even with an explicit -Repo (the Pester test of the clone path; the task passes neither)
     [string]$StageTimeoutArg = '',   # t/2932: tests only; empty keeps the built-in git stage limit
-    [string]$PreNodeArg = ''         # t/2932: tests only; empty keeps the built-in pre-node budget
+    [string]$PreNodeArg = '',        # t/2932: tests only; empty keeps the built-in pre-node budget
+    [string]$NodeLimitArg = ''       # t/2932: tests only; empty keeps the built-in node hard limit
 )
 $ErrorActionPreference = 'Stop'
 # t/2385 step 1: start-of-run marker - a run that dies before its first real log line still leaves a trace.
@@ -90,6 +91,7 @@ $script:GitStageTimeoutSeconds = Get-ValidSeconds 'git stage timeout' $script:Gi
 $script:PreNodeBudgetSeconds = Get-ValidSeconds 'pre-node budget' $script:PreNodeBudgetSeconds 30 600
 $script:TaskLimitSeconds = 1200      # the task's execution limit (PT20M)
 $script:NodeHardLimitSeconds = 930   # 15 min 30 s: the sweep's 15 min budget plus 30 s
+if ($NodeLimitArg) { $script:NodeHardLimitSeconds = $NodeLimitArg }
 $script:NodeHardLimitSeconds = Get-ValidSeconds 'node hard limit' $script:NodeHardLimitSeconds 60 1100
 $script:PreNodeClock = [Diagnostics.Stopwatch]::StartNew()
 $script:StageTimes = [System.Collections.Generic.List[string]]::new()
@@ -352,7 +354,11 @@ function Invoke-WorktreeCheckout {
 # t/2871#38 also stops the fetch trace (t/2128) for the doctor: it runs this untraced runner. The copied fetch functions above are unchanged.
 function Invoke-DoctorFetch {
     param([string]$Dir)
-    $script:LastFetch = Invoke-GitBounded -Dir $Dir -GitArgs @('-c', 'http.lowSpeedLimit=1000', '-c', 'http.lowSpeedTime=20', '-c', 'gc.auto=0', '-c', 'maintenance.auto=false', 'fetch', '-q', 'origin', 'main') -Stage 'git fetch'
+    # an INHERITED GIT_TRACE* (or GIT_CURL_VERBOSE) would be passed to the child: clear them for this call only, then put them back.
+    $saved = @{}
+    foreach ($v in @(Get-ChildItem Env: | Where-Object { $_.Name -like 'GIT_TRACE*' -or $_.Name -eq 'GIT_CURL_VERBOSE' })) { $saved[$v.Name] = $v.Value; [Environment]::SetEnvironmentVariable($v.Name, $null) }
+    try { $script:LastFetch = Invoke-GitBounded -Dir $Dir -GitArgs @('-c', 'http.lowSpeedLimit=1000', '-c', 'http.lowSpeedTime=20', '-c', 'gc.auto=0', '-c', 'maintenance.auto=false', 'fetch', '-q', 'origin', 'main') -Stage 'git fetch' }
+    finally { foreach ($n in $saved.Keys) { [Environment]::SetEnvironmentVariable($n, $saved[$n]) } }
     return $script:LastFetch
 }
 # Transient = the retried errors of Invoke-GitFetchRetry (pinned equal by a test) plus connection-level and server 5xx failures.
@@ -394,7 +400,7 @@ function Get-LastGoodCheckout {
     } catch { & $refuse ('its record cannot be read (' + $_.Exception.Message.Split([char]10)[0] + ')') }
     if ($head -notmatch '^[0-9a-f]{40}$') { & $refuse 'its record holds no commit id' }
     $age = $Now.ToUniversalTime() - $at
-    if ($age.TotalMinutes -lt -5) { & $refuse ('its record is dated in the future ({0:o})' -f $at) }
+    if ($age.TotalSeconds -lt 0) { & $refuse ('its record is dated in the future ({0:o})' -f $at) }
     if ($age.TotalHours -gt $MaxAgeHours) { & $refuse ('its last successful update was {0:N1} h ago ({1}), over {2} h' -f $age.TotalHours, $head.Substring(0, 9), $MaxAgeHours) }
     $gitDir = Get-WorktreeGitDir $Dir
     if (-not $gitDir -or -not (Test-Path -LiteralPath $gitDir -PathType Container)) { & $refuse 'it is not a linked worktree' }
@@ -484,7 +490,6 @@ try {
     } else {
         Log ('WARN: ' + $fetched.Why)
         $script:OldCode = Get-LastGoodCheckout -Dir $wt -Path $LastGoodPath
-        Assert-TimeForNode $script:PreNodeClock.Elapsed.TotalSeconds
         Log ('WARN: running the sweep on OLD CODE: commit {0}, last updated {1} min ago (the fetch failed; PR state is still read live)' -f $script:OldCode.Head, $script:OldCode.AgeMinutes)
         Log ('stage pre-node: done {0:N1} s after the wrapper started' -f $script:PreNodeClock.Elapsed.TotalSeconds)
     }
@@ -500,6 +505,8 @@ try {
     # t/1753: node runs under a HARD cap that kills its whole process tree. Its own run budget (15 min, #6487) is the normal end; this is the backstop for a stall that budget cannot see.
     $runNode = {
         param([string[]]$a)
+        # t/2932: checked HERE, at the start of node on both the App-token and the plain path, so a slow token mint counts.
+        if ($script:OldCode) { Assert-TimeForNode $script:PreNodeClock.Elapsed.TotalSeconds }
         $r = Invoke-BoundedProcess -File 'node' -ArgumentList $a -TimeoutSeconds $script:NodeHardLimitSeconds -Stage 'node'
         if ($r.TimedOut) { Log ('ERROR: node ran past its hard limit of {0} s and was killed with its child processes (the sweep budget is 15 min)' -f $script:NodeHardLimitSeconds); Log (Get-StallSnapshot) }
         $r
@@ -530,7 +537,7 @@ try {
     $res.Out | ForEach-Object { Log "sweep: $_" }
     $code = [int]$res.Code
     Log "node exit $code"
-    Write-LastRun $code
+    Write-LastRun $code -Failed:($code -ne 0)
     if ($code -eq 0 -and $script:OldCode) {
         $streak = Get-StaleStreak $LastRunPath
         Log ('completed on OLD CODE ({0}, {1} min old), {2} in a row: not a clean run' -f $script:OldCode.Head.Substring(0, 9), $script:OldCode.AgeMinutes, $streak)
