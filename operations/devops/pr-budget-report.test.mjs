@@ -15,6 +15,8 @@ let n = 1000;
 const table = (tickets) => ['| Ticket | Owner |', '|---|---|', ...tickets.map((t) => `| ${t} | A |`)].join('\n');
 const mk = (over = {}) => ({ number: ++n, title: `pr ${n}`, body: '', createdAt: `${TODAY}T01:00:00Z`, mergedAt: `${TODAY}T10:00:00Z`, headRefName: `fix/x-${n}`, state: 'MERGED', author: 'jpsnover', ...over });
 const quiet = { log: () => {}, warn: () => {} };
+// t/2737: the stalled/owed sources, injected so the older tests never reach the ticket-nudge interface.
+const STALL_STUB = async () => ({ stalled: { ok: true, count: 0, snapshotAt: Date.parse(NOW) }, owed: { ok: true, snapshotAt: Date.parse(NOW), items: [], unreadable: [] } });
 
 test('ticketsOf: the body table wins; else the t/<N> refs in title and branch', () => {
   assert.deepEqual(ticketsOf(mk({ body: table(['t/1', 't/2', 't/2', 't/3']) })), ['t/1', 't/2', 't/3']);
@@ -100,13 +102,13 @@ test('messages: exactly one, to the TL; never to the sender or human; dry-run se
   const r = analyze(prs, NOW);
   assert.deepEqual(planMessages(r, { tl: 'tl-id' }).map((m) => m.to), ['tl-id']);
   const sent = [];
-  const out = await run({ repo: 'o/r', json: false, send: true, sender: 's', tl: 'tl-id' }, { now: Date.parse(NOW), fetch: () => ({ prs, calls: 1 }), appRun: async (app, cmd, args) => { sent.push(args.to); return {}; }, ...quiet });
+  const out = await run({ repo: 'o/r', json: false, send: true, sender: 's', tl: 'tl-id' }, { now: Date.parse(NOW), readStall: STALL_STUB, fetch: () => ({ prs, calls: 1 }), appRun: async (app, cmd, args) => { sent.push(args.to); return {}; }, ...quiet });
   assert.deepEqual(sent, ['tl-id']); assert.equal(out.failed.length, 0);
   const self = [];
-  await run({ repo: 'o/r', json: false, send: true, sender: 'tl-id', tl: 'tl-id' }, { now: Date.parse(NOW), fetch: () => ({ prs, calls: 1 }), appRun: async (a, c, args) => { self.push(args.to); }, ...quiet });
+  await run({ repo: 'o/r', json: false, send: true, sender: 'tl-id', tl: 'tl-id' }, { now: Date.parse(NOW), readStall: STALL_STUB, fetch: () => ({ prs, calls: 1 }), appRun: async (a, c, args) => { self.push(args.to); }, ...quiet });
   assert.deepEqual(self, []);
   const dry = [];
-  await run({ repo: 'o/r', json: true, send: false, tl: 'tl-id' }, { now: Date.parse(NOW), fetch: () => ({ prs, calls: 1 }), appRun: async (...a) => { dry.push(a); }, ...quiet });
+  await run({ repo: 'o/r', json: true, send: false, tl: 'tl-id' }, { now: Date.parse(NOW), readStall: STALL_STUB, fetch: () => ({ prs, calls: 1 }), appRun: async (...a) => { dry.push(a); }, ...quiet });
   assert.equal(dry.length, 0);
 });
 
@@ -200,14 +202,14 @@ test('t/889: formatText carries the Train alert only when an area is flagged; re
   const a = open('train/devops-20261201'); const b = open('train/devops-20261202');
   const prs = [a, b, mk({ headRefName: 'train/server-20261126', body: table(['t/1', 't/2', 't/3']) })];
   const logs = [];
-  const out = await run({ repo: 'o/r', json: false, send: false, tl: 'tl-id' }, { now: Date.parse(NOW), fetch: () => ({ prs, calls: 1 }), readBody: () => '', log: (l) => logs.push(l), warn: () => {} });
+  const out = await run({ repo: 'o/r', json: false, send: false, tl: 'tl-id' }, { now: Date.parse(NOW), readStall: STALL_STUB, fetch: () => ({ prs, calls: 1 }), readBody: () => '', log: (l) => logs.push(l), warn: () => {} });
   const text = logs.join('\n');
   assert.match(text, /\*\*Train alert\*\* \(t\/889, TL ruling p\/9#951: one open train per area\):\n- devops: 2 open trains counted \(2 open\)\n  #\d+ train\/devops-20261201\n  #\d+ train\/devops-20261202/);
   assert.equal(out.report.openTrains.flagged.length, 1);
   assert.equal(out.report.githubCalls.bodyReads, 2, 'bodies read only for the area with 2+ open trains');
   assert.deepEqual(out.failed, []);
   const none = [];
-  await run({ repo: 'o/r', json: false, send: false }, { now: Date.parse(NOW), fetch: () => ({ prs: [a, mk()], calls: 1 }), readBody: () => { throw new Error('unused'); }, log: (l) => none.push(l), warn: () => {} });
+  await run({ repo: 'o/r', json: false, send: false }, { now: Date.parse(NOW), readStall: STALL_STUB, fetch: () => ({ prs: [a, mk()], calls: 1 }), readBody: () => { throw new Error('unused'); }, log: (l) => none.push(l), warn: () => {} });
   assert.doesNotMatch(none.join('\n'), /Train alert/);
 });
 
@@ -215,11 +217,11 @@ test('t/889: the TL message (--send) includes the Train alert, and the JSON outp
   const a = open('train/devops-20261201'); const b = open('train/devops-20261202');
   const prs = [a, b];
   const sent = [];
-  await run({ repo: 'o/r', json: false, send: true, sender: 's', tl: 'tl-id' }, { now: Date.parse(NOW), fetch: () => ({ prs, calls: 1 }), readBody: () => '', appRun: async (app, cmd, args) => { sent.push(args); return {}; }, ...quiet });
+  await run({ repo: 'o/r', json: false, send: true, sender: 's', tl: 'tl-id' }, { now: Date.parse(NOW), readStall: STALL_STUB, fetch: () => ({ prs, calls: 1 }), readBody: () => '', appRun: async (app, cmd, args) => { sent.push(args); return {}; }, ...quiet });
   assert.equal(sent.length, 1);
   assert.match(sent[0].body, /\*\*Train alert\*\*/);
   const j = [];
-  await run({ repo: 'o/r', json: true, send: false }, { now: Date.parse(NOW), fetch: () => ({ prs, calls: 1 }), readBody: () => '', log: (l) => j.push(l), warn: () => {} });
+  await run({ repo: 'o/r', json: true, send: false }, { now: Date.parse(NOW), readStall: STALL_STUB, fetch: () => ({ prs, calls: 1 }), readBody: () => '', log: (l) => j.push(l), warn: () => {} });
   assert.equal(JSON.parse(j.join('\n')).openTrains.flagged[0].area, 'devops');
 });
 
@@ -282,12 +284,12 @@ test('t/1094 run: the line is in the report text and JSON, with no extra search 
   const prs = [landed('train/devops-20261125', '2026-11-25T07:00:00Z'), landed('train/devops-20261125b', '2026-11-25T08:00:00Z')];
   const out = [];
   let searches = 0;
-  const res = await run({ repo: 'o/r', json: false, send: false }, { now: Date.parse(NOW), fetch: () => { searches++; return { prs, calls: 1 }; }, readBody: () => '', log: (l) => out.push(l), warn: () => {} });
+  const res = await run({ repo: 'o/r', json: false, send: false }, { now: Date.parse(NOW), readStall: STALL_STUB, fetch: () => { searches++; return { prs, calls: 1 }; }, readBody: () => '', log: (l) => out.push(l), warn: () => {} });
   assert.equal(searches, 1);
   assert.equal(res.report.githubCalls.search, 1); assert.equal(res.report.githubCalls.bodyReads, 0, 'no body read: no security PR');
   assert.match(out.join('\n'), /landings per close, devops: 1 windows, max 2, mean 2\.0/);
   const j = [];
-  await run({ repo: 'o/r', json: true, send: false }, { now: Date.parse(NOW), fetch: () => ({ prs, calls: 1 }), readBody: () => '', log: (l) => j.push(l), warn: () => {} });
+  await run({ repo: 'o/r', json: true, send: false }, { now: Date.parse(NOW), readStall: STALL_STUB, fetch: () => ({ prs, calls: 1 }), readBody: () => '', log: (l) => j.push(l), warn: () => {} });
   assert.equal(JSON.parse(j.join('\n')).landings.areas[0].max, 2);
   assert.match(formatLandings({ areas: [] }).join(''), /no area train merged/);
 });
@@ -309,7 +311,7 @@ test('t/1865 withFeatureBodies: a merged feature PR with no body is read; a trai
 
 test('t/1865 run: a feature PR whose search result has no body counts its ticket table (3, not 1), and the body read is counted', async () => {
   const feat = mk({ headRefName: 'feat/t1801-big', title: 't/1801: big', body: '' });
-  const res = await run({ repo: 'o/r', json: false, send: false }, { now: Date.parse(NOW), fetch: () => ({ prs: [feat], calls: 1 }), readBody: (num) => { assert.equal(num, feat.number); return table(['t/1801', 't/1802', 't/1803']); }, ...quiet });
+  const res = await run({ repo: 'o/r', json: false, send: false }, { now: Date.parse(NOW), readStall: STALL_STUB, fetch: () => ({ prs: [feat], calls: 1 }), readBody: (num) => { assert.equal(num, feat.number); return table(['t/1801', 't/1802', 't/1803']); }, ...quiet });
   assert.equal(res.report.featureMerges[0].tickets.length, 3);
   assert.equal(res.report.singleAlerts.length, 0, 'no false single-ticket alert');
   assert.equal(res.report.githubCalls.bodyReads, 1);
@@ -318,7 +320,7 @@ test('t/1865 run: a feature PR whose search result has no body counts its ticket
 test('t/1865 run: an unreadable feature body keeps the title/branch count and is marked in the report', async () => {
   const feat = mk({ headRefName: 'feat/t1801-big', title: 't/1801: big', body: '' });
   const out = [];
-  const res = await run({ repo: 'o/r', json: false, send: false }, { now: Date.parse(NOW), fetch: () => ({ prs: [feat], calls: 1 }), readBody: () => { throw new Error('HTTP 502'); }, log: (l) => out.push(l), warn: () => {} });
+  const res = await run({ repo: 'o/r', json: false, send: false }, { now: Date.parse(NOW), readStall: STALL_STUB, fetch: () => ({ prs: [feat], calls: 1 }), readBody: () => { throw new Error('HTTP 502'); }, log: (l) => out.push(l), warn: () => {} });
   assert.equal(res.report.featureMerges[0].tickets.length, 1);
   assert.deepEqual(res.report.featureBodyUnreadable, [feat.number]);
   const text = out.join('\n');
@@ -327,13 +329,49 @@ test('t/1865 run: an unreadable feature body keeps the title/branch count and is
 
 test('t/1865 run: a train-only day reads no feature body (no extra calls)', async () => {
   const t = mk({ headRefName: 'train/devops-20261126', body: table(['t/4', 't/5', 't/6']) });
-  const res = await run({ repo: 'o/r', json: false, send: false }, { now: Date.parse(NOW), fetch: () => ({ prs: [t], calls: 1 }), readBody: () => { throw new Error('unused'); }, ...quiet });
+  const res = await run({ repo: 'o/r', json: false, send: false }, { now: Date.parse(NOW), readStall: STALL_STUB, fetch: () => ({ prs: [t], calls: 1 }), readBody: () => { throw new Error('unused'); }, ...quiet });
   assert.equal(res.report.githubCalls.bodyReads, 0);
 });
 
 test('t/1865 run: a readBody that returns null does not throw and the PR counts from its title/branch', async () => {
   const feat = mk({ headRefName: 'feat/t1801-big', title: 't/1801: big', body: '' });
-  const res = await run({ repo: 'o/r', json: false, send: false }, { now: Date.parse(NOW), fetch: () => ({ prs: [feat], calls: 1 }), readBody: () => null, ...quiet });
+  const res = await run({ repo: 'o/r', json: false, send: false }, { now: Date.parse(NOW), readStall: STALL_STUB, fetch: () => ({ prs: [feat], calls: 1 }), readBody: () => null, ...quiet });
   assert.equal(res.report.featureMerges[0].tickets.length, 1);
   assert.deepEqual(res.report.featureBodyUnreadable, [], 'a null body is read, not unreadable');
+});
+
+// ---------------- t/2737: the stalled/owed line ----------------
+
+test('t/2737: the report carries the stalled/owed line, in the text and in the one TL message', async () => {
+  const logs = [];
+  const sources = async () => ({ stalled: { ok: true, count: 2, snapshotAt: Date.parse(NOW) }, owed: { ok: true, snapshotAt: Date.parse(NOW), unreadable: [], items: [{ name: 'Tech Lead', count: 3, oldestMs: Date.parse(NOW) - 7 * 3600000 }] } });
+  const out = await run({ repo: 'o/r', json: false, send: false, tl: 'tl-id' }, { now: Date.parse(NOW), readStall: sources, fetch: () => ({ prs: [], calls: 1 }), readBody: () => '', log: (l) => logs.push(l), warn: () => {} });
+  const want = 'stalled: 2 wait(s) over for more than 2 h with no update; owed: Tech Lead 3 (oldest 7h)';
+  assert.ok(logs.join('\n').includes(want), logs.join('\n'));
+  assert.ok(out.messages[0].body.includes(want));
+});
+
+test('t/2737: a FAILED source never prints 0 and never stops the report; a throwing reader is caught too', async () => {
+  const logs = [];
+  const failing = async () => ({ stalled: { ok: false, reason: 'waits.json unreadable' }, owed: { ok: false, reason: 'roster down' } });
+  await run({ repo: 'o/r', json: false, send: false }, { now: Date.parse(NOW), readStall: failing, fetch: () => ({ prs: [], calls: 1 }), readBody: () => '', log: (l) => logs.push(l), warn: () => {} });
+  assert.ok(logs.join('\n').includes('stalled: check failed (waits.json unreadable); owed: check failed (roster down)'));
+  const logs2 = [];
+  await run({ repo: 'o/r', json: false, send: false }, { now: Date.parse(NOW), readStall: async () => { throw new Error('daemon down\nstack'); }, fetch: () => ({ prs: [], calls: 1 }), readBody: () => '', log: (l) => logs2.push(l), warn: () => {} });
+  const text = logs2.join('\n');
+  assert.ok(text.includes('stalled: check failed (daemon down); owed: check failed (daemon down)'), text);
+  assert.ok(text.includes('Batching '), 'the rest of the report is still there');
+});
+
+test('t/2737: the default reader asks only the ticket-nudge interface: stalled once with the hours, then owed {all: true} once (no roster, no per-collaborator calls)', async () => {
+  const calls = [];
+  const appRun = async (app, cmd, input) => {
+    calls.push([app, cmd, JSON.stringify(input)]);
+    if (cmd === 'stalled') return { ok: true, count: 1, snapshotAt: Date.parse(NOW), items: [] };
+    return { ok: true, snapshotAt: Date.parse(NOW), count: 1, collaborators: [{ id: 'i3', name: 'Three', count: 1, oldestSince: Date.parse(NOW) - 3 * 3600000, tickets: ['t/5'] }], unreadable: [] };
+  };
+  const logs = [];
+  await run({ repo: 'o/r', json: false, send: false }, { now: Date.parse(NOW), appRun, fetch: () => ({ prs: [], calls: 1 }), readBody: () => '', log: (l) => logs.push(l), warn: () => {} });
+  assert.deepEqual(calls, [['ticket-nudge', 'stalled', '{"hours":2}'], ['ticket-nudge', 'owed', '{"all":true}']]);
+  assert.ok(logs.join('\n').includes('stalled: 1 wait(s) over for more than 2 h with no update; owed: Three 1 (oldest 3h)'), logs.join('\n'));
 });
