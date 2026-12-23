@@ -655,10 +655,10 @@ async function runNeutralEvaluation(
 
 ```typescript
 function extractConflictCandidates(debate: DebateSession): HarvestConflictItem[];
-function extractSteelmanCandidates(debate: DebateSession, getNodeLabel: (id: string) => string | null): HarvestSteelmanItem[];
+function extractSteelmanCandidates(debate: DebateSession, getNodeLabel: (id: string) => string | null, camps: CampSlice): HarvestSteelmanItem[];
 function extractDebateRefCandidates(debate: DebateSession, getNodeLabel: (id: string) => string | null): HarvestDebateRefItem[];
 function extractVerdictCandidates(debate: DebateSession): HarvestVerdictItem[];
-function extractConceptCandidates(debate: DebateSession, allNodeIds: Set<string>): HarvestConceptItem[];
+function extractConceptCandidates(debate: DebateSession, allNodeIds: Set<string>, camps: CampSlice): HarvestConceptItem[];
 ```
 
 ### Manifest
@@ -863,7 +863,7 @@ function parsePoverResponse(text: string): { statement: string; taxonomyRefs: Ta
 function generateSlug(text: string, maxLength?: number): string;
 function formatDebateMarkdown(session: DebateSession): string;
 function buildDiagnosticsOutput(session: DebateSession): object;
-function buildHarvestOutput(session: DebateSession, getNodeLabel: (id: string) => string | null, allNodeIds: Set<string>): object;
+function buildHarvestOutput(session: DebateSession, getNodeLabel: (id: string) => string | null, allNodeIds: Set<string>, camps: CampSlice): object;
 ```
 
 ---

@@ -290,6 +290,19 @@
           },
           "additionalProperties": false
         },
+        "campWorldview": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{1,29}(?![\\s\\S])"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+          }
+        },
         "steelmanVocabulary": {
           "type": "object",
           "propertyNames": {

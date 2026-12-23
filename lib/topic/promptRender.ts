@@ -10,7 +10,7 @@
  * `{{...}}` is left as text for the caller's replacements and fragments.
  *
  * Passes, one each, never recursive: (a) escapes (a backslash before a double brace renders the double brace); (b) the caller's replacements, literal; (c) EACH_CAMP
- * blocks; (d) the other platform tokens. A value that is inserted is never rescanned for tokens. A reserved token with an unknown slot, style or separator is
+ * blocks; (d) the other platform tokens. A value that is inserted is never rescanned for tokens. A reserved token with an unknown slot, style or separator, or one that reads a slot not marked `promptInput: true`, is
  * a platform bug: ActionableError code `template_unknown_token`; a required slot the pack lacks: `template_required_slot_missing`. An absent slot follows the
  * registry's `ifAbsent`: 'omit' (a token alone on its line removes the line and its terminator; an inline token is empty, one warning per distinct token) or
  * 'neutral' (the camp list built from the manifest). Line endings and every byte not replaced are kept.
@@ -39,6 +39,8 @@ export interface RenderRegistryEntry {
   /** For 'neutral': the CAMP_LIST style that builds the text from the manifest. */
   neutralStyle?: string;
   required?: boolean;
+  /** The slot's text goes into a model prompt. A template may read only such a slot; an entry without the field is refused (t/2744#9). */
+  promptInput?: boolean;
 }
 export interface RenderOptions {
   context: RenderContext;
@@ -106,7 +108,19 @@ function suppliedSlotValue(env: Env, id: string, kind: RenderRegistryEntry['kind
   const v = env.wording[id];
   if (kind === 'text') return typeof v === 'string' ? v : null;
   if (kind === 'list') return Array.isArray(v) ? v.map(String).join('\n') : null;
-  return key && isDict(v) && Object.hasOwn(v, key) ? String(v[key]) : null;
+  return campKeyText(v, key);
+}
+
+/** A byKey slot's text for one key; a missing or non-text value is not supplied (the two renderers would print a list differently). */
+function campKeyText(v: unknown, key: string | undefined): string | null {
+  if (!key || !isDict(v) || !Object.hasOwn(v, key)) return null;
+  const text = v[key];
+  return typeof text === 'string' ? text : null;
+}
+
+/** A template reads only a slot marked promptInput: page copy and validation data never reach a model (t/2744#9). Fail closed. */
+function assertPromptSlot(def: RenderRegistryEntry, token: string, promptName: string): void {
+  if (def.promptInput !== true) fail(TEMPLATE_UNKNOWN_TOKEN, `${token} reads a slot that is not a prompt input.`, promptName);
 }
 
 /** The value of a SLOT token, or null when the slot is omitted. */
@@ -115,6 +129,7 @@ function resolveSlot(env: Env, args: string[], token: string): string | null {
   const key = args.length >= 2 ? args[1] : undefined;
   const def = id && Object.hasOwn(env.registry, id) ? env.registry[id] : undefined;
   if (!id || !def) fail(TEMPLATE_UNKNOWN_TOKEN, `Unknown slot in ${token}.`, env.promptName);
+  assertPromptSlot(def, token, env.promptName);
   if (def.kind === 'records') fail(TEMPLATE_UNKNOWN_TOKEN, `${token} reads a records slot, which a template cannot render.`, env.promptName);
   const have = suppliedSlotValue(env, id, def.kind, key);
   if (have !== null) return have;
@@ -181,8 +196,8 @@ export function renderPromptTemplate(template: string, opts: RenderOptions): Ren
       case 'slot': {
         const entry = rest === undefined ? undefined : registryEntry(rest);
         if (!rest || !entry || entry.kind !== 'byKey') fail(TEMPLATE_UNKNOWN_TOKEN, `Unknown camp slot in ${token}.`, promptName);
-        const v = wording && isDict(wording[rest]) && Object.hasOwn(wording[rest] as object, c.key) ? (wording[rest] as Record<string, unknown>)[c.key] : undefined;
-        return v === undefined ? '' : String(v);
+        assertPromptSlot(entry, token, promptName);
+        return campKeyText(wording?.[rest], c.key) ?? '';
       }
       default: return fail(TEMPLATE_UNKNOWN_TOKEN, `Unknown camp field '${field}' in ${token}.`, promptName);
     }
