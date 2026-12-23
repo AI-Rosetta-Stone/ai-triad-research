@@ -73,7 +73,7 @@ on:
     # ready_for_review/converted_to_draft moved to .github/workflows/landing-vehicle-check.yml
     # (t/2637, SO option (a)): the draft-state lifecycle pair refreshed the non-required landing
     # signal; keeping them here re-ran the entire required matrix on every draft toggle.
-    types: [opened, synchronize, reopened, edited]
+    types: [opened, synchronize, reopened, edited, labeled]
   # Nightly FULL-suite backstop (cost fix). Pushes to main/epic/** are now path-filtered
   # by `changes` exactly like PRs, so an unfiltered run no longer happens on every merge
   # (~35 merges/day x ~36 jobs was the bulk of Actions minutes). This scheduled run keeps
