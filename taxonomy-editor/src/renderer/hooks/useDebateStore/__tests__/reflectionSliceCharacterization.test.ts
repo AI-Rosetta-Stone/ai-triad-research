@@ -210,9 +210,21 @@ describe('applyReflectionEdit: node writes', () => {
 
   it('a successful apply reloads the taxonomy quietly and records applyReflectionEdit.result ok with the enriched node', async () => {
     seedReflections([edit()]);
-    await useDebateStore.getState().applyReflectionEdit('accelerationist', 0);
+    await useDebateStore.getState().applyReflectionEdit('accelerationist', 0, undefined, { regeneratePhrases: true });
     expect(tax.loadAll).toHaveBeenCalledWith(true, { quiet: true });
     expect(recorded('applyReflectionEdit.result').at(-1)).toMatchObject({ level: 'info', data: { ok: true, pover: 'accelerationist', editIndex: 0, edit_type: 'revise', node_id: 'acc-beliefs-001', enrichNodeId: 'acc-beliefs-001' } });
+  });
+
+  it.each(['revise', 'qualify'])('t/3014: an unchecked %s applies the edit with no model call and nothing marked pending', async (type) => {
+    seedReflections([edit({ edit_type: type })]);
+    useDebateStore.setState({ enrichmentStatus: {} });
+    const r = await useDebateStore.getState().applyReflectionEdit('accelerationist', 0, undefined, { regeneratePhrases: false });
+    expect(r).toEqual({ ok: true, enrichNodeId: undefined });
+    expect(status()).toBe('approved');
+    expect(recorded('enrichment.start')).toEqual([]);
+    expect(mockApi.generateText).not.toHaveBeenCalled();
+    expect(JSON.stringify(tax.updatePovNode.mock.calls)).not.toContain('_phrase_regen_pending');
+    expect(useDebateStore.getState().enrichmentStatus['acc-beliefs-001']).toBeUndefined();
   });
 
   it('regeneratePhrases flows into the enrichment start record; an add always regenerates', async () => {
@@ -220,12 +232,8 @@ describe('applyReflectionEdit: node writes', () => {
     await useDebateStore.getState().applyReflectionEdit('accelerationist', 0, undefined, { regeneratePhrases: true });
     expect(recorded('enrichment.start')[0].data).toMatchObject({ node_id: 'acc-beliefs-001', pov: 'accelerationist', edit_type: 'revise', regeneratePhrases: true });
     mockRecord.mockClear();
-    seedReflections([edit()]);
-    await useDebateStore.getState().applyReflectionEdit('accelerationist', 0);
-    expect(recorded('enrichment.start')[0].data).toMatchObject({ regeneratePhrases: false });
-    mockRecord.mockClear();
     seedReflections([edit({ edit_type: 'add', node_id: null })]);
-    await useDebateStore.getState().applyReflectionEdit('accelerationist', 0);
+    await useDebateStore.getState().applyReflectionEdit('accelerationist', 0, undefined, { regeneratePhrases: false });
     expect(recorded('enrichment.start')[0].data).toMatchObject({ edit_type: 'add', regeneratePhrases: true });
   });
 });
@@ -464,17 +472,17 @@ describe('enrichment (retryEnrichment and the post-apply start)', () => {
     useDebateStore.setState({ enrichmentStatus: { other: { status: 'error', error: 'x' } } as never });
     mockApi.generateText.mockResolvedValue({ text: JSON.stringify({ epistemic_type: 'e' }) });
     seedReflections([edit()]);
-    await useDebateStore.getState().applyReflectionEdit('accelerationist', 0);
+    await useDebateStore.getState().applyReflectionEdit('accelerationist', 0, undefined, { regeneratePhrases: true });
     await vi.waitFor(() => expect(useDebateStore.getState().enrichmentStatus['acc-beliefs-001']).toEqual({ status: 'success' }));
     expect(useDebateStore.getState().enrichmentStatus['other']).toEqual({ status: 'error', error: 'x' });
-    expect(recorded('enrichment.complete')[0].data).toMatchObject({ fields: ['epistemic_type'], regeneratePhrases: false });
+    expect(recorded('enrichment.complete')[0].data).toMatchObject({ fields: ['epistemic_type'], regeneratePhrases: true });
   });
 
   it('the post-apply enrichment failure is recorded and surfaces as error status', async () => {
     tax.accelerationist = { nodes: [liveNode()] };
     mockApi.generateText.mockRejectedValue(new Error('boom'));
     seedReflections([edit()]);
-    await useDebateStore.getState().applyReflectionEdit('accelerationist', 0);
+    await useDebateStore.getState().applyReflectionEdit('accelerationist', 0, undefined, { regeneratePhrases: true });
     await vi.waitFor(() => expect(useDebateStore.getState().enrichmentStatus['acc-beliefs-001']?.status).toBe('error'));
     expect(recorded('enrichment.failed')[0]).toMatchObject({ type: 'system.error', data: { node_id: 'acc-beliefs-001', pov: 'accelerationist', edit_type: 'revise' } });
   });
