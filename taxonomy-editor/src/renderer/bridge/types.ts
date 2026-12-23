@@ -13,7 +13,7 @@
 
 import type { PublishedDiagnostics } from './publishedDiagnostics';
 import type { SubmitOptions, SubmitResult } from './submitTypes';
-import type { TopicPersonas } from '../topic/personas';
+import type { TopicPersonasBody as TopicPersonas } from './topicPersonasTypes';
 import type { StopReason, ProviderCallDiagnostics } from '@lib/ai-client/types';
 import type { DynamicModelEntry } from '@lib/ai-client/registry';
 import type { PovTagProposalsFile, ProposalDecision, ProposalStatus, ApplyProposalDecisionResult } from '@lib/schema/povTagProposals';

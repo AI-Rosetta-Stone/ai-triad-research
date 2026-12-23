@@ -5,7 +5,7 @@
  * Electron bridge — delegates every AppAPI method to window.electronAPI (IPC).
  * Used when the app runs inside Electron (desktop mode).
  */
-import type { TopicPersonas } from '../topic/personas';
+import type { TopicPersonasBody as TopicPersonas } from './topicPersonasTypes';
 import type { AppAPI, UserPreferences, LoadedDebateGlossary, LinkTargetSearchResult, GlossaryLinkCapabilities, SavedDebateGlossary } from './types';
 import { makeCancellationError } from './cancellation';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';

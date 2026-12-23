@@ -4,7 +4,7 @@
 // t/2604: the web-only read of the current topic's public manifest. The default topic and Electron never call this helper.
 // It goes through the bridge's resilience layer, never a bare renderer fetch, and records every failed load before throwing.
 
-import type { TopicPersonas } from '../topic/personas';
+import type { TopicPersonasBody as TopicPersonas } from './topicPersonasTypes';
 import { ActionableError } from '@lib/debate/errors';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { pageAddress } from '../lib/siteAddress';

@@ -19,10 +19,10 @@ import { personaProvenance } from './personaProvenance';
 type Seat = Exclude<SpeakerId, 'user'>;
 
 /** Which pack file holds each camp's persona and variants: the key into `provenance`, which a page context cannot derive (it has no pack paths). */
-export type PersonaFileIndex = Record<string, { default: string; variants: Record<string, string> }>;
+export type PersonaFileIndex = NonNullable<TopicPersonasBody['personas']['files']>;
 
 /** The body of `GET /api/topic/personas` (t/2750) and of the desktop's channel (t/2751); `files` is from t/2821 and passes through both. */
-export type TopicPersonas = TopicPersonasBody & { personas: { files?: PersonaFileIndex } };
+export type TopicPersonas = TopicPersonasBody;
 
 export type DocumentPersonas =
   | { kind: 'bundled' }
