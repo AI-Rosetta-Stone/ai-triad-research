@@ -15,9 +15,8 @@
  * protection) best-effort/fire-and-forget so the count cap is self-healing.
  */
 
-import path from 'path';
-import { resolveDataPath } from '../config.js';
 import { getUserContentBackend, assertSafeId } from './fileIO.js';
+import { userStoreScope, type UserStoreScope } from './userStoreScope.js';
 import { isAnonymousUser, getStorageUserId } from '../security/userContext.js';
 import { log } from '../logger.js';
 
@@ -42,9 +41,9 @@ const RUNNING_STALE_TTL_MS = 15 * 60_000; // 15 min
 
 // ── Dir helper ─────────────────────────────────────────────────────────────────
 
-function getOpedRunsDir(userId: string): string {
-  if (userId === '_local') return resolveDataPath('oped-runs');
-  return resolveDataPath(`users/${userId}/oped-runs`);
+/** A user's run-control folder for the request topic (t/2172 2a). */
+function opedRuns(userId: string): UserStoreScope {
+  return userStoreScope(userId, 'oped-runs', getUserContentBackend);
 }
 
 // ── Public API ─────────────────────────────────────────────────────────────────
@@ -56,9 +55,8 @@ function getOpedRunsDir(userId: string): string {
 export async function upsertOpedRun(record: RunControlRecord): Promise<void> {
   if (isAnonymousUser()) return;
   assertSafeId(record.runId, 'oped-run id');
-  const backend = getUserContentBackend();
-  const filePath = path.join(getOpedRunsDir(record.userId), `oped-run-${record.runId}.json`);
-  await backend.writeFile(filePath, JSON.stringify(record, null, 2));
+  const scope = opedRuns(record.userId);
+  await scope.backend.writeFile(scope.join(`oped-run-${record.runId}.json`), JSON.stringify(record, null, 2));
 }
 
 /**
@@ -69,16 +67,16 @@ export async function upsertOpedRun(record: RunControlRecord): Promise<void> {
  */
 export async function countRunningOpedRuns(userId: string): Promise<number> {
   if (isAnonymousUser()) return 0;
-  const backend = getUserContentBackend();
-  const dir = getOpedRunsDir(userId);
-  const files = await backend.listDirectory(dir);
+  const scope = opedRuns(userId);
+  const backend = scope.backend;
+  const files = await backend.listDirectory(scope.dir);
   if (files.length === 0) return 0;
 
   const runFiles = files.filter(f => f.startsWith('oped-run-') && f.endsWith('.json'));
   let count = 0;
 
   for (const file of runFiles) {
-    const raw = await backend.readFile(path.join(dir, file));
+    const raw = await backend.readFile(scope.join(file));
     if (raw === null) continue;
     let record: RunControlRecord;
     try {
@@ -93,7 +91,7 @@ export async function countRunningOpedRuns(userId: string): Promise<number> {
     const isStale = Date.now() - record.startedAt > RUNNING_STALE_TTL_MS;
     if (isStale) {
       // Lazy delete — best-effort fire-and-forget; stale blob is NOT counted
-      backend.deleteFile(path.join(dir, file)).catch(() => { /* telemetry — silent by design */ });
+      backend.deleteFile(scope.join(file)).catch(() => { /* telemetry — silent by design */ });
       log.server.warn({ runId: record.runId, startedAt: record.startedAt },
         'countRunningOpedRuns: lazy-expired stale running blob (crashed-A protection)');
     } else {
@@ -112,8 +110,8 @@ export async function getOpedRun(runId: string): Promise<RunControlRecord | null
   assertSafeId(runId, 'oped-run id');
   const userId = getStorageUserId();
   if (!userId) return null;
-  const backend = getUserContentBackend();
-  const raw = await backend.readFile(path.join(getOpedRunsDir(userId), `oped-run-${runId}.json`));
+  const scope = opedRuns(userId);
+  const raw = await scope.backend.readFile(scope.join(`oped-run-${runId}.json`));
   if (raw === null) return null;
   try {
     return JSON.parse(raw) as RunControlRecord;
