@@ -96,6 +96,9 @@ export function hashSessionId(sessionId: string): string {
   return createHash('sha256').update(sessionId).digest('hex').slice(0, 8);
 }
 
+/** t/3026: when the sweep first found a session whose marker holds no date. Written by the sweep only; removed by the owner's next access. */
+const FIRST_SEEN = '.first-seen';
+
 export class AnonymousSessionStore {
   private baseDir: string;
   private maxSessions: number;
@@ -198,7 +201,10 @@ export class AnonymousSessionStore {
    *  Content-based (not mtime) — the Azure Files mount rejects utimes (EPERM). */
   private async touch(sessionId: string): Promise<void> {
     const marker = path.join(this.sessionDir(sessionId), '.last-access');
-    try { await fsp.writeFile(marker, String(Date.now())); } catch (err) {
+    try {
+      await fsp.writeFile(marker, String(Date.now()));
+      await fsp.rm(path.join(this.sessionDir(sessionId), FIRST_SEEN), { force: true }); // t/3026: it has a real date again
+    } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error',
         component: 'anonymous-session-store',
@@ -531,19 +537,25 @@ export class AnonymousSessionStore {
     return (await fsp.stat(sessionDir)).mtimeMs;
   }
 
-  /** t/3026: how many sessions the last sweep kept for an unknown age, so the WARN is written when that changes and not on every sweep. */
+  /** t/3026: how many sessions the last sweep could not date at all, so the WARN is written when that changes and not on every sweep. */
   private lastKeptUnknownAge = 0;
 
-  /** t/3008: may the expiry sweep delete this session? Read again right before the delete. A marker that is present but not a valid stamp means the age is
-   *  unknown, so the session is kept; only a legacy session with NO marker is dated by its directory. */
-  private async sweepVerdict(dir: string): Promise<'expired' | 'live' | 'unknown-age'> {
+  /** t/3008: may the expiry sweep delete this session? Read again right before the delete. A legacy session with NO marker is dated by its directory. A marker that
+   *  cannot be read keeps the session. t/3026 (TL t/3026#2): a marker that is there but holds no date is not kept forever: the sweep records when it first found it,
+   *  in its own file, and that time is the session's age until the owner's next access gives it a real one. */
+  private async sweepVerdict(dir: string): Promise<'expired' | 'live' | 'newly-dated' | 'unreadable'> {
     const marker = path.join(dir, '.last-access');
+    const age = (stamp: number): 'expired' | 'live' => (Date.now() - stamp > this.sessionTtlMs ? 'expired' : 'live');
     const stamp = await this.readValidStamp(marker);
-    if (stamp !== null) return Date.now() - stamp > this.sessionTtlMs ? 'expired' : 'live';
-    try { await fsp.stat(marker); return 'unknown-age'; } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') { log.server.warn({ errorName: (err as Error).name }, 'Anonymous session kept: its age could not be read (t/3008)'); return 'unknown-age'; }
+    if (stamp !== null) return age(stamp);
+    try { await fsp.readFile(marker, 'utf-8'); } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') { log.server.warn({ errorName: (err as Error).name }, 'Anonymous session kept: its age could not be read (t/3008)'); return 'unreadable'; }
+      return age((await fsp.stat(dir)).mtimeMs);
     }
-    return Date.now() - (await fsp.stat(dir)).mtimeMs > this.sessionTtlMs ? 'expired' : 'live';
+    const firstSeen = await this.readValidStamp(path.join(dir, FIRST_SEEN));
+    if (firstSeen !== null) return age(firstSeen);
+    await fsp.writeFile(path.join(dir, FIRST_SEEN), String(Date.now()));
+    return 'newly-dated';
   }
 
   /** Delete sessions whose last access is older than the TTL. */
@@ -561,11 +573,13 @@ export class AnonymousSessionStore {
     }
     let evicted = 0;
     let keptUnknownAge = 0;
+    let newlyDated = 0;
     for (const name of entries) {
       const dir = path.join(this.baseDir, name);
       try {
         const verdict = await this.sweepVerdict(dir);
-        if (verdict === 'unknown-age') keptUnknownAge++;
+        if (verdict === 'unreadable') keptUnknownAge++;
+        if (verdict === 'newly-dated') newlyDated++;
         if (verdict === 'expired') {
           await fsp.rm(dir, { recursive: true, force: true });
           evicted++;
@@ -581,8 +595,9 @@ export class AnonymousSessionStore {
         /* skip */
       }
     }
+    if (newlyDated > 0) log.server.warn({ newlyDated }, 'Anonymous session cleanup found sessions with no usable date; they expire after the retention period from now (t/3026)');
     if (keptUnknownAge > 0 && keptUnknownAge !== this.lastKeptUnknownAge) {
-      log.server.warn({ keptUnknownAge }, 'Anonymous session cleanup kept sessions of unknown age: they never expire until their marker is repaired or they are removed (t/3026)');
+      log.server.warn({ keptUnknownAge }, 'Anonymous session cleanup kept sessions whose marker cannot be read: they never expire until it is repaired or they are removed (t/3026)');
     }
     this.lastKeptUnknownAge = keptUnknownAge;
     if (evicted > 0) {
