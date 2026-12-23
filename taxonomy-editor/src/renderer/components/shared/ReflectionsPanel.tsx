@@ -1258,6 +1258,13 @@ export function ReflectionsPanel({ onClose }: { onClose: () => void }) {
     setBulkSummary(bulkSummaryText(applied, skipped));
   };
 
+  // t/3022: a second run while the first is going would apply the same edits again.
+  const [bulkRunning, setBulkRunning] = useState(false);
+  const runApproveAll = async () => {
+    setBulkRunning(true);
+    try { await approveAll(); } finally { setBulkRunning(false); }
+  };
+
   const dismissAll = () => {
     for (const r of reflections) {
       r.edits.forEach((e, i) => {
@@ -1330,10 +1337,10 @@ export function ReflectionsPanel({ onClose }: { onClose: () => void }) {
           />
           {reflections.length > 0 && totalPending > 0 && (
             <>
-              <button className="btn btn-primary rp-btn-sm" onClick={approveAll}>
+              <button className="btn btn-primary rp-btn-sm" onClick={runApproveAll} disabled={bulkRunning}>
                 Approve All ({totalPending})
               </button>
-              <button className="btn rp-btn-sm" onClick={dismissAll}>
+              <button className="btn rp-btn-sm" onClick={dismissAll} disabled={bulkRunning}>
                 Dismiss All
               </button>
             </>

@@ -429,31 +429,48 @@ describe('ReflectionsPanel — unsupported-evidence edits (t/3512)', () => {
   });
 });
 
+const BOUNDARY = 'The speed of capability gains is not the speed of societal impact';
+
+function addTaggedEdit(tagCheck: Record<string, unknown>, extra: Record<string, unknown> = {}) {
+  debateStore.reflections = [{
+    pover: 'skeptic',
+    label: 'Skeptic',
+    reflection_summary: '',
+    edits: [{
+      edit_type: 'revise',
+      status: 'pending',
+      category: 'Beliefs',
+      node_id: 'skp-beliefs-010',
+      current_label: 'Old label',
+      proposed_label: 'New label',
+      current_description: 'old description',
+      proposed_description: LONG_FORMAL,
+      rationale: 'because the debate showed it',
+      evidence_entries: [],
+      tag_check: { custodians: [], seat_tag: 'critical', tags_fp: '', text_hash: '', ...tagCheck },
+      ...extra,
+    }],
+  }];
+}
+
+describe('Approve All while it runs (t/3022)', () => {
+  it('disables both bulk buttons, so a second click applies nothing again', async () => {
+    addTaggedEdit({ relation: 'match', target_tags: [] });
+    let finish: (v: { ok: boolean }) => void = () => {};
+    debateStore.applyReflectionEdit.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
+    const approve = screen.getByRole('button', { name: /Approve All/ });
+    fireEvent.click(approve);
+    fireEvent.click(approve);
+    expect(approve).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Dismiss All' })).toBeDisabled();
+    expect(debateStore.applyReflectionEdit).toHaveBeenCalledTimes(1);
+    finish({ ok: true });
+    await waitFor(() => expect(approve).not.toBeDisabled());
+  });
+});
+
 describe('tag check on edit cards (t/4214 R-6)', () => {
-  const BOUNDARY = 'The speed of capability gains is not the speed of societal impact';
-
-  function addTaggedEdit(tagCheck: Record<string, unknown>, extra: Record<string, unknown> = {}) {
-    debateStore.reflections = [{
-      pover: 'skeptic',
-      label: 'Skeptic',
-      reflection_summary: '',
-      edits: [{
-        edit_type: 'revise',
-        status: 'pending',
-        category: 'Beliefs',
-        node_id: 'skp-beliefs-010',
-        current_label: 'Old label',
-        proposed_label: 'New label',
-        current_description: 'old description',
-        proposed_description: LONG_FORMAL,
-        rationale: 'because the debate showed it',
-        evidence_entries: [],
-        tag_check: { custodians: [], seat_tag: 'critical', tags_fp: '', text_hash: '', ...tagCheck },
-        ...extra,
-      }],
-    }];
-  }
-
   it('shows the target tags, the relation, and each verdict with its cited boundary', () => {
     addTaggedEdit({
       relation: 'shared', target_tags: ['critical', 'institutional'], custodians: ['skeptic.institutional'],
