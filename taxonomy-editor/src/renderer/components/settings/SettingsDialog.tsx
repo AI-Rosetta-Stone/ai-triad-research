@@ -8,7 +8,7 @@ import { ModelChangeLists, hasModelChanges, headlineFor, savedSummary, providerN
 import { api, isElectronMode } from '@bridge';
 import { DocLink } from '../shared/TheoryLink'; // t/2479: one doc-link style
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
-import type { RefreshResult, BackendResult, RefreshRefusal } from '@lib/electron-shared/modelDiscovery';
+import type { RefreshResult, BackendResult, RefreshRefusal, PrunedChain } from '@lib/electron-shared/modelDiscovery';
 import type { Proposal, ProposedChange, PinnedCandidate } from '@lib/electron-shared/refreshPolicy';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import type { ColorScheme, AIBackend, AIModel } from '../../hooks/useTaxonomyStore';
@@ -545,9 +545,10 @@ function AcceptOrDisabled({ proposal, onAccept, acceptAllowed }: {
   return <AcceptProposalForm proposal={proposal} onAccept={onAccept} />;
 }
 
-function RefusalPanel({ refusal, modelChanges, pinnedCandidates, onAccept, acceptAllowed }: {
+function RefusalPanel({ refusal, modelChanges, prunedChains, pinnedCandidates, onAccept, acceptAllowed }: {
   refusal: RefreshRefusal;
   modelChanges?: ModelChanges;
+  prunedChains?: PrunedChain[];
   pinnedCandidates?: PinnedCandidate[];
   onAccept: (proposal: Proposal, approvedBy: string, reason: string) => Promise<void>;
   acceptAllowed: boolean;
@@ -566,6 +567,7 @@ function RefusalPanel({ refusal, modelChanges, pinnedCandidates, onAccept, accep
         <>
           <ProposalChangesTable changes={refusal.proposal.changes} />
           {modelChanges && <ModelChangeLists changes={modelChanges} />}
+          <AlsoApplies chains={prunedChains} />
           <AcceptOrDisabled proposal={refusal.proposal} onAccept={onAccept} acceptAllowed={acceptAllowed} />
         </>
       )}
@@ -575,6 +577,7 @@ function RefusalPanel({ refusal, modelChanges, pinnedCandidates, onAccept, accep
           <div className="settings-refresh-proposal-subheading">New proposal for re-review:</div>
           <ProposalChangesTable changes={refusal.recomputed.changes} />
           {modelChanges && <ModelChangeLists changes={modelChanges} />}
+          <AlsoApplies chains={prunedChains} />
           <AcceptOrDisabled proposal={refusal.recomputed} onAccept={onAccept} acceptAllowed={acceptAllowed} />
         </>
       )}
@@ -610,6 +613,7 @@ function RefreshStatusBlock({ outcome, onAccept, acceptAllowed }: {
       <RefusalPanel
         refusal={outcome.refusal}
         modelChanges={outcome.modelChanges}
+        prunedChains={outcome.prunedChains}
         pinnedCandidates={outcome.pinnedCandidates}
         onAccept={onAccept}
         acceptAllowed={acceptAllowed}
@@ -628,7 +632,7 @@ function RefreshStatusBlock({ outcome, onAccept, acceptAllowed }: {
           <UncheckedProviders outcome={outcome} />
           {outcome.proposal.changes.length > 0 && <ProposalChangesTable changes={outcome.proposal.changes} />}
           {changes && <ModelChangeLists changes={changes} />}
-          <AlsoApplies warning={outcome.configWarning} />
+          <AlsoApplies chains={outcome.prunedChains} />
           <AcceptOrDisabled proposal={outcome.proposal} onAccept={onAccept} acceptAllowed={acceptAllowed} />
         </div>
       );
@@ -651,13 +655,11 @@ function RefreshStatusBlock({ outcome, onAccept, acceptAllowed }: {
   );
 }
 
-/** t/3004 (TL, #8397): the dry run names the fallback-chain prunes an accept also writes; they are shown above Accept. */
-function AlsoApplies({ warning }: { warning: string | undefined }) {
-  if (!warning) return null;
-  return <div className="settings-refresh-also">{warning
-    .replace('Dry run, nothing written. Would apply:', 'Accepting also changes these fallback chains:')
-    // Design (t/3004): the library's prune note, said as the chain and how much it loses.
-    .replace(/pruned (\d+) dangling fallbackChains\["(.+?)"\] target\(s\)/g, (_m, n: string, chain: string) => `${chain} (${n} ${n === '1' ? 'entry' : 'entries'} removed)`)}</div>;
+/** t/3004 (TL, #8397): the fallback-chain entries an accept also drops, shown above every Accept. */
+function AlsoApplies({ chains }: { chains: PrunedChain[] | undefined }) {
+  if (!chains?.length) return null;
+  const said = chains.map(c => `${c.chain} (${c.removed.join(', ')} removed)`).join('; ');
+  return <div className="settings-refresh-also">Accepting also changes these fallback chains: {said}</div>;
 }
 
 const isBackendResult = (e: [string, unknown]): e is [string, BackendResult] =>

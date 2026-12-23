@@ -275,13 +275,19 @@ describe('SettingsDialog', () => {
     expect(screen.getByText('Accept proposal')).toBeInTheDocument();
   });
 
-  it('shows the fallback-chain changes an accept also writes, above Accept (t/3004)', async () => {
+  const pruned = [{ chain: 'gemini-3.5-flash', removed: ['m2'] }];
+  const also = 'Accepting also changes these fallback chains: gemini-3.5-flash (m2 removed)';
+  const slotChange = { slot: 'defaults.gemini', from: 'a', to: 'b', family: 'f', reason: 'vendor-absent' as const };
+  it.each([
+    ['a clean dry run', { coerced: true, proposal: additive }],
+    ['proposal-required', { coerced: true, refusal: { reason: 'proposal-required', proposal: { ...additive, changes: [slotChange] } } }],
+    ['proposal-changed', { refusal: { reason: 'proposal-changed', accepted: additive, recomputed: additive, diff: { added: [], removed: [], changed: [] } } }],
+  ])('%s: the fallback-chain entries an accept drops are shown above Accept (t/3004)', async (_name, extra) => {
     const user = userEvent.setup();
-    mockApi.refreshAIModels.mockResolvedValueOnce({ ...cleanBackends, totalModels: 133, written: false, coerced: true, proposal: additive, modelChanges: { ...none, removed: [ref(1, { reason: 'delisted' })] },
-      configWarning: 'Dry run, nothing written. Would apply: pruned 1 dangling fallbackChains["m2"] target(s).' });
+    mockApi.refreshAIModels.mockResolvedValueOnce({ ...cleanBackends, totalModels: 133, written: false, modelChanges: { ...none, removed: [ref(1, { reason: 'delisted' })] }, prunedChains: pruned, ...extra });
     render(<SettingsDialog onClose={onClose} />);
     await user.click(screen.getByText('Refresh Models'));
-    const line = await screen.findByText(/Accepting also changes these fallback chains: m2 \(1 entry removed\)/);
+    const line = await screen.findByText(also);
     expect(line.compareDocumentPosition(screen.getByText('Accept proposal')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
