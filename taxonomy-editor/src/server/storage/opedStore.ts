@@ -159,6 +159,13 @@ async function dropExpiredAnonEntries(at: OpedDir, entries: OpEdSetSummary[], no
   return live;
 }
 
+/** t/3026: drop a first-seen time that no longer counts, so a later failure cannot fall back on an old one. Best-effort, never throws. */
+async function dropFirstSeen(at: OpedDir, setId: string, source: string): Promise<void> {
+  await at.backend.deleteFile(firstSeenFile(at, setId), { intent: 'maintenance:anon-expiry', source }).catch((err: unknown) => {
+    log.server.warn({ errorName: (err as Error).name, setId }, 'anonymous op-ed first-seen time could not be removed (t/3026)');
+  });
+}
+
 async function readFirstSeen(at: OpedDir, setId: string): Promise<number> {
   const t = Date.parse((await at.backend.readFile(firstSeenFile(at, setId))) ?? '');
   return Number.isFinite(t) ? t : 0;
@@ -169,7 +176,12 @@ async function readFirstSeen(at: OpedDir, setId: string): Promise<number> {
 async function dateUndatedAnonSet(at: OpedDir, setId: string, now: number): Promise<'newly-dated' | 'unreadable' | 'nothing'> {
   try {
     const raw = await at.backend.readFile(setFile(at, setId));
-    if (raw === null || stampOf(JSON.parse(raw)) !== 0 || (await readFirstSeen(at, setId)) > 0) return 'nothing';
+    if (raw === null) return 'nothing';
+    if (stampOf(JSON.parse(raw)) !== 0) {
+      if ((await readFirstSeen(at, setId)) > 0) await dropFirstSeen(at, setId, 'dateUndatedAnonSet');
+      return 'nothing';
+    }
+    if ((await readFirstSeen(at, setId)) > 0) return 'nothing';
     await at.backend.writeFile(firstSeenFile(at, setId), new Date(now).toISOString());
     return 'newly-dated';
   } catch (err: unknown) {
@@ -225,6 +237,8 @@ async function deleteExpiredAnonSet(at: OpedDir, setId: string, reason: 'read' |
 async function refreshAnonStamp(at: OpedDir, setId: string, setDoc: Record<string, unknown>, now: number): Promise<void> {
   if (now - stampOf(setDoc) < ANON_OPED_STAMP_INTERVAL_MS) return;
   const stamp = new Date(now).toISOString();
+  // t/3026: the owner is here. Removed BEFORE the write, so a failed stamp write cannot leave an undated set with an old first-seen time.
+  if (stampOf(setDoc) === 0) await dropFirstSeen(at, setId, 'refreshAnonStamp');
   try {
     await at.backend.writeFile(setFile(at, setId), JSON.stringify({ ...setDoc, [STAMP_FIELD]: stamp }, null, 2));
     const entries = (await readOpedSetIndex(at)) ?? [];

@@ -81,6 +81,15 @@ describe('writes', () => {
     await expect(runSiteStateProbe(['writes'], { env: env(), port })).resolves.toMatchObject({ line: 'OK absent-compare=not-absent writes=3 dual-writes=3 identical=yes entries=0' });
   });
 
+  it('a failed compare stops before anything is written', async () => {
+    const port = fakePort();
+    const name = 'site-state/admin-allowlist/current.json';
+    port.blobs.set(name, { text: JSON.stringify({ version: 1, entries: [{ userId: 'u9', email: 'e', addedAt: 'x' }] }), etag: 'e0' });
+    await expect(runSiteStateProbe(['writes'], { env: env(), port })).resolves.toEqual({ line: 'REFUSED absent-compare', code: 1 });
+    expect(fs.existsSync(file())).toBe(false);
+    expect(port.blobs.get(name)!.etag).toBe('e0');
+  });
+
   it('refuses outside phase 2, and over a list that has entries', async () => {
     await expect(runSiteStateProbe(['writes'], { env: env({ SITE_STATE_PHASES: 'admin-allowlist=1' }), port: fakePort() })).resolves.toMatchObject({ line: 'REFUSED phase' });
     fs.mkdirSync(path.dirname(file()), { recursive: true });
