@@ -39,7 +39,7 @@ Describe 'Invoke-POVSummary runs the grounding guards (t/2926)' -Tag 'summary' {
                             accelerationist = [pscustomobject]@{ key_points = @(
                                     (& $kp 'Open models spread fast.' 'Open models spread quickly across small laboratories.'),
                                     (& $kp 'Nobody can stop them.' 'No regulator anywhere could ever slow this diffusion down.')) }
-                            safetyist       = [pscustomobject]@{ key_points = @() }
+                            safetyist       = [pscustomobject]@{ key_points = @((& $kp 'Safetyists would reject this approach.' 'Twelve teams reported the same pattern in the survey.')) }
                             skeptic         = [pscustomobject]@{ key_points = @() }
                         }
                         factual_claims    = @(
@@ -69,7 +69,10 @@ Describe 'Invoke-POVSummary runs the grounding guards (t/2926)' -Tag 'summary' {
         $script:Out.model_info.numeric_ungrounded_dropped | Should -Be 1
         ($global:T2926Warnings -join "`n") | Should -Match 'not in the snapshot'
     }
-    It 'records the camp-bridge counters' {
-        $script:Out.model_info.PSObject.Properties['camp_bridge_dropped'] | Should -Not -BeNullOrEmpty
+    It 'drops a bridging point from a camp the document is not tagged with, and warns under its own name' {
+        @($script:Out.pov_summaries.safetyist.key_points).Count | Should -Be 0
+        $script:Out.model_info.camp_bridge_dropped | Should -Be 1
+        ($global:T2926Warnings -join "`n") | Should -Match 'Invoke-POVSummary: dropped camp-bridge key_point'
+        ($global:T2926Warnings -join "`n") | Should -Not -Match 'Finalize-Summary:'
     }
 }

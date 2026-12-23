@@ -113,6 +113,37 @@ function Select-InfraRun {
             $_.PSObject.Properties['created_at'] -and (ConvertTo-ReleaseUtc $_.created_at) -ge $DispatchedAt })
 }
 
+function Wait-InfraRunName {
+    # t/2929: the run gh printed can still carry its bare workflow name, because GitHub sets 'run-name' a moment after the run is created. It is waited for only when the run is
+    # otherwise the one just dispatched (deploy-infra.yml, workflow_dispatch, this commit, created at or after the dispatch). A settled name that says the other apply value,
+    # another commit, or a name that never settles stops; the last says the run may be live.
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)]$Run, [Parameter(Mandatory)][string]$RunId, [Parameter(Mandatory)][string]$Apply,
+        [Parameter(Mandatory)][datetime]$DispatchedAt, [Parameter(Mandatory)][string]$Actions)
+    $read = { param($o, $n) if ($o.PSObject.Properties[$n]) { [string]$o.$n } else { '' } }
+    $settled = '^Deploy infra \(apply=(true|false)\)$'
+    for ($i = 0; ; $i++) {
+        $title = & $read $Run 'display_title'
+        $seen = "name '$title', path '$(& $read $Run 'path')', event '$(& $read $Run 'event')', commit $(& $read $Run 'head_sha'), created $(& $read $Run 'created_at')"
+        $ours = (& $read $Run 'path') -like '*deploy-infra.yml*' -and (& $read $Run 'event') -ceq 'workflow_dispatch' -and (& $read $Run 'head_sha') -eq $Ctx.Sha -and
+            $Run.PSObject.Properties['created_at'] -and (ConvertTo-ReleaseUtc $Run.created_at) -ge $DispatchedAt
+        if (-not $ours -or $title -cmatch $settled) {
+            throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Identify the infra run' -Problem "Run $RunId, whose URL gh printed, is not deploy-infra.yml named 'Deploy infra (apply=$Apply)' created at or after the dispatch ($seen)." -NextSteps @("Read $Actions", 'Do not dispatch again before reading it'))
+        }
+        if ($i -ge 12) {
+            throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Identify the infra run' -Problem "Run $RunId is still not named 'Deploy infra (apply=$Apply)' after 2 minutes ($seen). The run may be live." -NextSteps @("Read $Actions", 'Do not dispatch again while a run is live'))
+        }
+        if ($i -eq 0) { Write-ReleaseLog -Ctx $Ctx -EventName 'infra-run-name-unsettled' -Detail "run $RunId is not named yet ($seen); waiting up to 2 minutes for the run name" -Warn }
+        Start-ReleaseSleep -Seconds 10
+        $r = Invoke-ReleaseGhApi -Ctx $Ctx -Path "repos/$($Ctx.Repo)/actions/runs/$RunId" -AllowNotFound -Goal 'Read the infra run'
+        if ($r.Status -ne 404 -and $r.Body) {
+            $Run = $r.Body
+            $hit = @(Select-InfraRun -Ctx $Ctx -Runs @($Run) -Apply $Apply -DispatchedAt $DispatchedAt)
+            if ($hit.Count -gt 0 -and (& $read $Run 'head_sha') -eq $Ctx.Sha) { return $hit[0] }
+        }
+    }
+}
+
 function Invoke-InfraWorkflowRun {
     <#
     .SYNOPSIS
@@ -145,9 +176,7 @@ function Invoke-InfraWorkflowRun {
         $r = Invoke-ReleaseGhApi -Ctx $Ctx -Path "repos/$($Ctx.Repo)/actions/runs/$hint" -AllowNotFound -Goal 'Read the infra run'
         if ($r.Status -ne 404 -and $r.Body) {
             $matched = @(Select-InfraRun -Ctx $Ctx -Runs @($r.Body) -Apply $Apply -DispatchedAt $now)
-            if ($matched.Count -eq 0) {
-                throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Identify the infra run' -Problem "Run $hint, whose URL gh printed, is not deploy-infra.yml named 'Deploy infra (apply=$Apply)' created at or after the dispatch." -NextSteps @("Read $actions", 'Do not dispatch again before reading it'))
-            }
+            if ($matched.Count -eq 0) { $matched = @(Wait-InfraRunName -Ctx $Ctx -Run $r.Body -RunId $hint -Apply $Apply -DispatchedAt $now -Actions $actions) }
         }
         else { Write-ReleaseLog -Ctx $Ctx -EventName 'infra-run-fallback' -Detail "run $hint was not readable by id; falling back to the run list" -Warn }
     }

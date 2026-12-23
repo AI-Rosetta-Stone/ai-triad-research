@@ -237,9 +237,20 @@ def test_records_have_the_reader_contract_shape_and_truncation():
                  fcs=[_fc(["saf-beliefs-001"], "A claim.", tb="2025")])
     idx = bei.build_index({"d-2026": s}, {})
     kp = idx["saf-beliefs-001"]["keyPoints"][0]
-    assert kp == {"stance": "aligned", "pov": "safetyist", "point": "p" * 250, "verbatim": "v" * 200, "doc_id": "d-2026"}
+    assert kp == {"stance": "aligned", "pov": "safetyist", "point": "p" * 300, "verbatim": "v" * 200, "doc_id": "d-2026"}
     assert idx["saf-beliefs-001"]["facts"][0] == {"claim": "A claim.", "label": "L", "doc_id": "d-2026",
                                                    "specificity": "precise", "temporal_bound": "2025"}
+
+
+def test_a_long_key_point_is_clipped_at_a_sentence_or_word_end():
+    """t/2934: the drafter shows a key point as a source line."""
+    assert bei._clip_point("x" * 1000) == "x" * 1000
+    assert bei._clip_point(None) == ""
+    first = "The first sentence ends here (e.g. with an example)."
+    assert bei._clip_point(first + " A second " + "word " * 300) == first
+    got = bei._clip_point("word " * 300)
+    assert got.endswith("word\u2026") and len(got) <= 1000
+    assert bei._clip_point("x" * 1500) == "x" * 999 + "\u2026"
 
 
 def test_a_fact_carries_the_claims_doc_position_and_omits_it_when_the_summary_has_none():
