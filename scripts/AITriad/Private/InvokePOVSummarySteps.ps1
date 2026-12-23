@@ -303,7 +303,7 @@ function Get-POVSummaryModelInfo {
     # as in New-SummaryModelInfo (t/4079). Both used to be hard-coded here (32768 and 0.7, t/4172).
     # Either is recorded as null when the caller does not know it, rather than as a made-up number.
     param([string]$Model, [double]$Temperature, $UsedFire, $FireStats, [switch]$FullTaxonomy, $TaxonomyNodeCount,
-          [object]$MaxTokens = $null)
+          [object]$MaxTokens = $null, [hashtable]$Guards = $null)
     $ModelInfo = [ordered]@{
         model             = $Model
         temperature       = $Temperature
@@ -311,6 +311,16 @@ function Get-POVSummaryModelInfo {
         extraction_mode   = if ($UsedFire) { 'fire' } else { 'single_shot' }
         taxonomy_filter   = if ($FullTaxonomy) { 'full' } else { 'rag' }
         taxonomy_nodes    = $TaxonomyNodeCount
+    }
+    # The guards' counters, under the names Finalize-Summary uses (t/2926).
+    if ($Guards) {
+        $ModelInfo['camp_bridge_dropped']        = $Guards.CampBridgeDropped
+        $ModelInfo['camp_bridge_trimmed']        = $Guards.CampBridgeTrimmed
+        $ModelInfo['numeric_ungrounded_dropped'] = $Guards.NumericUngroundedDropped
+        $ModelInfo['verbatim_snapped']           = $Guards.VerbatimSnapped
+        $ModelInfo['verbatim_dropped']           = $Guards.VerbatimDropped
+        $ModelInfo['verbatim_interleaved']       = $Guards.VerbatimInterleaved
+        $ModelInfo['verbatim_interleaved_rate']  = Get-SummaryInterleavedRate -Interleaved $Guards.VerbatimInterleaved -Quotes $Guards.VerbatimQuotes
     }
     if ($UsedFire -and $FireStats) {
         $ModelInfo['fire_confidence_threshold'] = Get-SummaryField $FireStats 'confidence_threshold'

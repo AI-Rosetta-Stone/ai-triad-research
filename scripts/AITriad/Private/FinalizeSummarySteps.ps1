@@ -853,6 +853,14 @@ function Merge-UnmappedResolutionStage {
         })
 }
 
+function Get-SummaryInterleavedRate {
+    # Share of the quotes examined that were stored as several source pieces (t/389#11); $null when the guard did not run.
+    param([object]$Interleaved, [object]$Quotes)
+    if ($null -eq $Interleaved -or $null -eq $Quotes) { return $null }
+    if ([int]$Quotes -eq 0) { return 0.0 }
+    [Math]::Round([int]$Interleaved / [int]$Quotes, 4)
+}
+
 function New-SummaryModelInfo {
     <#
     .SYNOPSIS
@@ -900,9 +908,7 @@ function New-SummaryModelInfo {
     $UsedFire = $null -ne $FireStats
     if ($UsedFire) { $ExtractionMode = 'fire' } else { $ExtractionMode = 'single_shot' }
     $FinishReason = if ($null -eq $Truncated) { $null } elseif ($Truncated) { 'truncated' } else { 'stop' }
-    $InterleavedRate = if ($null -eq $VerbatimInterleaved -or $null -eq $VerbatimQuotes) { $null }
-        elseif ([int]$VerbatimQuotes -eq 0) { 0.0 }
-        else { [Math]::Round([int]$VerbatimInterleaved / [int]$VerbatimQuotes, 4) }
+    $InterleavedRate = Get-SummaryInterleavedRate -Interleaved $VerbatimInterleaved -Quotes $VerbatimQuotes
     $ModelInfo = [ordered]@{
         model             = $Model
         temperature       = $Temperature
