@@ -214,7 +214,7 @@ process.stdin.once('data', () => {
         Mock Invoke-RestMethod {
             $script:Sent.Add($Body)
             if (-not $script:Deliver) { throw 'injected: the daemon is not listening' }
-            [pscustomobject]@{ result = [pscustomobject]@{ structuredContent = [pscustomobject]@{ result = [pscustomobject]@{ stdout = '{"ping":"p/1#1"}' } } } }
+            [pscustomobject]@{ result = [pscustomobject]@{ structuredContent = [pscustomobject]@{ result = [pscustomobject]@{ stdout = '{"ping":"p/1#1","delivery":{"accepted":true}}'; code = 0 } } } }
         }
         $err = [IO.StringWriter]::new(); $was = [Console]::Error; [Console]::SetError($err)
         try { $code = Invoke-SweepAndReport -Dir $s.Repo -TimeoutSeconds 900 } finally { [Console]::SetError($was) }
@@ -259,14 +259,19 @@ process.stdin.once('data', () => {
 
     It 'the real Ping treats <Case> as delivered = <Ok>, with the wrapper log <LogState>' -ForEach @(
         @(
-            @{ Case = 'a valid reference'; Ok = $true; Json = '{"result":{"structuredContent":{"result":{"stdout":"{\"ping\":\"p/233#1\"}","code":0}}}}' }
-            @{ Case = 'a null reference'; Ok = $false; Json = '{"result":{"structuredContent":{"result":{"stdout":"{\"ping\":null}","code":0}}}}' }
+            @{ Case = 'a valid reference'; Ok = $true; Json = '{"result":{"structuredContent":{"result":{"stdout":"{\"delivery\":{\"accepted\":true},\"ping\":\"p/233#1\"}","code":0}}}}' }
+            @{ Case = 'a null reference'; Ok = $false; Json = '{"result":{"structuredContent":{"result":{"stdout":"{\"delivery\":{\"accepted\":true},\"ping\":null}","code":0}}}}' }
             @{ Case = 'no reference'; Ok = $false; Json = '{"result":{"structuredContent":{"result":{"stdout":"{\"conversation\":\"p/233\"}","code":0}}}}' }
-            @{ Case = 'a malformed reference'; Ok = $false; Json = '{"result":{"structuredContent":{"result":{"stdout":"{\"ping\":\"yes\"}","code":0}}}}' }
+            @{ Case = 'a malformed reference'; Ok = $false; Json = '{"result":{"structuredContent":{"result":{"stdout":"{\"delivery\":{\"accepted\":true},\"ping\":\"yes\"}","code":0}}}}' }
             @{ Case = 'output that is not JSON'; Ok = $false; Json = '{"result":{"structuredContent":{"result":{"stdout":"\"ping\" p/1#1","code":0}}}}' }
-            @{ Case = 'an app refusal'; Ok = $false; Json = '{"result":{"structuredContent":{"result":{"stdout":"{\"error\":{\"code\":\"x\"},\"ping\":\"p/1#1\"}","code":0}}}}' }
-            @{ Case = 'a non-zero app exit'; Ok = $false; Json = '{"result":{"structuredContent":{"result":{"stdout":"{\"ping\":\"p/1#1\"}","code":1}}}}' }
-            @{ Case = 'an MCP tool error'; Ok = $false; Json = '{"result":{"isError":true,"structuredContent":{"result":{"stdout":"{\"ping\":\"p/1#1\"}","code":0}}}}' }
+            @{ Case = 'an app refusal'; Ok = $false; Json = '{"result":{"structuredContent":{"result":{"stdout":"{\"error\":{\"code\":\"x\"},\"delivery\":{\"accepted\":true},\"ping\":\"p/1#1\"}","code":0}}}}' }
+            @{ Case = 'a non-zero app exit'; Ok = $false; Json = '{"result":{"structuredContent":{"result":{"stdout":"{\"delivery\":{\"accepted\":true},\"ping\":\"p/1#1\"}","code":1}}}}' }
+            @{ Case = 'an MCP tool error'; Ok = $false; Json = '{"result":{"isError":true,"structuredContent":{"result":{"stdout":"{\"delivery\":{\"accepted\":true},\"ping\":\"p/1#1\"}","code":0}}}}' }
+            @{ Case = 'a failed delivery'; Ok = $false; Json = '{"result":{"structuredContent":{"result":{"stdout":"{\"ping\":\"p/1#1\",\"delivery\":{\"failed\":{\"code\":\"x\"}}}","code":0}}}}' }
+            @{ Case = 'an unknown delivery'; Ok = $false; Json = '{"result":{"structuredContent":{"result":{"stdout":"{\"ping\":\"p/1#1\",\"delivery\":null}","code":0}}}}' }
+            @{ Case = 'no delivery field'; Ok = $false; Json = '{"result":{"structuredContent":{"result":{"stdout":"{\"ping\":\"p/1#1\"}","code":0}}}}' }
+            @{ Case = 'delivery not accepted'; Ok = $false; Json = '{"result":{"structuredContent":{"result":{"stdout":"{\"ping\":\"p/1#1\",\"delivery\":{\"accepted\":false}}","code":0}}}}' }
+            @{ Case = 'no app exit'; Ok = $false; Json = '{"result":{"structuredContent":{"result":{"stdout":"{\"ping\":\"p/1#1\",\"delivery\":{\"accepted\":true}}"}}}}' }
             @{ Case = 'an RPC error'; Ok = $false; Json = '{"error":{"code":-32000,"message":"no"}}' }
         ) | ForEach-Object { $c = $_; @{ Case = $c.Case; Ok = $c.Ok; Json = $c.Json; LogState = 'writable' }; @{ Case = $c.Case; Ok = $c.Ok; Json = $c.Json; LogState = 'unwritable' } }
     ) {

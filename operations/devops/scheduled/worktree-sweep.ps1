@@ -447,14 +447,14 @@ function Get-SweepTimeoutText([int]$TimeoutSeconds, [string[]]$Output, [string]$
     $last = if ($removing) { "Last removal started: `"$removing`"." } else { 'No removal line was captured, so which worktree was being removed, if any, is UNKNOWN.' }
     "Worktree sweep (automated, t/9, removal mode) TIMED OUT after $TimeoutSeconds s and was told to stop: $Termination. A removal may be HALF DONE (t/2986): $last The per-run log is <git common dir>\worktree-sweep\<date>.log. Do not run git inside that worktree. This ping does not establish how many worktrees were removed.`n`n``````text`n" + ((@($Output) | Select-Object -Last 15) -join "`n") + "`n``````"
 }
-# t/2986#19: delivered means a successful RPC and app result that name a real ping reference; anything else is unconfirmed.
+# t/2986#19, #21: delivered means a successful RPC, an app exit that is present and 0, a real ping reference AND delivery.accepted = true (a ref alone only says the ping was written); anything else is unconfirmed.
 function Test-PingConfirmed($Response) {
     try {
         if ($Response.error -or $Response.result.isError) { return $false }
         $run = $Response.result.structuredContent.result
-        if ($run.code) { return $false }
+        if ($null -eq $run.code -or $run.code -ne 0) { return $false }
         $sent = [string]$run.stdout | ConvertFrom-Json -ErrorAction Stop
-        return (-not $sent.error) -and ([string]$sent.ping -cmatch '\Ap/\d+#\d+\z')
+        return (-not $sent.error) -and ([string]$sent.ping -cmatch '\Ap/\d+#\d+\z') -and ($sent.delivery.accepted -eq $true)
     } catch { return $false }
 }
 function Ping([string]$body) {
