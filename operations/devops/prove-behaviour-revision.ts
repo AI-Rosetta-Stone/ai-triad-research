@@ -26,6 +26,8 @@ import { computeBehaviourRevision } from '../../lib/debate/calibrationLogger/gen
 const HASHED_PATHS = [
   'lib/debate/prompts', 'lib/debate/turnPipeline', 'lib/debate/soul-docs', 'lib/debate/convergenceSignals.ts', 'lib/debate/phaseTransitions.ts', 'lib/debate/cruxResolution.ts',
   'lib/debate/debateEngine/modelResolution.ts', 'taxonomy-editor/src/renderer/hooks/useDebateStore/shared/modelConfig.ts', 'lib/debate/calibrationLogger/behaviourRevisionFiles.ts',
+  // t/2821
+  'lib/debate/argumentNetwork/prompts.ts', 'lib/debate/documentAnalysis.ts', 'lib/debate/turnValidator/repair.ts', 'lib/debate/topicCritique.ts', 'lib/debate/moderator.ts',
 ];
 const GEN = 'lib/debate/calibrationLogger/genBehaviourRevision.ts';
 const GENERATED = 'lib/debate/calibrationLogger/behaviourRevision.generated.ts';
