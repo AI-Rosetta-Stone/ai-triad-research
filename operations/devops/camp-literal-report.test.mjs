@@ -38,7 +38,7 @@ fi
 `;
 
 /** Build a sandbox and run the real script in it. counts/baselines: {ts, ps, py} (number, or 'fail' for the count). */
-function runReport({ now, base, tsBadOutput = false, wrapperJson, tsBaselineJson }) {
+function runReport({ now, base, tsBadOutput = false, wrapperJson, tsBaselineJson, contentStderr = false, contentFail = false }) {
   const dir = mkdtempSync(path.join(tmpdir(), 'camp-report-test-'));
   write(path.join(dir, 'lib/eslint-rules/camp-literal-baseline.json'), JSON.stringify(tsBaselineJson ?? { __meta__: { total: base.ts }, 'lib/stub.ts': base.ts })); // t/2085: the report sums the file entries; __meta__.total is kept so the fixture reads the same before and after
   write(path.join(dir, 'tests/baselines/camp-literals.json'), JSON.stringify({ totals: { total: base.ps } }));
@@ -56,9 +56,14 @@ function runReport({ now, base, tsBadOutput = false, wrapperJson, tsBaselineJson
     path.join(dir, 'lib/eslint-rules/count-topic-wrappers.mjs'),
     wj === 'fail' ? 'process.stderr.write("stub wrapper count failed"); process.exit(2);\n' : `console.log(${JSON.stringify(JSON.stringify(wj))});\n`,
   );
-  write(path.join(dir, 'operations/devops/count-content-camp-literals.mjs'), `console.log(JSON.stringify({ total: Number(process.env.CL_CONTENT ?? 100) }));
-`);
-  const bin = path.join(dir, 'bin');
+  write(
+    path.join(dir, 'operations/devops/count-content-camp-literals.mjs'),
+    contentFail
+      ? `process.stderr.write('required content input missing\n'); process.exit(2);`
+      : contentStderr
+        ? `process.stderr.write('[camp-literal-counter] WARN: .git was missing; using the folder walk, which can include untracked files.\n'); console.log(JSON.stringify({ total: Number(process.env.CL_CONTENT ?? 100) }));`
+        : `console.log(JSON.stringify({ total: Number(process.env.CL_CONTENT ?? 100) }));`,
+  );  const bin = path.join(dir, 'bin');
   for (const name of ['pwsh', 'python3']) {
     write(path.join(bin, name), SHIM);
     chmodSync(path.join(bin, name), 0o755);
@@ -201,4 +206,21 @@ test('t/2091 a TypeScript baseline with no file entries is "could not run", neve
   assert.match(row(r.summary, 'TypeScript'), /could not run:/);
   assert.equal(notice(r.out, 'TypeScript'), undefined);
   assert.match(notice(r.out, 'PowerShell'), /unchanged/, 'the other counts still report');
+});
+
+test('no-.git fallback warning is propagated by the real report even though JSON result succeeds', { skip }, () => {
+  const r = runReport({ now: { ts: 100, ps: 50, py: 10, content: 712 }, base: BASE, contentStderr: true });
+  assert.equal(r.status, 0);
+  assert.match(r.out, /::warning::t\/1956 camp-literal counter node emitted a visible warning.*\.git was missing/);
+  assert.match(r.out, /Content files: 712/);
+});
+test('failed content required input is a warning and could-not-run row; valid zero is numeric', { skip }, () => {
+  const failed = runReport({ now: { ts: 100, ps: 50, py: 10, content: 100 }, base: BASE, contentFail: true });
+  assert.equal(failed.status, 0);
+  assert.match(failed.out, /::warning::t\/1956 camp-literal count Content files could not run/);
+  assert.match(row(failed.summary, 'Content files'), /could not run:/);
+
+  const zero = runReport({ now: { ts: 100, ps: 50, py: 10, content: 0 }, base: { ...BASE, content: 0 } });
+  assert.equal(zero.status, 0);
+  assert.match(row(zero.summary, 'Content files'), /\| 0 \| 0 \| \+0 \| unchanged \|/);
 });

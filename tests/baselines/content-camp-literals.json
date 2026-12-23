@@ -1,5 +1,5 @@
 {
-  "total": 712,
+  "total": 707,
   "perFile": {
     "lib/data-formats/file-writers.json": 4,
     "lib/debate/calibration-batch.json": 30,
@@ -14,7 +14,6 @@
     "lib/debate/soul-docs/skeptic.institutional.soul.md": 6,
     "lib/debate/soul-docs/skeptic.soul.json": 5,
     "lib/debate/soul-docs/skeptic.soul.md": 7,
-    "lib/dictionary/__tests__/vocabulary-baseline.json": 3,
     "lib/electron-shared/perspectiveProfiles/profiles.json": 8,
     "lib/entities/aliasPolicy.json": 9,
     "lib/schema/taxonomy-schema.json": 19,
@@ -57,7 +56,6 @@
     "scripts/AITriad/en-US/about_AITriadDebate.help.txt": 3,
     "scripts/AITriad/en-US/about_AITriadIngestion.help.txt": 1,
     "scripts/AITriad/en-US/about_AITriadTaxonomy.help.txt": 16,
-    "scripts/fol-eval-fn-fixture.json": 2,
     "summary-viewer/src/renderer/components/PdfViewer.css": 2,
     "summary-viewer/src/renderer/styles.css": 32,
     "summary-viewer/src/renderer/topic/campPalette.css": 3,
@@ -114,7 +112,23 @@
     "taxonomy/schemas/pov-taxonomy.schema.json": 14,
     "taxonomy/schemas/topic.schema.json": 1
   },
-  "countRule": "one match per text span; overlapping alternatives/ID-prefix matches are counted once",
+  "phrases": [
+    "AI policy",
+    "Acc",
+    "Accelerationist",
+    "Saf",
+    "Safetyist",
+    "Skeptic",
+    "Skp",
+    "accelerationist",
+    "safetyist",
+    "skeptic"
+  ],
+  "prefixes": [
+    "acc",
+    "saf",
+    "skp"
+  ],
   "exclusions": [
     {
       "prefix": "tests/",
@@ -153,6 +167,10 @@
       "reason": "archived run/lineage reports are runtime evidence, not shipped content"
     },
     {
+      "segment": "__tests__",
+      "reason": "test directories are verification code and fixtures, not shipped content"
+    },
+    {
       "segment": "__fixtures__",
       "reason": "fixture directories are test data, not shipped content"
     },
@@ -171,6 +189,10 @@
     {
       "prefix": "scripts/data-mutations/",
       "reason": "frozen records of past data changes are audit artifacts, not shipped content"
+    },
+    {
+      "exact": "scripts/fol-eval-fn-fixture.json",
+      "reason": "FOL evaluation fixture data is test evidence, not shipped content"
     },
     {
       "exact": "scripts/TalmudicDebate/Log-From-Run-TalmudicDebate.txt",
@@ -194,5 +216,6 @@
     "pnpm-workspace.yaml",
     "ai-models.json",
     "ai-usages.json"
-  ]
+  ],
+  "countRule": "one match per text span; overlapping alternatives/ID-prefix matches are counted once"
 }
