@@ -653,6 +653,8 @@ async function runNeutralEvaluation(
 
 ### Extractors
 
+`CampSlice` (`lib/debate/campSlice.ts`) is the part of a topic these read: `Pick<TopicContext, 'id' | 'camps' | 'campKeys'>`.
+
 ```typescript
 function extractConflictCandidates(debate: DebateSession): HarvestConflictItem[];
 function extractSteelmanCandidates(debate: DebateSession, getNodeLabel: (id: string) => string | null, camps: CampSlice): HarvestSteelmanItem[];

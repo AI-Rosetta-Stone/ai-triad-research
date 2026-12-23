@@ -3,12 +3,19 @@
 
 // t/2778 slice 3: characterization pins for the two edge contexts (debater and moderator), written on the ORIGINAL code (the three
 // AI prefixes) before the prefixes come from the engine's topic.
+// After: the same pins, plus a three-camp non-AI pack (pack-b, orchard-trade: grower grw-, broker brk-, critic crt-).
 
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { formatDebaterEdgeContext, formatModeratorEdgeContext } from './taxonomyContext.js';
 import type { DebateEngineInternals } from './internals.js';
 import { EDGE_CONTEXT_TOP_N, NON_APPROVED_EDGE_CONFIDENCE_FILTER } from '../debateConfig.js';
-import { BUILTIN_AI_CONTEXT } from '../../topic/browser.js';
+import { BUILTIN_AI_CONTEXT, createTopicContext, parseTopicManifest } from '../../topic/browser.js';
+
+const packDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'topic', '__fixtures__', 'two-pack', 'pack-b');
+const orchard = createTopicContext(parseTopicManifest(JSON.parse(readFileSync(path.join(packDir, 'topic.json'), 'utf8')), 'pack-b'), { packRoot: 'pack-b' });
 
 type Edge = { source: string; target: string; type: string; confidence: number; status: string; rationale?: string };
 const edge = (source: string, target: string, over: Partial<Edge> = {}): Edge =>
@@ -104,5 +111,19 @@ describe.each([
     const n = EDGE_CONTEXT_TOP_N + 3;
     const r = run(Array.from({ length: n }, (_, i) => edge(`acc-${i}`, 'saf-1', { confidence: (i + 1) / 100 })));
     expect(r.edges_used.map(e => e.source)).toEqual(Array.from({ length: EDGE_CONTEXT_TOP_N }, (_, i) => `acc-${n - 1 - i}`));
+  });
+});
+
+describe('the edge contexts on another topic (t/2778 slice 3: orchard-trade)', () => {
+  const edges = [edge('grw-1', 'brk-1'), edge('crt-1', 'grw-1'), edge('brk-1', 'crt-1'), edge('grw-1', 'grw-2'), edge('acc-1', 'saf-1'), edge('grw-1', 'acc-1')];
+
+  it('the debater sees its own camp against the pack\'s other camps; an AI prefix or an AI debater is no camp', () => {
+    expect(pairs(formatDebaterEdgeContext(engineOf(edges, [], orchard), 'grower'))).toEqual(['grw-1>brk-1', 'crt-1>grw-1']);
+    expect(formatDebaterEdgeContext(engineOf(edges, [], orchard), 'accelerationist')).toEqual(EMPTY);
+  });
+
+  it('the moderator sees the seated pack camps only; a seat that is not a camp adds none', () => {
+    expect(pairs(formatModeratorEdgeContext(engineOf(edges, ['grower', 'broker', 'critic'], orchard)))).toEqual(['grw-1>brk-1', 'crt-1>grw-1', 'brk-1>crt-1']);
+    expect(pairs(formatModeratorEdgeContext(engineOf(edges, ['grower', 'critic', 'accelerationist'], orchard)))).toEqual(['crt-1>grw-1']);
   });
 });

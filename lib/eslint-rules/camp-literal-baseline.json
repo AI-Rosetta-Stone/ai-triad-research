@@ -30,7 +30,6 @@
   "lib/debate/debateCamps.ts": 3,
   "lib/debate/debateEngine.testHelpers.ts": 6,
   "lib/debate/debateEngine.ts": 1,
-  "lib/debate/debateEngine/taxonomyContext.ts": 12,
   "lib/debate/debateExport.ts": 6,
   "lib/debate/documentAnalysis.ts": 1,
   "lib/debate/envelopes.ts": 2,
