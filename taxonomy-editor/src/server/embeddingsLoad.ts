@@ -44,6 +44,8 @@ function getLoopDelay(): IntervalHistogram {
 // last one to two samples (5 to 10 s) however far apart requests are, and two requests in the same freeze both see it. A loop frozen for longer than a sample still
 // shows: the stall is in the running histogram, or in the sample the late timer closes. Kept separate so resetting it never perturbs the obs snapshot.
 export const SHED_WINDOW_SAMPLE_MS = 5_000;
+// A stall stays in the window for up to two samples, so a stall refusal asks the client to come back after both (plus the timer's drift), or its one retry is refused too.
+const STALL_RETRY_AFTER_MS = 2 * SHED_WINDOW_SAMPLE_MS + 1_000;
 
 /** The part of the histogram the window uses (`max` in NANOSECONDS), an argument so a test can hand it stalls at chosen times. */
 export interface DelayHistogram { readonly max: number; reset(): void }
@@ -207,7 +209,7 @@ export function decideLoadShed(input: LoadShedInput): LoadShedDecision {
     shed,
     mode,
     reason,
-    retryAfterMs,
+    retryAfterMs: reason === 'event_loop_delay' ? Math.max(retryAfterMs, STALL_RETRY_AFTER_MS) : retryAfterMs,
     in_flight: inFlight,
     event_loop_delay_max_ms: Math.round(loopMaxMs * 10) / 10,
   };
@@ -221,7 +223,7 @@ export function decideLoadShed(input: LoadShedInput): LoadShedDecision {
  *     Raised 2→4 (t/3078): prod evidence showed in_flight 0–1 under real load, so
  *     cap=2 had untested FP risk for concurrent multi-user sessions.
  *   EMBEDDINGS_LOOP_SHED_MS    (default 250) — shed when recent-window MAX loop delay > this.
- *   EMBEDDINGS_RETRY_AFTER_MS  (default 2000)
+ *   EMBEDDINGS_RETRY_AFTER_MS  (default 2000; a stall refusal waits at least 11 s, past the window, t/2985)
  *   EMBEDDINGS_LOAD_SHED_MODE  (default block) — kill switch: set to 'warn' to revert.
  * Reading the shed signal resets nothing (t/2985).
  */

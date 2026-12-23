@@ -208,6 +208,19 @@ describe('createStallWindow — a fixed look-back (t/2985)', () => {
   };
   const shed = (recent: () => number) => decideLoadShed({ mode: 'block', inFlight: 0, loopMaxMs: recent(), cap: 4, loopShedMs: 250, retryAfterMs: 2000 }).shed;
 
+  it('a stall refusal asks for a retry after the window has passed; a concurrency refusal keeps the configured wait', () => {
+    const input = { mode: 'block' as const, cap: 4, loopShedMs: 250, retryAfterMs: 2000 };
+    const stalled = decideLoadShed({ ...input, inFlight: 0, loopMaxMs: 331 });
+    expect(stalled.retryAfterMs).toBeGreaterThan(2 * SHED_WINDOW_SAMPLE_MS);
+    expect(stalled.retryAfterMs).toBeLessThanOrEqual(30_000); // the client's cap
+    expect(decideLoadShed({ ...input, inFlight: 4, loopMaxMs: 0 }).retryAfterMs).toBe(2000);
+    expect(decideLoadShed({ ...input, inFlight: 0, loopMaxMs: 331, retryAfterMs: 20_000 }).retryAfterMs).toBe(20_000);
+    const { hist, stall } = fake();
+    const recent = createStallWindow(hist);
+    stall(331);
+    vi.advanceTimersByTime(stalled.retryAfterMs);
+    expect(shed(recent)).toBe(false);
+  });
   it('a stall 3 s ago sheds; one 11 s ago does not', () => {
     const { hist, stall } = fake();
     const recent = createStallWindow(hist);
