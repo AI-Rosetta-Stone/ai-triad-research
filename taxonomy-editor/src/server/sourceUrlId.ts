@@ -14,6 +14,9 @@ const URL_ID = /^https?:\/\//i;
 /** True for an id that is an http(s) URL. */
 export function isUrlId(id: string): boolean { return URL_ID.test(id); }
 
+/** An id as a log line may carry it: a URL is never logged, only its length (t/2835). */
+export function loggableId(id: string | null): string | null { return id !== null && isUrlId(id) ? `(url, ${id.length} chars)` : id; }
+
 /**
  * The document id for a route's id parameter: the id itself unless it is a URL; for a URL its one canonical document id, or null (and a WARN) when none or several carry it, or when the
  * index cannot be read, and for ANY topic but the default one (`defaultTopic` false): the index is the default topic's. `find` is a parameter only so a test can hand it the index's answer.

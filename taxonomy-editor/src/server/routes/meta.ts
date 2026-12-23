@@ -18,7 +18,7 @@ import { getPublicProjectionDegradedCount } from '../community/debatePublicAddit
 import { sourcesRepoHealth } from './sourcesRepoHealth.js';
 import { classifyDataUnavailable, type ReadinessState } from './readiness.js';
 import { getDataRootReadyState } from './dataRootReadiness.js';
-import { classifyReason } from '../reasonScrub.js'; // t/2933
+import { classifyReason, scrubReason } from '../reasonScrub.js'; // t/2933
 import { readyzAnswerFromBootEmbeddings } from '../topicEmbeddingsReadiness.js'; // t/2163 D2c part 2 // t/3309: cache-once data-root readiness
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { getProjectRoot, getDataRoot, hasApiKey, STORAGE_MODE, isStagingIdentity } from '../config.js';
@@ -93,10 +93,13 @@ function logReadinessTransition(readiness: ReadinessState, dataRoot: string): vo
 // leaves 'failed' (a flap re-logs). The boot exit(1)/WARN path (server.ts) is unchanged — this is
 // the readyz-side signal that carries the migration once exit(1) is removed (step 3).
 let lastReadyzDataRootFailed = false;
+// t/2875 (TL): a data check that throws would WARN on every probe; it logs once, and again only after the data has been available in between.
+let healthzCheckFailureLogged = false;
 
-function logDataRootReadyzFailure(reason: string | undefined): void {
+function logDataRootReadyzFailure(raw: string | undefined): void {
   if (lastReadyzDataRootFailed) return;
   lastReadyzDataRootFailed = true;
+  const reason = raw === undefined ? undefined : scrubReason(raw); // the validator's text can hold a path or a credentialed URL: never raw in a log (t/2933)
   log.server.warn({ reason }, 'Data root validation failed — /readyz not-ready (t/3309)');
   getGlobalRecorder()?.record({
     type: 'system.error', component: 'readyz', level: 'error',
@@ -156,13 +159,15 @@ export function registerMetaRoutes(r: Router, ctx: ServerCtx): void {
     let dataAvailable = false;
     try { dataAvailable = await fileIO.isDataAvailable(); } catch (err) {
       // DeployAzure t/2875#31: with the default topic's manifest never read, finding the taxonomy directory throws (the layout slot's 503). A health probe answers 'unhealthy', never a 500.
-      log.server.warn({ component: 'healthz', err: String(err).slice(0, 200) }, 'the data check could not run; reporting unhealthy (t/2875)');
+      if (!healthzCheckFailureLogged) log.server.warn({ component: 'healthz', err: scrubReason(String(err)) }, 'the data check could not run; reporting unhealthy (t/2875)');
+      healthzCheckFailureLogged = true;
     }
     if (dataAvailable) {
       // Reset the readiness-log throttle so a later re-failure (a flapping
       // replica: failed → healthy → failed) re-logs instead of being swallowed
       // by the sentinel still reading its pre-recovery state (Quality t/2059#5).
       lastReadinessState = null;
+      healthzCheckFailureLogged = false;
       json(res, { status: 'healthy' }); // t/677 item 1: public, so no absolute data path
       return;
     }

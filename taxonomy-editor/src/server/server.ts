@@ -962,7 +962,7 @@ async function dispatchMatchedRoute(req: http.IncomingMessage, res: http.ServerR
   if (badParam) {
     getGlobalRecorder()?.record({
       type: 'system.error', component: 'server', level: 'warn',
-      message: `Blocked invalid path parameter '${badParam}': ${req.method} ${reqPath}`,
+      message: `Blocked invalid path parameter '${badParam}': ${req.method} ${route.routePath}`, // t/2835: the pattern, never the path: it can hold a source URL
     });
     json(res, { error: `Invalid path parameter: ${badParam}`, requestId: getRequestId() }, 400);
     return;

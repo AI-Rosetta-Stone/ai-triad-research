@@ -9,7 +9,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { IncomingMessage, ServerResponse } from 'http';
 
-const h = vi.hoisted(() => ({ available: true, throws: false, errorSpy: vi.fn() }));
+const h = vi.hoisted(() => ({ available: true, throws: false, errorSpy: vi.fn(), warnSpy: vi.fn() }));
 vi.mock('../storage/fileIO.js', async (orig) => ({
   ...(await orig<typeof import('../storage/fileIO.js')>()),
   getDataRootPath: () => '/srv/secret/data-root',
@@ -18,7 +18,7 @@ vi.mock('../storage/fileIO.js', async (orig) => ({
 vi.mock('../logger.js', async (orig) => {
   const real = await orig<typeof import('../logger.js')>();
   const l = () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() });
-  return { ...real, log: { ...real.log, server: { ...l(), error: h.errorSpy } } };
+  return { ...real, log: { ...real.log, server: { ...l(), error: h.errorSpy, warn: h.warnSpy } } };
 });
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }), setGlobalRecorder: vi.fn() }));
 
@@ -40,7 +40,7 @@ async function call(): Promise<{ status: number; body: Record<string, unknown>; 
   return { status: out.status ?? 200, body: JSON.parse(out.text ?? '{}'), text: out.text ?? '' };
 }
 
-beforeEach(() => { h.available = true; h.throws = false; h.errorSpy.mockClear(); });
+beforeEach(() => { h.available = true; h.throws = false; h.errorSpy.mockClear(); h.warnSpy.mockClear(); });
 
 describe('t/677 item 1: /healthz is public and leaks no paths or causes', () => {
   it('healthy: 200 with only the status', async () => {
@@ -68,5 +68,16 @@ describe('t/677 item 1: /healthz is public and leaks no paths or causes', () => 
     expect(r.body).toEqual({ status: 'unhealthy', state: 'failed' });
     expect(r.text).not.toContain('layout_unset');
     expect(r.text).not.toContain('/srv/secret');
+  });
+
+  it('a data check that keeps throwing WARNs once, without the path, and again only after a recovery (t/2875)', async () => {
+    await call(); // healthy: clears the once-flag left by the test above
+    h.throws = true;
+    await call(); await call(); await call();
+    expect(h.warnSpy).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(h.warnSpy.mock.calls)).not.toContain('/srv/secret');
+    h.throws = false; await call();
+    h.throws = true; await call();
+    expect(h.warnSpy).toHaveBeenCalledTimes(2);
   });
 });

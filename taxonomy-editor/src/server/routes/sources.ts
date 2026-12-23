@@ -32,7 +32,7 @@ import { sourceDocumentFilePath } from '../storage/topicClientPath.js'; // t/289
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { DEFAULT_MODEL, withTimeout } from '../../../../lib/ai-client/index.js';
 import { log } from '../logger.js';
-import { docIdForUrlId } from '../sourceUrlId.js'; // t/2840
+import { docIdForUrlId, loggableId } from '../sourceUrlId.js'; // t/2840
 import { loadSourcesIndex } from '../storage/sourcesIndexReader.js';
 import { docMetaMapFromSourcesIndex, usableTitle } from '../../../../lib/debate/docTitlesFromSourcesIndex.js';
 import * as ai from '../ai/aiBackends.js';
@@ -322,7 +322,7 @@ export function registerSourcesRoutes(r: Router, ctx: ServerCtx): void {
         message: 'Operation failed',
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
-      log.api.warn({ err, docId }, 'source-document resolution failed');
+      log.api.warn({ err, docId: loggableId(docId) }, 'source-document resolution failed');
       // AC #3 graceful degradation — never surface a 500 for a missing/bad doc.
       const unavailable = { available: false, type: null };
       json(res, isHostedAnonymousRequest() ? anonSourceDocumentView(unavailable) : unavailable); // t/677: same contract
@@ -356,7 +356,7 @@ export function registerSourcesRoutes(r: Router, ctx: ServerCtx): void {
         message: 'Operation failed',
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
-      log.api.warn({ err, docId }, 'source-document file serve failed');
+      log.api.warn({ err, docId: loggableId(docId) }, 'source-document file serve failed');
       error(res, 'The source document could not be read', (err as { statusCode?: number }).statusCode ?? statusForError(err), err); // an unsafe id carries statusCode 400, as before
     }
   });
