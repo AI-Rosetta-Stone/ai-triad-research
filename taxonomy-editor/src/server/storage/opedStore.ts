@@ -7,7 +7,7 @@
  *
  * Visibility contract: .inprogress blobs are NEVER surfaced by listOpedSets or
  * loadOpedSet. Only finalizeOpedSet promotes a set to the visible final state.
- * Orphaned .inprogress blobs are swept once per user per server lifetime.
+ * Nothing sweeps an orphaned .inprogress blob (t/3008: a listing deletes nothing); it goes with its set, on a delete or an anonymous expiry.
  *
  * t/665 (t/500): a VERIFIED anonymous visitor (storage id `anon-<uuid v4>`, from the signed anon_session_id
  * cookie, t/664) stores op-eds at `anon-oped/<uuid>/` in the user-content container (t/500#36), never under
@@ -158,7 +158,10 @@ async function dropExpiredAnonEntries(at: OpedDir, entries: OpEdSetSummary[], no
 async function anonSetMayBeDeleted(at: OpedDir, setId: string): Promise<boolean> {
   try {
     const raw = await at.backend.readFile(setFile(at, setId));
-    return raw === null || isExpired(JSON.parse(raw), Date.now());
+    if (raw === null) return true;
+    const rec: unknown = JSON.parse(raw);
+    if (stampOf(rec) === 0) log.server.warn({ setId }, 'anonymous op-ed set kept: it has no usable date, so its age is unknown (t/3026)');
+    return isExpired(rec, Date.now());
   } catch (err: unknown) {
     log.server.warn({ errorName: (err as Error).name, setId }, 'anonymous op-ed set kept: it could not be read, so its age is unknown (t/3008)');
     return false;
@@ -202,9 +205,6 @@ async function refreshAnonStamp(at: OpedDir, setId: string, setDoc: Record<strin
   }
 }
 
-// ── Startup orphan sweep ──
-
-// Tracks which folders have been swept this server lifetime — ensures once-only semantics.
 // ── Public API ──
 
 /** Oped-set quota status for the current user — exact count + cap.
@@ -220,7 +220,7 @@ export async function getOpedSetsQuotaStatus(): Promise<QuotaCheckResult> {
 }
 
 /** List oped-sets for the current user — reads _index.json only, never individual docs.
- *  .inprogress blobs are invisible. Triggers orphan sweep on first call per user.
+ *  .inprogress blobs are invisible.
  *  t/665: for an anonymous visitor, expired entries are dropped and deleted; a list never refreshes a stamp. */
 export async function listOpedSets(): Promise<OpEdSetSummary[]> {
   const owner = resolveOpedOwner();
@@ -356,6 +356,17 @@ export async function deleteOpedSet(setId: string): Promise<void> {
 /** Which visitor directories the next run starts from, so 200 per run rotates through all of them. */
 let sweepCursor = 0;
 
+/** The sweep's read of one visitor's index: the entries, and whether the file is there but cannot be understood (its sets then never expire). */
+async function readSweepIndex(at: OpedDir): Promise<{ entries: OpEdSetSummary[]; corrupt: boolean }> {
+  const raw = await listingStore(at.backend).readFile(at.join(OPED_INDEX_FILE));
+  if (raw === null) return { entries: [], corrupt: false };
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (Array.isArray(parsed)) return { entries: parsed as OpEdSetSummary[], corrupt: false };
+  } catch { /* telemetry — silent by design: counted and WARNed by the sweep */ }
+  return { entries: [], corrupt: true };
+}
+
 /** Delete expired anonymous sets under `anon-oped/` only (never `users/`), visiting at most `maxDirs` directories whose
  *  name is a full uuid v4. Reads index stamps only and never refreshes one. Never throws. */
 export async function sweepExpiredAnonOpedSets(
@@ -378,10 +389,15 @@ export async function sweepExpiredAnonOpedSets(
   sweepCursor = (start + batch.length) % names.length;
 
   let setsDeleted = 0;
+  // t/3026: what this run keeps only because its age cannot be known. Kept is safe; unreported is not.
+  let undatedSets = 0;
+  let corruptIndexes = 0;
   for (const uuid of batch) {
     const at = anonDir(uuid);
     try {
-      const entries = (await readOpedSetIndex(at)) ?? [];
+      const { entries, corrupt } = await readSweepIndex(at);
+      if (corrupt) corruptIndexes++;
+      undatedSets += entries.filter(e => stampOf(e) === 0).length;
       const live = await dropExpiredAnonEntries(at, entries, now, 'sweep');
       if (live.length === entries.length) continue;
       setsDeleted += entries.length - live.length;
@@ -390,6 +406,10 @@ export async function sweepExpiredAnonOpedSets(
     } catch (err: unknown) {
       log.server.warn({ err: String(err) }, 'anonymous op-ed sweep: one visitor directory failed; continuing (t/665)');
     }
+  }
+  if (undatedSets > 0 || corruptIndexes > 0) {
+    log.server.warn({ dirsScanned: batch.length, undatedSets, corruptIndexes },
+      'anonymous op-ed sweep kept data of unknown age: it never expires until it is repaired or removed (t/3026)');
   }
   if (setsDeleted > 0) log.server.info({ dirsScanned: batch.length, setsDeleted }, 'anonymous op-ed sweep removed expired sets (t/665)');
   return { dirsScanned: batch.length, setsDeleted };
