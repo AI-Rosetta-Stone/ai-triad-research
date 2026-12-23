@@ -91,6 +91,9 @@ function Test-CitationLinkIntegrity {
               repeat becomes a duplicate fact in source_evidence_index.json; the fix belongs in the
               data. Advisory: data CI fails only on legs a and c.
 
+          (f) Blank claim links (t/3020) — no factual_claims[].linked_taxonomy_nodes[] holds a null or blank
+              entry. An empty array is valid. Advisory, like leg (d).
+
           (e) Source-summary parity (t/1214, found by t/1208) — the two directions between sources and
               summaries. (e1) 'current-without-summary': a source folder whose metadata.json says
               summary_status 'current' (and that is not a marked duplicate_of copy) has no summaries/<id>.json.
@@ -201,6 +204,7 @@ function Test-CitationLinkIntegrity {
     $aSummaries = 0
     $aRefs = 0
     $dOff = [System.Collections.Generic.List[object]]::new()
+    $fOff = [System.Collections.Generic.List[object]]::new()
     foreach ($file in (Get-ChildItem -LiteralPath $SummariesDir -Filter '*.json' -File | Sort-Object Name)) {
         $aSummaries++
         $s = Get-Content -Raw -LiteralPath $file.FullName | ConvertFrom-Json
@@ -225,6 +229,11 @@ function Test-CitationLinkIntegrity {
                 foreach ($ref in @($fc.linked_taxonomy_nodes)) {
                     if (-not [string]::IsNullOrWhiteSpace([string]$ref)) { $aRefs++ }
                     script:Resolve-Ref ([string]$ref) $docId $beliefLive $sitLive $aOff
+                }
+                # Leg (f): a null or blank entry is malformed (t/3020, CL); an empty array is valid. Leg (a) skips such an entry.
+                if ($fc.linked_taxonomy_nodes -is [array]) {
+                    $blank = @($fc.linked_taxonomy_nodes | Where-Object { [string]::IsNullOrWhiteSpace([string]$_) }).Count
+                    if ($blank) { $fOff.Add([pscustomobject]@{ docId = $docId; claimIndex = $fcIndex; count = $blank }) }
                 }
                 # Leg (d): one claim links a node once (t/292).
                 foreach ($g in @(@($fc.linked_taxonomy_nodes) | Where-Object { $_ -is [string] -and $_ } | Group-Object -CaseSensitive | Where-Object Count -gt 1)) {
@@ -355,6 +364,7 @@ function Test-CitationLinkIntegrity {
         [pscustomobject]@{ leg = 'c'; name = 'staleness';         pass = ($cOff.Count -eq 0); offenders = @($cOff); liveKeysChecked = @($beliefIndexKeys).Count }
         [pscustomobject]@{ leg = 'd'; name = 'duplicate-claim-links'; pass = ($dOff.Count -eq 0); offenders = @($dOff) }
         [pscustomobject]@{ leg = 'e'; name = 'source-summary-parity'; pass = ($eOff.Count -eq 0); offenders = @($eOff); skipped = $bSkipped; summariesChecked = $eSummaryIds.Count; sourcesChecked = $eSourcesChecked; blocking = $script:SourceSummaryParityBlocking }
+        [pscustomobject]@{ leg = 'f'; name = 'blank-claim-links'; pass = ($fOff.Count -eq 0); offenders = @($fOff) }
     )
     # Leg e blocks (t/1214: $script:SourceSummaryParityBlocking is $true): its failure changes `.pass`. Set it to $false to make it alert-only again.
     $overall = @($results | Where-Object { -not $_.pass -and ($_.leg -ne 'e' -or $script:SourceSummaryParityBlocking) }).Count -eq 0
