@@ -149,7 +149,7 @@ describe('t/3005: the result lists what changes, and the accept is bound to it',
     expect(onDisk().fallbackChains['groq-fam-l-2.0']).toEqual(['groq-fam-m-2.0']);
   });
 
-  it('the hash covers each added entry's apiModelId and label, not only its id', async () => {
+  it('the hash covers the apiModelId and label of each added entry, not only its id', async () => {
     const dry = await refreshAIModels(deps, { dryRun: true });
     const [first] = dry.modelChanges!.added;
     const bound = (added: NonNullable<RefreshResult['modelChanges']>['added']) => proposalHash(dry.proposal!, added);
