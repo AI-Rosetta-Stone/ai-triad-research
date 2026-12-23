@@ -52,8 +52,11 @@ function sameRoot(a: string, b: string): boolean {
   return norm(a) === norm(b);
 }
 
+const OUTSIDE_DIR_WARN_INTERVAL_MS = 60_000;
+const lastOutsideDirWarnAt = new Map<string, number>(); // taxonomyDir|fileName -> ms of the last WARN
+
 /** Test hook: back to the never-required state. */
-export function resetDefaultTopicLayoutForTests(): void { required = false; latest = null; }
+export function resetDefaultTopicLayoutForTests(): void { required = false; latest = null; lastOutsideDirWarnAt.clear(); }
 
 /** A file of the taxonomy directory, as the name RELATIVE to it (the context's own join is `<packRoot>/<taxonomyDir>/<name>`). */
 function inTaxonomyDir(layout: TopicContext, full: string): string {
@@ -61,6 +64,9 @@ function inTaxonomyDir(layout: TopicContext, full: string): string {
   if (full.startsWith(prefix)) return full.slice(prefix.length);
   // t/2875 (TL p/16#1572): a file outside the taxonomy directory is read by its basename under it; never silent.
   const name = path.posix.basename(full);
+  const key = `${layout.taxonomyDir}|${name}`, now = Date.now(), last = lastOutsideDirWarnAt.get(key);
+  if (last !== undefined && now - last < OUTSIDE_DIR_WARN_INTERVAL_MS) return name; // throttled: one WARN per file per minute (it fires on every resolution)
+  lastOutsideDirWarnAt.set(key, now);
   log.server.warn({ cause: 'taxonomy-file-outside-dir', topicTaxonomyDir: layout.taxonomyDir, fileName: name }, 'Default topic layout: a manifest file lies outside the taxonomy directory; its basename is used under the directory');
   return name;
 }

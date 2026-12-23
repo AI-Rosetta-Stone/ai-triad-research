@@ -134,6 +134,23 @@ describe('taxonomyFilePath: the camp and situations files of the default topic (
     } finally { warn.mockRestore(); }
   });
 
+  it('the outside-directory WARN is throttled to once a minute per file, then fires again', async () => {
+    resetDefaultTopicLayoutForTests();
+    const warn = vi.spyOn(log.server, 'warn').mockImplementation(() => undefined);
+    const now = vi.spyOn(Date, 'now');
+    try {
+      const outside = Object.create(ai, { taxonomyFile: { value: () => '/elsewhere/skeptic.json' } }) as typeof ai;
+      now.mockReturnValue(1_000_000);
+      await taxonomyFilePath(outside, dir, 'skeptic', existsOf());
+      now.mockReturnValue(1_030_000);
+      expect(await taxonomyFilePath(outside, dir, 'skeptic', existsOf())).toBe(path.join(dir, 'skeptic.json')); // the answer is unchanged
+      expect(warn).toHaveBeenCalledTimes(1);
+      now.mockReturnValue(1_061_000);
+      await taxonomyFilePath(outside, dir, 'skeptic', existsOf());
+      expect(warn).toHaveBeenCalledTimes(2);
+    } finally { warn.mockRestore(); now.mockRestore(); resetDefaultTopicLayoutForTests(); }
+  });
+
   it('fileIO.resolveTaxonomyFilePath follows the slot: with no layout it is the legacy path, with one it is the manifest path', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dtl2-'));
     process.env.AI_TRIAD_DATA_ROOT = root;
