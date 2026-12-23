@@ -16,6 +16,7 @@ import {
 } from './shared-helpers.js';
 import { sourceContext, MUST_CORE_BEHAVIORS, ADVANCE_RULE, STEELMAN_INSTRUCTION, STATEMENT_PARAGRAPHS } from './shared-instructions.js';
 import { NARRATIVE_CHECK_INSTRUCTION } from './narrative.js';
+import { backgroundBlock } from '../promptSlots.js';
 
 // ── 4-Stage opening pipeline prompts ─────────────────────────
 
@@ -77,7 +78,7 @@ Your task is to analyze the debate topic and identify the strongest framing stra
 ${gradeTargetPreamble(input.audience)}${input.taxonomyContext}
 ${input.edgeContext ? `\n=== KNOWN CROSS-POV TENSIONS ===\n${input.edgeContext}\n` : ''}
 === DEBATE TOPIC ===
-"${input.topic}"${input.background ? `\n\n=== BACKGROUND CONTEXT ===\nThe user provided the following supporting context. Use it to inform your analysis, but keep it separate from the debate question itself.\n${input.background}` : ''}${documentBlock}
+"${input.topic}"${backgroundBlock(input.background, '\n\n')}${documentBlock}
 ${input.userSeedClaims && input.userSeedClaims.length > 0 ? `\n=== USER-STATED POSITIONS ===\nThe user framed this debate with the following positions. Factor these into your analysis.\n${input.userSeedClaims.map(c => `- [${c.id}] ${c.text}`).join('\n')}\n` : ''}${input.narrativeVoicing ? `${input.narrativeVoicing}\n` : ''}${input.priorStatements}
 
 Analyze the topic${input.isFirst ? '' : ' and prior opening statements'} and produce a structured brief. Focus on:

@@ -32,6 +32,7 @@ import {
 import { useHarvestGeneration } from './useHarvestGeneration';
 import { HarvestActions, HarvestFrame, HarvestResult } from './HarvestDialogParts';
 import { CampOptions } from './campOptions';
+import { useTopic } from '../../topic/TopicProvider';
 import { campFile, campKeysOf } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 
 // --- Pure helpers ---
@@ -585,6 +586,7 @@ interface HarvestDialogProps {
 export function HarvestDialog({ onClose, fileData }: HarvestDialogProps) {
   const activeDebate = useDebateStore(s => s.activeDebate);
   const taxState = useTaxonomyStore.getState();
+  const topic = useTopic();   // t/2778: the harvest's camps are the open topic's
   // t/4909: file-review mode renders inline, not as a modal overlay — active:false from the
   // start means useDialog's focus/Esc/trap behavior never engages (see its doc comment).
   const { dialogRef, titleId } = useDialog({ onCancel: onClose, active: !fileData });
@@ -622,7 +624,7 @@ export function HarvestDialog({ onClose, fileData }: HarvestDialogProps) {
 
     // Q-15: Pre-uncheck low-strength items when QBAF is enabled
     const qbafEnabled = useFeatureFlagStore.getState().flags['release-qbaf-analysis'] ?? false;
-    const c = debateCandidates(activeDebate, taxState, getNodeLabel, allNodeIds, qbafEnabled);
+    const c = debateCandidates(activeDebate, taxState, getNodeLabel, allNodeIds, qbafEnabled, topic);
     setConflicts(c.conflicts);
     setSteelmans(c.steelmans);
     setVerdicts(c.verdicts);
@@ -632,7 +634,7 @@ export function HarvestDialog({ onClose, fileData }: HarvestDialogProps) {
       setProposals(c.synthesis.proposals);
       setModifications(c.synthesis.modifications);
     }
-  }, [activeDebate?.id, fileData]);
+  }, [activeDebate?.id, fileData, topic]);
 
 
   // Fill in current steelman text from taxonomy store
