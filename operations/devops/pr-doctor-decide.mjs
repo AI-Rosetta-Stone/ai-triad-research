@@ -101,6 +101,7 @@ export const TEMPLATES = Object.freeze({
   'ping-main-red': (a) => `PR doctor (automated, t/1927): main is red: ${a.need}`,
   'ping-monitor-red': (a) => `PR doctor (automated, t/2136): ${a.need}`,
   'ping-valve': (a) => `PR doctor (automated, t/1495): the valve was hit (${a.need}). The remaining actions were NOT taken this run.`,
+  'ping-changes-tl': (a) => `PR doctor (automated, t/2999): #${a.pr} at head \`${a.sha7}\` has had changes requested for ${a.need} with no push; it may need reassigning.`,
   'ping-stalled': (a) => a.body,   // t/2999: built by pr-doctor-stalled.mjs from numbers and fixed words only
   'ping-stalled-failed': (a) => `PR doctor daily stalled list (t/2999): the list could NOT be made today (${a.need}). Stalled PRs may exist and are not listed.`,
   'ping-ledger': (a) => `PR doctor (automated, t/1495): the ledger could not be trusted (${a.need}). The sweep acted on nothing this run.`,

@@ -203,7 +203,7 @@ function fakeGh(prs, calls = []) {
     if (a === 'api rate_limit') return JSON.stringify({ resources: { core: { remaining: 5000, limit: 5000, reset: 0 } } });
     assert.doesNotMatch(a, / -X |--method|enqueuePullRequest|\/labels|mutation/);   // reads only
     if (a.includes('pulls?state=open')) {
-      const rows = prs.map((p) => ({ number: p.number, draft: p.draft, head: { sha: HEAD, ref: `feat/x-${p.number}`, repo: { full_name: p.fork ? 'someone/fork' : 'AI-Rosetta-Stone/ai-triad-research' } } }));
+      const rows = prs.map((p) => ({ number: p.number, draft: p.draft, labels: p.labels.map((name) => ({ name })), head: { sha: HEAD, ref: `feat/x-${p.number}`, repo: { full_name: p.fork ? 'someone/fork' : 'AI-Rosetta-Stone/ai-triad-research' } } }));
       const page = Number(/&page=(\d+)/.exec(a)?.[1] ?? 1);
       return JSON.stringify(args.includes('--slurp') ? [rows] : rows.slice((page - 1) * 100, page * 100));
     }
@@ -274,7 +274,7 @@ test('the list goes to the Tech Lead once a day, drafts included', async () => {
   assert.match(lists(first.sent)[0].body, /#5 48 h \[draft, held\][\s\S]*#6 /);
   assert.doesNotMatch(lists(first.sent)[0].body, /SECRET/);
   assert.deepEqual(first.ledger.digest, state({ sent: 2 }));
-  assert.deepEqual(first.ledger.days, { '2026-12-23': 1 });
+  assert.deepEqual(first.ledger.days, { '2026-12-23': 2 });   // the list, and the Second Opinion ping for the held draft (A)
   const second = await sweep({ prs, ledger: first.ledger, now: NOW + 1800000 });
   assert.equal(lists(second.sent).length, 0);
 });
@@ -490,8 +490,8 @@ test('the last daily slot goes to the ordinary action, not the owed notice', asy
 test('with room, the owed notice is sent after the ordinary actions; unconfirmed, it stays owed and is retried', async () => {
   const send = (a, n) => (isNotice(a) ? {} : OK(n));
   const first = await sweep({ prs: changed(2), ledger: { ...emptyLedger(), digest: OWED }, now: early, send });
-  assert.deepEqual(first.sent.map(isNotice), [false, false, true]);
-  assert.deepEqual([first.code, first.ledger.digest.tries, first.ledger.days['2026-12-23']], [1, 1, 2]);
+  assert.deepEqual(first.sent.map(isNotice), [false, false, true, false, false]);   // two owner pings, the notice, two Tech Lead escalations (B)
+  assert.deepEqual([first.code, first.ledger.digest.tries, first.ledger.days['2026-12-23']], [1, 1, 4]);
   assert.deepEqual(first.ledger.digest.owed, OWED.owed);
   const second = await sweep({ prs: [], ledger: first.ledger, now: early + 1800000 });
   assert.equal(second.sent.filter(isNotice).length, 1);
@@ -642,4 +642,103 @@ test('replay: at 05:40 EST only #8196 had gone 24 h without a push or a review; 
   const [{ body }] = lists(later.sent);
   assert.match(body, /: 1 PR\(s\) /);
   assert.match(body, /\n#8196 33 h \[draft, held\]: review from Second Opinion, Tech Lead; merge-approval has not run$/);
+});
+
+// ---- parts A and B: late reviews and unanswered change requests ----
+const chaseOnly = { ...emptyLedger(), digest: state({ pending: [] }) };   // today's list already sent
+const to = (role) => COLLABORATORS[role];
+const short = (sent) => sent.map((x) => `${Object.keys(COLLABORATORS).find((r) => COLLABORATORS[r] === x.to) ?? x.to} #${/#(\d+)/.exec(x.body)[1]}`);
+const heldDraft = (number, over = {}) => ghPr(number, { draft: true, labels: ['consult-hold'], pushed: hoursAgo(3), ...over });
+
+test('A: Second Opinion is pinged first, the Tech Lead only when nobody else is missing', async () => {
+  const first = await sweep({ prs: [heldDraft(5)], ledger: chaseOnly });
+  assert.deepEqual(short(first.sent), ['Second Opinion #5']);
+  assert.match(first.sent[0].body, /is waiting for your review \(held T2 PR, no Second Opinion approval at this head for 3 h\)/);
+  const soDone = await sweep({ prs: [heldDraft(5, { reviews: [['Second Opinion', 'Approved', hoursAgo(1)]] })], ledger: chaseOnly });
+  assert.deepEqual(short(soDone.sent), ['Tech Lead #5']);
+  const both = await sweep({ prs: [heldDraft(5, { body: 'Tier: T2\nRequires: Security, Quality' })], ledger: chaseOnly });
+  assert.deepEqual(short(both.sent), ['Second Opinion #5', 'Quality #5', 'Security #5']);
+});
+
+test('A: no ping under 2 h, without consult-hold, for T1, or before a draft is held', async () => {
+  for (const pr of [heldDraft(5, { pushed: hoursAgo(1) }), ghPr(5, { draft: true, pushed: hoursAgo(9) }), heldDraft(5, { body: 'Tier: T1' })]) {
+    assert.equal((await sweep({ prs: [pr], ledger: chaseOnly })).sent.length, 0);
+  }
+});
+
+test('A: repeated every 8 h from the last confirmed ping; an unconfirmed one is not counted and is retried, three times then a pause', async () => {
+  const prs = [heldDraft(5)];
+  const first = await sweep({ prs, ledger: chaseOnly });
+  assert.equal((await sweep({ prs, ledger: first.ledger, now: NOW + 7 * 3600000 })).sent.length, 0);
+  assert.equal((await sweep({ prs, ledger: first.ledger, now: NOW + 8 * 3600000 })).sent.length, 1);
+  let r = { ledger: chaseOnly };
+  for (let i = 0; i < 3; i += 1) {
+    r = await sweep({ prs, ledger: r.ledger, send: () => ({}), now: NOW + i * 1800000 });
+    assert.deepEqual([r.sent.length, r.code, r.ledger.days], [1, 1, {}]);
+  }
+  assert.equal((await sweep({ prs, ledger: r.ledger, now: NOW + 3 * 1800000 })).sent.length, 0);
+  assert.equal((await sweep({ prs, ledger: r.ledger, now: NOW + 10 * 3600000 })).sent.length, 1);
+});
+
+test('A: an unknown push time counts from when the doctor first saw the head waiting, never from the commit', async () => {
+  const prs = [heldDraft(5, { fork: true })];
+  const first = await sweep({ prs, ledger: chaseOnly });
+  assert.equal(first.sent.length, 0);   // committed 22 days ago, but not known to be waiting yet
+  assert.equal((await sweep({ prs, ledger: first.ledger, now: NOW + 3 * 3600000 })).sent.length, 1);
+});
+
+test('A: an incomplete history pings no reviewer and says so', async () => {
+  const inner = fakeGh([heldDraft(5, { reviews: Array.from({ length: 100 }, () => ['Quality', 'Approved', hoursAgo(1)]) })]);
+  const gh = (args) => { if (args.join(' ').includes('/reviews?per_page=100&page=2')) throw new Error('HTTP 502'); return inner(args); };
+  const r = await sweep({ gh, ledger: chaseOnly });
+  assert.equal(r.sent.length, 0);
+  assert.match(r.logs.join('\n'), /WARN: #5 chase: review history incomplete/);
+});
+
+test('B: a held draft with changes requested pings the owner every 8 h, and the Tech Lead once after 24 h', async () => {
+  const prs = [heldDraft(5, { pushed: hoursAgo(40), reviews: [['Second Opinion', 'Changes requested', hoursAgo(3)]] })];
+  const first = await sweep({ prs, ledger: chaseOnly });
+  assert.deepEqual(short(first.sent).filter((x) => x.startsWith('DevOps Lead')), ['DevOps Lead #5']);
+  assert.match(first.sent.find((x) => x.to === to('DevOps Lead')).body, /changes were requested 3 h ago and nothing was pushed since/);
+  const later = await sweep({ prs, ledger: first.ledger, now: NOW + 22 * 3600000 });
+  assert.ok(short(later.sent).includes('DevOps Lead #5'));
+  assert.ok(later.sent.some((x) => x.to === to('Tech Lead') && /changes requested for 25 h with no push/.test(x.body)));
+  const after = await sweep({ prs, ledger: later.ledger, now: NOW + 31 * 3600000 });
+  assert.equal(after.sent.filter((x) => /may need reassigning/.test(x.body)).length, 0);
+});
+
+test('B: a push after the request ends it', async () => {
+  const pr = ghPr(5, { draft: true, labels: ['consult-hold'], body: 'Tier: T1', pushed: hoursAgo(1) });
+  const inner = fakeGh([pr]);
+  const gh = (args) => (/pulls\/5\/reviews/.test(args.join(' ')) && !args.includes('--slurp')
+    ? JSON.stringify([{ body: 'Changes requested (Quality): x', user: { login: APP, type: 'Bot' }, commit_id: 'b'.repeat(40), submitted_at: hoursAgo(30), state: 'CHANGES_REQUESTED', author_association: 'NONE' }])
+    : inner(args));
+  assert.equal((await sweep({ gh, ledger: chaseOnly })).sent.length, 0);
+});
+
+test('the chase takes only the room the other actions left', async () => {
+  const r = await sweep({ prs: [...changed(5), heldDraft(9)], ledger: chaseOnly });
+  assert.equal(r.sent.length, 5);
+  assert.ok(!short(r.sent).includes('Second Opinion #9'));
+  assert.match(r.logs.join('\n'), /chase: the action cap is reached/);
+  const next = await sweep({ prs: [...changed(5), heldDraft(9)], ledger: r.ledger, now: NOW + 1800000 });
+  assert.equal(short(next.sent)[0], 'Second Opinion #9');
+});
+
+test('without --chase-stalled no reviewer or owner is chased', async () => {
+  const r = await sweep({ prs: [heldDraft(5)], args: ['--send-pings'] });
+  assert.equal(r.sent.length, 0);
+});
+
+test('replay of t/2999#1 at 05:40 EST: each of the four PRs gets the right ping', async () => {
+  const at = Date.parse('2026-12-23T10:40:00Z');
+  const prs = [
+    ghPr(8196, { pushed: '2026-12-22T03:09:58Z', draft: true, labels: ['consult-hold', 'no-auto-enqueue'] }),
+    ghPr(8239, { pushed: '2026-12-23T02:09:34Z', body: 'Tier: T1\nRequires: Quality', reviews: [['Tech Lead', 'Changes requested', '2026-12-23T07:46:55Z'], ['Quality', 'Changes requested', '2026-12-23T08:41:19Z']] }),
+    ghPr(8325, { pushed: '2026-12-23T01:53:54Z', draft: true, labels: ['consult-hold'] }),
+    ghPr(8368, { pushed: '2026-12-23T10:16:22Z', draft: true, labels: ['consult-hold', 'no-auto-enqueue'] }),
+  ];
+  const r = await sweep({ prs, now: at });
+  assert.deepEqual(short(r.sent).sort(), ['DevOps Lead #8239', 'Second Opinion #8196', 'Second Opinion #8325']);
+  assert.equal(r.code, 0, r.logs.join('\n'));
 });

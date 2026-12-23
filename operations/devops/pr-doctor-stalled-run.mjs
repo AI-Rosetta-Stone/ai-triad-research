@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/2999 (D-251), part C: the stalled list's own stage of the PR doctor run. It starts only after every other ping and action has been
+// t/2999 (D-251): the chase stage of the PR doctor run: late reviews and change requests (pr-doctor-chase.mjs, parts A and B) and the daily
+// stalled list (part C). It starts only after every other ping and action has been
 // carried out and saved, so it can neither delay nor starve them. It only reads GitHub and sends chat pings.
 //
 // BOUNDS. Everything here ends within the sweep's run budget (RUN_BUDGET_MIN from the sweep's start; the task is killed at 20 min):
@@ -16,8 +17,10 @@
 
 import { checkBudget, refusalError } from './gh-budget.mjs';
 import { classifyPr, listOpenPrs, stalledExtras } from './pr-facts.mjs';
+import { chaseDue, isHeld } from './pr-doctor-chase.mjs';
+import { recordResults } from './pr-doctor-decide.mjs';
 import { GH_CALL_TIMEOUT_S, RUN_BUDGET_MIN, runDeadlineMs } from './pr-doctor-limits.mjs';
-import { MAX_DIGEST_TRIES, addOwed, afterSend, beforeSend, digestDue, digestParts, digestProblem, easternDayHour, entryOf, isStalled, owedText, planDigest } from './pr-doctor-stalled.mjs';
+import { MAX_DIGEST_TRIES, addOwed, afterSend, beforeSend, digestDue, digestParts, digestProblem, easternDayHour, entryOf, isStalled, owedText, planDigest, reviewState } from './pr-doctor-stalled.mjs';
 
 export const STALL_CALL_MS = 30_000;          // one chat or ticket call
 export const STALL_READ_MS = 5 * 60_000;      // all of the stage's reads
@@ -56,60 +59,124 @@ export function boundedGh(gh, { clock, deadline, maxCalls = STALL_MAX_CALLS }) {
   return Object.assign(bounded, { stop, calls: () => calls });
 }
 
-/** Reads what the list needs. `main` is the sweep's own results (non-draft PRs, not read twice). `only`: the PR numbers to read, or null for all. */
-async function collect({ repo, gh, main, only, nowMs, append }) {
-  const open = listOpenPrs(repo, { gh, includeDrafts: true }).prs;
+/**
+ * Reads PRs once each. `main` is the sweep's own results (non-draft facts, not read twice). `read(p, extras)` resolves to the item, or null
+ * when a limit stopped the read; `extras` adds what only the push time and a full history need (stalledExtras).
+ */
+function reader({ repo, gh, main, nowMs, append }) {
   const known = new Map(main.map((r) => [r.number, r]));
+  const done = new Map();
+  return async (p, extras) => {
+    const had = done.get(p.number);
+    if (had && (had.extras || !extras)) return had.item;
+    let r = had?.item ?? known.get(p.number) ?? await classifyPr(repo, p.number, { gh, now: () => nowMs });
+    const full = extras || (r.ok && ((r.facts.roleReview?.reviews?.length ?? 0) >= 100 || (r.facts.roleReview?.comments?.length ?? 0) >= 100));
+    if (r.ok && full) r = { ...r, facts: { ...r.facts, ...await stalledExtras(repo, p, r.facts, { gh }) } };
+    if (gh.stop.why) return null;   // a limit, not a fact about this PR
+    for (const w of r.ok ? r.facts.stallWarnings ?? [] : [String(r.reason).slice(0, 300)]) append(`WARN: #${p.number} stalled list: ${w}`);
+    const item = { ...r, number: p.number, draft: p.draft };
+    done.set(p.number, { item, extras: full });
+    return item;
+  };
+}
+
+/** The pings of parts A and B, within `room`. Each is marked as a try before it is sent, and as sent only when confirmed. */
+async function chase({ read, prs, ledger, commitLedger, sendTo, ownerOf, inTime, planned, room, nowMs, clock, end, dryRun, append }) {
   const items = [];
-  const unread = [];
-  for (const p of open.filter((x) => !only || only.includes(x.number))) {
-    let r = known.get(p.number) ?? await classifyPr(repo, p.number, { gh, now: () => nowMs });
-    if (r.ok) r = { ...r, facts: { ...r.facts, ...await stalledExtras(repo, p, r.facts, { gh }) } };
-    if (gh.stop.why) { unread.push(p.number); continue; }   // a limit, not a fact about this PR
-    for (const w of r.ok ? r.facts.stallWarnings : [String(r.reason).slice(0, 300)]) append(`WARN: #${p.number} stalled list: ${w}`);
-    items.push({ ...r, number: p.number, draft: p.draft });
+  const owners = new Map();
+  let unread = 0;
+  for (const p of prs.filter((x) => !x.draft || isHeld(x.labels))) {
+    const it = await read(p, isHeld(p.labels));
+    if (!it) { unread += 1; continue; }
+    items.push(it);
+    if (!it.ok) continue;
+    if (!reviewState(it.facts).changesAt.length) continue;
+    try {
+      const r = it.owner ?? await ownerOf(it, inTime);
+      if (r?.to) owners.set(it.number, r);
+    } catch (e) { append(`WARN: #${it.number} chase: owner lookup failed (${String(e.message).split('\n')[0].slice(0, 120)}); no owner ping this run`); }
   }
-  return { items, unread, open: new Set(open.map((p) => p.number)) };
+  if (unread) append(`WARN: chase: ${unread} PR(s) not read in time; the next run tries again`);
+  const { pings, seen, notes } = chaseDue(items, { ledger: ledger(), nowMs, owners, alreadyPlanned: planned });
+  for (const n of notes) append(`WARN: #${n.pr} chase: ${n.note}`);
+  if (seen.length) commitLedger({ seen });
+  let used = 0;
+  let errors = 0;
+  for (const a of pings) {
+    if (used >= room) { append(`chase: the action cap is reached; ${pings.length - used} ping(s) wait`); break; }
+    if (clock() + STALL_CALL_MS > end) { append('chase: no time left to send; the rest waits'); break; }
+    if (dryRun) { append(`WOULD ping ${a.to} (${a.template}): #${a.pr} ${a.class}`); used += 1; continue; }
+    if (!commitLedger({ attempted: [{ key: a.triesKey }] })) break;
+    used += 1;
+    if (await sendTo(a.to, a.template, a)) commitLedger({ done: [{ key: a.key, action: 'ping' }] });
+    else errors += 1;
+  }
+  return { used, errors };
 }
 
 /**
  * The stage. `ledger` is the ledger as already saved by this run; `record(ledger, { done, digest })` returns the next one and `save` writes
  * it (throwing on failure). `send(body)` returns true only for a confirmed delivery. Returns { errors }.
  */
-export async function runStalledList({ repo, gh, ledger, record, save, send, ownerOf, listRun, names, main, room, nowMs, clock, runBudgetMin = RUN_BUDGET_MIN, dryRun, append }) {
+export async function runStalledList({ repo, gh, ledger, save, send, sendTo, ownerOf, listRun, names, main, planned = new Set(), room, nowMs, clock, runBudgetMin = RUN_BUDGET_MIN, dryRun, append }) {
   let cur = ledger;
   let errors = 0;
   let used = 0;
   const counted = (...args) => { used += 1; return send(...args); };
   const { day } = easternDayHour(nowMs);
   const end = runDeadlineMs(nowMs, runBudgetMin);
-  const commit = (digest, done = []) => {
+  const commitLedger = (results) => {
     if (dryRun) return true;
-    const bad = digestProblem(digest);   // never write what the next run would refuse: that would stop the whole doctor
+    const bad = results.digest ? digestProblem(results.digest) : null;   // never write what the next run would refuse: that would stop the whole doctor
     if (bad) { errors += 1; append(`WARN: stalled list: state not written (${bad}); nothing more is sent this run.`); return false; }
-    try { const next = record(cur, { done, digest }, nowMs); save(next); cur = next; return true; }
-    catch (e) { errors += 1; append(`WARN: stalled list: could not write the ledger (${String(e.message).split('\n')[0]}); nothing more is sent this run.`); return false; }
+    try { const next = recordResults(cur, results, nowMs); save(next); cur = next; return true; }
+    catch (e) { errors += 1; append(`WARN: chase: could not write the ledger (${String(e.message).split('\n')[0]}); nothing more is sent this run.`); return false; }
   };
+  const commit = (digest, done = []) => commitLedger({ digest, done });
   const notice = () => ({ commit, send: counted, room: room - used, nowMs, clock, end, append });
   let held = false;   // an owed notice went unconfirmed: no second notice this run, a new failure is only recorded
   if (!dryRun && cur.digest?.owed) { const n = await sendOwed({ state: cur.digest, ...notice() }); errors += n; held = n > 0; }
-  if (!digestDue(cur.digest, nowMs)) return { errors };
   const readEnd = Math.min(clock() + STALL_READ_MS, end - STALL_SEND_RESERVE_MS);
   const bounded = boundedGh(gh, { clock, deadline: readEnd });
+  const inTime = (...args) => { if (clock() >= readEnd) throw new Error('the time for the list is spent'); return listRun(...args); };
+  let open = null;
+  let readPr = null;
+  let failure = null;
+  try {
+    const probe = checkBudget({ need: STALL_MAX_CALLS, rateLimitJson: bounded(['api', 'rate_limit']) });
+    if (!probe.ok) throw refusalError(probe);
+    open = listOpenPrs(repo, { gh: bounded, includeDrafts: true }).prs;
+    readPr = reader({ repo, gh: bounded, main, nowMs, append });
+  } catch (e) {
+    failure = 'stage';
+    append(`WARN: stalled list: ${String(e?.message ?? e).split('\n')[0].slice(0, 300)}`);
+  }
+
+  // ---- parts A and B: every run ----
+  if (!failure) {
+    try {
+      const c = await chase({ read: readPr, prs: open, ledger: () => cur, commitLedger, sendTo, ownerOf, inTime, planned, room: room - used, nowMs, clock, end, dryRun, append });
+      used += c.used;
+      errors += c.errors;
+    } catch (e) { errors += 1; append(`WARN: chase failed (${String(e?.message ?? e).split('\n')[0].slice(0, 300)}); no more reviewer or owner pings this run`); }
+  }
+
+  // ---- part C: the daily list ----
+  if (!digestDue(cur.digest, nowMs)) return { errors };
   const prior = cur.digest;
   const only = prior?.day === day && prior.listed ? prior.unread : null;
-
   let read = { entries: [], unread: only ?? [], open: null };
-  let failure = null;
-  if (!only || only.length) {
+  if (!failure && (!only || only.length)) {
     try {
-      const probe = checkBudget({ need: STALL_MAX_CALLS, rateLimitJson: bounded(['api', 'rate_limit']) });
-      if (!probe.ok) throw refusalError(probe);
-      const got = await collect({ repo, gh: bounded, main, only, nowMs, append });
-      const inTime = (...args) => { if (clock() >= readEnd) throw new Error('the time for the list is spent'); return listRun(...args); };
+      const items = [];
+      const unread = [];
+      for (const p of open.filter((x) => !only || only.includes(x.number))) {
+        const it = await readPr(p, true);
+        if (it) items.push(it); else unread.push(p.number);
+      }
       const entries = [];
       let unasked = 0;
-      for (const it of got.items) {
+      for (const it of items) {
         if (!isStalled(entryOf(it, nowMs))) continue;
         let owner = null;
         if (it.ok && (it.owner || clock() < readEnd)) {
@@ -120,14 +187,13 @@ export async function runStalledList({ repo, gh, ledger, record, save, send, own
         entries.push(entryOf(it, nowMs, owner));
       }
       if (unasked) append(`WARN: stalled list: the time was spent, ${unasked} owner(s) not looked up (listed as unknown)`);
-      read = { entries, unread: got.unread, open: got.open };
-      if (got.unread.length) append(`WARN: stalled list: ${got.unread.length} PR(s) NOT checked (${bounded.stop.why}): ${got.unread.map((n) => `#${n}`).join(' ')}`);
+      read = { entries, unread, open: new Set(open.map((p) => p.number)) };
+      if (unread.length) append(`WARN: stalled list: ${unread.length} PR(s) NOT checked (${bounded.stop.why}): ${unread.map((n) => `#${n}`).join(' ')}`);
     } catch (e) {
       failure = 'stage';
       append(`WARN: stalled list: ${String(e?.message ?? e).split('\n')[0].slice(0, 300)}`);
     }
   }
-
   if (failure) { const n = await tellFailed({ ...notice(), held, state: cur.digest, code: failure }); return { errors: errors + 1 + n }; }
 
   let state = planDigest(prior, read, nowMs);

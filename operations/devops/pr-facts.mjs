@@ -131,7 +131,7 @@ export function listOpenPrs(repo, { gh = defaultGh, includeDrafts = false } = {}
   // t/1831 (Lead p/233#955): the list call is the FIRST gh call of a run; its failure names the stage and the cause (stderr line, status or rate-limit text, exit, redacted, capped by whyOf),
   // not just 'Command failed: gh api ...' (12-10 13:40Z: REFUSED in 0.6 s with calls=0 and no reason).
   try { all = c.paginate('pulls?state=open&per_page=100'); } catch (e) { throw Object.assign(new Error(`list open PRs: ${whyOf(e)}`), { cause: e }); }
-  return { prs: all.filter((p) => includeDrafts || !p.draft).map((p) => ({ number: p.number, headSha: p.head?.sha, headRef: p.head?.ref, ...(includeDrafts ? { draft: !!p.draft, headRepo: p.head?.repo?.full_name ?? null } : {}) })), calls: c.state.calls };
+  return { prs: all.filter((p) => includeDrafts || !p.draft).map((p) => ({ number: p.number, headSha: p.head?.sha, headRef: p.head?.ref, ...(includeDrafts ? { draft: !!p.draft, headRepo: p.head?.repo?.full_name ?? null, labels: (p.labels ?? []).map((l) => (typeof l === 'string' ? l : l.name)) } : {}) })), calls: c.state.calls };
 }
 
 /**

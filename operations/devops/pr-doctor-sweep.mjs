@@ -7,8 +7,9 @@
 //   node operations/devops/pr-doctor-sweep.mjs [--dry-run] [--send-pings] [--act-classes=rerun] [--repo owner/repo]
 //        [--ledger <path>] [--log <path>] [--init-ledger] [--app-token-env NAME] [--daemon http://127.0.0.1:7420] [--chase-stalled]
 //
-// --chase-stalled (t/2999, D-251; OFF by default, turning it on needs the Tech Lead's go): once a day from 08:00 US Eastern, pings the Tech
-// Lead with every open PR, drafts included, that had no push and no review for 24 h (pr-doctor-stalled-run.mjs, run after everything else).
+// --chase-stalled (t/2999, D-251; OFF by default, turning it on needs the Tech Lead's go): after everything else, chases late reviews on held
+// T2 PRs and unanswered change requests (pr-doctor-chase.mjs), and once a day from 08:00 US Eastern pings the Tech Lead with every open PR,
+// drafts included, that had no push and no review for 24 h (pr-doctor-stalled-run.mjs).
 //
 // MODES. Default (no flag) is a dry run: nothing is sent, commented or changed; every would-be action is logged. `--send-pings` sends the ping
 // classes (d, e, f) through the local Interweave chat. The one ACTING class left (`rerun`) runs ONLY when named in `--act-classes` (the TL's go);
@@ -232,6 +233,15 @@ export async function run(o, deps = {}) {
     } catch (e) { append(`WARN: ping (${template}) failed (${String(e.message).split('\n')[0].slice(0, 160)}); it stays pending.`); }
     return false;
   };
+  const sendTo = async (to, template, a) => {
+    if (to === SENDER) { append(`skip ping to the sender itself (${template}); chat refuses a send to yourself`); return false; }
+    try {
+      const reply = await listRun('chat', 'send', { sender: SENDER, to, body: TEMPLATES[template](a) });
+      if (/^p\/\d+#\d+$/.test(reply?.ping ?? '') && reply.delivery?.accepted === true) { append(`pinged ${to} (${template}): #${a.pr} ${a.class}`); return true; }
+      append(`WARN: ping to ${to} (${template}) was not confirmed delivered; the next run retries.`);
+    } catch (e) { append(`WARN: ping to ${to} (${template}) failed (${String(e.message).split('\n')[0].slice(0, 160)}); the next run retries.`); }
+    return false;
+  };
   const capLeft = (l, used) => Math.min(MAX_ACTIONS_PER_RUN - used, (o.maxPerDay ?? MAX_ACTIONS_PER_DAY) - Number(l.days?.[new Date(nowMs).toISOString().slice(0, 10)] ?? 0));
   // t/2999: the daily list must never fail silently: when the sweep itself cannot read the PRs on a day it is due, say so once, or owe it.
   const notice = () => ({
@@ -397,14 +407,14 @@ export async function run(o, deps = {}) {
     // ---- t/2999 (C): the daily stalled list, after everything above is done and saved ----
     if (o.chaseStalled && saved) {
       const r = await runStalledList({
-        repo: o.repo, gh: ghRead, ledger: saved, record: recordResults, save: (l) => saveLedger(o.ledger, l, fsx), send: listSend, ownerOf, listRun,
+        repo: o.repo, gh: ghRead, ledger: saved, save: (l) => saveLedger(o.ledger, l, fsx), send: listSend, sendTo, ownerOf, listRun, planned: new Set(actions.map((a) => a.key)),
         names: Object.fromEntries(Object.entries(COLLABORATORS).map(([n, id]) => [id, n])), main: items, room: capLeft(saved, toRun.length),
         nowMs, clock, runBudgetMin: deps.runBudgetMin ?? RUN_BUDGET_MIN, dryRun: !o.sendPings, append,
       });
       errors += r.errors;
     }
   } else if (o.chaseStalled) {
-    await runStalledList({ repo: o.repo, gh: ghRead, ledger, send: listSend, ownerOf, listRun, names: {}, main: items, room: 0, nowMs, clock, dryRun: true, append });
+    await runStalledList({ repo: o.repo, gh: ghRead, ledger, send: listSend, sendTo, planned: new Set(actions.map((a) => a.key)), ownerOf, listRun, names: {}, main: items, room: 0, nowMs, clock, dryRun: true, append });
   }
   const classes = {};
   for (const i of items) if (i.ok && i.blocker) classes[i.blocker.class] = (classes[i.blocker.class] ?? 0) + 1;

@@ -68,8 +68,10 @@ export function reviewState(facts) {
   const slots = latestRoleVerdicts({ reviews, comments, reviewerAppLogin: login, headSha: rr.headSha, lastPushAt: FAR_FUTURE_PUSH, mode: 'gate' });
   const approved = new Set();
   const changes = [];
+  const changesAt = [];   // t/2999 B: when each standing request was made, and whether it is bound to this head
   for (const s of slots.values()) {
     if (s.kind === 'approved' && s.atHead) approved.add(normalizeRole(s.role));
+    if (s.kind === 'changes_requested' && Number.isFinite(Date.parse(s.at ?? ''))) changesAt.push({ atMs: Date.parse(s.at), atHead: !!s.atHead });
     if (s.kind === 'changes_requested') changes.push(s.source === 'human-review' || String(s.role).startsWith('@') ? 'a maintainer' : knownRole(s.role));
   }
   const has = (role) => approved.has(normalizeRole(role));
@@ -90,7 +92,7 @@ export function reviewState(facts) {
   else if (facts.mergeApproval.state === 'missing') notes.push('approval-missing');
   for (const c of changes) missing.delete(c);   // a standing request is the owner's move, not a missing review
   const rank = (r) => (r === 'Second Opinion' ? 0 : r === 'Tech Lead' ? 2 : 1);
-  return { missing: [...missing].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)), changes: [...new Set(changes)].sort(), notes };
+  return { missing: [...missing].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)), changes: [...new Set(changes)].sort(), changesAt, notes };
 }
 
 const HOLD_LABELS = ['consult-hold', 'no-auto-enqueue', 'awaiting-pi', 'joint-gv'];
