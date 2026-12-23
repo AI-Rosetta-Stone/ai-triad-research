@@ -93,6 +93,8 @@ export interface PlanWorkProduct {
   argument_sketch: string;
   anticipated_responses: string[];
   target_nodes?: string[];
+  /** t/3056: each claim the plan intends to assert, rated by the planner. Scored by planLookahead; not passed to later stages. */
+  planned_claims?: unknown;
   /** When a moderator directive preceded this turn, how the debater plans to address it. */
   directive_response?: { directive: string; how_addressed: string };
 }
