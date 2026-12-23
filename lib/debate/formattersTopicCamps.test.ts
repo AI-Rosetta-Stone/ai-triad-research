@@ -33,3 +33,17 @@ describe('formatDebateMarkdown with the topic camps (t/2778)', () => {
     expect(md).not.toContain('Grower');
   });
 });
+
+// t/2820: the debater line of a statement and the opening headings take the pack's labels too.
+describe('formatDebateMarkdown speech headings with a pack topic (t/2820)', () => {
+  it('heads openings and statements, and the addressee, with the pack labels', () => {
+    const s = session(['grower', 'broker']);
+    s.transcript = [
+      { id: 'o', timestamp: '2026-01-01T00:00:00Z', speaker: 'grower', type: 'opening', content: 'A', taxonomy_refs: [] },
+      { id: 's', timestamp: '2026-01-01T00:00:01Z', speaker: 'broker', type: 'statement', addressing: 'grower', content: 'B', taxonomy_refs: [] },
+    ] as unknown as DebateSession['transcript'];
+    const md = formatDebateMarkdown(s, orchard);
+    expect(md).toContain('### Grower (grower)');
+    expect(md).toContain('### Broker (broker) \u2192 Grower (grower)');
+  });
+});

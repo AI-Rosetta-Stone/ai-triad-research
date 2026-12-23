@@ -54,6 +54,13 @@ import { runOpeningPipelineWithRepair } from '../../turnPipeline.js';
 import type { DebateEngineInternals } from '../internals.js';
 import { BUILTIN_AI_CONTEXT } from '../../../topic/browser.js';
 import { type TranscriptEntry, POVER_INFO } from '../../types.js';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createTopicContext, parseTopicManifest } from '../../../topic/browser.js';
+
+const packDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'topic', '__fixtures__', 'two-pack', 'pack-b');
+const orchard = createTopicContext(parseTopicManifest(JSON.parse(readFileSync(path.join(packDir, 'topic.json'), 'utf8')), 'pack-b'), { packRoot: 'pack-b' });
 
 const POVER_ID_ACC = 'accelerationist';
 const POVER_ID_SAF = 'safetyist';
@@ -174,5 +181,20 @@ describe('runOpeningStatements — t/3770 prior-context rehydration', () => {
     // priorStatements is serialised into the priorStatements string field
     expect(typeof input['priorStatements']).toBe('string');
     expect((input['priorStatements'] as string).length).toBeGreaterThan(0);
+  });
+});
+
+// t/2820: a resumed run of a pack topic names the earlier speaker by the pack's label.
+describe('runOpeningStatements resumed on a pack topic (t/2820)', () => {
+  beforeEach(() => { vi.mocked(runOpeningPipelineWithRepair).mockClear(); });
+
+  it('rehydrates priorSpeakerLabels from the topic', async () => {
+    const engine = fakeEngine([{ id: 'e0', timestamp: 't', type: 'opening', speaker: 'grower', content: 'Open the markets.' } as unknown as TranscriptEntry]);
+    (engine as any).topic = orchard;
+    (engine as any).getSoulForSpeaker = (seat: string) => ({ label: seat, pov: seat });
+    (engine.config as any).activePovers = ['grower', 'broker'];
+    await runOpeningStatements(engine);
+    const input = vi.mocked(runOpeningPipelineWithRepair).mock.calls[0][0] as unknown as Record<string, unknown>;
+    expect(input['priorSpeakerLabels']).toEqual(['Grower']);
   });
 });
