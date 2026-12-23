@@ -110,7 +110,7 @@ export async function deleteTemplate(templateId: string): Promise<void> {
   if (isAnonymousUser()) return;
   const scope = templates();
   // Both backends treat an absent file as done, so any error here is a real failure and reaches the user.
-  await scope.backend.deleteFile(templateFile(scope, templateId, TEMPLATE_FILE));
-  await scope.backend.deleteFile(templateFile(scope, templateId, 'record.json'));
+  await scope.backend.deleteFile(templateFile(scope, templateId, TEMPLATE_FILE), { intent: 'user-delete', source: 'deleteTemplate' });
+  await scope.backend.deleteFile(templateFile(scope, templateId, 'record.json'), { intent: 'user-delete', source: 'deleteTemplate' });
   await removeFromIndex(templateId);
 }

@@ -19,6 +19,7 @@
  * connection strings. Tests inject a shared-key client via `opts.serviceClient`.
  */
 
+import { logUserFileDelete, type DeleteOptions } from './deleteIntent.js';
 import path from 'path';
 import { BlobServiceClient, type ContainerClient, RestError } from '@azure/storage-blob';
 import { DefaultAzureCredential } from '@azure/identity';
@@ -394,10 +395,11 @@ export class AzureBlobBackend implements StorageBackend {
     }
   }
 
-  async deleteFile(filePath: string): Promise<void> {
+  async deleteFile(filePath: string, opts?: DeleteOptions): Promise<void> {
     const blob = this.toBlobPath(filePath);
     try {
       await this.containerFor(blob).getBlobClient(blob).delete();
+      logUserFileDelete(blob, opts);
     } catch (err) {
       if (isNotFound(err)) { recordBlobError(err, 'deleteFile', blob, 'warn'); return; } // no-op on missing
       getGlobalRecorder()?.record({

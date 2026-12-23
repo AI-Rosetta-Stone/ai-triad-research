@@ -113,7 +113,7 @@ async function currentHolder(
  *  overwritten, and a newer generation is untouched. */
 export async function releaseJobSlot(backend: StorageBackend, slot: JobSlot): Promise<void> {
   try {
-    await backend.deleteFile(`${slot.dir}/slot-${slot.index}-${slot.generation}.json`);
+    await backend.deleteFile(`${slot.dir}/slot-${slot.index}-${slot.generation}.json`, { intent: 'maintenance:job-records', source: 'releaseJobSlot' });
   } catch (err) {
     // Fallback: the claim stays until its job record is missing past the grace window, then frees itself.
     log.server.warn({ slot: slot.index, generation: slot.generation, err: String(err), cause: 'job-slot-release-failed' },

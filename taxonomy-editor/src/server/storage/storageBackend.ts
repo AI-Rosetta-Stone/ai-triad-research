@@ -18,6 +18,8 @@
  *   - fileExists → returns false if file doesn't exist
  */
 
+import type { DeleteOptions } from './deleteIntent.js';
+
 /** Outcome of `StorageBackend.writeFileIfAbsent` (t/4216). */
 export type WriteIfAbsentResult = 'created' | 'exists';
 
@@ -84,8 +86,8 @@ export interface StorageBackend {
    *  Backends without branches ignore it. */
   listDirectory(dirPath: string, opts?: { ref?: string }): Promise<string[]>;
 
-  /** Delete a file. No-op if the file does not exist. */
-  deleteFile(filePath: string): Promise<void>;
+  /** Delete a file. No-op if the file does not exist. `opts` says what the caller means by it, for the t/3009 log line; without it the intent is `unknown`. */
+  deleteFile(filePath: string, opts?: DeleteOptions): Promise<void>;
 
   /** Check whether a file or directory exists at the given path.
    *  `opts.ref` pins the check to a specific ref (e.g. 'main') for shared

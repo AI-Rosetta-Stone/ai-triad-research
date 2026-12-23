@@ -100,7 +100,7 @@ export async function loadBriefExportJobRecord(jobId: string): Promise<BriefExpo
 }
 
 async function deleteBriefExportJobRecord(jobId: string): Promise<void> {
-  await getBriefExportBackend().deleteFile(getJobFile(jobId)).catch((err) => {
+  await getBriefExportBackend().deleteFile(getJobFile(jobId), { intent: 'maintenance:job-records', source: 'deleteBriefExportJobRecord' }).catch((err) => {
     getGlobalRecorder()?.record({
       type: 'system.error', component: 'brief-export', level: 'warn',
       message: `Brief export job record delete failed for ${jobId} (best-effort)`,

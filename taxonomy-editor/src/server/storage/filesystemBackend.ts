@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { logUserFileDelete, type DeleteOptions } from './deleteIntent.js';
 import fs from 'fs/promises';
 import path from 'path';
 import { randomUUID } from 'crypto';
@@ -378,10 +379,11 @@ export class FilesystemBackend implements StorageBackend {
     }
   }
 
-  async deleteFile(filePath: string): Promise<void> {
+  async deleteFile(filePath: string, opts?: DeleteOptions): Promise<void> {
     filePath = await this.confine(filePath);
     try {
       await fs.unlink(filePath);
+      logUserFileDelete(path.relative(this.roots()[0]!, filePath).split(path.sep).join('/'), opts);
     } catch (err: unknown) {
       getGlobalRecorder()?.record({
         type: 'system.error',
