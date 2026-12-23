@@ -15,9 +15,10 @@ import type { ServerCtx } from './context.js';
 import { json, error, param } from '../httpKit.js';
 import { requireAdminOrOperator } from './adminGate.js';
 import { getStableId } from '../security/userContext.js';
-import { getUserContentBackend, readEntityRegistry } from '../storage/fileIO.js';
+import { readEntityRegistry } from '../storage/fileIO.js';
 import { writeGlossaryFile, readGlossaryFile } from '../storage/debateStore.js';
 import { loadCommunityItem, communityDirAndPrefix } from '../community/community.js';
+import { communityGlossaryScope } from '../community/communityTopicStore.js';
 import { validateGlossaryEntries } from './glossaryValidation.js';
 import { checkGlossaryLinks, refuseAnonymous, readPutPayload, bodyError as fieldError } from './glossary.js';
 import { getConfig } from '../runtimeConfig.js';
@@ -82,6 +83,12 @@ function debateIdOrRefuse(req: IncomingMessage, res: ServerResponse): string | n
   return id;
 }
 
+/** Where the PUT reads and writes a topic's admin file: the same rule as the GET (community/communityGlossary.ts). */
+function adminFileScope(topicId: string) {
+  const scope = communityGlossaryScope(topicId);
+  return { backend: scope.backend, dir: scope.isDefault ? communityDirAndPrefix('debates').dir : scope.dir };
+}
+
 /**
  * The entries that passed the shared validator and TaxonomyServer's ONE link check (t/1621: GLOSSARY_LINK_KINDS read per request,
  * per-kind existence, added_to_registry only unchanged from the stored entry, fail closed: a registry that will not load throws and
@@ -92,7 +99,8 @@ async function validatedEntries(
 ): Promise<Parameters<typeof checkGlossaryLinks>[0] | null> {
   const checked = validateGlossaryEntries(payload.entries, transcriptLength);
   if (!checked.ok) return fieldError(res, `${checked.problem.field} ${checked.problem.message}`, checked.problem.field);
-  const stored = await readGlossaryFile(getUserContentBackend(), communityDirAndPrefix('debates').dir, id, { forAdmin: true });
+  const scope = adminFileScope(topic.id); // t/2176 slice D: the topic's admin file, where the GET reads it
+  const stored = await readGlossaryFile(scope.backend, scope.dir, id, { forAdmin: true });
   const badLink = await checkGlossaryLinks(checked.entries, {
     entityState, topic, previous: stored.entries as never,
     ...(deps.readers ? { readers: deps.readers } : {}),
@@ -119,8 +127,9 @@ async function putCommunityGlossary(topic: TopicContext, req: IncomingMessage, r
     const linkKindsEnabled = deps.linkKindsEnabled ?? getConfig().glossary.linkKinds;
     const entries = await validatedEntries(res, topic, id, payload, turnCount ?? 0, deps, linkKindsEnabled);
     if (entries === null) return;
+    const scope = adminFileScope(topic.id);
     const { newVersion, glossary } = await writeGlossaryFile(
-      getUserContentBackend(), communityDirAndPrefix('debates').dir, id,
+      scope.backend, scope.dir, id,
       { schema_version: 1, debate_id: id, entries },
       { expectedVersion: payload.expectedVersion, actor: getStableId() ?? 'operator', turnCount, allowNonEntityLinks: linkKindsEnabled },
     );

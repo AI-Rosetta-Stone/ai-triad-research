@@ -13,6 +13,8 @@ import { json, error, statusForError } from '../httpKit.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { topicIsOpen } from './topicOpen.js';
 import { pageCopySlots } from './topicPageCopy.js';
+import { offersPersonas, topicPersonasAnswer } from './topicPersonas.js';
+import { NOT_AVAILABLE_BODY } from '../routeTopicClasses.js';
 
 export function registerTopicRoutes(r: Router, ctx: ServerCtx): void {
   const { get } = r;
@@ -47,6 +49,29 @@ export function registerTopicRoutes(r: Router, ctx: ServerCtx): void {
       });
       res.setHeader('Cache-Control', 'no-store');
       error(res, 'This topic is not available right now', statusForError(err), err);
+    }
+  });
+
+  // t/2750: the request topic's personas and wording, for the Debate and Chat pages. A persona pack error answers this request with the resolver's code; it sets no process-wide state.
+  get('/api/topic/personas', async (_req, res) => {
+    try {
+      const topic = await ctx.topic.forRequest();
+      if (!offersPersonas(ctx, topic.id)) {
+        res.setHeader('Cache-Control', 'no-store');
+        json(res, NOT_AVAILABLE_BODY, 403);
+        return;
+      }
+      res.setHeader('Cache-Control', topicIsOpen(ctx, topic.id) ? 'public, max-age=60' : 'private, no-store');
+      json(res, await topicPersonasAnswer(ctx, topic));
+    } catch (err) {
+      getGlobalRecorder()?.record({
+        type: 'system.error', component: 'topic', level: 'warn',
+        message: 'GET /api/topic/personas failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+      });
+      res.setHeader('Cache-Control', 'no-store');
+      const { code, problem } = err as { code?: unknown; problem?: unknown };
+      if (typeof code === 'string' && code.startsWith('persona_')) json(res, { error: String(problem), code }, 500);
+      else error(res, 'This topic is not available right now', statusForError(err), err);
     }
   });
 }
