@@ -1,0 +1,12 @@
+{
+  "total": 463567,
+  "exclusions": [
+    "tests/",
+    "docs/",
+    "lib/debate/promptParity/",
+    "lib/topic/builtin-ai-manifest.json",
+    "/__tests__/",
+    "/fixtures/",
+    "/snapshots/"
+  ]
+}

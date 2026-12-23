@@ -43,6 +43,7 @@ function runReport({ now, base, tsBadOutput = false, wrapperJson, tsBaselineJson
   write(path.join(dir, 'lib/eslint-rules/camp-literal-baseline.json'), JSON.stringify(tsBaselineJson ?? { __meta__: { total: base.ts }, 'lib/stub.ts': base.ts })); // t/2085: the report sums the file entries; __meta__.total is kept so the fixture reads the same before and after
   write(path.join(dir, 'tests/baselines/camp-literals.json'), JSON.stringify({ totals: { total: base.ps } }));
   write(path.join(dir, 'research/comp-linguist/docs/camp-literal-baseline.json'), JSON.stringify({ total_code: base.py }));
+  write(path.join(dir, 'tests/baselines/content-camp-literals.json'), JSON.stringify({ total: base.content ?? 100 }));
   write(
     path.join(dir, 'lib/eslint-rules/generate-camp-literal-baseline.mjs'),
     now.ts === 'fail'
@@ -55,6 +56,8 @@ function runReport({ now, base, tsBadOutput = false, wrapperJson, tsBaselineJson
     path.join(dir, 'lib/eslint-rules/count-topic-wrappers.mjs'),
     wj === 'fail' ? 'process.stderr.write("stub wrapper count failed"); process.exit(2);\n' : `console.log(${JSON.stringify(JSON.stringify(wj))});\n`,
   );
+  write(path.join(dir, 'operations/devops/count-content-camp-literals.mjs'), `console.log(JSON.stringify({ total: Number(process.env.CL_CONTENT ?? 100) }));
+`);
   const bin = path.join(dir, 'bin');
   for (const name of ['pwsh', 'python3']) {
     write(path.join(bin, name), SHIM);
@@ -65,12 +68,12 @@ function runReport({ now, base, tsBadOutput = false, wrapperJson, tsBaselineJson
   const r = spawnSync(process.execPath, [SCRIPT], {
     cwd: dir,
     encoding: 'utf8',
-    env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, CL_PS: String(now.ps), CL_PY: String(now.py), GITHUB_STEP_SUMMARY: summary },
+    env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, CL_PS: String(now.ps), CL_PY: String(now.py), CL_CONTENT: String(now.content ?? base.content ?? 100), GITHUB_STEP_SUMMARY: summary },
   });
   return { status: r.status, out: r.stdout, summary: readFileSync(summary, 'utf8') };
 }
 
-const BASE = { ts: 100, ps: 50, py: 10 };
+const BASE = { ts: 100, ps: 50, py: 10, content: 100 };
 const notice = (out, name) => out.split('\n').find((l) => l.startsWith(`::notice::t/1956 camp literals ${name}:`));
 const row = (summary, name) => summary.split('\n').find((l) => l.startsWith(`| ${name} |`));
 

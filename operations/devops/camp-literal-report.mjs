@@ -60,6 +60,12 @@ const counts = [
       return Number(m[1]);
     },
   },
+  {
+    name: 'Content files',
+    baselinePath: 'tests/baselines/content-camp-literals.json',
+    baseline: (j) => j.total,
+    current: () => JSON.parse(run('node', ['operations/devops/count-content-camp-literals.mjs'])).total,
+  },
 ];
 
 const rows = [];
