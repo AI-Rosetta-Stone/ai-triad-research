@@ -73,7 +73,7 @@ on:
     # ready_for_review/converted_to_draft moved to .github/workflows/landing-vehicle-check.yml
     # (t/2637, SO option (a)): the draft-state lifecycle pair refreshed the non-required landing
     # signal; keeping them here re-ran the entire required matrix on every draft toggle.
-    types: [opened, synchronize, reopened, edited, labeled]
+    types: [opened, synchronize, reopened, edited]
   # Nightly FULL-suite backstop (cost fix). Pushes to main/epic/** are now path-filtered
   # by `changes` exactly like PRs, so an unfiltered run no longer happens on every merge
   # (~35 merges/day x ~36 jobs was the bulk of Actions minutes). This scheduled run keeps
@@ -1474,10 +1474,12 @@ jobs:
           retention-days: 1
 
   # ── count-tests-no-data: B0 (t/2801) counting-mode job — advisory; NOT in ci-gate's needs ──
-  # Trigger (TL gate-change review at 272244b8b): schedule, workflow_dispatch, and pull requests
+  # Trigger (TL review, p/12#494): schedule, workflow_dispatch, and pull_request events on a PR
   # carrying the `count-no-data` label — a bare pull_request clause started the 8 legs on every PR
   # event whatever changed (~53 runner-minutes on run 51238065190 while required shards queued).
-  # B3 (t/2805) and B4 (t/2806/t/2807) ask for a count by labeling; the schedule is the baseline.
+  # `labeled` is deliberately NOT a ci.yml pull_request type (t/3607 removed it: it re-runs all of
+  # CI whenever any label is added to any PR). To count a branch on demand: gh workflow run ci.yml
+  # --ref <branch>; the label then covers that PR's later pushes (B3 t/2805, B4 t/2806/t/2807).
   # Runs the Pester suite and the taxonomy-editor vitest with NO AI-data checkout (rule 3 of
   # t/2800#1: the platform jobs' proof is absence), with the data root pointed at the fixture pack
   # lib/topic/__fixtures__/two-pack/pack-b, and publishes every failure and every skip by file plus
