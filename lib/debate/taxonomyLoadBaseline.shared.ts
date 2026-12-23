@@ -3,11 +3,10 @@
 
 // What the two taxonomy load baseline tests share (t/2806): the summary that is recorded and how a record is read and written.
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { loadTaxonomy, type LoadedTaxonomy } from './taxonomyLoader.js';
+import type { LoadedTaxonomy } from './taxonomyLoader.js';
 
 export const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const UPDATE = process.env.UPDATE_TAXONOMY_BASELINE === '1';
@@ -42,8 +41,6 @@ export function summarise(t: LoadedTaxonomy): TaxonomySummary {
 export const readRecord = (file: string) => (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null);
 export const writeRecord = (file: string, value: unknown) => fs.writeFileSync(file, JSON.stringify(value, null, 2) + '\n', 'utf8');
 
-const FIXTURE_DATA = path.join(HERE, 'promptParity', 'fixtures', 'taxonomy-mini');
-
 export function withEnv<T>(name: string, value: string | undefined, fn: () => T): T {
   const before = process.env[name];
   if (value === undefined) delete process.env[name]; else process.env[name] = value;
@@ -51,10 +48,3 @@ export function withEnv<T>(name: string, value: string | undefined, fn: () => T)
 }
 
 /** loadTaxonomy reads `.aitriad.json` at a repo root; a temporary root points it at the fixture. */
-export function loadFixture(): LoadedTaxonomy {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'taxonomy-baseline-'));
-  try {
-    fs.writeFileSync(path.join(root, '.aitriad.json'), JSON.stringify({ data_root: FIXTURE_DATA, taxonomy_dir: 'taxonomy/Origin', conflicts_dir: 'conflicts', debates_dir: 'debates' }));
-    return withEnv('AI_TRIAD_DATA_ROOT', undefined, () => loadTaxonomy(root));
-  } finally { fs.rmSync(root, { recursive: true, force: true }); }
-}
