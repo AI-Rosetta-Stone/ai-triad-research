@@ -14,10 +14,9 @@
  */
 
 import { validateLeadImage, publicLeadImage, type LeadImage } from '../../../../lib/debate/leadImage.js';
-import path from 'path';
 import { copyLeadImageToCommunity } from '../storage/debateLeadImage.js';
-import { debatesDirOfUser } from '../storage/debateStore.js';
-import { getUserContentBackend, assertSafeId } from '../storage/fileIO.js';
+import { debatesScopeOfUser } from '../storage/debateStore.js';
+import { assertSafeId } from '../storage/fileIO.js';
 import { deleteLeadImages } from '../storage/leadImageStore.js';
 import type { StorageBackend } from '../storage/storageBackend.js';
 import { log } from '../logger.js';
@@ -47,7 +46,8 @@ export function projectLeadImageForRead(value: unknown, published: PublishedOrSt
  *  client-supplied and never trusted for this record (Debate Engine, t/2243 item 3): a forged credit next to a real sha256 would be published. */
 async function storedLeadImageOf(submittedBy: string, debateId: string): Promise<unknown> {
   assertSafeId(debateId, 'debate id');
-  const raw = await getUserContentBackend().readFile(path.join(debatesDirOfUser(submittedBy), `debate-${debateId}.json`));
+  const scope = debatesScopeOfUser(submittedBy); // t/2961: the request topic's folder and backend, never a default-topic debate with the same id
+  const raw = await scope.backend.readFile(scope.join(`debate-${debateId}.json`));
   if (raw === null) return undefined;
   const stored = JSON.parse(raw) as unknown;
   return isRec(stored) ? stored.lead_image : undefined;
