@@ -80,7 +80,7 @@ function resolveOpedOwner(): OpedOwner | null {
     const uuid = verifiedAnonUuid();
     if (uuid === null) return null;
     if (isOtherTopicRequest()) {
-      throw new ActionableError({ goal: 'Open anonymous op-ed sets', problem: 'anonymous op-ed sets are not available under this topic yet', location: 'server/storage/opedStore.ts → resolveOpedOwner', nextSteps: ['Sign in to write op-eds on this topic'] });
+      throw Object.assign(new ActionableError({ goal: 'Open anonymous op-ed sets', problem: 'anonymous op-ed sets are not available under this topic yet', location: 'server/storage/opedStore.ts → resolveOpedOwner', nextSteps: ['Sign in to write op-eds on this topic'] }), { statusCode: 403 });
     }
     return { ...anonDir(uuid), anon: true };
   }

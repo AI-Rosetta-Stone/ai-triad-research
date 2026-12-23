@@ -64,7 +64,7 @@ describe('op-ed sets and inquiry results under a non-default topic (t/2172 2a)',
 
   it('an anonymous visitor is refused under a non-default topic and served under the default one', async () => {
     Object.assign(state, { anon: true, user: 'anon-11111111-2222-4333-8444-555555555555' });
-    await expect(listOpedSets()).rejects.toThrow('not available under this topic');
+    await expect(listOpedSets()).rejects.toMatchObject({ statusCode: 403, message: expect.stringContaining('not available under this topic') });
     state.topic = 'ai-policy';
     expect(await listOpedSets()).toEqual([]);
   });
