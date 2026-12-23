@@ -1,8 +1,8 @@
 # ADR-0004: Hosting model for topics
 
-**Date:** 2026-12-11  **Last updated:** 2026-12-21  **Author:** Platform Architect
+**Date:** 2026-12-11  **Last updated:** 2026-12-23  **Author:** Platform Architect
 
-**Status:** Accepted 2026-12-11 (TL review t/1940#3). Amended 2026-12-14 for the PI's decision D-158, which replaces D-124 (TL review t/2155). Amended 2026-12-21 for the decisions and rulings of the week of 2026-12-14 (t/2184).
+**Status:** Accepted 2026-12-11 (TL review t/1940#3). Amended 2026-12-14 for the PI's decision D-158, which replaces D-124 (TL review t/2155). Amended 2026-12-21 for the decisions and rulings of the week of 2026-12-14 (t/2184). Amended 2026-12-23 for Security's rule on what opening a topic publishes (t/3070).
 **Deciders:** PI (D-158, t/1931#27, replacing D-124; also D-125, D-131, D-132, D-160, D-161, D-195, D-208, D-211, D-212). Tech Lead for the conditions on the shared site (t/1931#26, p/471#144, t/2155#3 and #7), for the storage layout (t/1951#8 and #10) and for the resources of a separate deployment (t/1940#3).
 **Context ticket:** t/1931 · **Design:** `docs/design/HLD-platform-topic-separation.md`
 
@@ -48,6 +48,7 @@ A topic's own settings live in its entry (`lib/topic/siteTopics.ts`). Four of th
 chosen so that a forgotten field is the safe case.
 
 - `anonymousReading` says whether the topic can be read without signing in. Absent means no.
+  Setting it also publishes the topic's prompt wording and personas (section 8).
 - `readers` lists the people who may read a topic that is not public (D-211). Absent means an
   empty list, which is admins only.
 - `tools` says which tools the topic offers beyond reading (D-212). Absent means none.
@@ -283,8 +284,23 @@ must look exactly like one that does not exist: the same 404, body and headers. 
 production today for a caller who is not signed in, at the routes and at the socket upgrade
 (#7916). On staging, a test-persona header with a malformed value can answer 401 before that
 check; the header does nothing in production (Security, t/2184#30). The check for
-a signed-in person who is not a reader is not built on 2026-12-21 (t/2590). It is a precondition
-of the first topic that is not public.
+a signed-in person who is not a reader is built (t/2590).
+
+**Opening a topic to anonymous readers publishes its prompt wording and its personas**
+(Security, t/3070#4). The Debate and Chat pages build their prompts in the browser, so
+`GET /api/topic/personas` gives every wording slot and every persona file to anyone who may read
+the topic. The server holds nothing back, and no mark in the pack makes one slot private. Before
+a topic is added to the list, whoever adds it checks four things.
+
+- **`anonymousReading: true` is chosen knowing that it publishes both.** Count them as public
+  even while the topic offers neither Debate nor Chat. The route refuses such a topic, and
+  offering either tool later opens it.
+- **A topic whose wording must not be public has `anonymousReading` false.** Its `readers` list
+  then names who may read it besides admins. An empty list means admins only.
+- **Such a topic is never the site's default topic.** The gate lets every caller read the
+  default topic, whatever its entry says.
+- **Neither file ever holds a secret, personal data or unreleased material,** whatever the
+  settings are.
 
 **A hosted pilot topic offers reading only** (D-212, option (a)). A visitor can browse the
 taxonomy, open a node with its sources, and search. Debates, op-eds, chat and community sharing
