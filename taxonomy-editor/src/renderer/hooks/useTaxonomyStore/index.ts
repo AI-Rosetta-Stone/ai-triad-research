@@ -10,6 +10,7 @@ export {
   backendForModel,
   backendForModelWithFallback,
   isKnownBackend,
+  isRegisteredModelId,
   getStoredModel,
   AI_BACKENDS,
   MODELS_BY_BACKEND,

@@ -79,6 +79,15 @@ const ALL_MODEL_IDS: Set<string> = new Set(
   Object.values(MODELS_BY_BACKEND).flat().map(m => m.value),
 );
 
+// t/3015: every id the registry lists, picker or not (ALL_MODEL_IDS above is picker-only until initAIModels runs).
+// initAIModels replaces the contents from the live config, so a lookup always sees the current registry.
+const REGISTERED_MODEL_IDS: Set<string> = new Set(preloadConfig.models.map(m => m.id));
+
+/** True when the registry (live once loaded, bundled before) lists this model, whether or not it has a picker entry. */
+export function isRegisteredModelId(id: string): boolean {
+  return REGISTERED_MODEL_IDS.has(id);
+}
+
 // t/3517: SOURCED from ai-models.json's `defaults` map instead of hand-listed per backend —
 // same drift class as AI_BACKENDS/MODELS_BY_BACKEND, just without a prior parity test.
 // initAIModels() still overwrites per-key from the LIVE config at runtime (unchanged).
@@ -310,6 +319,8 @@ export async function initAIModels(): Promise<void> {
 
     ALL_MODEL_IDS.clear();
     for (const m of config.models) ALL_MODEL_IDS.add(m.id);
+    REGISTERED_MODEL_IDS.clear();
+    for (const m of config.models) REGISTERED_MODEL_IDS.add(m.id);
 
     if (config.debateTiers) {
       DEBATE_TIERS = config.debateTiers;

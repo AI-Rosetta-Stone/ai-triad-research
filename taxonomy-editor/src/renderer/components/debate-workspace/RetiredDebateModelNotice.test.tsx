@@ -2,7 +2,10 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
+import { api } from '@bridge';
+import registry from '../../../../../ai-models.json';
+import { initAIModels } from '../../hooks/useTaxonomyStore';
 import { useDebateStore } from '../../hooks/useDebateStore';
 import { RetiredDebateModelNotice } from './RetiredDebateModelNotice';
 import { findRetiredDebateModels, replaceRetiredDebateModels } from './retiredDebateModels';
@@ -65,6 +68,26 @@ describe('RetiredDebateModelNotice', () => {
     setDebate({ stage_models: { s: 'retired-stage' } });
     render(<RetiredDebateModelNotice />);
     expect(screen.getByRole('region', { name: 'Retired model' }).textContent).toContain('retired-stage');
+  });
+  it('shows nothing for a registered model that has no picker entry', () => {
+    const noPicker = (registry.models as { id: string; picker?: unknown }[]).find((m) => !m.picker)!.id;
+    setDebate({ debate_model: noPicker, speaker_models: { a: noPicker }, stage_models: { s: noPicker } });
+    const { container } = render(<RetiredDebateModelNotice />);
+    expect(container.firstChild).toBeNull();
+  });
+  it('sees a registry refresh that removes or adds a model without remounting', async () => {
+    const live = JSON.parse(JSON.stringify(registry));
+    const gone = live.models[0].id;
+    live.models = live.models.slice(1).concat([{ ...registry.models[0], id: 'brand-new-model' }]);
+    vi.spyOn(api, 'loadAIModels').mockResolvedValueOnce(live);
+    setDebate({ debate_model: gone, speaker_models: { a: 'brand-new-model' } });
+    render(<RetiredDebateModelNotice />);
+    expect(screen.getByRole('region', { name: 'Retired model' }).textContent).toContain('brand-new-model');
+    expect(screen.getByRole('region', { name: 'Retired model' }).textContent).not.toContain(gone);
+    await act(async () => { await initAIModels(); });
+    act(() => { useDebateStore.setState({ activeDebate: { ...useDebateStore.getState().activeDebate! } } as never); });
+    expect(screen.getByRole('region', { name: 'Retired model' }).textContent).toContain(gone);
+    expect(screen.getByRole('region', { name: 'Retired model' }).textContent).not.toContain('brand-new-model');
   });
   it('shows nothing for a debate with no models, an ollama model, a closed debate or a read-only view', () => {
     setDebate({});

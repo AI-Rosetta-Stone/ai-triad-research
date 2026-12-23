@@ -20,7 +20,7 @@ function isDynamicModel(id: string): boolean {
 }
 
 /** Each distinct model id the debate names that the registry no longer lists, in first-seen order. */
-export function findRetiredDebateModels(debate: DebateModelFields, registered: ReadonlySet<string>): string[] {
+export function findRetiredDebateModels(debate: DebateModelFields, registered: { has(id: string): boolean }): string[] {
   const named = [debate.debate_model, ...Object.values(debate.speaker_models ?? {}), ...Object.values(debate.stage_models ?? {})];
   const retired: string[] = [];
   for (const id of named) {
