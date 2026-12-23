@@ -219,7 +219,8 @@ function ConvertTo-OrganizationObject {
                 $der.Camps[$campKey] = $perCamp
                 if ($prefix -cin 'acc', 'saf', 'skp') { $der.$($prefix.Substring(0,1).ToUpper() + $prefix.Substring(1)) = $perCamp }
             }
-        }        if ($rawDer.PSObject.Properties['provenance'] -and $null -ne $rawDer.provenance) {
+        }
+        if ($rawDer.PSObject.Properties['provenance'] -and $null -ne $rawDer.provenance) {
             $rp = $rawDer.provenance
             $prov = [OrganizationPovAlignmentDerivedProvenance]::new()
             $prov.ComputedAt           = if ($rp.PSObject.Properties['computed_at'])            { [string]$rp.computed_at }            else { '' }

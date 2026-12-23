@@ -57,6 +57,17 @@ function Join-RSPromptItems {
     return ($Items -join $script:RSPromptSeps[$Sep])
 }
 
+function Test-RSPromptReservedValue {
+    # True when a string anywhere in the value holds U+E000 (the renderer's internal marker). Walks lists and dictionary VALUES, as the TypeScript renderer does (t/2826).
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([AllowNull()]$Value)
+    if ($Value -is [string]) { return $Value.Contains([string][char]0xE000) }
+    $Items = if ($Value -is [System.Collections.IDictionary]) { @($Value.Values) } elseif ($Value -is [System.Collections.IList]) { @($Value) } else { @() }
+    foreach ($Item in $Items) { if (Test-RSPromptReservedValue -Value $Item) { return $true } }
+    $false
+}
+
 function Get-RSPromptCampField {
     [CmdletBinding()]
     param($Camp, [int]$Index, [string]$Field, $Wording, $Registry, [string]$Rest, [string]$PromptName, [string]$Token)
@@ -114,6 +125,12 @@ function Expand-RSPromptTemplate {
         if (([string]$Replacements[$K]).Contains($Esc)) {
             Stop-RSPromptTemplate -Code 'template_reserved_character' -Problem "The caller value for '$K' contains U+E000, which the renderer reserves as its internal marker for a literal double brace." -PromptName $PromptName
         }
+    }
+
+    $ContextText = @($Context['name'], $Context['domainPhrase']) + @($Camps | ForEach-Object { $_['key']; $_['label']; $_['prefix']; $_['description'] })
+    $Where = if (Test-RSPromptReservedValue -Value $ContextText) { 'The topic context' } elseif (Test-RSPromptReservedValue -Value $Wording) { 'A wording value' } else { $null }
+    if ($Where) {
+        Stop-RSPromptTemplate -Code 'template_reserved_character' -Problem "$Where contains U+E000, which the renderer reserves as its internal marker for a literal double brace." -PromptName $PromptName
     }
 
     # (a) escapes

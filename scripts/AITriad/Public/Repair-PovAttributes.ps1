@@ -250,7 +250,10 @@ No markdown fences, no explanation.
                     foreach ($FieldName in $Item.MissingFields) {
                         if ($Fields.PSObject.Properties[$FieldName] -and $null -ne $Fields.$FieldName) {
                             $FieldValue = if ($FieldName -eq 'steelman_vulnerability') { ConvertTo-AITSteelmanValue -Manifest $Manifest -Response $Fields.$FieldName -DataRoot $DataRoot } else { $Fields.$FieldName }
-                            if ($null -eq $FieldValue) { continue }
+                            if ($null -eq $FieldValue) {
+                                Write-Warning "  $($NodeId): the model's $FieldName names none of the topic's camps; field not written."
+                                continue
+                            }
                             if ($GA.PSObject.Properties[$FieldName]) {
                                 $GA.$FieldName = $FieldValue
                             }
