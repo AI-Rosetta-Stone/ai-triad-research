@@ -33,7 +33,8 @@ describe('web-bridge getDocumentEvidence', () => {
   });
 
   it('encodes the id and adds includeRejected only when asked', async () => {
-    expect((await call('a/b c')).urls[0]).toMatch(/\/api\/documents\/a%2Fb%20c\/evidence$/);
+    expect((await call('a b')).urls[0]).toMatch(/\/api\/documents\/a%20b\/evidence$/);
+    expect((await call('a/b c')).urls[0]).toMatch(/\/api\/documents\/evidence\?id=a%2Fb%20c$/);
     expect((await call('d', { includeRejected: false })).urls[0]).toMatch(/evidence$/);
     expect((await call('d', { includeRejected: true })).urls[0]).toMatch(/evidence\?includeRejected=1$/);
   });

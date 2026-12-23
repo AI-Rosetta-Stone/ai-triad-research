@@ -119,3 +119,21 @@ describe('wiring (a source pin: a fake context would not see it)', () => {
     expect(src).toMatch(/req\.url = prefix\.url;\s*\n\s*req\.url = repairUrlIdPath\(req\.url \?\? '\/'\);/);
   });
 });
+
+// t/2836: the exact strings the renderer sends (pinned in renderer/bridge/urlIdRequestPath.test.ts) come back as the whole id.
+describe('the renderer wire form (t/2836)', () => {
+  const URL_ID = 'https://arxiv.org//abs/2602.21012v1?x=1&y=2#frag';
+  const ENC = 'https%3A%2F%2Farxiv.org%2F%2Fabs%2F2602.21012v1%3Fx%3D1%26y%3D2%23frag';
+
+  it.each([
+    ['/api/source-card', ''], ['/api/summaries', ''], ['/api/snapshots', ''], ['/api/source-documents', ''], ['/api/documents', '/evidence'],
+  ])('%s%s: ?id= with // and ? reaches the route intact', (base, suffix) => {
+    const seen = normalizeUrlIdUrl(`${base}${suffix}?id=${ENC}`).url;
+    expect(seen).toBe(`${base}/${ENC}${suffix}`);
+    expect(decodeURIComponent(seen.slice(base.length + 1, seen.length - suffix.length))).toBe(URL_ID);
+  });
+
+  it('keeps an extra query parameter', () => {
+    expect(normalizeUrlIdUrl(`/api/documents/evidence?id=${ENC}&includeRejected=1`).url).toBe(`/api/documents/${ENC}/evidence?includeRejected=1`);
+  });
+});
