@@ -3,6 +3,7 @@
 
 // ── Unanswered Claims Ledger ────────────────────────────
 
+import { CONCESSION_RULES, CONCESSION_FIELD_RULE } from '../drafterRules.js';
 import type { ArgumentNetworkNode, ArgumentNetworkEdge } from '../types.js';
 import type { UnansweredClaimEntry } from '../types.js';
 import { effectiveCamp } from './utils.js';
@@ -172,10 +173,7 @@ export function formatConcessionCandidatesHint(
   const lines = [
     '',
     '=== POTENTIAL CONCESSIONS ===',
-    'These opponent claims are well-supported. You SHOULD concede at least one unless you have specific, concrete counter-evidence.',
-    'Refusing to concede strong opposing points makes your overall argument weaker, not stronger.',
-    'If you grant a point, name it explicitly and pivot to what you still contest.',
-    'If you decline ALL candidates, you must explain specifically why each one is wrong — "I disagree" is not sufficient.',
+    ...CONCESSION_RULES,
   ];
   candidates.forEach((c, i) => {
     lines.push(
@@ -183,6 +181,6 @@ export function formatConcessionCandidatesHint(
     );
     appendGroundingLine(lines, c.node.claim_taxonomy_attribution);
   });
-  lines.push('If you decline to concede, set "concession_considered": "declined" in your JSON response.');
+  lines.push(CONCESSION_FIELD_RULE);
   return lines.join('\n') + '\n';
 }
