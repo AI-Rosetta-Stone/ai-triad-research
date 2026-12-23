@@ -24,6 +24,36 @@ const GROUP_ID_RE = /^[a-zA-Z0-9_:-]+$/;
 // rejects '.', '/', '\', null bytes, and thus '..'/%2e%2e traversal.
 const CONTAINER_ID_RE = /^[a-zA-Z0-9_:-]+$/;
 
+// t/2835: the id params that may ALSO be an http(s) URL. Each of these handlers maps a URL to a document id (docIdForUrlId) before anything else reads it, so the URL
+// is only a lookup key and assertSafeId still runs on the id that reaches storage. Add a row only for a handler that maps first.
+const URL_ID_PARAMS: ReadonlySet<string> = new Set([
+  '/api/source-card/:docId',
+  '/api/summaries/:docId',
+  '/api/snapshots/:sourceId',
+  '/api/source-documents/:docId',
+  '/api/source-documents/:docId/file',
+]);
+const URL_ID_MAX_LENGTH = 2000;
+
+/** True when this route maps URL ids and the value is one it accepts: http(s), bounded, no control character or backslash. */
+function acceptsUrlId(routePath: string, value: string): boolean {
+  return URL_ID_PARAMS.has(routePath) && value.length <= URL_ID_MAX_LENGTH && /^https?:\/\//i.test(value) && !/[\p{Cc}\\]/u.test(value);
+}
+
+/** A rejected value as it may be logged: a URL is never logged (t/2835). */
+function forLog(value: string): string {
+  return /^https?:/i.test(value) ? `(url, ${value.length} chars)` : value;
+}
+
+/** The whitelist for one param name, and the name the log gives it. */
+function validatorFor(name: string): { validator: string; accepts: (value: string) => boolean } {
+  if (name === 'pov') return { validator: 'isSafePov', accepts: isSafePov };
+  if (name === 'filename' || name === 'name') return { validator: 'isSafeFilename', accepts: isSafeFilename };
+  if (name === 'groupId') return { validator: 'GROUP_ID_RE', accepts: (v) => GROUP_ID_RE.test(v) };
+  if (name === 'containerId') return { validator: 'CONTAINER_ID_RE', accepts: (v) => CONTAINER_ID_RE.test(v) };
+  return { validator: 'isSafeId', accepts: isSafeId };
+}
+
 /**
  * t/810: routing-layer path-param validation. Given a matched route pattern and
  * the request pathname, return the name of the first user-provided `:param`
@@ -49,23 +79,14 @@ export function invalidRouteParam(routePath: string, pathname: string): string |
       });
       return name; // malformed percent-encoding — reject
     }
-    const validator =
-      name === 'pov' ? 'isSafePov'
-        : (name === 'filename' || name === 'name') ? 'isSafeFilename'
-          : name === 'groupId' ? 'GROUP_ID_RE'
-            : name === 'containerId' ? 'CONTAINER_ID_RE'
-              : 'isSafeId';
-    const ok =
-      name === 'pov' ? isSafePov(value)
-        : (name === 'filename' || name === 'name') ? isSafeFilename(value)
-          : name === 'groupId' ? GROUP_ID_RE.test(value)
-            : name === 'containerId' ? CONTAINER_ID_RE.test(value)
-              : isSafeId(value);
+    const { validator, accepts } = validatorFor(name);
+    const ok = acceptsUrlId(routePath, value) || accepts(value);
     if (!ok) {
+      const logged = forLog(value);
       getGlobalRecorder()?.record({
         type: 'system.error', component: 'server', level: 'warn',
-        message: `invalidRouteParam: rejected '${name}' value=${JSON.stringify(value)} validator=${validator}`,
-        data: { param: name, value, validator },
+        message: `invalidRouteParam: rejected '${name}' value=${JSON.stringify(logged)} validator=${validator}`,
+        data: { param: name, value: logged, validator },
       });
       return name;
     }
