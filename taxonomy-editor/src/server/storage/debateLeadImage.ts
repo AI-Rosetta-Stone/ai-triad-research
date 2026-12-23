@@ -10,9 +10,21 @@ import { resolveDataPath } from '../config.js';
 import { isAnonymousUser } from '../security/userContext.js';
 import { getUserContentBackend, assertSafeId } from './fileIO.js';
 import { debatesScope, debatesScopeOfUser } from './debateStore.js';
+import { isOtherTopicRequest } from './userStoreScope.js';
+import type { StorageBackend } from './storageBackend.js';
 import { readStoredLeadImage, writeLeadImage } from './leadImageStore.js';
 
-const communityDebatesDir = (): string => resolveDataPath('community/debates');
+/** Where a topic's published debates live: Community passes its `communityStoreScope(topicId, 'debates')` (t/2961). */
+export interface CommunityDebates { backend: StorageBackend; dir: string }
+
+/** The caller's destination, or today's directory and backend for the default topic. Under another topic there is NO default: it would read or write the default topic's copy. */
+function communityDebates(dest: CommunityDebates | undefined): CommunityDebates {
+  if (dest !== undefined) return dest;
+  if (isOtherTopicRequest()) {
+    throw new ActionableError({ goal: "Open a topic's community debate images", problem: 'no community destination was passed for a non-default topic', location: 'server/storage/debateLeadImage.ts', nextSteps: ["Pass communityStoreScope(topicId, 'debates') (t/2961)"], code: 'COMMUNITY_DEST_MISSING' });
+  }
+  return { backend: getUserContentBackend(), dir: resolveDataPath('community/debates') };
+}
 
 /**
  * (1) The signed-in caller's own debate. An ANONYMOUS session never has a stored image (the anonymous store keeps no binary items, and the pick is
@@ -33,9 +45,10 @@ export async function loadDebateLeadImageOfUser(storageUserId: string, debateId:
 }
 
 /** (3) The image of a PUBLISHED (community) debate: stored next to `community/debates/debate-<id>.json`. */
-export async function loadCommunityDebateLeadImage(debateId: string, li: LeadImage): Promise<LeadImageBytes | null> {
+export async function loadCommunityDebateLeadImage(debateId: string, li: LeadImage, dest?: CommunityDebates): Promise<LeadImageBytes | null> {
   assertSafeId(debateId, 'debate id');
-  return readStoredLeadImage(getUserContentBackend(), communityDebatesDir(), debateId, li);
+  const { backend, dir } = communityDebates(dest);
+  return readStoredLeadImage(backend, dir, debateId, li);
 }
 
 /**
@@ -64,9 +77,10 @@ export type PublishedLeadImage = { record: LeadImage } | { skipped: 'missing' | 
  * signature, key) gives `{skipped:'invalid', code}` and nothing is written. The caller publishes without `lead_image` and logs a WARN with the community id only.
  * Any other error (the storage backend itself failing) is thrown.
  */
-export async function copyLeadImageToCommunity(ownerUserId: string, ownerDebateId: string, communityId: string, li: LeadImage): Promise<PublishedLeadImage> {
+export async function copyLeadImageToCommunity(ownerUserId: string, ownerDebateId: string, communityId: string, li: LeadImage, dest?: CommunityDebates): Promise<PublishedLeadImage> {
   assertSafeId(ownerDebateId, 'debate id');
   assertSafeId(communityId, 'community debate id');
+  const published = communityDebates(dest); // before the owner read: a refusal must not be reported as a skipped image
   let own: LeadImageBytes | null;
   try {
     const { backend, dir } = debatesScopeOfUser(ownerUserId);
@@ -78,6 +92,6 @@ export async function copyLeadImageToCommunity(ownerUserId: string, ownerDebateI
   }
   if (own === null) return { skipped: 'missing' };
   const blobKey = leadImageBlobKey(communityId, li.content_type);
-  await getUserContentBackend().writeBinaryFile(`${communityDebatesDir()}/${blobKey}`, Buffer.from(own.bytes));
+  await published.backend.writeBinaryFile(`${published.dir}/${blobKey}`, Buffer.from(own.bytes));
   return { record: { ...li, blob_key: blobKey } };
 }
