@@ -60,6 +60,7 @@ Describe '<_>: a checkout that fails on a lock' -ForEach $script:Wrappers {
         { $ErrorActionPreference = 'Stop'; Invoke-WorktreeCheckout -Dir $r.Wt } | Should -Not -Throw
         Test-Path -LiteralPath $r.Lock | Should -BeFalse
         Get-Content -LiteralPath $script:log -Raw | Should -Match 'removed the stale git lock'
+        Get-Content -LiteralPath $script:log -Raw | Should -Match 'WARN: the first checkout failed on a lock, retrying once: .*index\.lock'
         Get-CheckoutRuns | Should -Be 2
         [string](Invoke-TestGit $r.Wt @('rev-parse', 'HEAD')) | Should -Be $r.Second
     }

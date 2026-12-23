@@ -280,6 +280,7 @@ function Invoke-WorktreeCheckout {
     $r = & $Runner $Dir @('checkout', '-q', '--detach', 'origin/main')
     @($r.Out) | ForEach-Object { Log "checkout: $_" }
     if ($r.Code -ne 0 -and (@($r.Out) -join ' ') -match '\.lock''?: File exists') {   # t/2971: the same stale-lock sweep as a fetch lock error, then ONE retry
+        Log ('WARN: the first checkout failed on a lock, retrying once: ' + (@($r.Out) -match 'File exists' | Select-Object -First 1))   # said before the sweep and the retry, which may print nothing
         Invoke-StaleLockSweep -Dir $Dir
         Log 'checkout retry: starting'   # logged before it runs, so a retry that prints nothing is still known to have run
         $r = & $Runner $Dir @('checkout', '-q', '--detach', 'origin/main')
